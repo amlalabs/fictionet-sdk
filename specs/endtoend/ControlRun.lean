@@ -19,6 +19,12 @@ def id : Turn → UInt8
   | .malformed => 2
   | .repeatQuery => 3
 
+/-- The network occurrence number of the turn's query; its reply is the next. -/
+def ordinal : Turn → Nat
+  | .first => 0
+  | .malformed => 2
+  | .repeatQuery => 4
+
 def output : Turn → DnsEngine.Output
   | .malformed => formErrOut
   | _ => serverResponse
@@ -85,13 +91,13 @@ theorem send_step (t : Turn) : IpSpec.Transition ipConfig (released (before t) t
 
 def admitted : NetworkSpec.VisibleStep := ⟨true, [], [], some 0⟩
 
-def networkLeg (port peer : Nat) (p : Bytes) : List NetworkSpec.VisibleEntry :=
-  [⟨.step 0 port [p], .stepped admitted⟩, ⟨.next peer, .pulled (some p)⟩]
+def networkLeg (port peer ordinal : Nat) (p : Bytes) : List NetworkSpec.VisibleEntry :=
+  [⟨.step 0 port [p], .stepped admitted⟩, ⟨.next peer, .pulled (some ⟨port, ordinal, p⟩)⟩]
 
 def cycle (t : Turn) : List Call :=
   let k := sample t
   let body := bytes t
-  [.ingress [wire k]] ++ (networkLeg 0 1 (wire k)).map Call.network ++
+  [.ingress [wire k]] ++ (networkLeg 0 1 (ordinal t) (wire k)).map Call.network ++
   [.ip (.packet4 (wire k) .unicast) [.deliver (delivery k)] [],
    .udp (incoming k) (.stepped true),
    .ip (.releaseDelivery (delivery k)) [] [],
@@ -103,7 +109,7 @@ def cycle (t : Turn) : List Call :=
    .udp .drainIp (.ip (some (.send (UdpSpec.outgoing (Reply.commandFor body) serverAddress)))),
    .udp .drainAnswer (.answer (some (.sent (.ok serverAddress)))),
    .ip (.send (req t)) [] [transmitted t]] ++
-  (networkLeg 1 0 (packet t)).map Call.network
+  (networkLeg 1 0 (ordinal t + 1) (packet t)).map Call.network
 
 def schedule : List Call :=
   [.dns (.replaceZones [zone]) none, .udp listen (.stepped true), .udp .drainAnswer boundAnswer] ++

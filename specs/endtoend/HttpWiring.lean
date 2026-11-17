@@ -106,8 +106,8 @@ def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpe
     | none => [.check (bs = [])]
     | some ep => [.offer (if ep = .agent then .captured else .fromLink ep)
         (bs.map Item.packet) (out.refused.map Item.packet)]
-  | .network ⟨.next port, .pulled (some bs)⟩ =>
-    match endpoint port with | none => [] | some ep => [.put (.fromMedium ep) [.packet bs]]
+  | .network ⟨.next port, .pulled (some d)⟩ =>
+    match endpoint port with | none => [] | some ep => [.put (.fromMedium ep) [.packet d.bytes]]
   | .receiveFrame ep frame =>
     match ipv4Envelope ep frame with
     | none => []

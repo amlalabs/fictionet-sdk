@@ -130,9 +130,14 @@ def fresh (w : Trace) (frames : List Bytes) : Trace :=
   { (w.note (.ingress frames) (fun _ => rfl)) with
     persisted := w.persisted ++ frames.map (.attempt 0) }
 
+/-- The packets the medium has taken so far. Every step in this control is
+admitted whole, so the next packet's occurrence number is this count. -/
+def taken (w : Trace) : Nat :=
+  (project w.calls fun | .network ⟨.step _ _ bs, _⟩ => some bs.length | _ => none).sum
+
 def cross (ep : Side) (ident : Nat) : Program SentFrame := do
   let out ← nextSend ep 8
-  let some f := frameFor ep ident out | failure
+  let some f := frameFor ep ident (taken (← get)) out | failure
   let req := request ep (IpSpec.payload4 f.packet)
   let frame : IpSpec.Frame := ⟨addrBytes (peer ep), f.packet⟩
   modify fun w => w.note (.ip ep (.send req) [] [frame]) (fun _ => rfl)
@@ -143,7 +148,7 @@ def cross (ep : Side) (ident : Nat) : Program SentFrame := do
   let w := if ep = .agent then fresh w [f.frame] else w
   let port := if ep = .agent then 0 else 1
   let w := w.note (.network ⟨.step 0 port [f.packet], .stepped ⟨true, [], [], some 0⟩⟩) (fun _ => rfl)
-  let w := w.note (.network ⟨.next (1-port), .pulled (some f.packet)⟩) (fun _ => rfl)
+  let w := w.note (.network ⟨.next (1-port), .pulled (some ⟨port, f.ordinal, f.packet⟩)⟩) (fun _ => rfl)
   let dst := peer ep
   let w := w.note (.receiveFrame dst f.frame) (fun _ => rfl)
   let d := delivery dst f.packet

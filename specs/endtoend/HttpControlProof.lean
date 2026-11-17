@@ -41,7 +41,7 @@ def leg? (src dst : UInt32) (sp dp : UInt16) (ep : Side) (id : Nat) (f : SentFra
         (d.protocol = 6 ∧ d.payload = IpSpec.payload4 p ∧ d.source = TcpProtoSpec.beBytes 4 src.toNat ∧
           d.destination = TcpProtoSpec.beBytes 4 dst.toNat) ∧
         TcpProtoSpec.decode (.ipv4 src.toBitVec dst.toBitVec) d.payload = .ok i.arrival.segment.toProto then
-      some ⟨f.frame, eth, p, d, i, {}, id, i.arrival.segment.data.length, ⟨decoded,valid.1⟩,
+      some ⟨f.frame, eth, p, d, i, {}, id, i.arrival.segment.data.length, f.ordinal, ⟨decoded,valid.1⟩,
         valid.2.1, valid.2.2.1, valid.2.2.2.1, valid.2.2.2.2⟩
     else none
 
