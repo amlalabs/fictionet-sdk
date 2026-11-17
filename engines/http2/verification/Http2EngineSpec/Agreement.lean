@@ -23,6 +23,9 @@ Above the engine: `HttpSemantics` (specs/http-semantics).
 `agrees_with_http_semantics` shows the engine's field rules are that
 package's rules on the same octets, and maps every notice to its message
 alphabet. The request regressions exercise TE casing and URI paths.
+CONNECT tunnel notices instead map to the byte-stream service. The current
+shared HTTP endpoint consumes complete messages, not incremental notices;
+`streamed_data_endpoint_rejects` states this remaining interface gap.
 
 The octet types differ: the engine and HPACK use `UInt8`, the two neighbors
 use the wire prelude's `Wire.Byte` (Aeneas `U8`). `sem` is the conversion,
@@ -630,7 +633,7 @@ def messagePart (n : Notice) : Option HttpSemantics.MessagePart :=
   match n.event with
   | .request _ | .response _ | .informational _ _ | .promised _ _ =>
     some (.headers (fields (n.fields.getD [])))
-  | .data _ _ | .tunnelData _ _ => some (.data (semBytes n.content))
+  | .data _ _ => some (.data (semBytes n.content))
   | .trailers _ => some (.trailers (fields (n.fields.getD [])))
   | _ => none
 
@@ -639,7 +642,7 @@ def messagePart (n : Notice) : Option HttpSemantics.MessagePart :=
     the transport is a transport error and never a clean end. -/
 def completion (n : Notice) : Option HttpSemantics.Completion :=
   match n.event with
-  | .endStream _ | .tunnelFin _ => some ⟨0, false, true, false, false⟩
+  | .endStream _ => some ⟨0, false, true, false, false⟩
   | .transportLost _ => some ⟨0, false, false, false, true⟩
   | _ => none
 
@@ -649,9 +652,19 @@ def completion (n : Notice) : Option HttpSemantics.Completion :=
 def messageError (n : Notice) : Option HttpSemantics.MessageError :=
   match n.event with
   | .reset _ e => some ⟨.stream, e.toNat, false⟩
-  | .tunnelReset _ => some ⟨.stream, Http2.ErrorCode.toNat .connectError, false⟩
   | .error e => some ⟨.connection, e.toNat, true⟩
   | .goaway _ e => if e == .noError then none else some ⟨.connection, e.toNat, false⟩
+  | _ => none
+
+/-- CONNECT tunnel traffic belongs to the established byte-stream service,
+    not to the HTTP message body. Its octets and terminal failure remain
+    distinct; the tunnel driver supplies the receive lease. -/
+def tunnelResult (lease : HttpSpec.ByteStream.Lease) (n : Notice) :
+    Option HttpSpec.ByteStream.Result :=
+  match n.event with
+  | .tunnelData _ _ => some (.data lease (semBytes n.content))
+  | .tunnelFin _ => some (.ended .normal)
+  | .tunnelReset _ => some (.ended (.failed .reset))
   | _ => none
 
 /-- Notices about the connection, not about a message: the HTTP layer's
@@ -666,8 +679,9 @@ def connectionNotice (n : Notice) : Bool :=
     completion, an error, or the connection manager. No event is dropped. -/
 theorem notice_covered (n : Notice) :
     (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
-      (messageError n).isSome = true ∨ connectionNotice n = true := by
-  unfold messagePart completion messageError connectionNotice
+      (messageError n).isSome = true ∨ (tunnelResult ⟨0, 0⟩ n).isSome = true ∨
+      connectionNotice n = true := by
+  unfold messagePart completion messageError tunnelResult connectionNotice
   cases n.event <;> simp
 
 /-- The octets of a message part are the notice's own: converting back gives
@@ -682,6 +696,44 @@ theorem data_part_content (n : Notice) (bs : Wire.Bytes)
        simp)
     | simp at part
 
+/-- Every ordinary field-head notice retains the decoded application
+    fields, including the promised request and informational response. -/
+theorem head_notice_payload (s : State) (f : Frame) (fs : List Field) (e : Event)
+    (head : (match e with
+      | .request _ | .response _ | .informational .. | .promised .. => true
+      | _ => false) = true) :
+    messagePart (notice s (.receive f (some fs)) e) =
+      some (.headers (fields (applicationFields fs))) := by
+  cases e <;> simp_all [notice, messagePart]
+
+/-- The dedicated trailer notice carries the terminal field section. -/
+theorem trailer_notice_payload (id : Nat) (fs : List Field) :
+    messagePart ⟨.trailers id, some (applicationFields fs), []⟩ =
+      some (.trailers (fields (applicationFields fs))) := rfl
+
+/-- The DATA notice is exactly the delivered prefix of the stream buffer. -/
+theorem data_notice_payload (s : State) (input : Input) (id n : Nat) :
+    messagePart (notice s input (.data id n)) =
+      some (.data (semBytes ((s.content id).take n))) := rfl
+
+/-- Tunnel data, clean FIN and reset are delivered to the tunnel byte
+    stream with distinct service results and unchanged octets. -/
+theorem tunnel_notices_payload (lease : HttpSpec.ByteStream.Lease) (s : State)
+    (input : Input) (id n : Nat) :
+    tunnelResult lease (notice s input (.tunnelData id n)) =
+      some (.data lease (semBytes ((s.content id).take n))) ∧
+    tunnelResult lease (notice s input (.tunnelFin id)) = some (.ended .normal) ∧
+    tunnelResult lease (notice s input (.tunnelReset id)) = some (.ended (.failed .reset)) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- END_STREAM is complete multiplexed framing; transport loss by itself
+    is not. Reset codes retain their protocol value and stream scope. -/
+theorem terminal_notices (id : Nat) (code : ErrorCode) (uncertain : List Nat) :
+    (completion ⟨.endStream id, none, []⟩).any HttpSemantics.streamComplete = true ∧
+    (completion ⟨.transportLost uncertain, none, []⟩).any HttpSemantics.streamComplete = false ∧
+    messageError ⟨.reset id code, none, []⟩ = some ⟨.stream, code.toNat, false⟩ := by
+  exact ⟨rfl, rfl, rfl⟩
+
 /-! ### What the HTTP layer sends -/
 
 /-- An `HttpSemantics` field as an engine field: the same octets. -/
@@ -690,15 +742,35 @@ def unfield (f : HttpSemantics.Field) : Field := ⟨engBytes f.name, engBytes f.
 @[simp] theorem field_unfield (f : HttpSemantics.Field) : field (unfield f) = f := by
   simp [field, unfield]
 
+/-- An informational response and a successful CONNECT response leave the
+    HTTP/2 stream open for the final response or tunnel, respectively. -/
+def leavesStreamOpen : HttpSemantics.MessageKind → Bool
+  | .request _ => false
+  | .response method status => HttpSemantics.informational status ||
+      (method == HttpSemantics.ascii "CONNECT" && HttpSemantics.successful status)
+
 /-- RFC 9113 section 8.1: the engine calls that send one message the HTTP
     layer generated (`HttpSemantics.SentMessage`) on a stream: its header
     section, its content, then its trailer section, END_STREAM on the last.
     The driver splits content further to fit the flow-control windows. -/
-def sendInputs (stream : Nat) (m : HttpSemantics.SentMessage) : List Input :=
-  [.sendHeaders stream (m.content.isEmpty && m.trailers.isEmpty) (m.headers.map unfield)] ++
+def sendInputs (stream : Nat) (kind : HttpSemantics.MessageKind)
+    (m : HttpSemantics.SentMessage) : List Input :=
+  [.sendHeaders stream (!leavesStreamOpen kind && m.content.isEmpty && m.trailers.isEmpty)
+    (m.headers.map unfield)] ++
   (if m.content.isEmpty then [] else
     [.sendData stream m.trailers.isEmpty none (engBytes m.content)]) ++
   (if m.trailers.isEmpty then [] else [.sendHeaders stream true (m.trailers.map unfield)])
+
+/-- An informational response cannot close the stream before its final
+    response. A successful CONNECT response keeps its tunnel usable. -/
+theorem send_response_keeps_stream (stream status : Nat) (method : Wire.Bytes)
+    (m : HttpSemantics.SentMessage)
+    (openStream : HttpSemantics.informational status = true ∨
+      (method = HttpSemantics.ascii "CONNECT" ∧ HttpSemantics.successful status = true)) :
+    (sendInputs stream (.response method status) m).head? =
+      some (.sendHeaders stream false (m.headers.map unfield)) := by
+  rcases openStream with info | ⟨rfl, success⟩ <;>
+    simp [sendInputs, leavesStreamOpen, *]
 
 /-- Every field of a message `HttpSemantics` lets the HTTP layer send over
     HTTP/2 passes the engine's field check, in headers and in trailers. -/
@@ -713,9 +785,10 @@ theorem sent_fields_pass (ctx : HttpSemantics.SendContext) (kind : HttpSemantics
 
 /-- The octets the HTTP layer hands down are the octets sent: the content
     of the DATA call converts back to the message's content. -/
-theorem sent_content_kept (stream : Nat) (m : HttpSemantics.SentMessage) (last : Bool)
+theorem sent_content_kept (stream : Nat) (kind : HttpSemantics.MessageKind)
+    (m : HttpSemantics.SentMessage) (last : Bool)
     (padding : Option Bytes) (data : Bytes)
-    (call : Input.sendData stream last padding data ∈ sendInputs stream m) :
+    (call : Input.sendData stream last padding data ∈ sendInputs stream kind m) :
     semBytes data = m.content ∧ padding = none := by
   unfold sendInputs at call
   simp only [List.mem_append, List.mem_singleton, reduceCtorEq, false_or] at call
@@ -726,6 +799,72 @@ theorem sent_content_kept (stream : Nat) (m : HttpSemantics.SentMessage) (last :
       obtain ⟨_, _, rfl, rfl⟩ := call
       simp
   · split at call <;> simp at call
+
+/-- Interpret the tail of this adapter's send calls in the neighbor's
+    message alphabet. HEADERS after the initial call are trailers. -/
+def sendTailParts : List Input → List HttpSemantics.MessagePart
+  | [] => []
+  | .sendData _ _ _ bs :: rest => .data (semBytes bs) :: sendTailParts rest
+  | .sendHeaders _ _ fs :: rest => .trailers (fields fs) :: sendTailParts rest
+  | _ :: rest => sendTailParts rest
+
+def sendParts : List Input → List HttpSemantics.MessagePart
+  | .sendHeaders _ _ fs :: rest => .headers (fields fs) :: sendTailParts rest
+  | _ => []
+
+/-- Every payload generated above reaches the corresponding engine call,
+    in order. No fields, content or trailers disappear in conversion. -/
+theorem send_inputs_parts (stream : Nat) (kind : HttpSemantics.MessageKind)
+    (m : HttpSemantics.SentMessage) :
+    sendParts (sendInputs stream kind m) =
+      .headers m.headers ::
+        ((if m.content.isEmpty then [] else [.data m.content]) ++
+         (if m.trailers.isEmpty then [] else [.trailers m.trailers])) := by
+  cases content : m.content.isEmpty <;> cases trailers : m.trailers.isEmpty <;>
+    simp [sendParts, sendTailParts, sendInputs, content, trailers, fields, List.map_map,
+      Function.comp_def]
+
+/-- The outgoing tail has exactly the grammar the neighbor accepts: DATA
+    followed by at most one terminal trailer section. -/
+theorem send_inputs_tail (m : HttpSemantics.SentMessage) :
+    HttpSemantics.MessageTail
+      ((if m.content.isEmpty then [] else [.data m.content]) ++
+       (if m.trailers.isEmpty then [] else [.trailers m.trailers])) m.content m.trailers := by
+  cases content : m.content with
+  | nil =>
+    cases trailers : m.trailers with
+    | nil => exact .nil
+    | cons f fs => exact .trailers _
+  | cons b bs =>
+    cases trailers : m.trailers with
+    | nil => simpa using (HttpSemantics.MessageTail.data (chunk := b :: bs) .nil)
+    | cons f fs =>
+      simpa using (HttpSemantics.MessageTail.data (chunk := b :: bs) (.trailers (f :: fs)))
+
+/-- A DATA delivery is an incremental message part, not a complete message.
+    The shared semantics' receive endpoint requires the initial header
+    section as part of its input. -/
+theorem streamed_data_not_complete (kind : HttpSemantics.MessageKind)
+    (extra other : Wire.Bytes → Bool) (chunk body : Wire.Bytes)
+    (trailers : List HttpSemantics.Field) :
+    ¬ HttpSemantics.MultiplexMessage .http2 kind extra other [.data chunk] body trailers := by
+  rintro ⟨headers, tail, same, _⟩
+  cases same
+
+/-- Passing a DATA notice alone to the existing complete-message endpoint
+    necessarily rejects it. A shared streaming receive contract is needed
+    before direct event-by-event acceptance can be stated. -/
+theorem streamed_data_endpoint_rejects (kind : HttpSemantics.MessageKind)
+    (target : Option Wire.Bytes) (extra other : Wire.Bytes → Bool)
+    (chunk body : Wire.Bytes) (trailers : List HttpSemantics.Field)
+    (out : HttpSemantics.MessageResult)
+    (handled : HttpSemantics.ReceiveMessage .http2 kind target extra other
+      [.data chunk] body trailers out) : out.accepted = false ∧ out.forwarded = false := by
+  have invalid : ¬ HttpSemantics.ReceivedMessageValid .http2 kind target extra other
+      [.data chunk] body trailers :=
+    fun valid => streamed_data_not_complete kind extra other chunk body trailers valid.1
+  obtain ⟨error, _, disposition⟩ := handled.2 invalid
+  exact ⟨disposition.2.2.2.2.1, disposition.2.2.2.2.2⟩
 
 /-- The shared section types carried by the kernel's classifications. -/
 def classifiedSite : Fields → Option HttpSemantics.Section
@@ -776,7 +915,8 @@ theorem agrees_with_http_semantics :
         ∃ site, classifiedSite r = some site ∧
           HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ => false) (fields fs) = true) ∧
     (∀ n : Notice, (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
-      (messageError n).isSome = true ∨ connectionNotice n = true) ∧
+      (messageError n).isSome = true ∨ (tunnelResult ⟨0, 0⟩ n).isSome = true ∨
+      connectionNotice n = true) ∧
     (∀ (ctx : HttpSemantics.SendContext) (kind : HttpSemantics.MessageKind)
         (representation : Option Nat) (out : HttpSemantics.SentMessage),
       HttpSemantics.SentMessageValid .http2 ctx kind representation out →
@@ -788,5 +928,15 @@ theorem agrees_with_http_semantics :
 #print axioms te_case_accepted
 #print axioms empty_path_accepted
 #print axioms path_octets_rejected
+#print axioms head_notice_payload
+#print axioms trailer_notice_payload
+#print axioms data_notice_payload
+#print axioms tunnel_notices_payload
+#print axioms terminal_notices
+#print axioms send_response_keeps_stream
+#print axioms send_inputs_parts
+#print axioms send_inputs_tail
+#print axioms streamed_data_not_complete
+#print axioms streamed_data_endpoint_rejects
 
 end Http2Spec.Interface.Agreement
