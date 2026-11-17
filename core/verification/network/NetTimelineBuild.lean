@@ -1,7 +1,11 @@
-import NetSorted
-import NetLookup
-import NetTimeFacts
-import NetTimeline
+module
+
+public import NetSorted
+public import NetLookup
+public import NetTimeFacts
+public import NetTimeline
+
+@[expose] public section
 
 /-! # Building the windows' timeline
 
@@ -946,6 +950,12 @@ theorem new_spec : net.timeline.Windows.new ⦃ W => WInv W [] ∧ W.pairs.val =
   simp only [spec_ok]
   refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩, ?_⟩ <;> simp
 
+/-- `pairs` is how many pairs there are. -/
+theorem pairs_spec (W : net.timeline.Windows) :
+    net.timeline.Windows.impl.pairs W ⦃ n => n.val = W.pairs.val.length ⦄ := by
+  unfold net.timeline.Windows.impl.pairs
+  simp
+
 theorem winv_add (W : net.timeline.Windows) (A : List NetworkSpec.Window) (h : WInv W A)
     (w : net.setup.Window) (hroom : 2 * A.length + 3 < Usize.max) :
     net.timeline.Windows.add W w ⦃ W' => WInv W' (A ++ [specWindow w]) ⦄ := by
@@ -1033,6 +1043,7 @@ theorem phase_keys (W : net.timeline.Windows) (A : List NetworkSpec.Window) (h :
 #print axioms add_spec
 #print axioms winv_add
 #print axioms new_spec
+#print axioms pairs_spec
 #print axioms pair_spec
 #print axioms target_spec
 #print axioms phase_keys
