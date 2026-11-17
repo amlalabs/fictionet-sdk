@@ -7,7 +7,7 @@
 //! there. Content is reported as a range of the segment and never copied.
 
 use super::chunk_line::{ChunkLine, ChunkSize};
-use super::class::{at, keep, part, tail};
+use super::class::{FieldByte, at, keep, part, scan, tail};
 use super::field::{Shape, field_line};
 use super::head::{
     After, Asked, BodyKind, Config, Extent, FramingError, Limits, RequestError, RequestHead,
@@ -320,6 +320,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             Found::EndOver(_) => Extent::WholeOver,
             Found::TooLarge => Extent::Over,
             Found::BareLf => Extent::Unsplittable,
+            Found::BareLfOver => Extent::UnsplittableOver,
             _ => Extent::Cut,
         };
         let count = self.scanner.count;
@@ -489,13 +490,27 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         } else {
             rest
         };
-        let known = matches!(
+        let over = matches!(
             found,
-            Found::More | Found::End(_) | Found::EndOver(_) | Found::TooLarge
+            Found::TooLarge | Found::EndOver(_) | Found::BareLfOver
         );
+        let known = over | matches!(found, Found::More | Found::End(_));
         let mut flaw = true;
         if known {
             flaw = trailer_flaw(&mut self.check, &self.scanner, &self.rows, bytes);
+        }
+        if flaw & over {
+            // Which came first decides. With both at one octet a server
+            // answers the limit, which has a required status; a client
+            // reports the body it has seen fail (the reference's
+            // `trailerRun`).
+            let ruled = ruled_out_at(&self.scanner, &self.rows, bytes);
+            let passed = self.scanner.over_at(bytes, &bounds);
+            flaw = if self.server {
+                ruled < passed
+            } else {
+                ruled <= passed
+            };
         }
         if flaw {
             self.stop(
@@ -760,6 +775,7 @@ fn bounds(limits: &Limits, server: bool, head: bool) -> Bounds {
             max_section: limits.max_trailer,
             counts_end: false,
             max_line: limits.max_field_line,
+            lf_first: !server,
         };
     }
     if server {
@@ -772,6 +788,7 @@ fn bounds(limits: &Limits, server: bool, head: bool) -> Bounds {
             max_section: limits.max_header,
             counts_end: true,
             max_line: limits.max_field_line,
+            lf_first: false,
         };
     }
     // A client gives up on a response head that is not over after
@@ -785,6 +802,7 @@ fn bounds(limits: &Limits, server: bool, head: bool) -> Bounds {
         max_section: limits.max_header,
         counts_end: true,
         max_line: usize::MAX,
+        lf_first: true,
     }
 }
 
@@ -864,6 +882,76 @@ fn trailer_flaw(check: &mut TrailerCheck, scanner: &Scanner, rows: &[Row], bytes
         }
     }
     tail.pending & !check.named
+}
+
+/// How many octets of a trailer section had been read when the line
+/// `bytes[start..end]` was first ruled out as a field line or a
+/// continuation (`trailerLineOk`, `trailerTailOk`); past every count when
+/// it is not ruled out. `ended` says a CR that can end the line follows it,
+/// and `prev` that a line came before it. One pass over the line, made once,
+/// when the section is refused.
+fn line_ruled_out(bytes: &[u8], start: usize, end: usize, ended: bool, prev: bool) -> usize {
+    if end <= start {
+        return usize::MAX;
+    }
+    let line = part(bytes, 0, end);
+    let first = at(line, start);
+    let mut value = start;
+    if (first == b' ' as u16) | (first == b'\t' as u16) {
+        if !prev {
+            return start.wrapping_add(1);
+        }
+    } else {
+        let colon = start.wrapping_add(leading_short::<Token>(tail(line, start)));
+        if colon == end {
+            if ended {
+                return end.wrapping_add(1);
+            }
+            return usize::MAX;
+        }
+        if (at(line, colon) != b':' as u16) | (colon == start) {
+            return colon.wrapping_add(1);
+        }
+        value = colon.wrapping_add(1);
+    }
+    let bad = value.wrapping_add(scan::<FieldByte>(line, value));
+    if bad >= end {
+        return usize::MAX;
+    }
+    if at(line, bad) == b'\r' as u16 {
+        // A CR is ruled out by the octet after it that is no LF.
+        return bad.wrapping_add(2);
+    }
+    bad.wrapping_add(1)
+}
+
+/// How many octets of a trailer section had been read when it was first
+/// ruled out (`trailer_flaw`, with the place).
+fn ruled_out_at(scanner: &Scanner, rows: &[Row], bytes: &[u8]) -> usize {
+    let mut first = usize::MAX;
+    let mut index = 0usize;
+    while (first == usize::MAX) & (index < scanner.count) {
+        let line = row(rows, index);
+        first = line_ruled_out(
+            bytes,
+            line.start as usize,
+            line.end as usize,
+            true,
+            index != 0,
+        );
+        index = index.wrapping_add(1);
+    }
+    if first != usize::MAX {
+        return first;
+    }
+    let tail = scanner.tail();
+    line_ruled_out(
+        bytes,
+        tail.start,
+        tail.end,
+        tail.pending,
+        scanner.count != 0,
+    )
 }
 
 /// Whether a line after the first starts with whitespace: an obs-fold

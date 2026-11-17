@@ -505,3 +505,44 @@ fn what_the_decoder_would_not_read_back_is_not_written() {
         assert!(encode(message).is_err(), "case {i}");
     }
 }
+
+#[test]
+fn a_refused_call_in_a_body_leaves_the_message_open() {
+    let mut encoder = Encoder::<8>::new();
+    let mut room = [0u8; 256];
+    let mut wire = Vec::new();
+    encoder
+        .request_line(&mut room, b"POST", b"/", Version::HTTP_11)
+        .expect("a request-line");
+    encoder.field(&mut room, b"Host", b"h").expect("a field");
+    encoder
+        .field(&mut room, b"Transfer-Encoding", b"chunked")
+        .expect("a field");
+    let head = encoder
+        .head(&mut room, asked(b"POST"), BodyKind::Chunked)
+        .expect("a head");
+    wire.extend_from_slice(&room[..head]);
+    // Refused calls: no content, a second head, a trailer field that is
+    // only a header, one with a control character.
+    assert!(encoder.content(0, &mut room).is_err());
+    assert!(
+        encoder
+            .request_line(&mut room, b"GET", b"/", Version::HTTP_11)
+            .is_err()
+    );
+    encoder.last_chunk(&mut room).expect("the last chunk");
+    assert!(encoder.field(&mut room, b"Content-Length", b"1").is_err());
+    assert!(encoder.field(&mut room, b"X", b"a\rb").is_err());
+    // The body still ends, with the trailer field that was accepted.
+    encoder
+        .field(&mut room, b"Checksum", b"abc")
+        .expect("a trailer field");
+    let end = encoder.finish(&mut room).expect("the end of the body");
+    wire.extend_from_slice(&room[..end]);
+    let seen = same_at_every_cut(&wire, None, false);
+    assert_eq!(
+        seen[1],
+        Seen::End(pairs(&[("Checksum", "abc")])),
+        "{seen:?}"
+    );
+}

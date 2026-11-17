@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_is_qdtext
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,26 +26,5 @@ structure http1.field.Expect where
   valid : Bool
   continue_100 : Bool
   other : Bool
-
-/-- [fictionet_proto_http1::http1::field::expect]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.expect
-  («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
-  (first : Std.Usize) (sender : Bool) :
-  Result http1.field.Expect
-  := do
-  if first = 0#usize
-  then ok { valid := true, continue_100 := false, other := false }
-  else
-    let (valid, members) ←
-      http1.field.list
-        http1.field.Expectations.Insts.Fictionet_proto_http1Http1FieldMember
-        «section» rows first { continue_100 := false, other := false } sender
-    ok
-      {
-        valid,
-        continue_100 := (valid && members.continue_100),
-        other := (valid && members.other)
-      }
 
 end fictionet_proto_http1

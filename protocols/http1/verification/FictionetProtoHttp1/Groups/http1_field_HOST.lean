@@ -8,11 +8,14 @@ public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
 public import FictionetProtoHttp1.Groups.http1_head_span
+public import FictionetProtoHttp1.Groups.http1_field_Connection
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
-public import FictionetProtoHttp1.Groups.http1_head_lines_of
-public import FictionetProtoHttp1.Groups.http1_field_Expect
+public import FictionetProtoHttp1.Groups.http1_field_list_loop
+public import FictionetProtoHttp1.Groups.http1_field_Protocols
+public import FictionetProtoHttp1.Groups.http1_field_Options
+public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
+public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
 public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 @[expose] public section
@@ -47,13 +50,17 @@ def http1.head.request_facts
   let i ← http1.head.lines_of «section» http1.field.TRANSFER_ENCODING
   let i1 ← http1.head.lines_of «section» http1.field.CONTENT_LENGTH
   let b ← http1.start.Version.is_10 line.version
-  let b1 ← http1.head.persists bytes rows «section» line.version
-  let i2 ← http1.head.first_of «section» http1.field.EXPECT
-  let expected ← http1.field.expect bytes rows i2 false
+  let i2 ← http1.head.first_of «section» http1.field.CONNECTION
+  let options ← http1.field.connection bytes rows i2 false
+  let b1 ← http1.head.persists options line.version
+  let i3 ← http1.head.first_of «section» http1.field.UPGRADE
+  let b2 ← http1.field.upgrade bytes rows i3
+  let i4 ← http1.head.first_of «section» http1.field.EXPECT
+  let expected ← http1.field.expect bytes rows i4 false
   match line.target.form with
   | http1.start.Form.Origin =>
-    let i3 ← http1.head.first_of «section» http1.field.HOST
-    let o ← http1.head.host_field rows i3
+    let i5 ← http1.head.first_of «section» http1.field.HOST
+    let o ← http1.head.host_field rows i5
     ok
       {
         read
@@ -76,13 +83,17 @@ def http1.head.request_facts
               ||
               (¬
               b1)),
+          connection_close := options.close,
+          connection_upgrade := options.upgrade,
+          upgrade := b2,
+          transfer_encoding := (i != 0#usize),
           expect_continue := expected.continue_100,
           expect_other := expected.other
       }
   | http1.start.Form.Absolute =>
-    let i3 ← lift (core.num.Usize.wrapping_add base line.target.host_start)
-    let i4 ← lift (core.num.Usize.wrapping_add base line.target.info_end)
-    let s ← http1.head.span i3 i4
+    let i5 ← lift (core.num.Usize.wrapping_add base line.target.host_start)
+    let i6 ← lift (core.num.Usize.wrapping_add base line.target.info_end)
+    let s ← http1.head.span i5 i6
     ok
       {
         read
@@ -105,12 +116,16 @@ def http1.head.request_facts
               ||
               (¬
               b1)),
+          connection_close := options.close,
+          connection_upgrade := options.upgrade,
+          upgrade := b2,
+          transfer_encoding := (i != 0#usize),
           expect_continue := expected.continue_100,
           expect_other := expected.other
       }
   | http1.start.Form.Authority =>
-    let i3 ← http1.head.first_of «section» http1.field.HOST
-    let o ← http1.head.host_field rows i3
+    let i5 ← http1.head.first_of «section» http1.field.HOST
+    let o ← http1.head.host_field rows i5
     ok
       {
         read
@@ -133,12 +148,16 @@ def http1.head.request_facts
               ||
               (¬
               b1)),
+          connection_close := options.close,
+          connection_upgrade := options.upgrade,
+          upgrade := b2,
+          transfer_encoding := (i != 0#usize),
           expect_continue := expected.continue_100,
           expect_other := expected.other
       }
   | http1.start.Form.Asterisk =>
-    let i3 ← http1.head.first_of «section» http1.field.HOST
-    let o ← http1.head.host_field rows i3
+    let i5 ← http1.head.first_of «section» http1.field.HOST
+    let o ← http1.head.host_field rows i5
     ok
       {
         read
@@ -161,6 +180,10 @@ def http1.head.request_facts
               ||
               (¬
               b1)),
+          connection_close := options.close,
+          connection_upgrade := options.upgrade,
+          upgrade := b2,
+          transfer_encoding := (i != 0#usize),
           expect_continue := expected.continue_100,
           expect_other := expected.other
       }
