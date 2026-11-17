@@ -255,6 +255,7 @@ theorem good_mk (o : Output) (c : Connection) (hc : PeerOK c) (ho : ∀ w ∈ o.
 macro "good_split" : tactic =>
   `(tactic| repeat' (first | (apply good_ite <;> intro) | dsimp only [Id.pure_eq]))
 
+set_option maxHeartbeats 4000000 in
 theorem good_acceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message)
     (hc : PeerOK c) (hid : d = .send → Opens m = true → id ≤ MaxWindow) :
     Good (AcceptFrame c d id m) := by
@@ -859,7 +860,7 @@ theorem calm_put_lookup (c c' : Connection) (o : Output) (id : Nat) (s : Stream)
   · exact Or.inl hf
   · refine Or.inr ?_
     intro j hj
-    simp only [Put] at hj
+    simp only [Put, Records.get_put] at hj
     split at hj
     · rename_i hji
       subst hji
@@ -1213,7 +1214,9 @@ theorem attempted_writable (options : Options) (s : State) (input : Input) (hs :
         have := transmission_rst _ w id e hwt
         subst this
         simp [Fail] at hw
-      · cases decoded with
+      · split at hR
+        · cases hR
+        cases decoded with
         | none => cases frame <;> simp at hR
         | some fs =>
           cases frame with

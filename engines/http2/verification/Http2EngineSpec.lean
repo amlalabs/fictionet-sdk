@@ -1,4 +1,6 @@
 import Std.Tactic
+import Std.Data.ExtTreeMap.Lemmas
+import Http2EngineSpec.Records
 import Http2ProtoSpec
 import HpackProtoSpec
 import HuffmanProtoSpec
@@ -6,8 +8,10 @@ import PrefixIntProtoSpec
 import HttpSemantics
 import Http2EngineSpec.Framing
 import Http2EngineSpec.Hpack
+import Http2EngineSpec.HpackSender
 
 namespace Http2Spec
+
 
 /-! # HTTP/2 endpoint engine from RFC 9113
 
@@ -500,6 +504,10 @@ structure Stream where
   peerSaw : Bool := false
   deriving DecidableEq, Repr
 
+instance : Inhabited Stream := ⟨{}⟩
+
+@[simp] theorem stream_default : (default : Stream) = ({} : Stream) := rfl
+
 /- RFC 9113 sections 4.3 and 6.10. A received field block waiting for
    CONTINUATION frames: its stream and what the whole block amounts to. -/
 inductive Block where
@@ -517,7 +525,7 @@ def Block.stream : Block → Nat
    prefaceReceived records that the peer's first frame, a SETTINGS, came. -/
 structure Connection where
   role : Role
-  streams : Nat → Stream := fun _ => {}
+  streams : Records Stream := .finite ∅
   localHigh : Nat := 0
   remoteHigh : Nat := 0
   peerSettings : Settings := {}
@@ -564,7 +572,7 @@ def Lookup (c : Connection) (id : Nat) : Stream :=
 
 /- RFC 9113 section 5.1.1. An update changes exactly one explicit stream. -/
 def Put (c : Connection) (id : Nat) (s : Stream) : Connection :=
-  { c with streams := fun other => if other = id then s else c.streams other }
+  { c with streams := c.streams.put id s }
 
 /- RFC 9113 section 5.1.1. Opening and reserving both advance the high-water mark. -/
 def Establish (c : Connection) (id : Nat) (s : Stream) : Connection :=
@@ -574,7 +582,7 @@ def Establish (c : Connection) (id : Nat) (s : Stream) : Connection :=
 
 /- RFC 9113 section 5.1.2. Count active streams independently for each initiator. -/
 def ActiveCount (c : Connection) (localSide : Bool) : Nat :=
-  ((List.range ((if localSide then c.localHigh else c.remoteHigh) + 1)).filter
+  ((c.streams.keys (if localSide then c.localHigh else c.remoteHigh)).filter
     fun id => id != 0 && Local c id == localSide && Active (Lookup c id).state).length
 
 /- RFC 9113 sections 5.1.2 and 6.5.2. A reduced limit does not invalidate
@@ -710,6 +718,25 @@ def WindowsFit (c : Connection) (pending : List Settings) : Prop :=
   ∀ id, ReceiveMaintained (c.streams id).state = true →
     (c.streams id).recvWindow + (PeakOf c pending : Int) - c.localSettings.initialWindowSize ≤
       (MaxWindow : Int)
+
+/-- Inspect only the finite maintained records of an actual engine. -/
+noncomputable def windowsFitCheck (c : Connection) (pending : List Settings) : Bool :=
+  c.streams.every (fun _ stream => !ReceiveMaintained stream.state ||
+    decide (stream.recvWindow + (PeakOf c pending : Int) - c.localSettings.initialWindowSize ≤
+      (MaxWindow : Int)))
+
+@[simp] theorem windowsFitCheck_true (c : Connection) (pending : List Settings) :
+    windowsFitCheck c pending = true ↔ WindowsFit c pending := by
+  unfold windowsFitCheck
+  rw [Records.every_iff _ _ (by intro id; simp [ReceiveMaintained])]
+  constructor
+  · intro checked id maintained
+    simpa only [maintained, Bool.not_true, Bool.false_or, decide_eq_true_eq] using checked id
+  · intro fits id
+    cases maintained : ReceiveMaintained (c.streams id).state with
+    | false => simp only [Bool.not_false, Bool.true_or]
+    | true =>
+      simpa only [maintained, Bool.not_true, Bool.false_or, decide_eq_true_eq] using fits id maintained
 
 /- RFC 9113 section 8.1.1. Content of bytes more octets, after received,
    fits the declared content-length; when it ends the message (last) the
@@ -866,7 +893,7 @@ def LastProcessed (c : Connection) : Nat :=
    must be emitted. -/
 def Fail (c : Connection) (e : ErrorCode) : Output × Connection :=
   ({ wire := [.goaway (LastProcessed c) e, .closeTransport], events := [.error e] ++
-       ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+       ((c.streams.keys (max c.localHigh c.remoteHigh)).filter
          fun id => c.role == .server && (Lookup c id).tunnel && Active (Lookup c id).state).map
          Event.tunnelReset },
    { c with failure := some e, goawaySent := some (LastProcessed c), transportClosed := true,
@@ -897,13 +924,24 @@ def Undelivered (s : Stream) : Nat := s.received - s.delivered
 
 def ReceiveGoaway (c : Connection) (last : Nat) (e : ErrorCode) : Output × Connection :=
   let l := GoawayLast c last
-  let refused := (List.range (c.localHigh + 1)).filter (Unprocessed c l)
+  let refused := (c.streams.keys c.localHigh).filter (Unprocessed c l)
   ({ events := .goaway l e :: refused.map (fun id => Event.reset id .refusedStream) },
    { c with
        goawayReceived := some l
        owed := c.owed + (refused.map (fun id => Undelivered (Lookup c id))).sum
-       streams := fun id =>
-         if Unprocessed c l id then Refused (Lookup c id) (CloseMark c) else c.streams id })
+       streams := c.streams.change (fun id stream =>
+         if Unprocessed c l id then Refused (Lookup c id) (CloseMark c) else stream) })
+
+@[simp] theorem receiveGoaway_stream (c : Connection) (last : Nat) (e : ErrorCode) (id : Nat) :
+    (ReceiveGoaway c last e).2.streams id =
+      if Unprocessed c (GoawayLast c last) id then Refused (Lookup c id) (CloseMark c)
+      else c.streams id := by
+  apply Records.get_change
+  intro erased
+  have unused : Unprocessed c (GoawayLast c last) id = false := by
+    simp only [Unprocessed, Lookup, erased]
+    split_ifs <;> simp [RfcState]
+  simp [unused]
 
 /- RFC 9113 section 6.8. "After sending a GOAWAY frame, the sender can
    discard frames for streams initiated by the receiver with identifiers
@@ -973,14 +1011,25 @@ def CarriesFields (d : Direction) (m : Message) : Bool :=
    "a receiver MUST adjust the size of all stream flow-control windows that
    it maintains by the difference between the new value and the old value". -/
 def SettingsWindow (c : Connection) (new : Nat) : Connection :=
-  { c with peerSettings := { c.peerSettings with initialWindowSize := new }, streams := fun id =>
-      let s := c.streams id
+  { c with peerSettings := { c.peerSettings with initialWindowSize := new }, streams := c.streams.change (fun _ s =>
       if SendMaintained s.state then
         { s with
           sendWindow := s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize
           sendAwaitsPositive := s.sendAwaitsPositive ||
             decide (s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize < 0) }
-      else s }
+      else s) }
+
+@[simp] theorem settingsWindow_stream (c : Connection) (new id : Nat) :
+    (SettingsWindow c new).streams id =
+      if SendMaintained (c.streams id).state then
+        { c.streams id with
+          sendWindow := (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize
+          sendAwaitsPositive := (c.streams id).sendAwaitsPositive ||
+            decide ((c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize < 0) }
+      else c.streams id := by
+  apply Records.get_change
+  intro _
+  rfl
 
 /- RFC 9113 section 6.9.2. Overflow of any maintained window is a
    connection error, rather than a per-stream reset. Closed streams have
@@ -988,6 +1037,25 @@ def SettingsWindow (c : Connection) (new : Nat) : Connection :=
 def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
   new ≤ MaxWindow ∧ ∀ id, SendMaintained (c.streams id).state = true →
     (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)
+
+noncomputable def settingsAllowedCheck (c : Connection) (new : Nat) : Bool :=
+  decide (new ≤ MaxWindow) && c.streams.every (fun _ stream => !SendMaintained stream.state ||
+    decide (stream.sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)))
+
+@[simp] theorem settingsAllowedCheck_true (c : Connection) (new : Nat) :
+    settingsAllowedCheck c new = true ↔ SettingsAllowed c new := by
+  simp only [settingsAllowedCheck, Bool.and_eq_true, decide_eq_true_eq]
+  rw [Records.every_iff _ _ (by intro id; simp [SendMaintained])]
+  constructor
+  · rintro ⟨size, checked⟩
+    refine ⟨size, fun id maintained => ?_⟩
+    simpa only [maintained, Bool.not_true, Bool.false_or, decide_eq_true_eq] using checked id
+  · rintro ⟨size, fits⟩
+    refine ⟨size, fun id => ?_⟩
+    cases maintained : SendMaintained (c.streams id).state with
+    | false => simp only [Bool.not_false, Bool.true_or]
+    | true =>
+      simpa only [maintained, Bool.not_true, Bool.false_or, decide_eq_true_eq] using fits id maintained
 
 /- RFC 9113 section 4.2. The largest frame payload any endpoint may allow. -/
 abbrev MaxFrame := Http2.maxMaxFrameSize
@@ -1020,7 +1088,7 @@ noncomputable def ApplySetting (c : Connection) (x : Setting) : Except ErrorCode
   | .maxConcurrentStreams v =>
     .ok { c with peerSettings := { c.peerSettings with maxConcurrentStreams := some v } }
   | .initialWindowSize v =>
-    if SettingsAllowed c v then .ok (SettingsWindow c v) else .error .flowControlError
+    if settingsAllowedCheck c v then .ok (SettingsWindow c v) else .error .flowControlError
   | .maxFrameSize v =>
     if Http2.minMaxFrameSize ≤ v && v ≤ MaxFrame then
       .ok { c with peerSettings := { c.peerSettings with maxFrameSize := v } }
@@ -1051,9 +1119,17 @@ noncomputable def ReceiveSettings (c : Connection) (entries : List Setting) : Ou
 /- RFC 9113 section 6.9.2. A receiver adjusts every stream window it
    maintains by the difference when its own initial size takes effect. -/
 def LocalWindow (c : Connection) (delta : Int) : Connection :=
-  { c with streams := fun id =>
-      let s := c.streams id
-      if ReceiveMaintained s.state then { s with recvWindow := s.recvWindow + delta } else s }
+  { c with streams := c.streams.change (fun _ s =>
+      if ReceiveMaintained s.state then { s with recvWindow := s.recvWindow + delta } else s) }
+
+@[simp] theorem localWindow_stream (c : Connection) (delta : Int) (id : Nat) :
+    (LocalWindow c delta).streams id =
+      if ReceiveMaintained (c.streams id).state then
+        { c.streams id with recvWindow := (c.streams id).recvWindow + delta }
+      else c.streams id := by
+  apply Records.get_change
+  intro _
+  rfl
 
 /- RFC 9113 section 6.5.3. Our values take effect when the peer
    acknowledges them, oldest first. An ACK for nothing changes nothing.
@@ -1097,7 +1173,7 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
       else
         -- Only stored records are listed. A skipped or retired identifier
         -- has no record and is already known closed to the peer (5.1.1).
-        let closed := (List.range (max c.localHigh c.remoteHigh + 1)).filter
+        let closed := (c.streams.keys (max c.localHigh c.remoteHigh)).filter
           fun sid => (c.streams sid).state != .idle &&
             RfcState (c.streams sid).state == .closed
         return (out, { c with
@@ -1111,10 +1187,10 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
           pings := c.pings.erase x
           pingClosed := c.pingClosed.eraseP (fun p => p.1 == x),
           -- A record retired since the PING stays erased.
-          streams := fun sid =>
-            if sid ∈ observed && (c.streams sid).state != .idle then
-              { c.streams sid with peerSaw := true }
-            else c.streams sid })
+          streams := c.streams.change (fun sid stream =>
+            if sid ∈ observed && stream.state != .idle then
+              { stream with peerSaw := true }
+            else stream) })
       else return ({}, c)
     | .settings entries => return ReceiveSettings c entries
     | .settingsAck => return ReceiveAck c
@@ -1449,7 +1525,8 @@ noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
         else match length with
           | none => HandleFrame ch c .receive id (.headers last)
           | some n => Sized ch c id last n
-      if (Lookup c' id).failed || c'.failure.isSome || RfcState s.state == .closed then (o, c')
+      if (Lookup c' id).failed || c'.failure.isSome || RfcState s.state == .closed ||
+          Ignored c .receive id (.headers last) then (o, c')
       else (o, Put c' id { (Lookup c' id) with
         noContent := empty
         tunnel := tunnel
@@ -1639,7 +1716,7 @@ inductive Input where
 
 /- RFC 9113 section 6.8. No stream is open or reserved. -/
 def Quiet (c : Connection) : Bool :=
-  (List.range (max c.localHigh c.remoteHigh + 1)).all fun id =>
+  (c.streams.keys (max c.localHigh c.remoteHigh)).all fun id =>
     (Lookup c id).state == .idle || RfcState (Lookup c id).state == .closed
 
 /- RFC 9113 section 6.8. A graceful GOAWAY's last stream: at least every
@@ -1664,6 +1741,35 @@ def GoawayAllowed (c : Connection) (last : Nat) : Prop :=
       (Lookup c id).passed = false) ∧
     last ≤ MaxWindow ∧ ∀ l, c.goawaySent = some l → last ≤ l
 
+noncomputable def goawayAllowedCheck (c : Connection) (last : Nat) : Bool :=
+  decide (last ≤ MaxWindow) && c.goawaySent.all (fun before => decide (last ≤ before)) &&
+    c.streams.every (fun id stream =>
+      !(id != 0 && !Local c id && decide (last < id) && decide (id ≤ MaxWindow)) || !stream.passed)
+
+@[simp] theorem goawayAllowedCheck_true (c : Connection) (last : Nat) :
+    goawayAllowedCheck c last = true ↔ GoawayAllowed c last := by
+  have sent : c.goawaySent.all (fun before => decide (last ≤ before)) = true ↔
+      ∀ before, c.goawaySent = some before → last ≤ before := by
+    cases c.goawaySent <;> simp
+  have passed (id : Nat) : (Lookup c id).passed = (c.streams id).passed := by
+    simp only [Lookup, apply_ite Stream.passed, ite_self]
+  simp only [goawayAllowedCheck, Bool.and_eq_true, decide_eq_true_eq, sent]
+  rw [Records.every_iff _ _ (by intro id; simp)]
+  constructor
+  · rintro ⟨⟨size, earlier⟩, checked⟩
+    refine ⟨?_, size, earlier⟩
+    intro id nonzero peer above valid
+    have atId := checked id
+    simpa [nonzero, peer, above, valid, passed] using atId
+  · rintro ⟨processed, size, earlier⟩
+    refine ⟨⟨size, earlier⟩, fun id => ?_⟩
+    by_cases eligible : (id != 0 && !Local c id && decide (last < id) && decide (id ≤ MaxWindow)) = true
+    · have conditions := eligible
+      simp only [Bool.and_eq_true, bne_iff_ne, Bool.not_eq_true', decide_eq_true_eq] at conditions
+      have unpassed := processed id conditions.1.1.1 conditions.1.1.2 conditions.1.2 conditions.2
+      simpa [eligible, passed] using unpassed
+    · simp [eligible]
+
 /- RFC 9113 sections 6.8 and 8.7. A peer stream above the last stream of
    our GOAWAY that is still open or reserved: "Once the GOAWAY is sent, the
    sender will ignore frames sent on streams initiated by the receiver if
@@ -1677,32 +1783,60 @@ def Abandoned (c : Connection) (last id : Nat) : Bool :=
     RfcState (Lookup c id).state != .closed
 
 def Shutdown (c : Connection) (last : Nat) : Output × Connection :=
-  let dropped := (List.range (c.remoteHigh + 1)).filter (Abandoned c last)
+  let dropped := (c.streams.keys c.remoteHigh).filter (Abandoned c last)
   ({ wire := [.goaway last .noError],
      events := dropped.map (fun id => Event.reset id .refusedStream) },
    { c with
        goawaySent := some last
        firstGoawayAt := c.firstGoawayAt.or (some c.now)
        owed := c.owed + (dropped.map (fun id => Undelivered (Lookup c id))).sum
-       streams := fun id =>
-         if Abandoned c last id then Refused (Lookup c id) (CloseMark c) else c.streams id })
+       streams := c.streams.change (fun id stream =>
+         if Abandoned c last id then Refused (Lookup c id) (CloseMark c) else stream) })
+
+@[simp] theorem shutdown_stream (c : Connection) (last id : Nat) :
+    (Shutdown c last).2.streams id =
+      if Abandoned c last id then Refused (Lookup c id) (CloseMark c) else c.streams id := by
+  apply Records.get_change
+  intro erased
+  have unused : Abandoned c last id = false := by
+    simp only [Abandoned, Lookup, erased]
+    split_ifs <;> simp [RfcState]
+  simp [unused]
 
 /- RFC 9113 sections 5.4.3 and 8.7: transport loss supplies no assurance
    that active requests were unprocessed. Report them as uncertain, never
    REFUSED_STREAM. The HTTP layer may retry idempotent requests. Completed
    responses remain available to be read. -/
 def TransportLost (c : Connection) : Output × Connection :=
-  let affected := (List.range (max c.localHigh c.remoteHigh + 1)).filter
+  let affected := (c.streams.keys (max c.localHigh c.remoteHigh)).filter
     fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended
   ({ events := [.transportLost affected] ++
-       ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+       ((c.streams.keys (max c.localHigh c.remoteHigh)).filter
          fun id => c.role == .server && (Lookup c id).tunnel && Active (Lookup c id).state).map
          Event.tunnelReset },
-   { c with transportClosed := true, block := none, streams := fun id =>
+   { c with transportClosed := true, block := none, streams := c.streams.change (fun id stream =>
        if id ∈ affected then Refused (Lookup c id) (CloseMark c)
        else if Active (Lookup c id).state then
          { Lookup c id with state := .closed, sendPhase := .ended, closedAt := CloseMark c }
-       else c.streams id })
+       else stream) })
+
+@[simp] theorem transportLost_stream (c : Connection) (id : Nat) :
+    (TransportLost c).2.streams id =
+      if id ∈ (c.streams.keys (max c.localHigh c.remoteHigh)).filter
+          (fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended) then
+        Refused (Lookup c id) (CloseMark c)
+      else if Active (Lookup c id).state then
+        { Lookup c id with state := .closed, sendPhase := .ended, closedAt := CloseMark c }
+      else c.streams id := by
+  apply Records.get_change
+  intro erased
+  have inactive : Active (Lookup c id).state = false := by
+    simp only [Lookup, erased]
+    split_ifs <;> rfl
+  have absent : id ∉ (c.streams.keys (max c.localHigh c.remoteHigh)).filter
+      (fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended) := by
+    simp [inactive]
+  simp [inactive, absent]
 
 /- RFC 9113 section 6.5: omission means retain the old value, never reset
    an advertised finite limit to the initially unlimited value. -/
@@ -1742,7 +1876,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       else if !c.prefaceReceived || c.block.isSome then Fail c .protocolError
       else SizeError ch c id f
     | .settings v =>
-      if v.Valid && SnapshotCompatible c v && !c.transportClosed && WindowsFit c (c.unacked ++ [v]) then
+      if v.Valid && SnapshotCompatible c v && !c.transportClosed && windowsFitCheck c (c.unacked ++ [v]) then
         if c.unacked.length < SettingsLimit then
           ({ wire := [.frame 0 (.settings (Entries c.role v))] },
            { c with unacked := c.unacked ++ [v], waiting := none,
@@ -1768,7 +1902,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       else ({}, c)
     | .connectionError e => Fail c e
     | .shutdown last =>
-      if !c.transportClosed ∧ GoawayAllowed c last then Shutdown c last
+      if !c.transportClosed && goawayAllowedCheck c last then Shutdown c last
       else ({}, c)
     | .finish =>
       if (c.goawaySent.isSome || c.goawayReceived.isSome) && !c.transportClosed && Quiet c then
@@ -1991,15 +2125,15 @@ theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed 
       ((SettingsWindow c n).streams id).sendWindow c.peerSettings.initialWindowSize n := by
   have bound := allowed.2 id live
   refine ⟨allowed.1, ?_, ?_⟩
-  · simp [SettingsWindow, live]
-  · simpa [SettingsWindow, live] using bound
+  · simp only [settingsWindow_stream, live, ↓reduceIte]
+  · simpa only [settingsWindow_stream, live, ↓reduceIte] using bound
 
 /- RFC 9113 section 6.9.2. A closed stream keeps no window, so a SETTINGS
    change never fails the connection because of one. -/
 theorem settings_skip_closed (c : Connection) (n id : Nat)
     (closed : SendMaintained (c.streams id).state = false) :
     (SettingsWindow c n).streams id = c.streams id := by
-  simp [SettingsWindow, closed]
+  simp only [settingsWindow_stream, closed, Bool.false_eq_true, ↓reduceIte]
 
 /- RFC 9113 section 6.9.2. Decreasing initial size can produce a negative
    window; tracking that value is required, not an arithmetic error. -/
@@ -2134,8 +2268,8 @@ theorem goaway_refuses_only_unprocessed (c : Connection) (last : Nat) (e : Error
     (Unprocessed c (GoawayLast c last) id = false →
       (ReceiveGoaway c last e).2.streams id = c.streams id) := by
   constructor
-  · intro h; simp [ReceiveGoaway, Refused, h]
-  · intro h; simp [ReceiveGoaway, h]
+  · intro h; simp only [receiveGoaway_stream, h, ↓reduceIte, Refused, and_self]
+  · intro h; simp only [receiveGoaway_stream, h, Bool.false_eq_true, ↓reduceIte]
 
 /- RFC 9113 section 6.8. A stream at or below the last stream is processed. -/
 theorem below_last_processed (c : Connection) (l id : Nat) (h : id ≤ l) :
@@ -2370,11 +2504,11 @@ theorem ping_ack_matches (c : Connection) (x : Nat) :
       ({ events := [.pingAck x] }, { c with
         pings := c.pings.erase x
         pingClosed := c.pingClosed.eraseP (fun p => p.1 == x)
-        streams := fun sid =>
+        streams := c.streams.change (fun sid stream =>
           if sid ∈ ((c.pingClosed.find? (fun p => p.1 == x)).map (·.2)).getD [] &&
-              (c.streams sid).state != .idle then
-            { c.streams sid with peerSaw := true }
-          else c.streams sid })) ∧
+              stream.state != .idle then
+            { stream with peerSaw := true }
+          else stream) })) ∧
     (x ∉ c.pings → HandleFrame ch c .receive 0 (.pingAck x) = ({}, c)) := by
   constructor
   · intro h; simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow, h]
@@ -2518,7 +2652,8 @@ theorem ack_moves_receive_windows (c : Connection) (v : Settings) (rest : List S
     (h : c.unacked = v :: rest) (live : ReceiveMaintained (c.streams id).state = true) :
     ((ReceiveAck c).2.streams id).recvWindow =
       (c.streams id).recvWindow + v.initialWindowSize - c.localSettings.initialWindowSize := by
-  cases hw : c.waiting <;> simp [ReceiveAck, h, hw, LocalWindow, live] <;> omega
+  cases hw : c.waiting <;>
+    simp only [ReceiveAck, h, hw, localWindow_stream, live, ↓reduceIte] <;> omega
 
 /- RFC 9113 sections 6.5.2 and 6.6. With push disabled, a received
    PUSH_PROMISE is never accepted. -/
@@ -3386,7 +3521,7 @@ theorem pending_window_accepts_early_data :
       role := .server
       localSettings := { initialWindowSize := 0 }
       unacked := [{ initialWindowSize := 10 }]
-      streams := fun _ => { state := .opened, recvPhase := .body, recvWindow := 0 } }
+      streams := .arbitrary fun _ => { state := .opened, recvPhase := .body, recvWindow := 0 } }
     ReceiveWindow c (Lookup c 1) = 10 ∧
       FrameError c .receive 1 (.data 10 0 false) = none := by
   decide
@@ -3397,7 +3532,7 @@ theorem pending_window_accepts_early_data :
 theorem stale_update_after_local_end :
     let c : Connection := {
       role := .client
-      streams := fun _ => { state := .halfClosedLocal, sendWindow := MaxWindow } }
+      streams := .arbitrary fun _ => { state := .halfClosedLocal, sendWindow := MaxWindow } }
     HandleFrame {} c .receive 1 (.windowUpdate 1) = ({}, c) ∧
       FrameError c .receive 1 (.windowUpdate (MaxWindow + 1)) =
         some (.stream .protocolError) := by
@@ -3408,7 +3543,7 @@ theorem stale_update_after_local_end :
 theorem connect_response_allows_tunnel_data :
     let c : Connection := {
       role := .client
-      streams := fun _ => { state := .opened, connectRequested := true } }
+      streams := .arbitrary fun _ => { state := .opened, connectRequested := true } }
     let next := (SemanticHeaders {} c 1 false (.response 204 (some 0))).2
     (Lookup next 1).tunnel = true ∧ (Lookup next 1).noContent = false ∧
       FrameError next .receive 1 (.data 1 0 false) = none := by
@@ -3421,7 +3556,7 @@ theorem repeated_reset_waits_beyond_round_trip :
       role := .client
       now := 200
       rtt := 100
-      streams := fun _ => { state := .closed, peerSaw := true, resetAt := some 100 } }
+      streams := .arbitrary fun _ => { state := .closed, peerSaw := true, resetAt := some 100 } }
     ClosedPermitted c 1 (.data 1 0 false) .reset = false ∧
       ClosedPermitted { c with now := 201 } 1 (.data 1 0 false) .reset = true := by
   decide
@@ -3777,7 +3912,7 @@ structure State where
   events : List Notice := []
   processFields : List (List Frame) := []
   fragments : List Frame := []
-  content : Nat → Bytes := fun _ => []
+  content : Records Bytes := .finite ∅
   prefaceDrained : Bool := false
   /- RFC 9113 section 10.5: pending output work is measured and bounded;
      an application that does not drain cannot force unlimited replies. -/
@@ -3816,6 +3951,20 @@ inductive Input where
   | drainWire | drainEvent | drainFields
   deriving DecidableEq, Repr
 
+/-- RFC 9113 sections 5.2 and 6.1: only received DATA appends content,
+    delivery removes its prefix, and a failed stream discards what cannot
+    be delivered. Each update keeps the authoritative finite store. -/
+def contentAfter (s : State) (input : Input) (next : Connection) : Records Bytes :=
+  let content := match input with
+    | .receive (.data id _ _ bytes) _ =>
+      if (next.streams id).received == (Lookup s.engine id).received + bytes.length &&
+          !(next.streams id).failed then s.content.put id (s.content id ++ bytes) else s.content
+    | .deliver id n =>
+      if (next.streams id).delivered == (Lookup s.engine id).delivered + n then
+        s.content.put id ((s.content id).drop n) else s.content
+    | _ => s.content
+  content.change (fun id bytes => if (Lookup next id).failed then [] else bytes)
+
 /-- RFC 9113 sections 5.1 and 5.1.1: discard a completed stream record only
     after its notices and committed work have drained. A SETTINGS acknowledgment
     after the close proves that the peer saw it; until then reset races still
@@ -3848,7 +3997,7 @@ def retire (s : State) (id : Nat) : State :=
   if retirable s id then
     { s with
       engine := Put s.engine id {}
-      content := fun other => if other = id then [] else s.content other }
+      content := s.content.put id [] }
   else s
 
 /-- RFC 9113 sections 5.1 and 5.1.1: the engine retires stream records
@@ -3859,8 +4008,20 @@ def retire (s : State) (id : Nat) : State :=
 def sweep (s : State) : State :=
   { s with
     engine := { s.engine with
-      streams := fun id => if retirable s id then {} else s.engine.streams id }
-    content := fun id => if retirable s id then [] else s.content id }
+      streams := s.engine.streams.change (fun id stream => if retirable s id then {} else stream) }
+    content := s.content.change (fun id bytes => if retirable s id then [] else bytes) }
+
+@[simp] theorem sweep_stream (s : State) (id : Nat) :
+    (sweep s).engine.streams id = if retirable s id then {} else s.engine.streams id := by
+  apply Records.get_change
+  intro _
+  split <;> rfl
+
+@[simp] theorem sweep_content (s : State) (id : Nat) :
+    (sweep s).content id = if retirable s id then [] else s.content id := by
+  apply Records.get_change
+  intro _
+  split <;> rfl
 
 @[simp] theorem sweep_wire (s : State) : (sweep s).wire = s.wire := rfl
 @[simp] theorem sweep_events (s : State) : (sweep s).events = s.events := rfl
@@ -3922,7 +4083,8 @@ noncomputable def sendSettings (c : Connection) (entries : List Setting) : Outpu
       if c.transportClosed || c.failure.isSome || c.unacked.length ≥ c.settingsLimit ||
           !entries.all (fun p => p.id < 2^16 && p.value < 2^32) ||
           entries.length * 6 > c.peerSettings.maxFrameSize ||
-          !(∀ w ∈ advertisedPrefixes c.role previous xs, WindowsFit c (c.unacked ++ [w])) then ({}, c)
+          !(advertisedPrefixes c.role previous xs).all
+            (fun w => windowsFitCheck c (c.unacked ++ [w])) then ({}, c)
       else
         ({ wire := [.frame 0 (.settings xs)] },
          { c with
@@ -3942,7 +4104,7 @@ def validPromise (s : State) (fs : List Field) : Bool :=
   (contentLength fs).any (fun n => n.isNone || n == some 0)
 
 def reservedCount (c : Connection) : Nat :=
-  ((List.range (c.remoteHigh + 1)).filter
+  ((c.streams.keys c.remoteHigh).filter
     (fun id => (Lookup c id).state == .reservedRemote)).length
 
 /-- RFC 9113 section 6.5.1: lossless projection back to protocol settings. -/
@@ -4040,7 +4202,7 @@ noncomputable def receive (ch : Choice) (s : State) (f : Frame)
     | _ => false
   let (o, c') := if needsDecoded && decoded.isNone && c.prefaceReceived && !c.transportClosed && c.failure.isNone then
       Fail c .compressionError else Advance ch c action
-  let newReservations := (List.range (c'.remoteHigh + 1)).filter
+  let newReservations := (c'.streams.keys c'.remoteHigh).filter
     (fun id => (c'.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote)
   if c'.failure.isSome || reservedCount c' ≤ c.reservedLimit then (o, c') else
   match newReservations with
@@ -4149,14 +4311,6 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | .receive (.continuation ..) _ =>
       match input with | .receive f _ => s.fragments ++ [f] | _ => s.fragments
     | _ => s.fragments
-  let content := match input with
-    | .receive (.data id _ _ bytes) _ => fun sid =>
-      if sid == id && (c'.streams id).received == (Lookup c id).received + bytes.length &&
-          !(c'.streams id).failed then s.content sid ++ bytes else s.content sid
-    | .deliver id n => fun sid =>
-      if sid == id && (c'.streams id).delivered == (Lookup c id).delivered + n then
-        (s.content sid).drop n else s.content sid
-    | _ => s.content
   { s with
     engine := c'
     wire := enqueue s input c' (o.wire.map (transmission input) ++ extension)
@@ -4165,7 +4319,7 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     processFields := (if input == .drainFields then s.processFields.drop 1 else s.processFields) ++
       (if o.processFields then [fragments] else [])
     fragments := if c'.block.isNone || c'.failure.isSome || c'.transportClosed then [] else fragments
-    content := fun id => if (Lookup c' id).failed then [] else content id
+    content := contentAfter s input c'
     prefaceDrained := s.prefaceDrained || input == .drainWire }
 
 /-- RFC 9113 sections 3.4, 5 and 6: initialization queues the mandatory
@@ -4264,7 +4418,6 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
              c.firstGoawayAt.any (fun sent => c.now < sent + c.rtt)))
         | _ => false
       if gracefulBlocked then s else
-      let base := baseAdvance options.receiver { s with wire := [], events := [], processFields := [] } input
       let paddingError := options.rejectNonzeroPadding && (match input with
         | .receive (.data _ _ p _) _ | .receive (.headers _ _ _ p _ _) _ |
           .receive (.pushPromise _ _ p _ _) _ => p.any (fun (bs : Bytes) => bs.any (· != 0))
@@ -4277,16 +4430,17 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
         | _ => false
       let base := if (paddingError || overloaded) && c.failure.isNone && !c.transportClosed then
           let (o, c') := Fail c (if paddingError then .protocolError else .enhanceYourCalm)
-          { base with
+          { s with
             engine := c'
             wire := o.wire.map (transmission input)
-            events := o.events.map (fun e => Notice.mk e none []) }
-        else base
+            events := o.events.map (fun e => Notice.mk e none [])
+            processFields := [] }
+        else baseAdvance options.receiver { s with wire := [], events := [], processFields := [] } input
       let errors := base.wire.filterMap emittedError
       let selected := options.reportCode.filter (fun e => !errors.isEmpty &&
         (e == .protocolError || e == .internalError || errors.contains e ||
-          (detectedCodes s input).contains e))
-      let responseId := match input with
+          (!overloaded && (detectedCodes s input).contains e)))
+      let responseId := if overloaded then none else match input with
         | .receive (.headers id _ true _ _ _) (some fs) =>
           if classify c false id false fs == Fields.malformed then some id else none
         | .receive (.continuation id true _) (some fs) =>
@@ -4351,7 +4505,7 @@ def outputWork (s : State) : Nat :=
     keeps, live or closed and not yet retired. Identifiers above both
     high-water marks have never been used. -/
 def stored (c : Connection) : Nat :=
-  ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+  ((c.streams.keys (max c.localHigh c.remoteHigh)).filter
     fun id => c.streams id != ({} : Stream)).length
 
 /-- RFC 9113 section 6.5.2: decoded field storage uses the header-list
@@ -4384,7 +4538,7 @@ def queuedBytes (s : State) : Nat :=
 /-- Content stored on identifiers established by this connection. The
     corresponding support theorem accounts for all other identifiers. -/
 def contentBytes (s : State) : Nat :=
-  ((List.range (max s.engine.localHigh s.engine.remoteHigh + 1)).map
+  ((s.content.keys (max s.engine.localHigh s.engine.remoteHigh)).map
     fun id => (s.content id).length).sum
 
 /-- RFC 9113 sections 5.2 and 6.9: advertised connection credit reserves
@@ -4399,13 +4553,45 @@ theorem contentBytes_le (s t : State)
     contentBytes t ≤ contentBytes s := by
   unfold contentBytes
   rw [localHigh, remoteHigh]
-  have sum (ids : List Nat) :
+  have same : ∀ id, 0 < (t.content id).length →
+      id ∈ t.content.keys (max s.engine.localHigh s.engine.remoteHigh) →
+        id ∈ s.content.keys (max s.engine.localHigh s.engine.remoteHigh) := by
+    intro id positive member
+    apply Records.nondefault_mem_keys
+    · intro empty
+      have bound := content id
+      rw [empty] at bound
+      change (t.content id).length ≤ 0 at bound
+      omega
+    · exact Records.mem_keys_le _ _ _ member
+  have weighted (ids pool : List Nat) (nodup : ids.Nodup)
+      (inside : ∀ id ∈ ids, 0 < (t.content id).length → id ∈ pool) :
       (ids.map fun id => (t.content id).length).sum ≤
-        (ids.map fun id => (s.content id).length).sum := by
-    induction ids with
-    | nil => exact Nat.le_refl _
-    | cons id ids ih => exact Nat.add_le_add (content id) ih
-  exact sum _
+        (pool.map fun id => (s.content id).length).sum := by
+    induction ids generalizing pool with
+    | nil => simp
+    | cons id ids ih =>
+      have distinct := List.nodup_cons.mp nodup
+      by_cases empty : (t.content id).length = 0
+      · simpa only [List.map_cons, List.sum_cons, empty, Nat.zero_add] using
+          ih pool distinct.2 (fun next member positive =>
+            inside next (List.mem_cons_of_mem _ member) positive)
+      · have present : id ∈ pool := inside id (by simp) (by omega)
+        have tail := ih (pool.erase id) distinct.2 (by
+          intro next member positive
+          have different : next ≠ id := by
+            intro equal
+            subst next
+            exact distinct.1 member
+          exact (List.mem_erase_of_ne different).mpr
+            (inside next (List.mem_cons_of_mem _ member) positive))
+        have rearranged := ((List.perm_cons_erase present).map
+          (fun id => (s.content id).length)).sum_eq
+        rw [rearranged]
+        simp only [List.map_cons, List.sum_cons]
+        exact Nat.add_le_add (content id) tail
+  exact weighted _ _ (Records.keys_nodup _ _)
+    (fun id member positive => same id positive member)
 
 /-- Separate reservations at the protocol's existing refusal points: local
     calls wait for output or receive room; peer-driven resource exhaustion
@@ -4482,6 +4668,10 @@ noncomputable def proposed (options : Options) (s : State) (input : Input) : Sta
     discards its content. Inspect the new batch alone, so a previously queued
     frame cannot make a blocked submission look ready. -/
 noncomputable def localReady (options : Options) (s : State) (input : Input) : Bool :=
+  let fieldsFit : Bool := match input with
+    | .sendHeaders _ _ fields | .pushPromise _ _ fields => decide (fieldBytes fields ≤ s.outputByteLimit)
+    | _ => true
+  fieldsFit &&
   match input with
   | .sendHeaders .. | .sendData .. | .pushPromise .. | .priority ..
   | .windowUpdate .. | .reset .. | .ping .. | .extension .. | .settings .. =>
@@ -4532,7 +4722,7 @@ def Step (before : State) (input : Input) (after : State) : Prop :=
 theorem sending_data_preserves_octets :
     let s : State := { engine := {
       role := .client
-      streams := fun _ => { state := .opened, sendPhase := .body } } }
+      streams := .arbitrary fun _ => { state := .opened, sendPhase := .body } } }
     (advance {} s (.sendData 1 false none [0, 1, 255])).wire =
       [.frame (.data 1 false none [0, 1, 255])] := by
   rfl
@@ -4543,7 +4733,7 @@ theorem missing_decoded_block_fails_compression :
     let s : State := { engine := {
       role := .client
       prefaceReceived := true
-      streams := fun _ => { state := .opened } } }
+      streams := .arbitrary fun _ => { state := .opened } } }
     let next := advance {} s (.receive (.headers 1 false true none none [0]) none)
     next.engine.failure = some .compressionError ∧
       next.wire = [.frame (.goaway 0 .compressionError []), .closeTransport] := by
@@ -4565,7 +4755,7 @@ theorem received_trailers_are_indicated :
     let s : State := { engine := {
       role := .client
       prefaceReceived := true
-      streams := fun _ => { state := .opened, recvPhase := .body } } }
+      streams := .arbitrary fun _ => { state := .opened, recvPhase := .body } } }
     let next := advance {} s (.receive (.headers 1 true true none none []) (some []))
     next.events = [⟨.trailers 1, some [], []⟩] ∧
       (Lookup next.engine 1).recvPhase = .ended := by
@@ -4578,17 +4768,20 @@ theorem goaway_blocks_informational_push_open :
       role := .server
       localHigh := 2
       goawayReceived := some MaxWindow
-      streams := fun _ => { state := .reservedLocal } } }
+      streams := .arbitrary fun _ => { state := .reservedLocal } } }
     let next := advance {} s (.sendHeaders 2 false [⟨ascii ":status", ascii "103"⟩])
     next.wire = [] ∧ (Lookup next.engine 2).state = .reservedLocal := by
   have classified : classify {
       role := .server
       localHigh := 2
       goawayReceived := some MaxWindow
-      streams := fun _ => { state := .reservedLocal } }
+      streams := .arbitrary fun _ => { state := .reservedLocal } }
       true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
     decide +kernel
-  simp only [advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
+  have room : decide (fieldBytes [⟨ascii ":status", ascii "103"⟩] ≤ 16 * 1024 * 1024) = true := by
+    decide +kernel
+  simp only [advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven,
+    attempted, baseAdvance, classified, room, Bool.true_and]
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
@@ -4653,7 +4846,7 @@ example : classify { role := .client } true 1 false simpleRequest =
 example : Transition .idle .receive (.headers true) = .accept .halfClosedRemote := by decide
 
 /-- Section 8.8.2: 304 is a final response with no content. -/
-example : classify { role := .client, streams := fun _ => { state := .halfClosedLocal } }
+example : classify { role := .client, streams := .arbitrary fun _ => { state := .halfClosedLocal } }
     false 1 false simpleResponse = .response 304 none := by decide +kernel
 example : Transition .halfClosedLocal .receive (.headers true) = .accept .closed := by decide
 
@@ -4675,7 +4868,7 @@ example : classify { role := .client } false 1 false informational =
     .response 100 none := by decide +kernel
 example : classify { role := .client } false 1 false finalHeaders =
     .response 200 none := by decide +kernel
-example : classify { role := .client, streams := fun _ => { recvPhase := .body } }
+example : classify { role := .client, streams := .arbitrary fun _ => { recvPhase := .body } }
     false 1 false trailers = .trailers false := by decide +kernel
 example : NextPhase .initial (.interim 100) = .initial ∧
     NextPhase .initial (.headers false) = .body ∧
@@ -4692,7 +4885,7 @@ example : classify { role := .client } false 1 false
     [field "etag" "x", field ":status" "200"] = .malformed := by decide +kernel
 example : classify { role := .client } false 1 false
     [field ":status" "200", field ":status" "200"] = .malformed := by decide +kernel
-example : classify { role := .client, streams := fun _ => { recvPhase := .body } }
+example : classify { role := .client, streams := .arbitrary fun _ => { recvPhase := .body } }
     false 1 false [field ":status" "200"] = .malformed := by decide +kernel
 example : Length (some 123) 0 122 true = false ∧
     Length (some 123) 0 124 true = false := by decide
@@ -5334,7 +5527,7 @@ def encoderAfter (ctx : Hpack.Ctx) (n : Notice) : Hpack.Ctx :=
 def EncoderWrites (ctx : Hpack.Ctx) (t : Transmission) (hs : List Hpack.Input) (bs : Bytes)
     (ctx' : Hpack.Ctx) : Prop :=
   match t with
-  | .headers _ _ fs | .pushPromise _ _ fs => hs.map (·.field) = fs ∧ Hpack.EncoderAllowed ctx hs bs ctx'
+  | .headers _ _ fs | .pushPromise _ _ fs => hs.map (·.field) = fs ∧ Hpack.Sender.Writes ctx hs bs ctx'
   | _ => False
 
 /-! ### Translation, forwarding and authority (sections 8.1.1, 8.2, 8.3.1, 10.3) -/

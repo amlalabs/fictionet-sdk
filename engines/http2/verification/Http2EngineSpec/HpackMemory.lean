@@ -87,7 +87,7 @@ theorem pending_encoder_bounded {limit : Nat} {ctx next : Hpack.Ctx} {state : St
       exact bounded
     all_goals
       obtain ⟨_, _, fields, _, _, encoded, _⟩ := pending
-      exact Hpack.Memory.encoder_bounded bounded encoded.2
+      exact Hpack.Memory.encoder_bounded bounded encoded.2.allowed
 
 #print axioms pending_encoder_bounded
 
