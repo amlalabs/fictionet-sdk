@@ -102,8 +102,9 @@ structure SentFrame where
   packet : Bytes
   frame : Bytes
   segment : TcpProtoSpec.Segment
+  ordinal : Nat
 
-def frameFor (ep : Side) (ident : Nat) (out : TcpSpec.IpOutput) : Option SentFrame := do
+def frameFor (ep : Side) (ident ordinal : Nat) (out : TcpSpec.IpOutput) : Option SentFrame := do
   let .send o := out | none
   guard (o.pair.localSocket.address == .v4 (addr ep) && o.pair.remoteSocket.address == .v4 (addr (peer ep)))
   guard (o.dontFragment && o.ttl == 64 && o.diffserv == 0 && o.ecn == 0 && o.sourceRoute.isNone)
@@ -117,6 +118,6 @@ def frameFor (ep : Side) (ident : Nat) (out : TcpSpec.IpOutput) : Option SentFra
   let .ok seg := TcpProtoSpec.decode (network d) d.payload | none
   let orig := o.segment.toProto
   guard (seg == { orig with header := { orig.header with checksum := seg.header.checksum, dataOffset := seg.header.dataOffset } })
-  return ⟨ep, p, wire, seg⟩
+  return ⟨ep, p, wire, seg, ordinal⟩
 
 end EndToEnd.Http.Transport

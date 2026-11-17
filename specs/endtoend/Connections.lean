@@ -100,7 +100,7 @@ def network (e : NetworkSpec.VisibleEntry) : List Move :=
   match e.action, e.output with
   | .step _ 0 bs, .stepped r => [offerWire .agentWire bs r.refused]
   | .step _ 1 bs, .stepped r => [offerWire .serverWire bs r.refused]
-  | .next 1, .pulled p => [.give .networkToIp (p.toList.map .wire)]
+  | .next 1, .pulled p => [.give .networkToIp (p.toList.map (fun d => .wire d.bytes))]
   | .step _ _ bs, .stepped _ => [.check (bs = [])]
   | .next _, .pulled _ => []
   | _, _ => [.check False]

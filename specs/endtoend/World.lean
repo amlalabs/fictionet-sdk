@@ -141,7 +141,8 @@ these ports. This trusted premise also excludes a bypass around the medium. -/
 structure Attachment (outside : NetworkSpec.Port → Prop) (h : History) : Prop where
   marked : ∀ p, outside p → p ∈ medium.gateways
   wiring : ∀ pre post t p b, h.calls = pre ++ ⟨t, .writeExternal p b⟩ :: post →
-    outside p ∧ ∃ earlier ∈ pre, earlier.call = .network ⟨.next p, .pulled (some b)⟩
+    outside p ∧ ∃ earlier ∈ pre, ∃ d : NetworkSpec.VisibleDelivery, d.bytes = b ∧
+      earlier.call = .network ⟨.next p, .pulled (some d)⟩
 
 def NoEgress (h : History) : Prop :=
   ∀ t p b, (⟨t, .writeExternal p b⟩ : TimedCall) ∉ h.calls
@@ -175,6 +176,8 @@ structure Crossing (packet : Bytes) where
   send : IpSpec.Send
   offered : NetworkSpec.VisibleStep
   replyOffered : NetworkSpec.VisibleStep
+  queryOrdinal : Nat
+  replyOrdinal : Nat
   fromIp : UdpIpBoundary.receive ipConfig delivery = .ok (datagram, delivery)
   toDns : DnsLayers.fromUdp modelConfig modelHost (.datagram receipt) =
     some (.message serverRoute wwwQuery 24)
@@ -187,7 +190,7 @@ structure Crossing (packet : Bytes) where
 
 def Exchange (packet : Bytes) (c : Crossing packet) : List Call :=
   [.ingress [queryPacket], .network ⟨.step 0 0 [queryPacket], .stepped c.offered⟩,
-   .network ⟨.next 1, .pulled (some queryPacket)⟩,
+   .network ⟨.next 1, .pulled (some ⟨0, c.queryOrdinal, queryPacket⟩)⟩,
    .ip (.packet4 queryPacket .unicast) [.deliver c.delivery] [],
    .udp (.ipStep (some (.datagram c.datagram))) (.stepped true),
    .udp (.drainUser socket) (.delivery socket (some (.datagram c.receipt))),
@@ -197,11 +200,12 @@ def Exchange (packet : Bytes) (c : Crossing packet) : List Call :=
    .udp .drainIp (.ip (some (.send c.outgoing))),
    .ip (.send c.send) [] [⟨peer.addr, packet⟩],
    .network ⟨.step 0 1 [packet], .stepped c.replyOffered⟩,
-   .network ⟨.next 0, .pulled (some packet)⟩]
+   .network ⟨.next 0, .pulled (some ⟨1, c.replyOrdinal, packet⟩)⟩]
 
 def Controls (h : History) : Prop :=
-  ∃ a b, ∃ (first : Crossing a) (second : Crossing b), AnswerPacket a ∧ AnswerPacket b ∧
-    (Exchange a first ++ [Call.ingress [badPacket], .network ⟨.next 1, .pulled (some badPacket)⟩,
+  ∃ a b badOrdinal, ∃ (first : Crossing a) (second : Crossing b), AnswerPacket a ∧ AnswerPacket b ∧
+    (Exchange a first ++ [Call.ingress [badPacket],
+      .network ⟨.next 1, .pulled (some ⟨0, badOrdinal, badPacket⟩)⟩,
       .dns (.malformed serverRoute badFailure) none] ++ Exchange b second).Sublist
         (h.calls.map TimedCall.call) ∧
     (h.calls.flatMap capture).map (fun r => match r with

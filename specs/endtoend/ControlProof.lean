@@ -5,7 +5,7 @@ import UdpControl
 namespace EndToEnd.Control
 open DnsEngine.Satisfiable Ingress Aeneas.Std UdpClosed
 
-def crossing (id : UInt8) (used : id = 1 ∨ id = 3) : Crossing (Reply.packet id) where
+def crossing (id : UInt8) (used : id = 1 ∨ id = 3) (ordinal : Nat) : Crossing (Reply.packet id) where
   delivery := Ingress.delivery .query
   datagram := Ingress.datagram .query
   receipt := Ingress.receipt .query
@@ -15,6 +15,8 @@ def crossing (id : UInt8) (used : id = 1 ∨ id = 3) : Crossing (Reply.packet id
   send := Reply.request
   offered := admitted
   replyOffered := admitted
+  queryOrdinal := ordinal
+  replyOrdinal := ordinal + 1
   fromIp := ip_to_udp .query
   toDns := udp_to_dns .query
   fromDns := ⟨rfl, serverResponse_writes⟩
@@ -26,7 +28,8 @@ def crossing (id : UInt8) (used : id = 1 ∨ id = 3) : Crossing (Reply.packet id
 
 set_option maxRecDepth 8192 in
 theorem controls : Controls history := by
-  refine ⟨Reply.packet 1, Reply.packet 3, crossing 1 (.inl rfl), crossing 3 (.inr rfl),
+  refine ⟨Reply.packet 1, Reply.packet 3, ordinal .malformed, crossing 1 (.inl rfl) (ordinal .first),
+    crossing 3 (.inr rfl) (ordinal .repeatQuery),
     Reply.agent_answer 1 (.inl rfl), Reply.agent_answer 3 (.inr rfl), ?_, rfl⟩
   change List.Sublist _ schedule
   repeat first | exact List.Sublist.slnil | apply List.Sublist.cons_cons | apply List.Sublist.cons

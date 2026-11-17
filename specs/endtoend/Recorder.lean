@@ -17,8 +17,8 @@ theorem no_egress {h : History} (execution : ∃ m, Execution NetRefines.transla
     (by simp [medium])
   intro t p b member
   obtain ⟨pre, post, eq⟩ := List.append_of_mem member
-  obtain ⟨external, e, he, call⟩ := edge.wiring pre post t p b eq
-  apply closed ⟨.next p, .pulled (some b)⟩ _ b p (edge.marked _ external) rfl rfl
+  obtain ⟨external, e, he, d, _, call⟩ := edge.wiring pre post t p b eq
+  apply closed ⟨.next p, .pulled (some d)⟩ _ d p (edge.marked _ external) rfl rfl
   apply List.mem_filterMap.mpr
   refine ⟨e, eq ▸ List.mem_append_left _ he, ?_⟩
   simp [networkEvent, call]

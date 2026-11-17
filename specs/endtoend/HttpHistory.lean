@@ -116,6 +116,7 @@ structure Leg (src dst : UInt32) (srcPort dstPort : UInt16) where
   choice : TcpSpec.Choice
   connection : Nat
   backing : Nat
+  ordinal : Nat
   ethernet : Link.Eth.decode frame = .ok eth ∧ eth.payload = .typed Link.Eth.etherTypeIPv4 packet
   ipv4 : IpSpec.WellFormed4 packet ∧ FictionetSpec.Ip.v4Protocol packet = 6 ∧
     FictionetSpec.Ip.v4FragmentOffset packet = 0 ∧ FictionetSpec.Ip.v4MF packet = false
@@ -127,9 +128,9 @@ structure Leg (src dst : UInt32) (srcPort dstPort : UInt16) where
   tcp : TcpProtoSpec.decode (.ipv4 src.toBitVec dst.toBitVec) delivery.payload =
     .ok input.arrival.segment.toProto
 
-def Leg.calls (l : Leg src dst sp dp) (ep : Side) (port : Nat) : List Call :=
+def Leg.calls (l : Leg src dst sp dp) (ep : Side) (source port : Nat) : List Call :=
   let data := l.input.arrival.segment.data
-  [.network ⟨.next port, .pulled (some (IpSpec.datagram4 l.packet))⟩, .receiveFrame ep l.frame,
+  [.network ⟨.next port, .pulled (some ⟨source, l.ordinal, IpSpec.datagram4 l.packet⟩)⟩, .receiveFrame ep l.frame,
     .ip ep (.packet4 l.packet .unicast) [.deliver l.delivery] [], .tcp ep (.receive l.input l.choice),
     .tcp ep (.read (some (l.connection, .data data))),
     .stream ep l.connection (.receive (.data ⟨data, l.backing⟩)) (.received true),
@@ -149,21 +150,21 @@ def Leg.data (leg : Leg a b p q) := leg.input.arrival.segment.data
 def RoundTrip.success (r : RoundTrip port) (request : HttpSpec.Request) (response : HttpSpec.Response) :
     List Call :=
   let id := r.query.connection
-  [.ingress [r.query.frame]] ++ r.query.calls .server 1 ++
+  [.ingress [r.query.frame]] ++ r.query.calls .server 0 1 ++
   [.http .server id (.requestHead request .none) .silent,
    .http .server id .drainUser (.user (some (.requestHead 0 request))),
-   .http .server id .drainUser (.user (some (.endMessage 0 [])))] ++ r.reply.calls .agent 0 ++
+   .http .server id .drainUser (.user (some (.endMessage 0 [])))] ++ r.reply.calls .agent 1 0 ++
   [.http .agent id (.responseHead response (.length 0)) .silent,
    .http .agent id .drainUser (.user (some (.responseHead 0 response 200))),
    .http .agent id .drainUser (.user (some (.endMessage 0 [])))]
 
 def RoundTrip.rejection (r : RoundTrip port) (err : HttpSpec.Response) : List Call :=
   let id := r.query.connection
-  [.ingress [r.query.frame]] ++ r.query.calls .server 1 ++
+  [.ingress [r.query.frame]] ++ r.query.calls .server 0 1 ++
   [.http .server id (.rejectedHead .malformed (HttpSpec.bytes "GET")) .silent,
    .http .server id .drive .silent,
    .http .server id .drainTransport (.transport (some (.writeResponse err (.length 0)))),
-   .http .server id .drainTransport (.transport (some .halfClose))] ++ r.reply.calls .agent 0
+   .http .server id .drainTransport (.transport (some .halfClose))] ++ r.reply.calls .agent 1 0
 
 def requests (h : List Event) := project h fun
   | .http .server id .drainUser (.user (some (.requestHead n r))) => some (id, n, r)
