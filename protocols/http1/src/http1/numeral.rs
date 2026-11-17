@@ -29,7 +29,7 @@ pub struct Numeral {
 /// The value of `byte` as a digit of `base` (10 or 16), or `base` or more
 /// if it is not one.
 #[inline]
-fn digit(byte: u8, base: u64) -> u8 {
+pub(super) fn digit(byte: u8, base: u64) -> u8 {
     let decimal = byte.wrapping_sub(b'0');
     if decimal < 10 {
         return decimal;
@@ -60,9 +60,14 @@ impl Numeral {
         }
     }
 
+    /// The largest value this numeral keeps exactly.
+    pub const fn most(&self) -> u64 {
+        self.most
+    }
+
     /// Appends one digit of `base`.
     #[inline]
-    fn push(&mut self, digit: u64, base: u64) {
+    pub(super) fn push(&mut self, digit: u64, base: u64) {
         self.seen = true;
         if self.over {
             return;

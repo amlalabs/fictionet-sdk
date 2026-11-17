@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
+public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,83 +35,32 @@ inductive http1.numeral.Amount where
 | Value : Std.U64 → http1.numeral.Amount
 | Exceeds : http1.numeral.Amount
 
-/-- [fictionet_proto_http1::http1::numeral::{impl core::clone::Clone for fictionet_proto_http1::http1::numeral::Amount}::clone]:
+/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::amount]:
     Source: 'protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
-def http1.numeral.Amount.Insts.CoreCloneClone.clone
-  (self : http1.numeral.Amount) : Result http1.numeral.Amount := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::clone::Clone for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
-def http1.numeral.Amount.Insts.CoreCloneClone : core.clone.Clone
-  http1.numeral.Amount := {
-  clone := http1.numeral.Amount.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::marker::Copy for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
-def http1.numeral.Amount.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.numeral.Amount := {
-  cloneInst := http1.numeral.Amount.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
-def http1.numeral.Amount.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq http1.numeral.Amount := {
-}
-
-/-- [fictionet_proto_http1::http1::numeral::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::numeral::Amount> for fictionet_proto_http1::http1::numeral::Amount}::eq]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
-    Visibility: public -/
-def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount.eq
-  (self : http1.numeral.Amount) (other : http1.numeral.Amount) :
-  Result Bool
-  := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
+def http1.numeral.Numeral.amount
+  (self : http1.numeral.Numeral) : Result http1.numeral.Amount := do
+  if self.seen
   then
-    match self with
-    | http1.numeral.Amount.Empty => ok true
-    | http1.numeral.Amount.Value __self_0 =>
-      match other with
-      | http1.numeral.Amount.Empty => ok true
-      | http1.numeral.Amount.Value __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-      | http1.numeral.Amount.Exceeds => ok true
-    | http1.numeral.Amount.Exceeds => ok true
-  else ok false
+    if self.over
+    then ok http1.numeral.Amount.Exceeds
+    else ok (http1.numeral.Amount.Value self.value)
+  else ok http1.numeral.Amount.Empty
 
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::numeral::Amount> for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
-impl_def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount : core.cmp.PartialEq
-  http1.numeral.Amount http1.numeral.Amount := {
-  eq := http1.numeral.Amount.Insts.CoreCmpPartialEqAmount.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http1.numeral.Amount.Insts.CoreCmpPartialEqAmount
-}
-
-/-- [fictionet_proto_http1::http1::numeral::{impl core::cmp::Eq for fictionet_proto_http1::http1::numeral::Amount}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
-    Visibility: public -/
-def http1.numeral.Amount.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : http1.numeral.Amount) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::cmp::Eq for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
-def http1.numeral.Amount.Insts.CoreCmpEq : core.cmp.Eq http1.numeral.Amount
-  := {
-  partialEqInst := http1.numeral.Amount.Insts.CoreCmpPartialEqAmount
-  assert_fields_are_eq :=
-    http1.numeral.Amount.Insts.CoreCmpEq.assert_fields_are_eq
-}
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::finish]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ChunkLine.finish
+  (self : http1.chunk_line.ChunkLine) : Result http1.chunk_line.ChunkLine := do
+  let a ← http1.numeral.Numeral.amount self.size
+  match a with
+  | http1.numeral.Amount.Empty =>
+    http1.chunk_line.ChunkLine.give self (core.result.Result.Err
+      http1.chunk_line.ChunkLineError.Malformed)
+  | http1.numeral.Amount.Value size =>
+    http1.chunk_line.ChunkLine.give self (core.result.Result.Ok
+      (fictionet_codec.parse.Fed.Last (http1.chunk_line.ChunkSize.Exact size)))
+  | http1.numeral.Amount.Exceeds =>
+    http1.chunk_line.ChunkLine.give self (core.result.Result.Ok
+      (fictionet_codec.parse.Fed.Last http1.chunk_line.ChunkSize.TooLarge))
 
 end fictionet_proto_http1
