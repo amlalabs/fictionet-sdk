@@ -4,6 +4,7 @@ open Lake DSL
 require protoDhcpSpec from "../../../protocols/dhcp/verification/spec"
 require protoDhcp from "../../../protocols/dhcp/verification"
 require dhcpProofs from "../../../protocols/dhcp/verification/proofs"
+require addressesRoutesSpec from "../../../core/verification/address-spec"
 
 package dhcpEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -39,4 +40,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.Work, `DhcpEngineSpec.AdapterPreservation,
     `DhcpEngineSpec.WorkInputDomain,
     `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
-    `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange]
+    `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange,
+    `DhcpEngineSpec.AddressWithdrawal]

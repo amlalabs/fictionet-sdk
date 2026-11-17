@@ -1497,7 +1497,8 @@ theorem server_sends_offer (d : Option Bytes) (hd : d = some [79, 75] ∨ d = no
 
 /-! ### Closing: DHCPRELEASE (RFC 2131 §4.4.6, §4.3.4) -/
 
-/-- The client released its lease: it stops using the address. -/
+/-- The client released its lease. The address leaves its view when the
+DHCPRELEASE is drained (`AddressWithdrawal.release_drain_withdraws`). -/
 def cReleased : ClientState := releaseClient exampleClient cBound candidateLease
 
 theorem cReleased_quiet : timerKind exampleClient cReleased = none := by decide
