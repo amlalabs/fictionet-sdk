@@ -1461,6 +1461,9 @@ def QuestionSelectsType (qtype type : Nat) : Prop :=
   (qtype = RRType.mailb ∧ (type = RRType.mb ∨ type = RRType.mg ∨ type = RRType.mr)) ∨
   (qtype = RRType.maila ∧ (type = RRType.md ∨ type = RRType.mf))
 
+instance (qtype type : Nat) : Decidable (QuestionSelectsType qtype type) := by
+  unfold QuestionSelectsType; infer_instance
+
 /-- RFC 2181 5.1: "A query for a specific (or non-specific) label, class,
 and type, will always return all records in the associated RRSet", and
 5.3.1: "where SIG records are being returned in the answer section, in
