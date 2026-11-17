@@ -127,3 +127,10 @@ and every Lean package that requires it.
   `CryptoVectors.lean`: the RFC 4231, RFC 5869, RFC 8448 and RFC 9001
   examples, stated about the translated functions and checked by the
   kernel.
+- `CryptoSha1.lean`: one theorem per translated function of
+  `core/src/crypto/sha1.rs`. `compress_spec`: the compression function is
+  RFC 6234 6.1's. A state stands for the message it has absorbed
+  (`Absorbs`); `update_spec` and `finish_spec` keep and read that, so
+  `sha1_computes` proves the translation, as a Lean incremental hash
+  (`sha1Hash`), meets the `sha1_computes` field of
+  `CryptoSpec.CryptoImpl.Obligations`, with no hypothesis.

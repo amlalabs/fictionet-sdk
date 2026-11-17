@@ -20,6 +20,9 @@ import CryptoSpec.Examples
 import CryptoSpec.SignatureExamples
 import CryptoSpec.Obligations
 import CryptoSpec.Reference
+import CryptoSpec.Keccak
+import CryptoSpec.MlKem
+import CryptoSpec.MlKemExamples
 
 /-!
 # The crypto specification TLS, QUIC, SSH and the key formats share

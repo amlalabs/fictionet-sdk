@@ -5,6 +5,7 @@ import CryptoSpec.KeyAgreement
 import CryptoSpec.Ed25519
 import CryptoSpec.Ecdsa
 import CryptoSpec.AeadValid
+import CryptoSpec.MlKem
 
 /-! # What an implementation must prove
 
@@ -159,6 +160,12 @@ structure CryptoImpl extends Constructions where
   /-- RFC 8032 5.1.7 step 3: which group equation the verifier checks
   (`true`: [8][S]B = [8]R + [8][k]A'; `false`: [S]B = R + [k]A'). -/
   ed25519Cofactored : Bool
+  /-- ML-KEM-768 (FIPS 203), the KEM of X25519MLKEM768, with its randomness
+  as inputs. -/
+  mlkem768 : Kem
+  /-- FIPS 203 Appendix B: the implementation's bound on SampleNTT's loop,
+  `none` for no bound. -/
+  mlkemLimit : MlKem.Limit
 
 /-- The obligations. Each field cites the rule it discharges; the
 constructions' are `Constructions.Obligations`. -/
@@ -235,5 +242,21 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop
   (RFC 8446 4.2.3, RFC 5656 6.2.1): the same, with the refusals of r and s
   outside [1, n-1] and of invalid public keys. -/
   ecdsa_matches : ∀ curve h, (c.ecdsa curve h).Matches (CryptoSpec.ecdsa curve.curve h)
+  /-- FIPS 203 Appendix B: a bound on SampleNTT's loop, if there is one, is
+  at least 280 iterations. -/
+  mlkemLimit_ok : c.mlkemLimit.Ok
+  /-- FIPS 203 Algorithm 19 (KeyGen, with Algorithm 16) for 32-octet d and
+  z: the keys of ML-KEM-768, `none` only past the SampleNTT bound. -/
+  mlkem768_keyGen_eq : ∀ d z, d.length = 32 → z.length = 32 →
+    c.mlkem768.keyGen d z = MlKem.keyGen MlKem.mlkem768 c.mlkemLimit d z
+  /-- FIPS 203 Algorithm 20 (Encaps, with Algorithm 17) for 32-octet m, with
+  the 7.2 encapsulation key check: a key that fails it is refused. -/
+  mlkem768_encaps_eq : ∀ ek m, ek.length ≤ sliceMax → m.length = 32 →
+    c.mlkem768.encaps ek m = MlKem.encaps MlKem.mlkem768 c.mlkemLimit ek m
+  /-- FIPS 203 Algorithm 21 (Decaps, with Algorithm 18 and implicit
+  rejection), with the 7.3 input checks: inputs that fail them are
+  refused. -/
+  mlkem768_decaps_eq : ∀ dk ct, dk.length ≤ sliceMax → ct.length ≤ sliceMax →
+    c.mlkem768.decaps dk ct = MlKem.decaps MlKem.mlkem768 c.mlkemLimit dk ct
 
 end CryptoSpec
