@@ -141,6 +141,20 @@ def quic.ReadOctets.Insts.CoreDefaultDefault : core.default.Default
   default := quic.ReadOctets.Insts.CoreDefaultDefault.default
 }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadOctets}::complete]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadOctets.complete
+  (self : quic.ReadOctets) : Result (Option quic.Octets) := do
+  match self.length with
+  | none => ok none
+  | some length =>
+    if self.left = 0#usize
+    then
+      let i ← lift (core.convert.num.FromUsizeU8.from length.width)
+      ok (some
+        { data := { start := i, «end» := self.used }, width := length.width })
+    else ok none
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadOctets}::advance_byte]:
     Source: 'protocols/quic/src/quic.rs' -/
 def quic.ReadOctets.advance_byte
@@ -171,20 +185,11 @@ def quic.ReadOctets.advance_byte
             quic.varint.VarInt) val1 (fictionet_codec.parse.Fed.found)
         match o2 with
         | none =>
-          match self.length with
-          | none =>
-            ok (core.result.Result.Ok none,
-              { self with integer := parser1, used := val })
-          | some length =>
-            if self.left = 0#usize
-            then
-              let i ← lift (core.convert.num.FromUsizeU8.from length.width)
-              ok (core.result.Result.Ok (some
-                { data := { start := i, «end» := val }, width := length.width
-                }), { self with integer := parser1, used := val })
-            else
-              ok (core.result.Result.Ok none,
-                { self with integer := parser1, used := val })
+          let o3 ←
+            quic.ReadOctets.complete
+              { self with integer := parser1, used := val }
+          ok (core.result.Result.Ok o3,
+            { self with integer := parser1, used := val })
         | some length =>
           let r2 ← Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from length
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
@@ -196,14 +201,8 @@ def quic.ReadOctets.advance_byte
             let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf3 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              if val2 = 0#usize
-              then
-                let i ← lift (core.convert.num.FromUsizeU8.from length.width)
-                ok (core.result.Result.Ok (some
-                  {
-                    data := { start := i, «end» := val },
-                    width := length.width
-                  }),
+              let o4 ←
+                quic.ReadOctets.complete
                   {
                     self
                       with
@@ -211,17 +210,13 @@ def quic.ReadOctets.advance_byte
                       length := o2,
                       left := val2,
                       used := val
-                  })
-              else
-                ok (core.result.Result.Ok none,
-                  {
-                    self
-                      with
-                      integer := parser1,
-                      length := o2,
-                      left := val2,
-                      used := val
-                  })
+                  }
+              ok (core.result.Result.Ok o4,
+                {
+                  self
+                    with
+                    integer := parser1, length := o2, left := val2, used := val
+                })
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r4 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -247,20 +242,9 @@ def quic.ReadOctets.advance_byte
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        match self.length with
-        | none =>
-          ok (core.result.Result.Ok none,
-            { self with left := val1, used := val })
-        | some length =>
-          if val1 = 0#usize
-          then
-            let i ← lift (core.convert.num.FromUsizeU8.from length.width)
-            ok (core.result.Result.Ok (some
-              { data := { start := i, «end» := val }, width := length.width }),
-              { self with left := val1, used := val })
-          else
-            ok (core.result.Result.Ok none,
-              { self with left := val1, used := val })
+        let o2 ←
+          quic.ReadOctets.complete { self with left := val1, used := val }
+        ok (core.result.Result.Ok o2, { self with left := val1, used := val })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
