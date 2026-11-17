@@ -5348,22 +5348,28 @@ def continuations (id : Nat) : List Bytes → List Frame
 
 /-- §4.3, §6.2, §6.6, §6.10: a field block split into a HEADERS or PUSH_PROMISE
 frame and CONTINUATION frames on the same stream, with nothing in between.
-END_HEADERS is set on the last frame; padding and the HEADERS priority fields
-are the writer's choice. -/
+END_HEADERS is set on the last frame. Padding and the HEADERS priority fields
+are the writer's choice, within the send rules: at most 255 padding octets, all
+zero (§6.1, §6.2, §6.6, `Http2.padSendViolations`), and a dependency and weight
+that fit their fields (§6.2, §6.3, `Http2.prioritySendViolations`). -/
 def BlockFrames : Transmission → Bytes → List Frame → Prop
   | .headers id last _, block, fs =>
     ∃ x xs padding priority, block = x ++ xs.flatten ∧
+      Http2.padSendViolations padding = [] ∧
+      (∀ p, priority = some p → Http2.prioritySendViolations p = []) ∧
       fs = .headers id last xs.isEmpty padding priority x :: continuations id xs
   | .pushPromise id promised _, block, fs =>
     ∃ x xs padding, block = x ++ xs.flatten ∧
+      Http2.padSendViolations padding = [] ∧
       fs = .pushPromise id xs.isEmpty padding promised x :: continuations id xs
   | _, _, _ => False
 
 /-- §4.1, §4.3, §6: the octets written for a queued transmission, and the
 encoding context after it. A frame is its encoding. A field section is one
 field block the HPACK encoder writes in context `ctx` (`Layers.EncoderWrites`),
-split into frames each within the peer's SETTINGS_MAX_FRAME_SIZE and valid to
-send (`FrameHeader.sendValid`). Closing the transport writes nothing. -/
+split into frames (`BlockFrames`, with its padding and priority rules) each
+within the peer's SETTINGS_MAX_FRAME_SIZE and valid to send
+(`FrameHeader.sendValid`). Closing the transport writes nothing. -/
 def TransmissionOctets (s : State) (ctx : Hpack.Ctx) (t : Transmission) (bs : Bytes)
     (ctx' : Hpack.Ctx) : Prop :=
   match t with
@@ -5426,6 +5432,18 @@ example : violationInput ⟨7, 4, 0, false, 0⟩ ⟨.settingsLength, .connection
 /-- §6.10: a field block in three fragments: END_HEADERS only on the last. -/
 example : continuations 1 [[1], [2]] = [.continuation 1 false [1], .continuation 1 true [2]] := by
   decide +kernel
+/-- §6.2: a field block sent in one HEADERS frame with neither padding nor
+priority. -/
+example : BlockFrames (.headers 1 true []) [1, 2] [.headers 1 true true none none [1, 2]] :=
+  ⟨[1, 2], [], none, none, rfl, rfl, by simp, rfl⟩
+/-- §6.2: a HEADERS frame whose padding is not zero is not one the engine may
+write. -/
+example : ¬ BlockFrames (.headers 1 true []) [1] [.headers 1 true true (some [1]) none [1]] := by
+  rintro ⟨x, xs, padding, priority, -, hpad, -, hfs⟩
+  simp only [List.cons.injEq, Http2.Frame.headers.injEq] at hfs
+  obtain ⟨⟨-, -, -, hp, -, -⟩, -⟩ := hfs
+  subst hp
+  simp [Http2.padSendViolations] at hpad
 
 /-- What an HTTP/2 engine implementation must prove. Every obligation holds at
 every state reachable from a configuration.
@@ -5444,6 +5462,9 @@ every state reachable from a configuration.
   size changes of the notices it queued.
 * `write`: the octets for the head of the wire queue are `TransmissionOctets`,
   and the encoding context after `drainWire` is the one it leaves.
+* `idleDrain`: `drainWire` on an empty wire queue leaves the encoding context
+  as it was (RFC 7541 §2.2, §3.2: the peer's decoding context changes only by
+  the field blocks it receives).
 * `encoder`: any other step changes the encoding context only by the table
   size changes of the notices it queued. -/
 structure Obligations {σ : Type} (e : Engine σ) : Prop where
@@ -5466,6 +5487,8 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
         (e.decoder s)
   write : ∀ cfg s t more, e.Reachable cfg s → (e.view s).wire = t :: more →
     TransmissionOctets (e.view s) (e.encoder s) t (e.write s) (e.encoder (e.step s .drainWire))
+  idleDrain : ∀ cfg s, e.Reachable cfg s → (e.view s).wire = [] →
+    e.encoder (e.step s .drainWire) = e.encoder s
   encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
     e.encoder (e.step s input) =
       (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.encoderAfter
