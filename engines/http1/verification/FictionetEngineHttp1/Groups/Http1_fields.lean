@@ -33,6 +33,9 @@ def Http1.fields
   (self : Http1 B H HEAD LINES PENDING USER WIRE) :
   Result Std.Usize
   := do
-  fictionet_proto_http1.http1.decoder.Decoder.impl.fields self.decoder
+  match self.visible_fields with
+  | none =>
+    fictionet_proto_http1.http1.decoder.Decoder.impl.fields self.decoder
+  | some count => ok count
 
 end fictionet_engine_http1

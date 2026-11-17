@@ -9,7 +9,7 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_tail
 public import FictionetEngineHttp1.Groups.Http1
 public import FictionetEngineHttp1.Groups.rules_Http1_info
-public import FictionetEngineHttp1.Groups.rules_append_offer_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_extra
 public import FictionetEngineHttp1.Groups.rules_Http1_gave_up
 @[expose] public section
