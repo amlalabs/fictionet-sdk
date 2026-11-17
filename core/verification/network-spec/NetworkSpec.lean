@@ -1,4 +1,8 @@
-import Std
+module
+
+public import Std
+
+@[expose] public section
 
 /-!
 # The whole packet network
@@ -69,9 +73,9 @@ world code is unlimited (Vec built at setup is fine); our own side gets an
 API busy refusal"). A configuration is a list of any length and no machine
 holds every list, so no bound on its lengths is part of `Config.Valid`.
 Instead `create` either refuses or makes a machine that stands for the
-initial state (`initialization`). The refusal is for lack of room only: a
-configuration every 32-bit machine can index is always created
-(`Config.Small`, `creation`). That is a floor, not a limit. Once a machine is
+initial state (`initialization`). The refusal is meant for lack of room. What
+is required is the floor: a configuration every 32-bit machine can index is
+always created (`Config.Small`, `creation`). It is not a limit. Once a machine is
 created, every timely call answers: the room a running network needs was
 settled at creation.
 
@@ -107,6 +111,13 @@ is at most 65,575 bytes, so nothing routable is left out.
 No Internet RFC supplies examples for this virtual transport. The executable
 examples below cover default and specific routes, malformed envelopes, opaque
 control contents, delayed delivery, capacity loss, and a rejected early run.
+
+Progress fairness concerns pending work: the driver reaches each held packet's
+due time, keeps polling configured ports, and reaches a time after which each
+waiting packet's condition no longer holds it. Once there is no pending work,
+the clock may stay fixed. Requiring an unbounded clock would make progress
+vacuous for the 64-bit implementation. This scheduling assumption does not
+assert that a packet is delivered or dropped; that remains the obligation.
 -/
 
 namespace NetworkSpec
@@ -526,12 +537,17 @@ def UniqueDisposition (history : List Entry) (last : State) : Prop :=
         | .stepped output => output.drops.filter (fun d => d.packet == p)
         | _ => [])).length = 1
 
+/-- Poll every configured port, reach each held packet's due time, and reach
+a time after which each waiting packet's condition no longer holds it.
+An idle network need not advance a finite world clock without bound. -/
 def Fair (states : Nat → State) (actions : Nat → Action) : Prop :=
-  (∀ bound start, ∃ i, start ≤ i ∧ bound ≤ (states i).now) ∧
+  (∀ i h, h ∈ (states i).held → ∀ due, h.due = some due →
+    ∃ j, i ≤ j ∧ due ≤ (states j).now) ∧
   (∀ port start, port < (states 0).config.links.length →
     ∃ i, start ≤ i ∧ actions i = .next port) ∧
   (∀ i h, h ∈ (states i).held → h.due = none →
-    ∃ bound, ∀ now, bound ≤ now → condition (states 0).config now h.packet.source h.target ≠ .hold)
+    ∃ bound j, i ≤ j ∧ bound ≤ (states j).now ∧
+      ∀ now, bound ≤ now → condition (states 0).config now h.packet.source h.target ≠ .hold)
 
 def EventuallyDisposed (states : Nat → State) : Prop :=
   ∀ i h, h ∈ (states i).held → ∃ j, i ≤ j ∧
