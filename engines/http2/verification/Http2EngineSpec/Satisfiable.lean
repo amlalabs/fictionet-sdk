@@ -1,5 +1,6 @@
 import Http2EngineSpec
 import Http2EngineSpec.HpackEncoding
+import Http2EngineSpec.HpackSenderSatisfiable
 
 /-!
 # The HTTP/2 engine obligations can all hold at once
@@ -35,97 +36,6 @@ PUSH_PROMISE names a stream identifier of at most 2^31-1 (§5.1.1).
 namespace Http2Spec.Interface.Satisfiable
 
 open Hpack (Ctx Limits Rep LitKind NameSrc)
-
-/-! ## The HPACK writer -/
-
-/-- RFC 7541 §6.2.2, §6.3: the two representations the writer uses. -/
-def writeRep : Rep → Bytes
-  | .sizeUpdate m => intEnc 5 1 m
-  | .literal _ (.literal nm) v => [0] ++ strEnc nm ++ strEnc v
-  | _ => []
-
-/-- RFC 7541 §6.2.2: each field as a literal without indexing, new name. -/
-def fieldReps (fs : List Field) : List Rep :=
-  fs.map fun f => .literal .withoutIndexing (.literal f.name) f.value
-
-/-- RFC 7541 §4.2, RFC 9113 §4.3.1: a size update first when a reduction is
-pending, no larger than the smallest limit since the last block nor the
-current limit. -/
-def blockReps (c : Ctx) (fs : List Field) : List Rep :=
-  (match c.pendingMin with
-   | some m => [Rep.sizeUpdate (min m c.limit)]
-   | none => []) ++ fieldReps fs
-
-def blockBytesOf (c : Ctx) (fs : List Field) : Bytes := (blockReps c fs).flatMap writeRep
-
-def blockCtxOf (c : Ctx) (fs : List Field) : Ctx :=
-  match Hpack.run c (blockReps c fs) with
-  | some (_, c₁) => c₁.endBlock
-  | none => c
-
-theorem blockReps_wire (c : Ctx) (fs : List Field) :
-    Hpack.BlockWire Hpack.anyInt (blockReps c fs) (blockBytesOf c fs) := by
-  have fields : ∀ gs : List Field,
-      Hpack.BlockWire Hpack.anyInt (fieldReps gs) ((fieldReps gs).flatMap writeRep) := by
-    intro gs
-    induction gs with
-    | nil => rfl
-    | cons g gs ih =>
-      refine ⟨writeRep (.literal .withoutIndexing (.literal g.name) g.value), _, rfl, ?_, ih⟩
-      exact ⟨[0], strEnc g.name, strEnc g.value, rfl, by decide, strEnc_wire _, strEnc_wire _⟩
-  unfold blockBytesOf blockReps
-  cases c.pendingMin with
-  | none => exact fields fs
-  | some m =>
-    exact ⟨intEnc 5 1 (min m c.limit), _, rfl,
-      ⟨intEnc_wire 5 1 _ (by decide) (by decide), trivial⟩, fields fs⟩
-
-theorem run_fieldReps (c : Ctx) (fs : List Field) :
-    Hpack.run c (fieldReps fs) = some (fs.map (fun f => ⟨f, false⟩), c) := by
-  induction fs with
-  | nil => rfl
-  | cons f fs ih =>
-    simp only [fieldReps, List.map_cons] at ih ⊢
-    simp [Hpack.run, Hpack.step, ih]
-
-/-- The encoder inputs the writer encodes for a field list: none marked
-never-indexed. -/
-def inputsOf (fs : List Field) : List Hpack.Input := fs.map fun f => ⟨f, false⟩
-
-theorem blockReps_allowed (c : Ctx) (fs : List Field) :
-    Hpack.EncoderAllowed c (inputsOf fs) (blockBytesOf c fs) (blockCtxOf c fs) := by
-  refine ⟨blockReps c fs, blockReps_wire c fs, ?_, ?_, ?_⟩
-  · unfold blockReps
-    refine ⟨_, fieldReps fs, rfl, ?_, ?_⟩
-    · cases c.pendingMin <;> simp [Rep.isSizeUpdate]
-    · intro r hr
-      simp only [fieldReps, List.mem_map] at hr
-      obtain ⟨f, -, rfl⟩ := hr
-      rfl
-  · unfold blockReps Hpack.PendingMet
-    cases c.pendingMin with
-    | none => trivial
-    | some m => exact ⟨_, _, rfl, Nat.min_le_left _ _⟩
-  · have hrun : Hpack.run c (blockReps c fs) =
-        some (fs.map (fun f => ⟨f, false⟩),
-          match c.pendingMin with
-          | some m => { c with maxSize := min m c.limit,
-                               table := Hpack.evictTo (min m c.limit) c.table }
-          | none => c) := by
-      obtain ⟨t, ms, lim, pm⟩ := c
-      unfold blockReps
-      cases pm with
-      | none => simpa using run_fieldReps _ fs
-      | some m =>
-        simp only [List.singleton_append, Hpack.run, Hpack.step, Nat.min_le_right,
-          ↓reduceIte, run_fieldReps]
-        rfl
-    refine ⟨_, _, hrun, ?_, by simp [inputsOf], ?_⟩
-    · simp only [blockCtxOf, hrun]
-    · intro p hp
-      simp only [inputsOf, List.zip_map', List.mem_map] at hp
-      obtain ⟨f, -, rfl⟩ := hp
-      exact ⟨rfl, fun h => nomatch h⟩
 
 /-! ## Splitting a field block into frames -/
 
@@ -1109,7 +1019,7 @@ theorem calm_advance (ch : Choice) (c : Connection) (id : Nat) (m : Message) (hi
 theorem receive_tail (c : Connection) (r : Output × Connection) (h : Calm c r) (P : Bool)
     (X : Nat → Output × Connection) :
     NoReset (if (r.2.failure.isSome || P) = true then (r.1, r.2) else
-      match (List.range (r.2.remoteHigh + 1)).filter (fun id =>
+      match (r.2.streams.keys r.2.remoteHigh).filter (fun id =>
           (r.2.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote) with
       | [] => (r.1, r.2)
       | j :: _ => X j).1 := by
@@ -1118,7 +1028,7 @@ theorem receive_tail (c : Connection) (r : Output × Connection) (h : Calm c r) 
   · simp only [hp, Bool.false_eq_true, ↓reduceIte]
     have hf : r.2.failure.isSome = false := by
       simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hp; exact hp.1
-    have hnil : (List.range (r.2.remoteHigh + 1)).filter (fun id =>
+    have hnil : (r.2.streams.keys r.2.remoteHigh).filter (fun id =>
         (r.2.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote) = [] := by
       rw [List.filter_eq_nil_iff]
       intro j _ hj
@@ -1403,7 +1313,7 @@ theorem headers_octets (s : State) (enc : Ctx) (id : Nat) (last : Bool) (fs : Li
   have hshort := chunks_short ((blockBytesOf enc fs).drop chunkSize)
   have hfirst : ((blockBytesOf enc fs).take chunkSize).length ≤ chunkSize := by simp
   refine ⟨inputsOf fs, blockBytesOf enc fs, sectionFrames (.headers id last fs) (blockBytesOf enc fs),
-    ⟨by simp [inputsOf, Function.comp_def], blockReps_allowed enc fs⟩, ?_, ?_, rfl⟩
+    ⟨by simp [inputsOf, Function.comp_def], blockReps_sender enc fs⟩, ?_, ?_, rfl⟩
   · refine ⟨_, _, none, none, ?_, rfl, by simp, chunks_nonempty _, rfl⟩
     rw [hflat, List.take_append_drop]
   · intro f hf
@@ -1420,7 +1330,7 @@ theorem push_octets (s : State) (enc : Ctx) (id p : Nat) (fs : List Field)
   have hshort := chunks_short ((blockBytesOf enc fs).drop chunkSize)
   have hfirst : ((blockBytesOf enc fs).take chunkSize).length ≤ chunkSize := by simp
   refine ⟨inputsOf fs, blockBytesOf enc fs, sectionFrames (.pushPromise id p fs) (blockBytesOf enc fs),
-    ⟨by simp [inputsOf, Function.comp_def], blockReps_allowed enc fs⟩, ?_, ?_, rfl⟩
+    ⟨by simp [inputsOf, Function.comp_def], blockReps_sender enc fs⟩, ?_, ?_, rfl⟩
   · refine ⟨_, _, none, ?_, rfl, chunks_nonempty _, rfl⟩
     rw [hflat, List.take_append_drop]
   · intro f hf
