@@ -20,9 +20,10 @@ import HttpSemantics.Examples
 | 9110 5.6.1.2 | Parse and ignore reasonable empty list members; count only nonempty members | `ReceiveList`, `ReceiveListTail`, `Conforms.commonLists` |
 | 9110 5.6.3 | Never generate BWS; parse and remove received BWS | `SendBws`, `ReceiveBws` |
 | 9110 5.6.4 | Interpret quoted-pair as the octet following the backslash | `QuotedBody`, `Quoted` |
-| 9110 6.5.1 | Generate trailers only with field-definition permission; merge only by explicitly defined safe merge | `SendTrailers`, `SentMessageValid`, `MergeTrailer` |
+| 9110 6.5.1; 9112 7.1.2 | Generate trailers only with field-definition permission and HTTP/1 chunked framing; merge only by explicitly defined safe merge | `SendTrailers`, `SendMessage`, `SentMessageValid`, `MergeTrailer` |
+| 9110 6.5.1, 10.1.4; 9112 7.1.2 | Retain advertised trailers; otherwise allow independent trailer discard without removing same-name headers | `ForwardContext`, `ForwardFields`, `ForwardedFields` |
 | 9110 6.5.2 | Repeatedly generated trailers have list-based definitions | `RepeatedTrailerDefinition` |
-| 9110 7.6.1 | Name connection-control fields in Connection; never name end-to-end fields | `SendConnectionOptions` |
+| 9110 7.6.1, 10.1.4 | Name connection-control fields including TE in the actual HTTP/1 Connection; never name end-to-end fields | `SendConnectionOptions`, `SentMessageValid` |
 | 9110 7.6.1 | Parse Connection and remove it and all fields it names before forwarding | `ConnectionSyntax`, `ForwardFields` |
 | 9110 8.6 | HEAD/304 lengths match hypothetical GET/200; no length in 1xx/204/successful CONNECT | `SendLength` |
 | 9112 6.1; 9110 9.3.6 | No Transfer-Encoding in 1xx/204/successful CONNECT responses | `SendTransferEncoding` |
@@ -37,9 +38,9 @@ import HttpSemantics.Examples
 | 9110 9.3.7 | OPTIONS content has valid Content-Type on the actual request | `MethodSend`, `SentMessageValid` |
 | 9110 9.3.8 | TRACE requests do not disclose sensitive fields | `MethodSend` |
 | 9110 15 | Understand classes and treat unknown valid status as class x00 | `statusClass`, `StatusTreatment` |
-| 9110 15.2 | Do not send 1xx to HTTP/1.0; clients parse received unsolicited interim sequences | `InterimSend`, `ResponseSequence`, `ParseResponses`, `Obligations.responseOrder` |
+| 9110 15.2 | Do not send 1xx to the actual HTTP/1.0 peer; clients parse received unsolicited interim sequences | `InterimSend`, `SentMessageValid`, `ResponseSequence`, `ParseResponses`, `Obligations.responseOrder` |
 | 9110 15.2 | Proxies forward informational responses unless they requested their generation | `ForwardInterim`, `Obligations.interimForwarding` |
-| 9112 6.3 items 4, 6, 7 | HTTP/1 request content requires valid Content-Length or final chunked transfer coding | `RequestBodyFramed`, `SendMessage`, `Obligations.sentMessages` |
+| 9112 6.1, 6.3 items 4, 6, 7 | HTTP/1 request content requires valid Content-Length or final chunked; declared request transfer coding ends in chunked even for empty content | `FinalChunked`, `RequestBodyFramed`, `SendMessage`, `Obligations.sentMessages` |
 | 9112 6.1, 6.2 | Do not generate both length and transfer coding; close after answering a request with both | `NoLengthWithTransfer`, `RequestMustClose` |
 | 9112 6.3 items 2 to 8 | Ordered body-length determination; tunnel ignores length/coding | `http1Framing` |
 | 9112 6.3 items 3 to 6 | Remove length when forwarding transfer-coded messages; required error, discard, closure and incomplete actions | `NoLengthWithTransfer`, `FramingFailure`, `ShortBody` |
@@ -56,7 +57,7 @@ import HttpSemantics.Examples
 | 9113 8.3.2; 9114 4.3.2 | One valid status in every response, including interim responses | `responsePseudo` |
 | 9113 8.5; 9114 4.4 | CONNECT carries authority host/port and omits scheme/path | `requestPseudo` |
 | 9113 8.1, 8.1.1; 9114 4.1, 4.1.2 | One header section, DATA, optional terminal trailers; interim before final; length equals content DATA octets except no-content messages | `MessageTail`, `MultiplexMessage`, `ResponseSequence` |
-| 9113 8.1.1, 5.4; 9114 4.1.2, 8 | Every malformed message requires version's error; never accept or forward; generic HTTP/2 substitution and connection escalation remain choices | `ReceiveMessage`, `MalformedHandling`, `Obligations.receivedMessages` |
+| 9113 8.1.1, 5.4; 9114 4.1.2, 8 | Every malformed message requires version's error; never accept or forward, even after field repair; generic HTTP/2 substitution and connection escalation remain choices | `ReceivedMessageValid`, `ReceiveMessage`, `ForwardedFields`, `MalformedHandling`, `Obligations.receivedMessages` |
 
 ## Scope
 
@@ -109,10 +110,19 @@ Generation refusal means no bytes were sent; forwarding refusal means no bytes
 were forwarded. A refinement instantiates these results from actual translated
 outputs with conversion only. Transport progress remains the engine's duty.
 
-`SendContext` supplies URI provenance and field-specific semantics to the same
+`SendContext` supplies URI provenance, the actual peer's HTTP/1.0 status and
+field-specific semantics to the same
 `sendMessage` call whose complete output satisfies `SentMessageValid`; it is not
-an independent successful helper call. `forwardFields` likewise supplies the
-source version and known length error to `ForwardedFields` on its actual output.
+an independent successful helper call. Connection-control and end-to-end metadata
+classify the actual generated fields. `forwardFields` supplies the source version,
+known length error and `ForwardContext` to `ForwardedFields` on its actual output.
+That context records the original message's kind, URI authority, content and
+remaining message parts, plus whether this recipient advertised trailer retention
+to its source. These are observations of the same message and connection, never
+substituted valid input. HTTP/2 and HTTP/3 forwarding requires validity of that
+original complete source before cleaning fields. Without advertised retention,
+trailers may be discarded independently of same-name headers; retained trailers
+remain separate unless an explicit field-defined merge operation is applied.
 `completeResponse` consumes the received status octets and returns the parsed
 sequence, before an application may ignore unsolicited interim responses.
 `Implementation.role` is the actual endpoint configuration. It is not inferred
@@ -157,9 +167,6 @@ def CookiesDelivered (fs out : List Field) : Prop :=
 The typically recommended 400 is not the only permitted rejection status. -/
 def ConnectTargetReceived (target : Bytes) (rejected : Bool) : Prop :=
   connectAuthority target = false → rejected = true
-/-- RFC 9110 section 15.2: HTTP/1.0 has no interim responses. -/
-def InterimSend (http10 : Bool) (status : Nat) : Prop := http10 = true → informational status = false
-
 /-- RFC 9110 sections 5, 8.6, 9 and 15, and the shared version rules above:
 operations whose translated implementations must discharge `Conforms`. -/
 structure Implementation where
@@ -249,9 +256,9 @@ structure Obligations (impl : Implementation) : Prop extends Conforms impl where
       ElementSyntax element raw = true ∧ out = raw
   requestApplication : ∀ complete, ApplyRequest complete (impl.endpoint (.applyRequest complete))
   oversizedRequests : ∀ tooLarge, RequestFieldLimit tooLarge (impl.endpoint (.requestFieldLimit tooLarge))
-  forwarding : ∀ v listBased configured limit incorrect hs ts outHs outTs,
-    impl.endpoint (.forwardFields v listBased configured limit incorrect hs ts) = some (outHs, outTs) →
-      ForwardedFields v listBased configured limit incorrect hs ts outHs outTs
+  forwarding : ∀ v source listBased configured limit incorrect hs ts outHs outTs,
+    impl.endpoint (.forwardFields v source listBased configured limit incorrect hs ts) = some (outHs, outTs) →
+      ForwardedFields v source listBased configured limit incorrect hs ts outHs outTs
   connectionOptions : ∀ control endToEnd,
     let out := impl.endpoint (.sendConnectionOptions control endToEnd)
     SendConnectionOptions control endToEnd out.1 out.2

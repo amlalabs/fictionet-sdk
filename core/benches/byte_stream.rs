@@ -99,7 +99,7 @@ fn credit() -> u64 {
     let mut i = 0;
     while i < 20_000_000u64 {
         let n = black_box(1 + (i % 16_384));
-        let held = stream.awaits_positive(false);
+        let held = stream.awaits_positive(false, false);
         if stream.may_send(EmptyEndStream::Blocked, held, n, false) & conn.allows(n) {
             stream = stream.charge(n).unwrap_or(stream);
             conn = conn.charge(n).unwrap_or(conn);

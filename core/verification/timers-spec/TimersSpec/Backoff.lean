@@ -88,12 +88,22 @@ double its previous randomized delay. The empty list is no retransmission;
 its value is never read. -/
 abbrev RetransmissionStrategy (α : Type) := List α → Nat
 
+/-- Fictionet's backoff profile chooses a minimum growth factor of three
+halves, a saturation level at least twice every initial delay, and an
+initial envelope at least half every initial delay. RFC 2131 section 4.1
+and RFC 1123 section 6.1.3.3 leave these magnitudes open. These are explicit
+implementation choices, not numeric requirements attributed to those RFCs.
+They give the exponential a real growth span despite bounded jitter. -/
+abbrev GrowthProfileOk (a num den floor first : Nat) : Prop :=
+  0 < a ∧ 0 < den ∧ 3 * den ≤ 2 * num ∧
+    first ≤ 2 * a ∧ 2 * first ≤ floor ∧ first < floor
+
 /-- RFC 2131 section 4.1: "The client MUST adopt a retransmission strategy
 that incorporates a randomized exponential backoff algorithm". The RFC gives
 an example, not a definition. This is the reading used here.
 
 * Exponential backoff: there is an exponential `a * (num / den)^k`, with
-  `num / den > 1`, and a level `floor` above every first delay, such that
+  the growth and span choices in `GrowthProfileOk`, such that
   each delay is at or above the exponential or at or above `floor`, for
   every sequence of draws. So delays climb from the first delay to `floor`
   at least exponentially, and stay at or above it once the exponential has
@@ -101,10 +111,10 @@ an example, not a definition. This is the reading used here.
   around `floor`, and there may be no cap at all.
 * Randomized: some delay depends on the draws.
 
-The growth factor, the level, the jitter and its distribution are the
-implementation's choice. -/
+The profile is a sufficient implementation of the RFC requirement. Other
+profiles require their own stated growth and span choices. -/
 def RandomizedExponentialBackoff {α : Type} (s : RetransmissionStrategy α) : Prop :=
-  (∃ a num den floor, 0 < a ∧ 0 < den ∧ den < num ∧ (∀ x, s [x] < floor) ∧
+  (∃ a num den floor, (∀ x, GrowthProfileOk a num den floor (s [x])) ∧
     ∀ x earlier, AboveEnvelope a num den floor earlier.length (s (x :: earlier))) ∧
   ∃ h h', h.length = h'.length ∧ s h ≠ s h'
 
@@ -113,9 +123,33 @@ delay is longer than every possible first delay. -/
 theorem RandomizedExponentialBackoff.outgrows_first {α : Type} {s : RetransmissionStrategy α}
     (hs : RandomizedExponentialBackoff s) :
     ∃ K, ∀ x earlier y, K ≤ earlier.length → s [y] < s (x :: earlier) := by
-  obtain ⟨⟨a, num, den, floor, ha, hden, hnum, hfirst, henv⟩, _⟩ := hs
-  obtain ⟨K, hK⟩ := AboveEnvelope.eventually_floor_le (floor := floor) ha hden hnum
-  exact ⟨K, fun x earlier y hk => Nat.lt_of_lt_of_le (hfirst y) (hK _ _ hk (henv x earlier))⟩
+  classical
+  obtain ⟨⟨a, num, den, floor, hprofile, henv⟩, h, h', _, hne⟩ := hs
+  have inhabited : Nonempty α := by
+    cases h with
+    | nil =>
+      cases h' with
+      | nil => exact False.elim (hne rfl)
+      | cons x xs => exact ⟨x⟩
+    | cons x xs => exact ⟨x⟩
+  obtain ⟨x⟩ := inhabited
+  have hp := hprofile x
+  obtain ⟨K, hK⟩ := AboveEnvelope.eventually_floor_le (a := a) (num := num) (den := den)
+    (floor := floor) hp.1 hp.2.1 (by
+    have := hp.2.2.1; omega)
+  exact ⟨K, fun x earlier y hk => Nat.lt_of_lt_of_le (hprofile y).2.2.2.2.2
+    (hK _ _ hk (henv x earlier))⟩
+
+/-- The declared growth span is observable: every initial delay is at
+least doubled by every sufficiently late delay, for every draw history. -/
+theorem RandomizedExponentialBackoff.eventually_double_first {α : Type}
+    {s : RetransmissionStrategy α} (hs : RandomizedExponentialBackoff s) (y : α) :
+    ∃ K, ∀ x earlier, K ≤ earlier.length → 2 * s [y] ≤ s (x :: earlier) := by
+  obtain ⟨⟨a, num, den, floor, hp, he⟩, _⟩ := hs
+  have p := hp y
+  obtain ⟨K, hK⟩ := AboveEnvelope.eventually_floor_le (a := a) (num := num) (den := den)
+    (floor := floor) p.1 p.2.1 (by have := p.2.2.1; omega)
+  exact ⟨K, fun x earlier hk => Nat.le_trans p.2.2.2.2.1 (hK _ _ hk (he x earlier))⟩
 
 namespace Dhcp
 
@@ -169,19 +203,25 @@ theorem startupDelay_ok (c : TickRate) (w : Fin 9001) : StartupDelayOk c (startu
   · rw [Nat.mul_assoc, show 10 * (1000 * c.ticksPerMs) = 10000 * c.ticksPerMs by omega]
     exact Nat.mul_le_mul_right _ (by omega)
 
-/-- The recommended DHCP schedule is a randomized exponential backoff for
-any first delay above the one second jitter whose highest value stays below
-the lowest delay at the 64 second cap (63 s). -/
-theorem retransmitStrategy_randomized (c : TickRate) {initial : Nat} (low : 1000 < initial)
-    (high : initial < 62000) : RandomizedExponentialBackoff (retransmitStrategy c initial) := by
+/-- The recommended DHCP schedule satisfies the declared growth profile
+for first-delay centers from 3 s to 30.5 s. These bounds give the envelope
+and saturation span in `GrowthProfileOk`; they are not RFC bounds on the
+internetwork's choice of first delay. -/
+theorem retransmitStrategy_randomized (c : TickRate) {initial : Nat} (low : 3000 ≤ initial)
+    (high : initial ≤ 30500) : RandomizedExponentialBackoff (retransmitStrategy c initial) := by
   have hp := c.positive
   refine ⟨⟨(initial - 1000) * c.ticksPerMs, 2, 1, 63000 * c.ticksPerMs,
-    Nat.mul_pos (by omega) hp, by decide, by decide, fun w => ?_, fun w earlier => ?_⟩,
+    fun w => ?_, fun w earlier => ?_⟩,
     [⟨0, by decide⟩], [⟨2000, by decide⟩], rfl, fun e => ?_⟩
   · have := w.isLt
-    simp only [retransmitStrategy, retransmitDelay, TickRate.ms, List.length_nil, Nat.pow_zero,
+    simp only [GrowthProfileOk, retransmitStrategy, retransmitDelay, TickRate.ms, List.length_nil, Nat.pow_zero,
       Nat.mul_one]
-    exact Nat.mul_lt_mul_of_pos_right (by omega) hp
+    refine ⟨Nat.mul_pos (by omega) hp, by decide, by decide, ?_, ?_, ?_⟩
+    · rw [← Nat.mul_assoc]
+      exact Nat.mul_le_mul_right _ (by omega)
+    · rw [← Nat.mul_assoc]
+      exact Nat.mul_le_mul_right _ (by omega)
+    · exact Nat.mul_lt_mul_of_pos_right (by omega) hp
   · have := w.isLt
     have hk : 1 ≤ 2 ^ earlier.length := Nat.one_le_two_pow
     simp only [AboveEnvelope, retransmitStrategy, retransmitDelay, TickRate.ms, Nat.one_pow,
@@ -336,9 +376,9 @@ theorem rtNext_bounds (mrt prev : Nat) (d d' : Fin 201) :
     · have : ¬ (mrt : Int) < 2 * prev + j := fun l => hc ⟨hm, l⟩
       omega
 
-theorem rtStrategy_aboveEnvelope (irt mrt : Nat) (hmrt : mrt = 0 ∨ 2 * irt < mrt) :
+theorem rtStrategy_aboveEnvelope (irt mrt : Nat) (hmrt : mrt = 0 ∨ 3 * irt ≤ mrt) :
     ∀ (earlier : List (Fin 201 × Fin 201)) x,
-      AboveEnvelope (irt - irt / 10) 19 10 (irt + irt / 10 + 1) earlier.length
+      AboveEnvelope (irt - irt / 10) 19 10 (2 * (irt + irt / 10)) earlier.length
         (rtStrategy irt mrt (x :: earlier))
   | [], x => by
     have := rtFirst_bounds irt x.1
@@ -367,18 +407,18 @@ theorem rtStrategy_aboveEnvelope (irt mrt : Nat) (hmrt : mrt = 0 ∨ 2 * irt < m
       · right
         omega
 
-/-- The RFC 8415 section 15 backoff is a randomized exponential backoff when
-IRT is at least ten ticks (so RAND moves it) and MRT is 0 or more than twice
-IRT. -/
-theorem rtStrategy_randomized {irt mrt : Nat} (hirt : 10 ≤ irt) (hmrt : mrt = 0 ∨ 2 * irt < mrt) :
+/-- The RFC 8415 section 15 backoff satisfies the declared growth profile
+when IRT is at least ten ticks (so RAND moves it) and MRT is zero or at
+least three times IRT. These are sufficient bounds for this profile. -/
+theorem rtStrategy_randomized {irt mrt : Nat} (hirt : 10 ≤ irt) (hmrt : mrt = 0 ∨ 3 * irt ≤ mrt) :
     RandomizedExponentialBackoff (rtStrategy irt mrt) := by
   have low := rtFirst_bounds irt ⟨0, by decide⟩
   have high := rtFirst_bounds irt ⟨200, by decide⟩
-  refine ⟨⟨irt - irt / 10, 19, 10, irt + irt / 10 + 1, by omega, by decide, by decide,
+  refine ⟨⟨irt - irt / 10, 19, 10, 2 * (irt + irt / 10),
     fun x => ?_, fun x earlier => rtStrategy_aboveEnvelope irt mrt hmrt earlier x⟩,
     [(⟨0, by decide⟩, ⟨0, by decide⟩)], [(⟨200, by decide⟩, ⟨0, by decide⟩)], rfl, fun e => ?_⟩
   · have := (rtFirst_bounds irt x.1).2
-    simp only [rtStrategy]
+    simp only [GrowthProfileOk, rtStrategy]
     omega
   · simp only [rtStrategy] at e
     have j0 : randOffset irt ⟨0, by decide⟩ = -((irt / 10 : Nat) : Int) := by

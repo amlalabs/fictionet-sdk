@@ -1,11 +1,29 @@
 use fictionet_core::domain_names::{
     Label, ServerName, absolute_host_name, case_equal, host_name, name_valid, preferred_name,
-    same_name, sni_host_name, sni_list_valid, uncompressed,
+    reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid, uncompressed,
 };
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("reg-") {
+        let mut hostile = [b'a'; 4096];
+        hostile[4095] = b'%';
+        let bytes: &[u8] = match mode.as_str() {
+            "reg-normal" => b"WWW.Example.Com%Af",
+            "reg-hostile" => &hostile,
+            _ => panic!("choose reg-normal or reg-hostile"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(reg_name(black_box(bytes)));
+            black_box(same_reg_name(black_box(bytes), black_box(bytes)));
+        }
+        println!(
+            "1000000 validations and comparisons of {} octets",
+            bytes.len()
+        );
+        return;
+    }
     if mode.starts_with("sni-") {
         let normal = [ServerName {
             name_type: 0,
