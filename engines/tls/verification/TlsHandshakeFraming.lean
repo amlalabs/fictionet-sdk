@@ -94,6 +94,78 @@ theorem extChecks_protocol {w : Codec} (codec : CodecExtensions w)
   obtain ⟨_, _, parsed, _⟩ := extChecks_decoded codec checked member known
   exact ExtValue.protocol_valid parsed
 
+theorem handshakeChecks_padding {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {sender : Side} {hello : ClientHello}
+    (checked : Good (handshakeChecks w k cfg c sender (.clientHello hello)))
+    {e : Extension} (member : e ∈ hello.exts) (padding : e.etype = 21) : Tls.PaddingBody e.data := by
+  have valid := checked ((∀ e ∈ hello.exts, e.etype = 21 → Tls.PaddingBody e.data), 47)
+    (by simp [handshakeChecks, messageChecks, helloChecks])
+  exact valid e member padding
+
+/-- A syntactically accepted padding extension with a nonzero byte is a
+semantic illegal_parameter, including in the first ClientHello. -/
+theorem hello_padding_fault {w : Codec} {hello : ClientHello}
+    (extensions : Good (extChecks w .ch hello.exts)) {e : Extension}
+    (member : e ∈ hello.exts) (padding : e.etype = 21) (nonzero : ¬ Tls.PaddingBody e.data) :
+    fault (helloChecks w hello) = some 47 := by
+  have invalid : ¬ (∀ e ∈ hello.exts, e.etype = 21 → Tls.PaddingBody e.data) :=
+    fun valid => nonzero (valid e member padding)
+  unfold helloChecks
+  rw [fault_append_good extensions]
+  simp [fault, invalid]
+
+theorem handshake_padding_fault {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {sender : Side} {hello : ClientHello} {phase : Phase}
+    (order : nextPhase w c sender (.clientHello hello) = some phase)
+    (extensions : Good (extChecks w .ch hello.exts)) {e : Extension}
+    (member : e ∈ hello.exts) (padding : e.etype = 21) (nonzero : ¬ Tls.PaddingBody e.data) :
+    fault (handshakeChecks w k cfg c sender (.clientHello hello)) = some 47 := by
+  unfold handshakeChecks
+  rw [fault_append_good (by simp [Good, order])]
+  simp only [messageChecks]
+  exact fault_append_some (hello_padding_fault extensions member padding nonzero) _
+
+theorem Consume.padding_rejected {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {bytes rest : Bytes} {hello : ClientHello} {phase : Phase} {effects : List Effect}
+    (decoded : w.decode bytes = .message (.clientHello hello) rest)
+    (order : nextPhase w c cfg.side.peer (.clientHello hello) = some phase)
+    (extensions : Good (extChecks w .ch hello.exts)) {e : Extension}
+    (member : e ∈ hello.exts) (padding : e.etype = 21) (nonzero : ¬ Tls.PaddingBody e.data)
+    (aborted : Abort w k cfg c 47 d effects) : Consume w k cfg c bytes d effects :=
+  .rejected c d bytes rest (.clientHello hello) 47 effects decoded
+    (handshake_padding_fault order extensions member padding nonzero) aborted
+
+theorem ReceiveHandshake.padding {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {hello : ClientHello} {rest : Bytes} {effects : List Effect}
+    (received : ReceiveHandshake w k cfg c (.clientHello hello) rest d effects)
+    {e : Extension} (member : e ∈ hello.exts) (padding : e.etype = 21) : Tls.PaddingBody e.data := by
+  cases received with
+  | accept phase order checked boundary => exact handshakeChecks_padding checked member padding
+
+theorem LocalFlight.padding {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {messages : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c messages d effects)
+    {hello : ClientHello} (present : .clientHello hello ∈ messages)
+    {e : Extension} (member : e ∈ hello.exts) (padding : e.etype = 21) : Tls.PaddingBody e.data := by
+  induction flight with
+  | last c message phase order checked sent encodable =>
+    have same := List.mem_singleton.mp present
+    cases same
+    exact handshakeChecks_padding checked member padding
+  | more c d message rest phase effects boundary order checked sent encodable following ih =>
+    rcases List.mem_cons.mp present with same | remaining
+    · cases same
+      exact handshakeChecks_padding checked member padding
+    · exact ih remaining
+
+theorem Step.send_padding {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {hello : ClientHello} {effects : List Effect}
+    (sent : Step w k cfg c (.send (.clientHello hello)) d effects)
+    {e : Extension} (member : e ∈ hello.exts) (padding : e.etype = 21) : Tls.PaddingBody e.data := by
+  cases sent
+  exact handshakeChecks_padding (w := w) (k := k) (cfg := cfg) (c := c)
+    (sender := cfg.side) (by assumption) member padding
+
 theorem ReceiveHandshake.client_extensions {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {c d : State} {hello : ClientHello} {rest : Bytes}
     {effects : List Effect} (received : ReceiveHandshake w k cfg c (.clientHello hello) rest d effects)
@@ -274,6 +346,11 @@ theorem Consume.partition {w : Codec} {k : Crypto} {cfg : Config}
 #print axioms ExtValue.protocol_valid
 #print axioms ReceiveHandshake.client_extensions
 #print axioms ReceiveHandshake.alpn
+#print axioms hello_padding_fault
+#print axioms Consume.padding_rejected
+#print axioms ReceiveHandshake.padding
+#print axioms LocalFlight.padding
+#print axioms Step.send_padding
 #print axioms ReceiveHandshake.body_parses
 #print axioms ReceiveHandshake.suite_hash
 #print axioms binderTranscript_retry
@@ -314,6 +391,37 @@ example : ¬ RecordServicesOk HandshakeExample.codec
   have assigned := services.suiteHash 0x1302 HandshakeExample.info rfl
   have different : Tls.suiteHash 0x1302 ≠ some HandshakeExample.info.hash := by decide
   exact different assigned
+
+private def paddedHello (bytes : Bytes) : ClientHello :=
+  { HandshakeExample.clientHello with
+    extensions := some (HandshakeExample.clientHello.exts ++ [⟨21, bytes⟩]) }
+
+private def paddingCodec : Codec :=
+  { HandshakeExample.codec with extension := fun place kind bytes =>
+      if place = .ch ∧ kind = 21 then some (.opaque bytes)
+      else HandshakeExample.extension place kind bytes }
+
+private theorem padding_syntax (bytes : Bytes) : Good (extChecks paddingCodec .ch (paddedHello bytes).exts) := by
+  simp +decide [Good, extChecks, extTypes, placements, interpreted, paddedHello,
+    HandshakeExample.clientHello, Tls.ClientHello.exts, paddingCodec, HandshakeExample.extension]
+
+example : fault (helloChecks paddingCodec (paddedHello [1])) = some 47 := by
+  apply hello_padding_fault (padding_syntax [1]) (e := ⟨21, [1]⟩)
+  · simp [paddedHello, Tls.ClientHello.exts]
+  · rfl
+  · simp [Tls.PaddingBody]
+
+example : Good (helloChecks paddingCodec (paddedHello [0])) := by
+  unfold helloChecks
+  apply (good_append _ _).mpr
+  refine ⟨padding_syntax [0], ?_⟩
+  simp only [good_cons, good_nil, and_true]
+  refine ⟨?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · simp +decide [paddedHello, HandshakeExample.clientHello, Tls.ClientHello.exts, Tls.PaddingBody]
+  · simp [Has, findExt, paddedHello, HandshakeExample.clientHello, Tls.ClientHello.exts]
+  · exact ⟨[0x0304], ⟨[2, 3, 4], by decide, by decide⟩, by decide⟩
+  all_goals simp +decide [Has, findExt, ExtIs, paddedHello,
+    HandshakeExample.clientHello, Tls.ClientHello.exts]
 
 private def opaqueCodec : Codec :=
   { HandshakeExample.codec with extension := fun _ _ bytes => some (.opaque bytes) }

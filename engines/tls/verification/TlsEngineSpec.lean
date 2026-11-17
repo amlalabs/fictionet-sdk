@@ -87,7 +87,7 @@ required by this existing endpoint profile remain so.
 | Appendix D.4 | Server emits compatibility CCS for a nonempty client session ID. | `compatibilityEffects` |
 | RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
 | RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
-| RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; padding is zeros and never echoed. | `Responses`, `placements`, `Tls.sctListG`, `Tls.PaddingBody`, `Tls.ClientHelloOk` |
+| RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; initial and retry ClientHello padding is zero and never echoed. | `Responses`, `placements`, `helloChecks`, `Tls.sctListG`, `Tls.PaddingBody` |
 | RFC 7250 section 3 | Raw public-key entries carry exactly a DER SubjectPublicKeyInfo. | `CertificateServicesOk`, `Tls.DerSubjectPublicKeyInfo`, `certificateChecks` |
 | 4, 5.2, 6 | Handshake serialization is the protocol grammar; a decode preserves exactly one encoded message and its suffix, with a 24-bit body length; an alert is two octets; an AEAD adds exactly its expansion, at most 255 octets. | `Codec.encode`, `CodecFraming`, `ReceiveHandshake.body_parses`, `Consume.partition`, `AeadServicesOk`, `Supported` |
 | 5.1--5.3, 7.3 | Record bytes and additional data use the protocol serializer, nonces use the protocol XOR construction, HKDF-Expand returns the requested length, and every suite admits the TLS nonce width. | `RecordServicesOk`, `nonce` |
@@ -967,7 +967,8 @@ server MAY perform are deliberately not acceptance requirements.
 RFC 8446 sections 4.1.2 and 4.2. -/
 def helloChecks (w : Codec) (ch : ClientHello) : Checks :=
   extChecks w .ch ch.exts ++
-  [(Has ch.exts 43, 70),
+  [((∀ e ∈ ch.exts, e.etype = 21 → Tls.PaddingBody e.data), 47),
+   (Has ch.exts 43, 70),
    ((∃ vs, ExtIs w ch.exts 43 (.versions vs) ∧ 0x0304 ∈ vs), 70),
    (ch.legacyCompressionMethods = [0], 47),
    ((¬ Has ch.exts 41 → Has ch.exts 13 ∧ Has ch.exts 10), 109),
