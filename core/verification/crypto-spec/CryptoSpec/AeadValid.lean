@@ -1,4 +1,7 @@
-import CryptoSpec.ChaChaPoly
+module
+public import CryptoSpec.ChaChaPoly
+
+@[expose] public section
 
 /-! Length and recovery for the reference AEADs (RFC 5116 sections 2 and 4).
 The counter modes share one proof, using only the length of each stream block. -/

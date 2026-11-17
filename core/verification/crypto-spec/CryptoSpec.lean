@@ -1,25 +1,28 @@
-import CryptoSpec.Bytes
-import CryptoSpec.Hash
-import CryptoSpec.Hmac
-import CryptoSpec.Hkdf
-import CryptoSpec.Tls13
-import CryptoSpec.Aead
-import CryptoSpec.Quic
-import CryptoSpec.Ssh
-import CryptoSpec.Montgomery
-import CryptoSpec.KeyAgreement
-import CryptoSpec.Ed25519
-import CryptoSpec.Aes
-import CryptoSpec.AesModes
-import CryptoSpec.ChaChaPoly
-import CryptoSpec.AeadValid
-import CryptoSpec.Signature
-import CryptoSpec.Rsa
-import CryptoSpec.Ecdsa
-import CryptoSpec.Examples
-import CryptoSpec.SignatureExamples
-import CryptoSpec.Obligations
-import CryptoSpec.Reference
+module
+public import CryptoSpec.Bytes
+public import CryptoSpec.Hash
+public import CryptoSpec.Hmac
+public import CryptoSpec.Hkdf
+public import CryptoSpec.Tls13
+public import CryptoSpec.Aead
+public import CryptoSpec.Quic
+public import CryptoSpec.Ssh
+public import CryptoSpec.Montgomery
+public import CryptoSpec.KeyAgreement
+public import CryptoSpec.Ed25519
+public import CryptoSpec.Aes
+public import CryptoSpec.AesModes
+public import CryptoSpec.ChaChaPoly
+public import CryptoSpec.AeadValid
+public import CryptoSpec.Signature
+public import CryptoSpec.Rsa
+public import CryptoSpec.Ecdsa
+public import CryptoSpec.Obligations
+public import CryptoSpec.Reference
+public import CryptoSpec.Keccak
+public import CryptoSpec.MlKem
+
+@[expose] public section
 
 /-!
 # The crypto specification TLS, QUIC, SSH and the key formats share
@@ -55,6 +58,11 @@ ECDSA-Sig-Value of RFC 8446 4.2.3, SSH key and signature blobs of RFC 4253
 6.6 and RFC 5656 3.1), and which signature scheme or group is negotiated.
 
 ## MUST table
+
+The ML-KEM and hybrid requirements are listed in `CryptoSpec.MlKem` against
+FIPS 203 and draft-ietf-tls-ecdhe-mlkem-05. `CryptoImpl.Obligations` binds
+key generation, encapsulation, decapsulation and all three hybrid entry
+points to those references, including malformed peer inputs.
 
 | Source | Rule | Stated by |
 | --- | --- | --- |
@@ -233,6 +241,14 @@ struct RsaPublicKey<'a> { n: &'a [u8], e: &'a [u8] }          RsaPublicKey
 struct RsaPrivateKey<'a> { n: &'a [u8], e: &'a [u8],
     d: &'a [u8] }                                              RsaPrivateKey
 const ED25519_COFACTORED: bool;                CryptoImpl.ed25519Cofactored
+ML-KEM-768 key_gen(d, z) -> Option<(encapsulation_key, decapsulation_key)>
+    encaps(encapsulation_key, m) -> Option<(shared_key, ciphertext)>
+    decaps(decapsulation_key, ciphertext) -> Option<shared_key>      CryptoImpl.mlKem768
+SampleNTT optional iteration bound                                 CryptoImpl.mlKemLimit
+X25519MLKEM768 offer(d, z, x) -> Option<(decapsulation_key, client_share)>
+    answer(client_share, m, y) -> Option<(server_share, shared_key)>
+    finish(decapsulation_key, x, server_share) -> Option<shared_key> CryptoImpl.x25519MlKem768Offer,
+                                                                  x25519MlKem768Answer, x25519MlKem768Finish
 ```
 
 Implementations: `CryptoImpl.ed25519` (`Private = Public = [u8]`),
@@ -269,5 +285,9 @@ here appends its tag, `AeadAlg.ctLen_eq`).
 `CryptoImpl.Obligations` at the end of `CryptoSpec.Obligations` is the
 statement an implementation proves, one field per obligation.
 `CryptoImpl.reference_obligations` proves that a concrete reference instance
-satisfies all of them together, including the generic hash constructions.
+satisfies all of them together, including the generic hash constructions
+and the ML-KEM and hybrid operations. Hybrid exchange has separate client
+and server operations because the server's ciphertext depends on the
+client's encapsulation key; it is not a symmetric
+`KeyAgreement.publicKey`/`agree` interface.
 -/
