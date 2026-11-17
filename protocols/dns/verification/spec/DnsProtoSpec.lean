@@ -1589,10 +1589,14 @@ def ZoneStructure (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) : Prop 
 
 /-- RFC 1035 section 3.2.1, RFC 2181 section 8 and RFC 2308 section 4:
 ordinary zone response TTLs use the configured TTL, without the obsolete
-SOA MINIMUM floor. Negative SOAs instead obey `NegativeSoaTtl` below
-(RFC 2308 section 3). -/
+SOA MINIMUM floor. RFC 1034 section 4.3.3 permits synthesizing the owner of
+a wildcard RR; TTL provenance compares the source data after that owner
+substitution. Whether a substitution is a valid wildcard answer belongs to
+the answer selection rules, independently of this TTL rule. Negative SOAs
+instead obey `NegativeSoaTtl` below (RFC 2308 section 3). -/
 def ZoneResponseTtl (z : Zone) (configured : List RR) (source sent : RR) : Prop :=
-  source ∈ configured ∧ Name.AtOrBelow source.name z.origin ∧ SameRR source sent ∧
+  source ∈ configured ∧ Name.AtOrBelow source.name z.origin ∧
+  SameRR { source with name := sent.name } sent ∧
   sent.ttlRaw.val = source.ttl ∧ sent.ttlRaw.val ≤ maxTtl
 
 /-- RFC 2181 5.1, 6.1 and RFC 3596 2.3: when answering successfully from
