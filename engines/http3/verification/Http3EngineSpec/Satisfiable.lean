@@ -92,7 +92,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .request id target fields sec _ => sendRequest c s id target fields sec
   | .headers id fields sec overrideLimit => (sendHeaders c s id fields sec overrideLimit).getD s
   | .data id bytes => (sendData c s id bytes).getD s
-  | .finishSending id expected => (finishSending s id expected).getD s
+  | .finishSending id expected => (finishSending c s id expected).getD s
   | .promise parent push fields sec _ => sendPromise c s parent push fields sec
   | .openPush id push => openPush s id push
   | .increasePush push => increasePush s push

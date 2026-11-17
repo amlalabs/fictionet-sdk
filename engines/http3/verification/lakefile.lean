@@ -14,3 +14,5 @@ package httpThreeSpec where
   roots := #[`Http3EngineSpec.Streaming]
 @[default_target] lean_lib Http3EngineSatisfiable where
   roots := #[`Http3EngineSpec.Satisfiable]
+@[default_target] lean_lib Http3EngineMessages where
+  roots := #[`Http3EngineSpec.MessageSending]
