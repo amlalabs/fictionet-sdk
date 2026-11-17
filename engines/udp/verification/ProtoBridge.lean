@@ -395,6 +395,7 @@ theorem validate_rejects (refuse : Bool) (p : UdpSpec.Datagram) (e : UdpSpec.Dro
     · exact rej .lengthBelowMinimum ⟨h0, hp, by simp [Udp.headerLen]; omega⟩
     · exact rej .lengthExceedsPayload ⟨h0, hp, by simp; omega⟩
   rename_i hl
+  change ¬ (h0.length < 8 ∨ p.bytes.length < h0.length) at hl
   have hv6 : ∀ v4 : Bool, p.source.isV4 = v4 → addrs.isV6 = !v4 := by
     intro v4 h4
     obtain ⟨a', ha', h6⟩ := addrsOf_some p.source p.destination (by simpa using hfam)
