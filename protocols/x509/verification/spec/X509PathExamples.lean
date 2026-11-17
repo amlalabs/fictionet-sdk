@@ -1,0 +1,272 @@
+import X509TlsCertificate
+
+namespace X509Spec.Path.Examples
+
+private def red : Oid := [1, 2, 3]
+private def gold : Oid := [1, 2, 4]
+private def blue : Oid := [1, 2, 5]
+private def alphabet : List Oid := [oidAnyPolicy, red, gold, blue]
+
+/-- Mapping preserves the originating issuer-domain policy at wrap-up.
+An unrelated user policy does not match the surviving mapped branch. -/
+theorem accepts_mapped_policy :
+    let ca := processPolicies alphabet rootPolicy [red, blue] true
+    let mapped := applyMappings alphabet ca [(red, gold)] true
+    let target := processPolicies alphabet mapped [gold] true
+    userPolicies [target, mapped, rootPolicy] [red, blue] = [red] := by decide +kernel
+
+theorem inhibits_mapping :
+    let ca := processPolicies alphabet rootPolicy [red] true
+    let mapped := applyMappings alphabet ca [(red, gold)] false
+    processPolicies alphabet mapped [gold] true = [] := by decide +kernel
+
+theorem any_policy_respects_inhibition :
+    processPolicies alphabet rootPolicy [oidAnyPolicy] false = [] ∧
+    userPolicies [processPolicies alphabet rootPolicy [oidAnyPolicy] true, rootPolicy]
+      [red, gold] = [red, gold] := by decide +kernel
+
+theorem fallback_is_global :
+    let previous : PolicyLevel := [rootPolicy.headD ⟨[], [], []⟩, ⟨red, [gold], [oidAnyPolicy]⟩]
+    processPolicies alphabet previous [gold] true = [⟨gold, [gold], [red]⟩] := by decide +kernel
+
+private def rootName : DName :=
+  [[⟨oidDomainComponent, Str.der ⟨.ia5, [114]⟩⟩]]
+
+private def leafName : DName :=
+  [[⟨oidDomainComponent, Str.der ⟨.ia5, [108]⟩⟩]]
+
+private def day (date : Nat) : DateTime := ⟨2026, 1, date, 0, 0, 0, []⟩
+
+private def algorithm : AlgorithmIdentifier := ⟨[1, 3, 101, 112], none⟩
+private def issuerKey : SubjectPublicKeyInfo := ⟨algorithm, [false]⟩
+private def leafKey : SubjectPublicKeyInfo := ⟨algorithm, [true]⟩
+
+private def leaf : Parsed :=
+  ⟨⟨⟨2, 1, algorithm, rootName, ⟨.utc (day 1), .utc (day 2)⟩, leafName,
+    leafKey, none, none, none⟩, algorithm, [true, false]⟩, []⟩
+
+private def anchor : TrustAnchor := .key rootName issuerKey
+private def candidate : Candidate := ⟨[], leaf⟩
+
+private def matching : NameMatching where
+  comparesLegacy _ := false
+  teletexToUnicode _ := none
+  otherMatch _ a b := a = b
+  otherSymm _ _ _ := Eq.symm
+  otherTrans _ _ _ _ := Eq.trans
+  otherWithin _ _ := False
+  boundedWithin _ _ := False
+
+/-- A signature and a status fixture bound to this one leaf, issuer key,
+and instant. The example checks the path relation's inputs and outputs. -/
+private def config : Config where
+  recognition := Recognition.full
+  nameMatching := matching
+  signature alg key tbs signature :=
+    alg.der.encode = algorithm.der.encode ∧ key.der.encode = issuerKey.der.encode ∧
+    tbs = leaf.tbs.der.encode ∧ signature = leaf.cert.signatureValue
+  revocation := .requireGood fun time _ key cert =>
+    if time == day 2 && key.der.encode == issuerKey.der.encode && cert.der.encode == leaf.encode
+      then .good else .unknown
+  legacyCA _ := False
+
+private theorem nameSyntax (b : UInt8) : DName.Syntax
+    [[⟨oidDomainComponent, Str.der ⟨.ia5, [b]⟩⟩]] := by
+  simp [DName.Syntax, RDN.Syntax, SetOfOrdered, Chain, oidDomainComponent, OidValid]
+
+private theorem timeValid (d : Nat) (lo : 1 ≤ d) (hi : d ≤ 31) : (day d).Valid := by
+  simp [day, DateTime.Valid, daysIn, lo, hi]
+
+private theorem noChildren : (∀ d ∈ ([] : List Der), d.WF) ↔ True := by simp
+
+private theorem leafSyntax : leaf.cert.Syntax := by
+  have signatureOid : OidValid algorithm.algorithm := by simp [algorithm, OidValid]
+  have utcValid (d : Nat) (lo : 1 ≤ d) (hi : d ≤ 31) : UtcOk (day d) :=
+    ⟨timeValid d lo hi, by change 1950 ≤ 2026; decide, by change 2026 ≤ 2049; decide, rfl⟩
+  refine ⟨signatureOid, signatureOid, signatureOid, nameSyntax _, nameSyntax _,
+    utcValid 1 (by decide) (by decide), utcValid 2 (by decide) (by decide), ?_, ?_⟩
+  · simp [leaf]
+  · have oidWF (oid : Oid) (valid : OidValid oid) (length : (oidContent oid).length < 128) :
+        (oidDer oid).WF := Der.WF.prim (Or.inl length) (fun _ => ⟨oid, valid, rfl⟩)
+    have algWF : algorithm.der.WF :=
+      Der.WF.cons (Or.inl (by decide +kernel))
+        (by simpa [algorithm, AlgorithmIdentifier.der, optDer, List.forall_mem_cons] using
+          oidWF [1, 3, 101, 112] signatureOid (by decide +kernel))
+        (by simp [ConsOk, tU, universalConstructed])
+    change (seqDer [leaf.tbs.der, algorithm.der, bitsDer [true, false]]).WF
+    have nameWF (b : UInt8) (ascii : b.toNat < 128) :
+        (DName.der [[⟨oidDomainComponent, Str.der ⟨.ia5, [b]⟩⟩]]).WF := by
+      change (seqDer [setDer [seqDer [oidDer oidDomainComponent,
+        Der.prim (tU 22) [b]]]]).WF
+      have stringWF : (Der.prim (tU 22) [b]).WF := by
+        apply Der.WF.prim (Or.inl (by simp))
+        intro _
+        simp [tU, UniversalPrimOk, universalConstructed, StrKind.ofTagNum,
+          strChars, strCodes, Bytes.codes, ascii]
+      have lengthCode : (oidContent oidDomainComponent).length = 10 := by decide +kernel
+      have codeWF := oidWF oidDomainComponent (by simp [oidDomainComponent, OidValid])
+        (by rw [lengthCode]; decide)
+      apply Der.WF.cons (Or.inl ?_) ?_ (by simp [ConsOk, tU, universalConstructed])
+      · simp [setDer, seqDer, Der.encodeAll, Der.encode, tlv, oidDer, lengthCode,
+          identOctets, lengthOctets, tU]
+      · simp only [List.forall_mem_cons, noChildren, and_true]
+        apply Der.WF.cons (Or.inl ?_) ?_ (by
+          simp [ConsOk, tU, universalConstructed, SetOfOrdered, Chain])
+        · simp [seqDer, Der.encodeAll, Der.encode, tlv, oidDer, lengthCode,
+            identOctets, lengthOctets, tU]
+        · simp only [List.forall_mem_cons, noChildren, and_true]
+          exact Der.WF.cons (Or.inl (by simp [Der.encodeAll, Der.encode, tlv,
+            oidDer, lengthCode, identOctets, lengthOctets, tU]))
+            (by simp [codeWF, stringWF])
+            (by simp [ConsOk, tU, universalConstructed])
+    have bitsWF (bs : List Bool) (length : (bitContent bs).length < 128) :
+        (bitsDer bs).WF := Der.WF.prim (Or.inl length) (fun _ => ⟨bs, rfl⟩)
+    apply Der.WF.cons (Or.inl (by decide +kernel)) ?_ (by simp [ConsOk, tU, universalConstructed])
+    simp only [List.forall_mem_cons, noChildren, and_true]
+    refine ⟨?_, algWF, bitsWF [true, false] (by decide +kernel)⟩
+    change (seqDer [Der.cons (tC 0) [intDer 2], intDer 1, algorithm.der, rootName.der,
+      (Validity.der ⟨.utc (day 1), .utc (day 2)⟩), leafName.der, leafKey.der]).WF
+    have intWF (i : Int) (size : (intContent i).length < 128) : (intDer i).WF :=
+      Der.WF.prim (Or.inl size) (fun _ => ⟨i, rfl⟩)
+    have timeWF (d : Nat) (valid : UtcOk (day d)) : (Time.utc (day d)).der.WF :=
+      Der.WF.prim (Or.inl (by simp [utcContent, digits2, day])) (fun _ => ⟨day d, valid, rfl⟩)
+    apply Der.WF.cons (Or.inl (by decide +kernel)) ?_ (by simp [ConsOk, tU, universalConstructed])
+    simp only [List.forall_mem_cons, noChildren, and_true]
+    refine ⟨Der.WF.cons (Or.inl (by decide +kernel)) (by simp [intWF 2 (by decide +kernel)])
+      (by simp [ConsOk, tC]), intWF 1 (by decide +kernel), algWF, nameWF 114 (by decide), ?_,
+      nameWF 108 (by decide), ?_⟩
+    · exact Der.WF.cons (Or.inl (by decide +kernel))
+        (by simp [timeWF 1 (utcValid 1 (by decide) (by decide)),
+          timeWF 2 (utcValid 2 (by decide) (by decide))])
+        (by simp [ConsOk, tU, universalConstructed])
+    · change (seqDer [algorithm.der, bitsDer [true]]).WF
+      exact Der.WF.cons (Or.inl (by decide +kernel))
+        (by simp [algWF, bitsWF [true] (by decide +kernel)])
+        (by simp [ConsOk, tU, universalConstructed])
+
+private theorem leafBasic :
+    BasicOk config (day 2) (initialState config anchor candidate) leaf true [] := by
+  refine ⟨⟨⟨leafSyntax, trivial⟩, List.nodup_nil, ?_⟩, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩,
+    ?_, ?_, ?_, Or.inl (by decide)⟩
+  · intro rule
+    cases rule <;> simp [Parsed.Must, Parsed.Has, Parsed.NameAt,
+      Parsed.pairs, Parsed.extensions, Parsed.tbs, config, Recognition.full, leaf]
+    rename_i site
+    cases site <;> simp
+  · change DnMatch matching rootName rootName
+    refine ⟨rfl, ?_⟩
+    intro index within
+    change index < 1 at within
+    have zero : index = 0 := by omega
+    subst index
+    refine ⟨rfl, ?_⟩
+    intro attributeValue hmem
+    change attributeValue ∈ [⟨oidDomainComponent, Str.der ⟨.ia5, [114]⟩⟩] at hmem
+    obtain rfl := List.mem_singleton.mp hmem
+    refine ⟨_, List.mem_singleton_self _, rfl, ?_⟩
+    unfold NameMatching.valueMatch
+    rw [ite_eq_left (Or.inl rfl)]
+    exact ⟨[114], [114], rfl, rfl, rfl⟩
+  · simp [validAt, Parsed.InValidityPeriod, DateTime.Le, DateTime.key, lexLe, leaf, Parsed.tbs, day,
+      Time.dateTime]
+  · change (if _ then RevocationStatus.good else .unknown) = .good
+    decide +kernel
+  · right
+    simp [initialNamesAllow, config, SubtreesMustReject, initialState]
+
+theorem accepts_at_notAfter :
+    ∃ result, validate config anchor (day 2) candidate = .ok result ∧
+      result.publicKey.subjectPublicKey = [true] := by
+  refine ⟨targetResult config (initialState config anchor candidate) leaf [], ?_, rfl⟩
+  apply validate_ok_iff.mpr
+  refine ⟨⟨timeValid 2 (by decide) (by decide), by decide, ?_⟩, ?_⟩
+  · simp [Candidate.certificates, candidate, anchor, TrustAnchor.encoding]
+  · apply Processes.target leafBasic
+    left
+    simp [targetExplicit, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs,
+      leaf, initialState, config, candidate, Candidate.certificates]
+
+theorem revoked_certificate_rejected :
+    let revoked := { config with revocation := .requireGood (fun _ _ _ _ => .revoked) }
+    checkCertificate revoked (day 2) (initialState config anchor candidate) leaf true [] =
+      .error .revocation := by
+  let revoked := { config with revocation := .requireGood (fun _ _ _ _ => .revoked) }
+  change checkCertificate revoked (day 2) (initialState config anchor candidate) leaf true [] =
+    .error .revocation
+  have syntactic : certificateOk revoked leaf := leafBasic.1
+  have issuer : issuedBy revoked (initialState config anchor candidate) leaf := leafBasic.2.1
+  have signed : signatureValid revoked (initialState config anchor candidate) leaf := leafBasic.2.2.1
+  simp [checkCertificate, syntactic, issuer, signed, leafBasic.2.2.2.1, revocationOk, revoked]
+
+private def withExtensions (parsed : Parsed) (values : List ExtValue) : Parsed :=
+  ⟨{ parsed.cert with tbsCertificate := { parsed.tbs with
+      extensions := some (values.map fun value => ⟨value.oid, false, value.der.encode⟩) } },
+    values.map ExtnContent.known⟩
+
+private def dnsName : Bytes := "WWW.Example.Com".toUTF8.toList
+private def dnsLeaf : Parsed := withExtensions leaf [.subjectAltName [.dNSName dnsName]]
+
+private theorem dnsLeafName : dnsLeaf.SubjectAltName (.dNSName dnsName) :=
+  ⟨[.dNSName dnsName], ⟨false, _, List.mem_singleton_self _, rfl⟩, List.mem_singleton_self _⟩
+
+theorem matches_dns_san :
+    (TlsCertificate.Peer.serverDns "www.example.com".toUTF8.toList).matches dnsLeaf := by
+  refine ⟨dnsName, dnsLeafName, ?_⟩
+  have presented : TlsCertificate.dnsBytes dnsName = DomainNames.text "WWW.Example.Com" := by
+    decide +kernel
+  have reference : TlsCertificate.dnsBytes "www.example.com".toUTF8.toList =
+      DomainNames.text "www.example.com" := by decide +kernel
+  rw [presented, reference]
+  exact DomainNames.exact_dnsId_example
+
+theorem ignores_issuer_alt_name :
+    ¬ (TlsCertificate.Peer.serverDns "www.example.com".toUTF8.toList).matches
+      (withExtensions leaf [.issuerAltName [.dNSName dnsName]]) := by
+  rintro ⟨_, ⟨names, ⟨_, extension, member, _⟩, _⟩, _⟩
+  have different : ExtnContent.known (ExtValue.issuerAltName [.dNSName dnsName]) ≠
+      ExtnContent.known (ExtValue.subjectAltName names) := by simp
+  exact different (congrArg Prod.snd (List.mem_singleton.mp member).symm)
+
+theorem empty_permitted_subtree_rejects_target :
+    let restricted := { config with permitted := fun form => if form = .dNSName then some [] else none }
+    ¬ namesAllowed restricted (initialState config anchor candidate) dnsLeaf true := by
+  intro restricted allowed
+  rcases allowed with ⟨_, impossible⟩ | ⟨initial, _⟩
+  · cases impossible
+  · have present : dnsLeaf.ConstrainedName (.dNSName dnsName) := Or.inr (Or.inl dnsLeafName)
+    obtain ⟨subtree, absent, _⟩ := initial.1 _ present [] rfl
+    exact List.not_mem_nil absent
+
+theorem path_length_zero_rejects_non_self_issued_ca :
+    let state := { initialState config anchor candidate with remaining := 0 }
+    let ca := withExtensions leaf [.basicConstraints true none]
+    checkIntermediate config state ca = .error .pathLength := by
+  intro state ca
+  have mapping : mappingsOk ca := by
+    simp [mappingsOk, policyMappings, extensionValues, ca, withExtensions]
+  have authorized : caAuthorized config ca :=
+    Or.inl ⟨rfl, none, false, _, List.mem_singleton_self _, rfl⟩
+  have cannotContinue : ¬ pathLengthOk config state ca := by
+    rintro (selfIssued | remaining)
+    · obtain ⟨_, matchName⟩ := selfIssued
+      have matchRdn := matchName 0 (by decide)
+      obtain ⟨_, attrs⟩ := matchRdn
+      obtain ⟨found, member, _, same⟩ := attrs _ (List.mem_singleton_self _)
+      change found ∈ [⟨oidDomainComponent, Str.der ⟨.ia5, [108]⟩⟩] at member
+      obtain rfl := List.mem_singleton.mp member
+      change NameMatching.valueMatch matching oidDomainComponent
+        (Str.der ⟨.ia5, [114]⟩) (Str.der ⟨.ia5, [108]⟩) at same
+      unfold NameMatching.valueMatch at same
+      rw [ite_eq_left (Or.inl rfl)] at same
+      obtain ⟨issuer, subject, issuerDer, subjectDer, equal⟩ := same
+      have issuerBytes : [114] = issuer := congrArg Str.content (Str.der_injective issuerDer)
+      have subjectBytes : [108] = subject := congrArg Str.content (Str.der_injective subjectDer)
+      subst issuer
+      subst subject
+      have mismatch : ¬ CiEq (Bytes.codes [114]) (Bytes.codes [108]) := by
+        simp [CiEq, Bytes.codes, foldCase, isUpper]
+      exact mismatch equal
+    · exact Nat.not_lt_zero _ remaining
+  simp [checkIntermediate, mapping, authorized, cannotContinue]
+
+end X509Spec.Path.Examples
