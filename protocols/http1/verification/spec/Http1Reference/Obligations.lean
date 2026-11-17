@@ -113,7 +113,8 @@ theorem RefConfig.serverConfig (h : RefConfig cfg true) : ServerConfig cfg :=
         fold := by simpa using h.fold
         clte := h.clte, repeated := h.repeated
         empties := by simpa using h.empties }
-    chunked := h.chunked rfl }
+    chunked := h.chunked rfl
+    target := by have := (h.requestLines rfl).1; omega }
 
 /-- The profile as the client decoder's proofs take it. -/
 theorem RefConfig.strictClient (h : RefConfig cfg false) : StrictClient cfg.choices :=

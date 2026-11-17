@@ -550,7 +550,7 @@ theorem targetTooLongB_iff_of_pos (lim : Limits) (ch : Choices) (h : StrictServe
   ⟨targetTooLongB_sound lim ch h u input conn,
     targetTooLongB_complete lim ch h u input conn hpos⟩
 
-/-- The counterexample to `targetTooLongB_iff` below: with a limit of zero and no
+/-- Why `targetTooLongB_iff_of_pos` asks for a limit above zero: with a limit of zero and no
 octets read, the spec's `targetTooLong` holds (every request-line has a target
 of at least one octet) and `targetTooLongB` is `false`. -/
 theorem targetTooLong_zero (lim : Limits) (ch : Choices) (h : StrictServer ch)
@@ -576,17 +576,6 @@ theorem targetTooLong_zero (lim : Limits) (ch : Choices) (h : StrictServer ch)
   · unfold targetTooLongB
     rw [hh]
     simp [targetLongPartialB]
-
-/-- FALSE as stated when `lim.maxTarget = 0`: on no octets (`input = []`)
-
-`targetTooLongB` is `false`, but every request-line has a target of at least
-one octet, so the spec's `targetTooLong` holds. The statement needs
-`0 < lim.maxTarget`: `targetTooLongB_iff_of_pos` above is that statement, proved.
-`targetTooLongB_sound` (function to spec) holds for every limit. -/
-theorem targetTooLongB_iff (lim : Limits) (ch : Choices) (h : StrictServer ch)
-    (u : TransferCoding → Bool) (input : Bytes) (conn : ConnEnd) :
-    targetTooLongB lim ch input = true ↔ RequestErrorAt lim ch u input conn .targetTooLong := by
-  sorry
 
 /-! ## What holds of every head the octets grow into -/
 
