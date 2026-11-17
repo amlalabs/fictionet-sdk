@@ -1,8 +1,9 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    EmptyRequest, ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception,
-    encode_read, frame, read_diagnostic_request, read_empty_request, read_fifo_request,
-    read_mask_write, read_mei_request, read_request, read_response, read_single_write,
+    EmptyRequest, MultipleWriteFunction, ReadFunction, ReadRange, SingleWriteFunction, encode_adu,
+    encode_exception, encode_read, frame, read_diagnostic_request, read_empty_request,
+    read_fifo_request, read_mask_write, read_mei_request, read_multiple_write, read_read_write,
+    read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -118,7 +119,79 @@ fn diagnostic_cost(name: &str, bytes: &[u8]) {
     });
 }
 
+fn multiple_write_cost(name: &str, function: MultipleWriteFunction, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_multiple_write(black_box(function), black_box(bytes))
+    });
+}
+
+fn multiple_body(quantity: u16, count: u8, values: usize) -> Vec<u8> {
+    let mut bytes = vec![0, 0];
+    bytes.extend_from_slice(&quantity.to_be_bytes());
+    bytes.push(count);
+    bytes.resize(5 + values, 0xA5);
+    bytes
+}
+
+fn read_write_body(read_quantity: u16, write_quantity: u16, count: u8, words: usize) -> Vec<u8> {
+    let mut bytes = vec![0, 3];
+    bytes.extend_from_slice(&read_quantity.to_be_bytes());
+    bytes.extend_from_slice(&[0, 0x0E]);
+    bytes.extend_from_slice(&write_quantity.to_be_bytes());
+    bytes.push(count);
+    bytes.resize(9 + words, 0x5A);
+    bytes
+}
+
+fn read_write_cost(name: &str, bytes: &[u8]) {
+    measure(name, bytes.len(), || read_read_write(black_box(bytes)));
+}
+
 fn main() {
+    read_write_cost("read small read/write", &read_write_body(6, 3, 6, 6));
+    read_write_cost(
+        "read maximum read/write",
+        &read_write_body(125, 121, 242, 242),
+    );
+    read_write_cost(
+        "refuse read/write count",
+        &read_write_body(125, 121, 240, 240),
+    );
+    read_write_cost(
+        "refuse read/write quantity",
+        &read_write_body(u16::MAX, 1, 2, 2),
+    );
+    read_write_cost("refuse read/write oversized", &[0xFF; 65536]);
+    multiple_write_cost(
+        "read two register write",
+        MultipleWriteFunction::Registers,
+        &multiple_body(2, 4, 4),
+    );
+    multiple_write_cost(
+        "read maximum register write",
+        MultipleWriteFunction::Registers,
+        &multiple_body(123, 246, 246),
+    );
+    multiple_write_cost(
+        "read maximum coil write",
+        MultipleWriteFunction::Coils,
+        &multiple_body(1968, 246, 246),
+    );
+    multiple_write_cost(
+        "refuse register write byte count",
+        MultipleWriteFunction::Registers,
+        &multiple_body(123, 245, 245),
+    );
+    multiple_write_cost(
+        "refuse coil write quantity",
+        MultipleWriteFunction::Coils,
+        &multiple_body(u16::MAX, 0, 0),
+    );
+    multiple_write_cost(
+        "refuse multiple write oversized",
+        MultipleWriteFunction::Registers,
+        &[0xFF; 65536],
+    );
     measure("read mask write", 6, || {
         read_mask_write(black_box(&[0, 4, 0, 0xF2, 0, 0x25]))
     });
