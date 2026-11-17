@@ -28,7 +28,7 @@ from the hardware address.
 | RFC 2464 6, 7 | Use the current Ethernet address in ND options; map IPv6 multicast to Ethernet | `currentLinkAddress`, `emit`, `Link.Nd.multicastMac` |
 | RFC 4861 6.1.1, 6.2.6 | Hosts silently discard Router Solicitations | `receiveNd` |
 | RFC 4861 6.2.4, 8.3 | Hosts never send RA or Redirect | `initial`, `step`, `serviceRs`, `receiveNs`, `serviceNeighbor`, `serviceDad`, `serviceAnnouncement` |
-| RFC 4861 6.3.4 | RA does not erase unrelated previous information | `receiveRa`, `raOption`, `onLinkPrefix`, `autonomousPrefix` |
+| RFC 4861 5.3, 6.3.4 | RA preserves unrelated information except for permitted cache collection under storage pressure | `receiveRa`, `raOption`, `onLinkPrefix`, `autonomousPrefix` |
 | RFC 4861 6.3.4 | Unspecified RA parameter values preserve current values rather than restoring defaults | `receiveRa` |
 | RFC 4861 6.3.4 | Bounded default-router retention accommodates at least two routers | `Config.Valid`, `receiveRa` |
 | RFC 4861 6.3.4 | RA sets IsRouter even without SLLA for an existing neighbor; new or changed link addresses become STALE | `receiveRa`, `learn` |
@@ -71,6 +71,7 @@ from the hardware address.
 | RFC 4862 5.4.3 | Never answer NS for a tentative address | `receiveNs`, `dadSolicitation` |
 | RFC 4862 5.4.5 | A duplicate tentative address is never assigned | `dadSolicitation`, `duplicateAddress`, `receiveNd` |
 | RFC 4862 5.5.3 | SLAAC defaults enabled; ignore prefix when prefix length plus identifier length is not 128 | `Config.autoconfigure`, `autonomousPrefix` |
+| RFC 8981 4 | Configurable global SLAAC creation limits prevent resource exhaustion while preserving updates to existing addresses | `Config.slaacCapacity`, `autonomousPrefix` |
 | RFC 4862 5.5.4 | Deprecated addresses remain usable as sources and unicast destinations; no default facility blocks their use | `assigned`, `send6`, `receiveNd`, `expireAddress`, `Output.deprecated` |
 | RFC 4862 5.5.4 | Invalid addresses cannot source outgoing packets or receive incoming unicast | `expireAddress`, `removeAddress`, `assigned`, `send6`, `receiveNd` |
 
@@ -112,8 +113,10 @@ router RA and Redirect transmission (RFC 4861 sections 6.2.4 and
 8.3 forbid these for hosts), proxy service (section 7.2.8 assigns it to a
 router), MLD wire implementation, source selection, and reactions to duplicates
 discovered after DAD (RFC 4862 section 5.4.4 leaves those outside its scope).
-Router and prefix entries are retained until their lifetimes expire, apart
-from optional bounded router admission. Idle neighbor and destination entries
+Router and prefix entries are retained until their lifetimes expire unless
+their configured storage is full (RFC 4861 section 5.3). New global SLAAC
+addresses have a configurable limit (RFC 8981 section 4); existing addresses
+still receive every lifetime update. Idle neighbor and destination entries
 may be collected explicitly; active resolution and probing cannot be evicted.
 -/
 
@@ -305,8 +308,8 @@ def ReceivesWithRoutes {RoutingState : Type} (rx : Link.Nd.Receiver) (ip : IpFie
 
 /-- Reception's on-link effect for one prefix, including preservation when
 an option is absent or L is clear (RFC 4861 sections 4.6.2, 6.3.4 and 9).
-This is a single receive step, so independent timer expiry is not folded
-into the message's effect. -/
+This describes option processing; independent timer expiry and storage-pressure
+collection (RFC 4861 section 5.3) are not folded into this effect. -/
 def ReceivesWithOnLink (rx : Link.Nd.Receiver) (ip : IpFields) (icmp : Bytes)
     (out : Link.Nd.Outcome) (prefixAddr : Ip6) (len : Nat) (before after : Option Lifetime) : Prop :=
   Link.Nd.Receives rx ip icmp out
@@ -392,19 +395,27 @@ structure Config where
   defaultHopLimit : Nat := 64
   queueCapacity : Nat := 3
   rsLimit : Nat := 3
-  routerCapacity : Option Nat := none
+  /-- RFC 4861 section 5.3 permits bounded router and prefix retention. -/
+  routerCapacity : Nat := 16
+  prefixCapacity : Nat := 32
+  /-- RFC 8981 section 4 recommends limits on the number of SLAAC prefixes
+  used for autoconfiguration. This limits new global SLAAC addresses;
+  link-local and trusted manual configuration do not consume this budget. -/
+  slaacCapacity : Nat := 16
   manualMtu : Option Nat := none
   idleRetention : Nat := 600000
   deriving DecidableEq, Repr
 
-/-- RFC 1122 section 2.3.2.1 expiration cannot be disabled by a zero timeout. -/
+/-- RFC 1122 section 2.3.2.1 expiration cannot be disabled by a zero timeout.
+RFC 4861 section 5.3 retains at least two routers and permits finite prefix
+storage; RFC 8981 section 4 permits finite global SLAAC creation budgets. -/
 def Config.Valid (c : Config) : Prop :=
   0 < c.arpTimeout ∧ 1000 ≤ c.arpRequestInterval ∧
   c.arpRequestInterval ≤ c.arpPollInterval ∧ 0 < c.arpQueueCapacity ∧
   (match c.arpAging with | .poll attempts => 0 < attempts | _ => True) ∧
   c.ipv4.all (fun a => a.length == 4) = true ∧
   0 < c.queueCapacity ∧ 1 ≤ c.rsLimit ∧ c.rsLimit ≤ 3 ∧
-  (∀ n, c.routerCapacity = some n → 2 ≤ n) ∧
+  2 ≤ c.routerCapacity ∧ 0 < c.prefixCapacity ∧ 0 < c.slaacCapacity ∧
   (∀ n, c.manualMtu = some n → 1280 ≤ n ∧ n ≤ 1500) ∧
   c.mac[0].toNat % 2 = 0 ∧ c.defaultHopLimit < 256 ∧ 0 < c.idleRetention
 
@@ -843,15 +854,18 @@ def confirm (s : State) (nextHop : Ip6) : State :=
   | none => s
 
 /-- RFC 4861 section 6.3.4 on-link processing is independent of SLAAC,
-including its two-hour protection; L zero conveys no withdrawal. -/
+including its two-hour protection; L zero conveys no withdrawal. Under
+storage pressure, discard the oldest retained prefixes (section 5.3),
+without removing addresses or destination mappings. -/
 def onLinkPrefix (s : State) (p : PrefixInfo) : State :=
   if !p.onLink || (p.prefixLength ≥ 10 && isLinkLocal p.prefixAddr) || p.prefixLength > 128 then s else
   let rest := s.prefixes.filter fun old =>
     old.length != p.prefixLength || !matchesPrefix old.address p.prefixAddr p.prefixLength
   let expires := expiration s.now p.validLifetime
+  let entry : Prefix := ⟨maskPrefix p.prefixAddr p.prefixLength, p.prefixLength, expires⟩
+  let entries := rest ++ [entry]
   { s with prefixes := if alive s.now expires then
-      rest ++ [{ address := maskPrefix p.prefixAddr p.prefixLength,
-                 length := p.prefixLength, expires }]
+      entries.drop (rest.length + 1 - s.config.prefixCapacity)
     else rest }
 
 /-- RFC 4862 section 5.5.3 and RFC 2464 section 4 combine a 64-bit Ethernet
@@ -893,7 +907,11 @@ def updatedValid (now : Nat) (old : Expiry) (new : Lifetime) (authenticated : Bo
       else some (now + 7200000)
 
 /-- RFC 4862 section 5.5.3 SLAAC updates preferred lifetime even when the
-valid lifetime is protected. Manual and DHCP addresses are never overwritten. -/
+valid lifetime is protected. Manual and DHCP addresses are never overwritten.
+RFC 8981 section 4 explicitly recommends implementation limits on configured
+addresses and SLAAC prefixes, including existing SLAAC implementations.
+The limit applies only to creation: updates to existing addresses are never
+refused, and manually configured and link-local addresses are retained. -/
 def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : Bool)
     (c : Choices) : State :=
   if !s.config.autoconfigure || !p.autonomous || isLinkLocal p.prefixAddr ||
@@ -902,6 +920,8 @@ def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : B
     matchesPrefix a.address p.prefixAddr p.prefixLength
   match old with
   | none =>
+    if (s.addresses.filter fun a => a.autoconfigured && !isLinkLocal a.address).length ≥
+        s.config.slaacCapacity then s else
     installAddress s {
       address := makeAddress s p.prefixAddr, autoconfigured := true,
       prefixLength := p.prefixLength, validUntil := expiration s.now p.validLifetime,
@@ -931,7 +951,7 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) : State :=
   let existing := s.routers.any fun r => r.address == ip.src
-  let capacity := s.config.routerCapacity.getD (s.routers.length + 1)
+  let capacity := s.config.routerCapacity
   let victim := (c.sample 9 s.routers.length).val
   let s := if lifetime > 0 && !existing && s.routers.length ≥ capacity && victim > 0 then
     match s.routers[victim - 1]? with
@@ -1710,11 +1730,24 @@ ARP packet `p` (RFC 826 Packet format). -/
 def ArpFrame (wire : Bytes) (f : Link.Eth.Frame) (p : ArpPacket) : Prop :=
   Link.Eth.Receives wire (.ok f) ∧ Link.Arp.ofFrame f = some (.ok p)
 
-/-- The security provider opened AH or ESP protection in `packet` (RFC
-4302 section 3.4; RFC 4303 section 3.4). -/
-def Opened (layer : Ipv6Layer) (packet : Bytes) : Prop :=
-  ∃ proto suffix r, (proto = 50 ∨ proto = 51) ∧ suffix <:+ packet
-    ∧ layer.openSecurity packet proto suffix = some r
+/-- Authentication belongs to the actual Next Header chain, including
+protection nested inside ESP (RFC 8200 section 4; RFC 4302 section 3.4;
+RFC 4303 section 3.4). A provider's answer for an unrelated suffix cannot
+authenticate an advertisement (RFC 4862 section 5.5.3). -/
+inductive Opened {layer : Ipv6Layer} {packet icmp : Bytes} {sending : Bool} :
+    {first : Bool} → {next : Nat} → {wire headers : Bytes} → {extra : Nat} →
+    {route : Option Ip6} →
+    Link.Nd.ExtensionChain layer packet icmp sending first next wire headers extra route → Prop where
+  | security (chain : Link.Nd.ExtensionChain layer packet icmp sending
+      first next wire headers extra route) (securityHeader : next = 50 ∨ next = 51) : Opened chain
+  | options (first kind h rest headers extra route kindOk hopFirst size)
+      (tail : Link.Nd.ExtensionChain layer packet icmp sending false
+        (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
+      Opened (.options first kind h rest headers extra route kindOk hopFirst size tail)
+  | routing (first h rest headers extra route here size destination)
+      (tail : Link.Nd.ExtensionChain layer packet icmp sending false
+        (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
+      Opened (.routing first h rest headers extra route here size destination tail)
 
 /-- `wire` carries an IPv6 packet whose ND message, with IP fields `ip`,
 the receiver `rx` may accept as `m` (`Link.Nd.ReceivesInEthernet` with
@@ -1722,10 +1755,18 @@ the outcome exposed), marked authenticated exactly when the provider
 opened protection in it. -/
 def NdDelivers (rx : Receiver) (layer : Ipv6Layer) (wire : Bytes) (ip : IpFields)
     (m : NdMessage) (authenticated : Bool) : Prop :=
-  ∃ f data icmp, Link.Eth.Receives wire (.ok f) ∧ f.payload = .typed Link.Eth.etherTypeIPv6 data
-    ∧ Link.Nd.Ipv6PacketMatches layer false ip icmp (data.take (40 + Link.be16At data 4))
-    ∧ Link.Nd.Receives rx ip icmp (.accept m.body m.options)
-    ∧ (authenticated = true ↔ Opened layer (data.take (40 + Link.be16At data 4)))
+  ∃ f data icmp h payload route,
+    Link.Eth.Receives wire (.ok f) ∧ f.payload = .typed Link.Eth.etherTypeIPv6 data
+    ∧ data.take (40 + Link.be16At data 4) = h ++ payload ∧ h.length = 40
+    ∧ Link.byteAt h 0 / 16 = 6 ∧ Link.be16At h 4 = payload.length
+    ∧ Link.byteAt h 7 = ip.hopLimit ∧ Link.Nd.ip6At h 8 = ip.src
+    ∧ Link.Nd.ip6At h 24 = ip.dst
+    ∧ ∃ chain : Link.Nd.ExtensionChain layer (data.take (40 + Link.be16At data 4)) icmp
+        false true (Link.byteAt h 6) payload ip.extensionHeaders ip.securityOverhead route,
+      payload.length = ip.extensionHeaders.length + ip.securityOverhead + icmp.length
+      ∧ ip.checksumDestination = none
+      ∧ Link.Nd.Receives rx ip icmp (.accept m.body m.options)
+      ∧ (authenticated = true ↔ Opened chain)
 
 /-- What the adapter delivers is an outcome the protocol allows for the
 frame. -/
@@ -1733,8 +1774,126 @@ theorem NdDelivers.receivesInEthernet {rx : Receiver} {layer : Ipv6Layer} {wire 
     {ip : IpFields} {m : NdMessage} {authenticated : Bool}
     (h : NdDelivers rx layer wire ip m authenticated) :
     Link.Nd.ReceivesInEthernet rx wire (.accept m.body m.options) layer := by
-  obtain ⟨f, data, icmp, he, hp, hb, hr, _⟩ := h
-  exact ⟨f, data, he, hp, Or.inl ⟨ip, icmp, hb, hr⟩⟩
+  obtain ⟨f, data, icmp, header, payload, route, he, hp, hb, hl, hv,
+    hlen, hhop, hsrc, hdst, chain, hsize, hroute, hr, _⟩ := h
+  exact ⟨f, data, he, hp, Or.inl ⟨ip, icmp,
+    ⟨header, payload, route, hb, hl, hv, hlen, hhop, hsrc, hdst,
+      chain, hsize, hroute⟩, hr⟩⟩
+
+/-- Plain ICMPv6 is unauthenticated regardless of what the provider would
+return if called on bytes outside the actual Next Header chain. -/
+theorem Opened.next_ne_upper {layer : Ipv6Layer} {packet icmp : Bytes} {sending first : Bool}
+    {next : Nat} {wire headers : Bytes} {extra : Nat} {route : Option Ip6}
+    {chain : Link.Nd.ExtensionChain layer packet icmp sending first next wire headers extra route}
+    (opened : Opened chain) : next ≠ 58 := by
+  cases opened with
+  | security _ securityHeader => omega
+  | options _ _ _ _ _ _ _ kindOk _ _ _ _ => rcases kindOk with h | h <;> omega
+  | routing => decide
+
+theorem Opened.not_upper {layer : Ipv6Layer} {packet icmp : Bytes} {sending first : Bool} :
+    ¬ Opened (Link.Nd.ExtensionChain.upper (layer := layer) (packet := packet)
+      (icmp := icmp) (sending := sending) first) := by
+  intro h
+  exact h.next_ne_upper rfl
+
+namespace AuthenticationExamples
+
+/-- The former suffix test accepts an unrelated successful provider call
+on an unprotected packet. RFC 8200 section 4 follows Next Header instead. -/
+def unrelatedProvider : Ipv6Layer where
+  openSecurity := fun _ _ _ => some (58, [])
+
+example : ∃ proto suffix result, (proto = 50 ∨ proto = 51) ∧ suffix <:+ ([58] : Bytes)
+    ∧ unrelatedProvider.openSecurity [58] proto suffix = some result := by
+  exact ⟨50, [], (58, []), Or.inl rfl, List.nil_suffix, rfl⟩
+
+example : ¬ Opened (Link.Nd.ExtensionChain.upper (layer := unrelatedProvider)
+    (packet := [58]) (icmp := [58]) (sending := false) true) := Opened.not_upper
+
+/-- AH is accepted only with the actual authenticated header and suffix
+(RFC 4302 sections 2.2 and 3.4). -/
+def ahHeader : Bytes := [58, 2] ++ List.replicate 14 0
+
+def ahProvider : Ipv6Layer where
+  openSecurity := fun _ next wire =>
+    if next = 51 ∧ wire = ahHeader then some (58, []) else none
+
+theorem ahTail (packet : Bytes) (first : Bool) :
+    Link.Nd.ExtensionChain ahProvider packet [] false first 51 ahHeader
+    ahHeader 0 none :=
+  .authentication first ahHeader [] [] 0 none (by decide) (by decide) (by decide)
+    (by simp) (by rfl) (.upper false)
+
+theorem ahChain : Link.Nd.ExtensionChain ahProvider ahHeader [] false true 51 ahHeader
+    ahHeader 0 none := ahTail ahHeader true
+
+example : Opened ahChain := .security ahChain (Or.inr rfl)
+
+/-- A failed verification cannot build the actual AH chain (RFC 4302
+section 3.4.4); recognizing the Next Header number alone is insufficient. -/
+example {packet icmp wire headers : Bytes} {sending first : Bool} {extra : Nat}
+    {route : Option Ip6} :
+    ¬ Link.Nd.ExtensionChain ({} : Ipv6Layer) packet icmp sending first 51
+      wire headers extra route := by
+  intro chain
+  cases chain <;> simp_all
+
+/-- ESP may contain another extension before ICMPv6. Authentication follows
+the actual opened bytes, including nested protection (RFC 4303 section 3.4). -/
+def espWire : Bytes := List.replicate 26 0
+
+def nestedProvider : Ipv6Layer where
+  openSecurity := fun _ next wire =>
+    if next = 50 ∧ wire = espWire then some (51, ahHeader)
+    else if next = 51 ∧ wire = ahHeader then some (58, []) else none
+
+theorem nestedChain : Link.Nd.ExtensionChain nestedProvider espWire [] false true 50
+    espWire ahHeader 10 none :=
+  .esp true espWire ahHeader ahHeader 51 0 none (by decide) (by decide) (by decide)
+    (.authentication false ahHeader [] [] 0 none (by decide) (by decide) (by decide)
+      (by simp) (by decide) (.upper false))
+
+example : Opened nestedChain := .security nestedChain (Or.inl rfl)
+
+/-- A Destination Options header before AH must not hide its authentication
+(RFC 8200 section 4.1). -/
+def optionsHeader : Bytes := [51, 0, 0, 0, 0, 0, 0, 0]
+
+theorem optionsChain : Link.Nd.ExtensionChain ahProvider (optionsHeader ++ ahHeader) []
+    false true 60 (optionsHeader ++ ahHeader) (optionsHeader ++ ahHeader) 0 none :=
+  .options true 60 optionsHeader ahHeader ahHeader 0 none (Or.inr rfl)
+    (by decide) (by decide)
+    (ahTail (optionsHeader ++ ahHeader) false)
+
+example : Opened optionsChain :=
+  .options true 60 optionsHeader ahHeader ahHeader 0 none (Or.inr rfl)
+    (by decide) (by decide) (ahTail (optionsHeader ++ ahHeader) false)
+    (.security _ (Or.inr rfl))
+
+/-- Routing headers are traversed as well (RFC 8200 section 4.4). -/
+theorem routingChain : Link.Nd.ExtensionChain ahProvider (optionsHeader ++ ahHeader) []
+    false true 43 (optionsHeader ++ ahHeader) (optionsHeader ++ ahHeader) 0 none :=
+  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (by decide)
+    (ahTail (optionsHeader ++ ahHeader) false)
+
+example : Opened routingChain :=
+  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (by decide)
+    (ahTail (optionsHeader ++ ahHeader) false) (.security _ (Or.inr rfl))
+
+/-- Authentication changes only the short remaining lifetime branch of
+RFC 4862 section 5.5.3 paragraph e. It never bypasses the other branches. -/
+example : updatedValid 0 (some 3600000) (.seconds 0) true = some 0 ∧
+    updatedValid 0 (some 3600000) (.seconds 0) false = some 3600000 ∧
+    updatedValid 0 (some 10000000) (.seconds 0) true = some 7200000 ∧
+    updatedValid 0 none (.seconds 0) true = some 7200000 := by decide
+
+end AuthenticationExamples
+
+#print axioms NdDelivers.receivesInEthernet
+#print axioms Opened.next_ne_upper
+#print axioms AuthenticationExamples.ahChain
+#print axioms AuthenticationExamples.nestedChain
 
 /-- The outputs that go on the wire. The rest go to IP and MLD. -/
 def Output.onWire : Output → Bool
