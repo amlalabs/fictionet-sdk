@@ -9,3 +9,9 @@ package quicEndpointSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib QuicEndpointEngineSpec
+
+@[default_target] lean_lib QuicEndpointMemory
+
+@[default_target] lean_lib QuicEndpointProgress
+
+@[default_target] lean_lib QuicEndpointProtocol

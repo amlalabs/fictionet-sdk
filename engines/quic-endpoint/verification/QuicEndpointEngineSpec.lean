@@ -19,9 +19,9 @@ it is not a proof of the security of its cryptographic primitives.
 | --- | --- | --- |
 | 9000 5.1 | Issued IDs observer-uncorrelated and never repeated | Never repeated: `Fresh`, `record`. Uncorrelated: assumed external contract on the source `Crypto.connectionId`, not stated in Lean; stated: every nonzero issued ID is an output `Crypto.connectionId s.next` of the source (`Fresh`, `Operation.issueId`, `Operation.preferred`) |
 | 9000 5.1 | Zero-length IDs do not share a local tuple among concurrent connections | `Fresh`, `ConfigValid` |
-| 9000 5.1.1 | Newly issued ID sequence increases by one; route every active issued ID; respect peer active limit | `Operation.issueId`, `owns`, `activeIds` |
+| 9000 5.1.1 | Newly issued ID sequence increases by one; route every active issued ID; respect peer active limit | `Operation.issueId`, `Binding.localNext`, `owns`, `activeIds` |
 | 9000 5.1.1 | Excess peer active IDs closes with CONNECTION_ID_LIMIT_ERROR | `PeerError`, `Operation.badPeerId` |
-| 9000 5.1.2 | Stop sending below cutoff immediately; queue retirement before adding replacement; never forget unretired IDs | `pendingRetirePriorTo`, `SendAllowed`, `PeerUpdate`, `Retirements`, `Operation.peerId`, `Operation.retirementAck` |
+| 9000 5.1.2 | Stop sending below cutoff immediately; queue retirement before adding replacement; never forget unretired IDs | `pendingRetirePriorTo`, `SendAllowed`, `PeerUpdate`, `Retirements`, `PeerRetired`, `Operation.peerId`, `Operation.retirePeerId`, `Operation.retirementAck` |
 | 9000 5.2 | Provisional failures roll back or close | `Operation.failedAdmission`, `Operation.failedReset`, `ConnectionPort` |
 | 9000 5.2.1; 9369 4.1 | Drop wrong versions except retained original-version Initial and zero-RTT | `VersionAccept`, `acceptable` |
 | 9000 5.2.2 | Drop small unsupported-version packets and other unmatched traffic | `InitialRequest`, `Operation.retainNegotiation`, `Enabled`, `Step.ignore` |
@@ -40,7 +40,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 8.1.3 | NEW_TOKEN values unlinked to issuance connection and unique except retransmissions | Unique: `Crypto.tokenUnique`, `Operation.issueToken`. Unlinked: assumed external contract on the source `Crypto.issueToken`, not stated in Lean |
 | 9000 8.1.3 | NEW_TOKEN is nonempty and server-only; distinct token issuance and address validation | `Operation.issueToken`, `Operation.receiveToken`, `tokenValidates` |
 | 9000 8.1.4 | Validate token integrity, freshness, version and single use; Retry binds client tuple | `tokenValid`, `tokenValidates`, `Operation.admit` |
-| 9000 8.1.4 | Unguessable tokens; verify client IP or retain amplification bound; prevent or bound replay | `tokenValidates`, `CanSend`, `State.usedTokens`. Unguessable: assumed external contract on the source `Crypto.issueToken`, not stated in Lean; its random part is stated by entropy spec `tokenNonce` (core/verification/entropy-spec/EntropySpec.lean) |
+| 9000 8.1.4 | Unguessable tokens; verify client IP or retain amplification bound; prevent or bound replay | `tokenValidates`, `CanSend`, `tokenValid`, `State.usedTokens`, `Config.replayCapacity`. Unguessable: assumed external contract on the source `Crypto.issueToken`, not stated in Lean; its random part is stated by entropy spec `tokenNonce` (core/verification/entropy-spec/EntropySpec.lean) |
 | 9000 9, 9.1 | No client deliberate migration before confirmation; connection supplies actual validated paths | `Operation.path`, `ConnectionPort.pathValidated` |
 | 9000 9.5 | Fresh IDs for deliberate path changes; reuse only for authenticated NAT rebinding | `Operation.path`, `Operation.rebind`, `Binding.usedPeerPaths`, `Binding.authenticatedPaths` |
 | 9000 9.6.2 | Preferred address ID nonempty and unique; authenticated preferred paths remain connection-bound | `Operation.preferred`, `Operation.path`, `ConnectionPort.preferredPaths` |
@@ -117,11 +117,21 @@ still applies, and an existing path can select its replacement ID for the
 close packet. No newly received frames need processing in closing.
 
 The connection builds protected Initial CONNECTION_CLOSE datagrams for refused
-connections and invalid Retry tokens, and closing responses. These requests
-are retained until a response is supplied, even when admission storage is full.
-They are logical output queues; UDP output and connection notifications require
-the consumer to pull them. Capacity limits admission and optional buffering,
-and never waive a retained close obligation.
+connections and invalid Retry tokens, and closing responses. A retained
+request stays until a response is supplied. They are logical output queues;
+UDP output and connection notifications require the consumer to pull them.
+`Config.capacity` limits admission, optional buffering and retained refusals
+together (`room`): an Initial that arrives with that storage full is dropped,
+as RFC 9000 5.2.2 has a server do with packets it cannot act on.
+
+Connections, Retry
+reservations, refusals, reset requests, negotiation requests and buffered
+0-RTT share `capacity`. Notices and each connection's waiting frames have
+no enforced bound yet. A connection stores at most
+`localIdLimit` issued IDs, the two peer IDs its advertised
+active_connection_id_limit allows, four pending retirements, and
+`pathMemory` authenticated paths. Client tokens have `tokenCapacity` and
+accepted server tokens `replayCapacity`.
 It also preserves the ClientHello and all packet number spaces across Retry,
 changes Initial keys for Retry, implements packet-number and key limits, and
 implements the PTO obligations of RFC 9002. A restart notification carries its
@@ -157,13 +167,20 @@ All SHOULD requirements in scope are required. MAYs remain alternatives:
 Retry, bounded early 0-RTT buffering or discard, NEW_TOKEN issuance,
 token discard, stateless reset, reset loop-state budget, reserved versions,
 early closing cleanup only with a closed socket, and missing version
-information outside downgrade checks. Tokens are accepted once. Client token
-history also includes every accepted Retry token, which cannot be used for a
-future connection even if a peer later repeats that value in NEW_TOKEN.
+information outside downgrade checks. Tokens are accepted once. A Retry token
+is used only in its own connection attempt and never enters the token cache.
+The client remembers used tokens, Retry tokens included. If this history
+reaches `Config.tokenCapacity`, the client clears its optional token cache
+and permanently stops accepting NEW_TOKEN values. It continues processing
+Retry tokens for their own connection attempts. Forgetting history therefore
+never permits a token to be used for a later connection (RFC 9000 8.1.3).
 Nonzero IDs
 use a configured fixed length; zero IDs have a separate configuration with no
 static reset support and at most one connection per local address and port.
 Local IDs rotate through NEW_CONNECTION_ID and remain routable until retired.
+The endpoint retires peer IDs in sequence order: retiring one retires every
+lower sequence number too and raises the cutoff below which a late
+NEW_CONNECTION_ID is retired on arrival (RFC 9000 19.15).
 This client disables compatible version negotiation by advertising only its
 chosen version and optional reserved versions (RFC 9368 section 2.3). The
 server can select either compatible version offered by another client.
@@ -443,14 +460,21 @@ inductive CloseReason where
   | application (code : Nat)
   deriving DecidableEq
 
-/- RFC 9000 5.1.1: local issued connection IDs and their sequence numbers. -/
+/- RFC 9000 5.1.1: local issued connection IDs and their sequence numbers.
+A connection stores an ID from its issue until the peer retires it
+(`Operation.retireId` drops it); `Binding.localNext` is the next sequence
+number, so every lower sequence number without a stored ID is retired. -/
 structure LocalId where
   sequence : Nat
   id : Bytes
   retired : Bool
   deriving DecidableEq
 
-/- RFC 9000 5.1.2: peer-issued CID inventory, including retirement. -/
+/- RFC 9000 5.1.2: peer-issued CID inventory. A connection stores the IDs it
+has not retired. Retiring one drops it and queues its sequence number in
+`Binding.retirePending` for RETIRE_CONNECTION_ID, so no ID is forgotten
+without being retired. `retired` is set only inside `PeerUpdate`, on the IDs
+an update retires. -/
 structure PeerId where
   sequence : Nat
   id : Bytes
@@ -550,6 +574,7 @@ structure Binding where
   peerInitial : Bytes
   retryId : Option Bytes
   localIds : List LocalId
+  localNext : Nat
   peerIds : List PeerId
   routes : List Route
   token : Bytes
@@ -658,6 +683,18 @@ structure Config where
   /- RFC 9000 9.7: whether the local API supports setting IPv6 flow labels.
   This describes API capability, not a choice to disable labels. -/
   canSetFlowLabel : Bool
+  /- RFC 9000 8.1.3: cached client tokens and remembered used tokens.
+  Once the used-token history would overflow, optional caching stops. -/
+  tokenCapacity : Nat
+  /- RFC 9000 8.1.4: accepted, unexpired server tokens remembered for single
+  use. While this many are held no token-bearing Initial is admitted. -/
+  replayCapacity : Nat
+  /- RFC 9000 5.1.1: connection IDs a connection has issued and its peer has
+  not retired (`Operation.issueId`, `Operation.preferred`). -/
+  localIdLimit : Nat
+  /- RFC 9000 9.5: authenticated (path, Destination Connection ID) pairs
+  kept per connection for NAT rebinding; the oldest goes first. -/
+  pathMemory : Nat
 
 /- RFC 9000 5 through 10: socket state and pending endpoint work. -/
 structure State where
@@ -671,8 +708,9 @@ structure State where
   network : List PendingNetwork
   resetOutput : List PendingReset
   issued : List (Bytes × Nat)
-  usedTokens : List Bytes
+  usedTokens : List (Bytes × Nat)
   clientUsedTokens : List Bytes
+  clientTokensFull : Bool
   socketOpen : Bool
   instanceId : Nat
   cache : List CachedToken
@@ -693,6 +731,16 @@ def replace (s : State) (b : Binding) : State :=
 /- RFC 9000 8.1: cumulative bytes for one remote address. -/
 def add (counts : Peer → Nat) (peer : Peer) (amount : Nat) : Peer → Nat :=
   fun p => if p = peer then counts p + amount else counts p
+
+/- The newest `limit` entries of a list whose newest entry is last. -/
+def recent {α : Type} (limit : Nat) (entries : List α) : List α :=
+  entries.drop (entries.length - limit)
+
+/- RFC 9000 8.1.3: clients may discard NEW_TOKEN values, but cannot forget
+used tokens and then use them again. The saturation flag permanently closes
+the optional cache if this history would overflow. -/
+def rememberTokens (limit : Nat) (entries : List Bytes) : List Bytes :=
+  if entries.length ≤ limit then entries else []
 
 /- RFC 9000 5.1.1: all issued IDs remain active until peer retirement. -/
 def activeIds (b : Binding) : List LocalId := b.localIds.filter (fun i => !i.retired)
@@ -876,11 +924,17 @@ def room (s : State) : Prop :=
     s.resets.length + s.negotiations.length + s.early.length < s.config.capacity
 
 /- RFC 9000 8.1.1, 8.1.3, 8.1.4 and RFC 9369 5: integrity, version,
-expiry and single use are checked before token claims can validate an address. -/
+expiry and single use are checked before token claims can validate an address.
+RFC 9000 8.1.4: "servers MUST ensure that replay of tokens is prevented or
+limited". An accepted token is remembered with its expiry until it expires
+(`Operation.tick`), after which the expiry check rejects it. The memory holds
+`Config.replayCapacity` tokens; admission refuses more tokens while full
+without classifying otherwise valid Retry tokens as invalid. -/
 def tokenValid (crypto : Crypto) (s : State) (d : Datagram) (v : Version)
     (token : Bytes) (claims : TokenClaims) : Prop :=
   token ≠ [] ∧ crypto.tokenClaims token = some claims ∧
-  claims.version = v ∧ s.now < claims.expires ∧ token ∉ s.usedTokens ∧
+  claims.version = v ∧ s.now < claims.expires ∧
+  token ∉ s.usedTokens.map Prod.fst ∧
   (claims.kind = .retry →
     claims.address = d.path.remote.address ∧ claims.port = some d.path.remote.port ∧
     claims.retrySource = d.header.dcid ∧ claims.initialSource = d.header.scid)
@@ -1111,7 +1165,7 @@ def binding (s : State) (conn : Nat) (localAddress peer : Peer) (server : Bytes)
     originalInitialKeys := true, cryptoSent := false, compatibleSelected := false,
     phase := if client then .active else .pending,
     original, initialId := id, peerInitial := remote, retryId,
-    localIds := [⟨0, id, false⟩], peerIds := [⟨0, remote, none, false⟩],
+    localIds := [⟨0, id, false⟩], localNext := 1, peerIds := [⟨0, remote, none, false⟩],
     routes := [⟨⟨localAddress, peer⟩, remote, validated⟩], token,
     authenticated := false, negotiated := false, retried := retryId.isSome,
     parametersChecked := false,
@@ -1342,6 +1396,19 @@ def Retirements (b : Binding) (ids : List PeerId) : List Nat :=
   (ids.filter (fun i => i.retired &&
     !(b.peerIds.any (fun old => old.sequence == i.sequence && old.retired)))).map PeerId.sequence
 
+/- RFC 9000 5.1.2: the sequence numbers a voluntary retirement up to and
+including `seq` retires. -/
+def PeerRetired (b : Binding) (seq : Nat) : List Nat :=
+  (b.peerIds.filter (fun i => i.sequence ≤ seq)).map PeerId.sequence
+
+/- RFC 9000 10.3.1 and 9.5: the peer IDs this connection has sent with, each
+with the path it was last sent on, after sending datagram `d`. An ID the
+connection no longer stores is dropped: it is retired and never sent again. -/
+def usedAfter (b : Binding) (d : Datagram) : List (Bytes × Path) :=
+  b.usedPeerPaths.filter (fun used =>
+    used.1 != d.header.dcid && b.peerIds.any (fun i => i.id == used.1)) ++
+    [(d.header.dcid, d.path)]
+
 /- RFC 9000 19.15: validate the peer's actual authenticated frame contents.
 The protocol neighbor has already checked frame lengths and packet types. -/
 def PeerFrame (b : Binding) (seq rpt : Nat) (id token : Bytes) : Prop :=
@@ -1391,7 +1458,8 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (unusedToken : ∀ entry, cached = some entry → entry.value ∉ s.clientUsedTokens)
       (token : match cached with
         | none => ∀ entry ∈ s.cache, server ∉ entry.servers ∨ entry.version ≠ v
-        | some entry => entry ∈ s.cache ∧ server ∈ entry.servers ∧ entry.version = v)
+        | some entry => entry ∈ s.cache ∧ server ∈ entry.servers ∧ entry.version = v ∧
+            s.clientTokensFull = false)
       (positivePto : 0 < pto) (current : port.currentPto s.next = pto) :
       ∀ b : Binding, b = (binding s s.next localAddress peer server true v id destination destination
         (cached.map CachedToken.value |>.getD []) none false pto) →
@@ -1399,9 +1467,16 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         { s with
           connections := s.connections ++ [b], issued := record s id s.next,
           next := s.next + 1,
-          cache := s.cache.filter (fun t => match cached with
-            | some selected => t.value != selected.value | none => true),
-          clientUsedTokens := s.clientUsedTokens ++ (cached.toList.map CachedToken.value),
+          cache := if s.clientTokensFull ||
+              decide (s.config.tokenCapacity < (s.clientUsedTokens ++
+                cached.toList.map CachedToken.value).length) then [] else
+            s.cache.filter (fun t => match cached with
+              | some selected => t.value != selected.value | none => true),
+          clientTokensFull := s.clientTokensFull ||
+            decide (s.config.tokenCapacity < (s.clientUsedTokens ++
+              cached.toList.map CachedToken.value).length),
+          clientUsedTokens := rememberTokens s.config.tokenCapacity
+            (s.clientUsedTokens ++ (cached.toList.map CachedToken.value)),
           notices := s.notices ++ [.opened s.next] }
   | admit (s d v dcid scid token id) (claims : Option TokenClaims) (pto : Nat)
       (listening : s.config.listening = true) (space : room s)
@@ -1416,6 +1491,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         | some c => tokenValid crypto s d v token c
         | none => (∀ c, ¬ tokenValid crypto s d v token c) ∧
             crypto.tokenKind token ≠ some .retry)
+      (replaySpace : claims.isSome = true → s.usedTokens.length < s.config.replayCapacity)
       (positivePto : 0 < pto) (current : port.currentPto s.next = pto) :
       ∀ original : Bytes, original = (claims.filter (fun c => c.kind == .retry) |>.map TokenClaims.original |>.getD dcid) →
       ∀ retryId : Option Bytes, retryId = (claims.filter (fun c => c.kind == .retry) |>.map TokenClaims.retrySource) →
@@ -1430,7 +1506,9 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
                   d.routedPackets.filter (fun p => decide (acceptable b d p))⟩ }],
           issued := record s id s.next, next := s.next + 1,
           retries := s.retries.filter (fun r => r.token != token),
-          usedTokens := if claims.isSome then s.usedTokens ++ [token] else s.usedTokens,
+          usedTokens := match claims with
+            | some c => s.usedTokens ++ [(token, c.expires)]
+            | none => s.usedTokens,
           notices := s.notices ++ [.request s.next] }
   | retry (s d v dcid scid token id)
       (listening : s.config.listening = true) (space : room s)
@@ -1450,14 +1528,14 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
           retries := s.retries ++ [retryState crypto s d v dcid scid id],
           next := s.next + 1 }
   | invalidRetry (s d v dcid scid token)
-      (listening : s.config.listening = true)
+      (listening : s.config.listening = true) (space : room s)
       (initial : InitialRequest d v dcid scid token) (unmatched : unrouted s d)
       (notReset : noReset crypto s d) (kind : crypto.tokenKind token = some .retry)
       (invalid : ∀ c, ¬ tokenValid crypto s d v token c) :
       Operation crypto port s (.datagram d) .consumed
         { s with refusals := s.refusals ++ [⟨d, v, .invalidToken⟩] }
   | refuse (s d v dcid scid token)
-      (listening : s.config.listening = true)
+      (listening : s.config.listening = true) (space : room s)
       (initial : InitialRequest d v dcid scid token) (unmatched : unrouted s d)
       (notReset : noReset crypto s d)
       (validToken : crypto.tokenKind token = some .retry →
@@ -1500,8 +1578,11 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       Operation crypto port s (.processed b.conn receipt.number packets) .consumed
         (replace s { b with
           inflight := none,
-          authenticatedPaths := b.authenticatedPaths ++ packets.map
-            (fun p => (receipt.datagram.path, p.dcid)),
+          authenticatedPaths := if packets.isEmpty then b.authenticatedPaths else
+            recent s.config.pathMemory
+              (b.authenticatedPaths.filter (fun seen =>
+                  seen != (receipt.datagram.path, receipt.datagram.header.dcid)) ++
+                [(receipt.datagram.path, receipt.datagram.header.dcid)]),
           pendingFrames := b.pendingFrames ++ packets.flatMap (fun p =>
             (port.payload p |>.getD []).filterMap (fun frame => match frame with
               | .newConnectionId .. | .retireConnectionId .. | .newToken .. => some (p, frame)
@@ -1540,8 +1621,12 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         routes := [⟨d.path, p.scid, true⟩] }) →
       Operation crypto port s (.datagram d) .consumed
         { after with
-          clientUsedTokens := s.clientUsedTokens ++ [p.token],
-          cache := s.cache.filter (fun cached => cached.value != p.token),
+          clientTokensFull := s.clientTokensFull ||
+            decide (s.config.tokenCapacity < (s.clientUsedTokens ++ [p.token]).length),
+          clientUsedTokens := rememberTokens s.config.tokenCapacity (s.clientUsedTokens ++ [p.token]),
+          cache := if s.clientTokensFull ||
+              decide (s.config.tokenCapacity < (s.clientUsedTokens ++ [p.token]).length) then [] else
+            s.cache.filter (fun cached => cached.value != p.token),
           notices := after.notices ++
             [.restart b.conn .retry b.version b.initialId p.scid p.token] }
   | negotiateClient (s b d unused dcid scid versions v destination localId)
@@ -1558,7 +1643,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       ∀ after : State, after = (replace s { b with
         version := v, originalVersion := v, originalInitialKeys := true,
         cryptoSent := false, compatibleSelected := false, original := destination,
-        initialId := localId, localIds := [⟨0, localId, false⟩], preferredId := none,
+        initialId := localId, localIds := [⟨0, localId, false⟩], localNext := 1, preferredId := none,
         peerRetirePriorTo := 0, retirePriorTo := 0, retirePending := [],
         supplyNeeded := !localId.isEmpty, pendingFrames := [], authenticatedPaths := [],
         resetAddresses := [], usedPeerPaths := [],
@@ -1660,13 +1745,14 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         (other.client = false → other.original ≠ id))
       (fresh : ∀ old ∈ s.issued, old.1 ≠ id ∧
         crypto.resetToken old.1 ≠ crypto.resetToken id)
-      (rptOrder : b.retirePriorTo ≤ rpt ∧ rpt ≤ b.localIds.length)
+      (rptOrder : b.retirePriorTo ≤ rpt ∧ rpt ≤ b.localNext)
       (priorRetired : rpt ≠ b.retirePriorTo →
         ∀ i ∈ b.localIds, i.sequence < b.retirePriorTo → i.retired = true)
-      (limit : (b.localIds.filter (fun i => !i.retired && rpt ≤ i.sequence)).length + 1 ≤ b.peerLimit) :
-      ∀ idState : LocalId, idState = (⟨b.localIds.length, id, false⟩) →
+      (limit : (b.localIds.filter (fun i => !i.retired && rpt ≤ i.sequence)).length + 1 ≤ b.peerLimit)
+      (storage : b.localIds.length < s.config.localIdLimit) :
+      ∀ idState : LocalId, idState = (⟨b.localNext, id, false⟩) →
       ∀ after : State, after = (replace s { b with
-        localIds := b.localIds ++ [idState],
+        localIds := b.localIds ++ [idState], localNext := b.localNext + 1,
         retirePriorTo := rpt, supplyNeeded := false }) →
       Operation crypto port s (.issueId b.conn rpt) .consumed
         { after with
@@ -1681,8 +1767,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (nonzero : b.initialId ≠ []) :
       Operation crypto port s (.retireId b.conn seq packetDcid) .consumed
         { (replace s { b with
-            localIds := b.localIds.map
-              (fun i => if i.sequence = seq then { i with retired := true } else i),
+            localIds := b.localIds.filter (fun i => i.sequence != seq),
             pendingFrames := b.pendingFrames.filter
               (fun entry => entry != (packet, .retireConnectionId seq)),
             supplyNeeded := true }) with
@@ -1691,8 +1776,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (present : b ∈ s.connections) (active : b.phase = .active)
       (received : (packet, Frame.retireConnectionId seq) ∈ b.pendingFrames)
       (dcid : packet.dcid = packetDcid)
-      (bad : b.initialId = [] ∨
-        (∀ i ∈ b.localIds, i.sequence ≠ seq) ∨
+      (bad : b.initialId = [] ∨ b.localNext ≤ seq ∨
         ∃ i ∈ b.localIds, i.sequence = seq ∧ i.id = packetDcid) :
       Operation crypto port s (.retireId b.conn seq packetDcid) .consumed
         (closing port s b .protocolViolation)
@@ -1703,7 +1787,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (valid : ∀ error, ¬ PeerError b seq rpt id token error) :
       Operation crypto port s (.peerId b.conn seq rpt id token) .consumed
         { (replace s { b with
-            peerIds := PeerUpdate b seq rpt id token,
+            peerIds := (PeerUpdate b seq rpt id token).filter (fun i => !i.retired),
             peerRetirePriorTo := max b.peerRetirePriorTo rpt,
             retirePending := (b.retirePending ++ Retirements b (PeerUpdate b seq rpt id token)).eraseDups,
             pendingFrames := b.pendingFrames.filter
@@ -1728,14 +1812,15 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (present : b ∈ s.connections) (active : b.phase = .active)
       (existsId : ∃ i ∈ b.peerIds, i.sequence = seq)
       (unused : ∀ route ∈ b.routes,
-        ∀ i ∈ b.peerIds, i.sequence = seq → route.peerId ≠ i.id)
-      (limit : (seq :: b.retirePending).eraseDups.length ≤ 4) :
+        ∀ i ∈ b.peerIds, i.sequence ≤ seq → route.peerId ≠ i.id)
+      (limit : (b.retirePending ++ PeerRetired b seq).eraseDups.length ≤ 4) :
       Operation crypto port s (.retirePeerId b.conn seq) .consumed
         { (replace s { b with
-            peerIds := b.peerIds.map
-              (fun i => if i.sequence = seq then { i with retired := true } else i),
-            retirePending := (seq :: b.retirePending).eraseDups }) with
-          notices := s.notices ++ [.retireConnectionId b.conn seq] }
+            peerIds := b.peerIds.filter (fun i => seq < i.sequence),
+            peerRetirePriorTo := max b.peerRetirePriorTo (seq + 1),
+            retirePending := (b.retirePending ++ PeerRetired b seq).eraseDups }) with
+          notices := s.notices ++ (PeerRetired b seq).map
+            (fun sequence => .retireConnectionId b.conn sequence) }
   | retirementAck (s b seq)
       (present : b ∈ s.connections)
       (acknowledged : port.retirementAcknowledged b.conn seq) :
@@ -1764,12 +1849,13 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
           routes := b.routes.map (fun route =>
           if route.path = path then { route with validated := true } else route) })
   | recentAddresses (s b addresses)
-      (present : b ∈ s.connections)
+      (present : b ∈ s.connections) (distinct : addresses.Nodup)
       (recent : ∀ address ∈ addresses, ∃ used ∈ b.usedPeerPaths, used.2.remote = address) :
       Operation crypto port s (.recentAddresses b.conn addresses) .consumed
         (replace s { b with resetAddresses := addresses })
   | receiveToken (s b token)
       (present : b ∈ s.connections) (client : b.client = true)
+      (cacheOpen : s.clientTokensFull = false)
       (checked : b.parametersChecked = true) (active : b.phase = .active)
       (nonempty : token ≠ [])
       (received : ∃ p, (p, Frame.newToken token) ∈ b.pendingFrames)
@@ -1778,7 +1864,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         { (replace s { b with
             pendingFrames := b.pendingFrames.filter
               (fun entry => entry.2 != .newToken token) }) with
-          cache := s.cache ++ [⟨token, b.version, [b.server]⟩] }
+          cache := recent s.config.tokenCapacity (s.cache ++ [⟨token, b.version, [b.server]⟩]) }
   | discardToken (s token) :
       Operation crypto port s (.discardToken token) .consumed
         { s with cache := s.cache.filter (fun t => t.value != token) }
@@ -1882,9 +1968,8 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
           cryptoSent := b.cryptoSent || pending.datagram.packets.any (fun p =>
             (port.payload p |>.getD []).any
               (fun frame => match frame with | .crypto .. => true | _ => false)),
-          usedPeerPaths := b.usedPeerPaths ++ pending.datagram.packets.map
-            (fun p => (p.dcid, pending.datagram.path)),
-          resetAddresses := pending.datagram.path.remote :: b.resetAddresses,
+          usedPeerPaths := usedAfter b pending.datagram,
+          resetAddresses := (usedAfter b pending.datagram).map (fun used => used.2.remote),
           closingNext := if pending.closing then s.now + b.pto else b.closingNext })
   | networkControl (s pending rest send)
       (held : s.network = pending :: rest) (unowned : pending.conn = none)
@@ -1937,7 +2022,8 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
   | preferred (s b id)
       (present : b ∈ s.connections) (server : b.client = false)
       (beforeSending : b.cryptoSent = false ∧ s.network = [])
-      (nonzero : b.initialId ≠ []) (first : b.localIds.length = 1)
+      (nonzero : b.initialId ≠ []) (first : b.localNext = 1)
+      (storage : b.localIds.length < s.config.localIdLimit)
       (source : id = crypto.connectionId s.next)
       (owner : port.resetOwner id = s.instanceId)
       (length : id.length = s.config.localIdLength ∧ 1 ≤ id.length ∧ id.length ≤ 20)
@@ -1949,7 +2035,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       Operation crypto port s (.issuePreferred b.conn) .consumed
         { (replace s { b with
             preferredId := some id,
-            localIds := b.localIds ++ [⟨1, id, false⟩], supplyNeeded := false }) with
+            localIds := b.localIds ++ [⟨1, id, false⟩], localNext := 2, supplyNeeded := false }) with
           issued := s.issued ++ [(id, b.conn)], next := s.next + 1,
           notices := s.notices ++ [.preferredAddress b.conn id (crypto.resetToken id)] }
   | compatibleVersion (s b version available)
@@ -1974,7 +2060,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
             route.path != oldPath && route.path != path) ++ [⟨path, id.id, false⟩] })
   | retirementPressure (s b seq)
       (present : b ∈ s.connections) (active : b.phase = .active)
-      (overLimit : 4 < (seq :: b.retirePending).eraseDups.length) :
+      (overLimit : 4 < (b.retirePending ++ PeerRetired b seq).eraseDups.length) :
       Operation crypto port s (.retirePeerId b.conn seq) .consumed
         (closing port s b .connectionIdLimitError)
 
@@ -1982,7 +2068,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (present : b ∈ s.connections) (active : b.phase = .active)
       (received : (packet, Frame.retireConnectionId seq) ∈ b.pendingFrames)
       (dcid : packet.dcid = packetDcid)
-      (retired : ∃ i ∈ b.localIds, i.sequence = seq ∧ i.retired = true ∧ i.id ≠ packetDcid) :
+      (retired : seq < b.localNext ∧ ∀ i ∈ b.localIds, i.sequence ≠ seq) :
       Operation crypto port s (.retireId b.conn seq packetDcid) .consumed
         (replace s { b with
           pendingFrames := b.pendingFrames.filter
@@ -2000,7 +2086,8 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         Retirements b (PeerUpdate b seq rpt old.id (old.token.getD token))).eraseDups.length ≤ 4) :
       Operation crypto port s (.peerId b.conn seq rpt id token) .consumed
         { (replace s { b with
-            peerIds := PeerUpdate b seq rpt old.id (old.token.getD token),
+            peerIds := (PeerUpdate b seq rpt old.id (old.token.getD token)).filter
+              (fun i => !i.retired),
             peerRetirePriorTo := max b.peerRetirePriorTo rpt,
             retirePending := (b.retirePending ++
               Retirements b (PeerUpdate b seq rpt old.id (old.token.getD token))).eraseDups,
@@ -2028,7 +2115,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
   | discardUsedToken (s b token)
       (present : b ∈ s.connections) (client : b.client = true)
       (received : ∃ p, (p, Frame.newToken token) ∈ b.pendingFrames)
-      (used : token ∈ s.clientUsedTokens) :
+      (used : token ∈ s.clientUsedTokens ∨ s.clientTokensFull = true) :
       Operation crypto port s (.receiveToken b.conn token) .consumed
         (replace s { b with
           pendingFrames := b.pendingFrames.filter
@@ -2068,7 +2155,8 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
           connections := s.connections.filter (fun b =>
             !((b.phase == .pending || (b.phase == .closing && b.closeSent) || b.phase == .draining ||
                b.phase == .abandoned) && b.deadline ≤ max s.now now)),
-          retries := s.retries.filter (fun r => max s.now now < r.expires) }
+          retries := s.retries.filter (fun r => max s.now now < r.expires),
+          usedTokens := s.usedTokens.filter (fun entry => max s.now now < entry.2) }
   | socketClosed (s) :
       Operation crypto port s .socketClosed .consumed
         { s with
@@ -2082,10 +2170,13 @@ nonce and clock epoch survive restarts using the same cryptographic key. A close
 terminal for this machine; opening another socket creates another state.
 The routing domain must share the issued history when sharing a reset key. -/
 def initialState (instanceId : Nat) (config : Config) (selection : Selection)
-    (issued : List (Bytes × Nat)) (usedTokens clientUsedTokens : List Bytes)
+    (issued : List (Bytes × Nat)) (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
+    (clientTokensFull : Bool)
     (now next resetRemaining : Nat) : State :=
   { connections := [], retries := [], refusals := [], resets := [], negotiations := []
-    notices := [], early := [], network := [], resetOutput := [], issued, usedTokens, clientUsedTokens
+    notices := [], early := [], network := [], resetOutput := [], issued, usedTokens,
+    clientUsedTokens := rememberTokens config.tokenCapacity clientUsedTokens
+    clientTokensFull := clientTokensFull || decide (config.tokenCapacity < clientUsedTokens.length)
     cache := [], socketOpen := true, instanceId, now, next, resetRemaining := min resetRemaining config.resetBudget, config, selection }
 
 /- RFC 9000 5.1 and 8.1.4: the fixed-length nonzero mode and the no-reset
@@ -2094,7 +2185,8 @@ def ConfigValid (config : Config) : Prop :=
   0 < config.capacity ∧ 0 < config.admissionLifetime ∧
   0 < config.retryLifetime ∧ 0 < config.tokenLifetime ∧
   (config.zeroIds = true → config.localIdLength = 0) ∧
-  (config.zeroIds = false → 1 ≤ config.localIdLength ∧ config.localIdLength ≤ 20)
+  (config.zeroIds = false → 1 ≤ config.localIdLength ∧ config.localIdLength ≤ 20) ∧
+  2 ≤ config.localIdLimit ∧ 2 ≤ config.pathMemory
 
 /- RFC 9000 5.2: an enabled transition cannot be replaced by silent ignore.
 All attributable datagrams count once before dispatch, including drops. -/
