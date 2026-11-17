@@ -35,3 +35,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.Backpressure]
 @[default_target] lean_lib Http2SettingsMemory where
   roots := #[`Http2EngineSpec.SettingsMemory]
+@[default_target] lean_lib Http2ContextMemory where
+  roots := #[`Http2EngineSpec.ContextMemory]
