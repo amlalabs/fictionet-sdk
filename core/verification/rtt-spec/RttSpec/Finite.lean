@@ -219,7 +219,21 @@ theorem pto_count_horizon (cfg : Config) (before : State) (space : Space)
       simp only [clockLimit] at clock lo hi
       rw [ite_eq_right (by omega), ite_eq_right (by omega)]
 
+/-- RFC 9002 section 6.2.1: with an admitted granularity, a probe deadline
+always lies strictly after its start, so the timer never expires at once. -/
+theorem ptoWithin_after_start (cfg : Config.Checked) (before : State) (space : Space)
+    (confirmed : Bool) (delay idleDeadline start time : Nat)
+    (scheduled : ptoWithin cfg.val before space confirmed delay idleDeadline start = .deadline time) :
+    start < time := by
+  have positive := pto_positive cfg.val cfg.property before space confirmed delay
+  unfold ptoWithin withinLifetime at scheduled
+  split at scheduled
+  · cases scheduled
+    omega
+  · cases scheduled
+
 #print axioms pto_count_horizon
+#print axioms ptoWithin_after_start
 
 end Quic
 
