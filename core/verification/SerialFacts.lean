@@ -1,4 +1,8 @@
-import SerialArithmetic
+module
+
+public import SerialArithmetic
+
+@[expose] public section
 
 namespace SerialFacts
 
