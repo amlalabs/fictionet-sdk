@@ -23,12 +23,14 @@ def tcp : TcpImplementation where
   timer := FiniteTcp.timer
 
 def quic : QuicImplementation where
-  initial := Quic.initial
+  check cfg := (Quic.Config.check cfg).map Subtype.val
+  initial cfg := Quic.initial cfg.val
   receive := Quic.receive
   refreshMinimum := Quic.refreshMinimum
-  pto := Quic.ptoWithin
+  pto cfg := Quic.ptoWithin cfg.val
   expire := Quic.expireWithin
-  arm := Quic.armWithin
+  discardKeys := Quic.discardKeys
+  arm cfg := Quic.armWithin cfg.val
   ackDelayMillis := decodeAckDelay
 
 /-- Every obligation of the RTT contract holds for every input it quantifies over. -/
@@ -42,11 +44,13 @@ theorem conforms : Conforms tcp quic where
   tcpClear _ _ _ := rfl
   tcpRetransmit _ _ _ _ _ _ := rfl
   tcpTimer _ _ _ _ _ _ _ _ _ := rfl
+  quicCheck _ _ _ := rfl
   quicInitial _ _ _ := rfl
   quicReceive _ _ _ _ _ := rfl
   quicRefresh _ _ _ _ := rfl
   quicPto _ _ _ _ _ _ _ _ _ _ _ _ _ := rfl
   quicExpire _ _ := rfl
+  quicDiscard _ _ := rfl
   quicArm _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ := rfl
   quicAckDelay _ _ _ _ := rfl
 
@@ -110,37 +114,45 @@ example : tcp.timer none 100 3000 10000 .dataSent = some (.deadline 3100) ∧
 /-- RFC 9002 sections 5.1 to 5.3: a newly acknowledged ack-eliciting packet
 yields a 100 ms first sample. -/
 private def ack : Quic.Ack :=
-  { space := .application, path := 0, largest := 7, numbers := [7], previous := [],
-    sent := [{ number := 7, path := 0, sentAt := 1000, eliciting := true }],
+  { space := .application, path := 0, largest := 7,
+    newly := [{ number := 7, path := 0, sentAt := 1000, eliciting := true }],
     receivedAt := 1100, processedAt := 1100, confirmed := true, delay := 10 }
 
-private def afterSample : Quic.State := quic.receive (quic.initial {}) {} ack
+/-- RFC 9002 section 6.2.1: the default granularity is admitted and zero is refused. -/
+private def qcfg : Quic.Config.Checked := ⟨{}, by decide⟩
+
+example : quic.check {} = some {} ∧ quic.check { granularity := 0 } = none := by decide
+
+private def afterSample : Quic.State := quic.receive (quic.initial qcfg) {} ack
 
 example : afterSample.sampled = true ∧ afterSample.latest = 100 ∧ afterSample.minimum = 100 ∧
     afterSample.smoothed = 100 ∧ afterSample.variation = 50 ∧ afterSample.count = 0 := by decide
 
-/-- RFC 9002 section 5.1: the same ACK repeated is no new acknowledgment. -/
-example : quic.receive afterSample {} { ack with previous := [7] } = afterSample := by decide
+/-- RFC 9002 section 5.1: an ACK that newly acknowledges nothing changes nothing. -/
+example : quic.receive afterSample {} { ack with newly := [] } = afterSample := by decide
+
+/-- RFC 9002 section 6.2.2: discarding keys clears two backoffs and keeps the estimates. -/
+example : quic.discardKeys (quic.expire (quic.expire afterSample)) = afterSample := by decide
 
 /-- RFC 9002 section 5.2: a refresh replaces the minimum with the newest sample. -/
 example : (quic.refreshMinimum afterSample 120).minimum = 120 := by decide
 
 /-- RFC 9002 section 6.2.1: PTO is 100 + 4 * 50 + 25 after confirmation, and
 doubles after expiry; it never outlives the connection. -/
-example : quic.pto {} afterSample .application true 25 100000 2000 = .deadline 2325 ∧
-    quic.pto {} (quic.expire afterSample) .application true 25 100000 2000 = .deadline 2650 ∧
-    quic.pto {} afterSample .application true 25 2100 2000 = .lifetime 2100 ∧
+example : quic.pto qcfg afterSample .application true 25 100000 2000 = .deadline 2325 ∧
+    quic.pto qcfg (quic.expire afterSample) .application true 25 100000 2000 = .deadline 2650 ∧
+    quic.pto qcfg afterSample .application true 25 2100 2000 = .lifetime 2100 ∧
     (quic.expire afterSample).count = 1 := by decide
 
 /-- RFC 9002 section 6.2.1: the earliest eligible space is armed, Application
 Data waits for confirmation, and a loss timer suppresses PTO. -/
-example : quic.arm {} afterSample false 25 none
+example : quic.arm qcfg afterSample false 25 none
       [{ space := .handshake, lastSent := 900 }, { space := .application, lastSent := 100 }]
       100000 = some (.deadline .handshake 1200) ∧
-    quic.arm {} afterSample true 25 none
+    quic.arm qcfg afterSample true 25 none
       [{ space := .handshake, lastSent := 900 }, { space := .application, lastSent := 100 }]
       100000 = some (.deadline .application 425) ∧
-    quic.arm {} afterSample true 25 (some 50)
+    quic.arm qcfg afterSample true 25 (some 50)
       [{ space := .handshake, lastSent := 900 }] 100000 = none := by decide
 
 /-- RFC 9000 sections 18.2 and 19.3: ACK delay scales by the exponent and an
