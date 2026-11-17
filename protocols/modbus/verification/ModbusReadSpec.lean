@@ -32,6 +32,42 @@ theorem normal_address (fc address quantity : Nat) (pdu data : Bytes)
 
 #print axioms normal_address
 
+def singleFields (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | [a1, a0, v1, v0] =>
+      let address := Modbus.be16 a1 a0
+      let value := Modbus.be16 v1 v0
+      if fc = 5 then
+        if value = 65280 then .ok (.writeSingleCoil address true)
+        else if value = 0 then .ok (.writeSingleCoil address false)
+        else .error .illegalCoilValue
+      else .ok (.writeSingleRegister address value)
+  | _ => .error .lengthMismatch
+
+def single (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else singleFields fc data
+
+theorem decode_single (fc : Nat) (hfc : fc = 5 ∨ fc = 6) (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte fc :: data) = single fc data := by
+  have heq : Modbus.decodeRequest (Wire.byte fc :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else singleFields fc data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rcases hfc with rfl | rfl <;> rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [single, hl, show 253 < data.length + 1 by omega]
+  · simp only [single, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | [a1, a0, v1, v0] =>
+      simp [singleFields, Modbus.Request.staticAddressOk]
+      split_ifs <;> rfl
+    | [] | [_] | [_, _] | [_, _, _] | _ :: _ :: _ :: _ :: _ :: _ =>
+      simp [singleFields]
+
+#print axioms decode_single
+
 def read (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
   if data.length > 252 then .error .pduTooLong
   else match data with

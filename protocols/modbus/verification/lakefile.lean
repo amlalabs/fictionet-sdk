@@ -32,3 +32,5 @@ package protoModbus where
 @[default_target] lean_lib ModbusReadEmit
 
 @[default_target] lean_lib ModbusReadResponse
+
+@[default_target] lean_lib ModbusSingleWrite
