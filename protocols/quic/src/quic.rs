@@ -1269,13 +1269,7 @@ impl ReadPacket {
                     {
                         return Err(Error::ReservedBits);
                     }
-                    self.start = self.used;
-                    self.body_start = self.used;
-                    self.at = match self.kind {
-                        PacketKind::Initial => PacketAt::Token,
-                        PacketKind::ZeroRtt | PacketKind::Handshake => PacketAt::Length,
-                        _ => PacketAt::Body,
-                    };
+                    self.finish_header();
                 }
             }
             PacketAt::Destination => {
@@ -1349,6 +1343,15 @@ impl ReadPacket {
             PacketAt::Done => {}
         }
         Ok(None)
+    }
+    fn finish_header(&mut self) {
+        self.start = self.used;
+        self.body_start = self.used;
+        self.at = match self.kind {
+            PacketKind::Initial => PacketAt::Token,
+            PacketKind::ZeroRtt | PacketKind::Handshake => PacketAt::Length,
+            _ => PacketAt::Body,
+        };
     }
     fn bounded(&self) -> bool {
         matches!(

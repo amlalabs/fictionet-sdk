@@ -367,6 +367,75 @@ def quic.ReadPacket.bounded (self : quic.ReadPacket) : Result Bool := do
   | quic.PacketKind.Other => ok false
   | quic.PacketKind.Short => ok false
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::finish_header]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPacket.finish_header
+  (self : quic.ReadPacket) : Result quic.ReadPacket := do
+  match self.kind with
+  | quic.PacketKind.Initial =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Token,
+          start := self.used,
+          body_start := self.used
+      }
+  | quic.PacketKind.ZeroRtt =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Length,
+          start := self.used,
+          body_start := self.used
+      }
+  | quic.PacketKind.Handshake =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Length,
+          start := self.used,
+          body_start := self.used
+      }
+  | quic.PacketKind.Retry =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Body,
+          start := self.used,
+          body_start := self.used
+      }
+  | quic.PacketKind.Negotiation =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Body,
+          start := self.used,
+          body_start := self.used
+      }
+  | quic.PacketKind.Other =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Body,
+          start := self.used,
+          body_start := self.used
+      }
+  | quic.PacketKind.Short =>
+    ok
+      {
+        self
+          with
+          «at» := quic.PacketAt.Body,
+          start := self.used,
+          body_start := self.used
+      }
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte::{closure}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -504,177 +573,23 @@ def quic.ReadPacket.advance_byte
                         kind := pk, header_parser := parser1, header := val1
                     })
                 else
-                  match pk with
-                  | quic.PacketKind.Initial =>
-                    ok (core.result.Result.Ok none,
+                  let self2 ←
+                    quic.ReadPacket.finish_header
                       {
                         self1
                           with
-                          «at» := quic.PacketAt.Token,
-                          kind := quic.PacketKind.Initial,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.ZeroRtt =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Length,
-                          kind := quic.PacketKind.ZeroRtt,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Handshake =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Length,
-                          kind := quic.PacketKind.Handshake,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Retry =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Retry,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Negotiation =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Negotiation,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Other =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Other,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Short =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Short,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
+                          kind := pk, header_parser := parser1, header := val1
+                      }
+                  ok (core.result.Result.Ok none, self2)
               else
-                match pk with
-                | quic.PacketKind.Initial =>
-                  ok (core.result.Result.Ok none,
+                let self2 ←
+                  quic.ReadPacket.finish_header
                     {
                       self1
                         with
-                        «at» := quic.PacketAt.Token,
-                        kind := quic.PacketKind.Initial,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
-                | quic.PacketKind.ZeroRtt =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Length,
-                        kind := quic.PacketKind.ZeroRtt,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
-                | quic.PacketKind.Handshake =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Length,
-                        kind := quic.PacketKind.Handshake,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
-                | quic.PacketKind.Retry =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Body,
-                        kind := quic.PacketKind.Retry,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
-                | quic.PacketKind.Negotiation =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Body,
-                        kind := quic.PacketKind.Negotiation,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
-                | quic.PacketKind.Other =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Body,
-                        kind := quic.PacketKind.Other,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
-                | quic.PacketKind.Short =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Body,
-                        kind := quic.PacketKind.Short,
-                        header_parser := parser1,
-                        header := val1,
-                        start := self1.used,
-                        body_start := self1.used
-                    })
+                        kind := pk, header_parser := parser1, header := val1
+                    }
+                ok (core.result.Result.Ok none, self2)
             else
               let i ← lift (self1.first &&& 64#u8)
               if i = 0#u8
@@ -707,177 +622,25 @@ def quic.ReadPacket.advance_byte
                           kind := pk, header_parser := parser1, header := val1
                       })
                   else
-                    match pk with
-                    | quic.PacketKind.Initial =>
-                      ok (core.result.Result.Ok none,
+                    let self2 ←
+                      quic.ReadPacket.finish_header
                         {
                           self1
                             with
-                            «at» := quic.PacketAt.Token,
-                            kind := quic.PacketKind.Initial,
+                            kind := pk,
                             header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
-                    | quic.PacketKind.ZeroRtt =>
-                      ok (core.result.Result.Ok none,
-                        {
-                          self1
-                            with
-                            «at» := quic.PacketAt.Length,
-                            kind := quic.PacketKind.ZeroRtt,
-                            header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
-                    | quic.PacketKind.Handshake =>
-                      ok (core.result.Result.Ok none,
-                        {
-                          self1
-                            with
-                            «at» := quic.PacketAt.Length,
-                            kind := quic.PacketKind.Handshake,
-                            header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
-                    | quic.PacketKind.Retry =>
-                      ok (core.result.Result.Ok none,
-                        {
-                          self1
-                            with
-                            «at» := quic.PacketAt.Body,
-                            kind := quic.PacketKind.Retry,
-                            header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
-                    | quic.PacketKind.Negotiation =>
-                      ok (core.result.Result.Ok none,
-                        {
-                          self1
-                            with
-                            «at» := quic.PacketAt.Body,
-                            kind := quic.PacketKind.Negotiation,
-                            header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
-                    | quic.PacketKind.Other =>
-                      ok (core.result.Result.Ok none,
-                        {
-                          self1
-                            with
-                            «at» := quic.PacketAt.Body,
-                            kind := quic.PacketKind.Other,
-                            header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
-                    | quic.PacketKind.Short =>
-                      ok (core.result.Result.Ok none,
-                        {
-                          self1
-                            with
-                            «at» := quic.PacketAt.Body,
-                            kind := quic.PacketKind.Short,
-                            header_parser := parser1,
-                            header := val1,
-                            start := self1.used,
-                            body_start := self1.used
-                        })
+                            header := val1
+                        }
+                    ok (core.result.Result.Ok none, self2)
                 else
-                  match pk with
-                  | quic.PacketKind.Initial =>
-                    ok (core.result.Result.Ok none,
+                  let self2 ←
+                    quic.ReadPacket.finish_header
                       {
                         self1
                           with
-                          «at» := quic.PacketAt.Token,
-                          kind := quic.PacketKind.Initial,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.ZeroRtt =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Length,
-                          kind := quic.PacketKind.ZeroRtt,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Handshake =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Length,
-                          kind := quic.PacketKind.Handshake,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Retry =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Retry,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Negotiation =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Negotiation,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Other =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Other,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
-                  | quic.PacketKind.Short =>
-                    ok (core.result.Result.Ok none,
-                      {
-                        self1
-                          with
-                          «at» := quic.PacketAt.Body,
-                          kind := quic.PacketKind.Short,
-                          header_parser := parser1,
-                          header := val1,
-                          start := self1.used,
-                          body_start := self1.used
-                      })
+                          kind := pk, header_parser := parser1, header := val1
+                      }
+                  ok (core.result.Result.Ok none, self2)
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
