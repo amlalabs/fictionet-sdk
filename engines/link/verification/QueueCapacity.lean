@@ -478,7 +478,10 @@ theorem effects_safe (s : State) (a : Action) (c : Choices) : Safe (effects s a 
   case linkFailure => exact failNeighbor_safe _ _
   case collectNeighbor => exact collectNeighbor_safe _ _
   case collectDestination => exact collectDestination_safe _ _
-  case arpFailure => exact Safe.of_frame rfl rfl
+  case arpFailure =>
+    unfold failArp
+    exact (fold_safe _ (fun acc (q : Packet4) => emit_safe acc (.unresolved4 q)) _ _).trans
+      (Safe.of_frame rfl rfl)
   case reinitialize => exact reinitialize_safe _ _
   case linkAddressChanged => exact linkAddressChanged_safe _ _ _
   case drain => split <;> exact Safe.of_frame rfl rfl
