@@ -1,9 +1,9 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
     EmptyRequest, MultipleWriteFunction, ReadFunction, ReadRange, SingleWriteFunction, encode_adu,
-    encode_exception, encode_read, frame, read_diagnostic_request, read_empty_request,
-    read_fifo_request, read_mask_write, read_mei_request, read_multiple_write, read_read_write,
-    read_request, read_response, read_single_write,
+    encode_exception, encode_mask_write, encode_read, frame, read_diagnostic_request,
+    read_empty_request, read_fifo_request, read_mask_write, read_mei_request, read_multiple_write,
+    read_read_write, read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -147,7 +147,71 @@ fn read_write_cost(name: &str, bytes: &[u8]) {
     measure(name, bytes.len(), || read_read_write(black_box(bytes)));
 }
 
+fn compare_read_request(name: &str, bytes: &[u8]) {
+    measure(&format!("Fictionet {name}"), bytes.len(), || {
+        let found = frame(black_box(bytes));
+        let request = match found {
+            fictionet_proto_modbus::modbus::Frame::Adu { pdu, .. } => {
+                let pdu = &bytes[pdu.start..pdu.end];
+                let function = match pdu[0] {
+                    1 => ReadFunction::Coils,
+                    2 => ReadFunction::DiscreteInputs,
+                    3 => ReadFunction::HoldingRegisters,
+                    4 => ReadFunction::InputRegisters,
+                    _ => return (found, None),
+                };
+                Some(read_request(function, &pdu[1..]))
+            }
+            _ => None,
+        };
+        (found, request)
+    });
+    let mut response = Vec::<u8>::with_capacity(260);
+    measure(&format!("rmodbus 0.13.0 {name}"), bytes.len(), || {
+        let mut reference = rmodbus::server::ModbusFrame::new(
+            255,
+            black_box(bytes),
+            rmodbus::ModbusProto::TcpUdp,
+            &mut response,
+        )
+        .with_broadcast_units(&[]);
+        let result = reference.parse();
+        black_box((
+            reference.reg,
+            reference.count,
+            reference.error.is_some(),
+            reference.processing_required,
+            reference.response_required,
+            &reference.response,
+        ));
+        result
+    });
+}
+
 fn main() {
+    let normal = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
+    let maximum_coils = [0x15, 1, 0, 0, 0, 6, 255, 1, 248, 48, 7, 208];
+    let invalid_quantity = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 0, 255, 255];
+    let mut coalesced = vec![255; 65536];
+    coalesced[..normal.len()].copy_from_slice(&normal);
+    compare_read_request("holding request", &normal);
+    compare_read_request("maximum coil request", &maximum_coils);
+    compare_read_request("invalid quantity", &invalid_quantity);
+    compare_read_request("partial header", &normal[..6]);
+    compare_read_request("oversized length", &[0, 1, 0, 0, 255, 255, 255]);
+    compare_read_request("coalesced buffer", &coalesced);
+    let mut mask_room = [0; 7];
+    measure("emit mask write", 7, || {
+        let mut emitter = encode_mask_write(black_box(fictionet_proto_modbus::modbus::MaskWrite {
+            address: 4,
+            and_mask: 0xF2,
+            or_mask: 0x25,
+        }))
+        .unwrap();
+        let result = emitter.emit(black_box(&mut mask_room));
+        black_box(&mask_room);
+        result
+    });
     read_write_cost("read small read/write", &read_write_body(6, 3, 6, 6));
     read_write_cost(
         "read maximum read/write",

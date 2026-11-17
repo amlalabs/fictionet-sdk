@@ -226,6 +226,23 @@ pub fn read_mask_write(data: &[u8]) -> Result<MaskWrite, MaskWriteError> {
     }
 }
 
+/// The mask-write function byte and its three fixed-width fields.
+pub type MaskWriteEmitter =
+    Seq<<u8 as Layout<'static>>::Emitter, <MaskWrite as Layout<'static>>::Emitter>;
+
+/// Emit a Mask Write Register request or its normal echo response.
+pub fn encode_mask_write(write: MaskWrite) -> Option<MaskWriteEmitter> {
+    let head = match u8::emitter(&22, &[]) {
+        Ok(head) => head,
+        Err(_) => return None,
+    };
+    let body = match MaskWrite::emitter(&write, &[]) {
+        Ok(body) => body,
+        Err(_) => return None,
+    };
+    Some(Seq::new(head, body))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum EmptyRequest {
     ReadExceptionStatus,
@@ -910,6 +927,11 @@ mod tests {
                             .all(|fed| fed.found() == parsed)
                     );
                     assert_eq!(emit_in(MaskWrite::emitter(&parsed, &[]).unwrap(), 1), bytes);
+                    for room in 1..=7 {
+                        let mut expected = vec![22];
+                        expected.extend_from_slice(&bytes);
+                        assert_eq!(emit_in(encode_mask_write(parsed).unwrap(), room), expected);
+                    }
                 }
             }
         }
