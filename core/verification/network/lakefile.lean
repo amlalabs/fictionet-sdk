@@ -21,3 +21,5 @@ package networkProofs where
 @[default_target] lean_lib NetTimeFacts
 
 @[default_target] lean_lib NetTimeline
+
+@[default_target] lean_lib NetTimelineBuild
