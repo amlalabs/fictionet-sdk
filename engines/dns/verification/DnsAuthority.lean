@@ -232,7 +232,7 @@ theorem authorityPlan_rcode_lt (zs : List Zone) (fuel : Nat) (qn : Dns.Question)
   unfold authorityPlan
   split
   · simp only
-    split <;> simp
+    repeat' split <;> simp
   · exact answerIn_rcode_lt _ _ _ _ _ _ _
 
 theorem response_rcode {p : AnswerPlan} (hp : p.rcode < 16) (cfg : Config) (q : Message) :
