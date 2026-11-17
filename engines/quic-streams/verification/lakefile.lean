@@ -3,9 +3,15 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
+require quicConnectionProofs from "../../quic-conn/verification"
 
 package quicStreamProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib QuicStreamsEngineSpec
+@[default_target] lean_lib QuicStreamsMemory
+@[default_target] lean_lib QuicStreamsProgress
+@[default_target] lean_lib QuicStreamsConnInterface
+@[default_target] lean_lib QuicStreamsWire
+@[default_target] lean_lib QuicStreamsProtocol
