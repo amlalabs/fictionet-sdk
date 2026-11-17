@@ -41,6 +41,10 @@ def refDec : Decoder where
     | .request => walk (requestOpen cfg) (requestEnd cfg) conn [] input
     | .response method _ => walk (responseOpen cfg method) (responseEnd cfg method) conn [] input
 
+/-- No octets after the message: what follows it is unchanged. -/
+theorem afterAppend_nil (a : After) : afterAppend [] a = a := by
+  cases a <;> simp [afterAppend]
+
 /-- What the walk returns: the report at the first prefix that stops, with the
 octets after it; or, when no prefix stops, the report on all of them. -/
 theorem walk_spec (open_ end_ : Bytes → Report) (conn : ConnEnd) (seen rest : Bytes) :
@@ -51,6 +55,53 @@ theorem walk_spec (open_ end_ : Bytes → Report) (conn : ConnEnd) (seen rest : 
     ((∀ q, q <+: rest → (open_ (seen ++ q)).stop = none) ∧
       walk open_ end_ conn seen rest =
         if conn = .open then open_ (seen ++ rest) else end_ (seen ++ rest)) := by
-  sorry
+  induction rest generalizing seen with
+  | nil =>
+    cases h : (open_ seen).stop with
+    | some a =>
+      refine Or.inl ⟨[], [], a, rfl, by simpa using h, ?_, ?_⟩
+      · intro q hq hne
+        exact absurd (List.prefix_nil.mp hq) hne
+      · simp [walk, h, afterAppend_nil]
+    | none =>
+      refine Or.inr ⟨?_, ?_⟩
+      · intro q hq
+        rw [List.prefix_nil.mp hq]
+        simpa using h
+      · simp [walk, h]
+  | cons x more ih =>
+    cases h : (open_ seen).stop with
+    | some a =>
+      refine Or.inl ⟨[], x :: more, a, rfl, by simpa using h, ?_, ?_⟩
+      · intro q hq hne
+        exact absurd (List.prefix_nil.mp hq) hne
+      · simp [walk, h]
+    | none =>
+      have hw : walk open_ end_ conn seen (x :: more) =
+          walk open_ end_ conn (seen ++ [x]) more := by
+        simp [walk, h]
+      rcases ih (seen ++ [x]) with ⟨pre, post, a, hr, hs, hq, hwk⟩ | ⟨hq, hwk⟩
+      · refine Or.inl ⟨x :: pre, post, a, by simp [hr], by simpa using hs, ?_, ?_⟩
+        · intro q hq' hne
+          cases q with
+          | nil => simpa using h
+          | cons y q' =>
+            obtain ⟨hy, hp⟩ := List.cons_prefix_cons.mp hq'
+            subst hy
+            have hn := hq q' hp (fun e => hne (by rw [e]))
+            simpa using hn
+        · rw [hw, hwk]
+          simp
+      · refine Or.inr ⟨?_, ?_⟩
+        · intro q hq'
+          cases q with
+          | nil => simpa using h
+          | cons y q' =>
+            obtain ⟨hy, hp⟩ := List.cons_prefix_cons.mp hq'
+            subst hy
+            have hn := hq q' hp
+            simpa using hn
+        · rw [hw, hwk]
+          simp
 
 end Http1Spec.Ref
