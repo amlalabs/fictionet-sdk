@@ -232,27 +232,24 @@ theorem ref_response (h : RefConfig cfg server) : server = false →
     rw [hw]
     by_cases ha : a = .close
     · subst ha
-      have hok := responseOpen_ok cfg hc method requestFields pre
+      have hok := responseOpen_ok_readTo cfg hc method requestFields pre
       rw [hb] at hok
-      obtain ⟨seen, hpre, heq, hall⟩ := hok
-      have hseen : seen = pre := by
-        apply Classical.byContradiction
-        intro hne
-        have := hfirst seen hpre hne
-        rw [heq, hb] at this
-        cases this
-      subst hseen
-      have hrep : (⟨(responseOpen cfg method seen).events, some (afterAppend post .close)⟩ :
-          Report) = responseOpen cfg method seen := by
-        cases hx : responseOpen cfg method seen with
+      have hrep : (⟨(responseOpen cfg method pre).events, some (afterAppend post .close)⟩ :
+          Report) = responseOpen cfg method pre := by
+        cases hx : responseOpen cfg method pre with
         | mk ev st => rw [hx] at hb; cases hb; rfl
       rw [hrep]
-      cases post with
-      | nil => exact ⟨seen, conn, .inl ⟨by simpa using hr.symm, rfl⟩, hall conn⟩
-      | cons x xs =>
-        exact ⟨seen, .open, .inr ⟨hb, rfl, x :: xs, by simp, hr⟩, hall .open⟩
+      rcases hok with hall | ⟨seen, more, hne, hsplit, hseen⟩
+      · cases post with
+        | nil => exact ⟨pre, conn, .inl ⟨by simpa using hr.symm, rfl⟩, hall conn⟩
+        | cons x xs =>
+          exact ⟨pre, .open, .inr ⟨hb, rfl, x :: xs, by simp, hr⟩, hall .open⟩
+      · refine ⟨seen, .open, .inr ⟨hb, rfl, more ++ post, ?_, ?_⟩, hseen⟩
+        · intro hnil
+          exact hne (List.append_eq_nil_iff.mp hnil).1
+        · rw [hr, hsplit, List.append_assoc]
     · have happ := responseOpen_stop_append cfg method pre post a hb ha
-      have hok2 := responseOpen_ok cfg hc method requestFields (pre ++ post)
+      have hok2 := responseOpen_ok_readTo cfg hc method requestFields (pre ++ post)
       rw [happ] at hok2
       refine ⟨input, conn, .inl ⟨rfl, rfl⟩, ?_⟩
       rw [hr]
@@ -267,7 +264,7 @@ theorem ref_response (h : RefConfig cfg server) : server = false →
     refine ⟨input, conn, .inl ⟨rfl, rfl⟩, ?_⟩
     split
     · rename_i hco
-      have hok := responseOpen_ok cfg hc method requestFields input
+      have hok := responseOpen_ok_readTo cfg hc method requestFields input
       rw [hn] at hok
       rw [hco]
       exact hok
