@@ -5,8 +5,6 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_TcpOption
-public import FictionetProtoTcp.Groups.tcp_OptionParser
-public import FictionetProtoTcp.Groups.tcp_OptionParser_Insts_Fictionet_coreSourceResultFedTcpOptionError_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

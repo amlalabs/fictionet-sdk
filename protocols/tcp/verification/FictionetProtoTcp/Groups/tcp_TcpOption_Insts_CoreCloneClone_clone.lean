@@ -31,4 +31,18 @@ def tcp.TcpOption.Insts.CoreCloneClone.clone
   (self : tcp.TcpOption) : Result tcp.TcpOption := do
   ok self
 
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.TcpOption.Insts.CoreCloneClone : core.clone.Clone tcp.TcpOption := {
+  clone := tcp.TcpOption.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::TcpOption}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.TcpOption.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpOption := {
+  cloneInst := tcp.TcpOption.Insts.CoreCloneClone
+}
+
 end fictionet_proto_tcp

@@ -31,4 +31,13 @@ namespace fictionet_proto_tcp
 axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
+/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
+    Source: '/rustc/library/core/src/convert/mod.rs'
+    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
+@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
+def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
+  T) (Slice T) := {
+  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
+}
+
 end fictionet_proto_tcp

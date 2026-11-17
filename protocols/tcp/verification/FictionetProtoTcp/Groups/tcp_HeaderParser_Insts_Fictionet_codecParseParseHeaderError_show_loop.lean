@@ -4,12 +4,10 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoTcp.Groups.core_array_iter_IntoIter
-public import FictionetProtoTcp.Groups.Array_Insts_CoreIterTraitsCollectIntoIteratorTIntoIter_into_iter
-public import FictionetProtoTcp.Groups.core_array_iter_IntoIter_Insts_CoreIterTraitsIteratorIterator_next
 public import FictionetProtoTcp.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_Header
-public import FictionetProtoTcp.Groups.tcp_HeaderParser
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
