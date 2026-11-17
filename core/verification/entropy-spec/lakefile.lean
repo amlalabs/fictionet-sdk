@@ -14,3 +14,6 @@ package entropySpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib EntropySpec
+
+-- A plain model that meets every obligation of the spec at once.
+@[default_target] lean_lib EntropySatisfiable

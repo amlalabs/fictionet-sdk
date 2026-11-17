@@ -335,6 +335,11 @@ structure ClientConfig where
   retransmissionIdentifiers : XidPolicy := .reuse
   initialRetryMilliseconds : Nat := 4000
   retry : Backoff := recommendedBackoff
+  /-- RFC 2131 sections 4.1, 4.2 and 4.4.1: finite local collection
+  storage. The former receive rule retained arbitrarily many copies of
+  one offer while time stood still. When full, leave input with UDP until
+  the collection timer runs; an admitted offer is still processed. -/
+  offerCapacity : Nat := 64
 
 /-- RFC 2131 section 3.5 and Appendix A: missing server values fall back
 to explicit local settings, then the actual prescribed host defaults. -/
@@ -352,7 +357,7 @@ def ClientConfig.Sound (c : ClientConfig) : Prop :=
   BackoffRecommended c.initialRetryMilliseconds c.retry ∧
   c.transactionIdentifiers ≠ .reuse ∧
   (∀ id, c.clientId = some id → 2 ≤ id.length) ∧
-  (∀ p ∈ c.defaults, configurationCode p.code = true)
+  (∀ p ∈ c.defaults, configurationCode p.code = true) ∧ 0 < c.offerCapacity
 
 /-- RFC 2131 section 4.4 and Figure 5; checking is represented separately. -/
 inductive Phase where
@@ -886,8 +891,15 @@ inductive ClientAction where
 /-- RFC 2131 section 4.4: each drain returns the oldest output or none. -/
 inductive ClientObservation where
   | consumed
+  | blocked
   | output (o : Option ClientOutput)
   deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 4.1 and 4.4.1: stop pulling UDP input before the
+offer collection fills. Due timers run first and can end collection;
+input is then admitted in the resulting phase. This is not a wire refusal. -/
+abbrev ClientRoom (c : ClientConfig) (s : ClientState) : Prop :=
+  s.phase ≠ .selecting ∨ s.offers.length < c.offerCapacity
 
 /-- RFC 2131 sections 3.1 through 3.7 and 4.4: complete client transition.
 An input at a deadline first processes that deadline, so expired leases
@@ -897,7 +909,10 @@ inductive ClientOperation (c : ClientConfig) (r : Entropy) :
   | tick {s t : ClientState} {ms : Nat} : ClientAdvance c r ms s t →
       ClientOperation c r s (.tick ms) .consumed t
   | receive {s t u : ClientState} {m : Message} : ClientPump c r s t →
-      ClientInputStep c r t m u → ClientOperation c r s (.receive m) .consumed u
+      ClientRoom c t → ClientInputStep c r t m u →
+      ClientOperation c r s (.receive m) .consumed u
+  | fullReceive {s t : ClientState} {m : Message} : ClientPump c r s t →
+      ¬ ClientRoom c t → ClientOperation c r s (.receive m) .blocked t
   | clear {s t : ClientState} {a : IPv4} {x : Candidate} : ClientPump c r s t →
       t.candidate = some x → x.lease.configuration.address = a →
       ClientOperation c r s (.probe a .clear) .consumed (bindClient c t x.lease)
@@ -1531,11 +1546,15 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
   | discoverShortLease (s : ServerState) (r : Received) (pool : Nat) :
       r.message.msgType = .discover → receivePool c r = some pool →
       offerDuration c s r.message pool = .seconds 0 → ServerReceive c entropy s r s
+  /-- RFC 2131 sections 3.1 and 4.3.1: a repeated DISCOVER refreshes the
+  pending request for its address. The old prepend-only rule retained
+  unlimited duplicate checks even when every output was drained. Keeping
+  the latest request preserves the actual probe and reply obligations. -/
   | discoverProbe (s : ServerState) (r : Received) (pool : Nat) (a : IPv4) :
       r.message.msgType = .discover → registered c r.message = true → receivePool c r = some pool →
       a ∈ offerAddresses c s r.message pool → pool ∉ c.probesDisabled →
       ¬ ((bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
-      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks, outputs := s.outputs ++ [.checkAddress a] }
+      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks.filter (fun old => old.address != a), outputs := s.outputs ++ [.checkAddress a] }
   | discoverOffer (s : ServerState) (r : Received) (pool : Nat) (a : IPv4)
       (word : UInt32) (reply : Message) (dest : Dest) :
       word = entropy s.entropyIndex →
