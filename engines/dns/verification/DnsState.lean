@@ -130,6 +130,78 @@ theorem Obligations.zoneSnapshotsValid {σ : Type} {impl : Engine σ} {host : Ho
     exact ⟨by simp, List.Pairwise.nil, by simp⟩
   | step st i hr hi ih => exact transition_zoneSnapshots (h.refines cfg hc st i hr hi) ih
 
+/-- A held question came through normal query admission rather than an
+error branch. This connects singleton response contracts to actual work. -/
+def AskedStandard (s : State) : Prop :=
+  ∀ a ∈ s.asked, a.query.header.qr = false ∧ immediateError a.query = none
+
+theorem AskedStandard.held {s t : State} (h : SameHeld s t) (hs : AskedStandard s) :
+    AskedStandard t := by
+  intro a ha
+  exact hs a (h.1 ▸ ha)
+
+theorem receive_askedStandard {cfg : Config} {r : Route} {m : Dns.Message} {size : Nat}
+    {s t : State} (h : Receive cfg r m size s t) (hs : AskedStandard s) : AskedStandard t := by
+  cases h with
+  | question reply hqr _ he =>
+    intro a ha
+    simp only [keepQuestion, List.mem_append, List.mem_singleton] at ha
+    rcases ha with ha | rfl
+    · exact hs a ha
+    · exact ⟨hqr, he⟩
+  | finish p => exact hs.held ((sameHeld_recordRtt s p r).trans (sameHeld_finish _ p _))
+  | canonical p => exact hs.held ((sameHeld_recordRtt s p r).trans (sameHeld_of rfl rfl rfl))
+  | truncated p => exact hs.held ((sameHeld_recordRtt s p r).trans (sameHeld_of rfl rfl rfl))
+  | ednsFallback p => exact hs.held ((sameHeld_recordRtt s p r).trans (sameHeld_of rfl rfl rfl))
+  | ednsFail p => exact hs.held ((sameHeld_recordRtt s p r).trans (sameHeld_finish _ p _))
+  | serverFault p e imm =>
+    exact hs.held ((sameHeld_recordRtt s p r).trans (sameHeld_removeServer _ p e imm))
+  | _ => exact hs
+
+theorem transition_askedStandard {cfg : Config} {s t : State} {i : Input} {o : Option Output}
+    (h : Transition cfg s i o t) (hs : AskedStandard s) : AskedStandard t := by
+  cases h with
+  | receive _ r _ _ _ hr => exact receive_askedStandard hr (hs.held (sameHeld_touch s r))
+  | malformed r => exact hs.held ((sameHeld_touch s r).trans (sameHeld_of rfl rfl rfl))
+  | closed => exact fun a ha => hs a (List.mem_filter.mp ha).1
+  | abortConnection =>
+    split
+    · exact fun a ha => hs a (List.mem_filter.mp ha).1
+    · exact hs
+  | answer =>
+    intro a ha
+    rw [touch_asked] at ha
+    exact hs a (List.mem_filter.mp ha).1
+  | tick _ _ _ _ ha =>
+    intro a ham
+    rw [closeIdle_noAsked (answerAll_done ha)] at ham
+    cases ham
+  | _ => exact hs
+
+theorem Obligations.askedStandard {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hr : impl.Reachable cfg st) : AskedStandard (impl.view st) := by
+  induction hr with
+  | start => rw [(h.start cfg hc).2]; exact fun _ ha => by cases ha
+  | step st i hr hi ih => exact transition_askedStandard (h.refines cfg hc st i hr hi) ih
+
+theorem immediateError_none_singleton {m : Dns.Message} (h : immediateError m = none) :
+    ∃ q, m.question = [q] := by
+  unfold immediateError at h
+  repeat' split at h
+  all_goals first | cases h | skip
+  rename_i hlen _
+  have heq : m.question.length = 1 := by simpa using hlen
+  cases hqs : m.question with
+  | nil => simp [hqs] at heq
+  | cons q rest =>
+    cases rest with
+    | nil => exact ⟨q, rfl⟩
+    | cons => simp [hqs] at heq
+
+#print axioms Obligations.askedStandard
+#print axioms immediateError_none_singleton
+
 #print axioms transition_zoneSnapshots
 #print axioms Obligations.zoneSnapshotsValid
 
