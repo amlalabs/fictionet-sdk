@@ -15,7 +15,8 @@ structure AllObligations : Prop where
   engine : Obligations model
   frames : Http2.Interface.Obligations frameCodec
   representations : Hpack.Interface.Obligations HpackWitness.codec
-  huffman : Fictionet.Spec.Huffman.Interface.Obligations Fictionet.Spec.Huffman.Satisfiable.codec
+  huffman : ∀ octetBound, Fictionet.Spec.Huffman.Interface.Obligations
+    Fictionet.Spec.Huffman.Satisfiable.codec octetBound
   integers : ∀ valueBound octetBound,
     PrefixInt.Interface.Obligations PrefixInt.Interface.Satisfiable.reader
       PrefixInt.Interface.rfcWriter valueBound octetBound
