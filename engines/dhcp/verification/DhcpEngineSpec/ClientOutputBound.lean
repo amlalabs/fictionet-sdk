@@ -59,7 +59,7 @@ private theorem timer_charge {c : ClientConfig} {r : Entropy} {s t : ClientState
     repeat' split
     all_goals cases s.lease <;> simp
 
-private theorem pump_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
+theorem pump_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
     (h : ClientPump c r s t) : charge s ≤ c.outputCapacity → charge t ≤ c.outputCapacity := by
   induction h with
   | done => exact id

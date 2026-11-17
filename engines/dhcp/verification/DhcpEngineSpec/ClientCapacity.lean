@@ -26,13 +26,18 @@ theorem recommended_sound : BackoffSound recommendedBackoff := by
   · intro k w
     have hc := center_lower k
     have hw := w.isLt
-    simp only [recommendedBackoff, backoffTarget, Nat.one_pow, Nat.div_one,
+    simp only [recommendedBackoff, retryCenter_eq, backoffTarget, Nat.one_pow, Nat.div_one,
       Option.map_some, Option.getD_some]
     omega
   · intro k hg
     simp only [backoffTarget, Nat.one_pow, Nat.div_one, Option.map_some, Option.getD_some] at hg
     have h0 := center_lower k
     have h1 := center_lower (k + 1)
+    have strategy : recommendedBackoff =
+        (fun k w => min (4000 * 2 ^ k) 64000 - 1000 + w.val) := by
+      funext k w
+      simp only [recommendedBackoff, retryCenter_eq]
+    rw [strategy]
     change ((List.finRange 2001).map
       (fun x => min (4000 * 2 ^ k) 64000 - 1000 + x.val)).sum <
       ((List.finRange 2001).map
@@ -48,7 +53,7 @@ theorem recommended_interval : BackoffRecommended 4000 recommendedBackoff := by
   intro k w
   have hc := center_lower k
   have hw := w.isLt
-  simp only [recommendedBackoff]
+  simp only [recommendedBackoff, retryCenter_eq]
   omega
 
 def config : ClientConfig := {
