@@ -30,7 +30,7 @@ not a claim that an implementation has proved it.
 | 791 Appendix B | Transmit multioctet integers most significant octet first | `beNat`, `natBytes` |
 | 1122 3.2.1.1 | Silently discard versions other than four | `Ipv4HasError`, `Ipv4Error.AllowedReport` |
 | 1122 3.2.1.2 | Check every received header checksum; silently discard failures | `Ipv4HasError`, `Ipv4Error.AllowedReport` |
-| 1122 3.2.1.3 | Zero-network addresses are initialization sources only; broadcasts and multicast are not sources; loopback never appears outside a host | `Ipv4HostMaySend`, `Ipv4SourceInvalid`, `Ipv4DestinedForHost` |
+| 1122 3.2.1.3 | Zero-network addresses are initialization sources only; broadcasts, multicast and Class E are not sources; loopback never appears outside a host | `Ipv4HostMaySend`, `Ipv4SourceInvalid`, `Ipv4DestinedForHost` |
 | 1122 3.2.1.3 | Discard invalid sources and destinations not belonging to the host, its broadcasts or joined groups | `Ipv4HostDelivery`, `Ipv4HostAccepts` |
 | 1122 3.2.1.3 | Support subnet masks and use an assigned source address | `IpSpec.Config.mask4`, `IpSpec.sameNet4`, `Ipv4HostMaySend` |
 | 1122 3.2.1.4 | Implement reassembly | `Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract` |
@@ -55,7 +55,7 @@ not a claim that an implementation has proved it.
 | 1122 3.3.2 | Positive finite reassembly timeout; discard expired data and report timeout if fragment zero arrived, subject to ICMP suppression | `Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`, `Ipv4ReassemblyTimeoutReport` |
 | 1122 3.3.3, 3.4 | Let transports control DF and query receive/send limits; never send beyond the limit without local fragmentation | `IpSpec.Send.dontFragment`, `IpSpec.Transition.maxSizes`, `IpSpec.maxSizes`, `IpSpec.Sendable4` |
 | 1122 3.3.5 | Source-route forwarding obeys gateway TTL and option rules, with a switch defaulting off for nonlocal forwarding | `Ipv4IncompleteRouteAllowed`, `Ipv4ForwardedOptions`, `Ipv4SourceRouteContext` |
-| 1122 3.3.6 | Recognize legal broadcasts; link-broadcast sends have IP broadcast or multicast destinations | `Ipv4HostConfig.directedBroadcast`, `Ipv4DestinedForHost`, `Ipv4HostMaySend` |
+| 1122 3.3.6 | Recognize legal broadcasts and the all-zeros form; link-broadcast sends have IP broadcast or multicast destinations | `Ipv4HostConfig.directedBroadcast`, `v4IsZeroBroadcast`, `Ipv4DestinedForHost`, `Ipv4HostMaySend` |
 | 792 message formats | Checksum includes the complete message, odd data zero padded; preserve ID/sequence/data and ignore received unused fields | `Wire.words16`, `Icmp4HasError`, `icmp4Meaning`, `Icmp4Encodes` |
 | 792 error formats | Quote the original header and at least the first eight data octets; unused sender fields are zero; use the correct type/code and pointer | `Icmp4Quote`, `Icmp4Encodes`, `Icmp4ErrorFor` |
 | 1191 4 | DF/oversize errors include next-hop MTU and zero high unused half | `Ipv4DfDiscardReport`, `Icmp4ErrorFor`, `Icmp4Encodes` |
@@ -566,7 +566,9 @@ def ipv4OptionErrors (pos : Nat) : RawOption → List Ipv4Error
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ (ptr - 5) % entry ≠ 0 then
           [.optionBadPointer (pos + 2)] else []) ++
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ ptr + entry - 1 > len then
-          [.optionNoRoom (pos + 2)] else [])
+          [.optionNoRoom (pos + 2)] else []) ++
+        (if len < ptr ∧ byteAt d 1 / 16 = 15 then
+          [.optionBadFlag (pos + 3)] else [])
     else if t = 131 ∨ t = 137 ∨ t = 7 then
       if len < 3 then [.optionBadLength (pos + 1)]
       else
@@ -796,6 +798,9 @@ def v4IsLoopback (a : BitVec 32) : Prop := a.toNat / 2 ^ 24 = 127
 def v4IsClassE (a : BitVec 32) : Prop := a.toNat / 2 ^ 28 = 15 ∧ ¬ v4IsLimitedBroadcast a
 /-- {0, 0} and {0, Host-number}: "this network". -/
 def v4IsThisNetwork (a : BitVec 32) : Prop := a.toNat / 2 ^ 24 = 0
+/-- {0, 0} as a destination: the non-standard form of the limited broadcast
+used by hosts "substituting 0 for -1" (RFC 1122 3.3.6). -/
+def v4IsZeroBroadcast (a : BitVec 32) : Prop := a.toNat = 0
 
 /-- What a host knows about its own addressing. -/
 structure Ipv4HostConfig where
@@ -810,10 +815,15 @@ structure Ipv4HostConfig where
 incoming datagram containing an IP source address that is invalid by the rules
 of this section": limited broadcast (c), directed broadcast (d)-(f), loopback from
 outside the host (g: "MUST NOT appear outside a host"), multicast ("not a
-broadcast or multicast address"). -/
+broadcast or multicast address"), and Class E. A source "MUST be one of its
+own IP addresses" (3.2.1.3) and Class E addresses are "reserved", so no host
+has one; 3.2.2 names "a Class E address" among the sources that do "not define
+a single host"; and RFC 1812 5.3.7 states the rule outright: "An IP source
+address is invalid if it is a special IP address ... or is not a unicast
+address." -/
 def Ipv4SourceInvalid (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (src : BitVec 32) : Prop :=
   v4IsLimitedBroadcast src ∨ cfg.directedBroadcast src ∨ v4IsMulticast src ∨
-  (arrivedFromNetwork ∧ v4IsLoopback src)
+  (arrivedFromNetwork ∧ v4IsLoopback src) ∨ v4IsClassE src
 
 /-- Host send rules beyond the format (RFC 1122), for datagram `d` handed to an
 interface (`toNetwork = true`) or looped back inside the host (`false`).
@@ -858,11 +868,17 @@ destination on a datagram that arrived from the network is never destined for th
 host: "{ 127, <any> } ... Addresses of this form MUST NOT appear outside a host"
 (3.2.1.3 (g)), which covers every address field, so such a datagram falls under
 "A host MUST silently discard an incoming datagram that is not destined for the
-host". -/
+host". The all-zeros address is a broadcast address a host accepts: "there is
+a class of hosts that use non-standard broadcast address forms, substituting 0
+for -1. All hosts SHOULD recognize and accept any of these non-standard
+broadcast addresses as the destination address of an incoming datagram" (RFC
+1122 3.3.6). The network forms with zeros are among `directedBroadcast`. RFC
+1812 4.2.3.1 lets a router discard such a packet instead, and says that one
+not discarded "MUST be treated as IP broadcasts"; this is a host. -/
 def Ipv4DestinedForHost (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (dst : BitVec 32) : Prop :=
   ¬ (arrivedFromNetwork = true ∧ v4IsLoopback dst) ∧
-  (cfg.ownAddress dst ∨ v4IsLimitedBroadcast dst ∨ cfg.directedBroadcast dst ∨
-   (v4IsMulticast dst ∧ cfg.memberOf dst))
+  (cfg.ownAddress dst ∨ v4IsLimitedBroadcast dst ∨ v4IsZeroBroadcast dst ∨
+   cfg.directedBroadcast dst ∨ (v4IsMulticast dst ∧ cfg.memberOf dst))
 
 /-- Number of route-data octets in a route option with these addresses. -/
 def routeLen (route : List (BitVec 32)) : Nat := 3 + 4 * route.length
@@ -874,12 +890,16 @@ greater than the length, the next address in the source route replaces the
 address in the destination address field" and the datagram goes on. RFC 1122
 3.2.1.8(c) treats the datagram as having reached its final destination only
 with a "completed source route (i.e., the pointer points beyond the last
-field)". -/
+field)". A datagram with more than one source route "MUST NOT be sent"
+(3.2.1.8(c)); if one arrives, it is at its final destination only when every
+source route in it is completed. -/
+def Ipv4Option.incompleteRoute : Ipv4Option → Bool
+  | .looseSourceRoute ptr route => decide (ptr ≤ routeLen route)
+  | .strictSourceRoute ptr route => decide (ptr ≤ routeLen route)
+  | _ => false
+
 def Ipv4IncompleteSourceRoute (d : Ipv4Datagram) : Prop :=
-  match d.header.options.find? Ipv4Option.isSourceRoute with
-  | some (.looseSourceRoute ptr route) => ptr ≤ routeLen route
-  | some (.strictSourceRoute ptr route) => ptr ≤ routeLen route
-  | _ => False
+  ∃ o ∈ d.header.options, o.incompleteRoute = true
 
 /-- The datagram may be delivered locally: it is destined for the host, its
 source is valid, and it carries no incomplete source route (such a datagram is
@@ -907,8 +927,8 @@ def Ipv4HostDelivery (cfg : Ipv4HostConfig) (arrivedFromNetwork viaLinkBroadcast
   else
     ¬ Ipv4HostAccepts cfg arrivedFromNetwork d ∨
     (viaLinkBroadcast = true ∧
-      ¬ (v4IsLimitedBroadcast d.header.dst ∨ cfg.directedBroadcast d.header.dst ∨
-         v4IsMulticast d.header.dst))
+      ¬ (v4IsLimitedBroadcast d.header.dst ∨ v4IsZeroBroadcast d.header.dst ∨
+         cfg.directedBroadcast d.header.dst ∨ v4IsMulticast d.header.dst))
 
 /-- Received options a host passes up: "All IP options (except NOP or
 END-OF-LIST) received in datagrams MUST be passed to the transport layer (or to
@@ -1415,7 +1435,10 @@ datagram whose fragments are spread over more than `timeout` seconds is never
 delivered: its earlier fragments "MUST be discarded" when the timeout expires.
 Every complete set that arrives within the timeout and whose reassembled size is
 at most 576 octets is delivered unless CE and Not-ECT occur together: RFC 3168
-section 5.3 forbids reassembly of that mixture. CE alone does not supply an
+section 5.3 forbids reassembly of that mixture. The set's fragments with More
+Fragments set carry a multiple of 8 octets, as RFC 791 3.2 requires of the
+sender; a misaligned one breaks the may-reject rule `fragmentMisaligned`, so
+a receiver may refuse it and owes no delivery of a set that holds one. CE alone does not supply an
 independent reason to drop a packet. -/
 structure Ipv4ReassemblyContract (timeout : Nat)
     (reasm : List (Nat × Ipv4Datagram) → Option Ipv4Datagram) : Prop where
@@ -1424,6 +1447,7 @@ structure Ipv4ReassemblyContract (timeout : Nat)
     Ipv4WithinTimeout timeout fs ∧ Ipv4Reassembly (fs.map Prod.snd) r
   delivers_576 : ∀ fs tdl first, Ipv4FragmentsComplete (fs.map Prod.snd) tdl →
     (∀ f ∈ fs.map Prod.snd, ∃ b, ¬ Ipv4MustReject b ∧ ipv4Meaning b = some f) →
+    (∀ f ∈ fs.map Prod.snd, f.header.mf = true → f.payload.length % 8 = 0) →
     ¬ ((∃ f ∈ fs, f.2.header.tos.toNat % 4 = 0) ∧
        (∃ f ∈ fs, f.2.header.tos.toNat % 4 = 3)) →
     Ipv4WithinTimeout timeout fs → first ∈ fs.map Prod.snd →
@@ -1465,6 +1489,7 @@ structure Ipv4TimedReassemblyContract
     Ipv4DeadlineTrace deadline fs → (∀ a ∈ fs, a.1 ≤ now) → now < deadline fs →
     Ipv4FragmentsComplete (fs.map Prod.snd) tdl →
     (∀ f ∈ fs.map Prod.snd, ∃ b, ¬ Ipv4MustReject b ∧ ipv4Meaning b = some f) →
+    (∀ f ∈ fs.map Prod.snd, f.header.mf = true → f.payload.length % 8 = 0) →
     ¬ (0 ∈ fs.map (fun f => f.2.header.tos.toNat % 4) ∧
        3 ∈ fs.map (fun f => f.2.header.tos.toNat % 4)) →
     first ∈ fs.map Prod.snd → fragStart first = 0 →
@@ -2135,6 +2160,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32))
     (d : Ipv4Datagram) (x : Icmp4Message) (act : Icmp4Action) : Prop :=
   let dstIsBroadcastOrMulticast := v4IsLimitedBroadcast d.header.dst ∨
+    v4IsZeroBroadcast d.header.dst ∨
     host.directedBroadcast d.header.dst ∨ v4IsMulticast d.header.dst
   host.ownAddress specific ∧
   (¬ dstIsBroadcastOrMulticast ∧ ¬ v4IsThisNetwork d.header.dst → specific = d.header.dst) ∧
@@ -3482,12 +3508,18 @@ same Source Address, Destination Address, and Fragment Identification." -/
 def SameIpv6Packet (a c : Ipv6Fragment) : Prop :=
   a.src = c.src ∧ a.dst = c.dst ∧ a.ident = c.ident
 
-/-- Two fragments overlap. Exact duplicates may be dropped instead of treated as
-overlapping ("an implementation may choose to detect this case and drop exact
-duplicate fragments"), so `dropDuplicates` selects which reading applies. -/
+/-- Two fragments overlap: some octet of the Fragmentable Part lies in both. A
+fragment with no data holds no octet and overlaps nothing. Exact duplicates
+may be dropped instead of treated as overlapping ("an implementation may
+choose to detect this case and drop exact duplicate fragments"), so
+`dropDuplicates` selects which reading applies. A duplicate is the same
+fragment of the original packet: the same offset, data and M flag (RFC 5722
+3 speaks of "overlapping fragments" by the data they carry). The headers
+before the Fragment header are not compared; a retransmitted copy can arrive
+with another Hop Limit or ECN codepoint. -/
 def Ipv6Overlap (dropDuplicates : Bool) (a c : Ipv6Fragment) : Prop :=
-  a.start < c.stop ∧ c.start < a.stop ∧
-  ¬ (dropDuplicates = true ∧ a.wire = c.wire)
+  a.start < a.stop ∧ c.start < c.stop ∧ a.start < c.stop ∧ c.start < a.stop ∧
+  ¬ (dropDuplicates = true ∧ a.offset = c.offset ∧ a.data = c.data ∧ a.more = c.more)
 
 /-- `r` (octets) is the packet reassembled from fragments `fs` (positions in `fs`
 are distinct receptions). "If any of the fragments being reassembled overlap with
@@ -4167,7 +4199,7 @@ def Icmp6EchoReplyFor (cfg : Ipv6Config) (n : Ipv6NodeAddresses) (reqSrc reqDst 
 * Echo Reply: "MUST be passed to the process that originated an Echo Request".
 * A message breaking a may-reject rule may instead be rejected by the decoder
   (`Icmp6ReceiverContract`). -/
-def Icmp6AllowedAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : Ipv6NodeAddresses)
+def Icmp6MessageAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : Ipv6NodeAddresses)
     (reqSrc reqDst : BitVec 128) (m : Bytes) (x : Icmp6Message) (act : Icmp6Action) : Prop :=
   icmp6Meaning m = some x ∧
   match x with
@@ -4191,6 +4223,22 @@ def Icmp6AllowedAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : I
   | .echoReply .. => act = .toIcmpUser x
   | .otherInformational t _ _ =>
     if recognizesType t.toNat then act = .toTypeHandler x else act = .discard
+
+/-- The allowed actions for a received ICMPv6 message at a node: those of RFC
+4443 (`Icmp6MessageAction`), and one more for a Packet Too Big at a node that
+does Path MTU Discovery. RFC 8201 4: "If a node receives a Packet Too Big
+message reporting a next-hop MTU that is less than the IPv6 minimum link MTU,
+it must discard it", and "Nodes should appropriately validate the payload of
+ICMPv6 PTB messages to ensure these are received in response to transmitted
+traffic". `tooBigRefused` is that node's verdict on this message: it reports
+less than 1280 octets or quotes nothing the node sent. Such a message is
+discarded and reaches no upper layer. -/
+def Icmp6AllowedAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (tooBigRefused : Bool)
+    (n : Ipv6NodeAddresses) (reqSrc reqDst : BitVec 128) (m : Bytes) (x : Icmp6Message)
+    (act : Icmp6Action) : Prop :=
+  Icmp6MessageAction cfg recognizesType n reqSrc reqDst m x act ∨
+  (tooBigRefused = true ∧ icmp6Meaning m = some x ∧ (∃ mtu q, x = .packetTooBig mtu q) ∧
+    act = .discard)
 
 /-- "An ICMPv6 message MUST NOT be generated if a packet is dropped due to
 congestion" (RFC 4443 3.1). -/
@@ -4704,7 +4752,11 @@ theorem icmp6_roundtrip (c : Codec) (receiver : Icmp6ReceiverContract c.decodeIc
   exact accepted
 
 /-- The spec owns these obligations. Each field must be proved for the actual
-codec implementation, with conversion of Rust values only at the boundary. -/
+codec implementation, with conversion of Rust values only at the boundary.
+The MUST-table contracts for reassembly, host acceptance, the ICMP responders,
+ICMPv6 rate limiting and Identification uniqueness describe stateful endpoint
+behavior. They are not fields here, and the engine's `IpSpec.Interface.Obligations`
+does not reach them either: see the engine spec's implementation interface. -/
 structure Obligations (c : Codec) : Prop where
   receive4 : Ipv4ReceiverContract c.decode4
   send4 : Ipv4EncoderContract c.encode4
