@@ -41,7 +41,11 @@ def http1.head.ResponseHead.EMPTY : http1.head.ResponseHead :=
     reason := fictionet_codec.parse.Span.EMPTY,
     kind := http1.head.BodyKind.None,
     codings := 0#usize,
-    after := http1.head.After.Close
+    after := http1.head.After.Close,
+    connection_close := false,
+    connection_upgrade := false,
+    upgrade := false,
+    transfer_encoding := false
   }
 
 /-- [fictionet_proto_http1::http1::head::{fictionet_proto_http1::http1::head::RequestHead}::EMPTY]
@@ -57,6 +61,10 @@ def http1.head.RequestHead.EMPTY : http1.head.RequestHead :=
     kind := http1.head.BodyKind.None,
     codings := 0#usize,
     close := true,
+    connection_close := false,
+    connection_upgrade := false,
+    upgrade := false,
+    transfer_encoding := false,
     expect_continue := false,
     expect_other := false
   }

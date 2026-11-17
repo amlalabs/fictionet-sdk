@@ -19,8 +19,9 @@ public import FictionetProtoHttp1.Groups.http1_start_http_version
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_impl_started
 public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
+public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
+public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
 public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_field_HOST
@@ -34,7 +35,6 @@ public import FictionetProtoHttp1.Groups.http1_uri_host_value
 public import FictionetProtoHttp1.Groups.http1_head_link
 public import FictionetProtoHttp1.Groups.http1_field_Shape
 public import FictionetProtoHttp1.Groups.http1_field_TE
-public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -287,93 +287,110 @@ def http1.head.request_head
     | http1.head.Extent.Over => ok false
     | http1.head.Extent.Cut => ok false
     | http1.head.Extent.Unsplittable => ok true
+    | http1.head.Extent.UnsplittableOver => ok false
   if b
   then
     ok (http1.head.Verdict.Rejected http1.head.RequestError.Malformed, rows,
       read1)
   else
-    let («section», rows1) ←
-      http1.head.field_section bytes rows lines.count
-    let whole ←
-      match extent with
-      | http1.head.Extent.Whole => ok true
-      | http1.head.Extent.WholeOver => ok true
-      | http1.head.Extent.Over => ok false
-      | http1.head.Extent.Cut => ok false
-      | http1.head.Extent.Unsplittable => ok false
-    let over ←
+    let b1 ←
       match extent with
       | http1.head.Extent.Whole => ok false
-      | http1.head.Extent.WholeOver => ok true
+      | http1.head.Extent.WholeOver => ok false
       | http1.head.Extent.Over => ok false
       | http1.head.Extent.Cut => ok false
       | http1.head.Extent.Unsplittable => ok false
-    let o ←
-      http1.head.settled line «section» config.limits (started &&
-        (lines.start.end != lines.start.start)) whole
-    match o with
-    | none =>
-      let b1 ←
+      | http1.head.Extent.UnsplittableOver => ok true
+    if b1
+    then
+      ok (http1.head.Verdict.Rejected http1.head.RequestError.HeaderTooLarge,
+        rows, read1)
+    else
+      let («section», rows1) ←
+        http1.head.field_section bytes rows lines.count
+      let whole ←
         match extent with
-        | http1.head.Extent.Whole => ok false
-        | http1.head.Extent.WholeOver => ok false
-        | http1.head.Extent.Over => ok true
+        | http1.head.Extent.Whole => ok true
+        | http1.head.Extent.WholeOver => ok true
+        | http1.head.Extent.Over => ok false
         | http1.head.Extent.Cut => ok false
         | http1.head.Extent.Unsplittable => ok false
-      if b1
-      then
-        ok (http1.head.Verdict.Rejected http1.head.RequestError.HeaderTooLarge,
-          rows1, read1)
-      else
-        if whole
+        | http1.head.Extent.UnsplittableOver => ok false
+      let over ←
+        match extent with
+        | http1.head.Extent.Whole => ok false
+        | http1.head.Extent.WholeOver => ok true
+        | http1.head.Extent.Over => ok false
+        | http1.head.Extent.Cut => ok false
+        | http1.head.Extent.Unsplittable => ok false
+        | http1.head.Extent.UnsplittableOver => ok false
+      let o ←
+        http1.head.settled line «section» config.limits (started &&
+          (lines.start.end != lines.start.start)) whole
+      match o with
+      | none =>
+        let b2 ←
+          match extent with
+          | http1.head.Extent.Whole => ok false
+          | http1.head.Extent.WholeOver => ok false
+          | http1.head.Extent.Over => ok true
+          | http1.head.Extent.Cut => ok false
+          | http1.head.Extent.Unsplittable => ok false
+          | http1.head.Extent.UnsplittableOver => ok false
+        if b2
         then
-          if line.valid && (¬ ((«section».bad || «section».ws_colon) ||
-            «section».continuation))
+          ok (http1.head.Verdict.Rejected
+            http1.head.RequestError.HeaderTooLarge, rows1, read1)
+        else
+          if whole
           then
-            let framed ←
-              http1.head.framing bytes rows1 «section» true false
-                config.max_content
-            let host ←
-              http1.head.host_ok bytes rows1 «section» line.version
-            let (read2, r) ←
-              match framed.kind with
-              | core.result.Result.Ok kind =>
-                ok ({ read1 with kind }, framed.kind)
-              | core.result.Result.Err _ => ok (read1, framed.kind)
-            let read3 ←
-              http1.head.request_facts bytes rows1 «section» line base
-                { read2 with codings := framed.codings }
-            let o1 ← http1.head.exact_error { framed with kind := r } host
-            match o1 with
-            | none =>
+            if line.valid && (¬ ((«section».bad || «section».ws_colon) ||
+              «section».continuation))
+            then
+              let framed ←
+                http1.head.framing bytes rows1 «section» true false
+                  config.max_content
+              let host ←
+                http1.head.host_ok bytes rows1 «section» line.version
+              let (read2, r) ←
+                match framed.kind with
+                | core.result.Result.Ok kind =>
+                  ok ({ read1 with kind }, framed.kind)
+                | core.result.Result.Err _ => ok (read1, framed.kind)
+              let read3 ←
+                http1.head.request_facts bytes rows1 «section» line base
+                  { read2 with codings := framed.codings }
+              let o1 ← http1.head.exact_error { framed with kind := r } host
+              match o1 with
+              | none =>
+                if over
+                then
+                  ok (http1.head.Verdict.Rejected
+                    http1.head.RequestError.HeaderTooLarge, rows1, read3)
+                else
+                  let o2 ←
+                    http1.head.other_error read3 line { framed with kind := r }
+                      config.limits
+                  match o2 with
+                  | none => ok (http1.head.Verdict.Head, rows1, read3)
+                  | some error =>
+                    ok (http1.head.Verdict.Rejected error, rows1, read3)
+              | some error =>
+                ok (http1.head.Verdict.Rejected error, rows1, read3)
+            else
               if over
               then
                 ok (http1.head.Verdict.Rejected
-                  http1.head.RequestError.HeaderTooLarge, rows1, read3)
+                  http1.head.RequestError.HeaderTooLarge, rows1, read1)
               else
-                let o2 ←
-                  http1.head.other_error read3 line { framed with kind := r }
-                    config.limits
-                match o2 with
-                | none => ok (http1.head.Verdict.Head, rows1, read3)
-                | some error =>
-                  ok (http1.head.Verdict.Rejected error, rows1, read3)
-            | some error =>
-              ok (http1.head.Verdict.Rejected error, rows1, read3)
-          else
-            if over
-            then
-              ok (http1.head.Verdict.Rejected
-                http1.head.RequestError.HeaderTooLarge, rows1, read1)
-            else
-              if line.valid
-              then
-                ok (http1.head.Verdict.Rejected
-                  http1.head.RequestError.Malformed, rows1, read1)
-              else
-                ok (http1.head.Verdict.Rejected
-                  http1.head.RequestError.BadRequestLine, rows1, read1)
-        else ok (http1.head.Verdict.Unfinished, rows1, read1)
-    | some error => ok (http1.head.Verdict.Rejected error, rows1, read1)
+                if line.valid
+                then
+                  ok (http1.head.Verdict.Rejected
+                    http1.head.RequestError.Malformed, rows1, read1)
+                else
+                  ok (http1.head.Verdict.Rejected
+                    http1.head.RequestError.BadRequestLine, rows1, read1)
+          else ok (http1.head.Verdict.Unfinished, rows1, read1)
+      | some error => ok (http1.head.Verdict.Rejected error, rows1, read1)
 
 end fictionet_proto_http1

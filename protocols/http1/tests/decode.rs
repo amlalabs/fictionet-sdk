@@ -364,3 +364,85 @@ fn the_end_of_the_stream_inside_a_message_reports_no_end_of_body() {
         Seen::Rejected(RequestError::WsBeforeColon, b"GET".to_vec())
     );
 }
+
+#[test]
+fn the_head_carries_the_connection_and_coding_facts_an_engine_acts_on() {
+    use drive::{CONFIG, Small};
+    use fictionet_proto_http1::http1::Event;
+    // (fields, close option, upgrade option, Upgrade names a protocol,
+    // Transfer-Encoding present)
+    type Case = (
+        &'static [(&'static str, &'static str)],
+        bool,
+        bool,
+        bool,
+        bool,
+    );
+    let cases: [Case; 6] = [
+        (&[], false, false, false, false),
+        (&[("Connection", "Close")], true, false, false, false),
+        (
+            &[
+                ("Connection", "keep-alive, Upgrade"),
+                ("Upgrade", "h2c, websocket/13"),
+            ],
+            false,
+            true,
+            true,
+            false,
+        ),
+        (&[("Upgrade", " , ")], false, false, false, false),
+        (&[("Upgrade", "a/")], false, false, false, false),
+        (
+            &[
+                ("Transfer-Encoding", "chunked"),
+                ("Connection", "close"),
+                ("Connection", "upgrade"),
+            ],
+            true,
+            true,
+            false,
+            true,
+        ),
+    ];
+    for (fields, close, upgrade_option, upgrade, coded) in cases {
+        let mut request = vec![("Host", "a")];
+        request.extend_from_slice(fields);
+        let wire = head("GET / HTTP/1.1", &request);
+        let mut decoder = Small::server(CONFIG).expect("limits that fit");
+        decoder.request();
+        let step = decoder.step(&wire);
+        assert!(matches!(step.event, Some(Event::RequestHead)), "{fields:?}");
+        let read = *decoder.request_head();
+        assert_eq!(
+            (
+                read.connection_close,
+                read.connection_upgrade,
+                read.upgrade,
+                read.transfer_encoding
+            ),
+            (close, upgrade_option, upgrade, coded),
+            "{fields:?}"
+        );
+        // The same fields on a response.
+        let wire = head("HTTP/1.1 204 No Content", fields);
+        let mut decoder = Small::client(CONFIG).expect("limits that fit");
+        decoder.response(Asked::Other);
+        let step = decoder.step(&wire);
+        assert!(
+            matches!(step.event, Some(Event::ResponseHead)),
+            "{fields:?}"
+        );
+        let read = *decoder.response_head();
+        assert_eq!(
+            (
+                read.connection_close,
+                read.connection_upgrade,
+                read.upgrade,
+                read.transfer_encoding
+            ),
+            (close, upgrade_option, upgrade, coded),
+            "{fields:?}"
+        );
+    }
+}

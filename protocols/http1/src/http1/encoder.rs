@@ -198,10 +198,15 @@ impl<const LINES: usize> Encoder<LINES> {
         }
     }
 
+    /// A refused call leaves the encoder as it was, with one exception: a
+    /// head that is refused is dropped whole, since none of it was sent, and
+    /// the encoder is between messages again.
     fn refuse(&mut self, why: Refused) -> Refused {
-        self.state = Sending::Idle;
-        self.filled = 0;
-        self.count = 0;
+        if matches!(self.state, Sending::Head) {
+            self.state = Sending::Idle;
+            self.filled = 0;
+            self.count = 0;
+        }
         why
     }
 

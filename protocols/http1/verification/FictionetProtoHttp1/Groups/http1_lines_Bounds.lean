@@ -31,5 +31,6 @@ structure http1.lines.Bounds where
   max_section : Std.Usize
   counts_end : Bool
   max_line : Std.Usize
+  lf_first : Bool
 
 end fictionet_proto_http1

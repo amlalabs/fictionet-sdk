@@ -122,6 +122,9 @@ def http1.lines.Scanner.lines_loop
       | http1.lines.Found.TooLarge =>
         http1.lines.Scanner.lines_loop self1 bytes rows1 bounds
           http1.lines.Found.TooLarge false
+      | http1.lines.Found.BareLfOver =>
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds
+          http1.lines.Found.BareLfOver false
   else ok (self, rows, found)
 partial_fixpoint
 
@@ -150,35 +153,37 @@ def http1.lines.Scanner.lines
         http1.lines.Scanner.start_flaw self2 bytes bounds self2.line self2.at i
       match o with
       | none =>
-        if self2.started
+        if self2.started && (¬ bounds.lf_first)
         then
           let b ← http1.lines.Scanner.section_over self2 bounds «end»
           if b
-          then ok (http1.lines.Found.TooLarge, self2, rows1)
+          then ok (http1.lines.Found.BareLfOver, self2, rows1)
           else
             let i1 ← http1.lines.Scanner.length self2
             let i2 ← http1.class.at bytes self2.line
             let b1 ← http1.lines.Scanner.line_over self2 bounds i1 i2
             if b1
-            then ok (http1.lines.Found.TooLarge, self2, rows1)
+            then ok (http1.lines.Found.BareLfOver, self2, rows1)
             else ok (http1.lines.Found.BareLf, self2, rows1)
         else ok (http1.lines.Found.BareLf, self2, rows1)
       | some flaw => ok (http1.lines.Found.Start flaw, self2, rows1)
     else
-      if self1.started
+      if self1.started && (¬ bounds.lf_first)
       then
         let b ← http1.lines.Scanner.section_over self1 bounds «end»
         if b
-        then ok (http1.lines.Found.TooLarge, self1, rows1)
+        then ok (http1.lines.Found.BareLfOver, self1, rows1)
         else
           let i ← http1.lines.Scanner.length self1
           let i1 ← http1.class.at bytes self1.line
           let b1 ← http1.lines.Scanner.line_over self1 bounds i i1
           if b1
-          then ok (http1.lines.Found.TooLarge, self1, rows1)
+          then ok (http1.lines.Found.BareLfOver, self1, rows1)
           else ok (http1.lines.Found.BareLf, self1, rows1)
       else ok (http1.lines.Found.BareLf, self1, rows1)
   | http1.lines.Found.Start _ => ok (found, self1, rows1)
   | http1.lines.Found.TooLarge => ok (http1.lines.Found.TooLarge, self1, rows1)
+  | http1.lines.Found.BareLfOver =>
+    ok (http1.lines.Found.BareLfOver, self1, rows1)
 
 end fictionet_proto_http1
