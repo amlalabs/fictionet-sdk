@@ -1,5 +1,6 @@
 import SshSatisfiable.ConnectionFacts
 import SshSatisfiable.RequestCapacity
+import SshSatisfiable.OutgoingRun
 
 namespace SshSpec.Satisfiable.Session
 
@@ -90,6 +91,14 @@ theorem retained_requests (st : Config × State) (reachable : Engine.Reachable i
     exact Capacity.Requests.transition_bound config _ _ _ _
       (obligations_prims.step config_valid _ _ _ _ hr hs) ih
 
+theorem retained_outgoing (st : Config × State) (reachable : Engine.Reachable impl config st) :
+    pendingGlobalReplies st.2 ≤ config.globalLimit := by
+  induction reachable with
+  | start => exact Nat.zero_le _
+  | step hr hs ih =>
+    exact Capacity.Outgoing.transition_bound config _ _ _ _
+      (obligations_prims.step config_valid _ _ _ _ hr hs) ih
+
 /-- The general interface contracts and retained decision bounds, together
 with the complete protocol safety contract for this engine's selected
 successful session. This does not assert a party contract for all runs. -/
@@ -98,6 +107,7 @@ theorem session_contracts_with_connection :
     Ssh.Interface.CodecObligations prims codecImpl ∧
     (∀ st, Engine.Reachable impl config st → st.2.globalIn.length ≤ config.globalLimit) ∧
     (∀ st, Engine.Reachable impl config st → Capacity.Requests.Bounded config st.2) ∧
+    (∀ st, Engine.Reachable impl config st → pendingGlobalReplies st.2 ≤ config.globalLimit) ∧
     ConformingRun config scheduleStates scheduleInputs scheduleObservations ∧
     (∀ n, impl.step (config, scheduleStates n) (scheduleInputs n) =
       some (scheduleObservations n, (config, scheduleStates (n + 1)))) ∧
@@ -106,7 +116,7 @@ theorem session_contracts_with_connection :
     receivePayloads <+: impl.payloads s12.receiveMaterial.toList [] receiveWire ∧
     (∀ n ∈ [5, 6, 11, 12, 16, 20, 25, 30, 35, 38, 47],
       impl.deliver (scheduleStates n) (inputPayload (scheduleInputs n)) = scheduleInputs n) :=
-  ⟨config_valid, obligations_prims, codec_prims, retained_globals, retained_requests, conforming_session,
+  ⟨config_valid, obligations_prims, codec_prims, retained_globals, retained_requests, retained_outgoing, conforming_session,
     schedule_engine_steps, session_connection, session_trace, session_reader, session_delivery⟩
 
 #print axioms service_response
@@ -120,5 +130,6 @@ theorem session_contracts_with_connection :
 #print axioms exit_response
 #print axioms session_contracts_with_connection
 #print axioms retained_requests
+#print axioms retained_outgoing
 
 end SshSpec.Satisfiable.Session

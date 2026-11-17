@@ -4,8 +4,7 @@ namespace SshSpec.Satisfiable.ApiConflict
 
 open Ssh SshSpec SshSpec.Interface
 
-/-- The former API had no sender-code condition on either farewell input.
-The other transition constructors are unchanged. -/
+/-- The retained API fragment permits the former unguarded farewells. -/
 inductive LegacyStep (c : Config) : State → Input → State → Prop where
   | current {s i t} : EngineStep c s i t → LegacyStep c s i t
   | disconnect (s reason) (live : s.closed = false) :
@@ -29,13 +28,16 @@ inductive LegacyTransition (c : Config) : State → Input → Observation → St
       LegacyTransition c s i (observe s i)
         { t with output := s.output ++ [.close], sendSequence := s.sendSequence }
 
-/-- These are just the start, step and accepts fields of the former
-interface. The remaining fields cannot remove their forced API sends. -/
+/-- Necessary start, step and accepts requirements of the former interface
+at identification and local disconnect. Other API policies do not affect
+the counterexample's two calls. -/
 structure LegacyObligations {σ : Type} (c : Config) (impl : Engine σ) : Prop where
   start : c.Valid → impl.view (impl.start c) = initial c
-  step : c.Valid → ∀ st i o st', Engine.Reachable impl c st → impl.step st i = some (o, st') →
+  step : c.Valid → ∀ st i o st', Engine.Reachable impl c st →
+    (i = .identify ∨ ∃ reason, i = .disconnect reason) → impl.step st i = some (o, st') →
     LegacyTransition c (impl.view st) i o (impl.view st')
   accepts : c.Valid → ∀ st i o t, Engine.Reachable impl c st →
+    (i = .identify ∨ ∃ reason, i = .disconnect reason) →
     LegacyTransition c (impl.view st) i o t → (impl.step st i).isSome = true
 
 def PacketSafety (s : State) : Prop :=
@@ -48,14 +50,15 @@ theorem force {σ : Type} {c : Config} {impl : Engine σ}
     (valid : c.Valid) (h : LegacyObligations c impl) (st : σ)
     (reachable : Engine.Reachable impl c st) (i : Input) (o : Observation) (t : State)
     (transition : LegacyTransition c (impl.view st) i o t)
-    (unique : ∀ o' t', LegacyTransition c (impl.view st) i o' t' → o' = o ∧ t' = t) :
+    (unique : ∀ o' t', LegacyTransition c (impl.view st) i o' t' → o' = o ∧ t' = t)
+    (api : i = .identify ∨ ∃ reason, i = .disconnect reason) :
     ∃ st', impl.step st i = some (o, st') ∧ impl.view st' = t := by
-  have accepted := h.accepts valid st i o t reachable transition
+  have accepted := h.accepts valid st i o t reachable api transition
   cases result : impl.step st i with
   | none => simp [result] at accepted
   | some resultValue =>
     obtain ⟨o', st'⟩ := resultValue
-    obtain ⟨same, view⟩ := unique _ _ (h.step valid st i o' st' reachable result)
+    obtain ⟨same, view⟩ := unique _ _ (h.step valid st i o' st' reachable api result)
     subst o'
     exact ⟨st', rfl, view⟩
 
@@ -76,7 +79,7 @@ theorem legacy_protocol_conflict {σ : Type} (c : Config) (impl : Engine σ)
       cases transition with
       | step _ step => cases step with | current step => cases step; exact ⟨rfl, rfl⟩
       | refused _ _ disabled => exact False.elim (disabled ⟨_, .current (.identify _ rfl rfl)⟩)
-      | silentFailure _ _ input => simp at input)
+      | silentFailure _ _ input => simp at input) (Or.inl rfl)
   have reachable := Engine.Reachable.step (Engine.Reachable.start (impl := impl) (c := c)) first
   have farewell : LegacyTransition c (greeted c) (.disconnect 0) .none (disconnect (greeted c) 0) :=
     .step valid (.disconnect _ _ rfl)
@@ -90,7 +93,7 @@ theorem legacy_protocol_conflict {σ : Type} (c : Config) (impl : Engine σ)
         | current step => cases step; exact ⟨rfl, rfl⟩
         | disconnect => exact ⟨rfl, rfl⟩
       | refused _ _ disabled => exact False.elim (disabled ⟨_, .disconnect _ _ rfl⟩)
-      | silentFailure _ _ input => simp at input)
+      | silentFailure _ _ input => simp at input) (Or.inr ⟨0, rfl⟩)
   have committed := safe last (.step reachable second) ⟨.disconnect 0 [] [], 0, 0, none⟩
   rw [finalView] at committed
   have invalid := committed (by simp [disconnect, greeted, emit, stop, initial])
