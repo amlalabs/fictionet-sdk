@@ -1079,8 +1079,11 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | .ping x =>
       if d == .receive then return ({ wire := [.frame 0 (.pingAck x)] }, c)
       else
+        -- Only stored records are listed. A skipped or retired identifier
+        -- has no record and is already known closed to the peer (5.1.1).
         let closed := (List.range (max c.localHigh c.remoteHigh + 1)).filter
-          fun sid => RfcState (Lookup c sid).state == .closed
+          fun sid => (c.streams sid).state != .idle &&
+            RfcState (c.streams sid).state == .closed
         return (out, { c with
           pings := Recent (c.pings ++ [x])
           pingClosed := (c.pingClosed ++ [(x, closed)]).drop
@@ -1091,8 +1094,11 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
         return ({ events := [.pingAck x] }, { c with
           pings := c.pings.erase x
           pingClosed := c.pingClosed.eraseP (fun p => p.1 == x),
-          streams := fun sid => if sid ∈ observed then { c.streams sid with peerSaw := true }
-                                else c.streams sid })
+          -- A record retired since the PING stays erased.
+          streams := fun sid =>
+            if sid ∈ observed && (c.streams sid).state != .idle then
+              { c.streams sid with peerSaw := true }
+            else c.streams sid })
       else return ({}, c)
     | .settings entries => return ReceiveSettings c entries
     | .settingsAck => return ReceiveAck c
@@ -2344,7 +2350,8 @@ theorem ping_ack_matches (c : Connection) (x : Nat) :
         pings := c.pings.erase x
         pingClosed := c.pingClosed.eraseP (fun p => p.1 == x)
         streams := fun sid =>
-          if sid ∈ ((c.pingClosed.find? (fun p => p.1 == x)).map (·.2)).getD [] then
+          if sid ∈ ((c.pingClosed.find? (fun p => p.1 == x)).map (·.2)).getD [] &&
+              (c.streams sid).state != .idle then
             { c.streams sid with peerSaw := true }
           else c.streams sid })) ∧
     (x ∉ c.pings → HandleFrame ch c .receive 0 (.pingAck x) = ({}, c)) := by
