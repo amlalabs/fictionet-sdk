@@ -68,6 +68,7 @@ public import FictionetProtoSsh.Groups.ssh_ContentState_new
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_ReadOctets_Insts_Fictionet_coreSourceResultFedSpanError_next
 public import FictionetProtoSsh.Groups.ssh_ReadOctets_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoSsh.Groups.ssh_ContentState_finish_byte
 public import FictionetProtoSsh.Groups.ssh_ContentState_finish_name
 public import FictionetProtoSsh.Groups.ssh_MAX_NAME
 public import FictionetProtoSsh.Groups.ssh_ReadOctets_advance_byte_closure_1
@@ -402,6 +403,8 @@ public import FictionetProtoSsh.Groups.ssh_version_part_loop
 public import FictionetProtoSsh.Groups.ssh_line_text_loop
 public import FictionetProtoSsh.Groups.ssh_Lines_new
 public import FictionetProtoSsh.Groups.ssh_PutLine
+public import FictionetProtoSsh.Groups.ssh_Lines_comment_span
+public import FictionetProtoSsh.Groups.ssh_Lines_check_length
 public import FictionetProtoSsh.Groups.ssh_Lines_advance_byte_closure_1
 public import FictionetProtoSsh.Groups.ssh_Lines_advance_byte_closure
 public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseBytewise_full

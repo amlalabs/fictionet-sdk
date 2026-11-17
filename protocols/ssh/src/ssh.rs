@@ -560,10 +560,7 @@ impl Lines {
                 if !(proto == b"2.0" || proto == b"1.99") || !version_part(software) {
                     return Err(Error::Version);
                 }
-                let (span, space_len) = match id.comments {
-                    Some(span) => (span, 1usize),
-                    None => (Span::EMPTY, 0usize),
-                };
+                let (span, space_len) = Self::comment_span(id.comments);
                 let comments = span.of(input).ok_or(Flaw::Short)?;
                 if !line_text(comments) {
                     return Err(Error::Version);
@@ -598,14 +595,26 @@ impl Lines {
 }
 
 impl Lines {
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        let at = self.used;
-        self.used = self.used.checked_add(1).ok_or(Error::Length)?;
+    fn comment_span(comments: Option<Span>) -> (Span, usize) {
+        match comments {
+            Some(span) => (span, 1usize),
+            None => (Span::EMPTY, 0usize),
+        }
+    }
+
+    fn check_length(&self, at: usize) -> Result<(), Error> {
         if self.used > MAX_BANNER_LINE
             || (at >= 4 && self.identification && self.used > MAX_VERSION_LINE)
         {
             return Err(Error::Length);
         }
+        Ok(())
+    }
+
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        let at = self.used;
+        self.used = self.used.checked_add(1).ok_or(Error::Length)?;
+        self.check_length(at)?;
         if byte == b'\n' {
             let end = at
                 .checked_sub(usize::from(self.carriage))
@@ -923,6 +932,10 @@ impl ContentState {
                 }
             }
         }
+        self.finish_byte(byte)
+    }
+
+    fn finish_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.last = byte;
         self.count = self.count.checked_add(1).ok_or(Error::Length)?;
         Ok(())
