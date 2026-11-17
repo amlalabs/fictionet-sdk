@@ -16,3 +16,5 @@ package routesProofs where
 @[default_target] lean_lib RoutesHost4
 
 @[default_target] lean_lib RoutesTable
+
+@[default_target] lean_lib RoutesRouter
