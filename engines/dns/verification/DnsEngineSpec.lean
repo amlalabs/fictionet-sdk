@@ -1173,7 +1173,7 @@ def removeServer (s : State) (p : Pending) (e : Endpoint) (immediate : Bool) : S
   else { s with lookups := s.lookups.map fun x =>
     if x.request.handle = p.request.handle then
       { p with
-        removed := e :: p.removed
+        removed := p.request.servers.filter (fun r => r == e || r ∈ p.removed)
         preferred := none
         round := if remaining.all (fun r => r ∈ tried) then [] else tried
         next := if immediate then s.now else p.next
