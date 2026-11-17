@@ -27,4 +27,11 @@ package httpThreeSpec where
     `Http3EngineSpec.MessageRefinement, `Http3EngineSpec.InputRefinement,
     `Http3EngineSpec.QueueEncoding, `Http3EngineSpec.QueueState,
     `Http3EngineSpec.QueueSending, `Http3EngineSpec.QueueLifecycle, `Http3EngineSpec.QueueReceiving,
-    `Http3EngineSpec.QueueInvariant, `Http3EngineSpec.MessageReceiving]
+    `Http3EngineSpec.QueueInvariant, `Http3EngineSpec.MessageReceiving,
+    `Http3EngineSpec.ReceivingContext, `Http3EngineSpec.ReceivingTransition,
+    `Http3EngineSpec.ParserAdmission, `Http3EngineSpec.FieldRefinement,
+    `Http3EngineSpec.ReceivingInvariant, `Http3EngineSpec.ReceivingLifecycle,
+    `Http3EngineSpec.ReceivingControl, `Http3EngineSpec.ReceivingInput,
+    `Http3EngineSpec.ReceivingSending, `Http3EngineSpec.ReceivingPeers,
+    `Http3EngineSpec.ReceivingRun, `Http3EngineSpec.ReceivingHeaders,
+    `Http3EngineSpec.AutomaticMessages, `Http3EngineSpec.TransportInput]

@@ -32,23 +32,23 @@ theorem EncodingState.core {c : Config} (configuration : ConfigValid c)
       exact (valid.startup c configuration kind id fresh.1).flushFeedback
   | openFailed request reason _ _ _ => exact valid.startupFailed reason
   | peerOpen id provider => exact valid.peerOpen c id provider
-  | «prefix» id kind stop _ => exact valid.peerPrefix c id kind stop
-  | pushId id push _ => exact valid.peerPushId c id push
-  | frame id frame duplicates excess repair _ =>
-      exact valid.receiveFrame c id frame duplicates excess repair
-  | sectionPrefix id push pfx _ => exact valid.receiveSectionPrefix c id push pfx
-  | sectionRequired id push encoded _ => exact valid.receiveSectionRequired c id push encoded
-  | sectionComplete id sec duplicates excess repair _ =>
-      exact valid.receiveSectionComplete c id sec duplicates excess repair
+  | «prefix» id kind stop _ _ => exact valid.peerPrefix c id kind stop
+  | pushId id push _ _ => exact valid.peerPushId c id push
+  | frame id raw limits row duplicates excess repair _ _ _ _ _ _ =>
+      exact valid.receiveFrame c id (decodedPeerFrame limits c before row raw) duplicates excess repair
+  | sectionPrefix id push pfx _ _ => exact valid.receiveSectionPrefix c id push pfx
+  | sectionRequired id push encoded _ _ _ => exact valid.receiveSectionRequired c id push encoded
+  | sectionComplete id head limits bytes duplicates excess repair _ _ _ =>
+      exact valid.receiveSectionComplete c id (completedPeerSection head limits bytes) duplicates excess repair
   | sectionTooLarge id _ _ => exact valid.receiveSectionTooLarge c id
-  | dataChunk id bytes _ => exact valid.receiveFrame c id (.data bytes) false false false
-  | encoder id instruction => exact valid.receiveEncoder c id instruction
-  | decoder id instruction => exact valid.receiveDecoder id instruction
+  | dataChunk id bytes _ _ _ => exact valid.receiveFrame c id (.data bytes) false false false
+  | encoder id instruction _ => exact valid.receiveEncoder c id instruction
+  | decoder id instruction _ => exact valid.receiveDecoder id instruction
   | malformed id fault allowed escalate =>
       exact valid.faultResult c id fault escalate (codecFault_bounded allowed)
-  | finish id => exact valid.receiveFinish c id
-  | reset id error => exact valid.receiveReset c id error
-  | stop id error => exact valid.receiveStop c id error
+  | finish id _ => exact valid.receiveFinish c id
+  | reset id error _ _ => exact valid.receiveReset c id error
+  | stop id error _ _ => exact valid.receiveStop c id error
   | ignored => exact valid
   | resume id duplicates excess repair => exact valid.resume c id duplicates excess repair
   | request _ _ _ _ _ allowed => exact valid.sendRequest allowed
@@ -142,7 +142,7 @@ theorem EncodingState.result {c : Config} (configuration : ConfigValid c)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at kind
     rcases kind with rfl | rfl | rfl | rfl | rfl <;>
       unfold VarInt Error.code Http3Spec.H3Error.code <;> decide
-  | errorResponse next id row status fields sec clean core _ detected _ found _ _ _ _ _ encoded =>
+  | errorResponse next id row status fields sec clean core _ detected _ found _ _ _ _ _ encoded _ =>
     have nextValid := valid.core configuration core
     obtain ⟨added, produced, _⟩ := detected
     have retained := nextValid.replaceLower before.lower (by
@@ -175,7 +175,7 @@ theorem EncodingState.result {c : Config} (configuration : ConfigValid c)
       exact List.mem_append_left _ member)
     subst base
     exact retained.completeResponse accepted
-  | otherOversizedStatus next id row status fields sec added core found produced _ _ _ _ encoded =>
+  | otherOversizedStatus next id row status fields sec added core found produced _ _ _ _ encoded _ =>
     have nextValid := valid.core configuration core
     have stream := valid.streams id row found
     apply EncodingState.afterSendSection (c := c)
@@ -191,7 +191,7 @@ theorem EncodingState.result {c : Config} (configuration : ConfigValid c)
       · exact nextValid.queue maximum compatible original (by
           rw [produced]
           exact List.mem_append_right _ originalMember)
-  | cancelAfterReset id row error input _ _ _ _ =>
+  | cancelAfterReset id row error input _ _ _ _ _ _ =>
     exact (valid.receiveReset c id error).cancelStream c id _ _ (by
       split <;> unfold VarInt Error.code Http3Spec.H3Error.code <;> decide)
 

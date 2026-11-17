@@ -1,5 +1,6 @@
 import Http3ProtoSpec
 import Http3Writing
+import Http3Streaming
 
 /-!
 The HTTP/3 wire relations and parsers agree, including nonminimal integer
@@ -130,10 +131,33 @@ theorem raw_frame_reads (raw : RawFrame) (typeBound : raw.type < 2 ^ 62)
     varint_encoding_reads lengthEncoding, List.length_append]
   rw [ite_eq_right (by omega), List.take_left, List.drop_left]
 
+theorem split_frame_bounds {bytes rest : Bytes} {raw : RawFrame}
+    (parsed : splitFrame bytes = some (raw, rest)) :
+    raw.type < 2 ^ 62 ∧ raw.payload.length < 2 ^ 62 := by
+  unfold splitFrame at parsed
+  cases typeRead : decodeVarint bytes with
+  | none => simp [typeRead] at parsed
+  | some typeResult =>
+    obtain ⟨kind, tail⟩ := typeResult
+    simp only [typeRead] at parsed
+    cases lengthRead : decodeVarint tail with
+    | none => simp [lengthRead] at parsed
+    | some lengthResult =>
+      obtain ⟨length, payload⟩ := lengthResult
+      simp only [lengthRead] at parsed
+      split at parsed
+      · cases parsed
+      · cases parsed
+        have kindBound := Streaming.decodeVarint_bound typeRead
+        have lengthBound := Streaming.decodeVarint_bound lengthRead
+        simp only [List.length_take]
+        exact ⟨kindBound, lt_of_le_of_lt (Nat.min_le_left _ _) lengthBound⟩
+
 #print axioms varint_encoding_reads
 #print axioms settings_encoding_reads
 #print axioms payload_encoding_reads
 #print axioms frame_encoding_reads
 #print axioms raw_frame_reads
+#print axioms split_frame_bounds
 
 end Http3Spec

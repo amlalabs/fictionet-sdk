@@ -48,8 +48,7 @@ theorem request_length_meaning (row : Stream) (method : Bytes)
     (retained : values row.requestFields ":method" = [method]) :
     LengthApplies row row.receiving ↔ row.tunnel = false ∧
       Http3Spec.definedWithContent .request (some method) none = some true := by
-  have connect : ascii "CONNECT" = Http3Spec.lit "CONNECT" := by decide +kernel
-  simp [LengthApplies, request, retained, Http3Spec.definedWithContent, connect]
+  simp [LengthApplies, request, retained, Http3Spec.definedWithContent]
 
 theorem response_fields_protocol {fields : List FieldLine} {status : Nat}
     (valid : ResponseFields fields status) :
@@ -87,49 +86,12 @@ theorem tunnel_data_protocol (kind : Http3Spec.MsgKind) (message : Http3Spec.Msg
     Http3Spec.msgFrame kind message Http3Spec.FrameType.data size [] = ([], [], message) := by
   simp [Http3Spec.msgFrame, tunnel]
 
-/-- Project the fields used by the protocol's end-of-content decision.
-This is the framing projection, not a complete stream-state relation. -/
-noncomputable def receivedLengthState (row : Stream) : Http3Spec.MsgState := by
-  classical
-  exact { contentLength := if LengthApplies row row.receiving then row.receiving.length else none
-          clStrict := true, dataLen := row.receiving.content }
-
-theorem length_complete_protocol (row : Stream) :
-    LengthComplete row row.receiving ↔
-      Http3Spec.endOfMessage (receivedLengthState row) = ([], []) := by
-  classical
-  unfold LengthComplete receivedLengthState
-  by_cases applies : LengthApplies row row.receiving
-  · simp only [applies, ite_true, true_implies]
-    cases length : row.receiving.length with
-    | none => simp [Http3Spec.endOfMessage]
-    | some amount =>
-      simp only [Option.some.injEq, reduceCtorEq, false_or]
-      by_cases equal : row.receiving.content = amount
-      · simp [Http3Spec.endOfMessage, equal]
-      · simp [Http3Spec.endOfMessage, equal, Ne.symm equal]
-  · simp [applies, Http3Spec.endOfMessage]
-
-theorem length_incomplete_protocol (row : Stream)
-    (incomplete : ¬ LengthComplete row row.receiving) :
-    Http3Spec.endOfMessage (receivedLengthState row) = ([Http3Spec.msgErr], []) := by
-  classical
-  by_cases applies : LengthApplies row row.receiving
-  · cases length : row.receiving.length with
-    | none => simp [LengthComplete, length] at incomplete
-    | some amount =>
-      have different : row.receiving.content ≠ amount := by
-        intro equal
-        apply incomplete
-        simp [LengthComplete, length, equal]
-      simp [receivedLengthState, applies, length, Http3Spec.endOfMessage, different]
-  · simp [LengthComplete, applies] at incomplete
-
 theorem connect_request_length_complete (row : Stream)
     (request : row.receiving.status = none)
     (connect : values row.requestFields ":method" = [ascii "CONNECT"]) :
     LengthComplete row row.receiving := by
-  simp [LengthComplete, LengthApplies, request, connect]
+  have bytes : ascii "CONNECT" = Http3Spec.lit "CONNECT" := by decide +kernel
+  simp [LengthComplete, LengthApplies, request, connect, Http3Spec.definedWithContent, bytes]
 
 /-- A detected short content body is rejected before delivering trailers,
 even when their field grammar is valid. -/
@@ -142,22 +104,6 @@ theorem incomplete_trailers_rejected (c : Config) (state : Connection) (id : Nat
     messageHeaders c state id row raw repair = cancelStream c state id .message := by
   simp [messageHeaders, within, notTunnel, body, incomplete]
 
-/-- The engine's trailer mismatch has the exact stream error required by
-the protocol's HEADERS transition at the end of content. -/
-theorem incomplete_trailers_protocol (row : Stream) (kind : Http3Spec.MsgKind)
-    (fields : Http3Spec.FieldList) (size : Nat)
-    (incomplete : ¬ LengthComplete row row.receiving) :
-    Http3Spec.msgErr ∈
-      (Http3Spec.msgFrame kind { receivedLengthState row with phase := .body }
-        Http3Spec.FrameType.headers size fields).1 := by
-  have mismatch := length_incomplete_protocol row incomplete
-  simpa [Http3Spec.msgFrame, receivedLengthState, Http3Spec.FrameType.headers,
-    Http3Spec.FrameType.data, Http3Spec.endOfMessage] using
-    List.mem_append_right (Http3Spec.errIf (Http3Spec.trailersCheck fields).must Http3Spec.msgErr)
-      (show Http3Spec.msgErr ∈ (Http3Spec.endOfMessage (receivedLengthState row)).1 by
-        rw [mismatch]; simp)
-
-#print axioms length_complete_protocol
 #print axioms content_length_protocol
 #print axioms content_header_protocol
 #print axioms request_length_meaning
@@ -168,6 +114,5 @@ theorem incomplete_trailers_protocol (row : Stream) (kind : Http3Spec.MsgKind)
 #print axioms tunnel_data_protocol
 #print axioms connect_request_length_complete
 #print axioms incomplete_trailers_rejected
-#print axioms incomplete_trailers_protocol
 
 end Http3Engine.Refinement

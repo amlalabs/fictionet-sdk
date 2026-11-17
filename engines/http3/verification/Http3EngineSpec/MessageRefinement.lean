@@ -75,6 +75,10 @@ def MessageAllowed (c : Config) (s : Connection) : Event → Prop
   | .data id bytes => ∃ row, s.streams id = some row ∧
       (row.tunnel = false → (advanceSender c row (.data bytes)).1 = .emitted (.data bytes))
   | .finishSending id _ => CompletedMessage c s id
+  | .promise _ _ fields _ _ =>
+    HttpSemantics.SentMessageValid .http3 (sendContext c fields none)
+      (.request (Http3Spec.semanticsBytes ((values fields ":method").headD []))) none
+      ⟨Http3Spec.Fields.projectFields fields, [], []⟩
   | _ => True
 
 theorem core_message_allowed {c : Config} {s next : Connection} {event : Event}
@@ -86,6 +90,9 @@ theorem core_message_allowed {c : Config} {s next : Connection} {event : Event}
     obtain ⟨row, found, emitted, _⟩ := sendData_summary valid
     exact ⟨row, found, emitted⟩
   case finishSending valid => exact finishSending_shared valid
+  case promise valid =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, checked⟩ := valid
+    exact (Http3Spec.Message.sendCheck_meaning _ _ _ _ [] []).mp checked
 
 theorem result_message_allowed {c : Config} {s next : Connection} {event : Event}
     (step : Result c s event next) : MessageAllowed c s event := by

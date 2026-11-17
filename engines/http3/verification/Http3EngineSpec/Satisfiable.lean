@@ -581,10 +581,11 @@ theorem edge10 : Edge s10 (.peerOpen 3) s11 := by
   exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_s10
 
 theorem edge11 : Edge s11 (.prefix 3 1 false) s12 :=
-  edge_live (by decide) (ready_of (by decide) (by decide)) (.prefix s11 3 1 false (by unfold VarInt; decide)) (by decide) rfl
+  edge_live (by decide) (ready_of (by decide) (by decide))
+    (.prefix s11 3 1 false (by unfold VarInt; decide) ⟨_, rfl, rfl, rfl⟩) (by decide) rfl
 
 theorem edge12 : Edge s12 (.pushId 3 0) s13 := by
-  have core := CoreStep.pushId (c := config) s12 3 0 (by unfold VarInt; decide)
+  have core := CoreStep.pushId (c := config) s12 3 0 (by unfold VarInt; decide) ⟨_, rfl, rfl, rfl⟩
   rw [peerPushId_s12] at core
   exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerPushId_s12
 
@@ -809,6 +810,21 @@ def encoderPrefix : Stream := { kind := .prefix, isLocal := false, sendingOpen :
 
 def t0 : Connection := initial serverConfig negotiated
 def t1 : Connection := putStream t0 0 requestStream
+
+/-- The blocked section's actual HEADERS payload, including RIC and Base. -/
+def blockedFrameWire : Http3Spec.RawFrame := ⟨1, [2, 0, 128]⟩
+
+theorem blockedFrame_decoded :
+    decodePeerFrame Qpack.floorLimits serverConfig t1 requestStream blockedFrameWire =
+      .ok (.headers blockedSection) := by
+  have parsed : Qpack.Interface.readSection Qpack.floorLimits [2, 0, 128] =
+      .ok (⟨2, false, 0⟩, [.indexed (.relative 0)]) := by decide +kernel
+  change decodePeerFields Qpack.floorLimits serverConfig t1 requestStream
+    (.headers ⟨0, 0, 0, false, 0, []⟩) [2, 0, 128] = _
+  simp only [decodePeerFields, requestStream, placementError, Bool.true_and,
+    Bool.false_or, Bool.and_self, parsed, Frame.withSection]
+  rfl
+
 def t2 : Connection := putStream t1 0 blockedStream
 def t3 : Connection := putStream t2 2 encoderPrefix
 def t4 : Connection := peerPrefix serverConfig t3 2 2 false
@@ -917,12 +933,18 @@ theorem blocked_edges :
     rw [peerOpen_t0] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t0
   have e1 := by
-    have core := CoreStep.frame (c := serverConfig) t1 0 (.headers blockedSection) false false false
+    have core := CoreStep.frame (c := serverConfig) t1 0 blockedFrameWire Qpack.floorLimits requestStream
+      false false false (by simp [t1, putStream])
+      ⟨rfl, Or.inr (Or.inl rfl)⟩
+      (by unfold VarInt blockedFrameWire; decide) (by unfold VarInt blockedFrameWire; decide)
+      (by rw [blockedFrame_decoded]; rfl)
       (by
+        simp only [decodedPeerFrame, blockedFrame_decoded, Except.toOption, Option.getD_some]
         intro row found
         simp [t1, putStream] at found
         cases found
         rfl)
+    simp only [decodedPeerFrame, blockedFrame_decoded, Except.toOption, Option.getD_some] at core
     rw [receiveFrame_t1] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) receiveFrame_t1
   have e2 := by
@@ -930,11 +952,11 @@ theorem blocked_edges :
     rw [peerOpen_t2] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t2
   have e3 := edge_live (c := serverConfig) (s := t3) (by decide) (ready_of (by decide) (by decide))
-    (.prefix t3 2 2 false (by unfold VarInt; decide)) (by decide) rfl
+    (.prefix t3 2 2 false (by unfold VarInt; decide) ⟨_, rfl, rfl, rfl⟩) (by decide) rfl
   have e4 := edge_live (c := serverConfig) (s := t4) (by decide) (ready_of (by decide) (by decide))
-    (.encoder t4 2 (.setCapacity 220)) (by decide) rfl
+    (.encoder t4 2 (.setCapacity 220) ⟨_, rfl, rfl, rfl⟩) (by decide) rfl
   have e5 := edge_live (c := serverConfig) (s := t5) (by decide) (ready_of (by decide) (by decide))
-    (.encoder t5 2 (.insertLiteral Examples.custom.«name» Examples.custom.value)) t6_table.2.2 rfl
+    (.encoder t5 2 (.insertLiteral Examples.custom.«name» Examples.custom.value) ⟨_, rfl, rfl, rfl⟩) t6_table.2.2 rfl
   exact ⟨e0.1, e0.2, e1.1, e1.2, e2.1, e2.2, e3.1, e3.2, e4.1, e4.2, e5.1, e5.2⟩
 
 /-- RFC 9204 section 2.2.1: the section is blocked at `t2`, is ready at `t6`
@@ -1019,9 +1041,12 @@ theorem frame_judged : processFrame serverConfig (putStream t6 0 requestStream) 
   rw [ite_eq_right ex, ite_eq_right req]
   unfold messageHeaders
   simp only [Bool.false_eq_true, ite_false]
-  have notRequest : ¬ RequestFields (if false = true then repairFields (normalize [Examples.custom])
+  have notRequest : ¬ ReceivingRequestFields (if false = true then repairFields (normalize [Examples.custom])
       else normalize [Examples.custom]) serverConfig.http.mandatoryAuthority := by
-    simpa using not_request
+    intro accepted
+    have pseudo := accepted.2.1
+    revert pseudo
+    decide +kernel
   rw [ite_eq_right noLimit, ite_eq_right (show ¬ requestStream.tunnel = true by decide),
     ite_eq_right notResponse, ite_eq_right notRequest]
   rfl
