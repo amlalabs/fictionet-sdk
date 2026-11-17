@@ -9,6 +9,10 @@ step, a read of one endpoint, the answer, the output for IP) returns
 normally, keeps the relation `Rel`, and takes a spec `Run` whose actions
 are the calls' actions and whose observations are what the engine gave.
 
+This theorem carries a related specification state. A fixed full runtime
+view and a translated instance of `UdpSpec.Obligations` remain separate
+requirements.
+
 The hypotheses are environment facts: `AsRefLaw` (the caller's buffers),
 the IP law for the engine's IP interface value (`IpLaw ipI s.ip`; every step
 keeps `s.ip`, proved with each refinement), and, per call, that the caller's
