@@ -54,6 +54,10 @@ def http1.lines.Scanner.new
       started := (¬ start_line),
       «section» := 0#usize,
       proper := false,
+      words_at := 0#usize,
+      spaces := 0#usize,
+      first_sp := 0#usize,
+      second_sp := 0#usize,
       start := http1.lines.Row.EMPTY,
       count := 0#usize
     }

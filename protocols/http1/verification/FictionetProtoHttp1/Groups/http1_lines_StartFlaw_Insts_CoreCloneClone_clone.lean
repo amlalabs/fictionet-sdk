@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_lines_Partial
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,27 +21,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Partial}::clone]:
+/-- [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::StartFlaw}::clone]:
     Source: 'protocols/http1/src/http1/lines.rs'
     Visibility: public -/
-def http1.lines.Partial.Insts.CoreCloneClone.clone
-  (self : http1.lines.Partial) : Result http1.lines.Partial := do
+def http1.lines.StartFlaw.Insts.CoreCloneClone.clone
+  (self : http1.lines.StartFlaw) : Result http1.lines.StartFlaw := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Partial}]
+/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::StartFlaw}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
 @[reducible]
-def http1.lines.Partial.Insts.CoreCloneClone : core.clone.Clone
-  http1.lines.Partial := {
-  clone := http1.lines.Partial.Insts.CoreCloneClone.clone
+def http1.lines.StartFlaw.Insts.CoreCloneClone : core.clone.Clone
+  http1.lines.StartFlaw := {
+  clone := http1.lines.StartFlaw.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::Partial}]
+/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::StartFlaw}]
     Source: 'protocols/http1/src/http1/lines.rs' -/
 @[reducible]
-def http1.lines.Partial.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.lines.Partial := {
-  cloneInst := http1.lines.Partial.Insts.CoreCloneClone
+def http1.lines.StartFlaw.Insts.CoreMarkerCopy : core.marker.Copy
+  http1.lines.StartFlaw := {
+  cloneInst := http1.lines.StartFlaw.Insts.CoreCloneClone
 }
 
 end fictionet_proto_http1

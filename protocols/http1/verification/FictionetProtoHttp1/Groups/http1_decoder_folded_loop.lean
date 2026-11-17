@@ -9,7 +9,7 @@ public import FictionetProtoHttp1.Groups.http1_class_keep
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_head_Limits
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_row
@@ -155,7 +155,7 @@ def http1.decoder.Decoder.response_done
   | http1.lines.Found.BareLf =>
     http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
       none) http1.head.After.Close
-  | http1.lines.Found.StartTooLong =>
+  | http1.lines.Found.Start _ =>
     http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
       none) http1.head.After.Close
   | http1.lines.Found.TooLarge =>

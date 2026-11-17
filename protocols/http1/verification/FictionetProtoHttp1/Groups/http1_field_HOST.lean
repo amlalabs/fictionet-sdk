@@ -41,7 +41,7 @@ namespace fictionet_proto_http1
 def http1.head.request_facts
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
   («section» : http1.head.Section) (line : http1.start.RequestLine)
-  (base : Std.Usize) (head : http1.head.RequestHead) :
+  (base : Std.Usize) (read : http1.head.RequestHead) :
   Result http1.head.RequestHead
   := do
   let i ← http1.head.lines_of «section» http1.field.TRANSFER_ENCODING
@@ -56,7 +56,7 @@ def http1.head.request_facts
     let o ← http1.head.host_field rows i3
     ok
       {
-        head
+        read
           with
           host_info := o,
           close :=
@@ -85,7 +85,7 @@ def http1.head.request_facts
     let s ← http1.head.span i3 i4
     ok
       {
-        head
+        read
           with
           host_info := (some s),
           close :=
@@ -113,7 +113,7 @@ def http1.head.request_facts
     let o ← http1.head.host_field rows i3
     ok
       {
-        head
+        read
           with
           host_info := o,
           close :=
@@ -141,7 +141,7 @@ def http1.head.request_facts
     let o ← http1.head.host_field rows i3
     ok
       {
-        head
+        read
           with
           host_info := o,
           close :=

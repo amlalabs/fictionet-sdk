@@ -67,7 +67,7 @@ def http1.head.follows
 def http1.head.response_head
   (bytes : Slice Std.U8) (lines : http1.lines.Scanner)
   (rows : Slice http1.lines.Row) (count : Std.Usize) (asked : http1.head.Asked)
-  (head : http1.head.ResponseHead) :
+  (read : http1.head.ResponseHead) :
   Result ((core.result.Result Unit (Option http1.head.FramingError)) × (Slice
     http1.lines.Row) × http1.head.ResponseHead)
   := do

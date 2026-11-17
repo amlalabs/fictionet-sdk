@@ -6,6 +6,9 @@ public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_cr_at
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_start_length
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_section_over
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_line_over
@@ -35,7 +38,7 @@ inductive http1.lines.Found where
 | End : Std.Usize → http1.lines.Found
 | EndOver : Std.Usize → http1.lines.Found
 | BareLf : http1.lines.Found
-| StartTooLong : http1.lines.Found
+| Start : http1.lines.StartFlaw → http1.lines.Found
 | TooLarge : http1.lines.Found
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::judge]:
@@ -43,24 +46,36 @@ inductive http1.lines.Found where
 def http1.lines.Scanner.judge
   (self : http1.lines.Scanner) (bytes : Slice Std.U8)
   (bounds : http1.lines.Bounds) («end» : Std.Usize) :
-  Result http1.lines.Found
+  Result (http1.lines.Found × http1.lines.Scanner)
   := do
-  if self.started
+  if (¬ self.started) && bounds.words
   then
-    let b ← http1.lines.Scanner.section_over self bounds «end»
-    if b
-    then ok http1.lines.Found.TooLarge
-    else
-      let i ← http1.lines.Scanner.length self
-      let i1 ← http1.class.at bytes self.line
-      let b1 ← http1.lines.Scanner.line_over self bounds i i1
-      if b1
-      then ok http1.lines.Found.TooLarge
-      else ok http1.lines.Found.More
-  else
     let i ← http1.lines.Scanner.start_length self
-    if i > bounds.max_start
-    then ok http1.lines.Found.StartTooLong
-    else ok http1.lines.Found.More
+    let upto ← lift (core.num.Usize.wrapping_add self.line i)
+    let self1 ← http1.lines.Scanner.words self bytes upto
+    let i1 ← http1.lines.Scanner.cr_at self1
+    let o ←
+      http1.lines.Scanner.start_flaw self1 bytes bounds self1.line upto i1
+    match o with
+    | none => ok (http1.lines.Found.More, self1)
+    | some flaw => ok (http1.lines.Found.Start flaw, self1)
+  else
+    if self.started
+    then
+      let b ← http1.lines.Scanner.section_over self bounds «end»
+      if b
+      then ok (http1.lines.Found.TooLarge, self)
+      else
+        let i ← http1.lines.Scanner.length self
+        let i1 ← http1.class.at bytes self.line
+        let b1 ← http1.lines.Scanner.line_over self bounds i i1
+        if b1
+        then ok (http1.lines.Found.TooLarge, self)
+        else ok (http1.lines.Found.More, self)
+    else
+      let b ← http1.lines.Scanner.section_over self bounds «end»
+      if b
+      then ok (http1.lines.Found.TooLarge, self)
+      else ok (http1.lines.Found.More, self)
 
 end fictionet_proto_http1

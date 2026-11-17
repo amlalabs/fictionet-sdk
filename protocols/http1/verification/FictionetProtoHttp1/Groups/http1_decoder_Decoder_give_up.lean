@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_start_Overlong
+public import FictionetProtoHttp1.Groups.http1_head_After
+public import FictionetProtoHttp1.Groups.http1_decoder_State
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,11 +23,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::start::Overlong}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
-@[reducible]
-def http1.start.Overlong.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq http1.start.Overlong := {
-}
+/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::give_up]:
+    Source: 'protocols/http1/src/http1/decoder.rs' -/
+def http1.decoder.Decoder.give_up
+  {HEAD : Std.Usize} {LINES : Std.Usize}
+  (self : http1.decoder.Decoder HEAD LINES) (out : http1.decoder.Step) :
+  Result ((http1.decoder.Decoder HEAD LINES) × http1.decoder.Step)
+  := do
+  ok
+    ({ self with state := (http1.decoder.State.Stopped http1.head.After.Close)
+     }, { out with stop := (some http1.head.After.Close) })
 
 end fictionet_proto_http1

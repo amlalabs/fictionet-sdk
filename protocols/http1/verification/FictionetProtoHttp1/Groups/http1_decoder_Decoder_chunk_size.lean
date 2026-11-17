@@ -12,8 +12,10 @@ public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_State
-public import FictionetProtoHttp1.Groups.http1_head_Limits
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck_NEW
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_give_up
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,15 +87,19 @@ def http1.decoder.Decoder.chunk_size
         | core.result.Result.Ok f =>
           match f with
           | fictionet_codec.parse.Fed.More _ =>
-            let error ←
-              if self.server
-              then ok http1.head.RequestError.ContentTooLarge
-              else ok http1.head.RequestError.BadChunked
-            let (self1, out1) ←
-              http1.decoder.Decoder.stop { self with line := cl2 }
-                { out with consumed := i } (http1.decoder.Event.BrokenBody
-                error) http1.head.After.Close
-            ok (false, self1, out1)
+            if self.server
+            then
+              let (self1, out1) ←
+                http1.decoder.Decoder.stop { self with line := cl2 }
+                  { out with consumed := i } (http1.decoder.Event.BrokenBody
+                  http1.head.RequestError.ContentTooLarge)
+                  http1.head.After.Close
+              ok (false, self1, out1)
+            else
+              let (self1, out1) ←
+                http1.decoder.Decoder.give_up { self with line := cl2 }
+                  { out with consumed := i }
+              ok (false, self1, out1)
           | fictionet_codec.parse.Fed.Last cs =>
             match cs with
             | http1.chunk_line.ChunkSize.Exact size =>
@@ -109,6 +115,7 @@ def http1.decoder.Decoder.chunk_size
                       buffered := false,
                       filled := 0#usize,
                       fields := 0#usize,
+                      check := http1.decoder.TrailerCheck.NEW,
                       line := cl2
                   }, { out with consumed := i })
               | _ =>
@@ -122,15 +129,19 @@ def http1.decoder.Decoder.chunk_size
                       line := cl2
                   }, { out with consumed := i })
             | http1.chunk_line.ChunkSize.TooLarge =>
-              let error ←
-                if self.server
-                then ok http1.head.RequestError.ContentTooLarge
-                else ok http1.head.RequestError.BadChunked
-              let (self1, out1) ←
-                http1.decoder.Decoder.stop { self with line := cl2 }
-                  { out with consumed := i } (http1.decoder.Event.BrokenBody
-                  error) http1.head.After.Close
-              ok (false, self1, out1)
+              if self.server
+              then
+                let (self1, out1) ←
+                  http1.decoder.Decoder.stop { self with line := cl2 }
+                    { out with consumed := i } (http1.decoder.Event.BrokenBody
+                    http1.head.RequestError.ContentTooLarge)
+                    http1.head.After.Close
+                ok (false, self1, out1)
+              else
+                let (self1, out1) ←
+                  http1.decoder.Decoder.give_up { self with line := cl2 }
+                    { out with consumed := i }
+                ok (false, self1, out1)
         | core.result.Result.Err _ =>
           let (self1, out1) ←
             http1.decoder.Decoder.stop { self with line := cl2 }
