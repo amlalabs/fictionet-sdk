@@ -1912,11 +1912,21 @@ def Decoded (rc : RecvConn) (P : HpPrims) (suite : Aead) (hpKey : HpKeys) (aead 
     PacketImage rc.cidLen p (hpUnprotect P (hpCipherFor pt suite) (hpKey pt v) pnOff wire) pnOff ∧
     p.packetType? = some pt ∧
     PnDecode (rc.expected pt.space) p.pnLen p.truncPn full ∧
+    -- RFC 9000 section 12.3: the raw Appendix A.3 candidate can reach
+    -- 2^62 at exhaustion; it must not become a decoded packet number.
+    full < 2 ^ 62 ∧
     KeyGenAllowed rc p pt gen ∧
     -- The associated data is the header through the packet number, after
     -- header protection is removed (RFC 9001 5.3).
     aead pt v gen ((hpUnprotect P (hpCipherFor pt suite) (hpKey pt v) pnOff wire).take (pnOff + p.pnLen))
       full p.payload = opened
+
+theorem decoded_number_bound
+    (decoded : Decoded rc P suite hpKey aead wire p pt full gen opened) : full < 2 ^ 62 := by
+  obtain ⟨_, _, _, _, _, _, _, bounded, _⟩ := decoded
+  exact bounded
+
+#print axioms decoded_number_bound
 
 /-- 12.3: "A receiver MUST discard a newly unprotected packet unless it is
 certain that it has not processed another packet with the same packet number

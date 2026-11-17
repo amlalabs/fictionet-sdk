@@ -980,22 +980,27 @@ def pnOffsetLong (dcidLen scidLen lengthFieldLen : Nat) (initialTokenFields : Na
 /-- 12.3: packet numbers are in 0..2^62-1. -/
 def pnMax : Nat := 2 ^ 62 - 1
 
-/-- 17.1 and A.3: the full packet number a receiver recovers. It is the value
-congruent to the truncated number modulo `2^(8*pnLen)` closest to the next
-expected packet number; the window is (expected - win/2, expected + win/2],
-and when that value falls outside 0..2^62-1 the neighbor inside the range is
-taken (A.3's overflow and underflow checks). `expected` is the largest
-packet number successfully processed in the space plus one (0 when none,
-since packet numbers start at 0, 12.3). -/
+/-- 17.1 and A.3: Figure 47's recovered packet number, before the separate
+packet-number range check. The overflow guard suppresses adding a window;
+it does not subtract a window from an already out-of-range candidate.
+`expected` is the largest successfully processed packet number plus one. -/
 def PnDecode (expected pnLen truncated full : Nat) : Prop :=
-  let win : Int := 2 ^ (8 * pnLen)
-  ∃ w : Int, w % win = (truncated : Int) ∧
-    (expected : Int) - win / 2 < w ∧ w ≤ (expected : Int) + win / 2 ∧
-    (full : Int) = (if w < 0 then w + win else if w ≥ 2 ^ 62 then w - win else w)
+  let win := 2 ^ (8 * pnLen)
+  let candidate := expected / win * win + truncated
+  full = if candidate + win / 2 ≤ expected ∧ candidate + win < 2 ^ 62 then
+    candidate + win
+  else if expected + win / 2 < candidate ∧ win ≤ candidate then
+    candidate - win
+  else candidate
 
 /-- A.3 example: largest 0xa82f30ea, 16-bit value 0x9b32 decodes to
 0xa82f9b32. -/
-example : PnDecode (0xa82f30ea + 1) 2 0x9b32 0xa82f9b32 := ⟨0xa82f9b32, by decide⟩
+example : PnDecode (0xa82f30ea + 1) 2 0x9b32 0xa82f9b32 := by unfold PnDecode; decide
+
+-- At exhaustion the raw candidate is rejected by the range check, rather
+-- than reinterpreted as an old packet one window below it.
+example : PnDecode (2 ^ 62) 1 0 (2 ^ 62) := by unfold PnDecode; decide
+example : ¬ PnDecode (2 ^ 62) 1 0 (2 ^ 62 - 256) := by unfold PnDecode; decide
 
 /-- 17.1: the Packet Number field length a sender may use. Before any
 acknowledgment in the space, the full packet number (no truncation). After,
