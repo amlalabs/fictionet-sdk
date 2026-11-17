@@ -54,6 +54,7 @@ variable (bytes : B → List UdpSpec.Octet)
 def icmpError (e : IcmpError B) : UdpSpec.IcmpError :=
   { sender := addr e.sender, destination := addr e.destination, options := bytes e.options,
     type := octet e.kind, code := octet e.code, rest := e.rest.val.map octet,
+    rest_four := by simp,
     originalHeader := bytes e.original_header, localAddress := addr e.local_address,
     remote := addr e.remote, quoted := bytes e.quoted }
 

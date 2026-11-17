@@ -675,7 +675,8 @@ def replyReceived : Received :=
 /-- An ICMP Port Unreachable from the peer about the example datagram. -/
 def unreachableError : IcmpError :=
   { sender := there, destination := here, options := [], type := 3, code := 3,
-    rest := [0, 0, 0, 0], originalHeader := [], localAddress := here, remote := there,
+    rest := [0, 0, 0, 0], rest_four := rfl,
+    originalHeader := [], localAddress := here, remote := there,
     quoted := datagramFor abc here }
 
 /-- What goes to IP for `abc`: the worked datagram with its RFC 768 checksum
