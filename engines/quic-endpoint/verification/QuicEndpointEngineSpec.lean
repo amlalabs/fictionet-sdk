@@ -764,10 +764,7 @@ structure TransportIds where
   deriving DecidableEq
 
 /- RFC 9368 3: QuicSpec.VersionInformation, the semantic parameter payload. -/
-structure VersionInformation where
-  chosen : Nat
-  available : List Nat
-  deriving DecidableEq
+abbrev VersionInformation := QuicSpec.VersionInformation
 
 /- RFC 9368 3: framing is decoded by the transport parameter codec. -/
 inductive VersionInfoField where
