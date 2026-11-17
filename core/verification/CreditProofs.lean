@@ -339,21 +339,23 @@ theorem shift_spec (c : byte_stream.Credit) (old new max : U64) :
         have hn := narrow l ⟨high, small⟩
         omega
 
-theorem awaits_positive_spec (c : byte_stream.Credit) (was : Bool) :
-    byte_stream.Credit.awaits_positive c was = ok (ByteStream.Credit.awaitsPositive was (view c)) := by
+theorem awaits_positive_spec (c : byte_stream.Credit) (was windowUpdate : Bool) :
+    byte_stream.Credit.awaits_positive c was windowUpdate =
+      ok (ByteStream.Credit.awaitsPositive was windowUpdate (view c)) := by
   obtain ⟨a, ha, hav⟩ := available_spec c
   unfold byte_stream.Credit.awaits_positive ByteStream.Credit.awaitsPositive
   simp only [ha, bind_ok]
   congr 1
   have h1 : (a < 0#i128) = ((view c).available < 0) := by
     rw [← hav]; simp [IScalar.lt_equiv]
-  have h2 : (a <= 0#i128) = ((view c).available ≤ 0) := by
-    rw [← hav]; simp [IScalar.le_equiv]
-  cases was <;> simp [h1, h2]
+  have h2 : (0#i128 < a) = (0 < (view c).available) := by
+    rw [← hav]; simp [IScalar.lt_equiv]
+  cases was <;> cases windowUpdate <;> simp [h1, h2, ← decide_not]
 
 theorem may_send_spec (c : byte_stream.Credit) (r : byte_stream.EmptyEndStream) (st : Bool) (n : U64)
     (last : Bool) :
     byte_stream.Credit.may_send c r st n last = ok (decide ((view c).MaySend (reading r) st n.val last)) := by
+  obtain ⟨a, ha, hav⟩ := available_spec c
   unfold byte_stream.Credit.may_send ByteStream.Credit.MaySend
   rw [allows_spec]
   simp only [bind_ok]
@@ -361,7 +363,7 @@ theorem may_send_spec (c : byte_stream.Credit) (r : byte_stream.EmptyEndStream) 
     constructor
     · intro h; rw [h]; rfl
     · intro h; exact UScalar.eq_of_val_eq (by simpa using h)
-  cases r <;> cases st <;> cases last <;> simp [reading, hz]
+  cases r <;> cases st <;> cases last <;> simp [reading, hz, ha, hav]
 
 theorem exceeded_by_spec (c : byte_stream.Credit) (n : U64) (last : Bool) :
     byte_stream.Credit.exceeded_by c n last = ok (decide ((view c).ExceededBy n.val last)) := by
@@ -415,7 +417,7 @@ abbrev implementation : ByteStream.Credit.Implementation where
   available s := (Option.ofResult (byte_stream.Credit.available s)).map (·.val)
   usable s := (Option.ofResult (byte_stream.Credit.usable s)).map (·.val)
   allows s n := (word n).bind fun x => Option.ofResult (byte_stream.Credit.allows s x)
-  awaitsPositive was s := Option.ofResult (byte_stream.Credit.awaits_positive s was)
+  awaitsPositive was windowUpdate s := Option.ofResult (byte_stream.Credit.awaits_positive s was windowUpdate)
   maySend s c st n last := (word n).bind fun x => Option.ofResult (byte_stream.Credit.may_send s c st x last)
   exceededBy s n last := (word n).bind fun x => Option.ofResult (byte_stream.Credit.exceeded_by s x last)
   violated s := Option.ofResult (byte_stream.Credit.violated s)
@@ -549,7 +551,7 @@ theorem obligations : ByteStream.Credit.Obligations implementation where
   allows s n _ _ hn := by
     obtain ⟨x, hx, hxv⟩ := word_of_lt (n := n) (by simp only at hn; omega)
     simp [hx, allows_spec, hxv]
-  awaitsPositive was s _ _ := by
+  awaitsPositive was windowUpdate s _ _ := by
     simp [awaits_positive_spec]
   maySend s c st n last _ _ hn := by
     obtain ⟨x, hx, hxv⟩ := word_of_lt (n := n) (by simp only at hn; omega)
