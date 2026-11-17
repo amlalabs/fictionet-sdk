@@ -20,7 +20,3 @@ package protoHttp1 where
 @[default_target] lean_lib Http1ChunkLineFacts
 
 @[default_target] lean_lib Http1ChunkLine
-
-@[default_target] lean_lib Http1FieldValueFacts
-
-@[default_target] lean_lib Http1FieldValue
