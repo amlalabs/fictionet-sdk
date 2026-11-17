@@ -308,15 +308,7 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
     ∃ p4, f.parser.next p3 = ok (none, p4) := by
   simp [fields] at hf
   subst hf
-  simp [Field.parser, layoutParser, transaction,
-    wordStart, parse.Uint.Insts.Fictionet_codecParseParseTUintError.end] at hs
-  obtain ⟨_, hp⟩ := Prod.mk.inj hs
-  subst hp
-  simp [Field.parser, layoutParser, transaction,
-    parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, core.option.Option.take] at hn ⊢
-  obtain ⟨_, hp⟩ := Prod.mk.inj hn
-  subst hp
-  simp
+  exact ⟨p3, uint_next_none_repeat 2#usize _ _ p2 p3 hn⟩
 
 theorem header_shape : Shape HW fields value Refusals.flaw nothing where
   fields := laws_eq
