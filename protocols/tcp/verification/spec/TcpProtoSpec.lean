@@ -22,7 +22,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
 | 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
 | 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
-| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `LocalConfig.isnKey`, `LocalConfig.isnKeyed`, `LocalConfig.isnOffset`, `SendOk`: the ISN is the public clock plus F(key, addresses, ports), and the key reaches the wire only through F(). OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); this spec has no model of adversary computation, so no definition states it |
+| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | NOT STATED. `LocalConfig.isnOffset` and `SendOk` state only the form: the ISN is the public clock plus F(addresses, ports), and any F() is allowed. OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); this spec has no model of adversary computation, so no definition states it |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
@@ -192,7 +192,8 @@ listening socket without opening one, are judged by `ClosedOk` and
   6528 §3): F() is meant to be a keyed hash with a fixed-size key, and no
   statement without a model of adversary computation both holds for such an
   F() and rules out guessable ones. The spec states the form ISN = M + F()
-  with a secret key (`LocalConfig.isnKeyed`), not the secrecy.
+  (`LocalConfig.isnOffset` is any function of the connection's addresses
+  and ports), not the secrecy.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -1499,12 +1500,10 @@ structure LocalConfig where
   /-- Its ISN clock (MUST-8, `IsnClockOk`): the counter value at time `t`
   (ms), taken modulo 2^32. -/
   isnClock : Nat → Nat
-  /-- The secret key of the ISN offset (§3.4.1, MUST-9). -/
-  isnKey : Nat
-  /-- The F() of §3.4.1: the ISN offset for a connection under a key, a
-  function of the key, the connection's addresses and its ports (local port,
-  remote port). The key reaches the wire only through it. -/
-  isnKeyed : Nat → Network → UInt16 → UInt16 → Nat
+  /-- The ISN offset for a connection, a function of its addresses and ports
+  (local port, remote port), the F() of §3.4.1; any function is allowed,
+  since SHLD-1 is a SHOULD. -/
+  isnOffset : Network → UInt16 → UInt16 → Nat
   /-- It implements the RFC 5961 RST mitigation (§3.10.7.4 second check). -/
   rfc5961Rst : Bool
   /-- It implements the RFC 5961 SYN mitigation (§3.10.7.4 fourth check). -/
@@ -1514,10 +1513,6 @@ structure LocalConfig where
   /-- MAX.SND.WND hard-coded "to a maximum permissible window value" in place
   of the largest window received (§3.10.7.4 fifth check). -/
   maxSndWndCap : Option Nat
-
-/-- The ISN offset for a connection: F() under the secret key (§3.4.1). -/
-def LocalConfig.isnOffset (cfg : LocalConfig) (net : Network) (srcPort dstPort : UInt16) : Nat :=
-  cfg.isnKeyed cfg.isnKey net srcPort dstPort
 
 /-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
 Validated reductions lower the bound; a subsequently confirmed path limit
@@ -2628,8 +2623,7 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 
 /-- A correct log: times in order, a timestamp clock that meets RFC 7323
 §4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
-clock and a key-dependent F() meeting RFC 9293 §3.4.1 when a SYN is sent,
-the ACK deadline, and
+clock meeting RFC 9293 §3.4.1 when a SYN is sent, the ACK deadline, and
 every entry correct after the ones before it. Unused clocks add no rule. -/
 def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
     (tr : List Event) : Prop :=
@@ -2836,25 +2830,11 @@ private def exCrossWindowReply : Tx :=
 #guard res (parseOptions [30, 2, 3, 3, 14, 3, 3, 0]) =
   .inr [.unknown 30 [], .windowScale 14, .windowScale 0]
 
-/-- A distinct slot for every connection (addresses and ports). -/
-private def exIsnSlot : Network → UInt16 → UInt16 → Nat
-  | .ipv4 s d, sp, dp =>
-    2 * (sp.toNat + 65536 * (dp.toNat + 65536 * (s.toNat + 4294967296 * d.toNat)))
-  | .ipv6 s d, sp, dp =>
-    2 * (sp.toNat + 65536 * (dp.toNat + 65536 *
-      (s.toNat + 340282366920938463463374607431768211456 * d.toNat))) + 1
-
-/-- The key read as a table indexed by connection: `key / 1000` names one
-slot and `key % 1000` is F() there; F() is 0 at every other slot. -/
-private def exIsnTable (key : Nat) (net : Network) (srcPort dstPort : UInt16) : Nat :=
-  if key / 1000 = exIsnSlot net srcPort dstPort then key % 1000 else 0
-
 -- A concrete wire SYN satisfies the complete trace contract.
 private def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250, isnKey := 1000 * exIsnSlot exNet 12345 80 + 750,
-    isnKeyed := exIsnTable,
+    isnClock := fun t => t * 250, isnOffset := fun _ _ _ => 750,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
 private def exWireSend : Tx :=
@@ -2929,7 +2909,7 @@ private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.se
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
       tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
-      exWireSend, exWireConfig, LocalConfig.isnOffset, exIsnTable, exIsnSlot, exWireAgreed, exNet, Network.version,
+      exWireSend, exWireConfig, exWireAgreed, exNet, Network.version,
       defaultSendMss, maxSegmentLen, fixedHeaderLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
       Segment.wsValues, Segment.tsValues, Segment.sackValues,

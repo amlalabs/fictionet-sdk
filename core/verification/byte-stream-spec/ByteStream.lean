@@ -141,8 +141,9 @@ subflow checks and windows (RFC 8684 section 3.3.5); TLS record framing (RFC
 ## INTERFACE
 
 **ReceiveBuffer.** Made with a fixed capacity and the stream offset its reader
-starts at (`ReceiveBuffer.empty`). Inputs: a segment with its absolute stream offset
-and the receiver's `ReceiveBuffer.Choice` (`ReceiveBuffer.insert`), and a count of bytes the reader
+starts at (`ReceiveBuffer.empty`). Inputs: a segment with its absolute stream offset,
+at most `ReceiveBuffer.segmentMaximum` bytes long, and the receiver's
+`ReceiveBuffer.Choice` (`ReceiveBuffer.insert`), and a count of bytes the reader
 asks for (`ReceiveBuffer.take`). Outputs: the new buffer or a `ReceiveBuffer.Refusal` with the
 buffer unchanged; the bytes taken, in order. Queries: `frontier`, `rightEdge`,
 `window`, `get`. The caller lifts sequence numbers to absolute offsets,
@@ -172,6 +173,14 @@ conversion reaches every spec value that can be passed in.
 namespace ByteStream
 
 /-! ## What an implementation must prove -/
+
+/-- The most bytes one segment carries into the buffer in one call: 2^32 - 1.
+Every segment of the protocols here is shorter: an IPv6 jumbogram carries at
+most 2^32 - 1 octets (RFC 2675 section 2), a UDP datagram, and so a QUIC frame,
+at most 2^16 (RFC 768), an HTTP/2 frame at most 2^24 - 1 (RFC 9113 section
+4.2), a TLS record at most 2^14 + 256 (RFC 8446 section 5.2). The code's index
+type holds this length on every platform. -/
+def ReceiveBuffer.segmentMaximum : Nat := 2 ^ 32 - 1
 
 /-- A buffer implementation as the translation shows it. Each operation
 returns `none` when the translated function fails. `view`, `segment`,
@@ -221,8 +230,10 @@ returns what the spec says. -/
 structure ReceiveBuffer.Obligations {α : Type} [DecidableEq α] (i : ReceiveBuffer.Implementation α) : Prop where
   /-- Offsets up to 2^62 (QUIC's bound, RFC 9000 section 2.1) are representable. -/
   bound_large : 2 ^ 62 ≤ i.bound
-  /-- Every segment within range can be passed in. -/
-  segments_cover : ∀ s : OffsetData α, s.stop ≤ i.bound → ∃ x, i.segment x = s
+  /-- Every segment within range can be passed in, up to `segmentMaximum`
+  bytes in one call. -/
+  segments_cover : ∀ s : OffsetData α, s.stop ≤ i.bound → s.data.length ≤ ReceiveBuffer.segmentMaximum →
+    ∃ x, i.segment x = s
   /-- Every choice can be passed in. -/
   choices_cover : ∀ c : ReceiveBuffer.Choice, ∃ x, i.choice x = c
   create : ∀ base, base + i.capacity ≤ i.bound →
@@ -235,7 +246,7 @@ structure ReceiveBuffer.Obligations {α : Type} [DecidableEq α] (i : ReceiveBuf
       match (i.view s).insert (i.choice c) (i.segment x) with
       | .ok b => r = none ∧ i.view s' = b
       | .error e => r.map i.refusal = some e ∧ i.view s' = i.view s
-  take : ∀ s n, i.Reachable s → (i.view s).frontier + i.capacity ≤ i.bound →
+  take : ∀ s n, i.Reachable s → (i.view s).frontier + i.capacity ≤ i.bound → n < i.bound →
     ∃ out s', i.take s n = some (out, s') ∧
       i.bytes out = ((i.view s).take n).1 ∧ i.view s' = ((i.view s).take n).2
   frontier : ∀ s, i.Reachable s → (i.view s).frontier + i.capacity ≤ i.bound →
