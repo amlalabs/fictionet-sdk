@@ -9,3 +9,5 @@ package linkEngineSpec where
 @[default_target] lean_lib LinkEngineSpec
 
 @[default_target] lean_lib Capacity
+
+@[default_target] lean_lib Satisfiable
