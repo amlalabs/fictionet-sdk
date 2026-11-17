@@ -84,6 +84,7 @@ meanings and their comparison dependencies remain in scope.
 | 4.2.2.2 | HTTP/FTP timestamp locations are URIs; email timestamp locations are rfc822Name. | `Parsed.ViolatesIssuance`, `IssuanceRule.accessLocationForm` |
 | 7.1, via 4.2.1.10 | Support PrintableString and UTF8String, six-step LDAP string preparation, caseIgnoreMatch, insignificant spaces and DN/RDN comparison. | `NameMatching.transcode`, `NameMatching.stringMatch`, `NameMatching.valueMatch`, `DnMatch`, `RdnMatch`, `Charsets.prepare` |
 | 7.2, 7.3, 7.5, via 4.2.1.10 | DNS/domainComponent and mailbox domains compare case-insensitively; DNS constraints compare labels. | `CiEq`, `DnsWithin`, `NameMatching.valueMatch`, `Rfc822Within` |
+| RFC 9549 2.2; RFC 9598 6 | An application that processes SmtpUTF8Mailbox applies rfc822Name constraints to it and to rfc822Name by domain, local parts stripped. | `oidSmtpUTF8Mailbox`, `Recognition.SmtpUtf8Aware`, `Recognition.MailAddress`, `Recognition.ConstraintForm`, `MailWithin9598`, `Recognition.InSubtree`, `SubtreesMustReject` |
 | Appendix A.1 | ORAddress upper bounds are mandatory. | `ORAddressSyntax`, `BuiltInStandardAttributesOk`, `ExtensionAttributesOk` |
 | Appendix B | PrintableString excludes @ and underscore; named bits omit trailing zero bits; support OIDs through twenty arcs and values through 2^28-1. | `strChars`, `Charsets.IsPrintable`, `NoTrailingZero`, `OidValid`, `oidContent` |
 | RFC 1034 section 3.5; RFC 1123 section 2.1 | DNS names obey the label grammar, including digit-leading host labels. | `DnsLabel`, `DnsSubdomain` |
@@ -168,7 +169,10 @@ section 4.2.2, the naming attributes of section 4.1.2.4 with their
 Appendix A syntaxes, the DER rules of X.690 for every type used, and the
 name syntaxes that section 4.2.1.6 imports (RFC 1034 section 3.5 with
 RFC 1123 section 2.1 for dNSName, RFC 2821 section 4.1.2 for rfc822Name,
-RFC 3986 for uniformResourceIdentifier), and the LDAP URL syntax that
+RFC 3986 for uniformResourceIdentifier), the internationalized mail
+address name constraints of RFC 9549 section 2.2 and RFC 9598 sections 3,
+5 and 6 (SmtpUTF8Mailbox, for an application that processes it), and the
+LDAP URL syntax that
 sections 4.2.1.13, 4.2.2.1 and 4.2.2.2 import (RFC 4516 section 2 with
 RFC 4514 section 3 distinguished names, RFC 4515 section 3 filters,
 RFC 4511 section 4.5.1.8 attribute selectors and the RFC 4512 sections
@@ -2363,6 +2367,11 @@ def Parsed.Violates (p : Parsed) : CertRule → Prop
   | .subtreeUriForm =>
     ∃ t s, p.Subtree t ∧ t.base = .uniformResourceIdentifier s ∧
       ¬ (DnsSubdomain s.codes ∨ ∃ r, s.codes = 46 :: r ∧ DnsSubdomain r)
+  -- A mail constraint is a mailbox, a host or a domain (4.2.1.10). RFC
+  -- 9549 2.2 removes the particular mailbox and RFC 9598 6 says such a
+  -- constraint "SHOULD NOT be used"; neither is a MUST, so it stays
+  -- issuable here. An RFC 9598 application compares only its domain
+  -- (`MailWithin9598`); an RFC 5280 one, the whole mailbox (`Rfc822Within`).
   | .subtreeDnsOrMailForm =>
     (∃ t s, p.Subtree t ∧ t.base = .dNSName s ∧ ¬ DnsSubdomain s.codes) ∨
     (∃ t s, p.Subtree t ∧ t.base = .rfc822Name s ∧
@@ -3356,6 +3365,84 @@ def GeneralSubtree.Unbounded (t : GeneralSubtree) : Prop := t.minimum = 0 ∧ t.
 def SubtreeWithin (M : NameMatching) (g : GeneralName) (t : GeneralSubtree) : Prop :=
   (t.Unbounded ∧ Within M g t.base) ∨ (¬ t.Unbounded ∧ M.boundedWithin g t)
 
+/-! #### Internationalized mail addresses (RFC 9549 2.2, RFC 9598 3, 5, 6)
+
+RFC 9598 places an address whose local part is not ASCII in an
+SmtpUTF8Mailbox otherName and "extend[s] rfc822Name name constraints to
+SmtpUTF8Mailbox subjectAltNames"; RFC 9549 2.2 "allows name constraints to
+apply to email addresses in rfc822Name and SmtpUTF8Mailbox". An application
+follows that profile when it processes the SmtpUTF8Mailbox otherName at
+`.constraint` (`Recognition.SmtpUtf8Aware`, RFC 9598 6's
+"SmtpUTF8Mailbox-aware path validators"); otherwise RFC 5280 4.2.1.10 and
+7.5 alone apply, with their particular-mailbox branch (`Rfc822Within`). -/
+
+/-- id-on-SmtpUTF8Mailbox: "{ id-on 9 }" (RFC 9598 3), id-on being
+id-pkix 8. -/
+def oidSmtpUTF8Mailbox : Oid := idPkix [8, 9]
+
+/-- The address an SmtpUTF8Mailbox otherName carries: "SmtpUTF8Mailbox ::=
+UTF8String" (RFC 9598 3), its octets. -/
+def GeneralName.smtpUtf8Mailbox? : GeneralName → Option Bytes
+  | .otherName o (.prim t c) =>
+    if o = oidSmtpUTF8Mailbox ∧ t = tU StrKind.utf8.tagNum then some c else none
+  | _ => none
+
+/-- The application follows RFC 9598 for mail name constraints. -/
+def Recognition.SmtpUtf8Aware (R : Recognition) : Prop :=
+  R.processesOtherName .constraint oidSmtpUTF8Mailbox = true
+
+instance (R : Recognition) : Decidable R.SmtpUtf8Aware :=
+  inferInstanceAs (Decidable (_ = true))
+
+/-- The Internet mail address name `g` gives mail name constraints: every
+rfc822Name, and an SmtpUTF8Mailbox when the application follows RFC 9598. -/
+def Recognition.MailAddress (R : Recognition) (g : GeneralName) : Option (List Nat) :=
+  match g with
+  | .rfc822Name s => some s.codes
+  | _ =>
+    match g.smtpUtf8Mailbox? with
+    | some c => if R.SmtpUtf8Aware then some c.codes else none
+    | none => none
+
+/-- The name form whose constraints apply to `g`: rfc822Name for a mail
+address (RFC 9598 6), otherwise its own form (4.2.1.10). -/
+def Recognition.ConstraintForm (R : Recognition) (g : GeneralName) : NameForm :=
+  if (R.MailAddress g).isSome then .rfc822Name else g.form
+
+/-- RFC 9598 6, step 2: "Strip the Local-part and "@" separator from each
+rfc822Name and SmtpUTF8Mailbox, which leaves just the domain part." `d` is
+what follows the last "@", or all of `s` when it has none. -/
+def MailDomainPart (s d : List Nat) : Prop :=
+  (∃ lp, s = lp ++ [64] ++ d ∧ 64 ∉ d) ∨ (64 ∉ s ∧ d = s)
+
+/-- An RFC 9598 application: mail constraint `c` is satisfied by mail
+address `n`, local parts stripped from both (RFC 9598 6, step 2). With a
+leading "." "a suffix of the resulting subject alternative name domain MUST
+match the name constraint (including the leading ".")", otherwise "the
+entire resulting subject alternative name domain MUST match the name
+constraint octet for octet", after step 1 lowercases the A-labels and
+NR-LDH labels of both (`HostWithin` compares case-insensitively). The
+address's domain is in A-labels and NR-LDH labels (RFC 9598 3, 4; RFC 9549
+2.5), the `MailDomain` syntax; a domain in U-labels matches nothing. The
+local part is not compared: a constraint for "a particular mailbox" is
+removed by RFC 9549 2.2 and "SHOULD NOT be used" (RFC 9598 6). -/
+def MailWithin9598 (n c : List Nat) : Prop :=
+  ∃ lp d cd, n = lp ++ [64] ++ d ∧ lp ≠ [] ∧ 64 ∉ d ∧ MailDomain d ∧
+    MailDomainPart c cd ∧ HostWithin d cd
+
+/-- Name `g` lies in subtree `t`, for application `R`: in an RFC 9598
+application a mail address and an rfc822Name subtree compare by
+`MailWithin9598`; every other pair, and every pair in an application that
+does not follow RFC 9598, by `SubtreeWithin`. -/
+def Recognition.InSubtree (R : Recognition) (M : NameMatching) (g : GeneralName)
+    (t : GeneralSubtree) : Prop :=
+  match R.MailAddress g, t.base with
+  | some n, .rfc822Name c =>
+    if R.SmtpUtf8Aware then
+      (t.Unbounded ∧ MailWithin9598 n c.codes) ∨ (¬ t.Unbounded ∧ M.boundedWithin g t)
+    else SubtreeWithin M g t
+  | _, _ => SubtreeWithin M g t
+
 /-- The application processes subtree `t`: its name form (4.2.1.10, at
 `.constraint` in `Recognition`) and, when it has a minimum other than zero
 or a maximum, those fields. -/
@@ -3385,9 +3472,11 @@ def Parsed.ConstrainedName (q : Parsed) (g : GeneralName) : Prop :=
   (∃ gs, q.HasV (.subjectAltName gs) ∧ g ∈ gs) ∨
   (¬ q.HasOid oidSubjectAltName ∧ ∃ c, q.SubjectEmail c ∧ g = .rfc822Name c)
 
-/-- `q` holds a name of form `f` that name constraints apply to. -/
-def Parsed.HasConstrainedForm (q : Parsed) (f : NameForm) : Prop :=
-  ∃ g, q.ConstrainedName g ∧ g.form = f
+/-- `q` holds a name of form `f` that name constraints apply to, for
+application `R`: a name of that form, or a mail address whose rfc822Name
+constraints apply (RFC 9598 6, `Recognition.ConstraintForm`). -/
+def Parsed.HasConstrainedForm (R : Recognition) (q : Parsed) (f : NameForm) : Prop :=
+  ∃ g, q.ConstrainedName g ∧ (g.form = f ∨ R.ConstraintForm g = f)
 
 /-- 6.1: "A certificate is self-issued if the same DN appears in the subject
 and issuer fields (the two DNs are the same if they match according to the
@@ -3449,6 +3538,9 @@ in an extension of criticality `crit`, require rejecting certificate `q`
   lies in none of them (all subject names "MUST be located" in the name
   space the constraints indicate; "Restrictions apply only when the
   specified name form is present");
+* for an application that follows RFC 9598, an SmtpUTF8Mailbox is a mail
+  address under the rfc822Name subtrees in the two items above
+  (`Recognition.ConstraintForm`, `Recognition.InSubtree`);
 * a processed URI constraint exists and a subjectAltName URI of `q` has no
   authority with a fully qualified host ("then the application MUST reject
   the certificate"). -/
@@ -3456,13 +3548,15 @@ def SubtreesMustReject (R : Recognition) (M : NameMatching) (crit : Bool)
     (pe ex : Option (List GeneralSubtree)) (q : Parsed) : Prop :=
   let InAny := fun (t : GeneralSubtree) =>
     (∃ ts, pe = some ts ∧ t ∈ ts) ∨ (∃ ts, ex = some ts ∧ t ∈ ts)
-  (crit = true ∧ ∃ t, InAny t ∧ ¬ R.ProcessesName .constraint t.base ∧ q.HasConstrainedForm t.base.form) ∨
+  (crit = true ∧ ∃ t, InAny t ∧ ¬ R.ProcessesName .constraint t.base ∧
+    q.HasConstrainedForm R t.base.form) ∨
   (crit = true ∧ R.processesSubtreeBounds = false ∧
-    ∃ t, InAny t ∧ ¬ t.Unbounded ∧ q.HasConstrainedForm t.base.form) ∨
-  (∃ ts t g, ex = some ts ∧ t ∈ ts ∧ R.ProcessesSubtree t ∧ q.ConstrainedName g ∧ SubtreeWithin M g t) ∨
+    ∃ t, InAny t ∧ ¬ t.Unbounded ∧ q.HasConstrainedForm R t.base.form) ∨
+  (∃ ts t g, ex = some ts ∧ t ∈ ts ∧ R.ProcessesSubtree t ∧ q.ConstrainedName g ∧
+    R.InSubtree M g t) ∨
   (∃ ts g, pe = some ts ∧ q.ConstrainedName g ∧
-    (∃ t ∈ ts, R.ProcessesSubtree t ∧ t.base.form = g.form) ∧
-    ¬ ∃ t ∈ ts, R.ProcessesSubtree t ∧ t.base.form = g.form ∧ SubtreeWithin M g t) ∨
+    (∃ t ∈ ts, R.ProcessesSubtree t ∧ t.base.form = R.ConstraintForm g) ∧
+    ¬ ∃ t ∈ ts, R.ProcessesSubtree t ∧ t.base.form = R.ConstraintForm g ∧ R.InSubtree M g t) ∨
   ((∃ t, InAny t ∧ R.ProcessesSubtree t ∧ t.base.form = .uniformResourceIdentifier) ∧
     ∃ gs s, q.HasV (.subjectAltName gs) ∧ GeneralName.uniformResourceIdentifier s ∈ gs ∧
       ¬ ∃ h, UriFqdnHost s.codes h)
@@ -3698,5 +3792,145 @@ example :
   decide +kernel
 
 end
+
+
+/-! ### Mail name constraints across rfc822Name and SmtpUTF8Mailbox (RFC 9598 6)
+
+For an application that follows RFC 9598, an rfc822Name constraint for
+the host "example.com" admits both an rfc822Name and an SmtpUTF8Mailbox at
+that host, and admits neither form at "other.example". As a permitted
+subtree it rejects a certificate whose only such name is outside it; as an
+excluded subtree it rejects one whose name is inside it. -/
+
+namespace MailExamples
+
+/-- "example.com", "user", "other.example" and the UTF-8 octets of
+"δοκιμή". -/
+def hostCodes : List Nat := [101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109]
+def userCodes : List Nat := [117, 115, 101, 114]
+def otherCodes : List Nat := [111, 116, 104, 101, 114, 46, 101, 120, 97, 109, 112, 108, 101]
+def greekCodes : List Nat := [206, 180, 206, 191, 206, 186, 206, 185, 206, 188, 206, 174]
+
+def bytesOf (l : List Nat) : Bytes := l.map UInt8.ofNat
+
+def host : Bytes := bytesOf hostCodes
+def asciiInside : Bytes := bytesOf (userCodes ++ [64] ++ hostCodes)
+def utf8Inside : Bytes := bytesOf (greekCodes ++ [64] ++ hostCodes)
+def asciiOutside : Bytes := bytesOf (userCodes ++ [64] ++ otherCodes)
+def utf8Outside : Bytes := bytesOf (greekCodes ++ [64] ++ otherCodes)
+
+theorem codes_bytesOf (l : List Nat) (small : ∀ c ∈ l, c < 256) : (bytesOf l).codes = l := by
+  induction l with
+  | nil => rfl
+  | cons c l ih =>
+    simp only [bytesOf, Bytes.codes, List.map_cons, List.map_map] at ih ⊢
+    rw [ih (fun x hx => small x (List.mem_cons_of_mem _ hx))]
+    simp [Nat.mod_eq_of_lt (small c (List.mem_cons_self ..))]
+
+def smtp (b : Bytes) : GeneralName :=
+  .otherName oidSmtpUTF8Mailbox (.prim (tU StrKind.utf8.tagNum) b)
+def subtree : GeneralSubtree := ⟨.rfc822Name host, 0, none⟩
+
+theorem mailAddress_rfc822 (R : Recognition) (b : Bytes) :
+    R.MailAddress (.rfc822Name b) = some b.codes := rfl
+
+theorem mailAddress_smtp (R : Recognition) (aware : R.SmtpUtf8Aware) (b : Bytes) :
+    R.MailAddress (smtp b) = some b.codes := by
+  simp [Recognition.MailAddress, GeneralName.smtpUtf8Mailbox?, smtp, aware]
+
+theorem constraintForm_smtp (R : Recognition) (aware : R.SmtpUtf8Aware) (b : Bytes) :
+    R.ConstraintForm (smtp b) = .rfc822Name := by
+  simp [Recognition.ConstraintForm, mailAddress_smtp R aware]
+
+/-- For an RFC 9598 application, a mail address and the unbounded
+rfc822Name subtree compare by `MailWithin9598`. -/
+theorem inSubtree_mail (R : Recognition) (M : NameMatching) (g : GeneralName) (n : List Nat)
+    (aware : R.SmtpUtf8Aware) (addr : R.MailAddress g = some n) :
+    R.InSubtree M g subtree ↔ MailWithin9598 n hostCodes := by
+  unfold Recognition.InSubtree
+  rw [addr]
+  simp [subtree, aware, GeneralSubtree.Unbounded, host,
+    codes_bytesOf hostCodes (by decide)]
+
+/-- "example.com" is an RFC 5321 domain. -/
+theorem host_domain : MailDomain hostCodes := by
+  refine Or.inl ⟨[[101, 120, 97, 109, 112, 108, 101], [99, 111, 109]], by decide, ?_, rfl⟩
+  simp [SubDomain, isLdh, isLetDig, isAlpha, isUpper, isLower, isDigit]
+
+theorem within (lp : List Nat) (nonempty : lp ≠ []) :
+    MailWithin9598 (lp ++ [64] ++ hostCodes) hostCodes :=
+  ⟨lp, hostCodes, hostCodes, rfl, nonempty, by decide, host_domain, Or.inr ⟨by decide, rfl⟩,
+    Or.inr ⟨by decide, rfl⟩⟩
+
+/-- Against a host constraint, the address's last `c.length` octets must
+equal the constraint, ignoring ASCII case. -/
+theorem mailWithin_host_suffix {n c : List Nat} (noAt : 64 ∉ c) (noDot : c.head? ≠ some 46)
+    (h : MailWithin9598 n c) : CiEq (n.drop (n.length - c.length)) c := by
+  obtain ⟨lp, d, cd, rfl, -, -, -, part, inside⟩ := h
+  obtain ⟨clp, rfl, -⟩ | ⟨-, rfl⟩ := part
+  · exact absurd (by simp) noAt
+  · obtain ⟨r, rfl, -⟩ | ⟨-, same⟩ := inside
+    · exact absurd rfl noDot
+    · have length : d.length = cd.length := by
+        simpa using congrArg List.length same
+      have drop : (lp ++ [64] ++ d).drop ((lp ++ [64] ++ d).length - cd.length) = d := by
+        have prefixLength : (lp ++ [64] ++ d).length - cd.length = (lp ++ [64]).length := by
+          simp only [List.length_append, List.length_singleton]
+          omega
+        rw [prefixLength, List.drop_left]
+      rw [drop]
+      exact same
+
+theorem outside (lp : List Nat) : ¬ MailWithin9598 (lp ++ [64] ++ otherCodes) hostCodes := by
+  intro h
+  have suffix := mailWithin_host_suffix (by decide) (by decide) h
+  have drop : (lp ++ [64] ++ otherCodes).drop ((lp ++ [64] ++ otherCodes).length - hostCodes.length) =
+      [104, 101, 114, 46, 101, 120, 97, 109, 112, 108, 101] := by
+    simp [otherCodes, hostCodes, List.drop_append]
+  rw [drop] at suffix
+  simp [CiEq, hostCodes, foldCase, isUpper] at suffix
+
+/-- The pair: both forms inside, neither form outside. -/
+theorem paired (R : Recognition) (M : NameMatching) (aware : R.SmtpUtf8Aware) :
+    R.InSubtree M (.rfc822Name asciiInside) subtree ∧
+    R.InSubtree M (smtp utf8Inside) subtree ∧
+    ¬ R.InSubtree M (.rfc822Name asciiOutside) subtree ∧
+    ¬ R.InSubtree M (smtp utf8Outside) subtree := by
+  rw [inSubtree_mail R M _ _ aware (mailAddress_rfc822 R _),
+    inSubtree_mail R M _ _ aware (mailAddress_smtp R aware _),
+    inSubtree_mail R M _ _ aware (mailAddress_rfc822 R _),
+    inSubtree_mail R M _ _ aware (mailAddress_smtp R aware _)]
+  simp only [asciiInside, utf8Inside, asciiOutside, utf8Outside]
+  rw [codes_bytesOf _ (by decide), codes_bytesOf _ (by decide), codes_bytesOf _ (by decide),
+    codes_bytesOf _ (by decide)]
+  exact ⟨within _ (by decide), within _ (by decide), outside _, outside _⟩
+
+/-- Permitted: a certificate holding an SmtpUTF8Mailbox outside every
+processed rfc822Name subtree must be rejected, by the mail subtree alone. -/
+theorem smtp_outside_permitted_rejected (R : Recognition) (M : NameMatching) (crit : Bool)
+    (ex : Option (List GeneralSubtree)) (q : Parsed) (aware : R.SmtpUtf8Aware)
+    (processed : R.ProcessesSubtree subtree)
+    (holds : q.ConstrainedName (smtp utf8Outside)) :
+    SubtreesMustReject R M crit (some [subtree]) ex q := by
+  refine Or.inr (Or.inr (Or.inr (Or.inl ⟨[subtree], smtp utf8Outside, rfl, holds,
+    ⟨subtree, List.mem_singleton_self _, processed, ?_⟩, ?_⟩)))
+  · rw [constraintForm_smtp R aware]
+    rfl
+  · rintro ⟨t, member, -, -, inside⟩
+    rw [List.mem_singleton] at member
+    subst member
+    exact (paired R M aware).2.2.2 inside
+
+/-- Excluded: a certificate holding an SmtpUTF8Mailbox inside a processed
+excluded rfc822Name subtree must be rejected. -/
+theorem smtp_inside_excluded_rejected (R : Recognition) (M : NameMatching) (crit : Bool)
+    (pe : Option (List GeneralSubtree)) (q : Parsed) (aware : R.SmtpUtf8Aware)
+    (processed : R.ProcessesSubtree subtree)
+    (holds : q.ConstrainedName (smtp utf8Inside)) :
+    SubtreesMustReject R M crit pe (some [subtree]) q :=
+  Or.inr (Or.inr (Or.inl ⟨[subtree], subtree, smtp utf8Inside, rfl, List.mem_singleton_self _,
+    processed, holds, (paired R M aware).2.1⟩))
+
+end MailExamples
 
 end X509Spec

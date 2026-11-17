@@ -159,14 +159,6 @@ theorem fold_unique {α : Type} (f : State → α → State)
           split <;> simp
     · split_ifs <;> simp
 
-theorem ite_histories (b : Bool) (t e : State)
-    (h : List (Bytes × Nat) × List (Ip6 × Nat) × List (Ip6 × Nat))
-    (yes : histories t = h) (no : histories e = h) :
-    histories (if b then t else e) = h := by
-  cases b
-  · exact no
-  · exact yes
-
 @[simp] theorem receiveRa_histories (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) :
@@ -177,12 +169,9 @@ theorem ite_histories (b : Bool) (t e : State)
   simp only [emit_histories]
   rw [fold_histories _ (fun acc o => raOption_histories acc o authenticated (Link.Nd.isMulticast ip.dst) c)]
   split
-  · refine ite_histories _ _ _ _ ?_ ?_
-    · simp only [learn_histories]
-      simp only [histories, removeRouter]
-      split_ifs <;> first | rfl | (split <;> rfl)
-    · simp only [histories, removeRouter]
-      split_ifs <;> first | rfl | (split <;> rfl)
+  · simp only [learn_histories]
+    simp only [histories, removeRouter]
+    split_ifs <;> first | rfl | (split <;> rfl)
   · split
     · simp only [putNeighbor_histories]
       simp only [histories, removeRouter]

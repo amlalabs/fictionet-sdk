@@ -193,6 +193,10 @@ outside this role; receiving it and acting on it are included.
 
 namespace IpSpec
 
+/-- How an IPv4 datagram's frame was addressed at the link layer: unicast,
+multicast or broadcast (RFC 1812 3.2), from the shared boundary. -/
+abbrev LinkCast := StackBoundary.LinkCast
+
 /-! ## Octets, header fields and messages from the protocol spec
 
 Octets, numbers, the Internet checksum, the IPv4 and IPv6 header fields and the
@@ -481,10 +485,11 @@ is not destined for the host" and one "containing an IP source address that is
 invalid by the rules of this section." RFC 1122 3.3.6: "A host SHOULD
 silently discard a datagram that is received via a link-layer broadcast (see
 Section 2.4) but does not specify an IP multicast or broadcast destination
-address." `linkBroadcast` says how the datagram arrived. -/
-def Addressed4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Prop :=
+address." `link` says how the datagram arrived; only a link-layer broadcast
+matters here, not a link-layer multicast. -/
+def Addressed4 (cfg : Config) (p : List UInt8) (link : LinkCast) : Prop :=
   destined4 cfg (destination4 p) = true ∧ validSource4 cfg (source4 p) = true ∧
-  (linkBroadcast = true →
+  (link = .broadcast →
     (broadcastTo4 cfg (destination4 p) || multicast4 (destination4 p)) = true)
 
 /- RFC 791 3.1 (Options): an option is a single octet (End of Option List 0,
@@ -1025,11 +1030,13 @@ structure Report where
 /-- RFC 1122 3.2.2: "An ICMP error message MUST NOT be sent as the result of
 receiving: an ICMP error message, or a datagram destined to an IP broadcast or IP
 multicast address, or a datagram sent as a link-layer broadcast, or a non-initial
-fragment, or a datagram whose source address does not define a single host". -/
-def mayReport4 (cfg : Config) (d : List UInt8) (linkBroadcast : Bool) : Bool :=
+fragment, or a datagram whose source address does not define a single host".
+This engine is a host: the router's further link-multicast rule (RFC 1812
+4.3.2.7) is not its rule, and `link` is the actual link classification. -/
+def mayReport4 (cfg : Config) (d : List UInt8) (link : LinkCast) : Bool :=
   !(v4Protocol d == 1 && icmpError4 (byteAt d (v4Ihl d * 4))) &&
   !broadcastTo4 cfg (destination4 d) &&
-  !multicast4 (destination4 d) && !linkBroadcast && v4FragmentOffset d == 0 &&
+  !multicast4 (destination4 d) && link != .broadcast && v4FragmentOffset d == 0 &&
   singleHost4 cfg (source4 d)
 
 def icmpErrorAt (p : List UInt8) : Walk → Bool
@@ -1544,13 +1551,13 @@ def piece4 (p : List UInt8) : Fragment :=
   { start := 8 * v4FragmentOffset p, bytes := payload4 p, more := v4MF p,
     ecn := byteAt p 1 % 4 }
 
-def zero4of (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Zero :=
+def zero4of (cfg : Config) (p : List UInt8) (link : LinkCast) : Zero :=
   { header := header4 p, nextHeaderField := 9, nextHeader := v4Protocol p,
-    invoking := datagram4 p, reportable := mayReport4 cfg (datagram4 p) linkBroadcast,
-    linkGroup := linkBroadcast }
+    invoking := datagram4 p, reportable := mayReport4 cfg (datagram4 p) link,
+    linkGroup := link != .unicast }
 
-def zeroIf4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) (g : Fragment) : Option Zero :=
-  if g.start = 0 then some (zero4of cfg p linkBroadcast) else none
+def zeroIf4 (cfg : Config) (p : List UInt8) (link : LinkCast) (g : Fragment) : Option Zero :=
+  if g.start = 0 then some (zero4of cfg p link) else none
 
 /-- The header of a reassembled IPv4 datagram of `n` data octets, from the
 offset-zero fragment's header `h`. RFC 791 3.2 reassembly: step (11) "put
@@ -1594,7 +1601,7 @@ def Irregular4 (cfg : Config) (s : Machine) (p : List UInt8) : Prop :=
 
 /-- One received IPv4 datagram (`b` says whether it came as a link-layer
 broadcast). -/
-inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine → Prop where
+inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Machine → Prop where
   | malformed (s p b) (bad : ¬ WellFormed4 p) :
       Receive4 cfg s p b (s.drop .header p)
   | misaddressed (s p b) (ok : WellFormed4 p) (bad : ¬ Addressed4 cfg p b) :
@@ -2925,7 +2932,7 @@ def Machine.probeSucceeded (s : Machine) (ipv6 : Bool) (src dst : List UInt8)
 /-! ## The engine -/
 
 inductive Message where
-  | packet4 (bytes : List UInt8) (linkBroadcast : Bool)
+  | packet4 (bytes : List UInt8) (link : LinkCast)
   | packet6 (bytes : List UInt8) (linkMulticast : Bool)
   | arp (packet : Arp)
   | tick (now : Nat)
@@ -2934,7 +2941,7 @@ inductive Message where
   | probe (request : Send) (mtu : Nat)
   /-- The transport reports a port with no listener. The packet and link
   metadata are the original receive event, never a newly manufactured quote. -/
-  | portUnreachable4 (packet : List UInt8) (linkBroadcast : Bool)
+  | portUnreachable4 (packet : List UInt8) (link : LinkCast)
   | portUnreachable6 (packet : List UInt8) (linkGroup : Bool)
   /-- The transport consumed this delivery without an ICMP error. -/
   | releaseDelivery (delivery : Delivery)
@@ -3636,7 +3643,7 @@ theorem dispatch6_keeps {cfg p limit protocol position fragmented linkGroup} {s 
     (d : Dispatch6 cfg p limit protocol position fragmented linkGroup s s') : Keeps s s' := by
   cases d <;> exact keeps_of_slots rfl rfl
 
-theorem receive4_keeps {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_keeps {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
     (h : Receive4 cfg s p b s') : Keeps s s' := by
   cases h with
   | malformed => exact keeps_of_slots rfl rfl
@@ -3836,7 +3843,7 @@ theorem dispatch6_recent {cfg p limit protocol position fragmented linkGroup} {s
     s'.recent = s.recent := by
   cases d <;> simp
 
-theorem receive4_recent {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_recent {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
     (h : Receive4 cfg s p b s') : s'.recent = s.recent := by
   cases h with
   | whole =>
@@ -4139,13 +4146,13 @@ example : Initial config start := by
 
 def receivedOriginal : Machine :=
   start.deliver (delivery4 (header4 original) (payload4 original) (datagram4 original)
-    (mayReport4 config (datagram4 original) false) (some [198, 51, 100, 2]))
+    (mayReport4 config (datagram4 original) .unicast) (some [198, 51, 100, 2]))
 
 /-- RFC 791 Appendix A, example two: the whole original is locally delivered
 to TCP. This is a complete named transition from a valid initial machine. -/
-theorem original_received : Transition config start (.packet4 original false) receivedOriginal := by
-  apply Transition.packet4 start receivedOriginal receivedOriginal original false
-  · apply Receive4.whole start start receivedOriginal original false
+theorem original_received : Transition config start (.packet4 original .unicast) receivedOriginal := by
+  apply Transition.packet4 start receivedOriginal receivedOriginal original .unicast
+  · apply Receive4.whole start start receivedOriginal original .unicast
     · unfold WellFormed4 ChecksumVerifies
       decide +kernel
     · unfold Addressed4
@@ -4166,7 +4173,7 @@ example : receivedOriginal.received = [.deliver
     ⟨false, [192, 0, 2, 1], [198, 51, 100, 2], 6, header4 original,
       some [198, 51, 100, 2], List.replicate 452 42, datagram4 original, true⟩] := by
   change [Output.deliver (delivery4 (header4 original) (payload4 original) (datagram4 original)
-    (mayReport4 config (datagram4 original) false) (some [198, 51, 100, 2]))] = _
+    (mayReport4 config (datagram4 original) .unicast) (some [198, 51, 100, 2]))] = _
   congr 2
 
 /-- A named bad run: setting TTL zero cannot succeed silently
@@ -4358,14 +4365,14 @@ what it leaves open.
 namespace Interface
 
 /-- Link demultiplexing has already selected the family and stripped the link
-header. The group flag is the actual link broadcast/multicast indication, not
-an inference from the IP destination. IPv4 link padding may remain in `bytes`.
+header. The IPv4 link classification and the IPv6 group flag are the actual
+link indication, not an inference from the IP destination. IPv4 link padding may remain in `bytes`.
 ARP framing is supplied by the link codec; `ValidArp` still checks the value. -/
 abbrev LinkInput := StackBoundary.IpInput (List UInt8) Arp
 
 namespace LinkInput
-@[match_pattern] abbrev ipv4 (bytes : List UInt8) (broadcast : Bool) : LinkInput :=
-  StackBoundary.IpInput.ipv4 bytes broadcast
+@[match_pattern] abbrev ipv4 (bytes : List UInt8) (link : LinkCast) : LinkInput :=
+  StackBoundary.IpInput.ipv4 bytes link
 @[match_pattern] abbrev ipv6 (bytes : List UInt8) (multicast : Bool) : LinkInput :=
   StackBoundary.IpInput.ipv6 bytes multicast
 @[match_pattern] abbrev arp (packet : Arp) : LinkInput :=
@@ -4373,7 +4380,7 @@ namespace LinkInput
 end LinkInput
 
 def LinkInput.message : LinkInput → Message
-  | .ipv4 bytes broadcast => .packet4 bytes broadcast
+  | .ipv4 bytes link => .packet4 bytes link
   | .ipv6 bytes multicast => .packet6 bytes multicast
   | .arp packet => .arp packet
 
@@ -4506,8 +4513,8 @@ inductive Engine.Reachable {State : Type} (e : Engine State) (cfg : Config) : St
   | step (s after message) (before : e.Reachable cfg s)
       (stepped : e.step s message = some after) : e.Reachable cfg after
 
-example (bytes : List UInt8) (group : Bool) :
-    (LinkInput.ipv4 bytes group).message = .packet4 bytes group := rfl
+example (bytes : List UInt8) (link : LinkCast) :
+    (LinkInput.ipv4 bytes link).message = .packet4 bytes link := rfl
 
 example : etherType ⟨[192, 0, 2, 1], [0x45]⟩ = some 0x0800 ∧
     etherType ⟨[], [0x60]⟩ = some 0x86dd ∧ etherType ⟨[], []⟩ = none := by decide
@@ -5019,7 +5026,7 @@ theorem shortRecordRouteConfig_valid : shortRecordRouteConfig.Valid := by
 def shortRecordRouteDelivered (s : Machine) : Machine :=
   s.deliver (delivery4 (stampHeader4 s.now (some [192, 0, 2, 2]) (header4 shortRecordRoute))
     (payload4 shortRecordRoute) (datagram4 shortRecordRoute)
-    (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false)
+    (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) .unicast)
     (some [192, 0, 2, 2]))
 
 /-- Every conforming codec rejects the incomplete route entry. -/
@@ -5048,11 +5055,11 @@ theorem icmpDrain_errors_received {cfg : Config} {s after : Machine}
 entry, including while it originates the permitted Parameter Problem. -/
 theorem shortRecordRoute_not_delivered {after : Machine}
     (taken : Transition shortRecordRouteConfig (start shortRecordRouteConfig 0)
-      (.packet4 shortRecordRoute false) after) : after.received = [] := by
+      (.packet4 shortRecordRoute .unicast) after) : after.received = [] := by
   have ok := shortRecordRoute_rejected.1
   have dirty := shortRecordRoute_rejected.2.1
   have fault : optionsFault4 shortRecordRoute = some 21 := by decide +kernel
-  have addressed : Addressed4 shortRecordRouteConfig shortRecordRoute false := by
+  have addressed : Addressed4 shortRecordRouteConfig shortRecordRoute .unicast := by
     unfold Addressed4
     decide +kernel
   cases taken
@@ -5062,7 +5069,7 @@ theorem shortRecordRoute_not_delivered {after : Machine}
     (have sound := ‹optionsFault4 shortRecordRoute = none›
      rw [fault] at sound
      cases sound)
-  have allowed : mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false = true := by
+  have allowed : mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) .unicast = true := by
     decide +kernel
   simpa [Machine.report, Machine.drop, start, allowed] using icmpDrain_errors_received rfl drained
 
@@ -5224,11 +5231,11 @@ theorem classE4_iff (a : List UInt8) (h : a.length = 4) :
 this host exactly when the protocol spec's host contract says it is destined
 for the host, its source is valid, and it did not arrive as a link-layer
 broadcast for a destination that is neither broadcast nor multicast. -/
-theorem addressed4_iff (cfg : Config) (p : List UInt8) (b : Bool) (long : 20 ≤ p.length) :
+theorem addressed4_iff (cfg : Config) (p : List UInt8) (b : LinkCast) (long : 20 ≤ p.length) :
     Addressed4 cfg p b ↔
       Ipv4DestinedForHost (hostAddresses cfg) true (addr4 (destination4 p)) ∧
       ¬ Ipv4SourceInvalid (hostAddresses cfg) true (addr4 (source4 p)) ∧
-      (b = true →
+      (b = .broadcast →
         v4IsLimitedBroadcast (addr4 (destination4 p)) ∨
         v4IsZeroBroadcast (addr4 (destination4 p)) ∨
         (hostAddresses cfg).directedBroadcast (addr4 (destination4 p)) ∨
@@ -5309,9 +5316,10 @@ theorem routeOpen4_iff (p : List UInt8) (ok : WellFormed4 p) (sound : optionsFau
 on for local delivery (`Receive4.whole` and the fragment rules all require
 these three premises) is one the protocol spec's `Ipv4HostDelivery` allows
 delivering. -/
-theorem hostDelivery4_accept (cfg : Config) (p : List UInt8) (b : Bool)
+theorem hostDelivery4_accept (cfg : Config) (p : List UInt8) (b : LinkCast)
     (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p) :
-    ∃ d, ipv4Meaning p = some d ∧ Ipv4HostDelivery (hostAddresses cfg) true b d true := by
+    ∃ d, ipv4Meaning p = some d ∧
+      Ipv4HostDelivery (hostAddresses cfg) true (b == .broadcast) d true := by
   obtain ⟨d, opts, meaning, _, _, dst, src⟩ := meaning4 p ok clean.1
   obtain ⟨destined, valid, _⟩ := (addressed4_iff cfg p b ok.1).mp addressed
   refine ⟨d, meaning, ?_⟩
@@ -5326,10 +5334,11 @@ theorem hostDelivery4_accept (cfg : Config) (p : List UInt8) (b : Bool)
 allows discarding. With `hostDelivery4_accept`, the engine delivers exactly
 what the protocol contract accepts, less the link-layer broadcasts RFC 1122
 3.3.6 says a host SHOULD discard. -/
-theorem hostDelivery4_discard (cfg : Config) (p : List UInt8) (b : Bool)
+theorem hostDelivery4_discard (cfg : Config) (p : List UInt8) (b : LinkCast)
     (ok : WellFormed4 p) (sound : optionsFault4 p = none)
     (bad : ¬ Addressed4 cfg p b ∨ routeOpen4 p = true) :
-    ∃ d, ipv4Meaning p = some d ∧ Ipv4HostDelivery (hostAddresses cfg) true b d false := by
+    ∃ d, ipv4Meaning p = some d ∧
+      Ipv4HostDelivery (hostAddresses cfg) true (b == .broadcast) d false := by
   obtain ⟨d, opts, meaning, _, _, dst, src⟩ := meaning4 p ok sound
   refine ⟨d, meaning, ?_⟩
   simp only [Ipv4HostDelivery, Bool.false_eq_true, ite_false, Ipv4HostAccepts, dst, src]
@@ -5339,10 +5348,11 @@ theorem hostDelivery4_discard (cfg : Config) (p : List UInt8) (b : Bool)
     by_cases accepted : Ipv4DestinedForHost (hostAddresses cfg) true (addr4 (destination4 p)) ∧
         ¬ Ipv4SourceInvalid (hostAddresses cfg) true (addr4 (source4 p))
     · right
-      have link : ¬ (b = true → _) := fun h => unaddressed ⟨accepted.1, accepted.2, h⟩
+      have link : ¬ (b = .broadcast → _) := fun h => unaddressed ⟨accepted.1, accepted.2, h⟩
       cases b with
-      | false => exact absurd (fun h => by cases h) link
-      | true => exact ⟨rfl, fun group => link fun _ => group⟩
+      | unicast => exact absurd (fun h => by cases h) link
+      | multicast => exact absurd (fun h => by cases h) link
+      | broadcast => exact ⟨rfl, fun group => link fun _ => group⟩
     · left
       exact fun h => accepted ⟨h.1, h.2.1⟩
   · left
@@ -5468,7 +5478,7 @@ end HostAcceptance
 /-- RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that
 is not destined for the host" or whose source is invalid. Nothing is kept,
 queued or reported. -/
-theorem receive4_unaddressed {cfg : Config} {s after : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_unaddressed {cfg : Config} {s after : Machine} {p : List UInt8} {b : LinkCast}
     (received : Receive4 cfg s p b after) (bad : ¬ Addressed4 cfg p b) : after = s := by
   cases received <;> first | rfl | contradiction
 
@@ -5694,7 +5704,7 @@ def lastPacket : List UInt8 :=
   FictionetSpec.Ip.withChecksum
     (((((header.set 9 6).set 1 0xAB).set 3 21).set 6 0).set 7 1) 10 ++ [42]
 
-def firstZero : Zero := zero4of RfcExamples.config firstPacket false
+def firstZero : Zero := zero4of RfcExamples.config firstPacket .unicast
 def firstHeld : Reassembly :=
   accumulate 0 none (piece4 firstPacket) (some firstZero)
 def holding : Machine := RfcExamples.start.put (key4 firstPacket) (some firstHeld)
@@ -5703,8 +5713,8 @@ def combined : Reassembly :=
 def output : List UInt8 := List.replicate 9 42
 
 theorem first_held : Transition RfcExamples.config RfcExamples.start
-    (.packet4 firstPacket false) holding := by
-  apply Transition.packet4 RfcExamples.start holding holding firstPacket false
+    (.packet4 firstPacket .unicast) holding := by
+  apply Transition.packet4 RfcExamples.start holding holding firstPacket .unicast
   · apply Receive4.keep _ _ _ (piece4 firstPacket)
     · unfold WellFormed4 ChecksumVerifies; decide +kernel
     · unfold Addressed4; decide +kernel
@@ -5716,7 +5726,7 @@ theorem first_held : Transition RfcExamples.config RfcExamples.start
     · intro n z finished
       have last :
           (accumulate RfcExamples.start.now (RfcExamples.start.lookup (key4 firstPacket))
-            (piece4 firstPacket) (zeroIf4 RfcExamples.config firstPacket false (piece4 firstPacket))).last =
+            (piece4 firstPacket) (zeroIf4 RfcExamples.config firstPacket .unicast (piece4 firstPacket))).last =
             none := by decide +kernel
       have impossible := finished.1
       rw [last] at impossible
@@ -5757,11 +5767,11 @@ def received : Machine :=
 
 /-- A complete two-input reassembly path preserves the later CE mark in the
 datagram handed to transport. Neither input is an error or a resource drop. -/
-theorem last_delivered : Transition RfcExamples.config holding (.packet4 lastPacket false) received := by
+theorem last_delivered : Transition RfcExamples.config holding (.packet4 lastPacket .unicast) received := by
   have accumulated : accumulate holding.now (holding.lookup (key4 lastPacket))
-      (piece4 lastPacket) (zeroIf4 RfcExamples.config lastPacket false (piece4 lastPacket)) =
+      (piece4 lastPacket) (zeroIf4 RfcExamples.config lastPacket .unicast (piece4 lastPacket)) =
       combined := rfl
-  apply Transition.packet4 holding received received lastPacket false
+  apply Transition.packet4 holding received received lastPacket .unicast
   · apply Receive4.finish _ _ _ _ (piece4 lastPacket) 9 firstZero output 3
     · unfold WellFormed4 ChecksumVerifies; decide +kernel
     · unfold Addressed4; decide +kernel

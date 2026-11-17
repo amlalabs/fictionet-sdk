@@ -35,7 +35,7 @@ theorem reportCause4_route (cfg : Config) (p : Bytes) (wf : WellFormed4 p)
   exact ⟨.sourceRouteFailed, fun quote => ⟨.destinationUnreachable 5 none quote, rfl,
     routeFailed4_errorFor cfg _ quote wf' (options.trans sound) (route.trans unfinished)⟩⟩
 
-theorem reportCause4_unknown (cfg : Config) (p : Bytes) (b : Bool)
+theorem reportCause4_unknown (cfg : Config) (p : Bytes) (b : LinkCast)
     (wf : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
     (initial : v4FragmentOffset p = 0) (other : v4Protocol p ≠ 1)
     (unknown : cfg.upper4 (v4Protocol p) = false) :
@@ -43,7 +43,7 @@ theorem reportCause4_unknown (cfg : Config) (p : Bytes) (b : Bool)
   ⟨.protocolUnreachable, fun quote => ⟨.destinationUnreachable 2 none quote, rfl,
     unreachable4_errorFor cfg p quote b wf addressed clean initial other unknown⟩⟩
 
-theorem reportCause4_port (cfg : Config) (p : Bytes) (b : Bool)
+theorem reportCause4_port (cfg : Config) (p : Bytes) (b : LinkCast)
     (wf : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
     (initial : v4FragmentOffset p = 0) (known : cfg.upper4 (v4Protocol p) = true) :
     ReportCause4 cfg ⟨false, 3, 3, 0, datagram4 p⟩ :=
@@ -78,9 +78,9 @@ theorem protocol_reassembled4 (p : Bytes) (wf : WellFormed4 p) (n code : Nat) :
   simpa [v4Protocol, reassembledEcn4, reassembled4, Reassembly4.byteAt_set] using
     protocol_header4 p wf
 
-theorem addressed_same_key4 (cfg : Config) (p first : Bytes) (b : Bool)
+theorem addressed_same_key4 (cfg : Config) (p first : Bytes) (b : LinkCast)
     (addressed : Addressed4 cfg p b) (key : key4 first = key4 p) :
-    Addressed4 cfg first false := by
+    Addressed4 cfg first .unicast := by
   obtain ⟨source, destination, _, _⟩ := Key.v4.inj key
   exact ⟨by rw [destination]; exact addressed.1,
     by rw [source]; exact addressed.2.1, fun impossible => by cases impossible⟩
@@ -100,7 +100,7 @@ theorem reports4_dispatch {cfg : Config} {s after : Machine} {header payload inv
 source route, or Protocol Unreachable for the actual addressed packet. On
 completion the invoking header is the saved received fragment zero. -/
 theorem reports4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machine}
-    {p : Bytes} {b : Bool} (step : Receive4 cfg s p b after)
+    {p : Bytes} {b : LinkCast} (step : Receive4 cfg s p b after)
     (hist : Key → List (Nat × Bytes)) (held : Reassembly4.Inv s hist) (fresh : Fresh cfg s)
     (old : Reports4 cfg s) : Reports4 cfg after := by
   cases step with
@@ -164,7 +164,7 @@ theorem deliveries4_dispatch {cfg : Config} {s after : Machine} {header payload 
   | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
 
 theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machine}
-    {p : Bytes} {b : Bool} (step : Receive4 cfg s p b after)
+    {p : Bytes} {b : LinkCast} (step : Receive4 cfg s p b after)
     (hist : Key → List (Nat × Bytes)) (held : Reassembly4.Inv s hist) (fresh : Fresh cfg s)
     (old : Deliveries4 cfg s) : Deliveries4 cfg after := by
   cases step with
@@ -341,7 +341,7 @@ theorem dispatch6_outgoing {cfg p limit protocol position fragmented linkGroup} 
     after.icmpTransmitted = s.icmpTransmitted := by
   cases step <;> rfl
 
-theorem receive4_outgoing {cfg : Config} {s after : Machine} {p : Bytes} {b : Bool}
+theorem receive4_outgoing {cfg : Config} {s after : Machine} {p : Bytes} {b : LinkCast}
     (step : Receive4 cfg s p b after) : after.icmpTransmitted = s.icmpTransmitted := by
   cases step with
   | whole =>

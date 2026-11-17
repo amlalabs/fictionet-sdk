@@ -349,10 +349,7 @@ theorem receiveRa_out (s : State) (ip : IpFields) (m : NdMessage) (hop : Option 
     rw [parametersNeighbors, parametersConfig]
     exact queues
   let learned := match sourceMac m c with
-    | some mac =>
-      if (neighbor parameters ip.src).isSome ||
-          parameters.routers.any (fun r => r.address == ip.src)
-      then learn parameters ip.src mac (some true) else parameters
+    | some mac => learn parameters ip.src mac (some true)
     | none => match neighbor parameters ip.src with
       | some n => putNeighbor parameters { n with isRouter := true }
       | none => parameters
@@ -361,12 +358,9 @@ theorem receiveRa_out (s : State) (ip : IpFields) (m : NdMessage) (hop : Option 
     dsimp only [learned]
     split
     · rename_i mac supplied
-      split
-      · have bound := learn_out parameters ip.src mac (some true) parametersQueues
-        rw [parametersOut, parametersConfig] at bound
-        exact bound
-      · rw [parametersOut]
-        omega
+      have bound := learn_out parameters ip.src mac (some true) parametersQueues
+      rw [parametersOut, parametersConfig] at bound
+      exact bound
     · split
       · simp only [putNeighbor_out, parametersOut]
         omega

@@ -35,6 +35,7 @@ outside this wire specification, as described under Scope below.
 | RFC 4861 4.1 to 4.5 | Send reserved fields zero; receive without interpreting them | `Nd.fixedReservedZero`, `Nd.bodyOf`, `Nd.commonBroken` |
 | RFC 4861 4.1 to 4.5 | Unknown options never prevent continued processing | `Nd.interpret`, `Nd.usedOptions`, `Nd.Receives` |
 | RFC 4861 4.1 | Unspecified-source RS omits the source link address option | `Nd.Encodes`, `Nd.commonBroken` |
+| RFC 4861 4.1, 6.3.7 | A host sends Router Solicitations to the all-routers multicast address | `Nd.Encodes` |
 | RFC 4861 4.2 | RA source is the assigned link-local address | `Nd.Encodes`, `Nd.commonBroken` |
 | RFC 4861 4.3 | NS target is not multicast; unspecified source omits SLLA; multicast resolution includes SLLA | `Nd.Encodes`, `Nd.commonBroken` |
 | RFC 4861 4.4 | NA target is not multicast; multicast or unsolicited NA clears Solicited | `Nd.Encodes`, `Nd.commonBroken` |
@@ -51,8 +52,8 @@ outside this wire specification, as described under Scope below.
 | RFC 4861 6.1.1 | Hosts discard RS; routers discard RS failing hop limit, checksum, code, minimum length, nonzero option lengths or unspecified-source SLLA exclusion | `Nd.broken`, `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
 | RFC 4861 6.1.2 | Discard RA failing link-local source, hop limit, checksum, code, minimum length or nonzero option lengths | `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
 | RFC 4861 6.1.1, 6.1.2 | Ignore reserved, unknown and unused defined options while processing the message | `Nd.bodyOf`, `Nd.interpret`, `Nd.usedOptions`, `Nd.Receives` |
-| RFC 4861 6.2.1 | Advertisements default disabled; MaxRtrAdvInterval ranges from 4 to 1800 seconds | `Nd.Sender.advertisements`, `Nd.Encodes` |
-| RFC 4861 6.2.1 | RA ReachableTime is at most 3600000 milliseconds; RouterLifetime is zero or MaxRtrAdvInterval through 9000 seconds | `Nd.Encodes` |
+| RFC 4861 6.2.1 | Advertisements default disabled; MaxRtrAdvInterval ranges from 4 to 65535 seconds (RFC 8319 4) | `Nd.Sender.advertisements`, `Nd.Encodes` |
+| RFC 4861 6.2.1 | RA ReachableTime is at most 3600000 milliseconds; RouterLifetime is zero or MaxRtrAdvInterval through 65535 seconds (RFC 8319 4) | `Nd.Encodes` |
 | RFC 4861 6.2.1 | Advertised preferred prefix lifetime does not exceed valid lifetime | `Nd.optionSenderOk` |
 | RFC 4861 6.2.2, 6.2.4, 6.2.5 | Only advertising interfaces send RA; hosts cannot, except final/former-router advertisements with lifetime zero | `Nd.AdvertisementState`, `Nd.Encodes` |
 | RFC 4861 7.1.1 | Discard NS failing hop limit, checksum, code, minimum length, target, option lengths or unspecified-source destination/SLLA checks | `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
@@ -99,6 +100,8 @@ Sources:
   link-local prefix rule of section 6.3.4, which say which messages are
   valid, which options a receiver acts on and what a sender must put in the
   fields.
+* RFC 8319 section 4 (raises the section 4.2 Router Lifetime and section
+  6.2.1 MaxRtrAdvInterval and AdvDefaultLifetime ceilings to 65535 seconds).
 * RFC 4443 section 2.3 and RFC 8200 section 8.1 (the ICMPv6 checksum and
   pseudo-header), RFC 4291 sections 2.4, 2.5.2, 2.5.6 and 2.7.1 (the address
   kinds the ND checks name), RFC 8200 section 5 (the 1280-octet minimum MTU
@@ -1586,7 +1589,8 @@ structure Sender where
   it). At most 1500 on Ethernet (RFC 2464 section 2). -/
   linkMtu : Nat
   /-- MaxRtrAdvInterval in seconds (6.2.1), used by the Router Lifetime
-  limit. `Encodes` requires the 6.2.1 range of 4 to 1800 for any RA. -/
+  limit. `Encodes` requires the 6.2.1 range of 4 to 65535 (RFC 8319
+  section 4) for any RA. -/
   maxRtrAdvInterval : Nat
   /-- Addresses for which Duplicate Address Detection is in progress on the
   sending interface ([ADDRCONF], RFC 4862): the only case in which an NS may
@@ -1735,6 +1739,9 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- SLLA "MUST NOT be included if the Source Address is the
       -- unspecified address" (4.1).
       ∧ (isUnspecified ip.src → has optSourceLinkAddr = false)
+      -- Destination: "A host sends Router Solicitations to the all-routers
+      -- multicast address" (6.3.7), the "typically" of 4.1.
+      ∧ ip.dst = allRouters
     | .ra _ _ _ lifetime reachable _ =>
       -- Only advertising interfaces send RAs (6.2.2). Hosts do not send
       -- them (6.2.4), except a former router whose forwarding was disabled
@@ -1747,11 +1754,13 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- (4.2).
       ∧ isLinkLocal ip.src ∧ s.assigned ip.src
       -- MaxRtrAdvInterval "MUST be no less than 4 seconds and no greater
-      -- than 1800 seconds" (6.2.1).
-      ∧ 4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 1800
+      -- than 1800 seconds" (6.2.1), with RFC 8319 section 4: "change 1800
+      -- to 65535 seconds".
+      ∧ 4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 65535
       -- AdvDefaultLifetime "MUST be either zero or between
-      -- MaxRtrAdvInterval and 9000 seconds" (6.2.1).
-      ∧ (lifetime = 0 ∨ (s.maxRtrAdvInterval ≤ lifetime ∧ lifetime ≤ 9000))
+      -- MaxRtrAdvInterval and 9000 seconds" (6.2.1), with RFC 8319
+      -- section 4: "change 9000 to 65535 seconds".
+      ∧ (lifetime = 0 ∨ (s.maxRtrAdvInterval ≤ lifetime ∧ lifetime ≤ 65535))
       -- AdvReachableTime "MUST be no greater than 3,600,000" (6.2.1).
       ∧ (∀ r, reachable = some r → r ≤ 3600000)
       -- AdvLinkMTU zero means no MTU option is sent (6.2.3). An unused
@@ -2158,6 +2167,104 @@ example : Nd.Error.solicitedToMulticast ∈
 example : Nd.Error.notFirstHop ∈ Nd.broken host .redirect rsIp redirectWire := by decide +kernel
 example : Nd.Error.tooShort ∈
     Nd.commonBroken .neighborAdvertisement rsIp [136, 0, 0, 0] := by decide +kernel
+
+
+/-- A host with no assigned address, sending from the unspecified address
+(RFC 4861 section 4.1). -/
+def soliciting : Nd.Sender where
+  role := .host
+  assigned := fun _ => False
+  mac := xMac
+  linkMtu := 1500
+  maxRtrAdvInterval := 600
+  dadInProgress := fun _ => False
+  proxied := fun _ => False
+
+theorem soliciting_wellFormed : soliciting.WellFormed :=
+  ⟨by decide, by decide, by decide, fun _ h => by simp [soliciting] at h,
+    fun _ h => by simp [soliciting] at h⟩
+
+/-- RFC 4861 sections 4.1 and 6.3.7: the solicitation to all-routers is one
+the host may send. -/
+example : Nd.Encodes soliciting .none .rs [] rsIp rsWire := by
+  refine ⟨soliciting_wellFormed, by decide, by decide, by decide, by decide, by decide, ?_,
+    by decide +kernel, by simp, rfl, by decide, ?_⟩
+  · intro i h4 h8
+    obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+    all_goals rfl
+  · exact ⟨Or.inr ⟨by decide, by simp [soliciting]⟩, fun _ => rfl, rfl⟩
+
+/-- RFC 4861 section 6.3.7: "A host sends Router Solicitations to the
+all-routers multicast address." No sender may address one to all-nodes,
+whatever its octets. -/
+theorem rs_not_allNodes (s : Nd.Sender) (cause : Nd.Cause) (opts : List Nd.RawOption)
+    (ip : Nd.IpFields) (icmp : Bytes) (dst : ip.dst = Nd.allNodes) :
+    ¬ Nd.Encodes s cause .rs opts ip icmp := by
+  intro h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, dest⟩ := h
+  rw [dst] at dest
+  exact absurd dest (by decide)
+
+/-- A router's link-local address. -/
+def routerLl : Nd.Ip6 := #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+/-- A router advertising from `routerLl`, with MaxRtrAdvInterval `interval`. -/
+def advertiser (interval : Nat) : Nd.Sender where
+  role := .router
+  assigned := fun a => a = routerLl
+  mac := yMac
+  linkMtu := 1500
+  maxRtrAdvInterval := interval
+  dadInProgress := fun _ => False
+  proxied := fun _ => False
+  advertisements := .advertisingRouter
+
+theorem advertiser_wellFormed (interval : Nat) : (advertiser interval).WellFormed := by
+  refine ⟨by simp [advertiser, Nd.minLinkMtu], by simp [advertiser, Nd.maxEthernetMtu],
+    by show Eth.isGroup yMac = false; decide, fun a h => ?_, fun _ h => by simp [advertiser] at h⟩
+  simp only [advertiser, or_false] at h
+  subst h
+  decide
+
+def raIp : Nd.IpFields := ⟨routerLl, Nd.allNodes, 255, [], 0, none⟩
+/-- Router Lifetime 12000 seconds (0x2EE0), checksum 0x0D4F. -/
+def raLong : Bytes := [134, 0, 0x0D, 0x4F, 64, 0, 0x2E, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0]
+/-- Router Lifetime 65535 seconds, checksum 0x3C2F. -/
+def raLongest : Bytes := [134, 0, 0x3C, 0x2F, 64, 0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0]
+
+set_option maxRecDepth 8192 in
+/-- RFC 8319 section 4: a 4000-second MaxRtrAdvInterval with a 12000-second
+Router Lifetime, both above RFC 4861's old ceilings, is a valid
+advertisement. -/
+example : Nd.Encodes (advertiser 4000) .none (.ra (some 64) false false 12000 none none) []
+    raIp raLong := by
+  refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
+    by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
+    by decide, ?_⟩
+  exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, Or.inr ⟨by decide, by decide⟩,
+    by simp, by simp, rfl⟩
+
+set_option maxRecDepth 8192 in
+/-- RFC 8319 section 4: 65535 seconds is allowed for both. -/
+example : Nd.Encodes (advertiser 65535) .none (.ra (some 64) false false 65535 none none) []
+    raIp raLongest := by
+  refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
+    by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
+    by decide, ?_⟩
+  exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, Or.inr ⟨by decide, by decide⟩,
+    by simp, by simp, rfl⟩
+
+/-- RFC 8319 section 4: no advertisement has a MaxRtrAdvInterval or a
+nonzero Router Lifetime above 65535 seconds. -/
+theorem ra_ceilings {s : Nd.Sender} {cause : Nd.Cause} {hop : Option Nat}
+    {managed other : Bool} {lifetime : Nat} {reachable retrans : Option Nat}
+    {opts : List Nd.RawOption} {ip : Nd.IpFields} {icmp : Bytes}
+    (h : Nd.Encodes s cause (.ra hop managed other lifetime reachable retrans) opts ip icmp) :
+    4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 65535 ∧ lifetime ≤ 65535 := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, life, -⟩ := h
+  exact ⟨low, high, by omega⟩
+
+example : ¬ Nd.Encodes (advertiser 65536) .none (.ra (some 64) false false 65535 none none) []
+    raIp raLongest := fun h => absurd (ra_ceilings h).2.1 (by decide)
 
 end Examples
 

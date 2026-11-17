@@ -667,6 +667,32 @@ theorem dad_transmitted (layer : Ipv6Layer) :
   exact ⟨wire, hw, (engine_obligations layer).transmitSound Examples.config dadState .none _
     wire hr hw⟩
 
+/-! ### Neighbor Discovery: the Router Solicitation's destination
+
+While its only address is tentative, the host solicits from the unspecified
+address, without a source link-layer address option (RFC 4861 sections
+4.1 and 6.3.7). `serviceRs_allRouters` shows every solicitation goes to
+all-routers; these are the octets the protocol lets the host send there,
+and no solicitation to all-nodes is allowed. -/
+
+def rsIp : IpFields := ⟨unspecified, Link.Nd.allRouters, 255, [], 0, none⟩
+
+/-- The solicitation's ICMPv6 octets, checksum 0x7BB8 included. -/
+def rsIcmp : Bytes := [133, 0, 0x7B, 0xB8, 0, 0, 0, 0]
+
+theorem rsIcmp_encodes : Link.Nd.Encodes (senderOf dadState) .none .rs [] rsIp rsIcmp := by
+  refine ⟨dad_sender, by decide, by decide, by decide, by decide, by decide, ?_,
+    by decide +kernel, by simp, rfl, by decide, ?_⟩
+  · intro i h4 h8
+    obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+    all_goals rfl
+  · refine ⟨Or.inr ⟨by decide, ?_⟩, fun _ => rfl, rfl⟩
+    simp [senderOf, none_assigned dadState_addresses.2.1]
+
+theorem rs_allNodes_refused (opts : List Link.Nd.RawOption) (icmp : Bytes) :
+    ¬ Link.Nd.Encodes (senderOf dadState) .none .rs opts { rsIp with dst := Link.Nd.allNodes } icmp :=
+  Link.Examples.rs_not_allNodes _ _ _ _ _ rfl
+
 /-! ### The codec on the same frames -/
 
 set_option maxRecDepth 8192 in
