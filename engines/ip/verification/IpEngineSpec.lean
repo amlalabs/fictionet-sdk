@@ -172,7 +172,9 @@ A MUST or MUST NOT is a premise or fixed result. SHOULD requirements are
 required. MAY behavior and unspecified choices have permitted alternatives.
 Time is milliseconds, moved only by tick. Packet admission consumes and drops
 input when no ordinary result fits the storage budget. Upper requests can
-return busy without consuming the request. An admitted ordinary input drains
+return busy without consuming the request. A tick is never refused: when its
+ordinary result does not fit, the clock moves and what is due is released
+with no output (`Transition.tickFull`). An admitted ordinary input drains
 all resulting internal ICMP work before it completes.
 ICMPv6 error suppression and the configurable rate limit take precedence over
 all requirements to originate errors (RFC 4443 section 2.4). IPv4 error
@@ -396,6 +398,17 @@ structure Config.Valid (cfg : Config) : Prop where
   solicitedNodes6 : ∀ a, cfg.own6 a = true → a.length = 16 →
     cfg.groups6 ([255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ a.drop 13) = true
 
+namespace Interface
+
+/-- The protocol's IPv6 recognition profile is the engine's configured
+option and upper-layer services, including their first-header sizes. -/
+def protocolConfig6 (cfg : Config) : FictionetSpec.Ip.Ipv6Config :=
+  { recognizesOption := cfg.knownOption6
+    recognizesUpper := cfg.upper6
+    upperHeaderLen := cfg.upperHeader }
+
+end Interface
+
 /-! ## IPv4 addresses (RFC 1122 3.2.1.3) -/
 
 def multicast4 (a : List UInt8) : Bool := byteAt a 0 / 16 == 14
@@ -539,15 +552,18 @@ def options4 (p : List UInt8) : List (List UInt8) :=
 Record Route (137). -/
 def sourceRoute (o : List UInt8) : Bool := byteAt o 0 == 131 || byteAt o 0 == 137
 
-/-- RFC 791 3.1: "If the pointer is greater than the length, the source route
-is empty (and the recorded route full)". RFC 1122 3.2.1.8(c): only a
-"completed source route (i.e., the pointer points beyond the last field)" has
-reached its final destination. A pointer at or below the length leaves the
-route incomplete. -/
-def openRoute (o : List UInt8) : Bool := sourceRoute o && decide (byteAt o 2 ≤ byteAt o 1)
-
-/-- The datagram carries a source route that is not complete. -/
-def routeOpen4 (p : List UInt8) : Bool := (options4 p).any openRoute
+/-- The datagram carries a source route that is not complete. RFC 791 3.1:
+"If the pointer is greater than the length, the source route is empty (and the
+recorded route full)". RFC 1122 3.2.1.8(c): only a "completed source route
+(i.e., the pointer points beyond the last field)" has reached its final
+destination. The test is the protocol spec's
+(`FictionetSpec.Ip.Ipv4Option.incompleteRoute`) on the options as the
+protocol spec interprets them, so the two cannot differ. -/
+def routeOpen4 (p : List UInt8) : Bool :=
+  match FictionetSpec.Ip.interpretAll
+      (FictionetSpec.Ip.frameIpv4Options 20 ((header4 p).drop 20)).items with
+  | .ok opts => opts.any (fun o => o.2.incompleteRoute)
+  | .error _ => false
 
 /-- The options of a received datagram leave nothing for the IP layer to
 report: their structure is sound (RFC 1122 3.2.2.5) and no source route is
@@ -568,12 +584,10 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
     else jumboFieldFrom p fuel (position + 2 + byteAt p (position + 1)) finish
 
 def jumboField6 (p : List UInt8) : Option Nat :=
-  if byteAt p 6 = 0 ∧ 48 + 8 * byteAt p 41 ≤ p.length then
-    jumboFieldFrom p (6 + 8 * byteAt p 41) 42 (48 + 8 * byteAt p 41)
-  else none
+  (FictionetSpec.Ip.v6JumboField p).map Prod.snd
 
 def payloadLength6 (p : List UInt8) : Nat :=
-  if v6PayloadLength p = 0 then (jumboField6 p).getD 0 else v6PayloadLength p
+  FictionetSpec.Ip.v6PacketPayloadLength p
 def source6 (p : List UInt8) : List UInt8 := slice p 8 16
 def destination6 (p : List UInt8) : List UInt8 := slice p 24 16
 def multicast6 (a : List UInt8) : Bool := byteAt a 0 == 255
@@ -698,7 +712,10 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
       else if nh = 0 ∧ first = false then .problem 1 field false
       else if nh = 44 then
         if payloadLength6 p > 65535 then .problem 0 position false
-        else if limit < position + 8 then .truncated else .fragment position field
+        else if limit < position + 8 then .truncated
+        else if be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0 then
+          .problem 1 position false
+        else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)
         let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone
@@ -1052,12 +1069,18 @@ def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
   | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 
-/-- RFC 4443 2.4(e): no error about an ICMPv6 error or a Redirect (e.1, e.2), a
-packet to a multicast address or sent as link-layer multicast or broadcast
-(e.3-e.5), except Parameter Problem code 2 for option action 10, or a packet whose
-source does not identify a single node (e.6). -/
+/-- With a zero base length and no Jumbo field, there is no declared payload
+bound. Preserve the received packet while diagnosing its Hop-by-Hop header
+(RFC 2675 section 3), including the offending option and any ICMP error that
+forbids a response (RFC 4443 sections 2.4(c), 2.4(e) and 3.4). -/
+def errorLimit6 (p : List UInt8) (limit : Nat) : Nat :=
+  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none then p.length else limit
+
+/-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
+destination or link-group packet except the specified exceptions, or a source
+that does not identify a single node. -/
 def mayReport6 (cfg : Config) (p : List UInt8) (limit : Nat) (linkMulticast exempt : Bool) : Bool :=
-  !icmpErrorPacket cfg p limit &&
+  !icmpErrorPacket cfg p (errorLimit6 p limit) &&
   (exempt || (!multicast6 (destination6 p) && !linkMulticast)) &&
   !unspecified6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
 
@@ -1076,7 +1099,8 @@ def routeFailed4 (d : List UInt8) : Report :=
   { ipv6 := false, kind := 3, code := 5, pointer := 0, invoking := d }
 
 def problem6 (p : List UInt8) (limit code pointer : Nat) : Report :=
-  { ipv6 := true, kind := 4, code := code, pointer := pointer, invoking := p.take limit }
+  { ipv6 := true, kind := 4, code := code, pointer := pointer,
+    invoking := p.take (errorLimit6 p limit) }
 
 /-- RFC 1122 3.3.2 (ICMP Time Exceeded) and RFC 8200 4.5 ("ICMP Time Exceeded --
 Fragment Reassembly Time Exceeded"): type 11 / type 3, code 1. -/
@@ -1732,15 +1756,8 @@ def firstHeaderEnd (cfg : Config) (p : List UInt8) (limit : Nat) : Nat → Nat �
       else if nh = 51 ∧ (size < 12 ∨ size % 8 ≠ 0) then none
       else firstHeaderEnd cfg p limit fuel (byteAt p position) (position + size)
     else
-      let size := if nh = 6 then max 20 (4 * (byteAt p (position + 12) / 16))
-        else if nh = 17 ∨ nh = 50 then 8
-        else if nh = 58 then
-          if byteAt p position = 1 ∨ byteAt p position = 2 ∨ byteAt p position = 3 ∨
-              byteAt p position = 4 ∨ byteAt p position = 128 ∨ byteAt p position = 129 then 8
-          else max 4 (cfg.upperHeader 58)
-        else if nh = 4 then max 20 (4 * (byteAt p position % 16))
-        else if nh = 41 then 40
-        else max 1 (cfg.upperHeader nh)
+      let size := FictionetSpec.Ip.upperHeaderSize (Interface.protocolConfig6 cfg) nh
+        (slice p position (limit - position))
       if position + size ≤ limit then some (position + size) else none
 
 def headersIncluded (cfg : Config) (p : List UInt8) (limit position : Nat) : Bool :=
@@ -1774,7 +1791,8 @@ def rebuildEcn6 (z : Zero) (out : List UInt8) (code : Nat) : List UInt8 :=
 passed, and the fragment is not a whole packet. -/
 def Queueable (cfg : Config) (p : List UInt8) (limit position : Nat) : Prop :=
   Aligned (piece6 p limit position) ∧
-  position - 40 + (piece6 p limit position).finish ≤ 65535 ∧
+  (if fragOffset p position = 0 then position - 40 else 0) +
+    (piece6 p limit position).finish ≤ 65535 ∧
   (fragOffset p position = 0 → headersIncluded cfg p limit position = true) ∧
   ¬ (fragOffset p position = 0 ∧ fragMore p position = false)
 
@@ -1826,7 +1844,8 @@ inductive Receive6 (cfg : Config) :
   | tooLong (s p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (aligned : Aligned (piece6 p limit fp))
-      (long : 65535 < fp - 40 + (piece6 p limit fp).finish) :
+      (long : 65535 < (if fragOffset p fp = 0 then fp - 40 else 0) +
+        (piece6 p limit fp).finish) :
       Receive6 cfg s p limit nh position field first lm fragmented
         ((s.report (mayReport6 cfg p limit lm false) (problem6 p limit 0 (fp + 2))).drop .size (p.take limit))
   /-- "If the first fragment does not include all headers through an Upper-Layer
@@ -1835,7 +1854,8 @@ inductive Receive6 (cfg : Config) :
   | headless (s p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (aligned : Aligned (piece6 p limit fp))
-      (short : fp - 40 + (piece6 p limit fp).finish ≤ 65535)
+      (short : (if fragOffset p fp = 0 then fp - 40 else 0) +
+        (piece6 p limit fp).finish ≤ 65535)
       (initial : fragOffset p fp = 0) (more : fragMore p fp = true)
       (missing : headersIncluded cfg p limit fp = false) :
       Receive6 cfg s p limit nh position field first lm fragmented
@@ -1843,13 +1863,14 @@ inductive Receive6 (cfg : Config) :
   /-- "If the fragment is a whole datagram (that is, both the Fragment Offset
   field and the M flag are zero), then it does not need any further reassembly
   and should be processed as a fully reassembled packet ... Any other fragments
-  that match this packet ... should be processed independently." -/
+  that match this packet ... should be processed independently." Keep the
+  received octets and advance past the Fragment header: ICMPv6 quotations and
+  Parameter Problem pointers still refer to the invoking packet (RFC 4443
+  sections 2.4(c) and 3.4). -/
   | atomic (s s' p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (whole : fragOffset p fp = 0 ∧ fragMore p fp = false)
-      (rest : Receive6 cfg s
-        (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) (limit - (fp + 8))))
-        (limit - 8) (fragNext p fp) fp f false lm true s') :
+      (rest : Receive6 cfg s p limit (fragNext p fp) (fp + 8) fp false lm true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Larger than EMTU_R: drop the fragment, or give up the packet. -/
   | oversizeDrop (s p limit nh position field first lm fragmented fp f)
@@ -2013,6 +2034,42 @@ def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
              (s.errorCredit + (now - s.now) * cfg.errorRate),
            errorSendCredit := min (cfg.errorBurst * 1000)
              (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
+
+/-- The clock moves to `now` and nothing is produced. Everything `Machine.tick`
+releases is released: reassemblies whose deadline has come, Identifications
+and sent packets whose lifetime is over; the error buckets are refilled. No
+Path MTU aging notice and no Time Exceeded report is queued. -/
+def Machine.expire (cfg : Config) (s : Machine) (now : Nat) : Machine :=
+  { s with now := now,
+           recent := s.recent.filter (fun e => decide (now < e.2)),
+           sent := s.sent.filter (fun p => decide (now < p.expires)),
+           slots := s.slots.filter (fun e => !due cfg now e),
+           errorCredit := min (cfg.errorBurst * 1000)
+             (s.errorCredit + (now - s.now) * cfg.errorRate),
+           errorSendCredit := min (cfg.errorBurst * 1000)
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
+
+theorem storageList_filter {α : Type} (size : α → Nat) (keep : α → Bool) (xs : List α) :
+    storageList size (xs.filter keep) ≤ storageList size xs := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons x rest ih =>
+      simp only [storageList, List.filter_cons, List.map_cons, List.sum_cons] at ih ⊢
+      split
+      · simp only [List.map_cons, List.sum_cons]; omega
+      · omega
+
+/-- Moving the clock without output never needs storage. -/
+theorem expire_storage (cfg : Config) (s : Machine) (now : Nat) :
+    (s.expire cfg now).storage ≤ s.storage := by
+  have slots := storageList_filter (fun e : Key × Reassembly => e.1.storage + e.2.storage)
+    (fun e => !due cfg now e) s.slots
+  have recent := storageList_filter (fun e : Key × Nat => e.1.storage)
+    (fun e => decide (now < e.2)) s.recent
+  have sent := storageList_filter (fun p : SentPacket => p.bytes.length)
+    (fun p => decide (now < p.expires)) s.sent
+  simp only [Machine.storage, Machine.expire]
+  omega
 
 /-! ## Sending -/
 
@@ -2276,6 +2333,30 @@ def SourceChoice (cfg : Config) (ipv6 : Bool) : Option (List UInt8) → Prop
   | some a => Assignable cfg ipv6 a
   | none => ∀ a, ¬ Assignable cfg ipv6 a
 
+/-- RFC 1122 3.2.1.8(e): record the originating host's timestamp when the
+requested option has an empty first slot. Already stamped reflected options
+are sent as they stand. -/
+def originOptions4 (s : Machine) (req : Send) : List UInt8 :=
+  stampArea s.now (some req.source) true req.options.length req.options
+
+/-- The option area actually emitted, including the padding required by IHL. -/
+def wireOptions4 (s : Machine) (req : Send) : List UInt8 :=
+  originOptions4 s req ++ List.replicate (4 * ((req.options.length + 3) / 4) - req.options.length) 0
+
+/-- RFC 791 3.1: originate structurally valid options, with the assigned
+Security levels and at most one instance of each unique option. Timestamp
+overflow is checked in sender mode, because a full received option is still
+valid to reflect (RFC 1122 3.2.1.8(e)). -/
+def SendOptions4 (s : Machine) (req : Send) : Prop :=
+  (wireOptions4 s req).length = 4 * ((req.options.length + 3) / 4) ∧
+  (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError (wireOptions4 s req) e true) ∧
+  ∀ o ∈ (FictionetSpec.Ip.frameIpv4Options 20 (wireOptions4 s req)).items.map
+      (fun item => FictionetSpec.Ip.decodeIpv4Option item.2),
+    match o with
+    | .security level _ _ _ => FictionetSpec.Ip.Ipv4SecurityLevel level
+    | .other 130 _ => False
+    | _ => True
+
 /-- RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
 MUST be one of its own IP addresses (but not a broadcast or multicast
 address)". While it learns its address (DHCP, for one) the source may be
@@ -2296,8 +2377,7 @@ def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   (req.protocol = 1 → icmpError4 (byteAt req.payload 0) = false) ∧
   thisNetwork4 req.destination = false ∧ loopback4 req.destination = false ∧
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
-  req.options.length ≤ 40 ∧ optionFault 40 req.options 20 = none ∧
-  ((optionList 40 req.options).filter sourceRoute).length ≤ 1 ∧
+  req.options.length ≤ 40 ∧ SendOptions4 s req ∧
   ((optionList 40 req.options).any (fun o => byteAt o 0 == 137) = true →
     connected4 cfg req.source req.destination = true) ∧
   (optionList 40 req.options).all (fun o => byteAt o 0 != 136) = true ∧
@@ -2334,25 +2414,15 @@ def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   Routable cfg s true req.source req.destination req.tos ∧
   scopeZero6 req.destination = false
 
-/-- The options an IPv4 datagram this host originates carries: the requested
-ones, with this host's timestamp recorded in every Timestamp option in which
-nothing is recorded yet (pointer 5). RFC 1122 3.2.1.8(e): "The originating
-host MUST record a timestamp in a Timestamp option whose Internet address
-fields are not pre-specified or whose first pre-specified address is the host's
-interface address." `reflectOption4` records with flags 0 and 1, and with flag
-3 only when the address at the pointer, the first pre-specified one, is the
-source. An option already stamped, such as one reflected in an Echo Reply
-(`echoOptions4`), is sent as it stands. -/
-def originOptions4 (s : Machine) (req : Send) : List UInt8 :=
-  stampArea s.now (some req.source) true req.options.length req.options
-
 /-- The IPv4 datagram on the wire (RFC 791 3.1). Version 4; IHL counts the
 options padded with zeros to a 32-bit boundary; TOS, TTL (the request's, else the
 configured one) and Protocol as asked; Total Length is the whole datagram; the
 reserved flag is zero; Don't Fragment as asked (RFC 1122 3.4: SEND carries DF);
 More Fragments and Fragment Offset are zero, since the host does not fragment;
 the header checksum is valid. The Identification is the IP layer's choice within
-`FreshId`. -/
+`FreshId`. A sender computes the checksum with its field zeroed (RFC 791
+3.1). Verification alone also accepts the all-ones representation of zero;
+RFC 1624 section 3 explains why that is not a generated header checksum. -/
 def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   let words := (req.options.length + 3) / 4
   let length := 20 + 4 * words
@@ -2363,7 +2433,9 @@ def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   source4 bytes = req.source ∧ destination4 bytes = req.destination ∧
   slice bytes 20 (length - 20) =
     originOptions4 s req ++ List.replicate (length - 20 - req.options.length) 0 ∧
-  ChecksumVerifies (bytes.take length) ∧ bytes.drop length = req.payload
+  ChecksumVerifies (bytes.take length) ∧
+  bytes.take length = FictionetSpec.Ip.withChecksum (bytes.take length) 10 ∧
+  bytes.drop length = req.payload
 
 /-- Identification, as RFC 6864 (which updates RFC 791 3.2 and RFC 1122
 3.2.1.5) states it. Every datagram this host sends has More Fragments and
@@ -2414,29 +2486,43 @@ way. Neither queue can be consumed through the public receive interface.
 def routeAddresses (o : List UInt8) : List (List UInt8) :=
   (List.range ((o.length - 3) / 4)).map (fun i => slice o (3 + 4 * i) 4)
 
-/-- RFC 1122 3.2.1.8(c): remove a recorded initial source host before
-reversing. The first return gateway becomes the IP destination; the remaining
-gateways followed by the original source form the option with pointer four. -/
+/-- Serialize a return source route after applying the protocol's
+initial-source removal and reversal. The IP destination holds the first
+return gateway; the option holds the remaining gateways and original source. -/
+def returnRouteBytes4 (source : List UInt8) (kind : UInt8)
+    (recorded : List (BitVec 32)) : List UInt8 × List (List UInt8) :=
+  let sourceAddress := BitVec.ofNat 32 (be32 source 0)
+  let gateways := if recorded.head? = some sourceAddress then recorded.drop 1 else recorded
+  match gateways.reverse with
+  | [] => (source, [[kind, 3, 4]])
+  | first :: rest =>
+      let data := (rest ++ [sourceAddress]).flatMap (fun a => natBytes 4 a.toNat)
+      (natBytes 4 first.toNat, [[kind, UInt8.ofNat (3 + data.length), 4] ++ data])
+
+/-- RFC 1122 3.2.1.8(c): derive the return route with the protocol's option
+decoder, rather than interpreting recorded addresses a second time. -/
 def returnRoute4 (c : Control) : List UInt8 × List (List UInt8) :=
   match (options4 c.header).find? sourceRoute with
   | none => (c.source, [])
-  | some o =>
-      let recorded := routeAddresses o
-      let gateways := if recorded.head? = some c.source then recorded.drop 1 else recorded
-      match gateways.reverse with
-      | [] => (c.source, [[UInt8.ofNat (byteAt o 0), 3, 4]])
-      | first :: rest =>
-          let data := (rest ++ [c.source]).flatten
-          (first, [[UInt8.ofNat (byteAt o 0), UInt8.ofNat (3 + data.length), 4] ++ data])
+  | some option =>
+    match FictionetSpec.Ip.decodeIpv4Option
+        (.tlv (byteAt option 0) (byteAt option 1) (option.drop 2)) with
+    | .looseSourceRoute _ route => returnRouteBytes4 c.source 131 route
+    | .strictSourceRoute _ route => returnRouteBytes4 c.source 137 route
+    | _ => (c.source, [])
 
 /-- RFC 1122 3.2.2.6: reflected Record Route and Timestamp options retain
 their entire allocated area. No source route is copied without reversal.
 Record Route is updated here (`reflectOption4`). A Timestamp option already
 holds this host's stamp, added when the request arrived (`stampHeader4` in
-`Dispatch4`, RFC 1122 3.2.1.8(e)), so it is reflected as it stands. -/
+`Dispatch4`, RFC 1122 3.2.1.8(e)), so it is reflected as it stands. A receiver
+may accept duplicate options, but RFC 791 3.1 permits only one Record Route
+and one Timestamp in an originated datagram. Reflect the first of each. -/
 def echoOptions4 (s : Machine) (c : Control) (source : List UInt8) : List UInt8 :=
+  let received := options4 c.header
   ((returnRoute4 c).2 ++
-    ((options4 c.header).filter (fun o => byteAt o 0 == 7 || byteAt o 0 == 68)).map
+    ((received.find? (fun o => byteAt o 0 == 7)).toList ++
+      (received.find? (fun o => byteAt o 0 == 68)).toList).map
       (fun o => if byteAt o 0 = 7 then reflectOption4 s.now source o else o)).flatten
 
 def errorQuote (c : Control) : List UInt8 := c.bytes.drop 8
@@ -2708,7 +2794,8 @@ def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
     (hop : List UInt8) (routes : List Route) : Prop :=
   NextHop cfg s o.ipv6 o.source o.destination o.tos hop routes ∧
   (o.ipv6 = false ∧ (optionList 40 o.options).any (fun p => byteAt p 0 == 137) = true →
-    connected4 cfg o.source o.destination = true)
+    connected4 cfg o.source o.destination = true) ∧
+  (o.ipv6 = false → thisNetwork4 o.destination = false ∧ loopback4 o.destination = false)
 
 def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
   { ipv6 := o.ipv6, source := o.source, destination := o.destination
@@ -2892,6 +2979,19 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   /-- Time never runs backwards. -/
   | tick (s after now) (later : s.now ≤ now) (handled : IcmpDrain cfg (s.tick cfg now) after) :
       Transition cfg s (.tick now) after
+  /-- Time is never refused. When no result of the ordinary tick fits the
+  storage budget, the clock still moves and everything due is released, with
+  no output (`Machine.expire`). Otherwise a full engine could never reach the
+  moment at which its held state expires, and would stay full for good. What
+  is not queued is a Time Exceeded report, which is never guaranteed ("there
+  are still no guarantees that a datagram will be delivered or a control
+  message will be returned", RFC 792; "should be sent", RFC 8200 4.5; RFC 1122
+  3.2.2.3 names "a shortage of reassembly buffers or other resources"), and
+  the Path MTU aging notice, a recommendation (RFC 1191 6.3). -/
+  | tickFull (s now) (later : s.now ≤ now)
+      (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧
+        after.storage ≤ cfg.stateBudget) :
+      Transition cfg s (.tick now) (s.expire cfg now)
   | portUnreachable4 (s after p b d) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
       (context : d ∈ s.delivered ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
       (handled : IcmpDrain cfg
@@ -3611,6 +3711,15 @@ theorem fresh_tick {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s
   simp only [Machine.tick]
   exact ⟨by omega, by omega⟩
 
+theorem fresh_expire {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s)
+    (later : s.now ≤ now) : Fresh cfg (s.expire cfg now) := by
+  intro e he
+  simp only [Machine.expire, List.mem_filter, due, Bool.not_eq_true', decide_eq_false_iff_not] at he
+  obtain ⟨he, hnot⟩ := he
+  have := fresh e he
+  simp only [Machine.expire]
+  exact ⟨by omega, by omega⟩
+
 /-- The clock never runs backwards. -/
 theorem transition_now {cfg : Config} {s s' : Machine} {m : Message}
     (h : Transition cfg s m s') : s.now ≤ s'.now := by
@@ -3624,6 +3733,9 @@ theorem transition_now {cfg : Config} {s s' : Machine} {m : Message}
   | tick =>
       rename_i later handled
       simpa only [(icmpDrain_keeps handled).1, Machine.tick] using later
+  | tickFull =>
+      rename_i later _
+      exact later
   | portUnreachable4 =>
       rename_i handled
       simpa only [(icmpDrain_keeps handled).1, report_now, Machine.forgetDelivery] using Nat.le_refl s.now
@@ -3645,6 +3757,9 @@ theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m 
   | tick =>
       rename_i later handled
       exact fresh_of_keeps valid (fresh_tick fresh later) (icmpDrain_keeps handled)
+  | tickFull =>
+      rename_i later _
+      exact fresh_expire fresh later
   | portUnreachable4 =>
       rename_i p b d validity context handled
       have base : Keeps s ((s.forgetDelivery d).report d.reportable
@@ -3770,6 +3885,9 @@ theorem transition_recent {cfg : Config} {s s' : Machine} {m : Message}
       rw [hn] at live
       rw [icmpDrain_recent handled]
       simp only [Machine.tick, List.mem_filter, decide_eq_true_eq]
+      exact ⟨he, live⟩
+  | tickFull =>
+      simp only [Machine.expire, List.mem_filter, decide_eq_true_eq]
       exact ⟨he, live⟩
   | portUnreachable4 =>
       rename_i handled
@@ -4201,28 +4319,42 @@ that its silent-discard check is exactly the protocol's five IPv4 header
 rules. `optionFault_none_iff` connects option acceptance to the shared protocol
 validator; `shortRecordRoute_not_delivered` rejects the old counterexample.
 Two of the protocol's host contracts follow from `Obligations` by theorems
-below. Host acceptance: `addressed4_destined` and `addressed6_destined` prove
-that what the engine takes as addressed to it meets the protocol's
-`Ipv4DestinedForHost`, `Ipv4SourceInvalid`, `Ipv6DestinedForNode` and
-`Ipv6SourceInvalid`, and `receive4_unaddressed` and `packet6_unaddressed`
-prove that anything else is discarded with no effect. Identification
+below. Host acceptance, in both directions: `addressed4_iff` and
+`addressed6_iff` prove that the engine takes a datagram as addressed to it
+exactly when the protocol's `Ipv4DestinedForHost`, `Ipv4SourceInvalid`,
+`Ipv6DestinedForNode` and `Ipv6SourceInvalid` say so; `routeOpen4_iff` proves
+its incomplete-source-route test is the protocol's
+`Ipv4IncompleteSourceRoute`; `hostDelivery4_accept`, `hostDelivery4_discard`
+and `hostDelivery6` conclude the protocol's `Ipv4HostDelivery` and
+`Ipv6HostDelivery` for what the engine delivers and for what it discards; and
+`receive4_unaddressed` and `packet6_unaddressed` prove a discard has no
+effect. Identification
 uniqueness: `Obligations.identification` proves, for every implementation and
 every sequence of its steps, that a used Identification stays taken for its
 lifetime and cannot be sent again (RFC 6864 4.3; RFC 8200 4.5).
 
-The protocol's contracts for reassembly (`Ipv4ReassemblyContract`,
-`Ipv4TimedReassemblyContract`, `Ipv6ReassemblyContract`), incomplete source
-routes in `Ipv4HostAccepts`, the ICMP responders (`Icmp4AllowedAction`,
-`Icmp6AllowedAction`, `Icmp4ErrorFor`, `EchoReplyFor`, `Icmp6EchoReplyFor`)
-and ICMPv6 rate limiting over a trace (`Icmp6RateLimited`) are not yet joined
-to the engine by a theorem. An implementation meets those RFC rules as
-`Transition` states them.
+The other protocol contracts are joined in their own modules, which import
+this one:
+* `IpRateLimit`: `Icmp6RateLimited` over every trace and for every
+  implementation (`trace_limited`, `Obligations.rate_limited`).
+* `IpReassembly4`: what `Receive4.finish` dispatches is the protocol's
+  `Ipv4Reassembly` of the fragments received, within the timeout
+  (`reassembly_sound`), and a complete aligned set of at most 576 octets is
+  delivered (`delivers_576`).
+* `IpReassembly6`: what `Receive6.finish` continues with is the protocol's
+  `Ipv6Reassembly` of the fragments received (`finish_reassembly`), with the
+  timeout and overlap reports (`timeout_report`, `overlap_report`).
+* `IpIcmpResponder`: received ICMP and ICMPv6 messages get an action
+  `Icmp4AllowedAction` and `Icmp6AllowedAction` allow, and originated errors
+  meet `Icmp4ErrorForbidden`, `Icmp4Quote`, `Icmp6ErrorForbidden`,
+  `Icmp6Quote`, `Icmp6SourceAddress` and `Icmp6NotForCongestion`.
+* `IpSpecDone`: the memory bound and the absence of deadlock.
 
-One difference from the protocol's host contract remains. The engine discards
-a datagram whose source is a Class E address (`validSource4`); the protocol's
-`Ipv4SourceInvalid` does not list Class E. RFC 1122 3.2.1.3 says only that
-Class E addresses are reserved, and 3.2.2 names a Class E source among those
-that do not define a single host.
+Not yet joined: instances of `Ipv4ReassemblyContract`,
+`Ipv4TimedReassemblyContract` and `Ipv6ReassemblyContract` for a function
+defined from the engine; `EchoReplyFor` and `Icmp6EchoReplyFor` on the encoded
+reply; `Icmp4ErrorFor` and `Icmp6ErrorFor`. Each module's header says exactly
+what it leaves open.
 -/
 
 namespace Interface
@@ -4922,6 +5054,10 @@ theorem shortRecordRoute_not_delivered {after : Machine}
   cases taken
   rename_i middle received drained
   cases received <;> try contradiction
+  all_goals try
+    (have sound := ‹optionsFault4 shortRecordRoute = none›
+     rw [fault] at sound
+     cases sound)
   have allowed : mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false = true := by
     decide +kernel
   simpa [Machine.report, Machine.drop, start, allowed] using icmpDrain_errors_received rfl drained
@@ -5019,121 +5155,311 @@ def nodeAddresses (cfg : Config) : FictionetSpec.Ip.Ipv6NodeAddresses where
   ownAnycast a := cfg.anycast6 (natBytes 16 a.toNat) = true
   memberOf a := cfg.groups6 (natBytes 16 a.toNat) = true
 
-/-- RFC 1122 3.2.1.3: a datagram the engine takes as addressed to this host is
-"destined for the host" under the protocol spec's contract and its source is
-not one that contract requires discarding. The one destination the engine
-accepts beyond that contract is the all-zeros broadcast {0, 0}, which RFC 1122
-3.3.6 says hosts SHOULD accept ("substituting 0 for -1"). -/
-theorem addressed4_destined (cfg : Config) (p : List UInt8) (b : Bool)
-    (long : 20 ≤ p.length) (addressed : Addressed4 cfg p b) :
-    (FictionetSpec.Ip.Ipv4DestinedForHost (hostAddresses cfg) true (addr4 (destination4 p)) ∨
-      zero4 (destination4 p) = true) ∧
-    ¬ FictionetSpec.Ip.Ipv4SourceInvalid (hostAddresses cfg) true (addr4 (source4 p)) := by
-  obtain ⟨dest, source, _⟩ := addressed
+section HostAcceptance
+
+open FictionetSpec.Ip (Ipv4DestinedForHost Ipv4SourceInvalid Ipv4HostAccepts Ipv4HostDelivery
+  Ipv4IncompleteSourceRoute ipv4Meaning v4IsLimitedBroadcast v4IsZeroBroadcast v4IsMulticast
+  v4IsLoopback v4IsClassE Ipv6DestinedForNode Ipv6SourceInvalid Ipv6HostDelivery)
+
+theorem own4_iff (cfg : Config) (a : List UInt8) (h : a.length = 4) :
+    (hostAddresses cfg).ownAddress (addr4 a) ↔ cfg.local4 a = true := by
+  show cfg.local4 (natBytes 4 (addr4 a).toNat) = true ↔ _
+  rw [natBytes_addr4 a h]
+
+theorem directed4_iff (cfg : Config) (a : List UInt8) (h : a.length = 4) :
+    (hostAddresses cfg).directedBroadcast (addr4 a) ↔ cfg.broadcast4 a = true := by
+  show cfg.broadcast4 (natBytes 4 (addr4 a).toNat) = true ↔ _
+  rw [natBytes_addr4 a h]
+
+theorem member4_iff (cfg : Config) (a : List UInt8) (h : a.length = 4) :
+    (hostAddresses cfg).memberOf (addr4 a) ↔ cfg.groups4 a = true := by
+  show cfg.groups4 (natBytes 4 (addr4 a).toNat) = true ↔ _
+  rw [natBytes_addr4 a h]
+
+theorem limited4_iff (a : List UInt8) (h : a.length = 4) :
+    v4IsLimitedBroadcast (addr4 a) ↔ limited4 a = true := by
+  simp only [v4IsLimitedBroadcast]
+  constructor
+  · intro all
+    have bytes : a = [255, 255, 255, 255] := by rw [← natBytes_addr4 a h, all]; decide
+    subst bytes; decide
+  · intro all
+    have bytes : a = [255, 255, 255, 255] := by simpa [limited4] using all
+    subst bytes; decide
+
+theorem zero4_iff (a : List UInt8) (h : a.length = 4) :
+    v4IsZeroBroadcast (addr4 a) ↔ zero4 a = true := by
+  simp only [v4IsZeroBroadcast]
+  constructor
+  · intro all
+    have bytes : a = [0, 0, 0, 0] := by rw [← natBytes_addr4 a h, all]; decide
+    subst bytes; decide
+  · intro all
+    have bytes : a = [0, 0, 0, 0] := by simpa [zero4] using all
+    subst bytes; decide
+
+theorem multicast4_iff (a : List UInt8) (h : a.length = 4) :
+    v4IsMulticast (addr4 a) ↔ multicast4 a = true := by
+  have head := addr4_head a h
+  simp only [v4IsMulticast, multicast4, beq_iff_eq]
+  omega
+
+theorem loopback4_iff (a : List UInt8) (h : a.length = 4) :
+    v4IsLoopback (addr4 a) ↔ loopback4 a = true := by
+  have head := addr4_head a h
+  simp only [v4IsLoopback, loopback4, beq_iff_eq]
+  omega
+
+theorem classE4_iff (a : List UInt8) (h : a.length = 4) :
+    v4IsClassE (addr4 a) ↔ (classE4 a = true ∧ limited4 a = false) := by
+  have head := addr4_head a h
+  simp only [v4IsClassE, limited4_iff a h, classE4, beq_iff_eq, Bool.not_eq_true]
+  constructor <;> rintro ⟨high, other⟩ <;> exact ⟨by omega, other⟩
+
+/-- RFC 1122 3.2.1.3 and 3.3.6: the engine takes a datagram as addressed to
+this host exactly when the protocol spec's host contract says it is destined
+for the host, its source is valid, and it did not arrive as a link-layer
+broadcast for a destination that is neither broadcast nor multicast. -/
+theorem addressed4_iff (cfg : Config) (p : List UInt8) (b : Bool) (long : 20 ≤ p.length) :
+    Addressed4 cfg p b ↔
+      Ipv4DestinedForHost (hostAddresses cfg) true (addr4 (destination4 p)) ∧
+      ¬ Ipv4SourceInvalid (hostAddresses cfg) true (addr4 (source4 p)) ∧
+      (b = true →
+        v4IsLimitedBroadcast (addr4 (destination4 p)) ∨
+        v4IsZeroBroadcast (addr4 (destination4 p)) ∨
+        (hostAddresses cfg).directedBroadcast (addr4 (destination4 p)) ∨
+        v4IsMulticast (addr4 (destination4 p))) := by
   have dl : (destination4 p).length = 4 := by
     simp only [destination4, slice, List.length_take, List.length_drop]; omega
   have sl : (source4 p).length = 4 := by
     simp only [source4, slice, List.length_take, List.length_drop]; omega
+  unfold Addressed4
   generalize destination4 p = d at *
   generalize source4 p = src at *
-  have dround := natBytes_addr4 d dl
-  have sround := natBytes_addr4 src sl
-  have dhead := addr4_head d dl
-  have shead := addr4_head src sl
-  simp only [destined4, broadcastTo4, validSource4, Bool.and_eq_true, Bool.or_eq_true,
-    Bool.not_eq_true', loopback4, multicast4, classE4, beq_iff_eq, beq_eq_false_iff_ne,
-    ne_eq] at dest source
-  obtain ⟨notLoop, mine⟩ := dest
-  obtain ⟨⟨⟨⟨srcLimited, srcBroadcast⟩, srcGroup⟩, srcLoop⟩, _⟩ := source
-  have notLoopback : ¬ (true = true ∧ FictionetSpec.Ip.v4IsLoopback (addr4 d)) := by
-    rintro ⟨_, loop⟩
-    simp only [FictionetSpec.Ip.v4IsLoopback] at loop
-    omega
-  constructor
-  · rcases mine with (own | ((limited | zero) | broadcast)) | ⟨group, member⟩
-    · exact Or.inl ⟨notLoopback, Or.inl (by
-        show cfg.local4 (natBytes 4 (addr4 d).toNat) = true
-        rw [dround]; exact own)⟩
-    · refine Or.inl ⟨notLoopback, Or.inr (Or.inl ?_)⟩
-      have all : d = [255, 255, 255, 255] := by simpa [limited4] using limited
-      subst all
-      simp only [FictionetSpec.Ip.v4IsLimitedBroadcast]
-      decide
-    · exact Or.inr zero
-    · exact Or.inl ⟨notLoopback, Or.inr (Or.inr (Or.inl (by
-        show cfg.broadcast4 (natBytes 4 (addr4 d).toNat) = true
-        rw [dround]; exact broadcast)))⟩
-    · refine Or.inl ⟨notLoopback, Or.inr (Or.inr (Or.inr ⟨?_, ?_⟩))⟩
-      · simp only [FictionetSpec.Ip.v4IsMulticast]; omega
-      · show cfg.groups4 (natBytes 4 (addr4 d).toNat) = true
-        rw [dround]; exact member
-  · rintro (limited | directed | group | ⟨_, loop⟩)
-    · simp only [FictionetSpec.Ip.v4IsLimitedBroadcast] at limited
-      have all : src = [255, 255, 255, 255] := by rw [← sround, limited]; decide
-      subst all
-      exact absurd srcLimited (by decide)
-    · have : cfg.broadcast4 src = true := by
-        have shown : cfg.broadcast4 (natBytes 4 (addr4 src).toNat) = true := directed
-        rwa [sround] at shown
-      rw [this] at srcBroadcast; cases srcBroadcast
-    · simp only [FictionetSpec.Ip.v4IsMulticast] at group
-      omega
-    · simp only [FictionetSpec.Ip.v4IsLoopback] at loop
-      omega
+  simp only [destined4, broadcastTo4, validSource4, Ipv4DestinedForHost,
+    Ipv4SourceInvalid, own4_iff cfg d dl, directed4_iff cfg d dl, member4_iff cfg d dl,
+    limited4_iff d dl, zero4_iff d dl, multicast4_iff d dl, loopback4_iff d dl,
+    directed4_iff cfg src sl, limited4_iff src sl, multicast4_iff src sl, loopback4_iff src sl,
+    classE4_iff src sl, true_and]
+  refine and_congr ?_ (and_congr ?_ ?_)
+  · cases cfg.local4 d <;> cases limited4 d <;> cases zero4 d <;> cases cfg.broadcast4 d <;>
+      cases multicast4 d <;> cases cfg.groups4 d <;> cases loopback4 d <;> simp
+  · cases limited4 src <;> cases cfg.broadcast4 src <;> cases multicast4 src <;>
+      cases loopback4 src <;> cases classE4 src <;> simp
+  · cases b <;> cases limited4 d <;> cases zero4 d <;> cases cfg.broadcast4 d <;>
+      cases multicast4 d <;> simp
 
-/-- RFC 4291 2.5.2, 2.5.3, 2.7 and 2.8: a packet the engine takes as addressed
-to this node is for this node under the protocol spec's contract (not the
-unspecified address, not loopback from the network, not a scope-zero group,
-and one of the node's unicast addresses or joined groups), and its source
-breaks no sender rule. -/
-theorem addressed6_destined (cfg : Config) (valid : cfg.Valid) (p : List UInt8)
-    (long : 40 ≤ p.length) (addressed : Addressed6 cfg p) :
-    FictionetSpec.Ip.Ipv6DestinedForNode (nodeAddresses cfg) true (addr6 (destination6 p)) ∧
-    ¬ FictionetSpec.Ip.Ipv6SourceInvalid true (addr6 (source6 p)) := by
-  obtain ⟨notLoop, mine, srcGroup, srcLoop, scope⟩ := addressed
+theorem beNat_slice4 (p : List UInt8) (off : Nat) :
+    FictionetSpec.Ip.beNat (slice p off 4) 0 4 = be32 p off := by
+  simp [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ, byteAt, slice,
+    List.getElem?_take, List.getElem?_drop]
+
+theorem options_area (p : List UInt8) :
+    (header4 p).drop 20 = slice p 20 (FictionetSpec.Ip.v4HeaderLen p - 20) := by
+  simp [header4, slice, FictionetSpec.Ip.v4HeaderLen, List.drop_take]
+
+/-- A datagram that passes the engine's header and option checks has the
+protocol spec's meaning, with these addresses and options. -/
+theorem meaning4 (p : List UInt8) (ok : WellFormed4 p) (sound : optionsFault4 p = none) :
+    ∃ d opts, ipv4Meaning p = some d ∧
+      FictionetSpec.Ip.interpretAll
+        (FictionetSpec.Ip.frameIpv4Options 20 ((header4 p).drop 20)).items = .ok opts ∧
+      d.header.options = opts.map Prod.snd ∧
+      d.header.dst = addr4 (destination4 p) ∧ d.header.src = addr4 (source4 p) := by
+  obtain ⟨framed, opts, interpreted⟩ := (optionFault_none_iff _ 20 _).mp sound
+  obtain ⟨len, _, ihl, total, fits, _⟩ := ok
+  have known := interpreted
+  rw [options_area] at framed interpreted
+  have meaning : ∃ d, ipv4Meaning p = some d ∧ d.header.options = opts.map Prod.snd ∧
+      d.header.dst = BitVec.ofNat 32 (FictionetSpec.Ip.v4Dst p) ∧
+      d.header.src = BitVec.ofNat 32 (FictionetSpec.Ip.v4Src p) := by
+    have cond : p.length ≥ 20 ∧ v4Ihl p ≥ 5 ∧
+        FictionetSpec.Ip.v4HeaderLen p ≤ v4TotalLength p ∧ v4TotalLength p ≤ p.length ∧
+        (FictionetSpec.Ip.frameIpv4Options 20
+          (slice p 20 (FictionetSpec.Ip.v4HeaderLen p - 20))).error = none :=
+      ⟨len, ihl, total, fits, framed⟩
+    unfold ipv4Meaning
+    simp only [cond, and_self, ite_true, interpreted]
+    exact ⟨_, rfl, rfl, rfl, rfl⟩
+  obtain ⟨d, meaning, options, dst, src⟩ := meaning
+  refine ⟨d, opts, meaning, known, options, ?_, ?_⟩
+  · rw [dst]; simp only [addr4, destination4, beNat_slice4, FictionetSpec.Ip.v4Dst]
+  · rw [src]; simp only [addr4, source4, beNat_slice4, FictionetSpec.Ip.v4Src]
+
+/-- The engine's incomplete-source-route test is the protocol spec's. -/
+theorem routeOpen4_iff (p : List UInt8) (ok : WellFormed4 p) (sound : optionsFault4 p = none)
+    (d : FictionetSpec.Ip.Ipv4Datagram) (meaning : ipv4Meaning p = some d) :
+    routeOpen4 p = true ↔ Ipv4IncompleteSourceRoute d := by
+  obtain ⟨d', opts, meaning', interpreted, options, _, _⟩ := meaning4 p ok sound
+  have same : d' = d := Option.some.inj (meaning'.symm.trans meaning)
+  subst same
+  simp only [routeOpen4, interpreted, Ipv4IncompleteSourceRoute, options, List.any_eq_true,
+    List.mem_map]
+  constructor
+  · rintro ⟨o, member, open'⟩
+    exact ⟨o.2, ⟨o, member, rfl⟩, open'⟩
+  · rintro ⟨_, ⟨o, member, rfl⟩, open'⟩
+    exact ⟨o, member, open'⟩
+
+/-- RFC 1122 3.2.1.3, 3.2.1.8(c) and 3.3.6: every datagram the engine passes
+on for local delivery (`Receive4.whole` and the fragment rules all require
+these three premises) is one the protocol spec's `Ipv4HostDelivery` allows
+delivering. -/
+theorem hostDelivery4_accept (cfg : Config) (p : List UInt8) (b : Bool)
+    (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p) :
+    ∃ d, ipv4Meaning p = some d ∧ Ipv4HostDelivery (hostAddresses cfg) true b d true := by
+  obtain ⟨d, opts, meaning, _, _, dst, src⟩ := meaning4 p ok clean.1
+  obtain ⟨destined, valid, _⟩ := (addressed4_iff cfg p b ok.1).mp addressed
+  refine ⟨d, meaning, ?_⟩
+  simp only [Ipv4HostDelivery, ite_true, Ipv4HostAccepts, dst, src]
+  refine ⟨destined, valid, fun open' => ?_⟩
+  have := (routeOpen4_iff p ok clean.1 d meaning).mpr open'
+  rw [clean.2] at this; cases this
+
+/-- The other direction: every datagram the engine discards for its addresses
+(`Receive4.misaddressed`) or for an incomplete source route
+(`Receive4.sourceRouteFailed`) is one the protocol spec's `Ipv4HostDelivery`
+allows discarding. With `hostDelivery4_accept`, the engine delivers exactly
+what the protocol contract accepts, less the link-layer broadcasts RFC 1122
+3.3.6 says a host SHOULD discard. -/
+theorem hostDelivery4_discard (cfg : Config) (p : List UInt8) (b : Bool)
+    (ok : WellFormed4 p) (sound : optionsFault4 p = none)
+    (bad : ¬ Addressed4 cfg p b ∨ routeOpen4 p = true) :
+    ∃ d, ipv4Meaning p = some d ∧ Ipv4HostDelivery (hostAddresses cfg) true b d false := by
+  obtain ⟨d, opts, meaning, _, _, dst, src⟩ := meaning4 p ok sound
+  refine ⟨d, meaning, ?_⟩
+  simp only [Ipv4HostDelivery, Bool.false_eq_true, ite_false, Ipv4HostAccepts, dst, src]
+  classical
+  rcases bad with unaddressed | open'
+  · rw [addressed4_iff cfg p b ok.1] at unaddressed
+    by_cases accepted : Ipv4DestinedForHost (hostAddresses cfg) true (addr4 (destination4 p)) ∧
+        ¬ Ipv4SourceInvalid (hostAddresses cfg) true (addr4 (source4 p))
+    · right
+      have link : ¬ (b = true → _) := fun h => unaddressed ⟨accepted.1, accepted.2, h⟩
+      cases b with
+      | false => exact absurd (fun h => by cases h) link
+      | true => exact ⟨rfl, fun group => link fun _ => group⟩
+    · left
+      exact fun h => accepted ⟨h.1, h.2.1⟩
+  · left
+    exact fun h => h.2.2 ((routeOpen4_iff p ok sound d meaning).mp open')
+
+theorem solicited_bytes (n : Nat) :
+    natBytes 16 (FictionetSpec.Ip.v6SolicitedNode n) =
+      [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ (natBytes 16 n).drop 13 := by
+  simp only [FictionetSpec.Ip.v6SolicitedNode, natBytes, List.range_succ, List.range_zero,
+    List.nil_append, List.cons_append, List.map_cons, List.map_nil, List.drop_succ_cons,
+    List.drop_zero, Nat.reducePow, Nat.reduceSub, Nat.reduceMul, List.cons.injEq, and_true]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    (apply UInt8.toNat_inj.mp; simp only [UInt8.toNat_ofNat', UInt8.toNat_ofNat]; omega)
+
+/-- RFC 4291 2.5.2, 2.5.3, 2.7 and 2.8: the engine takes a packet as addressed
+to this node exactly when the protocol spec's contract says it is for this
+node (one of its unicast addresses or joined groups, with All-Nodes and its
+Solicited-Node groups always among them; never unspecified, loopback from the
+network or a scope-zero group) and its source breaks no sender rule. -/
+theorem addressed6_iff (cfg : Config) (valid : cfg.Valid) (p : List UInt8)
+    (long : 40 ≤ p.length) :
+    Addressed6 cfg p ↔
+      Ipv6DestinedForNode (nodeAddresses cfg) true (addr6 (destination6 p)) ∧
+      ¬ Ipv6SourceInvalid true (addr6 (source6 p)) := by
   have dl : (destination6 p).length = 16 := by
     simp only [destination6, slice, List.length_take, List.length_drop]; omega
   have sl : (source6 p).length = 16 := by
     simp only [source6, slice, List.length_take, List.length_drop]; omega
+  unfold Addressed6
   generalize destination6 p = d at *
   generalize source6 p = src at *
   have dround := natBytes_addr6 d dl
   have sround := natBytes_addr6 src sl
   obtain ⟨dhead, dsecond⟩ := addr6_head d dl
   obtain ⟨shead, _⟩ := addr6_head src sl
-  simp only [Bool.or_eq_true, Bool.and_eq_true] at mine
-  simp only [multicast6, beq_iff_eq, beq_eq_false_iff_ne, ne_eq] at mine srcGroup
-  unfold FictionetSpec.Ip.Ipv6DestinedForNode FictionetSpec.Ip.Ipv6SourceInvalid
+  have own : (nodeAddresses cfg).ownUnicast (addr6 d) ↔ cfg.own6 d = true := by
+    show cfg.own6 (natBytes 16 (addr6 d).toNat) = true ↔ _
+    rw [dround]
+  have member : (nodeAddresses cfg).memberOf (addr6 d) ↔ cfg.groups6 d = true := by
+    show cfg.groups6 (natBytes 16 (addr6 d).toNat) = true ↔ _
+    rw [dround]
+  have loopD : (addr6 d).toNat = 1 ↔ loopback6 d = true := by
+    constructor
+    · intro one
+      have bytes : d = List.replicate 15 0 ++ [1] := by rw [← dround, one]; decide
+      subst bytes; decide
+    · intro loop
+      have bytes : d = List.replicate 15 0 ++ [1] := by simpa [loopback6] using loop
+      subst bytes; decide
+  have loopS : (addr6 src).toNat = 1 ↔ loopback6 src = true := by
+    constructor
+    · intro one
+      have bytes : src = List.replicate 15 0 ++ [1] := by rw [← sround, one]; decide
+      subst bytes; decide
+    · intro loop
+      have bytes : src = List.replicate 15 0 ++ [1] := by simpa [loopback6] using loop
+      subst bytes; decide
+  have groupD : (addr6 d).toNat / 2 ^ 120 = 255 ↔ multicast6 d = true := by
+    simp only [multicast6, beq_iff_eq]; omega
+  have groupS : (addr6 src).toNat / 2 ^ 120 = 255 ↔ multicast6 src = true := by
+    simp only [multicast6, beq_iff_eq]; omega
+  have scope : (multicast6 d = true ∧ (addr6 d).toNat / 2 ^ 112 % 16 = 0) ↔
+      scopeZero6 d = true := by
+    simp only [scopeZero6, multicast6, Bool.and_eq_true, beq_iff_eq]; omega
+  unfold Ipv6DestinedForNode Ipv6SourceInvalid
   simp only [FictionetSpec.Ip.v6Unspecified, FictionetSpec.Ip.v6Loopback,
     FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq,
-    true_and]
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
-  · intro zero
-    have all : d = List.replicate 16 0 := by rw [← dround, zero]; decide
-    rcases mine with own | ⟨group, _⟩
-    · have nonzero := (valid.own6 d own).2.2
-      rw [all] at nonzero; exact absurd nonzero (by decide)
-    · omega
-  · intro one
-    have loop : d = List.replicate 15 0 ++ [1] := by rw [← dround, one]; decide
-    rw [loop] at notLoop; exact absurd notLoop (by decide)
-  · rintro ⟨group, zero⟩
-    have reserved : scopeZero6 d = true := by
-      simp only [scopeZero6, multicast6, Bool.and_eq_true, beq_iff_eq]
-      constructor <;> omega
-    rw [reserved] at scope; cases scope
-  · rcases mine with own | ⟨group, member⟩
-    · left
-      show cfg.own6 (natBytes 16 (addr6 d).toNat) = true
-      rw [dround]; exact own
-    · right; right
-      refine ⟨by omega, Or.inl ?_⟩
-      show cfg.groups6 (natBytes 16 (addr6 d).toNat) = true
-      rw [dround]; exact member
-  · rintro (group | one)
-    · omega
-    · have loop : src = List.replicate 15 0 ++ [1] := by rw [← sround, one]; decide
-      rw [loop] at srcLoop; exact absurd srcLoop (by decide)
+    true_and, own, member, loopD, loopS, groupD, groupS, scope, Bool.or_eq_true,
+    Bool.and_eq_true]
+  constructor
+  · rintro ⟨notLoop, mine, srcGroup, srcLoop, notReserved⟩
+    refine ⟨⟨?_, by simp [notLoop], by simp [notReserved], ?_⟩, by simp [srcGroup, srcLoop]⟩
+    · intro zero
+      have bytes : d = List.replicate 16 0 := by rw [← dround, zero]; decide
+      rcases mine with mine | ⟨group, _⟩
+      · have nonzero := (valid.own6 d mine).2.2
+        rw [bytes] at nonzero; exact absurd nonzero (by decide)
+      · rw [bytes] at group; exact absurd group (by decide)
+    · rcases mine with mine | ⟨group, joined⟩
+      · exact Or.inl mine
+      · exact Or.inr (Or.inr ⟨group, Or.inl joined⟩)
+  · rintro ⟨⟨_, notLoop, notReserved, mine⟩, source⟩
+    refine ⟨by simpa using notLoop, ?_, by simpa using fun h => source (Or.inl h),
+      by simpa using fun h => source (Or.inr h), by simpa using notReserved⟩
+    rcases mine with mine | loop | ⟨group, joined | nodes | ⟨u, uOwn, solicited⟩⟩
+    · exact Or.inl mine
+    · exact absurd loop notLoop
+    · exact Or.inr ⟨group, joined⟩
+    · refine Or.inr ⟨group, ?_⟩
+      rcases nodes with one | two
+      · have bytes : d = [255, 1] ++ List.replicate 13 0 ++ [1] := by
+          rw [← dround, one]; decide
+        rw [bytes]; exact valid.allNodes6.1
+      · have bytes : d = [255, 2] ++ List.replicate 13 0 ++ [1] := by
+          rw [← dround, two]; decide
+        rw [bytes]; exact valid.allNodes6.2
+    · refine Or.inr ⟨group, ?_⟩
+      have uOwn' : cfg.own6 (natBytes 16 u.toNat) = true := uOwn
+      have bytes : d = [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++
+          (natBytes 16 u.toNat).drop 13 := by
+        rw [← dround, solicited, solicited_bytes]
+      rw [bytes]
+      exact valid.solicitedNodes6 _ uOwn' (valid.own6 _ uOwn').1
+
+/-- RFC 8200 4 with RFC 4291: the engine processes a packet exactly when the
+protocol spec's `Ipv6HostDelivery` allows processing it, and drops it exactly
+when that contract allows dropping it. -/
+theorem hostDelivery6 (cfg : Config) (valid : cfg.Valid) (p : List UInt8) (long : 40 ≤ p.length)
+    (h : FictionetSpec.Ip.Ipv6Header) (dst : h.dst = addr6 (destination6 p))
+    (src : h.src = addr6 (source6 p)) :
+    (Addressed6 cfg p → Ipv6HostDelivery (nodeAddresses cfg) true h true) ∧
+    (¬ Addressed6 cfg p → Ipv6HostDelivery (nodeAddresses cfg) true h false) := by
+  rw [addressed6_iff cfg valid p long]
+  simp only [Ipv6HostDelivery, ite_true, Bool.false_eq_true, ite_false, dst, src]
+  classical
+  refine ⟨fun h => h.1, fun h => ?_⟩
+  by_cases destined : Ipv6DestinedForNode (nodeAddresses cfg) true (addr6 (destination6 p))
+  · exact Or.inr (Classical.byContradiction fun valid => h ⟨destined, valid⟩)
+  · exact Or.inl destined
+
+end HostAcceptance
 
 /-- RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that
 is not destined for the host" or whose source is invalid. Nothing is kept,
@@ -5198,8 +5524,11 @@ theorem Obligations.identification {State : Type} {e : Engine State} (o : Obliga
   ⟨run_recent (o.run cfg reachable steps) (k, free) taken live,
     identification_unique (o.run cfg reachable steps) k free taken live⟩
 
-#print axioms addressed4_destined
-#print axioms addressed6_destined
+#print axioms addressed4_iff
+#print axioms addressed6_iff
+#print axioms hostDelivery4_accept
+#print axioms hostDelivery4_discard
+#print axioms hostDelivery6
 #print axioms Obligations.run
 #print axioms Obligations.identification
 #print axioms receive4_unaddressed

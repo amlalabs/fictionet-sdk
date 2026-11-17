@@ -7,10 +7,12 @@ IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). Through
 `IpSpec.Interface.Obligations.identification` the model also keeps every used
 Identification taken for its lifetime (`engine_identification`; RFC 6864 4.3),
-and what it accepts as addressed to it meets the protocol's host address
-contracts (`IpSpec.Interface.addressed4_destined`, `addressed6_destined`). The
-protocol's reassembly, ICMP responder and rate-limit contracts are not joined
-to the engine by a theorem yet. `run_input_rejected`
+and it accepts as addressed to it exactly what the protocol's host
+contracts accept (`IpSpec.Interface.hostDelivery4_accept`,
+`hostDelivery4_discard`, `hostDelivery6`). The
+protocol's reassembly, ICMP responder and rate-limit contracts are joined to
+the engine in `IpReassembly4`, `IpReassembly6`, `IpIcmpResponder` and
+`IpRateLimit`. `run_input_rejected`
 checks the corrected shared route-option interpretation. `reachable_storage`
 meets the retained-state bound for all admitted deliveries and outputs.
 Discarded packets are not retained; `malformed6_no_growth` checks arbitrary
@@ -922,8 +924,8 @@ namespace Runs
 
 open IpSpec.RfcExamples (config config_valid)
 
-theorem minimal_valid : Ipv4Valid RfcExamples.minimal := by
-  have empty (e : Ipv4Error) : ¬ Ipv4OptionsError [] e := by
+theorem minimal_valid (sending : Bool := false) : Ipv4Valid RfcExamples.minimal sending := by
+  have empty (e : Ipv4Error) : ¬ Ipv4OptionsError [] e sending := by
     simp [Ipv4OptionsError, frameIpv4Options]
   have area : slice RfcExamples.minimal 20 (v4HeaderLen RfcExamples.minimal - 20) = [] := by
     decide +kernel
@@ -937,8 +939,9 @@ theorem minimal_valid : Ipv4Valid RfcExamples.minimal := by
 def minimalDatagram : Ipv4Datagram :=
   ⟨⟨5, 0, 21, 111, false, false, false, 0, 123, 1, 0x5342, 0xc0000201, 0xc6336402, []⟩, [42]⟩
 
-theorem minimal_meaning : ipv4Meaning RfcExamples.minimal = some minimalDatagram := by
-  decide +kernel
+theorem minimal_meaning (sending : Bool := false) :
+    ipv4Meaning RfcExamples.minimal sending = some minimalDatagram := by
+  cases sending <;> decide +kernel
 
 /-- The receiver accepts the valid datagram, with exactly its meaning. -/
 theorem run_decode_minimal : codec.decode4 RfcExamples.minimal = .ok minimalDatagram := by
@@ -952,7 +955,7 @@ theorem run_decode_minimal : codec.decode4 RfcExamples.minimal = .ok minimalData
 theorem run_encode_minimal : ∃ b, codec.encode4 minimalDatagram = some b ∧
     Ipv4SendsAs minimalDatagram b := by
   have encodes : Ipv4Encodes minimalDatagram RfcExamples.minimal := by
-    refine ⟨minimal_valid, by decide +kernel, by decide +kernel, ?_, minimal_meaning⟩
+    refine ⟨minimal_valid true, by decide +kernel, by decide +kernel, ?_, minimal_meaning true⟩
     intro o mem
     simp [minimalDatagram] at mem
   obtain ⟨b, sent⟩ := pick_complete (R := Ipv4SendsAs) (x := minimalDatagram)
@@ -1202,8 +1205,12 @@ def requestBytes : List UInt8 :=
     198, 51, 100, 2, 198, 51, 100, 7] 10 ++ [1, 2, 3, 4]
 
 theorem request_sendable : IpSpec.Sendable4 config s0 request := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun v h => by cases h), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, Or.inl (by decide +kernel)⟩ <;> decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun v h => by cases h), ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, Or.inl (by decide +kernel)⟩ <;> first
+  | decide +kernel
+  | simp [IpSpec.SendOptions4, IpSpec.wireOptions4, IpSpec.originOptions4,
+        request, IpSpec.stampArea, FictionetSpec.Ip.Ipv4OptionsError,
+        FictionetSpec.Ip.frameIpv4Options]
 
 theorem request_emits : IpSpec.Emits4 s0 request requestBytes := by
   unfold IpSpec.Emits4 ChecksumVerifies
