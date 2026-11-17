@@ -29,3 +29,9 @@ package networkProofs where
 @[default_target] lean_lib NetSetup
 
 @[default_target] lean_lib NetHeap
+
+@[default_target] lean_lib NetContainment
+
+@[default_target] lean_lib NetRanked
+
+@[default_target] lean_lib NetImpl
