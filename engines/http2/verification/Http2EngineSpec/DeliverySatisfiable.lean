@@ -335,6 +335,30 @@ theorem retired_stream_handles_late_frames :
     model.event reset = none ∧ model.poll reset = .idle := by
   decide +kernel
 
+/-- A PING sent while the closed record is still stored lists stream 1. The
+    record is retired before the acknowledgment arrives. -/
+noncomputable def pingRetired : Model :=
+  model.run bodyQuiet [.ping [0, 0, 0, 0, 0, 0, 0, 7], .settings [], .drainWire, .drainWire,
+    .receive (.settings true []) none, .receive (.settings true []) none,
+    .drainEvent, .drainEvent, .drainEvent, .drainEvent, .retire 1]
+
+noncomputable def pingAnswered : Model :=
+  (model.step pingRetired (.receive (.ping true [0, 0, 0, 0, 0, 0, 0, 7]) none)).2
+
+/-- The acknowledgment matches the outstanding PING and is reported, and the
+    retired record stays erased. The former transition stored `peerSaw` on
+    stream 1 again here, as an idle record that could never be retired
+    (RFC 9113 sections 5.1 and 6.7). -/
+theorem ping_ack_after_retirement :
+    pingRetired.view.engine.pingClosed = [(7, [1])] ∧
+    pingRetired.view.engine.streams 1 = ({} : Stream) ∧
+    model.event pingAnswered = some ⟨.pingAck 7, none, []⟩ ∧
+    pingAnswered.view.engine.pings = [] ∧
+    pingAnswered.view.engine.pingClosed = [] ∧
+    pingAnswered.view.engine.streams 1 = ({} : Stream) ∧
+    (Lookup pingAnswered.view.engine 1).state = .closed := by
+  decide +kernel
+
 /-- Reclamation preserves the model decoder. The request's classical decoding
     is identified using its actual HPACK derivation before evaluating the run. -/
 theorem retired_decoder : bodyRetired.dec = Hpack.Ctx.initial 4096 := by
@@ -415,6 +439,7 @@ theorem retired_stream_processes_fields :
 #print axioms fixed_finish_rejects_former
 #print axioms terminal_block_retires
 #print axioms retired_stream_handles_late_frames
+#print axioms ping_ack_after_retirement
 #print axioms retired_decoder
 #print axioms retired_stream_processes_fields
 

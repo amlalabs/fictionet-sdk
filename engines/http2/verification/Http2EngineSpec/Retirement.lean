@@ -116,6 +116,21 @@ theorem retaining_closed_record_rejected {σ : Type} {e : Engine σ} (h : Obliga
   rw [unchanged] at removed
   exact stored (by simpa [Put] using congrArg (fun state => state.engine.streams id) removed)
 
+/-- RFC 9113 sections 5.1 and 6.7: a PING answered after retirement proves
+    nothing new about an erased record, and must not store one again. The
+    former transition wrote `peerSaw` into every identifier listed with the
+    PING, which undid retirement permanently: the rewritten record is idle,
+    so it could never be retired again. -/
+theorem ping_ack_keeps_retired (ch : Choice) (c : Connection) (x id : Nat)
+    (erased : c.streams id = ({} : Stream)) :
+    (HandleFrame ch c .receive 0 (.pingAck x)).2.streams id = ({} : Stream) := by
+  by_cases known : x ∈ c.pings
+  · rw [(ping_ack_matches (ch := ch) c x).1 known]
+    simp [erased]
+  · rw [(ping_ack_matches (ch := ch) c x).2 known]
+    exact erased
+
+#print axioms ping_ack_keeps_retired
 #print axioms retirement_step
 #print axioms retirement_waits
 #print axioms finish_releases_block
