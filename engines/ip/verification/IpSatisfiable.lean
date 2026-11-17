@@ -4,8 +4,13 @@ import IpEngineSpec
 
 Spec-only; this file imports no translation. It gives a plain Lean model of an
 IP implementation and proves that it meets every field of the two current
-obligation structures at once (`ip_satisfiable`). This does not cover the
-protocol host contracts omitted by those structures. `run_input_rejected`
+obligation structures at once (`ip_satisfiable`). Through
+`IpSpec.Interface.Obligations.identification` the model also keeps every used
+Identification taken for its lifetime (`engine_identification`; RFC 6864 4.3),
+and what it accepts as addressed to it meets the protocol's host address
+contracts (`IpSpec.Interface.addressed4_destined`, `addressed6_destined`). The
+protocol's reassembly, ICMP responder and rate-limit contracts are not joined
+to the engine by a theorem yet. `run_input_rejected`
 checks the corrected shared route-option interpretation. `reachable_storage`
 meets the retained-state bound for all admitted deliveries and outputs.
 Discarded packets are not retained; `malformed6_no_growth` checks arbitrary
@@ -884,6 +889,26 @@ theorem ip_satisfiable :
       (engine.Reachable cfg) engine.security.crypto engine.security.install
       engine.security.receive engine.security.send :=
   ⟨codec_obligations, engine_obligations, fun cfg valid => engine_obligations.refines cfg valid⟩
+
+/-- RFC 6864 4.3 and RFC 8200 4.5 for the model: over every sequence of its
+steps from a reachable state, a used Identification stays taken until its
+lifetime is over, and no fragmentable datagram or set of fragments can be sent
+with it. -/
+theorem engine_identification (cfg : IpSpec.Config) {s after : IpSpec.Config × IpSpec.Machine}
+    (reachable : engine.Reachable cfg s) (steps : engine.Steps s after)
+    (k : IpSpec.Key) (free : Nat) (taken : (k, free) ∈ (engine.view s).recent)
+    (live : (engine.view after).now < free) :
+    (k, free) ∈ (engine.view after).recent ∧
+    (∀ req bytes, k = IpSpec.Key.v4 req.source req.destination req.protocol
+        (v4Identification bytes) →
+      IpSpec.FreshId (engine.view after) req bytes → v4DF bytes = true) ∧
+    (∀ req id packets, k = IpSpec.Key.v4 req.source req.destination req.protocol id →
+      ¬ IpSpec.Fragments4 cfg (engine.view after) req id packets) ∧
+    (∀ req id packets, k = IpSpec.Key.v6 req.source req.destination id →
+      ¬ IpSpec.Fragments6 cfg (engine.view after) req id packets) :=
+  engine_obligations.identification cfg reachable steps k free taken live
+
+#print axioms engine_identification
 
 /-! ## Runs: nothing is vacuous
 
