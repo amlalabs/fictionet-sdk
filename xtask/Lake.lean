@@ -8,12 +8,14 @@ private def quoted (s : String) : String := (toJson s).compress
 
 private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List String) : IO Workspace := do
   let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
+  let mut index := 0
   for folder in folders do
     let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
       | throw <| IO.userError s!"could not load {folder}"
     if folder == folders.head! then
       config := config ++ s!"packagesDir = {quoted ws.root.pkgsDir.toString}\n"
-    config := config ++ s!"\n[[require]]\nname = {quoted ws.root.prettyName}\npath = {quoted folder}\n"
+    config := config ++ s!"\n[[require]]\nname = \"verificationPackage{index}\"\npath = {quoted folder}\n"
+    index := index + 1
   let file := dir / "lakefile.toml"
   let previous ← if ← file.pathExists then IO.FS.readFile file else pure ""
   if previous != config then
