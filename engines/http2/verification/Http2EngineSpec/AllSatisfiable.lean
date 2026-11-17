@@ -19,6 +19,13 @@ structure AllObligations : Prop where
   integers : ∀ valueBound octetBound,
     PrefixInt.Interface.Obligations PrefixInt.Interface.Satisfiable.reader
       PrefixInt.Interface.rfcWriter valueBound octetBound
+  retirement : ∀ cfg s id, model.Reachable cfg s → retirable s.view id = true →
+    (model.step s (.retire id)).1 = true ∧
+    (model.step s (.retire id)).2.view =
+      { s.view with
+        engine := Put s.view.engine id {}
+        content := fun other => if other = id then [] else s.view.content other }
+  deliveryAndRetirement : Runs.RetirementRun
 
 theorem all_obligations : AllObligations where
   engine := model_obligations
@@ -26,6 +33,8 @@ theorem all_obligations : AllObligations where
   representations := HpackWitness.codec_obligations
   huffman := Fictionet.Spec.Huffman.Satisfiable.codec_obligations
   integers := PrefixInt.Interface.Satisfiable.obligations
+  retirement := model_obligations.retire
+  deliveryAndRetirement := Runs.retires_delivered_stream
 
 namespace Runs
 

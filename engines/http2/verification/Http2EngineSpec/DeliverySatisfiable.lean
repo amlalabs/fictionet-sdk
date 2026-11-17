@@ -1,4 +1,5 @@
 import Http2EngineSpec.Satisfiable
+import Http2EngineSpec.Retirement
 
 namespace Http2Spec.Interface.Satisfiable.Runs
 
@@ -91,9 +92,194 @@ theorem closes_delivered_stream :
     model.event (drainEvent (drainEvent bodyClosedNotified)) = some ⟨.closed 1, none, []⟩ := by
   decide +kernel
 
+/-- Drain the content, end and closed notices and the two credit updates and
+    response HEADERS. This was the former example's final state: a closed
+    record with all its content counters still stored. -/
+noncomputable def bodyQuiet : Model :=
+  model.run bodyClosedNotified
+    [.drainEvent, .drainEvent, .drainEvent, .drainWire, .drainWire, .drainWire]
+
+/-- A SETTINGS sent after the close gives a causal barrier. The first ACK
+    acknowledges the preface; the second acknowledges this later SETTINGS.
+    Drain their settings notices before reclaiming the stream. -/
+noncomputable def bodyBarrier : Model :=
+  (model.step bodyQuiet (.settings [])).2
+
+noncomputable def bodyRetirable : Model :=
+  model.run bodyBarrier [.drainWire,
+    .receive (.settings true []) none, .receive (.settings true []) none,
+    .drainEvent, .drainEvent, .drainEvent, .drainEvent]
+
+noncomputable def bodyRetired : Model :=
+  (model.step bodyRetirable (.retire 1)).2
+
+/-- The prior stopping point releases concurrency but retains the record.
+    Reclamation waits for the peer to have observed the close. -/
+theorem former_closed_record_persists :
+    bodyQuiet.view.engine.streams 1 ≠ ({} : Stream) ∧
+    (bodyQuiet.view.engine.streams 1).received = 3 ∧
+    (bodyQuiet.view.engine.streams 1).delivered = 3 ∧
+    (bodyQuiet.view.engine.streams 1).closedDelivered = true ∧
+    retirable bodyQuiet.view 1 = false := by
+  decide +kernel
+
+/-- This single run delivers real DATA, returns its connection and stream
+    credit, delivers end and closed notices, observes the post-close barrier,
+    and then removes every stream field rather than just its active count. -/
+def RetirementRun : Prop :=
+    (model.step bodyBuffered (.deliver 1 3)).1 = true ∧
+    model.event bodyDelivered = some ⟨.data 1 3, none, [1, 2, 3]⟩ ∧
+    (model.step bodyQuiet (.settings [])).1 = true ∧
+    model.poll bodyBarrier = .octets (Http2.encode (.settings false [])) ∧
+    bodyRetirable.view.engine.settingsAcked = 2 ∧
+    retirable bodyRetirable.view 1 = true ∧
+    (model.step bodyRetirable (.retire 1)).1 = true ∧
+    bodyRetired.view.engine.streams 1 = ({} : Stream) ∧
+    bodyRetired.view.content 1 = [] ∧
+    bodyRetired.view.engine.remoteHigh = 1 ∧
+    (Lookup bodyRetired.view.engine 1).state = .closed ∧
+    bodyRetired.view.engine.recvWindow = 65535 ∧
+    bodyRetired.view.engine.owed = 0 ∧
+    model.event bodyRetired = none ∧
+    model.poll bodyRetired = .idle
+
+theorem retires_delivered_stream : RetirementRun := by
+  unfold RetirementRun
+  decide +kernel
+
+/-- Keeping the record at the ready point is no longer an allowed step. -/
+theorem retirement_rejects_former_state :
+    bodyRetirable.view.engine.streams 1 ≠ ({} : Stream) ∧
+    bodyRetired.view.engine.streams 1 ≠ bodyRetirable.view.engine.streams 1 := by
+  decide +kernel
+
+/-- A locally reset stream retains its racing-frame metadata until the peer
+    sees the reset. The reset notice drains before reclamation; discarded
+    content still owes connection credit after the stream record is gone. -/
+noncomputable def bodyResetQuiet : Model :=
+  model.run bodyBuffered [.reset 1 .cancel, .drainWire, .drainEvent]
+
+noncomputable def bodyResetRetirable : Model :=
+  model.run bodyResetQuiet [.settings [], .drainWire,
+    .receive (.settings true []) none, .receive (.settings true []) none,
+    .drainEvent, .drainEvent, .drainEvent, .drainEvent, .tick 101]
+
+theorem reset_stream_retires_after_race :
+    Racing bodyResetQuiet.view.engine 1 = true ∧
+    retirable bodyResetQuiet.view 1 = false ∧
+    (model.step bodyResetQuiet (.retire 1)).2.view.engine.streams 1 =
+      bodyResetQuiet.view.engine.streams 1 ∧
+    retirable bodyResetRetirable.view 1 = true ∧
+    (model.step bodyResetRetirable (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
+    (model.step bodyResetRetirable (.retire 1)).2.view.engine.owed = 6 := by
+  decide +kernel
+
+/-- A connection error terminates delivery. Once GOAWAY, transport close and
+    the error notice drain, cleanup also removes buffered content that can no
+    longer be delivered (RFC 9113 sections 5.4.1 and 5.4.3). -/
+noncomputable def bodyFailedQuiet : Model :=
+  model.run bodyBuffered
+    [.decoderError .internalError, .drainWire, .drainWire, .drainEvent]
+
+theorem failed_transport_retires_content :
+    bodyFailedQuiet.view.engine.transportClosed = true ∧
+    bodyFailedQuiet.view.content 1 = [1, 2, 3] ∧
+    retirable bodyFailedQuiet.view 1 = true ∧
+    (model.step bodyFailedQuiet (.retire 1)).1 = true ∧
+    (model.step bodyFailedQuiet (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
+    (model.step bodyFailedQuiet (.retire 1)).2.view.content 1 = [] := by
+  decide +kernel
+
+/-- Late DATA is discarded but still debits connection credit and owes it
+    back. In-flight WINDOW_UPDATE and RST_STREAM do not resurrect the stream
+    or cause an error (RFC 9113 sections 5.1, 6.1 and 6.9). -/
+theorem retired_stream_handles_late_frames :
+    let data := (model.step bodyRetired (.receive (.data 1 false none [9, 8]) none)).2
+    let update := (model.step data (.receive (.windowUpdate 1 1) none)).2
+    let reset := (model.step update (.receive (.rstStream 1 .cancel) none)).2
+    data.view.engine.recvWindow = 65533 ∧
+    data.view.engine.owed = 2 ∧
+    reset.view.engine.streams 1 = ({} : Stream) ∧
+    reset.view.content 1 = [] ∧
+    reset.view.engine.failure = none ∧
+    model.event reset = none ∧ model.poll reset = .idle := by
+  decide +kernel
+
+/-- Reclamation preserves the model decoder. The request's classical decoding
+    is identified using its actual HPACK derivation before evaluating the run. -/
+theorem retired_decoder : bodyRetired.dec = Hpack.Ctx.initial 4096 := by
+  have requestResult : decodeResult server1.limits server1.dec server1.view bodyHeaders =
+      (some requestFields, Hpack.Ctx.initial 4096) := by
+    have before : server1.dec = Hpack.Ctx.initial 4096 := by decide +kernel
+    have openConnection : server1.view.engine.failure = none ∧
+        server1.view.engine.transportClosed = false := by decide +kernel
+    unfold decodeResult
+    simp only [openConnection.1, openConnection.2, Option.isSome_none, Bool.or_false,
+      Bool.false_eq_true, ↓reduceIte, before]
+    exact decodeBlock_of_candidate limits (Hpack.Ctx.initial 4096) requestBlock
+      (requestFields.map (fun f => ⟨f, false⟩), Hpack.Ctx.initial 4096)
+      (by decide +kernel) request_decodes
+  have opened : bodyOpened.dec = Hpack.Ctx.initial 4096 := by
+    simp only [bodyOpened, model, Model.step, requestResult]
+    decide +kernel
+  unfold bodyRetired bodyRetirable bodyBarrier bodyQuiet bodyClosedNotified bodyResponseSent
+    bodyEndDelivered bodyPeerEnded bodyCredited bodyConnectionCredited bodyDelivered bodyBuffered bodyReady
+  simp only [Engine.run, model, Model.step, decodeResult, Layers.completesBlock,
+    Bool.false_eq_true, ↓reduceIte, ite_self, opened]
+  decide +kernel
+
+/-- Late HEADERS are still decoded. With causal evidence that the peer saw
+    closure, section 5.1 permits PROTOCOL_ERROR. The existing identifier check
+    rejects HEADERS on an erased identifier, without recreating its record. -/
+theorem retired_stream_processes_fields :
+    let frame : Frame := .headers 1 false true none none [0x20]
+    let next := (model.step bodyRetired (.receive frame (some []))).2
+    model.read bodyRetired (Http2.encode frame) = some (.receive frame (some []), 10) ∧
+    (model.decoder bodyRetired).maxSize = 4096 ∧
+    (model.decoder next).maxSize = 0 ∧
+    next.view.engine.streams 1 = ({} : Stream) ∧
+    next.view.engine.failure = some .protocolError ∧
+    model.poll next = .octets (Http2.encode (.goaway 1 .protocolError [])) := by
+  dsimp only
+  let ctx : Hpack.Ctx := { Hpack.Ctx.initial 4096 with maxSize := 0 }
+  have decoded : Hpack.Decodes limits true (Hpack.Ctx.initial 4096) [0x20] [] ctx := by
+    refine ⟨[.sizeUpdate 0], ?_, trivial, fun _ => ⟨[.sizeUpdate 0], [], rfl, ?_, ?_⟩,
+      ctx, rfl, rfl⟩
+    · refine ⟨[0x20], [], rfl, ?_, rfl⟩
+      simp only [Hpack.RepWire, Hpack.IntIn, Hpack.Limits.policy, limits]
+      decide +kernel
+    · decide +kernel
+    · simp
+  have hdec := retired_decoder
+  have hres : decodeResult bodyRetired.limits bodyRetired.dec bodyRetired.view
+      (.headers 1 false true none none [0x20]) = (some [], ctx) := by
+    unfold decodeResult
+    have openConnection : bodyRetired.view.engine.failure = none ∧
+        bodyRetired.view.engine.transportClosed = false := by decide +kernel
+    simp only [openConnection.1, openConnection.2, Option.isSome_none, Bool.or_false,
+      Bool.false_eq_true, ↓reduceIte, hdec]
+    exact decodeBlock_of_candidate limits (Hpack.Ctx.initial 4096) [0x20] ([], ctx)
+      (by decide +kernel) decoded
+  rw [hdec] at hres
+  constructor
+  · rw [read_frame bodyRetired _ ⟨1, 1, 4, false, 1⟩ [0x20] []
+      (.headers 1 false true none none [0x20]) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel), hdec, hres]
+    decide +kernel
+  · simp only [model, Model.step, hdec, hres]
+    decide +kernel
+
 #print axioms buffers_data_with_padding
 #print axioms delivers_buffered_data
 #print axioms returns_consumed_credit
 #print axioms closes_delivered_stream
+#print axioms former_closed_record_persists
+#print axioms retires_delivered_stream
+#print axioms retirement_rejects_former_state
+#print axioms reset_stream_retires_after_race
+#print axioms failed_transport_retires_content
+#print axioms retired_stream_handles_late_frames
+#print axioms retired_decoder
+#print axioms retired_stream_processes_fields
 
 end Http2Spec.Interface.Satisfiable.Runs
