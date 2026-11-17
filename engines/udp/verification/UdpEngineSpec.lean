@@ -732,7 +732,8 @@ def lookup (s : State) (address : Address) (port : Nat) : Option Binding :=
   receiver MAY require one.
 * RFC 1122 4.1.3.4: "a checksum that is non-zero and invalid, UDP MUST silently
   discard". -/
-def validate (requireChecksum : Bool) (p : Datagram) : Except DropReason Header :=
+def validate {Specific : Type} (requireChecksum : Bool)
+    (p : StackBoundary.Datagram Address Octet Specific) : Except DropReason Header :=
   if ¬sameFamily p.source p.destination then .error .familyMismatch
   else if invalidSource p.source then .error .invalidSource
   else match header p.bytes with
@@ -923,6 +924,36 @@ def outgoing (c : Send) (source : Address) : Outgoing :=
   { source, destination := c.destination, bytes := datagramFor c source,
     options := c.options, ttl := c.ttl, tos := c.tos, id := c.id,
     dontFragment := c.dontFragment }
+
+/-- RFC 2131 section 4.1: before the client has an address it sends from
+zero to limited broadcast, through a bound wildcard client port. Keep the
+ordinary SEND source rule for every other call. -/
+def sendInitialization (s : State) (c : Send) : Except SendError Outgoing :=
+  let zero : Address := .v4 [0, 0, 0, 0] rfl
+  let broadcast : Address := .v4 [255, 255, 255, 255] rfl
+  if c.binding ∉ s.bound then .error .notBound
+  else if c.binding.address = none ∧ c.binding.port.val = 68 ∧
+      c.destinationPort.val = 67 ∧ c.destination = broadcast ∧ c.source = some zero then
+    if fits s c zero then .ok (outgoing c zero) else .error .tooLong
+  else .error .sourceNotLocal
+
+theorem sendInitialization_parameters (s : State) (c : Send) (o : Outgoing)
+    (accepted : sendInitialization s c = .ok o) :
+    c.binding ∈ s.bound ∧ c.binding.address = none ∧ c.binding.port.val = 68 ∧
+    c.destinationPort.val = 67 ∧ o = outgoing c (.v4 [0, 0, 0, 0] rfl) ∧
+    c.destination = .v4 [255, 255, 255, 255] rfl := by
+  unfold sendInitialization at accepted
+  dsimp only at accepted
+  split at accepted
+  · cases accepted
+  · rename_i bound
+    split at accepted
+    · rename_i profile
+      split at accepted
+      · cases accepted
+        exact ⟨by simpa using bound, profile.1, profile.2.1, profile.2.2.1, rfl, profile.2.2.2.1⟩
+      · cases accepted
+    · cases accepted
 
 def send (s : State) (c : Send) (result : Except SendError Address) : State :=
   { s with
@@ -1152,6 +1183,7 @@ theorem validated_length (r : Bool) (p : Datagram) (h : Header)
     split at ok
     · cases ok
     next lengthOk =>
+      change ¬ (h'.length < 8 ∨ p.bytes.length < h'.length) at lengthOk
       have : 8 ≤ h'.length ∧ h'.length ≤ p.bytes.length := by omega
       split at ok
       · split at ok
