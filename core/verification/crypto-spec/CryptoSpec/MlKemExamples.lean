@@ -1,4 +1,8 @@
-import CryptoSpec.MlKem
+module
+public meta import CryptoSpec
+public import CryptoSpec.MlKem
+
+@[expose] public section
 
 /-! # The FIPS 202 and FIPS 203 examples, evaluated
 

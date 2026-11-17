@@ -1,11 +1,14 @@
-import CryptoSpec.Tls13
-import CryptoSpec.Quic
-import CryptoSpec.Ssh
-import CryptoSpec.KeyAgreement
-import CryptoSpec.Ed25519
-import CryptoSpec.Ecdsa
-import CryptoSpec.AeadValid
-import CryptoSpec.MlKem
+module
+public import CryptoSpec.Tls13
+public import CryptoSpec.Quic
+public import CryptoSpec.Ssh
+public import CryptoSpec.KeyAgreement
+public import CryptoSpec.Ed25519
+public import CryptoSpec.Ecdsa
+public import CryptoSpec.AeadValid
+public import CryptoSpec.MlKem
+
+@[expose] public section
 
 /-! # What an implementation must prove
 
