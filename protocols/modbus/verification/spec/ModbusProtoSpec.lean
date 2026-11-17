@@ -1434,6 +1434,31 @@ inductive Frame where
   | error (e : FrameError)
   deriving DecidableEq, Repr
 
+/-- Inspect only the requested prefix. The second projection counts list
+cells inspected, including the terminal test. In particular this never
+measures the unconsumed suffix of a coalesced TCP read. -/
+def scanPrefix : Nat → Bytes → Bool × Nat
+  | 0, _ => (true, 1)
+  | _ + 1, [] => (false, 1)
+  | n + 1, _ :: bs =>
+      let result := scanPrefix n bs
+      (result.1, result.2 + 1)
+
+@[simp] theorem scanPrefix_short (n : Nat) (bs : Bytes) :
+    (scanPrefix n bs).1 = false ↔ bs.length < n := by
+  induction n generalizing bs with
+  | zero => simp [scanPrefix]
+  | succ n ih => cases bs <;> simp [scanPrefix, ih]
+
+theorem scanPrefix_work (n : Nat) (bs : Bytes) :
+    (scanPrefix n bs).2 ≤ n + 1 := by
+  induction n generalizing bs with
+  | zero => simp [scanPrefix]
+  | succ n ih =>
+      cases bs with
+      | nil => simp [scanPrefix]
+      | cons b bs => simpa only [scanPrefix, Nat.add_le_add_iff_right] using ih bs
+
 /-- Framing on the TCP byte stream: "additional length information is carried
 in the MBAP header to allow the recipient to recognize message boundaries
 even if the message has been split into multiple packets" ([TCP] 3.1.2). -/
@@ -1443,7 +1468,7 @@ def decodeFrame (bs : Bytes) : Frame :=
       let len := be16 l1 l0
       if len < 2 then .error (.lengthTooSmall len)
       else if len > maxPduLength + 1 then .error (.lengthTooLarge len)
-      else if rest.length < len - 1 then .needMore
+      else if (scanPrefix (len - 1) rest).1 = false then .needMore
       else .adu { transactionId := be16 t1 t0, protocolId := be16 p1 p0, unitId := u,
                   pdu := rest.take (len - 1) } (rest.drop (len - 1))
   | _ => .needMore
@@ -2111,7 +2136,7 @@ theorem decodeFrame_encodeAdu (a : Adu) (rest : Bytes) (h : a.WellFormed) :
   unfold encodeAdu
   rw [et, ep, el]
   unfold maxPduLength at h2
-  simp only [List.cons_append, List.nil_append, decodeFrame, bl, bt, bp,
+  simp only [List.cons_append, List.nil_append, decodeFrame, scanPrefix_short, bl, bt, bp,
     maxPduLength, List.length_append, Nat.add_sub_cancel, List.take_left', List.drop_left']
   have hn1 : ¬ a.pdu.length + 1 < 2 := by omega
   have hn2 : ¬ a.pdu.length + 1 > 253 + 1 := by omega
@@ -2123,6 +2148,7 @@ exactly the bytes it consumed ([TCP] 3.1.2-3.1.3). -/
 theorem decodeFrame_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a rest) :
     a.WellFormed ∧ bs = encodeAdu a ++ rest := by
   unfold decodeFrame at h
+  simp only [scanPrefix_short] at h
   split at h
   · rename_i t1 t0 p1 p0 l1 l0 u tail
     by_cases hs : be16 l1 l0 < 2
@@ -2237,7 +2263,7 @@ theorem decodeFrame_append_error {bs : Bytes} {e : FrameError} (h : decodeFrame 
     (more : Bytes) : decodeFrame (bs ++ more) = .error e := by
   match bs, h with
   | t1 :: t0 :: p1 :: p0 :: l1 :: l0 :: u :: tail, h =>
-    simp only [decodeFrame, List.cons_append] at h ⊢
+    simp only [decodeFrame, scanPrefix_short, List.cons_append] at h ⊢
     by_cases hs : be16 l1 l0 < 2
     · simp only [hs, ite_true] at h ⊢; exact h
     by_cases hb : be16 l1 l0 > maxPduLength + 1

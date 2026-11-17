@@ -14,6 +14,8 @@ package modbusEngineSpec where
   roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Reach, `ModbusEngineSpec.Capacity,
     `ModbusEngineSpec.Bounds, `ModbusEngineSpec.Deadlock, `ModbusEngineSpec.Agreement,
     `ModbusEngineSpec.PeerMemory,
+    `ModbusEngineSpec.Adapters,
+    `ModbusEngineSpec.Work,
     `ModbusEngineSpec.Satisfiable]
 
 @[default_target] lean_lib FictionetEngineModbus
