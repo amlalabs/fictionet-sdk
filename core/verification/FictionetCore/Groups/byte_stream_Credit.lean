@@ -268,9 +268,11 @@ def byte_stream.Credit.shift
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Credit.awaits_positive
-  (self : byte_stream.Credit) (was : Bool) : Result Bool := do
+  (self : byte_stream.Credit) (was : Bool) (window_update : Bool) :
+  Result Bool
+  := do
   let left ← byte_stream.Credit.available self
-  ok ((left < 0#i128) || (was && (left <= 0#i128)))
+  ok ((left < 0#i128) || (was && (¬ (window_update && (left > 0#i128)))))
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::may_send]:
     Source: 'core/src/byte_stream.rs'
@@ -283,7 +285,10 @@ def byte_stream.Credit.may_send
   let b ← byte_stream.Credit.allows self n
   let empty_end ←
     match reading with
-    | byte_stream.EmptyEndStream.Allowed => ok ((n = 0#u64) && last)
+    | byte_stream.EmptyEndStream.Allowed =>
+      do
+      let i ← byte_stream.Credit.available self
+      ok (((n = 0#u64) && last) && (i <= 0#i128))
     | byte_stream.EmptyEndStream.Blocked => ok false
   ok (((¬ awaits_positive) && b) || empty_end)
 
