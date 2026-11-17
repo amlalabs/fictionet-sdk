@@ -383,7 +383,8 @@ private theorem local_can_send : CanSendRequest oneConfig demoFacts localClient 
   decide
 
 private theorem local_busy :
-    localEngine.step (localClient, none) (.app (.request getReq .none false)) = .busy := by
+    localEngine.step (localClient, none) (.app (.request getReq .none false)) =
+      .busy (.app (.request getReq .none false)) := by
   classical
   have hnstep : ¬ ∃ p : Observation × State × Option Unit,
       StepOk oneConfig demoFacts demoSf demoEnc (localClient, none)
@@ -409,7 +410,8 @@ private theorem local_busy :
 theorem local_busy_nonvacuous :
     localEngine.take (localEngine.start false none) (.app (.request getReq .none false)) =
       some ((localClient, none), .silent) ∧
-    localEngine.step (localClient, none) (.app (.request getReq .none false)) = .busy :=
+    localEngine.step (localClient, none) (.app (.request getReq .none false)) =
+      .busy (.app (.request getReq .none false)) :=
   ⟨local_first, local_busy⟩
 
 #print axioms local_busy_nonvacuous

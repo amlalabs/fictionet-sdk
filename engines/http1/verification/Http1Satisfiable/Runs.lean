@@ -204,9 +204,7 @@ def errorState (cfg : Config) (s : State) (e : Exchange) (rest : List Exchange) 
   let location := match reason with
     | .redirect uri => [Http1Spec.Field.mk (bytes "Location") uri]
     | _ => []
-  let date := match cfg.dateAt s.now with
-    | some utc => [Http1Spec.Field.mk (bytes "Date") utc]
-    | none => []
+  let date := cfg.dateFields s.now
   let r : Response := {
     version := ⟨1, 1⟩, status, reason := []
     headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
