@@ -32,3 +32,9 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsDecodedNames
 
 @[default_target] lean_lib DnsProvisioning
+
+@[default_target] lean_lib DnsLiteralRecord
+
+@[default_target] lean_lib DnsLiteralMessage
+
+@[default_target] lean_lib DnsLiteralHeader
