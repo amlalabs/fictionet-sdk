@@ -748,7 +748,6 @@ inductive Effect
   | reset
   | closed
   | error (reason : Error)
-  | queued
   | ok
   | deliveryProblem
   | negativeAdvice
@@ -1996,7 +1995,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
         ({ t with
           unsent := t.unsent ++ bytes,
           sndUp := if urgent then some (t.sndNext + t.unsent.length + bytes.length)
-            else t.sndUp }, [.queued], false)
+            else t.sndUp }, [], false)
       else (t, [.error .resources], false)
     else (t, [.error (if t.state = .closed then .nonexistent else .closing)], false)
   | .deliver => quiet (deliver t)
