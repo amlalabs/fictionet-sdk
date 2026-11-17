@@ -59,7 +59,7 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 8659 4.1 | CAA tag has nonzero length and only ASCII letters/digits | `decodeExtension` |
 | 9460 2.2 | SVCB/HTTPS target is uncompressed; parameter envelopes fit and keys strictly increase | `decodeExtension`, `decodeRDataNames`, `svcParams` |
 | 8945 4.2 | TSIG algorithm name is uncompressed; MAC and other-data lengths delimit their fields | `decodeExtension`, `decodeRDataNames`, `expectEnd` |
-| 6891 5 | Never generate or pass binary labels: a received extended label (0x40-0x7F) fails decoding, so no decoded message carries one on; a byte-level forwarder passes no message whose decoding reaches one; an encoded message must decode | `readLabels` (agents that decode), `ForwarderNoBinaryLabels` (byte-level forwarders), `Encodes` (generate) |
+| 6891 5 | Never generate or pass binary labels (first octet 0x41): decoding rejects every extended label (0x40-0x7F), so no decoded message carries one on; a byte-level forwarder passes no message, valid or not, whose structure places a binary label at a label position, in a name field or in the name a pointer leads to, wherever it points (RFC 1035 4.1.4); no valid message places one, so this holds together with the 6.2.6 middlebox rule; an encoded message must decode | `readLabels` (agents that decode), `ForwarderNoBinaryLabels`, `placesBinaryLabel`, `pointsToBinaryLabel` (byte-level forwarders), `placesBinaryLabel_eq_false_of_valid`, `Encodes` (generate) |
 | 6891 6.1.1 | OPT only in additional, at most one, root owner; TSIG/SIG(0) last | `decodeRecord`, `plainRRs`, `optCount`, `decodeWith`, `SenderRules` |
 | 6891 6.1.1 | Query OPT requires response OPT; duplicate query OPT requires FORMERR | `ResponseTo`, `MustReplyFormErr`, `FormErrReply` |
 | 6891 6.1.1, 6.2.1 | Never cache, forward, load or store OPT as ordinary DNS data | `Storable`, `CacheEntry`, `OptNotForwarded`, `ZoneStructure` |
@@ -771,35 +771,43 @@ RFC 2230 section 3.1; RFC 6672 section 2.1; RFC 2874 section 3.1.1;
 RFC 4034 sections 2.1, 3.1, 4.1 and 5.1; RFC 7344 sections 3.1 and 3.2;
 RFC 8659 section 4.1;
 RFC 9460 section 2.2; RFC 8945 section 4.2.
-Fixed fields precede the indicated actual name fields. Binary tails are
+Fixed fields precede the indicated actual name fields: this gives, for an
+extension format whose RDATA occupies `[s, e)`, the number of fixed octets
+before the names and the number of adjacent name fields. Binary tails are
 never searched for names. RDLENGTH is checked against consumed wire bytes,
 not the expanded semantic representation. -/
+def extensionLayout (msg : Bytes) (fmt : RDataFormat) (s e : Nat) :
+    Except DecodeError (Nat × Nat) :=
+  match fmt with
+  | .rp => pure (0, 2)
+  | .afsdb | .rt | .kx => pure (2, 1)
+  | .px => pure (2, 2)
+  | .sig | .rrsig => pure (18, 1)
+  | .nxt | .nsec | .dname | .tsig => pure (0, 1)
+  | .srv => pure (6, 1)
+  | .svcb => pure (2, 1)
+  | .key | .ds => pure (4, 0)
+  | .caa => do
+    if s + 2 > e ∨ octet msg (s + 1) = 0 then throw .rdataLengthMismatch
+    pure (2 + octet msg (s + 1), 0)
+  | .a6 => do
+    -- RFC 2874 section 3.1.1: pad bits are ignored on reception.
+    -- The engine's zone-loading predicate checks their creation value.
+    if s = e ∨ octet msg s > 128 then throw .rdataLengthMismatch
+    pure (1 + (128 - octet msg s + 7) / 8, if octet msg s = 0 then 0 else 1)
+  | .naptr => do
+    if s + 4 > e then throw .rdataLengthMismatch
+    let (_, p) ← decodeCharString msg e (s + 4)
+    let (_, p) ← decodeCharString msg e p
+    let (_, p) ← decodeCharString msg e p
+    pure (p - s, 1)
+  | _ => throw .rdataLengthMismatch
+
+/-- Extension RDATA occupying `[s, e)`: the fixed octets and name fields
+`extensionLayout` gives, then the checks on the format's tail. -/
 def decodeExtension (msg : Bytes) (legacy : Bool) (tbl : Table)
     (fmt : RDataFormat) (s e : Nat) : Except DecodeError (RData × Table) := do
-  let (prefixLen, count) ← match fmt with
-    | .rp => pure (0, 2)
-    | .afsdb | .rt | .kx => pure (2, 1)
-    | .px => pure (2, 2)
-    | .sig | .rrsig => pure (18, 1)
-    | .nxt | .nsec | .dname | .tsig => pure (0, 1)
-    | .srv => pure (6, 1)
-    | .svcb => pure (2, 1)
-    | .key | .ds => pure (4, 0)
-    | .caa =>
-      if s + 2 > e ∨ octet msg (s + 1) = 0 then throw .rdataLengthMismatch
-      pure (2 + octet msg (s + 1), 0)
-    | .a6 =>
-      -- RFC 2874 section 3.1.1: pad bits are ignored on reception.
-      -- The engine's zone-loading predicate checks their creation value.
-      if s = e ∨ octet msg s > 128 then throw .rdataLengthMismatch
-      pure (1 + (128 - octet msg s + 7) / 8, if octet msg s = 0 then 0 else 1)
-    | .naptr =>
-      if s + 4 > e then throw .rdataLengthMismatch
-      let (_, p) ← decodeCharString msg e (s + 4)
-      let (_, p) ← decodeCharString msg e p
-      let (_, p) ← decodeCharString msg e p
-      pure (p - s, 1)
-    | _ => throw .rdataLengthMismatch
+  let (prefixLen, count) ← extensionLayout msg fmt s e
   if s + prefixLen > e then throw .rdataLengthMismatch
   let (names, p, tbl) ← decodeRDataNames msg (legacy && fmt.legacy) e count (s + prefixLen) tbl
   match fmt with
@@ -1453,6 +1461,9 @@ def QuestionSelectsType (qtype type : Nat) : Prop :=
   (qtype = RRType.mailb ∧ (type = RRType.mb ∨ type = RRType.mg ∨ type = RRType.mr)) ∨
   (qtype = RRType.maila ∧ (type = RRType.md ∨ type = RRType.mf))
 
+instance (qtype type : Nat) : Decidable (QuestionSelectsType qtype type) := by
+  unfold QuestionSelectsType; infer_instance
+
 /-- RFC 2181 5.1: "A query for a specific (or non-specific) label, class,
 and type, will always return all records in the associated RRSet", and
 5.3.1: "where SIG records are being returned in the answer section, in
@@ -2094,18 +2105,613 @@ discusses sizes), but it is above 512. -/
 def MiddleboxUdpLimit (passes : Bytes → Prop) (limit : Nat) : Prop :=
   512 < limit ∧ ∀ b, Valid b → b.length ≤ limit → passes b
 
+/-! ### Binary labels in messages passed as octets (RFC 6891 section 5)
+
+A binary label is the extended label type 0b000001 (RFC 2673 section 3,
+deprecated by RFC 6891 section 5): a name field label whose first octet is
+0x41. Finding the labels of a message does not need the message to be
+valid. A fault that leaves the rest of the message delimited (an OPT RR
+outside the additional section, a second OPT RR, a name over 255 octets,
+a pointer to no prior name, RDATA that does not fill RDLENGTH, octets after
+the last entry) does not stop the search, so the walk below is not
+`decodeWith`, which stops at the first fault. It stops only where the
+message no longer says where the next field starts: a label or pointer past
+its bound, a label with a reserved or extended type (whose length this
+scope does not define), a question or RR fixed part cut short, or RDATA
+past the end. Inside one RDATA, a fault in the fixed octets before the
+names (`extensionLayout`) ends the search of that RDATA only; the next RR
+starts at the end RDLENGTH gives.
+
+A pointer gives the offset of the rest of the name (RFC 1035 4.1.4), and a
+receiver that follows it reads labels there, wherever that is: a name field,
+the header, or an opaque RDATA tail. So the labels a pointer leads to are
+label positions too, and the walk follows every pointer (`pointsToBinaryLabel`),
+whether or not its target is a prior name. -/
+
+/-- Whether the name read from `pos` by following labels and pointers
+through the whole message (RFC 1035 4.1.4) reaches a binary label, within
+`fuel` steps. Each step reads one label or pointer at a position inside the
+message, and the next position depends only on the current one. So with
+`msg.length` steps the walk reads every position it can reach: until it
+repeats a position it reads a new one each step, and after a repeat it only
+cycles. A label or pointer past the end of the message, a reserved or
+other extended label, or the root octet ends the name without a binary
+label. -/
+def pointsToBinaryLabel (msg : Bytes) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, pos =>
+    if pos < msg.length then
+      let b := octet msg pos
+      if b = 0 then false
+      else if b < 64 then
+        if pos + 1 + b ≤ msg.length then pointsToBinaryLabel msg fuel (pos + 1 + b) else false
+      else if 192 ≤ b then
+        if pos + 2 ≤ msg.length then
+          pointsToBinaryLabel msg fuel ((b - 192) * 256 + octet msg (pos + 1))
+        else false
+      else b == 65
+    else false
+
+/-- One name field at `pos` inside `[pos, limit)`: `.ok` is the offset after
+the field, `.error true` a binary label at a label position, and
+`.error false` a field whose end the octets do not give. A pointer ends the
+field whatever its target (RFC 1035 4.1.4), and the name it points to is
+read by `pointsToBinaryLabel`. -/
+def scanName (msg : Bytes) (limit pos : Nat) : Except Bool Nat :=
+  if _h : pos < limit then
+    let b := octet msg pos
+    if b = 0 then .ok (pos + 1)
+    else if b < 64 then
+      if pos + 1 + b ≤ limit then scanName msg limit (pos + 1 + b) else .error false
+    else if 192 ≤ b then
+      if pos + 2 ≤ limit then
+        if pointsToBinaryLabel msg msg.length ((b - 192) * 256 + octet msg (pos + 1)) then
+          .error true
+        else .ok (pos + 2)
+      else .error false
+    else .error (b == 65)
+  else .error false
+termination_by limit - pos
+decreasing_by omega
+
+/-- `count` adjacent name fields from `pos` inside `[pos, limit)`. -/
+def scanNames (msg : Bytes) (limit : Nat) : Nat → Nat → Except Bool Nat
+  | 0, pos => .ok pos
+  | k + 1, pos => do scanNames msg limit k (← scanName msg limit pos)
+
+/-- The fixed octets before the name fields of RDATA of format `fmt` at
+`[s, e)`, and the number of name fields: the layouts `decodeRData` reads
+(RFC 1035 3.3, 3.4) and, for extension formats, `extensionLayout`. -/
+def rdataNameLayout (msg : Bytes) (fmt : RDataFormat) (s e : Nat) :
+    Except DecodeError (Nat × Nat) :=
+  match fmt with
+  | .ns | .md | .mf | .cname | .mb | .mg | .mr | .ptr => pure (0, 1)
+  | .soa | .minfo => pure (0, 2)
+  | .mx => pure (2, 1)
+  | .a | .wks | .hinfo | .txt | .null | .aaaa | .unknown => pure (0, 0)
+  | fmt => extensionLayout msg fmt s e
+
+/-- Search the name fields of RDATA at `[s, e)`. Only a binary label is
+reported; any other fault ends the search of this RDATA. -/
+def scanRData (msg : Bytes) (fmt : RDataFormat) (s e : Nat) : Except Bool Unit :=
+  match rdataNameLayout msg fmt s e with
+  | .ok (prefixLen, count) =>
+    if s + prefixLen ≤ e then
+      match scanNames msg e count (s + prefixLen) with
+      | .error true => .error true
+      | _ => .ok ()
+    else .ok ()
+  | .error _ => .ok ()
+
+/-- One question (RFC 1035 4.1.2). -/
+def scanQuestion (msg : Bytes) (pos : Nat) : Except Bool Nat := do
+  let e ← scanName msg msg.length pos
+  if e + 4 > msg.length then throw false
+  pure (e + 4)
+
+/-- One RR or OPT pseudo-RR (RFC 1035 4.1.3; OPT RDATA holds no names,
+RFC 6891 6.1.2). -/
+def scanRecord (msg : Bytes) (pos : Nat) : Except Bool Nat := do
+  let e ← scanName msg msg.length pos
+  if e + 10 > msg.length then throw false
+  let type := be16 msg e
+  let s := e + 10
+  let rend := s + be16 msg (e + 8)
+  if rend > msg.length then throw false
+  if type ≠ RRType.opt then scanRData msg (rdataFormat type (be16 msg (e + 2))) s rend
+  pure rend
+
+def scanEntries (step : Nat → Except Bool Nat) : Nat → Nat → Except Bool Nat
+  | 0, pos => .ok pos
+  | k + 1, pos => do scanEntries step k (← step pos)
+
+/-- Whether the message structure places a binary label: the header, then
+QDCOUNT questions and ANCOUNT + NSCOUNT + ARCOUNT records (RFC 1035 4.1). -/
+def placesBinaryLabel (msg : Bytes) : Bool :=
+  let walk : Except Bool Nat := do
+    if msg.length < 12 then throw false
+    let p ← scanEntries (scanQuestion msg) (be16 msg 4) 12
+    scanEntries (scanRecord msg) (be16 msg 6 + be16 msg 8 + be16 msg 10) p
+  match walk with
+  | .error true => true
+  | _ => false
+
 /-- RFC 6891 section 5: implementations "MUST NOT generate or pass Binary
 Labels in their communications." This is the rule for an agent that passes
 DNS messages on as octets without decoding them, such as a middlebox that
 only forwards queries to a recursive resolver: `passes b` says it passes
-`b` on. It passes no message in which decoding, with or without the RFC
-3597 section 4 legacy layouts, reaches an extended label (first octet
-0x40-0x7F), the label type binary labels use. Decoding stops at the first
-structural fault, and after one no later octet is placed as a label, so
-this covers every label the message structure identifies. Agents that
-decode never pass one on, since `readLabels` rejects it. -/
+`b` on. It passes no message whose structure places a binary label
+(`placesBinaryLabel`), valid or not, in a name field or in a name a
+pointer leads to. No valid message places one
+(`placesBinaryLabel_eq_false_of_valid`), so this rule and
+`MiddleboxUdpLimit` hold together. The MUST names binary labels only;
+other extended label types (0x40, 0x42-0x7F) get no MUST in section 5, so
+this rule lets a forwarder pass them. Agents that decode pass on no
+extended label at all, since `readLabels` rejects every one: no extended
+label type is defined for use, so a decoder cannot find where such a label
+ends. -/
 def ForwarderNoBinaryLabels (passes : Bytes → Prop) : Prop :=
-  ∀ b, passes b → ∀ opq, decodeWith opq b ≠ .error .extendedLabelType
+  ∀ b, passes b → placesBinaryLabel b = false
+
+/-! ### No valid message places a binary label
+
+Decoding (either profile) and `placesBinaryLabel` read the same name fields:
+every name field `decodeWith` decodes, `scanName` steps over to the same
+end. A pointer that decodes targets a table entry, and every table entry is
+a position some earlier name field read without an extended label, so
+following the pointer through the message (`pointsToBinaryLabel`) finds no
+binary label either. -/
+
+/-- No name read from a table entry's offset reaches a binary label. -/
+private def TableClean (msg : Bytes) (tbl : Table) : Prop :=
+  ∀ p n, (p, n) ∈ tbl → ∀ fuel, pointsToBinaryLabel msg fuel p = false
+
+private theorem mem_of_lookup {a : Nat} {t : Name} : ∀ {tbl : Table},
+    tbl.lookup a = some t → (a, t) ∈ tbl
+  | [], h => by simp [List.lookup] at h
+  | (k, v) :: rest, h => by
+    by_cases hk : a = k
+    · subst hk
+      simp [List.lookup] at h
+      subst h
+      exact List.mem_cons_self
+    · have hk' : (a == k) = false := by simp [hk]
+      have : List.lookup a rest = some t := by
+        simpa [List.lookup, hk'] using h
+      exact List.mem_cons_of_mem _ (mem_of_lookup this)
+
+/-- A name field that `readLabels` reads ends where `scanName` ends it, and no
+name read from its start, its labels or its terminator reaches a binary
+label. -/
+private theorem readLabels_clean (msg : Bytes) (tbl : Table) (htbl : TableClean msg tbl)
+    (limit : Nat) (hlim : limit ≤ msg.length) (pos : Nat) :
+    ∀ ls tpos tail e, readLabels msg tbl limit pos = .ok (ls, tpos, tail, e) →
+      scanName msg limit pos = .ok e ∧
+      (∀ fuel, pointsToBinaryLabel msg fuel pos = false) ∧
+      (∀ p l, (p, l) ∈ ls → ∀ fuel, pointsToBinaryLabel msg fuel p = false) ∧
+      (∀ fuel, pointsToBinaryLabel msg fuel tpos = false) := by
+  intro ls tpos tail e h
+  rw [readLabels] at h
+  split at h
+  case isFalse => cases h
+  case isTrue hp =>
+  have hpl : pos < msg.length := by omega
+  dsimp only at h
+  split at h
+  case isTrue h0 =>
+    cases h
+    have hc : ∀ fuel, pointsToBinaryLabel msg fuel pos = false := by
+      intro fuel
+      cases fuel with
+      | zero => rfl
+      | succ k => rw [pointsToBinaryLabel]; simp [hpl, h0]
+    exact ⟨by rw [scanName]; simp [hp, h0], hc, by simp, hc⟩
+  case isFalse h0 =>
+  split at h
+  case isTrue h64 =>
+    split at h
+    case isFalse => cases h
+    case isTrue hfit =>
+    split at h
+    case h_2 => cases h
+    case h_1 ls' tpos' tail' e' hrec =>
+    cases h
+    obtain ⟨hs, hnext, hls, ht⟩ :=
+      readLabels_clean msg tbl htbl limit hlim (pos + 1 + octet msg pos) ls' tpos tail e hrec
+    have hc : ∀ fuel, pointsToBinaryLabel msg fuel pos = false := by
+      intro fuel
+      cases fuel with
+      | zero => rfl
+      | succ k =>
+        rw [pointsToBinaryLabel]
+        have hfl : pos + 1 + octet msg pos ≤ msg.length := by omega
+        simp [hpl, h0, h64, hfl, hnext]
+    refine ⟨?_, hc, ?_, ht⟩
+    · rw [scanName]; simp [hp, h0, h64, hfit, hs]
+    · intro p l hmem fuel
+      simp only [List.mem_cons, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨rfl, _⟩ | hmem
+      · exact hc fuel
+      · exact hls p l hmem fuel
+  case isFalse h64 =>
+  split at h
+  case isTrue h192 =>
+    split at h
+    case isFalse => cases h
+    case isTrue hfit =>
+    split at h
+    case h_2 => cases h
+    case h_1 tl hlook =>
+    cases h
+    have hclean := htbl _ _ (mem_of_lookup hlook)
+    have hc : ∀ fuel, pointsToBinaryLabel msg fuel pos = false := by
+      intro fuel
+      cases fuel with
+      | zero => rfl
+      | succ k =>
+        rw [pointsToBinaryLabel]
+        have hfl : pos + 2 ≤ msg.length := by omega
+        simp [hpl, h0, h64, h192, hfl, hclean]
+    exact ⟨by rw [scanName]; simp [hp, h0, h64, h192, hfit, hclean], hc, by simp, hc⟩
+  case isFalse h192 =>
+  split at h <;> cases h
+termination_by limit - pos
+decreasing_by omega
+
+
+private theorem tableClean_append {msg : Bytes} {a b : Table} (ha : TableClean msg a)
+    (hb : TableClean msg b) : TableClean msg (a ++ b) := by
+  intro p n hmem
+  rcases List.mem_append.mp hmem with h | h
+  · exact ha p n h
+  · exact hb p n h
+
+private theorem mem_suffixEntries {p : Nat} {n : Name} : ∀ {ls : List (Nat × Label)} {tail : Name},
+    (p, n) ∈ suffixEntries ls tail → ∃ l, (p, l) ∈ ls
+  | [], _, h => by simp [suffixEntries] at h
+  | (q, l) :: rest, tail, h => by
+    simp only [suffixEntries, List.mem_cons, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, _⟩ | h
+    · exact ⟨l, List.mem_cons_self⟩
+    · obtain ⟨l', hl'⟩ := mem_suffixEntries h
+      exact ⟨l', List.mem_cons_of_mem _ hl'⟩
+
+private theorem decodeName_clean {msg : Bytes} {tbl : Table} (htbl : TableClean msg tbl)
+    {limit : Nat} (hlim : limit ≤ msg.length) {pos : Nat} {n : Name} {e : Nat} {tbl' : Table}
+    (h : decodeName msg tbl limit pos = .ok (n, e, tbl')) :
+    scanName msg limit pos = .ok e ∧ TableClean msg tbl' := by
+  unfold decodeName at h
+  cases hr : readLabels msg tbl limit pos with
+  | error err => simp [hr, bind, Except.bind] at h
+  | ok v =>
+    obtain ⟨ls, tpos, tail, e'⟩ := v
+    simp only [hr, bind, Except.bind] at h
+    split at h
+    · cases h
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl, rfl⟩ := h
+      obtain ⟨hs, _, hls, ht⟩ := readLabels_clean msg tbl htbl limit hlim pos ls tpos tail e' hr
+      refine ⟨hs, ?_⟩
+      intro p m hmem
+      rcases List.mem_append.mp hmem with hm | hm
+      · obtain ⟨l, hl⟩ := mem_suffixEntries hm
+        exact hls p l hl
+      · simp only [List.mem_cons, Prod.mk.injEq] at hm
+        rcases hm with ⟨rfl, _⟩ | hm
+        · exact ht
+        · exact htbl p m hm
+
+private theorem decodeRDataNames_clean {msg : Bytes} {compressed : Bool} {e : Nat}
+    (hlim : e ≤ msg.length) : ∀ (k p : Nat) (tbl : Table) {ns : List Name} {p' : Nat}
+    {tbl' : Table}, TableClean msg tbl →
+    decodeRDataNames msg compressed e k p tbl = .ok (ns, p', tbl') →
+    scanNames msg e k p = .ok p' ∧ TableClean msg tbl'
+  | 0, p, tbl, ns, p', tbl', htbl, h => by
+    simp only [decodeRDataNames, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl, rfl⟩ := h
+    exact ⟨rfl, htbl⟩
+  | k + 1, p, tbl, ns, p', tbl', htbl, h => by
+    simp only [decodeRDataNames, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i v hn
+      obtain ⟨n, q, entries⟩ := v
+      have hlook : TableClean msg (if compressed then tbl else []) := by
+        split
+        · exact htbl
+        · intro _ _ hm; cases hm
+      obtain ⟨hs, hent⟩ := decodeName_clean hlook hlim hn
+      have hnext : TableClean msg (if compressed then entries else entries ++ tbl) := by
+        split
+        · exact hent
+        · exact tableClean_append hent htbl
+      split at h
+      · cases h
+      · rename_i w hrest
+        obtain ⟨ns', q', tbl''⟩ := w
+        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨_, rfl, rfl⟩ := h
+        obtain ⟨hs', hc⟩ := decodeRDataNames_clean hlim k q _ hnext hrest
+        refine ⟨?_, hc⟩
+        simp only [scanNames, bind, Except.bind, hs, hs']
+
+
+private theorem decodeExtension_clean {msg : Bytes} {legacy : Bool} {tbl : Table}
+    (htbl : TableClean msg tbl) {fmt : RDataFormat} {s e : Nat} (hlim : e ≤ msg.length)
+    {rd : RData} {tbl' : Table} (h : decodeExtension msg legacy tbl fmt s e = .ok (rd, tbl')) :
+    ∃ prefixLen count p, extensionLayout msg fmt s e = .ok (prefixLen, count) ∧
+      s + prefixLen ≤ e ∧ scanNames msg e count (s + prefixLen) = .ok p ∧
+      TableClean msg tbl' := by
+  unfold decodeExtension at h
+  simp only [bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i v hl
+    obtain ⟨prefixLen, count⟩ := v
+    split at h
+    · cases h
+    · rename_i hfit
+      split at h
+      · cases h
+      · rename_i w hn
+        obtain ⟨names, p, tbl''⟩ := w
+        obtain ⟨hs, hc⟩ := decodeRDataNames_clean hlim count _ tbl htbl hn
+        have htail : tbl' = tbl'' := by
+          revert h
+          split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
+            expectEnd] <;> (repeat' split) <;> simp_all
+        subst htail
+        exact ⟨prefixLen, count, p, hl, by omega, hs, hc⟩
+
+
+private theorem scanNames_one {msg : Bytes} {e s q : Nat} (h : scanName msg e s = .ok q) :
+    scanNames msg e 1 s = .ok q := by
+  simp only [scanNames, bind, Except.bind, h]
+
+private theorem decodeRData_clean {msg : Bytes} {opq : Bool} {tbl : Table}
+    (htbl : TableClean msg tbl) {fmt : RDataFormat} {s e : Nat} (hlim : e ≤ msg.length)
+    {rd : RData} {tbl' : Table} (h : decodeRData msg opq tbl fmt s e = .ok (rd, tbl')) :
+    scanRData msg fmt s e = .ok () ∧ TableClean msg tbl' := by
+  suffices key : ∃ pl c p, rdataNameLayout msg fmt s e = .ok (pl, c) ∧
+      (s + pl ≤ e → scanNames msg e c (s + pl) = .ok p) ∧ TableClean msg tbl' by
+    obtain ⟨pl, c, p, hl, hs, hc⟩ := key
+    refine ⟨?_, hc⟩
+    unfold scanRData
+    rw [hl]
+    by_cases hf : s + pl ≤ e
+    · simp [hf, hs hf]
+    · simp [hf]
+  -- One name field filling the RDATA.
+  have one : ∀ {mk : Name → RData},
+      (do
+        let (n, p, tbl) ← decodeName msg tbl e s
+        expectEnd p e
+        pure (mk n, tbl) : Except DecodeError (RData × Table)) = .ok (rd, tbl') →
+      ∃ p, scanNames msg e 1 (s + 0) = .ok p ∧ TableClean msg tbl' := by
+    intro mk hd
+    cases hn : decodeName msg tbl e s with
+    | error err => simp [hn, bind, Except.bind] at hd
+    | ok v =>
+      obtain ⟨n, p, t⟩ := v
+      obtain ⟨hs, hc⟩ := decodeName_clean htbl hlim hn
+      cases hx : expectEnd p e with
+      | error err => simp [hn, hx, bind, Except.bind] at hd
+      | ok u =>
+        simp only [hn, hx, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+          Prod.mk.injEq] at hd
+        obtain ⟨_, rfl⟩ := hd
+        exact ⟨p, scanNames_one hs, hc⟩
+  -- No name field: the table is unchanged.
+  have none : tbl' = tbl → ∃ p, (s + 0 ≤ e → scanNames msg e 0 (s + 0) = .ok p) ∧
+      TableClean msg tbl' := by
+    intro ht
+    subst ht
+    exact ⟨s + 0, fun _ => rfl, htbl⟩
+  cases fmt
+  all_goals simp only [decodeRData] at h
+  case ns | md | mf | cname | mb | mg | mr | ptr =>
+    obtain ⟨p, hs, hc⟩ := one h
+    exact ⟨0, 1, p, rfl, fun _ => hs, hc⟩
+  case soa | minfo =>
+    cases hn : decodeName msg tbl e s with
+    | error err => simp [hn, bind, Except.bind] at h
+    | ok v =>
+      obtain ⟨n1, p1, t1⟩ := v
+      obtain ⟨hs1, hc1⟩ := decodeName_clean htbl hlim hn
+      cases hn2 : decodeName msg t1 e p1 with
+      | error err => simp [hn, hn2, bind, Except.bind] at h
+      | ok w =>
+        obtain ⟨n2, p2, t2⟩ := w
+        obtain ⟨hs2, hc2⟩ := decodeName_clean hc1 hlim hn2
+        have ht : t2 = tbl' := by
+          revert h
+          simp only [hn, hn2, bind, Except.bind]
+          split <;> simp_all [pure, Except.pure]
+        subst ht
+        exact ⟨0, 2, p2, rfl, fun _ => by simp [scanNames, bind, Except.bind, hs1, hs2], hc2⟩
+  case mx =>
+    by_cases hg : s + 2 > e
+    · simp [hg, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+    · cases hn : decodeName msg tbl e (s + 2) with
+      | error err => simp [hg, hn, bind, Except.bind] at h
+      | ok v =>
+        obtain ⟨n, p, t⟩ := v
+        obtain ⟨hs, hc⟩ := decodeName_clean htbl hlim hn
+        have ht : t = tbl' := by
+          revert h
+          simp only [hg, hn, bind, Except.bind, ↓reduceIte]
+          split <;> simp_all [pure, Except.pure]
+        subst ht
+        exact ⟨2, 1, p, rfl, fun _ => scanNames_one hs, hc⟩
+  case a | hinfo | txt | wks | aaaa | null | unknown =>
+    obtain ⟨p, hs, hc⟩ := none (by
+      revert h
+      simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
+        expectEnd]
+      repeat' split
+      all_goals simp_all)
+    exact ⟨0, 0, p, rfl, hs, hc⟩
+  all_goals
+    obtain ⟨pl, c, p, hl, _, hs, hc⟩ := decodeExtension_clean htbl hlim h
+    exact ⟨pl, c, p, hl, fun _ => hs, hc⟩
+
+
+private theorem decodeQuestion_clean {msg : Bytes} {tbl : Table} (htbl : TableClean msg tbl)
+    {pos : Nat} {q : Question} {p : Nat} {tbl' : Table}
+    (h : decodeQuestion msg tbl pos = .ok (q, p, tbl')) :
+    scanQuestion msg pos = .ok p ∧ TableClean msg tbl' := by
+  cases hn : decodeName msg tbl msg.length pos with
+  | error err => simp [decodeQuestion, hn, bind, Except.bind] at h
+  | ok v =>
+    obtain ⟨n, e, t⟩ := v
+    obtain ⟨hs, hc⟩ := decodeName_clean htbl (Nat.le_refl _) hn
+    by_cases hq : e + 4 > msg.length
+    · simp [decodeQuestion, hn, hq, bind, Except.bind, throw, throwThe,
+        MonadExceptOf.throw] at h
+    · simp only [decodeQuestion, hn, hq, bind, Except.bind, pure, Except.pure] at h
+      simp at h
+      obtain ⟨_, rfl, rfl⟩ := h
+      refine ⟨?_, hc⟩
+      simp [scanQuestion, hs, hq, bind, Except.bind, pure, Except.pure]
+
+private theorem decodeQuestions_clean {msg : Bytes} : ∀ (k : Nat) {tbl : Table} {pos : Nat}
+    {qs : List Question} {p : Nat} {tbl' : Table}, TableClean msg tbl →
+    decodeQuestions msg k tbl pos = .ok (qs, p, tbl') →
+    scanEntries (scanQuestion msg) k pos = .ok p ∧ TableClean msg tbl'
+  | 0, tbl, pos, qs, p, tbl', htbl, h => by
+    simp only [decodeQuestions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl, rfl⟩ := h
+    exact ⟨rfl, htbl⟩
+  | k + 1, tbl, pos, qs, p, tbl', htbl, h => by
+    cases hq : decodeQuestion msg tbl pos with
+    | error err => simp [decodeQuestions, hq, bind, Except.bind] at h
+    | ok v =>
+      obtain ⟨q, p1, t1⟩ := v
+      obtain ⟨hs1, hc1⟩ := decodeQuestion_clean htbl hq
+      cases hr : decodeQuestions msg k t1 p1 with
+      | error err => simp [decodeQuestions, hq, hr, bind, Except.bind] at h
+      | ok w =>
+        obtain ⟨qs', p2, t2⟩ := w
+        obtain ⟨hs2, hc2⟩ := decodeQuestions_clean k hc1 hr
+        simp only [decodeQuestions, hq, hr, bind, Except.bind, pure, Except.pure,
+          Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨_, rfl, rfl⟩ := h
+        exact ⟨by simp [scanEntries, bind, Except.bind, hs1, hs2], hc2⟩
+
+private theorem decodeRecord_clean {msg : Bytes} {opq : Bool} {tbl : Table}
+    (htbl : TableClean msg tbl) {pos : Nat} {r : AdditionalRecord} {p : Nat} {tbl' : Table}
+    (h : decodeRecord msg opq tbl pos = .ok (r, p, tbl')) :
+    scanRecord msg pos = .ok p ∧ TableClean msg tbl' := by
+  cases hn : decodeName msg tbl msg.length pos with
+  | error err => simp [decodeRecord, hn, bind, Except.bind] at h
+  | ok v =>
+    obtain ⟨n, e, t⟩ := v
+    obtain ⟨hs, hc⟩ := decodeName_clean htbl (Nat.le_refl _) hn
+    by_cases hf : e + 10 > msg.length
+    · simp [decodeRecord, hn, hf, bind, Except.bind, throw, throwThe,
+        MonadExceptOf.throw] at h
+    by_cases he : e + 10 + be16 msg (e + 8) > msg.length
+    · simp [decodeRecord, hn, hf, he, bind, Except.bind, throw, throwThe,
+        MonadExceptOf.throw] at h
+    by_cases ho : be16 msg e = RRType.opt
+    · have ht : t = tbl' ∧ p = e + 10 + be16 msg (e + 8) := by
+        revert h
+        simp only [decodeRecord, hn, hf, he, ho, bind, Except.bind, ↓reduceIte]
+        repeat' split
+        all_goals simp_all [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+      obtain ⟨rfl, rfl⟩ := ht
+      refine ⟨?_, hc⟩
+      simp [scanRecord, hs, hf, he, ho, bind, Except.bind, pure, Except.pure]
+    · cases hd : decodeRData msg opq t (rdataFormat (be16 msg e) (be16 msg (e + 2)))
+          (e + 10) (e + 10 + be16 msg (e + 8)) with
+      | error err =>
+        simp [decodeRecord, hn, hf, he, ho, hd, bind, Except.bind] at h
+      | ok w =>
+        obtain ⟨rd, t2⟩ := w
+        obtain ⟨hsr, hc2⟩ := decodeRData_clean hc (by omega) hd
+        simp only [decodeRecord, hn, hf, he, ho, hd, bind, Except.bind, pure, Except.pure,
+          ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨_, rfl, rfl⟩ := h
+        refine ⟨?_, hc2⟩
+        simp [scanRecord, hs, hf, he, ho, hsr, bind, Except.bind, pure, Except.pure]
+
+private theorem decodeRecords_clean {msg : Bytes} {opq : Bool} : ∀ (k : Nat) {tbl : Table}
+    {pos : Nat} {rs : List AdditionalRecord} {p : Nat} {tbl' : Table}, TableClean msg tbl →
+    decodeRecords msg opq k tbl pos = .ok (rs, p, tbl') →
+    scanEntries (scanRecord msg) k pos = .ok p ∧ TableClean msg tbl'
+  | 0, tbl, pos, rs, p, tbl', htbl, h => by
+    simp only [decodeRecords, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl, rfl⟩ := h
+    exact ⟨rfl, htbl⟩
+  | k + 1, tbl, pos, rs, p, tbl', htbl, h => by
+    cases hq : decodeRecord msg opq tbl pos with
+    | error err => simp [decodeRecords, hq, bind, Except.bind] at h
+    | ok v =>
+      obtain ⟨r, p1, t1⟩ := v
+      obtain ⟨hs1, hc1⟩ := decodeRecord_clean htbl hq
+      cases hr : decodeRecords msg opq k t1 p1 with
+      | error err => simp [decodeRecords, hq, hr, bind, Except.bind] at h
+      | ok w =>
+        obtain ⟨rs', p2, t2⟩ := w
+        obtain ⟨hs2, hc2⟩ := decodeRecords_clean k hc1 hr
+        simp only [decodeRecords, hq, hr, bind, Except.bind, pure, Except.pure,
+          Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨_, rfl, rfl⟩ := h
+        exact ⟨by simp [scanEntries, bind, Except.bind, hs1, hs2], hc2⟩
+
+private theorem scanEntries_add (step : Nat → Except Bool Nat) (b : Nat) :
+    ∀ (a pos : Nat), scanEntries step (a + b) pos =
+      (scanEntries step a pos >>= scanEntries step b)
+  | 0, pos => by simp [scanEntries, bind, Except.bind]
+  | a + 1, pos => by
+    rw [Nat.add_right_comm, scanEntries, scanEntries]
+    cases step pos with
+    | error err => rfl
+    | ok q => exact scanEntries_add step b a q
+
+/-- A message that decodes in either profile places no binary label. -/
+theorem placesBinaryLabel_eq_false_of_decodeWith {opq : Bool} {msg : Bytes} {m : Message}
+    (h : decodeWith opq msg = .ok m) : placesBinaryLabel msg = false := by
+  have h0 : TableClean msg [] := fun _ _ hm => by cases hm
+  unfold decodeWith at h
+  by_cases hl : msg.length < 12
+  · simp [hl, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  simp only [hl, ↓reduceIte, bind, Except.bind] at h
+  split at h
+  · cases h
+  rename_i v1 hq
+  obtain ⟨qs, p1, t1⟩ := v1
+  obtain ⟨hs1, hc1⟩ := decodeQuestions_clean _ h0 hq
+  split at h
+  · cases h
+  rename_i v2 ha
+  obtain ⟨an, p2, t2⟩ := v2
+  obtain ⟨hs2, hc2⟩ := decodeRecords_clean _ hc1 ha
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i v3 hn
+  obtain ⟨ns, p3, t3⟩ := v3
+  obtain ⟨hs3, hc3⟩ := decodeRecords_clean _ hc2 hn
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i v4 hr
+  obtain ⟨ar, p4, t4⟩ := v4
+  obtain ⟨hs4, _⟩ := decodeRecords_clean _ hc3 hr
+  unfold placesBinaryLabel
+  simp only [hl, ↓reduceIte, bind, Except.bind, hs1, scanEntries_add, hs2,
+    hs3, hs4]
+
+/-- RFC 6891 section 5 and 6.2.6 together: no valid message places a binary
+label, so a forwarder may pass every valid message, as `MiddleboxUdpLimit`
+requires, and still meet `ForwarderNoBinaryLabels`. -/
+theorem placesBinaryLabel_eq_false_of_valid {msg : Bytes} (h : Valid msg) :
+    placesBinaryLabel msg = false := by
+  obtain ⟨m, hm⟩ := h
+  exact placesBinaryLabel_eq_false_of_decodeWith hm
 
 /-- RFC 3597 3: "name servers and resolvers MUST handle RRs of unknown type
 transparently. That is, they must treat the RDATA section of such RRs as
@@ -2860,23 +3466,104 @@ example : ([decodeWith false binaryLabelQuery, decodeWith true binaryLabelQuery]
         | .error .extendedLabelType => true
         | _ => false) = true := by decide +kernel
 
-/-- A forwarder that passes every octet string passes binary labels; one
-that passes only decodable messages does not (RFC 6891 section 5). -/
-example : ¬ ForwarderNoBinaryLabels (fun _ => True) ∧
-    ForwarderNoBinaryLabels (fun b => ∀ opq, ∃ m, decodeWith opq b = .ok m) := by
+/-- A forwarder that passes every octet string passes binary labels
+(RFC 6891 section 5). -/
+example : ¬ ForwarderNoBinaryLabels (fun _ => True) := by
+  intro h
+  have places : placesBinaryLabel binaryLabelQuery = true := by decide +kernel
+  have passed := h binaryLabelQuery trivial
+  rw [places] at passed
+  cases passed
+
+/-- An OPT RR in the answer section, then an authority RR whose owner
+starts with 0x41. Decoding stops at the OPT RR (RFC 6891 6.1.1), but the
+message still places the binary label. -/
+private def optThenBinaryLabel : Bytes :=
+  [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0] ++ [0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0] ++
+    [65, 8, 170, 0]
+
+example : ([decodeWith false optThenBinaryLabel, decodeWith true optThenBinaryLabel].all
+      fun r => match r with
+        | .error .optOutsideAdditional => true
+        | _ => false) = true ∧
+    placesBinaryLabel optThenBinaryLabel = true := by decide +kernel
+
+/-- A forwarder that passes only that message passes a binary label. -/
+example : ¬ ForwarderNoBinaryLabels (fun b => b = optThenBinaryLabel) := by
+  intro h
+  have places : placesBinaryLabel optThenBinaryLabel = true := by decide +kernel
+  have passed := h optThenBinaryLabel rfl
+  rw [places] at passed
+  cases passed
+
+/-- An SOA RR whose MNAME is a pointer to no prior name and whose RNAME
+starts with 0x41. Decoding stops at the pointer (RFC 1035 4.1.4); the
+pointer still ends MNAME, so RNAME is a name field with a binary label. -/
+private def soaPointerThenBinaryLabel : Bytes :=
+  [0, 0, 128, 0, 0, 0, 0, 1, 0, 0, 0, 0] ++
+    [0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 4, 192, 100, 65, 0]
+
+example : ([decodeWith false soaPointerThenBinaryLabel,
+      decodeWith true soaPointerThenBinaryLabel].all
+      fun r => match r with
+        | .error .pointerNotPrior => true
+        | _ => false) = true ∧
+    placesBinaryLabel soaPointerThenBinaryLabel = true := by decide +kernel
+
+/-- The extended label 0x42 is not a binary label: decoding rejects it, and
+section 5's MUST does not cover passing it. -/
+private def extendedLabelQuery : Bytes :=
+  [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 66, 0, 0, 1, 0, 1]
+
+example : (match decodeWith false extendedLabelQuery with
+      | .error .extendedLabelType => true
+      | _ => false) = true ∧
+    placesBinaryLabel extendedLabelQuery = false := by decide +kernel
+
+/-- A forwarder that passes only a valid query for `abc` meets the rule. -/
+private def abcQuery : Bytes :=
+  [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 97, 98, 99, 0, 0, 1, 0, 1]
+
+example : Valid abcQuery ∧ ForwarderNoBinaryLabels (fun b => b = abcQuery) := by
   constructor
-  · intro h
-    apply h binaryLabelQuery trivial false
-    have stops : (match decodeWith false binaryLabelQuery with
-        | .error .extendedLabelType => true
-        | _ => false) = true := by decide +kernel
-    split at stops
-    · assumption
-    · cases stops
-  · intro b ok opq bad
-    obtain ⟨m, good⟩ := ok opq
-    rw [bad] at good
-    cases good
+  · have decodes : (match decode abcQuery with
+        | .ok _ => true
+        | .error _ => false) = true := by decide +kernel
+    split at decodes
+    · exact ⟨_, by assumption⟩
+    · cases decodes
+  · intro b passed
+    subst passed
+    decide +kernel
+
+/-- A forwarder that passes every valid message meets the rule, so it can
+also meet `MiddleboxUdpLimit` (RFC 6891 sections 5 and 6.2.6). -/
+example : ForwarderNoBinaryLabels Valid := fun _ => placesBinaryLabel_eq_false_of_valid
+
+example : ∃ passes limit, MiddleboxUdpLimit passes limit ∧ ForwarderNoBinaryLabels passes :=
+  ⟨Valid, 513, ⟨by decide, fun _ hv _ => hv⟩, fun _ => placesBinaryLabel_eq_false_of_valid⟩
+
+/-- A question name that is a pointer to offset 0, where the header's first
+octet is 0x41. Decoding stops at the pointer (no prior name there), but a
+receiver that follows it reads a binary label (RFC 1035 4.1.4). -/
+private def pointerToHeaderBinaryLabel : Bytes :=
+  [65, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 192, 0, 0, 1, 0, 1]
+
+/-- A question name that points into a TXT RDATA, at the octet 0x41. -/
+private def pointerToRDataBinaryLabel : Bytes :=
+  [0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 192, 30, 0, 1, 0, 1] ++
+    [0, 0, 16, 0, 1, 0, 0, 0, 0, 0, 3, 2, 65, 8]
+
+example : (match decodeWith false pointerToHeaderBinaryLabel with
+      | .error .pointerNotPrior => true
+      | _ => false) = true ∧
+    placesBinaryLabel pointerToHeaderBinaryLabel = true ∧
+    placesBinaryLabel pointerToRDataBinaryLabel = true := by decide +kernel
+
+/-- A pointer loop (a question name pointing to itself) ends the walk
+without a binary label. -/
+example : placesBinaryLabel [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 192, 12, 0, 1, 0, 1] = false := by
+  decide +kernel
 
 /-- Four maximum labels exceed the 255-octet name limit. -/
 example : (match decodeName ((List.replicate 4 (63 :: List.replicate 63 97)).flatten ++ [0])
@@ -2890,5 +3577,182 @@ example : deframe [0] = ([], [0]) ∧
     deframe [0, 1, 42, 0, 2, 43, 44] = ([[42], [43, 44]], []) := by decide +kernel
 
 end RfcExamples
+
+/-! ## Interface
+
+The codec as a DNS endpoint uses it. Below it are octets: a UDP payload, or
+the byte stream of a TCP connection. Above it is the endpoint engine, which
+reads and writes `Message` values (`DnsEngine` in
+engines/dns/verification/DnsEngineSpec.lean).
+
+The Rust codec is `fictionet_proto_dns`: `dns_message::Message::parser` and
+`Message::emitter` read and write one message, and
+`dns_framing::StreamMessage` reads and writes the two-octet TCP length
+prefix. `Codec` is that API as the engine's host calls it, and
+`Obligations` is what an implementation of it proves. This section adds no
+rule: each obligation names a definition above. -/
+
+namespace Interface
+
+/-- The codec calls a DNS endpoint makes.
+* `decode`: read one whole received message (a UDP payload, or one TCP
+  frame's body).
+* `encode`: write a message the endpoint originates, choosing where to
+  compress.
+* `respond limit q full`: the responder's packetization. For the query `q`
+  and the full response `full` built for it (TC clear), choose what goes out
+  on a channel of `limit` octets and write it: the message sent and its
+  octets.
+* `frame`: put the TCP length prefix on an encoded message.
+* `deframe`: split the octets received so far on a TCP connection into the
+  complete message bodies and the incomplete rest. -/
+structure Codec where
+  decode : Bytes → Except DecodeError Message
+  encode : Message → Option Bytes
+  respond : Nat → Message → Message → Option (Message × Bytes)
+  frame : Bytes → Option Bytes
+  deframe : Bytes → List Bytes × Bytes
+
+/-- RFC 1035 4.2.2 and RFC 7766 8: the frame of `b`, when its length fits
+the two-octet length field. -/
+def frameOf (b : Bytes) : Option Bytes :=
+  if b.length < 2 ^ 16 then some (tcpFrame b) else none
+
+/-- `beBytes 2` is read back by `be16` (RFC 1035 2.3.2), whatever follows. -/
+theorem be16_beBytes_two {n : Nat} (h : n < 2 ^ 16) (rest : Bytes) :
+    be16 (beBytes 2 n ++ rest) 0 = n := by
+  simp only [be16, slice, beBytes, beNat, List.drop_zero, List.nil_append,
+    List.cons_append, List.take_succ_cons, List.take_zero, List.foldl_cons,
+    List.foldl_nil, Nat.toUInt8, UInt8.toNat_ofNat']
+  omega
+
+/-- A framed message is read back whole by `deframe`, and the rest of the
+stream is split as before (RFC 1035 4.2.2, RFC 7766 6.2.1.1 and 8). -/
+theorem deframe_tcpFrame {b : Bytes} (h : b.length < 2 ^ 16) (rest : Bytes) :
+    deframe (tcpFrame b ++ rest) = (b :: (deframe rest).1, (deframe rest).2) := by
+  have hlen : (beBytes 2 b.length).length = 2 := by simp [beBytes]
+  have hbe : be16 (tcpFrame b ++ rest) 0 = b.length := by
+    simpa [tcpFrame, List.append_assoc] using be16_beBytes_two h (b ++ rest)
+  rw [deframe]
+  have hcond : 2 ≤ (tcpFrame b ++ rest).length ∧
+      2 + be16 (tcpFrame b ++ rest) 0 ≤ (tcpFrame b ++ rest).length := by
+    rw [hbe]; simp [tcpFrame, hlen]
+  simp only [hcond, and_self, ↓reduceDIte]
+  rw [hbe]
+  have hdrop : (tcpFrame b ++ rest).drop (2 + b.length) = rest := by
+    simp [tcpFrame, List.append_assoc, List.drop_append, hlen]
+  have hslice : slice (tcpFrame b ++ rest) 2 b.length = b := by
+    simp [slice, tcpFrame, List.append_assoc, hlen]
+  rw [hdrop, hslice]
+
+/-- A stream of framed messages deframes to exactly those messages. -/
+theorem deframe_frames : ∀ (bs : List Bytes), (∀ b ∈ bs, b.length < 2 ^ 16) →
+    deframe (bs.flatMap tcpFrame) = (bs, [])
+  | [], _ => by rw [deframe]; simp
+  | b :: bs, h => by
+    have hb := h b (by simp)
+    have rest := deframe_frames bs (fun x hx => h x (by simp [hx]))
+    simp only [List.flatMap_cons]
+    rw [deframe_tcpFrame hb, rest]
+
+/-- An encoding is a message the receiver decodes (RFC 1035 4, RFC 6891 5:
+an encoded message must decode). -/
+theorem encodes_valid {m : Message} {b : Bytes} (h : Encodes m b) : Valid b := by
+  obtain ⟨⟨actual, dec, _⟩, _, _⟩ := h
+  exact ⟨actual, dec⟩
+
+/-- A UDP response written under `Truncation` at a limit no larger than the
+query's fits the query's UDP limit (RFC 1035 4.2.1, RFC 6891 6.2.3-6.2.5). -/
+theorem truncation_udpFits {limit : Nat} {q full sent : Message} {fb rb : Bytes}
+    (h : Truncation limit q full fb sent rb) (hl : limit ≤ udpResponseLimit q) :
+    UdpResponseFits q rb := by
+  obtain ⟨_, _, _, _, _, fits, _⟩ := h
+  exact Nat.le_trans fits hl
+
+/-- A TCP response written under `Truncation` at the TCP limit and framed
+is a `TcpTruncation` (RFC 1035 4.2.2, RFC 7766 8). -/
+theorem truncation_tcp {q full sent : Message} {fb rb : Bytes}
+    (h : Truncation tcpMessageLimit q full fb sent rb) :
+    TcpTruncation q full fb sent (tcpFrame rb) :=
+  ⟨rb, h, rfl⟩
+
+/-- What an implementation of the codec proves. `opq` is the receiver profile
+the endpoint chose (`ReceiverDecodes`; `true` is the RFC 3597 section 4
+recommendation, `ReceiverDecompressionRecommended`).
+* `decode`: reads every octet string exactly as `decodeWith opq` does: the
+  message, or the error the declared check order selects.
+* `encodeSound`, `encodeComplete`: writes only octets that `Encodes` the
+  message, and writes something for every message that has an encoding.
+* `respondSound`, `respondComplete`: a response it writes is one `Truncation`
+  allows for that query, full response and channel limit; and it writes one
+  whenever `Truncation` allows any (RFC 1035 4.2.1, RFC 2181 5.1 and 9,
+  RFC 6891 7).
+* `frame`: frames exactly the messages the length field can carry
+  (`frameOf`, `tcpFrame`, RFC 1035 4.2.2).
+* `deframe`: splits a TCP stream as `deframe` does (RFC 1035 4.2.2,
+  RFC 7766 6.2.1.1 and 8). -/
+structure Obligations (opq : Bool) (c : Codec) : Prop where
+  decode : ∀ b, ReceiverDecodes opq b (c.decode b)
+  encodeSound : ∀ m b, c.encode m = some b → Encodes m b
+  encodeComplete : ∀ m, (∃ b, Encodes m b) → (c.encode m).isSome
+  respondSound : ∀ limit q full sent rb, c.respond limit q full = some (sent, rb) →
+    ∃ fb, Truncation limit q full fb sent rb
+  respondComplete : ∀ limit q full, (∃ fb sent rb, Truncation limit q full fb sent rb) →
+    (c.respond limit q full).isSome
+  frame : ∀ b, c.frame b = frameOf b
+  deframe : ∀ s, c.deframe s = deframe s
+
+/-- A codec that meets `Obligations` writes framed queries and responses
+that satisfy `TcpEncodes` and `TcpTruncation`. -/
+theorem Obligations.frame_tcpEncodes {opq : Bool} {c : Codec} (h : Obligations opq c)
+    {m : Message} {b s : Bytes} (he : c.encode m = some b) (hf : c.frame b = some s) :
+    TcpEncodes m s := by
+  rw [h.frame, frameOf] at hf
+  split at hf
+  · cases hf
+    exact ⟨b, h.encodeSound m b he, by assumption, rfl⟩
+  · cases hf
+
+/-- The obligations can be met together: a codec built from the
+definitions above meets every field. -/
+theorem obligations_satisfiable (opq : Bool) : ∃ c, Obligations opq c := by
+  classical
+  refine ⟨⟨decodeWith opq,
+    fun m => if h : ∃ b, Encodes m b then some h.choose else none,
+    fun limit q full => if h : ∃ p : Message × Bytes, ∃ fb, Truncation limit q full fb p.1 p.2
+      then some h.choose else none,
+    frameOf, deframe⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro b; rfl
+  · intro m b hb
+    simp only at hb
+    split at hb
+    · cases hb; rename_i h; exact h.choose_spec
+    · cases hb
+  · intro m hm
+    simp [hm]
+  · intro limit q full sent rb hr
+    simp only at hr
+    split at hr
+    · rename_i h
+      have spec := h.choose_spec
+      rw [Option.some.inj hr] at spec
+      exact spec
+    · cases hr
+  · intro limit q full ⟨fb, sent, rb, ht⟩
+    have : ∃ p : Message × Bytes, ∃ fb, Truncation limit q full fb p.1 p.2 :=
+      ⟨(sent, rb), fb, ht⟩
+    simp [this]
+  · intro b; rfl
+  · intro s; rfl
+
+/-- RFC 1035 4.2.2: two pipelined frames and a split third prefix. -/
+example : deframe (tcpFrame [7] ++ tcpFrame [8, 9] ++ [0]) = ([[7], [8, 9]], [0]) := by
+  decide +kernel
+
+/-- The length prefix counts the body only, not its own two octets. -/
+example : frameOf [1, 2, 3] = some [0, 3, 1, 2, 3] ∧ frameOf [1, 2, 3] ≠ some [0, 5, 1, 2, 3] := by
+  decide
+
+end Interface
 
 end Dns

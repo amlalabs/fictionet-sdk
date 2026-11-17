@@ -1,0 +1,277 @@
+import ModbusException
+import CodecMeaning.Fields
+
+open Aeneas Aeneas.Std Result
+open fictionet_codec fictionet_proto_modbus CodecInputProofs Wire CodecMeaning
+
+namespace ModbusExceptionRead
+
+local notation "EF" => modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+local notation "EL" => modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw
+local notation "EW" => modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+
+abbrev Seen := modbus.ExceptionPdu.CODEC.Seen
+abbrev Parts := modbus.ExceptionPdu.CODEC.Parts
+
+def function : Field error.Flaw Seen Parts where
+  L := U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+  fromPart := core.convert.FromSame error.Flaw
+  fromFlaw := core.convert.FromSame error.Flaw
+  start := ModbusHeader.byteStart
+  reads := uintReads 1#usize beNat 255 (uintOf .U8)
+  into := uintFlaw
+  set := fun s v => { s with function := v }
+  rule := fun s => if 128 ≤ s.function.val then none else some .Tag
+  role := .plain
+  length := fun v => v.val
+  shift := fun v _ => some v
+  get := fun pt => pt.1
+  put := fun pt p => (p, pt.2)
+
+def code : Field error.Flaw Seen Parts where
+  L := U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+  fromPart := core.convert.FromSame error.Flaw
+  fromFlaw := core.convert.FromSame error.Flaw
+  start := ModbusHeader.byteStart
+  reads := uintReads 1#usize beNat 255 (uintOf .U8)
+  into := uintFlaw
+  set := fun s v => { s with code := v }
+  rule := fun _ => none
+  role := .plain
+  length := fun v => v.val
+  shift := fun v _ => some v
+  get := fun pt => pt.2.1
+  put := fun pt p => (pt.1, (p, ()))
+
+def fields : List (Field error.Flaw Seen Parts) := [function, code]
+def nothing : Seen := modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+def value (s : Seen) : modbus.ExceptionPdu := ⟨s.function, s.code⟩
+
+theorem empty_spec : (EL).EMPTY = ok ⟨0#u8, 0#u8⟩ := by
+  simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.EMPTY,
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY]
+
+theorem nothing_spec : (EF).NOTHING = ok (nothing : Seen) := rfl
+
+theorem name_spec : (EW).NAME = ok (toStr "ExceptionPdu") := by
+  simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAME]
+
+theorem names_spec : (EW).NAMES = ok
+    (Array.to_slice (Array.make 2#usize [toStr "function", toStr "code"])) := by
+  simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAMES]
+
+theorem opens_spec : (EW).OPENS = ok 0#u64 := by
+  simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS,
+    lift, zero_shl_u32]
+
+theorem value_spec (s : Seen) : (EF).value s = ok (value s) := rfl
+
+theorem done_spec : (EF).DONE = ok 2#usize := by
+  simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE,
+    lift, ModbusHeader.place0, ModbusHeader.place1]
+  rfl
+
+theorem covered_spec : (EF).COVERED = ok 0#u64 := by
+  simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED,
+    lift, zero_shl_u32]
+
+theorem parts_spec : (EF).parts = ok
+    ((ModbusHeader.byteStart, (ModbusHeader.byteStart, ())) : Parts) := by
+  simp only [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
+    u8_parser, bind_ok]
+  rfl
+
+theorem parts_reset_spec (pt : Parts) :
+    modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset pt =
+      ok ((ModbusHeader.byteStart, (ModbusHeader.byteStart, ())) : Parts) := by
+  rcases pt with ⟨p, q, u⟩
+  unfold modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  simp [pair_parts_reset, tuple_parts_reset, uint_reset, uint_new,
+    ModbusHeader.byteStart]
+
+theorem parser_spec : ∃ s, (EL).parser = ok s := by
+  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
+    (ModbusHeader.byteStart, (ModbusHeader.byteStart, ())), none⟩, ?_⟩
+  show layout.Record.new EF = _
+  exact record_new EF _ nothing parts_spec rfl
+
+theorem size_delegates (v : modbus.ExceptionPdu) :
+    (EL).size v = layout.record_size EW v := rfl
+
+theorem shifted_delegates (v : modbus.ExceptionPdu) (n : Usize) :
+    (EL).shifted v n = layout.record_shifted EW v n := rfl
+
+theorem show_delegates {V : Type} (vv : view.View V) (v : modbus.ExceptionPdu)
+    (nm : view.Name) (pos : Usize) (bytes : Slice U8) (output : V) :
+    (EL).«show» vv v nm pos bytes output =
+      layout.record_show EW vv v nm pos bytes output := rfl
+
+theorem full_at_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
+    (pt : Parts) (a : Usize) (ha : a.val = i) :
+    (EF).PartsInst.full_at pt a = f.L.parseBytewiseInst.full (f.get pt) := by
+  show modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at pt a = _
+  unfold modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf
+  · exact pair_full_at_zero _ _ _ pt a ha
+  · obtain ⟨b, hb, h1⟩ := pair_full_at_succ _ _ _ pt a 0 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    exact pair_full_at_zero _ _ _ pt.2 b hb
+
+theorem byte_at_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
+    (pt : Parts) (a : Usize) (x : U8) (ha : a.val = i) :
+    (EF).PartsInst.byte_at pt a x =
+      Std.bind (f.L.parseBytewiseInst.byte (f.get pt) x) (fun p => ok (f.put pt p)) := by
+  show modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at pt a x = _
+  unfold modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  simp only [Std.bind_pure]
+  rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf
+  · exact pair_byte_at_zero _ _ _ pt a x ha
+  · obtain ⟨b, hb, h1⟩ := pair_byte_at_succ _ _ _ pt a x 0 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    rw [pair_byte_at_zero _ _ _ pt.2 b x hb]
+    simp [code]
+
+theorem run_at_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
+    (pt : Parts) (a : Usize) (bytes : Slice U8) (used limit : Usize) (ha : a.val = i) :
+    (EF).PartsInst.run_at pt a bytes used limit =
+      Std.bind (layout.run_part f.L.parseBytewiseInst (f.get pt) bytes used limit)
+        (fun np => ok (np.1, f.put pt np.2)) := by
+  show modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at pt a bytes used limit = _
+  unfold modbus.ExceptionPdu.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  rw [bind_pair_ok]
+  rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf
+  · exact pair_run_at_zero _ _ _ pt a bytes used limit ha
+  · obtain ⟨b, hb, h1⟩ := pair_run_at_succ _ _ _ pt a bytes used limit 0 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    rw [pair_run_at_zero _ _ _ pt.2 b bytes used limit hb]
+    simp [code]
+
+theorem settle_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
+    (R : layout.Record modbus.ExceptionPdu error.Flaw Seen Parts) (ending : Bool)
+    (ha : R.at.val = i) : (EF).settle_field R ending = settleAt f Refusals.flaw R ending := by
+  obtain ⟨a, u, b, lf, sn, ⟨p0, p1, ⟨⟩⟩, o⟩ := R
+  simp only at ha
+  rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf
+  all_goals
+    simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field,
+      settleAt, function, code, lift,
+      at_place a 0#isize 0 (by simp) (by omega),
+      at_place a 1#isize 1 (by simp) (by omega), ha]
+    apply congrArg (Std.bind _)
+    funext x
+    obtain ⟨r, p⟩ := x
+    cases r with
+    | Ok o =>
+      cases o <;> simp [moved, uintOf_self]
+      all_goals split_ifs <;> simp_all
+    | Err e => rfl
+
+theorem later_spec (i : Nat) (f : Field error.Flaw Seen Parts) (j : Nat)
+    (g : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) (hg : fields[j]? = some g)
+    (hij : i < j) (pt : Parts) (p : f.P) : g.get (f.put pt p) = g.get pt := by
+  rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf <;>
+    rcases j with _ | _ | j <;> simp [fields] at hg <;> first | omega | (subst hg; rfl)
+
+theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) :
+    f.Laws Refusals.flaw := by
+  rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf
+  all_goals refine {
+    reads := ?_
+    single := ?_
+    opens := ?_
+    shifted := fun _ _ => rfl
+    into := ?_
+    cut := rfl
+    long := rfl
+    short := fun h => by cases h
+    ends_full := fun h => by cases h
+    get_put := fun _ _ => rfl
+    put_get := fun _ => rfl
+    put_put := fun _ _ _ => rfl }
+  all_goals dsimp only [function, code]
+  all_goals first
+    | exact u8_reads ModbusHeader.byteStart u8_parser
+    | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
+    | exact ⟨.nothing, by simp [uintReads]⟩
+    | (intro e; cases e <;> simp [uintFlaw,
+        core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromUintError.from,
+        core.convert.FromSame.from])
+
+theorem first_nothing_spec (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some f)
+    (p2 p3 : f.P) (hs : f.parser.stop f.start = ok (.Ok (), p2))
+    (hn : f.parser.next p2 = ok (none, p3)) :
+    ∃ p4, f.parser.next p3 = ok (none, p4) := by
+  simp [fields] at hf
+  subst hf
+  exact ⟨p3, uint_next_none_repeat 1#usize _ _ p2 p3 hn⟩
+
+theorem shape : Shape EW fields value Refusals.flaw nothing where
+  fields := laws_spec
+  nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
+  first_nothing := first_nothing_spec
+  done := ⟨2#usize, done_spec, rfl⟩
+  covered := ⟨0#u64, covered_spec, covered_none (fun i f hf => by
+    rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
+  nothing := rfl
+  parts := ⟨_, parts_spec, fun i f hf => by
+    rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
+  later := later_spec
+  full_at := full_at_spec
+  byte_at := byte_at_spec
+  run_at := run_at_spec
+  settle := settle_spec
+  value := value_spec
+  long := rfl
+
+/-- Includes incomplete input and rejection of a response function with
+its exception bit clear. The parser stops after its two-byte PDU. -/
+def reads : Bytes → Verdict modbus.ExceptionPdu error.Flaw
+  | [] => .short .nothing
+  | f :: rest =>
+    if f.val < 128 then .refuse .Tag 1
+    else match rest with
+    | [] => .short (.refuse .Cut)
+    | c :: _ => .last ⟨f, c⟩ 2
+
+theorem reads_spec (l : Bytes) : recordReads value Refusals.flaw fields nothing l = reads l := by
+  have hmax : 2 ≤ Usize.max := by scalar_tac
+  have hmax1 : 1 ≤ Usize.max := by omega
+  cases l with
+  | nil => simp [reads, recordReads, fields, readFields_plain, function, uintReads, capped,
+      endWith]
+  | cons f rest =>
+    have hfv : f.val ≤ 255 := by have := f.hmax; scalar_tac
+    have hbyte : beNat [f] = f.val := by simp [beNat]
+    have hf : uintOf .U8 f.val = f := by
+      apply UScalar.eq_of_val_eq
+      simp [uintOf_val, Nat.mod_eq_of_lt (val_lt f)]
+    by_cases h : f.val < 128
+    · simp [reads, h, recordReads, fields, readFields_plain, function,
+        uintReads, capped, hbyte, hf, hfv, show ¬128 ≤ f.val by omega, hmax1]
+    · cases rest with
+      | nil =>
+        simp [reads, h, recordReads, fields, readFields_plain, function, code,
+          uintReads, capped, after, hbyte, hf, hfv, show 128 ≤ f.val by omega,
+          endWith, show Usize.max ≠ 0 by omega]
+      | cons c rest =>
+        have hc : uintOf .U8 c.val = c := by
+          apply UScalar.eq_of_val_eq
+          simp [uintOf_val, Nat.mod_eq_of_lt (val_lt c)]
+        have hcv : c.val ≤ 255 := by have := c.hmax; scalar_tac
+        simp [reads, h, recordReads, fields, readFields_plain, readFields_nil, function,
+          code, uintReads, capped, after, value, hf, hc, hfv, hcv,
+          show 128 ≤ f.val by omega, hmax, beNat]
+
+theorem parser_reads (s : layout.Record modbus.ExceptionPdu error.Flaw Seen Parts)
+    (hs : (EL).parser = ok s) : (layoutParser EL).ReadsFrom s reads := by
+  have h := record_reads EW fields value Refusals.flaw nothing shape s hs
+  rw [show recordReads value Refusals.flaw fields nothing = reads from funext reads_spec] at h
+  exact h
+
+#print axioms parser_reads
+#print axioms shape
+#print axioms nothing_spec
+#print axioms opens_spec
+
+end ModbusExceptionRead
