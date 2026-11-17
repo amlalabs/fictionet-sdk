@@ -476,9 +476,11 @@ structure Entropy where
 instance : CoeFun Entropy (fun _ => Nat → UInt32) where
   coe := Entropy.word
 
-/-- RFC 2131 section 4.1, Table 5: elapsed seconds saturate at 65535. -/
+/-- RFC 2131 section 2 Table 1 and Table 5: send elapsed process seconds
+when representable, otherwise use the permitted zero value. -/
 def elapsedSeconds (s : ClientState) : UInt16 :=
-  UInt16.ofNat (min ((s.now - s.startedAt) / 1000) 65535)
+  let seconds := (s.now - s.startedAt) / 1000
+  if seconds ≤ 65535 then UInt16.ofNat seconds else 0
 
 /-- RFC 2131 sections 3.5 and 4.4.4, Tables 4 and 5. Internal send kinds
 project to protocol ClientSend: discover → discover destination;
