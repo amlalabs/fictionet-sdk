@@ -20,6 +20,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 791 3.1, 3.2 | IPv4 sends have the requested header, total length, payload and checksum | `Sendable4`, `Emits4` |
 | 791 3.2; 1122 3.2.1.4, 3.3.2 | Implement reassembly; key by addresses/protocol/ID, cover every byte and free completed resources | `Key.v4`, `Complete`, `Reassembles`, `Receive4.finish`, `Config.Valid.slots` |
 | 791 3.2 | The reassembled datagram has the offset-zero fragment's header with Total Length set for the whole datagram ("TL <- TDL+(IHL*4)"), More Fragments and Fragment Offset cleared | `reassembled4`, `Receive4.finish` |
+| 3168 5.3; 8200 4.5 | Combine ECN from every fragment; preserve CE, reject CE with Not-ECT, and preserve identical codepoints | `Fragment.ecn`, `ReassemblyEcn`, `reassembledEcn4`, `rebuildEcn6`, `Receive4.ecnConflict`, `Receive6.ecnConflict` |
 | 791 3.2; 1122 3.3.2 | Support MTU 68 and reassembly 576 or the link MTU if larger | `Config.Valid.mtu4`, `Config.Valid.emtu4`, `limit4` |
 | 791 3.2; 1122 3.3.3; 6864 4.3 | Never fragment DF packets or clear DF; use aligned offsets, MF and copied options on fragmentation | `Fragments4`, `Transition.sendFragments4`, `Sendable4`, `Emits4` |
 | 1122 3.2.1.3 | Support subnet masks; zero-network sources only for initialization, assigned ordinary sources, no broadcast/multicast sources or external loopback | `Config.mask4`, `sameNet4`, `validSource4`, `Sendable4`, `Config.Valid.local4` |
@@ -728,12 +729,19 @@ structure Fragment where
   start : Nat
   bytes : List UInt8
   more : Bool
+  /-- ECN from this fragment's IP header (RFC 3168 section 5.3). -/
+  ecn : Nat := 0
   deriving DecidableEq
 
 def Fragment.finish (f : Fragment) : Nat := f.start + f.bytes.length
 
 def Fragment.byteAt (f : Fragment) (position : Nat) : Option UInt8 :=
   if f.start ≤ position then f.bytes[position - f.start]? else none
+
+/-- Duplicate fragment identity excludes mutable IP-header ECN metadata.
+A discarded duplicate does not contribute bytes to the reassembly. -/
+def SameFragment (a b : Fragment) : Prop :=
+  a.start = b.start ∧ a.bytes = b.bytes ∧ a.more = b.more
 
 /-- Two fragments overlap when some octet lies in both. Empty fragments hold no
 octet and overlap nothing. -/
@@ -774,6 +782,27 @@ is allowed. IPv6 fragments never overlap here, so the result is unique. -/
 def Reassembles (fragments : List Fragment) (n : Nat) (output : List UInt8) : Prop :=
   output.length = n ∧
   ∀ position byte, output[position]? = some byte → ∃ f ∈ fragments, f.byteAt position = some byte
+
+/-- The protocol's ECN rule over exactly the fragments retained by the engine.
+Incompatible CE and Not-ECT fragments cannot yield any output codepoint. -/
+def ReassemblyEcn (fragments : List Fragment) (code : Nat) : Prop :=
+  FictionetSpec.Ip.EcnReassembly (fragments.map Fragment.ecn) code
+
+theorem reassemblyEcn_available (fragments : List Fragment)
+    (valid : ∀ f ∈ fragments, f.ecn < 4)
+    (compatible : ¬ (0 ∈ fragments.map Fragment.ecn ∧ 3 ∈ fragments.map Fragment.ecn)) :
+    ∃ code, ReassemblyEcn fragments code := by
+  classical
+  by_cases ce : 3 ∈ fragments.map Fragment.ecn
+  · refine ⟨3, by decide, fun _ => ⟨fun zero => compatible ⟨zero, ce⟩, rfl⟩, ?_⟩
+    intro code _ same
+    exact same 3 ce
+  · cases fragments with
+    | nil => exact ⟨0, by simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly]⟩
+    | cons f fs =>
+      refine ⟨f.ecn, valid f (by simp), fun h => False.elim (ce h), ?_⟩
+      intro code _ same
+      exact same f.ecn (by simp)
 
 /-- Reassembly identity. RFC 791 3.2: "source, destination, protocol, and
 identifier". RFC 8200 4.5: "same Source Address, Destination Address, and
@@ -1478,7 +1507,8 @@ def key4 (p : List UInt8) : Key :=
   .v4 (source4 p) (destination4 p) (v4Protocol p) (v4Identification p)
 
 def piece4 (p : List UInt8) : Fragment :=
-  { start := 8 * v4FragmentOffset p, bytes := payload4 p, more := v4MF p }
+  { start := 8 * v4FragmentOffset p, bytes := payload4 p, more := v4MF p,
+    ecn := byteAt p 1 % 4 }
 
 def zero4of (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Zero :=
   { header := header4 p, nextHeaderField := 9, nextHeader := v4Protocol p,
@@ -1500,6 +1530,10 @@ def reassembled4 (h : List UInt8) (n : Nat) : List UInt8 :=
   let total := h.length + n
   (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
     (UInt8.ofNat (byteAt h 6 / 64 * 64))).set 7 0
+
+/-- Preserve the offset-zero DSCP and use the combined ECN codepoint. -/
+def reassembledEcn4 (h : List UInt8) (n code : Nat) : List UInt8 :=
+  (reassembled4 h n).set 1 (UInt8.ofNat (byteAt h 1 / 4 * 4 + code))
 
 /-- Total Length is 16 bits (RFC 791 3.1), and EMTU_R bounds what is
 reassembled (RFC 1122 3.3.2). -/
@@ -1579,14 +1613,21 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
         (s.put (key4 p) (some (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g))))
   /-- The datagram is complete. RFC 791 3.2 step (15): "Submit datagram to next
   step"; step (16): free the reassembly resources. -/
-  | finish (s s' p b g n z out) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+  | ecnConflict (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+      (shape : Shaped4 (piece4 p) g)
+      (conflict : ∀ code, ¬ ReassemblyEcn
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code) :
+      Receive4 cfg s p b ((s.put (key4 p) none).drop .conflict p)
+  | finish (s s' p b g n z out code) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
       (sized : z.header.length + n ≤ limit4 cfg)
       (reassembled : Reassembles (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
-      (dispatch : Dispatch4 cfg (reassembled4 z.header n) out true z.reportable z.invoking
+      (ecn : ReassemblyEcn (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code)
+      (dispatch : Dispatch4 cfg (reassembledEcn4 z.header n code) out true z.reportable z.invoking
         (s.put (key4 p) none) s') :
       Receive4 cfg s p b s'
   /-- Complete, but the first fragment's header makes it too large. -/
@@ -1660,7 +1701,7 @@ the IPv6 header and fragment itself; its relative position in Fragmentable Part
 is computed from its Fragment Offset value." -/
 def piece6 (p : List UInt8) (limit position : Nat) : Fragment :=
   { start := 8 * fragOffset p position, bytes := slice p (position + 8) (limit - (position + 8)),
-    more := fragMore p position }
+    more := fragMore p position, ecn := byteAt p 1 / 16 % 4 }
 
 /-- The structural first-fragment walk continues through plaintext AH, while
 normal delivery stops for security processing. ESP counts as an eight-octet
@@ -1711,6 +1752,11 @@ def rebuild (z : Zero) (out : List UInt8) : List UInt8 :=
   let b := z.header ++ out
   let length := b.length - 40
   (b.set 4 (UInt8.ofNat (length / 256))).set 5 (UInt8.ofNat length)
+
+/-- ECN occupies the middle two bits of the second IPv6 header octet. -/
+def rebuildEcn6 (z : Zero) (out : List UInt8) (code : Nat) : List UInt8 :=
+  (rebuild z out).set 1
+    (UInt8.ofNat (byteAt z.header 1 / 64 * 64 + code * 16 + byteAt z.header 1 % 16))
 
 /-- The checks RFC 8200 4.5 makes on each fragment before queueing it, all
 passed, and the fragment is not a whole packet. -/
@@ -1832,7 +1878,7 @@ inductive Receive6 (cfg : Config) :
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
       (found : s.lookup (key6 p fp) = some r) (live : r.abandoned = false)
-      (same : piece6 p limit fp ∈ r.fragments) :
+      (same : ∃ old ∈ r.fragments, SameFragment old (piece6 p limit fp)) :
       Receive6 cfg s p limit nh position field first lm fragmented (s.drop .duplicate (p.take limit))
   /-- No overlap, but the end disagrees with what is held. RFC 8200 does not say
   what to do; dropping the fragment or giving up the packet are both allowed. -/
@@ -1865,7 +1911,15 @@ inductive Receive6 (cfg : Config) :
           (zeroIf6 cfg p limit fp f lm (piece6 p limit fp)))))
   /-- Complete: the reassembled packet is processed from the first header after
   the per-fragment headers, with the offset-zero fragment's Next Header. -/
-  | finish (s s' p limit nh position field first lm fragmented fp f n z out)
+  | ecnConflict (s p limit nh position field first lm fragmented fp f)
+      (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
+      (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
+      (conflict : ∀ code, ¬ ReassemblyEcn
+        (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+          (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code) :
+      Receive6 cfg s p limit nh position field first lm fragmented
+        ((s.put (key6 p fp) none).drop .conflict (p.take limit))
+  | finish (s s' p limit nh position field first lm fragmented fp f n z out code)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
       (room : Available cfg s (key6 p fp))
@@ -1877,7 +1931,9 @@ inductive Receive6 (cfg : Config) :
       (sized : z.header.length - 40 + n ≤ 65535 ∧ z.header.length + n ≤ cfg.emtu6)
       (reassembled : Reassembles (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments n out)
-      (rest : Receive6 cfg (s.put (key6 p fp) none) (rebuild z out) (z.header.length + n)
+      (ecn : ReassemblyEcn (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code)
+      (rest : Receive6 cfg (s.put (key6 p fp) none) (rebuildEcn6 z out code) (z.header.length + n)
         z.nextHeader z.header.length z.nextHeaderField false z.linkGroup true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Complete, but the first fragment's headers push the Payload Length past
@@ -3476,6 +3532,7 @@ theorem receive4_keeps {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Boo
   | irregularDrop => exact keeps_of_slots rfl rfl
   | irregularAbandon => exact keeps_drop (keeps_put_none _ _) _ _
   | keep => exact keeps_accumulate _ _ _ _
+  | ecnConflict => exact keeps_drop (keeps_put_none _ _) _ _
   | finish =>
       rename_i dispatch
       exact keeps_trans (keeps_put_none _ _) (dispatch4_keeps dispatch)
@@ -3504,6 +3561,7 @@ theorem receive6_keeps {cfg : Config} {s s' : Machine} {p : List UInt8}
   | inconsistentDrop => exact keeps_of_slots rfl rfl
   | inconsistentRemove => exact keeps_drop (keeps_put_none _ _) _ _
   | keep => exact keeps_accumulate _ _ _ _
+  | ecnConflict => exact keeps_drop (keeps_put_none _ _) _ _
   | finish =>
       rename_i ih
       exact keeps_trans (keeps_put_none _ _) ih
@@ -3845,11 +3903,11 @@ example : ¬ ProbeAllowed config { start with now := 299999, pathMtu := [smallPa
 
 /-- RFC 8200 section 4.5: a later fragment keeps the first-arrival time,
 and the sixty-second deadline is exact. -/
-def pending : Reassembly := ⟨0, [⟨0, [1, 2, 3, 4, 5, 6, 7, 8], true⟩], none, none, false⟩
+def pending : Reassembly := ⟨0, [⟨0, [1, 2, 3, 4, 5, 6, 7, 8], true, 0⟩], none, none, false⟩
 def fragmentKey : Key := .v6 local6 local6 111
 def holding : Machine := { start with slots := [(fragmentKey, pending)] }
 
-example : (accumulate 59000 (some pending) ⟨8, [9], false⟩ none).first = 0 ∧
+example : (accumulate 59000 (some pending) ⟨8, [9], false, 0⟩ none).first = 0 ∧
     due config 59999 (fragmentKey, pending) = false ∧
     due config 60000 (fragmentKey, pending) = true := by decide
 
@@ -4758,6 +4816,168 @@ theorem bounded_rejects_arp_flood {State : Type} {e : Engine State} (o : Obligat
 #print axioms received_unbounded
 #print axioms no_received_bound
 #print axioms bounded_rejects_arp_flood
+
+namespace EcnExamples
+
+/-- ECT(0) at offset zero and CE on a later fragment. The old header-only
+reassembly loses congestion; both current completion rules require ECN from
+all retained fragments under RFC 3168 section 5.3. -/
+def header : List UInt8 :=
+  [0x45, 0xAA, 0, 28, 0, 1, 0x20, 0, 64, 17, 0, 0,
+    192, 0, 2, 1, 198, 51, 100, 2]
+
+def fragments : List Fragment := [⟨0, [42, 42, 42, 42, 42, 42, 42, 42], true, 2⟩,
+  ⟨8, [42], false, 3⟩]
+
+theorem old_header_loses_ce :
+    ¬ ReassemblyEcn fragments (byteAt (reassembled4 header 9) 1 % 4) := by
+  change ¬ ReassemblyEcn fragments 2
+  simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly, fragments]
+
+theorem combined_header_preserves_ce :
+    ReassemblyEcn fragments (byteAt (reassembledEcn4 header 9 3) 1 % 4) ∧
+    byteAt (reassembledEcn4 header 9 3) 1 / 4 = byteAt header 1 / 4 := by
+  change ReassemblyEcn fragments 3 ∧ 42 = 42
+  simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly, fragments]
+
+theorem completion_rejects_old_code : ¬ ReassemblyEcn fragments 2 := by
+  simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly, fragments]
+
+theorem ce_notect_rejected (code : Nat) :
+    ¬ ReassemblyEcn [⟨0, [42], true, 0⟩, ⟨8, [42], false, 3⟩] code := by
+  simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly]
+
+def zero6 : Zero :=
+  ⟨[0x6A, 0xA5, 0, 0, 0, 0, 17, 64] ++ List.replicate 16 1 ++ List.replicate 16 2,
+    6, 17, [], false, false⟩
+
+theorem old_ipv6_loses_ce :
+    ¬ ReassemblyEcn fragments (byteAt (rebuild zero6 [42]) 1 / 16 % 4) := by
+  change ¬ ReassemblyEcn fragments 2
+  simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly, fragments]
+
+theorem combined_ipv6_preserves_ce :
+    ReassemblyEcn fragments (byteAt (rebuildEcn6 zero6 [42] 3) 1 / 16 % 4) ∧
+    byteAt (rebuildEcn6 zero6 [42] 3) 1 / 64 = byteAt zero6.header 1 / 64 ∧
+    byteAt (rebuildEcn6 zero6 [42] 3) 1 % 16 = byteAt zero6.header 1 % 16 := by
+  change ReassemblyEcn fragments 3 ∧ 2 = 2 ∧ 5 = 5
+  simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly, fragments]
+
+def firstPacket : List UInt8 :=
+  FictionetSpec.Ip.withChecksum (header.set 9 6) 10 ++ List.replicate 8 42
+
+def lastPacket : List UInt8 :=
+  FictionetSpec.Ip.withChecksum
+    (((((header.set 9 6).set 1 0xAB).set 3 21).set 6 0).set 7 1) 10 ++ [42]
+
+def firstZero : Zero := zero4of RfcExamples.config firstPacket false
+def firstHeld : Reassembly :=
+  accumulate 0 none (piece4 firstPacket) (some firstZero)
+def holding : Machine := RfcExamples.start.put (key4 firstPacket) (some firstHeld)
+def combined : Reassembly :=
+  accumulate 0 (some firstHeld) (piece4 lastPacket) none
+def output : List UInt8 := List.replicate 9 42
+
+theorem first_held : Transition RfcExamples.config RfcExamples.start
+    (.packet4 firstPacket false) holding := by
+  apply Transition.packet4 RfcExamples.start holding holding firstPacket false
+  · apply Receive4.keep _ _ _ (piece4 firstPacket)
+    · unfold WellFormed4 ChecksumVerifies; decide +kernel
+    · unfold Addressed4; decide +kernel
+    · unfold Clean4; decide +kernel
+    · decide +kernel
+    · exact Or.inl rfl
+    · decide +kernel
+    · exact Or.inr (by decide +kernel)
+    · intro n z finished
+      have last :
+          (accumulate RfcExamples.start.now (RfcExamples.start.lookup (key4 firstPacket))
+            (piece4 firstPacket) (zeroIf4 RfcExamples.config firstPacket false (piece4 firstPacket))).last =
+            none := by decide +kernel
+      have impossible := finished.1
+      rw [last] at impossible
+      cases impossible
+  · apply IcmpDrain.done <;> rfl
+
+theorem combined_finished : Finished combined 9 firstZero := by
+  refine ⟨by decide +kernel, ⟨9, by decide +kernel, ?_⟩, rfl⟩
+  intro position below
+  by_cases first : position < 8
+  · exact ⟨piece4 firstPacket, by decide +kernel,
+      by change 0 ≤ position; omega, by change position < 8; omega⟩
+  · exact ⟨piece4 lastPacket, by decide +kernel,
+      by change 8 ≤ position; omega, by change position < 9; omega⟩
+
+theorem combined_bytes : Reassembles combined.fragments 9 output := by
+  refine ⟨rfl, ?_⟩
+  intro position byte read
+  have below : position < 9 := (List.getElem?_eq_some_iff.mp read).1
+  have value : byte = 42 := by
+    change (List.replicate 9 (42 : UInt8))[position]? = some byte at read
+    rw [List.getElem?_replicate_of_lt below] at read
+    exact (Option.some.inj read).symm
+  subst value
+  by_cases first : position < 8
+  · refine ⟨piece4 firstPacket, by decide +kernel, ?_⟩
+    change (if 0 ≤ position then (List.replicate 8 (42 : UInt8))[position - 0]? else none) = some 42
+    simp only [Nat.zero_le, ite_true, Nat.sub_zero]
+    exact List.getElem?_replicate_of_lt first
+  · have last : position = 8 := by omega
+    subst last
+    exact ⟨piece4 lastPacket, by decide +kernel, by decide +kernel⟩
+
+def received : Machine :=
+  (holding.put (key4 lastPacket) none).deliver
+    (delivery4 (reassembledEcn4 firstZero.header 9 3) output firstZero.invoking
+      firstZero.reportable (some [198, 51, 100, 2]))
+
+/-- A complete two-input reassembly path preserves the later CE mark in the
+datagram handed to transport. Neither input is an error or a resource drop. -/
+theorem last_delivered : Transition RfcExamples.config holding (.packet4 lastPacket false) received := by
+  have accumulated : accumulate holding.now (holding.lookup (key4 lastPacket))
+      (piece4 lastPacket) (zeroIf4 RfcExamples.config lastPacket false (piece4 lastPacket)) =
+      combined := rfl
+  apply Transition.packet4 holding received received lastPacket false
+  · apply Receive4.finish _ _ _ _ (piece4 lastPacket) 9 firstZero output 3
+    · unfold WellFormed4 ChecksumVerifies; decide +kernel
+    · unfold Addressed4; decide +kernel
+    · unfold Clean4; decide +kernel
+    · decide +kernel
+    · exact Or.inl rfl
+    · decide +kernel
+    · exact Or.inl (by decide +kernel)
+    · rw [accumulated]; exact combined_finished
+    · decide +kernel
+    · rw [accumulated]; exact combined_bytes
+    · rw [accumulated]
+      change ReassemblyEcn fragments 3
+      simp [ReassemblyEcn, FictionetSpec.Ip.EcnReassembly, fragments]
+    · apply Dispatch4.upper _ (some [198, 51, 100, 2])
+      · decide +kernel
+      · decide +kernel
+      · unfold SpecDest
+        change some [198, 51, 100, 2] =
+          some (destination4 (reassembledEcn4 firstZero.header 9 3))
+        decide +kernel
+  · apply IcmpDrain.done <;> rfl
+
+theorem received_ce :
+    ∃ d, received.received = [.deliver d] ∧ byteAt d.header 1 % 4 = 3 := by
+  refine ⟨_, rfl, ?_⟩
+  decide +kernel
+
+end EcnExamples
+
+#print axioms reassemblyEcn_available
+#print axioms EcnExamples.old_header_loses_ce
+#print axioms EcnExamples.combined_header_preserves_ce
+#print axioms EcnExamples.completion_rejects_old_code
+#print axioms EcnExamples.ce_notect_rejected
+#print axioms EcnExamples.old_ipv6_loses_ce
+#print axioms EcnExamples.combined_ipv6_preserves_ce
+#print axioms EcnExamples.first_held
+#print axioms EcnExamples.last_delivered
+#print axioms EcnExamples.received_ce
 
 end Interface
 
