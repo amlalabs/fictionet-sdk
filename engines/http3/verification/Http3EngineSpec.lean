@@ -4590,25 +4590,39 @@ the startup duties queue at once: the three critical open requests, their
 three type prefixes, and the SETTINGS frame with every local setting. -/
 def startupCharge (c : Config) : Nat := 8 + c.localSettings.length
 
+/-- RFC 9114 sections 4.2.2 and 7.2.4.1: an advertised field section must
+fit one upper delivery, including a possible CONNECT tunnel notification
+(section 4.4). Zero upper capacity made every such input permanently pending
+even when the world polled. This is local provisioning, not another peer cap. -/
+def receiveCharge (c : Config) : Nat := (settingsValues c.localSettings).fields.getD 0 + 2
+
 /-- The capacity lower bound. The mandatory budget holds the whole startup
-queue plus one owed decoder instruction. Without it an engine with capacity
+queue plus one owed decoder instruction, and the upper budget holds the
+advertised field delivery and a possible tunnel notification. Without it an engine with capacity
 ⟨0, 0, 0, 0⟩ met every obligation while never opening its control stream,
 sending SETTINGS or acknowledging a section (RFC 9114 sections 6.2.1 and
 7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. -/
 def Floor (c : Config) (capacity : Capacity) : Prop :=
-  startupCharge c + 1 ≤ capacity.mandatory
+  startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper
 
 /-- Raise a chosen capacity to the floor of a configuration. -/
 def Capacity.withFloor (capacity : Capacity) (c : Config) : Capacity :=
-  { capacity with mandatory := max capacity.mandatory (startupCharge c + 1) }
+  { capacity with mandatory := max capacity.mandatory (startupCharge c + 1), upper := max capacity.upper (receiveCharge c) }
 
 theorem Capacity.withFloor_floor (capacity : Capacity) (c : Config) :
-    Floor c (capacity.withFloor c) := Nat.le_max_right _ _
+    Floor c (capacity.withFloor c) := ⟨Nat.le_max_right _ _, Nat.le_max_right _ _⟩
 
 theorem Capacity.withFloor_of_floor {capacity : Capacity} {c : Config} (floor : Floor c capacity) :
     capacity.withFloor c = capacity := by
   unfold withFloor
-  rw [Nat.max_eq_left floor]
+  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2]
+
+/-- Raising setup provision never invalidates the existing, stronger bounds
+on a concrete execution's small queues. -/
+theorem Capacity.withFloor_bounded {capacity : Capacity} {state : Connection}
+    (bounded : Bounded capacity state) (c : Config) : Bounded (capacity.withFloor c) state :=
+  ⟨bounded.1, bounded.2.1.trans (Nat.le_max_left _ _),
+    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2⟩
 
 /-- The preview records queue transfers, including all closure notifications.
 It borrows input and existing state; it does not consume a provider lease or
@@ -4672,6 +4686,24 @@ theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan 
     (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
     Bounded capacity after :=
   (reserve_iff_bounded realizes).1 reserved
+
+/-- After the world drains its outlet, one in-limit field delivery with its
+possible tunnel notification has room. Existing lower pressure cannot make a
+zero-sized upper outlet vacuously conforming. This isolates the upper side;
+the complete semantic plan must also reserve its actual lower effects. -/
+theorem advertised_delivery_fits {c : Config} {capacity : Capacity} {state : Connection}
+    {maximum : Nat} (floor : Floor c capacity) (bounded : Bounded capacity state)
+    (advertised : (settingsValues c.localSettings).fields = some maximum)
+    (empty : state.upper = []) (id status : Nat) (fields : List FieldLine)
+    (within : fieldSize fields ≤ maximum) :
+    reserve capacity state { upperAdded := [.response id status fields, .tunnel id] } = true := by
+  have room := floor.2
+  simp only [receiveCharge, advertised, Option.getD_some] at room
+  have delivered : 1 + fieldSize fields + 1 ≤ capacity.upper := by omega
+  simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge,
+    List.filter_nil, List.map_nil, List.sum_nil, Nat.add_zero, Nat.sub_zero,
+    empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq]
+  exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2⟩
 
 def feedbackTransfer (state : Connection) (id : Nat) : Plan :=
   { lowerAdded := state.qpack.feedback.map fun item => .decoder id item.1,
@@ -4799,16 +4831,20 @@ theorem drained_feedback_fits {c : Config} {capacity : Capacity} {state : Connec
     (floor : Floor c capacity) (bounded : Bounded capacity state)
     (drained : mandatoryCharge state.lower + deferred state = 0) :
     reserve capacity state { deferredAdded := 1 } = true := by
-  unfold Floor startupCharge at floor
+  have floor := floor.1
+  unfold startupCharge at floor
   rcases bounded with ⟨app, _, up, sections⟩
   simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero]
   refine ⟨by simpa [applicationCharge] using app, by simp [mandatoryCharge] at drained ⊢; omega,
     by simpa using up, by simpa using sections⟩
 
-/-- The example client advertises two settings: the floor is eleven. -/
+/-- The example client needs eleven mandatory units and sixteen kilobytes
+plus two upper descriptors for its advertised field delivery. -/
 example : ¬ Floor Examples.config ⟨0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
-example : ¬ Floor Examples.config ⟨0, 0, 0, 10⟩ := by unfold Floor startupCharge; decide
-example : Floor Examples.config ⟨0, 0, 0, 11⟩ := by unfold Floor startupCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16386, 0, 10⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 0, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16385, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : Floor Examples.config ⟨0, 16386, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
 
 end Output
 
@@ -5052,7 +5088,8 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
     Step config (impl.view st) event after → (impl.prepare st event).isSome = true
   startBounded : ∀ config n, Output.Bounded (impl.capacity (impl.start config n))
     (impl.view (impl.start config n))
-  /-- The capacity holds the startup duties and an owed decoder instruction
+  /-- The capacity holds the startup duties, an owed decoder instruction,
+  and the field delivery size we advertised
   (`Output.Floor`); `prepareSound` keeps it fixed. `startup_ready` and
   `Output.drained_feedback_fits` show the consequence: the engine does open
   its control stream, and owed QPACK feedback always fits once the mandatory
@@ -5389,8 +5426,8 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     rw [startView]
     apply (Output.reserve_iff_bounded realizes).2
     rw [startup_successor step]
-    have floor := ob.startFloor config n hc
-    unfold Output.Floor Output.startupCharge at floor
+    have floor := (ob.startFloor config n hc).1
+    unfold Output.startupCharge at floor
     have bounded := ob.startBounded config n
     rw [startView] at bounded
     rcases bounded with ⟨app, _, up, sections⟩
@@ -5411,6 +5448,8 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms retirePush_ready
 #print axioms Output.reserve_iff_bounded
 #print axioms Output.drained_feedback_fits
+#print axioms Output.advertised_delivery_fits
+#print axioms Output.Capacity.withFloor_bounded
 #print axioms admitted_headers_encodable
 #print axioms admitted_promise_encodable
 #print axioms settings_encodable_iff
