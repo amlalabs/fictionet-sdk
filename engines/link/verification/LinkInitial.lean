@@ -17,6 +17,12 @@ def event : InitialEvent → LinkEngineSpec.Output
 def mac (a : Array U8 6#usize) : LinkEngineSpec.Mac :=
   ⟨a.val.toArray.map LinkAddress.byte, by simp⟩
 
+theorem mac_injective : Function.Injective mac := by
+  intro a b same
+  apply (Array.eq_iff a b).mpr
+  have bytes := congrArg (fun value : LinkEngineSpec.Mac => value.toArray.toList.map Link.toWire) same
+  simpa [mac, List.map_map, Function.comp_def, Link.toWire, LinkAddress.byte] using bytes
+
 def specConfig (c : InitialConfig) : LinkEngineSpec.Config :=
   { mac := mac c.mac
     ipv4 := c.ipv4.val.map (fun a => a.val.map LinkAddress.byte)

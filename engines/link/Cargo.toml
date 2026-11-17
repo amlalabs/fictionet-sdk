@@ -13,3 +13,7 @@ unsafe_code = "forbid"
 [dependencies]
 fictionet-core = { path = "../../core" }
 fictionet-proto-link = { path = "../../protocols/link" }
+
+[[bench]]
+name = "neighbors"
+harness = false

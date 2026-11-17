@@ -165,9 +165,30 @@ theorem total {B : Type} {N Q : Usize}
         simp only [remove, bind_ok, uncurry_apply_pair] at callForm
         exact ⟨none, _, keys, callForm, held⟩
 
+theorem changed_view {B : Type} {Q : Usize} (entry : neighbor.Neighbor B Q)
+    (mac : Array U8 6#usize) :
+    changed entry mac = (entry.mac.map LinkInitial.mac != some (LinkInitial.mac mac)) := by
+  apply Bool.eq_iff_iff.mpr
+  cases previous : entry.mac <;>
+    simp [changed, previous, LinkInitial.mac_injective.eq_iff, Array.eq_iff]
+
+theorem learned_view {B : Type} {Q : Usize} (packet : B → LinkEngineSpec.Packet6)
+    (key : Address) (entry : neighbor.Neighbor B Q) (queued : List B)
+    (mac : Array U8 6#usize) (router : Option Bool) (empty : fictionet_core.queue.Queue B Q) :
+    LinkNeighbor.view packet key (learned entry mac router empty) [] =
+      { LinkNeighbor.view packet key entry queued with
+        mac := some (LinkInitial.mac mac), isRouter := router.getD entry.is_router,
+        nud := if entry.mac.map LinkInitial.mac != some (LinkInitial.mac mac)
+          then .stale else LinkNeighbor.nud entry.nud,
+        queue := [] } := by
+  simp only [LinkNeighbor.view, learned, changed_view]
+  split <;> rfl
+
 #print axioms existing
 #print axioms fresh_admitted
 #print axioms full_refused
 #print axioms total
+#print axioms changed_view
+#print axioms learned_view
 
 end LinkNeighborLearn
