@@ -344,8 +344,8 @@ structure ClientConfig where
   offerCapacity : Nat := 64
   /-- RFC 2131 sections 4.1 and 4.4: finite local output storage. The
   former contract retained unlimited retransmissions without a drain.
-  Reserve one slot for immediate lease expiry; ordinary work stops before
-  it consumes that slot. UDP input stays below, and trusted commands can
+  Reserve slots for T1, T2 and immediate lease expiry; ordinary work stops
+  before it consumes those slots. UDP input stays below, and trusted commands can
   return busy. -/
   outputCapacity : Nat := 64
 
@@ -366,7 +366,7 @@ def ClientConfig.Sound (c : ClientConfig) : Prop :=
   c.transactionIdentifiers ≠ .reuse ∧
   (∀ id, c.clientId = some id → 2 ≤ id.length) ∧
   (∀ p ∈ c.defaults, configurationCode p.code = true) ∧ 0 < c.offerCapacity ∧
-  4 ≤ c.outputCapacity
+  6 ≤ c.outputCapacity
 
 /-- RFC 2131 section 4.4 and Figure 5; checking is represented separately. -/
 inductive Phase where
@@ -720,10 +720,11 @@ def giveUpClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientStat
   | _, _ => restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
 
 /-- RFC 2131 sections 3.1 and 4.4.5: an ordinary action can produce up to
-three outputs and create a lease. Reserve its expiry notice as well.
-The old unreserved FIFO could grow beyond every bound before a drain. -/
+three outputs and create a lease. Reserve three further slots for its T1
+request, T2 request and expiry notice, so deadlines do not depend on a
+consumer draining ordinary output. Retries cannot consume those slots. -/
 abbrev ClientOutputRoom (c : ClientConfig) (s : ClientState) : Prop :=
-  s.outputs.length + 4 ≤ c.outputCapacity
+  s.outputs.length + 6 ≤ c.outputCapacity
 
 /-- RFC 2131 Figure 5: the only internal transitions at a due timer.
 Expiry and conflict obligations cannot be declined by a policy argument. -/
@@ -734,10 +735,10 @@ inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientS
   | candidateExpire (s : ClientState) : timerKind c s = some .candidateExpire →
       ClientTimer c r s (restartClient r s)
   | renew (s : ClientState) (l : Lease) :
-      timerKind c s = some .renew → s.lease = some l → ClientOutputRoom c s →
+      timerKind c s = some .renew → s.lease = some l →
       ClientTimer c r s (beginRenewal c r s l false)
   | rebind (s : ClientState) (l : Lease) :
-      timerKind c s = some .rebind → s.lease = some l → ClientOutputRoom c s →
+      timerKind c s = some .rebind → s.lease = some l →
       ClientTimer c r s (beginRenewal c r s l true)
   | choose (s : ClientState) (o : Message) : timerKind c s = some .choose →
       o ∈ s.offers → o.serverId.isSome = true → acceptableOffer c o = true →
@@ -754,13 +755,14 @@ inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientS
   | giveUp (s : ClientState) : timerKind c s = some .giveUp → ClientOutputRoom c s →
       ClientTimer c r s (giveUpClient c r s)
 
-/-- RFC 2131 sections 4.1 and 4.4.5: run enabled timers while ordinary
-output has room. Full output never postpones expiry or candidate expiry.
-The former unconditional pump had no finite storage model. -/
+/-- RFC 2131 sections 4.1 and 4.4.5: ordinary timers use ordinary room;
+T1, T2 and expiry consume their reserved slots regardless of queue pressure.
+The former full rule postponed mandatory renewal and rebinding. -/
 inductive ClientPump (c : ClientConfig) (r : Entropy) : ClientState → ClientState → Prop where
   | done (s : ClientState) : timerKind c s = none → ClientPump c r s s
   | full (s : ClientState) : ¬ ClientOutputRoom c s →
       timerKind c s ≠ some .expire → timerKind c s ≠ some .candidateExpire →
+      timerKind c s ≠ some .renew → timerKind c s ≠ some .rebind →
       ClientPump c r s s
   | step {s t u : ClientState} : ClientTimer c r s t → ClientPump c r t u → ClientPump c r s u
 
