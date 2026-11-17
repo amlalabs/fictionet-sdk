@@ -6,7 +6,8 @@
 Rows enumerate the mandatory rules in the scope below. Names are in
 `QuicSpec` unless qualified; alternatives permitted by an RFC remain alternatives. State rules
 already present here are indexed here until a separate move proves equivalence.
-Cryptographic source security remains the external obligation described below.
+Cryptographic source security remains the external obligation described below;
+rows that rely on it say "assumed external contract" and name the source.
 
 | RFC section | Mandatory obligation | Definition |
 | --- | --- | --- |
@@ -22,7 +23,7 @@ Cryptographic source security remains the external obligation described below.
 | 9000 4.4 | Preserve opposite direction's flow-control state after reset | `RecvState.advanceFrame`; stream lifetime: `QuicStreamSpec.resetSend`, `QuicStreamSpec.resetStream` |
 | 9000 4.5 | Account final sizes at connection level; never send beyond final size | `RecvState.advanceFrame`, `SendState.advance`, `FrameSendOk` |
 | 9000 4.6 | Stream counts at most two to the sixtieth; never exceed advertised count; close on excess | `FrameSendOk`, `FrameViolation.maxStreamsTooBig`, `FrameViolation.overStreamLimit` |
-| 9000 5.1 | Uncorrelated issued connection IDs; no duplicate issuance | `SendCtx.cidSource`, `FrameSendOk` |
+| 9000 5.1 | Uncorrelated issued connection IDs; no duplicate issuance | No duplicate issuance: `FrameSendOk`. Uncorrelated: assumed external contract on the source `SendCtx.cidSource`, not stated in Lean; stated: a newly issued ID is `SendCtx.cidSource` of its sequence number, by `FrameSendOk` |
 | 9000 5.1 | Concurrent zero-ID connections cannot share the same local tuple without excluding migration and reuse | `QuicEndpointSpec.Fresh`, `QuicEndpointSpec.ConfigValid` |
 | 9000 5.1.1 | Increment each new ID sequence by one; respect peer active-ID limit | `FrameSendOk`, `ownActiveAfter` |
 | 9000 5.1.1 | Accept every unretired issued ID; close on excessive active peer IDs | `RecvConnOk`, `FrameViolation.ncidOverLimit` |
@@ -35,7 +36,7 @@ Cryptographic source security remains the external obligation described below.
 | 9000 7.2 | Change destination ID only for the first Initial or Retry, then use peer-issued IDs | `DcidSendOk`, `CoalescedIdentityProgress` |
 | 9000 7.2 | Reject subsequent long headers with changed handshake source ID | `MustDiscardHeader`, `CoalescedIdentityProgress` |
 | 9000 8, 8.1 | Unvalidated-address output at most three times attributed datagram bytes, including discarded packets | `AmpAllows`, `DatagramSendCtx.bytesReceived`, `DatagramSendOk` |
-| 9000 8.2.1 | Unpredictable challenge data; expand to twelve hundred bytes unless amplification forbids it | `FrameSendOk`, `DatagramSendOk` |
+| 9000 8.2.1 | Unpredictable challenge data; expand to twelve hundred bytes unless amplification forbids it | Expansion: `DatagramSendOk`. Unpredictable: assumed external contract on the source `SendCtx.challengeSource`, not stated in Lean; stated: every PATH_CHALLENGE carries the next output of `SendCtx.challengeSource`, by `FrameSendOk` |
 | 9000 8.2.1 | Never discard a datagram solely for a small PATH_CHALLENGE or PATH_RESPONSE | `RecvAllowed`, `discard_ignores_datagram_len` |
 | 9000 8.2.1, 8.2.3 | Repeat validation with an expanded challenge after an undersized successful exchange | `PathMtuRevalidated`, `PathValidationState.step` |
 | 9000 8.2.2 | Respond with identical data, on the challenge path, at most once | `ResponseDue`, `FrameSendOk`, `SendState.advance` |
@@ -47,8 +48,8 @@ Cryptographic source security remains the external obligation described below.
 | 9000 10.3 | Reset shorter than three times trigger; discard packets too short to be valid | `StatelessResetSendOk`, `RecvOutcomeExact` |
 | 9000 10.3 | Emit short-header reset; recognize reset tokens on either header form | `StatelessResetEnc`, `MustTreatAsReset` |
 | 9000 10.3.1 | Compare tokens when first packet is unmatched or cannot decrypt; drain on match and stop sending | `MustTreatAsReset`, `RecvOutcomeExact`, `UnmatchedRecvAllowed` |
-| 9000 10.3.1 | Check only used and unretired IDs; compare without leaking token values | `RecvConn.resetTokens`, `TailIsResetToken` |
-| 9000 10.3.2 | Unguessable reset tokens; no token shared across IDs | `SendCtx.resetTokenSource`, `FrameSendOk` |
+| 9000 10.3.1 | Check only used and unretired IDs; compare without leaking token values | Only used and unretired IDs: `RecvConn.resetTokens`, `TailIsResetToken`. Comparison without leaking token values: assumed external contract on the implementation's comparison, not stated in Lean (`TailIsResetToken` states only the result) |
+| 9000 10.3.2 | Unguessable reset tokens; no token shared across IDs | No token shared across IDs: `FrameSendOk`. Unguessable: assumed external contract on the source `SendCtx.resetTokenSource`, not stated in Lean; stated: a newly issued token is `SendCtx.resetTokenSource` of its sequence number and ID, by `FrameSendOk` |
 | 9000 10.3.3 | Reset strictly shrinks unless retained state prevents loops | `StatelessResetSendOk` |
 | 9000 12.2 | Never coalesce different destination IDs | `DatagramSendOk` |
 | 9000 12.2 | Process coalesced packets individually, continuing after decryption failure | `CoalescedChecks`, `CoalescedRecvAllowed` |
