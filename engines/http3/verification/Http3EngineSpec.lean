@@ -3675,17 +3675,167 @@ example : ¬ WriteAllowed 0 (.raw 0 [1, 2]) .unencodable :=
 #print axioms writeAllowed_total
 #print axioms oversized_type_refused
 
-/-- An implementation: its start, its step, the adapter's two reads, the
+namespace Output
+
+/-- Storage accounting includes an occupied descriptor even for an empty
+payload. Byte spans are charged while owned by an output, whether copied or
+borrowed. These are local queue reservations, not peer protocol limits. -/
+def representation : Rep → Nat
+  | .indexed _ => 1
+  | .literalRef _ _ value => 1 + value.length
+  | .literal _ «name» value => 1 + «name».length + value.length
+
+def sectionStorage (sec : Section) : Nat := 1 + (sec.lines.map representation).sum
+
+def frame : Frame → Nat
+  | .data bytes | .unknown _ bytes => 1 + bytes.length
+  | .headers sec | .pushPromise _ sec => 1 + sectionStorage sec
+  | .settings values => 1 + values.length
+  | _ => 1
+
+def lower : Lower → Nat
+  | .frame _ value => 1 + frame value
+  | .encoder _ (.insertNameRef _ value) => 1 + value.length
+  | .encoder _ (.insertLiteral «name» value) => 1 + «name».length + value.length
+  | .raw _ bytes => 1 + bytes.length
+  | _ => 1
+
+def upper : Upper → Nat
+  | .request _ fields | .informational _ _ fields | .response _ _ fields
+  | .pushedResponse _ _ _ fields _ | .trailers _ fields | .promised _ _ fields =>
+    1 + fieldSize fields
+  | .data _ bytes => 1 + bytes.length
+  | _ => 1
+
+structure Capacity where
+  lower : Nat
+  upper : Nat
+  deriving DecidableEq, Repr
+
+def Bounded (capacity : Capacity) (state : Connection) : Prop :=
+  (state.lower.map lower).sum ≤ capacity.lower ∧
+  (state.upper.map upper).sum ≤ capacity.upper
+
+/-- The preview records queue transfers, including all closure notifications.
+It borrows input and existing state; it does not consume a provider lease or
+perform a stream operation. The lists are its mathematical span view. An
+implementation can count and traverse spans without copying their contents.
+The commit obligation below verifies this plan against the actual transition.
+RFC 9114 sections 4, 8 and 10.5 do not permit dropping mandatory effects merely
+because the world has stopped polling. -/
+structure Plan where
+  lowerTaken : Nat := 0
+  upperTaken : Nat := 0
+  lowerAdded : List Lower := []
+  upperAdded : List Upper := []
+  deriving DecidableEq, Repr
+
+def Plan.lowerQueue (plan : Plan) (state : Connection) : List Lower :=
+  state.lower.drop plan.lowerTaken ++ plan.lowerAdded
+
+def Plan.upperQueue (plan : Plan) (state : Connection) : List Upper :=
+  state.upper.drop plan.upperTaken ++ plan.upperAdded
+
+def Plan.Realizes (plan : Plan) (before after : Connection) : Prop :=
+  plan.lowerTaken ≤ before.lower.length ∧ plan.upperTaken ≤ before.upper.length ∧
+  after.lower = plan.lowerQueue before ∧ after.upper = plan.upperQueue before
+
+/-- Reserve the retained queue plus the new descriptors and byte spans before
+committing. A failed reservation has no state or source effect. In particular,
+it is not H3_EXCESSIVE_LOAD or a QPACK error. The provider retains unconsumed
+input and controls receive credit (RFC 9000 section 4); HTTP does not grant it.
+The previous unconditional step completeness obligation was unsatisfiable for
+a finite output queue when its consumer did not poll. -/
+def reserve (capacity : Capacity) (state : Connection) (plan : Plan) : Bool :=
+  decide ((state.lower.drop plan.lowerTaken |>.map lower).sum +
+      (plan.lowerAdded.map lower).sum ≤ capacity.lower ∧
+    (state.upper.drop plan.upperTaken |>.map upper).sum +
+      (plan.upperAdded.map upper).sum ≤ capacity.upper)
+
+theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan : Plan}
+    (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
+    Bounded capacity after := by
+  simp only [reserve, decide_eq_true_eq] at reserved
+  rcases realizes with ⟨_, _, lo, up⟩
+  simpa [Bounded, lo, up, Plan.lowerQueue, Plan.upperQueue,
+    List.map_append, List.sum_append] using reserved
+
+/-- Only trusted-world submissions receive busy. Peer and provider events
+remain pending, with identical input ownership, until the reservation succeeds.
+Local invalid commands are distinct from local temporary capacity failure. -/
+def world : Event → Bool
+  | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .request _ _ _ _ _
+  | .headers _ _ _ _ | .data _ _ | .finishSending _ _ | .promise _ _ _ _ _
+  | .openPush _ _ | .increasePush _ | .cancelPush _ | .cancelReceivedPush _
+  | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .encode _ _
+  | .feedback _ | .sendUnknown _ _ _ | .openUnknown _ _ _ _
+  | .gracefulClose | .abortConnection | .tunnelFailure _ => true
+  | _ => false
+
+inductive Refusal where
+  | invalid | busy | pending
+  deriving DecidableEq, Repr
+
+def refusal (event : Event) (plan : Option Plan) : Refusal :=
+  if world event then if plan.isSome then .busy else .invalid else .pending
+
+example : reserve ⟨0, 0⟩ Examples.tableSized {} = true := by decide
+example : reserve ⟨0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
+example : reserve ⟨0, 2⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+example : refusal (.encoder 3 (.insertLiteral [120] [121])) (some {}) = .pending := rfl
+example : refusal (.data 0 [1]) (some {}) = .busy := rfl
+example : refusal (.data 0 [1]) none = .invalid := rfl
+example : reserve ⟨0, 1⟩ { Examples.fresh with upper := [.complete 0] }
+    { upperTaken := 1, upperAdded := [.complete 4] } = true := by decide
+example : reserve ⟨0, 1⟩ { Examples.fresh with upper := [.complete 0] }
+    { upperAdded := [.complete 4] } = false := by decide
+
+end Output
+
+/-- An implementation: its start, its admission preview and commit, the adapter's two reads, the
 writer for drained lower commands, and the view of its state as a
 `Connection`. A step returns `none` for an input it does not take. -/
 structure Engine (σ : Type) where
   start : Config → Negotiated → σ
-  step : σ → Event → Option σ
+  capacity : σ → Output.Capacity
+  prepare : σ → Event → Option Output.Plan
+  commit : σ → Event → σ
   read : σ → Nat → Bytes → Read
   finish : σ → Nat → Bytes → Event
   write : σ → Lower → WriteResult
   drive : Config → σ → Opportunity → Option Event
   view : σ → Connection
+
+/-- Commit is reached only after the complete output reservation succeeds.
+Neither a blocked peer event nor a busy world call changes engine state. -/
+def Engine.submit {σ : Type} (impl : Engine σ) (state : σ) (event : Event) : Except Output.Refusal σ :=
+  match impl.prepare state event with
+  | none => .error (Output.refusal event none)
+  | some plan =>
+    if Output.reserve (impl.capacity state) (impl.view state) plan then
+      .ok (impl.commit state event)
+    else .error (Output.refusal event (some plan))
+
+def Engine.step {σ : Type} (impl : Engine σ) (state : σ) (event : Event) : Option σ :=
+  match impl.submit state event with
+  | .ok next => some next
+  | .error _ => none
+
+def Engine.ready {σ : Type} (impl : Engine σ) (state : σ) (event : Event) : Bool :=
+  match impl.prepare state event with
+  | none => false
+  | some plan => Output.reserve (impl.capacity state) (impl.view state) plan
+
+theorem Engine.step_ready {σ : Type} (impl : Engine σ) (state : σ) (event : Event) :
+    (∃ next, impl.step state event = some next) ↔ impl.ready state event = true := by
+  unfold Engine.step Engine.submit Engine.ready
+  cases impl.prepare state event with
+  | none => simp
+  | some plan => cases h : Output.reserve (impl.capacity state) (impl.view state) plan <;> simp [h]
+
+def Engine.dispatch {σ : Type} (impl : Engine σ) (config : Config) (state : σ)
+    (opportunity : Opportunity) : Option Event :=
+  (Http3Engine.dispatch config (impl.view state) opportunity).filter (impl.ready state)
 
 /-- The states reached from a start with `config` and valid negotiated facts. -/
 inductive Engine.Reachable {σ : Type} (impl : Engine σ) (trust : SetupTrust)
@@ -3751,18 +3901,66 @@ example : StreamBytes 0 (.prefix 2 0) (some (2, [0x00])) :=
 
 /-! ### Obligations -/
 
+/-- A concrete fragment exercises the admission calls. Its command domain is
+deliberately the two transitions tested here; it is not a complete engine or
+a witness of the full engine obligations. -/
+noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connection where
+  start := initial
+  capacity := fun _ => capacity
+  prepare := fun state event => match event with
+    | .data id bytes => (sendData Examples.config state id bytes).map fun _ =>
+        { lowerAdded := [.frame id (.data bytes)] }
+    | .encoder _ instruction =>
+        (applyEncoder Examples.tableConfig.staticTable 34 state.qpack.decoding instruction).map fun _ => {}
+    | _ => none
+  commit := fun state event => match event with
+    | .data id bytes => (sendData Examples.config state id bytes).getD state
+    | .encoder id instruction => receiveEncoder Examples.tableConfig state id instruction
+    | _ => state
+  read := fun state id bytes => readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config state id bytes
+  finish := finishInput
+  write := fun _ _ => .unencodable
+  drive := fun _ _ _ => none
+  view := id
+
+example : ((admissionExample ⟨3, 0⟩).step dataExample (.data 0 [1])).map
+    (fun state => state.lower) = some [.frame 0 (.data [1])] := by
+  simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
+    Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
+    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame]
+
+example : (admissionExample ⟨2, 0⟩).step dataExample (.data 0 [1]) = none := by
+  unfold Engine.step Engine.submit admissionExample
+  simp [dataExample, sendData, Examples.fresh, initial, putStream, MaySendContent,
+    SendingResponse, Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve,
+    Output.lower, Output.frame]
+
+example : ((admissionExample ⟨0, 0⟩).run Examples.tableSized
+    [.encoder 3 (.insertLiteral [120] [121]), .encoder 3 (.insertLiteral [97] [98])]).map
+    (fun state => (state.qpack.decoding.size, state.qpack.decoding.insertCount)) = some (34, 2) := by
+  decide +kernel
+
 /-- What an implementation proves, with the adapter configuration `a`. -/
 structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Engine σ) : Prop where
   /-- With valid configuration and negotiated facts it starts in `initial`. -/
   start : ∀ config n, ConfigValid config → NegotiatedValid config n →
     SetupEvidence trust config n →
     impl.view (impl.start config n) = initial config n
-  /-- Every input it takes is a spec step. -/
-  stepSound : ∀ config st event next, ConfigValid config → impl.Reachable trust config st →
-    impl.step st event = some next → Step config (impl.view st) event (impl.view next)
-  /-- Every input the spec lets it take is taken. -/
-  stepComplete : ∀ config st event after, ConfigValid config → impl.Reachable trust config st →
-    Step config (impl.view st) event after → ∃ next, impl.step st event = some next
+  /-- Preview accounts for the actual complete effects, including closure
+  fanout. This is an implementation proof about commit, not a caller-supplied
+  post-state bound. Storage capacity cannot silently grow at commit. -/
+  prepareSound : ∀ config st event plan, ConfigValid config → impl.Reachable trust config st →
+    impl.prepare st event = some plan →
+    Step config (impl.view st) event (impl.view (impl.commit st event)) ∧
+    plan.Realizes (impl.view st) (impl.view (impl.commit st event)) ∧
+    impl.capacity (impl.commit st event) = impl.capacity st
+  /-- Every semantically permitted input has a preview. Insufficient output
+  storage delays commit; it cannot manufacture a protocol error or suppress a
+  legal in-capacity QPACK insertion. -/
+  prepareComplete : ∀ config st event after, ConfigValid config → impl.Reachable trust config st →
+    Step config (impl.view st) event after → (impl.prepare st event).isSome = true
+  startBounded : ∀ config n, Output.Bounded (impl.capacity (impl.start config n))
+    (impl.view (impl.start config n))
   /-- Stream octets are read as `readNext` states. -/
   read : ∀ config st id bytes, ConfigValid config → impl.Reachable trust config st →
     impl.read st id bytes = readNext a config (impl.view st) id bytes
@@ -3778,19 +3976,66 @@ structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Eng
   /-- Actual decisions discharge the offered service turn. This does not
   authorize fabricating an opportunity or treating network silence as credit. -/
   drive : ∀ config st opportunity, ConfigValid config → impl.Reachable trust config st →
-    impl.drive config st opportunity = dispatch config (impl.view st) opportunity
+    impl.drive config st opportunity = impl.dispatch config st opportunity
 
-/-- Driver refinement and step completeness together discharge a real offered
-turn. Agreement with the decision alone would not prove that the engine takes
-the resulting event. No future network or application opportunity is assumed. -/
+theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
+    (ob : Obligations trust a impl) (config : Config) (st : σ) (event : Event) (next : σ)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (taken : impl.step st event = some next) : Step config (impl.view st) event (impl.view next) := by
+  unfold Engine.step Engine.submit at taken
+  cases prepared : impl.prepare st event with
+  | none => simp [prepared] at taken
+  | some plan =>
+    simp only [prepared] at taken
+    by_cases reserved : Output.reserve (impl.capacity st) (impl.view st) plan = true
+    · simp only [reserved, ite_true, Option.some.injEq] at taken
+      subst next
+      exact (ob.prepareSound config st event plan valid reachable prepared).1
+    · simp [reserved] at taken
+
+theorem Obligations.stepBounded {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
+    (ob : Obligations trust a impl) (config : Config) (st : σ) (event : Event) (next : σ)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (taken : impl.step st event = some next) : Output.Bounded (impl.capacity next) (impl.view next) := by
+  unfold Engine.step Engine.submit at taken
+  cases prepared : impl.prepare st event with
+  | none => simp [prepared] at taken
+  | some plan =>
+    simp only [prepared] at taken
+    by_cases reserved : Output.reserve (impl.capacity st) (impl.view st) plan = true
+    · simp only [reserved, ite_true, Option.some.injEq] at taken
+      subst next
+      have planCorrect := ob.prepareSound config st event plan valid reachable prepared
+      rw [planCorrect.2.2]
+      exact Output.reserve_bounded reserved planCorrect.2.1
+    · simp [reserved] at taken
+
+theorem Obligations.reachableBounded {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
+    (ob : Obligations trust a impl) (config : Config) (st : σ) (valid : ConfigValid config)
+    (reachable : impl.Reachable trust config st) : Output.Bounded (impl.capacity st) (impl.view st) := by
+  cases reachable with
+  | start n _ _ _ => exact ob.startBounded config n
+  | step event reachable taken => exact ob.stepBounded config _ event _ valid reachable taken
+
+/-- Driver refinement and the reservation gate discharge a real offered turn.
+A decision cannot name an event whose output reservation failed. No future
+network or application opportunity is assumed. -/
 theorem drive_takes {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
     (ob : Obligations trust a impl) (config : Config) (st : σ) (opportunity : Opportunity)
     (event : Event) (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
     (chosen : impl.drive config st opportunity = some event) :
     ∃ next, impl.step st event = some next := by
   rw [ob.drive config st opportunity valid reachable] at chosen
-  obtain ⟨after, permitted⟩ := dispatch_step config (impl.view st) opportunity event chosen
-  exact ob.stepComplete config st event after valid reachable permitted
+  unfold Engine.dispatch at chosen
+  cases selected : Http3Engine.dispatch config (impl.view st) opportunity with
+  | none => simp [selected] at chosen
+  | some selectedEvent =>
+    simp only [selected, Option.filter] at chosen
+    split at chosen
+    · rename_i ready
+      cases chosen
+      exact (impl.step_ready st event).2 ready
+    · cases chosen
 
 /-- An implementation that meets `Obligations` starts in a valid initial
 state and runs as the spec's `Run` over every list of inputs it takes. -/
