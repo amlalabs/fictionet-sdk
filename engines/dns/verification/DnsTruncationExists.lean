@@ -98,46 +98,67 @@ theorem minimalPacket_truncates (full : Dns.Message) (tc : Bool) :
     Dns.Truncates full (minimalPacket full tc) :=
   ⟨rfl, List.Sublist.refl _, List.nil_sublist _, List.nil_sublist _, optList_sublist _⟩
 
+/-- The in-domain glue of `full` (RFC 9471 section 3.1) among `extras`. -/
+noncomputable def glueOf (q full : Dns.Message) (extras : List Dns.RR) : List Dns.RR :=
+  open Classical in extras.filter fun r => decide (Dns.InDomainGlue q full r)
+
+theorem shape_additionalRRs {m : Dns.Message} {extras : List Dns.RR}
+    (hshape : m.additional = extras.map .rr ++ m.opt?.toList.map .opt) :
+    m.additionalRRs = extras := by
+  have he := rr_option_additionalRRs (h := m.header) (qs := m.question) (an := m.answer)
+    (ns := m.authority) extras m.opt?
+  have heq : (⟨m.header, m.question, m.answer, m.authority,
+      extras.map .rr ++ m.opt?.toList.map .opt⟩ : Dns.Message) = m := by rw [← hshape]
+  rw [heq] at he
+  exact he
+
 theorem requiredPart_additional {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) :
-    (Dns.RequiredPart q full).additional = full.opt?.toList.map .opt := by
+    (Dns.RequiredPart q full).additional =
+      (glueOf q full extras).map .rr ++ full.opt?.toList.map .opt := by
   classical
   change full.additional.filter _ = _
   rw [hshape, List.filter_append]
-  simp only [List.filter_map, Function.comp_def]
-  have hf : extras.filter (fun _ => false) = [] := List.filter_eq_nil_iff.mpr (by simp)
-  have ht : full.opt?.toList.filter (fun _ => true) = full.opt?.toList := List.filter_eq_self.mpr (by simp)
-  rw [hf, ht]
-  rfl
+  simp only [List.filter_map, Function.comp_def, glueOf]
+  have ht : full.opt?.toList.filter (fun _ => true) = full.opt?.toList :=
+    List.filter_eq_self.mpr (by simp)
+  rw [ht]
 
 theorem requiredPart_opt {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) :
     (Dns.RequiredPart q full).opt? = full.opt? := by
   have ha := requiredPart_additional (q := q) hshape
-  change (Dns.RequiredPart q full).additional.findSome? _ = full.opt?
-  rw [ha]
-  cases full.opt? <;> rfl
+  have he := rr_option_opt (h := (Dns.RequiredPart q full).header)
+    (qs := (Dns.RequiredPart q full).question) (an := (Dns.RequiredPart q full).answer)
+    (ns := (Dns.RequiredPart q full).authority) (glueOf q full extras) full.opt?
+  rw [← ha] at he
+  exact he
 
 theorem requiredPart_additionalRRs {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) :
-    (Dns.RequiredPart q full).additionalRRs = [] := by
-  unfold Dns.Message.additionalRRs
-  rw [requiredPart_additional hshape]
-  cases full.opt? <;> rfl
+    (Dns.RequiredPart q full).additionalRRs = glueOf q full extras := by
+  have ha := requiredPart_additional (q := q) hshape
+  rw [← requiredPart_opt (q := q) hshape] at ha
+  exact shape_additionalRRs ha
 
 theorem requiredPart_records_sublist {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) :
     (Dns.RequiredPart q full).records.Sublist full.records := by
   classical
-  rw [Dns.Message.records, requiredPart_additionalRRs hshape, List.append_nil]
-  exact (List.Sublist.append (List.Sublist.refl _) List.filter_sublist).trans
-    (List.sublist_append_left (full.answer ++ full.authority) full.additionalRRs)
+  rw [Dns.Message.records, Dns.Message.records, requiredPart_additionalRRs hshape,
+    shape_additionalRRs hshape]
+  exact List.Sublist.append (List.Sublist.append (List.Sublist.refl _) List.filter_sublist)
+    List.filter_sublist
+
+theorem glue_not_signature {q full : Dns.Message} {r : Dns.RR} (h : Dns.InDomainGlue q full r) :
+    Dns.isTsigOrSig0 (.rr r) = false := by
+  rcases h.1 with ht | ht <;>
+    simp [Dns.isTsigOrSig0, ht, Dns.RRType.a, Dns.RRType.aaaa]
 
 theorem requiredPart_sender {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt)
     (h : Dns.SenderRules full) : Dns.SenderRules (Dns.RequiredPart q full) := by
   classical
-  have ha := requiredPart_additional (q := q) hshape
   have hopt' := requiredPart_opt (q := q) hshape
   have hrecords := (requiredPart_records_sublist (q := q) hshape).subset
   have hrcode : (Dns.RequiredPart q full).rcode = full.rcode := by
@@ -150,8 +171,7 @@ theorem requiredPart_sender {q full : Dns.Message} {extras : List Dns.RR}
   · exact fun r hr => httl r (hrecords hr)
   · exact fun r hr => hquery r (hrecords hr)
   · exact fun r hr => hsrv r (hrecords hr)
-  · rw [ha]
-    cases full.opt? <;> simp
+  · exact fun r hr => hclass r (List.mem_filter.mp hr).1
   · intro r hr
     rcases List.mem_append.mp hr with hr | hr
     · exact hnoclass r (List.mem_append_left _ hr)
@@ -159,12 +179,12 @@ theorem requiredPart_sender {q full : Dns.Message} {extras : List Dns.RR}
   · simpa only [hopt'] using hopt
   · intro pre x post heq hsig
     have hx : x ∈ (Dns.RequiredPart q full).additional := by rw [heq]; simp
-    rw [ha] at hx
-    cases ho : full.opt? with
-    | none => simp [ho] at hx
-    | some o =>
-      have hx' : x = .opt o := by simpa [ho] using hx
-      subst x
+    have hkept := (List.mem_filter.mp hx).2
+    cases x with
+    | opt o => cases hsig
+    | rr r =>
+      have hg : Dns.InDomainGlue q full r := by simpa using hkept
+      rw [glue_not_signature hg] at hsig
       cases hsig
 
 theorem requiredPart_rrsets {q full : Dns.Message} {extras : List Dns.RR}
@@ -172,16 +192,21 @@ theorem requiredPart_rrsets {q full : Dns.Message} {extras : List Dns.RR}
     (h : Dns.ResponseRRSetRules full) : Dns.ResponseRRSetRules (Dns.RequiredPart q full) := by
   classical
   have hrecords := requiredPart_records_sublist (q := q) hshape
+  have hglue : ∀ r ∈ (Dns.RequiredPart q full).additionalRRs, r ∈ full.additionalRRs := by
+    intro r hr
+    rw [requiredPart_additionalRRs hshape] at hr
+    rw [shape_additionalRRs hshape]
+    exact (List.mem_filter.mp hr).1
   obtain ⟨httl,hpairs,hcross,hcross',hsoa⟩ := h
   refine ⟨fun r hr s hs => httl r (hrecords.subset hr) s (hrecords.subset hs),
     hpairs.sublist hrecords, ?_, ?_, ?_⟩
   · intro a ha b hb
-    rw [requiredPart_additionalRRs hshape, List.append_nil] at hb
-    exact hcross a ha b (List.mem_append_left _ (List.mem_filter.mp hb).1)
-  · rw [requiredPart_additionalRRs hshape]
-    simp
-  · rw [requiredPart_additionalRRs hshape]
-    simp
+    rcases List.mem_append.mp hb with hb | hb
+    · exact hcross a ha b (List.mem_append_left _ (List.mem_filter.mp hb).1)
+    · exact hcross a ha b (List.mem_append_right _ (hglue b hb))
+  · intro a ha b hb
+    exact hcross' a (List.mem_filter.mp ha).1 b (hglue b hb)
+  · exact fun r hr => hsoa r (hglue r hr)
 
 theorem requiredPart_response {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt)
@@ -193,23 +218,28 @@ theorem requiredPart_records_iff {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) (r : Dns.RR) :
     r ∈ (Dns.RequiredPart q full).records ↔ Dns.NeededInResponse q full r := by
   classical
-  rw [Dns.Message.records, requiredPart_additionalRRs hshape, List.append_nil]
-  simp only [Dns.RequiredPart, List.mem_append, List.mem_filter, decide_eq_true_eq, Dns.NeededInResponse]
+  rw [Dns.Message.records, requiredPart_additionalRRs hshape]
+  simp only [Dns.RequiredPart, glueOf, List.mem_append, List.mem_filter, decide_eq_true_eq,
+    Dns.NeededInResponse, shape_additionalRRs hshape, or_assoc]
 
 theorem needed_same_set {q full : Dns.Message} (h : Dns.ResponseRRSetRules full)
     {a b : Dns.RR} (ha : Dns.NeededInResponse q full a) (hb : b ∈ full.records)
     (hset : Dns.SameRRSet a b) : Dns.NeededInResponse q full b := by
   obtain ⟨_,_,hans,hauth,_⟩ := h
   simp only [Dns.Message.records, List.mem_append] at hb
-  rcases ha with ha | ⟨ha,hreq⟩
+  rcases ha with ha | ⟨ha,hreq⟩ | ⟨ha,hglue⟩
   · rcases hb with (hb|hb)|hb
     · exact Or.inl hb
     · exact False.elim (hans a ha b (List.mem_append_left _ hb) hset)
     · exact False.elim (hans a ha b (List.mem_append_right _ hb) hset)
   · rcases hb with (hb|hb)|hb
     · exact False.elim (hans b hb a (List.mem_append_left _ ha) (sameRRSet_symm hset))
-    · exact Or.inr ⟨hb, (Dns.authorityRequired_sameSet q full a b hset).mp hreq⟩
+    · exact Or.inr (Or.inl ⟨hb, (Dns.authorityRequired_sameSet q full a b hset).mp hreq⟩)
     · exact False.elim (hauth a ha b hb hset)
+  · rcases hb with (hb|hb)|hb
+    · exact False.elim (hans b hb a (List.mem_append_right _ ha) (sameRRSet_symm hset))
+    · exact False.elim (hauth b hb a ha (sameRRSet_symm hset))
+    · exact Or.inr (Or.inr ⟨hb, (Dns.inDomainGlue_sameSet q full a b hset).mp hglue⟩)
 
 theorem requiredPart_whole_sets {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt)
@@ -220,13 +250,10 @@ theorem requiredPart_whole_sets {q full : Dns.Message} {extras : List Dns.RR}
   have hxneed := (requiredPart_records_iff hshape x).mp hx
   exact hmissing ((requiredPart_records_iff hshape r).mpr (needed_same_set h hxneed hr hset))
 
-theorem requiredPart_truncates {q full : Dns.Message} {extras : List Dns.RR}
-    (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) :
+theorem requiredPart_truncates (q full : Dns.Message) :
     Dns.Truncates full (Dns.RequiredPart q full) := by
   classical
-  refine ⟨rfl, List.Sublist.refl _, List.Sublist.refl _, List.filter_sublist, ?_⟩
-  rw [requiredPart_additional hshape]
-  exact optList_sublist _
+  exact ⟨rfl, List.Sublist.refl _, List.Sublist.refl _, List.filter_sublist, List.filter_sublist⟩
 
 theorem truncation_required {q full : Dns.Message} {extras : List Dns.RR} {limit : Nat}
     {fb : Option Dns.Bytes} {rb : Dns.Bytes}
@@ -236,7 +263,7 @@ theorem truncation_required {q full : Dns.Message} {extras : List Dns.RR} {limit
     (he : Dns.Encodes (Dns.RequiredPart q full) rb) (hfit : rb.length ≤ limit) :
     Dns.Truncation limit q full fb (Dns.RequiredPart q full) rb := by
   refine ⟨hr, htc, hf, requiredPart_response hshape hr, he, hfit, ?_, ?_,
-    requiredPart_truncates hshape, ?_, ?_⟩
+    requiredPart_truncates q full, ?_, ?_⟩
   · intro b hb hlen
     exact False.elim (Nat.not_le.mpr (hnotfit b hb) hlen)
   · intro h
@@ -334,9 +361,9 @@ theorem truncation_exists {q full : Dns.Message} {extras : List Dns.RR} {limit :
     intro fb hf hnotfit
     let needed := Dns.RequiredPart q full
     have hnopt : needed.opt? = full.opt? := requiredPart_opt hshape
-    have hnshape : needed.additional = ([] : List Dns.RR).map .rr ++ needed.opt?.toList.map .opt := by
+    let glue := glueOf q full extras
+    have hnshape : needed.additional = glue.map .rr ++ needed.opt?.toList.map .opt := by
       rw [hnopt, requiredPart_additional hshape]
-      rfl
     have hnq : ∀q ∈ needed.question, q.qname.Valid := hq
     have hnqlen : needed.question.length ≤ 1 := hqlen
     have hno : ∀o, needed.opt? = some o → o.options = [] := by
@@ -346,17 +373,24 @@ theorem truncation_exists {q full : Dns.Message} {extras : List Dns.RR} {limit :
       exact hrr r ((requiredPart_records_sublist hshape).subset hmem)
     have hcases := literalEncoding_cases hnshape hnq hnrr hno (requiredPart_sender hshape hsender)
     have hminimum : ¬ Dns.CountsFit needed ∨
-        (Dns.Encodes needed (literalMessage needed []) ∧ limit < (literalMessage needed []).length) →
+        (Dns.Encodes needed (literalMessage needed glue) ∧
+          limit < (literalMessage needed glue).length) →
         ∃sent rb, Dns.Truncation limit q full fb sent rb := by
       intro hlarge
       have hnonempty : needed.records ≠ [] := by
         intro hempty
+        have hglue : glue = [] := by
+          have hrrs : needed.additionalRRs = [] :=
+            (List.append_eq_nil_iff.mp hempty).2
+          rw [requiredPart_additionalRRs hshape] at hrrs
+          exact hrrs
         rcases hlarge with hc | ⟨_,hlarge⟩
         · have har : needed.additional.length ≤ 1 := by
-            rw [hnshape, List.length_append, List.length_map, List.length_map]
+            rw [hnshape, hglue, List.length_append, List.length_map, List.length_map]
             cases needed.opt? <;> simp
           exact hc (empty_records_count_bound hempty hnqlen har)
         · have hb := empty_records_literal_bound hempty hnq hnqlen
+          rw [hglue] at hlarge
           omega
       obtain ⟨r,hrneeded⟩ := List.exists_mem_of_ne_nil needed.records hnonempty
       have hneeded : ∃r ∈ full.records, Dns.NeededInResponse q full r :=
@@ -370,8 +404,9 @@ theorem truncation_exists {q full : Dns.Message} {extras : List Dns.RR} {limit :
       · exact Or.inr ⟨_,henc,hlarge⟩
     rcases hcases with hc | henc
     · exact hminimum (Or.inl hc)
-    · by_cases hfit : (literalMessage needed []).length ≤ limit
-      · exact ⟨needed, literalMessage needed [], truncation_required hshape hr htc hf hnotfit henc hfit⟩
+    · by_cases hfit : (literalMessage needed glue).length ≤ limit
+      · exact ⟨needed, literalMessage needed glue,
+          truncation_required hshape hr htc hf hnotfit henc hfit⟩
       · exact hminimum (Or.inr ⟨henc, by omega⟩)
   rcases literalEncoding_cases hshape hq hrr ho hsender with hc | henc
   · have hvalid : ∀ r ∈ full.records, r.WireValid :=
@@ -399,6 +434,8 @@ theorem truncation_exists {q full : Dns.Message} {extras : List Dns.RR} {limit :
 #print axioms requiredPart_truncates
 
 #print axioms requiredPart_additional
+#print axioms shape_additionalRRs
+#print axioms glue_not_signature
 #print axioms requiredPart_opt
 #print axioms requiredPart_additionalRRs
 #print axioms requiredPart_records_sublist
