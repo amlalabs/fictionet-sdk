@@ -496,16 +496,16 @@ theorem gateway_askable : Askable gatewayHistory := by
 
 /-! ## The model meets its own obligations -/
 
-/-- Send one packet to the gateway, advance to six, then poll every port. -/
+/-- Send one packet to the gateway, reach its deadline, then poll every port. -/
 def gatewayCalls (n : Nat) : Action :=
   if n = 0 then .step 0 0 [outbound]
-  else if n = 1 then .step 6 0 []
+  else if n = 1 then .step 5 0 []
   else .next (n % 3)
 
-def gatewayDue : State := (step outState 6 0 []).1
+def gatewayDue : State := (step outState 5 0 []).1
 def gatewayDone : State := (next gatewayDue 2).1
 
-/-- The clock stops at six after the packet is delivered. -/
+/-- The clock stays at the packet's deadline after delivery. -/
 def gatewayStates (n : Nat) : State :=
   if n = 0 then initial exampleConfig
   else if n = 1 then outState

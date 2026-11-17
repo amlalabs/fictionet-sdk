@@ -14,20 +14,15 @@ follows a sequence of actions, if the sequence is `Fair` then every held
 packet is eventually gone for good: pulled or dropped, with its occurrence
 number never held again.
 
-Fairness says three things: the clock passes each held packet's due time,
-every configured port is pulled again and again, and the clock reaches a
-time after which no condition holds a waiting packet forever. Once idle,
-the clock may remain fixed. The proof takes a held row and follows it.
+Fairness requires reaching held packets' deadlines, polling every configured
+port repeatedly, and reaching a time after which waiting conditions release.
+Once idle, the clock may remain fixed, including at the last deadline.
 
-- A row with a due time `d`, bound for port `t`. Once the clock is past `d`,
-  every row that arrives or is released is due after `d`, so the rows at `t`
-  that `earlier` puts before this one (`ahead`) only become fewer. Each pull
-  at `t` takes this row or one of those. So after finitely many pulls it is
-  this row's turn (`pulled_within`).
-- A row with no due time. Such a row is under a hold at the clock
-  (`Good.waiting`). Fairness gives a time after which its condition is not a
-  hold, so once the clock is there the row has been dropped or given a due
-  time, and the first case applies.
+The proof uses the exact finite counter. `remaining` is the counter's limit
+minus packets already delivered or dropped. No action increases it, and every
+successful pull decreases it. After a packet's deadline is reached, polling its
+port either removes it or spends one unit of this finite budget. This also
+covers new arrivals and releases at that exact timestamp.
 
 A row that is gone stays gone: new rows are numbered at or above `taken`, and
 the row's number is below it (`gone_evaluate`).
@@ -46,8 +41,7 @@ theorem fair_of_unbounded_clock (states : Nat → State) (actions : Nat → Acti
     Fair states actions := by
   refine ⟨?_, pulls, ?_⟩
   · intro i h _ due _
-    obtain ⟨j, ij, past⟩ := clock (due + 1) i
-    exact ⟨j, ij, Nat.lt_of_succ_le past⟩
+    exact clock due i
   · intro i h held waiting
     obtain ⟨bound, released⟩ := releases i h held waiting
     obtain ⟨j, ij, reached⟩ := clock bound i
@@ -132,95 +126,6 @@ theorem follow_evaluate {c : Config} {s : State} (g : Good c s) {x : Held} (m : 
         exact this
       · exact .inl ⟨x, List.mem_filter.2 ⟨m, by simpa using same⟩, rfl, rfl, fun _ => rfl⟩
 
-/-- The rows a pull at port `t` takes before a row due at `d` and numbered
-`o`: rows at `t` due earlier, or due at `d` and numbered lower. -/
-def ahead (t : Port) (d : Time) (o : Nat) (x : Held) : Bool :=
-  x.target == t && match x.due with
-    | some e => decide (e < d ∨ (e = d ∧ x.packet.ordinal < o))
-    | none => false
-
-/-- A row due after `d`, or not yet due at all, is not ahead. -/
-theorem ahead_late {t : Port} {d : Time} {o : Nat} {x : Held}
-    (late : ∀ e, x.due = some e → d < e) : ahead t d o x = false := by
-  unfold ahead
-  cases hd : x.due with
-  | none => simp
-  | some e =>
-    have after := late e hd
-    have : ¬(e < d ∨ (e = d ∧ x.packet.ordinal < o)) := by
-      unfold Time at *
-      omega
-    simp [this]
-
-/-- Once the clock is past `d`, no action adds a row ahead. -/
-theorem ahead_evaluate {s : State} (t : Port) {d : Time} (o : Nat) (late : d < s.now)
-    (a : Action) :
-    (evaluate s a).1.held.countP (ahead t d o) ≤ s.held.countP (ahead t d o) := by
-  cases a with
-  | step now source packets =>
-    rw [evaluate_step]
-    obtain ⟨new, hl, rows⟩ := step_held s now source packets
-    have later : d < max s.now now := Nat.lt_of_lt_of_le late (Nat.le_max_left _ _)
-    have none_new : new.countP (ahead t d o) = 0 := by
-      rw [List.countP_eq_zero]
-      intro x m
-      rw [ahead_late (fun e due => Nat.lt_of_lt_of_le later ((rows x m).2 e due))]
-      simp
-    rw [hl, List.countP_append, none_new, Nat.add_zero]
-    refine countP_filterMap_le _ _ _ ?_ s.held
-    intro z y e ay
-    rcases (keepOf_some e).2.2.1 with same | ⟨_, due, hd, le⟩
-    · rw [← same]
-      exact ay
-    · have not : ahead t d o y = false := ahead_late (by
-        intro e' due'
-        rw [hd] at due'
-        cases due'
-        exact Nat.lt_of_lt_of_le later le)
-      rw [not] at ay
-      cases ay
-  | next port =>
-    rw [evaluate_next]
-    rcases next_cases s port with ⟨_, q⟩ | ⟨h, _, _, q⟩
-    · rw [q]
-      exact Nat.le_refl _
-    · rw [q]
-      exact List.filter_sublist.countP_le
-
-/-- A pull at the port of a row that is due takes that row, or takes a row
-ahead of it and leaves it held. -/
-theorem pull_ahead {c : Config} {s : State} (g : Good c s) {h : Held} {d : Time}
-    (m : h ∈ s.held) (due : h.due = some d) (ripe : d ≤ s.now) :
-    Gone h.packet.ordinal (next s h.target).1 ∨
-      (h ∈ (next s h.target).1.held ∧
-        (next s h.target).1.held.countP (ahead h.target d h.packet.ordinal) <
-          s.held.countP (ahead h.target d h.packet.ordinal)) := by
-  have hr : ready s h.target h = true := ready_iff.2 ⟨rfl, d, due, ripe⟩
-  rcases next_cases s h.target with ⟨bad, _⟩ | ⟨h', _, hc, q⟩
-  · rcases bad with bad | bad
-    · exact absurd (g.bounded.1 h m) bad
-    · have := chosen_none.1 bad h m
-      rw [hr] at this
-      cases this
-  · rw [q]
-    obtain ⟨m', r', least⟩ := chosen_min hc
-    obtain ⟨t', e, due', _⟩ := ready_iff.1 r'
-    by_cases same : h'.packet.ordinal = h.packet.ordinal
-    · refine .inl ?_
-      intro y my
-      have := (List.mem_filter.1 my).2
-      simp only [bne_iff_ne, ne_eq] at this
-      rw [← same]
-      exact this
-    · refine .inr ⟨List.mem_filter.2 ⟨m, by simpa using Ne.symm same⟩, ?_⟩
-      refine countP_filter_lt _ _ s.held h' m' ?_ (by simp)
-      have not := least h m hr
-      simp only [earlier, decide_eq_false_iff_not, due, due', Option.getD_some,
-        Option.some.injEq] at not
-      simp only [ahead, t', due', beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
-      unfold Time at *
-      omega
-
 /-! ## Along a sequence -/
 
 theorem follows_good {c : Config} {model : Nat → State} {actions : Nat → Action}
@@ -296,19 +201,6 @@ theorem follows_row {c : Config} {model : Nat → State} {actions : Nat → Acti
       rw [f.2 (i + k)] at next
       exact .inr next
 
-theorem follows_ahead {c : Config} {model : Nat → State} {actions : Nat → Action}
-    (f : Follows c model actions) (t : Port) {d : Time} (o : Nat) {k : Nat}
-    (late : d < (model k).now) :
-    ∀ n, (model (k + n)).held.countP (ahead t d o) ≤ (model k).held.countP (ahead t d o) := by
-  intro n
-  induction n with
-  | zero => exact Nat.le_refl _
-  | succ n ih =>
-    show (model (k + n + 1)).held.countP (ahead t d o) ≤ _
-    rw [← f.2 (k + n)]
-    exact Nat.le_trans
-      (ahead_evaluate t o (Nat.lt_of_lt_of_le late (follows_now f k n)) _) ih
-
 /-- A number that is gone, and was held before, is gone from then on. -/
 theorem gone_forever {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions) {i j : Nat} {h : Held} (m : h ∈ (model i).held) (ij : i ≤ j)
@@ -321,72 +213,196 @@ theorem gone_forever {c : Config} {model : Nat → State} {actions : Nat → Act
   exact follows_gone f
     (Nat.lt_of_lt_of_le ((follows_good f i).below h m) (follows_taken f i n0)) gone n
 
-/-! ## A row with a due time is pulled -/
+/-- Delivered and dropped packets cannot be pending or accepted again. -/
+def disposed (s : State) : Nat := s.delivered + s.drops.total
 
-/-- One round. With the clock past the row's due time, wait for the next pull
-at its port: by then the row is gone, or that pull took a row ahead of it. -/
+/-- A finite budget for future delivery: pending packets and the remaining
+counter space. Each successful pull strictly decreases it. -/
+def remaining (s : State) : Nat := Limit - disposed s
+
+theorem take_below (s : State) (source : Port) (packets : List Bytes) (notes : List DropNote)
+    (below : s.taken < Limit) : (take s source packets notes).1.taken < Limit := by
+  induction packets generalizing s notes with
+  | nil => exact below
+  | cons b bs ih =>
+    by_cases room : s.taken + 1 < Limit
+    · rw [take_cons source b bs notes room]
+      apply ih
+      rw [(arrive_spec s source b).2.2.2.1]
+      exact room
+    · rw [take_full source (b :: bs) notes room]
+      exact below
+
+theorem evaluate_below (s : State) (a : Action) (below : s.taken < Limit) :
+    (evaluate s a).1.taken < Limit := by
+  cases a with
+  | step now source packets =>
+    change (step s now source packets).1.taken < Limit
+    have advanced : (advance s now).1.taken < Limit := by
+      rw [(advance_spec s now).2.2.1]
+      exact below
+    by_cases attached : source < s.config.links.length
+    · rw [step_valid attached]
+      exact take_below _ _ _ _ advanced
+    · rw [step_invalid attached]
+      exact advanced
+  | next port =>
+    change (next s port).1.taken < Limit
+    rcases next_cases s port with ⟨_, q⟩ | ⟨_, _, _, q⟩ <;> rw [q] <;> exact below
+
+theorem disposed_arrive (s : State) (source : Port) (bytes : Bytes) :
+    disposed s ≤ disposed (arrive s source bytes).1 := by
+  rcases arrive_cases s source bytes with ⟨reason, e⟩ | ⟨h, _, e⟩
+  · rw [e]
+    simp only [disposed, total_add]
+    omega
+  · rw [e]
+    exact Nat.le_refl _
+
+theorem disposed_take (s : State) (source : Port) (packets : List Bytes) (notes : List DropNote) :
+    disposed s ≤ disposed (take s source packets notes).1 := by
+  induction packets generalizing s notes with
+  | nil => exact Nat.le_refl _
+  | cons b bs ih =>
+    by_cases room : s.taken + 1 < Limit
+    · rw [take_cons source b bs notes room]
+      exact Nat.le_trans (disposed_arrive s source b) (ih _ _)
+    · rw [take_full source (b :: bs) notes room]
+      exact Nat.le_refl _
+
+theorem disposed_evaluate (s : State) (a : Action) :
+    disposed s ≤ disposed (evaluate s a).1 := by
+  cases a with
+  | step now source packets =>
+    change disposed s ≤ disposed (step s now source packets).1
+    have advanced : disposed s ≤ disposed (advance s now).1 := by
+      rw [advance_eq]
+      simp only [disposed, Counts.total]
+      omega
+    by_cases attached : source < s.config.links.length
+    · rw [step_valid attached]
+      exact Nat.le_trans advanced (disposed_take _ _ _ _)
+    · rw [step_invalid attached]
+      exact advanced
+  | next port =>
+    change disposed s ≤ disposed (next s port).1
+    rcases next_cases s port with ⟨_, q⟩ | ⟨_, _, _, q⟩
+    · rw [q]; exact Nat.le_refl _
+    · rw [q]; simp only [disposed]; omega
+
+theorem remaining_evaluate (s : State) (a : Action) :
+    remaining (evaluate s a).1 ≤ remaining s := by
+  have h := disposed_evaluate s a
+  unfold remaining
+  omega
+
+theorem follows_below {c : Config} {model : Nat → State} {actions : Nat → Action}
+    (f : Follows c model actions) : ∀ n, (model n).taken < Limit := by
+  intro n
+  induction n with
+  | zero => rw [f.1]; simp [initial, Limit]
+  | succ n ih => rw [← f.2 n]; exact evaluate_below _ _ ih
+
+theorem follows_remaining {c : Config} {model : Nat → State} {actions : Nat → Action}
+    (f : Follows c model actions) (k : Nat) :
+    ∀ n, remaining (model (k + n)) ≤ remaining (model k) := by
+  intro n
+  induction n with
+  | zero => exact Nat.le_refl _
+  | succ n ih =>
+    show remaining (model (k + n + 1)) ≤ _
+    rw [← f.2 (k + n)]
+    exact Nat.le_trans (remaining_evaluate _ _) ih
+
+/-- A pull at a pending packet's deadline succeeds. It removes that packet,
+or decreases the finite delivery budget while leaving the packet pending. -/
+theorem pull_remaining {c : Config} {s : State} (g : Good c s) (below : s.taken < Limit)
+    {h : Held} {d : Time} (m : h ∈ s.held) (due : h.due = some d) (ripe : d ≤ s.now) :
+    Gone h.packet.ordinal (next s h.target).1 ∨
+      (h ∈ (next s h.target).1.held ∧ remaining (next s h.target).1 < remaining s) := by
+  have ready_h : ready s h.target h = true := ready_iff.2 ⟨rfl, d, due, ripe⟩
+  rcases next_cases s h.target with ⟨bad, _⟩ | ⟨h', _, chosen, q⟩
+  · rcases bad with bad | bad
+    · exact absurd (g.bounded.1 h m) bad
+    · have impossible := chosen_none.1 bad h m
+      rw [ready_h] at impossible
+      cases impossible
+  · rw [q]
+    by_cases same : h'.packet.ordinal = h.packet.ordinal
+    · left
+      intro y my
+      have ne := (List.mem_filter.1 my).2
+      simp only [bne_iff_ne, ne_eq] at ne
+      rw [← same]
+      exact ne
+    · right
+      refine ⟨List.mem_filter.2 ⟨m, by simpa using Ne.symm same⟩, ?_⟩
+      have counted := g.counted
+      have nonempty := List.length_pos_of_mem m
+      unfold Accounted at counted
+      simp only [remaining, disposed]
+      omega
+
+/-- Once the packet is due, a fair pull either removes it or spends one
+unit of the delivery budget. No later clock tick is required. -/
 theorem pull_round {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions)
     (pulls : ∀ port start, port < c.links.length → ∃ i, start ≤ i ∧ actions i = .next port)
     {h : Held} {d : Time} (due : h.due = some d) {k : Nat} (m : h ∈ (model k).held)
-    (late : d < (model k).now) :
+    (ripe : d ≤ (model k).now) :
     ∃ j, k ≤ j ∧ (Gone h.packet.ordinal (model j) ∨
-      (h ∈ (model j).held ∧ d < (model j).now ∧
-        (model j).held.countP (ahead h.target d h.packet.ordinal) <
-          (model k).held.countP (ahead h.target d h.packet.ordinal))) := by
+      (h ∈ (model j).held ∧ d ≤ (model j).now ∧
+        remaining (model j) < remaining (model k))) := by
   have g := follows_good f k
-  have valid : h.target < c.links.length := by
-    have := g.bounded.1 h m
-    rw [g.config] at this
-    exact this
-  obtain ⟨j0, le, act⟩ := pulls h.target k valid
+  have linked : h.target < c.links.length := by
+    have bound := g.bounded.1 h m
+    rw [g.config] at bound
+    exact bound
+  obtain ⟨j0, le, act⟩ := pulls h.target k linked
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le le
   rcases follows_row f m n with ⟨y, my, _, _, same⟩ | gone
   · have yh : y = h := same (by rw [due]; simp)
     rw [yh] at my
-    have late' : d < (model (k + n)).now := Nat.lt_of_lt_of_le late (follows_now f k n)
+    have ripe' := Nat.le_trans ripe (follows_now f k n)
     have step : (next (model (k + n)) h.target).1 = model (k + n + 1) := by
-      have := f.2 (k + n)
-      rw [act] at this
-      exact this
-    have pulled := pull_ahead (follows_good f (k + n)) my due (Nat.le_of_lt late')
+      have hs := f.2 (k + n)
+      rw [act] at hs
+      exact hs
+    have pulled := pull_remaining (follows_good f (k + n)) (follows_below f (k + n)) my due ripe'
     rw [step] at pulled
     rcases pulled with gone | ⟨still, fewer⟩
     · exact ⟨k + n + 1, by omega, .inl gone⟩
     · exact ⟨k + n + 1, by omega, .inr ⟨still,
-        Nat.lt_of_lt_of_le late' (follows_now f (k + n) 1),
-        Nat.lt_of_lt_of_le fewer (follows_ahead f _ _ late n)⟩⟩
+        Nat.le_trans ripe' (follows_now f (k + n) 1),
+        Nat.lt_of_lt_of_le fewer (follows_remaining f k n)⟩⟩
   · exact ⟨k + n, by omega, .inl gone⟩
 
-/-- With at most `budget` rows ahead, the row is gone after finitely many
-rounds. -/
 theorem pulled_within {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions)
     (pulls : ∀ port start, port < c.links.length → ∃ i, start ≤ i ∧ actions i = .next port)
     {h : Held} {d : Time} (due : h.due = some d) :
-    ∀ (budget k : Nat), h ∈ (model k).held → d < (model k).now →
-      (model k).held.countP (ahead h.target d h.packet.ordinal) ≤ budget →
-      ∃ j, k ≤ j ∧ Gone h.packet.ordinal (model j) := by
+    ∀ (budget k : Nat), h ∈ (model k).held → d ≤ (model k).now →
+      remaining (model k) ≤ budget → ∃ j, k ≤ j ∧ Gone h.packet.ordinal (model j) := by
   intro budget
   induction budget with
   | zero =>
-    intro k m late le
-    obtain ⟨j, kj, gone | ⟨_, _, fewer⟩⟩ := pull_round f pulls due m late
+    intro k m ripe le
+    obtain ⟨j, kj, gone | ⟨_, _, fewer⟩⟩ := pull_round f pulls due m ripe
     · exact ⟨j, kj, gone⟩
     · omega
   | succ b ih =>
-    intro k m late le
-    obtain ⟨j, kj, gone | ⟨still, late', fewer⟩⟩ := pull_round f pulls due m late
+    intro k m ripe le
+    obtain ⟨j, kj, gone | ⟨still, ripe', fewer⟩⟩ := pull_round f pulls due m ripe
     · exact ⟨j, kj, gone⟩
-    · obtain ⟨j', jj, gone⟩ := ih j still late' (by omega)
+    · obtain ⟨j', jj, gone⟩ := ih j still ripe' (by omega)
       exact ⟨j', by omega, gone⟩
 
 /-- A held row with a due time is eventually gone for good, when the clock
-passes held rows' due times and every configured port keeps being pulled. -/
+reaches held rows' due times and every configured port keeps being pulled. -/
 theorem disposed_due {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions)
     (clock : ∀ i h, h ∈ (model i).held → ∀ due, h.due = some due →
-      ∃ j, i ≤ j ∧ due < (model j).now)
+      ∃ j, i ≤ j ∧ due ≤ (model j).now)
     (pulls : ∀ port start, port < c.links.length → ∃ i, start ≤ i ∧ actions i = .next port)
     {i : Nat} {h : Held} {d : Time} (m : h ∈ (model i).held) (due : h.due = some d) :
     ∃ j, i ≤ j ∧ ∀ k, j ≤ k → Gone h.packet.ordinal (model k) := by
