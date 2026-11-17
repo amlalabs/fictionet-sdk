@@ -1,0 +1,436 @@
+import NetworkRefinement
+import NetCreate
+import NetView
+import NetDeliver
+import NetWake
+import NetTake
+import NetAdvance
+
+/-! # The translated network meets the spec
+
+`translated` is the spec's `Implementation` made of the Aeneas translation of
+`core/src/net.rs`: `create` builds the configuration with the translated setup
+calls and hands it to `Network::new`; a step picks the port with the
+translated `at` and calls the translated `step`; a pull picks the port and
+calls the network's translated `Source::next`. The adapter only converts
+between the spec's values and the translation's.
+
+`step_spec` is the theorem of the translated `step`, composed of the theorems
+of the functions it calls. `sim` is the simulation: a machine stands for a
+model state (`NetModel.Inv`) and its configuration is the value the setup
+calls built. `translated_refines` is every obligation of
+`NetworkSpec.RequiredRefinement`, with no hypothesis. The theorems after it
+state what follows for every execution of the translated network.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow WP
+open fictionet_core NetSetup NetTimeline NetModel
+
+namespace NetRefines
+
+/-! ## The spec's step, by whether the port has a link -/
+
+/-- At a port with a link, a step moves the clock, then takes the batch. -/
+theorem step_attached (s : NetworkSpec.State) (now : Nat) (source : Nat)
+    (packets : List NetworkSpec.Bytes) (h : source < s.config.links.length) :
+    NetworkSpec.step s now source packets =
+      ((NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1,
+        ⟨true,
+          (NetworkSpec.advance s now).2 ++
+            (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.1,
+          (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.2,
+          NetworkSpec.wake (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1⟩) := by
+  unfold NetworkSpec.step
+  simp only [h, ↓reduceIte]
+  rw [NetReach.take_drops]
+
+/-- At a port with no link, a step moves the clock and refuses every packet.
+The port does not appear in the result. -/
+theorem step_unattached (s : NetworkSpec.State) (now : Nat) (source : Nat)
+    (packets : List NetworkSpec.Bytes) (h : ¬ source < s.config.links.length) :
+    NetworkSpec.step s now source packets =
+      ((NetworkSpec.advance s now).1,
+        ⟨false, (NetworkSpec.advance s now).2, packets,
+          NetworkSpec.wake (NetworkSpec.advance s now).1⟩) := by
+  unfold NetworkSpec.step
+  simp only [h, ↓reduceIte]
+
+/-- At a port with no link, a pull gives nothing and changes nothing. -/
+theorem next_unattached (s : NetworkSpec.State) (port : Nat)
+    (h : ¬ port < s.config.links.length) : NetworkSpec.next s port = (s, none) := by
+  unfold NetworkSpec.next
+  simp only [h, ↓reduceIte]
+
+/-! ## The translated `step` -/
+
+/-- The translated `step` refines the spec's `step` at the machine's current
+port: the machine it leaves stands for the model's next state, and it answers
+with whether the port has a link, the model's wake, the packets the model
+refuses, and the model's notes after the ones given. The configuration and
+the current port are unchanged. -/
+theorem step_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (now : Time)
+    (inputs : List Packet) (notes : List (net.Dropped Packet)) :
+    net.Network.step asRef listSource collect m now inputs notes ⦃ x =>
+      Inv c x.2.1 (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).1 ∧
+      x.1.1 = (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.accepted ∧
+      x.1.2.map (·.val) = (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.wake ∧
+      x.2.2.1.map bytesOf =
+        (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.refused ∧
+      (∃ ds, x.2.2.2 = notes ++ ds ∧ ds.map noteOf =
+        (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.drops.map shown) ∧
+      x.2.1.config = m.config ∧ x.2.1.«at» = m.«at» ⦄ := by
+  have cfg : s.config = c := (NetReach.good r).config
+  have r1 := NetReach.advance r (tval now)
+  unfold net.Network.step
+  apply WP.spec_bind (NetAdvance.advance_spec c valid m s inv r now notes)
+  rintro ⟨m1, notes1⟩ ⟨inv1, ⟨ds1, hn1, hd1⟩, hc1, ha1⟩
+  dsimp only at inv1 hn1 hc1 ha1 ⊢
+  apply WP.spec_bind (attached_spec m1.config c inv1.config m1.«at»)
+  intro b hb
+  subst hb
+  rw [ha1]
+  by_cases att : m.«at».val < c.links.length
+  · have att1 : m1.«at».val < c.links.length := by rw [ha1]; exact att
+    simp only [att, decide_true, ↓reduceIte]
+    apply WP.spec_bind (NetTake.take_spec c valid m1 _ inv1 r1 inputs notes1 att1)
+    rintro ⟨m2, rest, notes2⟩ ⟨inv2, r2, hrest, ⟨ds2, hn2, hd2⟩, hc2, ha2⟩
+    dsimp only at inv2 r2 hrest hn2 hd2 hc2 ha2 ⊢
+    rw [ha1] at inv2 r2 hrest hd2
+    apply WP.spec_bind (NetWake.wake_spec c valid m2 _ inv2 r2)
+    intro w hw
+    apply (spec_ok _).2
+    rw [step_attached s (tval now) m.«at».val (inputs.map bytesOf) (by rw [cfg]; exact att)]
+    refine ⟨inv2, rfl, hw, hrest, ⟨ds1 ++ ds2, ?_, ?_⟩, hc2.trans hc1, ha2.trans ha1⟩
+    · rw [hn2, hn1, List.append_assoc]
+    · rw [List.map_append, List.map_append, hd1, hd2]
+  · simp only [att, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    apply WP.spec_bind (NetWake.wake_spec c valid m1 _ inv1 r1)
+    intro w hw
+    apply (spec_ok _).2
+    rw [step_unattached s (tval now) m.«at».val (inputs.map bytesOf) (by rw [cfg]; exact att)]
+    exact ⟨inv1, rfl, hw, rfl, ⟨ds1, hn1, hd1⟩, hc1, ha1⟩
+
+/-! ## The adapter -/
+
+/-- A port as a machine word. A port too large for one has no link, and
+becomes the largest machine word, which has no link either (`port_sat`). -/
+def usizeSat (n : Nat) : Usize :=
+  if h : n < 2 ^ UScalarTy.Usize.numBits then UScalar.ofNatCore n h
+  else UScalar.ofNatCore (2 ^ UScalarTy.Usize.numBits - 1)
+    (by have := Nat.two_pow_pos UScalarTy.Usize.numBits; omega)
+
+/-- What the translated `step` returns: whether the port has a link and the
+wake, the packets it did not take, and the notes of those it dropped. -/
+abbrev StepResult := (Bool × Option U128) × List Packet × List (net.Dropped Packet)
+
+/-- A step's answer as the spec shows it. -/
+def stepResult (r : StepResult) : NetworkSpec.VisibleStep :=
+  ⟨r.1.1, r.2.2.map noteOf, r.2.1.map bytesOf, r.1.2.map (·.val)⟩
+
+/-- The port picked with the translated `at`, then the translated `step`,
+with the packets as a list and no notes yet. -/
+def stepCall (m : net.Network Packet) (now : Time) (port : Nat) (packets : List Packet) :
+    Result (net.Network Packet × StepResult) := do
+  let (m1, _) ← net.Network.impl.at m (usizeSat port)
+  let (out, m2, rest, notes) ← net.Network.step asRef listSource collect m1 now packets []
+  ok (m2, (out, rest, notes))
+
+/-- A step. A time past 64 bits is not a world time and gets no answer. -/
+def stepAt (m : net.Network Packet) (now : Nat) (port : Nat) (packets : List Packet) :
+    Option (net.Network Packet × StepResult) :=
+  match NetCreate.scalarOf .U64 now with
+  | none => none
+  | some t => NetCreate.toOption (stepCall m t port packets)
+
+/-- The port picked with the translated `at`, then the network's translated
+`Source::next`. -/
+def nextCall (m : net.Network Packet) (port : Nat) : Result (net.Network Packet × Option Packet) := do
+  let (m1, _) ← net.Network.impl.at m (usizeSat port)
+  let (o, m2) ← (net.Network.Insts.Fictionet_coreSource Packet).next m1
+  ok (m2, o)
+
+/-- A pull. -/
+def nextAt (m : net.Network Packet) (port : Nat) : Option (net.Network Packet × Option Packet) :=
+  NetCreate.toOption (nextCall m port)
+
+/-- The translated network as the spec's implementation. -/
+def translated : NetworkSpec.Implementation where
+  Machine := net.Network Packet
+  PacketBytes := Packet
+  StepResult := StepResult
+  NextResult := Option Packet
+  create := NetCreate.create
+  step := stepAt
+  next := nextAt
+  view := NetView.view
+  bytes := bytesOf
+  stepResult := stepResult
+  nextResult o := o.map bytesOf
+
+/-! ## What the adapter's calls do -/
+
+/-- The machine set to another port stands for the same model state. -/
+theorem inv_at {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSpec.State}
+    (inv : Inv c m s) (port : Usize) : Inv c { m with «at» := port } s :=
+  ⟨inv.config, inv.room, inv.lanes_len, inv.holds_len, inv.firsts, inv.edges, inv.now, inv.taken,
+    inv.delivered, inv.drops, inv.held, inv.lanes, inv.holds, inv.marked⟩
+
+/-- A port as a machine word is that port, or neither has a link: the links
+are counted by a machine word. -/
+theorem port_sat {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSpec.State}
+    (inv : Inv c m s) (port : Nat) :
+    (usizeSat port).val = port ∨
+      (¬ port < c.links.length ∧ ¬ (usizeSat port).val < c.links.length) := by
+  have fits : c.links.length ≤ Usize.max := by
+    rw [← inv.lanes_len]
+    exact m.lanes.property
+  have h1 := Usize.max_def
+  have h2 : Usize.numBits = UScalarTy.Usize.numBits := Usize.numBits_def
+  rw [h2] at h1
+  have pos := Nat.two_pow_pos UScalarTy.Usize.numBits
+  by_cases h : port < 2 ^ UScalarTy.Usize.numBits
+  · left
+    simp only [usizeSat, h, ↓reduceDIte]
+    rfl
+  · right
+    have e : (usizeSat port).val = 2 ^ UScalarTy.Usize.numBits - 1 := by
+      simp only [usizeSat, h, ↓reduceDIte]
+      rfl
+    rw [e]
+    omega
+
+/-- A step at a port as a machine word is the spec's step at that port. -/
+theorem step_sat {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSpec.State}
+    (inv : Inv c m s) (r : NetReach.Reach c s) (now port : Nat)
+    (packets : List NetworkSpec.Bytes) :
+    NetworkSpec.step s now (usizeSat port).val packets = NetworkSpec.step s now port packets := by
+  have cfg : s.config = c := (NetReach.good r).config
+  rcases port_sat inv port with e | ⟨h1, h2⟩
+  · rw [e]
+  · rw [step_unattached s now _ packets (by rw [cfg]; exact h2),
+      step_unattached s now _ packets (by rw [cfg]; exact h1)]
+
+/-- A pull at a port as a machine word is the spec's pull at that port. -/
+theorem next_sat {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSpec.State}
+    (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
+    NetworkSpec.next s (usizeSat port).val = NetworkSpec.next s port := by
+  have cfg : s.config = c := (NetReach.good r).config
+  rcases port_sat inv port with e | ⟨h1, h2⟩
+  · rw [e]
+  · rw [next_unattached s _ (by rw [cfg]; exact h2), next_unattached s _ (by rw [cfg]; exact h1)]
+
+/-- The adapter's step call answers, with the spec's step at that time and
+port. -/
+theorem stepCall_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (now : Time) (port : Nat)
+    (packets : List Packet) :
+    stepCall m now port packets ⦃ x =>
+      Inv c x.1 (NetworkSpec.step s (tval now) port (packets.map bytesOf)).1 ∧
+      x.1.config = m.config ∧
+      stepResult x.2 = (NetworkSpec.step s (tval now) port (packets.map bytesOf)).2.erase ⦄ := by
+  unfold stepCall net.Network.impl.at
+  simp only [bind_ok]
+  apply WP.spec_bind (step_spec c valid _ s (inv_at inv (usizeSat port)) r now packets [])
+  rintro ⟨out, m2, rest, notes⟩ ⟨inv2, hacc, hwake, hrest, ⟨ds, hn, hd⟩, hc, _⟩
+  dsimp only at inv2 hacc hwake hrest hn hd hc ⊢
+  rw [step_sat inv r] at inv2 hacc hwake hrest hd
+  apply (spec_ok _).2
+  refine ⟨inv2, hc, ?_⟩
+  rw [List.nil_append] at hn
+  subst hn
+  simp only [stepResult, NetworkSpec.StepOutput.erase, NetworkSpec.VisibleStep.mk.injEq]
+  exact ⟨hacc, hd, hrest, hwake⟩
+
+/-- The adapter's pull call answers, with the spec's pull at that port. -/
+theorem nextCall_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
+    nextCall m port ⦃ x =>
+      Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
+      x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) ⦄ := by
+  unfold nextCall net.Network.impl.at
+  simp only [bind_ok]
+  apply WP.spec_bind (NetDeliver.next_spec c valid _ s (inv_at inv (usizeSat port)) r)
+  rintro ⟨o, m2⟩ ⟨inv2, ho, hc, _⟩
+  dsimp only at inv2 ho hc ⊢
+  rw [next_sat inv r] at inv2 ho
+  exact (spec_ok _).2 ⟨inv2, hc, ho⟩
+
+/-- A step at a 64-bit time answers, with the spec's step. -/
+theorem stepAt_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (now port : Nat)
+    (packets : List Packet) (timely : now < NetworkSpec.Limit) :
+    ∃ x, stepAt m now port packets = some x ∧
+      Inv c x.1 (NetworkSpec.step s now port (packets.map bytesOf)).1 ∧
+      x.1.config = m.config ∧
+      stepResult x.2 = (NetworkSpec.step s now port (packets.map bytesOf)).2.erase := by
+  obtain ⟨t, ht, htv⟩ := NetCreate.scalarOf_fits (ty := .U64) (n := now)
+    (by simpa [NetworkSpec.Limit] using timely)
+  have e : tval t = now := htv
+  obtain ⟨x, hx, hp⟩ := NetCreate.toOption_spec (stepCall_spec c valid m s inv r t port packets)
+  rw [e] at hp
+  refine ⟨x, ?_, hp⟩
+  simp only [stepAt, ht]
+  exact hx
+
+/-- A step at a time past 64 bits gets no answer. -/
+theorem stepAt_late (m : net.Network Packet) (now port : Nat) (packets : List Packet)
+    (late : ¬ now < NetworkSpec.Limit) : stepAt m now port packets = none := by
+  have h : ¬ now < 2 ^ UScalarTy.U64.numBits := by simpa [NetworkSpec.Limit] using late
+  simp only [stepAt, NetCreate.scalarOf, h, ↓reduceDIte]
+
+/-- A pull answers, with the spec's pull. -/
+theorem nextAt_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
+    ∃ x, nextAt m port = some x ∧
+      Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
+      x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) :=
+  NetCreate.toOption_spec (nextCall_spec c valid m s inv r port)
+
+/-- Every byte string a machine word can count is a packet. -/
+theorem bytes_cover (bytes : NetworkSpec.Bytes) (short : bytes.length < 2 ^ 32) :
+    ∃ packet : Packet, bytesOf packet = bytes := by
+  have room : 4294967295 ≤ Usize.max := by scalar_tac
+  refine ⟨alloc.vec.Vec.from (bytes.map (fun u => (⟨u.toBitVec⟩ : U8)))
+    (by rw [List.length_map]; omega), ?_⟩
+  simp only [bytesOf, alloc.vec.Vec.from_val, NetHeader.specBytes, List.map_map]
+  conv_rhs => rw [← List.map_id bytes]
+  apply List.map_congr_left
+  intro u _
+  rfl
+
+/-! ## The simulation -/
+
+/-- The translated network follows the model. A machine stands for a model
+state, and its configuration, lookup trees and timelines included, is the
+value the setup calls built from the spec's configuration. -/
+def sim : NetworkSpec.Simulation translated where
+  Inv c m s := NetModel.Inv c m s ∧ NetCreate.build c = ok m.config
+  bytes_cover := bytes_cover
+  creation := fun c valid small => NetCreate.creates c valid (NetCreate.small_room c small)
+  created := fun c m valid made => NetCreate.created c valid m made
+  represents := fun c m model valid reach inv => NetView.view_represents c valid m model inv.1 reach
+  step_answers := by
+    intro c m model now source packets valid reach inv timely
+    obtain ⟨x, hx, _⟩ := stepAt_spec c valid m model inv.1 reach now source packets timely
+    exact ⟨x, hx⟩
+  step_follows := by
+    intro c m model now source packets after output valid reach inv stepped
+    change stepAt m now source packets = some (after, output) at stepped
+    by_cases timely : now < NetworkSpec.Limit
+    · obtain ⟨x, hx, hinv, hc, hout⟩ :=
+        stepAt_spec c valid m model inv.1 reach now source packets timely
+      rw [stepped] at hx
+      cases hx
+      exact ⟨⟨hinv, by rw [hc]; exact inv.2⟩, hout⟩
+    · rw [stepAt_late m now source packets timely] at stepped
+      cases stepped
+  next_answers := by
+    intro c m model port valid reach inv
+    obtain ⟨x, hx, _⟩ := nextAt_spec c valid m model inv.1 reach port
+    exact ⟨x, hx⟩
+  next_follows := by
+    intro c m model port after output valid reach inv pulled
+    change nextAt m port = some (after, output) at pulled
+    obtain ⟨x, hx, hinv, hc, hout⟩ := nextAt_spec c valid m model inv.1 reach port
+    rw [pulled] at hx
+    cases hx
+    exact ⟨⟨hinv, by rw [hc]; exact inv.2⟩, hout⟩
+
+/-! ## The results -/
+
+/-- The translated network meets every obligation of the spec. -/
+theorem translated_refines : NetworkSpec.RequiredRefinement translated :=
+  NetworkSpec.RequiredRefinement.of_simulation sim
+
+/-- Every execution of the translated network has a run of the model behind
+it, with the same calls and answers and standing for the machine, in which
+every packet pulled was taken by an earlier step. -/
+theorem provenance : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    ∃ modelHistory model, NetworkSpec.Run c (NetworkSpec.initial c) modelHistory model ∧
+      modelHistory.map NetworkSpec.Entry.erase = history ∧
+      NetworkSpec.Represents translated m model ∧ NetworkSpec.Provenance modelHistory :=
+  translated_refines.provenance
+
+/-- Whatever an execution pulls at a port, the configured routes send there:
+its bytes have a destination, and the routes give that port for it. -/
+theorem contained : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    NetworkSpec.VisibleContained c history :=
+  translated_refines.containment
+
+/-- After any execution the machine shows the configuration it was created
+with, and the run of the model behind it kept that configuration before and
+after every call. -/
+theorem routes_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    (NetView.view m).config.Same c ∧
+    ∃ modelHistory model, NetworkSpec.Run c (NetworkSpec.initial c) modelHistory model ∧
+      modelHistory.map NetworkSpec.Entry.erase = history ∧
+      NetworkSpec.Represents translated m model ∧ NetworkSpec.RoutesFixed c modelHistory model :=
+  translated_refines.routes_fixed
+
+/-- After any execution every packet taken is counted once: delivered,
+dropped, or held. -/
+theorem counted : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    (NetView.view m).taken =
+      (NetView.view m).delivered + (NetView.view m).drops.total + (NetView.view m).held.length :=
+  translated_refines.counted
+
+/-- When no bytes are routed to a gateway port, no execution pulls a packet
+at a gateway port. -/
+theorem no_gateway : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    NetworkSpec.NoGatewayRoute c → NetworkSpec.VisibleNoGatewayDelivery c history :=
+  translated_refines.no_gateway
+
+/-- When no configured route's port is a gateway, nothing is ever pulled at a
+gateway port, whatever bytes are sent. -/
+theorem no_gateway_routes : ∀ c m history, c.Valid →
+    NetworkSpec.Execution translated c m history → (∀ r ∈ c.routes, r.port ∉ c.gateways) →
+    ∀ e ∈ history, ∀ bytes port, port ∈ c.gateways →
+      e.action = .next port → e.output ≠ .pulled (some bytes) :=
+  fun c m history valid exec none =>
+    no_gateway c m history valid exec (NetworkSpec.no_route_to_gateway none)
+
+/-- A world with no gateway port: the case `c.gateways = []` of
+`no_gateway_routes`. No port of such a world is a gateway, so no pull is at
+one. That its packets never reach the real internet rests on the edge to the
+real internet, which is not translated and not part of this proof, attaching
+only to gateway ports. -/
+theorem no_gateway_ports : ∀ c m history, c.Valid →
+    NetworkSpec.Execution translated c m history → c.gateways = [] →
+    ∀ e ∈ history, ∀ bytes port, port ∈ c.gateways →
+      e.action = .next port → e.output ≠ .pulled (some bytes) :=
+  fun c m history valid exec none =>
+    no_gateway_routes c m history valid exec (fun _ _ gw => by rw [none] at gw; cases gw)
+
+/-- After any execution the machine's configuration, lookup trees and
+timelines included, is the value the setup calls built from the spec's
+configuration: no packet changes what the machine routes with. -/
+theorem config_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    NetCreate.build c = ok m.config := by
+  intro c m history valid exec
+  obtain ⟨_, _, _, _, inv⟩ := sim.lift c m history valid exec
+  exact inv.2
+
+/-- After any execution the machine shows the configuration it was created
+with, and its clock is the latest time a step was called with. -/
+theorem trusted_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    (NetView.view m).config.Same c ∧
+      (NetView.view m).now = (NetworkSpec.times history).foldl max 0 :=
+  NetworkSpec.trusted_fixed translated_refines
+
+/-- Two executions of one configuration stepped at the same times show the
+same configuration and the same clock, whatever packets were sent in either,
+from whatever ports, and whatever was pulled. -/
+theorem untrusted_cannot_move_trusted : ∀ c m1 history1 m2 history2, c.Valid →
+    NetworkSpec.Execution translated c m1 history1 →
+    NetworkSpec.Execution translated c m2 history2 →
+    NetworkSpec.times history1 = NetworkSpec.times history2 →
+    (NetView.view m1).config.Same (NetView.view m2).config ∧
+      (NetView.view m1).now = (NetView.view m2).now :=
+  NetworkSpec.untrusted_cannot_move_trusted translated_refines
+
+#print axioms step_spec
+#print axioms translated_refines
+#print axioms config_fixed
+
+end NetRefines
