@@ -561,6 +561,34 @@ structure Outstanding where
   cancelled : Bool := false
   deriving DecidableEq, Repr
 
+/-- Cancellation releases reference storage but does not acknowledge the
+section. Keep its stream and Required Insert Count for a later ACK (RFC 9204
+sections 2.1.4, 2.2.2.2 and 4.4.1). These are live feedback obligations, charged
+to local sender admission, not a history that can grow without reservation. -/
+def Outstanding.cancel (entry : Outstanding) : Outstanding :=
+  { entry with references := [], cancelled := true }
+
+def Outstanding.storage (entry : Outstanding) : Nat := 1 + entry.references.length
+
+def outstandingStorage (sections : List Outstanding) : Nat := (sections.map Outstanding.storage).sum
+
+theorem cancel_storage (sections : List Outstanding) (stream : Nat) :
+    outstandingStorage (sections.map fun entry =>
+      if entry.stream == stream then entry.cancel else entry) ≤ outstandingStorage sections := by
+  induction sections with
+  | nil => simp [outstandingStorage]
+  | cons entry rest ih =>
+    simp only [outstandingStorage, List.map_cons, List.sum_cons, List.map_map] at *
+    split <;> simp_all [Outstanding.storage, Outstanding.cancel] <;> omega
+
+theorem erase_storage (sections : List Outstanding) (entry : Outstanding) :
+    outstandingStorage (sections.erase entry) ≤ outstandingStorage sections := by
+  induction sections with
+  | nil => simp [outstandingStorage]
+  | cons first rest ih =>
+    simp only [List.erase_cons]
+    split <;> simp_all [outstandingStorage, Outstanding.storage] <;> omega
+
 end Http3Engine
 namespace Qpack
 
@@ -648,7 +676,7 @@ def applyDecoderInstr (st : EncoderState) : DecoderInstr → Option EncoderState
         knownReceived := max st.knownReceived o.required }
   | .streamCancel sid => some { st with
       outstanding := st.outstanding.map fun o =>
-        if o.stream == sid then { o with cancelled := true } else o }
+        if o.stream == sid then o.cancel else o }
   | .insertCountIncrement k =>
     if k = 0 ∨ st.knownReceived + k > st.table.insertCount then none
     else some { st with knownReceived := st.knownReceived + k }
