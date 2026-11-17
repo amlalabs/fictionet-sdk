@@ -1108,10 +1108,12 @@ def completeReceive (s : State) (p : Path) (r : Segment) (previousAck : Nat) : S
 noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
     (retainAddress : Bool) : State :=
   if s.phase == .closed then s
-  else if s.phase == .listen && r.syn && !r.ack then
-    match joinOption? r with
-    | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
-    | _ => receiveSyn random s r
+  else if s.phase == .listen then
+    if r.syn && !r.ack then
+      match joinOption? r with
+      | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
+      | _ => receiveSyn random s r
+    else s
   else match getPath s r.path with
   | none =>
     match joinOption? r with
@@ -1272,7 +1274,10 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
   if s.config.maxSubflows ≤ liveCount s then { s with pendingLocalJoin := some j } else
   let nonce := random.nonces s.nonceDraw
   if s.usedNonces.contains nonce then
-    { s with nonceDraw := s.nonceDraw + 1, pendingLocalJoin := some j }
+    { s with
+      nonceDraw := s.nonceDraw + 1
+      pendingLocalJoin := some j
+      nextPath := max s.nextPath (j.path + 1) }
   else
   let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), opened := true }
   let s := putPath { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [nonce], pendingLocalJoin := none, joinRequired := s.joinRequired.filter (·.1 != j.tuple.remoteEnd) } p
@@ -1283,6 +1288,17 @@ theorem startJoin_at_capacity (random : RandomSource) (s : State) (j : Join)
     (full : s.config.maxSubflows ≤ liveCount s) :
     startJoin random s j = { s with pendingLocalJoin := some j } := by
   simp only [startJoin, ite_eq_left full]
+
+/-- RFC 8684 section 3.2: a deferred local attempt keeps its own path
+handle, so a newly demultiplexed peer JOIN cannot take it. -/
+theorem startJoin_collision_reserves (random : RandomSource) (s : State) (j : Join)
+    (room : liveCount s < s.config.maxSubflows)
+    (collision : s.usedNonces.contains (random.nonces s.nonceDraw) = true) :
+    j.path < (startJoin random s j).nextPath ∧
+    (startJoin random s j).pendingLocalJoin = some j ∧
+    (startJoin random s j).paths = s.paths := by
+  simp only [startJoin, ite_eq_right (Nat.not_le_of_lt room), collision, ↓reduceIte]
+  exact ⟨by omega, trivial, trivial⟩
 
 /-- RFC 8684 section 3.1: a colliding key or token is discarded and another
 draw is consumed before any key is exposed on the wire. -/
@@ -1418,6 +1434,10 @@ def joinTimeout (s : State) (p : Path) : State :=
 /-- RFC 8684 sections 3.3.3, 3.4.1, 3.4.2 and 3.5: tick services every
 due connection timer. TCP retransmission timing belongs to the TCP binding. -/
 def tick (random : RandomSource) (s : State) : State :=
+  let s := tickTimers s
+  if s.phase == .closed && s.pendingOpen.isNone then
+    { s with pendingSignals := [], pendingSyn := none, pendingJoin := none, pendingLocalJoin := none }
+  else
   let waiting := s.pendingSignals
   let s := waiting.foldl emit { s with pendingSignals := [] }
   if let some tuple := s.pendingOpen then startOpen random s tuple else
@@ -1428,7 +1448,7 @@ def tick (random : RandomSource) (s : State) : State :=
     | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
     | _ => { s with pendingJoin := none }
   | _, _, some j => startJoin random s j
-  | _, _, _ => tickTimers s
+  | _, _, _ => s
 where
  tickTimers (s : State) : State :=
   let s := dataFinTimeout s
@@ -1446,7 +1466,8 @@ where
     (a, if due ≤ s.now then s.now + s.config.addressRetryMs else due)) }
   if !expired s.now s.due then s
   else if s.phase == .timeWait then
-    { s with phase := .closed, due := none }
+    if s.paths.all (·.ended) then { s with phase := .closed, due := none }
+    else { s with due := none }
   else if s.phase == .fastCloseWait then
     match s.fastPath.bind (getPath s) with
     | none => { s with phase := .closed, due := none, output := s.output ++ [.closed] }
@@ -1457,6 +1478,16 @@ where
         { s with fastAttempts := s.fastAttempts + 1, due := some (s.now + p.rto) }
   else
     { s with phase := .closed, due := none, output := s.output ++ [.failed] }
+
+/-- An expired connection cannot restart a deferred SYN or JOIN. Closing
+preserves the timer result and cancels work without consuming entropy. -/
+theorem tick_after_closed (random : RandomSource) (s : State)
+    (closed : (tick.tickTimers s).phase = .closed)
+    (opening : (tick.tickTimers s).pendingOpen = none) :
+    tick random s = { tick.tickTimers s with
+      pendingSignals := [], pendingSyn := none, pendingJoin := none, pendingLocalJoin := none } := by
+  simp only [tick, closed, opening, beq_self_eq_true, Option.isNone_none,
+    Bool.and_self, ↓reduceIte]
 
 /-- RFC 8684 section 3.3: application delivery is contiguous and exactly once. -/
 def deliver (s : State) (count : Nat) : State :=
@@ -1483,6 +1514,9 @@ structure TcpProgress where
 
 /-- RFC 8684 section 3: supported application and TCP-service inputs. -/
 inductive Input where
+  /-- RFC 8684 section 3.1: trusted host context immediately before a key
+  draw, excluding this incarnation. Applications cannot supply it. -/
+  | liveKeys (keys : List UInt64)
   | listen
   | open (tuple : Tuple)
   | packet (value : Segment) (retainAddress : Bool)
@@ -1514,6 +1548,7 @@ timestamps option (10 octets) on every segment once negotiated, which
 IDs (`Interface.removeAddr_fits`). A longer list is refused; the application
 sends it as several commands. -/
 def Allowed (random : RandomSource) (s : State) : Input → Prop
+  | .liveKeys _ => True
   | .listen => s.phase = .closed ∧ s.original = none ∧ s.pendingOpen = none
   | .open _ => s.phase = .closed ∧ s.original = none ∧ s.pendingOpen = none
   | .packet _ _ => s.phase ≠ .closed
@@ -1524,7 +1559,8 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
   | .join j => JoinAllowed random s j
   | .receive _ => True
   | .close => s.fin = none ∧ (s.phase = .established ∨ s.phase = .infinite ∨ s.phase = .tcp)
-  | .fastClose (.ack id) => s.phase ≠ .infinite ∧ s.phase ≠ .tcp ∧
+  | .fastClose (.ack id) => s.phase ≠ .closed ∧ s.phase ≠ .listen ∧
+      s.phase ≠ .infinite ∧ s.phase ≠ .tcp ∧
       ∃ p, getPath s id = some p ∧ p.phase = .established
   | .fastClose .rst => s.phase ≠ .closed ∧ s.phase ≠ .infinite ∧ s.phase ≠ .tcp
   | .advertise path a =>
@@ -1550,8 +1586,9 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
   | .tcpProgress path progress => ∃ p, getPath s path = some p ∧
       p.sndUna ≤ progress.acknowledged ∧ progress.acknowledged ≤ p.sndNxt ∧
       p.rcvNxt ≤ progress.receiveNext
-  | .recoverSingle path => ∃ p cut, getPath s path = some p ∧
-      p.phase = .established ∧ s.recoverFrom = some cut ∧ onePath s path = true
+  | .recoverSingle path => s.phase ≠ .closed ∧ s.phase ≠ .listen ∧ s.phase ≠ .tcp ∧
+      ∃ p cut, getPath s path = some p ∧
+        p.phase = .established ∧ s.recoverFrom = some cut ∧ onePath s path = true
   | .failed path => ∃ p, getPath s path = some p
   | .pathClosed path => ∃ p, getPath s path = some p ∧ p.phase = .finSent
   | .tick => True
@@ -1574,6 +1611,7 @@ def removeLocal (s : State) (id : Nat) (ids : List UInt8) : State :=
 
 /-- RFC 8684 section 3: every admitted input has one fixed result. -/
 noncomputable def act (random : RandomSource) (s : State) : Input → State
+  | .liveKeys keys => { s with liveKeys := keys, liveTokens := keys.map token }
   | .listen => { s with phase := .listen }
   | .open tuple =>
     startOpen random s tuple
@@ -1641,11 +1679,15 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
     | none => s
     | some p =>
       let s := putPath s { p with phase := .closed, functioning := false }
-      if s.phase == .tcp || s.receivedInfinite then
+      if s.phase == .closed || s.phase == .listen then s
+      else if s.phase == .tcp || s.receivedInfinite then
         { s with phase := .closed, output := s.output ++ [.closed] }
       else if s.finAcknowledged && s.peerFinAcknowledged &&
           s.paths.all (fun p => p.phase == .closed || p.phase == .failed) then
-        { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs) }
+        if s.phase == .timeWait then
+          if s.due.isNone then { s with phase := .closed } else s
+        else
+          { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs) }
       else if s.paths.all (fun p => p.phase == .closed || p.phase == .failed) then
         { s with due := some (s.now + s.config.connectionTimeoutMs) }
       else s
@@ -1735,7 +1777,8 @@ theorem retire_noncesHeld {s : State} (h : NoncesHeld s) : NoncesHeld (retire s)
 /-- RFC 8684 section 3.3.3: the DATA_FIN exchange ends the connection even
 when individual subflows are still completing their FIN exchanges. -/
 def closeConnection (s : State) : State :=
-  if s.finAcknowledged && s.peerFinAcknowledged && s.phase != .timeWait && s.phase != .closed then
+  if s.finAcknowledged && s.peerFinAcknowledged &&
+      (s.phase == .established || s.phase == .closing || s.phase == .infinite) then
     { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs), output := s.output ++ [.closed] }
   else s
 
@@ -1927,11 +1970,13 @@ theorem step_drain (random : RandomSource) (s : State) :
     Step random s s.now .drain (finish (act random { s with now := s.now } .drain)) :=
   ⟨Nat.le_refl _, fun _ => rfl, trivial, rfl⟩
 
+set_option maxHeartbeats 2000000 in
 /-- No deadlock: every state takes `tick` at any time that is not earlier. -/
 theorem step_tick (random : RandomSource) (s : State) (time : Nat) (later : s.now ≤ time) :
     Step random s time .tick (finish (act random { s with now := time } .tick)) :=
   ⟨later, fun other => absurd rfl other, trivial, rfl⟩
 
+set_option maxHeartbeats 2000000 in
 /-- No deadlock: from any state, reachable or not, the engine can hand on
 its outputs and then service its timers at any later time. Neither step
 has a premise on queues, windows, paths or the peer. -/
@@ -3045,7 +3090,7 @@ def isKeyed (s : State) : Bool := s.phase != .closed && s.phase != .listen
 /-- The incarnations that hold a key. -/
 def keyed (conns : List State) : List State := conns.filter isKeyed
 
-/-- RFC 8684 §3.1: the keys a new incarnation must not reuse. -/
+/-- RFC 8684 §3.1: the keys a newly installed local key must not reuse. -/
 def liveKeysOf (conns : List State) : List UInt64 := (keyed conns).map (·.localKey)
 
 /-- RFC 8684 §3.2: the keys a JOIN SYN is checked against. This host is B. -/
@@ -3085,6 +3130,12 @@ def pathFor (s : State) (t : Tuple) : Nat :=
   match s.paths.find? (fun p => decide (p.tuple = t)) with
   | some p => p.id
   | none => max s.nextPath ((s.paths.map (·.id)).foldr max 0 + 1)
+
+theorem pathFor_fresh_ge_next (s : State) (t : Tuple)
+    (fresh : s.paths.find? (fun p => decide (p.tuple = t)) = none) :
+    s.nextPath ≤ pathFor s t := by
+  rw [pathFor, fresh]
+  exact Nat.le_max_left ..
 
 /-- The index of the first element that `p` accepts. -/
 def firstIdx {α : Type} (p : α → Bool) : List α → Option Nat
@@ -3226,13 +3277,14 @@ inductive HostInput (Seed : Type) where
   | drain
 
 /-- RFC 8684 §3, §3.1, §3.3.3 and §3.7: the inputs that come from the
-application or the driver, not from TCP's events. The others the host derives
+application or the driver. Key snapshots come only from the host's current
+incarnations. The remaining internal inputs the host derives
 from TCP in `Parts.tcpEvent`: an accepted segment (`packet`), TCP's state
 (`tcpProgress`), its retransmission timeout (`tcpRto`), a handshake ACK it
 rejected (`handshakeAckError`), and the end of its connection (`failed`,
 `pathClosed`). -/
 def fromApplication : Input → Bool
-  | .packet .. | .tcpProgress .. | .tcpRto .. | .handshakeAckError .. | .failed ..
+  | .liveKeys .. | .packet .. | .tcpProgress .. | .tcpRto .. | .handshakeAckError .. | .failed ..
   | .pathClosed .. => false
   | _ => true
 
@@ -3273,7 +3325,7 @@ structure Parts (σ τ ε Seed : Type) where
   It reads the segment's tuple, flags and options; the host receives the
   segment on path 0 and picks the path after routing (`Parts.dispatch`). -/
   route : List σ → Segment → Option Nat
-  /-- The keys a new incarnation must avoid. -/
+  /-- The current keys supplied to a fresh-key attempt. -/
   liveKeys : List σ → List UInt64
   /-- The entropy service: equally likely seeds, and the draws each gives. -/
   seeds : List Seed
@@ -3539,11 +3591,37 @@ theorem Parts.advertise_invalid_address {σ τ ε Seed : Type} (impl : Parts σ 
       after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
   impl.denied_application_input h time i _ entry present rfl (fun admitted => invalid admitted.1)
 
-/-- Give input `x` to incarnation `i` at `time`: an incarnation behind `time`
+/-- The only operations that may install a new local key. -/
+def drawsKey (s : State) : Input → Bool
+  | .open _ => s.phase == .closed && s.original.isNone && s.pendingOpen.isNone
+  | .packet r _ => s.phase == .listen && r.syn && !r.ack
+  | .tick => s.pendingOpen.isSome || s.pendingSyn.isSome
+  | _ => false
+
+def needsKeys (s : State) (time : Nat) (input : Input) : Bool :=
+  decide (s.now ≤ time) &&
+    (drawsKey s input || (decide (s.now < time) && drawsKey s .tick))
+
+/-- RFC 8684 section 3.1: listeners created before other connections draw
+their keys, and deferred collisions, see the current host at each attempt.
+An automatic tick before another input may also draw a key. -/
+noncomputable def Parts.refreshKeys {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i : Nat) (x : Input) : Host σ τ Seed :=
+  match h.conns[i]? with
+  | none => h
+  | some e =>
+    let s := impl.view e.2
+    if needsKeys s time x then
+      impl.feed h s.now i (.liveKeys (impl.liveKeys ((h.conns.eraseIdx i).map (·.2))))
+    else h
+
+/-- Give input `x` to incarnation `i` at `time`: refresh key context before
+any possible draw; an incarnation behind `time`
 is ticked to `time` first, so that it admits an input other than `tick`
 then. -/
 noncomputable def Parts.give {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
     (i : Nat) (x : Input) : Host σ τ Seed :=
+  let h := impl.refreshKeys h time i x
   match h.conns[i]? with
   | none => h
   | some e =>
@@ -3868,8 +3946,8 @@ noncomputable def Parts.tcpEvent {σ τ ε Seed : Type} (impl : Parts σ τ ε S
       impl.afterArrival g time sock result irs reopens
 
 /-- RFC 8684 §3 to §3.3.5: the host's step as the composition of the parts.
-A new incarnation starts with the keys of the live ones (`liveKeys`) and its
-own seed. -/
+A new incarnation starts with the live keys and its own seed. Before each
+possible draw, `give` refreshes the keys from the other current incarnations. -/
 noncomputable def Parts.hostOf {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
     (time : Nat) : HostInput Seed → Host σ τ Seed
   | .start c seed =>
@@ -3915,7 +3993,7 @@ inductive Impl.HostReachable {σ τ ε η Seed : Type} (impl : Impl σ τ ε η 
 * `routeJoin`, `routeEstablished`, `routeOpen`, `liveKeys`: the host routes
   JOIN SYNs by token, segments of a bound subflow by tuple, and the SYN that
   opens a connection to a listening incarnation; it gives each new
-  incarnation the live keys.
+  incarnation the live keys, refreshed at every possible draw.
 * `entropy`: the keys are hard to guess.
 * `empty`, `host`: the host, in the implementation's own type and read
   through `hostView`, starts empty and steps as `hostOf`, the composition of
@@ -3992,7 +4070,7 @@ structure Obligations {σ τ ε η Seed : Type} (c : Config) (draws : Nat) (impl
     ¬ Bound (bindingsOf (conns.map impl.view)) (subflowTupleOf r.tuple) →
     ListenRouted (conns.map impl.view) r.tuple
       ((impl.route conns r).bind fun i => conns[i]?.map impl.view)
-  /-- RFC 8684 §3.1: a new incarnation avoids the keys of the live ones. -/
+  /-- RFC 8684 §3.1: fresh-key attempts see the other current incarnations' keys. -/
   liveKeys : ∀ conns, impl.liveKeys conns = liveKeysOf (conns.map impl.view)
   /-- RFC 8684 §3.1: "The key MUST be hard to guess." -/
   entropy : RandomSourceHardToGuess impl.seeds draws impl.entropy
@@ -4147,12 +4225,24 @@ theorem Impl.feed_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η See
     · exact (impl.deliver_conns i _ _).2
     · split <;> rfl
 
+theorem Impl.refreshKeys_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed)
+    (h : Host σ τ Seed) (time i : Nat) (x : Input) :
+    (impl.refreshKeys h time i x).sockets = h.sockets := by
+  unfold Parts.refreshKeys
+  split
+  · rfl
+  · dsimp only
+    split
+    · exact impl.feed_sockets ..
+    · rfl
+
 theorem Impl.give_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time i : Nat)
     (x : Input) : (impl.give h time i x).sockets = h.sockets := by
   unfold Parts.give
+  dsimp only
   split
-  · rfl
-  · split <;> simp only [Impl.feed_sockets]
+  · exact impl.refreshKeys_sockets ..
+  · split <;> simp only [Impl.feed_sockets, Impl.refreshKeys_sockets]
 
 theorem Impl.arrive_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
     (sub : Subflow τ) (seg : TcpSpec.Segment) (keep : Bool) :
@@ -4269,14 +4359,27 @@ theorem Impl.feed_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {
         exact ⟨hseed, keys, .step hreach hle ht ha⟩
     · split <;> exact hi
 
-theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
-    (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by
-  unfold Parts.give
+theorem Impl.refreshKeys_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed)
+    {c : Config} {h : Host σ τ Seed} (hi : impl.HostInv c h) (time i : Nat) (x : Input) :
+    impl.HostInv c (impl.refreshKeys h time i x) := by
+  unfold Parts.refreshKeys
   split
   · exact hi
-  · split
-    · exact impl.feed_inv (impl.feed_inv hi _ _ _) _ _ _
+  · dsimp only
+    split
     · exact impl.feed_inv hi _ _ _
+    · exact hi
+
+theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
+    (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by
+  have ready := impl.refreshKeys_inv hi time i x
+  unfold Parts.give
+  dsimp only
+  split
+  · exact ready
+  · split
+    · exact impl.feed_inv (impl.feed_inv ready _ _ _) _ _ _
+    · exact impl.feed_inv ready _ _ _
 
 theorem Impl.tell_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time : Nat) (t : Tuple) (f : Path → Option Input) :
@@ -5277,6 +5380,17 @@ private theorem refusal_result (st : State)
         ⟨tuple, synSentTcb, none⟩ result none false).conns = _
   rw [hj]
   simp only [Parts.arrive, hd]
+  have refresh : refusalParts.refreshKeys g 0 0 (.packet refusalRead false) = g := by
+    simp [Parts.refreshKeys, needsKeys, g, Host.afterTcp, refusalHost, drawsKey,
+      show refusalRead.syn = false from rfl]
+  have give : refusalParts.give g 0 0 (.packet refusalRead false) =
+      refusalParts.feed g 0 0 (.packet refusalRead false) := by
+    unfold Parts.give
+    dsimp only
+    rw [refresh]
+    simp only [g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
+    rw [ite_eq_right (by intro advance; have clock := hadm.1; omega)]
+  rw [give]
   change ((refusalParts.afterArrival (refusalParts.feed g 0 0 (.packet refusalRead false)) 0
     ⟨tuple, synSentTcb, none⟩ result none false).conns) = _
   have hX : (refusalParts.feed g 0 0 (.packet refusalRead false)).conns =

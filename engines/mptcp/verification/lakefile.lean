@@ -8,4 +8,7 @@ package mptcpProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib MptcpEngineSpec where
-  roots := #[`MptcpEngineSpec, `MptcpEngineSpec.Satisfiable, `MptcpEngineSpec.ExecutionConforms]
+  roots := #[`MptcpEngineSpec, `MptcpEngineSpec.Satisfiable,
+    `MptcpEngineSpec.ExecutionConforms, `MptcpEngineSpec.DeferredJoin,
+    `MptcpEngineSpec.CurrentKeys, `MptcpEngineSpec.KeyOwnership,
+    `MptcpEngineSpec.Lifecycle]

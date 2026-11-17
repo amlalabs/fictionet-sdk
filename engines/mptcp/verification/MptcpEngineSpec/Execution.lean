@@ -52,7 +52,7 @@ theorem byte_step : stateAfter 8 = afterByte := by
   unfold act receive
   dsimp only
   rw [ite_eq_right (show ¬ (beforePeer.phase == .closed) = true from by decide +kernel)]
-  rw [ite_eq_right (show ¬ (beforePeer.phase == .listen && peerByte.syn && !peerByte.ack) = true from by decide +kernel)]
+  rw [ite_eq_right (show ¬ (beforePeer.phase == .listen) = true from by decide +kernel)]
   rw [show peerByte.path = 0 from rfl, before_peer_path]
   dsimp only
   rw [ite_eq_right (show ¬ (!tcpAcceptable beforePeer oldPath peerByte) = true from by decide +kernel)]
@@ -194,7 +194,7 @@ theorem fin_step : stateAfter 12 = afterFin := by
   unfold act receive
   dsimp only
   rw [ite_eq_right (show ¬ (sentFinState.phase == .closed) = true from by decide +kernel)]
-  rw [ite_eq_right (show ¬ (sentFinState.phase == .listen && peerFin.syn && !peerFin.ack) = true from by decide +kernel)]
+  rw [ite_eq_right (show ¬ (sentFinState.phase == .listen) = true from by decide +kernel)]
   rw [show peerFin.path = 0 from rfl, sent_fin_path]
   dsimp only
   rw [ite_eq_right (show ¬ (!tcpAcceptable sentFinState receivePath peerFin) = true from by decide +kernel)]
