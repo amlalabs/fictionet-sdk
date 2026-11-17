@@ -162,8 +162,9 @@ subject to the duties in Conforms. EngineStep appends
 IP requests and application results to FIFO queues; drains remove their heads.
 The queues are bounded by the engine's capacities: an event whose result
 does not fit is not taken, and stays with the neighbor that offered it.
-TimerAdvance processes every elapsed deadline during a tick, except a
-deadline whose output has no place, which stays due.
+TimerAdvance polls at most once at the tick's supplied time. It does not
+replay missed transmissions at earlier deadlines. Remaining due work wakes
+the engine again; a timer whose output has no place stays due.
 
 Segment, Header, Flags, TcpOption and SackBlock have the fields and numeric
 types of protocols/tcp/verification/spec/TcpProtoSpec.lean. The codec owns checksums,
@@ -599,7 +600,7 @@ structure Timed where
   deriving DecidableEq
 
 /-- RFC 9293 sections 3.3.1, 3.6 and 3.9: connection variables and queues.
-    Time is in rational seconds; deadline absence means that timer is off.
+    Time is in integer milliseconds; deadline absence means that timer is off.
     The retransmission queue covers the interval from sndUna to sndNext.
     Unsent text and FIN are separately queued so CLOSE never passes SEND.
     The buffer, algorithm and feature fields are settings (see `ValidConfig`): `mmsR` is
@@ -2500,35 +2501,46 @@ def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
     | other => { out with userQueue := out.userQueue ++ [other] })
       { before with tcb := result.1, previousTimeWait := saved }
 
-/-- RFC 9293 section 3.10.8: all elapsed deadlines are processed, in time
-    order, before a tick returns. Each recursive step is an actual poll of
-    the same transition function; no unconstrained post-state is admitted.
-    Deadlines and external elapsed time both use integer milliseconds.
-    A timer whose output has no place under any allowed choice is not fired
-    (`blocked`): the clock still reaches the tick's time, the deadline stays
-    due, and the next tick with room fires it at that tick's start. A timer
-    is late only while the engine's own output queues are full. -/
+/-- The earliest armed deadline, before accounting for output capacity. -/
 def nextDeadline (t : Tcb) : Option Tick :=
   (deadlines t).foldl (fun acc d => some (min (acc.getD d) d)) none
 
+/-- One bounded timer service at the supplied clock time. RFC 6298 section
+5 restarts retransmission spacing from the actual retry, not a missed past
+deadline. Other due timers remain armed for another step at this time.
+When no allowed result fits, the clock advances without consuming the
+deadline; draining output can make that service possible again. -/
 inductive TimerAdvance : Engine → Tick → Engine → Prop where
   | done (s : Engine) (target : Tick)
       (forward : s.tcb.now ≤ target)
       (clear : ∀ d ∈ deadlines s.tcb, target < d) :
       TimerAdvance s target { s with tcb := advance s.tcb target }
-  | service (s next last : Engine) (target deadline : Tick) (c : Choice)
+  | service (s next : Engine) (target deadline : Tick) (c : Choice)
       (earliest : nextDeadline s.tcb = some deadline)
       (elapsed : max s.tcb.now deadline ≤ target)
       (choice : Allowed s.tcb c)
-      (result : next = enqueue s (step s.tcb c (max s.tcb.now deadline) .poll))
-      (room : next.Fits)
-      (rest : TimerAdvance next target last) : TimerAdvance s target last
+      (result : next = enqueue s (step s.tcb c target .poll))
+      (room : next.Fits) : TimerAdvance s target next
   | blocked (s : Engine) (target deadline : Tick)
       (earliest : nextDeadline s.tcb = some deadline)
       (elapsed : max s.tcb.now deadline ≤ target)
       (full : ∀ c, Allowed s.tcb c →
-        ¬(enqueue s (step s.tcb c (max s.tcb.now deadline) .poll)).Fits) :
+        ¬(enqueue s (step s.tcb c target .poll)).Fits) :
       TimerAdvance s target { s with tcb := advance s.tcb target }
+
+/-- The next timer service the engine can perform. A due timer asks for
+another step now; output blockage waits for a drain, without a busy wake.
+Reception batches must finish before timers. This is the timer component
+of the eventual machine wake, alongside dispatch and owned delivery. -/
+noncomputable def timerWake (s : Engine) : Option Tick := by
+  classical
+  exact if s.tcb.batchPending then none else
+    match nextDeadline s.tcb with
+    | none => none
+    | some deadline =>
+      let moment := max s.tcb.now deadline
+      if ∃ c, Allowed s.tcb c ∧ (enqueue s (step s.tcb c moment .poll)).Fits
+      then some moment else none
 
 /-- RFC 9293 sections 3.9 and 3.10: user and IP events use the existing
     clock. Dispatch and delivery are internal service events; the engine
@@ -2554,8 +2566,8 @@ def Event.freshIss (src : IssSource) (now : Tick) : Event → Prop
   | _ => True
 
 /-- RFC 9293 sections 3.9 and 3.10: the public sans-I/O transition relation.
-    A tick may contain arbitrarily many timer firings and skips one only
-    while its output has no place (`TimerAdvance.blocked`).
+    A tick polls at most once, at the supplied time. The wake observation
+    schedules remaining due work, including after output has been drained.
     Queued input batches must be serviced before ticks or other events,
     as required by the batch premises. `finishBatch` ends a pending batch
     without needing another arrival, before ticking or retrying input
