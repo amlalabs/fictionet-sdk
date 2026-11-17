@@ -518,7 +518,7 @@ end Codec
 
 A model transform with explicit framing. Sealing receives the SA and chooses
 only a representation satisfying its plaintext parameters. The protected body
-is an explicit IV followed by that plaintext. Cryptographic security is an
+is an explicit IV followed by that plaintext and integrity-tag bytes. Cryptographic security is an
 assumption of the provider boundary, not a claim about this model. -/
 
 theorem byteAt_append_length (p q : Bytes) (k : Nat) :
@@ -554,15 +554,17 @@ def nullEspOutput (a : IpSpec.IpsecSa) (sequence nh : Nat) (payload sealed : Byt
     EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize a.defaultPadding plain plaintext ∧
     plain.payload = payload ∧ plain.nextHeader.toNat = nh ∧
     sealed = natBytes 4 a.spi ++ (natBytes 4 (sequence % 2 ^ 32) ++
-      (List.replicate a.ivLength 0 ++ plaintext))
+      (List.replicate a.ivLength 0 ++ (plaintext ++ List.replicate a.tagLength 0)))
 
 noncomputable def crypto : IpSpec.IpsecTransforms where
   openPacket a _ d :=
     if d.protocol = 51 then
       some (byteAt d.payload 0, d.payload.drop ((byteAt d.payload 1 + 2) * 4))
-    else (espPlaintextMeaning (d.payload.drop (8 + a.ivLength))).map
+    else (espPlaintextMeaning
+      ((d.payload.take (d.payload.length - a.tagLength)).drop (8 + a.ivLength))).map
       (fun plain => (plain.nextHeader.toNat, plain.payload))
-  protectEsp a _ plaintext := some (List.replicate a.ivLength 0 ++ plaintext)
+  protectEsp a _ plaintext :=
+    some (List.replicate a.ivLength 0 ++ (plaintext ++ List.replicate a.tagLength 0))
   sealPacket a sequence nh _ payload := pick (nullEspOutput a sequence nh) payload
 
 theorem nullEspOutput_framed (a : IpSpec.IpsecSa) (valid : a.Valid)
@@ -571,7 +573,7 @@ theorem nullEspOutput_framed (a : IpSpec.IpsecSa) (valid : a.Valid)
       be32 sealed 0 = a.spi ∧ be32 sealed 4 = sequence % 2 ^ 32 := by
   obtain ⟨plain, plaintext, encoded, data, next, wire⟩ := output
   subst sealed
-  let body := List.replicate a.ivLength (0 : UInt8) ++ plaintext
+  let body := List.replicate a.ivLength (0 : UInt8) ++ (plaintext ++ List.replicate a.tagLength 0)
   have spi := be32_natBytes (natBytes 4 (sequence % 2 ^ 32) ++ body) a.spi
   have seq := be32_natBytes_at (natBytes 4 a.spi) body (sequence % 2 ^ 32)
     (by simp [natBytes])
@@ -607,18 +609,19 @@ theorem nullEspOutput_framed (a : IpSpec.IpsecSa) (valid : a.Valid)
       · exact congrArg (BitVec.ofNat 32) seq'
     · simp only [spi32, BitVec.toNat_ofNat, Nat.mod_mod, List.append_assoc]
       rfl
-  · simp [body]
+  · simp [body, Nat.add_assoc]
 
 /-- A dummy may carry arbitrary data. Choosing a whole block multiple avoids
 assuming any upper bound on a transform's block size. -/
-theorem dummyPlaintext (a : IpSpec.IpsecSa) (valid : a.Valid) :
+theorem dummyPlaintext (a : IpSpec.IpsecSa) (valid : a.Valid) (esp : a.protocol = 50) :
     ∃ plain plaintext,
       EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize a.defaultPadding plain plaintext ∧
       plain.nextHeader.toNat = 59 := by
   let payload : Bytes := List.replicate (4 * a.blockSize - 2) 0
   let plaintext := payload ++ [0, 59]
-  have block : 0 < a.blockSize := valid.2.2.2.2.2.2.2.2.2.2.1
-  have alignment := valid.2.2.2.2.2.2.2.2.2.2.2
+  have parameters := valid.2.2.2.2.2.2.2.2.2.2.1 esp
+  have block : 0 < a.blockSize := parameters.1
+  have alignment := parameters.2
   have iv4 : a.ivLength % 4 = 0 := by
     cases h : a.ipv6 <;> simp [h] at alignment
     · omega
@@ -700,10 +703,10 @@ theorem security_contract : IpSpec.IpsecServiceContract crypto secInstall secRec
   ah_zeroes_mutable _ _ _ _ := rfl
   ah_seals_send_form _ _ _ _ _ _ := rfl
   sends_dummy a valid outbound esp room := by
-    obtain ⟨plain, plaintext, encoded, next⟩ := dummyPlaintext a valid
+    obtain ⟨plain, plaintext, encoded, next⟩ := dummyPlaintext a valid esp
     have output : nullEspOutput a (a.sent + 1) 59 plain.payload
         (natBytes 4 a.spi ++ (natBytes 4 ((a.sent + 1) % 2 ^ 32) ++
-          (List.replicate a.ivLength 0 ++ plaintext))) :=
+          (List.replicate a.ivLength 0 ++ (plaintext ++ List.replicate a.tagLength 0)))) :=
       ⟨plain, plaintext, encoded, rfl, next, rfl⟩
     obtain ⟨sealed, sealedOk⟩ :=
       pick_complete (R := nullEspOutput a (a.sent + 1) 59) ⟨_, output⟩
