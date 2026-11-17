@@ -1,5 +1,5 @@
 import Http2EngineSpec.HighWater
-import Http2EngineSpec.Refines
+import Http2EngineSpec.SettingsMemory
 
 namespace Http2Spec.HighWater
 
@@ -159,5 +159,180 @@ theorem advance (choice : Choice) (c : Connection) (input : Http2Spec.Input) :
 #print axioms complete
 #print axioms assemble
 #print axioms advance
+
+theorem receive_post (before : Connection) {out : Output} {next : Connection}
+    (mono : Mono before next) :
+    Mono before (if next.failure.isSome || Interface.reservedCount next ≤ before.reservedLimit then
+      (out, next) else
+      match (next.streams.keys next.remoteHigh).filter
+          (fun id => (next.streams id).state == .reservedRemote &&
+            (before.streams id).state != .reservedRemote) with
+      | [] => (out, next)
+      | id :: _ =>
+        let (reset, final) := Reset next id .enhanceYourCalm true
+        ({ wire := out.wire ++ reset.wire,
+           events := out.events.filter (fun event => match event with
+             | .promised child _ => child != id | _ => true) ++ reset.events,
+           processFields := out.processFields }, final)).2 := by
+  apply branch <;> intro _
+  · exact mono
+  · split
+    · exact mono
+    · exact mono.reset _ .enhanceYourCalm true
+
+theorem receive (choice : Choice) (s : Interface.State) (frame : Interface.Frame)
+    (decoded : Option (List Interface.Field)) :
+    Mono s.engine (Interface.receive choice s frame decoded).2 := by
+  unfold Interface.receive
+  dsimp only
+  apply receive_post s.engine
+  apply branch <;> intro _
+  · exact (Mono.refl s.engine).fail .compressionError
+  · exact advance choice s.engine _
+
+theorem receiveChecked (choice : Choice) (s : Interface.State) (frame : Interface.Frame)
+    (decoded : Option (List Interface.Field)) :
+    Mono s.engine (Interface.receiveChecked choice s frame decoded).2 := by
+  unfold Interface.receiveChecked
+  dsimp only
+  apply branch <;> intro _
+  · exact receive choice s frame decoded
+  · repeat' split
+    all_goals exact advance choice s.engine _
+
+theorem sendSettings (c : Connection) (entries : List Interface.Setting) :
+    Mono c (Interface.sendSettings c entries).2 := by
+  unfold Interface.sendSettings
+  dsimp only
+  split
+  · exact Mono.refl c
+  · split <;> exact Mono.refl c
+
+theorem kernelResult (choice : Choice) (s : Interface.State) (input : Interface.Input) :
+    Mono s.engine (Interface.SettingsMemory.kernelResult choice s input).2 := by
+  cases input <;> dsimp only [Interface.SettingsMemory.kernelResult]
+  all_goals repeat' first
+    | exact Mono.refl s.engine
+    | exact sendSettings s.engine _
+    | exact receiveChecked choice s _ _
+    | exact advance _ s.engine _
+    | (apply put_if; exact advance _ s.engine _)
+    | (apply branch <;> intro _)
+
+/-- The actual typed transition can only keep or raise each initiator's
+    established identifier. No bound or validity premise is needed. -/
+theorem baseAdvance (choice : Choice) (s : Interface.State) (input : Interface.Input) :
+    Mono s.engine (Interface.baseAdvance choice s input).engine := by
+  rw [Interface.SettingsMemory.kernelResult_engine]
+  exact kernelResult choice s input
+
+theorem state_branch {condition : Prop} [Decidable condition] {before : Connection}
+    {left right : Interface.State}
+    (yes : condition → Mono before left.engine) (no : ¬condition → Mono before right.engine) :
+    Mono before (if condition then left else right).engine := by
+  split <;> first | apply yes; assumption | apply no; assumption
+
+theorem attempted (options : Interface.Options) (s : Interface.State) (input : Interface.Input) :
+    Mono s.engine (Interface.attempted options s input).engine := by
+  classical
+  unfold Interface.attempted
+  split
+  all_goals try exact baseAdvance options.receiver s _
+  try dsimp only
+  apply state_branch <;> intro _
+  · exact Mono.refl s.engine
+  · let safeBatch : Interface.State :=
+      if (Interface.SettingsMemory.paddingErrorFor options input ||
+          Interface.SettingsMemory.overloadedFor s input) &&
+          s.engine.failure.isNone && !s.engine.transportClosed then
+        { s with
+          engine := (Fail s.engine (if Interface.SettingsMemory.paddingErrorFor options input then
+            .protocolError else .enhanceYourCalm)).2
+          wire := (Fail s.engine (if Interface.SettingsMemory.paddingErrorFor options input then
+            .protocolError else .enhanceYourCalm)).1.wire.map (Interface.transmission input)
+          events := (Fail s.engine (if Interface.SettingsMemory.paddingErrorFor options input then
+            .protocolError else .enhanceYourCalm)).1.events.map (fun event => Interface.Notice.mk event none [])
+          processFields := [] }
+      else Interface.baseAdvance options.receiver
+        { s with wire := [], events := [], processFields := [] } input
+    have safe : Mono s.engine safeBatch.engine := by
+      dsimp only [safeBatch]
+      apply state_branch <;> intro _
+      · exact (Mono.refl s.engine).fail _
+      · exact baseAdvance options.receiver { s with wire := [], events := [], processFields := [] } input
+    exact safe.same rfl rfl
+
+theorem overflowed (s : Interface.State) : Mono s.engine (Interface.overflowed s).engine :=
+  Mono.refl s.engine
+
+theorem proposed (options : Interface.Options) (s : Interface.State) (input : Interface.Input) :
+    Mono s.engine (Interface.proposed options s input).engine := by
+  unfold Interface.proposed
+  repeat' apply state_branch <;> intro _
+  all_goals first
+    | exact overflowed s
+    | exact attempted options s input
+
+theorem sweep (s : Interface.State) : Mono s.engine (Interface.sweep s).engine :=
+  Mono.refl s.engine
+
+/-- Admission refusal and automatic reclamation preserve the same identifier
+    order as the accepted protocol transition. -/
+theorem advanceEngine (options : Interface.Options) (s : Interface.State) (input : Interface.Input) :
+    Mono s.engine (Interface.advance options s input).engine := by
+  unfold Interface.advance
+  split
+  · exact (proposed options s input).same rfl rfl
+  · exact Mono.refl s.engine
+
+theorem submission {before after : Interface.State} {input : Interface.Input} {accepted : Bool}
+    (submitted : Interface.Submission before input accepted after) : Mono before.engine after.engine := by
+  obtain ⟨options, _, advanced⟩ := submitted
+  rw [← advanced]
+  exact advanceEngine options before input
+
+theorem step {before after : Interface.State} {input : Interface.Input}
+    (stepped : Interface.Step before input after) : Mono before.engine after.engine := by
+  obtain ⟨options, advanced⟩ := stepped
+  rw [← advanced]
+  exact advanceEngine options before input
+
+/-- Every real engine step satisfying the existing obligations preserves
+    both high-water marks, including a busy local call. -/
+theorem engine_step {σ : Type} (engine : Interface.Engine σ)
+    (obligations : Interface.Obligations engine) (cfg : Interface.Config) (state : σ)
+    (input : Interface.Input) (reachable : engine.Reachable cfg state) :
+    Mono (engine.view state).engine (engine.view (engine.step state input).2).engine :=
+  submission (obligations.step cfg state input reachable)
+
+theorem engine_run {σ : Type} (engine : Interface.Engine σ)
+    (obligations : Interface.Obligations engine) (cfg : Interface.Config) (state : σ)
+    (inputs : List Interface.Input) (reachable : engine.Reachable cfg state) :
+    Mono (engine.view state).engine (engine.view (engine.run state inputs)).engine := by
+  induction inputs generalizing state with
+  | nil => exact Mono.refl _
+  | cons input inputs ih =>
+    have first := engine_step engine obligations cfg state input reachable
+    have rest := ih (engine.step state input).2 (.step state input reachable)
+    exact first.trans rest
+
+/-- The existing protocol-width proof bounds the actual reachable markers;
+    monotonicity never relies on capping or enumerating their numeric range. -/
+theorem reachable_high_bounds {σ : Type} (engine : Interface.Engine σ)
+    (obligations : Interface.Obligations engine) (cfg : Interface.Config) (state : σ)
+    (reachable : engine.Reachable cfg state) :
+    (engine.view state).engine.localHigh ≤ MaxWindow ∧
+    (engine.view state).engine.remoteHigh ≤ MaxWindow ∧
+    max (engine.view state).engine.localHigh (engine.view state).engine.remoteHigh ≤ MaxWindow := by
+  obtain ⟨_, _, localHigh, remoteHigh⟩ :=
+    Interface.Refines.reachable_protocol_widths obligations cfg state reachable
+  exact ⟨localHigh, remoteHigh, Nat.max_le.mpr ⟨localHigh, remoteHigh⟩⟩
+
+#print axioms baseAdvance
+#print axioms advanceEngine
+#print axioms step
+#print axioms engine_step
+#print axioms engine_run
+#print axioms reachable_high_bounds
 
 end Http2Spec.HighWater
