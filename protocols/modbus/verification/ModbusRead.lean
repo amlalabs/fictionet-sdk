@@ -103,7 +103,7 @@ theorem read_request_reads (function : modbus.ReadFunction) (sl : Slice U8) :
       rw [hs', bind_ok]
       have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
           ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-        simp [fictionet_core.piece.Piece.new, parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref]
+        exact piece_new _ sl sl (borrowed_as_ref sl)
       rw [hp, bind_ok]
       have hr := ModbusReadRange.range_reads s hs
       have hfifo := piece_fifo (fun s : Slice U8 => s)
