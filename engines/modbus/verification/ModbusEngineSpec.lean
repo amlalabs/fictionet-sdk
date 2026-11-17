@@ -2313,6 +2313,22 @@ theorem FrameErrorInput.enabled {conn : Nat} {hd : Header} {role : Role} {i : Op
   | clientClose => cases hx; exact ⟨_, _, .close s conn⟩
   | clientDiscard => cases hx
 
+/-- Every admitted decoded ADU has an enabled engine input, including
+static address rejections [APP 4.4, 4.5, 7; TCP 4.4.2.2]. -/
+theorem Engine.inbound_enabled {c : Config} {e : Engine σ} (h : EngineObligations c e)
+    (role : Role) (conn : Nat) (s : σ) (a : Modbus.Adu) (ha : a.WellFormed)
+    (room : ReadRoom c role (e.view s)) : Enabled c (e.view s) (e.inbound role conn s a) := by
+  cases role with
+  | server =>
+    have hin := h.indication a ha
+    refine ServerInbound.enabled c (e.view s) conn hin room (fun fc probes hpdu => ?_)
+    obtain ⟨ind, hind, -, -, -, hpdu'⟩ := hin
+    rw [hpdu'] at hpdu
+    subst hpdu
+    obtain ⟨p, hp, hf⟩ := addressErrorsFail a.pdu fc probes hind
+    exact ⟨p, hp, hf _⟩
+  | client => exact response_enabled c (e.view s) conn _
+
 /-- Feeding admitted well-formed ADUs [TCP 3.1.2, 4.3.2] keeps an engine that meets its obligations
 in reachable states, so `EngineObligations.step` applies to every input
 fed. -/
@@ -2327,18 +2343,7 @@ theorem Engine.feed_reachable {c : Config} {e : Engine σ} (h : EngineObligation
   | cons a rest ih =>
     intro s hs hw hr
     apply ih _ _ (fun x hx => hw x (List.mem_cons_of_mem _ hx)) hr.2
-    refine .step _ _ hs ?_
-    have ha := hw a List.mem_cons_self
-    cases role with
-    | server =>
-      have hin := h.indication a ha
-      refine ServerInbound.enabled c (e.view s) conn hin hr.1 (fun fc probes hpdu => ?_)
-      obtain ⟨ind, hind, -, -, -, hpdu'⟩ := hin
-      rw [hpdu'] at hpdu
-      subst hpdu
-      obtain ⟨p, hp, hf⟩ := addressErrorsFail a.pdu fc probes hind
-      exact ⟨p, hp, hf _⟩
-    | client => exact response_enabled c (e.view s) conn _
+    exact .step _ _ hs (e.inbound_enabled h role conn s a (hw a List.mem_cons_self) hr.1)
 
 /-- Every read by the layer below keeps an engine that meets its
 obligations in reachable states: each input a read feeds is enabled, so
@@ -2362,6 +2367,7 @@ theorem Engine.Read.reachable {c : Config} {e : Engine σ} (h : EngineObligation
 
 #print axioms decode_address_error
 #print axioms addressErrorsFail
+#print axioms Engine.inbound_enabled
 #print axioms Engine.feed_reachable
 #print axioms Engine.Read.reachable
 
