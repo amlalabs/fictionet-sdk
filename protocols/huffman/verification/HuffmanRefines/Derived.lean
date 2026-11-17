@@ -12,6 +12,12 @@ namespace HuffmanRefines
 theorem decode_clone (d : huffman.Decode) :
     huffman.Decode.Insts.CoreCloneClone.clone d = ok d := rfl
 
+theorem encode_clone (e : huffman.Encode) :
+    huffman.Encode.Insts.CoreCloneClone.clone e = ok e := rfl
+
+theorem body_clone (e : huffman.Body) :
+    huffman.Body.Insts.CoreCloneClone.clone e = ok e := rfl
+
 theorem decode_default :
     ∃ d, huffman.Decode.Insts.CoreDefaultDefault.default = ok d ∧ Streaming d := by
   unfold huffman.Decode.Insts.CoreDefaultDefault.default
