@@ -5,6 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoModbus.Groups.modbus_ReadFunction
 public import FictionetProtoModbus.Groups.modbus_ReadRange
+public import FictionetProtoModbus.Groups.modbus_ReadRange_Insts_Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple_values
 public import FictionetProtoModbus.Groups.modbus_read_limit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
