@@ -1,21 +1,29 @@
 import Lake
 import Lake.Load.Workspace
 import Lake.CLI.Build
+import Lake.Build.Index
+import Lake.Build.Topological
 
 open Lake System Lean
 
 private def quoted (s : String) : String := (toJson s).compress
 
-private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List String) : IO Workspace := do
+/-- The requested packages as (name, folder) pairs. -/
+private def namedFolders : List String → IO (List (String × String))
+  | [] => pure []
+  | name :: folder :: rest => return (name, folder) :: (← namedFolders rest)
+  | _ => throw <| IO.userError "expected a name for each package directory"
+
+-- Lake tells packages apart by the name they are required under. Each folder
+-- is required here under the name its dependents use, so Lake loads it once.
+private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List (String × String)) : IO Workspace := do
   let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
-  let mut index := 0
-  for folder in folders do
-    let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
-      | throw <| IO.userError s!"could not load {folder}"
-    if folder == folders.head! then
+  for (name, folder) in folders do
+    if some folder == folders.head?.map (·.2) then
+      let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
+        | throw <| IO.userError s!"could not load {folder}"
       config := config ++ s!"packagesDir = {quoted ws.root.pkgsDir.toString}\n"
-    config := config ++ s!"\n[[require]]\nname = \"verificationPackage{index}\"\npath = {quoted folder}\n"
-    index := index + 1
+    config := config ++ s!"\n[[require]]\nname = {quoted name}\npath = {quoted folder}\n"
   let file := dir / "lakefile.toml"
   let previous ← if ← file.pathExists then IO.FS.readFile file else pure ""
   if previous != config then
@@ -30,6 +38,13 @@ private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folde
   }
   let some ws ← (loadWorkspace cfg).toBaseIO
     | throw <| IO.userError "could not load verification workspace"
+  -- Two packages in one folder would run two sets of jobs over the same build output.
+  let mut loaded : Array (FilePath × Package) := #[]
+  for pkg in ws.packages do
+    let folder ← IO.FS.realPath pkg.dir
+    if let some (_, other) := loaded.find? (·.1 == folder) then
+      throw <| IO.userError s!"{folder} is required as both {other.baseName} and {pkg.baseName}"
+    loaded := loaded.push (folder, pkg)
   return ws
 
 private def requestLine (input : IO.FS.Stream) : IO String := do
@@ -87,38 +102,99 @@ open Lake DSL
 
 package verificationDriver
 
+private def keyPackage : BuildKey → Option Name
+  | .package p | .packageModule p _ | .packageTarget p _ => some p
+  | .facet key _ => keyPackage key
+  | .module _ => none
+
+private def packageBuild (info : BuildInfo) : FetchM (Job (BuildData info.key)) :=
+  match info with
+  | .target pkg name => do
+    let some decl := pkg.findTargetDecl? name
+      | error s!"target not found: {info}"
+    if h : decl.kind.isAnonymous then
+      fetchOrCreate (BuildKey.packageTarget pkg.keyName name) do
+        (decl.targetConfig h).fetchFn pkg
+    else
+      let kind := ⟨decl.kind, by simp [decl.target_eq_type h]⟩
+      let job := Job.pure (kind := kind) (decl.mkConfigTarget pkg)
+      return cast (by simp [decl.data_eq_target h]) job
+  | .facet key kind data facet => do
+    let some config := (← getWorkspace).findFacetConfig? facet
+      | error s!"unknown facet: {info}"
+    if h : config.kind = kind then
+      let build := config.fetchFn (cast (by simp [h]) data)
+      if config.memoize then fetchOrCreate (BuildKey.facet key facet) build else build
+    else
+      error s!"facet input kind mismatch: {info}"
+
+private def packageFetch (queues : NameMap JobQueue) : IndexBuildFn RecBuildM :=
+  recFetchAcyclic (β := (Job <| BuildData ·.key)) BuildInfo.key fun info =>
+    FetchM.ofFn fun fetch pkg stack store ctx log =>
+      let jobs := (keyPackage info.key).bind (queues.find? ·)
+      (packageBuild info).toFn fetch pkg stack store
+        {ctx with registeredJobs := jobs.getD ctx.registeredJobs} log
+
+private def buildPackages (ws : Workspace) (requests : Array (String × String)) : IO (Array Bool) := do
+  let store ← IO.mkRef BuildStore.empty
+  let mut queues : NameMap JobQueue := {}
+  for pkg in ws.packages do
+    queues := queues.insert pkg.keyName (← mkJobQueue)
+  let views ← requests.mapM fun (folder, _) => do
+    let folder ← IO.FS.realPath folder
+    let some pkg ← ws.packages.findM? fun pkg => return (← IO.FS.realPath pkg.dir) == folder
+      | throw <| IO.userError s!"package not loaded: {folder}"
+    return packageWorkspace ws pkg
+  -- Each fetch sees only its package's imports, but all fetches share one job graph.
+  let build : FetchM (Array (Job Unit)) := do
+    views.mapM fun view => do
+      let some jobs := queues.find? view.root.keyName | error "missing package jobs"
+      let action : FetchM (Job Unit) := do
+        let specs ← (parseTargetSpecs view []).toIO (IO.userError ∘ toString)
+        buildSpecs specs
+      FetchM.ofFn fun _ pkg stack _ ctx log =>
+        (ensureJob action).toFn (packageFetch queues) pkg stack store
+          {ctx with opaqueWs := view, registeredJobs := jobs} log
+  let targets ← ws.runFetchM build {failLv := .warning}
+  let results ← targets.mapM (·.wait)
+  requests.mapIdxM fun i (_, log) => do
+    let some view := views[i]? | throw <| IO.userError "missing package workspace"
+    let out := IO.FS.Stream.ofHandle (← IO.FS.Handle.mk log .append)
+    let logger := MonadLog.stream out .info false
+    let result := results[i]!
+    result.state.log.replay (logger := logger)
+    let mut ok := result.result?.isSome && result.state.log.maxLv < .warning
+    -- Registered jobs shed their logs before consumers see them. Inspect the
+    -- original jobs of this package and its dependencies, including replayed warnings.
+    for pkg in view.packages do
+      let some jobs := queues.find? pkg.keyName | throw <| IO.userError "missing package jobs"
+      for job in (← jobs.get) do
+        let result := job.task.get
+        result.state.log.replay (logger := logger)
+        if result.result?.isNone || result.state.log.maxLv ≥ .warning then
+          ok := false
+    out.flush
+    return ok
+
 script verify args do
   let token :: dir :: inputs :: folders := args
-    | throw <| IO.userError "expected workspace directory and package directories"
+    | throw <| IO.userError "expected workspace directory and named package directories"
+  let folders ← namedFolders folders
   let reply ← IO.getStdout
   let _ ← IO.setStdout (← IO.getStderr)
   let ws ← aggregate (← getWorkspace).lakeEnv dir inputs folders
-  let store ← IO.mkRef BuildStore.empty
   let input ← IO.getStdin
   reply.putStrLn s!"\n{token}:ready"
   reply.flush
   repeat
-    let folder ← requestLine input
-    if folder.isEmpty then break
-    let log ← requestLine input
-    let out := IO.FS.Stream.ofHandle (← IO.FS.Handle.mk log .append)
-    let ok ← IO.withStdout out <| IO.withStderr out do
-      try
-        let some pkg := ws.packages.find? (·.dir.normalize == (FilePath.mk folder).normalize)
-          | throw <| IO.userError s!"package not loaded: {folder}"
-        let view := packageWorkspace ws pkg
-        let specs ← (parseTargetSpecs view []).toIO (IO.userError ∘ toString)
-        -- Keep successful dependency jobs across package monitors.
-        let build := FetchM.ofFn fun fetch pkg stack _ ctx log =>
-          (buildSpecs specs).toFn fetch pkg stack store ctx log
-        view.runBuild build {failLv := .warning, showSuccess := true}
-        pure true
-      catch error =>
-        out.putStrLn s!"{error}"
-        -- Registered jobs lose their logs. A warning must fail every consumer.
-        store.set BuildStore.empty
-        pure false
-    out.flush
-    reply.putStrLn s!"\n{token}:{if ok then "ok" else "error"}"
+    let mut requests := #[]
+    repeat
+      let folder ← requestLine input
+      if folder.isEmpty then break
+      requests := requests.push (folder, ← requestLine input)
+    if requests.isEmpty then break
+    let results ← buildPackages ws requests
+    for ok in results do
+      reply.putStrLn s!"\n{token}:{if ok then "ok" else "error"}"
     reply.flush
   return 0
