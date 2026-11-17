@@ -128,6 +128,48 @@ theorem decode_fifo (data : Bytes) :
 
 #print axioms decode_fifo
 
+def meiFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | mei :: rest =>
+      if mei.val = 13 then .ok (.canopenGeneralReference rest)
+      else if mei.val = 14 then
+        match rest with
+        | [code, obj] =>
+            match Modbus.ReadDevIdCode.ofNat? code.val with
+            | some c => .ok (.readDeviceIdentification c obj.val)
+            | none => .error .illegalReadDevIdCode
+        | _ => .error .devIdLengthMismatch
+      else .error .reservedMeiType
+  | [] => .error .lengthMismatch
+
+def mei (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else meiFields data
+
+theorem decode_mei (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 43 :: data) = mei data := by
+  have heq : Modbus.decodeRequest (Wire.byte 43 :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else meiFields data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [mei, hl, show 253 < data.length + 1 by omega]
+  · simp only [mei, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    cases data with
+    | nil => simp [meiFields]
+    | cons b rest =>
+      simp only [meiFields]
+      split_ifs <;> try simp [Modbus.Request.staticAddressOk]
+      match rest with
+      | [code, obj] =>
+        simp only
+        cases Modbus.ReadDevIdCode.ofNat? code.val <;> simp
+      | [] | [_] | _ :: _ :: _ :: _ => simp
+
+#print axioms decode_mei
+
 def read (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
   if data.length > 252 then .error .pduTooLong
   else match data with
