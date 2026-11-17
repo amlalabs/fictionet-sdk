@@ -121,6 +121,8 @@ def CryptoImpl.reference : CryptoImpl where
   rsaPkcs1 := CryptoSpec.rsaPkcs1
   ecdsa curve := CryptoSpec.ecdsa curve.curve
   ed25519Cofactored := true
+  mlkem768 := MlKem.kemUpTo MlKem.mlkem768 280
+  mlkemLimit := some 280
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -152,6 +154,10 @@ theorem CryptoImpl.reference_obligations : CryptoImpl.reference.Obligations wher
   rsaPss_matches _ := SignatureScheme.Matches.refl _
   rsaPkcs1_matches _ := SignatureScheme.Matches.refl _
   ecdsa_matches _ _ := SignatureScheme.Matches.refl _
+  mlkemLimit_ok := Nat.le_refl 280
+  mlkem768_keyGen_eq _ _ _ _ := rfl
+  mlkem768_encaps_eq _ _ _ _ := rfl
+  mlkem768_decaps_eq _ _ _ _ := rfl
 
 #print axioms CryptoImpl.reference_obligations
 

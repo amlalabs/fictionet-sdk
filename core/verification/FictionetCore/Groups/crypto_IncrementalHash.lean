@@ -31,14 +31,4 @@ structure crypto.IncrementalHash (Self : Type _) (Self_State : Type _) where
   update : Self_State → Slice Std.U8 → Result Self_State
   finish : Self_State → Slice Std.U8 → Result (Slice Std.U8)
 
-/-- [fictionet_core::crypto::tls13::empty_hash]:
-    Source: 'core/src/crypto/tls13.rs' -/
-def crypto.tls13.empty_hash
-  {H : Type _} {Clause0_State : Type _} (IncrementalHashInst :
-  crypto.IncrementalHash H Clause0_State) (out : Slice Std.U8) :
-  Result (Slice Std.U8)
-  := do
-  let state ← IncrementalHashInst.start
-  IncrementalHashInst.finish state out
-
 end fictionet_core

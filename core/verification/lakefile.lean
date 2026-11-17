@@ -90,3 +90,5 @@ package coreProofs where
 @[default_target] lean_lib CryptoObligations
 
 @[default_target] lean_lib CryptoVectors
+
+@[default_target] lean_lib CryptoSha1

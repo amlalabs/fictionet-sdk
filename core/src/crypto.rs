@@ -8,7 +8,10 @@
 //! holds for every hash that computes its specification. The hash itself is a
 //! parameter: nothing here calls a hash library.
 
+mod sha1;
 pub mod tls13;
+
+pub use sha1::{Sha1, Sha1State};
 
 /// A hash function H fed in pieces (RFC 2104 section 2): `update` absorbs
 /// octets, and `finish` writes the digest of everything absorbed. The
