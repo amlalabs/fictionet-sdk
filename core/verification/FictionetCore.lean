@@ -38,13 +38,6 @@ axiom U64.Insts.CoreHashHash.hash
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
-/-- [core::f64::{f64}::from_bits]:
-    Source: '/rustc/library/core/src/num/f64.rs'
-    Name pattern: [core::f64::{f64}::from_bits]
-    Visibility: public -/
-@[rust_fun "core::f64::{f64}::from_bits"]
-axiom core.f64.F64.from_bits : Std.U64 → Result F64
-
 /-- [core::num::{u64}::wrapping_neg]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::wrapping_neg]
@@ -1315,11 +1308,335 @@ def domain_names.same_name
   then ok false
   else domain_names.same_name_loop LabelBytesInst left right 0#usize
 
+/-- [fictionet_core::domain_names::letter]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.letter (byte : Std.U8) : Result Bool := do
+  if byte < 65#u8
+  then ok false
+  else
+    if byte <= 90#u8
+    then ok true
+    else if byte < 97#u8
+         then ok false
+         else ok (byte <= 122#u8)
+
+/-- [fictionet_core::domain_names::digit]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.digit (byte : Std.U8) : Result Bool := do
+  if byte < 48#u8
+  then ok false
+  else ok (byte <= 57#u8)
+
+/-- [fictionet_core::domain_names::alnum]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.alnum (byte : Std.U8) : Result Bool := do
+  let b ← domain_names.letter byte
+  let b1 ← domain_names.digit byte
+  ok (b || b1)
+
+/-- [fictionet_core::domain_names::label_characters]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.label_characters_loop.body
+  (bytes : Slice Std.U8) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let byte ← Slice.index_usize bytes position
+    let b ← domain_names.alnum byte
+    if b || (byte = 45#u8)
+    then let position1 ← position + 1#usize
+         ok (cont position1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::label_characters]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.label_characters_loop
+  (bytes : Slice Std.U8) (position : Std.Usize) : Result Bool := do
+  loop
+    (fun position1 => domain_names.label_characters_loop.body bytes position1)
+    position
+
+/-- [fictionet_core::domain_names::label_characters]:
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.label_characters (bytes : Slice Std.U8) : Result Bool := do
+  domain_names.label_characters_loop bytes 0#usize
+
+/-- [fictionet_core::domain_names::host_label]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.host_label (label : Slice Std.U8) : Result Bool := do
+  let b ← domain_names.label_valid label
+  if b
+  then
+    let i ← Slice.index_usize label 0#usize
+    let b1 ← domain_names.alnum i
+    if b1
+    then
+      let i1 := Slice.len label
+      let i2 ← i1 - 1#usize
+      let i3 ← Slice.index_usize label i2
+      let b2 ← domain_names.alnum i3
+      if b2
+      then domain_names.label_characters label
+      else ok false
+    else ok false
+  else ok false
+
+/-- [fictionet_core::domain_names::preferred_label]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.preferred_label (label : Slice Std.U8) : Result Bool := do
+  let b ← domain_names.host_label label
+  if b
+  then let i ← Slice.index_usize label 0#usize
+       domain_names.letter i
+  else ok false
+
+/-- [fictionet_core::domain_names::boundary]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.boundary_loop.body
+  (bytes : Slice Std.U8) (separator : Std.U8) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let i1 ← Slice.index_usize bytes position
+    if i1 = separator
+    then ok (done position)
+    else let position1 ← position + 1#usize
+         ok (cont position1)
+  else ok (done position)
+
+/-- [fictionet_core::domain_names::boundary]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.boundary_loop
+  (bytes : Slice Std.U8) (separator : Std.U8) (position : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun position1 => domain_names.boundary_loop.body bytes separator
+      position1)
+    position
+
+/-- [fictionet_core::domain_names::boundary]:
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.boundary
+  (bytes : Slice Std.U8) (start : Std.Usize) (separator : Std.U8) :
+  Result Std.Usize
+  := do
+  domain_names.boundary_loop bytes separator start
+
+/-- [fictionet_core::domain_names::text_label]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.text_label
+  (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
+  (preferred : Bool) :
+  Result Bool
+  := do
+  if preferred
+  then
+    let s ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) bytes { start, «end» }
+    domain_names.preferred_label s
+  else
+    let s ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) bytes { start, «end» }
+    domain_names.host_label s
+
+/-- [fictionet_core::domain_names::text_name]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.text_name_loop.body
+  (bytes : Slice Std.U8) (preferred : Bool) (start : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let «end» ← domain_names.boundary bytes start 46#u8
+  let b ← domain_names.text_label bytes start «end» preferred
+  if b
+  then
+    let i := Slice.len bytes
+    if «end» = i
+    then ok (done true)
+    else let start1 ← «end» + 1#usize
+         ok (cont start1)
+  else ok (done false)
+
+/-- [fictionet_core::domain_names::text_name]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.text_name_loop
+  (bytes : Slice Std.U8) (preferred : Bool) (start : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun start1 => domain_names.text_name_loop.body bytes preferred start1)
+    start
+
+/-- [fictionet_core::domain_names::text_name]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.text_name
+  (bytes : Slice Std.U8) (preferred : Bool) : Result Bool := do
+  let i := Slice.len bytes
+  if i > 253#usize
+  then ok false
+  else domain_names.text_name_loop bytes preferred 0#usize
+
+/-- [fictionet_core::domain_names::host_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.host_name (bytes : Slice Std.U8) : Result Bool := do
+  domain_names.text_name bytes false
+
+/-- [fictionet_core::domain_names::preferred_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.preferred_name (bytes : Slice Std.U8) : Result Bool := do
+  let i := Slice.len bytes
+  if i != 1#usize
+  then domain_names.text_name bytes true
+  else
+    let i1 ← Slice.index_usize bytes 0#usize
+    if i1 = 32#u8
+    then ok true
+    else domain_names.text_name bytes true
+
+/-- [fictionet_core::domain_names::absolute_host_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.absolute_host_name (bytes : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty bytes
+  if b
+  then ok false
+  else
+    let i := Slice.len bytes
+    let last ← i - 1#usize
+    let i1 ← Slice.index_usize bytes last
+    if i1 = 46#u8
+    then
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
+          { «end» := last }
+      domain_names.host_name s
+    else domain_names.host_name bytes
+
+/-- [fictionet_core::domain_names::decimal_label]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.decimal_label_loop.body
+  (bytes : Slice Std.U8) (value : Std.U16) (position : Std.Usize) :
+  Result (ControlFlow (Std.U16 × Std.Usize) Bool)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let byte ← Slice.index_usize bytes position
+    let b ← domain_names.digit byte
+    if b
+    then
+      let i1 ← value * 10#u16
+      let i2 ← byte - 48#u8
+      let i3 ← lift (UScalar.cast .U16 i2)
+      let value1 ← i1 + i3
+      if value1 > 255#u16
+      then ok (done false)
+      else let position1 ← position + 1#usize
+           ok (cont (value1, position1))
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::decimal_label]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.decimal_label_loop
+  (bytes : Slice Std.U8) (value : Std.U16) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (value1, position1) => domain_names.decimal_label_loop.body bytes
+      value1 position1)
+    (value, position)
+
+/-- [fictionet_core::domain_names::decimal_label]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.decimal_label (bytes : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty bytes
+  if b
+  then ok false
+  else domain_names.decimal_label_loop bytes 0#u16 0#usize
+
+/-- [fictionet_core::domain_names::dotted_ipv4]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.dotted_ipv4_loop.body
+  (bytes : Slice Std.U8) (start : Std.Usize) (groups : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Bool)
+  := do
+  let «end» ← domain_names.boundary bytes start 46#u8
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) bytes { start, «end» }
+  let b ← domain_names.decimal_label s
+  if b
+  then
+    let i := Slice.len bytes
+    if «end» = i
+    then ok (done (groups = 3#usize))
+    else
+      if groups = 3#usize
+      then ok (done false)
+      else
+        let groups1 ← groups + 1#usize
+        let start1 ← «end» + 1#usize
+        ok (cont (start1, groups1))
+  else ok (done false)
+
+/-- [fictionet_core::domain_names::dotted_ipv4]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.dotted_ipv4_loop
+  (bytes : Slice Std.U8) (start : Std.Usize) (groups : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (start1, groups1) => domain_names.dotted_ipv4_loop.body bytes start1
+      groups1)
+    (start, groups)
+
+/-- [fictionet_core::domain_names::dotted_ipv4]:
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.dotted_ipv4 (bytes : Slice Std.U8) : Result Bool := do
+  domain_names.dotted_ipv4_loop bytes 0#usize 0#usize
+
+/-- [fictionet_core::domain_names::sni_host_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.sni_host_name (bytes : Slice Std.U8) : Result Bool := do
+  let b ← domain_names.host_name bytes
+  if b
+  then let b1 ← domain_names.dotted_ipv4 bytes
+       ok (¬ b1)
+  else ok false
+
 /-- Trait declaration: [fictionet_core::entropy::Generator]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 structure entropy.Generator (Self : Type _) where
   coremarkerCopyInst : core.marker.Copy Self
+  corecmpEqInst : core.cmp.Eq Self
   block : Self → Array Std.U8 32#usize → Std.U64 → Result (Array Std.U8
     64#usize)
 
@@ -1479,20 +1796,20 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
     let i3 ← «at» + 1#usize
     let i4 ← Array.index_usize seed i3
     let i5 ← lift (UScalar.cast .U32 i4)
-    let i6 ← i5 <<< 8#i32
-    let i7 ← lift (i2 ||| i6)
+    let i6 ← i5 * 256#u32
+    let i7 ← i2 + i6
     let i8 ← «at» + 2#usize
     let i9 ← Array.index_usize seed i8
     let i10 ← lift (UScalar.cast .U32 i9)
-    let i11 ← i10 <<< 16#i32
-    let i12 ← lift (i7 ||| i11)
+    let i11 ← i10 * 65536#u32
+    let i12 ← i7 + i11
     let i13 ← «at» + 3#usize
     let i14 ← Array.index_usize seed i13
     let i15 ← lift (UScalar.cast .U32 i14)
-    let i16 ← i15 <<< 24#i32
-    let i17 ← 4#usize + i
-    let i18 ← lift (i12 ||| i16)
-    let a ← Array.update init i17 i18
+    let i16 ← i15 * 16777216#u32
+    let i17 ← i12 + i16
+    let i18 ← 4#usize + i
+    let a ← Array.update init i18 i17
     let i19 ← i + 1#usize
     ok (cont (a, i19))
   else ok (done init)
@@ -1625,6 +1942,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
   entropy.ChaCha20 := {
   coremarkerCopyInst := entropy.ChaCha20.Insts.CoreMarkerCopy
+  corecmpEqInst := entropy.ChaCha20.Insts.CoreCmpEq
   block := entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 }
 
@@ -1659,6 +1977,18 @@ def entropy.StreamChaCha20.new
   entropy.Stream.with_generator
     entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () seed
 
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_block]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.next_block
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (entropy.Stream G)
+  := do
+  massert (self.counter < core.num.U64.MAX)
+  let i ← self.counter + 1#u64
+  let a ← GeneratorInst.block self.generator self.seed i
+  ok { self with counter := i, block := a, used := 0#usize }
+
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_byte]:
     Source: 'core/src/entropy.rs' -/
 def entropy.Stream.next_byte
@@ -1666,18 +1996,13 @@ def entropy.Stream.next_byte
   :
   Result (Std.U8 × (entropy.Stream G))
   := do
-  massert ((¬ (self.used >= 64#usize)) || (self.counter < core.num.U64.MAX))
-  let (i, a, i1) ←
+  let self1 ←
     if self.used >= 64#usize
-    then
-      do
-      let i2 ← self.counter + 1#u64
-      let a1 ← GeneratorInst.block self.generator self.seed i2
-      ok (i2, a1, 0#usize)
-    else ok (self.counter, self.block, self.used)
-  let byte ← Array.index_usize a i1
-  let i2 ← i1 + 1#usize
-  ok (byte, { self with counter := i, block := a, used := i2 })
+    then entropy.Stream.next_block GeneratorInst self
+    else ok self
+  let byte ← Array.index_usize self1.block self1.used
+  let i ← self1.used + 1#usize
+  ok (byte, { self1 with used := i })
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop body 0:
     Source: 'core/src/entropy.rs'
@@ -1685,17 +2010,36 @@ def entropy.Stream.next_byte
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (out : Slice Std.U8) (done1 : Std.Usize) :
   Result (ControlFlow ((entropy.Stream G) × (Slice Std.U8) × Std.Usize)
     ((entropy.Stream G) × (Slice Std.U8)))
   := do
-  let i1 := Slice.len out
-  if i < i1
+  let i := Slice.len out
+  if done1 < i
   then
-    let (i2, self1) ← entropy.Stream.next_byte GeneratorInst self
-    let s ← Slice.update out i i2
-    let i3 ← i + 1#usize
-    ok (cont (self1, s, i3))
+    let self1 ←
+      if self.used >= 64#usize
+      then entropy.Stream.next_block GeneratorInst self
+      else ok self
+    let i1 := Slice.len out
+    let wanted ← i1 - done1
+    let left ← 64#usize - self1.used
+    let count ← if wanted < left
+                  then ok wanted
+                  else ok left
+    let i2 ← done1 + count
+    let (s, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+        { start := done1, «end» := i2 }
+    let i3 ← self1.used + count
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self1.block
+        { start := self1.used, «end» := i3 }
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    let out1 := index_mut_back s2
+    ok (cont ({ self1 with used := i3 }, out1, i2))
   else ok (done (self, out))
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop 0:
@@ -1704,13 +2048,13 @@ def entropy.Stream.fill_loop.body
 @[rust_loop]
 def entropy.Stream.fill_loop
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (out : Slice Std.U8) (done1 : Std.Usize) :
   Result ((entropy.Stream G) × (Slice Std.U8))
   := do
   loop
-    (fun (self1, out1, i1) => entropy.Stream.fill_loop.body GeneratorInst self1
-      out1 i1)
-    (self, out, i)
+    (fun (self1, out1, done2) => entropy.Stream.fill_loop.body GeneratorInst
+      self1 out1 done2)
+    (self, out, done1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]:
     Source: 'core/src/entropy.rs'
@@ -1779,18 +2123,17 @@ def entropy.unit_bits (word : Std.U64) : Result Std.U64 := do
     let i3 ← exponent <<< 52#i32
     ok (i3 ||| fraction)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_f64]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_f64_bits]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.random_f64
+def entropy.Stream.random_f64_bits
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   :
-  Result (F64 × (entropy.Stream G))
+  Result (Std.U64 × (entropy.Stream G))
   := do
   let (i, self1) ← entropy.Stream.random_u64 GeneratorInst self
   let i1 ← entropy.unit_bits i
-  let fl ← core.f64.F64.from_bits i1
-  ok (fl, self1)
+  ok (i1, self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop body 0:
     Source: 'core/src/entropy.rs'
@@ -1888,48 +2231,61 @@ def entropy.Stream.Insts.CoreCloneClone {G : Type _} (GeneratorInst :
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (other : entropy.Stream G) (i : Std.Usize) :
+  {G : Type _} (GeneratorInst : entropy.Generator G) (t : G)
+  (a : Array Std.U8 32#usize) (i : Std.U64) (a1 : Array Std.U8 64#usize)
+  (i1 : Std.Usize) (t1 : G) (a2 : Array Std.U8 32#usize) (i2 : Std.U64)
+  (a3 : Array Std.U8 64#usize) (i3 : Std.Usize) (i4 : Std.Usize) :
   Result (ControlFlow Std.Usize Bool)
   := do
-  if i < 32#usize
+  if i4 < 32#usize
   then
-    let i1 ← Array.index_usize self.seed i
-    let i2 ← Array.index_usize other.seed i
-    if i1 != i2
+    let i5 ← Array.index_usize a i4
+    let i6 ← Array.index_usize a2 i4
+    if i5 != i6
     then ok (done false)
-    else let i3 ← i + 1#usize
-         ok (cont i3)
+    else let i7 ← i4 + 1#usize
+         ok (cont i7)
   else
-    let i1 ← entropy.Stream.position GeneratorInst self
-    let i2 ← entropy.Stream.position GeneratorInst other
-    ok (done (i1 = i2))
+    let i5 ←
+      entropy.Stream.position GeneratorInst
+        { generator := t, seed := a, counter := i, block := a1, used := i1 }
+    let i6 ←
+      entropy.Stream.position GeneratorInst
+        { generator := t1, seed := a2, counter := i2, block := a3, used := i3 }
+    ok (done (i5 = i6))
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (other : entropy.Stream G) (i : Std.Usize) :
+  {G : Type _} (GeneratorInst : entropy.Generator G) (t : G)
+  (a : Array Std.U8 32#usize) (i : Std.U64) (a1 : Array Std.U8 64#usize)
+  (i1 : Std.Usize) (t1 : G) (a2 : Array Std.U8 32#usize) (i2 : Std.U64)
+  (a3 : Array Std.U8 64#usize) (i3 : Std.Usize) (i4 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun i1 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
-      GeneratorInst self other i1)
-    i
+    (fun i5 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+      GeneratorInst t a i a1 i1 t1 a2 i2 a3 i3 i5)
+    i4
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-@[reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (other : entropy.Stream G) :
   Result Bool
   := do
-  entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst self other
-    0#usize
+  let same_generator ←
+    GeneratorInst.corecmpEqInst.partialEqInst.eq self.generator other.generator
+  if same_generator
+  then
+    entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst
+      self.generator self.seed self.counter self.block self.used
+      other.generator other.seed other.counter other.block other.used 0#usize
+  else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/
