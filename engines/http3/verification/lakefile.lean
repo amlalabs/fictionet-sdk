@@ -17,4 +17,7 @@ package httpThreeSpec where
 @[default_target] lean_lib Http3EngineMessages where
   roots := #[`Http3EngineSpec.MessageSending]
 @[default_target] lean_lib Http3EngineSections where
-  roots := #[`Http3EngineSpec.SectionSize, `Http3EngineSpec.FieldDecode, `Http3EngineSpec.SectionPrefix]
+  roots := #[`Http3EngineSpec.SectionSize, `Http3EngineSpec.FieldDecode, `Http3EngineSpec.SectionPrefix, `Http3EngineSpec.Sections]
+
+@[default_target] lean_lib Http3EngineProgress where
+  roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable]
