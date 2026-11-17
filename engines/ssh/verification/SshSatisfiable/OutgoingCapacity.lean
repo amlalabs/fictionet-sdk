@@ -220,10 +220,17 @@ theorem connectionMessage_le (c : Config) (s : State) (m : Message) :
     | exact receiveOpenFailure_le _ _ _
     | exact disconnect_le _ _
 
+private theorem authResult_count (c : Config) (s : State) (method : Bytes) (ok : Bool) :
+    pendingGlobalReplies (authResult c s method ok) = pendingGlobalReplies s := by
+  unfold authResult
+  split <;> dsimp only <;> split <;>
+    simp [authReply, pendingGlobalReplies, globalRequests, List.filterMap_append]
+
 theorem authenticate_le (c : Config) (s : State) (u service : Bytes) (method : AuthMethod) :
     pendingGlobalReplies (authenticate c s u service method) ≤ pendingGlobalReplies s := by
-  simp only [authenticate, authResult, authReply]
-  repeat' (split <;> try dsimp only)
+  simp only [authenticate]
+  repeat' split
+  all_goals simp only [authResult_count, authReply]
   all_goals simp [pendingGlobalReplies, globalRequests, List.filterMap_append]
 
 theorem process_le (c : Config) (s : State) :

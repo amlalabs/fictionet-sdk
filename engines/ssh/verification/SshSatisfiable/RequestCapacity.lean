@@ -127,10 +127,16 @@ private theorem receive_requests (c : Config) (s : State) (p : Received) :
       split <;> rfl
     · simp [SshSpec.receive, hx, skip]
 
+private theorem authResult_requests (c : Config) (s : State) (method : Bytes) (ok : Bool) :
+    (authResult c s method ok).requestsIn = s.requestsIn := by
+  unfold authResult
+  split <;> dsimp only <;> split <;> rfl
+
 private theorem authenticate_requests (c : Config) (s : State) (u service : Bytes) (m : AuthMethod) :
     (authenticate c s u service m).requestsIn = s.requestsIn := by
-  simp only [authenticate, authResult, authReply]
-  repeat' (split <;> try dsimp only)
+  simp only [authenticate]
+  repeat' split
+  all_goals simp only [authResult_requests, authReply]
 
 private theorem closeChannel_bound (c : Config) (s : State) (ch : Channel)
     (bounded : Bounded c s) : Bounded c (closeChannel s ch) := by
