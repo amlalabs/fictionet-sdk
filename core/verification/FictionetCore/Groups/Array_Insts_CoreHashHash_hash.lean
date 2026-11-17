@@ -21,6 +21,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
+
 /-- [core::array::{impl core::hash::Hash for [T; N]}::hash]:
     Source: '/rustc/library/core/src/array/mod.rs'
     Name pattern: [core::array::{core::hash::Hash<[@T; @N]>}::hash]

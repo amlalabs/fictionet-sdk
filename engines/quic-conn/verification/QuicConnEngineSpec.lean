@@ -8,13 +8,13 @@ Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
 
 Names below are in this module's `QuicSpec` namespace unless marked
 "protocol" (`QuicSpec` in protocols/quic/verification/spec/QuicProtoSpec.lean)
-or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/Spec.lean); "engine tls" names are in engines/tls/verification/Spec.lean.
+or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/TlsProtoSpec.lean); "engine tls" names are in engines/tls/verification/TlsEngineSpec.lean.
 TLS obligations are `TlsContract` and `TicketExecution`; the security of cryptographic sources is
 assumed, not proved.
 
 | RFC section | Mandatory obligation | Definition |
 | --- | --- | --- |
-| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | `Step.issue`; endpoint `QuicEndpointSpec.Crypto.idsUncorrelated` |
+| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | Never twice: `Step.issue` (`unique`). Uncorrelated: assumed external contract on the ID supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.connectionId`, whose contract is assumed there too |
 | 9000 5.1.1 | Increment issued sequence; retain routing until retirement; respect peer active limit | `Step.issue`, `AcceptsDestination`, `SendFrame` |
 | 9000 5.1.1 | Excess active peer IDs closes with CONNECTION_ID_LIMIT_ERROR | `FrameFail.idLimit`, `FrameStep.newConnectionId` |
 | 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations | `addPeerId`, `UsableDestination`, `QueueDuty` |
@@ -30,7 +30,7 @@ assumed, not proved.
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
 | 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush` |
 | 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `ProbeDuty`, `Step.probe`, `Step.flush` |
-| 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | `SendFrame`, `ExpansionBlocked`, `Step.flush` |
+| 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | Padding: `ExpansionBlocked`, `Step.flush`; challenge data never used before on any address: `SendFrame`. Unpredictable: assumed external contract on the data the sender chooses, not stated in Lean; entropy spec `pathChallengeData` (core/verification/entropy-spec/EntropySpec.lean) states the draw |
 | 9000 8.2.1 | Do not discard a valid PATH_CHALLENGE or PATH_RESPONSE because its datagram is small | `SmallInitial`, `MayDiscard`, `Step.receive` |
 | 9000 8.2.2 | Prompt single response with identical challenge bytes on the incoming path | `FrameStep.pathChallenge`, `SendFrame`, `sendFrameState`, `PathResponseDuty`, `PromptDuty` |
 | 9000 8.2.2 | Pad responses to twelve hundred bytes only within amplification allowance | `Step.flush`, `ExpansionBlocked` |
@@ -52,7 +52,7 @@ assumed, not proved.
 | 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason | `CloseFrame`, `Step.send` |
 | 9000 10.3, 11, 11.1 | Stateful fatal errors use close frames, not reset; queued closes actually transmit when possible | `Step.close`, `Step.badPacket`, `CloseDuty` |
 | 9000 10.3.1 | Only compare used, unretired tokens; a match enters draining and stops output | `ResetMatches`, `Step.reset` |
-| 9000 10.3.2 | Tokens unguessable and unique per issued ID | `Local.resetTokenSource`, `Step.issue` |
+| 9000 10.3.2 | Tokens unguessable and unique per issued ID | Unique: `Step.issue` (`uniqueToken`). Unguessable: assumed external contract on the token supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.resetToken`, whose contract is assumed there too |
 | 9000 12.2 | Individually process coalesced packets; continue after authentication failure; one destination ID in each outgoing datagram | `Step.forged`, `Step.receive`, `Step.send`, `BoundaryContract.flush`, `BoundaryContract.flushed` |
 | 9000 12.3 | Start number spaces independently; strictly increase without reuse; exhaust silently | `initial`, `Reserve`, `recordSend`, `Step.exhaust` |
 | 9000 12.3 | Suppress duplicates only after authentication; never process an uncertain duplicate | `Fresh`, `Step.duplicate`, `Step.receive` |
@@ -97,7 +97,7 @@ assumed, not proved.
 | 9001 6.4 | Packet numbers increase with same or newer keys; old keys on higher numbers close with KEY_UPDATE_ERROR | `recordSend`, `OldKeysAfterNew`, `PacketError.oldKeys` |
 | 9001 5.3, 6.6 | Only cipher suites with header protection (never TLS_AES_128_CCM_8_SHA256); count sends per key; update before confidentiality exhaustion; stop if update impossible | `Aead`, `recordSend`, `KeysSpent`, `Unusable`, `Step.keysExhausted` |
 | 9001 6.6 | Count authentication failures over connection; close immediately on integrity excess | `recordFailure`, `AuthenticationLimit`, `Step.integrityLimit` |
-| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated; complete only with TLS 1.3 or later | `TlsSendOk`, `TlsContract.sends`, `TlsNegotiates`, `ServerHelloAt`, `TlsContract.oldVersion`, `EndsNow`, `TlsContract.completeVersion` |
+| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated; complete only with TLS 1.3 or later | `TlsSendOk`, `OlderTls`, `TlsContract.sends`, `TlsNegotiates`, `ServerHelloAt`, `TlsContract.oldVersion`, `EndsNow`, `TlsContract.completeVersion` |
 | 9001 4.4 | Client authenticates the server; no post-handshake CertificateRequest; client rejects it as PROTOCOL_VIOLATION | `TlsContract.serverAuthenticated` (validation: engine tls `certificateChecks`, `cvChecks`), `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9001 4.6.1 | NEW_SESSION_TICKET early-data limit is the full four-byte unsigned maximum; reject other values as PROTOCOL_VIOLATION | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9001 8.1 | Negotiate compatible ALPN or close with no_application_protocol at either role | `Step.noProtocol`, `Step.completeClient`, `Step.completeServer`, `LocalValid` |
@@ -1453,8 +1453,9 @@ CONNECTION_CLOSE and PADDING (section 14.1 padding for Initial datagrams).
 `address` is where the datagram goes: a PATH_RESPONSE "MUST be sent on the
 network path where the PATH_CHALLENGE frame was received" (section 8.2.2), and
 a PATH_CHALLENGE goes to an address under validation with data never used
-before ("MUST use unpredictable data in every PATH_CHALLENGE frame", section
-8.2.1). -/
+before. That the data is unpredictable ("MUST use unpredictable data in every
+PATH_CHALLENGE frame", section 8.2.1) is an assumed contract on where the
+sender takes it from, not stated here. -/
 def SendFrame (s : Machine) (space : Space) (address : Address) (frame : Frame) : Prop :=
   FrameAllowed s.role space frame ∧
   (Retiring s.phase → frame = .padding ∨ CloseFrame space s.closeError s.closeReason frame) ∧
@@ -3677,7 +3678,7 @@ gives the connection the bytes to send at each encryption level
 (`Event.write`), and the connection gives TLS the CRYPTO bytes it received, in
 stream order (`Effect.crypto`). Each of these byte streams is a sequence of
 TLS handshake messages (RFC 8446 sections 4 and 5.1). The TLS protocol spec
-(protocols/tls/verification/spec/Spec.lean) splits a stream into messages
+(protocols/tls/verification/spec/TlsProtoSpec.lean) splits a stream into messages
 (`Tls.StreamSplits`) and gives each message its meaning through its grammars.
 The rules below are stated on the run's own streams, at the steps that carry
 them. -/
@@ -3718,13 +3719,22 @@ def TlsDelivered (run : Run) (space : Space) (n k : Nat) (m : Tls.Handshake) : P
   TlsMessageAt (TlsReceived run space (n + 1)) k m ∧
     ∀ m', ¬ TlsMessageAt (TlsReceived run space n) k m'
 
+/-- RFC 9001 section 4.2: the versions older than TLS 1.3, which a client
+must not offer. They are TLS 1.0 (0x0301) to TLS 1.2 (0x0303), RFC 8446
+Appendix D, and SSL 3.0 (0x0300), which RFC 7568 section 3 forbids offering:
+"SSLv3 MUST NOT be used". -/
+def OlderTls (v : UInt16) : Prop := Tls.Version.ssl30 ≤ v ∧ v < Tls.Version.tls13
+
 /-- What TLS may send over QUIC at encryption level `space`. Handshake
 messages after the handshake travel at the 1-RTT level (RFC 9001 sections
 4.1.3 and 4.1.4), so a CertificateRequest there is a post-handshake one.
 RFC 9001 4.2: "Clients MUST NOT offer TLS versions older than 1.3". A
 ClientHello offers TLS 1.3 or later only through supported_versions (RFC 8446
 section 4.2.1); without that extension it offers its legacy_version, TLS 1.2
-or older.
+or older. Within supported_versions, only the older versions are forbidden
+(`OlderTls`). Values that name no TLS version, such as the RFC 8701 GREASE
+value 0x0a0a, stay allowed, since RFC 8446 section 4.2.1 has servers ignore
+unknown versions.
 4.4: "servers MUST NOT send post-handshake TLS CertificateRequest messages".
 4.6.1: "Servers MUST NOT send the early_data extension with a
 max_early_data_size field set to any value other than 0xffffffff".
@@ -3737,7 +3747,7 @@ def TlsSendOk (role : Role) (space : Space) (m : Tls.Handshake) : Prop :=
   (role = .client → m.msgType = Tls.HsType.clientHello →
     ∀ ch, Tls.clientHelloG.Parses m.body ch →
       (∃ versions, Tls.ExtIs ch.exts Tls.ExtType.supportedVersions Tls.supportedVersionsCH versions ∧
-        ∀ v ∈ versions, Tls.Version.tls13 ≤ v) ∧
+        ∀ v ∈ versions, ¬ OlderTls v) ∧
       ch.legacySessionId = []) ∧
   (role = .server → space = .application → m.msgType ≠ Tls.HsType.certificateRequest) ∧
   (role = .server → m.msgType = Tls.HsType.newSessionTicket →
@@ -3816,7 +3826,7 @@ structure TlsContract (run : Run) : Prop where
   server's Certificate with a certificate and its CertificateVerify, or after a
   ServerHello that accepts a pre-shared key (RFC 8446 section 2.2). TLS
   validates them: engine tls `certificateChecks` and `cvChecks`
-  (engines/tls/verification/Spec.lean). -/
+  (engines/tls/verification/TlsEngineSpec.lean). -/
   serverAuthenticated : (run.state 0).role = .client → ∀ n, Effect.established ∈ run.output n →
     (∃ j k m cert, j < n ∧ TlsDelivered run .handshake j k m ∧
         m.msgType = Tls.HsType.certificate ∧ Tls.certificateG.Parses m.body cert ∧
@@ -5059,6 +5069,14 @@ example : ¬ TlsSendOk .client .initial (helloMessage (helloWith [] [])) := by
   intro ok
   obtain ⟨⟨_, found, _⟩, _⟩ := ok.1 rfl rfl _ ⟨by simp only [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, helloWith]; decide, rfl⟩
   simp [helloWith, Tls.ClientHello.exts, Tls.ExtIs, Tls.findExt] at found
+
+/-- RFC 9001 section 4.2 with RFC 8701 section 2: a supported_versions list
+of GREASE 0x0a0a and TLS 1.3 offers no older version, while TLS 1.0 to 1.2
+and SSL 3.0 are older ones. -/
+example : (∀ v ∈ [(0x0a0a : UInt16), Tls.Version.tls13], ¬ OlderTls v) ∧
+    OlderTls Tls.Version.ssl30 ∧ OlderTls Tls.Version.tls10 ∧
+    OlderTls Tls.Version.tls12 := by
+  simp [OlderTls, Tls.Version.ssl30, Tls.Version.tls10, Tls.Version.tls12, Tls.Version.tls13]
 
 /-- RFC 8446 sections 4.1.3 and 4.2.1: a ServerHello without
 supported_versions negotiates its legacy_version, here TLS 1.2, which RFC 9001
