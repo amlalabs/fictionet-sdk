@@ -364,6 +364,16 @@ fn mac(
     log: &Path,
     lease: Option<&File>,
 ) -> Result<Option<i32>> {
+    let legacy = store
+        .repository
+        .parent()
+        .expect("repository parent")
+        .join(".fictionet-comp-work/mac-build/mac-verify.lock");
+    let _legacy = if legacy.exists() {
+        Some(lock(&legacy, false)?)
+    } else {
+        None
+    };
     let home = Command::new("ssh")
         .args([
             "-oBatchMode=yes",
@@ -537,12 +547,12 @@ fn disk(root: &Path) -> Result<Disk> {
 
 impl Disk {
     fn available(&self) -> bool {
-        self.free >= 17 * 1024 * 1024 && self.used < 24 * 1024 * 1024
+        self.free >= 17 * 1024 * 1024 && self.used < 150 * 1024 * 1024
     }
 }
 
 fn compact(root: &Path) -> Result<()> {
-    if disk(root)?.used < 22 * 1024 * 1024 {
+    if disk(root)?.used < 150 * 1024 * 1024 {
         return Ok(());
     }
     let workspace = root.join("workspace");
@@ -665,6 +675,31 @@ fn stop_tree(pid: u32) -> Result<()> {
 mod tests {
     use super::super::tests::{Fake, Fixture, commit, state};
     use super::*;
+
+    #[test]
+    fn mac_disk_reserves_allow_the_existing_warm_toolchain() {
+        assert!(
+            Disk {
+                free: 200 * 1024 * 1024,
+                used: 33 * 1024 * 1024,
+            }
+            .available()
+        );
+        assert!(
+            !Disk {
+                free: 16 * 1024 * 1024,
+                used: 33 * 1024 * 1024,
+            }
+            .available()
+        );
+        assert!(
+            !Disk {
+                free: 200 * 1024 * 1024,
+                used: 150 * 1024 * 1024,
+            }
+            .available()
+        );
+    }
 
     #[test]
     fn a_durable_receipt_prevents_a_restarted_worker_from_verifying_twice() -> Result<()> {
