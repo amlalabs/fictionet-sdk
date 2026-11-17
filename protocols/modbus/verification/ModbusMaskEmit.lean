@@ -1,9 +1,5 @@
-module
-
-import all ModbusMaskWrite
-public import ModbusMaskSpec
-
-@[expose] public section
+import ModbusMaskWrite
+import ModbusMaskSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
@@ -36,15 +32,16 @@ theorem encode_mask_write_spec (v : modbus.MaskWrite) :
   obtain ⟨head, hh, hw⟩ := u8_emitter 22#u8 (Array.to_slice (Std.Array.empty U8))
   have hh' : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
       22#u8 (Array.to_slice (Std.Array.empty U8)) = ok (.Ok head) := hh
-  rw [hh', bind_ok]
+  simp only [hh', bind_ok]
   obtain ⟨body, hb, bw⟩ := ModbusMaskWrite.layout_emitter v (Array.to_slice (Std.Array.empty U8))
-  have hb' : (ML).emitter v (Array.to_slice (Std.Array.empty U8)) = ok (.Ok body) := hb
-  rw [hb', bind_ok]
+  have hb' : modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.emitter
+      v (Array.to_slice (Std.Array.empty U8)) = ok (.Ok body) := hb
+  simp only [hb', bind_ok]
   obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head body = ok e := ⟨_, seq_new head body⟩
-  rw [he]
+  rw [he, bind_ok]
   refine ⟨e, rfl, ?_⟩
   have hs := seq_writes _ _ hw bw e he
-  simpa only [emitter, request, ModbusMaskSpec.request, Modbus.encodeRequest,
+  simpa only [emitter, request, ModbusMaskSpec.canonical,
     show beBytes 1 (22#u8).val = [byte 22] by decide, List.singleton_append,
     List.append_assoc] using hs
 
