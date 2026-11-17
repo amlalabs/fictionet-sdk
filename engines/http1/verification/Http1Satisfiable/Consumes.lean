@@ -165,15 +165,9 @@ theorem finishSending_calm (s : State) (w : Sending) (tr : List Field) :
 
 theorem sendContent_calm (s : State) (w : Sending) (data : Bytes) :
     Calm s (sendContent s w data) := by
-  have hnext : Same s (emit (active { (if s.server then s else update s w.exchange.number (fun e =>
-      { e with request := { e.request with content := e.request.content ++ data } })) with
+  have hnext : Same s (emit (active { s with
       write := .body { w with count := w.count + data.length, waiting := none } }) [.data data]) := by
-    split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
-    · have := same_update s w.exchange.number (fun e =>
-        { e with request := { e.request with content := e.request.content ++ data } })
-        (fun _ => ⟨rfl, rfl⟩)
-      exact ⟨this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2.1, this.2.2.2.2.2⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
   unfold sendContent
   dsimp only
   split

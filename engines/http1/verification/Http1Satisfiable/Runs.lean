@@ -144,7 +144,7 @@ theorem move_requestHead {cfg : Config} {facts : ApplicationFacts} {s t : State}
 /-- The state after content is received in a body (`Move.receiveData`). -/
 def dataState (s : State) (rd : Receiving) (data : Bytes) : State :=
   emit (active { (update s rd.exchange.number (fun e =>
-    { e with continueDue := false, request := { e.request with content := e.request.content ++ data } }))
+    { e with continueDue := false }))
     with read := .body { rd with count := rd.count + data.length } })
     [] (if rd.discardContent then [] else [.content rd.exchange.number data])
 

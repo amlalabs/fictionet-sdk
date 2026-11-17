@@ -345,8 +345,9 @@ inductive Work where
   | waiting | running | finished
   deriving DecidableEq, Repr
 
-/-- RFC 9112 9.2, 9.3, RFC 9110 10.1.1: the request is retained until a
-final response starts; completed content is retained for recovery. -/
+/-- RFC 9112 9.2, 9.3, RFC 9110 10.1.1: retain the request head until a
+final response starts. Content passes through the output queues; replayable
+content belongs to the owner's source, not to connection history. -/
 structure Exchange where
   number : Nat
   request : Request
@@ -839,8 +840,8 @@ def beginRequest (cfg : Config) (s : State) (r : Request) (kind : BodyKind)
     write := if emptyBody kind then .ready else .body w }) [.writeRequest r kind]
 
 /-- RFC 9110 9.2.2: a replay uses the same operation. The owner retains a
-replayable original content source; request.content in recovery is only the
-prefix sent on the failed connection, not permission to truncate the replay. -/
+replayable original content source; recovery retains its head, not a copy of
+content already passed to the transport. -/
 def ReplayHead (previous : Exchange) (r : Request) : Prop :=
   r.method = previous.request.method ∧ r.target = previous.request.target ∧
   r.headers = previous.request.headers ∧ r.codings = previous.request.codings ∧
@@ -863,9 +864,7 @@ without needing an additional application finish command. In particular,
 closure cannot wait for such a command after the response is complete. -/
 def sendContent (s : State) (w : Sending) (data : Bytes) : State :=
   let count := w.count + data.length
-  let next := emit (active {
-    (if s.server then s else update s w.exchange.number (fun e =>
-      { e with request := { e.request with content := e.request.content ++ data } })) with
+  let next := emit (active { s with
     write := .body { w with count, waiting := none } }) [.data data]
   match w.kind with
   | .length n => if count = n then finishSending next { w with count } [] else next
@@ -981,7 +980,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.read = .body rd → CanTakeData rd.kind rd.count data.length →
       Move cfg facts s (.content data)
         (emit (active { (update s rd.exchange.number (fun e =>
-          { e with continueDue := false, request := { e.request with content := e.request.content ++ data } }))
+          { e with continueDue := false }))
           with read := .body { rd with count := rd.count + data.length } })
           [] (if rd.discardContent then [] else [.content rd.exchange.number data]))
   | receiveEnd (s : State) (rd : Receiving) (trailers : List Field) :

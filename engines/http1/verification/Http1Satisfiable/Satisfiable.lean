@@ -4,7 +4,7 @@ import Http1Satisfiable.CodecCounterexample
 import Http1Satisfiable.Retained
 
 /-!
-# HTTP/1 engine witnesses and finite-state obstructions
+# HTTP/1 engine obligations and streaming runs
 
 `http1_satisfiable`: one engine, `satEngine`, meets every field of
 `Interface.Obligations` (`start`, `step`, `writes`, `accepts`, `consumes`) for
@@ -23,10 +23,11 @@ calls preserve the configured descriptor bounds;
 the model accepts the first head and blocks a full pipeline. Descriptor
 bounds do not establish the remaining retained-byte bound.
 
-`http1_no_finite_server_model`: no finite state cover can satisfy the current
-joint codec/engine contract, even from one fixed server construction with no
-recovery. One chunked request and immediate application drains force
-unbounded retained content. The proof does not rely on codec nonexistence.
+`http1_streaming_nonvacuous`: every finite chunked prefix can be accepted with
+immediate application drains and no content retained in pending requests.
+The old append-on-receive transition is rejected by every conforming engine
+in `engine_rejects_legacy_retention`. Neither result supplies the remaining
+codec witness or a bound on all other retained state.
 -/
 
 namespace HttpSpec.Interface
@@ -91,18 +92,17 @@ theorem http1_nonvacuous :
   exact ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, runA_delivered, ⟨f1, f2, f3, f4, f5⟩, ⟨c1, c2, c3, c4⟩,
     ⟨b1, b2, b3, b4, b5, b6⟩, ⟨d1, d2⟩⟩
 
-theorem http1_no_finite_server_model {ε : Type}
+theorem http1_streaming_nonvacuous {ε : Type}
     (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
-    (enc : Http1Spec.Interface.Encoder ε) :
-    ¬ ∃ (σ : Type) (impl : Engine σ ε),
-      Http1Spec.Interface.CodecObligations dec dcfg true enc ∧
-      Obligations cfg facts sf dcfg dec enc impl ∧
-      ∃ states : List σ, ∀ st, ServerCalls impl st → st ∈ states := by
-  rintro ⟨_, impl, _, h, states, hc⟩
-  exact no_finite_engine_state_cover cfg facts sf dcfg dec enc impl states ⟨h, hc⟩
+    (enc : Http1Spec.Interface.Encoder ε) (n : Nat) :
+    ∃ st, ServerCalls (satEngine cfg facts sf enc) st ∧
+      retainedRequestContent st.1 = 0 ∧ st.1.user = [] ∧ st.1.pending.length = 1 ∧
+      ∃ rd, st.1.read = .body rd ∧ rd.count = n :=
+  streaming_request_releases_content cfg facts sf dcfg dec enc
+    (satEngine cfg facts sf enc) (satEngine_obligations cfg facts sf dcfg dec enc) n
 
-#print axioms http1_no_finite_server_model
+#print axioms http1_streaming_nonvacuous
 #print axioms http1_satisfiable
 #print axioms http1_nonvacuous
 

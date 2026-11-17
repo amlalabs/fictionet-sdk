@@ -1,9 +1,9 @@
 import Http1Satisfiable.Capacity
 import Http1Satisfiable.RunBC
 
-/-! RFC 9112 sections 6.3, 7.1 and 9.5: draining application events does
-not release the request content retained by the reference state. Descriptor
-admission alone therefore cannot establish finite retained-byte capacity. -/
+/-! RFC 9112 sections 6.3, 7.1 and 9.5: content is streamed to the application,
+not copied permanently into pending exchanges. Preserve the former retaining
+states and prove the repaired contract rejects their content transition. -/
 
 namespace HttpSpec.Interface
 
@@ -63,7 +63,7 @@ private def entry : Exchange := exchange (initial true) chunkedRequest (.chunked
 private def receiving (n : Nat) : Receiving := ⟨entry, .chunked [], n, false, none, false⟩
 private def bodyState (n : Nat) : State :=
   { first with
-    pending := [{ entry with request := { chunkedRequest with content := List.replicate n 97 } }]
+    pending := [entry]
     read := .body (receiving n)
     user := [] }
 
@@ -74,11 +74,9 @@ private theorem persists_chunked : Persists chunkedRequest.version chunkedReques
 private theorem body_data (n : Nat) :
     dataState (bodyState n) (receiving n) [97] =
       { bodyState (n + 1) with user := [.content 0 [97]] } := by
-  have hr : List.replicate n (97 : UInt8) ++ [97] = List.replicate (n + 1) 97 := by
-    simpa only [List.replicate_one] using (List.replicate_add n 1 (97 : UInt8)).symm
   have h100 : expects100 chunkedRequest = false := by decide
   simp [dataState, bodyState, receiving, entry, update, emit, active, first,
-    receiveRequest, exchange, initial, hr, h100]
+    receiveRequest, exchange, initial, h100]
 
 private theorem fits (cfg : Config) (n : Nat) : QueueFits cfg (bodyState n) := by
   change 1 ≤ cfg.queues.pending ∧ 0 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport
@@ -139,16 +137,17 @@ events that have already been drained. -/
 def retainedRequestContent (s : State) : Nat :=
   (s.pending.map (fun e => e.request.content.length)).sum
 
-/-- Every engine satisfying the descriptor-only contract is forced to retain
-arbitrarily many content bytes even with one pending request and immediate
-application drains. The bound ranges over actual accepted engine calls. -/
-theorem retained_request_bytes_no_capacity
+/-- Every conforming engine accepts arbitrarily long chunked prefixes while
+application drains release their content. This is over actual accepted calls,
+with fixed configuration and no growing application input or recovery. -/
+theorem streaming_request_releases_content
     {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
-    (enc : Http1Spec.Interface.Encoder ε) (impl : Engine σ ε) (bound : Nat) :
-    ¬ (Obligations cfg facts sf dcfg dec enc impl ∧
-      ∀ st, ServerCalls impl st → retainedRequestContent (impl.view st) ≤ bound) := by
-  rintro ⟨h, hb⟩
+    (enc : Http1Spec.Interface.Encoder ε) (impl : Engine σ ε)
+    (h : Obligations cfg facts sf dcfg dec enc impl) (n : Nat) :
+    ∃ st, ServerCalls impl st ∧ retainedRequestContent (impl.view st) = 0 ∧
+      (impl.view st).user = [] ∧ (impl.view st).pending.length = 1 ∧
+      ∃ rd, (impl.view st).read = .body rd ∧ rd.count = n := by
   have head : ∃ st, ServerCalls impl st ∧ impl.view st = first := by
     have hc := ServerCalls.start (impl := impl)
     have hv := (h.start true none).1
@@ -204,22 +203,88 @@ theorem retained_request_bytes_no_capacity
         (fits cfg (n + 1)) (by rw [hmid])
       intro o u hu
       exact (transition_drainUser (hmid ▸ hu)).2
+  obtain ⟨st, hc, hv⟩ := reaches n
+  refine ⟨st, hc, ?_, ?_, ?_, receiving n, ?_, rfl⟩ <;> rw [hv] <;> rfl
+
+private def retainingState (n : Nat) : State :=
+  { bodyState n with pending :=
+    [{ entry with request := { chunkedRequest with content := List.replicate n 97 } }] }
+
+/-- The former body transition, kept only to state its capacity conflict. -/
+private def retainingDataState (s : State) (rd : Receiving) (data : Bytes) : State :=
+  emit (active { (update s rd.exchange.number (fun e =>
+    { e with continueDue := false, request := { e.request with content := e.request.content ++ data } }))
+    with read := .body { rd with count := rd.count + data.length } })
+    [] (if rd.discardContent then [] else [.content rd.exchange.number data])
+
+/-- The consequences of the old contract used by the universal obstruction:
+the first legal head is taken, allowed content with descriptor room is taken
+and appended to history, and draining removes only the application event.
+These demands concern actual engine calls, not a chosen reference run. -/
+structure PermanentRetention {σ ε : Type} (cfg : Config) (impl : Engine σ ε) : Prop where
+  start : impl.view (impl.start true none) = initial true
+  head : ∀ st, ServerCalls impl st → impl.view st = initial true →
+    ∃ st', impl.take st (.requestHead chunkedRequest (.chunked [])) = some (st', .silent) ∧
+      impl.view st' = first
+  content : ∀ st rd data, ServerCalls impl st → (impl.view st).read = .body rd →
+    CanTakeData rd.kind rd.count data.length →
+    QueueFits cfg (retainingDataState (impl.view st) rd data) →
+    ∃ st', impl.take st (.content data) = some (st', .silent) ∧
+      impl.view st' = retainingDataState (impl.view st) rd data
+  drain : ∀ st, ServerCalls impl st →
+    ∃ st', impl.take st .drainUser = some (st', .user (impl.view st).user.head?) ∧
+      impl.view st' = { impl.view st with user := (impl.view st).user.drop 1 }
+
+/-- For every engine, the old retention and drain requirements conflict with
+every fixed pending-content bound, even when the application drains at once.
+The fixed spec rejects the retaining transition below. -/
+theorem retained_request_bytes_no_capacity {σ ε : Type} (cfg : Config)
+    (impl : Engine σ ε) (bound : Nat) :
+    ¬ (PermanentRetention cfg impl ∧
+      ∀ st, ServerCalls impl st → retainedRequestContent (impl.view st) ≤ bound) := by
+  rintro ⟨h, hb⟩
+  have zero : ∃ st, ServerCalls impl st ∧ impl.view st = retainingState 0 := by
+    obtain ⟨head, hh, hv⟩ := h.head _ .start h.start
+    have hc : ServerCalls impl head := .head .start hh
+    obtain ⟨st, hd, hs⟩ := h.drain head hc
+    refine ⟨st, .drain hc hd, ?_⟩
+    rw [hv] at hs
+    exact hs
+  have advance (n : Nat) :
+      retainingDataState (retainingState n) (receiving n) [97] =
+        { retainingState (n + 1) with user := [.content 0 [97]] } := by
+    have hr : List.replicate n (97 : UInt8) ++ [97] = List.replicate (n + 1) 97 := by
+      simpa only [List.replicate_one] using (List.replicate_add n 1 (97 : UInt8)).symm
+    have h100 : expects100 chunkedRequest = false := by decide
+    simp [retainingDataState, retainingState, bodyState, receiving, entry, update,
+      emit, active, first, receiveRequest, exchange, initial, hr, h100]
+  have reaches : ∀ n, ∃ st, ServerCalls impl st ∧ impl.view st = retainingState n := by
+    intro n
+    induction n with
+    | zero => exact zero
+    | succ n ih =>
+      obtain ⟨st, hc, hv⟩ := ih
+      have hf : QueueFits cfg (retainingDataState (impl.view st) (receiving n) [97]) := by
+        rw [hv, advance]
+        exact fits_event cfg (n + 1)
+      obtain ⟨mid, hm, hmid⟩ := h.content st (receiving n) [97] hc (by rw [hv]; rfl)
+        ⟨by decide, trivial⟩ hf
+      have hmc : ServerCalls impl mid := .content hc hm
+      rw [hv, advance] at hmid
+      obtain ⟨out, ho, hout⟩ := h.drain mid hmc
+      refine ⟨out, .drain hmc ho, ?_⟩
+      rw [hmid] at hout
+      exact hout
   obtain ⟨st, hc, hv⟩ := reaches (bound + 1)
   have hn := hb st hc
   rw [hv] at hn
-  simp only [retainedRequestContent, bodyState, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, List.length_replicate, Nat.add_zero] at hn
-  omega
+  simp [retainedRequestContent, retainingState, bodyState] at hn
 
-/-- A finite set of implementation states cannot cover these accepted runs.
-This rules out encoding the unbounded history in a fixed finite state space
-instead of storing it as an explicit byte list. -/
-theorem no_finite_engine_state_cover
-    {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
-    (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
-    (enc : Http1Spec.Interface.Encoder ε) (impl : Engine σ ε) (states : List σ) :
-    ¬ (Obligations cfg facts sf dcfg dec enc impl ∧
-      ∀ st, ServerCalls impl st → st ∈ states) := by
+/-- The former retention contract cannot be represented by any fixed finite
+set of implementation states, including encodings that compress the history. -/
+theorem no_finite_engine_state_cover {σ ε : Type} (cfg : Config)
+    (impl : Engine σ ε) (states : List σ) :
+    ¬ (PermanentRetention cfg impl ∧ ∀ st, ServerCalls impl st → st ∈ states) := by
   rintro ⟨h, hcover⟩
   have hle : ∀ xs : List σ, ∀ st ∈ xs, retainedRequestContent (impl.view st) ≤
       (xs.map (fun x => retainedRequestContent (impl.view x))).sum := by
@@ -234,12 +299,56 @@ theorem no_finite_engine_state_cover
       · omega
       · have := ih st hs
         omega
-  exact retained_request_bytes_no_capacity cfg facts sf dcfg dec enc impl
+  exact retained_request_bytes_no_capacity cfg impl
     (states.map (fun x => retainedRequestContent (impl.view x))).sum
     ⟨h, fun st hc => hle states st (hcover st hc)⟩
 
+/-- The former retaining states exceed every content bound despite immediate
+application drains and bounded descriptors. They remain a counterexample to
+using descriptor bounds alone as a retained-memory theorem. -/
+theorem retaining_states_exceed_capacity (cfg : Config) (bound : Nat) :
+    ∃ s : State, QueueFits cfg s ∧ s.user = [] ∧ s.pending.length = 1 ∧
+      bound < retainedRequestContent s := by
+  refine ⟨retainingState (bound + 1), ?_, rfl, rfl, ?_⟩
+  · exact fits cfg (bound + 1)
+  · simp [retainedRequestContent, retainingState, bodyState]
+
+/-- The fixed spec rejects exactly the old append-on-receive transition, for
+every prefix length. No status code or content-size restriction is added. -/
+theorem legacy_retention_rejected (cfg : Config) (facts : ApplicationFacts) (n : Nat) :
+    ¬ Transition cfg facts (retainingState n) (.content [97]) .silent
+      { retainingState (n + 1) with user := [.content 0 [97]] } := by
+  intro ht
+  obtain ⟨_, _, hm⟩ := transition_move ht (by decide) (by decide)
+  rcases move_content hm with ⟨rd, hr, he⟩ | ⟨hr, _⟩
+  · change ReadState.body (receiving n) = .body rd at hr
+    cases hr
+    have hp := congrArg retainedRequestContent he
+    simp [retainedRequestContent, retainingState, bodyState, dataState, emit, active,
+      update, receiving, entry, exchange, initial, chunkedRequest] at hp
+  · cases hr
+
+/-- Every implementation meeting the fixed obligations rejects the old
+retaining result, rather than silently hiding the bytes in its own state. -/
+theorem engine_rejects_legacy_retention
+    {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    (enc : Http1Spec.Interface.Encoder ε) (impl : Engine σ ε)
+    (h : Obligations cfg facts sf dcfg dec enc impl) (st st' : σ) (n : Nat)
+    (hs : impl.view st = retainingState n)
+    (ht : impl.view st' = { retainingState (n + 1) with user := [.content 0 [97]] }) :
+    impl.take st (.content [97]) ≠ some (st', .silent) := by
+  intro ha
+  have step := h.step st (.content [97])
+  rw [Engine.take_some.mp ha] at step
+  exact legacy_retention_rejected cfg facts n (hs ▸ ht ▸ step.1)
+
 #print axioms retained_request_bytes_no_capacity
 #print axioms no_finite_engine_state_cover
+#print axioms retaining_states_exceed_capacity
+#print axioms legacy_retention_rejected
+#print axioms engine_rejects_legacy_retention
+#print axioms streaming_request_releases_content
 #print axioms retained_request_framing
 #print axioms retained_body_prefix
 
