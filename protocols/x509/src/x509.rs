@@ -1516,6 +1516,9 @@ impl Get {
             Kind::Time => self.year_byte(byte)?,
             _ => {}
         }
+        self.finish_byte(kind)
+    }
+    fn finish_byte(&mut self, kind: Kind) -> Result<Kind, Error> {
         self.length = self.length.checked_add(1).ok_or(Error::Limit)?;
         Ok(kind)
     }
