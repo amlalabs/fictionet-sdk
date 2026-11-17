@@ -23,133 +23,6 @@ noncomputable section
 
 namespace fictionet_core
 
-/-- Trait declaration: [core::alloc::AllocatorClone]
-    Source: '/rustc/library/core/src/alloc/mod.rs'
-    Name pattern: [core::alloc::AllocatorClone]
-    Visibility: public -/
-@[rust_trait "core::alloc::AllocatorClone"
-  (parentClauses := ["cloneCloneInst"])]
-structure core.alloc.AllocatorClone (Self : Type _) where
-  cloneCloneInst : core.clone.Clone Self
-
-/-- [core::cmp::Reverse]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::Reverse]
-    Visibility: public -/
-@[reducible, rust_type "core::cmp::Reverse"]
-def core.cmp.Reverse (T : Type _) := T
-
-/-- [core::cmp::{impl core::cmp::PartialEq<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::eq]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::eq"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialEqReverse.eq
-  {T : Type _} (PartialEqInst : core.cmp.PartialEq T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::PartialEq<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>"]
-def core.cmp.Reverse.Insts.CoreCmpPartialEqReverse {T : Type _} (PartialEqInst
-  : core.cmp.PartialEq T T) : core.cmp.PartialEq (core.cmp.Reverse T)
-  (core.cmp.Reverse T) := {
-  eq := core.cmp.Reverse.Insts.CoreCmpPartialEqReverse.eq PartialEqInst
-}
-
-/-- [core::cmp::{impl core::cmp::Eq for core::cmp::Reverse<T>}::assert_fields_are_eq]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::Eq<core::cmp::Reverse<@T>>}::assert_fields_are_eq]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::Eq<core::cmp::Reverse<@T>>}::assert_fields_are_eq"]
-axiom core.cmp.Reverse.Insts.CoreCmpEq.assert_fields_are_eq
-  {T : Type _} (EqInst : core.cmp.Eq T) : core.cmp.Reverse T → Result Unit
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::Eq for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::Eq<core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl "core::cmp::Eq<core::cmp::Reverse<@T>>"]
-def core.cmp.Reverse.Insts.CoreCmpEq {T : Type _} (EqInst : core.cmp.Eq T) :
-  core.cmp.Eq (core.cmp.Reverse T) := {
-  partialEqInst := core.cmp.Reverse.Insts.CoreCmpPartialEqReverse
-    EqInst.partialEqInst
-  assert_fields_are_eq := core.cmp.Reverse.Insts.CoreCmpEq.assert_fields_are_eq
-    EqInst
-}
-
-/-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::gt]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::gt]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::gt"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.gt
-  {T : Type _} (PartialOrdInst : core.cmp.PartialOrd T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
-
-/-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::lt]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::lt]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::lt"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.lt
-  {T : Type _} (PartialOrdInst : core.cmp.PartialOrd T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
-
-/-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::partial_cmp]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::partial_cmp]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::partial_cmp"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.partial_cmp
-  {T : Type _} (PartialOrdInst : core.cmp.PartialOrd T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result (Option Ordering)
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>"]
-def core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse {T : Type _}
-  (PartialOrdInst : core.cmp.PartialOrd T T) : core.cmp.PartialOrd
-  (core.cmp.Reverse T) (core.cmp.Reverse T) := {
-  partialEqInst := core.cmp.Reverse.Insts.CoreCmpPartialEqReverse
-    PartialOrdInst.partialEqInst
-  partial_cmp := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.partial_cmp
-    PartialOrdInst
-  lt := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.lt PartialOrdInst
-  gt := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.gt PartialOrdInst
-}
-
-/-- [core::cmp::{impl core::cmp::Ord for core::cmp::Reverse<T>}::cmp]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::Ord<core::cmp::Reverse<@T>>}::cmp]
-    Visibility: public -/
-@[rust_fun "core::cmp::{core::cmp::Ord<core::cmp::Reverse<@T>>}::cmp"]
-axiom core.cmp.Reverse.Insts.CoreCmpOrd.cmp
-  {T : Type _} (OrdInst : core.cmp.Ord T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Ordering
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::Ord for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::Ord<core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl "core::cmp::Ord<core::cmp::Reverse<@T>>"]
-impl_def core.cmp.Reverse.Insts.CoreCmpOrd {T : Type _} (OrdInst : core.cmp.Ord
-  T) : core.cmp.Ord (core.cmp.Reverse T) := {
-  eqInst := core.cmp.Reverse.Insts.CoreCmpEq OrdInst.eqInst
-  partialOrdInst := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse
-    OrdInst.partialOrdInst
-  cmp := core.cmp.Reverse.Insts.CoreCmpOrd.cmp OrdInst
-  min := core.cmp.Ord.min.trait_default (core.cmp.Reverse.Insts.CoreCmpOrd
-    OrdInst)
-}
-
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]
@@ -179,256 +52,6 @@ axiom core.f64.F64.from_bits : Std.U64 → Result F64
 @[rust_fun "core::num::{u64}::wrapping_neg"]
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
   ok (core.num.U64.wrapping_sub 0#u64 self)
-
-/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
-axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
-  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
-  Option T → Option T → Result Bool
-
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
-
-/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
-axiom
-  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-  (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::tuple::{impl core::cmp::Ord for (U, T)}::cmp]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::Ord<(@U, @T)>}::cmp]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::Ord<(@U, @T)>}::cmp"]
-axiom Pair.Insts.CoreCmpOrd.cmp
-  {U : Type _} {T : Type _} (cmpOrdInst : core.cmp.Ord U) (cmpOrdInst1 :
-  core.cmp.Ord T) :
-  (U × T) → (U × T) → Result Ordering
-
-/-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::gt]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::gt]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::gt"]
-axiom Pair.Insts.CoreCmpPartialOrdPair.gt
-  {U : Type _} {T : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd U U)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
-  (U × T) → (U × T) → Result Bool
-
-/-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::lt]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::lt]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::lt"]
-axiom Pair.Insts.CoreCmpPartialOrdPair.lt
-  {U : Type _} {T : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd U U)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
-  (U × T) → (U × T) → Result Bool
-
-/-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::partial_cmp]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::partial_cmp]
-    Visibility: public -/
-@[rust_fun
-  "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::partial_cmp"]
-axiom Pair.Insts.CoreCmpPartialOrdPair.partial_cmp
-  {U : Type _} {T : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd U U)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
-  (U × T) → (U × T) → Result (Option Ordering)
-
-/-- [core::tuple::{impl core::cmp::PartialEq<(U, T)> for (U, T)}::eq]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialEq<(@U, @T), (@U, @T)>}::eq]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::PartialEq<(@U, @T), (@U, @T)>}::eq"]
-axiom Pair.Insts.CoreCmpPartialEqPair.eq
-  {U : Type _} {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq U U)
-  (cmpPartialEqInst1 : core.cmp.PartialEq T T) :
-  (U × T) → (U × T) → Result Bool
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::PartialEq<(U, T)> for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::PartialEq<(@U, @T), (@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::PartialEq<(@U, @T), (@U, @T)>"]
-def Pair.Insts.CoreCmpPartialEqPair {U : Type _} {T : Type _} (cmpPartialEqInst
-  : core.cmp.PartialEq U U) (cmpPartialEqInst1 : core.cmp.PartialEq T T) :
-  core.cmp.PartialEq (U × T) (U × T) := {
-  eq := Pair.Insts.CoreCmpPartialEqPair.eq cmpPartialEqInst cmpPartialEqInst1
-}
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::PartialOrd<(@U, @T), (@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::PartialOrd<(@U, @T), (@U, @T)>"]
-def Pair.Insts.CoreCmpPartialOrdPair {U : Type _} {T : Type _}
-  (cmpPartialOrdInst : core.cmp.PartialOrd U U) (cmpPartialOrdInst1 :
-  core.cmp.PartialOrd T T) : core.cmp.PartialOrd (U × T) (U × T) := {
-  partialEqInst := Pair.Insts.CoreCmpPartialEqPair
-    cmpPartialOrdInst.partialEqInst cmpPartialOrdInst1.partialEqInst
-  partial_cmp := Pair.Insts.CoreCmpPartialOrdPair.partial_cmp cmpPartialOrdInst
-    cmpPartialOrdInst1
-  lt := Pair.Insts.CoreCmpPartialOrdPair.lt cmpPartialOrdInst
-    cmpPartialOrdInst1
-  gt := Pair.Insts.CoreCmpPartialOrdPair.gt cmpPartialOrdInst
-    cmpPartialOrdInst1
-}
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::Eq for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::Eq<(@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::Eq<(@U, @T)>"]
-impl_def Pair.Insts.CoreCmpEq {U : Type _} {T : Type _} (cmpEqInst :
-  core.cmp.Eq U) (cmpEqInst1 : core.cmp.Eq T) : core.cmp.Eq (U × T) := {
-  partialEqInst := Pair.Insts.CoreCmpPartialEqPair cmpEqInst.partialEqInst
-    cmpEqInst1.partialEqInst
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (Pair.Insts.CoreCmpEq cmpEqInst cmpEqInst1)
-}
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::Ord for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::Ord<(@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::Ord<(@U, @T)>"]
-impl_def Pair.Insts.CoreCmpOrd {U : Type _} {T : Type _} (cmpOrdInst :
-  core.cmp.Ord U) (cmpOrdInst1 : core.cmp.Ord T) : core.cmp.Ord (U × T) := {
-  eqInst := Pair.Insts.CoreCmpEq cmpOrdInst.eqInst cmpOrdInst1.eqInst
-  partialOrdInst := Pair.Insts.CoreCmpPartialOrdPair cmpOrdInst.partialOrdInst
-    cmpOrdInst1.partialOrdInst
-  cmp := Pair.Insts.CoreCmpOrd.cmp cmpOrdInst cmpOrdInst1
-  min := core.cmp.Ord.min.trait_default (Pair.Insts.CoreCmpOrd cmpOrdInst
-    cmpOrdInst1)
-}
-
-/-- Trait implementation: [alloc::alloc::{impl core::alloc::AllocatorClone for alloc::alloc::Global}]
-    Source: '/rustc/library/alloc/src/alloc.rs'
-    Name pattern: [core::alloc::AllocatorClone<alloc::alloc::Global>] -/
-@[reducible, rust_trait_impl
-  "core::alloc::AllocatorClone<alloc::alloc::Global>"]
-def alloc.alloc.Global.Insts.CoreAllocAllocatorClone :
-  core.alloc.AllocatorClone alloc.alloc.Global := {
-  cloneCloneInst := core.clone.CloneGlobal
-}
-
-/-- [alloc::collections::binary_heap::BinaryHeap]
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::BinaryHeap]
-    Visibility: public -/
-@[rust_type "alloc::collections::binary_heap::BinaryHeap"]
-axiom alloc.collections.binary_heap.BinaryHeap (T : Type _) (A : Type _) : Type
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, alloc::alloc::Global>}::new]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, alloc::alloc::Global>}::new"]
-axiom alloc.collections.binary_heap.BinaryHeapTGlobal.new
-  (T : Type _) :
-  Result (alloc.collections.binary_heap.BinaryHeap T alloc.alloc.Global)
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::pop]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::pop]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::pop"]
-axiom alloc.collections.binary_heap.BinaryHeap.pop
-  {T : Type _} {A : Type _} (corecmpOrdInst : core.cmp.Ord T) :
-  alloc.collections.binary_heap.BinaryHeap T A → Result ((Option T) ×
-    (alloc.collections.binary_heap.BinaryHeap T A))
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::push]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::push]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::push"]
-axiom alloc.collections.binary_heap.BinaryHeap.push
-  {T : Type _} {A : Type _} (corecmpOrdInst : core.cmp.Ord T) :
-  alloc.collections.binary_heap.BinaryHeap T A → T → Result
-    (alloc.collections.binary_heap.BinaryHeap T A)
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::peek]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::peek]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::peek"]
-axiom alloc.collections.binary_heap.BinaryHeap.peek
-  {T : Type _} {A : Type _} :
-  alloc.collections.binary_heap.BinaryHeap T A → Result (Option T)
-
-/-- [alloc::collections::btree::map::BTreeMap]
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::BTreeMap]
-    Visibility: public -/
-@[rust_type "alloc::collections::btree::map::BTreeMap"]
-axiom alloc.collections.btree.map.BTreeMap (K : Type _) (V : Type _) (A :
-  Type _) : Type
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, alloc::alloc::Global>}::new]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, alloc::alloc::Global>}::new"]
-axiom alloc.collections.btree.map.BTreeMapKVGlobal.new
-  (K : Type _) (V : Type _) :
-  Result (alloc.collections.btree.map.BTreeMap K V alloc.alloc.Global)
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::get]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::get]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::get"]
-axiom alloc.collections.btree.map.BTreeMap.get
-  {K : Type _} {V : Type _} {A : Type _} {Q : Type _}
-  (coreallocAllocatorCloneInst : core.alloc.AllocatorClone A)
-  (coreborrowBorrowInst : core.borrow.Borrow K Q) (corecmpOrdInst :
-  core.cmp.Ord K) (corecmpOrdInst1 : core.cmp.Ord Q) :
-  alloc.collections.btree.map.BTreeMap K V A → Q → Result (Option V)
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::insert]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::insert]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::insert"]
-axiom alloc.collections.btree.map.BTreeMap.insert
-  {K : Type _} {V : Type _} {A : Type _} (coreallocAllocatorCloneInst :
-  core.alloc.AllocatorClone A) (corecmpOrdInst : core.cmp.Ord K) :
-  alloc.collections.btree.map.BTreeMap K V A → K → V → Result ((Option V)
-    × (alloc.collections.btree.map.BTreeMap K V A))
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::remove]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::remove]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::remove"]
-axiom alloc.collections.btree.map.BTreeMap.remove
-  {K : Type _} {V : Type _} {A : Type _} {Q : Type _}
-  (coreallocAllocatorCloneInst : core.alloc.AllocatorClone A)
-  (coreborrowBorrowInst : core.borrow.Borrow K Q) (corecmpOrdInst :
-  core.cmp.Ord K) (corecmpOrdInst1 : core.cmp.Ord Q) :
-  alloc.collections.btree.map.BTreeMap K V A → Q → Result ((Option V) ×
-    (alloc.collections.btree.map.BTreeMap K V A))
 
 /-- [fictionet_core::domain_names::fold_case]:
     Source: 'core/src/domain_names.rs'
@@ -493,6 +116,138 @@ def domain_names.label_valid (label : Slice Std.U8) : Result Bool := do
   then ok false
   else let i := Slice.len label
        ok (i <= 63#usize)
+
+/-- [fictionet_core::domain_names::Label]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.Label where
+  octets : Slice Std.U8
+
+/-- Trait declaration: [fictionet_core::domain_names::LabelBytes]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.LabelBytes (Self : Type _) where
+  bytes : Self → Result (Slice Std.U8)
+
+/-- [fictionet_core::domain_names::{impl fictionet_core::domain_names::LabelBytes for fictionet_core::domain_names::Label<'_0>}::bytes]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes
+  (self : domain_names.Label) : Result (Slice Std.U8) := do
+  ok self.octets
+
+/-- Trait implementation: [fictionet_core::domain_names::{impl fictionet_core::domain_names::LabelBytes for fictionet_core::domain_names::Label<'_0>}]
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes :
+  domain_names.LabelBytes domain_names.Label := {
+  bytes := domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes
+}
+
+/-- [fictionet_core::domain_names::name_valid]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.name_valid_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (position : Std.Usize) (size : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Bool)
+  := do
+  let i := Slice.len labels
+  if position < i
+  then
+    let t ← Slice.index_usize labels position
+    let label ← LabelBytesInst.bytes t
+    let b ← domain_names.label_valid label
+    if b
+    then
+      let length := Slice.len label
+      let i1 ← 255#usize - size
+      if length >= i1
+      then ok (done false)
+      else
+        let i2 ← length + 1#usize
+        let size1 ← size + i2
+        let position1 ← position + 1#usize
+        ok (cont (position1, size1))
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::name_valid]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.name_valid_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (position : Std.Usize) (size : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (position1, size1) => domain_names.name_valid_loop.body LabelBytesInst
+      labels position1 size1)
+    (position, size)
+
+/-- [fictionet_core::domain_names::name_valid]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[reducible]
+def domain_names.name_valid
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  :
+  Result Bool
+  := do
+  domain_names.name_valid_loop LabelBytesInst labels 0#usize 1#usize
+
+/-- [fictionet_core::domain_names::same_name]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.same_name_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len left
+  if position < i
+  then
+    let t ← Slice.index_usize left position
+    let s ← LabelBytesInst.bytes t
+    let t1 ← Slice.index_usize right position
+    let s1 ← LabelBytesInst.bytes t1
+    let b ← domain_names.case_equal s s1
+    if b
+    then let position1 ← position + 1#usize
+         ok (cont position1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::same_name]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.same_name_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun position1 => domain_names.same_name_loop.body LabelBytesInst left
+      right position1)
+    position
+
+/-- [fictionet_core::domain_names::same_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.same_name
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) :
+  Result Bool
+  := do
+  let i := Slice.len left
+  let i1 := Slice.len right
+  if i != i1
+  then ok false
+  else domain_names.same_name_loop LabelBytesInst left right 0#usize
 
 /-- Trait declaration: [fictionet_core::entropy::Generator]
     Source: 'core/src/entropy.rs'
@@ -1715,11 +1470,9 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
     Source: 'core/src/lib.rs' -/
 @[reducible]
-impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
+def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
   partial_cmp := Time.Insts.CoreCmpPartialOrdTime.partial_cmp
-  lt := core.cmp.PartialOrd.lt.trait_default Time.Insts.CoreCmpPartialOrdTime
-  gt := core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
@@ -6248,575 +6001,452 @@ def table.Table.remove
     let a := index_mut_back o2
     ok (o1, { rows := a })
 
-/-- Trait declaration: [fictionet_core::timers::Timers]
+/-- [fictionet_core::timers::TimerTable]
     Source: 'core/src/timers.rs'
     Visibility: public -/
-structure timers.Timers (Self : Type _) (K : Type _) where
-  set : Self → K → Time → Result Self
-  cancel : Self → K → Result Self
-  pop_due : Self → Time → Result ((Option K) × Self)
-  next_deadline : Self → Result ((Option Time) × Self)
-
-/-- [fictionet_core::timers::TimerHeap]
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-structure timers.TimerHeap (K : Type _) where
-  pending : alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global
-  heap : alloc.collections.binary_heap.BinaryHeap (core.cmp.Reverse (Time ×
-    K)) alloc.alloc.Global
-
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerHeap<K>}::default]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.CoreDefaultDefault.default
-  (K : Type _) : Result (timers.TimerHeap K) := do
-  let bm ← alloc.collections.btree.map.BTreeMapKVGlobal.new K Time
-  let bh ←
-    alloc.collections.binary_heap.BinaryHeapTGlobal.new (core.cmp.Reverse (Time
-      × K))
-  ok { pending := bm, heap := bh }
-
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerHeap<K>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerHeap.Insts.CoreDefaultDefault (K : Type _) :
-  core.default.Default (timers.TimerHeap K) := {
-  default := timers.TimerHeap.Insts.CoreDefaultDefault.default K
-}
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerHeap.discard_stale_loop.body
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerHeap K) :
-  Result (ControlFlow (timers.TimerHeap K)
-    ((alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global) ×
-    (alloc.collections.binary_heap.BinaryHeap (core.cmp.Reverse (Time × K))
-    alloc.alloc.Global)))
-  := do
-  let o ← alloc.collections.binary_heap.BinaryHeap.peek self.heap
-  match o with
-  | none => ok (done (self.pending, self.heap))
-  | some r =>
-    let (deadline, key) := r
-    let o1 ←
-      alloc.collections.btree.map.BTreeMap.get
-        alloc.alloc.Global.Insts.CoreAllocAllocatorClone
-        (core.borrow.Borrow.Blanket K) corecmpOrdInst corecmpOrdInst
-        self.pending key
-    let b ←
-      core.option.Option.Insts.CoreCmpPartialEqOption.eq
-        (core.cmp.PartialEqShared Time.Insts.CoreCmpPartialEqTime) o1 (some
-        deadline)
-    if b
-    then ok (done (self.pending, self.heap))
-    else
-      let (_, bh) ←
-        alloc.collections.binary_heap.BinaryHeap.pop
-          (core.cmp.Reverse.Insts.CoreCmpOrd (Pair.Insts.CoreCmpOrd
-          Time.Insts.CoreCmpOrd corecmpOrdInst)) self.heap
-      ok (cont { self with heap := bh })
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerHeap.discard_stale_loop
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerHeap K) :
-  Result ((alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global) ×
-    (alloc.collections.binary_heap.BinaryHeap (core.cmp.Reverse (Time × K))
-    alloc.alloc.Global))
-  := do
-  loop
-    (fun self1 => timers.TimerHeap.discard_stale_loop.body corecmpOrdInst
-      self1)
-    self
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerHeap.discard_stale
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) :
-  Result (timers.TimerHeap K)
-  := do
-  let (bm, bh) ← timers.TimerHeap.discard_stale_loop corecmpOrdInst self
-  ok { pending := bm, heap := bh }
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimersTimerHeapK.next_deadline.closure (K : Type _) := Unit
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{impl core::ops::function::FnOnce<(&'_0 core::cmp::Reverse<(fictionet_core::Time, K)>,), fictionet_core::Time> for fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}<'_0, K>}::call_once]:
-    Source: 'core/src/timers.rs' -/
-def
-  timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime.call_once
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (c : timers.TimersTimerHeapK.next_deadline.closure K)
-  (tupled_args : core.cmp.Reverse (Time × K)) :
-  Result Time
-  := do
-  let (deadline, _) := tupled_args
-  ok deadline
-
-/-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{impl core::ops::function::FnOnce<(&'_0 core::cmp::Reverse<(fictionet_core::Time, K)>,), fictionet_core::Time> for fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}<'_0, K>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def
-  timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) : core.ops.function.FnOnce
-  (timers.TimersTimerHeapK.next_deadline.closure K) (core.cmp.Reverse (Time ×
-  K)) Time := {
-  call_once :=
-    timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime.call_once
-    corecmpOrdInst corecloneCloneInst
-}
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.next_deadline
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) :
-  Result ((Option Time) × (timers.TimerHeap K))
-  := do
-  let self1 ←
-    timers.TimerHeap.discard_stale corecmpOrdInst corecloneCloneInst self
-  let o ← alloc.collections.binary_heap.BinaryHeap.peek self1.heap
-  let o1 ←
-    core.option.Option.map
-      (timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime
-      corecmpOrdInst corecloneCloneInst) o ()
-  ok (o1, self1)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::pop_due]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.pop_due
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) (now : Time) :
-  Result ((Option K) × (timers.TimerHeap K))
-  := do
-  let self1 ←
-    timers.TimerHeap.discard_stale corecmpOrdInst corecloneCloneInst self
-  let o ← alloc.collections.binary_heap.BinaryHeap.peek self1.heap
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (deadline, _) := val
-    let b ←
-      core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
-        deadline now
-    if b
-    then ok (none, self1)
-    else
-      let (o1, bh) ←
-        alloc.collections.binary_heap.BinaryHeap.pop
-          (core.cmp.Reverse.Insts.CoreCmpOrd (Pair.Insts.CoreCmpOrd
-          Time.Insts.CoreCmpOrd corecmpOrdInst)) self1.heap
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let (_, key) := val1
-        let (_, bm) ←
-          alloc.collections.btree.map.BTreeMap.remove
-            alloc.alloc.Global.Insts.CoreAllocAllocatorClone
-            (core.borrow.Borrow.Blanket K) corecmpOrdInst corecmpOrdInst
-            self1.pending key
-        ok (some key, { pending := bm, heap := bh })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o2 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            K residual
-        ok (o2, { self1 with heap := bh })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        K residual
-    ok (o1, self1)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::cancel]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.cancel
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) (key : K) :
-  Result (timers.TimerHeap K)
-  := do
-  let (_, bm) ←
-    alloc.collections.btree.map.BTreeMap.remove
-      alloc.alloc.Global.Insts.CoreAllocAllocatorClone
-      (core.borrow.Borrow.Blanket K) corecmpOrdInst corecmpOrdInst self.pending
-      key
-  ok { self with pending := bm }
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::set]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.set
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) (key : K) (deadline : Time) :
-  Result (timers.TimerHeap K)
-  := do
-  let t ← corecloneCloneInst.clone key
-  let (_, bm) ←
-    alloc.collections.btree.map.BTreeMap.insert
-      alloc.alloc.Global.Insts.CoreAllocAllocatorClone corecmpOrdInst
-      self.pending t deadline
-  let bh ←
-    alloc.collections.binary_heap.BinaryHeap.push
-      (core.cmp.Reverse.Insts.CoreCmpOrd (Pair.Insts.CoreCmpOrd
-      Time.Insts.CoreCmpOrd corecmpOrdInst)) self.heap (deadline, key)
-  ok { pending := bm, heap := bh }
-
-/-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers {K : Type _}
-  (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst : core.clone.Clone K) :
-  timers.Timers (timers.TimerHeap K) K := {
-  set := timers.TimerHeap.Insts.Fictionet_coreTimersTimers.set corecmpOrdInst
-    corecloneCloneInst
-  cancel := timers.TimerHeap.Insts.Fictionet_coreTimersTimers.cancel
-    corecmpOrdInst corecloneCloneInst
-  pop_due := timers.TimerHeap.Insts.Fictionet_coreTimersTimers.pop_due
-    corecmpOrdInst corecloneCloneInst
-  next_deadline :=
-    timers.TimerHeap.Insts.Fictionet_coreTimersTimers.next_deadline
-    corecmpOrdInst corecloneCloneInst
-}
-
-/-- [fictionet_core::timers::TimerList]
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-structure timers.TimerList (K : Type _) where
-  entries : alloc.vec.Vec (Option (Time × K))
+structure timers.TimerTable (K : Type _) (N : Std.Usize) where
+  slots : Array (Option (K × Time)) N
   len : Std.Usize
 
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerList<K>}::default]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerList.Insts.CoreDefaultDefault.default
-  (K : Type _) : Result (timers.TimerList K) := do
-  ok { entries := (alloc.vec.Vec.new (Option (Time × K))), len := 0#usize }
-
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerList<K>}]
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}]
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerList.Insts.CoreDefaultDefault (K : Type _) :
-  core.default.Default (timers.TimerList K) := {
-  default := timers.TimerList.Insts.CoreDefaultDefault.default K
+def timers.TimerTable.new.closure (K : Type _) (N : Std.Usize) := Unit
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_mut]:
+    Source: 'core/src/timers.rs' -/
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
+  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
+  (tupled_args : Std.Usize) :
+  Result ((Option (K × Time)) × (timers.TimerTable.new.closure K N))
+  := do
+  ok (none, c)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_once]:
+    Source: 'core/src/timers.rs' -/
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
+  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
+  (i : Std.Usize) :
+  Result (Option (K × Time))
+  := do
+  let (o, _) ←
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
+      c i
+  ok o
+
+/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
+  (K : Type _) (N : Std.Usize) : core.ops.function.FnOnce
+  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
+  call_once :=
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
 }
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::next_deadline]:
+/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
+  (K : Type _) (N : Std.Usize) : core.ops.function.FnMut
+  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
+  FnOnceInst :=
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
+    K N
+  call_mut :=
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
+}
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.next_deadline
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K) :
-  Result ((Option Time) × (timers.TimerList K))
+def timers.TimerTable.new
+  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
+  let a ←
+    core.array.from_fn N
+      (timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
+      K N) ()
+  ok { slots := a, len := 0#usize }
+
+/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}::default]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.Insts.CoreDefaultDefault.default
+  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
+  timers.TimerTable.new K N
+
+/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def timers.TimerTable.Insts.CoreDefaultDefault (K : Type _) (N : Std.Usize) :
+  core.default.Default (timers.TimerTable K N) := {
+  default := timers.TimerTable.Insts.CoreDefaultDefault.default K N
+}
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::len]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.impl.len
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
+  Result Std.Usize
+  := do
+  ok self.len
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::is_empty]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.is_empty
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
+  Result Bool
+  := do
+  ok (self.len = 0#usize)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::next_deadline]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.next_deadline
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
+  Result (Option Time)
   := do
   if self.len = 0#usize
-  then ok (none, self)
+  then ok none
   else
     let i ← self.len - 1#usize
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries i
+    let o ← Array.index_usize self.slots i
     match o with
-    | none => ok (none, self)
-    | some p => let (deadline, _) := p
-                ok (some deadline, self)
+    | none => ok none
+    | some p => let (_, deadline) := p
+                ok (some deadline)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::pop_due]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::pop_due]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.pop_due
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (now : Time) :
-  Result ((Option K) × (timers.TimerList K))
+def timers.TimerTable.pop_due
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) (now : Time) :
+  Result ((Option (K × Time)) × (timers.TimerTable K N))
   := do
   if self.len = 0#usize
   then ok (none, self)
   else
-    let position ← self.len - 1#usize
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries position
-    match o with
-    | none =>
-      let (o1, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-          (Time × K))) self.entries position
+    let last ← self.len - 1#usize
+    let o ← Array.index_usize self.slots last
+    let due ←
+      match o with
+      | none => ok false
+      | some p => let (_, deadline) := p
+                  ok (deadline <= now)
+    if due
+    then
+      let (o1, index_mut_back) ← Array.index_mut_usize self.slots last
       let (o2, o3) := core.option.Option.take o1
-      match o2 with
-      | none =>
-        let v := index_mut_back o3
-        ok (none, { entries := v, len := position })
+      let a := index_mut_back o3
+      ok (o2, { slots := a, len := last })
+    else ok (none, self)
+
+/-- [fictionet_core::timers::fires_before]:
+    Source: 'core/src/timers.rs' -/
+def timers.fires_before
+  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (deadline : Time)
+  (other : K) (other_deadline : Time) :
+  Result Bool
+  := do
+  if deadline < other_deadline
+  then ok true
+  else
+    if deadline > other_deadline
+    then ok false
+    else
+      let o ← corecmpOrdInst.cmp key other
+      match o with
+      | Ordering.lt => ok true
+      | Ordering.eq => ok false
+      | Ordering.gt => ok false
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.place_loop.body
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
+  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize)
+    ((timers.TimerTable K N) × Std.Usize))
+  := do
+  if «at» > 0#usize
+  then
+    let previous ← «at» - 1#usize
+    let o ← Array.index_usize self.slots previous
+    let first ←
+      match o with
+      | none => ok false
       | some p =>
-        let (_, key) := p
-        let v := index_mut_back o3
-        ok (some key, { entries := v, len := position })
-    | some p =>
-      let (deadline, _) := p
-      let b ←
-        core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
-          deadline now
-      if b
-      then ok (none, self)
-      else
-        let (o1, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            (Option (Time × K))) self.entries position
-        let (o2, o3) := core.option.Option.take o1
-        match o2 with
-        | none =>
-          let v := index_mut_back o3
-          ok (none, { entries := v, len := position })
-        | some p1 =>
-          let (_, key) := p1
-          let v := index_mut_back o3
-          ok (some key, { entries := v, len := position })
+        let (other, other_deadline) := p
+        timers.fires_before corecmpOrdInst other other_deadline key deadline
+    if first
+    then
+      let (o1, index_mut_back) ← Array.index_mut_usize self.slots previous
+      let (moved, o2) := core.option.Option.take o1
+      massert («at» < N)
+      let a := index_mut_back o2
+      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
+      let a1 := index_mut_back1 o3
+      let a2 ← Array.update a1 «at» moved
+      ok (cont ({ self with slots := a2 }, previous))
+    else ok (done (self, «at»))
+  else ok (done (self, «at»))
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop body 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0.body
-  {K : Type _} (i : Std.Usize) (v : alloc.vec.Vec (Option (Time × K)))
-  (position : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (Option (Time × K))) × Std.Usize)
-    (alloc.vec.Vec (Option (Time × K))))
-  := do
-  if position < i
-  then
-    let next ← position + 1#usize
-    let (o, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v next
-    let (entry, o1) := core.option.Option.take o
-    let v1 := index_mut_back o1
-    let (_, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v1 position
-    let v2 := index_mut_back1 entry
-    ok (cont (v2, next))
-  else ok (done v)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0
-  {K : Type _} (v : alloc.vec.Vec (Option (Time × K))) (i : Std.Usize)
-  (position : Std.Usize) :
-  Result (alloc.vec.Vec (Option (Time × K)))
+def timers.TimerTable.place_loop
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) (deadline : Time)
+  («at» : Std.Usize) :
+  Result ((timers.TimerTable K N) × Std.Usize)
   := do
   loop
-    (fun (v1, position1) =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0.body
-      i v1 position1)
-    (v, position)
+    (fun (self1, at1) => timers.TimerTable.place_loop.body corecmpOrdInst key
+      deadline self1 at1)
+    (self, «at»)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop body 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0.body
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (position : Std.Usize) :
-  Result (ControlFlow Std.Usize ((alloc.vec.Vec (Option (Time × K))) ×
-    Std.Usize))
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.place
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
+  :
+  Result (timers.TimerTable K N)
   := do
-  if position < self.len
-  then
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries position
-    match o with
-    | none => let position1 ← position + 1#usize
-              ok (cont position1)
-    | some p =>
-      let (_, other) := p
-      let b ←
-        core.cmp.impls.PartialEqShared.eq corecmpOrdInst.eqInst.partialEqInst
-          other key
-      if b
-      then
-        let i ← self.len - 1#usize
-        let (_, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            (Option (Time × K))) self.entries position
-        let v := index_mut_back none
-        let v1 ←
-          timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0
-            v i position
-        ok (done (v1, i))
-      else let position1 ← position + 1#usize
-           ok (cont position1)
-  else ok (done (self.entries, self.len))
+  let (self1, «at») ←
+    timers.TimerTable.place_loop corecmpOrdInst self key deadline hole
+  massert («at» < N)
+  let (o, index_mut_back) ← Array.index_mut_usize self1.slots «at»
+  let a := index_mut_back o
+  let a1 ← Array.update a «at» (some (key, deadline))
+  ok { self1 with slots := a1 }
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.advance_hole_loop.body
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
+  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize) ((Array (Option (K
+    × Time)) N) × Std.Usize × Std.Usize))
+  := do
+  let i ← «at» + 1#usize
+  if i < self.len
+  then
+    let o ← Array.index_usize self.slots i
+    let later ←
+      match o with
+      | none => ok false
+      | some p =>
+        let (other, other_deadline) := p
+        timers.fires_before corecmpOrdInst key deadline other other_deadline
+    if later
+    then
+      let (o1, index_mut_back) ← Array.index_mut_usize self.slots i
+      let (moved, o2) := core.option.Option.take o1
+      massert («at» < N)
+      let a := index_mut_back o2
+      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
+      let a1 := index_mut_back1 o3
+      let a2 ← Array.update a1 «at» moved
+      ok (cont ({ self with slots := a2 }, i))
+    else ok (done (self.slots, self.len, «at»))
+  else ok (done (self.slots, self.len, «at»))
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (position : Std.Usize) :
-  Result ((alloc.vec.Vec (Option (Time × K))) × Std.Usize)
+def timers.TimerTable.advance_hole_loop
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) (deadline : Time)
+  («at» : Std.Usize) :
+  Result ((Array (Option (K × Time)) N) × Std.Usize × Std.Usize)
   := do
   loop
-    (fun position1 =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0.body
-      corecmpOrdInst self key position1)
-    position
+    (fun (self1, at1) => timers.TimerTable.advance_hole_loop.body
+      corecmpOrdInst key deadline self1 at1)
+    (self, «at»)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) :
-  Result (timers.TimerList K)
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.advance_hole
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
+  :
+  Result (Std.Usize × (timers.TimerTable K N))
   := do
-  let (v, i) ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0
-      corecmpOrdInst self key 0#usize
-  ok { entries := v, len := i }
+  let (a, i, «at») ←
+    timers.TimerTable.advance_hole_loop corecmpOrdInst self key deadline hole
+  ok («at», { slots := a, len := i })
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop body 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::same]:
+    Source: 'core/src/timers.rs' -/
+def timers.same
+  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (other : K) :
+  Result Bool
+  := do
+  let o ← corecmpOrdInst.cmp key other
+  match o with
+  | Ordering.lt => ok false
+  | Ordering.eq => ok true
+  | Ordering.gt => ok false
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop body 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0.body
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (deadline : Time) (position : Std.Usize) :
-  Result (ControlFlow Std.Usize ((alloc.vec.Vec (Option (Time × K))) ×
-    Std.Usize × Std.Usize))
+def timers.TimerTable.position_loop.body
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
   := do
-  if position < self.len
+  if «at» < self.len
   then
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries position
-    match o with
-    | none => let position1 ← position + 1#usize
-              ok (cont position1)
-    | some p =>
-      let (other_deadline, other_key) := p
-      let b ←
-        core.cmp.PartialOrd.lt.trait_default Time.Insts.CoreCmpPartialOrdTime
-          other_deadline deadline
-      if b
-      then ok (done (self.entries, self.len, position))
-      else
-        let b1 ← Time.Insts.CoreCmpPartialEqTime.eq other_deadline deadline
-        if b1
-        then
-          let b2 ← corecmpOrdInst.partialOrdInst.lt other_key key
-          if b2
-          then ok (done (self.entries, self.len, position))
-          else let position1 ← position + 1#usize
-               ok (cont position1)
-        else let position1 ← position + 1#usize
-             ok (cont position1)
-  else ok (done (self.entries, self.len, position))
+    let o ← Array.index_usize self.slots «at»
+    let found ←
+      match o with
+      | none => ok false
+      | some p => let (other, _) := p
+                  timers.same corecmpOrdInst key other
+    if found
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (deadline : Time) (position : Std.Usize) :
-  Result ((alloc.vec.Vec (Option (Time × K))) × Std.Usize × Std.Usize)
+def timers.TimerTable.position_loop
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
+  Result (Option Std.Usize)
   := do
   loop
-    (fun position1 =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0.body
-      corecmpOrdInst self key deadline position1)
-    position
+    (fun at1 => timers.TimerTable.position_loop.body corecmpOrdInst self key
+      at1)
+    «at»
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop body 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1.body
-  {K : Type _} (position : Std.Usize) (v : alloc.vec.Vec (Option (Time × K)))
-  («end» : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (Option (Time × K))) × Std.Usize)
-    (alloc.vec.Vec (Option (Time × K))))
-  := do
-  if position < «end»
-  then
-    let previous ← «end» - 1#usize
-    let (o, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v previous
-    let (entry, o1) := core.option.Option.take o
-    let v1 := index_mut_back o1
-    let (_, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v1 «end»
-    let v2 := index_mut_back1 entry
-    ok (cont (v2, previous))
-  else ok (done v)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1
-  {K : Type _} (v : alloc.vec.Vec (Option (Time × K))) (position : Std.Usize)
-  («end» : Std.Usize) :
-  Result (alloc.vec.Vec (Option (Time × K)))
-  := do
-  loop
-    (fun (v1, end1) =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1.body position
-      v1 end1)
-    (v, «end»)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (deadline : Time) :
-  Result (timers.TimerList K)
-  := do
-  let self1 ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel corecmpOrdInst
-      self key
-  let (v, «end», position) ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0 corecmpOrdInst
-      self1 key deadline 0#usize
-  let i := alloc.vec.Vec.len v
-  let v1 ← if «end» = i
-             then alloc.vec.Vec.push v none
-             else ok v
-  let v2 ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1 v1 position
-      «end»
-  let (_, index_mut_back) ←
-    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-      (Time × K))) v2 position
-  let i1 ← «end» + 1#usize
-  let v3 := index_mut_back (some (deadline, key))
-  ok { entries := v3, len := i1 }
-
-/-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}]
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]:
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers {K : Type _}
-  (corecmpOrdInst : core.cmp.Ord K) : timers.Timers (timers.TimerList K) K := {
-  set := timers.TimerList.Insts.Fictionet_coreTimersTimers.set corecmpOrdInst
-  cancel := timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel
-    corecmpOrdInst
-  pop_due := timers.TimerList.Insts.Fictionet_coreTimersTimers.pop_due
-    corecmpOrdInst
-  next_deadline :=
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.next_deadline
-    corecmpOrdInst
-}
+def timers.TimerTable.position
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) :
+  Result (Option Std.Usize)
+  := do
+  timers.TimerTable.position_loop corecmpOrdInst self key 0#usize
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::arm]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.arm
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) (deadline : Time) :
+  Result ((core.result.Result Unit K) × (timers.TimerTable K N))
+  := do
+  let o ← timers.TimerTable.position corecmpOrdInst self key
+  match o with
+  | none =>
+    if self.len >= N
+    then ok (core.result.Result.Err key, self)
+    else
+      let i ← self.len + 1#usize
+      let self1 ←
+        timers.TimerTable.place corecmpOrdInst { self with len := i } 
+          self.len key deadline
+      ok (core.result.Result.Ok (), self1)
+  | some «at» =>
+    let (hole, self1) ←
+      timers.TimerTable.advance_hole corecmpOrdInst self «at» key deadline
+    let self2 ←
+      timers.TimerTable.place corecmpOrdInst self1 hole key deadline
+    ok (core.result.Result.Ok (), self2)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.remove_loop.body
+  {K : Type _} {N : Std.Usize} (last : Std.Usize)
+  (a : Array (Option (K × Time)) N) (hole : Std.Usize) :
+  Result (ControlFlow ((Array (Option (K × Time)) N) × Std.Usize) (Array
+    (Option (K × Time)) N))
+  := do
+  if hole < last
+  then
+    let next ← hole + 1#usize
+    let (o, index_mut_back) ← Array.index_mut_usize a next
+    let (moved, o1) := core.option.Option.take o
+    massert (hole < N)
+    let a1 := index_mut_back o1
+    let (o2, index_mut_back1) ← Array.index_mut_usize a1 hole
+    let a2 := index_mut_back1 o2
+    let a3 ← Array.update a2 hole moved
+    ok (cont (a3, next))
+  else ok (done a)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop]
+def timers.TimerTable.remove_loop
+  {K : Type _} {N : Std.Usize} (a : Array (Option (K × Time)) N)
+  (last : Std.Usize) (hole : Std.Usize) :
+  Result (Array (Option (K × Time)) N)
+  := do
+  loop
+    (fun (a1, hole1) => timers.TimerTable.remove_loop.body last a1 hole1)
+    (a, hole)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.remove
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) («at» : Std.Usize) :
+  Result (timers.TimerTable K N)
+  := do
+  let last ← self.len - 1#usize
+  let a ← timers.TimerTable.remove_loop self.slots last «at»
+  massert (last < N)
+  let (o, index_mut_back) ← Array.index_mut_usize a last
+  let a1 := index_mut_back o
+  let a2 ← Array.update a1 last none
+  ok { slots := a2, len := last }
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::cancel]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.cancel
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) :
+  Result (timers.TimerTable K N)
+  := do
+  let o ← timers.TimerTable.position corecmpOrdInst self key
+  match o with
+  | none => ok self
+  | some «at» => timers.TimerTable.remove corecmpOrdInst self «at»
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::deadline]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.deadline
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) :
+  Result (Option Time)
+  := do
+  let o ← timers.TimerTable.position corecmpOrdInst self key
+  match o with
+  | none => ok none
+  | some «at» =>
+    let o1 ← Array.index_usize self.slots «at»
+    match o1 with
+    | none => ok none
+    | some p => let (_, deadline) := p
+                ok (some deadline)
 
 end fictionet_core
