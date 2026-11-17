@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_head_FramingError
-public import FictionetProtoHttp1.Groups.http1_head_Limits
-public import FictionetProtoHttp1.Groups.http1_start_Target
+public import FictionetProtoHttp1.Groups.http1_class_word
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,23 +34,13 @@ structure http1.head.Section where
   last : Array Std.U32 8#usize
   lines : Array Std.U32 8#usize
 
-/-- [fictionet_proto_http1::http1::head::settled]:
+/-- [fictionet_proto_http1::http1::head::first_of]:
     Source: 'protocols/http1/src/http1/head.rs' -/
-def http1.head.settled
-  (line : http1.start.RequestLine) («section» : http1.head.Section)
-  (limits : http1.head.Limits) (started : Bool) (whole : Bool) :
-  Result (Option http1.head.RequestError)
-  := do
-  let i ←
-    lift (core.num.Usize.wrapping_sub line.target_end line.target_start)
-  if line.words && (i > limits.max_target)
-  then ok (some http1.head.RequestError.TargetTooLong)
-  else
-    if «section».ws_colon && started
-    then ok (some http1.head.RequestError.WsBeforeColon)
-    else
-      if ((whole && started) && «section».fold) && (¬ «section».bare_cr)
-      then ok (some http1.head.RequestError.ObsFold)
-      else ok none
+def http1.head.first_of
+  («section» : http1.head.Section) (known : Std.U8) : Result Std.Usize := do
+  let s ← lift (Array.to_slice «section».first)
+  let i ← lift (UScalar.cast .Usize known)
+  let i1 ← http1.class.word s i
+  ok (UScalar.cast .Usize i1)
 
 end fictionet_proto_http1

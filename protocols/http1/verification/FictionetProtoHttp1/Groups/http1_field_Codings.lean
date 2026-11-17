@@ -28,5 +28,6 @@ structure http1.field.Codings where
   chunked : Std.Usize
   last_chunked : Bool
   chunked_params : Bool
+  compression_params : Bool
 
 end fictionet_proto_http1

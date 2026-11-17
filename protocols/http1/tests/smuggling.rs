@@ -115,7 +115,7 @@ fn ambiguous_or_malformed_framing_is_refused() {
 fn a_quoted_string_may_cross_transfer_encoding_lines() {
     // The lines of one field are one value, joined by commas (RFC 9110
     // 5.3): a quoted parameter value can hold the joining comma.
-    let wire = b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip;a=\"x\r\nTransfer-Encoding: y\", chunked\r\n\r\n0\r\n\r\n";
+    let wire = b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: br;a=\"x\r\nTransfer-Encoding: y\", chunked\r\n\r\n0\r\n\r\n";
     assert_eq!(refused(wire).0, RequestError::UnknownCoding);
 }
 

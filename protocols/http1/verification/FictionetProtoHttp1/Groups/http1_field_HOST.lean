@@ -4,13 +4,17 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_start_Version
+public import FictionetProtoHttp1.Groups.http1_start_Form
+public import FictionetProtoHttp1.Groups.http1_start_Target
+public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
+public import FictionetProtoHttp1.Groups.http1_head_span
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_lines_row
-public import FictionetProtoHttp1.Groups.http1_head_first_of
-public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
-public import FictionetProtoHttp1.Groups.http1_uri_host_value
+public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_head_lines_of
+public import FictionetProtoHttp1.Groups.http1_field_Expect
+public import FictionetProtoHttp1.Groups.http1_field_EXPECT
+public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
+public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,26 +36,133 @@ namespace fictionet_proto_http1
     Source: 'protocols/http1/src/http1/field.rs' -/
 @[global_simps, irreducible] def http1.field.HOST : Std.U8 := 1#u8
 
-/-- [fictionet_proto_http1::http1::head::host_ok]:
+/-- [fictionet_proto_http1::http1::head::request_facts]:
     Source: 'protocols/http1/src/http1/head.rs' -/
-def http1.head.host_ok
+def http1.head.request_facts
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
-  («section» : http1.head.Section) (version : http1.start.Version) :
-  Result Bool
+  («section» : http1.head.Section) (line : http1.start.RequestLine)
+  (base : Std.Usize) (head : http1.head.RequestHead) :
+  Result http1.head.RequestHead
   := do
-  let lines ← http1.head.lines_of «section» http1.field.HOST
-  if lines = 0#usize
-  then let b ← http1.start.Version.at_least_11 version
-       ok (¬ b)
-  else
-    if lines != 1#usize
-    then ok false
-    else
-      let i ← http1.head.first_of «section» http1.field.HOST
-      let i1 ← lift (core.num.Usize.wrapping_sub i 1#usize)
-      let line ← http1.lines.row rows i1
-      let i2 ← lift (UScalar.cast .Usize line.value_start)
-      let i3 ← lift (UScalar.cast .Usize line.value_end)
-      http1.uri.host_value bytes i2 i3
+  let i ← http1.head.lines_of «section» http1.field.TRANSFER_ENCODING
+  let i1 ← http1.head.lines_of «section» http1.field.CONTENT_LENGTH
+  let b ← http1.start.Version.is_10 line.version
+  let b1 ← http1.head.persists bytes rows «section» line.version
+  let i2 ← http1.head.first_of «section» http1.field.EXPECT
+  let expected ← http1.field.expect bytes rows i2 false
+  match line.target.form with
+  | http1.start.Form.Origin =>
+    let i3 ← http1.head.first_of «section» http1.field.HOST
+    let o ← http1.head.host_field rows i3
+    ok
+      {
+        head
+          with
+          host_info := o,
+          close :=
+            ((((i1
+              !=
+              0#usize)
+              &&
+              (i
+              !=
+              0#usize))
+              ||
+              (b
+              &&
+              (i
+              !=
+              0#usize)))
+              ||
+              (¬
+              b1)),
+          expect_continue := expected.continue_100,
+          expect_other := expected.other
+      }
+  | http1.start.Form.Absolute =>
+    let i3 ← lift (core.num.Usize.wrapping_add base line.target.host_start)
+    let i4 ← lift (core.num.Usize.wrapping_add base line.target.info_end)
+    let s ← http1.head.span i3 i4
+    ok
+      {
+        head
+          with
+          host_info := (some s),
+          close :=
+            ((((i1
+              !=
+              0#usize)
+              &&
+              (i
+              !=
+              0#usize))
+              ||
+              (b
+              &&
+              (i
+              !=
+              0#usize)))
+              ||
+              (¬
+              b1)),
+          expect_continue := expected.continue_100,
+          expect_other := expected.other
+      }
+  | http1.start.Form.Authority =>
+    let i3 ← http1.head.first_of «section» http1.field.HOST
+    let o ← http1.head.host_field rows i3
+    ok
+      {
+        head
+          with
+          host_info := o,
+          close :=
+            ((((i1
+              !=
+              0#usize)
+              &&
+              (i
+              !=
+              0#usize))
+              ||
+              (b
+              &&
+              (i
+              !=
+              0#usize)))
+              ||
+              (¬
+              b1)),
+          expect_continue := expected.continue_100,
+          expect_other := expected.other
+      }
+  | http1.start.Form.Asterisk =>
+    let i3 ← http1.head.first_of «section» http1.field.HOST
+    let o ← http1.head.host_field rows i3
+    ok
+      {
+        head
+          with
+          host_info := o,
+          close :=
+            ((((i1
+              !=
+              0#usize)
+              &&
+              (i
+              !=
+              0#usize))
+              ||
+              (b
+              &&
+              (i
+              !=
+              0#usize)))
+              ||
+              (¬
+              b1)),
+          expect_continue := expected.continue_100,
+          expect_other := expected.other
+      }
 
 end fictionet_proto_http1

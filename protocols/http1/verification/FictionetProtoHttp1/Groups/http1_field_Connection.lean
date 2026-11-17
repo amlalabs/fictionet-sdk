@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_Options
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,26 +26,5 @@ structure http1.field.Connection where
   valid : Bool
   close : Bool
   keep_alive : Bool
-
-/-- [fictionet_proto_http1::http1::field::connection]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.connection
-  («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
-  (first : Std.Usize) (sender : Bool) :
-  Result http1.field.Connection
-  := do
-  if first = 0#usize
-  then ok { valid := true, close := false, keep_alive := false }
-  else
-    let (valid, options) ←
-      http1.field.list
-        http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember
-        «section» rows first { close := false, keep_alive := false } sender
-    ok
-      {
-        valid,
-        close := (valid && options.close),
-        keep_alive := (valid && options.keep_alive)
-      }
 
 end fictionet_proto_http1

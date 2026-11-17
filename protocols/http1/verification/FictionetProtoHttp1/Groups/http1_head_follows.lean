@@ -12,10 +12,10 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
 public import FictionetProtoHttp1.Groups.http1_head_span
-public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
-public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_head_lines_of
+public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
+public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
 public import FictionetProtoHttp1.Groups.http1_field_OTHER
 public import FictionetProtoHttp1.Groups.http1_start_StatusLine
 public import FictionetProtoHttp1.Groups.http1_head_bodiless

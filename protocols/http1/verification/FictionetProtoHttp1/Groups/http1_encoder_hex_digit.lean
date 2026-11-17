@@ -30,7 +30,7 @@ def http1.encoder.hex_digit (value : Std.U8) : Result Std.U8 := do
   then ok (core.num.U8.wrapping_add 48#u8 value)
   else
     let i ← lift (core.num.U8.wrapping_sub value 10#u8)
-    ok (core.num.U8.wrapping_add 65#u8 i)
+    ok (core.num.U8.wrapping_add 97#u8 i)
 
 /-- [fictionet_proto_http1::http1::encoder::chunk_size_line]: loop 0:
     Source: 'protocols/http1/src/http1/encoder.rs' -/

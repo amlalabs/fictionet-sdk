@@ -310,7 +310,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         let taken = self.scanner.taken().wrapping_sub(before);
         match found {
             Found::More => (found, count),
-            Found::End(_) => {
+            Found::End(_) | Found::EndOver(_) => {
                 self.filled = self.scanner.taken();
                 (found, taken)
             }
@@ -324,6 +324,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         let limits = self.config.limits;
         let extent = match found {
             Found::End(_) => Extent::Whole,
+            Found::EndOver(_) => Extent::WholeOver,
             Found::TooLarge => Extent::Over,
             Found::BareLf => Extent::Unsplittable,
             _ => Extent::Cut,
@@ -493,7 +494,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         let length = match found {
             Found::More => return false,
             Found::End(length) => length,
-            Found::TooLarge => {
+            Found::TooLarge | Found::EndOver(_) => {
                 let error = if self.server {
                     RequestError::TrailerTooLarge
                 } else {
