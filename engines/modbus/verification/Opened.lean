@@ -5,59 +5,69 @@ open fictionet_engine_modbus
 
 namespace ModbusOpened
 
-/-- A refused admission changes nothing. A successful admission records the
-fresh handle in one vacant table row and advances the high-water mark. -/
-theorem opened_spec {C : Usize} (s : Connections C)
-    (connection : Connection) :
+open ModbusInitial
+
+/-- Admission accepts exactly a fresh handle (at or above `admittedNext`,
+which for the last `u64` handle is `2^64`) when a table row is vacant
+[TCP 4.2.1.1]. A refused admission changes nothing. A successful one
+records the handle in the first vacant row and makes it the newest, so
+`admittedNext` becomes one past it. -/
+theorem opened_spec {C : Usize} (s : Connections C) (connection : Connection) :
     ∃ accepted next, Connections.opened s connection = ok (accepted, next) ∧
+      (accepted = true ↔ admittedNext s ≤ connection.id.val ∧
+        (s.rows.rows.val.findIdx? Option.isNone).isSome) ∧
       (accepted = false → next = s) ∧
       (accepted = true →
-        s.next_connection.val ≤ connection.id.val ∧
-        next.next_connection.val = connection.id.val + 1 ∧
+        next.newest = some connection.id ∧
+        admittedNext next = connection.id.val + 1 ∧
         ∃ j, s.rows.rows.val.findIdx? Option.isNone = some j ∧
           next.rows.rows.val =
             s.rows.rows.val.set j (some (connection.id, connection))) := by
-  unfold Connections.opened
-  by_cases hlow : connection.id < s.next_connection
-  · refine ⟨false, s, by simp [hlow], by simp, ?_⟩
-    simp
-  · have hge : s.next_connection.val ≤ connection.id.val := by
-      have hn : ¬ connection.id.val < s.next_connection.val :=
-        fun h' => hlow ((UScalar.lt_equiv connection.id s.next_connection).mpr h')
-      omega
-    simp only [hlow, ↓reduceIte]
-    by_cases hmax : connection.id = core.num.U64.MAX
-    · refine ⟨false, s, by simp [hmax], by simp, ?_⟩
-      simp
-    · simp only [hmax, ↓reduceIte]
-      obtain ⟨r, t, ht, hrow⟩ := TableProofs.insert_spec s.rows connection.id connection
-      simp only [ht, bind_ok]
-      cases hv : s.rows.rows.val.findIdx? Option.isNone with
-      | none =>
-        obtain ⟨hr, he⟩ := by simpa only [hv] using hrow
-        refine ⟨false, s, ?_, by simp, by simp⟩
-        simp only [hr, he]
-        rfl
-      | some j =>
-        obtain ⟨i, hi, hr, hrows⟩ := by simpa only [hv] using hrow
-        have hbound : connection.id.val + 1 ≤ U64.max := by
-          have hmaxval : core.num.U64.MAX.val = U64.max := by
-            simp [core.num.U64.MAX, U64.rMax, U64.max_eq]
-          have hneq : connection.id.val ≠ U64.max := by
-            intro heq
-            apply hmax
-            apply UScalar.eq_of_val_eq
-            rw [hmaxval]
-            exact heq
-          have hv : connection.id.val ≤ U64.max := by scalar_tac
-          omega
-        obtain ⟨nextId, hn, hnv⟩ := TableProofs.ok_of_spec
-          (U64.add_spec (x := connection.id) (y := 1#u64) (by simpa using hbound))
-        refine ⟨true, { s with next_connection := nextId, rows := t }, ?_, by simp, ?_⟩
-        · simp only [hr, hn, bind_ok]
-          rfl
-        · intro _
-          exact ⟨hge, by simpa using hnv, ⟨j, rfl, hrows⟩⟩
+  obtain ⟨r, t, ht, hrow⟩ := TableProofs.insert_spec s.rows connection.id connection
+  -- a fresh handle: the insertion decides
+  have fresh : admittedNext s ≤ connection.id.val →
+      Connections.opened s connection = (do
+        let (r, t) ← ok (r, t)
+        match r with
+        | core.result.Result.Ok _ => ok (true, { newest := some connection.id, rows := t })
+        | core.result.Result.Err _ =>
+          ok (false, ({ newest := s.newest, rows := t } : Connections C))) := by
+    intro h
+    unfold admittedNext at h
+    cases hn : s.newest with
+    | none => simp [Connections.opened, hn, ht]; cases r <;> rfl
+    | some newest =>
+      simp only [hn] at h
+      have hlt : newest < connection.id := (UScalar.lt_equiv newest connection.id).mpr (by omega)
+      simp [Connections.opened, hn, hlt, ht]; cases r <;> rfl
+  by_cases hf : admittedNext s ≤ connection.id.val
+  · rw [fresh hf]
+    simp only [bind_ok]
+    cases hv : s.rows.rows.val.findIdx? Option.isNone with
+    | none =>
+      obtain ⟨hr, he⟩ := by simpa only [hv] using hrow
+      subst hr he
+      refine ⟨false, s, rfl, by simp, by simp, by simp⟩
+    | some j =>
+      obtain ⟨i, hi, hr, hrows⟩ := by simpa only [hv] using hrow
+      subst hr
+      refine ⟨true, { newest := some connection.id, rows := t }, rfl, ?_, by simp, ?_⟩
+      · simp only [true_iff, Option.isSome_some, and_true]
+        exact hf
+      · intro _
+        exact ⟨rfl, rfl, j, rfl, hrows⟩
+  · refine ⟨false, s, ?_, ?_, by simp, by simp⟩
+    · unfold admittedNext at hf
+      cases hn : s.newest with
+      | none => simp only [hn] at hf; omega
+      | some newest =>
+        simp only [hn] at hf
+        have hlt : ¬ newest < connection.id := fun h =>
+          hf (by have := (UScalar.lt_equiv newest connection.id).mp h; omega)
+        cases s
+        simp_all [Connections.opened]
+    · simp only [Bool.false_eq_true, false_iff, not_and]
+      exact fun h => absurd h hf
 
 #print axioms opened_spec
 

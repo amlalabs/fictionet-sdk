@@ -22,7 +22,7 @@ namespace fictionet_engine_modbus
     Source: 'engines/modbus/src/lib.rs'
     Visibility: public -/
 structure Pending (Q : Type _) where
-  connection : Std.U64
   request : Q
+  sent : Bool
 
 end fictionet_engine_modbus
