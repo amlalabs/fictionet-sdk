@@ -103,6 +103,25 @@ theorem row_refusal_core (s : State) (a : Action) (c : Choices) (o : AdapterOutp
   rcases shape with ⟨packet, rfl, _⟩ | ⟨packet, rfl, _⟩ <;>
     simp_all [step, roomOut, roomRows, Action.trusted]
 
+/-- Local packet-return reports can arise only from the checked refusal
+branch. In particular they cannot be fabricated by observing a core output. -/
+theorem stacked_refusal (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices)
+    (o : AdapterOutput) (localReport : forwarded (some o) = [])
+    (reported : (dropWhenFullStep probes s a c).1 = some o) :
+    refusedSend s.inner.engine a c = some o ∧
+      (dropWhenFullStep probes s a c).2.inner = s.inner ∧
+      Transition s.inner.engine a (some .busy) s.inner.engine := by
+  by_cases full : (peerInput a && (step s.inner.engine a c).1 == some .full) = true
+  · simp [dropWhenFullStep, full] at reported
+  · by_cases row : (refusedSend s.inner.engine a c).isSome = true
+    · simp only [dropWhenFullStep, ite_eq_right full, ite_eq_left row] at reported
+      exact ⟨reported, by simp [dropWhenFullStep, full, row, recordDrop],
+        row_refusal_core _ _ _ _ reported⟩
+    · simp only [dropWhenFullStep, ite_eq_right full, ite_eq_right row] at reported
+      obtain ⟨output, _, same⟩ := Option.map_eq_some_iff.mp reported
+      subst o
+      cases localReport
+
 /-- A trace records actual adapter results, including local refusal reports.
 Those reports remain separate from the RFC engine's observation type. -/
 inductive Trace (probes : Nat) : DropWhenFull → List (Option AdapterOutput) → DropWhenFull → Prop
@@ -135,6 +154,7 @@ theorem trace_preserves {probes : Nat} {s t : DropWhenFull}
 #print axioms refusedSend_iff
 #print axioms room_admits
 #print axioms row_refusal_core
+#print axioms stacked_refusal
 #print axioms trace_preserves
 
 end LinkAdapters
