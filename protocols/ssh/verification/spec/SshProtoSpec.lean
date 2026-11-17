@@ -2299,5 +2299,142 @@ def chanRecipient : Msg → Option UInt32
   | .channelFailure r => some r
   | _ => none
 
+/-! ## Interface: the codec as the engine's adapter uses it
+
+Below the codec is an ordered, reliable byte stream; above it is the engine
+(`SshEngineSpec`), which works on `Ident`, `Msg` and the payloads it
+receives. The codec's calls are the version exchange, the message
+encoding, one binary packet at a time, and the per-direction cipher and
+MAC. Every call is stated with the definitions above; nothing here adds a
+rule. The stream-level rules (key epochs, compression, one cipher stream
+per epoch) are `DirectionWire` and its uses in the engine package.
+
+The choices the relations leave open stay open: whether a receiver
+requires CR before LF (`IdentMode`), whether it rejects a decoded message
+that breaks a sender rule (`RecvAllowed`), the padding length, and
+whether it checks the sender-only padding and size rules. -/
+
+namespace Interface
+
+/-- A codec's calls. Rust: the SSH codec functions the transport adapter
+calls. -/
+structure Codec where
+  /-- Server side: read the client's identification line from the front of
+  the stream, giving the identification and the bytes after it. -/
+  recvClientIdent : IdentMode → Bytes → Except IdentError (Ident × Bytes)
+  /-- Client side: read the server's other lines and its identification. -/
+  recvServerIdent : IdentMode → Bytes → Except IdentError (List Bytes × Ident × Bytes)
+  /-- Write an identification line, CR LF included; `none` when the
+  identification breaks a sender rule. -/
+  identLine : Ident → Option Bytes
+  /-- Receive one payload in a decoding context. -/
+  receive : Ctx → Bytes → RecvResult
+  /-- Write the payload of a message this side sends in the peer's decoding
+  context; `none` when the side may not send it there. -/
+  encode : Ctx → Side → Msg → Option Bytes
+  /-- Frame one payload: framing, the size the peer processes, sequence
+  number, payload and a pool of random bytes the padding is taken from.
+  The result is the unencrypted packet and its MAC; `none` when no packet
+  carries the payload. -/
+  framePacket : Framing → (peerMax seq : Nat) → (payload pool : Bytes) → Option (Bytes × Bytes)
+  /-- Open one decrypted packet with its MAC: framing, own size limit and
+  sequence number; the payload, or `none` when the packet is refused. -/
+  openPacket : Framing → (limit seq : Nat) → (unenc mac : Bytes) → Option Bytes
+  /-- The cipher of an algorithm under a key and IV (§6.3). -/
+  cipher : CipherAlg → (key iv : Bytes) → Cipher
+  /-- The MAC of an algorithm under a key, over a sequence number and an
+  unencrypted packet (§6.4). -/
+  mac : MacAlg → (key : Bytes) → (seq : Nat) → (unenc : Bytes) → Bytes
+
+/-- The length of a framed packet depends on the payload and on the padding
+only through its length. -/
+theorem unencryptedPacket_length (payload p q : Bytes) (h : p.length = q.length) :
+    (unencryptedPacket payload p).length = (unencryptedPacket payload q).length := by
+  simp [unencryptedPacket, h]
+
+/-- §6: the padding of a sent packet is constrained only by its length, so
+any pool of at least 255 bytes holds a padding that frames a payload some
+packet carries. With a MAC of fixed length, `CodecObligations.frameComplete`
+can therefore be met with padding taken from the pool. -/
+theorem sendPacket_pool {f : Framing} (hmac : ∀ s u, (f.mac s u).length = f.macLen)
+    {peerMax seq : Nat} {payload unenc mac : Bytes}
+    (h : SendPacket f peerMax seq payload unenc mac) (pool : Bytes) (hp : 255 ≤ pool.length) :
+    ∃ n, SendPacket f peerMax seq payload (unencryptedPacket payload (pool.take n))
+      (f.mac seq (unencryptedPacket payload (pool.take n))) := by
+  obtain ⟨padding, h4, h255, halign, hmin, hfit, hu, hm, hml, hmax⟩ := h
+  have hlen : (pool.take padding.length).length = padding.length := by
+    simp only [List.length_take]
+    omega
+  refine ⟨padding.length, pool.take padding.length, ?_, ?_, ?_, ?_, ?_, rfl, rfl, hmac _ _, ?_⟩
+  · omega
+  · omega
+  · rw [hlen]; exact halign
+  · rw [hlen]; exact hmin
+  · rw [hlen]; exact hfit
+  · rw [unencryptedPacket_length payload _ padding hlen, hmac, ← hml, ← hu]
+    exact hmax
+
+/-! ### Checks
+
+RFC 4251 §5 and RFC 4254 §3: the channel data "foo" received in any
+context without a channel type is accepted as that message. The recipient
+is a fixture. A NEWKEYS payload framed before the first key exchange
+(§6, §6.4: block 8, no MAC) with ten padding bytes is a packet a sender may
+emit; the padding length is a fixture. -/
+
+example : RecvAllowed { kex := none, auth := .other } [94, 0, 0, 0, 7, 0, 0, 0, 3, 102, 111, 111]
+    (.accept (.channelData 7 (nm "foo"))) := rfl
+
+example : SendPacket Framing.initial 35000 0 [21]
+    (unencryptedPacket [21] (List.replicate 10 0)) [] :=
+  ⟨List.replicate 10 0, by decide, by decide, by decide, by decide, by decide, rfl, rfl, rfl,
+    by decide⟩
+
+/-! ### Obligations -/
+
+/-- What a codec implementation proves, for the primitives `P`. -/
+structure CodecObligations (P : Prims) (c : Codec) : Prop where
+  /-- §4.2: a server reads the client's line as `recvClientIdent` does. -/
+  recvClientIdent : ∀ mode b, c.recvClientIdent mode b = Ssh.recvClientIdent mode b
+  /-- §4.2: a client reads the server's lines as `recvServerIdent` does. -/
+  recvServerIdent : ∀ mode b, c.recvServerIdent mode b = Ssh.recvServerIdent mode b
+  /-- §4.2: a written identification follows the sender rules and is
+  exactly its line. -/
+  identLineSound : ∀ i b, c.identLine i = some b → i.SendValid ∧ b = Ssh.identLine i
+  /-- An identification that follows the sender rules is written. -/
+  identLineComplete : ∀ i, i.SendValid → (c.identLine i).isSome = true
+  /-- RFC 4251 §5-§7, RFC 4253 §11.4: every payload gets a result the
+  receiver is allowed. -/
+  receive : ∀ ctx b, RecvAllowed ctx b (c.receive ctx b)
+  /-- A written payload is the message's encoding, and the side may send it
+  in that context (`MaySendIn`). -/
+  encodeSound : ∀ ctx side m b, c.encode ctx side m = some b → MaySendIn ctx side m ∧ b = encodeMsg m
+  /-- A message the side may send in that context is written. -/
+  encodeComplete : ∀ ctx side m, MaySendIn ctx side m → c.encode ctx side m = some (encodeMsg m)
+  /-- §6, §6.4: a framed packet is one `SendPacket` allows. -/
+  frameSound : ∀ f peerMax seq payload pool u m,
+    c.framePacket f peerMax seq payload pool = some (u, m) → SendPacket f peerMax seq payload u m
+  /-- §6: "random padding": the padding is taken from the pool. -/
+  framePadding : ∀ f peerMax seq payload pool u m,
+    c.framePacket f peerMax seq payload pool = some (u, m) → ∃ n, u = unencryptedPacket payload (pool.take n)
+  /-- A payload some packet carries is framed, given a MAC of fixed length
+  and a pool long enough for the largest padding (`sendPacket_pool`). -/
+  frameComplete : ∀ f peerMax seq payload pool, (∀ s u, (f.mac s u).length = f.macLen) →
+    255 ≤ pool.length → (∃ u m, SendPacket f peerMax seq payload u m) →
+    (c.framePacket f peerMax seq payload pool).isSome = true
+  /-- §6, §6.4: an opened packet is one `RecvPacketForm` accepts. -/
+  openSound : ∀ f limit seq unenc mac payload,
+    c.openPacket f limit seq unenc mac = some payload → RecvPacketForm f limit seq payload unenc mac
+  /-- A packet `RecvPacketForm` accepts is opened. -/
+  openComplete : ∀ f limit seq unenc mac, (∃ payload, RecvPacketForm f limit seq payload unenc mac) →
+    (c.openPacket f limit seq unenc mac).isSome = true
+  /-- §6.3: the cipher of each algorithm is `CipherAlg.cipher`. -/
+  encrypt : ∀ a key iv data, (c.cipher a key iv).encrypt data = (a.cipher P key iv).encrypt data
+  /-- §6.3: and so is its inverse. -/
+  decrypt : ∀ a key iv data, (c.cipher a key iv).decrypt data = (a.cipher P key iv).decrypt data
+  /-- §6.4: the MAC of each algorithm is `MacAlg.compute`. -/
+  mac : ∀ a key seq unenc, c.mac a key seq unenc = a.compute P key seq unenc
+
+end Interface
 
 end Ssh

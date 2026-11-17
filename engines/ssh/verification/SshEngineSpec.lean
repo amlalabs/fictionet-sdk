@@ -152,7 +152,9 @@ registrants, not to an endpoint processing registered or private-use values.
 MUST and SHOULD rules are premises or fixed results. MAY choices have several
 transitions, including rejection of optional application features. Resource sizes are
 configuration, not invented protocol limits. In particular, local refusal never
-authorizes rejecting an otherwise valid received packet. -/
+authorizes rejecting an otherwise valid received packet.
+
+`Interface` at the end of this file states this interface in Lean. -/
 
 /-- RFC 4251 section 5, through all three assigned RFCs. -/
 abbrev Bytes := Ssh.Bytes
@@ -1868,5 +1870,413 @@ example (c : Config) :
   exact impossible _ _ _ rfl bad
 
 end RfcExamples
+
+/-! ## Interface in Lean
+
+The INTERFACE section at the top of this file, as predicates. The engine
+API is the existing relation: `Config` (with `Config.Valid`), `Input`,
+`Observation`, `initial` and `Transition`. Below the engine is the
+transport adapter, which uses the protocol codec (`Ssh.Interface`): it
+reads the peer's identification and binary packets and gives the engine
+`Input`s, and it writes the engine's `TransportOutput`s to the stream.
+Beside it are the `Crypto` and `Codec` services of `Config`. This section
+states what the engine assumes of each with the protocol package's
+definitions, so the two specs meet in one place. Nothing here adds a rule:
+the services' agreement with their standards is the INTERFACE text's
+"Their implementations must implement their cited standards". -/
+
+namespace Interface
+
+/-! ### Services: hash and signature inputs, canonical encodings -/
+
+/-- RFC 4251 section 5: the bytes of one typed hash or signature field. -/
+def fieldBytes : Field → Bytes
+  | .string b => Ssh.encStr b
+  | .mpint v => Ssh.encMpint v
+  | .byte b => [b]
+  | .raw b => b
+
+/-- RFC 4253 sections 7.2, 8, RFC 4252 sections 7, 9: a typed concatenation
+is the concatenation of its fields' encodings. -/
+def encodeFields : List Field → Bytes
+  | [] => []
+  | f :: fs => fieldBytes f ++ encodeFields fs
+
+/-- What the engine assumes of the `Crypto` and `Codec` services of a
+configuration, for the primitives `P`: each computes the protocol
+package's function for its standard. Randomness of cookies, exponents and
+fake X11 cookies is a property of the source, not of one value, and is not
+stated here (protocol spec, `Prims`). -/
+structure ServiceObligations (P : Ssh.Prims) (c : Config) : Prop where
+  /-- RFC 4253 sections 7.2, 8: SHA-1 of the fields' encoding. -/
+  sha1 : ∀ fs, c.crypto.sha1 fs = P.sha1 (encodeFields fs)
+  /-- RFC 4253 sections 6.6, 8: the host signs H with the private key of each
+  configured host key, in that key algorithm's signature format. -/
+  sign : ∀ epoch alg h, alg ∈ Ssh.rfc4253KeyAlgs → c.hostKey epoch alg ≠ [] →
+    Ssh.SignatureVerifies P alg (c.hostKey epoch alg) (c.crypto.sign alg (c.hostKey epoch alg) h) h
+  /-- RFC 4252 sections 7, 9: an authentication signature verifies exactly
+  when `AuthSigVerifies` holds over the signed fields' encoding. -/
+  verify : ∀ alg key fs sig, c.crypto.verify alg key fs sig = true ↔
+    Ssh.AuthSigVerifies P alg key sig (encodeFields fs)
+  /-- RFC 4253 section 4.2: the identification without CR LF. -/
+  identificationBody : ∀ v, c.codec.identificationBody v = Ssh.identBody v
+  /-- RFC 4253 section 4.2: the sender rules of an identification. -/
+  identificationValid : ∀ v, c.codec.identificationValid v = true ↔ v.SendValid
+  /-- RFC 4253 sections 7.1, 8: I_S is the encoded KEXINIT payload. -/
+  kexPayload : ∀ k, c.codec.kexPayload k = Ssh.encodeMsg (.kexinit k)
+  /-- RFC 4251-4254 sender rules: a server may send the message. -/
+  messageSendValid : ∀ m, c.codec.messageSendValid m = true ↔ Ssh.MaySend .server m
+  /-- RFC 4253 section 6.1: sizes are of the encoded payload. -/
+  encodedSize : ∀ m, c.codec.encodedSize m = (Ssh.encodeMsg m).length
+  /-- RFC 4254 section 7.1: "uint32 port that was bound on the server". -/
+  boundPortData : ∀ p, c.codec.boundPortData p = Ssh.encU32 p
+  /-- RFC 4254 section 7.1: a client reads that port back. -/
+  parseBoundPort : ∀ p, c.codec.parseBoundPort (Ssh.encU32 p) = some p
+
+/-- RFC 4253 section 8: the engine's exchange hash is the protocol's, with
+V_C the peer's identification, V_S the configured one, I_C the peer's
+KEXINIT payload as received and I_S the encoding of the engine's offer. -/
+theorem exchangeFields_hash {P : Ssh.Prims} {c : Config} (h : ServiceObligations P c)
+    {s : State} {x : Exchange} {vC : Identification} (hv : s.peerIdentification = some vC)
+    (host : Bytes) (e f k : Int) :
+    c.crypto.sha1 (exchangeFields c s x host e f k) =
+      Ssh.exchangeHash P.sha1 vC c.identification x.peerPayload
+        (Ssh.encodeMsg (.kexinit x.own)) host e f k := by
+  simp [exchangeFields, hv, h.sha1, h.identificationBody, h.kexPayload, encodeFields,
+    fieldBytes, Ssh.exchangeHash, Ssh.exchangeHashInput, List.append_assoc]
+
+/-- RFC 4252 section 7: the engine's publickey fields encode to the
+protocol's signed data. -/
+theorem publickeySignedData_bytes (sid user service alg key : Bytes) :
+    encodeFields (publickeySignedData sid user service alg key) =
+      Ssh.publickeySignedData sid user service alg key := by
+  simp [publickeySignedData, Ssh.publickeySignedData, encodeFields, fieldBytes, Ssh.encBool,
+    «name», Ssh.nm, List.append_assoc]
+  rfl
+
+/-- RFC 4252 section 9: the engine's hostbased fields encode to the
+protocol's signed data. -/
+theorem hostbasedSignedData_bytes (sid user service alg key host clientUser : Bytes) :
+    encodeFields (hostbasedSignedData sid user service alg key host clientUser) =
+      Ssh.hostbasedSignedData sid user service alg key host clientUser := by
+  simp [hostbasedSignedData, Ssh.hostbasedSignedData, encodeFields, fieldBytes,
+    «name», Ssh.nm, List.append_assoc]
+  rfl
+
+/-! ### Key epochs -/
+
+/-- The direction's algorithms and keys in a material, as the protocol's
+epoch state; `none` material is the initial state (RFC 4253 sections 6,
+6.4). `none` for an algorithm outside RFC 4253. -/
+def epochOf : Option Material → Ssh.Dir → Option Ssh.EpochState
+  | none, _ => some Ssh.EpochState.initial
+  | some m, d =>
+    let keys := match d with
+      | .c2s => m.clientToServer
+      | .s2c => m.serverToClient
+    let (cn, mn, zn) := Ssh.dirAlgNames m.negotiated d
+    do
+      let c ← Ssh.cipherAlgOf cn
+      let a ← Ssh.macAlgOf mn
+      let z ← Ssh.compAlgOf zn
+      pure ⟨c, a, z, keys.iv, keys.encryption, keys.integrity⟩
+
+theorem extendKey_prefix (cr : Crypto) (k : Int) (h : Bytes) :
+    ∀ n acc, acc <+: extendKey cr k h n acc
+  | 0, _ => List.prefix_refl _
+  | n + 1, acc => (List.prefix_append acc _).trans (extendKey_prefix cr k h n _)
+
+/-- With the protocol's SHA-1, the protocol's extension, which stops once
+it has enough bytes, is a prefix of the engine's, which runs its full
+count. -/
+theorem extendKey_agrees {P : Ssh.Prims} {cr : Crypto}
+    (hsha : ∀ fs, cr.sha1 fs = P.sha1 (encodeFields fs)) (k : Int) (h : Bytes) (need : Nat) :
+    ∀ fuel n acc, fuel ≤ n → Ssh.extendKey P.sha1 k h need fuel acc <+: extendKey cr k h n acc
+  | 0, n, acc, _ => by simpa [Ssh.extendKey] using extendKey_prefix cr k h n acc
+  | fuel + 1, 0, _, hle => absurd hle (by omega)
+  | fuel + 1, n + 1, acc, hle => by
+    simp only [Ssh.extendKey, extendKey]
+    split
+    · exact (List.prefix_append acc _).trans (extendKey_prefix cr k h n _)
+    · have := extendKey_agrees hsha k h need fuel n
+        (acc ++ P.sha1 (Ssh.encMpint k ++ h ++ acc)) (by omega)
+      simpa [hsha, encodeFields, fieldBytes, List.append_assoc] using this
+
+/-- The protocol's extension yields at least `need` bytes when every hash
+output is nonempty. -/
+theorem extendKey_length {P : Ssh.Prims} (hlen : ∀ b, 0 < (P.sha1 b).length) (k : Int)
+    (h : Bytes) (need : Nat) :
+    ∀ fuel acc, need ≤ acc.length + fuel → need ≤ (Ssh.extendKey P.sha1 k h need fuel acc).length
+  | 0, acc, hn => by simpa [Ssh.extendKey] using hn
+  | fuel + 1, acc, hn => by
+    simp only [Ssh.extendKey]
+    split
+    · assumption
+    · apply extendKey_length hlen k h need fuel
+      have := hlen (Ssh.encMpint k ++ h ++ acc)
+      simp only [List.length_append]
+      omega
+
+/-- RFC 4253 section 7.2: the engine's key derivation is the protocol's. -/
+theorem deriveKey_agrees {P : Ssh.Prims} {cr : Crypto}
+    (hsha : ∀ fs, cr.sha1 fs = P.sha1 (encodeFields fs)) (hlen : ∀ b, 0 < (P.sha1 b).length)
+    (k : Int) (h sid : Bytes) (letter : UInt8) (n : Nat) :
+    deriveKey cr k h sid letter n = Ssh.deriveKey P.sha1 k h letter sid n := by
+  have hfirst : cr.sha1 [.mpint k, .raw h, .byte letter, .raw sid] =
+      P.sha1 (Ssh.encMpint k ++ h ++ [letter] ++ sid) := by
+    simp [hsha, encodeFields, fieldBytes, List.append_assoc]
+  unfold deriveKey Ssh.deriveKey
+  rw [hfirst]
+  obtain ⟨t, ht⟩ := extendKey_agrees hsha k h n n n
+    (P.sha1 (Ssh.encMpint k ++ h ++ [letter] ++ sid)) (Nat.le_refl n)
+  have hl := extendKey_length hlen k h n n (P.sha1 (Ssh.encMpint k ++ h ++ [letter] ++ sid))
+    (by omega)
+  rw [← ht, List.take_append_of_le_length hl]
+
+/-- RFC 4253 sections 7.2, 7.3: the material the engine derives in an
+exchange with a DH method of section 8 is, in each direction, the epoch
+the protocol derives from that exchange's K and H (`Ssh.epochFromKex`). So
+the adapter's obligations below, stated over the protocol's key epochs,
+can be met with the engine's own materials. -/
+theorem deriveMaterial_epoch {P : Ssh.Prims} {cr : Crypto}
+    (hsha : ∀ fs, cr.sha1 fs = P.sha1 (encodeFields fs)) (hlen : ∀ b, 0 < (P.sha1 b).length)
+    {n : Negotiated} (hk : (Ssh.dhGroupOf n.kex).isSome = true) (k : Int) (h sid : Bytes)
+    (d : Ssh.Dir) :
+    epochOf (some (deriveMaterial cr n k h sid)) d = Ssh.epochFromKex P sid d ⟨n, k, h⟩ := by
+  obtain ⟨G, hG⟩ := Option.isSome_iff_exists.mp hk
+  have hhash : Ssh.kexHashOf P n.kex = some P.sha1 := by simp [Ssh.kexHashOf, hG]
+  cases d <;>
+  · simp only [epochOf, Ssh.epochFromKex, hhash, deriveMaterial, Ssh.dirAlgNames,
+      Ssh.dirLetters]
+    cases Ssh.cipherAlgOf _ <;> cases Ssh.macAlgOf _ <;> cases Ssh.compAlgOf _ <;>
+      simp [deriveKey_agrees hsha hlen, Ssh.ivC2S, Ssh.ivS2C, Ssh.encKeyC2S,
+        Ssh.encKeyS2C, Ssh.macKeyC2S, Ssh.macKeyS2C]
+
+/-- The materials of a direction's epochs 1, 2, ... are the protocol's
+epochs for the key exchange outputs `kexes`. -/
+def MaterialsAt (P : Ssh.Prims) (d : Ssh.Dir) (mats : List Material)
+    (kexes : List Ssh.KexOutput) : Prop :=
+  mats.length = kexes.length ∧
+    ∀ e m, mats[e]? = some m → epochOf (some m) d = Ssh.epochAt P d kexes (e + 1)
+
+/-! ### Below the engine: the transport adapter -/
+
+/-- RFC 4253 section 4.2: the engine input for the client's identification
+line read from the front of the stream, with the bytes after it. A line
+that is not yet complete gives nothing. A line `recvClientIdent` accepts
+that also follows the sender rules is delivered; any other line, rejected
+or breaking a sender rule (in lenient mode a line of 254 bytes before LF
+has 256 with CR LF), is `invalidIdentification`. -/
+def IdentInput (mode : Ssh.IdentMode) (bytes : Bytes) : Option (Input × Bytes) → Prop
+  | none => Ssh.recvClientIdent mode bytes = .error .incomplete
+  | some (i, rest) =>
+    match Ssh.recvClientIdent mode bytes with
+    | .ok (v, r) => rest = r ∧
+        ((v.SendValid ∧ i = .peerIdentification v) ∨ (¬ v.SendValid ∧ i = .invalidIdentification))
+    | .error .incomplete => False
+    | .error _ => i = .invalidIdentification
+
+/-- RFC 4253 section 7.1: the next received packet is the discarded wrong
+guess. -/
+def skipping (s : State) : Bool :=
+  match s.exchange with
+  | some x => x.skipNext
+  | none => false
+
+/-- RFC 4251 section 7, RFC 4253 section 12, RFC 4252 section 6, RFC 4254
+section 5.4: the context a received payload decodes in at engine state `s`.
+Numbers 30-49 are those of the exchange's negotiated method; a client
+sends no 60-79 (RFC 4252 section 6), so they have no meaning at this
+server; a channel request's names are those of the type of the channel its
+recipient number names. -/
+def recvCtx (s : State) (payload : Bytes) : Ssh.Ctx where
+  kex := match s.exchange with
+    | some x => x.negotiated.map (fun n => Ssh.kexKind n.kex)
+    | none => none
+  auth := .other
+  channelType := match payload with
+    | 98 :: body => match Ssh.pU32.run body with
+      | .ok (recipient, _) => (channel s recipient).map (·.kind)
+      | .error _ => none
+    | _ => none
+
+/-- RFC 4253 sections 6.4, 7.1, 11, RFC 4251 sections 5-7: the engine input
+for one received payload (decrypted, MAC checked, decompressed) at engine
+state `s`. The payload is kept as received. The discarded wrong guess is
+delivered with any message, since the engine does not interpret it. Any
+other payload is the message it decodes to, or, when it does not decode or
+breaks a sender rule the receiver chooses to enforce (`RecvAllowed`), a
+protocol error. -/
+def PayloadInput (s : State) (payload : Bytes) : Input → Prop
+  | .receive p => p.payload = payload ∧
+      (skipping s = true ∨ Ssh.RecvAllowed (recvCtx s payload) payload (.accept p.message))
+  | .transportError r => skipping s = false ∧ r = Ssh.SSH_DISCONNECT_PROTOCOL_ERROR ∧
+      ((∃ e, Ssh.RecvAllowed (recvCtx s payload) payload (.reject e)) ∨
+        ∃ m, Ssh.RecvAllowed (recvCtx s payload) payload (.rejectContent m))
+  | _ => False
+
+/-- Every payload has an input, so `Obligations.deliver` can be met. -/
+theorem payloadInput_total (s : State) (payload : Bytes) : ∃ i, PayloadInput s payload i := by
+  cases hs : skipping s
+  · cases hd : Ssh.decodeMsg (recvCtx s payload) payload with
+    | ok m => exact ⟨.receive ⟨m, payload⟩, rfl, Or.inr hd⟩
+    | error e => exact ⟨.transportError Ssh.SSH_DISCONNECT_PROTOCOL_ERROR, hs, rfl, Or.inl ⟨e, hd⟩⟩
+  · exact ⟨.receive ⟨.ignore [], payload⟩, rfl, Or.inl hs⟩
+
+/-- Every stream prefix has an identification result, so
+`Obligations.identify` can be met. -/
+theorem identInput_total (mode : Ssh.IdentMode) (bytes : Bytes) :
+    ∃ r, IdentInput mode bytes r := by
+  cases hr : Ssh.recvClientIdent mode bytes with
+  | ok res =>
+    obtain ⟨v, rest⟩ := res
+    by_cases hv : v.SendValid
+    · exact ⟨some (.peerIdentification v, rest), by simp [IdentInput, hr, hv]⟩
+    · exact ⟨some (.invalidIdentification, rest), by simp [IdentInput, hr, hv]⟩
+  | error e =>
+    cases e
+    case incomplete => exact ⟨none, hr⟩
+    all_goals exact ⟨some (.invalidIdentification, []), by simp [IdentInput, hr]⟩
+
+/-- RFC 4253 sections 6-6.4, 7.3: the server-to-client packet bytes for the
+engine's stamped packets, from the first packet of the connection. Each
+packet's material is the protocol's epoch for some key exchange outputs,
+its sequence number is its position mod 2^32, and the bytes are a sending
+direction for the encoded messages (`Ssh.SendDirectionOk`): compressed,
+padded, MACed with the stamp's keys and encrypted as one stream per
+epoch. -/
+def SentWire (P : Ssh.Prims) (peer : Ssh.Limits) (pkts : List Packet) (wire : Bytes) : Prop :=
+  ∃ kexes : List Ssh.KexOutput,
+    (∀ p ∈ pkts, epochOf p.material .s2c = Ssh.epochAt P .s2c kexes p.epoch) ∧
+    (∀ i p, pkts[i]? = some p → p.sequence.toNat = Ssh.seqNo i) ∧
+    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire
+
+/-- RFC 4253 sections 4.2, 6: the bytes for the engine's transport outputs,
+from the start of the connection: other lines, each ending in CR LF, then
+the identification line, then binary packets, then possibly the end of the
+stream (`close`). Before the identification only other lines and the end
+of the stream can be output (a rejected client line closes the connection
+before this server identifies). -/
+def Transmits (P : Ssh.Prims) (peer : Ssh.Limits) (outs : List TransportOutput)
+    (wire : Bytes) : Prop :=
+  (∃ (pre : List Bytes) (closed : Bool),
+    outs = pre.map .preamble ++ (if closed then [.close] else []) ∧
+    (∀ l ∈ pre, ¬ Ssh.startsWithSSH l ∧ ¬ l.contains 10) ∧
+    wire = (pre.map (fun l => l ++ [13, 10])).flatten) ∨
+  ∃ (pre : List Bytes) (v : Identification) (pkts : List Packet) (closed : Bool)
+    (greeting packets : Bytes),
+    outs = pre.map .preamble ++ [.identification v] ++ pkts.map .packet ++
+      (if closed then [.close] else []) ∧
+    wire = greeting ++ packets ∧
+    Ssh.ServerGreetingSendValid (pre.map (fun l => (l, true))) v greeting ∧
+    SentWire P peer pkts packets
+
+/-! ### The engine API -/
+
+/-- An engine implementation over its own state `σ`. Rust: the SSH server
+engine with its transport adapter. `step` takes one input and returns the
+observation, or `none` when the input is not enabled (a refused application
+command is an observation, `.refused`). The adapter calls: `identify` reads
+the client's line from the front of the stream; `payloads` gives the
+payloads read from the packet bytes after it, for the receive materials of
+epochs 1, 2, ... and the positions of discarded guesses, which the engine
+knows; `deliver` turns one payload into an input at the engine state it
+arrives at; `write` gives the bytes for the transport outputs drained so
+far, from the start of the connection. -/
+structure Engine (σ : Type) where
+  start : Config → σ
+  step : σ → Input → Option (Observation × σ)
+  view : σ → State
+  identify : Bytes → Option (Input × Bytes)
+  payloads : List Material → List Nat → Bytes → List Bytes
+  deliver : State → Bytes → Input
+  write : List TransportOutput → Bytes
+
+/-- The implementation states reachable from the start by accepted steps. -/
+inductive Engine.Reachable {σ : Type} (impl : Engine σ) (c : Config) : σ → Prop
+  | start : Engine.Reachable impl c (impl.start c)
+  | step {st st' : σ} {i : Input} {o : Observation} :
+      Engine.Reachable impl c st → impl.step st i = some (o, st') → Engine.Reachable impl c st'
+
+/-- A sequence of implementation steps from the start is a spec `Run` when
+every accepted step is a `Transition`. -/
+theorem start_run {σ : Type} {impl : Engine σ} {c : Config}
+    (hstart : impl.view (impl.start c) = initial c)
+    (hstep : ∀ st i o st', Engine.Reachable impl c st → impl.step st i = some (o, st') →
+      Transition c (impl.view st) i o (impl.view st'))
+    (states : Nat → σ) (inputs : Nat → Input) (observations : Nat → Observation)
+    (h0 : states 0 = impl.start c)
+    (hs : ∀ n, impl.step (states n) (inputs n) = some (observations n, states (n + 1))) :
+    Run c (fun n => impl.view (states n)) inputs observations := by
+  have reach : ∀ n, Engine.Reachable impl c (states n) := by
+    intro n
+    induction n with
+    | zero => rw [h0]; exact .start
+    | succ n ih => exact .step ih (hs n)
+  exact ⟨by simp [h0, hstart], fun n => hstep _ _ _ _ (reach n) (hs n)⟩
+
+/-! ### Checks
+
+RFC 4254 section 5.4: a request on the session channel whose local number
+is 4 decodes with the session type's request names. The channel numbers
+and windows are fixtures. -/
+
+private def sessionChannel : Channel :=
+  { localId := 4, peer := 7, kind := .session, localSession := false,
+    confirmed := true, sendWindow := 6, receiveWindow := 6, peerMax := 3, ownMax := 3 }
+
+example : (recvCtx { accounts := fun _ => none, channels := [sessionChannel] }
+      (Ssh.encodeMsg (.channelRequest 4 true .shell))).channelType = some .session ∧
+    (recvCtx { accounts := fun _ => none, channels := [sessionChannel] }
+      (Ssh.encodeMsg (.channelRequest 5 true .shell))).channelType = none := by decide
+
+example : PayloadInput { accounts := fun _ => none, channels := [sessionChannel] }
+      (Ssh.encodeMsg (.channelRequest 4 true .shell))
+      (.receive ⟨.channelRequest 4 true .shell, Ssh.encodeMsg (.channelRequest 4 true .shell)⟩) :=
+  ⟨rfl, Or.inr rfl⟩
+
+/-! ### Obligations -/
+
+/-- What an engine implementation proves for a configuration `c`, the
+primitives `P`, its identification receive mode, its own receive limits
+and the limits it assumes of the peer (`Ssh.defaultPeerLimits` unless the
+peer's identification says more, RFC 4253 section 6.1). -/
+structure Obligations {σ : Type} (P : Ssh.Prims) (mode : Ssh.IdentMode) (own peer : Ssh.Limits)
+    (c : Config) (impl : Engine σ) : Prop where
+  /-- RFC 4253 sections 4.2, 6.4: the engine starts in `initial`. -/
+  start : c.Valid → impl.view (impl.start c) = initial c
+  /-- Every accepted input is a transition of this spec, with its
+  observation. -/
+  step : c.Valid → ∀ st i o st', Engine.Reachable impl c st → impl.step st i = some (o, st') →
+    Transition c (impl.view st) i o (impl.view st')
+  /-- Every input this spec allows is accepted. -/
+  accepts : c.Valid → ∀ st i o t, Engine.Reachable impl c st →
+    Transition c (impl.view st) i o t → (impl.step st i).isSome = true
+  /-- The configuration's services compute the protocol's functions. -/
+  services : ServiceObligations P c
+  /-- RFC 4253 section 6.1: the receive limits are at least 32768 and 35000. -/
+  limits : Ssh.RecvLimits own
+  /-- RFC 4253 section 4.2: the client's identification line. -/
+  identify : ∀ b, IdentInput mode b (impl.identify b)
+  /-- Each received payload becomes its input. -/
+  deliver : ∀ s b, PayloadInput s b (impl.deliver s b)
+  /-- RFC 4253 sections 6-6.4, 7.3: only payloads of packets a receiver may
+  accept are read, under the epochs of the receive materials. -/
+  readSound : ∀ mats kexes ignored wire, MaterialsAt P .c2s mats kexes →
+    Ssh.RecvDirectionSound P .c2s kexes own wire (impl.payloads mats ignored wire) ignored
+  /-- RFC 4253 section 6.1: every payload a conforming client sends within
+  the limits is read. -/
+  readComplete : ∀ mats kexes ignored wire, MaterialsAt P .c2s mats kexes →
+    Ssh.RecvDirectionComplete P .c2s kexes own wire (impl.payloads mats ignored wire) ignored
+  /-- More bytes only append payloads. -/
+  readPrefix : ∀ mats ignored wire more,
+    impl.payloads mats ignored wire <+: impl.payloads mats ignored (wire ++ more)
+  /-- RFC 4253 sections 4.2, 6: outputs that some bytes carry are written as
+  such bytes. -/
+  write : ∀ outs, (∃ wire, Transmits P peer outs wire) → Transmits P peer outs (impl.write outs)
+  /-- More outputs only append bytes. -/
+  writePrefix : ∀ outs more, impl.write outs <+: impl.write (outs ++ more)
+
+end Interface
 
 end SshSpec
