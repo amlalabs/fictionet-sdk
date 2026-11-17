@@ -1042,6 +1042,50 @@ before accepting payload or processing any other MPTCP option. -/
 def fastCloseKey? (r : Segment) : Option UInt64 :=
   r.options.findSome? fun o => match o with | .fastClose k => some k | _ => none
 
+/-- RFC 8684 sections 3.3 to 3.7: complete an accepted established
+segment after its options have been processed. This helper preserves the
+receive order while allowing a caller to use the option transition's proof. -/
+def completeReceive (s : State) (p : Path) (r : Segment) (previousAck : Nat) : State :=
+  if s.receivedInfinite then receiveSingle s p r else
+  let s := s.mappings.foldl commitMapping s
+  let s := if congestionEligible r then
+    { s with output := s.output ++ [.congestionAck r.path r.subAck] } else s
+  let s := if r.rst then
+    if s.phase == .fastCloseWait && s.fastPath == some p.id then
+      { s with phase := .closed, due := none, output := s.output ++ [.closed] }
+    else putPath s { ((getPath s p.id).getD p) with
+      phase := .failed, functioning := false, due := none }
+    else s
+  let s := if missingDataAck s p r && !r.rst then
+    if s.initialPath == some p.id && !s.everJoined then
+      let m := fallbackMapping s p
+      let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, options := [.dss { mapping := some m }] }
+      { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := resolve s.localKey s.sndUna m.dsn, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
+    else reset s p .middleboxInterference
+    else s
+  let s := match r.urgent with
+    | none => s
+    | some n => match s.mappings.find? (fun d => d.path == r.path && d.covers n) with
+      | none => s
+      | some d => { s with output := s.output ++ [.urgent (d.dsn + (n - d.ssn))] }
+  let s := if s.finAcknowledged then closePaths s else s
+  let finReceived := s.peerFin.isSome && r.options.any (fun o =>
+    match o with | .dss d => d.dataFin | _ => false)
+  let unmapped := s.subHeld.filter (fun o => o.path == p.id &&
+    !s.mappings.any (fun d => d.path == p.id && d.covers o.offset))
+  if !s.receivedInfinite && !r.data.isEmpty && s.config.receiveBuffer ≤ unmapped.length then
+    reset { s with subHeld := s.subHeld.filter (·.path != p.id), fallbackHeld := s.fallbackHeld.filter (·.path != p.id) }
+      ((getPath s p.id).getD p) .middleboxInterference
+  else if !((getPath s p.id).any (fun p => p.phase != .failed && p.phase != .closed)) ||
+      (r.data.isEmpty && !finReceived) || r.rst then release s
+  else if (!finReceived &&
+      !(List.range r.data.length).any (fun i => s.mappings.any (fun d =>
+        d.path == r.path && d.covers (r.seq + i) &&
+        previousAck ≤ d.dsn + (r.seq + i - d.ssn) &&
+        d.dsn + (r.seq + i - d.ssn) < s.receiveEdge))) then
+    emit (release s) { path := p.id, tuple := p.tuple, seq := p.sndNxt }
+  else acknowledge (release s) ((getPath s p.id).getD p)
+
 /-- RFC 8684 sections 3 and 4: the complete fixed receive transition. -/
 noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
     (retainAddress : Bool) : State :=
@@ -1096,45 +1140,7 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
       else
         let s := receiveCapable s p r
         let s := r.options.foldl (receiveOption retainAddress r) s
-        if s.receivedInfinite then receiveSingle s p r else
-        let s := s.mappings.foldl commitMapping s
-        let s := if congestionEligible r then
-          { s with output := s.output ++ [.congestionAck r.path r.subAck] } else s
-        let s := if r.rst then
-          if s.phase == .fastCloseWait && s.fastPath == some p.id then
-            { s with phase := .closed, due := none, output := s.output ++ [.closed] }
-          else putPath s { ((getPath s p.id).getD p) with
-            phase := .failed, functioning := false, due := none }
-          else s
-        let s := if missingDataAck s p r && !r.rst then
-          if s.initialPath == some p.id && !s.everJoined then
-            let m := fallbackMapping s p
-            let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, options := [.dss { mapping := some m }] }
-            { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := resolve s.localKey s.sndUna m.dsn, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
-          else reset s p .middleboxInterference
-          else s
-        let s := match r.urgent with
-          | none => s
-          | some n => match s.mappings.find? (fun d => d.path == r.path && d.covers n) with
-            | none => s
-            | some d => { s with output := s.output ++ [.urgent (d.dsn + (n - d.ssn))] }
-        let s := if s.finAcknowledged then closePaths s else s
-        let finReceived := s.peerFin.isSome && r.options.any (fun o =>
-          match o with | .dss d => d.dataFin | _ => false)
-        let unmapped := s.subHeld.filter (fun o => o.path == p.id &&
-          !s.mappings.any (fun d => d.path == p.id && d.covers o.offset))
-        if !s.receivedInfinite && !r.data.isEmpty && s.config.receiveBuffer ≤ unmapped.length then
-          reset { s with subHeld := s.subHeld.filter (·.path != p.id), fallbackHeld := s.fallbackHeld.filter (·.path != p.id) }
-            ((getPath s p.id).getD p) .middleboxInterference
-        else if !((getPath s p.id).any (fun p => p.phase != .failed && p.phase != .closed)) ||
-            (r.data.isEmpty && !finReceived) || r.rst then release s
-        else if (!finReceived &&
-            !(List.range r.data.length).any (fun i => s.mappings.any (fun d =>
-              d.path == r.path && d.covers (r.seq + i) &&
-              previousAck ≤ d.dsn + (r.seq + i - d.ssn) &&
-              d.dsn + (r.seq + i - d.ssn) < s.receiveEdge))) then
-          emit (release s) { path := p.id, tuple := p.tuple, seq := p.sndNxt }
-        else acknowledge (release s) ((getPath s p.id).getD p)
+        completeReceive s p r previousAck
 
 /-- RFC 8684 sections 3.3 and 3.3.8: dispatch choices are byte count, path,
 mapping extent, retransmission source and the optional ACK. Every choice is
