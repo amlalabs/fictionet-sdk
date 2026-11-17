@@ -1000,7 +1000,9 @@ theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Opt
   have kept : Kept options learned := options_kept learned m.options authenticated _ c
   have shape : receiveRa s ip m hop managed other lifetime reachable retrans authenticated c =
       emit (emit options (.configurationFlags managed other))
-        (.parameters options.curHopLimit options.linkMtu options.reachableTime options.retransTimer) := rfl
+        (.parameters options.curHopLimit options.linkMtu options.reachableTime options.retransTimer) := by
+    simp only [receiveRa, raOptions_eq_fold]
+    rfl
   rw [shape]
   change ∀ n ∈ options.neighbors, (∃ old ∈ s.neighbors, old.address = n.address) ∨
     (n.address = ip.src ∧ options.routers.any (fun r => r.address == ip.src) = true)

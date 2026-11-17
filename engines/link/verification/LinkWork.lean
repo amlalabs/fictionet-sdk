@@ -79,4 +79,28 @@ theorem reachable_collection_work {start s : State} {actions : List Action}
 
 #print axioms reachable_collection_work
 
+/-- List-cell visits by the two reversals in the actual RA option batch.
+Front insertion itself does not traverse the accumulated output. This
+measure excludes address-assignment cancellation filters and table work. -/
+def raReversalWork (s : State) (options : List NdOption)
+    (authenticated multicastRa : Bool) (c : Choices) : Nat :=
+  s.out.length + (options.foldl
+    (fun acc o => raOption acc o authenticated multicastRa c true) (reverseOut s)).out.length
+
+theorem ra_reversal_work (s : State) (options : List NdOption)
+    (authenticated multicastRa : Bool) (c : Choices) :
+    raReversalWork s options authenticated multicastRa c ≤
+      2 * s.out.length + 4 * options.length := by
+  have bound := LinkTimerCapacity.fold_out
+    (fun acc o => raOption acc o authenticated multicastRa c) options s 4
+    (fun acc o => LinkReceiveCapacity.raOption_out acc o authenticated multicastRa c)
+  have same := congrArg (fun state : State => state.out.length)
+    (raOptions_eq_fold s options authenticated multicastRa c)
+  simp only [raOptions, reverseOut, List.length_reverse] at same
+  unfold raReversalWork reverseOut
+  rw [same]
+  omega
+
+#print axioms ra_reversal_work
+
 end LinkWork

@@ -380,6 +380,7 @@ theorem receiveRa_out (s : State) (ip : IpFields) (m : NdMessage) (hop : Option 
       m.options learned 4 (fun acc o => raOption_out acc o authenticated
         (Link.Nd.isMulticast ip.dst) c)
     simpa only [options, Nat.mul_comm] using bound
+  simp only [receiveRa, raOptions_eq_fold]
   change (emit (emit options (.configurationFlags managed other))
     (.parameters options.curHopLimit options.linkMtu options.reachableTime options.retransTimer)).out.length ≤ _
   simp only [emit_out]
