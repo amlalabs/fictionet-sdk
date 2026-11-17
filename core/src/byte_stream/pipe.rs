@@ -250,7 +250,10 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Command<B>>>> for Pipe<B, N> 
         input: &mut I,
     ) -> Option<Time> {
         let mut did = false;
-        while self.command_room(false) {
+        let mut remaining = N;
+        // Sealed and failed halves can keep consuming controls or late
+        // writes. Bound the batch even when the source never empties.
+        while remaining > 0 && self.command_room(false) {
             let Some(Down(First(command))) = input.next() else {
                 break;
             };
@@ -261,6 +264,7 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Command<B>>>> for Pipe<B, N> 
                 self.fail(Failure { code: 3 });
             }
             did = true;
+            remaining -= 1;
         }
         if did { Some(now) } else { None }
     }
@@ -272,7 +276,8 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Command<B>>>> for Pipe<B, N>
         input: &mut I,
     ) -> Option<Time> {
         let mut did = false;
-        while self.command_room(true) {
+        let mut remaining = N;
+        while remaining > 0 && self.command_room(true) {
             let Some(Down(Second(command))) = input.next() else {
                 break;
             };
@@ -281,28 +286,29 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Command<B>>>> for Pipe<B, N>
                 self.fail(Failure { code: 3 });
             }
             did = true;
+            remaining -= 1;
         }
         if did { Some(now) } else { None }
     }
 }
 impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Control>>> for Pipe<B, N> {
     fn step<I: Source<Down<First<Control>>>>(&mut self, now: Time, input: &mut I) -> Option<Time> {
-        let mut did = false;
-        while let Some(Down(First(control))) = input.next() {
+        if let Some(Down(First(control))) = input.next() {
             self.control(false, control);
-            did = true;
+            Some(now)
+        } else {
+            None
         }
-        if did { Some(now) } else { None }
     }
 }
 impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Control>>> for Pipe<B, N> {
     fn step<I: Source<Down<Second<Control>>>>(&mut self, now: Time, input: &mut I) -> Option<Time> {
-        let mut did = false;
-        while let Some(Down(Second(control))) = input.next() {
+        if let Some(Down(Second(control))) = input.next() {
             self.control(true, control);
-            did = true;
+            Some(now)
+        } else {
+            None
         }
-        if did { Some(now) } else { None }
     }
 }
 impl<B: AsRef<[u8]>, const N: usize> Source<Up<First<Event<B>>>> for Pipe<B, N> {
@@ -331,6 +337,50 @@ mod tests {
     use super::*;
     use crate::byte_stream::octets::Octets;
     use alloc::{rc::Rc, vec, vec::Vec};
+
+    #[test]
+    fn a_step_returns_when_commands_do_not_fill_the_queue() {
+        let mut pipe: Pipe<Rc<[u8]>, 3> = Pipe::new(12, 4, 4).unwrap();
+        let mut calls = 0;
+        let mut source = crate::FromIter(core::iter::from_fn(|| {
+            calls += 1;
+            assert!(calls <= 3, "a command batch exceeds the descriptor count");
+            Some(Down(First(Command::FinishWrite)))
+        }));
+        assert_eq!(SM::step(&mut pipe, Time(7), &mut source), Some(Time(7)));
+        assert_eq!(calls, 3);
+
+        let mut calls = 0;
+        let mut source = crate::FromIter(core::iter::from_fn(|| {
+            calls += 1;
+            assert!(calls <= 3, "a command batch exceeds the descriptor count");
+            Some(Down(Second(Command::FinishWrite)))
+        }));
+        assert_eq!(SM::step(&mut pipe, Time(8), &mut source), Some(Time(8)));
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn a_control_step_returns_with_a_nonempty_source() {
+        let mut pipe: Pipe<Rc<[u8]>, 1> = Pipe::new(4, 4, 4).unwrap();
+        let mut calls = 0;
+        let mut source = crate::FromIter(core::iter::from_fn(|| {
+            calls += 1;
+            assert_eq!(calls, 1, "a control step pulls more than one control");
+            Some(Down(First(Control::FinishWrite)))
+        }));
+        assert_eq!(SM::step(&mut pipe, Time(7), &mut source), Some(Time(7)));
+        assert_eq!(calls, 1);
+
+        let mut calls = 0;
+        let mut source = crate::FromIter(core::iter::from_fn(|| {
+            calls += 1;
+            assert_eq!(calls, 1, "a control step pulls more than one control");
+            Some(Down(Second(Control::FinishWrite)))
+        }));
+        assert_eq!(SM::step(&mut pipe, Time(8), &mut source), Some(Time(8)));
+        assert_eq!(calls, 1);
+    }
 
     #[test]
     fn stepped_input_stays_with_its_source_until_room_returns() {
