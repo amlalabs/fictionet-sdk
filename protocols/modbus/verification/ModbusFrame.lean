@@ -60,10 +60,7 @@ theorem frame_header_spec (h : modbus.Header) (available : Usize) :
       split <;> exact ⟨_, rfl, by simp [modbus.HEADER_LEN]⟩
 
 theorem header_start : ∃ s, (HL).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, ModbusHeader.nothing,
-    (ModbusHeader.wordStart, ModbusHeader.wordStart, ModbusHeader.wordStart,
-      ModbusHeader.byteStart, ()), none⟩, ?_⟩
-  exact record_new HF _ _ ModbusHeader.header_parts ModbusHeader.header_shape.nothing
+  exact ModbusHeader.header_shape.new_total
 
 /-- The public reader returns, and its complete-header branch is the
 translated helper applied to the exact fields the header parser read. -/

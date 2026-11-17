@@ -135,45 +135,6 @@ def layout.record_show
       bytes output1
   viewViewInst.close output2
 
-/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::new]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.Record.new
-  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
-  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
-  Clause0_Parts) :
-  Result (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
-  := do
-  let t ← FieldsInst.parts
-  let t1 ← FieldsInst.NOTHING
-  ok
-    {
-      «at» := 0#usize,
-      used := 0#usize,
-      base := 0#usize,
-      left := 0#usize,
-      seen := t1,
-      parts := t,
-      out := none
-    }
-
-/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::covered]:
-    Source: 'codec/src/layout.rs' -/
-def layout.Record.covered
-  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
-  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
-  Clause0_Parts)
-  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
-  Result Bool
-  := do
-  if self.at < 64#usize
-  then
-    let i ← FieldsInst.COVERED
-    let i1 ← i >>> self.at
-    let i2 ← lift (i1 &&& 1#u64)
-    ok (i2 != 0#u64)
-  else ok false
-
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::settle]: loop 0:
     Source: 'codec/src/layout.rs' -/
 @[rust_loop]
@@ -273,6 +234,61 @@ def layout.Record.settle
           out := o
         })
 
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::settle_pending]:
+    Source: 'codec/src/layout.rs' -/
+def layout.Record.settle_pending
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
+  Result (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  := do
+  let (r, self1) ← layout.Record.settle FieldsInst self false
+  match r with
+  | core.result.Result.Ok _ => ok self1
+  | core.result.Result.Err error =>
+    let i ← FieldsInst.DONE
+    ok { self1 with «at» := i, out := (some (core.result.Result.Err error)) }
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::new]:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+def layout.Record.new
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts) :
+  Result (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  := do
+  let t ← FieldsInst.parts
+  let t1 ← FieldsInst.NOTHING
+  layout.Record.settle_pending FieldsInst
+    {
+      «at» := 0#usize,
+      used := 0#usize,
+      base := 0#usize,
+      left := 0#usize,
+      seen := t1,
+      parts := t,
+      out := none
+    }
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::covered]:
+    Source: 'codec/src/layout.rs' -/
+def layout.Record.covered
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts) :
+  Result Bool
+  := do
+  if self.at < 64#usize
+  then
+    let i ← FieldsInst.COVERED
+    let i1 ← i >>> self.at
+    let i2 ← lift (i1 &&& 1#u64)
+    ok (i2 != 0#u64)
+  else ok false
+
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::fed]:
     Source: 'codec/src/layout.rs' -/
 def layout.Record.fed
@@ -338,14 +354,9 @@ def layout.Record.ran
   := do
   let i ← lift (core.num.Usize.saturating_add self.used count)
   let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let (r, self1) ←
-    layout.Record.settle FieldsInst { self with used := i, left := i1 } false
-  match r with
-  | core.result.Result.Ok _ => ok (count, self1)
-  | core.result.Result.Err error =>
-    let i2 ← FieldsInst.DONE
-    ok (count,
-      { self1 with «at» := i2, out := (some (core.result.Result.Err error)) })
+  let self1 ←
+    layout.Record.settle_pending FieldsInst { self with used := i, left := i1 }
+  ok (count, self1)
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::full]:
     Source: 'codec/src/layout.rs'
@@ -478,19 +489,7 @@ def layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
   let b := core.option.Option.is_none self.out
   let self1 ←
     if b
-    then
-      do
-      let (r, self2) ← layout.Record.settle FieldsInst self false
-      match r with
-      | core.result.Result.Ok _ => ok self2
-      | core.result.Result.Err error =>
-        let i ← FieldsInst.DONE
-        ok
-          {
-            self2
-              with
-              «at» := i, out := (some (core.result.Result.Err error))
-          }
+    then layout.Record.settle_pending FieldsInst self
     else ok self
   let (o, o1) := core.option.Option.take self1.out
   ok (o, { self1 with out := o1 })
@@ -545,7 +544,7 @@ def layout.Record.Insts.Fictionet_codecParseParse.reset
   := do
   let t ← WritesInst.FieldsInst.NOTHING
   let t1 ← WritesInst.FieldsInst.PartsInst.reset self.parts
-  ok
+  layout.Record.settle_pending WritesInst.FieldsInst
     {
       «at» := 0#usize,
       used := 0#usize,
