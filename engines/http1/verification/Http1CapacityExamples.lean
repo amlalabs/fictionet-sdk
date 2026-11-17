@@ -251,4 +251,71 @@ theorem blocked_does_not_take {σ : Type} :
 #print axioms local_pressure_is_busy
 #print axioms outlets_admitted
 
+/-! RFC 9110 5.6.7, 6.6.1: clock configuration cannot make a mandatory
+generated response use a malformed Date or suppress an available clock. -/
+
+theorem clock_fields_valid (cfg : Config) (now : Nat) (f : Field)
+    (hf : f ∈ cfg.dateFields now) : ∃ d, Http1Spec.ImfFixdate f.value d := by
+  unfold Config.dateFields at hf
+  cases hc : cfg.dateAt now with
+  | none => simp [hc] at hf
+  | some utc =>
+    simp only [hc, List.mem_singleton] at hf
+    subst f
+    exact ⟨utc.date, utc.valid, rfl⟩
+
+theorem clock_context_exists (cfg : Config) (now : Nat) :
+    ∃ hasClock : Bool, ∃ clockNow : Option Http1Spec.HttpDate,
+      hasClock = (cfg.dateAt now).isSome ∧
+      clockNow = (cfg.dateAt now).map (·.date) ∧
+      ∀ date, clockNow = some date → date.Valid := by
+  refine ⟨(cfg.dateAt now).isSome, (cfg.dateAt now).map (·.date), rfl, rfl, ?_⟩
+  intro date hd
+  cases hc : cfg.dateAt now with
+  | none => simp [hc] at hd
+  | some reading =>
+    simp only [hc, Option.map_some, Option.some.injEq] at hd
+    exact hd ▸ reading.valid
+
+private def utcReading : ClockReading :=
+  ⟨⟨1, 15, 11, 1994, 8, 12, 31⟩, by dsimp [Http1Spec.HttpDate.Valid]; decide⟩
+
+private def withClock : Config := { dateAt := fun _ => some utcReading }
+
+theorem clock_example :
+    withClock.dateFields 0 = [⟨bytes "Date", bytes "Tue, 15 Nov 1994 08:12:31 GMT"⟩] := by
+  decide
+
+theorem without_clock_example : ({} : Config).dateFields 0 = [] := rfl
+
+theorem invalid_month_is_not_a_clock : ¬ ∃ reading : ClockReading,
+    reading.date = ⟨1, 15, 13, 1994, 8, 12, 31⟩ := by
+  rintro ⟨reading, he⟩
+  have hv := reading.valid
+  rw [he] at hv
+  simp [Http1Spec.HttpDate.Valid] at hv
+
+theorem available_date_cannot_be_omitted : withClock.dateFields 0 ≠ [] := by decide
+
+/-- The actual generated response transition uses the typed clock. -/
+theorem generated_error_clock_run (facts : ApplicationFacts) (method : Bytes) :
+    let s := { initial true with pending := [rejectedExchange (initial true) method .malformed 400] }
+    let e := rejectedExchange (initial true) method .malformed 400
+    let response : Response := {
+      version := ⟨1, 1⟩, status := 400, reason := []
+      headers := [⟨bytes "Content-Length", bytes "0"⟩,
+        ⟨bytes "Date", bytes "Tue, 15 Nov 1994 08:12:31 GMT"⟩]
+      content := [], codings := some [], trailers := [] }
+    Transition withClock facts s .drive (Observation.silent)
+      (startResponse s e [] response (if method == bytes "HEAD" then .none else .length 0)) := by
+  exact .move _ _ _ rfl (.sendError _ _ [] .malformed 400 rfl rfl rfl rfl)
+
+#print axioms clock_fields_valid
+#print axioms clock_context_exists
+#print axioms clock_example
+#print axioms without_clock_example
+#print axioms invalid_month_is_not_a_clock
+#print axioms available_date_cannot_be_omitted
+#print axioms generated_error_clock_run
+
 end HttpSpec.CapacityExamples
