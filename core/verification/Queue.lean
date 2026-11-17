@@ -11,8 +11,8 @@ public import QueueFacts
 Theorems about the Aeneas translation of `core/src/queue.rs`, one per
 translated function, for every input. A queue `q` holds the list `xs` when
 `Holds q xs`: its count is `xs.length`, at most `N`, and item `k` of `xs`
-sits in slot `pos q.head k`, counting on from the head slot and wrapping at
-the end of the slots.
+sits in slot `pos N q.head k`, counting on from the head slot and wrapping at
+the end of the slots. Slots at offsets from the count to capacity are empty.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -28,10 +28,30 @@ def pos (N : Nat) (head k : Nat) : Nat := if head + k < N then head + k else hea
 
 /-- The queue `q` holds `xs`, oldest first. -/
 def Holds (q : queue.Queue T N) (xs : List T) : Prop :=
-  q.len.val = xs.length ∧ xs.length ≤ N.val ∧ (0 < N.val → q.head.val < N.val) ∧
+  q.len.val = xs.length ∧ xs.length ≤ N.val ∧
+    ((0 < N.val → q.head.val < N.val) ∧
+      ∀ k, xs.length ≤ k → k < N.val → q.slots.val[pos N.val q.head.val k]? = some none) ∧
     ∀ k (hk : k < xs.length), q.slots.val[pos N.val q.head.val k]? = some (some xs[k])
 
 theorem slots_length (q : queue.Queue T N) : q.slots.val.length = N.val := q.slots.property
+
+/-- A physical slot outside the occupied window contains no item. -/
+theorem vacant_slot (q : queue.Queue T N) (xs : List T) (held : Holds q xs)
+    (i : Nat) (inside : i < N.val)
+    (outside : ∀ k, k < xs.length → pos N.val q.head.val k ≠ i) :
+    q.slots.val[i]? = some none := by
+  have head := held.2.2.1.1 (by omega)
+  let k := if q.head.val ≤ i then i - q.head.val else N.val - q.head.val + i
+  have offset : k < N.val := by dsimp [k]; split <;> omega
+  have address : pos N.val q.head.val k = i := by
+    unfold pos
+    dsimp [k]
+    split <;> rename_i order <;> split <;> omega
+  have lower : xs.length ≤ k := by
+    by_contra! occupied
+    exact outside k occupied address
+  rw [← address]
+  exact held.2.2.1.2 k lower offset
 
 theorem new_spec (T : Type) (N : Usize) :
     ∃ q, queue.Queue.new T N = ok q ∧ Holds q [] := by
@@ -41,9 +61,13 @@ theorem new_spec (T : Type) (N : Usize) :
     (fun _ _ => True) (fun _ (o : Option T) => o = none) trivial
     (fun i g _ _ => by
       simp [queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut])
-  obtain ⟨a, ha, _⟩ := ok_of_spec hs
+  obtain ⟨a, ha, empty⟩ := ok_of_spec hs
   refine ⟨{ slots := a, head := 0#usize, len := 0#usize }, by simp [ha], ?_⟩
-  refine ⟨rfl, by simp, fun h => by simpa using h, fun k hk => by simp at hk⟩
+  refine ⟨rfl, by simp, ⟨fun h => by simpa using h, ?_⟩, fun k hk => by simp at hk⟩
+  intro k _ hk
+  have inside : k < a.val.length := by simpa only [a.property] using hk
+  change a.val[pos N.val 0 k]? = some none
+  rw [show pos N.val 0 k = k by simp [pos, hk], List.getElem?_eq_getElem inside, empty k inside]
 
 theorem default_spec (T : Type) (N : Usize) :
     ∃ q, queue.Queue.Insts.CoreDefaultDefault.default T N = ok q ∧ Holds q [] :=
@@ -75,7 +99,7 @@ theorem push_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) (item : T
     ∃ r q', queue.Queue.push q item = ok (r, q') ∧
       ((xs.length < N.val ∧ r = .Ok () ∧ Holds q' (xs ++ [item])) ∨
        (N.val ≤ xs.length ∧ r = .Err item ∧ q' = q)) := by
-  obtain ⟨hl, hle, hhead, hslots⟩ := h
+  obtain ⟨hl, hle, ⟨hhead, vacant⟩, hslots⟩ := h
   unfold queue.Queue.push
   by_cases hfull : N.val ≤ xs.length
   · have hge : q.len ≥ N := (UScalar.le_equiv _ _).mpr (by omega)
@@ -120,29 +144,35 @@ theorem push_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) (item : T
     simp only [hat, bind_ok, massert, hatN', ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok]
     refine ⟨.Ok (), { q with slots := q.slots.set slot (some item), len := i },
       by simp [hupd, hi], Or.inl ⟨hlt, rfl, ?_⟩⟩
-    refine ⟨by simp [hiv, hl], by simp; omega, fun _ => hh, fun k hk => ?_⟩
-    simp only [List.length_append, List.length_singleton] at hk
-    simp only [Array.set_val_eq]
-    by_cases hkl : k = xs.length
-    · subst hkl
-      rw [← hatv, List.getElem?_set_self hatl]
-      simp
-    · have hk' : k < xs.length := by omega
-      have hne : slot.val ≠ pos N.val q.head.val k := by
+    refine ⟨by simp [hiv, hl], by simp; omega, ⟨fun _ => hh, ?_⟩, fun k hk => ?_⟩
+    · intro k lower upper
+      simp only [List.length_append, List.length_singleton] at lower
+      have different : slot.val ≠ pos N.val q.head.val k := by
         rw [hatv]; unfold pos; split <;> split <;> omega
-      rw [List.getElem?_set_ne hne, hslots k hk', List.getElem_append_left hk']
+      rw [Array.set_val_eq, List.getElem?_set_ne different, vacant k (by omega) upper]
+    · simp only [List.length_append, List.length_singleton] at hk
+      simp only [Array.set_val_eq]
+      by_cases hkl : k = xs.length
+      · subst hkl
+        rw [← hatv, List.getElem?_set_self hatl]
+        simp
+      · have hk' : k < xs.length := by omega
+        have hne : slot.val ≠ pos N.val q.head.val k := by
+          rw [hatv]; unfold pos; split <;> split <;> omega
+        rw [List.getElem?_set_ne hne, hslots k hk', List.getElem_append_left hk']
 
 /-- `pop` takes out the oldest item, or nothing from an empty queue. -/
 theorem pop_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
     ∃ q', queue.Queue.pop q = ok (xs.head?, q') ∧ Holds q' xs.tail := by
-  obtain ⟨hl, hle, hhead, hslots⟩ := h
   unfold queue.Queue.pop
   cases xs with
   | nil =>
+    have hl := h.1
     have hz : q.len = 0#usize := by scalar_tac
     simp only [hz, ↓reduceIte]
-    exact ⟨q, rfl, ⟨by simpa using hl, by simp, hhead, fun k hk => by simp at hk⟩⟩
+    exact ⟨q, rfl, h⟩
   | cons x rest =>
+    obtain ⟨hl, hle, ⟨hhead, vacant⟩, hslots⟩ := h
     simp only [List.length_cons] at hl hle
     have hN : 0 < N.val := by omega
     have hh := hhead hN
@@ -179,9 +209,19 @@ theorem pop_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
         unfold pos; split <;> omega
     obtain ⟨h1, hh1, hh1v⟩ := hnew
     simp only [hh1, bind_ok, List.head?_cons, List.tail_cons]
-    refine ⟨_, rfl, by show d.val = rest.length; omega, by show rest.length ≤ N.val; omega, fun _ => ?_,
-      fun k hk => ?_⟩
+    refine ⟨_, rfl, by show d.val = rest.length; omega, by show rest.length ≤ N.val; omega,
+      ⟨fun _ => ?_, fun k lower upper => ?_⟩, fun k hk => ?_⟩
     · rw [hh1v]; unfold pos; split <;> omega
+    · simp only [Array.set_val_eq]
+      by_cases last : k + 1 = N.val
+      · have atOldHead : pos N.val h1.val k = q.head.val := by
+          rw [hh1v]; unfold pos; split <;> split <;> omega
+        rw [atOldHead, List.getElem?_set_self hhl]
+      · have atNext : pos N.val h1.val k = pos N.val q.head.val (k + 1) := by
+          rw [hh1v]; unfold pos; split <;> split <;> split <;> omega
+        have different : q.head.val ≠ pos N.val q.head.val (k + 1) := by
+          unfold pos; split <;> omega
+        rw [atNext, List.getElem?_set_ne different, vacant (k + 1) (by simp; omega) (by omega)]
     · simp only [Array.set_val_eq]
       have hk' : k + 1 < (x :: rest).length := by simp; omega
       have hp : pos N.val h1.val k = pos N.val q.head.val (k + 1) := by
