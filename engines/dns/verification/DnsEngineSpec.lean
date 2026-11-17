@@ -2046,8 +2046,12 @@ abbrev receiverProfile : Bool := true
 decode, as a `DecodeFailure` (RFC 1035 section 4.1.1; RFC 6891 sections
 6.1.1 and 7):
 * the header, when the 12 header octets arrived;
+* the question section as received when it decoded (`Dns.receivedQuestions`),
+  and no question otherwise, so the FORMERR echoes only questions the
+  requestor sent and cannot be matched to another outstanding query
+  (RFC 1035 sections 4.1.1 and 4.1.2; RFC 7766 section 7);
 * when the octets show an OPT record (`Dns.optScan` counts one or more):
-  `optPresent`, and the question section as received;
+  `optPresent`;
 * when every entry decoded and none was OPT: not `optPresent`;
 * the OPT record itself when recoverable (`Dns.Interface.recoveredOpt`),
   so the FORMERR copies its DO bit (RFC 3225 section 3) and follows its
@@ -2056,8 +2060,8 @@ Otherwise the octets do not show whether OPT was sent, and either value of
 `optPresent` is allowed, as `Dns.FormErrReply` allows either reply. -/
 def Recovers (b : Bytes) (f : DecodeFailure) : Prop :=
   f.header = (if 12 ≤ b.length then some (Dns.decodeHeader b) else none) ∧
-  (1 ≤ (Dns.optScan receiverProfile b).count →
-    f.optPresent = true ∧ ∀ qs, Dns.receivedQuestions b = some qs → f.question = qs) ∧
+  f.question = (Dns.receivedQuestions b).getD [] ∧
+  (1 ≤ (Dns.optScan receiverProfile b).count → f.optPresent = true) ∧
   ((Dns.optScan receiverProfile b).count = 0 →
     (Dns.optScan receiverProfile b).complete = true → f.optPresent = false) ∧
   f.knownOpt = Dns.Interface.recoveredOpt receiverProfile b
@@ -2290,11 +2294,9 @@ theorem delivers_exists (route : Route) (b : Bytes) : ∃ i, Delivers route b i 
   | error e =>
     refine ⟨.malformed route ⟨if 12 ≤ b.length then some (Dns.decodeHeader b) else none,
       (Dns.receivedQuestions b).getD [], decide (1 ≤ (Dns.optScan receiverProfile b).count),
-      Dns.Interface.recoveredOpt receiverProfile b⟩, rfl, ⟨e, hd⟩, rfl, ?_, ?_, rfl⟩
+      Dns.Interface.recoveredOpt receiverProfile b⟩, rfl, ⟨e, hd⟩, rfl, rfl, ?_, ?_, rfl⟩
     · intro hc
-      refine ⟨by simp [hc], ?_⟩
-      intro qs hqs
-      simp [hqs]
+      simp [hc]
     · intro hc _
       simp [hc]
 
@@ -2952,10 +2954,18 @@ decode, and the header survives for a FORMERR. -/
 example : Delivers exampleUdp (exampleQueryBytes.take 12)
     (.malformed exampleUdp
       ⟨some (Dns.decodeHeader (exampleQueryBytes.take 12)), [], false, none⟩) := by
-  refine ⟨rfl, decode_fails (by decide +kernel), ?_, ?_, fun _ _ => rfl, by decide +kernel⟩
+  refine ⟨rfl, decode_fails (by decide +kernel), ?_, ?_, ?_, fun _ _ => rfl, by decide +kernel⟩
+  · decide +kernel
   · decide +kernel
   · intro hc
     exact absurd hc (by decide +kernel)
+
+/-- RFC 1035 sections 4.1.1 and 4.1.2, RFC 7766 section 7: with the question
+section cut off and no OPT seen, the host cannot hand the engine a question
+for the FORMERR to echo. -/
+example : ∀ f, Recovers (exampleQueryBytes.take 12) f → f.question = [] := by
+  intro f hf
+  exact hf.2.1.trans (by decide +kernel)
 
 /-- RFC 3225 section 3 and RFC 6891 section 6.2.3: a trailing octet makes
 decoding fail, but cannot change the decoded OPT's DO bit or payload size. -/
@@ -2963,7 +2973,7 @@ example : (∃ e, Dns.decodeWith receiverProfile exampleBadEdns = .error e) ∧
     ∀ f, Recovers exampleBadEdns f → f.knownOpt = some exampleOpt := by
   refine ⟨decode_fails (by decide +kernel), ?_⟩
   intro f hf
-  exact hf.2.2.2.trans (by decide +kernel)
+  exact hf.2.2.2.2.trans (by decide +kernel)
 
 /-- RFC 2181 section 5.2: the host cannot replace a singleton RRSet's TTL,
 including a computed negative SOA TTL or a decremented remaining TTL. -/
