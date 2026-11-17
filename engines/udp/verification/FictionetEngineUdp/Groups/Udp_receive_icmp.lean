@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
+public import FictionetCore.Groups.table_Table_get
 public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.IcmpReport
@@ -60,32 +61,37 @@ def Udp.receive_icmp
       | none =>
         Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.IcmpNoPort
       | some «at» =>
-        let (o1, get_mut_back) ←
-          fictionet_core.table.Table.get_mut self.bindings «at»
+        let o1 ← fictionet_core.table.Table.get self.bindings «at»
         match o1 with
-        | none => let t := get_mut_back none
-                  ok { self with bindings := t }
-        | some inbox =>
-          if inbox.reports >= self.config.report_capacity
+        | none => ok self
+        | some counts =>
+          if counts.reports >= self.config.report_capacity
           then
-            let t := get_mut_back o1
-            Udp.drop IpInst coreconvertAsRefBSliceU8Inst
-              { self with bindings := t } DropReason.Full
+            Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.Full
           else
-            let (r, q) ←
-              fictionet_core.queue.Queue.push inbox.deliveries
-                (Delivery.IcmpError { error := e, local_port, remote_port })
+            let (q, index_mut_back) ←
+              Array.index_mut_usize self.inboxes «at»
+            let (r, q1) ←
+              fictionet_core.queue.Queue.push q (Delivery.IcmpError
+                { error := e, local_port, remote_port })
             match r with
             | core.result.Result.Ok _ =>
-              let i5 ← inbox.reports + 1#usize
-              let t :=
-                get_mut_back (some
-                  { inbox with deliveries := q, reports := i5 })
-              ok { self with bindings := t }
+              let (o2, get_mut_back) ←
+                fictionet_core.table.Table.get_mut self.bindings «at»
+              match o2 with
+              | none =>
+                let t := get_mut_back none
+                let a := index_mut_back q1
+                ok { self with bindings := t, inboxes := a }
+              | some counts1 =>
+                let i5 ← counts1.reports + 1#usize
+                let t := get_mut_back (some { counts1 with reports := i5 })
+                let a := index_mut_back q1
+                ok { self with bindings := t, inboxes := a }
             | core.result.Result.Err _ =>
-              let t := get_mut_back (some { inbox with deliveries := q })
+              let a := index_mut_back q1
               Udp.drop IpInst coreconvertAsRefBSliceU8Inst
-                { self with bindings := t } DropReason.Full
+                { self with inboxes := a } DropReason.Full
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::ip_input]:
     Source: 'engines/udp/src/lib.rs' -/

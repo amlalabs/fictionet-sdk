@@ -226,11 +226,20 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           simp [rowBinding, List.getElem?_eq_getElem hi, hrow, TableProofs.keyOf]
         rw [hrb']
         simp only
-        obtain ⟨back, hget, hb'⟩ := TableProofs.get_mut_spec s.bindings i
+        have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
+        have hgetv : fictionet_core.table.Table.get s.bindings i = ok (some w) := by
+          rw [TableProofs.get_spec, List.getElem?_eq_getElem hi, hrow]; rfl
+        obtain ⟨gback, hget, hgb⟩ := TableProofs.get_mut_spec s.bindings i
         have hgv : (s.bindings.rows.val[i.val]?).bind TableProofs.valueOf = some w := by
           rw [List.getElem?_eq_getElem hi, hrow]; rfl
         rw [hgv] at hget
-        obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := h.rows _ (hrow ▸ List.getElem_mem hi)
+        obtain ⟨⟨sel, ibk⟩, hacc, hsel, hibk⟩ :=
+          TableProofs.ok_of_spec (Array.index_mut_usize_spec s.inboxes i hii)
+        subst hsel
+        subst hibk
+        have hrowok := h.row i.val hi
+        rw [hrow] at hrowok
+        obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := hrowok
         have hkb : binding k' ∈ a.bound := (h.bound.1 k').mp ⟨i.val, hi, by rw [hrow]; rfl⟩
         have hwithin := h.within _ hkb
         have hbuf := h.buffer
@@ -248,12 +257,10 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           (x := s.config.receive_buffer) (y := w.used) (by rw [huv, ← hbuf]; exact hwithin))
         by_cases hfull : a.receiveBuffer < UdpSpec.used a (binding k') + v.length.val
         · simp only [hfull, ↓reduceIte]
-          have hsame := get_mut_same s i k' w hi hrow back hb'
           obtain ⟨s', hd', hrel, hsip⟩ := h.drop bytes ipI asRef .Full
           refine ⟨s', ?_, hrel, hsip⟩
-          have : ({ s with bindings := back (some w) } : Udp P B N M) = s := by rw [hsame]
           have hltv : room.val < v.length.val := by rw [hroomv.1, huv, ← hbuf]; omega
-          simp [lift, hget, hroom, hltv, this, hd']
+          simp [lift, hgetv, hroom, hltv, hd']
         · have hgev : ¬ room.val < v.length.val := by rw [hroomv.1, huv, ← hbuf]; omega
           obtain ⟨hv8, hvb⟩ := hval
           simp only [hfull, ↓reduceIte]
@@ -268,7 +275,7 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             v.destination, p.bytes,
             ⟨fictionet_proto_udp.udp.HEADER_LEN, core.convert.num.FromUsizeU16.from v.length⟩,
             p.options, p.tos, v.checksum != 0#u16⟩
-          obtain ⟨res, q, hpush, hcase⟩ := QueueProofs.push_spec w.deliveries xs hq (.Datagram rcv)
+          obtain ⟨res, q, hpush, hcase⟩ := QueueProofs.push_spec _ xs hq (.Datagram rcv)
           rcases hcase with ⟨_, hok, hq'⟩ | ⟨hbad, _, _⟩
           swap
           · omega
@@ -290,8 +297,9 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             have hs : rcv.data.start.val = 8 := header_len_val
             have hb : rcv.bytes = p.bytes := rfl
             exact ⟨hs, by rw [he]; exact hv8, by rw [he, hb]; exact hvb⟩
-          refine ⟨{ s with bindings := back (some { w with deliveries := q, used := u }) }, by
-              simp [lift, hget, hroom, hgev, hpush, hu, rcv], ?_, rfl⟩
+          let s' : Udp P B N M :=
+            { s with bindings := gback (some { w with used := u }), inboxes := s.inboxes.set i q }
+          refine ⟨s', by simp [lift, hgetv, hroom, hgev, hacc, hpush, hget, hu, rcv, s'], ?_, rfl⟩
           rw [enqueue_eq]
           have hused' : UdpSpec.used (setInbox a (binding k') (a.inbox (binding k') ++
               [delivery bytes (.Datagram rcv)])) (binding k') =
@@ -305,7 +313,8 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             rw [reports_eq, reports_eq]
             simp [setInbox, delivery, specCount]
           rw [← hdel]
-          exact h.set_row bytes i k' _ back hget hi (by rw [hrow]; rfl) _ _
+          exact h.set_row bytes i hi k' w hrow _ { w with used := u } q _
+            (by rw [hgb, modify_put _ _ hi k' w _ hrow])
             ⟨xs ++ [.Datagram rcv], hq', by simp [setInbox, hm],
               by rw [hused']; show u.val = _; rw [huv', hlv, huv],
               by rw [hreports']; exact hrp,

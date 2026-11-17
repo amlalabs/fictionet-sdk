@@ -82,7 +82,13 @@ to IP, or lets either IP or UDP do.
   destination addresses out of the quoted Internet header for UDP.
 * `State.addresses` lists this host's unicast addresses (RFC 1122 3.2.1.3: the
   source "MUST be one of its own IP addresses (but not a broadcast or
-  multicast address)"). IP fixes this list; the engine only reads it.
+  multicast address)"). The host and IP own this list; the engine only reads
+  it. When it changes (an address acquired, or given up when a DHCP lease
+  ends), the host gives the engine the new list and IP's calls as one
+  `setHost` step (`StackBoundary.HostView`), before any later send. A send
+  still waiting for IP from an address no longer listed is discarded (RFC
+  2131 4.4.5: on expiry the client "MUST immediately discontinue use of the
+  previous IP address"), so none reaches IP (`ip_output_shape`).
 * `State.ip` holds the IP-layer calls of RFC 1122 3.4 that UDP hands on to the
   application (RFC 1122 4.1.4: "an application using UDP needs the functions
   of the GET_SRCADDR(), GET_MAXSIZES(), ADVISE_DELIVPROB(), and RECV_ICMP()
@@ -569,6 +575,9 @@ inductive DropReason where
   /-- RFC 6633 5: "UDP endpoints MUST silently discard received ICMP Source
   Quench messages". -/
   | sourceQuench
+  /-- A send waiting for IP whose source the host gave up before IP took it
+  (RFC 2131 4.4.5). -/
+  | sourceWithdrawn
   deriving DecidableEq
 
 /-! ## IP-layer calls UDP hands on (RFC 1122 3.4, 4.1.4) -/
@@ -625,9 +634,9 @@ structure PortRange where
   ordered : low.val ≤ high.val
 
 structure State where
-  /-- This host's unicast addresses, fixed by IP. -/
+  /-- This host's unicast addresses, as the host last gave them. -/
   addresses : List Address
-  /-- IP's GET_SRCADDR and GET_MAXSIZES, fixed by IP. -/
+  /-- IP's GET_SRCADDR and GET_MAXSIZES, as the host last gave them. -/
   ip : IpServices
   bound : List Binding
   /-- Engine configuration: maximum bindings. RFC 768 User Interface sets no
@@ -934,6 +943,58 @@ def queryMaxSizes (s : State) (localAddress remote : Address) (tos : Octet) : St
 def advise (s : State) (a : Advice) : State :=
   { s with pending := some (.advise a), answer := some (.advised a) }
 
+/-! ## The host's view -/
+
+/-- What the host gives the engine when its addresses or IP's services
+change. -/
+abbrev HostView := StackBoundary.HostView Address IpServices
+
+/-- Whether a request waiting for IP sends from an address the view no
+longer lists. -/
+def Request.withdrawn (v : HostView) : Request → Bool
+  | .send o => decide (o.source ∉ v.addresses)
+  | .advise _ => false
+
+/-- The host's new view. A send still waiting for IP from an address the
+view no longer lists is discarded and counted (RFC 2131 4.4.5: the client
+"MUST immediately discontinue use of the previous IP address"). Bindings and
+their deliveries stay, the answer stays, and a waiting Port Unreachable
+report stays: that ICMP message is IP's to send. -/
+def setHost (s : State) (v : HostView) : State :=
+  let s' := { s with addresses := v.addresses, ip := v.services }
+  match s.pending with
+  | some r => if r.withdrawn v then drop { s' with pending := none } .sourceWithdrawn else s'
+  | none => s'
+
+/-- A new view changes the addresses, IP's services, what waits for IP and
+one discard count; it keeps everything else. -/
+theorem setHost_keeps (s : State) (v : HostView) :
+    (setHost s v).addresses = v.addresses ∧ (setHost s v).ip = v.services ∧
+    (setHost s v).bound = s.bound ∧ (setHost s v).inbox = s.inbox ∧
+    (setHost s v).socketCapacity = s.socketCapacity ∧
+    (setHost s v).receiveBuffer = s.receiveBuffer ∧
+    (setHost s v).reportCapacity = s.reportCapacity ∧
+    (setHost s v).ephemeralPorts = s.ephemeralPorts ∧
+    (setHost s v).reportUnreachable = s.reportUnreachable ∧
+    (setHost s v).requireChecksum = s.requireChecksum ∧
+    (setHost s v).answer = s.answer ∧ (setHost s v).report = s.report ∧
+    (setHost s v).ipTurn = s.ipTurn := by
+  unfold setHost
+  split
+  · split <;> simp [drop]
+  · simp
+
+/-- What waits for IP after a new view: the same request, unless it is a
+send from an address the view no longer lists. -/
+theorem setHost_pending (s : State) (v : HostView) :
+    (setHost s v).pending = match s.pending with
+      | some r => if r.withdrawn v then none else some r
+      | none => none := by
+  unfold setHost
+  split
+  · split <;> simp_all [drop]
+  · simp_all
+
 /-! ## Outputs -/
 
 /-- Pending sends and Port Unreachable reports take turns when both wait, so
@@ -964,6 +1025,8 @@ inductive Action where
   | drainUser (b : Binding)
   | drainAnswer
   | drainIp
+  /-- The host's addresses or IP's services changed. -/
+  | setHost (view : HostView)
 
 inductive Observation where
   | stepped (consumed : Bool)
@@ -1003,6 +1066,8 @@ inductive Transition : State → Action → Observation → State → Prop where
       Transition s .drainAnswer (.answer (answerOutput s).1) (answerOutput s).2
   | drainIp (s : State) :
       Transition s .drainIp (.ip (ipOutput s).1) (ipOutput s).2
+  | setHost (s : State) (v : HostView) :
+      Transition s (.setHost v) (.stepped true) (setHost s v)
 
 /-- A finite run: the actions taken, what each showed, and where it ends. -/
 inductive Run : State → List Action → List Observation → State → Prop where
@@ -1021,6 +1086,12 @@ def Action.drains (b : Binding) : Action → Bool
 
 def Action.unbinds (b : Binding) : Action → Bool
   | .userStep (some (.unbind x)) => x == b
+  | _ => false
+
+/-- A new view under which request `r` sends from an address the host gave
+up. -/
+def Action.withdraws (r : Request) : Action → Bool
+  | .setHost v => r.withdrawn v
   | _ => false
 
 /-! ## Theorems: receiving -/
@@ -1474,10 +1545,16 @@ theorem not_drainIp_keeps_report (s s' : State) (a : Action) (o : Observation) (
     simp only [userOutput]; split <;> simp [has]
   | drainAnswer => simp [answerOutput, has]
   | drainIp => simp [Action.isDrainIp] at notIp
+  | setHost v =>
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hr, ht⟩ := setHost_keeps s v
+    exact ⟨hr.trans has, ht⟩
   | _ => exact ⟨has, rfl⟩
 
+/-- Only a drain to IP, or a new view under which it sends from an address
+the host gave up, takes a waiting request away. -/
 theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
     (out : Request) (t : Transition s a o s') (notIp : a.isDrainIp = false)
+    (kept : a.withdraws out = false)
     (has : s.pending = some out) : s'.pending = some out ∧ s'.ipTurn = s.ipTurn := by
   have busy : userRoom s = false := by simp [userRoom, has]
   cases t with
@@ -1514,6 +1591,11 @@ theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
     simp only [userOutput]; split <;> simp [has]
   | drainAnswer => simp [answerOutput, has]
   | drainIp => simp [Action.isDrainIp] at notIp
+  | setHost v =>
+    have hk : out.withdrawn v = false := by simpa [Action.withdraws] using kept
+    refine ⟨?_, (setHost_keeps s v).2.2.2.2.2.2.2.2.2.2.2.2⟩
+    rw [setHost_pending, has]
+    simp [hk]
   | _ => exact ⟨has, rfl⟩
 
 theorem countP_cons_false {p : Action → Bool} {a : Action} {«as» : List Action}
@@ -1564,9 +1646,11 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
       | _ => simp [Action.isDrainIp] at hA
 
 /-- An accepted send, or delivery advice, goes to IP within two `drainIp`
-steps, however many reports arrive. -/
+steps, however many reports arrive, unless the host first gives up the
+address it sends from (RFC 2131 4.4.5). -/
 theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
     (out : Request) (run : Run s acts obs s') (has : s.pending = some out)
+    (kept : ∀ a ∈ acts, a.withdraws out = false)
     (drained : (if s.ipTurn = .send then 1 else 2) ≤ acts.countP Action.isDrainIp) :
     Observation.ip (some out.output) ∈ obs := by
   induction run with
@@ -1576,9 +1660,11 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
   | @cons s₀ s₁ s₂ a o «as» os t rest ih =>
     cases hA : a.isDrainIp with
     | false =>
-      have ⟨h1, h2⟩ := not_drainIp_keeps_pending s₀ s₁ a o out t hA has
+      have ⟨h1, h2⟩ := not_drainIp_keeps_pending s₀ s₁ a o out t hA
+        (kept a List.mem_cons_self) has
       rw [countP_cons_false hA, ← h2] at drained
-      exact List.mem_cons_of_mem _ (ih h1 drained)
+      exact List.mem_cons_of_mem _ (ih h1 (fun x hx => kept x (List.mem_cons_of_mem _ hx))
+        drained)
     | true =>
       rw [countP_cons_true hA] at drained
       cases t with
@@ -1595,7 +1681,8 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
           | report =>
             have e : (ipOutput s₀).2.pending = some out ∧ (ipOutput s₀).2.ipTurn = .send := by
               simp [ipOutput, hr, has, ht]
-            refine List.mem_cons_of_mem _ (ih e.1 ?_)
+            refine List.mem_cons_of_mem _
+              (ih e.1 (fun x hx => kept x (List.mem_cons_of_mem _ hx)) ?_)
             rw [e.2, ite_eq_left rfl]
             rw [ht, ite_eq_right (by decide)] at drained
             omega
@@ -1665,6 +1752,7 @@ theorem step_grows (s s' : State) (a : Action) (o : Observation) (b : Binding)
   | drainIp =>
     simp only [ipOutput]
     split <;> exact ⟨[], by simp⟩
+  | setHost v => exact ⟨[], by simp [(setHost_keeps s v).2.2.2.1]⟩
   | _ => exact grows_refl _ _
 
 /-- A delivery waiting at position `i` of binding `b` reaches the application
@@ -1801,6 +1889,7 @@ theorem transition_keeps_noOverlap (s s' : State) (a : Action) (o : Observation)
     · exact inv
   | drainAnswer => exact inv
   | drainIp => simp only [ipOutput]; split <;> exact inv
+  | setHost v => intro x mx y my; rw [(setHost_keeps s v).2.2.1] at mx my; exact inv x mx y my
   | _ => exact inv
 
 theorem initial_noOverlap (addresses : List Address) (ip : IpServices) (n q : Nat)
@@ -1818,6 +1907,7 @@ theorem Transition.ordered {s s' : State} {a : Action} {o : Observation}
     simpa only [unbind, h] using orderedBindings_filter s.bound (fun x => x != b)
   | drainUser b => simp only [userOutput]; split <;> exact h
   | drainIp => simp only [ipOutput]; split <;> exact h
+  | setHost v => rw [(setHost_keeps s v).2.2.1]; exact h
   | _ => exact h
 
 theorem Run.ordered {s s' : State} {as_ : List Action} {os : List Observation}
@@ -2191,6 +2281,7 @@ theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s
   | drainUser b => exact ⟨_, _, .drainUser s b⟩
   | drainAnswer => exact ⟨_, _, .drainAnswer s⟩
   | drainIp => exact ⟨_, _, .drainIp s⟩
+  | setHost v => exact ⟨_, _, .setHost s v⟩
 
 /-- The largest octet string IP hands up or takes, and the largest size IP
 answers: the IPv4 Total Length, the IPv6 Payload Length and the UDP Length
@@ -2198,25 +2289,28 @@ are 16-bit fields (RFC 791 3.1, RFC 8200 3, RFC 768 Fields; jumbograms are
 left out). -/
 def ipOctets : Nat := 65535
 
+/-- Every size GET_MAXSIZES answers is at most `limit`. -/
+def IpServices.Within (ip : IpServices) (limit : Nat) : Prop :=
+  ∀ l r t, (ip.maxSizes l r t).1 ≤ limit ∧ (ip.maxSizes l r t).2 ≤ limit
+
 /-- Every octet string the action's input carries is at most `limit` octets
-long. -/
+long, and every size a new host view's IP services answer is at most
+`limit`. -/
 def Action.Carries (limit : Nat) : Action → Prop
   | .ipStep (some (.datagram p)) => p.bytes.length ≤ limit ∧ p.options.length ≤ limit
   | .ipStep (some (.icmp e)) =>
       e.options.length ≤ limit ∧ e.originalHeader.length ≤ limit ∧ e.quoted.length ≤ limit
   | .userStep (some (.send c)) => c.payload.length ≤ limit ∧ c.options.length ≤ limit
+  | .setHost v => v.services.Within limit
   | _ => True
-
-/-- Every size GET_MAXSIZES answers is at most `limit`. -/
-def IpServices.Within (ip : IpServices) (limit : Nat) : Prop :=
-  ∀ l r t, (ip.maxSizes l r t).1 ≤ limit ∧ (ip.maxSizes l r t).2 ≤ limit
 
 /-- An implementation as the Rust API presents it.
 * `start`: `Udp::new`, on a host with these addresses and IP calls; `none`
   when it refuses the settings.
 * `step`: one action and the observation it shows. `ipStep` and `userStep`
   are the two `SM::step`s (on an IP input, a command), `drainUser` is `read`,
-  `drainAnswer` and `drainIp` are the two `Source::next`s (answers, IP output).
+  `drainAnswer` and `drainIp` are the two `Source::next`s (answers, IP output),
+  `setHost` is `set_ip`.
 * `view`: the state this spec describes.
 * `admits`: the settings the implementation's storage holds (the Rust engine:
   `receive_buffer / 8 + report_capacity ≤ M`).

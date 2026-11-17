@@ -120,4 +120,15 @@ structure Incoming (Address Arrival : Type) where
   destination : Address
   arrival : Arrival
 
+/-- The host's current unicast addresses and the IP services that answer
+for them (source selection, size limits). The host and IP composition owns
+this view. An address configuration protocol changes it: DHCP acquiring an
+address, or giving one up when its lease expires (RFC 2131 4.4.5). Each
+transport above IP receives every change as one trusted configuration step,
+ordered before any later send at that time, and stops using an address the
+new view no longer lists. -/
+structure HostView (Address Services : Type) where
+  addresses : List Address
+  services : Services
+
 end StackBoundary

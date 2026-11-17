@@ -1,5 +1,6 @@
 import UdpMachine
 import UdpSpecDone
+import UdpRank
 
 /-! # The translated engine meets `UdpSpec.Obligations`
 
@@ -10,7 +11,8 @@ for every table size `N` and every queue size `M` of at least one.
 Each spec action is one call of the public Rust API on the translation
 (`UdpMachine.run1`): `ipStep` and `userStep` are `SM::step` over a source
 holding the one input (or none), `drainUser` is `read`, `drainAnswer` and
-`drainIp` are the two `Source::next`s. The step's observation and next state
+`drainIp` are the two `Source::next`s, and `setHost` is `set_ip` with the
+host the view describes. The step's observation and next state
 are what that call returned; nothing is computed from the spec.
 
 The environment is fixed, not assumed:
@@ -243,7 +245,7 @@ theorem once_ordered :
 def now0 : fictionet_core.Time := (0#u64 : U64)
 
 /-- The call of the Rust API an action is. -/
-def callOf : UdpSpec.Action → Call Buf
+def callOf : UdpSpec.Action → Call Host Buf
   | .ipStep i => .ip
       { I := Option (IpInput Buf), src := once _, held := fun o => o.toList,
         valid := fun _ => True, ordered := once_ordered, start := i.map unIpInput,
@@ -254,6 +256,7 @@ def callOf : UdpSpec.Action → Call Buf
   | .drainUser b => .read (unbinding b)
   | .drainAnswer => .answer
   | .drainIp => .out
+  | .setHost v => .host ⟨v.addresses, v.services⟩ v
 
 /-- A call takes exactly its action, read back as the spec's. (A step on no
 input from IP takes none.) -/
@@ -272,6 +275,7 @@ theorem actionsOf_callOf (a : UdpSpec.Action) (h : a.Carries Usize.max)
   | drainUser b => simp [actionsOf, callOf]
   | drainAnswer => rfl
   | drainIp => rfl
+  | setHost v => rfl
 
 /-! ## The engine -/
 
@@ -348,28 +352,45 @@ transition from the state the engine is in, to the state it is in after. -/
 theorem step_good {st : Udp Host Buf N M} {a : UdpSpec.State} (g : Good st a)
     (act : UdpSpec.Action) (taken : act.Carries Usize.max) :
     ∃ a', UdpSpec.Transition a act (step st act).1 a' ∧ Good (step st act).2 a' := by
-  obtain ⟨s', os, a', hcall, hrel, hip, hrun⟩ :=
-    run1_refines bytesOf ipI asRef asRef_law st a g.rel g.law (callOf act)
+  have lawful : (callOf act).Lawful ipI := by
+    cases act with
+    | setHost v => exact ip_law ⟨v.addresses, v.services⟩ taken
+    | _ => trivial
+  obtain ⟨s', os, a', hcall, hrel, hsip, hip, hrun⟩ :=
+    run1_refines bytesOf ipI asRef asRef_law st a g.rel g.law (callOf act) lawful
   have hstep : step st act = (os.headD (.stepped false), s') := by
     simp [step, hcall]
   rw [hstep]
-  have good : ∀ a'', a''.addresses = a.addresses → a''.ip = a.ip →
+  have kept : ∀ x : UdpSpec.Action, (∀ v, x ≠ .setHost v) → (callOf x).ipAfter st.ip = st.ip := by
+    intro x hx
+    cases x with
+    | setHost v => exact absurd rfl (hx v)
+    | _ => rfl
+  have good : ∀ a'', s'.ip = st.ip → a''.addresses = a.addresses → a''.ip = a.ip →
       UdpSpec.orderedBindings a''.bound = a''.bound → Rel bytesOf s' a'' → Good s' a'' :=
-    fun a'' h1 h2 h3 h4 =>
-      ⟨h4, by rw [h1, hip]; exact g.addresses, by rw [h2, hip]; exact g.services, h3,
-        by rw [hip]; exact g.within⟩
+    fun a'' hs h1 h2 h3 h4 =>
+      ⟨h4, by rw [h1, hs]; exact g.addresses, by rw [h2, hs]; exact g.services, h3,
+        by rw [hs]; exact g.within⟩
   by_cases hnone : act = .ipStep none
   · subst hnone
     have empty : actionsOf bytesOf (callOf (.ipStep none)) = [] := rfl
     rw [empty] at hrun
     cases hrun
-    exact ⟨a, .ipEmpty a, good a rfl rfl g.ordered hrel⟩
+    exact ⟨a, .ipEmpty a, good a hsip rfl rfl g.ordered hrel⟩
   · rw [actionsOf_callOf act taken hnone] at hrun
     cases hrun with
     | cons t rest =>
       cases rest
-      obtain ⟨h1, h2⟩ := Transition.env t
-      exact ⟨a', t, good a' h1 h2 (t.ordered g.ordered) hrel⟩
+      refine ⟨a', t, ?_⟩
+      by_cases hh : ∃ v, act = .setHost v
+      · obtain ⟨v, rfl⟩ := hh
+        have hs : s'.ip = ⟨v.addresses, v.services⟩ := hsip
+        have hv : a'.view = v := t.view
+        exact ⟨hrel, by rw [hs]; exact congrArg (·.addresses) hv,
+          by rw [hs]; exact congrArg (·.services) hv, t.ordered g.ordered, by rw [hs]; exact taken⟩
+      · have keeps : ∀ v, act ≠ .setHost v := fun v e => hh ⟨v, e⟩
+        obtain ⟨h1, h2⟩ := Transition.env t keeps
+        exact good a' (hsip.trans (kept act keeps)) h1 h2 (t.ordered g.ordered) hrel
 
 theorem range_ext (r r' : UdpSpec.PortRange) (low : r.low = r'.low) (high : r.high = r'.high) :
     r = r' := by
@@ -459,6 +480,7 @@ theorem carries_mono {m n : Nat} (h : m ≤ n) (a : UdpSpec.Action) (ha : a.Carr
   | drainUser => exact trivial
   | drainAnswer => exact trivial
   | drainIp => exact trivial
+  | setHost v => exact fun l r t => ⟨(ha l r t).1.trans h, (ha l r t).2.trans h⟩
 
 theorem ipOctets_le : UdpSpec.ipOctets ≤ Usize.max := by
   have := Usize.cMax_bound_concrete.1
@@ -536,18 +558,19 @@ theorem rust_memory (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
     fun b => (h4 b).trans queue⟩
 
 /-- Refinement to the protocol spec on the Rust engine: on a host whose IP
-layer is as the interface says, every datagram the Rust engine gives an
-application is a `Udp.Receive` acceptance and every datagram it gives IP is
-a `Udp.Encodes` encoding (`UdpSpec.run_refines_protocol`). -/
+layer is as the interface says at every step, whatever views the host gives,
+every datagram the Rust engine gives an application is a `Udp.Receive`
+acceptance and every datagram it gives IP is a `Udp.Encodes` encoding
+(`UdpSpec.run_refines_protocol`). -/
 theorem rust_refines_protocol (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
     (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices)
     (below : UdpSpec.IpBelow addresses ip) (st : Udp Host Buf N M)
     (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
     (taken : ∀ a ∈ acts, a.Carries Usize.max)
-    (fromIp : ∀ i, UdpSpec.Action.ipStep (some i) ∈ acts → i.FromIp addresses) :
-    ∀ o ∈ ((rust N M).run st acts).1, o.OnWire addresses c.requireChecksum :=
+    (fed : UdpSpec.HostFed ⟨addresses, ip⟩ acts) :
+    ∀ o ∈ ((rust N M).run st acts).1, o.OnWire c.requireChecksum :=
   (UdpSpec.run_refines_protocol c addresses ip below
-    (rust_runs N M room c addresses ip st hs acts taken) fromIp).1
+    (rust_runs N M room c addresses ip st hs acts taken) fed).1
 
 #print axioms rust_memory
 #print axioms rust_refines_protocol
@@ -603,19 +626,37 @@ theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
 
 /-- UDP's guarantee to its lower neighbor on actual translated outputs.
 Error requests name an input of this execution, retain IP's reply verdict,
-and exclude group destinations; sends have local sources and fit IP. The
-shared boundary adapter must preserve these values and IP's original
-delivery context. -/
+and exclude group destinations; sends have sources the host has at the
+moment IP takes them, so after a `set_ip` that withdraws an address no
+datagram from it reaches IP (RFC 2131 4.4.5), and fit IP. The shared
+boundary adapter must preserve these values and IP's original delivery
+context. -/
 theorem rust_ip_output_shape (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
     (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices)
     (below : UdpSpec.IpBelow addresses ip) (st : Udp Host Buf N M)
     (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
-    (taken : ∀ a ∈ acts, a.Carries Usize.max) :
-    ∀ x, UdpSpec.Observation.ip (some x) ∈ ((rust N M).run st acts).1 →
-      x.Sound addresses (fun p => UdpSpec.Action.ipStep (some (.datagram p)) ∈ acts) :=
+    (taken : ∀ a ∈ acts, a.Carries Usize.max)
+    (fed : UdpSpec.HostFed ⟨addresses, ip⟩ acts) :
+    UdpSpec.ToIp (fun p => UdpSpec.Action.ipStep (some (.datagram p)) ∈ acts) ⟨addresses, ip⟩
+      acts ((rust N M).run st acts).1 :=
   UdpSpec.ip_output_shape c addresses ip below
-    (rust_runs N M room c addresses ip st hs acts taken)
+    (rust_runs N M room c addresses ip st hs acts taken) fed
 
 #print axioms rust_ip_output_shape
+
+/-- UDP's own rank on the Rust engine: over any list of actions from a
+start, the items the Rust calls hand out (answers, outputs for IP and keyed
+reads), plus what the engine still holds, are at most twice the commands
+plus the IP inputs (`UdpSpec.run_outputs_le`). -/
+theorem rust_outputs_le (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
+    (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) (st : Udp Host Buf N M)
+    (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
+    (taken : ∀ a ∈ acts, a.Carries Usize.max) :
+    (((rust N M).run st acts).1.map UdpSpec.Observation.handsOut).sum +
+        UdpSpec.work ((rust N M).view ((rust N M).run st acts).2) ≤
+      (acts.map UdpSpec.Action.calls).sum :=
+  UdpSpec.run_outputs_le c addresses ip (rust_runs N M room c addresses ip st hs acts taken)
+
+#print axioms rust_outputs_le
 
 end UdpClosed

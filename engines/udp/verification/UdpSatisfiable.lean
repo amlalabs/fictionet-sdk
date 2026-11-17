@@ -353,6 +353,7 @@ def step (s : State) : Action → Observation × State
   | .drainUser b => (.delivery b (userOutput s b).1, (userOutput s b).2)
   | .drainAnswer => (.answer (answerOutput s).1, (answerOutput s).2)
   | .drainIp => (.ip (ipOutput s).1, (ipOutput s).2)
+  | .setHost v => (.stepped true, setHost s v)
 
 theorem step_refines (s : State) (a : Action) : Transition s a (step s a).1 (step s a).2 := by
   cases a with
@@ -379,6 +380,7 @@ theorem step_refines (s : State) (a : Action) : Transition s a (step s a).1 (ste
   | drainUser b => exact .drainUser s b
   | drainAnswer => exact .drainAnswer s
   | drainIp => exact .drainIp s
+  | setHost v => exact .setHost s v
 
 instance (c : Config) : Decidable c.Valid := inferInstanceAs (Decidable (0 < c.reportCapacity))
 
@@ -436,7 +438,13 @@ theorem ipInput_fixed (s : State) (i : IpInput) :
         · exact ⟨rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl⟩
 
-theorem step_fixed (s : State) (a : Action) :
+/-- Whether an action is a new view. -/
+def isSetHost : Action → Bool
+  | .setHost _ => true
+  | _ => false
+
+/-- Only a new view changes the host's addresses and IP's services. -/
+theorem step_fixed (s : State) (a : Action) (notHost : isSetHost a = false) :
     (step s a).2.addresses = s.addresses ∧ (step s a).2.ip = s.ip := by
   cases a with
   | ipStep i =>
@@ -454,6 +462,24 @@ theorem step_fixed (s : State) (a : Action) :
   | drainUser b => simp only [step, userOutput]; split <;> exact ⟨rfl, rfl⟩
   | drainAnswer => exact ⟨rfl, rfl⟩
   | drainIp => simp only [step, ipOutput]; split <;> exact ⟨rfl, rfl⟩
+  | setHost v => simp [isSetHost] at notHost
+
+/-- GET_SRCADDR stays sound across a step when every new view is sound. -/
+theorem step_sound (s : State) (a : Action) (sound : SourceSound s.ip s.addresses)
+    (views : ∀ v, a = .setHost v → SourceSound v.services v.addresses) :
+    SourceSound (step s a).2.ip (step s a).2.addresses := by
+  cases hk : isSetHost a with
+  | false =>
+    obtain ⟨ha, hi⟩ := step_fixed s a hk
+    rw [ha, hi]
+    exact sound
+  | true =>
+    cases a <;> simp only [isSetHost, Bool.false_eq_true] at hk
+    rename_i v
+    obtain ⟨ha, hi, -⟩ := setHost_keeps s v
+    simp only [step]
+    rw [ha, hi]
+    exact views v rfl
 
 /-- An outgoing datagram is an allowed protocol encoding of some send. -/
 def OnWire (o : Outgoing) : Prop :=
@@ -513,27 +539,39 @@ theorem step_pendingOnWire (s : State) (a : Action) (sound : SourceSound s.ip s.
   | drainIp =>
     simp only [step, ipOutput] at ho
     split at ho <;> first | exact inv o ho | cases ho
+  | setHost v =>
+    simp only [step] at ho
+    rw [setHost_pending] at ho
+    rcases hp : s.pending with _ | r
+    · rw [hp] at ho
+      cases ho
+    · rw [hp] at ho
+      by_cases hw : r.withdrawn v = true
+      · simp [hw] at ho
+      · have hr : r = .send o := by simpa [hw] using ho
+        subst hr
+        exact inv o hp
 
 /-- Every datagram the engine hands IP, in any run from a start on a host
-whose GET_SRCADDR is sound, is an allowed encoding under the protocol spec
-(RFC 768, RFC 8200 8.1). -/
+whose GET_SRCADDR is sound, and whose every new view is sound, is an
+allowed encoding under the protocol spec (RFC 768, RFC 8200 8.1). -/
 theorem engine_sends_encode (c : Config) (addresses : List Address) (ip : IpServices)
     (sound : SourceSound ip addresses) (st : State) (hs : engine.start c addresses ip = some st)
-    (acts : List Action) (o : Outgoing)
+    (acts : List Action) (views : ∀ v, Action.setHost v ∈ acts → SourceSound v.services v.addresses)
+    (o : Outgoing)
     (shown : Observation.ip (some (.send o)) ∈ (engine.run st acts).1) : OnWire o := by
   have start : st = c.start addresses ip := by
     simp only [engine] at hs; split at hs
     · cases hs; rfl
     · cases hs
-  have base : st.addresses = addresses ∧ st.ip = ip ∧ PendingOnWire st := by
+  have base : SourceSound st.ip st.addresses ∧ PendingOnWire st := by
     subst start
-    exact ⟨rfl, rfl, fun o h => by cases h⟩
+    exact ⟨sound, fun o h => by cases h⟩
   clear hs start
   induction acts generalizing st with
   | nil => cases shown
   | cons a «as» ih =>
-    obtain ⟨ha, hi, inv⟩ := base
-    have sound' : SourceSound st.ip st.addresses := by rw [ha, hi]; exact sound
+    obtain ⟨sound', inv⟩ := base
     simp only [Engine.run, List.mem_cons] at shown
     rcases shown with here | later
     · cases a with
@@ -547,9 +585,10 @@ theorem engine_sends_encode (c : Config) (addresses : List Address) (ip : IpServ
         | some c => simp only [engine, step] at here; split at here <;> cases here
       | drainUser b => simp [engine, step] at here
       | drainAnswer => simp [engine, step] at here
-    · refine ih (engine.step st a).2 later ?_
-      have ⟨fa, fi⟩ := step_fixed st a
-      exact ⟨fa.trans ha, fi.trans hi, step_pendingOnWire st a sound' inv⟩
+      | setHost v => simp [engine, step] at here
+    · refine ih (engine.step st a).2 (fun v hv => views v (List.mem_cons_of_mem _ hv)) later ?_
+      exact ⟨step_sound st a sound' (fun v e => views v (e ▸ List.mem_cons_self ..)),
+        step_pendingOnWire st a sound' inv⟩
 
 /-- Every datagram the engine queues for an application, from a datagram IP
 handed up as the interface states (`FromIp`), is an acceptance the protocol
@@ -581,15 +620,16 @@ theorem udp_satisfiable :
     (∀ ctx b, Udp.IpDelivery ctx → Udp.ReceiveRecommended ctx b (codec.receive ctx b)) ∧
     UdpSpec.Obligations engine ∧
     (∀ c addresses ip, SourceSound ip addresses → ∀ st, engine.start c addresses ip = some st →
-      ∀ acts o, Observation.ip (some (.send o)) ∈ (engine.run st acts).1 → OnWire o) ∧
+      ∀ acts, (∀ v, Action.setHost v ∈ acts → SourceSound v.services v.addresses) →
+      ∀ o, Observation.ip (some (.send o)) ∈ (engine.run st acts).1 → OnWire o) ∧
     (∀ st p b r, FromIp st.addresses p →
       (engine.step st (.ipStep (some (.datagram p)))).2.inbox b = st.inbox b ++ [.datagram r] →
       ∃ addrs, UdpBridge.addrsOf p.source p.destination = some addrs ∧
         Udp.Receive (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses) (p.bytes.map toU)
           (.accept (UdpBridge.deliveredOf r addrs))) :=
   ⟨codec_obligations, receive_recommended, engine_obligations,
-    fun c addresses ip sound st hs acts o shown =>
-      engine_sends_encode c addresses ip sound st hs acts o shown,
+    fun c addresses ip sound st hs acts views o shown =>
+      engine_sends_encode c addresses ip sound st hs acts views o shown,
     engine_delivers_accepted⟩
 
 /-! ## Progress, capacity and closing on the engine
@@ -601,9 +641,11 @@ within `i + 1` reads. -/
 
 theorem engine_send_progress (st : State) (hr : engine.Reachable st) (out : Request)
     (has : st.pending = some out) (acts : List Action)
+    (kept : ∀ a ∈ acts, a.withdraws out = false)
     (drained : (if st.ipTurn = .send then 1 else 2) ≤ acts.countP Action.isDrainIp) :
     Observation.ip (some out.output) ∈ (engine.run st acts).1 :=
-  send_sent st _ acts _ out (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has drained
+  send_sent st _ acts _ out (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has
+    kept drained
 
 theorem engine_report_progress (st : State) (hr : engine.Reachable st) (r : Datagram)
     (has : st.report = some r) (acts : List Action)

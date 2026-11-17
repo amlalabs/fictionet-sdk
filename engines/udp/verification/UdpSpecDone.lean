@@ -20,11 +20,14 @@ each theorem here about runs holds of the Rust engine's runs.
    `datagram_outcome_allowed`): every datagram the engine spec gives an
    application is a `Udp.Receive` acceptance of a datagram IP handed up,
    every datagram it gives IP is a `Udp.Encodes` encoding, and every datagram
-   from IP is accepted or discarded as `Udp.Receive` allows.
+   from IP is accepted or discarded as `Udp.Receive` allows, whatever views
+   the host gives (`HostFed`).
 3. Interface agreement, UDP's side (`ip_input_handled`, `command_handled`,
    `ip_output_shape`, `report_names_input`): every input IP or an application
    can give is taken by a transition; every output is one of the listed
-   forms, with the facts the neighbor needs.
+   forms, with the facts the neighbor needs. A send reaches IP only from an
+   address the host has at that moment (`ToIp`): after a view that gives up
+   an address, no datagram from it crosses to IP (RFC 2131 4.4.5).
 4. No deadlock (`reachable_progress`): from every reachable state every
    action can be taken, an IP input is always consumed, three drains make
    room for any command, and reading a binding makes room for any datagram
@@ -52,35 +55,79 @@ theorem ipInput_fixed (s : State) (i : IpInput) :
     repeat' split
     all_goals exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The host's addresses, IP's services and the settings are fixed. -/
+/-- The settings are fixed. -/
 theorem Transition.fixed {s s' : State} {a : Action} {o : Observation} (h : Transition s a o s') :
-    s'.addresses = s.addresses ∧ s'.ip = s.ip ∧ s'.socketCapacity = s.socketCapacity ∧
+    s'.socketCapacity = s.socketCapacity ∧
     s'.receiveBuffer = s.receiveBuffer ∧ s'.reportCapacity = s.reportCapacity ∧
     s'.requireChecksum = s.requireChecksum := by
   cases h with
   | ipInput i =>
-    obtain ⟨h1, h2, -, h3, h4, h5, h6, -, -⟩ := ipInput_fixed s i
-    exact ⟨h1, h2, h3, h4, h5, h6⟩
+    obtain ⟨-, -, -, h3, h4, h5, h6, -, -⟩ := ipInput_fixed s i
+    exact ⟨h3, h4, h5, h6⟩
   | drainUser b =>
     simp only [userOutput]
-    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    split <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | drainIp =>
     simp only [ipOutput]
     repeat' split
-    all_goals exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    all_goals exact ⟨rfl, rfl, rfl, rfl⟩
+  | setHost v =>
+    obtain ⟨-, -, -, -, h3, h4, h5, -, -, h6, -⟩ := setHost_keeps s v
+    exact ⟨h3, h4, h5, h6⟩
+  | _ => exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem Run.fixed {s s' : State} {acts : List Action} {obs : List Observation}
     (h : Run s acts obs s') :
-    s'.addresses = s.addresses ∧ s'.ip = s.ip ∧ s'.socketCapacity = s.socketCapacity ∧
+    s'.socketCapacity = s.socketCapacity ∧
     s'.receiveBuffer = s.receiveBuffer ∧ s'.reportCapacity = s.reportCapacity ∧
     s'.requireChecksum = s.requireChecksum := by
   induction h with
-  | nil => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons t _ ih =>
-    obtain ⟨a1, a2, a3, a4, a5, a6⟩ := t.fixed
-    obtain ⟨b1, b2, b3, b4, b5, b6⟩ := ih
-    exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6⟩
+    obtain ⟨a3, a4, a5, a6⟩ := t.fixed
+    obtain ⟨b3, b4, b5, b6⟩ := ih
+    exact ⟨b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6⟩
+
+/-! ## The host's view
+
+Only the host changes its addresses and IP's services, by a `setHost`
+step. -/
+
+/-- The host's view in a state. -/
+def State.view (s : State) : HostView := ⟨s.addresses, s.ip⟩
+
+/-- The host's view after an action: a new view replaces it; every other
+action keeps it. -/
+def Action.viewAfter (v : HostView) : Action → HostView
+  | .setHost w => w
+  | _ => v
+
+theorem Transition.view {s s' : State} {a : Action} {o : Observation}
+    (h : Transition s a o s') : s'.view = a.viewAfter s.view := by
+  cases h with
+  | ipInput i =>
+    obtain ⟨h1, h2, -⟩ := ipInput_fixed s i
+    simp [State.view, Action.viewAfter, h1, h2]
+  | drainUser b =>
+    simp only [userOutput]
+    split <;> rfl
+  | drainIp =>
+    simp only [ipOutput]
+    repeat' split
+    all_goals rfl
+  | setHost v =>
+    obtain ⟨h1, h2, -⟩ := setHost_keeps s v
+    simp [State.view, Action.viewAfter, h1, h2]
+  | _ => rfl
+
+/-- What the host and IP promise along a list of actions, from a host with
+view `v`: each datagram or ICMP error IP hands up is as the interface says
+for the host's addresses at that time (`IpInput.FromIp`), and every new
+view the host gives is one the engine may rely on (`IpBelow`). -/
+def HostFed : HostView → List Action → Prop
+  | _, [] => True
+  | v, a :: rest => (∀ i, a = .ipStep (some i) → i.FromIp v.addresses) ∧
+      (∀ w, a = .setHost w → IpBelow w.addresses w.services) ∧ HostFed (a.viewAfter v) rest
 
 /-! ## 1. Memory bound -/
 
@@ -292,6 +339,18 @@ theorem Transition.bounded {s s' : State} {a : Action} {o : Observation}
     simp only [ipOutput]
     repeat' split
     all_goals exact h.congr rfl rfl rfl rfl rfl h.counts
+  | setHost v =>
+    obtain ⟨-, -, hb, hi, hc, hr, hq, -⟩ := setHost_keeps s v
+    refine h.congr hb hc hi hr hq (fun r => ?_)
+    unfold UdpSpec.setHost
+    split
+    · split
+      · simp only [UdpSpec.drop]
+        split
+        · exact Nat.mod_lt _ (by decide)
+        · exact h.counts r
+      · exact h.counts r
+    · exact h.counts r
 
 theorem Run.bounded {s s' : State} {acts : List Action} {obs : List Observation}
     (run : Run s acts obs s') (h : Bounded s) : Bounded s' := by
@@ -352,7 +411,7 @@ theorem run_memory (c : Config) (addresses : List Address) (ip : IpServices)
     heldOctets t ≤ c.socketCapacity * c.receiveBuffer ∧
     ∀ r, t.drops r < 2 ^ 64 := by
   have h := run.bounded (start_bounded c addresses ip)
-  obtain ⟨-, -, hc, hb, hr, -⟩ := run.fixed
+  obtain ⟨hc, hb, hr, -⟩ := run.fixed
   have hc' : t.socketCapacity = c.socketCapacity := hc
   have hb' : t.receiveBuffer = c.receiveBuffer := hb
   have hr' : t.reportCapacity = c.reportCapacity := hr
@@ -482,6 +541,9 @@ theorem Transition.sized {limit : Nat} {s s' : State} {a : Action} {o : Observat
       | exact h
       | exact ⟨h.inbox, h.report⟩
       | exact ⟨h.inbox, fun q hq => by cases hq⟩
+  | setHost v =>
+    obtain ⟨-, -, -, hi, -, -, -, -, -, -, -, hr, -⟩ := setHost_keeps s v
+    exact ⟨hi ▸ h.inbox, hr ▸ h.report⟩
 
 /-- Memory bound, sizes. From the start, if every input IP hands up is at
 most `limit` octets, every delivery held and the datagram waiting for a Port
@@ -522,21 +584,27 @@ def Encoded (o : Outgoing) : Prop :=
   ∃ addrs off dg, UdpBridge.addrsOf o.source o.destination = some addrs ∧
     Udp.Encodes { addrs, checksumOff := off } dg (o.bytes.map toU)
 
-/-- Every datagram waiting for an application and the datagram waiting for
-IP are the protocol spec's. -/
-structure OnWire (addresses : List Address) (refuse : Bool) (s : State) : Prop where
-  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → Carried addresses refuse r
+/-- Every datagram waiting for an application, and the datagram waiting for
+IP, are the protocol spec's: each waiting datagram is an acceptance for the
+host's addresses when it arrived. -/
+structure OnWire (refuse : Bool) (s : State) : Prop where
+  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → ∃ addresses, Carried addresses refuse r
   pending : ∀ o, s.pending = some (.send o) → Encoded o
 
 /-- What an observation shows is the protocol spec's: a datagram given to
 an application is an allowed acceptance, a datagram given to IP an allowed
 encoding. -/
-def Observation.OnWire (addresses : List Address) (refuse : Bool) : Observation → Prop
-  | .delivery _ (some (.datagram r)) => Carried addresses refuse r
+def Observation.OnWire (refuse : Bool) : Observation → Prop
+  | .delivery _ (some (.datagram r)) => ∃ addresses, Carried addresses refuse r
   | .ip (some (.send o)) => Encoded o
   | _ => True
 
 theorem ipOutput_inbox (s : State) : (ipOutput s).2.inbox = s.inbox := by
+  simp only [ipOutput]
+  repeat' split
+  all_goals rfl
+
+theorem ipOutput_addresses (s : State) : (ipOutput s).2.addresses = s.addresses := by
   simp only [ipOutput]
   repeat' split
   all_goals rfl
@@ -570,19 +638,19 @@ theorem ipOutput_keeps_report (s : State) :
 /-- Every transition shows and keeps the protocol spec's datagrams, when
 what IP hands up is as the interface says (`IpInput.FromIp`) and GET_SRCADDR
 answers one of the host's addresses (`SourceSound`). -/
-theorem Transition.onWire {addresses : List Address} {refuse : Bool} {s s' : State} {a : Action}
+theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
     {o : Observation} (t : Transition s a o s') (sound : SourceSound s.ip s.addresses)
     (hreq : s.requireChecksum = refuse)
-    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp addresses)
-    (h : OnWire addresses refuse s) :
-    o.OnWire addresses refuse ∧ OnWire addresses refuse s' := by
+    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp s.addresses)
+    (h : OnWire refuse s) :
+    o.OnWire refuse ∧ OnWire refuse s' := by
   cases t with
   | ipEmpty => exact ⟨trivial, h⟩
   | ipInput i =>
     refine ⟨trivial, fun b r hr => ?_, fun o ho => ?_⟩
     · cases i with
       | datagram p =>
-        have hf : FromIp addresses p := fromIp _ rfl
+        have hf : FromIp s.addresses p := fromIp _ rfl
         have hr' : Delivery.datagram r ∈ (receive s p).inbox b := hr
         rcases receive_queues s p b with same | ⟨r', hacc, -, grown⟩
         · rw [same] at hr'
@@ -592,8 +660,8 @@ theorem Transition.onWire {addresses : List Address} {refuse : Bool} {s s' : Sta
           · exact h.inbox b r old
           · cases new
             rw [hreq] at hacc
-            obtain ⟨addrs, ha, hrecv⟩ := UdpBridge.accepts_allowed addresses refuse p _ hacc hf
-            exact ⟨p, addrs, hf, ha, hrecv⟩
+            obtain ⟨addrs, ha, hrecv⟩ := UdpBridge.accepts_allowed s.addresses refuse p _ hacc hf
+            exact ⟨s.addresses, p, addrs, hf, ha, hrecv⟩
       | icmp e =>
         have hr' : Delivery.datagram r ∈ (receiveIcmp s e).inbox b := hr
         rcases receiveIcmp_queues s e b with same | ⟨rep, -, -, -, grown⟩
@@ -633,7 +701,7 @@ theorem Transition.onWire {addresses : List Address} {refuse : Bool} {s s' : Sta
       refine ⟨?_, fun x r hr => ?_, h.pending⟩
       · cases d with
         | datagram r =>
-          show Carried addresses refuse r
+          show ∃ addresses, Carried addresses refuse r
           exact h.inbox b r (by rw [hq]; exact List.mem_cons_self ..)
         | icmpError e => exact trivial
       · by_cases hx : x = b
@@ -656,36 +724,62 @@ theorem Transition.onWire {addresses : List Address} {refuse : Bool} {s s' : Sta
         cases ho
       · rw [hs] at ho
         exact h.pending o ho
+  | setHost v =>
+    obtain ⟨-, -, -, hi, -⟩ := setHost_keeps s v
+    refine ⟨trivial, hi ▸ h.inbox, fun o ho => ?_⟩
+    rw [setHost_pending] at ho
+    rcases hp : s.pending with _ | r
+    · rw [hp] at ho
+      cases ho
+    · rw [hp] at ho
+      by_cases hw : r.withdrawn v = true
+      · simp [hw] at ho
+      · have hr : r = .send o := by simpa [hw] using ho
+        subst hr
+        exact h.pending o hp
 
-theorem Run.onWire {addresses : List Address} {refuse : Bool} {s t : State} {acts : List Action}
+theorem Run.onWire {refuse : Bool} {s t : State} {acts : List Action}
     {obs : List Observation} (run : Run s acts obs t) :
-    s.addresses = addresses → SourceSound s.ip addresses → s.requireChecksum = refuse →
-    (∀ i, Action.ipStep (some i) ∈ acts → i.FromIp addresses) → OnWire addresses refuse s →
-    (∀ o ∈ obs, o.OnWire addresses refuse) ∧ OnWire addresses refuse t := by
+    SourceSound s.ip s.addresses → s.requireChecksum = refuse →
+    HostFed s.view acts → OnWire refuse s →
+    (∀ o ∈ obs, o.OnWire refuse) ∧ OnWire refuse t := by
   induction run with
-  | nil => exact fun _ _ _ _ h => ⟨fun _ ho => (by cases ho), h⟩
-  | cons step _ ih =>
-    intro ha hs hreq fromIp h
-    obtain ⟨hobs, h'⟩ := step.onWire (by rw [ha]; exact hs) hreq
-      (fun i e => fromIp i (e ▸ List.mem_cons_self ..)) h
-    obtain ⟨f1, f2, -, -, -, f6⟩ := step.fixed
-    obtain ⟨rest, final⟩ := ih (f1.trans ha) (by rw [f2]; exact hs) (f6.trans hreq)
-      (fun i hi => fromIp i (List.mem_cons_of_mem _ hi)) h'
+  | nil => exact fun _ _ _ h => ⟨fun _ ho => (by cases ho), h⟩
+  | @cons s₀ s₁ s₂ a o «as» os step _ ih =>
+    intro hs hreq fed h
+    obtain ⟨fromIp, views, fed'⟩ := fed
+    obtain ⟨hobs, h'⟩ := step.onWire hs hreq fromIp h
+    obtain ⟨-, -, -, f6⟩ := step.fixed
+    have hv := step.view
+    have hs' : SourceSound s₁.ip s₁.addresses := by
+      cases a with
+      | setHost w =>
+        have e : s₁.view = w := hv
+        have below := views w rfl
+        rw [show s₁.ip = w.services from congrArg (·.services) e,
+          show s₁.addresses = w.addresses from congrArg (·.addresses) e]
+        exact below.sourceSound
+      | _ =>
+        have e : s₁.view = s₀.view := hv
+        rw [show s₁.ip = s₀.ip from congrArg (·.services) e,
+          show s₁.addresses = s₀.addresses from congrArg (·.addresses) e]
+        exact hs
+    obtain ⟨rest, final⟩ := ih hs' (f6.trans hreq) (by rw [hv]; exact fed') h'
     refine ⟨fun o ho => ?_, final⟩
     rcases List.mem_cons.mp ho with rfl | later
     · exact hobs
     · exact rest o later
 
 /-- Check 2, runs. From the start, on a host whose IP layer is as the
-interface says, every datagram an application is given is a `Udp.Receive`
-acceptance of a datagram IP handed up, and every datagram IP is given is a
-`Udp.Encodes` encoding. -/
+interface says at every step, whatever views the host gives, every datagram
+an application is given is a `Udp.Receive` acceptance of a datagram IP
+handed up, and every datagram IP is given is a `Udp.Encodes` encoding. -/
 theorem run_refines_protocol (c : Config) (addresses : List Address) (ip : IpServices)
     (below : IpBelow addresses ip) {acts : List Action} {obs : List Observation} {t : State}
     (run : Run (c.start addresses ip) acts obs t)
-    (fromIp : ∀ i, Action.ipStep (some i) ∈ acts → i.FromIp addresses) :
-    (∀ o ∈ obs, o.OnWire addresses c.requireChecksum) ∧ OnWire addresses c.requireChecksum t :=
-  run.onWire rfl below.sourceSound rfl fromIp
+    (fed : HostFed ⟨addresses, ip⟩ acts) :
+    (∀ o ∈ obs, o.OnWire c.requireChecksum) ∧ OnWire c.requireChecksum t :=
+  run.onWire below.sourceSound rfl fed
     ⟨fun _ _ hd => (by cases hd), fun _ hp => (by cases hp)⟩
 
 /-- Check 2, each input. A datagram from IP is discarded only for a reason
@@ -805,10 +899,11 @@ def IpOutput.Sound (addresses : List Address) (Seen : Datagram → Prop) : IpOut
   | .advise _ => True
   | .portUnreachable p => Seen p ∧ p.replyAllowed = true ∧ broadcastOrMulticast p = false
 
-/-- What waits for IP is what `IpOutput.Sound` says. -/
-structure ForIp (addresses : List Address) (Seen : Datagram → Prop) (s : State) : Prop where
-  pending : ∀ o, s.pending = some (.send o) → IpOutput.Sound addresses Seen (.send o)
-  report : ∀ p, s.report = some p → IpOutput.Sound addresses Seen (.portUnreachable p)
+/-- What waits for IP is what `IpOutput.Sound` says, for the host's
+addresses now. -/
+structure ForIp (Seen : Datagram → Prop) (s : State) : Prop where
+  pending : ∀ o, s.pending = some (.send o) → IpOutput.Sound s.addresses Seen (.send o)
+  report : ∀ p, s.report = some p → IpOutput.Sound s.addresses Seen (.portUnreachable p)
 
 theorem datagramFor_length (c : Send) (a : Address) :
     (datagramFor c a).length = c.payload.length + 8 := by
@@ -842,22 +937,25 @@ theorem receiveIcmp_report (s : State) (e : IcmpError) : (receiveIcmp s e).repor
   repeat' split
   all_goals rfl
 
-theorem Transition.forIp {addresses : List Address} {Seen : Datagram → Prop} {s s' : State}
+theorem Transition.forIp {Seen : Datagram → Prop} {s s' : State}
     {a : Action} {o : Observation} (t : Transition s a o s')
-    (sound : SourceSound s.ip s.addresses) (ha : s.addresses = addresses)
-    (seen : ∀ p, a = .ipStep (some (.datagram p)) → Seen p) (h : ForIp addresses Seen s) :
-    (∀ x, o = .ip (some x) → x.Sound addresses Seen) ∧ ForIp addresses Seen s' := by
+    (sound : SourceSound s.ip s.addresses)
+    (seen : ∀ p, a = .ipStep (some (.datagram p)) → Seen p) (h : ForIp Seen s) :
+    (∀ x, o = .ip (some x) → x.Sound s.addresses Seen) ∧ ForIp Seen s' := by
   cases t with
   | ipEmpty => exact ⟨fun _ e => (by cases e), h⟩
   | ipInput i =>
+    have ha := (ipInput_fixed s i).1
     refine ⟨fun _ e => (by cases e), fun o ho => ?_, fun p hp => ?_⟩
     · rw [(ipInput_fixed s i).2.2.2.2.2.2.2.1] at ho
+      rw [ha]
       exact h.pending o ho
     · cases i with
       | datagram q =>
         have hp' : (receive s q).report = some p := hp
         rcases receive_report s q with same | ⟨new, -, allowed, single⟩
         · rw [same] at hp'
+          rw [ha]
           exact h.report p hp'
         · rw [new] at hp'
           cases hp'
@@ -865,6 +963,7 @@ theorem Transition.forIp {addresses : List Address} {Seen : Datagram → Prop} {
       | icmp e =>
         have hp' : (receiveIcmp s e).report = some p := hp
         rw [receiveIcmp_report] at hp'
+        rw [ha]
         exact h.report p hp'
   | userEmpty => exact ⟨fun _ e => (by cases e), h⟩
   | userFull => exact ⟨fun _ e => (by cases e), h⟩
@@ -879,7 +978,7 @@ theorem Transition.forIp {addresses : List Address} {Seen : Datagram → Prop} {
       subst ho
       obtain ⟨mem, fam⟩ := send_source_local s c x sound allowed
       have fit := (sent_fits s c x allowed).1
-      refine ⟨ha ▸ mem, fam, ?_, ?_⟩
+      refine ⟨mem, fam, ?_, ?_⟩
       · show 8 ≤ (datagramFor c x).length
         rw [datagramFor_length]
         omega
@@ -907,43 +1006,82 @@ theorem Transition.forIp {addresses : List Address} {Seen : Datagram → Prop} {
       · rw [hn] at ho
         cases ho
       · rw [hs] at ho
+        rw [ipOutput_addresses]
         exact h.pending o ho
     · rcases ipOutput_keeps_report s with hn | hs
       · rw [hn] at hp
         cases hp
       · rw [hs] at hp
+        rw [ipOutput_addresses]
         exact h.report p hp
+  | setHost v =>
+    obtain ⟨ha, -, -, -, -, -, -, -, -, -, -, hr, -⟩ := setHost_keeps s v
+    refine ⟨fun _ e => (by cases e), fun o ho => ?_, fun p hp => ?_⟩
+    · rw [setHost_pending] at ho
+      rcases hp : s.pending with _ | r
+      · rw [hp] at ho
+        cases ho
+      · rw [hp] at ho
+        by_cases hw : r.withdrawn v = true
+        · simp [hw] at ho
+        · have hr : r = .send o := by simpa [hw] using ho
+          subst hr
+          refine ⟨?_, (h.pending o hp).2⟩
+          rw [ha]
+          simpa [Request.withdrawn] using hw
+    · rw [hr] at hp
+      exact h.report p hp
 
-/-- Check 3, to IP. From the start, everything UDP gives IP is as
-`IpOutput.Sound` says: a datagram to send is from one of the host's
-addresses and fits its length field, and a Port Unreachable request is for
-a datagram IP handed up in this run and allowed an answer to. -/
+/-- Everything a list of observations gives IP is sound for the host's
+addresses at the time it is given, from a host with view `v`. -/
+def ToIp (Seen : Datagram → Prop) : HostView → List Action → List Observation → Prop
+  | v, a :: acts, o :: obs => (∀ x, o = .ip (some x) → x.Sound v.addresses Seen) ∧
+      ToIp Seen (a.viewAfter v) acts obs
+  | _, _, _ => True
+
+/-- Check 3, to IP. From the start, whatever views the host gives,
+everything UDP gives IP is as `IpOutput.Sound` says for the host's addresses
+at that moment: a datagram to send is from one of the host's addresses then
+and fits its length field, so a send from an address the host gave up
+never reaches IP (RFC 2131 4.4.5), and a Port Unreachable request is for a
+datagram IP handed up in this run and allowed an answer to. -/
 theorem ip_output_shape (c : Config) (addresses : List Address) (ip : IpServices)
     (below : IpBelow addresses ip) :
     ∀ {acts : List Action} {obs : List Observation} {t : State},
-      Run (c.start addresses ip) acts obs t →
-      ∀ x, Observation.ip (some x) ∈ obs →
-        x.Sound addresses (fun p => Action.ipStep (some (.datagram p)) ∈ acts) := by
+      Run (c.start addresses ip) acts obs t → HostFed ⟨addresses, ip⟩ acts →
+      ToIp (fun p => Action.ipStep (some (.datagram p)) ∈ acts) ⟨addresses, ip⟩ acts obs := by
   have go : ∀ {s t : State} {acts : List Action} {obs : List Observation}
-      (Seen : Datagram → Prop), Run s acts obs t → s.addresses = addresses →
-      SourceSound s.ip addresses →
-      (∀ p, Action.ipStep (some (.datagram p)) ∈ acts → Seen p) → ForIp addresses Seen s →
-      ∀ x, Observation.ip (some x) ∈ obs → x.Sound addresses Seen := by
+      (Seen : Datagram → Prop), Run s acts obs t →
+      SourceSound s.ip s.addresses → HostFed s.view acts →
+      (∀ p, Action.ipStep (some (.datagram p)) ∈ acts → Seen p) → ForIp Seen s →
+      ToIp Seen s.view acts obs := by
     intro s t acts obs Seen run
     induction run with
-    | nil => exact fun _ _ _ _ _ hx => by cases hx
-    | cons step _ ih =>
-      intro ha hs seen h x hx
-      obtain ⟨hobs, h'⟩ := step.forIp (by rw [ha]; exact hs) ha
+    | nil => exact fun _ _ _ _ => trivial
+    | @cons s₀ s₁ s₂ a o «as» os step _ ih =>
+      intro hs fed seen h
+      obtain ⟨-, views, fed'⟩ := fed
+      obtain ⟨hobs, h'⟩ := step.forIp hs
         (fun p e => seen p (e ▸ List.mem_cons_self ..)) h
-      obtain ⟨f1, f2, -⟩ := step.fixed
-      rcases List.mem_cons.mp hx with now | later
-      · exact hobs x now.symm
-      · exact ih (f1.trans ha) (by rw [f2]; exact hs)
-          (fun p hp => seen p (List.mem_cons_of_mem _ hp)) h' x later
-  intro acts obs t run x hx
-  exact go _ run rfl below.sourceSound (fun _ hp => hp)
-    ⟨fun _ hp => (by cases hp), fun _ hp => (by cases hp)⟩ x hx
+      have hv := step.view
+      have hs' : SourceSound s₁.ip s₁.addresses := by
+        cases a with
+        | setHost w =>
+          have e : s₁.view = w := hv
+          rw [show s₁.ip = w.services from congrArg (·.services) e,
+            show s₁.addresses = w.addresses from congrArg (·.addresses) e]
+          exact (views w rfl).sourceSound
+        | _ =>
+          have e : s₁.view = s₀.view := hv
+          rw [show s₁.ip = s₀.ip from congrArg (·.services) e,
+            show s₁.addresses = s₀.addresses from congrArg (·.addresses) e]
+          exact hs
+      refine ⟨hobs, ?_⟩
+      rw [← hv]
+      exact ih hs' (by rw [hv]; exact fed') (fun p hp => seen p (List.mem_cons_of_mem _ hp)) h'
+  intro acts obs t run fed
+  exact go _ run below.sourceSound fed (fun _ hp => hp)
+    ⟨fun _ hp => (by cases hp), fun _ hp => (by cases hp)⟩
 
 /-- Check 3, the Port Unreachable request names its input. With no request
 waiting, a datagram from IP followed by two pulls of the output for IP
@@ -1091,7 +1229,7 @@ theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Addr
           ((t.inbox k).map (fun x => Observation.delivery k (some x))) u ∧
         receiveIcmp u e = enqueue u k (.icmpError
           { error := e, localPort := word a b, remotePort := word c' d })) := by
-  obtain ⟨-, -, -, hb, hq, hc⟩ := run.fixed
+  obtain ⟨-, hb, hq, hc⟩ := run.fixed
   have hb' : t.receiveBuffer = c.receiveBuffer := hb
   have hq' : t.reportCapacity = c.reportCapacity := hq
   have hc' : t.requireChecksum = c.requireChecksum := hc

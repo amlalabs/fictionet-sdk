@@ -56,3 +56,7 @@ package udpProofs where
 @[default_target] lean_lib UdpWork
 
 @[default_target] lean_lib UdpRustWork
+
+@[default_target] lean_lib UdpRank
+
+@[default_target] lean_lib UdpBacking
