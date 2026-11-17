@@ -15,6 +15,10 @@
     clippy::implicit_saturating_sub
 )]
 
+pub mod octets;
+pub mod pipe;
+pub mod service;
+
 /// What the receiver does with a segment that carries a byte different from
 /// one it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
