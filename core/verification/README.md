@@ -99,6 +99,10 @@ and every Lean package that requires it.
   wildcard policy and Common Name fallback gated by identifier presence.
   `DomainNameMatchFacts.lean` proves the label-by-label matcher equals the
   spec's `dnsIdMatch` without importing translated code.
+- `DomainNameHost.lean`: URI hosts (registered names, bracketed IPv6 and
+  IPvFuture literals), HTTP Host field values with a decimal port, and http URI
+  hosts. `DomainNameHostFacts.lean` relates colon groups, the first double
+  colon and the Host value's end to the spec's list definitions.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRowKeysRefinementAtEveryCapacity` (the spec package in

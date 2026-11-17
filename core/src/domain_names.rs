@@ -250,12 +250,28 @@ fn decimal_label(bytes: &[u8]) -> bool {
     true
 }
 
-fn dotted_ipv4(bytes: &[u8]) -> bool {
+// A URI dec-octet has at most three digits and no leading zero; the SNI
+// address exclusion accepts any decimal spelling whose value is at most 255.
+fn quad_part(bytes: &[u8], uri: bool) -> bool {
+    if uri {
+        if bytes.len() > 3 {
+            return false;
+        }
+        if bytes.len() > 1 {
+            if bytes[0] == b'0' {
+                return false;
+            }
+        }
+    }
+    decimal_label(bytes)
+}
+
+fn dotted_quad(bytes: &[u8], uri: bool) -> bool {
     let mut start = 0;
     let mut groups = 0usize;
     loop {
         let end = boundary(bytes, start, b'.');
-        if !decimal_label(&bytes[start..end]) {
+        if !quad_part(&bytes[start..end], uri) {
             return false;
         }
         if end == bytes.len() {
@@ -274,7 +290,7 @@ pub fn sni_host_name(bytes: &[u8]) -> bool {
     if !host_name(bytes) {
         return false;
     }
-    !dotted_ipv4(bytes)
+    !dotted_quad(bytes, false)
 }
 
 /// An SNI entry borrowed before validation, including unknown name types.
@@ -409,6 +425,209 @@ pub fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
     case_equal(left, right)
 }
 
+/// Octet classes of the URI address and port grammar.
+#[derive(Clone, Copy)]
+enum Class {
+    /// HEXDIG.
+    Hex,
+    /// DIGIT, for the port.
+    Digit,
+    /// The tail of an IPvFuture: unreserved, sub-delims and colon.
+    Future,
+}
+
+fn member(byte: u8, class: Class) -> bool {
+    match class {
+        Class::Hex => hex(byte),
+        Class::Digit => digit(byte),
+        Class::Future => reg_name_character(byte) | (byte == b':'),
+    }
+}
+
+fn all_in(bytes: &[u8], class: Class) -> bool {
+    let mut position = 0;
+    while position < bytes.len() {
+        if !member(bytes[position], class) {
+            return false;
+        }
+        position += 1;
+    }
+    true
+}
+
+fn h16(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    if bytes.len() > 4 {
+        return false;
+    }
+    all_in(bytes, Class::Hex)
+}
+
+// The 16-bit pieces one group stands for: one for h16, two for a dotted quad
+// where allowed, zero when malformed.
+fn group_pieces(bytes: &[u8], start: usize, end: usize, allow_v4: bool) -> usize {
+    let group = &bytes[start..end];
+    if h16(group) {
+        return 1;
+    }
+    if allow_v4 {
+        if dotted_quad(group, true) {
+            return 2;
+        }
+    }
+    0
+}
+
+// The number of 16-bit pieces in colon-separated groups, only the final group
+// may be a dotted quad; None when a group is malformed.
+fn ipv6_pieces(bytes: &[u8], allow_v4: bool) -> Option<usize> {
+    if bytes.is_empty() {
+        return Some(0);
+    }
+    let mut start = 0;
+    let mut count = 0usize;
+    loop {
+        let end = boundary(bytes, start, b':');
+        if end == bytes.len() {
+            let pieces = group_pieces(bytes, start, end, allow_v4);
+            if pieces == 0 {
+                return None;
+            }
+            return Some(count + pieces);
+        }
+        if group_pieces(bytes, start, end, false) == 0 {
+            return None;
+        }
+        count += 1;
+        start = end + 1;
+    }
+}
+
+fn double_colon(bytes: &[u8]) -> usize {
+    let mut position = 0;
+    while position + 1 < bytes.len() {
+        if bytes[position] == b':' {
+            if bytes[position + 1] == b':' {
+                return position;
+            }
+        }
+        position += 1;
+    }
+    bytes.len()
+}
+
+fn ipv6(bytes: &[u8]) -> bool {
+    let split = double_colon(bytes);
+    if split == bytes.len() {
+        return match ipv6_pieces(bytes, true) {
+            Some(pieces) => pieces == 8,
+            None => false,
+        };
+    }
+    let left = match ipv6_pieces(&bytes[..split], false) {
+        Some(pieces) => pieces,
+        None => return false,
+    };
+    let right = match ipv6_pieces(&bytes[split + 2..], true) {
+        Some(pieces) => pieces,
+        None => return false,
+    };
+    if left > 7 {
+        return false;
+    }
+    right <= 7 - left
+}
+
+fn ipv_future(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    if (bytes[0] != b'v') & (bytes[0] != b'V') {
+        return false;
+    }
+    let dot = boundary(bytes, 1, b'.');
+    if dot == 1 {
+        return false;
+    }
+    if !all_in(&bytes[1..dot], Class::Hex) {
+        return false;
+    }
+    if bytes.len() - dot < 2 {
+        return false;
+    }
+    all_in(&bytes[dot + 1..], Class::Future)
+}
+
+fn ip_literal(bytes: &[u8]) -> bool {
+    if bytes.len() < 2 {
+        return false;
+    }
+    let last = bytes.len() - 1;
+    if bytes[0] != b'[' {
+        return false;
+    }
+    if bytes[last] != b']' {
+        return false;
+    }
+    let inner = &bytes[1..last];
+    if ipv6(inner) {
+        return true;
+    }
+    ipv_future(inner)
+}
+
+/// Check a URI host: a registered name or a bracketed IPv6 or IPvFuture literal.
+pub fn uri_host(bytes: &[u8]) -> bool {
+    if reg_name(bytes) {
+        return true;
+    }
+    ip_literal(bytes)
+}
+
+// Where the uri-host of a Host value ends; None for an unclosed literal.
+fn host_end(bytes: &[u8]) -> Option<usize> {
+    if bytes.is_empty() {
+        return Some(0);
+    }
+    if bytes[0] != b'[' {
+        return Some(boundary(bytes, 0, b':'));
+    }
+    let close = boundary(bytes, 0, b']');
+    if close == bytes.len() {
+        return None;
+    }
+    Some(close + 1)
+}
+
+/// Check an HTTP Host field value, after field whitespace is removed:
+/// a URI host and an optional colon with a decimal port, possibly empty.
+pub fn http_host(bytes: &[u8]) -> bool {
+    let end = match host_end(bytes) {
+        Some(end) => end,
+        None => return false,
+    };
+    if !uri_host(&bytes[..end]) {
+        return false;
+    }
+    if end == bytes.len() {
+        return true;
+    }
+    if bytes[end] != b':' {
+        return false;
+    }
+    all_in(&bytes[end + 1..], Class::Digit)
+}
+
+/// Check the host of an http or https URI, which cannot be empty.
+pub fn http_uri_host(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    uri_host(bytes)
+}
+
 fn certificate_label_match(
     presented: &[u8],
     reference: &[u8],
@@ -502,9 +721,9 @@ pub fn common_name_match(
 mod tests {
     use super::{
         Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
-        dns_id_match, fold_case, host_label, host_name, label_valid, name_valid, preferred_label,
-        preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
-        uncompressed,
+        dns_id_match, fold_case, host_label, host_name, http_host, http_uri_host, label_valid,
+        name_valid, preferred_label, preferred_name, reg_name, same_name, same_reg_name,
+        sni_host_name, sni_list_valid, uncompressed, uri_host,
     };
 
     #[test]
@@ -583,6 +802,86 @@ mod tests {
             assert!(!dns_id_match(b"*", reference));
         }
         assert!(!dns_id_match(&[b'*'; 4096], b"example.com"));
+    }
+
+    #[test]
+    fn uri_hosts_accept_registered_names_and_bracketed_literals() {
+        for host in [
+            b"".as_slice(),
+            b"www.example.org",
+            b"a_b",
+            b"192.0.2.1",
+            b"[2001:db8::1]",
+            b"[::]",
+            b"[::1]",
+            b"[1:2:3:4:5:6:7:8]",
+            b"[::ffff:192.0.2.1]",
+            b"[1:2:3:4:5:6:192.0.2.1]",
+            b"[1::2:3:4:5:6:7]",
+            b"[v1.a:b]",
+            b"[VF.~!]",
+        ] {
+            assert!(uri_host(host), "{host:?}");
+        }
+        for host in [
+            b"[]".as_slice(),
+            b"[",
+            b"]",
+            b"[:::]",
+            b"[1:2:3:4:5:6:7]",
+            b"[1:2:3:4:5:6:7:8:9]",
+            b"[1::2:3:4:5:6:7:8]",
+            b"[1::2::3]",
+            b"[12345::]",
+            b"[192.0.2.1::]",
+            b"[::01.2.3.4]",
+            b"[::256.2.3.4]",
+            b"[::1.2.3]",
+            b"[1:2:3:4:5:6:7:1.2.3.4]",
+            b"[v1.%41]",
+            b"[v.a]",
+            b"[v1.]",
+            b"[v1]",
+            b"[vg.a]",
+            b"[::1]junk",
+            b"a:b",
+        ] {
+            assert!(!uri_host(host), "{host:?}");
+        }
+        assert!(!uri_host(&[b':'; 4096]));
+    }
+
+    #[test]
+    fn http_host_fields_take_a_uri_host_and_a_decimal_port() {
+        for field in [
+            b"".as_slice(),
+            b"www.example.org",
+            b"www.example.org:80",
+            b"[2001:db8::1]:443",
+            b"[2001:db8::1]",
+            b"a_b:80",
+            b"a%2Eb:",
+            b"[::1]:",
+        ] {
+            assert!(http_host(field), "{field:?}");
+        }
+        for field in [
+            b"user@example.org".as_slice(),
+            b"example.org/path",
+            b"[::1]junk",
+            b"[:::]",
+            b"[::1",
+            b"example.org:8a",
+            b"example.org:80:80",
+            b"[::1]:80]",
+            b"a%0",
+        ] {
+            assert!(!http_host(field), "{field:?}");
+        }
+        assert!(!http_uri_host(b""));
+        assert!(http_uri_host(b"example.org"));
+        assert!(http_uri_host(b"[::1]"));
+        assert!(!http_uri_host(b"example.org:80"));
     }
 
     #[test]

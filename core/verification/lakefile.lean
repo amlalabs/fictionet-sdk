@@ -36,6 +36,10 @@ package coreProofs where
 
 @[default_target] lean_lib DomainNameMatch
 
+@[default_target] lean_lib DomainNameHostFacts
+
+@[default_target] lean_lib DomainNameHost
+
 @[default_target] lean_lib Table
 
 @[default_target] lean_lib Queue
