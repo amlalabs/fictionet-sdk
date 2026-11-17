@@ -3613,6 +3613,29 @@ structure Codec where
   frame : Bytes → Option Bytes
   deframe : Bytes → List Bytes × Bytes
 
+/-- The OPT recoverable from octets that fail message decoding (RFC 6891
+sections 6.1.1 and 7, RFC 3225 section 3). Recover the unique additional OPT
+only when the header, questions and every record section decode and the
+OPT scan confirms exactly one OPT. Otherwise return none, rather than
+inventing a DO bit or advertised payload size for a FORMERR response. -/
+def recoveredOpt (opq : Bool) (b : Bytes) : Option Opt :=
+  if b.length < 12 then none else
+  match decodeQuestions b (be16 b 4) [] 12 with
+  | .error _ => none
+  | .ok (_, p, tbl) =>
+    match decodeRecords b opq (be16 b 6) tbl p with
+    | .error _ => none
+    | .ok (_, p, tbl) =>
+      match decodeRecords b opq (be16 b 8) tbl p with
+      | .error _ => none
+      | .ok (_, p, tbl) =>
+        match decodeRecords b opq (be16 b 10) tbl p with
+        | .error _ => none
+        | .ok (ar, _, _) =>
+          match ar.filterMap (fun | .opt o => some o | .rr _ => none) with
+          | [o] => if (optScan opq b).count = 1 then some o else none
+          | _ => none
+
 /-- RFC 1035 4.2.2 and RFC 7766 8: the frame of `b`, when its length fits
 the two-octet length field. -/
 def frameOf (b : Bytes) : Option Bytes :=
