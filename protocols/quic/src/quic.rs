@@ -633,6 +633,10 @@ impl ReadAck {
             self.count = self.count.checked_add(1).ok_or(Flaw::Long)?;
             self.range.reset();
         }
+        self.complete()
+    }
+
+    fn complete(&self) -> Result<Option<Ack>, Error> {
         if let Some(head) = self.head {
             let count = usize::try_from(head.count)?;
             if self.count == count {
