@@ -17,9 +17,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::ChunkLineError]
     Source: 'protocols/http1/src/http1/chunk_line.rs'
@@ -76,12 +73,10 @@ def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError.eq
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]
     Source: 'protocols/http1/src/http1/chunk_line.rs' -/
 @[reducible]
-impl_def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError :
+def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError :
   core.cmp.PartialEq http1.chunk_line.ChunkLineError
   http1.chunk_line.ChunkLineError := {
   eq := http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::Eq for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]

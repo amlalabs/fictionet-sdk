@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::numeral::Amount> for fictionet_proto_http1::http1::numeral::Amount}::eq]:
     Source: 'protocols/http1/src/http1/numeral.rs'
@@ -47,11 +44,9 @@ def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount.eq
 /-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::numeral::Amount> for fictionet_proto_http1::http1::numeral::Amount}]
     Source: 'protocols/http1/src/http1/numeral.rs' -/
 @[reducible]
-impl_def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount : core.cmp.PartialEq
+def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount : core.cmp.PartialEq
   http1.numeral.Amount http1.numeral.Amount := {
   eq := http1.numeral.Amount.Insts.CoreCmpPartialEqAmount.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    http1.numeral.Amount.Insts.CoreCmpPartialEqAmount
 }
 
 end fictionet_proto_http1
