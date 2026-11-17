@@ -74,17 +74,15 @@ theorem linkLocal (n : Nat) (h : n < 2 ^ 128) :
 
 theorem mask_linkLocal (address : Link.Nd.Ip6) (length : Nat) (h : 10 ≤ length) :
     Link.Nd.isLinkLocal (Link.Nd.maskPrefix address length) = Link.Nd.isLinkLocal address := by
-  have first := UInt8.toNat_lt_size address[0]
-  have second := UInt8.toNat_lt_size address[1]
+  have second : address[1].toNat < 256 := UInt8.toNat_lt_size address[1]
   apply Bool.eq_iff_iff.mpr
   simp only [Link.Nd.isLinkLocal, Bool.and_eq_true, beq_iff_eq, ← UInt8.toNat_inj]
   by_cases full : 16 ≤ length
-  · simp [Link.Nd.maskPrefix, show 8 ≤ length by omega, full,
-      Nat.mod_eq_of_lt first, Nat.mod_eq_of_lt second]
+  · simp [Link.Nd.maskPrefix, show 8 ≤ length by omega, full]
   · have cases : length = 10 ∨ length = 11 ∨ length = 12 ∨ length = 13 ∨
         length = 14 ∨ length = 15 := by omega
     rcases cases with rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [Link.Nd.maskPrefix, Nat.mod_eq_of_lt first] <;> omega
+      simp [Link.Nd.maskPrefix] <;> omega
 
 #print axioms mask_linkLocal
 
