@@ -522,7 +522,7 @@ theorem negative_response_contract {z : Zone} (hz : z.Valid) (cfg : Config)
   change distinct p.authority = negativeSoa z
   rw [ha, distinct_negativeSoa hz]
 
-def AuthorityOrigin (zs : List Zone) (p : AnswerPlan) : Prop :=
+def FixedAuthorityOrigin (zs : List Zone) (p : AnswerPlan) : Prop :=
   AnswerTtls zs p.authority ∨
     ∃ z ∈ zs, p.authority = negativeSoa z ∧
       ∀ cfg q, Dns.NegativeSoaTtl (protocolZone z) z.records q (responseMessage cfg q p)
@@ -531,9 +531,9 @@ def AuthorityOrigin (zs : List Zone) (p : AnswerPlan) : Prop :=
 Every recursive result has either ordinary referral TTLs or the actual
 terminal zone's negative SOA, whose response satisfies `NegativeSoaTtl`.
 No equality describing the output is assumed by the caller. -/
-theorem answerIn_authority_origins {zs : List Zone} (hz : ZonesValid zs)
+theorem answerIn_authority_shape {zs : List Zone} (hz : ZonesValid zs)
     (qt : Nat) (cls : Fin (2^16)) :
-    ∀ fuel n seen first, AuthorityOrigin zs (answerIn zs qt cls fuel n seen first) := by
+    ∀ fuel n seen first, FixedAuthorityOrigin zs (answerIn zs qt cls fuel n seen first) := by
   intro fuel
   induction fuel with
   | zero => intro n seen first; exact Or.inl (by intro r hr; cases hr)
@@ -545,7 +545,7 @@ theorem answerIn_authority_origins {zs : List Zone} (hz : ZonesValid zs)
     | some z =>
       have hzm := bestZone_mem hb
       have hzv := hz.1 z hzm
-      have neg (p : AnswerPlan) (ha : p.authority = negativeSoa z) : AuthorityOrigin zs p :=
+      have neg (p : AnswerPlan) (ha : p.authority = negativeSoa z) : FixedAuthorityOrigin zs p :=
         Or.inr ⟨z, hzm, ha, fun cfg q => negative_response_contract hzv cfg q p ha⟩
       simp only
       cases hc : z.cutFor n with
@@ -586,22 +586,52 @@ theorem negativeSoa_type {z : Zone} {r : RR} (hr : r ∈ negativeSoa z) : r.type
   have ht : source.type.val = 6 := by simpa using (List.mem_filter.mp hs).2
   split <;> exact ht
 
-/-- For all admitted zone lists, QCLASS ANY contains no negative SOA;
-ordinary queries retain the recursive selector's terminal-zone evidence. -/
+def NegativeTtlFrom (z : Zone) (sent : RR) : Prop :=
+  ∃ source ∈ z.records, source.type.val = 6 ∧
+    ∃ mn rn serial refresh retry expire minimum,
+      source.rdata = .soa mn rn serial refresh retry expire minimum ∧
+      Dns.SameRR source sent ∧ sent.ttlRaw.val = min source.ttl minimum.val
+
+def AuthorityOrigin (zs : List Zone) (p : AnswerPlan) : Prop :=
+  ∀ sent ∈ p.authority, ∃ z ∈ zs,
+    (∃ source ∈ z.records, Dns.ZoneResponseTtl (protocolZone z) z.records source sent) ∨
+      NegativeTtlFrom z sent
+
+theorem negativeSoa_origin {z : Zone} (hz : z.Valid) {sent : RR}
+    (hm : sent ∈ negativeSoa z) : NegativeTtlFrom z sent := by
+  obtain ⟨source, hs, rfl⟩ := List.mem_map.mp hm
+  have hmem := (List.mem_filter.mp hs).1
+  have ht : source.type.val = 6 := by simpa using (List.mem_filter.mp hs).2
+  obtain ⟨soa, hsoa, _, mn, rn, serial, refresh, retry, expire, minimum, hd, _⟩ := hz.2.2.2.2.1
+  rw [hsoa, List.mem_singleton] at hs
+  subst source
+  have hb := (hz.2.2.2.2.2.1 soa hmem).2.2.2.1
+  have hlt : soa.ttlRaw.val < 2^31 := by omega
+  refine ⟨soa, hmem, ht, mn, rn, serial, refresh, retry, expire, minimum, hd, ?_⟩
+  simp only [hd]
+  exact ⟨by simp [Dns.SameRR, Dns.SameRRSet, Dns.Name.Equiv, Dns.RR.covered, hd, ht],
+    by simp [Dns.RR.ttl, hlt]⟩
+
+theorem answerIn_authority_origins {zs : List Zone} (hz : ZonesValid zs)
+    (qt : Nat) (cls : Fin (2^16)) (fuel : Nat) (n : Name)
+    (seen : List Name) (first : Option Bool) :
+    AuthorityOrigin zs (answerIn zs qt cls fuel n seen first) := by
+  intro sent hm
+  rcases answerIn_authority_shape hz qt cls fuel n seen first with ordinary | ⟨z, hzm, ha, _⟩
+  · obtain ⟨z, hzm, source, hs, ht⟩ := ordinary sent hm
+    exact ⟨z, hzm, Or.inl ⟨source, hs, ht⟩⟩
+  · exact ⟨z, hzm, Or.inr (negativeSoa_origin (hz.1 z hzm) (ha ▸ hm))⟩
+
+/-- Class aggregation retains each selected referral or negative SOA,
+including negative records from more than one class. -/
 theorem authorityPlan_origins {zs : List Zone} (hz : ZonesValid zs) (fuel : Nat)
     (q : Dns.Question) : AuthorityOrigin zs (authorityPlan zs fuel q) := by
   unfold authorityPlan
   split
-  · apply Or.inl
-    intro r hr
+  · intro r hr
     obtain ⟨plan, hp, hr⟩ := List.mem_flatMap.mp (mem_distinct hr)
-    obtain ⟨cls, _, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hp).1
-    obtain ⟨hr, ht⟩ := List.mem_filter.mp hr
-    rcases answerIn_authority_origins hz _ _ _ _ _ _ with ordinary | ⟨z, _, ha, _⟩
-    · exact ordinary r hr
-    · rw [ha] at hr
-      have htype := negativeSoa_type hr
-      simp [htype] at ht
+    obtain ⟨cls, _, rfl⟩ := List.mem_map.mp hp
+    exact answerIn_authority_origins hz _ _ _ _ _ _ r hr
   · exact answerIn_authority_origins hz _ _ _ _ _ _
 
 /-- These contracts are about the engine's actual zone operations, for
@@ -783,6 +813,8 @@ end Examples
 #print axioms answerIn_aa_origin
 #print axioms answerIn_first_owner
 #print axioms negative_response_contract
+#print axioms answerIn_authority_shape
+#print axioms negativeSoa_origin
 #print axioms answerIn_authority_origins
 #print axioms authorityPlan_origins
 #print axioms protocol_authority_operations

@@ -52,3 +52,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsLiteralPacket
 
 @[default_target] lean_lib DnsOptPacket
+
+@[default_target] lean_lib DnsNegative
