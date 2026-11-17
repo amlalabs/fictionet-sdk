@@ -3271,6 +3271,43 @@ structure Adapter where
   limits : Qpack.Limits
   policy : Policy
 
+/-- RFC 9204 sections 3.2.1, 3.2.2 and 4.1.2: the decoder must not reject a
+fitting table insertion because of a smaller private string limit. Include the
+proved Huffman allowance, and reserve this workspace before reading an element.
+The table still checks decoded entry size, including the thirty-two-byte cost.
+The former direct use of Adapter.limits contradicted our advertised capacity. -/
+def Adapter.encoderLimits (a : Adapter) (c : Config) : Qpack.Limits :=
+  a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
+
+/-- A section's encoded string cannot exceed its declared payload extent.
+Select these limits once at frame start and retain them across chunks. Decoded
+field size is checked against the advertised HTTP setting separately; an
+unrelated codec string cap must not preempt that HTTP response. -/
+def Adapter.sectionLimits (a : Adapter) (extent : Nat) : Qpack.Limits :=
+  a.limits.withStringBudget extent
+
+/-- Each string of an accepted literal insertion fits the advertised decoded
+table allowance, hence its Huffman form fits the actual encoder parser budget.
+The table capacity premise is the established table invariant, not a new cap.
+This connects admission to parser storage rather than merely comparing two
+unrelated configuration numbers. -/
+theorem admitted_literal_parser_budget (a : Adapter) (c : Config) (table next : Table)
+    (nameBytes valueBytes : Bytes)
+    (capacity : table.capacity ≤ (settingsValues c.localSettings).table)
+    (accepted : applyEncoder c.staticTable (settingsValues c.localSettings).table table
+      (.insertLiteral nameBytes valueBytes) = some next) :
+    (Qpack.huffmanEncode nameBytes).length ≤ (a.encoderLimits c).maxStringLength ∧
+    (Qpack.huffmanEncode valueBytes).length ≤ (a.encoderLimits c).maxStringLength := by
+  have entry : nameBytes.length + valueBytes.length + 32 ≤ table.capacity := by
+    unfold applyEncoder at accepted
+    split at accepted
+    · cases accepted
+    · dsimp only at accepted
+      split at accepted
+      · assumption
+      · cases accepted
+  exact ⟨a.limits.huffman_budget (by omega), a.limits.huffman_budget (by omega)⟩
+
 /-- RFC 9114 sections 4.1, 6.1 and 6.2.2: kinds that carry HTTP messages. -/
 def _root_.Http3Engine.Kind.message : Kind → Bool
   | .request | .push _ => true
@@ -3333,7 +3370,7 @@ index); a stream error reported first would demote that scope. -/
 def fieldInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream) (f : Frame)
     (bytes : Bytes) : Event :=
   if r.kind.message && r.receivingOpen && (placementError c s r f).isNone then
-    match Qpack.Interface.readSection a.limits bytes with
+    match Qpack.Interface.readSection (a.sectionLimits bytes.length) bytes with
     | .error _ => .malformed id ⟨.decompression, .connection⟩
     | .ok (p, lines) =>
       .frame id (f.withSection (sectionOf (settingsValues c.localSettings).table
@@ -3410,7 +3447,7 @@ def readNext (a : Adapter) (c : Config) (s : Connection) (id : Nat) (bytes : Byt
         | none => .more
         | some (raw, rest) => .input (frameInput a c s id r raw) rest
       | .encoder =>
-        match Qpack.parseEncoderInstr a.limits (b :: bs) with
+        match Qpack.parseEncoderInstr (a.encoderLimits c) (b :: bs) with
         | .ok (i, rest) => .input (.encoder id i) rest
         | .error .truncated => .more
         | .error _ => .input (.malformed id ⟨.encoderStream, .connection⟩) []
@@ -3882,6 +3919,21 @@ private def controlOpen : Connection :=
   putStream Examples.started 3 { kind := .control, isLocal := false, sendingOpen := false }
 
 private def keepAll : Policy := ⟨false, false, false, false⟩
+
+private def tinyCodec : Adapter := ⟨{ Qpack.floorLimits with maxStringLength := 0 }, keepAll⟩
+private def encoderInput : Connection := putStream Examples.tableSized 3
+  { kind := .encoder, isLocal := false, sendingOpen := false }
+
+/-- A private zero-string budget cannot reject an insertion fitting the
+advertised table. The decoded table operation still rejects oversized entries. -/
+example : readNext tinyCodec Examples.tableConfig encoderInput 3 [0x41, 120, 1, 121] =
+    .input (.encoder 3 (.insertLiteral [120] [121])) [] := rfl
+
+example : (receiveEncoder Examples.tableConfig encoderInput 3
+    (.insertLiteral [120] [121])).qpack.decoding.size = 34 := by decide +kernel
+
+example : (receiveEncoder Examples.tableConfig encoderInput 3
+    (.insertLiteral [120] [121, 122])).closed = true := by decide +kernel
 
 example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config peerControl 3 [0x00, 0x04, 0x00] =
     .input (.prefix 3 0 false) [0x04, 0x00] := rfl

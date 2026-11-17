@@ -27,7 +27,7 @@ theorem streamed_frame_read {chunk : Nat} {bytes : Bytes} {raw : Http3Spec.RawFr
 section used by the engine, including receiver policy and current table epoch. -/
 theorem streamed_section_input {length : Nat} {header : Qpack.Interface.Prefix}
     {values : List Qpack.Rep} {bytes : Bytes} (a : Adapter)
-    (run : Qpack.Streaming.Section.CompletedRun a.limits length header values bytes)
+    (run : Qpack.Streaming.Section.CompletedRun (a.sectionLimits length) length header values bytes)
     (c : Config) (s : Connection) (id : Nat) (r : Stream) (frame : Frame)
     (message : r.kind.message = true) (reading : r.receivingOpen = true)
     (placed : placementError c s r frame = none) :
@@ -35,7 +35,10 @@ theorem streamed_section_input {length : Nat} {header : Qpack.Interface.Prefix}
       .frame id (frame.withSection (sectionOf (settingsValues c.localSettings).table
         s.qpack.decoding.insertCount header values))
         a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair := by
-  simp [fieldInput, message, reading, placed, run.meaning]
+  have extent := run.extent
+  have meaning := run.meaning
+  rw [← extent] at meaning
+  simp [fieldInput, message, reading, placed, meaning]
 
 /-- Parser chunking cannot change the next complete engine event or its exact
 unconsumed suffix. Partial DATA observations precede this ghost completion. -/
