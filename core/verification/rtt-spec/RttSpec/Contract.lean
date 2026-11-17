@@ -20,11 +20,8 @@ def Quic.Ack.Representable (ack : Quic.Ack) : Prop :=
   ack.path < clockLimit ∧ ack.largest < clockLimit ∧
   ack.receivedAt < clockLimit ∧ ack.processedAt < clockLimit ∧
   ack.delay < 2^128 ∧ ack.maxAckDelay < clockLimit ∧
-  ack.numbers.length < bufferLimit ∧ ack.previous.length < bufferLimit ∧
-  ack.sent.length < bufferLimit ∧
-  (∀ n ∈ ack.numbers, n < clockLimit) ∧
-  (∀ n ∈ ack.previous, n < clockLimit) ∧
-  (∀ p ∈ ack.sent, p.number < clockLimit ∧ p.path < clockLimit ∧ p.sentAt < clockLimit)
+  ack.newly.length < bufferLimit ∧
+  (∀ p ∈ ack.newly, p.number < clockLimit ∧ p.path < clockLimit ∧ p.sentAt < clockLimit)
 
 /-- RFC 9000 sections 18.2 and 19.3: reject invalid exponents and values
 outside a QUIC variable-length integer before scaling. A wide result retains
@@ -138,6 +135,10 @@ theorem Quic.expire_bounded (before : Quic.State) (bounded : before.Bounded) :
     (Quic.expireWithin before).Bounded := by
   exact ⟨bounded.1, bounded.2.1, bounded.2.2.1, bounded.2.2.2.1, by simp [Quic.expireWithin]; omega⟩
 
+theorem Quic.discard_bounded (before : Quic.State) (bounded : before.Bounded) :
+    (Quic.discardKeys before).Bounded := by
+  exact ⟨bounded.1, bounded.2.1, bounded.2.2.1, bounded.2.2.2.1, by simp [Quic.discardKeys]⟩
+
 #print axioms FiniteTcp.observe_bounded
 #print axioms FiniteTcp.expire_bounded
 #print axioms Quic.receive_bounded
@@ -155,12 +156,14 @@ structure TcpImplementation where
   timer : Option Nat → Nat → Nat → Nat → Tcp.TimerEvent → Option TimerOutcome
 
 structure QuicImplementation where
-  initial : Quic.Config → Quic.State
+  check : Quic.Config → Option Quic.Config
+  initial : Quic.Config.Checked → Quic.State
   receive : Quic.State → Quic.Choice → Quic.Ack → Quic.State
   refreshMinimum : Quic.State → Nat → Quic.State
-  pto : Quic.Config → Quic.State → Quic.Space → Bool → Nat → Nat → Nat → TimerOutcome
+  pto : Quic.Config.Checked → Quic.State → Quic.Space → Bool → Nat → Nat → Nat → TimerOutcome
   expire : Quic.State → Quic.State
-  arm : Quic.Config → Quic.State → Bool → Nat → Option Nat →
+  discardKeys : Quic.State → Quic.State
+  arm : Quic.Config.Checked → Quic.State → Bool → Nat → Option Nat →
     List Quic.TimerCandidate → Nat → Option Quic.ArmOutcome
   ackDelayMillis : Nat → Nat → Option Nat
 
@@ -195,24 +198,28 @@ structure Conforms (tcp : TcpImplementation) (quic : QuicImplementation) : Prop 
   tcpTimer : ∀ deadline now rto idle event, (∀ time, deadline = some time → time < clockLimit) →
     now < clockLimit → rto ≤ clockLimit → idle < clockLimit →
     tcp.timer deadline now rto idle event = FiniteTcp.timer deadline now rto idle event
-  quicInitial : ∀ cfg, cfg.initialRtt < clockLimit → cfg.granularity < clockLimit →
-    quic.initial cfg = Quic.initial cfg
+  quicCheck : ∀ cfg, cfg.initialRtt < clockLimit → cfg.granularity < clockLimit →
+    quic.check cfg = (Quic.Config.check cfg).map Subtype.val
+  quicInitial : ∀ cfg : Quic.Config.Checked, cfg.val.initialRtt < clockLimit →
+    cfg.val.granularity < clockLimit → quic.initial cfg = Quic.initial cfg.val
   quicReceive : ∀ before choice ack, before.Bounded → ack.Representable →
     quic.receive before choice ack = Quic.receive before choice ack
   quicRefresh : ∀ before newest, before.Bounded → newest < clockLimit →
     quic.refreshMinimum before newest = Quic.refreshMinimum before newest
-  quicPto : ∀ cfg before space confirmed delay idle start, cfg.initialRtt < clockLimit →
-    cfg.granularity < clockLimit → before.Bounded → delay < clockLimit →
+  quicPto : ∀ (cfg : Quic.Config.Checked) before space confirmed delay idle start,
+    cfg.val.initialRtt < clockLimit →
+    cfg.val.granularity < clockLimit → before.Bounded → delay < clockLimit →
     idle < clockLimit → start < clockLimit →
     quic.pto cfg before space confirmed delay idle start =
-      Quic.ptoWithin cfg before space confirmed delay idle start
+      Quic.ptoWithin cfg.val before space confirmed delay idle start
   quicExpire : ∀ before, before.Bounded → quic.expire before = Quic.expireWithin before
-  quicArm : ∀ cfg before confirmed delay loss candidates idle,
-    cfg.initialRtt < clockLimit → cfg.granularity < clockLimit → before.Bounded →
+  quicDiscard : ∀ before, before.Bounded → quic.discardKeys before = Quic.discardKeys before
+  quicArm : ∀ (cfg : Quic.Config.Checked) before confirmed delay loss candidates idle,
+    cfg.val.initialRtt < clockLimit → cfg.val.granularity < clockLimit → before.Bounded →
     delay < clockLimit → (∀ time, loss = some time → time < clockLimit) →
     candidates.length ≤ 3 → (∀ c ∈ candidates, c.lastSent < clockLimit) → idle < clockLimit →
     quic.arm cfg before confirmed delay loss candidates idle =
-      Quic.armWithin cfg before confirmed delay loss candidates idle
+      Quic.armWithin cfg.val before confirmed delay loss candidates idle
   quicAckDelay : ∀ exponent field, exponent < 256 → field < clockLimit →
     quic.ackDelayMillis exponent field = decodeAckDelay exponent field
 
