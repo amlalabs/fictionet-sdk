@@ -24,3 +24,6 @@ package httpThreeSpec where
 
 @[default_target] lean_lib Http3EngineUnknownInput where
   roots := #[`Http3EngineSpec.UnknownInput]
+
+@[default_target] lean_lib Http3EngineMemory where
+  roots := #[`Http3EngineSpec.Memory]
