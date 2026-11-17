@@ -39,7 +39,13 @@ package linkProofs where
 
 @[default_target] lean_lib LinkNdDerived
 
+@[default_target] lean_lib LinkNdReceiverDerived
+
 @[default_target] lean_lib LinkNdSolicitation
+
+@[default_target] lean_lib LinkNdChecksum
+
+@[default_target] lean_lib LinkNdChecksumFacts
 
 @[default_target] lean_lib LinkNdValidate
 
@@ -50,3 +56,17 @@ package linkProofs where
 @[default_target] lean_lib LinkNdNeighbor
 
 @[default_target] lean_lib LinkNdRedirect
+
+@[default_target] lean_lib LinkNdPrefix
+
+@[default_target] lean_lib LinkNdKinds
+
+@[default_target] lean_lib LinkNdPrefixFacts
+
+@[default_target] lean_lib LinkNdInitial
+
+@[default_target] lean_lib LinkNdControl
+
+@[default_target] lean_lib LinkNdHeaderFacts
+
+@[default_target] lean_lib LinkNdHeader
