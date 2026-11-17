@@ -75,7 +75,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 8200 5 | Without discovery, keep sends at minimum MTU; only sources fragment and receiver limits still apply | `emtuS6`, `Sendable6`, `Transition.sendFragments6`, `Fragments6` |
 | 8200 8.1; 4443 2.3 | Verify ICMPv6 checksum with the IPv6 pseudo-header | `Control.checksumBytes`, `ValidChecksum`, `ValidIcmp` |
 | 8200 8.4 | Replies do not copy received IPv6 Routing headers automatically | `echoReply6`, `IcmpOutgoing.request`, `Emits6` |
-| 4291 2.5.2, 2.5.3, 2.7 | Unspecified and loopback stay within their defined uses; no multicast source or scope-zero destination | `Config.Valid.own6`, `Addressed6`, `Assignable`, `Sendable6` |
+| 4291 2.5.2, 2.5.3, 2.7 | Unspecified and loopback stay within their defined uses; no multicast source or scope-zero destination | `Config.Valid.own6`, `Addressed6`, `Assignable`, `Sendable6`, `scopeZero6` |
 | 4291 2.7.1, 2.8 | Recognize local unicast/anycast, all-nodes and solicited-node groups | `Config.Valid.allNodes6`, `Config.Valid.solicitedNodes6`, `Addressed6` |
 | 4443 2, 2.2 | Implement ICMPv6 and select an owned unicast reply source, preserving a unicast invoking destination | `Dispatch6`, `IcmpAction`, `EchoSource6`, `ErrorSource` |
 | 4443 2.4(a), 2.4(b) | Deliver unknown ICMPv6 errors upward; discard unknown informational messages | `ValidIcmp`, `IcmpAction`, `quotedProtocol6`, `TransportError` |
@@ -589,15 +589,23 @@ def WellFormed6 (p : List UInt8) : Prop :=
 /-- RFC 4291 2.5.3: the loopback address ::1. -/
 def loopback6 (a : List UInt8) : Bool := a == List.replicate 15 0 ++ [1]
 
+/-- RFC 4291 2.7: a multicast address whose 4-bit scop field (the low half of
+its second octet) holds the reserved value 0. -/
+def scopeZero6 (a : List UInt8) : Bool := multicast6 a && byteAt a 1 % 16 == 0
+
 /-- The packet is for this node (RFC 8200 3, Destination Address), and its
 source is not multicast (RFC 4291 2.7: "Multicast addresses must not be used as
 source addresses in IPv6 packets"). RFC 4291 2.5.3 forbids a loopback source
 outside the node and requires dropping loopback destinations arriving from
-the network. Mandatory multicast groups are enforced by `Config.Valid`. -/
+the network. RFC 4291 2.7: "Nodes must not originate a packet to a multicast
+address whose scop field contains the reserved value 0; if such a packet is
+received, it must be silently dropped", whatever groups are configured.
+Mandatory multicast groups are enforced by `Config.Valid`. -/
 def Addressed6 (cfg : Config) (p : List UInt8) : Prop :=
   loopback6 (destination6 p) = false ∧
   (cfg.own6 (destination6 p) || (multicast6 (destination6 p) && cfg.groups6 (destination6 p))) = true ∧
-  multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false
+  multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false ∧
+  scopeZero6 (destination6 p) = false
 
 /-! ## IPv6 extension headers (RFC 8200 4, 4.2-4.5, 4.7) -/
 
@@ -2308,8 +2316,9 @@ def sendPayloadLength6 (req : Send) : Nat :=
 node's own unicast address, or unspecified while it has none (RFC 4862 5.4);
 never multicast (RFC 4291 2.7). The unspecified address is never a destination
 (RFC 4291 2.5.2). The loopback address "must never be sent outside a single
-node" (RFC 4291 2.5.3), as source or destination. A next hop must exist
-(`Routable`). -/
+node" (RFC 4291 2.5.3), as source or destination. "Nodes must not originate a
+packet to a multicast address whose scop field contains the reserved value 0"
+(RFC 4291 2.7). A next hop must exist (`Routable`). -/
 def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (cfg.own6 req.source || (req.initializing && unspecified6 req.source &&
@@ -2322,7 +2331,8 @@ def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   (req.payload.length > 65535 ∧ req.protocol = 0 →
     jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) = some req.payload.length) ∧
   40 + sendPayloadLength6 req ≤ emtuS6 cfg s req.source req.destination ∧
-  Routable cfg s true req.source req.destination req.tos
+  Routable cfg s true req.source req.destination req.tos ∧
+  scopeZero6 req.destination = false
 
 /-- The options an IPv4 datagram this host originates carries: the requested
 ones, with this host's timestamp recorded in every Timestamp option in which
@@ -4111,6 +4121,26 @@ example : Transition config holding (.tick 60000) (holding.tick config 60000) :=
   apply IcmpDrain.done
   · rfl
   · simp [Machine.tick, holding, start, expiryReport, pending]
+
+/-- RFC 4291 2.7: a packet to a multicast address with scop 0 is dropped even
+when that group is configured as joined, and is never sent. -/
+example (cfg : Config) (p : List UInt8)
+    (reserved : destination6 p = [255, 0] ++ List.replicate 13 0 ++ [1]) :
+    ¬ Addressed6 cfg p := by
+  intro addressed
+  have scope := addressed.2.2.2.2
+  rw [reserved] at scope
+  exact absurd scope (by decide)
+
+example (cfg : Config) (s : Machine) (req : Send)
+    (reserved : req.destination = [255, 0] ++ List.replicate 13 0 ++ [1]) :
+    ¬ Sendable6 cfg s req := by
+  intro sendable
+  have scope : scopeZero6 req.destination = false := by
+    unfold Sendable6 at sendable
+    exact sendable.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  rw [reserved] at scope
+  exact absurd scope (by decide)
 
 /-- Rejection list: bad IPv4 version/checksum, loopback and multicast
 sources, malformed ND options and fragmented Neighbor Discovery. -/
