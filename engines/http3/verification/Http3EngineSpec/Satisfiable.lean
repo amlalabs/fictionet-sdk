@@ -440,7 +440,7 @@ def opportunities : Nat → Option Opportunity
   | _ => none
 
 /-- Output storage for the example: room for every queue in the run. -/
-def capacity : Output.Capacity := ⟨32, 32, 8, 32⟩
+def capacity : Output.Capacity := ⟨512, 512, 8, 32⟩
 
 /-- The chosen storage already meets the floor of the example client. -/
 theorem capacity_floor : capacity.withFloor config = capacity :=
@@ -763,6 +763,11 @@ table of 220 octets and one blocked stream. -/
 def serverConfig : Config :=
   { Examples.config with
     role := .server
+    http := { Examples.config.http with
+      authoritative := fun fields => values fields ":authority" = [ascii "[::1]:443"]
+      safe := fun fields => values fields ":method" = [ascii "GET"]
+      cacheableRequest := fun fields => fields = normalize grammarGet
+      idempotent := fun fields => values fields ":method" = [ascii "GET"] }
     localSettings := [⟨0x21, 0⟩, ⟨1, 220⟩, ⟨7, 1⟩, ⟨6, 16384⟩]
     maxBidirectional := 100
     bidirectionalCredit := 1 }
