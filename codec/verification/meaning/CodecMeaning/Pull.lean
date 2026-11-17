@@ -16,6 +16,55 @@ open fictionet_codec CodecInputProofs Wire
 
 namespace CodecMeaning
 
+/-- Slice indexing returns the byte at an index when it exists. -/
+theorem get_usize (bytes : Slice U8) (i : Usize) :
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) bytes i =
+      ok bytes.val[i.val]? := by
+  simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq]
+
+/-- Reading one byte at an index returns the optional byte there. -/
+theorem byte_at_spec (bytes : Slice U8) (i : Usize) :
+    parse.byte_at bytes i = ok bytes.val[i.val]? := by
+  unfold parse.byte_at
+  rw [get_usize]
+  cases bytes.val[i.val]? <;> simp
+
+/-- The remaining slice contains the input after the used prefix. -/
+theorem rest_spec (bytes : Slice U8) (used : Usize) :
+    ∃ out, parse.rest bytes used = ok out ∧ out.val = bytes.val.drop used.val := by
+  unfold parse.rest
+  simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeFromUsizeSlice.get]
+  by_cases h : used ≤ bytes.length
+  · simp only [h, ↓reduceIte, bind_ok]
+    exact ⟨bytes.drop used, rfl, Slice.getElem!_val_drop bytes used⟩
+  · simp only [h, ↓reduceIte, bind_ok]
+    refine ⟨Array.to_slice (Std.Array.empty U8), rfl, ?_⟩
+    have hu : bytes.val.length < used.val := by
+      change ¬used.val ≤ bytes.val.length at h
+      omega
+    have hd : bytes.val.drop used.val = [] := List.drop_eq_nil_of_le (by omega)
+    rw [hd]
+    rfl
+
+/-- Reading the last byte returns the last element when the slice is nonempty. -/
+theorem last_byte_spec (bytes : Slice U8) :
+    parse.last_byte bytes = ok bytes.val.getLast? := by
+  unfold parse.last_byte
+  have hc := Usize.checked_sub_bv_spec (Slice.len bytes) 1#usize
+  cases hs : Usize.checked_sub (Slice.len bytes) 1#usize with
+  | none =>
+    rw [hs] at hc
+    have he : bytes.val = [] := by
+      have hz : bytes.val.length = 0 := by simpa using hc
+      exact List.length_eq_zero_iff.mp hz
+    simp [hs, he, lift]
+  | some i =>
+    rw [hs] at hc
+    simp only [lift, hs, bind_ok, byte_at_spec]
+    rw [List.getLast?_eq_getElem?]
+    congr 1
+    simp [hc.2]
+
 /-- Borrowed bytes expose their original slice. -/
 theorem borrowed_as_ref (bytes : Slice U8) :
     parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref bytes = ok bytes := by
@@ -167,3 +216,7 @@ end Piece
 #print axioms piece_fifo
 
 end CodecMeaning
+
+#print axioms CodecMeaning.byte_at_spec
+#print axioms CodecMeaning.rest_spec
+#print axioms CodecMeaning.last_byte_spec
