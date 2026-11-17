@@ -1,6 +1,7 @@
 import Std
 import Http3ProtoSpec
 import Http3Writing
+import Http3Fields
 import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
@@ -270,8 +271,7 @@ def Token (bs : Bytes) (lowercase : Bool) : Prop :=
    SP and HTAB are removed at both ends of each HTTP field value, and
    pseudo-header values are evaluated as sent (`Http3Spec.fieldValue`). -/
 def normalize (fs : List FieldLine) : List FieldLine :=
-  fs.map fun f => if Http3Spec.isPseudo f.«name» then f
-    else { f with value := Http3Spec.trimOws f.value }
+  Http3Spec.Fields.normalize fs
 
 /- RFC 9114 section 4.1.2: Content-Length is a nonnegative decimal number. -/
 def decimal (bs : Bytes) : Option Nat :=
@@ -286,46 +286,38 @@ def values (fs : List FieldLine) («name» : String) : List Bytes :=
 
 /-- RFC 9114 section 4.3: repair never hides a pseudo-header after a regular field. -/
 def PseudoOrder (fs : List FieldLine) : Prop :=
-  ∀ pre f post, fs = pre ++ f :: post → Http3Spec.isPseudo f.«name» = true →
-    ∀ earlier ∈ pre, Http3Spec.isPseudo earlier.«name» = true
-
-/-- RFC 9110 sections 5.6.1 and 8.6: split repeated Content-Length values. -/
-def commaParts : Bytes → List Bytes
-  | [] => [[]]
-  | b :: rest =>
-    let parts := commaParts rest
-    if b = 44 then [] :: parts else
-      match parts with
-      | [] => [[b]]
-      | x :: xs => (b :: x) :: xs
-
-/-- RFC 9110 section 8.6: replacing a repeated value retains the first
-field's position and every occurrence's never-index protection. -/
-def replaceRepeated (fs : List FieldLine) («name» value : Bytes) : List FieldLine :=
-  let preserveNever := fs.any fun f => f.«name» == «name» && f.neverIndex
-  let rec replace : List FieldLine → List FieldLine
-    | [] => []
-    | f :: rest => if f.«name» = «name» then
-        { f with value := value, neverIndex := preserveNever } :: rest.filter (fun g => g.«name» != «name»)
-      else f :: replace rest
-  replace fs
+  HttpSemantics.pseudoOrder false (Http3Spec.Fields.projectFields fs) = true
 
 /-- RFC 9110 section 8.6 and RFC 9114 section 4.3.1: a receiver may repair
 identical decimal Content-Length values and interpret repeated identical
-authority values as one. Distinct values and invalid ordering remain malformed. -/
+authority values as one. Use the shared repeated-length rule and retain the
+first decimal spelling. The old empty-member filter incorrectly repaired
+invalid HTTP/3 lists such as "42,,42"; its decimal serializer also needlessly
+required unbounded arithmetic. QPACK protection survives both replacements. -/
 def repairFields (fs : List FieldLine) : List FieldLine := by
   classical
   exact if ¬ PseudoOrder fs then fs else
-    let items := ((values fs "content-length").flatMap commaParts).map Http3Spec.trimOws
-    let items := items.filter fun v => !v.isEmpty
-    let fs := match items.head?.bind decimal with
-      | none => fs
-      | some n => if items.all (fun item => decimal item == some n) then
-          replaceRepeated fs (ascii "content-length") (ascii (toString n)) else fs
+    let fs := Http3Spec.Fields.repairContentLength fs
     match (values fs ":authority").head? with
     | none => fs
     | some a => if (values fs ":authority").all (fun v => v == a) then
-        replaceRepeated fs (ascii ":authority") a else fs
+        Http3Spec.Fields.replaceRepeated fs (ascii ":authority") a else fs
+
+example : repairFields [⟨ascii "content-length", ascii "042, 42", true⟩] =
+    [⟨ascii "content-length", ascii "042", true⟩] := by
+  have ordered : PseudoOrder [⟨ascii "content-length", ascii "042, 42", true⟩] := by
+    unfold PseudoOrder
+    decide +kernel
+  simp only [repairFields, ordered, not_true_eq_false, ite_false]
+  decide +kernel
+
+example : repairFields [⟨ascii "content-length", ascii "42,,42", false⟩] =
+    [⟨ascii "content-length", ascii "42,,42", false⟩] := by
+  have ordered : PseudoOrder [⟨ascii "content-length", ascii "42,,42", false⟩] := by
+    unfold PseudoOrder
+    decide +kernel
+  simp only [repairFields, ordered, not_true_eq_false, ite_false]
+  decide +kernel
 
 /- RFC 9114 sections 4.2 and 4.3: field syntax, forbidden connection fields,
    pseudo-header ordering and uniqueness. Emptiness of a pseudo-header value
@@ -342,7 +334,10 @@ def repairFields (fs : List FieldLine) : List FieldLine := by
    section RFC 9110 6.5.1 binds only the sender; the recipient never merges a
    trailer into the header section, so a trailer Content-Length has no effect
    on framing and is passed on as a trailer field. Values are checked after
-   RFC 9110 5.5 whitespace removal (normalize). -/
+   RFC 9110 5.5 whitespace removal (normalize). TE uses the shared list grammar
+   (RFC 9110 sections 5.6.1 and 10.1.4); the old equality to "trailers" wrongly
+   rejected valid lists. Sender empty-member restrictions are additionally
+   enforced in EncodesFields. -/
 def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
   (∀ f ∈ fs, Http3Spec.validFieldValue f.value = true ∧
     (if Http3Spec.isPseudo f.«name» then
@@ -354,7 +349,7 @@ def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
       f.«name» ∉ [ascii "connection", ascii "proxy-connection", ascii "keep-alive",
         ascii "transfer-encoding", ascii "upgrade"] ∧
       (f.«name» = ascii "te" → response = false ∧ trailers = false ∧
-        Http3Spec.lower f.value = ascii "trailers"))) ∧
+        Http3Spec.teBad true (f.«name», f.value) = false))) ∧
   (∀ pre f post, fs = pre ++ f :: post → Http3Spec.isPseudo f.«name» = true →
     ∀ earlier ∈ pre, Http3Spec.isPseudo earlier.«name» = true) ∧
   (trailers = false → (∀ f ∈ fs, f.«name» = ascii "content-length" →
@@ -484,8 +479,21 @@ def Authority (a : Bytes) (http : Prop) : Prop :=
    colon". "There is no default port; a client MUST send the port number".
    The host is a uri-host (RFC 3986 host), so it carries no userinfo. -/
 def AuthorityForm (authority : Bytes) : Prop :=
-  ∃ host port, authority = host ++ 58 :: port ∧ Host host ∧ host ≠ [] ∧
-    port ≠ [] ∧ Port port
+  Http3Spec.isAuthorityForm authority = true
+
+/-- RFC 9110 section 9.3.6 and RFC 9114 section 4.4 require a valid explicit
+TCP port. The former digits-only predicate admitted values above 65535. The
+shared rule retains port zero and bracketed host syntax. -/
+example : AuthorityForm (ascii "example.com:443") := by unfold AuthorityForm; decide +kernel
+example : AuthorityForm (ascii "example.com:0") := by unfold AuthorityForm; decide +kernel
+example : ¬ AuthorityForm (ascii "example.com:65536") := by unfold AuthorityForm; decide +kernel
+example : ¬ AuthorityForm (ascii "example.com") := by unfold AuthorityForm; decide +kernel
+
+example : Http3Spec.teBad true (ascii "te", ascii "trailers, TRAILERS") = false := by decide +kernel
+example : Http3Spec.teBad true (ascii "te", ascii "trailers, gzip") = true := by decide +kernel
+example : Http3Spec.teBad false (ascii "te", ascii "trailers") = true := by decide +kernel
+example : HttpSemantics.teSendValid (Http3Spec.Fields.projectFields
+    [⟨ascii "te", ascii "trailers,,trailers", false⟩]) = false := by decide +kernel
 
 /- RFC 9114 section 4.3.1, :path: path-absolute with an optional query;
    "This pseudo-header field MUST NOT be empty for "http" or "https" URIs";
@@ -1212,7 +1220,7 @@ def statusFields (status : Nat) : List FieldLine :=
 that expectation and framing permits content. A final response is also allowed. -/
 def ExpectsContinue (fields : List FieldLine) : Prop :=
   contentLength fields ≠ some 0 ∧ ∃ value ∈ values fields "expect",
-    ascii "100-continue" ∈ (commaParts value).map (fun v => Http3Spec.lower (Http3Spec.trimOws v))
+    ascii "100-continue" ∈ (Http3Spec.splitOnByte 44 value).map (fun v => Http3Spec.lower (Http3Spec.trimOws v))
 
 /-- RFC 9114 sections 4.2.2 and 10.5.1, RFC 9110 section 5.4: a server
 rejecting an initial request field section sends a 4xx response; an oversized
@@ -1861,7 +1869,8 @@ def EncodesFields (c : Config) (s : Connection) (id : Nat) (fields : List FieldL
     sec.required = requiredCount refs ∧
     ¬ BlockedLimitExceeded s.peerSettings.blocked
       (EncodingBlocked { s.qpack with outstanding := s.qpack.outstanding ++
-        if sec.required = 0 then [] else [⟨id, sec.required, refs, false⟩] })
+        if sec.required = 0 then [] else [⟨id, sec.required, refs, false⟩] }) ∧
+    HttpSemantics.teSendValid (Http3Spec.Fields.projectFields fields) = true
 
 /-- RFC 9204 sections 2.1.1 and 2.1.2: successful section sending retains
 its actual dynamic references until acknowledgment or cancellation. -/
