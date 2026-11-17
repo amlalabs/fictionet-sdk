@@ -194,6 +194,176 @@ theorem route_first_longest (a : Address) (l : List Route) :
               · simp [hb]; omega
           simp [hs]
 
+/-! ## The route by prefix length
+
+The lookup trees find, for each prefix length, the first route of that length
+that covers the address, and answer with the deepest length that has one.
+`deepest_route` says that is the spec's route. -/
+
+/-- The first route of length `d` that covers `a`. -/
+def firstOfLength (l : List Route) (a : Address) (d : Nat) : Option Port :=
+  (l.find? (fun r => prefixMatches r.network a && r.network.length == d)).map Route.port
+
+/-- The first route of the longest length up to `d` that has one covering `a`. -/
+def deepest (l : List Route) (a : Address) : Nat → Option Port
+  | 0 => firstOfLength l a 0
+  | d + 1 => (firstOfLength l a (d + 1)).or (deepest l a d)
+
+theorem find?_congr' {α : Type} (p q : α → Bool) :
+    ∀ l : List α, (∀ x ∈ l, p x = q x) → l.find? p = l.find? q
+  | [], _ => rfl
+  | x :: l, h => by
+    simp only [List.find?_cons, h x (by simp), find?_congr' p q l (fun y hy => h y (by simp [hy]))]
+
+/-- When every covering route is at most `d` long and one is exactly `d` long,
+the longest covering routes are those of length `d`. -/
+theorem longest_iff_length (l : List Route) (a : Address) (d : Nat)
+    (hall : ∀ r ∈ l, prefixMatches r.network a = true → r.network.length ≤ d)
+    (hex : ∃ r ∈ l, prefixMatches r.network a = true ∧ r.network.length = d) :
+    ∀ r ∈ l, (prefixMatches r.network a && r.network.length == d) = longest l a r := by
+  intro r hr
+  obtain ⟨r0, hr0, hm0, hl0⟩ := hex
+  cases hc : prefixMatches r.network a with
+  | false => simp [longest, hc]
+  | true =>
+    have hle := hall r hr hc
+    apply Bool.eq_iff_iff.mpr
+    simp only [longest, hc, Bool.true_and, beq_iff_eq, List.all_eq_true, Bool.or_eq_true,
+      Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_true_eq]
+    constructor
+    · intro he x hx
+      cases hxm : prefixMatches x.network a
+      · exact Or.inl rfl
+      · exact Or.inr (by have := hall x hx hxm; omega)
+    · intro h
+      rcases h r0 hr0 with h | h
+      · rw [hm0] at h; cases h
+      · omega
+
+theorem deepest_longest (l : List Route) (a : Address) :
+    ∀ d, (∀ r ∈ l, prefixMatches r.network a = true → r.network.length ≤ d) →
+      deepest l a d = (l.find? (longest l a)).map Route.port := by
+  intro d
+  induction d with
+  | zero =>
+    intro hall
+    by_cases hex : ∃ r ∈ l, prefixMatches r.network a = true ∧ r.network.length = 0
+    · simp only [deepest, firstOfLength]
+      rw [find?_congr' _ _ l (longest_iff_length l a 0 hall hex)]
+    · have h1 : firstOfLength l a 0 = none := by
+        simp only [firstOfLength, Option.map_eq_none_iff, List.find?_eq_none, Bool.and_eq_true,
+          beq_iff_eq, not_and]
+        intro r hr hm hl
+        exact hex ⟨r, hr, hm, hl⟩
+      have h2 : l.find? (longest l a) = none := by
+        rw [List.find?_eq_none]
+        intro r hr hl
+        simp only [longest, Bool.and_eq_true] at hl
+        exact hex ⟨r, hr, hl.1, by have := hall r hr hl.1; omega⟩
+      simp only [deepest, h1, h2, Option.map_none]
+  | succ d ih =>
+    intro hall
+    by_cases hex : ∃ r ∈ l, prefixMatches r.network a = true ∧ r.network.length = d + 1
+    · have heq : firstOfLength l a (d + 1) = (l.find? (longest l a)).map Route.port := by
+        simp only [firstOfLength]
+        rw [find?_congr' _ _ l (longest_iff_length l a (d + 1) hall hex)]
+      have hsome : (firstOfLength l a (d + 1)).isSome := by
+        obtain ⟨r, hr, hm, hl⟩ := hex
+        simp only [firstOfLength, Option.isSome_map, List.find?_isSome, Bool.and_eq_true,
+          beq_iff_eq]
+        exact ⟨r, hr, hm, hl⟩
+      simp only [deepest]
+      rw [← heq]
+      cases h : firstOfLength l a (d + 1) with
+      | none => rw [h] at hsome; cases hsome
+      | some p => rfl
+    · have h1 : firstOfLength l a (d + 1) = none := by
+        simp only [firstOfLength, Option.map_eq_none_iff, List.find?_eq_none, Bool.and_eq_true,
+          beq_iff_eq, not_and]
+        intro r hr hm hl
+        exact hex ⟨r, hr, hm, hl⟩
+      simp only [deepest, h1, Option.none_or]
+      apply ih
+      intro r hr hm
+      have := hall r hr hm
+      have hne : r.network.length ≠ d + 1 := fun e => hex ⟨r, hr, hm, e⟩
+      omega
+
+/-- The deepest covering length, up to the address's width, gives the route. -/
+theorem deepest_route (l : List Route) (a : Address) : deepest l a a.width = route l a := by
+  rw [route, route_first_longest]
+  apply deepest_longest
+  intro r _ hm
+  simp only [prefixMatches, decide_eq_true_eq] at hm
+  exact hm.2.1
+
+/-! ## Prefixes as bits
+
+The trees read addresses as 128-bit values, IPv4 in the top 32 bits, one bit
+per step from the first. -/
+
+/-- An address as the trees read it. -/
+def alignedOf : Address → Nat
+  | .v4 v => v * 2 ^ 96
+  | .v6 v => v
+
+/-- `x` and `y` agree on their first `d` bits, of 128. -/
+def Agree (x y d : Nat) : Prop := ∀ i < d, x / 2 ^ (127 - i) % 2 = y / 2 ^ (127 - i) % 2
+
+instance (x y d : Nat) : Decidable (Agree x y d) := by unfold Agree; infer_instance
+
+theorem agree_bits (x y : Nat) (hx : x < 2 ^ 128) (hy : y < 2 ^ 128) :
+    ∀ d, d ≤ 128 → (Agree x y d ↔ x / 2 ^ (128 - d) = y / 2 ^ (128 - d)) := by
+  intro d
+  induction d with
+  | zero =>
+    intro _
+    simp only [Agree, Nat.not_lt_zero, false_implies, implies_true, true_iff, Nat.sub_zero]
+    rw [Nat.div_eq_of_lt hx, Nat.div_eq_of_lt hy]
+  | succ d ih =>
+    intro hd
+    have key : ∀ z, z / 2 ^ (128 - d) = z / 2 ^ (127 - d) / 2 := by
+      intro z
+      rw [Nat.div_div_eq_div_mul, ← Nat.pow_succ]
+      congr 2
+      omega
+    rw [show 128 - (d + 1) = 127 - d by omega]
+    constructor
+    · intro h
+      have h1 := (ih (by omega)).mp (fun i hi => h i (by omega))
+      have h2 := h d (by omega)
+      rw [key, key] at h1
+      omega
+    · intro h i hi
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi | hi
+      · exact (ih (by omega)).mpr (by rw [key, key, h]) i hi
+      · subst hi; rw [h]
+
+/-- For a prefix of `a`'s family and width, bit agreement is the spec's match. -/
+theorem agree_prefix (p a : Address) (hp : p.Valid) (ha : a.Valid) (len : Nat)
+    (hw : p.width = a.width) (hlen : len ≤ a.width) :
+    Agree (alignedOf p) (alignedOf a) len ↔
+      p.value / 2 ^ (a.width - len) = a.value / 2 ^ (a.width - len) := by
+  cases p with
+  | v4 u =>
+    cases a with
+    | v6 _ => simp [Address.width] at hw
+    | v4 v =>
+      simp only [Address.Valid, Address.value, Address.width] at hp ha hlen ⊢
+      rw [agree_bits _ _ (by simp only [alignedOf]; omega) (by simp only [alignedOf]; omega) len
+        (by omega)]
+      have hpow : 2 ^ (128 - len) = 2 ^ (32 - len) * 2 ^ 96 := by
+        rw [← Nat.pow_add]; congr 1; omega
+      simp only [alignedOf, hpow, Nat.mul_div_mul_right _ _ (Nat.two_pow_pos 96)]
+  | v6 u =>
+    cases a with
+    | v4 _ => simp [Address.width] at hw
+    | v6 v =>
+      simp only [Address.Valid, Address.value, Address.width] at hp ha hlen ⊢
+      exact agree_bits _ _ hp ha len hlen
+
 #print axioms route_first_longest
+#print axioms deepest_route
+#print axioms agree_prefix
 
 end NetRouteFacts
