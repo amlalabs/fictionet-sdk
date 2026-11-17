@@ -52,11 +52,12 @@ and every Lean package that requires it.
   order. `TimersFacts.lean`: facts about the spec's table that read no
   translation.
 - `Entropy.lean`: one theorem per translated function of
-  `core/src/entropy.rs` (`Stream`), for every generator: a generator
-  instance that computes the spec generator (`Computes`) is all the proofs
-  assume about it. `stream_obligations`: the translated stream meets every
+  `core/src/entropy.rs`. For the stream, every generator value whose
+  instance computes a spec generator (`Computes`) is all the proofs assume
+  about it, and `stream_obligations` says the translated stream meets every
   field of `EntropySpec.StreamObligations` (the spec package
-  `entropy-spec`). `EntropyFacts.lean` holds the spec-only lemmas it uses and
-  reads no translation.
-
-The ChaCha20 block function of `entropy.rs` has no proof yet.
+  `entropy-spec`). The ChaCha20 block function is proved equal to
+  `Generator.chacha20`, which the spec defines from `CryptoSpec.chachaBlock`
+  (`block_spec`), so `chacha20_stream_obligations`, the theorem for
+  `Stream::new`, has no hypothesis. `EntropyFacts.lean` holds the spec-only
+  lemmas it uses and reads no translation.
