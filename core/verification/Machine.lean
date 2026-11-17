@@ -156,19 +156,34 @@ theorem Gives.falls {B T K : Type} {give : B → Option T → B → Prop} {r : R
     exact ⟨Rank.le_trans ih.1 (step hg).1,
       fun ne => Rank.lt_of_lt_of_le (ih.2 ne) (step hg).1⟩
 
-/-- What a pull from a source is specified to do. A pull that gives an item
-lowers the rank; a pull that gives nothing does not raise it. -/
+/-- What a pull from a source is specified to do. `holds b` says the next
+pull gives an item: a pull gives nothing only when it does not hold, and
+then changes nothing. A pull that gives an item lowers the rank. -/
 structure Outlet (B T : Type) where
   K : Type
   rank : Rank K
   measure : B → K
   give : B → Option T → B → Prop
+  holds : B → Prop
   some_lt : ∀ {b b' : B} {x : T}, give b (.some x) b' → rank.lt (measure b') (measure b)
-  none_le : ∀ {b b' : B}, give b .none b' → rank.le (measure b') (measure b)
+  some_holds : ∀ {b b' : B} {x : T}, give b (.some x) b' → holds b
+  none_same : ∀ {b b' : B}, give b .none b' → ¬ holds b ∧ b' = b
 
 namespace Outlet
 
 variable {B T T' : Type}
+
+theorem none_le (O : Outlet B T) {b b' : B} (h : O.give b .none b') :
+    O.rank.le (O.measure b') (O.measure b) := by
+  rw [(O.none_same h).2]
+  exact Or.inr rfl
+
+/-- A source that holds an item gives one. -/
+theorem holds_some (O : Outlet B T) {b b' : B} {o : Option T} (hb : O.holds b)
+    (h : O.give b o b') : ∃ x, o = some x := by
+  cases o with
+  | none => exact absurd hb (O.none_same h).1
+  | some x => exact ⟨x, rfl⟩
 
 theorem gives_falls (O : Outlet B T) {b b' : B} {xs : List T} (h : Gives O.give b xs b') :
     O.rank.Falls (xs ≠ []) (O.measure b') (O.measure b) :=
@@ -177,21 +192,35 @@ theorem gives_falls (O : Outlet B T) {b b' : B} {xs : List T} (h : Gives O.give 
     | none => exact ⟨O.none_le hg, fun e => by cases e⟩
     | some x => exact Rank.Falls.of_lt (O.some_lt hg)) h
 
+/-- Pulls that give nothing change nothing. -/
+theorem gives_nil (O : Outlet B T) {b b' : B} {xs : List T} (h : Gives O.give b xs b')
+    (e : xs = []) : b' = b := by
+  induction h with
+  | nil => rfl
+  | some => cases e
+  | none hg _ ih => rw [ih e, (O.none_same hg).2]
+
 /-- The same source with every item passed through `f`. -/
 def map (O : Outlet B T) (f : T → T') : Outlet B T' where
   K := O.K
   rank := O.rank
   measure := O.measure
   give b o b' := ∃ o₀, O.give b o₀ b' ∧ o = o₀.map f
+  holds := O.holds
   some_lt := by
     rintro b b' x ⟨o₀, h, e⟩
     cases o₀ with
     | none => cases e
     | some y => exact O.some_lt h
-  none_le := by
+  some_holds := by
+    rintro b b' x ⟨o₀, h, e⟩
+    cases o₀ with
+    | none => cases e
+    | some y => exact O.some_holds h
+  none_same := by
     rintro b b' ⟨o₀, h, e⟩
     cases o₀ with
-    | none => exact O.none_le h
+    | none => exact O.none_same h
     | some y => cases e
 
 theorem gives_of_map {O : Outlet B T} {f : T → T'} {b b' : B} {ys : List T'}
@@ -215,6 +244,82 @@ theorem gives_of_map {O : Outlet B T} {f : T → T'} {b b' : B} {ys : List T'}
 
 end Outlet
 
+/-! ## Wakes -/
+
+/-- A wake that has come: the machine has work waiting at `now`. -/
+def Due (w : Option U64) (now : U64) : Prop :=
+  match w with
+  | none => False
+  | some t => t ≤ now
+
+/-- The earlier of two wakes; `none` is never. -/
+def earliest (a b : Option U64) : Option U64 :=
+  match a with
+  | none => b
+  | some x =>
+    match b with
+    | none => a
+    | some y => if x ≤ y then a else b
+
+theorem earliest_or (a b : Option U64) : earliest a b = a ∨ earliest a b = b := by
+  cases a with
+  | none => exact Or.inr rfl
+  | some x =>
+    cases b with
+    | none => exact Or.inl rfl
+    | some y =>
+      by_cases h : x ≤ y
+      · exact Or.inl (by simp [earliest, h])
+      · exact Or.inr (by simp [earliest, h])
+
+theorem due_earliest {a b : Option U64} {now : U64} :
+    Due (earliest a b) now ↔ Due a now ∨ Due b now := by
+  cases a with
+  | none => simp [earliest, Due]
+  | some x =>
+    cases b with
+    | none => simp [earliest, Due]
+    | some y =>
+      by_cases h : x ≤ y
+      · simp only [earliest, h, ↓reduceIte, Due]
+        constructor
+        · exact Or.inl
+        · rintro (hx | hy)
+          · exact hx
+          · scalar_tac
+      · simp only [earliest, h, ↓reduceIte, Due]
+        constructor
+        · exact Or.inr
+        · rintro (hx | hy)
+          · scalar_tac
+          · exact hy
+
+theorem earliest_comm (a b : Option U64) : earliest a b = earliest b a := by
+  cases a with
+  | none => cases b <;> rfl
+  | some x =>
+    cases b with
+    | none => rfl
+    | some y =>
+      by_cases h : x ≤ y <;> by_cases k : y ≤ x
+      · have e : x = y := by scalar_tac
+        subst e
+        rfl
+      · simp [earliest, h, k]
+      · simp [earliest, h, k]
+      · exfalso
+        scalar_tac
+
+/-- A wake that is exactly `now` has come. -/
+theorem due_now (now : U64) : Due (some now) now := by
+  show now ≤ now
+  scalar_tac
+
+/-- The first moment there is has always come. -/
+theorem due_zero (now : U64) : Due (some 0#u64) now := by
+  show 0#u64 ≤ now
+  scalar_tac
+
 /-! ## Specs -/
 
 /-- What a machine has taken and given so far, on each of its four sides. -/
@@ -237,12 +342,21 @@ is the same for inputs from above. `up.give a o a'` and `down.give a o a'`: a
 pull of its upward or downward outputs gives `o`. `Inv` holds in every state
 a run reaches. `AssumesBelow` and `AssumesAbove` are what it needs of
 everything it ever takes; `GuaranteesUp` and `GuaranteesDown` are what it
-promises of everything it ever gives. -/
+promises of everything it ever gives.
+
+`roomBelow a` and `roomAbove a`: a step takes the next item offered on that
+side. `wake a` is the earliest moment at which a step does something with no
+new input; a wake that has come is work waiting. `spent a`: a counter or
+clock is at its last value and the machine takes nothing more, for good. -/
 structure Spec (A B U W D : Type) where
   init : A → Prop
   Inv : A → Prop
   takeBelow : A → U64 → List B → Bool → A → Prop
   takeAbove : A → U64 → List W → Bool → A → Prop
+  roomBelow : A → Prop
+  roomAbove : A → Prop
+  wake : A → Option U64
+  spent : A → Prop
   up : Outlet A U
   down : Outlet A D
   trace : A → Trace B U W D
@@ -250,6 +364,58 @@ structure Spec (A B U W D : Type) where
   AssumesAbove : List W → Prop
   GuaranteesUp : List U → Prop
   GuaranteesDown : List D → Prop
+
+/-- Construction returns normally for every configuration. It relates
+every constructed machine to an initial spec state, and refuses only
+invalid configurations. The spec family converts configuration on the
+spec side, without prescribing a state abstraction to the implementation. -/
+def Starts {Cfg S A B U W D : Type} (new : Cfg → Result (Option S))
+    (Sp : Cfg → Spec A B U W D) (R : S → A → Prop) (Valid : Cfg → Prop) : Prop :=
+  ∀ cfg, ∃ result, new cfg = .ok result ∧ match result with
+    | some s => ∃ a, (Sp cfg).init a ∧ R s a
+    | none => ¬ Valid cfg
+
+/-- A valid configuration rules out an empty implementation relation. -/
+theorem Starts.related {Cfg S A B U W D : Type} {new : Cfg → Result (Option S)}
+    {Sp : Cfg → Spec A B U W D} {R : S → A → Prop} {Valid : Cfg → Prop}
+    (h : Starts new Sp R Valid) {cfg : Cfg} (valid : Valid cfg) :
+    ∃ s a, new cfg = .ok (some s) ∧ (Sp cfg).init a ∧ R s a := by
+  obtain ⟨result, e, start⟩ := h cfg
+  cases result with
+  | none => exact False.elim (start valid)
+  | some s =>
+    obtain ⟨a, init, related⟩ := start
+    exact ⟨s, a, e, init, related⟩
+
+#print axioms Starts.related
+
+/-- Two states a neighbor cannot tell apart: the same room on both sides,
+the same outputs held, the same wake. -/
+structure Spec.Same {A B U W D : Type} (Sp : Spec A B U W D) (a a' : A) : Prop where
+  roomBelow : Sp.roomBelow a ↔ Sp.roomBelow a'
+  roomAbove : Sp.roomAbove a ↔ Sp.roomAbove a'
+  up : Sp.up.holds a ↔ Sp.up.holds a'
+  down : Sp.down.holds a ↔ Sp.down.holds a'
+  wake : Sp.wake a = Sp.wake a'
+
+theorem Spec.Same.refl {A B U W D : Type} (Sp : Spec A B U W D) (a : A) : Sp.Same a a :=
+  ⟨Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, rfl⟩
+
+/-- Room, wake and progress, on both input sides.
+
+`quiet`: a step that says it did nothing took nothing, and left the state
+one a neighbor cannot tell from the one before. `works`: a step with work
+waiting says it did something. `blocked`: no room has a cause, which is an
+output a neighbor can pull, a wake, or the machine being spent. -/
+structure Spec.Progress {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
+  quietBelow : ∀ {a now xs a'}, Sp.takeBelow a now xs false a' → xs = [] ∧ Sp.Same a a'
+  quietAbove : ∀ {a now ws a'}, Sp.takeAbove a now ws false a' → ws = [] ∧ Sp.Same a a'
+  worksBelow : ∀ {a now xs did a'}, Sp.Inv a → Due (Sp.wake a) now →
+    Sp.takeBelow a now xs did a' → did = true
+  worksAbove : ∀ {a now ws did a'}, Sp.Inv a → Due (Sp.wake a) now →
+    Sp.takeAbove a now ws did a' → did = true
+  blocked : ∀ {a}, Sp.Inv a → (¬ Sp.roomBelow a ∨ ¬ Sp.roomAbove a) →
+    Sp.up.holds a ∨ Sp.down.holds a ∨ Sp.wake a ≠ none ∨ Sp.spent a
 
 /-- The facts every spec must prove about itself. -/
 structure Spec.Laws {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
@@ -295,11 +461,172 @@ theorem givesDown (L : Sp.Laws) {a a' : A} {xs : List D} (h : Gives Sp.down.give
 
 end Spec.Laws
 
+/-- A step takes a finite prefix, reserving room before each item, then
+does its timer work. Transitions queue their outputs in the protocol state;
+the outlets expose them only when a neighbor pulls. -/
+inductive Spec.Takes {A In Out B : Type} (T : A → In → List Out → A → Prop)
+    (input : U64 → B → In) (room : A → Prop)
+    (tick : A → U64 → Bool → A → Prop) (now : U64) :
+    A → List B → Bool → A → Prop
+  | done {a a' did} : tick a now did a' → Takes T input room tick now a [] did a'
+  | take {a a₁ a' x xs did} : room a → T a (input now x) [] a₁ →
+      Takes T input room tick now a₁ xs did a' → Takes T input room tick now a (x :: xs) true a'
+
+/-- Keep a protocol's transitions and queues while using the common
+machine obligation shape. Input transitions have no externally pulled
+output; any replies they create stay in the state's output queues. -/
+def Spec.ofTransitions {A In Out B U W D : Type}
+    (T : A → In → List Out → A → Prop) (below : U64 → B → In) (above : U64 → W → In)
+    (tick : A → U64 → Bool → A → Prop)
+    (init Inv roomBelow roomAbove : A → Prop) (wake : A → Option U64) (spent : A → Prop)
+    (up : Outlet A U) (down : Outlet A D) (trace : A → Trace B U W D)
+    (AssumesBelow : List B → Prop) (AssumesAbove : List W → Prop)
+    (GuaranteesUp : List U → Prop) (GuaranteesDown : List D → Prop) : Spec A B U W D where
+  init := init
+  Inv := Inv
+  takeBelow a now := Takes T below roomBelow tick now a
+  takeAbove a now := Takes T above roomAbove tick now a
+  roomBelow := roomBelow
+  roomAbove := roomAbove
+  wake := wake
+  spent := spent
+  up := up
+  down := down
+  trace := trace
+  AssumesBelow := AssumesBelow
+  AssumesAbove := AssumesAbove
+  GuaranteesUp := GuaranteesUp
+  GuaranteesDown := GuaranteesDown
+
+/-- An idle step consumes no input. -/
+theorem Spec.Takes.quiet {A In Out B : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop}
+    {now : U64} {a a' : A} {xs : List B} (h : Takes T input room tick now a xs false a') :
+    xs = [] ∧ tick a now false a' := by
+  cases h with
+  | done h => exact ⟨rfl, h⟩
+
+#print axioms Spec.Takes.quiet
+
+/-- Express a spec over the items a translated machine can hold. The
+extra trace records those items before conversion; conversions need not
+be injective. This is ghost history, not additional machine storage. -/
+def Spec.over {A B U W D B' U' W' D' : Type} (Sp : Spec A B U W D)
+    (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) :
+    Spec (A × Trace B' U' W' D') B' U' W' D' where
+  init a := Sp.init a.1 ∧ a.2 = ⟨[], [], [], []⟩
+  Inv a := Sp.Inv a.1 ∧
+    Trace.mk (a.2.below.map b) (a.2.up.map u) (a.2.above.map w) (a.2.down.map d) =
+      Sp.trace a.1
+  takeBelow a now xs did a' := Sp.takeBelow a.1 now (xs.map b) did a'.1 ∧
+    a'.2 = { a.2 with below := a.2.below ++ xs }
+  takeAbove a now xs did a' := Sp.takeAbove a.1 now (xs.map w) did a'.1 ∧
+    a'.2 = { a.2 with above := a.2.above ++ xs }
+  roomBelow a := Sp.roomBelow a.1
+  roomAbove a := Sp.roomAbove a.1
+  wake a := Sp.wake a.1
+  spent a := Sp.spent a.1
+  up :=
+    { K := Sp.up.K
+      rank := Sp.up.rank
+      measure a := Sp.up.measure a.1
+      give a o a' := Sp.up.give a.1 (o.map u) a'.1 ∧
+        a'.2 = { a.2 with up := a.2.up ++ o.toList }
+      holds a := Sp.up.holds a.1
+      some_lt h := Sp.up.some_lt h.1
+      some_holds h := Sp.up.some_holds h.1
+      none_same := by
+        rintro ⟨a, tr⟩ ⟨a', tr'⟩ ⟨give, given⟩
+        have same := Sp.up.none_same give
+        simp only [Option.toList_none, List.append_nil] at given
+        exact ⟨same.1, Prod.ext same.2 given⟩ }
+  down :=
+    { K := Sp.down.K
+      rank := Sp.down.rank
+      measure a := Sp.down.measure a.1
+      give a o a' := Sp.down.give a.1 (o.map d) a'.1 ∧
+        a'.2 = { a.2 with down := a.2.down ++ o.toList }
+      holds a := Sp.down.holds a.1
+      some_lt h := Sp.down.some_lt h.1
+      some_holds h := Sp.down.some_holds h.1
+      none_same := by
+        rintro ⟨a, tr⟩ ⟨a', tr'⟩ ⟨give, given⟩
+        have same := Sp.down.none_same give
+        simp only [Option.toList_none, List.append_nil] at given
+        exact ⟨same.1, Prod.ext same.2 given⟩ }
+  trace a := a.2
+  AssumesBelow xs := Sp.AssumesBelow (xs.map b)
+  AssumesAbove xs := Sp.AssumesAbove (xs.map w)
+  GuaranteesUp xs := Sp.GuaranteesUp (xs.map u)
+  GuaranteesDown xs := Sp.GuaranteesDown (xs.map d)
+
+/-- Conversion keeps every trace, invariant and neighbor law. -/
+theorem Spec.over_laws {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
+    (L : Sp.Laws) (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) :
+    (Sp.over b u w d).Laws where
+  init_trace h := h.2
+  takeBelow h := h.2
+  takeAbove h := h.2
+  giveUp h := h.2
+  giveDown h := h.2
+  inv_init := by
+    rintro a ⟨init, trace⟩
+    exact ⟨L.inv_init init, by simp [trace, L.init_trace init]⟩
+  inv_takeBelow := by
+    rintro a now xs did a' ⟨inv, trace⟩ ⟨take, taken⟩
+    refine ⟨L.inv_takeBelow inv take, ?_⟩
+    rw [taken, L.takeBelow take, ← trace]
+    simp
+  inv_takeAbove := by
+    rintro a now xs did a' ⟨inv, trace⟩ ⟨take, taken⟩
+    refine ⟨L.inv_takeAbove inv take, ?_⟩
+    rw [taken, L.takeAbove take, ← trace]
+    simp
+  inv_giveUp := by
+    rintro a o a' ⟨inv, trace⟩ ⟨give, given⟩
+    refine ⟨L.inv_giveUp inv give, ?_⟩
+    rw [given, L.giveUp give, ← trace]
+    cases o <;> simp
+  inv_giveDown := by
+    rintro a o a' ⟨inv, trace⟩ ⟨give, given⟩
+    refine ⟨L.inv_giveDown inv give, ?_⟩
+    rw [given, L.giveDown give, ← trace]
+    cases o <;> simp
+  guarantees := by
+    rintro a ⟨inv, trace⟩
+    have promises := L.guarantees inv
+    rw [← trace] at promises
+    exact promises
+
+#print axioms Spec.over_laws
+
+/-- Conversion keeps room, wakes and every progress law. -/
+theorem Spec.over_progress {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
+    (P : Sp.Progress) (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) :
+    (Sp.over b u w d).Progress where
+  quietBelow := by
+    rintro a now xs a' ⟨take, -⟩
+    obtain ⟨nil, same⟩ := P.quietBelow take
+    exact ⟨List.map_eq_nil_iff.mp nil,
+      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake⟩⟩
+  quietAbove := by
+    rintro a now xs a' ⟨take, -⟩
+    obtain ⟨nil, same⟩ := P.quietAbove take
+    exact ⟨List.map_eq_nil_iff.mp nil,
+      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake⟩⟩
+  worksBelow inv due take := P.worksBelow inv.1 due take.1
+  worksAbove inv due take := P.worksAbove inv.1 due take.1
+  blocked inv full := P.blocked inv.1 full
+
+#print axioms Spec.over_progress
+
 /-! ## Two machines settling
 
-`settle` runs a first and a second machine. Each round, the first takes the
-inputs, the second takes what the first gives it, and the first takes what
-the second gives back. A `Talk` names those five parts. -/
+`settle` runs a first and a second machine. The first takes the inputs,
+once. After that the second takes what the first gives it, and the first
+takes what the second gives back, each only when it has a reason to step:
+its own work is waiting, or the other holds an item it has room for. The
+step ends when neither has a reason. A `Talk` names the parts. -/
 
 /-- The parts of two machines that one `settle` uses. -/
 structure Talk (F G I T R : Type) where
@@ -309,31 +636,70 @@ structure Talk (F G I T R : Type) where
   give : Outlet F T
   /-- The second machine's step on what the first gives. -/
   hear : G → U64 → List T → Bool → G → Prop
+  /-- The second has room for what the first gives. -/
+  hearRoom : G → Prop
   /-- What the second gives back. -/
   reply : Outlet G R
   /-- The first machine's step on what the second gives back. -/
   back : F → U64 → List R → Bool → F → Prop
+  /-- The first has room for what the second gives back. -/
+  backRoom : F → Prop
+  firstWake : F → Option U64
+  secondWake : G → Option U64
 
-/-- One round. `did` says whether any of the three steps did something. -/
-def Talk.round {F G I T R : Type} (t : Talk F G I T R) (now : U64)
-    (a : F × G) (xs : List I) (did : Bool) (a' : F × G) : Prop :=
-  ∃ f₁ d₁ ts f₂ d₂ g₁ rs d₃,
-    t.take a.1 now xs d₁ f₁ ∧ Gives t.give.give f₁ ts f₂ ∧ t.hear a.2 now ts d₂ g₁ ∧
-    Gives t.reply.give g₁ rs a'.2 ∧ t.back f₂ now rs d₃ a'.1 ∧ did = (d₁ || d₂ || d₃)
+namespace Talk
 
-/-- A run of rounds. It takes every round's inputs in order, and `did` says
-whether any round did something. -/
-inductive Rounds {X I : Type} (round : X → List I → Bool → X → Prop) :
-    X → List I → Bool → X → Prop
-  | nil (x : X) : Rounds round x [] false x
-  | cons {x y z : X} {xs ys : List I} {d e : Bool} :
-      round x xs d y → Rounds round y ys e z → Rounds round x (xs ++ ys) (d || e) z
+variable {F G I T R : Type}
 
-/-- Why a `settle` ends: a rank on the two machines together that no part of
-a round raises when the inputs give nothing, and that every part lowers when
-it moves an item or says it did something. -/
-structure Talk.Ends {F G I T R K : Type} (t : Talk F G I T R) (rank : Rank K)
-    (μ : F × G → K) : Prop where
+/-- The second machine has a reason to step: its work is waiting, or the
+first holds an item it has room for. -/
+def crosses (t : Talk F G I T R) (now : U64) (a : F × G) : Prop :=
+  Due (t.secondWake a.2) now ∨ (t.give.holds a.1 ∧ t.hearRoom a.2)
+
+/-- The first machine has a reason to step again: its work is waiting, or
+the second holds an item it has room for. -/
+def returns (t : Talk F G I T R) (now : U64) (a : F × G) : Prop :=
+  Due (t.firstWake a.1) now ∨ (t.reply.holds a.2 ∧ t.backRoom a.1)
+
+/-- The steps after the first machine's step on the inputs. Each is taken
+for a reason and does something. The run ends only at rest, when neither
+machine has a reason to step. The flag says whether there was any step. -/
+inductive Passes (t : Talk F G I T R) (now : U64) : F × G → Bool → F × G → Prop
+  | rest {a : F × G} : ¬ t.crosses now a → ¬ t.returns now a → Passes t now a false a
+  | across {a a' : F × G} {f : F} {g : G} {ts : List T} {e : Bool} :
+      t.crosses now a → Gives t.give.give a.1 ts f → t.hear a.2 now ts true g →
+      Passes t now (f, g) e a' → Passes t now a true a'
+  | back {a a' : F × G} {f : F} {g : G} {rs : List R} {e : Bool} :
+      t.returns now a → Gives t.reply.give a.2 rs g → t.back a.1 now rs true f →
+      Passes t now (f, g) e a' → Passes t now a true a'
+
+/-- One whole step of the two machines: the first takes `xs` from the
+inputs, then the passes run to rest. -/
+def settle (t : Talk F G I T R) (now : U64) (a : F × G) (xs : List I) (did : Bool)
+    (a' : F × G) : Prop :=
+  ∃ f d e, t.take a.1 now xs d f ∧ t.Passes now (f, a.2) e a' ∧ did = (d || e)
+
+/-- A run of passes ends at rest. -/
+theorem Passes.rests {t : Talk F G I T R} {now : U64} {a a' : F × G} {e : Bool}
+    (h : t.Passes now a e a') : ¬ t.crosses now a' ∧ ¬ t.returns now a' := by
+  induction h with
+  | rest hc hr => exact ⟨hc, hr⟩
+  | across _ _ _ _ ih => exact ih
+  | back _ _ _ _ ih => exact ih
+
+/-- A run of passes with no step started at rest and changed nothing. -/
+theorem Passes.idle {t : Talk F G I T R} {now : U64} {a a' : F × G} {e : Bool}
+    (h : t.Passes now a e a') (quiet : e = false) :
+    a' = a ∧ ¬ t.crosses now a ∧ ¬ t.returns now a := by
+  cases h with
+  | rest hc hr => exact ⟨rfl, hc, hr⟩
+  | across => cases quiet
+  | back => cases quiet
+
+/-- Why a `settle` ends: a rank on the two machines together that no step
+raises when it takes nothing, and that every step lowers when it moves an
+item or says it did something. -/
+structure Ends {K : Type} (t : Talk F G I T R) (rank : Rank K) (μ : F × G → K) : Prop where
   take : ∀ {f now did f'} (g : G), t.take f now [] did f' →
     rank.Falls (did = true) (μ (f', g)) (μ (f, g))
   hear : ∀ {f ts f' g now did g'}, Gives t.give.give f ts f' → t.hear g now ts did g' →
@@ -341,30 +707,48 @@ structure Talk.Ends {F G I T R K : Type} (t : Talk F G I T R) (rank : Rank K)
   back : ∀ {g rs g' f now did f'}, Gives t.reply.give g rs g' → t.back f now rs did f' →
     rank.Falls (rs ≠ [] ∨ did = true) (μ (f', g')) (μ (f, g))
 
-namespace Talk.Ends
+namespace Ends
 
-variable {F G I T R K : Type} {t : Talk F G I T R} {rank : Rank K} {μ : F × G → K}
+variable {K : Type} {t : Talk F G I T R} {rank : Rank K} {μ : F × G → K}
 
-/-- A round on no inputs does not raise the rank, and lowers it if it did
-something. -/
-theorem round (E : t.Ends rank μ) {now : U64} {a a' : F × G} {did : Bool}
-    (h : t.round now a [] did a') : rank.Falls (did = true) (μ a') (μ a) := by
-  obtain ⟨f₁, d₁, ts, f₂, d₂, g₁, rs, d₃, h₁, h₂, h₃, h₄, h₅, rfl⟩ := h
-  refine ((E.back h₄ h₅).trans ((E.hear h₂ h₃).trans (E.take a.2 h₁))).mono ?_
-  cases d₁ <;> cases d₂ <;> cases d₃ <;> simp
-
-theorem rounds (E : t.Ends rank μ) {now : U64} {a a' : F × G} {xs : List I} {did : Bool}
-    (h : Rounds (t.round now) a xs did a') (e : xs = []) :
-    rank.Falls (did = true) (μ a') (μ a) := by
+/-- A run of passes does not raise the rank, and lowers it if it had a step. -/
+theorem passes (E : t.Ends rank μ) {now : U64} {a a' : F × G} {e : Bool}
+    (h : t.Passes now a e a') : rank.Falls (e = true) (μ a') (μ a) := by
   induction h with
-  | nil => exact Rank.Falls.same rank _ (by simp)
-  | @cons x y z xs ys d₁ d₂ hr _ ih =>
-    obtain ⟨ex, ey⟩ := List.append_eq_nil_iff.mp e
-    subst ex
-    refine ((ih ey).trans (E.round hr)).mono ?_
-    cases d₁ <;> cases d₂ <;> simp
+  | rest => exact Rank.Falls.same rank _ (by simp)
+  | across _ hg hh _ ih =>
+    exact Rank.Falls.of_lt (Rank.lt_of_le_of_lt ih.1 ((E.hear hg hh).2 (Or.inr rfl)))
+  | back _ hg hb _ ih =>
+    exact Rank.Falls.of_lt (Rank.lt_of_le_of_lt ih.1 ((E.back hg hb).2 (Or.inr rfl)))
 
-end Talk.Ends
+/-- A whole step on no inputs does not raise the rank, and lowers it if it
+did something. -/
+theorem settle (E : t.Ends rank μ) {now : U64} {a a' : F × G} {did : Bool}
+    (h : t.settle now a [] did a') : rank.Falls (did = true) (μ a') (μ a) := by
+  obtain ⟨f, d, e, ht, hp, rfl⟩ := h
+  refine ((E.passes hp).trans (E.take a.2 ht)).mono ?_
+  cases d <;> cases e <;> simp
+
+end Ends
+
+/-- What the two machines' own laws give a talk. Each part of a step keeps
+the invariant of the machine it changes. A step of the second on what the
+first gives, and of the first on what the second gives back, says it did
+something when it took an item or had work waiting. -/
+structure Sound (t : Talk F G I T R) (If : F → Prop) (Ig : G → Prop) : Prop where
+  take_inv : ∀ {f now xs d f'}, If f → t.take f now xs d f' → If f'
+  give_inv : ∀ {f ts f'}, If f → Gives t.give.give f ts f' → If f'
+  hear_inv : ∀ {g now ts d g'}, Ig g → t.hear g now ts d g' → Ig g'
+  reply_inv : ∀ {g rs g'}, Ig g → Gives t.reply.give g rs g' → Ig g'
+  back_inv : ∀ {f now rs d f'}, If f → t.back f now rs d f' → If f'
+  hear_quiet : ∀ {g now ts g'}, t.hear g now ts false g' → ts = []
+  back_quiet : ∀ {f now rs f'}, t.back f now rs false f' → rs = []
+  hear_works : ∀ {g now ts d g'}, Ig g → Due (t.secondWake g) now → t.hear g now ts d g' →
+    d = true
+  back_works : ∀ {f now rs d f'}, If f → Due (t.firstWake f) now → t.back f now rs d f' →
+    d = true
+
+end Talk
 
 /-! ## The pair -/
 
@@ -379,16 +763,24 @@ def Spec.talkUp : Talk A₁ A₂ B X' Y where
   take := Sp₁.takeBelow
   give := Sp₁.up.map f
   hear := Sp₂.takeBelow
+  hearRoom := Sp₂.roomBelow
   reply := Sp₂.down.map g
   back := Sp₁.takeAbove
+  backRoom := Sp₁.roomAbove
+  firstWake := Sp₁.wake
+  secondWake := Sp₂.wake
 
 /-- A step of the pair from above: the upper machine is first. -/
 def Spec.talkDown : Talk A₂ A₁ W Y X' where
   take := Sp₂.takeAbove
   give := Sp₂.down.map g
   hear := Sp₁.takeAbove
+  hearRoom := Sp₁.roomAbove
   reply := Sp₁.up.map f
   back := Sp₂.takeBelow
+  backRoom := Sp₂.roomBelow
+  firstWake := Sp₂.wake
+  secondWake := Sp₁.wake
 
 /-- The rank of an adjacent pair: one rank on the two machines together
 under which both ways of stepping the pair end, and which a pull of the
@@ -419,39 +811,121 @@ def Spec.stackInv (a : A₁ × A₂) : Prop :=
   (Sp₁.trace a.1).above = (Sp₂.trace a.2).down.map g ∧
   Sp₂.AssumesBelow (Sp₂.trace a.2).below ∧ Sp₁.AssumesAbove (Sp₁.trace a.1).above
 
+/-- An item can cross between the two machines: one holds it and the other
+has room for it. -/
+def Spec.crossing (a : A₁ × A₂) : Prop :=
+  (Sp₁.up.holds a.1 ∧ Sp₂.roomBelow a.2) ∨ (Sp₂.down.holds a.2 ∧ Sp₁.roomAbove a.1)
+
+open Classical in
+/-- The pair's wake. An item that can cross is work that waits for no
+moment, so the wake is then the first moment there is. Otherwise it is the
+earlier of the two machines' wakes. -/
+noncomputable def Spec.stackWake (a : A₁ × A₂) : Option U64 :=
+  if Sp₁.crossing Sp₂ a then some 0#u64 else earliest (Sp₁.wake a.1) (Sp₂.wake a.2)
+
 variable {Sp₁ Sp₂ f g}
 
+theorem Spec.due_stackWake {a : A₁ × A₂} {now : U64} :
+    Due (Sp₁.stackWake Sp₂ a) now ↔
+      Sp₁.crossing Sp₂ a ∨ Due (Sp₁.wake a.1) now ∨ Due (Sp₂.wake a.2) now := by
+  unfold Spec.stackWake
+  by_cases h : Sp₁.crossing Sp₂ a
+  · simp [h, due_zero]
+  · simp [h, due_earliest]
+
+/-- With no item able to cross, the pair's wake is the earlier of the two. -/
+theorem Spec.stackWake_still {a : A₁ × A₂} (h : ¬ Sp₁.crossing Sp₂ a) :
+    Sp₁.stackWake Sp₂ a = earliest (Sp₁.wake a.1) (Sp₂.wake a.2) := by
+  simp [Spec.stackWake, h]
+
+theorem Spec.stackWake_congr {a a' : A₁ × A₂} (s₁ : Sp₁.Same a.1 a'.1) (s₂ : Sp₂.Same a.2 a'.2) :
+    Sp₁.stackWake Sp₂ a = Sp₁.stackWake Sp₂ a' := by
+  have cross : Sp₁.crossing Sp₂ a = Sp₁.crossing Sp₂ a' := by
+    unfold Spec.crossing
+    rw [propext s₁.up, propext s₂.roomBelow, propext s₂.down, propext s₁.roomAbove]
+  unfold Spec.stackWake
+  rw [cross, s₁.wake, s₂.wake]
+
+/-- From below, the two machines are at rest exactly when the pair's wake
+has not come. -/
+theorem Spec.rest_up {a : A₁ × A₂} {now : U64} :
+    (¬ (Sp₁.talkUp Sp₂ f g).crosses now a ∧ ¬ (Sp₁.talkUp Sp₂ f g).returns now a) ↔
+      ¬ Due (Sp₁.stackWake Sp₂ a) now := by
+  rw [Spec.due_stackWake]
+  simp only [Talk.crosses, Talk.returns, Spec.talkUp, Spec.crossing, Outlet.map]
+  tauto
+
+/-- The same from above, where the upper machine is first. -/
+theorem Spec.rest_down {a : A₂ × A₁} {now : U64} :
+    (¬ (Sp₁.talkDown Sp₂ f g).crosses now a ∧ ¬ (Sp₁.talkDown Sp₂ f g).returns now a) ↔
+      ¬ Due (Sp₁.stackWake Sp₂ (a.2, a.1)) now := by
+  rw [Spec.due_stackWake]
+  simp only [Talk.crosses, Talk.returns, Spec.talkDown, Spec.crossing, Outlet.map]
+  tauto
+
+/-- At rest from below, the pair's wake is the earlier of the two. -/
+theorem Spec.wake_rest_up {a : A₁ × A₂} {now : U64}
+    (hc : ¬ (Sp₁.talkUp Sp₂ f g).crosses now a) (hr : ¬ (Sp₁.talkUp Sp₂ f g).returns now a) :
+    Sp₁.stackWake Sp₂ a = earliest (Sp₁.wake a.1) (Sp₂.wake a.2) := by
+  refine Spec.stackWake_still fun cross => ?_
+  rcases cross with ⟨h, r⟩ | ⟨h, r⟩
+  · exact hc (Or.inr ⟨h, r⟩)
+  · exact hr (Or.inr ⟨h, r⟩)
+
+/-- The same from above, where the upper machine is first. -/
+theorem Spec.wake_rest_down {a : A₂ × A₁} {now : U64}
+    (hc : ¬ (Sp₁.talkDown Sp₂ f g).crosses now a)
+    (hr : ¬ (Sp₁.talkDown Sp₂ f g).returns now a) :
+    Sp₁.stackWake Sp₂ (a.2, a.1) = earliest (Sp₂.wake a.1) (Sp₁.wake a.2) := by
+  rw [earliest_comm]
+  refine Spec.stackWake_still (a := (a.2, a.1)) fun cross => ?_
+  rcases cross with ⟨h, r⟩ | ⟨h, r⟩
+  · exact hr (Or.inr ⟨h, r⟩)
+  · exact hc (Or.inr ⟨h, r⟩)
+
 /-- The spec of a lower and an upper machine as one machine. A step from
-below or from above is a run of rounds. The pair takes from below what the
+below or from above is one `settle`. The pair takes from below what the
 lower takes and from above what the upper takes; it gives up what the upper
 gives and down what the lower gives. -/
-def Spec.stack (J : Joint Sp₁ Sp₂ f g) : Spec (A₁ × A₂) B U W D where
+noncomputable def Spec.stack (J : Joint Sp₁ Sp₂ f g) : Spec (A₁ × A₂) B U W D where
   init a := Sp₁.init a.1 ∧ Sp₂.init a.2
   Inv := Sp₁.stackInv Sp₂ f g
-  takeBelow a now xs did a' := Rounds ((Sp₁.talkUp Sp₂ f g).round now) a xs did a'
-  takeAbove a now ws did a' := Rounds ((Sp₁.talkDown Sp₂ f g).round now) (a.2, a.1) ws did (a'.2, a'.1)
+  takeBelow a now xs did a' := (Sp₁.talkUp Sp₂ f g).settle now a xs did a'
+  takeAbove a now ws did a' := (Sp₁.talkDown Sp₂ f g).settle now (a.2, a.1) ws did (a'.2, a'.1)
+  roomBelow a := Sp₁.roomBelow a.1
+  roomAbove a := Sp₂.roomAbove a.2
+  wake := Sp₁.stackWake Sp₂
+  spent a := Sp₁.spent a.1 ∨ Sp₂.spent a.2
   up :=
     { K := J.K
       rank := J.rank
       measure := J.measure
       give := fun a o a' => ∃ a₂', Sp₂.up.give a.2 o a₂' ∧ a' = (a.1, a₂')
+      holds := fun a => Sp₂.up.holds a.2
       some_lt := by
         rintro a _ x ⟨a₂', h, rfl⟩
         exact (J.giveUp a.1 h).2 rfl
-      none_le := by
+      some_holds := by
+        rintro a _ x ⟨a₂', h, rfl⟩
+        exact Sp₂.up.some_holds h
+      none_same := by
         rintro a _ ⟨a₂', h, rfl⟩
-        exact (J.giveUp a.1 h).1 }
+        exact ⟨(Sp₂.up.none_same h).1, by rw [(Sp₂.up.none_same h).2]⟩ }
   down :=
     { K := J.K
       rank := J.rank
       measure := J.measure
       give := fun a o a' => ∃ a₁', Sp₁.down.give a.1 o a₁' ∧ a' = (a₁', a.2)
+      holds := fun a => Sp₁.down.holds a.1
       some_lt := by
         rintro a _ x ⟨a₁', h, rfl⟩
         exact (J.giveDown a.2 h).2 rfl
-      none_le := by
+      some_holds := by
+        rintro a _ x ⟨a₁', h, rfl⟩
+        exact Sp₁.down.some_holds h
+      none_same := by
         rintro a _ ⟨a₁', h, rfl⟩
-        exact (J.giveDown a.2 h).1 }
+        exact ⟨(Sp₁.down.none_same h).1, by rw [(Sp₁.down.none_same h).2]⟩ }
   trace := Sp₁.stackTrace Sp₂
   AssumesBelow := Sp₁.AssumesBelow
   AssumesAbove := Sp₂.AssumesAbove
@@ -556,45 +1030,52 @@ theorem keeps_down {a₁ a₁' : A₁} {a₂ a₂' : A₂} {now : U64} {rs : Lis
     exact fitDown _ (L₂.guarantees j₂).2
 
 include L₁ L₂ fitUp fitDown in
-theorem keeps_roundUp {a a' : A₁ × A₂} {now : U64} {xs : List B} {did : Bool}
-    (h : (Sp₁.talkUp Sp₂ f g).round now a xs did a') : Keeps Sp₁ Sp₂ f g a a' xs [] := by
-  obtain ⟨f₁, d₁, ts, f₂, d₂, g₁, rs, d₃, h₁, h₂, h₃, h₄, h₅, -⟩ := h
-  have k := ((keeps_below (Sp₂ := Sp₂) (f := f) (g := g) (a₂ := a.2) L₁ h₁).trans
-    (keeps_up L₁ L₂ fitUp h₂ h₃)).trans (keeps_down L₁ L₂ fitDown h₄ h₅)
-  simp only [List.append_nil] at k
-  exact k
-
-include L₁ L₂ fitUp fitDown in
-theorem keeps_roundDown {a a' : A₂ × A₁} {now : U64} {ws : List W} {did : Bool}
-    (h : (Sp₁.talkDown Sp₂ f g).round now a ws did a') :
-    Keeps Sp₁ Sp₂ f g (a.2, a.1) (a'.2, a'.1) [] ws := by
-  obtain ⟨f₁, d₁, ts, f₂, d₂, g₁, rs, d₃, h₁, h₂, h₃, h₄, h₅, -⟩ := h
-  have k := ((keeps_above (Sp₁ := Sp₁) (f := f) (g := g) (a₁ := a.2) L₂ h₁).trans
-    (keeps_down L₁ L₂ fitDown h₂ h₃)).trans (keeps_up L₁ L₂ fitUp h₄ h₅)
-  simp only [List.append_nil] at k
-  exact k
-
-include L₁ L₂ fitUp fitDown in
-theorem keeps_roundsUp {a a' : A₁ × A₂} {now : U64} {xs : List B} {did : Bool}
-    (h : Rounds ((Sp₁.talkUp Sp₂ f g).round now) a xs did a') :
-    Keeps Sp₁ Sp₂ f g a a' xs [] := by
+theorem keeps_passesUp {a a' : A₁ × A₂} {now : U64} {e : Bool}
+    (h : (Sp₁.talkUp Sp₂ f g).Passes now a e a') : Keeps Sp₁ Sp₂ f g a a' [] [] := by
   induction h with
-  | nil => exact Keeps.refl _
-  | cons hr _ ih =>
-    have k := (keeps_roundUp L₁ L₂ fitUp fitDown hr).trans ih
+  | rest => exact Keeps.refl _
+  | across _ hg hh _ ih =>
+    have k := (keeps_up L₁ L₂ fitUp hg hh).trans ih
+    simp only [List.append_nil] at k
+    exact k
+  | back _ hg hb _ ih =>
+    have k := (keeps_down L₁ L₂ fitDown hg hb).trans ih
     simp only [List.append_nil] at k
     exact k
 
 include L₁ L₂ fitUp fitDown in
-theorem keeps_roundsDown {a a' : A₂ × A₁} {now : U64} {ws : List W} {did : Bool}
-    (h : Rounds ((Sp₁.talkDown Sp₂ f g).round now) a ws did a') :
-    Keeps Sp₁ Sp₂ f g (a.2, a.1) (a'.2, a'.1) [] ws := by
+theorem keeps_passesDown {a a' : A₂ × A₁} {now : U64} {e : Bool}
+    (h : (Sp₁.talkDown Sp₂ f g).Passes now a e a') :
+    Keeps Sp₁ Sp₂ f g (a.2, a.1) (a'.2, a'.1) [] [] := by
   induction h with
-  | nil => exact Keeps.refl _
-  | cons hr _ ih =>
-    have k := (keeps_roundDown L₁ L₂ fitUp fitDown hr).trans ih
+  | rest => exact Keeps.refl _
+  | across _ hg hh _ ih =>
+    have k := (keeps_down L₁ L₂ fitDown hg hh).trans ih
     simp only [List.append_nil] at k
     exact k
+  | back _ hg hb _ ih =>
+    have k := (keeps_up L₁ L₂ fitUp hg hb).trans ih
+    simp only [List.append_nil] at k
+    exact k
+
+include L₁ L₂ fitUp fitDown in
+theorem keeps_settleUp {a a' : A₁ × A₂} {now : U64} {xs : List B} {did : Bool}
+    (h : (Sp₁.talkUp Sp₂ f g).settle now a xs did a') : Keeps Sp₁ Sp₂ f g a a' xs [] := by
+  obtain ⟨f₁, d, e, ht, hp, -⟩ := h
+  have k := (keeps_below (Sp₂ := Sp₂) (f := f) (g := g) (a₂ := a.2) L₁ ht).trans
+    (keeps_passesUp L₁ L₂ fitUp fitDown hp)
+  simp only [List.append_nil] at k
+  exact k
+
+include L₁ L₂ fitUp fitDown in
+theorem keeps_settleDown {a a' : A₂ × A₁} {now : U64} {ws : List W} {did : Bool}
+    (h : (Sp₁.talkDown Sp₂ f g).settle now a ws did a') :
+    Keeps Sp₁ Sp₂ f g (a.2, a.1) (a'.2, a'.1) [] ws := by
+  obtain ⟨f₁, d, e, ht, hp, -⟩ := h
+  have k := (keeps_above (Sp₁ := Sp₁) (f := f) (g := g) (a₁ := a.2) L₂ ht).trans
+    (keeps_passesDown L₁ L₂ fitUp fitDown hp)
+  simp only [List.append_nil] at k
+  exact k
 
 include L₁ L₂ fitUp fitDown in
 /-- The pair's spec keeps the laws, given that what each machine guarantees
@@ -605,11 +1086,11 @@ theorem Spec.stack_laws (J : Joint Sp₁ Sp₂ f g) : (Spec.stack J).Laws where
     show Sp₁.stackTrace Sp₂ a = _
     simp [Spec.stackTrace, L₁.init_trace h₁, L₂.init_trace h₂]
   takeBelow h := by
-    have k := (keeps_roundsUp L₁ L₂ fitUp fitDown h).1
+    have k := (keeps_settleUp L₁ L₂ fitUp fitDown h).1
     simp only [List.append_nil] at k
     exact k
   takeAbove h := by
-    have k := (keeps_roundsDown L₁ L₂ fitUp fitDown h).1
+    have k := (keeps_settleDown L₁ L₂ fitUp fitDown h).1
     simp only [List.append_nil] at k
     exact k
   giveUp := by
@@ -629,8 +1110,8 @@ theorem Spec.stack_laws (J : Joint Sp₁ Sp₂ f g) : (Spec.stack J).Laws where
       simpa [e₁, e₂] using this
     · have := fitDown _ (L₂.guarantees j₂).2
       simpa [e₁, e₂] using this
-  inv_takeBelow i h := (keeps_roundsUp L₁ L₂ fitUp fitDown h).2 i
-  inv_takeAbove i h := (keeps_roundsDown L₁ L₂ fitUp fitDown h).2 i
+  inv_takeBelow i h := (keeps_settleUp L₁ L₂ fitUp fitDown h).2 i
+  inv_takeAbove i h := (keeps_settleDown L₁ L₂ fitUp fitDown h).2 i
   inv_giveUp := by
     rintro ⟨a₁, a₂⟩ o _ ⟨i₁, i₂, lu, ld, au, ad⟩ ⟨a₂', h, rfl⟩
     have e := L₂.giveUp h
@@ -652,6 +1133,179 @@ theorem Spec.stack_laws (J : Joint Sp₁ Sp₂ f g) : (Spec.stack J).Laws where
     exact ⟨(L₂.guarantees i₂).1, (L₁.guarantees i₁).2⟩
 
 end Moves
+
+/-! ### The pair's spec keeps the progress laws -/
+
+section Progress
+
+variable (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress)
+
+include L₁ L₂ P₁ P₂ in
+/-- From below, the two machines' laws are what a `settle` needs. -/
+theorem Spec.soundUp : (Sp₁.talkUp Sp₂ f g).Sound Sp₁.Inv Sp₂.Inv where
+  take_inv := L₁.inv_takeBelow
+  give_inv i h := by
+    obtain ⟨ms, -, hm⟩ := Outlet.gives_of_map h
+    exact (L₁.givesUp hm).2 i
+  hear_inv := L₂.inv_takeBelow
+  reply_inv i h := by
+    obtain ⟨ms, -, hm⟩ := Outlet.gives_of_map h
+    exact (L₂.givesDown hm).2 i
+  back_inv := L₁.inv_takeAbove
+  hear_quiet h := (P₂.quietBelow h).1
+  back_quiet h := (P₁.quietAbove h).1
+  hear_works := P₂.worksBelow
+  back_works := P₁.worksAbove
+
+include L₁ L₂ P₁ P₂ in
+/-- The same from above. -/
+theorem Spec.soundDown : (Sp₁.talkDown Sp₂ f g).Sound Sp₂.Inv Sp₁.Inv where
+  take_inv := L₂.inv_takeAbove
+  give_inv i h := by
+    obtain ⟨ms, -, hm⟩ := Outlet.gives_of_map h
+    exact (L₂.givesDown hm).2 i
+  hear_inv := L₁.inv_takeAbove
+  reply_inv i h := by
+    obtain ⟨ms, -, hm⟩ := Outlet.gives_of_map h
+    exact (L₁.givesUp hm).2 i
+  back_inv := L₂.inv_takeBelow
+  hear_quiet h := (P₁.quietAbove h).1
+  back_quiet h := (P₂.quietBelow h).1
+  hear_works := P₁.worksAbove
+  back_works := P₂.worksBelow
+
+variable (Sp₁ Sp₂ f g) in
+/-- The two machines never wait on each other. When each holds an item for
+the other and neither has room for it, something else can clear one of
+them: an output of the pair, a wake, or a machine that is spent. Each
+adjacent pair owes this, as it owes a rank. -/
+def Spec.Free : Prop :=
+  ∀ a, Sp₁.stackInv Sp₂ f g a →
+    Sp₁.up.holds a.1 → ¬ Sp₂.roomBelow a.2 → Sp₂.down.holds a.2 → ¬ Sp₁.roomAbove a.1 →
+    Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.wake a.1 ≠ none ∨ Sp₂.wake a.2 ≠ none ∨
+      Sp₁.spent a.1 ∨ Sp₂.spent a.2
+
+/-- A wake that is set is not `none`. -/
+theorem wake_set {w : Option U64} {now : U64} (h : Due w now) : w ≠ none := by
+  rintro rfl
+  exact h
+
+theorem earliest_set {a b : Option U64} (h : a ≠ none ∨ b ≠ none) : earliest a b ≠ none := by
+  cases a with
+  | none =>
+    cases b with
+    | none => simp at h
+    | some y => simp [earliest]
+  | some x =>
+    cases b with
+    | none => simp [earliest]
+    | some y => by_cases k : x ≤ y <;> simp [earliest, k]
+
+theorem Spec.stackWake_set {a : A₁ × A₂}
+    (h : Sp₁.crossing Sp₂ a ∨ Sp₁.wake a.1 ≠ none ∨ Sp₂.wake a.2 ≠ none) :
+    Sp₁.stackWake Sp₂ a ≠ none := by
+  unfold Spec.stackWake
+  by_cases c : Sp₁.crossing Sp₂ a
+  · simp [c]
+  · simp only [c, ↓reduceIte]
+    rcases h with h | h | h
+    · exact absurd h c
+    · exact earliest_set (Or.inl h)
+    · exact earliest_set (Or.inr h)
+
+include P₁ P₂ in
+/-- The pair keeps the progress laws. A step of the pair that says it did
+nothing left both machines at rest, so no work was waiting: this is what
+rules out an empty step while an item can cross. -/
+theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂ f g) :
+    (Spec.stack J).Progress where
+  quietBelow := by
+    rintro a now xs a' ⟨f₁, d, e, ht, hp, hd⟩
+    cases d <;> cases e <;> simp at hd
+    obtain ⟨nil, same⟩ := P₁.quietBelow ht
+    obtain ⟨rfl, -, -⟩ := hp.idle rfl
+    refine ⟨nil, same.roomBelow, Iff.rfl, Iff.rfl, same.down, ?_⟩
+    exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
+  quietAbove := by
+    rintro a now ws a' ⟨f₁, d, e, ht, hp, hd⟩
+    cases d <;> cases e <;> simp at hd
+    obtain ⟨nil, same⟩ := P₂.quietAbove ht
+    obtain ⟨e', -, -⟩ := hp.idle rfl
+    have e₁ : a'.1 = a.1 := congrArg Prod.snd e'
+    have e₂ : a'.2 = f₁ := congrArg Prod.fst e'
+    refine ⟨nil, by show Sp₁.roomBelow a.1 ↔ Sp₁.roomBelow a'.1; rw [e₁],
+      by show Sp₂.roomAbove a.2 ↔ Sp₂.roomAbove a'.2; rw [e₂]; exact same.roomAbove,
+      by show Sp₂.up.holds a.2 ↔ Sp₂.up.holds a'.2; rw [e₂]; exact same.up,
+      by show Sp₁.down.holds a.1 ↔ Sp₁.down.holds a'.1; rw [e₁], ?_⟩
+    exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1) (by rw [e₂]; exact same)
+  worksBelow := by
+    rintro a now xs did a' - due ⟨f₁, d, e, ht, hp, hd⟩
+    cases d <;> cases e <;> simp at hd <;> try exact hd
+    exfalso
+    obtain ⟨-, same⟩ := P₁.quietBelow ht
+    obtain ⟨-, hc, hr⟩ := hp.idle rfl
+    refine Spec.rest_up.mp ⟨hc, hr⟩ ?_
+    rw [← Spec.stackWake_congr (a := a) (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)]
+    exact due
+  worksAbove := by
+    rintro a now ws did a' - due ⟨f₁, d, e, ht, hp, hd⟩
+    cases d <;> cases e <;> simp at hd <;> try exact hd
+    exfalso
+    obtain ⟨-, same⟩ := P₂.quietAbove ht
+    obtain ⟨-, hc, hr⟩ := hp.idle rfl
+    refine Spec.rest_down.mp ⟨hc, hr⟩ ?_
+    rw [← Spec.stackWake_congr (a := a) (a' := (a.1, f₁)) (Spec.Same.refl Sp₁ a.1) same]
+    exact due
+  blocked := by
+    intro a inv full
+    have i₁ := inv.1
+    have i₂ := inv.2.1
+    show Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.stackWake Sp₂ a ≠ none ∨
+      (Sp₁.spent a.1 ∨ Sp₂.spent a.2)
+    have set := Spec.stackWake_set (Sp₁ := Sp₁) (Sp₂ := Sp₂) (a := a)
+    by_cases r₁ : Sp₁.roomAbove a.1 <;> by_cases r₂ : Sp₂.roomBelow a.2
+    · -- Both seam sides have room: any held seam item can cross.
+      rcases full with fb | fa
+      · rcases P₁.blocked i₁ (Or.inl fb) with h | h | h | h
+        · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inl ⟨h, r₂⟩)))))
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+      · rcases P₂.blocked i₂ (Or.inr fa) with h | h | h | h
+        · exact Or.inl h
+        · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inr ⟨h, r₁⟩)))))
+        · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+    · -- The upper has no room below.
+      rcases P₂.blocked i₂ (Or.inl r₂) with h | h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inr ⟨h, r₁⟩)))))
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+    · -- The lower has no room above.
+      rcases P₁.blocked i₁ (Or.inr r₁) with h | h | h | h
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inl ⟨h, r₂⟩)))))
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+    · -- Neither has room for the other.
+      rcases P₁.blocked i₁ (Or.inr r₁) with h₁ | h | h | h
+      · rcases P₂.blocked i₂ (Or.inl r₂) with h | h₂ | h | h
+        · exact Or.inl h
+        · rcases free a inv h₁ r₂ h₂ r₁ with h | h | h | h | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
+          · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
+          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+          · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+        · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+
+end Progress
 
 end Pair
 
@@ -807,39 +1461,45 @@ def joint : Joint Sp₁ Sp₂ f g where
   giveDown := fun a₂ h =>
     (order_falls (c₁.giveDown h) (Rank.Falls.same _ (c₂.up a₂, c₂.rest a₂) id)).mono Or.inl
 
+/-- The passes of a step of the pair from above do not raise what the pair
+can still give up. -/
+theorem passes_above_up {x x' : A₂ × A₁} {now : U64} {e : Bool}
+    (h : (Sp₁.talkDown Sp₂ f g).Passes now x e x') :
+    (Rank.lex c₁.rup c₂.rup).le (c₁.up x'.2, c₂.up x'.1) (c₁.up x.2, c₂.up x.1) := by
+  induction h with
+  | rest => exact Rank.le_refl _ _
+  | @across x x' m₂ m₁ ts e _ hg hh _ ih =>
+    refine Rank.le_trans ih ?_
+    obtain ⟨ds, rfl, k⟩ := Outlet.gives_of_map hg
+    exact Rank.lex_le (c₁.above_up hh) (fun _ => Rank.lex_le_fst (c₂.givesDown k).1)
+  | @back x x' m₂ m₁ rs e _ hg hb _ ih =>
+    refine Rank.le_trans ih ?_
+    obtain ⟨us, rfl, k⟩ := Outlet.gives_of_map hg
+    by_cases nil : us = []
+    · subst nil
+      exact Rank.lex_le (c₁.givesUp_up k).1 (fun _ => Rank.lex_le_fst (c₂.takeBelow hb).1)
+    · exact Rank.le_of_lt (Rank.lex_lt_of_fst ((c₁.givesUp_up k).2 nil))
+
 /-- A step of the pair from above does not raise what the pair can still
 give up. -/
 theorem stack_above_up {b b' : A₂ × A₁} {now : U64} {ws : List W} {did : Bool}
-    (h : Rounds ((Sp₁.talkDown Sp₂ f g).round now) b ws did b') :
+    (h : (Sp₁.talkDown Sp₂ f g).settle now b ws did b') :
     (Rank.lex c₁.rup c₂.rup).le (c₁.up b'.2, c₂.up b'.1) (c₁.up b.2, c₂.up b.1) := by
-  induction h with
-  | nil => exact Rank.le_refl _ _
-  | @cons x y z xs ys d e hr _ ih =>
-    refine Rank.le_trans ih ?_
-    obtain ⟨m₂, d₁, ts, m₂', d₂, m₁, rs, d₃, h₁, h₂, h₃, h₄, h₅, -⟩ := hr
-    obtain ⟨ds, rfl, k₂⟩ := Outlet.gives_of_map h₂
-    obtain ⟨us, rfl, k₄⟩ := Outlet.gives_of_map h₄
-    have upper : c₂.rup.le (c₂.up m₂') (c₂.up x.1) :=
-      Rank.le_trans (Rank.lex_le_fst (c₂.givesDown k₂).1) (c₂.above_up h₁)
-    have lower : c₁.rup.le (c₁.up m₁) (c₁.up x.2) := c₁.above_up h₃
-    by_cases e : us = []
-    · subst e
-      exact Rank.lex_le (Rank.le_trans (c₁.givesUp_up k₄).1 lower)
-        (fun _ => Rank.le_trans (Rank.lex_le_fst (c₂.takeBelow h₅).1) upper)
-    · exact Rank.le_of_lt (Rank.lex_lt_of_fst
-        (Rank.lt_of_lt_of_le ((c₁.givesUp_up k₄).2 e) lower))
+  obtain ⟨m₂, d, e, ht, hp, -⟩ := h
+  exact Rank.le_trans (passes_above_up c₁ c₂ hp)
+    (Rank.lex_le (Rank.le_refl _ _) (fun _ => c₂.above_up ht))
 
 variable (f g) in
 /-- The pair of two calm machines, with their joint rank, is calm. -/
-def stack : Calm (Spec.stack (c₁.joint f g c₂)) where
+noncomputable def stack : Calm (Spec.stack (c₁.joint f g c₂)) where
   Kup := c₁.Kup × c₂.Kup
   Krest := c₂.Krest × c₁.Krest
   rup := Rank.lex c₁.rup c₂.rup
   rrest := Rank.lex c₂.rrest c₁.rrest
   up a := (c₁.up a.1, c₂.up a.2)
   rest a := (c₂.rest a.2, c₁.rest a.1)
-  takeBelow h := (c₁.joint f g c₂).up.rounds h rfl
-  takeAbove h := (c₁.joint f g c₂).down.rounds h rfl
+  takeBelow h := (c₁.joint f g c₂).up.settle h
+  takeAbove h := (c₁.joint f g c₂).down.settle h
   above_up h := stack_above_up c₁ c₂ h
   giveUp := by
     rintro a o _ ⟨a₂', h, rfl⟩
