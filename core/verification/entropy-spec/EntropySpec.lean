@@ -32,6 +32,7 @@ values are drawn by the engines.
 | RFC 6056 3.5 | Algorithms 3 and 4 fall back to Algorithm 2 without a destination | `selectPort` | `PortObligations.select_spec` |
 | RFC 9000 5.1 | Connection IDs carry no information that correlates them | `issueConnectionId` (every byte drawn) | `QuicEndpointObligations.issueConnectionId` |
 | RFC 9000 5.1 | The same connection ID MUST NOT be issued more than once on a connection | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.issueConnectionId`, `QuicEndpointObligations.issued_grows` |
+| RFC 9000 5.1.1 (MAY, picked), 5.2.2 | An endpoint may limit the connection IDs it issues; a server may refuse a connection | `issueConnectionIdWithin` | `QuicEndpointObligations.issueConnectionId`, `QuicEndpointObligations.avoid_bounded` |
 | RFC 9000 7.2 | A client's first Destination Connection ID is unpredictable and at least 8 bytes | `initialDcid`, `InitialDcidLength` | `QuicClientObligations` |
 | RFC 9000 8.1.4 | An address validation token MUST be difficult to guess (128 random bits suffice) | `tokenNonce`, `TokenNonceLength` | `QuicServerObligations` |
 | RFC 9000 8.2.1 | Unpredictable data in every PATH_CHALLENGE frame | `pathChallengeData` | `QuicEndpointObligations.pathChallengeData` |
@@ -160,6 +161,20 @@ same unit for every engine; the world states how many ticks make a second.
   validation tokens (16 or more), of certificate request contexts (1 to
   255); random or keyed stateless reset tokens; the spin-disabling
   denominator (at most 16).
+* The limit on the connection IDs a new one is checked against
+  (`QuicEndpointImplementation.cidCapacity`, any number the engine picks).
+  RFC 9000 5.1.1: "An endpoint MAY limit the total number of connection IDs
+  issued for each connection to avoid the risk of running out of connection
+  IDs; see Section 10.3.2." This spec picks the limit, because the IDs to
+  avoid are state a peer makes grow: each retired ID asks for a new one
+  (5.1.1), and with a static key every ID issued on any connection must be
+  avoided for good (10.3.2). Below the limit an endpoint issues exactly as
+  `issueConnectionId` says; at the limit it issues none. A connection then
+  keeps the IDs its peer already has, and a server that cannot issue a new
+  connection's first ID refuses the connection (RFC 9000 5.2.2,
+  CONNECTION_REFUSED). The IDs are never forgotten while the static key
+  stays: 10.3.2 says the combination of connection ID and static key "MUST
+  NOT be used for another connection".
 * Two SHOULD and RECOMMENDED rules are picked and required: random stateless
   reset filler (RFC 9000 10.3) and a random spin bit when disabled (RFC 9000
   17.4).
@@ -1376,6 +1391,25 @@ more than once on the same connection"). -/
 noncomputable def issueConnectionId (issued : List Bytes) (len : Nat) : Draw Bytes :=
   drawFresh G issued len
 
+/-- RFC 9000 5.1.1 and 10.3.2: issuing a connection ID under the endpoint's
+limit `capacity` on the IDs a new one must differ from ("An endpoint MAY
+limit the total number of connection IDs issued for each connection to avoid
+the risk of running out of connection IDs; see Section 10.3.2"). While fewer
+than `capacity` IDs are in `avoid`, it is `issueConnectionId`. At the limit
+the endpoint issues none: `none`, a refusal, not a draw that runs forever. -/
+noncomputable def issueConnectionIdWithin (capacity : Nat) (avoid : List Bytes) (len : Nat) :
+    Draw Bytes := fun s =>
+  if avoid.length < capacity then issueConnectionId G avoid len s else none
+
+/-- An ID issued under the limit is drawn as `issueConnectionId` draws it, so
+it is not in `avoid`. -/
+theorem issueConnectionIdWithin_some (capacity : Nat) (avoid : List Bytes) (len : Nat) (s : Stream)
+    (v : Bytes) (s' : Stream) (h : issueConnectionIdWithin G capacity avoid len s = some (v, s')) :
+    avoid.length < capacity ∧ issueConnectionId G avoid len s = some (v, s') := by
+  unfold issueConnectionIdWithin at h
+  split_ifs at h with hc
+  exact ⟨hc, h⟩
+
 /-- RFC 9000 19.15 and 17.2: an issued connection ID is 1 to 20 bytes. -/
 def CidLength (len : Nat) : Prop := 1 ≤ len ∧ len ≤ 20
 
@@ -2170,6 +2204,8 @@ structure QuicEndpointImplementation (E : Engine) where
   issued : E.State → E.Key → List Bytes
   /-- The connection IDs a new ID for row `k` must differ from. -/
   avoid : E.State → E.Key → List Bytes
+  /-- RFC 9000 5.1.1: the most IDs `avoid` holds; the engine's choice. -/
+  cidCapacity : Nat
   issueConnectionId : E.State → E.Key → Option (Bytes × E.State)
   pathChallengeData : E.State → E.Key → Option (Bytes × E.State)
   resetTokens : ResetTokenSource
@@ -2193,9 +2229,14 @@ structure QuicEndpointObligations (G : Generator) (E : Engine) (i : QuicEndpoint
   cid_length : CidLength i.cidLength
   /-- RFC 9000 10.3.2: the static-key design's connection ID rule. -/
   reset_cids : i.resetTokens.CidRule i.cidLength
-  /-- RFC 9000 5.1: every byte drawn, different from every ID in `avoid`. -/
+  /-- RFC 9000 5.1: every byte drawn, different from every ID in `avoid`;
+  RFC 9000 5.1.1: none once `avoid` is at the engine's limit. -/
   issueConnectionId : RealizesRow E i.issueConnectionId
-    (fun _ e k => EntropySpec.issueConnectionId G (i.avoid e k) i.cidLength)
+    (fun _ e k => issueConnectionIdWithin G i.cidCapacity (i.avoid e k) i.cidLength)
+  /-- RFC 9000 5.1.1 and 10.3.2: the IDs to avoid, which peers make grow,
+  stay within the engine's limit. -/
+  avoid_bounded : ∀ seed e k, E.Reachable seed e → (E.row e k).isSome →
+    (i.avoid e k).length ≤ i.cidCapacity
   /-- RFC 9000 5.1: a new ID differs from every ID issued on the
   connection. -/
   avoid_own : ∀ seed e k, E.Reachable seed e → (E.row e k).isSome → i.issued e k ⊆ i.avoid e k
@@ -2259,7 +2300,7 @@ theorem QuicEndpointObligations.never_reissued {G : Generator} {E : Engine}
   have used := h.avoid_others hkey seed before after e current old cid hbefore hissued hpath
     (by simp [hs])
   obtain ⟨s', hd, -⟩ := h.issueConnectionId.result hr hs hnext
-  have fresh := (drawFresh_fresh G _ _ _ _ _ hd).1
+  have fresh := (drawFresh_fresh G _ _ _ _ _ (issueConnectionIdWithin_some G _ _ _ _ _ _ hd).2).1
   intro heq
   exact fresh (heq ▸ used)
 
