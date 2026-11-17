@@ -34,6 +34,14 @@ def Http1.field
   (self : Http1 B H HEAD LINES PENDING USER WIRE) (index : Std.Usize) :
   Result (Option fictionet_proto_http1.http1.decoder.Field)
   := do
-  fictionet_proto_http1.http1.decoder.Decoder.field self.decoder index
+  match self.visible_fields with
+  | none =>
+    fictionet_proto_http1.http1.decoder.Decoder.field self.decoder index
+  | some count =>
+    if (index >= count) || (index >= LINES)
+    then ok none
+    else
+      let source ← Array.index_usize self.field_rows index
+      fictionet_proto_http1.http1.decoder.Decoder.field self.decoder source
 
 end fictionet_engine_http1

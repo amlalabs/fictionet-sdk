@@ -492,6 +492,11 @@ impl End {
         assert!(engine.user_octets <= engine.config.user_octets);
         assert!(engine.wire_octets <= engine.config.transport_octets);
         assert!(engine.pending <= PENDING);
+        for row in 0..PENDING {
+            if let Some(exchange) = engine.exchanges.get(row) {
+                assert!(exchange.offered.len() <= engine.config.decoder.limits.max_header);
+            }
+        }
     }
 }
 
@@ -756,8 +761,12 @@ impl Raw {
     }
 
     fn round(&mut self, pipe: &mut Pipe<Buf, 8>) -> bool {
+        self.round_for(pipe, false)
+    }
+
+    fn round_for(&mut self, pipe: &mut Pipe<Buf, 8>, end: bool) -> bool {
         let mut moved = false;
-        if !self.left.is_empty() && pipe.room(false) {
+        if !self.left.is_empty() && pipe.room(end) {
             let next = self.left.pop_front().unwrap();
             let count = pipe.segment_limit().min(next.len());
             if count < next.len() {
@@ -765,7 +774,7 @@ impl Raw {
             }
             assert!(
                 pipe.take(
-                    false,
+                    end,
                     StreamCommand::Write {
                         span: Octets::new(Buf::of(&next[..count])),
                     }
@@ -775,10 +784,10 @@ impl Raw {
             moved = true;
         } else if self.left.is_empty() && self.finish {
             self.finish = false;
-            assert!(pipe.take(false, StreamCommand::FinishWrite).is_ok());
+            assert!(pipe.take(end, StreamCommand::FinishWrite).is_ok());
             moved = true;
         }
-        while let Some(event) = pipe.give(false) {
+        while let Some(event) = pipe.give(end) {
             moved = true;
             match event {
                 StreamEvent::Data { span } => {
@@ -1202,25 +1211,179 @@ fn an_upgrade_hands_the_connection_over() {
 /// is an error, and the client closes.
 #[test]
 fn an_upgrade_to_an_unoffered_protocol_is_refused() {
-    let mut pair = Pair::new(4096);
+    let mut client = End::new(config(), false);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let fields = pairs(&[
         ("Host", "h"),
         ("Connection", "upgrade"),
         ("Upgrade", "websocket"),
     ]);
-    pair.ask("GET", "/chat", &fields, &Body::None);
-    pair.settle();
-    let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", "h2c")]);
-    pair.server
+    client
         .commands
         .0
-        .push_back(response(101, &reply, &Body::None, BodyKind::Switched));
-    pair.settle();
-    assert!(pair.client.seen.contains(&Seen::Error {
+        .push_back(request("GET", "/chat", &fields, &Body::None, false));
+    let mut raw = Raw::new(
+        vec![
+            b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: h2c\r\n\r\n"
+                .to_vec(),
+        ],
+        false,
+    );
+    loop {
+        let mut moved = client.round(&mut pipe, false, Time(0));
+        moved |= raw.round_for(&mut pipe, true);
+        if !moved {
+            break;
+        }
+    }
+    assert!(client.seen.contains(&Seen::Error {
         number: 0,
         reason: "invalid switch"
     }));
-    assert_eq!(pair.client.seen.last(), Some(&Seen::Closed));
+    assert_eq!(client.seen.last(), Some(&Seen::Closed));
+    assert!(!pipe.invalid_input());
+}
+
+/// RFC 9110 7.8: a refused server selection leaves the request available
+/// for a valid response, even after another request reused the head buffer.
+#[test]
+fn a_server_checks_the_retained_upgrade_offer() {
+    for limit in [1, 17, 4096] {
+        let mut pair = Pair::new(limit);
+        let fields = pairs(&[
+            ("Host", "h"),
+            ("Connection", "upgrade"),
+            ("Upgrade", "websocket"),
+            ("Upgrade", "IRC/6.9"),
+        ]);
+        pair.ask("GET", "/chat", &fields, &Body::None);
+        pair.ask("GET", "/later", &pairs(&[("Host", "h")]), &Body::None);
+        pair.settle();
+        for selected in ["h2c", "irc/6.8"] {
+            let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", selected)]);
+            pair.server.commands.0.push_back(response(
+                101,
+                &reply,
+                &Body::None,
+                BodyKind::Switched,
+            ));
+            pair.settle();
+            assert_eq!(pair.server.seen.last(), Some(&Seen::Refused("invalid")));
+            assert!(pair.server.engine.live() & pair.client.engine.live());
+        }
+        let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", "irc/6.9")]);
+        pair.server
+            .commands
+            .0
+            .push_back(response(101, &reply, &Body::None, BodyKind::Switched));
+        pair.settle();
+        assert_eq!(
+            pair.server.seen.last(),
+            Some(&Seen::HandedOff {
+                number: 0,
+                tunnel: false
+            })
+        );
+        assert_eq!(
+            pair.client.seen.last(),
+            Some(&Seen::HandedOff {
+                number: 0,
+                tunnel: false
+            })
+        );
+    }
+}
+
+/// A 205 cannot promise nonempty fixed-length content (RFC 9110 15.3.6).
+/// Refusal leaves the pending exchange available for a valid empty 205.
+#[test]
+fn a_205_refuses_nonzero_fixed_length_before_starting_the_response() {
+    let mut pair = Pair::new(1);
+    pair.ask("GET", "/reset", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    pair.server.commands.0.push_back(response(
+        205,
+        &Vec::new(),
+        &Body::Fixed(vec![b"x".to_vec()]),
+        BodyKind::Length(1),
+    ));
+    pair.settle();
+    assert_eq!(pair.server.seen.last(), Some(&Seen::Refused("invalid")));
+    assert!(
+        !pair
+            .client
+            .seen
+            .iter()
+            .any(|event| matches!(event, Seen::Response { .. }))
+    );
+    pair.server.commands.0.push_back(response(
+        205,
+        &Vec::new(),
+        &Body::Fixed(Vec::new()),
+        BodyKind::Length(0),
+    ));
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|event| matches!(event, Seen::Response { status: 205, .. }))
+    );
+    assert!(pair.client.seen.contains(&Seen::End {
+        number: 0,
+        trailers: Vec::new()
+    }));
+    assert!(content_of(&pair.client.seen, 0).is_empty());
+}
+
+/// Absolute-form authority replaces Host at delivery (RFC 9112 3.2.2).
+#[test]
+fn absolute_form_delivery_omits_host_without_hiding_other_fields() {
+    let bytes = b"GET http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nX-Note: kept\r\n\r\n";
+    for size in [1, 7, bytes.len()] {
+        let (server, _) = serve_raw(pieces(bytes, size), false);
+        let fields = server
+            .seen
+            .iter()
+            .find_map(|event| match event {
+                Seen::Request { fields, .. } => Some(fields),
+                _ => None,
+            })
+            .expect("an accepted absolute-form request");
+        assert!(
+            !fields
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(b"host"))
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|(name, value)| name == b"X-Note" && value == b"kept")
+        );
+    }
+}
+
+#[test]
+fn absolute_form_field_view_ends_before_trailers_and_the_next_head() {
+    let bytes = b"POST http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: kept\r\n\r\nGET /next HTTP/1.1\r\nHost: next.test\r\n\r\n";
+    for size in [1, 13, bytes.len()] {
+        let (server, _) = serve_raw(pieces(bytes, size), false);
+        assert_eq!(content_of(&server.seen, 0), b"x");
+        assert!(server.seen.contains(&Seen::End {
+            number: 0,
+            trailers: pairs(&[("X-End", "kept")]),
+        }));
+        assert!(server.seen.iter().any(|event| {
+            match event {
+                Seen::Request {
+                    number: 1, fields, ..
+                } => fields.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case(b"host") && value == b"next.test"
+                }),
+                _ => false,
+            }
+        }));
+    }
 }
 
 /// RFC 9110 9.3.6: a 2xx to CONNECT makes the connection a tunnel, and

@@ -37,7 +37,7 @@ def rules.Http1.insert
   let failed := core.option.Option.is_some info.error
   let (r, t) ←
     fictionet_core.table.Table.insert self.exchanges self.next_number
-      ({ info, head } : Exchange H)
+      ({ info, head, offered := (alloc.vec.Vec.new Std.U8) } : Exchange H)
   match r with
   | core.result.Result.Ok row =>
     let (i, i1) ←
