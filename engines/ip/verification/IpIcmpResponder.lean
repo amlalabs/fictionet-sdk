@@ -286,4 +286,365 @@ theorem quotedProtocol_none_of_engine {c : Control} (len : 8 ≤ c.bytes.length)
   · left
     simp only [ok, ite_false]
 
+theorem reportReceived_outgoing (cfg : Config) (s : Machine) (c : Control) :
+    (reportReceived cfg s c).outgoing = [] := by
+  simp only [reportReceived, apply_ite IcmpEffect.outgoing, ite_self]
+
+theorem reportReceived_routes (cfg : Config) (s : Machine) (c : Control) :
+    (reportReceived cfg s c).routes = none := by
+  simp only [reportReceived, apply_ite IcmpEffect.routes, ite_self]
+
+/-- Besides Path MTU notices, the only thing a received IPv4 error produces is
+its delivery to the transport the quote names. -/
+theorem reportReceived4_output (cfg : Config) (s : Machine) (c : Control) (v4 : c.ipv6 = false)
+    (o : Output) (member : o ∈ (reportReceived cfg s c).output) :
+    (∃ v src dst tos mtu, o = .pathMtuChanged v src dst tos mtu) ∨
+    ∃ p position, quotedProtocol4 (errorQuote c) = some (p, position) ∧
+      o = .transportError ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+        .v4 (icmp4Message c.bytes)⟩ := by
+  simp only [reportReceived, v4, Bool.false_and, Bool.false_eq_true, ite_false,
+    List.mem_append, List.mem_map] at member
+  rcases member with ⟨e, _, rfl⟩ | member
+  · exact Or.inl ⟨_, _, _, _, _, rfl⟩
+  · right
+    cases parsed : quotedProtocol4 (errorQuote c) with
+    | none => rw [parsed] at member; exact absurd member List.not_mem_nil
+    | some found =>
+        rw [parsed] at member
+        obtain ⟨p, position⟩ := found
+        simp only [List.mem_singleton] at member
+        exact ⟨p, position, rfl, member⟩
+
+theorem reportReceived4_delivers (cfg : Config) (s : Machine) (c : Control) (v4 : c.ipv6 = false)
+    (p position : Nat) (parsed : quotedProtocol4 (errorQuote c) = some (p, position)) :
+    Output.transportError ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+      .v4 (icmp4Message c.bytes)⟩ ∈ (reportReceived cfg s c).output := by
+  simp only [reportReceived, v4, Bool.false_and, Bool.false_eq_true, ite_false,
+    List.mem_append, parsed, List.mem_singleton, or_true]
+
+theorem redirect_shape {b : List UInt8} {code : BitVec 8} {gateway : BitVec 32}
+    {q : List UInt8} (h : icmp4Message b = .redirect code gateway q) :
+    byteAt b 0 = 5 ∧ q = b.drop 8 := by
+  unfold icmp4Message at h
+  split at h <;> simp at h
+  rename_i kind
+  exact ⟨kind, h.2.2.symm⟩
+
+/-- What every allowed action needs first: the specific-destination address
+is one of the host's own, it is the destination itself unless that is a
+broadcast or multicast address, and the message has its protocol meaning. -/
+theorem received4_prefix {cfg : Config} {c : Control} {d : Ipv4Datagram} {specific : List UInt8}
+    (r : Received4 cfg c d specific) :
+    (hostAddresses cfg).ownAddress (addr4 specific) ∧
+    (¬ (v4IsLimitedBroadcast d.header.dst ∨ v4IsZeroBroadcast d.header.dst ∨
+        (hostAddresses cfg).directedBroadcast d.header.dst ∨ v4IsMulticast d.header.dst) ∧
+      ¬ v4IsThisNetwork d.header.dst → addr4 specific = d.header.dst) ∧
+    icmp4Meaning d.payload = some (icmp4Message c.bytes) ∧
+    ((broadcastTo4 cfg c.destination || multicast4 c.destination) = true →
+      v4IsLimitedBroadcast d.header.dst ∨ v4IsZeroBroadcast d.header.dst ∨
+        (hostAddresses cfg).directedBroadcast d.header.dst ∨ v4IsMulticast d.header.dst) := by
+  have dl := r.destinationLength
+  have group : (v4IsLimitedBroadcast d.header.dst ∨ v4IsZeroBroadcast d.header.dst ∨
+      (hostAddresses cfg).directedBroadcast d.header.dst ∨ v4IsMulticast d.header.dst) ↔
+      (broadcastTo4 cfg c.destination || multicast4 c.destination) = true := by
+    simp only [r.dst, limited4_iff _ dl, zero4_iff _ dl, directed4_iff cfg _ dl,
+      multicast4_iff _ dl, broadcastTo4, Bool.or_eq_true]
+    grind
+  have spec := r.specific
+  have destined := r.destined
+  simp only [SpecDest, Bool.false_eq_true, ite_false] at spec
+  simp only [destined4] at destined
+  refine ⟨?_, ?_, by rw [r.payload]; exact icmp4Meaning_of_valid c r.family r.accepted,
+    group.mpr⟩
+  · by_cases g : (broadcastTo4 cfg c.destination || multicast4 c.destination) = true
+    · simp only [g, ite_true] at spec
+      have mine := spec.1 specific rfl
+      exact (own4_iff cfg specific (r.valid.local4 specific mine).1).mpr mine
+    · simp only [g, Option.some.injEq] at spec
+      rw [spec]
+      exact (own4_iff cfg _ dl).mpr (by grind)
+  · rintro ⟨notGroup, _⟩
+    have g : ¬ (broadcastTo4 cfg c.destination || multicast4 c.destination) = true :=
+      fun h => notGroup (group.mpr h)
+    simp only [g, Option.some.injEq] at spec
+    rw [spec, r.dst]
+
+/-- A received Destination Unreachable, Time Exceeded or Parameter Problem
+"MUST be reported to the transport layer" named by the quoted header (RFC
+1122 3.2.2.1, 3.2.2.4, 3.2.2.5). -/
+theorem error4_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv4Datagram}
+    {specific : List UInt8} (r : Received4 cfg c d specific)
+    (kind : byteAt c.bytes 0 = 3 ∨ byteAt c.bytes 0 = 11 ∨ byteAt c.bytes 0 = 12)
+    (emtuS receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
+    (echoes : List (BitVec 16 × BitVec 16 × BitVec 32)) (act : Icmp4Action)
+    (rule : match quotedProtocol (errorQuote c) with
+      | some p => act = .toTransport p (icmp4Message c.bytes)
+      | none => act = .discard) :
+    Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg) (currentGateway4 s c)
+      (addr4 specific) emtuS receivedAt transmittedAt receivedClock transmittedClock false
+      echoes d (icmp4Message c.bytes) act := by
+  obtain ⟨own, same, meaning, _⟩ := received4_prefix r
+  unfold Icmp4AllowedAction
+  rcases kind with k | k | k
+  · obtain ⟨code, mtu, message⟩ : ∃ code mtu,
+        icmp4Message c.bytes = .destinationUnreachable code mtu (errorQuote c) := by
+            unfold icmp4Message; rw [k]; exact ⟨_, _, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨own, same, meaning, rule⟩
+  · obtain ⟨code, message⟩ : ∃ code, icmp4Message c.bytes = .timeExceeded code (errorQuote c) := by
+            unfold icmp4Message; rw [k]; exact ⟨_, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨own, same, meaning, rule⟩
+  · obtain ⟨code, pointer, message⟩ : ∃ code pointer,
+        icmp4Message c.bytes = .parameterProblem code pointer (errorQuote c) := by
+            unfold icmp4Message; rw [k]; exact ⟨_, _, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨own, same, meaning, rule⟩
+
+/-- RFC 792, RFC 1122 3.2.2.1-3.2.2.9 and RFC 6633: what the engine does with
+a received ICMP message, other than answering an Echo, is an action the
+protocol spec's `Icmp4AllowedAction` allows. The one exception is an error or
+Redirect whose quote is shorter than its own header says: the engine discards
+it, which the protocol spec allows a receiver as the may-reject error
+`shortQuote`. The Echo case names the reply the engine queues; `echo4_reply`
+states what that reply holds. The engine's Timestamp service is off (RFC 1122
+3.2.2.8, a MAY), so `timestampImplemented` is false. -/
+theorem icmp4_action_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv4Datagram}
+    {specific : List UInt8} {effect : IcmpEffect} (r : Received4 cfg c d specific)
+    (h : IcmpAction cfg s c effect)
+    (emtuS receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
+    (echoes : List (BitVec 16 × BitVec 16 × BitVec 32)) :
+    (∃ code id sq data, icmp4Message c.bytes = .echo code id sq data ∧
+      singleHost4 cfg c.source = true ∧
+      effect = { outgoing := [echoReply4 cfg s c specific id sq data] }) ∨
+    ∃ act, Shows4 s c effect act ∧
+      (Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg) (currentGateway4 s c)
+        (addr4 specific) emtuS receivedAt transmittedAt receivedClock transmittedClock false
+        echoes d (icmp4Message c.bytes) act ∨
+       (act = .discard ∧ Icmp4HasError c.bytes .shortQuote)) := by
+  obtain ⟨own, same, meaning, group⟩ := received4_prefix r
+  have v4 := r.family
+  have silent : ∀ o ∈ ({} : IcmpEffect).output,
+      ∃ v src dst tos mtu, o = Output.pathMtuChanged v src dst tos mtu :=
+    fun o member => absurd member List.not_mem_nil
+  cases h with
+  | echo4 code id sq data source family message specific' replyable =>
+      left
+      have same' : source = specific := Option.some.inj (specific'.symm.trans r.spec)
+      subst same'
+      exact ⟨code, id, sq, data, message, replyable, rfl⟩
+  | echo4Group code id sq data family message grp =>
+      right
+      refine ⟨.discard, .discard silent rfl rfl, Or.inl ?_⟩
+      unfold Icmp4AllowedAction
+      rw [message] at meaning ⊢
+      exact ⟨own, same, meaning, Or.inr ⟨rfl, Or.inl (group grp)⟩⟩
+  | echo6 code id sq data source family => rw [v4] at family; cases family
+  | echo4NoDestination code id sq data family message invalid =>
+      right
+      refine ⟨.discard, .discard silent rfl rfl, Or.inl ?_⟩
+      have zero : v4IsThisNetwork d.header.src := by
+        rw [r.src]
+        refine (thisNetwork4_iff _ r.sourceLength).mpr ?_
+        have valid := r.source
+        simp only [validSource4] at valid
+        simp only [singleHost4] at invalid
+        grind
+      unfold Icmp4AllowedAction
+      rw [message] at meaning ⊢
+      exact ⟨own, same, meaning, Or.inr ⟨rfl, Or.inr zero⟩⟩
+  | echo6NoDestination code id sq data family => rw [v4] at family; cases family
+  | error4 family kind =>
+      right
+      cases parsed : quotedProtocol4 (errorQuote c) with
+      | none =>
+          refine ⟨.discard, .discard ?_ (reportReceived_outgoing cfg s c)
+            (reportReceived_routes cfg s c), ?_⟩
+          · intro o member
+            rcases reportReceived4_output cfg s c v4 o member with notice | ⟨p, position, found, _⟩
+            · exact notice
+            · rw [parsed] at found; cases found
+          · rcases quotedProtocol_none_of_engine r.accepted.2.1
+                (by rcases kind with k | k | k <;> simp [k]) parsed with none' | short
+            · exact Or.inl (error4_allowed r kind _ _ _ _ _ _ _ (by rw [none']))
+            · exact Or.inr ⟨rfl, short⟩
+      | some found =>
+          obtain ⟨p, position⟩ := found
+          refine ⟨.toTransport p (icmp4Message c.bytes),
+            Shows4.toTransport ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+              .v4 (icmp4Message c.bytes)⟩ (icmp4Message c.bytes)
+              (reportReceived4_delivers cfg s c v4 p position parsed) rfl rfl
+              (List.take_append_drop _ _) (reportReceived_outgoing cfg s c)
+              (reportReceived_routes cfg s c), Or.inl ?_⟩
+          exact error4_allowed r kind _ _ _ _ _ _ _ (by rw [quotedProtocol_of_engine parsed])
+  | error6 family => rw [v4] at family; cases family
+  | redirect4 code gateway q family message known complete valid =>
+      right
+      refine ⟨.updateRoute (addr4 (destination4 q)) gateway (decide (code.toNat = 1 ∨ code.toNat = 3)),
+        Shows4.updateRoute (destination4 q) gateway _ _ rfl rfl, Or.inl ?_⟩
+      have named : quotedProtocol q ≠ none := by
+        cases found : quotedProtocol4 q with
+        | none => exact absurd found complete
+        | some pair => rw [quotedProtocol_of_engine (p := pair.1) (position := pair.2) found]; simp
+      unfold Icmp4AllowedAction
+      rw [message] at meaning ⊢
+      exact ⟨own, same, meaning, Or.inl ⟨known, named, by rw [addr4_destination]⟩⟩
+  | redirect4Bad code gateway q family message bad =>
+      right
+      refine ⟨.discard, .discard silent rfl rfl, ?_⟩
+      obtain ⟨five, quote⟩ := redirect_shape message
+      have quote' : q = errorQuote c := quote
+      by_cases parsed : quotedProtocol4 q = none
+      · rw [quote'] at parsed
+        rcases quotedProtocol_none_of_engine r.accepted.2.1 (by simp [five]) parsed with
+          none' | short
+        · left
+          unfold Icmp4AllowedAction
+          rw [message] at meaning ⊢
+          exact ⟨own, same, meaning, Or.inr (Or.inr ⟨Or.inl (quote' ▸ none'), rfl⟩)⟩
+        · exact Or.inr ⟨rfl, short⟩
+      · left
+        unfold Icmp4AllowedAction
+        rw [message] at meaning ⊢
+        refine ⟨own, same, meaning, ?_⟩
+        by_cases big : 3 < code.toNat
+        · exact Or.inr (Or.inr ⟨Or.inr big, rfl⟩)
+        · refine Or.inr (Or.inl ⟨?_, rfl⟩)
+          have invalid : ¬ RedirectValid cfg s false c.source (destination4 q)
+              (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat) := by
+            rcases bad with big' | none' | invalid
+            · exact absurd big' big
+            · exact absurd none' parsed
+            · exact invalid
+          have long : 20 ≤ q.length := by
+            unfold quotedProtocol4 at parsed
+            by_cases ok : 20 ≤ q.length ∧ byteAt q 0 / 16 = 4 ∧ 5 ≤ v4Ihl q ∧ v4Ihl q * 4 ≤ q.length
+            · exact ok.1
+            · simp only [ok, ite_false, not_true_eq_false] at parsed
+          have dl : (destination4 q).length = 4 := by
+            simp only [destination4, slice, List.length_take, List.length_drop]; omega
+          by_cases known : s.routes.any (·.redirected false c.source (destination4 q)
+              (if code.toNat ≥ 2 then some (byteAt q 1) else none)) = true
+          · left
+            intro onNet
+            exact invalid ⟨known, fun _ => onNet⟩
+          · right
+            simp only [currentGateway4, message, addr4_destination, natBytes_addr4 _ dl, known,
+              Bool.false_eq_true, ite_false]
+            simp
+  | user4 family kind =>
+      right
+      refine ⟨.toIcmpUser (icmp4Message c.bytes), .toIcmpUser _ rfl rfl rfl, Or.inl ?_⟩
+      unfold Icmp4AllowedAction
+      rcases kind with k | k
+      · obtain ⟨code, id, sq, data, message⟩ : ∃ code id sq data,
+            icmp4Message c.bytes = .echoReply code id sq data := by
+            unfold icmp4Message; rw [k]; exact ⟨_, _, _, _, rfl⟩
+        rw [message] at meaning ⊢
+        exact ⟨own, same, meaning, Or.inl rfl⟩
+      · obtain ⟨code, id, sq, o, rx, tx, message⟩ : ∃ code id sq o rx tx,
+            icmp4Message c.bytes = .timestampReply code id sq o rx tx := by
+            unfold icmp4Message; rw [k]; exact ⟨_, _, _, _, _, _, rfl⟩
+        rw [message] at meaning ⊢
+        exact ⟨own, same, meaning, rfl⟩
+  | user6 family => rw [v4] at family; cases family
+  | service4 family kind =>
+      right
+      refine ⟨.discard, .discard silent rfl rfl, Or.inl ?_⟩
+      unfold Icmp4AllowedAction
+      obtain ⟨type, code, body, message⟩ : ∃ type code body,
+          icmp4Message c.bytes = .unknown type code body := by
+        rcases kind with k | k <;>
+          (unfold icmp4Message; rw [k]; exact ⟨_, _, _, rfl⟩)
+      rw [message] at meaning ⊢
+      exact ⟨own, same, meaning, rfl⟩
+  | service6 family => rw [v4] at family; cases family
+  | timestampDisabled family kind =>
+      right
+      refine ⟨.discard, .discard silent rfl rfl, Or.inl ?_⟩
+      unfold Icmp4AllowedAction
+      obtain ⟨code, id, sq, o, rx, tx, message⟩ : ∃ code id sq o rx tx,
+          icmp4Message c.bytes = .timestamp code id sq o rx tx := by
+            unfold icmp4Message; rw [kind]; exact ⟨_, _, _, _, _, _, rfl⟩
+      rw [message] at meaning ⊢
+      exact ⟨own, same, meaning, Or.inr ⟨rfl, Or.inl rfl⟩⟩
+
+/-- The types RFC 792 and RFC 1122 do not define are read as unknown. -/
+theorem icmp4Message_unknown (b : List UInt8)
+    (h : byteAt b 0 ≠ 0 ∧ byteAt b 0 ≠ 3 ∧ byteAt b 0 ≠ 4 ∧ byteAt b 0 ≠ 5 ∧ byteAt b 0 ≠ 8 ∧
+      byteAt b 0 ≠ 11 ∧ byteAt b 0 ≠ 12 ∧ byteAt b 0 ≠ 13 ∧ byteAt b 0 ≠ 14 ∧ byteAt b 0 ≠ 15 ∧
+      byteAt b 0 ≠ 16) :
+    icmp4Message b =
+      .unknown (BitVec.ofNat 8 (byteAt b 0)) (BitVec.ofNat 8 (byteAt b 1)) (b.drop 4) := by
+  unfold icmp4Message
+  obtain ⟨t, ht⟩ : ∃ t, byteAt b 0 = t := ⟨_, rfl⟩
+  simp only [ht] at h ⊢
+  clear ht
+  split <;> first | (exfalso; omega) | rfl
+
+theorem icmp4Meaning_unknown (b : List UInt8) (long : 4 ≤ b.length)
+    (h : byteAt b 0 ≠ 0 ∧ byteAt b 0 ≠ 3 ∧ byteAt b 0 ≠ 4 ∧ byteAt b 0 ≠ 5 ∧ byteAt b 0 ≠ 8 ∧
+      byteAt b 0 ≠ 11 ∧ byteAt b 0 ≠ 12 ∧ byteAt b 0 ≠ 13 ∧ byteAt b 0 ≠ 14 ∧ byteAt b 0 ≠ 15 ∧
+      byteAt b 0 ≠ 16) :
+    icmp4Meaning b =
+      some (.unknown (BitVec.ofNat 8 (byteAt b 0)) (BitVec.ofNat 8 (byteAt b 1)) (b.drop 4)) := by
+  obtain ⟨h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16⟩ := h
+  unfold icmp4Meaning
+  simp only [icmpType, icmpCode, icmp4MinLength]
+  first
+    | (simp [h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16]; done)
+    | (simp [h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16]; omega)
+
+/-- RFC 1122 3.2.2 and RFC 6633 8: a message the engine does not accept for
+ICMP processing (`Dispatch4.icmpBad`) is one the protocol spec lets a host
+discard: it is too short or fails its checksum (a mandatory reject), or it is
+a Source Quench, an Information Request or Reply, or of unknown type, for all
+of which `Icmp4AllowedAction` allows `discard`. -/
+theorem icmpBad4_discard_allowed {c : Control} (v4 : c.ipv6 = false) (bad : ¬ ValidIcmp c) :
+    (∃ e, Icmp4HasError c.bytes e ∧ e.mandatory = true) ∨
+    c.bytes.length < 4 ∨
+    (icmp4Meaning c.bytes = some (icmp4Message c.bytes) ∧
+      match icmp4Message c.bytes with
+      | .sourceQuench .. | .informationRequest .. | .informationReply .. | .unknown .. => True
+      | _ => False) := by
+  classical
+  by_cases short : c.bytes.length < 4
+  · exact Or.inr (Or.inl short)
+  by_cases sum : ValidChecksum c
+  · by_cases truncated : c.bytes.length < icmp4MinLength (icmpType c.bytes)
+    · exact Or.inl ⟨.truncated, truncated, rfl⟩
+    · right; right
+      have kind : ¬ (8 ≤ c.bytes.length ∧
+          ((icmpError4 (byteAt c.bytes 0) = true ∧ byteAt c.bytes 0 ≠ 4) ∨ byteAt c.bytes 0 = 0 ∨
+            byteAt c.bytes 0 = 8 ∨
+            ((byteAt c.bytes 0 = 13 ∨ byteAt c.bytes 0 = 14) ∧ 20 ≤ c.bytes.length) ∨
+            ((byteAt c.bytes 0 = 17 ∨ byteAt c.bytes 0 = 18) ∧ 12 ≤ c.bytes.length))) := by
+        intro ok
+        exact bad ⟨sum, ok.1, by simpa only [v4, Bool.false_eq_true, ite_false] using ok.2⟩
+      simp only [icmpError4, Bool.or_eq_true, beq_iff_eq] at kind
+      simp only [icmpType, icmp4MinLength] at truncated
+      by_cases known : byteAt c.bytes 0 = 0 ∨ byteAt c.bytes 0 = 3 ∨ byteAt c.bytes 0 = 4 ∨
+          byteAt c.bytes 0 = 5 ∨ byteAt c.bytes 0 = 8 ∨ byteAt c.bytes 0 = 11 ∨
+          byteAt c.bytes 0 = 12 ∨ byteAt c.bytes 0 = 13 ∨ byteAt c.bytes 0 = 14 ∨
+          byteAt c.bytes 0 = 15 ∨ byteAt c.bytes 0 = 16
+      · rcases known with k | k | k | k | k | k | k | k | k | k | k <;>
+          first
+            | (exfalso; simp [k] at kind truncated; done)
+            | (exfalso; simp [k] at kind truncated; omega)
+            | exact ⟨by
+                unfold icmp4Meaning icmp4Message
+                simp only [icmpType, icmpCode, icmp4MinLength]
+                first | (simp [k]; done) | (simp [k] at truncated ⊢; omega), by
+                unfold icmp4Message; rw [k]; exact trivial⟩
+      · simp only [not_or] at known
+        obtain ⟨h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16⟩ := known
+        have unknown := icmp4Message_unknown c.bytes
+          ⟨h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16⟩
+        rw [unknown]
+        exact ⟨icmp4Meaning_unknown c.bytes (by omega)
+          ⟨h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16⟩, trivial⟩
+  · exact Or.inl ⟨.badChecksum, ⟨by omega, by
+      simpa only [ValidChecksum, Control.checksumBytes, v4, Bool.false_eq_true, ite_false]
+        using sum⟩, rfl⟩
+
 end IpSpec.Interface
