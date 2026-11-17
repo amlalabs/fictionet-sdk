@@ -1,5 +1,7 @@
 import Satisfiable
 
+set_option autoImplicit false
+
 /-! Work of concrete reference serial arithmetic and QUIC packet-number
 selection/reconstruction, measured in scalar arithmetic, comparisons and
 option inspections. The arithmetic primitives include masks, shifts and
