@@ -1035,7 +1035,7 @@ def requestBody (cfg : DecoderConfig) (head : Event) (kind : BodyKind) (ah : Byt
       ⟨[head, .content (ah.take n), .endBody []], some (.next (ah.drop n))⟩
     else ⟨head :: contentEvents ah, none⟩
   | .chunked _ =>
-    match chunkedRun (some (bodyLimits cfg)) ah with
+    match chunkedRun true (bodyLimits cfg) ah with
     | .done c ts rest => ⟨head :: contentEvents c ++ [.endBody ts], some (.next rest)⟩
     | .more c => ⟨head :: contentEvents c, none⟩
     | .broken c e => ⟨head :: contentEvents c ++ [.brokenBody e], some .close⟩
@@ -1064,6 +1064,8 @@ def requestOpen (cfg : DecoderConfig) (p : Bytes) : Report :=
         if methodLongPartialB cfg.limits.maxMethod tail then rejected .methodTooLong
         else if startLineOverB tail then rejected .badRequestLine
         else ⟨[], none⟩
+      -- an LF with no CR before it: no further octets make this a head (RFC 9112 2.2)
+      | .bareLF => rejected .malformed
       | _ => ⟨[], none⟩
 
 /-- The report when the stream ends after `p` and `requestOpen` was still

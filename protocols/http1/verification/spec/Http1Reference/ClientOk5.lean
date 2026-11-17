@@ -64,6 +64,14 @@ theorem reportOk_incomplete {r : Response} {kind : BodyKind} {evs : List Event} 
     ResponseReportOk cfg method rf input conn ⟨.responseHead r kind :: evs, some .close⟩ :=
   ⟨h0, h1, hh, Or.inr (Or.inr (Or.inl ⟨⟨c, hp, hev⟩, rfl, hi⟩))⟩
 
+theorem reportOk_giveUp {r : Response} {kind : BodyKind} {evs : List Event} {c : Bytes}
+    (h0 : r.content = []) (h1 : r.trailers = [])
+    (hh : ResponseHeadOk cfg method rf input r kind) (hce : ContentEvents c evs)
+    (hp : ResponseContentPrefix cfg method input kind c)
+    (ha : ClientOk cfg method rf input conn .abort) :
+    ResponseReportOk cfg method rf input conn ⟨.responseHead r kind :: evs, some .close⟩ :=
+  ⟨h0, h1, hh, Or.inr (Or.inr (Or.inr (Or.inr ⟨c, hce, hp, rfl, ha⟩)))⟩
+
 end Forms
 
 /-! ## Events and bodies -/
@@ -159,15 +167,42 @@ theorem no_read_toClose {ch : Choices} {conn : ConnEnd} {kind : BodyKind} {ah : 
   · exact hc (readBody_untilClose_inv hrb)
   · exact hc (readBody_opaque_inv hrb)
 
+/-- A client that stops reading a chunked body after the content it reported,
+with no `brokenBody` event, is right however the stream then ends: the response
+is incomplete when the body is malformed or the stream ended before its end,
+and else the client gave up on it (RFC 9112 8, 9.5). -/
+theorem Decoded.stopped_chunked {o : List TransferCoding}
+    (d : Decoded cfg method p start fls ah sl fs (.chunked o)) (rf : List Field) (conn : ConnEnd)
+    {c : Bytes} (hpre : ChunkContentPrefix cfg.choices ah c) :
+    ResponseReportOk cfg method rf p conn
+      ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) :: contentEvents c,
+        some .close⟩ := by
+  by_cases hb : ChunkedBroken cfg.choices true ah
+  · exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
+      (Or.inl (contentEvents_ok c))
+      (allowed_incomplete_broken d.prof.fold d.prof.noRequestLines d.decodes d.framing hb)
+  · by_cases hr : ∃ r a, RecvResponse cfg.choices method p conn r a
+    · exact reportOk_giveUp rfl rfl (d.headOk rf) (contentEvents_ok c) (d.contentPrefix hpre)
+        (allowed_abort d.prof.fold d.prof.noRequestLines d.no_error (d.no_broken (fun _ => hb))
+          (Or.inr hr))
+    · by_cases hc : conn = .open
+      · exact reportOk_giveUp rfl rfl (d.headOk rf) (contentEvents_ok c) (d.contentPrefix hpre)
+          (allowed_abort d.prof.fold d.prof.noRequestLines d.no_error (d.no_broken (fun _ => hb))
+            (Or.inl hc))
+      · exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
+          (Or.inl (contentEvents_ok c))
+          (allowed_incomplete_closed d.prof.fold d.prof.noRequestLines hc hr d.no_error
+            d.headComplete)
+
 /-- The report on the body of a decoded head: one that waits is right while the
 connection is open; one that stops is right however the stream then ends. -/
 theorem Decoded.body_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : List Field) :
-    match (responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind)
+    match (responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind)
       kind ah).stop with
     | none => ResponseReportOk cfg method rf p .open
-        (responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind) kind ah)
+        (responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind) kind ah)
     | some _ => ∀ conn, ResponseReportOk cfg method rf p conn
-        (responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind)
+        (responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind)
           kind ah) := by
   have lines := d.prof.lines
   cases kind with
@@ -193,7 +228,7 @@ theorem Decoded.body_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf :
           (afterOk_message _ _ _ _ _ (by simp) (by simp)) (fieldsSafe_nil _))
     | succ m =>
       by_cases hn : m + 1 ≤ ah.length
-      · have e : responseBody cfg.choices sl fs
+      · have e : responseBody cfg sl fs
             (.responseHead (deliverResponse sl fs (.length (m + 1))) (.length (m + 1)))
             (.length (m + 1)) ah =
             ⟨[.responseHead (deliverResponse sl fs (.length (m + 1))) (.length (m + 1)),
@@ -218,7 +253,7 @@ theorem Decoded.body_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf :
         exact reportOk_complete rfl rfl (d.headOk rf) hbe
           (d.clientOk_response rf conn hrb (afterOk_message _ _ _ _ _ (by simp) (by simp))
             (fieldsSafe_nil _))
-      · have e : responseBody cfg.choices sl fs
+      · have e : responseBody cfg sl fs
             (.responseHead (deliverResponse sl fs (.length (m + 1))) (.length (m + 1)))
             (.length (m + 1)) ah =
             ⟨.responseHead (deliverResponse sl fs (.length (m + 1))) (.length (m + 1)) ::
@@ -232,44 +267,59 @@ theorem Decoded.body_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf :
         exact reportOk_partial rfl rfl (d.headOk rf) (contentEvents_ok ah) (d.contentPrefix hpre)
           (d.clientOk_wait rf (no_read_length hn) (fun ⟨_, h⟩ => by cases h))
   | chunked o =>
-    cases hr : chunkedRun none ah with
+    cases hr : chunkedRun false (clientBodyLimits cfg) ah with
     | done c ts rest =>
-      have e : responseBody cfg.choices sl fs
+      have e : responseBody cfg sl fs
           (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
           ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) ::
             (contentEvents c ++ [.endBody ts]), some (afterMessage cfg.choices sl fs rest)⟩ := by
         simp [responseBody, hr]
       rw [e]
       intro conn
-      obtain ⟨cb, tlen, hrc, rfl, rfl⟩ := chunkedRun_done_client cfg.choices lines ah c rest ts hr
+      obtain ⟨cb, tlen, hrc, rfl, rfl⟩ := chunkedRun_done_client cfg.choices lines (clientBodyLimits cfg) ah c rest ts hr
       exact reportOk_complete rfl rfl (d.headOk rf) (bodyEvents_end rfl rfl _ _)
         (d.clientOk_response rf conn (ReadBody.chunked hrc)
           (afterOk_message _ _ _ _ _ (by simp) (by simp))
           (recvChunked_safe cfg.choices lines cfg.defs hrc))
     | more c =>
-      have e : responseBody cfg.choices sl fs
+      have e : responseBody cfg sl fs
           (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
           ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) :: contentEvents c,
             none⟩ := by
         simp [responseBody, hr]
       rw [e]
-      obtain ⟨hnot, hext, hpre⟩ := chunkedRun_more cfg.choices lines none ah c hr
+      obtain ⟨hnot, hext, hpre⟩ := chunkedRun_more cfg.choices lines false (clientBodyLimits cfg) ah c hr
       exact reportOk_partial rfl rfl (d.headOk rf) (contentEvents_ok c) (d.contentPrefix hpre)
         (d.clientOk_wait rf (no_read_chunked hnot) (fun _ hb => by
           unfold ChunkedBroken at hb
           exact hb hext))
     | broken c e' =>
-      have e : responseBody cfg.choices sl fs
-          (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
-          ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) ::
-            (contentEvents c ++ [.brokenBody .badChunked]), some .close⟩ := by
-        simp [responseBody, hr]
-      rw [e]
-      intro conn
-      obtain ⟨-, hb, hpre⟩ := chunkedRun_broken_client cfg.choices lines ah c e' hr
-      exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
-        (Or.inr ⟨contentEvents c, contentEvents_ok c, rfl⟩)
-        (allowed_incomplete_broken d.prof.fold d.prof.noRequestLines d.decodes d.framing hb)
+      obtain ⟨hpre, hcase⟩ :=
+        chunkedRun_broken_client cfg.choices lines (clientBodyLimits cfg) ah c e' hr
+      by_cases he : e' = .badChunked
+      · have e : responseBody cfg sl fs
+            (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
+            ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) ::
+              (contentEvents c ++ [.brokenBody .badChunked]), some .close⟩ := by
+          simp [responseBody, hr, he]
+        rw [e]
+        intro conn
+        have hb : ChunkedBroken cfg.choices true ah := by
+          rcases hcase with ⟨-, hb⟩ | ⟨h, -⟩ | ⟨h, -⟩
+          · exact hb
+          · rw [he] at h; cases h
+          · rw [he] at h; cases h
+        exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
+          (Or.inr ⟨contentEvents c, contentEvents_ok c, rfl⟩)
+          (allowed_incomplete_broken d.prof.fold d.prof.noRequestLines d.decodes d.framing hb)
+      · have e : responseBody cfg sl fs
+            (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
+            ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) :: contentEvents c,
+              some .close⟩ := by
+          simp [responseBody, hr, he]
+        rw [e]
+        intro conn
+        exact d.stopped_chunked rf conn hpre
   | untilClose tcs =>
     exact reportOk_partial rfl rfl (d.headOk rf) (contentEvents_ok ah)
       (d.contentPrefix (kind := .untilClose tcs) (List.prefix_refl ah))
@@ -282,10 +332,10 @@ theorem Decoded.body_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf :
 /-- The report at the end of the stream, on a body that was still waiting. -/
 theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : List Field)
     (conn : ConnEnd) (hc : conn ≠ .open)
-    (hw : (responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind)
+    (hw : (responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind)
       kind ah).stop = none) :
     ResponseReportOk cfg method rf p conn
-      ⟨(responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind)
+      ⟨(responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind)
         kind ah).events, some .close⟩ := by
   have lines := d.prof.lines
   cases kind with
@@ -298,7 +348,7 @@ theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : 
     | succ m =>
       by_cases hn : m + 1 ≤ ah.length
       · simp [responseBody, hn] at hw
-      · have e : responseBody cfg.choices sl fs
+      · have e : responseBody cfg sl fs
             (.responseHead (deliverResponse sl fs (.length (m + 1))) (.length (m + 1)))
             (.length (m + 1)) ah =
             ⟨.responseHead (deliverResponse sl fs (.length (m + 1))) (.length (m + 1)) ::
@@ -312,17 +362,17 @@ theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : 
         exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
           (Or.inl (contentEvents_ok ah)) (d.clientOk_incomplete rf conn hc (no_read_length hn))
   | chunked o =>
-    cases hr : chunkedRun none ah with
+    cases hr : chunkedRun false (clientBodyLimits cfg) ah with
     | done c ts rest => simp [responseBody, hr] at hw
-    | broken c e' => simp [responseBody, hr] at hw
+    | broken c e' => by_cases he : e' = .badChunked <;> simp [responseBody, hr, he] at hw
     | more c =>
-      have e : responseBody cfg.choices sl fs
+      have e : responseBody cfg sl fs
           (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
           ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) :: contentEvents c,
             none⟩ := by
         simp [responseBody, hr]
       rw [e]
-      obtain ⟨hnot, -, hpre⟩ := chunkedRun_more cfg.choices lines none ah c hr
+      obtain ⟨hnot, -, hpre⟩ := chunkedRun_more cfg.choices lines false (clientBodyLimits cfg) ah c hr
       exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
         (Or.inl (contentEvents_ok c)) (d.clientOk_incomplete rf conn hc (no_read_chunked hnot))
   | untilClose tcs =>
@@ -382,13 +432,73 @@ theorem unfinished_facts (cfg : DecoderConfig) (prof : Profile cfg.choices) (met
     allowed_abort prof.fold prof.noRequestLines hne hnb (Or.inl rfl),
     fun conn hc => allowed_incomplete_closed prof.fold prof.noRequestLines hc (hnr conn) hne hd⟩
 
+/-! ## Giving up -/
+
+/-- No octets: the start-line is unfinished. -/
+theorem headOf_nil (ch : Choices) (isServer : Bool) : headOf ch isServer [] = .inStart [] := by
+  unfold headOf
+  obtain ⟨es, he, -, -, -⟩ := HeadFacts.dropEmptyLines_split ch (ch.emptyLinesBefore isServer) []
+  have hD : dropEmptyLines ch (ch.emptyLinesBefore isServer) [] = [] :=
+    (List.append_eq_nil_iff.mp he.symm).2
+  rw [hD]
+  rfl
+
+/-- The give-up report is right for the octets before the last one read, with
+the connection open, when the octets hold no complete head. -/
+theorem gaveUp_unfinished (cfg : DecoderConfig) (prof : Profile cfg.choices) (method : Bytes)
+    (rf : List Field) (p : Bytes)
+    (hnc : ∀ start fls ah, headOf cfg.choices false p ≠ .complete start fls ah) (hne : p ≠ []) :
+    ∃ seen more, more ≠ [] ∧ p = seen ++ more ∧
+      ResponseReportOk cfg method rf seen .open gaveUp := by
+  rcases List.eq_nil_or_concat p with rfl | ⟨seen, x, hp⟩
+  · exact absurd rfl hne
+  · rw [List.concat_eq_append] at hp
+    subst hp
+    have hnc' : ∀ start fls ah, headOf cfg.choices false seen ≠ .complete start fls ah :=
+      fun start fls ah h => hnc start fls (ah ++ [x])
+        (headOf_complete_append cfg.choices false seen [x] start fls ah h)
+    exact ⟨seen, [x], by simp, rfl, reportOk_rejected
+      (Or.inr ⟨rfl, (unfinished_facts cfg prof method rf seen hnc').2.1⟩)
+      (fun x hx => by cases hx)⟩
+
+/-- The give-up report is right for the octets before the last one read, with
+the connection open, when the head frames a length the client cannot count:
+on those octets the head is unfinished, or it is the same head, with no framing
+error and no chunked body. -/
+theorem gaveUp_overCount (cfg : DecoderConfig) (prof : Profile cfg.choices) (method : Bytes)
+    (rf : List Field) (p start : Bytes) (fls : List Bytes) (ah : Bytes) (sl : StatusLine)
+    (fs : List Field) (kind : BodyKind)
+    (hh : headOf cfg.choices false p = .complete start fls ah)
+    (hs : parseStatusLine start = some sl) (hf : parseFieldsFold fls = some fs)
+    (hk : framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind)
+    (ho : overCountB kind = true) :
+    ∃ seen more, more ≠ [] ∧ p = seen ++ more ∧
+      ResponseReportOk cfg method rf seen .open gaveUp := by
+  rcases List.eq_nil_or_concat p with rfl | ⟨seen, x, hp⟩
+  · rw [headOf_nil] at hh
+    cases hh
+  · rw [List.concat_eq_append] at hp
+    subst hp
+    refine ⟨seen, [x], by simp, rfl, reportOk_rejected (Or.inr ⟨rfl, ?_⟩)
+      (fun x hx => by cases hx)⟩
+    by_cases hc : ∃ start' fls' ah', headOf cfg.choices false seen = .complete start' fls' ah'
+    · obtain ⟨start', fls', ah', hh'⟩ := hc
+      have h2 := headOf_complete_append cfg.choices false seen [x] start' fls' ah' hh'
+      obtain ⟨rfl, rfl, rfl⟩ := HeadScan.complete.inj (hh.symm.trans h2)
+      have d : Decoded cfg method seen _ _ ah' sl fs kind := ⟨prof, hh', hs, hf, hk⟩
+      exact allowed_abort prof.fold prof.noRequestLines d.no_error
+        (d.no_broken (fun ⟨o, e⟩ => by subst e; simp [overCountB] at ho)) (Or.inl rfl)
+    · exact (unfinished_facts cfg prof method rf seen
+        (fun start' fls' ah' h => hc ⟨start', fls', ah', h⟩)).2.1
+
 /-! ## The reports -/
 
 /-- Each report is right, in the form `ReadTo` asks for. One that waits: for its
 octets, while the connection is open. One that ends the response: for its
 octets, however the stream then ends. One that stops and closes: for its
-octets, however the stream then ends; or, when the client gave up on an
-unfinished head, for the octets before the last one, with the connection open. -/
+octets, however the stream then ends; or, when the client gave up (an
+unfinished head it will not hold, an LF with no CR before it, a length it
+cannot count), for the octets before the last one, with the connection open. -/
 theorem responseOpen_ok_readTo (cfg : DecoderConfig) (prof : Profile cfg.choices)
     (method : Bytes) (rf : List Field) (p : Bytes) :
     match (responseOpen cfg method p).stop with
@@ -399,11 +509,12 @@ theorem responseOpen_ok_readTo (cfg : DecoderConfig) (prof : Profile cfg.choices
         ResponseReportOk cfg method rf seen .open (responseOpen cfg method p))
     | some _ => ∀ conn, ResponseReportOk cfg method rf p conn (responseOpen cfg method p) := by
   rcases responseOpen_cases cfg method p with
-    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, hr⟩ |
-    ⟨start, fls, ah, sl, fs, e, hh, hs, hf, hk, hr⟩ | ⟨start, fls, ah, hh, hn, hr⟩ | ⟨hnc, hr⟩
+    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, -, hr⟩ |
+    ⟨start, fls, ah, sl, fs, e, hh, hs, hf, hk, hr⟩ | ⟨start, fls, ah, hh, hn, hr⟩ | ⟨hnc, hr⟩ |
+    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, ho, hr⟩
   · have hb := (Decoded.mk prof hh hs hf hk).body_ok rf
     rw [hr]
-    generalize responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind)
+    generalize responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind)
       kind ah = rep at hb ⊢
     obtain ⟨evs, stop⟩ := rep
     cases stop with
@@ -424,20 +535,19 @@ theorem responseOpen_ok_readTo (cfg : DecoderConfig) (prof : Profile cfg.choices
         ((not_decodes_iff cfg.choices prof.lines prof.lenient p start fls ah hh).mpr hn)))
       (fun x hx => by cases hx))
   · rw [hr]
-    by_cases hl : p.length > cfg.limits.maxHeader
+    by_cases hl : headOf cfg.choices false p = .bareLF ∨ p.length > cfg.limits.maxHeader
     · simp only [hl, ↓reduceIte]
-      rcases List.eq_nil_or_concat p with rfl | ⟨seen, x, hp⟩
-      · simp at hl
-      · rw [List.concat_eq_append] at hp
-        subst hp
-        have hnc' : ∀ start fls ah, headOf cfg.choices false seen ≠ .complete start fls ah :=
-          fun start fls ah h => hnc start fls (ah ++ [x])
-            (headOf_complete_append cfg.choices false seen [x] start fls ah h)
-        exact Or.inr ⟨seen, [x], by simp, rfl, reportOk_rejected
-          (Or.inr ⟨rfl, (unfinished_facts cfg prof method rf seen hnc').2.1⟩)
-          (fun x hx => by cases hx)⟩
+      have hne : p ≠ [] := by
+        rintro rfl
+        rcases hl with h | h
+        · rw [headOf_nil] at h
+          cases h
+        · simp at h
+      exact Or.inr (gaveUp_unfinished cfg prof method rf p hnc hne)
     · simp only [hl, ↓reduceIte]
       exact reportOk_wait (unfinished_facts cfg prof method rf p hnc).1
+  · rw [hr]
+    exact Or.inr (gaveUp_overCount cfg prof method rf p start fls ah sl fs kind hh hs hf hk ho)
 
 /-- The report at the end of the stream is right. -/
 theorem responseEnd_ok' (cfg : DecoderConfig) (prof : Profile cfg.choices) (method : Bytes)
@@ -446,22 +556,24 @@ theorem responseEnd_ok' (cfg : DecoderConfig) (prof : Profile cfg.choices) (meth
     ResponseReportOk cfg method rf p conn (responseEnd cfg method p) := by
   unfold responseEnd
   rcases responseOpen_cases cfg method p with
-    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, hr⟩ |
-    ⟨start, fls, ah, sl, fs, e, hh, hs, hf, hk, hr⟩ | ⟨start, fls, ah, hh, hn, hr⟩ | ⟨hnc, hr⟩
+    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, -, hr⟩ |
+    ⟨start, fls, ah, sl, fs, e, hh, hs, hf, hk, hr⟩ | ⟨start, fls, ah, hh, hn, hr⟩ | ⟨hnc, hr⟩ |
+    ⟨_, _, _, _, _, _, _, _, _, _, _, hr⟩
   · rw [hr] at hw ⊢
     exact (Decoded.mk prof hh hs hf hk).end_ok rf conn hc hw
   · rw [hr] at hw; simp at hw
   · rw [hr] at hw; simp at hw
   · rw [hr] at hw ⊢
-    by_cases hl : p.length > cfg.limits.maxHeader
-    · simp [hl] at hw
+    by_cases hl : headOf cfg.choices false p = .bareLF ∨ p.length > cfg.limits.maxHeader
+    · simp [hl, gaveUp_stop] at hw
     · simp only [hl, ↓reduceIte]
       exact reportOk_ended hc ((unfinished_facts cfg prof method rf p hnc).2.2 conn hc)
+  · rw [hr, gaveUp_stop] at hw; simp at hw
 
 /-- A client that gave up on an unfinished head is not covered once the stream
 has ended on those octets: `abort` needs an open connection or a complete
-response, `discard` a complete head. This is why `responseOpen_ok` of
-`ClientOk.lean` fails as stated for that report. -/
+response, `discard` a complete head. This is why `responseOpen_ok_readTo` judges
+that report on the octets before the last one read, with the connection open. -/
 theorem giveUp_not_ok (cfg : DecoderConfig) (prof : Profile cfg.choices) (method : Bytes)
     (rf : List Field) (seen : Bytes)
     (hnc : ∀ start fls ah, headOf cfg.choices false seen ≠ .complete start fls ah)

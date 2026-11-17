@@ -99,12 +99,12 @@ theorem waiting_body (hS : StrictServer cfg.choices)
   have hf := headFrames_passed hS hc hP.decode
   rcases (framing_request hS.repeated hfr).1 with ⟨o, rfl⟩ | ⟨n, rfl⟩ | rfl
   · simp only [requestBody] at hw ⊢
-    cases hr : chunkedRun (some (bodyLimits cfg)) ah with
+    cases hr : chunkedRun true (bodyLimits cfg) ah with
     | done c ts rest => rw [hr] at hw; simp at hw
     | broken c e => rw [hr] at hw; simp at hw
     | more c =>
       obtain ⟨h1, ⟨ext, cb, rest, tlen, h2⟩, h3⟩ :=
-        chunkedRun_more cfg.choices hS.toStrictLines _ ah c hr
+        chunkedRun_more cfg.choices hS.toStrictLines _ _ ah c hr
       refine ⟨c, rfl, ⟨rl, fs, ah, hf, hfr, h3⟩, ?_, ⟨ext, _, _, rest, tlen, ReadBody.chunked h2⟩⟩
       rintro f conn ⟨c', t, r, tl, hrb⟩
       obtain ⟨cb', rest', hrc, _, _, _⟩ := readBody_chunked_inv hrb
@@ -154,7 +154,7 @@ theorem ended_body (hS : StrictServer cfg.choices)
   have hnil : FieldsSafe cfg.defs [] := fun f hf => absurd hf List.not_mem_nil
   rcases (framing_request hS.repeated hfr).1 with ⟨o, rfl⟩ | ⟨n, rfl⟩ | rfl
   · simp only [requestBody] at hstop ⊢
-    cases hr : chunkedRun (some (bodyLimits cfg)) ah with
+    cases hr : chunkedRun true (bodyLimits cfg) ah with
     | more c => rw [hr] at hstop; simp at hstop
     | broken c e => rw [hr] at hstop; simp at hstop
     | done c ts r =>
@@ -214,12 +214,12 @@ theorem ended_body (hS : StrictServer cfg.choices)
 theorem broken_body (hS : StrictServer cfg.choices)
     (hP : Passed cfg (headerTooLargeB cfg.limits cfg.choices p) start fls rl fs kind)
     (h : Event) (hstop : (requestBody cfg h kind ah).stop = some .close) :
-    ∃ o c e, kind = .chunked o ∧ chunkedRun (some (bodyLimits cfg)) ah = .broken c e := by
+    ∃ o c e, kind = .chunked o ∧ chunkedRun true (bodyLimits cfg) ah = .broken c e := by
   have hfr : Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) :=
     (framingF_iff _ _ _).mpr hP.framing.symm
   rcases (framing_request hS.repeated hfr).1 with ⟨o, rfl⟩ | ⟨n, rfl⟩ | rfl
   · simp only [requestBody] at hstop
-    cases hr : chunkedRun (some (bodyLimits cfg)) ah with
+    cases hr : chunkedRun true (bodyLimits cfg) ah with
     | more c => rw [hr] at hstop; simp at hstop
     | done c ts r => rw [hr] at hstop; simp at hstop
     | broken c e => exact ⟨o, c, e, rfl, rfl⟩

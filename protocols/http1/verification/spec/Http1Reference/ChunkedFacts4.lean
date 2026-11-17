@@ -145,8 +145,8 @@ inductive Frame where
   | broken (c : Bytes) (e : RequestError)
 
 /-- The reader's answer: the trailer section is read where the chunks end. -/
-def Frame.fin (lim : Option BodyLimits) : Frame → ChunkRun
-  | .trailer c t => trailerRun lim c t
+def Frame.fin (server : Bool) (b : BodyLimits) : Frame → ChunkRun
+  | .trailer c t => trailerRun server b c t
   | .more c => .more c
   | .broken c e => .broken c e
 
@@ -180,8 +180,8 @@ def frameGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → Frame
           | x :: y :: rest' =>
             if x == bCR && y == bLF then frameGo lim fuel c' rest' else .broken c' .badChunked
 
-theorem chunksGo_frame (lim : Option BodyLimits) : ∀ (f : Nat) (c s : Bytes),
-    chunksGo lim f c s = (frameGo lim f c s).fin lim
+theorem chunksGo_frame (server : Bool) (b : BodyLimits) : ∀ (f : Nat) (c s : Bytes),
+    chunksGo server b f c s = (frameGo (some b) f c s).fin server b
   | 0, _, _ => rfl
   | f + 1, c, s => by
     rw [chunksGo, frameGo]
@@ -200,20 +200,14 @@ theorem chunksGo_frame (lim : Option BodyLimits) : ∀ (f : Nat) (c s : Bytes),
         cases size == 0 with
         | true => rfl
         | false =>
-          have hov : ∀ (A : ChunkRun) (B : Frame), A = B.fin lim →
-              (if (match lim with
-                | some b => decide (c.length + size > b.maxContent)
-                | none => false) = true then ChunkRun.broken c .contentTooLarge else A) =
-              Frame.fin lim (if (match lim with
-                | some b => decide (c.length + size > b.maxContent)
-                | none => false) = true then Frame.broken c .contentTooLarge else B) := by
+          have hov : ∀ (A : ChunkRun) (B : Frame), A = B.fin server b →
+              (if decide (c.length + size > b.maxContent) = true then
+                ChunkRun.broken c .contentTooLarge else A) =
+              Frame.fin server b (if decide (c.length + size > b.maxContent) = true then
+                Frame.broken c .contentTooLarge else B) := by
             intro A B hAB
-            cases lim with
-            | none => exact hAB
-            | some b =>
-              dsimp only
-              by_cases hd : decide (c.length + size > b.maxContent) = true <;>
-                simp only [hd, ↓reduceIte] <;> first | rfl | exact hAB
+            by_cases hd : decide (c.length + size > b.maxContent) = true <;>
+              simp only [hd, ↓reduceIte] <;> first | rfl | exact hAB
           simp only [Bool.false_eq_true, ↓reduceIte]
           apply hov
           · cases rest.drop size with
@@ -226,7 +220,7 @@ theorem chunksGo_frame (lim : Option BodyLimits) : ∀ (f : Nat) (c s : Bytes),
               | cons y r' =>
                 dsimp only
                 cases (x == bCR && y == bLF) with
-                | true => exact chunksGo_frame lim f _ _
+                | true => exact chunksGo_frame server b f _ _
                 | false => rfl
 
 /-- The content limit is passed by a chunk of this size. -/
@@ -347,9 +341,9 @@ theorem frameGo_fuel2 (lim : Option BodyLimits) : ∀ (f f' : Nat) (c s : Bytes)
 /-- The chunks at the front of `s`, after content `c`. -/
 def fr (lim : Option BodyLimits) (c s : Bytes) : Frame := frameGo lim (s.length + 1) c s
 
-theorem chunkedRun_frame (lim : Option BodyLimits) (s : Bytes) :
-    chunkedRun lim s = (fr lim [] s).fin lim :=
-  chunksGo_frame lim _ _ _
+theorem chunkedRun_frame (server : Bool) (b : BodyLimits) (s : Bytes) :
+    chunkedRun server b s = (fr (some b) [] s).fin server b :=
+  chunksGo_frame server b _ _ _
 
 section
 variable (lim : Option BodyLimits) (c : Bytes)

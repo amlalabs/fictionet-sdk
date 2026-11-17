@@ -63,11 +63,11 @@ theorem afterMessage_append (ch : Choices) (sl : StatusLine) (fs : List Field)
 /-! ## The body -/
 
 /-- A body that ended stays the same body when more octets follow. -/
-theorem responseBody_stop_append (ch : Choices) (sl : StatusLine) (fs : List Field)
+theorem responseBody_stop_append (cfg : DecoderConfig) (sl : StatusLine) (fs : List Field)
     (head : Event) (kind : BodyKind) (ah more : Bytes) (a : After)
-    (h : (responseBody ch sl fs head kind ah).stop = some a) :
-    responseBody ch sl fs head kind (ah ++ more) =
-      ⟨(responseBody ch sl fs head kind ah).events, some (afterAppend more a)⟩ := by
+    (h : (responseBody cfg sl fs head kind ah).stop = some a) (ha : a ≠ .close) :
+    responseBody cfg sl fs head kind (ah ++ more) =
+      ⟨(responseBody cfg sl fs head kind ah).events, some (afterAppend more a)⟩ := by
   cases kind with
   | none =>
     simp only [responseBody, Option.some.injEq] at h ⊢
@@ -98,29 +98,30 @@ theorem responseBody_stop_append (ch : Choices) (sl : StatusLine) (fs : List Fie
       · simp [hn] at h
   | chunked o =>
     simp only [responseBody] at h ⊢
-    cases hr : chunkedRun none ah with
+    cases hr : chunkedRun false (clientBodyLimits cfg) ah with
     | done c ts rest =>
       rw [hr] at h
       simp only [Option.some.injEq] at h
       subst h
-      rw [chunkedRun_done_append none ah c rest more ts hr]
+      rw [chunkedRun_done_append false (clientBodyLimits cfg) ah c rest more ts hr]
       simp only [afterMessage_append]
     | more c => rw [hr] at h; simp at h
     | broken c e =>
       rw [hr] at h
-      simp only [Option.some.injEq] at h
-      subst h
-      rw [chunkedRun_broken_append ah c more e hr]
-      rfl
+      have hc : a = .close := by
+        by_cases he : e = .badChunked
+        · simpa [he] using h.symm
+        · simpa [he] using h.symm
+      exact absurd hc ha
   | untilClose tcs => simp [responseBody] at h
   | untilCloseOpaque => simp [responseBody] at h
 
 /-- An unfinished body only gains events when more octets follow. -/
-theorem responseBody_grows (ch : Choices) (sl : StatusLine) (fs : List Field)
+theorem responseBody_grows (cfg : DecoderConfig) (sl : StatusLine) (fs : List Field)
     (head : Event) (kind : BodyKind) (ah more : Bytes)
-    (h : (responseBody ch sl fs head kind ah).stop = none) :
-    EventsGrow (responseBody ch sl fs head kind ah).events
-      (responseBody ch sl fs head kind (ah ++ more)).events := by
+    (h : (responseBody cfg sl fs head kind ah).stop = none) :
+    EventsGrow (responseBody cfg sl fs head kind ah).events
+      (responseBody cfg sl fs head kind (ah ++ more)).events := by
   cases kind with
   | none => simp [responseBody] at h
   | tunnel => simp [responseBody] at h
@@ -152,12 +153,12 @@ theorem responseBody_grows (ch : Choices) (sl : StatusLine) (fs : List Field)
           simpa using this
   | chunked o =>
     simp only [responseBody] at h ⊢
-    cases hr : chunkedRun none ah with
+    cases hr : chunkedRun false (clientBodyLimits cfg) ah with
     | done c ts rest => rw [hr] at h; simp at h
-    | broken c e => rw [hr] at h; simp at h
+    | broken c e => rw [hr] at h; by_cases he : e = .badChunked <;> simp [he] at h
     | more c =>
-      have hp := chunkedRun_more_append none ah c more hr
-      cases hr' : chunkedRun none (ah ++ more) with
+      have hp := chunkedRun_more_append false (clientBodyLimits cfg) ah c more hr
+      cases hr' : chunkedRun false (clientBodyLimits cfg) (ah ++ more) with
       | done c' ts rest =>
         rw [hr'] at hp
         simp only [ChunkRun.content] at hp
@@ -169,7 +170,9 @@ theorem responseBody_grows (ch : Choices) (sl : StatusLine) (fs : List Field)
       | broken c' e =>
         rw [hr'] at hp
         simp only [ChunkRun.content] at hp
-        simpa using grow_content hp head [.brokenBody .badChunked]
+        by_cases he : e = .badChunked
+        · simpa [he] using grow_content hp head [.brokenBody .badChunked]
+        · simpa [he] using grow_content hp head []
   | untilClose tcs =>
     simp only [responseBody]
     simpa using grow_content (List.prefix_append ah more) head []
@@ -189,21 +192,34 @@ theorem responseOpen_complete (cfg : DecoderConfig) (method p start : Bytes)
         match framingF cfg.choices ⟨false, method, sl.code, fs⟩ with
         | .error e => ⟨[.rejectedResponse (some e)], some .close⟩
         | .ok kind =>
-          responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind) kind ah
+          if overCountB kind then gaveUp
+          else responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind)
+            kind ah
       | _, _ => ⟨[.rejectedResponse none], some .close⟩ := by
   simp only [responseOpen, hh]
   rfl
 
-/-- The report on a head that decodes and frames. -/
+/-- The report on a head that decodes and frames, with a length the client counts. -/
 theorem responseOpen_framed (cfg : DecoderConfig) (method p start : Bytes)
     (fls : List Bytes) (ah : Bytes) (sl : StatusLine) (fs : List Field) (kind : BodyKind)
     (hh : headOf cfg.choices false p = .complete start fls ah)
     (hs : parseStatusLine start = some sl) (hf : parseFieldsFold fls = some fs)
-    (hk : framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind) :
+    (hk : framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind)
+    (ho : overCountB kind = false) :
     responseOpen cfg method p =
-      responseBody cfg.choices sl fs (.responseHead (deliverResponse sl fs kind) kind) kind ah := by
+      responseBody cfg sl fs (.responseHead (deliverResponse sl fs kind) kind) kind ah := by
   rw [responseOpen_complete cfg method p start fls ah hh]
-  simp only [hs, hf, hk]
+  simp only [hs, hf, hk, ho, Bool.false_eq_true, ↓reduceIte]
+
+/-- The report on a head that decodes and frames a length the client cannot count. -/
+theorem responseOpen_overCount (cfg : DecoderConfig) (method p start : Bytes)
+    (fls : List Bytes) (ah : Bytes) (sl : StatusLine) (fs : List Field) (kind : BodyKind)
+    (hh : headOf cfg.choices false p = .complete start fls ah)
+    (hs : parseStatusLine start = some sl) (hf : parseFieldsFold fls = some fs)
+    (hk : framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind)
+    (ho : overCountB kind = true) : responseOpen cfg method p = gaveUp := by
+  rw [responseOpen_complete cfg method p start fls ah hh]
+  simp only [hs, hf, hk, ho, ↓reduceIte]
 
 /-- The report on a head that decodes and has a framing error. -/
 theorem responseOpen_framingError (cfg : DecoderConfig) (method p start : Bytes)
@@ -226,25 +242,30 @@ theorem responseOpen_undecodable (cfg : DecoderConfig) (method p start : Bytes)
   · simp only [hn]
   · cases hs : parseStatusLine start <;> simp only [hn]
 
-/-- The report on an unfinished head. -/
+/-- The report on an unfinished head: the client gives up on an LF with no CR
+before it and on a head longer than it holds, else it waits. -/
 theorem responseOpen_unfinished (cfg : DecoderConfig) (method p : Bytes)
     (hh : ∀ start fls ah, headOf cfg.choices false p ≠ .complete start fls ah) :
     responseOpen cfg method p =
-      if p.length > cfg.limits.maxHeader then ⟨[.rejectedResponse none], some .close⟩
+      if headOf cfg.choices false p = .bareLF ∨ p.length > cfg.limits.maxHeader then gaveUp
       else ⟨[], none⟩ := by
   unfold responseOpen
   cases hs : headOf cfg.choices false p with
   | complete start fls ah => exact absurd hs (hh start fls ah)
-  | inFields start lines tail => simp only [hs]
-  | inStart tail => simp only [hs]
-  | bareLF => simp only [hs]
+  | inFields start lines tail =>
+    simp only [hs]
+    by_cases hl : p.length > cfg.limits.maxHeader <;> simp [hl]
+  | inStart tail =>
+    simp only [hs]
+    by_cases hl : p.length > cfg.limits.maxHeader <;> simp [hl]
+  | bareLF => simp [hs]
 
 /-- The cases of a report, by the head the octets hold. -/
 theorem responseOpen_cases (cfg : DecoderConfig) (method p : Bytes) :
     (∃ start fls ah sl fs kind, headOf cfg.choices false p = .complete start fls ah ∧
       parseStatusLine start = some sl ∧ parseFieldsFold fls = some fs ∧
-      framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind ∧
-      responseOpen cfg method p = responseBody cfg.choices sl fs
+      framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind ∧ overCountB kind = false ∧
+      responseOpen cfg method p = responseBody cfg sl fs
         (.responseHead (deliverResponse sl fs kind) kind) kind ah) ∨
     (∃ start fls ah sl fs e, headOf cfg.choices false p = .complete start fls ah ∧
       parseStatusLine start = some sl ∧ parseFieldsFold fls = some fs ∧
@@ -255,8 +276,12 @@ theorem responseOpen_cases (cfg : DecoderConfig) (method p : Bytes) :
       responseOpen cfg method p = ⟨[.rejectedResponse none], some .close⟩) ∨
     ((∀ start fls ah, headOf cfg.choices false p ≠ .complete start fls ah) ∧
       responseOpen cfg method p =
-        if p.length > cfg.limits.maxHeader then ⟨[.rejectedResponse none], some .close⟩
-        else ⟨[], none⟩) := by
+        if headOf cfg.choices false p = .bareLF ∨ p.length > cfg.limits.maxHeader then gaveUp
+        else ⟨[], none⟩) ∨
+    (∃ start fls ah sl fs kind, headOf cfg.choices false p = .complete start fls ah ∧
+      parseStatusLine start = some sl ∧ parseFieldsFold fls = some fs ∧
+      framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind ∧ overCountB kind = true ∧
+      responseOpen cfg method p = gaveUp) := by
   by_cases hc : ∃ start fls ah, headOf cfg.choices false p = .complete start fls ah
   · obtain ⟨start, fls, ah, hh⟩ := hc
     cases hs : parseStatusLine start with
@@ -274,24 +299,32 @@ theorem responseOpen_cases (cfg : DecoderConfig) (method p : Bytes) :
           exact Or.inr (Or.inl ⟨start, fls, ah, sl, fs, e, hh, hs, hf, hk,
             responseOpen_framingError cfg method p start fls ah sl fs e hh hs hf hk⟩)
         | ok kind =>
-          exact Or.inl ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk,
-            responseOpen_framed cfg method p start fls ah sl fs kind hh hs hf hk⟩
+          cases ho : overCountB kind with
+          | false =>
+            exact Or.inl ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, ho,
+              responseOpen_framed cfg method p start fls ah sl fs kind hh hs hf hk ho⟩
+          | true =>
+            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, ho,
+              responseOpen_overCount cfg method p start fls ah sl fs kind hh hs hf hk ho⟩)))
   · have hne : ∀ start fls ah, headOf cfg.choices false p ≠ .complete start fls ah :=
       fun start fls ah h => hc ⟨start, fls, ah, h⟩
-    exact Or.inr (Or.inr (Or.inr ⟨hne, responseOpen_unfinished cfg method p hne⟩))
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hne, responseOpen_unfinished cfg method p hne⟩)))
+
+theorem gaveUp_stop : gaveUp.stop = some .close := rfl
 
 theorem responseOpen_stop_append' (cfg : DecoderConfig) (method : Bytes) (p more : Bytes)
     (a : After) (h : (responseOpen cfg method p).stop = some a) (ha : a ≠ .close) :
     responseOpen cfg method (p ++ more) =
       ⟨(responseOpen cfg method p).events, some (afterAppend more a)⟩ := by
   rcases responseOpen_cases cfg method p with
-    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, hr⟩ | ⟨_, _, _, _, _, e, _, _, _, _, hr⟩ |
-    ⟨_, _, _, _, _, hr⟩ | ⟨_, hr⟩
+    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, ho, hr⟩ |
+    ⟨_, _, _, _, _, e, _, _, _, _, hr⟩ | ⟨_, _, _, _, _, hr⟩ | ⟨_, hr⟩ |
+    ⟨_, _, _, _, _, _, _, _, _, _, _, hr⟩
   · have hh' := headOf_complete_append cfg.choices false p more start fls ah hh
-    rw [responseOpen_framed cfg method (p ++ more) start fls (ah ++ more) sl fs kind hh' hs hf hk,
-      hr]
+    rw [responseOpen_framed cfg method (p ++ more) start fls (ah ++ more) sl fs kind hh' hs hf hk
+      ho, hr]
     rw [hr] at h
-    exact responseBody_stop_append cfg.choices sl fs _ kind ah more a h
+    exact responseBody_stop_append cfg sl fs _ kind ah more a h ha
   · rw [hr] at h
     simp only [Option.some.injEq] at h
     exact absurd h.symm ha
@@ -299,29 +332,34 @@ theorem responseOpen_stop_append' (cfg : DecoderConfig) (method : Bytes) (p more
     simp only [Option.some.injEq] at h
     exact absurd h.symm ha
   · rw [hr] at h
-    by_cases hl : p.length > cfg.limits.maxHeader
-    · simp only [hl, ↓reduceIte, Option.some.injEq] at h
+    by_cases hl : headOf cfg.choices false p = .bareLF ∨ p.length > cfg.limits.maxHeader
+    · simp only [hl, ↓reduceIte, gaveUp_stop, Option.some.injEq] at h
       exact absurd h.symm ha
     · simp [hl] at h
+  · rw [hr, gaveUp_stop] at h
+    simp only [Option.some.injEq] at h
+    exact absurd h.symm ha
 
 theorem responseOpen_grows' (cfg : DecoderConfig) (method : Bytes) (p more : Bytes)
     (h : (responseOpen cfg method p).stop = none) :
     EventsGrow (responseOpen cfg method p).events (responseOpen cfg method (p ++ more)).events := by
   rcases responseOpen_cases cfg method p with
-    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, hr⟩ | ⟨_, _, _, _, _, e, _, _, _, _, hr⟩ |
-    ⟨_, _, _, _, _, hr⟩ | ⟨_, hr⟩
+    ⟨start, fls, ah, sl, fs, kind, hh, hs, hf, hk, ho, hr⟩ |
+    ⟨_, _, _, _, _, e, _, _, _, _, hr⟩ | ⟨_, _, _, _, _, hr⟩ | ⟨_, hr⟩ |
+    ⟨_, _, _, _, _, _, _, _, _, _, _, hr⟩
   · have hh' := headOf_complete_append cfg.choices false p more start fls ah hh
-    rw [responseOpen_framed cfg method (p ++ more) start fls (ah ++ more) sl fs kind hh' hs hf hk,
-      hr]
+    rw [responseOpen_framed cfg method (p ++ more) start fls (ah ++ more) sl fs kind hh' hs hf hk
+      ho, hr]
     rw [hr] at h
-    exact responseBody_grows cfg.choices sl fs _ kind ah more h
+    exact responseBody_grows cfg sl fs _ kind ah more h
   · rw [hr] at h; simp at h
   · rw [hr] at h; simp at h
   · rw [hr] at h ⊢
-    by_cases hl : p.length > cfg.limits.maxHeader
-    · simp [hl] at h
+    by_cases hl : headOf cfg.choices false p = .bareLF ∨ p.length > cfg.limits.maxHeader
+    · simp [hl, gaveUp_stop] at h
     · simp only [hl, ↓reduceIte]
       exact ⟨_, by rw [List.nil_append]⟩
+  · rw [hr, gaveUp_stop] at h; simp at h
 
 end ClientFacts
 

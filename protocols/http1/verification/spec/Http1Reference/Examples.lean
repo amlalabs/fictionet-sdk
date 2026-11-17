@@ -116,6 +116,12 @@ def chunkedReq : String :=
 #guard (req "GET / HTTP/1.1\r\nHost : a\r\n\r\nGET / HTTP/1.1\r\n\r\n").events ==
   [.rejectedHead .wsBeforeColon (str "GET")]
 
+-- An LF with no CR before it can never become a head: refused at once (RFC 9112 2.2).
+#guard (req "GET / HTTP/1.1\r\nHost: a\n").events == [.rejectedHead .malformed (str "GET")]
+#guard (req "GET /\n").events == [.rejectedHead .malformed []]
+-- A CR alone at the end may still become CRLF: wait.
+#guard (req "GET / HTTP/1.1\r\nHost: a\r").stop == none
+
 /-! ## Responses -/
 
 def okHead (fs : List Field) (kind : BodyKind) : Event :=
@@ -153,6 +159,17 @@ def okHead (fs : List Field) (kind : BodyKind) : Event :=
 #guard (resp "GET" "HTTP/1.1 20 OK\r\n\r\n").events == [.rejectedResponse none]
 #guard (resp "GET" "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz").events.drop 1 ==
   [.brokenBody .badChunked]
+
+-- A client gives up (RFC 9112 9.5) on what it will not hold or count: an LF with no CR
+-- before it, a Content-Length or a chunk size of 2^64 or more.
+#guard (resp "GET" "HTTP/1.1 200 OK\n").events == [.rejectedResponse none]
+#guard (resp "GET" "HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551616\r\n\r\n").events ==
+  [.rejectedResponse none]
+#guard (resp "GET" "HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551615\r\n\r\n").stop == none
+#guard (resp "GET" "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n10000000000000000\r\n").events.drop 1 ==
+  [.content (str "abc")]
+#guard (resp "GET" "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n10000000000000000\r\n").stop ==
+  some .close
 
 /-! ## The encoder, read back by the decoder -/
 
