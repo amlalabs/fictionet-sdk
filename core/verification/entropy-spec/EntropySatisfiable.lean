@@ -347,7 +347,7 @@ noncomputable def Call.spec (G : Generator) (alg : PortAlgorithm) (src : ResetTo
   | .resetToken cid =>
     ⟨Bytes, fun e _ => EntropySpec.resetToken G src (keyAt G e.root.seed (resetPos alg)) cid,
       fun t r => match src with
-        | .random => { r with tokens := r.tokens ++ [(cid, t)] }
+        | .random => if cid.length = cidLength then { r with tokens := r.tokens ++ [(cid, t)] } else r
         | .keyed => r,
       fun _ st => st, fun _ h => h⟩
   | .resetFiller len => plain (EntropySpec.resetFiller G len)
@@ -457,7 +457,10 @@ theorem upd_stream (c : Call) (a : (Call.spec G alg src c).Out) (r : Row) :
       ((Call.spec G alg src c).upd a r).window = r.window := by
   cases c
   case select d => obtain ⟨p, st⟩ := a; cases p <;> exact ⟨rfl, rfl⟩
-  case resetToken cid => cases src <;> exact ⟨rfl, rfl⟩
+  case resetToken cid =>
+    cases src
+    · dsimp only [Call.spec]; split_ifs <;> exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
   all_goals exact ⟨rfl, rfl⟩
 
 theorem upd_port (c : Call) (hc : c.isSelect = false) (a : (Call.spec G alg src c).Out) (r : Row) :
@@ -467,7 +470,10 @@ theorem upd_port (c : Call) (hc : c.isSelect = false) (a : (Call.spec G alg src 
       (Call.spec G alg src c).ports a = id := by
   cases c
   case select d => exact absurd hc (by simp [Call.isSelect])
-  case resetToken cid => cases src <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  case resetToken cid =>
+    cases src
+    · dsimp only [Call.spec]; split_ifs <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl⟩
   all_goals exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem upd_issued (c : Call) (hc : c ≠ .issueConnectionId) (a : (Call.spec G alg src c).Out) (r : Row) :
@@ -475,7 +481,10 @@ theorem upd_issued (c : Call) (hc : c ≠ .issueConnectionId) (a : (Call.spec G 
   cases c
   case select d => obtain ⟨p, st⟩ := a; cases p <;> exact ⟨rfl, rfl⟩
   case issueConnectionId => exact absurd rfl hc
-  case resetToken cid => cases src <;> exact ⟨rfl, rfl⟩
+  case resetToken cid =>
+    cases src
+    · dsimp only [Call.spec]; split_ifs <;> exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
   all_goals exact ⟨rfl, rfl⟩
 
 theorem upd_contexts (c : Call) (hc : c ≠ .certificateRequestContext) (a : (Call.spec G alg src c).Out)
@@ -483,7 +492,10 @@ theorem upd_contexts (c : Call) (hc : c ≠ .certificateRequestContext) (a : (Ca
   cases c
   case select d => obtain ⟨p, st⟩ := a; cases p <;> rfl
   case certificateRequestContext => exact absurd rfl hc
-  case resetToken cid => cases src <;> rfl
+  case resetToken cid =>
+    cases src
+    · dsimp only [Call.spec]; split_ifs <;> rfl
+    · rfl
   all_goals rfl
 
 theorem record_mono (c : Call) (a : (Call.spec G alg src c).Out) (h : List Bytes) :
@@ -1451,12 +1463,178 @@ noncomputable def quic : QuicEndpointImplementation (engine G alg src) where
   pathChallengeData := rowStep (Call.spec G alg src .pathChallengeData)
   resetTokens := src
   resetToken e k cid := rowStep (Call.spec G alg src (.resetToken cid)) e k
+  suppliedResetToken e cid t := ∃ k r, e.rows k = some r ∧ (cid, t) ∈ r.tokens
   statelessReset := statelessReset G alg src
   revealed e := e.revealed
   resetFiller e k len := rowStep (Call.spec G alg src (.resetFiller len)) e k
   spinDenominator := spinDenominator
   spinDisabled := rowStep (Call.spec G alg src .spinDisabled)
   spinValue := rowStep (Call.spec G alg src .spinValue)
+
+theorem upd_tokens (c : Call) (hc : ∀ cid, c ≠ .resetToken cid)
+    (a : (Call.spec G alg src c).Out) (r : Row) :
+    ((Call.spec G alg src c).upd a r).tokens = r.tokens := by
+  cases c
+  case resetToken cid => exact absurd rfl (hc cid)
+  case select d => obtain ⟨p, st⟩ := a; cases p <;> rfl
+  all_goals rfl
+
+/-- Only configured-length IDs are retained, and each retained random
+token consumes sixteen bytes. Keyed token calls retain no record. -/
+theorem token_capacity {seed : Seed} {e : (engine G alg src).State}
+    (hr : (engine G alg src).Reachable seed e) :
+    ∀ k r, e.rows k = some r →
+      r.tokens.length * 16 ≤ r.stream.pos ∧
+      (∀ cid t, (cid, t) ∈ r.tokens → cid.length = cidLength) ∧
+      (src = .keyed → r.tokens = []) := by
+  induction hr with
+  | create => intro k r hk; cases hk
+  | @next e e' hr hn ih =>
+    cases hn with
+    | openRow j ho =>
+      obtain ⟨-, -, rfl⟩ := openRow_some G ho
+      intro k r hk
+      simp only [Function.update_apply] at hk
+      split_ifs at hk
+      · cases hk; exact ⟨Nat.zero_le _, (fun _ _ hm => by cases hm), fun _ => rfl⟩
+      · exact ih k r hk
+    | closeRow j hc =>
+      obtain ⟨-, -, rfl⟩ := closeRow_some hc
+      intro k r hk
+      simp only [Function.update_apply] at hk
+      split_ifs at hk
+      exact ih k r hk
+    | statelessReset cid t hs =>
+      obtain ⟨rfl, -⟩ := statelessReset_some G alg src hs
+      exact ih
+    | draw c j a hs =>
+      obtain ⟨r0, s', hj, hd, hb, rfl⟩ := rowStep_some hs
+      intro k r hk
+      rw [afterDraw_rows] at hk
+      split_ifs at hk with hkj
+      · cases hk
+        obtain ⟨budget, lengths, keyed⟩ := ih j r0 hj
+        rw [(upd_stream G alg src c a _).1]
+        have forward := (draw_forward G alg src c e j r0.stream a s' hd).2
+        by_cases hc : ∃ cid, c = .resetToken cid
+        · obtain ⟨cid, rfl⟩ := hc
+          cases src with
+          | keyed => exact ⟨budget.trans forward, lengths, keyed⟩
+          | random =>
+            change drawBytes G 16 r0.stream = some (a, s') at hd
+            have hstream : r0.stream.skip 16 = s' := congrArg Prod.snd (Option.some.inj hd)
+            rw [← hstream]
+            dsimp only [Call.spec]
+            split_ifs with hlen
+            · refine ⟨?_, ?_, fun h => by cases h⟩
+              · simp only [List.length_append, List.length_singleton, Stream.skip]
+                omega
+              · intro id t hm
+                rcases List.mem_append.1 hm with hm | hm
+                · exact lengths id t hm
+                · cases List.mem_singleton.1 hm; exact hlen
+            · exact ⟨budget.trans (by simp [Stream.skip]), lengths, fun h => by cases h⟩
+        · rw [upd_tokens G alg src c (by simpa using hc)]
+          exact ⟨budget.trans forward, lengths, keyed⟩
+      · exact ih k r hk
+
+/-- Every retained random token was returned for this ID by an earlier
+token call on the execution reaching the current state. -/
+theorem tokens_supplied {seed : Seed} {e : (engine G alg src).State}
+    (hr : (engine G alg src).Reachable seed e) :
+    ∀ k r, e.rows k = some r → ∀ cid t, (cid, t) ∈ r.tokens →
+      t.length = 16 ∧ ∃ before after j, (engine G alg src).Reachable seed before ∧
+        (quic G alg src).resetToken before j cid = some (t, after) ∧
+        Relation.ReflTransGen (Next G alg src) after e := by
+  induction hr with
+  | create => intro k r hk; cases hk
+  | @next e e' hr hn ih =>
+    have carry : ∀ k r cid t, e.rows k = some r → (cid, t) ∈ r.tokens →
+        t.length = 16 ∧ ∃ before after j, (engine G alg src).Reachable seed before ∧
+          (quic G alg src).resetToken before j cid = some (t, after) ∧
+          Relation.ReflTransGen (Next G alg src) after e' := by
+      intro k r cid t hk ht
+      obtain ⟨hl, before, after, j, hb, hd, hp⟩ := ih k r hk cid t ht
+      exact ⟨hl, before, after, j, hb, hd, hp.tail hn⟩
+    cases hn with
+    | openRow j ho =>
+      obtain ⟨-, -, rfl⟩ := openRow_some G ho
+      intro k r hk cid t ht
+      simp only [Function.update_apply] at hk
+      split_ifs at hk
+      · cases hk; cases ht
+      · exact carry k r cid t hk ht
+    | closeRow j hc =>
+      obtain ⟨-, -, rfl⟩ := closeRow_some hc
+      intro k r hk cid t ht
+      simp only [Function.update_apply] at hk
+      split_ifs at hk
+      exact carry k r cid t hk ht
+    | statelessReset cid t hs =>
+      obtain ⟨rfl, -⟩ := statelessReset_some G alg src hs
+      exact fun k r hk cid t ht => carry k r cid t hk ht
+    | draw c j a hs =>
+      obtain ⟨r0, s', hj, hd, hb, rfl⟩ := rowStep_some hs
+      intro k r hk cid t ht
+      rw [afterDraw_rows] at hk
+      split_ifs at hk with hkj
+      · cases hk
+        subst k
+        have old : (cid, t) ∈ r0.tokens → _ := carry j r0 cid t hj
+        cases c with
+        | resetToken id =>
+          cases src with
+          | keyed => exact old ht
+          | random =>
+            dsimp only [Call.spec] at ht
+            split_ifs at ht with hlen
+            case neg => exact old ht
+            rcases List.mem_append.1 ht with ht | ht
+            · exact old ht
+            · have he := List.mem_singleton.1 ht
+              cases he
+              exact ⟨resetToken_length G .random (keyAt G e.root.seed (resetPos alg)) cid _ _ _ hd,
+                e, _, j, hr, hs, .refl⟩
+        | select d => obtain ⟨p, st⟩ := a; cases p <;> exact old ht
+        | _ => exact old ht
+      · exact carry k r cid t hk ht
+
+/-- Bounds the actual retained pairs, including their ID and token bytes.
+The token-call interface still returns tokens for arbitrary input IDs;
+only the configured ID length is retained for subsequent reset delivery. -/
+theorem token_storage_bounded (hfit : rootStart alg ≤ keystreamLength) {seed : Seed}
+    {e : (engine G alg src).State} (hr : (engine G alg src).Reachable seed e)
+    {k : Nat} {r : Row} (hk : e.rows k = some r) :
+    r.tokens.length ≤ keystreamLength / 16 ∧
+      (r.tokens.map (fun p => p.1.length + p.2.length)).sum ≤
+        keystreamLength / 16 * (cidLength + 16) ∧
+      (src = .keyed → r.tokens = []) := by
+  obtain ⟨budget, lengths, keyed⟩ := token_capacity G alg src hr k r hk
+  have hb := (reachable_inv G alg src hfit hr).row_bounded k r hk
+  have count : r.tokens.length ≤ keystreamLength / 16 := by omega
+  have size : ∀ xs : List (Bytes × Bytes),
+      (∀ p ∈ xs, p.1.length + p.2.length = cidLength + 16) →
+      (xs.map (fun p => p.1.length + p.2.length)).sum = xs.length * (cidLength + 16) := by
+    intro xs
+    induction xs with
+    | nil => intro _; rfl
+    | cons p xs ih =>
+      intro hp
+      rw [List.map_cons, List.sum_cons, hp p (by simp),
+        ih (fun q hq => hp q (by simp [hq])), List.length_cons, Nat.succ_mul, Nat.add_comm]
+  refine ⟨count, ?_, keyed⟩
+  rw [size r.tokens (by
+    intro p hp
+    rw [lengths p.1 p.2 hp, (tokens_supplied G alg src hr k r hk p.1 p.2 hp).1])]
+  exact Nat.mul_le_mul_right _ count
+
+/-- Repeated reset requests cannot grow the endpoint record past its
+limit, including requests for a CID already in the record. -/
+theorem reset_refused_at_capacity (e : State) (cid : Bytes)
+    (hfull : cidCapacity ≤ (e.history ++ e.revealed).length) :
+    statelessReset G alg src e cid = none := by
+  unfold statelessReset
+  rw [ite_eq_right (by omega)]
 
 theorem quic_obligations (hfit : rootStart alg ≤ keystreamLength) :
     QuicEndpointObligations G (engine G alg src) (quic G alg src) where
@@ -1515,8 +1693,30 @@ theorem quic_obligations (hfit : rootStart alg ≤ keystreamLength) :
       EntropySpec.resetToken G src (keyAt G e.root.seed (resetPos alg)) cid
     rw [(reachable_inv G alg src hfit h).root_seed]
   statelessReset_spec _ e cid t e' h hs := by
+    have rand : src = .random → (quic G alg src).suppliedResetToken e cid t := by
+      intro hsrc
+      subst src
+      change statelessReset G alg .random e cid = some (t, e') at hs
+      unfold statelessReset at hs
+      split_ifs at hs with hc hx
+      simp only [Option.some.injEq, Prod.mk.injEq] at hs
+      rw [← hs.1]
+      exact Classical.choose_spec hx
+    have length : t.length = 16 := by
+      cases src with
+      | random =>
+        obtain ⟨k, r, hk, hm⟩ := rand rfl
+        exact (tokens_supplied G alg .random h k r hk cid t hm).1
+      | keyed =>
+        have ht := (statelessReset_some G alg .keyed hs).2.1 rfl
+        rw [ht]
+        simp [List.length_take, Seed.length_eq]
     obtain ⟨rfl, ht, -⟩ := statelessReset_some G alg src hs
-    refine ⟨Next.statelessReset cid t hs, List.mem_append_right _ (List.mem_singleton_self _), fun hk => ?_⟩
+    refine ⟨Next.statelessReset cid t hs, List.mem_append_right _ (List.mem_singleton_self _),
+      length, ?_, fun hk => ?_⟩
+    · intro hsrc
+      obtain ⟨k, r, hk, hm⟩ := rand hsrc
+      exact ⟨⟨k, r, hk, hm⟩, (tokens_supplied G alg src h k r hk cid t hm).2⟩
     refine ⟨resetPos alg, rfl, ?_⟩
     rw [ht hk, (reachable_inv G alg src hfit h).root_seed]
   revealed_grows _ _ _ _ hn := next_revealed G alg src hn
@@ -1633,6 +1833,11 @@ theorem satisfiable (G : Generator) (config : PortConfig) (alg : PortAlgorithm)
       (∀ seed e, (engine G alg src).Reachable seed e →
         (e.history ++ e.revealed).length ≤ cidCapacity ∧
           ((e.history ++ e.revealed).map List.length).sum ≤ cidCapacity * cidLength) ∧
+      (∀ seed e k r, (engine G alg src).Reachable seed e → e.rows k = some r →
+        r.tokens.length ≤ keystreamLength / 16 ∧
+        (r.tokens.map (fun p => p.1.length + p.2.length)).sum ≤
+          keystreamLength / 16 * (cidLength + 16) ∧
+        (src = .keyed → r.tokens = [])) ∧
       (∀ e e' k, closeRow e k = some e' →
         e'.rows k = none ∧ ∀ j, j ≠ k → e'.rows j = e.rows j) := by
   have hfit : rootStart alg ≤ keystreamLength :=
@@ -1643,6 +1848,7 @@ theorem satisfiable (G : Generator) (config : PortConfig) (alg : PortAlgorithm)
     quic_server_obligations G alg src hfit, tls_client_obligations G alg src hfit,
     tls_server_obligations G alg src hfit,
     fun _ _ hr => record_capacity G alg src hfit hr,
+    fun _ _ _ _ hr hk => token_storage_bounded G alg src hfit hr hk,
     fun _ _ _ hc => close_removes_row hc⟩
 
 /-- RFC 6056 3.3 and 5: the same engine meets `PortObligations` with every
@@ -1845,13 +2051,13 @@ theorem run_statelessReset_random (cid : Bytes) (hlen : cid.length = cidLength) 
     intro k r hk
     simp only [e1, afterDraw, Function.update_apply] at hk
     split_ifs at hk with h0
-    · cases hk; rfl
+    · cases hk; simp [Call.spec, hlen, row0]
     · simp [opened, h0] at hk
   have hex : ∃ t k r, e1.rows k = some r ∧ (cid, t) ∈ r.tokens :=
     ⟨(fill G s 16).1, 0,
       (Call.spec G alg .random (.resetToken cid)).upd (fill G s 16).1 { row0 G alg seed with stream := s.skip 16 },
       by simp [e1, afterDraw],
-      by simp [Call.spec, row0]⟩
+      by simp [Call.spec, hlen, row0]⟩
   have hchoose : Classical.choose hex = (fill G s 16).1 := by
     obtain ⟨k, r, hk, hm⟩ := Classical.choose_spec hex
     rw [hrows k r hk] at hm
@@ -2287,6 +2493,86 @@ theorem run_reset_delivery (src : ResetTokenSource) :
       .next hr (Next.draw (.resetToken cid) 0 _ hd)
     exact ⟨before, after, cid, _, hb, hs, .next hb (Next.statelessReset cid _ hs), hlen, hm⟩
 
+/-- Replace only the sent bytes, preserving the successful operation's
+successor state. This is the old contract's output-substitution hole. -/
+noncomputable def replaceResetOutput {E : Engine} (i : QuicEndpointImplementation E)
+    (bad : Bytes) : QuicEndpointImplementation E :=
+  { i with statelessReset := fun e cid => (i.statelessReset e cid).map fun p => (bad, p.2) }
+
+/-- The former field, retained verbatim to exhibit its counterexample. -/
+def OldResetObligation (G : Generator) (E : Engine) (i : QuicEndpointImplementation E) : Prop :=
+  ∀ seed e cid t e', E.Reachable seed e → i.statelessReset e cid = some (t, e') →
+    E.Next e e' ∧ cid ∈ i.revealed e' ∧
+      (i.resetTokens = .keyed → ∃ q, E.window e (.secret .resetKey) = some q ∧
+        t = (prf G (keyAt G seed q) cid).bytes.take 16)
+
+/-- Every replacement, including empty or wrong sixteen-byte output,
+satisfies the former random-mode reset field on all reachable inputs. -/
+theorem old_random_reset_accepts_any_output (bad : Bytes) :
+    OldResetObligation counting (engine counting .simple .random)
+      (replaceResetOutput (quic counting .simple .random) bad) := by
+  intro seed e cid t e' hr hs
+  obtain ⟨⟨original, after⟩, hd, heq⟩ := Option.map_eq_some_iff.1 hs
+  cases heq
+  have h := (quic_obligations counting .simple .random (by decide)).statelessReset_spec
+    seed e cid original after hr hd
+  exact ⟨h.1, h.2.1, fun hkey => by cases hkey⟩
+
+/-- On the concrete random-token run, replacing the sent token by any
+different bytes fails the fixed spec, even if the length remains sixteen. -/
+theorem random_reset_rejects_substitution (bad : Bytes)
+    (hne : bad ≠ (List.range 16).map byte) :
+    ¬ QuicEndpointObligations counting (engine counting .simple .random)
+      (replaceResetOutput (quic counting .simple .random) bad) := by
+  intro obligations
+  let cid := counting.window Examples.zeroSeed 0 cidLength
+  have hlen : cid.length = cidLength := Generator.length_window _ _ _ _
+  obtain ⟨before, after, hd, hs, -⟩ :=
+    run_statelessReset_random counting .simple Examples.zeroSeed cid hlen
+  let t := (fill counting (row0 counting .simple Examples.zeroSeed).stream 16).1
+  have ht : t = (List.range 16).map byte := by
+    simp [t, fill, row0, Stream.new, counting_window]
+  have hr := (run_open counting .simple .random Examples.zeroSeed (by decide)).2
+  have hb : (engine counting .simple .random).Reachable Examples.zeroSeed before :=
+    .next hr (Next.draw (.resetToken cid) 0 _ hd)
+  have hbad : (replaceResetOutput (quic counting .simple .random) bad).statelessReset
+      before cid = some (bad, after) := by
+    change ((quic counting .simple .random).statelessReset before cid).map _ = _
+    rw [hs]; rfl
+  have supplied := (obligations.statelessReset_spec _ _ _ _ _ hb hbad).2.2.2.1 rfl
+  obtain ⟨k, r, hk, hm⟩ := supplied.1
+  dsimp only [replaceResetOutput, quic] at hk hm hd
+  obtain ⟨r0, s', hrow, -, -, he⟩ := rowStep_some hd
+  rw [opened_row] at hrow
+  cases hrow
+  simp only [he, afterDraw, Function.update_apply] at hk
+  split_ifs at hk with hzero
+  · cases hk
+    have heq : bad = t := by simpa [Call.spec, hlen, row0, t] using hm
+    exact hne (heq.trans ht)
+  · simp [opened, hzero] at hk
+
+/-- Both bad outputs passed the old field; both are rejected now. The
+second has the correct length, so identity is checked independently. -/
+theorem random_reset_bad_outputs :
+    OldResetObligation counting (engine counting .simple .random)
+      (replaceResetOutput (quic counting .simple .random) []) ∧
+    OldResetObligation counting (engine counting .simple .random)
+      (replaceResetOutput (quic counting .simple .random) (List.replicate 16 (byte 0))) ∧
+    ¬ QuicEndpointObligations counting (engine counting .simple .random)
+      (replaceResetOutput (quic counting .simple .random) []) ∧
+    ¬ QuicEndpointObligations counting (engine counting .simple .random)
+      (replaceResetOutput (quic counting .simple .random) (List.replicate 16 (byte 0))) := by
+  exact ⟨old_random_reset_accepts_any_output _, old_random_reset_accepts_any_output _,
+    random_reset_rejects_substitution _ (by decide), random_reset_rejects_substitution _ (by decide)⟩
+
+#print axioms token_capacity
+#print axioms token_storage_bounded
+#print axioms reset_refused_at_capacity
+#print axioms tokens_supplied
+#print axioms old_random_reset_accepts_any_output
+#print axioms random_reset_rejects_substitution
+#print axioms random_reset_bad_outputs
 #print axioms unbounded_before
 #print axioms counting_space
 #print axioms unbounded_before_counting
