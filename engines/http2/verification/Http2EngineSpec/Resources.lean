@@ -149,7 +149,7 @@ theorem step_receive_bound (o : Options) (s : State) (i : Input)
   · simp only [advance, accepted, ↓reduceIte]
     apply (sweep_receive _).trans
     have fit : fits s (proposed o s i) = true := by
-      simpa only [admitted, localCall, Bool.not_true, Bool.false_or] using accepted
+      exact admitted_fits o s i localCall accepted
     have resources := fits_resources s _ fit
     simp only [resourceFits, Bool.and_eq_true, decide_eq_true_eq] at resources
     exact resources.2
@@ -294,7 +294,7 @@ theorem accepted_payload_bound (o : Options) (s : State) (i : Input)
     (localCall : i.localSubmission = true) (accepted : admitted o s i = true) :
     queuedBytes (advance o s i) ≤ s.outputByteLimit := by
   have fit : fits s (proposed o s i) = true := by
-    simpa only [admitted, localCall, Bool.not_true, Bool.false_or] using accepted
+    exact admitted_fits o s i localCall accepted
   have resource := fits_resources s _ fit
   simp only [resourceFits, Bool.and_eq_true, decide_eq_true_eq] at resource
   simpa only [advance, accepted, ↓reduceIte, sweep_queued] using resource.1
@@ -548,7 +548,7 @@ theorem step_payload_bound (o : Options) (s : State) (i : Input)
   · simp only [advance, accepted, ↓reduceIte]
     apply payload_sweep
     have fit : fits s (proposed o s i) = true := by
-      simpa only [admitted, localCall, Bool.not_true, Bool.false_or] using accepted
+      exact admitted_fits o s i localCall accepted
     exact payload_of_fits s _ fit (proposed_limits o s i).2
       (Memory.proposed_streamLimit o s i)
   by_cases peer : i.peerDriven = true

@@ -56,7 +56,7 @@ theorem accepted_bounded (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
     outputWork (advance options s input) ≤ s.outputLimit := by
   have fit : fits s (proposed options s input) = true := by
-    simpa only [admitted, isLocal, Bool.not_true, Bool.false_or] using accepted
+    exact admitted_fits options s input isLocal accepted
   simp only [advance, accepted, ↓reduceIte]
   have fit := fits_descriptors s (proposed options s input) fit
   simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at fit

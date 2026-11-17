@@ -3,6 +3,7 @@ import Http2ProtoSpec
 import HpackProtoSpec
 import HuffmanProtoSpec
 import PrefixIntProtoSpec
+import HttpSemantics
 import Http2EngineSpec.Framing
 import Http2EngineSpec.Hpack
 
@@ -453,6 +454,9 @@ inductive Phase where
 structure Stream where
   state : State := .idle
   sendWindow : Int := InitialWindow
+  /-- RFC 9113 section 6.9.2: once a SETTINGS delta makes the window
+      negative, only a WINDOW_UPDATE leaving it positive releases DATA. -/
+  sendAwaitsPositive : Bool := false
   recvWindow : Int := InitialWindow
   owed : Nat := 0
   sendPhase : Phase := .initial
@@ -591,6 +595,14 @@ def DataAllowed (stream connection : Int) (bytes padding : Nat) (last : Bool) : 
   let size := bytes + padding
   (size == 0 && last) ||
     (0 ≤ stream && 0 ≤ connection && (size : Int) ≤ stream && (size : Int) ≤ connection)
+
+/-- RFC 9113 sections 6.9.1 and 6.9.2: a held-back positive window is
+    still blocked until WINDOW_UPDATE. The empty END_STREAM exception
+    applies when no stream-window space is available. -/
+def SendDataAllowed (s : Stream) (connection : Int) (bytes padding : Nat) (last : Bool) : Bool :=
+  DataAllowed s.sendWindow connection bytes padding last &&
+    (!s.sendAwaitsPositive ||
+      (bytes + padding == 0 && last && decide (s.sendWindow ≤ 0)))
 
 /- RFC 9113 sections 6.1 and 6.9.1. Frame headers consume no flow credit. -/
 def ReceiveDebit (before after : Int) (bytes padding : Nat) : Prop :=
@@ -821,6 +833,7 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
   | .data bytes padding last =>
     let cw := if d == .send then c.sendWindow else c.recvWindow
     let sw := if d == .send then s.sendWindow else ReceiveWindow c s
+    if d == .send && !SendDataAllowed s cw bytes padding last then return some .blocked
     if RfcState s.state != .closed && !DataAllowed sw cw bytes padding last then
       return some (Scope d false .flowControlError)
     -- RFC 9113 section 8.1.1: content past the declared content-length, or
@@ -963,7 +976,10 @@ def SettingsWindow (c : Connection) (new : Nat) : Connection :=
   { c with peerSettings := { c.peerSettings with initialWindowSize := new }, streams := fun id =>
       let s := c.streams id
       if SendMaintained s.state then
-        { s with sendWindow := s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize }
+        { s with
+          sendWindow := s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize
+          sendAwaitsPositive := s.sendAwaitsPositive ||
+            decide (s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize < 0) }
       else s }
 
 /- RFC 9113 section 6.9.2. Overflow of any maintained window is a
@@ -1146,11 +1162,16 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | .data bytes padding _ =>
       if d == .send then { s' with
         sendWindow := s'.sendWindow - (bytes + padding : Nat)
+        sendAwaitsPositive := s'.sendAwaitsPositive ||
+          decide (s'.sendWindow - (bytes + padding : Nat) < 0)
         sentContent := s'.sentContent + bytes }
       else { s' with recvWindow := s'.recvWindow - (bytes + padding : Nat),
                      received := s'.received + bytes, owed := s'.owed + padding }
     | .windowUpdate more =>
-      if d == .receive then { s' with sendWindow := s'.sendWindow + more }
+      if d == .receive then { s' with
+        sendWindow := s'.sendWindow + more
+        sendAwaitsPositive := decide (s'.sendWindow + more < 0) ||
+          (s'.sendAwaitsPositive && !decide (0 < s'.sendWindow + more)) }
       else { s' with recvWindow := s'.recvWindow + more, owed := s'.owed - more }
     | _ => s'
   let events := match m with
@@ -3649,44 +3670,40 @@ def schemeValid (scheme : Bytes) : Bool :=
   scheme.head?.any letter && scheme.all (fun b => letter b ||
     (48 ≤ b.toNat && b.toNat ≤ 57) || (ascii "+-.").contains b)
 
-/-- RFC 9113 sections 8.2.2 and 8.3: local field validation is explicit;
-    request method, status, phase and declared length then drive the kernel. -/
-def classify (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
-    (fs : List Field) : Fields := Id.run do
-  if !fs.all fieldValid || !ordered false [] fs then return .malformed
-  if fs.any (fun f => ["connection", "proxy-connection", "keep-alive", "transfer-encoding", "upgrade"].any
-      (fun «name» => f.name == ascii «name»)) then return .malformed
+/-- The shared HTTP semantics see the same decoded HPACK octets. -/
+def semanticField (f : Field) : HttpSemantics.Field :=
+  ⟨f.name.map (fun b => ⟨b.toBitVec⟩), f.value.map (fun b => ⟨b.toBitVec⟩)⟩
+
+/-- The section determined by the stream phase and request direction. -/
+def sectionSite (c : Connection) (sending : Bool) (id : Nat) (promise : Bool) :
+    HttpSemantics.Section :=
   let s := Lookup c id
   let phase := if sending then s.sendPhase else s.recvPhase
-  if !promise && phase != .initial then
-    if fs.any pseudo || !(values fs "te").isEmpty then return .malformed
-    return .trailers false
-  let request := promise || (if sending then c.role == .client else c.role == .server)
-  if fs.any (fun f => pseudo f && !(if request then
-      [":method", ":scheme", ":authority", ":path"] else [":status"]).any
-      (fun «name» => f.name == ascii «name»)) then return .malformed
-  if !(values fs "te").all (fun v => request && v == ascii "trailers") then return .malformed
+  if !promise && phase != .initial then .trailers
+  else if promise || (if sending then c.role == .client else c.role == .server) then .request
+  else .response
+
+/-- RFC 9113 sections 8.2.2 and 8.3: use the shared HTTP field-section
+    grammar. It includes case-insensitive TE lists and the complete URI path
+    grammar, including empty paths for schemes other than HTTP and HTTPS.
+    The engine additionally checks the recommended full field grammar and
+    the HTTP/2 authority/Host agreement before classifying kernel metadata. -/
+def classify (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
+    (fs : List Field) : Fields := Id.run do
+  if !fs.all fieldValid then return .malformed
+  let site := sectionSite c sending id promise
+  if !HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ => false)
+      (fs.map semanticField) then return .malformed
+  if site == .trailers then return .trailers false
   let some length := contentLength fs | return .malformed
-  if request then
+  if site == .request then
     let some method := one fs ":method" | return .malformed
-    if method.isEmpty || !method.all tokenByte then return .malformed
     let connect := method == ascii "CONNECT"
-    if connect then
-      let some authority := one fs ":authority" | return .malformed
-      if !connectAuthorityValid authority || !(values fs ":scheme").isEmpty || !(values fs ":path").isEmpty then
-        return .malformed
-    else
+    if !connect then
       let some scheme := one fs ":scheme" | return .malformed
-      let some path := one fs ":path" | return .malformed
-      if !schemeValid scheme then return .malformed
-      if lower scheme == ascii "http" || lower scheme == ascii "https" then
-        if path.isEmpty || (path == ascii "*" && method != ascii "OPTIONS") ||
-            (one fs ":authority").any (fun a => a.contains 64) then return .malformed
       if (one fs ":authority").any (fun authority =>
           (values fs "host").any (fun host => originKey scheme authority != originKey scheme host)) then
         return .malformed
-      if (path == ascii "*" && method != ascii "OPTIONS") ||
-          (path != ascii "*" && path.head? != some 47) || path.contains 35 then return .malformed
     return .request (method == ascii "HEAD") connect length
   else
     let some status := one fs ":status" | return .malformed
@@ -4459,12 +4476,38 @@ noncomputable def proposed (options : Options) (s : State) (input : Input) : Sta
     if s.engine.failure.isNone && !s.engine.transportClosed then overflowed s else s
   else candidate
 
-/-- RFC 9113 section 10.5: reserve the complete effects of a local call
+/-- RFC 9113 sections 5.1.2, 5.2 and 6.9.1: a frame submission transfers
+    ownership only when the engine can commit its transmission. In particular,
+    exhausting a send window is backpressure, not a successful call that
+    discards its content. Inspect the new batch alone, so a previously queued
+    frame cannot make a blocked submission look ready. -/
+noncomputable def localReady (options : Options) (s : State) (input : Input) : Bool :=
+  match input with
+  | .sendHeaders .. | .sendData .. | .pushPromise .. | .priority ..
+  | .windowUpdate .. | .reset .. | .ping .. | .extension .. | .settings .. =>
+    !(baseAdvance options.receiver { s with wire := [], events := [], processFields := [] }
+      input).wire.isEmpty
+  | _ => true
+
+/-- RFC 9113 sections 5.2 and 10.5: reserve the complete effects of a local call
     before accepting it. The former interface accepted calls regardless of
     pending output, so empty extension frames alone exceeded every bound.
-    The result is a busy refusal with input ownership unchanged. -/
+    Flow, stream and frame constraints also return busy when a frame cannot
+    be queued. The refusal leaves input ownership unchanged. -/
 noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
-  !input.localSubmission || fits s (proposed options s input)
+  !input.localSubmission || (localReady options s input && fits s (proposed options s input))
+
+theorem admitted_fits (options : Options) (s : State) (input : Input)
+    (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
+    fits s (proposed options s input) = true := by
+  simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
+  exact accepted.2
+
+theorem admitted_ready (options : Options) (s : State) (input : Input)
+    (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
+    localReady options s input = true := by
+  simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
+  exact accepted.1
 
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
     All admitted calls retain the protocol transition and all its effects,
@@ -4545,7 +4588,7 @@ theorem goaway_blocks_informational_push_open :
       streams := fun _ => { state := .reservedLocal } }
       true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
     decide +kernel
-  simp only [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
+  simp only [advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
@@ -4665,7 +4708,7 @@ example :
   refine ⟨advance {} readyClient simpleSend, ⟨{}, rfl⟩, ?_⟩
   have classified : classify readyClient.engine true 1 false simpleRequest =
       .request false false none := by cbv
-  simp only [simpleSend, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
+  simp only [simpleSend, advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
   decide +kernel
 
 /-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/
@@ -5956,6 +5999,16 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
     e.decoder (e.step s input).2 =
       (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.decoderAfter
         (e.decoder s)
+  /- RFC 7541 sections 3.2 and 4: a receive may run the HPACK instructions
+     in its field block, or retain the old context when it is not decoded.
+     This applies to direct typed inputs too. The former obligations left
+     decoder state unconstrained whenever step was called without read. -/
+  decoderReceive : ∀ cfg s f decoded, e.Reachable cfg s →
+    ∃ ctx, (ctx = e.decoder s ∨ ∃ fields,
+      Hpack.Decodes cfg.hpack false (e.decoder s) (Layers.blockBytes (e.view s) f) fields ctx) ∧
+      e.decoder (e.step s (.receive f decoded)).2 =
+        (newNotices (e.view s) (e.view (e.step s (.receive f decoded)).2)
+          (.receive f decoded)).foldl Layers.decoderAfter ctx
   poll : ∀ cfg s, e.Reachable cfg s →
     Pending (e.view s) (e.encoder s) (e.poll s) (e.encoder (e.step s .drainWire).2)
   encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
