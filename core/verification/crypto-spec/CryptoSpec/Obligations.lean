@@ -170,7 +170,7 @@ every hash state that computes a valid hash with a block of at most
 `blockMax` octets, on every input that fits in a slice (`sliceMax`). -/
 structure Constructions.Obligations (c : Constructions) : Prop where
   /-- RFC 8446 section 7 and section 4.4.4: the entire schedule. -/
-  tls13_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
+  tls13_obligations : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
     H.blockLen ≤ blockMax → I.Computes H → (c.tls13 I).Obligations H
   /-- RFC 2104 2: HMAC. -/
   hmac_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → H.blockLen ≤ blockMax →
@@ -236,16 +236,16 @@ structure CryptoImpl extends Constructions where
   ed25519Cofactored : Bool
   /-- ML-KEM-768 (FIPS 203), the KEM of X25519MLKEM768, with its randomness
   as inputs. -/
-  mlkem768 : Kem
+  mlKem768 : Kem
   /-- FIPS 203 Appendix B: the implementation's bound on SampleNTT's loop,
   `none` for no bound. -/
-  mlkemLimit : MlKem.Limit
+  mlKemLimit : MlKem.Limit
   /-- Hybrid draft section 4.1: decapsulation key and client share. -/
-  hybridOffer : (d z x : Bytes) → Option (Bytes × Bytes)
+  x25519MlKem768Offer : (d z x : Bytes) → Option (Bytes × Bytes)
   /-- Hybrid draft sections 4.2 and 4.3: server share and shared secret. -/
-  hybridServer : (share m y : Bytes) → Option (Bytes × Bytes)
+  x25519MlKem768Answer : (share m y : Bytes) → Option (Bytes × Bytes)
   /-- Hybrid draft sections 4.2 and 4.3: client's shared secret. -/
-  hybridClient : (dk x share : Bytes) → Option Bytes
+  x25519MlKem768Finish : (dk x share : Bytes) → Option Bytes
 
 /-- The obligations. Each field cites the rule it discharges; the
 constructions' are `Constructions.Obligations`. -/
@@ -324,32 +324,32 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop
   ecdsa_matches : ∀ curve h, (c.ecdsa curve h).Matches (CryptoSpec.ecdsa curve.curve h)
   /-- FIPS 203 Appendix B: a bound on SampleNTT's loop, if there is one, is
   at least 280 iterations. -/
-  mlkemLimit_ok : c.mlkemLimit.Ok
+  mlKemLimit_ok : c.mlKemLimit.Ok
   /-- FIPS 203 Algorithm 19 (KeyGen, with Algorithm 16) for 32-octet d and
   z: the keys of ML-KEM-768, `none` only past the SampleNTT bound. -/
-  mlkem768_keyGen_eq : ∀ d z, d.length = 32 → z.length = 32 →
-    c.mlkem768.keyGen d z = MlKem.keyGen MlKem.mlkem768 c.mlkemLimit d z
+  mlKem768_keyGen_eq : ∀ d z, d.length = 32 → z.length = 32 →
+    c.mlKem768.keyGen d z = MlKem.keyGen MlKem.mlKem768 c.mlKemLimit d z
   /-- FIPS 203 Algorithm 20 (Encaps, with Algorithm 17) for 32-octet m, with
   the 7.2 encapsulation key check: a key that fails it is refused. -/
-  mlkem768_encaps_eq : ∀ ek m, ek.length ≤ sliceMax → m.length = 32 →
-    c.mlkem768.encaps ek m = MlKem.encaps MlKem.mlkem768 c.mlkemLimit ek m
+  mlKem768_encaps_eq : ∀ ek m, ek.length ≤ sliceMax → m.length = 32 →
+    c.mlKem768.encaps ek m = MlKem.encaps MlKem.mlKem768 c.mlKemLimit ek m
   /-- FIPS 203 Algorithm 21 (Decaps, with Algorithm 18 and implicit
   rejection), with the 7.3 input checks: inputs that fail them are
   refused. -/
-  mlkem768_decaps_eq : ∀ dk ct, dk.length ≤ sliceMax → ct.length ≤ sliceMax →
-    c.mlkem768.decaps dk ct = MlKem.decaps MlKem.mlkem768 c.mlkemLimit dk ct
+  mlKem768_decaps_eq : ∀ dk ct, dk.length ≤ sliceMax → ct.length ≤ sliceMax →
+    c.mlKem768.decaps dk ct = MlKem.decaps MlKem.mlKem768 c.mlKemLimit dk ct
   /-- Hybrid draft section 4.1: client key generation and share ordering. -/
-  hybridOffer_eq : ∀ d z x, d.length = 32 → z.length = 32 → x.length = 32 →
-    c.hybridOffer d z x = X25519MlKem768.offer (MlKem.kem MlKem.mlkem768 c.mlkemLimit) d z x
+  x25519MlKem768Offer_eq : ∀ d z x, d.length = 32 → z.length = 32 → x.length = 32 →
+    c.x25519MlKem768Offer d z x = X25519MlKem768.offer (MlKem.kem MlKem.mlKem768 c.mlKemLimit) d z x
   /-- Hybrid draft sections 4.2 and 4.3: exact share lengths, checked
   encapsulation key, X25519 validation and secret concatenation. -/
-  hybridServer_eq : ∀ share m y, share.length ≤ sliceMax → m.length = 32 → y.length = 32 →
-    c.hybridServer share m y =
-      X25519MlKem768.server (MlKem.kem MlKem.mlkem768 c.mlkemLimit) share m y
+  x25519MlKem768Answer_eq : ∀ share m y, share.length ≤ sliceMax → m.length = 32 → y.length = 32 →
+    c.x25519MlKem768Answer share m y =
+      X25519MlKem768.answer (MlKem.kem MlKem.mlKem768 c.mlKemLimit) share m y
   /-- Hybrid draft sections 4.2 and 4.3: exact share lengths,
   decapsulation checks, X25519 validation and secret concatenation. -/
-  hybridClient_eq : ∀ dk x share, dk.length ≤ sliceMax → x.length = 32 →
-    share.length ≤ sliceMax → c.hybridClient dk x share =
-      X25519MlKem768.client (MlKem.kem MlKem.mlkem768 c.mlkemLimit) dk x share
+  x25519MlKem768Finish_eq : ∀ dk x share, dk.length ≤ sliceMax → x.length = 32 →
+    share.length ≤ sliceMax → c.x25519MlKem768Finish dk x share =
+      X25519MlKem768.finish (MlKem.kem MlKem.mlKem768 c.mlKemLimit) dk x share
 
 end CryptoSpec
