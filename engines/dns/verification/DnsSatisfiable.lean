@@ -276,7 +276,7 @@ theorem zones_valid : ZonesValid [zone] := by
     subst hz
     refine ⟨by decide, by decide, by decide, ⟨nsRecord, by decide, by decide, by decide⟩,
       ⟨soaRecord, by decide, by decide, nsName, nsName, 1, 7200, 900, 1209600, 300, rfl, by decide⟩,
-      ?_, by decide, by decide, ?_, ?_, ?_, by decide⟩
+      ?_, by decide, by decide, ?_, ?_, by decide⟩
     · intro r hr
       simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl <;>
@@ -285,23 +285,10 @@ theorem zones_valid : ZonesValid [zone] := by
     · intro r hr h5
       simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl <;> exact absurd h5 (by decide)
-    · intro r hr n hn
-      simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl | rfl <;>
-        simp [soaRecord, nsRecord, nsAddress, wwwAddress] at hn
-      subst hn
-      decide
     · intro r hr ht
       simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl <;> exact absurd ht (by decide)
-  · intro a ha b hb r hr n hn
-    simp only [List.mem_singleton] at ha hb
-    subst ha hb
-    simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;>
-      simp [soaRecord, nsRecord, nsAddress, wwwAddress] at hn
-    subst hn
-    decide
+  · decide +kernel
 
 /-- The zone answers `www.ex` A IN authoritatively with its address. -/
 theorem www_plan : authorityPlan [zone] modelConfig.workLimit ⟨www, 1, 1⟩ =

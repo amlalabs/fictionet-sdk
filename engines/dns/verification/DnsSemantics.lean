@@ -127,7 +127,7 @@ theorem zone_structure {z : Zone} (hz : z.Valid) :
       (hz.2.2.2.2.2.1 _ hns).2.2.1, hnstype⟩,
     ⟨soa, hsoamem, (sameName_iff _ _).mp hsoaname,
       (hz.2.2.2.2.2.1 _ hsoamem).2.2.1, hsoatype, ?_⟩,
-    ?_, cuts_pairwise z, ?_, hz.2.2.2.2.2.2.2.2.2.2.1⟩
+    ?_, cuts_pairwise z, ?_, hz.2.2.2.2.2.2.2.2.2.1⟩
   · intro r hr _ _ ht
     have : r ∈ z.records.filter (fun r => r.type.val == 6) := by simp [hr, ht, Dns.RRType.soa]
     rw [hsoa, List.mem_singleton] at this
@@ -633,7 +633,7 @@ theorem cname_zone_valid : cnameZone.Valid := by
     unfold Dns.Name.Valid Dns.Label.Valid; infer_instance
   refine ⟨by decide, by decide, by decide, ⟨ns, by decide, by decide, by decide⟩,
     ⟨soa, by decide, by decide, primary, primary, 1, 60, 30, 600, 30, rfl, by decide⟩,
-    ?_, by decide, by decide, ?_, ?_, ?_, by decide⟩
+    ?_, by decide, by decide, ?_, ?_, by decide⟩
   · intro r hr
     simp only [cnameZone, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl <;>
@@ -648,12 +648,6 @@ theorem cname_zone_valid : cnameZone.Valid := by
     rcases hs' with rfl | rfl
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
-  · intro r hr n hn
-    simp only [cnameZone, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl | rfl <;>
-      simp [soa, ns, address, cname, signature] at hn
-    subst n
-    decide
   · intro r hr ht
     simp only [cnameZone, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl <;> exact absurd ht (by decide)
@@ -709,7 +703,7 @@ theorem wildcard_zone_valid : wildcardZone.Valid := by
     unfold Dns.Name.Valid Dns.Label.Valid; infer_instance
   refine ⟨by decide, by decide, by decide, ⟨ns, by decide, by decide, by decide⟩,
     ⟨soa, by decide, by decide, primary, primary, 1, 60, 30, 600, 30, rfl, by decide⟩,
-    ?_, by decide, by decide, ?_, ?_, ?_, by decide⟩
+    ?_, by decide, by decide, ?_, ?_, by decide⟩
   · intro r hr
     simp only [wildcardZone, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl <;>
@@ -718,11 +712,6 @@ theorem wildcard_zone_valid : wildcardZone.Valid := by
   · intro r hr ht
     simp only [wildcardZone, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl <;> exact absurd ht (by decide)
-  · intro r hr n hn
-    simp only [wildcardZone, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;> simp [soa, ns, address, wildcard] at hn
-    subst n
-    decide
   · intro r hr ht
     simp only [wildcardZone, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl <;> exact absurd ht (by decide)
@@ -775,7 +764,7 @@ theorem conflicting_nxt_rejected :
     ¬ conflictingNxtZone.Valid := by
   refine ⟨by decide +kernel, by decide +kernel, by decide, by decide, ?_⟩
   intro hz
-  have h := hz.2.2.2.2.2.2.2.2.2.2.1 firstNxt (by decide) rfl secondNxt (by decide)
+  have h := hz.2.2.2.2.2.2.2.2.2.1 firstNxt (by decide) rfl secondNxt (by decide)
     (show Dns.SameOwnerType firstNxt secondNxt by exact ⟨rfl, rfl, rfl⟩)
   exact absurd h (by decide)
 

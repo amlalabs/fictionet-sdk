@@ -38,3 +38,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsLiteralMessage
 
 @[default_target] lean_lib DnsLiteralHeader
+
+@[default_target] lean_lib DnsWorld

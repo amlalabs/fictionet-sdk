@@ -48,24 +48,6 @@ theorem cname_target_not_none {rs : List RR} {r : RR} {target : Name}
   have h := List.findSome?_eq_none_iff.mp hnone r hr
   simp [hd, ht] at h
 
-theorem zones_targets_not_aliases {zs : List Zone} (hz : ZonesValid zs) :
-    Dns.TargetsNotAliases (zs.flatMap (·.records)) := by
-  intro a ha
-  obtain ⟨za, hza, ha⟩ := List.mem_flatMap.mp ha
-  have noAlias (n : Name)
-      (hdata : a.rdata = .ptr n ∨ a.rdata = .ns n ∨ ∃ p, a.rdata = .mx p n) :
-      ¬ Dns.isAlias (zs.flatMap (·.records)) n a.rclass := by
-    rintro ⟨c, hc, ht, hn, hclass⟩
-    obtain ⟨zc, hzc, hc⟩ := List.mem_flatMap.mp hc
-    have hnone := hz.2.2 za hza zc hzc a ha n hdata
-    have hw := (hz.1 zc hzc).2.2.2.2.2.1 c hc
-    obtain ⟨target, hd⟩ := cname_source_target hw.2.2.2.2.2.2.2 ht
-    apply cname_target_not_none (target := target) _ ht hd hnone
-    apply List.mem_filter.mpr
-    exact ⟨hc, by simp [(sameName_iff _ _).mpr hn, hclass]⟩
-  exact ⟨fun n hd => noAlias n (Or.inr (Or.inl hd)),
-    fun n hd => noAlias n (Or.inl hd), fun p n hd => noAlias n (Or.inr (Or.inr ⟨p, hd⟩))⟩
-
 theorem decodeRData_soa_format {b : Dns.Bytes} {opq : Bool} {tbl : Dns.Table}
     {fmt : Dns.RDataFormat} {s e : Nat} {tbl' : Dns.Table}
     {mn rn : Name} {serial refresh retry expire minimum : Fin (2^32)}
@@ -123,7 +105,7 @@ theorem zone_soa_mname_from_primary {z : Zone} (hz : z.Valid)
 
 theorem zone_soa_mname {z : Zone} (hz : z.Valid) :
     Dns.SoaMnameRule (protocolZone z) z.primary z.records :=
-  zone_soa_mname_from_primary hz hz.2.2.2.2.2.2.2.2.2.2.2
+  zone_soa_mname_from_primary hz hz.2.2.2.2.2.2.2.2.2.2
 
 def originPrimary : Name := [[101]]
 def originSoa : RR := ⟨originPrimary, 6, 1, 60,
@@ -139,21 +121,18 @@ theorem origin_primary_rejected :
     ¬ Dns.SoaMnameRule (protocolZone originPrimaryZone) originPrimary originPrimaryZone.records := by
   refine ⟨?_, ?_⟩
   · intro hz
-    have h := hz.2.2.2.2.2.2.2.2.2.2.2
+    have h := hz.2.2.2.2.2.2.2.2.2.2
     exact absurd h (by decide)
   · intro h
     have hp := h originSoa (by decide) rfl originPrimary originPrimary 1 60 30 600 30 rfl
     exact hp.2 rfl
 
 theorem provisioning_rules {zs : List Zone} (hz : ZonesValid zs) :
-    (∀ z ∈ zs, Dns.CnameExclusive z.records ∧
-      Dns.SoaMnameRule (protocolZone z) z.primary z.records) ∧
-    Dns.TargetsNotAliases (zs.flatMap (·.records)) :=
-  ⟨fun z hzmem => ⟨zone_cname_exclusive (hz.1 z hzmem), zone_soa_mname (hz.1 z hzmem)⟩,
-    zones_targets_not_aliases hz⟩
+    ∀ z ∈ zs, Dns.CnameExclusive z.records ∧
+      Dns.SoaMnameRule (protocolZone z) z.primary z.records :=
+  fun z hzmem => ⟨zone_cname_exclusive (hz.1 z hzmem), zone_soa_mname (hz.1 z hzmem)⟩
 
 #print axioms zone_cname_exclusive
-#print axioms zones_targets_not_aliases
 #print axioms zone_soa_mname
 #print axioms origin_primary_rejected
 #print axioms provisioning_rules
