@@ -351,7 +351,6 @@ structure ClientConfig where
   it consumes that slot. UDP input stays below, and trusted commands can
   return busy. -/
   outputCapacity : Nat := 64
-
 /-- RFC 2131 section 3.5 and Appendix A: missing server values fall back
 to explicit local settings, then the actual prescribed host defaults. -/
 def ClientConfig.fallback (c : ClientConfig) : List Parameter :=
@@ -1130,6 +1129,13 @@ structure ServerConfig where
   buffering and loss; a full engine leaves the next input with its caller.
   This does not change any reply required for a consumed datagram. -/
   outputCapacity : Nat := 64
+  /-- RFC 2131 sections 4.1 and 4.3.2: bounded provisional records,
+  including offers that do not reserve their address. The former rule
+  retained another record for every client key until timeout even when
+  every send was drained. When this local storage is full, leave input
+  with UDP until a timeout frees room. Every consumed request keeps its
+  original reply and consistency requirements. -/
+  offerCapacity : Nat := 64
 
 /-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
 the wire contract, filtered only by the server's actual recognition. -/
@@ -1153,7 +1159,8 @@ def ServerConfig.Sound (c : ServerConfig) : Prop :=
   (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
     ∀ a ∈ entry.2, a ∈ c.addresses) ∧
   (∀ i, i < c.pools.length → ∃ «as», (i, «as») ∈ c.reachableIdentifiers) ∧
-  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
+  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true) ∧
+  0 < c.offerCapacity
 
 /-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
 receiving interface address determines a direct client's subnet. -/
@@ -1695,12 +1702,18 @@ inductive ServerObservation where
   | output (o : Option ServerOutput)
   deriving DecidableEq, Repr
 
-/-- RFC 2131 sections 3.1 and 4.1: reserve the largest effect of one
+/-- RFC 2131 sections 3.1, 4.1 and 4.3.2: reserve the largest effect of one
 consumed input: a persistence request and its response after completion.
 Deferred outputs count before storage completes, so completion never
-depends on making room. This is local admission, not a wire refusal. -/
-abbrev ServerRoom (c : ServerConfig) (s : ServerState) : Prop :=
-  s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity
+depends on making room. An input that can create an offer reserves one
+provisional record as well; REQUEST, RELEASE and conflict results need
+no new offer slot and can still finish existing work at capacity.
+The former output-only gate let unheld offers grow with every new key.
+Full input remains with UDP; offer timeout still runs independently.
+No reply or consistency effect of a consumed request is removed. -/
+abbrev ServerRoom (c : ServerConfig) (s : ServerState) (reserveOffer : Bool := true) : Prop :=
+  s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity ∧
+    (reserveOffer = true → s.offers.length + 1 ≤ c.offerCapacity)
 
 /-- RFC 2131 section 4: lifetime normalization precedes each message; queued
 ACKs commit their bindings before they reach the network send consumer.
@@ -1712,18 +1725,18 @@ inductive ServerTransition (c : ServerConfig) (entropy : Entropy) :
   | tick (s : ServerState) (ms : Nat) :
       ServerTransition c entropy s (.tick ms) .consumed (serverTick s ms)
   | receive {s t : ServerState} {r : Received} : ServerReceive c entropy (serverTick s 0) r t →
-      s.storage = .ready → ServerRoom c s →
+      s.storage = .ready → ServerRoom c s (r.message.msgType == .discover) →
       ServerTransition c entropy s (.receive r) .consumed t
   | probe {s t : ServerState} {a : IPv4} {result : ProbeResult} :
-      s.storage = .ready → ServerRoom c s → ServerProbe c entropy (serverTick s 0) a result t →
+      s.storage = .ready → ServerRoom c s (result == .clear) → ServerProbe c entropy (serverTick s 0) a result t →
       ServerTransition c entropy s (.probe a result) .consumed t
   | busyReceive (s : ServerState) (r : Received) : s.storage ≠ .ready →
       ServerTransition c entropy s (.receive r) .blocked s
   | busyProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : s.storage ≠ .ready →
       ServerTransition c entropy s (.probe a result) .blocked s
-  | fullReceive (s : ServerState) (r : Received) : ¬ ServerRoom c s →
+  | fullReceive (s : ServerState) (r : Received) : ¬ ServerRoom c s (r.message.msgType == .discover) →
       ServerTransition c entropy s (.receive r) .blocked s
-  | fullProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : ¬ ServerRoom c s →
+  | fullProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : ¬ ServerRoom c s (result == .clear) →
       ServerTransition c entropy s (.probe a result) .blocked s
   | stored (s : ServerState) : s.storage = .waiting →
       ServerTransition c entropy s .stored .consumed
