@@ -18,7 +18,7 @@ theorem ReceivingState.core {c : Config} {before after : Connection} {event : Ev
   | allocationFailed request reason _ _ _ _ => exact valid.allocationFailed request reason
   | opened request kind id _ _ _ _ _ => exact (valid.startup c kind id).flushFeedback
   | openFailed request reason _ _ _ => exact valid.startupFailed reason
-  | peerOpen id _ => exact valid.peerOpen c id
+  | peerOpen id _ _ => exact valid.peerOpen c id
   | «prefix» id kind stop _ _ => exact valid.peerPrefix c id kind stop
   | pushId id push _ _ => exact valid.peerPushId c id push
   | frame id raw limits row duplicates excess repair _ _ _ _ _ _ =>
