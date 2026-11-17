@@ -1505,6 +1505,50 @@ structure Model where
   dec : Ctx
   enc : Ctx
   limits : Limits
+  encoderLimit : Nat := Http2.defaultHeaderTableSize
+
+noncomputable def Model.receiveInput (mo : Model) (f : Frame) : Input :=
+  let decoded := (decodeResult mo.limits mo.dec mo.view f).1
+  if decoded.any (fun fs => mo.view.blockLimit < fieldBytes fs) then
+    .decoderError .enhanceYourCalm
+  else .receive f decoded
+
+theorem Model.receiveInput_reports (mo : Model) (f : Frame) (h : Http2.FrameHeader) :
+    FrameInput mo.limits mo.dec mo.view h (.ok f) (mo.receiveInput f)
+      (match mo.receiveInput f with
+       | .receive _ _ => (decodeResult mo.limits mo.dec mo.view f).2
+       | _ => mo.dec) := by
+  by_cases exceeded : ((decodeResult mo.limits mo.dec mo.view f).1.any
+      (fun fs => mo.view.blockLimit < fieldBytes fs)) = true
+  · simp only [Model.receiveInput, exceeded, ↓reduceIte]
+    refine .inl ⟨?_, rfl, rfl⟩
+    have reported := decodeResult_reports mo.limits mo.dec mo.view f
+    by_cases live : mo.view.engine.failure = none
+    · by_cases openTransport : mo.view.engine.transportClosed = false
+      · by_cases complete : Layers.completesBlock f = true
+        · rcases result : decodeResult mo.limits mo.dec mo.view f with ⟨fields, ctx⟩
+          cases fields with
+          | none => simp [result] at exceeded
+          | some fields =>
+            simp only [result, Option.any_some, decide_eq_true_eq] at exceeded
+            simp only [Layers.DecoderReports, live, openTransport, complete, Option.isSome_none,
+              Bool.or_self, Bool.false_eq_true, ↓reduceIte, result] at reported
+            obtain ⟨out, decodes, rfl⟩ := reported
+            exact ⟨live, openTransport, .inr ⟨complete, by
+              by_contra fits
+              have bound := decodes.tableSize_le fits
+              exact (Nat.not_lt_of_ge bound) exceeded⟩⟩
+        · simp [decodeResult, live, openTransport, complete] at exceeded
+      · have closed : mo.view.engine.transportClosed = true := by simpa using openTransport
+        simp [decodeResult, closed] at exceeded
+    · have failed : mo.view.engine.failure.isSome = true := by
+        cases hf : mo.view.engine.failure <;> simp_all
+      simp [decodeResult, failed] at exceeded
+  · simp only [Model.receiveInput, exceeded]
+    refine .inr ⟨_, rfl, decodeResult_reports _ _ _ _, ?_⟩
+    intro fields member
+    rw [Option.mem_def] at member
+    simpa [member, Nat.not_lt] using exceeded
 
 noncomputable def Model.read (mo : Model) (bs : Bytes) : Option (Input × Nat) :=
   if MagicRejected mo.view bs then
@@ -1513,7 +1557,7 @@ noncomputable def Model.read (mo : Model) (bs : Bytes) : Option (Input × Nat) :
     | none => none
     | some (h, p, _) =>
       some ((match decodeAt (ReceiveLimits mo.view.engine).maxFrameSize h p with
-        | .ok f => .receive f (decodeResult mo.limits mo.dec mo.view f).1
+        | .ok f => mo.receiveInput f
         | .error v => violationInput h v), magicLength mo.view + 9 + h.length)
 
 def Model.poll (mo : Model) : Outgoing :=
@@ -1536,15 +1580,17 @@ noncomputable def Model.step (mo : Model) (input : Input) : Bool × Model :=
      dec := match input with
        | .receive f _ => notes.foldl Layers.decoderAfter (decodeResult mo.limits mo.dec mo.view f).2
        | _ => notes.foldl Layers.decoderAfter mo.dec
-     enc := if input = .drainWire then mo.drainCtx else notes.foldl Layers.encoderAfter mo.enc
-     limits := mo.limits })
+     enc := if input = .drainWire then mo.drainCtx else notes.foldl (Layers.encoderAfter mo.encoderLimit) mo.enc
+     limits := mo.limits
+     encoderLimit := mo.encoderLimit })
 
 noncomputable def model : Engine Model where
   start cfg := cfg.start.map fun s =>
     { view := s
       dec := Ctx.initial Http2.defaultHeaderTableSize
-      enc := Ctx.initial Http2.defaultHeaderTableSize
-      limits := cfg.hpack }
+      enc := Layers.encoderInitial cfg.encoderLimit
+      limits := cfg.hpack
+      encoderLimit := cfg.encoderLimit }
   step := Model.step
   view := Model.view
   decoder := Model.dec
@@ -1688,14 +1734,14 @@ theorem step_dec_other (mo : Model) (input : Input) (h : ∀ f d, input ≠ .rec
   cases input <;> first | exact absurd rfl (h _ _) | rfl
 
 theorem model_reachable (cfg : Config) (mo : Model) (h : model.Reachable cfg mo) :
-    mo.limits = cfg.hpack ∧ Writable mo.view := by
+    mo.limits = cfg.hpack ∧ mo.encoderLimit = cfg.encoderLimit ∧ Writable mo.view := by
   induction h with
   | start s hs =>
     simp only [model, Option.map_eq_some_iff] at hs
     obtain ⟨v, hv, rfl⟩ := hs
-    exact ⟨rfl, writable_start cfg v hv⟩
+    exact ⟨rfl, rfl, writable_start cfg v hv⟩
   | step s input _ ih =>
-    exact ⟨ih.1, writable_step s.view input ih.2⟩
+    exact ⟨ih.1, ih.2.1, writable_step s.view input ih.2.2⟩
 
 theorem model_obligations : Obligations model where
   start cfg := by
@@ -1730,7 +1776,9 @@ theorem model_obligations : Obligations model where
       have hrest := splitFrame_rest _ h p rest hsplit
       refine ⟨h, decodeAt (ReceiveLimits s.view.engine).maxFrameSize h p,
         match decodeAt (ReceiveLimits s.view.engine).maxFrameSize h p with
-        | .ok f => (decodeResult s.limits s.dec s.view f).2
+        | .ok f => match s.receiveInput f with
+          | .receive _ _ => (decodeResult s.limits s.dec s.view f).2
+          | _ => s.dec
         | .error _ => s.dec, ⟨?_, Or.inl ⟨p, hn.symm, ?_, decodeAt_allowed _ h p⟩⟩, ?_, ?_⟩
       · have := splitFrame_length _ h p rest hsplit
         rw [List.length_drop] at this
@@ -1739,11 +1787,16 @@ theorem model_obligations : Obligations model where
       · rw [← hl]
         revert hin
         cases decodeAt (ReceiveLimits s.view.engine).maxFrameSize h p with
-        | ok f => intro hin; exact ⟨_, hin.symm, decodeResult_reports _ _ _ _⟩
+        | ok f => intro hin; rw [← hin]; exact s.receiveInput_reports f h
         | error v => intro hin; exact ⟨hin.symm, rfl⟩
       · revert hin
         cases decodeAt (ReceiveLimits s.view.engine).maxFrameSize h p with
-        | ok f => intro hin; subst hin; rfl
+        | ok f =>
+          intro hin
+          subst hin
+          by_cases exceeded : ((decodeResult s.limits s.dec s.view f).1.any
+              (fun fs => s.view.blockLimit < fieldBytes fs)) = true <;>
+            simp only [Model.receiveInput, exceeded, ↓reduceIte] <;> rfl
         | error v =>
           intro hin
           subst hin
@@ -1755,7 +1808,7 @@ theorem model_obligations : Obligations model where
     rw [← limits]
     exact decodeResult_context s.limits s.dec s.view f
   poll cfg s hr := by
-    obtain ⟨-, hm, hw⟩ := model_reachable cfg s hr
+    obtain ⟨-, -, hm, hw⟩ := model_reachable cfg s hr
     simp only [model, Model.step, ↓reduceIte]
     unfold Model.poll Model.drainCtx Pending
     rcases hwire : s.view.wire with _ | ⟨t, rest⟩
@@ -1766,8 +1819,9 @@ theorem model_obligations : Obligations model where
       | frame f => exact ⟨_, rfl, rfl, rfl⟩
       | headers id last fs => exact ⟨_, rfl, headers_octets _ _ id last fs ht hm⟩
       | pushPromise id p fs => exact ⟨_, rfl, push_octets _ _ id p fs ht hm⟩
-  encoder _ s input _ hne := by
-    simp only [model, Model.step, hne, ↓reduceIte]
+  encoder cfg s input reachable hne := by
+    have cap := (model_reachable cfg s reachable).2.1
+    simp only [model, Model.step, hne, ↓reduceIte, cap]
   event _ _ _ := rfl
   fields _ _ _ := rfl
   timer _ _ _ := rfl
@@ -1850,7 +1904,7 @@ theorem read_frame (mo : Model) (bs : Bytes) (h : Http2.FrameHeader) (p rest : B
     (hm : MagicRejected mo.view bs = false)
     (hs : Http2.splitFrame (bs.drop (magicLength mo.view)) = some (h, p, rest))
     (hd : decodeAt (ReceiveLimits mo.view.engine).maxFrameSize h p = .ok f) :
-    model.read mo bs = some (.receive f (decodeResult mo.limits mo.dec mo.view f).1,
+    model.read mo bs = some (mo.receiveInput f,
       magicLength mo.view + 9 + h.length) := by
   simp only [model, Model.read, hm, Bool.false_eq_true, ↓reduceIte, hs, hd]
 
@@ -1908,6 +1962,7 @@ theorem server_reads_request :
     simpa [requestFrame, Layers.completesBlock, Layers.blockBytes, Layers.fragmentBytes,
       Function.comp_def] using this
   have hl : server1.limits = limits := rfl
+  unfold Model.receiveInput
   rw [hl, hres]
   decide +kernel
 

@@ -20,8 +20,12 @@ theorem reachable_hpack_work {σ : Type} (engine : Engine σ)
     (Hpack.Work.runWork (engine.encoder state) reps).2 ≤
       (Hpack.Work.perInstruction tableLimit + 2) * (8 * bytes.length) + 1 := by
   obtain ⟨decoder, encoder⟩ := reachable_contexts_bounded engine obligations cfg state reachable
+  have cap : cfg.encoderLimit ≤ tableLimit := Nat.min_le_right _ _
+  have encoderWord : Hpack.Memory.Bounded tableLimit (engine.encoder state) :=
+    ⟨encoder.1, encoder.2.1.trans cap, encoder.2.2.1.trans cap,
+      fun size member => (encoder.2.2.2 size member).trans cap⟩
   exact ⟨Hpack.Work.runWork_result _ _, Hpack.Work.wire_work_bound decoder wire,
-    Hpack.Work.runWork_result _ _, Hpack.Work.wire_work_bound encoder wire⟩
+    Hpack.Work.runWork_result _ _, Hpack.Work.wire_work_bound encoderWord wire⟩
 
 theorem fragment_lengths (frames : List Frame) :
     (frames.flatMap Layers.fragmentBytes).length = (frames.map fragmentSize).sum := by

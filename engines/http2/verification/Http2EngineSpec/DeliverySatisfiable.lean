@@ -433,7 +433,9 @@ theorem retired_stream_processes_fields :
   constructor
   · rw [read_frame bodyRetired _ ⟨1, 1, 4, false, 1⟩ [0x20] []
       (.headers 1 false true none none [0x20]) (by decide +kernel)
-      (by decide +kernel) (by decide +kernel), hdec, hres]
+      (by decide +kernel) (by decide +kernel)]
+    unfold Model.receiveInput
+    rw [hdec, hres]
     decide +kernel
   · simp only [model, Model.step, hdec, hres]
     decide +kernel

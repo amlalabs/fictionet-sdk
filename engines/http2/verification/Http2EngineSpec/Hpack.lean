@@ -157,6 +157,60 @@ def Decodes (L : Limits) (strict : Bool) (c : Ctx) (bs : Bytes)
     (strict = true → UpdatesFirst rs) ∧
     ∃ c₁, run c rs = some (hs, c₁) ∧ c' = c₁.endBlock
 
+/-- A decoder may stop at the first representation whose expanded field
+    cannot fit. The unexamined suffix has no parsing obligation. The budget
+    includes the per-field charge even for an indexed reference. -/
+inductive Exceeds (L : Limits) : Nat → Ctx → Bytes → Prop where
+  | field {budget ctx bytes rest rep out next} :
+      RepWire L.policy rep bytes → step ctx rep = some (some out, next) →
+      budget < entrySize out.field → Exceeds L budget ctx (bytes ++ rest)
+  | next {budget ctx bytes rest rep out next} :
+      RepWire L.policy rep bytes → step ctx rep = some (out, next) →
+      out.elim 0 (entrySize ∘ Decoded.field) ≤ budget →
+      Exceeds L (budget - out.elim 0 (entrySize ∘ Decoded.field)) next rest →
+      Exceeds L budget ctx (bytes ++ rest)
+
+theorem tableSize_le_of_run {L : Limits} {budget : Nat} {ctx next : Ctx}
+    {reps : List Rep} {bs : Bytes} {out : List Decoded}
+    (wire : BlockWire L.policy reps bs) (ran : run ctx reps = some (out, next))
+    (fits : ¬ Exceeds L budget ctx bs) : tableSize (out.map Decoded.field) ≤ budget := by
+  induction reps generalizing budget ctx next bs out with
+  | nil =>
+    simp only [run, Option.some.injEq, Prod.mk.injEq] at ran
+    simp [← ran.1, tableSize]
+  | cons rep reps ih =>
+    obtain ⟨bytes, rest, rfl, repWire, restWire⟩ := wire
+    simp only [run, Option.bind_eq_bind] at ran
+    cases stepped : step ctx rep with
+    | none => simp [stepped] at ran
+    | some effect =>
+      obtain ⟨head, mid⟩ := effect
+      cases tail : run mid reps with
+      | none => simp [stepped, tail] at ran
+      | some effect =>
+        obtain ⟨fields, final⟩ := effect
+        simp [stepped, tail, pure] at ran
+        cases head with
+        | none =>
+          have h : ¬ Exceeds L budget mid rest := fun h =>
+            fits (.next repWire stepped (Nat.zero_le _) (by simpa using h))
+          exact ran.1 ▸ ih restWire tail h
+        | some field =>
+          have room : entrySize field.field ≤ budget := Nat.le_of_not_gt fun large =>
+            fits (.field repWire stepped large)
+          have h : ¬ Exceeds L (budget - entrySize field.field) mid rest := fun h =>
+            fits (.next repWire stepped room h)
+          have bound := ih restWire tail h
+          rw [← ran.1]
+          change entrySize field.field + tableSize (fields.map Decoded.field) ≤ budget
+          omega
+
+theorem Decodes.tableSize_le {L : Limits} {strict : Bool} {budget : Nat} {ctx next : Ctx}
+    {bs : Bytes} {out : List Decoded} (decodes : Decodes L strict ctx bs out next)
+    (fits : ¬ Exceeds L budget ctx bs) : tableSize (out.map Decoded.field) ≤ budget := by
+  obtain ⟨_, wire, _, _, _, ran, _⟩ := decodes
+  exact tableSize_le_of_run wire ran fits
+
 /-- The result of decoding one header block. -/
 inductive Outcome where
   | ok (hs : List Decoded) (c' : Ctx)

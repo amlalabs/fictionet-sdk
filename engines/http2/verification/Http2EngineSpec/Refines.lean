@@ -1822,7 +1822,8 @@ theorem proposed_inv (options : Options) (s : State) (input : Input) (hc : Inv s
   by_cases exceeds : (input.peerDriven && !fits s (attempted options s input)) = true
   · simp only [proposed, exceeds, ↓reduceIte]
     by_cases live : (s.engine.failure.isNone && !s.engine.transportClosed) = true
-    · simpa only [live, ↓reduceIte] using overflowed_inv s hc
+    · simp only [live, ↓reduceIte]
+      exact hc.same rfl rfl rfl rfl rfl
     · simpa only [live, Bool.false_eq_true, ↓reduceIte] using hc
   · simpa only [proposed, exceeds, Bool.false_eq_true, ↓reduceIte] using attempted_inv options s input hc
 

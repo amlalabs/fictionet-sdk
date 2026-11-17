@@ -482,6 +482,82 @@ def field (f : Field) : HttpSemantics.Field := ⟨semBytes f.name, semBytes f.va
 /-- A decoded field section as `HttpSemantics` sees it. -/
 def fields (fs : List Field) : List HttpSemantics.Field := fs.map field
 
+/-- Pseudo-fields become control data. Ordinary field lines keep their
+    application order and their original octets. -/
+def ordinaryFields (fs : List Field) : List HttpSemantics.Field :=
+  fields (fs.filter fun f => !pseudo f)
+
+def requestHead (fs : List Field) : Option HttpSemantics.RequestHead :=
+  (one fs ":method").map fun method =>
+    ⟨semBytes method, (one fs ":scheme").map semBytes,
+      (Layers.targetAuthority fs).map semBytes, (one fs ":path").map semBytes,
+      ordinaryFields fs⟩
+
+def responseHead (fs : List Field) : Option HttpSemantics.ResponseHead := do
+  let raw ← one fs ":status"
+  let status ← HttpSemantics.parseStatus (semBytes raw)
+  return ⟨status, ordinaryFields fs⟩
+
+def receiveSide : Role → HttpSemantics.Side
+  | .server => .request
+  | .client => .response
+
+/-- The connection manager consumes connection events. Loss fans out to the
+    streams whose message completion is uncertain. CONNECT data uses its
+    separate byte stream. -/
+def exchangeDeliveries (role : Role) (n : Notice) : List HttpSemantics.ExchangeDelivery :=
+  let fs := n.fields.getD []
+  let side := receiveSide role
+  match n.event with
+  | .request id => ((requestHead fs).map fun h => ⟨id, none, .request h⟩).toList
+  | .promised id parent => ((requestHead fs).map fun h => ⟨id, some parent, .request h⟩).toList
+  | .informational id status => [⟨id, none, .informational ⟨status, ordinaryFields fs⟩⟩]
+  | .response id => ((responseHead fs).map fun h => ⟨id, none, .response h⟩).toList
+  | .data id _ => [⟨id, none, .data side (semBytes n.content)⟩]
+  | .trailers id => [⟨id, none, .trailers side (fields fs)⟩]
+  | .endStream id => [⟨id, none, .endMessage side⟩]
+  | .reset id code => [⟨id, none, .failed ⟨.stream, code.toNat, false⟩⟩]
+  | .transportLost ids => ids.map fun id => ⟨id, none, .transportLost⟩
+  | _ => []
+
+theorem exchange_request_delivered (role : Role) (n : Notice) (id : Nat) (method : Bytes)
+    (event : n.event = .request id) (methodField : one (n.fields.getD []) ":method" = some method) :
+    ∃ h, exchangeDeliveries role n = [⟨id, none, .request h⟩] ∧
+      h.method = semBytes method ∧
+      h.authority = (Layers.targetAuthority (n.fields.getD [])).map semBytes ∧
+      h.fields = ordinaryFields (n.fields.getD []) ∧
+      (HttpSemantics.Exchange.accept {} ⟨id, none, .request h⟩).isSome = true := by
+  simp [exchangeDeliveries, event, requestHead, methodField, HttpSemantics.Exchange.accept]
+
+theorem exchange_response_delivered (role : Role) (n : Notice) (id status : Nat) (raw : Bytes)
+    (event : n.event = .response id) (statusField : one (n.fields.getD []) ":status" = some raw)
+    (statusParsed : HttpSemantics.parseStatus (semBytes raw) = some status)
+    (valid : HttpSemantics.statusValid status = true)
+    (final : HttpSemantics.informational status = false) :
+    ∃ h, exchangeDeliveries role n = [⟨id, none, .response h⟩] ∧ h.status = status ∧
+      h.fields = ordinaryFields (n.fields.getD []) ∧
+      (HttpSemantics.Exchange.accept {} ⟨id, none, .response h⟩).isSome = true := by
+  simp [exchangeDeliveries, event, responseHead, statusField, statusParsed,
+    HttpSemantics.Exchange.accept, valid, final]
+
+theorem exchange_data_delivered (role : Role) (s : State) (input : Input) (id n : Nat) :
+    exchangeDeliveries role (notice s input (.data id n)) =
+      [⟨id, none, .data (receiveSide role) (semBytes ((s.content id).take n))⟩] := rfl
+
+/-- A request accepted by the actual engine yields the same method and
+    target at the application boundary, with pseudo-fields removed. -/
+theorem exchange_run_request :
+    let s : State := { engine := { role := .server, prefaceReceived := true } }
+    let fs : List Field := [⟨ascii ":method", ascii "GET"⟩, ⟨ascii ":scheme", ascii "https"⟩,
+      ⟨ascii ":authority", ascii "example.com"⟩, ⟨ascii ":path", ascii "/x?q"⟩,
+      ⟨ascii "accept", ascii "text/plain"⟩]
+    let next := advance {} s (.receive (.headers 1 true true none none []) (some fs))
+    next.events.flatMap (exchangeDeliveries .server) = [⟨1, none, .request
+      ⟨HttpSemantics.ascii "GET", some (HttpSemantics.ascii "https"),
+        some (HttpSemantics.ascii "example.com"), some (HttpSemantics.ascii "/x?q"),
+        [⟨HttpSemantics.ascii "accept", HttpSemantics.ascii "text/plain"⟩]⟩⟩] := by
+  decide +kernel
+
 /-- Every octet is the engine form of its number. -/
 theorem byte_cases (p : UInt8 → Prop) (all : ∀ n : Fin 256, p (UInt8.ofNat n.val)) (b : UInt8) :
     p b := by
@@ -655,6 +731,7 @@ def messageError (n : Notice) : Option HttpSemantics.MessageError :=
   | .reset _ e => some ⟨.stream, e.toNat, false⟩
   | .error e => some ⟨.connection, e.toNat, true⟩
   | .goaway _ e => if e == .noError then none else some ⟨.connection, e.toNat, false⟩
+  | .malformed _ _ .resourceLimit => some ⟨.connection, Http2.ErrorCode.toNat .enhanceYourCalm, true⟩
   | _ => none
 
 /-- CONNECT tunnel traffic belongs to the established byte-stream service,
@@ -668,16 +745,21 @@ def tunnelResult (lease : HttpSpec.ByteStream.Lease) (n : Notice) :
   | .tunnelReset _ => some (.ended (.failed .reset))
   | _ => none
 
-/-- Notices about the connection, not about a message: the HTTP layer's
-    connection manager takes them (RFC 9113 sections 5.1, 6.5, 6.7, 6.8). -/
+/-- The connection manager takes lifecycle, settings and audit notices
+    (RFC 9113 sections 5.1, 6.5, 6.7, 6.8). -/
 def connectionNotice (n : Notice) : Bool :=
   match n.event with
   | .opened _ | .closed _ | .goaway _ _ | .pingAck _ | .settings _ _
-  | .encoderSettings _ | .decoderSettings _ => true
+  | .encoderSettings _ | .decoderSettings _ | .malformed .. => true
   | _ => false
 
+def rejection (n : Notice) : Option (Nat × Nat × FieldRejection) :=
+  match n.event with
+  | .malformed id octets reason => some (id, octets, reason)
+  | _ => none
+
 /-- Every notice the engine can queue has a place above: a message part, a
-    completion, an error, or the connection manager. No event is dropped. -/
+    completion, an error, an audit entry, or the connection manager. -/
 theorem notice_covered (n : Notice) :
     (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
       (messageError n).isSome = true ∨ (tunnelResult ⟨0, 0⟩ n).isSome = true ∨
@@ -742,6 +824,28 @@ def unfield (f : HttpSemantics.Field) : Field := ⟨engBytes f.name, engBytes f.
 
 @[simp] theorem field_unfield (f : HttpSemantics.Field) : field (unfield f) = f := by
   simp [field, unfield]
+
+def requestFields (h : HttpSemantics.RequestHead) : List Field :=
+  let pseudoField := fun (key : String) (v : Option Wire.Bytes) =>
+    v.toList.map (fun b => Hpack.Field.mk (ascii key) (engBytes b))
+  pseudoField ":method" (some h.method) ++ pseudoField ":scheme" h.scheme ++
+    pseudoField ":authority" h.authority ++ pseudoField ":path" h.path ++ h.fields.map unfield
+
+def responseFields (h : HttpSemantics.ResponseHead) : List Field :=
+  asciiField ":status" (toString h.status) :: h.fields.map unfield
+
+/-- The adapter submits the shared content octets to the existing HTTP/2
+    admission checks. The driver splits DATA to fit the flow-control windows. -/
+def exchangeInput (id : Nat) : HttpSemantics.ExchangeCommand → Input
+  | .request h last => .sendHeaders id last (requestFields h)
+  | .informational h => .sendHeaders id false (responseFields h)
+  | .response h last => .sendHeaders id last (responseFields h)
+  | .data bytes last => .sendData id last none (engBytes bytes)
+  | .trailers fs => .sendHeaders id true (fs.map unfield)
+
+theorem exchange_input_data (id : Nat) (bs : Wire.Bytes) (last : Bool) :
+    ∃ bytes, exchangeInput id (.data bs last) = .sendData id last none bytes ∧
+      semBytes bytes = bs := ⟨engBytes bs, rfl, semBytes_engBytes bs⟩
 
 /-- An informational response and a successful CONNECT response leave the
     HTTP/2 stream open for the final response or tunnel, respectively. -/
