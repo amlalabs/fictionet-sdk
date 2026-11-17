@@ -281,11 +281,12 @@ theorem reachable_drain_then_tick {σ : Type} (e : Engine σ) (h : Obligations e
   rw [engineStepper_run] at r
   exact r
 
-/-- Input that fits is accepted: a local call is refused only when its
-    complete result would exceed the output or stored-stream budget. -/
-theorem fitting_accepted (o : Options) (s : State) (i : Input)
+/-- Storage and protocol readiness jointly permit a local submission.
+    A storage-only promise was false for flow-starved DATA. -/
+theorem ready_fitting_accepted (o : Options) (s : State) (i : Input)
+    (ready : localReady o s i = true)
     (fit : fits s (proposed o s i) = true) : admitted o s i = true := by
-  simp [admitted, fit]
+  simp [admitted, ready, fit]
 
 /-- Inputs that are not local calls are never refused: received frames,
     reader errors, the clock, timers, transport loss, drains and retirement. -/
@@ -363,8 +364,12 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
         unfold receiveReservation at resources ⊢
         simp only [sameWindow]
         omega
-  refine ⟨fitting_accepted o s _ fit, ?_⟩
-  simp only [advance, fitting_accepted o s _ fit, ↓reduceIte, proposed, Input.peerDriven,
+  have ready : localReady o s (.ping bytes) = true := by
+    simp [localReady, baseAdvance, eight, kernel, enqueue, HandleFrame, Ignored,
+      FrameError, AcceptFrame, MaxWindow, transmission, live, open_, CarriesFields]
+  have accepted := ready_fitting_accepted o s _ ready fit
+  refine ⟨accepted, ?_⟩
+  simp only [advance, accepted, ↓reduceIte, proposed, Input.peerDriven,
     Bool.false_and, Bool.false_eq_true, result, sweep_wire]
 
 /-- A budget of one descriptor is accepted by the constructor, but a graceful
@@ -386,7 +391,7 @@ theorem one_descriptor_never_finishes :
 #print axioms one_descriptor_never_finishes
 #print axioms drain_then_tick
 #print axioms reachable_drain_then_tick
-#print axioms fitting_accepted
+#print axioms ready_fitting_accepted
 #print axioms other_accepted
 
 end Http2Spec.Interface.Progress
