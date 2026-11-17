@@ -32,7 +32,7 @@ theorem authorityPlan_rcode_le (zs : List Zone) (fuel : Nat) (qn : Dns.Question)
   unfold authorityPlan
   split
   · simp only
-    split <;> simp
+    repeat' split <;> simp
   · exact answerIn_rcode_le _ _ _ _ _ _ _
 
 theorem availableAddresses_address_type (zs : List Zone) :

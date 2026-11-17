@@ -88,3 +88,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsNegativeSelection
 
 @[default_target] lean_lib DnsMandatoryDelivery
+
+@[default_target] lean_lib DnsExhaustion
