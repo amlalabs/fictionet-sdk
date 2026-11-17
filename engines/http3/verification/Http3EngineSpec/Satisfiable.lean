@@ -21,7 +21,8 @@ when the successor fits its output storage. Its driver is the
 specification's `dispatch`, filtered by that admission.
 
 * `model_meets`: every field of `Interface.Obligations`, for every setup
-  authority and every storage capacity.
+  authority and every storage capacity, raised to the
+  configuration's mandatory floor (`Output.Capacity.withFloor`).
 * `conforming`, `model_runs`, `model_drives`: an infinite execution of the
   model on the specification's example client conforms (`Conforms`: valid
   setup, initial state, distinct provider identities, a spec step at every
@@ -178,8 +179,8 @@ theorem fullPlan_realizes (before after : Connection) :
 
 /-- With the full plan, reservation is exactly the bound on the successor. -/
 theorem reserve_fullPlan (capacity : Output.Capacity) (before after : Connection) :
-    Output.reserve capacity before (fullPlan before after) = true ↔ Output.Bounded capacity after := by
-  simp [Output.reserve, fullPlan, Output.Bounded]
+    Output.reserve capacity before (fullPlan before after) = true ↔ Output.Bounded capacity after :=
+  Output.reserve_iff_bounded (fullPlan_realizes before after)
 
 /-- The model's state: its configuration, fixed at start, and the
 specification's connection state. -/
@@ -194,7 +195,7 @@ def prepareModel (st : State) (event : Event) : Option Output.Plan := by
 /-- The model engine with output storage `capacity`. -/
 def model (capacity : Output.Capacity) : Engine State where
   start config n := (config, initial config n)
-  capacity _ := capacity
+  capacity st := capacity.withFloor st.1
   prepare := prepareModel
   commit st event := (st.1, successor st.1 st.2 event)
   write st out := Classical.choose (writeAllowed_total st.2.peerSettings.table out)
@@ -202,7 +203,7 @@ def model (capacity : Output.Capacity) : Engine State where
     (dispatch config st.2 opportunity).filter fun event =>
       match prepareModel st event with
       | none => false
-      | some plan => Output.reserve capacity st.2 plan
+      | some plan => Output.reserve (capacity.withFloor st.1) st.2 plan
   view st := st.2
 
 theorem model_step_some {capacity : Output.Capacity} {st next : State} {event : Event}
@@ -215,7 +216,7 @@ theorem model_step_some {capacity : Output.Capacity} {st next : State} {event : 
         some (fullPlan st.2 (successor st.1 st.2 event)) := by
       simp [model, prepareModel, e]
     rw [hp] at h
-    by_cases r : Output.reserve capacity st.2 (fullPlan st.2 (successor st.1 st.2 event)) = true
+    by_cases r : Output.reserve (capacity.withFloor st.1) st.2 (fullPlan st.2 (successor st.1 st.2 event)) = true
     · simp only [model, r, ite_true] at h
       cases h
       exact ⟨rfl, successor_step e⟩
@@ -228,12 +229,12 @@ theorem model_step_some {capacity : Output.Capacity} {st next : State} {event : 
 the model takes it. -/
 theorem model_step_candidate {capacity : Output.Capacity} {c : Config} {s : Connection}
     {event : Event} (h : Step c s event (candidate c s event))
-    (fits : Output.Bounded capacity (candidate c s event)) :
+    (fits : Output.Bounded (capacity.withFloor c) (candidate c s event)) :
     (model capacity).step (c, s) event = some (c, candidate c s event) := by
   classical
   have e : ∃ after, Step c s event after := ⟨_, h⟩
-  have r : Output.reserve capacity s (fullPlan s (candidate c s event)) = true :=
-    (reserve_fullPlan capacity s _).2 fits
+  have r : Output.reserve (capacity.withFloor c) s (fullPlan s (candidate c s event)) = true :=
+    (reserve_fullPlan _ s _).2 fits
   simp [Engine.step, Engine.submit, model, prepareModel, e, successor_candidate h, r]
 
 /-- Every reachable state carries the configuration it started with. -/
@@ -245,10 +246,11 @@ theorem reachable_config {capacity : Output.Capacity} {trust : SetupTrust} {conf
 
 theorem initial_bounded (capacity : Output.Capacity) (c : Config) (n : Negotiated) :
     Output.Bounded capacity (initial c n) := by
-  simp [Output.Bounded, initial, Output.deferred, outstandingStorage]
+  simp [Output.Bounded, initial, Output.deferred, outstandingStorage, Output.applicationCharge,
+    Output.mandatoryCharge]
 
 /-- The model meets every field of the engine's obligation structure, for
-every setup authority and every storage capacity. -/
+every setup authority and every storage capacity raised to the configuration's floor. -/
 theorem model_meets (trust : SetupTrust) (capacity : Output.Capacity) :
     Obligations trust (model capacity) where
   start _ _ _ _ _ := rfl
@@ -266,7 +268,8 @@ theorem model_meets (trust : SetupTrust) (capacity : Output.Capacity) :
     have hc := reachable_config reach
     have e : ∃ after, Step st.1 st.2 event after := ⟨after, by simpa [model, hc] using h⟩
     simp [model, prepareModel, e]
-  startBounded config n := initial_bounded capacity config n
+  startBounded config n := initial_bounded _ config n
+  startFloor config _ _ := Output.Capacity.withFloor_floor capacity config
   write _ st out _ _ := Classical.choose_spec (writeAllowed_total st.2.peerSettings.table out)
   drive _ _ _ _ _ := rfl
 
@@ -334,13 +337,12 @@ abbrev negotiated : Negotiated := Examples.negotiated
 
 theorem config_valid : ConfigValid config := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide⟩
+    by decide, by decide, by decide⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config, Examples.config], rfl⟩⟩
     intro setting member
-    have same : setting = ⟨0x21, 0⟩ := by simpa [config, Examples.config] using member
-    subst setting
-    unfold VarInt
-    decide
+    have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨6, 16384⟩ := by
+      simpa [config, Examples.config] using member
+    rcases same with same | same <;> subst setting <;> unfold VarInt <;> decide
   · intro server
     cases server
   · intro scheme h
@@ -438,7 +440,11 @@ def opportunities : Nat → Option Opportunity
   | _ => none
 
 /-- Output storage for the example: room for every queue in the run. -/
-def capacity : Output.Capacity := ⟨32, 32, 8⟩
+def capacity : Output.Capacity := ⟨32, 32, 8, 32⟩
+
+/-- The chosen storage already meets the floor of the example client. -/
+theorem capacity_floor : capacity.withFloor config = capacity :=
+  Output.Capacity.withFloor_of_floor (by unfold Output.Floor Output.startupCharge; decide)
 
 /-! ### The classical transitions, computed -/
 
@@ -730,7 +736,7 @@ theorem model_runs :
   have h : Step config (states n) (events n) (candidate config (states n) (events n)) := by
     rw [(edge n).2]
     exact (edge n).1
-  rw [model_step_candidate h (by rw [(edge n).2]; exact bounded (n + 1)), (edge n).2]
+  rw [model_step_candidate h (by rw [(edge n).2, capacity_floor]; exact bounded (n + 1)), (edge n).2]
 
 /-- The model's driver makes the same decision at every offered turn: the
 dispatched input is ready, its output fits, and it is the run's input. -/
@@ -744,7 +750,7 @@ theorem model_drives : ∀ n opportunity, opportunities n = some opportunity →
   have r : Output.reserve capacity (states n)
       (fullPlan (states n) (candidate config (states n) (events n))) = true :=
     (reserve_fullPlan capacity _ _).2 (by rw [(edge n).2]; exact bounded (n + 1))
-  simp [model, dispatched n opportunity offered, prepareModel, e, successor_candidate h, r]
+  simp [model, dispatched n opportunity offered, prepareModel, e, successor_candidate h, capacity_floor, r]
 
 /-! ## A server section blocked on the dynamic table
 
@@ -757,9 +763,13 @@ table of 220 octets and one blocked stream. -/
 def serverConfig : Config :=
   { Examples.config with
     role := .server
-    localSettings := [⟨0x21, 0⟩, ⟨1, 220⟩, ⟨7, 1⟩]
+    localSettings := [⟨0x21, 0⟩, ⟨1, 220⟩, ⟨7, 1⟩, ⟨6, 16384⟩]
     maxBidirectional := 100
     bidirectionalCredit := 1 }
+
+/-- The chosen storage also meets the floor of the server. -/
+theorem capacity_floor_server : capacity.withFloor serverConfig = capacity :=
+  Output.Capacity.withFloor_of_floor (by unfold Output.Floor Output.startupCharge; decide)
 
 def serverTrust : SetupTrust where
   network := fun _ _ _ _ _ => False
@@ -770,11 +780,11 @@ def serverTrust : SetupTrust where
 
 theorem serverConfig_valid : ConfigValid serverConfig := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide⟩
+    by decide, by decide, by decide⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [serverConfig], rfl⟩⟩
     intro setting member
     simp only [serverConfig, List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl <;> (unfold VarInt; decide)
+    rcases member with rfl | rfl | rfl | rfl <;> (unfold VarInt; decide)
   · intro _
     exact ⟨by decide, by decide⟩
   · intro scheme h
@@ -862,11 +872,12 @@ theorem receiveFrame_t1 :
     rintro ⟨sec, h, bad⟩
     cases h
     exact bad (by rw [count]; unfold PrefixValid; decide)
-  have c5 : (requestStream.pending ≠ [] ∨ ¬ PushReady t1 requestStream ∨
+  have c5 : (Frame.headers blockedSection).unknownType = false ∧
+      (requestStream.pending ≠ [] ∨ ¬ PushReady t1 requestStream ∨
       ∃ sec, (Frame.headers blockedSection).sec = some sec ∧
         t1.qpack.decoding.insertCount < sec.required) ∧
       (requestStream.kind = .request ∨ ∃ push, requestStream.kind = .push push) :=
-    ⟨Or.inr (Or.inr ⟨_, rfl, by rw [count]; decide⟩), Or.inl rfl⟩
+    ⟨rfl, Or.inr (Or.inr ⟨_, rfl, by rw [count]; decide⟩), Or.inl rfl⟩
   have c6 : ¬ BlockedLimitExceeded (settingsValues serverConfig.localSettings).blocked
       (Blocked (putStream t1 0 { requestStream with pending :=
         requestStream.pending ++ [.frame (.headers blockedSection)] })) := t2_within_blocked
@@ -898,6 +909,7 @@ theorem blocked_edges :
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t0
   have e1 := by
     have core := CoreStep.frame (c := serverConfig) t1 0 (.headers blockedSection) false false false
+      trivial
     rw [receiveFrame_t1] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) receiveFrame_t1
   have e2 := by
@@ -976,6 +988,7 @@ theorem frame_judged : processFrame serverConfig (putStream t6 0 requestStream) 
   have noLimit : ¬ ∃ maximum, (settingsValues serverConfig.localSettings).fields = some maximum ∧
       maximum < fieldSize [Examples.custom] := by
     simp [settingsValues, serverConfig]
+    decide +kernel
   have notResponse : ¬ ReceivingResponse serverConfig requestStream := by
     simp [ReceivingResponse, serverConfig, requestStream]
   unfold processFrame decodeFrameSection
@@ -1047,8 +1060,8 @@ theorem blocked_model_resumes :
   have r : Output.reserve capacity t6
       (fullPlan t6 (candidate serverConfig t6 (.resume 0 false false false))) = true :=
     (reserve_fullPlan capacity _ _).2 fits
-  refine ⟨?_, by rw [model_step_candidate h fits, resumed]⟩
-  simp [model, resume_dispatched, prepareModel, e, successor_candidate h, r]
+  refine ⟨?_, by rw [model_step_candidate h (by rw [capacity_floor_server]; exact fits), resumed]⟩
+  simp [model, resume_dispatched, prepareModel, e, successor_candidate h, capacity_floor_server, r]
 
 /-- The model runs the whole blocked sequence from its start. -/
 theorem blocked_model_run :
@@ -1061,7 +1074,7 @@ theorem blocked_model_run :
       (model capacity).step (serverConfig, s) event = some (serverConfig, next) := by
     intro s next event h e fits
     rw [← e] at h fits ⊢
-    exact model_step_candidate h fits
+    exact model_step_candidate h (by rw [capacity_floor_server]; exact fits)
   show (model capacity).run (serverConfig, t0) blockedEvents = _
   simp only [blockedEvents, Engine.run, step s0 c0 b1, step s1 c1 b2, step s2 c2 b3, step s3 c3 b4,
     step s4 c4 b5, step s5 c5 b6, blocked_model_resumes.2, Option.bind_some]
@@ -1149,7 +1162,7 @@ and QPACK protocol specifications, instantiated with their own
 definitions, held by one model together. -/
 structure AllObligations : Prop where
   /-- The engine's transition obligations, for every setup authority and
-  every storage capacity. -/
+  every storage capacity raised to the configuration's floor. -/
   engine : ∀ trust storage, Interface.Obligations trust (model storage)
   /-- The byte-facing contract: transitions with the incremental readers. -/
   streaming : ∀ trust, StreamingObligations trust streaming
