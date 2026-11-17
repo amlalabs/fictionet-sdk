@@ -102,7 +102,7 @@ duration, configuration consistency, routing and admission premise. -/
 inductive FormerLast (entropy : Entropy) : ServerState → Received → ServerState → Prop where
   | acknowledge (s : ServerState) (r : Received) (pool : Nat)
       (advertised duration : Dhcp.Duration) (word : UInt32) (reply : Message) (dest : Dest) :
-      s.storage = .ready → ServerRoom config s false → word = entropy s.entropyIndex →
+      s.storage = .ready → ServerRoom config s → word = entropy s.entropyIndex →
       r.message.msgType = .request → registered config r.message = true →
       receivePool config r = some pool →
       mayAcknowledge config (serverTick s 0) r.message pool = true →

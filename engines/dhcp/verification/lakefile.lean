@@ -11,9 +11,13 @@ package dhcpEngineSpec where
 @[default_target] lean_lib DhcpEngineSpecSatisfiable where
   roots := #[`DhcpEngineSpec.Satisfiable]
 
+@[default_target] lean_lib DhcpEngineSpecSemanticSatisfiable where
+  roots := #[`DhcpEngineSpec.SemanticSatisfiable]
+
 @[default_target] lean_lib DhcpEngineSpec where
   roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Probes,
     `DhcpEngineSpec.ClientCapacity, `DhcpEngineSpec.Packing,
     `DhcpEngineSpec.ClientOutputCapacity, `DhcpEngineSpec.ClientOutputBound,
     `DhcpEngineSpec.RememberedLease, `DhcpEngineSpec.OfferCapacity,
-    `DhcpEngineSpec.BindingCapacity, `DhcpEngineSpec.BindingHistory]
+    `DhcpEngineSpec.BindingCapacity, `DhcpEngineSpec.BindingHistory,
+    `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic]

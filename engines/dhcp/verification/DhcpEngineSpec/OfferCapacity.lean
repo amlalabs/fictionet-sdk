@@ -3,9 +3,10 @@ public import DhcpEngineSpec
 import all Batteries.Data.Except
 @[expose] public section
 
-/-! RFC 2131 sections 4.1 and 4.3.2: provisional records need admission
-even when addresses are not held. These specification checks preserve
-the old receive branch and its drains, and keep every consumed reply. -/
+/-! RFC 2131 sections 3.1, 4.1 and 4.3.1: provisional records are bounded
+even when addresses are not held. A full table consumes a new client's
+DISCOVER without an offer, and a client with an offer replaces its own.
+These specification checks preserve the old receive branch and its drains. -/
 
 namespace DhcpEngineSpec.OfferCapacity
 
@@ -140,29 +141,46 @@ theorem packets_conform : ∀ id ∈ ([1, 2] : List UInt8),
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl <;> exact conforming_of (by decide +kernel)
 
-private theorem cons_filter_growth (o : Offer) (xs : List Offer) (p : Offer → Bool) :
-    (o :: xs.filter p).length ≤ xs.length + 1 := by
-  simpa only [List.length_cons] using Nat.succ_le_succ (List.length_filter_le p xs)
+private theorem filter_shorter {α : Type} {xs : List α} {p : α → Bool}
+    (h : ∃ x ∈ xs, p x = false) : (xs.filter p).length < xs.length := by
+  have le := List.length_filter_le p xs
+  have ne : (xs.filter p).length ≠ xs.length := by
+    intro eq
+    obtain ⟨x, hx, hp⟩ := h
+    have := List.length_filter_eq_length_iff.mp eq x hx
+    simp [hp] at this
+  omega
+
+/-- An offer replaces the client's own record or uses a spare one. -/
+theorem record_bound {c : ServerConfig} {s : ServerState} {m reply : Message}
+    {pool : Nat} {dest : Dest}
+    (room : OfferRoom c s m) (bound : s.offers.length ≤ c.offerCapacity) :
+    (recordOffer c s m reply pool dest).offers.length ≤ c.offerCapacity := by
+  simp only [recordOffer, List.length_cons]
+  rcases room with ⟨o, ho, hk⟩ | spare
+  · have lt := filter_shorter (xs := s.offers) (p := fun old => old.key != clientKey m)
+      ⟨o, ho, by simp [hk]⟩
+    omega
+  · have le := List.length_filter_le (fun old : Offer => old.key != clientKey m) s.offers
+    omega
 
 theorem receive_bound {c : ServerConfig} {entropy : Entropy} {s t : ServerState}
     {r : Received} (step : ServerReceive c entropy s r t)
-    (bound : s.offers.length ≤ c.offerCapacity)
-    (space : r.message.msgType = .discover → s.offers.length + 1 ≤ c.offerCapacity) :
+    (bound : s.offers.length ≤ c.offerCapacity) :
     t.offers.length ≤ c.offerCapacity := by
   cases step <;> first
     | exact bound
     | exact (List.length_filter_le _ _).trans bound
-    | exact (cons_filter_growth _ _ _).trans (space (by assumption))
+    | exact record_bound (by assumption) bound
 
 theorem probe_bound {c : ServerConfig} {entropy : Entropy} {s t : ServerState}
     {a : Dhcp.IPv4} {result : ProbeResult} (step : ServerProbe c entropy s a result t)
-    (bound : s.offers.length ≤ c.offerCapacity)
-    (space : result = .clear → s.offers.length + 1 ≤ c.offerCapacity) :
+    (bound : s.offers.length ≤ c.offerCapacity) :
     t.offers.length ≤ c.offerCapacity := by
   cases step <;> first
     | exact bound
     | exact (List.length_filter_le _ _).trans bound
-    | exact (cons_filter_growth _ _ _).trans (space rfl)
+    | exact record_bound (by assumption) bound
 
 theorem tick_bound (s : ServerState) (ms : Nat) :
     (serverTick s ms).offers.length ≤ s.offers.length := List.length_filter_le _ _
@@ -173,14 +191,8 @@ theorem transition_bound {c : ServerConfig} {entropy : Entropy} {s t : ServerSta
     t.offers.length ≤ c.offerCapacity := by
   cases step with
   | tick => exact (tick_bound _ _).trans h
-  | receive received _ room =>
-    apply receive_bound received ((tick_bound s 0).trans h)
-    intro kind
-    exact (Nat.add_le_add_right (tick_bound s 0) 1).trans (room.2 (by simp [kind]))
-  | probe _ room probed =>
-    apply probe_bound probed ((tick_bound s 0).trans h)
-    intro result
-    exact (Nat.add_le_add_right (tick_bound s 0) 1).trans (room.2 (by simp [result]))
+  | receive received _ _ => exact receive_bound received ((tick_bound s 0).trans h)
+  | probe _ _ probed => exact probe_bound probed ((tick_bound s 0).trans h)
   | _ => exact h
 
 /-- Every finite schedule bounds provisional records, whether held or
@@ -194,49 +206,62 @@ theorem offers_bounded {c : ServerConfig} {entropy : Entropy} {now : Nat}
   | nil => simp [serverInitial, serverTick]
   | append _ step ih => exact transition_bound step ih
 
-theorem full_not_consumed {c : ServerConfig} {entropy : Entropy} {s t : ServerState}
-    {r : Received} (full : c.offerCapacity ≤ s.offers.length)
-    (kind : r.message.msgType = .discover) :
-    ¬ ServerTransition c entropy s (.receive r) .consumed t := by
-  intro step
-  cases step with
-  | receive _ _ room => have space := room.2 (by simp [kind]); omega
+/-- A client without room gets no offer record from any consumed message.
+RFC 2131 section 3.1 lets the server stay silent; the client retransmits. -/
+theorem full_refused {c : ServerConfig} {entropy : Entropy} {s t : ServerState}
+    {r : Received} (full : ¬ OfferRoom c s r.message)
+    (step : ServerReceive c entropy s r t) : ∀ o ∈ t.offers, o ∈ s.offers := by
+  cases step <;> first
+    | exact fun _ h => h
+    | exact fun _ h => List.mem_of_mem_filter h
+    | exact absurd (by assumption) full
 
-/-- A full offer table does not block REQUEST or RELEASE processing.
-Only an operation that may add an offer reserves a provisional slot. -/
-theorem non_offer_room : ServerRoom config drained false := by decide
+/-- A full offer table never holds input below the engine. REQUEST and
+RELEASE behind a refused DISCOVER still arrive and free their records. -/
+theorem full_admits : ServerRoom config drained := by decide
 
-def expired : ServerState := serverTick drained 60000
+/-- A full table refuses the second client, yet the first client's
+retransmission replaces its own offer (RFC 2131 section 4.1). -/
+theorem full_replaces :
+    ¬ OfferRoom config (serverTick drained 0) (packet 2).message ∧
+      OfferRoom config (serverTick drained 0) (packet 1).message := by
+  unfold OfferRoom
+  decide
+
+def refused : ServerState := serverTick drained 0
+def expired : ServerState := serverTick refused 60000
 def resumed : ServerState := recordOffer config (serverTick expired 0)
   (packet 2).message (reply 2) 0 (destination 2)
 
-/-- Full input stays below the engine. The independent timeout retires
-the first offer, and retrying that exact second packet emits its reply. -/
+/-- A full table consumes the second DISCOVER without an offer. The
+independent timeout retires the first offer, and that exact second packet,
+retransmitted by its client, then gets its reply. -/
 theorem timeout_resume (entropy : Entropy) :
     ServerRun config entropy 0 [] []
       [.receive (packet 1), .drain, .receive (packet 2), .tick 60000, .receive (packet 2)]
-      [.consumed, .output (some (.send ⟨reply 1, destination 1⟩)), .blocked,
+      [.consumed, .output (some (.send ⟨reply 1, destination 1⟩)), .consumed,
         .consumed, .consumed] resumed ∧
+      refused.offers.length = 1 ∧ refused.outputs = [] ∧
       resumed.offers.length = 1 ∧ resumed.outputs = [.send ⟨reply 2, destination 2⟩] := by
   have initial : ServerRun config entropy 0 [] [] [] [] {} :=
     .nil config_sound (by simp [DatabaseSound])
   have receiveFirst : ServerTransition config entropy {} (.receive (packet 1)) .consumed first :=
     .receive (.discoverOffer _ _ 0 0xc000020a _ _ _ rfl rfl rfl rfl (by decide)
       (Or.inl (by decide)) (reply_allowed _ _ _ rfl)
-      (Or.inl ⟨rfl, by simp [packet]⟩)) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [packet]⟩) (.inr (by decide))) rfl (by decide)
   have drain : ServerTransition config entropy first .drain
       (.output (some (.send ⟨reply 1, destination 1⟩))) drained :=
     .drain _ _ [] rfl (by intro bs unavailable h; cases h)
-  have blocked : ServerTransition config entropy drained (.receive (packet 2)) .blocked drained :=
-    .fullReceive _ _ (by decide)
-  have tick : ServerTransition config entropy drained (.tick 60000) .consumed expired := .tick _ _
+  have refuse : ServerTransition config entropy drained (.receive (packet 2)) .consumed refused :=
+    .receive (.allocationFull _ _ rfl full_replaces.1) rfl (by decide)
+  have tick : ServerTransition config entropy refused (.tick 60000) .consumed expired := .tick _ _
   have receiveSecond : ServerTransition config entropy expired
       (.receive (packet 2)) .consumed resumed :=
     .receive (.discoverOffer _ _ 0 0xc000020a _ _ _ rfl rfl rfl rfl (by decide)
       (Or.inl (by decide)) (reply_allowed _ _ _ rfl)
-      (Or.inl ⟨rfl, by simp [packet]⟩)) rfl (by decide)
-  exact ⟨.append (.append (.append (.append (.append initial receiveFirst) drain) blocked)
-    tick) receiveSecond, by decide, rfl⟩
+      (Or.inl ⟨rfl, by simp [packet]⟩) (.inr (by decide))) rfl (by decide)
+  exact ⟨.append (.append (.append (.append (.append initial receiveFirst) drain) refuse)
+    tick) receiveSecond, by decide, rfl, by decide, rfl⟩
 
 theorem old_outcome_rejected (entropy : Entropy) (actions : List ServerAction)
     (observations : List ServerObservation) :
@@ -249,8 +274,9 @@ theorem old_outcome_rejected (entropy : Entropy) (actions : List ServerAction)
 #print axioms former_two
 #print axioms packets_conform
 #print axioms offers_bounded
-#print axioms full_not_consumed
-#print axioms non_offer_room
+#print axioms full_refused
+#print axioms full_admits
+#print axioms full_replaces
 #print axioms timeout_resume
 #print axioms old_outcome_rejected
 
