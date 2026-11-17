@@ -215,6 +215,10 @@ pub struct ReadHeader {
 }
 impl ReadHeader {
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        self.header_byte(byte)?;
+        self.finish_byte()
+    }
+    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.have {
             0 => {
                 check_code(self.family, byte, 0)?;
@@ -234,6 +238,9 @@ impl ReadHeader {
             16..=19 => self.transmit = (self.transmit << 8) | u32::from(byte),
             _ => return Err(Error::Length),
         }
+        Ok(())
+    }
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.have = self.have.checked_add(1).ok_or(Error::Length)?;
         if self.have != self.length {
             return Ok(());

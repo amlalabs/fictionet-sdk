@@ -107,6 +107,10 @@ impl ReadIpv4 {
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.sum.step(Time(0), &mut Piece::new([byte]));
+        self.header_byte(byte)?;
+        self.finish_byte()
+    }
+    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0 => {
                 if byte >> 4 != 4 {
@@ -174,6 +178,9 @@ impl ReadIpv4 {
                 }
             }
         }
+        Ok(())
+    }
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if self.at != self.length {
             return Ok(());
