@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Time
 public import FictionetProtoKeys.Groups.keys_Frame
 public import FictionetProtoKeys.Groups.keys_Frame_advance_byte_closure
 @[expose] public section

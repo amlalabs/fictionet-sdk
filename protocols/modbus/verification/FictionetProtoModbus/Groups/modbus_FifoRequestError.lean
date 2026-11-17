@@ -8,8 +8,8 @@ public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_coreSourceResultFedUintError_next
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

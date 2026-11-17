@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ethernet_Header
 public import FictionetProtoLink.Groups.ethernet_Error
 @[expose] public section

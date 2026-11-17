@@ -14,6 +14,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoDns.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoDns.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoDns.Groups.core_slice_Slice_split_last

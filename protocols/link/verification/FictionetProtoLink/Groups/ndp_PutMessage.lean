@@ -7,8 +7,8 @@ public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.emit_room
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.view_read_loop
-public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
