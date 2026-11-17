@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,34 +27,30 @@ def ndp.checksum_value
   (sum : fictionet_codec.checksum.Internet) (length : Std.Usize) :
   Result (core.result.Result Std.U16 ndp.Error)
   := do
-  let i ← ndp.MAX_MESSAGE
-  if length > i
-  then ok (core.result.Result.Err ndp.Error.Length)
-  else
-    let word ← lift (UScalar.cast .U32 length)
-    let i1 ← length % 2#usize
-    let sum1 ←
-      if i1 != 0#usize
-      then
-        do
-        let p ←
-          fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice
-            Std.U8 1#usize) (Array.make 1#usize [ 0#u8 ])
-        let (_, sum2, _) ←
-          fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-            (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) sum 0#u64 p
-        ok sum2
-      else ok sum
-    let a ← lift (core.num.U32.to_be_bytes word)
-    let p ←
-      fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
-        4#usize) a
-    let (_, sum2, _) ←
-      fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)) sum1 0#u64 p
-    let i2 ← fictionet_codec.checksum.Internet.value sum2
-    ok (core.result.Result.Ok i2)
+  let word ← lift (UScalar.cast .U32 length)
+  let i ← length % 2#usize
+  let sum1 ←
+    if i != 0#usize
+    then
+      do
+      let p ←
+        fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice
+          Std.U8 1#usize) (Array.make 1#usize [ 0#u8 ])
+      let (_, sum2, _) ←
+        fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
+          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+          (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) sum 0#u64 p
+      ok sum2
+    else ok sum
+  let a ← lift (core.num.U32.to_be_bytes word)
+  let p ←
+    fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
+      4#usize) a
+  let (_, sum2, _) ←
+    fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)) sum1 0#u64 p
+  let i1 ← fictionet_codec.checksum.Internet.value sum2
+  ok (core.result.Result.Ok i1)
 
 end fictionet_proto_link

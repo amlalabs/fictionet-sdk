@@ -34,21 +34,31 @@ def ndp.checksum
     fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
       (Array.Insts.CoreConvertAsRefSlice Std.U8 16#usize)) sum 0#u64 p
-  let a1 ← lift (core.num.U128.to_be_bytes envelope.destination)
+  let (sum2, destination) ←
+    if envelope.extension_length = 0#usize
+    then ok (sum1, envelope.destination)
+    else
+      do
+      let i ←
+        match envelope.checksum_destination with
+        | none => ok envelope.destination
+        | some destination1 => ok destination1
+      ok (sum1, i)
+  let a1 ← lift (core.num.U128.to_be_bytes destination)
   let p1 ←
     fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
       16#usize) a1
-  let (_, sum2, _) ←
-    fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Array.Insts.CoreConvertAsRefSlice Std.U8 16#usize)) sum1 0#u64 p1
-  let p2 ←
-    fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
-      2#usize) (Array.make 2#usize [ 0#u8, 58#u8 ])
   let (_, sum3, _) ←
     fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Array.Insts.CoreConvertAsRefSlice Std.U8 2#usize)) sum2 0#u64 p2
-  ok sum3
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 16#usize)) sum2 0#u64 p1
+  let p2 ←
+    fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
+      2#usize) (Array.make 2#usize [ 0#u8, 58#u8 ])
+  let (_, sum4, _) ←
+    fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      (Array.Insts.CoreConvertAsRefSlice Std.U8 2#usize)) sum3 0#u64 p2
+  ok sum4
 
 end fictionet_proto_link

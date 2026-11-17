@@ -8,6 +8,7 @@ public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_Envelope
+public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_checksum
 @[expose] public section
@@ -30,8 +31,9 @@ namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Message]
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
-structure ndp.Message where
+structure ndp.Message (R : Type _) where
   envelope : ndp.Envelope
+  receiver : Option R
   sum : fictionet_codec.checksum.Internet
   total : Std.Usize
   header : ndp.Header
@@ -47,12 +49,12 @@ structure ndp.Message where
   ended : Bool
   sending : Bool
 
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::new]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Message.new
-  (envelope : ndp.Envelope) :
-  Result (core.result.Result ndp.Message ndp.Error)
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::with_receiver]:
+    Source: 'protocols/link/src/ndp.rs' -/
+def ndp.Message.with_receiver
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R)
+  (envelope : ndp.Envelope) (receiver : Option R) :
+  Result (core.result.Result (ndp.Message R) ndp.Error)
   := do
   if envelope.hop_limit != ndp.HOP_LIMIT
   then ok (core.result.Result.Err ndp.Error.HopLimit)
@@ -61,6 +63,7 @@ def ndp.Message.new
     ok (core.result.Result.Ok
       {
         envelope,
+        receiver,
         sum := i,
         total := 0#usize,
         header := ndp.Header.RouterSolicitation,
@@ -75,5 +78,15 @@ def ndp.Message.new
         ended := false,
         sending := false
       })
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::receiving]:
+    Source: 'protocols/link/src/ndp.rs'
+    Visibility: public -/
+def ndp.Message.receiving
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R)
+  (envelope : ndp.Envelope) (receiver : R) :
+  Result (core.result.Result (ndp.Message R) ndp.Error)
+  := do
+  ndp.Message.with_receiver ReceiverViewInst envelope (some receiver)
 
 end fictionet_proto_link
