@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoIp.Groups.U8_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
 public import FictionetProtoIp.Groups.ip_check_v4_options_loop
@@ -24,9 +23,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::PutIpv4]
     Source: 'protocols/ip/src/ip.rs'
@@ -35,30 +31,6 @@ structure ip.PutIpv4 where
   bytes : Array Std.U8 60#usize
   length : Std.Usize
   «at» : Std.Usize
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{closure}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.PutIpv4.new.closure := Unit
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{closure}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs' -/
-def
-  ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : ip.PutIpv4.new.closure) (tupled_args : core.num.error.TryFromIntError) :
-  Result ip.Error
-  := do
-  ok ip.Error.Length
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new::{closure}}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce ip.PutIpv4.new.closure
-  core.num.error.TryFromIntError ip.Error := {
-  call_once :=
-    ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-}
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new]:
     Source: 'protocols/ip/src/ip.rs'
@@ -108,120 +80,106 @@ def ip.PutIpv4.new
                   let total ← lift (UScalar.cast .U16 val2)
                   let b1 := Array.repeat 60#usize 0#u8
                   let i5 ← val1 / 4#usize
-                  let r4 ←
-                    U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i5
-                  let r5 ←
-                    core.result.Result.map_err
-                      ip.PutIpv4.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                      r4 ()
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let i6 ← lift (64#u8 ||| val3)
-                    let b2 ← Array.update b1 0#usize i6
-                    let b3 ← Array.update b2 1#usize header.traffic_class
-                    let (s, index_mut_back) ←
-                      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b3
-                        { start := 2#usize, «end» := 4#usize }
-                    let a ← lift (core.num.U16.to_be_bytes total)
-                    let s1 ← lift (Array.to_slice a)
-                    let s2 ←
-                      core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-                    let b4 := index_mut_back s2
-                    let (s3, index_mut_back1) ←
-                      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b4
-                        { start := 4#usize, «end» := 6#usize }
-                    let a1 ←
-                      lift (core.num.U16.to_be_bytes header.identification)
-                    let s4 ← lift (Array.to_slice a1)
-                    let s5 ←
-                      core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
-                    let i7 ←
-                      lift (core.convert.num.FromU16Bool.from
-                        header.dont_fragment)
-                    let i8 ← i7 <<< 14#i32
-                    let i9 ←
-                      lift (core.convert.num.FromU16Bool.from
-                        header.more_fragments)
-                    let i10 ← i9 <<< 13#i32
-                    let i11 ← lift (i8 ||| i10)
-                    let flags ← lift (i11 ||| header.fragment_offset)
-                    let b5 := index_mut_back1 s5
-                    let (s6, index_mut_back2) ←
-                      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b5
-                        { start := 6#usize, «end» := 8#usize }
-                    let a2 ← lift (core.num.U16.to_be_bytes flags)
-                    let s7 ← lift (Array.to_slice a2)
-                    let s8 ←
-                      core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
-                    let b6 := index_mut_back2 s8
-                    let b7 ← Array.update b6 8#usize header.ttl
-                    let b8 ← Array.update b7 9#usize header.protocol
-                    let (s9, index_mut_back3) ←
-                      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b8
-                        { start := 12#usize, «end» := 16#usize }
-                    let s10 ← lift (Array.to_slice header.source)
-                    let s11 ←
-                      core.slice.Slice.copy_from_slice core.marker.CopyU8 s9
-                        s10
-                    let b9 := index_mut_back3 s11
-                    let (s12, index_mut_back4) ←
-                      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b9
-                        { start := 16#usize, «end» := 20#usize }
-                    let s13 ← lift (Array.to_slice header.destination)
-                    let s14 ←
-                      core.slice.Slice.copy_from_slice core.marker.CopyU8 s12
-                        s13
-                    let b10 := index_mut_back4 s14
-                    let (s15, to_slice_mut_back) ←
-                      lift (Array.to_slice_mut b10)
-                    let (o3, get_mut_back) ←
-                      core.slice.Slice.get_mut
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s15
-                        { start := 20#usize, «end» := val1 }
-                    match o3 with
-                    | none => ok (core.result.Result.Err ip.Error.Length)
-                    | some target =>
-                      let target1 ←
-                        core.slice.Slice.copy_from_slice core.marker.CopyU8
-                          target val
-                      let s16 := get_mut_back (some target1)
-                      let b11 := to_slice_mut_back s16
-                      let s17 ← lift (Array.to_slice b11)
-                      let o4 ←
-                        core.slice.Slice.get
-                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                          s17 { «end» := val1 }
-                      let r6 ← core.option.Option.ok_or o4 ip.Error.Length
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let sum ← fictionet_codec.checksum.internet val4
-                        let (s18, index_mut_back5) ←
-                          core.array.Array.index_mut
-                            (core.ops.index.IndexMutSlice
-                            (core.slice.index.SliceIndexRangeUsizeSlice
-                            Std.U8)) b11
-                            { start := 10#usize, «end» := 12#usize }
-                        let a3 ← lift (core.num.U16.to_be_bytes sum)
-                        let s19 ← lift (Array.to_slice a3)
-                        let s20 ←
-                          core.slice.Slice.copy_from_slice core.marker.CopyU8
-                            s18 s19
-                        let b12 := index_mut_back5 s20
-                        ok (core.result.Result.Ok
-                          { bytes := b12, length := val1, «at» := 0#usize })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ip.PutIpv4 (core.convert.FromSame ip.Error) residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      ip.PutIpv4 (core.convert.FromSame ip.Error) residual
+                  let i6 ← lift (UScalar.cast .U8 i5)
+                  let i7 ← lift (64#u8 ||| i6)
+                  let b2 ← Array.update b1 0#usize i7
+                  let b3 ← Array.update b2 1#usize header.traffic_class
+                  let (s, index_mut_back) ←
+                    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b3
+                      { start := 2#usize, «end» := 4#usize }
+                  let a ← lift (core.num.U16.to_be_bytes total)
+                  let s1 ← lift (Array.to_slice a)
+                  let s2 ←
+                    core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+                  let b4 := index_mut_back s2
+                  let (s3, index_mut_back1) ←
+                    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b4
+                      { start := 4#usize, «end» := 6#usize }
+                  let a1 ←
+                    lift (core.num.U16.to_be_bytes header.identification)
+                  let s4 ← lift (Array.to_slice a1)
+                  let s5 ←
+                    core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+                  let i8 ←
+                    lift (core.convert.num.FromU16Bool.from
+                      header.dont_fragment)
+                  let i9 ← i8 <<< 14#i32
+                  let i10 ←
+                    lift (core.convert.num.FromU16Bool.from
+                      header.more_fragments)
+                  let i11 ← i10 <<< 13#i32
+                  let i12 ← lift (i9 ||| i11)
+                  let flags ← lift (i12 ||| header.fragment_offset)
+                  let b5 := index_mut_back1 s5
+                  let (s6, index_mut_back2) ←
+                    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b5
+                      { start := 6#usize, «end» := 8#usize }
+                  let a2 ← lift (core.num.U16.to_be_bytes flags)
+                  let s7 ← lift (Array.to_slice a2)
+                  let s8 ←
+                    core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+                  let b6 := index_mut_back2 s8
+                  let b7 ← Array.update b6 8#usize header.ttl
+                  let b8 ← Array.update b7 9#usize header.protocol
+                  let (s9, index_mut_back3) ←
+                    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b8
+                      { start := 12#usize, «end» := 16#usize }
+                  let s10 ← lift (Array.to_slice header.source)
+                  let s11 ←
+                    core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+                  let b9 := index_mut_back3 s11
+                  let (s12, index_mut_back4) ←
+                    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b9
+                      { start := 16#usize, «end» := 20#usize }
+                  let s13 ← lift (Array.to_slice header.destination)
+                  let s14 ←
+                    core.slice.Slice.copy_from_slice core.marker.CopyU8 s12 s13
+                  let b10 := index_mut_back4 s14
+                  let (s15, to_slice_mut_back) ←
+                    lift (Array.to_slice_mut b10)
+                  let (o3, get_mut_back) ←
+                    core.slice.Slice.get_mut
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s15
+                      { start := 20#usize, «end» := val1 }
+                  match o3 with
+                  | none => ok (core.result.Result.Err ip.Error.Length)
+                  | some target =>
+                    let target1 ←
+                      core.slice.Slice.copy_from_slice core.marker.CopyU8
+                        target val
+                    let s16 := get_mut_back (some target1)
+                    let b11 := to_slice_mut_back s16
+                    let s17 ← lift (Array.to_slice b11)
+                    let o4 ←
+                      core.slice.Slice.get
+                        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+                        s17 { «end» := val1 }
+                    let r4 ← core.option.Option.ok_or o4 ip.Error.Length
+                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                    match cf4 with
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let sum ← fictionet_codec.checksum.internet val3
+                      let (s18, index_mut_back5) ←
+                        core.array.Array.index_mut
+                          (core.ops.index.IndexMutSlice
+                          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8))
+                          b11 { start := 10#usize, «end» := 12#usize }
+                      let a3 ← lift (core.num.U16.to_be_bytes sum)
+                      let s19 ← lift (Array.to_slice a3)
+                      let s20 ←
+                        core.slice.Slice.copy_from_slice core.marker.CopyU8 s18
+                          s19
+                      let b12 := index_mut_back5 s20
+                      ok (core.result.Result.Ok
+                        { bytes := b12, length := val1, «at» := 0#usize })
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        ip.PutIpv4 (core.convert.FromSame ip.Error) residual
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   ip.PutIpv4 (core.convert.FromSame ip.Error) residual
