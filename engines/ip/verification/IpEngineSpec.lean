@@ -197,7 +197,7 @@ remain octets because every quoted octet must reach the originating transport.
 -/
 
 open FictionetSpec.Ip (byteAt be16 be32 slice natBytes overwrite ChecksumVerifies
-  internetChecksum v4Ihl v4TotalLength v4Identification v4DF v4MF v4FragmentOffset v4Ttl
+  toWire v4Ihl v4TotalLength v4Identification v4DF v4MF v4FragmentOffset v4Ttl
   v4Protocol v6PayloadLength Icmp4Message Icmp6Message)
 
 /-- The semantic result of the protocol decoder at the existing octet receive
@@ -2578,7 +2578,7 @@ def IcmpEncoded (o : IcmpOutgoing) (payload : List UInt8) : Prop :=
    | .v6 message => icmp6Message payload = message) ∧
   let c : Control := ⟨o.ipv6, o.source, o.destination, o.hopLimit, false, [], none, payload⟩
   let zero : Control := { c with bytes := overwrite payload 2 [0, 0] }
-  be16 payload 2 = internetChecksum zero.checksumBytes ∧
+  be16 payload 2 = Wire.internetChecksum (toWire zero.checksumBytes) ∧
   (if o.ipv6 then
     (byteAt payload 0 = 2 → byteAt payload 1 = 0) ∧
     (byteAt payload 0 = 1 ∨ byteAt payload 0 = 3 → be32 payload 4 = 0)
@@ -3656,7 +3656,7 @@ example : receivedOriginal.received = [.deliver
       some [198, 51, 100, 2], List.replicate 452 42, datagram4 original, true⟩] := by
   change [Output.deliver (delivery4 (header4 original) (payload4 original) (datagram4 original)
     (mayReport4 config (datagram4 original) false) (some [198, 51, 100, 2]))] = _
-  congr 2 <;> decide +kernel
+  congr 2
 
 /-- A named bad run: setting TTL zero cannot succeed silently
 (RFC 1122 section 3.2.1.7). The legal refusal is also witnessed. -/
@@ -3664,7 +3664,8 @@ def zeroTtlRun : Machine := { start with ttl := 0 }
 
 example : ¬ Transition config start (.setTtl 0) zeroTtlRun := by
   intro h
-  cases h <;> simp_all
+  cases h
+  simp_all
 
 example : Transition config start (.setTtl 0) (start.emit (.refusedSetting 0)) := by
   exact Transition.setTtlRefused start 0 (by decide)
