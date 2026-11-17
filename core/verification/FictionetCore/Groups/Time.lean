@@ -101,11 +101,9 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
     Source: 'core/src/lib.rs' -/
 @[reducible]
-impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
+def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
   partial_cmp := Time.Insts.CoreCmpPartialOrdTime.partial_cmp
-  lt := core.cmp.PartialOrd.lt.trait_default Time.Insts.CoreCmpPartialOrdTime
-  gt := core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
