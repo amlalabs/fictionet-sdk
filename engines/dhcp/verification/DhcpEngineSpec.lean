@@ -655,10 +655,11 @@ def startClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState
       scheduleRetry c r (emitClient c n .discover)
 
 /-- RFC 2131 sections 3.1 and 4.4.1: choose only an offer actually received.
-The offer-selection strategy is intentionally a MAY choice. -/
+The offer-selection strategy is intentionally a MAY choice. Section 4.4.1
+records the lease origin before DISCOVER; selection retains that origin. -/
 def chooseOffer (c : ClientConfig) (r : Entropy) (s : ClientState) (o : Message) : ClientState :=
   scheduleRetry c r (emitClient c
-    { s with phase := .requesting, chosen := some o, xid := o.xid, requestAt := s.now, tries := 1, chooseAt := none } (.select o))
+    { s with phase := .requesting, chosen := some o, xid := o.xid, tries := 1, chooseAt := none } (.select o))
 
 /-- RFC 2131 sections 4.2 and 4.4.1: offer acceptance reflects concrete
 server, lease-duration and required-parameter preferences. -/
