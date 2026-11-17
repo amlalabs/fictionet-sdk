@@ -50,7 +50,9 @@ theorem hmac_sha256_rfc4231_2 :
     hex "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" := by
   have := translated_obligations.hmac_eq (IncrementalHash.reference sha256) sha256 sha256_valid
     (by decide) (IncrementalHash.reference_computes _) (ascii "Jefe")
-    (ascii "what do ya want for nothing?") (by decide +kernel) (by decide +kernel)
+    (ascii "what do ya want for nothing?")
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
   exact this.trans (by decide +kernel)
 
 /-- RFC 4231 4.7, test case 6: a key longer than the block, hashed first. -/
@@ -62,7 +64,8 @@ theorem hmac_sha256_rfc4231_6 :
   have := translated_obligations.hmac_eq (IncrementalHash.reference sha256) sha256 sha256_valid
     (by decide) (IncrementalHash.reference_computes _) hmacKey6
     (ascii "Test Using Larger Than Block-Size Key - Hash Key First")
-    (by decide +kernel) (by decide +kernel)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
   exact this.trans (by decide +kernel)
 
 /-- RFC 4231 4.8, test case 7, with SHA-384 (a 128-octet block): key and data
@@ -74,7 +77,8 @@ theorem hmac_sha384_rfc4231_7 :
       "a678cc31e799176d3860e6110c46523e") := by
   have := translated_obligations.hmac_eq (IncrementalHash.reference sha384) sha384 sha384_valid
     (by decide) (IncrementalHash.reference_computes _) hmacKey6 hmacData7
-    (by decide +kernel) (by decide +kernel)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
   exact this.trans (by decide +kernel)
 
 /-! ## HKDF (RFC 5869 A.1, A.3) -/
@@ -87,8 +91,9 @@ theorem hkdf_extract_rfc5869_1 :
   have := translated_obligations.hkdfExtract_eq (IncrementalHash.reference sha256) sha256
     sha256_valid (by decide) (IncrementalHash.reference_computes _)
     (some (hex "000102030405060708090a0b0c")) (List.replicate 22 (byte 0x0b))
-    (by intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; rw [← hs]; decide +kernel)
-    (by decide +kernel)
+    (by intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; rw [← hs]
+        exact le_trans (by decide +kernel) sliceMax_ge)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
   exact this.trans (by decide +kernel)
 
 /-- RFC 5869 A.1: HKDF-Expand to 42 octets. -/
@@ -101,7 +106,10 @@ theorem hkdf_expand_rfc5869_1 :
   have := translated_obligations.hkdfExpand_eq (IncrementalHash.reference sha256) sha256
     sha256_valid (by decide) (IncrementalHash.reference_computes _)
     (hex "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")
-    (hex "f0f1f2f3f4f5f6f7f8f9") 42 (by decide +kernel) (by decide +kernel) (by decide)
+    (hex "f0f1f2f3f4f5f6f7f8f9") 42
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
+    (by exact le_trans (by decide +kernel) sliceMax_ge)
+    (by exact le_trans (by decide) sliceMax_ge)
     (by unfold HkdfPrkOk; decide +kernel)
   exact this.trans (by decide +kernel)
 
@@ -119,13 +127,16 @@ theorem hkdf_rfc5869_3 :
   · have := translated_obligations.hkdfExtract_eq (IncrementalHash.reference sha256) sha256
       sha256_valid (by decide) (IncrementalHash.reference_computes _) (some [])
       (List.replicate 22 (byte 0x0b))
-      (by intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; rw [← hs]; decide)
-      (by decide +kernel)
+      (by intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; rw [← hs]
+          exact le_trans (by decide) sliceMax_ge)
+      (by exact le_trans (by decide +kernel) sliceMax_ge)
     exact this.trans (by decide +kernel)
   · have := translated_obligations.hkdfExpand_eq (IncrementalHash.reference sha256) sha256
       sha256_valid (by decide) (IncrementalHash.reference_computes _)
       (hex "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04") [] 42
-      (by decide +kernel) (by decide) (by decide) (by unfold HkdfPrkOk; decide +kernel)
+      (by exact le_trans (by decide +kernel) sliceMax_ge)
+      (by exact le_trans (by decide) sliceMax_ge)
+      (by exact le_trans (by decide) sliceMax_ge) (by unfold HkdfPrkOk; decide +kernel)
     exact this.trans (by decide +kernel)
 
 /-! ## The TLS 1.3 key schedule (RFC 8448 section 3) -/
@@ -134,7 +145,8 @@ theorem hkdf_rfc5869_3 :
 theorem early_secret_rfc8448 :
     output (crypto.tls13.early_secret (refInst sha256) none (toSlice (zeros 32))) =
     hex "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a" :=
-  out_eq (early_secret_spec sha256_hyp none _ (by simp) (by rw [toSlice_val (by decide)]; rfl))
+  out_eq (early_secret_spec sha256_hyp none _ (by simp)
+    (by rw [toSlice_val (by exact le_trans (by decide) sliceMax_ge)]; rfl))
     (by decide +kernel)
 
 /-- RFC 8448 3: the handshake secret from the early secret and the X25519
@@ -145,15 +157,17 @@ theorem handshake_secret_rfc8448 :
       (some (toSlice rfc8448Shared)) (toSlice (zeros 32)) ⦃ r =>
       r.1 = .Ok () ∧
         r.2.val = hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac" ⦄ := by
-  apply WP.spec_mono (handshake_secret_spec sha256_hyp _ _ _ (toSlice_fits (by decide +kernel))
+  apply WP.spec_mono (handshake_secret_spec sha256_hyp _ _ _
+    (toSlice_fits (by exact le_trans (by decide +kernel) sliceMax_ge))
     (by
       intro d hd; simp only [Option.mem_def, Option.some.injEq] at hd; rw [← hd]
-      exact toSlice_fits (by decide +kernel))
-    (by rw [toSlice_val (by decide)]; rfl))
+      exact toSlice_fits (by exact le_trans (by decide +kernel) sliceMax_ge))
+    (by rw [toSlice_val (by exact le_trans (by decide) sliceMax_ge)]; rfl))
   intro r ⟨h1, h2⟩
   refine ⟨h1, h2.trans ?_⟩
-  rw [toSlice_val (by decide +kernel)]
-  simp only [Option.map_some, toSlice_val (show rfc8448Shared.length ≤ sliceMax by decide +kernel)]
+  rw [toSlice_val (by exact le_trans (by decide +kernel) sliceMax_ge)]
+  simp only [Option.map_some, toSlice_val
+    (show rfc8448Shared.length ≤ sliceMax from le_trans (by decide +kernel) sliceMax_ge)]
   decide +kernel
 
 /-- RFC 8448 3: the derived salt and the master secret from the handshake
@@ -164,11 +178,12 @@ theorem master_secret_rfc8448 :
       (toSlice (zeros 32)) ⦃ r =>
       r.1 = .Ok () ∧
         r.2.val = hex "18df06843d13a08bf2a449844c5f8a478001bc4d4c627984d5a41da8d0402919" ⦄ := by
-  apply WP.spec_mono (master_secret_spec sha256_hyp _ _ (toSlice_fits (by decide +kernel))
-    (by rw [toSlice_val (by decide)]; rfl))
+  apply WP.spec_mono (master_secret_spec sha256_hyp _ _
+    (toSlice_fits (by exact le_trans (by decide +kernel) sliceMax_ge))
+    (by rw [toSlice_val (by exact le_trans (by decide) sliceMax_ge)]; rfl))
   intro r ⟨h1, h2⟩
   refine ⟨h1, h2.trans ?_⟩
-  rw [toSlice_val (by decide +kernel)]
+  rw [toSlice_val (by exact le_trans (by decide +kernel) sliceMax_ge)]
   decide +kernel
 
 /-- RFC 8448 3: client_handshake_traffic_secret from the handshake secret and
@@ -184,9 +199,10 @@ theorem client_handshake_traffic_rfc8448 :
     (toSlice (hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac"))
     .ClientHandshakeTraffic
     (toSlice (hex "860c06edc07858ee8e78f0e7428c58edd6b43f2ca3e6e95f02ed063cf0e1cad8"))
-    (toSlice (zeros 32)) (toSlice_fits (by decide +kernel)))
-  rw [this, toSlice_val (by decide +kernel), toSlice_val (by decide +kernel),
-    toSlice_val (by decide)]
+    (toSlice (zeros 32)) (toSlice_fits (by exact le_trans (by decide +kernel) sliceMax_ge)))
+  rw [this, toSlice_val (by exact le_trans (by decide +kernel) sliceMax_ge),
+    toSlice_val (by exact le_trans (by decide +kernel) sliceMax_ge),
+    toSlice_val (by exact le_trans (by decide) sliceMax_ge)]
   decide +kernel
 
 /-- RFC 8448 3: the server handshake write key and IV, and its finished key. -/
@@ -202,16 +218,16 @@ theorem server_handshake_keys_rfc8448 :
       (toSlice (zeros 32))) =
       some (hex "008d3b66f816ea559f96b537e885c31fc068bf492c652f01f288a1d8cdc19fc8") := by
   have hs : (hex "b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38").length ≤
-      sliceMax := by decide +kernel
+      sliceMax := le_trans (by decide +kernel) sliceMax_ge
   refine ⟨?_, ?_, ?_⟩
   · rw [answer_of (traffic_key_spec sha256_hyp _ _ (by rw [toSlice_val hs]; exact hs)),
-      toSlice_val hs, toSlice_val (by decide)]
+      toSlice_val hs, toSlice_val (by exact le_trans (by decide) sliceMax_ge)]
     decide +kernel
   · rw [answer_of (traffic_iv_spec sha256_hyp _ _ (by rw [toSlice_val hs]; exact hs)),
-      toSlice_val hs, toSlice_val (by decide)]
+      toSlice_val hs, toSlice_val (by exact le_trans (by decide) sliceMax_ge)]
     decide +kernel
   · rw [answer_of (finished_key_spec sha256_hyp _ _ (by rw [toSlice_val hs]; exact hs)),
-      toSlice_val hs, toSlice_val (by decide)]
+      toSlice_val hs, toSlice_val (by exact le_trans (by decide) sliceMax_ge)]
     decide +kernel
 
 /-! ## The nonce (RFC 9001 A.5) -/
@@ -223,7 +239,7 @@ theorem xor_nonce_rfc9001 :
       (EntropyProofs.u64Of 654360564)
       (toSlice (zeros 12))) = hex "e0459b3474bdd0e46d417eb0" := by
   have := translated_obligations.xorNonce_eq (hex "e0459b3474bdd0e44a41c144") 654360564
-    (by decide +kernel) (by decide +kernel) (by decide)
+    (by decide +kernel) (by exact le_trans (by decide +kernel) sliceMax_ge) (by decide)
   have hl : (hex "e0459b3474bdd0e44a41c144").length = 12 := by decide +kernel
   rw [show translated.xorNonce (hex "e0459b3474bdd0e44a41c144") 654360564 =
     output (crypto.xor_nonce (toSlice (hex "e0459b3474bdd0e44a41c144"))

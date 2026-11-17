@@ -215,7 +215,9 @@ theorem handshake_secret_spec (h : HashHyp inst I H) (early : Slice U8) (dhe : O
     rw [h2, read_back _ _ (by omega) s1 (by rw [hr2, derivedSalt, length_deriveSecret h.valid, hi])
       back hback, hr2]
   have hsaltl : (derivedSalt H early.val).length ≤ sliceMax := by
-    rw [derivedSalt, length_deriveSecret h.valid]; (simp only [sliceMax]; omega)
+    rw [derivedSalt, length_deriveSecret h.valid]
+    have := sliceMax_ge
+    omega
   cases dhe with
   | none =>
     simp only
@@ -265,7 +267,7 @@ theorem master_secret_spec (h : HashHyp inst I H) (hs : Slice U8) (out : Slice U
     rw [hs21, read_back _ _ (by omega) s1 (by rw [hr2, derivedSalt, length_deriveSecret h.valid, hi])
       back hback, hr2]
   step with hkdf_extract_spec h (some s2) z out
-    (by simp [hs2v, derivedSalt, length_deriveSecret h.valid]; (simp only [sliceMax]; omega))
+    (by simp [hs2v, derivedSalt, length_deriveSecret h.valid]; have := sliceMax_ge; omega)
     (by rw [hzv]; exact fits_short (by simp; omega)) hout as ⟨o, hoo⟩
   rw [hoo]; simp only [Option.map_some]; rw [hs2v, hzv]
   simp [masterSecret]
@@ -411,7 +413,7 @@ theorem exporter_spec (h : HashHyp inst I H) (secret label ctx out : Slice U8)
     have hcsv : cs.val = H.digest ctx.val := by
       rw [hcs1, read_back _ _ (by omega) ch (by rw [hchv, hlen, hi]) back2 hback2, hchv]
     apply WP.spec_mono (expand_label_spec h ds lab cs out
-      (by rw [hdsv, length_deriveSecret h.valid]; (simp only [sliceMax]; omega)))
+      (by rw [hdsv, length_deriveSecret h.valid]; have := sliceMax_ge; omega))
     intro q hq
     have hlv : lab.val = ascii "exporter" := by rw [hlab, Array.val_to_slice, exporter_val]
     rw [hlv, hcsv, hdsv] at hq
@@ -490,7 +492,7 @@ theorem verify_data_spec (h : HashHyp inst I H) (base th out : Slice U8)
       rw [hk1, read_back _ _ (by omega) s1 (by rw [hr2, finishedKey, length_expandLabel h.valid, hi])
         back hback, hr2]
     step with hmac_spec h k th out
-      (by rw [hkv, finishedKey, length_expandLabel h.valid]; (simp only [sliceMax]; omega)) ht heq'
+      (by rw [hkv, finishedKey, length_expandLabel h.valid]; have := sliceMax_ge; omega) ht heq'
       as ⟨o, hoo⟩
     refine ⟨fun _ => ⟨rfl, ?_⟩, fun hnok => absurd heq' hnok⟩
     rw [hoo, hkv]
