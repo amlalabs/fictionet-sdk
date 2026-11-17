@@ -53,7 +53,7 @@ def neighbor.Neighbors.learn
            due := i,
            probes := 0#u8,
            source := a,
-           last_used := 0#u128,
+           last_used := none,
            confirmed_at := 0#u128
          } : neighbor.Neighbor)
     match r with

@@ -32,7 +32,7 @@ structure neighbor.Neighbor where
   due : Std.U128
   probes : Std.U8
   source : Array Std.U8 16#usize
-  last_used : Std.U128
+  last_used : Option Std.U128
   confirmed_at : Std.U128
 
 end fictionet_engine_link
