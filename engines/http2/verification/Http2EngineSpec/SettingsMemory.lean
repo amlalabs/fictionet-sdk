@@ -103,6 +103,7 @@ theorem advance_within (options : Options) (s : State) (input : Input) (h : Stat
 
 theorem start_within (cfg : Config) (s : State) (started : cfg.start = some s) :
     StateWithin s := by
+  have metadata := Histories.start_settings_bounded cfg s started
   unfold Config.start initial at started
   split at started
   · rename_i valid
@@ -112,7 +113,7 @@ theorem start_within (cfg : Config) (s : State) (started : cfg.start = some s) :
       · have invalid := Bool.eq_false_iff.mpr checked
         simp [invalid] at valid
     cases started
-    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, metadata⟩, ?_⟩
     · change 4096 ≤ 4294967295
       omega
     · intro v member
@@ -125,6 +126,8 @@ theorem start_within (cfg : Config) (s : State) (started : cfg.start = some s) :
       exact entries_within cfg.role cfg.ours (valid_header cfg.ours settingsValid)
     · intro v waiting
       cases waiting
+    · change 16384 ≤ MaxFrame
+      decide
     · simp
   · cases started
 
@@ -154,9 +157,22 @@ theorem reachable_settings_notices_within {σ : Type} (e : Engine σ) (ob : Obli
   intro note member
   exact next.2 note (List.mem_of_mem_drop member)
 
+/-- Pending frame snapshots, timestamps and original ordered instruction
+    lists obey the existing native SETTINGS budget at every reachable state.
+    This is a consequence of the transition walk, not an engine premise. -/
+theorem reachable_settings_counts {σ : Type} (e : Engine σ) (ob : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) :
+    (e.view s).engine.unacked.length ≤ (e.view s).engine.settingsLimit ∧
+    (e.view s).engine.settingsSentAt.length = (e.view s).engine.unacked.length ∧
+    (e.view s).engine.unackedEntries.length = (e.view s).engine.unacked.length ∧
+    (∀ entries ∈ (e.view s).engine.unackedEntries, 6 * entries.length ≤ MaxFrame) := by
+  have bound := (reachable_settings_state_within e ob cfg s reachable).1.metadata
+  exact ⟨bound.settings, bound.timestamps, bound.entries, bound.entrySizes⟩
+
 #print axioms good_advance
 #print axioms advance_within
 #print axioms reachable_settings_state_within
 #print axioms reachable_settings_notices_within
+#print axioms reachable_settings_counts
 
 end Http2Spec.Interface.SettingsMemory
