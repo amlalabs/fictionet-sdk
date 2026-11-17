@@ -149,6 +149,51 @@ theorem sender_options_no_errors (area : List UInt8)
   · exact (pair i j (pi, ri) (pj, rj) ordered first second).2 ⟨sourceFirst, sourceSecond⟩
   · exact nonzero (padding index inside)
 
+theorem source_route_has_kind (option : Ipv4Option) (source : option.isSourceRoute = true) :
+    ∃ kind, option.onceKind = some kind := by
+  cases option <;> simp_all [Ipv4Option.isSourceRoute, Ipv4Option.onceKind]
+
+/-- The complete validator also yields the separate facts needed when a
+timestamp-stamping pass changes option data while retaining sender kinds. -/
+theorem sender_options_facts (area : List UInt8)
+    (valid : ∀ error, ¬ Ipv4OptionsError area error true) :
+    (frameIpv4Options 20 area).error = none ∧
+      (∀ item ∈ (frameIpv4Options 20 area).items,
+        ipv4OptionErrors item.1 item.2 true = []) ∧
+      (frameIpv4Options 20 area).items.Pairwise
+        (fun a b => SenderApart (decodeIpv4Option a.2) (decodeIpv4Option b.2)) ∧
+      (∀ index, index < (frameIpv4Options 20 area).padding.length →
+        byteAt (frameIpv4Options 20 area).padding index = 0) := by
+  refine ⟨(sender_options_interpreted area valid).1, ?_, ?_, ?_⟩
+  · intro item member
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro error among
+    exact valid error (Or.inr (Or.inl ⟨item.1, item.2, member, among⟩))
+  · rw [List.pairwise_iff_getElem]
+    intro i j iBound jBound ordered
+    let first := (frameIpv4Options 20 area).items[i]
+    let second := (frameIpv4Options 20 area).items[j]
+    have firstAt : (frameIpv4Options 20 area).items[i]? = some first := List.getElem?_eq_getElem iBound
+    have secondAt : (frameIpv4Options 20 area).items[j]? = some second := List.getElem?_eq_getElem jBound
+    have different : ∀ kind, (decodeIpv4Option first.2).onceKind = some kind →
+        (decodeIpv4Option second.2).onceKind ≠ some kind := by
+      intro kind firstKind secondKind
+      exact valid (.optionDuplicate second.1) (Or.inr (Or.inr (Or.inl
+        ⟨i, j, first.1, second.1, first.2, second.2, kind, ordered, firstAt,
+          secondAt, firstKind, secondKind, rfl⟩)))
+    refine ⟨different, ?_⟩
+    rintro ⟨firstSource, secondSource⟩
+    by_cases same : (decodeIpv4Option first.2).onceKind = (decodeIpv4Option second.2).onceKind
+    · obtain ⟨kind, firstKind⟩ := source_route_has_kind _ firstSource
+      exact different kind firstKind (same.symm.trans firstKind)
+    · exact valid (.twoSourceRoutes second.1) (Or.inr (Or.inr (Or.inr (Or.inl
+        ⟨i, j, first.1, second.1, first.2, second.2, ordered, firstAt, secondAt,
+          firstSource, secondSource, same, rfl⟩))))
+  · intro index inside
+    by_contra nonzero
+    exact valid (.nonzeroPadding ((frameIpv4Options 20 area).padStart + index))
+      (Or.inr (Or.inr (Or.inr (Or.inr ⟨index, inside, nonzero, rfl⟩))))
+
 def FramedRaw : RawOption → Prop
   | .single kind => kind = 0 ∨ kind = 1
   | .tlv kind length data =>
@@ -377,6 +422,7 @@ theorem frame_tlv_append (position : Nat) (kind : UInt8) (length : Nat)
 #print axioms interpreted_options
 #print axioms sender_options_interpreted
 #print axioms sender_options_no_errors
+#print axioms sender_options_facts
 #print axioms frame_raw_shape
 #print axioms substantive_decodes
 #print axioms substantive_source
