@@ -20,10 +20,10 @@ theorem bad_fits : Fits message 576 := by
 
 theorem bad_config_sound {c : ServerConfig} (h : c.Sound) :
     ({ c with explicitDefaults := [bad] } : ServerConfig).Sound := by
-  rcases h with ⟨hc, ht, ha, hp, hl, hd, hi, hr, he, _, offers⟩
+  rcases h with ⟨hc, ht, ha, hp, hl, hd, hi, hr, he, _⟩
   exact ⟨hc, ht, ha, hp, hl, hd, hi, hr, he, by
     change ∀ p ∈ [bad], configurationCode p.code = true
-    decide, offers⟩
+    decide⟩
 
 private theorem no_flag_mask (w : Dhcp.Message) :
     bad ∉ Interface.parametersOfWire w := by
