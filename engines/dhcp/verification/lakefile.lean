@@ -20,7 +20,7 @@ package dhcpEngineSpec where
 
 @[default_target] lean_lib DhcpEngineSpecServerRefinement where
   roots := #[`DhcpEngineSpec.ServerRefinement, `DhcpEngineSpec.ServerAdmission,
-    `DhcpEngineSpec.InformNetwork]
+    `DhcpEngineSpec.InformNetwork, `DhcpEngineSpec.ServerProgress]
 
 @[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
   roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle]
