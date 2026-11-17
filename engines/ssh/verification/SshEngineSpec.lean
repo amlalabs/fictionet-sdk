@@ -105,7 +105,7 @@ Receive admission precedes ownership transfer of the next packet. When
 `receiveRoom` is false, the adapter leaves the packet in the lower stream;
 it does not call `receive`, reject the packet, or change a sequence number.
 RFC 4253 sections 4 and 6 place this transport over an ordered byte stream.
-The inbox bound alone does not reserve the other effects of processing.
+The inbox and notice bounds do not reserve the other effects of processing.
 
 The protocol adapter implements SshProtoSpec: Ssh.Ident,
 Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq.
@@ -388,6 +388,13 @@ structure Config where
   processing any packet. Stop pulling the byte stream when this queue is
   full; do not reject a valid packet or advance its sequence number. -/
   inboxLimit : Nat := 32
+  /-- RFC 4253 section 11.3: notices for the application, among them every
+  DEBUG message with always_display set, which "SHOULD be displayed". Such
+  a message is consumed by `receive` itself and never enters the inbox, so
+  inbox admission did not bound the notices it adds
+  (`SshSpec.Capacity.debug_notices_unbounded`). Stop pulling the byte
+  stream while this queue is full; the application drains it. -/
+  noticeLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -427,7 +434,7 @@ def Config.Valid (c : Config) : Prop :=
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
-  0 < c.inboxLimit
+  0 < c.inboxLimit ∧ 0 < c.noticeLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1479,12 +1486,15 @@ processed until the previous request's response has been sent. Other transport t
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
 
-/-- RFC 4253 sections 4, 6 and 11.4: admission happens before the next
-packet is pulled from the ordered stream. Full storage leaves that packet
-with the provider. This is backpressure, not a protocol refusal. Transport
-flow control belongs to the provider. Packet processing and output draining
-remain available. Other retained resources need their own admission rules. -/
-def receiveRoom (c : Config) (s : State) : Prop := s.inbox.length < c.inboxLimit
+/-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
+packet is pulled from the ordered stream. The packet may be a DEBUG message
+whose notice `receive` adds at once, so admission needs room for one notice
+as well as one inbox entry. Full storage leaves that packet with the
+provider. This is backpressure, not a protocol refusal. Transport flow
+control belongs to the provider. Packet processing and output and notice
+draining remain available. Other retained resources need their own admission rules. -/
+def receiveRoom (c : Config) (s : State) : Prop :=
+  s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
 
 /-- RFC 4253 section 7.1: first exchange follows identification; a server may send KEXINIT
 before receiving the client's line. No method is run until both identifications and
@@ -2160,15 +2170,26 @@ theorem identInput_total (mode : Ssh.IdentMode) (bytes : Bytes) :
 /-- RFC 4253 sections 6-6.4, 7.3: the server-to-client packet bytes for the
 engine's stamped packets, from the first packet of the connection. Each
 packet's material is the protocol's epoch for some key exchange outputs,
-its sequence number is its position mod 2^32, and the bytes are a sending
-direction for the encoded messages (`Ssh.SendDirectionOk`): compressed,
-padded, MACed with the stamp's keys and encrypted as one stream per
-epoch. -/
+its sequence number is its position mod 2^32, its epoch is the number of
+NEWKEYS packets before it, and the bytes are a sending direction for the
+encoded messages (`Ssh.SendDirectionOk`): compressed, padded, MACed with
+the stamp's keys and encrypted as one stream per epoch.
+
+RFC 4253 section 7.3: NEWKEYS "is sent with the old keys and algorithms.
+All messages sent after this message MUST use the new keys and
+algorithms." So a packet's key epoch is fixed by the NEWKEYS packets before
+it, as `Ssh.SendDirectionOk` encrypts it, and a stamp naming another epoch
+names keys the packet is not sent with. Without the epoch conjunct, outputs
+whose stamps disagree with the NEWKEYS count counted as transmittable, and
+no `write` could serve both them and their extensions
+(`SshSatisfiable.Conflict`). -/
 def SentWire (P : Ssh.Prims) (peer : Ssh.Limits) (pkts : List Packet) (wire : Bytes) : Prop :=
   ∃ kexes : List Ssh.KexOutput,
     (∀ p ∈ pkts, epochOf p.material .s2c = Ssh.epochAt P .s2c kexes p.epoch) ∧
     (∀ i p, pkts[i]? = some p → p.sequence.toNat = Ssh.seqNo i) ∧
-    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire
+    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire ∧
+    (∀ i p, pkts[i]? = some p →
+      p.epoch = Ssh.epochIdx (pkts.map (fun p => Ssh.encodeMsg p.message)) i)
 
 /-- RFC 4253 sections 4.2, 6: the bytes for the engine's transport outputs,
 from the start of the connection: other lines, each ending in CR LF, then
