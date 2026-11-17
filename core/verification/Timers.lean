@@ -7,7 +7,9 @@ import TimersFacts
 
 Theorems about the Aeneas translation of `core/src/timers.rs`, one per
 translated function, each for every input, and `timers_refines`: the
-translated table meets `TimersSpec.RequiredRefinementAtEveryCapacity`.
+translated table meets `TimersSpec.RequiredRowKeysRefinementAtEveryCapacity`.
+This is the restricted in-range row contract; the complete public row API
+is specified separately by `TimersSpec.RequiredRowRefinement`.
 
 The table is a binary heap of rows. Its state is read as three functions on
 numbers: `rowAt s j` is the row in heap slot `j`, `slotOf s r` the slot of row `r`,

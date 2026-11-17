@@ -86,8 +86,10 @@ and every Lean package that requires it.
   traversal to the spec's duplicate and payload conditions.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
-  `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
+  `TimersSpec.RequiredRowKeysRefinementAtEveryCapacity` (the spec package in
   `timers-spec`) at every capacity, keyed by the rows of a table that size.
+  This is the restricted in-range row contract; the complete public API
+  is specified separately by `TimersSpec.RequiredRowRefinement`.
   `TimersFacts.lean`: facts about the spec's table that read no translation.
 - `Entropy.lean`: one theorem per translated function of
   `core/src/entropy.rs`. For the stream, every generator value whose
