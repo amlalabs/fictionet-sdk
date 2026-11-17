@@ -4,6 +4,7 @@ import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
 import Http3EngineSpec.QpackState
+import Http3EngineSpec.StreamService
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
@@ -2753,6 +2754,75 @@ def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
   | .raw id bytes, out => out = some (id, bytes)
   | _, out => out = none
 
+/-! RFC 9114 sections 6.2 and 7.1 carry stream types and frame fields as QUIC
+variable integers. RFC 9000 section 16 limits these values to sixty-two bits.
+Requiring `StreamBytes` for every `Lower` was therefore unsatisfiable: `Lower`
+contains arbitrary natural numbers, including a stream type equal to `2^62`.
+The flat writer result distinguishes exact refusal of such input from an allowed
+transport operation that writes no stream octets. It preserves completeness for
+every input with an encoding. -/
+
+/-- A byte writer distinguishes a transport operation that writes no octets
+from an input for which no encoding exists. Numeric legality of stream and
+connection operations belongs to the stream-service admission contract. -/
+inductive WriteResult where
+  | operation
+  | bytes (stream : Nat) (value : Bytes)
+  | unencodable
+  deriving DecidableEq, Repr
+
+/-- Exact byte-writer behavior on every input. Encoding choices remain those
+permitted by the protocol. Refusal is allowed exactly when no encoding exists;
+resource backpressure is a separate outcome of the bounded driver. -/
+def WriteAllowed (maximum : Nat) (out : Lower) : WriteResult → Prop
+  | .operation => StreamBytes maximum out none
+  | .bytes id bytes => StreamBytes maximum out (some (id, bytes))
+  | .unencodable => ¬ ∃ value, StreamBytes maximum out value
+
+/-- The specification admits a result on every input, including inputs
+outside the wire integer domain. This is a specification consistency theorem,
+not an implementation of a serializer. -/
+theorem writeAllowed_total (maximum : Nat) (out : Lower) :
+    ∃ result, WriteAllowed maximum out result := by
+  classical
+  by_cases h : ∃ value, StreamBytes maximum out value
+  · obtain ⟨value, h⟩ := h
+    cases value with
+    | none => exact ⟨.operation, h⟩
+    | some pair => exact ⟨.bytes pair.1 pair.2, h⟩
+  · exact ⟨.unencodable, h⟩
+
+/-- A permitted encoding cannot be refused. -/
+theorem writeAllowed_not_refused {maximum : Nat} {out : Lower}
+    (encodable : ∃ value, StreamBytes maximum out value) :
+    ¬ WriteAllowed maximum out .unencodable := fun h => h encodable
+
+/-- A stream type outside the QUIC variable integer domain has no encoding;
+it is not a no-byte transport operation. -/
+theorem oversized_type_refused (maximum id type : Nat) (large : 2 ^ 62 ≤ type) :
+    WriteAllowed maximum (.open id (some type)) .unencodable := by
+  rintro ⟨value, h⟩
+  obtain ⟨bytes, encoded, _⟩ := h
+  exact Http3Spec.varintEncoding_refuses large bytes encoded
+
+example : WriteAllowed 0 (.open 2 (some 0)) (.bytes 2 [0]) :=
+  ⟨[0], ⟨0, by decide, rfl, by decide, by decide⟩, rfl⟩
+
+example : WriteAllowed 0 (.open 2 (some (2 ^ 62))) .unencodable :=
+  oversized_type_refused 0 2 (2 ^ 62) (Nat.le_refl _)
+
+example : ¬ WriteAllowed 0 (.open 2 (some (2 ^ 62))) .operation := by
+  rintro ⟨bytes, _, impossible⟩
+  cases impossible
+
+example : WriteAllowed 0 (.reset 0 .requestCancelled) .operation := rfl
+
+example : ¬ WriteAllowed 0 (.raw 0 [1, 2]) .unencodable :=
+  writeAllowed_not_refused ⟨some (0, [1, 2]), rfl⟩
+
+#print axioms writeAllowed_total
+#print axioms oversized_type_refused
+
 /-- An implementation: its start, its step, the adapter's two reads, the
 writer for drained lower commands, and the view of its state as a
 `Connection`. A step returns `none` for an input it does not take. -/
@@ -2761,7 +2831,7 @@ structure Engine (σ : Type) where
   step : σ → Event → Option σ
   read : σ → Nat → Bytes → Read
   finish : σ → Nat → Bytes → Event
-  write : σ → Lower → Option (Nat × Bytes)
+  write : σ → Lower → WriteResult
   view : σ → Connection
 
 /-- The states reached from a start with `config` and valid negotiated facts. -/
@@ -2844,10 +2914,12 @@ structure Obligations {σ : Type} (a : Adapter) (impl : Engine σ) : Prop where
   /-- A clean stream end is delivered as `finishInput` states. -/
   finish : ∀ config st id left, ConfigValid config → impl.Reachable config st →
     impl.finish st id left = finishInput (impl.view st) id left
-  /-- A drained lower command writes octets `StreamBytes` allows, with field
-  sections for the peer's maximum table capacity. -/
+  /-- Every writer input either has an allowed encoding, is a no-byte
+  transport operation, or is refused because no encoding exists. Field sections
+  use the peer's maximum table capacity. Full driver admission separately proves
+  that its pending commands have encodings and legal transport operands. -/
   write : ∀ config st out, ConfigValid config → impl.Reachable config st →
-    StreamBytes (impl.view st).peerSettings.table out (impl.write st out)
+    WriteAllowed (impl.view st).peerSettings.table out (impl.write st out)
 
 /-- An implementation that meets `Obligations` starts in a valid initial
 state and runs as the spec's `Run` over every list of inputs it takes. -/
