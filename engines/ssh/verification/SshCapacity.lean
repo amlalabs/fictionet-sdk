@@ -210,6 +210,204 @@ theorem process_resume (c : Config) (valid : c.Valid) :
         using positive
   · rfl
 
+/-! RFC 4254 section 4 supplies an ordered failure response for global
+requests. Draining the transport inbox alone did not bound these decisions. -/
+
+def legacyGlobal (s : State) (reply : Bool) (request : GlobalReq) : State :=
+  { s with
+    globalIn := s.globalIn ++ [⟨reply, request⟩],
+    notices := s.notices ++ [.global request] }
+
+def globalFlood (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => legacyGlobal (globalFlood s n) true (.other («name» "pending@example.com") [])
+
+theorem legacy_global_unbounded (s : State) (bound : Nat) :
+    bound < (globalFlood s (bound + 1)).globalIn.length := by
+  have count : ∀ n, (globalFlood s n).globalIn.length = s.globalIn.length + n := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp [globalFlood, legacyGlobal, ih, Nat.add_assoc]
+  rw [count]
+  omega
+
+theorem queueGlobal_bound (c : Config) (s : State) (reply : Bool) (request : GlobalReq)
+    (within : s.globalIn.length ≤ c.globalLimit) :
+    (queueGlobal c s reply request).globalIn.length ≤ c.globalLimit := by
+  unfold queueGlobal
+  split
+  · exact within
+  · split
+    · simp only [List.length_append, List.length_cons, List.length_nil]
+      omega
+    · split
+      · exact within
+      · rename_i oldest tail head
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        simp only [head, List.length_cons] at within
+        omega
+
+/-- The old append is rejected at capacity, even with an empty inbox. -/
+theorem former_global_flood_rejected (c : Config) (s : State) (reply : Bool) (request : GlobalReq)
+    (full : s.globalIn.length = c.globalLimit) :
+    (queueGlobal c s reply request).globalIn ≠ (legacyGlobal s reply request).globalIn := by
+  intro same
+  have bound := queueGlobal_bound c s reply request (by omega)
+  rw [same] at bound
+  simp only [legacyGlobal, List.length_append, List.length_cons, List.length_nil] at bound
+  omega
+
+/-- Only the oldest decision is refused, behind already queued replies.
+No later response can overtake it, and its forwarding state is unchanged. -/
+theorem global_full_refuses_oldest (c : Config) (s : State) (oldest : PendingGlobal)
+    (tail : List PendingGlobal) (reply : Bool) (request : GlobalReq)
+    (head : s.globalIn = oldest :: tail) (full : c.globalLimit ≤ s.globalIn.length)
+    (positive : c.globalLimit ≠ 0) :
+    (queueGlobal c s reply request).globalIn = tail ++ [⟨reply, request⟩] ∧
+    (queueGlobal c s reply request).ready =
+      s.ready ++ (if oldest.wantReply then [.requestFailure] else []) ∧
+    (queueGlobal c s reply request).localForwards = s.localForwards := by
+  have noRoom : ¬tail.length + 1 < c.globalLimit := by simp only [head, List.length_cons] at full; omega
+  simp [queueGlobal, positive, head, noRoom]
+
+@[simp] private theorem disconnect_global (s : State) (r : UInt32) :
+    (disconnect s r).globalIn = s.globalIn := by
+  unfold disconnect
+  split <;> rfl
+
+@[simp] private theorem finishExchange_global (s : State) :
+    (finishExchange s).globalIn = s.globalIn := by
+  unfold finishExchange
+  split
+  · split <;> rfl
+  · rfl
+
+@[simp] private theorem putChannel_global (s : State) (ch : Channel) :
+    (putChannel s ch).globalIn = s.globalIn := rfl
+
+@[simp] private theorem receiveDh_global (c : Config) (s : State) (e : Int) :
+    (receiveDh c s e).globalIn = s.globalIn := by
+  unfold receiveDh
+  repeat' (split <;> try dsimp only)
+  all_goals simp
+
+@[simp] private theorem receiveNewkeys_global (s : State) :
+    (receiveNewkeys s).globalIn = s.globalIn := by
+  unfold receiveNewkeys
+  repeat' split
+  all_goals simp
+
+@[simp] private theorem receiveKexinit_global (c : Config) (s : State) (k : KexInit) (b : Bytes) :
+    (receiveKexinit c s k b).globalIn = s.globalIn := by
+  unfold receiveKexinit
+  repeat' (split <;> try dsimp only)
+  all_goals simp [beginExchange]
+
+private theorem receive_global (c : Config) (s : State) (p : Received) :
+    (SshSpec.receive c s p).globalIn = s.globalIn := by
+  rcases p with ⟨m, payload⟩
+  cases hx : s.exchange with
+  | none =>
+    cases m <;> simp [SshSpec.receive, hx, stop]
+    split <;> rfl
+  | some x =>
+    cases skip : x.skipNext
+    · cases m <;> simp [SshSpec.receive, hx, skip, stop]
+      split <;> rfl
+    · simp [SshSpec.receive, hx, skip]
+
+private theorem authenticate_global (c : Config) (s : State) (u service : Bytes) (m : AuthMethod) :
+    (authenticate c s u service m).globalIn = s.globalIn := by
+  simp only [authenticate, authResult, authReply]
+  repeat' (split <;> try dsimp only)
+
+private theorem receiveChannel_global (c : Config) (s : State) (ch : Channel) (m : Message) :
+    (receiveChannel c s ch m).globalIn = s.globalIn := by
+  unfold receiveChannel
+  repeat' (split <;> try dsimp only)
+  all_goals try simp
+  all_goals simp only [receiveData, receiveClose, closeChannel, receiveRequestReply, applyRequest]
+  all_goals repeat' (split <;> try dsimp only)
+  all_goals simp
+
+private theorem connectionMessage_global_bound (c : Config) (s : State) (m : Message)
+    (within : s.globalIn.length ≤ c.globalLimit) :
+    (connectionMessage c s m).globalIn.length ≤ c.globalLimit := by
+  unfold connectionMessage
+  split
+  · exact queueGlobal_bound c s _ _ within
+  all_goals try simp only [receiveGlobalReply, receiveOpen, receiveConfirmation, receiveOpenFailure]
+  all_goals repeat' (split <;> try dsimp only)
+  all_goals simpa only [disconnect_global, putChannel_global, receiveChannel_global] using within
+
+private theorem process_global_bound (c : Config) (s : State)
+    (within : s.globalIn.length ≤ c.globalLimit) :
+    (process c s).globalIn.length ≤ c.globalLimit := by
+  unfold process
+  repeat' (split <;> try dsimp only)
+  all_goals first
+    | exact connectionMessage_global_bound c _ _ within
+    | simpa only [disconnect_global, authenticate_global] using within
+
+private theorem sentEffects_global (c : Config) (s : State) (m : Message) :
+    (sentEffects c s m).globalIn = s.globalIn := by
+  unfold sentEffects
+  repeat' (split <;> try dsimp only)
+  all_goals simp [stop]
+
+private theorem answerGlobal_global_bound (c : Config) (s : State) (accepted : Bool) (allocated : UInt32)
+    (within : s.globalIn.length ≤ c.globalLimit) :
+    (answerGlobal c s accepted allocated).globalIn.length ≤ c.globalLimit := by
+  simp only [answerGlobal, forwardResult]
+  repeat' split
+  all_goals try simp_all only [List.length_cons]
+  all_goals omega
+
+/-- The retained decision bound is invariant under every engine input,
+including arbitrary finite receive and process prefixes without answers. -/
+theorem step_global_bound (c : Config) (s t : State) (i : Input)
+    (step : EngineStep c s i t) (within : s.globalIn.length ≤ c.globalLimit) :
+    t.globalIn.length ≤ c.globalLimit := by
+  cases step
+  all_goals try exact process_global_bound c _ within
+  all_goals try exact answerGlobal_global_bound c _ _ _ within
+  all_goals try simpa only [receive_global, disconnect_global] using within
+  all_goals simp only [flushTransport, flushService, transmitted, tick,
+    beginExchange, answerOpen, answerRequest,
+    openLocal, localRequest, sendData, closeChannel, readData, reportExit,
+    applyRequest, putChannel]
+  all_goals repeat' (split <;> try dsimp only)
+  all_goals simpa only [disconnect_global, sentEffects_global, emit] using within
+
+theorem transition_global_bound (c : Config) (s t : State) (i : Input) (o : Observation)
+    (step : Transition c s i o t) (within : s.globalIn.length ≤ c.globalLimit) :
+    t.globalIn.length ≤ c.globalLimit := by
+  cases step with
+  | step _ _ _ h => exact step_global_bound c _ _ _ h within
+  | silentFailure _ _ _ _ _ _ _ h =>
+    have bound := step_global_bound c _ _ _ h within
+    exact bound
+  | refused => exact within
+  | emptyTransport => exact within
+  | emptyNotice => exact within
+
+theorem reachable_global_bound (c : Config) (s : State)
+    (reachable : Steps c (initial c) s) : s.globalIn.length ≤ c.globalLimit := by
+  induction reachable with
+  | refl => exact Nat.zero_le _
+  | tail _ edge ih =>
+    obtain ⟨i, o, step⟩ := edge
+    exact transition_global_bound c _ _ i o step ih
+
+#print axioms reachable_global_bound
+#print axioms transition_global_bound
+#print axioms step_global_bound
+#print axioms legacy_global_unbounded
+#print axioms queueGlobal_bound
+#print axioms former_global_flood_rejected
+#print axioms global_full_refuses_oldest
+
 #print axioms legacy_unbounded
 #print axioms identified_reachable
 #print axioms admitted_flood_step
