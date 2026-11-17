@@ -40,6 +40,12 @@ def FromIs {Er E : Type} (F : core.convert.From E Er) (conv : Er → E) : Prop :
 
 theorem from_same (T : Type) : FromIs (core.convert.FromSame T) id := fun _ => rfl
 
+/-- `Into` obtained from `From` delegates to that exact conversion. -/
+theorem into_from {A B : Type} (F : core.convert.From B A) (a : A) :
+    core.convert.IntoFrom.into F a = F.from a := rfl
+
+#print axioms into_from
+
 /-! ## `Emits` -/
 
 section Emits

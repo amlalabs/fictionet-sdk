@@ -19,6 +19,7 @@ import CryptoSpec.Ecdsa
 import CryptoSpec.Examples
 import CryptoSpec.SignatureExamples
 import CryptoSpec.Obligations
+import CryptoSpec.Reference
 
 /-!
 # The crypto specification TLS, QUIC, SSH and the key formats share
@@ -92,6 +93,7 @@ ECDSA-Sig-Value of RFC 8446 4.2.3, SSH key and signature blobs of RFC 4253
 | RFC 8446 7.4.2 | MUST check for the all-zero shared secret and abort | `tlsX25519Group`, `tlsX448Group`, `tlsX25519Group_nonzero`, `tlsX448Group_nonzero` |
 | RFC 9001 5.1; RFC 9369 3.3.2 | "quic key", "quic iv", "quic hp" ("quicv2 ..." in version 2), zero-length Context; IV length max(8, N_MIN) | `QuicVersion`, `QuicVersion.keyLabel`, `QuicVersion.ivLabel`, `QuicVersion.hpLabel`, `quicKey`, `quicIv`, `quicHp` |
 | RFC 9001 5.2; RFC 9369 3.3.1 | initial_salt of each version; SHA-256; "client in", "server in"; TLS 1.3 HKDF-Expand-Label MUST be used | `initialSalt`, `initialSecret`, `clientInitialSecret`, `serverInitialSecret` |
+| RFC 9001 5, 5.4.1; RFC 9369 3.3 | Initial packets use AES-128-GCM and AES-128 header protection independently of TLS negotiation | `initialAead`, `initialHp`, `initialKey`, `initialIv`, `initialHpKey` |
 | RFC 9001 5.3 | nonce = 62-bit packet number padded to the IV length XOR IV | `xorNonce`, `quic_packet_nonces_distinct` |
 | RFC 9001 5.3, 5.4.1 | a suite MUST NOT be negotiated without a header protection scheme; none for AES-128-CCM-8 | `AeadAlg.hpAlg`, `QuicAeadOk` |
 | RFC 9001 5.3, 6.6, B | confidentiality and integrity limits of each AEAD QUIC uses, every one has both; higher limits for packets of at most 2^11 octets (a choice) | `AeadAlg.confidentialityLimit`, `AeadAlg.integrityLimit`, `twoPow21_5`, `twoPow26_5`, `quicAeadOk_limits` |
@@ -126,6 +128,7 @@ ECDSA-Sig-Value of RFC 8446 4.2.3, SSH key and signature blobs of RFC 4253
 | RFC 3610 2.3 | A_i = flags L - 1, nonce, counter i; S_i = E(K, A_i); C = m XOR S_1 ...; U = T XOR S_0 | `ccmCounterBlock`, `ccmCtr`, `ccmSeal`, `ccmRecover` |
 | RFC 5116 5.3; RFC 6655 3 | AEAD_AES_128_CCM (M = 16) and AEAD_AES_128_CCM_8 (M = 8), 12-octet nonces | `aes128CcmRef`, `aes128Ccm8Ref` |
 | RFC 8439 2.1 to 2.4 | quarter round, the block function's state, 20 rounds, adding the input; the cipher with counter + j | `chachaQuarter`, `chachaBlock`, `chachaBlocks`, `chacha20Encrypt`, `chacha20` |
+| RFC 8439 2.3, 2.4.1 | each successive block counter fits in 32 bits; the initial counter plus ceil(length / 64) is at most 2^32 | `ChaCha20.CounterOk`, `CryptoImpl.Obligations.chacha20_eq` |
 | RFC 8439 2.5 | Poly1305: r clamped, blocks with 0x01 appended, modulo 2^130 - 5, plus s | `poly1305` |
 | RFC 8439 2.6, 2.8 | the one-time key from block 0; ciphertext from counter 1; the MAC data with padding and 64-bit lengths | `poly1305KeyGen`, `chachaPolySeal`, `chacha20Poly1305Ref` |
 | RFC 7748 5 | X25519 MUST mask the most significant bit of the u-coordinate | `decodeU25519`, `decodeU25519_eq` |
@@ -197,8 +200,10 @@ fn xor_nonce(iv, n: u64, out)                                      CryptoImpl.xo
 fn ssh_key<H: IncrementalHash>(k, h, use: SshKeyUse, session_id,
     out)                                                           CryptoImpl.sshKey
 trait Aead {                                   Aead, AeadParams
-    const KEY, NONCE_MIN, NONCE_MAX, TAG: usize;
-    const P_MAX, A_MAX: u64;
+    const KEY, NONCE_MIN, NONCE_MAX: usize;     params.keyLen, nMin, nMax
+    const TAG: usize;                          params.ctLen(0)
+    const P_MAX, A_MAX, C_MAX: u64;             params.pMax, aMax, cMax
+    const P_LIMIT, A_LIMIT: u64;                pLimit, aLimit
     fn seal(key, nonce, aad, data: &mut [u8], tag: &mut [u8])
         -> Result<(), Refused>;                encrypt: data then tag
     fn open(key, nonce, aad, data: &mut [u8], tag: &[u8])
@@ -216,12 +221,13 @@ trait KeyAgreement {                           KeyAgreement (CryptoImpl.group)
     fn agree(private, peer, out)
         -> Result<(), Refused>; }              agree
 trait SignatureScheme {                        SignatureScheme Priv Pub
-    type Private; type Public;                 Priv, Pub
-    fn public_key(private: &Private)
-        -> Public;                             publicKey
-    fn sign(private: &Private, message, random,
+    type Private: ?Sized; type Public: ?Sized;  Priv, Pub
+    fn public_key(private: &Self::Private,
+        out: &mut Self::Public)
+        -> Result<(), Refused>;                publicKey
+    fn sign(private: &Self::Private, message, random,
         out: &mut [u8]) -> Result<usize, Refused>; sign
-    fn verify(public: &Public, message,
+    fn verify(public: &Self::Public, message,
         signature) -> bool; }                  verify
 struct RsaPublicKey<'a> { n: &'a [u8], e: &'a [u8] }          RsaPublicKey
 struct RsaPrivateKey<'a> { n: &'a [u8], e: &'a [u8],
@@ -233,6 +239,25 @@ Implementations: `CryptoImpl.ed25519` (`Private = Public = [u8]`),
 `CryptoImpl.rsaPss h` and `CryptoImpl.rsaPkcs1 h` (the RSA key structs),
 `CryptoImpl.ecdsa curve h` (`Private`: d, `Public`: the uncompressed point).
 
+AEAD `P_MAX`, `A_MAX` and `C_MAX` are the algorithm's RFC parameters;
+`P_LIMIT` and `A_LIMIT` are the implementation's supported lengths, bounded
+above by those parameters (`Aead.Valid.limits_le`) and below by 2^16
+(`CryptoImpl.Obligations.aead_limits`). `TAG` is the fixed appended tag
+length: ciphertext length is plaintext length plus `TAG`. Requests outside
+the implementation's limits are refused. Raw `ChaCha20.apply` has the caller
+precondition `ChaCha20.CounterOk counter data.len()`, including its last
+partial block. Its behavior beyond that domain is unspecified here.
+
+For `public_key`, the caller supplies a valid private key and an output of
+the scheme's public key shape: 32 octets for Ed25519, the uncompressed point
+length `1 + 2 * coordLen` for ECDSA (65, 97 or 133 octets), or the RSA public
+key struct. `Ok(())` exposes the filled
+public key as `publicKey`. On these inputs the operation must succeed and
+fill that key; an unsuitable output is refused. No unsized key is returned
+by value. For RSA, `Private = RsaPrivateKey<'a>` and
+`Public = RsaPublicKey<'a>` use the same lifetime: `public_key` assigns the
+borrowed `n` and `e` fields from the private key into the output struct.
+
 The glue from the translation to these names is conversion only: an output
 buffer's final contents are the `Bytes` result; `Ok`/`Err` is `some`/`none`,
 and for `sign`, `Ok(len)` is `some` of the first `len` octets of `out`;
@@ -243,4 +268,6 @@ here appends its tag, `AeadAlg.ctLen_eq`).
 
 `CryptoImpl.Obligations` at the end of `CryptoSpec.Obligations` is the
 statement an implementation proves, one field per obligation.
+`CryptoImpl.reference_obligations` proves that a concrete reference instance
+satisfies all of them together, including the generic hash constructions.
 -/

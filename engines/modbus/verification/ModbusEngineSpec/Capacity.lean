@@ -1,4 +1,4 @@
-import ModbusEngineSpec
+import ModbusEngineSpec.Reach
 
 /-! Capacity checks over the specification, not implementation proofs.
 Server refusal follows APP 7 and TCP 4.4.2.2; admission follows TCP 4.1
@@ -12,81 +12,34 @@ open scoped Modbus
 def Steps (c : Config) := Relation.ReflTransGen
   (fun s t : State => ∃ i o, Transition c s i o t)
 
-private theorem retire_tcp (s : State) (p : Pending) :
-    (retire s p).tcp.length ≤ s.tcp.length := List.length_filter_le _ _
-
-private theorem fail_tcp (s : State) (p : Pending) (why : Failure) :
-    (failPending s p why).tcp.length ≤ s.tcp.length := retire_tcp s p
-
-private theorem accept_tcp (s : State) (p : Pending) (unit : Byte) (r : Response) :
-    (acceptResponse s p unit r).tcp.length ≤ s.tcp.length := by
-  unfold acceptResponse
-  dsimp only
-  repeat' first | exact retire_tcp s p | (split <;> try dsimp only)
-
-private theorem expire_tcp (now : Nat) (s : State) (p : Pending) :
-    (expireOne now s p).tcp.length ≤ s.tcp.length := by
-  unfold expireOne
-  split
-  · split
-    · split
-      · exact fail_tcp s p _
-      · exact Nat.le_refl _
-    · exact Nat.le_refl _
-  · exact Nat.le_refl _
-
-private theorem tick_tcp (s : State) (delta : Nat) :
-    (tick s delta).tcp.length ≤ s.tcp.length := by
-  unfold tick
-  generalize s.pending = ps
-  have fold : ∀ (ps : List Pending) (base : State),
-      (ps.foldl (expireOne (s.now + delta)) base).tcp.length ≤ base.tcp.length := by
-    intro ps
-    induction ps with
-    | nil => intro base; exact Nat.le_refl _
-    | cons p ps ih => intro base; exact (ih _).trans (expire_tcp _ base p)
-  exact fold ps _
-
-/-- Every step preserves the configured TCP bound, including busy replies,
-retry/continuation sends and internally scheduled responses [TCP 4.3.2]. -/
+/-- Every reachable step keeps the configured TCP bound, including busy
+replies, retry/continuation sends and internally scheduled responses: the
+queue never holds more ADUs than the places admitted work holds, and
+admission keeps those places within `tcpLimit` [TCP 4.1, 4.3.2]. -/
 theorem tcp_step {c : Config} {s t : State} {i : Input} {o : Observation}
-    (h : Transition c s i o t) (bound : s.tcp.length ≤ c.tcpLimit) :
-    t.tcp.length ≤ c.tcpLimit := by
-  cases h <;>
-    (try simp only [submit, retryPending, refuse, finish,
-      List.length_append, List.length_singleton])
-  all_goals try unfold TcpRoom at *
-  all_goals try omega
-  case close => exact (List.length_filter_le _ _).trans bound
-  case unusableClose => exact (List.length_filter_le _ _).trans bound
-  case sendFailed => exact (fail_tcp _ _ _).trans bound
-  case responseProtocol => exact (fail_tcp _ _ _).trans bound
-  case badResponse => exact (fail_tcp _ _ _).trans bound
-  case codecResponseError => exact (fail_tcp _ _ _).trans bound
-  case response => exact (accept_tcp _ _ _ _).trans bound
-  case tick => exact (tick_tcp _ _).trans bound
-  case drainTcp =>
-    cases hq : s.tcp with
-    | nil => simp [drainTcp, hq]
-    | cons out rest =>
-      cases out with
-      | request => simp_all [drainTcp]; omega
-      | response slot => cases slot <;> simp_all [drainTcp] <;> omega
+    (h : Transition c s i o t) (inv : Reach.Inv c s) : t.tcp.length ≤ c.tcpLimit :=
+  Reach.tcp_le_limit (Reach.inv_step h inv)
 
 /-- The former finite-run TCP flood is impossible for every configuration
 and every finite schedule, not just for a selected fixture [TCP 4.3.2]. -/
 theorem tcp_bounded {c : Config} {data : DataModel} {s : State}
-    (h : Steps c (initial data) s) : s.tcp.length ≤ c.tcpLimit := by
-  induction h with
-  | refl => simp [initial]
-  | tail _ step ih => obtain ⟨_, _, hs⟩ := step; exact tcp_step hs ih
+    (h : Steps c (initial data) s) : s.tcp.length ≤ c.tcpLimit :=
+  Reach.tcp_le_limit (Reach.inv_reach h)
 
-/-- A full output queue cannot consume a server ADU, including malformed,
-serial-only and wrong-protocol input [TCP 4.1, 4.3.2]. -/
+/-- When admitted work holds every place, no server ADU is consumed,
+including malformed, serial-only and wrong-protocol input [TCP 4.1, 4.3.2]. -/
 theorem full_not_enabled (c : Config) (s : State) (conn : Nat) (a : Envelope Indication)
-    (full : c.tcpLimit ≤ s.tcp.length) : ¬Interface.Enabled c s (.indication conn a) := by
+    (full : c.tcpLimit ≤ held s) : ¬Interface.Enabled c s (.indication conn a) := by
   rintro ⟨o, t, h⟩
   cases h <;> unfold TcpRoom at * <;> omega
+
+/-- A ready reply always has room in the output queue: its slot holds the
+place, so new requests cannot take it [TCP 4.4.2.5]. -/
+theorem ready_reply_room {c : Config} {data : DataModel} {s : State}
+    (h : Steps c (initial data) s) {slot : Slot} (member : slot ∈ s.slots)
+    (notQueued : ¬∃ conn a, TcpOutput.response (some slot.key) conn a ∈ s.tcp) :
+    s.tcp.length < c.tcpLimit :=
+  Reach.room_of_slot (Reach.inv_reach h) member notQueued
 
 /-- No closed connection records survive any finite schedule. The local
 high-water summary prevents delayed events from addressing a reused handle
@@ -154,7 +107,7 @@ theorem no_closed_history {c : Config} {data : DataModel} {s : State}
 and receive buffer alone [TCP 4.1, 4.3.2]. -/
 theorem read_full {σ : Type} {c : Config} {e : Interface.Engine σ} {role : Role}
     {conn : Nat} {s t : σ} {buf rest : Interface.RecvBuffer} {more : Bytes}
-    (hr : e.Read c role conn s buf more t rest) (full : ¬TcpRoom c (e.view s)) :
+    (hr : e.Read c role conn s buf more t rest) (full : ¬Interface.ReadRoom c role (e.view s)) :
     more = [] ∧ t = s ∧ rest = buf := by
   cases hr with
   | stopped => exact ⟨rfl, rfl, rfl⟩
@@ -166,7 +119,7 @@ theorem read_full {σ : Type} {c : Config} {e : Interface.Engine σ} {role : Rol
 uses the last output slot [TCP 3.1.2, 4.3.2]. -/
 example {σ : Type} (c : Config) (e : Interface.Engine σ) (role : Role) (conn : Nat)
     (s : σ) (a b : Modbus.Adu) (rest : List Modbus.Adu)
-    (full : ¬TcpRoom c (e.view (e.step s (e.inbound role conn s a)).2)) :
+    (full : ¬Interface.ReadRoom c role (e.view (e.step s (e.inbound role conn s a)).2)) :
     ¬e.FeedRoom c role conn s (a :: b :: rest) := fun h => full h.2.1
 
 /-- API busy refusal consumes a trusted demand without a transaction or
@@ -221,26 +174,11 @@ def fill (s : State) : Nat → State
 
 private theorem fill_fields (s : State) (n : Nat) :
     (fill s n).connections = s.connections ∧ (fill s n).tcp = s.tcp ∧
-      (fill s n).slots.length = s.slots.length + n := by
+      (fill s n).slots.length = s.slots.length + n ∧ (fill s n).pending = s.pending ∧
+      (fill s n).streams = s.streams := by
   induction n with
   | zero => simp [fill]
   | succ n ih => simp [fill, refuse, ih, Nat.add_assoc]
-
-theorem fill_steps (c : Config) (data : DataModel) :
-    ∀ n, n ≤ c.serverLimit → Steps c (server data) (fill (server data) n) := by
-  intro n
-  induction n with
-  | zero => intro _; exact .refl
-  | succ n ih =>
-    intro hn
-    apply (ih (by omega)).tail
-    refine ⟨_, _, .serialOnly _ 0 0 255 7 ?_ (by simp) ?_ ?_⟩
-    · simpa only [Open, (fill_fields _ n).1] using server_live data
-    · simp only [(fill_fields _ n).2.2, server, initial, List.length_nil, Nat.zero_add]
-      omega
-    · unfold TcpRoom
-      rw [(fill_fields _ n).2.1]
-      exact c.tcpPositive
 
 def busy : TcpOutput := responseOutput none 0 0 255 (.exception 135 6)
 
@@ -248,6 +186,38 @@ def flood (s : State) (n : Nat) : State :=
   { s with tcp := s.tcp ++ List.replicate n busy }
 
 private theorem flood_zero (s : State) : flood s 0 = s := by cases s; simp [flood]
+
+/-- `k` refused requests hold `k` places; `n` busy replies hold `n` more. -/
+private theorem held_flood (data : DataModel) (k n : Nat) :
+    held (flood (fill (server data) k) n) = n + k := by
+  obtain ⟨-, ht, hs, hp, hst⟩ := fill_fields (server data) k
+  have hb : (List.replicate n busy).filter TcpOutput.unheld = List.replicate n busy := by
+    rw [List.filter_eq_self]
+    intro x hx
+    rw [List.eq_of_mem_replicate hx]
+    rfl
+  show (((fill (server data) k).tcp ++ List.replicate n busy).filter TcpOutput.unheld).length +
+      (fill (server data) k).slots.length + (fill (server data) k).pending.length +
+      ((fill (server data) k).streams.filter (fun st => !st.pending)).length = n + k
+  rw [List.filter_append, ht, hs, hp, hst, hb]
+  simp [server, initial]
+
+theorem fill_steps (c : Config) (data : DataModel) :
+    ∀ n, n ≤ c.serverLimit → n ≤ c.tcpLimit → Steps c (server data) (fill (server data) n) := by
+  intro n
+  induction n with
+  | zero => intro _ _; exact .refl
+  | succ n ih =>
+    intro hn ht
+    apply (ih (by omega) (by omega)).tail
+    refine ⟨_, _, .serialOnly _ 0 0 255 7 ?_ (by simp) ?_ ?_⟩
+    · simpa only [Open, (fill_fields _ n).1] using server_live data
+    · simp only [(fill_fields _ n).2.2.1, server, initial, List.length_nil, Nat.zero_add]
+      omega
+    · unfold TcpRoom
+      have := held_flood data n 0
+      rw [flood_zero] at this
+      omega
 
 /-- The old forced step is still forced when admitted: full server slots
 require exactly exception 06 with the original envelope [APP 7; TCP 4.4.2.2]. -/
@@ -261,18 +231,18 @@ theorem serial_full_forced (c : Config) (s t : State) (live : Open s 0 .server)
   | busySerial => exact ⟨rfl, rfl⟩
   | serialOnly _ _ _ _ _ _ room => omega
 
-/-- Filling the server then filling TCP is a legal finite run. Each full
-server request is answered, and none allocates an extra slot [APP 7;
-TCP 4.4.2.2]. -/
+/-- Filling the server then filling TCP is a legal finite run while places
+are free. Each full server request is answered, and none allocates an extra
+slot [APP 7; TCP 4.4.2.2]. -/
 theorem flood_prefix (c : Config) (data : DataModel) :
-    ∀ n, n ≤ c.tcpLimit →
+    ∀ n, c.serverLimit + n ≤ c.tcpLimit →
       Steps c (initial data) (flood (fill (server data) c.serverLimit) n) := by
   intro n
   induction n with
   | zero =>
-    intro _
+    intro h
     rw [flood_zero]
-    exact (server_opened c data).trans (fill_steps c data _ (Nat.le_refl _))
+    exact (server_opened c data).trans (fill_steps c data _ (Nat.le_refl _) (by omega))
   | succ n ih =>
     intro hn
     apply (ih (by omega)).tail
@@ -280,42 +250,38 @@ theorem flood_prefix (c : Config) (data : DataModel) :
     have step := Transition.busySerial (c := c)
       (flood (fill (server data) c.serverLimit) n) 0 0 255 7
       (by simpa only [Open, flood, (fill_fields _ _).1] using server_live data)
-      (by simp) (by simp [(fill_fields _ _).2.2, flood, server, initial])
-      (by simp only [TcpRoom, flood, List.length_append, List.length_replicate,
-          (fill_fields _ _).2.1]; change 0 + n < c.tcpLimit; omega)
+      (by simp) (by simp [(fill_fields _ _).2.2.1, flood, server, initial])
+      (by unfold TcpRoom; rw [held_flood]; omega)
     simpa only [flood, busy, List.replicate_succ', List.append_assoc] using step
 
-/-- Draining a full queue restores admission; the next busy reply uses
-exactly the freed slot and retains the request's envelope [APP 7;
-TCP 4.3.2, 4.4.2.2]. -/
-theorem drain_resume (c : Config) (data : DataModel) :
-    let s := flood (fill (server data) c.serverLimit) c.tcpLimit
+/-- Draining a busy reply from a full queue restores admission; the next
+busy reply uses exactly the freed place and retains the request's envelope
+[APP 7; TCP 4.3.2, 4.4.2.2]. -/
+theorem drain_resume (c : Config) (data : DataModel) (free : c.serverLimit < c.tcpLimit) :
+    let s := flood (fill (server data) c.serverLimit) (c.tcpLimit - c.serverLimit)
     Steps c (initial data) (drainTcp s).2 ∧
       Interface.Enabled c (drainTcp s).2 (.indication 0 ⟨0, 0, 255, .serialOnly 7⟩) := by
   dsimp only
-  obtain ⟨n, hn⟩ : ∃ n, c.tcpLimit = n + 1 :=
-    ⟨c.tcpLimit - 1, by have := c.tcpPositive; omega⟩
-  have drained : (drainTcp (flood (fill (server data) c.serverLimit) c.tcpLimit)).2 =
-      flood (fill (server data) c.serverLimit) n := by
+  obtain ⟨n, hn⟩ : ∃ n, c.tcpLimit - c.serverLimit = n + 1 :=
+    ⟨c.tcpLimit - c.serverLimit - 1, by omega⟩
+  have drained : (drainTcp (flood (fill (server data) c.serverLimit)
+      (c.tcpLimit - c.serverLimit))).2 = flood (fill (server data) c.serverLimit) n := by
     simp [drainTcp, flood, (fill_fields _ _).2.1, server, initial, hn,
       List.replicate_succ, busy, responseOutput]
   constructor
-  · exact (flood_prefix c data _ (Nat.le_refl _)).tail ⟨_, _, .drainTcp _⟩
+  · exact (flood_prefix c data _ (by omega)).tail ⟨_, _, .drainTcp _⟩
   · rw [drained]
     refine ⟨_, _, .busySerial _ 0 0 255 7 ?_ (by simp) ?_ ?_⟩
     · simpa only [Open, flood, (fill_fields _ _).1] using server_live data
-    · simp [flood, (fill_fields _ _).2.2, server, initial]
-    · simp only [TcpRoom, flood, List.length_append, List.length_replicate,
-        (fill_fields _ _).2.1]
-      change 0 + n < c.tcpLimit
-      omega
+    · simp [flood, (fill_fields _ _).2.2.1, server, initial]
+    · unfold TcpRoom; rw [held_flood]; omega
 
 /-- The very next old flood step is rejected at admission. -/
-example (c : Config) (data : DataModel) :
-    ¬Interface.Enabled c (flood (fill (server data) c.serverLimit) c.tcpLimit)
+example (c : Config) (data : DataModel) (le : c.serverLimit ≤ c.tcpLimit) :
+    ¬Interface.Enabled c (flood (fill (server data) c.serverLimit) (c.tcpLimit - c.serverLimit))
       (.indication 0 ⟨0, 0, 255, .serialOnly 7⟩) := by
   apply full_not_enabled
-  simp only [flood, List.length_append, List.length_replicate]
+  rw [held_flood]
   omega
 
 /-- This is the old unbounded claim with its queue bound set to the
