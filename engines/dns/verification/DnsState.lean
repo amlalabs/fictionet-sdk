@@ -127,7 +127,7 @@ theorem Obligations.zoneSnapshotsValid {σ : Type} {impl : Engine σ} {host : Ho
   | start =>
     rw [(h.start cfg hc).2]
     refine ⟨?_, by simp⟩
-    exact ⟨by simp, List.Pairwise.nil, by simp⟩
+    exact ⟨by simp, List.Pairwise.nil, rfl⟩
   | step st i hr hi ih => exact transition_zoneSnapshots (h.refines cfg hc st i hr hi) ih
 
 /-- A held question came through normal query admission rather than an

@@ -382,9 +382,6 @@ def Zone.Valid (z : Zone) : Prop :=
     ∀ s ∈ atName z.records r.name z.rclass,
       s = r ∨ s.type.val = 24 ∨ s.type.val = 25 ∨ s.type.val = 30 ∨
         s.type.val = 46 ∨ s.type.val = 47) ∧
-  (∀ r ∈ z.records, ∀ n, (r.rdata = .ptr n ∨ r.rdata = .ns n ∨
-      (∃ p, r.rdata = .mx p n)) →
-    cnameTarget (atName z.records n z.rclass) = none) ∧
   Dns.ZoneNxtUnique z.records ∧
   -- RFC 2181 section 7.3: the primary server's name is not the zone origin.
   sameName z.primary z.origin = false
@@ -400,22 +397,58 @@ def ZoneAvailableOnTwoServers {Server : Type}
   ∃ first second, first ≠ second ∧
     available first z.origin z.rclass ∧ available second z.origin z.rclass
 
-/-- Conflicting primary zones cannot be installed. Glue differences between
-different zones are allowed; authoritative ownership is selected per class
-(RFC 2181 sections 5.4.1 and 6). -/
-def ZonesValid (zs : List Zone) : Prop :=
-  (∀ z ∈ zs, z.Valid) ∧
-  zs.Pairwise (fun a b => ¬ (sameName a.origin b.origin = true ∧ a.rclass = b.rclass)) ∧
-  (∀ a ∈ zs, ∀ b ∈ zs, ∀ r ∈ a.records, ∀ n,
-    (r.rdata = .ptr n ∨ r.rdata = .ns n ∨ (∃ p, r.rdata = .mx p n)) →
-    cnameTarget (atName b.records n r.rclass) = none)
-
 /-- RFC 1034 section 4.3.2 step 2: nearest enclosing loaded zone. -/
 def bestZone (zs : List Zone) (n : Name) (cls : Fin (2^16)) : Option Zone :=
   (zs.filter fun z => z.rclass == cls && below n z.origin).foldl (fun acc z =>
     match acc with
     | none => some z
     | some old => if old.origin.length < z.origin.length then some z else acc) none
+
+/-- Data actually available as a zone source, after authority selection
+and RFC 2181 section 6.1's exclusion of irrelevant below-cut data. -/
+def sourceRecords (zs : List Zone) : List RR :=
+  zs.flatMap fun z => z.eligible.filter fun r => decide (bestZone zs r.name r.rclass = some z)
+
+/-- None denotes external or delegated authority. Some [] denotes an
+actual local name with no records. Wildcard owner synthesis is included. -/
+def nodeAt (zs : List Zone) (n : Name) (cls : Fin (2^16)) : Option (List RR) :=
+  match bestZone zs n cls with
+  | none => none
+  | some z => if z.authoritative n then
+      some (match z.source n with
+        | none => []
+        | some src => (atName z.eligible src cls).map fun r => { r with name := n })
+    else none
+
+/-- RFC 2181 sections 10.2 and 10.3 and RFC 2782 Target: PTR requires a
+canonical name; NS, MX and non-root SRV additionally require addresses. -/
+def targetRequirements (r : RR) : List (Name × Bool) :=
+  match r.rdata with
+  | .ns n | .mx _ n => [(n, true)]
+  | .ptr n => [(n, false)]
+  | .fields _ [n] [] => if r.type.val = 33 ∧ n ≠ [] then [(n, true)] else []
+  | _ => []
+
+def isAddress (r : RR) : Bool := r.type.val == 1 || r.type.val == 28
+
+/-- Inspect the actual locally authoritative target. External and
+delegated targets obtain their facts from their own authorities. -/
+def localTargetOK (zs : List Zone) (n : Name) (cls : Fin (2^16)) (needsAddress : Bool) : Bool :=
+  match nodeAt zs n cls with
+  | none => true
+  | some node => (cnameTarget node).isNone && (!needsAddress || node.any isAddress)
+
+def localTargetsOK (zs : List Zone) : Bool :=
+  (sourceRecords zs).all fun r => (targetRequirements r).all fun target =>
+    localTargetOK zs target.1 r.rclass target.2
+
+/-- Conflicting primary zones cannot be installed. Glue differences between
+different zones are allowed; authoritative ownership is selected per class
+(RFC 2181 sections 5.4.1 and 6). -/
+def ZonesValid (zs : List Zone) : Prop :=
+  (∀ z ∈ zs, z.Valid) ∧
+  zs.Pairwise (fun a b => ¬ (sameName a.origin b.origin = true ∧ a.rclass = b.rclass)) ∧
+  localTargetsOK zs = true
 
 /-- RFC 2308 section 3 supersedes the old SOA MINIMUM response floor.
 Negative SOA TTL is min(SOA TTL, SOA.MINIMUM), in authority, never additional. -/
@@ -491,7 +524,11 @@ section 10.3). Each selected set is included whole in the response plan. -/
 def localAddresses (zs : List Zone) (n : Name) (cls : Fin (2^16)) : List RR :=
   [1, 28].flatMap fun type =>
     let auth := match bestZone zs n cls with
-      | some z => if z.authoritative n then selected z.eligible n type cls else []
+      | some z => if z.authoritative n then
+          match z.source n with
+          | none => []
+          | some src => (selected z.eligible src type cls).map fun r => { r with name := n }
+        else []
       | none => []
     if !auth.isEmpty then distinct auth else
       let glue := zs.map fun z =>
@@ -507,7 +544,12 @@ relevant A/AAAA sets and suppresses repeated sets; PTR/A/AAAA trigger none.
 This is a pool for the encoder, not an instruction to send every address.
 SRV targets are parsed by the protocol before this boundary. -/
 def availableAddresses (zs : List Zone) : List RR :=
-  distinct (zs.flatMap fun z => z.records.flatMap fun r => localAddresses zs r.name r.rclass)
+  let owners := zs.flatMap fun z => z.records.flatMap fun r => localAddresses zs r.name r.rclass
+  let targets := zs.flatMap fun z => z.eligible.flatMap fun r =>
+      match Dns.additionalTarget r with
+      | none => []
+      | some (n, _) => localAddresses zs n r.rclass
+  distinct (owners ++ targets)
 
 /-! ## Transport and persistent state (RFC 1035 section 4.2; RFC 7766) -/
 
