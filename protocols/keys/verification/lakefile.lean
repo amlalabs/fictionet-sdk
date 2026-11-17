@@ -12,3 +12,5 @@ package protoKeys where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoKeys
+
+@[default_target] lean_lib KeysCodec
