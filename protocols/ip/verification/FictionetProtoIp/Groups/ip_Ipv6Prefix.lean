@@ -69,9 +69,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::Ipv6Prefix]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'

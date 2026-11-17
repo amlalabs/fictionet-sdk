@@ -109,6 +109,70 @@ theorem receive_preserves (cfg : IpSpec.Config) (d : StackBoundary.IpDelivery)
   all_goals cases converted
   all_goals simp_all
 
+/-- The specific destination of an addressless input is genuinely absent.
+It can only be demultiplexed to a wildcard binding. -/
+abbrev AddresslessDatagram :=
+  StackBoundary.Datagram UdpSpec.Address UdpSpec.Octet (Option UdpSpec.Address)
+
+def receiveAddressless (d : StackBoundary.IpDelivery) :
+    Except HandoffError AddresslessDatagram := do
+  if d.protocol != 17 then throw .otherProtocol
+  if d.ipv6 || !IpSpec.limited4 d.destination || d.specDest.isSome then
+    throw .noSpecificDestination
+  let source ← address false d.source
+  let destination ← address false d.destination
+  return ⟨source, destination, none, d.payload.map octet, (d.header.drop 20).map octet,
+    ⟨FictionetSpec.Ip.byteAt d.header 1 % 256, Nat.mod_lt _ (by decide)⟩, false, true⟩
+
+/-- Deliver only an IPv4 server reply to the wildcard DHCP client binding.
+UDP validates its own header and checksum before returning the payload. -/
+def addresslessReply (s : UdpSpec.State) (d : AddresslessDatagram) : Option (List UInt8) := do
+  if d.specificDestination.isSome then none else
+  let h ← (UdpSpec.validate s.requireChecksum d).toOption
+  if h.srcPort != 67 || h.dstPort != 68 then none else
+  let b ← s.bound.find? (fun b => b.address.isNone && b.port.val == h.dstPort)
+  if s.receiveBuffer < UdpSpec.used s b + h.length then none else
+    some (((d.bytes.take h.length).drop 8).map UdpSpec.toU)
+
+/-- The initialization bit is attached by the call that selected the
+zero source, alongside the ordinary UDP-to-IP metadata. -/
+def sendInitialization (s : UdpSpec.State) (c : UdpSpec.Send) :
+    Option StackBoundary.IpSend :=
+  match UdpSpec.sendInitialization s c with
+  | .error _ => none
+  | .ok output =>
+    match send output with
+    | .error _ => none
+    | .ok request => some { request with initializing := true }
+
+theorem initializing_send_parameters (s : UdpSpec.State) (c : UdpSpec.Send)
+    {request : StackBoundary.IpSend} (sent : sendInitialization s c = some request) :
+    request.initializing = true ∧ request.ipv6 = false ∧ request.source = [0, 0, 0, 0] ∧
+      request.destination = [255, 255, 255, 255] ∧ request.protocol = 17 := by
+  unfold sendInitialization at sent
+  cases selected : UdpSpec.sendInitialization s c with
+  | error e =>
+    rw [selected] at sent
+    cases sent
+  | ok output =>
+    rw [selected] at sent
+    dsimp only at sent
+    have h := UdpSpec.sendInitialization_parameters s c output selected
+    cases converted : send output with
+    | error e =>
+      rw [converted] at sent
+      cases sent
+    | ok ip =>
+      rw [converted] at sent
+      injection sent with mapped
+      subst request
+      obtain ⟨_, family, protocol, source, destination, _⟩ := send_parameters output ip converted
+      refine ⟨rfl, ?_, ?_, ?_, protocol⟩
+      · simpa [h.2.2.2.2.1, UdpSpec.outgoing, UdpSpec.Address.isV4] using family
+      · simpa [h.2.2.2.2.1, UdpSpec.outgoing, UdpSpec.Address.octets, UdpSpec.toU] using source
+      · simpa [h.2.2.2.2.1, h.2.2.2.2.2, UdpSpec.outgoing, UdpSpec.Address.octets,
+          UdpSpec.toU] using destination
+
 /-- An IP delivery enters UDP through its existing input operation. -/
 def step (cfg : IpSpec.Config) (s : UdpSpec.State) (d : StackBoundary.IpDelivery) :
     Except HandoffError (UdpSpec.State × StackBoundary.IpDelivery) :=

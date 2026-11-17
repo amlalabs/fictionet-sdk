@@ -54,7 +54,7 @@ structure Simulation (i : Implementation) where
   next_follows : ∀ c s model port after output, c.Valid → Reachable c model →
     Inv c s model → i.next s port = some (after, output) →
     Inv c after (next model port).1 ∧
-    i.nextResult output = ((next model port).2.map (fun d => d.packet.bytes))
+    i.nextResult output = ((next model port).2.map Delivery.erase)
 
 /-- The initial state is reachable. -/
 theorem Reachable.initial (c : Config) : Reachable c (initial c) := ⟨[], Run.empty⟩
@@ -168,6 +168,42 @@ theorem visible_contained {c : Config} {mh : List Entry} {model : State}
       obtain ⟨_, r⟩ := run_pulled run e' m' port d act ho
       rw [← out]
       exact r
+
+/-- A visible delivery identifies an earlier accepted packet by its sending
+port and occurrence. The port comes from the send call, independently of
+the source address contained in the packet. -/
+theorem visible_provenance {c : Config} {mh : List Entry} {model : State}
+    (run : Run c (initial c) mh model) {i port : Nat} {delivery : VisibleDelivery}
+    (delivered : (mh.map Entry.erase)[i]? = some ⟨.next port, .pulled (some delivery)⟩) :
+    ∃ (j now index : Nat) (packets : List Bytes) (output : VisibleStep),
+      j < i ∧ (mh.map Entry.erase)[j]? =
+        some ⟨.step now delivery.source packets, .stepped output⟩ ∧
+      output.accepted = true ∧ index + output.refused.length < packets.length ∧
+      packets[index]? = some delivery.bytes ∧
+      ∃ prior, mh[j]? = some prior ∧ delivery.ordinal = prior.before.taken + index := by
+  rw [List.getElem?_map] at delivered
+  obtain ⟨entry, atIndex, sameEntry⟩ := Option.map_eq_some_iff.mp delivered
+  have action : entry.action = .next port := congrArg VisibleEntry.action sameEntry
+  have result : entry.output.erase = .pulled (some delivery) :=
+    congrArg VisibleEntry.output sameEntry
+  cases observed : entry.output with
+  | stepped o => simp [observed, Observation.erase] at result
+  | pulled o =>
+    cases o with
+    | none => simp [observed, Observation.erase] at result
+    | some d =>
+      have same : d.erase = delivery := by simpa [observed, Observation.erase] using result
+      subst delivery
+      have atPort := (run_pulled run entry (List.mem_of_getElem? atIndex) port d action observed).1
+      have attributed := run_provenance run i entry d.packet port atIndex
+        ⟨action, by cases d; simp_all⟩
+      obtain ⟨j, prior, earlier, inHistory, took⟩ := attributed
+      obtain ⟨now, source, packets, output, index, sent, stepped, accepted, within,
+        bytes, ordinal, sourceIs, _⟩ := took
+      subst source
+      refine ⟨j, now, index, packets, output.erase, earlier, ?_, accepted, within,
+        bytes, prior, inHistory, ordinal⟩
+      simp [List.getElem?_map, inHistory, Entry.erase, sent, stepped, Observation.erase, Delivery.erase, StepOutput.erase]
 
 /-- The model's states along a sequence of actions, from the initial state. -/
 def trail (c : Config) (actions : Nat → Action) : Nat → State
@@ -308,7 +344,7 @@ theorem RequiredRefinement.of_simulation {i : Implementation} (sim : Simulation 
       intro c s history valid exec none e m bytes port gw act out
       obtain ⟨mh, model, run, erased, _, _⟩ := lifted c s history valid exec
       rw [← erased] at m
-      exact none bytes port gw (visible_contained run e m bytes port act out)
+      exact none bytes.bytes port gw (visible_contained run e m bytes port act out)
     progress := by
       intro c states calls outputs valid made invoked
       have along : ∀ n, Reachable c (trail c (fun n => (calls n).action) n) ∧
@@ -588,7 +624,7 @@ def reference : Implementation where
     s.taken, s.delivered, s.drops⟩
   bytes b := b
   stepResult := StepOutput.erase
-  nextResult o := o.map (fun d => d.packet.bytes)
+  nextResult o := o.map Delivery.erase
 
 def referenceSimulation : Simulation reference where
   Inv _ s model := s = model

@@ -350,7 +350,7 @@ theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {firs
     obtain ⟨tg, dh, e, le⟩ := (ready_iff s t h).1 rd
     obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mh, tg, by simp [e]⟩)
     simp only [dueModel, dueRow, Prod.mk.injEq, e, Option.getD_some] at ey
-    exact absurd (show y.due.val ≤ s.now by rw [ey.2.2]; exact le) (late y my)
+    exact absurd (show y.due.val ≤ s.now by rw [ey.2.2.1]; exact le) (late y my)
 
 /-- An item of the link's heap that is due and that no item comes before is
 the row the spec chooses at the port. -/
@@ -365,14 +365,14 @@ theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {fir
   obtain ⟨dh, edh⟩ : ∃ d : Nat, h.due = some d := Option.isSome_iff_exists.1 hd
   have e' := e
   simp only [dueModel, dueRow, Prod.mk.injEq, edh, Option.getD_some] at e'
-  obtain ⟨e1, _, e3⟩ := e'
+  obtain ⟨e1, _, e3, _⟩ := e'
   refine ⟨h, chosen_least d mh' ((ready_iff s t h).2 ⟨tg, dh, edh, by omega⟩) ?_, mh, e⟩
   intro g mg rg
   obtain ⟨tgg, dg, eg, _⟩ := (ready_iff s t g).1 rg
   obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mg, tgg, by simp [eg]⟩)
   have ly := least y my
   simp only [dueModel, dueRow, Prod.mk.injEq, eg, Option.getD_some] at ey
-  obtain ⟨y1, _, y3⟩ := ey
+  obtain ⟨y1, _, y3, _⟩ := ey
   simp only [dueLt, decide_eq_false_iff_not] at ly
   simp only [NetworkSpec.earlier, eg, edh, Option.getD_some, Option.some.injEq,
     decide_eq_false_iff_not]
@@ -400,7 +400,7 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Usize) :
     net.Network.deliver m port ⦃ x =>
       Inv c x.2 (NetworkSpec.next s port.val).1 ∧
-      x.1.map bytesOf = (NetworkSpec.next s port.val).2.map (fun d => d.packet.bytes) ∧
+      x.1.map deliveryOf = (NetworkSpec.next s port.val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ := by
   have g := NetReach.good r
   have d := NetReach.distinct r
@@ -432,8 +432,8 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
       omega
     have idle : NetworkSpec.chosen s port.val = none →
         Inv c m (NetworkSpec.next s port.val).1 ∧
-        (none : Option Packet).map bytesOf =
-          (NetworkSpec.next s port.val).2.map (fun d => d.packet.bytes) ∧
+        (none : Option (net.Delivery Packet)).map deliveryOf =
+          (NetworkSpec.next s port.val).2.map NetworkSpec.Delivery.erase ∧
         m.config = m.config ∧ m.«at» = m.«at» := by
       intro hc
       rw [next_none (fun _ => hc)]
@@ -596,15 +596,16 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
                     simp [hback, Ne.symm et]
                   rw [el]
                   exact cap
-              · show some (bytesOf x.packet) = some h.packet.bytes
-                rw [e'.2.1]
+              · show some ⟨x.source.val, x.ordinal.val, bytesOf x.packet⟩ =
+                  some (NetworkSpec.Delivery.erase ⟨port.val, h.packet⟩)
+                simp [NetworkSpec.Delivery.erase, e'.1, e'.2.1, e'.2.2.2]
 
 /-- The network's `Source::next` pulls at the port the machine is set to. -/
 theorem next_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) :
-    (net.Network.Insts.Fictionet_coreSource Packet).next m ⦃ x =>
+    (net.Network.Insts.Fictionet_coreSourceDelivery Packet).next m ⦃ x =>
       Inv c x.2 (NetworkSpec.next s m.«at».val).1 ∧
-      x.1.map bytesOf = (NetworkSpec.next s m.«at».val).2.map (fun d => d.packet.bytes) ∧
+      x.1.map deliveryOf = (NetworkSpec.next s m.«at».val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=
   deliver_spec c m s inv r m.«at»
 

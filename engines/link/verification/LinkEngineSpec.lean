@@ -565,6 +565,8 @@ inductive Output where
   | unresolved4 (packet : Packet4)
   | noRoute (packet : Packet6)
   | invalidSource (packet : Packet6)
+  /-- The requested packet exceeds the untagged Ethernet envelope. -/
+  | packetTooLarge (ipv6 : Bool) (length maximum : Nat)
   | listen (group : Ip6)
   | join (group : Ip6)
   | leave (group : Ip6)
@@ -904,7 +906,7 @@ def sendToHop (s : State) (p : Packet6) (hop : Ip6) : State :=
 
 /-- RFC 4861 section 5.2 next-hop determination and cache insertion. -/
 def routePacket (s : State) (p : Packet6) : State :=
-  match currentHop s p.destination with
+  match p.nextHop.orElse (fun _ => currentHop s p.destination) with
   | none => emit s (.noRoute p)
   | some hop =>
     let fresh := !(s.destinations.any fun d => d.address == p.destination)
@@ -917,13 +919,32 @@ def routePacket (s : State) (p : Packet6) : State :=
       { s with routerTried := s.routerTried.filter (fun a => a != hop) ++ [hop] } else s
     sendToHop s p hop
 
+theorem routePacket_uses_supplied_hop (s : State) (p : Packet6) (hop : Ip6)
+    (selected : p.nextHop = some hop) :
+    routePacket s p =
+      let fresh := !(s.destinations.any fun d => d.address == p.destination)
+      let routed := { s with
+        destinations := s.destinations.filter (fun d => d.address != p.destination) ++
+          [{ address := p.destination, nextHop := hop, lastUsed := s.now }],
+        routerCursor := if fresh && hop != p.destination then s.routerCursor + 1 else s.routerCursor }
+      let routed := if fresh && hop != p.destination then
+        { routed with routerTried := routed.routerTried.filter (fun a => a != hop) ++ [hop] }
+        else routed
+      sendToHop routed p hop := by
+  simp only [routePacket, selected, Option.orElse_some]
+
+def maxEthernetPayload : Nat := Link.Eth.FrameLimit.envelope.withoutFcs - 14
+
 /-- RFC 4862 sections 5.4 and 5.5.4 prohibit tentative and invalid sources,
 while accepting an application's explicitly selected deprecated source. -/
 def send6 (s : State) (p : Packet6) : State :=
   if !s.ipv6Enabled then s
   else if !assigned s p.source then emit s (.invalidSource p)
   else match p.content with
-    | .data _ => routePacket s p
+    | .data bytes =>
+      if maxEthernetPayload < bytes.length then
+        emit s (.packetTooLarge true bytes.length maxEthernetPayload)
+      else routePacket s p
     | .nd _ => s
 
 /-- RFC 4861 sections 6.3.4, 7.2.3 and 8.3 learn a link address without
@@ -1458,7 +1479,12 @@ def serviceArp (s : State) (p : Packet4) : State :=
 /-- RFC 1122 section 2.3.2.2 sends immediately if resolved and otherwise
 retains the latest packet for each destination. IP supplies the IPv4 next hop. -/
 def send4 (s : State) (p : Packet4) : State :=
-  if !s.config.ipv4.contains p.source || p.destination.length != 4 then s else
+  if maxEthernetPayload < p.bytes.length then
+    emit s (.packetTooLarge false p.bytes.length maxEthernetPayload)
+  else if p.destination == [255, 255, 255, 255] &&
+      (s.config.ipv4.contains p.source || p.source == [0, 0, 0, 0]) then
+    emit s (.ipv4 (List.replicate 6 255) p)
+  else if !s.config.ipv4.contains p.source || p.destination.length != 4 then s else
   match s.arp.find? (fun e => e.spa == p.destination && arpEntryUsable s e) with
   | some entry => emit s (.ipv4 entry.sha p)
   | none =>
@@ -1466,6 +1492,22 @@ def send4 (s : State) (p : Packet4) : State :=
     let kept := waiting.drop (waiting.length - s.config.arpQueueCapacity)
     serviceArp { s with arpPending :=
       s.arpPending.filter (fun old => old.destination != p.destination) ++ kept } p
+
+theorem send4_initializing_broadcast (s : State) (bytes : Bytes)
+    (fits : bytes.length ≤ maxEthernetPayload) :
+    send4 s ⟨[0, 0, 0, 0], [255, 255, 255, 255], bytes⟩ =
+      emit s (.ipv4 (List.replicate 6 255) ⟨[0, 0, 0, 0], [255, 255, 255, 255], bytes⟩) := by
+  simp [send4, Nat.not_lt.mpr fits]
+
+theorem send4_oversize (s : State) (p : Packet4) (large : maxEthernetPayload < p.bytes.length) :
+    send4 s p = emit s (.packetTooLarge false p.bytes.length maxEthernetPayload) := by
+  simp [send4, large]
+
+theorem send6_oversize (s : State) (p : Packet6) (bytes : Bytes)
+    (enabled : s.ipv6Enabled = true) (source : assigned s p.source = true)
+    (data : p.content = .data bytes) (large : maxEthernetPayload < bytes.length) :
+    send6 s p = emit s (.packetTooLarge true bytes.length maxEthernetPayload) := by
+  simp [send6, enabled, source, data, large]
 
 /-- RFC 826 Packet Reception: hardware and protocol checks, merge existing
 sender before testing target or opcode, add new sender only when target is
@@ -2130,7 +2172,7 @@ example : (neighbor (confirm incomplete peer) peer).map (·.nud) = some .incompl
 /-- RFC 4861 Appendix C: sending through STALE enters DELAY, and expiry
 enters PROBE and sends the first unicast solicitation. Section 7.2.2
 reports every packet when three multicast attempts have failed. -/
-def data6 : Packet6 := ⟨localAddress, peer, .data [1, 2, 3]⟩
+def data6 : Packet6 := ⟨localAddress, peer, .data [1, 2, 3], none⟩
 def stale : State := { reachable with
   neighbors := [{
     address := peer, source := localAddress, mac := some Link.Examples.yMac, nud := .stale }],
@@ -2221,7 +2263,7 @@ example : updatedValid 0 (some 10000000) (.seconds 0) false = some 7200000 ∧
     updatedValid 0 (some 3600000) (.seconds 0) true = some 0 := by decide
 example : assigned start localAddress = false := by decide
 example : dadPacket localAddress =
-    ⟨unspecified, solicitedNode localAddress, .nd ⟨.ns localAddress, []⟩⟩ := by decide
+    ⟨unspecified, solicitedNode localAddress, .nd ⟨.ns localAddress, []⟩, none⟩ := by decide
 
 /-- RFC 4862 sections 5.4.3 and 5.4.5: another node's DAD solicitation
 for our tentative address removes it and never transmits an NA response. -/

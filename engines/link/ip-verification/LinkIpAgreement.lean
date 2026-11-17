@@ -1,11 +1,7 @@
 import LinkEngineSpec
-import IpEngineSpec
+import IpProgress
 
-/-! Conversions at the existing Ethernet, address-resolution and IP boundary.
-These use the two layers' actual public types. They do not claim complete
-interface agreement: IP has no input for link failure or address lifecycle
-events, and its packet progress theorem still needs enabledness.
--/
+/-! Ethernet demultiplexing and the IP send and failure paths. -/
 
 namespace LinkIpAgreement
 
@@ -105,44 +101,32 @@ theorem ethernet_input_refines {σ : Type} {engine : IpSpec.Interface.Engine σ}
   have _ := ethernet_input_sound frame input converted
   exact (obligations.input config reachable input).1 after taken
 
-/-- RFC 826 fields have the same meaning at both boundaries. The IP
-compatibility record carries explicit lengths; the link packet derives them
-from its address fields. -/
-def arpToIp (packet : LinkEngineSpec.ArpPacket) : IpSpec.Arp where
-  hardware := packet.hrd
-  protocol := packet.pro
-  hardwareLength := packet.sha.length
-  protocolLength := packet.spa.length
-  operation := packet.op
-  senderMac := packet.sha
-  senderIp := packet.spa
-  targetMac := packet.tha
-  targetIp := packet.tpa
+inductive Ingress where
+  | link (action : LinkEngineSpec.Action)
+  | ip (input : IpSpec.Interface.LinkInput)
 
-def arpToLink (packet : IpSpec.Arp) : LinkEngineSpec.ArpPacket where
-  hrd := packet.hardware
-  pro := packet.protocol
-  op := packet.operation
-  sha := packet.senderMac
-  spa := packet.senderIp
-  tha := packet.targetMac
-  tpa := packet.targetIp
+/-- Decode ARP and ND using the link service, before passing an Ethernet
+client packet to IP. One frame takes at most one of these paths. -/
+def ingress {State : Type} (link : LinkEngineSpec.Interface.Engine State) (state : State)
+    (wire : Link.Bytes) (frame : Link.Eth.Frame) : Option Ingress :=
+  match link.receive state wire with
+  | some action => some (.link action)
+  | none => (ethernetInput frame).map Ingress.ip
 
-theorem arp_roundtrip (packet : LinkEngineSpec.ArpPacket) :
-    arpToLink (arpToIp packet) = packet := by
-  cases packet
-  rfl
+theorem ingress_link {State : Type} (link : LinkEngineSpec.Interface.Engine State)
+    (state : State) (wire : Link.Bytes) (frame : Link.Eth.Frame) (action : LinkEngineSpec.Action)
+    (decoded : link.receive state wire = some action) :
+    ingress link state wire frame = some (.link action) := by
+  simp [ingress, decoded]
 
-theorem arp_valid_roundtrip (packet : IpSpec.Arp) (valid : IpSpec.ValidArp packet) :
-    arpToIp (arpToLink packet) = packet := by
-  rcases packet with ⟨h, p, hl, pl, op, sm, si, tm, ti⟩
-  rcases valid with ⟨_, _, hhl, hpl, _, hsm, _, hsi, _⟩
-  change hl = 6 at hhl
-  change pl = 4 at hpl
-  change sm.length = 6 at hsm
-  change si.length = 4 at hsi
-  simp only [arpToIp, arpToLink]
-  congr <;> omega
+theorem ingress_ip_consumed {State : Type} {engine : IpSpec.Interface.Engine State}
+    (obligations : IpSpec.Interface.Obligations engine) (cfg : IpSpec.Config)
+    {before : State} (reachable : engine.Reachable cfg before) (input : IpSpec.Interface.LinkInput) :
+    ∃ after, engine.input before input = some after ∧
+      IpSpec.Interface.Guarantees cfg (engine.view before) input.message (engine.view after) ∧
+      engine.Reachable cfg after := by
+  obtain ⟨after, accepted⟩ := obligations.packet_input cfg reachable input
+  exact ⟨after, accepted, (obligations.input cfg reachable input).1 after accepted⟩
 
 /-- The lower IPv4 send uses IP's chosen next hop as the ARP lookup key.
 The remote IP destination remains in the unmodified packet bytes. -/
@@ -156,18 +140,44 @@ theorem ipv4_send_preserves (frame : IpSpec.Frame) :
     (ipv4Send frame).destination = frame.nextHop ∧
     (ipv4Send frame).bytes = frame.bytes := ⟨rfl, rfl, rfl⟩
 
-/-- IPv6 data representation conversion. Unlike IPv4, Link's current send6
-action has no field for IP's chosen next hop: its routePacket recomputes it.
-Consequently this conversion alone does not prove routing agreement. -/
+/-- The selected hop and the final destination have separate roles:
+neighbor resolution uses the hop and the on-wire payload stays intact. -/
 def ipv6Send (frame : IpSpec.Frame) : LinkEngineSpec.Packet6 where
   source := Link.Nd.ip6At frame.bytes 8
   destination := Link.Nd.ip6At frame.bytes 24
   content := .data frame.bytes
+  nextHop := some (Link.Nd.ip6At frame.nextHop 0)
 
 theorem ipv6_send_preserves (frame : IpSpec.Frame) :
     (ipv6Send frame).source = Link.Nd.ip6At frame.bytes 8 ∧
     (ipv6Send frame).destination = Link.Nd.ip6At frame.bytes 24 ∧
-    (ipv6Send frame).content = .data frame.bytes := ⟨rfl, rfl, rfl⟩
+    (ipv6Send frame).content = .data frame.bytes ∧
+    (ipv6Send frame).nextHop = some (Link.Nd.ip6At frame.nextHop 0) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem ip6At_toList (bytes : List UInt8) (width : bytes.length = 16) :
+    (Link.Nd.ip6At bytes 0).toList = bytes := by
+  apply List.ext_getElem
+  · simpa using width.symm
+  · intro i hi hb
+    simp [Link.Nd.ip6At, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hb]
+
+/-- Demultiplex an IP frame onto the sending actions of the link engine. -/
+def linkSend (frame : IpSpec.Frame) : Option LinkEngineSpec.Action :=
+  match IpSpec.Interface.etherType frame with
+  | some 0x0800 => some (.send4 (ipv4Send frame))
+  | some 0x86dd => some (.send6 (ipv6Send frame))
+  | _ => none
+
+theorem linkSend_ipv4 (frame : IpSpec.Frame)
+    (family : IpSpec.Interface.etherType frame = some 0x0800) :
+    linkSend frame = some (.send4 (ipv4Send frame)) := by
+  simp [linkSend, family]
+
+theorem linkSend_ipv6 (frame : IpSpec.Frame)
+    (family : IpSpec.Interface.etherType frame = some 0x86dd) :
+    linkSend frame = some (.send6 (ipv6Send frame)) := by
+  simp [linkSend, family]
 
 /-- A changed IP next hop is observable in the IPv4 action. -/
 theorem ipv4_next_hop_distinct (left right : IpSpec.Frame)
@@ -175,18 +185,54 @@ theorem ipv4_next_hop_distinct (left right : IpSpec.Frame)
   intro same
   exact different (congrArg LinkEngineSpec.Packet4.destination same)
 
-/-- The same change cannot be represented by the present IPv6 action.
-This is a precise missing field, not an assumed route agreement. -/
-theorem ipv6_next_hop_lost (frame : IpSpec.Frame) (hop : List UInt8) :
-    ipv6Send { frame with nextHop := hop } = ipv6Send frame := rfl
+theorem ipv6_next_hop_distinct (left right : IpSpec.Frame)
+    (leftWidth : left.nextHop.length = 16) (rightWidth : right.nextHop.length = 16)
+    (different : left.nextHop ≠ right.nextHop) : ipv6Send left ≠ ipv6Send right := by
+  intro same
+  have hops := Option.some.inj (congrArg StackBoundary.Packet6.nextHop same)
+  have sameList := congrArg (fun address : Link.Nd.Ip6 => address.toList) hops
+  apply different
+  simpa only [ip6At_toList _ leftWidth, ip6At_toList _ rightWidth] using sameList
 
-/-- The existing public lower input carries only received packets or ARP.
-It cannot represent any higher-layer delivery advice, much less the unsent
-packet and failure code carried by link resolution failures. -/
-theorem lower_input_not_advice (input : IpSpec.Interface.LinkInput)
-    (ipv6 positive : Bool) (source remote : List UInt8) (tos : Nat) :
-    input.message ≠ .advise ipv6 positive source remote tos := by
-  cases input <;> simp [IpSpec.Interface.LinkInput.message]
+/-- Publish the link owner's live IPv6 assignments before the next IP
+call. A tentative or expired address is excluded by the link engine. -/
+def takeLinkAddresses (cfg : IpSpec.Config) (link : LinkEngineSpec.State) : IpSpec.Config :=
+  { cfg with
+    own6 := fun address =>
+      link.ipv6Enabled && address.length == 16 &&
+        LinkEngineSpec.assigned link (Link.Nd.ip6At address 0) }
+
+theorem link_address_withdrawn (cfg : IpSpec.Config) (link : LinkEngineSpec.State)
+    (ip : IpSpec.Machine) (request : StackBoundary.IpSend)
+    (withdrawn : LinkEngineSpec.assigned link (Link.Nd.ip6At request.source 0) = false)
+    (ordinary : IpSpec.unspecified6 request.source = false) :
+    ¬ IpSpec.Sendable6 (takeLinkAddresses cfg link) ip request := by
+  intro sendable
+  have own := sendable.2.2.2.1
+  simp [takeLinkAddresses, withdrawn, ordinary] at own
+
+open FictionetSpec.Ip in
+/-- Resolution failure identifies the packet that was queued and the hop
+used by its resolution attempt. IP checks it against the current route. -/
+def failureInput : LinkEngineSpec.Output → Option IpSpec.Interface.LinkInput
+  | .unresolved4 packet =>
+      some (.failure ⟨false, packet.source, IpSpec.destination4 packet.bytes,
+        v4Tos packet.bytes, packet.destination⟩)
+  | .addressUnreachable packet _ =>
+      packet.nextHop.map fun hop =>
+        .failure ⟨true, packet.source.toList, packet.destination.toList, 0, hop.toList⟩
+  | _ => none
+
+theorem ipv4_failure_preserves (packet : LinkEngineSpec.Packet4) :
+    failureInput (.unresolved4 packet) =
+      some (.failure ⟨false, packet.source, IpSpec.destination4 packet.bytes,
+        FictionetSpec.Ip.v4Tos packet.bytes, packet.destination⟩) := rfl
+
+theorem ipv6_failure_preserves (packet : LinkEngineSpec.Packet6) (hop : Link.Nd.Ip6)
+    (selected : packet.nextHop = some hop) (code : Nat) :
+    failureInput (.addressUnreachable packet code) =
+      some (.failure ⟨true, packet.source.toList, packet.destination.toList, 0, hop.toList⟩) := by
+  simp [failureInput, selected]
 
 namespace SolicitationExample
 
@@ -209,20 +255,8 @@ def receiver : Link.Nd.Receiver where
   tentative := fun _ => false
   configuredMtu := none
 
-def control : IpSpec.Control where
-  ipv6 := true
-  source := ip.src.toList
-  destination := destination.toList
-  hopLimit := 255
-  fragmentHeader := false
-  header := []
-  specDest := none
-  bytes := bytes
-
-/-- RFC 4861 section 7.1.1 checks the solicited-node prefix on reception,
-not equality to this target's particular multicast group. This otherwise
-valid, checksummed solicitation exposes the disagreement in IP's duplicate
-ND validator. -/
+/-- The link service owns the solicitation receive checks, including the
+solicited-node prefix rule from RFC 4861 section 7.1.1. -/
 theorem link_accepts : Link.Nd.Valid receiver ip bytes ⟨.ns target, []⟩ := by
   refine ⟨?_, .neighborSolicitation, ?_, ?_, ?_, ?_⟩
   · constructor
@@ -238,25 +272,19 @@ theorem link_accepts : Link.Nd.Valid receiver ip bytes ⟨.ns target, []⟩ := b
     cases h
   · decide +kernel
 
-theorem ip_rejects : ¬ IpSpec.ValidNeighbor control := by
-  intro valid
-  have ns := valid.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have required := (ns (by decide)).2 (by decide)
-  have wrong : control.destination ≠
-      [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++
-        ((control.bytes.drop 8).take 16).drop 13 := by decide +kernel
-  exact wrong required
-
 end SolicitationExample
 
 #print axioms ethernetCast_group
 #print axioms ethernet_ipv4_link_classes
 #print axioms ethernet_input_sound
 #print axioms ethernet_input_refines
-#print axioms arp_valid_roundtrip
 #print axioms ipv4_next_hop_distinct
-#print axioms ipv6_next_hop_lost
+#print axioms ipv6_next_hop_distinct
+#print axioms ingress_ip_consumed
+#print axioms link_address_withdrawn
+#print axioms ipv4_failure_preserves
+#print axioms ipv6_failure_preserves
+#print axioms LinkEngineSpec.routePacket_uses_supplied_hop
 #print axioms SolicitationExample.link_accepts
-#print axioms SolicitationExample.ip_rejects
 
 end LinkIpAgreement

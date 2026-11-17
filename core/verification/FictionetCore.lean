@@ -193,6 +193,7 @@ public import FictionetCore.Groups.net_timeline_After
 public import FictionetCore.Groups.net_timeline_Phase
 public import FictionetCore.Groups.net_Reason
 public import FictionetCore.Groups.net_Counts
+public import FictionetCore.Groups.net_Delivery
 public import FictionetCore.Groups.net_Due
 public import FictionetCore.Groups.net_Waiting
 public import FictionetCore.Groups.net_Lane
@@ -216,7 +217,7 @@ public import FictionetCore.Groups.net_Network_room
 public import FictionetCore.Groups.net_Network_deliver
 public import FictionetCore.Groups.net_Network_wake
 public import FictionetCore.Groups.net_Network_arrive
-public import FictionetCore.Groups.net_Network_Insts_Fictionet_coreSource_next
+public import FictionetCore.Groups.net_Network_Insts_Fictionet_coreSourceDelivery_next
 public import FictionetCore.Groups.piece_Piece_Insts_CoreCloneClone
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetCore.Groups.piece_Piece_impl_start

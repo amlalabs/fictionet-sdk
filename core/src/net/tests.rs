@@ -74,7 +74,7 @@ fn wake(net: &mut Small, now: u64) -> Option<u128> {
 }
 
 fn pull(net: &mut Small, port: usize) -> Option<Vec<u8>> {
-    net.at(port).next()
+    net.at(port).next().map(|delivery| delivery.packet)
 }
 
 fn accounted(net: &Small) -> bool {
@@ -333,7 +333,14 @@ fn a_held_packet_wakes_the_network_and_is_released_on_its_route() {
     assert_eq!(wake(&mut net, 15), Some(20));
     assert_eq!(pull(&mut net, 1), None);
     assert_eq!(wake(&mut net, 20), Some(20));
-    assert_eq!(pull(&mut net, 1), Some(sample()));
+    assert_eq!(
+        net.at(1).next(),
+        Some(Delivery {
+            source: 0,
+            ordinal: 0,
+            packet: sample()
+        })
+    );
     assert_eq!(wake(&mut net, 30), None);
 }
 
@@ -457,14 +464,21 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
                 panic!("nothing is dropped")
             });
         assert!(accepted);
-        expected.push((now + delays[source], ordinal, packet));
+        expected.push((now + delays[source], ordinal, source, packet));
     }
     expected.sort();
     let mut inputs = FromIter(Vec::<Vec<u8>>::new().into_iter());
     net.at(0)
         .step(Time(now + 40), &mut inputs, &mut |_: Dropped<Vec<u8>>| {});
-    for (_, _, packet) in expected {
-        assert_eq!(net.at(0).next(), Some(packet));
+    for (_, ordinal, source, packet) in expected {
+        assert_eq!(
+            net.at(0).next(),
+            Some(Delivery {
+                source,
+                ordinal: ordinal as u64,
+                packet
+            })
+        );
     }
     assert_eq!(net.at(0).next(), None);
     assert!(net.held() == 0);

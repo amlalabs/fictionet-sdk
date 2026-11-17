@@ -2,16 +2,16 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetCodec.Groups.parse_Borrowed
+public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetProtoIp.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
-public import FictionetProtoIp.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
-public import FictionetProtoIp.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoIp.Groups.icmp_Family
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_ExtensionKind
 public import FictionetProtoIp.Groups.ip_Extension
 public import FictionetProtoIp.Groups.ip_PutExtension
+public import FictionetProtoIp.Groups.ip_extension_length_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,9 +28,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::check_padding]: loop 0:
     Source: 'protocols/ip/src/ip.rs' -/
@@ -46,9 +43,8 @@ def ip.check_padding_loop
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) data
         «at»
-    let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
     let (tag1, left1, need_length1, reserved1) ←
-      match o1 with
+      match o with
       | none => ok (tag, left, need_length, reserved)
       | some byte =>
         if need_length
@@ -119,26 +115,26 @@ def ip.PutExtension.checked
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let p ←
-      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) val
+      fictionet_core.piece.Piece.new
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 val
     let (_, parser1, _) ←
       ip.ReadExtension.Insts.Fictionet_coreSMU8.step
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-        Std.U8))) parser 0#u64 p
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser
+        0#u64 p
     let (o1, parser2) ←
       ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError.next
         parser1
     match o1 with
     | none =>
       let p1 ←
-        fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-          (Slice.Insts.CoreConvertAsRefSlice Std.U8)) data
+        fictionet_core.piece.Piece.new
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data
       let (_, parser3, _) ←
         ip.ReadExtension.Insts.Fictionet_coreSMU8.step
           (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-          Std.U8))) parser2 0#u64 p1
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser2
+          0#u64 p1
       let (o2, parser4) ←
         ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError.next
           parser3
@@ -194,13 +190,13 @@ def ip.PutExtension.checked
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
         let p1 ←
-          fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) data
+          fictionet_core.piece.Piece.new
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data
         let (_, parser3, _) ←
           ip.ReadExtension.Insts.Fictionet_coreSMU8.step
             (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-            Std.U8))) parser2 0#u64 p1
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+            parser2 0#u64 p1
         let (o2, parser4) ←
           ip.ReadExtension.Insts.Fictionet_coreSourceResultFedExtensionError.next
             parser3
@@ -257,5 +253,221 @@ def ip.PutExtension.checked
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       ip.PutExtension (core.convert.FromSame ip.Error) residual
+
+/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::finish_header]:
+    Source: 'protocols/ip/src/ip.rs' -/
+def ip.PutExtension.finish_header
+  (fixed : Array Std.U8 12#usize) (kind : ip.ExtensionKind)
+  (length : Std.Usize) (data : Slice Std.U8) (family : icmp.Family) :
+  Result (core.result.Result ip.PutExtension ip.Error)
+  := do
+  let i := Slice.len data
+  let o ← lift (Usize.checked_add length i)
+  let r ← core.option.Option.ok_or o ip.Error.Length
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match kind with
+    | ip.ExtensionKind.HopByHop =>
+      let b ← core.num.Usize.is_multiple_of val 8#usize
+      if b
+      then
+        let i1 ← val / 8#usize
+        let r1 ← ip.extension_length_field i1 1#usize
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let fixed1 ← Array.update fixed 1#usize val1
+          ip.PutExtension.checked fixed1 ip.ExtensionKind.HopByHop length data
+            family
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            ip.PutExtension (core.convert.FromSame ip.Error) residual
+      else ok (core.result.Result.Err ip.Error.Length)
+    | ip.ExtensionKind.DestinationOptions =>
+      let b ← core.num.Usize.is_multiple_of val 8#usize
+      if b
+      then
+        let i1 ← val / 8#usize
+        let r1 ← ip.extension_length_field i1 1#usize
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let fixed1 ← Array.update fixed 1#usize val1
+          ip.PutExtension.checked fixed1 ip.ExtensionKind.DestinationOptions
+            length data family
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            ip.PutExtension (core.convert.FromSame ip.Error) residual
+      else ok (core.result.Result.Err ip.Error.Length)
+    | ip.ExtensionKind.Routing =>
+      let b ← core.num.Usize.is_multiple_of val 8#usize
+      if b
+      then
+        let i1 ← val / 8#usize
+        let r1 ← ip.extension_length_field i1 1#usize
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let fixed1 ← Array.update fixed 1#usize val1
+          ip.PutExtension.checked fixed1 ip.ExtensionKind.Routing length data
+            family
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            ip.PutExtension (core.convert.FromSame ip.Error) residual
+      else ok (core.result.Result.Err ip.Error.Length)
+    | ip.ExtensionKind.Fragment =>
+      ip.PutExtension.checked fixed ip.ExtensionKind.Fragment length data
+        family
+    | ip.ExtensionKind.Authentication =>
+      let b ← core.num.Usize.is_multiple_of val 4#usize
+      if b
+      then
+        let b1 ←
+          match family with
+          | icmp.Family.V4 => ok false
+          | icmp.Family.V6 => ok true
+        if b1
+        then
+          let b2 ← core.num.Usize.is_multiple_of val 8#usize
+          if b2
+          then
+            let i1 ← val / 4#usize
+            let r1 ← ip.extension_length_field i1 2#usize
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              let fixed1 ← Array.update fixed 1#usize val1
+              ip.PutExtension.checked fixed1 ip.ExtensionKind.Authentication
+                length data family
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                ip.PutExtension (core.convert.FromSame ip.Error) residual
+          else ok (core.result.Result.Err ip.Error.Length)
+        else
+          let i1 ← val / 4#usize
+          let r1 ← ip.extension_length_field i1 2#usize
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let fixed1 ← Array.update fixed 1#usize val1
+            ip.PutExtension.checked fixed1 ip.ExtensionKind.Authentication
+              length data family
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              ip.PutExtension (core.convert.FromSame ip.Error) residual
+      else ok (core.result.Result.Err ip.Error.Length)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      ip.PutExtension (core.convert.FromSame ip.Error) residual
+
+/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new]:
+    Source: 'protocols/ip/src/ip.rs'
+    Visibility: public -/
+def ip.PutExtension.new
+  (header : ip.Extension) (backing : Slice Std.U8) (family : icmp.Family) :
+  Result (core.result.Result ip.PutExtension ip.Error)
+  := do
+  let fixed := Array.repeat 12#usize 0#u8
+  match header with
+  | ip.Extension.HopByHop next_header options =>
+    let (_, index_mut_back) ← Array.index_mut_usize fixed 0#usize
+    let o ← fictionet_codec.parse.Span.of options backing
+    let r ← core.option.Option.ok_or o ip.Error.Span
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let fixed1 := index_mut_back next_header
+      ip.PutExtension.finish_header fixed1 ip.ExtensionKind.HopByHop 2#usize
+        val family
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        ip.PutExtension (core.convert.FromSame ip.Error) residual
+  | ip.Extension.DestinationOptions next_header options =>
+    let (_, index_mut_back) ← Array.index_mut_usize fixed 0#usize
+    let o ← fictionet_codec.parse.Span.of options backing
+    let r ← core.option.Option.ok_or o ip.Error.Span
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let fixed1 := index_mut_back next_header
+      ip.PutExtension.finish_header fixed1 ip.ExtensionKind.DestinationOptions
+        2#usize val family
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        ip.PutExtension (core.convert.FromSame ip.Error) residual
+  | ip.Extension.Routing next_header routing_type segments_left data =>
+    let fixed1 ← Array.update fixed 0#usize next_header
+    let fixed2 ← Array.update fixed1 2#usize routing_type
+    let (_, index_mut_back) ← Array.index_mut_usize fixed2 3#usize
+    let o ← fictionet_codec.parse.Span.of data backing
+    let r ← core.option.Option.ok_or o ip.Error.Span
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let fixed3 := index_mut_back segments_left
+      ip.PutExtension.finish_header fixed3 ip.ExtensionKind.Routing 4#usize val
+        family
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        ip.PutExtension (core.convert.FromSame ip.Error) residual
+  | ip.Extension.Fragment next_header offset more identification =>
+    if offset > 8191#u16
+    then ok (core.result.Result.Err ip.Error.Length)
+    else
+      let fixed1 ← Array.update fixed 0#usize next_header
+      let (s, index_mut_back) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed1
+          { start := 2#usize, «end» := 4#usize }
+      let i ← offset <<< 3#i32
+      let i1 ← lift (core.convert.num.FromU16Bool.from more)
+      let i2 ← lift (i ||| i1)
+      let a ← lift (core.num.U16.to_be_bytes i2)
+      let s1 ← lift (Array.to_slice a)
+      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+      let fixed2 := index_mut_back s2
+      let (s3, index_mut_back1) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed2
+          { start := 4#usize, «end» := 8#usize }
+      let a1 ← lift (core.num.U32.to_be_bytes identification)
+      let s4 ← lift (Array.to_slice a1)
+      let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+      let data ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFullSlice Std.U8))
+          (Std.Array.empty Std.U8) ()
+      let fixed3 := index_mut_back1 s5
+      ip.PutExtension.finish_header fixed3 ip.ExtensionKind.Fragment 8#usize
+        data family
+  | ip.Extension.Authentication next_header spi sequence icv =>
+    let fixed1 ← Array.update fixed 0#usize next_header
+    let (s, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed1
+        { start := 4#usize, «end» := 8#usize }
+    let a ← lift (core.num.U32.to_be_bytes spi)
+    let s1 ← lift (Array.to_slice a)
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    let fixed2 := index_mut_back s2
+    let (s3, index_mut_back1) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) fixed2
+        { start := 8#usize, «end» := 12#usize }
+    let a1 ← lift (core.num.U32.to_be_bytes sequence)
+    let s4 ← lift (Array.to_slice a1)
+    let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+    let o ← fictionet_codec.parse.Span.of icv backing
+    let r ← core.option.Option.ok_or o ip.Error.Span
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let fixed3 := index_mut_back1 s5
+      ip.PutExtension.finish_header fixed3 ip.ExtensionKind.Authentication
+        12#usize val family
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        ip.PutExtension (core.convert.FromSame ip.Error) residual
 
 end fictionet_proto_ip

@@ -703,14 +703,23 @@ structure VisibleStep where
 def StepOutput.erase (o : StepOutput) : VisibleStep :=
   ⟨o.accepted, o.drops.map (fun d => (d.packet.bytes, d.reason)), o.refused, o.wake⟩
 
+structure VisibleDelivery where
+  source : Port
+  ordinal : Nat
+  bytes : Bytes
+  deriving DecidableEq, Repr
+
+def Delivery.erase (d : Delivery) : VisibleDelivery :=
+  ⟨d.packet.source, d.packet.ordinal, d.packet.bytes⟩
+
 inductive VisibleObservation where
   | stepped (output : VisibleStep)
-  | pulled (output : Option Bytes)
+  | pulled (output : Option VisibleDelivery)
   deriving DecidableEq, Repr
 
 def Observation.erase : Observation → VisibleObservation
   | .stepped output => .stepped output.erase
-  | .pulled output => .pulled (output.map (fun d => d.packet.bytes))
+  | .pulled output => .pulled (output.map Delivery.erase)
 
 structure VisibleEntry where
   action : Action
@@ -730,7 +739,7 @@ structure Implementation where
   view : Machine → VisibleState
   bytes : PacketBytes → Bytes
   stepResult : StepResult → VisibleStep
-  nextResult : NextResult → Option Bytes
+  nextResult : NextResult → Option VisibleDelivery
 
 def Represents (i : Implementation) (actual : i.Machine) (model : State) : Prop :=
   (i.view actual).config.Same model.config ∧ (i.view actual).now = model.now ∧
@@ -772,12 +781,12 @@ def Explains (i : Implementation) (c : Config) (actual : i.Machine)
     modelHistory.map Entry.erase = history ∧ Represents i actual model ∧ property modelHistory model
 
 def VisibleContained (c : Config) (history : List VisibleEntry) : Prop :=
-  ∀ e ∈ history, ∀ bytes port, e.action = .next port → e.output = .pulled (some bytes) →
-    ∃ address, destination bytes = some address ∧ route c.routes address = some port
+  ∀ e ∈ history, ∀ delivery port, e.action = .next port → e.output = .pulled (some delivery) →
+    ∃ address, destination delivery.bytes = some address ∧ route c.routes address = some port
 
 def VisibleNoGatewayDelivery (c : Config) (history : List VisibleEntry) : Prop :=
-  ∀ e ∈ history, ∀ bytes port, port ∈ c.gateways →
-    e.action = .next port → e.output ≠ .pulled (some bytes)
+  ∀ e ∈ history, ∀ delivery port, port ∈ c.gateways →
+    e.action = .next port → e.output ≠ .pulled (some delivery)
 
 /-- Creating a valid configuration refuses, or makes a machine that stands for
 the initial state; a small one is never refused. Every actual call at a
@@ -802,7 +811,7 @@ structure RequiredRefinement (i : Implementation) : Prop where
     c.Valid → Execution i c s history → Matches i c s history model →
     i.next s port = some (after, output) →
     Represents i after (next model port).1 ∧
-    i.nextResult output = ((next model port).2.map (fun d => d.packet.bytes))
+    i.nextResult output = ((next model port).2.map Delivery.erase)
   trace_lift : ∀ c s history, c.Valid → Execution i c s history →
     ∃ model, Matches i c s history model
   routes_fixed : ∀ c s history, c.Valid → Execution i c s history →

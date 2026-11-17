@@ -269,7 +269,9 @@ theorem send6_unique (s : State) (p : Packet6) (old : Unique s) : Unique (send6 
   · split
     · exact emit_unique _ _ old
     · split
-      · exact routePacket_unique _ _ old
+      · split
+        · exact emit_unique _ _ old
+        · exact routePacket_unique _ _ old
       · exact old
 
 theorem receiveNs_unique (s : State) (ip : IpFields) (m : NdMessage) (target : Ip6)
@@ -364,6 +366,10 @@ theorem serviceArp_unique (s : State) (p : Packet4) (old : Unique s) :
 theorem send4_unique (s : State) (p : Packet4) (old : Unique s) :
     Unique (send4 s p) := by
   unfold send4
+  split
+  · exact emit_unique _ _ old
+  split
+  · exact emit_unique _ _ old
   split
   · exact old
   · split

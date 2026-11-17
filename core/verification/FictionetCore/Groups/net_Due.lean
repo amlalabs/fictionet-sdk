@@ -26,6 +26,7 @@ namespace fictionet_core
     Source: 'core/src/net.rs' -/
 structure net.Due (P : Type _) where
   packet : P
+  source : Std.Usize
   ordinal : Std.U64
   due : Std.U128
 
