@@ -6,7 +6,7 @@ require coreProofs from ".."
 require networkSpec from "../network-spec"
 
 package networkProofs where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib NetBasic
 
@@ -30,10 +30,36 @@ package networkProofs where
 
 @[default_target] lean_lib NetHeap
 
-@[default_target] lean_lib NetContainment
-
 @[default_target] lean_lib NetRanked
 
-@[default_target] lean_lib NetImpl
+@[default_target] lean_lib NetCreate
 
 @[default_target] lean_lib NetRankedOps
+
+@[default_target] lean_lib NetModel
+
+@[default_target] lean_lib NetReach
+
+@[default_target] lean_lib NetBasics
+
+@[default_target] lean_lib NetView
+
+@[default_target] lean_lib NetDeliver
+
+@[default_target] lean_lib NetWake
+
+@[default_target] lean_lib NetFate
+
+@[default_target] lean_lib NetTake
+
+@[default_target] lean_lib NetAdvanceModel
+
+@[default_target] lean_lib NetRelease
+
+@[default_target] lean_lib NetMid
+
+@[default_target] lean_lib NetSettle
+
+@[default_target] lean_lib NetAdvance
+
+@[default_target] lean_lib NetRefines
