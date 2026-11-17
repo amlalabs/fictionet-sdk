@@ -20,3 +20,6 @@ package tlsSpec where
 
 -- Spec done check 1: memory bound.
 @[default_target] lean_lib TlsCapacity
+
+-- Spec done check 4: no deadlock.
+@[default_target] lean_lib TlsProgress
