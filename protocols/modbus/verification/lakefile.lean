@@ -18,3 +18,5 @@ package protoModbus where
 @[default_target] lean_lib ModbusFrame
 
 @[default_target] lean_lib ModbusAdu
+
+@[default_target] lean_lib ModbusException
