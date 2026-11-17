@@ -19,6 +19,10 @@ package coreProofs where
 
 @[default_target] lean_lib DomainNameSyntaxFacts
 
+@[default_target] lean_lib DomainNameEncoding
+
+@[default_target] lean_lib DomainNameEncodingFacts
+
 @[default_target] lean_lib Table
 
 @[default_target] lean_lib Queue

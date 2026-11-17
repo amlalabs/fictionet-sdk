@@ -49,8 +49,11 @@ and every Lean package that requires it.
   optional root dots and SNI hostname syntax over the same translation.
   `DomainNameSyntaxFacts.lean` derives the text and wire length relationship
   and label splitting facts from the spec without importing the translation.
-  Encoding, SNI lists, certificate matching and HTTP host obligations remain
+  SNI lists, certificate matching and HTTP host obligations remain
   before the complete `DomainNames.Conforms` can be established.
+- `DomainNameEncoding.lean`: direct DNS encoding into a fixed buffer,
+  including the final root octet and the returned span's length bound.
+  `DomainNameEncodingFacts.lean` relates the spec's byte encoding and wire length.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
