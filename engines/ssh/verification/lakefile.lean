@@ -30,3 +30,7 @@ package sshProofs where
 @[default_target] lean_lib SshPacketOpening
 
 @[default_target] lean_lib SshPacketReceiver
+
+@[default_target] lean_lib SshReceiveKeys
+
+@[default_target] lean_lib SshPacketContinuity

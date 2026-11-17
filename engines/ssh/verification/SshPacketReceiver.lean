@@ -1,4 +1,5 @@
 import SshPacketOpening
+import SshReceiveKeys
 
 /-!
 The receive adapter owns its cipher cursor and unread range. Input events
@@ -95,6 +96,7 @@ theorem takeInput_refines {c : SshSpec.Config} (valid : c.Valid) {s next : State
       exact .step _ _ _ valid (.receive s packet enabled.1.1.1.1 enabled.1.1.1.2
         enabled.1.1.2 ⟨enabled.1.2, enabled.2⟩)
     · contradiction
+
   case transportError reason =>
     split at taken
     · rename_i enabled
@@ -105,6 +107,20 @@ theorem takeInput_refines {c : SshSpec.Config} (valid : c.Valid) {s next : State
         rcases enabled.2 with unsent | allowed
         · simp [sent] at unsent
         · exact allowed))
+    · contradiction
+
+theorem takeInput_same_epoch {c : SshSpec.Config} {s next : State} {i : Input}
+    (taken : takeInput c s i = some next) (same : next.receiveEpoch = s.receiveEpoch) :
+    next.receiveMaterial = s.receiveMaterial := by
+  cases i <;> simp only [takeInput] at taken
+  all_goals try contradiction
+  case receive packet =>
+    split at taken
+    · cases taken; exact ReceiveKeys.same_epoch same
+    · contradiction
+  case transportError reason =>
+    split at taken
+    · cases taken; exact congrArg Prod.snd (ReceiveKeys.disconnect_keys s reason)
     · contradiction
 
 /-- Ciphertext only, with the MAC excluded. None encryption has no cursor. -/
@@ -162,6 +178,7 @@ theorem dispatch_refines {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.
     ∃ epoch iv ingress result,
       s.phase = .active epoch iv ingress ∧
       PacketOpening.input P codec limits (cipher P epoch iv) s.engine ingress.frame = some result ∧
+      takeInput c s.engine (PacketOpening.resultInput result) = some next.engine ∧
       Transition c s.engine (PacketOpening.resultInput result) .none next.engine ∧
       next.phase = prepare limits next.engine
         (fun newEpoch => if next.engine.receiveEpoch = s.engine.receiveEpoch then
@@ -180,7 +197,7 @@ theorem dispatch_refines {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.
       | some after =>
         simp [engineStep] at taken
         cases taken
-        exact ⟨epoch, iv, ingress, result, rfl, opened, takeInput_refines valid engineStep, rfl⟩
+        exact ⟨epoch, iv, ingress, result, rfl, opened, engineStep, takeInput_refines valid engineStep, rfl⟩
 
 theorem unsupported_refines {c : SshSpec.Config} (valid : c.Valid) {s next : Receiver}
     (taken : s.failUnsupported c = some next) :
@@ -282,7 +299,7 @@ theorem dispatch_valid {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.Co
     {stream : _root_.ByteStream.Ownership.Limits} {s next : Receiver}
     (valid : s.Valid P limits stream) (taken : s.dispatch P codec c limits = some next) :
     next.Valid P limits stream := by
-  obtain ⟨epoch, iv, ingress, _, oldPhase, _, _, newPhase⟩ := dispatch_refines configValid taken
+  obtain ⟨epoch, iv, ingress, _, oldPhase, _, _, _, newPhase⟩ := dispatch_refines configValid taken
   simp only [Receiver.Valid, oldPhase, Phase.Valid] at valid
   unfold Receiver.Valid
   rw [newPhase]
@@ -547,7 +564,7 @@ theorem dispatch_context {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.
         afterPacket oldEpoch oldIV oldIngress.frame else epoch.iv) ∧
       ingress.frame = PacketFraming.initial (PacketOpening.config epoch limits.total) ∧
       ingress.held = oldIngress.held := by
-  obtain ⟨oldEpoch, oldIV, oldIngress, _, oldPhase, _, _, newPhase⟩ := dispatch_refines valid taken
+  obtain ⟨oldEpoch, oldIV, oldIngress, _, oldPhase, _, _, _, newPhase⟩ := dispatch_refines valid taken
   obtain ⟨_, _, cursor, frame⟩ := prepare_active (newPhase.symm.trans active)
   exact ⟨oldEpoch, oldIV, oldIngress, oldPhase, cursor, by rw [frame], by rw [frame]⟩
 
@@ -560,6 +577,31 @@ theorem dispatch_rekeys {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.C
     (changed : next.engine.receiveEpoch ≠ s.engine.receiveEpoch) : iv = epoch.iv := by
   obtain ⟨_, _, _, _, cursor, _, _⟩ := dispatch_context valid taken active
   simpa only [ite_eq_right changed] using cursor
+
+theorem dispatch_same_material {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.Config}
+    (valid : c.Valid) {limits : PacketOpening.Limits} {s next : Receiver}
+    (taken : s.dispatch P codec c limits = some next)
+    (same : next.engine.receiveEpoch = s.engine.receiveEpoch) :
+    next.engine.receiveMaterial = s.engine.receiveMaterial := by
+  obtain ⟨_, _, _, _, _, _, engineStep, _, _⟩ := dispatch_refines valid taken
+  exact takeInput_same_epoch engineStep same
+
+theorem dispatch_same_context {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.Config}
+    (configValid : c.Valid) {limits : PacketOpening.Limits}
+    {stream : _root_.ByteStream.Ownership.Limits} {s next : Receiver}
+    (valid : s.Valid P limits stream) {epoch newEpoch : EpochState} {iv newIV : Bytes}
+    {ingress newIngress : PacketFraming.Ingress}
+    (oldPhase : s.phase = .active epoch iv ingress)
+    (newPhase : next.phase = .active newEpoch newIV newIngress)
+    (taken : s.dispatch P codec c limits = some next)
+    (same : next.engine.receiveEpoch = s.engine.receiveEpoch) : newEpoch = epoch := by
+  have nextValid := dispatch_valid configValid valid taken
+  simp only [Receiver.Valid, oldPhase, Phase.Valid] at valid
+  simp only [Receiver.Valid, newPhase, Phase.Valid] at nextValid
+  have material := dispatch_same_material configValid taken same
+  have selected := nextValid.2.1
+  rw [material, valid.2.1] at selected
+  exact (Option.some.inj selected).symm
 
 inductive Step (P : Prims) (codec : Ssh.Interface.Codec) (c : SshSpec.Config)
     (limits : PacketOpening.Limits) (stream : _root_.ByteStream.Ownership.Limits) :
@@ -603,6 +645,7 @@ theorem run_memory {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.Config
   memory limitsValid (run_valid configValid valid run)
 
 #print axioms takeInput_refines
+#print axioms takeInput_same_epoch
 #print axioms advance_cursor
 #print axioms dispatch_refines
 #print axioms unsupported_refines
@@ -623,6 +666,8 @@ theorem run_memory {P : Prims} {codec : Ssh.Interface.Codec} {c : SshSpec.Config
 #print axioms room_takes
 #print axioms dispatch_context
 #print axioms dispatch_rekeys
+#print axioms dispatch_same_material
+#print axioms dispatch_same_context
 #print axioms run_memory
 
 end SshSpec.ByteStream.PacketReceiver
