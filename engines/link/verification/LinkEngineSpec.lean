@@ -576,7 +576,39 @@ inductive Output where
   /-- Immediate admission result: the input or tick was not consumed.
   The caller retains it and can drain outputs before retrying. -/
   | blocked
+  /-- Immediate admission result: output fits, but retained runtime work
+  cannot fit even after eligible cache collection. Input stays with its caller. -/
+  | full
   deriving DecidableEq, Repr
+
+/-- A queued control packet cannot outlive the address that licenses it.
+DAD uses the unspecified source, so its target identifies that address. -/
+def Output.controlUsesAddress (address : Ip6) : Output → Bool
+  | .ipv6 _ packet => match packet.content with
+    | .nd message => packet.source == address || match message.body with
+      | .ns target => packet.source == unspecified && target == address
+      | _ => false
+    | .data _ => false
+  | _ => false
+
+/-- Assignment ends DAD for this target and ends the period in which an
+RS may use the unspecified source (RFC 4861 section 4.1; RFC 4862 5.4). -/
+def Output.obsoleteOnAssignment (address : Ip6) : Output → Bool
+  | .ipv6 _ packet => match packet.content with
+    | .nd message => match message.body with
+      | .ns target => packet.source == unspecified && target == address
+      | .rs => packet.source == unspecified
+      | _ => false
+    | .data _ => false
+  | _ => false
+
+/-- ND control traffic pending before IPv6 is disabled or reinitialized
+must not be sent using the former interface state. -/
+def Output.isNd : Output → Bool
+  | .ipv6 _ packet => match packet.content with
+    | .nd _ => true
+    | .data _ => false
+  | _ => false
 
 /-- RFC 4861 sections 5 and 6.3.2 and RFC 4862 section 5.2 state.
 Solicitation timestamps are separate from the cache so eviction or failed
@@ -702,7 +734,8 @@ def collectNeighbor (s : State) (a : Ip6) : State :=
   match neighbor s a with
   | some n =>
     if n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) &&
-        neighborIdle s n then removeNeighbor s a else s
+        neighborIdle s n then
+      { s with neighbors := s.neighbors.filter (fun old => old.address != a) } else s
   | none => s
 
 /-- RFC 4861 section 5.3 optional destination collection preserves entries
@@ -712,6 +745,43 @@ def collectDestination (s : State) (a : Ip6) : State :=
   { s with destinations := s.destinations.filter fun d =>
       d.address != a || pending || s.now < d.lastUsed + s.config.idleRetention }
 
+/-- A stable least-key selection. Equal keys retain the earlier table row. -/
+def oldestBy {α : Type} (key : α → Nat) : List α → Option α
+  | [] => none
+  | row :: rest => match oldestBy key rest with
+    | none => some row
+    | some old => some (if key row ≤ key old then row else old)
+
+/-- Cache collection never interrupts resolution, probes, or retained
+packets. Default-router neighbor rows are selected only after other
+eligible rows (RFC 4861 section 5.3). -/
+def collectibleNeighbors (s : State) : List Neighbor :=
+  let eligible := s.neighbors.filter fun n =>
+    n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) && neighborIdle s n
+  let ordinary := eligible.filter fun n => !(s.routers.any fun r => r.address == n.address)
+  if ordinary.isEmpty then eligible else ordinary
+
+/-- Remove one cache row under storage pressure. Never-used neighbor rows
+precede used rows, then the least last-use time wins. ARP collection is
+permitted by RFC 826's Related Issue and RFC 1122 section 2.3.2.1; pending
+validation polls are considered after other ARP rows. Destination rows
+with retained traffic are protected. No cooldown timestamp is removed. -/
+def collectOne (s : State) : State :=
+  match oldestBy (fun n : Neighbor => n.lastUsed.map (· + 1) |>.getD 0)
+      (collectibleNeighbors s) with
+  | some n => { s with neighbors := s.neighbors.filter (fun old => old != n) }
+  | none =>
+    let quiet := s.arp.filter fun e => e.polls == 0
+    let candidates := if quiet.isEmpty then s.arp else quiet
+    match oldestBy (fun e : ArpEntry => e.expires) candidates with
+    | some e => { s with arp := s.arp.filter (fun old => old.spa != e.spa) }
+    | none =>
+      let candidates := s.destinations.filter fun d =>
+        !(s.neighbors.any fun n => n.queue.any fun p => p.destination == d.address)
+      match oldestBy (fun d : Destination => d.lastUsed) candidates with
+      | some d => { s with destinations := s.destinations.filter (fun old => old.address != d.address) }
+      | none => s
+
 /-- RFC 4862 sections 5.4 and 5.5.4 only assigned, still-valid addresses can
 be sources; deprecated addresses remain valid. -/
 def assigned (s : State) (a : Ip6) : Bool := s.addresses.any fun x =>
@@ -720,6 +790,7 @@ def assigned (s : State) (a : Ip6) : Bool := s.addresses.any fun x =>
 /-- RFC 4862 section 5.5.4 an immediately deprecated assignment is reported
 as such so IP's source selection and destination acceptance remain correct. -/
 def reportAssigned (s : State) (a : LocalAddress) : State :=
+  let s := { s with out := s.out.filter (fun o => !o.obsoleteOnAssignment a.address) }
   let s := emit s (.assigned a.address)
   if a.status == .deprecated then emit s (.deprecated a.address) else s
 
@@ -1079,6 +1150,7 @@ def removeAddress (s : State) (a : Ip6) : State :=
   let shared := addresses.any fun old => solicitedNode old.address == group
   let s := { s with
     addresses,
+    out := s.out.filter (fun o => !o.controlUsesAddress a),
     neighbors := s.neighbors.map (fun n => { n with queue := n.queue.filter (fun p => p.source != a) }),
     announcements := s.announcements.filter (fun announcement => announcement.target != a),
     delayed := s.delayed.filter (fun d => d.packet.source != a) }
@@ -1092,6 +1164,7 @@ def duplicateAddress (s : State) (a : Ip6) : State :=
   if isLinkLocal a && derived then
     emit { s with
       ipv6Enabled := false, delayed := [], announcements := [],
+      out := s.out.filter (fun o => !o.isNd),
       neighbors := s.neighbors.map (fun n => { n with queue := [] }) } .ipv6Disabled
   else s
 
@@ -1647,7 +1720,11 @@ def linkAddressChanged (s : State) (mac : Mac) (c : Choices) : State :=
     { target := a.address, override := (c.sample (16 * addressNumber a.address + 4) 1).val == 1,
       limit := (c.sample (16 * addressNumber a.address + 5) 3).val,
       due := s.now + (c.sample (16 * addressNumber a.address + 6) 1000).val : Announcement }
-  { s with config, announcements }
+  let out := s.out.map fun o => match o with
+    | .ipv6 destination packet =>
+      .ipv6 destination (currentLinkAddress { s with config } packet)
+    | other => other
+  { s with config, announcements, out }
 
 /-- RFC 4861 sections 6.3.7 and 7.2.1 reinitialization restarts discovery and
 membership. RFC 4862 sections 5.4 and 5.7 retained addresses retain absolute
@@ -1660,6 +1737,7 @@ def reinitialize (s : State) (c : Choices) : State :=
     ipv6Enabled := true, rsSent := 0, rsStopped := false, sawRa := false,
     reportedNoRouters := false, rsDue := s.now + (c.sample 1 1000).val,
     addresses := [], neighbors := [], destinations := [], prefixes := [], routers := [],
+    out := s.out.filter (fun o => !o.isNd),
     routerCursor := 0, routerTried := [],
     arp := [], arpPending := [], delayed := [], announcements := [] }
   let s := emit (emit s (.listen allNodes)) (.join allNodes)
@@ -1670,7 +1748,7 @@ def reinitialize (s : State) (c : Choices) : State :=
 
 /-- RFC 4861 sections 5 through 8 and RFC 4862 section 5 total runnable
 transition function. Drain removes exactly the oldest output. -/
-def effects (s : State) (a : Action) (c : Choices) : Option Output × State :=
+def rawEffects (s : State) (a : Action) (c : Choices) : Option Output × State :=
   match a with
   | .tick => (none, tick s c)
   | .send4 p => (none, send4 s p)
@@ -1691,6 +1769,51 @@ def effects (s : State) (a : Action) (c : Choices) : Option Output × State :=
   | .drain => match s.out with
     | [] => (none, s)
     | output :: rest => (some output, { s with out := rest })
+
+/-- Collect only when the complete action would otherwise exceed the work
+budget. A finite table scan stops at the first sufficient collection;
+mandatory action effects are then recomputed together from that state. -/
+def collectFor : Nat → State → Action → Choices → State
+  | 0, s, _, _ => s
+  | fuel + 1, s, a, c =>
+    if workReserve (rawEffects s a c).2 ≤ (rawEffects s a c).2.config.workCapacity
+    then s else collectFor fuel (collectOne s) a c
+
+/-- Optional RFC cache collection is internal to admission. Timers and
+draining keep their reserved transitions; incoming frames and sends can
+reclaim idle cache storage before refusing the complete action. -/
+def effects (s : State) (a : Action) (c : Choices) : Option Output × State :=
+  match a with
+  | .arp _ | .nd .. | .send4 _ | .send6 _ =>
+    rawEffects (collectFor (s.neighbors.length + s.arp.length + s.destinations.length) s a c) a c
+  | _ => rawEffects s a c
+
+/-- Exact output admission for the current action API. This observes the
+complete action; the item-independent Source/Room migration is separate. -/
+def roomOut (s : State) (a : Action) (c : Choices) : Prop :=
+  (effects s a c).2.out.length ≤ (effects s a c).2.config.outputCapacity
+
+/-- Exact runtime storage admission after permitted cache collection. -/
+def roomRows (s : State) (a : Action) (c : Choices) : Prop :=
+  workReserve (effects s a c).2 ≤ (effects s a c).2.config.workCapacity
+
+/-- Whether the raw action introduces a cache key. Updating a known key
+does not need a new row, even if the same action retires another key. -/
+def needsRow (s : State) (a : Action) (c : Choices) : Bool :=
+  let next := (rawEffects s a c).2
+  next.arp.any (fun e => !(s.arp.any fun old => old.spa == e.spa)) ||
+    next.neighbors.any (fun n => !(s.neighbors.any fun old => old.address == n.address)) ||
+    next.destinations.any (fun d => !(s.destinations.any fun old => old.address == d.address))
+
+theorem collectFor_eq (fuel : Nat) (s : State) (a : Action) (c : Choices)
+    (fits : workReserve (rawEffects s a c).2 ≤ (rawEffects s a c).2.config.workCapacity) :
+    collectFor fuel s a c = s := by
+  cases fuel <;> simp only [collectFor, ite_eq_left fits]
+
+theorem effects_eq_raw (s : State) (a : Action) (c : Choices)
+    (fits : workReserve (rawEffects s a c).2 ≤ (rawEffects s a c).2.config.workCapacity) :
+    effects s a c = rawEffects s a c := by
+  cases a <;> simp only [effects, collectFor_eq _ _ _ _ fits]
 
 /-- Trusted runtime requests can be refused to the caller. Frames and clock
 events instead remain unconsumed at admission (RFC 826 Packet Reception;
@@ -1715,12 +1838,13 @@ def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
   | _ =>
     if workReserve next.2 ≤ next.2.config.workCapacity ∧
         next.2.out.length ≤ next.2.config.outputCapacity then next
-    else (some (if a.trusted then .busy else .blocked), s)
+    else (some (if a.trusted then .busy else
+      if next.2.out.length ≤ next.2.config.outputCapacity then .full else .blocked), s)
 
 /-- RFC 4861 host behavior is exactly the computed result for the premise.
 Bounded choices select permitted timing, repeated link-address options,
 router retention and optional announcements; admitted mandatory effects remain
-fixed. Busy and blocked observations explicitly leave the attempt unconsumed. -/
+fixed. Busy, blocked and full observations leave the attempt unconsumed. -/
 def Transition (s : State) (a : Action) (output : Option Output) (s' : State) : Prop :=
   ∃ c : Choices, step s a c = (output, s')
 
@@ -1731,7 +1855,7 @@ def Initial (s : State) : Prop :=
   ∃ config c, config.Valid ∧ s = initial config c
 
 /-- RFC 4861 sections 5 through 8 finite executions over attempted actions.
-A blocked or busy observation leaves its action with the caller; it is not
+A blocked, full or busy observation leaves its action with the caller; it is not
 a consumed packet, clock event or trusted request. -/
 inductive Run : State → List Action → List (Option Output) → State → Prop where
   | nil (s : State) : Run s [] [] s
@@ -2369,7 +2493,7 @@ structure Obligations {σ : Type} (layer : Ipv6Layer) (impl : Engine σ) : Prop 
   /-- With a valid configuration it starts in the initial state. -/
   start : ∀ config c, config.Valid → impl.view (impl.start config c) = initial config c
   /-- At every reachable state each action computes the spec's step, with
-  the same choices. Busy and blocked are immediate results: the caller
+  the same choices. Busy, blocked and full are immediate results: the caller
   retains the request or input, and receive decoding alone consumes no frame. -/
   refines : ∀ config st a c, config.Valid → impl.Reachable config st →
     ((impl.step st a c).1, impl.view (impl.step st a c).2) = LinkEngineSpec.step (impl.view st) a c
