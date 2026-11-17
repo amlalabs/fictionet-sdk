@@ -1,4 +1,8 @@
-import FictionetCore
+module
+
+public import FictionetCore
+
+@[expose] public section
 
 /-! # Ordered rows
 

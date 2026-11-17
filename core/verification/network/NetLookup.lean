@@ -1,5 +1,9 @@
-import FictionetCore
-import NetworkSpec
+module
+
+public import FictionetCore
+public import NetworkSpec
+
+@[expose] public section
 
 /-! # The route lookup
 

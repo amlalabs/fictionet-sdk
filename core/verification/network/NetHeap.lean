@@ -1,5 +1,9 @@
-import FictionetCore
-import NetBasic
+module
+
+public import FictionetCore
+public import NetBasic
+
+@[expose] public section
 
 /-! # Heaps
 
@@ -149,7 +153,7 @@ theorem earlier_spec (inst : heap.Before T) (lt : T → T → Bool) (hp : PureB 
   simp
 
 theorem place_spec (rows : alloc.vec.Vec (Option T)) (at' : Usize) (item : T)
-    (hat : at'.val ≤ rows.val.length) (hroom : rows.val.length < Usize.max) :
+    (hat : at'.val ≤ rows.val.length) (hroom : at'.val < Usize.max) :
     heap.place rows at' item ⦃ r => r.val.length = max rows.val.length (at'.val + 1) ∧
       ∀ i, get r.val i = if i = at'.val then some item else get rows.val i ⦄ := by
   unfold heap.place
@@ -373,7 +377,7 @@ theorem contents_place (rows rows' : List (Option T)) (len : Nat) (item : T) (hl
 /-- `push` adds an item to the heap. -/
 theorem push_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order lt) (hp : PureB inst lt)
     (rows : alloc.vec.Vec (Option T)) (len : Usize) (item : T) (h : Heap lt rows.val len.val)
-    (hroom : rows.val.length < Usize.max) :
+    (hroom : len.val < Usize.max) :
     heap.push inst rows len item ⦃ r => Heap lt r.val (len.val + 1) ∧
       (contents r.val (len.val + 1)).Perm (contents rows.val len.val ++ [item]) ∧
       r.val.length = max rows.val.length (len.val + 1) ⦄ := by
