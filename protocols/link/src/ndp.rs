@@ -48,11 +48,54 @@ pub mod option {
 }
 
 /// IPv6 fields needed to check a neighbor discovery message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Envelope {
     pub source: u128,
     pub destination: u128,
     pub hop_limit: u8,
+    pub extension_length: usize,
+    pub security_overhead: usize,
+    pub checksum_destination: Option<u128>,
+}
+
+/// The interface facts needed to receive one ND message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Host,
+    Router,
+}
+
+/// The receiving interface's address, route and MTU view.
+pub trait ReceiverView {
+    fn role(&self) -> Role;
+    fn valid(&self, target: u128) -> bool;
+    fn proxied(&self, target: u128) -> bool;
+    fn tentative(&self, target: u128) -> bool;
+    fn first_hop(&self, destination: u128) -> Option<u128>;
+    fn configured_mtu(&self) -> Option<u32>;
+}
+
+struct RawReceiver;
+
+impl ReceiverView for RawReceiver {
+    fn role(&self) -> Role {
+        Role::Host
+    }
+    fn valid(&self, _: u128) -> bool {
+        false
+    }
+    fn proxied(&self, _: u128) -> bool {
+        false
+    }
+    fn tentative(&self, _: u128) -> bool {
+        false
+    }
+    fn first_hop(&self, _: u128) -> Option<u128> {
+        None
+    }
+    fn configured_mtu(&self) -> Option<u32> {
+        None
+    }
 }
 
 /// Fixed fields of the five messages, without code, checksum or reserved bits.
@@ -82,8 +125,9 @@ pub enum Header {
     },
 }
 
-/// Prefix information. Invalid prefix lengths and lifetimes are retained:
-/// RFC 4862 section 5.5.3 makes the host ignore that option, not the message.
+/// Prefix information. Reception validates the prefix length and clears
+/// reserved address bits (RFC 4861 section 4.6.2). The engine handles the
+/// advertised lifetimes according to RFC 4862 section 5.5.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrefixInformation {
     pub prefix_len: u8,
@@ -130,6 +174,7 @@ pub enum Error {
     SolicitedToMulticast,
     Reserved,
     Span,
+    Receiver,
 }
 
 impl core::fmt::Display for Error {
@@ -143,7 +188,15 @@ impl core::error::Error for Error {}
 fn checksum(envelope: Envelope) -> fictionet_codec::checksum::Internet {
     let mut sum = fictionet_codec::checksum::Internet::new();
     sum.step(Time(0), &mut Piece::new(envelope.source.to_be_bytes()));
-    sum.step(Time(0), &mut Piece::new(envelope.destination.to_be_bytes()));
+    let destination = if envelope.extension_length == 0 {
+        envelope.destination
+    } else {
+        match envelope.checksum_destination {
+            Some(destination) => destination,
+            None => envelope.destination,
+        }
+    };
+    sum.step(Time(0), &mut Piece::new(destination.to_be_bytes()));
     sum.step(Time(0), &mut Piece::new([0, 58]));
     sum
 }
@@ -152,9 +205,6 @@ fn checksum_value(
     mut sum: fictionet_codec::checksum::Internet,
     length: usize,
 ) -> Result<u16, Error> {
-    if length > MAX_MESSAGE {
-        return Err(Error::Length);
-    }
     let word = length as u32;
     if length % 2 != 0 {
         sum.step(Time(0), &mut Piece::new([0]));
@@ -208,8 +258,60 @@ fn receive_option(header: Header, kind: u8, units: u8) -> Result<bool, Error> {
     Ok(false)
 }
 
-pub struct Message {
+fn deliver_option(
+    header: Header,
+    option: NdOption,
+    role: Role,
+    configured_mtu: Option<u32>,
+) -> bool {
+    if !uses_option(header, option_type(option)) {
+        return false;
+    }
+    if let NdOption::PrefixInformation(prefix) = option {
+        if (role == Role::Host)
+            & prefix.on_link
+            & (prefix.prefix_len >= 10)
+            & (prefix.prefix >> 118 == 0x3fa)
+        {
+            return false;
+        }
+    }
+    if let NdOption::Mtu(mtu) = option {
+        if ((role == Role::Host) & (mtu < 1280)) | (mtu > 1500) {
+            return false;
+        }
+        if let Some(limit) = configured_mtu {
+            if mtu > limit {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// RFC 4861 section 4.6.2 limits Prefix Length to 128 and ignores the
+/// reserved trailing prefix bits. Malformed used options discard the message.
+fn received_option(header: Header, option: NdOption) -> Result<NdOption, Error> {
+    match option {
+        NdOption::PrefixInformation(mut prefix) => {
+            if prefix.prefix_len > 128 {
+                if uses_option(header, option::PREFIX_INFORMATION) {
+                    return Err(Error::OptionLength);
+                }
+            } else if prefix.prefix_len == 0 {
+                prefix.prefix = 0;
+            } else if prefix.prefix_len < 128 {
+                prefix.prefix &= u128::MAX << (128 - u32::from(prefix.prefix_len));
+            }
+            Ok(NdOption::PrefixInformation(prefix))
+        }
+        other => Ok(other),
+    }
+}
+
+pub struct Message<R: ReceiverView> {
     envelope: Envelope,
+    receiver: Option<R>,
     sum: fictionet_codec::checksum::Internet,
     total: usize,
     header: Header,
@@ -225,13 +327,20 @@ pub struct Message {
     sending: bool,
 }
 
-impl Message {
-    pub fn new(envelope: Envelope) -> Result<Self, Error> {
+impl<R: ReceiverView> Message<R> {
+    /// Receives with the interface's role, address membership, first hop and
+    /// configured MTU. Events remain provisional until `End`.
+    pub fn receiving(envelope: Envelope, receiver: R) -> Result<Self, Error> {
+        Self::with_receiver(envelope, Some(receiver))
+    }
+
+    fn with_receiver(envelope: Envelope, receiver: Option<R>) -> Result<Self, Error> {
         if envelope.hop_limit != HOP_LIMIT {
             return Err(Error::HopLimit);
         }
         Ok(Self {
             envelope,
+            receiver,
             sum: checksum(envelope),
             total: 0,
             header: Header::RouterSolicitation,
@@ -250,6 +359,31 @@ impl Message {
     fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         if let Some(header) = self.fixed.byte(byte)? {
             validate_header(header, self.envelope)?;
+            if let Some(receiver) = &self.receiver {
+                match header {
+                    Header::RouterSolicitation if receiver.role() == Role::Host => {
+                        return Err(Error::Receiver);
+                    }
+                    Header::NeighborSolicitation { target } => {
+                        if !(receiver.valid(target)
+                            | receiver.proxied(target)
+                            | receiver.tentative(target))
+                        {
+                            return Err(Error::Receiver);
+                        }
+                    }
+                    Header::Redirect { destination, .. } => {
+                        if receiver.role() == Role::Router {
+                            return Err(Error::Receiver);
+                        }
+                        match receiver.first_hop(destination) {
+                            Some(first_hop) if first_hop == self.envelope.source => {}
+                            _ => return Err(Error::Receiver),
+                        }
+                    }
+                    _ => {}
+                }
+            }
             self.header = header;
             self.header_done = true;
             self.out = Some(Ok(Fed::More(Event::Header(header))));
@@ -265,7 +399,19 @@ impl Message {
         self.option_have = self.option_have.checked_add(1).ok_or(Error::Length)?;
         if (self.option_have >= 2) & (self.option_have == self.option_size) {
             self.option_have = 0;
-            self.out = Some(Ok(Fed::More(Event::Option(self.option))));
+            let mut deliver = true;
+            if let Some(receiver) = &self.receiver {
+                self.option = received_option(self.header, self.option)?;
+                deliver = deliver_option(
+                    self.header,
+                    self.option,
+                    receiver.role(),
+                    receiver.configured_mtu(),
+                );
+            }
+            if deliver {
+                self.out = Some(Ok(Fed::More(Event::Option(self.option))));
+            }
         }
         Ok(())
     }
@@ -379,7 +525,7 @@ impl Message {
         if self.total >= MAX_MESSAGE {
             return Err(Error::Length);
         }
-        self.total += 1;
+        self.total = self.total.checked_add(1).ok_or(Error::Length)?;
         self.sum.step(Time(0), &mut Piece::new([byte]));
         if self.header_done {
             self.option_byte(byte)
@@ -388,10 +534,16 @@ impl Message {
         }
     }
 }
+
+impl Message<RawReceiver> {
+    fn raw(envelope: Envelope) -> Result<Self, Error> {
+        Self::with_receiver(envelope, None)
+    }
+}
 fn push_address(address: &mut u128, byte: u8) {
     *address = (*address << 8) | u128::from(byte);
 }
-impl Bytewise for Message {
+impl<R: ReceiverView> Bytewise for Message<R> {
     fn full(&self) -> bool {
         self.done || self.out.is_some()
     }
@@ -406,12 +558,12 @@ impl Bytewise for Message {
         }
     }
 }
-impl SM<u8> for Message {
+impl<R: ReceiverView> SM<u8> for Message<R> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         fictionet_codec::parse::pull(self, now, inputs)
     }
 }
-impl Source<Result<Fed<Event>, Error>> for Message {
+impl<R: ReceiverView> Source<Result<Fed<Event>, Error>> for Message<R> {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
         if let Some(output) = self.out.take() {
             return Some(output);
@@ -424,7 +576,7 @@ impl Source<Result<Fed<Event>, Error>> for Message {
         }
     }
 }
-impl Parse for Message {
+impl<R: ReceiverView> Parse for Message<R> {
     type Out = Event;
     type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
@@ -843,13 +995,13 @@ impl<'a> PutMessage<'a> {
         if options.len() > MAX_MESSAGE - length {
             return Err(Error::Length);
         }
-        let total = length + options.len();
+        let total = length.checked_add(options.len()).ok_or(Error::Length)?;
         let mut sum = checksum(envelope);
         sum.step(
             Time(0),
             &mut Piece::new(Borrowed(b.get(..length).ok_or(Error::Length)?)),
         );
-        let mut parser = Message::new(envelope)?;
+        let mut parser = Message::raw(envelope)?;
         parser.header = header;
         parser.header_done = true;
         parser.total = length;
@@ -893,6 +1045,58 @@ mod tests {
             source: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
             destination: 0xfe80_0000_0000_0000_0000_0000_0000_0002,
             hop_limit: HOP_LIMIT,
+            extension_length: 0,
+            security_overhead: 0,
+            checksum_destination: None,
+        }
+    }
+
+    struct TestReceiver {
+        role: Role,
+        target: u128,
+        valid: bool,
+        proxied: bool,
+        tentative: bool,
+        redirect_destination: u128,
+        first_hop: Option<u128>,
+        configured_mtu: Option<u32>,
+    }
+
+    impl ReceiverView for TestReceiver {
+        fn role(&self) -> Role {
+            self.role
+        }
+        fn valid(&self, target: u128) -> bool {
+            target == self.target && self.valid
+        }
+        fn proxied(&self, target: u128) -> bool {
+            target == self.target && self.proxied
+        }
+        fn tentative(&self, target: u128) -> bool {
+            target == self.target && self.tentative
+        }
+        fn first_hop(&self, destination: u128) -> Option<u128> {
+            if destination == self.redirect_destination {
+                self.first_hop
+            } else {
+                None
+            }
+        }
+        fn configured_mtu(&self) -> Option<u32> {
+            self.configured_mtu
+        }
+    }
+
+    fn receiver(role: Role) -> TestReceiver {
+        TestReceiver {
+            role,
+            target: envelope().destination,
+            valid: true,
+            proxied: false,
+            tentative: false,
+            redirect_destination: envelope().destination,
+            first_hop: Some(envelope().source),
+            configured_mtu: Some(1400),
         }
     }
 
@@ -974,12 +1178,12 @@ mod tests {
             let bytes = emit_in(PutMessage::new(envelope(), header, &encoded_options)?, 1);
             let mut tree = crate::drive::Tree::default();
             assert!(
-                fictionet_codec::view::read(&mut Message::new(envelope())?, &bytes, 0, &mut tree)?
+                fictionet_codec::view::read(&mut Message::raw(envelope())?, &bytes, 0, &mut tree)?
                     == bytes.len()
             );
             tree.closed();
             let found = same_however_cut(
-                || Message::new(envelope()).expect("valid hop limit"),
+                || Message::raw(envelope()).expect("valid hop limit"),
                 &bytes,
             )?;
             assert!(
@@ -1040,10 +1244,10 @@ mod tests {
             let mut changed = bytes.clone();
             let last = changed.last_mut().ok_or(Error::Length)?;
             *last ^= 1;
-            assert!(run(Message::new(envelope())?, &[&changed]).is_err());
+            assert!(run(Message::raw(envelope())?, &[&changed]).is_err());
             for cut in 1..bytes.len() {
                 let prefix = bytes.get(..cut).ok_or(Error::Length)?;
-                assert!(run(Message::new(envelope())?, &[prefix]).is_err());
+                assert!(run(Message::raw(envelope())?, &[prefix]).is_err());
             }
         }
         Ok(())
@@ -1055,7 +1259,7 @@ mod tests {
             PutMessage::new(envelope(), Header::RouterSolicitation, &[])?,
             1,
         );
-        let mut parser = Message::new(envelope())?;
+        let mut parser = Message::raw(envelope())?;
         let mut piece = Piece::new(bytes.as_slice());
         parser.step(Time(0), &mut piece);
         let mut unread = Piece::new([1; 8]);
@@ -1073,6 +1277,268 @@ mod tests {
     }
 
     #[test]
+    fn receiver_context_checks_role_target_route_and_options() -> Result<(), Error> {
+        let rs = emit_in(
+            PutMessage::new(envelope(), Header::RouterSolicitation, &[])?,
+            1,
+        );
+        assert_eq!(
+            run(
+                Message::receiving(envelope(), receiver(Role::Host))?,
+                &[&rs]
+            ),
+            Err(Error::Receiver)
+        );
+        assert!(
+            run(
+                Message::receiving(envelope(), receiver(Role::Router))?,
+                &[&rs]
+            )
+            .is_ok()
+        );
+
+        let ns = emit_in(
+            PutMessage::new(
+                envelope(),
+                Header::NeighborSolicitation {
+                    target: envelope().destination,
+                },
+                &[],
+            )?,
+            1,
+        );
+        let mut no_target = receiver(Role::Host);
+        no_target.valid = false;
+        assert_eq!(
+            run(Message::receiving(envelope(), no_target)?, &[&ns]),
+            Err(Error::Receiver)
+        );
+        assert!(
+            run(
+                Message::receiving(envelope(), receiver(Role::Host))?,
+                &[&ns]
+            )
+            .is_ok()
+        );
+
+        let redirect = emit_in(
+            PutMessage::new(
+                envelope(),
+                Header::Redirect {
+                    target: envelope().destination,
+                    destination: envelope().destination,
+                },
+                &[],
+            )?,
+            1,
+        );
+        let mut wrong_hop = receiver(Role::Host);
+        wrong_hop.first_hop = Some(envelope().destination);
+        assert_eq!(
+            run(Message::receiving(envelope(), wrong_hop)?, &[&redirect]),
+            Err(Error::Receiver)
+        );
+        assert!(
+            run(
+                Message::receiving(envelope(), receiver(Role::Host))?,
+                &[&redirect]
+            )
+            .is_ok()
+        );
+
+        let prefix = NdOption::PrefixInformation(PrefixInformation {
+            prefix_len: 64,
+            on_link: true,
+            autonomous: false,
+            valid_lifetime: 600,
+            preferred_lifetime: 300,
+            prefix: 0xfe80_0000_0000_0000_0000_0000_0000_0000,
+        });
+        let mut options = emit_in(PutOption::new(prefix, &[])?, 1);
+        options.extend(emit_in(PutOption::new(NdOption::Mtu(1450), &[])?, 1));
+        options.extend(emit_in(PutOption::new(NdOption::Mtu(1300), &[])?, 1));
+        let ra = emit_in(
+            PutMessage::new(
+                envelope(),
+                Header::RouterAdvertisement {
+                    cur_hop_limit: 0,
+                    managed: false,
+                    other: false,
+                    router_lifetime: 0,
+                    reachable_time: 0,
+                    retrans_timer: 0,
+                },
+                &options,
+            )?,
+            1,
+        );
+        let found = run(
+            Message::receiving(envelope(), receiver(Role::Host))?,
+            &[&ra],
+        )?;
+        assert_eq!(
+            found
+                .iter()
+                .filter(|event| matches!(event, Fed::More(Event::Option(_))))
+                .count(),
+            1
+        );
+        assert!(
+            found
+                .iter()
+                .any(|event| matches!(event, Fed::More(Event::Option(NdOption::Mtu(1300)))))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn receiving_prefix_information_ignores_reserved_address_bits() -> Result<(), Error> {
+        let header = Header::RouterAdvertisement {
+            cur_hop_limit: 0,
+            managed: false,
+            other: false,
+            router_lifetime: 0,
+            reachable_time: 0,
+            retrans_timer: 0,
+        };
+        for (prefix_len, expected) in [
+            (0, 0),
+            (1, 0x8000_0000_0000_0000_0000_0000_0000_0000),
+            (7, 0xfe00_0000_0000_0000_0000_0000_0000_0000),
+            (8, 0xff00_0000_0000_0000_0000_0000_0000_0000),
+            (63, 0xffff_ffff_ffff_fffe_0000_0000_0000_0000),
+            (64, 0xffff_ffff_ffff_ffff_0000_0000_0000_0000),
+            (65, 0xffff_ffff_ffff_ffff_8000_0000_0000_0000),
+            (127, 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_fffe),
+            (128, u128::MAX),
+        ] {
+            let prefix = PrefixInformation {
+                prefix_len,
+                on_link: false,
+                autonomous: false,
+                valid_lifetime: 600,
+                preferred_lifetime: 300,
+                prefix: u128::MAX,
+            };
+            let options = emit_in(PutOption::new(NdOption::PrefixInformation(prefix), &[])?, 1);
+            let bytes = emit_in(PutMessage::new(envelope(), header, &options)?, 1);
+            let found = run(
+                Message::receiving(envelope(), receiver(Role::Host))?,
+                &[&bytes],
+            )?;
+            assert_eq!(
+                found,
+                vec![
+                    Fed::More(Event::Header(header)),
+                    Fed::More(Event::Option(NdOption::PrefixInformation(
+                        PrefixInformation {
+                            prefix: expected,
+                            ..prefix
+                        }
+                    ))),
+                    Fed::Last(Event::End),
+                ]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn receiving_rejects_a_used_prefix_with_an_impossible_length() -> Result<(), Error> {
+        let advertisement = Header::RouterAdvertisement {
+            cur_hop_limit: 0,
+            managed: false,
+            other: false,
+            router_lifetime: 0,
+            reachable_time: 0,
+            retrans_timer: 0,
+        };
+        for prefix_len in [129, 255] {
+            let prefix = NdOption::PrefixInformation(PrefixInformation {
+                prefix_len,
+                on_link: false,
+                autonomous: false,
+                valid_lifetime: 600,
+                preferred_lifetime: 300,
+                prefix: 0,
+            });
+            let options = emit_in(PutOption::new(prefix, &[])?, 1);
+            let bytes = emit_in(PutMessage::new(envelope(), advertisement, &options)?, 1);
+            assert_eq!(
+                run(
+                    Message::receiving(envelope(), receiver(Role::Host))?,
+                    &[&bytes]
+                ),
+                Err(Error::OptionLength)
+            );
+            let bytes = emit_in(
+                PutMessage::new(envelope(), Header::RouterSolicitation, &options)?,
+                1,
+            );
+            let found = run(
+                Message::receiving(envelope(), receiver(Role::Router))?,
+                &[&bytes],
+            )?;
+            assert_eq!(
+                found,
+                vec![
+                    Fed::More(Event::Header(Header::RouterSolicitation)),
+                    Fed::Last(Event::End),
+                ]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rejected_receiver_stream_never_emits_end() -> Result<(), Error> {
+        let rs = emit_in(
+            PutMessage::new(envelope(), Header::RouterSolicitation, &[])?,
+            1,
+        );
+        let mut parser = Message::receiving(envelope(), receiver(Role::Host))?;
+        let mut piece = Piece::new(rs.as_slice());
+        parser.step(Time(0), &mut piece);
+        assert_eq!(parser.next(), Some(Err(Error::Receiver)));
+        parser.end()?;
+        assert!(parser.next().is_none());
+        Ok(())
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn checksum_length_wraps_at_four_octets() -> Result<(), Error> {
+        let long = (u32::MAX as usize) + 3;
+        assert_eq!(
+            checksum_value(checksum(envelope()), long)?,
+            checksum_value(checksum(envelope()), 2)?
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn checksum_uses_final_destination_with_extensions() -> Result<(), Error> {
+        let mut env = envelope();
+        env.extension_length = 8;
+        env.security_overhead = 24;
+        env.checksum_destination = Some(ALL_NODES);
+        let bytes = emit_in(PutMessage::new(env, Header::RouterSolicitation, &[])?, 1);
+        let packet = pnet_packet::icmpv6::Icmpv6Packet::new(&bytes).ok_or(Error::Length)?;
+        assert_eq!(
+            pnet_packet::icmpv6::checksum(
+                &packet,
+                &core::net::Ipv6Addr::from(env.source),
+                &core::net::Ipv6Addr::from(ALL_NODES)
+            ),
+            packet.get_checksum()
+        );
+        assert!(run(Message::raw(env)?, &[&bytes]).is_ok());
+        env.checksum_destination = None;
+        assert_eq!(run(Message::raw(env)?, &[&bytes]), Err(Error::Checksum));
+        Ok(())
+    }
+
+    #[test]
     fn option_units_type_and_code_are_checked() -> Result<(), Error> {
         let bytes = emit_in(
             PutMessage::new(envelope(), Header::RouterSolicitation, &[])?,
@@ -1081,16 +1547,16 @@ mod tests {
         for option_kind in [1, 2, 3, 4, 5, 255] {
             let mut changed = bytes.clone();
             changed.extend([option_kind, 0]);
-            assert!(run(Message::new(envelope())?, &[&changed]).is_err());
+            assert!(run(Message::raw(envelope())?, &[&changed]).is_err());
         }
         for at in [0, 1] {
             let mut changed = bytes.clone();
             *changed.get_mut(at).ok_or(Error::Length)? = 255;
-            assert!(run(Message::new(envelope())?, &[&changed]).is_err());
+            assert!(run(Message::raw(envelope())?, &[&changed]).is_err());
         }
         let mut invalid = envelope();
         invalid.hop_limit = 254;
-        assert!(Message::new(invalid).is_err());
+        assert!(Message::raw(invalid).is_err());
         Ok(())
     }
 
@@ -1107,7 +1573,7 @@ mod tests {
                     sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
                     let check = checksum_value(sum, bytes.len())?;
                     bytes[2..4].copy_from_slice(&check.to_be_bytes());
-                    let result = run(Message::new(envelope())?, &[&bytes]);
+                    let result = run(Message::raw(envelope())?, &[&bytes]);
                     let malformed = match kind {
                         1 | 2 | 5 => units != 1,
                         3 => units != 4,
@@ -1159,8 +1625,8 @@ mod tests {
             .ok_or(Error::Length)?
             .copy_from_slice(&checksum.to_be_bytes());
         assert!(
-            run(Message::new(envelope())?, &[&changed])?
-                == run(Message::new(envelope())?, &[&original])?
+            run(Message::raw(envelope())?, &[&changed])?
+                == run(Message::raw(envelope())?, &[&original])?
         );
         Ok(())
     }
@@ -1243,6 +1709,9 @@ mod tests {
             source: 0,
             destination: 0xff02_0000_0000_0000_0000_0001_ff00_0003,
             hop_limit: HOP_LIMIT,
+            extension_length: 0,
+            security_overhead: 0,
+            checksum_destination: None,
         };
         let header = Header::NeighborSolicitation {
             target: envelope().destination,
@@ -1257,7 +1726,7 @@ mod tests {
         sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
         let check = checksum_value(sum, bytes.len())?;
         fixed::emit(header, check, &mut bytes)?;
-        let found = same_however_cut(|| Message::new(env).expect("valid hop limit"), &bytes)?;
+        let found = same_however_cut(|| Message::raw(env).expect("valid hop limit"), &bytes)?;
         assert_eq!(
             found,
             vec![Fed::More(Event::Header(header)), Fed::Last(Event::End)]
@@ -1286,7 +1755,7 @@ mod tests {
             ),
             packet.get_checksum()
         );
-        let found = run(Message::new(envelope())?, &[&bytes])?;
+        let found = run(Message::raw(envelope())?, &[&bytes])?;
         assert!(matches!(found.last(), Some(Fed::Last(Event::End))));
         Ok(())
     }

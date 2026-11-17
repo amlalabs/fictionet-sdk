@@ -25,6 +25,9 @@ structure ndp.Envelope where
   source : Std.U128
   destination : Std.U128
   hop_limit : Std.U8
+  extension_length : Std.Usize
+  security_overhead : Std.Usize
+  checksum_destination : Option Std.U128
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Envelope}::clone]:
     Source: 'protocols/link/src/ndp.rs'
@@ -45,48 +48,6 @@ def ndp.Envelope.Insts.CoreCloneClone : core.clone.Clone ndp.Envelope := {
 @[reducible]
 def ndp.Envelope.Insts.CoreMarkerCopy : core.marker.Copy ndp.Envelope := {
   cloneInst := ndp.Envelope.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Envelope.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ndp.Envelope := {
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Envelope> for fictionet_proto_link::ndp::Envelope}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
-  (self : ndp.Envelope) (other : ndp.Envelope) : Result Bool := do
-  if self.source = other.source
-  then
-    if self.destination = other.destination
-    then ok (self.hop_limit = other.hop_limit)
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Envelope> for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope : core.cmp.PartialEq
-  ndp.Envelope ndp.Envelope := {
-  eq := ndp.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Envelope}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Envelope.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ndp.Envelope) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Envelope.Insts.CoreCmpEq : core.cmp.Eq ndp.Envelope := {
-  partialEqInst := ndp.Envelope.Insts.CoreCmpPartialEqEnvelope
-  assert_fields_are_eq := ndp.Envelope.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_link
