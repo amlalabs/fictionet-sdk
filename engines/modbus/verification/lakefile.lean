@@ -5,12 +5,15 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require coreProofs from "../../../core/verification"
 require protoModbus from "../../../protocols/modbus/verification"
 require protoModbusSpec from "../../../protocols/modbus/verification/spec"
+require tcpSpec from "../../tcp/verification"
 
 package modbusEngineSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib ModbusEngineSpec where
   roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Reach, `ModbusEngineSpec.Capacity,
+    `ModbusEngineSpec.Bounds, `ModbusEngineSpec.Deadlock, `ModbusEngineSpec.Agreement,
+    `ModbusEngineSpec.PeerMemory,
     `ModbusEngineSpec.Satisfiable]
 
 @[default_target] lean_lib FictionetEngineModbus
