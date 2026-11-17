@@ -647,4 +647,484 @@ theorem icmpBad4_discard_allowed {c : Control} (v4 : c.ipv6 = false) (bad : ¬ V
       simpa only [ValidChecksum, Control.checksumBytes, v4, Bool.false_eq_true, ite_false]
         using sum⟩, rfl⟩
 
+/-! ## The IPv6 header chain of a quoted or offending packet
+
+The engine finds the upper-layer header of an invoking packet with
+`quotedUpper`; the protocol spec uses `chainUpperAt`. They are the same
+walk. -/
+
+theorem byteAt_drop (p : List UInt8) (n k : Nat) : byteAt (p.drop n) k = byteAt p (n + k) := by
+  simp [byteAt, List.getElem?_drop]
+
+theorem be16_drop (p : List UInt8) (n k : Nat) : be16 (p.drop n) k = be16 p (n + k) := by
+  simp [FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, List.range_succ, byteAt_drop,
+    Nat.add_assoc]
+
+theorem quotedUpper_chain : ∀ (fuel : Nat) (p : List UInt8) (nh pos : Nat),
+    p.length - pos < 8 * fuel →
+    quotedUpper fuel p nh pos = FictionetSpec.Ip.chainUpperAt nh pos (p.drop pos)
+  | 0, p, nh, pos, h => absurd h (by omega)
+  | fuel + 1, p, nh, pos, h => by
+      have ih := quotedUpper_chain fuel p (byteAt p pos)
+      rw [FictionetSpec.Ip.chainUpperAt]
+      simp only [quotedUpper, FictionetSpec.Ip.nhNoNext, FictionetSpec.Ip.nhHopByHop,
+        FictionetSpec.Ip.nhRouting, FictionetSpec.Ip.nhDestination, FictionetSpec.Ip.nhFragment,
+        FictionetSpec.Ip.nhAuth, byteAt_drop, be16_drop, List.length_drop, List.drop_drop,
+        FictionetSpec.Ip.extSize, Nat.add_zero]
+      by_cases last : nh = 59 ∨ nh = 50
+      · rcases last with rfl | rfl <;> simp
+      by_cases fragment : nh = 44
+      · subst fragment
+        by_cases room : pos + 8 ≤ p.length
+        · by_cases first : be16 p (pos + 2) / 8 = 0
+          · have step := ih (pos + 8) (by omega)
+            have here : ¬ p.length ≤ 1 + pos := by omega
+            have whole : 8 ≤ p.length - pos := by omega
+            simp [room, first, step, here, whole]
+          · simp [first]
+        · simp [room]
+          omega
+      by_cases auth : nh = 51
+      · subst auth
+        by_cases room : pos + 2 ≤ p.length
+        · by_cases bad : 4 * (byteAt p (pos + 1) + 2) < 12 ∨ 4 * (byteAt p (pos + 1) + 2) % 8 ≠ 0
+          · simp [room, bad]
+            omega
+          · by_cases fits : pos + 4 * (byteAt p (pos + 1) + 2) ≤ p.length
+            · have step := ih (pos + 4 * (byteAt p (pos + 1) + 2)) (by omega)
+              have here : ¬ p.length ≤ 1 + pos := by omega
+              have sound : ¬ ((byteAt p (pos + 1) + 2) * 4 < 12 ∨
+                  ¬ (byteAt p (pos + 1) + 2) * 4 % 8 = 0) := by omega
+              have whole : (byteAt p (pos + 1) + 2) * 4 ≤ p.length - pos := by omega
+              have same : pos + (byteAt p (pos + 1) + 2) * 4 =
+                  pos + 4 * (byteAt p (pos + 1) + 2) := by omega
+              simp [room, bad, fits, step, here, sound, whole, same]
+            · simp [room, bad, fits]
+              omega
+        · simp [room]
+          omega
+      by_cases options : nh = 0 ∨ nh = 43 ∨ nh = 60
+      · by_cases room : pos + 2 ≤ p.length
+        · by_cases fits : pos + 8 * (byteAt p (pos + 1) + 1) ≤ p.length
+          · have step := ih (pos + 8 * (byteAt p (pos + 1) + 1)) (by omega)
+            have here : ¬ p.length ≤ 1 + pos := by omega
+            have whole : 8 + 8 * byteAt p (pos + 1) ≤ p.length - pos := by omega
+            have same : pos + (8 + 8 * byteAt p (pos + 1)) =
+                pos + 8 * (byteAt p (pos + 1) + 1) := by omega
+            rcases options with rfl | rfl | rfl <;> simp [room, fits, step, here, whole, same]
+          · rcases options with rfl | rfl | rfl <;> simp [room, fits] <;> omega
+        · rcases options with rfl | rfl | rfl <;> simp [room] <;> omega
+      · simp only [not_or] at last options
+        simp [last.1, last.2, fragment, auth, options.1, options.2.1, options.2.2]
+
+/-- The protocol named by a header chain does not depend on where the walk is
+said to start. -/
+theorem quotedUpper_protocol : ∀ (fuel : Nat) (p : List UInt8) (nh pos start : Nat),
+    p.length - pos < 8 * fuel →
+    (quotedUpper fuel p nh pos).map Prod.fst =
+      (FictionetSpec.Ip.chainUpperAt nh start (p.drop pos)).map Prod.fst
+  | 0, p, nh, pos, start, h => absurd h (by omega)
+  | fuel + 1, p, nh, pos, start, h => by
+      have ih := quotedUpper_protocol fuel p (byteAt p pos)
+      rw [FictionetSpec.Ip.chainUpperAt]
+      simp only [quotedUpper, FictionetSpec.Ip.nhNoNext, FictionetSpec.Ip.nhHopByHop,
+        FictionetSpec.Ip.nhRouting, FictionetSpec.Ip.nhDestination, FictionetSpec.Ip.nhFragment,
+        FictionetSpec.Ip.nhAuth, byteAt_drop, be16_drop, List.length_drop, List.drop_drop,
+        FictionetSpec.Ip.extSize, Nat.add_zero]
+      by_cases last : nh = 59 ∨ nh = 50
+      · rcases last with rfl | rfl <;> simp
+      by_cases fragment : nh = 44
+      · subst fragment
+        by_cases room : pos + 8 ≤ p.length
+        · by_cases first : be16 p (pos + 2) / 8 = 0
+          · have step := ih (pos + 8) (start + 8) (by omega)
+            have here : ¬ p.length ≤ 1 + pos := by omega
+            have whole : 8 ≤ p.length - pos := by omega
+            simp [room, first, step, here, whole]
+          · simp [first]
+        · simp [room]
+          omega
+      by_cases auth : nh = 51
+      · subst auth
+        by_cases room : pos + 2 ≤ p.length
+        · by_cases bad : 4 * (byteAt p (pos + 1) + 2) < 12 ∨ 4 * (byteAt p (pos + 1) + 2) % 8 ≠ 0
+          · simp [room, bad]
+            omega
+          · by_cases fits : pos + 4 * (byteAt p (pos + 1) + 2) ≤ p.length
+            · have step := ih (pos + 4 * (byteAt p (pos + 1) + 2))
+                (start + (byteAt p (pos + 1) + 2) * 4) (by omega)
+              have here : ¬ p.length ≤ 1 + pos := by omega
+              have sound : ¬ ((byteAt p (pos + 1) + 2) * 4 < 12 ∨
+                  ¬ (byteAt p (pos + 1) + 2) * 4 % 8 = 0) := by omega
+              have whole : (byteAt p (pos + 1) + 2) * 4 ≤ p.length - pos := by omega
+              have same : pos + (byteAt p (pos + 1) + 2) * 4 =
+                  pos + 4 * (byteAt p (pos + 1) + 2) := by omega
+              simp [room, bad, fits, step, here, sound, whole, same]
+            · simp [room, bad, fits]
+              omega
+        · simp [room]
+          omega
+      by_cases options : nh = 0 ∨ nh = 43 ∨ nh = 60
+      · by_cases room : pos + 2 ≤ p.length
+        · by_cases fits : pos + 8 * (byteAt p (pos + 1) + 1) ≤ p.length
+          · have step := ih (pos + 8 * (byteAt p (pos + 1) + 1))
+              (start + (8 + 8 * byteAt p (pos + 1))) (by omega)
+            have here : ¬ p.length ≤ 1 + pos := by omega
+            have whole : 8 + 8 * byteAt p (pos + 1) ≤ p.length - pos := by omega
+            have same : pos + (8 + 8 * byteAt p (pos + 1)) =
+                pos + 8 * (byteAt p (pos + 1) + 1) := by omega
+            rcases options with rfl | rfl | rfl <;> simp [room, fits, step, here, whole, same]
+          · rcases options with rfl | rfl | rfl <;> simp [room, fits] <;> omega
+        · rcases options with rfl | rfl | rfl <;> simp [room] <;> omega
+      · simp only [not_or] at last options
+        simp [last.1, last.2, fragment, auth, options.1, options.2.1, options.2.2]
+
+open FictionetSpec.Ip (Icmp6Action Icmp6AllowedAction icmp6Meaning invokingProtocol Ipv6Config)
+
+/-- RFC 4443 2.4(d): the upper-layer protocol the engine reads from a quoted
+packet is the one the protocol spec reads. -/
+theorem invokingProtocol_eq (q : List UInt8) :
+    invokingProtocol q = (quotedProtocol6 q).map Prod.fst := by
+  unfold invokingProtocol quotedProtocol6
+  by_cases ok : 40 ≤ q.length ∧ byteAt q 0 / 16 = 6
+  · have cond : ¬ (q.length < 40 ∨ FictionetSpec.Ip.v6Version q ≠ 6) := by
+      simp only [FictionetSpec.Ip.v6Version]; omega
+    simp only [cond, ok, and_self, ite_true, ite_false, FictionetSpec.Ip.chainUpper,
+      FictionetSpec.Ip.v6NextHeader]
+    exact (quotedUpper_protocol q.length q (byteAt q 6) 40 0 (by omega)).symm
+  · have cond : q.length < 40 ∨ FictionetSpec.Ip.v6Version q ≠ 6 := by
+      simp only [FictionetSpec.Ip.v6Version]; omega
+    simp only [cond, ok, ite_true, ite_false, Option.map_none]
+
+/-! ## Received ICMPv6 messages (RFC 4443 2.4, 3, 4) -/
+
+theorem icmp6Message_other (b : List UInt8)
+    (h : byteAt b 0 ≠ 1 ∧ byteAt b 0 ≠ 2 ∧ byteAt b 0 ≠ 3 ∧ byteAt b 0 ≠ 4 ∧ byteAt b 0 ≠ 128 ∧
+      byteAt b 0 ≠ 129) :
+    icmp6Message b =
+      if byteAt b 0 < 128 then
+        .otherError (BitVec.ofNat 8 (byteAt b 0)) (BitVec.ofNat 8 (byteAt b 1)) (b.drop 4)
+      else .otherInformational (BitVec.ofNat 8 (byteAt b 0)) (BitVec.ofNat 8 (byteAt b 1))
+        (b.drop 4) := by
+  unfold icmp6Message
+  obtain ⟨t, ht⟩ : ∃ t, byteAt b 0 = t := ⟨_, rfl⟩
+  simp only [ht] at h ⊢
+  clear ht
+  split <;> first | (exfalso; omega) | rfl
+
+/-- A message the engine accepted for ICMPv6 processing has the protocol
+spec's meaning, and the engine reads exactly that. -/
+theorem icmp6Meaning_of_length (m : List UInt8) (long : 8 ≤ m.length) :
+    icmp6Meaning m = some (icmp6Message m) := by
+  by_cases known : byteAt m 0 = 1 ∨ byteAt m 0 = 2 ∨ byteAt m 0 = 3 ∨ byteAt m 0 = 4 ∨
+      byteAt m 0 = 128 ∨ byteAt m 0 = 129
+  · unfold icmp6Meaning icmp6Message
+    simp only [icmpType, icmpCode, FictionetSpec.Ip.icmp6IsKnown]
+    rcases known with k | k | k | k | k | k <;>
+      first | (simp [k]; done) | (simp [k]; omega)
+  · simp only [not_or] at known
+    obtain ⟨h1, h2, h3, h4, h128, h129⟩ := known
+    rw [icmp6Message_other m ⟨h1, h2, h3, h4, h128, h129⟩]
+    unfold icmp6Meaning
+    simp only [icmpType, icmpCode, FictionetSpec.Ip.icmp6IsKnown]
+    first
+      | (simp [h1, h2, h3, h4, h128, h129]; done)
+      | (simp [h1, h2, h3, h4, h128, h129]; omega)
+      | (simp [h1, h2, h3, h4, h128, h129]; exact ⟨by omega, by
+          by_cases lt : byteAt m 0 < 128 <;> simp [lt]⟩)
+
+/-- What one `IcmpEffect` of the engine is, as an ICMPv6 action of the
+protocol spec. Path MTU bookkeeping and its notices (RFC 8201) are beside the
+action. -/
+inductive Shows6 (c : Control) (effect : IcmpEffect) : Icmp6Action → Prop where
+  | discard
+      (silent : ∀ o ∈ effect.output, ∃ v src dst tos mtu, o = .pathMtuChanged v src dst tos mtu)
+      (noReply : effect.outgoing = []) : Shows6 c effect .discard
+  | toUpperLayer (e : TransportError) (x : Icmp6Message)
+      (delivered : Output.transportError e ∈ effect.output)
+      (whole : e.control = c) (message : e.message = .v6 x)
+      (quote : e.originalHeader ++ e.quoted = errorQuote c)
+      (noReply : effect.outgoing = []) : Shows6 c effect (.toUpperLayer e.protocol x)
+  | toIcmpUser (x : Icmp6Message) (delivered : effect.output = [.icmpUser c (.v6 x)])
+      (noReply : effect.outgoing = []) : Shows6 c effect (.toIcmpUser x)
+  | toTypeHandler (x : Icmp6Message) (delivered : effect.output = [.icmp c])
+      (noReply : effect.outgoing = []) : Shows6 c effect (.toTypeHandler x)
+
+/-- The informational types another protocol at this node defines: Multicast
+Listener Discovery (130, 131, 132, 143; RFC 2710, RFC 3810), which the engine
+hands on whole, and Neighbor Discovery (133-137; RFC 4861), which
+`Dispatch6.neighbor` hands on before ICMP processing. -/
+def recognizes6 (t : Nat) : Bool :=
+  t == 130 || t == 131 || t == 132 || t == 143 || (decide (133 ≤ t) && decide (t ≤ 137))
+
+/-- The engine drops this Packet Too Big without telling the transport: Path
+MTU Discovery is on and the message reports less than the IPv6 minimum MTU or
+quotes no packet this node sent (RFC 8201 4). -/
+def UnvalidatedTooBig (cfg : Config) (s : Machine) (c : Control) : Prop :=
+  byteAt c.bytes 0 = 2 ∧ cfg.discover6 = true ∧
+    (be32 c.bytes 4 < 1280 ∨ s.sent.any (quoteMatches true (errorQuote c)) = false)
+
+theorem reportReceived6_dropped (cfg : Config) (s : Machine) (c : Control) (v6 : c.ipv6 = true)
+    (dropped : UnvalidatedTooBig cfg s c) : reportReceived cfg s c = {} := by
+  obtain ⟨two, on, bad⟩ := dropped
+  have cond : (c.ipv6 && cfg.discover6 && byteAt c.bytes 0 == 2 &&
+      (decide (be32 c.bytes 4 < 1280) || !s.sent.any (quoteMatches true (errorQuote c)))) =
+      true := by
+    rcases bad with low | unmatched
+    · simp [v6, on, two, low]
+    · simp [v6, on, two, unmatched]
+  simp only [reportReceived, cond, ite_true]
+
+theorem reportReceived6_output (cfg : Config) (s : Machine) (c : Control) (v6 : c.ipv6 = true)
+    (kept : ¬ UnvalidatedTooBig cfg s c)
+    (o : Output) (member : o ∈ (reportReceived cfg s c).output) :
+    (∃ v src dst tos mtu, o = .pathMtuChanged v src dst tos mtu) ∨
+    ∃ p position, quotedProtocol6 (errorQuote c) = some (p, position) ∧
+      o = .transportError ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+        .v6 (icmp6Message c.bytes)⟩ := by
+  have cond : (cfg.discover6 && byteAt c.bytes 0 == 2 &&
+      (decide (be32 c.bytes 4 < 1280) || !s.sent.any (quoteMatches true (errorQuote c)))) =
+      false := by
+    refine Bool.eq_false_iff.mpr fun all => ?_
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq,
+      Bool.not_eq_true'] at all
+    exact kept ⟨all.1.2, all.1.1, all.2⟩
+  simp only [reportReceived, v6, Bool.true_and, cond, Bool.false_eq_true, ite_false,
+    ite_true, List.mem_append, List.mem_map] at member
+  rcases member with ⟨e, _, rfl⟩ | member
+  · exact Or.inl ⟨_, _, _, _, _, rfl⟩
+  · right
+    cases parsed : quotedProtocol6 (errorQuote c) with
+    | none => rw [parsed] at member; exact absurd member List.not_mem_nil
+    | some found =>
+        rw [parsed] at member
+        obtain ⟨p, position⟩ := found
+        simp only [List.mem_singleton] at member
+        exact ⟨p, position, rfl, member⟩
+
+theorem reportReceived6_delivers (cfg : Config) (s : Machine) (c : Control) (v6 : c.ipv6 = true)
+    (kept : ¬ UnvalidatedTooBig cfg s c)
+    (p position : Nat) (parsed : quotedProtocol6 (errorQuote c) = some (p, position)) :
+    Output.transportError ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+      .v6 (icmp6Message c.bytes)⟩ ∈ (reportReceived cfg s c).output := by
+  have cond : (cfg.discover6 && byteAt c.bytes 0 == 2 &&
+      (decide (be32 c.bytes 4 < 1280) || !s.sent.any (quoteMatches true (errorQuote c)))) =
+      false := by
+    refine Bool.eq_false_iff.mpr fun all => ?_
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq,
+      Bool.not_eq_true'] at all
+    exact kept ⟨all.1.2, all.1.1, all.2⟩
+  simp only [reportReceived, v6, Bool.true_and, cond, Bool.false_eq_true, ite_false,
+    ite_true, List.mem_append, parsed, List.mem_singleton, or_true]
+
+theorem recognizes6_error (t : Nat) (lt : t < 128) :
+    recognizes6 (BitVec.ofNat 8 t).toNat = false := by
+  have same : (BitVec.ofNat 8 t).toNat = t := by simp only [BitVec.toNat_ofNat]; omega
+  rw [same]
+  simp only [recognizes6, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq, Bool.and_eq_false_iff,
+    decide_eq_false_iff_not]
+  omega
+
+/-- RFC 4443 2.4(a), 2.4(d), 3.1-3.4: a received ICMPv6 error goes to the
+upper-layer protocol the invoking packet names, and is dropped when none can
+be read. -/
+theorem error6_allowed {cfg : Config} {c : Control} (long : 8 ≤ c.bytes.length)
+    (kind : byteAt c.bytes 0 < 128) (cfg6 : Ipv6Config) (act : Icmp6Action)
+    (rule : match invokingProtocol (errorQuote c) with
+      | some p => act = .toUpperLayer p (icmp6Message c.bytes)
+      | none => act = .discard) :
+    Icmp6AllowedAction cfg6 recognizes6 (nodeAddresses cfg) (addr6 c.source)
+      (addr6 c.destination) c.bytes (icmp6Message c.bytes) act := by
+  have meaning := icmp6Meaning_of_length c.bytes long
+  unfold Icmp6AllowedAction
+  by_cases k1 : byteAt c.bytes 0 = 1
+  · obtain ⟨code, message⟩ : ∃ code,
+        icmp6Message c.bytes = .destinationUnreachable code (errorQuote c) := by
+      unfold icmp6Message; rw [k1]; exact ⟨_, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨meaning, rule⟩
+  by_cases k2 : byteAt c.bytes 0 = 2
+  · obtain ⟨mtu, message⟩ : ∃ mtu, icmp6Message c.bytes = .packetTooBig mtu (errorQuote c) := by
+      unfold icmp6Message; rw [k2]; exact ⟨_, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨meaning, rule⟩
+  by_cases k3 : byteAt c.bytes 0 = 3
+  · obtain ⟨code, message⟩ : ∃ code, icmp6Message c.bytes = .timeExceeded code (errorQuote c) := by
+      unfold icmp6Message; rw [k3]; exact ⟨_, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨meaning, rule⟩
+  by_cases k4 : byteAt c.bytes 0 = 4
+  · obtain ⟨code, pointer, message⟩ : ∃ code pointer,
+        icmp6Message c.bytes = .parameterProblem code pointer (errorQuote c) := by
+      unfold icmp6Message; rw [k4]; exact ⟨_, _, rfl⟩
+    rw [message] at rule meaning ⊢
+    exact ⟨meaning, rule⟩
+  have message := icmp6Message_other c.bytes ⟨k1, k2, k3, k4, by omega, by omega⟩
+  simp only [kind, ite_true] at message
+  rw [message] at rule meaning ⊢
+  have quote : (c.bytes.drop 4).drop 4 = errorQuote c := by
+    simp only [errorQuote, List.drop_drop]
+  simp only [recognizes6_error _ kind, Bool.false_eq_true, ite_false, quote]
+  exact ⟨meaning, rule⟩
+
+theorem unspecified_addr6 (a : List UInt8) (h : a.length = 16) (zero : unspecified6 a = true) :
+    (addr6 a).toNat = 0 := by
+  match a, h with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15], _ =>
+    simp only [unspecified6, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+      beq_iff_eq] at zero
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := zero
+    decide
+
+/-- RFC 4443 2.4, 3 and 4: what the engine does with a received ICMPv6
+message, other than answering an Echo Request, is an action the protocol
+spec's `Icmp6AllowedAction` allows: errors go to the upper layer the invoking
+packet names, an Echo Reply to the ICMPv6 user, Multicast Listener Discovery
+messages to their protocol, and an Echo Request from the unspecified address
+is dropped. The one exception is `UnvalidatedTooBig` (RFC 8201 4), which the
+engine drops and `Icmp6AllowedAction` has no clause for. The Echo case names
+the reply the engine queues and its source rule. The message came in a packet
+the engine accepted, so its source is not the loopback address
+(`Addressed6`). -/
+theorem icmp6_action_allowed {cfg : Config} {s : Machine} {c : Control} {effect : IcmpEffect}
+    (v6 : c.ipv6 = true) (valid : ValidIcmp c) (sourceLength : c.source.length = 16)
+    (notLoop : loopback6 c.source = false) (h : IcmpAction cfg s c effect) (cfg6 : Ipv6Config) :
+    (∃ code id sq data source, icmp6Message c.bytes = .echoRequest code id sq data ∧
+      EchoSource6 cfg c source ∧ unspecified6 c.source = false ∧
+      effect = { outgoing := [echoReply6 s c source id sq data] }) ∨
+    ∃ act, Shows6 c effect act ∧
+      (Icmp6AllowedAction cfg6 recognizes6 (nodeAddresses cfg) (addr6 c.source)
+        (addr6 c.destination) c.bytes (icmp6Message c.bytes) act ∨
+       (act = .discard ∧ UnvalidatedTooBig cfg s c)) := by
+  have long := valid.2.1
+  have meaning := icmp6Meaning_of_length c.bytes long
+  have silent : ∀ o ∈ ({} : IcmpEffect).output,
+      ∃ v src dst tos mtu, o = Output.pathMtuChanged v src dst tos mtu :=
+    fun o member => absurd member List.not_mem_nil
+  cases h with
+  | echo4 code id sq data source family => rw [v6] at family; cases family
+  | echo4Group code id sq data family => rw [v6] at family; cases family
+  | echo6 code id sq data source family message sourceValid replyable =>
+      left
+      exact ⟨code, id, sq, data, source, message, sourceValid, replyable.1, rfl⟩
+  | echo4NoDestination code id sq data family => rw [v6] at family; cases family
+  | echo6NoDestination code id sq data family message invalid =>
+      right
+      refine ⟨.discard, .discard silent rfl, Or.inl ?_⟩
+      have zero : (addr6 c.source).toNat = FictionetSpec.Ip.v6Unspecified := by
+        rcases invalid with zero | loop
+        · exact unspecified_addr6 c.source sourceLength zero
+        · rw [notLoop] at loop; cases loop
+      unfold Icmp6AllowedAction
+      rw [message] at meaning ⊢
+      exact ⟨meaning, Or.inr ⟨rfl, Or.inr (Or.inr zero)⟩⟩
+  | error4 family => rw [v6] at family; cases family
+  | error6 family kind =>
+      right
+      classical
+      by_cases dropped : UnvalidatedTooBig cfg s c
+      · rw [reportReceived6_dropped cfg s c v6 dropped]
+        exact ⟨.discard, .discard silent rfl, Or.inr ⟨rfl, dropped⟩⟩
+      cases parsed : quotedProtocol6 (errorQuote c) with
+      | none =>
+          refine ⟨.discard, .discard ?_ (reportReceived_outgoing cfg s c), Or.inl ?_⟩
+          · intro o member
+            rcases reportReceived6_output cfg s c v6 dropped o member with
+              notice | ⟨p, position, found, _⟩
+            · exact notice
+            · rw [parsed] at found; cases found
+          · exact error6_allowed long kind cfg6 _
+              (by rw [invokingProtocol_eq, parsed]; rfl)
+      | some found =>
+          obtain ⟨p, position⟩ := found
+          refine ⟨.toUpperLayer p (icmp6Message c.bytes),
+            Shows6.toUpperLayer ⟨c, p, (errorQuote c).take position, (errorQuote c).drop position,
+              .v6 (icmp6Message c.bytes)⟩ (icmp6Message c.bytes)
+              (reportReceived6_delivers cfg s c v6 dropped p position parsed) rfl rfl
+              (List.take_append_drop _ _) (reportReceived_outgoing cfg s c), Or.inl ?_⟩
+          exact error6_allowed long kind cfg6 _
+            (by rw [invokingProtocol_eq, parsed]; rfl)
+  | redirect4 code gateway q family => rw [v6] at family; cases family
+  | redirect4Bad code gateway q family => rw [v6] at family; cases family
+  | user4 family => rw [v6] at family; cases family
+  | user6 family kind =>
+      right
+      refine ⟨.toIcmpUser (icmp6Message c.bytes), .toIcmpUser _ rfl rfl, Or.inl ?_⟩
+      obtain ⟨code, id, sq, data, message⟩ : ∃ code id sq data,
+          icmp6Message c.bytes = .echoReply code id sq data := by
+        unfold icmp6Message; rw [kind]; exact ⟨_, _, _, _, rfl⟩
+      unfold Icmp6AllowedAction
+      rw [message] at meaning ⊢
+      exact ⟨meaning, rfl⟩
+  | service4 family => rw [v6] at family; cases family
+  | service6 family kind =>
+      right
+      refine ⟨.toTypeHandler (icmp6Message c.bytes), .toTypeHandler _ rfl rfl, Or.inl ?_⟩
+      have other := icmp6Message_other c.bytes (by omega)
+      have high : ¬ byteAt c.bytes 0 < 128 := by omega
+      simp only [high, ite_false] at other
+      have known : recognizes6 (BitVec.ofNat 8 (byteAt c.bytes 0)).toNat = true := by
+        rcases kind with k | k | k | k <;> rw [k] <;> decide
+      unfold Icmp6AllowedAction
+      rw [other] at meaning ⊢
+      simp only [known, ite_true]
+      exact ⟨meaning, trivial⟩
+  | timestampDisabled family => rw [v6] at family; cases family
+
+/-- RFC 4443 2.2 and 4.2: the source of the engine's Echo Reply is the one the
+protocol spec's `Icmp6EchoReplyFor` requires. For a request to a multicast or
+anycast address it is one of the node's own unicast addresses that is not
+anycast, multicast or unspecified; otherwise it is the request's destination.
+The reply goes to the request's source and returns its identifier, sequence
+number and data unchanged, with code zero. -/
+theorem echo6_reply {cfg : Config} {s : Machine} {c : Control} {source : List UInt8}
+    (id sq : BitVec 16) (data : List UInt8)
+    (destinationLength : c.destination.length = 16) (chosen : EchoSource6 cfg c source) :
+    let reply := echoReply6 s c source id sq data
+    reply.destination = c.source ∧ reply.source = source ∧
+    reply.message = .v6 (.echoReply 0 id sq data) ∧
+    ((FictionetSpec.Ip.v6IsMulticast (addr6 c.destination).toNat = true ∨
+        (nodeAddresses cfg).ownAnycast (addr6 c.destination)) →
+      (nodeAddresses cfg).ownUnicastOnIface (addr6 source) ∧
+      (nodeAddresses cfg).ownUnicast (addr6 source) ∧
+      ¬ (nodeAddresses cfg).ownAnycast (addr6 source) ∧
+      (addr6 source).toNat ≠ 0 ∧ FictionetSpec.Ip.v6IsMulticast (addr6 source).toNat = false) ∧
+    (¬ (FictionetSpec.Ip.v6IsMulticast (addr6 c.destination).toNat = true ∨
+        (nodeAddresses cfg).ownAnycast (addr6 c.destination)) →
+      addr6 source = addr6 c.destination) := by
+  have dround := natBytes_addr6 c.destination destinationLength
+  obtain ⟨dhead, _⟩ := addr6_head c.destination destinationLength
+  have group : (FictionetSpec.Ip.v6IsMulticast (addr6 c.destination).toNat = true ∨
+      (nodeAddresses cfg).ownAnycast (addr6 c.destination)) ↔
+      (multicast6 c.destination || cfg.anycast6 c.destination) = true := by
+    have any : (nodeAddresses cfg).ownAnycast (addr6 c.destination) ↔
+        cfg.anycast6 c.destination = true := by
+      show cfg.anycast6 (natBytes 16 (addr6 c.destination).toNat) = true ↔ _
+      rw [dround]
+    have high : (addr6 c.destination).toNat / 2 ^ 120 = 255 ↔ byteAt c.destination 0 = 255 := by
+      omega
+    simp only [FictionetSpec.Ip.v6IsMulticast, decide_eq_true_eq, any, multicast6,
+      Bool.or_eq_true, beq_iff_eq, high]
+  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
+  · intro special
+    have special' := group.mp special
+    simp only [EchoSource6, special', ite_true] at chosen
+    obtain ⟨sl, own, notGroup, notAny, specified, _⟩ := chosen
+    have sround := natBytes_addr6 source sl
+    obtain ⟨shead, _⟩ := addr6_head source sl
+    simp only [multicast6, beq_eq_false_iff_ne, ne_eq] at notGroup
+    have mine : cfg.own6 (natBytes 16 (addr6 source).toNat) = true := by rw [sround]; exact own
+    refine ⟨mine, mine, ?_, ?_, ?_⟩
+    · show ¬ cfg.anycast6 (natBytes 16 (addr6 source).toNat) = true
+      rw [sround, notAny]; simp
+    · intro zero
+      have bytes : source = List.replicate 16 0 := by rw [← sround, zero]; decide
+      rw [bytes] at specified; exact absurd specified (by decide)
+    · simp only [FictionetSpec.Ip.v6IsMulticast, decide_eq_false_iff_not]; omega
+  · intro ordinary
+    have ordinary' : ¬ (multicast6 c.destination || cfg.anycast6 c.destination) = true :=
+      fun h => ordinary (group.mpr h)
+    simp only [EchoSource6, ordinary'] at chosen
+    rw [chosen]
+
 end IpSpec.Interface
