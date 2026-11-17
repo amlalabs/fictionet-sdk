@@ -88,6 +88,8 @@ required by this existing endpoint profile remain so.
 | RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
 | RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; padding is zeros and never echoed. | `Responses`, `placements`, `Tls.sctListG`, `Tls.PaddingBody`, `Tls.ClientHelloOk` |
 | RFC 7250 section 3 | Raw public-key entries carry exactly a DER SubjectPublicKeyInfo. | `CertificateServicesOk`, `Tls.DerSubjectPublicKeyInfo`, `certificateChecks` |
+| 4, 5.2, 6 | A handshake message has a four-octet header and a 24-bit length; an alert is two octets; an AEAD adds exactly its expansion, at most 255 octets. | `CodecFraming`, `AeadServicesOk`, `Supported` |
+| 4.3.2, 4.6.1, 6.2 | The RFC sets no count for CertificateRequest contexts, tickets or pending output. Each has a limit from Config: a request past `requestLimit` is refused with internal_error, a server issues at most `ticketLimit` tickets and a client stores no more, and an input is taken only when its effects fit `outputLimit`. | `requestChecks`, `SenderChecks`, `applyMessage`, `messageEffects`, `Transition.input`, `Supported` |
 
 ## INTERFACE
 
@@ -101,7 +103,10 @@ and advances only through a millisecond `tick` delta.
 The lower layer supplies complete record bytes, transport end of stream,
 and ordered delivery of the record bytes emitted here. `Endpoint.output` is
 a FIFO effect queue, exposed one item at a time by `Action.drain`. Transport must flush
-pending writes before applying the emitted write closure.
+pending writes before applying the emitted write closure. The queue holds at
+most `Config.outputLimit` effects: an input whose effects do not fit has no
+transition and stays with its caller until the queue drains. `Supported`
+keeps the limit large enough for any one peer record.
 
 `Step` connects record protection, fragment reassembly, handshake transitions,
 transcript updates and sequence numbers. There is no second handshake input
@@ -583,6 +588,17 @@ structure Config where
   /-- Section 4.2.10: a small local freshness tolerance in milliseconds. The
   RFC does not prescribe a numerical tolerance; it never changes ticket age. -/
   ticketAgeTolerance : Nat
+  /-- Sections 4.3.2 and 4.6.2: the most CertificateRequest contexts one
+  connection remembers, the main-handshake request included. The RFC sets no
+  number; a request past it is refused with internal_error (section 6.2). -/
+  requestLimit : Nat
+  /-- Section 4.6.1: the most NewSessionTicket messages one connection
+  issues or stores. The RFC sets no number. A server sends no more; a client
+  ignores later tickets, which it is never required to use. -/
+  ticketLimit : Nat
+  /-- Sections 4 through 6: the most undrained effects the endpoint holds.
+  An input whose effects do not fit is not taken until the queue drains. -/
+  outputLimit : Nat
   certificateTypes : Bytes := [0, 2]
   /-- Sections 4.2.11 and 4.6.1: the same monotone millisecond clock as
   cached PSK issuance and receipt times, before the first tick. -/
@@ -635,7 +651,26 @@ def HkdfLabelEncoding (label context : Bytes) (length : Nat) : Bytes :=
   Tls.be 2 length ++ Tls.be 1 label.length ++ label ++
     Tls.be 1 context.length ++ context
 
-/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. -/
+/-- RFC 8446 sections 4 and 6: the fixed codec's framing. A handshake
+message has a four-octet header, so decoding one consumes at least four
+octets and a proper prefix of one message is shorter than 4 + 2^24 octets.
+An alert is two octets. -/
+def CodecFraming (w : Codec) : Prop :=
+  (∀ bytes m rest, w.decode bytes = .message m rest → rest.length + 4 ≤ bytes.length) ∧
+  (∀ bytes, w.decode bytes = .incomplete → bytes.length < 4 + 2 ^ 24) ∧
+  (∀ a, (w.alertBytes a).length = 2)
+
+/-- RFC 8446 section 5.2: every AEAD the service implements adds exactly its
+fixed expansion, which MUST NOT exceed 255 octets. -/
+def AeadServicesOk (k : Crypto) : Prop :=
+  ∀ s info, k.suite s = some info → info.expansion ≤ 255 ∧
+    ∀ key nonce header plaintext,
+      (k.aeadSeal s key nonce header plaintext).length = plaintext.length + info.expansion
+
+/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. The
+last clause gives the effect queue room for everything one peer record can
+produce: a ticket effect for each ticket still storable, the two handshake
+completion effects, and the four effects of a fatal alert. -/
 def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x1301 ∈ cfg.suites ∧ 0x1302 ∈ cfg.suites ∧ 0x1303 ∈ cfg.suites ∧
   23 ∈ cfg.groups ∧ 29 ∈ cfg.groups ∧
@@ -649,7 +684,8 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   w.retryRandom.length = 32 ∧ 0 < cfg.ticketMaterialLifetime ∧
   GroupServicesOk k cfg.groups ∧ CertificateServicesOk k ∧
   w.retryRandom = Tls.helloRetryRequestRandom ∧
-  (∀ label context length, w.label label context length = HkdfLabelEncoding label context length)
+  (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
+  CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -1064,13 +1100,14 @@ def eeChecks (w : Codec) (cfg : Config) (now : Nat) (c : State)
       ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)]
 
 /-- RFC 8446 sections 4.3.2 and 4.6.2. -/
-def requestChecks (w : Codec) (c : State) (cr : CertificateRequest) : Checks :=
+def requestChecks (w : Codec) (cfg : Config) (c : State) (cr : CertificateRequest) : Checks :=
   extChecks w .cr cr.extensions ++
   [(Has cr.extensions 13, 109),
    ((c.phase = .connected → Has (helloOf c).exts 49), 10),
    ((c.phase ≠ .connected → c.selectedPsk = none), 10),
    ((c.phase ≠ .connected → cr.context = []), 47),
-   (cr.context ∉ c.requestContexts, 47)]
+   (cr.context ∉ c.requestContexts, 47),
+   (c.requestContexts.length < cfg.requestLimit, 80)]
 
 /-- RFC 8446 sections 4.3.2 and 4.4.2. -/
 def requestFor (c : State) (sender : Side) (context : Bytes) : Option CertificateRequest :=
@@ -1216,7 +1253,7 @@ def messageChecks (w : Codec) (k : Crypto) (cfg : Config)
       (if cfg.side = .server ∧ sh.random ≠ w.retryRandom then
         [(SelectedBinder w k cfg now c (helloOf c) sh, 51)] else [])
   | .encryptedExtensions es => eeChecks w cfg now c es
-  | .certificateRequest cr => requestChecks w c cr ++
+  | .certificateRequest cr => requestChecks w cfg c cr ++
       [((∀ fs, ExtIs w cr.extensions 48 (.filters fs) →
         (fs.map OidFilter.oid).Nodup ∧ ∀ f ∈ fs, k.filterWellFormed f = true), 47)]
   | .certificate cert => certificateChecks w k cfg c sender cert
@@ -1300,6 +1337,7 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   | .certificateVerify cv => SentVerify w k cfg c sender cv
   | .newSessionTicket t =>
       t.ticketLifetime.toNat ≤ 604800 ∧ t.ticketNonce ∉ c.ticketNonces ∧
+      c.ticketNonces.length < cfg.ticketLimit ∧
       t.ticketLifetime.toNat * 1000 ≤ cfg.ticketMaterialLifetime - (c.nowMs - c.authenticationAt) ∧
       t.ticketAgeAdd.toNat = (k.fresh c.randomCounter 4).foldl
         (fun n b => 256 * n + b.toNat) 0
@@ -1386,51 +1424,59 @@ def startResponse (w : Codec) (c : State) (cert : Certificate) : State :=
   | some req =>
       { c with response := some { request := req, transcript := c.initialTranscript ++ w.encode (.certificateRequest req) ++ w.encode (.certificate cert), certificate := some cert, awaitingVerify := cert.certificateList != [], awaitingFinished := cert.certificateList == [] }, requests := c.requests.filter fun r => r.context != cert.context }
 
+/-- What one accepted message changes, before the transcript and the phase
+are recorded. RFC 8446 sections 4.1 through 4.6 and 7. -/
+def applyMessage (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    (sender : Side) (m : Body) : State :=
+  match m with
+  | .clientHello ch =>
+      let base := { c with hello := some ch, firstHello := c.firstHello.or (some ch), earlyOffered := decide (Has ch.exts 42), randomCounter := c.randomCounter + 2 }
+      if c.retry.isSome then base else installEarly w k cfg base ch
+  | .serverHello sh =>
+      if sh.random = w.retryRandom then
+        { c with retry := some sh, earlyWrite := none, earlyRead := none, earlyExporterMaster := [], earlyAccepted := false, hash := ((k.suite sh.cipherSuite).map SuiteInfo.hash).getD c.hash, transcript := w.messageHash (k.hash (((k.suite sh.cipherSuite).map SuiteInfo.hash).getD c.hash) c.transcript), randomCounter := c.randomCounter + 1 }
+      else { installHandshake w k cfg c sh with randomCounter := c.randomCounter + 1 }
+  | .encryptedExtensions es =>
+      let selectedType := fun (t : UInt16) =>
+        match (findExt es t).bind (w.extension .ee t) with
+        | some (.certificateType kind) => kind | _ => 0
+      { c with earlyAccepted := decide (Has es 42), peerGroups := (match (findExt es 10).bind (w.extension .ee 10) with | some (.groups gs) => gs | _ => []), ownCertificateType := selectedType (if cfg.side = .client then 19 else 20), peerCertificateType := selectedType (if cfg.side = .client then 20 else 19), earlyRead := if Has es 42 then c.earlyRead else none, earlyWrite := if Has es 42 then c.earlyWrite else none, selectedAlpn := match (findExt es 16).bind (w.extension .ee 16) with | some (.protocols [n]) => some n | _ => none }
+  | .certificateRequest req =>
+      if c.phase = .connected then
+        { c with requests := c.requests ++ [req], requestContexts := c.requestContexts ++ [req.context], randomCounter := c.randomCounter + 1 }
+      else { c with initialRequest := some req, requestContexts := c.requestContexts ++ [req.context], randomCounter := c.randomCounter + 1 }
+  | .certificate cert =>
+      if c.phase = .connected then startResponse w c cert else
+      if sender = cfg.side then { c with ownCertificate := some cert }
+      else { c with peerCertificate := some cert }
+  | .certificateVerify _ =>
+      if c.phase = .connected then
+        { c with response := c.response.map fun r => { r with transcript := r.transcript ++ w.encode m, awaitingVerify := false, awaitingFinished := true } }
+      else c
+  | .finished _ =>
+      if c.phase = .connected then { c with response := none } else
+      if sender = .server then installApplication w k cfg c m else
+      let transcript := c.transcript ++ w.encode m
+      let resumption := derive w k c.hash c.masterSecret "res master" transcript
+      let base := { c with clientFinished := true, initialTranscript := transcript, resumptionMaster := resumption, masterSecret := [], clientHandshakeSecret := [], earlyRead := none, earlyWrite := none }
+      setTraffic cfg base .client ⟨.application 0, c.clientApplicationSecret, 0⟩
+  | .endOfEarlyData => { c with earlyEnded := true, earlyRead := none, earlyWrite := none }
+  | .newSessionTicket t =>
+      if c.ticketNonces.length < cfg.ticketLimit then
+        { c with ticketNonces := c.ticketNonces ++ [t.ticketNonce], tickets := if t.ticketLifetime = 0 then c.tickets else c.tickets ++ [ticketPsk w k cfg c t], randomCounter := c.randomCounter + 1 }
+      else { c with randomCounter := c.randomCounter + 1 }
+  | .keyUpdate request =>
+      let old := if sender = cfg.side then c.write else c.read
+      let next := expandLabel w k c.hash old.secret (text "traffic upd") [] c.hash.length
+      let generation := match old.epoch with | .application n => n + 1 | _ => 0
+      let base := setTraffic cfg c sender ⟨.application generation, next, 0⟩
+      { base with updatePending := if sender = cfg.side then (if request = 0 then false else c.updatePending) else c.updatePending || request == 1, clientApplicationSecret := if sender = .client then next else c.clientApplicationSecret, serverApplicationSecret := if sender = .server then next else c.serverApplicationSecret }
+
 /-- Successful message processing. The caller has checked order, syntax,
 authentication, sender obligations and the record boundary. RFC 8446 sections 4.1 through 4.6 and 7. -/
 def commitMessage (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (sender : Side) (m : Body) (phase : Phase) : State :=
-  let updated := match m with
-    | .clientHello ch =>
-        let base := { c with hello := some ch, firstHello := c.firstHello.or (some ch), earlyOffered := decide (Has ch.exts 42), randomCounter := c.randomCounter + 2 }
-        if c.retry.isSome then base else installEarly w k cfg base ch
-    | .serverHello sh =>
-        if sh.random = w.retryRandom then
-          { c with retry := some sh, earlyWrite := none, earlyRead := none, earlyExporterMaster := [], earlyAccepted := false, hash := ((k.suite sh.cipherSuite).map SuiteInfo.hash).getD c.hash, transcript := w.messageHash (k.hash (((k.suite sh.cipherSuite).map SuiteInfo.hash).getD c.hash) c.transcript), randomCounter := c.randomCounter + 1 }
-        else { installHandshake w k cfg c sh with randomCounter := c.randomCounter + 1 }
-    | .encryptedExtensions es =>
-        let selectedType := fun (t : UInt16) =>
-          match (findExt es t).bind (w.extension .ee t) with
-          | some (.certificateType kind) => kind | _ => 0
-        { c with earlyAccepted := decide (Has es 42), peerGroups := (match (findExt es 10).bind (w.extension .ee 10) with | some (.groups gs) => gs | _ => []), ownCertificateType := selectedType (if cfg.side = .client then 19 else 20), peerCertificateType := selectedType (if cfg.side = .client then 20 else 19), earlyRead := if Has es 42 then c.earlyRead else none, earlyWrite := if Has es 42 then c.earlyWrite else none, selectedAlpn := match (findExt es 16).bind (w.extension .ee 16) with | some (.protocols [n]) => some n | _ => none }
-    | .certificateRequest req =>
-        if c.phase = .connected then
-          { c with requests := c.requests ++ [req], requestContexts := c.requestContexts ++ [req.context], randomCounter := c.randomCounter + 1 }
-        else { c with initialRequest := some req, requestContexts := c.requestContexts ++ [req.context], randomCounter := c.randomCounter + 1 }
-    | .certificate cert =>
-        if c.phase = .connected then startResponse w c cert else
-        if sender = cfg.side then { c with ownCertificate := some cert }
-        else { c with peerCertificate := some cert }
-    | .certificateVerify _ =>
-        if c.phase = .connected then
-          { c with response := c.response.map fun r => { r with transcript := r.transcript ++ w.encode m, awaitingVerify := false, awaitingFinished := true } }
-        else c
-    | .finished _ =>
-        if c.phase = .connected then { c with response := none } else
-        if sender = .server then installApplication w k cfg c m else
-        let transcript := c.transcript ++ w.encode m
-        let resumption := derive w k c.hash c.masterSecret "res master" transcript
-        let base := { c with clientFinished := true, initialTranscript := transcript, resumptionMaster := resumption, masterSecret := [], clientHandshakeSecret := [], earlyRead := none, earlyWrite := none }
-        setTraffic cfg base .client ⟨.application 0, c.clientApplicationSecret, 0⟩
-    | .endOfEarlyData => { c with earlyEnded := true, earlyRead := none, earlyWrite := none }
-    | .newSessionTicket t =>
-        { c with ticketNonces := c.ticketNonces ++ [t.ticketNonce], tickets := if t.ticketLifetime = 0 then c.tickets else c.tickets ++ [ticketPsk w k cfg c t], randomCounter := c.randomCounter + 1 }
-    | .keyUpdate request =>
-        let old := if sender = cfg.side then c.write else c.read
-        let next := expandLabel w k c.hash old.secret (text "traffic upd") [] c.hash.length
-        let generation := match old.epoch with | .application n => n + 1 | _ => 0
-        let base := setTraffic cfg c sender ⟨.application generation, next, 0⟩
-        { base with updatePending := if sender = cfg.side then (if request = 0 then false else c.updatePending) else c.updatePending || request == 1, clientApplicationSecret := if sender = .client then next else c.clientApplicationSecret, serverApplicationSecret := if sender = .server then next else c.serverApplicationSecret }
+  let updated := applyMessage w k cfg c sender m
   let withTranscript := if c.phase = .connected ∨
       (match m with | .newSessionTicket _ | .keyUpdate _ => true | _ => false) then updated
     else append w updated m
@@ -1469,7 +1515,8 @@ def messageEffects (w : Codec) (k : Crypto) (cfg : Config) (c : State)
   | .finished _ => if sender = .client ∧ c.phase ≠ .connected then
       [.parameters c.suite c.selectedAlpn (nameOf w (helloOf c))] ++
         (if cfg.side = .client then [.groups c.peerGroups] else []) else []
-  | .newSessionTicket t => if cfg.side = .client ∧ t.ticketLifetime != 0 then
+  | .newSessionTicket t => if cfg.side = .client ∧ t.ticketLifetime != 0 ∧
+        c.ticketNonces.length < cfg.ticketLimit then
       [.ticket (ticketPsk w k cfg c t)] else []
   | _ => []
 
@@ -2030,7 +2077,9 @@ def initial (cfg : Config) : Endpoint :=
   ⟨{ nowMs := cfg.startTimeMs }, []⟩
 
 /-- Sections 4 through 7: input processing appends effects; draining exposes
-one oldest output. No caller-provided queue contents participate in checks. -/
+one oldest output. No caller-provided queue contents participate in checks.
+An input is taken only when the queue after it holds at most
+`Config.outputLimit` effects. -/
 inductive Action where
   | input (value : Input)
   | drain
@@ -2045,6 +2094,7 @@ inductive Transition (w : Codec) (k : Crypto) (cfg : Config) :
     Endpoint → Action → Observation → Endpoint → Prop where
   | input (c d : State) (pending effects : List Effect) (value : Input) :
       Step w k cfg c value d effects →
+      (if d.failed && !c.failed then effects else pending ++ effects).length ≤ cfg.outputLimit →
       Transition w k cfg ⟨c, pending⟩ (.input value) .silent
         ⟨d, if d.failed && !c.failed then effects else pending ++ effects⟩
   | drain (c : State) (effect : Effect) (rest : List Effect) :
@@ -2310,12 +2360,15 @@ def config : Config where
   earlySkipLimit := 0
   ticketMaterialLifetime := 1
   ticketAgeTolerance := 0
+  requestLimit := 4
+  ticketLimit := 4
+  outputLimit := 16
 
 theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl⟩
+    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide⟩
   · intro s _
     exact ⟨info, rfl, by decide, by decide, by decide, by decide, by decide, fun _ => by decide⟩
   · intro group member
@@ -2349,6 +2402,29 @@ theorem supported : Supported codec crypto config := by
         simp [crypto]
       · intro certificate scheme hash pssKeyOid nonAnchor
         contradiction
+  · have header : ∀ m, 4 ≤ (encode m).length := by
+      intro m
+      simp [encode, Tls.handshakeG, Tls.u8, Tls.be]
+    refine ⟨?_, ?_, fun _ => rfl⟩
+    · intro bytes m rest decoded
+      simp only [codec, peerMessage] at decoded
+      split_ifs at decoded with h1 h2 h3 h4 h5
+      all_goals
+        injection decoded with _ empty
+        subst empty
+        simp only [List.length_nil, Nat.zero_add]
+      · exact h1 ▸ header _
+      · exact h2 ▸ header _
+      · exact h3 ▸ header _
+      · exact h4 ▸ header _
+      · exact h5 ▸ header _
+    · intro bytes decoded
+      simp only [codec, peerMessage] at decoded
+      split_ifs at decoded
+  · intro s found seen
+    simp only [crypto, Option.some.injEq] at seen
+    subst seen
+    exact ⟨by decide, fun _ _ _ _ => rfl⟩
 
 def start : State := {}
 def shared : State :=
@@ -2543,7 +2619,7 @@ theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effec
       dsimp only [codec, protocolBody, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
       simp +decide) chunk
-  simpa [commitMessage, append, installEarly] using step
+  simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem finishedStep :
     Step codec crypto config afterFinished (inputs 7) connected (effects 7) := by
@@ -2562,7 +2638,7 @@ theorem finishedStep :
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
     (by change finishedBytes.length = 32 ∧ finishedBytes.length < 2 ^ 24; decide) chunk
   convert step using 1 <;>
-    simp [bumped, wire, commitMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
+    simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
 
 /-- A successful record receive, including decoding, reassembly, record-key
 selection and handshake validation. This lemma only factors constructor use;
@@ -2620,7 +2696,7 @@ theorem serverHelloStep :
   have step := Step.receive afterHello _
     (recordBytes (peerRecord (.serverHello serverHello))) (peerRecord (.serverHello serverHello)) []
     (by rfl) (by rfl) (by decide +kernel) record
-  simpa +decide [commitMessage, installHandshake, append] using step
+  simpa +decide [commitMessage, applyMessage, installHandshake, append] using step
 
 theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
     Step codec crypto config (states n) (inputs n) (states (n + 1)) (effects n) := by
@@ -2630,22 +2706,22 @@ theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
   · have step := receiveStep afterServerHello (.encryptedExtensions encryptedExtensions) .serverAuth
       (by simp) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
-    simpa [commitMessage, append, bumpRead, bump] using step
+    simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterExtensions (.certificate certificate) .serverVerify
       (by simp) (by decide +kernel) (by
         simp +decide [peerRecord]
         decide +kernel)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
-    simpa [commitMessage, append, bumpRead, bump] using step
+    simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterCertificate (.certificateVerify verify) .serverFinished
       (by simp) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
-    simpa [commitMessage, append, bumpRead, bump] using step
+    simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterVerify (.finished finishedBytes) .clientStart
       (by simp) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     convert step using 1 <;>
-      simp [commitMessage, installApplication, setTraffic, append, bumpRead, bump, List.append_assoc]
+      simp [commitMessage, applyMessage, installApplication, setTraffic, append, bumpRead, bump, List.append_assoc]
 
 /-- RFC 8446 section 2, Figure 1: a complete client endpoint run, with
 one input per handshake message and idle clock inputs after connection. -/
