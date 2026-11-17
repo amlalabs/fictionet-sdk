@@ -317,6 +317,10 @@ pub enum DropReason {
     /// RFC 6633 5: "UDP endpoints MUST silently discard received ICMP
     /// Source Quench messages".
     SourceQuench,
+    /// A send waiting for IP whose source address the host gave up before
+    /// IP took it (RFC 2131 4.4.5: on lease expiry the client "MUST
+    /// immediately discontinue use of the previous IP address").
+    SourceWithdrawn,
 }
 
 impl DropReason {
@@ -335,12 +339,14 @@ impl DropReason {
             DropReason::IcmpShort => 10,
             DropReason::IcmpNoPort => 11,
             DropReason::SourceQuench => 12,
+            DropReason::SourceWithdrawn => 13,
         }
     }
 }
 
 /// What IP fixes and the engine only reads (RFC 1122 3.4, 4.1.4). Each
-/// answer depends only on the arguments.
+/// answer depends only on the arguments; the host changes the view with
+/// `Udp::set_ip`.
 pub trait Ip {
     /// Whether `address` is one of this host's unicast addresses.
     fn is_local(&self, address: &Address) -> bool;
@@ -368,10 +374,11 @@ pub struct Config {
     pub require_checksum: bool,
 }
 
-/// What one binding holds: its unread deliveries, the octets its datagrams
-/// take, and how many ICMP error reports wait.
-pub struct Inbox<B, const M: usize> {
-    deliveries: Queue<Delivery<B>, M>,
+/// What one binding's row counts: the octets its unread datagrams take and
+/// how many ICMP error reports wait. The deliveries themselves stay in the
+/// row's queue, outside the table, so binding and unbinding move no queue.
+#[derive(Clone, Copy)]
+struct Counts {
     used: usize,
     reports: usize,
 }
@@ -398,13 +405,16 @@ impl Matches<Binding> for Overlapping {
 pub struct Udp<P, B, const N: usize, const M: usize> {
     ip: P,
     config: Config,
-    bindings: Table<Binding, Inbox<B, M>, N>,
+    bindings: Table<Binding, Counts, N>,
+    /// Row `i`'s unread deliveries, oldest first. A vacant row's queue is
+    /// empty.
+    inboxes: [Queue<Delivery<B>, M>; N],
     answer: Option<Answer>,
     pending: Option<Request<B>>,
     report: Option<Datagram<B>>,
     /// The Port Unreachable report goes before a waiting request.
     report_turn: bool,
-    drops: [u64; 13],
+    drops: [u64; 14],
 }
 
 /// The 16-bit words of an address, in the order of the pseudo-header.
@@ -465,6 +475,13 @@ fn checksum(
     sum.value()
 }
 
+/// Empties `queue` where it is, dropping what it held.
+fn clear<T, const M: usize>(queue: &mut Queue<T, M>) {
+    while !queue.is_empty() {
+        let _ = queue.pop();
+    }
+}
+
 /// The header of a datagram of at least 8 octets, read by the UDP
 /// protocol parser. A Length below 8 is refused by the parser.
 fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
@@ -510,11 +527,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             ip,
             config,
             bindings: Table::new(),
+            inboxes: core::array::from_fn(|_| Queue::new()),
             answer: None,
             pending: None,
             report: None,
             report_turn: false,
-            drops: [0; 13],
+            drops: [0; 14],
         })
     }
 
@@ -526,6 +544,28 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     fn drop(&mut self, reason: DropReason) {
         let at = reason.index();
         self.drops[at] = self.drops[at].wrapping_add(1);
+    }
+
+    /// The host's addresses or IP's services changed, as when an address is
+    /// acquired or a DHCP lease ends: from now on the engine asks `ip`. The
+    /// host and IP own this view and give it here before any later send. A
+    /// send still waiting for IP from an address `ip` no longer has is
+    /// discarded and counted, so it never reaches IP (RFC 2131 4.4.5: the
+    /// client "MUST immediately discontinue use of the previous IP
+    /// address"). Bindings and their deliveries stay; a send from a binding
+    /// that names a withdrawn address is refused from now on.
+    pub fn set_ip(&mut self, ip: P) {
+        self.ip = ip;
+        let kept = match &self.pending {
+            Some(Request::Send(o)) => self.ip.is_local(&o.source),
+            Some(Request::Advise(_)) => true,
+            None => true,
+        };
+        if kept {
+            return;
+        }
+        self.pending = None;
+        self.drop(DropReason::SourceWithdrawn);
     }
 
     /// Whether a command can be taken: none waits, and no answer waits.
@@ -625,10 +665,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         };
         let length = usize::from(found.length);
         let receive_buffer = self.config.receive_buffer;
-        let Some(inbox) = self.bindings.get_mut(at) else {
-            return;
+        let used = match self.bindings.get(at) {
+            Some(counts) => counts.used,
+            None => return,
         };
-        if receive_buffer - inbox.used < length {
+        if receive_buffer - used < length {
             return self.drop(DropReason::Full);
         }
         let received = Received {
@@ -646,8 +687,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             tos: p.tos,
             checksummed: found.checksum != 0,
         };
-        match inbox.deliveries.push(Delivery::Datagram(received)) {
-            Ok(()) => inbox.used += length,
+        match self.inboxes[at].push(Delivery::Datagram(received)) {
+            Ok(()) => {
+                if let Some(counts) = self.bindings.get_mut(at) {
+                    counts.used += length;
+                }
+            }
             Err(_) => self.drop(DropReason::Full),
         }
     }
@@ -670,10 +715,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             None => return self.drop(DropReason::IcmpNoPort),
         };
         let report_capacity = self.config.report_capacity;
-        let Some(inbox) = self.bindings.get_mut(at) else {
-            return;
+        let reports = match self.bindings.get(at) {
+            Some(counts) => counts.reports,
+            None => return,
         };
-        if inbox.reports >= report_capacity {
+        if reports >= report_capacity {
             return self.drop(DropReason::Full);
         }
         let report = IcmpReport {
@@ -681,8 +727,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             local_port,
             remote_port,
         };
-        match inbox.deliveries.push(Delivery::IcmpError(report)) {
-            Ok(()) => inbox.reports += 1,
+        match self.inboxes[at].push(Delivery::IcmpError(report)) {
+            Ok(()) => {
+                if let Some(counts) = self.bindings.get_mut(at) {
+                    counts.reports += 1;
+                }
+            }
             Err(_) => self.drop(DropReason::Full),
         }
     }
@@ -743,12 +793,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     fn bind(&mut self, address: Option<Address>, port: u16) {
         let result = match self.bind_result(address, port) {
             Ok(b) => {
-                let inbox = Inbox {
-                    deliveries: Queue::new(),
+                let counts = Counts {
                     used: 0,
                     reports: 0,
                 };
-                match self.bindings.insert(b, inbox) {
+                match self.bindings.insert(b, counts) {
                     Ok(_) => Ok(b),
                     Err(_) => Err(BindError::NoRoom),
                 }
@@ -762,10 +811,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         });
     }
 
-    /// Unbinding discards what the binding still holds.
+    /// Unbinding discards what the binding still holds, in place.
     fn unbind(&mut self, b: Binding) {
         if let Some(at) = self.bindings.find(&Exact(b)) {
             let _ = self.bindings.remove(at);
+            clear(&mut self.inboxes[at]);
         }
     }
 
@@ -958,15 +1008,14 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         let Some(at) = self.bindings.find(&Exact(*b)) else {
             return None;
         };
-        let Some(inbox) = self.bindings.get_mut(at) else {
+        let Some(delivery) = self.inboxes[at].pop() else {
             return None;
         };
-        let Some(delivery) = inbox.deliveries.pop() else {
-            return None;
-        };
-        match &delivery {
-            Delivery::Datagram(r) => inbox.used -= r.data.end - r.data.start + HEADER_LEN,
-            Delivery::IcmpError(_) => inbox.reports -= 1,
+        if let Some(counts) = self.bindings.get_mut(at) {
+            match &delivery {
+                Delivery::Datagram(r) => counts.used -= r.data.end - r.data.start + HEADER_LEN,
+                Delivery::IcmpError(_) => counts.reports -= 1,
+            }
         }
         Some(delivery)
     }

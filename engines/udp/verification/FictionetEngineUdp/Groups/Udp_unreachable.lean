@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
+public import FictionetCore.Groups.table_Table_get
 public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.Address
@@ -76,21 +77,17 @@ def Udp.receive
     | none => Udp.unreachable IpInst coreconvertAsRefBSliceU8Inst self p
     | some «at» =>
       let length ← lift (core.convert.num.FromUsizeU16.from found.length)
-      let (o1, get_mut_back) ←
-        fictionet_core.table.Table.get_mut self.bindings «at»
+      let o1 ← fictionet_core.table.Table.get self.bindings «at»
       match o1 with
-      | none => let t := get_mut_back none
-                ok { self with bindings := t }
-      | some inbox =>
-        let i ← self.config.receive_buffer - inbox.used
+      | none => ok self
+      | some counts =>
+        let i ← self.config.receive_buffer - counts.used
         if i < length
-        then
-          let t := get_mut_back o1
-          Udp.drop IpInst coreconvertAsRefBSliceU8Inst
-            { self with bindings := t } DropReason.Full
+        then Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.Full
         else
-          let (r1, q) ←
-            fictionet_core.queue.Queue.push inbox.deliveries (Delivery.Datagram
+          let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
+          let (r1, q1) ←
+            fictionet_core.queue.Queue.push q (Delivery.Datagram
               {
                 source := p.source,
                 source_port := found.source,
@@ -109,14 +106,22 @@ def Udp.receive
               })
           match r1 with
           | core.result.Result.Ok _ =>
-            let i1 ← inbox.used + length
-            let t :=
-              get_mut_back (some { inbox with deliveries := q, used := i1 })
-            ok { self with bindings := t }
+            let (o2, get_mut_back) ←
+              fictionet_core.table.Table.get_mut self.bindings «at»
+            match o2 with
+            | none =>
+              let t := get_mut_back none
+              let a := index_mut_back q1
+              ok { self with bindings := t, inboxes := a }
+            | some counts1 =>
+              let i1 ← counts1.used + length
+              let t := get_mut_back (some { counts1 with used := i1 })
+              let a := index_mut_back q1
+              ok { self with bindings := t, inboxes := a }
           | core.result.Result.Err _ =>
-            let t := get_mut_back (some { inbox with deliveries := q })
+            let a := index_mut_back q1
             Udp.drop IpInst coreconvertAsRefBSliceU8Inst
-              { self with bindings := t } DropReason.Full
+              { self with inboxes := a } DropReason.Full
   | core.result.Result.Err reason =>
     Udp.drop IpInst coreconvertAsRefBSliceU8Inst self reason
 

@@ -132,9 +132,12 @@ def Action.work (cells : Nat) (s : State) : Action → Nat
   | .drainUser _ => 256 + tableWork s.socketCapacity
   | .drainAnswer => 1
   | .drainIp => 256
+  | .setHost _ => 256
 
+/-- The fixed charge per event from the settings. The host's address list,
+which the host may change, is charged per event on top (`step_work_bound`). -/
 def eventBudget (cells : Nat) (s : State) : Nat :=
-  1024 + 17 * s.addresses.length + cells +
+  1024 + cells +
     probeWork s.socketCapacity s.ephemeralPorts.count +
     4 * tableWork s.socketCapacity +
     64 * (s.socketCapacity + 2) * (s.socketCapacity + 2) + queueBudget s
@@ -159,7 +162,8 @@ theorem ipWork_bound {s : State} (h : Bounded s) (i : IpInput) :
     · omega
 
 theorem commandWork_bound {s : State} (h : Bounded s) (cells : Nat) (c : Command) :
-    commandWork cells s c ≤ eventBudget cells s + 16 * (Action.userStep (some c)).workOctets := by
+    commandWork cells s c ≤ eventBudget cells s + 17 * s.addresses.length +
+      16 * (Action.userStep (some c)).workOctets := by
   have ho := orderWork_bound (s.bound.length + 1)
   have ht := h.table
   have hs : 64 * (s.bound.length + 1 + 1) * (s.bound.length + 1 + 1) ≤
@@ -170,7 +174,7 @@ theorem commandWork_bound {s : State} (h : Bounded s) (cells : Nat) (c : Command
 
 theorem step_work_bound {s t : State} {a : Action} {o : Observation}
     (_step : Transition s a o t) (h : Bounded s) (cells : Nat) :
-    a.work cells s ≤ eventBudget cells s + 16 * a.workOctets := by
+    a.work cells s ≤ eventBudget cells s + 17 * s.addresses.length + 16 * a.workOctets := by
   cases a with
   | ipStep i =>
     cases i with
@@ -191,6 +195,7 @@ theorem step_work_bound {s t : State} {a : Action} {o : Observation}
   | drainUser b => simp [Action.work, Action.workOctets, eventBudget]; omega
   | drainAnswer => simp [Action.work, Action.workOctets, eventBudget]; omega
   | drainIp => simp [Action.work, Action.workOctets, eventBudget]; omega
+  | setHost v => simp [Action.work, Action.workOctets, eventBudget]; omega
 
 /-- A work-labelled step is exactly an engine step with its workload.
 No transition is removed and no input size restriction is added. -/
@@ -213,11 +218,24 @@ theorem Transition.ephemeral {s t : State} {a : Action} {o : Observation}
        repeat' split
        all_goals rfl)
     | (simp only [userOutput, ipOutput]; repeat' split; all_goals rfl)
+    | exact (setHost_keeps _ _).2.2.2.2.2.2.2.1
 
 theorem Transition.eventBudget {s t : State} {a : Action} {o : Observation}
     (h : Transition s a o t) (cells : Nat) : eventBudget cells t = eventBudget cells s := by
-  obtain ⟨ha, -, hc, hd, hr, -⟩ := h.fixed
-  simp only [UdpSpec.eventBudget, queueBudget, ha, hc, hd, hr, h.ephemeral]
+  obtain ⟨hc, hd, hr, -⟩ := h.fixed
+  simp only [UdpSpec.eventBudget, queueBudget, hc, hd, hr, h.ephemeral]
+
+/-- Every view the host gives in `acts`, and its view before them, list at
+most `n` addresses. -/
+def HostWithin (n : Nat) (v : HostView) (acts : List Action) : Prop :=
+  v.addresses.length ≤ n ∧ ∀ w, Action.setHost w ∈ acts → w.addresses.length ≤ n
+
+theorem HostWithin.tail {n : Nat} {v : HostView} {a : Action} {acts : List Action}
+    (h : HostWithin n v (a :: acts)) : HostWithin n (a.viewAfter v) acts := by
+  refine ⟨?_, fun w hw => h.2 w (List.mem_cons_of_mem _ hw)⟩
+  cases a with
+  | setHost w => exact h.2 w List.mem_cons_self
+  | _ => exact h.1
 
 theorem Run.with_work {s t : State} {acts : List Action} {obs : List Observation}
     (run : Run s acts obs t) (cells : Nat) : ∃ w, WorkRun cells s acts obs t w := by
@@ -234,28 +252,35 @@ theorem WorkRun.erase {cells : Nat} {s t : State} {acts : List Action}
   | cons step _ ih => exact .cons step.1 ih
 
 theorem WorkRun.bound {cells : Nat} {s t : State} {acts : List Action}
-    {obs : List Observation} {w : Nat} (run : WorkRun cells s acts obs t w) (h : Bounded s) :
-    w ≤ acts.length * eventBudget cells s + 16 * (acts.map Action.workOctets).sum := by
+    {obs : List Observation} {w : Nat} (run : WorkRun cells s acts obs t w) (h : Bounded s)
+    {n : Nat} (within : HostWithin n s.view acts) :
+    w ≤ acts.length * (eventBudget cells s + 17 * n) + 16 * (acts.map Action.workOctets).sum := by
   induction run with
   | nil => simp
   | @cons s u t a o acts obs w v step tail ih =>
     have hb := step_work_bound step.1 h cells
-    have hi := ih (step.1.bounded h)
+    have hi := ih (step.1.bounded h) (by rw [step.1.view]; exact within.tail)
     rw [step.1.eventBudget cells] at hi
+    have hn : s.addresses.length ≤ n := within.1
     rw [step.2]
-    simp only [List.length_cons, List.map_cons, List.sum_cons, Nat.add_mul, Nat.mul_add]
+    simp only [List.length_cons, List.map_cons, List.sum_cons]
+    have : 17 * s.addresses.length ≤ 17 * n := Nat.mul_le_mul_left 17 hn
+    generalize hK : eventBudget cells s + 17 * n = K at hi ⊢
+    rw [Nat.add_one_mul, Nat.mul_add 16]
     omega
 
 /-- Every behavior of the engine, including rejected and empty events,
-admits the work bound. It holds for arbitrary trusted configurations. -/
+admits the work bound. It holds for arbitrary trusted configurations: `n`
+bounds the length of every address list the host gives. -/
 theorem run_work_bound (cells : Nat) (c : Config) (addresses : List Address) (ip : IpServices)
     {acts : List Action} {obs : List Observation} {t : State}
-    (run : Run (c.start addresses ip) acts obs t) :
+    (run : Run (c.start addresses ip) acts obs t) {n : Nat}
+    (within : HostWithin n ⟨addresses, ip⟩ acts) :
     ∃ w, WorkRun cells (c.start addresses ip) acts obs t w ∧
-      w ≤ acts.length * eventBudget cells (c.start addresses ip) +
+      w ≤ acts.length * (eventBudget cells (c.start addresses ip) + 17 * n) +
         16 * (acts.map Action.workOctets).sum := by
   obtain ⟨w, hw⟩ := run.with_work cells
-  exact ⟨w, hw, hw.bound (start_bounded c addresses ip)⟩
+  exact ⟨w, hw, hw.bound (start_bounded c addresses ip) within⟩
 
 #print axioms step_work_bound
 #print axioms run_work_bound

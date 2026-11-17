@@ -7,6 +7,7 @@ public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Exact
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.clear_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,6 +40,9 @@ def Udp.unbind
   | none => ok self
   | some «at» =>
     let (_, t) ← fictionet_core.table.Table.remove self.bindings «at»
-    ok { self with bindings := t }
+    let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
+    let q1 ← clear q
+    let a := index_mut_back q1
+    ok { self with bindings := t, inboxes := a }
 
 end fictionet_engine_udp

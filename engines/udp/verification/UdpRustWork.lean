@@ -30,16 +30,19 @@ open fictionet_engine_udp UdpRefines UdpEngine UdpMachine
 namespace UdpClosed
 
 /-- The specification cost bound on every finite schedule of translated calls.
-The queue charge uses the actual physical queue size, not its occupancy. -/
+The queue charge uses the actual physical queue size, not its occupancy;
+`n` bounds the length of every address list the host gives. -/
 theorem rust_work_bound (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
     (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) (st : Udp Host Buf N M)
     (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
-    (taken : ∀ a ∈ acts, a.Carries Usize.max) :
+    (taken : ∀ a ∈ acts, a.Carries Usize.max) {n : Nat}
+    (within : UdpSpec.HostWithin n ⟨addresses, ip⟩ acts) :
     ∃ w, UdpSpec.WorkRun M.val (c.start addresses ip) acts ((rust N M).run st acts).1
       ((rust N M).view ((rust N M).run st acts).2) w ∧
-      w ≤ acts.length * UdpSpec.eventBudget M.val (c.start addresses ip) +
+      w ≤ acts.length * (UdpSpec.eventBudget M.val (c.start addresses ip) + 17 * n) +
         16 * (acts.map UdpSpec.Action.workOctets).sum :=
   UdpSpec.run_work_bound M.val c addresses ip (rust_runs N M room c addresses ip st hs acts taken)
+    within
 
 end UdpClosed
 
@@ -50,7 +53,7 @@ variable {P B I : Type} {N M : Usize}
 /-- One constructor per actual translated table-loop invocation. This
 counts vacant rows as well as occupied rows and the terminal test. -/
 inductive TableTrace {T : Type} (inst : fictionet_core.table.Matches T Binding)
-    (table : fictionet_core.table.Table Binding (Inbox B M) N) (wanted : T) :
+    (table : fictionet_core.table.Table Binding Counts N) (wanted : T) :
     Usize → Option Usize → Nat → Prop where
   | done {i r} (call : fictionet_core.table.Table.find_loop.body inst table wanted i =
       ok (.done r)) : TableTrace inst table wanted i r 1
@@ -59,7 +62,7 @@ inductive TableTrace {T : Type} (inst : fictionet_core.table.Matches T Binding)
       TableTrace inst table wanted i r (n + 1)
 
 theorem TableTrace.exec {T : Type} {inst : fictionet_core.table.Matches T Binding}
-    {table : fictionet_core.table.Table Binding (Inbox B M) N} {wanted i r n}
+    {table : fictionet_core.table.Table Binding Counts N} {wanted i r n}
     (h : TableTrace inst table wanted i r n) :
     fictionet_core.table.Table.find_loop inst table wanted i = ok r := by
   change loop _ i = ok r
@@ -70,7 +73,7 @@ theorem TableTrace.exec {T : Type} {inst : fictionet_core.table.Matches T Bindin
 /-- UDP's exact and overlap tests both satisfy `Pure`. The bound is on
 the physical array size, even for a table with no occupied rows. -/
 theorem table_loop_work {T : Type} (inst : fictionet_core.table.Matches T Binding)
-    (table : fictionet_core.table.Table Binding (Inbox B M) N) (wanted : T)
+    (table : fictionet_core.table.Table Binding Counts N) (wanted : T)
     (test : Binding → Bool) (pure : TableProofs.Pure inst wanted test) :
     ∀ k (i : Usize), N.val - i.val = k → i.val ≤ N.val →
       ∃ r n, TableTrace inst table wanted i r n ∧ n ≤ k + 1 := by
@@ -121,7 +124,7 @@ theorem table_loop_work {T : Type} (inst : fictionet_core.table.Matches T Bindin
       exact ⟨r, n + 1, .next (by simp [hb, hit, add]) trace, by omega⟩
 
 theorem table_find_work {T : Type} (inst : fictionet_core.table.Matches T Binding)
-    (table : fictionet_core.table.Table Binding (Inbox B M) N) (wanted : T)
+    (table : fictionet_core.table.Table Binding Counts N) (wanted : T)
     (test : Binding → Bool) (pure : TableProofs.Pure inst wanted test) :
     ∃ r n, fictionet_core.table.Table.find inst table wanted = ok r ∧
       TableTrace inst table wanted 0#usize r n ∧ n ≤ N.val + 1 := by
@@ -204,14 +207,16 @@ theorem ip_step_work_bound (bytes : B → List UdpSpec.Octet) (ip : Ip P)
       UdpSpec.WorkRun M.val a (UdpIpSteps.actions bytes (held i))
         (List.replicate (held i).length (.stepped true)) b w ∧
       w + (held i).length + 1 ≤
-        ((held i).length + 1) * (UdpSpec.eventBudget M.val a + 1) +
+        ((held i).length + 1) * (UdpSpec.eventBudget M.val a + 17 * a.addresses.length + 1) +
           16 * ((held i).map (fun x => (UdpIpSteps.ipInputOf bytes x).octets)).sum := by
   obtain ⟨t, b, j, trace, rel', run⟩ :=
     ip_loop_work bytes ip buf hasRef src held valid ordered (held i) s a rel i hi rfl false
   obtain ⟨w, wrun⟩ := run.with_work M.val
-  have bound := wrun.bound bounded
+  have bound := wrun.bound bounded (n := a.addresses.length)
+    ⟨le_refl _, fun w hw => by simp [UdpIpSteps.actions] at hw⟩
   simp only [UdpIpSteps.actions, List.length_map, List.map_map,
     Function.comp_def, UdpSpec.Action.workOctets] at bound
+  generalize UdpSpec.eventBudget M.val a + 17 * a.addresses.length = K at bound ⊢
   refine ⟨t, b, j, w, ?_, rel', wrun, ?_⟩
   · simp only [Udp.Insts.Fictionet_coreSMIpInput.step, trace.exec, bind_ok, Bool.false_or]
     cases (held i).isEmpty <;> rfl
@@ -233,7 +238,7 @@ theorem ProbeTrace.exec {ip : Ip P} {buf : core.convert.AsRef B (Slice U8)}
     {s : Udp P B N M} {address p r n} (h : ProbeTrace ip buf s address p r n) :
     Udp.ephemeral_loop ip buf s.ip s.config.receive_buffer s.config.report_capacity
       s.config.ephemeral_low s.config.ephemeral_high s.config.report_unreachable
-      s.config.require_checksum s.bindings s.answer s.pending s.report s.report_turn
+      s.config.require_checksum s.bindings s.inboxes s.answer s.pending s.report s.report_turn
       s.drops address p = ok r := by
   induction h with
   | free call => rw [Udp.ephemeral_loop]; simp [call]

@@ -296,7 +296,7 @@ theorem ip_next_refines {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.O
       IpRel bytes s' (UdpSpec.ipOutput a).2 ∧
       s' = { s with pending := s'.pending, report := s'.report, report_turn := s'.report_turn } := by
   obtain ⟨hp, hr, ht⟩ := h
-  rcases s with ⟨ip, config, bindings, answer, pending, report, turn, drops⟩
+  rcases s with ⟨ip, config, bindings, inboxes, answer, pending, report, turn, drops⟩
   simp only at hp hr ht
   rcases a with ⟨addresses, ips, bound, cap, inbox, rb, rcap, eph, ru, rc, ans, apending, areport, aturn,
     adrops⟩
@@ -310,7 +310,7 @@ theorem ip_next_refines {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.O
 
 /-- The keys of the binding table are the spec's bound endpoints, each in
 one row. -/
-def BoundRel {B : Type} {N M : Usize} (t : fictionet_core.table.Table Binding (Inbox B M) N)
+def BoundRel {N : Usize} (t : fictionet_core.table.Table Binding Counts N)
     (bound : List UdpSpec.Binding) : Prop :=
   (∀ b, (∃ i, ∃ h : i < t.rows.val.length, TableProofs.keyOf t.rows.val[i] = some b) ↔
     binding b ∈ bound) ∧ TableProofs.Distinct t.rows.val ∧ ∀ x ∈ bound, ∃ k, binding k = x
@@ -322,7 +322,7 @@ theorem exact_pure (w : Binding) :
   exact binding_same_spec k w
 
 /-- The search for an exact endpoint finds the row whose key it is, if any. -/
-theorem find_exact {B : Type} {N M : Usize} (t : fictionet_core.table.Table Binding (Inbox B M) N)
+theorem find_exact {N : Usize} (t : fictionet_core.table.Table Binding Counts N)
     (w : Binding) :
     ∃ r, fictionet_core.table.Table.find Exact.Insts.Fictionet_coreTableMatchesBinding t w = ok r ∧
       (∀ i, r = some i → ∃ (h : i.val < t.rows.val.length),
@@ -369,12 +369,12 @@ theorem find?_unique {α : Type} [DecidableEq α] (l : List α) (c : α) (pred :
       exact absurd hx hc
 
 /-- The binding the table holds in row `r`, as the spec's. -/
-def rowBinding {B : Type} {N M : Usize} (t : fictionet_core.table.Table Binding (Inbox B M) N)
+def rowBinding {N : Usize} (t : fictionet_core.table.Table Binding Counts N)
     (r : Option Usize) : Option UdpSpec.Binding :=
   (r.bind (fun i => (t.rows.val[i.val]?).bind TableProofs.keyOf)).map binding
 
-theorem rowBinding_found {B : Type} {N M : Usize}
-    (t : fictionet_core.table.Table Binding (Inbox B M) N) (w : Binding) (bound : List UdpSpec.Binding)
+theorem rowBinding_found {N : Usize}
+    (t : fictionet_core.table.Table Binding Counts N) (w : Binding) (bound : List UdpSpec.Binding)
     (hrel : BoundRel t bound) (r : Option Usize)
     (hs : ∀ i, r = some i → ∃ (h : i.val < t.rows.val.length),
       TableProofs.keyOf t.rows.val[i.val] = some w)

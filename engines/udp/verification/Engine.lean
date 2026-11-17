@@ -4,11 +4,12 @@ import Queue
 /-! # The engine's state as the spec's state
 
 `Rel bytes s a` says the translated engine state `s` is the spec state `a`:
-the binding table holds the spec's bound endpoints, each row's queue holds
-that endpoint's unread deliveries in order and charges them as the spec's
-`used` does, endpoints that are not bound have nothing waiting, and the
-settings, the answer, what waits for IP and the diagnostic drop counts
-agree exactly.
+the binding table holds the spec's bound endpoints, the queue at each
+row's position (kept outside the table) holds that endpoint's unread
+deliveries in order and the row's counts charge them as the spec's `used`
+does, a vacant row's queue is empty, endpoints that are not bound have
+nothing waiting, and the settings, the answer, what waits for IP and the
+diagnostic drop counts agree exactly.
 
 The environment is stated, not assumed to be anything in particular:
 `AsRefLaw` says what the caller's buffers hold (their meaning is `bytes`),
@@ -17,8 +18,9 @@ and `IpLaw` says the engine's `Ip` calls are the spec's `addresses` and
 
 Transitions proved for every related state and every input, as spec
 `Transition` steps: `read_refines` (drainUser), `bind_refines`,
-`unbind_refines`, the queries and advice (`command_*_refines`), and
-`receive_icmp_refines`.
+`unbind_refines` (the queue is emptied in place), the queries and advice
+(`command_*_refines`), `receive_icmp_refines`, and a new host view
+(`set_ip_refines`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -118,6 +120,7 @@ def reason : DropReason → UdpSpec.DropReason
   | .IcmpShort => .icmpShort
   | .IcmpNoPort => .icmpNoPort
   | .SourceQuench => .sourceQuench
+  | .SourceWithdrawn => .sourceWithdrawn
 
 /-- The counter each spec drop reason is kept in. -/
 def slot : UdpSpec.DropReason → Nat
@@ -134,21 +137,24 @@ def slot : UdpSpec.DropReason → Nat
   | .icmpShort => 10
   | .icmpNoPort => 11
   | .sourceQuench => 12
+  | .sourceWithdrawn => 13
 
-theorem slot_lt (r : UdpSpec.DropReason) : slot r < 13 := by cases r <;> decide
+theorem slot_lt (r : UdpSpec.DropReason) : slot r < 14 := by cases r <;> decide
 
 theorem slot_inj (r q : UdpSpec.DropReason) (h : slot r = slot q) : r = q := by
   cases r <;> cases q <;> first | rfl | (simp [slot] at h)
 
 /-! ## The relation -/
 
-/-- Row `o` of the binding table: its queue holds, in order, the unread
-deliveries the spec holds for its endpoint, its count of octets is the
-spec's `used`, and its count of reports is the spec's `reports`. -/
+/-- Row `i`: its table entry and its queue, which sits outside the table at
+the same position. A vacant row's queue is empty. A bound endpoint's queue
+holds, in order, the unread deliveries the spec holds for it, its count of
+octets is the spec's `used`, and its count of reports is the spec's
+`reports`. -/
 def RowOk (bytes : B → List UdpSpec.Octet) (a : UdpSpec.State) :
-    Option (Binding × Inbox B M) → Prop
-  | none => True
-  | some (k, v) => ∃ xs, QueueProofs.Holds v.deliveries xs ∧
+    Option (Binding × Counts) → fictionet_core.queue.Queue (Delivery B) M → Prop
+  | none, q => QueueProofs.Holds q []
+  | some (k, v), q => ∃ xs, QueueProofs.Holds q xs ∧
       xs.map (delivery bytes) = a.inbox (binding k) ∧
       v.used.val = UdpSpec.used a (binding k) ∧
       v.reports.val = UdpSpec.reports a (binding k) ∧ ∀ d ∈ xs, DeliveryOk bytes d
@@ -157,7 +163,8 @@ structure Rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.
     Prop where
   bound : BoundRel s.bindings a.bound
   nodup : a.bound.Nodup
-  rows : ∀ o ∈ s.bindings.rows.val, RowOk bytes a o
+  rows : ∀ (i : Nat) (o : Option (Binding × Counts)) (q : fictionet_core.queue.Queue (Delivery B) M),
+    s.bindings.rows.val[i]? = some o → s.inboxes.val[i]? = some q → RowOk bytes a o q
   unbound : ∀ b, b ∉ a.bound → a.inbox b = []
   capacity : a.socketCapacity = N.val
   buffer : a.receiveBuffer = s.config.receive_buffer.val
@@ -172,6 +179,16 @@ structure Rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.
   drops : ∀ r, (s.drops.val[slot r]!).val = a.drops r
   reportCapacity : a.reportCapacity = s.config.report_capacity.val
   reportsWithin : ∀ b ∈ a.bound, UdpSpec.reports a b ≤ a.reportCapacity
+
+theorem inboxes_length (s : Udp P B N M) :
+    s.inboxes.val.length = s.bindings.rows.val.length := by
+  rw [s.inboxes.property, TableProofs.rows_length]
+
+/-- Row `i` of a related state, with its queue. -/
+theorem Rel.row {bytes : B → List UdpSpec.Octet} {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) (i : Nat) (hi : i < s.bindings.rows.val.length) :
+    RowOk bytes a s.bindings.rows.val[i] (s.inboxes.val[i]'(by rw [inboxes_length]; exact hi)) :=
+  h.rows i _ _ (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem _)
 
 /-- Canonical binding enumeration preserves every part of the relation. -/
 theorem Rel.ordered (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
@@ -211,18 +228,18 @@ theorem Rel.unique (bytes : B → List UdpSpec.Octet) {s : Udp P B N M}
     by_cases hk : k ∈ a.bound
     · obtain ⟨raw, hr⟩ := ha.bound.2.2 k hk
       obtain ⟨i, hi, he⟩ := (ha.bound.1 raw).mpr (by rw [hr]; exact hk)
-      have hrowa := ha.rows _ (List.getElem_mem hi)
-      have hrowb := hb.rows _ (List.getElem_mem hi)
+      have hrowa := ha.row i hi
+      have hrowb := hb.row i hi
       cases row : s.bindings.rows.val[i] with
       | none => simp [row, TableProofs.keyOf] at he
       | some entry =>
-        rcases entry with ⟨key, q⟩
+        rcases entry with ⟨key, c⟩
         have key_eq : key = raw := by simpa [row, TableProofs.keyOf] using he
         have meaning : binding key = k := key_eq ▸ hr
         rw [row] at hrowa hrowb
         obtain ⟨xs, hxs, hxa, -, -, -⟩ := hrowa
         obtain ⟨ys, hys, hya, -, -, -⟩ := hrowb
-        have same := QueueProofs.holds_unique q.deliveries xs ys hxs hys
+        have same := QueueProofs.holds_unique _ xs ys hxs hys
         rw [← meaning, ← hxa, ← hya, same]
     · rw [ha.unbound k hk, hb.unbound k (fun hm => hk ((members k).mpr hm))]
   have capacity := ha.capacity.trans hb.capacity.symm
@@ -287,7 +304,7 @@ theorem index_spec (r : DropReason) :
 
 theorem drop_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (r : DropReason) :
-    ∃ d : Array U64 13#usize, Udp.drop ipI asRef s r = ok { s with drops := d } ∧
+    ∃ d : Array U64 14#usize, Udp.drop ipI asRef s r = ok { s with drops := d } ∧
       (d.val[slot (reason r)]!).val = ((s.drops.val[slot (reason r)]!).val + 1) % 2 ^ 64 ∧
       ∀ q, q ≠ slot (reason r) → d.val[q]! = s.drops.val[q]! := by
   obtain ⟨i, hi, hiv⟩ := index_spec r
@@ -407,10 +424,11 @@ theorem command_advise_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 /-! ## Counting a drop, and changing one row -/
 
 theorem RowOk.congr (bytes : B → List UdpSpec.Octet) {a a' : UdpSpec.State}
-    (hi : a'.inbox = a.inbox) (o : Option (Binding × Inbox B M)) (h : RowOk bytes a o) :
-    RowOk bytes a' o := by
+    (hi : a'.inbox = a.inbox) (o : Option (Binding × Counts))
+    (q : fictionet_core.queue.Queue (Delivery B) M) (h : RowOk bytes a o q) :
+    RowOk bytes a' o q := by
   cases o with
-  | none => trivial
+  | none => exact h
   | some kv =>
     obtain ⟨xs, hq, hm, hu, hrp, hd⟩ := h
     exact ⟨xs, hq, by rw [hi]; exact hm, by rw [hu]; simp [UdpSpec.used, hi],
@@ -425,7 +443,7 @@ theorem Rel.drop (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSp
   refine ⟨_, hd, ?_, rfl⟩
   obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hdr, hrc, hrw⟩ := h
   have hused : ∀ b, UdpSpec.used (UdpSpec.drop a (reason r)) b = UdpSpec.used a b := fun _ => rfl
-  refine ⟨hb, hn, fun o ho => RowOk.congr bytes rfl o (hr o ho), hu, hc, hbuf, hf,
+  refine ⟨hb, hn, fun i o q h1 h2 => RowOk.congr bytes rfl o q (hr i o q h1 h2), hu, hc, hbuf, hf,
     fun b hb' => by rw [hused]; exact hw b hb', hlo, hhi, hrep, hch, ha, hip, fun q => ?_,
     hrc, fun b hb' => hrw b hb'⟩
   simp only [UdpSpec.drop]
@@ -443,7 +461,7 @@ def setInbox (a : UdpSpec.State) (b : UdpSpec.Binding) (q : List UdpSpec.Deliver
     UdpSpec.State :=
   { a with inbox := fun x => if x = b then q else a.inbox x }
 
-theorem distinct_of_keys {t t' : List (Option (Binding × Inbox B M))}
+theorem distinct_of_keys {V : Type} {t t' : List (Option (Binding × V))}
     (hk : TableProofs.keys t' = TableProofs.keys t) (hd : TableProofs.Distinct t) :
     TableProofs.Distinct t' := by
   have hl : t'.length = t.length := by
@@ -458,34 +476,71 @@ theorem distinct_of_keys {t t' : List (Option (Binding × Inbox B M))}
   rw [he y hy] at hky
   exact hd x y _ _ k hkx hky
 
-/-- Changing the row of one endpoint `k` through `get_mut`, with the spec
-changing only `k`'s unread deliveries, keeps the relation. This is where
-the table's `get_mut_only_its_row` is used: every other endpoint's row
-and deliveries are untouched. -/
+/-- Writing back a row's counts through `get_mut` sets that row. -/
+theorem modify_put (rows : List (Option (Binding × Counts))) (i : Nat) (hi : i < rows.length)
+    (k : Binding) (c c' : Counts) (hrow : rows[i] = some (k, c)) :
+    rows.modify i (TableProofs.putValue (some c')) = rows.set i (some (k, c')) := by
+  apply List.ext_getElem
+  · simp
+  · intro j h1 h2
+    rw [List.getElem_modify, List.getElem_set]
+    split
+    · rename_i hij
+      subst hij
+      simp [hrow, TableProofs.putValue]
+    · rfl
+
+/-- A row that holds endpoint `k2`, other than `k`, is as related after the
+spec changes only `k`'s deliveries. -/
+theorem RowOk.other (bytes : B → List UdpSpec.Octet) {a : UdpSpec.State} (k : Binding)
+    (q : List UdpSpec.Delivery) (o : Option (Binding × Counts))
+    (x : fictionet_core.queue.Queue (Delivery B) M) (h : RowOk bytes a o x)
+    (hne : ∀ k2 v, o = some (k2, v) → binding k2 ≠ binding k) :
+    RowOk bytes (setInbox a (binding k) q) o x := by
+  cases o with
+  | none => exact h
+  | some e =>
+    rcases e with ⟨k2, v⟩
+    have hk := hne k2 v rfl
+    obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := h
+    have hin : (setInbox a (binding k) q).inbox (binding k2) = a.inbox (binding k2) := by
+      simp [setInbox, hk]
+    exact ⟨xs, hq, by rw [hin]; exact hm, by rw [huv]; simp [UdpSpec.used, hin],
+      by rw [hrp]; simp [UdpSpec.reports, hin], hd⟩
+
+/-- Changing row `i`, which holds endpoint `k`, to new counts and a new queue,
+with the spec changing only `k`'s unread deliveries, keeps the relation:
+every other row, its queue and its endpoint's deliveries are untouched. -/
 theorem Rel.set_row (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
-    (h : Rel bytes s a) (i : Usize) (k : Binding) (value : Option (Inbox B M))
-    (back : Option (Inbox B M) → fictionet_core.table.Table Binding (Inbox B M) N)
-    (hget : fictionet_core.table.Table.get_mut s.bindings i = ok (value, back))
-    (hi : i.val < s.bindings.rows.val.length)
-    (hk : TableProofs.keyOf s.bindings.rows.val[i.val] = some k)
-    (q : List UdpSpec.Delivery) (v' : Inbox B M)
-    (hrow : RowOk bytes (setInbox a (binding k) q) (some (k, v')))
+    (h : Rel bytes s a) (i : Usize) (hi : i.val < s.bindings.rows.val.length) (k : Binding)
+    (c : Counts) (hrow : s.bindings.rows.val[i.val] = some (k, c))
+    (q : List UdpSpec.Delivery) (c' : Counts) (box : fictionet_core.queue.Queue (Delivery B) M)
+    (t' : fictionet_core.table.Table Binding Counts N)
+    (ht' : t'.rows.val = s.bindings.rows.val.set i.val (some (k, c')))
+    (hok : RowOk bytes (setInbox a (binding k) q) (some (k, c')) box)
     (hwithin : UdpSpec.used (setInbox a (binding k) q) (binding k) ≤ a.receiveBuffer)
     (hreports : UdpSpec.reports (setInbox a (binding k) q) (binding k) ≤ a.reportCapacity) :
-    Rel bytes { s with bindings := back (some v') } (setInbox a (binding k) q) := by
-  obtain ⟨hother, hkeys, _⟩ := TableProofs.get_mut_only_its_row (M := Exact) s.bindings i
-    (some v') value back hget
-  obtain ⟨back', hget', hb'⟩ := TableProofs.get_mut_spec s.bindings i
-  rw [hget] at hget'
-  have hbb : back = back' := by simp at hget'; exact hget'.2
-  subst hbb
+    Rel bytes { s with bindings := t', inboxes := s.inboxes.set i box }
+      (setInbox a (binding k) q) := by
   obtain ⟨⟨hmem, hdist, himg⟩, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hdr,
     hrc, hrwi⟩ := h
-  have hkb : binding k ∈ a.bound := (hmem k).mp ⟨i.val, hi, hk⟩
-  have hl : (back (some v')).rows.val.length = s.bindings.rows.val.length := by
-    rw [hb']; simp
-  have hkey' : ∀ j (hj : j < (back (some v')).rows.val.length),
-      TableProofs.keyOf (back (some v')).rows.val[j] = TableProofs.keyOf (s.bindings.rows.val[j]'(hl ▸ hj)) := by
+  have hkb : binding k ∈ a.bound := (hmem k).mp ⟨i.val, hi, by rw [hrow]; rfl⟩
+  have hl : t'.rows.val.length = s.bindings.rows.val.length := by rw [ht']; simp
+  have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
+  have hkeys : TableProofs.keys t'.rows.val = TableProofs.keys s.bindings.rows.val := by
+    rw [ht']
+    apply List.ext_getElem
+    · simp [TableProofs.keys]
+    · intro j h1 h2
+      simp only [TableProofs.keys, List.getElem_map, List.getElem_set]
+      split
+      · rename_i hij
+        subst hij
+        rw [hrow]
+        rfl
+      · rfl
+  have hkey' : ∀ j (hj : j < t'.rows.val.length),
+      TableProofs.keyOf t'.rows.val[j] = TableProofs.keyOf (s.bindings.rows.val[j]'(hl ▸ hj)) := by
     intro j hj
     have := congrArg (fun l => l[j]?) hkeys
     simpa [TableProofs.keys, List.getElem?_map, List.getElem?_eq_getElem hj,
@@ -497,40 +552,30 @@ theorem Rel.set_row (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : Ud
   have hcount : ∀ b, b ≠ binding k →
       UdpSpec.reports (setInbox a (binding k) q) b = UdpSpec.reports a b := by
     intro b hb; simp [UdpSpec.reports, hothers b hb]
-  refine ⟨⟨fun b => ?_, distinct_of_keys hkeys hdist, himg⟩, hn, fun o ho => ?_, fun b hb => ?_, hc,
-    hbuf, hf, fun b hb => ?_, hlo, hhi, hrep, hch, ha, hip, hdr, hrc, fun b hb => ?_⟩
+  refine ⟨⟨fun b => ?_, distinct_of_keys hkeys hdist, himg⟩, hn, fun j o x hj1 hj2 => ?_,
+    fun b hb => ?_, hc, hbuf, hf, fun b hb => ?_, hlo, hhi, hrep, hch, ha, hip, hdr, hrc,
+    fun b hb => ?_⟩
   · change _ ↔ binding b ∈ a.bound
     rw [← hmem b]
     constructor
     · rintro ⟨j, hj, hkj⟩; exact ⟨j, hl ▸ hj, by rw [← hkey' j hj]; exact hkj⟩
     · rintro ⟨j, hj, hkj⟩; exact ⟨j, hl.symm ▸ hj, by rw [hkey' j _]; exact hkj⟩
-  · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
+  · have hj2' : (s.inboxes.val.set i.val box)[j]? = some x := by
+      simpa [Array.set_val_eq] using hj2
+    rw [ht'] at hj1
     by_cases hji : j = i.val
     · subst hji
-      have : (back (some v')).rows.val[i.val] = some (k, v') := by
-        simp only [hb', List.getElem_modify, ↓reduceIte]
-        cases hrw : s.bindings.rows.val[i.val] with
-        | none => rw [hrw] at hk; cases hk
-        | some e => rw [hrw] at hk; simp only [TableProofs.keyOf, Option.some.injEq] at hk
-                    subst hk; rfl
-      rw [this]; exact hrow
-    · have hsame : (back (some v')).rows.val[j] = s.bindings.rows.val[j]'(hl ▸ hj) := by
-        have := hother j hji
-        rw [List.getElem?_eq_getElem hj, List.getElem?_eq_getElem (hl ▸ hj)] at this
-        exact Option.some.inj this
-      rw [hsame]
-      have hro := hr _ (List.getElem_mem (hl ▸ hj))
-      cases hrw : s.bindings.rows.val[j]'(hl ▸ hj) with
-      | none => trivial
-      | some e =>
-        rw [hrw] at hro
-        obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := hro
-        have hne : binding e.1 ≠ binding k := by
-          intro he
-          have := hdist j i.val (hl ▸ hj) hi k (by rw [hrw, ← binding_inj he]; rfl) hk
-          exact hji this
-        exact ⟨xs, hq, by rw [hothers _ hne]; exact hm, by rw [hused _ hne]; exact huv,
-          by rw [hcount _ hne]; exact hrp, hd⟩
+      rw [List.getElem?_set_self hi] at hj1
+      rw [List.getElem?_set_self hii] at hj2'
+      cases hj1
+      cases hj2'
+      exact hok
+    · rw [List.getElem?_set_ne (Ne.symm hji)] at hj1
+      rw [List.getElem?_set_ne (Ne.symm hji)] at hj2'
+      refine RowOk.other bytes k q o x (hr j o x hj1 hj2') (fun k2 v ho he => ?_)
+      subst ho
+      obtain ⟨hjl, hjv⟩ := List.getElem?_eq_some_iff.mp hj1
+      exact hji (hdist j i.val hjl hi k (by rw [hjv, ← binding_inj he]; rfl) (by rw [hrow]; rfl))
   · have hne : b ≠ binding k := fun e => hb (e ▸ hkb)
     rw [hothers b hne]; exact hu b hb
   · by_cases hbk : b = binding k
@@ -605,30 +650,40 @@ theorem read_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     exact h
   | some i =>
     obtain ⟨hi, hk⟩ := hs i rfl
-    obtain ⟨back, hget, hb'⟩ := TableProofs.get_mut_spec s.bindings i
+    have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
+    have hrowok := h.row i.val hi
     cases hrow : s.bindings.rows.val[i.val] with
     | none => rw [hrow] at hk; cases hk
     | some e =>
       rcases e with ⟨k, v⟩
-      rw [hrow] at hk
+      rw [hrow] at hk hrowok
       simp only [TableProofs.keyOf, Option.some.injEq] at hk
       subst hk
+      obtain ⟨⟨sel, ibk⟩, hacc, hsel, hibk⟩ :=
+        TableProofs.ok_of_spec (Array.index_mut_usize_spec s.inboxes i hii)
+      subst hsel
+      subst hibk
+      obtain ⟨gback, hget, hgb⟩ := TableProofs.get_mut_spec s.bindings i
       have hval : (s.bindings.rows.val[i.val]?).bind TableProofs.valueOf = some v := by
         rw [List.getElem?_eq_getElem hi, hrow]; rfl
       rw [hval] at hget
-      obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := h.rows _ (hrow ▸ List.getElem_mem hi)
-      obtain ⟨q, hpop, hq'⟩ := QueueProofs.pop_spec v.deliveries xs hq
+      obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := hrowok
+      obtain ⟨q, hpop, hq'⟩ := QueueProofs.pop_spec _ xs hq
+      have hkb : binding k ∈ a.bound := (h.bound.1 k).mp ⟨i.val, hi, by rw [hrow]; rfl⟩
+      have hsame : s.bindings.rows.val = s.bindings.rows.val.set i.val (some (k, v)) := by
+        rw [← hrow]; exact (List.set_getElem_self hi).symm
       cases xs with
       | nil =>
         have he : a.inbox (binding k) = [] := by rw [← hm]; rfl
-        refine ⟨none, { s with bindings := back (some { v with deliveries := q }) },
-          by simp [hget, hpop], by simp [UdpSpec.userOutput, he], ?_, rfl⟩
+        refine ⟨none, { s with inboxes := s.inboxes.set i q },
+          by simp [hacc, hpop], by simp [UdpSpec.userOutput, he], ?_, rfl⟩
         simp only [UdpSpec.userOutput, he]
-        have := h.set_row bytes i k _ back hget hi (by rw [hrow]; rfl) [] { v with deliveries := q }
+        have := h.set_row bytes i hi k v hrow [] v q s.bindings hsame
           ⟨[], hq', by simp [setInbox], by rw [huv, used_eq, used_eq]; simp [setInbox, he],
             by rw [hrp, reports_eq, reports_eq]; simp [setInbox, he], by simp⟩
           (by rw [used_eq]; simp [setInbox]) (by rw [reports_eq]; simp [setInbox])
-        rwa [← he, setInbox_self] at this
+        rw [← he, setInbox_self] at this
+        exact this
       | cons d rest =>
         have he : a.inbox (binding k) = delivery bytes d :: rest.map (delivery bytes) := by
           rw [← hm]; rfl
@@ -646,16 +701,16 @@ theorem read_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             UdpSpec.reports (setInbox a (binding k) (rest.map (delivery bytes))) (binding k)
               = ((rest.map (delivery bytes)).map specCount).sum := by
           rw [reports_eq]; simp [setInbox]
-        have hkb : binding k ∈ a.bound := (h.bound.1 k).mp ⟨i.val, hi, by rw [hrow]; rfl⟩
-        have finish : ∀ v' : Inbox B M, v'.deliveries = q →
+        have finish : ∀ v' : Counts,
             v'.used.val = v.used.val - specCost (delivery bytes d) →
             v'.reports.val = v.reports.val - specCount (delivery bytes d) →
-            Rel bytes { s with bindings := back (some v') }
+            Rel bytes { s with bindings := gback (some v'), inboxes := s.inboxes.set i q }
               (UdpSpec.userOutput a (binding k)).2 := by
-          intro v' hvq huv' hrp'
+          intro v' huv' hrp'
           simp only [UdpSpec.userOutput, he]
-          exact h.set_row bytes i k _ back hget hi (by rw [hrow]; rfl) _ v'
-            ⟨rest, hvq ▸ hq', by simp [setInbox], by rw [hused', huv']; omega,
+          exact h.set_row bytes i hi k v hrow _ v' q (gback (some v'))
+            (by rw [hgb, modify_put _ _ hi k v v' hrow])
+            ⟨rest, hq', by simp [setInbox], by rw [hused', huv']; omega,
               by rw [hreports', hrp']; omega,
               fun x hx => hd x (List.mem_cons_of_mem _ hx)⟩
             (by rw [hused']; have := h.within _ hkb
@@ -667,29 +722,58 @@ theorem read_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         cases d with
         | Datagram rr =>
           obtain ⟨h1, h2, h3⟩ := hdd
-          have hc : specCost (delivery bytes (.Datagram rr)) = rr.data.«end».val := cost_delivery bytes (.Datagram rr) ⟨h1, h2, h3⟩
+          have hc : specCost (delivery bytes (.Datagram rr)) = rr.data.«end».val :=
+            cost_delivery bytes (.Datagram rr) ⟨h1, h2, h3⟩
           obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Usize.sub_spec (x := rr.data.«end»)
             (y := rr.data.start) (by omega))
           obtain ⟨y, hy, hyv⟩ := Library.ok_of_spec (Usize.add_spec (x := x)
-            (y := fictionet_proto_udp.udp.HEADER_LEN) (by rw [header_len_val]; scalar_tac))
+            (y := fictionet_proto_udp.udp.HEADER_LEN) (by
+              clear * - hxv h1 h2
+              rw [header_len_val]; scalar_tac))
           have hyv' : y.val = rr.data.«end».val := by rw [hyv, hxv.1, header_len_val]; omega
           obtain ⟨u, hu, huv'⟩ := Library.ok_of_spec (Usize.sub_spec (x := v.used) (y := y)
             (by rw [hyv', husum, hc]; omega))
-          exact ⟨some (.Datagram rr), _, by simp [hget, hpop, hx, hy, hu], hout,
-            finish { v with deliveries := q, used := u } rfl (by rw [huv'.1, hyv', hc])
+          exact ⟨some (.Datagram rr), _, by simp [hacc, hpop, hget, hx, hy, hu], hout,
+            finish { v with used := u } (by rw [huv'.1, hyv', hc])
               (by simp [delivery, specCount]), rfl⟩
         | IcmpError ee =>
           have hc : specCount (delivery bytes (.IcmpError ee)) = 1 := rfl
           obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (Usize.sub_spec (x := v.reports)
             (y := 1#usize) (by simp; rw [hrsum, hc]; omega))
-          exact ⟨some (.IcmpError ee), _, by simp [hget, hpop, hr], hout,
-            finish { v with deliveries := q, reports := r } rfl (by simp [delivery, specCost])
+          exact ⟨some (.IcmpError ee), _, by simp [hacc, hpop, hget, hr], hout,
+            finish { v with reports := r } (by simp [delivery, specCost])
               (by rw [hrv.1, hc]; simp), rfl⟩
 
 /-! ## unbind -/
 
-/-- Unbinding, as the spec's `unbind`: the endpoint's row is emptied and
-what it held is discarded; an endpoint that is not bound changes nothing. -/
+/-- Emptying a queue in place: the loop pops until the queue is empty. -/
+theorem clear_loop_spec {T : Type} {L : Usize} :
+    ∀ (xs : List T) (q : fictionet_core.queue.Queue T L), QueueProofs.Holds q xs →
+      ∃ q', clear_loop q = ok q' ∧ QueueProofs.Holds q' [] := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro q hq
+    rw [clear_loop]
+    simp only [QueueProofs.is_empty_spec q [] hq, decide_true, bind_ok, ↓reduceIte]
+    exact ⟨q, rfl, hq⟩
+  | cons x rest ih =>
+    intro q hq
+    obtain ⟨q1, hpop, hq1⟩ := QueueProofs.pop_spec q (x :: rest) hq
+    obtain ⟨q', hloop, hq'⟩ := ih q1 hq1
+    rw [clear_loop]
+    simp only [QueueProofs.is_empty_spec q (x :: rest) hq, reduceCtorEq, decide_false, bind_ok,
+      Bool.false_eq_true, ↓reduceIte, hpop]
+    exact ⟨q', hloop, hq'⟩
+
+/-- `clear` empties a queue where it is. -/
+theorem clear_spec {T : Type} {L : Usize} (xs : List T) (q : fictionet_core.queue.Queue T L)
+    (hq : QueueProofs.Holds q xs) : ∃ q', clear q = ok q' ∧ QueueProofs.Holds q' [] :=
+  clear_loop_spec xs q hq
+
+/-- Unbinding, as the spec's `unbind`: the endpoint's row is made vacant and
+its queue emptied in place, discarding what it held; an endpoint that is not
+bound changes nothing. -/
 theorem unbind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) (a : UdpSpec.State)
     (h : Rel bytes s a) (b : Binding) :
@@ -698,6 +782,7 @@ theorem unbind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   obtain ⟨r, hr, hs, hn⟩ := find_exact s.bindings b
   unfold Udp.unbind
   simp only [hr, bind_ok]
+  have hrowok := h.row
   obtain ⟨⟨hmem, hdist, himg⟩, hnd, hrows, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hdr,
     hrc, hrwi⟩ := h
   cases r with
@@ -722,8 +807,23 @@ theorem unbind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       hrc, hrwi⟩
   | some i =>
     obtain ⟨hi, hk⟩ := hs i rfl
+    have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
     obtain ⟨t', hrem, ht'⟩ := TableProofs.remove_spec s.bindings i
-    refine ⟨{ s with bindings := t' }, by simp [hrem], ?_, rfl⟩
+    obtain ⟨⟨sel, ibk⟩, hacc, hsel, hibk⟩ :=
+      TableProofs.ok_of_spec (Array.index_mut_usize_spec s.inboxes i hii)
+    subst hsel
+    subst hibk
+    have hold := hrowok i.val hi
+    obtain ⟨xs, hxs⟩ : ∃ xs, QueueProofs.Holds (s.inboxes.val[i.val]'hii) xs := by
+      cases hrow : s.bindings.rows.val[i.val] with
+      | none => rw [hrow] at hk; cases hk
+      | some e =>
+        rw [hrow] at hold
+        obtain ⟨xs, hq, -⟩ := hold
+        exact ⟨xs, hq⟩
+    obtain ⟨q', hclear, hq'⟩ := clear_spec xs _ hxs
+    refine ⟨{ s with bindings := t', inboxes := s.inboxes.set i q' },
+      by simp [hrem, hacc, hclear], ?_, rfl⟩
     have hkb : binding b ∈ a.bound := (hmem b).mp ⟨i.val, hi, hk⟩
     have hl : t'.rows.val.length = s.bindings.rows.val.length := by rw [ht']; simp
     have hrow' : ∀ j (hj : j < t'.rows.val.length), t'.rows.val[j] =
@@ -739,8 +839,8 @@ theorem unbind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       intro x hx; simp [UdpSpec.reports, hothers x hx]
     have hbound : (UdpSpec.unbind a (binding b)).bound = a.bound.filter (fun x => x != binding b) :=
       rfl
-    refine ⟨⟨fun x => ?_, ?_, fun x hx => himg x (List.mem_of_mem_filter hx)⟩, ?_, fun o ho => ?_,
-      fun x hx => ?_, hc, hbuf, hf,
+    refine ⟨⟨fun x => ?_, ?_, fun x hx => himg x (List.mem_of_mem_filter hx)⟩, ?_,
+      fun j o x hj1 hj2 => ?_, fun x hx => ?_, hc, hbuf, hf,
       fun x hx => ?_, hlo, hhi, hrep, hch, ha, hip, hdr, hrc, fun x hx => ?_⟩
     · rw [hbound, List.mem_filter, ← hmem x]
       simp only [bne_iff_ne, ne_eq]
@@ -763,22 +863,30 @@ theorem unbind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         · exact hkj
     · rw [ht']; exact TableProofs.distinct_remove _ hdist _
     · exact hnd.filter _
-    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
-      rw [hrow' j hj]
-      split
-      · trivial
-      · rename_i hij
-        have hro := hrows _ (List.getElem_mem (hl ▸ hj))
-        cases hrw : s.bindings.rows.val[j]'(hl ▸ hj) with
-        | none => trivial
+    · have hj2' : (s.inboxes.val.set i.val q')[j]? = some x := by
+        simpa [Array.set_val_eq] using hj2
+      rw [ht'] at hj1
+      by_cases hji : j = i.val
+      · subst hji
+        rw [List.getElem?_set_self hi] at hj1
+        rw [List.getElem?_set_self hii] at hj2'
+        cases hj1
+        cases hj2'
+        exact hq'
+      · rw [List.getElem?_set_ne (Ne.symm hji)] at hj1
+        rw [List.getElem?_set_ne (Ne.symm hji)] at hj2'
+        have hro := hrows j o x hj1 hj2'
+        cases o with
+        | none => exact hro
         | some e =>
-          rw [hrw] at hro
-          obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := hro
-          have hne : binding e.1 ≠ binding b := by
+          rcases e with ⟨k2, v⟩
+          obtain ⟨hjl, hjv⟩ := List.getElem?_eq_some_iff.mp hj1
+          obtain ⟨xs2, hq, hm, huv, hrp, hd⟩ := hro
+          have hne : binding k2 ≠ binding b := by
             intro he
-            have := hdist j i.val (hl ▸ hj) hi b (by rw [hrw, ← binding_inj he]; rfl) hk
-            exact hij this.symm
-          exact ⟨xs, hq, by rw [hothers _ hne]; exact hm, by rw [hused _ hne]; exact huv,
+            have := hdist j i.val hjl hi b (by rw [hjv, ← binding_inj he]; rfl) hk
+            exact hji this
+          exact ⟨xs2, hq, by rw [hothers _ hne]; exact hm, by rw [hused _ hne]; exact huv,
             by rw [hcount _ hne]; exact hrp, hd⟩
     · by_cases hxb : x = binding b
       · subst hxb; simp [UdpSpec.unbind]
@@ -827,28 +935,6 @@ theorem enqueue_eq (a : UdpSpec.State) (b : UdpSpec.Binding) (d : UdpSpec.Delive
   congr 1
   funext x
   split <;> simp_all
-
-theorem get_mut_same (s : Udp P B N M) (i : Usize) (k : Binding) (v : Inbox B M)
-    (hi : i.val < s.bindings.rows.val.length) (hrow : s.bindings.rows.val[i.val] = some (k, v))
-    (back : Option (Inbox B M) → fictionet_core.table.Table Binding (Inbox B M) N)
-    (hb' : ∀ x, (back x).rows.val = s.bindings.rows.val.modify i.val (TableProofs.putValue x)) :
-    back (some v) = s.bindings := by
-  have hrows : (back (some v)).rows.val = s.bindings.rows.val := by
-    rw [hb']
-    apply List.ext_getElem
-    · simp
-    · intro j h1 h2
-      rw [List.getElem_modify]
-      split
-      · rename_i hij; subst hij; rw [hrow]; rfl
-      · rfl
-  cases hb : back (some v) with
-  | mk rows =>
-    cases ht : s.bindings with
-    | mk rows' =>
-      rw [hb] at hrows; rw [ht] at hrows
-      simp only [fictionet_core.table.Table.mk.injEq]
-      rw [Array.eq_iff]; exact hrows
 
 /-- RFC 6633 5: the engine's Source Quench test is the spec's. -/
 theorem is_source_quench_spec (bytes : B → List UdpSpec.Octet) (e : IcmpError B) :
@@ -939,11 +1025,20 @@ theorem receive_icmp_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           simp [rowBinding, List.getElem?_eq_getElem hi, hrow, TableProofs.keyOf]
         rw [hrb']
         simp only
-        obtain ⟨back, hget, hb'⟩ := TableProofs.get_mut_spec s.bindings i
+        have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
+        have hgetv : fictionet_core.table.Table.get s.bindings i = ok (some v) := by
+          rw [TableProofs.get_spec, List.getElem?_eq_getElem hi, hrow]; rfl
+        obtain ⟨gback, hget, hgb⟩ := TableProofs.get_mut_spec s.bindings i
         have hval : (s.bindings.rows.val[i.val]?).bind TableProofs.valueOf = some v := by
           rw [List.getElem?_eq_getElem hi, hrow]; rfl
         rw [hval] at hget
-        obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := h.rows _ (hrow ▸ List.getElem_mem hi)
+        obtain ⟨⟨sel, ibk⟩, hacc, hsel, hibk⟩ :=
+          TableProofs.ok_of_spec (Array.index_mut_usize_spec s.inboxes i hii)
+        subst hsel
+        subst hibk
+        have hrowok := h.row i.val hi
+        rw [hrow] at hrowok
+        obtain ⟨xs, hq, hm, huv, hrp, hd⟩ := hrowok
         have hkb : binding k' ∈ a.bound := (h.bound.1 k').mp ⟨i.val, hi, by rw [hrow]; rfl⟩
         have hwithin := h.within _ hkb
         have hrwithin := h.reportsWithin _ hkb
@@ -952,11 +1047,8 @@ theorem receive_icmp_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         · have hge : ¬ v.reports.val < s.config.report_capacity.val := by
             rw [hrp, ← hcap]; omega
           simp only [hfull, ↓reduceIte]
-          have hsame := get_mut_same s i k' v hi hrow back hb'
           obtain ⟨s', hd', hrel, hsip⟩ := h.drop bytes ipI asRef .Full
-          refine ⟨s', ?_, hrel, hsip⟩
-          have : ({ s with bindings := back (some v) } : Udp P B N M) = s := by rw [hsame]
-          simp [hget, hge, this, hd']
+          exact ⟨s', by simp [hgetv, hge, hd'], hrel, hsip⟩
         · have hlt : v.reports.val < s.config.report_capacity.val := by
             rw [hrp, ← hcap]; omega
           simp only [hfull, ↓reduceIte]
@@ -966,7 +1058,7 @@ theorem receive_icmp_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             have := h.fits
             omega
           let rep : IcmpReport B := { error := e, local_port := lp, remote_port := rp }
-          obtain ⟨res, q, hpush, hcase⟩ := QueueProofs.push_spec v.deliveries xs hq (.IcmpError rep)
+          obtain ⟨res, q, hpush, hcase⟩ := QueueProofs.push_spec _ xs hq (.IcmpError rep)
           rcases hcase with ⟨_, hok, hq'⟩ | ⟨hbad, _, _⟩
           swap
           · omega
@@ -975,11 +1067,14 @@ theorem receive_icmp_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             (y := 1#usize) (by have := s.config.report_capacity.hmax; scalar_tac))
           have hdel : delivery bytes (.IcmpError rep) = .icmpError { error := icmpError bytes e, localPort := lp.val, remotePort := UdpSpec.word (octet x2) (octet x3) } := by
             simp [delivery, rep, hrpv]
-          refine ⟨{ s with bindings := back (some { v with deliveries := q, reports := u }) },
+          let s' : Udp P B N M :=
+            { s with bindings := gback (some { v with reports := u }), inboxes := s.inboxes.set i q }
+          refine ⟨s',
             by
               have hpush' := hpush
               simp only [rep] at hpush'
-              simp [hget, hlt, hpush', hu], ?_, rfl⟩
+              have hlt' : ¬ s.config.report_capacity.val ≤ v.reports.val := by omega
+              simp [hgetv, hlt', hacc, hpush', hget, hu, s'], ?_, rfl⟩
           rw [enqueue_eq]
           have hused' : ∀ d, specCost d = 0 →
               UdpSpec.used (setInbox a (binding k') (a.inbox (binding k') ++ [d])) (binding k') =
@@ -991,7 +1086,8 @@ theorem receive_icmp_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
                 UdpSpec.reports a (binding k') + 1 := by
             intro d hd1
             rw [reports_eq, reports_eq]; simp [setInbox, hd1]
-          exact h.set_row bytes i k' _ back hget hi (by rw [hrow]; rfl) _ _
+          exact h.set_row bytes i hi k' v hrow _ { v with reports := u } q _
+            (by rw [hgb, modify_put _ _ hi k' v _ hrow])
             ⟨xs ++ [.IcmpError rep], hq', by simp [setInbox, hm, hdel],
               by rw [hused' _ rfl]; exact huv,
               by rw [hreports' _ rfl]; show u.val = _; rw [huv', hrp]; simp,
@@ -1055,7 +1151,7 @@ theorem ephemeral_loop_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8
       ∃ r, Udp.ephemeral_loop ipI asRef s.ip s.config.receive_buffer s.config.report_capacity
           s.config.ephemeral_low
           s.config.ephemeral_high s.config.report_unreachable s.config.require_checksum
-          s.bindings s.answer s.pending s.report s.report_turn s.drops address p = ok r ∧
+          s.bindings s.inboxes s.answer s.pending s.report s.report_turn s.drops address p = ok r ∧
         (∀ q, r = some q → p.val ≤ q.val ∧ q.val ≤ s.config.ephemeral_high.val ∧
           UdpSpec.conflicts a (binding ⟨address, q⟩) = false) ∧
         (r = none → ∀ q : U16, p.val ≤ q.val → q.val ≤ s.config.ephemeral_high.val →
@@ -1104,14 +1200,14 @@ theorem ephemeral_loop_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8
 
 /-! ### How many endpoints are bound -/
 
-theorem distinct_tail {o : Option (Binding × Inbox B M)} {l : List (Option (Binding × Inbox B M))}
+theorem distinct_tail {o : Option (Binding × Counts)} {l : List (Option (Binding × Counts))}
     (h : TableProofs.Distinct (o :: l)) : TableProofs.Distinct l := by
   intro i j hi hj k hki hkj
   have := h (i + 1) (j + 1) (by simp; omega) (by simp; omega) k (by simpa using hki)
     (by simpa using hkj)
   omega
 
-theorem distinct_head {o : Option (Binding × Inbox B M)} {l : List (Option (Binding × Inbox B M))}
+theorem distinct_head {o : Option (Binding × Counts)} {l : List (Option (Binding × Counts))}
     (h : TableProofs.Distinct (o :: l)) (k : Binding) (hk : TableProofs.keyOf o = some k) :
     k ∉ l.filterMap TableProofs.keyOf := by
   intro hm
@@ -1120,7 +1216,7 @@ theorem distinct_head {o : Option (Binding × Inbox B M)} {l : List (Option (Bin
   have := h 0 (j + 1) (by simp) (by simp; omega) k (by simpa using hk) (by simpa using hxk)
   omega
 
-theorem keys_nodup (l : List (Option (Binding × Inbox B M))) (h : TableProofs.Distinct l) :
+theorem keys_nodup (l : List (Option (Binding × Counts))) (h : TableProofs.Distinct l) :
     (l.filterMap TableProofs.keyOf).Nodup := by
   induction l with
   | nil => simp
@@ -1132,7 +1228,7 @@ theorem keys_nodup (l : List (Option (Binding × Inbox B M))) (h : TableProofs.D
       simp only [List.filterMap_cons, ho]
       exact List.nodup_cons.mpr ⟨distinct_head h k ho, ht⟩
 
-theorem bound_perm (t : fictionet_core.table.Table Binding (Inbox B M) N)
+theorem bound_perm (t : fictionet_core.table.Table Binding Counts N)
     (bound : List UdpSpec.Binding) (hb : BoundRel t bound) (hn : bound.Nodup) :
     bound.Perm ((t.rows.val.filterMap TableProofs.keyOf).map binding) := by
   rw [List.perm_ext_iff_of_nodup hn ((keys_nodup _ hb.2.1).map (fun _ _ e => binding_inj e))]
@@ -1148,7 +1244,7 @@ theorem bound_perm (t : fictionet_core.table.Table Binding (Inbox B M) N)
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ho
     exact (hb.1 k).mp ⟨i, hi, hok⟩
 
-theorem filterMap_full (l : List (Option (Binding × Inbox B M))) :
+theorem filterMap_full (l : List (Option (Binding × Counts))) :
     l.findIdx? Option.isNone = none ↔ (l.filterMap TableProofs.keyOf).length = l.length := by
   induction l with
   | nil => simp
@@ -1252,14 +1348,14 @@ theorem not_bound_of_free (a : UdpSpec.State) (b : UdpSpec.Binding)
   have : UdpSpec.conflicts a b = true := List.any_eq_true.mpr ⟨b, hm, overlap_self b⟩
   rw [hc] at this; cases this
 
-/-- Putting a free endpoint `b` with an empty queue in a vacant row is the
-spec's admission of `b`: it joins the bound endpoints with nothing waiting. -/
+/-- Putting a free endpoint `b` with zero counts in a vacant row, whose queue
+is already empty, is the spec's admission of `b`: it joins the bound
+endpoints with nothing waiting. No queue moves. -/
 theorem Rel.insert (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
     (h : Rel bytes s a) (b : Binding) (hfree : UdpSpec.conflicts a (binding b) = false)
-    (q : fictionet_core.queue.Queue (Delivery B) M) (hq : QueueProofs.Holds q [])
     (j : Nat) (hj : s.bindings.rows.val.findIdx? Option.isNone = some j)
-    (t : fictionet_core.table.Table Binding (Inbox B M) N)
-    (ht : t.rows.val = s.bindings.rows.val.set j (some (b, { deliveries := q, used := 0#usize, reports := 0#usize })))
+    (t : fictionet_core.table.Table Binding Counts N)
+    (ht : t.rows.val = s.bindings.rows.val.set j (some (b, { used := 0#usize, reports := 0#usize })))
     (x : Answer) :
     Rel bytes { s with bindings := t, answer := some x }
       { a with bound := binding b :: a.bound, answer := some (answerOf x) } := by
@@ -1270,15 +1366,16 @@ theorem Rel.insert (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : Udp
   have hjn : s.bindings.rows.val[j] = none := by simpa using hjv
   have hl : t.rows.val.length = s.bindings.rows.val.length := by rw [ht]; simp
   have hrow : ∀ i (hi : i < t.rows.val.length), t.rows.val[i] =
-      if j = i then some (b, { deliveries := q, used := 0#usize, reports := 0#usize }) else s.bindings.rows.val[i]'(hl ▸ hi) := by
+      if j = i then some (b, { used := 0#usize, reports := 0#usize }) else s.bindings.rows.val[i]'(hl ▸ hi) := by
     intro i hi; simp only [ht, List.getElem_set]
   have hnokey : ∀ i (hi : i < s.bindings.rows.val.length), TableProofs.keyOf s.bindings.rows.val[i] ≠ some b :=
     fun i hi hk => hnb ((hmem b).mp ⟨i, hi, hk⟩)
   have hused : ∀ y, UdpSpec.used { a with bound := binding b :: a.bound, answer := some (answerOf x) } y =
       UdpSpec.used a y := fun _ => rfl
   have hinb : a.inbox (binding b) = [] := hu _ hnb
-  refine ⟨⟨fun k => ?_, ?_, ?_⟩, List.nodup_cons.mpr ⟨hnb, hn⟩, fun o ho => ?_, fun y hy => ?_,
-    hc, hbuf, hf, fun y hy => ?_, hlo, hhi, hrep, hch, rfl, hip, hdr, hrc, fun y hy => ?_⟩
+  refine ⟨⟨fun k => ?_, ?_, ?_⟩, List.nodup_cons.mpr ⟨hnb, hn⟩, fun i o qq h1 h2 => ?_,
+    fun y hy => ?_, hc, hbuf, hf, fun y hy => ?_, hlo, hhi, hrep, hch, rfl, hip, hdr, hrc,
+    fun y hy => ?_⟩
   · show _ ↔ binding k ∈ binding b :: a.bound
     rw [List.mem_cons, ← hmem k]
     constructor
@@ -1313,12 +1410,17 @@ theorem Rel.insert (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : Udp
     rcases List.mem_cons.mp hy with rfl | hy
     · exact ⟨b, rfl⟩
     · exact himg y hy
-  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ho
-    rw [hrow i hi]
-    split
-    · exact ⟨[], hq, by simp [hinb], by simp [UdpSpec.used, hinb], by simp [UdpSpec.reports, hinb],
+  · rw [ht] at h1
+    by_cases hji : i = j
+    · subst hji
+      rw [List.getElem?_set_self hjl] at h1
+      cases h1
+      have hq : QueueProofs.Holds qq [] :=
+        hr i none qq (by rw [List.getElem?_eq_getElem hjl, hjn]) h2
+      exact ⟨[], hq, by simp [hinb], by simp [UdpSpec.used, hinb], by simp [UdpSpec.reports, hinb],
         by simp⟩
-    · exact RowOk.congr bytes rfl _ (hr _ (List.getElem_mem _))
+    · rw [List.getElem?_set_ne (Ne.symm hji)] at h1
+      exact RowOk.congr bytes rfl o qq (hr i o qq h1 h2)
   · exact hu y (fun hm => hy (List.mem_cons_of_mem _ hm))
   · rw [hused]
     rcases List.mem_cons.mp hy with rfl | hy
@@ -1339,7 +1441,6 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       UdpSpec.BindResult a (address.map addr) (port p) result ∧
       Rel bytes s' (UdpSpec.bind a (address.map addr) (port p) result) ∧ s'.ip = s.ip := by
   obtain ⟨r, hr, hA, hB, hC⟩ := bind_result_spec bytes ipI asRef s a h hip address p
-  obtain ⟨q, hqn, hq⟩ := QueueProofs.new_spec (Delivery B) M
   have hfull := full_iff bytes s a h
   have hpz : (port p).val = p.val := rfl
   -- The answer alone changes, with an error the spec allows.
@@ -1361,8 +1462,8 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     by_cases hp0 : p.val = 0
     · rcases hC hfo hp0 with ⟨q', rfl, heph, hfree⟩ | ⟨rfl, hall⟩
       · obtain ⟨res, t, hins, hcase⟩ := TableProofs.insert_spec s.bindings ⟨address, q'⟩
-          { deliveries := q, used := 0#usize, reports := 0#usize }
-        simp only [hqn, bind_ok, hins]
+          { used := 0#usize, reports := 0#usize }
+        simp only [bind_ok, hins]
         cases hv : s.bindings.rows.val.findIdx? Option.isNone with
         | none =>
           rw [hv] at hcase
@@ -1383,7 +1484,7 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
             exact Or.inl ⟨port q', heph, hfree, by simp [hf']; rfl⟩
           · simpa [UdpSpec.bind, answerOf] using
-              (h.insert bytes ⟨address, q'⟩ hfree q hq jj hv t ht
+              (h.insert bytes ⟨address, q'⟩ hfree jj hv t ht
                 (.Bound address p (.Ok ⟨address, q'⟩))).ordered bytes
       · apply err
         unfold UdpSpec.BindResult
@@ -1403,8 +1504,8 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       | false =>
         rw [hcf] at hB'; simp only [Bool.false_eq_true, ↓reduceIte] at hB'; rw [hB']
         obtain ⟨res, t, hins, hcase⟩ := TableProofs.insert_spec s.bindings ⟨address, p⟩
-          { deliveries := q, used := 0#usize, reports := 0#usize }
-        simp only [hqn, bind_ok, hins]
+          { used := 0#usize, reports := 0#usize }
+        simp only [bind_ok, hins]
         cases hv : s.bindings.rows.val.findIdx? Option.isNone with
         | none =>
           rw [hv] at hcase
@@ -1425,7 +1526,7 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             ?_, rfl⟩
           swap
           · simpa [UdpSpec.bind, answerOf] using
-              (h.insert bytes ⟨address, p⟩ hcf q hq jj hv t ht
+              (h.insert bytes ⟨address, p⟩ hcf jj hv t ht
                 (.Bound address p (.Ok ⟨address, p⟩))).ordered bytes
           unfold UdpSpec.BindResult
           simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_false_eq_true]
@@ -1643,6 +1744,77 @@ theorem send_result_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           refine ⟨.Err .TooLong, ?_, by simp [sendRes, hfv, sendError]⟩
           simp [hc', core.result.Result.Insts.CoreOpsTry.branch, hft, hfv]
 
+/-! ## A new host view -/
+
+/-- The relation does not mention the host's view: a state related to `a` is
+related to `a` with any other addresses and IP services. -/
+theorem Rel.view (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) (p : P) (v : UdpSpec.HostView) :
+    Rel bytes { s with ip := p } { a with addresses := v.addresses, ip := v.services } :=
+  ⟨h.bound, h.nodup, h.rows, h.unbound, h.capacity, h.buffer, h.fits, h.within, h.low, h.high,
+    h.report, h.checksum, h.answer, h.ip, h.drops, h.reportCapacity, h.reportsWithin⟩
+
+/-- A new host view, as the spec's `setHost` (RFC 2131 4.4.5): the engine
+asks the new `Ip` value from now on, and a send waiting for IP from an
+address the new view does not list is discarded and counted. -/
+theorem set_ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) (a : UdpSpec.State)
+    (h : Rel bytes s a) (p : P) (v : UdpSpec.HostView)
+    (hip : IpLaw ipI p v.addresses v.services) :
+    ∃ s', Udp.set_ip ipI asRef s p = ok s' ∧ Rel bytes s' (UdpSpec.setHost a v) ∧ s'.ip = p := by
+  rcases s with ⟨ip0, config, bindings, inboxes, answer, pending, report, turn, drops⟩
+  have hv := h.view bytes p v
+  let kept : Udp P B N M :=
+    { ip := p, config, bindings, inboxes, answer, pending, report, report_turn := turn, drops }
+  have hpend : pending.map (request bytes) = a.pending := h.ip.1
+  have same : ∀ x, a.pending = x → (∀ r, x = some r → r.withdrawn v = false) →
+      UdpSpec.setHost a v = { a with addresses := v.addresses, ip := v.services } := by
+    intro x hx hk
+    unfold UdpSpec.setHost
+    rw [hx]
+    cases x with
+    | none => rfl
+    | some r => simp [hk r rfl]
+  unfold Udp.set_ip
+  cases pending with
+  | none =>
+    rw [same none (by rw [← hpend]; rfl) (fun r e => by cases e)]
+    exact ⟨kept, by simp [kept], hv, rfl⟩
+  | some r =>
+    have ha : a.pending = some (request bytes r) := by rw [← hpend]; rfl
+    cases r with
+    | Advise adv =>
+      rw [same _ ha (fun r e => by cases e; rfl)]
+      exact ⟨kept, by simp [kept], hv, rfl⟩
+    | Send o =>
+      have hloc := hip.is_local o.source
+      have hk : (request bytes (.Send o)).withdrawn v =
+          !decide (addr o.source ∈ v.addresses) := by
+        simp [request, outgoing, UdpSpec.Request.withdrawn]
+      cases hm : decide (addr o.source ∈ v.addresses) with
+      | true =>
+        rw [same _ ha (fun r e => by cases e; rw [hk, hm]; rfl)]
+        exact ⟨kept, by simp [kept, hloc, hm], hv, rfl⟩
+      | false =>
+        have hgo : UdpSpec.setHost a v = UdpSpec.drop
+            { a with addresses := v.addresses, ip := v.services, pending := none }
+            (reason .SourceWithdrawn) := by
+          unfold UdpSpec.setHost
+          rw [ha]
+          simp only [hk, hm, Bool.not_false, ↓reduceIte]
+          rfl
+        rw [hgo]
+        let gone : Udp P B N M :=
+          { ip := p, config, bindings, inboxes, answer, pending := none, report, report_turn := turn, drops }
+        have hrel : Rel bytes gone
+            { a with addresses := v.addresses, ip := v.services, pending := none } := by
+          obtain ⟨-, hr, ht⟩ := h.ip
+          exact ⟨h.bound, h.nodup, h.rows, h.unbound, h.capacity, h.buffer, h.fits, h.within,
+            h.low, h.high, h.report, h.checksum, h.answer, ⟨rfl, hr, ht⟩, h.drops,
+            h.reportCapacity, h.reportsWithin⟩
+        obtain ⟨s', hd, hrel', hsip⟩ := hrel.drop bytes ipI asRef .SourceWithdrawn
+        exact ⟨s', by simp [hloc, hm]; exact hd, hrel', hsip⟩
+
 /-! ## The memory bound -/
 
 /-- What the engine holds is bounded by its settings: `N` rows, and in each
@@ -1652,24 +1824,42 @@ report_capacity` unread deliveries, which fits the row's `M` slots.
 Nothing in the state grows: the table and the queues are fixed arrays. -/
 theorem memory_bound (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.State)
     (h : Rel bytes s a) :
-    s.bindings.rows.val.length = N.val ∧
-    ∀ k v, some (k, v) ∈ s.bindings.rows.val →
+    s.bindings.rows.val.length = N.val ∧ s.inboxes.val.length = N.val ∧
+    (∀ (i : Nat) (q : fictionet_core.queue.Queue (Delivery B) M), s.inboxes.val[i]? = some q →
+      q.len.val ≤ s.config.receive_buffer.val / 8 + s.config.report_capacity.val) ∧
+    (∀ (i : Nat) (k : Binding) (v : Counts), s.bindings.rows.val[i]? = some (some (k, v)) →
       v.used.val ≤ s.config.receive_buffer.val ∧
-      v.reports.val ≤ s.config.report_capacity.val ∧
-      v.deliveries.len.val ≤ s.config.receive_buffer.val / 8 + s.config.report_capacity.val ∧
-      s.config.receive_buffer.val / 8 + s.config.report_capacity.val ≤ M.val := by
-  refine ⟨TableProofs.rows_length _, fun k v hm => ?_⟩
-  obtain ⟨xs, hq, hmap, huv, hrp, _⟩ := h.rows _ hm
-  obtain ⟨i, hi, hiv⟩ := List.getElem_of_mem hm
-  have hkb : binding k ∈ a.bound := (h.bound.1 k).mp ⟨i, hi, by rw [hiv]; rfl⟩
-  have hw := h.within _ hkb
-  have hr := h.reportsWithin _ hkb
-  have hc := UdpSpec.used_bounds_deliveries a (binding k)
-  have hlen : xs.length = (a.inbox (binding k)).length := by rw [← hmap, List.length_map]
-  rw [← h.buffer, ← h.reportCapacity]
-  refine ⟨by rw [huv]; exact hw, by rw [hrp]; exact hr, ?_, h.fits⟩
-  rw [hq.1, hlen]
-  omega
+      v.reports.val ≤ s.config.report_capacity.val) ∧
+    s.config.receive_buffer.val / 8 + s.config.report_capacity.val ≤ M.val := by
+  refine ⟨TableProofs.rows_length _, s.inboxes.property, fun i q hq => ?_, fun i k v hm => ?_,
+    by rw [← h.buffer, ← h.reportCapacity]; exact h.fits⟩
+  · have hil : i < s.inboxes.val.length := (List.getElem?_eq_some_iff.mp hq).1
+    have hi : i < s.bindings.rows.val.length := by rw [← inboxes_length]; exact hil
+    have hrow := h.rows i _ q (List.getElem?_eq_getElem hi) hq
+    cases ho : s.bindings.rows.val[i] with
+    | none =>
+      rw [ho] at hrow
+      rw [hrow.1]
+      simp
+    | some e =>
+      rcases e with ⟨k, v⟩
+      rw [ho] at hrow
+      obtain ⟨xs, hxs, hmap, -, -, -⟩ := hrow
+      have hkb : binding k ∈ a.bound := (h.bound.1 k).mp ⟨i, hi, by rw [ho]; rfl⟩
+      have hw := h.within _ hkb
+      have hr := h.reportsWithin _ hkb
+      have hc := UdpSpec.used_bounds_deliveries a (binding k)
+      have hlen : xs.length = (a.inbox (binding k)).length := by rw [← hmap, List.length_map]
+      rw [hxs.1, hlen, ← h.buffer, ← h.reportCapacity]
+      omega
+  · have hi : i < s.bindings.rows.val.length := (List.getElem?_eq_some_iff.mp hm).1
+    have hrow := h.row i hi
+    rw [(List.getElem?_eq_some_iff.mp hm).2] at hrow
+    obtain ⟨xs, -, -, huv, hrp, -⟩ := hrow
+    have hkb : binding k ∈ a.bound :=
+      (h.bound.1 k).mp ⟨i, hi, by rw [(List.getElem?_eq_some_iff.mp hm).2]; rfl⟩
+    rw [← h.buffer, ← h.reportCapacity]
+    exact ⟨by rw [huv]; exact h.within _ hkb, by rw [hrp]; exact h.reportsWithin _ hkb⟩
 
 /-! ## Isolation between endpoints
 
@@ -1684,14 +1874,15 @@ drop counts, the waiting answer, request and report. -/
 when `c` is bound with a row holding them, and nothing when it is not. -/
 def Holding (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (c : Binding)
     (xs : List UdpSpec.Delivery) : Prop :=
-  (∀ v, some (c, v) ∈ s.bindings.rows.val →
-    ∀ ys, QueueProofs.Holds v.deliveries ys → ys.map (delivery bytes) = xs) ∧
-  ((∀ v, some (c, v) ∉ s.bindings.rows.val) → xs = [])
+  (∀ (i : Nat) (v : Counts) (q : fictionet_core.queue.Queue (Delivery B) M),
+    s.bindings.rows.val[i]? = some (some (c, v)) → s.inboxes.val[i]? = some q →
+    ∀ ys, QueueProofs.Holds q ys → ys.map (delivery bytes) = xs) ∧
+  ((∀ (i : Nat) (v : Counts), s.bindings.rows.val[i]? ≠ some (some (c, v))) → xs = [])
 
 theorem holding_of_rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.State)
     (h : Rel bytes s a) (c : Binding) : Holding bytes s c (a.inbox (binding c)) := by
-  refine ⟨fun v hm ys hys => ?_, fun hno => ?_⟩
-  · obtain ⟨xs, hq, hmap, _, _, _⟩ := h.rows _ hm
+  refine ⟨fun i v q h1 h2 ys hys => ?_, fun hno => ?_⟩
+  · obtain ⟨xs, hq, hmap, _, _, _⟩ := h.rows i _ q h1 h2
     rw [QueueProofs.holds_unique _ _ _ hys hq, hmap]
   · apply h.unbound
     intro hb
@@ -1703,7 +1894,7 @@ theorem holding_of_rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a :
       rw [hrow] at hk
       simp only [TableProofs.keyOf, Option.some.injEq] at hk
       subst hk
-      exact hno v (hrow ▸ List.getElem_mem hi)
+      exact hno i v (by rw [List.getElem?_eq_getElem hi, hrow])
 
 /-- An ICMP error is routed to at most one endpoint, the one the spec's
 `lookup` names for its quoted port; every other endpoint's deliveries are

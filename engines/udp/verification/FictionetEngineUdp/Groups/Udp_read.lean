@@ -42,30 +42,32 @@ def Udp.read
   match o with
   | none => ok (none, self)
   | some «at» =>
-    let (o1, get_mut_back) ←
-      fictionet_core.table.Table.get_mut self.bindings «at»
+    let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
+    let (o1, q1) ← fictionet_core.queue.Queue.pop q
     match o1 with
-    | none => let t := get_mut_back none
-              ok (none, { self with bindings := t })
-    | some inbox =>
-      let (o2, q) ← fictionet_core.queue.Queue.pop inbox.deliveries
+    | none => let a := index_mut_back q1
+              ok (none, { self with inboxes := a })
+    | some delivery =>
+      let (o2, get_mut_back) ←
+        fictionet_core.table.Table.get_mut self.bindings «at»
       match o2 with
       | none =>
-        let t := get_mut_back (some { inbox with deliveries := q })
-        ok (none, { self with bindings := t })
-      | some delivery =>
+        let t := get_mut_back none
+        let a := index_mut_back q1
+        ok (o1, { self with bindings := t, inboxes := a })
+      | some counts =>
         match delivery with
         | Delivery.Datagram r =>
           let i ← r.data.end - r.data.start
           let i1 ← i + fictionet_proto_udp.udp.HEADER_LEN
-          let i2 ← inbox.used - i1
-          let t :=
-            get_mut_back (some { inbox with deliveries := q, used := i2 })
-          ok (o2, { self with bindings := t })
+          let i2 ← counts.used - i1
+          let t := get_mut_back (some { counts with used := i2 })
+          let a := index_mut_back q1
+          ok (o1, { self with bindings := t, inboxes := a })
         | Delivery.IcmpError _ =>
-          let i ← inbox.reports - 1#usize
-          let t :=
-            get_mut_back (some { inbox with deliveries := q, reports := i })
-          ok (o2, { self with bindings := t })
+          let i ← counts.reports - 1#usize
+          let t := get_mut_back (some { counts with reports := i })
+          let a := index_mut_back q1
+          ok (o1, { self with bindings := t, inboxes := a })
 
 end fictionet_engine_udp
