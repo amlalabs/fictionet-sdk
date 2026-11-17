@@ -3,7 +3,6 @@
 //! Compression history contains suffix lengths at label positions, never
 //! wire bytes. Only the fourteen bit pointer address space needs retained history.
 
-use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
@@ -73,9 +72,23 @@ impl Name {
         }
     }
 
-    pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
-        self.labels(bytes)?;
-        Ok(PutBytes::new(self.wire.of(bytes).ok_or(Flaw::Span)?))
+    /// Writes the name with every label in line. A pointer in `bytes` means
+    /// an offset in `bytes`, so copying it would name something else
+    /// wherever the copy lands (RFC 1035 4.1.4).
+    pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<WriteName<'a>, Error> {
+        check_name_span(*self, bytes)?;
+        let chains = Chains::new(bytes, self.wire.start);
+        let (_, end) = name_size(bytes, &chains, self.wire.start, self.wire.end)?;
+        if end != self.wire.end {
+            return Err(Flaw::Cut.into());
+        }
+        Ok(WriteName {
+            bytes,
+            chains,
+            cursor: Cursor::new(self.wire.start, self.wire.end),
+            current: None,
+            at: 0,
+        })
     }
 
     /// Expands a validated name without copying labels or folding case.
@@ -363,6 +376,283 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, u
     result
 }
 
+/// Runs of pointers in the bytes that borrowed names point into. A pointer
+/// may lead to a name field that is itself only a pointer (each is a prior
+/// occurrence), so such runs have no length bound. For each position in the
+/// fourteen-bit pointer window that starts a run, `last` holds the run's
+/// last pointer, whose target starts with a label or the root; 0 marks a
+/// run that breaks a pointer rule. One forward pass builds it: every target
+/// is earlier than its pointer, so its entry is already there.
+pub struct Chains {
+    last: [u16; 16384],
+}
+
+impl Chains {
+    /// The entries for the positions before `end`.
+    pub fn new(bytes: &[u8], end: usize) -> Self {
+        let mut chains = Self { last: [0; 16384] };
+        let mut stop = bytes.len();
+        if end < stop {
+            stop = end;
+        }
+        if 16384 < stop {
+            stop = 16384;
+        }
+        let mut at = 12;
+        while at < stop {
+            let entry = chains.entry(bytes, at);
+            if let Some(slot) = chains.last.get_mut(at) {
+                *slot = entry;
+            }
+            at += 1;
+        }
+        chains
+    }
+
+    // The entry for `at`, from the entries of earlier positions. The run's
+    // rules are the ones `suffix_length` applies pointer by pointer: each
+    // target is at or after 12 and before the pointer that leads to it, and
+    // a target holding a pointer has both its octets before that pointer.
+    fn entry(&self, bytes: &[u8], at: usize) -> u16 {
+        let target = match pointer(bytes, at) {
+            Some(target) => target,
+            None => return 0,
+        };
+        if target < 12 {
+            return 0;
+        }
+        if target >= at {
+            return 0;
+        }
+        if pointer(bytes, target).is_none() {
+            return at as u16;
+        }
+        if target + 1 >= at {
+            return 0;
+        }
+        match self.last.get(target) {
+            Some(&last) => last,
+            None => 0,
+        }
+    }
+
+    fn last(&self, at: usize) -> usize {
+        match self.last.get(at) {
+            Some(&last) => usize::from(last),
+            None => 0,
+        }
+    }
+}
+
+/// The target of the pointer whose two octets start at `at`, if they do.
+fn pointer(bytes: &[u8], at: usize) -> Option<usize> {
+    let tag = match bytes.get(at) {
+        Some(&tag) => tag,
+        None => return None,
+    };
+    if tag & 0xc0 != 0xc0 {
+        return None;
+    }
+    let low = match bytes.get(at + 1) {
+        Some(&low) => low,
+        None => return None,
+    };
+    Some(usize::from(tag & 0x3f) * 256 + usize::from(low))
+}
+
+/// Walks one borrowed name field, giving each label (with its length octet)
+/// and then the root octet as a span of the borrowed bytes. Writing those
+/// spans one after another writes the name with no pointer, so the name
+/// means the same wherever it lands. The pointer rules are `suffix_length`'s:
+/// a pointer's target is at or after 12 and before the start of the run of
+/// labels the pointer ends, and the run it leads to ends where that one
+/// began. `Chains` crosses a run of pointers in one move.
+#[derive(Clone, Copy)]
+struct Cursor {
+    at: usize,
+    start: usize,
+    limit: usize,
+    size: usize,
+    inline: bool,
+    end: usize,
+    done: bool,
+}
+
+impl Cursor {
+    const fn new(start: usize, limit: usize) -> Self {
+        Self {
+            at: start,
+            start,
+            limit,
+            size: 0,
+            inline: true,
+            end: start,
+            done: false,
+        }
+    }
+
+    /// The next label or the root, or None after the root.
+    fn next(&mut self, bytes: &[u8], chains: &Chains) -> Result<Option<Span>, Error> {
+        if self.done {
+            return Ok(None);
+        }
+        self.jump(bytes, chains)?;
+        self.literal(bytes)
+    }
+
+    // Moves past a pointer at `at` to the labels it stands for.
+    fn jump(&mut self, bytes: &[u8], chains: &Chains) -> Result<(), Error> {
+        let target = match pointer(bytes, self.at) {
+            Some(target) => target,
+            None => return Ok(()),
+        };
+        if self.at >= self.limit {
+            return Err(Error::Pointer);
+        }
+        if self.limit - self.at < 2 {
+            return Err(Error::Pointer);
+        }
+        if target < 12 {
+            return Err(Error::Pointer);
+        }
+        if target >= self.start {
+            return Err(Error::Pointer);
+        }
+        if self.inline {
+            self.inline = false;
+            self.end = self.at + 2;
+        }
+        if pointer(bytes, target).is_none() {
+            self.limit = self.start;
+            self.start = target;
+            self.at = target;
+            return Ok(());
+        }
+        if target + 1 >= self.start {
+            return Err(Error::Pointer);
+        }
+        let last = chains.last(target);
+        if last == 0 {
+            return Err(Error::Pointer);
+        }
+        let first = match pointer(bytes, last) {
+            Some(first) => first,
+            None => return Err(Error::Pointer),
+        };
+        if first >= last {
+            return Err(Error::Pointer);
+        }
+        self.limit = last;
+        self.start = first;
+        self.at = first;
+        Ok(())
+    }
+
+    // The label or root at `at`, which holds no pointer.
+    fn literal(&mut self, bytes: &[u8]) -> Result<Option<Span>, Error> {
+        if self.at >= self.limit {
+            return Err(Flaw::Cut.into());
+        }
+        let tag = match bytes.get(self.at) {
+            Some(&tag) => tag,
+            None => return Err(Flaw::Cut.into()),
+        };
+        if tag & 0xc0 != 0 {
+            return Err(Error::Name);
+        }
+        let width = usize::from(tag) + 1;
+        if self.limit - self.at < width {
+            return Err(Flaw::Cut.into());
+        }
+        if 255 - self.size < width {
+            return Err(Error::Name);
+        }
+        let span = Span {
+            start: self.at,
+            end: self.at + width,
+        };
+        self.size += width;
+        self.at = span.end;
+        if tag == 0 {
+            self.done = true;
+            if self.inline {
+                self.inline = false;
+                self.end = span.end;
+            }
+        }
+        Ok(Some(span))
+    }
+}
+
+/// The expanded length of the name field at `start`, whose in-line octets
+/// end by `limit`, and where they end.
+fn name_size(
+    bytes: &[u8],
+    chains: &Chains,
+    start: usize,
+    limit: usize,
+) -> Result<(usize, usize), Error> {
+    let mut cursor = Cursor::new(start, limit);
+    let mut failed = None;
+    while failed.is_none() && !cursor.done {
+        if let Err(error) = cursor.next(bytes, chains) {
+            failed = Some(error);
+        }
+    }
+    match failed {
+        Some(error) => Err(error),
+        None => Ok((cursor.size, cursor.end)),
+    }
+}
+
+/// Writes one name with every label in line, filling any amount of room.
+pub struct WriteName<'a> {
+    bytes: &'a [u8],
+    chains: Chains,
+    cursor: Cursor,
+    current: Option<Span>,
+    at: usize,
+}
+
+impl Emit for WriteName<'_> {
+    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
+        let mut written = 0usize;
+        let mut running = true;
+        let mut done = false;
+        while running {
+            let span = match self.current.take() {
+                Some(span) => Some(span),
+                None => {
+                    self.at = 0;
+                    match self.cursor.next(self.bytes, &self.chains) {
+                        Ok(span) => span,
+                        Err(_) => None,
+                    }
+                }
+            };
+            match span {
+                Some(span) => {
+                    let (take, complete) = match span.of(self.bytes) {
+                        Some(part) => copy_part(part, self.at, out, written),
+                        None => (0, true),
+                    };
+                    self.at += take;
+                    written += take;
+                    if !complete {
+                        self.current = Some(span);
+                        running = false;
+                    }
+                }
+                None => {
+                    done = true;
+                    running = false;
+                }
+            }
+        }
+        (written, done)
+    }
+}
+
 struct NameScan {
     result: Result<bool, Error>,
     start: usize,
@@ -561,12 +851,14 @@ impl Message<'_> {
         check_records(self.answers, bytes)?;
         check_records(self.authorities, bytes)?;
         check_records(self.additionals, bytes)?;
+        let chains = Chains::new(bytes, bytes.len());
         Pieces::new(header).check(
             self.questions,
             self.answers,
             self.authorities,
             self.additionals,
             bytes,
+            &chains,
         )?;
         Ok(WriteMessage {
             questions: self.questions,
@@ -574,6 +866,7 @@ impl Message<'_> {
             authorities: self.authorities,
             additionals: self.additionals,
             bytes,
+            chains,
             pieces: Pieces::new(header),
             current: None,
             at: 0,
@@ -684,6 +977,28 @@ enum Stage {
     Done,
 }
 
+/// RDATA that holds domain names: the fixed octets before them, how many
+/// adjacent name fields, and the fixed octets after them. RFC 1035 3.3 for
+/// the standard types; RFC 1183 (RP 17: two names; AFSDB 18 and RT 21: a
+/// 16-bit preference, then a name), RFC 2163 (PX 26: a preference, then two
+/// names) and RFC 2782 (SRV 33: priority, weight and port, then the target).
+/// These are the class-independent layouts of the spec's `extensionLayout`
+/// with only fixed octets around their names. Their names are prior
+/// occurrences for later pointers, and a receiver decompresses them (RFC 3597
+/// section 4 recommends it for RP, AFSDB, RT, PX and SRV). Any other type is
+/// opaque.
+fn rdata_layout(kind: u16) -> Option<(u8, u8, u8)> {
+    match kind {
+        2 | 3 | 4 | 5 | 7 | 8 | 9 | 12 => Some((0, 1, 0)),
+        6 => Some((0, 2, 20)),
+        14 | 17 => Some((0, 2, 0)),
+        15 | 18 | 21 => Some((2, 1, 0)),
+        26 => Some((2, 2, 0)),
+        33 => Some((6, 1, 0)),
+        _ => None,
+    }
+}
+
 enum DataRule {
     Failed(Error),
     Opaque,
@@ -702,22 +1017,31 @@ enum DataRule {
 
 impl DataRule {
     fn new(kind: u16, class: u16, length: usize, start: usize) -> Result<Self, Error> {
-        let (skip, left, tail) = match kind {
-            2 | 3 | 4 | 5 | 7 | 8 | 9 | 12 => (0, 1, 0),
-            6 => (0, 2, 20),
-            14 => (0, 2, 0),
-            15 => (2, 1, 0),
-            13 | 16 => {
-                return Ok(Self::Characters {
-                    left: 0,
-                    count: 0,
-                    pair: kind == 13,
-                });
+        let strings = match kind {
+            13 | 16 => true,
+            _ => false,
+        };
+        if strings {
+            return Ok(Self::Characters {
+                left: 0,
+                count: 0,
+                pair: kind == 13,
+            });
+        }
+        if class == 1 {
+            let wrong = match kind {
+                1 => length != 4,
+                28 => length != 16,
+                11 => length < 5,
+                _ => false,
+            };
+            if wrong {
+                return Err(Error::Rdata);
             }
-            1 if class == 1 && length != 4 => return Err(Error::Rdata),
-            28 if class == 1 && length != 16 => return Err(Error::Rdata),
-            11 if class == 1 && length < 5 => return Err(Error::Rdata),
-            _ => return Ok(Self::Opaque),
+        }
+        let (skip, left, tail) = match rdata_layout(kind) {
+            Some(layout) => layout,
+            None => return Ok(Self::Opaque),
         };
         Ok(Self::Names {
             skip,
@@ -1109,11 +1433,29 @@ fn copy_part(bytes: &[u8], at: usize, out: &mut [u8], written: usize) -> (usize,
     (take, end >= bytes.len())
 }
 
+// Where the writer is in the current question or record.
+#[derive(Clone, Copy)]
+enum Part {
+    Start,
+    Owner,
+    Fixed,
+    Prefix,
+    Names,
+    Tail,
+}
+
+// The message as a run of pieces: the header, then each question and record
+// in the order supplied. Every name, the owners and the names inside RDATA,
+// goes out label by label with no pointer (`Cursor`), so a record keeps its
+// meaning in any order and any place. RDATA of other types is copied as it
+// is (RFC 3597 section 3), and RDLENGTH counts the octets written.
 struct Pieces {
     header: Option<Header>,
     section: usize,
     index: usize,
-    part: u8,
+    part: Part,
+    cursor: Cursor,
+    names: u8,
 }
 
 impl Pieces {
@@ -1122,7 +1464,9 @@ impl Pieces {
             header: Some(header),
             section: 0,
             index: 0,
-            part: 0,
+            part: Part::Start,
+            cursor: Cursor::new(0, 0),
+            names: 0,
         }
     }
 
@@ -1133,13 +1477,23 @@ impl Pieces {
         authorities: &[Record],
         additionals: &[Record],
         bytes: &[u8],
+        chains: &Chains,
     ) -> Result<(), Error> {
         let mut valid = Ok(());
         let mut parser = Message::parser();
         let mut last = false;
-        while let Some(piece) = self.next(questions, answers, authorities, additionals, bytes) {
-            if valid.is_ok() {
-                valid = piece.check(&mut parser, &mut last, bytes);
+        let mut running = true;
+        while running {
+            match self.next(questions, answers, authorities, additionals, bytes, chains) {
+                Ok(Some(piece)) => {
+                    valid = piece.check(&mut parser, &mut last, bytes);
+                    running = valid.is_ok();
+                }
+                Ok(None) => running = false,
+                Err(error) => {
+                    valid = Err(error);
+                    running = false;
+                }
             }
         }
         valid?;
@@ -1157,7 +1511,8 @@ impl Pieces {
         authorities: &[Record],
         additionals: &[Record],
         bytes: &[u8],
-    ) -> Option<Piece> {
+        chains: &Chains,
+    ) -> Result<Option<Piece>, Error> {
         if let Some(header) = self.header.take() {
             let [a, b] = header.id.to_be_bytes();
             let [c, d] = header.flags.to_be_bytes();
@@ -1165,68 +1520,186 @@ impl Pieces {
             let [g, h] = header.answers.to_be_bytes();
             let [i, j] = header.authorities.to_be_bytes();
             let [k, l] = header.additionals.to_be_bytes();
-            return Some(Piece::Header([a, b, c, d, e, f, g, h, i, j, k, l]));
-        }
-        if self.section == 0 {
-            if let Some(question) = questions.get(self.index).copied() {
-                if self.part == 0 {
-                    self.part = 1;
-                    let span = question.name.wire;
-                    span.of(bytes)?;
-                    return Some(Piece::Bytes(span));
-                }
-                self.part = 0;
-                self.index = self.index.saturating_add(1);
-                let [a, b] = question.kind.to_be_bytes();
-                let [c, d] = question.class.to_be_bytes();
-                return Some(Piece::Question([a, b, c, d]));
-            }
-            self.section = 1;
-            self.index = 0;
+            return Ok(Some(Piece::Header([a, b, c, d, e, f, g, h, i, j, k, l])));
         }
         let mut found = None;
-        let mut searching = true;
-        while searching {
-            let record = match self.section {
-                1 => answers.get(self.index).copied(),
-                2 => authorities.get(self.index).copied(),
-                3 => additionals.get(self.index).copied(),
-                _ => None,
-            };
-            if let Some(record) = record {
-                found = Some(record);
-                searching = false;
-            } else if self.section < 4 {
-                self.section = self.section.saturating_add(1);
-                self.index = 0;
-            } else {
-                searching = false;
+        let mut failed = None;
+        while found.is_none() && failed.is_none() && self.section < 4 {
+            match self.advance(questions, answers, authorities, additionals, bytes, chains) {
+                Ok(piece) => found = piece,
+                Err(error) => failed = Some(error),
             }
         }
-        let record = found?;
-        match self.part {
+        match failed {
+            Some(error) => Err(error),
+            None => Ok(found),
+        }
+    }
+
+    // The question or record being written, a question as a record with no
+    // TTL or RDATA.
+    fn entry(
+        &self,
+        questions: &[Question],
+        answers: &[Record],
+        authorities: &[Record],
+        additionals: &[Record],
+    ) -> Option<Record> {
+        let records = match self.section {
             0 => {
-                self.part = 1;
-                let span = record.name.wire;
-                span.of(bytes)?;
-                Some(Piece::Bytes(span))
+                return match questions.get(self.index) {
+                    Some(question) => Some(Record {
+                        name: question.name,
+                        kind: question.kind,
+                        class: question.class,
+                        ttl: 0,
+                        data: Span::EMPTY,
+                    }),
+                    None => None,
+                };
             }
-            1 => {
-                self.part = 2;
+            1 => answers,
+            2 => authorities,
+            _ => additionals,
+        };
+        records.get(self.index).copied()
+    }
+
+    fn finished(&mut self) {
+        self.index += 1;
+        self.part = Part::Start;
+    }
+
+    // One move of the writer: a piece, or a change of part or section.
+    fn advance(
+        &mut self,
+        questions: &[Question],
+        answers: &[Record],
+        authorities: &[Record],
+        additionals: &[Record],
+        bytes: &[u8],
+        chains: &Chains,
+    ) -> Result<Option<Piece>, Error> {
+        let record = match self.entry(questions, answers, authorities, additionals) {
+            Some(record) => record,
+            None => {
+                self.section += 1;
+                self.index = 0;
+                self.part = Part::Start;
+                return Ok(None);
+            }
+        };
+        match self.part {
+            Part::Start => {
+                self.cursor = Cursor::new(record.name.wire.start, record.name.wire.end);
+                self.part = Part::Owner;
+                Ok(None)
+            }
+            Part::Owner => self.name(bytes, chains, Part::Fixed),
+            Part::Fixed => {
+                if self.section == 0 {
+                    self.finished();
+                    let [a, b] = record.kind.to_be_bytes();
+                    let [c, d] = record.class.to_be_bytes();
+                    return Ok(Some(Piece::Question([a, b, c, d])));
+                }
+                let length = rdata_size(record, bytes, chains)?;
+                if length > 65535 {
+                    return Err(Error::Length);
+                }
+                self.part = Part::Prefix;
                 let [a, b] = record.kind.to_be_bytes();
                 let [c, d] = record.class.to_be_bytes();
                 let [e, f, g, h] = record.ttl.to_be_bytes();
-                let [i, j] = u16::try_from(record.data.len()).ok()?.to_be_bytes();
-                Some(Piece::Record([a, b, c, d, e, f, g, h, i, j]))
+                let [i, j] = (length as u16).to_be_bytes();
+                Ok(Some(Piece::Record([a, b, c, d, e, f, g, h, i, j])))
             }
-            _ => {
-                self.part = 0;
-                self.index = self.index.saturating_add(1);
-                let span = record.data;
-                span.of(bytes)?;
-                Some(Piece::Bytes(span))
+            Part::Prefix => {
+                let (skip, count) = match rdata_layout(record.kind) {
+                    Some((skip, count, _)) => (usize::from(skip), count),
+                    None => {
+                        self.finished();
+                        return Ok(Some(Piece::Bytes(record.data)));
+                    }
+                };
+                let names = rdata_names(record.data, skip)?;
+                self.cursor = Cursor::new(names, record.data.end);
+                self.names = count;
+                self.part = Part::Names;
+                Ok(Some(Piece::Bytes(Span {
+                    start: record.data.start,
+                    end: names,
+                })))
+            }
+            Part::Names => {
+                let piece = self.name(bytes, chains, Part::Names)?;
+                if piece.is_none() {
+                    self.names = self.names.saturating_sub(1);
+                    if self.names == 0 {
+                        self.part = Part::Tail;
+                    } else {
+                        self.cursor = Cursor::new(self.cursor.end, record.data.end);
+                    }
+                }
+                Ok(piece)
+            }
+            Part::Tail => {
+                self.finished();
+                Ok(Some(Piece::Bytes(Span {
+                    start: self.cursor.end,
+                    end: record.data.end,
+                })))
             }
         }
+    }
+
+    // The next label of the name under the cursor, or a move to `then`.
+    fn name(&mut self, bytes: &[u8], chains: &Chains, then: Part) -> Result<Option<Piece>, Error> {
+        match self.cursor.next(bytes, chains)? {
+            Some(span) => Ok(Some(Piece::Bytes(span))),
+            None => {
+                self.part = then;
+                Ok(None)
+            }
+        }
+    }
+}
+
+// Where the name fields of RDATA at `data` start, after `skip` fixed octets.
+fn rdata_names(data: Span, skip: usize) -> Result<usize, Error> {
+    if data.end < data.start {
+        return Err(Flaw::Span.into());
+    }
+    if data.end - data.start < skip {
+        return Err(Error::Rdata);
+    }
+    Ok(data.start + skip)
+}
+
+/// The RDLENGTH of a record as written: its fixed octets and each embedded
+/// name with every label in line.
+fn rdata_size(record: Record, bytes: &[u8], chains: &Chains) -> Result<usize, Error> {
+    let (skip, count) = match rdata_layout(record.kind) {
+        Some((skip, count, _)) => (usize::from(skip), count),
+        None => return Ok(record.data.len()),
+    };
+    let mut at = rdata_names(record.data, skip)?;
+    let mut size = skip;
+    let mut left = count;
+    let mut failed = None;
+    while left != 0 && failed.is_none() {
+        match name_size(bytes, chains, at, record.data.end) {
+            Ok((expanded, end)) => {
+                size += expanded;
+                at = end;
+                left -= 1;
+            }
+            Err(error) => failed = Some(error),
+        }
+    }
+    match failed {
+        Some(error) => Err(error),
+        None => Ok(size + (record.data.end - at)),
     }
 }
 
@@ -1237,6 +1710,7 @@ pub struct WriteMessage<'a> {
     authorities: &'a [Record],
     additionals: &'a [Record],
     bytes: &'a [u8],
+    chains: Chains,
     pieces: Pieces,
     current: Option<Piece>,
     at: usize,
@@ -1252,13 +1726,19 @@ impl Emit for WriteMessage<'_> {
                 Some(piece) => Some(piece),
                 None => {
                     self.at = 0;
-                    self.pieces.next(
+                    // `emitter` ran these same moves through the parser, so
+                    // none of them fails here.
+                    match self.pieces.next(
                         self.questions,
                         self.answers,
                         self.authorities,
                         self.additionals,
                         self.bytes,
-                    )
+                        &self.chains,
+                    ) {
+                        Ok(piece) => piece,
+                        Err(_) => None,
+                    }
                 }
             };
             if let Some(piece) = piece {
@@ -1555,22 +2035,97 @@ mod tests {
         assert_eq!(usize::from(header.answers), value.answers.len());
         assert_eq!(usize::from(header.authorities), value.authorities.len());
         assert_eq!(usize::from(header.additionals), value.additionals.len());
-        let wanted = value.questions.iter().copied().map(Event::Question).chain(
-            [
-                (Section::Answer, value.answers),
-                (Section::Authority, value.authorities),
-                (Section::Additional, value.additionals),
-            ]
-            .into_iter()
-            .flat_map(|(section, records)| {
-                records
-                    .iter()
-                    .copied()
-                    .map(move |record| Event::Record(section, record))
-            }),
-        );
-        assert!(found.iter().skip(1).copied().eq(wanted));
+        let mut wanted = Vec::new();
+        for question in value.questions {
+            wanted.push((None, question.name, question.kind, question.class, 0, None));
+        }
+        for (section, records) in [
+            (Section::Answer, value.answers),
+            (Section::Authority, value.authorities),
+            (Section::Additional, value.additionals),
+        ] {
+            for record in records {
+                let (name, kind, class, ttl) = (record.name, record.kind, record.class, record.ttl);
+                wanted.push((Some(section), name, kind, class, ttl, Some(*record)));
+            }
+        }
+        assert_eq!(found.len(), wanted.len() + 1);
+        for (event, (section, name, kind, class, ttl, record)) in found.iter().skip(1).zip(wanted) {
+            let (found_section, found_name, found_kind, found_class, found_ttl, found_record) =
+                match *event {
+                    Event::Question(q) => (None, q.name, q.kind, q.class, 0, None),
+                    Event::Record(s, r) => (Some(s), r.name, r.kind, r.class, r.ttl, Some(r)),
+                    Event::Header(_) => return Err(Error::Length),
+                };
+            assert_eq!(
+                (found_section, found_kind, found_class, found_ttl),
+                (section, kind, class, ttl)
+            );
+            assert_eq!(
+                meaning_of_name(&wire, found_name)?,
+                meaning_of_name(&fields.bytes, name)?
+            );
+            if let (Some(found_record), Some(record)) = (found_record, record) {
+                assert_eq!(
+                    meaning_of_rdata(&wire, &found_record)?,
+                    meaning_of_rdata(&fields.bytes, &record)?
+                );
+            }
+        }
         Ok(wire)
+    }
+
+    /// What a name field means: its labels, exactly as spelled, read with
+    /// the independent `Labels` walk. Also checks that an emitted name
+    /// field carries no pointer when `literal` holds.
+    fn meaning_of_name(bytes: &[u8], name: Name) -> Result<Vec<Vec<u8>>, Error> {
+        Ok(name.labels(bytes)?.map(<[u8]>::to_vec).collect())
+    }
+
+    /// What RDATA means: the fixed octets as they are, and each embedded
+    /// name by its labels.
+    fn meaning_of_rdata(bytes: &[u8], record: &Record) -> Result<Vec<Vec<Vec<u8>>>, Error> {
+        let data = record.data.of(bytes).ok_or(Flaw::Span)?;
+        let Some((skip, count, _)) = rdata_layout(record.kind) else {
+            return Ok(vec![vec![data.to_vec()]]);
+        };
+        let chains = Chains::new(bytes, bytes.len());
+        let mut at = record.data.start + usize::from(skip);
+        let mut parts = vec![vec![
+            bytes.get(record.data.start..at).ok_or(Flaw::Span)?.to_vec(),
+        ]];
+        for _ in 0..count {
+            let (_, end) = name_size(bytes, &chains, at, record.data.end)?;
+            parts.push(meaning_of_name(
+                bytes,
+                Name {
+                    wire: Span { start: at, end },
+                },
+            )?);
+            at = end;
+        }
+        parts.push(vec![
+            bytes.get(at..record.data.end).ok_or(Flaw::Span)?.to_vec(),
+        ]);
+        Ok(parts)
+    }
+
+    /// Every name field the parser reports in `wire` is written in line.
+    fn no_pointers(wire: &[u8]) -> Result<(), Error> {
+        for event in events(wire)? {
+            let name = match event {
+                Event::Question(q) => q.name,
+                Event::Record(_, r) => r.name,
+                Event::Header(_) => continue,
+            };
+            let expanded: usize = name
+                .labels(wire)?
+                .map(|label| label.len() + 1)
+                .sum::<usize>()
+                + 1;
+            assert_eq!(name.wire.len(), expanded);
+        }
+        Ok(())
     }
 
     #[test]
@@ -1755,13 +2310,20 @@ mod tests {
         let wire = emit_in(value.emitter(&fields.bytes)?, 4096);
         assert_eq!(events(&wire)?.len(), fields.questions.len() + 1);
 
-        // Boundary checking deliberately does not walk a pointer. The
-        // assembled-message pass must still reject a target inside QTYPE.
+        no_pointers(&wire)?;
+
+        // A pointer means what the borrowed bytes hold at its target: the
+        // zero octet of QTYPE reads as the root, written in line. A pointer
+        // to itself is not earlier and is refused.
         let last = fields.questions.last().ok_or(Error::Length)?.name;
         let low = last.wire.start + 1;
         *fields.bytes.get_mut(low).ok_or(Error::Length)? = 13;
         *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? = 0xc0;
         assert!(check_name_span(last, &fields.bytes).is_ok());
+        roundtrip(&fields)?;
+        *fields.bytes.get_mut(low).ok_or(Error::Length)? = last.wire.start as u8;
+        *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? =
+            0xc0 | (last.wire.start >> 8) as u8;
         assert!(fields.message().emitter(&fields.bytes).is_err());
         Ok(())
     }
@@ -1925,11 +2487,12 @@ mod tests {
         history.extend(boundary);
         assert!(run(Name::parser(&history), &[b"\xc0\x0c"]).is_ok());
         assert!(run(Name::parser(&history), &[b"\x01x\xc0\x0c"]).is_err());
-        // An interior zero octet is not a prior name occurrence.
+        // The borrowed pointer means the octets at its target (here an
+        // interior zero octet, the root); the output spells that in line.
         let mut fields = Fields::new();
         fields.question(b"\x01\0\0", 1, 1);
         fields.question(b"\xc0\x0d", 1, 1);
-        assert!(fields.message().emitter(&fields.bytes).is_err());
+        no_pointers(&roundtrip(&fields)?)?;
         Ok(())
     }
 
@@ -2053,6 +2616,138 @@ mod tests {
             run(Message::parser(), &chunks)?,
             run(Message::parser(), &[&wire])?
         );
+        Ok(())
+    }
+
+    /// The review's case: two owners of equal length, then a third owner
+    /// pointing to the first. Supplying the first two in swapped order must
+    /// not move the third record to the other owner, and a CNAME's embedded
+    /// name pointing to the second must keep naming it.
+    #[test]
+    fn records_keep_their_names_when_emitted_in_a_new_order() -> Result<(), Error> {
+        let mut fields = Fields::new();
+        let first = fields.bytes.len();
+        fields.record(0, b"\x03one\x04test\0", 1, 1, &[192, 0, 2, 1])?;
+        let second = fields.bytes.len();
+        fields.record(0, b"\x03two\x04test\0", 1, 1, &[192, 0, 2, 2])?;
+        fields.record(
+            0,
+            &(first as u16 | 0xc000).to_be_bytes(),
+            1,
+            1,
+            &[192, 0, 2, 3],
+        )?;
+        fields.record(0, b"\0", 5, 1, &(second as u16 | 0xc000).to_be_bytes())?;
+        let wanted: Vec<_> = [&b"one"[..], b"two", b"one"]
+            .iter()
+            .map(|owner| vec![owner.to_vec(), b"test".to_vec()])
+            .collect();
+        let records = fields.records[0].clone();
+        for order in [[0, 1, 2, 3], [1, 0, 2, 3], [3, 2, 1, 0], [2, 3, 0, 1]] {
+            fields.records[0] = order.iter().map(|&i| records[i]).collect();
+            let wire = roundtrip(&fields)?;
+            no_pointers(&wire)?;
+            let mut found = Vec::new();
+            for event in events(&wire)? {
+                if let Event::Record(_, record) = event {
+                    found.push((meaning_of_name(&wire, record.name)?, record));
+                }
+            }
+            for (&i, (owner, record)) in order.iter().zip(&found) {
+                if i < 3 {
+                    assert_eq!(owner, &wanted[i]);
+                    assert_eq!(record.data.of(&wire), records[i].data.of(&fields.bytes));
+                } else {
+                    let target = meaning_of_rdata(&wire, record)?;
+                    assert_eq!(target[1], wanted[1]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A name that is only a pointer may itself be a pointer target. Long
+    /// runs of such names, written in reverse, each come out as the
+    /// original literal, and the run is crossed once, not once per name.
+    #[test]
+    fn runs_of_pointers_expand_in_any_order() -> Result<(), Error> {
+        let mut fields = Fields::new();
+        fields.question(b"\x01a\x01b\0", 1, 1);
+        let mut previous = 12;
+        for _ in 0..2700 {
+            let pointer = (previous as u16 | 0xc000).to_be_bytes();
+            previous = fields.bytes.len();
+            fields.question(&pointer, 1, 1);
+        }
+        fields.questions.reverse();
+        let wire = roundtrip(&fields)?;
+        no_pointers(&wire)?;
+        assert_eq!(wire.len(), 12 + 2701 * (5 + 4));
+        Ok(())
+    }
+
+    /// SRV (RFC 2782): priority, weight and port, then the target. The
+    /// receiver accepts a compressed target (RFC 3597 section 4), records the
+    /// target's literal labels as prior occurrences, and refuses RDATA too
+    /// short for the fixed fields or with octets after the target.
+    #[test]
+    fn srv_records_are_read_by_their_layout() -> Result<(), Error> {
+        let mut fields = Fields::new();
+        fields.question(b"\x04_sip\x04test\0", 33, 1);
+        let target = fields.bytes.len() + 2 + 2 + 2 + 4 + 2 + 6;
+        fields.record(
+            0,
+            b"\xc0\x0c",
+            33,
+            1,
+            b"\0\x01\0\x02\x13\xc4\x03srv\xc0\x11",
+        )?;
+        fields.record(
+            0,
+            &(target as u16 | 0xc000).to_be_bytes(),
+            1,
+            1,
+            &[192, 0, 2, 9],
+        )?;
+        let mut source = fields.bytes.clone();
+        source[5] = 1;
+        source[7] = 2;
+        let found = events(&source)?;
+        let Some(Event::Record(_, srv)) = found.get(2) else {
+            return Err(Error::Rdata);
+        };
+        let target_meaning = meaning_of_rdata(&source, srv)?;
+        assert_eq!(target_meaning[1], vec![b"srv".to_vec(), b"test".to_vec()]);
+        let Some(Event::Record(_, address)) = found.get(3) else {
+            return Err(Error::Rdata);
+        };
+        assert_eq!(
+            meaning_of_name(&source, address.name)?,
+            vec![b"srv".to_vec(), b"test".to_vec()]
+        );
+        // Re-emitted, the target is written in line (RFC 3597 section 4).
+        let wire = roundtrip(&fields)?;
+        no_pointers(&wire)?;
+        // Every SRV RDATA shorter than its fixed fields and a root target,
+        // or longer than the target, is refused, by the parser and the
+        // emitter alike.
+        for data in [
+            &b""[..],
+            &b"\0\x01\0\x02\x13"[..],
+            &b"\0\x01\0\x02\x13\xc4"[..],
+            &b"\0\x01\0\x02\x13\xc4\0\0"[..],
+            &b"\0\x01\0\x02\x13\xc4\x01"[..],
+        ] {
+            let mut fields = Fields::new();
+            fields.record(0, b"\0", 33, 1, data)?;
+            assert!(fields.message().emitter(&fields.bytes).is_err());
+            let mut wire = fields.bytes;
+            wire[7] = 1;
+            assert!(events(&wire).is_err());
+        }
+        let mut fields = Fields::new();
+        fields.record(0, b"\0", 33, 1, b"\0\x01\0\x02\x13\xc4\0")?;
+        roundtrip(&fields)?;
         Ok(())
     }
 }
