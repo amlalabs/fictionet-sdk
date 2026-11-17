@@ -616,6 +616,11 @@ structure Config where
   serverHoldPositive : 0 < serverHold := by decide
   maxPending : Nat := 1024
   maxPendingPositive : 0 < maxPending := by decide
+  /-- Reserved response slots, including questions retained until service.
+  TCP bytes stay with the provider until a slot is available (RFC 7766
+  section 6.2.1.1). UDP remains in the provider's receive buffer. -/
+  maxQueued : Nat := 2048
+  maxQueuedPositive : 0 < maxQueued := by decide
   serverIdle : Nat := 5000
   tcpWait : Nat := 10000
   tcpWaitPositive : 0 < tcpWait := by decide
@@ -732,6 +737,24 @@ structure State where
 
 /-- RFC 1035 section 4.2: queue a transport operation or caller result. -/
 def enqueue (s : State) (o : Output) : State := { s with output := s.output ++ [o] }
+
+/-- A response queued for the host consumes the same reservation as the
+question held before it. Client operations use their own API budget. -/
+def Output.isResponse : Output → Bool
+  | .respond _ _ _ _ _ => true
+  | _ => false
+
+/-- Actual retained server work, counting held questions and queued replies.
+Trusted zone configuration is not part of this receive budget. -/
+def serverRetained (s : State) : Nat :=
+  s.asked.length + (s.output.filter Output.isResponse).length
+
+/-- Reserve before polling the provider for another DNS message. This is
+provider flow control; no consumed TCP message is silently discarded. -/
+def ServerRoom (cfg : Config) (s : State) : Prop := serverRetained s < cfg.maxQueued
+
+instance (cfg : Config) (s : State) : Decidable (ServerRoom cfg s) :=
+  inferInstanceAs (Decidable (serverRetained s < cfg.maxQueued))
 
 /-- RFC 7766 section 6.2.4: UDP is connectionless; TCP requires a live session. -/
 def connected (s : State) (r : Route) : Bool :=
@@ -1096,8 +1119,8 @@ def malformedOutput (cfg : Config) (r : Route) (f : DecodeFailure) (h : Header) 
 
 /-- Admission keeps every complete TCP query independently. A server may
 return SERVFAIL under pressure; it cannot silently omit pipelined queries.
-This unbounded semantic queue does not impose an arbitrary implementation
-storage limit (RFC 7766 section 6.2.1.1). -/
+The provider is polled only after reserving room for the held question or
+its refusal (RFC 7766 section 6.2.1.1). -/
 def keepQuestion (cfg : Config) (s : State) (r : Route) (m : Message) : State :=
   { s with
     asked := s.asked ++ [⟨s.nextHandle, r, m, s.zones, s.now + cfg.serverHold⟩]
@@ -2141,13 +2164,31 @@ def ReduceAllowed (cfg : Config) (s : State) (handle : Nat) (size : Fin (2^16)) 
     p.next ≤ s.now ∧ 512 ≤ size.val ∧ size.val < p.udpSize.val ∧
     (size.val < 1280 → cfg.udpReceive.val < 1280 ∨ p.middleSizeTried = true)
 
+/-- RFC 1035 sections 3.1 and 4.1: a decoded message comes from actual
+received octets, with their actual length. This is the reader boundary,
+not sender compliance: received flags, opcodes and question counts are
+unrestricted whenever the decoder accepts their wire representation. -/
+def MessageBelow (m : Message) (size : Nat) : Prop :=
+  ∃ b, b.length = size ∧ size ≤ 65535 ∧ Dns.decodeWith receiverProfile b = .ok m
+
+/-- RFC 1035 section 4.1.1 and RFC 6891 sections 6.1.1 and 7: a recovered
+failure comes from a received message that failed decoding. -/
+def MalformedBelow (f : DecodeFailure) : Prop :=
+  ∃ b, b.length ≤ 65535 ∧ (∃ e, Dns.decodeWith receiverProfile b = .error e) ∧ Recovers b f
+
 /-- What the layers below supply with each input in state `s`: datagrams
 meet `UdpBelow`, TCP confirms connections as `Establishment` says (fresh
 keys, a pending open or a listener), and size fallbacks meet
-`ReduceAllowed`. Every other input may arrive at any time. -/
+`ReduceAllowed`. Before polling for a DNS message the driver reserves a
+server-work slot. Unread TCP bytes stay with TCP; unread UDP datagrams stay
+in the provider's finite receive buffer, which may drop them. This applies
+before delivery: every consumed message still gets its required reply.
+Every other input may arrive at any time. -/
 def InputBelow (cfg : Config) (s : State) : Input → Prop
-  | .message (.udp l r) _ _ => UdpBelow cfg l r
-  | .malformed (.udp l r) _ => UdpBelow cfg l r
+  | .message (.udp l r) m size => UdpBelow cfg l r ∧ ServerRoom cfg s ∧ MessageBelow m size
+  | .malformed (.udp l r) f => UdpBelow cfg l r ∧ ServerRoom cfg s ∧ MalformedBelow f
+  | .message (.tcp _) m size => ServerRoom cfg s ∧ MessageBelow m size
+  | .malformed (.tcp _) f => ServerRoom cfg s ∧ MalformedBelow f
   | .established c => Establishment cfg s c
   | .reduceUdp handle size => ReduceAllowed cfg s handle size
   | _ => True
