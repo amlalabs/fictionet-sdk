@@ -1,0 +1,26 @@
+import Lake
+open Lake DSL
+
+require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require protoDhcp from ".."
+require protoDhcpSpec from "../spec"
+require codecMeaning from "../../../../codec/verification/meaning"
+
+package dhcpProofs where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+-- What one option area's scan reads, over the translation.
+@[default_target] lean_lib DhcpArea
+
+-- Spec-only facts about the wire spec (no translation imported).
+@[default_target] lean_lib DhcpSpecFacts
+
+-- What the scan reads, in the spec's terms.
+@[default_target] lean_lib DhcpRead
+
+-- The decoder against the wire spec.
+@[default_target] lean_lib DhcpDecode
+
+-- The derived impls and remaining accessors.
+@[default_target] lean_lib DhcpDerived
