@@ -8,7 +8,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Message
-public import FictionetProtoLink.Groups.ndp_push_address
+public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_option_reserved
 public import FictionetProtoLink.Groups.ndp_Message_option_length
 @[expose] public section
