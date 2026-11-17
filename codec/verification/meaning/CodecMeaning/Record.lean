@@ -2849,11 +2849,6 @@ theorem byte_at_there {P : Type} (pt : A × B) (k : Nat) (x : U8) (m : Result P)
   obtain ⟨b, hb, h1⟩ := pair_byte_at_succ PP BP PI pt a x k ha
   rw [h1, h b hb]
   simp [hp]
-/-- `layout!` rules match on literal patterns, `v#uscalar`. -/
-theorem uscalar_mk_val {ty : UScalarTy} (b : BitVec ty.numBits) : (UScalar.mk b : UScalar ty).val = b.toNat :=
-  rfl
-
-
 /-- `run_at`'s result at a place: the count, and the parts with the place's
 part put back. A name of its own, so chaining keeps it folded. -/
 def runOk {P Q : Type} (put : P → Q) (np : Usize × P) : Result (Usize × Q) := ok (np.1, put np.2)
