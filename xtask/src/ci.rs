@@ -252,7 +252,8 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     let temporary = path.with_extension(format!("writing-{}", std::process::id()));
     let mut file = OpenOptions::new()
         .write(true)
-        .create_new(true)
+        .create(true)
+        .truncate(true)
         .open(&temporary)?;
     serde_json::to_writer(&mut file, value).map_err(Error::other)?;
     file.write_all(b"\n")?;
@@ -1393,6 +1394,21 @@ mod tests {
 
     pub(super) fn commit(value: usize) -> Commit {
         Commit(format!("{value:040x}"))
+    }
+
+    #[test]
+    fn an_interrupted_atomic_write_can_be_retried() -> Result<()> {
+        let fixture = Fixture::new()?;
+        let path = fixture.store.directory.join("ci/state.json");
+        fs::create_dir(&path)?;
+        fs::write(path.join("occupied"), "retained")?;
+        assert!(fixture.store.save(&State::default()).is_err());
+        assert_eq!(fs::read_to_string(path.join("occupied"))?, "retained");
+        fs::remove_dir_all(&path)?;
+        let state = state(2);
+        fixture.store.save(&state)?;
+        assert_eq!(fixture.store.load()?.requests.len(), 2);
+        Ok(())
     }
     fn package(value: usize) -> Package {
         Package(PathBuf::from(format!("package-{value}")))
