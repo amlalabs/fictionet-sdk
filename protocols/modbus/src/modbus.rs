@@ -3,8 +3,8 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::layout::Int;
-use fictionet_codec::parse::{Be, Borrowed, Seq, Span, byte_at, last_byte, rest};
-use fictionet_codec::{Fed, Layout, layout};
+use fictionet_codec::parse::{Be, Borrowed, Bytewise, Seq, Span, byte_at, last_byte, rest};
+use fictionet_codec::{Fed, Layout, Parse, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
 /// The mandatory Modbus TCP service port.
@@ -241,6 +241,122 @@ pub fn encode_mask_write(write: MaskWrite) -> Option<MaskWriteEmitter> {
         Err(_) => return None,
     };
     Some(Seq::new(head, body))
+}
+
+layout! {
+    /// One Read File Record sub-request, before device-map checks.
+    pub struct FileReadSub {
+        reference: u8,
+        file: u16 be,
+        record: u16 be,
+        quantity: u16 be,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum FileReadError {
+    PduTooLong,
+    LengthMismatch,
+    ByteCountOutOfRange,
+    ResponseTooLong,
+    AddressOutOfRange,
+}
+
+/// The shared byte driver visits each sub-request once. Address errors
+/// remain deferred until every response-size check has completed.
+struct FileReadScan {
+    part: <FileReadSub as Layout<'static>>::Parser,
+    left: usize,
+    response_left: u16,
+    response_too_long: bool,
+    address_ok: bool,
+    layout_ok: bool,
+}
+
+impl FileReadScan {
+    fn account(&mut self, sub: FileReadSub) {
+        let response = 2 + 2 * sub.quantity as u32;
+        if response > self.response_left as u32 {
+            self.response_too_long = true;
+        } else {
+            self.response_left -= response as u16;
+        }
+        self.address_ok = self.address_ok
+            & (sub.reference == 6)
+            & (sub.file != 0)
+            & (sub.record <= 9999)
+            & (sub.record as u32 + sub.quantity as u32 <= 10000);
+    }
+}
+
+impl Bytewise for FileReadScan {
+    fn full(&self) -> bool {
+        self.left == 0
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.left == 0 {
+            return;
+        }
+        self.left -= 1;
+        self.part.byte(byte);
+        match self.part.next() {
+            Some(Ok(Fed::Last(sub))) => {
+                self.account(sub);
+                self.part.reset();
+            }
+            None => {}
+            _ => self.layout_ok = false,
+        }
+    }
+}
+
+/// Decode function 20 data, retaining the sub-requests by position.
+/// Response-size refusal precedes static file-address refusal, as in the
+/// application protocol. No sub-request list or register data is copied.
+pub fn read_file_request(data: &[u8]) -> Result<Span, FileReadError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(FileReadError::PduTooLong);
+    }
+    let count = match byte_at(data, 0) {
+        Some(count) => count,
+        None => return Err(FileReadError::LengthMismatch),
+    };
+    if count < 7 {
+        return Err(FileReadError::ByteCountOutOfRange);
+    }
+    if count > 245 {
+        return Err(FileReadError::ByteCountOutOfRange);
+    }
+    if data.len() != 1 + count as usize {
+        return Err(FileReadError::LengthMismatch);
+    }
+    if count % 7 != 0 {
+        return Err(FileReadError::ByteCountOutOfRange);
+    }
+    let mut scan = FileReadScan {
+        part: FileReadSub::parser(),
+        left: count as usize,
+        response_left: 245,
+        response_too_long: false,
+        address_ok: true,
+        layout_ok: true,
+    };
+    let mut input = Piece::new(Borrowed(rest(data, 1)));
+    fictionet_codec::parse::pull(&mut scan, Time(0), &mut input);
+    if !scan.layout_ok {
+        return Err(FileReadError::LengthMismatch);
+    }
+    if scan.response_too_long {
+        return Err(FileReadError::ResponseTooLong);
+    }
+    if !scan.address_ok {
+        return Err(FileReadError::AddressOutOfRange);
+    }
+    Ok(Span {
+        start: 1,
+        end: data.len(),
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -906,6 +1022,123 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn file_reads_check_the_complete_response_before_addresses() {
+        for quantity in 0_u16..=u16::MAX {
+            let [q1, q0] = quantity.to_be_bytes();
+            let data = [7, 6, 0, 1, 0, 0, q1, q0];
+            let result = read_file_request(&data);
+            if quantity <= 121 {
+                assert_eq!(result.unwrap(), Span { start: 1, end: 8 });
+            } else {
+                assert!(matches!(result, Err(FileReadError::ResponseTooLong)));
+            }
+        }
+        for (reference, file, record, quantity, valid) in [
+            (6, 1_u16, 9999_u16, 1_u16, true),
+            (6, u16::MAX, 9999, 0, true),
+            (6, 1, 10000, 0, false),
+            (6, 1, 9999, 2, false),
+            (6, 0, 0, 1, false),
+            (5, 1, 0, 1, false),
+        ] {
+            let sub = FileReadSub {
+                reference,
+                file,
+                record,
+                quantity,
+            };
+            let wire = emit_in(FileReadSub::emitter(&sub, &[]).unwrap(), 1);
+            assert!(
+                same_however_cut(FileReadSub::parser, &wire)
+                    .unwrap()
+                    .into_iter()
+                    .all(|fed| fed.found() == sub)
+            );
+            let mut data = vec![7];
+            data.extend_from_slice(&wire);
+            if valid {
+                assert_eq!(read_file_request(&data).unwrap(), Span { start: 1, end: 8 });
+            } else {
+                assert!(matches!(
+                    read_file_request(&data),
+                    Err(FileReadError::AddressOutOfRange)
+                ));
+            }
+        }
+        let full = [14, 6, 0, 1, 0, 0, 0, 60, 6, 0, 2, 0, 0, 0, 60];
+        assert_eq!(
+            read_file_request(&full).unwrap(),
+            Span { start: 1, end: 15 }
+        );
+        let mut too_long = full;
+        too_long[1] = 5;
+        too_long[14] = 61;
+        assert!(matches!(
+            read_file_request(&too_long),
+            Err(FileReadError::ResponseTooLong)
+        ));
+        let mut invalid_second = full;
+        invalid_second[8] = 5;
+        assert!(matches!(
+            read_file_request(&invalid_second),
+            Err(FileReadError::AddressOutOfRange)
+        ));
+        let mut maximum = vec![245];
+        for _ in 0..35 {
+            maximum.extend_from_slice(&[6, 0, 1, 0, 0, 0, 2]);
+        }
+        assert_eq!(
+            read_file_request(&maximum).unwrap(),
+            Span { start: 1, end: 246 }
+        );
+    }
+
+    #[test]
+    fn file_read_lengths_and_counts_have_the_specified_error_order() {
+        assert!(matches!(
+            read_file_request(&[]),
+            Err(FileReadError::LengthMismatch)
+        ));
+        for count in 0_u8..=u8::MAX {
+            let data = vec![count];
+            if (7..=245).contains(&count) {
+                assert!(matches!(
+                    read_file_request(&data),
+                    Err(FileReadError::LengthMismatch)
+                ));
+            } else {
+                assert!(matches!(
+                    read_file_request(&data),
+                    Err(FileReadError::ByteCountOutOfRange)
+                ));
+            }
+        }
+        for count in 7_u8..=245 {
+            let mut data = vec![0; 1 + count as usize];
+            data[0] = count;
+            if count % 7 == 0 {
+                assert!(matches!(
+                    read_file_request(&data),
+                    Err(FileReadError::AddressOutOfRange)
+                ));
+            } else {
+                assert!(matches!(
+                    read_file_request(&data),
+                    Err(FileReadError::ByteCountOutOfRange)
+                ));
+            }
+        }
+        for length in [253, 65536] {
+            let mut data = vec![0; length];
+            data[0] = 1;
+            assert!(matches!(
+                read_file_request(&data),
+                Err(FileReadError::PduTooLong)
+            ));
+        }
+    }
 
     #[test]
     fn mask_writes_preserve_all_words_and_refuse_inexact_lengths() {

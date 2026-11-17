@@ -52,3 +52,5 @@ package protoModbus where
 @[default_target] lean_lib ModbusMaskSpec
 
 @[default_target] lean_lib ModbusMaskEmit
+
+@[default_target] lean_lib ModbusFileScan
