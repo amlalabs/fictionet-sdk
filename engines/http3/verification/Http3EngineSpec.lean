@@ -3704,6 +3704,18 @@ structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Eng
   drive : ∀ config st opportunity, ConfigValid config → impl.Reachable trust config st →
     impl.drive config st opportunity = dispatch config (impl.view st) opportunity
 
+/-- Driver refinement and step completeness together discharge a real offered
+turn. Agreement with the decision alone would not prove that the engine takes
+the resulting event. No future network or application opportunity is assumed. -/
+theorem drive_takes {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
+    (ob : Obligations trust a impl) (config : Config) (st : σ) (opportunity : Opportunity)
+    (event : Event) (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (chosen : impl.drive config st opportunity = some event) :
+    ∃ next, impl.step st event = some next := by
+  rw [ob.drive config st opportunity valid reachable] at chosen
+  obtain ⟨after, permitted⟩ := dispatch_step config (impl.view st) opportunity event chosen
+  exact ob.stepComplete config st event after valid reachable permitted
+
 /-- An implementation that meets `Obligations` starts in a valid initial
 state and runs as the spec's `Run` over every list of inputs it takes. -/
 theorem start_run {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
