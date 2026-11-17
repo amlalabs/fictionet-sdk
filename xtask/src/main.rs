@@ -2772,10 +2772,7 @@ mod tests {
             "example : True := True.intro\n",
         )?;
         let packages = packages(&root)?;
-        let chosen: Vec<_> = packages
-            .iter()
-            .filter(|package| package.folder != Path::new("shared"))
-            .collect();
+        let chosen: Vec<_> = packages.iter().collect();
         let output = root.join("target");
         let lake = lake();
         let run = |expected: &[&str]| -> io::Result<()> {
@@ -2806,9 +2803,9 @@ mod tests {
             assert_eq!(calls, usize::from(!expected.is_empty()));
             result
         };
-        assert!(run(&["broken", "dependent", "first", "good", "second"]).is_err());
+        assert!(run(&["broken", "dependent", "first", "good", "second", "shared"]).is_err());
         assert!(output.join("lake-passed/good").is_file());
-        for folder in ["broken", "dependent", "first", "second"] {
+        for folder in ["broken", "dependent", "first", "second", "shared"] {
             assert!(!output.join("lake-passed").join(folder).exists());
         }
         for folder in ["first", "second"] {
@@ -2823,7 +2820,7 @@ mod tests {
             &root.join("broken/Proof.lean"),
             "example : True := True.intro\n",
         )?;
-        run(&["broken", "dependent", "first", "second"])?;
+        run(&["broken", "dependent", "first", "second", "shared"])?;
         run(&[])?;
         fs::remove_dir_all(root)
     }

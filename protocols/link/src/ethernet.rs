@@ -207,6 +207,14 @@ fn client_type(client: &Client, tagged: bool, length: usize) -> Option<u16> {
     }
 }
 
+fn minimum_padding(frame_end: usize) -> usize {
+    if frame_end < 60 { 60 - frame_end } else { 0 }
+}
+
+fn outer_type(tagged: bool, length_type: u16) -> u16 {
+    if tagged { 0x8100 } else { length_type }
+}
+
 /// Validate the request and choose its fixed fields and minimum padding.
 fn prepare(request: &Request<'_>) -> Option<Encoding> {
     if request.source[0] & 1 != 0 {
@@ -226,8 +234,8 @@ fn prepare(request: &Request<'_>) -> Option<Encoding> {
         return None;
     }
     let end = start + bytes.len();
-    let padding = if end < 60 { 60 - end } else { 0 };
-    let outer = if tagged { 0x8100 } else { length_type };
+    let padding = minimum_padding(end);
+    let outer = outer_type(tagged, length_type);
     let fixed = Header {
         destination: request.destination,
         source: request.source,
