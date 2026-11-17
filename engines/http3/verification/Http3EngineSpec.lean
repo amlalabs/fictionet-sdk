@@ -1576,6 +1576,13 @@ def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
       else next
     else processFrame c s id r f rejectDuplicates rejectExcess repair
 
+/-- Incremental DATA waits behind blocked HEADERS or an unauthenticated push.
+The provider retains the offered bytes and their flow-control charge. This is
+backpressure, not a peer refusal and not another queue of complete DATA frames
+(RFC 9114 sections 4.1 and 4.6; RFC 9204 section 2.2.1). -/
+def DataReady (s : Connection) (id : Nat) : Prop :=
+  ∀ r, s.streams id = some r → r.pending = [] ∧ PushReady s r
+
 /-- RFC 9114 sections 4.1 and 4.1.2: normal FIN completes exactly one
 message direction; a tunnel FIN is an upper-layer half-close. -/
 def processFinish (c : Config) (s : Connection) (id : Nat) (r : Stream) : Connection := by
@@ -2338,6 +2345,10 @@ inductive Event where
   | opened (request : Http3Stream.OpenRequest) (stream : Nat)
   | openFailed (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
   | peerOpen (stream : Nat)
+  /-- A DATA frame header is observed as an empty chunk, then its payload as
+  ordered chunks. These are not additional wire frame boundaries. The byte
+  reader proves their declared extent and reports truncated FIN separately. -/
+  | dataChunk (stream : Nat) (bytes : Bytes)
   | prefix (stream type : Nat) (stopUnknown : Bool)
   | pushId (stream push : Nat)
   | frame (stream : Nat) (value : Frame) (rejectDuplicates rejectExcess repair : Bool)
@@ -2462,6 +2473,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.pushId id push) (peerPushId c s id push)
   | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool) :
       CoreStep c s (.frame id f duplicates excess repair) (receiveFrame c s id f duplicates excess repair)
+  | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (ready : DataReady s id) :
+      CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)
   | encoder (s : Connection) (id : Nat) (i : EncoderInstr) :
       CoreStep c s (.encoder id i) (receiveEncoder c s id i)
   | decoder (s : Connection) (id : Nat) (i : DecoderInstr) :
@@ -2702,7 +2715,7 @@ def InputReady (c : Config) (s : Connection) (event : Event) : Prop :=
     | .earlyRestarted _ _ | .transportClosed _ | .drain _ _ | .abortConnection => True
     | _ => False
   | none => match event with
-    | .peerOpen _ | .prefix _ _ _ | .pushId _ _ | .frame _ _ _ _ _
+    | .peerOpen _ | .prefix _ _ _ | .pushId _ _ | .frame _ _ _ _ _ | .dataChunk _ _
     | .encoder _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ =>
       c.role = .server ∨ s.earlyPending = false
     | _ => True

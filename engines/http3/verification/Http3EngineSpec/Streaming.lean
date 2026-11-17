@@ -50,10 +50,283 @@ theorem streamed_frame_chunking {firstChunk secondChunk : Nat} {bytes : Bytes}
     frameInput a c s id r firstRaw = frameInput a c s id r secondRaw := by
   rw [first.chunking second]
 
+namespace DataIngress
+
+open Http3Spec.Streaming
+
+/-- One active frame, with no retained payload history. The stream provider
+owns the offered lease. A returned suffix is still owned by that lease; a
+successful DATA transfer moves its prefix to the engine's reserved upper
+outlet. Credit is not renewed by this interface. -/
+structure State (σ : Type) where
+  engine : σ
+  stream : Nat
+  epoch : Nat
+  chunk : Nat
+  parser : FrameReader
+  ended : Bool := false
+
+/-- The checked frame header supplies the extent. Processing the header as
+an empty DATA observation validates ordering even for an empty DATA frame.
+Nonempty observations that follow are provisional content, not completion.
+RFC 9114 sections 4.1, 4.1.2, 7.1 and 7.2.1 require a later truncated FIN to
+remain a frame error even when a prefix was delivered to the application. -/
+noncomputable def start {σ : Type} (impl : Engine σ) (state : σ) (stream chunk : Nat)
+    (parser : FrameReader) : Option (State σ) := by
+  classical
+  exact match parser.phase, parser.pending with
+  | .payload 0 remaining, some (.header 0 declared) =>
+    if parser.failed || remaining != declared || !(declared < 2 ^ 62) then none
+    else if ¬ DataReady (impl.view state) stream then none
+    else (impl.step state (.dataChunk stream [])).map fun next =>
+      ⟨next, stream, (impl.view state).epoch, chunk, parser.take.2, false⟩
+  | _, _ => none
+
+structure Result (σ : Type) where
+  state : State σ
+  rest : Bytes
+  delivered : Option Event := none
+
+/-- Speculative parsing borrows the offered input. If the complete effects
+cannot be reserved, neither cursor nor source advances. A QPACK dependency
+also stops consumption; no DATA payload is copied to Stream.pending. -/
+noncomputable def feed {σ : Type} (impl : Engine σ) (state : State σ) (input : Bytes) : Result σ := by
+  classical
+  exact if state.ended || state.epoch != (impl.view state.engine).epoch then ⟨state, input, none⟩
+  else if ¬ DataReady (impl.view state.engine) state.stream then ⟨state, input, none⟩
+  else
+    let parsed := FrameReader.feed state.chunk state.parser input
+    match parsed.1.pending with
+    | some (.payload bytes) =>
+      match impl.step state.engine (.dataChunk state.stream bytes) with
+      | none => ⟨state, input, none⟩
+      | some next => ⟨{ state with engine := next, parser := parsed.1.take.2 }, parsed.2,
+          some (.dataChunk state.stream bytes)⟩
+    | some .endFrame => ⟨{ state with parser := parsed.1.take.2 }, parsed.2, none⟩
+    | _ => ⟨state, input, none⟩
+
+/-- FIN is offered only at actual transport end, not at a chunk boundary.
+The frame parser determines truncation. Mandatory error output is reserved
+before the terminal notification is consumed. RESET uses the separate reset
+event and does not synthesize a clean FIN. -/
+def finish {σ : Type} (impl : Engine σ) (state : State σ) : Option (State σ) :=
+  if state.ended || state.epoch != (impl.view state.engine).epoch then none
+  else
+    let event : Option Event := match state.parser.finish.1 with
+      | .blocked => none
+      | .boundary => some (.finish state.stream)
+      | .frameError => some (.malformed state.stream ⟨.frame, .connection⟩)
+    event.bind fun event => (impl.step state.engine event).map fun next =>
+      { state with engine := next, parser := state.parser.finish.2, ended := true }
+
+theorem feed_source {σ : Type} (impl : Engine σ) (state : State σ) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feed impl state input).rest := by
+  unfold feed
+  split
+  · exact ⟨[], rfl⟩
+  · split
+    · exact ⟨[], rfl⟩
+    · dsimp only
+      split
+      · split
+        · exact ⟨[], rfl⟩
+        · exact FrameReader.feed_source _ _ _
+      · exact FrameReader.feed_source _ _ _
+      · exact ⟨[], rfl⟩
+
+theorem feed_bounded {σ : Type} (impl : Engine σ) (state : State σ) (input : Bytes)
+    (bounded : FrameReader.Bounded state.chunk state.parser) :
+    FrameReader.Bounded state.chunk (feed impl state input).state.parser := by
+  unfold feed
+  split
+  · exact bounded
+  · split
+    · exact bounded
+    · dsimp only
+      split
+      · split
+        · exact bounded
+        · exact FrameReader.take_bounded (FrameReader.feed_bounded bounded input)
+      · exact FrameReader.take_bounded (FrameReader.feed_bounded bounded input)
+      · exact bounded
+
+/-- A successful chunk is an actual reserved engine step. This theorem is
+about calls, not a hypothesis asserting that the resulting state is valid. -/
+theorem delivered_step {σ : Type} {impl : Engine σ} {state : State σ} {input : Bytes} {event : Event}
+    (delivered : (feed impl state input).delivered = some event) :
+    impl.step state.engine event = some (feed impl state input).state.engine := by
+  unfold feed at delivered
+  split at delivered
+  · cases delivered
+  · rename_i active
+    split at delivered
+    · cases delivered
+    · rename_i ready
+      dsimp only at delivered
+      split at delivered
+      · rename_i bytes parsed
+        split at delivered
+        · cases delivered
+        · rename_i next taken
+          cases delivered
+          simp only [feed, ite_eq_right active, ite_eq_right ready, parsed, taken]
+      · cases delivered
+      · cases delivered
+
+theorem delivered_refines {σ : Type} {impl : Engine σ} {trust : SetupTrust} {adapter : Adapter}
+    (ob : Obligations trust adapter impl) (config : Config) (state : State σ) (input : Bytes)
+    (event : Event) (valid : ConfigValid config) (reachable : impl.Reachable trust config state.engine)
+    (delivered : (feed impl state input).delivered = some event) :
+    Step config (impl.view state.engine) event (impl.view (feed impl state input).state.engine) :=
+  ob.stepSound config _ event _ valid reachable (delivered_step delivered)
+
+theorem blocked_retains {σ : Type} (impl : Engine σ) (state : State σ) (input : Bytes)
+    (blocked : ¬ DataReady (impl.view state.engine) state.stream) :
+    (feed impl state input).state = state ∧ (feed impl state input).rest = input := by
+  simp [feed, blocked]
+
+theorem stale_retains {σ : Type} (impl : Engine σ) (state : State σ) (input : Bytes)
+    (stale : state.epoch ≠ (impl.view state.engine).epoch) :
+    (feed impl state input).state = state ∧ (feed impl state input).rest = input := by
+  simp [feed, stale]
+
+theorem successful_payload {σ : Type} (impl : Engine σ) (state : State σ)
+    (input rest consumed : Bytes) (remaining nextRemaining : Nat) (parsed : FrameReader) (next : σ)
+    (active : state.ended = false) (current : state.epoch = (impl.view state.engine).epoch)
+    (ready : DataReady (impl.view state.engine) state.stream)
+    (cursor : state.parser = FrameReader.payloadState 0 remaining)
+    (called : FrameReader.feed state.chunk state.parser input = (parsed, rest))
+    (source : input = consumed ++ rest) (nonempty : consumed ≠ [])
+    (taken : parsed.take.2 = FrameReader.payloadState 0 nextRemaining)
+    (accepted : impl.step state.engine (.dataChunk state.stream consumed) = some next) :
+    (feed impl state input).rest = rest ∧
+    (feed impl state input).state.engine = next ∧
+    (feed impl state input).delivered = some (.dataChunk state.stream consumed) ∧
+    consumed.length + nextRemaining = remaining := by
+  have parserCall : FrameReader.feed state.chunk (FrameReader.payloadState 0 remaining) input =
+      (parsed, rest) := cursor ▸ called
+  have payload := FrameReader.payload_delivered parserCall source nonempty
+  change parsed.pending = some (.payload consumed) at payload
+  have extent := FrameReader.payload_extent parserCall source taken
+  simpa only [feed, active, current, bne_self_eq_false, Bool.false_or, Bool.false_eq_true,
+    ite_false, not_not, ready, not_true_eq_false, called, payload, accepted,
+    and_self, true_and] using extent
+
+end DataIngress
+
 namespace StreamingExamples
 
 def request : Stream := { kind := .request, isLocal := false }
 def state : Connection := putStream Examples.fresh 0 request
+
+def bodyRow : Stream :=
+  { kind := .request, isLocal := true,
+    receiving := { phase := .body }, requestFields := [⟨ascii ":method", ascii "GET", false⟩] }
+def bodyState : Connection := putStream Examples.fresh 0 bodyRow
+
+/-- The transition fragment uses the actual semantic receive operations.
+It exercises byte admission and truncation; it is not a complete engine. -/
+noncomputable def receiveFragment (state : Connection) : Event → Option Connection
+  | .dataChunk id bytes => some (receiveFrame Examples.config state id (.data bytes) false false false)
+  | .malformed id fault => some (faultResult Examples.config state id fault false)
+  | .finish id => some (receiveFinish Examples.config state id)
+  | _ => none
+
+noncomputable def receiver (upperRoom : Nat) : Engine Connection where
+  start := initial
+  capacity := fun _ => ⟨10, upperRoom, 0⟩
+  prepare := fun state event => (receiveFragment state event).map fun next =>
+    { lowerAdded := next.lower.drop state.lower.length,
+      upperAdded := next.upper.drop state.upper.length }
+  commit := fun state event => (receiveFragment state event).getD state
+  read := fun state id bytes => readNext ⟨Qpack.floorLimits, ⟨false, false, false, false⟩⟩ Examples.config state id bytes
+  finish := finishInput
+  write := fun _ _ => .unencodable
+  drive := fun _ _ _ => none
+  view := id
+
+def cursor : DataIngress.State Connection :=
+  ⟨bodyState, 0, 0, 1, Http3Spec.Streaming.FrameReader.payloadState 0 3, false⟩
+
+theorem body_ready : DataReady bodyState 0 := by
+  simp [DataReady, bodyState, putStream, bodyRow, PushReady]
+
+theorem body_chunk (bytes : Bytes) : receiveFrame Examples.config bodyState 0 (.data bytes) false false false =
+    emit (putStream bodyState 0 { bodyRow with receiving := { bodyRow.receiving with content := bytes.length } })
+      [] [.data 0 bytes] := by
+  simp [receiveFrame, bodyState, putStream, bodyRow, placementError, Frame.sec,
+    PushReady, processFrame, messageData, LengthApplies]
+
+example : (DataIngress.feed (receiver 2) cursor [11, 22, 33, 7]).rest = [22, 33, 7] ∧
+    (DataIngress.feed (receiver 2) cursor [11, 22, 33, 7]).state.engine.upper = [.data 0 [11]] ∧
+    (DataIngress.feed (receiver 2) cursor [11, 22, 33, 7]).state.parser =
+      Http3Spec.Streaming.FrameReader.payloadState 0 2 := by
+  simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
+  simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
+  simp [Output.reserve, Output.upper,
+    Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
+    initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
+    Http3Spec.Streaming.FrameReader.take, Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
+
+/-- One output unit cannot own a descriptor plus one data byte. The byte
+prefix and parser cursor both stay at the provider on this failed reservation. -/
+example : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).state = cursor ∧
+    (DataIngress.feed (receiver 1) cursor [11, 22, 33]).rest = [11, 22, 33] := by
+  simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
+  simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
+  simp [Output.reserve, Output.upper,
+    Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
+    initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
+    Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
+
+example : (DataIngress.start (receiver 1) bodyState 0 1
+    (Http3Spec.Streaming.FrameReader.headerDone (some 0) 3)).map
+      (fun state => (state.parser, state.engine.upper)) =
+    some (Http3Spec.Streaming.FrameReader.payloadState 0 3, [.data 0 []]) := by
+  simp only [DataIngress.start, Http3Spec.Streaming.FrameReader.headerDone, receiver,
+    id_eq, body_ready, Engine.step, Engine.submit, receiveFragment, body_chunk]
+  simp [Output.reserve, Output.upper, Output.deferred, outstandingStorage,
+    bodyState, putStream, Examples.fresh, initial, emit, Http3Spec.Streaming.FrameReader.take,
+    Http3Spec.Streaming.FrameReader.payloadState]
+
+/-- A completed prefix remains provisional. FIN with two payload bytes
+missing is H3_FRAME_ERROR, and that mandatory error can itself be backpressured. -/
+noncomputable def receivedPrefix : DataIngress.State Connection :=
+  (DataIngress.feed (receiver 2) cursor [11, 22, 33]).state
+
+example : (DataIngress.finish (receiver 4) receivedPrefix).map (fun state => state.engine.closed) = some true := by
+  simp only [receivedPrefix, DataIngress.feed, cursor, receiver, id_eq, body_ready,
+    not_true_eq_false, ite_false]
+  simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
+  simp [DataIngress.finish, Engine.step, Engine.submit,
+    Output.reserve, Output.lower, Output.upper, Output.deferred, outstandingStorage,
+    bodyState, putStream, Examples.fresh, initial, Http3Spec.Streaming.FrameReader.feed,
+    Http3Spec.Streaming.FrameReader.payloadState, Http3Spec.Streaming.FrameReader.take,
+    Http3Spec.Streaming.FrameReader.finish, Http3Spec.Streaming.keepsPayload,
+    Http3Spec.FrameType.data, emit, faultResult, connectionError]
+
+example : DataIngress.finish (receiver 2) receivedPrefix = none := by
+  simp only [receivedPrefix, DataIngress.feed, cursor, receiver, id_eq, body_ready,
+    not_true_eq_false, ite_false]
+  simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
+  simp [DataIngress.finish, Engine.step, Engine.submit,
+    Output.reserve, Output.lower, Output.upper, Output.deferred, outstandingStorage,
+    bodyState, putStream, Examples.fresh, initial, Http3Spec.Streaming.FrameReader.feed,
+    Http3Spec.Streaming.FrameReader.payloadState, Http3Spec.Streaming.FrameReader.take,
+    Http3Spec.Streaming.FrameReader.finish, Http3Spec.Streaming.keepsPayload,
+    Http3Spec.FrameType.data, emit, faultResult, connectionError]
+
+def blockedCursor : DataIngress.State Connection :=
+  { cursor with engine := putStream Examples.fresh 0 { bodyRow with pending := [.frame (.headers unread)] } }
+
+example : (DataIngress.feed (receiver 100) blockedCursor [11]).rest = [11] ∧
+    (DataIngress.feed (receiver 100) blockedCursor [11]).state = blockedCursor := by
+  have blocked : ¬ DataReady ((receiver 100).view blockedCursor.engine) blockedCursor.stream := by
+    simp [DataReady, blockedCursor, receiver, cursor, putStream]
+  exact (DataIngress.blocked_retains _ _ _ blocked).symm
+
+example : (DataIngress.feed (receiver 100) { cursor with epoch := 1 } [11]).rest = [11] :=
+  (DataIngress.stale_retains _ _ _ (by decide)).2
 
 example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config state 0
     [0x40, 0, 0x40, 3, 11, 22, 33, 7] =
@@ -81,5 +354,9 @@ end StreamingExamples
 #print axioms streamed_frame_read
 #print axioms streamed_section_input
 #print axioms streamed_frame_chunking
+#print axioms DataIngress.feed_source
+#print axioms DataIngress.feed_bounded
+#print axioms DataIngress.delivered_refines
+#print axioms DataIngress.successful_payload
 
 end Http3Engine.Interface
