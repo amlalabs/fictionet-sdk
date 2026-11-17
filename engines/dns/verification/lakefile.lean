@@ -22,3 +22,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsJoint
 
 @[default_target] lean_lib DnsLiteral
+
+@[default_target] lean_lib DnsAuthority
