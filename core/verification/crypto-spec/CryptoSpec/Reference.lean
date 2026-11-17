@@ -1,4 +1,7 @@
-import CryptoSpec.Obligations
+module
+public import CryptoSpec.Obligations
+
+@[expose] public section
 
 /-! # A reference satisfying the complete crypto interface
 
@@ -81,6 +84,11 @@ def CryptoImpl.reference : CryptoImpl where
   rsaPkcs1 := CryptoSpec.rsaPkcs1
   ecdsa curve := CryptoSpec.ecdsa curve.curve
   ed25519Cofactored := true
+  mlKem768 := MlKem.kemUpTo MlKem.mlKem768 280
+  mlKemLimit := some 280
+  x25519MlKem768Offer := X25519MlKem768.offer (MlKem.kemUpTo MlKem.mlKem768 280)
+  x25519MlKem768Answer := X25519MlKem768.answer (MlKem.kemUpTo MlKem.mlKem768 280)
+  x25519MlKem768Finish := X25519MlKem768.finish (MlKem.kemUpTo MlKem.mlKem768 280)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -117,6 +125,14 @@ theorem CryptoImpl.reference_obligations : CryptoImpl.reference.Obligations wher
   rsaPss_matches _ := SignatureScheme.Matches.refl _
   rsaPkcs1_matches _ := SignatureScheme.Matches.refl _
   ecdsa_matches _ _ := SignatureScheme.Matches.refl _
+
+  mlKemLimit_ok := Nat.le_refl 280
+  mlKem768_keyGen_eq _ _ _ _ := rfl
+  mlKem768_encaps_eq _ _ _ := rfl
+  mlKem768_decaps_eq _ _ := rfl
+  x25519MlKem768Offer_eq _ _ _ _ _ _ := rfl
+  x25519MlKem768Answer_eq _ _ _ _ _ := rfl
+  x25519MlKem768Finish_eq _ _ _ _ := rfl
 
 #print axioms CryptoImpl.reference_obligations
 

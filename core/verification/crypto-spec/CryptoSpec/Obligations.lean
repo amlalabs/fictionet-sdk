@@ -1,10 +1,14 @@
-import CryptoSpec.Tls13
-import CryptoSpec.Quic
-import CryptoSpec.Ssh
-import CryptoSpec.KeyAgreement
-import CryptoSpec.Ed25519
-import CryptoSpec.Ecdsa
-import CryptoSpec.AeadValid
+module
+public import CryptoSpec.Tls13
+public import CryptoSpec.Quic
+public import CryptoSpec.Ssh
+public import CryptoSpec.KeyAgreement
+public import CryptoSpec.Ed25519
+public import CryptoSpec.Ecdsa
+public import CryptoSpec.AeadValid
+public import CryptoSpec.MlKem
+
+@[expose] public section
 
 /-! # What an implementation must prove
 
@@ -98,6 +102,18 @@ structure CryptoImpl where
   /-- RFC 8032 5.1.7 step 3: which group equation the verifier checks
   (`true`: [8][S]B = [8]R + [8][k]A'; `false`: [S]B = R + [k]A'). -/
   ed25519Cofactored : Bool
+  /-- ML-KEM-768 (FIPS 203), the KEM of X25519MLKEM768, with its randomness
+  as inputs. -/
+  mlKem768 : Kem
+  /-- FIPS 203 Appendix B: the implementation's bound on SampleNTT's loop,
+  `none` for no bound. -/
+  mlKemLimit : MlKem.Limit
+  /-- Hybrid draft section 4.1: decapsulation key and client share. -/
+  x25519MlKem768Offer : (d z x : Bytes) → Option (Bytes × Bytes)
+  /-- Hybrid draft sections 4.2 and 4.3: server share and shared secret. -/
+  x25519MlKem768Answer : (share m y : Bytes) → Option (Bytes × Bytes)
+  /-- Hybrid draft sections 4.2 and 4.3: client's shared secret. -/
+  x25519MlKem768Finish : (dk x share : Bytes) → Option Bytes
 
 /-- The obligations. Each field cites the rule it discharges. -/
 structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
@@ -196,5 +212,35 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
   (RFC 8446 4.2.3, RFC 5656 6.2.1): the same, with the refusals of r and s
   outside [1, n-1] and of invalid public keys. -/
   ecdsa_matches : ∀ curve h, (c.ecdsa curve h).Matches (CryptoSpec.ecdsa curve.curve h)
+
+  /-- FIPS 203 Appendix B: a bound on SampleNTT's loop, if there is one, is
+  at least 280 iterations. -/
+  mlKemLimit_ok : c.mlKemLimit.Ok
+  /-- FIPS 203 Algorithm 19 (KeyGen, with Algorithm 16) for 32-octet d and
+  z: the keys of ML-KEM-768, `none` only past the SampleNTT bound. -/
+  mlKem768_keyGen_eq : ∀ d z, d.length = 32 → z.length = 32 →
+    c.mlKem768.keyGen d z = MlKem.keyGen MlKem.mlKem768 c.mlKemLimit d z
+  /-- FIPS 203 Algorithm 20 (Encaps, with Algorithm 17) for 32-octet m, with
+  the 7.2 encapsulation key check: a key that fails it is refused. -/
+  mlKem768_encaps_eq : ∀ ek m, m.length = 32 →
+    c.mlKem768.encaps ek m = MlKem.encaps MlKem.mlKem768 c.mlKemLimit ek m
+  /-- FIPS 203 Algorithm 21 (Decaps, with Algorithm 18 and implicit
+  rejection), with the 7.3 input checks: inputs that fail them are
+  refused. -/
+  mlKem768_decaps_eq : ∀ dk ct,
+    c.mlKem768.decaps dk ct = MlKem.decaps MlKem.mlKem768 c.mlKemLimit dk ct
+  /-- Hybrid draft section 4.1: client key generation and share ordering. -/
+  x25519MlKem768Offer_eq : ∀ d z x, d.length = 32 → z.length = 32 → x.length = 32 →
+    c.x25519MlKem768Offer d z x = X25519MlKem768.offer (MlKem.kem MlKem.mlKem768 c.mlKemLimit) d z x
+  /-- Hybrid draft sections 4.2 and 4.3: exact share lengths, checked
+  encapsulation key, X25519 validation and secret concatenation. -/
+  x25519MlKem768Answer_eq : ∀ share m y, m.length = 32 → y.length = 32 →
+    c.x25519MlKem768Answer share m y =
+      X25519MlKem768.answer (MlKem.kem MlKem.mlKem768 c.mlKemLimit) share m y
+  /-- Hybrid draft sections 4.2 and 4.3: exact share lengths,
+  decapsulation checks, X25519 validation and secret concatenation. -/
+  x25519MlKem768Finish_eq : ∀ dk x share, x.length = 32 →
+    c.x25519MlKem768Finish dk x share =
+      X25519MlKem768.finish (MlKem.kem MlKem.mlKem768 c.mlKemLimit) dk x share
 
 end CryptoSpec
