@@ -90,3 +90,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsMandatoryDelivery
 
 @[default_target] lean_lib DnsExhaustion
+
+@[default_target] lean_lib DnsReaderAdmission

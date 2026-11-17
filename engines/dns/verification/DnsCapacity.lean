@@ -253,26 +253,61 @@ theorem malformed_flood_rejected {cfg : Config} {s : State}
 /-- A reserved poll cannot create an adapter queue of decoded pipelined
 messages. Every further frame stays in the exact provider-owned suffix. -/
 theorem Obligations.read_bounded {σ : Type} {impl : Engine σ} {host : Host}
-    (h : Obligations impl host) (key : Nat) (b : Dns.Bytes) :
-    (host.read key b).1.length ≤ 1 ∧ (host.read key b).2 = streamRest b := by
-  obtain ⟨hin, hrest⟩ := h.read key b
-  refine ⟨?_, hrest⟩
-  unfold StreamDelivers at hin
-  cases hframe : nextFrame b with
-  | some p =>
-    rw [hframe] at hin
-    obtain ⟨i, hi, _⟩ := hin
-    rw [hi]
-    exact Nat.le_refl 1
-  | none =>
-    rw [hframe] at hin
-    rw [hin]
-    split <;> simp
+    (h : Obligations impl host) (key slots : Nat) (b : Dns.Bytes) :
+    (host.read key slots b).1.length ≤ 1 ∧
+    (host.read key slots b).2 = if slots = 0 then b else streamRest b := by
+  have hr := h.read key slots b
+  by_cases hz : slots = 0
+  · simp only [StreamDelivers, hz, ↓reduceIte] at hr
+    exact ⟨by rw [hz, hr.1]; decide, by simpa only [hz, ↓reduceIte] using hr.2⟩
+  · simp only [StreamDelivers, hz, ↓reduceIte] at hr
+    cases hframe : Dns.Interface.readFrame b with
+    | some p =>
+      rw [hframe] at hr
+      obtain ⟨⟨i, _, hin⟩, hrest⟩ := hr
+      exact ⟨by rw [hin]; exact Nat.le_refl 1,
+        by simpa only [hz, ↓reduceIte, streamRest, hframe] using hrest⟩
+    | none =>
+      rw [hframe] at hr
+      refine ⟨?_, by simpa only [hz, ↓reduceIte, streamRest, hframe] using hr.2⟩
+      rw [hr.1]
+      split <;> simp
+
+/-- A full server reservation or runtime budget stops consumption before
+TCP supplies another message, without moving bytes into a DNS backlog. -/
+theorem Obligations.read_full {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} {s : State} (hs : ¬ ServerRoom cfg s)
+    (key : Nat) (b : Dns.Bytes) : host.readAvailable cfg s key b = ([], b) := by
+  have hz : readSlots cfg s = 0 := by
+    by_cases hz : readSlots cfg s = 0
+    · exact hz
+    · exact False.elim (hs ((readSlots_positive cfg s).mp (Nat.pos_of_ne_zero hz)))
+  have hr := h.read key 0 b
+  simp only [StreamDelivers, ↓reduceIte] at hr
+  unfold Host.readAvailable
+  rw [hz]
+  exact Prod.ext hr.1 hr.2
+
+/-- Every input obtained by the guarded reader has its server and runtime
+reservations. The byte decoder separately supplies its message evidence. -/
+theorem Obligations.read_reserves {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} {s : State} (key : Nat) (b : Dns.Bytes)
+    {i : Input} (hi : i ∈ (host.readAvailable cfg s key b).1) : ServerRoom cfg s := by
+  have hz : readSlots cfg s ≠ 0 := by
+    intro hz
+    have hr := h.read key 0 b
+    simp only [StreamDelivers, ↓reduceIte] at hr
+    unfold Host.readAvailable at hi
+    rw [hz, hr.1] at hi
+    cases hi
+  exact (readSlots_positive cfg s).mp (Nat.pos_of_ne_zero hz)
 
 #print axioms transition_serverRetained
 #print axioms Obligations.serverRetained_bound
 #print axioms tcp_flood_rejected
 #print axioms malformed_flood_rejected
 #print axioms Obligations.read_bounded
+#print axioms Obligations.read_full
+#print axioms Obligations.read_reserves
 
 end DnsEngine.Interface

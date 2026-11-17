@@ -196,6 +196,14 @@ theorem equalizeSection_sameRR_source {src : List Dns.RR} {r : Dns.RR}
   obtain ⟨s, hs, rfl⟩ := equalizeSection_source hr
   exact ⟨s, hs, equalizeTtl_sameRR src s⟩
 
+theorem equalizeTtl_sameSpelling (src : List Dns.RR) (r : Dns.RR) :
+    SameSpelling (equalizeTtl src r) r := ⟨rfl,rfl,rfl,rfl⟩
+
+theorem equalizeSection_spelling_source {src : List Dns.RR} {r : Dns.RR}
+    (hr : r ∈ equalizeSection src) : ∃ s ∈ src, SameSpelling r s := by
+  obtain ⟨s,hs,rfl⟩ := equalizeSection_source hr
+  exact ⟨s,hs,equalizeTtl_sameSpelling src s⟩
+
 noncomputable def packetAddresses (held answer : List Dns.RR) : List Dns.RR :=
   open Classical in
   (equalizeSection held).filter fun r => decide (¬ ∃ a ∈ answer, Dns.SameRRSet r a)
@@ -224,6 +232,10 @@ theorem packetAddresses_source {held answer : List Dns.RR} {r : Dns.RR}
     (hr : r ∈ packetAddresses held answer) : ∃ s ∈ held, Dns.SameRR r s :=
   equalizeSection_sameRR_source (List.mem_filter.mp hr).1
 
+theorem packetAddresses_spelling_source {held answer : List Dns.RR} {r : Dns.RR}
+    (hr : r ∈ packetAddresses held answer) : ∃ s ∈ held, SameSpelling r s :=
+  equalizeSection_spelling_source (List.mem_filter.mp hr).1
+
 theorem normalizedPacket_addresses (held : List Dns.RR) (m : Dns.Message)
     (hcover : ∀a ∈ held, ∀ b ∈ m.answer, Dns.SameRRSet a b → ∃ x ∈ m.answer, Dns.SameRR x a) :
     Dns.AdditionalAddresses held (normalizedPacket held m) := by
@@ -248,12 +260,12 @@ theorem normalizedPacket_packetized (held : List Dns.RR) (m : Dns.Message)
     Packetized held m (normalizedPacket held m) := by
   refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, rr_option_opt _ _, ?_, normalizedPacket_addresses held m hcover, ?_, ?_, ?_⟩
   · exact equalizeSection_covers m.answer
-  · exact fun x hx => equalizeSection_sameRR_source hx
+  · exact fun x hx => equalizeSection_spelling_source hx
   · exact equalizeSection_covers m.authority
-  · exact fun x hx => equalizeSection_sameRR_source hx
+  · exact fun x hx => equalizeSection_spelling_source hx
   · intro x hx
     rw [normalizedPacket_additionalRRs] at hx
-    exact packetAddresses_source hx
+    exact packetAddresses_spelling_source hx
   · exact fun x hx => equalizeSection_lowest hx
   · exact fun x hx => equalizeSection_lowest hx
   · intro x hx
@@ -350,10 +362,13 @@ theorem normalizedPacket_rrsetRules (held : List Dns.RR) (m : Dns.Message)
 #print axioms normalizedPacket_rrsetRules
 
 #print axioms equalizeSection_sameRR_source
+#print axioms equalizeTtl_sameSpelling
+#print axioms equalizeSection_spelling_source
 #print axioms rr_option_opt
 #print axioms rr_option_additionalRRs
 #print axioms normalizedPacket_additionalRRs
 #print axioms packetAddresses_source
+#print axioms packetAddresses_spelling_source
 #print axioms normalizedPacket_addresses
 #print axioms normalizedPacket_packetized
 

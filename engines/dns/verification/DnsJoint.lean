@@ -14,6 +14,7 @@ import DnsNegative
 import DnsNegativeSelection
 import DnsMandatoryDelivery
 import DnsExhaustion
+import DnsReaderAdmission
 
 namespace DnsEngine.Satisfiable
 
@@ -120,6 +121,10 @@ theorem model_joint_witness : ModelExample ∧
       TracesBounded cfg (modelEngine.view st) ∧
       RemovedBound (modelEngine.view st) ∧
       AliasesBounded cfg (modelEngine.view st) ∧ ResultsBounded cfg (modelEngine.view st) ∧
+      (∀ key bytes i, i ∈ (modelHost.readAvailable cfg (modelEngine.view st) key bytes).1 →
+        InputBelow cfg (modelEngine.view st) i) ∧
+      (¬ ServerRoom cfg (modelEngine.view st) → ∀ key bytes,
+        modelHost.readAvailable cfg (modelEngine.view st) key bytes = ([], bytes)) ∧
       (∀ o ∈ (modelEngine.view st).output, o.wire?.isSome = true →
         ∃ wire, modelHost.write o = some wire ∧ Sends o wire) ∧
       (∀ i, InputBelow cfg (modelEngine.view st) i → ∀ o,
@@ -142,6 +147,8 @@ theorem model_joint_witness : ModelExample ∧
     model_obligations.uniqueHandles hc hr, model_obligations.traces_bound hc hr,
     model_obligations.removed_bound hc hr, model_obligations.aliases_bound hc hr,
     model_obligations.results_bound hc hr,
+    fun key bytes _ hi => model_obligations.read_available_admitted cfg _ key bytes hi,
+    fun hfull key bytes => model_obligations.read_full hfull key bytes,
     fun _ hm hw => model_obligations.queued_wire_written hc hr hm hw,
     fun _ hi _ ho hw => model_obligations.write_required hc hr hi ho hw,
     zoneOperations_of_valid hz.1, ?_⟩
