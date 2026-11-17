@@ -54,14 +54,15 @@ theorem encode_valid (r : arp.Request) (hv : Link.Arp.WellFormed (requestOf r)) 
   let sp : emit.PutBytes := ⟨r.sender_protocol⟩
   let th : emit.PutBytes := ⟨r.target_hardware⟩
   let tp : emit.PutBytes := ⟨r.target_protocol⟩
-  have hsh := putBytes_writes r.sender_hardware sh rfl
-  have hsp := putBytes_writes r.sender_protocol sp rfl
-  have hth := putBytes_writes r.target_hardware th rfl
-  have htp := putBytes_writes r.target_protocol tp rfl
-  obtain ⟨tail, htail⟩ : ∃ tail, parse.Seq.new th tp = ok tail := ⟨_, rfl⟩
-  obtain ⟨middle, hmiddle⟩ : ∃ middle, parse.Seq.new sp tail = ok middle := ⟨_, rfl⟩
-  obtain ⟨addresses, haddresses⟩ : ∃ addresses, parse.Seq.new sh middle = ok addresses := ⟨_, rfl⟩
-  obtain ⟨all, hall⟩ : ∃ all, parse.Seq.new e addresses = ok all := ⟨_, rfl⟩
+  have hsh := putBytes_writes r.sender_hardware sh (putBytes_new _)
+  have hsp := putBytes_writes r.sender_protocol sp (putBytes_new _)
+  have hth := putBytes_writes r.target_hardware th (putBytes_new _)
+  have htp := putBytes_writes r.target_protocol tp (putBytes_new _)
+  obtain ⟨tail, htail⟩ : ∃ tail, parse.Seq.new th tp = ok tail := ⟨_, seq_new _ _⟩
+  obtain ⟨middle, hmiddle⟩ : ∃ middle, parse.Seq.new sp tail = ok middle := ⟨_, seq_new _ _⟩
+  obtain ⟨addresses, haddresses⟩ : ∃ addresses, parse.Seq.new sh middle = ok addresses :=
+    ⟨_, seq_new _ _⟩
+  obtain ⟨all, hall⟩ : ∃ all, parse.Seq.new e addresses = ok all := ⟨_, seq_new _ _⟩
   refine ⟨all, ?_, ?_⟩
   · simp only [arp.encode, lift, bind_ok]
     have hhh : Slice.len r.target_hardware = Slice.len r.sender_hardware :=
@@ -71,10 +72,10 @@ theorem encode_valid (r : arp.Request) (hv : Link.Arp.WellFormed (requestOf r)) 
     have hhl : ¬ Slice.len r.sender_hardware ≥ 256#usize := by scalar_tac
     have hpl : ¬ Slice.len r.sender_protocol ≥ 256#usize := by scalar_tac
     simp only [hhh, hpp, bne_self_eq_false, Bool.false_eq_true, hhl, hpl, ↓reduceIte, he', bind_ok,
-      show emit.PutBytes.new r.sender_hardware = ok sh from rfl,
-      show emit.PutBytes.new r.sender_protocol = ok sp from rfl,
-      show emit.PutBytes.new r.target_hardware = ok th from rfl,
-      show emit.PutBytes.new r.target_protocol = ok tp from rfl,
+      show emit.PutBytes.new r.sender_hardware = ok sh from putBytes_new _,
+      show emit.PutBytes.new r.sender_protocol = ok sp from putBytes_new _,
+      show emit.PutBytes.new r.target_hardware = ok th from putBytes_new _,
+      show emit.PutBytes.new r.target_protocol = ok tp from putBytes_new _,
       htail, hmiddle, haddresses, hall]
   · have hwrites := seq_writes _ _ hw
       (seq_writes _ _ hsh (seq_writes _ _ hsp (seq_writes _ _ hth htp tail htail)
