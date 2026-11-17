@@ -172,7 +172,7 @@ the endpoint accepts their authenticated path installation.
 -/
 
 /- RFC 9000 17: QuicSpec.Bytes, an opaque sequence of protocol octets. -/
-abbrev Bytes := List UInt8
+abbrev Bytes := QuicSpec.Bytes
 
 /- RFC 9000 5.2: an IP address and UDP port supplied by UDP. -/
 structure Peer where
