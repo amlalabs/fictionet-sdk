@@ -545,6 +545,9 @@ structure State where
   report : Option Datagram
   /-- Which kind of IP output goes first when both wait. -/
   ipTurn : IpTurn
+  /-- Engine policy: diagnostic counts wrap modulo 2^64. They do not retain
+  an unbounded event history. RFC 1122 1.2.3 calls for bounded logging
+  resources but does not prescribe a counter width. -/
   drops : DropReason → Nat
 
 /-- RFC 768 User Interface: initially no receive ports exist. The socket
@@ -557,8 +560,28 @@ def initial (addresses : List Address) (ip : IpServices) (receiveBuffer reportCa
     requireChecksum, answer := none, pending := none, report := none,
     ipTurn := .send, drops := fun _ => 0 }
 
+/-- A discard remains nonblocking when its diagnostic counter wraps. -/
 def drop (s : State) (r : DropReason) : State :=
-  { s with drops := fun x => if x = r then s.drops x + 1 else s.drops x }
+  { s with drops := fun x => if x = r then (s.drops x + 1) % 2 ^ 64 else s.drops x }
+
+/-- Counting a discard always leaves that diagnostic within its width. -/
+theorem drop_bounded (s : State) (r : DropReason) : (drop s r).drops r < 2 ^ 64 := by
+  simp only [drop]
+  exact Nat.mod_lt _ (by decide)
+
+/-- At the largest diagnostic value, the next discard wraps to zero. -/
+theorem drop_wraps (s : State) (r : DropReason) (h : s.drops r = 2 ^ 64 - 1) :
+    (drop s r).drops r = 0 := by
+  norm_num [drop, h]
+
+/-- A discard leaves every other diagnostic count unchanged. -/
+theorem drop_other (s : State) (r q : DropReason) (h : q ≠ r) :
+    (drop s r).drops q = s.drops q := by
+  simp [drop, h]
+
+#print axioms drop_bounded
+#print axioms drop_wraps
+#print axioms drop_other
 
 def enqueue (s : State) (b : Binding) (d : Delivery) : State :=
   { s with inbox := fun x => if x = b then s.inbox x ++ [d] else s.inbox x }
