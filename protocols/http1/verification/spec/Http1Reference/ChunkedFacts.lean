@@ -1,0 +1,173 @@
+import Http1Reference.ChunkLine
+import Http1Reference.FieldSection
+
+/-!
+# Reading a chunked body (RFC 9112 7.1, 7.1.1, 7.1.2)
+
+`chunkedRun` reads the octets after the head of a message whose final coding is
+chunked: chunk after chunk, then the trailer section. Its answer is for exactly
+the octets given: the body ended, or it can still end and this content is
+already in, or no further octets can make it a chunked body.
+
+A malformed chunk is reported as soon as the octets rule out every completion,
+not at the end of a line: a body that cannot end may not be waited on
+(`bodyPending` in the spec).
+-/
+
+namespace Http1Spec.Ref
+
+set_option autoImplicit false
+
+/-- A server's limits on a request body (RFC 9110 5.4, 15.5.14). A client has
+none. -/
+structure BodyLimits where
+  maxContent : Nat
+  maxTrailer : Nat
+  maxFieldLine : Nat
+deriving DecidableEq, Repr
+
+/-- What the octets of a chunked body amount to. -/
+inductive ChunkRun where
+  /-- The body ended: its content, its trailer fields, and what follows it. -/
+  | done (content : Bytes) (trailers : List Field) (rest : Bytes)
+  /-- The body has not ended and still can: the content already in. -/
+  | more (content : Bytes)
+  /-- The body cannot be read to its end: the content read before that, and why. -/
+  | broken (content : Bytes) (e : RequestError)
+deriving DecidableEq, Repr
+
+/-- The chunk-size line at a chunk boundary. -/
+inductive SizeLine where
+  /-- A line with no CR and no LF, ended by CRLF, and what follows. -/
+  | line (l rest : Bytes)
+  /-- No line end yet: the octets so far (no CR, no LF), and whether a CR has
+  come that an LF may still follow. -/
+  | unfinished (p : Bytes) (crPending : Bool)
+  /-- An LF with no CR before it, or a CR with no LF after it. -/
+  | bad
+deriving DecidableEq, Repr
+
+/-- Read to the first CR or LF. -/
+def readSizeLine (s : Bytes) : SizeLine :=
+  let l := s.takeWhile (fun x => x != bCR && x != bLF)
+  match s.dropWhile (fun x => x != bCR && x != bLF) with
+  | [] => .unfinished l false
+  | x :: r =>
+    if x == bCR then
+      match r with
+      | [] => .unfinished l true
+      | y :: r' => if y == bLF then .line l r' else .bad
+    else .bad
+
+/-! ## The trailer section -/
+
+/-- An octet a field value may hold. -/
+def isValueOctet (x : Byte) : Bool := isFieldVchar x || isWsp x
+
+/-- The first physical line of a field: a name, a colon, then value octets.
+Whatever continuation lines follow, the logical line is then a field line. -/
+def fieldHeadOk (l : Bytes) : Bool :=
+  !(l.takeWhile isTchar).isEmpty &&
+    match l.dropWhile isTchar with
+    | x :: r => x == bColon && r.all isValueOctet
+    | [] => false
+
+/-- The start of such a line. -/
+def fieldHeadPrefixOk (p : Bytes) : Bool :=
+  match p.dropWhile isTchar with
+  | [] => true
+  | x :: r => !(p.takeWhile isTchar).isEmpty && x == bColon && r.all isValueOctet
+
+/-- A continuation line (it starts with whitespace): value octets only. -/
+def contOk (l : Bytes) : Bool := l.all isValueOctet
+
+/-- One finished trailer line can be part of a field section whose obs-folds are
+replaced. `prev`: a field line came before it. -/
+def trailerLineOk (prev : Bool) (l : Bytes) : Bool :=
+  if startsWs l then prev && contOk l else fieldHeadOk l
+
+/-- The finished lines so far can be part of such a section. -/
+def trailerLinesOk : Bool → List Bytes → Bool
+  | _, [] => true
+  | prev, l :: ls => trailerLineOk prev l && trailerLinesOk true ls
+
+/-- The unfinished line can still become a line of such a section, or the empty
+line that ends it. A CR at its end is the start of its CRLF. -/
+def trailerTailOk (prev : Bool) (p : Bytes) : Bool :=
+  if p.getLast? == some bCR then
+    p.dropLast.isEmpty || trailerLineOk prev p.dropLast
+  else if startsWs p then prev && contOk p
+  else fieldHeadPrefixOk p
+
+/-- The trailer octets counted against the server's limit (`ChunkedTrailerPart`
+in the spec): the section without its final empty line; while unfinished, all
+octets so far, except a lone CR at a line boundary, which may be the start of
+the final CRLF. -/
+def trailerPart (t : Bytes) : HeadScan → Bytes
+  | .complete _ _ rest => t.take (t.length - 2 - rest.length)
+  | .inFields _ _ tail => if tail == [bCR] then t.dropLast else t
+  | _ => t
+
+/-- The trailer section, read from the octets after the last-chunk line. `c` is
+the content of the chunks before it. With limits (a server) an obs-fold is
+rejected and the section is bounded; without (a client) each obs-fold is
+replaced by one SP. -/
+def trailerRun (lim : Option BodyLimits) (c t : Bytes) : ChunkRun :=
+  let sc := scanFieldLines [] (t.length + 1) [] t
+  let part := trailerPart t sc
+  let tooLarge :=
+    match lim with
+    | some b => decide (part.length > b.maxTrailer) || fieldLineTooLongB b.maxFieldLine part
+    | none => false
+  match sc with
+  | .complete _ lines rest =>
+    match lim with
+    | some _ =>
+      if hasFoldB lines then .broken c .obsFold
+      else if tooLarge then .broken c .trailerTooLarge
+      else
+        match parseFieldsStrict lines with
+        | some ts => .done c ts rest
+        | none => .broken c .badChunked
+    | none =>
+      match parseFieldsFold lines with
+      | some ts => .done c ts rest
+      | none => .broken c .badChunked
+  | .inFields _ lines tail =>
+    if tooLarge then .broken c .trailerTooLarge
+    else if trailerLinesOk false lines && trailerTailOk (!lines.isEmpty) tail then .more c
+    else .broken c .badChunked
+  | _ => if tooLarge then .broken c .trailerTooLarge else .broken c .badChunked
+
+/-! ## Chunks -/
+
+/-- Chunks from a chunk boundary. `c` is the content of the chunks before it.
+The fuel is one more than the octets left; each chunk consumes its CRLFs. -/
+def chunksGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → ChunkRun
+  | 0, c, _ => .more c
+  | fuel + 1, c, s =>
+    match readSizeLine s with
+    | .bad => .broken c .badChunked
+    | .unfinished p cr =>
+      if (if cr then (parseChunkLine p).isSome else chunkLinePrefixB p) then .more c
+      else .broken c .badChunked
+    | .line l rest =>
+      match parseChunkLine l with
+      | none => .broken c .badChunked
+      | some (size, _) =>
+        if size == 0 then trailerRun lim c rest
+        else if (match lim with
+            | some b => decide (c.length + size > b.maxContent)
+            | none => false) then .broken c .contentTooLarge
+        else
+          let c' := c ++ rest.take size
+          match rest.drop size with
+          | [] => .more c'
+          | [x] => if x == bCR then .more c' else .broken c' .badChunked
+          | x :: y :: rest' =>
+            if x == bCR && y == bLF then chunksGo lim fuel c' rest' else .broken c' .badChunked
+
+/-- The chunked body at the front of `s`. -/
+def chunkedRun (lim : Option BodyLimits) (s : Bytes) : ChunkRun :=
+  chunksGo lim (s.length + 1) [] s
+end Http1Spec.Ref
