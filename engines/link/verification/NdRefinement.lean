@@ -114,6 +114,38 @@ theorem duplicateAddress_disabled_cancels (s : State) (a : Ip6)
   · simpa using (List.mem_filter.mp queued).2
   · rfl
 
+private theorem installAddress_noNd (s : State) (a : LocalAddress) (c : Choices)
+    (multicastRa : Bool) (before : ∀ o ∈ s.out, o.isNd = false) :
+    ∀ o ∈ (installAddress s a c multicastRa).out, o.isNd = false := by
+  simp only [installAddress, reportAssigned, emit]
+  split_ifs
+  all_goals simp_all [Output.isNd]
+  all_goals aesop
+
+private theorem installAddresses_noNd (s : State) (addresses : List LocalAddress)
+    (c : Choices) (before : ∀ o ∈ s.out, o.isNd = false) :
+    ∀ o ∈ (addresses.foldl (fun acc a => installAddress acc a c false) s).out,
+      o.isNd = false := by
+  induction addresses generalizing s with
+  | nil => exact before
+  | cons address addresses ih =>
+    exact ih _ (installAddress_noNd _ _ _ _ before)
+
+/-- Reinitialization cannot leak ND packets formed using the previous
+address assignment and DAD state. Address setup emits only lifecycle events. -/
+theorem reinitialize_cancels (s : State) (c : Choices) :
+    ∀ o ∈ (reinitialize s c).out, o.isNd = false := by
+  unfold reinitialize
+  apply installAddress_noNd
+  apply installAddresses_noNd
+  intro o member
+  simp only [emit, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
+    List.mem_filter] at member
+  rcases member with (member | rfl) | rfl
+  · simpa using member.2
+  · rfl
+  · rfl
+
 /-- The output queue is observable after withdrawal, before any drain. -/
 def beforeWithdrawal : State := (step Examples.start .tick Examples.choices).2
 
@@ -171,6 +203,8 @@ theorem withdrawnDad_not_encodable (cause : Link.Nd.Cause)
 #print axioms solicitationSource_assigned
 #print axioms removeAddress_cancels
 #print axioms reportAssigned_cancels
+#print axioms duplicateAddress_disabled_cancels
+#print axioms reinitialize_cancels
 #print axioms withdrawnDad_run
 #print axioms dad_assignment_cancels
 #print axioms queued_ns_mac_refreshed
