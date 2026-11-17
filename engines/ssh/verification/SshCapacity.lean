@@ -333,10 +333,16 @@ private theorem receive_global (c : Config) (s : State) (p : Received) :
       split <;> rfl
     · simp [SshSpec.receive, hx, skip]
 
+private theorem authResult_global (c : Config) (s : State) (method : Bytes) (ok : Bool) :
+    (authResult c s method ok).globalIn = s.globalIn := by
+  unfold authResult
+  split <;> dsimp only <;> split <;> rfl
+
 private theorem authenticate_global (c : Config) (s : State) (u service : Bytes) (m : AuthMethod) :
     (authenticate c s u service m).globalIn = s.globalIn := by
-  simp only [authenticate, authResult, authReply]
-  repeat' (split <;> try dsimp only)
+  simp only [authenticate]
+  repeat' split
+  all_goals simp only [authResult_global, authReply]
 
 private theorem receiveChannel_global (c : Config) (s : State) (ch : Channel) (m : Message) :
     (receiveChannel c s ch m).globalIn = s.globalIn := by
