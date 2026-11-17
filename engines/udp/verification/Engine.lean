@@ -173,6 +173,19 @@ structure Rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.
   reportCapacity : a.reportCapacity = s.config.report_capacity.val
   reportsWithin : ∀ b ∈ a.bound, UdpSpec.reports a b ≤ a.reportCapacity
 
+/-- Canonical binding enumeration preserves every part of the relation. -/
+theorem Rel.ordered (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) : Rel bytes s { a with bound := UdpSpec.orderedBindings a.bound } := by
+  obtain ⟨⟨hb, hd, hi⟩, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip,
+    hdrop, hrc, hrw⟩ := h
+  refine ⟨⟨?_, hd, ?_⟩, (UdpSpec.orderedBindings_perm a.bound).nodup_iff.mpr hn,
+    hr, ?_, hc, hbuf, hf, ?_, hlo, hhi, hrep, hch, ha, hip, hdrop, hrc, ?_⟩
+  · intro b; simpa using hb b
+  · intro b hm; exact hi b (by simpa using hm)
+  · intro b hm; exact hu b (by simpa using hm)
+  · intro b hm; exact hw b (by simpa using hm)
+  · intro b hm; exact hrw b (by simpa using hm)
+
 /-! ## Counting a drop -/
 
 theorem index_spec (r : DropReason) :
@@ -1276,7 +1289,9 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           · unfold UdpSpec.BindResult
             simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
             exact Or.inl ⟨port q', heph, hfree, by simp [hf']; rfl⟩
-          · exact h.insert bytes ⟨address, q'⟩ hfree q hq jj hv t ht (.Bound address p (.Ok ⟨address, q'⟩))
+          · simpa [UdpSpec.bind, answerOf] using
+              (h.insert bytes ⟨address, q'⟩ hfree q hq jj hv t ht
+                (.Bound address p (.Ok ⟨address, q'⟩))).ordered bytes
       · apply err
         unfold UdpSpec.BindResult
         simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
@@ -1314,7 +1329,11 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             rw [← hfull] at h'; rw [hv] at h'; cases h'
           refine ⟨{ s with bindings := t, answer := some (.Bound address p (.Ok ⟨address, p⟩)) },
             .ok (binding ⟨address, p⟩), by simp, ?_,
-            h.insert bytes ⟨address, p⟩ hcf q hq jj hv t ht (.Bound address p (.Ok ⟨address, p⟩)), rfl⟩
+            ?_, rfl⟩
+          swap
+          · simpa [UdpSpec.bind, answerOf] using
+              (h.insert bytes ⟨address, p⟩ hcf q hq jj hv t ht
+                (.Bound address p (.Ok ⟨address, p⟩))).ordered bytes
           unfold UdpSpec.BindResult
           simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_false_eq_true]
           simp [binding] at hcf ⊢
