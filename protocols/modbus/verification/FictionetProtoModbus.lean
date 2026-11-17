@@ -17,6 +17,10 @@ public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_ReadRange_CODEC_Seen_Insts_CoreCloneClone_clone
 public import FictionetProtoModbus.Groups.modbus_MaskWrite
 public import FictionetProtoModbus.Groups.modbus_MaskWriteError
+public import FictionetProtoModbus.Groups.modbus_encode_mask_write
+public import FictionetProtoModbus.Groups.modbus_FileReadSub
+public import FictionetProtoModbus.Groups.modbus_FileReadError
+public import FictionetProtoModbus.Groups.modbus_FileReadScan
 public import FictionetProtoModbus.Groups.modbus_EmptyRequest
 public import FictionetProtoModbus.Groups.modbus_EmptyRequestError
 public import FictionetProtoModbus.Groups.modbus_FifoRequestError

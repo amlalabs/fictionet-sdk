@@ -1,9 +1,9 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
     EmptyRequest, MultipleWriteFunction, ReadFunction, ReadRange, SingleWriteFunction, encode_adu,
-    encode_exception, encode_read, frame, read_diagnostic_request, read_empty_request,
-    read_fifo_request, read_mask_write, read_mei_request, read_multiple_write, read_read_write,
-    read_request, read_response, read_single_write,
+    encode_exception, encode_mask_write, encode_read, frame, read_diagnostic_request,
+    read_empty_request, read_fifo_request, read_file_request, read_mask_write, read_mei_request,
+    read_multiple_write, read_read_write, read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -193,6 +193,38 @@ fn main() {
     compare_read_request("partial header", &normal[..6]);
     compare_read_request("oversized length", &[0, 1, 0, 0, 255, 255, 255]);
     compare_read_request("coalesced buffer", &coalesced);
+    measure("read one file sub-request", 8, || {
+        read_file_request(black_box(&[7, 6, 0, 1, 0, 0, 0, 1]))
+    });
+    let mut file_maximum = vec![245];
+    for _ in 0..35 {
+        file_maximum.extend_from_slice(&[6, 0, 1, 0, 0, 0, 2]);
+    }
+    measure("read maximum file request", file_maximum.len(), || {
+        read_file_request(black_box(&file_maximum))
+    });
+    file_maximum[7] = 255;
+    measure("refuse file response size", file_maximum.len(), || {
+        read_file_request(black_box(&file_maximum))
+    });
+    measure("refuse file request count", 9, || {
+        read_file_request(black_box(&[8; 9]))
+    });
+    measure("refuse file request oversized", coalesced.len(), || {
+        read_file_request(black_box(&coalesced))
+    });
+    let mut mask_room = [0; 7];
+    measure("emit mask write", 7, || {
+        let mut emitter = encode_mask_write(black_box(fictionet_proto_modbus::modbus::MaskWrite {
+            address: 4,
+            and_mask: 0xF2,
+            or_mask: 0x25,
+        }))
+        .unwrap();
+        let result = emitter.emit(black_box(&mut mask_room));
+        black_box(&mask_room);
+        result
+    });
     read_write_cost("read small read/write", &read_write_body(6, 3, 6, 6));
     read_write_cost(
         "read maximum read/write",
