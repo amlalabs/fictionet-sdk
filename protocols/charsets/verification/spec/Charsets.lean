@@ -9,6 +9,7 @@ import Charsets.PrepFacts
 import Charsets.PrepAscii
 import Charsets.Iso2022
 import Charsets.Iso2022Work
+import Charsets.Iso2022ReadWork
 
 /-!
 # Character data for the protocol specifications
