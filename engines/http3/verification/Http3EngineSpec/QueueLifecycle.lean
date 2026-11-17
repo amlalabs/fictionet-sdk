@@ -19,12 +19,17 @@ theorem EncodingState.retireStream {state : Connection} (valid : EncodingState s
 
 theorem EncodingState.retirePush {state : Connection} (valid : EncodingState state)
     (id : Nat) : EncodingState (retirePush state id) := by
-  refine { valid with pushes := ?_ }
-  intro other row found
-  simp only [Http3Engine.retirePush] at found
-  split at found
-  · cases found
-  · exact valid.pushes other row found
+  refine { valid with pushes := ?_, pushCatalog := ?_ }
+  · intro other row found
+    simp only [Http3Engine.retirePush] at found
+    split at found
+    · cases found
+    · exact valid.pushes other row found
+  · intro other
+    by_cases same : other = id
+    · subst other
+      simp [Http3Engine.retirePush]
+    · simp [Http3Engine.retirePush, same, valid.pushCatalog]
 
 theorem EncodingState.allocate {state : Connection} (valid : EncodingState state)
     (c : Config) (direction : Http3Stream.Direction) (allowed : CanAllocate c state direction) :

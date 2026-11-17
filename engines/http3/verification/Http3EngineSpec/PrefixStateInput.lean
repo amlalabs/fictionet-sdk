@@ -69,7 +69,8 @@ theorem PrefixState.receiveFrame {state : Connection} (valid : PrefixState c sta
         · exact valid
         · split
           · exact valid
-          · split
+          · rename_i checkedPrefix
+            split
             · exact valid.oversizedHeaders id row
             · split
               · dsimp only
@@ -80,7 +81,10 @@ theorem PrefixState.receiveFrame {state : Connection} (valid : PrefixState c sta
                   · exact routing live pending old
                   · simp only [List.mem_singleton] at fresh
                     subst pending
-                    trivial
+                    intro sec same
+                    refine ⟨state.qpack.decoding.insertCount, ?_⟩
+                    by_contra invalid
+                    exact checkedPrefix ⟨sec, same, invalid⟩
               · exact valid.processFrame id row frame duplicates excess repair routing
 
 theorem PrefixState.receiveSectionRequired {state : Connection} (valid : PrefixState c state)
