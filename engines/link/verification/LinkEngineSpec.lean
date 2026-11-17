@@ -63,7 +63,7 @@ from the hardware address.
 | RFC 4861 8.3 | Redirect's new or changed target MAC is STALE | `receiveRedirect`, `learn` |
 | RFC 4861 8.3 | Target equal to destination is on-link; otherwise set target IsRouter | `receiveRedirect`, `determineHop` |
 | RFC 4861 Appendix D | Redirect with target equal to destination must preserve an existing IsRouter flag | `receiveRedirect`, `learn` |
-| RFC 4861 9 | Unknown options do not suppress recognized options; option absence does not erase old state; process independently in received order | `receiveRa`, `raOption`, `sourceMac`, `targetMac`, `onLinkPrefix` |
+| RFC 4861 9 | Unknown options do not suppress recognized options; option absence does not erase old state; process independently in received order | `receiveRa`, `raOption`, `raOptions_eq_fold`, `sourceMac`, `targetMac`, `onLinkPrefix` |
 | RFC 4861 9 | Absence of an option causes no update | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4862 5.1 | Permit per-interface DAD transmit configuration | `Config.dupAddrDetectTransmits` |
 | RFC 4862 5.4 | Perform DAD before assigning each unicast address unless disabled; never DAD anycast; do not skip DAD based on a shared identifier | `installAddress`, `serviceDad`, `Action.install`, `initial`, `reinitialize` |
@@ -688,12 +688,13 @@ def currentLinkAddress (s : State) (p : Packet6) : Packet6 :=
       | other => other
     { p with content := .nd { m with options } }
 
-/-- RFC 826 and RFC 4861 sections 5.2 and 7.2.2 ordered output queue. -/
-def emit (s : State) (o : Output) : State :=
+/-- RFC 826 and RFC 4861 sections 5.2 and 7.2.2 ordered output queue.
+The internal RA batch uses front insertion while its queue is reversed. -/
+def emit (s : State) (o : Output) (front : Bool := false) : State :=
   let o := match o with
     | .ipv6 mac packet => .ipv6 mac (currentLinkAddress s packet)
     | other => other
-  { s with out := s.out ++ [o] }
+  { s with out := match front with | true => o :: s.out | false => s.out ++ [o] }
 
 /-- RFC 4861 section 5.1 lookup the shared neighbor entry. -/
 def neighbor (s : State) (a : Ip6) : Option Neighbor :=
@@ -789,10 +790,10 @@ def assigned (s : State) (a : Ip6) : Bool := s.addresses.any fun x =>
 
 /-- RFC 4862 section 5.5.4 an immediately deprecated assignment is reported
 as such so IP's source selection and destination acceptance remain correct. -/
-def reportAssigned (s : State) (a : LocalAddress) : State :=
+def reportAssigned (s : State) (a : LocalAddress) (front : Bool := false) : State :=
   let s := { s with out := s.out.filter (fun o => !o.obsoleteOnAssignment a.address) }
-  let s := emit s (.assigned a.address)
-  if a.status == .deprecated then emit s (.deprecated a.address) else s
+  let s := emit s (.assigned a.address) front
+  if a.status == .deprecated then emit s (.deprecated a.address) front else s
 
 /-- RFC 4861 section 7.2.2 prefer the prompting packet's assigned source. -/
 def solicitationSource (s : State) (prompt : Ip6) : Option Ip6 :=
@@ -1013,7 +1014,8 @@ def makeAddress (s : State) (network : Ip6) : Ip6 := Vector.ofFn fun i =>
 
 /-- RFC 4862 sections 5.4.2 and 5.5.3 start listening immediately, and
 delay only membership reporting and the first DAD NS. -/
-def installAddress (s : State) (a : LocalAddress) (c : Choices) (multicastRa : Bool) : State :=
+def installAddress (s : State) (a : LocalAddress) (c : Choices) (multicastRa : Bool)
+    (front : Bool := false) : State :=
   if s.addresses.any (fun old => old.address == a.address) || isMulticast a.address ||
       a.address == unspecified || !alive s.now a.validUntil then s else
   let dad := !a.anycast && s.config.dupAddrDetectTransmits != 0
@@ -1025,10 +1027,10 @@ def installAddress (s : State) (a : LocalAddress) (c : Choices) (multicastRa : B
   let group := solicitedNode a.address
   let listening := s.addresses.any fun old => solicitedNode old.address == group
   let joined := s.addresses.any fun old => old.joined && solicitedNode old.address == group
-  let s := if listening then s else emit s (.listen group)
-  let s := if !dad && !joined then emit s (.join group) else s
+  let s := if listening then s else emit s (.listen group) front
+  let s := if !dad && !joined then emit s (.join group) front else s
   let s := { s with addresses := s.addresses ++ [a] }
-  if dad then s else reportAssigned s a
+  if dad then s else reportAssigned s a front
 
 /-- RFC 4862 section 5.5.3 authenticated advertisements bypass the two-hour
 floor only in the short-remaining-lifetime case stated by the RFC. -/
@@ -1051,7 +1053,7 @@ addresses and SLAAC prefixes, including existing SLAAC implementations.
 The limit applies only to creation: updates to existing addresses are never
 refused, and manually configured and link-local addresses are retained. -/
 def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : Bool)
-    (c : Choices) : State :=
+    (c : Choices) (front : Bool := false) : State :=
   if !s.config.autoconfigure || !p.autonomous || isLinkLocal p.prefixAddr ||
       !lifetimeLe p.preferredLifetime p.validLifetime || p.prefixLength != 64 then s else
   let old := s.addresses.find? fun a => a.autoconfigured && a.prefixLength == p.prefixLength &&
@@ -1063,7 +1065,7 @@ def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : B
     installAddress s {
       address := makeAddress s p.prefixAddr, autoconfigured := true,
       prefixLength := p.prefixLength, validUntil := expiration s.now p.validLifetime,
-      preferredUntil := expiration s.now p.preferredLifetime } c multicastRa
+      preferredUntil := expiration s.now p.preferredLifetime } c multicastRa front
   | some a =>
     let validUntil := updatedValid s.now a.validUntil p.validLifetime authenticated
     let preferredUntil := expiration s.now p.preferredLifetime
@@ -1072,16 +1074,104 @@ def autonomousPrefix (s : State) (p : PrefixInfo) (authenticated multicastRa : B
       status := if a.status == .tentative then .tentative
         else if alive s.now preferredUntil then .preferred else .deprecated }
     let s := { s with addresses := s.addresses.map fun x => if x.address == a.address then a' else x }
-    if a.status != .deprecated && a'.status == .deprecated then emit s (.deprecated a.address)
-    else if a.status == .deprecated && a'.status == .preferred then emit s (.preferred a.address) else s
+    if a.status != .deprecated && a'.status == .deprecated then emit s (.deprecated a.address) front
+    else if a.status == .deprecated && a'.status == .preferred then emit s (.preferred a.address) front else s
 
 /-- RFC 4861 section 6.3.4 valid options are processed independently and
 unrecognized, malformed and irrelevant options have no effect. -/
-def raOption (s : State) (o : NdOption) (authenticated multicastRa : Bool) (c : Choices) : State :=
+def raOption (s : State) (o : NdOption) (authenticated multicastRa : Bool) (c : Choices)
+    (front : Bool := false) : State :=
   match o with
-  | .prefixInfo p => autonomousPrefix (onLinkPrefix s p) p authenticated multicastRa c
+  | .prefixInfo p => autonomousPrefix (onLinkPrefix s p) p authenticated multicastRa c front
   | .mtu mtu => if 1280 ≤ mtu && mtu ≤ s.config.manualMtu.getD 1500 then { s with linkMtu := mtu } else s
   | _ => s
+
+/-- RA options accumulate output at the front, with one reversal at each
+boundary. Repeated valid lifetime changes can emit once per option; using
+tail append for each of them would rewalk a growing output list. -/
+def reverseOut (s : State) : State := { s with out := s.out.reverse }
+
+theorem reverseOut_involutive (s : State) : reverseOut (reverseOut s) = s := by
+  simp [reverseOut]
+
+theorem emit_reverse (s : State) (o : Output) :
+    reverseOut (emit s o true) = emit (reverseOut s) o := by
+  cases o <;> simp [reverseOut, emit, currentLinkAddress]
+
+theorem reportAssigned_reverse (s : State) (a : LocalAddress) :
+    reverseOut (reportAssigned s a true) = reportAssigned (reverseOut s) a := by
+  simp only [reportAssigned]
+  split <;> simp [reverseOut, emit, List.filter_reverse]
+
+set_option maxHeartbeats 1000000 in
+theorem installAddress_reverse (s : State) (a : LocalAddress) (c : Choices)
+    (multicastRa : Bool) :
+    reverseOut (installAddress s a c multicastRa true) =
+      installAddress (reverseOut s) a c multicastRa := by
+  simp only [installAddress, reverseOut, emit, reportAssigned]
+  split_ifs <;> simp_all only [List.reverse_cons, List.filter_reverse, List.filter_append,
+    List.filter_cons, List.filter_nil, Bool.not_false,
+    Bool.false_eq_true, ↓reduceIte, List.append_assoc]
+  all_goals split_ifs <;> simp_all [List.reverse_cons, List.append_assoc]
+
+set_option maxHeartbeats 1000000 in
+theorem autonomousPrefix_reverse (s : State) (p : PrefixInfo)
+    (authenticated multicastRa : Bool) (c : Choices) :
+    reverseOut (autonomousPrefix s p authenticated multicastRa c true) =
+      autonomousPrefix (reverseOut s) p authenticated multicastRa c := by
+  unfold autonomousPrefix
+  simp only [reverseOut]
+  split
+  · simp_all only [↓reduceIte]
+  · split
+    · split
+      · simp_all only [Bool.false_eq_true, ↓reduceIte]
+      · simp_all only [Bool.false_eq_true, ↓reduceIte]
+        exact installAddress_reverse _ _ _ _
+    · split_ifs <;> simp_all only [emit, List.reverse_cons,
+        Bool.false_eq_true, ↓reduceIte]
+
+theorem raOption_reverse (s : State) (o : NdOption)
+    (authenticated multicastRa : Bool) (c : Choices) :
+    reverseOut (raOption s o authenticated multicastRa c true) =
+      raOption (reverseOut s) o authenticated multicastRa c := by
+  cases o <;> simp only [raOption]
+  case prefixInfo p =>
+    have frame : onLinkPrefix (reverseOut s) p = reverseOut (onLinkPrefix s p) := by
+      unfold onLinkPrefix
+      simp only [reverseOut]
+      split_ifs <;> first | rfl | simp_all only [Bool.false_eq_true, ↓reduceIte]
+    rw [frame]
+    exact autonomousPrefix_reverse _ _ _ _ _
+  case mtu n =>
+    simp only [reverseOut, Bool.and_eq_true, decide_eq_true_eq]
+    split_ifs <;> simp_all
+    rename_i large range
+    have small : n ≤ s.config.manualMtu.getD 1500 := of_decide_eq_true range.2
+    omega
+
+def raOptions (s : State) (options : List NdOption) (authenticated multicastRa : Bool)
+    (c : Choices) : State :=
+  reverseOut (options.foldl
+    (fun acc o => raOption acc o authenticated multicastRa c true) (reverseOut s))
+
+/-- Batching preserves every event, its order, and cancellation of obsolete
+queued controls, for arbitrary semantic options and arbitrary initial outputs. -/
+@[simp] theorem raOptions_eq_fold (s : State) (options : List NdOption)
+    (authenticated multicastRa : Bool) (c : Choices) :
+    raOptions s options authenticated multicastRa c =
+      options.foldl (fun acc o => raOption acc o authenticated multicastRa c) s := by
+  have fold (s : State) :
+      reverseOut (options.foldl
+        (fun acc o => raOption acc o authenticated multicastRa c true) s) =
+      options.foldl (fun acc o => raOption acc o authenticated multicastRa c) (reverseOut s) := by
+    induction options generalizing s with
+    | nil => rfl
+    | cons o options ih =>
+      simp only [List.foldl_cons, ih, raOption_reverse]
+  simpa only [raOptions, reverseOut_involutive] using fold (reverseOut s)
+
+#print axioms raOptions_eq_fold
 
 /-- RFC 4861 sections 6.3.4 and 6.3.7 RA union semantics, positive values
 authoritative, unspecified values preserved, and stop only after an RS was sent.
@@ -1134,7 +1224,7 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     | none => match neighbor s ip.src with
       | some n => putNeighbor s { n with isRouter := true }
       | none => s
-  let s := m.options.foldl (fun acc o => raOption acc o authenticated (isMulticast ip.dst) c) s
+  let s := raOptions s m.options authenticated (isMulticast ip.dst) c
   emit (emit s (.configurationFlags managed other))
     (.parameters s.curHopLimit s.linkMtu s.reachableTime s.retransTimer)
 
@@ -1776,7 +1866,8 @@ mandatory action effects are then recomputed together from that state. -/
 def collectFor : Nat → State → Action → Choices → State
   | 0, s, _, _ => s
   | fuel + 1, s, a, c =>
-    if workReserve (rawEffects s a c).2 ≤ (rawEffects s a c).2.config.workCapacity
+    let next := (rawEffects s a c).2
+    if workReserve next ≤ next.config.workCapacity
     then s else collectFor fuel (collectOne s) a c
 
 /-- Optional RFC cache collection is internal to admission. Timers and
