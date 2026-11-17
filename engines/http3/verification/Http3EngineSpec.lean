@@ -3,6 +3,7 @@ import Http3ProtoSpec
 import Http3Writing
 import Http3Fields
 import Http3Message
+import Http3MessageStream
 import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
@@ -478,6 +479,18 @@ structure Section where
   lines : List Rep
   deriving DecidableEq, Repr
 
+/-- RFC 9114 sections 4.2.2 and 10.5.1: every representation contributes
+one field's overhead, and literal octets are already a lower bound on that
+field's uncompressed size. Dynamic names and indexed values can only add to
+it. This lower bound is available before a blocked section can be decoded. -/
+def representationMinimum : Rep → Nat
+  | .indexed _ => 32
+  | .literalRef _ _ value => value.length + 32
+  | .literal _ «name» value => «name».length + value.length + 32
+
+def Section.minimumSize (sec : Section) : Nat :=
+  (sec.lines.map representationMinimum).sum
+
 /-- RFC 9204 sections 2.1 and 2.2: independent live encoder and decoder state. -/
 structure QpackState where
   encoding : Table := {}
@@ -529,6 +542,40 @@ def decodeSection (staticTable : List FieldLine) (t : Table) (s : Section) :
     Option (List FieldLine × List Nat) := do
   let decoded ← s.lines.mapM (resolveLine staticTable t s)
   pure (decoded.map Prod.fst, decoded.filterMap Prod.snd)
+
+/-- RFC 9114 sections 4.2.2 and 10.5.1: size refusal is distinct from an
+invalid QPACK reference. It abandons decoding before retaining the excessive
+field or constructing a complete oversized field list. -/
+inductive SectionDecoded where
+  | complete (fields : List FieldLine) (references : List Nat)
+  | invalid
+  | oversized
+  deriving DecidableEq, Repr
+
+/-- One pass with a decreasing uncompressed-size allowance. A field's spans
+are borrowed for resolution; only an in-budget field is retained. Each accepted
+field consumes at least thirty-two bytes of allowance. -/
+def decodeWithin (resolve : Rep → Option (FieldLine × Option Nat)) (remaining : Nat) :
+    List Rep → SectionDecoded
+  | [] => .complete [] []
+  | rep :: rest =>
+    match resolve rep with
+    | none => .invalid
+    | some (field, reference) =>
+      let cost := field.name.length + field.value.length + 32
+      if remaining < cost then .oversized else
+      match decodeWithin resolve (remaining - cost) rest with
+      | .complete fields refs => .complete (field :: fields) (reference.toList ++ refs)
+      | .invalid => .invalid
+      | .oversized => .oversized
+
+def decodeWithMaximum (staticTable : List FieldLine) (t : Table) (sec : Section)
+    (maximum : Option Nat) : SectionDecoded :=
+  match maximum with
+  | some limit => decodeWithin (resolveLine staticTable t sec) limit sec.lines
+  | none => match decodeSection staticTable t sec with
+    | none => .invalid
+    | some (fields, refs) => .complete fields refs
 
 /-- RFC 9204 section 2.1.2: exact Required Insert Count for an encoder. -/
 abbrev requiredCount := Qpack.requiredInsertCount
@@ -636,6 +683,24 @@ def LocalSettings (ss : List Setting) : Prop :=
   SettingsWellFormed ss ∧ (ss.map Http3Spec.Setting.id).Nodup ∧
   ∃ s ∈ ss, Http3Spec.isGrease s.id = true
 
+/-- RFC 9114 sections 7.1 and 7.2.4.2; RFC 9000 section 16: individual
+setting integers can all fit while the complete SETTINGS payload exceeds the
+frame-length domain. This checks the actual frame encoding, including its
+length. It is a local setup refusal, not a new limit advertised to the peer. -/
+def SettingsEncodable (settings : List Setting) : Bool :=
+  (Http3Spec.Writing.writeFrame (.settings settings)).isSome
+
+theorem settings_encodable_iff (settings : List Setting) :
+    SettingsEncodable settings = true ↔ ∃ bytes, Http3Spec.EncodesFrame (.settings settings) bytes := by
+  constructor
+  · intro ready
+    cases written : Http3Spec.Writing.writeFrame (.settings settings) with
+    | none => simp [SettingsEncodable, written] at ready
+    | some bytes => exact ⟨bytes, Http3Spec.Writing.writeFrame_sound written⟩
+  · rintro ⟨bytes, encoded⟩
+    obtain ⟨actual, written⟩ := Http3Spec.Writing.writeFrame_complete encoded
+    simp [SettingsEncodable, written]
+
 /-- RFC 9114 section 7.2.4.2: accepted early data forbids reducing limits
 or omitting previously nondefault values. QPACK's nonzero maximum must be
 unchanged, as RFC 9204 section 3.2.3 additionally requires. -/
@@ -698,6 +763,9 @@ structure Stream where
   isLocal : Bool
   receiving : Message := {}
   sending : Message := {}
+  /-- RFC 9110 sections 6.4.1 and 8.6: the live sender retains fields,
+  cached decisions and a bounded count, never a body or frame history. -/
+  sender : Http3Spec.MessageStream.Sender := {}
   requestFields : List FieldLine := []
   /-- The actual URI-owner input for a locally generated request. It is not
   reconstructed from the fields later in a completion proof. -/
@@ -743,6 +811,12 @@ structure HttpServices where
   cacheableResponse : List FieldLine → List FieldLine → Prop
   /-- RFC 9114 section 4.3.1: scheme definitions decide mandatory authority. -/
   mandatoryAuthority : Bytes → Prop
+  /-- Shared sending policy supplied by the HTTP owner for the actual request.
+  The engine installs the actual target and HTTP/3 version context below. -/
+  sending : List FieldLine → HttpSemantics.SendContext
+  /-- RFC 9110 section 8.6: the hypothetical GET/200 representation length
+  for HEAD/304 is application knowledge, not the response's declared value. -/
+  representation : List FieldLine → List FieldLine → Option Nat
 
 /-- RFC 9114 sections 3.2, 6 and 10: integration configuration.
 The static dictionary is the exact RFC 9204 Appendix A dictionary supplied
@@ -760,16 +834,39 @@ structure Config where
   idleTimeoutMilliseconds : Nat
   maximumRememberedPushes : Nat
   maximumUnknownBytes : Nat
+  /-- Local API storage bounds trusted submissions. Incoming fields use the
+  advertised setting instead. The shared sender reports capacity refusal. -/
+  senderLimits : Http3Spec.MessageStream.Limits := ⟨Http3Spec.varintMax, Http3Spec.varintMax⟩
 
 /-- RFC 9114 sections 6.1, 6.2, 7.2.4.1 and 10.5: SHOULD-level transport
-and resource provisions are part of conformance. -/
+and resource provisions are part of conformance.
+
+The local SETTINGS must carry SETTINGS_MAX_FIELD_SECTION_SIZE. Its absence
+means "unlimited" (section 7.2.4.1), which would leave every peer field
+section, every retained request field list and the QPACK string workspace
+unbounded. Sections 4.2.2 and 10.5.1 name this setting as the mechanism that
+bounds field sections; the approved capacity mechanism bounds them only by
+what we advertise, so the advertisement is required here. Any value is
+allowed, so no RFC rule is narrowed. The whole local SETTINGS frame must also
+have an encoding. The former per-setting checks alone could admit a setup whose
+mandatory first control frame could never be written (sections 7.1 and 7.2.4.2). -/
 def ConfigValid (c : Config) : Prop :=
   LocalSettings c.localSettings ∧ StaticTable c.staticTable ∧
   3 ≤ c.maxUnidirectional ∧ 1024 ≤ c.unidirectionalCredit ∧
   (c.role = .server → 100 ≤ c.maxBidirectional ∧ 0 < c.bidirectionalCredit) ∧
   (∀ scheme, HttpScheme scheme → c.http.mandatoryAuthority scheme) ∧
   0 < c.pushWaitMilliseconds ∧ 0 < c.idleTimeoutMilliseconds ∧
-  0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes
+  0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes ∧
+  (settingsValues c.localSettings).fields ≠ none ∧ SettingsEncodable c.localSettings = true
+
+theorem config_settings_encodable {c : Config} (valid : ConfigValid c) :
+    ∃ bytes, Http3Spec.EncodesFrame (.settings c.localSettings) bytes := by
+  rcases valid with ⟨_, _, _, _, _, _, _, _, _, _, _, ready⟩
+  exact (settings_encodable_iff _).1 ready
+
+/-- The advertised SETTINGS_MAX_FIELD_SECTION_SIZE. `ConfigValid` requires
+it to be present, so the default is never used for a valid configuration. -/
+def Config.fieldMax (c : Config) : Nat := (settingsValues c.localSettings).fields.getD 0
 
 inductive Critical where
   | control | encoder | decoder
@@ -970,7 +1067,8 @@ Provider ID non-reuse is a trace duty, not a lifetime HTTP allocation bitmap. -/
 def Retirable (c : Config) (s : Connection) (id : Nat) : Prop :=
   ∃ r, s.streams id = some r ∧ r.receivingOpen = false ∧ r.sendingOpen = false ∧
     r.pending = [] ∧ r.kind ≠ .control ∧ r.kind ≠ .encoder ∧ r.kind ≠ .decoder ∧
-    (c.role = .server ∨ r.receiving.complete = true ∨ r.cancellationNotified = true ∨ r.kind = .ignored)
+    (c.role = .server ∨ r.receiving.complete = true ∨ r.cancellationNotified = true ∨ r.kind = .ignored) ∧
+    id ∈ s.streamIds
 
 def retireStream (s : Connection) (id : Nat) : Connection :=
   { s with
@@ -1010,7 +1108,7 @@ def PushRetirable (c : Config) (s : Connection) (push : Nat) : Prop :=
     (if c.role = .client then
       p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none ∧ .complete id ∉ s.upper
     else (p.delivered = true ∨ p.cancelled = true) ∧
-      ∀ id, p.stream = some id → s.streams id = none)
+      ∀ id, p.stream = some id → s.streams id = none) ∧ push ∈ s.pushIds
 
 def retirePush (s : Connection) (push : Nat) : Connection :=
   { s with
@@ -1265,7 +1363,10 @@ def messageHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | _ => connectionError s .frameUnexpected
 
 /-- RFC 9114 sections 4.6 and 7.2.5: exact duplicate promises are accepted;
-a new promise authenticates a previously arrived push stream. -/
+a new promise authenticates a previously arrived push stream. Sections 4.2.2
+and 10.5.1 require checking the advertised size before retaining raw fields.
+The old unusable-promise path retained an oversized field list after cancelling
+the push, outside the field-section bound. -/
 def promiseFields (c : Config) (s : Connection) (parent push : Nat)
     (raw : List FieldLine) (repair : Bool) : Connection := by
   classical
@@ -1274,6 +1375,8 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
   exact if c.role = .client ∧ DiscardedPush s push then s
   else if ∃ old, previous.fields = some old ∧
     old.map (fun f => (f.«name», f.value)) ≠ raw.map (fun f => (f.«name», f.value)) then connectionError s .general
+  else if ∃ maximum, (settingsValues c.localSettings).fields = some maximum ∧ maximum < fieldSize raw then
+    cancelStream c s parent .message
   else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
     let usable := decide (PushRequest c fs ∧
@@ -1300,13 +1403,18 @@ theorem discarded_promise_ignored (c : Config) (s : Connection) (parent push : N
   simp [promiseFields, client, discarded]
 
 /-- RFC 9204 sections 2.2.1, 2.2.2.1 and 4.5: each decoded dynamic section
-owes an ACK even when an excess Required Insert Count is accepted. -/
+owes an ACK even when an excess Required Insert Count is accepted. RFC 9114
+sections 4.2.2 and 10.5.1 permit abandoning an excessive section; RFC 9204
+sections 2.2.2.2 and 4.4.2 then use Stream Cancellation. The old mapM path
+retained all decoded fields before checking the threshold. The bounded path
+checks each field before retaining it; only full completion earns an ACK. -/
 def decodeFrameSection (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (frame : Frame) (sec : Section) (rejectExcess repair : Bool) : Connection := by
   classical
-  exact match decodeSection c.staticTable s.qpack.decoding sec with
-  | none => connectionError s .decompression
-  | some (fields, refs) =>
+  exact match decodeWithMaximum c.staticTable s.qpack.decoding sec (settingsValues c.localSettings).fields with
+  | .invalid => connectionError s .decompression
+  | .oversized => oversizedHeaders c s id r
+  | .complete fields refs =>
     if rejectExcess ∧ requiredCount refs < sec.required then connectionError s .decompression
     else
       let s' := if sec.required = 0 then s else
@@ -1436,9 +1544,27 @@ def placementError (c : Config) (s : Connection) (r : Stream) (f : Frame) : Opti
   | .ignored => none
   | _ => some .frameUnexpected
 
-/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: append the complete
-frame before checking dependencies, preserving all following DATA and FIN.
-Only the first frame can be consumed; later frames cannot bypass blockage. -/
+/-- RFC 9114 section 7.2.8: an unknown frame has no semantics, so its order
+relative to blocked frames is not observable. -/
+def Frame.unknownType : Frame → Bool
+  | .unknown _ _ => true
+  | _ => false
+
+/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: append a blocked field
+section before checking dependencies, preserving all following frames and FIN.
+Only the first frame can be consumed; later frames cannot bypass blockage.
+
+Only HEADERS and PUSH_PROMISE are retained. DATA reaches this point only when
+`FrameReady` holds, so it is never appended: a blocked stream leaves its DATA
+with the provider, which withholds credit (RFC 9000 section 4). An unknown
+frame is counted at once and never retained (sections 7.2.8 and 10.5): the
+old form appended DATA and unknown payloads of any size to `Stream.pending`,
+outside every charge, and unknown bytes held there escaped `Excessive`.
+
+Before retaining a field section, test the literal and per-field overhead
+lower bound against the advertised maximum (sections 4.2.2 and 10.5.1).
+The former blocked path could retain arbitrarily many representations without
+waiting for QPACK decoding to discover that the section was already too big. -/
 def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
     (rejectDuplicates rejectExcess repair : Bool) : Connection := by
   classical
@@ -1452,7 +1578,10 @@ def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
     else if ∃ sec, f.sec = some sec ∧
       ¬ PrefixValid (settingsValues c.localSettings).table s.qpack.decoding.insertCount sec then
       connectionError s .decompression
-    else if (r.pending ≠ [] ∨ ¬ PushReady s r ∨
+    else if ∃ sec maximum, f.sec = some sec ∧
+      (settingsValues c.localSettings).fields = some maximum ∧ maximum < sec.minimumSize then
+      oversizedHeaders c s id r
+    else if f.unknownType = false ∧ (r.pending ≠ [] ∨ ¬ PushReady s r ∨
       ∃ sec, f.sec = some sec ∧ s.qpack.decoding.insertCount < sec.required) ∧
       (r.kind = .request ∨ ∃ push, r.kind = .push push) then
       let next := putStream s id { r with pending := r.pending ++ [.frame f] }
@@ -1467,6 +1596,50 @@ backpressure, not a peer refusal and not another queue of complete DATA frames
 (RFC 9114 sections 4.1 and 4.6; RFC 9204 section 2.2.1). -/
 def DataReady (s : Connection) (id : Nat) : Prop :=
   ∀ r, s.streams id = some r → r.pending = [] ∧ PushReady s r
+
+/-- A new field section starts only after the preceding section or FIN has
+been consumed. The first section may itself block on QPACK or a push promise;
+following sections stay with the provider. Counting blocked streams alone
+does not bound a list of later sections (RFC 9204 section 2.2.1; RFC 9114
+sections 4.1 and 4.6; RFC 9000 section 4). This is backpressure, not refusal
+of a field section within the advertised size limit. -/
+def SectionReady (s : Connection) (id : Nat) : Prop :=
+  ∀ r, s.streams id = some r → r.pending = []
+
+/-- Whole DATA and field-section events obey the same ordered readiness as
+their streaming counterparts. Unknown frames are counted without retention. -/
+def FrameReady (s : Connection) (id : Nat) : Frame → Prop
+  | .data _ => DataReady s id
+  | .headers _ | .pushPromise _ _ => SectionReady s id
+  | _ => True
+
+theorem section_ready_empty {s : Connection} {id : Nat} {frame : Frame} {sec : Section}
+    {row : Stream} (ready : FrameReady s id frame) (hasSection : frame.sec = some sec)
+    (found : s.streams id = some row) : row.pending = [] := by
+  cases frame <;> try cases hasSection
+  all_goals exact ready row found
+
+/-- A DATA frame, whole or chunked, is never added to a stream's pending list. -/
+theorem receiveFrame_data_not_pending {c : Config} {s : Connection} {id : Nat} {bytes : Bytes}
+    {duplicates excess repair : Bool} {r : Stream} (ready : DataReady s id)
+    (found : s.streams id = some r)
+    (open_ : r.receivingOpen = true) (live : r.kind ≠ .ignored)
+    (placed : placementError c s r (.data bytes) = none) :
+    receiveFrame c s id (.data bytes) duplicates excess repair =
+      processFrame c s id r (.data bytes) duplicates excess repair := by
+  have ⟨empty, pushReady⟩ := ready r found
+  simp [receiveFrame, found, open_, live, placed, empty, pushReady, Frame.sec]
+
+/-- An unknown frame is counted against H3_EXCESSIVE_LOAD at once, even
+behind a blocked field section. -/
+theorem receiveFrame_unknown_counted {c : Config} {s : Connection} {id kind : Nat}
+    {bytes : Bytes} {duplicates excess repair : Bool} {r : Stream}
+    (found : s.streams id = some r) (open_ : r.receivingOpen = true)
+    (message : r.kind = .request) (known : UnknownFrame kind) :
+    (receiveFrame c s id (.unknown kind bytes) duplicates excess repair).unknownBytes =
+      s.unknownBytes + bytes.length := by
+  simp [receiveFrame, found, open_, message, placementError, known, Frame.sec,
+    Frame.unknownType, processFrame]
 
 /-- RFC 9114 sections 4.1 and 4.1.2: normal FIN completes exactly one
 message direction; a tunnel FIN is an upper-layer half-close. -/
@@ -1491,15 +1664,31 @@ def processFinish (c : Config) (s : Connection) (id : Nat) (r : Stream) : Connec
         | _ => next
       emit next [] (if r.tunnel then [.tunnelClosed id false] else [.complete id])
 
-/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: FIN waits behind
-blocked frames; pre-type closure remains harmless. -/
+/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: FIN waits behind the
+one blocked section; pre-type closure remains harmless. A repeated terminal
+observation cannot append another retained FIN. The provider fit supplies
+exactly-once terminal delivery, but HTTP need not retain duplicates even on
+an arbitrary semantic call schedule. -/
 def receiveFinish (c : Config) (s : Connection) (id : Nat) : Connection :=
   match s.streams id with
   | none => s
   | some r =>
     if r.receivingOpen = false then s
     else if r.pending.isEmpty then processFinish c s id r
+    else if .finish ∈ r.pending then s
     else putStream s id { r with pending := r.pending ++ [.finish] }
+
+theorem blocked_finish_idempotent (c : Config) (s : Connection) (id : Nat) (row : Stream)
+    (found : s.streams id = some row) (open_ : row.receivingOpen = true)
+    (pending : row.pending ≠ []) :
+    receiveFinish c (receiveFinish c s id) id = receiveFinish c s id := by
+  have occupied : row.pending.isEmpty = false := by
+    cases held : row.pending with
+    | nil => exact False.elim (pending held)
+    | cons first rest => rfl
+  by_cases ended : Pending.finish ∈ row.pending
+  · simp [receiveFinish, found, open_, occupied, ended]
+  · simp [receiveFinish, found, open_, occupied, ended, putStream]
 
 /-- RFC 9204 section 2.2.1: resumed processing removes exactly the oldest
 queued input; its saved RIC is not reconstructed a second time. -/
@@ -1859,11 +2048,22 @@ def abandonAllocation (s : Connection) (dir : Http3Stream.Direction) (id : Nat) 
     | .uni => { s with availableUni := none }
   emit next [.reset id .noError] []
 
+/-- RFC 9114 section 7.1 and RFC 9000 section 16: the Length of a HEADERS or
+PUSH_PROMISE frame is a variable-length integer. A section is admitted only if
+some encoding of it under the peer's table capacity, after `extra` leading
+payload octets (the Push ID of a PUSH_PROMISE), fits that integer. The old
+admission checked only DATA and unknown frames, so a field section with no
+frame encoding could be queued and the writer could never send it. A refused
+section is the world's to split or shorten; this is not a peer limit. -/
+def SectionFits (maximum : Nat) (sec : Section) (extra : Nat) : Prop :=
+  ∃ bytes, Qpack.Interface.SectionOctets maximum sec.required sec.base sec.lines bytes ∧
+    VarInt (extra + bytes.length)
+
 /-- RFC 9204 sections 2.1.2 and 4.5: field order and field occurrence
 protection derive from the actual representations; setting N voluntarily is allowed. -/
 def EncodesFields (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
     (sec : Section) : Prop :=
-  SendPrefixValid s.peerSettings.table sec ∧
+  SendPrefixValid s.peerSettings.table sec ∧ SectionFits s.peerSettings.table sec 0 ∧
   ∃ actual refs, decodeSection c.staticTable s.qpack.encoding sec = some (actual, refs) ∧
     (actual.map fun f => (f.«name», f.value)) = (fields.map fun f => (f.«name», f.value)) ∧
     actual.length = fields.length ∧
@@ -1939,9 +2139,42 @@ example : ¬ TargetMatches (fun _ => False) (emptyPathTarget "GET") (targetField
   revert spelling
   decide +kernel
 
+/-- RFC 9110 sections 6 and 9: the HTTP owner supplies sending policy for
+this request. A local request installs its actual URI-owner target; HTTP/1.0
+peer framing is inapplicable to HTTP/3. -/
+def sendContext (c : Config) (request : List FieldLine) (target : Option Target) :
+    HttpSemantics.SendContext :=
+  let supplied := c.http.sending request
+  { supplied with target := target.getD supplied.target, peerHttp10 := false }
+
+def requestSender (c : Config) (target : Target) (fields : List FieldLine) :=
+  Http3Spec.MessageStream.send c.senderLimits (sendContext c fields (some target))
+    (.request target.method) none {} (.headers fields)
+
+def requestMethod (r : Stream) : HttpSemantics.Bytes :=
+  Http3Spec.semanticsBytes ((values r.requestFields ":method").headD [])
+
+def senderKind (c : Config) (r : Stream) : HttpSemantics.MessageKind :=
+  if c.role == .server then .response (requestMethod r) (r.sending.status.getD 0)
+  else .request (requestMethod r)
+
+def advanceSender (c : Config) (r : Stream) (input : Http3Spec.MessageStream.Input) :=
+  Http3Spec.MessageStream.send c.senderLimits (sendContext c r.requestFields r.requestTarget)
+    (senderKind c r) (c.http.representation r.requestFields r.sender.headers) r.sender input
+
+/-- RFC 9110 sections 6.4.1 and 8.6: complete output is checked against the
+shared HTTP predicate. The old frame-local checks missed method restrictions,
+trailer policy, and the representation length required for HEAD and 304. -/
+def SenderComplete (c : Config) (r : Stream) : Bool :=
+  Http3Spec.Message.sendCheck (sendContext c r.requestFields r.requestTarget)
+    (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+    (Http3Spec.Fields.projectFields r.sender.headers) r.sender.count
+    (Http3Spec.Fields.projectFields r.sender.trailers)
+
 /-- RFC 9114 sections 3.1, 3.3, 4.1, 5.2 and 10.9: clients open exactly
 one authenticated request per fresh stream, use known peer limits, and apply
-the replay gate to early requests. -/
+the replay gate to early requests. Shared sender admission checks the actual
+method and target before emitting the first HEADERS. -/
 def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
     (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
   c.role = .client ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
@@ -1949,16 +2182,17 @@ def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
   RequestFields fields c.http.mandatoryAuthority ∧ TargetMatches c.http.mandatoryAuthority target fields ∧
   (target.authority = none → values fields "host" = []) ∧ c.http.authoritative fields ∧
   (s.earlyPending = true → c.http.replaySafe fields) ∧
-  EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields overrideLimit
+  EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
+  (requestSender c target fields).1 = .emitted (.headers fields)
 
 /-- RFC 9114 section 4.1: a local request starts the sending direction
 without waiting for any response bytes. -/
 def sendRequest (c : Config) (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
     (sec : Section) : Connection :=
-  let m : Message := { phase := .body, fields := fields, length := contentLength fields }
+  let m : Message := { phase := .body }
   let s' := { s with availableBidi := none }
   let s' := putStream s' id
-    { kind := .request, isLocal := true, sending := m,
+    { kind := .request, isLocal := true, sending := m, sender := (requestSender c target fields).2,
       requestFields := fields, requestTarget := some target }
   emit (afterSendSection c s' id sec) [.frame id (.headers sec)] []
 
@@ -1991,16 +2225,22 @@ def sendHeaders (c : Config) (s : Connection) (id : Nat) (fields : List FieldLin
         if ¬ ResponseSendFields r fields status then none else
         let final := 200 ≤ status
         let tunnel := decide (SuccessfulConnect r status)
+        let shared := Http3Spec.MessageStream.send c.senderLimits
+          (sendContext c r.requestFields r.requestTarget) (.response (requestMethod r) status)
+          (c.http.representation r.requestFields fields) {} (.headers fields)
+        if shared.1 ≠ .emitted (.headers fields) then none else
         let m := if final then
-          { r.sending with phase := .body, fields := fields, length := contentLength fields, status := some status }
+          { r.sending with phase := .body, status := some status }
           else r.sending
-        let next := putStream s id { r with sending := m, tunnel := r.tunnel || tunnel }
+        let next := putStream s id { r with sending := m, sender := if final then shared.2 else r.sender, tunnel := r.tunnel || tunnel }
         some (emit (afterSendSection c next id sec) [.frame id (.headers sec)]
           (if tunnel then [.tunnel id] else []))
       | .body =>
         if ¬ Fields fields (decide (SendingResponse c r)) true then none
         else
-          let next := putStream s id { r with sending := { r.sending with phase := .trailers } }
+          let shared := advanceSender c r (.headers fields)
+          if shared.1 ≠ .emitted (.headers fields) then none else
+          let next := putStream s id { r with sending := { r.sending with phase := .trailers }, sender := shared.2 }
           some (emit (afterSendSection c next id sec) [.frame id (.headers sec)] [])
       | _ => none
 
@@ -2016,17 +2256,21 @@ def MaySendContent (c : Config) (r : Stream) : Prop :=
 sent; declared lengths cannot be overrun. An individual DATA frame must have
 an encodable length. The old unchecked length admitted outputs which the
 writer could never encode. Local callers retain a refused input and can submit
-smaller chunks; this is not a new receive-side limit. -/
+smaller chunks; this is not a new receive-side limit. The cumulative content
+counter, including tunnel bytes, stays in the stream offset domain (RFC 9000
+sections 4.1 and 16); the former tunnel branch had an unbounded natural count. -/
 def sendData (c : Config) (s : Connection) (id : Nat) (bytes : Bytes) : Option Connection := by
   classical
   exact if ¬ VarInt bytes.length then none else do
     let r ← s.streams id
     if r.sendingOpen = false ∨ r.sending.phase ≠ .body ∨
-      (bytes ≠ [] ∧ ¬ MaySendContent c r) then none
+      (bytes ≠ [] ∧ ¬ MaySendContent c r) ∨
+      ¬ VarInt (r.sending.content + bytes.length) then none
     else
       let m := { r.sending with content := r.sending.content + bytes.length }
-      if LengthApplies r m ∧ ∃ n, m.length = some n ∧ n < m.content then none
-      else some (emit (putStream s id { r with sending := m }) [.frame id (.data bytes)] [])
+      let shared := advanceSender c r (.data bytes)
+      if r.tunnel = false ∧ shared.1 ≠ .emitted (.data bytes) then none else
+      some (emit (putStream s id { r with sending := m, sender := if r.tunnel then r.sender else shared.2 }) [.frame id (.data bytes)] [])
 
 theorem sendData_length {c : Config} {s next : Connection} {id : Nat} {bytes : Bytes}
     (accepted : sendData c s id bytes = some next) : VarInt bytes.length := by
@@ -2039,20 +2283,57 @@ theorem sendData_unencodable (c : Config) (s : Connection) (id : Nat) (bytes : B
 
 /-- RFC 9114 sections 4.1 and 4.4: sending FIN is independent of receipt.
 A CONNECT half-close is deferred while the upper layer still expects data. -/
-def finishSending (s : Connection) (id : Nat) (tunnelDataExpected : Bool) : Option Connection := by
+def finishSending (c : Config) (s : Connection) (id : Nat) (tunnelDataExpected : Bool) : Option Connection := by
   classical
   exact do
     let r ← s.streams id
     if r.sendingOpen = false ∨ r.sending.phase = .initial ∨
-      ¬ LengthComplete r r.sending ∨ (r.tunnel = true ∧ tunnelDataExpected = true) then none
+      (r.tunnel = true ∧ tunnelDataExpected = true) ∨
+      SenderComplete c r = false ∨
+      (advanceSender c r .finish).1 ≠ .emitted .finish then none
     else
-      let next := putStream s id { r with sendingOpen := false, sending := { r.sending with phase := .finished, complete := true } }
+      let next := putStream s id { r with sendingOpen := false, sender := (advanceSender c r .finish).2, sending := { r.sending with phase := .finished, complete := true } }
       let next := match r.kind with
         | .push push => match next.pushes push with
           | none => next
           | some p => putPush next push { p with delivered := true }
         | _ => next
       some (emit next [.finish id] [])
+
+/-- Every actual accepted FIN has passed the shared complete-message check.
+This conclusion uses the transition, not a premise asserting a good cache or
+an already valid message. The body's bytes are a ghost witness of its count. -/
+theorem finishSending_checked {c : Config} {s next : Connection} {id : Nat} {expected : Bool}
+    (accepted : finishSending c s id expected = some next) :
+    ∃ r, s.streams id = some r ∧ SenderComplete c r = true := by
+  classical
+  cases found : s.streams id with
+  | none => simp [finishSending, found] at accepted
+  | some r =>
+    refine ⟨r, rfl, ?_⟩
+    by_contra incomplete
+    have bad : SenderComplete c r = false := Bool.eq_false_iff.mpr incomplete
+    simp [finishSending, found, bad] at accepted
+
+theorem senderComplete_shared {c : Config} {r : Stream} (checked : SenderComplete c r = true)
+    (content : HttpSemantics.Bytes) (count : content.length = r.sender.count) :
+    HttpSemantics.SentMessageValid .http3 (sendContext c r.requestFields r.requestTarget)
+      (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+      ⟨Http3Spec.Fields.projectFields r.sender.headers, content,
+        Http3Spec.Fields.projectFields r.sender.trailers⟩ := by
+  apply (Http3Spec.Message.sendCheck_meaning _ _ _ _ _ _).1
+  simpa only [count, SenderComplete] using checked
+
+theorem finishSending_shared {c : Config} {s next : Connection} {id : Nat} {expected : Bool}
+    (accepted : finishSending c s id expected = some next) :
+    ∃ r, s.streams id = some r ∧ ∀ content : HttpSemantics.Bytes,
+      content.length = r.sender.count →
+      HttpSemantics.SentMessageValid .http3 (sendContext c r.requestFields r.requestTarget)
+        (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+        ⟨Http3Spec.Fields.projectFields r.sender.headers, content,
+          Http3Spec.Fields.projectFields r.sender.trailers⟩ := by
+  obtain ⟨r, found, checked⟩ := finishSending_checked accepted
+  exact ⟨r, found, fun content count => senderComplete_shared checked content count⟩
 
 /-- RFC 9114 sections 4.6 and 7.2.5: promises are server-only, bounded,
 identical on reuse, and cease entirely after peer GOAWAY. -/
@@ -2065,6 +2346,7 @@ def CanPromise (c : Config) (s : Connection) (parent push : Nat)
   (∀ p, s.pushes push = some p → p.cancelled = false ∧ ∀ old, p.fields = some old →
     old.map (fun f => (f.«name», f.value)) = fields.map (fun f => (f.«name», f.value))) ∧
   EncodesFields c s parent fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
+  SectionFits s.peerSettings.table sec (Http3Spec.Writing.integer push).length ∧
   (s.pushes push = none → push = s.pushCount)
 
 /-- RFC 9114 sections 4.6 and 7.2.5: exact ordered promises are retained. -/
@@ -2393,7 +2675,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.prefix id kind stop) (peerPrefix c s id kind stop)
   | pushId (s : Connection) (id push : Nat) :
       CoreStep c s (.pushId id push) (peerPushId c s id push)
-  | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool) :
+  | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool)
+      (ready : FrameReady s id f) :
       CoreStep c s (.frame id f duplicates excess repair) (receiveFrame c s id f duplicates excess repair)
   | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (ready : DataReady s id) :
       CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)
@@ -2426,7 +2709,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (valid : sendData c s id bytes = some next) :
       CoreStep c s (.data id bytes) next
   | finishSending (s next : Connection) (id : Nat) (expected : Bool)
-      (valid : finishSending s id expected = some next) :
+      (valid : finishSending c s id expected = some next) :
       CoreStep c s (.finishSending id expected) next
   | promise (s : Connection) (parent push : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : CanPromise c s parent push fields sec overrideLimit) :
@@ -2530,7 +2813,41 @@ def completeResponse (c : Config) (s : Connection) (id : Nat) (fields : List Fie
   let r ← headers.streams id
   if r.sending.phase ≠ .body then none else
   let sent ← if body.isEmpty then some headers else sendData c headers id body
-  finishSending sent id false
+  finishSending c sent id false
+
+theorem completeResponse_finish {c : Config} {s next : Connection} {id : Nat}
+    {fields : List FieldLine} {sec : Section} {body : Bytes}
+    (accepted : completeResponse c s id fields sec body = some next) :
+    ∃ before, finishSending c before id false = some next := by
+  unfold completeResponse at accepted
+  cases headers : sendHeaders c s id fields sec true with
+  | none => simp [headers] at accepted
+  | some h =>
+    simp only [headers, bind, Option.bind] at accepted
+    cases stream : h.streams id with
+    | none => simp [stream] at accepted
+    | some r =>
+      simp only [stream] at accepted
+      split at accepted
+      · cases accepted
+      · split at accepted
+        · exact ⟨h, accepted⟩
+        · cases data : sendData c h id body with
+          | none => simp [data] at accepted
+          | some sent => exact ⟨sent, by simpa only [data, Option.bind_some] using accepted⟩
+
+theorem completeResponse_shared {c : Config} {s next : Connection} {id : Nat}
+    {fields : List FieldLine} {sec : Section} {body : Bytes}
+    (accepted : completeResponse c s id fields sec body = some next) :
+    ∃ (before : Connection) (r : Stream), before.streams id = some r ∧ ∀ content : HttpSemantics.Bytes,
+      content.length = r.sender.count →
+      HttpSemantics.SentMessageValid .http3 (sendContext c r.requestFields r.requestTarget)
+        (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+        ⟨Http3Spec.Fields.projectFields r.sender.headers, content,
+          Http3Spec.Fields.projectFields r.sender.trailers⟩ := by
+  obtain ⟨before, finished⟩ := completeResponse_finish accepted
+  obtain ⟨r, found, valid⟩ := finishSending_shared finished
+  exact ⟨before, r, found, valid⟩
 
 /-- RFC 9114 sections 4.1.1, 4.1.2, 4.2.2 and 8; RFC 9110 section
 10.1.1: permitted alternatives preserve the detected cause and checked output.
@@ -2657,6 +2974,19 @@ def Step (c : Config) (before : Connection) (event : Event) (after : Connection)
 
 /-- RFC 9114 sections 3 and 7.2.4.2: a finite execution prefix; Conforms
 additionally fixes authenticated initial state and immutable configuration. -/
+theorem step_frame_ready {c : Config} {before after : Connection} {id : Nat} {frame : Frame}
+    {duplicates excess repair : Bool}
+    (step : Step c before (.frame id frame duplicates excess repair) after) : FrameReady before id frame := by
+  rcases step with ⟨_, _, _, _, result, _, _⟩ | ⟨_, _, drain, _⟩
+  · cases result with
+    | core next core => cases core; assumption
+    | escalate next _ _ core => cases core; assumption
+    | errorResponse next _ _ _ _ _ _ core => cases core; assumption
+    | finalInsteadOfContinue next _ _ _ _ _ _ core => cases core; assumption
+    | otherOversizedStatus next _ _ _ _ _ _ core => cases core; assumption
+    | cancelAfterReset _ _ _ input => cases input
+  · cases drain
+
 inductive Run (c : Config) : Connection → List Event → Connection → Prop where
   | nil (s : Connection) : Run c s [] s
   | cons (s next final : Connection) (event : Event) (rest : List Event)
@@ -2675,8 +3005,76 @@ inductive Opportunity where
   | service
   | resume (stream : Nat) (duplicates excess repair : Bool)
   | expire (push : Nat)
-  | retire (stream : Nat)
-  | retirePush (push : Nat)
+
+/-- RFC 9114 sections 4.1, 4.6 and 7.2.5; RFC 9000 section 4.6: a finished
+row the engine itself finds. The driver does not name it. The old
+`Opportunity.retire id` and `Opportunity.retirePush push` made retirement
+happen only when an outside scheduler guessed a retirable identity, so a
+correct driver could keep every finished row forever. -/
+noncomputable def retireCandidate (c : Config) (s : Connection) : Option Nat := by
+  classical
+  exact s.streamIds.find? fun id => decide (Retirable c s id)
+
+noncomputable def retirePushCandidate (c : Config) (s : Connection) : Option Nat := by
+  classical
+  exact s.pushIds.find? fun push => decide (PushRetirable c s push)
+
+theorem retireCandidate_some {c : Config} {s : Connection} {id : Nat}
+    (chosen : retireCandidate c s = some id) : Retirable c s id := by
+  classical
+  have matched : decide (Retirable c s id) = true :=
+    List.find?_some (p := fun key => decide (Retirable c s key)) chosen
+  exact of_decide_eq_true matched
+
+theorem retireCandidate_none {c : Config} {s : Connection}
+    (none_ : retireCandidate c s = none) (id : Nat) : ¬ Retirable c s id := by
+  classical
+  rw [retireCandidate, List.find?_eq_none] at none_
+  intro ready
+  have member : id ∈ s.streamIds := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, member⟩ := ready
+    exact member
+  exact none_ id member (decide_eq_true ready)
+
+theorem retirePushCandidate_some {c : Config} {s : Connection} {push : Nat}
+    (chosen : retirePushCandidate c s = some push) : PushRetirable c s push := by
+  classical
+  have matched : decide (PushRetirable c s push) = true :=
+    List.find?_some (p := fun key => decide (PushRetirable c s key)) chosen
+  exact of_decide_eq_true matched
+
+theorem retirePushCandidate_none {c : Config} {s : Connection}
+    (none_ : retirePushCandidate c s = none) (push : Nat) : ¬ PushRetirable c s push := by
+  classical
+  rw [retirePushCandidate, List.find?_eq_none] at none_
+  intro ready
+  have member : push ∈ s.pushIds := by
+    obtain ⟨_, _, _, member⟩ := ready
+    exact member
+  exact none_ push member (decide_eq_true ready)
+
+/-- Only the live index is scanned. Every selected retirement strictly
+reduces its physical row bound, including when the queues are full. This is
+not a lifetime identity history (RFC 9114 sections 4.1 and 4.6). -/
+def liveRows (s : Connection) : Nat := s.streamIds.length + s.pushIds.length
+
+theorem retireCandidate_decreases {c : Config} {s : Connection} {id : Nat}
+    (chosen : retireCandidate c s = some id) : liveRows (retireStream s id) < liveRows s := by
+  classical
+  have member : id ∈ s.streamIds := List.mem_of_find?_eq_some chosen
+  have decrease : (s.streamIds.filter fun other => other != id).length < s.streamIds.length :=
+    List.length_filter_lt_length_iff_exists.mpr ⟨id, member, by simp⟩
+  simp only [liveRows, retireStream]
+  omega
+
+theorem retirePushCandidate_decreases {c : Config} {s : Connection} {push : Nat}
+    (chosen : retirePushCandidate c s = some push) : liveRows (retirePush s push) < liveRows s := by
+  classical
+  have member : push ∈ s.pushIds := List.mem_of_find?_eq_some chosen
+  have decrease : (s.pushIds.filter fun other => other != push).length < s.pushIds.length :=
+    List.length_filter_lt_length_iff_exists.mpr ⟨push, member, by simp⟩
+  simp only [liveRows, retirePush]
+  omega
 
 /-- Only the permitted prefix is offered during startup. Testing the whole
 outlet would incorrectly hide an open request behind a later application write. -/
@@ -2739,7 +3137,13 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
     if s.closed = false ∧ InputReady c s .sendOpportunity ∧
       ((s.opening = none ∧ nextCritical s ≠ none) ∨
         (s.localDecoder ≠ none ∧ (s.qpack.feedback ≠ [] ∨ s.qpack.reportedReceived < s.qpack.decoding.insertCount)))
-    then some .sendOpportunity else none
+    then some .sendOpportunity
+    else if s.closed = false ∧ s.restartPending = none then
+      match retireCandidate c s, retirePushCandidate c s with
+      | some id, _ => some (.retireStream id)
+      | none, some push => some (.retirePush push)
+      | none, none => none
+    else none
   | .resume id duplicates excess repair =>
     if s.closed = false ∧ InputReady c s (.resume id duplicates excess repair) ∧
       ∃ r, s.streams id = some r ∧ r.receivingOpen = true ∧ r.pending ≠ [] ∧
@@ -2750,12 +3154,6 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
       ∃ p, s.pushes push = some p ∧ p.fields = none ∧ p.stream ≠ none ∧
         p.firstSeen + c.pushWaitMilliseconds ≤ s.now
     then some (.expirePush push) else none
-  | .retire id =>
-    if s.closed = false ∧ InputReady c s (.retireStream id) ∧ Retirable c s id
-    then some (.retireStream id) else none
-  | .retirePush push =>
-    if s.closed = false ∧ InputReady c s (.retirePush push) ∧ PushRetirable c s push
-    then some (.retirePush push) else none
 
 /-- Progress constrains the driver at real opportunities. It does not assume
 future network progress or consumer room. Eventual service additionally needs
@@ -2808,7 +3206,24 @@ theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) 
     next ready =>
       cases chosen
       exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _, .core _ (.startup s), .inl rfl, rfl⟩⟩
-    next => cases chosen
+    next =>
+      split at chosen
+      next live =>
+        cases stream : retireCandidate c s with
+        | some id =>
+          simp only [stream] at chosen
+          cases chosen
+          exact ⟨_, Or.inl ⟨live.1, by simp [InputReady, live.2], _, _,
+            .core _ (.retireStream s id (retireCandidate_some stream)), .inl rfl, rfl⟩⟩
+        | none =>
+          cases push : retirePushCandidate c s with
+          | some p =>
+            simp only [stream, push] at chosen
+            cases chosen
+            exact ⟨_, Or.inl ⟨live.1, by simp [InputReady, live.2], _, _,
+              .core _ (.retirePush s p (retirePushCandidate_some push)), .inl rfl, rfl⟩⟩
+          | none => simp [stream, push] at chosen
+      next => cases chosen
   | resume id duplicates excess repair =>
     simp only [dispatch] at chosen
     split at chosen
@@ -2825,22 +3240,24 @@ theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) 
       exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
         .core _ (.expirePush s push p found unknown stream due), .inl rfl, rfl⟩⟩
     next => cases chosen
-  | retire id =>
-    simp only [dispatch] at chosen
-    split at chosen
-    next ready =>
-      cases chosen
-      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
-        .core _ (.retireStream s id ready.2.2), .inl rfl, rfl⟩⟩
-    next => cases chosen
-  | retirePush push =>
-    simp only [dispatch] at chosen
-    split at chosen
-    next ready =>
-      cases chosen
-      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
-        .core _ (.retirePush s push ready.2.2), .inl rfl, rfl⟩⟩
-    next => cases chosen
+
+/-- A live service turn whose decision is none leaves no finished stream or
+push: retirement is the engine's own duty at every service turn, not a
+guess by the driver (RFC 9114 sections 4.1, 4.6 and 7.2.5). -/
+theorem service_idle_retired (c : Config) (s : Connection) (live : s.closed = false)
+    (current : s.restartPending = none) (idle : dispatch c s .service = none) :
+    (∀ id, ¬ Retirable c s id) ∧ ∀ push, ¬ PushRetirable c s push := by
+  classical
+  simp only [dispatch] at idle
+  split at idle
+  · cases idle
+  · simp only [live, current, and_self, ite_true] at idle
+    cases stream : retireCandidate c s with
+    | some id => simp [stream] at idle
+    | none =>
+      cases push : retirePushCandidate c s with
+      | some p => simp [stream, push] at idle
+      | none => exact ⟨retireCandidate_none stream, retirePushCandidate_none push⟩
 
 /-- RFC 9114 sections 3 through 10 and RFC 9204: the engine contract is
 its valid initial state, stateful transitions and scheduling obligations. -/
@@ -2937,10 +3354,11 @@ example : prefixBase 2 true 2 = none ∧ reconstructRequired 100 10 7 = none ∧
 not require a request, a peer SETTINGS frame, or peer application data. -/
 def config : Config where
   role := .client
-  localSettings := [⟨0x21, 0⟩]
+  localSettings := [⟨0x21, 0⟩, ⟨6, 16384⟩]
   staticTable := normativeStaticTable
   http := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False,
-    fun _ => False, fun _ _ => False, HttpScheme⟩
+    fun _ => False, fun _ _ => False, HttpScheme,
+    fun _ => Http3Spec.Message.Examples.context "GET", fun _ _ => none⟩
   maxBidirectional := 0
   bidirectionalCredit := 0
   maxUnidirectional := 3
@@ -2993,6 +3411,17 @@ def awaitingRetirement : Connection := putStream { fresh with upper := [.complet
 theorem finished_retirable : Retirable config awaitingRetirement 0 := by
   refine ⟨finishedRow, ?_⟩
   decide +kernel
+
+example : retireCandidate config awaitingRetirement = some 0 := by
+  simp [awaitingRetirement, putStream, fresh, initial, retireCandidate, Retirable, finishedRow]
+
+example : liveRows (retireStream awaitingRetirement 0) < liveRows awaitingRetirement := by
+  decide +kernel
+
+/-- A stale function row absent from the live index is not a traversable
+retirement candidate. Actual insertion uses putStream and maintains the index. -/
+example : retireCandidate config { fresh with streams := fun _ => some finishedRow } = none := by
+  simp [retireCandidate, fresh, initial]
 
 example : Run config awaitingRetirement [.retireStream 0] (retireStream awaitingRetirement 0) := by
   refine .cons _ _ _ _ _ ?_ (.nil _)
@@ -3091,16 +3520,60 @@ def startupRun : List Event :=
     .openQpack .encoder, .drain 1 0, .opened ⟨0, 1, .uni⟩ 6,
     .openQpack .decoder, .drain 1 0, .opened ⟨0, 2, .uni⟩ 10]
 
+/-- A configuration that does not advertise SETTINGS_MAX_FIELD_SECTION_SIZE
+is rejected: it would leave peer field sections unbounded. -/
+example : ¬ ConfigValid { config with localSettings := [⟨0x21, 0⟩] } := by
+  intro valid
+  exact valid.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+/-- A whole DATA frame behind a blocked field section is not an input the
+engine takes; the provider keeps it, as for chunked DATA. -/
+def blockedRow : Stream :=
+  { kind := .request, isLocal := false, pending := [.frame (.headers (literalSection []))] }
+
+example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.data [1]) := by
+  intro ready
+  have empty := (ready blockedRow (by simp [putStream])).1
+  simp [blockedRow] at empty
+
+example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.headers (literalSection [])) := by
+  intro ready
+  have empty := ready blockedRow (by simp [putStream])
+  simp [blockedRow] at empty
+
+example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.pushPromise 0 (literalSection [])) := by
+  intro ready
+  have empty := ready blockedRow (by simp [putStream])
+  simp [blockedRow] at empty
+
+example : FrameReady (putStream fresh 0 { kind := .request, isLocal := false }) 0
+    (.headers (literalSection [])) := by
+  intro row found
+  simp [putStream] at found
+  cases found
+  rfl
+
+def blockedFinished : Connection := receiveFinish config (putStream fresh 0 blockedRow) 0
+
+example : (blockedFinished.streams 0).map Stream.pending =
+    some [.frame (.headers (literalSection [])), .finish] := by decide +kernel
+
+example : (receiveFinish config blockedFinished 0).streams 0 = blockedFinished.streams 0 := by decide +kernel
+
+example : FrameReady (putStream fresh 0 { kind := .request, isLocal := false }) 0 (.data [1]) := by
+  intro r found
+  simp [putStream] at found
+  cases found
+  exact ⟨rfl, by simp [PushReady]⟩
+
 example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
   · refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-      by decide, by decide⟩
+      by decide, by decide, by decide, by decide +kernel⟩
     · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], rfl⟩⟩
       intro setting member
-      have same : setting = ⟨0x21, 0⟩ := by simpa [config] using member
-      subst setting
-      unfold VarInt
-      decide
+      have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨6, 16384⟩ := by simpa [config] using member
+      rcases same with same | same <;> subst setting <;> unfold VarInt <;> decide
     · intro server
       cases server
     · intro scheme h
@@ -3122,7 +3595,7 @@ def consumedPush : Connection := putPush (increasePush started 0) 0
     stream := some 3, usable := true, delivered := true }
 
 theorem consumed_push_retirable : PushRetirable config consumedPush 0 := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, rfl, ?_, by decide +kernel⟩
   simp only [config, ite_true]
   exact ⟨trivial, 3, rfl, rfl, by decide +kernel⟩
 
@@ -3312,11 +3785,11 @@ example : Run config fresh startupRun started := by
 
 /-- The startup output carries the control header and SETTINGS before the
 two QPACK streams, as required by RFC 9114 Section 6.2.1. -/
-example : started.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩]),
+example : started.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩, ⟨6, 16384⟩]),
     .prefix 6 2, .prefix 10 3] := by rfl
 
 example : controlStarted.localEncoder = none ∧ controlStarted.localDecoder = none ∧
-    controlStarted.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩])] := by decide
+    controlStarted.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩, ⟨6, 16384⟩])] := by decide
 
 /-- Static-only traffic does not demand a QPACK stream. -/
 example : nextCritical controlStarted = none := by decide
@@ -3486,12 +3959,19 @@ The former direct use of Adapter.limits contradicted our advertised capacity. -/
 def Adapter.encoderLimits (a : Adapter) (c : Config) : Qpack.Limits :=
   a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
 
-/-- A section's encoded string cannot exceed its declared payload extent.
-Select these limits once at frame start and retain them across chunks. Decoded
-field size is checked against the advertised HTTP setting separately; an
-unrelated codec string cap must not preempt that HTTP response. -/
-def Adapter.sectionLimits (a : Adapter) (extent : Nat) : Qpack.Limits :=
-  a.limits.withStringBudget extent
+/-- RFC 9204 section 7.4: a decoder sets a limit on string literal length,
+large enough for "the largest individual field the HTTP implementation can be
+configured to accept", and a longer string is QPACK_DECOMPRESSION_FAILED.
+The largest field this endpoint accepts is bounded by the advertised
+SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 section 4.2.2: each line costs its
+name, value and thirty-two octets), so the string budget is that maximum with
+the proved Huffman allowance (`accepted_field_parser_budget`).
+
+The previous budget was the declared frame extent, up to 2^62: a decoder had
+to retain any single string of an oversized section before it could refuse it.
+The limits are fixed by configuration, so they are the same for every chunk. -/
+def Adapter.sectionLimits (a : Adapter) (c : Config) : Qpack.Limits :=
+  a.limits.withStringBudget (30 * c.fieldMax + 7)
 
 /-- Each string of an accepted literal insertion fits the advertised decoded
 table allowance, hence its Huffman form fits the actual encoder parser budget.
@@ -3513,6 +3993,18 @@ theorem admitted_literal_parser_budget (a : Adapter) (c : Config) (table next : 
       split at accepted
       · assumption
       · cases accepted
+  exact ⟨a.limits.huffman_budget (by omega), a.limits.huffman_budget (by omega)⟩
+
+/-- Every field line of a section within the advertised maximum has a name
+and value whose Huffman forms fit the section string budget. The budget never
+refuses a string of a field section the endpoint accepts (RFC 9204 section 7.4). -/
+theorem accepted_field_parser_budget (a : Adapter) (c : Config) (fields : List FieldLine)
+    (within : fieldSize fields ≤ c.fieldMax) (field : FieldLine) (member : field ∈ fields) :
+    (Qpack.huffmanEncode field.«name»).length ≤ (a.sectionLimits c).maxStringLength ∧
+    (Qpack.huffmanEncode field.value).length ≤ (a.sectionLimits c).maxStringLength := by
+  have line : field.«name».length + field.value.length + 32 ≤ fieldSize fields := by
+    unfold fieldSize
+    exact List.le_sum_of_mem (List.mem_map.mpr ⟨field, member, rfl⟩)
   exact ⟨a.limits.huffman_budget (by omega), a.limits.huffman_budget (by omega)⟩
 
 /-- RFC 9114 sections 4.1, 6.1 and 6.2.2: kinds that carry HTTP messages. -/
@@ -3577,7 +4069,7 @@ index); a stream error reported first would demote that scope. -/
 def fieldInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream) (f : Frame)
     (bytes : Bytes) : Event :=
   if r.kind.message && r.receivingOpen && (placementError c s r f).isNone then
-    match Qpack.Interface.readSection (a.sectionLimits bytes.length) bytes with
+    match Qpack.Interface.readSection (a.sectionLimits c) bytes with
     | .error _ => .malformed id ⟨.decompression, .connection⟩
     | .ok (p, lines) =>
       .frame id (f.withSection (sectionOf (settingsValues c.localSettings).table
@@ -3787,6 +4279,13 @@ def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
   | .raw id bytes, out => out = some (id, bytes)
   | _, out => out = none
 
+/-- Valid setup admits the whole mandatory SETTINGS frame, not just each
+integer parameter separately. Its writer cannot legitimately refuse it. -/
+theorem admitted_settings_encodable {c : Config} (valid : ConfigValid c) (id maximum : Nat) :
+    ∃ wire, StreamBytes maximum (.frame id (.settings c.localSettings)) (some (id, wire)) := by
+  obtain ⟨wire, encoded⟩ := config_settings_encodable valid
+  exact ⟨wire, .settings c.localSettings, wire, rfl, encoded, rfl⟩
+
 /-- The actual sender's DATA admission provides a constructive wire witness;
 the writer cannot legitimately refuse a DATA command admitted by sendData. -/
 theorem admitted_data_encodable {c : Config} {s next : Connection} {id : Nat} {bytes : Bytes}
@@ -3818,16 +4317,92 @@ theorem admitted_unknown_encodable {s : Connection} {id kind : Nat} {bytes : Byt
     Http3Spec.Writing.integer_encoding kind typeFits, ⟨undefined, unreserved, rfl⟩,
     Http3Spec.Writing.integer_encoding bytes.length lengthFits, rfl⟩
 
-def dataExample : Connection := putStream Examples.fresh 0
-  { kind := .request, isLocal := true, sending := { phase := .body } }
+/-- A fitting section has a HEADERS frame encoding. -/
+theorem fitting_headers_encodable {maximum id : Nat} {sec : Section}
+    (fits : SectionFits maximum sec 0) :
+    ∃ wire, StreamBytes maximum (.frame id (.headers sec)) (some (id, wire)) := by
+  obtain ⟨bytes, octets, bound⟩ := fits
+  have lengthFits : bytes.length < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at bound
+    omega
+  let wire := Http3Spec.Writing.integer 1 ++ Http3Spec.Writing.integer bytes.length ++ bytes
+  refine ⟨wire, .headers bytes, wire, ⟨bytes, octets, rfl⟩, ?_, rfl⟩
+  exact ⟨Http3Spec.Writing.integer 1, Http3Spec.Writing.integer bytes.length, bytes,
+    Http3Spec.Writing.integer_encoding 1 (by decide), rfl,
+    Http3Spec.Writing.integer_encoding bytes.length lengthFits, rfl⟩
+
+/-- Every HEADERS frame a local transition admits (`EncodesFields`, used by
+`CanRequest`, `sendHeaders` and the permitted error responses) has an
+encoding, so the writer cannot refuse it (RFC 9114 section 7.1). -/
+theorem admitted_headers_encodable {c : Config} {s : Connection} {id : Nat}
+    {fields : List FieldLine} {sec : Section} (accepted : EncodesFields c s id fields sec) :
+    ∃ wire, StreamBytes s.peerSettings.table (.frame id (.headers sec)) (some (id, wire)) :=
+  fitting_headers_encodable accepted.2.1
+
+/-- Every admitted PUSH_PROMISE has an encoding: its Push ID is a variable
+integer and the whole payload fits the frame length (RFC 9114 sections 7.1
+and 7.2.5). -/
+theorem admitted_promise_encodable {c : Config} {s : Connection} {parent push : Nat}
+    {fields : List FieldLine} {sec : Section} {overrideLimit : Bool}
+    (accepted : CanPromise c s parent push fields sec overrideLimit) :
+    ∃ wire, StreamBytes s.peerSettings.table (.frame parent (.pushPromise push sec))
+      (some (parent, wire)) := by
+  obtain ⟨_, _, _, _, _, pushBound, _, _, _, _, _, ⟨bytes, octets, bound⟩, _⟩ := accepted
+  have pushFits : push < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at pushBound
+    omega
+  let payload := Http3Spec.Writing.integer push ++ bytes
+  have payloadFits : payload.length < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at bound
+    simp only [payload, List.length_append]
+    omega
+  let wire := Http3Spec.Writing.integer 5 ++ Http3Spec.Writing.integer payload.length ++ payload
+  refine ⟨wire, .pushPromise push bytes, wire, ⟨bytes, octets, rfl⟩, ?_, rfl⟩
+  exact ⟨Http3Spec.Writing.integer 5, Http3Spec.Writing.integer payload.length, payload,
+    Http3Spec.Writing.integer_encoding 5 (by decide),
+    ⟨Http3Spec.Writing.integer push, Http3Spec.Writing.integer_encoding push pushFits, rfl⟩,
+    Http3Spec.Writing.integer_encoding payload.length payloadFits, rfl⟩
+
+/-- An empty literal section fits: its two prefix octets are its encoding. -/
+example : SectionFits 0 (literalSection []) 0 := by
+  refine ⟨[0x00, 0x00], ⟨[0x00, 0x00], [], ⟨Qpack.floorLimits, 0x00, [0x00], 0, [0x00], 0x00, [], 0,
+    rfl, by decide, by decide, rfl, by decide, by decide⟩, Qpack.Interface.RepsOctets.nil, rfl⟩, ?_⟩
+  unfold VarInt Http3Spec.varintMax
+  decide
+
+/-- With no room left in the frame length, no section fits, not even the
+empty one: such a PUSH_PROMISE is refused instead of queued. -/
+example : ¬ SectionFits 0 (literalSection []) Http3Spec.varintMax := by
+  rintro ⟨bytes, ⟨_, _, ⟨_, _, _, _, _, _, _, _, prefixBytes, _⟩, _, rfl⟩, bound⟩
+  subst prefixBytes
+  unfold VarInt at bound
+  simp at bound
+
+def dataStream : Stream :=
+  { kind := .request, isLocal := true, sending := { phase := .body },
+    requestFields := targetFields "GET" "/", requestTarget := some (emptyPathTarget "GET"),
+    sender := (requestSender Examples.config (emptyPathTarget "GET") (targetFields "GET" "/")).2 }
+
+def dataExample : Connection := putStream Examples.fresh 0 dataStream
+
+theorem dataExample_sender (bytes : Bytes) (fits : bytes.length ≤ Http3Spec.varintMax) :
+    (advanceSender Examples.config dataStream (.data bytes)).1 =
+      .emitted (.data bytes) := by
+  have cache : dataStream.sender.cache = ⟨true, true, .absent⟩ := by decide +kernel
+  have phase : dataStream.sender.phase = .content := by decide +kernel
+  have count : dataStream.sender.count = 0 := by decide +kernel
+  simp [advanceSender, Http3Spec.MessageStream.send, cache, phase, count,
+    Http3Spec.MessageStream.SendCache.permits, Http3Spec.MessageStream.Length.prefix, Nat.not_lt.mpr fits]
 
 example : ∃ next, sendData Examples.config dataExample 0 [1, 2] = some next := by
+  have shared := dataExample_sender [1, 2] (by decide)
+  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
   simp [sendData, dataExample, putStream, VarInt, Http3Spec.varintMax,
-    MaySendContent, SendingResponse, Examples.config]
+    MaySendContent, SendingResponse, Examples.config, dataStream, shared]
 
 example : CanSendUnknown dataExample 0 0x21 [1, 2] := by
   refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
-  exact ⟨{ kind := .request, isLocal := true, sending := { phase := .body } },
+  exact ⟨dataStream,
     by simp [dataExample, putStream], rfl, Or.inl rfl⟩
 
 example : sendData Examples.config Examples.fresh 0 (List.replicate (2 ^ 62) 0) = none := by
@@ -3958,18 +4533,96 @@ the provider retains its bytes and withholds receive credit. -/
 def deferred (state : Connection) : Nat :=
   (state.deferredControl.map (fun value => 1 + frame value)).sum + state.qpack.feedback.length
 
+/-- Lower commands the engine owes on its own account: critical stream opens
+and their type prefixes, control-stream frames, QPACK decoder feedback, and
+stream or connection operations that carry no stream data. These are the
+duties of RFC 9114 sections 6.2.1, 7.2.4.2 and 8 and RFC 9204 sections 2.2.2
+and 4.4. Application frames, encoder instructions, application stream opens
+and FIN carry data subject to the peer's stream flow control and sit in the
+application budget. -/
+def Mandatory : Lower → Bool
+  | .requestOpen request => decide (request.ticket < 3)
+  | .prefix _ type => type == 0 || type == 2 || type == 3
+  | .frame _ (.settings _) | .frame _ (.goaway _) | .frame _ (.maxPushId _)
+  | .frame _ (.cancelPush _) => true
+  | .decoder _ _ | .reset _ _ | .stop _ _ | .close _ | .shutdown _ | .keepalive
+  | .discardEarly _ _ => true
+  | _ => false
+
+def mandatoryCharge (outs : List Lower) : Nat := ((outs.filter Mandatory).map lower).sum
+
+def applicationCharge (outs : List Lower) : Nat :=
+  ((outs.filter fun out => !Mandatory out).map lower).sum
+
+theorem mandatoryCharge_append (left right : List Lower) :
+    mandatoryCharge (left ++ right) = mandatoryCharge left + mandatoryCharge right := by
+  simp [mandatoryCharge, List.filter_append]
+
+theorem applicationCharge_append (left right : List Lower) :
+    applicationCharge (left ++ right) = applicationCharge left + applicationCharge right := by
+  simp [applicationCharge, List.filter_append]
+
+/-- Two lower budgets. World DATA held back by the peer's flow control fills
+only `lower`; it can never take the room that mandatory control frames and
+QPACK feedback need. With one shared budget (the old form), queued DATA that
+the peer was not yet reading could leave peer input that needs a Section
+Acknowledgment or Stream Cancellation pending forever: a deadlock the
+endpoint caused itself (RFC 9204 sections 2.1.3, 2.2.2.1 and 4.4; RFC 9114
+section 6.2.1). -/
 structure Capacity where
   lower : Nat
   upper : Nat
   /-- Local sender ownership, including pending ACK metadata after cancellation.
   This never limits the peer's decoding table or insertion rate. -/
   outstanding : Nat := 0
+  /-- Mandatory lower commands and deferred control and decoder feedback. -/
+  mandatory : Nat := 0
   deriving DecidableEq, Repr
 
 def Bounded (capacity : Capacity) (state : Connection) : Prop :=
-  (state.lower.map lower).sum + deferred state ≤ capacity.lower ∧
+  applicationCharge state.lower ≤ capacity.lower ∧
+  mandatoryCharge state.lower + deferred state ≤ capacity.mandatory ∧
   (state.upper.map upper).sum ≤ capacity.upper ∧
   outstandingStorage state.qpack.outstanding ≤ capacity.outstanding
+
+/-- RFC 9114 sections 6.2.1 and 7.2.4.2 and RFC 9204 section 4.2: the most
+the startup duties queue at once: the three critical open requests, their
+three type prefixes, and the SETTINGS frame with every local setting. -/
+def startupCharge (c : Config) : Nat := 8 + c.localSettings.length
+
+/-- RFC 9114 sections 4.2.2 and 7.2.4.1: an advertised field section must
+fit one upper delivery, including a possible CONNECT tunnel notification
+(section 4.4). Zero upper capacity made every such input permanently pending
+even when the world polled. This is local provisioning, not another peer cap. -/
+def receiveCharge (c : Config) : Nat := (settingsValues c.localSettings).fields.getD 0 + 2
+
+/-- The capacity lower bound. The mandatory budget holds the whole startup
+queue plus one owed decoder instruction, and the upper budget holds the
+advertised field delivery and a possible tunnel notification. Without it an engine with capacity
+⟨0, 0, 0, 0⟩ met every obligation while never opening its control stream,
+sending SETTINGS or acknowledging a section (RFC 9114 sections 6.2.1 and
+7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. -/
+def Floor (c : Config) (capacity : Capacity) : Prop :=
+  startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper
+
+/-- Raise a chosen capacity to the floor of a configuration. -/
+def Capacity.withFloor (capacity : Capacity) (c : Config) : Capacity :=
+  { capacity with mandatory := max capacity.mandatory (startupCharge c + 1), upper := max capacity.upper (receiveCharge c) }
+
+theorem Capacity.withFloor_floor (capacity : Capacity) (c : Config) :
+    Floor c (capacity.withFloor c) := ⟨Nat.le_max_right _ _, Nat.le_max_right _ _⟩
+
+theorem Capacity.withFloor_of_floor {capacity : Capacity} {c : Config} (floor : Floor c capacity) :
+    capacity.withFloor c = capacity := by
+  unfold withFloor
+  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2]
+
+/-- Raising setup provision never invalidates the existing, stronger bounds
+on a concrete execution's small queues. -/
+theorem Capacity.withFloor_bounded {capacity : Capacity} {state : Connection}
+    (bounded : Bounded capacity state) (c : Config) : Bounded (capacity.withFloor c) state :=
+  ⟨bounded.1, bounded.2.1.trans (Nat.le_max_left _ _),
+    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2⟩
 
 /-- The preview records queue transfers, including all closure notifications.
 It borrows input and existing state; it does not consume a provider lease or
@@ -4011,20 +4664,46 @@ input and controls receive credit (RFC 9000 section 4); HTTP does not grant it.
 The previous unconditional step completeness obligation was unsatisfiable for
 a finite output queue when its consumer did not poll. -/
 def reserve (capacity : Capacity) (state : Connection) (plan : Plan) : Bool :=
-  decide ((state.lower.drop plan.lowerTaken |>.map lower).sum +
-      (plan.lowerAdded.map lower).sum +
-      (deferred state - plan.deferredReleased + plan.deferredAdded) ≤ capacity.lower ∧
+  decide (applicationCharge (state.lower.drop plan.lowerTaken) +
+      applicationCharge plan.lowerAdded ≤ capacity.lower ∧
+    mandatoryCharge (state.lower.drop plan.lowerTaken) + mandatoryCharge plan.lowerAdded +
+      (deferred state - plan.deferredReleased + plan.deferredAdded) ≤ capacity.mandatory ∧
     (state.upper.drop plan.upperTaken |>.map upper).sum +
       (plan.upperAdded.map upper).sum ≤ capacity.upper ∧
     outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding)
 
+/-- A plan's reservation is exactly the bound on the state it realizes.
+Readiness of an input is therefore decided by its actual successor alone. -/
+theorem reserve_iff_bounded {capacity : Capacity} {before after : Connection} {plan : Plan}
+    (realizes : plan.Realizes before after) :
+    reserve capacity before plan = true ↔ Bounded capacity after := by
+  rcases realizes with ⟨_, _, lo, up, _, sections, _, pending⟩
+  simp only [reserve, decide_eq_true_eq, Bounded, lo, up, sections, pending, Plan.lowerQueue,
+    Plan.upperQueue, mandatoryCharge_append, applicationCharge_append, List.map_append,
+    List.sum_append, Nat.add_assoc]
+
 theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan : Plan}
     (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
-    Bounded capacity after := by
-  simp only [reserve, decide_eq_true_eq] at reserved
-  rcases realizes with ⟨_, _, lo, up, _, sections, _, pending⟩
-  simpa [Bounded, lo, up, sections, pending, Plan.lowerQueue, Plan.upperQueue,
-    List.map_append, List.sum_append] using reserved
+    Bounded capacity after :=
+  (reserve_iff_bounded realizes).1 reserved
+
+/-- After the world drains its outlet, one in-limit field delivery with its
+possible tunnel notification has room. Existing lower pressure cannot make a
+zero-sized upper outlet vacuously conforming. This isolates the upper side;
+the complete semantic plan must also reserve its actual lower effects. -/
+theorem advertised_delivery_fits {c : Config} {capacity : Capacity} {state : Connection}
+    {maximum : Nat} (floor : Floor c capacity) (bounded : Bounded capacity state)
+    (advertised : (settingsValues c.localSettings).fields = some maximum)
+    (empty : state.upper = []) (id status : Nat) (fields : List FieldLine)
+    (within : fieldSize fields ≤ maximum) :
+    reserve capacity state { upperAdded := [.response id status fields, .tunnel id] } = true := by
+  have room := floor.2
+  simp only [receiveCharge, advertised, Option.getD_some] at room
+  have delivered : 1 + fieldSize fields + 1 ≤ capacity.upper := by omega
+  simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge,
+    List.filter_nil, List.map_nil, List.sum_nil, Nat.add_zero, Nat.sub_zero,
+    empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq]
+  exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2⟩
 
 def feedbackTransfer (state : Connection) (id : Nat) : Plan :=
   { lowerAdded := state.qpack.feedback.map fun item => .decoder id item.1,
@@ -4045,19 +4724,23 @@ theorem feedbackTransfer_fits (capacity : Capacity) (state : Connection) (id : N
     (bounded : Bounded capacity state) :
     reserve capacity state (feedbackTransfer state id) = true := by
   have count (items : List (DecoderInstr × Nat)) :
-      ((items.map fun item => Lower.decoder id item.1).map lower).sum = items.length := by
+      mandatoryCharge (items.map fun item => Lower.decoder id item.1) = items.length ∧
+      applicationCharge (items.map fun item => Lower.decoder id item.1) = 0 := by
     induction items with
-    | nil => rfl
+    | nil => exact ⟨rfl, rfl⟩
     | cons item rest ih =>
-      simp only [List.map_cons, List.sum_cons, List.length_cons, lower]
-      rw [ih]
+      have keep : Mandatory (Lower.decoder id item.1) = true := rfl
+      simp only [mandatoryCharge, applicationCharge, List.map_cons, List.filter_cons, keep,
+        ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.sum_cons,
+        List.length_cons] at ih ⊢
+      simp only [lower]
       omega
-  rcases bounded with ⟨lo, up, sections⟩
+  rcases bounded with ⟨app, man, up, sections⟩
   simp only [reserve, feedbackTransfer, List.drop_zero, List.map_nil, List.sum_nil,
     Nat.add_zero, Nat.sub_zero, decide_eq_true_eq]
-  rw [count]
+  rw [(count _).1, (count _).2]
   unfold deferred at *
-  exact ⟨by omega, up, sections⟩
+  exact ⟨by omega, by omega, up, sections⟩
 
 /-- Only trusted-world submissions receive busy. Peer and provider events
 remain pending, with identical input ownership, until the reservation succeeds.
@@ -4078,15 +4761,15 @@ inductive Refusal where
 def refusal (event : Event) (plan : Option Plan) : Refusal :=
   if world event then if plan.isSome then .busy else .invalid else .pending
 
-example : reserve ⟨0, 0, 0⟩ Examples.tableSized {} = true := by decide
-example : reserve ⟨0, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
-example : reserve ⟨0, 2, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+example : reserve ⟨0, 0, 0, 0⟩ Examples.tableSized {} = true := by decide
+example : reserve ⟨0, 0, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
+example : reserve ⟨0, 2, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
 example : refusal (.encoder 3 (.insertLiteral [120] [121])) (some {}) = .pending := rfl
 example : refusal (.data 0 [1]) (some {}) = .busy := rfl
 example : refusal (.data 0 [1]) none = .invalid := rfl
-example : reserve ⟨0, 1, 0⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0, 0⟩ { Examples.fresh with upper := [.complete 0] }
     { upperTaken := 1, upperAdded := [.complete 4] } = true := by decide
-example : reserve ⟨0, 1, 0⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0, 0⟩ { Examples.fresh with upper := [.complete 0] }
     { upperAdded := [.complete 4] } = false := by decide
 
 def awaitingAck : Connection := { Examples.fresh with
@@ -4119,14 +4802,49 @@ example : (flushFeedback feedbackFull).lower = [.decoder 10 (.sectionAck 4)] ∧
     (flushFeedback feedbackFull).qpack.feedback = [] ∧
     (flushFeedback feedbackFull).qpack.reportedReceived = 2 := by decide
 
-example : reserve ⟨1, 0, 0⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
-example : reserve ⟨1, 0, 0⟩ feedbackFull { deferredAdded := 1 } = false := by decide
+example : reserve ⟨0, 0, 0, 1⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
+example : reserve ⟨0, 0, 0, 1⟩ feedbackFull { deferredAdded := 1 } = false := by decide
 example : refusal (.frame 0 (.headers unread) false false false) (some {}) = .pending := rfl
 
-example : reserve ⟨1, 0, 0⟩
+example : reserve ⟨0, 0, 0, 1⟩
     { Examples.fresh with deferredControl := [.goaway 0] } {} = false := by decide
-example : reserve ⟨2, 0, 0⟩
+example : reserve ⟨0, 0, 0, 2⟩
     { Examples.fresh with deferredControl := [.goaway 0] } {} = true := by decide
+
+/-- World DATA the peer is not yet reading fills the application budget.
+Further DATA is busy, yet the owed Section Acknowledgment still fits: the
+self-inflicted deadlock of a shared budget is gone. -/
+def dataQueued : Connection := { feedbackFull with lower := [.frame 0 (.data [1])] }
+
+example : reserve ⟨3, 0, 0, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+  decide
+example : reserve ⟨3, 0, 0, 1⟩ dataQueued (feedbackTransfer dataQueued 10) = true := by decide
+
+/-- The old shared form: one budget of four covered the queued DATA and the
+owed ACK together, so with three DATA octets queued the ACK had no room. -/
+example : applicationCharge dataQueued.lower + deferred dataQueued = 4 := by decide
+
+/-- Once the mandatory queue has drained, an owed Section Acknowledgment or
+Stream Cancellation always fits under the floor, whatever the application
+budget holds (RFC 9204 sections 2.2.2.1 and 4.4). -/
+theorem drained_feedback_fits {c : Config} {capacity : Capacity} {state : Connection}
+    (floor : Floor c capacity) (bounded : Bounded capacity state)
+    (drained : mandatoryCharge state.lower + deferred state = 0) :
+    reserve capacity state { deferredAdded := 1 } = true := by
+  have floor := floor.1
+  unfold startupCharge at floor
+  rcases bounded with ⟨app, _, up, sections⟩
+  simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero]
+  refine ⟨by simpa [applicationCharge] using app, by simp [mandatoryCharge] at drained ⊢; omega,
+    by simpa using up, by simpa using sections⟩
+
+/-- The example client needs eleven mandatory units and sixteen kilobytes
+plus two upper descriptors for its advertised field delivery. -/
+example : ¬ Floor Examples.config ⟨0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16386, 0, 10⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 0, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16385, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : Floor Examples.config ⟨0, 16386, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
 
 end Output
 
@@ -4142,6 +4860,48 @@ structure Engine (σ : Type) where
   write : σ → Lower → WriteResult
   drive : Config → σ → Opportunity → Option Event
   view : σ → Connection
+
+inductive SetupRefusal where
+  | unencodableSettings
+  deriving DecidableEq, Repr
+
+/-- Wire-domain admission for trusted setup. Authentication and semantic
+configuration evidence still belong to the setup owner. An unencodable local
+SETTINGS frame is refused before startup can enqueue it, rather than waiting
+for a writer failure after the control stream has already opened. -/
+def Engine.initialize {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated) :
+    Except SetupRefusal σ :=
+  if SettingsEncodable config.localSettings then .ok (impl.start config negotiated)
+  else .error .unencodableSettings
+
+theorem Engine.initialize_accepts {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated)
+    (encoded : ∃ wire, Http3Spec.EncodesFrame (.settings config.localSettings) wire) :
+    impl.initialize config negotiated = .ok (impl.start config negotiated) := by
+  have ready := (settings_encodable_iff _).2 encoded
+  simp [Engine.initialize, ready]
+
+theorem Engine.initialize_valid {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated)
+    (valid : ConfigValid config) : impl.initialize config negotiated = .ok (impl.start config negotiated) :=
+  impl.initialize_accepts config negotiated (config_settings_encodable valid)
+
+theorem Engine.initialize_encodable {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated)
+    (state : σ) (started : impl.initialize config negotiated = .ok state) :
+    ∃ wire, Http3Spec.EncodesFrame (.settings config.localSettings) wire := by
+  unfold Engine.initialize at started
+  split at started
+  · exact (settings_encodable_iff _).1 (by assumption)
+  · cases started
+
+example {σ : Type} (impl : Engine σ) : impl.initialize Examples.config Examples.negotiated =
+    .ok (impl.start Examples.config Examples.negotiated) := by
+  have ready : SettingsEncodable Examples.config.localSettings = true := by decide +kernel
+  simp [Engine.initialize, ready]
+
+example {σ : Type} (impl : Engine σ) :
+    impl.initialize { Examples.config with localSettings := [⟨0x21, 0⟩, ⟨6, 2 ^ 62⟩] } Examples.negotiated =
+      .error .unencodableSettings := by
+  have refused : SettingsEncodable [⟨0x21, 0⟩, ⟨6, 2 ^ 62⟩] = false := by decide +kernel
+  simp only [Engine.initialize, refused, Bool.false_eq_true, ite_false]
 
 /-- Commit is reached only after the complete output reservation succeeds.
 Neither a blocked peer event nor a busy world call changes engine state. -/
@@ -4181,6 +4941,15 @@ inductive Engine.Reachable {σ : Type} (impl : Engine σ) (trust : SetupTrust)
       SetupEvidence trust config n → Engine.Reachable impl trust config (impl.start config n)
   | step {st next : σ} (event : Event) : Engine.Reachable impl trust config st →
       impl.step st event = some next → Engine.Reachable impl trust config next
+
+theorem Engine.initialized_reachable {σ : Type} (impl : Engine σ) (trust : SetupTrust)
+    (config : Config) (negotiated : Negotiated) (state : σ)
+    (valid : ConfigValid config) (facts : NegotiatedValid config negotiated)
+    (source : SetupEvidence trust config negotiated)
+    (started : impl.initialize config negotiated = .ok state) : impl.Reachable trust config state := by
+  rw [impl.initialize_valid config negotiated valid] at started
+  cases started
+  exact .start negotiated valid facts source
 
 /-- The implementation's run over a list of inputs. -/
 def Engine.run {σ : Type} (impl : Engine σ) : σ → List Event → Option σ
@@ -4273,20 +5042,26 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
   drive := fun _ _ _ => none
   view := id
 
-example : ((admissionExample ⟨3, 0, 0⟩).step dataExample (.data 0 [1])).map
+example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
+  have shared := dataExample_sender [1] (by decide)
+  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
   simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
-    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
+    Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
+    Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory,
     Output.deferred, outstandingStorage]
 
-example : (admissionExample ⟨2, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
+example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
+  have shared := dataExample_sender [1] (by decide)
+  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
   unfold Engine.step Engine.submit admissionExample
   simp [dataExample, sendData, Examples.fresh, initial, putStream, MaySendContent,
-    SendingResponse, Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve,
-    Output.lower, Output.frame, Output.deferred, outstandingStorage]
+    SendingResponse, Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve,
+    Output.lower, Output.frame, Output.deferred, outstandingStorage, Output.applicationCharge,
+    Output.mandatoryCharge, Output.Mandatory]
 
-example : ((admissionExample ⟨0, 0, 0⟩).run Examples.tableSized
+example : ((admissionExample ⟨0, 0, 0, 0⟩).run Examples.tableSized
     [.encoder 3 (.insertLiteral [120] [121]), .encoder 3 (.insertLiteral [97] [98])]).map
     (fun state => (state.qpack.decoding.size, state.qpack.decoding.insertCount)) = some (34, 2) := by
   decide +kernel
@@ -4313,6 +5088,13 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
     Step config (impl.view st) event after → (impl.prepare st event).isSome = true
   startBounded : ∀ config n, Output.Bounded (impl.capacity (impl.start config n))
     (impl.view (impl.start config n))
+  /-- The capacity holds the startup duties, an owed decoder instruction,
+  and the field delivery size we advertised
+  (`Output.Floor`); `prepareSound` keeps it fixed. `startup_ready` and
+  `Output.drained_feedback_fits` show the consequence: the engine does open
+  its control stream, and owed QPACK feedback always fits once the mandatory
+  queue has drained. -/
+  startFloor : ∀ config n, ConfigValid config → Output.Floor config (impl.capacity (impl.start config n))
   /-- Every writer input either has an allowed encoding, is a no-byte
   transport operation, or is refused because no encoding exists. Field sections
   use the peer's maximum table capacity. Full driver admission separately proves
@@ -4323,6 +5105,15 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
   authorize fabricating an opportunity or treating network silence as credit. -/
   drive : ∀ config st opportunity, ConfigValid config → impl.Reachable trust config st →
     impl.drive config st opportunity = impl.dispatch config st opportunity
+
+theorem Obligations.settings_writer_encodes {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (state : σ) (id : Nat)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config state) :
+    impl.write state (.frame id (.settings config.localSettings)) ≠ .unencodable := by
+  intro refused
+  obtain ⟨wire, encoded⟩ := admitted_settings_encodable valid id (impl.view state).peerSettings.table
+  apply writeAllowed_not_refused ⟨some (id, wire), encoded⟩
+  simpa only [refused] using ob.write config state (.frame id (.settings config.localSettings)) valid reachable
 
 theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (ob : Obligations trust impl) (config : Config) (st : σ) (event : Event) (next : σ)
@@ -4338,6 +5129,31 @@ theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {impl : Engine σ
       subst next
       exact (ob.prepareSound config st event plan valid reachable prepared).1
     · simp [reserved] at taken
+
+theorem Obligations.section_starts_empty {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (state next : σ) (id : Nat) (frame : Frame)
+    (duplicates excess repair : Bool) (sec : Section) (row : Stream)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config state)
+    (taken : impl.step state (.frame id frame duplicates excess repair) = some next)
+    (hasSection : frame.sec = some sec) (found : (impl.view state).streams id = some row) :
+    row.pending = [] :=
+  section_ready_empty (step_frame_ready (ob.stepSound config state _ next valid reachable taken)) hasSection found
+
+/-- A correct implementation cannot consume another field section behind a
+blocked section or retained FIN. The exact same offer remains at the provider;
+prepareComplete does not require accepting it into an unbounded pending list. -/
+theorem Obligations.blocked_section_pending {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (state : σ) (id : Nat) (frame : Frame)
+    (duplicates excess repair : Bool) (sec : Section) (row : Stream)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config state)
+    (hasSection : frame.sec = some sec) (found : (impl.view state).streams id = some row)
+    (blocked : row.pending ≠ []) :
+    impl.step state (.frame id frame duplicates excess repair) = none := by
+  cases taken : impl.step state (.frame id frame duplicates excess repair) with
+  | none => rfl
+  | some next => exact False.elim (blocked
+      (ob.section_starts_empty config state next id frame duplicates excess repair sec row
+        valid reachable taken hasSection found))
 
 theorem Obligations.stepBounded {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (ob : Obligations trust impl) (config : Config) (st : σ) (event : Event) (next : σ)
@@ -4394,6 +5210,252 @@ theorem start_run {σ : Type} {trust : SetupTrust} {impl : Engine σ}
   have hr := run_refines (fun st event next hst hs => ob.stepSound config st event next hc hst hs)
     (Engine.Reachable.start n hc hn source) h
   rwa [ob.start config n hc hn source] at hr
+
+/-- The first startup step from `initial` has exactly one result: the
+control-stream open request. No error alternative or wire choice applies. -/
+theorem startup_successor {c : Config} {n : Negotiated} {after : Connection}
+    (step : Step c (initial c n) .sendOpportunity after) :
+    after = flushFeedback (requestStartup (initial c n)) := by
+  rcases step with ⟨_, _, intermediate, chosen, result, choices, rfl⟩ | ⟨_, _, drain, _⟩
+  · have core : intermediate = flushFeedback (requestStartup (initial c n)) := by
+      cases result with
+      | core next valid => cases valid; rfl
+      | escalate next id error valid live detected kind =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [flushFeedback, requestStartup, requestCritical, nextCritical, initial] at produced
+        subst added
+        simp at member
+      | errorResponse next id r status fields sec clean valid live detected =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [flushFeedback, requestStartup, requestCritical, nextCritical, initial] at produced
+        subst added
+        simp at member
+      | finalInsteadOfContinue next base response id fields sec body valid continued =>
+        cases valid
+        simp [flushFeedback, requestStartup, requestCritical, nextCritical, initial] at continued
+      | otherOversizedStatus next id r status fields sec added valid found produced oversized =>
+        cases valid
+        simp [flushFeedback, requestStartup, requestCritical, nextCritical, initial] at produced
+        subst added
+        simp at oversized
+      | cancelAfterReset id r error input => cases input
+    subst core
+    have same : chosen = flushFeedback (requestStartup (initial c n)) := by
+      rcases choices with same | ⟨old, fresh, produced, lengths, pairs, rfl⟩
+      · exact same
+      · simp [flushFeedback, requestStartup, requestCritical, nextCritical, initial] at produced
+        subst old
+        match fresh, lengths, pairs with
+        | [out], _, pairs =>
+          have choice := pairs _ (List.mem_singleton_self _)
+          cases choice
+          simp [flushFeedback, requestStartup, requestCritical, nextCritical, initial]
+    subst same
+    simp [closeNotifications, flushFeedback, requestStartup, requestCritical, nextCritical, initial]
+  · cases drain
+
+/-- Retiring a stream has exactly one result, with no output effect. -/
+theorem retire_successor {c : Config} {s after : Connection} {id : Nat}
+    (step : Step c s (.retireStream id) after) : after = retireStream s id := by
+  rcases step with ⟨_, _, intermediate, chosen, result, choices, rfl⟩ | ⟨_, _, drain, _⟩
+  · have core : intermediate = retireStream s id := by
+      cases result with
+      | core next valid => cases valid; rfl
+      | escalate next _ error valid live detected kind =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retireStream] at produced
+        subst added
+        simp at member
+      | errorResponse next _ r status fields sec clean valid live detected =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retireStream] at produced
+        subst added
+        simp at member
+      | finalInsteadOfContinue next base response _ fields sec body valid continued =>
+        cases valid
+        simp [retireStream] at continued
+      | otherOversizedStatus next _ r status fields sec added valid found produced oversized =>
+        cases valid
+        simp [retireStream] at produced
+        subst added
+        simp at oversized
+      | cancelAfterReset _ r error input => cases input
+    subst core
+    have same : chosen = retireStream s id := by
+      rcases choices with same | ⟨old, fresh, produced, lengths, _, rfl⟩
+      · exact same
+      · simp [retireStream] at produced
+        subst old
+        have empty : fresh = [] := List.eq_nil_of_length_eq_zero (by simpa using lengths.symm)
+        subst empty
+        simp [retireStream]
+    subst same
+    simp [closeNotifications, retireStream]
+  · cases drain
+
+/-- A retirement the reference service turn chooses is always ready: it has
+no output effect, so no reservation can fail. The driver cannot withhold it. -/
+theorem retire_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {st : σ} {id : Nat}
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (live : (impl.view st).closed = false) (current : (impl.view st).restartPending = none)
+    (ready : Retirable config (impl.view st) id) :
+    impl.ready st (.retireStream id) = true := by
+  have legal : Step config (impl.view st) (.retireStream id) (retireStream (impl.view st) id) :=
+    Or.inl ⟨live, by simp [InputReady, current], _, _, .core _ (.retireStream _ id ready), .inl rfl,
+      by simp [closeNotifications, retireStream]⟩
+  have previewed := ob.prepareComplete config _ _ _ valid reachable legal
+  unfold Engine.ready
+  cases prepared : impl.prepare st (.retireStream id) with
+  | none => simp [prepared] at previewed
+  | some plan =>
+    obtain ⟨step, realizes, _⟩ := ob.prepareSound config _ _ plan valid reachable prepared
+    apply (Output.reserve_iff_bounded realizes).2
+    rw [retire_successor step]
+    exact ob.reachableBounded config st valid reachable
+
+/-- The actual driver retires whatever the reference service turn retires. -/
+theorem drive_retires {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {st : σ} {id : Nat}
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (chosen : dispatch config (impl.view st) .service = some (.retireStream id)) :
+    impl.drive config st .service = some (.retireStream id) := by
+  have legal := dispatch_step config (impl.view st) .service _ chosen
+  obtain ⟨_, step⟩ := legal
+  rcases step with ⟨live, inputReady, _, _, result, _, _⟩ | ⟨_, _, drain, _⟩
+  · have current : (impl.view st).restartPending = none := by
+      cases restart : (impl.view st).restartPending with
+      | none => rfl
+      | some _ => simp [InputReady, restart] at inputReady
+    have retirable : Retirable config (impl.view st) id := by
+      cases result with
+      | core next core => cases core; assumption
+      | escalate next _ _ core => cases core; assumption
+      | errorResponse next _ _ _ _ _ _ core => cases core; assumption
+      | finalInsteadOfContinue next _ _ _ _ _ _ core => cases core; assumption
+      | otherOversizedStatus next _ _ _ _ _ _ core => cases core; assumption
+      | cancelAfterReset _ _ _ input => cases input
+    rw [ob.drive config st .service valid reachable]
+    simp [Engine.dispatch, chosen, retire_ready ob valid reachable live current retirable]
+  · cases drain
+
+theorem retirePush_successor {c : Config} {s after : Connection} {push : Nat}
+    (step : Step c s (.retirePush push) after) : after = retirePush s push := by
+  rcases step with ⟨_, _, intermediate, chosen, result, choices, rfl⟩ | ⟨_, _, drain, _⟩
+  · have core : intermediate = retirePush s push := by
+      cases result with
+      | core next valid => cases valid; rfl
+      | escalate next _ error valid live detected kind =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retirePush] at produced
+        subst added
+        simp at member
+      | errorResponse next _ r status fields sec clean valid live detected =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retirePush] at produced
+        subst added
+        simp at member
+      | finalInsteadOfContinue next base response _ fields sec body valid continued =>
+        cases valid
+        simp [retirePush] at continued
+      | otherOversizedStatus next _ r status fields sec added valid found produced oversized =>
+        cases valid
+        simp [retirePush] at produced
+        subst added
+        simp at oversized
+      | cancelAfterReset _ r error input => cases input
+    subst core
+    have same : chosen = retirePush s push := by
+      rcases choices with same | ⟨old, fresh, produced, lengths, _, rfl⟩
+      · exact same
+      · simp [retirePush] at produced
+        subst old
+        have empty : fresh = [] := List.eq_nil_of_length_eq_zero (by simpa using lengths.symm)
+        subst empty
+        simp [retirePush]
+    subst same
+    simp [closeNotifications, retirePush]
+  · cases drain
+
+theorem retirePush_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {st : σ} {push : Nat}
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (live : (impl.view st).closed = false) (current : (impl.view st).restartPending = none)
+    (ready : PushRetirable config (impl.view st) push) :
+    impl.ready st (.retirePush push) = true := by
+  have legal : Step config (impl.view st) (.retirePush push) (retirePush (impl.view st) push) :=
+    Or.inl ⟨live, by simp [InputReady, current], _, _, .core _ (.retirePush _ push ready), .inl rfl,
+      by simp [closeNotifications, retirePush]⟩
+  have previewed := ob.prepareComplete config _ _ _ valid reachable legal
+  unfold Engine.ready
+  cases prepared : impl.prepare st (.retirePush push) with
+  | none => simp [prepared] at previewed
+  | some plan =>
+    obtain ⟨step, realizes, _⟩ := ob.prepareSound config _ _ plan valid reachable prepared
+    apply (Output.reserve_iff_bounded realizes).2
+    rw [retirePush_successor step]
+    exact ob.reachableBounded config st valid reachable
+
+/-- An engine meeting the obligations does open its control stream: from
+its start, the startup turn is ready. With capacity ⟨0, 0, 0, 0⟩ this was
+false while every old obligation held (RFC 9114 sections 6.2.1 and 7.2.4.2). -/
+theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {n : Negotiated}
+    (hc : ConfigValid config) (hn : NegotiatedValid config n) (source : SetupEvidence trust config n) :
+    impl.ready (impl.start config n) .sendOpportunity = true := by
+  have reach : impl.Reachable trust config (impl.start config n) := .start n hc hn source
+  have startView := ob.start config n hc hn source
+  have legal : Step config (impl.view (impl.start config n)) .sendOpportunity
+      (flushFeedback (requestStartup (initial config n))) := by
+    rw [startView]
+    refine Or.inl ⟨rfl, by simp [InputReady, initial], _, _, .core _ (.startup _), Or.inl rfl, ?_⟩
+    simp [closeNotifications, flushFeedback, requestStartup, requestCritical, nextCritical, initial]
+  have previewed := ob.prepareComplete config _ _ _ hc reach legal
+  unfold Engine.ready
+  cases prepared : impl.prepare (impl.start config n) .sendOpportunity with
+  | none => simp [prepared] at previewed
+  | some plan =>
+    obtain ⟨step, realizes, _⟩ := ob.prepareSound config _ _ plan hc reach prepared
+    rw [startView] at step realizes
+    rw [startView]
+    apply (Output.reserve_iff_bounded realizes).2
+    rw [startup_successor step]
+    have floor := (ob.startFloor config n hc).1
+    unfold Output.startupCharge at floor
+    have bounded := ob.startBounded config n
+    rw [startView] at bounded
+    rcases bounded with ⟨app, _, up, sections⟩
+    refine ⟨?_, ?_, ?_, ?_⟩ <;>
+      simp_all [Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, Output.lower,
+        Output.deferred, flushFeedback, requestStartup, requestCritical, nextCritical, initial,
+        criticalRequest, Critical.ticket, Lower.epochBarrier]
+    omega
+
+#print axioms startup_successor
+#print axioms startup_ready
+#print axioms retire_successor
+#print axioms retire_ready
+#print axioms drive_retires
+#print axioms retireCandidate_decreases
+#print axioms retirePushCandidate_decreases
+#print axioms retirePush_successor
+#print axioms retirePush_ready
+#print axioms Output.reserve_iff_bounded
+#print axioms Output.drained_feedback_fits
+#print axioms Output.advertised_delivery_fits
+#print axioms Output.Capacity.withFloor_bounded
+#print axioms admitted_headers_encodable
+#print axioms admitted_promise_encodable
+#print axioms settings_encodable_iff
+#print axioms admitted_settings_encodable
+#print axioms Engine.initialized_reachable
+#print axioms Obligations.settings_writer_encodes
 
 end Interface
 
