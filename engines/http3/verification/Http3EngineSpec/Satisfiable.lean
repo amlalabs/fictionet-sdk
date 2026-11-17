@@ -881,9 +881,18 @@ theorem receiveFrame_t1 :
   have c6 : ¬ BlockedLimitExceeded (settingsValues serverConfig.localSettings).blocked
       (Blocked (putStream t1 0 { requestStream with pending :=
         requestStream.pending ++ [.frame (.headers blockedSection)] })) := t2_within_blocked
+  have sizeReady : ¬ ∃ sec maximum, (Frame.headers blockedSection).sec = some sec ∧
+      (settingsValues serverConfig.localSettings).fields = some maximum ∧ maximum < sec.minimumSize := by
+    rintro ⟨sec, maximum, same, advertised, tooLarge⟩
+    cases same
+    have limit : maximum = 16384 := by simpa [serverConfig, settingsValues] using advertised.symm
+    subst maximum
+    have bounded : blockedSection.minimumSize ≤ 16384 := by decide +kernel
+    omega
   unfold receiveFrame
   simp only [stream0]
-  rw [ite_eq_right c1, ite_eq_right c2, ite_eq_right c3, ite_eq_right c4, ite_eq_left c5]
+  rw [ite_eq_right c1, ite_eq_right c2, ite_eq_right c3, ite_eq_right c4, ite_eq_right sizeReady,
+    ite_eq_left c5]
   rw [ite_eq_right c6]
   rfl
 

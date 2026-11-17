@@ -479,6 +479,18 @@ structure Section where
   lines : List Rep
   deriving DecidableEq, Repr
 
+/-- RFC 9114 sections 4.2.2 and 10.5.1: every representation contributes
+one field's overhead, and literal octets are already a lower bound on that
+field's uncompressed size. Dynamic names and indexed values can only add to
+it. This lower bound is available before a blocked section can be decoded. -/
+def representationMinimum : Rep → Nat
+  | .indexed _ => 32
+  | .literalRef _ _ value => value.length + 32
+  | .literal _ «name» value => «name».length + value.length + 32
+
+def Section.minimumSize (sec : Section) : Nat :=
+  (sec.lines.map representationMinimum).sum
+
 /-- RFC 9204 sections 2.1 and 2.2: independent live encoder and decoder state. -/
 structure QpackState where
   encoding : Table := {}
@@ -1316,7 +1328,10 @@ def messageHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | _ => connectionError s .frameUnexpected
 
 /-- RFC 9114 sections 4.6 and 7.2.5: exact duplicate promises are accepted;
-a new promise authenticates a previously arrived push stream. -/
+a new promise authenticates a previously arrived push stream. Sections 4.2.2
+and 10.5.1 require checking the advertised size before retaining raw fields.
+The old unusable-promise path retained an oversized field list after cancelling
+the push, outside the field-section bound. -/
 def promiseFields (c : Config) (s : Connection) (parent push : Nat)
     (raw : List FieldLine) (repair : Bool) : Connection := by
   classical
@@ -1325,6 +1340,8 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
   exact if c.role = .client ∧ DiscardedPush s push then s
   else if ∃ old, previous.fields = some old ∧
     old.map (fun f => (f.«name», f.value)) ≠ raw.map (fun f => (f.«name», f.value)) then connectionError s .general
+  else if ∃ maximum, (settingsValues c.localSettings).fields = some maximum ∧ maximum < fieldSize raw then
+    cancelStream c s parent .message
   else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
     let usable := decide (PushRequest c fs ∧
@@ -1502,7 +1519,12 @@ Only HEADERS and PUSH_PROMISE are retained. DATA reaches this point only when
 with the provider, which withholds credit (RFC 9000 section 4). An unknown
 frame is counted at once and never retained (sections 7.2.8 and 10.5): the
 old form appended DATA and unknown payloads of any size to `Stream.pending`,
-outside every charge, and unknown bytes held there escaped `Excessive`. -/
+outside every charge, and unknown bytes held there escaped `Excessive`.
+
+Before retaining a field section, test the literal and per-field overhead
+lower bound against the advertised maximum (sections 4.2.2 and 10.5.1).
+The former blocked path could retain arbitrarily many representations without
+waiting for QPACK decoding to discover that the section was already too big. -/
 def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
     (rejectDuplicates rejectExcess repair : Bool) : Connection := by
   classical
@@ -1516,6 +1538,9 @@ def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
     else if ∃ sec, f.sec = some sec ∧
       ¬ PrefixValid (settingsValues c.localSettings).table s.qpack.decoding.insertCount sec then
       connectionError s .decompression
+    else if ∃ sec maximum, f.sec = some sec ∧
+      (settingsValues c.localSettings).fields = some maximum ∧ maximum < sec.minimumSize then
+      oversizedHeaders c s id r
     else if f.unknownType = false ∧ (r.pending ≠ [] ∨ ¬ PushReady s r ∨
       ∃ sec, f.sec = some sec ∧ s.qpack.decoding.insertCount < sec.required) ∧
       (r.kind = .request ∨ ∃ push, r.kind = .push push) then
