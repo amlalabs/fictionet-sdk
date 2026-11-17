@@ -1,7 +1,7 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    ReadFunction, ReadRange, encode_adu, encode_exception, encode_read, frame, read_request,
-    read_response,
+    ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception, encode_read, frame,
+    read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -91,7 +91,28 @@ fn response_cost(name: &str, function: ReadFunction, range: ReadRange, bytes: &[
     });
 }
 
+fn single_write_cost(name: &str, function: SingleWriteFunction, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_single_write(black_box(function), black_box(bytes))
+    });
+}
+
 fn main() {
+    single_write_cost(
+        "write coil on",
+        SingleWriteFunction::Coil,
+        &[0x12, 0x34, 0xFF, 0],
+    );
+    single_write_cost(
+        "refuse coil value",
+        SingleWriteFunction::Coil,
+        &[0x12, 0x34, 0, 1],
+    );
+    single_write_cost(
+        "write register",
+        SingleWriteFunction::Register,
+        &[0x12, 0x34, 0x56, 0x78],
+    );
     let one = ReadRange {
         start: 0,
         quantity: 1,
