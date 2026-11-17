@@ -1,4 +1,5 @@
 import MptcpEngineSpec
+import MptcpProtoSpec.Encode
 
 /-!
 # A witness for the MPTCP interface operations
@@ -9,9 +10,8 @@ structure with the spec's own engine, given a codec that meets
 `RandomSourceHardToGuess`. This file supplies both, so the witness carries no
 hypothesis:
 
-* the codec reads with the protocol spec's `decode` and writes, for each value
-  that has an encoding meeting every sender rule (`Encodes`), one such encoding
-  (`encChoice`);
+* the codec reads with the protocol spec's `decode` and constructs the canonical
+  bytes for every value with an encoding meeting every sender rule (`encChoice`);
 * the entropy service for `d` key draws has one equally likely seed for each
   choice of `d` keys and `d` nonces (`Seed d`), and draw `n` reads the seed's
   `n`-th key and nonce (`source`). RFC 8684 §3.1: "The key MUST be hard to
@@ -59,23 +59,10 @@ theorem card_uint32 : Fintype.card UInt32 = 2 ^ 32 := by
 
 /-! ## The codec -/
 
-/-- The encoder: for a value with an encoding that meets every sender rule
-(`Encodes`), one such encoding; for any other value, nothing. -/
-noncomputable def encChoice : Encoder := fun ctx m =>
-  open Classical in
-  if h : ∃ b, Encodes ctx m b then some (Classical.choose h) else none
+/-- Canonical RFC wire construction, with no choice of an existential witness. -/
+def encChoice : Encoder := MptcpSpec.encode
 
-theorem codec : CodecObligations decode encChoice where
-  decoder _ _ := rfl
-  encodeSound ctx m b h := by
-    unfold encChoice at h
-    split at h
-    · next hb =>
-      cases h
-      exact Classical.choose_spec hb
-    · cases h
-  encodeComplete ctx m h := by
-    simp [encChoice, h]
+theorem codec : CodecObligations decode encChoice := MptcpSpec.codecObligations
 
 /-- The actual protocol primitives, rather than uninterpreted crypto calls. -/
 def crypto : MptcpSpec.Interface.Crypto :=
@@ -284,6 +271,13 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms receiveSyn_draw_bound
 #print axioms MptcpSpec.removeAddr_encodes
 #print axioms Parts.remove_too_long
+#print axioms removeAddr_fits
+#print axioms Step.live
+#print axioms retire_noncesHeld
+#print axioms receiveJoinSyn_liveCount
+#print axioms retire_reset_fresh
+#print axioms drain_then_tick
+#print axioms Impl.deliver_accounted
 #print axioms Parts.advertise_invalid_address
 #print axioms tcpStepWith_ordinary
 #print axioms Obligations.drain_step
@@ -390,10 +384,24 @@ example (random : RandomSource) (state : State) (path : Nat) :
   have length := admitted.1
   simp [IpAddr.Valid] at length
 
--- The wire limit itself is usable: all 37 identifiers survive encoding.
+-- The codec's own limit is usable: all 37 identifiers survive encoding. Such
+-- an option fills the 40 option octets, so it leaves no room for TCP's
+-- timestamps.
 example : Encodes ⟨false, true, false⟩ (.removeAddr (List.replicate 37 0))
     ([30, 40, 0x40] ++ List.replicate 37 0) :=
   removeAddr_encodes _ _ (by decide) (by decide)
+
+-- RFC 8684 Appendix A: the engine admits 27 identifiers, which fit the 30
+-- octets beside TCP's timestamps, and refuses 28.
+example : ∃ other : Bytes, 10 ≤ other.length ∧
+    EncodesOptions ⟨false, true, false⟩ [.removeAddr (List.replicate 27 0)]
+      [[30, 30, 0x40] ++ List.replicate 27 0] other :=
+  removeAddr_fits _ _ (by decide) (by decide)
+
+example (random : RandomSource) (state : State) (path : Nat) :
+    ¬ Allowed random state (.remove path (List.replicate 28 0)) := by
+  intro admitted
+  exact absurd admitted.2.1 (by decide)
 
 -- The same service accepts an available protected draw and really starts
 -- an MPTCP open; exhaustion is not implemented by refusing all opens.
