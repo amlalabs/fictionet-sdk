@@ -37,6 +37,7 @@ values are drawn by the engines.
 | RFC 9000 8.1.4 | An address validation token MUST be difficult to guess (128 random bits suffice) | `tokenNonce`, `TokenNonceLength` | `QuicServerObligations` |
 | RFC 9000 8.2.1 | Unpredictable data in every PATH_CHALLENGE frame | `pathChallengeData` | `QuicEndpointObligations.pathChallengeData` |
 | RFC 9000 10.3 (SHOULD, picked) | Stateless reset filler indistinguishable from random | `resetFiller` | `QuicEndpointObligations.resetFiller` |
+| RFC 9000 10.3 | A reset ends in the 16-byte token supplied for its connection ID | `QuicEndpointImplementation.suppliedResetToken` | `QuicEndpointObligations.statelessReset_spec` |
 | RFC 9000 10.3.2 | The stateless reset token MUST be difficult to guess | `ResetTokenSource`, `resetToken`, `prf`, `resetToken_length` | `QuicEndpointObligations.resetToken`, `QuicEndpointObligations.reset_key`, `QuicEndpointObligations.reset_key_fixed` |
 | RFC 9000 10.3.2 | A connection ID from a connection reset by revealing its token MUST NOT be reused for new connections at nodes sharing the static key | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.statelessReset_spec`, `QuicEndpointObligations.revealed_grows`, `QuicEndpointObligations.avoid_revealed` |
 | RFC 9000 10.3.2 | Never reuse a connection ID with the same static key for another connection, including after closure | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.avoid_others` |
@@ -2210,6 +2211,9 @@ structure QuicEndpointImplementation (E : Engine) where
   pathChallengeData : E.State → E.Key → Option (Bytes × E.State)
   resetTokens : ResetTokenSource
   resetToken : E.State → E.Key → Bytes → Option (Bytes × E.State)
+  /-- Tokens supplied for this connection ID that remain available for a
+  reset. This is an abstraction of state, not a required stored collection. -/
+  suppliedResetToken : E.State → Bytes → Bytes → Prop
   /-- RFC 9000 10.3: the token of a stateless reset the engine sends for a
   packet to connection ID `cid`; `none` when it sends none. -/
   statelessReset : E.State → Bytes → Option (Bytes × E.State)
@@ -2262,12 +2266,17 @@ structure QuicEndpointObligations (G : Generator) (E : Engine) (i : QuicEndpoint
   resetToken : ∀ cid, RealizesRow E (fun e k => i.resetToken e k cid)
     (fun seed e _ => EntropySpec.resetToken G i.resetTokens
       (keyAt G seed ((E.window e (.secret .resetKey)).getD 0)) cid)
-  /-- RFC 9000 10.3 and 10.3.2: sending a stateless reset is a transition
-  that records the connection ID as revealed; with a static key the token is
-  the keyed token of the connection ID. -/
+  /-- RFC 9000 10.3 and 10.3.2: a reset carries the same 16-byte token
+  supplied for its connection ID. Random tokens must come from an earlier
+  successful token call on this execution; keyed tokens are derived from
+  the static key. Sending records the connection ID as revealed. -/
   statelessReset_spec : ∀ seed e cid t e', E.Reachable seed e →
     i.statelessReset e cid = some (t, e') →
-      E.Next e e' ∧ cid ∈ i.revealed e' ∧
+      E.Next e e' ∧ cid ∈ i.revealed e' ∧ t.length = 16 ∧
+        (i.resetTokens = .random → i.suppliedResetToken e cid t ∧
+          ∃ before after k, E.Reachable seed before ∧
+            i.resetToken before k cid = some (t, after) ∧
+            Relation.ReflTransGen E.Next after e) ∧
         (i.resetTokens = .keyed → ∃ q, E.window e (.secret .resetKey) = some q ∧
           t = (prf G (keyAt G seed q) cid).bytes.take 16)
   /-- The record of revealed connection IDs is never cleared. -/
