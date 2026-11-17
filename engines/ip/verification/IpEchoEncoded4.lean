@@ -115,4 +115,3 @@ theorem Obligations.echo4_wire_contract_after_receive {State : Type} {engine : E
 #print axioms Obligations.echo4_wire_contract_after_receive
 
 end IpSpec.Interface
-
