@@ -1291,6 +1291,412 @@ theorem codec_works (h : Obligations impl host) :
 
 end Readers
 
+/-! ## Responses without records
+
+SERVFAIL and NOTIMP answers carry the header and the question and nothing
+else (RFC 1035 section 4.1.1). -/
+
+theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val = 0)
+    (hr : hd.rcode.val ≤ Dns.Rcode.refused) : Dns.SenderRules ⟨hd, qs, [], [], []⟩ := by
+  refine ⟨hz, Or.inl (by simpa [Dns.Message.rcode, Dns.Message.opt?] using hr), ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩ <;> simp [Dns.Message.records, Dns.Message.additionalRRs, Dns.Message.opt?]
+
+theorem bare_responseTo {q : Message} (hq : q.opt? = none) (hd : Header) (qs : List Question)
+    (hqr : hd.qr = true) (hid : hd.id = q.header.id) (hop : hd.opcode = q.header.opcode)
+    (hrd : hd.rd = q.header.rd) (hz : hd.z.val = 0) (hr : hd.rcode.val ≤ Dns.Rcode.refused) :
+    Dns.ResponseTo q ⟨hd, qs, [], [], []⟩ := by
+  refine ⟨hqr, hid, hop, hrd, fun _ => rfl, ?_, ?_, bare_sender hd qs hz hr⟩
+  · intro o ho
+    rw [hq] at ho
+    cases ho
+  · refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp [Dns.Message.records, Dns.Message.additionalRRs]
+
+theorem bare_packetized (hd : Header) (qs : List Question) :
+    Packetized [] ⟨hd, qs, [], [], []⟩ ⟨hd, qs, [], [], []⟩ := by
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [Dns.Message.additionalRRs, Dns.AdditionalAddresses]
+
+/-- What the encoder sends for a response without records keeps its RCODE:
+`Dns.Truncates` changes no header field but TC and adds no OPT. -/
+theorem bare_truncates_rcode {hd : Header} {qs : List Question} {sent : Message}
+    (h : Dns.Truncates ⟨hd, qs, [], [], []⟩ sent) : sent.rcode = hd.rcode.val := by
+  obtain ⟨hh, _, _, _, had⟩ := h
+  have hnil : sent.additional = [] := List.sublist_nil.mp had
+  simp only [Dns.Message.rcode, Dns.Message.opt?, hnil, List.findSome?_nil]
+  rw [hh]
+
+/-- The SERVFAIL the engine builds for a query. -/
+def servFailFor (q : Message) : Message := responseMessage modelConfig q ⟨false, 2, [], []⟩
+
+theorem wwwServFail_eq : servFailFor wwwQuery =
+    ⟨⟨1234, true, 0, false, false, false, false, 0, 2⟩, [wwwQuestion], [], [], []⟩ := by
+  decide
+
+/-- Its 24 octets: QR, RCODE 2 and the question. -/
+def wwwServFailBytes : Bytes :=
+  [4, 210, 128, 2, 0, 1, 0, 0, 0, 0, 0, 0,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1]
+
+theorem wwwServFail_encodes : Dns.Encodes (servFailFor wwwQuery) wwwServFailBytes := by
+  rw [wwwServFail_eq]
+  exact ⟨⟨_, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
+    bare_sender _ _ (by decide) (by decide)⟩
+
+theorem wwwServFail_responseTo : Dns.ResponseTo wwwQuery (servFailFor wwwQuery) := by
+  rw [wwwServFail_eq]
+  exact bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide)
+
+/-- Whatever a host that meets the obligations writes for a query's
+response without records is an encoded response to that query, within the
+budget, that keeps the RCODE. -/
+theorem bare_write_sound {σ : Type} {impl : Engine σ} {host : Host} (h : Obligations impl host)
+    {r : Route} {q : Message} {hd : Header} {qs : List Question} {budget : Nat} {out : Bytes}
+    (hw : host.write (.respond r (.query q) ⟨hd, qs, [], [], []⟩ budget []) = some out) :
+    ∃ rb sent, Dns.ResponseTo q sent ∧ Dns.Encodes sent rb ∧ rb.length ≤ budget ∧
+      sent.rcode = hd.rcode.val ∧
+      (match r with | .udp _ _ => out = rb | .tcp _ => out = Dns.tcpFrame rb) := by
+  have hs := h.writeSound _ _ hw
+  have core : ∀ rb, ResponseWire (.query q) ⟨hd, qs, [], [], []⟩ budget [] rb →
+      ∃ sent, Dns.ResponseTo q sent ∧ Dns.Encodes sent rb ∧ rb.length ≤ budget ∧
+        sent.rcode = hd.rcode.val := by
+    intro rb ⟨full, fb, sent, hp, ht⟩
+    refine ⟨sent, ht.2.2.2.1, ht.2.2.2.2.1, ht.2.2.2.2.2.1, ?_⟩
+    have hfull : full = ⟨hd, qs, [], [], []⟩ := by
+      obtain ⟨hh, hq, _, hans, _, haut, hopt, hadd, _⟩ := hp
+      rcases full with ⟨fh, fq, fan, fau, fad⟩
+      simp only at hh hq hans haut hadd hopt
+      subst hh hq
+      have h1 : fan = [] := by
+        cases fan with
+        | nil => rfl
+        | cons x _ => obtain ⟨_, hx, _⟩ := hans x (List.mem_cons_self ..); cases hx
+      have h2 : fau = [] := by
+        cases fau with
+        | nil => rfl
+        | cons x _ => obtain ⟨_, hx, _⟩ := haut x (List.mem_cons_self ..); cases hx
+      subst h1 h2
+      have h3 : fad = [] := by
+        cases fad with
+        | nil => rfl
+        | cons x rest =>
+          cases x with
+          | opt o => simp [Dns.Message.opt?] at hopt
+          | rr x =>
+            obtain ⟨_, hx, _⟩ := hadd x (by simp [Dns.Message.additionalRRs])
+            cases hx
+      rw [h3]
+    subst hfull
+    exact bare_truncates_rcode ht.2.2.2.2.2.2.2.2.1
+  cases r with
+  | udp l r =>
+    obtain ⟨sent, h1, h2, h3, h4⟩ := core out hs
+    exact ⟨out, sent, h1, h2, h3, h4, rfl⟩
+  | tcp c =>
+    obtain ⟨rb, hrb, rfl⟩ := hs
+    obtain ⟨sent, h1, h2, h3, h4⟩ := core rb hrb
+    exact ⟨rb, sent, h1, h2, h3, h4, rfl⟩
+
+/-! ## A held question expires with SERVFAIL
+
+RFC 1035 section 7.2 bounds the work a request may take; RFC 1034
+section 5.3.1 and the engine's `Config.serverHold` give an application-held
+question a finite life. `advance` expires it with SERVFAIL on the same
+transport (`expireAsked`). -/
+
+def expiredOut : Output := serverOutput modelConfig serverRoute wwwQuery ⟨false, 2, [], []⟩ []
+
+theorem expiredOut_eq : expiredOut = .respond serverRoute (.query wwwQuery) (servFailFor wwwQuery) 512 [] :=
+  rfl
+
+def expiryInputs : List Input :=
+  [.message serverRoute wwwQuery wwwQueryBytes.length, .tick 5000, .drain]
+
+def heldNoZone : State := { asked := [⟨0, serverRoute, wwwQuery, [], 5000⟩], nextHandle := 1 }
+
+section Expiry
+
+variable {σ : Type} {impl : Engine σ} {host : Host}
+
+/-- Every engine that meets the obligations holds the query and, when the
+tick reaches its hold deadline before any answer, sends SERVFAIL on the
+route it came from: the expiry runs before the scheduling pass. -/
+theorem expiryRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) expiryInputs).1 = [none, none, some expiredOut] := by
+  have hc := modelConfig_admitted
+  have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc
+    (i := .message serverRoute wwwQuery wwwQueryBytes.length)
+    (show UdpBelow modelConfig listener peer from
+      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    (fun _ _ ht => question_inv rfl (by decide) (by decide) (by decide) (by decide) rfl
+      (fun x hx => serverRoute_udp hl hx) ht)
+  have hT1' : T1 = heldNoZone := by rw [hT1]; decide
+  subst hT1'
+  have hadv : advance modelConfig heldNoZone 5000 =
+      { now := 5000, nextHandle := 1, output := [expiredOut] } := by decide
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .tick 5000) trivial
+      (P := fun t => t = { now := 5000, nextHandle := 1, output := [expiredOut] }) (by
+    intro o t ht
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
+    rw [hadv] at hs
+    have hmid := service_nil_inv hs
+    subst hmid
+    rw [answerAll_nil_inv rfl ha]
+    exact ⟨ho, by decide⟩)
+  subst hT2
+  obtain ⟨o3, T3, _, _⟩ := a2.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv rfl ht)
+  simp only [expiryInputs, run_cons, run_nil, o1, o2, o3]
+
+/-- The host writes the expiry's SERVFAIL, and every write is an encoded
+response to the query within 512 octets with RCODE 2. -/
+theorem expiry_write (h : Obligations impl host) :
+    (host.write expiredOut).isSome ∧
+    ∀ out, host.write expiredOut = some out →
+      ∃ sent, Dns.ResponseTo wwwQuery sent ∧ Dns.Encodes sent out ∧ out.length ≤ 512 ∧
+        sent.rcode = Dns.Rcode.servFail := by
+  have hw : Writes expiredOut wwwServFailBytes := by
+    rw [expiredOut_eq, wwwServFail_eq]
+    exact responseWire_whole (bare_packetized _ _) (wwwServFail_eq ▸ wwwServFail_responseTo) rfl
+      (wwwServFail_eq ▸ wwwServFail_encodes) (by decide)
+  refine ⟨h.writeComplete _ ⟨_, hw⟩, ?_⟩
+  intro out hout
+  rw [expiredOut_eq, wwwServFail_eq] at hout
+  obtain ⟨rb, sent, h1, h2, h3, h4, h5⟩ := bare_write_sound h hout
+  change out = rb at h5
+  subst h5
+  exact ⟨sent, h1, h2, h3, h4⟩
+
+end Expiry
+
+/-! ## The capacity refusal goes out as one TCP frame
+
+RFC 1035 section 4.2.2 and RFC 7766 section 8: a TCP response is one frame,
+the two-octet length and the message. -/
+
+theorem secondServFail_eq : servFailFor secondQuery =
+    ⟨⟨1235, true, 0, false, false, false, false, 0, 2⟩, [wwwQuestion], [], [], []⟩ := by
+  decide
+
+def secondServFailBytes : Bytes :=
+  [4, 211, 128, 2, 0, 1, 0, 0, 0, 0, 0, 0,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1]
+
+theorem busyOut_eq : busyOut = .respond (.tcp 1) (.query secondQuery) (servFailFor secondQuery) 65535 [] :=
+  rfl
+
+theorem busyOut_writes : Writes busyOut (Dns.tcpFrame secondServFailBytes) := by
+  rw [busyOut_eq, secondServFail_eq]
+  refine ⟨secondServFailBytes, responseWire_whole (bare_packetized _ _)
+    (bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide)) rfl
+    ⟨⟨_, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
+      bare_sender _ _ (by decide) (by decide)⟩ (by decide), rfl⟩
+
+section BusyWrite
+
+variable {σ : Type} {impl : Engine σ} {host : Host}
+
+/-- Every host that meets the obligations writes the refusal, as one TCP
+frame holding an encoded SERVFAIL response to the second query. -/
+theorem busy_write (h : Obligations impl host) :
+    (host.write busyOut).isSome ∧
+    ∀ out, host.write busyOut = some out →
+      ∃ rb sent, out = Dns.tcpFrame rb ∧ Dns.ResponseTo secondQuery sent ∧ Dns.Encodes sent rb ∧
+        sent.rcode = Dns.Rcode.servFail := by
+  refine ⟨h.writeComplete _ ⟨_, busyOut_writes⟩, ?_⟩
+  intro out hout
+  rw [busyOut_eq, secondServFail_eq] at hout
+  obtain ⟨rb, sent, h1, h2, _, h4, h5⟩ := bare_write_sound h hout
+  exact ⟨rb, sent, h5, h1, h2, h4⟩
+
+end BusyWrite
+
+/-! ## An unsupported operation gets NOTIMP
+
+RFC 1035 section 4.1.1: a server that "does not support the requested kind
+of query" answers RCODE 4. The engine answers only standard queries
+(`immediateError`). -/
+
+/-- A server status request (OPCODE 2) for `www.ex` A IN, ID 1236. -/
+def statusQuery : Message :=
+  ⟨⟨1236, false, 2, false, false, false, false, 0, 0⟩, [wwwQuestion], [], [], []⟩
+
+def statusQueryBytes : Bytes :=
+  [4, 212, 16, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1]
+
+theorem statusQueryBytes_decode :
+    Dns.decodeWith receiverProfile statusQueryBytes = .ok statusQuery :=
+  decodes_to (by decide +kernel)
+
+def notImpMessage : Message := responseMessage modelConfig statusQuery ⟨false, 4, [], []⟩
+
+theorem notImpMessage_eq : notImpMessage =
+    ⟨⟨1236, true, 2, false, false, false, false, 0, 4⟩, [wwwQuestion], [], [], []⟩ := by
+  decide
+
+def notImpOut : Output := serverOutput modelConfig serverRoute statusQuery ⟨false, 4, [], []⟩ []
+
+theorem notImpOut_eq : notImpOut = .respond serverRoute (.query statusQuery) notImpMessage 512 [] :=
+  rfl
+
+def notImpBytes : Bytes :=
+  [4, 212, 144, 4, 0, 1, 0, 0, 0, 0, 0, 0,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1]
+
+/-- The protocol's NOTIMP rule holds of the engine's answer. -/
+theorem notImpMessage_rule : Dns.NotImpResponse statusQuery notImpMessage := by
+  rw [notImpMessage_eq]
+  refine ⟨bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide), ?_, ?_⟩
+  · rintro ⟨o, ho, _⟩
+    cases ho
+  · intro _
+    rfl
+
+/-- A server query that `immediateError` rejects is answered at once with
+that error, on its reply route. -/
+theorem error_inv {cfg : Config} {s : State} {r reply : Route} {q : Message} {size : Nat}
+    {code : Nat} (hqr : q.header.qr = false) (hl : listening cfg s r = true)
+    (hi : immediateError q = some code) (hsz : serverSizeOk cfg r q size = true)
+    (hc : connected s r = true) (hreply : ∀ x, ServerRoute cfg r x → x = reply)
+    {o : Option Output} {t : State} (h : Transition cfg s (.message r q size) o t) :
+    o = none ∧ t = enqueue (touch s r) (serverOutput cfg reply q ⟨false, code, [], []⟩ []) := by
+  cases h with
+  | staleMessage =>
+    rename_i hn
+    rw [hc] at hn
+    cases hn
+  | receive =>
+    rename_i _ hR
+    refine ⟨rfl, ?_⟩
+    cases hR with
+    | unrelated => rename_i hq _; rw [hqr] at hq; cases hq
+    | finish => rename_i hm _; exact absurd (replyMatches_qr hm) (by simp [hqr])
+    | canonical => rename_i hm _; exact absurd (replyMatches_qr hm) (by simp [hqr])
+    | truncated => rename_i hm _ _; exact absurd (replyMatches_qr hm) (by simp [hqr])
+    | serverFault => rename_i hm _ _; exact absurd (replyMatches_qr hm) (by simp [hqr])
+    | ednsFallback => rename_i hm _ _; exact absurd (replyMatches_qr hm) (by simp [hqr])
+    | ednsFail => rename_i hm _; exact absurd (replyMatches_qr hm) (by simp [hqr])
+    | notForServer => rename_i hn; rw [listening_touch, hl] at hn; cases hn
+    | serverOversize => rename_i hn; rw [hsz] at hn; cases hn
+    | error =>
+      rename_i code' reply' _ _ he _ hr
+      rw [hi] at he
+      cases he
+      rw [hreply reply' hr]
+    | question => rename_i he _ _ _; rw [hi] at he; cases he
+    | busy => rename_i he _ _ _; rw [hi] at he; cases he
+    | busyUdpDrop => rename_i _ _ _ he _; rw [hi] at he; cases he
+
+def notImpInputs : List Input := [.message serverRoute statusQuery statusQueryBytes.length, .drain]
+
+section NotImp
+
+variable {σ : Type} {impl : Engine σ} {host : Host}
+
+/-- Every engine that meets the obligations answers the status request with
+NOTIMP on its route, and every host writes that answer: an encoded response
+to the request, within 512 octets, with RCODE 4. -/
+theorem notImpRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) notImpInputs).1 = [none, some notImpOut] ∧
+    (host.write notImpOut).isSome ∧
+    ∀ out, host.write notImpOut = some out →
+      ∃ sent, Dns.ResponseTo statusQuery sent ∧ Dns.Encodes sent out ∧ out.length ≤ 512 ∧
+        sent.rcode = Dns.Rcode.notImp := by
+  have hc := modelConfig_admitted
+  have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc
+    (i := .message serverRoute statusQuery statusQueryBytes.length)
+    (show UdpBelow modelConfig listener peer from
+      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    (fun _ _ ht => error_inv (code := 4) rfl (by decide) (by decide) (by decide) rfl
+      (fun x hx => serverRoute_udp hl hx) ht)
+  subst hT1
+  obtain ⟨o2, T2, _, _⟩ := a1.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv rfl ht)
+  have hw : Writes notImpOut notImpBytes := by
+    rw [notImpOut_eq, notImpMessage_eq]
+    exact responseWire_whole (bare_packetized _ _)
+      (bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide)) rfl
+      ⟨⟨_, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
+        bare_sender _ _ (by decide) (by decide)⟩ (by decide)
+  refine ⟨?_, h.writeComplete _ ⟨_, hw⟩, ?_⟩
+  · simp only [notImpInputs, run_cons, run_nil, o1, o2]
+    rfl
+  · intro out hout
+    rw [notImpOut_eq, notImpMessage_eq] at hout
+    obtain ⟨rb, sent, h1, h2, h3, h4, h5⟩ := bare_write_sound h hout
+    change out = rb at h5
+    subst h5
+    exact ⟨sent, h1, h2, h3, h4⟩
+
+end NotImp
+
+/-! ## The protocol's response rules on the server's answer
+
+The engine's answer `wwwAnswer`, which every engine that meets the
+obligations sends in `serverRun`, meets the protocol spec's rules for an
+authoritative response from a server that offers no recursion. -/
+
+/-- The zone `ex` in the protocol's terms: its origin and no child cuts. -/
+def protoZone : Dns.Zone := ⟨ex, []⟩
+
+theorem zone_cuts : zone.cuts = protoZone.cuts := by decide
+
+/-- RFC 2181 sections 6.1 and 6.2: AA is set only for names in the zone
+the engine serves. -/
+theorem wwwAnswer_aa : Dns.AaOnlyForServedZones [(protoZone, 1)] wwwAnswer := by
+  rw [wwwAnswer_eq]
+  intro _
+  refine ⟨?_, ?_⟩
+  · intro q hq
+    simp only [List.mem_singleton] at hq
+    subst hq
+    exact ⟨(protoZone, 1), List.mem_singleton.mpr rfl,
+      ⟨by unfold Dns.Name.AtOrBelow; decide, fun c hc => absurd hc (by simp [protoZone])⟩, Or.inl rfl⟩
+  · intro a ha _
+    simp only [List.mem_singleton] at ha
+    subst ha
+    exact ⟨(protoZone, 1), List.mem_singleton.mpr rfl,
+      ⟨by unfold Dns.Name.AtOrBelow; decide, fun c hc => absurd hc (by simp [protoZone])⟩, rfl⟩
+
+/-- RFC 1035 section 4.1.1, RFC 2181 sections 5.1 and 6.1: answering from
+its zone, the engine sets AA and returns every record the question
+selects. -/
+theorem wwwAnswer_complete :
+    Dns.ZoneAnswerComplete protoZone 1 zone.records wwwQuery wwwAnswer := by
+  rw [wwwAnswer_eq]
+  refine ⟨⟨by decide, ⟨nsRecord, by decide, rfl, rfl, rfl⟩,
+    ⟨soaRecord, by decide, rfl, rfl, rfl, ?_⟩, fun c hc => absurd hc (by simp [protoZone]), List.Pairwise.nil, ?_, ?_⟩,
+    fun _ _ => rfl, ?_⟩
+  · intro r hr _ _ ht
+    simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact sameRR_refl _
+    all_goals exact absurd ht (by decide)
+  · intro r hr _ ht hb hne
+    simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact absurd ht (by decide)
+    · exact absurd rfl hne
+    all_goals exact absurd ht (by decide)
+  · intro a ha ht
+    simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at ha
+    rcases ha with rfl | rfl | rfl | rfl <;> exact absurd ht (by decide)
+  · intro _ qn hq _ _ a ha _ hname hsel
+    simp only [wwwQuery, List.mem_singleton] at hq
+    subst hq
+    simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at ha
+    rcases ha with rfl | rfl | rfl | rfl
+    · exact absurd hname (by unfold Dns.Name.Equiv; decide)
+    · exact absurd hname (by unfold Dns.Name.Equiv; decide)
+    · exact absurd hname (by unfold Dns.Name.Equiv; decide)
+    · exact ⟨wwwAddress, List.mem_singleton.mpr rfl, sameRR_refl _⟩
+
+/-- RFC 1035 section 4.1.1: RA reports that the engine offers no recursion
+(it is a primary and a stub, not a recursive server). -/
+theorem wwwAnswer_recursion : Dns.RecursionResponseRules false false wwwQuery wwwAnswer := by
+  rw [wwwAnswer_eq]
+  exact ⟨rfl, fun _ _ h => absurd h (by decide)⟩
+
 /-! ## The model does all of it -/
 
 /-- The model engine and host meet every obligation, and on each run above
