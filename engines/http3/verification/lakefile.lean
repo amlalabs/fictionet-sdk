@@ -108,4 +108,8 @@ package httpThreeSpec where
     `Http3EngineSpec.PushDeclarations, `Http3EngineSpec.PushDeclarationsFields,
     `Http3EngineSpec.PushDeclarationsLifecycle, `Http3EngineSpec.PushDeclarationsInput,
     `Http3EngineSpec.PushDeclarationsSending, `Http3EngineSpec.PushDeclarationsRun,
-    `Http3EngineSpec.PreparedNames, `Http3EngineSpec.PushMethodRefinement]
+    `Http3EngineSpec.PreparedNames, `Http3EngineSpec.PushMethodRefinement,
+    `Http3EngineSpec.ResponseFacts, `Http3EngineSpec.ResponseInvariant,
+    `Http3EngineSpec.ResponseLifecycle, `Http3EngineSpec.ResponseControl,
+    `Http3EngineSpec.ResponseInput, `Http3EngineSpec.ResponsePeers,
+    `Http3EngineSpec.ResponseSending, `Http3EngineSpec.ResponseRun]
