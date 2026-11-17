@@ -1,4 +1,4 @@
-import CodecMeaning
+import CodecMeaning.Pull
 import Library
 
 /-! # `checksum::Internet`: the Internet checksum of RFC 1071
@@ -303,11 +303,6 @@ theorem block_spec : checksum.BLOCK ⦃ b => b.val = 1048576 ⦄ := by
   · rcases System.Platform.numBits_eq with h | h <;> simp [h]
   · rw [b_post, Nat.one_shiftLeft]
     rcases System.Platform.numBits_eq with h | h <;> simp [Usize.size, Usize.numBits, h]
-
-theorem get_usize (bytes : Slice U8) (i : Usize) :
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) bytes i =
-      ok bytes.val[i.val]? := by
-  simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq]
 
 /-- `run`'s byte loop takes every byte from `i` with `byte`. -/
 theorem run_loop1_spec (i : Usize) (s : checksum.Internet) (bytes : Slice U8) :
