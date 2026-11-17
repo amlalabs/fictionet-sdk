@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHuffman.Groups.huffman_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,11 +27,11 @@ namespace fictionet_proto_huffman
     Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
 structure huffman.Decode where
-  code : Std.U32
-  len : Std.U8
-  bits : Std.U8
-  pending : Std.U8
-  out : Option (core.result.Result Std.U8 huffman.Error)
+  state : Std.U8
+  first : Std.U8
+  second : Std.U8
+  count : Std.U8
+  error : Bool
   failed : Bool
   ended : Bool
 

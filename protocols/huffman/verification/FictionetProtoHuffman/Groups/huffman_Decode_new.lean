@@ -30,11 +30,11 @@ namespace fictionet_proto_huffman
 def huffman.Decode.new : Result huffman.Decode := do
   ok
     {
-      code := 0#u32,
-      len := 0#u8,
-      bits := 0#u8,
-      pending := 0#u8,
-      out := none,
+      state := 0#u8,
+      first := 0#u8,
+      second := 0#u8,
+      count := 0#u8,
+      error := false,
       failed := false,
       ended := false
     }

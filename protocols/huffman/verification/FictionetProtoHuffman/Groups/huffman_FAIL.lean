@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHpack
-public import FictionetProtoHuffman
-public import FictionetProtoPrefixInt
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,12 +22,9 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_qpack
-/-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::checked_shr"]
-axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
+namespace fictionet_proto_huffman
+/-- [fictionet_proto_huffman::huffman::FAIL]
+    Source: 'protocols/huffman/src/huffman.rs' -/
+@[global_simps, irreducible] def huffman.FAIL : Std.U16 := 65535#u16
 
-end fictionet_proto_qpack
+end fictionet_proto_huffman

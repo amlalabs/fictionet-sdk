@@ -23,12 +23,13 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_huffman
-
-/-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::checked_shr"]
-axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
+/-- [fictionet_proto_huffman::huffman::emits]:
+    Source: 'protocols/huffman/src/huffman.rs' -/
+def huffman.emits (row : Std.U16) : Result Std.Usize := do
+  let i ← lift (row &&& 255#u16)
+  let i1 ← lift (UScalar.cast .Usize i)
+  let i2 ← i1 + 241#usize
+  let i3 ← i2 >>> 8#i32
+  1#usize - i3
 
 end fictionet_proto_huffman
