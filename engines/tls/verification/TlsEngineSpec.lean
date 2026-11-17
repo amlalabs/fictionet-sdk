@@ -74,7 +74,7 @@ required by this existing endpoint profile remain so.
 | 5.4 | Padding is zero, scanning stays within decrypted bytes, all-zero plaintext and empty handshake/alert content fail. | `inner`, `splitInner`, `contentChecks`, `ReceiveRecord` |
 | 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk` |
 | 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
-| 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Deliver` |
+| 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Step.transportFailure`, `Deliver` |
 | 7.1 | Use fixed HKDF labels, the negotiated hash and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
@@ -1947,6 +1947,7 @@ inductive Input where
   | close
   | cancel
   | transportEnd
+  | transportFailure
   | internalFailure
   | tick (elapsedMs : Nat)
   | exporter (label : Bytes) (context : Option Bytes) (length : Nat)
@@ -2026,6 +2027,13 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
   | truncatedEnd (c : State) :
       c.readClosed = false → c.failed = false →
       Step w k cfg c .transportEnd (erase c) [.truncatedEnd, .failed 80, .closeWrite]
+  /-- A broken write direction or whole transport cannot carry an alert.
+  Preserve a previously authenticated read end; otherwise report truncation.
+  Repeated transport failures produce no duplicate terminal notifications. -/
+  | transportFailure (c : State) :
+      Step w k cfg c .transportFailure (erase c)
+        (if c.failed then [] else
+          (if c.readClosed then [] else [.truncatedEnd]) ++ [.failed 80, .closeWrite])
   | internalFailure (c d : State) (effects : List Effect) :
       c.failed = false → Abort w k cfg c 80 d effects →
       Step w k cfg c .internalFailure d effects

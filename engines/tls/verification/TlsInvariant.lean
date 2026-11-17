@@ -394,6 +394,7 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming
     exact after
   case cleanEnd => exact inv
   case truncatedEnd => exact Inv.erase k cfg c
+  case transportFailure => exact Inv.erase k cfg c
   case internalFailure => exact Inv.abort (by assumption)
   case tick =>
     obtain ⟨known, closed, i, o, x, q, n, t, rest⟩ := inv
