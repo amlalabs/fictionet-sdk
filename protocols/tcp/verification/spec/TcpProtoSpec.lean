@@ -22,7 +22,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
 | 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
 | 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
-| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk` over `LocalConfig.isnKeyed`, required by `ValidTrace`: F() at a connection is never fixed by F() at any finite set of other connections |
+| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | `LocalConfig.isnKey`, `LocalConfig.isnKeyed`, `LocalConfig.isnOffset`, `SendOk`: the ISN is the public clock plus F(key, addresses, ports), and the key reaches the wire only through F(). OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); this spec has no model of adversary computation, so no definition states it |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
@@ -188,9 +188,11 @@ listening socket without opening one, are judged by `ClosedOk` and
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
 * MUST-9 (F() of the ISN "MUST NOT be computable from the outside"):
-  `IsnKeyedOk` requires that F() at a connection is never fixed by F() at
-  any finite set of other connections: some two keys agree on all of those
-  and differ at this one.
+  open question for the owner. It is a computational secrecy property (RFC
+  6528 §3): F() is meant to be a keyed hash with a fixed-size key, and no
+  statement without a model of adversary computation both holds for such an
+  F() and rules out guessable ones. The spec states the form ISN = M + F()
+  with a secret key (`LocalConfig.isnKeyed`), not the secrecy.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -1501,8 +1503,7 @@ structure LocalConfig where
   isnKey : Nat
   /-- The F() of §3.4.1: the ISN offset for a connection under a key, a
   function of the key, the connection's addresses and its ports (local port,
-  remote port). Any key-dependent function is allowed (`IsnKeyedOk`), since
-  SHLD-1 is a SHOULD. -/
+  remote port). The key reaches the wire only through it. -/
   isnKeyed : Nat → Network → UInt16 → UInt16 → Nat
   /-- It implements the RFC 5961 RST mitigation (§3.10.7.4 second check). -/
   rfc5961Rst : Bool
@@ -1550,19 +1551,6 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
 wraps": the counter, before it is taken modulo 2^32, increases over every
 interval. -/
 def IsnClockOk (clk : Nat → Nat) : Prop := ∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂
-
-/-- MUST-9: "F() MUST NOT be computable from the outside". An outside
-observer knows the addresses and ports but not the secret key, and may learn
-F() at any finite set of other connections (from their ISNs, since M is a
-public clock). For every connection and every such set, two keys agree on
-F() at all the other connections but differ at this one, so what the
-observer learned never fixes F() here. -/
-def IsnKeyedOk (f : Nat → Network → UInt16 → UInt16 → Nat) : Prop :=
-  ∀ net srcPort dstPort (seen : List (Network × UInt16 × UInt16)),
-    ∃ key₁ key₂,
-      (∀ c ∈ seen, c ≠ (net, srcPort, dstPort) →
-        f key₁ c.1 c.2.1 c.2.2 = f key₂ c.1 c.2.1 c.2.2) ∧
-      f key₁ net srcPort dstPort ≠ f key₂ net srcPort dstPort
 
 /-! ## Values computed from the log -/
 
@@ -2652,7 +2640,7 @@ def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk cfg.clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock ∧ IsnKeyedOk cfg.isnKeyed) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock) ∧
   AckDeadlinesOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net cfg a pe
 
@@ -2856,58 +2844,10 @@ private def exIsnSlot : Network → UInt16 → UInt16 → Nat
     2 * (sp.toNat + 65536 * (dp.toNat + 65536 *
       (s.toNat + 340282366920938463463374607431768211456 * d.toNat))) + 1
 
-private theorem exIsnSlot_inj {n₁ n₂ : Network} {s₁ s₂ d₁ d₂ : UInt16}
-    (h : exIsnSlot n₁ s₁ d₁ = exIsnSlot n₂ s₂ d₂) : (n₁, s₁, d₁) = (n₂, s₂, d₂) := by
-  have hs₁ := s₁.toNat_lt; have hs₂ := s₂.toNat_lt
-  have hd₁ := d₁.toNat_lt; have hd₂ := d₂.toNat_lt
-  cases n₁ with
-  | ipv4 a₁ b₁ =>
-    cases n₂ with
-    | ipv4 a₂ b₂ =>
-      have ha₁ := a₁.isLt; have ha₂ := a₂.isLt
-      simp only [exIsnSlot] at h
-      have e1 : s₁.toNat = s₂.toNat := by omega
-      have e2 : d₁.toNat = d₂.toNat := by omega
-      have e3 : a₁.toNat = a₂.toNat := by omega
-      have e4 : b₁.toNat = b₂.toNat := by omega
-      rw [UInt16.toNat_inj.mp e1, UInt16.toNat_inj.mp e2, BitVec.eq_of_toNat_eq e3,
-        BitVec.eq_of_toNat_eq e4]
-    | ipv6 _ _ => simp only [exIsnSlot] at h; omega
-  | ipv6 a₁ b₁ =>
-    cases n₂ with
-    | ipv4 _ _ => simp only [exIsnSlot] at h; omega
-    | ipv6 a₂ b₂ =>
-      have ha₁ := a₁.isLt; have ha₂ := a₂.isLt
-      simp only [exIsnSlot] at h
-      have e1 : s₁.toNat = s₂.toNat := by omega
-      have e2 : d₁.toNat = d₂.toNat := by omega
-      have e3 : a₁.toNat = a₂.toNat := by omega
-      have e4 : b₁.toNat = b₂.toNat := by omega
-      rw [UInt16.toNat_inj.mp e1, UInt16.toNat_inj.mp e2, BitVec.eq_of_toNat_eq e3,
-        BitVec.eq_of_toNat_eq e4]
-
 /-- The key read as a table indexed by connection: `key / 1000` names one
 slot and `key % 1000` is F() there; F() is 0 at every other slot. -/
 private def exIsnTable (key : Nat) (net : Network) (srcPort dstPort : UInt16) : Nat :=
   if key / 1000 = exIsnSlot net srcPort dstPort then key % 1000 else 0
-
-/-- The table meets MUST-9 as `IsnKeyedOk` states it. -/
-private theorem exIsnTable_ok : IsnKeyedOk exIsnTable := by
-  intro net sp dp seen
-  refine ⟨1000 * exIsnSlot net sp dp, 1000 * exIsnSlot net sp dp + 1, ?_, ?_⟩
-  · intro c _ hc
-    have hne : exIsnSlot net sp dp ≠ exIsnSlot c.1 c.2.1 c.2.2 := fun h =>
-      hc (exIsnSlot_inj h).symm
-    simp only [exIsnTable]
-    split <;> split <;> omega
-  · simp only [exIsnTable]
-    split <;> split <;> omega
-
-/-- F() = key fails MUST-9: one ISN on another connection gives the key. -/
-example : ¬IsnKeyedOk (fun key _ _ _ => key) := by
-  intro h
-  obtain ⟨k₁, k₂, hseen, hne⟩ := h exNet 12345 80 [(exNet, 12345, 81)]
-  exact hne (hseen _ (List.mem_singleton_self _) (by decide))
 
 -- A concrete wire SYN satisfies the complete trace contract.
 private def exWireConfig : LocalConfig :=
@@ -2967,12 +2907,10 @@ private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.se
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock ∧ IsnKeyedOk exWireConfig.isnKeyed := by
-    constructor
-    · intro t₁ t₂ h
-      dsimp [exWireConfig]
-      omega
-    · exact exIsnTable_ok
+  have hisn : IsnClockOk exWireConfig.isnClock := by
+    intro t₁ t₂ h
+    dsimp [exWireConfig]
+    omega
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
     refine ⟨?_, by decide, by decide⟩

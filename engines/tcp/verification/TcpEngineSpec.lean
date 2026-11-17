@@ -15,7 +15,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | `IssSource.KeyDependent`, required by `Conforms` and `HostConforms`: F() at a socket pair is never fixed by F() at any finite set of other pairs |
+| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | `IssSource`, `IssSource.at`: the ISS is the public clock plus F(key, pair), and the key reaches no output except through F(). OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); these specs have no model of adversary computation, so no definition states it |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -817,7 +817,11 @@ abbrev inWindow (next : Int) (window : Nat) (position : Int) : Prop :=
 /-- RFC 7323 section 2.4, rule 1: "The receiver MUST honor, as in window, any
     segment that would have been in window for any <ACK> sent by the receiver."
     The window honored on arrival reaches the largest right edge any ACK sent
-    (`maxRcvRight`), even after RCV.WND shrank. -/
+    (`maxRcvRight`), even after RCV.WND shrank. The RST and SYN checks of
+    `receiveSynchronized` keep RCV.WND (RFC 5961 section 3.2, RFC 9293
+    section 3.10.7.4). For an RST, or a SYN in a passive SYN-RECEIVED,
+    between the two right edges the RFCs disagree; that is an open question
+    for the owner. -/
 def honoredWindow (t : Tcb) : Nat := max t.rcvWindow (t.maxRcvRight - t.rcvNext).toNat
 
 /-- RFC 9293 section 3.10.7.4, table six: all four segment acceptability cases,
@@ -2259,17 +2263,6 @@ structure IssSource where
   pair : Nat
   keyed : Nat → Nat → Nat
 
-/-- RFC 9293 section 3.4.1, MUST-9: "F() MUST NOT be computable from the
-    outside". An outside observer knows the socket pair but not the secret
-    key, and may learn F() at any finite set of other pairs (from their ISSs,
-    since the clock is public). For every pair and every such set, two keys
-    agree on F() at all the other pairs but differ at this one, so what the
-    observer learned never fixes F() here. -/
-def IssSource.KeyDependent (src : IssSource) : Prop :=
-  ∀ pair (seen : List Nat), ∃ key₁ key₂,
-    (∀ other ∈ seen, other ≠ pair → src.keyed key₁ other = src.keyed key₂ other) ∧
-    src.keyed key₁ pair ≠ src.keyed key₂ pair
-
 /-- RFC 9293 section 3.4.1: the ISS the source gives at a time. -/
 def IssSource.at (src : IssSource) (now : Rat) : Int :=
   (now * 250000).floor + (src.keyed src.key src.pair : Int)
@@ -2522,10 +2515,9 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     to the actual public trace. ISS drawing, timer servicing and batch
     ordering are enforced by EngineStep; dispatch and delivery are internal
     engine duties. Unbounded passage of time and output draining are
-    environment assumptions needed for wall-clock progress. The ISS source's
-    F() depends on its secret key (MUST-9). -/
+    environment assumptions needed for wall-clock progress. -/
 def Conforms {src : IssSource} (r : Run src) : Prop :=
-  src.KeyDependent ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
+  DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
 
 /-! ## Host records and local address selection -/
 
@@ -2851,10 +2843,10 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
            current.engine.tcb.delivered < next.engine.tcb.delivered ∨
            (current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true)))
 
-/-- RFC 9293 sections 3.4.1, 3.9 and 3.10: the ISS source's F() depends on
-    its secret key (MUST-9) and every named record meets its service duties. -/
+/-- RFC 9293 sections 3.9 and 3.10: every named record meets its service
+    duties. -/
 def HostConforms {src : IssSource} (r : HostRun src) : Prop :=
-  src.KeyDependent ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
+  HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
 
 /-! ## Checked consequences and concrete transition examples
 
@@ -3670,24 +3662,6 @@ example (source : IssSource) :
   · exact .event rfcBefore .passiveOpen {} (by simp [Allowed]) (by trivial) (Or.inl rfl)
   · intro forged
     cases forged
-
-/-- MUST-9 is satisfiable: a key read as a table, where `key / 2` names one
-    pair and `key % 2` is F() there, with F() = 0 at every other pair. -/
-example : IssSource.KeyDependent
-    { key := 0, pair := 0, keyed := fun key pair => if key / 2 = pair then key % 2 else 0 } := by
-  intro pair seen
-  refine ⟨2 * pair, 2 * pair + 1, ?_, ?_⟩
-  · intro other _ hne
-    simp only
-    split <;> split <;> omega
-  · simp only
-    split <;> split <;> omega
-
-/-- F() = key fails MUST-9: the ISS of one other pair gives the key. -/
-example : ¬IssSource.KeyDependent { key := 0, pair := 0, keyed := fun key _ => key } := by
-  intro h
-  obtain ⟨k₁, k₂, hseen, hne⟩ := h 0 [1]
-  exact hne (hseen 1 (List.mem_singleton_self _) (by decide))
 
 /-- MUST-42: passive OPEN of an unused name with a valid local address adds a
     listener whatever the host's connections are, so LISTEN on a port

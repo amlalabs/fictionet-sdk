@@ -4098,10 +4098,12 @@ inductive Event where
   request is never delivered. -/
   | rejectedRequest (r : Request) (kind : BodyKind) (e : RequestError)
   /-- A request error after which the stream is not read further. `method` is
-  the request's method when the request-line was read, else empty. -/
+  the request's method when the request-line was read, else empty
+  (`MethodRead`). -/
   | rejectedHead (e : RequestError) (method : Bytes)
   /-- A complete request whose fields hold control characters outside a safe
-  context, which makes it invalid (RFC 9110 5.5). -/
+  context, which makes it invalid (RFC 9110 5.5). `method` as for
+  `rejectedHead`. -/
   | unsafeRequest (method : Bytes)
   /-- A response head as delivered, with content and trailers empty (RFC 9112
   4, 5, 6.3). -/
@@ -4230,6 +4232,20 @@ def RequestBodyOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (kind :
   (∃ c, ContentEvents c evs ∧ conn ≠ .open ∧ rep.stop = some .close ∧
     ¬ RequestBodyEnds cfg input conn)
 
+/-- The request-line at the start of `input` has arrived, after empty lines
+the server ignores, and reads as method `m`, a target and a version (RFC 9112
+2.2, 3). The target need not be valid, as for the length checks. -/
+def StartLineWords (ch : Choices) (input : Bytes) (m : Bytes) : Prop :=
+  ∃ empties start startT more t v, input = concat empties ++ start ++ startT ++ more ∧
+    empties.length ≤ ch.emptyLinesBefore true ∧ (∀ e ∈ empties, LineEnd ch [] e) ∧
+    start ≠ [] ∧ bLF ∉ start ∧ LineEnd ch start startT ∧ RecvRequestWords ch start m t v
+
+/-- The method a rejected request reports: the request-line's method once that
+line has been read, else empty. The engine frames its error response by it
+(RFC 9110 8.6, 9.3.2: no content in a response to HEAD). -/
+def MethodRead (ch : Choices) (input : Bytes) (m : Bytes) : Prop :=
+  StartLineWords ch input m ∨ (m = [] ∧ ¬ ∃ m', StartLineWords ch input m')
+
 /-- A server decoder's report on the octets of the current request
 (RFC 9112 2.2-9.3; RFC 9110 5.4, 5.5, 10.1.1). -/
 def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep : Report) :
@@ -4255,11 +4271,11 @@ def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep 
           ReadBody cfg.choices true conn kind ah content trailers (some rest) tlen) ∧
         ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s (some rest)))
       rep evs
-  | .rejectedHead e _ :: evs =>
-    evs = [] ∧ rep.stop = some .close ∧
+  | .rejectedHead e m :: evs =>
+    MethodRead cfg.choices input m ∧ evs = [] ∧ rep.stop = some .close ∧
     ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s none)
-  | .unsafeRequest _ :: evs =>
-    evs = [] ∧ rep.stop = some .close ∧
+  | .unsafeRequest m :: evs =>
+    MethodRead cfg.choices input m ∧ evs = [] ∧ rep.stop = some .close ∧
     ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
   | _ :: _ => False
 
@@ -4354,6 +4370,13 @@ structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
   /-- RFC 9112 3: a server supports request-lines of at least 8000 octets. -/
   requestLines : server = true → ∀ rl : RequestLine, rl.Valid → rl.render.length ≤ 8000 →
     rl.target.render.length ≤ cfg.limits.maxTarget ∧ rl.method.length ≤ cfg.limits.maxMethod
+  /-- RFC 9112 5.2: a user agent replaces each obs-fold with SP
+  (`ClientAllowedUnder`). -/
+  clientObsFold : server = false → cfg.choices.obsFold = .replaceWithSP
+  /-- A client reads no request-line, so it ignores no empty lines before one
+  (`ClientAllowedUnder`); before a status-line it uses
+  `emptyLinesBeforeResponse` (RFC 9112 9.2). -/
+  clientNoRequestLines : server = false → cfg.choices.emptyLinesBeforeRequest = 0
   /-- Reading more octets, or the end of the stream, only adds events to an
   unfinished message's report: no event is retracted or changed. -/
   streams : ∀ side input more conn, (dec.read cfg side input .open).stop = none →

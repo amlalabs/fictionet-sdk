@@ -19,7 +19,7 @@ protocol spec only.
 
 | RFC section | Mandatory requirement | Definition stating it |
 | --- | --- | --- |
-| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `header`, `word`, `octets`, `datagramFor` |
+| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `header` (`Udp.parseHeader`), `Header` (`Udp.Header`), `word` (`Udp.be16`), `octets`, `datagramFor` |
 | 768 Fields | Length counts header and data, at least eight, within the octets received | `validate` (`DropReason.badLength`), `validated_length`, `received` |
 | 768 Fields; 9293 3.1 | Checksum over the pseudo-header (addresses, zero, protocol 17, UDP Length), header and data padded to 16 bits, with the field taken as zero | `pseudoSum`, `words`, `sumChecks`, `datagramFor` |
 | 768 Fields; 8200 8.1 | A computed zero checksum is transmitted as all ones; zero means none was sent | `datagramFor` (`65535 - sum % 65535` is never 0), `validate` |
@@ -181,10 +181,20 @@ discarded by UDP or by the IP layer". These are the invalid sources UDP can
 recognize from the address alone. -/
 def invalidSource (a : Address) : Bool := groupDestination a
 
+/-- An octet as the protocol spec's (`Udp.Bytes`). -/
+def toU (o : Octet) : UInt8 := ⟨BitVec.ofFin o⟩
+
+theorem toU_toNat (o : Octet) : (toU o).toNat = o.val := rfl
+
+/-- A 16-bit field, high octet first, read as the protocol spec reads it. -/
+def word (high low : Octet) : Nat := Udp.be16 (toU high) (toU low)
+
+theorem word_val (high low : Octet) : word high low = 256 * high.val + low.val := by
+  show (0 * 256 + high.val) * 256 + low.val = _
+  omega
+
 /-- RFC 768 Checksum: 16-bit words, padded "with zero octets at the end (if
 necessary) to make a multiple of two octets". -/
-def word (high low : Octet) : Nat := 256 * high.val + low.val
-
 def words : List Octet → Nat
   | [] => 0
   | [high] => 256 * high.val
@@ -197,17 +207,13 @@ def octets (n : Word) : List Octet :=
 /-! ## Headers and checksums (RFC 768, RFC 8200 8.1) -/
 
 /-- RFC 768 header: source port, destination port, length, checksum. -/
-structure Header where
-  sourcePort : Nat
-  destinationPort : Nat
-  length : Nat
-  checksum : Nat
-  deriving DecidableEq
+abbrev Header := Udp.Header
 
-def header : List Octet → Option Header
-  | a :: b :: c :: d :: e :: f :: g :: h :: _ =>
-      some ⟨word a b, word c d, word e f, word g h⟩
-  | _ => none
+def header (l : List Octet) : Option Header := Udp.parseHeader (l.map toU)
+
+theorem header_eight (a b c d e f g h : Octet) (rest : List Octet) :
+    header (a :: b :: c :: d :: e :: f :: g :: h :: rest) =
+      some ⟨word a b, word c d, word e f, word g h⟩ := rfl
 
 /-- The pseudo-header sum. RFC 768: source, destination, zero, protocol (17),
 UDP length. RFC 8200 8.1: the same with 128-bit addresses, a 32-bit length
@@ -605,8 +611,8 @@ def validate (requireChecksum : Bool) (p : Datagram) : Except DropReason Header 
       else .error .badChecksum
 
 def received (p : Datagram) (h : Header) : Received :=
-  { source := p.source, sourcePort := h.sourcePort, destination := p.destination,
-    specificDestination := p.specificDestination, destinationPort := h.destinationPort,
+  { source := p.source, sourcePort := h.srcPort, destination := p.destination,
+    specificDestination := p.specificDestination, destinationPort := h.dstPort,
     payload := (p.bytes.take h.length).drop 8, options := p.options, tos := p.tos,
     checksummed := h.checksum ≠ 0 }
 
@@ -631,7 +637,7 @@ def receive (s : State) (p : Datagram) : State :=
   | .error r => drop s r
   | .ok h =>
     let r := received p h
-    match lookup s p.specificDestination h.destinationPort with
+    match lookup s p.specificDestination h.dstPort with
     | some b =>
       if s.receiveBuffer < used s b + r.payload.length + 8 then drop s .full
       else enqueue s b (.datagram r)
@@ -961,21 +967,21 @@ theorem validated_length (r : Bool) (p : Datagram) (h : Header)
 
 theorem bound_delivery (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
-    (found : lookup s p.specificDestination h.destinationPort = some b)
+    (found : lookup s p.specificDestination h.dstPort = some b)
     (room : ¬s.receiveBuffer < used s b + (received p h).payload.length + 8) :
     receive s p = enqueue s b (.datagram (received p h)) := by
   simp [receive, valid, found, room]
 
 theorem full_binding_drops (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
-    (found : lookup s p.specificDestination h.destinationPort = some b)
+    (found : lookup s p.specificDestination h.dstPort = some b)
     (full : s.receiveBuffer < used s b + (received p h).payload.length + 8) :
     receive s p = drop s .full := by
   simp [receive, valid, found, full]
 
 theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
-    (unbound : lookup s p.specificDestination h.destinationPort = none)
+    (unbound : lookup s p.specificDestination h.dstPort = none)
     (reports : s.reportUnreachable = true) (allowed : p.replyAllowed = true)
     (unicast : broadcastOrMulticast p = false) (free : s.report = none) :
     receive s p = { s with report := some p } := by
@@ -985,14 +991,14 @@ theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
 multicast address, directed broadcasts included. -/
 theorem no_unreachable_for_group (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
-    (unbound : lookup s p.specificDestination h.destinationPort = none)
+    (unbound : lookup s p.specificDestination h.dstPort = none)
     (group : broadcastOrMulticast p = true) :
     receive s p = drop s .noPort := by
   simp [receive, valid, unbound, unreachable, group]
 
 theorem no_unreachable_when_forbidden (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
-    (unbound : lookup s p.specificDestination h.destinationPort = none)
+    (unbound : lookup s p.specificDestination h.dstPort = none)
     (forbidden : p.replyAllowed = false) :
     receive s p = drop s .noPort := by
   simp [receive, valid, unbound, unreachable, forbidden]
@@ -1232,7 +1238,7 @@ theorem held_command_waits (s s' : State) (c : Command) (o : Observation)
 
 theorem word_octets (n : Word) (rest : List Octet) :
     words (octets n ++ rest) = n.val + words rest := by
-  simp only [octets, List.cons_append, List.nil_append, words, word]
+  simp only [octets, List.cons_append, List.nil_append, words, word_val]
   have := n.isLt
   omega
 
@@ -1242,8 +1248,8 @@ theorem header_datagramFor (c : Send) (a : Address) :
         (if c.checksum then 65535 - (pseudoSum a c.destination (c.payload.length + 8) +
           c.binding.port.val + c.destinationPort.val + (c.payload.length + 8) +
           words c.payload) % 65535 else 0) % 65536⟩ := by
-  simp only [datagramFor, octets, List.cons_append, List.nil_append, header, word,
-    Header.mk.injEq, Option.some.injEq]
+  simp only [datagramFor, octets, List.cons_append, List.nil_append, header_eight, word_val,
+    Udp.Header.mk.injEq, Option.some.injEq]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
 
 /-- A datagram built by `datagramFor` passes the receiver's checks and carries
@@ -1254,8 +1260,8 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
     (family : sameFamily a c.destination = true) (valid : invalidSource a = false)
     (src : d.source = a) (dst : d.destination = c.destination)
     (bytes : d.bytes = datagramFor c a) :
-    ∃ h, validate r d = .ok h ∧ h.sourcePort = c.binding.port.val ∧
-      h.destinationPort = c.destinationPort.val ∧ h.length = c.payload.length + 8 ∧
+    ∃ h, validate r d = .ok h ∧ h.srcPort = c.binding.port.val ∧
+      h.dstPort = c.destinationPort.val ∧ h.length = c.payload.length + 8 ∧
       h.checksum ≠ 0 ∧ (received d h).payload = c.payload := by
   generalize hT : pseudoSum a c.destination (c.payload.length + 8) + c.binding.port.val +
     c.destinationPort.val + (c.payload.length + 8) + words c.payload = T
@@ -1754,6 +1760,10 @@ The worked datagram of the protocol spec (`Udp` namespace): 192.0.2.1 port
 0x4A37. Checks are by `decide`, or by `rfl` (kernel evaluation) for results
 of type `Except`, which has no decidable equality. -/
 
+-- Reading a header goes through the protocol spec's octets, which takes
+-- more unfolding than the default depth allows for the `rfl` checks.
+set_option maxRecDepth 4096
+
 private def exHere : Address := .v4 [192, 0, 2, 1] rfl
 private def exThere : Address := .v4 [198, 51, 100, 2] rfl
 private def exHere6 : Address := .v6 (List.replicate 15 0 ++ [1]) rfl
@@ -1842,9 +1852,296 @@ example (ip : IpServices) (r : Received) (fills : r.payload.length + 8 = 16) :
   intro k s
   refine ⟨by simp [s, used, fills, initial], ?_⟩
   have found : lookup s exHere (word 0x04 0xD2) = some k := by
-    simp [s, lookup, k, word]
+    simp [s, lookup, k, word_val]
   have room : reports s k < s.reportCapacity := by simp [s, reports, initial]
   exact icmp_not_blocked_by_data s (exIcmp exThere 3) 0x04 0xD2 0x00 0x35 _ k
     (by decide) rfl found room
+
+/-! ## Interface
+
+The engine as its Rust API presents it (`engines/udp/src/lib.rs`): the
+settings (`Config`), the facts it reads from IP (`IpBelow`), the inputs it
+consumes (`IpInput` from IP, `Command` from applications) and the outputs it
+produces (`IpOutput` to IP, a `Delivery` per binding, an `Answer` to the
+commanding application). It takes one `Action` at a time and shows one
+`Observation`. `Obligations`, last in this file, lists what an implementation
+must prove. These definitions combine the rules above and add no requirement.
+
+On the wire, the engine's outputs are the protocol spec's (`Udp`): the
+spec-only file `ProtoBridge.lean` proves that every datagram the engine
+queues for an application is a `Udp.Receive` acceptance with the meaning
+delivered (`UdpBridge.accepts_allowed`), and that every datagram it hands IP
+is a `Udp.Encodes` encoding (`UdpBridge.send_encodes`). -/
+
+/-- The engine's settings: the choices the RFCs leave open ("Choices the RFCs
+leave open, stated as choices"). The Rust `Config` has the same fields, with
+the ephemeral range as two ports; its binding table size `N` is
+`socketCapacity`. -/
+structure Config where
+  receiveBuffer : Nat
+  reportCapacity : Nat
+  ephemeralPorts : PortRange
+  reportUnreachable : Bool
+  requireChecksum : Bool
+  socketCapacity : Nat := 65535
+
+/-- Settings the spec admits: room for at least one unread report per
+binding, so a full data queue never keeps a report out (RFC 1122 4.1.3.3,
+`icmp_not_blocked_by_data`). The ephemeral range's bounds are in `PortRange`. -/
+def Config.Valid (c : Config) : Prop := 0 < c.reportCapacity
+
+/-- The state an engine with settings `c` starts in, on a host with unicast
+addresses `addresses` and IP's calls `ip`. -/
+def Config.start (c : Config) (addresses : List Address) (ip : IpServices) : State :=
+  initial addresses ip c.receiveBuffer c.reportCapacity c.ephemeralPorts c.reportUnreachable
+    c.requireChecksum c.socketCapacity
+
+/-- What the engine assumes of IP's fixed facts ("What the IP layer
+supplies"): the host's addresses are unicast (RFC 1122 3.2.1.3), and
+GET_SRCADDR answers one of them, of the remote's family (`SourceSound`). The
+Rust `Ip` trait gives these as `is_local` and `source`. -/
+structure IpBelow (addresses : List Address) (ip : IpServices) : Prop where
+  unicast : ∀ a ∈ addresses, groupDestination a = false
+  sourceSound : SourceSound ip addresses
+
+/-- What IP hands up with a datagram (RFC 1122 3.2.1.3): for an IPv4
+broadcast or multicast destination, the specific destination is one of the
+host's IPv4 addresses (an address of the interface it came in on); for any
+other destination it is the header destination. IPv6 keeps the received
+destination (RFC 8200 8.1). -/
+def FromIp (addresses : List Address) (p : Datagram) : Prop :=
+  if p.destination.isV4 && (groupDestination p.destination || p.directedBroadcast) then
+    p.specificDestination ∈ addresses ∧ p.specificDestination.isV4 = true
+  else p.specificDestination = p.destination
+
+/-- What IP hands up with an ICMP error (RFC 1122 3.4 RECV_ICMP, 4.1.3.3): it
+is about a datagram this host sent, so the original source is one of the
+host's addresses, of the original destination's family. -/
+def IcmpFromIp (addresses : List Address) (e : IcmpError) : Prop :=
+  e.localAddress ∈ addresses ∧ sameFamily e.localAddress e.remote = true
+
+/-- What IP hands up, for each kind of input. -/
+def IpInput.FromIp (addresses : List Address) : IpInput → Prop
+  | .datagram p => UdpSpec.FromIp addresses p
+  | .icmp e => IcmpFromIp addresses e
+
+/-- Guaranteed above, for datagrams: `r` is the meaning of datagram `p`,
+which passed validation under the receive setting (RFC 768 User Interface,
+RFC 1122 4.1.3.2, 4.1.3.5). -/
+def Accepts (requireChecksum : Bool) (p : Datagram) (r : Received) : Prop :=
+  ∃ h, validate requireChecksum p = .ok h ∧ r = received p h
+
+/-- A datagram from IP adds at most one delivery: the meaning of the datagram,
+at the binding `lookup` names for its specific destination and Destination
+Port, behind the binding's earlier deliveries. -/
+theorem receive_queues (s : State) (p : Datagram) (b : Binding) :
+    (receive s p).inbox b = s.inbox b ∨
+      ∃ r, Accepts s.requireChecksum p r ∧
+        lookup s p.specificDestination r.destinationPort = some b ∧
+        (receive s p).inbox b = s.inbox b ++ [.datagram r] := by
+  unfold receive
+  split
+  · exact Or.inl rfl
+  · rename_i h hv
+    dsimp only
+    split
+    · rename_i k hk
+      split
+      · exact Or.inl rfl
+      · by_cases hb : b = k
+        · subst hb
+          exact Or.inr ⟨_, ⟨h, hv, rfl⟩, hk, by simp [enqueue]⟩
+        · exact Or.inl (by simp [enqueue, hb])
+    · refine Or.inl ?_
+      unfold unreachable
+      split
+      · split <;> rfl
+      · rfl
+
+/-- An ICMP error from IP adds at most one delivery: the error, whole, as a
+report at the binding `lookup` names for its original source address and
+port, and never for a Source Quench (RFC 1122 4.1.3.3, RFC 6633 5). -/
+theorem receiveIcmp_queues (s : State) (e : IcmpError) (b : Binding) :
+    (receiveIcmp s e).inbox b = s.inbox b ∨
+      ∃ report : IcmpReport, report.error = e ∧ sourceQuench e = false ∧
+        lookup s e.localAddress report.localPort = some b ∧
+        (receiveIcmp s e).inbox b = s.inbox b ++ [.icmpError report] := by
+  unfold receiveIcmp
+  split
+  · exact Or.inl rfl
+  · rename_i hq
+    split
+    · rename_i o1 o2 o3 o4 _ _
+      dsimp only
+      split
+      · rename_i k hk
+        split
+        · exact Or.inl rfl
+        · by_cases hb : b = k
+          · subst hb
+            exact Or.inr ⟨{ error := e, localPort := word o1 o2, remotePort := word o3 o4 }, rfl,
+              by simpa using hq, hk,
+              by simp [enqueue]⟩
+          · exact Or.inl (by simp [enqueue, hb])
+      · exact Or.inl rfl
+    · exact Or.inl rfl
+
+/-- A send that is allowed puts exactly its datagram up for IP: the
+`outgoing` of the send from the source `sendResult` chose. -/
+theorem send_queues (s : State) (c : Send) (o : Outgoing)
+    (h : (send s c (sendResult s c)).pending = some (.send o)) :
+    ∃ a, sendResult s c = .ok a ∧ o = outgoing c a := by
+  unfold send at h
+  split at h
+  · rename_i a ha
+    cases h
+    exact ⟨a, ha, rfl⟩
+  · cases h
+
+/-- Every bind command has an answer `BindResult` allows. -/
+theorem bindResult_exists (s : State) (address : Option Address) (port : Word) :
+    ∃ r, BindResult s address port r := by
+  unfold BindResult
+  split
+  · exact ⟨_, rfl⟩
+  · split
+    · exact ⟨_, rfl⟩
+    · by_cases h : ∃ p, ephemeral s.ephemeralPorts p ∧ conflicts s ⟨address, p⟩ = false
+      · obtain ⟨p, hp, hc⟩ := h
+        exact ⟨_, Or.inl ⟨p, hp, hc, rfl⟩⟩
+      · refine ⟨.error .noEphemeral, Or.inr ⟨fun p hp => ?_, rfl⟩⟩
+        cases hc : conflicts s ⟨address, p⟩
+        · exact absurd ⟨p, hp, hc⟩ h
+        · rfl
+
+/-- Every action can be taken in every state. -/
+theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s' := by
+  cases a with
+  | ipStep i =>
+    cases i with
+    | none => exact ⟨_, _, .ipEmpty s⟩
+    | some i => exact ⟨_, _, .ipInput s i⟩
+  | userStep c =>
+    cases c with
+    | none => exact ⟨_, _, .userEmpty s⟩
+    | some c =>
+      cases hr : userRoom s with
+      | false => exact ⟨_, _, .userFull s c hr⟩
+      | true =>
+        cases c with
+        | bind address port =>
+          obtain ⟨r, hb⟩ := bindResult_exists s address port
+          exact ⟨_, _, .userBind s address port r hr hb⟩
+        | unbind b => exact ⟨_, _, .userUnbind s b hr⟩
+        | send c => exact ⟨_, _, .userSend s c _ hr rfl⟩
+        | sourceAddress remote tos => exact ⟨_, _, .userSource s remote tos hr⟩
+        | maxSizes l remote tos => exact ⟨_, _, .userMaxSizes s l remote tos hr⟩
+        | advise a => exact ⟨_, _, .userAdvise s a hr⟩
+  | drainUser b => exact ⟨_, _, .drainUser s b⟩
+  | drainAnswer => exact ⟨_, _, .drainAnswer s⟩
+  | drainIp => exact ⟨_, _, .drainIp s⟩
+
+/-- An implementation as the Rust API presents it.
+* `start`: `Udp::new`, on a host with these addresses and IP calls; `none`
+  when it refuses the settings.
+* `step`: one action and the observation it shows. `ipStep` and `userStep`
+  are the two `SM::step`s (on an IP input, a command), `drainUser` is `read`,
+  `drainAnswer` and `drainIp` are the two `Source::next`s (answers, IP output).
+* `view`: the state this spec describes.
+* `admits`: the settings the implementation's storage holds (the Rust engine:
+  `receive_buffer / 8 + report_capacity ≤ M`). -/
+structure Engine (σ : Type) where
+  start : Config → List Address → IpServices → Option σ
+  step : σ → Action → Observation × σ
+  view : σ → State
+  admits : Config → Prop
+
+/-- The implementation states reachable from a start. -/
+inductive Engine.Reachable {σ : Type} (e : Engine σ) : σ → Prop where
+  | start {c : Config} {addresses : List Address} {ip : IpServices} {st : σ} :
+      e.start c addresses ip = some st → e.Reachable st
+  | step {st : σ} (a : Action) : e.Reachable st → e.Reachable (e.step st a).2
+
+/-- Run actions in order: what each showed, and the state at the end. -/
+def Engine.run {σ : Type} (e : Engine σ) : σ → List Action → List Observation × σ
+  | st, [] => ([], st)
+  | st, a :: «as» => ((e.step st a).1 :: (e.run (e.step st a).2 «as»).1,
+      (e.run (e.step st a).2 «as»).2)
+
+/-- What an implementation of the UDP engine must prove. The spec side owns
+this structure; provers do not edit it.
+* `startValid`, `startSome`: it starts exactly on the settings the spec admits
+  that its storage holds.
+* `admitsSome`, `admitsSmaller`: its storage holds some valid settings, and
+  every valid setting with the same table size and no larger budgets.
+* `start`: it starts in `Config.start`.
+* `refines`: from every reachable state, each step is a spec `Transition`,
+  showing the observation the spec shows. With `transition_total` the spec
+  never blocks an action; `BindResult` is the only choice. -/
+structure Obligations {σ : Type} (impl : Engine σ) : Prop where
+  startValid : ∀ c addresses ip st, impl.start c addresses ip = some st → c.Valid ∧ impl.admits c
+  startSome : ∀ c addresses ip, c.Valid → impl.admits c → (impl.start c addresses ip).isSome = true
+  admitsSome : ∃ c, c.Valid ∧ impl.admits c
+  admitsSmaller : ∀ c c', impl.admits c' → c.Valid → c.socketCapacity = c'.socketCapacity →
+    c.receiveBuffer ≤ c'.receiveBuffer → c.reportCapacity ≤ c'.reportCapacity → impl.admits c
+  start : ∀ c addresses ip st, impl.start c addresses ip = some st →
+    impl.view st = c.start addresses ip
+  refines : ∀ st a, impl.Reachable st →
+    Transition (impl.view st) a (impl.step st a).1 (impl.view (impl.step st a).2)
+
+/-- From a reachable state, every list of actions is a spec `Run`, showing
+what the implementation showed. -/
+theorem Obligations.run_refines {σ : Type} {impl : Engine σ} (h : Obligations impl) :
+    ∀ («as» : List Action) (st : σ), impl.Reachable st →
+      Run (impl.view st) «as» (impl.run st «as»).1 (impl.view (impl.run st «as»).2)
+  | [], _, _ => .nil _
+  | a :: «as», st, hr => .cons (h.refines st a hr) (h.run_refines «as» _ (.step a hr))
+
+/-- From a start, every list of actions is a spec `Run` from `Config.start`. -/
+theorem Obligations.start_run {σ : Type} {impl : Engine σ} (h : Obligations impl) {c : Config}
+    {addresses : List Address} {ip : IpServices} {st : σ} (hs : impl.start c addresses ip = some st)
+    («as» : List Action) :
+    Run (c.start addresses ip) «as» (impl.run st «as»).1 (impl.view (impl.run st «as»).2) := by
+  rw [← h.start c addresses ip st hs]
+  exact h.run_refines «as» st (.start hs)
+
+/-- The obligations can be met together: an engine that runs the spec itself,
+taking any allowed transition, meets them. -/
+theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := by
+  classical
+  refine ⟨{ start := fun c addresses ip => if c.Valid then some (c.start addresses ip) else none
+            step := fun s a => (Classical.choose (transition_total s a),
+              Classical.choose (Classical.choose_spec (transition_total s a)))
+            view := id
+            admits := fun _ => True }, ?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, ?_, ?_⟩
+  · intro c addresses ip st h
+    dsimp only at h
+    split at h
+    · rename_i hv; exact ⟨hv, trivial⟩
+    · cases h
+  · intro c addresses ip hv _
+    simp [hv]
+  · exact ⟨Config.mk 0 1 (PortRange.mk 49152 65535 (by decide) (by decide)) false false 65535,
+      Nat.one_pos, trivial⟩
+  · intro c addresses ip st h
+    dsimp only at h
+    split at h
+    · cases h; rfl
+    · cases h
+  · intro st a _
+    exact Classical.choose_spec (Classical.choose_spec (transition_total st a))
+
+/-- The interface's IP facts on the example: a unicast datagram names its
+header destination, and a datagram to group 224.0.0.1 names the receiving
+host's own address. -/
+example : FromIp [exThere] (exArrival exHere exThere []) := by
+  unfold FromIp; decide
+
+example : FromIp [exThere]
+    { exArrival exHere (.v4 [224, 0, 0, 1] rfl) [] with specificDestination := exThere } := by
+  unfold FromIp; decide
+
+example : ¬ FromIp [exThere] (exArrival exHere (.v4 [224, 0, 0, 1] rfl) []) := by
+  unfold FromIp; decide
 
 end UdpSpec
