@@ -16,7 +16,9 @@ public import FictionetProtoHuffman.Groups.huffman_row
 public import FictionetProtoHuffman.Groups.huffman_emits
 public import FictionetProtoHuffman.Groups.huffman_padded
 public import FictionetProtoHuffman.Groups.huffman_LENGTHS
-public import FictionetProtoHuffman.Groups.huffman_encoded_len_loop
+public import FictionetProtoHuffman.Groups.huffman_short_len_loop
+public import FictionetProtoHuffman.Groups.huffman_long_len_loop
+public import FictionetProtoHuffman.Groups.huffman_encoded_len
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_CoreCloneClone_clone
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_CoreCloneClone
