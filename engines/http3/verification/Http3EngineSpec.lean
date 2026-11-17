@@ -636,6 +636,24 @@ def LocalSettings (ss : List Setting) : Prop :=
   SettingsWellFormed ss ∧ (ss.map Http3Spec.Setting.id).Nodup ∧
   ∃ s ∈ ss, Http3Spec.isGrease s.id = true
 
+/-- RFC 9114 sections 7.1 and 7.2.4.2; RFC 9000 section 16: individual
+setting integers can all fit while the complete SETTINGS payload exceeds the
+frame-length domain. This checks the actual frame encoding, including its
+length. It is a local setup refusal, not a new limit advertised to the peer. -/
+def SettingsEncodable (settings : List Setting) : Bool :=
+  (Http3Spec.Writing.writeFrame (.settings settings)).isSome
+
+theorem settings_encodable_iff (settings : List Setting) :
+    SettingsEncodable settings = true ↔ ∃ bytes, Http3Spec.EncodesFrame (.settings settings) bytes := by
+  constructor
+  · intro ready
+    cases written : Http3Spec.Writing.writeFrame (.settings settings) with
+    | none => simp [SettingsEncodable, written] at ready
+    | some bytes => exact ⟨bytes, Http3Spec.Writing.writeFrame_sound written⟩
+  · rintro ⟨bytes, encoded⟩
+    obtain ⟨actual, written⟩ := Http3Spec.Writing.writeFrame_complete encoded
+    simp [SettingsEncodable, written]
+
 /-- RFC 9114 section 7.2.4.2: accepted early data forbids reducing limits
 or omitting previously nondefault values. QPACK's nonzero maximum must be
 unchanged, as RFC 9204 section 3.2.3 additionally requires. -/
@@ -770,7 +788,9 @@ section, every retained request field list and the QPACK string workspace
 unbounded. Sections 4.2.2 and 10.5.1 name this setting as the mechanism that
 bounds field sections; the approved capacity mechanism bounds them only by
 what we advertise, so the advertisement is required here. Any value is
-allowed, so no RFC rule is narrowed. -/
+allowed, so no RFC rule is narrowed. The whole local SETTINGS frame must also
+have an encoding. The former per-setting checks alone could admit a setup whose
+mandatory first control frame could never be written (sections 7.1 and 7.2.4.2). -/
 def ConfigValid (c : Config) : Prop :=
   LocalSettings c.localSettings ∧ StaticTable c.staticTable ∧
   3 ≤ c.maxUnidirectional ∧ 1024 ≤ c.unidirectionalCredit ∧
@@ -778,7 +798,12 @@ def ConfigValid (c : Config) : Prop :=
   (∀ scheme, HttpScheme scheme → c.http.mandatoryAuthority scheme) ∧
   0 < c.pushWaitMilliseconds ∧ 0 < c.idleTimeoutMilliseconds ∧
   0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes ∧
-  (settingsValues c.localSettings).fields ≠ none
+  (settingsValues c.localSettings).fields ≠ none ∧ SettingsEncodable c.localSettings = true
+
+theorem config_settings_encodable {c : Config} (valid : ConfigValid c) :
+    ∃ bytes, Http3Spec.EncodesFrame (.settings c.localSettings) bytes := by
+  rcases valid with ⟨_, _, _, _, _, _, _, _, _, _, _, ready⟩
+  exact (settings_encodable_iff _).1 ready
 
 /-- The advertised SETTINGS_MAX_FIELD_SECTION_SIZE. `ConfigValid` requires
 it to be present, so the default is never used for a valid configuration. -/
@@ -3271,7 +3296,7 @@ def startupRun : List Event :=
 is rejected: it would leave peer field sections unbounded. -/
 example : ¬ ConfigValid { config with localSettings := [⟨0x21, 0⟩] } := by
   intro valid
-  exact valid.2.2.2.2.2.2.2.2.2.2 rfl
+  exact valid.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 /-- A whole DATA frame behind a blocked field section is not an input the
 engine takes; the provider keeps it, as for chunked DATA. -/
@@ -3316,7 +3341,7 @@ example : FrameReady (putStream fresh 0 { kind := .request, isLocal := false }) 
 example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
   · refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-      by decide, by decide, by decide⟩
+      by decide, by decide, by decide, by decide +kernel⟩
     · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], rfl⟩⟩
       intro setting member
       have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨6, 16384⟩ := by simpa [config] using member
@@ -4026,6 +4051,13 @@ def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
   | .raw id bytes, out => out = some (id, bytes)
   | _, out => out = none
 
+/-- Valid setup admits the whole mandatory SETTINGS frame, not just each
+integer parameter separately. Its writer cannot legitimately refuse it. -/
+theorem admitted_settings_encodable {c : Config} (valid : ConfigValid c) (id maximum : Nat) :
+    ∃ wire, StreamBytes maximum (.frame id (.settings c.localSettings)) (some (id, wire)) := by
+  obtain ⟨wire, encoded⟩ := config_settings_encodable valid
+  exact ⟨wire, .settings c.localSettings, wire, rfl, encoded, rfl⟩
+
 /-- The actual sender's DATA admission provides a constructive wire witness;
 the writer cannot legitimately refuse a DATA command admitted by sendData. -/
 theorem admitted_data_encodable {c : Config} {s next : Connection} {id : Nat} {bytes : Bytes}
@@ -4550,6 +4582,48 @@ structure Engine (σ : Type) where
   drive : Config → σ → Opportunity → Option Event
   view : σ → Connection
 
+inductive SetupRefusal where
+  | unencodableSettings
+  deriving DecidableEq, Repr
+
+/-- Wire-domain admission for trusted setup. Authentication and semantic
+configuration evidence still belong to the setup owner. An unencodable local
+SETTINGS frame is refused before startup can enqueue it, rather than waiting
+for a writer failure after the control stream has already opened. -/
+def Engine.initialize {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated) :
+    Except SetupRefusal σ :=
+  if SettingsEncodable config.localSettings then .ok (impl.start config negotiated)
+  else .error .unencodableSettings
+
+theorem Engine.initialize_accepts {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated)
+    (encoded : ∃ wire, Http3Spec.EncodesFrame (.settings config.localSettings) wire) :
+    impl.initialize config negotiated = .ok (impl.start config negotiated) := by
+  have ready := (settings_encodable_iff _).2 encoded
+  simp [Engine.initialize, ready]
+
+theorem Engine.initialize_valid {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated)
+    (valid : ConfigValid config) : impl.initialize config negotiated = .ok (impl.start config negotiated) :=
+  impl.initialize_accepts config negotiated (config_settings_encodable valid)
+
+theorem Engine.initialize_encodable {σ : Type} (impl : Engine σ) (config : Config) (negotiated : Negotiated)
+    (state : σ) (started : impl.initialize config negotiated = .ok state) :
+    ∃ wire, Http3Spec.EncodesFrame (.settings config.localSettings) wire := by
+  unfold Engine.initialize at started
+  split at started
+  · exact (settings_encodable_iff _).1 (by assumption)
+  · cases started
+
+example {σ : Type} (impl : Engine σ) : impl.initialize Examples.config Examples.negotiated =
+    .ok (impl.start Examples.config Examples.negotiated) := by
+  have ready : SettingsEncodable Examples.config.localSettings = true := by decide +kernel
+  simp [Engine.initialize, ready]
+
+example {σ : Type} (impl : Engine σ) :
+    impl.initialize { Examples.config with localSettings := [⟨0x21, 0⟩, ⟨6, 2 ^ 62⟩] } Examples.negotiated =
+      .error .unencodableSettings := by
+  have refused : SettingsEncodable [⟨0x21, 0⟩, ⟨6, 2 ^ 62⟩] = false := by decide +kernel
+  simp only [Engine.initialize, refused, Bool.false_eq_true, ite_false]
+
 /-- Commit is reached only after the complete output reservation succeeds.
 Neither a blocked peer event nor a busy world call changes engine state. -/
 def Engine.submit {σ : Type} (impl : Engine σ) (state : σ) (event : Event) : Except Output.Refusal σ :=
@@ -4588,6 +4662,15 @@ inductive Engine.Reachable {σ : Type} (impl : Engine σ) (trust : SetupTrust)
       SetupEvidence trust config n → Engine.Reachable impl trust config (impl.start config n)
   | step {st next : σ} (event : Event) : Engine.Reachable impl trust config st →
       impl.step st event = some next → Engine.Reachable impl trust config next
+
+theorem Engine.initialized_reachable {σ : Type} (impl : Engine σ) (trust : SetupTrust)
+    (config : Config) (negotiated : Negotiated) (state : σ)
+    (valid : ConfigValid config) (facts : NegotiatedValid config negotiated)
+    (source : SetupEvidence trust config negotiated)
+    (started : impl.initialize config negotiated = .ok state) : impl.Reachable trust config state := by
+  rw [impl.initialize_valid config negotiated valid] at started
+  cases started
+  exact .start negotiated valid facts source
 
 /-- The implementation's run over a list of inputs. -/
 def Engine.run {σ : Type} (impl : Engine σ) : σ → List Event → Option σ
@@ -4738,6 +4821,15 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
   authorize fabricating an opportunity or treating network silence as credit. -/
   drive : ∀ config st opportunity, ConfigValid config → impl.Reachable trust config st →
     impl.drive config st opportunity = impl.dispatch config st opportunity
+
+theorem Obligations.settings_writer_encodes {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (state : σ) (id : Nat)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config state) :
+    impl.write state (.frame id (.settings config.localSettings)) ≠ .unencodable := by
+  intro refused
+  obtain ⟨wire, encoded⟩ := admitted_settings_encodable valid id (impl.view state).peerSettings.table
+  apply writeAllowed_not_refused ⟨some (id, wire), encoded⟩
+  simpa only [refused] using ob.write config state (.frame id (.settings config.localSettings)) valid reachable
 
 theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (ob : Obligations trust impl) (config : Config) (st : σ) (event : Event) (next : σ)
@@ -5011,6 +5103,10 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms Output.drained_feedback_fits
 #print axioms admitted_headers_encodable
 #print axioms admitted_promise_encodable
+#print axioms settings_encodable_iff
+#print axioms admitted_settings_encodable
+#print axioms Engine.initialized_reachable
+#print axioms Obligations.settings_writer_encodes
 
 end Interface
 
