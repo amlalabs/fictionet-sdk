@@ -123,8 +123,9 @@ pub enum Header {
     },
 }
 
-/// Prefix information. Invalid prefix lengths and lifetimes are retained:
-/// RFC 4862 section 5.5.3 makes the host ignore that option, not the message.
+/// Prefix information. Reception validates the prefix length and clears
+/// reserved address bits (RFC 4861 section 4.6.2). The engine handles the
+/// advertised lifetimes according to RFC 4862 section 5.5.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrefixInformation {
     pub prefix_len: u8,
@@ -286,6 +287,26 @@ fn deliver_option(
     true
 }
 
+/// RFC 4861 section 4.6.2 limits Prefix Length to 128 and ignores the
+/// reserved trailing prefix bits. Malformed used options discard the message.
+fn received_option(header: Header, option: NdOption) -> Result<NdOption, Error> {
+    match option {
+        NdOption::PrefixInformation(mut prefix) => {
+            if prefix.prefix_len > 128 {
+                if uses_option(header, option::PREFIX_INFORMATION) {
+                    return Err(Error::OptionLength);
+                }
+            } else if prefix.prefix_len == 0 {
+                prefix.prefix = 0;
+            } else if prefix.prefix_len < 128 {
+                prefix.prefix &= u128::MAX << (128 - u32::from(prefix.prefix_len));
+            }
+            Ok(NdOption::PrefixInformation(prefix))
+        }
+        other => Ok(other),
+    }
+}
+
 pub struct Message<R: ReceiverView> {
     envelope: Envelope,
     receiver: Option<R>,
@@ -378,6 +399,7 @@ impl<R: ReceiverView> Message<R> {
             self.option_have = 0;
             let mut deliver = true;
             if let Some(receiver) = &self.receiver {
+                self.option = received_option(self.header, self.option)?;
                 deliver = deliver_option(
                     self.header,
                     self.option,
@@ -1358,6 +1380,105 @@ mod tests {
                 .iter()
                 .any(|event| matches!(event, Fed::More(Event::Option(NdOption::Mtu(1300)))))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn receiving_prefix_information_ignores_reserved_address_bits() -> Result<(), Error> {
+        let header = Header::RouterAdvertisement {
+            cur_hop_limit: 0,
+            managed: false,
+            other: false,
+            router_lifetime: 0,
+            reachable_time: 0,
+            retrans_timer: 0,
+        };
+        for (prefix_len, expected) in [
+            (0, 0),
+            (1, 0x8000_0000_0000_0000_0000_0000_0000_0000),
+            (7, 0xfe00_0000_0000_0000_0000_0000_0000_0000),
+            (8, 0xff00_0000_0000_0000_0000_0000_0000_0000),
+            (63, 0xffff_ffff_ffff_fffe_0000_0000_0000_0000),
+            (64, 0xffff_ffff_ffff_ffff_0000_0000_0000_0000),
+            (65, 0xffff_ffff_ffff_ffff_8000_0000_0000_0000),
+            (127, 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_fffe),
+            (128, u128::MAX),
+        ] {
+            let prefix = PrefixInformation {
+                prefix_len,
+                on_link: false,
+                autonomous: false,
+                valid_lifetime: 600,
+                preferred_lifetime: 300,
+                prefix: u128::MAX,
+            };
+            let options = emit_in(PutOption::new(NdOption::PrefixInformation(prefix), &[])?, 1);
+            let bytes = emit_in(PutMessage::new(envelope(), header, &options)?, 1);
+            let found = run(
+                Message::receiving(envelope(), receiver(Role::Host))?,
+                &[&bytes],
+            )?;
+            assert_eq!(
+                found,
+                vec![
+                    Fed::More(Event::Header(header)),
+                    Fed::More(Event::Option(NdOption::PrefixInformation(
+                        PrefixInformation {
+                            prefix: expected,
+                            ..prefix
+                        }
+                    ))),
+                    Fed::Last(Event::End),
+                ]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn receiving_rejects_a_used_prefix_with_an_impossible_length() -> Result<(), Error> {
+        let advertisement = Header::RouterAdvertisement {
+            cur_hop_limit: 0,
+            managed: false,
+            other: false,
+            router_lifetime: 0,
+            reachable_time: 0,
+            retrans_timer: 0,
+        };
+        for prefix_len in [129, 255] {
+            let prefix = NdOption::PrefixInformation(PrefixInformation {
+                prefix_len,
+                on_link: false,
+                autonomous: false,
+                valid_lifetime: 600,
+                preferred_lifetime: 300,
+                prefix: 0,
+            });
+            let options = emit_in(PutOption::new(prefix, &[])?, 1);
+            let bytes = emit_in(PutMessage::new(envelope(), advertisement, &options)?, 1);
+            assert_eq!(
+                run(
+                    Message::receiving(envelope(), receiver(Role::Host))?,
+                    &[&bytes]
+                ),
+                Err(Error::OptionLength)
+            );
+            let bytes = emit_in(
+                PutMessage::new(envelope(), Header::RouterSolicitation, &options)?,
+                1,
+            );
+            let found = run(
+                Message::receiving(envelope(), receiver(Role::Router))?,
+                &[&bytes],
+            )?;
+            assert_eq!(
+                found,
+                vec![
+                    Fed::More(Event::Header(Header::RouterSolicitation)),
+                    Fed::Last(Event::End),
+                ]
+            );
+        }
         Ok(())
     }
 

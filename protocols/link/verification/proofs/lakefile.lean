@@ -56,3 +56,7 @@ package linkProofs where
 @[default_target] lean_lib LinkNdNeighbor
 
 @[default_target] lean_lib LinkNdRedirect
+
+@[default_target] lean_lib LinkNdPrefix
+
+@[default_target] lean_lib LinkNdKinds

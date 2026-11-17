@@ -32,3 +32,11 @@ theorem take_set_succ {α : Type} (l : List α) (w : Nat) (y : α) (h : w < l.le
   simp
 
 end Library
+
+namespace CodecMeaning
+
+/-- `layout!` rules match on literal patterns, `v#uscalar`. -/
+theorem uscalar_mk_val {ty : UScalarTy} (b : BitVec ty.numBits) :
+    (UScalar.mk b : UScalar ty).val = b.toNat := rfl
+
+end CodecMeaning
