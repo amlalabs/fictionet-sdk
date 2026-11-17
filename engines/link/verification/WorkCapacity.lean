@@ -194,10 +194,12 @@ theorem mapAddresses_below (s : State) (f : LocalAddress → LocalAddress)
   | (simp only [naReservations, mapped]; rfl)
 
 theorem reportAssigned_below (s : State) (a : LocalAddress) : Below (reportAssigned s a) s := by
+  have cleared : Below { s with
+      out := s.out.filter (fun o => !o.obsoleteOnAssignment a.address) } s := by constructor <;> rfl
   unfold reportAssigned
   split
-  · exact (emit_below _ _).trans (emit_below _ _)
-  · exact emit_below _ _
+  · exact (emit_below _ _).trans ((emit_below _ _).trans cleared)
+  · exact (emit_below _ _).trans cleared
 
 theorem serviceDad_below (s : State) (address : Ip6) : Below (serviceDad s address) s := by
   unfold serviceDad
@@ -251,6 +253,7 @@ theorem removeAddress_below (s : State) (a : Ip6) : Below (removeAddress s a) s 
   have shrunk : Below
       { s with
         addresses := kept.map transfer,
+        out := s.out.filter (fun o => !o.controlUsesAddress a),
         neighbors := s.neighbors.map (fun n => { n with queue := n.queue.filter (fun p => p.source != a) }),
         announcements := s.announcements.filter (fun announcement => announcement.target != a),
         delayed := s.delayed.filter (fun d => d.packet.source != a) } s := by

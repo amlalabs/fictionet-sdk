@@ -35,17 +35,20 @@ theorem putNeighbor_out (s : State) (n : Neighbor) :
 
 theorem removeAddress_out (s : State) (a : Ip6) :
     (removeAddress s a).out.length ≤ s.out.length + 1 := by
+  have kept := List.length_filter_le (fun o : Output => !o.controlUsesAddress a) s.out
   simp only [removeAddress]
   split
-  · simp
-  · simp [emit_out]
+  · simpa using kept.trans (Nat.le_add_right s.out.length 1)
+  · simpa only [emit_out] using Nat.add_le_add_right kept 1
 
 theorem reportAssigned_out (s : State) (a : LocalAddress) :
     (reportAssigned s a).out.length ≤ s.out.length + 2 := by
+  have kept := List.length_filter_le (fun o : Output => !o.obsoleteOnAssignment a.address) s.out
   simp only [reportAssigned]
   split
-  · simp [emit_out]
-  · simp [emit_out]
+  · simpa only [emit_out] using Nat.add_le_add_right kept 2
+  · simp only [emit_out]
+    omega
 
 theorem serviceArp_out (s : State) (p : Packet4) :
     (serviceArp s p).out.length ≤ s.out.length + 1 := by
@@ -116,7 +119,9 @@ theorem serviceDad_out (s : State) (a : Ip6) :
   simp only [serviceDad]
   split
   all_goals try split_ifs
-  all_goals simp_all [reportAssigned, emit, markNs]
+  all_goals first
+  | exact reportAssigned_out _ _
+  | simp_all [emit, markNs]
 
 theorem fold_emit_out (s : State) (xs : List Packet6) :
     (xs.foldl (fun acc p => emit acc (.addressUnreachable p 3)) s).out.length =
