@@ -6,6 +6,8 @@ require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoUdp from "../../../protocols/udp/verification"
 require protoUdpSpec from "../../../protocols/udp/verification/spec"
+require addressesRoutesSpec from "../../../core/verification/address-spec"
+require ipSpec from "../../ip/verification"
 
 package udpProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -46,6 +48,8 @@ package udpProofs where
 @[default_target] lean_lib UdpSatisfiable
 
 @[default_target] lean_lib UdpSpecDone
+
+@[default_target] lean_lib UdpIpBoundary
 
 @[default_target] lean_lib UdpObligations
 

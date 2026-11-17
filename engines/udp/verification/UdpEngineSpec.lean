@@ -1,4 +1,5 @@
 import UdpProtoSpec
+import StackBoundary
 
 namespace UdpSpec
 
@@ -241,16 +242,19 @@ instance (s d : Address) (b : List Octet) (n : Nat) : Decidable (sumChecks s d b
 UDP "should not make any assumptions about the format or content of options").
 `tos` is the received TOS / Traffic Class. `replyAllowed` and
 `directedBroadcast` are IP's verdicts (see the header). -/
-structure Datagram where
-  source : Address
-  destination : Address
-  specificDestination : Address
-  bytes : List Octet
-  options : List Octet
-  tos : Octet
-  replyAllowed : Bool
-  directedBroadcast : Bool
-  deriving DecidableEq
+abbrev Datagram := StackBoundary.Datagram Address Octet
+
+namespace Datagram
+export StackBoundary.Datagram (mk)
+abbrev source (p : Datagram) := StackBoundary.Datagram.source p
+abbrev destination (p : Datagram) := StackBoundary.Datagram.destination p
+abbrev specificDestination (p : Datagram) := StackBoundary.Datagram.specificDestination p
+abbrev bytes (p : Datagram) := StackBoundary.Datagram.bytes p
+abbrev options (p : Datagram) := StackBoundary.Datagram.options p
+abbrev tos (p : Datagram) := StackBoundary.Datagram.tos p
+abbrev replyAllowed (p : Datagram) := StackBoundary.Datagram.replyAllowed p
+abbrev directedBroadcast (p : Datagram) := StackBoundary.Datagram.directedBroadcast p
+end Datagram
 
 /-- An ICMP error IP received about a datagram this host sent (RFC 1122
 4.1.3.3), whole, as RFC 1122 3.4 RECV_ICMP passes it up ("result, src, dst,
