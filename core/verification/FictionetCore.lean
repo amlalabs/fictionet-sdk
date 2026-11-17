@@ -38,13 +38,6 @@ axiom U64.Insts.CoreHashHash.hash
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
-/-- [core::f64::{f64}::from_bits]:
-    Source: '/rustc/library/core/src/num/f64.rs'
-    Name pattern: [core::f64::{f64}::from_bits]
-    Visibility: public -/
-@[rust_fun "core::f64::{f64}::from_bits"]
-axiom core.f64.F64.from_bits : Std.U64 → Result F64
-
 /-- [core::num::{u64}::wrapping_neg]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::wrapping_neg]
@@ -1643,6 +1636,7 @@ def domain_names.sni_host_name (bytes : Slice Std.U8) : Result Bool := do
     Visibility: public -/
 structure entropy.Generator (Self : Type _) where
   coremarkerCopyInst : core.marker.Copy Self
+  corecmpEqInst : core.cmp.Eq Self
   block : Self → Array Std.U8 32#usize → Std.U64 → Result (Array Std.U8
     64#usize)
 
@@ -1802,20 +1796,20 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
     let i3 ← «at» + 1#usize
     let i4 ← Array.index_usize seed i3
     let i5 ← lift (UScalar.cast .U32 i4)
-    let i6 ← i5 <<< 8#i32
-    let i7 ← lift (i2 ||| i6)
+    let i6 ← i5 * 256#u32
+    let i7 ← i2 + i6
     let i8 ← «at» + 2#usize
     let i9 ← Array.index_usize seed i8
     let i10 ← lift (UScalar.cast .U32 i9)
-    let i11 ← i10 <<< 16#i32
-    let i12 ← lift (i7 ||| i11)
+    let i11 ← i10 * 65536#u32
+    let i12 ← i7 + i11
     let i13 ← «at» + 3#usize
     let i14 ← Array.index_usize seed i13
     let i15 ← lift (UScalar.cast .U32 i14)
-    let i16 ← i15 <<< 24#i32
-    let i17 ← 4#usize + i
-    let i18 ← lift (i12 ||| i16)
-    let a ← Array.update init i17 i18
+    let i16 ← i15 * 16777216#u32
+    let i17 ← i12 + i16
+    let i18 ← 4#usize + i
+    let a ← Array.update init i18 i17
     let i19 ← i + 1#usize
     ok (cont (a, i19))
   else ok (done init)
@@ -1948,6 +1942,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
   entropy.ChaCha20 := {
   coremarkerCopyInst := entropy.ChaCha20.Insts.CoreMarkerCopy
+  corecmpEqInst := entropy.ChaCha20.Insts.CoreCmpEq
   block := entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 }
 
@@ -1982,6 +1977,18 @@ def entropy.StreamChaCha20.new
   entropy.Stream.with_generator
     entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () seed
 
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_block]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.next_block
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (entropy.Stream G)
+  := do
+  massert (self.counter < core.num.U64.MAX)
+  let i ← self.counter + 1#u64
+  let a ← GeneratorInst.block self.generator self.seed i
+  ok { self with counter := i, block := a, used := 0#usize }
+
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_byte]:
     Source: 'core/src/entropy.rs' -/
 def entropy.Stream.next_byte
@@ -1989,18 +1996,13 @@ def entropy.Stream.next_byte
   :
   Result (Std.U8 × (entropy.Stream G))
   := do
-  massert ((¬ (self.used >= 64#usize)) || (self.counter < core.num.U64.MAX))
-  let (i, a, i1) ←
+  let self1 ←
     if self.used >= 64#usize
-    then
-      do
-      let i2 ← self.counter + 1#u64
-      let a1 ← GeneratorInst.block self.generator self.seed i2
-      ok (i2, a1, 0#usize)
-    else ok (self.counter, self.block, self.used)
-  let byte ← Array.index_usize a i1
-  let i2 ← i1 + 1#usize
-  ok (byte, { self with counter := i, block := a, used := i2 })
+    then entropy.Stream.next_block GeneratorInst self
+    else ok self
+  let byte ← Array.index_usize self1.block self1.used
+  let i ← self1.used + 1#usize
+  ok (byte, { self1 with used := i })
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop body 0:
     Source: 'core/src/entropy.rs'
@@ -2008,17 +2010,36 @@ def entropy.Stream.next_byte
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (out : Slice Std.U8) (done1 : Std.Usize) :
   Result (ControlFlow ((entropy.Stream G) × (Slice Std.U8) × Std.Usize)
     ((entropy.Stream G) × (Slice Std.U8)))
   := do
-  let i1 := Slice.len out
-  if i < i1
+  let i := Slice.len out
+  if done1 < i
   then
-    let (i2, self1) ← entropy.Stream.next_byte GeneratorInst self
-    let s ← Slice.update out i i2
-    let i3 ← i + 1#usize
-    ok (cont (self1, s, i3))
+    let self1 ←
+      if self.used >= 64#usize
+      then entropy.Stream.next_block GeneratorInst self
+      else ok self
+    let i1 := Slice.len out
+    let wanted ← i1 - done1
+    let left ← 64#usize - self1.used
+    let count ← if wanted < left
+                  then ok wanted
+                  else ok left
+    let i2 ← done1 + count
+    let (s, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+        { start := done1, «end» := i2 }
+    let i3 ← self1.used + count
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self1.block
+        { start := self1.used, «end» := i3 }
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    let out1 := index_mut_back s2
+    ok (cont ({ self1 with used := i3 }, out1, i2))
   else ok (done (self, out))
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop 0:
@@ -2027,13 +2048,13 @@ def entropy.Stream.fill_loop.body
 @[rust_loop]
 def entropy.Stream.fill_loop
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (out : Slice Std.U8) (done1 : Std.Usize) :
   Result ((entropy.Stream G) × (Slice Std.U8))
   := do
   loop
-    (fun (self1, out1, i1) => entropy.Stream.fill_loop.body GeneratorInst self1
-      out1 i1)
-    (self, out, i)
+    (fun (self1, out1, done2) => entropy.Stream.fill_loop.body GeneratorInst
+      self1 out1 done2)
+    (self, out, done1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]:
     Source: 'core/src/entropy.rs'
@@ -2102,18 +2123,17 @@ def entropy.unit_bits (word : Std.U64) : Result Std.U64 := do
     let i3 ← exponent <<< 52#i32
     ok (i3 ||| fraction)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_f64]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_f64_bits]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.random_f64
+def entropy.Stream.random_f64_bits
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   :
-  Result (F64 × (entropy.Stream G))
+  Result (Std.U64 × (entropy.Stream G))
   := do
   let (i, self1) ← entropy.Stream.random_u64 GeneratorInst self
   let i1 ← entropy.unit_bits i
-  let fl ← core.f64.F64.from_bits i1
-  ok (fl, self1)
+  ok (i1, self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop body 0:
     Source: 'core/src/entropy.rs'
@@ -2211,48 +2231,61 @@ def entropy.Stream.Insts.CoreCloneClone {G : Type _} (GeneratorInst :
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (other : entropy.Stream G) (i : Std.Usize) :
+  {G : Type _} (GeneratorInst : entropy.Generator G) (t : G)
+  (a : Array Std.U8 32#usize) (i : Std.U64) (a1 : Array Std.U8 64#usize)
+  (i1 : Std.Usize) (t1 : G) (a2 : Array Std.U8 32#usize) (i2 : Std.U64)
+  (a3 : Array Std.U8 64#usize) (i3 : Std.Usize) (i4 : Std.Usize) :
   Result (ControlFlow Std.Usize Bool)
   := do
-  if i < 32#usize
+  if i4 < 32#usize
   then
-    let i1 ← Array.index_usize self.seed i
-    let i2 ← Array.index_usize other.seed i
-    if i1 != i2
+    let i5 ← Array.index_usize a i4
+    let i6 ← Array.index_usize a2 i4
+    if i5 != i6
     then ok (done false)
-    else let i3 ← i + 1#usize
-         ok (cont i3)
+    else let i7 ← i4 + 1#usize
+         ok (cont i7)
   else
-    let i1 ← entropy.Stream.position GeneratorInst self
-    let i2 ← entropy.Stream.position GeneratorInst other
-    ok (done (i1 = i2))
+    let i5 ←
+      entropy.Stream.position GeneratorInst
+        { generator := t, seed := a, counter := i, block := a1, used := i1 }
+    let i6 ←
+      entropy.Stream.position GeneratorInst
+        { generator := t1, seed := a2, counter := i2, block := a3, used := i3 }
+    ok (done (i5 = i6))
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (other : entropy.Stream G) (i : Std.Usize) :
+  {G : Type _} (GeneratorInst : entropy.Generator G) (t : G)
+  (a : Array Std.U8 32#usize) (i : Std.U64) (a1 : Array Std.U8 64#usize)
+  (i1 : Std.Usize) (t1 : G) (a2 : Array Std.U8 32#usize) (i2 : Std.U64)
+  (a3 : Array Std.U8 64#usize) (i3 : Std.Usize) (i4 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun i1 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
-      GeneratorInst self other i1)
-    i
+    (fun i5 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+      GeneratorInst t a i a1 i1 t1 a2 i2 a3 i3 i5)
+    i4
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-@[reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (other : entropy.Stream G) :
   Result Bool
   := do
-  entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst self other
-    0#usize
+  let same_generator ←
+    GeneratorInst.corecmpEqInst.partialEqInst.eq self.generator other.generator
+  if same_generator
+  then
+    entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst
+      self.generator self.seed self.counter self.block self.used
+      other.generator other.seed other.counter other.block other.used 0#usize
+  else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/
