@@ -78,6 +78,77 @@ theorem interpreted_options (items : List (Nat × RawOption)) (sending : Bool)
         cases h
         simp [meaning, ih _ later]
 
+theorem interpret_clear_options (items : List (Nat × RawOption)) (sending : Bool)
+    (clear : ∀ item ∈ items, ipv4OptionErrors item.1 item.2 sending = []) :
+    interpretAll items sending = .ok (items.map (fun item => (item.1, decodeIpv4Option item.2))) := by
+  induction items with
+  | nil => rfl
+  | cons item rest ih =>
+    obtain ⟨position, raw⟩ := item
+    have head : interpretIpv4Option position raw sending = .ok (decodeIpv4Option raw) := by
+      simp [interpretIpv4Option, clear (position, raw) (by simp)]
+    have tail := ih (fun item member => clear item (by simp [member]))
+    simp only [interpretAll]
+    rw [head, tail]
+    rfl
+
+/-- Sender option validity guarantees both complete framing and a semantic
+interpretation; it cannot certify an area that the shared decoder refuses. -/
+theorem sender_options_interpreted (area : List UInt8)
+    (valid : ∀ error, ¬ Ipv4OptionsError area error true) :
+    (frameIpv4Options 20 area).error = none ∧
+      interpretAll (frameIpv4Options 20 area).items true =
+        .ok ((frameIpv4Options 20 area).items.map
+          (fun item => (item.1, decodeIpv4Option item.2))) := by
+  have framed : (frameIpv4Options 20 area).error = none := by
+    cases failed : (frameIpv4Options 20 area).error with
+    | none => rfl
+    | some error => exact False.elim (valid error (Or.inl failed))
+  refine ⟨framed, interpret_clear_options _ true ?_⟩
+  intro item member
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  intro error among
+  exact valid error (Or.inr (Or.inl ⟨item.1, item.2, member, among⟩))
+
+def SenderApart (a b : Ipv4Option) : Prop :=
+  (∀ kind, a.onceKind = some kind → b.onceKind ≠ some kind) ∧
+    ¬ (a.isSourceRoute = true ∧ b.isSourceRoute = true)
+
+theorem SenderApart.symm {a b : Ipv4Option} (h : SenderApart a b) : SenderApart b a := by
+  exact ⟨fun kind second first => h.1 kind first second,
+    fun both => h.2 ⟨both.2, both.1⟩⟩
+
+/-- Complete framing, local option validity, sender multiplicity and zero
+padding discharge every clause of the protocol's sender option validator. -/
+theorem sender_options_no_errors (area : List UInt8)
+    (framed : (frameIpv4Options 20 area).error = none)
+    (clear : ∀ item ∈ (frameIpv4Options 20 area).items,
+      ipv4OptionErrors item.1 item.2 true = [])
+    (apart : (frameIpv4Options 20 area).items.Pairwise
+      (fun a b => SenderApart (decodeIpv4Option a.2) (decodeIpv4Option b.2)))
+    (padding : ∀ index, index < (frameIpv4Options 20 area).padding.length →
+      byteAt (frameIpv4Options 20 area).padding index = 0) :
+    ∀ error, ¬ Ipv4OptionsError area error true := by
+  have pair : ∀ (i j : Nat) (a b : Nat × RawOption), i < j → (frameIpv4Options 20 area).items[i]? = some a →
+      (frameIpv4Options 20 area).items[j]? = some b →
+      SenderApart (decodeIpv4Option a.2) (decodeIpv4Option b.2) := by
+    intro i j a b ordered first second
+    obtain ⟨iBound, rfl⟩ := List.getElem?_eq_some_iff.mp first
+    obtain ⟨jBound, rfl⟩ := List.getElem?_eq_some_iff.mp second
+    exact List.pairwise_iff_getElem.mp apart i j iBound jBound ordered
+  intro error problem
+  rcases problem with badFrame | ⟨position, raw, member, among⟩ |
+      ⟨i, j, pi, pj, ri, rj, kind, ordered, first, second, kindFirst, kindSecond, _⟩ |
+      ⟨i, j, pi, pj, ri, rj, ordered, first, second, sourceFirst, sourceSecond, _, _⟩ |
+      ⟨index, inside, nonzero, _⟩
+  · rw [framed] at badFrame
+    cases badFrame
+  · rw [clear (position, raw) member] at among
+    cases among
+  · exact (pair i j (pi, ri) (pj, rj) ordered first second).1 kind kindFirst kindSecond
+  · exact (pair i j (pi, ri) (pj, rj) ordered first second).2 ⟨sourceFirst, sourceSecond⟩
+  · exact nonzero (padding index inside)
+
 def FramedRaw : RawOption → Prop
   | .single kind => kind = 0 ∨ kind = 1
   | .tlv kind length data =>
@@ -266,6 +337,14 @@ theorem addrList_natBytes (route : List (BitVec 32)) :
   | nil => simp [addrList]
   | cons address rest ih => simpa only [List.flatMap_cons, addrList_natBytes_cons] using congrArg (address :: ·) ih
 
+theorem addr4_natBytes (address : BitVec 32) : addr4 (natBytes 4 address.toNat) = address := by
+  have decoded : be32 (natBytes 4 address.toNat) 0 = address.toNat := by
+    simpa only [List.append_nil, Nat.mod_eq_of_lt address.isLt] using
+      IpSatisfiable.be32_natBytes [] address.toNat
+  change BitVec.ofNat 32 (be32 (natBytes 4 address.toNat) 0) = address
+  rw [decoded]
+  simp
+
 theorem decode_source_route (kind : Nat) (route : List (BitVec 32))
     (recognized : kind = 131 ∨ kind = 137) :
     decodeIpv4Option (.tlv kind (3 + 4 * route.length)
@@ -296,6 +375,8 @@ theorem frame_tlv_append (position : Nat) (kind : UInt8) (length : Nat)
 
 #print axioms optionList_frame
 #print axioms interpreted_options
+#print axioms sender_options_interpreted
+#print axioms sender_options_no_errors
 #print axioms frame_raw_shape
 #print axioms substantive_decodes
 #print axioms substantive_source
@@ -304,6 +385,7 @@ theorem frame_tlv_append (position : Nat) (kind : UInt8) (length : Nat)
 #print axioms returnRoute4_interpreted
 #print axioms returnRoute4_length
 #print axioms addrList_natBytes
+#print axioms addr4_natBytes
 #print axioms decode_source_route
 #print axioms frame_tlv_append
 
