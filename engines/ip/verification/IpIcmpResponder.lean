@@ -10,6 +10,26 @@ states its own rules on octets: `IcmpAction`, `ErrorAction`, `mayReport4`,
 `mayReport6`. This file joins the two. Every theorem takes only engine facts
 as hypotheses and concludes a protocol predicate on values projected from the
 engine's.
+
+| Protocol contract | Theorem here |
+| --- | --- |
+| `Icmp4ErrorForbidden` (RFC 1122 3.2.2) | `mayReport4_not_forbidden` |
+| `Icmp4Quote`, own source, no Source Quench (RFC 1122 3.2.2; RFC 6633 3) | `errorAction4` |
+| `Icmp6ErrorForbidden` (RFC 4443 2.4(e)) | `mayReport6_not_forbidden` |
+| `Icmp6Quote`, `Icmp6SourceAddress`, rate-limit token (RFC 4443 2.2, 2.4(c), 2.4(f)) | `errorAction6` |
+| `Icmp6NotForCongestion` (RFC 4443 3.1) | `congestion_originates_nothing` |
+| `Icmp4AllowedAction` (RFC 792; RFC 1122 3.2.2.1-3.2.2.9) | `icmp4_action_allowed`, `icmpBad4_discard_allowed`, `received4_whole` |
+| `Icmp6AllowedAction` (RFC 4443 2.4, 3, 4) | `icmp6_action_allowed`, `invokingProtocol_eq` |
+| `EchoReplyFor`, before encoding (RFC 1122 3.2.2.6) | `echo4_reply` |
+| `Icmp6EchoReplyFor`, before encoding (RFC 4443 2.2, 4.2) | `echo6_reply` |
+
+The Echo Reply theorems state the reply the engine queues (`IcmpOutgoing`):
+source, destination, identifier, sequence number and data. `EchoReplyFor` and
+`Icmp6EchoReplyFor` speak of the encoded datagram; the step from the queued
+reply to its octets (`Ipv4Encodes`, `Ipv6Encodes`, `Icmp4Encodes`,
+`Icmp6Encodes`, and the return route of `ReturnRouteRule`) is not proved here.
+`Icmp4ErrorFor` and `Icmp6ErrorFor` (the cause of each error) are not joined
+either.
 -/
 
 namespace IpSpec.Interface
@@ -1260,5 +1280,151 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
     rw [bytes] at specified; exact absurd specified (by decide)
   · omega
   · rw [notAny] at anycast; cases anycast
+
+/-! ## The Echo Reply and the received datagram (RFC 792; RFC 1122 3.2.2.6) -/
+
+/-- RFC 1122 3.2.2.6: the engine's Echo Reply has the specific-destination
+address as its source, returns the identifier and sequence number with code
+zero, and is not fragmented. "Data received in an ICMP Echo Request MUST be
+entirely included in the resulting Echo Reply. However, if sending the Echo
+Reply requires intentional fragmentation that is not implemented, the
+datagram MUST be truncated to maximum transmission size": the data is whole
+when header, ICMP header and data fit the send limit `n`, and otherwise it
+is a prefix that fills the datagram to exactly `n` octets. Without a source
+route in the request the reply goes to the request's source. These are the
+clauses of the protocol spec's `EchoReplyFor` on the reply before it is
+encoded. -/
+theorem echo4_reply (cfg : Config) (s : Machine) (c : Control) (specific : List UInt8)
+    (id sq : BitVec 16) (data : List UInt8) :
+    let reply := echoReply4 cfg s c specific id sq data
+    let header := 20 + 4 * ((reply.options.length + 3) / 4)
+    let n := min 65535 (emtuS4 cfg s specific reply.destination 0)
+    reply.source = specific ∧ reply.fragment = false ∧ reply.hopLimit = s.ttl ∧
+    ((options4 c.header).find? sourceRoute = none → reply.destination = c.source) ∧
+    ∃ kept, reply.message = .v4 (.echoReply 0 id sq kept) ∧
+      (header + 8 + data.length ≤ n → kept = data) ∧
+      (¬ header + 8 + data.length ≤ n →
+        kept <+: data ∧ (header + 8 ≤ n → header + 8 + kept.length = n)) := by
+  refine ⟨rfl, rfl, rfl, fun none => by simp [echoReply4, returnRoute4, none], _, rfl, ?_, ?_⟩
+  · intro fits
+    exact List.take_of_length_le (by
+      simp only [echoReply4] at fits ⊢
+      omega)
+  · intro large
+    refine ⟨List.take_prefix _ _, fun room => ?_⟩
+    simp only [echoReply4, List.length_take] at large room ⊢
+    omega
+
+theorem meaning4_payload {p : List UInt8} {d : Ipv4Datagram}
+    (h : FictionetSpec.Ip.ipv4Meaning p = some d) : d.payload = payload4 p := by
+  unfold FictionetSpec.Ip.ipv4Meaning at h
+  simp only [] at h
+  split at h
+  · split at h
+    · cases h; rfl
+    · cases h
+  · cases h
+
+theorem take_source4 (p : List UInt8) (n : Nat) (h : 20 ≤ n) :
+    source4 (p.take n) = source4 p := by
+  simp only [source4, slice, List.drop_take, List.take_take]
+  congr 1
+  omega
+
+theorem take_destination4 (p : List UInt8) (n : Nat) (h : 20 ≤ n) :
+    destination4 (p.take n) = destination4 p := by
+  simp only [destination4, slice, List.drop_take, List.take_take]
+  congr 1
+  omega
+
+/-- Stamping Timestamp options leaves the fixed header, and so the
+addresses, as received. -/
+theorem stamp_addresses (now : Nat) (me : Option (List UInt8)) (h : List UInt8)
+    (long : 20 ≤ h.length) :
+    source4 (stampHeader4 now me h) = source4 h ∧
+    destination4 (stampHeader4 now me h) = destination4 h := by
+  have fixed : (h.take 20).length = 20 := by simp only [List.length_take]; omega
+  constructor
+  · simp only [source4, slice, stampHeader4]
+    rw [List.drop_append_of_le_length (by omega),
+      List.take_append_of_le_length (by simp only [List.length_drop]; omega),
+      List.drop_take, List.take_take]
+    congr 1
+  · simp only [destination4, slice, stampHeader4]
+    rw [List.drop_append_of_le_length (by omega),
+      List.take_append_of_le_length (by simp only [List.length_drop]; omega),
+      List.drop_take, List.take_take]
+    congr 1
+
+/-- The hypotheses of `icmp4_action_allowed` are what the engine has in hand
+when `Receive4.whole` and `Dispatch4.icmp` hand a whole datagram's ICMP
+message to ICMP processing: the datagram passed the header, address and
+option checks, `spec` is its specific-destination address, and the message is
+valid. The datagram's protocol meaning `d` exists and the two agree. -/
+theorem received4_whole (cfg : Config) (valid : cfg.Valid) (now : Nat) (p : List UInt8)
+    (b : Bool) (specific : List UInt8) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b)
+    (clean : Clean4 p)
+    (spec : SpecDest cfg false (destination4 (header4 p)) (some specific))
+    (accepted : ValidIcmp (control4 (stampHeader4 now (some specific) (header4 p)) (payload4 p)
+      false (some specific))) :
+    ∃ d, FictionetSpec.Ip.ipv4Meaning p = some d ∧
+      Received4 cfg (control4 (stampHeader4 now (some specific) (header4 p)) (payload4 p)
+        false (some specific)) d specific := by
+  obtain ⟨d, opts, meaning, _, _, dst, src⟩ := meaning4 p ok clean.1
+  obtain ⟨len, _, ihl, _, _, _⟩ := ok
+  have headerLength : 20 ≤ (header4 p).length := by
+    simp only [header4, List.length_take]; omega
+  obtain ⟨stampedSource, stampedDestination⟩ :=
+    stamp_addresses now (some specific) (header4 p) headerLength
+  have source : source4 (header4 p) = source4 p := take_source4 p _ (by omega)
+  have destination : destination4 (header4 p) = destination4 p :=
+    take_destination4 p _ (by omega)
+  have sl : (source4 p).length = 4 := by
+    simp only [source4, slice, List.length_take, List.length_drop]; omega
+  have dl : (destination4 p).length = 4 := by
+    simp only [destination4, slice, List.length_take, List.length_drop]; omega
+  refine ⟨d, meaning, ?_⟩
+  exact {
+    valid := valid
+    family := rfl
+    accepted := accepted
+    destined := by
+      show destined4 cfg (destination4 (stampHeader4 now (some specific) (header4 p))) = true
+      rw [stampedDestination, destination]; exact addressed.1
+    source := by
+      show validSource4 cfg (source4 (stampHeader4 now (some specific) (header4 p))) = true
+      rw [stampedSource, source]; exact addressed.2.1
+    sourceLength := by
+      show (source4 (stampHeader4 now (some specific) (header4 p))).length = 4
+      rw [stampedSource, source]; exact sl
+    destinationLength := by
+      show (destination4 (stampHeader4 now (some specific) (header4 p))).length = 4
+      rw [stampedDestination, destination]; exact dl
+    spec := rfl
+    specific := by
+      show SpecDest cfg false (destination4 (stampHeader4 now (some specific) (header4 p)))
+        (some specific)
+      rw [stampedDestination]; exact spec
+    payload := meaning4_payload meaning
+    src := by
+      show d.header.src = addr4 (source4 (stampHeader4 now (some specific) (header4 p)))
+      rw [stampedSource, source]; exact src
+    dst := by
+      show d.header.dst = addr4 (destination4 (stampHeader4 now (some specific) (header4 p)))
+      rw [stampedDestination, destination]; exact dst }
+
+#print axioms mayReport4_not_forbidden
+#print axioms mayReport6_not_forbidden
+#print axioms errorAction4
+#print axioms errorAction6
+#print axioms congestion_originates_nothing
+#print axioms icmp4_action_allowed
+#print axioms icmpBad4_discard_allowed
+#print axioms received4_whole
+#print axioms echo4_reply
+#print axioms quotedUpper_chain
+#print axioms invokingProtocol_eq
+#print axioms icmp6_action_allowed
+#print axioms echo6_reply
 
 end IpSpec.Interface
