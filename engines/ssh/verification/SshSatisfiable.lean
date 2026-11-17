@@ -46,6 +46,10 @@ exit-status responses. These facts concern the selected session.
 `Session.retained_requests` bounds undecided requests at every channel
 number in every reachable implementation state. The combined
 `session_contracts_with_connection` includes both retained decision bounds.
+`Session.retained_outgoing` bounds our queued and transmitted global
+requests together. `OutgoingRun` exercises local admission, transmission,
+reply processing and result delivery, and shows that sending retains the
+slot until the reply is processed. The combined theorem includes this bound.
 `Ssh.PartyLive` and protocol safety over all accepted implementation traces
 remain open; the selected session does not establish those contracts.
 
