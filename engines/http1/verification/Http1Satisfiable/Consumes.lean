@@ -892,7 +892,7 @@ theorem feeds_not_drain {dcfg : DecoderConfig} {dec : Decoder} {server : Bool}
     ∀ x ∈ ins, x ≠ .drainTransport ∧ x ≠ .drainUser := by
   unfold CodecFeeds at hf
   split at hf
-  · obtain ⟨blanks, evs, eof, _, he2, heof, rfl⟩ := hf
+  · obtain ⟨blanks, _, evs, eof, _, _, he2, heof, rfl⟩ := hf
     intro x hx
     simp only [List.mem_append, List.mem_replicate] at hx
     rcases hx with (⟨_, rfl⟩ | hx) | hx
