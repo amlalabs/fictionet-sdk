@@ -18,3 +18,5 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsProtocol
 
 @[default_target] lean_lib QuicStreamsOwned
+
+@[default_target] lean_lib QuicStreamsStorage
