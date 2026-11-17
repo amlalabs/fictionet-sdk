@@ -47,7 +47,7 @@ def r400 : Response :=
       headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ [] ++ []
       content := [], codings := some [], trailers := [] }
 
-theorem stepB0 : demo.step (b0, none) (inputsB 0) = some ((b1, none), .silent) := by
+theorem stepB0 : demo.take (b0, none) (inputsB 0) = some ((b1, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts b0 (inputsB 0) t → t = b1 := by
     intro t hm
     obtain ⟨status, hst, rfl⟩ := move_rejectedHead_server hm rfl
@@ -62,7 +62,7 @@ theorem stepB0 : demo.step (b0, none) (inputsB 0) = some ((b1, none), .silent) :
     rw [newWrites_unique hn (newWrites_of_append (outs := []) rfl)]
     exact .nil _
 
-theorem stepB1 : demo.step (b1, none) (inputsB 1) = some ((b2, none), .silent) := by
+theorem stepB1 : demo.take (b1, none) (inputsB 1) = some ((b2, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts b1 (inputsB 1) t → t = b2 := by
     intro t hm
     rcases move_drive hm with ⟨e, rest, hp, hc, rfl⟩ | ⟨d, hd, _⟩ | hp | ⟨e, rest, r, st, hp, he, rfl⟩
@@ -82,7 +82,7 @@ theorem stepB1 : demo.step (b1, none) (inputsB 1) = some ((b2, none), .silent) :
 theorem b2_facts : b2.write = .ended ∧ b2.live = true ∧ b2.server = true ∧ b2.pending = [] :=
   ⟨rfl, rfl, rfl, rfl⟩
 
-theorem stepB2 : demo.step (b2, none) (inputsB 2) = some ((b3, none), .silent) := by
+theorem stepB2 : demo.take (b2, none) (inputsB 2) = some ((b3, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts b2 (inputsB 2) t → t = b3 := by
     intro t hm
     obtain ⟨_, rfl⟩ := move_deliveredAll hm
@@ -107,16 +107,16 @@ theorem engRunB : ∀ n, engRun inputsB (b0, none) n = stB n
   | 2 => (engRun_succ (by rw [engRunB 1]; exact stepB1)).1
   | 3 => (engRun_succ (by rw [engRunB 2]; exact stepB2)).1
   | n + 4 => by
-    rw [(engRun_succ (n := n + 3) (by rw [engRunB (n + 3)]; exact drain_step _)).1]
+    rw [(engRun_succ (n := n + 3) (by rw [engRunB (n + 3)]; exact drain_step _ (CapacityExamples.drop_user_fits demoCfg b3 n (by unfold QueueFits; decide)))).1]
     simp [stB, List.drop_drop]
 
-theorem stepB_some (n : Nat) : (demo.step (engRun inputsB (b0, none) n) (inputsB n)).isSome = true := by
+theorem stepB_some (n : Nat) : (demo.take (engRun inputsB (b0, none) n) (inputsB n)).isSome = true := by
   rw [engRunB n]
   match n with
-  | 0 => show (demo.step (b0, none) _).isSome = true; rw [stepB0]; rfl
-  | 1 => show (demo.step (b1, none) _).isSome = true; rw [stepB1]; rfl
-  | 2 => show (demo.step (b2, none) _).isSome = true; rw [stepB2]; rfl
-  | n + 3 => rw [show inputsB (n + 3) = .drainUser by rfl, drain_step]; rfl
+  | 0 => show (demo.take (b0, none) _).isSome = true; rw [stepB0]; rfl
+  | 1 => show (demo.take (b1, none) _).isSome = true; rw [stepB1]; rfl
+  | 2 => show (demo.take (b2, none) _).isSome = true; rw [stepB2]; rfl
+  | n + 3 => rw [show inputsB (n + 3) = .drainUser by rfl, drain_step _ (CapacityExamples.drop_user_fits demoCfg b3 n (by unfold QueueFits; decide))]; rfl
 
 noncomputable def runB : Run demoCfg demoFacts :=
   engineRun inputsB (b0, none) ⟨true, none, rfl⟩ stepB_some
@@ -199,7 +199,7 @@ theorem canSend_get : CanSendRequest demoCfg demoFacts c0 getReq .none false := 
   · exact absurd h (by decide)
   · exact absurd h (by decide)
 
-theorem stepC0 : demo.step (c0, none) (inputsC 0) = some ((c1, none), .silent) := by
+theorem stepC0 : demo.take (c0, none) (inputsC 0) = some ((c1, none), .silent) := by
   refine engine_step (fun o' t' h => ?_) (.move _ _ _ rfl (.clientRequest c0 getReq .none false canSend_get)) ?_
   · obtain ⟨ho, _, hm⟩ := transition_move h (by decide) (by decide)
     exact ⟨ho, move_request hm⟩
@@ -210,7 +210,7 @@ theorem stepC0 : demo.step (c0, none) (inputsC 0) = some ((c1, none), .silent) :
 theorem persists_ok2 : Persists ok2.version ok2.headers true := by
   unfold Persists; rw [ite_eq_right (by decide), ite_eq_left (by decide)]
 
-theorem stepC1 : demo.step (c1, none) (inputsC 1) = some ((c2, none), .silent) := by
+theorem stepC1 : demo.take (c1, none) (inputsC 1) = some ((c2, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts c1 (inputsC 1) t → t = c2 := by
     intro t hm
     obtain ⟨e, rest, p, hp, hpers, rfl⟩ := move_responseHead hm (by decide) (by decide) (by decide)
@@ -227,7 +227,7 @@ theorem stepC1 : demo.step (c1, none) (inputsC 1) = some ((c2, none), .silent) :
     rw [newWrites_unique hn (newWrites_of_append (outs := []) rfl)]
     exact .nil _
 
-theorem stepC2 : demo.step (c2, none) (inputsC 2) = some ((c3, none), .silent) := by
+theorem stepC2 : demo.take (c2, none) (inputsC 2) = some ((c3, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts c2 (inputsC 2) t → t = c3 := by
     intro t hm
     rcases move_content hm with ⟨rd, hr, rfl⟩ | ⟨hr, _⟩
@@ -241,7 +241,7 @@ theorem stepC2 : demo.step (c2, none) (inputsC 2) = some ((c3, none), .silent) :
     rw [newWrites_unique hn (newWrites_of_append (outs := []) rfl)]
     exact .nil _
 
-theorem stepC3 : demo.step (c3, none) (inputsC 3) = some ((c4, none), .silent) := by
+theorem stepC3 : demo.take (c3, none) (inputsC 3) = some ((c4, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts c3 (inputsC 3) t → t = c4 := by
     intro t hm
     obtain ⟨rd, kept, hr, hk, rfl⟩ := move_endBody hm
@@ -256,7 +256,7 @@ theorem stepC3 : demo.step (c3, none) (inputsC 3) = some ((c4, none), .silent) :
     rw [newWrites_unique hn (newWrites_of_append (outs := []) rfl)]
     exact .nil _
 
-theorem stepC4 : demo.step (c4, none) (inputsC 4) = some ((c5, none), .silent) := by
+theorem stepC4 : demo.take (c4, none) (inputsC 4) = some ((c5, none), .silent) := by
   refine engine_step (fun o' t' h => ?_) (.move _ _ _ rfl (.applicationClose c4 (.inl rfl))) ?_
   · obtain ⟨ho, _, hm⟩ := transition_move h (by decide) (by decide)
     exact ⟨ho, move_appClose hm⟩
@@ -281,7 +281,7 @@ theorem newWrites_close {s t : State} {k : List TransportOut} (ht : t.transport 
     exact hc (hs.subset (by rw [hpre]; simp))
   · exact hge
 
-theorem stepC5 : demo.step (c5, none) (inputsC 5) = some ((c6, none), .silent) := by
+theorem stepC5 : demo.take (c5, none) (inputsC 5) = some ((c6, none), .silent) := by
   have hmv : ∀ t, Move demoCfg demoFacts c5 (inputsC 5) t → t = c6 := by
     intro t hm
     obtain ⟨_, rfl⟩ := move_deliveredAll hm
@@ -313,19 +313,19 @@ theorem engRunC : ∀ n, engRun inputsC (c0, none) n = stC n
   | 5 => (engRun_succ (by rw [engRunC 4]; exact stepC4)).1
   | 6 => (engRun_succ (by rw [engRunC 5]; exact stepC5)).1
   | n + 7 => by
-    rw [(engRun_succ (n := n + 6) (by rw [engRunC (n + 6)]; exact drain_step _)).1]
+    rw [(engRun_succ (n := n + 6) (by rw [engRunC (n + 6)]; exact drain_step _ (CapacityExamples.drop_user_fits demoCfg c6 n (by unfold QueueFits; decide)))).1]
     simp [stC, List.drop_drop]
 
-theorem stepC_some (n : Nat) : (demo.step (engRun inputsC (c0, none) n) (inputsC n)).isSome = true := by
+theorem stepC_some (n : Nat) : (demo.take (engRun inputsC (c0, none) n) (inputsC n)).isSome = true := by
   rw [engRunC n]
   match n with
-  | 0 => show (demo.step (c0, none) _).isSome = true; rw [stepC0]; rfl
-  | 1 => show (demo.step (c1, none) _).isSome = true; rw [stepC1]; rfl
-  | 2 => show (demo.step (c2, none) _).isSome = true; rw [stepC2]; rfl
-  | 3 => show (demo.step (c3, none) _).isSome = true; rw [stepC3]; rfl
-  | 4 => show (demo.step (c4, none) _).isSome = true; rw [stepC4]; rfl
-  | 5 => show (demo.step (c5, none) _).isSome = true; rw [stepC5]; rfl
-  | n + 6 => rw [show inputsC (n + 6) = .drainUser by rfl, drain_step]; rfl
+  | 0 => show (demo.take (c0, none) _).isSome = true; rw [stepC0]; rfl
+  | 1 => show (demo.take (c1, none) _).isSome = true; rw [stepC1]; rfl
+  | 2 => show (demo.take (c2, none) _).isSome = true; rw [stepC2]; rfl
+  | 3 => show (demo.take (c3, none) _).isSome = true; rw [stepC3]; rfl
+  | 4 => show (demo.take (c4, none) _).isSome = true; rw [stepC4]; rfl
+  | 5 => show (demo.take (c5, none) _).isSome = true; rw [stepC5]; rfl
+  | n + 6 => rw [show inputsC (n + 6) = .drainUser by rfl, drain_step _ (CapacityExamples.drop_user_fits demoCfg c6 n (by unfold QueueFits; decide))]; rfl
 
 noncomputable def runC : Run demoCfg demoFacts :=
   engineRun inputsC (c0, none) ⟨false, none, rfl⟩ stepC_some

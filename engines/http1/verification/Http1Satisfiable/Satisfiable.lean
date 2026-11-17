@@ -17,8 +17,9 @@ the engine's `consumes` field assumes `CodecObligations`, as its spec requires.
 
 `http1_nonvacuous`: in those runs every progress obligation is discharged by
 the engine acting while the connection is live, and the decoder's events reach
-the application. The current engine obligation structure has no capacity field;
-this example proves no retained-memory bound.
+the application. Accepted calls preserve the configured descriptor bounds;
+the model accepts the first head and blocks a full pipeline. Descriptor
+bounds do not establish the remaining retained-byte bound.
 -/
 
 namespace HttpSpec.Interface
@@ -30,6 +31,9 @@ theorem http1_satisfiable :
       (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
       (ε : Type) (enc : Http1Spec.Interface.Encoder ε),
       Obligations cfg facts sf dcfg dec enc (satEngine cfg facts sf enc)) ∧
+    (∀ (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+      (ε : Type) (enc : Http1Spec.Interface.Encoder ε) (st : State × Option ε),
+      Calls (satEngine cfg facts sf enc) st → QueueFits cfg st.1) ∧
     Live runA ∧ Live runB ∧ Live runC ∧
     Http1Spec.ResponseSendRecommended (respCtx dflt) continueResponse
       (bytes "HTTP/1.1 100 \r\n\r\n") false ∧
@@ -45,6 +49,7 @@ theorem http1_satisfiable :
     Http1Spec.RecvResponse Http1Spec.strictChoices (bytes "GET")
       (demoResponseHead ok2 ++ bytes "ok") .open { ok2 with content := bytes "ok" } (.next []) :=
   ⟨fun cfg facts sf dcfg dec _ enc => satEngine_obligations cfg facts sf dcfg dec enc,
+    fun cfg facts sf _ enc _ hc => satEngine_calls_fits cfg facts sf enc hc,
     runA_live, runB_live, runC_live, continue_sender, final_sender, error_sender,
     request_sender, post_receiver, response_receiver⟩
 

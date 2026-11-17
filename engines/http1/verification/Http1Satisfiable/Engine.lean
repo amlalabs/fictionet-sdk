@@ -1,4 +1,5 @@
 import Http1EngineSpec
+import Http1CapacityExamples
 
 /-!
 # A satisfying engine: the step relation
@@ -14,6 +15,24 @@ lower layer offers is taken, is proved in `Http1Satisfiable.Consumes`.
 namespace HttpSpec.Interface
 
 set_option autoImplicit false
+
+/-- Project accepted submissions for the finite-run proofs. A successful
+projection is exactly an accepted call, with the same state and observation. -/
+def Engine.take {σ ε : Type} (impl : Engine σ ε) (st : σ) (i : Input) :
+    Option (σ × Observation) :=
+  match impl.step st i with
+  | .accepted st' o => some (st', o)
+  | _ => none
+
+theorem Engine.take_some {σ ε : Type} {impl : Engine σ ε} {st st' : σ} {i : Input}
+    {o : Observation} : impl.take st i = some (st', o) ↔ impl.step st i = .accepted st' o := by
+  unfold Engine.take
+  cases impl.step st i <;> simp
+
+@[simp] theorem Engine.take_isSome {σ ε : Type} (impl : Engine σ ε) (st : σ) (i : Input) :
+    (impl.take st i).isSome = (impl.step st i).isAccepted := by
+  unfold Engine.take
+  cases impl.step st i <;> rfl
 
 /-! ## The new writes of a step -/
 
@@ -93,38 +112,43 @@ noncomputable def satEngine (cfg : Config) (facts : ApplicationFacts) (sf : Send
   start server recovery := (initial server recovery, none)
   step st i :=
     open Classical in
-    if h : ∃ p : Observation × State × Option ε, StepOk cfg facts sf enc st i p.1 p.2.1 p.2.2 then
-      some ((h.choose.2.1, h.choose.2.2), h.choose.1)
-    else none
+    if h : ∃ p : Observation × State × Option ε,
+        StepOk cfg facts sf enc st i p.1 p.2.1 p.2.2 ∧ QueueFits cfg p.2.1 then
+      .accepted (h.choose.2.1, h.choose.2.2) h.choose.1
+    else if Viable cfg facts sf enc st.2 st.1 i then
+      if applicationInput i then .busy else .blocked
+    else .invalid
   view := Prod.fst
   writing := Prod.snd
 
 theorem satEngine_step_spec {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
     {ε : Type} {enc : Http1Spec.Interface.Encoder ε} {st st' : State × Option ε} {i : Input}
-    {o : Observation} (h : (satEngine cfg facts sf enc).step st i = some (st', o)) :
+    {o : Observation} (h : (satEngine cfg facts sf enc).take st i = some (st', o)) :
     StepOk cfg facts sf enc st i o st'.1 st'.2 := by
+  have h := Engine.take_some.mp h
   unfold satEngine at h
   simp only at h
   split at h
   · rename_i hex
-    simp only [Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨hst, ho⟩ := h
-    have := hex.choose_spec
-    rw [← hst, ← ho]
-    exact this
-  · simp at h
+    cases h
+    exact hex.choose_spec.1
+  · split at h
+    · split at h <;> cases h
+    · cases h
 
 /-- The engine takes an input whenever an allowed and encodable step exists. -/
 theorem satEngine_isSome {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
     {ε : Type} {enc : Http1Spec.Interface.Encoder ε} {st : State × Option ε} {i : Input}
-    {o : Observation} {t : State} {w' : Option ε} (h : StepOk cfg facts sf enc st i o t w') :
-    ((satEngine cfg facts sf enc).step st i).isSome = true := by
+    {o : Observation} {t : State} {w' : Option ε} (h : StepOk cfg facts sf enc st i o t w')
+    (hf : QueueFits cfg t) :
+    ((satEngine cfg facts sf enc).take st i).isSome = true := by
+  rw [Engine.take_isSome]
   unfold satEngine
   simp only
   split
   · rfl
   · rename_i hn
-    exact absurd ⟨(o, t, w'), h⟩ hn
+    exact absurd ⟨(o, t, w'), h, hf⟩ hn
 
 /-- A transition whose single set of new writes is encodable gives a step. -/
 theorem stepOk_of_encodes {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
@@ -143,36 +167,62 @@ theorem satEngine_start (cfg : Config) (facts : ApplicationFacts) (sf : SendFact
     (satEngine cfg facts sf enc).view ((satEngine cfg facts sf enc).start server recovery) =
         initial server recovery ∧
       (satEngine cfg facts sf enc).writing ((satEngine cfg facts sf enc).start server recovery) =
-        none :=
-  ⟨rfl, rfl⟩
+        none ∧ QueueFits cfg (initial server recovery) :=
+  ⟨rfl, rfl, by simp [QueueFits, initial]⟩
 
 theorem satEngine_steps (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     {ε : Type} (enc : Http1Spec.Interface.Encoder ε) :
-    ∀ st i st' o, (satEngine cfg facts sf enc).step st i = some (st', o) →
-      Transition cfg facts ((satEngine cfg facts sf enc).view st) i o
-        ((satEngine cfg facts sf enc).view st') :=
-  fun _ _ _ _ h => (satEngine_step_spec h).1
+    ∀ st i, match (satEngine cfg facts sf enc).step st i with
+      | .accepted st' o => Admitted cfg facts ((satEngine cfg facts sf enc).view st) i o
+          ((satEngine cfg facts sf enc).view st')
+      | refused => RefusalOk cfg facts sf enc ((satEngine cfg facts sf enc).writing st)
+          ((satEngine cfg facts sf enc).view st) i refused := by
+  classical
+  intro st i
+  unfold satEngine
+  dsimp only
+  by_cases h : ∃ p : Observation × State × Option ε,
+      StepOk cfg facts sf enc st i p.1 p.2.1 p.2.2 ∧ QueueFits cfg p.2.1
+  · rw [dite_eq_left h]
+    exact ⟨h.choose_spec.1.1, h.choose_spec.2⟩
+  · rw [dite_eq_right h]
+    have hroom : ¬ WritableAdmission cfg facts sf enc st.2 st.1 i := by
+      rintro ⟨o, t, ⟨ht, hf⟩, he⟩
+      obtain ⟨w', hw⟩ := stepOk_of_encodes (st := st) ht he
+      exact h ⟨(o, t, w'), hw, hf⟩
+    by_cases hv : Viable cfg facts sf enc st.2 st.1 i
+    · rw [ite_eq_left hv]
+      obtain ⟨o, t, ht, he⟩ := hv
+      by_cases ha : applicationInput i = true
+      · rw [ite_eq_left ha]
+        exact ⟨ha, ⟨o, t, ht⟩, .inr ⟨⟨o, t, ht, he⟩, hroom⟩⟩
+      · rw [ite_eq_right ha]
+        have hb : applicationInput i = false := Bool.eq_false_iff.mpr ha
+        exact ⟨hb, ⟨o, t, ht⟩, .inr ⟨⟨o, t, ht, he⟩, hroom⟩⟩
+    · rw [ite_eq_right hv]
+      exact hv
 
 theorem satEngine_writes (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     {ε : Type} (enc : Http1Spec.Interface.Encoder ε) :
     ∀ st i st' o outs, Reachable cfg facts ((satEngine cfg facts sf enc).view st) →
-      (satEngine cfg facts sf enc).step st i = some (st', o) →
+      (satEngine cfg facts sf enc).step st i = .accepted st' o →
       NewWrites ((satEngine cfg facts sf enc).view st) ((satEngine cfg facts sf enc).view st') outs →
       Encodes cfg facts sf enc ((satEngine cfg facts sf enc).view st) (commandWait i)
         ((satEngine cfg facts sf enc).writing st) outs ((satEngine cfg facts sf enc).writing st') :=
-  fun _ _ _ _ outs _ h hn => (satEngine_step_spec h).2 outs hn
+  fun _ _ _ _ outs _ h hn => (satEngine_step_spec (Engine.take_some.mpr h)).2 outs hn
 
 theorem satEngine_accepts (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     {ε : Type} (enc : Http1Spec.Interface.Encoder ε) :
     ∀ st i o t, Reachable cfg facts ((satEngine cfg facts sf enc).view st) →
       Transition cfg facts ((satEngine cfg facts sf enc).view st) i o t →
+      QueueFits cfg t →
       (∀ outs, NewWrites ((satEngine cfg facts sf enc).view st) t outs →
         ∃ w, Encodes cfg facts sf enc ((satEngine cfg facts sf enc).view st) (commandWait i)
           ((satEngine cfg facts sf enc).writing st) outs w) →
-      ((satEngine cfg facts sf enc).step st i).isSome = true := by
-  intro st i o t _ ht he
+      ((satEngine cfg facts sf enc).step st i).isAccepted = true := by
+  intro st i o t _ ht hf he
   obtain ⟨w', hw⟩ := stepOk_of_encodes (st := st) ht he
-  exact satEngine_isSome hw
+  simpa only [Engine.take_isSome] using satEngine_isSome hw hf
 
 /-! ## Writes that only close -/
 

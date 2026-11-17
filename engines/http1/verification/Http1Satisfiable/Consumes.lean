@@ -968,13 +968,14 @@ theorem satEngine_consumes (cfg : Config) (facts : ApplicationFacts) (sf : SendF
       Fed cfg facts dcfg dec ((satEngine cfg facts sf enc).view st) w →
       ((satEngine cfg facts sf enc).view st).live = true →
       Offered dcfg dec ((satEngine cfg facts sf enc).view st) w i →
-      ((satEngine cfg facts sf enc).step st i).isSome = true := by
-  intro st w i hco hfed hl ho
+      InputRoom cfg facts ((satEngine cfg facts sf enc).view st) i →
+      ((satEngine cfg facts sf enc).step st i).isAccepted = true := by
+  intro st w i hco hfed hl ho hr
   have hinv := fed_inv hco hfed rfl
   have hn := next_of_offered hco hinv hl ho
   obtain ⟨o, t, ht, hcw⟩ := next_step (cfg := cfg) (facts := facts) hinv hl hn
   obtain ⟨w', hw⟩ := stepOk_of_closeWrites (sf := sf) (enc := enc) (st := st) ht hcw
-  exact satEngine_isSome hw
+  simpa only [Engine.take_isSome] using satEngine_isSome hw (hr o t ht)
 
 /-- The satisfying engine meets every field of the engine spec's obligations,
 for every configuration, application facts, sender facts, decoder and
@@ -982,7 +983,10 @@ encoder. -/
 theorem satEngine_obligations (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     (dcfg : DecoderConfig) (dec : Decoder) {ε : Type} (enc : Encoder ε) :
     Obligations cfg facts sf dcfg dec enc (satEngine cfg facts sf enc) :=
-  ⟨satEngine_start cfg facts sf enc, satEngine_steps cfg facts sf enc,
+  ⟨satEngine_start cfg facts sf enc, by
+      intro st i
+      have hs := satEngine_steps cfg facts sf enc st i
+      cases he : (satEngine cfg facts sf enc).step st i <;> rw [he] at hs <;> exact hs,
     satEngine_writes cfg facts sf enc, satEngine_accepts cfg facts sf enc,
     satEngine_consumes cfg facts sf dcfg dec enc⟩
 
