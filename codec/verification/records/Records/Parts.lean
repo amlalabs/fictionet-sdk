@@ -205,7 +205,7 @@ theorem u32_laws (hc : FromIs FF conv) (set : S → U32 → S) (rule : S → Opt
   single := fun l v n rest => by
     simp only [u32Field]; unfold uintReads; repeat' split
     all_goals simp
-  opens := ⟨.nothing, by simp [u32Field, uintReads]⟩
+  opens := by simp [u32Field, uintReads]
   shifted := fun _ _ => rfl
   into := fun e => by
     cases e <;> simp [u32Field, uintFlaw, core.convert.IntoFrom.into,
