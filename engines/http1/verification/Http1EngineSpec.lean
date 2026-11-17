@@ -1953,13 +1953,30 @@ def DecoderSide (s : State) : Option Http1Spec.Interface.Side :=
   if s.server then some .request
   else s.pending.head?.map (fun e => .response e.request.method e.request.headers)
 
+/-- The same events with the content cut differently: the two lists are equal
+once adjacent content is joined (`Http1Spec.Interface.joinContent`), and no
+content event of `cut` is empty. Content is a sequence of octets, and where a
+chunk, a segment or a report cuts it carries no meaning (RFC 9112 2.2, 6.3,
+7.1), so the lower layer may hand the engine the content of a report in any
+nonempty pieces. An empty piece is never given: it carries no octet, and
+`CanTakeData` takes none. -/
+def Recut (evs cut : List Http1Spec.Interface.Event) : Prop :=
+  Http1Spec.Interface.joinContent cut = Http1Spec.Interface.joinContent evs ∧
+    ∀ d, Http1Spec.Interface.Event.content d ∈ cut → d ≠ []
+
 /-- The inputs the lower layer gives the engine for `bytes`, read from the first
 octet of a message on this side (`DecoderSide` when the message starts), with
 the stream's end `conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
 
 * `.blank` for empty lines the decoder skips before the start-line, at most as
   many as it ignores (RFC 9112 2.2, 9.2; `Move.serverBlank`, `Move.clientBlank`);
-* then the image under `CodecInput` of each event the decoder reports;
+* then the image under `CodecInput` of each event the decoder reports, with the
+  content in any cut (`Recut`; RFC 9112 2.2, 6.3, 7.1). The earlier form took
+  the report's own cut and no other. A decoder's report is a function of all the
+  octets so far, so a decoder fed whole segments re-cuts the content between two
+  reports, and inputs taken from its earlier report were no prefix of the later
+  one (`Http1Satisfiable.Cuts`: `codecFeeds_of_exact`,
+  `exact_feeds_reject_recut`);
 * then, when the stream has ended and the report stops the connection, the end
   of the stream (`EofInput`), with `leftover` when octets came but no event did.
   A report that ends at a message boundary leaves the end to the next message.
@@ -1972,8 +1989,8 @@ def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Inter
   match side with
   | some side =>
     let rep := dec.read dcfg side bytes conn
-    ∃ blanks evs eof, blanks ≤ dcfg.choices.emptyLinesBefore server ∧
-      Http1Spec.Each2 (CodecInput side) rep.events evs ∧
+    ∃ blanks cut evs eof, blanks ≤ dcfg.choices.emptyLinesBefore server ∧
+      Recut rep.events cut ∧ Http1Spec.Each2 (CodecInput side) cut evs ∧
       (if conn ≠ .open ∧ rep.stop = some .close then
         ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
        else eof = []) ∧
@@ -2010,7 +2027,13 @@ def Wire.sideIn (w : Wire) (s : State) : Option Http1Spec.Interface.Side :=
 9.6):
 
 * While the engine reads a head or a body: the next input of the decoder's
-  report on the octets so far (`CodecFeeds`), after those already given.
+  report on the octets so far (`CodecFeeds`), after those already given. The
+  report's content comes in any cut (`Recut`): after the inputs already given,
+  `.content d` is offered for every nonempty `d` that starts the content the
+  report has beyond them, and the end of the body only once all of it was given
+  (RFC 9112 2.2, 6.3, 7.1). So an engine with room for fewer octets than the
+  report holds is offered a shorter piece (`Http1Satisfiable.Cuts`:
+  `offered_shorter_cut`).
 * In `.discard` the engine drains without decoding, so the lower layer gives
   the octets that arrive as `.content`, then the end of the stream (RFC 9112
   9.3: read the whole body or close; 9.6: read on after closing). This holds
@@ -2035,7 +2058,9 @@ def Offered (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interfac
 application, the clock, the transport or the driver give any other input, in
 any order between them (RFC 9110 10.1.1: a 100 goes out before the content it
 asks for arrives); and once a message's report ends at a boundary with every
-input given, the next message starts at the octets after it. -/
+input given, the next message starts at the octets after it. "Every input
+given" is up to the cut of the content: the inputs taken are the inputs of the
+report with its content in some cut (`CodecFeeds`, `Recut`). -/
 inductive Fed (cfg : Config) (facts : ApplicationFacts)
     (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder) :
     State → Wire → Prop where

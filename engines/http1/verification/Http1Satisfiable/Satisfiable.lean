@@ -2,6 +2,7 @@ import Http1Satisfiable.Wire
 import Http1Satisfiable.Capacity
 import Http1Satisfiable.CodecCounterexample
 import Http1Satisfiable.Retained
+import Http1Satisfiable.Cuts
 
 /-!
 # HTTP/1 engine obligations and streaming runs
@@ -15,6 +16,13 @@ decoder and encoder; and the runs it makes meet the progress obligations of
 against the protocol's sender and receiver relations, using the sender contexts
 fixed by the engine state. Codec existence remains a separate protocol claim:
 the engine's `consumes` field assumes `CodecObligations`, as its spec requires.
+
+The lower layer gives the content of a decoder's report in any cut (`Recut`
+in `CodecFeeds`; RFC 9112 2.2, 6.3, 7.1), so `consumes` covers a decoder that
+re-cuts content between reports. `Http1Satisfiable.Cuts` keeps the earlier
+exact form: it implies the present one (`offered_of_exact`), it leaves a
+segment reader stuck (`exact_feeds_reject_recut`), and every nonempty start of
+an offered content input is offered too (`offered_shorter_cut`).
 
 `http1_nonvacuous`: in those runs every progress obligation is discharged by
 the engine acting while the connection is live, and abstract lower inputs reach
