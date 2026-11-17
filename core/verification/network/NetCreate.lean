@@ -217,7 +217,7 @@ def need {α : Type} : Option α → Result α
   | none => fail .panic
 
 def linkOf (l : NetworkSpec.Link) : Option net.setup.Link :=
-  match scalarOf .U64 l.delay, scalarOf .U64 l.holds with
+  match scalarOf .U64 l.delay, scalarOf .Usize l.holds with
   | some d, some h => some ⟨d, h⟩
   | _, _ => none
 
@@ -292,18 +292,19 @@ theorem attachAll_spec (c0 : NetworkSpec.Config) :
     ∀ (ls : List NetworkSpec.Link) (cfg : net.setup.Config), CInv cfg c0 →
       c0.links.length + ls.length ≤ Usize.max →
       (∀ l ∈ ls, l.delay < NetworkSpec.Limit ∧ l.holds < NetworkSpec.Limit) →
+      (∀ l ∈ ls, l.holds ≤ Usize.max) →
       attachAll cfg ls ⦃ r => CInv r { c0 with links := c0.links ++ ls } ⦄ := by
   intro ls
   induction ls generalizing c0 with
   | nil =>
-    intro cfg h _ _
+    intro cfg h _ _ _
     simp only [attachAll, spec_ok, List.append_nil]
     exact h
   | cons l ls ih =>
-    intro cfg h hroom hv
-    obtain ⟨hd, hh⟩ := hv l (by simp)
+    intro cfg h hroom hv hfit
+    obtain ⟨hd, _⟩ := hv l (by simp)
     obtain ⟨d, hd', hdv⟩ := scalarOf_fits (ty := .U64) (n := l.delay) (by simpa [NetworkSpec.Limit] using hd)
-    obtain ⟨k, hk', hkv⟩ := scalarOf_fits (ty := .U64) (n := l.holds) (by simpa [NetworkSpec.Limit] using hh)
+    obtain ⟨k, hk', hkv⟩ := scalarOf_fits (ty := .Usize) (n := l.holds) (lt_usize (hfit l (by simp)))
     simp only [attachAll, linkOf, hd', hk', need, bind_ok]
     have hlen : cfg.links.val.length < Usize.max := by
       rw [links_length h]; simp at hroom; omega
@@ -312,7 +313,7 @@ theorem attachAll_spec (c0 : NetworkSpec.Config) :
       cases l; simp [specLink, hdv, hkv]
     rw [hlink] at h1
     apply WP.spec_mono (ih _ cfg1 h1 (by simp at hroom ⊢; omega)
-      (fun x hx => hv x (List.mem_cons_of_mem _ hx)))
+      (fun x hx => hv x (List.mem_cons_of_mem _ hx)) (fun x hx => hfit x (List.mem_cons_of_mem _ hx)))
     intro r hr
     simpa using hr
 
@@ -458,10 +459,10 @@ theorem windowAll_spec (c0 : NetworkSpec.Config) :
 theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     build c ⦃ cfg => CInv cfg c ⦄ := by
   obtain ⟨vl, vr, vg, vw⟩ := valid
-  obtain ⟨rl, rr, rw, _⟩ := room
+  obtain ⟨rl, rr, rw, rh⟩ := room
   unfold build
   step with NetSetup.new_spec as ⟨cfg0, h0⟩
-  step with attachAll_spec empty c.links cfg0 h0 (by simpa [empty] using rl) vl as ⟨cfg1, h1⟩
+  step with attachAll_spec empty c.links cfg0 h0 (by simpa [empty] using rl) vl rh as ⟨cfg1, h1⟩
   step with routeAll_spec _ c.routes cfg1 h1 (by simpa [empty] using rr) (by simpa [empty] using rl)
     (by simpa [empty] using vr) as ⟨cfg2, h2⟩
   step with gatewayAll_spec _ c.gateways cfg2 h2 (by simpa [empty] using rl)
@@ -502,15 +503,21 @@ theorem toOption_spec {α : Type} {r : Result α} {p : α → Prop} (h : r ⦃ x
 def create (c : NetworkSpec.Config) : Option (net.Network Packet) :=
   if Room c then toOption (do let cfg ← build c; net.Network.new Packet cfg) else none
 
-/-- A machine as `Network::new` gives it stands for the initial state. -/
-theorem new_inv (c : NetworkSpec.Config) (room : Room c) (cfg : net.setup.Config)
-    (h : CInv cfg c) :
+/-- A machine as `Network::new` gives it stands for the initial state,
+whatever configuration the setup calls built. -/
+theorem new_inv (c : NetworkSpec.Config) (cfg : net.setup.Config) (h : CInv cfg c) :
     net.Network.new Packet cfg ⦃ n => Inv c n (NetworkSpec.initial c) ∧ n.config = cfg ⦄ := by
   apply WP.spec_mono (new_spec (P := Packet) cfg c h)
   rintro n ⟨hcfg, hl, hle, hh, hhe, hf, he, hd, hdr, _, hnow, hheld, htaken, hdel, hdrops⟩
   refine ⟨?_, hcfg⟩
   subst hcfg
-  refine ⟨h, room.2.2.2, hl, hh, fresh_rinv _ hf, fresh_rinv _ he, hnow, htaken, hdel, ?_, hheld,
+  have hroom : ∀ l ∈ c.links, l.holds ≤ Usize.max := by
+    intro l hmem
+    rw [← h.links] at hmem
+    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hmem
+    show x.holds.val ≤ Usize.max
+    scalar_tac
+  refine ⟨h, hroom, hl, hh, fresh_rinv _ hf, fresh_rinv _ he, hnow, htaken, hdel, ?_, hheld,
     fun t ht => ?_, fun k _ hp => ?_, ⟨?_, hdr⟩, fun t ht => ?_, fun k _ hp => ?_, ?_⟩
   · rw [hdrops]; rfl
   · obtain ⟨e1, e2, e3⟩ := hle _ (List.getElem_mem ht)
@@ -538,7 +545,7 @@ theorem create_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
   have hb' := toOption_eq hb
   rw [hb']
   simp only [bind_ok]
-  apply WP.spec_mono (new_inv c room cfg h)
+  apply WP.spec_mono (new_inv c cfg h)
   rintro n ⟨hinv, hcfg⟩
   exact ⟨hinv, by rw [hcfg]⟩
 
@@ -573,6 +580,7 @@ theorem small_room (c : NetworkSpec.Config) (small : c.Small) : Room c := by
 #print axioms new_loop1_spec
 #print axioms new_spec
 #print axioms build_spec
+#print axioms new_inv
 #print axioms created
 #print axioms creates
 #print axioms small_room

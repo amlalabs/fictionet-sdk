@@ -48,6 +48,13 @@ theorem sooner_spec (best : Option U128) (at' : U128) :
       have : at'.val ≤ b.val := by scalar_tac
       simp [Nat.min_eq_right this]
 
+/-- `at` sets the port the machine works at and nothing else; handing the
+machine back changes nothing. -/
+theorem at_spec {P : Type} (m : net.Network P) (port : Usize) :
+    net.Network.impl.at m port ⦃ r => r.1 = { m with «at» := port } ∧ ∀ n, r.2 n = n ⦄ := by
+  unfold net.Network.impl.at
+  simp
+
 /-- `count` adds one to the reason's count. -/
 theorem count_spec (c : net.Counts) (reason : net.Reason)
     (room : (countsOf c).total < U64.max) :
@@ -128,6 +135,7 @@ theorem schedule_spec (m : net.Network Packet) (target : Usize) (row : net.Due P
 
 #print axioms later_spec
 #print axioms sooner_spec
+#print axioms at_spec
 #print axioms count_spec
 #print axioms due_pure
 #print axioms due_order

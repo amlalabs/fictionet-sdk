@@ -190,6 +190,16 @@ theorem room_spec (c : NetworkSpec.Config) (m : net.Network Packet) (s : Network
       (NetworkSpec.occupancy s target.val < far.holds.val → r = fate) ⦄ := by
   unfold net.Network.room
   have hlen := inv.lanes_len
+  -- A `usize` is no wider than a `u64`, so the cast keeps the value.
+  have hfit : far.holds.val ≤ UScalar.max .U64 := by
+    have h := far.holds.hmax
+    have hbits : UScalarTy.Usize.numBits ≤ 64 := by
+      simp only [UScalarTy.numBits]
+      cases System.Platform.numBits_eq <;> simp_all
+    have := Nat.pow_le_pow_right (show 0 < 2 by omega) hbits
+    simp only [UScalar.max, UScalarTy.numBits]
+    omega
+  step with UScalar.cast_inBounds_spec .U64 far.holds hfit as ⟨wide, hwide⟩
   step as ⟨l, hl⟩
   have hheld : l.held.val = NetworkSpec.occupancy s target.val := by
     rw [hl]; exact (inv.lanes target.val (by omega)).held
