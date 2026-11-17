@@ -4,6 +4,7 @@
 extern crate alloc;
 
 pub mod byte_stream;
+pub mod crypto;
 pub mod domain_names;
 mod entropy;
 mod heap;
