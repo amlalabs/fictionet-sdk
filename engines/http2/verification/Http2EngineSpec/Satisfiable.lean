@@ -1230,19 +1230,16 @@ theorem mem_ite_wire {p : Prop} {_ : Decidable p} {x y : State} {t : Transmissio
   · simp only [hp, ↓reduceIte] at h; exact Or.inl h
   · simp only [hp, ↓reduceIte] at h; exact Or.inr h
 
-theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : Writable s) :
-    Writable (proposed options s input) := by
+theorem attempted_writable (options : Options) (s : State) (input : Input) (hs : Writable s) :
+    Writable (attempted options s input) := by
   have hs0 : Writable { s with wire := [], events := [], processFields := [] } :=
     ⟨hs.1, by simp⟩
-  unfold proposed
+  unfold attempted
   cases input
   all_goals dsimp only
   case drainWire => exact baseAdvance_writable _ _ _ hs
   case drainEvent => exact baseAdvance_writable _ _ _ hs
   case drainFields => exact baseAdvance_writable _ _ _ hs
-  case retire id =>
-    unfold retire
-    split <;> exact ⟨hs.1, hs.2⟩
   all_goals apply writable_ite' <;> intro _
   all_goals try exact hs
   all_goals apply writable_final _ s _ _ _ _ _ _ rfl rfl
@@ -1294,11 +1291,34 @@ theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : 
        · exact baseAdvance_writable _ _ _ hs0)
 
 
+/-- The connection error for a peer input that does not fit queues GOAWAY and
+the transport close after at most the first old transmission. -/
+theorem overflowed_writable (s : State) (hs : Writable s) : Writable (overflowed s) := by
+  refine ⟨hs.1, ?_⟩
+  intro t ht
+  simp only [overflowed, Fail, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with ht | rfl | rfl
+  · split at ht
+    · cases ht
+    · exact hs.2 t (List.mem_of_mem_take ht)
+  · trivial
+  · trivial
+
+theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : Writable s) :
+    Writable (proposed options s input) := by
+  simp only [proposed]
+  split
+  · split
+    · exact overflowed_writable s hs
+    · exact hs
+  · exact attempted_writable _ _ _ hs
+
 theorem writable_step (s : State) (input : Input) (hs : Writable s) :
     Writable (advance {} s input) := by
   unfold advance
   split
-  · exact proposed_writable _ _ _ hs
+  · have h := proposed_writable {} s input hs
+    exact ⟨h.1, h.2⟩
   · exact hs
 
 
