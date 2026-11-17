@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -348,16 +348,18 @@ fn help() -> io::Result<()> {
         Rust reverse dependencies are included in translation checks, including\n\
         consumers of exported macros. Lean package directories can be roots too,\n\
         including spec-only packages and all their transitive consumers.\n\
-        It checks each affected crate's\n\
-        translation as aeneas --check does, builds the crate's Lean default targets\n\
+        It checks each affected crate's translation as aeneas --check does,\n\
+        including the translations its Lean packages import, with clean pinned\n\
+        translator checkouts. It builds the crate's Lean default targets\n\
         and those of every Lean package that requires one of those verification\n\
         folders, directly or through another package, as the lakefiles' require lines\n\
         say. A package passes only when its required packages pass too.\n\
         Warnings fail a build, so a sorry does too. A package also fails when a Lean\n\
         file in it is neither built by a default lean_lib nor part of a lean_exe, or\n\
-        when a theorem of its hand-written modules rests on an axiom other than\n\
-        propext, Classical.choice, Quot.sound and the translation's axioms (the\n\
-        bodyless declarations Aeneas generates and the Aeneas library). Theorems\n\
+        when a required theorem in xtask/required-theorems.txt is missing, or\n\
+        when a theorem rests on an assumption outside Lean's foundations, the\n\
+        checked translations and Aeneas's Rust models. Proposition-valued axioms\n\
+        from the Aeneas library fail the check. Theorems\n\
         that rest on translation axioms are counted on the package's line and\n\
         listed in $CARGO_TARGET_DIR/lake-passed/<package>.axioms. Each run writes\n\
         its commit, tool versions, Rust target and results to\n\
@@ -952,11 +954,31 @@ fn translate(
     force: bool,
     crates: &[Translation],
 ) -> io::Result<()> {
+    if run_translators(root, target, check, force, crates, translators())?.passed {
+        Ok(())
+    } else {
+        Err(Error::other("one or more crate translations failed"))
+    }
+}
+
+struct TranslationOutput {
+    files: Vec<PathBuf>,
+    passed: bool,
+}
+
+fn run_translators(
+    root: &Path,
+    target: &Path,
+    check: bool,
+    force: bool,
+    crates: &[Translation],
+    tools: (PathBuf, PathBuf),
+) -> io::Result<TranslationOutput> {
     let temporary = target.join(format!("aeneas-{}", std::process::id()));
     fs::create_dir(&temporary)?;
-    let result = translate_in(root, target, &temporary, check, force, crates);
+    let result = translate_in(root, target, &temporary, check, force, crates, tools);
     let cleanup = fs::remove_dir_all(&temporary);
-    result.and(cleanup)
+    result.and_then(|output| cleanup.map(|()| output))
 }
 
 /// The Charon and Aeneas executables: `$CHARON` and `$AENEAS` (the
@@ -988,8 +1010,8 @@ fn translate_in(
     check: bool,
     force: bool,
     crates: &[Translation],
-) -> io::Result<()> {
-    let (charon, aeneas) = translators();
+    (charon, aeneas): (PathBuf, PathBuf),
+) -> io::Result<TranslationOutput> {
     let run = Run {
         root,
         target,
@@ -1011,6 +1033,7 @@ fn translate_in(
     order.sort_by_key(|translation| translation.uses.len());
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
+    let files = Mutex::new(Vec::new());
     thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
@@ -1019,7 +1042,13 @@ fn translate_in(
                     let result = translate_crate(&run, &temporary.join(name), translation);
                     run.finish(name, result.as_ref().ok().map(|(module, _)| module.clone()));
                     let result = result.and_then(|(module, reused)| {
-                        deliver(&run, translation, module, check).map(|()| reused)
+                        deliver(&run, translation, module, check).map(|written| {
+                            files
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .extend(written);
+                            reused
+                        })
                     });
                     let _ = match result {
                         Ok(reused) => writeln!(
@@ -1041,11 +1070,12 @@ fn translate_in(
             });
         }
     });
-    if failed.into_inner() {
-        Err(Error::other("one or more crate translations failed"))
-    } else {
-        Ok(())
-    }
+    let mut files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
+    files.sort();
+    Ok(TranslationOutput {
+        files,
+        passed: !failed.into_inner(),
+    })
 }
 
 /// Splits the raw module, then writes or checks the umbrella and every group.
@@ -1056,7 +1086,7 @@ fn deliver(
     translation: &Translation,
     generated: Vec<u8>,
     check: bool,
-) -> io::Result<()> {
+) -> io::Result<Vec<PathBuf>> {
     let folder = run.root.join(&translation.folder).join("verification");
     let module = module(&translation.name);
     let module = module.trim_end_matches(".lean");
@@ -1126,7 +1156,10 @@ fn deliver(
             }
         }
     }
-    Ok(())
+    Ok(files
+        .into_keys()
+        .map(|relative| folder.join(relative))
+        .collect())
 }
 
 /// The items of a crate that no translation includes. They only format or
@@ -1475,9 +1508,15 @@ fn named_requires(lakefile: &str) -> impl Iterator<Item = (&str, &str)> {
 }
 
 /// Check each build's own dependency closure before Lake can shadow a package
-/// or module, including on a build cache hit.
-fn check_lake_names(root: &Path, packages: &[Package], chosen: &[&Package]) -> io::Result<()> {
+/// or module, including on a build cache hit. Return every workspace package
+/// the chosen packages can import from.
+fn check_lake_names<'a>(
+    root: &Path,
+    packages: &'a [Package],
+    chosen: &[&'a Package],
+) -> io::Result<HashSet<&'a Path>> {
     let mut sources = HashMap::new();
+    let mut closure = HashSet::new();
     for selected in chosen {
         let mut pending = vec![*selected];
         let mut visited = Vec::new();
@@ -1488,6 +1527,7 @@ fn check_lake_names(root: &Path, packages: &[Package], chosen: &[&Package]) -> i
                 continue;
             }
             visited.push(package.folder.clone());
+            closure.insert(package.folder.as_path());
             let folder = root.join(&package.folder);
             let lakefile = fs::read_to_string(folder.join("lakefile.lean"))?;
             for (name, path) in named_requires(&lakefile) {
@@ -1526,7 +1566,7 @@ fn check_lake_names(root: &Path, packages: &[Package], chosen: &[&Package]) -> i
             }
         }
     }
-    Ok(())
+    Ok(closure)
 }
 
 /// The name each package in the dependency closures of `chosen` is required
@@ -1674,6 +1714,32 @@ const LAKE_DRIVER: &[u8] = include_bytes!("../Lake.lean");
 
 /// The axiom check the driver runs on each package that builds.
 const AXIOM_CHECK: &[u8] = include_bytes!("../Axioms.lean");
+const REQUIRED_THEOREMS: &str = include_str!("../required-theorems.txt");
+
+fn required_theorems<'a>(
+    manifest: &'a str,
+    packages: &'a [Package],
+) -> impl Iterator<Item = io::Result<(&'a Path, &'a str)>> {
+    manifest
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let (folder, theorem) = line
+                .split_once(' ')
+                .filter(|(_, theorem)| {
+                    !theorem.is_empty() && !theorem.contains(char::is_whitespace)
+                })
+                .ok_or_else(|| Error::other(format!("invalid required theorem entry: {line}")))?;
+            let folder = Path::new(folder);
+            if !packages.iter().any(|package| package.folder == folder) {
+                return Err(Error::other(format!(
+                    "required theorem {theorem} belongs to missing package {}",
+                    folder.display()
+                )));
+            }
+            Ok((folder, theorem))
+        })
+}
 
 /// The digests of what each package's `lake build` reads, computed once per
 /// package and per folder outside the workspace.
@@ -1724,6 +1790,7 @@ impl LakeInputs<'_> {
         digest.text(self.root.join(folder));
         digest.bytes(LAKE_DRIVER);
         digest.bytes(AXIOM_CHECK);
+        digest.bytes(REQUIRED_THEOREMS.as_bytes());
         digest.tree(&self.root.join(folder), &[])?;
         for outside in &package.outside {
             if !self.outside.contains_key(outside) {
@@ -1754,6 +1821,108 @@ fn lake() -> PathBuf {
     )
 }
 
+const AENEAS_COMMIT: &str = "6a57732d7c974a91de600b952cc8747c474fccc0";
+const CHARON_COMMIT: &str = "454586e9b770231e66d2062993e632dfc06463e2";
+
+fn clean_revision(path: &Path, expected: &str) -> io::Result<Checkout> {
+    let checkout = Checkout::new(path);
+    if checkout.commit != expected {
+        return Err(Error::other(format!(
+            "{}: expected translator commit {expected}, found {}",
+            path.display(),
+            checkout.commit
+        )));
+    }
+    if !checkout.changes.is_empty() {
+        return Err(Error::other(format!(
+            "{}: translator checkout is dirty:\n{}",
+            path.display(),
+            checkout.changes.join("\n")
+        )));
+    }
+    Ok(checkout)
+}
+
+fn git_root(path: &Path) -> io::Result<PathBuf> {
+    let root = command_output(
+        Command::new("git")
+            .arg("-C")
+            .arg(path)
+            .args(["rev-parse", "--show-toplevel"]),
+    );
+    PathBuf::from(&root).canonicalize().map_err(|error| {
+        Error::other(format!(
+            "{}: cannot locate translator Git checkout ({root}): {error}",
+            path.display()
+        ))
+    })
+}
+
+fn aeneas_library() -> PathBuf {
+    env::var_os("AENEAS_LEAN").map_or_else(
+        || PathBuf::from("/home/souvik/tools/aeneas-xcrate/backends/lean"),
+        PathBuf::from,
+    )
+}
+
+/// Use the exact source checkouts and require each executable's embedded
+/// revision to agree, including when its location is overridden.
+fn pinned_translators(root: &Path) -> io::Result<(Tool, Tool, Checkout, Checkout)> {
+    let library = aeneas_library().canonicalize()?;
+    let aeneas_root = git_root(&library)?;
+    let aeneas_lean = clean_revision(&library, AENEAS_COMMIT)?;
+    if library != aeneas_root.join("backends/lean") {
+        return Err(Error::other(format!(
+            "{}: expected the pinned checkout's backends/lean",
+            library.display()
+        )));
+    }
+    let (charon, aeneas) = translators();
+    let aeneas = aeneas.canonicalize()?;
+    if !aeneas.starts_with(&aeneas_root) {
+        return Err(Error::other(format!(
+            "{}: expected Aeneas built in {}",
+            aeneas.display(),
+            aeneas_root.display()
+        )));
+    }
+    let charon = charon.canonicalize()?;
+    let charon_root = git_root(
+        charon
+            .parent()
+            .ok_or_else(|| Error::other("Charon has no parent directory"))?,
+    )?;
+    let charon_source = if charon_root == aeneas_root {
+        aeneas_root.join("charon")
+    } else {
+        charon_root
+    };
+    let charon_checkout = clean_revision(&charon_source, CHARON_COMMIT)?;
+    let driver = charon.with_file_name("charon-driver").canonicalize()?;
+    if driver.parent() != charon.parent() {
+        return Err(Error::other(
+            "charon-driver must be installed with the pinned Charon",
+        ));
+    }
+    let charon = Tool::new(&charon, &["version"], root);
+    let aeneas = Tool::new(&aeneas, &["-version"], root);
+    if !charon.version.ends_with(&format!(" ({CHARON_COMMIT})")) {
+        return Err(Error::other(format!(
+            "{}: rebuild Charon at {CHARON_COMMIT}; found {}",
+            charon.path.display(),
+            charon.version
+        )));
+    }
+    if aeneas.version != format!("aeneas {AENEAS_COMMIT}") {
+        return Err(Error::other(format!(
+            "{}: rebuild Aeneas with AENEAS_VERSION={AENEAS_COMMIT}; found {}",
+            aeneas.path.display(),
+            aeneas.version
+        )));
+    }
+    Ok((charon, aeneas, charon_checkout, aeneas_lean))
+}
+
 /// The merge bar for the crates: each translation checked, each crate's Lean
 /// package built, then every package that requires one of them. A package
 /// is not built again when every input its `LakeInputs::digest` covers is
@@ -1773,11 +1942,38 @@ fn verify(
 ) -> io::Result<()> {
     let packages = packages(root)?;
     let chosen = dependents(&packages, folders)?;
-    check_lake_names(root, &packages, &chosen)?;
+    let needed = check_lake_names(root, &packages, &chosen)?;
+    for requirement in required_theorems(REQUIRED_THEOREMS, &packages) {
+        requirement?;
+    }
+    // An axiom can originate in a dependency, so verify the output of every
+    // translator whose modules the Lake build can load, as well as affected
+    // Rust crates and their dependencies.
+    let all = translations(root)?;
+    let names: HashSet<_> = all
+        .iter()
+        .filter(|known| {
+            crates.iter().any(|krate| krate.name == known.name)
+                || needed.contains(known.folder.join("verification").as_path())
+        })
+        .flat_map(|known| std::iter::once(&known.name).chain(&known.uses))
+        .cloned()
+        .collect();
+    let all: Vec<_> = all
+        .into_iter()
+        .filter(|known| names.contains(&known.name))
+        .collect();
     let lake = lake();
-    let mut run = VerifyRun::start(root, since, &lake, crates, &chosen)?;
+    let mut run = VerifyRun::start(root, since, &lake, &all, &chosen)?;
     // The translations print their own lines.
-    let translated = translate(root, target, true, force, crates).is_ok();
+    let generated = run_translators(
+        root,
+        target,
+        true,
+        force,
+        &all,
+        (run.charon.path.clone(), run.aeneas.path.clone()),
+    )?;
     let mut inputs = LakeInputs {
         root,
         packages: &packages,
@@ -1785,15 +1981,23 @@ fn verify(
         found: HashMap::new(),
         outside: HashMap::new(),
     };
-    let built = verify_lake_packages(&mut inputs, target, force, &chosen).is_ok();
-    run.finish(&mut inputs, target, &chosen, translated)?;
+    let built = verify_lake_packages(
+        &mut inputs,
+        target,
+        force,
+        &chosen,
+        &generated.files,
+        &run.aeneas_lean.path,
+    )
+    .is_ok();
+    run.finish(&mut inputs, target, &chosen, generated.passed)?;
     let record = run.write(target)?;
     let _ = writeln!(
         io::stdout().lock(),
         "verification record: {}",
         record.display()
     );
-    if translated && built {
+    if generated.passed && built {
         Ok(())
     } else {
         Err(Error::other("verification failed"))
@@ -1841,9 +2045,15 @@ impl Checkout {
     fn new(path: &Path) -> Self {
         let status = command_output(
             Command::new("git")
+                .arg("--no-optional-locks")
                 .arg("-C")
                 .arg(path)
-                .args(["status", "--porcelain"]),
+                .args([
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=all",
+                    "--ignore-submodules=none",
+                ]),
         );
         Self {
             path: path.to_owned(),
@@ -1889,6 +2099,7 @@ struct VerifyRun {
     since: Option<String>,
     rust_target: &'static str,
     charon: Tool,
+    charon_checkout: Checkout,
     aeneas: Tool,
     /// The Aeneas Lean library the lakefiles require (`$AENEAS_LEAN`).
     aeneas_lean: Checkout,
@@ -1910,15 +2121,11 @@ impl VerifyRun {
         crates: &[Translation],
         chosen: &[&Package],
     ) -> io::Result<Self> {
-        let (charon, aeneas) = translators();
+        let (charon, aeneas, charon_checkout, aeneas_lean) = pinned_translators(root)?;
         // elan picks Lake and Lean from the package's `lean-toolchain`.
         let package = chosen
             .first()
             .map_or(root.to_owned(), |package| root.join(&package.folder));
-        let aeneas_lean = env::var_os("AENEAS_LEAN").map_or_else(
-            || PathBuf::from("/home/souvik/tools/aeneas-xcrate/backends/lean"),
-            PathBuf::from,
-        );
         Ok(Self {
             started_nanos: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -1927,9 +2134,10 @@ impl VerifyRun {
             sdk: Checkout::new(root),
             since: since.map(|base| base.to_string_lossy().into_owned()),
             rust_target: RUST_TARGET,
-            charon: Tool::new(&charon, &["version"], root),
-            aeneas: Tool::new(&aeneas, &["-version"], root),
-            aeneas_lean: Checkout::new(&aeneas_lean),
+            charon,
+            charon_checkout,
+            aeneas,
+            aeneas_lean,
             lake: Tool::new(lake, &["--version"], &package),
             lean_toolchain: fs::read_to_string(package.join("lean-toolchain")).map_or_else(
                 |error| format!("unavailable: {error}"),
@@ -1995,12 +2203,26 @@ fn verify_lake_packages(
     target: &Path,
     force: bool,
     chosen: &[&Package],
+    generated: &[PathBuf],
+    library: &Path,
 ) -> io::Result<()> {
     let root = inputs.root;
     let lake = inputs.lake;
     let packages = inputs.packages;
     verify_lake_packages_with(inputs, target, force, chosen, |pending| {
-        LakeSession::start(root, target, lake, packages, chosen)?.builds(pending)
+        LakeSession::start(
+            root,
+            target,
+            lake,
+            packages,
+            chosen,
+            ProofInputs {
+                generated,
+                library: Some(library),
+                required: REQUIRED_THEOREMS,
+            },
+        )?
+        .builds(pending)
     })
 }
 
@@ -2056,6 +2278,13 @@ struct LakeSession {
     token: String,
 }
 
+#[derive(Default)]
+struct ProofInputs<'a> {
+    generated: &'a [PathBuf],
+    library: Option<&'a Path>,
+    required: &'a str,
+}
+
 impl LakeSession {
     fn start(
         root: &Path,
@@ -2063,6 +2292,7 @@ impl LakeSession {
         lake: &Path,
         packages: &[Package],
         chosen: &[&Package],
+        proofs: ProofInputs<'_>,
     ) -> io::Result<Self> {
         let mut digest = Digest::new();
         digest.text(root);
@@ -2078,6 +2308,27 @@ impl LakeSession {
                 fs::write(&file, source)?;
             }
         }
+        let mut generated_files = String::new();
+        for file in proofs.generated {
+            let file = file
+                .to_str()
+                .ok_or_else(|| Error::other("generated file path is not UTF-8"))?;
+            generated_files.push_str(file);
+            generated_files.push('\n');
+        }
+        fs::write(dir.join("generated"), generated_files)?;
+        let mut required = String::new();
+        for entry in required_theorems(proofs.required, packages) {
+            let (folder, theorem) = entry?;
+            use std::fmt::Write as _;
+            writeln!(
+                required,
+                "{}\t{theorem}",
+                root.join(folder).canonicalize()?.display()
+            )
+            .expect("write to String");
+        }
+        fs::write(dir.join("required"), required)?;
         let mut toolchain = None;
         for package in chosen {
             let contents = fs::read(root.join(&package.folder).join("lean-toolchain"))?;
@@ -2131,7 +2382,8 @@ impl LakeSession {
             .args(["script", "run", "verify"])
             .arg(&token)
             .arg(&aggregate)
-            .arg(configuration.finish());
+            .arg(configuration.finish())
+            .arg(proofs.library.unwrap_or_else(|| Path::new("")));
         // The workspace requires each package under the name its dependents
         // use. Under another name Lake would load the folder a second time,
         // and two sets of jobs would build into it at once.
@@ -3270,7 +3522,15 @@ mod tests {
                             .collect::<Vec<_>>(),
                         expected
                     );
-                    LakeSession::start(&root, &output, &lake, &packages, &chosen)?.builds(pending)
+                    LakeSession::start(
+                        &root,
+                        &output,
+                        &lake,
+                        &packages,
+                        &chosen,
+                        ProofInputs::default(),
+                    )?
+                    .builds(pending)
                 });
             assert_eq!(calls, usize::from(!expected.is_empty()));
             result
@@ -3428,7 +3688,14 @@ mod tests {
         let chosen: Vec<_> = packages.iter().collect();
         check_lake_names(&root, &packages, &chosen)?;
         let output = root.join("target");
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )?;
         for package in &chosen {
             session.build(
                 &root.join(&package.folder),
@@ -3496,7 +3763,14 @@ mod tests {
                 )
             })
             .collect();
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )?;
         for result in session.builds(&requests)? {
             result?;
         }
@@ -3598,7 +3872,14 @@ mod tests {
             .collect();
         let output = root.join("target");
         fs::create_dir_all(&output)?;
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &loaded)?;
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &loaded,
+            ProofInputs::default(),
+        )?;
         assert!(fs::read_to_string(&session.startup)?.contains("hook output"));
         assert!(
             session
@@ -3655,7 +3936,14 @@ mod tests {
             ),
         )?;
         write(&root.join("good/Good.lean"), "import Proof\nimport Extra\n")?;
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &loaded)?;
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &loaded,
+            ProofInputs::default(),
+        )?;
         assert!(
             session
                 .build(&root.join("first"), &output.join("replayed.log"))
@@ -3669,15 +3957,29 @@ mod tests {
             &root.join("good/lakefile.lean"),
             "invalid lake configuration\n",
         )?;
-        let error = LakeSession::start(&root, &output, &lake(), &packages, &chosen)
-            .err()
-            .ok_or_else(|| Error::other("invalid configuration started Lake"))?;
+        let error = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )
+        .err()
+        .ok_or_else(|| Error::other("invalid configuration started Lake"))?;
         assert!(error.to_string().contains("good/lakefile.lean"));
         assert!(!error.to_string().contains("verification infrastructure:"));
         let missing = root.join("missing-lake");
-        let error = LakeSession::start(&root, &output, &missing, &packages, &chosen)
-            .err()
-            .ok_or_else(|| Error::other("missing executable started Lake"))?;
+        let error = LakeSession::start(
+            &root,
+            &output,
+            &missing,
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )
+        .err()
+        .ok_or_else(|| Error::other("missing executable started Lake"))?;
         assert!(error.to_string().contains("missing-lake"));
         fs::remove_dir_all(root)
     }
@@ -3777,7 +4079,14 @@ mod tests {
         let chosen: Vec<_> = packages.iter().collect();
         let output = root.join("target");
         let log = output.join("proofs.log");
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )?;
         let error = session
             .build(&root.join("proofs"), &log)
             .expect_err("a module no default target builds must fail the package");
@@ -3806,7 +4115,14 @@ mod tests {
              @[default_target] lean_lib Nested where\n  globs := #[.submodules `Nested]\n\
              lean_exe generate where\n  root := `Generate\n",
         )?;
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )?;
         session.build(&root.join("proofs"), &log)?;
         drop(session);
         fs::remove_dir_all(root)
@@ -3836,7 +4152,19 @@ mod tests {
         let chosen: Vec<_> = packages.iter().collect();
         let output = root.join("target");
         let log = output.join("proofs.log");
-        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        let generated = [root.join("proofs/Translation.lean")];
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs {
+                generated: &generated,
+                required: "proofs assumed\n",
+                ..ProofInputs::default()
+            },
+        )?;
         session.build(&root.join("proofs"), &log)?;
         let mut report = AxiomReport::read(&log.with_extension("axioms"))?;
         report
@@ -3862,6 +4190,14 @@ mod tests {
         // and `native_decide`.
         for (proof, expected) in [
             (
+                "theorem renamed : True := trivial\n",
+                "required theorem assumed is missing",
+            ),
+            (
+                "def assumed : Nat := 0\n",
+                "required theorem assumed is missing",
+            ),
+            (
                 "axiom invented : False\ntheorem claimed : 1 = 2 := invented.elim\n",
                 "theorem claimed depends on invented",
             ),
@@ -3885,6 +4221,12 @@ mod tests {
             let logged = fs::read_to_string(&log)?;
             assert!(logged.contains(expected), "{logged}");
         }
+        write(
+            &root.join("proofs/Proof.lean"),
+            "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\ntheorem assumed : True := trivial\n",
+        )?;
+        assert!(session.build(&root.join("proofs"), &log).is_err());
+        assert!(fs::read_to_string(&log)?.contains("absent from the checked translation"));
         drop(session);
         fs::remove_dir_all(root)
     }
