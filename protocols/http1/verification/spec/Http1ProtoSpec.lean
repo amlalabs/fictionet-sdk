@@ -4383,7 +4383,10 @@ a body or its trailer section, after the content it reported. Both are
 `ClientOutcome.abort`, which `ClientAllowedUnder` allows while no framing error
 and no failed chunked decoding is known. RFC 9110 5.4 gives a client no other
 bound: it may discard or truncate field lines "larger than the client wishes to
-process" only when that changes neither framing nor semantics. -/
+process" only when that changes neither framing nor semantics. A body delimited
+by closure cannot silently stop while the stream is open: its normal completion
+has the same content-only events (RFC 9112 6.3 item 8, 8). An application that
+abandons such a response closes through the engine and records it incomplete. -/
 def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
     (input : Bytes) (conn : ConnEnd) (rep : Report) : Prop :=
   match rep.events with
@@ -4401,7 +4404,8 @@ def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : Lis
         ClientOk cfg method requestFields input conn .wait) ∨
       ((∃ c, ResponseContentPrefix cfg method input kind c ∧
           (ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked])) ∧
-        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete) ∨
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete ∧
+        (toClose kind = true → conn ≠ .open)) ∨
       -- RFC 9110 5.5: trailer fields with unsafe controls; close and discard
       (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
         ResponseContentPrefix cfg method input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
@@ -4409,7 +4413,8 @@ def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : Lis
       -- RFC 9112 9.5: the client gives up on a body it will not hold (RFC 9110 5.4:
       -- a trailer section larger than it wishes to process); close
       (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg method input kind c ∧
-        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .abort))
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .abort ∧
+        toClose kind = false))
   | .rejectedResponse framing :: evs =>
     evs = [] ∧ rep.stop = some .close ∧
     (ClientOk cfg method requestFields input conn .discard ∨

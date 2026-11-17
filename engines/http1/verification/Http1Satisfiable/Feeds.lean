@@ -553,16 +553,18 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
           rep.stop = none ∧ ClientOk cfg m fs input conn .wait) ∨
         ((∃ c, ResponseContentPrefix cfg m input kind c ∧
             (ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked])) ∧
-          rep.stop = some .close ∧ ClientOk cfg m fs input conn .incomplete) ∨
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .incomplete ∧
+          (toClose kind = true → conn ≠ .open)) ∨
         (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
           ResponseContentPrefix cfg m input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
           rep.stop = some .close ∧ ClientOk cfg m fs input conn .discard) ∨
         (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg m input kind c ∧
-          rep.stop = some .close ∧ ClientOk cfg m fs input conn .abort)) :
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .abort ∧
+          toClose kind = false)) :
     EvShape kind rep.stop evs := by
   rcases h with ⟨content, trailers, a, hbe, hst, t, hok⟩ | ⟨c, hce, hpre, hst, _⟩ |
-      ⟨⟨c, hpre, hce⟩, hst, hinc⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩ |
-      ⟨c, hce, hpre, hst, _⟩
+      ⟨⟨c, hpre, hce⟩, hst, hinc, _⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩ |
+      ⟨c, hce, hpre, hst, _, _⟩
   · unfold BodyEvents at hbe
     split at hbe
     · rename_i hho
