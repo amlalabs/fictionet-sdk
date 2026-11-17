@@ -915,10 +915,13 @@ def GoodResponse (q : Request) : Response → Prop
 /-- A page continues its stream operation [APP 6.21;
 `Modbus.Client.receive`]: no object is returned twice, a continuation
 names an object not yet returned, and a complete stream holds the three
-mandatory basic objects. Object identifiers are one byte. -/
+mandatory basic objects. Object identifiers are one byte. Every indivisible
+object fits a response: seven fixed bytes and two object header bytes leave
+244 data bytes in the 253-byte PDU [APP 4.1, 6.21]. -/
 def PageOk (st : StreamSession) (dr : DevIdResponse) : Prop :=
   let ids := (st.after dr).map Prod.fst
   ids.Nodup ∧ (∀ i ∈ ids, i < 256) ∧
+  (∀ o ∈ st.after dr, o.2.length ≤ 244) ∧
   if dr.moreFollows then dr.nextObjectId ∉ ids else ∀ i ∈ [0, 1, 2], i ∈ ids
 
 /-- A matched page is read in the context of its stream operation, not
