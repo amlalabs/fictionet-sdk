@@ -20,10 +20,10 @@ hypothesis:
 
 `satisfiable` witnesses `Interface.Obligations` for every configuration and
 draw count. That structure does not require `ConformsExecution`, and its
-entropy field does not bound the engine's actual draws. This is therefore
-not yet a witness of full engine conformance. In particular, the source
-returns constant keys after its finite budget, which the engine does not
-enforce. The examples exercise the interface operations: the source's keys
+entropy field is attached to the provider's availability test at every draw,
+including retries. An exhausted active open reports failure; an exhausted
+listener refuses the SYN. Full execution conformance remains separate from
+this local interface witness. The examples exercise the interface operations: the source's keys
 differ between seeds, a guess at the first key hits exactly one seed in 2^64
 when there is one draw, the engine takes an RFC 8684 §3.1 Figure 4 SYN as a
 segment with its MP_CAPABLE, and it writes the MP_TCPRST that refuses an
@@ -82,11 +82,12 @@ theorem codec : CodecObligations decode encChoice where
 /-- A seed for `d` draws: the `d` keys and `d` nonces it gives. -/
 abbrev Seed (d : Nat) := Fin d → UInt64 × UInt32
 
-/-- Draw `n` of a seed reads its `n`-th key and nonce. Past the `d` draws the
-source gives 0; `RandomSourceHardToGuess` says nothing about those draws. -/
+/-- Draw `n` reads its `n`-th key and nonce. Past the `d` protected key
+draws the provider refuses the draw, so its placeholder value is never used. -/
 def source (d : Nat) (x : Seed d) : RandomSource where
   keys n := if h : n < d then (x ⟨n, h⟩).1 else 0
   nonces n := if h : n < d then (x ⟨n, h⟩).2 else 0
+  keyAvailable n := decide (n < d)
 
 /-- Every seed, each once: the seeds are equally likely. -/
 noncomputable def seeds (d : Nat) : List (Seed d) := (Finset.univ : Finset (Seed d)).toList
@@ -139,8 +140,9 @@ theorem guess_injective (d n : Nat) (hn : n < d)
 
 /-- RFC 8684 §3.1, "The key MUST be hard to guess": the source over `seeds d`
 meets `RandomSourceHardToGuess` for its `d` draws. -/
-theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) := by
-  unfold RandomSourceHardToGuess keysHardToGuess
+theorem keysUnpredictable (d : Nat) : keysHardToGuess (seeds d) d
+    (fun x => (source d x).keys) (fun x => (source d x).nonces) := by
+  unfold keysHardToGuess
   refine ⟨?_, ?_⟩
   · intro h
     have : (Finset.univ : Finset (Seed d)) = ∅ := Finset.toList_eq_nil.mp h
@@ -186,6 +188,12 @@ theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) :
         congr 1
         ring
 
+/-- Every key the provider makes available is within the proved entropy
+budget. Exhaustion is observed by both opening paths before they draw. -/
+theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) :=
+  ⟨keysUnpredictable d, (by intro seed _ n h; simpa [source] using h),
+    (by intro seed _ other _ n; rfl)⟩
+
 /-! ## The witness -/
 
 /-- The spec's own engine with this codec and entropy service. -/
@@ -193,9 +201,8 @@ noncomputable def impl (d : Nat) :
     Impl State TcpSpec.Tcb TcpSpec.Effect (Host State TcpSpec.Tcb (Seed d)) (Seed d) :=
   specImpl decode encChoice (seeds d) (source d)
 
-/-- Every field of the local interface structure holds together. Execution
-conformance and enforcement of the entropy budget are separate, unresolved
-requirements; this theorem does not establish them. -/
+/-- Every field of the local interface structure holds together, including
+the availability bound on entropy. Full execution conformance is separate. -/
 theorem satisfiable (c : Config) (d : Nat) : Obligations c d (impl d) :=
   obligations_of_spec codec c d (seeds d) (source d) (hardToGuess d)
 
@@ -256,10 +263,40 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms hardToGuess
 #print axioms satisfiable
 #print axioms abstract_satisfiable
+#print axioms startOpen_draw_bound
+#print axioms receiveSyn_draw_bound
 
 /-! ## Not vacuous -/
 
 namespace Examples
+
+-- The same service accepts an available protected draw and really starts
+-- an MPTCP open; exhaustion is not implemented by refusing all opens.
+example (tuple : Tuple) :
+    let opened := startOpen (source 1 (fun _ => (7, 0))) (Initial {} []) tuple
+    opened.phase = .synSent ∧ opened.keyDraw = 1 ∧ opened.localKey = 7 ∧
+    opened.output.any (fun
+      | .transmit packet => packet.syn && packet.options.any (fun
+          | .capable (.synV1 ..) => true
+          | _ => false)
+      | _ => false) = true := ⟨rfl, rfl, rfl, rfl⟩
+
+-- No entropy is available, so an initial open cannot install the source's
+-- zero placeholder or advertise MP_CAPABLE.
+example (seed : Seed 0) (tuple : Tuple) :
+    (startOpen (source 0 seed) (Initial {} []) tuple).phase = .closed ∧
+    (startOpen (source 0 seed) (Initial {} []) tuple).keyDraw = 0 ∧
+    (startOpen (source 0 seed) (Initial {} []) tuple).output = [.failed] :=
+  ⟨rfl, rfl, rfl⟩
+
+-- A colliding last protected key is consumed once. The retry observes
+-- exhaustion and reports failure rather than installing an unprotected key.
+example (tuple : Tuple) :
+    let random := source 1 (fun _ => (7, 0))
+    let pending := startOpen random (Initial {} [7]) tuple
+    pending.keyDraw = 1 ∧ pending.pendingOpen = some tuple ∧
+    (tick random pending).keyDraw = 1 ∧ (tick random pending).pendingOpen = none ∧
+    (tick random pending).output = [.failed] := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 -- The keys differ between seeds: two seeds give different first keys.
 example : (source 1 fun _ => (0, 0)).keys 0 ≠ (source 1 fun _ => (1, 0)).keys 0 := by decide
@@ -288,6 +325,17 @@ private def synSegment : TcpSpec.Segment :=
     options := [.mss 1460, .unknown 30 [1, 1]] }
 
 private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2, 1], 1234⟩⟩
+
+-- An exhausted passive open remains a listener and sends only a refusal.
+example (seed : Seed 0) :
+    let r : MptcpEngine.Segment := {
+      path := 0, tuple, syn := true, ack := false, seq := 0,
+      options := [.capable (.synV1 1 ⟨false, false, 1⟩)] }
+    let next := receiveSyn (source 0 seed) { Initial {} [] with phase := .listen } r
+    next.phase = .listen ∧ next.keyDraw = 0 ∧ next.paths = [] ∧
+    next.output.any (fun | .opened .. => true | _ => false) = false ∧
+    next.output.any (fun | .transmit packet => packet.rst | _ => false) = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 -- The host opens a real listener while keeping its socket in a distinct type.
 example (d : Nat) :
