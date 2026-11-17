@@ -38,7 +38,7 @@ theorem currentLinkAddress_options (s : State) (p : Packet6) (m : NdMessage)
     cases content with
     | data bytes => cases control
     | nd message =>
-      simp only [currentLinkAddress, Content.nd.injEq] at control
+      simp only [currentLinkAddress, Packet6.content, Content.nd.injEq] at control
       subst m
       intro address member
       rcases member with member | member

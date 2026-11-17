@@ -267,9 +267,11 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
   cases call with
   | connect binding => exact .open h fresh binding true config choice settings allowed
   | write key out =>
-    exact .command h key (.write out false) choice rfl hchoice (fun _ _ _ => True.intro) batch
+    exact .command h key (.write out false) choice rfl hchoice (fun _ _ _ => True.intro)
+      (fun c member => .inl (batch c member))
   | close key =>
-    exact .command h key .close choice rfl hchoice (fun _ _ _ => True.intro) batch
+    exact .command h key .close choice rfl hchoice (fun _ _ _ => True.intro)
+      (fun c member => .inl (batch c member))
 
 /-! ## Up: what each output of the layers below becomes -/
 
