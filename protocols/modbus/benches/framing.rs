@@ -1,7 +1,7 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception, encode_read, frame,
-    read_request, read_response, read_single_write,
+    EmptyRequest, ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception,
+    encode_read, frame, read_empty_request, read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -97,7 +97,23 @@ fn single_write_cost(name: &str, function: SingleWriteFunction, bytes: &[u8]) {
     });
 }
 
+fn empty_request_cost(name: &str, request: EmptyRequest, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_empty_request(black_box(request), black_box(bytes))
+    });
+}
+
 fn main() {
+    empty_request_cost(
+        "read exception status request",
+        EmptyRequest::ReadExceptionStatus,
+        &[],
+    );
+    empty_request_cost(
+        "refuse nonempty request",
+        EmptyRequest::ReportServerId,
+        &[0],
+    );
     single_write_cost(
         "write coil on",
         SingleWriteFunction::Coil,
