@@ -28,3 +28,5 @@ package linkProofs where
 @[default_target] lean_lib LinkEthFacts
 
 @[default_target] lean_lib LinkEthEncode
+
+@[default_target] lean_lib LinkEthDerived
