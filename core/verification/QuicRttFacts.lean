@@ -31,23 +31,71 @@ theorem count_form (before : RttSpec.Quic.State) (ack : RttSpec.Quic.Ack) :
   cases he : (RttSpec.Quic.newlyAcknowledged ack).isEmpty <;>
     cases hc : ack.client <;> cases hv : ack.peerValidated <;> simp_all
 
-def packetPredicate (largest : Nat) (record : RttSpec.Quic.Packet) : Bool := record.number == largest
+/-- The fields of a sent record that the sample reads. -/
+def timing (record : RttSpec.Quic.Packet) : Nat × Nat × Nat :=
+  (record.number, record.path, record.sentAt)
 
-theorem sample_admitted (ack : RttSpec.Quic.Ack)
-    (chronology : ¬ack.receivedAt > ack.processedAt) (present : ack.largest ∈ ack.numbers)
-    (noAbove : ack.numbers.any (fun n => decide (ack.largest < n)) = false)
-    (fresh : ack.largest ∉ ack.previous) (eliciting : (RttSpec.Quic.newlyAcknowledged ack).any (·.eliciting) = true) :
-    RttSpec.Quic.sample ack =
-      match ack.sent.find? (packetPredicate ack.largest) with
-      | none => none
-      | some p =>
-        if p.path != ack.path then none else
-        if ack.receivedAt < p.sentAt then none else
-        if !ack.confirmed && ack.delayedForKeys then some (ack.receivedAt - p.sentAt)
-        else some (ack.processedAt - p.sentAt) := by
-  simp only [RttSpec.Quic.sample, chronology, present, noAbove, fresh, eliciting,
-    Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+def highestStep (best : Option RttSpec.Quic.Packet) (record : RttSpec.Quic.Packet) :
+    Option RttSpec.Quic.Packet :=
+  match best with
+  | some kept => if record.number ≤ kept.number then best else some record
+  | none => some record
+
+theorem highest_fold (packets : List RttSpec.Quic.Packet) :
+    RttSpec.Quic.highest packets = packets.foldl highestStep none := by
+  unfold RttSpec.Quic.highest highestStep
   rfl
+
+/-- The pass over newly acknowledged packets, seen through `timing`. -/
+def statsStep (acc : Bool × Option (Nat × Nat × Nat)) (record : RttSpec.Quic.Packet) :
+    Bool × Option (Nat × Nat × Nat) :=
+  (acc.1 || record.eliciting,
+    match acc.2 with
+    | some kept => if record.number ≤ kept.1 then acc.2 else some (timing record)
+    | none => some (timing record))
+
+theorem stats_fold (packets : List RttSpec.Quic.Packet) (eliciting : Bool)
+    (best : Option RttSpec.Quic.Packet) :
+    packets.foldl statsStep (eliciting, best.map timing) =
+      (eliciting || packets.any (·.eliciting), (packets.foldl highestStep best).map timing) := by
+  induction packets generalizing eliciting best with
+  | nil => simp
+  | cons record rest ih =>
+    have step : statsStep (eliciting, best.map timing) record =
+        (eliciting || record.eliciting, (highestStep best record).map timing) := by
+      cases best with
+      | none => rfl
+      | some kept =>
+        simp only [statsStep, highestStep, Option.map_some, timing]
+        split <;> rfl
+    simp only [List.foldl_cons, step, ih, List.any_cons, Bool.or_assoc]
+
+theorem highest_isSome (packets : List RttSpec.Quic.Packet) (best : Option RttSpec.Quic.Packet) :
+    (packets.foldl highestStep best).isSome = (best.isSome || !packets.isEmpty) := by
+  induction packets generalizing best with
+  | nil => simp
+  | cons record rest ih =>
+    have some : (highestStep best record).isSome = true := by
+      cases best with
+      | none => rfl
+      | some kept => simp only [highestStep]; split <;> rfl
+    simp [List.foldl_cons, ih, some]
+
+theorem sample_form (ack : RttSpec.Quic.Ack) :
+    RttSpec.Quic.sample ack =
+      if ack.receivedAt > ack.processedAt then none else
+      if !ack.newly.any (·.eliciting) then none else
+      match (ack.newly.foldl highestStep none).map timing with
+      | none => none
+      | some (number, path, sentAt) =>
+        if number != ack.largest then none else
+        if path != ack.path then none else
+        if ack.receivedAt < sentAt then none else
+        if !ack.confirmed && ack.delayedForKeys then some (ack.receivedAt - sentAt)
+        else some (ack.processedAt - sentAt) := by
+  unfold RttSpec.Quic.sample RttSpec.Quic.newlyAcknowledged
+  rw [highest_fold]
+  cases (ack.newly.foldl highestStep none) <;> rfl
 
 def base (cfg : RttSpec.Quic.Config) (before : RttSpec.Quic.State)
     (space : RttSpec.Quic.Space) (confirmed : Bool) (delay : Nat) : Nat :=
@@ -85,23 +133,6 @@ theorem fits_deadline (duration count idle start : Nat) (clock : idle < 2^64) :
     · simp [zero, startFits]
     · have := (Nat.le_div_iff_mul_le positive).mp fits
       omega
-
-def statsStep (numbers previous : List Nat) (acc : Bool × Bool)
-    (packet : RttSpec.Quic.Packet) : Bool × Bool :=
-  if packet.number ∈ numbers ∧ packet.number ∉ previous then
-    (true, acc.2 || packet.eliciting) else acc
-
-theorem stats_fold (numbers previous : List Nat) (packets : List RttSpec.Quic.Packet)
-    (acc : Bool × Bool) :
-    packets.foldl (statsStep numbers previous) acc =
-      (acc.1 || !(packets.filter (fun p => decide (p.number ∈ numbers ∧ p.number ∉ previous))).isEmpty,
-       acc.2 || (packets.filter (fun p => decide (p.number ∈ numbers ∧ p.number ∉ previous))).any
-         (·.eliciting)) := by
-  induction packets generalizing acc with
-  | nil => cases acc; simp
-  | cons packet rest ih =>
-    by_cases admitted : packet.number ∈ numbers ∧ packet.number ∉ previous
-    all_goals simp [List.foldl_cons, statsStep, admitted, ih, Bool.or_assoc]
 
 def clip (idle : Nat) (selected : Option (RttSpec.Quic.Space × Nat)) :
     Option RttSpec.Quic.ArmOutcome :=
@@ -206,6 +237,8 @@ theorem arm_form (cfg : RttSpec.Quic.Config) (before : RttSpec.Quic.State)
 
 #print axioms fits_deadline
 #print axioms stats_fold
+#print axioms highest_isSome
+#print axioms sample_form
 #print axioms arm_form
 
 end QuicRttFacts
