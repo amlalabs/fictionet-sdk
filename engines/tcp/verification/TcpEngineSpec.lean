@@ -68,7 +68,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.9.2.2 | Ignore SYNs with invalid sources or group destinations | `validEnvelope`, `Host.receive` |
 | 9293 §3.10.7.4 | Aggregate reception and finish queued arrivals before ACKs | `holdAcks`, `finishEffects`, `EngineStep`, `HostStep` |
 | 9293 §3.10.7.4; 5961 §3.2 | Exact reset terminates; in-window nonexact reset challenges then stops | `receiveSynchronized`, `receiveReset`, `challenge` |
-| 9293 §3.10.7.4; 5961 §3.2 | Silently discard out-of-window resets | `receiveSynchronized` (outside RCV.WND; an RST beyond RCV.WND but inside an earlier advertised window is an open question, see `honoredWindow`) |
+| 9293 §3.10.7.4; 5961 §3.2 | Silently discard resets outside the current receive window | `receiveSynchronized`, `TcpProtoSpec.rstInCurrentWindow` |
 | 9293 §3.10.7.4 | A SYN reaching the fourth check in passive SYN-RECEIVED returns the connection to LISTEN | `receiveSynchronized`, `returnToListen` |
 | 5961 §3.2 | In SYN-SENT, discard resets that do not acknowledge the SYN | `receiveSegment` |
 | 9293 §3.10.7.4; 5961 §4.2 | Outside passive SYN-RECEIVED, challenge every synchronized SYN and stop processing it | `receiveSynchronized`, `challenge` |
@@ -828,16 +828,15 @@ abbrev inWindow (next : Int) (window : Nat) (position : Int) : Prop :=
     segment that would have been in window for any <ACK> sent by the receiver."
     The window honored on arrival reaches the largest right edge any ACK sent
     (`maxRcvRight`), even after RCV.WND shrank. `acceptable`, the passive
-    SYN-RECEIVED SYN check of `receiveSynchronized` (RFC 9293 section
-    3.10.7.4, fourth check, which has no window test of its own, so a SYN
-    `acceptable` admits returns to LISTEN), `retainText`, `receiveText` and
-    the FIN tests read it. The RST check of `receiveSynchronized` keeps
-    RCV.WND: RFC 5961 section 3.2 drops an RST with SEG.SEQ > RCV.NXT +
-    RCV.WND, and RFC 9293 section 3.10.7.4 adopts that check. For an RST
-    between the two right edges, RFC 7323 section 2.4 rule 1 and RFC 5961
-    section 3.2 disagree; that is an open question for the owner. The
-    protocol spec's `InWindowOk` reads every advertised window for the RST
-    too, so the two TCP specs give that RST different verdicts. -/
+    SYN-RECEIVED SYN check of `receiveSynchronized`, `retainText`,
+    `receiveText` and the FIN tests read it. RFC 9293 section 3.10.7.4's
+    fourth check has no window condition: a SYN that survives the first
+    check's trimming returns a passive SYN-RECEIVED connection to LISTEN.
+    The RST check of `receiveSynchronized` keeps
+    RCV.WND: RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4, second
+    check, separately validate resets against the current receive window.
+    Both specs use `TcpProtoSpec.rstInCurrentWindow` for that check;
+    segment acceptability alone does not authorize a reset or challenge. -/
 def honoredWindow (t : Tcb) : Nat := max t.rcvWindow (t.maxRcvRight - t.rcvNext).toNat
 
 /-- RFC 9293 section 3.10.7.4, table six: all four segment acceptability cases,
@@ -1628,7 +1627,8 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
     LISTEN (fourth check); a SYN before the window is trimmed off by the first
     check and the rest is processed. The SYN check reads the same honored
     window (`honoredWindow`, RFC 7323 section 2.4 rule 1) as `acceptable`,
-    so an admitted SYN is never trimmed and processed as text. The RST check
+    so a SYN inside an earlier advertised window is never trimmed and
+    processed as text. The RST check
     keeps RCV.WND (RFC 5961 section 3.2; see `honoredWindow`). -/
 def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false) : Tcb × List Effect × Bool :=
   if missingTimestamp t p then (t, [], false)
@@ -1636,7 +1636,8 @@ def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false
   else
   if p.rst then
     if liftSeq t.rcvNext p.seq = t.rcvNext then quiet (receiveReset t)
-    else if inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then quiet (challenge t)
+    else if TcpProtoSpec.rstInCurrentWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then
+      quiet (challenge t)
     else (t, [], false)
   else if p.syn ∧ ¬(t.state = .synReceived ∧ t.passive) then quiet (challenge t)
   else if t.state = .timeWait ∧ p.fin ∧ liftSeq t.rcvNext p.seq + segmentLength p = t.rcvNext then
@@ -3134,6 +3135,65 @@ example :
       receiveSynchronized t {} p = (returnToListen t, [], false) := by
   refine ⟨by decide +kernel, by decide +kernel, ?_⟩
   rfl
+
+/-- RFC 7323 section 2.4 retains the earlier advertisement for segment
+    acceptability. RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4 use
+    the current window for reset mitigation. Both specifications require
+    silent discard for a nonexact RST in the retained-window gap. -/
+theorem resetGap_agreement (cfg : TcpProtoSpec.LocalConfig) :
+    let seg : TcpProtoSpec.Segment :=
+      { header := { (TcpProtoSpec.parseHeader []) with
+          seq := 1295, flags := TcpProtoSpec.Flags.ofNat 4 },
+        options := [], data := [] }
+    let rx : TcpProtoSpec.Rx :=
+      { t := 0, bytes := [], seg := seg, ce := false,
+        d := {
+          rcvNxt := 1045, rcvWnd := 128, inWindow := true,
+          tsVal := none, invalidate := false, verdict := .accept,
+          action := .dropSilent, ceHonored := false } }
+    let agreed : TcpProtoSpec.Agreed :=
+      { sendMss := 1460, rcvShift := 0, sndShift := 0, tsOk := false }
+    let prior : List TcpProtoSpec.Event :=
+      [.received { rx with
+        seg := { seg with header := { seg.header with
+          seq := 1039, flags := TcpProtoSpec.Flags.ofNat 2 } },
+        d := { rx.d with rcvNxt := 0, action := .process } },
+       .sent {
+         t := 0, bytes := [], ect := false,
+         seg := { seg with header := { seg.header with
+           seq := 1000, ack := 1040, flags := TcpProtoSpec.Flags.ofNat 18, window := 256 } },
+         loc := {
+           rcvWnd := 256, mmsS := 1500, ipOptionSize := 0,
+           sndUp := none, held := fun _ => false } },
+       .received { rx with
+         seg := { seg with header := { seg.header with
+           seq := 1040, ack := 1001, flags := TcpProtoSpec.Flags.ofNat 16 }, data := [1, 2, 3, 4, 5] },
+         d := { rx.d with rcvNxt := 1040, action := .process } }]
+    let rw : TcpProtoSpec.RcvWindow :=
+      { rcvNxt := 1045, rcvWnd := 128, sentAcks := TcpProtoSpec.sentAcks agreed prior }
+    let t : Tcb :=
+      { state := .established, rcvNext := 1045, rcvWindow := 128, maxRcvRight := 1296 }
+    let p := message (seq := 1295) (rst := true)
+    rw.sentAcks = [(1040, 256)] ∧
+      (TcpProtoSpec.receiveState agreed prior).map (·.next) = some 1045 ∧
+      TcpProtoSpec.InWindowOk rw seg true ∧ acceptable t p ∧
+      (∀ act, TcpProtoSpec.ActionOk { cfg with rfc5961Rst := true } agreed prior
+        { rx with d := { rx.d with action := act } } ↔ act = .dropSilent) ∧
+      receiveSynchronized t {} p = (t, [], false) := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_, by decide +kernel, ?_, rfl⟩
+  · constructor
+    · intro _
+      right
+      exact ⟨(1040, 256), by decide +kernel, (1045, 251),
+        by decide +kernel, by decide +kernel⟩
+    · intro _
+      rfl
+  · intro act
+    set_option maxRecDepth 4096 in
+      cbv
+    simp
+
+#print axioms resetGap_agreement
 
 /-- Default settings satisfy all stated configuration bounds. -/
 example : ValidConfig {} := by

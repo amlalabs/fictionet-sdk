@@ -37,7 +37,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.8.6.1 | Support zero-window probes | `isProbe`, `DataWindowOk` |
 | 9293 §3.8.6.3 | Acknowledge within the half-second limit | `AckDeadlinesOk`, `ackDelayMs` |
 | 9293 §3.10.7.4 | Aggregate queued reception before replying | `owedStep`, `demandedReply` |
-| 9293 §3.10.7.4 | Exact RST resets; in-window nonexact RST challenges and stops | `SyncedActionOk`, `ReplyOk` |
+| 9293 §3.10.7.4; 5961 §3.2 | With reset mitigation, exact RST resets; nonexact RST in the current window challenges and stops; other RSTs are silently dropped | `rstInCurrentWindow`, `SyncedActionOk`, `ActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | When enabled, reject ACKs outside the mitigation range | `SyncedActionOk`, `LocalConfig.rfc5961Ack` |
 | 7323 §2.2 | Enable scaling only after bilateral offers | `AgreedOk`, `rcvShiftNow`, `sndShiftNow` |
@@ -784,6 +784,15 @@ def InWindowOk (rw : RcvWindow) (s : Segment) (inWindow : Bool) : Prop :=
     (acceptable rw.rcvNxt rw.rcvWnd s = true ∨
       ∃ p ∈ rw.sentAcks, ∃ w, remainingWindow rw.rcvNxt p = some w ∧
         acceptable w.1 w.2 s = true)
+
+/-- RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4, second check:
+    reset mitigation validates the sequence number against the current
+    receive window. This check is separate from the retained-window segment
+    acceptability of RFC 7323 section 2.4. Positions are lifted integers;
+    the protocol log uses the modular offset from RCV.NXT and origin zero.
+    An exact RCV.NXT reset is handled separately, including at zero window. -/
+abbrev rstInCurrentWindow (next : Int) (window : Nat) (position : Int) : Prop :=
+  next ≤ position ∧ position < next + (window : Int)
 
 /-! ## Maximum Segment Size (RFC 9293 §3.2, §3.7.1) -/
 
@@ -2162,7 +2171,10 @@ RCV.WND = 0 allowance lets through), from the second check on.
   and the sequence number exactly matches the next expected sequence number
   (RCV.NXT), then TCP endpoints MUST reset the connection"; otherwise "MUST
   send an acknowledgment (challenge ACK) ... MUST drop the unacceptable
-  segment". Without it, the connection is reset. In SYN-RECEIVED after a
+  segment" when within the current receive window. A nonexact RST outside
+  that window is silently dropped, even when `InWindowOk` honors an earlier
+  advertisement (RFC 5961 section 3.2; RFC 9293 section 3.10.7.4, second
+  check). Without mitigation, the connection is reset. In SYN-RECEIVED after a
   passive OPEN the reset returns it to LISTEN.
 * Fourth check, SYN. SYN-RECEIVED after a passive OPEN: "return this
   connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
@@ -2184,7 +2196,9 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
   let st := sndState a p
   let passiveRcvd : Bool := phase a p == .synReceived && passiveOpen p
   if f.rst = true then
-    if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then act = .replyAck
+    if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
+      if rstInCurrentWindow 0 x.d.rcvWnd ((s.header.seq - x.d.rcvNxt).toNat : Int)
+      then act = .replyAck else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
   else if f.syn = true then
     if passiveRcvd = true then act = .toListen
@@ -2236,7 +2250,10 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
   drop the segment and return)"; with RCV.WND = 0 the "special allowance
   ... to accept valid ACKs, URGs, and RSTs" lets a non-SYN segment through
   to the later checks with its data dropped; a segment that passed goes
-  through `SyncedActionOk`. In TIME-WAIT a new <SYN> may reopen the
+  through `SyncedActionOk`. With reset mitigation, an RST uses that
+  definition's current-window validation independently of `inWindow`,
+  including an exact RST at zero window (RFC 5961 section 3.2).
+  In TIME-WAIT a new <SYN> may reopen the
   connection (MAY-2).
 
 An RST rejected by the optional TSecr acceptance policy is silently dropped
@@ -2268,6 +2285,7 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
         x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧ x.d.action = .reopen) ∨
       (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
+       else if f.rst = true ∧ cfg.rfc5961Rst = true then SyncedActionOk cfg a p x x.d.action
        else if x.d.inWindow = true then SyncedActionOk cfg a p x x.d.action
        else
          x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyAck) ∨
@@ -2835,22 +2853,21 @@ example :
     true_iff, remainingWindow]
   decide +kernel
 
-/-- RFC 9293 section 3.10.7.4 fourth check and RFC 5961 section 3.2, as
-    this spec reads them under RFC 7323 section 2.4 rule 1: once the
-    earlier window admits them, a passive SYN returns to LISTEN and a
-    nonexact RST gets an ACK; processing their text is forbidden. For the
-    RST, the engine spec's `TcpSpec.receiveSynchronized` keeps RFC 5961
-    section 3.2's RCV.WND bound and drops it silently instead; which window
-    bounds the RST is an open question for the owner. -/
+/-- RFC 9293 section 3.10.7.4 fourth check and RFC 5961 section 3.2:
+    an earlier window admits the passive SYN, which returns to LISTEN.
+    Reset mitigation separately checks the current window, so the nonexact
+    RST in that gap is silently dropped. Neither segment's text is processed. -/
 example (cfg : LocalConfig) :
     let prior := [.received (exRx (exSegment 99 0 2) 0),
       .sent (exTx (exSegment 1000 100 18))]
     let syn := { (exRx (exSegment 115 1001 2 [7]) 100) with
       d := { (exRx (exSegment 115 1001 2 [7]) 100).d with action := .toListen } }
     let rst := { (exRx (exSegment 115 0 4) 100) with
-      d := { (exRx (exSegment 115 0 4) 100).d with action := .replyAck } }
+      d := { (exRx (exSegment 115 0 4) 100).d with action := .dropSilent } }
     ActionOk cfg exAgreed prior syn ∧
       ActionOk { cfg with rfc5961Rst := true } exAgreed prior rst ∧
+      ¬ActionOk { cfg with rfc5961Rst := true } exAgreed prior
+        { rst with d := { rst.d with action := .replyAck } } ∧
       ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .process } } := by
   cbv
   decide
