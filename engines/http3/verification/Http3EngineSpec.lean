@@ -762,14 +762,27 @@ structure Config where
   maximumUnknownBytes : Nat
 
 /-- RFC 9114 sections 6.1, 6.2, 7.2.4.1 and 10.5: SHOULD-level transport
-and resource provisions are part of conformance. -/
+and resource provisions are part of conformance.
+
+The local SETTINGS must carry SETTINGS_MAX_FIELD_SECTION_SIZE. Its absence
+means "unlimited" (section 7.2.4.1), which would leave every peer field
+section, every retained request field list and the QPACK string workspace
+unbounded. Sections 4.2.2 and 10.5.1 name this setting as the mechanism that
+bounds field sections; the approved capacity mechanism bounds them only by
+what we advertise, so the advertisement is required here. Any value is
+allowed, so no RFC rule is narrowed. -/
 def ConfigValid (c : Config) : Prop :=
   LocalSettings c.localSettings ∧ StaticTable c.staticTable ∧
   3 ≤ c.maxUnidirectional ∧ 1024 ≤ c.unidirectionalCredit ∧
   (c.role = .server → 100 ≤ c.maxBidirectional ∧ 0 < c.bidirectionalCredit) ∧
   (∀ scheme, HttpScheme scheme → c.http.mandatoryAuthority scheme) ∧
   0 < c.pushWaitMilliseconds ∧ 0 < c.idleTimeoutMilliseconds ∧
-  0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes
+  0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes ∧
+  (settingsValues c.localSettings).fields ≠ none
+
+/-- The advertised SETTINGS_MAX_FIELD_SECTION_SIZE. `ConfigValid` requires
+it to be present, so the default is never used for a valid configuration. -/
+def Config.fieldMax (c : Config) : Nat := (settingsValues c.localSettings).fields.getD 0
 
 inductive Critical where
   | control | encoder | decoder
@@ -1436,9 +1449,22 @@ def placementError (c : Config) (s : Connection) (r : Stream) (f : Frame) : Opti
   | .ignored => none
   | _ => some .frameUnexpected
 
-/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: append the complete
-frame before checking dependencies, preserving all following DATA and FIN.
-Only the first frame can be consumed; later frames cannot bypass blockage. -/
+/-- RFC 9114 section 7.2.8: an unknown frame has no semantics, so its order
+relative to blocked frames is not observable. -/
+def Frame.unknownType : Frame → Bool
+  | .unknown _ _ => true
+  | _ => false
+
+/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: append a blocked field
+section before checking dependencies, preserving all following frames and FIN.
+Only the first frame can be consumed; later frames cannot bypass blockage.
+
+Only HEADERS and PUSH_PROMISE are retained. DATA reaches this point only when
+`FrameReady` holds, so it is never appended: a blocked stream leaves its DATA
+with the provider, which withholds credit (RFC 9000 section 4). An unknown
+frame is counted at once and never retained (sections 7.2.8 and 10.5): the
+old form appended DATA and unknown payloads of any size to `Stream.pending`,
+outside every charge, and unknown bytes held there escaped `Excessive`. -/
 def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
     (rejectDuplicates rejectExcess repair : Bool) : Connection := by
   classical
@@ -1452,7 +1478,7 @@ def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
     else if ∃ sec, f.sec = some sec ∧
       ¬ PrefixValid (settingsValues c.localSettings).table s.qpack.decoding.insertCount sec then
       connectionError s .decompression
-    else if (r.pending ≠ [] ∨ ¬ PushReady s r ∨
+    else if f.unknownType = false ∧ (r.pending ≠ [] ∨ ¬ PushReady s r ∨
       ∃ sec, f.sec = some sec ∧ s.qpack.decoding.insertCount < sec.required) ∧
       (r.kind = .request ∨ ∃ push, r.kind = .push push) then
       let next := putStream s id { r with pending := r.pending ++ [.frame f] }
@@ -1467,6 +1493,35 @@ backpressure, not a peer refusal and not another queue of complete DATA frames
 (RFC 9114 sections 4.1 and 4.6; RFC 9204 section 2.2.1). -/
 def DataReady (s : Connection) (id : Nat) : Prop :=
   ∀ r, s.streams id = some r → r.pending = [] ∧ PushReady s r
+
+/-- A whole DATA frame event obeys the same readiness as its chunks. Other
+frames are always ready: field sections wait as bounded pending sections and
+unknown frames are counted (`receiveFrame`). -/
+def FrameReady (s : Connection) (id : Nat) : Frame → Prop
+  | .data _ => DataReady s id
+  | _ => True
+
+/-- A DATA frame, whole or chunked, is never added to a stream's pending list. -/
+theorem receiveFrame_data_not_pending {c : Config} {s : Connection} {id : Nat} {bytes : Bytes}
+    {duplicates excess repair : Bool} {r : Stream} (ready : DataReady s id)
+    (found : s.streams id = some r)
+    (open_ : r.receivingOpen = true) (live : r.kind ≠ .ignored)
+    (placed : placementError c s r (.data bytes) = none) :
+    receiveFrame c s id (.data bytes) duplicates excess repair =
+      processFrame c s id r (.data bytes) duplicates excess repair := by
+  have ⟨empty, pushReady⟩ := ready r found
+  simp [receiveFrame, found, open_, live, placed, empty, pushReady, Frame.sec]
+
+/-- An unknown frame is counted against H3_EXCESSIVE_LOAD at once, even
+behind a blocked field section. -/
+theorem receiveFrame_unknown_counted {c : Config} {s : Connection} {id kind : Nat}
+    {bytes : Bytes} {duplicates excess repair : Bool} {r : Stream}
+    (found : s.streams id = some r) (open_ : r.receivingOpen = true)
+    (message : r.kind = .request) (known : UnknownFrame kind) :
+    (receiveFrame c s id (.unknown kind bytes) duplicates excess repair).unknownBytes =
+      s.unknownBytes + bytes.length := by
+  simp [receiveFrame, found, open_, message, placementError, known, Frame.sec,
+    Frame.unknownType, processFrame]
 
 /-- RFC 9114 sections 4.1 and 4.1.2: normal FIN completes exactly one
 message direction; a tunnel FIN is an upper-layer half-close. -/
@@ -2393,7 +2448,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.prefix id kind stop) (peerPrefix c s id kind stop)
   | pushId (s : Connection) (id push : Nat) :
       CoreStep c s (.pushId id push) (peerPushId c s id push)
-  | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool) :
+  | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool)
+      (ready : FrameReady s id f) :
       CoreStep c s (.frame id f duplicates excess repair) (receiveFrame c s id f duplicates excess repair)
   | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (ready : DataReady s id) :
       CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)
@@ -2937,7 +2993,7 @@ example : prefixBase 2 true 2 = none ∧ reconstructRequired 100 10 7 = none ∧
 not require a request, a peer SETTINGS frame, or peer application data. -/
 def config : Config where
   role := .client
-  localSettings := [⟨0x21, 0⟩]
+  localSettings := [⟨0x21, 0⟩, ⟨6, 16384⟩]
   staticTable := normativeStaticTable
   http := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False,
     fun _ => False, fun _ _ => False, HttpScheme⟩
@@ -3091,16 +3147,36 @@ def startupRun : List Event :=
     .openQpack .encoder, .drain 1 0, .opened ⟨0, 1, .uni⟩ 6,
     .openQpack .decoder, .drain 1 0, .opened ⟨0, 2, .uni⟩ 10]
 
+/-- A configuration that does not advertise SETTINGS_MAX_FIELD_SECTION_SIZE
+is rejected: it would leave peer field sections unbounded. -/
+example : ¬ ConfigValid { config with localSettings := [⟨0x21, 0⟩] } := by
+  intro valid
+  exact valid.2.2.2.2.2.2.2.2.2.2 rfl
+
+/-- A whole DATA frame behind a blocked field section is not an input the
+engine takes; the provider keeps it, as for chunked DATA. -/
+def blockedRow : Stream :=
+  { kind := .request, isLocal := false, pending := [.frame (.headers (literalSection []))] }
+
+example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.data [1]) := by
+  intro ready
+  have empty := (ready blockedRow (by simp [putStream])).1
+  simp [blockedRow] at empty
+
+example : FrameReady (putStream fresh 0 { kind := .request, isLocal := false }) 0 (.data [1]) := by
+  intro r found
+  simp [putStream] at found
+  cases found
+  exact ⟨rfl, by simp [PushReady]⟩
+
 example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
   · refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-      by decide, by decide⟩
+      by decide, by decide, by decide⟩
     · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], rfl⟩⟩
       intro setting member
-      have same : setting = ⟨0x21, 0⟩ := by simpa [config] using member
-      subst setting
-      unfold VarInt
-      decide
+      have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨6, 16384⟩ := by simpa [config] using member
+      rcases same with same | same <;> subst setting <;> unfold VarInt <;> decide
     · intro server
       cases server
     · intro scheme h
@@ -3312,11 +3388,11 @@ example : Run config fresh startupRun started := by
 
 /-- The startup output carries the control header and SETTINGS before the
 two QPACK streams, as required by RFC 9114 Section 6.2.1. -/
-example : started.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩]),
+example : started.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩, ⟨6, 16384⟩]),
     .prefix 6 2, .prefix 10 3] := by rfl
 
 example : controlStarted.localEncoder = none ∧ controlStarted.localDecoder = none ∧
-    controlStarted.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩])] := by decide
+    controlStarted.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩, ⟨6, 16384⟩])] := by decide
 
 /-- Static-only traffic does not demand a QPACK stream. -/
 example : nextCritical controlStarted = none := by decide
@@ -3486,12 +3562,19 @@ The former direct use of Adapter.limits contradicted our advertised capacity. -/
 def Adapter.encoderLimits (a : Adapter) (c : Config) : Qpack.Limits :=
   a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
 
-/-- A section's encoded string cannot exceed its declared payload extent.
-Select these limits once at frame start and retain them across chunks. Decoded
-field size is checked against the advertised HTTP setting separately; an
-unrelated codec string cap must not preempt that HTTP response. -/
-def Adapter.sectionLimits (a : Adapter) (extent : Nat) : Qpack.Limits :=
-  a.limits.withStringBudget extent
+/-- RFC 9204 section 7.4: a decoder sets a limit on string literal length,
+large enough for "the largest individual field the HTTP implementation can be
+configured to accept", and a longer string is QPACK_DECOMPRESSION_FAILED.
+The largest field this endpoint accepts is bounded by the advertised
+SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 section 4.2.2: each line costs its
+name, value and thirty-two octets), so the string budget is that maximum with
+the proved Huffman allowance (`accepted_field_parser_budget`).
+
+The previous budget was the declared frame extent, up to 2^62: a decoder had
+to retain any single string of an oversized section before it could refuse it.
+The limits are fixed by configuration, so they are the same for every chunk. -/
+def Adapter.sectionLimits (a : Adapter) (c : Config) : Qpack.Limits :=
+  a.limits.withStringBudget (30 * c.fieldMax + 7)
 
 /-- Each string of an accepted literal insertion fits the advertised decoded
 table allowance, hence its Huffman form fits the actual encoder parser budget.
@@ -3513,6 +3596,18 @@ theorem admitted_literal_parser_budget (a : Adapter) (c : Config) (table next : 
       split at accepted
       · assumption
       · cases accepted
+  exact ⟨a.limits.huffman_budget (by omega), a.limits.huffman_budget (by omega)⟩
+
+/-- Every field line of a section within the advertised maximum has a name
+and value whose Huffman forms fit the section string budget. The budget never
+refuses a string of a field section the endpoint accepts (RFC 9204 section 7.4). -/
+theorem accepted_field_parser_budget (a : Adapter) (c : Config) (fields : List FieldLine)
+    (within : fieldSize fields ≤ c.fieldMax) (field : FieldLine) (member : field ∈ fields) :
+    (Qpack.huffmanEncode field.«name»).length ≤ (a.sectionLimits c).maxStringLength ∧
+    (Qpack.huffmanEncode field.value).length ≤ (a.sectionLimits c).maxStringLength := by
+  have line : field.«name».length + field.value.length + 32 ≤ fieldSize fields := by
+    unfold fieldSize
+    exact List.le_sum_of_mem (List.mem_map.mpr ⟨field, member, rfl⟩)
   exact ⟨a.limits.huffman_budget (by omega), a.limits.huffman_budget (by omega)⟩
 
 /-- RFC 9114 sections 4.1, 6.1 and 6.2.2: kinds that carry HTTP messages. -/
@@ -3577,7 +3672,7 @@ index); a stream error reported first would demote that scope. -/
 def fieldInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream) (f : Frame)
     (bytes : Bytes) : Event :=
   if r.kind.message && r.receivingOpen && (placementError c s r f).isNone then
-    match Qpack.Interface.readSection (a.sectionLimits bytes.length) bytes with
+    match Qpack.Interface.readSection (a.sectionLimits c) bytes with
     | .error _ => .malformed id ⟨.decompression, .connection⟩
     | .ok (p, lines) =>
       .frame id (f.withSection (sectionOf (settingsValues c.localSettings).table

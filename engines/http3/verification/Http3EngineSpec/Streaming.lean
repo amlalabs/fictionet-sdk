@@ -27,18 +27,16 @@ theorem streamed_frame_read {chunk : Nat} {bytes : Bytes} {raw : Http3Spec.RawFr
 /-- Streaming QPACK prefix and representation calls yield exactly the field
 section used by the engine, including receiver policy and current table epoch. -/
 theorem streamed_section_input {length : Nat} {header : Qpack.Interface.Prefix}
-    {values : List Qpack.Rep} {bytes : Bytes} (a : Adapter)
-    (run : Qpack.Streaming.Section.CompletedRun (a.sectionLimits length) length header values bytes)
-    (c : Config) (s : Connection) (id : Nat) (r : Stream) (frame : Frame)
+    {values : List Qpack.Rep} {bytes : Bytes} (a : Adapter) (c : Config)
+    (run : Qpack.Streaming.Section.CompletedRun (a.sectionLimits c) length header values bytes)
+    (s : Connection) (id : Nat) (r : Stream) (frame : Frame)
     (message : r.kind.message = true) (reading : r.receivingOpen = true)
     (placed : placementError c s r frame = none) :
     fieldInput a c s id r frame bytes =
       .frame id (frame.withSection (sectionOf (settingsValues c.localSettings).table
         s.qpack.decoding.insertCount header values))
         a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair := by
-  have extent := run.extent
   have meaning := run.meaning
-  rw [← extent] at meaning
   simp [fieldInput, message, reading, placed, meaning]
 
 /-- Parser chunking cannot change the next complete engine event or its exact
