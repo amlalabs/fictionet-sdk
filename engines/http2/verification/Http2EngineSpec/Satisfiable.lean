@@ -156,6 +156,17 @@ theorem chunks_short (bs : Bytes) : ∀ y ∈ chunks bs, y.length ≤ chunkSize 
     · simp
     · exact ih y hy
 
+theorem chunks_nonempty (bs : Bytes) : ∀ y ∈ chunks bs, y ≠ [] := by
+  induction bs using chunks.induct with
+  | case1 => simp [chunks]
+  | case2 b rest ih =>
+    rw [chunks]
+    intro y hy
+    simp only [List.mem_cons] at hy
+    rcases hy with rfl | hy
+    · simp [chunkSize]
+    · exact ih y hy
+
 /-- RFC 9113 §4.1, §4.2: a frame header the writer may send to a peer whose
 SETTINGS_MAX_FRAME_SIZE is `m`, for a frame of type `t` with flags `fl`. -/
 theorem sendValid_of (m len t fl id defined : Nat) (hm : len ≤ m) (hlen : len < 2 ^ 24)
@@ -1393,7 +1404,7 @@ theorem headers_octets (s : State) (enc : Ctx) (id : Nat) (last : Bool) (fs : Li
   have hfirst : ((blockBytesOf enc fs).take chunkSize).length ≤ chunkSize := by simp
   refine ⟨inputsOf fs, blockBytesOf enc fs, sectionFrames (.headers id last fs) (blockBytesOf enc fs),
     ⟨by simp [inputsOf, Function.comp_def], blockReps_allowed enc fs⟩, ?_, ?_, rfl⟩
-  · refine ⟨_, _, none, none, ?_, rfl, by simp, rfl⟩
+  · refine ⟨_, _, none, none, ?_, rfl, by simp, chunks_nonempty _, rfl⟩
     rw [hflat, List.take_append_drop]
   · intro f hf
     simp only [sectionFrames, List.mem_cons] at hf
@@ -1410,7 +1421,7 @@ theorem push_octets (s : State) (enc : Ctx) (id p : Nat) (fs : List Field)
   have hfirst : ((blockBytesOf enc fs).take chunkSize).length ≤ chunkSize := by simp
   refine ⟨inputsOf fs, blockBytesOf enc fs, sectionFrames (.pushPromise id p fs) (blockBytesOf enc fs),
     ⟨by simp [inputsOf, Function.comp_def], blockReps_allowed enc fs⟩, ?_, ?_, rfl⟩
-  · refine ⟨_, _, none, ?_, rfl, rfl⟩
+  · refine ⟨_, _, none, ?_, rfl, chunks_nonempty _, rfl⟩
     rw [hflat, List.take_append_drop]
   · intro f hf
     simp only [sectionFrames, List.mem_cons] at hf

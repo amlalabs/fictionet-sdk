@@ -5798,16 +5798,21 @@ frame and CONTINUATION frames on the same stream, with nothing in between.
 END_HEADERS is set on the last frame. Padding and the HEADERS priority fields
 are the writer's choice, within the send rules: at most 255 padding octets, all
 zero (§6.1, §6.2, §6.6, `Http2.padSendViolations`), and a dependency and weight
-that fit their fields (§6.2, §6.3, `Http2.prioritySendViolations`). -/
+that fit their fields (§6.2, §6.3, `Http2.prioritySendViolations`). The engine
+writer puts at least one block octet in every CONTINUATION. This local work
+policy prevents an arbitrary number of empty frames for one queued block;
+the receive relation still accepts legal empty fragments. -/
 def BlockFrames : Transmission → Bytes → List Frame → Prop
   | .headers id last _, block, fs =>
     ∃ x xs padding priority, block = x ++ xs.flatten ∧
       Http2.padSendViolations padding = [] ∧
       (∀ p, priority = some p → Http2.prioritySendViolations p = []) ∧
+      (∀ chunk ∈ xs, chunk ≠ []) ∧
       fs = .headers id last xs.isEmpty padding priority x :: continuations id xs
   | .pushPromise id promised _, block, fs =>
     ∃ x xs padding, block = x ++ xs.flatten ∧
       Http2.padSendViolations padding = [] ∧
+      (∀ chunk ∈ xs, chunk ≠ []) ∧
       fs = .pushPromise id xs.isEmpty padding promised x :: continuations id xs
   | _, _, _ => False
 
@@ -5929,11 +5934,11 @@ example : continuations 1 [[1], [2]] = [.continuation 1 false [1], .continuation
 /-- §6.2: a field block sent in one HEADERS frame with neither padding nor
 priority. -/
 example : BlockFrames (.headers 1 true []) [1, 2] [.headers 1 true true none none [1, 2]] :=
-  ⟨[1, 2], [], none, none, rfl, rfl, by simp, rfl⟩
+  ⟨[1, 2], [], none, none, rfl, rfl, by simp, by simp, rfl⟩
 /-- §6.2: a HEADERS frame whose padding is not zero is not one the engine may
 write. -/
 example : ¬ BlockFrames (.headers 1 true []) [1] [.headers 1 true true (some [1]) none [1]] := by
-  rintro ⟨x, xs, padding, priority, -, hpad, -, hfs⟩
+  rintro ⟨x, xs, padding, priority, -, hpad, -, -, hfs⟩
   simp only [List.cons.injEq, Http2.Frame.headers.injEq] at hfs
   obtain ⟨⟨-, -, -, hp, -, -⟩, -⟩ := hfs
   subst hp

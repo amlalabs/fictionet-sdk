@@ -354,12 +354,12 @@ theorem poll_octets_nonempty {σ : Type} {e : Engine σ} (h : Obligations e) (cf
     · exact octets
     · obtain ⟨_, _, fs, _, frames, _, written⟩ := octets
       simp only [BlockFrames] at frames
-      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := frames
+      obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := frames
       simp only [List.flatMap_cons] at written
       exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
     · obtain ⟨_, _, fs, _, frames, _, written⟩ := octets
       simp only [BlockFrames] at frames
-      obtain ⟨_, _, _, _, _, rfl⟩ := frames
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := frames
       simp only [List.flatMap_cons] at written
       exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
 
