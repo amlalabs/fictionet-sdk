@@ -4,8 +4,8 @@ open Aeneas Aeneas.Std Result fictionet_engine_link
 
 namespace LinkNeighborIsolation
 
-theorem find_row {B : Type} {N Q : Usize}
-    (rows : fictionet_core.table.Table (Array U8 16#usize) (neighbor.Neighbor B Q) N)
+theorem find_row {N : Usize}
+    (rows : fictionet_core.table.Table (Array U8 16#usize) neighbor.Neighbor N)
     (address : Array U8 16#usize) (index : Usize)
     (call : fictionet_core.table.Table.find
       neighbor.Exact.Insts.Fictionet_coreTableMatchesArrayU816 rows address = ok (some index)) :
@@ -39,7 +39,7 @@ theorem confirm_other {B : Type} {N Q : Usize}
       ∀ index, fictionet_core.table.Table.find
         neighbor.Exact.Insts.Fictionet_coreTableMatchesArrayU816 store.rows other = ok (some index) →
         fictionet_core.table.Table.get next.rows index = fictionet_core.table.Table.get store.rows index := by
-  obtain ⟨next, call, sameKeys, _, isolated⟩ :=
+  obtain ⟨next, call, sameKeys, _, _, isolated⟩ :=
     LinkNeighbor.confirm_total store keys held address now reachable
   have searches := TableProofs.find_reads_keys
     neighbor.Exact.Insts.Fictionet_coreTableMatchesArrayU816 other

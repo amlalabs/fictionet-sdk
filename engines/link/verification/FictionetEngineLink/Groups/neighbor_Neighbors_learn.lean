@@ -33,8 +33,7 @@ def neighbor.Neighbors.learn
   {B : Type _} {N : Std.Usize} {Q : Std.Usize}
   (self : neighbor.Neighbors B N Q) (address : Array Std.U8 16#usize)
   (mac : Array Std.U8 6#usize) (router : Option Bool) (now : Std.U64) :
-  Result ((Option (fictionet_core.queue.Queue B Q)) × (neighbor.Neighbors B N
-    Q))
+  Result ((Option Std.Usize) × (neighbor.Neighbors B N Q))
   := do
   let o ←
     fictionet_core.table.Table.find
@@ -42,12 +41,9 @@ def neighbor.Neighbors.learn
       address
   match o with
   | none =>
-    let b ← match router with
-              | none => ok false
-              | some flag => ok flag
+    let b ← lift (core.option.Option.unwrap_or router false)
     let i ← lift (core.convert.num.FromU128U64.from now)
     let a := Array.repeat 16#usize 0#u8
-    let q ← fictionet_core.queue.Queue.new B Q
     let (r, t) ←
       fictionet_core.table.Table.insert self.rows address
         ({
@@ -57,18 +53,18 @@ def neighbor.Neighbors.learn
            due := i,
            probes := 0#u8,
            source := a,
-           queue := q,
            last_used := 0#u128,
            confirmed_at := 0#u128
-         } : neighbor.Neighbor B Q)
+         } : neighbor.Neighbor)
     match r with
     | core.result.Result.Ok «at» =>
-      let (r1, q1) ← fictionet_core.queue.Queue.push self.order address
+      let (r1, q) ← fictionet_core.queue.Queue.push self.order address
       match r1 with
-      | core.result.Result.Ok _ => ok (some q, { rows := t, order := q1 })
+      | core.result.Result.Ok _ =>
+        ok (some «at», { self with rows := t, order := q })
       | core.result.Result.Err _ =>
         let (_, t1) ← fictionet_core.table.Table.remove t «at»
-        ok (none, { rows := t1, order := q1 })
+        ok (none, { self with rows := t1, order := q })
     | core.result.Result.Err _ => ok (none, { self with rows := t })
   | some «at» =>
     let (o1, get_mut_back) ←
@@ -90,16 +86,13 @@ def neighbor.Neighbors.learn
       let n ← if changed
                 then ok neighbor.Nud.Stale
                 else ok entry.nud
-      let q ← fictionet_core.queue.Queue.new B Q
-      let (waiting, q1) := core.mem.replace entry.queue q
-      let q2 ←
+      let q ←
         fictionet_core.queue.Queue.move_to_back
           (Array.Insts.CoreCmpPartialEqArray 16#usize core.cmp.PartialEqU8)
           self.order address
       let t :=
         get_mut_back (some
-          { entry with mac := (some mac), is_router := b, nud := n, queue := q1
-          })
-      ok (some waiting, { rows := t, order := q2 })
+          { entry with mac := (some mac), is_router := b, nud := n })
+      ok (o, { self with rows := t, order := q })
 
 end fictionet_engine_link

@@ -73,6 +73,6 @@ def neighbor.Neighbors.confirm
                 probes := 0#u8,
                 confirmed_at := i3
             })
-        ok { rows := t, order := q }
+        ok { self with rows := t, order := q }
 
 end fictionet_engine_link

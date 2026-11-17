@@ -99,10 +99,7 @@ pub fn initial(config: InitialConfig, draws: InitialDraws) -> Initial {
     } else {
         0
     };
-    let link_mtu = match config.manual_mtu {
-        Some(mtu) => mtu,
-        None => 1500,
-    };
+    let link_mtu = config.manual_mtu.unwrap_or(1500);
     Initial {
         link_local,
         dad_pending,

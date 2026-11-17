@@ -31,6 +31,8 @@ package linkEngineSpec where
 
 @[default_target] lean_lib LinkNeighborLearn
 
+@[default_target] lean_lib LinkNeighborPackets
+
 @[default_target] lean_lib TimerCapacity
 
 @[default_target] lean_lib WorkCapacity

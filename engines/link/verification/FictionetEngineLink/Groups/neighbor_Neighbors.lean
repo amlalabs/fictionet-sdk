@@ -26,8 +26,8 @@ namespace fictionet_engine_link
     Source: 'engines/link/src/neighbor.rs'
     Visibility: public -/
 structure neighbor.Neighbors (B : Type _) (N : Std.Usize) (Q : Std.Usize) where
-  rows : fictionet_core.table.Table (Array Std.U8 16#usize) (neighbor.Neighbor
-    B Q) N
+  rows : fictionet_core.table.Table (Array Std.U8 16#usize) neighbor.Neighbor N
   order : fictionet_core.queue.Queue (Array Std.U8 16#usize) N
+  pending : Array (fictionet_core.queue.Queue B Q) N
 
 end fictionet_engine_link
