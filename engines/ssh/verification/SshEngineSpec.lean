@@ -388,6 +388,10 @@ structure Config where
   processing any packet. Stop pulling the byte stream when this queue is
   full; do not reject a valid packet or advance its sequence number. -/
   inboxLimit : Nat := 32
+  /-- RFC 4254 section 4: pending global decisions. At capacity the oldest
+  undecided request is refused before the new request is retained, preserving
+  reply order. Trusted configuration does not consume this capacity. -/
+  globalLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -1157,13 +1161,30 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
   | .channelFailure _ => receiveRequestReply c s ch false
   | _ => disconnect s 2
 
+/-- RFC 4254 section 4: refuse the oldest undecided request at capacity,
+then retain the new request. The refusal precedes all later replies and a
+false want-reply produces no packet. A zero capacity refuses immediately.
+No forwarding operation is performed by a refusal. -/
+def queueGlobal (c : Config) (s : State) (reply : Bool) (request : GlobalReq) : State :=
+  let q : PendingGlobal := ⟨reply, request⟩
+  if c.globalLimit = 0 then
+    { s with ready := s.ready ++ (if reply then [.requestFailure] else []) }
+  else if s.globalIn.length < c.globalLimit then
+    { s with globalIn := s.globalIn ++ [q], notices := s.notices ++ [.global request] }
+  else match s.globalIn with
+    | [] => s
+    | oldest :: tail =>
+      { s with
+        globalIn := tail ++ [q],
+        ready := s.ready ++ (if oldest.wantReply then [.requestFailure] else []),
+        notices := s.notices ++ [.global request] }
+
 /-- RFC 4254 sections 4-7: all higher service messages handled by this engine. Unknown
 requests are queued for an ordered failure, never answered with UNIMPLEMENTED. Other
 services receive their messages unchanged. -/
 def connectionMessage (c : Config) (s : State) (m : Message) : State :=
   match m with
-  | .globalRequest reply request =>
-      { s with globalIn := s.globalIn ++ [⟨reply, request⟩], notices := s.notices ++ [.global request] }
+  | .globalRequest reply request => queueGlobal c s reply request
   | .requestSuccess data => receiveGlobalReply c s true data
   | .requestFailure => receiveGlobalReply c s false []
   | .channelOpen peer window maxPacket kind => receiveOpen c s peer window maxPacket kind
