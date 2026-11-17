@@ -12,3 +12,5 @@ package quicConnectionProofs where
 @[default_target] lean_lib QuicPathEngineSpec
 @[default_target] lean_lib QuicPacketEngineSpec
 @[default_target] lean_lib QuicConnProgress
+@[default_target] lean_lib QuicConnMemory
+@[default_target] lean_lib QuicConnProtocol
