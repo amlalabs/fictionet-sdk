@@ -6,6 +6,7 @@ require entropySpec from "entropy-spec"
 require timersSpec from "timers-spec"
 require domainNamesSpec from "../../specs/domain-names"
 require serialArithmeticSpec from "serial-spec"
+require sharedRttSpec from "rtt-spec"
 require byteStreamSpec from "byte-stream-spec"
 
 package coreProofs where
@@ -14,6 +15,10 @@ package coreProofs where
 @[default_target] lean_lib FictionetCore
 
 @[default_target] lean_lib DomainNameProofs
+
+@[default_target] lean_lib DomainNameSyntax
+
+@[default_target] lean_lib DomainNameSyntaxFacts
 
 @[default_target] lean_lib Table
 
@@ -38,6 +43,12 @@ package coreProofs where
 @[default_target] lean_lib Serial
 
 @[default_target] lean_lib SerialFacts
+
+@[default_target] lean_lib RttProofs
+
+@[default_target] lean_lib RttFacts
+
+@[default_target] lean_lib RttAdapter
 
 @[default_target] lean_lib CreditProofs
 

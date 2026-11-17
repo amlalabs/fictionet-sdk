@@ -996,4 +996,66 @@ example : HuffmanEncodes
 example : decodeString ⟨4096, 4⟩ [0x83, 0x9b, 0xd9] =
     .error .incomplete := by decide +kernel
 
+/-! ## Interface
+
+The Huffman codec as the HPACK layer uses it on the String Data of a string
+literal whose H flag is 1. The literal's String Length says where the data
+ends, so the codec sees the whole data. The integers and the string literal
+header are the prefix-int codec's and the HPACK reader's. -/
+
+namespace Interface
+
+/-- The Rust `huffman::Error`: `code` for EOS in the data, `padding` for padding
+longer than seven bits or not a prefix of EOS. -/
+inductive Error where
+  | code
+  | padding
+  deriving DecidableEq, Repr
+
+/-- The RFC 7541 Section 5.2 errors each Rust error reports. -/
+def Error.Reports : Error → HuffmanError → Prop
+  | .code, e => e = .eosSymbol
+  | .padding, e => e = .paddingTooLong ∨ e = .paddingNotEos
+
+/-- The codec (Rust `huffman`):
+* `decode`: a `Decode` fed every octet of the data, its symbols taken with
+  `next`, then `end`: the decoded octets, or the first error.
+* `encode`: `Encode::new(plain)` emitted to the end.
+* `encodedLen`: `encoded_len(plain)`, the String Length a writer puts before
+  the data. -/
+structure Codec where
+  decode : List Byte → Except Error (List Byte)
+  encode : List Byte → List Byte
+  encodedLen : List Byte → Nat
+
+/-- What a Huffman codec must prove (RFC 7541 Section 5.2): the decoder accepts
+exactly the data that decodes and returns its octets, and each error it
+reports applies; the encoder writes the one encoding Section 5.2 allows; and
+`encodedLen` is the length of that encoding. -/
+structure Obligations (c : Codec) : Prop where
+  decode : ∀ data s, c.decode data = .ok s ↔ HuffmanDecodesTo data s
+  decodeError : ∀ data e, c.decode data = .error e →
+    ∃ he, e.Reports he ∧ HuffmanErrorApplies data he
+  encode : HuffmanEncoderCorrect c.encode
+  encodedLen : ∀ s, c.encodedLen s = (c.encode s).length
+
+/-- An encoder that meets the obligations writes the codes of the octets padded
+to the next octet boundary, so `encodedLen` is the code length in bits
+rounded up to octets. -/
+theorem Obligations.encodedLen_bits {c : Codec} (h : Obligations c) (s : List Byte) :
+    c.encodedLen s * 8 = (huffBits s).length + padLen (huffBits s).length := by
+  have heos : (symBits eos).length = 30 := by decide +kernel
+  have hb := congrArg List.length (h.encode s)
+  rw [length_octetsBits, List.length_append, List.length_take, heos] at hb
+  have hp : padLen (huffBits s).length < 8 := by unfold padLen; omega
+  rw [h.encodedLen]
+  omega
+
+/-- What the encoder writes, the decoder reads back. -/
+theorem Obligations.decode_encode {c : Codec} (h : Obligations c) (s : List Byte) :
+    c.decode (c.encode s) = .ok s :=
+  (h.decode _ _).2 ((huffmanDecodesTo_iff_encodes _ _).2 (h.encode s))
+
+end Interface
+
 end Fictionet.Spec.Huffman
