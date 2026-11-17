@@ -1,12 +1,14 @@
 import Charsets.Table
 import Charsets.Repertoire
 import Charsets.Normalize
+import Charsets.NormalizeWork
 import Charsets.Hangul
 import Charsets.NormalizeTest
 import Charsets.Prep
 import Charsets.PrepFacts
 import Charsets.PrepAscii
 import Charsets.Iso2022
+import Charsets.Iso2022Work
 
 /-!
 # Character data for the protocol specifications

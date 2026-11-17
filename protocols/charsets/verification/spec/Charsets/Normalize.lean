@@ -95,8 +95,205 @@ def insertOrdered (c : Nat) : List Nat → List Nat
 
 /-- Canonical order: each run of non-starters sorted by combining class,
 keeping the order of characters of the same class. -/
-def reorder (s : List Nat) : List Nat :=
+def reorderReference (s : List Nat) : List Nat :=
   (s.foldl (fun reversed c => insertOrdered c reversed) []).reverse
+
+/-- Unicode combining classes are one octet; this fact is checked against
+the published table, including the default class of unlisted code points. -/
+theorem combiningClass_lt (c : Nat) : combiningClass c < 256 := by
+  have table : combiningClasses.entries.all (fun row => row.2 < 256) = true := by decide +kernel
+  unfold combiningClass
+  cases found : combiningClasses.find? c with
+  | none => decide
+  | some value => exact of_decide_eq_true (Paged.of_all table found)
+
+namespace OrderingBuckets
+
+/-- Nonempty classes are sparse: each bucket contains one class, and keys
+strictly descend. Character lists are held last first. -/
+abbrev Buckets := List (Nat × List Nat)
+
+inductive Valid : Nat → Buckets → Prop where
+  | nil (ceiling : Nat) : Valid ceiling []
+  | cons {ceiling key : Nat} {chars : List Nat} {rest : Buckets} :
+      0 < key → key ≤ ceiling → (∀ c ∈ chars, combiningClass c = key) →
+      Valid (key - 1) rest → Valid ceiling ((key, chars) :: rest)
+
+def view (buckets : Buckets) : List Nat := buckets.flatMap (·.2)
+
+def put (c : Nat) : Buckets → Buckets
+  | [] => [(combiningClass c, [c])]
+  | (key, chars) :: rest =>
+    if key < combiningClass c then (combiningClass c, [c]) :: (key, chars) :: rest
+    else if key = combiningClass c then (key, c :: chars) :: rest
+    else (key, chars) :: put c rest
+
+theorem Valid.weaken {ceiling larger : Nat} {buckets : Buckets}
+    (valid : Valid ceiling buckets) (le : ceiling ≤ larger) : Valid larger buckets := by
+  cases valid with
+  | nil => exact .nil _
+  | cons positive bounded same tail => exact .cons positive (by omega) same tail
+
+theorem Valid.length_le {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling buckets) :
+    buckets.length ≤ ceiling := by
+  induction valid with
+  | nil => simp
+  | cons positive bounded same tail ih => simp only [List.length_cons]; omega
+
+theorem Valid.members {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling buckets)
+    (c : Nat) (member : c ∈ view buckets) : combiningClass c ≤ ceiling := by
+  induction valid with
+  | nil => simp [view] at member
+  | @cons ceiling key chars rest positive bounded same tail ih =>
+    simp only [view, List.flatMap_cons, List.mem_append] at member
+    rcases member with member | member
+    · rw [same c member]; exact bounded
+    · have := ih member; omega
+
+theorem put_valid {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling buckets)
+    (c : Nat) (positive : 0 < combiningClass c) (bounded : combiningClass c ≤ ceiling) :
+    Valid ceiling (put c buckets) := by
+  induction valid with
+  | nil => exact .cons positive bounded (by
+      intro x hx
+      have equal : x = c := by simpa using hx
+      exact congrArg combiningClass equal) (.nil _)
+  | @cons ceiling key chars rest keyPositive keyBound same tail ih =>
+    simp only [put]
+    split
+    · rename_i above
+      exact .cons positive bounded (by
+        intro x hx
+        have equal : x = c := by simpa using hx
+        exact congrArg combiningClass equal)
+        ((Valid.cons keyPositive (Nat.le_refl key) same tail).weaken (by omega))
+    · rename_i above
+      split
+      · rename_i equal
+        exact .cons keyPositive keyBound (by
+          intro x hx
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact equal.symm
+          · exact same x hx) tail
+      · rename_i unequal
+        exact .cons keyPositive keyBound same (ih (by omega))
+
+theorem insertOrdered_above (c : Nat) (chars suffix : List Nat)
+    (positive : 0 < combiningClass c)
+    (higher : ∀ a ∈ chars, combiningClass c < combiningClass a) :
+    insertOrdered c (chars ++ suffix) = chars ++ insertOrdered c suffix := by
+  induction chars with
+  | nil => rfl
+  | cons a rest ih =>
+    have head := higher a List.mem_cons_self
+    have tail := ih (fun x hx => higher x (List.mem_cons_of_mem _ hx))
+    simp only [List.cons_append, insertOrdered]
+    rw [ite_eq_left ⟨by omega, head⟩, tail]
+
+def FrontBound (chars : List Nat) (ceiling : Nat) : Prop :=
+  ∀ c rest, chars = c :: rest → combiningClass c ≤ ceiling
+
+theorem front_view {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling buckets)
+    (suffix : List Nat) (front : FrontBound suffix ceiling) :
+    FrontBound (view buckets ++ suffix) ceiling := by
+  intro c rest equal
+  have member : c ∈ view buckets ++ suffix := by rw [equal]; exact List.mem_cons_self
+  cases hv : view buckets with
+  | nil => exact front c rest (by simpa only [hv, List.nil_append] using equal)
+  | cons a tail =>
+    have ac : a = c := by simpa only [hv, List.cons_append, List.head?_cons,
+      Option.some.injEq] using congrArg List.head? equal
+    rw [← ac]
+    exact valid.members a (by rw [hv]; exact List.mem_cons_self)
+
+theorem insertOrdered_front (c : Nat) (chars : List Nat)
+    (front : FrontBound chars (combiningClass c)) : insertOrdered c chars = c :: chars := by
+  cases chars with
+  | nil => rfl
+  | cons a rest =>
+    have := front a rest rfl
+    simp only [insertOrdered, show ¬ (combiningClass c ≠ 0 ∧
+      combiningClass c < combiningClass a) by omega, ↓reduceIte]
+
+theorem put_view {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling buckets)
+    (c : Nat) (positive : 0 < combiningClass c) (bounded : combiningClass c ≤ ceiling)
+    (suffix : List Nat) (front : FrontBound suffix 0) :
+    view (put c buckets) ++ suffix = insertOrdered c (view buckets ++ suffix) := by
+  induction valid with
+  | nil =>
+    simp only [put, view, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+      List.singleton_append]
+    exact (insertOrdered_front c suffix (by intro a rest h; have := front a rest h; omega)).symm
+  | @cons ceiling key chars rest keyPositive keyBound same tail ih =>
+    simp only [put]
+    split
+    · rename_i above
+      have bound : FrontBound (view ((key, chars) :: rest) ++ suffix) (combiningClass c) :=
+        front_view ((Valid.cons keyPositive (Nat.le_refl key) same tail).weaken (by omega)) suffix
+          (by intro a rest h; have := front a rest h; omega)
+      rw [insertOrdered_front c _ bound]
+      simp [view]
+    · rename_i above
+      split
+      · rename_i equal
+        have bound : FrontBound (view ((key, chars) :: rest) ++ suffix) (combiningClass c) :=
+          front_view ((Valid.cons keyPositive (Nat.le_refl key) same tail).weaken (by omega)) suffix
+            (by intro a rest h; have := front a rest h; omega)
+        rw [insertOrdered_front c _ bound]
+        simp [view]
+      · rename_i unequal
+        simp only [view, List.flatMap_cons, List.append_assoc]
+        change chars ++ (view (put c rest) ++ suffix) =
+          insertOrdered c (chars ++ (view rest ++ suffix))
+        rw [insertOrdered_above c chars (view rest ++ suffix) positive
+          (by intro a ha; rw [same a ha]; omega), ← ih (by omega)]
+
+structure State where
+  buckets : Buckets := []
+  before : List Nat := []
+
+def State.view (st : State) : List Nat := OrderingBuckets.view st.buckets ++ st.before
+
+def State.Valid (st : State) : Prop := OrderingBuckets.Valid 255 st.buckets ∧ FrontBound st.before 0
+
+def step (st : State) (c : Nat) : State :=
+  if combiningClass c = 0 then
+    { buckets := [], before := c :: st.view }
+  else { st with buckets := put c st.buckets }
+
+theorem step_agrees (st : State) (valid : st.Valid) (c : Nat) :
+    (step st c).view = insertOrdered c st.view ∧ (step st c).Valid := by
+  by_cases starter : combiningClass c = 0
+  · simp only [step, starter, ↓reduceIte]
+    constructor
+    · cases h : st.view <;> simp [State.view, view, insertOrdered, starter]
+    · exact ⟨.nil _, by intro a rest h; cases h; omega⟩
+  · have positive : 0 < combiningClass c := by omega
+    have bounded : combiningClass c ≤ 255 := by have := combiningClass_lt c; omega
+    simp only [step, starter, ↓reduceIte]
+    exact ⟨put_view valid.1 c positive bounded st.before valid.2,
+      put_valid valid.1 c positive bounded, valid.2⟩
+
+theorem fold_agrees (chars : List Nat) (st : State) (valid : st.Valid) :
+    (chars.foldl step st).view = chars.foldl (fun reversed c => insertOrdered c reversed) st.view := by
+  induction chars generalizing st with
+  | nil => rfl
+  | cons c rest ih =>
+    obtain ⟨same, next⟩ := step_agrees st valid c
+    simp only [List.foldl_cons]
+    rw [ih _ next, same]
+
+end OrderingBuckets
+
+/-- Canonical ordering with sparse class buckets. At most 255 buckets are
+visited for one character; flushing copies only the current combining run. -/
+def reorder (s : List Nat) : List Nat :=
+  (s.foldl OrderingBuckets.step {}).view.reverse
+
+theorem reorder_eq_reference (s : List Nat) : reorder s = reorderReference s := by
+  have same := OrderingBuckets.fold_agrees s {} ⟨.nil _, by intro a rest h; cases h⟩
+  simpa only [reorder, reorderReference, OrderingBuckets.State.view,
+    OrderingBuckets.view, List.flatMap_nil, List.nil_append] using congrArg List.reverse same
 
 /-! ## Canonical composition (UAX #15 D2 to D4, R2) -/
 
@@ -156,9 +353,126 @@ def composeStep (st : Composing) (c : Nat) : Composing :=
     else { st with after := c :: st.after }
 
 /-- Canonical composition of a decomposed, ordered string. -/
-def compose (s : List Nat) : List Nat :=
+def composeReference (s : List Nat) : List Nat :=
   let st := s.foldl composeStep { before := [], starter := none, after := [] }
   (st.after ++ st.starter.toList ++ st.before).reverse
+
+/-- A cached summary of intervening characters. It keeps the UAX #15 D2
+test independent of the number of intervening combining characters. -/
+structure Blocking where
+  zero : Bool := false
+  nonempty : Bool := false
+  largest : Nat := 0
+  deriving DecidableEq
+
+def Blocking.add (summary : Blocking) (c : Nat) : Blocking :=
+  { zero := summary.zero || combiningClass c == 0
+    nonempty := true
+    largest := max summary.largest (combiningClass c) }
+
+def Blocking.ofList : List Nat → Blocking
+  | [] => {}
+  | c :: rest => (Blocking.ofList rest).add c
+
+def Blocking.blocks (summary : Blocking) (c : Nat) : Bool :=
+  summary.zero || (summary.nonempty && decide (combiningClass c ≤ summary.largest))
+
+theorem Blocking.maximum_test (zero : Bool) (largest next tested : Nat) :
+    ((zero || (next == 0)) || decide (tested ≤ max largest next)) =
+      (((next == 0) || decide (tested ≤ next)) || (zero || decide (tested ≤ largest))) := by
+  cases zero with
+  | true => simp
+  | false =>
+    simp only [Bool.false_or]
+    by_cases starter : next = 0
+    · simp [starter]
+    · simp only [show (next == 0) = false by simp [starter], Bool.false_or]
+      by_cases top : largest ≤ next
+      · rw [Nat.max_eq_right top]
+        by_cases accepted : tested ≤ next
+        · simp [accepted]
+        · have absent : ¬ tested ≤ largest := by omega
+          simp [accepted, absent]
+      · have top' : next ≤ largest := by omega
+        rw [Nat.max_eq_left top']
+        by_cases accepted : tested ≤ largest
+        · simp [accepted]
+        · have absent : ¬ tested ≤ next := by omega
+          simp [accepted, absent]
+
+theorem Blocking.ofList_blocks (chars : List Nat) (c : Nat) :
+    (Blocking.ofList chars).blocks c = blocked chars c := by
+  induction chars with
+  | nil => rfl
+  | cons a rest ih =>
+    change ((Blocking.ofList rest).add a).blocks c =
+      ((combiningClass a == 0 || decide (combiningClass c ≤ combiningClass a)) || blocked rest c)
+    by_cases empty : rest = []
+    · subst rest
+      simp [Blocking.ofList, Blocking.add, Blocking.blocks, blocked]
+    · have nonempty : (Blocking.ofList rest).nonempty = true := by
+        cases rest with
+        | nil => contradiction
+        | cons b bs => rfl
+      have previous : ((Blocking.ofList rest).zero ||
+          decide (combiningClass c ≤ (Blocking.ofList rest).largest)) = blocked rest c := by
+        simpa only [Blocking.blocks, nonempty, Bool.true_and] using ih
+      rw [← previous]
+      exact Blocking.maximum_test (Blocking.ofList rest).zero (Blocking.ofList rest).largest
+        (combiningClass a) (combiningClass c)
+
+/-- Composition with a cached blocking summary. The character lists have
+the same ownership as the reference state; no old prefix is rescanned. -/
+structure ComposingCached where
+  value : Composing
+  blocking : Blocking
+
+def composeCachedStep (st : ComposingCached) (c : Nat) : ComposingCached :=
+  let combined := match st.value.starter with
+    | some l => if st.blocking.blocks c then none else composePair l c
+    | none => none
+  match combined with
+  | some p => { st with value := { st.value with starter := some p } }
+  | none =>
+    if isStarter c then
+      { value := { before := st.value.after ++ st.value.starter.toList ++ st.value.before
+                   starter := some c, after := [] }
+        blocking := {} }
+    else
+      { value := { st.value with after := c :: st.value.after }
+        blocking := st.blocking.add c }
+
+theorem composeCachedStep_agrees (st : ComposingCached) (c : Nat)
+    (summary : st.blocking = Blocking.ofList st.value.after) :
+    (composeCachedStep st c).value = composeStep st.value c ∧
+      (composeCachedStep st c).blocking = Blocking.ofList (composeCachedStep st c).value.after := by
+  have same : st.blocking.blocks c = blocked st.value.after c := by
+    rw [summary, Blocking.ofList_blocks]
+  simp only [composeCachedStep, composeStep, same]
+  split <;> rename_i combined
+  · exact ⟨rfl, summary⟩
+  · split
+    · exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, by simp only [Blocking.ofList, summary]⟩
+
+theorem composeCachedFold_agrees (chars : List Nat) (st : ComposingCached)
+    (summary : st.blocking = Blocking.ofList st.value.after) :
+    (chars.foldl composeCachedStep st).value = chars.foldl composeStep st.value := by
+  induction chars generalizing st with
+  | nil => rfl
+  | cons c rest ih =>
+    obtain ⟨same, valid⟩ := composeCachedStep_agrees st c summary
+    simp only [List.foldl_cons]
+    rw [ih _ valid, same]
+
+/-- Canonical composition without repeated scans of intervening characters. -/
+def compose (s : List Nat) : List Nat :=
+  let st := s.foldl composeCachedStep ⟨⟨[], none, []⟩, {}⟩
+  (st.value.after ++ st.value.starter.toList ++ st.value.before).reverse
+
+theorem compose_eq_reference (s : List Nat) : compose s = composeReference s := by
+  have same := composeCachedFold_agrees s ⟨⟨[], none, []⟩, {}⟩ rfl
+  simp only [compose, composeReference, same]
 
 /-- Normalization Form KC (UAX #15 R2). -/
 def nfkc (s : List Nat) : List Nat := compose (reorder (decompose s))
