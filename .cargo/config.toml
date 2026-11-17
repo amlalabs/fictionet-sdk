@@ -1,2 +1,9 @@
 [alias]
 xtask = "run --package xtask --"
+
+# No function with a frame over 64 KiB is inlined into its caller. Without
+# this, one cold path that builds a large value (a UDP bind builds a 2.4 MB
+# inbox) makes every call of its caller probe the whole frame. It is an LLVM
+# option, so the MIR that Charon translates is the same with and without it.
+[build]
+rustflags = ["-C", "llvm-args=-inline-max-stacksize=65536"]
