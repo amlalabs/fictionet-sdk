@@ -1492,14 +1492,17 @@ def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
 /-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
-terminate all offers and leases using it. The mark is persisted. -/
+terminate offers and checks using it. A DECLINE may close only its own
+matching binding; a server probe never revokes a client's committed lease.
+Restored off-pool bindings also name addresses whose mark must persist. -/
 def quarantine (s : ServerState) (address : IPv4)
-    (catalog : List IPv4 := [address]) : ServerState :=
-  let unavailable := if catalog.contains address && !s.unavailable.contains address then address :: s.unavailable
+    (catalog : List IPv4 := [address]) (client : Option ClientKey := none) : ServerState :=
+  let unavailable := if (catalog.contains address || s.bindings.any (fun b => b.address == address)) && !s.unavailable.contains address then address :: s.unavailable
     else s.unavailable
-  let bindings := if catalog.contains address then
-      s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
-    else s.bindings.filter (fun b => b.address != address)
+  let bindings := match client with
+    | none => s.bindings
+    | some key => s.bindings.map (fun b =>
+        if b.address == address && b.key == key then { b with active := false } else b)
   { s with unavailable, bindings, offers := s.offers.filter (fun o => o.address != address), checks := s.checks.filter (fun o => o.address != address), storage := .queued, afterStored := [.conflict address], outputs := s.outputs ++ [.persist bindings unavailable] }
 
 /-- RFC 2131 section 4.3.4: release changes only the matching lease; keep
@@ -1689,7 +1692,7 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
   | decline (s : ServerState) (r : Received) (a server : IPv4) :
       r.message.msgType = .decline → r.message.serverId = some server → server ∈ c.addresses →
       r.message.requestedIp = some a →
-      ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)))
+      ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)) (some (clientKey r.message)))
   | release (s : ServerState) (r : Received) (server : IPv4) :
       r.message.msgType = .release → r.message.serverId = some server → server ∈ c.addresses →
       ServerReceive c entropy s r (serverRelease s r.message)
