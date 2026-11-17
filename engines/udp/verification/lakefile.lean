@@ -42,3 +42,5 @@ package udpProofs where
 @[default_target] lean_lib Derived
 
 @[default_target] lean_lib Machine
+
+@[default_target] lean_lib UdpSatisfiable
