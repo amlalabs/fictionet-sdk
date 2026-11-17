@@ -66,3 +66,7 @@ package linkProofs where
 @[default_target] lean_lib LinkNdInitial
 
 @[default_target] lean_lib LinkNdControl
+
+@[default_target] lean_lib LinkNdHeaderFacts
+
+@[default_target] lean_lib LinkNdHeader
