@@ -42,7 +42,7 @@ are outside this endpoint's scope.
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
 | 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
 | 3.2 | Demultiplex SYNs by token | `receiveJoinSyn`, `Interface.Obligations.routeJoin` (host token lookup) |
-| 3.2, 3.9.2 | Refuse a JOIN beyond the subflow limit with RST and MP_TCPRST "MPTCP specific error" | `Config.maxSubflows`, `liveCount`, `receiveJoinSyn`, `receiveJoinSyn_liveCount` |
+| 3.2, 3.9.2 | Refuse a JOIN beyond the subflow limit with RST and MP_TCPRST "MPTCP specific error" | `Config.maxSubflows`, `liveCount`, `refuseJoinSyn`, `receiveJoinSyn`, `receiveJoinSyn_liveCount` |
 | 3.2, 3.6, 5, RFC 9293 3.6 and 3.10.7 | A subflow's state, its nonce included, ends with its TCP connection; a refused JOIN keeps none | `retire`, `finish`, `Step.live`, `retire_reset_fresh`, `retire_noncesHeld` |
 | 3.4.1, 3.9.3 | Do not retry a failed JOIN to the same address and port without a refresh | `failEndpoint`, `reset`, `JoinAllowed`, `receiveAddress` |
 | 3.6 | Do not re-establish a subflow the peer reset with T = 0 | `retiredNoRetry`, `JoinAllowed` |
@@ -861,6 +861,21 @@ def observe (s : State) (p : Path) : State :=
   { s with remoteAddresses := s.remoteAddresses.filter (·.id != p.remoteId) ++ [a], localAddresses := if s.localAddresses.any (·.id == p.localId) then s.localAddresses
       else s.localAddresses ++ [{ id := p.localId, address := p.tuple.localEnd.address, port := p.tuple.localEnd.port }] }
 
+/-- RFC 8684 section 3.2 and RFC 9293 sections 3.10.7.1 and 3.10.7.3:
+refuse a JOIN SYN as an unopened TCP port would. The ACK covers the SYN
+and any segment data; without it TCP in SYN-SENT discards the reset.
+A refusal allocates no path or signaling history. -/
+def refuseJoinSyn (s : State) (r : Segment) (reason : TcpRstReason) : State :=
+  { s with output := s.output ++ [.transmit {
+      path := r.path, tuple := r.tuple, seq := 0,
+      subAck := r.seq + r.data.length + (if r.syn then 1 else 0) + (if r.fin then 1 else 0),
+      rst := true, ack := true, window := s.receiveEdge - s.rcvNxt,
+      options := if s.phase == .tcp || s.sentInfinite || s.receivedInfinite then []
+        else [.tcpRst s.config.resetTransient reason] }] }
+
+theorem refuseJoinSyn_no_allocation (s : State) (r : Segment) (reason : TcpRstReason) :
+    { refuseJoinSyn s r reason with output := s.output } = s := rfl
+
 /-- RFC 8684 section 3.2: MP_JOIN SYNs are demultiplexed by token, not port.
 The nonce draw is consumed once; retransmission reuses the stored nonce.
 A JOIN SYN beyond the subflow limit is refused with a RST whose MP_TCPRST has
@@ -871,9 +886,9 @@ def receiveJoinSyn (random : RandomSource) (s : State) (r : Segment)
   let ownId := localAddressId s r.tuple.localEnd
   let p : Path := { id := r.path, tuple := r.tuple, remoteId := id, localId := ownId.getD 0, phase := .joinReceived, peerNonce := nonce, nonce := random.nonces s.nonceDraw, backup := backup, window := r.window, due := some (s.now + 1000) }
   if receiverToken != token s.localKey || !s.config.acceptJoins || !s.dssSeen ||
-      !(s.phase == .established || s.phase == .closing) then reset s p .adminProhibited
-  else if s.config.maxSubflows ≤ liveCount s then reset s p .mptcpSpecific
-  else if ownId.isNone then reset s p .lackOfResources
+      !(s.phase == .established || s.phase == .closing) then refuseJoinSyn s r .adminProhibited
+  else if s.config.maxSubflows ≤ liveCount s then refuseJoinSyn s r .mptcpSpecific
+  else if ownId.isNone then refuseJoinSyn s r .lackOfResources
   else if s.usedNonces.contains p.nonce then
     { s with nonceDraw := s.nonceDraw + 1, pendingJoin := some r }
   else
@@ -1823,12 +1838,12 @@ theorem receiveJoinSyn_liveCount (random : RandomSource) (s : State) (r : Segmen
   unfold receiveJoinSyn
   dsimp only
   split
-  · exact Nat.le_trans (liveCount_reset ..) (Nat.le_max_left ..)
+  · exact Nat.le_max_left ..
   · split
-    · exact Nat.le_trans (liveCount_reset ..) (Nat.le_max_left ..)
+    · exact Nat.le_max_left ..
     · next hroom =>
       split
-      · exact Nat.le_trans (liveCount_reset ..) (Nat.le_max_left ..)
+      · exact Nat.le_max_left ..
       · split
         · exact Nat.le_max_left ..
         · have habsent : s.paths.any (fun old => old.id == r.path) = false := by
@@ -2108,7 +2123,7 @@ example : receive addressRandom joinReceived incomingAck true = joinEstablished 
 -- endpoint was added for the refused subflow.
 private def fullBefore : State := { addressBefore with config := { maxSubflows := 1 } }
 
-private def fullRefused : State :=
+private def unacknowledgedRefusal : State :=
   { fullBefore with
     paths := [initialPath,
       { incomingPath with phase := .failed, functioning := false, due := none }],
@@ -2118,15 +2133,25 @@ private def fullRefused : State :=
       options := [.tcpRst false .mptcpSpecific] }],
     signalCounts := [(1, 1, 0)] }
 
-example : receive addressRandom fullBefore incomingJoin true = fullRefused := by
-  simp [receive, joinOption?, receiveJoinSyn, addressRandom, fullBefore, addressBefore,
-    incomingJoin, localAddressId, reset, putPath, emit, getPath, fullRefused,
-    incomingPath, initialPath, liveCount, Path.ended]
+private def fullRefused : State :=
+  { fullBefore with output := [.transmit {
+      path := 1, tuple := ⟨b1, a2⟩, seq := 0, rst := true, ack := true,
+      options := [.tcpRst false .mptcpSpecific] }] }
 
-example : finish fullRefused =
-    { fullBefore with nextPath := 2, output := fullRefused.output } := by
+theorem full_refusal_exact : receive addressRandom fullBefore incomingJoin true = fullRefused := by
+  simp [receive, joinOption?, receiveJoinSyn, fullBefore, addressBefore,
+    incomingJoin, refuseJoinSyn, getPath, fullRefused, initialPath, liveCount, Path.ended]
+
+theorem full_refusal_rejects_unacknowledged :
+    receive addressRandom fullBefore incomingJoin true ≠ unacknowledgedRefusal := by
+  rw [full_refusal_exact]
+  intro equal
+  have impossible : 1 = 2 := congrArg (fun s : State => s.paths.length) equal
+  contradiction
+
+example : finish fullRefused = fullRefused := by
   simp [finish, closeConnection, retire, fullRefused, fullBefore, addressBefore,
-    incomingPath, initialPath, Path.ended, retiredNoRetry]
+    initialPath, Path.ended]
 
 -- A refused JOIN does not use up the limit: below it, the same SYN is taken.
 example : liveCount (finish joinReceived) = 2 := by rfl
@@ -5004,16 +5029,26 @@ private def synSentTcb : TcpSpec.Tcb :=
 private def joinRefusal : TcpSpec.Segment :=
   { header := { seq := 0, ack := 101, flags := { rst := true, ack := true } },
     options := [.unknown 30 [0x80, 1]] }
+private def unacknowledgedJoinRefusal : TcpSpec.Segment :=
+  { joinRefusal with header := { joinRefusal.header with
+      flags := { joinRefusal.header.flags with ack := false } } }
 private def joinSentPath : Path :=
   { id := 0, tuple := tuple, phase := .joinSent, opened := true }
 private def refusalRead : Segment :=
   segmentOf (Socket.subflow id ⟨tuple, synSentTcb, none⟩ none) joinRefusal
     (optionsOf (tcpFlags joinRefusal) (rawOptions joinRefusal))
 
-example : SegmentAccepts synSentTcb {} joinRefusal 0 := by
-  unfold SegmentAccepts
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (by decide))]
-  exact ⟨by decide, by decide⟩
+theorem refused_syn_ack_required :
+    SegmentAccepts synSentTcb {} joinRefusal 0 ∧
+    (TcpSpec.receiveSegment synSentTcb {} joinRefusal 0).1.state = .closed ∧
+    ¬ SegmentAccepts synSentTcb {} unacknowledgedJoinRefusal 0 ∧
+    (TcpSpec.receiveSegment synSentTcb {} unacknowledgedJoinRefusal 0).1 = synSentTcb := by
+  refine ⟨?_, by decide +kernel, ?_, rfl⟩
+  · unfold SegmentAccepts
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by decide))]
+    exact ⟨by decide, by decide⟩
+  · simp [SegmentAccepts, synSentTcb, unacknowledgedJoinRefusal, joinRefusal,
+      TcpSpec.Segment.ack, TcpSpec.Segment.rst, TcpSpec.Segment.syn]
 example : refusalRead.seq = 1 ∧ refusalRead.subAck = 1 ∧ refusalRead.rst = true := by decide
 example : refusalRead.options = [.tcpRst false .mptcpSpecific] := by decide
 example : tcpAcceptable (Initial {} []) joinSentPath refusalRead = true := by decide

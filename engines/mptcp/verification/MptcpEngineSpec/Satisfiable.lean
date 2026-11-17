@@ -275,6 +275,10 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms Step.live
 #print axioms retire_noncesHeld
 #print axioms receiveJoinSyn_liveCount
+#print axioms refuseJoinSyn_no_allocation
+#print axioms MptcpEngine.Examples.full_refusal_exact
+#print axioms MptcpEngine.Examples.full_refusal_rejects_unacknowledged
+#print axioms MptcpEngine.Interface.Examples.refused_syn_ack_required
 #print axioms retire_reset_fresh
 #print axioms drain_then_tick
 #print axioms Impl.deliver_accounted
