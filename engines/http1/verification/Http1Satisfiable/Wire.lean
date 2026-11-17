@@ -308,7 +308,7 @@ theorem post_receiver :
       (closeRequired strictChoices http11 postReq.headers) := by
   have hlines : ∀ l ∈ demoLines postReq.headers, l.length ≤ bigLimits.maxFieldLine := by
     intro l hl
-    simp only [demoLines, postReq, List.map_cons, List.map_nil, List.mem_cons,
+    simp only [demoLines, fieldLines, postReq, List.map_cons, List.map_nil, List.mem_cons,
       List.not_mem_nil, or_false] at hl
     rcases hl with rfl | rfl | rfl <;> decide
   refine ⟨bytes "POST / HTTP/1.1", demoLines postReq.headers, bytes "hello",
