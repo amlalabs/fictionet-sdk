@@ -332,7 +332,7 @@ namespace Service
 /-- The owned endpoint returns an admission decision for every command. -/
 theorem submit_enabled (cfg : Config) (s : State) (c : Command) :
     ∃ accepted, (call cfg s (.submit c)).1 = .submitted accepted := by
-  cases c <;> simp only [call, plan] <;> split <;> exact ⟨_, rfl⟩
+  cases c <;> cases closed : s.notices.closed <;> simp [call, plan, closed]
 
 /-- Every arrival receives an explicit ownership decision. -/
 theorem receive_enabled (cfg : Config) (s : State) (a : Arrival) :
