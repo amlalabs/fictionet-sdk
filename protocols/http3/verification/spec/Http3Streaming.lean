@@ -576,6 +576,12 @@ def reference : Implementation (Nat × FrameReader) where
 theorem reference_meets : Obligations reference :=
   ⟨fun _ => ⟨rfl, rfl⟩, fun _ _ => ⟨rfl, rfl, rfl⟩⟩
 
+theorem Obligations.call_bounded {σ : Type} {reader : Implementation σ} (correct : Obligations reader)
+    (state : σ) (action : Action) (safe : Bounded (reader.chunk state) (reader.view state)) :
+    Bounded (reader.chunk (reader.call state action).2) (reader.view (reader.call state action).2) := by
+  rw [(correct.call state action).2.2, (correct.call state action).2.1]
+  exact FrameReader.call_bounded safe action
+
 namespace Examples
 
 def dataRun : CompletedRun 2 [0x40, 0, 0x40, 3, 11, 22, 33] ⟨0, [11, 22, 33]⟩ where
