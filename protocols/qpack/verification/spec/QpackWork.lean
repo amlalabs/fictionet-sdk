@@ -224,5 +224,113 @@ theorem transition_bound {lim : Limits} {before after : State} {input suffix : B
   rw [transition.2]
   exact feed_bound lim before input safe
 
+def requiredFeed (lim : Limits) (state : State) : Bytes → Nat
+  | [] => 2
+  | byte :: rest =>
+      if terminal state || (requiredCount state).isSome then 2
+      else step state byte + 2 + requiredFeed lim (stepByte lim state byte) rest
+
+theorem requiredFeed_bound (lim : Limits) (state : State) (input : Bytes) (safe : Bounded lim state) :
+    requiredFeed lim state input ≤ input.length * (perByte lim + 2) + 2 := by
+  induction input generalizing state with
+  | nil => simp [requiredFeed]
+  | cons byte rest ih =>
+      simp only [requiredFeed]
+      split
+      · omega
+      · have next : Bounded lim (stepByte lim state byte) :=
+          ⟨stepByte_memory lim state byte safe.1, stepByte_accumulator lim state byte safe.2.1,
+            stepByte_numbers lim state byte safe.2.2⟩
+        have tail := ih (stepByte lim state byte) next
+        have head := step_bound lim state byte safe
+        change step state byte + 2 + requiredFeed lim (stepByte lim state byte) rest ≤
+          (rest.length + 1) * (perByte lim + 2) + 2
+        rw [Nat.add_mul, Nat.one_mul]
+        omega
+
+namespace Section
+
+open Qpack.Streaming.Section
+
+def inputSize : Action → Nat
+  | .feed input | .requiredFeed input => input.length
+  | .take | .endInput => 0
+
+/-- Six source-list passes pay for take/drop, both length reads, and the
+returned suffix append. The source is charged even when the result slot is
+already full; a caller cannot turn chunking into a prefix reparse. -/
+def call (lim : Limits) (state : Qpack.Streaming.Section) : Action → Nat
+  | .feed input => 6 * input.length + 20 + feed lim state.parser (input.take state.remaining)
+  | .requiredFeed input =>
+      6 * input.length + 20 + requiredFeed lim state.parser (input.take state.remaining)
+  | .take | .endInput => 20
+
+theorem call_bound {lim : Limits} {extent : Nat} (state : Qpack.Streaming.Section)
+    (safe : Safe lim extent state) (action : Action) :
+    call lim state action ≤ inputSize action * (perByte lim + 8) + 22 := by
+  cases action with
+  | feed input =>
+      have work := feed_bound lim state.parser (input.take state.remaining) safe.2
+      have taken : (input.take state.remaining).length ≤ input.length := by
+        simp only [List.length_take]
+        exact Nat.min_le_right _ _
+      have monotone := Nat.mul_le_mul_right (perByte lim + 1) taken
+      have workBound := Nat.le_trans work (Nat.add_le_add_right monotone 1)
+      rw [Nat.mul_add] at workBound
+      simp only [Nat.mul_one] at workBound
+      simp only [call, inputSize]
+      rw [Nat.mul_add input.length (perByte lim) 8]
+      omega
+  | requiredFeed input =>
+      have work := requiredFeed_bound lim state.parser (input.take state.remaining) safe.2
+      have taken : (input.take state.remaining).length ≤ input.length := by
+        simp only [List.length_take]
+        exact Nat.min_le_right _ _
+      have monotone := Nat.mul_le_mul_right (perByte lim + 2) taken
+      have workBound := Nat.le_trans work (Nat.add_le_add_right monotone 2)
+      rw [Nat.mul_add] at workBound
+      simp only [call, inputSize]
+      rw [Nat.mul_add input.length (perByte lim) 8]
+      omega
+  | take => simp [call, inputSize]
+  | endInput => simp [call, inputSize]
+
+def run (lim : Limits) (state : Qpack.Streaming.Section) : List Action → Nat
+  | [] => 0
+  | action :: rest =>
+      call lim state action + run lim (Qpack.Streaming.Section.call lim state action).2 rest
+
+theorem run_bound {lim : Limits} {extent : Nat} (state : Qpack.Streaming.Section)
+    (safe : Safe lim extent state) (actions : List Action) :
+    run lim state actions ≤ (actions.map inputSize).sum * (perByte lim + 8) + actions.length * 22 := by
+  induction actions generalizing state with
+  | nil => simp [run]
+  | cons action rest ih =>
+      have head := call_bound state safe action
+      have tail := ih _ (call_safe safe action)
+      simp only [run, List.map_cons, List.sum_cons, List.length_cons]
+      rw [Nat.add_mul, Nat.add_mul rest.length 1 22]
+      omega
+
+/-- Arbitrary input, take, pause and end schedules remain input-linear.
+The existing `call_safe` theorem discharges the invariant at every step. -/
+theorem every_schedule (lim : Limits) (extent : Nat) (actions : List Action) :
+    run lim (start extent) actions ≤
+      (actions.map inputSize).sum * (perByte lim + 8) + actions.length * 22 :=
+  run_bound _ (start_safe lim extent) actions
+
+def Transition (lim : Limits) (before : Qpack.Streaming.Section) (action : Action)
+    (output : Observation) (after : Qpack.Streaming.Section) (work : Nat) : Prop :=
+  Qpack.Streaming.Section.call lim before action = (output, after) ∧ work = call lim before action
+
+theorem transition_bound {lim : Limits} {extent : Nat} {before after : Qpack.Streaming.Section}
+    {action : Action} {output : Observation} {work : Nat}
+    (transition : Transition lim before action output after work) (safe : Safe lim extent before) :
+    work ≤ inputSize action * (perByte lim + 8) + 22 := by
+  rw [transition.2]
+  exact call_bound before safe action
+
+end Section
+
 end Streaming
 end Qpack.Work
