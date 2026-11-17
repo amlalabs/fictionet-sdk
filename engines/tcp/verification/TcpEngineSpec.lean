@@ -210,8 +210,8 @@ configuration, permitted congestion bounds, immediate or delayed ACKs,
 illegal-option discard or reset, conservative retransmission schedules,
 optional estimator clearing, CLOSE responses, and TIME-WAIT reuse.
 Each command has a fixed result once configuration and allowed choices are
-fixed. Timing uses exact rational seconds internally to avoid RTT rounding;
-external time is advanced only by millisecond ticks.
+fixed. Time and timers use integer milliseconds. The shared fixed-precision
+RTT estimator encloses the exact RFC recurrence and rounds timeouts upwards.
 
 Keep-alives are configurable and default off, with a two-hour default idle
 interval and multiple failed probes required before failure. Application PUSH
@@ -2778,6 +2778,15 @@ def Incoming.pair (i : Incoming) : SocketPair :=
   ⟨⟨i.destination, i.arrival.segment.header.dstPort⟩,
    ⟨i.source, i.arrival.segment.header.srcPort⟩⟩
 
+/-- The exact demultiplexing queries used by receive and the extension hook. -/
+def Host.connectionFor (h : Host) (i : Incoming) : Option Connection :=
+  h.connections.find? (fun c => c.engine.pair == i.pair)
+
+def Host.listenerFor (h : Host) (i : Incoming) : Option Listener :=
+  h.listeners.find? (fun l => l.binding.port == i.pair.localSocket.port &&
+    l.binding.address.all (fun address => address == i.destination) &&
+    l.binding.remote.all (fun remote => remote == i.pair.remoteSocket))
+
 /-- RFC 9293 sections 3.9.1.1 and 3.10.7: established tuples take priority
     over listeners. A wildcard listener binds to the SYN's destination.
     A segment matching neither is processed in CLOSED, including reset
@@ -2787,13 +2796,11 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
   let a := { i.arrival with broadcastDestination := i.arrival.broadcastDestination || i.destination.group }
   if i.destination ∉ h.addresses ∨ ¬validEnvelope a ∨
       h.quietUntil.any (fun d => decide (h.now < d)) then h else
-  match h.connections.find? (fun c => c.engine.pair == pair) with
+  match h.connectionFor i with
   | some c => h.collect { c with
       engine := enqueue c.engine (step c.engine.tcb choice h.now (.segment a ((src.forPair pair).at h.now))) }
   | none =>
-    match h.listeners.find? (fun l => l.binding.port == pair.localSocket.port &&
-      l.binding.address.all (fun address => address == i.destination) &&
-      l.binding.remote.all (fun remote => remote == pair.remoteSocket)) with
+    match h.listenerFor i with
     | some l =>
       let configured := h.configured pair l.tcb
       let t := { l.tcb with
