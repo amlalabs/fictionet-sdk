@@ -1,0 +1,18 @@
+import Lake
+open Lake DSL
+
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require protoDns from ".."
+require dnsSpec from "../spec"
+require dnsEngineSpec from "../../../../engines/dns/verification"
+
+package dnsWireProofs where
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+-- The translated name emitter writes every name in line, so a name keeps its
+-- meaning wherever it is written (RFC 1035 3.1, 4.1.4).
+@[default_target] lean_lib DnsNameEmit
+
+-- The translated receiver reads SRV by its spec layout (RFC 2782, RFC 3597 4).
+@[default_target] lean_lib DnsSrvReceive

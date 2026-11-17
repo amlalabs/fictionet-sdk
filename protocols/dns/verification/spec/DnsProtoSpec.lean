@@ -43,7 +43,8 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 2181 10.1 | One canonical target per alias; no ordinary data alongside CNAME | `CnameExclusive` |
 | 2181 10.2, 10.3 | PTR, NS and MX targets are not aliases; NS/MX targets have addresses | `TargetsNotAliases`, `NsMxTargetsHaveAddresses` |
 | 2181 11 | Accept arbitrary label octets within length limits; refuse label content only by explicit configuration | `Label.Valid`, `Name.Valid`, `BinaryLabelLoadPolicy` |
-| 2308 2, 3 | Negative answers, including after CNAMEs, require terminal-zone SOA in authority | `AnswerName`, `TerminalAnswer`, `AuthorityRequired`, `NegativeTruncation` |
+| 9471 3.1, 3.2 | Referrals include all in-domain glue or set TC; omitted sibling glue alone may leave TC clear (the choice taken) | `InDomainGlue`, `NeededInResponse`, `RequiredPart`, `Truncation` |
+| 2308 2, 3 | Negative answers, including after CNAMEs, require terminal-zone SOA in authority | `AnswerName`, `TerminalAnswer`, `terminalAnswer_recase`, `AuthorityRequired`, `NegativeTruncation` |
 | 2308 3, 4 | Negative SOA TTL is min(SOA TTL, MINIMUM); no ordinary response TTL floor | `NegativeSoaTtl`, `ZoneResponseTtl` |
 | 3596 2, 2.2, 2.3 | One network-order IPv6 address per AAAA; return all matching AAAAs | `RData.aaaa`, `decodeRData`, `AnswerRRSetsComplete` |
 | 3596 2.5 | Reverse all 32 address nibbles under IP6.ARPA | `ip6ArpaName` |
@@ -1767,13 +1768,17 @@ def tcpMessageLimit : Nat := 2 ^ 16 - 1
 
 /-- RFC 1034 section 4.3.2 step 3: names reached by following answer CNAMEs
 from the actual question, in its class. Unrelated answers cannot make a
-referral or a negative answer look like a completed positive answer. -/
+referral or a negative answer look like a completed positive answer.
+Every hop compares names as DNS does, without ASCII case (RFC 1035 2.3.3,
+RFC 4343 section 3): a CNAME whose RDATA names `Target.example.` leads to
+the RRs owned by `target.example.` (`equiv`), not only to the question. -/
 inductive AnswerName (q : Question) (answer : List RR) (cls : Fin (2 ^ 16)) : Name → Prop
   | question (n : Name) : Name.Equiv n q.qname → AnswerName q answer cls n
   | cname (r : RR) (n : Name) : r ∈ answer →
       r.rclass = cls →
       r.type.val = RRType.cname → r.rdata = .cname n →
       AnswerName q answer cls r.name → AnswerName q answer cls n
+  | equiv (m n : Name) : AnswerName q answer cls m → Name.Equiv m n → AnswerName q answer cls n
 
 /-- RFC 1034 section 4.3.2 and RFC 2308 section 2: a positive terminal
 answer has the requested type at a name reached from every question. CNAME-only
@@ -1782,6 +1787,68 @@ def TerminalAnswer (q full : Message) (cls : Fin (2 ^ 16)) : Prop :=
   ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) → ∃ r ∈ full.answer,
     r.rclass = cls ∧
     AnswerName qn full.answer cls r.name ∧ QuestionSelectsType qn.qtype.val r.type.val
+
+/-- Two RRs that differ at most in the ASCII case of their owner names
+(RFC 1035 2.3.3, RFC 4343 section 3). Class, type, TTL and RDATA, with its
+spelling and non-ASCII octets, are equal. -/
+def RR.Recased (a b : RR) : Prop := Name.Equiv a.name b.name ∧ { a with name := b.name } = b
+
+theorem RR.Recased.symm {a b : RR} (h : RR.Recased a b) : RR.Recased b a := by
+  obtain ⟨he, hr⟩ := h
+  refine ⟨he.symm, ?_⟩
+  rw [← hr]
+
+/-- Two lists of RRs that pair up, in order, as `RR.Recased`. -/
+inductive Recasing : List RR → List RR → Prop
+  | nil : Recasing [] []
+  | cons {a b : RR} {as bs : List RR} : RR.Recased a b → Recasing as bs →
+      Recasing (a :: as) (b :: bs)
+
+theorem Recasing.symm {as bs : List RR} (h : Recasing as bs) : Recasing bs as := by
+  induction h with
+  | nil => exact .nil
+  | cons hab _ ih => exact .cons hab.symm ih
+
+private theorem recased_member {as bs : List RR} (h : Recasing as bs) :
+    ∀ a ∈ as, ∃ b ∈ bs, RR.Recased a b := by
+  induction h with
+  | nil => intro a ha; cases ha
+  | cons hab _ ih =>
+    intro a ha
+    rcases List.mem_cons.mp ha with rfl | ha
+    · exact ⟨_, List.mem_cons_self, hab⟩
+    · obtain ⟨b, hb, hr⟩ := ih a ha
+      exact ⟨b, List.mem_cons_of_mem _ hb, hr⟩
+
+/-- Changing the ASCII case of answer owners, at an intermediate CNAME or at
+the final owner, reaches the same names (RFC 4343 section 3). -/
+theorem answerName_recase {q : Question} {as bs : List RR} {cls : Fin (2 ^ 16)} {n : Name}
+    (h : Recasing as bs) (hn : AnswerName q as cls n) :
+    AnswerName q bs cls n := by
+  induction hn with
+  | question n he => exact .question n he
+  | cname r n hr hc ht hd _ ih =>
+    obtain ⟨b, hb, he, heq⟩ := recased_member h r hr
+    have hc' : b.rclass = cls := by rw [← heq]; exact hc
+    have ht' : b.type.val = RRType.cname := by rw [← heq]; exact ht
+    have hd' : b.rdata = .cname n := by rw [← heq]; exact hd
+    exact .cname b n hb hc' ht' hd' (.equiv _ _ ih he)
+  | equiv m n _ he ih => exact .equiv m n ih he
+
+/-- Terminal classification does not depend on the ASCII case of any
+answer owner (RFC 1034 section 4.3.2, RFC 4343 section 3). -/
+theorem terminalAnswer_recase {q full full' : Message} (cls : Fin (2 ^ 16))
+    (h : Recasing full.answer full'.answer) :
+    TerminalAnswer q full cls ↔ TerminalAnswer q full' cls := by
+  have forward : ∀ {f g : Message}, Recasing f.answer g.answer →
+      TerminalAnswer q f cls → TerminalAnswer q g cls := by
+    intro f g hfg ht qn hq hcls
+    obtain ⟨r, hr, hc, hn, hs⟩ := ht qn hq hcls
+    obtain ⟨b, hb, he, heq⟩ := recased_member hfg r hr
+    refine ⟨b, hb, ?_, .equiv _ _ (answerName_recase hfg hn) he, ?_⟩
+    · rw [← heq]; exact hc
+    · rw [← heq]; exact hs
+  exact ⟨forward h, forward h.symm⟩
 
 /-- RFC 1034 section 4.3.2 step 3b, RFC 2181 sections 5.1 and 9, and
 RFC 2308 sections 2 and 3: derive authority obligations from the actual
@@ -1823,27 +1890,69 @@ def NegativeSoaTtl (z : Zone) (configured : List RR) (q full : Message) : Prop :
       source.rdata = .soa mn rn serial refresh retry expire minimum ∧
       ∃ sent ∈ full.authority, SameRR source sent ∧ sent.ttlRaw.val = min source.ttl minimum.val
 
+/-- RFC 9471 section 3.1: in-domain glue. In a referral, the delegation NS
+RRSets are required (`AuthorityRequired`); an address record (A or AAAA,
+RFC 2181 5.4.1, RFC 3596) in the additional section whose owner is the
+target of one of them, in its class, and whose target is at or below that
+delegation's owner (the delegation point: section 2.1's servers "below the
+delegation point"), is in-domain glue. "When a name server generates a
+referral response, it MUST include all available glue records for
+in-domain name servers in the additional section, or MUST set TC=1 if
+constrained by message size." The delegation is read from the response
+itself: its required NS RRs name both the delegation point and the targets.
+
+Sibling glue (section 3.2: targets "contained in another zone delegated from
+the same parent") is not in-domain glue. For it the server "SHOULD include
+all available glue records" and, when they do not fit, "MAY set TC=1 but is
+not obligated to do so". Telling sibling glue from other out-of-domain
+addresses needs the parent zone, which the response does not carry, so this
+spec takes the choice the MAY permits in every case: omitting it alone
+leaves TC clear, as RFC 2181 section 9 also gives for other additional
+data. -/
+def InDomainGlue (q full : Message) (r : RR) : Prop :=
+  (r.type.val = RRType.a ∨ r.type.val = RRType.aaaa) ∧
+  ∃ ns ∈ full.authority, AuthorityRequired q full ns ∧ ns.type.val = RRType.ns ∧
+    ns.rclass = r.rclass ∧ ∃ t, ns.rdata = .ns t ∧ Name.Equiv r.name t ∧ Name.AtOrBelow t ns.name
+
+/-- In-domain glue is a property of the whole RRSet (RFC 2181 sections 5.1
+and 9): it depends on the owner only up to case, the class and the type. -/
+theorem inDomainGlue_sameSet (q full : Message) (a b : RR) (h : SameRRSet a b) :
+    InDomainGlue q full a ↔ InDomainGlue q full b := by
+  obtain ⟨hn, hc, ht, _, _⟩ := h
+  unfold InDomainGlue
+  rw [← ht, ← hc]
+  constructor
+  · rintro ⟨hty, ns, hns, hreq, hnt, hcls, t, hd, he, hb⟩
+    exact ⟨hty, ns, hns, hreq, hnt, hcls, t, hd, hn.symm.trans he, hb⟩
+  · rintro ⟨hty, ns, hns, hreq, hnt, hcls, t, hd, he, hb⟩
+    exact ⟨hty, ns, hns, hreq, hnt, hcls, t, hd, hn.trans he, hb⟩
+
 /-- RFC 2181 5.1 and 9: whether the RR `r` of the full response belongs to
 an RRSet "required as a part of the response". Every answer RR is (5.1: a
 query "will always return all records in the associated RRSet"). In the
 authority section, `AuthorityRequired` derives which RRSets the response
-needs. Additional section data is not: 9,
+needs. In the additional section, in-domain glue of a referral is
+(`InDomainGlue`, RFC 9471 section 3.1: include it "or MUST set TC=1").
+Other additional section data is not: RFC 2181 9,
 "The TC bit should not be set merely because some extra information could
 have been included, but there was insufficient room. This includes the
 results of additional section processing." -/
 def NeededInResponse (q full : Message) (r : RR) : Prop :=
-  r ∈ full.answer ∨ (r ∈ full.authority ∧ AuthorityRequired q full r)
+  r ∈ full.answer ∨ (r ∈ full.authority ∧ AuthorityRequired q full r) ∨
+  (r ∈ full.additionalRRs ∧ InDomainGlue q full r)
 
 /-- RFC 2181 section 9: remove optional authority and additional data when
 checking whether the required response itself exceeds the channel limit.
-RFC 6891 section 7 keeps OPT. This prevents optional additional data from
-being the sole justification for dropping an answer and setting TC. -/
+RFC 6891 section 7 keeps OPT, and RFC 9471 section 3.1 keeps in-domain
+glue. This prevents optional additional data from being the sole
+justification for dropping an answer and setting TC, and lets in-domain
+glue that does not fit justify it. -/
 noncomputable def RequiredPart (q full : Message) : Message :=
   open Classical in
   { full with authority := full.authority.filter (fun r => decide (AuthorityRequired q full r))
               additional := full.additional.filter (fun a => match a with
                 | .opt _ => true
-                | .rr _ => false) }
+                | .rr r => decide (InDomainGlue q full r)) }
 
 /-- RFC 1035 section 4.1.1: each section count occupies sixteen bits.
 This bounds a wire message, not the logical response selected from a zone. -/
@@ -1970,7 +2079,11 @@ an oversized encoding is (`Exceeds`); no full wire message is needed first.
   clear", and 5.1 makes the RRSet the unit sent: an RRSet of `full` is in
   `sent` whole or not at all. The one choice: "Where TC is set, the partial
   RRSet that would not completely fit may be left in the response", for a
-  needed RRSet. -/
+  needed RRSet.
+* RFC 9471 3.1: in-domain glue of a referral is needed data
+  (`NeededInResponse`, `RequiredPart`): a referral sent without some of it
+  has TC set. 3.2: sibling glue is not, so its omission alone leaves TC
+  clear, one of the two choices that section permits. -/
 def Truncation (limit : Nat) (q full : Message) (fb : Option Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
   ResponseTo q full ∧ full.header.tc = false ∧ FullEncoding full fb ∧
@@ -3427,7 +3540,7 @@ example (limit : Nat) (fb : Option Bytes) (rb : Bytes) :
       RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf]
   have tc := truncation_required_tc h sampleNs
     (by simp [Message.records, sampleFull])
-    (Or.inr ⟨by simp [sampleFull], needed⟩)
+    (Or.inr (Or.inl ⟨by simp [sampleFull], needed⟩))
     (by decide +kernel)
   cases tc
 
@@ -3441,10 +3554,104 @@ example (limit : Nat) (fb : Option Bytes) (rb : Bytes) :
     simp +decide [AuthorityRequired, sampleFull, sampleSoa]
   have tc := truncation_required_tc h sampleSoa
     (by simp [Message.records, sampleFull])
-    (Or.inr ⟨by simp [sampleFull], needed⟩)
+    (Or.inr (Or.inl ⟨by simp [sampleFull], needed⟩))
     (by simp [Message.records, sampleFull, Message.additionalRRs])
   cases tc
 
+
+/-! RFC 9471 sections 3.1 and 3.2: one referral for `w.t` with the same
+delegation of `t` in each case: `t NS n.t` (in-domain) and `t NS s`
+(outside `t`, the sibling case). -/
+
+private def glueQuery : Message := ⟨sampleHeader, [⟨[[119], [116]], 1, 1⟩], [], [], []⟩
+private def inDomainNs : RR := ⟨[[116]], 2, 1, 60, .ns [[110], [116]]⟩
+private def siblingNs : RR := ⟨[[116]], 2, 1, 60, .ns [[115]]⟩
+private def inDomainGlue : RR := ⟨[[110], [116]], 1, 1, 60, .a 1⟩
+private def siblingGlue : RR := ⟨[[115]], 1, 1, 60, .a 2⟩
+private def glueReferral (glue : List RR) (tc : Bool) : Message :=
+  ⟨{ sampleHeader with qr := true, tc := tc }, glueQuery.question, [],
+    [inDomainNs, siblingNs], glue.map .rr⟩
+
+private theorem findSome_none {α β : Type} (l : List α) :
+    l.findSome? (fun _ => (none : Option β)) = none :=
+  List.findSome?_eq_none_iff.mpr fun _ _ => rfl
+
+private theorem glue_ns_required (glue : List RR) (tc : Bool) :
+    AuthorityRequired glueQuery (glueReferral glue tc) inDomainNs := by
+  simp +decide [AuthorityRequired, TerminalAnswer, QuestionSelectsType, glueQuery,
+    glueReferral, inDomainNs, siblingNs, RRType.any, RRType.mailb, RRType.maila,
+    RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf, Message.rcode, Message.opt?,
+    List.findSome?_map, Function.comp_def, findSome_none]
+
+/-- The address of `n.t` is in-domain glue; the address of `s` is not. -/
+example (glue : List RR) (tc : Bool) :
+    InDomainGlue glueQuery (glueReferral glue tc) inDomainGlue ∧
+      ¬ InDomainGlue glueQuery (glueReferral glue tc) siblingGlue := by
+  refine ⟨⟨by decide, inDomainNs, by simp [glueReferral], glue_ns_required glue tc, by decide,
+    rfl, [[110], [116]], rfl, rfl, by simp +decide [Name.AtOrBelow]⟩, ?_⟩
+  rintro ⟨_, ns, hns, _, _, _, t, hd, he, hb⟩
+  simp only [glueReferral, List.mem_cons, List.not_mem_nil, or_false] at hns
+  rcases hns with rfl | rfl
+  · simp only [inDomainNs, RData.ns.injEq] at hd
+    subst hd
+    exact absurd he (by simp +decide [Name.Equiv])
+  · simp only [siblingNs, RData.ns.injEq] at hd
+    subst hd
+    exact absurd hb (by simp +decide [Name.AtOrBelow])
+
+/-- Case 2: only the in-domain glue does not fit. A referral sent without
+it and with TC clear is forbidden, for every limit and encoding. -/
+example (limit : Nat) (fb : Option Bytes) (rb : Bytes) :
+    ¬ Truncation limit glueQuery (glueReferral [inDomainGlue, siblingGlue] false) fb
+      (glueReferral [siblingGlue] false) rb := by
+  intro h
+  have tc := truncation_required_tc h inDomainGlue
+    (by simp [Message.records, glueReferral, Message.additionalRRs])
+    (Or.inr (Or.inr ⟨by simp [glueReferral, Message.additionalRRs],
+      by decide, inDomainNs, by simp [glueReferral], glue_ns_required _ _, by decide,
+      rfl, [[110], [116]], rfl, rfl, by simp +decide [Name.AtOrBelow]⟩))
+    (by simp +decide)
+  cases tc
+
+/-- Case 3: only the sibling glue does not fit. Its omission alone is no
+reason for TC, so a referral sent without it has TC clear. -/
+example (limit : Nat) (fb : Option Bytes) (rb : Bytes) (tc : Bool)
+    (h : Truncation limit glueQuery (glueReferral [inDomainGlue, siblingGlue] false) fb
+      (glueReferral [inDomainGlue] tc) rb) : tc = false := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, htc, _⟩ := h
+  cases tc
+  · rfl
+  · obtain ⟨r, hr, hneed, hmiss⟩ := htc.mp rfl
+    have hr' : r = siblingGlue := by
+      simp [Message.records, glueReferral, Message.additionalRRs] at hr hmiss
+      rcases hr with rfl | rfl | rfl | rfl <;> simp_all
+    subst hr'
+    rcases hneed with ha | ⟨ha, _⟩ | ⟨_, ⟨_, ns, hns, _, _, _, t, hd, he, hb⟩⟩
+    · simp [glueReferral] at ha
+    · simp [glueReferral, siblingGlue, inDomainNs, siblingNs] at ha
+    · simp only [glueReferral, List.mem_cons, List.not_mem_nil, or_false] at hns
+      rcases hns with rfl | rfl
+      · simp only [inDomainNs, RData.ns.injEq] at hd
+        subst hd
+        exact absurd he (by simp +decide [Name.Equiv])
+      · simp only [siblingNs, RData.ns.injEq] at hd
+        subst hd
+        exact absurd hb (by simp +decide [Name.AtOrBelow])
+
+/-- RFC 1034 section 4.3.2 and RFC 4343 section 3: an alias of `a` whose
+target is spelled `T` reaches the A RR owned by `t`, so the response is a
+positive terminal answer, not a negative one. -/
+example :
+    TerminalAnswer sampleQuery
+      (sampleFull [⟨[[97]], 5, 1, 60, .cname [[84]]⟩, ⟨[[116]], 1, 1, 60, .a 1⟩] []) 1 := by
+  intro qn hq _
+  have hqn : qn = ⟨[[97]], 1, 1⟩ := by simpa [sampleQuery] using hq
+  subst hqn
+  refine ⟨⟨[[116]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, by decide⟩
+  exact .equiv [[84]] [[116]]
+    (.cname ⟨[[97]], 5, 1, 60, .cname [[84]]⟩ [[84]] (by simp [sampleFull]) rfl rfl rfl
+      (.question _ rfl))
+    (by unfold Name.Equiv; decide)
 /-- A complete two-answer packet: one extension RR followed by an A RR
 whose owner points into the preceding RDATA. The first RDATA starts at 23. -/
 private def extensionPacket (type : Nat) (data : Bytes) (target : Nat) : Bytes :=

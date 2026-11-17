@@ -21,12 +21,15 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
+/-- [fictionet_proto_dns::dns_message::Cursor]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+structure dns_message.Cursor where
+  «at» : Std.Usize
+  start : Std.Usize
+  limit : Std.Usize
+  size : Std.Usize
+  inline : Bool
+  «end» : Std.Usize
+  done : Bool
 
 end fictionet_proto_dns

@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Header
-public import FictionetProtoDns.Groups.dns_message_Pieces
+public import FictionetProtoDns.Groups.dns_message_Cursor_new
+public import FictionetProtoDns.Groups.dns_message_Part
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,12 +28,15 @@ namespace fictionet_proto_dns
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.Pieces.new
   (header : dns_message.Header) : Result dns_message.Pieces := do
+  let c ← dns_message.Cursor.new 0#usize 0#usize
   ok
     {
       header := (some header),
       «section» := 0#usize,
       index := 0#usize,
-      part := 0#u8
+      part := dns_message.Part.Start,
+      cursor := c,
+      names := 0#u8
     }
 
 end fictionet_proto_dns
