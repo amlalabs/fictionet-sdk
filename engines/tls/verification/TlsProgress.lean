@@ -535,7 +535,7 @@ theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
   obtain ⟨c, pending⟩ := e
   have drained := Path.drain w k cfg c pending
   have fits : cfg.ticketLimit + 6 ≤ cfg.outputLimit :=
-    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨e', taken⟩ := reachable_takes_arrival supported (drained.reachable reach) arrives
     (by simpa using fits)
   exact ⟨e', drained.append (Path.cons taken (Path.nil _))⟩

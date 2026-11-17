@@ -2,10 +2,12 @@ import TlsInvariant
 
 /-! # TLS endpoint: memory bound (spec done check 1)
 
-For every sequence of inputs, from the peer or from the local user, each
-part of the endpoint that input can grow stays under a limit from `Config`.
+For every sequence of inputs, from the peer or from the local user, the
+container counts and pending-fragment length listed below stay bounded.
 No hypothesis restricts the inputs: the statement is over every endpoint
-`Reachable` from the initial one.
+`Reachable` from the initial one. This theorem alone is not a bound on total
+retained bytes: payload lengths, transcript storage and primitive outputs
+need their own bounds before spec done check 1 is complete.
 
 | State | Limit | Where the engine refuses |
 | --- | --- | --- |
@@ -17,12 +19,9 @@ No hypothesis restricts the inputs: the statement is over every endpoint
 | `State.localShares` | one per group in `Config.groups` | `Step.share` replaces the share of its group |
 | `State.earlySkipped` | `Config.earlySkipLimit` | `ReceiveRecord.skipExceeded` |
 
-The other fields hold one value each: the phase and flags, the traffic
-secrets the cryptographic service returns, one saved copy of each hello,
-request and certificate of the handshake, and counters. A counter is a
-number, and its RFC bound is a premise of the transition that advances it
-(`SendRecord.encrypted` and `ReceiveRecord.encrypted` for sequence numbers,
-`contentChecks` and `Step.earlyApplication` for early data).
+The other fields include variable-size byte strings, saved handshake
+messages and natural-number counters. Counting one such field as one value
+does not establish its memory cost.
 -/
 
 namespace TlsEngine
@@ -40,9 +39,8 @@ theorem shares_length_le {cfg : Config} {c : State} (bounded : StateBounded cfg 
   have := distinct.length_le_of_subset subset
   simpa using this
 
-/-- Spec done check 1. Whatever the peer and the local user send, in any
-order and of any size, the endpoint's growable state stays under the limits
-of its configuration. -/
+/-- Container counts and fragment size, for arbitrary reachable endpoints.
+See the module comment for the remaining total-memory obligation. -/
 theorem reachable_memory_bound {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e) :
     e.output.length ≤ cfg.outputLimit ∧
