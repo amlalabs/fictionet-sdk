@@ -8,3 +8,5 @@ package domainNamesSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib DomainNames
+
+@[default_target] lean_lib DomainNamesSatisfiable
