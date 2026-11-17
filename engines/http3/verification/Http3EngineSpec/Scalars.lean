@@ -26,6 +26,11 @@ structure State (σ φ π : Type) where
   payload : π
   done : Bool := false
 
+abbrev Cursor (φ π : Type) := State Unit φ π
+
+def State.withEngine {σ τ φ π : Type} (state : State σ φ π) (engine : τ) : State τ φ π :=
+  ⟨engine, state.stream, state.epoch, state.kind, state.framed, state.payload, state.done⟩
+
 structure Result (σ φ π : Type) where
   state : State σ φ π
   rest : Bytes
