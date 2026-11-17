@@ -1,4 +1,5 @@
 import CryptoObligations
+import CryptoSpec.Examples
 
 /-! # The RFC examples, through the translation
 
