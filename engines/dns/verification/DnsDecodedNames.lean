@@ -131,4 +131,126 @@ theorem messageBelow_questions_valid {m : Dns.Message} {size : Nat}
 #print axioms decodeQuestions_valid
 #print axioms messageBelow_questions_valid
 
+theorem TableNamesValid.append {left right : Dns.Table}
+    (hl : TableNamesValid left) (hr : TableNamesValid right) : TableNamesValid (left ++ right) := by
+  intro entry he
+  rcases List.mem_append.mp he with he | he
+  · exact hl entry he
+  · exact hr entry he
+
+theorem decodeRDataNames_valid {msg : Dns.Bytes} {compressed : Bool} {limit : Nat}
+    (hl : limit ≤ msg.length) : ∀ (count : Nat) {pos endPos : Nat} {tbl tbl' : Dns.Table}
+    {names : List Dns.Name}, TableNamesValid tbl →
+    Dns.decodeRDataNames msg compressed limit count pos tbl = .ok (names, endPos, tbl') →
+      (∀ n ∈ names, n.Valid) ∧ TableNamesValid tbl'
+  | 0, _, _, _, _, _, ht, h => by
+    simp only [Dns.decodeRDataNames, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨by simp, ht⟩
+  | count + 1, _, _, tbl, _, _, ht, h => by
+    simp only [Dns.decodeRDataNames, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i first hfirst
+      obtain ⟨n, p, entries⟩ := first
+      have hprior : TableNamesValid (if compressed then tbl else []) := by
+        split
+        · exact ht
+        · intro entry he; cases he
+      obtain ⟨hn, he⟩ := decodeName_valid hl hprior hfirst
+      have hnext : TableNamesValid (if compressed then entries else entries ++ tbl) := by
+        split
+        · exact he
+        · exact he.append ht
+      simp only at h
+      split at h
+      · cases h
+      · rename_i rest hrest
+        obtain ⟨tail, p', entries'⟩ := rest
+        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        obtain ⟨hns, hfinal⟩ := decodeRDataNames_valid hl count hnext hrest
+        refine ⟨?_, hfinal⟩
+        intro name hm
+        rcases List.mem_cons.mp hm with rfl | hm
+        · exact hn
+        · exact hns name hm
+
+def RDataNamesValid : Dns.RData → Prop
+  | .ns n | .md n | .mf n | .cname n | .mb n | .mg n | .mr n | .ptr n | .mx _ n => n.Valid
+  | .soa m r _ _ _ _ _ | .minfo m r => m.Valid ∧ r.Valid
+  | .fields _ names _ => ∀ n ∈ names, n.Valid
+  | _ => True
+
+theorem decodeExtension_names_valid {msg : Dns.Bytes} {legacy : Bool} {fmt : Dns.RDataFormat}
+    {tbl tbl' : Dns.Table} {pos limit : Nat} {rd : Dns.RData}
+    (hl : limit ≤ msg.length) (ht : TableNamesValid tbl)
+    (h : Dns.decodeExtension msg legacy tbl fmt pos limit = .ok (rd, tbl')) :
+    RDataNamesValid rd ∧ TableNamesValid tbl' := by
+  simp only [Dns.decodeExtension, bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i layout hlayout
+    obtain ⟨fixed, count⟩ := layout
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · rename_i result hnames
+        obtain ⟨names, p, entries⟩ := result
+        have hv := decodeRDataNames_valid hl _ ht hnames
+        cases fmt <;> simp only [Dns.expectEnd, pure, Except.pure] at h
+        all_goals repeat' split at h
+        all_goals first | (cases h; exact hv) | (cases h)
+
+#print axioms decodeRDataNames_valid
+#print axioms decodeExtension_names_valid
+
+theorem decodeName_result_valid {msg : Dns.Bytes} {tbl : Dns.Table} {limit pos : Nat}
+    {result : Dns.Name × Nat × Dns.Table} (hl : limit ≤ msg.length) (ht : TableNamesValid tbl)
+    (h : Dns.decodeName msg tbl limit pos = .ok result) :
+    result.1.Valid ∧ TableNamesValid result.2.2 :=
+  decodeName_valid hl ht h
+
+theorem decodeRData_names_valid {msg : Dns.Bytes} {opq : Bool} {fmt : Dns.RDataFormat}
+    {tbl tbl' : Dns.Table} {pos limit : Nat} {rd : Dns.RData}
+    (hl : limit ≤ msg.length) (ht : TableNamesValid tbl)
+    (h : Dns.decodeRData msg opq tbl fmt pos limit = .ok (rd, tbl')) :
+    RDataNamesValid rd ∧ TableNamesValid tbl' := by
+  cases fmt <;> simp only [Dns.decodeRData, bind, Except.bind, Dns.expectEnd, pure, Except.pure] at h
+  all_goals first | exact decodeExtension_names_valid hl ht h | skip
+  all_goals repeat' split at h
+  all_goals first | (cases h; exact ⟨True.intro, ht⟩) | skip
+  all_goals cases h
+  all_goals simp only [RDataNamesValid]
+  all_goals grind only [decodeName_result_valid]
+
+theorem rdataOnLoad_names_valid {r : Dns.RR} (h : RDataOnLoad r) : RDataNamesValid r.rdata := by
+  unfold RDataOnLoad at h
+  cases hd : Dns.decodeRData (flatRData r.rdata) false []
+      (Dns.rdataFormat r.type.val r.rclass.val) 0 (flatRData r.rdata).length with
+  | error e => simp [hd] at h
+  | ok result =>
+    obtain ⟨rd, tbl⟩ := result
+    have heq : rd = r.rdata := by simpa [hd] using h.2
+    have hr := decodeRData_names_valid (msg := flatRData r.rdata) (tbl := [])
+      (Nat.le_refl _) (by intro entry he; cases he) hd
+    exact heq ▸ hr.1
+
+#print axioms decodeRData_names_valid
+#print axioms rdataOnLoad_names_valid
+
+theorem malformedBelow_questions_valid {f : DecodeFailure} (h : MalformedBelow f) :
+    ∀ q ∈ f.question, q.qname.Valid := by
+  obtain ⟨msg, _, _, hr⟩ := h
+  rw [hr.2.1]
+  cases hd : Dns.decodeQuestions msg (Dns.be16 msg 4) [] 12 with
+  | error e => simp [Dns.receivedQuestions, hd]
+  | ok result =>
+    obtain ⟨qs, p, entries⟩ := result
+    have hv := (decodeQuestions_valid _ (tbl := []) (by intro entry he; cases he) hd).1
+    simpa only [Dns.receivedQuestions, hd, Option.getD_some] using hv
+
+#print axioms malformedBelow_questions_valid
+
 end DnsEngine.Interface
