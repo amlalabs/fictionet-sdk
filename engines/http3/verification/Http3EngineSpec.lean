@@ -70,8 +70,9 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
+| 6; RFC 9000 4.6 | Peer stream callbacks spend the MAX_STREAMS credit reserved for retained HTTP rows; retirement releases that reservation. | `PeerOpenCredit`, `CoreStep.peerOpen`, `retireStream` |
 | 6.2; RFC 9204 4.2 | Create the decoder stream a non-zero advertised table capacity requires before spending a peer-granted unidirectional stream on application use. | `DecoderRequired`, `CanAllocate` |
-| 6.2 | Stop or discard unknown streams without a connection error. | `peerPrefix`, `CoreStep.ignored` |
+| 6.2, 10.5 | Stop or discard unknown stream types; resource abuse may close with H3_EXCESSIVE_LOAD. | `peerPrefix`, `CoreStep.ignored`, `receiveUnknown` |
 | 6.2, 9 | Do not use types that change existing semantics without negotiation. | `CanOpenUnknown`, `CanSendUnknown`, `UnknownFrame` |
 | 6.2 | Tolerate closure or reset before a unidirectional stream header arrives. | `receiveFinish`, `processFinish`, `receiveReset` |
 | 6.2.1 | A non-SETTINGS first control frame requires connection H3_MISSING_SETTINGS. | `controlFrame` |
@@ -866,6 +867,9 @@ structure Config where
   idleTimeoutMilliseconds : Nat
   maximumRememberedPushes : Nat
   maximumUnknownBytes : Nat
+  /-- Trusted application row admission may report busy. The three local
+  critical streams have separate reserved slots and do not spend this limit. -/
+  maximumLocalStreams : Nat := 1024
   /-- Local API storage bounds trusted submissions. Incoming fields use the
   advertised setting instead. The shared sender reports capacity refusal. -/
   senderLimits : Http3Spec.MessageStream.Limits := ⟨Http3Spec.varintMax, Http3Spec.varintMax⟩
@@ -1091,6 +1095,42 @@ def initial (c : Config) (n : Negotiated) : Connection :=
 def putStream (s : Connection) (id : Nat) (v : Stream) : Connection :=
   { s with streams := fun x => if x = id then some v else s.streams x, streamIds := if id ∈ s.streamIds then s.streamIds else s.streamIds ++ [id] }
 
+/-- RFC 9000 section 2.1: endpoint ownership is encoded in the stream ID. -/
+def localStreamId (c : Config) (id : Nat) : Bool :=
+  id % 2 == (if c.role = .client then 0 else 1)
+
+/-- Retained peer rows of one direction, including closed rows that have not
+yet retired. Returning transport credit before retirement would overbook HTTP
+storage even though QUIC has already closed the stream (RFC 9000 section 4.6). -/
+def peerRowCount (c : Config) (s : Connection) (bidi : Bool) : Nat :=
+  s.streamIds.countP fun id => !localStreamId c id && (decide (id % 4 < 2) == bidi)
+
+/-- An explicit stream-provider duty, not an HTTP error or a new peer limit.
+The provider exposes a new peer stream only against previously granted credit.
+It must not renew that credit merely because QUIC closed a retained HTTP row.
+The counters are per direction, as MAX_STREAMS requires (RFC 9000 section 4.6). -/
+def PeerOpenCredit (c : Config) (s : Connection) (id : Nat) : Prop :=
+  peerRowCount c s (decide (id % 4 < 2)) <
+    if id % 4 < 2 then c.maxBidirectional else c.maxUnidirectional
+
+/-- Local critical identities reserve their row before the provider allocates
+them. An application cannot take that slot while the callback is pending. -/
+def localRowSlots (c : Config) (s : Connection) : Nat :=
+  s.streamIds.countP (localStreamId c) +
+    [s.localControl, s.localEncoder, s.localDecoder].countP Option.isNone
+
+/-- API-level busy refusal applies only to trusted local requests, pushes and
+unknown streams. Peer admission uses its separately granted stream credit.
+Unclaimed allocations live in two fixed result slots, not in the row table. -/
+def LocalRowRoom (c : Config) (s : Connection) : Prop :=
+  localRowSlots c s < c.maximumLocalStreams + 3
+
+instance (c : Config) (s : Connection) (id : Nat) : Decidable (PeerOpenCredit c s id) :=
+  inferInstanceAs (Decidable (_ < _))
+
+instance (c : Config) (s : Connection) : Decidable (LocalRowRoom c s) :=
+  inferInstanceAs (Decidable (_ < _))
+
 /-- RFC 9114 sections 4.1, 4.4 and 6: once both halves are terminal and
 all deferred frames are resolved, only already-owned output notifications can
 remain. Critical streams remain until connection disposal. Client cancellation
@@ -1134,11 +1174,13 @@ def DiscardedPush (s : Connection) (push : Nat) : Prop :=
 /-- RFC 9114 section 7.2.5 permits discarding a received, consumed push.
 Client cancellation alone does not prove consumption; its permission remains
 reserved. Servers can discard finished or cancelled local pushes because their
-monotone allocation count records which IDs they have promised. -/
+monotone allocation count records which IDs they have promised. Completion
+notifications own their values in the output queue and do not borrow the push
+row, so they do not delay retirement. -/
 def PushRetirable (c : Config) (s : Connection) (push : Nat) : Prop :=
   ∃ p, s.pushes push = some p ∧
     (if c.role = .client then
-      p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none ∧ .complete id ∉ s.upper
+      p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none
     else (p.delivered = true ∨ p.cancelled = true) ∧
       ∀ id, p.stream = some id → s.streams id = none) ∧ push ∈ s.pushIds
 
@@ -1173,6 +1215,16 @@ def emitControl (s : Connection) (frame : Frame) : Connection :=
 /-- RFC 9114 section 8: a connection error closes every stream implicitly. -/
 def connectionError (s : Connection) (error : Error) : Connection :=
   emit { s with closed := true } [.close error] [.closed (.application error.code)]
+
+/-- RFC 9114 sections 6.2, 7.2.8 and 10.5: unknown input has no HTTP
+meaning, but its resource cost is accounted at receipt. The input crossing
+the configured abuse threshold closes immediately, without retaining that
+input or overflowing the counter. A later voluntary service turn cannot be
+the enforcement point: more peer input could arrive before that turn. -/
+def receiveUnknown (c : Config) (s : Connection) (count : Nat) : Connection :=
+  if s.unknownBytes + count ≤ c.maximumUnknownBytes then
+    { s with unknownBytes := s.unknownBytes + count }
+  else connectionError s .excessiveLoad
 
 /-- RFC 9114 sections 4.1.1 and 5.2: automatic retry requires idempotence
 or affirmative knowledge that the request was not applied. -/
@@ -1539,7 +1591,7 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
       | none => next
       | some sid => cancelStream c next sid .requestCancelled
   | .unknown kind bytes =>
-    if UnknownFrame kind then { s with unknownBytes := s.unknownBytes + bytes.length }
+    if UnknownFrame kind then receiveUnknown c s bytes.length
     else connectionError s .frameUnexpected
   | _ => connectionError s .frameUnexpected
 
@@ -1554,7 +1606,7 @@ def processFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | .request | .push _ =>
     match f with
     | .unknown kind bytes =>
-      if UnknownFrame kind then { s with unknownBytes := s.unknownBytes + bytes.length }
+      if UnknownFrame kind then receiveUnknown c s bytes.length
       else connectionError s .frameUnexpected
     | .data bytes => messageData c s id r bytes
     | .headers sec => decodeFrameSection c s id r f sec rejectExcess repair
@@ -1609,6 +1661,10 @@ frame is counted at once and never retained (sections 7.2.8 and 10.5): the
 old form appended DATA and unknown payloads of any size to `Stream.pending`,
 outside every charge, and unknown bytes held there escaped `Excessive`.
 
+An excess blocked section closes from the prior state: it is never retained
+by a terminal connection. RFC 9204 section 2.2.1 requires the connection error,
+not storage of the section that exceeds the advertised limit.
+
 Before retaining a field section, test the literal and per-field overhead
 lower bound against the advertised maximum (sections 4.2.2 and 10.5.1).
 The former blocked path could retain arbitrarily many representations without
@@ -1634,7 +1690,7 @@ def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
       (r.kind = .request ∨ ∃ push, r.kind = .push push) then
       let next := putStream s id { r with pending := r.pending ++ [.frame f] }
       if BlockedLimitExceeded (settingsValues c.localSettings).blocked (Blocked next) then
-        connectionError next .decompression
+        connectionError s .decompression
       else next
     else processFrame c s id r f rejectDuplicates rejectExcess repair
 
@@ -1657,7 +1713,8 @@ def SectionReady (s : Connection) (id : Nat) : Prop :=
 /-- RIC processing freezes its value against the insertion count when its
 own integer is available, before Delta Base is read. The blocked-stream limit
 is tested now, not after a potentially enormous field-section body. No
-representations are retained at this transition.
+representations are retained at this transition. An excess prefix is rejected
+without retaining its metadata in the terminal state.
 RFC 9204 sections 2.2.1 and 4.5.1.1; RFC 9114 sections 4.1 and 7.1. -/
 def receiveSectionRequired (c : Config) (s : Connection) (id : Nat) (push : Option Nat)
     (encoded : Nat) : Connection := by
@@ -1678,7 +1735,7 @@ def receiveSectionRequired (c : Config) (s : Connection) (id : Nat) (push : Opti
         let count : RequiredSection := ⟨encoded, required, s.qpack.decoding.insertCount, push⟩
         let next := putStream s id { row with pending := [.required count] }
         if BlockedLimitExceeded (settingsValues c.localSettings).blocked (Blocked next) then
-          connectionError next .decompression
+          connectionError s .decompression
         else next
 
 def PrefixReady (s : Connection) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) : Prop :=
@@ -1784,8 +1841,8 @@ theorem receiveFrame_unknown_counted {c : Config} {s : Connection} {id kind : Na
     {bytes : Bytes} {duplicates excess repair : Bool} {r : Stream}
     (found : s.streams id = some r) (open_ : r.receivingOpen = true)
     (message : r.kind = .request) (known : UnknownFrame kind) :
-    (receiveFrame c s id (.unknown kind bytes) duplicates excess repair).unknownBytes =
-      s.unknownBytes + bytes.length := by
+    receiveFrame c s id (.unknown kind bytes) duplicates excess repair =
+      receiveUnknown c s bytes.length := by
   simp [receiveFrame, found, open_, message, placementError, known, Frame.sec,
     Frame.unknownType, processFrame]
 
@@ -2845,7 +2902,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (pending : s.opening = some request) (current : request.epoch = s.epoch)
       (dispatched : .requestOpen request ∉ s.lower) :
       CoreStep c s (.openFailed request reason) (startupFailed s reason)
-  | peerOpen (s : Connection) (id : Nat) :
+  | peerOpen (s : Connection) (id : Nat) (credit : PeerOpenCredit c s id) :
       CoreStep c s (.peerOpen id) (peerOpen c s id)
   | prefix (s : Connection) (id kind : Nat) (stop : Bool) :
       CoreStep c s (.prefix id kind stop) (peerPrefix c s id kind stop)
@@ -2884,12 +2941,12 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.stop id error) (receiveStop c s id error)
   | ignored (s : Connection) (id : Nat) (bytes : Bytes)
       (valid : ∃ r, s.streams id = some r ∧ r.kind = .ignored) :
-      CoreStep c s (.unknownData id bytes) s
+      CoreStep c s (.unknownData id bytes) (receiveUnknown c s bytes.length)
   | resume (s : Connection) (id : Nat) (duplicates excess repair : Bool) :
       CoreStep c s (.resume id duplicates excess repair) (resume c s id duplicates excess repair)
   | request (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
       (sec : Section) (overrideLimit : Bool)
-      (valid : CanRequest c s id target fields sec overrideLimit) :
+      (valid : CanRequest c s id target fields sec overrideLimit) (room : LocalRowRoom c s) :
       CoreStep c s (.request id target fields sec overrideLimit) (sendRequest c s id target fields sec)
   | headers (s next : Connection) (id : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : sendHeaders c s id fields sec overrideLimit = some next) :
@@ -2903,7 +2960,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | promise (s : Connection) (parent push : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : CanPromise c s parent push fields sec overrideLimit) :
       CoreStep c s (.promise parent push fields sec overrideLimit) (sendPromise c s parent push fields sec)
-  | openPush (s : Connection) (id push : Nat) (valid : CanOpenPush c s id push) :
+  | openPush (s : Connection) (id push : Nat) (valid : CanOpenPush c s id push)
+      (room : LocalRowRoom c s) :
       CoreStep c s (.openPush id push) (openPush s id push)
   | increasePush (s : Connection) (push : Nat) (valid : CanIncreasePush c s push) :
       CoreStep c s (.increasePush push) (increasePush s push)
@@ -2930,7 +2988,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (valid : CanSendUnknown s id kind bytes) :
       CoreStep c s (.sendUnknown id kind bytes) (emit s [.frame id (.unknown kind bytes)] [])
   | unknownStream (s : Connection) (id kind : Nat) (bytes : Bytes) (error : Option Error)
-      (valid : CanOpenUnknown c s id kind error) :
+      (valid : CanOpenUnknown c s id kind error) (room : LocalRowRoom c s) :
       CoreStep c s (.openUnknown id kind bytes error) (openUnknown s id kind bytes error)
   | tick (s : Connection) (now : Nat) (monotone : s.now ≤ now) :
       CoreStep c s (.tick now) { s with now := now }
@@ -3777,8 +3835,8 @@ private theorem startup_edge {before after : Connection} {event : Event}
   refine Or.inl ⟨live, ready, after, after, .core after core, Or.inl rfl, ?_⟩
   simp [closeNotifications, stays]
 
-/-- A consumed response releases its permission only after the terminal
-stream row and its completion notification have both been retired. -/
+/-- A consumed response releases its permission after its terminal stream
+row retires. Already queued completion notifications own their values. -/
 def consumedPush : Connection := putPush (increasePush started 0) 0
   { fields := some [⟨ascii ":method", ascii "GET", false⟩,
       ⟨ascii ":scheme", ascii "https", false⟩, authority, path],
@@ -3787,7 +3845,7 @@ def consumedPush : Connection := putPush (increasePush started 0) 0
 theorem consumed_push_retirable : PushRetirable config consumedPush 0 := by
   refine ⟨_, rfl, ?_, by decide +kernel⟩
   simp only [config, ite_true]
-  exact ⟨trivial, 3, rfl, rfl, by decide +kernel⟩
+  exact ⟨trivial, 3, rfl, rfl⟩
 
 example : Run config consumedPush [.retirePush 0, .increasePush 1]
     (increasePush (retirePush consumedPush 0) 1) := by

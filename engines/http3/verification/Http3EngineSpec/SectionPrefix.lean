@@ -189,9 +189,9 @@ theorem required_received : receiveSectionRequired config waiting 0 none 2 = sta
       | some required =>
         let next := putStream waiting 0 { row with pending := [.required ⟨2, required, 0, none⟩] }
         if BlockedLimitExceeded (settingsValues config.localSettings).blocked (Blocked next)
-          then connectionError next .decompression else next) = staged
+          then connectionError waiting .decompression else next) = staged
   rw [placement, reconstructed, blocked]
-  change (if BlockedLimitExceeded 1 (Blocked staged) then connectionError staged .decompression else staged) = staged
+  change (if BlockedLimitExceeded 1 (Blocked staged) then connectionError waiting .decompression else staged) = staged
   rw [ite_eq_right blocked_within]
 
 theorem required_run : Run config waiting [.sectionRequired 0 none 2] staged := by
@@ -216,7 +216,7 @@ example : ¬ PrefixReady staged 0 none wire := by
 
 def zeroBlocked : Config := { config with localSettings := [⟨0x21, 0⟩, ⟨1, 64⟩, ⟨7, 0⟩, ⟨6, 4096⟩] }
 
-example : receiveSectionRequired zeroBlocked waiting 0 none 2 = connectionError staged .decompression := by
+example : receiveSectionRequired zeroBlocked waiting 0 none 2 = connectionError waiting .decompression := by
   classical
   have tooMany : BlockedLimitExceeded 0 (Blocked staged) :=
     ⟨[0], by decide, by decide, by intro id member; simpa using (blocked_only id).2 (by simpa using member)⟩
@@ -234,9 +234,9 @@ example : receiveSectionRequired zeroBlocked waiting 0 none 2 = connectionError 
       | some required =>
         let next := putStream waiting 0 { row with pending := [.required ⟨2, required, 0, none⟩] }
         if BlockedLimitExceeded (settingsValues zeroBlocked.localSettings).blocked (Blocked next)
-          then connectionError next .decompression else next) = connectionError staged .decompression
+          then connectionError waiting .decompression else next) = connectionError waiting .decompression
   rw [placement, reconstructed, blocked]
-  change (if BlockedLimitExceeded 0 (Blocked staged) then connectionError staged .decompression else staged) = _
+  change (if BlockedLimitExceeded 0 (Blocked staged) then connectionError waiting .decompression else staged) = _
   rw [ite_eq_left tooMany]
 
 example : reconstructRequired 64 0 wire.encodedRequired = some 1 ∧

@@ -20,4 +20,13 @@ package httpThreeSpec where
   roots := #[`Http3EngineSpec.SectionSize, `Http3EngineSpec.FieldDecode, `Http3EngineSpec.SectionPrefix, `Http3EngineSpec.Sections]
 
 @[default_target] lean_lib Http3EngineProgress where
-  roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable]
+  roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable, `Http3EngineSpec.Progress]
+
+@[default_target] lean_lib Http3EngineUnknownInput where
+  roots := #[`Http3EngineSpec.UnknownInput]
+
+@[default_target] lean_lib Http3EngineMemory where
+  roots := #[`Http3EngineSpec.Memory, `Http3EngineSpec.BlockedAdmission, `Http3EngineSpec.RowAdmission]
+
+@[default_target] lean_lib Http3EngineRetirement where
+  roots := #[`Http3EngineSpec.Retirement]

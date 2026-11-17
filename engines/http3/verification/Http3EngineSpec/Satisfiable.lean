@@ -92,7 +92,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .finish id => receiveFinish c s id
   | .reset id error => receiveReset c s id error
   | .stop id error => receiveStop c s id error
-  | .unknownData _ _ => s
+  | .unknownData _ bytes => receiveUnknown c s bytes.length
   | .resume id duplicates excess repair => resume c s id duplicates excess repair
   | .request id target fields sec _ => sendRequest c s id target fields sec
   | .headers id fields sec overrideLimit => (sendHeaders c s id fields sec overrideLimit).getD s
@@ -576,7 +576,7 @@ theorem edge8 : Edge s8 (.increasePush 0) s9 :=
 theorem edge9 : Edge s9 (.drain 1 0) s10 := edge_drain (by decide) (by decide) (not_startup (by decide)) rfl
 
 theorem edge10 : Edge s10 (.peerOpen 3) s11 := by
-  have core := CoreStep.peerOpen (c := config) s10 3
+  have core := CoreStep.peerOpen (c := config) s10 3 (by decide)
   rw [peerOpen_s10] at core
   exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_s10
 
@@ -918,7 +918,7 @@ theorem blocked_edges :
       candidate serverConfig t5
         (.encoder 2 (.insertLiteral Examples.custom.«name» Examples.custom.value)) = t6 := by
   have e0 := by
-    have core := CoreStep.peerOpen (c := serverConfig) t0 0
+    have core := CoreStep.peerOpen (c := serverConfig) t0 0 (by decide)
     rw [peerOpen_t0] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t0
   have e1 := by
@@ -931,7 +931,7 @@ theorem blocked_edges :
     rw [receiveFrame_t1] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) receiveFrame_t1
   have e2 := by
-    have core := CoreStep.peerOpen (c := serverConfig) t2 2
+    have core := CoreStep.peerOpen (c := serverConfig) t2 2 (by decide)
     rw [peerOpen_t2] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t2
   have e3 := edge_live (c := serverConfig) (s := t3) (by decide) (ready_of (by decide) (by decide))
