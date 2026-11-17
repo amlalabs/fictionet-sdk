@@ -324,8 +324,17 @@ bounds this field by its two-octet RDLENGTH. -/
 def RDataOnLoad (r : RR) : Prop :=
   let b := flatRData r.rdata
   b.length < 2 ^ 16 ∧
-    (Dns.decodeRData b false [] (Dns.rdataFormat r.type.val r.rclass.val) 0 b.length).map
-      Prod.fst = .ok r.rdata
+    match Dns.decodeRData b false [] (Dns.rdataFormat r.type.val r.rclass.val) 0 b.length with
+    | .ok (rd, _) => rd = r.rdata
+    | .error _ => False
+
+instance (r : RR) : Decidable (RDataOnLoad r) := by
+  unfold RDataOnLoad
+  dsimp only
+  cases Dns.decodeRData (flatRData r.rdata) false [] (Dns.rdataFormat r.type.val r.rclass.val)
+    0 (flatRData r.rdata).length with
+  | error _ => infer_instance
+  | ok p => cases p; infer_instance
 
 /-- RFC 2181 sections 7.1-7.3 and 10: one apex SOA naming the primary,
 an apex NS set, canonical NS/MX/PTR values, one CNAME with no other ordinary
