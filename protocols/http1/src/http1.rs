@@ -3,12 +3,10 @@
 
 mod chunk_line;
 mod emit;
-mod field_value;
 mod numeral;
 mod syntax;
 pub use chunk_line::{ChunkLine, ChunkLineError, ChunkSize};
 pub use emit::{HEAD_END, LAST_CHUNK, PutChunk, PutField, PutRequestLine, PutStatusLine};
-pub use field_value::field_value_run;
 pub use numeral::{Amount, Numeral};
 
 use fictionet_codec::ascii::{hex_value, is_tchar, is_uri_reg_name_char};
