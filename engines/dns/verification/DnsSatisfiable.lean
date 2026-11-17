@@ -172,10 +172,13 @@ def modelRead (key : Nat) (s : Bytes) : List Input × Bytes :=
   ((Dns.deframe s).1.map (modelDeliver (.tcp key)) ++
     (if (Dns.deframe s).2 = [] then [] else [.partialRead key]), (Dns.deframe s).2)
 
-/-- The model writer: octets `Writes` allows, whenever there are any. -/
-noncomputable def modelWrite (o : Output) : Option Bytes := by
+/-- The model writer: octets `Writes` allows, whenever there are any, on the
+output's own route. -/
+noncomputable def modelWrite (o : Output) : Option (Route × Bytes) := by
   classical
-  exact if h : ∃ out, Writes o out then some h.choose else none
+  exact match o.wire? with
+    | some r => if h : ∃ out, Writes o out then some (r, h.choose) else none
+    | none => none
 
 noncomputable def modelHost : Host := ⟨modelCodec, modelDeliver, modelRead, modelWrite⟩
 
@@ -206,17 +209,21 @@ theorem model_obligations : Obligations modelEngine modelHost := by
         · exact modelDeliver_delivers (.tcp key) b
         · exact ih p hp
     exact hm _ p hp
-  · intro o out hw
-    change modelWrite o = some out at hw
+  · intro o w hw
+    change modelWrite o = some w at hw
     simp only [modelWrite] at hw
     split at hw
-    · cases hw
-      rename_i h
-      exact h.choose_spec
+    · rename_i r hr
+      split at hw
+      · cases hw
+        rename_i h
+        exact ⟨hr, h.choose_spec⟩
+      · cases hw
     · cases hw
   · intro o ho
     change (modelWrite o).isSome
-    simp [modelWrite, ho]
+    obtain ⟨r, hr⟩ := writes_wire ho.choose_spec
+    simp [modelWrite, hr, ho]
 
 
 /-! ## A configuration, a zone and their checks -/
@@ -873,12 +880,12 @@ that carries the address record unless TC says required data did not fit
 (RFC 1035 sections 4.1.1 and 4.2.1, RFC 2181 section 9). -/
 theorem server_write (h : Obligations impl host) :
     (host.write serverResponse).isSome ∧
-    ∀ out, host.write serverResponse = some out →
+    ∀ route out, host.write serverResponse = some (route, out) →
       ∃ sent, Dns.ResponseTo wwwQuery sent ∧ Dns.Encodes sent out ∧ out.length ≤ 512 ∧
         (sent.header.tc = false → ∃ x ∈ sent.records, Dns.SameRR x wwwAddress) := by
   refine ⟨h.writeComplete _ ⟨_, serverResponse_writes⟩, ?_⟩
-  intro out hw
-  obtain ⟨full, fb, sent, hp, ht⟩ := h.writeSound _ _ hw
+  intro route out hw
+  obtain ⟨full, fb, sent, hp, ht⟩ := (h.writeSound _ _ hw).2
   refine ⟨sent, ht.2.2.2.1, ht.2.2.2.2.1, ht.2.2.2.2.2.1, ?_⟩
   intro htc
   obtain ⟨x, hx, hsame⟩ := hp.2.2.1 wwwAddress (by rw [wwwAnswer_eq]; exact List.mem_singleton.mpr rfl)
@@ -1131,14 +1138,14 @@ def queryBytes : Bytes :=
 of it that fits 512 octets (RFC 1035 sections 4.1 and 4.2.1). -/
 theorem client_write (h : Obligations impl host) :
     (host.write queryOut).isSome ∧
-    ∀ out, host.write queryOut = some out →
+    ∀ route out, host.write queryOut = some (route, out) →
       Dns.Encodes (queryMessage sentAttempt) out ∧ out.length ≤ 512 := by
   have rules := queryMessage_querySenderRules sentAttempt (Or.inl rfl)
   refine ⟨h.writeComplete _ ⟨queryBytes, rules,
     ⟨⟨queryMessage sentAttempt, sender_decodes_to (by decide +kernel), rfl⟩,
       by decide +kernel, rules.1⟩, Or.inl (by decide)⟩, ?_⟩
-  intro out hw
-  obtain ⟨_, he, hfits⟩ := h.writeSound _ _ hw
+  intro route out hw
+  obtain ⟨_, he, hfits⟩ := (h.writeSound _ _ hw).2
   refine ⟨he, ?_⟩
   rcases hfits with hl | ⟨_, hn, _⟩
   · exact hl
@@ -1774,14 +1781,14 @@ write is one frame: the two-octet length and an encoding of the query
 (RFC 1035 section 4.2.2, RFC 7766 section 8). -/
 theorem tcp_query_write (h : Obligations impl host) :
     (host.write tcpQueryOut).isSome ∧
-    ∀ out, host.write tcpQueryOut = some out →
+    ∀ route out, host.write tcpQueryOut = some (route, out) →
       ∃ b, Dns.Encodes (queryMessage tcpAttempt) b ∧ out = Dns.tcpFrame b := by
   have rules := queryMessage_querySenderRules tcpAttempt (Or.inl rfl)
   refine ⟨h.writeComplete _ ⟨tcpQueryFrame, rules, tcpQueryFrame.drop 2,
     ⟨⟨queryMessage tcpAttempt, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
       rules.1⟩, by decide, by decide⟩, ?_⟩
-  intro out hw
-  obtain ⟨_, b, he, _, hout⟩ := h.writeSound _ _ hw
+  intro route out hw
+  obtain ⟨_, b, he, _, hout⟩ := (h.writeSound _ _ hw).2
   exact ⟨b, he, hout⟩
 
 end Tc
@@ -2070,11 +2077,12 @@ response without records is an encoded response to that query, within the
 budget, that keeps the RCODE. -/
 theorem bare_write_sound {σ : Type} {impl : Engine σ} {host : Host} (h : Obligations impl host)
     {r : Route} {q : Message} {hd : Header} {qs : List Question} {budget : Nat} {out : Bytes}
-    (hw : host.write (.respond r (.query q) ⟨hd, qs, [], [], []⟩ budget []) = some out) :
+    {w : Route}
+    (hw : host.write (.respond r (.query q) ⟨hd, qs, [], [], []⟩ budget []) = some (w, out)) :
     ∃ rb sent, Dns.ResponseTo q sent ∧ Dns.Encodes sent rb ∧ rb.length ≤ budget ∧
       sent.rcode = hd.rcode.val ∧
       (match r with | .udp _ _ => out = rb | .tcp _ => out = Dns.tcpFrame rb) := by
-  have hs := h.writeSound _ _ hw
+  have hs := (h.writeSound _ _ hw).2
   have core : ∀ rb, ResponseWire (.query q) ⟨hd, qs, [], [], []⟩ budget [] rb →
       ∃ sent, Dns.ResponseTo q sent ∧ Dns.Encodes sent rb ∧ rb.length ≤ budget ∧
         sent.rcode = hd.rcode.val := by
@@ -2170,7 +2178,7 @@ theorem expiryRun (h : Obligations impl host) :
 response to the query within 512 octets with RCODE 2. -/
 theorem expiry_write (h : Obligations impl host) :
     (host.write expiredOut).isSome ∧
-    ∀ out, host.write expiredOut = some out →
+    ∀ route out, host.write expiredOut = some (route, out) →
       ∃ sent, Dns.ResponseTo wwwQuery sent ∧ Dns.Encodes sent out ∧ out.length ≤ 512 ∧
         sent.rcode = Dns.Rcode.servFail := by
   have hw : Writes expiredOut wwwServFailBytes := by
@@ -2178,7 +2186,7 @@ theorem expiry_write (h : Obligations impl host) :
     exact responseWire_whole (bare_packetized _ _) (wwwServFail_eq ▸ wwwServFail_responseTo) rfl
       (wwwServFail_eq ▸ wwwServFail_encodes) (by decide)
   refine ⟨h.writeComplete _ ⟨_, hw⟩, ?_⟩
-  intro out hout
+  intro route out hout
   rw [expiredOut_eq, wwwServFail_eq] at hout
   obtain ⟨rb, sent, h1, h2, h3, h4, h5⟩ := bare_write_sound h hout
   change out = rb at h5
@@ -2218,11 +2226,11 @@ variable {σ : Type} {impl : Engine σ} {host : Host}
 frame holding an encoded SERVFAIL response to the second query. -/
 theorem busy_write (h : Obligations impl host) :
     (host.write busyOut).isSome ∧
-    ∀ out, host.write busyOut = some out →
+    ∀ route out, host.write busyOut = some (route, out) →
       ∃ rb sent, out = Dns.tcpFrame rb ∧ Dns.ResponseTo secondQuery sent ∧ Dns.Encodes sent rb ∧
         sent.rcode = Dns.Rcode.servFail := by
   refine ⟨h.writeComplete _ ⟨_, busyOut_writes⟩, ?_⟩
-  intro out hout
+  intro route out hout
   rw [busyOut_eq, secondServFail_eq] at hout
   obtain ⟨rb, sent, h1, h2, _, h4, h5⟩ := bare_write_sound h hout
   exact ⟨rb, sent, h5, h1, h2, h4⟩
@@ -2318,7 +2326,7 @@ to the request, within 512 octets, with RCODE 4. -/
 theorem notImpRun (h : Obligations impl host) :
     (impl.run (impl.start modelConfig) notImpInputs).1 = [none, some notImpOut] ∧
     (host.write notImpOut).isSome ∧
-    ∀ out, host.write notImpOut = some out →
+    ∀ route out, host.write notImpOut = some (route, out) →
       ∃ sent, Dns.ResponseTo statusQuery sent ∧ Dns.Encodes sent out ∧ out.length ≤ 512 ∧
         sent.rcode = Dns.Rcode.notImp := by
   have hc := modelConfig_admitted
@@ -2340,7 +2348,7 @@ theorem notImpRun (h : Obligations impl host) :
   refine ⟨?_, h.writeComplete _ ⟨_, hw⟩, ?_⟩
   · simp only [notImpInputs, run_cons, run_nil, o1, o2]
     rfl
-  · intro out hout
+  · intro route out hout
     rw [notImpOut_eq, notImpMessage_eq] at hout
     obtain ⟨rb, sent, h1, h2, h3, h4, h5⟩ := bare_write_sound h hout
     change out = rb at h5
@@ -2523,7 +2531,7 @@ theorem malformedRun (h : Obligations impl host) :
     (impl.run (impl.start modelConfig) [host.deliver serverRoute badBytes, .drain]).1 =
       [none, some formErrOut] ∧
     (host.write formErrOut).isSome ∧
-    ∀ out, host.write formErrOut = some out →
+    ∀ route out, host.write formErrOut = some (route, out) →
       Dns.Encodes formErrMsg out ∧ out.length ≤ 4096 ∧
         Dns.FormErrReply receiverProfile badBytes formErrMsg := by
   have hc := modelConfig_admitted
@@ -2538,8 +2546,8 @@ theorem malformedRun (h : Obligations impl host) :
   refine ⟨?_, h.writeComplete _ ⟨_, formErrOut_writes⟩, ?_⟩
   · simp only [run_cons, run_nil, o1, o2]
     rfl
-  · intro out hout
-    have hw := h.writeSound _ _ hout
+  · intro route out hout
+    have hw := (h.writeSound _ _ hout).2
     rw [formErrOut_eq] at hw
     obtain ⟨he, hlen, hrule⟩ := hw
     have hbad : Recovers badBytes badFailure := by
