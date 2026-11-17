@@ -10,3 +10,13 @@ package ipSpec where
 @[default_target] lean_lib IpEngineSpec
 
 @[default_target] lean_lib IpSatisfiable
+
+@[default_target] lean_lib IpRateLimit
+
+@[default_target] lean_lib IpReassembly4
+
+@[default_target] lean_lib IpReassembly6
+
+@[default_target] lean_lib IpIcmpResponder
+
+@[default_target] lean_lib IpSpecDone
