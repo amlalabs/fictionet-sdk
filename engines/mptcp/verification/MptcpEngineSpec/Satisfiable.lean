@@ -77,6 +77,14 @@ theorem codec : CodecObligations decode encChoice where
   encodeComplete ctx m h := by
     simp [encChoice, h]
 
+/-- The actual protocol primitives, rather than uninterpreted crypto calls. -/
+def crypto : MptcpSpec.Interface.Crypto :=
+  { sha256 := MptcpSpec.sha256, hmacSha256 := MptcpSpec.hmacSha256 }
+
+theorem protocol_satisfiable : MptcpSpec.Interface.Obligations decode encChoice crypto where
+  toCodecObligations := codec
+  toCryptoObligations := { sha256 := fun _ => rfl, hmacSha256 := fun _ _ => rfl }
+
 /-! ## The entropy service -/
 
 /-- A seed for `d` draws: the `d` keys and `d` nonces it gives. -/
@@ -206,6 +214,13 @@ the availability bound on entropy. Full execution conformance is separate. -/
 theorem satisfiable (c : Config) (d : Nat) : Obligations c d (impl d) :=
   obligations_of_spec codec c d (seeds d) (source d) (hardToGuess d)
 
+/-- Both complete local interface structures hold together. This assertion
+does not replace the separate full-execution conformance requirement. -/
+theorem local_interfaces_satisfiable (c : Config) (d : Nat) :
+    MptcpSpec.Interface.Obligations decode encChoice crypto ∧
+      MptcpEngine.Interface.Obligations c d (impl d) :=
+  ⟨protocol_satisfiable, satisfiable c d⟩
+
 /-- The same engine with distinct TCP state, effect and host types. The
 views unwrap their representations; they contain no protocol decisions. -/
 noncomputable def abstractImpl (d : Nat) :
@@ -260,6 +275,8 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
   simp [Parts.tcpResult, abstractImpl, impl, specImpl, specParts, Function.comp_def]
 
 #print axioms codec
+#print axioms protocol_satisfiable
+#print axioms local_interfaces_satisfiable
 #print axioms hardToGuess
 #print axioms satisfiable
 #print axioms abstract_satisfiable
