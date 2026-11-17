@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
     pub delay: u64,
-    pub holds: u64,
+    pub holds: usize,
 }
 
 /// What a window does to packets from one port to another.
