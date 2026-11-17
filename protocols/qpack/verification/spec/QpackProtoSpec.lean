@@ -1579,6 +1579,790 @@ theorem feed_memory (lim : Limits) (state : State) (bytes : Bytes)
       · exact safe
       · exact ih _ (stepByte_memory _ _ _ safe)
 
+/-- The accumulator cannot grow with an indefinitely continued integer.
+Its value and continuation count are checked against the configured limits.
+The shift is derived from that bounded count, not a separate unbounded clock. -/
+def AccumulatorSafe (lim : Limits) : State → Prop
+  | .integer use value shift count _ =>
+      value ≤ lim.maxValue use ∧ count ≤ lim.maxOctets use ∧ shift = 7 * count
+  | _ => True
+
+private theorem stringDone_accumulator (lim : Limits) (next : StringNext) (value : Bytes) :
+    AccumulatorSafe lim (stringDone next value) := by cases next <;> trivial
+
+private theorem payloadDone_accumulator (lim : Limits) (huffman : Bool) (next : StringNext) (value : Bytes) :
+    AccumulatorSafe lim (payloadDone huffman next value) := by
+  unfold payloadDone
+  split
+  · split
+    · trivial
+    · exact stringDone_accumulator _ _ _
+  · exact stringDone_accumulator _ _ _
+
+private theorem numberDone_accumulator (lim : Limits) (next : NumberNext) (value : Nat) :
+    AccumulatorSafe lim (numberDone lim next value) := by
+  cases next <;> try trivial
+  case length huffman next =>
+    simp only [numberDone]
+    split
+    · trivial
+    · split
+      · exact payloadDone_accumulator _ _ _ _
+      · trivial
+
+theorem numberStart_accumulator (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
+    (byte : UInt8) (widthBound : width ≤ 8) :
+    AccumulatorSafe lim (numberStart lim use width next byte) := by
+  simp only [numberStart]
+  split
+  · exact numberDone_accumulator _ _ _
+  · refine ⟨?_, Nat.zero_le _, rfl⟩
+    have power := Nat.pow_le_pow_right (by decide : 1 ≤ 2) widthBound
+    have floor := lim.value_floor use
+    change 2 ^ width ≤ 256 at power
+    have minimum : 255 ≤ 2 ^ 62 - 1 := by decide
+    omega
+
+private theorem stringStart_accumulator (lim : Limits) (width : Nat) (next : StringNext)
+    (byte : UInt8) (widthBound : width ≤ 8) :
+    AccumulatorSafe lim (stringStart lim width next byte) :=
+  numberStart_accumulator _ _ _ _ _ (by omega)
+
+theorem stepByte_accumulator (lim : Limits) (state : State) (byte : UInt8)
+    (safe : AccumulatorSafe lim state) : AccumulatorSafe lim (stepByte lim state byte) := by
+  cases state with
+  | done value => trivial
+  | failed error => trivial
+  | integer use value shift count next =>
+      simp only [stepByte]
+      split
+      · trivial
+      · rename_i bounded
+        split
+        · simp only [AccumulatorSafe]
+          have shiftBound := safe.2.2
+          exact ⟨by omega, by omega, by omega⟩
+        · exact numberDone_accumulator _ _ _
+  | stringHead next => exact stringStart_accumulator _ _ _ _ (by decide)
+  | deltaHead required => exact numberStart_accumulator _ _ _ _ _ (by decide)
+  | stringData huffman remaining reversed next =>
+      simp only [stepByte]
+      split
+      · exact payloadDone_accumulator _ _ _ _
+      · trivial
+  | head mode =>
+      cases mode <;> simp only [stepByte]
+      all_goals repeat' first
+        | exact numberStart_accumulator _ _ _ _ _ (by decide)
+        | exact stringStart_accumulator _ _ _ _ (by decide)
+        | split
+
+theorem feed_accumulator (lim : Limits) (state : State) (bytes : Bytes)
+    (safe : AccumulatorSafe lim state) : AccumulatorSafe lim (feed lim state bytes).1 := by
+  induction bytes generalizing state with
+  | nil => exact safe
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · exact safe
+      · exact ih _ (stepByte_accumulator _ _ _ safe)
+
+/-- A conservative scalar bound derived only from trusted decoder limits.
+It is not a new rejection threshold. Individual reads retain their original,
+use-specific limits and the required 62-bit floor. -/
+def scalarLimit (lim : Limits) : Nat :=
+  256 + lim.maxValue .capacity + lim.maxValue .nameIndex + lim.maxValue .duplicateIndex +
+    lim.maxValue .stringLength + lim.maxValue .streamId + lim.maxValue .increment +
+    lim.maxValue .requiredInsertCount + lim.maxValue .deltaBase + lim.maxValue .fieldIndex
+
+private theorem scalar_floor (lim : Limits) : 256 ≤ scalarLimit lim := by unfold scalarLimit; omega
+private theorem scalar_use (lim : Limits) (use : IntUse) : lim.maxValue use ≤ scalarLimit lim := by
+  cases use <;> unfold scalarLimit <;> omega
+
+def insRefNumber (limit : Nat) : InsRef → Prop
+  | .static n | .dynamic n => n ≤ limit
+
+def fieldRefNumber (limit : Nat) : FieldRef → Prop
+  | .static n | .relative n | .postBase n => n ≤ limit
+
+def StringNext.Numbers (limit : Nat) : StringNext → Prop
+  | .encoderReference ref => insRefNumber limit ref
+  | .representationReference _ ref => fieldRefNumber limit ref
+  | _ => True
+
+def NumberNext.Numbers (limit : Nat) : NumberNext → Prop
+  | .delta ric _ => ric ≤ limit
+  | .length _ next => next.Numbers limit
+  | _ => True
+
+def Output.Numbers (limit : Nat) : Output → Prop
+  | .encoder (.setCapacity n) | .encoder (.duplicate n) => n ≤ limit
+  | .encoder (.insertNameRef ref _) => insRefNumber limit ref
+  | .decoder (.sectionAck n) | .decoder (.streamCancel n) | .decoder (.insertCountIncrement n) => n ≤ limit
+  | .prefix header => header.encodedRequired ≤ limit ∧ header.delta ≤ limit
+  | .representation (.indexed ref) | .representation (.literalRef _ ref _) => fieldRefNumber limit ref
+  | _ => True
+
+/-- All stored decoded indices, prefix values and continuation operands.
+String extents are covered by `MemorySafe`; shifts/counts by `AccumulatorSafe`. -/
+def Numbers (lim : Limits) : State → Prop
+  | .integer _ value _ _ next => value ≤ scalarLimit lim ∧ next.Numbers (scalarLimit lim)
+  | .stringHead next | .stringData _ _ _ next => next.Numbers (scalarLimit lim)
+  | .deltaHead required => required ≤ scalarLimit lim
+  | .done out => out.Numbers (scalarLimit lim)
+  | _ => True
+
+private theorem stringDone_numbers (lim : Limits) (next : StringNext) (value : Bytes)
+    (safe : next.Numbers (scalarLimit lim)) : Numbers lim (stringDone next value) := by
+  cases next <;> exact safe
+
+private theorem payloadDone_numbers (lim : Limits) (huffman : Bool) (next : StringNext) (value : Bytes)
+    (safe : next.Numbers (scalarLimit lim)) : Numbers lim (payloadDone huffman next value) := by
+  unfold payloadDone
+  split
+  · split
+    · trivial
+    · exact stringDone_numbers _ _ _ safe
+  · exact stringDone_numbers _ _ _ safe
+
+private theorem numberDone_numbers (lim : Limits) (next : NumberNext) (value : Nat)
+    (safe : next.Numbers (scalarLimit lim)) (bounded : value ≤ scalarLimit lim) :
+    Numbers lim (numberDone lim next value) := by
+  cases next <;> try exact bounded
+  case encoderReference isStatic => cases isStatic <;> exact bounded
+  case delta required sign => exact ⟨safe, bounded⟩
+  case indexed kind => cases kind <;> exact bounded
+  case literalReference never kind => cases kind <;> exact bounded
+  case length huffman next =>
+    simp only [numberDone]
+    split
+    · trivial
+    · split
+      · exact payloadDone_numbers _ _ _ _ safe
+      · exact safe
+
+private theorem numberStart_numbers (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
+    (byte : UInt8) (widthBound : width ≤ 8) (safe : next.Numbers (scalarLimit lim)) :
+    Numbers lim (numberStart lim use width next byte) := by
+  have power := Nat.pow_le_pow_right (by decide : 1 ≤ 2) widthBound
+  change 2 ^ width ≤ 256 at power
+  have floor := scalar_floor lim
+  simp only [numberStart]
+  split
+  · apply numberDone_numbers _ _ _ safe
+    omega
+  · exact ⟨by omega, safe⟩
+
+private theorem stringStart_numbers (lim : Limits) (width : Nat) (next : StringNext)
+    (byte : UInt8) (widthBound : width ≤ 8) (safe : next.Numbers (scalarLimit lim)) :
+    Numbers lim (stringStart lim width next byte) :=
+  numberStart_numbers _ _ _ _ _ (by omega) safe
+
+theorem stepByte_numbers (lim : Limits) (state : State) (byte : UInt8)
+    (safe : Numbers lim state) : Numbers lim (stepByte lim state byte) := by
+  cases state with
+  | done value => exact safe
+  | failed error => trivial
+  | integer use value shift count next =>
+      have maximum := scalar_use lim use
+      simp only [stepByte]
+      split
+      · trivial
+      · split
+        · exact ⟨by omega, safe.2⟩
+        · apply numberDone_numbers _ _ _ safe.2
+          omega
+  | stringHead next => exact stringStart_numbers _ _ _ _ (by decide) safe
+  | deltaHead required => exact numberStart_numbers _ _ _ _ _ (by decide) safe
+  | stringData huffman remaining reversed next =>
+      simp only [stepByte]
+      split
+      · exact payloadDone_numbers _ _ _ _ safe
+      · exact safe
+  | head mode =>
+      cases mode <;> simp only [stepByte]
+      all_goals repeat' first
+        | exact numberStart_numbers _ _ _ _ _ (by decide) trivial
+        | exact stringStart_numbers _ _ _ _ (by decide) trivial
+        | split
+
+theorem feed_numbers (lim : Limits) (state : State) (bytes : Bytes)
+    (safe : Numbers lim state) : Numbers lim (feed lim state bytes).1 := by
+  induction bytes generalizing state with
+  | nil => exact safe
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · exact safe
+      · exact ih _ (stepByte_numbers _ _ _ safe)
+
+def Bounded (lim : Limits) (state : State) : Prop :=
+  MemorySafe lim state ∧ AccumulatorSafe lim state ∧ Numbers lim state
+
+theorem feed_bounded (lim : Limits) (state : State) (bytes : Bytes)
+    (safe : Bounded lim state) : Bounded lim (feed lim state bytes).1 :=
+  ⟨feed_memory _ _ _ safe.1, feed_accumulator _ _ _ safe.2.1, feed_numbers _ _ _ safe.2.2⟩
+
+/-- Feed does not consume past a completed value or error. -/
+theorem terminal_retains (lim : Limits) (state : State) (bytes : Bytes)
+    (stopped : terminal state = true) : feed lim state bytes = (state, bytes) := by
+  cases bytes <;> simp [feed, stopped]
+
+/-- The suffix returned to the caller is an actual suffix of its input.
+Together with `feed_meaning`, this records both byte ownership and meaning. -/
+theorem feed_suffix (lim : Limits) (state : State) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feed lim state input).2 := by
+  induction input generalizing state with
+  | nil => exact ⟨[], rfl⟩
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · exact ⟨[], rfl⟩
+      · obtain ⟨consumed, equality⟩ := ih (stepByte lim state byte)
+        exact ⟨byte :: consumed, congrArg (List.cons byte) equality⟩
+
+theorem feed_trace (lim : Limits) (state : State) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feed lim state input).2 ∧
+      ∀ future, resume lim state (consumed ++ future) = resume lim (feed lim state input).1 future := by
+  induction input generalizing state with
+  | nil => exact ⟨[], rfl, fun _ => rfl⟩
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · exact ⟨[], rfl, fun _ => rfl⟩
+      · rename_i active
+        obtain ⟨consumed, equality, meaning⟩ := ih (stepByte lim state byte)
+        refine ⟨byte :: consumed, congrArg (List.cons byte) equality, ?_⟩
+        intro future
+        rw [List.cons_append, stepByte_meaning lim state byte _ (Bool.eq_false_iff.mpr active)]
+        exact meaning future
+
+/-- A section has an external octet boundary supplied by HEADERS or
+PUSH_PROMISE. Crossing that boundary cannot be repaired by bytes from the next
+frame. Only one prefix or representation result is retained at a time. -/
+structure Section where
+  remaining : Nat
+  prefixSeen : Bool := false
+  parser : State := .head .prefix
+  deriving DecidableEq, Repr
+
+namespace Section
+
+def start (length : Nat) : Section := ⟨length, false, .head .prefix⟩
+
+inductive Status where
+  | need | complete
+  | value (output : Output)
+  | failed (error : Fail)
+  deriving DecidableEq, Repr
+
+def status (s : Section) : Status :=
+  match s.parser with
+  | .done value => .value value
+  | .failed error => .failed error
+  | .head .representation =>
+      if s.remaining = 0 && s.prefixSeen then .complete
+      else if s.remaining = 0 then .failed .truncated else .need
+  | _ => if s.remaining = 0 then .failed .truncated else .need
+
+def feed (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
+  let allowed := input.take s.remaining
+  let result := Streaming.feed lim s.parser allowed
+  ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
+    result.2 ++ input.drop s.remaining)
+
+/-- Taking a value transfers its ownership to the caller and makes room for
+one representation. In particular, an arbitrarily long section never creates
+an unbounded list inside the codec. -/
+def take (s : Section) : Option Output × Section :=
+  match s.parser with
+  | .done (.prefix header) =>
+      (some (.prefix header), { s with prefixSeen := true, parser := .head .representation })
+  | .done (.representation rep) =>
+      (some (.representation rep), { s with parser := .head .representation })
+  | _ => (none, s)
+
+/-- A terminal input notification must wait behind an already completed
+result. It does not turn output backpressure into a truncation error. `status`
+still returns that value until it is taken, before exposing completion. -/
+def endInput (s : Section) : Except Fail Unit :=
+  match s.status with
+  | .failed error => .error error
+  | current =>
+      if s.remaining ≠ 0 then .error .truncated
+      else match current with
+      | .complete | .value (.prefix _) | .value (.representation _) => .ok ()
+      | _ => .error .truncated
+
+theorem feed_remaining (lim : Limits) (s : Section) (input : Bytes) :
+    (feed lim s input).1.remaining ≤ s.remaining := Nat.sub_le _ _
+
+theorem feed_source (lim : Limits) (s : Section) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feed lim s input).2 ∧
+      (feed lim s input).1.remaining + consumed.length = s.remaining := by
+  obtain ⟨consumed, equality⟩ := feed_suffix lim s.parser (input.take s.remaining)
+  refine ⟨consumed, ?_, ?_⟩
+  · change input = consumed ++ ((Streaming.feed lim s.parser (input.take s.remaining)).2 ++
+      input.drop s.remaining)
+    rw [← List.append_assoc, ← equality, List.take_append_drop]
+  · have lengths := congrArg List.length equality
+    simp only [List.length_append] at lengths
+    have room : (input.take s.remaining).length ≤ s.remaining := by
+      simp only [List.length_take]
+      exact Nat.min_le_left _ _
+    change s.remaining - ((input.take s.remaining).length -
+      (Streaming.feed lim s.parser (input.take s.remaining)).2.length) + consumed.length = s.remaining
+    omega
+
+theorem feed_trace (lim : Limits) (s : Section) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feed lim s input).2 ∧
+      ∀ future, resume lim s.parser (consumed ++ future) =
+        resume lim (feed lim s input).1.parser future := by
+  obtain ⟨consumed, equality, meaning⟩ := Streaming.feed_trace lim s.parser (input.take s.remaining)
+  refine ⟨consumed, ?_, meaning⟩
+  change input = consumed ++ ((Streaming.feed lim s.parser (input.take s.remaining)).2 ++
+      input.drop s.remaining)
+  rw [← List.append_assoc, ← equality, List.take_append_drop]
+
+theorem feed_memory (lim : Limits) (s : Section) (input : Bytes)
+    (safe : MemorySafe lim s.parser) : MemorySafe lim (feed lim s input).1.parser :=
+  Streaming.feed_memory _ _ _ safe
+
+theorem take_memory (lim : Limits) (s : Section) (safe : MemorySafe lim s.parser) :
+    MemorySafe lim s.take.2.parser := by
+  unfold take
+  split <;> first | trivial | exact safe
+
+def Safe (lim : Limits) (extent : Nat) (s : Section) : Prop :=
+  s.remaining ≤ extent ∧ Streaming.Bounded lim s.parser
+
+theorem start_safe (lim : Limits) (extent : Nat) : Safe lim extent (start extent) :=
+  ⟨Nat.le_refl _, trivial, trivial, trivial⟩
+
+theorem feed_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (input : Bytes) :
+    Safe lim extent (feed lim s input).1 :=
+  ⟨Nat.le_trans (feed_remaining _ _ _) safe.1, Streaming.feed_bounded _ _ _ safe.2⟩
+
+theorem take_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) :
+    Safe lim extent s.take.2 := by
+  unfold take
+  split
+  · exact ⟨safe.1, trivial, trivial, trivial⟩
+  · exact ⟨safe.1, trivial, trivial, trivial⟩
+  · exact safe
+
+inductive Action where
+  | feed (input : Bytes)
+  | take | endInput
+  deriving DecidableEq, Repr
+
+inductive Observation where
+  | suffix (bytes : Bytes)
+  | output (value : Option Output)
+  | endInput (result : Except Fail Unit)
+  deriving DecidableEq, Repr
+
+def call (lim : Limits) (s : Section) : Action → Observation × Section
+  | .feed input => let result := Section.feed lim s input; (.suffix result.2, result.1)
+  | .take => let result := s.take; (.output result.1, result.2)
+  | .endInput => (.endInput s.endInput, s)
+
+theorem call_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (action : Action) :
+    Safe lim extent (call lim s action).2 := by
+  cases action with
+  | feed input => exact feed_safe safe input
+  | take => exact take_safe safe
+  | endInput => exact safe
+
+def run (lim : Limits) (s : Section) : List Action → Section
+  | [] => s
+  | action :: rest => run lim (call lim s action).2 rest
+
+theorem run_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (actions : List Action) :
+    Safe lim extent (run lim s actions) := by
+  induction actions generalizing s with
+  | nil => exact safe
+  | cons action rest ih => exact ih (call_safe safe action)
+
+theorem every_schedule (lim : Limits) (extent : Nat) (actions : List Action) :
+    Safe lim extent (run lim (start extent) actions) := run_safe (start_safe _ _) _
+
+/-- A completed result exerts backpressure even if bytes for another element
+are already in the source. No bytes or declared section extent are lost. -/
+theorem completed_retains (lim : Limits) (s : Section) (input : Bytes) (out : Output)
+    (completed : s.parser = .done out) : feed lim s input = (s, input) := by
+  simp only [feed, completed, terminal_retains lim (.done out) _ rfl, Nat.sub_self,
+    Nat.sub_zero, List.take_append_drop]
+  cases s
+  simp_all
+
+def sample : Bytes := [0x00, 0x00, 0x31, 0x61, 0x01, 0x62]
+def prefixReady := (feed floorLimits (start sample.length) [0x00, 0x00, 0x31]).1
+def valueReady := (feed floorLimits prefixReady.take.2 [0x31, 0x61, 0x01, 0x62, 0xff]).1
+
+example : prefixReady.status = .value (.prefix ⟨0, false, 0⟩) ∧ prefixReady.remaining = 4 := by decide
+example : (feed floorLimits (start sample.length) [0x00, 0x00, 0x31]).2 = [0x31] := by decide
+example : valueReady.status = .value (.representation (.literal true [0x61] [0x62])) := by decide
+example : (feed floorLimits prefixReady.take.2 [0x31, 0x61, 0x01, 0x62, 0xff]).2 = [0xff] := by decide
+example : valueReady.take.2.endInput = .ok () := by decide
+example : valueReady.endInput = .ok () ∧ valueReady.status ≠ .complete := by decide
+example : (feed floorLimits (start 1) [0, 0]).1.status = .failed .truncated ∧
+    (feed floorLimits (start 1) [0, 0]).2 = [0] := by decide
+example : ¬ (start 0).status = .complete := by decide
+example : prefixReady.endInput = .error .truncated := by decide
+example : ({ remaining := 7, prefixSeen := true, parser := .failed .overLimit } : Section).endInput =
+    .error .overLimit := by decide
+
+end Section
+
+theorem feed_length (lim : Limits) (state : State) (bytes : Bytes) :
+    (feed lim state bytes).2.length ≤ bytes.length := by
+  induction bytes generalizing state with
+  | nil => exact Nat.le_refl _
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · exact Nat.le_refl _
+      · exact Nat.le_trans (ih _) (by simp)
+
+/-- A successful representation consumes at least its first octet. This
+justifies the reference section loop's byte-count fuel without a new limit. -/
+theorem representation_consumes {lim : Limits} {bytes rest : Bytes} {rep : Rep}
+    (parsed : parseRep lim bytes = .ok (rep, rest)) : rest.length < bytes.length := by
+  cases bytes with
+  | nil => cases parsed
+  | cons byte bytes =>
+      have agrees := read_representation lim (byte :: bytes)
+      simp only [parsed, mapResult, read, feed, terminal, Bool.false_eq_true, ite_false] at agrees
+      cases hf : feed lim (stepByte lim (.head .representation) byte) bytes with
+      | mk state suffix =>
+          rw [hf] at agrees
+          unfold observe at agrees
+          split at agrees
+          · cases agrees
+            have bound := feed_length lim (stepByte lim (.head .representation) byte) bytes
+            rw [hf] at bound
+            change suffix.length ≤ bytes.length at bound
+            simp only [List.length_cons]
+            omega
+          · cases agrees
+
+/-- Ghost reference for a section's successive representation results.
+The runtime uses `Section` and transfers each result immediately. -/
+inductive Representations (lim : Limits) : Bytes → List Rep → Prop where
+  | nil : Representations lim [] []
+  | cons : parseRep lim bytes = .ok (rep, rest) → Representations lim rest reps →
+      Representations lim bytes (rep :: reps)
+
+theorem representations_read {lim : Limits} {bytes : Bytes} {reps : List Rep}
+    (parts : Representations lim bytes reps) (fuel : Nat) (enough : bytes.length ≤ fuel) :
+    Interface.readRepsAux lim fuel bytes = .ok reps := by
+  induction parts generalizing fuel with
+  | nil => cases fuel <;> rfl
+  | @cons bytes rep rest reps parsed parts ih =>
+      have smaller := representation_consumes parsed
+      cases fuel with
+      | zero => omega
+      | succ fuel =>
+          cases bytes with
+          | nil => cases parsed
+          | cons byte bytes =>
+              simp only [Interface.readRepsAux, parsed]
+              rw [ih fuel (by simp only [List.length_cons] at enough smaller; omega)]
+
+/-- Once the HTTP frame boundary is known, one prefix followed by exactly
+these representation results is the original complete `readSection` meaning.
+The only history here is the proof witness, not a runtime field. -/
+theorem section_read {lim : Limits} {bytes rest : Bytes} {headerValue : Interface.Prefix} {reps : List Rep}
+    (header : Interface.readPrefix lim bytes = .ok (headerValue, rest))
+    (parts : Representations lim rest reps) : Interface.readSection lim bytes = .ok (headerValue, reps) := by
+  simp only [Interface.readSection, header, Interface.readReps]
+  rw [representations_read parts rest.length (Nat.le_refl _)]
+
+/-- Whole-input observation of successive incremental representation reads.
+The list is ghost output history. It is never a field of `Section`. -/
+def readRepresentations (lim : Limits) : Nat → Bytes → Except Fail (List Rep)
+  | _, [] => .ok []
+  | 0, _ :: _ => .error .truncated
+  | fuel + 1, byte :: rest =>
+      match read lim .representation (byte :: rest) with
+      | .error error => .error error
+      | .ok (.representation value, suffix) =>
+          match readRepresentations lim fuel suffix with
+          | .error error => .error error
+          | .ok values => .ok (value :: values)
+      | .ok _ => .error .truncated
+
+theorem readRepresentations_eq (lim : Limits) (fuel : Nat) (bytes : Bytes) :
+    readRepresentations lim fuel bytes = Interface.readRepsAux lim fuel bytes := by
+  induction fuel generalizing bytes with
+  | zero => cases bytes <;> rfl
+  | succ fuel ih =>
+      cases bytes with
+      | nil => rfl
+      | cons byte rest =>
+          simp only [readRepresentations, read_representation, Interface.readRepsAux]
+          cases parseRep lim (byte :: rest) with
+          | error error => rfl
+          | ok result =>
+              rcases result with ⟨value, suffix⟩
+              simp only [mapResult, ih]
+
+def readSection (lim : Limits) (bytes : Bytes) : Except Fail (Interface.Prefix × List Rep) :=
+  match read lim .prefix bytes with
+  | .error error => .error error
+  | .ok (.prefix header, rest) =>
+      match readRepresentations lim rest.length rest with
+      | .error error => .error error
+      | .ok values => .ok (header, values)
+  | .ok _ => .error .truncated
+
+/-- The incremental components give exactly the old whole-section parser
+for all input, including malformed prefixes and partial final representations. -/
+theorem readSection_eq (lim : Limits) (bytes : Bytes) :
+    readSection lim bytes = Interface.readSection lim bytes := by
+  simp only [readSection, read_prefix, Interface.readSection]
+  cases Interface.readPrefix lim bytes with
+  | error error => rfl
+  | ok result =>
+      rcases result with ⟨header, rest⟩
+      simp only [mapResult, readRepresentations_eq, Interface.readReps]
+
+example : readSection floorLimits Section.sample =
+    .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := by decide
+example : readSection floorLimits [0, 0, 0xff] = .error .truncated := by decide
+
+namespace Section
+
+/-- Limits are fixed at construction, so calls cannot reinterpret a partial
+element under a different integer or string limit. The engine supplies the
+actual frame payload extent after removing any PUSH_PROMISE push ID. -/
+structure Reader (σ : Type) where
+  start : Limits → Nat → σ
+  feed : σ → Bytes → σ × Bytes
+  take : σ → Option Output × σ
+  status : σ → Status
+  endInput : σ → Except Fail Unit
+  limits : σ → Limits
+  view : σ → Section
+
+structure Obligations {σ : Type} (reader : Reader σ) : Prop where
+  start : ∀ lim length, reader.view (reader.start lim length) = Section.start length ∧
+    reader.limits (reader.start lim length) = lim
+  feed : ∀ state input,
+    let actual := reader.feed state input
+    let expected := Section.feed (reader.limits state) (reader.view state) input
+    reader.view actual.1 = expected.1 ∧ actual.2 = expected.2 ∧
+      reader.limits actual.1 = reader.limits state
+  take : ∀ state,
+    let actual := reader.take state
+    let expected := Section.take (reader.view state)
+    actual.1 = expected.1 ∧ reader.view actual.2 = expected.2 ∧
+      reader.limits actual.2 = reader.limits state
+  status : ∀ state, reader.status state = (reader.view state).status
+  endInput : ∀ state, reader.endInput state = (reader.view state).endInput
+
+def reference : Reader (Limits × Section) where
+  start := fun lim length => (lim, Section.start length)
+  feed := fun state input =>
+    let result := Section.feed state.1 state.2 input
+    ((state.1, result.1), result.2)
+  take := fun state =>
+    let result := state.2.take
+    (result.1, (state.1, result.2))
+  status := fun state => state.2.status
+  endInput := fun state => state.2.endInput
+  limits := Prod.fst
+  view := Prod.snd
+
+theorem reference_meets : Obligations reference :=
+  ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    fun _ => ⟨rfl, rfl, rfl⟩, fun _ => rfl, fun _ => rfl⟩
+
+/-- Ghost execution between two result transfers. Calls may contain any
+chunk, including repeated calls while the result slot is occupied. The sole
+input premise is the caller-visible returned suffix, not parsing correctness. -/
+inductive ElementRun (lim : Limits) : Section → Bytes → Section → Prop where
+  | nil (s : Section) : ElementRun lim s [] s
+  | feed {start current next : Section} {accepted input consumed suffix : Bytes} :
+      ElementRun lim start accepted current →
+      Section.feed lim current input = (next, suffix) → input = consumed ++ suffix →
+      ElementRun lim start (accepted ++ consumed) next
+
+theorem ElementRun.meaning {lim : Limits} {start final : Section} {accepted : Bytes}
+    (run : ElementRun lim start accepted final) (future : Bytes) :
+    resume lim start.parser (accepted ++ future) = resume lim final.parser future := by
+  induction run generalizing future with
+  | nil => rfl
+  | @feed current next accepted input consumed suffix run fed split ih =>
+      obtain ⟨used, source, meaning⟩ := Section.feed_trace lim current input
+      rw [fed] at source meaning
+      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
+      subst used
+      rw [List.append_assoc, ih]
+      exact meaning future
+
+theorem ElementRun.extent {lim : Limits} {start final : Section} {accepted : Bytes}
+    (run : ElementRun lim start accepted final) :
+    final.remaining + accepted.length = start.remaining := by
+  induction run with
+  | nil => simp
+  | @feed current next accepted input consumed suffix run fed split ih =>
+      obtain ⟨used, source, count⟩ := Section.feed_source lim current input
+      rw [fed] at source count
+      simp only at count
+      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
+      subst used
+      simp only [List.length_append]
+      omega
+
+private theorem take_prefix {s next : Section} {header : Interface.Prefix}
+    (taken : s.take = (some (.prefix header), next)) :
+    s.parser = .done (.prefix header) ∧ next.parser = .head .representation ∧
+      next.remaining = s.remaining := by
+  unfold take at taken
+  split at taken <;> simp_all
+  cases taken.2
+  exact ⟨rfl, rfl⟩
+
+private theorem take_representation {s next : Section} {rep : Rep}
+    (taken : s.take = (some (.representation rep), next)) :
+    s.parser = .done (.representation rep) ∧ next.parser = .head .representation ∧
+      next.remaining = s.remaining := by
+  unfold take at taken
+  split at taken <;> simp_all
+  cases taken.2
+  exact ⟨rfl, rfl⟩
+
+/-- Ghost output history after the section prefix. Every transfer is an
+actual `take`, and every consumed segment is an actual `feed` execution. -/
+inductive RepresentationsRun (lim : Limits) : Section → List Rep → Bytes → Section → Prop where
+  | nil (s : Section) : RepresentationsRun lim s [] [] s
+  | cons {start ready next final : Section} {value : Rep} {values : List Rep} {piece rest : Bytes} :
+      start.parser = .head .representation →
+      ElementRun lim start piece ready →
+      ready.take = (some (.representation value), next) →
+      RepresentationsRun lim next values rest final →
+      RepresentationsRun lim start (value :: values) (piece ++ rest) final
+
+theorem RepresentationsRun.meaning {lim : Limits} {start final : Section} {values : List Rep} {bytes : Bytes}
+    (run : RepresentationsRun lim start values bytes final) : Representations lim bytes values := by
+  induction run with
+  | nil => exact .nil
+  | @cons start ready next final value values piece rest head segment taken tail ih =>
+      have meaning := segment.meaning rest
+      rw [head, (take_representation taken).1] at meaning
+      simp only [resume] at meaning
+      apply Representations.cons (rest := rest) _ ih
+      cases parsed : parseRep lim (piece ++ rest) with
+      | error error => simp [parsed, mapResult] at meaning
+      | ok pair =>
+          rcases pair with ⟨rep, suffix⟩
+          simp only [parsed, mapResult, Except.ok.injEq, Prod.mk.injEq, Output.representation.injEq] at meaning
+          rcases meaning with ⟨rfl, rfl⟩
+          rfl
+
+theorem RepresentationsRun.extent {lim : Limits} {start final : Section} {values : List Rep} {bytes : Bytes}
+    (run : RepresentationsRun lim start values bytes final) :
+    final.remaining + bytes.length = start.remaining := by
+  induction run with
+  | nil => simp
+  | cons head segment taken tail ih =>
+      have segmentExtent := segment.extent
+      have same := (take_representation taken).2.2
+      simp only [List.length_append]
+      omega
+
+structure CompletedRun (lim : Limits) (length : Nat) (header : Interface.Prefix)
+    (values : List Rep) (bytes : Bytes) where
+  ready : Section
+  next : Section
+  final : Section
+  prefixBytes : Bytes
+  representationBytes : Bytes
+  headerRun : ElementRun lim (Section.start length) prefixBytes ready
+  headerTake : ready.take = (some (.prefix header), next)
+  representations : RepresentationsRun lim next values representationBytes final
+  complete : final.status = .complete
+  bytes_eq : bytes = prefixBytes ++ representationBytes
+
+/-- Every completed section schedule, at arbitrary chunk boundaries and
+with arbitrary calls blocked by its result slot, has the original meaning.
+The accepted input history and output list are ghosts of this theorem. -/
+theorem CompletedRun.meaning {lim : Limits} {length : Nat} {header : Interface.Prefix}
+    {values : List Rep} {bytes : Bytes} (run : CompletedRun lim length header values bytes) :
+    Interface.readSection lim bytes = .ok (header, values) := by
+  have prefixMeaning := run.headerRun.meaning run.representationBytes
+  rw [(take_prefix run.headerTake).1] at prefixMeaning
+  simp only [Section.start, resume] at prefixMeaning
+  rw [run.bytes_eq]
+  apply section_read (rest := run.representationBytes) _ run.representations.meaning
+  cases parsed : Interface.readPrefix lim (run.prefixBytes ++ run.representationBytes) with
+  | error error => simp [parsed, mapResult] at prefixMeaning
+  | ok pair =>
+      rcases pair with ⟨value, suffix⟩
+      simp only [parsed, mapResult, Except.ok.injEq, Prod.mk.injEq, Output.prefix.injEq] at prefixMeaning
+      rcases prefixMeaning with ⟨rfl, rfl⟩
+      rfl
+
+theorem CompletedRun.extent {lim : Limits} {length : Nat} {header : Interface.Prefix}
+    {values : List Rep} {bytes : Bytes} (run : CompletedRun lim length header values bytes) :
+    bytes.length = length := by
+  have headerExtent := run.headerRun.extent
+  have representationExtent := run.representations.extent
+  have transfer := (take_prefix run.headerTake).2.2
+  have ended : run.final.remaining = 0 := by
+    have complete := run.complete
+    unfold status at complete
+    split at complete <;> try cases complete
+    all_goals split at complete <;> simp_all
+    all_goals split at complete <;> cases complete
+  rw [run.bytes_eq, List.length_append]
+  simp only [Section.start] at headerExtent
+  omega
+
+set_option maxRecDepth 4096 in
+/-- A concrete completed schedule splits both the prefix and a literal,
+repeats a feed while the prefix result is occupied, and retains the octet
+after the section. Its transcript is proof data only. -/
+def completedSample : CompletedRun floorLimits 6 ⟨0, false, 0⟩
+    [.literal true [0x61] [0x62]] sample where
+  ready := prefixReady
+  next := prefixReady.take.2
+  final := valueReady.take.2
+  prefixBytes := [0, 0]
+  representationBytes := [0x31, 0x61, 0x01, 0x62]
+  headerRun := by
+    have first := ElementRun.feed (lim := floorLimits) (input := [0]) (consumed := [0]) (suffix := [])
+      (ElementRun.nil (start 6)) rfl rfl
+    have second := ElementRun.feed (input := [0, 0x31]) (consumed := [0]) (suffix := [0x31]) first rfl rfl
+    have blocked := ElementRun.feed (input := [0x31]) (consumed := []) (suffix := [0x31]) second rfl rfl
+    exact blocked
+  headerTake := rfl
+  representations := by
+    apply RepresentationsRun.cons (ready := valueReady) (next := valueReady.take.2)
+      (piece := [0x31, 0x61, 0x01, 0x62]) (rest := []) rfl
+    · have first := ElementRun.feed (lim := floorLimits) (input := [0x31, 0x61])
+        (consumed := [0x31, 0x61]) (suffix := []) (ElementRun.nil prefixReady.take.2) rfl rfl
+      exact ElementRun.feed (input := [0x01, 0x62, 0xff]) (consumed := [0x01, 0x62])
+        (suffix := [0xff]) first rfl rfl
+    · rfl
+    · exact .nil _
+  complete := rfl
+  bytes_eq := rfl
+
+example : Interface.readSection floorLimits sample =
+    .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := completedSample.meaning
+
+example : ¬ Nonempty (CompletedRun floorLimits 7 ⟨0, false, 0⟩
+    [.literal true [0x61] [0x62]] sample) := by
+  rintro ⟨run⟩
+  have length := run.extent
+  change 6 = 7 at length
+  cases length
+
+end Section
+
 /-- The implementation keeps a parser state, not a growing transcript.
 Source ownership of the suffix is explicit. The HTTP driver only calls `feed`
 after reserving the result slot and the string storage described by its limits.
@@ -1703,11 +2487,6 @@ example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
 example : Encoding (.encoder (.setCapacity 220)) [0x3f, 0xbd, 0x01] :=
   ⟨floorLimits, by decide⟩
 
-/-- Feed does not consume past a completed value or error. -/
-theorem terminal_retains (lim : Limits) (state : State) (bytes : Bytes)
-    (stopped : terminal state = true) : feed lim state bytes = (state, bytes) := by
-  cases bytes <;> simp [feed, stopped]
-
 private def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
 
 /-- RFC 9204 Appendix B.2 starts with capacity 220, encoded as 3f bd 01.
@@ -1723,6 +2502,12 @@ example : feed floorLimits (.head .encoder) [0x41, 0x61, 0x01, 0x62, 0x20] =
 
 example : feed floorLimits (.head .decoder) [0xff, 0x01, 0x00] =
     (.done (.decoder (.sectionAck 128)), [0x00]) := by decide
+
+example : read floorLimits .decoder (DecoderInstr.sectionAck (2 ^ 62 - 1)).encode =
+    .ok (.decoder (.sectionAck (2 ^ 62 - 1)), []) := by decide +kernel
+
+example : read floorLimits .decoder (DecoderInstr.sectionAck (2 ^ 62)).encode =
+    .error .overLimit := by decide +kernel
 
 example : feed floorLimits (.head .prefix) [0x00, 0x80, 0xc1] =
     (.done (.prefix ⟨0, true, 0⟩), [0xc1]) := by decide
@@ -1758,6 +2543,17 @@ example : feed floorLimits (.head .decoder) ([0xff] ++ List.replicate 9 0x80 ++ 
 #print axioms referenceReader_meets
 #print axioms emitSchedule_exact
 #print axioms referenceWriter_meets
+#print axioms feed_accumulator
+#print axioms Section.feed_memory
+#print axioms Section.completed_retains
+#print axioms Section.feed_source
+#print axioms Section.reference_meets
+#print axioms readSection_eq
+#print axioms Section.CompletedRun.meaning
+#print axioms Section.CompletedRun.extent
+#print axioms feed_bounded
+#print axioms Section.every_schedule
+#print axioms Section.completedSample
 
 end Streaming
 

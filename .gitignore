@@ -1,5 +1,7 @@
 # Build output
 target/
+# The E2B client's packages (xtask/remote)
+node_modules/
 # Local data kept out of the workspace: demo downloads, old environments
 /.local/
 # Python environments, caches and eval logs
