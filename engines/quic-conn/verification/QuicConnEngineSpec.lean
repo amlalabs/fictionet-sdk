@@ -1,4 +1,5 @@
 import Std.Tactic
+import QuicProtoSpec.Version
 import TlsProtoSpec
 
 /-!
@@ -519,7 +520,7 @@ structure Local where
 
 /-- RFC 9368 sections 2.2 and 2.3; RFC 9369 section 4: compatibility is
 explicitly specified in both directions only for these two versions. -/
-def KnownVersion (v : Nat) : Prop := v = 1 ∨ v = 0x6b3343cf
+def KnownVersion (v : Nat) : Prop := (Version.ofWire? v).isSome = true
 
 /-- RFC 9368 sections 2.1 and 4: the actual client selection policy.
 An offer containing Original is ignored, including in the later downgrade
