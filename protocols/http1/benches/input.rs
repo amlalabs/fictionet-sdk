@@ -1,8 +1,9 @@
-//! HTTP request parsing with the same workloads used to measure input runs.
+//! HTTP request reading on the workloads used to measure input runs, and on
+//! hostile ones.
 
 use fictionet_codec::Fed;
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_proto_http1::http1;
+use fictionet_proto_http1::http1::{self, After, Config, Decoder, Event, Limits};
 use std::hint::black_box;
 use std::io::{self, Write};
 use std::time::Instant;
@@ -19,54 +20,76 @@ Upgrade-Insecure-Requests: 1\r\n\
 Cache-Control: max-age=0\r\n\
 \r\n";
 
-/// Reads one request from `input`; gives a count of what it saw and whether
-/// the message ended.
-fn one_request<I: Source<u8>>(input: &mut I) -> (usize, bool) {
-    let mut parser = http1::Message::<8192>::request();
+/// A server's decoder with room for a 64 KiB header section. It is made
+/// once and reads every request of a run, as an engine's does.
+type Server = Decoder<81920, 22000>;
+
+const CONFIG: Config = Config {
+    limits: Limits {
+        max_target: 8000,
+        max_header: 65536,
+        max_method: 32,
+        max_trailer: 8192,
+        max_field_line: 16384,
+    },
+    max_content: u64::MAX,
+};
+
+/// Reads requests back to back from `segments`, until one does not end or
+/// the segments run out; gives a count of what it saw (fields and content
+/// octets) and how many requests ended.
+fn requests<'a>(decoder: &mut Server, segments: impl Iterator<Item = &'a [u8]>) -> (usize, usize) {
     let mut seen = 0usize;
-    loop {
-        let progress = parser.step(Time(0), input).is_some();
-        let mut output = false;
-        while let Some(found) = parser.next() {
-            output = true;
-            match found {
-                Ok(Fed::More(http1::Event::Field { .. })) => seen = seen.wrapping_add(1),
-                Ok(Fed::More(http1::Event::Body(span))) => seen = seen.wrapping_add(span.len()),
-                Ok(Fed::Last(_)) => return (seen, true),
-                Err(_) => return (seen, false),
-                Ok(_) => {}
+    let mut ended = 0usize;
+    decoder.request();
+    for segment in segments {
+        let mut rest = segment;
+        loop {
+            let step = decoder.step(rest);
+            match step.event {
+                Some(Event::RequestHead) => seen = seen.wrapping_add(decoder.fields()),
+                Some(Event::Content(span)) => seen = seen.wrapping_add(span.len()),
+                Some(Event::EndBody) => {}
+                Some(_) => return (seen, ended),
+                None => {}
+            }
+            rest = &rest[step.consumed..];
+            match step.stop {
+                Some(After::Next) => {
+                    ended += 1;
+                    decoder.request();
+                    if rest.is_empty() {
+                        break;
+                    }
+                }
+                Some(_) => return (seen, ended),
+                None => {
+                    if step.event.is_none() {
+                        break;
+                    }
+                }
             }
         }
-        if !progress && !output {
-            return (seen, false);
-        }
     }
+    (seen, ended)
 }
 
-/// One request from an input that shows its runs.
+/// Requests from one segment.
 #[inline(never)]
-fn reader(bytes: &[u8]) -> usize {
-    one_request(&mut Piece::new(bytes)).0
+fn reader(decoder: &mut Server, bytes: &[u8]) -> usize {
+    requests(decoder, std::iter::once(bytes)).0
 }
 
-/// One request from an input that shows no run: one byte at a time.
+/// The same octets, one to a segment.
 #[inline(never)]
-fn reader_bytewise(bytes: &[u8]) -> usize {
-    one_request(&mut fictionet_core::FromIter(bytes.iter().copied())).0
+fn reader_octets(decoder: &mut Server, bytes: &[u8]) -> usize {
+    requests(decoder, bytes.chunks(1)).0
 }
 
-/// Requests back to back on one input, until one does not end.
+/// The same octets in segments of 1460, a TCP payload on Ethernet.
 #[inline(never)]
-fn reader_pipelined(bytes: &[u8]) -> usize {
-    let mut input = Piece::new(bytes);
-    let mut total = 0usize;
-    loop {
-        let (seen, ended) = one_request(&mut input);
-        total = total.wrapping_add(seen);
-        if !ended || input.ready().is_empty() {
-            return total;
-        }
-    }
+fn reader_packets(decoder: &mut Server, bytes: &[u8]) -> usize {
+    requests(decoder, bytes.chunks(1460)).0
 }
 
 /// httparse on one head, with room for `N` fields.
@@ -80,19 +103,19 @@ fn httparse_fields<const N: usize>(bytes: &[u8]) -> (usize, usize) {
 }
 
 #[inline(never)]
-fn httparse_head(bytes: &[u8]) -> usize {
+fn httparse_head(_: &mut Server, bytes: &[u8]) -> usize {
     httparse_fields::<32>(bytes).0
 }
 
 /// httparse with room for the many-fields head.
 #[inline(never)]
-fn httparse_many(bytes: &[u8]) -> usize {
+fn httparse_many(_: &mut Server, bytes: &[u8]) -> usize {
     httparse_fields::<1100>(bytes).0
 }
 
 /// httparse on heads back to back (they have no bodies).
 #[inline(never)]
-fn httparse_pipelined(bytes: &[u8]) -> usize {
+fn httparse_pipelined(_: &mut Server, bytes: &[u8]) -> usize {
     let mut at = 0usize;
     let mut total = 0usize;
     while at < bytes.len() {
@@ -108,25 +131,27 @@ fn httparse_pipelined(bytes: &[u8]) -> usize {
 
 fn measure<W: Write>(
     output: &mut W,
+    decoder: &mut Server,
     name: &str,
     bytes: &[u8],
     rounds: u32,
-    parse: fn(&[u8]) -> usize,
+    parse: Reader,
 ) -> io::Result<()> {
     for _ in 0..rounds / 10 {
-        black_box(parse(black_box(bytes)));
+        black_box(parse(decoder, black_box(bytes)));
     }
     let mut best = f64::MAX;
+    let mut count = 0usize;
     for _ in 0..5 {
         let start = Instant::now();
         for _ in 0..rounds {
-            black_box(parse(black_box(bytes)));
+            count = black_box(parse(decoder, black_box(bytes)));
         }
         best = best.min(start.elapsed().as_nanos() as f64 / f64::from(rounds));
     }
     writeln!(
         output,
-        "{name:12} {best:10.1} ns {:7.2} GB/s",
+        "{name:12} {best:10.1} ns {:7.2} GB/s  (saw {count})",
         bytes.len() as f64 / best
     )
 }
@@ -150,18 +175,18 @@ fn chunk_lines_from<I: Source<u8>>(input: &mut I) -> usize {
 
 /// Chunk lines from an input that shows its runs.
 #[inline(never)]
-fn chunk_lines(bytes: &[u8]) -> usize {
+fn chunk_lines(_: &mut Server, bytes: &[u8]) -> usize {
     chunk_lines_from(&mut Piece::new(bytes))
 }
 
 /// The same chunk lines from an input that shows no run: one byte at a time.
 #[inline(never)]
-fn chunk_lines_bytewise(bytes: &[u8]) -> usize {
+fn chunk_lines_bytewise(_: &mut Server, bytes: &[u8]) -> usize {
     chunk_lines_from(&mut fictionet_core::FromIter(bytes.iter().copied()))
 }
 
 /// A reader under test: it takes the bytes and gives a count that depends on them.
-type Reader = fn(&[u8]) -> usize;
+type Reader = fn(&mut Server, &[u8]) -> usize;
 
 /// One workload: its name, its bytes, how many rounds, and the readers.
 struct Workload<'a> {
@@ -195,7 +220,8 @@ fn main() -> io::Result<()> {
         zeros.extend_from_slice(b"1\r\n");
     }
     // Hostile inputs: a head of a thousand fields, a body of 4096 one-byte
-    // chunks, a hundred small requests back to back.
+    // chunks, a hundred small requests back to back, a head that fills the
+    // header limit with the shortest field lines, and one that passes it.
     let mut many = b"GET /many HTTP/1.1\r\nHost: www.example.com\r\n".to_vec();
     for i in 0..1000 {
         many.extend_from_slice(
@@ -218,17 +244,34 @@ fn main() -> io::Result<()> {
     )
     .flatten()
     .collect();
+    let mut full = b"GET /full HTTP/1.1\r\nHost: www.example.com\r\n".to_vec();
+    full.extend(std::iter::repeat_n(b"a:\r\n".iter().copied(), 16370).flatten());
+    full.extend_from_slice(b"\r\n");
+    let mut over = b"GET /over HTTP/1.1\r\nHost: www.example.com\r\n".to_vec();
+    over.extend(std::iter::repeat_n(b"a:\r\n".iter().copied(), 20000).flatten());
+    over.extend_from_slice(b"\r\n");
     let message: &[(&str, Reader)] = &[
-        ("SM reader", reader),
-        ("SM bytewise", reader_bytewise),
+        ("decoder", reader),
+        ("by octet", reader_octets),
         ("httparse", httparse_head),
     ];
-    let fields: &[(&str, Reader)] = &[("SM reader", reader), ("httparse", httparse_many)];
+    let fields: &[(&str, Reader)] = &[
+        ("decoder", reader),
+        ("by packet", reader_packets),
+        ("by octet", reader_octets),
+        ("httparse", httparse_many),
+    ];
     let back_to_back: &[(&str, Reader)] = &[
-        ("SM reader", reader_pipelined),
+        ("decoder", reader),
+        ("by packet", reader_packets),
         ("httparse", httparse_pipelined),
     ];
-    let body: &[(&str, Reader)] = &[("SM reader", reader)];
+    let body: &[(&str, Reader)] = &[
+        ("decoder", reader),
+        ("by packet", reader_packets),
+        ("by octet", reader_octets),
+    ];
+    let hostile: &[(&str, Reader)] = &[("decoder", reader), ("by packet", reader_packets)];
     let chunk: &[(&str, Reader)] = &[("runs", chunk_lines), ("bytewise", chunk_lines_bytewise)];
     let workloads = [
         Workload {
@@ -285,12 +328,25 @@ fn main() -> io::Result<()> {
             rounds: 20_000,
             readers: back_to_back,
         },
+        Workload {
+            name: "full head",
+            bytes: &full,
+            rounds: 1_000,
+            readers: hostile,
+        },
+        Workload {
+            name: "head over limit",
+            bytes: &over,
+            rounds: 1_000,
+            readers: hostile,
+        },
     ];
     // `input <workload> [<reader>]` runs only the named ones, for counting
     // instructions; cargo's own flags start with "--".
     let mut picks = std::env::args().skip(1).filter(|a| !a.starts_with("--"));
     let workload = picks.next();
     let only = picks.next();
+    let mut decoder = Box::new(Server::server(CONFIG).expect("limits that fit the decoder"));
     let mut output = io::stdout().lock();
     for w in workloads {
         if workload.as_deref().is_some_and(|p| p != w.name) {
@@ -301,7 +357,7 @@ fn main() -> io::Result<()> {
             if only.as_deref().is_some_and(|p| p != *name) {
                 continue;
             }
-            measure(&mut output, name, w.bytes, w.rounds, *read)?;
+            measure(&mut output, &mut decoder, name, w.bytes, w.rounds, *read)?;
         }
     }
     Ok(())

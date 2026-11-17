@@ -1,0 +1,551 @@
+//! The encoder of one side of a connection (`Http1Spec.Interface.Encoder`).
+//!
+//! A head is written into the caller's room a line at a time and then
+//! checked as a whole, by the functions the decoder reads a head with, so
+//! nothing is written that the decoder would not read back as the same
+//! message. A head that is refused leaves nothing to send. Content is not
+//! copied: the encoder writes only the octets that go before and after it.
+
+use super::class::{FieldByte, at, exact, is_ws, part, same, scan, tail};
+use super::field::{
+    CONNECTION, CONTENT_LENGTH, EXPECT, HOST, TRANSFER_ENCODING, connection, expect,
+};
+use super::head::{
+    Asked, BodyKind, Section, bodiless, field_section, first_of, framing, host_ok, lines_of,
+};
+use super::lines::{Row, set_row};
+use super::start::{Version, request_line, status_line};
+use fictionet_codec::ascii::{Token, leading_short};
+
+/// Why the encoder wrote nothing.
+#[derive(Clone, Copy, Debug)]
+pub enum Refused {
+    /// The room is too small, or the table of field lines is full.
+    Room,
+    /// What was asked for is not a message the encoder may send, or not
+    /// what the message so far allows next.
+    Invalid,
+}
+
+/// Where the encoder is in a message.
+#[derive(Clone, Copy, Debug)]
+enum Sending {
+    /// Between messages.
+    Idle,
+    /// In a head, after its start-line.
+    Head,
+    /// In a body of a known length: content octets left.
+    Length(u64),
+    /// In a chunked body, between chunks.
+    Chunked,
+    /// In a chunk, before the CRLF that ends it.
+    Chunk,
+    /// In the trailer section, after the last chunk.
+    Trailers,
+    /// In a body that runs to the close.
+    UntilClose,
+}
+
+/// The encoder of one side of a connection. `LINES` is the number of field
+/// lines a head or a trailer section can have.
+pub struct Encoder<const LINES: usize> {
+    state: Sending,
+    /// The head being written is a request's.
+    request: bool,
+    /// The request's method is CONNECT.
+    connect: bool,
+    version: Version,
+    status: u16,
+    /// Octets of the head or trailer section written so far.
+    filled: usize,
+    /// Field lines written so far.
+    count: usize,
+    rows: [Row; LINES],
+}
+
+/// Copies `bytes` into `out` at `to`; gives where they end, or nothing when
+/// they do not fit.
+fn write(out: &mut [u8], to: usize, bytes: &[u8]) -> Option<usize> {
+    let end = match to.checked_add(bytes.len()) {
+        Some(end) => end,
+        None => return None,
+    };
+    match out.get_mut(to..end) {
+        Some(space) => {
+            space.copy_from_slice(bytes);
+            Some(end)
+        }
+        None => None,
+    }
+}
+
+/// `HTTP-version` as its eight octets (`Version.render`).
+fn version_octets(version: Version) -> [u8; 8] {
+    [
+        b'H',
+        b'T',
+        b'T',
+        b'P',
+        b'/',
+        b'0'.wrapping_add(version.major),
+        b'.',
+        b'0'.wrapping_add(version.minor),
+    ]
+}
+
+/// Whether `version` is one this encoder sends: HTTP/1.1 or HTTP/1.0 (RFC
+/// 9110 6.2).
+fn sendable(version: Version) -> bool {
+    (version.major == 1) & (version.minor <= 1)
+}
+
+/// The upper-case hex digit of `value`, which is below 16.
+fn hex_digit(value: u8) -> u8 {
+    if value < 10 {
+        return b'0'.wrapping_add(value);
+    }
+    b'A'.wrapping_add(value.wrapping_sub(10))
+}
+
+/// `chunk-size CRLF` for `size` into `out`: `1*HEXDIG` with no leading zero
+/// (RFC 9112 7.1; `ChunkSizeLine`). Gives its length.
+fn chunk_size_line(out: &mut [u8], size: u64) -> Option<usize> {
+    let mut digits = [b'0'; 18];
+    let mut start = 16usize;
+    let mut left = size;
+    let mut going = true;
+    while going {
+        start = start.wrapping_sub(1);
+        super::class::put(&mut digits, start, hex_digit((left & 15) as u8));
+        left >>= 4;
+        going = (left != 0) & (start != 0);
+    }
+    super::class::put(&mut digits, 16, b'\r');
+    super::class::put(&mut digits, 17, b'\n');
+    write(out, 0, tail(&digits, start))
+}
+
+/// Whether two body kinds are the same.
+fn same_kind(a: BodyKind, b: BodyKind) -> bool {
+    match (a, b) {
+        (BodyKind::None, BodyKind::None) => true,
+        (BodyKind::Tunnel, BodyKind::Tunnel) => true,
+        (BodyKind::Switched, BodyKind::Switched) => true,
+        (BodyKind::Chunked, BodyKind::Chunked) => true,
+        (BodyKind::UntilClose, BodyKind::UntilClose) => true,
+        (BodyKind::Length(n), BodyKind::Length(m)) => n == m,
+        _ => false,
+    }
+}
+
+/// Fields that have no definition as trailers (RFC 9110 6.5.1;
+/// `headerOnlyField`).
+fn header_only(name: &[u8]) -> bool {
+    same(name, b"host")
+        | same(name, b"content-length")
+        | same(name, b"transfer-encoding")
+        | same(name, b"connection")
+        | same(name, b"te")
+        | same(name, b"upgrade")
+        | same(name, b"expect")
+        | same(name, b"date")
+        | same(name, b"trailer")
+        | same(name, b"content-type")
+        | same(name, b"authorization")
+        | same(name, b"proxy-authorization")
+}
+
+/// Whether the body length the fields of a head give is `kind`, as a
+/// sender frames it (RFC 9112 6.1 to 6.3; `SendBody`, `KnownFieldsGrammar`
+/// for Content-Length and Transfer-Encoding): the lists are a sender's,
+/// and chunked is applied once, last.
+fn framed_as(bytes: &[u8], rows: &[Row], section: &Section, request: bool, kind: BodyKind) -> bool {
+    let framed = framing(bytes, rows, section, request, true, u64::MAX);
+    if framed.exceeds {
+        return false;
+    }
+    let found = match framed.kind {
+        Ok(found) => found,
+        Err(_) => return false,
+    };
+    if matches!(found, BodyKind::Chunked) & (framed.chunked != 1) {
+        return false;
+    }
+    if matches!(found, BodyKind::UntilClose) & (framed.chunked != 0) {
+        return false;
+    }
+    same_kind(found, kind)
+}
+
+impl<const LINES: usize> Default for Encoder<LINES> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const LINES: usize> Encoder<LINES> {
+    /// An encoder between messages.
+    pub fn new() -> Self {
+        Self {
+            state: Sending::Idle,
+            request: true,
+            connect: false,
+            version: Version::HTTP_11,
+            status: 0,
+            filled: 0,
+            count: 0,
+            rows: [Row::EMPTY; LINES],
+        }
+    }
+
+    fn refuse(&mut self, why: Refused) -> Refused {
+        self.state = Sending::Idle;
+        self.filled = 0;
+        self.count = 0;
+        why
+    }
+
+    /// Starts a request head in `out` with its request-line: `method SP
+    /// request-target SP HTTP-version CRLF` (RFC 9112 3; `RequestLine`).
+    /// Refused unless the line is one the decoder reads as valid
+    /// (`RequestLine.Valid`): a token method, and a target in the form the
+    /// method takes, in the RFC 3986 grammar.
+    pub fn request_line(
+        &mut self,
+        out: &mut [u8],
+        method: &[u8],
+        target: &[u8],
+        version: Version,
+    ) -> Result<(), Refused> {
+        if !matches!(self.state, Sending::Idle) | !sendable(version) {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        let space = match write(out, 0, method) {
+            Some(end) => write(out, end, b" "),
+            None => None,
+        };
+        let target_end = match space {
+            Some(end) => write(out, end, target),
+            None => None,
+        };
+        let line_end = match target_end {
+            Some(end) => match write(out, end, b" ") {
+                Some(end) => write(out, end, &version_octets(version)),
+                None => None,
+            },
+            None => None,
+        };
+        let end = match line_end {
+            Some(end) => end,
+            None => return Err(self.refuse(Refused::Room)),
+        };
+        let read = request_line(part(out, 0, end), true);
+        let whole = read.valid
+            & (read.method_end == method.len())
+            & (read.target_end == end.wrapping_sub(9));
+        if !whole {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        match write(out, end, b"\r\n") {
+            Some(end) => {
+                self.request = true;
+                self.connect = exact(method, b"CONNECT");
+                self.version = version;
+                self.state = Sending::Head;
+                self.filled = end;
+                self.count = 0;
+                Ok(())
+            }
+            None => Err(self.refuse(Refused::Room)),
+        }
+    }
+
+    /// Starts a response head in `out` with its status-line: `HTTP-version
+    /// SP status-code SP [ reason-phrase ] CRLF` (RFC 9112 4;
+    /// `StatusLine`). Refused unless the status is 100 to 599 (RFC 9110 15)
+    /// and the reason holds only HTAB, SP, VCHAR and obs-text.
+    pub fn status_line(
+        &mut self,
+        out: &mut [u8],
+        version: Version,
+        status: u16,
+        reason: &[u8],
+    ) -> Result<(), Refused> {
+        let known = (status >= 100) & (status <= 599);
+        if !matches!(self.state, Sending::Idle) | !sendable(version) | !known {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        let code = [
+            b' ',
+            b'0'.wrapping_add((status / 100) as u8),
+            b'0'.wrapping_add((status / 10 % 10) as u8),
+            b'0'.wrapping_add((status % 10) as u8),
+            b' ',
+        ];
+        let reason_start = match write(out, 0, &version_octets(version)) {
+            Some(end) => write(out, end, &code),
+            None => None,
+        };
+        let line_end = match reason_start {
+            Some(end) => write(out, end, reason),
+            None => None,
+        };
+        let end = match line_end {
+            Some(end) => end,
+            None => return Err(self.refuse(Refused::Room)),
+        };
+        let line = part(out, 0, end);
+        let clean = scan::<FieldByte>(line, 0) == line.len();
+        if status_line(line, clean).is_none() {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        match write(out, end, b"\r\n") {
+            Some(end) => {
+                self.request = false;
+                self.connect = false;
+                self.version = version;
+                self.status = status;
+                self.state = Sending::Head;
+                self.filled = end;
+                self.count = 0;
+                Ok(())
+            }
+            None => Err(self.refuse(Refused::Room)),
+        }
+    }
+
+    /// Adds a field line to the head, or to the trailer section after
+    /// `last_chunk`: `field-name ":" SP field-value CRLF` (RFC 9112 5;
+    /// `FieldLine`). `out` is the room the head was started in. Refused
+    /// unless the name is a token and the value holds only HTAB, SP, VCHAR
+    /// and obs-text and neither starts nor ends with whitespace (RFC 9110
+    /// 5.5). The name "Close" is reserved (RFC 9112 9.6), and a trailer
+    /// section takes no field that is only a header (RFC 9110 6.5.1).
+    pub fn field(&mut self, out: &mut [u8], name: &[u8], value: &[u8]) -> Result<(), Refused> {
+        let trailer = matches!(self.state, Sending::Trailers);
+        if !(trailer | matches!(self.state, Sending::Head)) {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        let token = (!name.is_empty()) & (leading_short::<Token>(name) == name.len());
+        let clean = scan::<FieldByte>(value, 0) == value.len();
+        let first = at(value, 0);
+        let last = at(value, value.len().wrapping_sub(1));
+        let edged = ((first < 256) & is_ws(first as u8)) | ((last < 256) & is_ws(last as u8));
+        if !token | !clean | edged | same(name, b"close") | (trailer & header_only(name)) {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        if self.count >= LINES {
+            return Err(self.refuse(Refused::Room));
+        }
+        let start = self.filled;
+        let value_start = match write(out, start, name) {
+            Some(end) => write(out, end, b": "),
+            None => None,
+        };
+        let value_end = match value_start {
+            Some(end) => write(out, end, value),
+            None => None,
+        };
+        let end = match value_end {
+            Some(end) => end,
+            None => return Err(self.refuse(Refused::Room)),
+        };
+        match write(out, end, b"\r\n") {
+            Some(next) => {
+                let mut line = Row::EMPTY;
+                line.start = start as u32;
+                line.end = end as u32;
+                line.clean = true;
+                set_row(&mut self.rows, self.count, line);
+                self.count = self.count.wrapping_add(1);
+                self.filled = next;
+                Ok(())
+            }
+            None => Err(self.refuse(Refused::Room)),
+        }
+    }
+
+    /// The checks of a head every message shares (`KnownFieldsGrammar` for
+    /// Connection and Expect, as a sender writes lists).
+    fn lists(&self, bytes: &[u8], section: &Section) -> bool {
+        connection(bytes, &self.rows, first_of(section, CONNECTION), true).valid
+            & expect(bytes, &self.rows, first_of(section, EXPECT), true).valid
+    }
+
+    /// Whether the request head in `bytes` is one a user agent sends with
+    /// a body of `kind`: one valid Host line (RFC 9112 3.2), framing fields
+    /// that give `kind` (RFC 9112 6), Transfer-Encoding only in HTTP/1.1
+    /// (RFC 9112 6.1), and no content in CONNECT (RFC 9110 9.3.6).
+    fn request_ok(&self, bytes: &[u8], section: &Section, kind: BodyKind) -> bool {
+        if (lines_of(section, HOST) != 1) | !host_ok(bytes, &self.rows, section, self.version) {
+            return false;
+        }
+        let coded = lines_of(section, TRANSFER_ENCODING) != 0;
+        if coded & !self.version.at_least_11() {
+            return false;
+        }
+        if self.connect & (coded | !matches!(kind, BodyKind::None | BodyKind::Length(0))) {
+            return false;
+        }
+        self.lists(bytes, section) & framed_as(bytes, &self.rows, section, true, kind)
+    }
+
+    /// Whether the response head in `bytes`, to a request whose method was
+    /// `asked`, is one a server sends with a body of `kind` (RFC 9112 6.1
+    /// to 6.3; RFC 9110 8.6): no Transfer-Encoding or Content-Length in a
+    /// 1xx, a 204 or a 2xx to CONNECT; no body where the status or the
+    /// method allows none; otherwise framing fields that give `kind`.
+    fn response_ok(&self, bytes: &[u8], section: &Section, asked: Asked, kind: BodyKind) -> bool {
+        if !self.lists(bytes, section) {
+            return false;
+        }
+        let coded = lines_of(section, TRANSFER_ENCODING) != 0;
+        let sized = lines_of(section, CONTENT_LENGTH) != 0;
+        let status = self.status;
+        let bare =
+            (status < 200) | (status == 204) | (matches!(asked, Asked::Connect) & (status < 300));
+        if bare & (coded | sized) {
+            return false;
+        }
+        if coded & (sized | !self.version.at_least_11()) {
+            return false;
+        }
+        match bodiless(asked, status) {
+            Some(found) => same_kind(found, kind),
+            None => framed_as(bytes, &self.rows, section, false, kind),
+        }
+    }
+
+    /// Ends the head with its empty line, after checking it as a whole.
+    /// `kind` says how the body will be framed, and for a response `asked`
+    /// the method of the request it answers. Gives the length of the head
+    /// in `out`: these octets are the head to send. A refused head leaves
+    /// nothing to send. After a kind that frames no octets (`headOnly`) the
+    /// message is complete.
+    pub fn head(&mut self, out: &mut [u8], asked: Asked, kind: BodyKind) -> Result<usize, Refused> {
+        if !matches!(self.state, Sending::Head) {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        let bytes = part(out, 0, self.filled);
+        let section = field_section(bytes, &mut self.rows, self.count);
+        let ok = if self.request {
+            self.request_ok(bytes, &section, kind)
+        } else {
+            self.response_ok(bytes, &section, asked, kind)
+        };
+        if !ok {
+            return Err(self.refuse(Refused::Invalid));
+        }
+        let end = match write(out, self.filled, b"\r\n") {
+            Some(end) => end,
+            None => return Err(self.refuse(Refused::Room)),
+        };
+        self.filled = 0;
+        self.count = 0;
+        self.state = match kind {
+            BodyKind::None | BodyKind::Tunnel | BodyKind::Switched | BodyKind::Length(0) => {
+                Sending::Idle
+            }
+            BodyKind::Length(length) => Sending::Length(length),
+            BodyKind::Chunked => Sending::Chunked,
+            BodyKind::UntilClose => Sending::UntilClose,
+        };
+        Ok(end)
+    }
+
+    /// Before `length` octets of content, which is at least one: writes
+    /// what goes before them and gives its length (a chunk-size line in a
+    /// chunked body, nothing otherwise). The caller sends those octets,
+    /// then the content, then what `content_end` writes. Refused when the
+    /// body takes no more content, or less than this.
+    pub fn content(&mut self, length: usize, out: &mut [u8]) -> Result<usize, Refused> {
+        if length == 0 {
+            return Err(Refused::Invalid);
+        }
+        match self.state {
+            Sending::Length(left) => {
+                if (length as u64) > left {
+                    return Err(Refused::Invalid);
+                }
+                self.state = Sending::Length(left.wrapping_sub(length as u64));
+                Ok(0)
+            }
+            Sending::Chunked => match chunk_size_line(out, length as u64) {
+                Some(written) => {
+                    self.state = Sending::Chunk;
+                    Ok(written)
+                }
+                None => Err(Refused::Room),
+            },
+            Sending::UntilClose => Ok(0),
+            _ => Err(Refused::Invalid),
+        }
+    }
+
+    /// After the content `content` announced: writes what goes after it
+    /// and gives its length (the CRLF that ends a chunk, nothing
+    /// otherwise).
+    pub fn content_end(&mut self, out: &mut [u8]) -> Result<usize, Refused> {
+        match self.state {
+            Sending::Chunk => match write(out, 0, b"\r\n") {
+                Some(written) => {
+                    self.state = Sending::Chunked;
+                    Ok(written)
+                }
+                None => Err(Refused::Room),
+            },
+            Sending::Length(_) | Sending::UntilClose | Sending::Idle => Ok(0),
+            _ => Err(Refused::Invalid),
+        }
+    }
+
+    /// Ends the chunks of a chunked body that has trailer fields: writes
+    /// the last chunk, `"0" CRLF`, into `out` (RFC 9112 7.1). The trailer
+    /// fields follow with `field`, in the same room, then `finish`.
+    pub fn last_chunk(&mut self, out: &mut [u8]) -> Result<(), Refused> {
+        if !matches!(self.state, Sending::Chunked) {
+            return Err(Refused::Invalid);
+        }
+        match write(out, 0, b"0\r\n") {
+            Some(end) => {
+                self.state = Sending::Trailers;
+                self.filled = end;
+                self.count = 0;
+                Ok(())
+            }
+            None => Err(Refused::Room),
+        }
+    }
+
+    /// Ends the body: writes what ends it into `out` and gives its length.
+    /// A body of a known length must have had all its content and ends with
+    /// nothing. A chunked body ends with the last chunk (unless
+    /// `last_chunk` wrote it), the trailer fields and the empty line (RFC
+    /// 9112 7.1; `ChunkedStrict`). A body that runs to the close has no end
+    /// to write: closing the connection ends it (RFC 9112 6.3 item 8).
+    pub fn finish(&mut self, out: &mut [u8]) -> Result<usize, Refused> {
+        match self.state {
+            Sending::Length(0) => {
+                self.state = Sending::Idle;
+                Ok(0)
+            }
+            Sending::Chunked => match write(out, 0, b"0\r\n\r\n") {
+                Some(end) => {
+                    self.state = Sending::Idle;
+                    Ok(end)
+                }
+                None => Err(Refused::Room),
+            },
+            Sending::Trailers => match write(out, self.filled, b"\r\n") {
+                Some(end) => {
+                    self.state = Sending::Idle;
+                    self.filled = 0;
+                    self.count = 0;
+                    Ok(end)
+                }
+                None => Err(Refused::Room),
+            },
+            _ => Err(Refused::Invalid),
+        }
+    }
+}

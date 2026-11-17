@@ -1,0 +1,473 @@
+//! The lines of a head or of a trailer section, and where the section ends.
+//!
+//! RFC 9112 2.1 and 2.2: a head is a start-line and field lines, each ended
+//! by CRLF, up to the first empty line. The scanner here finds those line
+//! ends (`HeadSplitAny` with the strict choices: CRLF only, a bare CR left
+//! in its line) in blocks, and stops as soon as a size limit that is judged
+//! on unfinished octets is passed (`headerTooLargeAt`, `FieldLineTooLong`,
+//! `ChunkedTrailerPart`). It reads nothing inside a line: it only tells
+//! whether a line holds a control character or a bare CR.
+//!
+//! The scanner looks at one contiguous slice that starts at the section's
+//! first octet. When more octets arrive, the slice grows and the scan goes
+//! on from where it stopped; nothing is looked at twice.
+
+use super::class::{FieldByte, NotCrLf, NotLf, at, part, scan, tail};
+
+/// One line of a section: where its octets are, and what the parser found
+/// in it. Offsets are from the section's first octet.
+#[derive(Clone, Copy, Debug)]
+pub struct Row {
+    /// The line's first octet.
+    pub(super) start: u32,
+    /// One past the line's last octet (the CRLF is not part of the line).
+    pub(super) end: u32,
+    /// One past the field name.
+    pub(super) name_end: u32,
+    /// The field value, without the whitespace around it.
+    pub(super) value_start: u32,
+    pub(super) value_end: u32,
+    /// The next line of the same known field, plus one; zero when there is
+    /// none.
+    pub(super) next: u32,
+    /// Every octet is HTAB, SP, VCHAR or obs-text.
+    pub(super) clean: bool,
+    /// The line holds a bare CR.
+    pub(super) bare_cr: bool,
+    /// Which known field this is (`Known`), once the line is parsed.
+    pub(super) known: u8,
+}
+
+impl Row {
+    pub(super) const EMPTY: Self = Self {
+        start: 0,
+        end: 0,
+        name_end: 0,
+        value_start: 0,
+        value_end: 0,
+        next: 0,
+        clean: false,
+        bare_cr: false,
+        known: 0,
+    };
+}
+
+/// Row `index`, or an empty one when the table is shorter.
+#[inline]
+pub(super) fn row(rows: &[Row], index: usize) -> Row {
+    match rows.get(index) {
+        Some(row) => *row,
+        None => Row::EMPTY,
+    }
+}
+
+/// Writes row `index`, when the table is that long.
+#[inline]
+pub(super) fn set_row(rows: &mut [Row], index: usize, row: Row) {
+    if let Some(slot) = rows.get_mut(index) {
+        *slot = row;
+    }
+}
+
+/// What a section may hold, in octets (`Limits`).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bounds {
+    /// Empty lines ignored before the start-line
+    /// (`Choices.emptyLinesBefore`).
+    pub(super) empties: usize,
+    /// The longest start-line read to its end.
+    pub(super) max_start: usize,
+    /// The largest field section. A head counts its closing empty line
+    /// (`headPart`); a trailer section does not (`ChunkedTrailerPart`).
+    pub(super) max_section: usize,
+    pub(super) counts_end: bool,
+    /// The longest field line (`FieldLineTooLong`).
+    pub(super) max_line: usize,
+}
+
+/// Where the scan stands inside the line it is in.
+#[derive(Clone, Copy, Debug)]
+enum Phase {
+    /// Only HTAB, SP, VCHAR and obs-text so far.
+    Plain,
+    /// A control character was seen, and no CR yet.
+    Control,
+    /// The last octet was a CR.
+    Cr,
+    /// A bare CR was seen; the line ends at the next CRLF.
+    Bare,
+}
+
+/// The line a scan stopped in.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Partial {
+    pub(super) start: usize,
+    pub(super) length: usize,
+    pub(super) cr: bool,
+}
+
+/// What a scan found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Found {
+    /// The section is not over and no limit is passed.
+    More,
+    /// The section ends after this many octets, within its limits.
+    End(usize),
+    /// An LF with no CR before it: no line can end here, so no head can
+    /// (`Lines` with `lfAlone = false`).
+    BareLf,
+    /// The start-line is longer than any the reader takes.
+    StartTooLong,
+    /// The field section or one of its lines is over its limit.
+    TooLarge,
+}
+
+/// Finds the lines of one section.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Scanner {
+    /// Octets looked at.
+    at: usize,
+    /// Where the line being read starts.
+    line: usize,
+    phase: Phase,
+    /// The line being read holds a control character.
+    dirty: bool,
+    /// The line being read holds a bare CR.
+    bare: bool,
+    /// The length of the line's part before its first CR, once one is seen.
+    first_cr: usize,
+    /// Empty lines ignored so far.
+    empties: usize,
+    /// The start-line is read (or the section has none).
+    started: bool,
+    /// Where the field section starts.
+    section: usize,
+    /// A field line with no CR that does not start with whitespace was read
+    /// (`FieldLineTooLong` counts whitespace-led lines only after one).
+    proper: bool,
+    /// The start-line.
+    pub(super) start: Row,
+    /// Field lines read.
+    pub(super) count: usize,
+}
+
+impl Scanner {
+    pub(super) const fn new(start_line: bool) -> Self {
+        Self {
+            at: 0,
+            line: 0,
+            phase: Phase::Plain,
+            dirty: false,
+            bare: false,
+            first_cr: 0,
+            empties: 0,
+            started: !start_line,
+            section: 0,
+            proper: false,
+            start: Row::EMPTY,
+            count: 0,
+        }
+    }
+
+    /// Octets looked at so far: all of them belong to the section.
+    pub(super) fn taken(&self) -> usize {
+        self.at
+    }
+
+    /// The unfinished line: where it starts, how many octets of it were
+    /// read, and whether it holds a CR.
+    pub(super) fn partial(&self) -> Partial {
+        Partial {
+            start: self.line,
+            length: self.at.wrapping_sub(self.line),
+            cr: !matches!(self.phase, Phase::Plain | Phase::Control),
+        }
+    }
+
+    /// Whether the start-line has been read to its end.
+    pub(super) fn started(&self) -> bool {
+        self.started
+    }
+
+    /// The length of the unfinished line's part before its first CR.
+    fn length(&self) -> usize {
+        match self.phase {
+            Phase::Plain | Phase::Control => self.at.wrapping_sub(self.line),
+            Phase::Cr | Phase::Bare => self.first_cr,
+        }
+    }
+
+    /// Whether a field line of `length` octets before its first CR, starting
+    /// with `first`, is over the line limit (`FieldLineTooLong`).
+    fn line_over(&self, bounds: &Bounds, length: usize, first: u16) -> bool {
+        if length <= bounds.max_line {
+            return false;
+        }
+        if self.proper {
+            return true;
+        }
+        (first != b' ' as u16) & (first != b'\t' as u16)
+    }
+
+    /// Whether the field section, read as far as `end` and not over, is past
+    /// its limit. A CR that starts a line can still become the closing
+    /// CRLF, which a trailer section does not count.
+    fn section_over(&self, bounds: &Bounds, end: usize) -> bool {
+        let mut size = end.wrapping_sub(self.section);
+        if !bounds.counts_end {
+            if let Phase::Cr = self.phase {
+                if self.line.wrapping_add(1) == end {
+                    size = size.wrapping_sub(1);
+                }
+            }
+        }
+        size > bounds.max_section
+    }
+
+    /// The length of the unfinished start-line: all of it, but for a last
+    /// CR that can still become its CRLF.
+    fn start_length(&self) -> usize {
+        if matches!(self.phase, Phase::Cr) & !self.bare {
+            return self.first_cr;
+        }
+        self.at.wrapping_sub(self.line)
+    }
+
+    /// The octets of `bytes` this scan may look at: up to the first octet
+    /// that puts the start-line or the field section past its limit, so the
+    /// scan stops at the same octet however the stream is cut. One octet
+    /// more when the last one is a CR that the next octet can still make
+    /// the end of a start-line within its limit, or of a trailer section
+    /// within its limit.
+    fn window(&self, bytes: &[u8], bounds: &Bounds) -> usize {
+        let mut end = if self.started {
+            self.section
+                .saturating_add(bounds.max_section)
+                .saturating_add(1)
+        } else {
+            self.line.saturating_add(bounds.max_start).saturating_add(1)
+        };
+        if let Phase::Cr = self.phase {
+            let lone = self.line.wrapping_add(1) == self.at;
+            let open = if self.started {
+                !bounds.counts_end & lone
+            } else {
+                !self.bare
+            };
+            if open & (end == self.at) {
+                end = end.saturating_add(1);
+            }
+        }
+        if end < bytes.len() {
+            return end;
+        }
+        bytes.len()
+    }
+
+    /// The line from `self.line` ends with the CRLF whose LF is at `lf`.
+    /// Gives the end of the section when this is the empty line that closes
+    /// it.
+    fn close<const LINES: usize>(
+        &mut self,
+        bytes: &[u8],
+        rows: &mut [Row; LINES],
+        bounds: &Bounds,
+        lf: usize,
+    ) -> Found {
+        let end = lf.wrapping_sub(1);
+        let next = lf.wrapping_add(1);
+        let empty = end == self.line;
+        let mut found = Row::EMPTY;
+        found.start = self.line as u32;
+        found.end = end as u32;
+        found.clean = !self.dirty & !self.bare;
+        found.bare_cr = self.bare;
+        let length = if self.bare {
+            self.first_cr
+        } else {
+            end.wrapping_sub(self.line)
+        };
+        let first = at(bytes, self.line);
+        let started = self.started;
+        let line = self.line;
+        self.line = next;
+        self.at = next;
+        self.phase = Phase::Plain;
+        self.dirty = false;
+        self.bare = false;
+        if !started {
+            if empty & (self.empties < bounds.empties) {
+                self.empties = self.empties.wrapping_add(1);
+                self.section = next;
+                return Found::More;
+            }
+            self.start = found;
+            self.started = true;
+            self.section = next;
+            return Found::More;
+        }
+        if empty {
+            let size = if bounds.counts_end { next } else { line };
+            if size.wrapping_sub(self.section) > bounds.max_section {
+                return Found::TooLarge;
+            }
+            return Found::End(next);
+        }
+        if self.line_over(bounds, length, first) {
+            return Found::TooLarge;
+        }
+        if !found.bare_cr & (first != b' ' as u16) & (first != b'\t' as u16) {
+            self.proper = true;
+        }
+        // The table holds every line a section within its limit can have;
+        // a section with more is over its limit.
+        if self.count >= LINES {
+            return Found::TooLarge;
+        }
+        set_row(rows, self.count, found);
+        self.count = self.count.wrapping_add(1);
+        Found::More
+    }
+
+    /// One move inside a line: a run of octets that leaves the phase as it
+    /// is, then the octet that ends the run.
+    fn advance<const LINES: usize>(
+        &mut self,
+        bytes: &[u8],
+        rows: &mut [Row; LINES],
+        bounds: &Bounds,
+        end: usize,
+    ) -> Found {
+        let rest = tail(part(bytes, 0, end), self.at);
+        match self.phase {
+            Phase::Plain => {
+                self.at = self.at.wrapping_add(scan::<FieldByte>(rest, 0));
+                let lf = self.at.wrapping_add(1);
+                if (lf < end)
+                    & (at(bytes, self.at) == b'\r' as u16)
+                    & (at(bytes, lf) == b'\n' as u16)
+                {
+                    return self.close(bytes, rows, bounds, lf);
+                }
+                self.stop(bytes, end)
+            }
+            Phase::Control => {
+                self.at = self.at.wrapping_add(scan::<NotCrLf>(rest, 0));
+                self.stop(bytes, end)
+            }
+            Phase::Cr => {
+                let byte = at(rest, 0);
+                if byte == b'\n' as u16 {
+                    return self.close(bytes, rows, bounds, self.at);
+                }
+                if byte == b'\r' as u16 {
+                    self.bare = true;
+                    self.at = self.at.wrapping_add(1);
+                    return Found::More;
+                }
+                if byte != 256 {
+                    self.bare = true;
+                    self.phase = Phase::Bare;
+                }
+                Found::More
+            }
+            Phase::Bare => {
+                self.at = self.at.wrapping_add(scan::<NotLf>(rest, 0));
+                if self.at >= end {
+                    // The last octet may be the CR of the closing CRLF.
+                    if at(bytes, self.at.wrapping_sub(1)) == b'\r' as u16 {
+                        self.phase = Phase::Cr;
+                    }
+                    return Found::More;
+                }
+                if at(bytes, self.at.wrapping_sub(1)) == b'\r' as u16 {
+                    return self.close(bytes, rows, bounds, self.at);
+                }
+                Found::BareLf
+            }
+        }
+    }
+
+    /// After a run in `Plain` or `Control`: the octet at `self.at`, if the
+    /// window has one, is a control character, a CR or an LF.
+    fn stop(&mut self, bytes: &[u8], end: usize) -> Found {
+        if self.at >= end {
+            return Found::More;
+        }
+        let byte = at(bytes, self.at);
+        if byte == b'\r' as u16 {
+            self.first_cr = self.at.wrapping_sub(self.line);
+            self.phase = Phase::Cr;
+            self.at = self.at.wrapping_add(1);
+            return Found::More;
+        }
+        if byte == b'\n' as u16 {
+            return Found::BareLf;
+        }
+        self.dirty = true;
+        self.phase = Phase::Control;
+        self.at = self.at.wrapping_add(1);
+        Found::More
+    }
+
+    /// Whether the scan can move: octets are left in the window, or a line
+    /// just ended and the window may have grown.
+    fn settled(&self, end: usize) -> bool {
+        self.at >= end
+    }
+
+    /// The limits as they stand when the window is used up and the section
+    /// is not over (`headerTooLargeAt` on an unfinished head).
+    fn judge(&self, bytes: &[u8], bounds: &Bounds, end: usize) -> Found {
+        if !self.started {
+            if self.start_length() > bounds.max_start {
+                return Found::StartTooLong;
+            }
+            return Found::More;
+        }
+        if self.section_over(bounds, end) {
+            return Found::TooLarge;
+        }
+        if self.line_over(bounds, self.length(), at(bytes, self.line)) {
+            return Found::TooLarge;
+        }
+        Found::More
+    }
+
+    /// Reads on in `bytes`, which starts at the section's first octet and
+    /// holds everything scanned before. Lines found go to `rows`. A result
+    /// other than `More` is final.
+    pub(super) fn scan<const LINES: usize>(
+        &mut self,
+        bytes: &[u8],
+        rows: &mut [Row; LINES],
+        bounds: &Bounds,
+    ) -> Found {
+        let mut found = Found::More;
+        let mut going = true;
+        while going {
+            let end = self.window(bytes, bounds);
+            if self.settled(end) {
+                going = false;
+                found = self.judge(bytes, bounds, end);
+            } else {
+                found = self.advance(bytes, rows, bounds, end);
+                going = matches!(found, Found::More);
+            }
+        }
+        if let Found::BareLf = found {
+            // A limit passed on the way to the LF comes first: it has a
+            // required status (`ErrorHasRequiredStatus`).
+            let end = self.at.wrapping_add(1);
+            if self.started {
+                if self.section_over(bounds, end) {
+                    return Found::TooLarge;
+                }
+                if self.line_over(bounds, self.length(), at(bytes, self.line)) {
+                    return Found::TooLarge;
+                }
+            }
+        }
+        found
+    }
+}
