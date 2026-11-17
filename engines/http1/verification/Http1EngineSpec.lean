@@ -54,6 +54,7 @@ remain with the owners specified below.
 | 9110 10.1.1 | Ignore 100-continue in HTTP/1.0 requests. | `expects100`, `exchange` |
 | 9110 10.1.1 | Send an immediate final response or 100 for HTTP/1.1 Expect; do not wait for content. | `exchange`, `Move.continueNow`, `Move.serverFinal`, `ContinueLive` |
 | 9110 10.1.1 | After 100, send a final response once content is received and processed, unless the connection closes prematurely. | `FinalLive` |
+| 9110 15.3.6 | Generate no content in a 205; frame it with a zero length, an empty chunked body or the close. | `Sending.contentAllowed`, `Move.serverFinal`, `Move.sendData` |
 | 9110 15 | Interpret unrecognized valid status codes as the x00 of their class. | `effectiveStatus`, `receiveResponse`, `receiveInterim` |
 | 9110 15.2 | Do not send informational responses to HTTP/1.0; accept informational responses before the final one. | `Move.serverInterim`, `Move.clientInterim` |
 
@@ -417,7 +418,9 @@ structure Sending where
   closing : Bool := false
   waiting : Option Nat := none
   finalResponse : Bool := false
-  /-- RFC 9110 15.3.6: 205 cannot carry content, even with body framing. -/
+  /-- RFC 9110 15.3.6: 205 cannot carry content, even with body framing. Its
+  body is chunked and ends with no content, or runs to the close; a nonzero
+  fixed length is not started (`Move.serverFinal`). -/
   contentAllowed : Bool := true
   deriving DecidableEq, Repr
 
@@ -1242,6 +1245,10 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       connectSuccess e.request r.status = false →
       ((closesResponse e r kind = true ∨ (drain = false ∧ e.received = false)) →
         MayCloseLocally s) →
+      /- RFC 9110 15.3.6: a 205 is framed with Content-Length 0, with chunked and
+         a zero-length chunk, or by the close. With a nonzero fixed length its
+         body could neither take content nor end (`Http1SpecDone.Fixes`). -/
+      (r.status = 205 → ∀ n, kind = .length n → n = 0) →
       Move cfg facts s (.app (.response r kind drain))
         (let e := if !drain && !e.received then { e with mustClose := true } else e
          startResponse (resumeAfterConnect s e) e rest r kind)
