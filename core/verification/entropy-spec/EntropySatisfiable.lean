@@ -11,6 +11,7 @@ one theorem, `StreamObligations` for the stream and `IsnObligations`,
 `TlsServerObligations` for the engine, every field, with the spec's own
 definitions, for every generator, every world clock rate, both stateless
 reset token designs, and any port selection algorithm a resolver may use.
+It also bounds the endpoint record and proves that closing removes the row.
 `ports_satisfiable` proves `PortObligations` for every algorithm RFC 6056 5
 allows, so the key, table and start obligations of Algorithms 3, 4 and 5 are
 met too, not vacuous. The runs at the end show the engine drawing each value.
@@ -345,7 +346,10 @@ noncomputable def Call.spec (G : Generator) (alg : PortAlgorithm) (src : ResetTo
   | .pathChallengeData => plain (EntropySpec.pathChallengeData G)
   | .resetToken cid =>
     ⟨Bytes, fun e _ => EntropySpec.resetToken G src (keyAt G e.root.seed (resetPos alg)) cid,
-      fun t r => { r with tokens := r.tokens ++ [(cid, t)] }, fun _ st => st, fun _ h => h⟩
+      fun t r => match src with
+        | .random => { r with tokens := r.tokens ++ [(cid, t)] }
+        | .keyed => r,
+      fun _ st => st, fun _ h => h⟩
   | .resetFiller len => plain (EntropySpec.resetFiller G len)
   | .spinDisabled => plain (EntropySpec.spinDisabled G spinDenominator)
   | .spinValue => plain (EntropySpec.spinValue G)
@@ -402,10 +406,11 @@ static key the token is the keyed token; with random tokens it is the token
 a live row drew for `cid`, and nothing is sent without one. Sending one is
 a MAY ("An endpoint MAY send a Stateless Reset"), and the engine sends none
 once what it remembers is at `cidCapacity`: peers choose the connection IDs
-their packets carry, so the revealed record is bounded at this refusal. -/
+their packets carry, so the revealed record is bounded at this refusal.
+Only IDs of the endpoint's configured length are accepted. -/
 noncomputable def statelessReset (G : Generator) (alg : PortAlgorithm) (src : ResetTokenSource)
     (e : State) (cid : Bytes) : Option (Bytes × State) :=
-  if (e.history ++ e.revealed).length < cidCapacity then
+  if (e.history ++ e.revealed).length < cidCapacity ∧ cid.length = cidLength then
     match src with
     | .keyed =>
       some ((prf G (keyAt G e.root.seed (resetPos alg)) cid).bytes.take 16,
@@ -452,6 +457,7 @@ theorem upd_stream (c : Call) (a : (Call.spec G alg src c).Out) (r : Row) :
       ((Call.spec G alg src c).upd a r).window = r.window := by
   cases c
   case select d => obtain ⟨p, st⟩ := a; cases p <;> exact ⟨rfl, rfl⟩
+  case resetToken cid => cases src <;> exact ⟨rfl, rfl⟩
   all_goals exact ⟨rfl, rfl⟩
 
 theorem upd_port (c : Call) (hc : c.isSelect = false) (a : (Call.spec G alg src c).Out) (r : Row) :
@@ -461,6 +467,7 @@ theorem upd_port (c : Call) (hc : c.isSelect = false) (a : (Call.spec G alg src 
       (Call.spec G alg src c).ports a = id := by
   cases c
   case select d => exact absurd hc (by simp [Call.isSelect])
+  case resetToken cid => cases src <;> exact ⟨rfl, rfl, rfl, rfl⟩
   all_goals exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem upd_issued (c : Call) (hc : c ≠ .issueConnectionId) (a : (Call.spec G alg src c).Out) (r : Row) :
@@ -468,6 +475,7 @@ theorem upd_issued (c : Call) (hc : c ≠ .issueConnectionId) (a : (Call.spec G 
   cases c
   case select d => obtain ⟨p, st⟩ := a; cases p <;> exact ⟨rfl, rfl⟩
   case issueConnectionId => exact absurd rfl hc
+  case resetToken cid => cases src <;> exact ⟨rfl, rfl⟩
   all_goals exact ⟨rfl, rfl⟩
 
 theorem upd_contexts (c : Call) (hc : c ≠ .certificateRequestContext) (a : (Call.spec G alg src c).Out)
@@ -475,6 +483,7 @@ theorem upd_contexts (c : Call) (hc : c ≠ .certificateRequestContext) (a : (Ca
   cases c
   case select d => obtain ⟨p, st⟩ := a; cases p <;> rfl
   case certificateRequestContext => exact absurd rfl hc
+  case resetToken cid => cases src <;> rfl
   all_goals rfl
 
 theorem record_mono (c : Call) (a : (Call.spec G alg src c).Out) (h : List Bytes) :
@@ -561,19 +570,19 @@ theorem statelessReset_some {e e' : State} {cid t : Bytes}
       (src = .keyed → t = (prf G (keyAt G e.root.seed (resetPos alg)) cid).bytes.take 16) ∧
       (e.history ++ e.revealed).length < cidCapacity := by
   unfold statelessReset at h
-  by_cases hc : (e.history ++ e.revealed).length < cidCapacity
+  by_cases hc : (e.history ++ e.revealed).length < cidCapacity ∧ cid.length = cidLength
   · rw [ite_eq_left hc] at h
     cases src with
     | keyed =>
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨rfl, fun _ => rfl, hc⟩
+      exact ⟨rfl, fun _ => rfl, hc.1⟩
     | random =>
       dsimp only at h
       split_ifs at h with hx
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨-, rfl⟩ := h
-      exact ⟨rfl, (fun h => by cases h), hc⟩
+      exact ⟨rfl, (fun h => by cases h), hc.1⟩
   · rw [ite_eq_right hc] at h
     cases h
 
@@ -896,6 +905,86 @@ theorem reachable_inv (hfit : rootStart alg ≤ keystreamLength) {seed : Seed} {
   induction h with
   | create => exact inv_create G alg src hfit seed
   | next _ hn ih => exact inv_next G alg src ih hn
+
+/-- Reset packets cannot add an arbitrarily long ID to the endpoint record. -/
+theorem statelessReset_cid_length {e e' : State} {cid t : Bytes}
+    (h : statelessReset G alg src e cid = some (t, e')) : cid.length = cidLength := by
+  by_cases hc : (e.history ++ e.revealed).length < cidCapacity ∧ cid.length = cidLength
+  · exact hc.2
+  · simp only [statelessReset, ite_eq_right hc] at h
+    cases h
+
+/-- Every entry in the key's lifetime record has the configured wire length. -/
+theorem record_lengths {seed : Seed} {e : (engine G alg src).State}
+    (h : (engine G alg src).Reachable seed e) :
+    ∀ cid ∈ e.history ++ e.revealed, cid.length = cidLength := by
+  induction h with
+  | create => simp [create]
+  | @next e e' _ hn ih =>
+    cases hn with
+    | openRow k ho => obtain ⟨-, -, rfl⟩ := openRow_some G ho; exact ih
+    | closeRow k hc => obtain ⟨-, -, rfl⟩ := closeRow_some hc; exact ih
+    | statelessReset cid t hs =>
+      have hl := statelessReset_cid_length G alg src hs
+      obtain ⟨rfl, -⟩ := statelessReset_some G alg src hs
+      intro x hx
+      rcases List.mem_append.1 hx with hx | hx
+      · exact ih x (List.mem_append_left _ hx)
+      · rcases List.mem_append.1 hx with hx | hx
+        · exact ih x (List.mem_append_right _ hx)
+        · exact (List.mem_singleton.1 hx) ▸ hl
+    | draw c k a hs =>
+      obtain ⟨r, s', -, hd, -, rfl⟩ := rowStep_some hs
+      by_cases hc : c = .issueConnectionId
+      · subst hc
+        have hl := (drawFresh_fresh G _ _ _ _ _
+          (issueConnectionIdWithin_some G _ _ _ _ _ _ hd).2).2
+        cases src with
+        | random => exact ih
+        | keyed =>
+          intro x hx
+          change x ∈ List.append (List.append e.history [a]) e.revealed at hx
+          rcases List.mem_append.1 hx with hx | hx
+          · rcases List.mem_append.1 hx with hx | hx
+            · exact ih x (List.mem_append_left _ hx)
+            · simpa using (List.mem_singleton.1 hx) ▸ hl
+          · exact ih x (List.mem_append_right _ hx)
+      · change ∀ x ∈ (Call.spec G alg src c).record a e.history ++ e.revealed,
+          x.length = cidLength
+        rw [(upd_issued G alg src c hc a r).2]
+        exact ih
+
+/-- The endpoint record has a bound in bytes as well as in entries. Closing
+removes the entire row; the bounded record belongs to the static key. -/
+theorem record_capacity (hfit : rootStart alg ≤ keystreamLength) {seed : Seed}
+    {e : (engine G alg src).State} (h : (engine G alg src).Reachable seed e) :
+    (e.history ++ e.revealed).length ≤ cidCapacity ∧
+      ((e.history ++ e.revealed).map List.length).sum ≤ cidCapacity * cidLength := by
+  have hlen := (reachable_inv G alg src hfit h).recorded_le
+  refine ⟨hlen, ?_⟩
+  have sum_eq : ∀ xs : List Bytes, (∀ x ∈ xs, x.length = cidLength) →
+      (xs.map List.length).sum = xs.length * cidLength := by
+    intro xs
+    induction xs with
+    | nil => intro _; rfl
+    | cons x xs ih =>
+      intro lengths
+      have hx := lengths x (by simp)
+      have hxs : ∀ y ∈ xs, y.length = cidLength := fun y hy => lengths y (by simp [hy])
+      simp only [List.map_cons, List.sum_cons, List.length_cons]
+      rw [hx, ih hxs, Nat.succ_mul, Nat.add_comm]
+  rw [sum_eq _ (record_lengths G alg src h)]
+  exact Nat.mul_le_mul_right cidLength hlen
+
+/-- A close removes all of the connection's stream, port, ID, context and
+token state. No tombstone row remains, and all other rows are unchanged. -/
+theorem close_removes_row {e e' : State} {k : Nat} (h : closeRow e k = some e') :
+    e'.rows k = none ∧ ∀ j, j ≠ k → e'.rows j = e.rows j := by
+  obtain ⟨-, -, rfl⟩ := closeRow_some h
+  constructor
+  · simp
+  · intro j hj
+    simp [hj]
 
 /-! ## The INTERFACE rule -/
 
@@ -1527,7 +1616,8 @@ theorem fits_of_table {alg : PortAlgorithm} (h : ∀ n, alg = .doubleHashed n �
 obligation of every role at once, for every generator, every world clock
 rate, every port configuration that allows the engine's algorithm, both
 stateless reset token designs, and any algorithm a resolver may use (RFC
-5452 9.2: Algorithm 1 or 2). -/
+5452 9.2: Algorithm 1 or 2), together with the record capacity and row
+removal on close. -/
 theorem satisfiable (G : Generator) (config : PortConfig) (alg : PortAlgorithm)
     (src : ResetTokenSource) (hallowed : alg.Allowed config) (hu : alg.Unpredictable)
     (ticksPerSecond : Nat) (hticks : 0 < ticksPerSecond) :
@@ -1539,14 +1629,21 @@ theorem satisfiable (G : Generator) (config : PortConfig) (alg : PortAlgorithm)
       QuicClientObligations G (engine G alg src) (quicClient G alg src) ∧
       QuicServerObligations G (engine G alg src) (quicServer G alg src) ∧
       TlsClientObligations G (engine G alg src) (tlsClient G alg src) ∧
-      TlsServerObligations G (engine G alg src) (tlsServer G alg src) := by
+      TlsServerObligations G (engine G alg src) (tlsServer G alg src) ∧
+      (∀ seed e, (engine G alg src).Reachable seed e →
+        (e.history ++ e.revealed).length ≤ cidCapacity ∧
+          ((e.history ++ e.revealed).map List.length).sum ≤ cidCapacity * cidLength) ∧
+      (∀ e e' k, closeRow e k = some e' →
+        e'.rows k = none ∧ ∀ j, j ≠ k → e'.rows j = e.rows j) := by
   have hfit : rootStart alg ≤ keystreamLength :=
     fits_of_table fun n hn => by subst hn; exact absurd hu id
   exact ⟨stream_obligations G, isn_obligations G alg src hfit ticksPerSecond hticks,
     port_obligations G alg src hfit config hallowed, resolver_obligations G alg src config hallowed hu,
     quic_obligations G alg src hfit, quic_client_obligations G alg src hfit,
     quic_server_obligations G alg src hfit, tls_client_obligations G alg src hfit,
-    tls_server_obligations G alg src hfit⟩
+    tls_server_obligations G alg src hfit,
+    fun _ _ hr => record_capacity G alg src hfit hr,
+    fun _ _ _ hc => close_removes_row hc⟩
 
 /-- RFC 6056 3.3 and 5: the same engine meets `PortObligations` with every
 algorithm RFC 6056 5 allows, Algorithms 3, 4 and 5 included, so their key,
@@ -1595,6 +1692,35 @@ theorem run_open (hfit : rootStart alg + 32 ≤ keystreamLength) :
     rw [ite_eq_left hfit]
     rfl
   exact ⟨h, .next .create (Next.openRow 0 h)⟩
+
+/-- A live connection closes, leaves no row, and its key can immediately be
+opened again with a fresh fork and empty per-connection records. -/
+theorem run_close (hfit : rootStart alg + 64 ≤ keystreamLength) :
+    ∃ closed reopened,
+      (engine G alg src).Reachable seed (opened G alg seed) ∧
+      closeRow (opened G alg seed) 0 = some closed ∧ closed.rows 0 = none ∧
+      openRow G closed 0 = some reopened ∧
+      (engine G alg src).Reachable seed reopened ∧
+      ∃ r, reopened.rows 0 = some r ∧ r.issued = [] ∧ r.contexts = [] ∧ r.tokens = [] ∧
+        r.window = rootStart alg + 32 := by
+  have hr := (run_open G alg src seed (by omega)).2
+  let closed := { opened G alg seed with rows := Function.update (opened G alg seed).rows 0 none }
+  have hc : closeRow (opened G alg seed) 0 = some closed := by
+    simp [closeRow, opened_row, closed]
+  have hn : closed.rows 0 = none := by simp [closed]
+  have hb : closed.root.pos + 32 ≤ keystreamLength := by
+    simpa [closed, opened, Nat.add_assoc] using hfit
+  let reopened := { closed with
+    root := (fork G closed.root).2
+    rows := Function.update closed.rows 0
+      (some ⟨(fork G closed.root).1, closed.root.pos, none, false, none, [], [], []⟩) }
+  have ho : openRow G closed 0 = some reopened := by
+    simp only [openRow, hn, hb, ↓reduceIte]; rfl
+  refine ⟨closed, reopened, hr, hc, hn, ho, .next (.next hr (Next.closeRow 0 hc))
+    (Next.openRow 0 ho), ?_⟩
+  refine ⟨⟨(fork G closed.root).1, closed.root.pos, none, false, none, [], [], []⟩,
+    ?_, rfl, rfl, rfl, rfl⟩
+  simp [reopened]
 
 theorem rowStep_of_some {c : Call} {e : State} {k : Nat} {r : Row} (hr : e.rows k = some r)
     {a : (Call.spec G alg src c).Out} {s' : Stream}
@@ -1693,18 +1819,18 @@ theorem run_draws :
 
 /-- RFC 9000 10.3 and 10.3.2: with a static key, a stateless reset is sent
 with the keyed token and the connection ID is recorded as revealed. -/
-theorem run_statelessReset (cid : Bytes) :
+theorem run_statelessReset (cid : Bytes) (hlen : cid.length = cidLength) :
     statelessReset G alg .keyed (opened G alg seed) cid =
       some ((prf G (keyAt G seed (resetPos alg)) cid).bytes.take 16,
         { opened G alg seed with revealed := [cid] }) := by
   unfold statelessReset
-  rw [ite_eq_left (by simp [opened, create, cidCapacity])]
+  rw [ite_eq_left (by simp [opened, create, cidCapacity, hlen])]
   rfl
 
 /-- RFC 9000 10.3 and 10.3.2 with random tokens: connection 0 draws the token
 for `cid` (16 bytes of its stream); a stateless reset for `cid` then carries
 that token, and `cid` is recorded as revealed. -/
-theorem run_statelessReset_random (cid : Bytes) :
+theorem run_statelessReset_random (cid : Bytes) (hlen : cid.length = cidLength) :
     let s := (row0 G alg seed).stream
     ∃ e1 e2, (quic G alg .random).resetToken (opened G alg seed) 0 cid = some ((fill G s 16).1, e1) ∧
       (quic G alg .random).statelessReset e1 cid = some ((fill G s 16).1, e2) ∧
@@ -1730,12 +1856,12 @@ theorem run_statelessReset_random (cid : Bytes) :
     obtain ⟨k, r, hk, hm⟩ := Classical.choose_spec hex
     rw [hrows k r hk] at hm
     simpa using hm
-  have hlen : (e1.history ++ e1.revealed).length < cidCapacity := by
+  have hroom : (e1.history ++ e1.revealed).length < cidCapacity := by
     simp [e1, afterDraw, Call.spec, opened, create, cidCapacity]
   refine ⟨e1, { e1 with revealed := e1.revealed ++ [cid] }, h1, ?_, by simp [quic]⟩
   show statelessReset G alg .random e1 cid = _
   unfold statelessReset
-  rw [ite_eq_left hlen]
+  rw [ite_eq_left ⟨hroom, hlen⟩]
   dsimp only
   rw [dite_eq_left hex, hchoose]
 
@@ -2138,10 +2264,37 @@ theorem refused_at_capacity {G : Generator} {E : Engine} {i : QuicEndpointImplem
   rw [hnone] at h0
   exact h0
 
+/-- Both token designs deliver a reset on a reachable run, for a concrete
+eight-byte ID. The random design first draws and records the token. -/
+theorem run_reset_delivery (src : ResetTokenSource) :
+    ∃ before after cid t,
+      (engine counting .simple src).Reachable Examples.zeroSeed before ∧
+      (quic counting .simple src).statelessReset before cid = some (t, after) ∧
+      (engine counting .simple src).Reachable Examples.zeroSeed after ∧
+      cid.length = 8 ∧ cid ∈ (quic counting .simple src).revealed after := by
+  let cid := counting.window Examples.zeroSeed 0 cidLength
+  have hlen : cid.length = cidLength := Generator.length_window _ _ _ _
+  have hr := (run_open counting .simple src Examples.zeroSeed (by decide)).2
+  cases src with
+  | keyed =>
+    have hs := run_statelessReset counting .simple Examples.zeroSeed cid hlen
+    refine ⟨_, _, cid, _, hr, hs, .next hr (Next.statelessReset cid _ hs), hlen, ?_⟩
+    simp [quic]
+  | random =>
+    obtain ⟨before, after, hd, hs, hm⟩ :=
+      run_statelessReset_random counting .simple Examples.zeroSeed cid hlen
+    have hb : (engine counting .simple .random).Reachable Examples.zeroSeed before :=
+      .next hr (Next.draw (.resetToken cid) 0 _ hd)
+    exact ⟨before, after, cid, _, hb, hs, .next hb (Next.statelessReset cid _ hs), hlen, hm⟩
+
 #print axioms unbounded_before
 #print axioms counting_space
 #print axioms unbounded_before_counting
 #print axioms refused_at_capacity
+#print axioms record_capacity
+#print axioms close_removes_row
+#print axioms run_close
+#print axioms run_reset_delivery
 #print axioms run_statelessReset_random
 #print axioms run_resolver_simple
 #print axioms satisfiable
