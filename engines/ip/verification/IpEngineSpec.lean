@@ -4408,6 +4408,49 @@ theorem no_codec_agreement4 {State : Type} (e : Engine State) :
 
 end Agreement
 
+/-- An empty IPv6 packet can only take the malformed-header branch. -/
+theorem malformed6_forced {cfg : Config} {s after : Machine}
+    (taken : Transition cfg s (.packet6 [] false) after) :
+    after = s.drop .header [] := by
+  have malformed : ¬ WellFormed6 [] := by simp [WellFormed6]
+  cases taken <;> simp_all
+
+/-- With no drain between inputs, malformed packets force arbitrarily many
+retained discard records in every implementation of the current obligations.
+This is about actual reachable state, not an external execution history. -/
+theorem discards_unbounded {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (valid : cfg.Valid) (count : Nat) :
+    ∃ s, e.Reachable cfg s ∧ (e.view s).discards.length = count := by
+  induction count with
+  | zero =>
+    obtain ⟨s, created⟩ := o.initializes cfg 0 valid
+    refine ⟨s, .initial 0 s valid created, ?_⟩
+    have empty := (o.initial cfg 0 s valid created).1.2.2.2.2.1
+    simp [empty]
+  | succ count ih =>
+    obtain ⟨s, reachable, length⟩ := ih
+    have malformed : ¬ WellFormed6 [] := by simp [WellFormed6]
+    obtain ⟨after, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
+      ⟨_, .malformed6 _ [] false malformed⟩
+    have forced := malformed6_forced (o.step_sound cfg s _ after reachable taken)
+    refine ⟨after, .step s after _ reachable taken, ?_⟩
+    rw [forced]
+    simp [Machine.drop, length]
+
+/-- The existing progress and soundness duties contradict every finite
+bound on retained discard records, even for one valid host configuration. -/
+theorem no_discard_bound {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (valid : cfg.Valid) :
+    ¬ ∃ limit, ∀ s, e.Reachable cfg s → (e.view s).discards.length ≤ limit := by
+  rintro ⟨limit, bounded⟩
+  obtain ⟨s, reachable, length⟩ := discards_unbounded o cfg valid (limit + 1)
+  have bound := bounded s reachable
+  omega
+
+#print axioms malformed6_forced
+#print axioms discards_unbounded
+#print axioms no_discard_bound
+
 end Interface
 
 end IpSpec
