@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_service_Lease
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Table_find_loop_body
@@ -99,16 +98,13 @@ def rules.Http1.process_loop0
   (q1 : fictionet_core.queue.Queue (Event B) USER) (i9 : Std.Usize)
   (i10 : Std.Usize) (o2 : Option Std.U64) (b8 : Bool) (b9 : Bool)
   (o3 : Option (Held B)) (o4 : Option fictionet_codec.parse.Span) (b10 : Bool)
-  (b11 : Bool) (i11 : Std.Usize) (b12 : Below) (b13 : Bool)
-  (o5 : Option fictionet_core.byte_stream.service.Lease)
-  (o6 : Option (fictionet_core.byte_stream.service.Lease × Std.Usize))
-  (b14 : Bool) (b15 : Bool) (number : Std.U64) (b16 : Bool) (allowed : Bool)
-  («at» : Std.Usize) :
+  (b11 : Bool) (i11 : Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
+  (number : Std.U64) (b15 : Bool) (allowed : Bool) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < PENDING
   then
-    let b17 ←
+    let b16 ←
       rules.Http1.blocks coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         {
@@ -152,17 +148,13 @@ def rules.Http1.process_loop0
           head_at := i11,
           below := b12,
           settled := b13,
-          release := o5,
-          grant := o6,
-          demanded := b14,
-          overrun := b15
-        } «at» number b16
+          overrun := b14
+        } «at» number b15
     let at1 ← «at» + 1#usize
     rules.Http1.process_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
       w t i i1 i2 b1 i3 i4 i5 b2 b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10 o2 b8
-      b9 o3 o4 b10 b11 i11 b12 b13 o5 o6 b14 b15 number b16 (allowed && (¬
-      b17)) at1
+      b9 o3 o4 b10 b11 i11 b12 b13 b14 number b15 (allowed && (¬ b16)) at1
   else ok allowed
 partial_fixpoint
 
@@ -187,16 +179,13 @@ def rules.Http1.process_loop1
   (q1 : fictionet_core.queue.Queue (Event B) USER) (i9 : Std.Usize)
   (i10 : Std.Usize) (o2 : Option Std.U64) (b8 : Bool) (b9 : Bool)
   (o3 : Option (Held B)) (o4 : Option fictionet_codec.parse.Span) (b10 : Bool)
-  (b11 : Bool) (i11 : Std.Usize) (b12 : Below) (b13 : Bool)
-  (o5 : Option fictionet_core.byte_stream.service.Lease)
-  (o6 : Option (fictionet_core.byte_stream.service.Lease × Std.Usize))
-  (b14 : Bool) (b15 : Bool) (number : Std.U64) (b16 : Bool) (allowed : Bool)
-  («at» : Std.Usize) :
+  (b11 : Bool) (i11 : Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
+  (number : Std.U64) (b15 : Bool) (allowed : Bool) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < PENDING
   then
-    let b17 ←
+    let b16 ←
       rules.Http1.blocks coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         {
@@ -240,17 +229,14 @@ def rules.Http1.process_loop1
           head_at := i11,
           below := b12,
           settled := b13,
-          release := o5,
-          grant := o6,
-          demanded := b14,
-          overrun := b15
-        } «at» number b16
+          overrun := b14
+        } «at» number b15
     let at1 ← «at» + 1#usize
     rules.Http1.process_loop1 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
       w t i i1 i2 b1 i3 i4 i5 b2 limit b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10
-      o2 b8 b9 o3 o4 b10 b11 i11 b12 b13 o5 o6 b14 b15 number b16 (allowed &&
-      (¬ b17)) at1
+      o2 b8 b9 o3 o4 b10 b11 i11 b12 b13 b14 number b15 (allowed && (¬ b16))
+      at1
   else ok allowed
 partial_fixpoint
 
@@ -304,8 +290,8 @@ def rules.Http1.process
                 self.front self.wire_octets self.user self.user_octets
                 self.parked self.abandoned self.last_complete_closed
                 self.pipelined self.segment self.carry self.started self.again
-                self.head_at self.below self.settled self.release self.grant
-                self.demanded self.overrun number info.safe true 0#usize
+                self.head_at self.below self.settled self.overrun number
+                info.safe true 0#usize
             if allowed
             then
               let (o2, get_mut_back) ←
@@ -363,8 +349,7 @@ def rules.Http1.process
                   self.user_octets self.parked self.abandoned
                   self.last_complete_closed self.pipelined self.segment
                   self.carry self.started self.again self.head_at self.below
-                  self.settled self.release self.grant self.demanded
-                  self.overrun number info.safe true 0#usize
+                  self.settled self.overrun number info.safe true 0#usize
               if allowed
               then
                 let (o2, get_mut_back) ←

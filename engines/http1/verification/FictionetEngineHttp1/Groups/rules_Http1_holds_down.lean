@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.fields_Head
-public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Http1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,20 +32,6 @@ def rules.Http1.holds_down
   (self : Http1 B H HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  let b := core.option.Option.is_some self.release
-  if b
-  then ok true
-  else
-    match self.front with
-    | none =>
-      let b1 := core.option.Option.is_some self.grant
-      ok ((¬ self.live) && b1)
-    | some w =>
-      match w with
-      | Wire.Octets _ _ =>
-        let b1 := core.option.Option.is_some self.grant
-        ok (b1 || (¬ self.demanded))
-      | Wire.Finish => ok true
-      | Wire.Close => ok true
+  ok (core.option.Option.is_some self.front)
 
 end fictionet_engine_http1

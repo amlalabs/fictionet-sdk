@@ -3,12 +3,15 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
+public import FictionetCore.Groups.piece_Piece_buffer
 public import FictionetCore.Groups.stack_Up
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Http1
 public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.rules_Http1_room_below
 public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
 @[expose] public section
@@ -41,19 +44,19 @@ def rules.Http1.take_below
   Result (Http1 B H HEAD LINES PENDING USER WIRE)
   := do
   match event with
-  | fictionet_core.byte_stream.service.Event.Data span lease =>
+  | fictionet_core.byte_stream.service.Event.Data span =>
     let b := core.option.Option.is_some self.segment
-    if b
-    then ok { self with overrun := true }
+    let i ←
+      fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
+        span
+    let i1 ←
+      fictionet_core.byte_stream.octets.Octets.backing_len
+        coreconvertAsRefBSliceU8Inst span
+    if (b || (i > self.config.stream_segment)) || (i1 >
+      self.config.stream_backing)
+    then ok { self with below := Below.Failed, overrun := true }
     else
-      ok
-        {
-          self
-            with
-            segment := (some { lease, bytes := span, «at» := 0#usize })
-        }
-  | fictionet_core.byte_stream.service.Event.WriteGrant lease capacity =>
-    ok { self with grant := (some (lease, capacity)), demanded := false }
+      ok { self with segment := (some { bytes := span, «at» := 0#usize }) }
   | fictionet_core.byte_stream.service.Event.Ended ending =>
     let (b, b1) ←
       match self.below with
@@ -63,9 +66,12 @@ def rules.Http1.take_below
     if b1
     then ok { self with below := (Below.Ended ending) }
     else ok { self with below := b }
+  | fictionet_core.byte_stream.service.Event.ReadFailed _ =>
+    ok { self with below := Below.Failed }
+  | fictionet_core.byte_stream.service.Event.WriteFailed _ =>
+    ok { self with below := Below.Failed }
   | fictionet_core.byte_stream.service.Event.Failed _ =>
     ok { self with below := Below.Failed }
-  | fictionet_core.byte_stream.service.Event.WriteReleased _ => ok self
   | fictionet_core.byte_stream.service.Event.WriteFinished => ok self
   | fictionet_core.byte_stream.service.Event.Closed => ok self
 
@@ -81,19 +87,29 @@ def Http1.Insts.Fictionet_coreSMUpEvent.step_loop
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_coreSourceIUpEventInst : fictionet_core.Source I
   (fictionet_core.stack.Up (fictionet_core.byte_stream.service.Event B)))
-  (inputs : I) (self : Http1 B H HEAD LINES PENDING USER WIRE) (did : Bool) :
+  (self : Http1 B H HEAD LINES PENDING USER WIRE) (inputs : I) (did : Bool) :
   Result ((Http1 B H HEAD LINES PENDING USER WIRE) × I × Bool)
   := do
-  let (o, inputs1) ← fictionet_coreSourceIUpEventInst.next inputs
-  match o with
-  | none => ok (self, inputs1, did)
-  | some u =>
-    let self1 ←
-      rules.Http1.take_below coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self u
-    Http1.Insts.Fictionet_coreSMUpEvent.step_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_coreSourceIUpEventInst inputs1 self1 true
+  let b ←
+    rules.Http1.room_below coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+  if b
+  then
+    let (o, inputs1) ← fictionet_coreSourceIUpEventInst.next inputs
+    match o with
+    | none => ok (self, inputs1, did)
+    | some u =>
+      let self1 ←
+        rules.Http1.take_below coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self u
+      let (_, self2) ←
+        Http1.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst fieldsHeadInst self1
+      Http1.Insts.Fictionet_coreSMUpEvent.step_loop
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst fieldsHeadInst fictionet_coreSourceIUpEventInst
+        self2 inputs1 true
+  else ok (self, inputs, did)
 partial_fixpoint
 
 /-- [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::step]:
@@ -118,7 +134,7 @@ def Http1.Insts.Fictionet_coreSMUpEvent.step
   let (self2, inputs1, did) ←
     Http1.Insts.Fictionet_coreSMUpEvent.step_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_coreSourceIUpEventInst inputs self1 false
+      fictionet_coreSourceIUpEventInst self1 inputs false
   let (b, self3) ←
     Http1.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst self2

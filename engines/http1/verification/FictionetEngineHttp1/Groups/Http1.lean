@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_service_Lease
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
@@ -78,9 +77,6 @@ structure Http1 (B : Type _) (H : Type _) (HEAD : Std.Usize) (LINES :
   head_at : Std.Usize
   below : Below
   settled : Bool
-  release : Option fictionet_core.byte_stream.service.Lease
-  grant : Option (fictionet_core.byte_stream.service.Lease × Std.Usize)
-  demanded : Bool
   overrun : Bool
 
 end fictionet_engine_http1

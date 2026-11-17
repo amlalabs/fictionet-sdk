@@ -27,6 +27,10 @@ use fictionet_core::{Down, Time};
 /// body is its head, the end of writing and the close.
 pub(crate) const RULE_WRITES: usize = 3;
 
+/// Input processing can need a response and a close even while application
+/// output is blocked. Application admission leaves these slots available.
+pub(crate) const READ_WRITES: usize = 2;
+
 /// The most events a command or the engine's own work queues: a local
 /// close on a client reports the response it abandons, the recovery record
 /// and the closure.
@@ -205,7 +209,7 @@ impl<
     /// writes of any rule, one content piece of octets, and on a client
     /// that could start a request a free exchange.
     pub(crate) fn command_room(&self) -> bool {
-        if !self.room(RULE_EVENTS, RULE_WRITES) {
+        if !self.room(RULE_EVENTS, RULE_WRITES + READ_WRITES) {
             return false;
         }
         let octets = self.config.transport_octets;
@@ -552,30 +556,27 @@ impl<
     /// about the stream's own storage and shutdown change nothing here.
     pub(crate) fn take_below(&mut self, event: StreamEvent<B>) {
         match event {
-            StreamEvent::Data { span, lease } => {
-                if self.segment.is_some() {
-                    // The engine asks for one segment at a time: the
-                    // stream gives none before the last is released.
+            StreamEvent::Data { span } => {
+                if self.segment.is_some()
+                    | (span.len() > self.config.stream_segment)
+                    | (span.backing_len() > self.config.stream_backing)
+                {
                     self.overrun = true;
+                    self.below = Below::Failed;
                 } else {
-                    self.segment = Some(Held {
-                        lease,
-                        bytes: span,
-                        at: 0,
-                    });
+                    self.segment = Some(Held { bytes: span, at: 0 });
                 }
-            }
-            StreamEvent::WriteGrant { lease, capacity } => {
-                self.grant = Some((lease, capacity));
-                self.demanded = false;
             }
             StreamEvent::Ended(ending) => {
                 if matches!(self.below, Below::Open) {
                     self.below = Below::Ended(ending);
                 }
             }
-            StreamEvent::Failed(_) => self.below = Below::Failed,
-            StreamEvent::WriteReleased(_) => {}
+            // HTTP cannot continue an exchange after either direction
+            // fails. Its closure is a user of the stream's half failures.
+            StreamEvent::ReadFailed(_) | StreamEvent::WriteFailed(_) | StreamEvent::Failed(_) => {
+                self.below = Below::Failed
+            }
             StreamEvent::WriteFinished => {}
             StreamEvent::Closed => {}
         }
@@ -644,14 +645,9 @@ impl<
         if !self.releasable(whole) {
             return false;
         }
-        let lease = match &self.segment {
-            Some(held) => held.lease,
-            None => return false,
-        };
         self.segment = None;
         self.carry = None;
         self.again = false;
-        self.release = Some(lease);
         true
     }
 
@@ -680,7 +676,7 @@ impl<
         } else {
             HEAD_EVENTS
         };
-        self.room(events, 2)
+        self.room(events, READ_WRITES)
     }
 
     /// Whether `receive` does something.
@@ -2351,10 +2347,9 @@ impl<
         }
     }
 
-    /// Whether a step takes a stream event now. Each has its own place,
-    /// so always.
+    /// Reserve the owned segment slot before pulling any stream event.
     pub fn room_below(&self) -> bool {
-        true
+        !self.handed & self.segment.is_none()
     }
 
     /// Whether a step takes a command now.
@@ -2369,99 +2364,41 @@ impl<
 
     /// Whether a pull gives the stream a command now.
     pub fn holds_down(&self) -> bool {
-        if self.release.is_some() {
-            return true;
-        }
-        match &self.front {
-            Some(Wire::Octets { .. }) => self.grant.is_some() | !self.demanded,
-            Some(_) => true,
-            None => !self.live & self.grant.is_some(),
-        }
+        self.front.is_some()
     }
 
-    // ---- Downward (`drainTransport`, as octets under grants) ----
-
-    /// The next command for the stream: a release first, then the queued
-    /// writes in order, each under a grant.
+    /// Transfer the next range, cutting it without copying to the joint
+    /// segment limit. Controls remain ordered after all preceding bytes.
     pub(crate) fn give_down(&mut self) -> Option<Down<StreamCommand<B>>> {
-        if let Some(lease) = self.release.take() {
-            return Some(Down(StreamCommand::ReleaseRx(lease)));
-        }
         match self.front.take() {
-            Some(Wire::Octets { bytes, content }) => self.write_under_grant(bytes, content),
-            Some(end) => self.end_under_grant(end),
-            None => {
-                // A grant that came after the last write goes back.
-                if self.live {
-                    return None;
+            Some(Wire::Octets { bytes, content }) => {
+                let length = bytes.len();
+                let count = length.min(self.config.stream_segment);
+                if content {
+                    self.wire_octets -= count;
                 }
-                match self.grant.take() {
-                    Some((lease, _)) => Some(Down(StreamCommand::ReturnWrite(lease))),
-                    None => None,
-                }
+                let span = if count < length {
+                    let first = bytes.part(0, count);
+                    self.front = Some(Wire::Octets {
+                        bytes: bytes.part(count, length),
+                        content,
+                    });
+                    first
+                } else {
+                    self.front = self.wire.pop();
+                    bytes
+                };
+                Some(Down(StreamCommand::Write { span }))
             }
-        }
-    }
-
-    /// The next octets of a queued write, under the grant held; without
-    /// one, the demand for it, once.
-    fn write_under_grant(
-        &mut self,
-        bytes: Octets<B>,
-        content: bool,
-    ) -> Option<Down<StreamCommand<B>>> {
-        let length = bytes.len();
-        let (lease, amount) = match self.grant.take() {
-            Some(grant) => grant,
-            None => {
-                self.front = Some(Wire::Octets { bytes, content });
-                if self.demanded {
-                    return None;
-                }
-                self.demanded = true;
-                return Some(Down(StreamCommand::RequestWrite { maximum: length }));
+            Some(Wire::Finish) => {
+                self.front = self.wire.pop();
+                Some(Down(StreamCommand::FinishWrite))
             }
-        };
-        if amount == 0 {
-            self.front = Some(Wire::Octets { bytes, content });
-            return Some(Down(StreamCommand::ReturnWrite(lease)));
-        }
-        let count = if amount < length { amount } else { length };
-        if content {
-            self.wire_octets = if count < self.wire_octets {
-                self.wire_octets - count
-            } else {
-                0
-            };
-        }
-        if count < length {
-            let first = bytes.part(0, count);
-            self.front = Some(Wire::Octets {
-                bytes: bytes.part(count, length),
-                content,
-            });
-            return Some(Down(StreamCommand::Write {
-                span: first,
-                grant: lease,
-            }));
-        }
-        self.front = self.wire.pop();
-        Some(Down(StreamCommand::Write {
-            span: bytes,
-            grant: lease,
-        }))
-    }
-
-    /// The end of writing or the close, after any grant goes back unused.
-    fn end_under_grant(&mut self, wire: Wire<B>) -> Option<Down<StreamCommand<B>>> {
-        if let Some((lease, _)) = self.grant.take() {
-            self.front = Some(wire);
-            return Some(Down(StreamCommand::ReturnWrite(lease)));
-        }
-        self.front = self.wire.pop();
-        match wire {
-            Wire::Close => Some(Down(StreamCommand::Close)),
-            _ => Some(Down(StreamCommand::FinishWrite)),
+            Some(Wire::Close) => {
+                self.front = self.wire.pop();
+                Some(Down(StreamCommand::Close))
+            }
+            None => None,
         }
     }
 }

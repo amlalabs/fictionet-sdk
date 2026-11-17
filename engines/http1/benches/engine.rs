@@ -127,6 +127,8 @@ fn config() -> Config {
         user_octets: 65536,
         transport_octets: 65536,
         piece: PIECE,
+        stream_segment: PIECE,
+        stream_backing: 65536,
         failed_pipeline: false,
     }
 }
@@ -164,10 +166,12 @@ struct World {
 
 impl World {
     fn new(limit: usize) -> Self {
+        let mut config = config();
+        config.stream_segment = limit.min(65536);
         World {
-            client: Box::new(Engine::new(config(), false).expect("a client")),
-            server: Box::new(Engine::new(config(), true).expect("a server")),
-            pipe: Pipe::new(1, 65536, limit).expect("a pipe"),
+            client: Box::new(Engine::new(config, false).expect("a client")),
+            server: Box::new(Engine::new(config, true).expect("a server")),
+            pipe: Pipe::new(65536, config.stream_segment, config.stream_backing).expect("a pipe"),
             to_client: Commands(VecDeque::new()),
             to_server: Commands(VecDeque::new()),
             answer: Shared::new(
@@ -183,9 +187,12 @@ impl World {
     fn round(&mut self) {
         let now = Time(0);
         let _ = SM::<Down<Cmd>>::step(&mut *self.client, now, &mut self.to_client);
-        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.client)
-        {
-            self.pipe.take(false, command);
+        while self.pipe.command_room(false) {
+            let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.client)
+            else {
+                break;
+            };
+            assert!(self.pipe.take(false, command).is_ok());
         }
         let mut events = Gives(&mut self.pipe, false);
         let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.client, now, &mut events);
@@ -198,9 +205,12 @@ impl World {
             }
         }
         let _ = SM::<Down<Cmd>>::step(&mut *self.server, now, &mut self.to_server);
-        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.server)
-        {
-            self.pipe.take(true, command);
+        while self.pipe.command_room(true) {
+            let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.server)
+            else {
+                break;
+            };
+            assert!(self.pipe.take(true, command).is_ok());
         }
         let mut events = Gives(&mut self.pipe, true);
         let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.server, now, &mut events);
@@ -319,7 +329,7 @@ fn main() {
     };
     let elapsed = start.elapsed();
     assert!(!world.client.overrun() & !world.server.overrun());
-    assert_eq!(world.pipe.refused(), 0);
+    assert!(!world.pipe.invalid_input());
     println!(
         "{workload}: {iterations} iterations, {} responses, {} content octets, {:?} wall, {:.0} ns per iteration",
         world.done,

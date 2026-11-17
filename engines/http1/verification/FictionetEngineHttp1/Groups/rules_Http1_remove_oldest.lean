@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
-public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.byte_stream_octets_Short_keep
+public import FictionetCore.Groups.byte_stream_octets_Short_new
+public import FictionetCore.Groups.byte_stream_octets_Short_room
 public import FictionetCore.Groups.table_Table_find_loop_body
 public import FictionetCore.Groups.table_Table_remove
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists

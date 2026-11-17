@@ -5,6 +5,7 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Admission
 public import FictionetEngineHttp1.Groups.Sending
 public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 @[expose] public section
@@ -39,17 +40,17 @@ def rules.Http1.command_room
   (self : Http1 B H HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
+  let i ← rules.RULE_WRITES + rules.READ_WRITES
   let b ←
     rules.Http1.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst self rules.RULE_EVENTS
-      rules.RULE_WRITES
+      corecloneCloneInst fieldsHeadInst self rules.RULE_EVENTS i
   if b
   then
     if self.wire_octets > self.config.transport_octets
     then ok false
     else
-      let i ← self.config.transport_octets - self.wire_octets
-      if i < self.config.piece
+      let i1 ← self.config.transport_octets - self.wire_octets
+      if i1 < self.config.piece
       then ok false
       else
         let b1 ←

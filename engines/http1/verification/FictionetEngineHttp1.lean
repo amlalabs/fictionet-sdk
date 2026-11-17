@@ -26,6 +26,7 @@ public import FictionetEngineHttp1.Groups.Held
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Is
 public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.Http1_request
 public import FictionetEngineHttp1.Groups.Http1_response
@@ -82,6 +83,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 public import FictionetEngineHttp1.Groups.rules_Http1_end_ready
 public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.rules_Http1_room_below
 public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
 public import FictionetEngineHttp1.Groups.rules_Http1_take_below
@@ -96,9 +98,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_encode_response
 public import FictionetEngineHttp1.Groups.rules_Http1_client_request
 public import FictionetEngineHttp1.Groups.rules_Http1_takes_command
 public import FictionetEngineHttp1.Groups.rules_Http1_unpark
-public import FictionetEngineHttp1.Groups.rules_Http1_end_under_grant
-public import FictionetEngineHttp1.Groups.rules_Http1_write_under_grant
-public import FictionetEngineHttp1.Groups.rules_Http1_room_below
+public import FictionetEngineHttp1.Groups.rules_Http1_give_down
 public import FictionetEngineHttp1.Groups.rules_Http1_room_above
 public import FictionetEngineHttp1.Groups.rules_Http1_holds_up
 public import FictionetEngineHttp1.Groups.rules_Http1_holds_down

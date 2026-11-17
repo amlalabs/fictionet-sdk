@@ -4,14 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
+public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.byte_stream_service_Command
-public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.stack_Down
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Http1
-public import FictionetEngineHttp1.Groups.rules_Http1_end_under_grant
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,80 +29,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::write_under_grant]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.write_under_grant
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE)
-  (bytes : fictionet_core.byte_stream.octets.Octets B) (content : Bool) :
-  Result ((Option (fictionet_core.stack.Down
-    (fictionet_core.byte_stream.service.Command B))) × (Http1 B H HEAD LINES
-    PENDING USER WIRE))
-  := do
-  let length ←
-    fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
-      bytes
-  let (o, o1) := core.option.Option.take self.grant
-  match o with
-  | none =>
-    if self.demanded
-    then
-      ok (none,
-        { self with front := (some (Wire.Octets bytes content)), grant := o1 })
-    else
-      ok (some (fictionet_core.byte_stream.service.Command.RequestWrite
-        length),
-        {
-          self
-            with
-            front := (some (Wire.Octets bytes content)),
-            grant := o1,
-            demanded := true
-        })
-  | some grant =>
-    let (lease, amount) := grant
-    if amount = 0#usize
-    then
-      ok (some (fictionet_core.byte_stream.service.Command.ReturnWrite lease),
-        { self with front := (some (Wire.Octets bytes content)), grant := o1 })
-    else
-      let count ← if amount < length
-                    then ok amount
-                    else ok length
-      let i ←
-        if content
-        then
-          if count < self.wire_octets
-          then self.wire_octets - count
-          else ok 0#usize
-        else ok self.wire_octets
-      if count < length
-      then
-        let first ←
-          fictionet_core.byte_stream.octets.Octets.part
-            coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes 0#usize count
-        let o2 ←
-          fictionet_core.byte_stream.octets.Octets.part
-            coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes count length
-        ok (some (fictionet_core.byte_stream.service.Command.Write first
-          lease),
-          {
-            self
-              with
-              front := (some (Wire.Octets o2 content)),
-              wire_octets := i,
-              grant := o1
-          })
-      else
-        let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
-        ok (some (fictionet_core.byte_stream.service.Command.Write bytes
-          lease),
-          { self with wire := q, front := o2, wire_octets := i, grant := o1 })
-
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::give_down]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.give_down
@@ -116,40 +42,47 @@ def rules.Http1.give_down
     (fictionet_core.byte_stream.service.Command B))) × (Http1 B H HEAD LINES
     PENDING USER WIRE))
   := do
-  let (o, o1) := core.option.Option.take self.release
+  let (o, o1) := core.option.Option.take self.front
   match o with
-  | none =>
-    let (o2, o3) := core.option.Option.take self.front
-    match o2 with
-    | none =>
-      if self.live
-      then ok (none, { self with front := o3, release := o1 })
+  | none => ok (none, { self with front := o1 })
+  | some w =>
+    match w with
+    | Wire.Octets bytes content =>
+      let length ←
+        fictionet_core.byte_stream.octets.Octets.len
+          coreconvertAsRefBSliceU8Inst bytes
+      let count ←
+        lift (core.cmp.impls.OrdUsize.min length self.config.stream_segment)
+      let i ←
+        if content
+        then self.wire_octets - count
+        else ok self.wire_octets
+      if count < length
+      then
+        let first ←
+          fictionet_core.byte_stream.octets.Octets.part
+            coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes 0#usize count
+        let o2 ←
+          fictionet_core.byte_stream.octets.Octets.part
+            coreconvertAsRefBSliceU8Inst corecloneCloneInst bytes count length
+        ok (some (fictionet_core.byte_stream.service.Command.Write first),
+          {
+            self
+              with
+              front := (some (Wire.Octets o2 content)), wire_octets := i
+          })
       else
-        let (o4, o5) := core.option.Option.take self.grant
-        match o4 with
-        | none =>
-          ok (none, { self with front := o3, release := o1, grant := o5 })
-        | some p =>
-          let (lease, _) := p
-          ok (some (fictionet_core.byte_stream.service.Command.ReturnWrite
-            lease), { self with front := o3, release := o1, grant := o5 })
-    | some w =>
-      match w with
-      | Wire.Octets bytes content =>
-        rules.Http1.write_under_grant coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with front := o3, release := o1 } bytes content
-      | Wire.Finish =>
-        rules.Http1.end_under_grant coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with front := o3, release := o1 } Wire.Finish
-      | Wire.Close =>
-        rules.Http1.end_under_grant coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with front := o3, release := o1 } Wire.Close
-  | some lease =>
-    ok (some (fictionet_core.byte_stream.service.Command.ReleaseRx lease),
-      { self with release := o1 })
+        let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
+        ok (some (fictionet_core.byte_stream.service.Command.Write bytes),
+          { self with wire := q, front := o2, wire_octets := i })
+    | Wire.Finish =>
+      let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
+      ok (some fictionet_core.byte_stream.service.Command.FinishWrite,
+        { self with wire := q, front := o2 })
+    | Wire.Close =>
+      let (o2, q) ← fictionet_core.queue.Queue.pop self.wire
+      ok (some fictionet_core.byte_stream.service.Command.Close,
+        { self with wire := q, front := o2 })
 
 /-- [fictionet_engine_http1::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_core::byte_stream::service::Command<B>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::next]:
     Source: 'engines/http1/src/lib.rs'
