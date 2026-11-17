@@ -276,6 +276,7 @@ structure IcmpError where
   type : Octet
   code : Octet
   rest : List Octet
+  rest_four : rest.length = 4
   originalHeader : List Octet
   localAddress : Address
   remote : Address
@@ -1850,6 +1851,7 @@ example : broadcastOrMulticast (exArrival exHere (.v4 [224, 0, 0, 1] rfl) []) = 
 /-- An ICMP error about the example datagram, as IP passes it up. -/
 private def exIcmp (sender : Address) (type : Octet) : IcmpError :=
   { sender, destination := exHere, options := [], type, code := 0, rest := [0, 0, 0, 0],
+    rest_four := rfl,
     originalHeader := [], localAddress := exHere, remote := exThere,
     quoted := datagramFor exSend exHere }
 
