@@ -6,11 +6,27 @@ import IpEngineSpec
 1. Memory bound (`run_storage_bound`, `storage_pieces`, `run_state_bound`,
    `Interface.capacity_of_steps`): every list the engine keeps stays within
    `Config.stateBudget` for every sequence of inputs.
+2. The engine spec refines the protocol spec. This is proved contract by
+   contract, not as one theorem. Proved: host acceptance in both directions
+   (`Interface.addressed4_iff`, `addressed6_iff`, `routeOpen4_iff`,
+   `hostDelivery4_accept`, `hostDelivery4_discard`, `hostDelivery6`),
+   Identification uniqueness (`Interface.Obligations.identification`), the
+   ICMPv6 rate limit (`Interface.Obligations.rate_limited`), reassembly
+   soundness (`Reassembly4.reassembly_sound`, `Reassembly6.finish_reassembly`),
+   and the ICMP actions and error origination (`IpIcmpResponder`). Open:
+   reassembly contract instances, the encoded Echo Reply, the error causes.
+3. Interface agreement with the link below and the transports above is not
+   proved. The link, UDP and TCP engine specs each declare their own input
+   types (`Packet4`, `Packet6`, `Datagram`, `Arrival`), and an IP `Frame` or
+   `Delivery` becomes one of them only through that layer's decoder. The
+   check needs boundary types the layers share.
 4. No deadlock (`tick_admitted`, `arp_admitted`, `takeReceived_admitted`,
    `takeTransmitted_admitted`, `Interface.Obligations.no_deadlock`): in every
    state within the budget the clock can move to any later time, a queued
    output can be handed over, and an ARP input is taken. For an
-   implementation this holds in every reachable state.
+   implementation this holds in every reachable state. Open: that the engine
+   relation has a result for every IPv4 and IPv6 packet (it is proved for
+   ARP, and used as a hypothesis for packets).
 -/
 
 namespace IpSpec
