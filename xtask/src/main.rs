@@ -258,6 +258,7 @@ fn help() -> io::Result<()> {
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
         CHARON defaults to /home/souvik/tools/aeneas-xcrate/bin/charon\n\
         AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
+        AENEAS_LEAN overrides the Aeneas Lean library directory in Lake packages.\n\
         the build that has -external-crate.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
         Every translator runs detached in fictionet-build.slice under 8 GB.\n\
@@ -448,9 +449,13 @@ fn run_remotely(root: &Path, target: &Path, arguments: &[OsString]) -> io::Resul
     }
 }
 
-/// Runs an executable in fictionet-build.slice under a memory cap, beside
-/// other jobs.
+/// Runs an executable in its own process group, with a memory cap on Linux.
 fn scoped(executable: &Path, memory: &str) -> Command {
+    if !cfg!(target_os = "linux") {
+        let mut command = Command::new(executable);
+        command.process_group(0);
+        return command;
+    }
     let mut command = Command::new("nohup");
     command.args([
         "systemd-run",
@@ -1300,18 +1305,30 @@ struct Package {
 /// The folders named by a lakefile's `require <name> from "<path>"` lines,
 /// for a lakefile in `folder`: those in the workspace relative to `root`,
 /// then the others, such as the Aeneas library's, joined to `root`.
-fn requires(lakefile: &str, root: &Path, folder: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+fn requires(
+    lakefile: &str,
+    root: &Path,
+    folder: &Path,
+    aeneas: Option<&Path>,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut inside = Vec::new();
     let mut outside = Vec::new();
     for line in lakefile.lines() {
-        let Some((_, path)) = line
+        let Some((name, source)) = line
             .trim_start()
             .strip_prefix("require ")
-            .and_then(|rest| rest.split_once(" from \""))
+            .and_then(|rest| rest.split_once(" from "))
         else {
             continue;
         };
-        let Some((path, _)) = path.split_once('"') else {
+        let path = if let Some(source) = source.strip_prefix('"') {
+            source.split_once('"').map(|(path, _)| Path::new(path))
+        } else if name == "aeneas" && source.contains("IO.getEnv \"AENEAS_LEAN\"") {
+            aeneas.or_else(|| source.rsplit('"').nth(1).map(Path::new))
+        } else {
+            None
+        };
+        let Some(path) = path else {
             continue;
         };
         let path = folder.join(path);
@@ -1340,6 +1357,7 @@ fn normal(path: &Path) -> Option<PathBuf> {
 
 /// Every Lean package in the workspace, outside hidden folders and `target`.
 fn packages(root: &Path) -> io::Result<Vec<Package>> {
+    let aeneas = env::var_os("AENEAS_LEAN").map(PathBuf::from);
     let mut found = Vec::new();
     let mut pending = vec![PathBuf::new()];
     while let Some(folder) = pending.pop() {
@@ -1352,7 +1370,7 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
                 }
             } else if name == "lakefile.lean" {
                 let lakefile = fs::read_to_string(entry.path())?;
-                let (requires, outside) = requires(&lakefile, root, &folder);
+                let (requires, outside) = requires(&lakefile, root, &folder, aeneas.as_deref());
                 found.push(Package {
                     requires,
                     outside,
@@ -1894,6 +1912,24 @@ mod tests {
     }
 
     #[test]
+    fn aeneas_override_remains_a_tracked_dependency() {
+        let lakefile = "require aeneas from (run_io do return System.FilePath.mk \
+            ((← IO.getEnv \"AENEAS_LEAN\").getD \"/opt/aeneas/backends/lean\"))";
+        for (library, expected) in [
+            (None, "/opt/aeneas/backends/lean"),
+            (
+                Some(Path::new("/Users/build/aeneas")),
+                "/Users/build/aeneas",
+            ),
+        ] {
+            assert_eq!(
+                requires(lakefile, Path::new("/w"), Path::new("protocols/a"), library),
+                (Vec::new(), vec![PathBuf::from(expected)])
+            );
+        }
+    }
+
+    #[test]
     fn dependents_come_through_other_packages() {
         let package = |folder: &str, requires: &[&str]| Package {
             folder: PathBuf::from(folder),
@@ -1913,7 +1949,8 @@ mod tests {
             requires(
                 lakefile,
                 Path::new("/w"),
-                Path::new("protocols/b/verification")
+                Path::new("protocols/b/verification"),
+                None
             ),
             (
                 vec![PathBuf::from("protocols/a/verification")],
