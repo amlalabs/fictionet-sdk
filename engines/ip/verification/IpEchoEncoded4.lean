@@ -1,8 +1,4 @@
-import IpEchoOrigin4
-import IpEchoReturnRoute4
-import IpEchoEnvelope4
-import IpTtlBound
-import IpPathMtuBounds
+import IpEchoContextEncoded4
 
 namespace IpSpec.Interface
 
@@ -51,42 +47,12 @@ theorem received4_echo_encoded (cfg : Config) (valid : cfg.Valid)
     change byteAt (p.take (v4Ihl p * 4)) 0 % 16 = byteAt p 0 % 16
     rw [Reassembly4.byteAt_take p _ 0 (by omega)]
   have exactHeader : (header4 p).length = v4Ihl (header4 p) * 4 := by rw [headerLength, headerIhl]
-  have destinationLength : (destination4 (header4 p)).length = 4 := by
-    simp only [destination4, slice, List.length_take, List.length_drop]
-    omega
-  have specificLength := specific4_length cfg valid _ specific destinationLength chosen
-  have short := echoOptions4_received_budget queued c specific (header4 p) receivedAt specificLength
-    headerLong exactHeader clean.1 rfl
-  obtain ⟨optionsValid, security, outputRoutes⟩ := echo_wire_context queued c specific (header4 p)
-    receivedAt sending.now specificLength received.sourceLength headerLong exactHeader clean.1 rfl
-  have minimum := emtuS4_minimum valid paths specific (returnRoute4 c).1 0
-  have room : 20 + 4 * (((echoOptions4 queued c specific).length + 3) / 4) + 8 ≤
-      min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0) := by omega
-  have destination : (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body)
-      bytes).header.dst = addr4 (returnRoute4 c).1 := by
-    have wire := emits
-    dsimp only [Emits4] at wire
-    change BitVec.ofNat 32 (v4Dst bytes) = _
-    rw [addr4_destination, wire.2.2.2.2.2.2.2.2.2.2.2.1]
-    rfl
-  have shortRoute : (returnRoute4 c).2.flatten.length ≤ 40 := by
-    rw [echoOptions4_chunks] at short
-    simp only [List.flatten_append, List.length_append] at short
-    omega
-  have returned := echo_return_route c request _ received.sourceLength received.src framed receivedRoutes
-    closed shortRoute destination outputRoutes
-  refine ⟨request, meaning, echo4_encoded_envelope cfg codec contract queued sending c request specific
-    received code id sq data body bytes message ?_ ttl.1 short room encoded emits optionsValid ?_
-    returned hop routes route⟩
-  · change singleHost4 cfg (source4 (stampHeader4 receivedAt (some specific) (header4 p))) = true
-    rw [(stamp_addresses receivedAt _ _ headerLong).1]
-    exact replyable
-  · intro option member
-    have absent := security option member
-    cases option with
-    | security => exact False.elim absent
-    | other kind data => split <;> simp_all [EchoNoSecurity4]
-    | _ => trivial
+  refine ⟨request, meaning, echo4_context_encoded cfg valid codec contract queued sending ttl paths c request
+    specific (header4 p) receivedAt received headerLong exactHeader clean.1 rfl framed receivedRoutes closed
+      code id sq data body bytes message ?_ encoded emits hop routes route⟩
+  change singleHost4 cfg (source4 (stampHeader4 receivedAt (some specific) (header4 p))) = true
+  rw [(stamp_addresses receivedAt _ _ headerLong).1]
+  exact replyable
 
 #print axioms received4_echo_encoded
 
@@ -129,6 +95,24 @@ theorem Obligations.echo4_wire_contract {State : Type} {engine : Engine State}
     (obligations.ttl_valid cfg state reachable) (obligations.pathMtu_valid cfg reachable)
 
 #print axioms Obligations.echo4_wire_contract
+
+/-- The internal machine queued by actual IPv4 reception inherits the
+reachable state's TTL and path-MTU guarantees before ICMP dispatch. -/
+theorem Obligations.echo4_wire_contract_after_receive {State : Type} {engine : Engine State}
+    (obligations : Obligations engine) (cfg : Config) (state : State)
+    (reachable : engine.Reachable cfg state) (queued sending : Machine) (p : Bytes) (broadcast : Bool)
+    (receive : Receive4 cfg (engine.view state) p broadcast queued) :
+    Echo4WireContract cfg engine.codec queued sending := by
+  have valid := (obligations.reachable_ready cfg reachable).1
+  have ttl := obligations.ttl_valid cfg state reachable
+  have paths := obligations.pathMtu_valid cfg reachable
+  have ttlSame := Ttl.receive4_ttl receive
+  have queuedTtl : Ttl.Valid queued := by simpa only [Ttl.Valid, ttlSame] using ttl
+  have queuedPaths : PathMtuRowsValid cfg queued := by
+    simpa only [PathMtuRowsValid, receive4_pathMtu receive] using paths
+  exact received4_echo_encoded cfg valid engine.codec obligations.codec queued sending queuedTtl queuedPaths
+
+#print axioms Obligations.echo4_wire_contract_after_receive
 
 end IpSpec.Interface
 
