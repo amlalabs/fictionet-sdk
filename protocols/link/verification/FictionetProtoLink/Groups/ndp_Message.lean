@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoLink.Groups.ndp_fixed_Redirect
+public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_Envelope
-public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
-public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_checksum
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,8 +35,7 @@ structure ndp.Message where
   sum : fictionet_codec.checksum.Internet
   total : Std.Usize
   header : ndp.Header
-  «have» : Std.Usize
-  need : Std.Usize
+  fixed : ndp.fixed.Fixed
   header_done : Bool
   option : ndp.NdOption
   option_have : Std.Usize
@@ -46,20 +46,6 @@ structure ndp.Message where
   done : Bool
   ended : Bool
   sending : Bool
-
-/-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Message}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Message.Insts.CoreCloneClone.clone
-  (self : ndp.Message) : Result ndp.Message := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Message.Insts.CoreCloneClone : core.clone.Clone ndp.Message := {
-  clone := ndp.Message.Insts.CoreCloneClone.clone
-}
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::new]:
     Source: 'protocols/link/src/ndp.rs'
@@ -78,8 +64,7 @@ def ndp.Message.new
         sum := i,
         total := 0#usize,
         header := ndp.Header.RouterSolicitation,
-        «have» := 0#usize,
-        need := 1#usize,
+        fixed := ndp.fixed.Fixed.Start,
         header_done := false,
         option := (ndp.NdOption.Mtu 0#u32),
         option_have := 0#usize,
