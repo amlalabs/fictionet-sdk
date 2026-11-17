@@ -169,9 +169,75 @@ theorem observe_suppressed (probes : Nat) (s : State) (counts : Counts) (o : Opt
     · simp only [ite_eq_right guard] at different
       exact False.elim (different rfl)
 
+/-- A forwarded observation is the exact observation of the core step.
+Suppressing a network request does not authorize replacing any output. -/
+theorem observe_forwarded (probes : Nat) (s : State) (counts : Counts)
+    (o : Option Output) (output : Output)
+    (forwarded : (observe probes s counts o).1 = some output) : o = some output := by
+  by_cases same : (observe probes s counts o).1 = o
+  · exact same.symm.trans forwarded
+  · obtain ⟨_, _, _, _, _, _, suppressed⟩ := observe_suppressed probes s counts o same
+    rw [suppressed] at forwarded
+    cases forwarded
+
+/-- Network loss is separate from the RFC engine observation. A loss here
+is exactly a suppressed broadcast resolution request, never a reply, a
+unicast poll, or an application/failure indication. -/
+inductive RequestDelivery : Option Output → Option Output → Prop where
+  | keep (output) : RequestDelivery output output
+  | lose (destination : Bytes) (packet : ArpPacket)
+      (broadcast : destination = List.replicate 6 255) (request : packet.op = 1) :
+      RequestDelivery (some (.arp destination packet)) none
+
+theorem observe_delivery (probes : Nat) (s : State) (counts : Counts) (o : Option Output) :
+    RequestDelivery o (observe probes s counts o).1 := by
+  by_cases same : (observe probes s counts o).1 = o
+  · rw [same]; exact .keep _
+  · obtain ⟨destination, packet, original, broadcast, request, _, suppressed⟩ :=
+      observe_suppressed probes s counts o same
+    rw [suppressed, original]
+    exact .lose _ _ broadcast request
+
+/-- Include the core observations as well as the final state. Advice may
+return busy; any returned packet is queued for a later drain. -/
+theorem settle_observations (probes : Nat) (s : GiveUp) (c : Choices) :
+    ∃ advice observations,
+      Run s.engine advice observations (settle probes s c).engine ∧
+      (advice = [] ∧ observations = [] ∨
+        ∃ destination, advice = [.arpFailure destination] ∧
+          observations = [(step s.engine (.arpFailure destination) c).1]) := by
+  unfold settle
+  dsimp only
+  split
+  · exact ⟨[], [], .nil _, Or.inl ⟨rfl, rfl⟩⟩
+  · rename_i entry _
+    exact ⟨[.arpFailure entry.1], [(step s.engine (.arpFailure entry.1) c).1],
+      .cons ⟨c, rfl⟩ (.nil _), Or.inr ⟨entry.1, rfl, rfl⟩⟩
+
+/-- This closes both the state and observation sides of GiveUp. The
+original engine output remains in the core trace even if the world loses
+its broadcast request; the only additional input is explicit failure advice. -/
+theorem giveUp_preserves (probes : Nat) (s : GiveUp) (a : Action) (c : Choices) :
+    ∃ coreOutput middle advice observations,
+      Transition s.engine a coreOutput middle ∧
+      Run middle advice observations (giveUpStep probes s a c).2.engine ∧
+      (advice = [] ∨ ∃ destination, advice = [.arpFailure destination]) ∧
+      advice.length ≤ 1 ∧
+      RequestDelivery coreOutput (giveUpStep probes s a c).1 := by
+  obtain ⟨advice, observations, run, shape⟩ := settle_observations probes
+    ⟨(step s.engine a c).2, (observe probes (step s.engine a c).2 s.counts
+      (step s.engine a c).1).2⟩ c
+  refine ⟨(step s.engine a c).1, (step s.engine a c).2, advice, observations,
+    ⟨c, rfl⟩, run, ?_, ?_, observe_delivery _ _ _ _⟩
+  · rcases shape with ⟨rfl, _⟩ | ⟨destination, rfl, _⟩
+    · exact Or.inl rfl
+    · exact Or.inr ⟨destination, rfl⟩
+  · rcases shape with ⟨rfl, _⟩ | ⟨destination, rfl, _⟩ <;> simp
+
 #print axioms giveUp_memory
 #print axioms giveUp_step_run
 #print axioms observe_suppressed
+#print axioms giveUp_preserves
 
 inductive AdapterOutput where
   | core (output : Output)
@@ -204,6 +270,46 @@ def refusedSend (s : State) (a : Action) (c : Choices) : Option AdapterOutput :=
     | _ => none
   else none
 
+/-- A returned packet is the original refused send. Its engine observation
+is busy and its engine state is unchanged; no packet failure is invented. -/
+theorem refusedSend_core (s : State) (a : Action) (c : Choices) (output : AdapterOutput)
+    (returned : refusedSend s a c = some output) :
+    step s a c = (some .busy, s) ∧
+      ((∃ packet, a = .send4 packet ∧ output = .noRow4 packet) ∨
+       (∃ packet, a = .send6 packet ∧ output = .noRow6 packet)) := by
+  unfold refusedSend at returned
+  dsimp only at returned
+  split at returned
+  · rename_i pressure
+    cases a <;> simp only at returned
+    all_goals try cases returned
+    all_goals
+      constructor
+      · simp only [step, Action.trusted]
+        rw [ite_eq_right (by omega : ¬(workReserve (effects s _ c).2 ≤
+          (effects s _ c).2.config.workCapacity ∧
+          (effects s _ c).2.out.length ≤ (effects s _ c).2.config.outputCapacity))]
+        rfl
+      · first | exact Or.inl ⟨_, rfl, rfl⟩ | exact Or.inr ⟨_, rfl, rfl⟩
+  · cases returned
+
+/-- Peer storage refusal is a real core transition which retains the
+frame. Consuming that frame as network loss is outside this observation. -/
+theorem peer_full_core (s : State) (a : Action) (c : Choices)
+    (peer : peerInput a = true) (full : (step s a c).1 = some .full) :
+    step s a c = (some .full, s) := by
+  cases a <;> simp only [peerInput] at peer
+  all_goals try cases peer
+  all_goals
+    unfold step at full ⊢
+    dsimp only at full ⊢
+    split at full
+    · simp only [effects, rawEffects] at full
+      cases full
+    · rename_i refused
+      rw [ite_eq_right refused]
+      exact Prod.ext full rfl
+
 /-- This adapter consumes only the row refusal. Output backpressure keeps
 the input with the caller. The inner GiveUp policy remains an independent
 machine; successful inputs use its step without duplicating its counters. -/
@@ -216,6 +322,94 @@ def dropWhenFullStep (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices
   else
     let next := giveUpStep probes s.inner a c
     (next.1.map AdapterOutput.core, { s with inner := next.2 })
+
+/-- World delivery is distinct from the engine observation. A refused
+input can be lost by the network, or the identical refused application
+packet can be returned. Neither is an invented engine output. -/
+inductive Delivery (a : Action) : Option Output → Option AdapterOutput → Prop where
+  | request {original delivered} (delivery : RequestDelivery original delivered) :
+      Delivery a original (delivered.map AdapterOutput.core)
+  | peerLoss (peer : peerInput a = true) : Delivery a (some .full) none
+  | return4 (packet : Packet4) (input : a = .send4 packet) :
+      Delivery a (some .busy) (some (.noRow4 packet))
+  | return6 (packet : Packet6) (input : a = .send6 packet) :
+      Delivery a (some .busy) (some (.noRow6 packet))
+
+/-- A separately named world relation records loss and packet return.
+Every engine observation, including full/busy and suppressed requests,
+remains a real core transition. The optional internal action is solely
+higher-layer ARP failure advice. This is not Transition with erased outputs. -/
+def LossyWorldTransition (s : State) (a : Action) (delivered : Option AdapterOutput)
+    (t : State) : Prop :=
+  ∃ original middle advice observations,
+    Transition s a original middle ∧ Run middle advice observations t ∧
+    (advice = [] ∨ ∃ destination, advice = [.arpFailure destination]) ∧
+    Delivery a original delivered
+
+/-- The executable stack preserves the full core trace, including the
+original attempted input when the outer world discards a refusal. -/
+theorem stacked_preserves (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices) :
+    LossyWorldTransition s.inner.engine a (dropWhenFullStep probes s a c).1
+      (dropWhenFullStep probes s a c).2.inner.engine := by
+  unfold dropWhenFullStep
+  split
+  · rename_i refused
+    have condition := refused
+    simp only [Bool.and_eq_true, beq_iff_eq] at condition
+    have core := peer_full_core s.inner.engine a c condition.1 condition.2
+    exact ⟨some .full, s.inner.engine, [], [], ⟨c, core⟩, .nil _,
+      Or.inl rfl, .peerLoss condition.1⟩
+  · split
+    · rename_i returned
+      obtain ⟨output, equality⟩ := Option.isSome_iff_exists.mp returned
+      have core := refusedSend_core s.inner.engine a c output equality
+      rw [equality]
+      rcases core.2 with ⟨packet, input, rfl⟩ | ⟨packet, input, rfl⟩
+      · exact ⟨some .busy, s.inner.engine, [], [], ⟨c, core.1⟩, .nil _,
+          Or.inl rfl, .return4 packet input⟩
+      · exact ⟨some .busy, s.inner.engine, [], [], ⟨c, core.1⟩, .nil _,
+          Or.inl rfl, .return6 packet input⟩
+    · obtain ⟨original, middle, advice, observations, first, tail, shape, _, delivery⟩ :=
+        giveUp_preserves probes s.inner a c
+      exact ⟨original, middle, advice, observations, first, tail, shape, .request delivery⟩
+
+theorem delivery_forwarded {a : Action} {original : Option Output}
+    {delivered : Option AdapterOutput} (delivery : Delivery a original delivered) :
+    ∀ output, delivered = some (.core output) → original = some output := by
+  cases delivery with
+  | request delivery =>
+    cases delivery with
+    | keep original => cases original <;> simp_all
+    | lose => simp
+  | peerLoss => simp
+  | return4 => simp
+  | return6 => simp
+
+/-- Every forwarded packet or upward indication has the exact bytes and
+fields of an actual core observation from this very external action. -/
+theorem stacked_forwarded (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices)
+    (output : Output) (forwarded : (dropWhenFullStep probes s a c).1 = some (.core output)) :
+    ∃ middle, Transition s.inner.engine a (some output) middle := by
+  obtain ⟨original, middle, _, _, first, _, _, delivery⟩ := stacked_preserves probes s a c
+  rw [forwarded] at delivery
+  have same := delivery_forwarded delivery output rfl
+  exact ⟨middle, same ▸ first⟩
+
+/-- The world step uses at most two real core transitions. The raw
+computational cost of each transition is a separate work obligation. -/
+theorem stacked_core_steps (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices) :
+    ∃ advice observations,
+      Run s.inner.engine (a :: advice) observations (dropWhenFullStep probes s a c).2.inner.engine ∧
+      (a :: advice).length ≤ 2 ∧
+      (advice = [] ∨ ∃ destination, advice = [.arpFailure destination]) := by
+  obtain ⟨original, middle, advice, observations, first, tail, shape, _⟩ :=
+    stacked_preserves probes s a c
+  refine ⟨advice, original :: observations, .cons first tail, ?_, shape⟩
+  rcases shape with rfl | ⟨_, rfl⟩ <;> simp
+
+#print axioms stacked_preserves
+#print axioms stacked_forwarded
+#print axioms stacked_core_steps
 
 /-- A discarded input preserves the complete wrapped state, not merely a
 view of its caches. Only the finite telemetry counter can change. -/
