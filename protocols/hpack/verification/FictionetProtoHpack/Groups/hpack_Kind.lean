@@ -185,6 +185,137 @@ def hpack.Representations.emit
           (some (core.result.Result.Ok (fictionet_codec.parse.Fed.More value)))
     }
 
+/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::payload_byte]:
+    Source: 'protocols/hpack/src/hpack.rs' -/
+def hpack.Representations.payload_byte
+  (self : hpack.Representations) (byte : Std.U8) :
+  Result ((core.result.Result Unit hpack.Error) × hpack.Representations)
+  := do
+  let b ←
+    hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Index
+  if b
+  then
+    let i ←
+      fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
+        self.number byte
+    let (o, i1) ←
+      fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
+        i
+    match o with
+    | none => ok (core.result.Result.Ok (), { self with number := i1 })
+    | some number =>
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch number
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let number1 ← fictionet_codec.parse.Fed.found val
+        match self.kind with
+        | hpack.Kind.Indexed =>
+          if number1 = 0#u64
+          then
+            ok (core.result.Result.Err hpack.Error.Index,
+              { self with number := i1 })
+          else
+            let self1 ←
+              hpack.Representations.emit { self with number := i1 }
+                (hpack.Representation.Indexed number1)
+            ok (core.result.Result.Ok (), self1)
+        | hpack.Kind.Update =>
+          let self1 ←
+            hpack.Representations.emit { self with number := i1 }
+              (hpack.Representation.SizeUpdate number1)
+          ok (core.result.Result.Ok (), self1)
+        | hpack.Kind.Literal _ =>
+          let s ←
+            if number1 = 0#u64
+            then ok hpack.State.Name
+            else ok hpack.State.Value
+          let lp ←
+            hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+              self.strings
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                strings := lp,
+                number := i1,
+                state := s,
+                «name» := (hpack.Name.Index number1),
+                string_start := self.position
+            })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit hpack.Error.Insts.CoreConvertFromError residual
+        ok (r, { self with number := i1 })
+  else
+    let (s, b1) ←
+      match self.state with
+      | hpack.State.Start => ok (hpack.State.Start, false)
+      | hpack.State.Index => ok (hpack.State.Index, false)
+      | hpack.State.Name => ok (hpack.State.Name, true)
+      | hpack.State.Value => ok (hpack.State.Value, true)
+      | hpack.State.Given => ok (hpack.State.Given, false)
+    if b1
+    then
+      let lp ←
+        hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
+          self.strings byte
+      let (o, lp1) ←
+        hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
+          lp
+      match o with
+      | none =>
+        ok (core.result.Result.Ok (), { self with strings := lp1, state := s })
+      | some literal =>
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch literal
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let literal1 ← fictionet_codec.parse.Fed.found val
+          let o1 ←
+            fictionet_codec.parse.Span.shifted literal1.value self.string_start
+          match o1 with
+          | none =>
+            ok (core.result.Result.Err hpack.Error.TooLong,
+              { self with strings := lp1, state := s })
+          | some value =>
+            let b2 ←
+              hpack.State.Insts.CoreCmpPartialEqState.eq s hpack.State.Name
+            if b2
+            then
+              let lp2 ←
+                hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
+                  lp1
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    strings := lp2,
+                    state := hpack.State.Value,
+                    «name» := (hpack.Name.Literal { literal1 with value }),
+                    string_start := self.position
+                })
+            else
+              match self.kind with
+              | hpack.Kind.Indexed =>
+                ok (core.result.Result.Err hpack.Error.Index,
+                  { self with strings := lp1, state := s })
+              | hpack.Kind.Update =>
+                ok (core.result.Result.Err hpack.Error.Index,
+                  { self with strings := lp1, state := s })
+              | hpack.Kind.Literal indexing =>
+                let self1 ←
+                  hpack.Representations.emit
+                    { self with strings := lp1, state := s }
+                    (hpack.Representation.Literal self.name
+                    { literal1 with value } indexing)
+                ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame hpack.Error) residual
+          ok (r, { self with strings := lp1, state := s })
+    else ok (core.result.Result.Ok (), { self with state := s })
+
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::advance_byte]:
     Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.Representations.advance_byte
@@ -207,84 +338,16 @@ def hpack.Representations.advance_byte
             hpack.Kind.Insts.CoreCmpPartialEqKind hpack.Kind.Indexed
             hpack.Kind.Update
         let i1 ← fictionet_proto_prefix_int.prefix_int.Integer.new 7#u8
-        let b2 ←
-          hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
-            hpack.State.Index
-        if b2
-        then
-          let i2 ←
-            fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-              i1 byte
-          let (o1, i3) ←
-            fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-              i2
-          match o1 with
-          | none =>
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  number := i3,
-                  state := hpack.State.Index,
-                  kind := hpack.Kind.Indexed,
-                  fields_started := (self.fields_started || b1),
-                  position
-              })
-          | some number =>
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch number
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let number1 ← fictionet_codec.parse.Fed.found val
-              if number1 = 0#u64
-              then
-                ok (core.result.Result.Err hpack.Error.Index,
-                  {
-                    self
-                      with
-                      number := i3,
-                      state := hpack.State.Index,
-                      kind := hpack.Kind.Indexed,
-                      fields_started := (self.fields_started || b1),
-                      position
-                  })
-              else
-                let self1 ←
-                  hpack.Representations.emit
-                    {
-                      self
-                        with
-                        number := i3,
-                        state := hpack.State.Index,
-                        kind := hpack.Kind.Indexed,
-                        fields_started := (self.fields_started || b1),
-                        position
-                    } (hpack.Representation.Indexed number1)
-                ok (core.result.Result.Ok (), self1)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit hpack.Error.Insts.CoreConvertFromError residual
-              ok (r,
-                {
-                  self
-                    with
-                    number := i3,
-                    state := hpack.State.Index,
-                    kind := hpack.Kind.Indexed,
-                    fields_started := (self.fields_started || b1),
-                    position
-                })
-        else
-          ok (core.result.Result.Ok (),
-            {
-              self
-                with
-                number := i1,
-                state := hpack.State.Index,
-                kind := hpack.Kind.Indexed,
-                fields_started := (self.fields_started || b1),
-                position
-            })
+        hpack.Representations.payload_byte
+          {
+            self
+              with
+              number := i1,
+              state := hpack.State.Index,
+              kind := hpack.Kind.Indexed,
+              fields_started := (self.fields_started || b1),
+              position
+          } byte
       else
         let i1 ← lift (byte &&& 64#u8)
         if i1 != 0#u8
@@ -294,79 +357,16 @@ def hpack.Representations.advance_byte
               hpack.Kind.Insts.CoreCmpPartialEqKind (hpack.Kind.Literal
               hpack.Indexing.Incremental) hpack.Kind.Update
           let i2 ← fictionet_proto_prefix_int.prefix_int.Integer.new 6#u8
-          let b2 ←
-            hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
-              hpack.State.Index
-          if b2
-          then
-            let i3 ←
-              fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-                i2 byte
-            let (o1, i4) ←
-              fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-                i3
-            match o1 with
-            | none =>
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    number := i4,
-                    state := hpack.State.Index,
-                    kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
-                    fields_started := (self.fields_started || b1),
-                    position
-                })
-            | some number =>
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch number
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let number1 ← fictionet_codec.parse.Fed.found val
-                let s ←
-                  if number1 = 0#u64
-                  then ok hpack.State.Name
-                  else ok hpack.State.Value
-                let lp ←
-                  hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
-                    self.strings
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      strings := lp,
-                      number := i4,
-                      state := s,
-                      kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
-                      fields_started := (self.fields_started || b1),
-                      «name» := (hpack.Name.Index number1),
-                      position,
-                      string_start := position
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit hpack.Error.Insts.CoreConvertFromError residual
-                ok (r,
-                  {
-                    self
-                      with
-                      number := i4,
-                      state := hpack.State.Index,
-                      kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
-                      fields_started := (self.fields_started || b1),
-                      position
-                  })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  number := i2,
-                  state := hpack.State.Index,
-                  kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
-                  fields_started := (self.fields_started || b1),
-                  position
-              })
+          hpack.Representations.payload_byte
+            {
+              self
+                with
+                number := i2,
+                state := hpack.State.Index,
+                kind := (hpack.Kind.Literal hpack.Indexing.Incremental),
+                fields_started := (self.fields_started || b1),
+                position
+            } byte
         else
           let i2 ← lift (byte &&& 32#u8)
           if i2 != 0#u8
@@ -381,71 +381,16 @@ def hpack.Representations.advance_byte
                   hpack.Kind.Insts.CoreCmpPartialEqKind hpack.Kind.Update
                   hpack.Kind.Update
               let i3 ← fictionet_proto_prefix_int.prefix_int.Integer.new 5#u8
-              let b2 ←
-                hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
-                  hpack.State.Index
-              if b2
-              then
-                let i4 ←
-                  fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-                    i3 byte
-                let (o1, i5) ←
-                  fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-                    i4
-                match o1 with
-                | none =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        number := i5,
-                        state := hpack.State.Index,
-                        kind := hpack.Kind.Update,
-                        fields_started := (self.fields_started || b1),
-                        position
-                    })
-                | some number =>
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch number
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    let number1 ← fictionet_codec.parse.Fed.found val
-                    let self1 ←
-                      hpack.Representations.emit
-                        {
-                          self
-                            with
-                            number := i5,
-                            state := hpack.State.Index,
-                            kind := hpack.Kind.Update,
-                            fields_started := (self.fields_started || b1),
-                            position
-                        } (hpack.Representation.SizeUpdate number1)
-                    ok (core.result.Result.Ok (), self1)
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit hpack.Error.Insts.CoreConvertFromError residual
-                    ok (r,
-                      {
-                        self
-                          with
-                          number := i5,
-                          state := hpack.State.Index,
-                          kind := hpack.Kind.Update,
-                          fields_started := (self.fields_started || b1),
-                          position
-                      })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      number := i3,
-                      state := hpack.State.Index,
-                      kind := hpack.Kind.Update,
-                      fields_started := (self.fields_started || b1),
-                      position
-                  })
+              hpack.Representations.payload_byte
+                {
+                  self
+                    with
+                    number := i3,
+                    state := hpack.State.Index,
+                    kind := hpack.Kind.Update,
+                    fields_started := (self.fields_started || b1),
+                    position
+                } byte
           else
             let i3 ← lift (byte &&& 16#u8)
             let i4 ←
@@ -457,211 +402,17 @@ def hpack.Representations.advance_byte
                 hpack.Kind.Insts.CoreCmpPartialEqKind (hpack.Kind.Literal i4)
                 hpack.Kind.Update
             let i5 ← fictionet_proto_prefix_int.prefix_int.Integer.new 4#u8
-            let b2 ←
-              hpack.State.Insts.CoreCmpPartialEqState.eq hpack.State.Index
-                hpack.State.Index
-            if b2
-            then
-              let i6 ←
-                fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-                  i5 byte
-              let (o1, i7) ←
-                fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-                  i6
-              match o1 with
-              | none =>
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      number := i7,
-                      state := hpack.State.Index,
-                      kind := (hpack.Kind.Literal i4),
-                      fields_started := (self.fields_started || b1),
-                      position
-                  })
-              | some number =>
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch number
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let number1 ← fictionet_codec.parse.Fed.found val
-                  let s ←
-                    if number1 = 0#u64
-                    then ok hpack.State.Name
-                    else ok hpack.State.Value
-                  let lp ←
-                    hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
-                      self.strings
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        strings := lp,
-                        number := i7,
-                        state := s,
-                        kind := (hpack.Kind.Literal i4),
-                        fields_started := (self.fields_started || b1),
-                        «name» := (hpack.Name.Index number1),
-                        position,
-                        string_start := position
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit hpack.Error.Insts.CoreConvertFromError residual
-                  ok (r,
-                    {
-                      self
-                        with
-                        number := i7,
-                        state := hpack.State.Index,
-                        kind := (hpack.Kind.Literal i4),
-                        fields_started := (self.fields_started || b1),
-                        position
-                    })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    number := i5,
-                    state := hpack.State.Index,
-                    kind := (hpack.Kind.Literal i4),
-                    fields_started := (self.fields_started || b1),
-                    position
-                })
-    else
-      let b1 ←
-        hpack.State.Insts.CoreCmpPartialEqState.eq self.state hpack.State.Index
-      if b1
-      then
-        let i ←
-          fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
-            self.number byte
-        let (o1, i1) ←
-          fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_coreSourceResultFedU64Error.next
-            i
-        match o1 with
-        | none =>
-          ok (core.result.Result.Ok (), { self with number := i1, position })
-        | some number =>
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch number
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let number1 ← fictionet_codec.parse.Fed.found val
-            match self.kind with
-            | hpack.Kind.Indexed =>
-              if number1 = 0#u64
-              then
-                ok (core.result.Result.Err hpack.Error.Index,
-                  { self with number := i1, position })
-              else
-                let self1 ←
-                  hpack.Representations.emit
-                    { self with number := i1, position }
-                    (hpack.Representation.Indexed number1)
-                ok (core.result.Result.Ok (), self1)
-            | hpack.Kind.Update =>
-              let self1 ←
-                hpack.Representations.emit { self with number := i1, position }
-                  (hpack.Representation.SizeUpdate number1)
-              ok (core.result.Result.Ok (), self1)
-            | hpack.Kind.Literal _ =>
-              let s ←
-                if number1 = 0#u64
-                then ok hpack.State.Name
-                else ok hpack.State.Value
-              let lp ←
-                hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
-                  self.strings
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    strings := lp,
-                    number := i1,
-                    state := s,
-                    «name» := (hpack.Name.Index number1),
-                    position,
-                    string_start := position
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit hpack.Error.Insts.CoreConvertFromError residual
-            ok (r, { self with number := i1, position })
-      else
-        let (s, b2) ←
-          match self.state with
-          | hpack.State.Start => ok (hpack.State.Start, false)
-          | hpack.State.Index => ok (hpack.State.Index, false)
-          | hpack.State.Name => ok (hpack.State.Name, true)
-          | hpack.State.Value => ok (hpack.State.Value, true)
-          | hpack.State.Given => ok (hpack.State.Given, false)
-        if b2
-        then
-          let lp ←
-            hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
-              self.strings byte
-          let (o1, lp1) ←
-            hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
-              lp
-          match o1 with
-          | none =>
-            ok (core.result.Result.Ok (),
-              { self with strings := lp1, state := s, position })
-          | some literal =>
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch literal
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let literal1 ← fictionet_codec.parse.Fed.found val
-              let o2 ←
-                fictionet_codec.parse.Span.shifted literal1.value
-                  self.string_start
-              match o2 with
-              | none =>
-                ok (core.result.Result.Err hpack.Error.TooLong,
-                  { self with strings := lp1, state := s, position })
-              | some value =>
-                let b3 ←
-                  hpack.State.Insts.CoreCmpPartialEqState.eq s hpack.State.Name
-                if b3
-                then
-                  let lp2 ←
-                    hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
-                      lp1
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        strings := lp2,
-                        state := hpack.State.Value,
-                        «name» :=
-                          (hpack.Name.Literal { literal1 with value }),
-                        position,
-                        string_start := position
-                    })
-                else
-                  match self.kind with
-                  | hpack.Kind.Indexed =>
-                    ok (core.result.Result.Err hpack.Error.Index,
-                      { self with strings := lp1, state := s, position })
-                  | hpack.Kind.Update =>
-                    ok (core.result.Result.Err hpack.Error.Index,
-                      { self with strings := lp1, state := s, position })
-                  | hpack.Kind.Literal indexing =>
-                    let self1 ←
-                      hpack.Representations.emit
-                        { self with strings := lp1, state := s, position }
-                        (hpack.Representation.Literal self.name
-                        { literal1 with value } indexing)
-                    ok (core.result.Result.Ok (), self1)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame hpack.Error) residual
-              ok (r, { self with strings := lp1, state := s, position })
-        else ok (core.result.Result.Ok (), { self with state := s, position })
+            hpack.Representations.payload_byte
+              {
+                self
+                  with
+                  number := i5,
+                  state := hpack.State.Index,
+                  kind := (hpack.Kind.Literal i4),
+                  fields_started := (self.fields_started || b1),
+                  position
+              } byte
+    else hpack.Representations.payload_byte { self with position } byte
 
 /-- [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::Representations}::default]:
     Source: 'protocols/hpack/src/hpack.rs'
