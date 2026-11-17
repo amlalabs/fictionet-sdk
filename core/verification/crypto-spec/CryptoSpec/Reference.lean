@@ -127,7 +127,7 @@ def Constructions.reference : Constructions where
 /-- The constructions' obligations have a concrete inhabitant, with no
 assumptions. -/
 theorem Constructions.reference_obligations : Constructions.reference.Obligations where
-  tls13_eq I H _ _ h := by
+  tls13_obligations I H _ _ h := by
     simpa [reference, IncrementalHash.toHashFn_eq h] using Tls13Schedule.reference_obligations H
   hmac_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
   hkdfExtract_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
@@ -162,11 +162,11 @@ def CryptoImpl.reference : CryptoImpl where
   rsaPkcs1 := CryptoSpec.rsaPkcs1
   ecdsa curve := CryptoSpec.ecdsa curve.curve
   ed25519Cofactored := true
-  mlkem768 := MlKem.kemUpTo MlKem.mlkem768 280
-  mlkemLimit := some 280
-  hybridOffer := X25519MlKem768.offer (MlKem.kemUpTo MlKem.mlkem768 280)
-  hybridServer := X25519MlKem768.server (MlKem.kemUpTo MlKem.mlkem768 280)
-  hybridClient := X25519MlKem768.client (MlKem.kemUpTo MlKem.mlkem768 280)
+  mlKem768 := MlKem.kemUpTo MlKem.mlKem768 280
+  mlKemLimit := some 280
+  x25519MlKem768Offer := X25519MlKem768.offer (MlKem.kemUpTo MlKem.mlKem768 280)
+  x25519MlKem768Answer := X25519MlKem768.answer (MlKem.kemUpTo MlKem.mlKem768 280)
+  x25519MlKem768Finish := X25519MlKem768.finish (MlKem.kemUpTo MlKem.mlKem768 280)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -198,13 +198,13 @@ theorem CryptoImpl.reference_obligations : CryptoImpl.reference.Obligations wher
   rsaPss_matches _ := SignatureScheme.Matches.refl _
   rsaPkcs1_matches _ := SignatureScheme.Matches.refl _
   ecdsa_matches _ _ := SignatureScheme.Matches.refl _
-  mlkemLimit_ok := Nat.le_refl 280
-  mlkem768_keyGen_eq _ _ _ _ := rfl
-  mlkem768_encaps_eq _ _ _ _ := rfl
-  mlkem768_decaps_eq _ _ _ _ := rfl
-  hybridOffer_eq _ _ _ _ _ _ := rfl
-  hybridServer_eq _ _ _ _ _ _ := rfl
-  hybridClient_eq _ _ _ _ _ _ := rfl
+  mlKemLimit_ok := Nat.le_refl 280
+  mlKem768_keyGen_eq _ _ _ _ := rfl
+  mlKem768_encaps_eq _ _ _ _ := rfl
+  mlKem768_decaps_eq _ _ _ _ := rfl
+  x25519MlKem768Offer_eq _ _ _ _ _ _ := rfl
+  x25519MlKem768Answer_eq _ _ _ _ _ _ := rfl
+  x25519MlKem768Finish_eq _ _ _ _ _ _ := rfl
 
 #print axioms CryptoImpl.reference_obligations
 

@@ -443,7 +443,7 @@ theorem absorbs_full (m : Wire.Bytes) (x : U8) (h : Std.Array U32 5#usize)
 set_option maxRecDepth 8000 in
 /-- `update`'s loop: the octets of `data` from `j` on, one at a time,
 compressing each block as it fills. -/
-theorem update_loop_spec (m : Wire.Bytes) (data : Slice U8) (h : Std.Array U32 5#usize)
+theorem sha1_update_loop_spec (m : Wire.Bytes) (data : Slice U8) (h : Std.Array U32 5#usize)
     (block : Std.Array U8 64#usize) (used j : Usize) (hj : j.val ≤ data.val.length)
     (ha : AbsorbsParts (m ++ data.val.take j.val) h block used) :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.update_loop h block used
@@ -488,14 +488,14 @@ theorem update_loop_spec (m : Wire.Bytes) (data : Slice U8) (h : Std.Array U32 5
   · exact ⟨hj, ha⟩
 
 /-- `update`: the state now stands for the message followed by `data`. -/
-theorem update_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m s)
+theorem sha1_update_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m s)
     (data : Slice U8) :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.update s data ⦃ s' =>
       Absorbs (m ++ data.val) s' ⦄ := by
   unfold crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.update
   step as ⟨n, hn⟩
   step as ⟨len, hlen⟩
-  apply WP.spec_bind (update_loop_spec m data s.h s.block s.used 0#usize (by simp)
+  apply WP.spec_bind (sha1_update_loop_spec m data s.h s.block s.used 0#usize (by simp)
     (by simpa using hs.1))
   rintro ⟨h, block, used⟩ ha
   change (ok ({ h := h, block := block, used := used, length := len } : crypto.sha1.Sha1State)) ⦃ s' => Absorbs (m ++ data.val) s' ⦄
@@ -522,7 +522,7 @@ theorem beBytes_mod (w n : Nat) : Wire.beBytes w (n % 256 ^ w) = Wire.beBytes w 
   rw [← e n, ← e (n % 256 ^ w), Nat.mod_mod]
 
 /-- `finish`'s first loop: zeros from `i` to the end of the block. -/
-theorem finish_loop0_spec (blk : Std.Array U8 64#usize) (i : Usize) (hi : i.val ≤ 64) :
+theorem sha1_finish_loop0_spec (blk : Std.Array U8 64#usize) (i : Usize) (hi : i.val ≤ 64) :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish_loop0 blk i ⦃ r =>
       r.val = blk.val.take i.val ++ List.replicate (64 - i.val) 0#u8 ⦄ := by
   unfold crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish_loop0
@@ -551,11 +551,11 @@ theorem finish_loop0_spec (blk : Std.Array U8 64#usize) (i : Usize) (hi : i.val 
       rw [hb, this, List.drop_of_length_le (by omega), List.append_nil]
   · exact ⟨Nat.le_refl _, hi, by simp⟩
 
-theorem shift_div64 (x k : Nat) : x >>> k = x / 2 ^ k := Nat.shiftRight_eq_div_pow x k
+theorem shiftRight_eq_div (x k : Nat) : x >>> k = x / 2 ^ k := Nat.shiftRight_eq_div_pow x k
 
 /-- `finish`'s second loop: the length in bits, big-endian, in the last
 eight octets. -/
-theorem finish_loop1_spec (blk : Std.Array U8 64#usize) (bits : U64) :
+theorem sha1_finish_loop1_spec (blk : Std.Array U8 64#usize) (bits : U64) :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish_loop1 blk bits 0#usize
       ⦃ r => r.val = blk.val.take 56 ++ Wire.beBytes 8 bits.val ⦄ := by
   unfold crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish_loop1
@@ -572,7 +572,7 @@ theorem finish_loop1_spec (blk : Std.Array U8 64#usize) (bits : U64) :
       step* by scalar_tac
       refine ⟨by scalar_tac, ?_, by scalar_tac⟩
       have hv : i5 = (Wire.beBytes 8 bits.val)[j.val]'(by simp; omega) := by
-        rw [beBytes_getElem _ _ _ hlt', i5_post, cast_u8_of, i3_post, i2_post, i1_post, shift_div64]
+        rw [beBytes_getElem _ _ _ hlt', i5_post, cast_u8_of, i3_post, i2_post, i1_post, shiftRight_eq_div]
         congr 1
         rw [show 56 - 8 * j.val = 8 * (8 - 1 - j.val) by omega, Nat.pow_mul]
       rw [a_post, Array.set_val_eq, hb, i4_post, i6_post, hv]
@@ -596,11 +596,11 @@ theorem hOf_getD (h : Std.Array U32 5#usize) (i : Nat) (hi : i < 5) :
 
 theorem cast_shift32 (x : U32) (k : Nat) (y : U32) (hy : y.val = x.val >>> (8 * k)) :
     UScalar.cast .U8 y = Wire.byte (x.val / 256 ^ k) := by
-  rw [cast_u8_of, hy, shift_div64, Nat.pow_mul]
+  rw [cast_u8_of, hy, shiftRight_eq_div, Nat.pow_mul]
 
 /-- `finish`'s last loop: the chaining value's words, big-endian, into
 `out`. -/
-theorem finish_loop2_spec (h : Std.Array U32 5#usize) (out0 : List U8) (hl : out0.length = 20)
+theorem sha1_finish_loop2_spec (h : Std.Array U32 5#usize) (out0 : List U8) (hl : out0.length = 20)
     (out : Slice U8) (i : Usize) (hi : i.val ≤ 5)
     (ho : out.val = wordsOut32 i.val (hOf h) ++ out0.drop (4 * i.val)) :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish_loop2 out h i
@@ -707,7 +707,7 @@ theorem fold_compress_append (l1 l2 : List Wire.Bytes) :
   List.foldl_append
 
 /-- `finish`: the SHA-1 digest of the message the state stands for. -/
-theorem finish_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m s)
+theorem sha1_finish_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m s)
     (out : Slice U8) (hout : out.val.length = 20) :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish s out ⦃ r =>
       r.val = sha1Digest m ⦄ := by
@@ -718,7 +718,7 @@ theorem finish_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m
   unfold crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.finish
   step as ⟨a, ha⟩
   step as ⟨i, hi⟩
-  apply WP.spec_bind (finish_loop0_spec a i (by omega))
+  apply WP.spec_bind (sha1_finish_loop0_spec a i (by omega))
   intro blk hblk
   have hblk' : blk.val = m.drop (fullLen m) ++ [128#u8] ++ List.replicate (63 - s.used.val) 0#u8 := by
     rw [hblk, ha, Array.set_val_eq, hi, ← hb, List.take_succ_eq_append_getElem (by simp; omega),
@@ -741,10 +741,10 @@ theorem finish_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m
     have hge' : 56 ≤ s.used.val := by scalar_tac
     step with compress_spec s.h blk as ⟨h1, hh1⟩
     step as ⟨bits, hbits'⟩
-    apply WP.spec_bind (finish_loop1_spec (Array.repeat 64#usize 0#u8) bits)
+    apply WP.spec_bind (sha1_finish_loop1_spec (Array.repeat 64#usize 0#u8) bits)
     intro blk2 hblk2
     step with compress_spec h1 blk2 as ⟨h2, hh2⟩
-    apply WP.spec_mono (finish_loop2_spec h2 out.val hout out 0#usize (by simp) (by simp [wordsOut32]))
+    apply WP.spec_mono (sha1_finish_loop2_spec h2 out.val hout out 0#usize (by simp) (by simp [wordsOut32]))
     intro r hr
     rw [hr, hsd, chunks_mdPad,
       ← show (m.drop (fullLen m)).length = m.length % 64 by rw [hR, hused],
@@ -754,10 +754,10 @@ theorem finish_spec (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m
   · rename_i hlt
     have hlt' : s.used.val < 56 := by scalar_tac
     step as ⟨bits, hbits'⟩
-    apply WP.spec_bind (finish_loop1_spec blk bits)
+    apply WP.spec_bind (sha1_finish_loop1_spec blk bits)
     intro blk2 hblk2
     step with compress_spec s.h blk2 as ⟨h2, hh2⟩
-    apply WP.spec_mono (finish_loop2_spec h2 out.val hout out 0#usize (by simp) (by simp [wordsOut32]))
+    apply WP.spec_mono (sha1_finish_loop2_spec h2 out.val hout out 0#usize (by simp) (by simp [wordsOut32]))
     intro r hr
     rw [hr, hsd, chunks_mdPad,
       ← show (m.drop (fullLen m)).length = m.length % 64 by rw [hR, hused],
@@ -779,7 +779,7 @@ def sha1Start : crypto.sha1.Sha1State :=
   { h := crypto.sha1.H0, block := Array.repeat 64#usize 0#u8, used := 0#usize, length := 0#u64 }
 
 /-- `start`: the empty message (RFC 6234 6.1, H(0)). -/
-theorem start_spec :
+theorem sha1_start_spec :
     crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.start ⦃ s =>
       s = sha1Start ∧ Absorbs [] s ⦄ := by
   simp only [crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.start,
@@ -814,7 +814,7 @@ def sha1Hash : CryptoSpec.IncrementalHash crypto.sha1.Sha1State where
 theorem sha1Hash_update (m : Wire.Bytes) (s : crypto.sha1.Sha1State) (hs : Absorbs m s)
     (d : Wire.Bytes) (hd : d.length ≤ sliceMax) : Absorbs (m ++ d) (sha1Hash.update s d) := by
   have hd' : d.length ≤ Usize.max := le_trans hd sliceMax_le
-  obtain ⟨s', h1, h2⟩ := TableProofs.ok_of_spec (update_spec m s hs (Slice.from d hd'))
+  obtain ⟨s', h1, h2⟩ := TableProofs.ok_of_spec (sha1_update_spec m s hs (Slice.from d hd'))
   simp only [sha1Hash, hd', ↓reduceDIte, h1, EntropyProofs.toOption_ok]
   simpa [Slice.from_val] using h2
 
@@ -835,11 +835,11 @@ concatenation. -/
 theorem sha1_computes : sha1Hash.Computes CryptoSpec.sha1 := by
   refine ⟨rfl, rfl, fun parts hp => ?_⟩
   have hstart : Absorbs [] sha1Start := by
-    obtain ⟨s, _, he, ha⟩ := TableProofs.ok_of_spec start_spec
+    obtain ⟨s, _, he, ha⟩ := TableProofs.ok_of_spec sha1_start_spec
     simpa only [he] using ha
   have hs := sha1Hash_fold parts hp [] sha1Start hstart
   simp only [List.nil_append] at hs
-  obtain ⟨r, h1, h2⟩ := TableProofs.ok_of_spec (finish_spec _ _ hs
+  obtain ⟨r, h1, h2⟩ := TableProofs.ok_of_spec (sha1_finish_spec _ _ hs
     (Slice.from (zeros 20) (by simp; scalar_tac)) (by simp [Slice.from_val]))
   dsimp only [sha1Hash] at h1 ⊢
   rw [h1, EntropyProofs.toOption_ok]

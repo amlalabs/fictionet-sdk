@@ -290,7 +290,7 @@ theorem translatedSchedule_obligations (I : CryptoSpec.IncrementalHash σ) (H : 
 /-- The constructions of `core/src/crypto.rs` meet every obligation of
 `Constructions.Obligations`, through their Aeneas translation. -/
 theorem translated_obligations : translated.Obligations where
-  tls13_eq := translatedSchedule_obligations
+  tls13_obligations := translatedSchedule_obligations
   hmac_eq I H hv hb hc key text hk ht := by
     have h := hashHyp_of I H hv hb hc
     have hl : H.outLen ≤ sliceMax := by

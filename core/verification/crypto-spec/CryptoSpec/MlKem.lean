@@ -25,7 +25,7 @@ algorithm. -/
 | FIPS 203 Algorithm 18: implicit rejection on ciphertext mismatch | `MlKem.decapsInternal` |
 | FIPS 203 Appendix B: optional sampling bound at least 280, uniform failure | `MlKem.Limit.Ok`, `MlKem.sampleNtt` |
 | Hybrid draft sections 4.1 and 4.2: ML-KEM component precedes X25519 in each share | `X25519MlKem768.clientShare`, `X25519MlKem768.serverShare` |
-| Hybrid draft section 4.3: ML-KEM secret precedes X25519 secret | `X25519MlKem768.server`, `X25519MlKem768.client` |
+| Hybrid draft section 4.3: ML-KEM secret precedes X25519 secret | `X25519MlKem768.answer`, `X25519MlKem768.finish` |
 | Hybrid draft section 4: reject an all-zero X25519 result | `tlsX25519Group.agree` |
 
 Randomness is explicit input. Entropy-source approval, destruction of secret
@@ -51,9 +51,9 @@ structure Params where
   deriving DecidableEq, Repr
 
 /-- FIPS 203 Table 2: ML-KEM-512, ML-KEM-768, ML-KEM-1024. -/
-def mlkem512 : Params := ⟨2, 3, 2, 10, 4⟩
-def mlkem768 : Params := ⟨3, 2, 2, 10, 4⟩
-def mlkem1024 : Params := ⟨4, 2, 2, 11, 5⟩
+def mlKem512 : Params := ⟨2, 3, 2, 10, 4⟩
+def mlKem768 : Params := ⟨3, 2, 2, 10, 4⟩
+def mlKem1024 : Params := ⟨4, 2, 2, 11, 5⟩
 
 /-- FIPS 203 Table 3: encapsulation key 384k + 32, decapsulation key
 768k + 96, ciphertext 32(d_u k + d_v) octets; the shared key is 32. -/
@@ -376,7 +376,7 @@ refuses a key that fails it), and processes the X25519 part as RFC 8446
 4.2.8.2 and 7.4.2 say, including the all-zero check (`tlsX25519Group`). The
 shared secret is the ML-KEM secret followed by the X25519 secret, 64
 octets. -/
-def server (kem : Kem) (share m y : Bytes) : Option (Bytes × Bytes) := do
+def answer (kem : Kem) (share m y : Bytes) : Option (Bytes × Bytes) := do
   if share.length ≠ 1216 then none
   let (k, c) ← kem.encaps (share.take 1184) m
   let x ← tlsX25519Group.agree y (share.drop 1184)
@@ -386,7 +386,7 @@ def server (kem : Kem) (share m y : Bytes) : Option (Bytes × Bytes) := do
 `dk`, its X25519 private key `x` and the server's share. The client MUST
 check that the ciphertext has the group's length; `MlKem.decaps` refuses
 any other length, and the X25519 part has the checks of RFC 8446 7.4.2. -/
-def client (kem : Kem) (dk x share : Bytes) : Option Bytes := do
+def finish (kem : Kem) (dk x share : Bytes) : Option Bytes := do
   if share.length ≠ 1120 then none
   let k ← kem.decaps dk (share.take 1088)
   let s ← tlsX25519Group.agree x (share.drop 1088)

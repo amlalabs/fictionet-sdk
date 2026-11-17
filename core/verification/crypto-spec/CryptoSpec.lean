@@ -248,12 +248,12 @@ struct RsaPrivateKey<'a> { n: &'a [u8], e: &'a [u8],
 const ED25519_COFACTORED: bool;                CryptoImpl.ed25519Cofactored
 ML-KEM-768 key_gen(d, z) -> Option<(encapsulation_key, decapsulation_key)>
     encaps(encapsulation_key, m) -> Option<(shared_key, ciphertext)>
-    decaps(decapsulation_key, ciphertext) -> Option<shared_key>      CryptoImpl.mlkem768
-SampleNTT optional iteration bound                                 CryptoImpl.mlkemLimit
+    decaps(decapsulation_key, ciphertext) -> Option<shared_key>      CryptoImpl.mlKem768
+SampleNTT optional iteration bound                                 CryptoImpl.mlKemLimit
 X25519MLKEM768 offer(d, z, x) -> Option<(decapsulation_key, client_share)>
     server(client_share, m, y) -> Option<(server_share, shared_key)>
-    client(decapsulation_key, x, server_share) -> Option<shared_key> CryptoImpl.hybridOffer,
-                                                                  hybridServer, hybridClient
+    client(decapsulation_key, x, server_share) -> Option<shared_key> CryptoImpl.x25519MlKem768Offer,
+                                                                  x25519MlKem768Answer, x25519MlKem768Finish
 ```
 
 Implementations: `CryptoImpl.ed25519` (`Private = Public = [u8]`),
