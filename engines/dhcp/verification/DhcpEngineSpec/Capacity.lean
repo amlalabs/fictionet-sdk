@@ -37,11 +37,11 @@ theorem output_step {c : ServerConfig} {r : Entropy}
   | receive received _ room =>
     have growth := receive_growth received
     rw [tick_size] at growth
-    exact growth.trans room
+    exact growth.trans room.1
   | probe _ room probed =>
     have growth := probe_growth probed
     rw [tick_size] at growth
-    exact growth.trans room
+    exact growth.trans room.1
   | busyReceive => exact bound
   | busyProbe => exact bound
   | fullReceive => exact bound
@@ -71,14 +71,14 @@ theorem output_bounded {c : ServerConfig} {r : Entropy} {now : Nat}
 /-- A full engine does not consume the next datagram or probe result.
 UDP owns receive-buffer refusal; the application keeps blocked input. -/
 theorem full_receive {c : ServerConfig} {r : Entropy} {s t : ServerState}
-    {packet : Received} (full : ¬ ServerRoom c s) :
+    {packet : Received} (full : ¬ ServerRoom c s (packet.message.msgType == .discover)) :
     ¬ ServerTransition c r s (.receive packet) .consumed t := by
   intro h
   cases h with
   | receive _ _ room => exact full room
 
 theorem full_probe {c : ServerConfig} {r : Entropy} {s t : ServerState}
-    {a : Dhcp.IPv4} {result : ProbeResult} (full : ¬ ServerRoom c s) :
+    {a : Dhcp.IPv4} {result : ProbeResult} (full : ¬ ServerRoom c s (result == .clear)) :
     ¬ ServerTransition c r s (.probe a result) .consumed t := by
   intro h
   cases h with
@@ -103,7 +103,7 @@ theorem quarantine_fits {c : ServerConfig} {s : ServerState} (a : Dhcp.IPv4)
     (quarantine s a).afterStored = [.conflict a] := by
   refine ⟨?_, rfl, rfl⟩
   simp only [outputSize, quarantine, List.length_append, List.length_singleton]
-  change s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity at room
+  have room := room.1
   omega
 
 private def emptyPool : ServerConfig := {
