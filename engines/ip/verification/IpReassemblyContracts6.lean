@@ -68,26 +68,28 @@ theorem protocol_walkChain_position {cfg : Ipv6Config} {pl nh nhPos pos base : N
             · cases member
             · dsimp only at member
               split at member
-              · dsimp only at member
-                rcases List.mem_cons.mp member with same | later
-                · cases same; exact Nat.le_refl _
-                · have bound := protocol_walkChain_position later
-                  omega
-              · generalize errorsEq :
-                  ((if FictionetSpec.Ip.be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then
-                      [FictionetSpec.Ip.Ipv6Error.fragmentMisaligned] else []) ++
-                    if (if FictionetSpec.Ip.be16 l 2 / 8 = 0 then pos - 40 else 0) +
-                        8 * (FictionetSpec.Ip.be16 l 2 / 8) + (l.length - 8) > 65535 then
-                      [FictionetSpec.Ip.Ipv6Error.fragmentTooLong (pos + 2)] else []) = errs at member
-                generalize softEq :
-                  (if FictionetSpec.Ip.be16 l 2 / 8 = 0 ∧
-                      ¬ FictionetSpec.Ip.chainComplete cfg (FictionetSpec.Ip.byteAt l 0) (l.drop 8) then
-                    [FictionetSpec.Ip.Ipv6Error.firstFragmentIncomplete] else []) = soft at member
-                split at member
-                · simp only [List.mem_singleton] at member
-                  cases member
-                  exact Nat.le_refl _
-                · cases member
+              · cases member
+              · split at member
+                · dsimp only at member
+                  rcases List.mem_cons.mp member with same | later
+                  · cases same; exact Nat.le_refl _
+                  · have bound := protocol_walkChain_position later
+                    omega
+                · generalize errorsEq :
+                    ((if FictionetSpec.Ip.be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then
+                        [FictionetSpec.Ip.Ipv6Error.fragmentMisaligned] else []) ++
+                      if (if FictionetSpec.Ip.be16 l 2 / 8 = 0 then pos - 40 else 0) +
+                          8 * (FictionetSpec.Ip.be16 l 2 / 8) + (l.length - 8) > 65535 then
+                        [FictionetSpec.Ip.Ipv6Error.fragmentTooLong (pos + 2)] else []) = errs at member
+                  generalize softEq :
+                    (if FictionetSpec.Ip.be16 l 2 / 8 = 0 ∧
+                        ¬ FictionetSpec.Ip.chainComplete cfg (FictionetSpec.Ip.byteAt l 0) (l.drop 8) then
+                      [FictionetSpec.Ip.Ipv6Error.firstFragmentIncomplete] else []) = soft at member
+                  split at member
+                  · simp only [List.mem_singleton] at member
+                    cases member
+                    exact Nat.le_refl _
+                  · cases member
         · repeat' split at member
           all_goals cases member
 termination_by l.length
