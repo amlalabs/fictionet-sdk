@@ -9,3 +9,5 @@ package sshProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib SshEngineSpec
+
+@[default_target] lean_lib SshCapacity

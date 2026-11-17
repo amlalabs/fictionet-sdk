@@ -55,7 +55,7 @@ theorem encode_read_refines (f : modbus.ReadFunction) (range : modbus.ReadRange)
       have hbody' : modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.emitter
           found (Array.to_slice (Std.Array.empty U8)) = ok (.Ok body) := hbody
       simp only [hbody', bind_ok]
-      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head body = ok e := ⟨⟨head, body, false, false, false⟩, rfl⟩
+      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head body = ok e := ⟨_, seq_new head body⟩
       simp only [he, bind_ok]
       refine ⟨some e, rfl, ?_, ?_⟩
       · have hw := seq_writes _ _ hhw hbw e he
