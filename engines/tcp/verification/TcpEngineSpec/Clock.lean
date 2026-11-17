@@ -1,4 +1,5 @@
 import TcpEngineSpec
+import TcpEngineSpec.Timers
 
 /-!
 The engine stores whole-millisecond clocks and bounded fixed-precision RTT
@@ -103,5 +104,106 @@ example : (step { state := .established, keepAlive := true, keepAt := some 72000
 #print axioms sampleRtt_bounded
 #print axioms sampleRtt_tight
 #print axioms rto_floor
+
+namespace Clock
+
+/-- Millisecond clock arithmetic agrees with the unbounded specification
+only before the machine clock wraps. This premise also covers a deadline
+formed by adding a duration to the current time. -/
+theorem add_exact (now duration : UInt64)
+    (fits : now.toNat + duration.toNat < 2 ^ 64) :
+    (now + duration).toNat = now.toNat + duration.toNat := by
+  rw [UInt64.toNat_add, Nat.mod_eq_of_lt fits]
+
+/-- Subtraction is used only for forward observations of one clock. -/
+theorem elapsed_exact (before after : UInt64) (forward : before ≤ after) :
+    before.toNat + (after - before).toNat = after.toNat := by
+  rw [UInt64.toNat_sub_of_le after before forward]
+  exact Nat.add_sub_of_le (UInt64.le_iff_toNat_le.mp forward)
+
+/-- Every actual public tick supplied by a machine duration has the exact
+machine result and bounded output count, under the visible no-wrap premise.
+The premise does not establish bounds on subsequently armed deadlines. -/
+theorem tick_exact {src : IssSource} {s next : Engine} (now elapsed : UInt64)
+    (clock : s.tcb.now = now.toNat)
+    (fits : now.toNat + elapsed.toNat < 2 ^ 64)
+    (taken : EngineStep src s (.tick elapsed.toNat) .none next) :
+    next.tcb.now = (now + elapsed).toNat ∧ next.tcb.now < 2 ^ 64 ∧
+      next.ipQueue.length + next.userQueue.length ≤
+        s.ipQueue.length + s.userQueue.length + 4 := by
+  cases taken with
+  | tick _ _ _ timers =>
+    have time := timerAdvance_now timers
+    rw [clock] at time
+    exact ⟨time.trans (add_exact now elapsed fits).symm, time ▸ fits,
+      timerAdvance_outputs timers⟩
+
+/-- A forward machine clock observation constructs a complete public tick.
+The machine subtraction, semantic elapsed interval and resulting clock
+agree even at the last representable value. -/
+theorem tick_to (src : IssSource) (s : Engine) (before after : UInt64)
+    (clock : s.tcb.now = before.toNat) (forward : before ≤ after)
+    (batch : s.tcb.batchPending = false) :
+    ∃ next, EngineStep src s (.tick (after - before).toNat) .none next ∧
+      next.tcb.now = after.toNat ∧
+      next.ipQueue.length + next.userQueue.length ≤
+        s.ipQueue.length + s.userQueue.length + 4 := by
+  have time : s.tcb.now + (after - before).toNat = after.toNat := by
+    rw [clock, elapsed_exact before after forward]
+  obtain ⟨next, timers⟩ := timer_enabled s after.toNat
+    (by rw [clock]; exact UInt64.le_iff_toNat_le.mp forward)
+  exact ⟨next, .tick s next _ batch (time.symm ▸ timers),
+    timerAdvance_now timers, timerAdvance_outputs timers⟩
+
+/-- Encoding an advertised wake is exact under the clock horizon. Its
+machine subtraction constructs the actual timer-service transition, not
+an unrelated clock-only step. An out-of-range wake must not be truncated
+or silently turned into no wake by a future machine implementation. -/
+theorem wake_service (src : IssSource) {s : Engine} (now : UInt64) {moment : Tick}
+    (clock : s.tcb.now = now.toNat) (wake : timerWake s = some moment)
+    (fits : moment < 2 ^ 64) :
+    let deadline := UInt64.ofNat moment
+    deadline.toNat = moment ∧ now ≤ deadline ∧
+      ∃ next, EngineStep src s (.tick (deadline - now).toNat) .none next ∧
+        next.tcb.now = deadline.toNat ∧
+        ∃ choice, Allowed s.tcb choice ∧
+          next = enqueue s (step s.tcb choice deadline.toNat .poll) := by
+  dsimp only
+  have encoded : (UInt64.ofNat moment).toNat = moment :=
+    UInt64.toNat_ofNat_of_lt' fits
+  have forward : now ≤ UInt64.ofNat moment := by
+    obtain ⟨_, _, _, _, time, _, _⟩ := timerWake_spec wake
+    rw [UInt64.le_iff_toNat_le, encoded, ← clock, time]
+    exact le_max_left _ _
+  obtain ⟨next, taken, time, choice, allowed, result⟩ := timerWake_service src wake
+  refine ⟨encoded, forward, next, ?_, ?_, choice, allowed, ?_⟩
+  · simpa only [UInt64.toNat_sub_of_le _ _ forward, encoded, clock] using taken
+  · exact time.trans encoded.symm
+  · simpa only [encoded] using result
+
+/-- Deadline comparisons use the same ordering as the semantic timer,
+provided the deadline was formed without overflow. -/
+theorem due_exact (start duration observed : UInt64)
+    (fits : start.toNat + duration.toNat < 2 ^ 64) :
+    due observed.toNat (some (start.toNat + duration.toNat)) =
+      decide (start + duration ≤ observed) := by
+  simp only [due, Option.any_some, UInt64.le_iff_toNat_le, add_exact start duration fits]
+
+example :
+    (18446744073709551615 - 18446744073709551614 : UInt64).toNat = 1 ∧
+      (18446744073709551614 + 1 : UInt64).toNat = 18446744073709551615 := by
+  decide +kernel
+
+/-- Dropping the no-wrap premise makes a future deadline look due. -/
+example : due 18446744073709551615 (some (18446744073709551615 + 1)) = false ∧
+    decide ((18446744073709551615 + 1 : UInt64) ≤ 18446744073709551615) = true := by
+  decide +kernel
+
+#print axioms tick_exact
+#print axioms tick_to
+#print axioms wake_service
+#print axioms due_exact
+
+end Clock
 
 end TcpSpec
