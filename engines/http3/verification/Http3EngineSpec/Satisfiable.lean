@@ -577,7 +577,8 @@ theorem edge9 : Edge s9 (.drain 1 0) s10 := edge_drain (by decide) (by decide) (
 
 theorem edge10 : Edge s10 (.peerOpen 3) s11 := by
   have core := CoreStep.peerOpen (c := config) s10 3
-    ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩ (by rfl)
+    ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩
+    ⟨rfl, by intro push previous found; change (none : Option Push) = some previous at found; cases found⟩
   rw [peerOpen_s10] at core
   exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_s10
 
@@ -931,7 +932,8 @@ theorem blocked_edges :
         (.encoder 2 (.insertLiteral Examples.custom.«name» Examples.custom.value)) = t6 := by
   have e0 := by
     have core := CoreStep.peerOpen (c := serverConfig) t0 0
-      ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩ (by rfl)
+      ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩
+      ⟨rfl, by intro push previous found; change (none : Option Push) = some previous at found; cases found⟩
     rw [peerOpen_t0] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t0
   have e1 := by
@@ -951,7 +953,8 @@ theorem blocked_edges :
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) receiveFrame_t1
   have e2 := by
     have core := CoreStep.peerOpen (c := serverConfig) t2 2
-      ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩ (by rfl)
+      ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩
+      ⟨rfl, by intro push previous found; change (none : Option Push) = some previous at found; cases found⟩
     rw [peerOpen_t2] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t2
   have e3 := edge_live (c := serverConfig) (s := t3) (by decide) (ready_of (by decide) (by decide))

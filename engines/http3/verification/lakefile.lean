@@ -88,4 +88,7 @@ package httpThreeSpec where
     `Http3EngineSpec.FieldRefusalRules, `Http3EngineSpec.FrameSectionSource,
     `Http3EngineSpec.HeadersArrivalRefinement,
     `Http3EngineSpec.DecodedPromiseRefinement, `Http3EngineSpec.PromiseArrivalRefinement,
-    `Http3EngineSpec.PushHeadersArrivalRefinement]
+    `Http3EngineSpec.PushHeadersArrivalRefinement,
+    `Http3EngineSpec.FramePayload, `Http3EngineSpec.PromisePlacementRefinement,
+    `Http3EngineSpec.MessagePlacementRefinement, `Http3EngineSpec.RepresentationSource,
+    `Http3EngineSpec.PushBufferingRules]
