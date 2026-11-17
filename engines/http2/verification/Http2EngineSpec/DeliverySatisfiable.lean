@@ -190,6 +190,73 @@ theorem failed_transport_retires_content :
     (model.step bodyFailedQuiet (.retire 1)).2.view.content 1 = [] := by
   decide +kernel
 
+/-- A peer GOAWAY is followed by a late, incomplete field block on the
+    completed request. A local finish may close the connection at this point. -/
+noncomputable def closedBlockStarted : Model :=
+  model.run bodyQuiet [
+    .receive (.goaway 0 .noError []) none, .drainEvent,
+    .receive (.headers 1 false false none none [0x40]) none]
+
+/-- The former finish branch marked the transport closed and sent GOAWAY,
+    but retained the receiver block even after its output drained. -/
+noncomputable def formerClosedBlockState : State :=
+  { closedBlockStarted.view with
+    engine := { closedBlockStarted.view.engine with
+      transportClosed := true
+      goawaySent := some (LastProcessed closedBlockStarted.view.engine) }
+    wire := []
+    fragments := [] }
+
+theorem former_finish_retains_block :
+    closedBlockStarted.view.engine.transportClosed = false ∧
+    formerClosedBlockState.engine.transportClosed = true ∧
+    formerClosedBlockState.engine.block = some (.headers 1 false) ∧
+    formerClosedBlockState.engine.streams 1 ≠ ({} : Stream) ∧
+    retirable formerClosedBlockState 1 = false := by
+  decide +kernel
+
+/-- Every receiver choice in the fixed spec rejects the former retained
+    block result. This is a spec transition rejection, not just a model choice. -/
+theorem fixed_finish_rejects_former (output : Output) :
+    ¬ Http2Spec.Step closedBlockStarted.view.engine .finish output
+      formerClosedBlockState.engine := by
+  intro ⟨ch, step⟩
+  have closed : (Advance ch closedBlockStarted.view.engine .finish).2.transportClosed = true := by
+    rw [step]
+    change formerClosedBlockState.engine.transportClosed = true
+    decide +kernel
+  have released := finish_releases_block ch closedBlockStarted.view.engine
+    (by decide +kernel) (by decide +kernel) closed
+  rw [step] at released
+  have retained : formerClosedBlockState.engine.block = some (.headers 1 false) := by
+    decide +kernel
+  rw [retained] at released
+  cases released
+
+noncomputable def closedBlockFinishing : Model :=
+  (model.step closedBlockStarted .finish).2
+
+noncomputable def closedBlockQuiet : Model :=
+  model.run closedBlockFinishing [.drainWire, .drainWire]
+
+/-- RFC 9113 sections 6.8 and 10.5.1: GOAWAY precedes transport close,
+    then both partial field state and the stream record can leave the state. -/
+def TerminalRetirementRun : Prop :=
+    (model.step closedBlockStarted .finish).1 = true ∧
+    model.poll closedBlockFinishing = .octets (Http2.encode (.goaway 1 .noError [])) ∧
+    model.poll (drainWire closedBlockFinishing) = .close ∧
+    closedBlockQuiet.view.engine.transportClosed = true ∧
+    closedBlockQuiet.view.engine.block = none ∧
+    closedBlockQuiet.view.fragments = [] ∧
+    retirable closedBlockQuiet.view 1 = true ∧
+    (model.step closedBlockQuiet (.retire 1)).1 = true ∧
+    (model.step closedBlockQuiet (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
+    (model.step closedBlockQuiet (.retire 1)).2.view.content 1 = []
+
+theorem terminal_block_retires : TerminalRetirementRun := by
+  unfold TerminalRetirementRun
+  decide +kernel
+
 /-- Late DATA is discarded but still debits connection credit and owes it
     back. In-flight WINDOW_UPDATE and RST_STREAM do not resurrect the stream
     or cause an error (RFC 9113 sections 5.1, 6.1 and 6.9). -/
@@ -278,6 +345,9 @@ theorem retired_stream_processes_fields :
 #print axioms retirement_rejects_former_state
 #print axioms reset_stream_retires_after_race
 #print axioms failed_transport_retires_content
+#print axioms former_finish_retains_block
+#print axioms fixed_finish_rejects_former
+#print axioms terminal_block_retires
 #print axioms retired_stream_handles_late_frames
 #print axioms retired_decoder
 #print axioms retired_stream_processes_fields
