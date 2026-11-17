@@ -4,6 +4,7 @@ public import ByteStream.ReceiveBuffer
 public import ByteStream.Credit
 public import ByteStream.Examples
 public import ByteStream.ServiceProgress
+public import ByteStream.Ownership
 
 @[expose] public section
 
