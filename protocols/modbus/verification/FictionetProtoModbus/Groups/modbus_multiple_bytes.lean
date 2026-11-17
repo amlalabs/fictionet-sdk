@@ -3,12 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoModbus.Groups.modbus_MAX_PDU
-public import FictionetProtoModbus.Groups.modbus_ReadRange_CODEC_Seen_Insts_CoreCloneClone_clone
 public import FictionetProtoModbus.Groups.modbus_MultipleWriteFunction
-public import FictionetProtoModbus.Groups.modbus_MultipleWrite
-public import FictionetProtoModbus.Groups.modbus_MultipleWriteError
-public import FictionetProtoModbus.Groups.modbus_multiple_limit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,92 +35,5 @@ def modbus.multiple_bytes
   | modbus.MultipleWriteFunction.Registers =>
     let i ← lift (UScalar.cast .Usize quantity)
     i * 2#usize
-
-/-- [fictionet_proto_modbus::modbus::read_multiple_write]:
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.read_multiple_write
-  (function : modbus.MultipleWriteFunction) (data : Slice Std.U8) :
-  Result (core.result.Result modbus.MultipleWrite modbus.MultipleWriteError)
-  := do
-  let i := Slice.len data
-  let i1 ← modbus.MAX_PDU - 1#usize
-  if i > i1
-  then ok (core.result.Result.Err modbus.MultipleWriteError.PduTooLong)
-  else
-    let o ← fictionet_codec.parse.byte_at data 4#usize
-    match o with
-    | none =>
-      ok (core.result.Result.Err modbus.MultipleWriteError.LengthMismatch)
-    | some count =>
-      let parser ←
-        modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.parser
-      let input ←
-        fictionet_core.piece.Piece.new
-          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data
-      let (_, parser1, _) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSMU8.step
-          modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser
-          0#u64 input
-      let (o1, _) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-          parser1
-      match o1 with
-      | none =>
-        ok (core.result.Result.Err modbus.MultipleWriteError.LengthMismatch)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Err
-              modbus.MultipleWriteError.LengthMismatch)
-          | fictionet_codec.parse.Fed.Last range =>
-            if range.quantity = 0#u16
-            then
-              ok (core.result.Result.Err
-                modbus.MultipleWriteError.QuantityOutOfRange)
-            else
-              let i2 ← modbus.multiple_limit function
-              if range.quantity > i2
-              then
-                ok (core.result.Result.Err
-                  modbus.MultipleWriteError.QuantityOutOfRange)
-              else
-                let i3 ← lift (UScalar.cast .Usize count)
-                let i4 ← modbus.multiple_bytes function range.quantity
-                if i3 != i4
-                then
-                  ok (core.result.Result.Err
-                    modbus.MultipleWriteError.ByteCountMismatch)
-                else
-                  let i5 := Slice.len data
-                  let i6 ← lift (UScalar.cast .Usize count)
-                  let i7 ← 5#usize + i6
-                  if i5 != i7
-                  then
-                    ok (core.result.Result.Err
-                      modbus.MultipleWriteError.LengthMismatch)
-                  else
-                    let i8 ← lift (UScalar.cast .U32 range.start)
-                    let i9 ← lift (UScalar.cast .U32 range.quantity)
-                    let i10 ← i8 + i9
-                    if i10 > 65536#u32
-                    then
-                      ok (core.result.Result.Err
-                        modbus.MultipleWriteError.AddressOutOfRange)
-                    else
-                      let i11 := Slice.len data
-                      ok (core.result.Result.Ok
-                        {
-                          start := range.start,
-                          quantity := range.quantity,
-                          values := { start := 5#usize, «end» := i11 }
-                        })
-        | core.result.Result.Err _ =>
-          ok (core.result.Result.Err modbus.MultipleWriteError.LengthMismatch)
 
 end fictionet_proto_modbus

@@ -133,6 +133,87 @@ theorem decode_multiple (fc : Nat) (hfc : fc = 15 ∨ fc = 16) (data : Bytes) :
             hregs, Modbus.Request.staticAddressOk, hwl, request]
           split_ifs <;> first | rfl | omega
 
+
+
 #print axioms decode_multiple
+
+/-! Read/Write Multiple Registers (23, [APP] 6.17). -/
+
+/-- The decoder's branch for function 23, verbatim. -/
+def readWriteFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | r1 :: r0 :: rq1 :: rq0 :: w1 :: w0 :: wq1 :: wq0 :: bc :: vals =>
+      let rq := Modbus.be16 rq1 rq0
+      let wq := Modbus.be16 wq1 wq0
+      if ¬ (1 ≤ rq ∧ rq ≤ 0x007D) then .error .quantityOutOfRange
+      else if ¬ (1 ≤ wq ∧ wq ≤ 0x0079) then .error .quantityOutOfRange
+      else if bc.val ≠ 2 * wq then .error .byteCountMismatch
+      else if vals.length ≠ bc.val then .error .lengthMismatch
+      else match Modbus.regsOf vals with
+        | some vs => .ok (.readWriteMultipleRegisters (Modbus.be16 r1 r0) rq (Modbus.be16 w1 w0) vs)
+        | none => .error .lengthMismatch
+  | _ => .error .lengthMismatch
+
+/-- The checks in reader order: PDU limit, field presence, read quantity,
+write quantity, byte count, implied length, read span, write span. -/
+def readWrite (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else
+  match data with
+  | r1 :: r0 :: rq1 :: rq0 :: w1 :: w0 :: wq1 :: wq0 :: bc :: vals =>
+      let rs := Modbus.be16 r1 r0
+      let rq := Modbus.be16 rq1 rq0
+      let ws := Modbus.be16 w1 w0
+      let wq := Modbus.be16 wq1 wq0
+      if rq = 0 then .error .quantityOutOfRange
+      else if rq > 125 then .error .quantityOutOfRange
+      else if wq = 0 then .error .quantityOutOfRange
+      else if wq > 121 then .error .quantityOutOfRange
+      else if bc.val ≠ 2 * wq then .error .byteCountMismatch
+      else if data.length ≠ 9 + bc.val then .error .lengthMismatch
+      else if rs + rq > 65536 then .error .addressOutOfRange
+      else if ws + wq > 65536 then .error .addressOutOfRange
+      else .ok (.readWriteMultipleRegisters rs rq ws (Wire.words16 vals))
+  | _ => .error .lengthMismatch
+
+theorem decode_read_write (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 23 :: data) = readWrite data := by
+  have heq : Modbus.decodeRequest (Wire.byte 23 :: data) =
+      after (if data.length + 1 > 253 then .error .pduTooLong else readWriteFields data) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [after, readWrite, hl, show 253 < data.length + 1 by omega]
+  · simp only [readWrite, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _]
+      | [_, _, _, _, _, _, _] | [_, _, _, _, _, _, _, _] => rfl
+    | r1 :: r0 :: rq1 :: rq0 :: w1 :: w0 :: wq1 :: wq0 :: bc :: vals =>
+        simp only [List.length_cons, readWriteFields]
+        by_cases hr0 : Modbus.be16 rq1 rq0 = 0
+        · simp [after, hr0]
+        by_cases hr : Modbus.be16 rq1 rq0 > 125
+        · simp [after, hr0, hr, show ¬ Modbus.be16 rq1 rq0 ≤ 125 by omega]
+        have hr1 : 1 ≤ Modbus.be16 rq1 rq0 := by omega
+        have hr2 : Modbus.be16 rq1 rq0 ≤ 125 := by omega
+        by_cases hw0 : Modbus.be16 wq1 wq0 = 0
+        · simp [after, hr0, hr, hr1, hr2, hw0]
+        by_cases hw : Modbus.be16 wq1 wq0 > 121
+        · simp [after, hr0, hr, hr1, hr2, hw0, hw, show ¬ Modbus.be16 wq1 wq0 ≤ 121 by omega]
+        have hw1 : 1 ≤ Modbus.be16 wq1 wq0 := by omega
+        have hw2 : Modbus.be16 wq1 wq0 ≤ 121 := by omega
+        by_cases hc : bc.val ≠ 2 * Modbus.be16 wq1 wq0
+        · simp [after, hr0, hr, hr1, hr2, hw0, hw, hw1, hw2, hc]
+        by_cases hn : vals.length ≠ bc.val
+        · simp [after, hr0, hr, hr1, hr2, hw0, hw, hw1, hw2, hc, hn,
+            show vals.length + 9 ≠ 9 + bc.val by omega]
+        have hregs := ModbusReadSpec.regs_words vals (by omega)
+        have hwl : (Wire.words16 vals).length = Modbus.be16 wq1 wq0 := by
+          rw [words_length]; omega
+        simp [after, hr0, hr, hr1, hr2, hw0, hw, hw1, hw2, hc, hn,
+          show vals.length + 9 = 9 + bc.val by omega, hregs,
+          Modbus.Request.staticAddressOk, hwl]
+        split_ifs <;> first | rfl | omega
+
+#print axioms decode_read_write
 
 end ModbusMultipleSpec
