@@ -116,12 +116,6 @@ theorem parts_past (pt : Parts) : PartsPast (EF).PartsInst pt 2 := by
     cases pt
     rfl
 
-theorem parser_spec : ∃ s, (EL).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
-    (ModbusHeader.byteStart, (ModbusHeader.byteStart, ())), none⟩, ?_⟩
-  show layout.Record.new EF = _
-  exact record_new EF _ nothing parts_spec rfl
-
 theorem size_delegates (v : modbus.ExceptionPdu) :
     (EL).size v = layout.record_size EW v := rfl
 
@@ -303,7 +297,7 @@ theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? =
   all_goals first
     | exact u8_reads ModbusHeader.byteStart u8_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
-    | exact ⟨.nothing, by simp [uintReads]⟩
+    | exact Or.inl ⟨.nothing, by simp [uintReads]⟩
     | (intro v b; exact u8_shifted v b)
     | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)
 
@@ -372,6 +366,8 @@ theorem reads_spec (l : Bytes) : recordReads value Refusals.flaw fields nothing 
         simp [reads, h, recordReads, fields, readFields_plain, readFields_nil, function,
           code, uintReads, capped, after, value, hf, hc, hfv, hcv,
           show 128 ≤ f.val by omega, hmax, beNat]
+
+theorem parser_spec : ∃ s, (EL).parser = ok s := shape.new_total
 
 theorem parser_reads (s : layout.Record modbus.ExceptionPdu error.Flaw Seen Parts)
     (hs : (EL).parser = ok s) : (layoutParser EL).ReadsFrom s reads := by

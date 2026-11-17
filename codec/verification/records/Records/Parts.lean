@@ -117,13 +117,29 @@ structure Lens {P : Type} (get : PT → P) (put : PT → P → PT) : Prop where
   put_get : ∀ pt, put pt (get pt) = pt
   put_put : ∀ pt p q, put (put pt p) q = put pt q
 
-theorem array_laws (N : Usize) (hN : 0 < N.val) (set : S → Array U8 N → S)
+theorem array_laws (N : Usize) (set : S → Array U8 N → S)
     (rule : S → Option error.Flaw) (get : PT → parse.ReadArray N)
     (put : PT → parse.ReadArray N → PT) (role : Role) (hl : Lens get put) :
     (arrayField N set rule get put role).Laws Refusals.flaw where
   reads := (array_reads N (arrayStart N) rfl)
   single := fun l v n rest => by simp only [arrayField]; unfold arrayReads; split <;> simp
-  opens := ⟨.nothing, by simp [arrayField, arrayReads]; omega⟩
+  opens := by
+    by_cases hN : N.val = 0
+    · right
+      have hfull : (arrayParser N).full (arrayStart N) = true := by
+        rw [array_full]; simp [arrayStart, hN]
+      have hm := (array_reads N (arrayStart N) rfl).meets []
+      simp only [arrayReads, hN, Nat.zero_le, ↓reduceDIte, Parser.MeetsAt] at hm
+      obtain ⟨_, p, q, hp, _, hn⟩ := hm
+      have hpeq : p = arrayStart N := by
+        simpa [Parser.feed, CodecInputProofs.feed] using (congrArg Prod.fst hp).symm
+      subst hpeq
+      refine ⟨_, ?_, _, q, array_ends_full N (arrayStart N) rfl _ .start hfull, hn⟩
+      intro l
+      simp only [arrayField, arrayReads, hN, Nat.zero_le, ↓reduceDIte]
+      congr 1
+    · left
+      exact ⟨.nothing, by simp [arrayField, arrayReads]; omega⟩
   shifted := fun _ _ => rfl
   into := fun _ => by
     simp [arrayField, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
@@ -145,7 +161,7 @@ theorem u8_laws (hc : FromIs FF conv) (set : S → U8 → S) (rule : S → Optio
   single := fun l v n rest => by
     simp only [u8Field]; unfold uintReads; repeat' split
     all_goals simp
-  opens := ⟨.nothing, by simp [u8Field, uintReads]⟩
+  opens := Or.inl ⟨.nothing, by simp [u8Field, uintReads]⟩
   shifted := fun _ _ => rfl
   into := fun e => by
     cases e <;> simp [u8Field, uintFlaw, core.convert.IntoFrom.into,
@@ -165,7 +181,7 @@ theorem u16_laws (hc : FromIs FF conv) (set : S → U16 → S) (rule : S → Opt
   single := fun l v n rest => by
     simp only [u16Field]; unfold uintReads; repeat' split
     all_goals simp
-  opens := ⟨.nothing, by simp [u16Field, uintReads]⟩
+  opens := Or.inl ⟨.nothing, by simp [u16Field, uintReads]⟩
   shifted := fun _ _ => rfl
   into := fun e => by
     cases e <;> simp [u16Field, uintFlaw, core.convert.IntoFrom.into,
@@ -183,7 +199,7 @@ theorem tail_laws (hc : FromIs FF conv) (set : S → parse.Span → S) (rule : S
     (tailField FF conv set rule get put role).Laws (Refusals.of conv) where
   reads := (tail_reads tailStart rfl)
   single := fun l v n rest => by simp only [tailField]; unfold tailReads; split <;> simp
-  opens := ⟨_, by
+  opens := Or.inl ⟨_, by
     simp only [tailField]; unfold tailReads; rw [dite_eq_left (by simp : ([] : Bytes).length ≤ Usize.max)]; rfl⟩
   shifted := fun v b => by
     simp only [tailField, layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw,
@@ -199,5 +215,7 @@ theorem tail_laws (hc : FromIs FF conv) (set : S → parse.Span → S) (rule : S
   get_put := hl.get_put
   put_get := hl.put_get
   put_put := hl.put_put
+
+#print axioms array_laws
 
 end CodecMeaning.Parts
