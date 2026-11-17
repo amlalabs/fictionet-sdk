@@ -4148,6 +4148,23 @@ def ContentEvents (content : Bytes) (evs : List Event) : Prop :=
   ∃ pieces : List Bytes, (∀ p ∈ pieces, p ≠ []) ∧ concat pieces = content ∧
     evs = pieces.map Event.content
 
+/-- Adjacent content events joined into one. Content is a sequence of octets; where a
+chunk, a segment or a report cuts it carries no meaning (RFC 9112 2.2, 6.3, 7.1). -/
+def joinContent : List Event → List Event
+  | [] => []
+  | .content a :: rest =>
+    match joinContent rest with
+    | .content b :: rest' => .content (a ++ b) :: rest'
+    | rest' => .content a :: rest'
+  | e :: rest => e :: joinContent rest
+
+/-- `new` reports everything `old` reported, in order, and possibly more. Content may be
+cut differently: RFC 9112 2.2 parses a message as a sequence of octets, 6.3 gives a body
+its length in octets, and 7.1 has the recipient remove the chunk framing, so the
+boundaries between content events are the reader's own and carry no meaning. -/
+def EventsGrow (old new : List Event) : Prop :=
+  ∃ more, joinContent (old ++ more) = joinContent new
+
 /-- RFC 9112 7.1: content already available in a chunked wire prefix. Complete
 chunks precede at most one partially delivered chunk. A malformed size line,
 delimiter or trailer may follow delivered content; it cannot justify inventing
@@ -4430,10 +4447,15 @@ structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
   (`ClientAllowedUnder`); before a status-line it uses
   `emptyLinesBeforeResponse` (RFC 9112 9.2). -/
   clientNoRequestLines : server = false → cfg.choices.emptyLinesBeforeRequest = 0
-  /-- Reading more octets, or the end of the stream, only adds events to an
-  unfinished message's report: no event is retracted or changed. -/
+  /-- Reading more octets, or the end of the stream, only adds to an unfinished
+  message's report: no event is retracted or changed, up to where content is cut
+  (`EventsGrow`; RFC 9112 2.2, 6.3, 7.1). The earlier form asked for an exact
+  prefix of the event list. `dec.read` is a function of all the octets so far, so
+  only a reader that never re-cuts content met it; one that reports the content
+  received so far as one event did not (`Http1ContentCuts.exact_prefix_rejects_recut`). -/
   streams : ∀ side input more conn, (dec.read cfg side input .open).stop = none →
-    (dec.read cfg side input .open).events <+: (dec.read cfg side (input ++ more) conn).events
+    EventsGrow (dec.read cfg side input .open).events
+      (dec.read cfg side (input ++ more) conn).events
   /-- Every report on a request. -/
   request : server = true →
     ∀ input conn, RequestReportOk cfg input conn (dec.read cfg .request input conn)
