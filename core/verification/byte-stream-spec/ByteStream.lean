@@ -44,7 +44,8 @@ the definition that states it.
 | RFC 9000 4.1 | MUST ignore MAX_STREAM_DATA or MAX_DATA that do not increase a limit; a smaller limit has no effect | `Credit.raise`, `Credit.raise_of_le` |
 | RFC 9000 4.5 | MUST use the final size to account for all bytes sent on the stream in the connection flow controller | `Credit.chargeStream`, `Credit.chargeStream_final` |
 | RFC 9000 7.5 | MUST support buffering at least 4096 bytes of out-of-order CRYPTO data; how they are measured is a choice, below | `ReceiveBuffer.cryptoMinimum`, `ReceiveBuffer.CryptoReading`, `ReceiveBuffer.CryptoReading.Requires`, `ReceiveBuffer.MeetsCrypto`, `ReceiveBuffer.CryptoObligations`, `ReceiveBuffer.CryptoObligations.insert_not_overflow`, `ReceiveBuffer.meetsCrypto_span`, `ReceiveBuffer.not_meetsCrypto_count` |
-| RFC 9000 7.5 | a buffer not expanded: MUST close with CRYPTO_BUFFER_EXCEEDED; after the handshake MAY discard the frame | `ReceiveBuffer.OnOverflow.refuse`, `ReceiveBuffer.Refusal.overflow` |
+| RFC 9000 7.5 | a buffer not expanded during the handshake: MUST close with CRYPTO_BUFFER_EXCEEDED; after the handshake MAY close or discard this and all future CRYPTO frames | `ReceiveBuffer.Refusal.overflow` reports inability; QUIC connection spec owns closure and sticky discard (`Machine.cryptoDiscarding`, `FrameStep.cryptoDiscard`), see Not here |
+| RFC 9000 7.5 | packets containing discarded CRYPTO frames MUST be acknowledged | QUIC connection spec owns packet acknowledgment, see Not here |
 | RFC 9001 4.1.3 | the offset finds the place in the data; new data is delivered to TLS in order | `ReceiveBuffer.store`, `ReceiveBuffer.take` |
 | RFC 9113 6.9 | the receiver MUST account for every flow-controlled frame against the connection window, even one in error | `Credit.charge` |
 | RFC 9113 6.9.1 | the sender MUST NOT send a frame longer than either window; an empty DATA frame with END_STREAM MAY be sent with no space available | `Credit.MaySend`, `Credit.allows_of_maySend`, `Credit.maySend_iff_of_not_awaitsPositive`, `Credit.EmptyEndStream.allowed` |
@@ -53,12 +54,14 @@ the definition that states it.
 | RFC 9113 6.9.1 | a WINDOW_UPDATE adds its increment | `Credit.grant`, `Credit.available_grant` |
 | RFC 9113 6.9.1 | MUST NOT allow a window past 2^31-1; MUST terminate the stream or connection on an update that passes it | `Credit.grant`, `Credit.grant_eq_some` |
 | RFC 9113 6.9.2 | MUST adjust every maintained stream window by new minus old | `Credit.shift`, `Credit.available_shift` |
-| RFC 9113 6.9.2 | MUST track a negative window and MUST NOT send new flow-controlled frames until it is positive; the empty END_STREAM frame against 6.9.1 is a recorded choice, below | `Credit.available`, `Credit.awaitsPositive`, `Credit.awaitsPositive_of_neg`, `Credit.not_awaitsPositive_of_pos`, `Credit.awaitsPositive_of_zero`, `Credit.MaySend`, `Credit.maySend_iff_of_awaitsPositive`, `Credit.not_maySend_blocked_of_awaitsPositive`, `Credit.EmptyEndStream` |
+| RFC 9113 6.9.2 | MUST track a negative window and MUST NOT send new flow-controlled frames until WINDOW_UPDATE leaves it positive; SETTINGS alone does not release it; the empty END_STREAM frame against 6.9.1 is a recorded choice, below | `Credit.available`, `Credit.awaitsPositive`, `Credit.awaitsPositive_of_neg`, `Credit.not_awaitsPositive_of_pos`, `Credit.awaitsPositive_without_update`, `Credit.awaitsPositive_of_zero`, `Credit.MaySend`, `Credit.maySend_iff_of_awaitsPositive`, `Credit.not_maySend_blocked_of_awaitsPositive`, `Credit.EmptyEndStream` |
 | RFC 9113 6.9.2 | MUST treat a change that takes a window past the maximum as a connection error | `Credit.shift`, `Credit.shift_eq_some` |
 | RFC 8684 3.3.4 | MUST NOT shrink the right edge (DATA_ACK + receive window) | `ReceiveBuffer.rightEdge_take`, `Credit.le_raise` |
 | RFC 8684 3.3.4 | in-window data goes in the connection-level in-order or out-of-order queue | `ReceiveBuffer.store`, `OffsetData.trim` |
 | RFC 8684 3.3.5 | the sender updates its window only when the right edge increases | `Credit.raise` |
 | RFC 8684 3.3.5 | the sender sends data sequence numbers within DATA_ACK and DATA_ACK + receive window | `Credit.Allows` |
+| RFC 8684 3.3.5 | send buffer MUST be at least as large as receive buffer | MPTCP spec owns `SendBufferSizeOk` and `ValidConfig`, see Not here |
+| RFC 8684 3.3.2, 3.3.6 | MUST retain sent data until acknowledged at the connection and every subflow used | MPTCP spec owns `MayFree`, `canFree`, `release` and the failed-subflow exception, see Not here |
 | RFC 8684 3.3.6 | the receiver ignores retransmissions | `ReceiveBuffer.store` |
 | RFC 8446 5.1 | handshake fragments are joined in order | `ReceiveBuffer.frontier_store_of_start`, `ReceiveBuffer.take_stream` |
 | RFC 4254 5.2 | the window MUST NOT be increased above 2^32-1 | `Credit.grant` |
@@ -76,7 +79,7 @@ must refuse.
 or refuse it (RFC 9000 section 2.2), keep the part of a segment that fits or
 refuse it whole (RFC 9293 section 3.10.7.4; RFC 9000 section 7.5). The capacity
 is the implementation's (RFC 9000 section 4.2: "Implementations decide when and
-how much credit to advertise"), at least `ReceiveBuffer.cryptoMinimum` for
+how much credit to advertise"), at least `ReceiveBuffer.cryptoMinimum + 1` slots for
 CRYPTO data under the span reading (`ReceiveBuffer.CryptoObligations`). When and how much credit to
 grant is the caller's (RFC 9113 section 5.2.1, item 7).
 
@@ -87,14 +90,20 @@ window"; section 6.9.2 says a sender with a negative window "MUST NOT send new
 flow-controlled frames until it receives WINDOW_UPDATE frames that cause the
 flow-control window to become positive". The RFC does not say which governs.
 The conflict arises only for a window that is held back: one that went
-negative and has not been positive since (`Credit.awaitsPositive`). A window that is
+negative and has not had a WINDOW_UPDATE leave it positive since
+(`Credit.awaitsPositive`). A SETTINGS increase alone does not clear this state.
+A window that is
 zero and was never negative is not held back, and there every frame of length
 zero fits, END_STREAM or not (`Credit.maySend_iff_of_not_awaitsPositive`).
 `Credit.EmptyEndStream` names both readings for a window held back: `allowed`
-lets 6.9.1 govern and sends the empty END_STREAM frame; `blocked` lets 6.9.2
-govern and sends nothing until the window is positive. Under both, a window
+lets 6.9.1 govern and sends the empty END_STREAM frame when no space is
+available; `blocked` lets 6.9.2
+govern and sends nothing until a WINDOW_UPDATE leaves the window positive. Under both, a window
 that climbs back to exactly zero from below sends nothing else
-(`Credit.maySend_iff_of_awaitsPositive`). The HTTP/2 spec picks one. The receiver's
+(`Credit.maySend_iff_of_awaitsPositive`). A positive window still held back
+after SETTINGS sends nothing under either reading: the empty END_STREAM
+exception applies only when no space is available
+(`Credit.not_maySend_of_awaitsPositive_of_pos`). The HTTP/2 spec picks one. The receiver's
 check `Credit.ExceededBy` is the same under both: it flags a frame longer than
 the space available, never the empty END_STREAM frame, and never a frame a
 sender may send (`Credit.not_exceededBy_of_maySend`).
@@ -104,18 +113,22 @@ section 7.5). "Implementations MUST support buffering at least 4096 bytes of
 data received in out-of-order CRYPTO frames" does not say how the bytes are
 counted. `ReceiveBuffer.CryptoReading` names both readings and
 `ReceiveBuffer.CryptoReading.Requires` the frames each makes the buffer hold:
-`span` every frame that ends at most 4096 bytes past the first missing byte,
+`span` every frame that ends at most 4097 bytes past the first missing byte,
+reserving 4096 byte positions strictly after that missing byte;
 `count` every frame while the out-of-order bytes held number at most 4096,
-wherever they sit. `ReceiveBuffer.MeetsCrypto` says a buffer of a given
+wherever they sit. `frontierWith` computes the gap-free prefix after the whole
+frame arrives, and `outOfOrderWith` counts only bytes beyond that prefix:
+incoming gap-filling bytes and the buffered bytes they release do not count.
+`ReceiveBuffer.MeetsCrypto` says a buffer of a given
 capacity holds every required frame whole once its reader has taken every
 readable byte. The QUIC connection spec keeps the reader caught up: new CRYPTO
 data is delivered to TLS in order (RFC 9001 section 4.1.3) and TLS takes it.
 This buffer holds the offsets `[base, base + capacity)`: it meets `span`
-exactly when it has at least 4096 slots (`ReceiveBuffer.meetsCrypto_span`,
+exactly when it has at least 4097 slots (`ReceiveBuffer.meetsCrypto_span`,
 `ReceiveBuffer.le_of_meetsCrypto_span`), and no capacity meets `count`
-(`ReceiveBuffer.not_meetsCrypto_count`: a lone byte past the right edge is one
-byte held, and it overflows). A QUIC spec that picks `count` needs a buffer
-that stores runs, which this package does not offer.
+(`ReceiveBuffer.not_meetsCrypto_count`: a lone byte past the right edge counts
+at most one byte, and it overflows). A QUIC spec that picks `count` needs
+storage independent of offset distance, which this package does not offer.
 `ReceiveBuffer.CryptoObligations` takes the reading as a parameter.
 
 ## Not here
@@ -132,9 +145,22 @@ delayed acknowledgments (SHLD-18, MUST-40, SHLD-19, section 3.8.6.3). These
 decide when to send and what window to offer; this package gives the
 numbers they decide from (`Credit.usable`, `ReceiveBuffer.window`). QUIC's final-size errors, the
 2^62 bound, stream states and blocked frames (RFC 9000 sections 3, 4.5, 19.8);
+the CRYPTO overflow lifecycle (section 7.5): during the handshake expand or
+close with CRYPTO_BUFFER_EXCEEDED; afterwards expand, close, or enter a sticky
+state that discards this and every future CRYPTO frame. The QUIC connection
+spec owns that state (`Machine.cryptoDiscarding`, `FrameStep.cryptoDiscard`)
+and acknowledgment of packets containing discarded CRYPTO frames. A buffer
+refusal alone does not permit isolated frame loss followed by accepting later
+CRYPTO data. Also outside this package:
 which HTTP/2 windows are maintained, the zero increment error, and data under
 a pending SETTINGS reduction (RFC 9113 sections 6.5.3, 6.9, 6.9.3); MPTCP's
-subflow checks and windows (RFC 8684 section 3.3.5); TLS record framing (RFC
+subflow checks and windows (RFC 8684 section 3.3.5), send-buffer capacity at
+least receive-buffer capacity (`MptcpEngineSpec/ProtocolRules.lean`,
+`SendBufferSizeOk`; the engine's `ValidConfig`), and retention until a Data
+ACK plus acknowledgments on every subflow used (`MayFree`, engine `canFree`
+and `release`, sections 3.3.2 and 3.3.6). The same owning spec handles the
+declared-failed-subflow exception in section 3.3.6 and infinite-mapping
+acknowledgments in section 3.7. TLS record framing (RFC
 8446 section 5.1). The error code each refusal becomes is the caller's.
 
 
@@ -148,7 +174,8 @@ asks for, any number below 2^64 (`ReceiveBuffer.take`). Outputs: the new buffer 
 buffer unchanged; the bytes taken, in order. Queries: `frontier`, `rightEdge`,
 `window`, `get`. The caller lifts sequence numbers to absolute offsets,
 removes SYN and FIN from the sequence space, checks credit, keeps a CRYPTO
-reader caught up, and chooses the error a refusal becomes.
+reader caught up, and handles refusal according to its protocol, including
+QUIC's sticky CRYPTO discard state if that post-handshake choice is taken.
 
 **Credit.** Made with an initial limit and nothing counted. Inputs: octets
 counted by length (`charge`), a stream counted up to an offset (`chargeTo`), a
@@ -157,7 +184,8 @@ stream and its connection counted together up to an offset or a final size
 (`setLimit`); an increment (`grant`) and a change of initial window (`shift`),
 each refused past a maximum. Queries: `available`, `usable`, `Allows`,
 `Violated`; for HTTP/2, `awaitsPositive` (the sender's held-back state, recomputed
-after each change), `MaySend` (the sender's rule, with its `EmptyEndStream`
+after each change with an explicit flag for an accepted WINDOW_UPDATE),
+`MaySend` (the sender's rule, with its `EmptyEndStream`
 reading and `awaitsPositive` state) and `ExceededBy` (the receiver's check).
 
 The implementation is code in `fictionet-core` with a fixed capacity. What it
@@ -268,7 +296,7 @@ structure ReceiveBuffer.Obligations {α : Type} [DecidableEq α] (i : ReceiveBuf
 /-- A buffer for QUIC CRYPTO data under the reading `r` of RFC 9000 section
 7.5 (see "Choices the RFCs leave open"): the buffer obligations, and its
 capacity meets the reading. Under `span` this is at least
-`ReceiveBuffer.cryptoMinimum` slots (`ReceiveBuffer.meetsCrypto_span`); under
+`ReceiveBuffer.cryptoMinimum + 1` slots (`ReceiveBuffer.meetsCrypto_span`); under
 `count` no buffer of this kind can prove it (`ReceiveBuffer.not_meetsCrypto_count`). -/
 structure ReceiveBuffer.CryptoObligations {α : Type} [DecidableEq α] (r : ReceiveBuffer.CryptoReading)
     (i : ReceiveBuffer.Implementation α) : Prop extends ReceiveBuffer.Obligations i where
@@ -314,8 +342,9 @@ structure Credit.Implementation where
   available : Machine → Option Int
   usable : Machine → Option Nat
   allows : Machine → Nat → Option Bool
-  /-- The held-back state before a change, then the account after it. -/
-  awaitsPositive : Bool → Machine → Option Bool
+  /-- The held-back state before a change, whether it applies an accepted
+  WINDOW_UPDATE, then the account after it. -/
+  awaitsPositive : Bool → Bool → Machine → Option Bool
   /-- The reading, the held-back state, the frame's length and END_STREAM. -/
   maySend : Machine → ReadingInput → Bool → Nat → Bool → Option Bool
   /-- The frame's length and END_STREAM. -/
@@ -381,13 +410,15 @@ structure Credit.Obligations (i : Credit.Implementation) : Prop where
   usable : ∀ s, i.Reachable s → i.Representable (i.view s) → i.usable s = some (i.view s).usable
   allows : ∀ s n, i.Reachable s → i.Representable (i.view s) → n < i.bound →
     i.allows s n = some (decide ((i.view s).Allows n))
-  awaitsPositive : ∀ was s, i.Reachable s → i.Representable (i.view s) →
-    i.awaitsPositive was s = some (Credit.awaitsPositive was (i.view s))
+  awaitsPositive : ∀ was windowUpdate s, i.Reachable s → i.Representable (i.view s) →
+    i.awaitsPositive was windowUpdate s = some (Credit.awaitsPositive was windowUpdate (i.view s))
   maySend : ∀ s c st n last, i.Reachable s → i.Representable (i.view s) → n < i.bound →
     i.maySend s c st n last = some (decide ((i.view s).MaySend (i.reading c) st n last))
   exceededBy : ∀ s n last, i.Reachable s → i.Representable (i.view s) → n < i.bound →
     i.exceededBy s n last = some (decide ((i.view s).ExceededBy n last))
   violated : ∀ s, i.Reachable s → i.Representable (i.view s) →
     i.violated s = some (decide (i.view s).Violated)
+
+#print axioms ReceiveBuffer.CryptoObligations.insert_not_overflow
 
 end ByteStream
