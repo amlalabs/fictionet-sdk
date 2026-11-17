@@ -1127,4 +1127,138 @@ theorem echo6_reply {cfg : Config} {s : Machine} {c : Control} {source : List UI
     simp only [EchoSource6, ordinary'] at chosen
     rw [chosen]
 
+/-! ## Originating ICMPv6 errors (RFC 4443 2.4(e)) -/
+
+open FictionetSpec.Ip (Icmp6ErrorForbidden Ipv6Arrival v6PayloadLength)
+
+theorem byteAt_lt (b : List UInt8) (i : Nat) : byteAt b i < 256 := by
+  unfold FictionetSpec.Ip.byteAt
+  cases b[i]? with
+  | none => simp
+  | some x => simpa using x.toNat_lt
+
+theorem byteAt_take (p : List UInt8) (n k : Nat) (h : k < n) :
+    byteAt (p.take n) k = byteAt p k := by
+  simp [byteAt, h]
+
+theorem beNat_slice16 (p : List UInt8) (off : Nat) :
+    FictionetSpec.Ip.beNat (slice p off 16) 0 16 = FictionetSpec.Ip.beNat p off 16 := by
+  simp [FictionetSpec.Ip.beNat, List.range_succ, byteAt, slice, List.getElem?_take,
+    List.getElem?_drop]
+
+theorem beNat16_lt (p : List UInt8) (off : Nat) : FictionetSpec.Ip.beNat p off 16 < 2 ^ 128 := by
+  have b0 := byteAt_lt p off; have b1 := byteAt_lt p (off + 1); have b2 := byteAt_lt p (off + 2)
+  have b3 := byteAt_lt p (off + 3); have b4 := byteAt_lt p (off + 4)
+  have b5 := byteAt_lt p (off + 5); have b6 := byteAt_lt p (off + 6)
+  have b7 := byteAt_lt p (off + 7); have b8 := byteAt_lt p (off + 8)
+  have b9 := byteAt_lt p (off + 9); have b10 := byteAt_lt p (off + 10)
+  have b11 := byteAt_lt p (off + 11); have b12 := byteAt_lt p (off + 12)
+  have b13 := byteAt_lt p (off + 13); have b14 := byteAt_lt p (off + 14)
+  have b15 := byteAt_lt p (off + 15)
+  simp only [FictionetSpec.Ip.beNat, List.range_succ, List.range_zero, List.foldl_cons,
+    List.foldl_nil, List.nil_append, List.cons_append, Nat.add_zero, Nat.zero_mul, Nat.zero_add,
+    Nat.reducePow]
+  omega
+
+theorem v6Dst_addr6 (p : List UInt8) :
+    FictionetSpec.Ip.v6Dst p = (addr6 (destination6 p)).toNat := by
+  simp only [addr6, destination6, beNat_slice16, BitVec.toNat_ofNat, FictionetSpec.Ip.v6Dst]
+  exact (Nat.mod_eq_of_lt (beNat16_lt p 24)).symm
+
+theorem v6Src_addr6 (p : List UInt8) :
+    FictionetSpec.Ip.v6Src p = (addr6 (source6 p)).toNat := by
+  simp only [addr6, source6, beNat_slice16, BitVec.toNat_ofNat, FictionetSpec.Ip.v6Src]
+  exact (Nat.mod_eq_of_lt (beNat16_lt p 8)).symm
+
+theorem take_destination6 (p : List UInt8) (limit : Nat) (h : 40 ≤ limit) :
+    destination6 (p.take limit) = destination6 p := by
+  simp only [destination6, slice, List.drop_take, List.take_take]
+  congr 1
+  omega
+
+theorem take_source6 (p : List UInt8) (limit : Nat) (h : 40 ≤ limit) :
+    source6 (p.take limit) = source6 p := by
+  simp only [source6, slice, List.drop_take, List.take_take]
+  congr 1
+  omega
+
+/-- How a packet the engine received looks to the protocol spec's ICMPv6 error
+rules: the packet up to its Payload Length, whether it came as a link-layer
+multicast or broadcast (the engine's one flag covers both), and whether its
+source is known to be an anycast address. -/
+def arrival6 (cfg : Config) (p : List UInt8) (linkMulticast : Bool) : Ipv6Arrival :=
+  ⟨p.take (40 + payloadLength6 p), linkMulticast, false, cfg.anycast6 (source6 p)⟩
+
+/-- RFC 4443 2.4(e): "An ICMPv6 error message MUST NOT be originated as a
+result of receiving" an ICMPv6 error or Redirect, a packet to a multicast
+address or sent as a link-layer multicast or broadcast (with the Packet Too
+Big and Parameter Problem code 2 exceptions), or a packet whose source does
+not identify a single node. Whenever the engine's `mayReport6` allows an
+error about a packet it accepted, the protocol spec's `Icmp6ErrorForbidden`
+does not forbid it. The packet carries its length in the Payload Length field
+(not a jumbogram, RFC 2675). -/
+theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bool)
+    (ok : WellFormed6 p) (addressed : Addressed6 cfg p) (ordinary : v6PayloadLength p ≠ 0)
+    (may : mayReport6 cfg p (40 + payloadLength6 p) lm exempt = true) :
+    ¬ Icmp6ErrorForbidden (arrival6 cfg p lm) exempt := by
+  obtain ⟨long, _, fits⟩ := ok
+  obtain ⟨_, _, _, _, scope⟩ := addressed
+  have limit : payloadLength6 p = v6PayloadLength p := by simp [payloadLength6, ordinary]
+  rw [limit] at may fits
+  have dl : (destination6 p).length = 16 := by
+    simp only [destination6, slice, List.length_take, List.length_drop]; omega
+  have sl : (source6 p).length = 16 := by
+    simp only [source6, slice, List.length_take, List.length_drop]; omega
+  obtain ⟨dhead, dsecond⟩ := addr6_head (destination6 p) dl
+  obtain ⟨shead, _⟩ := addr6_head (source6 p) sl
+  have sround := natBytes_addr6 (source6 p) sl
+  simp only [mayReport6, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true] at may
+  obtain ⟨⟨⟨⟨notError, link⟩, specified⟩, notGroup⟩, notAny⟩ := may
+  simp only [multicast6, beq_eq_false_iff_ne, ne_eq] at notGroup
+  simp only [scopeZero6, multicast6, Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at scope
+  simp only [multicast6, beq_eq_false_iff_ne, ne_eq] at link
+  have taken : (p.take (40 + v6PayloadLength p)).length = 40 + v6PayloadLength p := by
+    simp only [List.length_take]; omega
+  intro forbidden
+  simp only [Icmp6ErrorForbidden, arrival6, limit, v6Dst_addr6, v6Src_addr6,
+    take_destination6 p _ (Nat.le_add_right 40 _), take_source6 p _ (Nat.le_add_right 40 _),
+    FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq,
+    Bool.false_eq_true, or_false] at forbidden
+  rcases forbidden with carries | ⟨group, zero⟩ | ⟨plain, group | sent⟩ | zero | group | anycast
+  · obtain ⟨off, chain, _, inside, kind⟩ := carries
+    rw [taken] at inside
+    have next : FictionetSpec.Ip.v6NextHeader (p.take (40 + v6PayloadLength p)) = byteAt p 6 := by
+      simp only [FictionetSpec.Ip.v6NextHeader]; exact byteAt_take p _ 6 (by omega)
+    have length : FictionetSpec.Ip.v6PacketPayloadLength (p.take (40 + v6PayloadLength p)) =
+        v6PayloadLength p := by
+      have same : v6PayloadLength (p.take (40 + v6PayloadLength p)) = v6PayloadLength p := by
+        simp only [FictionetSpec.Ip.v6PayloadLength, FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat,
+          List.range_succ, List.range_zero, List.foldl_cons, List.foldl_nil, List.nil_append,
+          List.cons_append, Nat.add_zero]
+        rw [byteAt_take p _ 4 (by omega), byteAt_take p _ (4 + 1) (by omega)]
+      simp only [FictionetSpec.Ip.v6PacketPayloadLength, same, ordinary, ite_false]
+    have payload : FictionetSpec.Ip.v6Payload (p.take (40 + v6PayloadLength p)) =
+        (p.take (40 + v6PayloadLength p)).drop 40 := by
+      simp only [FictionetSpec.Ip.v6Payload, length, slice]
+      exact List.take_of_length_le (by simp only [List.length_drop, taken]; omega)
+    rw [next, payload] at chain
+    have walk := quotedUpper_chain (40 + v6PayloadLength p) (p.take (40 + v6PayloadLength p))
+      (byteAt p 6) 40 (by rw [taken]; omega)
+    rw [byteAt_take p _ off inside] at kind
+    simp only [icmpErrorPacket, walk, chain, FictionetSpec.Ip.nhIcmpv6] at notError
+    simp only [beq_self_eq_true, Bool.true_and, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+      Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at notError
+    omega
+  · omega
+  · rcases link with exempt' | ⟨plainDst, plainLink⟩
+    · rw [exempt'] at plain; cases plain
+    · omega
+  · rcases link with exempt' | ⟨plainDst, plainLink⟩
+    · rw [exempt'] at plain; cases plain
+    · rw [plainLink] at sent; cases sent
+  · have bytes : source6 p = List.replicate 16 0 := by rw [← sround, zero]; decide
+    rw [bytes] at specified; exact absurd specified (by decide)
+  · omega
+  · rw [notAny] at anycast; cases anycast
+
 end IpSpec.Interface
