@@ -163,9 +163,16 @@ theorem PromiseContinuity.run {c : Config} {before after : Connection} {events :
     exact (PromiseContinuity.step client direction bounded transition).trans
       (ih (direction.step transition) (bounded.step transition))
 
+theorem run_linked_permission {c : Config} {negotiated : Negotiated} {events : List Event} {state : Connection}
+    (execution : Run c (initial c negotiated) events state) (client : c.role = .client) :
+    LinkedPermission state :=
+  (PromiseContinuity.run client (initial_push_direction c negotiated)
+    (initial_push_bound c negotiated) execution).permissions (initial_linked_permission c negotiated)
+
 #print axioms PromiseContinuity.core
 #print axioms PromiseContinuity.result
 #print axioms PromiseContinuity.step
 #print axioms PromiseContinuity.run
+#print axioms run_linked_permission
 
 end Http3Engine.Refinement

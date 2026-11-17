@@ -71,6 +71,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 4.6 | Uncacheable pushed responses cannot enter an HTTP cache. | `HttpServices.cacheableResponse`, `Upper.pushedResponse`, `messageHeaders` |
 | 5.2 | Do not initiate requests or promise new pushes after peer GOAWAY. | `CanRequest`, `CanPromise` |
 | 5.2 | Sent GOAWAY identifiers never increase; increasing receipt requires connection H3_ID_ERROR. | `CanGoaway`, `controlFrame` |
+| 5.2 | GOAWAY cannot claim previously accepted work was rejected, even after retirement. | `acceptedIdentifier`, `acceptedFloor`, `CanGoaway` |
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
 | RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | Newly opened peer streams have 62-bit IDs, the peer initiator bit, and no existing row or retained push backlink; lifetime non-reuse remains a provider trace duty. Decoder feedback retains those IDs. | `ProviderStreamId`, `ProviderPeerStream`, `ProviderFreshStream`, `ProviderNoRetainedAlias`, `ProviderNames`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
@@ -1158,6 +1159,9 @@ structure Connection where
   peerEncoder : Option Nat := none
   peerDecoder : Option Nat := none
   sentGoaway : Option Nat := none
+  /-- RFC 9114 section 5.2: one past every request/push exposed for
+  processing in this connection. Retirement must not erase acceptance. -/
+  goawayFloor : Nat := 0
   peerGoaway : Option Nat := none
   earlyPending : Bool := false
   restartPending : Option Nat := none
@@ -1252,9 +1256,29 @@ theorem retirePush_permission_bound (s : Connection) (push : Nat) :
 theorem retirePush_outputs (s : Connection) (push : Nat) :
     (retirePush s push).lower = s.lower ∧ (retirePush s push).upper = s.upper := ⟨rfl, rfl⟩
 
-/-- RFC 9114 sections 4 and 6: ordered append-only output production. -/
+/-- RFC 9114 section 5.2: upper-layer delivery is acceptance for the
+GOAWAY boundary. Informational pushed responses also expose that push to
+the application, even before its final response headers arrive. -/
+def acceptedIdentifier (s : Connection) : Upper → Option Nat
+  | .request id _ => some id
+  | .pushedResponse _ push _ _ _ => some push
+  | .informational id _ _ =>
+    match s.streams id with
+    | some r => match r.kind with | .push push => some push | _ => none
+    | none => none
+  | _ => none
+
+def acceptedFloor (s : Connection) (upper : List Upper) : Nat :=
+  (upper.filterMap (acceptedIdentifier s)).foldl (fun floor id => max floor (id + 1)) s.goawayFloor
+
+/-- RFC 9114 sections 4 and 6: ordered append-only output production.
+The section 5.2 acceptance floor persists after output draining and row
+retirement; `initial` starts a fresh connection at zero. -/
 def emit (s : Connection) (lower : List Lower := []) (upper : List Upper := []) : Connection :=
-  { s with lower := s.lower ++ lower, upper := s.upper ++ upper }
+  { s with
+    lower := s.lower ++ lower
+    upper := s.upper ++ upper
+    goawayFloor := acceptedFloor s upper }
 
 /-- RFC 9114 sections 6.2.1 and 7.2: a control frame waits for the actual
 control stream and always follows its initial SETTINGS. -/
@@ -2694,14 +2718,15 @@ def cancelPush (c : Config) (s : Connection) (push : Nat) : Connection :=
   | none => next
   | some id => cancelStream c next id .requestCancelled
 
-/-- RFC 9114 sections 5.2 and 7.2.6: GOAWAY bounds only decrease. Server
-bounds must exceed every request already passed into processing. -/
+/-- RFC 9114 sections 5.2 and 7.2.6: GOAWAY bounds only decrease and
+must exceed every accepted identifier, including retired requests/pushes.
+The live request check remains explicit at this admission boundary. -/
 def CanGoaway (c : Config) (s : Connection) (bound : Nat) : Prop :=
   s.localControl ≠ none ∧ VarInt bound ∧
   (c.role = .server → bound % 4 = 0) ∧
   (∀ old, s.sentGoaway = some old → bound ≤ old) ∧
   (c.role = .server → ∀ id r, s.streams id = some r → r.kind = .request →
-    r.processed = true → id < bound)
+    r.processed = true → id < bound) ∧ s.goawayFloor ≤ bound
 
 /-- RFC 9114 section 5.2: queue GOAWAY before closing and retain its bound. -/
 def sendGoaway (c : Config) (s : Connection) (bound : Nat) : Connection :=
@@ -2805,6 +2830,7 @@ def earlyRestarted (c : Config) (s : Connection) (epoch : Nat) : Connection :=
     | none => none
   { fresh with
     epoch
+    goawayFloor := s.goawayFloor
     now := s.now
     lastActivity := s.lastActivity
     originUsable := s.originUsable

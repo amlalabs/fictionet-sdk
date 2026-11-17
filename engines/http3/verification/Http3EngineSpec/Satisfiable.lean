@@ -292,7 +292,7 @@ theorem closeNotifications_closed {c : Config} {before after : Connection}
 
 theorem emit_nil (s : Connection) : emit s [] [] = s := by
   cases s
-  simp [emit]
+  simp [emit, acceptedFloor]
 
 /-- The state after draining `low` lower and `up` upper outputs. -/
 def drained (s : Connection) (low up : Nat) : Connection :=
