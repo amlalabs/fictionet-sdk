@@ -18,19 +18,19 @@ abbrev Seen := arp.Header.CODEC.Seen
 abbrev Parts := arp.Header.CODEC.Parts
 
 def hardware : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with hardware := v }) (fun _ => none)
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with hardware := v }) (fun _ => none)
     (fun p => p.1) (fun p v => (v, p.2))
 def protocol : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with protocol := v }) (fun _ => none)
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with protocol := v }) (fun _ => none)
     (fun p => p.2.1) (fun p v => (p.1, (v, p.2.2)))
 def hardwareLen : Field error.Flaw Seen Parts :=
-  u8Field (fun s v => { s with hardware_len := v }) (fun _ => none)
+  u8Field (core.convert.FromSame error.Flaw) id (fun s v => { s with hardware_len := v }) (fun _ => none)
     (fun p => p.2.2.1) (fun p v => (p.1, (p.2.1, (v, p.2.2.2))))
 def protocolLen : Field error.Flaw Seen Parts :=
-  u8Field (fun s v => { s with protocol_len := v }) (fun _ => none)
+  u8Field (core.convert.FromSame error.Flaw) id (fun s v => { s with protocol_len := v }) (fun _ => none)
     (fun p => p.2.2.2.1) (fun p v => (p.1, (p.2.1, (p.2.2.1, (v, p.2.2.2.2)))))
 def operation : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with operation := v }) (fun _ => none)
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with operation := v }) (fun _ => none)
     (fun p => p.2.2.2.2.1)
     (fun p v => (p.1, (p.2.1, (p.2.2.1, (p.2.2.2.1, (v, ()))))))
 
@@ -46,11 +46,11 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
       (∀ pt, put pt (get pt) = pt) → (∀ pt p q, put (put pt p) q = put pt q) → Lens get put :=
     fun _ _ a b c => ⟨a, b, c⟩
   rcases i with _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
 
 theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record arp.Header error.Flaw Seen Parts) (ending : Bool) (ha : R.at.val = i) :

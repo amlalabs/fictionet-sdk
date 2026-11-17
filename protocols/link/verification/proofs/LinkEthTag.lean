@@ -18,10 +18,10 @@ abbrev Seen := ethernet.Tag.CODEC.Seen
 abbrev Parts := ethernet.Tag.CODEC.Parts
 
 def control : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with control := v }) (fun _ => none)
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with control := v }) (fun _ => none)
     (fun p => p.1) (fun p v => (v, p.2))
 def lengthType : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with length_type := v }) (fun _ => none)
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with length_type := v }) (fun _ => none)
     (fun p => p.2.1) (fun p v => (p.1, (v, ())))
 def fields : List (Field error.Flaw Seen Parts) := [control, lengthType]
 def nothing : Seen := ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -33,8 +33,8 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
       (∀ pt, put pt (get pt) = pt) → (∀ pt p q, put (put pt p) q = put pt q) → Lens get put :=
     fun _ _ a b c => ⟨a, b, c⟩
   rcases i with _ | _ | i <;> simp [fields] at hf <;> subst hf
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
 
 theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record ethernet.Tag error.Flaw Seen Parts) (ending : Bool) (ha : R.at.val = i) :
@@ -162,7 +162,7 @@ theorem reads_eq (l : Bytes) : recordReads value Refusals.flaw fields nothing l 
       show 2 ≤ l.length by omega, show 2 ≤ l.length - 2 by omega,
       hmax, m0, m2, value, tagValue]
   · by_cases h2 : 2 ≤ l.length <;> by_cases he : l = [] <;>
-      simp [recordReads, fields, readFields_plain, Field.settle_plain, control, lengthType,
+      simp [recordReads, fields, readFields_plain, control, lengthType,
         u16Field, uintReads, after, capped, endWith, endRest, tagReads, h4, h2, he, m0,
         show l.length ≤ Usize.max by omega, show ¬ 2 ≤ l.length - 2 by omega, uintFlaw]
     all_goals split_ifs <;> rfl
