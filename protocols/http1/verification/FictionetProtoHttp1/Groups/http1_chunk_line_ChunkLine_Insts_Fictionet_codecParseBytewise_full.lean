@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
-public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLine_carriage
+public import FictionetProtoHttp1.Groups.http1_numeral_Amount
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +39,7 @@ def http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http1.chunk_line.ChunkLine := {
   full := http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.full
   byte := http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte
-  run := fictionet_codec.parse.Bytewise.run.default
+  run := http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run
 }
 
 /-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_core::SM<u8> for fictionet_proto_http1::http1::chunk_line::ChunkLine}::step]:
