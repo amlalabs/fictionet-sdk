@@ -1531,11 +1531,15 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
   | discoverShortLease (s : ServerState) (r : Received) (pool : Nat) :
       r.message.msgType = .discover → receivePool c r = some pool →
       offerDuration c s r.message pool = .seconds 0 → ServerReceive c entropy s r s
+  /-- RFC 2131 sections 3.1 and 4.3.1: a repeated DISCOVER refreshes the
+  pending request for its address. The old prepend-only rule retained
+  unlimited duplicate checks even when every output was drained. Keeping
+  the latest request preserves the actual probe and reply obligations. -/
   | discoverProbe (s : ServerState) (r : Received) (pool : Nat) (a : IPv4) :
       r.message.msgType = .discover → registered c r.message = true → receivePool c r = some pool →
       a ∈ offerAddresses c s r.message pool → pool ∉ c.probesDisabled →
       ¬ ((bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
-      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks, outputs := s.outputs ++ [.checkAddress a] }
+      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks.filter (fun old => old.address != a), outputs := s.outputs ++ [.checkAddress a] }
   | discoverOffer (s : ServerState) (r : Received) (pool : Nat) (a : IPv4)
       (word : UInt32) (reply : Message) (dest : Dest) :
       word = entropy s.entropyIndex →
