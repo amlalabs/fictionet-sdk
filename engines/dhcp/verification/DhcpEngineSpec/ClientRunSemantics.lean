@@ -101,6 +101,64 @@ theorem leaseFrom_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : L
 
 #print axioms leaseFrom_refines
 
+/-- The engine's actual fuzz keeps explicit wire timers unchanged and
+keeps missing default timers strictly ordered below the same expiry. -/
+theorem fuzzLease_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : Lease}
+    (parsed : Interface.ofWire w = some m) (fallback : Dhcp.IPv4)
+    (valid : Dhcp.LeaseFrom origin fallback w (protocolLease l)) (r : Entropy) (index : Nat) :
+    Dhcp.LeaseFrom origin fallback w (protocolLease (fuzzLease m r index l)) := by
+  cases first : l.t1 <;> cases second : l.t2 <;> cases expiry : l.expires
+  all_goals try (simpa only [fuzzLease, first, second, expiry] using valid)
+  rename_i firstAt secondAt expiresAt
+  have ordered : firstAt < secondAt ∧ secondAt < expiresAt := by
+    simpa [protocolLease, Dhcp.LeaseTimesOk, Dhcp.ltT,
+      first, second, expiry] using valid.2.2.2.2.2
+  let radius := min (secondAt - firstAt) (expiresAt - secondAt) / 4
+  let fuzz := if radius == 0 then 0 else (r.bounded index (radius - 1)).val
+  have minimumPositive : 0 < min (secondAt - firstAt) (expiresAt - secondAt) := by omega
+  have radiusBound : radius ≤ min (secondAt - firstAt) (expiresAt - secondAt) :=
+    Nat.div_le_self _ _
+  have small : fuzz < secondAt - firstAt ∧ fuzz < expiresAt - secondAt := by
+    by_cases zero : radius = 0
+    · simp only [fuzz, zero, beq_self_eq_true, ↓reduceIte]
+      omega
+    · have draw := (r.bounded index (radius - 1)).isLt
+      have positive : 0 < radius := by omega
+      have left := Nat.min_le_left (secondAt - firstAt) (expiresAt - secondAt)
+      have right := Nat.min_le_right (secondAt - firstAt) (expiresAt - secondAt)
+      simp only [fuzz, beq_iff_eq, zero, ↓reduceIte]
+      omega
+  obtain ⟨_, _, _, wireFirst, wireSecond⟩ := wire_lease_fields parsed
+  rcases valid with ⟨address, server, duration, explicitFirst, explicitSecond, _⟩
+  simp only [fuzzLease, first, second, expiry]
+  change Dhcp.LeaseFrom origin fallback w
+    (protocolLease { l with
+      t1 := some (firstAt + if m.renewalTime.isNone then fuzz else 0)
+      t2 := some (secondAt + if m.rebindingTime.isNone then fuzz else 0)
+      expires := some expiresAt })
+  refine ⟨address, server, ?_, ?_, ?_, ?_⟩
+  · simpa only [protocolLease, expiry] using duration
+  · intro timer supplied
+    have raw : m.renewalTime = some timer := by rw [← wireFirst]; exact supplied
+    simpa [protocolLease, raw, first] using explicitFirst timer supplied
+  · intro timer supplied
+    have raw : m.rebindingTime = some timer := by rw [← wireSecond]; exact supplied
+    simpa [protocolLease, raw, second] using explicitSecond timer supplied
+  · apply Or.inl
+    simp only [protocolLease, Dhcp.ltT, decide_eq_true_eq]
+    constructor <;> repeat' split <;> omega
+
+/-- Compose the universal input/lease bridge with the same engine's
+entropy-driven adjustment of absent default timers. -/
+theorem accepted_ack_lease_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : Lease}
+    (parsed : Interface.ofWire w = some m) (accepted : leaseFrom origin m = some l)
+    (fallback : Dhcp.IPv4) (r : Entropy) (index : Nat) :
+    Dhcp.LeaseFrom origin fallback w (protocolLease (fuzzLease m r index l)) :=
+  fuzzLease_refines parsed fallback (leaseFrom_refines parsed accepted fallback) r index
+
+#print axioms fuzzLease_refines
+#print axioms accepted_ack_lease_refines
+
 /-- The protocol state at the concrete witness's BOUND observation.
 The acquisition and renewal clocks are expressed in milliseconds. -/
 def bound : Dhcp.ClientState := {
