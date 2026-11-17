@@ -1,11 +1,30 @@
 use fictionet_core::domain_names::{
     Label, absolute_host_name, case_equal, host_name, name_valid, preferred_name, same_name,
-    sni_host_name,
+    sni_host_name, uncompressed,
 };
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("encode-") {
+        let normal = [
+            Label { octets: b"WWW" },
+            Label { octets: b"Example" },
+            Label { octets: b"Com" },
+        ];
+        let many: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
+        let labels: &[Label<'_>] = match mode.as_str() {
+            "encode-normal" => &normal,
+            "encode-maximal" => &many[..127],
+            "encode-hostile" => &many,
+            _ => panic!("choose encode-normal, encode-maximal or encode-hostile"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(uncompressed(black_box(labels)));
+        }
+        println!("1000000 encodings of {} labels", labels.len());
+        return;
+    }
     if mode.starts_with("text-") {
         let mut hostile = [b'a'; 253];
         for position in [63, 127, 191] {

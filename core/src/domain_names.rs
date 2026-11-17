@@ -85,6 +85,30 @@ pub fn same_name<L: LabelBytes>(left: &[L], right: &[L]) -> bool {
     true
 }
 
+fn write_label(label: &[u8], output: &mut [u8; 255], start: usize) -> usize {
+    output[start] = label.len() as u8;
+    let body = start + 1;
+    let end = body + label.len();
+    output[body..end].copy_from_slice(label);
+    end
+}
+
+/// Encode a valid DNS name without compression, returning its buffer and length.
+pub fn uncompressed<L: LabelBytes>(labels: &[L]) -> Option<([u8; 255], usize)> {
+    if !name_valid(labels) {
+        return None;
+    }
+    let mut output = [0; 255];
+    let mut position = 0;
+    let mut used = 0;
+    while position < labels.len() {
+        used = write_label(labels[position].bytes(), &mut output, used);
+        position += 1;
+    }
+    output[used] = 0;
+    Some((output, used + 1))
+}
+
 fn letter(byte: u8) -> bool {
     if byte < b'A' {
         return false;
@@ -257,7 +281,7 @@ pub fn sni_host_name(bytes: &[u8]) -> bool {
 mod tests {
     use super::{
         Label, absolute_host_name, case_equal, fold_case, host_label, host_name, label_valid,
-        name_valid, preferred_label, preferred_name, same_name, sni_host_name,
+        name_valid, preferred_label, preferred_name, same_name, sni_host_name, uncompressed,
     };
 
     #[test]
@@ -397,5 +421,43 @@ mod tests {
         ] {
             assert!(!sni_host_name(name));
         }
+    }
+
+    #[test]
+    fn direct_encoding_keeps_case_and_arbitrary_label_octets() {
+        let (root, length) = uncompressed::<Label<'_>>(&[]).expect("root");
+        assert_eq!(&root[..length], &[0]);
+        let (wire, length) = uncompressed(&[
+            Label { octets: b"WWW" },
+            Label {
+                octets: &[0, b'.', 255],
+            },
+        ])
+        .expect("ordinary labels");
+        assert_eq!(&wire[..length], &[3, b'W', b'W', b'W', 3, 0, b'.', 255, 0]);
+        let labels = [
+            Label { octets: &[0; 63] },
+            Label { octets: &[255; 63] },
+            Label {
+                octets: &[b'A'; 63],
+            },
+            Label {
+                octets: &[b'b'; 61],
+            },
+        ];
+        let (wire, length) = uncompressed(&labels).expect("maximal name");
+        assert_eq!(length, 255);
+        assert_eq!(wire[0], 63);
+        assert_eq!(wire[192], 61);
+        assert_eq!(wire[254], 0);
+        assert!(uncompressed(&[Label { octets: b"" }]).is_none());
+        assert!(
+            uncompressed(&[Label {
+                octets: &[b'a'; 64]
+            }])
+            .is_none()
+        );
+        let oversized: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
+        assert!(uncompressed(&oversized).is_none());
     }
 }
