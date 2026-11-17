@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,16 +19,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Envelope]
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.Envelope where
-  source : core.net.ip_addr.Ipv6Addr
-  destination : core.net.ip_addr.Ipv6Addr
+  source : Std.U128
+  destination : Std.U128
   hop_limit : Std.U8
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Envelope}::clone]:
@@ -65,26 +61,19 @@ def ndp.Envelope.Insts.CoreMarkerStructuralPartialEq :
     Visibility: public -/
 def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
   (self : ndp.Envelope) (other : ndp.Envelope) : Result Bool := do
-  if self.hop_limit = other.hop_limit
+  if self.source = other.source
   then
-    let b ←
-      core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq self.source
-        other.source
-    if b
-    then
-      core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq
-        self.destination other.destination
+    if self.destination = other.destination
+    then ok (self.hop_limit = other.hop_limit)
     else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Envelope> for fictionet_proto_link::ndp::Envelope}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-impl_def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope : core.cmp.PartialEq
+def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope : core.cmp.PartialEq
   ndp.Envelope ndp.Envelope := {
   eq := ndp.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ndp.Envelope.Insts.CoreCmpPartialEqEnvelope
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Envelope}::assert_fields_are_eq]:

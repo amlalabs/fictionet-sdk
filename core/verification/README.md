@@ -35,7 +35,12 @@ and every Lean package that requires it.
   the network's `destination` over `core/src/net/header.rs`
   reads, for every byte slice, the destination `NetworkSpec.destination`
   reads (`destination_spec`). `NetSorted.lean`: the halving search and the
-  insertion of `core/src/sorted.rs` (`place_of_spec`, `insert_spec`). The
+  insertion of `core/src/sorted.rs` (`place_of_spec`, `insert_spec`).
+  `NetLookup.lean`: the route lookup of `core/src/net/lookup.rs` returns the
+  port of the deepest node with one on the destination's path (`find_spec`,
+  `port_for_spec`); building the trees (`grow`, `add`) is not proved yet.
+  `NetRouteFacts.lean` (spec only): the spec's `route` picks the first
+  longest covering route (`route_first_longest`). The
   spec is `network-spec/NetworkSpec.lean`.
 - `DomainNameProofs.lean`: the shared domain specification's label length,
   octet folding and byte comparison obligations over `core/src/domain_names.rs`.
@@ -46,5 +51,12 @@ and every Lean package that requires it.
   `timers-spec`) at every capacity, for any key type whose `Ord` is a total
   order. `TimersFacts.lean`: facts about the spec's table that read no
   translation.
+- `Entropy.lean`: one theorem per translated function of
+  `core/src/entropy.rs` (`Stream`), for every generator: a generator
+  instance that computes the spec generator (`Computes`) is all the proofs
+  assume about it. `stream_obligations`: the translated stream meets every
+  field of `EntropySpec.StreamObligations` (the spec package
+  `entropy-spec`). `EntropyFacts.lean` holds the spec-only lemmas it uses and
+  reads no translation.
 
-The entropy stream has no proofs yet.
+The ChaCha20 block function of `entropy.rs` has no proof yet.

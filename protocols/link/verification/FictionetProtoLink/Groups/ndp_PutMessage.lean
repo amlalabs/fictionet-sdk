@@ -3,11 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_array_iter_IntoIter
-public import FictionetProtoLink.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
-public import FictionetProtoLink.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
-public import FictionetProtoLink.Groups.core_option_Option_filter
 public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
 public import FictionetProtoLink.Groups.ndp_kind_ROUTER_ADVERTISEMENT
@@ -16,16 +11,13 @@ public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_ADVERTISEMENT
 public import FictionetProtoLink.Groups.ndp_kind_REDIRECT
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_checksum
-public import FictionetProtoLink.Groups.ndp_checksum_value_closure
+public import FictionetProtoLink.Groups.ndp_checksum_value
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_validate_header
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
-public import FictionetProtoLink.Groups.ndp_check_reserved
+public import FictionetProtoLink.Groups.ndp_Ignore
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,9 +34,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::PutMessage]
     Source: 'protocols/link/src/ndp.rs'
@@ -54,108 +43,6 @@ structure ndp.PutMessage where
   length : Std.Usize
   «at» : Std.Usize
   options : fictionet_codec.emit.PutBytes
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PutMessage.new.closure := Unit
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs' -/
-def
-  ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool.call_once
-  (c : ndp.PutMessage.new.closure) (tupled_args : Std.Usize) :
-  Result Bool
-  := do
-  ok (tupled_args <= ndp.MAX_MESSAGE)
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool
-  : core.ops.function.FnOnce ndp.PutMessage.new.closure Std.Usize Bool := {
-  call_once :=
-    ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool.call_once
-}
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]: loop 1:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-@[rust_loop]
-def ndp.PutMessage.new_loop0_loop0
-  (options : Slice Std.U8) (length : Std.Usize) (parser : ndp.Message)
-  (result : core.result.Result Unit ndp.Error)
-  (piece : fictionet_core.piece.Piece (Slice Std.U8)) :
-  Result (ndp.Message × (core.result.Result Unit ndp.Error))
-  := do
-  let b ←
-    fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
-  if b
-  then ok (parser, result)
-  else
-    let b1 ← core.result.Result.is_ok result
-    if b1
-    then
-      let (_, parser1, piece1) ←
-        ndp.Message.Insts.Fictionet_coreSMU8.step
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-          Std.U8))) parser 0#u64 piece
-      let (o, parser2) ←
-        ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next parser1
-      match o with
-      | none =>
-        ndp.PutMessage.new_loop0_loop0 options length parser2 result piece1
-      | some fed =>
-        match fed with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More e =>
-            match e with
-            | ndp.Event.Header _ =>
-              ndp.PutMessage.new_loop0_loop0 options length parser2
-                (core.result.Result.Ok ()) piece1
-            | ndp.Event.Option option =>
-              let result1 ←
-                ndp.check_reserved option options parser2.option_start
-                  parser2.option_size length
-              ndp.PutMessage.new_loop0_loop0 options length parser2 result1
-                piece1
-            | ndp.Event.End =>
-              ndp.PutMessage.new_loop0_loop0 options length parser2
-                (core.result.Result.Ok ()) piece1
-          | fictionet_codec.parse.Fed.Last _ =>
-            ndp.PutMessage.new_loop0_loop0 options length parser2
-              (core.result.Result.Ok ()) piece1
-        | core.result.Result.Err error =>
-          ndp.PutMessage.new_loop0_loop0 options length parser2
-            (core.result.Result.Err error) piece1
-    else ok (parser, result)
-partial_fixpoint
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]: loop 0:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-@[rust_loop]
-def ndp.PutMessage.new_loop0
-  (iter : core.array.iter.IntoIter (Slice Std.U8) 2#usize)
-  (options : Slice Std.U8) (length : Std.Usize) (parser : ndp.Message)
-  (result : core.result.Result Unit ndp.Error) :
-  Result (ndp.Message × (core.result.Result Unit ndp.Error))
-  := do
-  let (o, iter1) ←
-    core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next iter
-  match o with
-  | none => ok (parser, result)
-  | some part =>
-    let piece ←
-      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) part
-    let (parser1, result1) ←
-      ndp.PutMessage.new_loop0_loop0 options length parser result piece
-    ndp.PutMessage.new_loop0 iter1 options length parser1 result1
-partial_fixpoint
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]:
     Source: 'protocols/link/src/ndp.rs'
@@ -218,7 +105,7 @@ def ndp.PutMessage.new
           core.array.Array.index_mut (core.ops.index.IndexMutSlice
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b2
             { start := 8#usize, «end» := 24#usize }
-        let a ← core.net.ip_addr.Ipv6Addr.octets target
+        let a ← lift (core.num.U128.to_be_bytes target)
         let s1 ← lift (Array.to_slice a)
         let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
         let b3 := index_mut_back s2
@@ -239,7 +126,7 @@ def ndp.PutMessage.new
           core.array.Array.index_mut (core.ops.index.IndexMutSlice
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b3
             { start := 8#usize, «end» := 24#usize }
-        let a ← core.net.ip_addr.Ipv6Addr.octets target
+        let a ← lift (core.num.U128.to_be_bytes target)
         let s1 ← lift (Array.to_slice a)
         let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
         let b4 := index_mut_back s2
@@ -251,7 +138,7 @@ def ndp.PutMessage.new
           core.array.Array.index_mut (core.ops.index.IndexMutSlice
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b2
             { start := 8#usize, «end» := 24#usize }
-        let a ← core.net.ip_addr.Ipv6Addr.octets target
+        let a ← lift (core.num.U128.to_be_bytes target)
         let s1 ← lift (Array.to_slice a)
         let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
         let b3 := index_mut_back s2
@@ -259,95 +146,71 @@ def ndp.PutMessage.new
           core.array.Array.index_mut (core.ops.index.IndexMutSlice
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b3
             { start := 24#usize, «end» := 40#usize }
-        let a1 ← core.net.ip_addr.Ipv6Addr.octets destination
+        let a1 ← lift (core.num.U128.to_be_bytes destination)
         let s4 ← lift (Array.to_slice a1)
         let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
         let b4 := index_mut_back1 s5
         ok (b4, 40#usize)
     let i := Slice.len options
-    let o ← lift (Usize.checked_add length i)
-    let o1 ←
-      core.option.Option.filter
-        ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool
-        o ()
-    let r1 ← core.option.Option.ok_or o1 ndp.Error.Length
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
+    let i1 ← ndp.MAX_MESSAGE - length
+    if i > i1
+    then ok (core.result.Result.Err ndp.Error.Length)
+    else
+      let i2 := Slice.len options
+      let total ← length + i2
       let sum ← ndp.checksum envelope
       let s ← lift (Array.to_slice b1)
-      let o2 ←
+      let o ←
         core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
           Std.U8) s { «end» := length }
-      let r2 ← core.option.Option.ok_or o2 ndp.Error.Length
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r1 ← core.option.Option.ok_or o ndp.Error.Length
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val =>
         let p ←
-          fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) val1
+          fictionet_core.piece.Piece.new
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 val
         let (_, sum1, _) ←
           fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
             (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-            Std.U8))) sum 0#u64 p
-        let p1 ←
-          fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) options
-        let (_, sum2, _) ←
-          fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-            (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-            Std.U8))) sum1 0#u64 p1
-        let (s1, index_mut_back) ←
-          core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b1
-            { start := 2#usize, «end» := 4#usize }
-        let r3 ← ndp.checksum_value sum2 val
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let a ← lift (core.num.U16.to_be_bytes val2)
-          let s2 ← lift (Array.to_slice a)
-          let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-          let r4 ← ndp.Message.new envelope
-          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-          match cf4 with
-          | core.ops.control_flow.ControlFlow.Continue val3 =>
-            let b2 := index_mut_back s3
-            let s4 ← lift (Array.to_slice b2)
-            let o3 ←
-              core.slice.Slice.get
-                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s4
-                { «end» := length }
-            let r5 ← core.option.Option.ok_or o3 ndp.Error.Length
-            let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-            match cf5 with
-            | core.ops.control_flow.ControlFlow.Continue val4 =>
-              let iter ←
-                Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
-                  (Array.make 2#usize [ val4, options ])
-              let (parser, result) ←
-                ndp.PutMessage.new_loop0 iter options length val3
-                  (core.result.Result.Ok ())
-              let cf6 ← core.result.Result.Insts.CoreOpsTry.branch result
-              match cf6 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let (r6, _) ←
-                  ndp.Message.Insts.Fictionet_codecParseParseEventError.end
-                    parser
-                let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                match cf7 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let pb ← fictionet_codec.emit.PutBytes.new options
-                  ok (core.result.Result.Ok
-                    { header := b2, length, «at» := 0#usize, options := pb })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) sum
+            0#u64 p
+        let r2 ← ndp.Message.new envelope
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let (r3, parser, _) ←
+            fictionet_codec.view.read
+              ndp.Message.Insts.Fictionet_codecParseParseEventError
+              ndp.Ignore.Insts.Fictionet_codecViewView
+              {
+                val1
+                  with
+                  sum := sum1,
+                  total := length,
+                  header,
+                  header_done := true,
+                  sending := true
+              } options 0#usize ()
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let (s1, index_mut_back) ←
+              core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b1
+                { start := 2#usize, «end» := 4#usize }
+            let r4 ← ndp.checksum_value parser.sum total
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue val2 =>
+              let a ← lift (core.num.U16.to_be_bytes val2)
+              let s2 ← lift (Array.to_slice a)
+              let s3 ←
+                core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+              let b2 := index_mut_back s3
+              let pb ← fictionet_codec.emit.PutBytes.new options
+              ok (core.result.Result.Ok
+                { header := b2, length, «at» := 0#usize, options := pb })
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 ndp.PutMessage (core.convert.FromSame ndp.Error) residual
@@ -360,9 +223,6 @@ def ndp.PutMessage.new
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ndp.PutMessage (core.convert.FromSame ndp.Error) residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       ndp.PutMessage (core.convert.FromSame ndp.Error) residual

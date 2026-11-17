@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,16 +19,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::ALL_ROUTERS]
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def ndp.ALL_ROUTERS : Result core.net.ip_addr.Ipv6Addr :=
-  core.net.ip_addr.Ipv6Addr.new 65282#u16 0#u16 0#u16 0#u16 0#u16 0#u16 0#u16
-    2#u16
+def ndp.ALL_ROUTERS : Std.U128 := 338963523518870617245727861364146307074#u128
 
 end fictionet_proto_link

@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetProtoLink.Groups.ndp_Envelope
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,16 +20,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::checksum]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.checksum
   (envelope : ndp.Envelope) : Result fictionet_codec.checksum.Internet := do
   let sum ← fictionet_codec.checksum.Internet.new
-  let a ← core.net.ip_addr.Ipv6Addr.octets envelope.source
+  let a ← lift (core.num.U128.to_be_bytes envelope.source)
   let p ←
     fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
       16#usize) a
@@ -38,7 +34,7 @@ def ndp.checksum
     fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
       (Array.Insts.CoreConvertAsRefSlice Std.U8 16#usize)) sum 0#u64 p
-  let a1 ← core.net.ip_addr.Ipv6Addr.octets envelope.destination
+  let a1 ← lift (core.num.U128.to_be_bytes envelope.destination)
   let p1 ←
     fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
       16#usize) a1

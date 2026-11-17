@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.U8_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
-public import FictionetProtoLink.Groups.core_ops_range_RangeInclusive_contains
 public import FictionetProtoLink.Groups.ndp_option_SOURCE_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
@@ -29,9 +26,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::PutOption]
     Source: 'protocols/link/src/ndp.rs'
@@ -48,58 +42,6 @@ inductive ndp.PutOption where
   fictionet_codec.emit.PutArray 2#usize →
   fictionet_codec.emit.PutBytes →
   ndp.PutOption
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PutOption.new.closure_1 := Unit
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs' -/
-def
-  ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : ndp.PutOption.new.closure_1)
-  (tupled_args : core.num.error.TryFromIntError) :
-  Result ndp.Error
-  := do
-  ok ndp.Error.OptionLength
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def
-  ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce ndp.PutOption.new.closure_1
-  core.num.error.TryFromIntError ndp.Error := {
-  call_once :=
-    ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-}
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PutOption.new.closure := Unit
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs' -/
-def
-  ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : ndp.PutOption.new.closure)
-  (tupled_args : core.num.error.TryFromIntError) :
-  Result ndp.Error
-  := do
-  ok ndp.Error.OptionLength
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def
-  ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce ndp.PutOption.new.closure
-  core.num.error.TryFromIntError ndp.Error := {
-  call_once :=
-    ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-}
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new]:
     Source: 'protocols/link/src/ndp.rs'
@@ -166,7 +108,7 @@ def ndp.PutOption.new
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b6
         { start := 16#usize, «end» := 32#usize }
-    let a2 ← core.net.ip_addr.Ipv6Addr.octets «prefix».prefix
+    let a2 ← lift (core.num.U128.to_be_bytes «prefix».prefix)
     let s7 ← lift (Array.to_slice a2)
     let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
     let b7 := index_mut_back2 s8
@@ -188,26 +130,18 @@ def ndp.PutOption.new
         if b
         then
           let i1 ← val1 / 8#usize
-          let r2 ←
-            U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i1
-          let r3 ←
-            core.result.Result.map_err
-              ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
+          if i1 > 255#usize
+          then ok (core.result.Result.Err ndp.Error.OptionLength)
+          else
+            let units ← lift (UScalar.cast .U8 i1)
             let pa ←
               fictionet_codec.emit.PutArray.new
                 (Array.make 8#usize [
-                  ndp.option.REDIRECTED_HEADER, val2, 0#u8, 0#u8, 0#u8, 0#u8,
+                  ndp.option.REDIRECTED_HEADER, units, 0#u8, 0#u8, 0#u8, 0#u8,
                   0#u8, 0#u8
                   ])
             let pb ← fictionet_codec.emit.PutBytes.new val
             ok (core.result.Result.Ok (ndp.PutOption.Redirected pa pb))
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              ndp.PutOption (core.convert.FromSame ndp.Error) residual
         else ok (core.result.Result.Err ndp.Error.OptionLength)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -228,13 +162,7 @@ def ndp.PutOption.new
           ])
     ok (core.result.Result.Ok (ndp.PutOption.LinkOrMtu pa))
   | ndp.NdOption.Unknown kind data =>
-    let ri ←
-      core.ops.range.RangeInclusive.new ndp.option.SOURCE_LINK_LAYER
-        ndp.option.MTU
-    let b ←
-      core.ops.range.RangeInclusive.contains core.cmp.PartialOrdU8
-        core.cmp.PartialOrdU8 core.cmp.PartialOrdU8 ri kind
-    if b
+    if (kind >= ndp.option.SOURCE_LINK_LAYER) && (kind <= ndp.option.MTU)
     then ok (core.result.Result.Err ndp.Error.Type)
     else
       let o ← fictionet_codec.parse.Span.of data bytes
@@ -248,27 +176,19 @@ def ndp.PutOption.new
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let b1 ← core.num.Usize.is_multiple_of val1 8#usize
-          if b1
+          let b ← core.num.Usize.is_multiple_of val1 8#usize
+          if b
           then
             let i1 ← val1 / 8#usize
-            let r2 ←
-              U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i1
-            let r3 ←
-              core.result.Result.map_err
-                ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                r2 ()
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
+            if i1 > 255#usize
+            then ok (core.result.Result.Err ndp.Error.OptionLength)
+            else
+              let units ← lift (UScalar.cast .U8 i1)
               let pa ←
                 fictionet_codec.emit.PutArray.new
-                  (Array.make 2#usize [ kind, val2 ])
+                  (Array.make 2#usize [ kind, units ])
               let pb ← fictionet_codec.emit.PutBytes.new val
               ok (core.result.Result.Ok (ndp.PutOption.Unknown pa pb))
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                ndp.PutOption (core.convert.FromSame ndp.Error) residual
           else ok (core.result.Result.Err ndp.Error.OptionLength)
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

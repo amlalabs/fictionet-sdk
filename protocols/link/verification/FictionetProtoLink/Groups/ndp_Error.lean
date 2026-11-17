@@ -19,9 +19,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Error]
     Source: 'protocols/link/src/ndp.rs'
@@ -83,11 +80,9 @@ def ndp.Error.Insts.CoreCmpPartialEqError.eq
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-impl_def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
+def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
   ndp.Error := {
   eq := ndp.Error.Insts.CoreCmpPartialEqError.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ndp.Error.Insts.CoreCmpPartialEqError
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Error}]

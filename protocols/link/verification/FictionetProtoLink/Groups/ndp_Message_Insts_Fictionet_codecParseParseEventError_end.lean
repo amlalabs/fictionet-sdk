@@ -5,7 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_checksum_value_closure
+public import FictionetProtoLink.Groups.ndp_checksum_value
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
@@ -27,9 +27,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::end]:
     Source: 'protocols/link/src/ndp.rs'
@@ -46,20 +43,25 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.end
       if self.option_have != 0#usize
       then ok (core.result.Result.Err ndp.Error.Cut, self)
       else
-        let r ← ndp.checksum_value self.sum self.total
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          if val != 0#u16
-          then ok (core.result.Result.Err ndp.Error.Checksum, self)
-          else
-            ok (core.result.Result.Ok (),
-              { self with done := true, ended := true })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ndp.Error) residual
-          ok (r1, self)
+        if self.sending
+        then
+          ok (core.result.Result.Ok (),
+            { self with done := true, ended := true })
+        else
+          let r ← ndp.checksum_value self.sum self.total
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            if val != 0#u16
+            then ok (core.result.Result.Err ndp.Error.Checksum, self)
+            else
+              ok (core.result.Result.Ok (),
+                { self with done := true, ended := true })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame ndp.Error) residual
+            ok (r1, self)
     else ok (core.result.Result.Err ndp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}]

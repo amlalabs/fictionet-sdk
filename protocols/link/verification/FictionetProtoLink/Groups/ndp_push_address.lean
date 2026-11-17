@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
@@ -25,21 +24,14 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::push_address]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.push_address
-  (address : core.net.ip_addr.Ipv6Addr) (byte : Std.U8) :
-  Result core.net.ip_addr.Ipv6Addr
-  := do
-  let i ← U128.Insts.CoreConvertFromIpv6Addr.from address
-  let i1 ← i <<< 8#i32
-  let i2 ← lift (core.convert.num.FromU128U8.from byte)
-  let i3 ← lift (i1 ||| i2)
-  core.net.ip_addr.Ipv6Addr.Insts.CoreConvertFromU128.from i3
+  (address : Std.U128) (byte : Std.U8) : Result Std.U128 := do
+  let i ← address <<< 8#i32
+  let i1 ← lift (core.convert.num.FromU128U8.from byte)
+  ok (i ||| i1)
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::header_byte]:
     Source: 'protocols/link/src/ndp.rs' -/
@@ -202,7 +194,6 @@ def ndp.Message.header_byte
               need := 16#usize
           })
     | 135#uscalar =>
-      let ia ← core.net.ip_addr.Ipv6Addr.UNSPECIFIED
       let o ← lift (Usize.checked_add self.have 1#usize)
       let r ← core.option.Option.ok_or o ndp.Error.Length
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -211,7 +202,7 @@ def ndp.Message.header_byte
         if val = 24#usize
         then
           let r1 ←
-            ndp.validate_header (ndp.Header.NeighborSolicitation ia)
+            ndp.validate_header (ndp.Header.NeighborSolicitation 0#u128)
               self.envelope
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
@@ -220,7 +211,7 @@ def ndp.Message.header_byte
               {
                 self
                   with
-                  header := (ndp.Header.NeighborSolicitation ia),
+                  header := (ndp.Header.NeighborSolicitation 0#u128),
                   «have» := val,
                   need := 24#usize,
                   header_done := true,
@@ -230,7 +221,7 @@ def ndp.Message.header_byte
                       (fictionet_codec.parse.Fed.More
                       (ndp.Event.Header
                       (ndp.Header.NeighborSolicitation
-                      ia)))))
+                      0#u128)))))
               })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r2 ←
@@ -240,7 +231,7 @@ def ndp.Message.header_byte
               {
                 self
                   with
-                  header := (ndp.Header.NeighborSolicitation ia),
+                  header := (ndp.Header.NeighborSolicitation 0#u128),
                   «have» := val,
                   need := 24#usize
               })
@@ -249,7 +240,7 @@ def ndp.Message.header_byte
             {
               self
                 with
-                header := (ndp.Header.NeighborSolicitation ia),
+                header := (ndp.Header.NeighborSolicitation 0#u128),
                 «have» := val,
                 need := 24#usize
             })
@@ -261,10 +252,10 @@ def ndp.Message.header_byte
           {
             self
               with
-              header := (ndp.Header.NeighborSolicitation ia), need := 24#usize
+              header := (ndp.Header.NeighborSolicitation 0#u128),
+              need := 24#usize
           })
     | 136#uscalar =>
-      let ia ← core.net.ip_addr.Ipv6Addr.UNSPECIFIED
       let o ← lift (Usize.checked_add self.have 1#usize)
       let r ← core.option.Option.ok_or o ndp.Error.Length
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -274,7 +265,7 @@ def ndp.Message.header_byte
         then
           let r1 ←
             ndp.validate_header (ndp.Header.NeighborAdvertisement false false
-              false ia) self.envelope
+              false 0#u128) self.envelope
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -283,7 +274,7 @@ def ndp.Message.header_byte
                 self
                   with
                   header :=
-                    (ndp.Header.NeighborAdvertisement false false false ia),
+                    (ndp.Header.NeighborAdvertisement false false false 0#u128),
                   «have» := val,
                   need := 24#usize,
                   header_done := true,
@@ -296,7 +287,7 @@ def ndp.Message.header_byte
                       false
                       false
                       false
-                      ia)))))
+                      0#u128)))))
               })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r2 ←
@@ -307,7 +298,7 @@ def ndp.Message.header_byte
                 self
                   with
                   header :=
-                    (ndp.Header.NeighborAdvertisement false false false ia),
+                    (ndp.Header.NeighborAdvertisement false false false 0#u128),
                   «have» := val,
                   need := 24#usize
               })
@@ -317,7 +308,7 @@ def ndp.Message.header_byte
               self
                 with
                 header :=
-                  (ndp.Header.NeighborAdvertisement false false false ia),
+                  (ndp.Header.NeighborAdvertisement false false false 0#u128),
                 «have» := val,
                 need := 24#usize
             })
@@ -329,11 +320,11 @@ def ndp.Message.header_byte
           {
             self
               with
-              header := (ndp.Header.NeighborAdvertisement false false false ia),
+              header :=
+                (ndp.Header.NeighborAdvertisement false false false 0#u128),
               need := 24#usize
           })
     | 137#uscalar =>
-      let ia ← core.net.ip_addr.Ipv6Addr.UNSPECIFIED
       let o ← lift (Usize.checked_add self.have 1#usize)
       let r ← core.option.Option.ok_or o ndp.Error.Length
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -342,7 +333,8 @@ def ndp.Message.header_byte
         if val = 40#usize
         then
           let r1 ←
-            ndp.validate_header (ndp.Header.Redirect ia ia) self.envelope
+            ndp.validate_header (ndp.Header.Redirect 0#u128 0#u128)
+              self.envelope
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -350,7 +342,7 @@ def ndp.Message.header_byte
               {
                 self
                   with
-                  header := (ndp.Header.Redirect ia ia),
+                  header := (ndp.Header.Redirect 0#u128 0#u128),
                   «have» := val,
                   need := 40#usize,
                   header_done := true,
@@ -360,8 +352,8 @@ def ndp.Message.header_byte
                       (fictionet_codec.parse.Fed.More
                       (ndp.Event.Header
                       (ndp.Header.Redirect
-                      ia
-                      ia)))))
+                      0#u128
+                      0#u128)))))
               })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r2 ←
@@ -371,7 +363,7 @@ def ndp.Message.header_byte
               {
                 self
                   with
-                  header := (ndp.Header.Redirect ia ia),
+                  header := (ndp.Header.Redirect 0#u128 0#u128),
                   «have» := val,
                   need := 40#usize
               })
@@ -380,7 +372,7 @@ def ndp.Message.header_byte
             {
               self
                 with
-                header := (ndp.Header.Redirect ia ia),
+                header := (ndp.Header.Redirect 0#u128 0#u128),
                 «have» := val,
                 need := 40#usize
             })
@@ -389,7 +381,11 @@ def ndp.Message.header_byte
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame ndp.Error) residual
         ok (r1,
-          { self with header := (ndp.Header.Redirect ia ia), need := 40#usize })
+          {
+            self
+              with
+              header := (ndp.Header.Redirect 0#u128 0#u128), need := 40#usize
+          })
     | _ => ok (core.result.Result.Err ndp.Error.Type, self)
   else
     if self.have = 1#usize
@@ -553,11 +549,11 @@ def ndp.Message.header_byte
           ok (ndp.Header.RouterAdvertisement i b b1 i1 i2 i3)
         | ndp.Header.NeighborSolicitation target =>
           do
-          let ia ←
+          let i ←
             if self.have >= 8#usize
             then ndp.push_address target byte
             else ok target
-          ok (ndp.Header.NeighborSolicitation ia)
+          ok (ndp.Header.NeighborSolicitation i)
         | ndp.Header.NeighborAdvertisement router solicited overrides target =>
           do
           let (router1, solicited1, overrides1) ←
@@ -569,15 +565,14 @@ def ndp.Message.header_byte
               let i2 ← lift (byte &&& 32#u8)
               ok (i != 0#u8, i1 != 0#u8, i2 != 0#u8)
             else ok (router, solicited, overrides)
-          let ia ←
+          let i ←
             if self.have >= 8#usize
             then ndp.push_address target byte
             else ok target
-          ok (ndp.Header.NeighborAdvertisement router1 solicited1 overrides1
-            ia)
+          ok (ndp.Header.NeighborAdvertisement router1 solicited1 overrides1 i)
         | ndp.Header.Redirect target destination =>
           do
-          let (ia, ia1) ←
+          let (i, i1) ←
             if 8#usize <= self.have
             then
               if self.have <= 23#usize
@@ -587,25 +582,25 @@ def ndp.Message.header_byte
                 ok (target1, destination)
               else
                 do
-                let ia2 ←
+                let i2 ←
                   if 24#usize <= self.have
                   then
                     if self.have <= 39#usize
                     then ndp.push_address destination byte
                     else ok destination
                   else ok destination
-                ok (target, ia2)
+                ok (target, i2)
             else
               do
-              let ia2 ←
+              let i2 ←
                 if 24#usize <= self.have
                 then
                   if self.have <= 39#usize
                   then ndp.push_address destination byte
                   else ok destination
                 else ok destination
-              ok (target, ia2)
-          ok (ndp.Header.Redirect ia ia1)
+              ok (target, i2)
+          ok (ndp.Header.Redirect i i1)
       let o ← lift (Usize.checked_add self.have 1#usize)
       let r ← core.option.Option.ok_or o ndp.Error.Length
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -644,214 +639,5 @@ def ndp.Message.header_byte
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame ndp.Error) residual
         ok (r1, { self with header := h })
-
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_body]:
-    Source: 'protocols/link/src/ndp.rs' -/
-def ndp.Message.option_body
-  (self : ndp.Message) («at» : Std.Usize) (byte : Std.U8) :
-  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
-  := do
-  match self.option with
-  | ndp.NdOption.SourceLinkLayer address =>
-    let o ← lift (Usize.checked_sub «at» 2#usize)
-    let r ← core.option.Option.ok_or o ndp.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut address)
-      let (o1, get_mut_back) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          s val
-      match o1 with
-      | none =>
-        let s1 := get_mut_back none
-        let address1 := to_slice_mut_back s1
-        ok (core.result.Result.Err ndp.Error.Length,
-          { self with option := (ndp.NdOption.SourceLinkLayer address1) })
-      | some _ =>
-        let s1 := get_mut_back (some byte)
-        let address1 := to_slice_mut_back s1
-        ok (core.result.Result.Ok (),
-          { self with option := (ndp.NdOption.SourceLinkLayer address1) })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame ndp.Error) residual
-      ok (r1, self)
-  | ndp.NdOption.TargetLinkLayer address =>
-    let o ← lift (Usize.checked_sub «at» 2#usize)
-    let r ← core.option.Option.ok_or o ndp.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut address)
-      let (o1, get_mut_back) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          s val
-      match o1 with
-      | none =>
-        let s1 := get_mut_back none
-        let address1 := to_slice_mut_back s1
-        ok (core.result.Result.Err ndp.Error.Length,
-          { self with option := (ndp.NdOption.TargetLinkLayer address1) })
-      | some _ =>
-        let s1 := get_mut_back (some byte)
-        let address1 := to_slice_mut_back s1
-        ok (core.result.Result.Ok (),
-          { self with option := (ndp.NdOption.TargetLinkLayer address1) })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame ndp.Error) residual
-      ok (r1, self)
-  | ndp.NdOption.PrefixInformation «prefix» =>
-    match «at».val with
-    | 2 =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            option :=
-              (ndp.NdOption.PrefixInformation
-                { «prefix» with prefix_len := byte })
-        })
-    | 3 =>
-      let i ← lift (byte &&& 128#u8)
-      let i1 ← lift (byte &&& 64#u8)
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            option :=
-              (ndp.NdOption.PrefixInformation
-                {
-                  «prefix»
-                    with
-                    on_link := (i != 0#u8), autonomous := (i1 != 0#u8)
-                })
-        })
-    | _ =>
-      if 4#usize <= «at»
-      then
-        if «at» <= 7#usize
-        then
-          let i ← «prefix».valid_lifetime <<< 8#i32
-          let i1 ← lift (core.convert.num.FromU32U8.from byte)
-          let i2 ← lift (i ||| i1)
-          ok (core.result.Result.Ok (),
-            {
-              self
-                with
-                option :=
-                  (ndp.NdOption.PrefixInformation
-                    { «prefix» with valid_lifetime := i2 })
-            })
-        else
-          if 8#usize <= «at»
-          then
-            if «at» <= 11#usize
-            then
-              let i ← «prefix».preferred_lifetime <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU32U8.from byte)
-              let i2 ← lift (i ||| i1)
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.PrefixInformation
-                        { «prefix» with preferred_lifetime := i2 })
-                })
-            else
-              if 16#usize <= «at»
-              then
-                if «at» <= 31#usize
-                then
-                  let ia ← ndp.push_address «prefix».prefix byte
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        option :=
-                          (ndp.NdOption.PrefixInformation
-                            { «prefix» with «prefix» := ia })
-                    })
-                else ok (core.result.Result.Ok (), self)
-              else ok (core.result.Result.Ok (), self)
-          else
-            if 16#usize <= «at»
-            then
-              if «at» <= 31#usize
-              then
-                let ia ← ndp.push_address «prefix».prefix byte
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option :=
-                        (ndp.NdOption.PrefixInformation
-                          { «prefix» with «prefix» := ia })
-                  })
-              else ok (core.result.Result.Ok (), self)
-            else ok (core.result.Result.Ok (), self)
-      else
-        if 8#usize <= «at»
-        then
-          if «at» <= 11#usize
-          then
-            let i ← «prefix».preferred_lifetime <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU32U8.from byte)
-            let i2 ← lift (i ||| i1)
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  option :=
-                    (ndp.NdOption.PrefixInformation
-                      { «prefix» with preferred_lifetime := i2 })
-              })
-          else
-            if 16#usize <= «at»
-            then
-              if «at» <= 31#usize
-              then
-                let ia ← ndp.push_address «prefix».prefix byte
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      option :=
-                        (ndp.NdOption.PrefixInformation
-                          { «prefix» with «prefix» := ia })
-                  })
-              else ok (core.result.Result.Ok (), self)
-            else ok (core.result.Result.Ok (), self)
-        else
-          if 16#usize <= «at»
-          then
-            if «at» <= 31#usize
-            then
-              let ia ← ndp.push_address «prefix».prefix byte
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    option :=
-                      (ndp.NdOption.PrefixInformation
-                        { «prefix» with «prefix» := ia })
-                })
-            else ok (core.result.Result.Ok (), self)
-          else ok (core.result.Result.Ok (), self)
-  | ndp.NdOption.RedirectedHeader _ => ok (core.result.Result.Ok (), self)
-  | ndp.NdOption.Mtu mtu =>
-    if «at» >= 4#usize
-    then
-      let i ← mtu <<< 8#i32
-      let i1 ← lift (core.convert.num.FromU32U8.from byte)
-      let mtu1 ← lift (i ||| i1)
-      ok (core.result.Result.Ok (),
-        { self with option := (ndp.NdOption.Mtu mtu1) })
-    else ok (core.result.Result.Ok (), self)
-  | ndp.NdOption.Unknown _ _ => ok (core.result.Result.Ok (), self)
 
 end fictionet_proto_link

@@ -3,13 +3,14 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
+public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_push_address
-public import FictionetProtoLink.Groups.ndp_Message_check_option_length
+public import FictionetProtoLink.Groups.ndp_option_reserved
+public import FictionetProtoLink.Groups.ndp_Message_option_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,9 +27,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_kind]:
     Source: 'protocols/link/src/ndp.rs' -/
@@ -43,8 +41,7 @@ def ndp.Message.option_kind
   | core.ops.control_flow.ControlFlow.Continue val =>
     match byte with
     | 1#uscalar =>
-      let b ← core.net.ip_addr.Ipv6Addr.is_unspecified self.envelope.source
-      let (h, b1) ←
+      let (h, b) ←
         match self.header with
         | ndp.Header.RouterSolicitation =>
           ok (ndp.Header.RouterSolicitation, true)
@@ -52,7 +49,7 @@ def ndp.Message.option_kind
         | ndp.Header.NeighborSolicitation _ => ok (self.header, true)
         | ndp.Header.NeighborAdvertisement _ _ _ _ => ok (self.header, false)
         | ndp.Header.Redirect _ _ => ok (self.header, false)
-      if b && b1
+      if (self.envelope.source = 0#u128) && b
       then
         ok (core.result.Result.Err ndp.Error.SourceLinkLayer,
           { self with header := h, option_start := val })
@@ -75,7 +72,6 @@ def ndp.Message.option_kind
             option := (ndp.NdOption.TargetLinkLayer a), option_start := val
         })
     | 3#uscalar =>
-      let ia ← core.net.ip_addr.Ipv6Addr.UNSPECIFIED
       ok (core.result.Result.Ok (),
         {
           self
@@ -88,7 +84,7 @@ def ndp.Message.option_kind
                   autonomous := false,
                   valid_lifetime := 0#u32,
                   preferred_lifetime := 0#u32,
-                  «prefix» := ia
+                  «prefix» := 0#u128
                 }),
             option_start := val
         })
@@ -231,5 +227,26 @@ def ndp.Message.option_byte
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame ndp.Error) residual
       ok (r1, self1)
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte]:
+    Source: 'protocols/link/src/ndp.rs' -/
+def ndp.Message.advance_byte
+  (self : ndp.Message) (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  := do
+  if self.total >= ndp.MAX_MESSAGE
+  then ok (core.result.Result.Err ndp.Error.Length, self)
+  else
+    let i ← self.total + 1#usize
+    let p ←
+      fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
+        1#usize) (Array.make 1#usize [ byte ])
+    let (_, i1, _) ←
+      fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+        (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) self.sum 0#u64 p
+    if self.header_done
+    then ndp.Message.option_byte { self with sum := i1, total := i } byte
+    else ndp.Message.header_byte { self with sum := i1, total := i } byte
 
 end fictionet_proto_link
