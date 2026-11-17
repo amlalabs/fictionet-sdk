@@ -1746,10 +1746,10 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
     | .finish =>
       if (c.goawaySent.isSome || c.goawayReceived.isSome) && !c.transportClosed && Quiet c then
         match c.goawaySent with
-        | some _ => ({ wire := [.closeTransport] }, { c with transportClosed := true })
+        | some _ => ({ wire := [.closeTransport] }, { c with transportClosed := true, block := none })
         | none =>
           ({ wire := [.goaway (LastProcessed c) .noError, .closeTransport] },
-           { c with goawaySent := some (LastProcessed c), transportClosed := true })
+           { c with goawaySent := some (LastProcessed c), transportClosed := true, block := none })
       else ({}, c)
     | .pause => ({}, c)
     | .sendHeaders id last fields =>

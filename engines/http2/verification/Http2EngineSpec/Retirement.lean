@@ -2,6 +2,21 @@ import Http2EngineSpec
 
 namespace Http2Spec.Interface
 
+/-- RFC 9113 section 10.5.1: field-block processing is no longer required
+    once the connection closes. A graceful finish must release the receiver's
+    partial block, just as error and transport-loss transitions already do. -/
+theorem finish_releases_block (ch : Choice) (c : Connection)
+    (live : c.failure = none) (wasOpen : c.transportClosed = false)
+    (closed : (Advance ch c .finish).2.transportClosed = true) :
+    (Advance ch c .finish).2.block = none := by
+  unfold Advance at closed ⊢
+  simp only [live, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at closed ⊢
+  split at closed
+  · rename_i enabled
+    simp only [enabled, ↓reduceIte]
+    split <;> rfl
+  · simp_all
+
 /-- Reclamation is independent of receiver choices and cannot become busy:
     it produces no new work. -/
 theorem retirement_step (options : Options) (s : State) (id : Nat) :
@@ -94,6 +109,7 @@ theorem retaining_closed_record_rejected {σ : Type} {e : Engine σ} (h : Obliga
   exact stored (by simpa [Put] using congrArg (fun state => state.engine.streams id) removed)
 
 #print axioms retirement_step
+#print axioms finish_releases_block
 #print axioms Obligations.retire
 #print axioms retired_identifier_closed
 #print axioms retirement_preserves_closed_policies
