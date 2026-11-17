@@ -604,7 +604,7 @@ fn check_questions(questions: &[Question], bytes: &[u8]) -> Result<(), Error> {
     let mut valid = Ok(());
     for &question in questions {
         if valid.is_ok() {
-            valid = question.name.labels(bytes).map(|_| ());
+            valid = check_name_span(question.name, bytes);
         }
     }
     valid
@@ -614,7 +614,7 @@ fn check_records(records: &[Record], bytes: &[u8]) -> Result<(), Error> {
     let mut valid = Ok(());
     for &record in records {
         if valid.is_ok() {
-            valid = record.name.labels(bytes).and_then(|_| {
+            valid = check_name_span(record.name, bytes).and_then(|_| {
                 record.data.of(bytes).ok_or(Flaw::Span)?;
                 u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
                 Ok(())
@@ -622,6 +622,57 @@ fn check_records(records: &[Record], bytes: &[u8]) -> Result<(), Error> {
         }
     }
     valid
+}
+
+// Check each field boundary in its own span. Pieces::check validates the
+// assembled message once, using the parser's cached suffix lengths. Walking
+// each borrowed field's pointer chain here would repeat earlier work for
+// every question or record in a chain of compressed names.
+fn check_name_span(name: Name, bytes: &[u8]) -> Result<(), Error> {
+    let field = name.wire.of(bytes).ok_or(Flaw::Span)?;
+    let mut at = 0;
+    let mut running = true;
+    let mut valid = Ok(());
+    while running {
+        match name_span_step(field, at) {
+            Ok(Some(next)) => at = next,
+            Ok(None) => running = false,
+            Err(error) => {
+                valid = Err(error);
+                running = false;
+            }
+        }
+    }
+    valid
+}
+
+fn name_span_step(field: &[u8], at: usize) -> Result<Option<usize>, Error> {
+    let tag = match field.get(at) {
+        Some(&tag) => tag,
+        None => return Err(Flaw::Cut.into()),
+    };
+    let next = at.checked_add(1).ok_or(Error::Length)?;
+    if tag == 0 {
+        return if next == field.len() {
+            Ok(None)
+        } else {
+            Err(Flaw::Cut.into())
+        };
+    }
+    if tag & 0xc0 == 0xc0 {
+        let end = next.checked_add(1).ok_or(Error::Length)?;
+        return if end == field.len() {
+            Ok(None)
+        } else {
+            Err(Error::Pointer)
+        };
+    }
+    if tag & 0xc0 != 0 {
+        return Err(Error::Name);
+    }
+    Ok(Some(
+        next.checked_add(usize::from(tag)).ok_or(Error::Length)?,
+    ))
 }
 
 enum Stage {
@@ -1688,6 +1739,31 @@ mod tests {
     #[test]
     fn compression_history_chain_window() -> Result<(), Error> {
         compression_history_chain(2700)
+    }
+
+    #[test]
+    fn message_emitter_validates_chained_names_in_one_parser_pass() -> Result<(), Error> {
+        let mut fields = Fields::new();
+        fields.question(b"\0", 1, 1);
+        let mut previous = 12;
+        for _ in 0..2700 {
+            let pointer = (previous as u16 | 0xc000).to_be_bytes();
+            previous = fields.bytes.len();
+            fields.question(&pointer, 1, 1);
+        }
+        let value = fields.message();
+        let wire = emit_in(value.emitter(&fields.bytes)?, 4096);
+        assert_eq!(events(&wire)?.len(), fields.questions.len() + 1);
+
+        // Boundary checking deliberately does not walk a pointer. The
+        // assembled-message pass must still reject a target inside QTYPE.
+        let last = fields.questions.last().ok_or(Error::Length)?.name;
+        let low = last.wire.start + 1;
+        *fields.bytes.get_mut(low).ok_or(Error::Length)? = 13;
+        *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? = 0xc0;
+        assert!(check_name_span(last, &fields.bytes).is_ok());
+        assert!(fields.message().emitter(&fields.bytes).is_err());
+        Ok(())
     }
 
     fn check_history(prefix: &[u8]) {

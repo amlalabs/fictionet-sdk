@@ -102,3 +102,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsRefinesProtocol
 
 @[default_target] lean_lib DnsRoutes
+
+@[default_target] lean_lib DnsWorkBound
