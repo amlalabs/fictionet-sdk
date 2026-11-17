@@ -88,7 +88,7 @@ pressure delays a pull and does not diagnose that pipeline as malformed. -/
 
 theorem initial_fits (cfg : Config) (server : Bool) (recovery : Option Recovery) :
     QueueFits cfg (initial server recovery) := by
-  simp [QueueFits, initial]
+  simp [QueueFits, initial, State.userOctets, State.transportOctets]
 
 private theorem receive_transport (s : State) (persist : Bool) :
     (receiveRequest s request .none persist).transport = s.transport := by
@@ -103,10 +103,17 @@ private theorem pipeline_transport (n : Nat) : (pipeline n).transport = [] := by
   | zero => rfl
   | succ n ih => simpa only [pipeline, receive_transport] using ih
 
+private theorem pipeline_user_octets (n : Nat) : (pipeline n).userOctets = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simpa [pipeline, receiveRequest, active, emit, emptyBody, State.userOctets,
+      UserOut.octets] using ih
+
 theorem pipeline_fits_iff (cfg : Config) (n : Nat) :
     QueueFits cfg (pipeline n) ↔ n ≤ cfg.queues.pending ∧ 2 * n ≤ cfg.queues.user := by
   obtain ⟨_, _, _, _, hp, hu⟩ := pipeline_shape n
-  simp [QueueFits, hp, hu, pipeline_transport]
+  simp [QueueFits, hp, hu, pipeline_transport, pipeline_user_octets, State.transportOctets]
 
 theorem pipeline_admitted (cfg : Config) (facts : ApplicationFacts) (n : Nat)
     (hp : n + 1 ≤ cfg.queues.pending) (hu : 2 * (n + 1) ≤ cfg.queues.user) :
@@ -139,25 +146,44 @@ theorem admitted_run_fits (cfg : Config) (facts : ApplicationFacts) {s t : State
   | nil => exact hs
   | cons ht _ ih => exact ih ht.2
 
+theorem sum_drop_le (l : List Nat) (n : Nat) : (l.drop n).sum ≤ l.sum := by
+  induction l generalizing n with
+  | nil => simp
+  | cons x xs ih =>
+    cases n with
+    | zero => simp
+    | succ n =>
+      have := ih n
+      simp only [List.drop_succ_cons, List.sum_cons]
+      omega
+
 theorem drop_user_fits (cfg : Config) (s : State) (n : Nat) (h : QueueFits cfg s) :
     QueueFits cfg { s with user := s.user.drop n } := by
-  refine ⟨h.1, ?_, h.2.2⟩
-  have := h.2.1
-  simp only [List.length_drop]
-  omega
+  refine ⟨h.1, ?_, h.2.2.1, ?_, h.2.2.2.2⟩
+  · have := h.2.1
+    simp only [List.length_drop]
+    omega
+  · have := h.2.2.2.1
+    have hd := sum_drop_le (s.user.map UserOut.octets) n
+    simp only [State.userOctets, List.map_drop] at this ⊢
+    omega
 
 theorem drain_user_fits (cfg : Config) (s : State) (h : QueueFits cfg s) :
     QueueFits cfg { s with user := s.user.drop 1 } := drop_user_fits cfg s 1 h
 
 theorem drain_transport_fits (cfg : Config) (s : State) (h : QueueFits cfg s) :
     QueueFits cfg { s with transport := s.transport.drop 1 } := by
-  refine ⟨h.1, h.2.1, ?_⟩
-  have := h.2.2
-  simp only [List.length_drop]
-  omega
+  refine ⟨h.1, h.2.1, ?_, h.2.2.2.1, ?_⟩
+  · have := h.2.2.1
+    simp only [List.length_drop]
+    omega
+  · have := h.2.2.2.2
+    have hd := sum_drop_le (s.transport.map TransportOut.octets) 1
+    simp only [State.transportOctets, List.map_drop] at this ⊢
+    omega
 
 private def smallConfig : Config :=
-  { queues := ⟨1, 5, 4, by decide, by decide, by decide⟩ }
+  { queues := ⟨1, 6, 4, 64, 64, by decide, by decide, by decide, by decide, by decide⟩ }
 
 /-- A real admitted run accepts the first request and drains both events. -/
 theorem first_request_run (facts : ApplicationFacts) :

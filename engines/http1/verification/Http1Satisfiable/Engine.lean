@@ -168,7 +168,7 @@ theorem satEngine_start (cfg : Config) (facts : ApplicationFacts) (sf : SendFact
         initial server recovery ∧
       (satEngine cfg facts sf enc).writing ((satEngine cfg facts sf enc).start server recovery) =
         none ∧ QueueFits cfg (initial server recovery) :=
-  ⟨rfl, rfl, by simp [QueueFits, initial]⟩
+  ⟨rfl, rfl, CapacityExamples.initial_fits cfg server recovery⟩
 
 theorem satEngine_steps (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     {ε : Type} (enc : Http1Spec.Interface.Encoder ε) :
