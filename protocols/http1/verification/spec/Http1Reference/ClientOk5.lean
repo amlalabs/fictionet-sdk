@@ -60,17 +60,18 @@ theorem reportOk_incomplete {r : Response} {kind : BodyKind} {evs : List Event} 
     (hp : ResponseContentPrefix cfg method input kind c)
     (hev : ContentEvents c evs ∨
       ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked])
-    (hi : ClientOk cfg method rf input conn .incomplete) :
+    (hi : ClientOk cfg method rf input conn .incomplete)
+    (hc : toClose kind = true → conn ≠ .open) :
     ResponseReportOk cfg method rf input conn ⟨.responseHead r kind :: evs, some .close⟩ :=
-  ⟨h0, h1, hh, Or.inr (Or.inr (Or.inl ⟨⟨c, hp, hev⟩, rfl, hi⟩))⟩
+  ⟨h0, h1, hh, Or.inr (Or.inr (Or.inl ⟨⟨c, hp, hev⟩, rfl, hi, hc⟩))⟩
 
 theorem reportOk_giveUp {r : Response} {kind : BodyKind} {evs : List Event} {c : Bytes}
     (h0 : r.content = []) (h1 : r.trailers = [])
     (hh : ResponseHeadOk cfg method rf input r kind) (hce : ContentEvents c evs)
     (hp : ResponseContentPrefix cfg method input kind c)
-    (ha : ClientOk cfg method rf input conn .abort) :
+    (ha : ClientOk cfg method rf input conn .abort) (hk : toClose kind = false) :
     ResponseReportOk cfg method rf input conn ⟨.responseHead r kind :: evs, some .close⟩ :=
-  ⟨h0, h1, hh, Or.inr (Or.inr (Or.inr (Or.inr ⟨c, hce, hp, rfl, ha⟩)))⟩
+  ⟨h0, h1, hh, Or.inr (Or.inr (Or.inr (Or.inr ⟨c, hce, hp, rfl, ha, hk⟩)))⟩
 
 end Forms
 
@@ -181,18 +182,19 @@ theorem Decoded.stopped_chunked {o : List TransferCoding}
   · exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
       (Or.inl (contentEvents_ok c))
       (allowed_incomplete_broken d.prof.fold d.prof.noRequestLines d.decodes d.framing hb)
+      (by simp [toClose])
   · by_cases hr : ∃ r a, RecvResponse cfg.choices method p conn r a
     · exact reportOk_giveUp rfl rfl (d.headOk rf) (contentEvents_ok c) (d.contentPrefix hpre)
         (allowed_abort d.prof.fold d.prof.noRequestLines d.no_error (d.no_broken (fun _ => hb))
-          (Or.inr hr))
+          (Or.inr hr)) rfl
     · by_cases hc : conn = .open
       · exact reportOk_giveUp rfl rfl (d.headOk rf) (contentEvents_ok c) (d.contentPrefix hpre)
           (allowed_abort d.prof.fold d.prof.noRequestLines d.no_error (d.no_broken (fun _ => hb))
-            (Or.inl hc))
+            (Or.inl hc)) rfl
       · exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
           (Or.inl (contentEvents_ok c))
           (allowed_incomplete_closed d.prof.fold d.prof.noRequestLines hc hr d.no_error
-            d.headComplete)
+            d.headComplete) (by simp [toClose])
 
 /-- The report on the body of a decoded head: one that waits is right while the
 connection is open; one that stops is right however the stream then ends. -/
@@ -312,6 +314,7 @@ theorem Decoded.body_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf :
         exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
           (Or.inr ⟨contentEvents c, contentEvents_ok c, rfl⟩)
           (allowed_incomplete_broken d.prof.fold d.prof.noRequestLines d.decodes d.framing hb)
+          (by simp [toClose])
       · have e : responseBody cfg sl fs
             (.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o)) (.chunked o) ah =
             ⟨.responseHead (deliverResponse sl fs (.chunked o)) (.chunked o) :: contentEvents c,
@@ -361,6 +364,7 @@ theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : 
           exact List.prefix_refl ah
         exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
           (Or.inl (contentEvents_ok ah)) (d.clientOk_incomplete rf conn hc (no_read_length hn))
+          (by simp [toClose])
   | chunked o =>
     cases hr : chunkedRun false (clientBodyLimits cfg) ah with
     | done c ts rest => simp [responseBody, hr] at hw
@@ -375,6 +379,7 @@ theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : 
       obtain ⟨hnot, -, hpre⟩ := chunkedRun_more cfg.choices lines false (clientBodyLimits cfg) ah c hr
       exact reportOk_incomplete rfl rfl (d.headOk rf) (d.contentPrefix hpre)
         (Or.inl (contentEvents_ok c)) (d.clientOk_incomplete rf conn hc (no_read_chunked hnot))
+        (by simp [toClose])
   | untilClose tcs =>
     cases conn with
     | «open» => exact absurd rfl hc
@@ -387,6 +392,7 @@ theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : 
         (d.contentPrefix (kind := .untilClose tcs) (List.prefix_refl ah))
         (Or.inl (contentEvents_ok ah))
         (d.clientOk_incomplete rf .closedWithError hc (no_read_toClose rfl (by simp)))
+        (by simp)
   | untilCloseOpaque =>
     cases conn with
     | «open» => exact absurd rfl hc
@@ -399,6 +405,7 @@ theorem Decoded.end_ok (d : Decoded cfg method p start fls ah sl fs kind) (rf : 
         (d.contentPrefix (kind := .untilCloseOpaque) (List.prefix_refl ah))
         (Or.inl (contentEvents_ok ah))
         (d.clientOk_incomplete rf .closedWithError hc (no_read_toClose rfl (by simp)))
+        (by simp)
 
 end Decoded
 
