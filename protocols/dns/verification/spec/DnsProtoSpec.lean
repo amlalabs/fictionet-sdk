@@ -3578,4 +3578,204 @@ example : deframe [0] = ([], [0]) ∧
 
 end RfcExamples
 
+/-! ## Interface
+
+The codec as a DNS endpoint uses it. Below it are octets: a UDP payload, or
+the byte stream of a TCP connection. Above it is the endpoint engine, which
+reads and writes `Message` values (`DnsEngine` in
+engines/dns/verification/DnsEngineSpec.lean).
+
+The Rust codec is `fictionet_proto_dns`: `dns_message::Message::parser` and
+`Message::emitter` read and write one message, and
+`dns_framing::StreamMessage` reads and writes the two-octet TCP length
+prefix. `Codec` is that API as the engine's host calls it, and
+`Obligations` is what an implementation of it proves. This section adds no
+rule: each obligation names a definition above. -/
+
+namespace Interface
+
+/-- The codec calls a DNS endpoint makes.
+* `decode`: read one whole received message (a UDP payload, or one TCP
+  frame's body).
+* `encode`: write a message the endpoint originates, choosing where to
+  compress.
+* `respond limit q full`: the responder's packetization. For the query `q`
+  and the full response `full` built for it (TC clear), choose what goes out
+  on a channel of `limit` octets and write it: the message sent and its
+  octets.
+* `frame`: put the TCP length prefix on an encoded message.
+* `deframe`: split the octets received so far on a TCP connection into the
+  complete message bodies and the incomplete rest. -/
+structure Codec where
+  decode : Bytes → Except DecodeError Message
+  encode : Message → Option Bytes
+  respond : Nat → Message → Message → Option (Message × Bytes)
+  frame : Bytes → Option Bytes
+  deframe : Bytes → List Bytes × Bytes
+
+/-- The OPT recoverable from octets that fail message decoding (RFC 6891
+sections 6.1.1 and 7, RFC 3225 section 3). Recover the unique additional OPT
+only when the header, questions and every record section decode and the
+OPT scan confirms exactly one OPT. Otherwise return none, rather than
+inventing a DO bit or advertised payload size for a FORMERR response. -/
+def recoveredOpt (opq : Bool) (b : Bytes) : Option Opt :=
+  if b.length < 12 then none else
+  match decodeQuestions b (be16 b 4) [] 12 with
+  | .error _ => none
+  | .ok (_, p, tbl) =>
+    match decodeRecords b opq (be16 b 6) tbl p with
+    | .error _ => none
+    | .ok (_, p, tbl) =>
+      match decodeRecords b opq (be16 b 8) tbl p with
+      | .error _ => none
+      | .ok (_, p, tbl) =>
+        match decodeRecords b opq (be16 b 10) tbl p with
+        | .error _ => none
+        | .ok (ar, _, _) =>
+          match ar.filterMap (fun | .opt o => some o | .rr _ => none) with
+          | [o] => if (optScan opq b).count = 1 then some o else none
+          | _ => none
+
+/-- RFC 1035 4.2.2 and RFC 7766 8: the frame of `b`, when its length fits
+the two-octet length field. -/
+def frameOf (b : Bytes) : Option Bytes :=
+  if b.length < 2 ^ 16 then some (tcpFrame b) else none
+
+/-- `beBytes 2` is read back by `be16` (RFC 1035 2.3.2), whatever follows. -/
+theorem be16_beBytes_two {n : Nat} (h : n < 2 ^ 16) (rest : Bytes) :
+    be16 (beBytes 2 n ++ rest) 0 = n := by
+  simp only [be16, slice, beBytes, beNat, List.drop_zero, List.nil_append,
+    List.cons_append, List.take_succ_cons, List.take_zero, List.foldl_cons,
+    List.foldl_nil, Nat.toUInt8, UInt8.toNat_ofNat']
+  omega
+
+/-- A framed message is read back whole by `deframe`, and the rest of the
+stream is split as before (RFC 1035 4.2.2, RFC 7766 6.2.1.1 and 8). -/
+theorem deframe_tcpFrame {b : Bytes} (h : b.length < 2 ^ 16) (rest : Bytes) :
+    deframe (tcpFrame b ++ rest) = (b :: (deframe rest).1, (deframe rest).2) := by
+  have hlen : (beBytes 2 b.length).length = 2 := by simp [beBytes]
+  have hbe : be16 (tcpFrame b ++ rest) 0 = b.length := by
+    simpa [tcpFrame, List.append_assoc] using be16_beBytes_two h (b ++ rest)
+  rw [deframe]
+  have hcond : 2 ≤ (tcpFrame b ++ rest).length ∧
+      2 + be16 (tcpFrame b ++ rest) 0 ≤ (tcpFrame b ++ rest).length := by
+    rw [hbe]; simp [tcpFrame, hlen]
+  simp only [hcond, and_self, ↓reduceDIte]
+  rw [hbe]
+  have hdrop : (tcpFrame b ++ rest).drop (2 + b.length) = rest := by
+    simp [tcpFrame, List.append_assoc, List.drop_append, hlen]
+  have hslice : slice (tcpFrame b ++ rest) 2 b.length = b := by
+    simp [slice, tcpFrame, List.append_assoc, hlen]
+  rw [hdrop, hslice]
+
+/-- A stream of framed messages deframes to exactly those messages. -/
+theorem deframe_frames : ∀ (bs : List Bytes), (∀ b ∈ bs, b.length < 2 ^ 16) →
+    deframe (bs.flatMap tcpFrame) = (bs, [])
+  | [], _ => by rw [deframe]; simp
+  | b :: bs, h => by
+    have hb := h b (by simp)
+    have rest := deframe_frames bs (fun x hx => h x (by simp [hx]))
+    simp only [List.flatMap_cons]
+    rw [deframe_tcpFrame hb, rest]
+
+/-- An encoding is a message the receiver decodes (RFC 1035 4, RFC 6891 5:
+an encoded message must decode). -/
+theorem encodes_valid {m : Message} {b : Bytes} (h : Encodes m b) : Valid b := by
+  obtain ⟨⟨actual, dec, _⟩, _, _⟩ := h
+  exact ⟨actual, dec⟩
+
+/-- A UDP response written under `Truncation` at a limit no larger than the
+query's fits the query's UDP limit (RFC 1035 4.2.1, RFC 6891 6.2.3-6.2.5). -/
+theorem truncation_udpFits {limit : Nat} {q full sent : Message} {fb rb : Bytes}
+    (h : Truncation limit q full fb sent rb) (hl : limit ≤ udpResponseLimit q) :
+    UdpResponseFits q rb := by
+  obtain ⟨_, _, _, _, _, fits, _⟩ := h
+  exact Nat.le_trans fits hl
+
+/-- A TCP response written under `Truncation` at the TCP limit and framed
+is a `TcpTruncation` (RFC 1035 4.2.2, RFC 7766 8). -/
+theorem truncation_tcp {q full sent : Message} {fb rb : Bytes}
+    (h : Truncation tcpMessageLimit q full fb sent rb) :
+    TcpTruncation q full fb sent (tcpFrame rb) :=
+  ⟨rb, h, rfl⟩
+
+/-- What an implementation of the codec proves. `opq` is the receiver profile
+the endpoint chose (`ReceiverDecodes`; `true` is the RFC 3597 section 4
+recommendation, `ReceiverDecompressionRecommended`).
+* `decode`: reads every octet string exactly as `decodeWith opq` does: the
+  message, or the error the declared check order selects.
+* `encodeSound`, `encodeComplete`: writes only octets that `Encodes` the
+  message, and writes something for every message that has an encoding.
+* `respondSound`, `respondComplete`: a response it writes is one `Truncation`
+  allows for that query, full response and channel limit; and it writes one
+  whenever `Truncation` allows any (RFC 1035 4.2.1, RFC 2181 5.1 and 9,
+  RFC 6891 7).
+* `frame`: frames exactly the messages the length field can carry
+  (`frameOf`, `tcpFrame`, RFC 1035 4.2.2).
+* `deframe`: splits a TCP stream as `deframe` does (RFC 1035 4.2.2,
+  RFC 7766 6.2.1.1 and 8). -/
+structure Obligations (opq : Bool) (c : Codec) : Prop where
+  decode : ∀ b, ReceiverDecodes opq b (c.decode b)
+  encodeSound : ∀ m b, c.encode m = some b → Encodes m b
+  encodeComplete : ∀ m, (∃ b, Encodes m b) → (c.encode m).isSome
+  respondSound : ∀ limit q full sent rb, c.respond limit q full = some (sent, rb) →
+    ∃ fb, Truncation limit q full fb sent rb
+  respondComplete : ∀ limit q full, (∃ fb sent rb, Truncation limit q full fb sent rb) →
+    (c.respond limit q full).isSome
+  frame : ∀ b, c.frame b = frameOf b
+  deframe : ∀ s, c.deframe s = deframe s
+
+/-- A codec that meets `Obligations` writes framed queries and responses
+that satisfy `TcpEncodes` and `TcpTruncation`. -/
+theorem Obligations.frame_tcpEncodes {opq : Bool} {c : Codec} (h : Obligations opq c)
+    {m : Message} {b s : Bytes} (he : c.encode m = some b) (hf : c.frame b = some s) :
+    TcpEncodes m s := by
+  rw [h.frame, frameOf] at hf
+  split at hf
+  · cases hf
+    exact ⟨b, h.encodeSound m b he, by assumption, rfl⟩
+  · cases hf
+
+/-- The obligations can be met together: a codec built from the
+definitions above meets every field. -/
+theorem obligations_satisfiable (opq : Bool) : ∃ c, Obligations opq c := by
+  classical
+  refine ⟨⟨decodeWith opq,
+    fun m => if h : ∃ b, Encodes m b then some h.choose else none,
+    fun limit q full => if h : ∃ p : Message × Bytes, ∃ fb, Truncation limit q full fb p.1 p.2
+      then some h.choose else none,
+    frameOf, deframe⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro b; rfl
+  · intro m b hb
+    simp only at hb
+    split at hb
+    · cases hb; rename_i h; exact h.choose_spec
+    · cases hb
+  · intro m hm
+    simp [hm]
+  · intro limit q full sent rb hr
+    simp only at hr
+    split at hr
+    · rename_i h
+      have spec := h.choose_spec
+      rw [Option.some.inj hr] at spec
+      exact spec
+    · cases hr
+  · intro limit q full ⟨fb, sent, rb, ht⟩
+    have : ∃ p : Message × Bytes, ∃ fb, Truncation limit q full fb p.1 p.2 :=
+      ⟨(sent, rb), fb, ht⟩
+    simp [this]
+  · intro b; rfl
+  · intro s; rfl
+
+/-- RFC 1035 4.2.2: two pipelined frames and a split third prefix. -/
+example : deframe (tcpFrame [7] ++ tcpFrame [8, 9] ++ [0]) = ([[7], [8, 9]], [0]) := by
+  decide +kernel
+
+/-- The length prefix counts the body only, not its own two octets. -/
+example : frameOf [1, 2, 3] = some [0, 3, 1, 2, 3] ∧ frameOf [1, 2, 3] ≠ some [0, 5, 1, 2, 3] := by
+  decide
+
+end Interface
+
 end Dns

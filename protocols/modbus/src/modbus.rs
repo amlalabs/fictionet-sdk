@@ -2,7 +2,8 @@
 //! Application Protocol and Messaging on TCP/IP specifications.
 
 use fictionet_codec::emit::PutBytes;
-use fictionet_codec::parse::{Borrowed, Seq, Span};
+use fictionet_codec::layout::Int;
+use fictionet_codec::parse::{Be, Borrowed, Seq, Span, byte_at, last_byte};
 use fictionet_codec::{Fed, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
@@ -134,6 +135,181 @@ pub enum ReadFunction {
     InputRegisters,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum SingleWriteFunction {
+    Coil,
+    Register,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum SingleWriteRequest {
+    Coil { address: u16, on: bool },
+    Register { address: u16, value: u16 },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum SingleWriteError {
+    PduTooLong,
+    LengthMismatch,
+    IllegalCoilValue,
+}
+
+/// Decode the four data bytes of function 05 or 06.
+pub fn read_single_write(
+    function: SingleWriteFunction,
+    data: &[u8],
+) -> Result<SingleWriteRequest, SingleWriteError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(SingleWriteError::PduTooLong);
+    }
+    if data.len() != 4 {
+        return Err(SingleWriteError::LengthMismatch);
+    }
+    let mut parser = ReadRange::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(write))) => match function {
+            SingleWriteFunction::Coil => {
+                if write.quantity == 0xFF00 {
+                    Ok(SingleWriteRequest::Coil {
+                        address: write.start,
+                        on: true,
+                    })
+                } else if write.quantity == 0 {
+                    Ok(SingleWriteRequest::Coil {
+                        address: write.start,
+                        on: false,
+                    })
+                } else {
+                    Err(SingleWriteError::IllegalCoilValue)
+                }
+            }
+            SingleWriteFunction::Register => Ok(SingleWriteRequest::Register {
+                address: write.start,
+                value: write.quantity,
+            }),
+        },
+        _ => Err(SingleWriteError::LengthMismatch),
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum EmptyRequest {
+    ReadExceptionStatus,
+    GetCommEventCounter,
+    GetCommEventLog,
+    ReportServerId,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum EmptyRequestError {
+    PduTooLong,
+    LengthMismatch,
+}
+
+/// Decode a request that has no data after its function byte.
+pub fn read_empty_request(
+    request: EmptyRequest,
+    data: &[u8],
+) -> Result<EmptyRequest, EmptyRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(EmptyRequestError::PduTooLong);
+    }
+    if data.len() != 0 {
+        return Err(EmptyRequestError::LengthMismatch);
+    }
+    Ok(request)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum FifoRequestError {
+    PduTooLong,
+    LengthMismatch,
+}
+
+/// Decode the big endian pointer in a FIFO queue request.
+pub fn read_fifo_request(data: &[u8]) -> Result<u16, FifoRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(FifoRequestError::PduTooLong);
+    }
+    if data.len() != 2 {
+        return Err(FifoRequestError::LengthMismatch);
+    }
+    let mut parser = Int::<u16, Be>::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(pointer))) => Ok(pointer),
+        _ => Err(FifoRequestError::LengthMismatch),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceIdCode {
+    Basic,
+    Regular,
+    Extended,
+    Specific,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MeiRequest {
+    Canopen { payload: Span },
+    DeviceId { code: DeviceIdCode, object_id: u8 },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MeiRequestError {
+    PduTooLong,
+    LengthMismatch,
+    DevIdLengthMismatch,
+    IllegalReadDevIdCode,
+    ReservedMeiType,
+}
+
+/// Decode data after the MEI function byte. The CANopen payload span is
+/// relative to this data slice.
+pub fn read_mei_request(data: &[u8]) -> Result<MeiRequest, MeiRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(MeiRequestError::PduTooLong);
+    }
+    let mei = match byte_at(data, 0) {
+        Some(mei) => mei,
+        None => return Err(MeiRequestError::LengthMismatch),
+    };
+    if mei == 0x0D {
+        return Ok(MeiRequest::Canopen {
+            payload: Span {
+                start: 1,
+                end: data.len(),
+            },
+        });
+    }
+    if mei == 0x0E {
+        if data.len() != 3 {
+            return Err(MeiRequestError::DevIdLengthMismatch);
+        }
+        let code = match byte_at(data, 1) {
+            Some(code) => code,
+            None => return Err(MeiRequestError::DevIdLengthMismatch),
+        };
+        let object_id = match byte_at(data, 2) {
+            Some(object_id) => object_id,
+            None => return Err(MeiRequestError::DevIdLengthMismatch),
+        };
+        let code = match code {
+            1 => DeviceIdCode::Basic,
+            2 => DeviceIdCode::Regular,
+            3 => DeviceIdCode::Extended,
+            4 => DeviceIdCode::Specific,
+            _ => return Err(MeiRequestError::IllegalReadDevIdCode),
+        };
+        return Ok(MeiRequest::DeviceId { code, object_id });
+    }
+    Err(MeiRequestError::ReservedMeiType)
+}
+
 layout! {
     /// Data after the function byte in a primary-table read request.
     pub struct ReadRange {
@@ -225,10 +401,354 @@ pub fn encode_read(function: ReadFunction, range: ReadRange) -> Option<ReadEmitt
     Some(Seq::new(head, body))
 }
 
+/// A read reply borrows its packed bits or register bytes by position.
+/// The original request supplies the function and number of values.
+#[derive(Clone, Copy, Debug)]
+pub enum ReadResponse {
+    Normal(Span),
+    Exception { function: u8, code: u8 },
+}
+
+/// Request-relative validation failures for primary-table read replies.
+#[derive(Clone, Copy, Debug)]
+pub enum ResponseError {
+    InvalidRequest,
+    PduTooLong,
+    UnexpectedFunctionCode,
+    LengthMismatch,
+    ByteCountMismatch,
+    PaddingNotZero,
+    BadExceptionCode,
+}
+
+fn read_bytes(function: ReadFunction, quantity: u16) -> usize {
+    match function {
+        ReadFunction::Coils => (quantity as usize + 7) / 8,
+        ReadFunction::DiscreteInputs => (quantity as usize + 7) / 8,
+        ReadFunction::HoldingRegisters => quantity as usize * 2,
+        ReadFunction::InputRegisters => quantity as usize * 2,
+    }
+}
+
+/// Read functions do not permit the file-only memory parity exception.
+fn read_exception_code(code: u8) -> bool {
+    if code == 0 {
+        return false;
+    }
+    if code <= 6 {
+        return true;
+    }
+    (code == 10) | (code == 11)
+}
+
+fn read_padding(function: ReadFunction, quantity: u16, bytes: &[u8]) -> bool {
+    match function {
+        ReadFunction::HoldingRegisters => return true,
+        ReadFunction::InputRegisters => return true,
+        _ => {}
+    }
+    let used = quantity % 8;
+    if used == 0 {
+        return true;
+    }
+    match last_byte(bytes) {
+        Some(last) => last >> used == 0,
+        None => true,
+    }
+}
+
+fn read_normal(
+    function: ReadFunction,
+    quantity: u16,
+    bytes: &[u8],
+) -> Result<ReadResponse, ResponseError> {
+    let count = match byte_at(bytes, 1) {
+        Some(count) => count,
+        None => return Err(ResponseError::LengthMismatch),
+    };
+    if count as usize != read_bytes(function, quantity) {
+        return Err(ResponseError::ByteCountMismatch);
+    }
+    if bytes.len() != 2 + count as usize {
+        return Err(ResponseError::LengthMismatch);
+    }
+    if !read_padding(function, quantity, bytes) {
+        return Err(ResponseError::PaddingNotZero);
+    }
+    Ok(ReadResponse::Normal(Span {
+        start: 2,
+        end: bytes.len(),
+    }))
+}
+
+/// Decode a complete read response PDU against the request it answers.
+/// Invalid requests are rejected before inspecting a response. Exception
+/// replies must match the function, code policy and exact two-byte length.
+pub fn read_response(
+    function: ReadFunction,
+    request: ReadRange,
+    bytes: &[u8],
+) -> Result<ReadResponse, ResponseError> {
+    if let Err(_) = validate_read(function, request) {
+        return Err(ResponseError::InvalidRequest);
+    }
+    let code = match byte_at(bytes, 0) {
+        Some(code) => code,
+        None => return Err(ResponseError::LengthMismatch),
+    };
+    if bytes.len() > MAX_PDU {
+        return Err(ResponseError::PduTooLong);
+    }
+    let expected = read_code(function);
+    if code == expected {
+        return read_normal(function, request.quantity, bytes);
+    }
+    if code != expected + 128 {
+        return Err(ResponseError::UnexpectedFunctionCode);
+    }
+    if bytes.len() != 2 {
+        return Err(ResponseError::LengthMismatch);
+    }
+    match byte_at(bytes, 1) {
+        Some(exception) => {
+            if read_exception_code(exception) {
+                Ok(ReadResponse::Exception {
+                    function: code,
+                    code: exception,
+                })
+            } else {
+                Err(ResponseError::BadExceptionCode)
+            }
+        }
+        None => Err(ResponseError::LengthMismatch),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn mei_requests_keep_canopen_data_and_check_device_id_codes() {
+        for payload in [&[][..], &[0x12][..], &[0x12, 0x34][..]] {
+            let mut body = vec![0x0D];
+            body.extend_from_slice(payload);
+            assert!(matches!(
+                read_mei_request(&body),
+                Ok(MeiRequest::Canopen { payload: span })
+                    if span.of(&body) == Some(payload)
+            ));
+        }
+        for (code, decoded) in [
+            (1, DeviceIdCode::Basic),
+            (2, DeviceIdCode::Regular),
+            (3, DeviceIdCode::Extended),
+            (4, DeviceIdCode::Specific),
+        ] {
+            assert!(matches!(
+                read_mei_request(&[0x0E, code, 0xFF]),
+                Ok(MeiRequest::DeviceId { code: found, object_id: 0xFF }) if found == decoded
+            ));
+        }
+        for code in [0, 5, 255] {
+            assert!(matches!(
+                read_mei_request(&[0x0E, code, 0]),
+                Err(MeiRequestError::IllegalReadDevIdCode)
+            ));
+        }
+        for body in [&[0x0E][..], &[0x0E, 1][..], &[0x0E, 1, 0, 0][..]] {
+            assert!(matches!(
+                read_mei_request(body),
+                Err(MeiRequestError::DevIdLengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_mei_request(&[]),
+            Err(MeiRequestError::LengthMismatch)
+        ));
+        assert!(matches!(
+            read_mei_request(&[0]),
+            Err(MeiRequestError::ReservedMeiType)
+        ));
+        assert!(matches!(
+            read_mei_request(&[0; 253]),
+            Err(MeiRequestError::PduTooLong)
+        ));
+    }
+
+    #[test]
+    fn fifo_pointer_reads_two_big_endian_bytes() {
+        for pointer in [0, 1, 0x04DE, u16::MAX] {
+            let body = pointer.to_be_bytes();
+            assert!(matches!(read_fifo_request(&body), Ok(found) if found == pointer));
+        }
+        for length in [0, 1, 3, 252] {
+            assert!(matches!(
+                read_fifo_request(&vec![0; length]),
+                Err(FifoRequestError::LengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_fifo_request(&[0; 253]),
+            Err(FifoRequestError::PduTooLong)
+        ));
+    }
+
+    #[test]
+    fn empty_requests_accept_only_an_empty_body() {
+        for request in [
+            EmptyRequest::ReadExceptionStatus,
+            EmptyRequest::GetCommEventCounter,
+            EmptyRequest::GetCommEventLog,
+            EmptyRequest::ReportServerId,
+        ] {
+            assert!(read_empty_request(request, &[]).is_ok());
+            for length in [1, 2, 4, 252] {
+                assert!(matches!(
+                    read_empty_request(request, &vec![0; length]),
+                    Err(EmptyRequestError::LengthMismatch)
+                ));
+            }
+            assert!(matches!(
+                read_empty_request(request, &[0; 253]),
+                Err(EmptyRequestError::PduTooLong)
+            ));
+        }
+    }
+
+    #[test]
+    fn single_writes_preserve_words_and_enforce_coil_values() {
+        for address in [0, 1, 0x1234, u16::MAX] {
+            for value in [0, 1, 0xFF00, u16::MAX] {
+                let [a1, a0] = address.to_be_bytes();
+                let [v1, v0] = value.to_be_bytes();
+                let data = [a1, a0, v1, v0];
+                assert!(matches!(
+                    read_single_write(SingleWriteFunction::Register, &data),
+                    Ok(SingleWriteRequest::Register { address: a, value: v })
+                        if a == address && v == value
+                ));
+                match value {
+                    0 | 0xFF00 => assert!(matches!(
+                        read_single_write(SingleWriteFunction::Coil, &data),
+                        Ok(SingleWriteRequest::Coil { address: a, on })
+                            if a == address && on == (value == 0xFF00)
+                    )),
+                    _ => assert!(matches!(
+                        read_single_write(SingleWriteFunction::Coil, &data),
+                        Err(SingleWriteError::IllegalCoilValue)
+                    )),
+                }
+            }
+        }
+        for length in [0, 1, 3, 5, 252] {
+            assert!(matches!(
+                read_single_write(SingleWriteFunction::Coil, &vec![255; length]),
+                Err(SingleWriteError::LengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_single_write(SingleWriteFunction::Coil, &[255; 253]),
+            Err(SingleWriteError::PduTooLong)
+        ));
+    }
+
+    #[test]
+    fn read_replies_match_the_request_and_reject_malformed_pdus() {
+        for (function, code, max) in [
+            (ReadFunction::Coils, 1, 2000),
+            (ReadFunction::DiscreteInputs, 2, 2000),
+            (ReadFunction::HoldingRegisters, 3, 125),
+            (ReadFunction::InputRegisters, 4, 125),
+        ] {
+            for quantity in 1..=max {
+                let request = ReadRange { start: 0, quantity };
+                let count = read_bytes(function, quantity);
+                let mut pdu = vec![0; count + 2];
+                pdu[0] = code;
+                pdu[1] = count as u8;
+                let Ok(ReadResponse::Normal(span)) = read_response(function, request, &pdu) else {
+                    panic!("a complete zero-valued read reply");
+                };
+                assert_eq!((span.start, span.end), (2, pdu.len()));
+                assert!(matches!(
+                    read_response(function, request, &pdu[..pdu.len() - 1]),
+                    Err(ResponseError::LengthMismatch)
+                ));
+                pdu.push(0);
+                assert!(matches!(
+                    read_response(function, request, &pdu),
+                    Err(ResponseError::LengthMismatch)
+                ));
+                pdu.pop();
+                pdu[1] = count as u8 ^ 1;
+                assert!(matches!(
+                    read_response(function, request, &pdu),
+                    Err(ResponseError::ByteCountMismatch)
+                ));
+                pdu[1] = count as u8;
+                for last in 0..=255u8 {
+                    let end = pdu.len() - 1;
+                    pdu[end] = last;
+                    let padding_ok = match function {
+                        ReadFunction::Coils | ReadFunction::DiscreteInputs => {
+                            quantity % 8 == 0 || u16::from(last) < 1 << (quantity % 8)
+                        }
+                        _ => true,
+                    };
+                    assert_eq!(read_response(function, request, &pdu).is_ok(), padding_ok);
+                }
+            }
+            let request = ReadRange {
+                start: 0,
+                quantity: 1,
+            };
+            for exception in 0..=255 {
+                let result = read_response(function, request, &[code + 128, exception]);
+                let allowed = matches!(exception, 1..=6 | 10 | 11);
+                assert_eq!(result.is_ok(), allowed);
+                if allowed {
+                    let Ok(ReadResponse::Exception {
+                        function: f,
+                        code: c,
+                    }) = result
+                    else {
+                        panic!("an exception is distinct from a normal reply");
+                    };
+                    assert_eq!((f, c), (code + 128, exception));
+                }
+            }
+            assert!(matches!(
+                read_response(function, request, &[]),
+                Err(ResponseError::LengthMismatch)
+            ));
+            assert!(matches!(
+                read_response(function, request, &[code]),
+                Err(ResponseError::LengthMismatch)
+            ));
+            assert!(matches!(
+                read_response(function, request, &[127]),
+                Err(ResponseError::UnexpectedFunctionCode)
+            ));
+            assert!(matches!(
+                read_response(function, request, &vec![code; 254]),
+                Err(ResponseError::PduTooLong)
+            ));
+            assert!(matches!(
+                read_response(function, request, &[code + 128, 1, 0]),
+                Err(ResponseError::LengthMismatch)
+            ));
+            let invalid = ReadRange {
+                start: 65535,
+                quantity: 2,
+            };
+            assert!(matches!(
+                read_response(function, invalid, &[]),
+                Err(ResponseError::InvalidRequest)
+            ));
+        }
+    }
 
     #[test]
     fn read_emission_obeys_each_function_range_and_output_cut() {
