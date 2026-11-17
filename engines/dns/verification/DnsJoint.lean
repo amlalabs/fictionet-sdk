@@ -11,6 +11,8 @@ import DnsWorld
 import DnsPlatform
 import DnsQuestions
 import DnsNegative
+import DnsNegativeSelection
+import DnsMandatoryDelivery
 
 namespace DnsEngine.Satisfiable
 
@@ -27,6 +29,7 @@ def ZoneOperations (zs : List Zone) : Prop :=
   (∀ fuel qn, Semantics.AuthorityOrigin zs (authorityPlan zs fuel qn)) ∧
   (∀ qt cls fuel n seen first,
     Semantics.FixedAuthorityOrigin zs (answerIn zs qt cls fuel n seen first)) ∧
+  (∀ fuel qn, NegativeSelection.Resolution zs fuel qn (authorityPlan zs fuel qn)) ∧
   (∀ cfg q qn, q.question = [qn] →
     Dns.AaOnlyForServedZones (zs.map fun z => (Semantics.protocolZone z, z.rclass))
       (responseMessage cfg q (authorityPlan zs cfg.workLimit qn))) ∧
@@ -47,7 +50,8 @@ theorem response_recursion (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
 
 theorem zoneOperations_of_valid {zs : List Zone} (hz : ZonesValid zs) : ZoneOperations zs := by
   have h := Semantics.protocol_authority_operations hz
-  exact ⟨h.1, h.2.1, h.2.2, Semantics.answerIn_authority_shape hz, Semantics.response_authority_aa zs,
+  exact ⟨h.1, h.2.1, h.2.2, Semantics.answerIn_authority_shape hz,
+    NegativeSelection.authorityPlan_resolution hz, Semantics.response_authority_aa zs,
     fun cfg q qn hq _ hb => Authority.response_complete_selected hz cfg q qn hq hb,
     response_recursion, Provisioning.provisioning_rules hz,
     World.admitted_world_provisioning hz, World.world_records_wellformed hz⟩
@@ -72,9 +76,9 @@ theorem environment_example : EnvironmentExample :=
     Platform.runs_from.2.2, Platform.exclusions_unavailable, Platform.source_ports_available,
     Platform.two_authoritative_servers, Platform.draw_bijection, Platform.independent_hosts⟩
 
-/-- All engine fields and concrete non-vacuity runs coexist with universal
-zone operation contracts on every reachable configuration and held query
-snapshot. Mandatory wire encoding existence is a separate unclosed duty. -/
+/-- All engine fields, actual non-vacuity runs, universal wire delivery,
+capacity and authoritative semantics hold together on every admitted
+reachable configuration and held query snapshot. -/
 theorem model_joint_witness : ModelExample ∧
     (modelEngine.run (modelEngine.start modelConfig)
       [modelHost.deliver serverRoute unsupportedOversizedBytes, .drain]).1 =
@@ -100,6 +104,11 @@ theorem model_joint_witness : ModelExample ∧
       TracesBounded cfg (modelEngine.view st) ∧
       RemovedBound (modelEngine.view st) ∧
       AliasesBounded cfg (modelEngine.view st) ∧ ResultsBounded cfg (modelEngine.view st) ∧
+      (∀ o ∈ (modelEngine.view st).output, o.wire?.isSome = true →
+        ∃ wire, modelHost.write o = some wire ∧ Sends o wire) ∧
+      (∀ i, InputBelow cfg (modelEngine.view st) i → ∀ o,
+        (modelEngine.step st i).1 = some o → o.wire?.isSome = true →
+        ∃ wire, modelHost.write o = some wire ∧ Sends o wire) ∧
       ZoneOperations (modelEngine.view st).zones ∧
       ∀ a ∈ (modelEngine.view st).asked, ZoneOperations a.zones ∧
         ∃ qn, a.query.question = [qn] ∧
@@ -115,7 +124,10 @@ theorem model_joint_witness : ModelExample ∧
     model_obligations.asked_questions_valid hc hr,
     model_obligations.uniqueHandles hc hr, model_obligations.traces_bound hc hr,
     model_obligations.removed_bound hc hr, model_obligations.aliases_bound hc hr,
-    model_obligations.results_bound hc hr, zoneOperations_of_valid hz.1, ?_⟩
+    model_obligations.results_bound hc hr,
+    fun _ hm hw => model_obligations.queued_wire_written hc hr hm hw,
+    fun _ hi _ ho hw => model_obligations.write_required hc hr hi ho hw,
+    zoneOperations_of_valid hz.1, ?_⟩
   intro a ha
   obtain ⟨qn, hqn⟩ := immediateError_none_singleton ((model_obligations.askedStandard hc hr a ha).2)
   exact ⟨zoneOperations_of_valid (hz.2 a ha), qn, hqn,
