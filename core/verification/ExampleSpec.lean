@@ -344,4 +344,67 @@ theorem holder_rejects_empty_relation :
 #print axioms holder_delivers
 #print axioms holder_rejects_empty_relation
 
+theorem holder_over_laws : (slotSpec.over clear clear clear clear).Laws :=
+  Spec.over_laws slot_laws clear clear clear clear
+
+theorem holder_over_starts :
+    Starts holderNew (fun filter => (holderSpec filter).over clear clear clear clear)
+      (fun s a => s.1.map clear = a.1.up ∧ s.2.map clear = a.1.down)
+      (fun _ => True) := by
+  intro filter
+  refine ⟨some (none, none), rfl,
+    (⟨⟨[], [], [], []⟩, none, none⟩, ⟨[], [], [], []⟩), ⟨?_, rfl⟩, rfl, rfl⟩
+  cases filter <;> rfl
+
+/-- Conversion can identify two bytes while keeping their actual boundary
+histories distinct. The finite holder gives the same byte it took. -/
+theorem holder_over_delivers :
+    clear 2#u8 = clear 3#u8 ∧
+    ∃ a a' a'',
+      (slotSpec.over clear clear clear clear).init a ∧
+      (slotSpec.over clear clear clear clear).takeBelow a 0#u64 [3#u8] true a' ∧
+      (slotSpec.over clear clear clear clear).up.give a' (some 3#u8) a'' ∧
+      a''.2.up = [3#u8] ∧ a''.1.trace.up = [2#u8] := by
+  have converts : clear 3#u8 = 2#u8 := by decide
+  refine ⟨by decide, ?_⟩
+  let a : Held := ⟨⟨[], [], [], []⟩, none, none⟩
+  let a' : Held := ⟨⟨[2#u8], [], [], []⟩, some 2#u8, none⟩
+  let a'' : Held := ⟨⟨[2#u8], [2#u8], [], []⟩, none, none⟩
+  refine ⟨(a, ⟨[], [], [], []⟩), (a', ⟨[3#u8], [], [], []⟩),
+    (a'', ⟨[3#u8], [3#u8], [], []⟩), ⟨rfl, rfl⟩, ?_, ?_, rfl, rfl⟩
+  · exact ⟨Or.inr ⟨2#u8, by simp [converts], rfl, rfl, rfl⟩, rfl⟩
+  · exact ⟨⟨by simp [converts, a'], rfl⟩, rfl⟩
+
+#print axioms holder_over_laws
+#print axioms holder_over_starts
+#print axioms holder_over_delivers
+
+/-- A pair with no external room or output may still have work on its
+internal seam. A blocked law must account for that work before requiring
+an external output or permanent exhaustion. -/
+theorem stack_blocked_can_work :
+    ∃ a : Held × Held, twoSpec.Inv a ∧ a.1.up ≠ none ∧
+      (¬ ∃ x a', twoSpec.up.give a (some x) a') ∧
+      (¬ ∃ x a', twoSpec.down.give a (some x) a') ∧
+      ∃ a', (evensSpec.talkUp slotSpec id id).round 0#u64 a [] true a' := by
+  let lower : Held := ⟨⟨[4#u8], [], [], []⟩, some 4#u8, none⟩
+  let upper : Held := ⟨⟨[], [], [], []⟩, none, none⟩
+  let drained : Held := ⟨⟨[4#u8], [4#u8], [], []⟩, none, none⟩
+  let received : Held := ⟨⟨[4#u8], [], [], []⟩, some 4#u8, none⟩
+  refine ⟨(lower, upper), ?_, by simp [lower], ?_, ?_, (drained, received), ?_⟩
+  · have four : even 4#u8 := by decide
+    simpa [twoSpec, Spec.stack, Spec.stackInv, evensSpec, slotSpec, lower, upper] using four
+  · rintro ⟨x, a', u', ⟨e, -⟩, -⟩
+    cases e
+  · rintro ⟨x, a', l', ⟨e, -⟩, -⟩
+    cases e
+  · exact ⟨lower, false, [4#u8], drained, true, received, [], false,
+      Or.inl ⟨rfl, rfl, rfl⟩,
+      Gives.some ⟨some 4#u8, ⟨rfl, rfl⟩, rfl⟩ (Gives.nil drained),
+      Or.inr ⟨4#u8, rfl, rfl, rfl, rfl⟩,
+      Gives.none ⟨none, ⟨rfl, rfl⟩, rfl⟩ (Gives.nil received),
+      Or.inl ⟨rfl, rfl, rfl⟩, rfl⟩
+
+#print axioms stack_blocked_can_work
+
 end Machines.Example

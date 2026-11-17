@@ -319,6 +319,82 @@ theorem givesDown (L : Sp.Laws) {a a' : A} {xs : List D} (h : Gives Sp.down.give
 
 end Spec.Laws
 
+/-- Express a spec over the items a translated machine can hold. The
+extra trace records those items before conversion; conversions need not
+be injective. This is ghost history, not additional machine storage. -/
+def Spec.over {A B U W D B' U' W' D' : Type} (Sp : Spec A B U W D)
+    (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) :
+    Spec (A × Trace B' U' W' D') B' U' W' D' where
+  init a := Sp.init a.1 ∧ a.2 = ⟨[], [], [], []⟩
+  Inv a := Sp.Inv a.1 ∧
+    Trace.mk (a.2.below.map b) (a.2.up.map u) (a.2.above.map w) (a.2.down.map d) =
+      Sp.trace a.1
+  takeBelow a now xs did a' := Sp.takeBelow a.1 now (xs.map b) did a'.1 ∧
+    a'.2 = { a.2 with below := a.2.below ++ xs }
+  takeAbove a now xs did a' := Sp.takeAbove a.1 now (xs.map w) did a'.1 ∧
+    a'.2 = { a.2 with above := a.2.above ++ xs }
+  up :=
+    { K := Sp.up.K
+      rank := Sp.up.rank
+      measure a := Sp.up.measure a.1
+      give a o a' := Sp.up.give a.1 (o.map u) a'.1 ∧
+        a'.2 = { a.2 with up := a.2.up ++ o.toList }
+      some_lt h := Sp.up.some_lt h.1
+      none_le h := Sp.up.none_le h.1 }
+  down :=
+    { K := Sp.down.K
+      rank := Sp.down.rank
+      measure a := Sp.down.measure a.1
+      give a o a' := Sp.down.give a.1 (o.map d) a'.1 ∧
+        a'.2 = { a.2 with down := a.2.down ++ o.toList }
+      some_lt h := Sp.down.some_lt h.1
+      none_le h := Sp.down.none_le h.1 }
+  trace a := a.2
+  AssumesBelow xs := Sp.AssumesBelow (xs.map b)
+  AssumesAbove xs := Sp.AssumesAbove (xs.map w)
+  GuaranteesUp xs := Sp.GuaranteesUp (xs.map u)
+  GuaranteesDown xs := Sp.GuaranteesDown (xs.map d)
+
+/-- Conversion keeps every trace, invariant and neighbor law. -/
+theorem Spec.over_laws {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
+    (L : Sp.Laws) (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) :
+    (Sp.over b u w d).Laws where
+  init_trace h := h.2
+  takeBelow h := h.2
+  takeAbove h := h.2
+  giveUp h := h.2
+  giveDown h := h.2
+  inv_init := by
+    rintro a ⟨init, trace⟩
+    exact ⟨L.inv_init init, by simp [trace, L.init_trace init]⟩
+  inv_takeBelow := by
+    rintro a now xs did a' ⟨inv, trace⟩ ⟨take, taken⟩
+    refine ⟨L.inv_takeBelow inv take, ?_⟩
+    rw [taken, L.takeBelow take, ← trace]
+    simp
+  inv_takeAbove := by
+    rintro a now xs did a' ⟨inv, trace⟩ ⟨take, taken⟩
+    refine ⟨L.inv_takeAbove inv take, ?_⟩
+    rw [taken, L.takeAbove take, ← trace]
+    simp
+  inv_giveUp := by
+    rintro a o a' ⟨inv, trace⟩ ⟨give, given⟩
+    refine ⟨L.inv_giveUp inv give, ?_⟩
+    rw [given, L.giveUp give, ← trace]
+    cases o <;> simp
+  inv_giveDown := by
+    rintro a o a' ⟨inv, trace⟩ ⟨give, given⟩
+    refine ⟨L.inv_giveDown inv give, ?_⟩
+    rw [given, L.giveDown give, ← trace]
+    cases o <;> simp
+  guarantees := by
+    rintro a ⟨inv, trace⟩
+    have promises := L.guarantees inv
+    rw [← trace] at promises
+    exact promises
+
+#print axioms Spec.over_laws
+
 /-! ## Two machines settling
 
 `settle` runs a first and a second machine. Each round, the first takes the
