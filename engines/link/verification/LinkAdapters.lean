@@ -245,6 +245,19 @@ def CountersBounded (probes : Nat) (s : GiveUp) : Prop :=
     s.counts.map (·.1) = pendingKeys s.engine ∧
     ∀ entry ∈ s.counts, entry.2 ≤ probes + 1
 
+def start (config : Config) (c : Choices) : DropWhenFull :=
+  ⟨⟨LinkEngineSpec.initial config c, []⟩, 0⟩
+
+set_option maxHeartbeats 1000000 in
+theorem start_counters (probes : Nat) (config : Config) (c : Choices) :
+    CountersBounded probes (start config c).inner := by
+  have pending : pendingKeys (LinkEngineSpec.initial config c) = [] := by
+    unfold pendingKeys LinkEngineSpec.initial installAddress
+    dsimp only
+    split_ifs <;> rfl
+  simp only [CountersBounded, start]
+  exact ⟨Nat.zero_le _, pending.symm, by simp⟩
+
 theorem stacked_memory (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices)
     (before : CountersBounded probes s.inner) :
     CountersBounded probes (dropWhenFullStep probes s a c).2.inner := by
@@ -291,9 +304,25 @@ theorem execution_core_bounds {probes : Nat} {s t : DropWhenFull}
   obtain ⟨work, output, _⟩ := LinkCapacity.reachable_resources start coreRun
   exact ⟨work, output⟩
 
+set_option maxHeartbeats 1000000 in
+/-- The complete stacked memory result starts at the actual constructor.
+No premise assumes that adapter counters or future effects fit. -/
+theorem initialized_execution_memory {probes : Nat} {config : Config} {c : Choices}
+    {t : DropWhenFull} (valid : config.Valid) (run : Execution probes (start config c) t) :
+    CountersBounded probes t.inner ∧
+      workReserve t.inner.engine ≤ t.inner.engine.config.workCapacity ∧
+      t.inner.engine.out.length ≤ t.inner.engine.config.outputCapacity := by
+  have coreStart : Initial (LinkEngineSpec.initial config c) := ⟨config, c, valid, rfl⟩
+  have counters := execution_memory (s := start config c) (t := t) run
+    (start_counters probes config c)
+  have bounds := execution_core_bounds (s := start config c) (t := t) run
+    (by simpa only [start] using coreStart)
+  exact ⟨counters, bounds⟩
+
 #print axioms execution_refines
 #print axioms execution_memory
 #print axioms execution_core_bounds
+#print axioms initialized_execution_memory
 
 def request4 : Output := .arp (List.replicate 6 255)
   { hrd := 1, pro := 0x0800, op := 1, sha := Examples.config.mac.toList,
