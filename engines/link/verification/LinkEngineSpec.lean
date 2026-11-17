@@ -1776,7 +1776,8 @@ mandatory action effects are then recomputed together from that state. -/
 def collectFor : Nat → State → Action → Choices → State
   | 0, s, _, _ => s
   | fuel + 1, s, a, c =>
-    if workReserve (rawEffects s a c).2 ≤ (rawEffects s a c).2.config.workCapacity
+    let next := (rawEffects s a c).2
+    if workReserve next ≤ next.config.workCapacity
     then s else collectFor fuel (collectOne s) a c
 
 /-- Optional RFC cache collection is internal to admission. Timers and

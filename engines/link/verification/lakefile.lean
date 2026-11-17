@@ -17,6 +17,8 @@ package linkEngineSpec where
 
 @[default_target] lean_lib LinkCollection
 
+@[default_target] lean_lib LinkWork
+
 @[default_target] lean_lib LinkAdapters
 
 @[default_target] lean_lib NdRefinement
