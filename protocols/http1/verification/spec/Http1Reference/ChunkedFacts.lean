@@ -170,4 +170,35 @@ def chunksGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → ChunkRun
 /-- The chunked body at the front of `s`. -/
 def chunkedRun (lim : Option BodyLimits) (s : Bytes) : ChunkRun :=
   chunksGo lim (s.length + 1) [] s
+
+/-! ## What each answer means in the spec's terms -/
+
+/-- The trailer section of the chunked body at the front of `s` is complete and
+holds an obs-fold (`hasTrailerObsFold` in the spec, for the body alone). -/
+def TrailerFold (ch : Choices) (s : Bytes) : Prop :=
+  ∃ tlines norms, ChunkedTrailerLines ch s tlines ∧ Each2 (NormCR ch) tlines norms ∧
+    ∃ pre a c post, norms = pre ++ a :: c :: post ∧ startsWs a = false ∧ startsWs c = true
+
+/-- The trailer section of the chunked body at the front of `s` is over the
+server's limits (the body part of `RequestError.trailerTooLarge`). -/
+def TrailerTooLarge (b : BodyLimits) (ch : Choices) (s : Bytes) : Prop :=
+  (∃ part, ChunkedTrailerPart ch s part ∧
+    (part.length > b.maxTrailer ∨ FieldLineTooLong ch b.maxFieldLine part)) ∨
+  (∃ tlines, ChunkedTrailerLines ch s tlines ∧
+    (∃ kept logical ts, RecvFieldSectionL ch false ch.foldAllowed tlines kept logical ts) ∧
+    ∀ kept logical ts, RecvFieldSectionL ch false ch.foldAllowed tlines kept logical ts →
+      ¬ FieldLinesWithin b.maxFieldLine kept logical)
+
+/-- Every way the chunked body starting with `s` can still end carries more
+content than `max` (the body part of `RequestError.contentTooLarge`). -/
+def ContentOver (ch : Choices) (fold : Bool) (max : Nat) (s : Bytes) : Prop :=
+  (∃ ext cb rest tlen, RecvChunked ch fold (s ++ ext) cb rest tlen) ∧
+  ∀ ext cb rest tlen, RecvChunked ch fold (s ++ ext) cb rest tlen → cb.content.length > max
+
+/-- The content of a run. -/
+def ChunkRun.content : ChunkRun → Bytes
+  | .done c _ _ => c
+  | .more c => c
+  | .broken c _ => c
+
 end Http1Spec.Ref
