@@ -13,7 +13,7 @@ The host completes v1 negotiation; v0 wire forms remain decodable.
 | RFC section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
 | 8684 3 | Do not count signaling duplicate ACKs as congestion; DSS has the section 4 exception | `DupAckCongestionOk` |
-| 8684 3 | Validate TCP sequence and ACK before processing signals | `ProcessSignalsOk`, `tcpValid` |
+| 8684 3 | Validate TCP sequence and ACK before processing signals | `ProcessSignalsOk`, `tcpValid`; at the host, `MptcpEngine.Interface.TcpAccepts` (TCP's verdict) and `MptcpEngine.Interface.Parts.tcpEvent` (only accepted segments reach the engine) |
 | 8684 3.1 | Reply version does not exceed the offered version | `synAckAnswers`, `ResponderReply` |
 | 8684 3.1 | Keep keys unique across current connections | `keyUniqueAcross` |
 | 8684 3.1 | Keys are hard to guess | `keysHardToGuess` |
@@ -77,8 +77,8 @@ The host completes v1 negotiation; v0 wire forms remain decodable.
 | 8684 3.7 | For noncontiguous outstanding data, reset with MP_FAIL and discard failed-path data | `ChecksumFailureHandled`, `AcceptedFromKept` |
 | 8684 3.7 | After infinite mapping use only subflow ACKs | `MayFree`, `InfiniteFallbackOk` |
 | 8684 3.7 | Never return to MPTCP after fallback | `NoOptionsAfterFallback`, `InfiniteFallbackOk` |
-| 8684 3.8, 3.9.3 | Reset JOIN for an unknown token, failed HMAC authentication, or missing MP_JOIN in SYN/ACK | `requiredReaction`, `InitiatorJoinAck`, `ResponderJoinFinal` |
-| 6824 3.1 | Send B as zero; ignore a SYN with unknown B; specify a crypto algorithm | `decodeCapable`, `capableSenderOk`, `CapableErrorReaction`, `Interface.SegmentIgnored` and `Interface.Obligations.tcp` (the whole SYN, before TCP) |
+| 8684 3.8, 3.9.3 | Reset JOIN for an unknown token, failed HMAC authentication, or missing MP_JOIN in SYN/ACK | `requiredReaction`, `InitiatorJoinAck`, `ResponderJoinFinal`; an unknown token at the host: `MptcpEngine.Interface.Parts.refuse` and `MptcpEngine.Interface.Obligations.host_refuse` |
+| 6824 3.1 | Send B as zero; ignore a SYN with unknown B; specify a crypto algorithm | `decodeCapable`, `capableSenderOk`, `CapableErrorReaction`, `MptcpEngine.Interface.SegmentIgnored` and `MptcpEngine.Interface.Obligations.tcp` (the whole SYN, before TCP) |
 -/
 
 namespace MptcpSpec
