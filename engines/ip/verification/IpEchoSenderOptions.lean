@@ -679,6 +679,33 @@ theorem echoOptions4_received_budget (s : Machine) (c : Control) (source header 
     have kind : byteAt option 0 = 7 := by simpa using List.find?_some found
     exact (reflect_record_route_sender_valid s.now source option 0 sourceLength kind lengthField small (valid 0)).1
 
+theorem stamped_echo_option_sender (receivedAt reflectedAt : Nat) (source header option : List UInt8)
+    (sourceLength : source.length = 4) (long : 20 ≤ header.length)
+    (exactHeader : header.length = v4Ihl header * 4)
+    (accepted : optionFault header.length (header.drop 20) 20 = none)
+    (member : option ∈ options4 (stampHeader4 receivedAt (some source) header))
+    (kind : byteAt option 0 = 7 ∨ byteAt option 0 = 68) :
+    let out := if byteAt option 0 = 7 then reflectOption4 reflectedAt source option else option
+    2 ≤ out.length ∧ byteAt out 0 = byteAt option 0 ∧ byteAt out 1 = out.length ∧
+      ∀ position, ipv4OptionErrors position
+        (.tlv (byteAt out 0) (byteAt out 1) (out.drop 2)) true = [] := by
+  obtain ⟨lengthField, small, valid⟩ := stamped_options_sender receivedAt source header sourceLength
+    long exactHeader accepted option member
+  rcases kind with record | timestamp
+  · simp only [record, ite_true]
+    have minimum := ((route_bytes_sender_iff 0 option true (Or.inr (Or.inr record)) lengthField).mp
+      (valid 0)).1
+    obtain ⟨outLength, outPrefix, outValid⟩ := reflect_record_route_sender_valid reflectedAt source option 0
+      sourceLength record lengthField small (valid 0)
+    obtain ⟨outKind, outField⟩ := option_framing_bytes outPrefix
+    refine ⟨by omega, outKind.trans record, outField.trans (lengthField.trans outLength.symm), ?_⟩
+    intro position
+    exact option_error_position 0 position _ true outValid
+  · have notRecord : byteAt option 0 ≠ 7 := by omega
+    simp only [notRecord, ite_false]
+    have minimum := ((timestamp_bytes_sender_iff 0 option timestamp lengthField).mp (valid 0)).1
+    exact ⟨by omega, trivial, lengthField, valid⟩
+
 theorem raw_tlv_metadata (kind length : Nat) (left right : List UInt8) :
     (decodeIpv4Option (.tlv kind length left)).onceKind = (decodeIpv4Option (.tlv kind length right)).onceKind ∧
     (decodeIpv4Option (.tlv kind length left)).isSourceRoute = (decodeIpv4Option (.tlv kind length right)).isSourceRoute := by
@@ -851,11 +878,34 @@ theorem stampArea_sender_policy_padded (now : Nat) (source area : List UInt8)
   rw [stampArea_append_zeros now (some source) fresh area.length area 20 count (Nat.le_refl _) framedArea] at result
   exact result
 
+theorem stampArea_sender_policy_of_valid (now : Nat) (source area : List UInt8)
+    (sourceLength : source.length = 4) (fuel : Nat) (fresh : Bool)
+    (enough : area.length ≤ fuel) (small : area.length ≤ 40)
+    (valid : ∀ error, ¬ Ipv4OptionsError area error true) :
+    (stampArea now (some source) fresh fuel area).length = area.length ∧
+    ∀ error, ¬ Ipv4OptionsError (stampArea now (some source) fresh fuel area) error true := by
+  obtain ⟨framed, clear, apart, padding⟩ := sender_options_facts area valid
+  exact stampArea_sender_policy now source area sourceLength fuel fresh enough small framed clear apart padding
+
+theorem stampArea_sender_padded_of_valid (now : Nat) (source area : List UInt8)
+    (sourceLength : source.length = 4) (fresh : Bool) (count : Nat)
+    (small : area.length + count ≤ 40)
+    (validArea : ∀ error, ¬ Ipv4OptionsError area error true)
+    (validPadded : ∀ error, ¬ Ipv4OptionsError (area ++ List.replicate count 0) error true) :
+    ∀ error, ¬ Ipv4OptionsError
+      (stampArea now (some source) fresh area.length area ++ List.replicate count 0) error true := by
+  obtain ⟨framedArea, _, _, _⟩ := sender_options_facts area validArea
+  obtain ⟨framed, clear, apart, padding⟩ := sender_options_facts _ validPadded
+  exact stampArea_sender_policy_padded now source area sourceLength fresh count small framedArea framed clear apart padding
+
 #print axioms reflect_record_route_sender
 #print axioms reflect_record_route_sender_valid
 #print axioms options4_octets
 #print axioms selected_option_budget
 #print axioms echoOptions4_budget
+#print axioms stamped_echo_option_sender
+#print axioms stampArea_sender_policy_of_valid
+#print axioms stampArea_sender_padded_of_valid
 #print axioms stampArea_sender_policy
 #print axioms stampArea_append_zeros
 #print axioms stampArea_sender_policy_padded
