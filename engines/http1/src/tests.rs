@@ -490,6 +490,11 @@ impl End {
         assert!(engine.user_octets <= engine.config.user_octets);
         assert!(engine.wire_octets <= engine.config.transport_octets);
         assert!(engine.pending <= PENDING);
+        for row in 0..PENDING {
+            if let Some(exchange) = engine.exchanges.get(row) {
+                assert!(exchange.offered.len() <= engine.config.decoder.limits.max_header);
+            }
+        }
     }
 }
 
@@ -744,20 +749,24 @@ impl Raw {
     }
 
     fn round(&mut self, pipe: &mut Pipe<Buf, 8>) -> bool {
+        self.round_for(pipe, false)
+    }
+
+    fn round_for(&mut self, pipe: &mut Pipe<Buf, 8>, end: bool) -> bool {
         let mut moved = false;
         if let Some(next) = self.left.front() {
             pipe.take(
-                false,
+                end,
                 StreamCommand::RequestWrite {
                     maximum: next.len(),
                 },
             );
         } else if self.finish {
             self.finish = false;
-            pipe.take(false, StreamCommand::FinishWrite);
+            pipe.take(end, StreamCommand::FinishWrite);
             moved = true;
         }
-        while let Some(event) = pipe.give(false) {
+        while let Some(event) = pipe.give(end) {
             moved = true;
             match event {
                 StreamEvent::WriteGrant { lease, capacity } => {
@@ -767,7 +776,7 @@ impl Raw {
                         self.left.push_front(next[count..].to_vec());
                     }
                     pipe.take(
-                        false,
+                        end,
                         StreamCommand::Write {
                             span: Octets::new(Buf::of(&next[..count])),
                             grant: lease,
@@ -776,7 +785,7 @@ impl Raw {
                 }
                 StreamEvent::Data { span, lease } => {
                     self.got.extend_from_slice(span.bytes());
-                    pipe.take(false, StreamCommand::ReleaseRx(lease));
+                    pipe.take(end, StreamCommand::ReleaseRx(lease));
                 }
                 StreamEvent::Ended(_) => self.ended = true,
                 StreamEvent::Failed(_) => self.ended = true,
@@ -1196,25 +1205,87 @@ fn an_upgrade_hands_the_connection_over() {
 /// is an error, and the client closes.
 #[test]
 fn an_upgrade_to_an_unoffered_protocol_is_refused() {
-    let mut pair = Pair::new(4096);
+    let mut client = End::new(config(), false);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
     let fields = pairs(&[
         ("Host", "h"),
         ("Connection", "upgrade"),
         ("Upgrade", "websocket"),
     ]);
-    pair.ask("GET", "/chat", &fields, &Body::None);
-    pair.settle();
-    let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", "h2c")]);
-    pair.server
+    client
         .commands
         .0
-        .push_back(response(101, &reply, &Body::None, BodyKind::Switched));
-    pair.settle();
-    assert!(pair.client.seen.contains(&Seen::Error {
+        .push_back(request("GET", "/chat", &fields, &Body::None, false));
+    let mut raw = Raw::new(
+        vec![
+            b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: h2c\r\n\r\n"
+                .to_vec(),
+        ],
+        false,
+    );
+    loop {
+        let mut moved = client.round(&mut pipe, false, Time(0));
+        moved |= raw.round_for(&mut pipe, true);
+        if !moved {
+            break;
+        }
+    }
+    assert!(client.seen.contains(&Seen::Error {
         number: 0,
         reason: "invalid switch"
     }));
-    assert_eq!(pair.client.seen.last(), Some(&Seen::Closed));
+    assert_eq!(client.seen.last(), Some(&Seen::Closed));
+    assert_eq!(pipe.refused(), 0);
+}
+
+/// RFC 9110 7.8: a refused server selection leaves the request available
+/// for a valid response, even after another request reused the head buffer.
+#[test]
+fn a_server_checks_the_retained_upgrade_offer() {
+    for limit in [1, 17, 4096] {
+        let mut pair = Pair::new(limit);
+        let fields = pairs(&[
+            ("Host", "h"),
+            ("Connection", "upgrade"),
+            ("Upgrade", "websocket"),
+            ("Upgrade", "IRC/6.9"),
+        ]);
+        pair.ask("GET", "/chat", &fields, &Body::None);
+        pair.ask("GET", "/later", &pairs(&[("Host", "h")]), &Body::None);
+        pair.settle();
+        for selected in ["h2c", "irc/6.8"] {
+            let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", selected)]);
+            pair.server.commands.0.push_back(response(
+                101,
+                &reply,
+                &Body::None,
+                BodyKind::Switched,
+            ));
+            pair.settle();
+            assert_eq!(pair.server.seen.last(), Some(&Seen::Refused("invalid")));
+            assert!(pair.server.engine.live() & pair.client.engine.live());
+        }
+        let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", "irc/6.9")]);
+        pair.server
+            .commands
+            .0
+            .push_back(response(101, &reply, &Body::None, BodyKind::Switched));
+        pair.settle();
+        assert_eq!(
+            pair.server.seen.last(),
+            Some(&Seen::HandedOff {
+                number: 0,
+                tunnel: false
+            })
+        );
+        assert_eq!(
+            pair.client.seen.last(),
+            Some(&Seen::HandedOff {
+                number: 0,
+                tunnel: false
+            })
+        );
+    }
 }
 
 /// RFC 9110 9.3.6: a 2xx to CONNECT makes the connection a tunnel, and

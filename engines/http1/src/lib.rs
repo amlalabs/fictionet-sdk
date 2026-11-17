@@ -8,8 +8,9 @@
 //! State is fixed by the types: at most `PENDING` exchanges, `USER` queued
 //! application events and `WIRE` queued writes, with the content octets
 //! each queue may hold set in `Config`. The decoder holds one head of at
-//! most `HEAD` octets and `LINES` field lines. Nothing else a peer sends is
-//! kept: content goes up as ranges of the segment it came in.
+//! most `HEAD` octets and `LINES` field lines. Each pending server exchange
+//! retains only its Upgrade offers, bounded by the decoder's header limit.
+//! Content goes up as ranges of the segment it came in.
 //!
 //! Each rule of the spec's `Move` relation is one function in `rules`,
 //! named after its constructor.
@@ -31,6 +32,8 @@
     clippy::redundant_pattern_matching
 )]
 
+extern crate alloc;
+
 #[cfg(test)]
 extern crate std;
 
@@ -39,6 +42,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
+use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
 use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Table, Time, Up, Wake};
 use fictionet_proto_http1::http1 as proto;
@@ -276,6 +280,10 @@ struct Exchange<H> {
     /// A client's own request head when it offers an upgrade, to check a
     /// 101 against (RFC 9110 7.8).
     head: Option<H>,
+    /// A server's offered Upgrade values, joined by commas. Their total
+    /// size is below the decoder's accepted header-section limit; at most
+    /// PENDING exchanges retain them (RFC 9110 7.8, RFC 9112 9.5).
+    offered: Vec<u8>,
 }
 
 /// The message being read (`Receiving`).

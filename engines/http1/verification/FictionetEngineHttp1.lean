@@ -76,6 +76,7 @@ public import FictionetEngineHttp1.Groups.rules_error_for
 public import FictionetEngineHttp1.Groups.rules_Http1_receive_end
 public import FictionetEngineHttp1.Groups.rules_Http1_insert
 public import FictionetEngineHttp1.Groups.rules_method_facts
+public import FictionetEngineHttp1.Groups.rules_append_offer_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_extra
 public import FictionetEngineHttp1.Groups.rules_Http1_gave_up
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
@@ -93,6 +94,9 @@ public import FictionetEngineHttp1.Groups.rules_Http1_finish_sending
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_send_data
 public import FictionetEngineHttp1.Groups.rules_Http1_encode_response
+public import FictionetEngineHttp1.Groups.rules_selected_from_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_server_final
+public import FictionetEngineHttp1.Groups.rules_Http1_server_interim
 public import FictionetEngineHttp1.Groups.rules_Http1_client_request
 public import FictionetEngineHttp1.Groups.rules_Http1_takes_command
 public import FictionetEngineHttp1.Groups.rules_Http1_unpark
