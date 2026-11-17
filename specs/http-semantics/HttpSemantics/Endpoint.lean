@@ -25,18 +25,24 @@ structure SentMessage where
   content : Bytes
   trailers : List Field
 
-/-- RFC 9110 sections 5.3, 6.5.1, 9.3.7 and 9.3.8; RFC 9113 section 8.3.1;
+/-- RFC 9110 sections 5.3, 6.5.1, 7.6.1, 9.3.7, 9.3.8 and 15.2; RFC 9113 section 8.3.1;
 RFC 9114 section 4.3.1: application and field-owner context for the actual send.
 Content-Type validity is evaluated on the actual headers; sensitivity is evaluated
-on actual fields. The request target comes from the URI owner. -/
+on actual fields. The request target comes from the URI owner; peerHttp10 is
+the actual peer version observed by the connection owner. -/
 structure SendContext where
   listBased : Bytes → Bool
   extraConnection : Bytes → Bool
+  endToEnd : Bytes → Bool
+  peerHttp10 : Bool
   otherMandatory : Bytes → Bool
   trailerPermitted : Bytes → Bool
   contentTypeValid : List Field → Bool
   sensitive : Field → Bool
   target : TargetControl
+
+/-- RFC 9110 section 15.2: HTTP/1.0 has no interim responses. -/
+def InterimSend (http10 : Bool) (status : Nat) : Prop := http10 = true → informational status = false
 
 /-- RFC 9110 sections 6.5.1, 8.6, 9 and 15; RFC 9113 sections 8.2 and 8.3;
 RFC 9114 sections 4.2 and 4.3: all duties constrain this one complete output.
@@ -63,28 +69,17 @@ def SentMessageValid (v : Version) (ctx : SendContext) (kind : MessageKind)
       MethodSend m out.content
         (!(evaluatedValues out.headers (ascii "content-type")).isEmpty && ctx.contentTypeValid out.headers)
         ((out.headers ++ out.trailers).any ctx.sensitive)
-  | .response _ s => statusValid s = true)
+  | .response _ s => statusValid s = true) ∧
+  (v = .http1 →
+    SendConnectionOptions ctx.extraConnection ctx.endToEnd out.headers out.trailers ∧
+    (match kind with
+    | .request _ => True
+    | .response _ s => InterimSend ctx.peerHttp10 s))
 
 /-- RFC 9110 section 5.5: when forwarding is chosen, replace every dangerous
 octet with SP and exclude surrounding whitespace before field interpretation. -/
 def cleanFields (fs : List Field) : List Field :=
   fs.map (fun f => ⟨f.name, trim (repair f.value)⟩)
-
-/-- RFC 9110 sections 5.5, 7.6.1 and 8.6; RFC 9112 section 6.3 item 3:
-repair before interpreting Connection or Content-Length, then normalize lengths,
-then remove hop fields. Both repairs and length removal constrain the carried
-output, including unknown fields. Refusal to forward remains a choice. -/
-def ForwardedFields (v : Version) (listBased configured : Bytes → Bool) (limit : Nat)
-    (incorrect : Bool) (hs ts outHs outTs : List Field) : Prop :=
-  (outHs ++ outTs).all (fun f => !(f.value.any dangerous)) = true ∧
-  (hs ++ ts).all (fun f => fieldChars (repair f.value)) = true ∧
-  ConnectionSyntax limit (cleanFields hs) ∧
-  ∃ framed,
-    (if v = .http1 ∧ values (cleanFields hs) (ascii "transfer-encoding") ≠ [] then
-      framed = (cleanFields hs).filter (fun f => !sameName f.name (ascii "content-length")) ∧
-      values outHs (ascii "content-length") = []
-     else ForwardLength v (cleanFields hs) framed incorrect) ∧
-    ForwardFields listBased configured framed (cleanFields ts) outHs outTs
 
 /-- RFC 9110 section 15.2: parse the received statuses, including unsolicited
 interim responses, and return every parsed code in order. Ignoring an interim
@@ -142,6 +137,39 @@ def ReceivedMessageValid (v : Version) (kind : MessageKind) (targetAuthority : O
       TargetAuthorityOmitted v targetAuthority headers
   | .response _ _ => True)
 
+/-- RFC 9113 section 8.1.1 and RFC 9114 section 4.1.2: actual received
+message context for forwarding its complete fields. The tail and content are
+observations of the same source message. RFC 9110 section 6.5.1: retention
+records whether this recipient advertised TE trailers to the source. -/
+structure ForwardContext where
+  kind : MessageKind
+  targetAuthority : Option Bytes
+  extraConnection : Bytes → Bool
+  otherMandatory : Bytes → Bool
+  tail : List MessagePart
+  content : Bytes
+  retainTrailers : Bool
+
+/-- RFC 9110 sections 5.5, 7.6.1 and 8.6; RFC 9112 section 6.3 item 3:
+repair HTTP/1 values before interpreting Connection or Content-Length, normalize
+lengths, then remove hop fields. RFC 9113 sections 8.1.1 and 8.2.1 and RFC 9114
+sections 4.1.2 and 10.3 require validation of the original multiplexed source;
+repairing an invalid source cannot authorize forwarding it. -/
+def ForwardedFields (v : Version) (source : ForwardContext)
+    (listBased configured : Bytes → Bool) (limit : Nat)
+    (incorrect : Bool) (hs ts outHs outTs : List Field) : Prop :=
+  (outHs ++ outTs).all (fun f => !(f.value.any dangerous)) = true ∧
+  (hs ++ ts).all (fun f => fieldChars (repair f.value)) = true ∧
+  ConnectionSyntax limit (cleanFields hs) ∧
+  (∃ framed,
+    (if v = .http1 ∧ values (cleanFields hs) (ascii "transfer-encoding") ≠ [] then
+      framed = (cleanFields hs).filter (fun f => !sameName f.name (ascii "content-length")) ∧
+      values outHs (ascii "content-length") = []
+     else ForwardLength v (cleanFields hs) framed incorrect) ∧
+    ForwardFields listBased configured source.retainTrailers framed (cleanFields ts) outHs outTs) ∧
+  (v ≠ .http1 → ReceivedMessageValid v source.kind source.targetAuthority
+    source.extraConnection source.otherMandatory (.headers hs :: source.tail) source.content ts)
+
 /-- RFC 9113 section 8.1.1; RFC 9114 sections 4.1.2 and 4.3.1: validity is computed
 from the supplied complete message, never from an implementation's claim to have
 detected an error. Every malformed input requires an actual error disposition. -/
@@ -169,7 +197,8 @@ inductive EndpointInput where
   | receiveElement (element : Element) (raw : Bytes)
   | applyRequest (headerComplete : Bool)
   | requestFieldLimit (tooLarge : Bool)
-  | forwardFields (v : Version) (listBased configured : Bytes → Bool) (emptyLimit : Nat)
+  | forwardFields (v : Version) (source : ForwardContext)
+      (listBased configured : Bytes → Bool) (emptyLimit : Nat)
       (knownIncorrect : Bool) (headers trailers : List Field)
   | sendConnectionOptions (control endToEnd : Bytes → Bool)
   | generateTrailers (permitted : Bytes → Bool)
@@ -211,7 +240,7 @@ def EndpointResult : EndpointInput → Type
   | .applyRequest _ | .resourceAction _ _ _ | .proxyRetry _ _ _ _ |
       .receiveConnectTarget _ | .forwardInterim _ _ | .answerRequest _ => Bool
   | .requestFieldLimit _ | .sendInterim _ => Option Nat
-  | .forwardFields _ _ _ _ _ _ _ => Option (List Field × List Field)
+  | .forwardFields _ _ _ _ _ _ _ _ => Option (List Field × List Field)
   | .generateTrailers _ | .translateFields _ _ _ _ | .deliverCookies _ |
       .translateHost _ _ _ => List Field
   | .repeatedTrailerDefinition | .shortBody _ _ _ => Bool × Bool
@@ -231,7 +260,7 @@ def generatedElements : (input : EndpointInput) → EndpointResult input → Lis
   | .generateFields v _, (hs, ts) => fieldElements v (hs ++ ts)
   | .generateSection v _ _ _, fs | .sendRequestControl v _ _, fs =>
       fieldElements v (fs.toList.flatten)
-  | .forwardFields v _ _ _ _ _ _, fs =>
+  | .forwardFields v _ _ _ _ _ _ _, fs =>
       fieldElements v (fs.toList.flatMap (fun p => p.1 ++ p.2))
   | .sendConnectionOptions _ _, (hs, ts) => fieldElements .http1 (hs ++ ts)
   | .generateTrailers _, fs | .translateHost _ _ _, fs => fieldElements .http1 fs
