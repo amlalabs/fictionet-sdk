@@ -34,6 +34,7 @@ this table does not claim that those comments are proved predicates.
 | APP 6.19-6.20, Annex B | MEI framing from codec; CiA and private service semantics external | `Modbus.decodeRequest`, `Modbus.decodeResponse`, `Capabilities.extension`, `Executes` |
 | APP 6.21 | Mandatory basic objects, supported conformity, whole objects that fit, actual data and access type | `DataModel.WellFormed`, `streamObjects`, `DevIdExecutes`, `ResponseMatches` |
 | APP 6.21 | Stream starts at zero; subsequent requests use previous Next Object Id | `StreamSession`, `Transition.startStream`, `Transition.continueStream`, `acceptResponse` |
+| APP 6.21 | A page repeats no object of its stream, continues at an object not yet returned, and a complete stream holds the mandatory objects | `StreamSession.after`, `PageOk`, `StreamOk`, `Transition.response`, `Transition.badResponse` |
 | APP 6.21 | Unknown stream object restarts; unknown individual object gets 02; final/individual Next Object Id zero | `streamObjects`, `AddressOk`, `DevIdExecutes` |
 | APP 7, TCP 4.4.2.5 | Exceptions reflect actual service failure; acknowledge/busy programming cases are restricted | `Transition.failure`, `Transition.memoryParity`, `Transition.programming`, `GoodResponse` |
 | TCP 3.1.3 | Response echoes transaction and unit identifiers, protocol zero | `responseOutput`, `Slot`, `Modbus.ResponseAdu` |
@@ -51,7 +52,7 @@ this table does not claim that those comments are proved predicates.
 | TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
 | TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
 | TCP 4.4.1.3 | Unmatched responses discarded on the receiving connection | `Matches`, `Transition.unmatched` |
-| TCP 4.4.1.3 | Matched responses checked for protocol, function and format; normal and exception replies positive; direct unit discarded | `GoodResponse`, `ResponseMatches`, `Transition.responseProtocol`, `Transition.response`, `Transition.badResponse`, `Transition.codecResponseError`, `acceptResponse` |
+| TCP 4.4.1.3 | Matched responses checked for protocol, function and format; normal and exception replies positive; direct unit discarded | `GoodResponse`, `ResponseMatches`, `UnitEchoed`, `Confirms`, `Transition.responseProtocol`, `Transition.response`, `Transition.badResponse`, `Transition.codecResponseError`, `acceptResponse` |
 | TCP 4.4.1.4 | Timeout includes transport/device delay; retry timeout exceeds reasonable response time | `Config.reasonableResponseMs`, `Config.retryDelay`, `Transition.sendOk`, `expireOne`, `tick` |
 | TCP 4.4.2.1-4.4.2.2 | Declared server capacity; full server answers 06 before service checks; bad protocol discarded | `Config.limits`, `Transition.busyDecoded`, `Transition.busyRejected`, `Transition.wrongProtocol` |
 | TCP 4.4.2.3-4.4.2.4 | Backend implements actual application service/data effects | `Invocation`, `Waiting`, `Executes`, `Transition.success`, `Transition.application` |
@@ -777,6 +778,12 @@ def Matches (p : Pending) (conn : Nat) (tid : Fin 65536) : Prop :=
 def retire (s : State) (p : Pending) : State :=
   { s with pending := s.pending.filter (fun x => x.key != p.key),     tcp := s.tcp.filter (fun x => !x.forRequest p.key) }
 
+/-- Objects a stream operation holds after a page. A page that begins at
+object zero is the server starting again from the beginning, so it starts
+a new accumulation [APP 6.21; `Modbus.Client.deviceIdReceived`]. -/
+def StreamSession.after (st : StreamSession) (dr : DevIdResponse) : List (Nat × Bytes) :=
+  (if dr.objects.head?.map Prod.fst = some 0 then [] else st.objects) ++ dr.objects
+
 /-- Advance/finish an identification operation only from a positive normal
 page. All exception bytes reach the application unchanged [APP 6.21;
 TCP 4.4.1.3]. No automatic retry of exception 06 occurs. -/
@@ -789,7 +796,7 @@ def acceptResponse (s : State) (p : Pending) (unit : Byte) (r : Response) : Stat
       match s.streams.find? (fun x => x.key == key) with
       | none => base
       | some st =>
-          let objects := st.objects ++ dr.objects
+          let objects := st.after dr
           if dr.moreFollows then
             { base with
               streams := base.streams.map (fun x => if x.key = key then
@@ -904,6 +911,36 @@ codes are not restricted to the server's implemented exception set
 def GoodResponse (q : Request) : Response → Prop
   | .normal r => ResponseMatches q r
   | .exception fc _ => fc = q.functionCode + 128
+
+/-- A page continues its stream operation [APP 6.21;
+`Modbus.Client.receive`]: no object is returned twice, a continuation
+names an object not yet returned, and a complete stream holds the three
+mandatory basic objects. Object identifiers are one byte. -/
+def PageOk (st : StreamSession) (dr : DevIdResponse) : Prop :=
+  let ids := (st.after dr).map Prod.fst
+  ids.Nodup ∧ (∀ i ∈ ids, i < 256) ∧
+  if dr.moreFollows then dr.nextObjectId ∉ ids else ∀ i ∈ [0, 1, 2], i ∈ ids
+
+/-- A matched page is read in the context of its stream operation, not
+only of its own transaction [APP 6.21]. -/
+def StreamOk (s : State) (p : Pending) : Response → Prop
+  | .normal (.readDeviceIdentification dr) =>
+      ∀ key, p.stream = some key →
+        ∀ st, s.streams.find? (fun x => x.key == key) = some st → PageOk st dr
+  | _ => True
+
+/-- A server returns the Unit Identifier of the request [TCP 3.1.3]. From
+a directly connected server it is not significant and is discarded; from
+a gateway it names the serial device that answered, which is the one the
+request addressed [TCP 4.4.1.3; `Modbus.clientReceive`]. -/
+def UnitEchoed : UnitTarget → Byte → Prop
+  | .direct, _ => True
+  | .gateway slave, unit => unit.val = slave
+
+/-- A matched response that is confirmed positively [TCP 4.4.1.3;
+APP 6.21]. Any other matched response is a negative confirmation. -/
+def Confirms (s : State) (p : Pending) (unit : Byte) (r : Response) : Prop :=
+  GoodResponse p.req r ∧ UnitEchoed p.target unit ∧ StreamOk s p r
 
 /-- An application-defined operation can have application-defined failure
 effects. Public Modbus operations remain confined [APP 5, 6.19-6.20, Annex B]. -/
@@ -1180,15 +1217,16 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       Transition c s (.response conn a) .none (failPending s p .badProtocolId)
   /-- Valid normal AND exception replies are positive confirmations;
   exception code bytes are handed up unchanged. A direct unit is ignored;
-  a gateway unit identifies the downstream source. The guide specifies no
-  additional rejection solely for a different gateway unit [TCP 4.4.1.3]. -/
+  a gateway unit is the serial device addressed, returned by the server
+  [TCP 3.1.3, 4.4.1.3]. A stream page also continues its stream
+  [APP 6.21]. -/
   | response (s conn tid unit p r) (live : Open s conn .client)
       (member : p ∈ s.pending) (matched : Matches p conn tid)
-      (good : GoodResponse p.req r) :
+      (good : Confirms s p unit r) :
       Transition c s (.response conn ⟨tid, 0, unit, .ok r⟩) .none (acceptResponse s p unit r)
   | badResponse (s conn tid unit p r) (live : Open s conn .client)
       (member : p ∈ s.pending) (matched : Matches p conn tid)
-      (bad : ¬GoodResponse p.req r) :
+      (bad : ¬Confirms s p unit r) :
       Transition c s (.response conn ⟨tid, 0, unit, .ok r⟩) .none (failPending s p .incorrectFormat)
   | codecResponseError (s conn tid unit p error) (live : Open s conn .client)
       (member : p ∈ s.pending) (matched : Matches p conn tid) :
@@ -1364,7 +1402,7 @@ example (c : Config) (port : c.transport.servicePort = 502) :
           submit, requestOutput, exampleOpened, initial])
         (by simp [exampleAwaiting])
         (by simp [Matches, examplePending])
-        (by simp [GoodResponse, ResponseMatches, examplePending])
+        (by simp [Confirms, GoodResponse, ResponseMatches, UnitEchoed, StreamOk, examplePending])
     | 5 =>
       dsimp only [exampleStates, exampleInputs, exampleObservations]
       exact Transition.drainConfirmation _
@@ -1897,7 +1935,7 @@ theorem response_enabled (c : Config) (s : State) (conn : Nat)
       · subst hpid
         cases x with
         | ok r =>
-          by_cases good : GoodResponse p.req r
+          by_cases good : Confirms s p unit r
           · exact ⟨_, _, .response s conn tid unit p r live hp hmat good⟩
           · exact ⟨_, _, .badResponse s conn tid unit p r live hp hmat good⟩
         | error err => exact ⟨_, _, .codecResponseError s conn tid unit p err live hp hmat⟩
