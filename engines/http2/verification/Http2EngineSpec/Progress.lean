@@ -295,7 +295,7 @@ theorem other_accepted (o : Options) (s : State) (i : Input)
 
 /-- A drained live connection that is within its budgets accepts a PING: one
     descriptor, no new stream record, no field fragment. -/
-theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
+theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
     (drained : outputWork s = 0) (room : 1 ≤ s.outputLimit)
     (byteRoom : 8 ≤ s.outputByteLimit)
     (within : fits s s = true) (eight : bytes.length = 8)
@@ -382,7 +382,7 @@ theorem one_descriptor_never_finishes :
         [.frame (.goaway 0 .noError []), .closeTransport] := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-#print axioms drained_ping_accepted
+#print axioms drained_ping_with_byte_room
 #print axioms one_descriptor_never_finishes
 #print axioms drain_then_tick
 #print axioms reachable_drain_then_tick

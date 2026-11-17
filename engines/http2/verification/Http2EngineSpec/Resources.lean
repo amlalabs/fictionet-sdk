@@ -219,6 +219,75 @@ theorem reachable_receive_bound {σ : Type} (e : Engine σ) (h : Obligations e)
     have limit := (advance_limits options (e.view s) input).1.trans ih.2
     exact ⟨by rw [← limit]; exact bound, limit⟩
 
+/-- Successful setup reserves mandatory SETTINGS bytes and a descriptor.
+    These are configuration facts, preserved independently of queued work. -/
+theorem reachable_output_room {σ : Type} (e : Engine σ) (h : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) :
+    (e.view s).outputByteLimit = cfg.queuedOutputByteLimit ∧
+    36 ≤ (e.view s).outputByteLimit ∧ 1 ≤ (e.view s).outputLimit := by
+  induction reachable with
+  | start s started =>
+    have view := h.start cfg
+    rw [started] at view
+    have startedView := view.symm
+    unfold Config.start initial at startedView
+    split at startedView
+    · rename_i valid
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at valid
+      injection startedView with same
+      rw [← same]
+      exact ⟨rfl, valid.1.2, by change 1 ≤ cfg.queuedOutputLimit; omega⟩
+    · cases startedView
+  | step s i reach ih =>
+    obtain ⟨o, -, advanced⟩ := h.step cfg s i reach
+    rw [← advanced]
+    have bytes := (advance_limits o (e.view s) i).2
+    have slots := Capacity.advance_limit o (e.view s) i
+    rw [bytes, slots]
+    exact ih
+
+theorem drained_queued_zero (s : State) (drained : outputWork s = 0) : queuedBytes s = 0 := by
+  have empty : s.wire = [] ∧ s.events = [] ∧ s.processFields = [] := by
+    simp only [outputWork, Nat.add_eq_zero_iff, List.length_eq_zero_iff] at drained
+    exact ⟨drained.1.1, drained.1.2, drained.2⟩
+  simp [queuedBytes, empty.1, empty.2.1, empty.2.2]
+
+/-- The old arbitrary-state PING statement omitted payload capacity. Its
+    premises permit this zero-byte queue, where a PING cannot be retained. -/
+theorem former_drained_ping_needs_byte_room :
+    let s : State := { engine := { role := .client }, outputLimit := 1, outputByteLimit := 0 }
+    let bytes : Bytes := [0, 0, 0, 0, 0, 0, 0, 0]
+    outputWork s = 0 ∧ 1 ≤ s.outputLimit ∧ fits s s = true ∧ bytes.length = 8 ∧
+    s.engine.failure = none ∧ s.engine.transportClosed = false ∧
+    admitted {} s (.ping bytes) = false ∧ advance {} s (.ping bytes) = s := by
+  exact ⟨rfl, by decide, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Valid configuration supplies the byte capacity missing in the old
+    arbitrary-state statement. Every conforming reachable live engine accepts
+    the PING after its output drains, for every receiver choice. -/
+theorem reachable_drained_ping_accepted {σ : Type} (e : Engine σ) (h : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) (bytes : Bytes)
+    (eight : bytes.length = 8) (drained : outputWork (e.view s) = 0)
+    (live : (e.view s).engine.failure = none)
+    (open_ : (e.view s).engine.transportClosed = false) :
+    (e.step s (.ping bytes)).1 = true ∧
+    (e.view (e.step s (.ping bytes)).2).wire = [.frame (.ping false bytes)] := by
+  have room := reachable_output_room e h cfg s reachable
+  obtain ⟨memory, -, -, -⟩ := Memory.reachable_bounded e h cfg s reachable
+  have receive := reachable_receive_bound e h cfg s reachable
+  have within : fits (e.view s) (e.view s) = true := by
+    simp only [fits, descriptorsFit, resourceFits, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨⟨⟨⟨by omega, memory.streams⟩, memory.fragments⟩, memory.octets⟩,
+      by rw [drained_queued_zero _ drained]; exact Nat.zero_le _, ?_⟩
+    rw [receive.2]
+    exact receive.1
+  obtain ⟨o, admittedAs, advanced⟩ := h.step cfg s (.ping bytes) reachable
+  have ping := drained_ping_with_byte_room o (e.view s) bytes drained room.2.2
+    (by omega) within eight live open_
+  refine ⟨admittedAs.symm.trans ping.1, ?_⟩
+  rw [← advanced]
+  exact ping.2
+
 /-- The byte reservation is checked for the complete result of a local
     command, including field, application and compressed-block queues. -/
 theorem accepted_payload_bound (o : Options) (s : State) (i : Input)
@@ -242,6 +311,339 @@ theorem overflowed_payload (s : State) : queuedBytes (overflowed s) ≤ queuedBy
   simp [overflowed, queuedBytes, Fail, noticeBytes, eventBytes, transmissionBytes,
     Http2.Frame.payload, Http2.beBytes, List.map_append, List.sum_append,
     List.map_map, Function.comp_def] at ⊢
+  omega
+
+@[simp] theorem replaced_notice_bytes (selected : Option ErrorCode) (n : Notice) :
+    noticeBytes (replaceNoticeError selected n) = noticeBytes n := by
+  cases n with
+  | mk e fs bs => cases e <;> rfl
+
+theorem kernel_notice (c : Connection) (i : Input) (r : Output × Connection)
+    (h : kernel c i = some r) (s : State) (e : Event) (member : e ∈ r.1.events) :
+    notice s i e = ⟨e, none, []⟩ := by
+  rcases kernel_cases c i r h with q | ⟨-, code, rfl⟩ | ⟨-, -, rfl⟩
+  · rw [q.2.1] at member
+    cases member
+  · simp only [Fail, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
+      List.mem_map] at member
+    rcases member with rfl | ⟨id, -, rfl⟩ <;> rfl
+  · simp only [TransportLost, List.mem_append, List.mem_cons, List.not_mem_nil,
+      or_false, List.mem_map] at member
+    rcases member with rfl | ⟨id, -, rfl⟩ <;> rfl
+
+theorem uncertain_le_stored (c : Connection) :
+    ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+      fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended).length ≤
+      stored c := by
+  unfold stored
+  rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
+  apply List.countP_mono_left
+  intro id _ uncertain
+  simp only [bne_iff_ne, ne_eq]
+  intro erased
+  have inactive : Active (Lookup c id).state = false := by
+    simp only [Lookup, erased]
+    split_ifs <;> rfl
+  simp [inactive] at uncertain
+
+def failureCredit (c : Connection) : Nat := if c.failure.isSome then 0 else MaxFrame
+
+def lossCredit (c : Connection) (streamLimit : Nat) : Nat :=
+  if c.transportClosed then 0 else 8 * streamLimit
+
+theorem kernel_event_bytes (c : Connection) (i : Input) (r : Output × Connection)
+    (h : kernel c i = some r) (streamLimit : Nat) (streams : stored c ≤ streamLimit) :
+    (r.1.events.map eventBytes).sum + lossCredit r.2 streamLimit ≤
+      lossCredit c streamLimit := by
+  rcases kernel_cases c i r h with q | ⟨-, code, rfl⟩ | ⟨-, open_, rfl⟩
+  · simp only [q.2.1, List.map_nil, List.sum_nil, lossCredit, q.2.2.2.2.2.2.1]
+    omega
+  · simp [Fail, eventBytes, lossCredit, List.map_map, Function.comp_def]
+  · have size := uncertain_le_stored c
+    simp only [TransportLost, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, eventBytes, lossCredit, ↓reduceIte, List.map_map]
+    simp only [Function.comp_def, eventBytes, List.map_const', List.sum_replicate,
+      smul_zero, Nat.add_zero, open_, Bool.false_eq_true, ↓reduceIte]
+    omega
+
+theorem kernel_wire_bytes (c : Connection) (i : Input) (r : Output × Connection)
+    (h : kernel c i = some r) (selected : Option ErrorCode) (debug : Bytes)
+    (short : debug.length ≤ MaxFrame - 8) :
+    (((r.1.wire.map (transmission i)).map (replaceError selected debug)).map transmissionBytes).sum +
+      failureCredit r.2 ≤ failureCredit c := by
+  rcases kernel_cases c i r h with q | ⟨live, code, rfl⟩ | ⟨live, -, rfl⟩
+  · simp only [q.1, List.map_nil, List.sum_nil, failureCredit, q.2.2.2.2.2.2.2]
+    omega
+  · simp [Fail, transmission, replaceError, transmissionBytes, Http2.Frame.payload,
+      Http2.beBytes, failureCredit, live]
+    have capacity : 8 ≤ MaxFrame := by decide
+    omega
+  · simp [TransportLost, failureCredit]
+
+theorem kernel_no_fields (c : Connection) (i : Input) (r : Output × Connection)
+    (h : kernel c i = some r) : r.1.processFields = false := by
+  rcases kernel_cases c i r h with q | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
+  · exact q.2.2.1
+  · rfl
+  · rfl
+
+theorem queue_cost_bound (s t : State) (i : Input) (c : Connection)
+    (new : List Transmission) (notes : List Notice) (F F' L L' : Nat)
+    (wire : t.wire = enqueue s i c new) (events : t.events = s.events ++ notes)
+    (fields : t.processFields = s.processFields)
+    (newWire : (new.map transmissionBytes).sum + F' ≤ F)
+    (newNotes : (notes.map noticeBytes).sum + L' ≤ L) :
+    queuedBytes t + F' + L' ≤ queuedBytes s + F + L := by
+  have assembled := enqueue_bytes s i c new
+  simp only [queuedBytes, wire, events, fields, List.map_append, List.sum_append]
+  omega
+
+theorem filtered_wire_credit (c : Connection) (i : Input) (r : Output × Connection)
+    (h : kernel c i = some r) (selected : Option ErrorCode) (debug : Bytes)
+    (short : debug.length ≤ MaxFrame - 8) (filtering : Bool) (p : Transmission → Bool) :
+    ((if filtering then
+        ((r.1.wire.map (transmission i)).map (replaceError selected debug)).filter p
+      else (r.1.wire.map (transmission i)).map (replaceError selected debug)).map transmissionBytes).sum +
+      failureCredit r.2 ≤ failureCredit c := by
+  have bound := kernel_wire_bytes c i r h selected debug short
+  split
+  · exact (Nat.add_le_add_right (weight_filter_le _ _ _) _).trans bound
+  · exact bound
+
+theorem kernel_notes_bytes (c : Connection) (i : Input) (r : Output × Connection)
+    (h : kernel c i = some r) (s : State) (selected : Option ErrorCode) :
+    (((r.1.events.map (notice s i)).map (replaceNoticeError selected)).map noticeBytes).sum =
+      (r.1.events.map eventBytes).sum := by
+  congr 1
+  simp only [List.map_map, Function.comp_def, replaced_notice_bytes]
+  apply List.map_congr_left
+  intro e member
+  rw [kernel_notice c i r h s e member]
+  simp [noticeBytes]
+
+@[simp] theorem enqueue_empty (s : State) (i : Input) (c : Connection)
+    (new : List Transmission) (empty : s.wire = []) : enqueue s i c new = new := by
+  simp [enqueue, empty]
+
+set_option linter.unusedSimpArgs false in
+/-- A clock, terminal fact or reader failure can add only its one-time
+    closing payload. The existing queues are kept or shortened. -/
+theorem internal_payload (o : Options) (s : State) (i : Input) (r : Output × Connection)
+    (h : kernel s.engine i = some r) (streams : stored s.engine ≤ s.streamLimit) :
+    queuedBytes (attempted o s i) + failureCredit (attempted o s i).engine +
+      lossCredit (attempted o s i).engine s.streamLimit ≤
+    queuedBytes s + failureCredit s.engine + lossCredit s.engine s.streamLimit := by
+  have assembled := Memory.assembled o s i r h
+  have convert (bound : queuedBytes (attempted o s i) + failureCredit r.2 +
+      lossCredit r.2 s.streamLimit ≤
+      queuedBytes s + failureCredit s.engine + lossCredit s.engine s.streamLimit) :
+      queuedBytes (attempted o s i) + failureCredit (attempted o s i).engine +
+        lossCredit (attempted o s i).engine s.streamLimit ≤
+      queuedBytes s + failureCredit s.engine + lossCredit s.engine s.streamLimit := by
+    simpa only [failureCredit, lossCredit, assembled.2.2.2.1,
+      assembled.2.2.2.2.1] using bound
+  apply convert
+  have short : (o.debugData.take (min MaxFrame s.engine.peerSettings.maxFrameSize - 8)).length ≤
+      MaxFrame - 8 := by
+    simp only [List.length_take]
+    omega
+  have wires (selected : Option ErrorCode) (filtering : Bool) (p : Transmission → Bool) :=
+    filtered_wire_credit s.engine i r h selected
+      (o.debugData.take (min MaxFrame s.engine.peerSettings.maxFrameSize - 8)) short filtering p
+  have notes (state : State) (selected : Option ErrorCode) :
+      (((r.1.events.map (notice state i)).map (replaceNoticeError selected)).map noticeBytes).sum +
+        lossCredit r.2 s.streamLimit ≤ lossCredit s.engine s.streamLimit := by
+    rw [kernel_notes_bytes s.engine i r h state selected]
+    exact kernel_event_bytes s.engine i r h s.streamLimit streams
+  have noFields := kernel_no_fields s.engine i r h
+  obtain ⟨out, c'⟩ := r
+  dsimp only at noFields
+  cases i <;> simp only [kernel, Option.some.injEq, reduceCtorEq] at h
+  case rttEstimate =>
+    cases h
+    simp only [attempted, baseAdvance, Bool.and_false, Bool.false_or, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, List.nil_append, List.append_nil, enqueue_empty,
+      List.map_nil]
+    apply queue_cost_bound s
+    · rfl
+    · rfl
+    · simp [noFields]
+    · exact wires none false (fun _ => false)
+    · exact notes s none
+  all_goals
+    simp only [attempted, baseAdvance, h, Bool.and_false, Bool.false_or, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, List.nil_append, List.append_nil, enqueue_empty,
+      List.map_nil, noFields]
+    apply queue_cost_bound s
+    · rfl
+    · rfl
+    · simp [noFields]
+    · first
+      | exact wires _ false (fun _ => false)
+      | exact wires _ _ _
+    · exact notes _ _
+
+/-- Reserved bytes cover the optional connection-error debug payload and
+    the transport-loss notice's snapshot of affected streams. Each report
+    consumes its reservation once. -/
+def PayloadBounded (s : State) : Prop :=
+  queuedBytes s + failureCredit s.engine + lossCredit s.engine s.streamLimit ≤
+    s.outputByteLimit + MaxFrame + 8 * s.streamLimit
+
+theorem payload_credit_le (s : State) : failureCredit s.engine + lossCredit s.engine s.streamLimit ≤
+    MaxFrame + 8 * s.streamLimit := by
+  unfold failureCredit lossCredit
+  split <;> split <;> omega
+
+theorem payload_of_fits (s t : State) (fit : fits s t = true)
+    (bytes : t.outputByteLimit = s.outputByteLimit) (streams : t.streamLimit = s.streamLimit) :
+    PayloadBounded t := by
+  have resource := fits_resources s t fit
+  simp only [resourceFits, Bool.and_eq_true, decide_eq_true_eq] at resource
+  have credit := payload_credit_le t
+  unfold PayloadBounded
+  rw [streams] at credit
+  rw [bytes, streams]
+  omega
+
+theorem payload_sweep (s : State) (bound : PayloadBounded s) : PayloadBounded (sweep s) := bound
+
+theorem payload_overflowed (s : State) (bound : PayloadBounded s)
+    (live : s.engine.failure = none) (open_ : s.engine.transportClosed = false) :
+    PayloadBounded (overflowed s) := by
+  have queued := overflowed_payload s
+  have minimum : 8 ≤ MaxFrame := by decide
+  unfold PayloadBounded at bound ⊢
+  simp only [failureCredit, lossCredit, live, open_, Option.isSome_none,
+    Bool.false_eq_true, ↓reduceIte] at bound
+  change queuedBytes (overflowed s) ≤ s.outputByteLimit + MaxFrame + 8 * s.streamLimit
+  omega
+
+theorem payload_internal (o : Options) (s : State) (i : Input) (r : Output × Connection)
+    (h : kernel s.engine i = some r) (streams : stored s.engine ≤ s.streamLimit)
+    (bound : PayloadBounded s) : PayloadBounded (attempted o s i) := by
+  have kept := internal_payload o s i r h streams
+  unfold PayloadBounded at bound ⊢
+  rw [(attempted_limits o s i).2, Memory.attempted_streamLimit o s i]
+  omega
+
+theorem payload_drained (s t : State) (bound : PayloadBounded s)
+    (queued : queuedBytes t ≤ queuedBytes s) (engine : t.engine = s.engine)
+    (bytes : t.outputByteLimit = s.outputByteLimit) (streams : t.streamLimit = s.streamLimit) :
+    PayloadBounded t := by
+  unfold PayloadBounded at bound ⊢
+  rw [engine, bytes, streams]
+  omega
+
+/-- The payload bound holds under arbitrary peer frames, application calls,
+    receiver choices, drains and terminal events. -/
+theorem step_payload_bound (o : Options) (s : State) (i : Input)
+    (streams : stored s.engine ≤ s.streamLimit) (bound : PayloadBounded s) :
+    PayloadBounded (advance o s i) := by
+  by_cases accepted : admitted o s i = true
+  swap
+  · simp only [advance, accepted, Bool.false_eq_true, ↓reduceIte]
+    exact bound
+  by_cases localCall : i.localSubmission = true
+  · simp only [advance, accepted, ↓reduceIte]
+    apply payload_sweep
+    have fit : fits s (proposed o s i) = true := by
+      simpa only [admitted, localCall, Bool.not_true, Bool.false_or] using accepted
+    exact payload_of_fits s _ fit (proposed_limits o s i).2
+      (Memory.proposed_streamLimit o s i)
+  by_cases peer : i.peerDriven = true
+  · simp only [advance, accepted, ↓reduceIte]
+    apply payload_sweep
+    simp only [proposed, peer, Bool.true_and]
+    by_cases fit : fits s (attempted o s i) = true
+    · simp only [fit, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      exact payload_of_fits s _ fit (attempted_limits o s i).2
+        (Memory.attempted_streamLimit o s i)
+    · simp only [fit, Bool.not_false, ↓reduceIte]
+      split
+      · rename_i live
+        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at live
+        exact payload_overflowed s bound live.1 live.2
+      · exact bound
+  cases i <;> simp only [Input.localSubmission, Input.peerDriven, not_true_eq_false,
+    reduceCtorEq] at localCall peer
+  case drainWire =>
+    rw [(drainWire_step o s).2]
+    apply payload_sweep
+    apply payload_drained s _ bound
+    · have smaller := weight_drop_le transmissionBytes s.wire 1
+      simpa only [queuedBytes, settled] using Nat.add_le_add_right
+        (Nat.add_le_add_right smaller (s.events.map noticeBytes).sum)
+        ((s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum)
+    · rfl
+    · rfl
+    · rfl
+  case drainEvent =>
+    rw [(drainEvent_step o s).2]
+    apply payload_sweep
+    apply payload_drained s _ bound
+    · have smaller := weight_drop_le noticeBytes s.events 1
+      simpa only [queuedBytes, settled] using Nat.add_le_add_right
+        (Nat.add_le_add_left smaller (s.wire.map transmissionBytes).sum)
+        ((s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum)
+    · rfl
+    · rfl
+    · rfl
+  case drainFields =>
+    rw [(drainFields_step o s).2]
+    apply payload_sweep
+    apply payload_drained s _ bound
+    · have smaller := weight_drop_le (fun fs : List Frame => (fs.map fun f => f.payload.length).sum)
+        s.processFields 1
+      exact Nat.add_le_add_left smaller
+        ((s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum)
+    · rfl
+    · rfl
+    · rfl
+  all_goals
+    simp only [advance, accepted, ↓reduceIte]
+    apply payload_sweep
+    simp only [proposed, Input.peerDriven, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    exact payload_internal o s _ _ rfl streams bound
+
+set_option linter.unusedSimpArgs false in
+theorem start_payload_bound (cfg : Config) (s : State) (started : cfg.start = some s) :
+    PayloadBounded s := by
+  unfold Config.start initial at started
+  split at started
+  · rename_i valid
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at valid
+    injection started with same
+    subst same
+    cases role : cfg.role <;> cases streams : cfg.ours.maxConcurrentStreams <;>
+      cases headers : cfg.ours.maxHeaderListSize <;>
+      simp [PayloadBounded, queuedBytes, transmissionBytes, eventBytes, noticeBytes, Initial,
+        failureCredit, lossCredit, Http2.Frame.payload, Http2.beBytes, Entries,
+        protocolSetting, role, streams, headers, Function.comp_def] <;> omega
+  · cases started
+
+/-- Actual queued payload, in addition to the existing descriptor bound,
+    is bounded at every conforming reachable engine state. The extra space
+    is reserved for the connection-error and transport-loss reports. -/
+theorem reachable_payload_bound {σ : Type} (e : Engine σ) (h : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) :
+    queuedBytes (e.view s) ≤
+      cfg.queuedOutputByteLimit + MaxFrame + 8 * cfg.storedStreamLimit := by
+  have bound : PayloadBounded (e.view s) := by
+    induction reachable with
+    | start s started =>
+      have view := h.start cfg
+      rw [started] at view
+      exact start_payload_bound cfg (e.view s) view.symm
+    | step s input reach ih =>
+      obtain ⟨o, -, advanced⟩ := h.step cfg s input reach
+      obtain ⟨memory, -, -, -⟩ := Memory.reachable_bounded e h cfg s reach
+      rw [← advanced]
+      exact step_payload_bound o (e.view s) input memory.streams ih
+  have bytes := (reachable_output_room e h cfg s reachable).1
+  have streams := (Memory.reachable_bounded e h cfg s reachable).2.2.1
+  unfold PayloadBounded at bound
+  rw [bytes, streams] at bound
   omega
 
 /-- A local connection WINDOW_UPDATE cannot grant storage that remains
@@ -282,5 +684,11 @@ theorem descriptor_budget_misses_payload :
 #print axioms accepted_payload_bound
 #print axioms overflowed_payload
 #print axioms descriptor_budget_misses_payload
+#print axioms reachable_output_room
+#print axioms former_drained_ping_needs_byte_room
+#print axioms reachable_drained_ping_accepted
+#print axioms internal_payload
+#print axioms step_payload_bound
+#print axioms reachable_payload_bound
 
 end Http2Spec.Interface.Resources
