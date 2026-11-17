@@ -149,6 +149,32 @@ theorem trace_preserves {probes : Nat} {s t : DropWhenFull}
       omega
     · simpa only [List.flatMap_cons, List.filterMap_append] using visible.append tailVisible
 
+theorem Trace.execution {probes : Nat} {s t : DropWhenFull}
+    {outputs : List (Option AdapterOutput)} (trace : Trace probes s outputs t) :
+    Execution probes s t := by
+  induction trace with
+  | nil s => exact .nil s
+  | cons a c o next _ ih => exact .cons a c (congrArg Prod.snd next) ih
+
+/-- Starting at the real constructor closes output preservation together
+with the existing core and adapter memory bounds, for every event trace. -/
+theorem initialized_trace_preserves {probes : Nat} {config : Config} {c : Choices}
+    {t : DropWhenFull} {outputs : List (Option AdapterOutput)} (valid : config.Valid)
+    (trace : Trace probes (start config c) outputs t) :
+    ∃ actions observations,
+      Run (start config c).inner.engine actions observations t.inner.engine ∧
+      actions.length ≤ 2 * outputs.length ∧
+      (outputs.flatMap forwarded).Sublist (observations.filterMap id) ∧
+      CountersBounded probes t.inner ∧
+      workReserve t.inner.engine ≤ t.inner.engine.config.workCapacity ∧
+      t.inner.engine.out.length ≤ t.inner.engine.config.outputCapacity := by
+  obtain ⟨actions, observations, run, bound, visible⟩ :=
+    trace_preserves (s := start config c) trace
+  obtain ⟨counters, work, output⟩ :=
+    initialized_execution_memory (probes := probes) (config := config) (c := c) valid
+      (Trace.execution trace)
+  exact ⟨actions, observations, run, bound, visible, counters, work, output⟩
+
 #print axioms giveUp_preserves
 #print axioms stacked_preserves
 #print axioms refusedSend_iff
@@ -156,5 +182,6 @@ theorem trace_preserves {probes : Nat} {s t : DropWhenFull}
 #print axioms row_refusal_core
 #print axioms stacked_refusal
 #print axioms trace_preserves
+#print axioms initialized_trace_preserves
 
 end LinkAdapters
