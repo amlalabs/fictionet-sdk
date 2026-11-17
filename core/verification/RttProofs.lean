@@ -76,7 +76,8 @@ theorem eligible_spec (observation : rtt.TcpSample) :
     cases hr : observation.retransmitted <;> cases ht : observation.timestamp_disambiguated <;>
       simp [sample, RttSpec.Tcp.Sample.Eligible, chronology, hr, ht]
 
-attribute [local step] minimum_spec maximum_spec subtract_spec first_spec eligible_spec
+attribute [step] minimum_spec maximum_spec
+attribute [local step] subtract_spec first_spec eligible_spec
 
 theorem next_spec (before : rtt.Estimate) (value : U64)
     (bounded : (estimate before).Bounded) :
