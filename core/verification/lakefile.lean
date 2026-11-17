@@ -110,3 +110,5 @@ package coreProofs where
 @[default_target] lean_lib PipeFailure
 
 @[default_target] lean_lib PipeClosing
+
+@[default_target] lean_lib PipeMemory
