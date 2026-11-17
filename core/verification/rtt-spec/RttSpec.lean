@@ -5,5 +5,6 @@ public import RttSpec.Precision
 public import RttSpec.Finite
 public import RttSpec.Contract
 public import RttSpec.Satisfiable
+public import RttSpec.Runs
 
 @[expose] public section
