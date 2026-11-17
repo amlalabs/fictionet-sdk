@@ -231,6 +231,8 @@ theorem credit_step {cfg : Config} {s s' : Machine} {m : Message}
       rw [queue, credit] at spent
       rw [clock]
       exact Nat.le_of_eq spent
+  | tickFull =>
+      exact Nat.le_of_eq (by simp [originated, errors6, Machine.expire])
   | portUnreachable4 =>
       rename_i handled
       exact still (drained _ ⟨by simp [Machine.forgetDelivery], by simp [Machine.forgetDelivery]⟩

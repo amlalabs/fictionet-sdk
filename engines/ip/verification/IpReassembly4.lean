@@ -501,6 +501,11 @@ theorem transition_held {cfg : Config} {s s' : Machine} {m : Message}
       rw [slots] at mem
       simp only [Machine.tick, List.mem_filter] at mem
       exact mem.1
+  | tickFull =>
+      rename_i later _
+      refine unchanged (fun e mem _ => ?_) later
+      simp only [Machine.expire, List.mem_filter] at mem
+      exact mem.1
   | portUnreachable4 =>
       rename_i handled
       obtain ⟨slots, clock⟩ := icmpDrain_slots handled

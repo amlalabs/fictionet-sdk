@@ -6,6 +6,11 @@ import IpEngineSpec
 1. Memory bound (`run_storage_bound`, `storage_pieces`, `run_state_bound`,
    `Interface.capacity_of_steps`): every list the engine keeps stays within
    `Config.stateBudget` for every sequence of inputs.
+4. No deadlock (`tick_admitted`, `arp_admitted`, `takeReceived_admitted`,
+   `takeTransmitted_admitted`, `Interface.Obligations.no_deadlock`): in every
+   state within the budget the clock can move to any later time, a queued
+   output can be handed over, and an ARP input is taken. For an
+   implementation this holds in every reachable state.
 -/
 
 namespace IpSpec
@@ -151,7 +156,87 @@ theorem capacity_of_steps {State : Type} (e : Engine State)
 
 end Interface
 
+/-! ## 4. No deadlock -/
+
+/-- Time is never refused. In any state within the budget, a tick to any
+later time is admitted: the ordinary tick when one of its results fits, and
+otherwise the tick that moves the clock and releases what is due with no
+output. Nothing is assumed about what the engine holds. -/
+theorem tick_admitted (cfg : Config) (s : Machine) (now : Nat) (later : s.now ≤ now)
+    (bounded : s.storage ≤ cfg.stateBudget) : ∃ after, Admitted cfg s (.tick now) after := by
+  classical
+  by_cases fits : ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧
+      after.storage ≤ cfg.stateBudget
+  · obtain ⟨after, drain, room⟩ := fits
+    exact ⟨after, .accept (.tick s after now later drain) room⟩
+  · exact ⟨_, .accept (.tickFull s now later fits)
+      (Nat.le_trans (expire_storage cfg s now) bounded)⟩
+
+/-- Every ARP input is taken, whatever it holds and however full the engine. -/
+theorem arp_admitted (cfg : Config) (s : Machine) (p : Arp) :
+    ∃ after, Admitted cfg s (.arp p) after := by
+  classical
+  apply admitted_lower (message := .arp p) trivial
+  by_cases valid : ValidArp p
+  · exact ⟨_, .arp s p valid⟩
+  · exact ⟨_, .arpBad s p valid⟩
+
+/-- A queued output can always be handed to the layer above. -/
+theorem takeReceived_admitted (cfg : Config) (s : Machine) (o : Output) (rest : List Output)
+    (head : s.received = o :: rest) (bounded : s.storage ≤ cfg.stateBudget) :
+    Admitted cfg s .takeReceived { s with received := rest } :=
+  .accept (.receive s o rest head)
+    (Nat.le_trans (Interface.storage_receive s o rest head) bounded)
+
+/-- A queued frame can always be handed to the link. -/
+theorem takeTransmitted_admitted (cfg : Config) (s : Machine) (f : Frame) (rest : List Frame)
+    (head : s.transmitted = f :: rest) (bounded : s.storage ≤ cfg.stateBudget) :
+    Admitted cfg s .takeTransmitted { s with transmitted := rest } :=
+  .accept (.transmitted s f rest head)
+    (Nat.le_trans (Interface.storage_transmit s f rest head) bounded)
+
+namespace Interface
+
+/-- Check 4. From every reachable state an implementation makes progress:
+* a tick to any later time succeeds, so held state always reaches its expiry;
+* a non-empty receive queue hands over its head;
+* a non-empty link queue hands over its head;
+* every ARP input is taken;
+* every link input the engine relation has a result for is taken, by the
+  ordinary rule or by the congestion drop. -/
+theorem Obligations.no_deadlock {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) :
+    (∀ now, (e.view s).now ≤ now → ∃ after, e.step s (.tick now) = some after) ∧
+    ((e.view s).received ≠ [] → ∃ output after, e.receive s = some (output, after)) ∧
+    ((e.view s).transmitted ≠ [] → ∃ frame after, e.transmit s = some (frame, after)) ∧
+    (∀ p, ∃ after, e.input s (.arp p) = some after) ∧
+    (∀ input, (∃ after, Transition cfg (e.view s) input.message after) →
+      ∃ after, e.input s input = some after) := by
+  refine ⟨fun now later => ?_, fun queued => ?_, fun queued => ?_, fun p => ?_,
+    fun input enabled => o.lower_progress cfg r input enabled⟩
+  · exact o.step_progress cfg s (.tick now) r
+      (tick_admitted cfg (e.view s) now later (o.capacity cfg s r))
+  · have handed := o.receive cfg r
+    cases queue : (e.view s).received with
+    | nil => exact absurd queue queued
+    | cons output rest =>
+        simp only [queue] at handed
+        obtain ⟨after, taken, _⟩ := handed
+        exact ⟨output, after, taken⟩
+  · have handed := o.transmit cfg r
+    cases queue : (e.view s).transmitted with
+    | nil => exact absurd queue queued
+    | cons frame rest =>
+        simp only [queue] at handed
+        obtain ⟨after, taken, _⟩ := handed
+        exact ⟨frame, after, taken⟩
+  · exact (o.input cfg r (.arp p)).2 (arp_admitted cfg (e.view s) p)
+
+end Interface
+
 #print axioms run_state_bound
 #print axioms Interface.capacity_of_steps
+#print axioms tick_admitted
+#print axioms Interface.Obligations.no_deadlock
 
 end IpSpec

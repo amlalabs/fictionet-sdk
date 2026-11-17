@@ -172,7 +172,9 @@ A MUST or MUST NOT is a premise or fixed result. SHOULD requirements are
 required. MAY behavior and unspecified choices have permitted alternatives.
 Time is milliseconds, moved only by tick. Packet admission consumes and drops
 input when no ordinary result fits the storage budget. Upper requests can
-return busy without consuming the request. An admitted ordinary input drains
+return busy without consuming the request. A tick is never refused: when its
+ordinary result does not fit, the clock moves and what is due is released
+with no output (`Transition.tickFull`). An admitted ordinary input drains
 all resulting internal ICMP work before it completes.
 ICMPv6 error suppression and the configurable rate limit take precedence over
 all requirements to originate errors (RFC 4443 section 2.4). IPv4 error
@@ -2017,6 +2019,42 @@ def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
            errorSendCredit := min (cfg.errorBurst * 1000)
              (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
 
+/-- The clock moves to `now` and nothing is produced. Everything `Machine.tick`
+releases is released: reassemblies whose deadline has come, Identifications
+and sent packets whose lifetime is over; the error buckets are refilled. No
+Path MTU aging notice and no Time Exceeded report is queued. -/
+def Machine.expire (cfg : Config) (s : Machine) (now : Nat) : Machine :=
+  { s with now := now,
+           recent := s.recent.filter (fun e => decide (now < e.2)),
+           sent := s.sent.filter (fun p => decide (now < p.expires)),
+           slots := s.slots.filter (fun e => !due cfg now e),
+           errorCredit := min (cfg.errorBurst * 1000)
+             (s.errorCredit + (now - s.now) * cfg.errorRate),
+           errorSendCredit := min (cfg.errorBurst * 1000)
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
+
+theorem storageList_filter {α : Type} (size : α → Nat) (keep : α → Bool) (xs : List α) :
+    storageList size (xs.filter keep) ≤ storageList size xs := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons x rest ih =>
+      simp only [storageList, List.filter_cons, List.map_cons, List.sum_cons] at ih ⊢
+      split
+      · simp only [List.map_cons, List.sum_cons]; omega
+      · omega
+
+/-- Moving the clock without output never needs storage. -/
+theorem expire_storage (cfg : Config) (s : Machine) (now : Nat) :
+    (s.expire cfg now).storage ≤ s.storage := by
+  have slots := storageList_filter (fun e : Key × Reassembly => e.1.storage + e.2.storage)
+    (fun e => !due cfg now e) s.slots
+  have recent := storageList_filter (fun e : Key × Nat => e.1.storage)
+    (fun e => decide (now < e.2)) s.recent
+  have sent := storageList_filter (fun p : SentPacket => p.bytes.length)
+    (fun p => decide (now < p.expires)) s.sent
+  simp only [Machine.storage, Machine.expire]
+  omega
+
 /-! ## Sending -/
 
 /-- RFC 1122 3.2.1.3 (a), (b): {0, 0} and {0, Host-number} "MUST NOT be sent,
@@ -2895,6 +2933,19 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   /-- Time never runs backwards. -/
   | tick (s after now) (later : s.now ≤ now) (handled : IcmpDrain cfg (s.tick cfg now) after) :
       Transition cfg s (.tick now) after
+  /-- Time is never refused. When no result of the ordinary tick fits the
+  storage budget, the clock still moves and everything due is released, with
+  no output (`Machine.expire`). Otherwise a full engine could never reach the
+  moment at which its held state expires, and would stay full for good. What
+  is not queued is a Time Exceeded report, which is never guaranteed ("there
+  are still no guarantees that a datagram will be delivered or a control
+  message will be returned", RFC 792; "should be sent", RFC 8200 4.5; RFC 1122
+  3.2.2.3 names "a shortage of reassembly buffers or other resources"), and
+  the Path MTU aging notice, a recommendation (RFC 1191 6.3). -/
+  | tickFull (s now) (later : s.now ≤ now)
+      (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧
+        after.storage ≤ cfg.stateBudget) :
+      Transition cfg s (.tick now) (s.expire cfg now)
   | portUnreachable4 (s after p b d) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
       (context : d ∈ s.delivered ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
       (handled : IcmpDrain cfg
@@ -3614,6 +3665,15 @@ theorem fresh_tick {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s
   simp only [Machine.tick]
   exact ⟨by omega, by omega⟩
 
+theorem fresh_expire {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s)
+    (later : s.now ≤ now) : Fresh cfg (s.expire cfg now) := by
+  intro e he
+  simp only [Machine.expire, List.mem_filter, due, Bool.not_eq_true', decide_eq_false_iff_not] at he
+  obtain ⟨he, hnot⟩ := he
+  have := fresh e he
+  simp only [Machine.expire]
+  exact ⟨by omega, by omega⟩
+
 /-- The clock never runs backwards. -/
 theorem transition_now {cfg : Config} {s s' : Machine} {m : Message}
     (h : Transition cfg s m s') : s.now ≤ s'.now := by
@@ -3627,6 +3687,9 @@ theorem transition_now {cfg : Config} {s s' : Machine} {m : Message}
   | tick =>
       rename_i later handled
       simpa only [(icmpDrain_keeps handled).1, Machine.tick] using later
+  | tickFull =>
+      rename_i later _
+      exact later
   | portUnreachable4 =>
       rename_i handled
       simpa only [(icmpDrain_keeps handled).1, report_now, Machine.forgetDelivery] using Nat.le_refl s.now
@@ -3648,6 +3711,9 @@ theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m 
   | tick =>
       rename_i later handled
       exact fresh_of_keeps valid (fresh_tick fresh later) (icmpDrain_keeps handled)
+  | tickFull =>
+      rename_i later _
+      exact fresh_expire fresh later
   | portUnreachable4 =>
       rename_i p b d validity context handled
       have base : Keeps s ((s.forgetDelivery d).report d.reportable
@@ -3773,6 +3839,9 @@ theorem transition_recent {cfg : Config} {s s' : Machine} {m : Message}
       rw [hn] at live
       rw [icmpDrain_recent handled]
       simp only [Machine.tick, List.mem_filter, decide_eq_true_eq]
+      exact ⟨he, live⟩
+  | tickFull =>
+      simp only [Machine.expire, List.mem_filter, decide_eq_true_eq]
       exact ⟨he, live⟩
   | portUnreachable4 =>
       rename_i handled
