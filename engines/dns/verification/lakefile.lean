@@ -54,3 +54,9 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsOptPacket
 
 @[default_target] lean_lib DnsNegative
+
+@[default_target] lean_lib DnsQuestions
+
+@[default_target] lean_lib DnsFullEncoding
+
+@[default_target] lean_lib DnsPacketization
