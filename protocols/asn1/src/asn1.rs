@@ -288,17 +288,21 @@ impl GetHeader {
                 {
                     return Err(Error::Indefinite);
                 }
-                if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
-                    return Err(Error::TooLong);
-                }
-                self.phase = 3;
-                Ok(Some(Header {
-                    tag: self.tag,
-                    length,
-                }))
+                self.finish_header(length)
             }
             _ => Ok(None),
         }
+    }
+
+    fn finish_header(&mut self, length: Length) -> Result<Option<Header>, Error> {
+        if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
+            return Err(Error::TooLong);
+        }
+        self.phase = 3;
+        Ok(Some(Header {
+            tag: self.tag,
+            length,
+        }))
     }
 }
 impl fictionet_codec::parse::Bytewise for GetHeader {
