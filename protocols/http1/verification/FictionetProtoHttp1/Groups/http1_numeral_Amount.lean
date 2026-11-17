@@ -5,6 +5,10 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
+public import FictionetProtoHttp1.Groups.http1_chunk_line_is
+public import FictionetProtoHttp1.Groups.http1_chunk_line_after_run
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ends
+public import FictionetProtoHttp1.Groups.http1_chunk_line_is_bad
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,5 +66,115 @@ def http1.chunk_line.ChunkLine.finish
   | http1.numeral.Amount.Exceeds =>
     http1.chunk_line.ChunkLine.give self (core.result.Result.Ok
       (fictionet_codec.parse.Fed.Last http1.chunk_line.ChunkSize.TooLarge))
+
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::after_carriage]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ChunkLine.after_carriage
+  (self : http1.chunk_line.ChunkLine) (byte : Std.U8) :
+  Result http1.chunk_line.ChunkLine
+  := do
+  if byte = 10#u8
+  then
+    let b ← http1.chunk_line.ends self.spot
+    if b
+    then http1.chunk_line.ChunkLine.finish self
+    else
+      http1.chunk_line.ChunkLine.give self (core.result.Result.Err
+        http1.chunk_line.ChunkLineError.Malformed)
+  else
+    if self.cr_as_space
+    then
+      let spaced ← http1.chunk_line.advance self.spot 32#u8
+      let b ← http1.chunk_line.is_bad spaced
+      if b
+      then
+        http1.chunk_line.ChunkLine.give self (core.result.Result.Err
+          http1.chunk_line.ChunkLineError.Malformed)
+      else
+        if byte = 13#u8
+        then
+          http1.chunk_line.ChunkLine.carriage
+            { self with spot := spaced, cr := false }
+        else
+          http1.chunk_line.ChunkLine.take
+            { self with spot := spaced, cr := false } byte
+    else
+      http1.chunk_line.ChunkLine.give self (core.result.Result.Err
+        http1.chunk_line.ChunkLineError.Malformed)
+
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::on_byte]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ChunkLine.on_byte
+  (self : http1.chunk_line.ChunkLine) (byte : Std.U8) :
+  Result http1.chunk_line.ChunkLine
+  := do
+  if self.given
+  then ok self
+  else
+    if self.cr
+    then http1.chunk_line.ChunkLine.after_carriage self byte
+    else
+      if byte = 13#u8
+      then http1.chunk_line.ChunkLine.carriage self
+      else http1.chunk_line.ChunkLine.take self byte
+
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::close]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ChunkLine.close
+  (self : http1.chunk_line.ChunkLine) (bytes : Slice Std.U8)
+  («at» : Std.Usize) :
+  Result (Std.Usize × http1.chunk_line.ChunkLine)
+  := do
+  if self.given
+  then ok (0#usize, self)
+  else
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+        «at»
+    let b ← http1.chunk_line.is o 13#u8
+    if b
+    then
+      let i ← lift (core.num.Usize.wrapping_add «at» 1#usize)
+      let o1 ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes i
+      let b1 ← http1.chunk_line.is o1 10#u8
+      if b1
+      then
+        let self1 ← http1.chunk_line.ChunkLine.on_byte self 13#u8
+        if self1.given
+        then ok (1#usize, self1)
+        else
+          let self2 ← http1.chunk_line.ChunkLine.on_byte self1 10#u8
+          ok (2#usize, self2)
+      else ok (0#usize, self)
+    else ok (0#usize, self)
+
+/-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::chunk_line::ChunkLine}::run]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Visibility: public -/
+def http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.run
+  (self : http1.chunk_line.ChunkLine) (bytes : Slice Std.U8) :
+  Result (Std.Usize × http1.chunk_line.ChunkLine)
+  := do
+  if self.given
+  then ok (0#usize, self)
+  else
+    if self.cr
+    then ok (0#usize, self)
+    else
+      let (lead, self1) ← http1.chunk_line.ChunkLine.lead self bytes
+      let (i, self2) ← http1.chunk_line.ChunkLine.close self1 bytes lead
+      let i1 ← lead + i
+      ok (i1, self2)
+
+/-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::chunk_line::ChunkLine}::byte]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Visibility: public -/
+def http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte
+  (self : http1.chunk_line.ChunkLine) (byte : Std.U8) :
+  Result http1.chunk_line.ChunkLine
+  := do
+  http1.chunk_line.ChunkLine.on_byte self byte
 
 end fictionet_proto_http1
