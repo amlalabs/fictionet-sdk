@@ -1,4 +1,4 @@
-import DnsEngineSpec
+import DnsCapacity
 
 /-!
 # Every DNS obligation at once
@@ -43,7 +43,8 @@ model.
   question; an idle server connection is closed by the tick.
 * `deliver_query`, `deliver_cut`, `read_stream`: the reader hands over a
   decoded query, a malformed one with its header and no invented OPT, and a
-  TCP stream as one message per frame plus a partial read.
+  TCP stream one frame at a time, with a partial read on the next call
+  when only an incomplete prefix remains.
 * `codec_works`: the codec decodes, encodes, packetizes, frames and
   deframes.
 * `expiryRun`, `expiry_write`: a held question whose hold deadline passes
@@ -166,11 +167,8 @@ theorem modelDeliver_delivers (route : Route) (b : Bytes) :
     · intro hc _
       simp [hc]
 
-/-- The model TCP stream reader: one input per complete frame, a partial
-read when an incomplete frame is left, and that rest kept. -/
-def modelRead (key : Nat) (s : Bytes) : List Input × Bytes :=
-  ((Dns.deframe s).1.map (modelDeliver (.tcp key)) ++
-    (if (Dns.deframe s).2 = [] then [] else [.partialRead key]), (Dns.deframe s).2)
+/-- The model TCP reader reserves a slot and reads one frame per call. -/
+def modelRead := streamRead modelDeliver
 
 /-- The model writer: octets `Writes` allows, whenever there are any, on the
 output's own route. -/
@@ -194,21 +192,7 @@ theorem model_obligations : Obligations modelEngine modelHost := by
     change Transition cfg st.2 i (modelStep st.1 st.2 i).1 (modelStep st.1 st.2 i).2
     rw [heq]
     exact modelStep_transition hc hinv hi
-  · intro key s
-    refine ⟨⟨(Dns.deframe s).1.map (modelDeliver (.tcp key)), by simp, ?_, rfl⟩, rfl⟩
-    intro p hp
-    have hm : ∀ (bs : List Bytes) (p : Bytes × Input),
-        p ∈ bs.zip (bs.map (modelDeliver (.tcp key))) → Delivers (.tcp key) p.1 p.2 := by
-      intro bs
-      induction bs with
-      | nil => simp
-      | cons b bs ih =>
-        intro p hp
-        simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hp
-        rcases hp with rfl | hp
-        · exact modelDeliver_delivers (.tcp key) b
-        · exact ih p hp
-    exact hm _ p hp
+  · exact streamRead_sound modelDeliver_delivers
   · intro o w hw
     change modelWrite o = some w at hw
     simp only [modelWrite] at hw
@@ -725,14 +709,13 @@ theorem serverRun (h : Obligations impl host) :
   subst hT1
   have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
   obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .message serverRoute wwwQuery wwwQueryBytes.length)
-    (show UdpBelow modelConfig listener peer from
-      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    ⟨⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩, by decide⟩
     (fun _ _ ht => question_inv rfl (by decide) (by decide) (by decide) (by decide) rfl
       (fun x hx => serverRoute_udp hl hx) ht)
   have hT2' : T2 = serverHeld := by rw [hT2]; decide
   subst hT2'
   have hadv : advance modelConfig serverHeld 0 = serverHeld := by decide
-  obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc (i := .tick 0) trivial (P := fun t => t = { serverHeld with
+  obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc (i := .tick 0) (by decide) (P := fun t => t = { serverHeld with
       asked := [], output := [serverResponse] }) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -842,7 +825,7 @@ theorem wwwAnswer_packetized : Packetized (availableAddresses [zone]) wwwAnswer 
   · intro r hr
     exact ⟨r, hr, sameRR_refl r⟩
   · intro r hr
-    exact ⟨r, hr, sameRR_refl r⟩
+    exact ⟨r, hr, rfl, rfl, rfl, rfl⟩
   · intro r hr
     simp at hr
   · intro r hr
@@ -1074,7 +1057,7 @@ theorem clientPrefix (h : Obligations impl host) :
       At impl modelConfig (impl.run (impl.start modelConfig) clientPrefixInputs).2 (afterDrain d) := by
   have hc := modelConfig_admitted
   have a0 := At.start h hc
-  obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .lookup lookupReq) trivial
+  obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .lookup lookupReq) (by decide)
     (fun _ _ ht => lookup_inv lookupReq_valid (by decide) ht)
   subst hT1
   obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) trivial
@@ -1082,7 +1065,7 @@ theorem clientPrefix (h : Obligations impl host) :
   have hT2' : T2 = afterEntropy := by rw [hT2]; decide
   subst hT2'
   have hadv : advance modelConfig afterEntropy 0 = afterEntropy := by decide
-  obtain ⟨o3, T3, ⟨d, hd, hT3⟩, a3⟩ := a2.next h hc (i := .tick 0) trivial
+  obtain ⟨o3, T3, ⟨d, hd, hT3⟩, a3⟩ := a2.next h hc (i := .tick 0) (by decide)
       (P := fun t => ∃ d, d ≤ 10000 ∧ t = afterSend d) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -1113,7 +1096,7 @@ theorem clientRun (h : Obligations impl host) :
   have hbelow : UdpBelow modelConfig ⟨clientAddr, drawPort⟩ upstream :=
     ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
   obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute replyMsg replyBytes.length)
-      hbelow (P := fun t => t.output = [lookupResult]) (by
+      ⟨hbelow, by change 1 ≤ 8192; decide⟩ (P := fun t => t.output = [lookupResult]) (by
     intro o t ht
     have huniq : ∀ p', ReplyMatches (touch (afterDrain d) queryRoute) queryRoute replyMsg p'
         replyBytes.length → p' = pendingSent d := by
@@ -1275,7 +1258,7 @@ theorem timeoutRun (h : Obligations impl host) :
       [none, none, none, some queryOut, none, some timeoutOut] := by
   have hc := modelConfig_admitted
   obtain ⟨hpre, d, _, a4⟩ := clientPrefix h
-  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .tick 30000) trivial
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .tick 30000) (by change 2 ≤ 8192; decide)
       (P := fun t => t = { now := 30000, output := [timeoutOut] }) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -1302,7 +1285,7 @@ theorem retryRun (h : Obligations impl host) :
   rw [afterDrain_eq] at hT5
   change T5 = { lookups := [pendingSent d], draws := [(drawId2, drawPort2)] } at hT5
   subst hT5
-  obtain ⟨o6, T6, hT6, a6⟩ := a5.next h hc (i := .tick 10000) trivial
+  obtain ⟨o6, T6, hT6, a6⟩ := a5.next h hc (i := .tick 10000) (by change 2 ≤ 8192; decide)
       (P := fun t => t.output = [retryOut]) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -1368,7 +1351,7 @@ theorem exhaustRun (h : Obligations impl host) :
     (impl.run (impl.start tightConfig) exhaustInputs).1 =
       [none, none, none, some queryOut, none, some exhaustedOut] := by
   have hc := tightConfig_admitted
-  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .lookup lookupReq) trivial
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .lookup lookupReq) (by decide)
     (fun _ _ ht => lookup_inv lookupReq_valid (by decide) ht)
   have hT1' : T1 = { lookups := [pendingW 1] } := by rw [hT1]; decide
   subst hT1'
@@ -1377,7 +1360,7 @@ theorem exhaustRun (h : Obligations impl host) :
   have hT2' : T2 = afterEntropyW 1 := by rw [hT2]; decide
   subst hT2'
   have hadv : advance tightConfig (afterEntropyW 1) 0 = afterEntropyW 1 := by decide
-  obtain ⟨o3, T3, ⟨d, hT3⟩, a3⟩ := a2.next h hc (i := .tick 0) trivial
+  obtain ⟨o3, T3, ⟨d, hT3⟩, a3⟩ := a2.next h hc (i := .tick 0) (by decide)
       (P := fun t => ∃ d, t = sentState tightConfig (afterEntropyW 1) (pendingW 1) sentAttempt upstream d)
       (by
     intro o t ht
@@ -1396,7 +1379,7 @@ theorem exhaustRun (h : Obligations impl host) :
       upstream d).output = [queryOut] from rfl) ht)
   change T4 = { lookups := [pendingSentT d] } at hT4
   subst hT4
-  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .tick 0) trivial
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .tick 0) (by change 2 ≤ 8192; decide)
       (P := fun t => t = { now := 0, output := [exhaustedOut] }) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -1695,7 +1678,7 @@ theorem tcRun (h : Obligations impl host) :
   obtain ⟨hpre, d, _, a4⟩ := clientPrefix h
   have hbelow : UdpBelow modelConfig ⟨clientAddr, drawPort⟩ upstream :=
     ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
-  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute tcMsg 24) hbelow
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute tcMsg 24) ⟨hbelow, by change 1 ≤ 8192; decide⟩
       (P := fun t => t = afterTc) (by
     intro o t ht
     have huniq : ∀ p', ReplyMatches (touch (afterDrain d) queryRoute) queryRoute tcMsg p' 24 →
@@ -1708,7 +1691,7 @@ theorem tcRun (h : Obligations impl host) :
       (tcMsg_matches d) huniq (tcMsg_classify d) rfl ht
     exact ⟨ho, tc_state d⟩)
   subst hT5
-  obtain ⟨o6, T6, hT6, a6⟩ := a5.next h hc (i := .tick 0) trivial (P := fun t => t = afterOpen) (by
+  obtain ⟨o6, T6, hT6, a6⟩ := a5.next h hc (i := .tick 0) (by decide) (P := fun t => t = afterOpen) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
     rw [show advance modelConfig afterTc 0 = afterTc by decide] at hs
@@ -1722,10 +1705,10 @@ theorem tcRun (h : Obligations impl host) :
     (fun _ _ ht => drain_inv (by rw [afterOpen_eq]) ht)
   subst hT7
   obtain ⟨o8, T8, hT8, a8⟩ := a7.next h hc (i := .established clientConn)
-    (show Establishment modelConfig { afterOpen with output := [] } clientConn by
+    ⟨(show Establishment modelConfig { afterOpen with output := [] } clientConn by
       rw [afterOpen_eq]
       exact ⟨fun _ hold => absurd hold (by simp), rfl, rfl,
-        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩⟩)
+        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩⟩), by rw [afterOpen_eq]; decide⟩
     (P := fun t => t = connectedState) (fun _ _ ht => by
       obtain ⟨ho, rfl⟩ := established_inv ht
       exact ⟨ho, by rw [afterOpen_eq]; decide⟩)
@@ -1735,7 +1718,7 @@ theorem tcRun (h : Obligations impl host) :
       obtain ⟨ho, rfl⟩ := entropy_inv ht
       exact ⟨ho, rfl⟩)
   subst hT9
-  obtain ⟨o10, T10, hT10, a10⟩ := a9.next h hc (i := .tick 0) trivial
+  obtain ⟨o10, T10, hT10, a10⟩ := a9.next h hc (i := .tick 0) (by decide)
       (P := fun t => t = afterTcpSend) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -1753,7 +1736,7 @@ theorem tcRun (h : Obligations impl host) :
   obtain ⟨o11, T11, hT11, a11⟩ := a10.next h hc (i := .drain) trivial
     (fun _ _ ht => drain_inv (show afterTcpSend.output = [tcpQueryOut] by decide) ht)
   subst hT11
-  obtain ⟨o12, T12, hT12, a12⟩ := a11.next h hc (i := .message (.tcp 1) tcpReply 40) trivial
+  obtain ⟨o12, T12, hT12, a12⟩ := a11.next h hc (i := .message (.tcp 1) tcpReply 40) (by decide)
       (P := fun t => t.output = [lookupResult]) (by
     intro o t ht
     have hlookups : (touch { afterTcpSend with output := [] } (.tcp 1)).lookups = [pendingTcpSent] := by
@@ -1842,7 +1825,7 @@ theorem step_established (h : Obligations impl host) :
     At impl modelConfig (impl.step (impl.start modelConfig) (.established serverConn)).2 connOpen := by
   have hc := modelConfig_admitted
   obtain ⟨o, T, hT, a⟩ := (At.start h hc).next h hc (i := .established serverConn)
-    serverConn_establishment (fun _ _ ht => established_inv ht)
+    ⟨serverConn_establishment, by decide⟩ (fun _ _ ht => established_inv ht)
   have hT' : T = connOpen := by rw [hT]; decide
   subst hT'
   exact ⟨o, a⟩
@@ -1853,7 +1836,7 @@ theorem step_held (h : Obligations impl host) {st : σ} (ha : At impl modelConfi
       connHeld := by
   have hc := modelConfig_admitted
   obtain ⟨o, T, hT, a⟩ := ha.next h hc (i := .message (.tcp 1) wwwQuery wwwQueryBytes.length)
-    trivial (fun _ _ ht => question_inv rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (fun _ _ ht => question_inv rfl (by decide) (by decide) (by decide) (by decide)
       (by decide) (fun x hx => serverRoute_tcp hx) ht)
   have hT' : T = connHeld := by rw [hT]; decide
   subst hT'
@@ -1869,7 +1852,7 @@ theorem capacityRun (h : Obligations impl host) :
   obtain ⟨o1, a1⟩ := step_established h
   obtain ⟨o2, a2⟩ := step_held h a1
   obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc
-    (i := .message (.tcp 1) secondQuery wwwQueryBytes.length) trivial
+    (i := .message (.tcp 1) secondQuery wwwQueryBytes.length) (by decide)
     (P := fun t => t.output = [busyOut])
     (fun _ _ ht => by
       obtain ⟨ho, rfl⟩ := busy_inv rfl (by decide) (by decide) (by decide) (by decide)
@@ -1877,6 +1860,48 @@ theorem capacityRun (h : Obligations impl host) :
       exact ⟨ho, rfl⟩)
   obtain ⟨o4, T4, _, _⟩ := a3.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv hT3 ht)
   simp only [capacityInputs, run_cons, run_nil, o1, o2, o3, o4]
+
+/-- The old no-drain schedule: one held query and another queued SERVFAIL
+for every further frame. The transition relation is unchanged; admission
+must stop before the next frame would exceed the output budget. -/
+def floodState (n : Nat) : State := { connHeld with output := List.replicate n busyOut }
+
+theorem flood_step (n : Nat) :
+    Transition modelConfig (floodState n) (.message (.tcp 1) secondQuery wwwQueryBytes.length)
+      none (floodState (n + 1)) := by
+  have htouch : touch (floodState n) (.tcp 1) = floodState n := rfl
+  have hbusy : Receive modelConfig (.tcp 1) secondQuery wwwQueryBytes.length (floodState n)
+      (enqueue (floodState n) busyOut) :=
+    .busy _ _ (by decide) (by change listening modelConfig connHeld (.tcp 1) = true; decide)
+      (by decide) (by decide) (by change 1 ≤ 1; decide) rfl
+  have hstep : Transition modelConfig (floodState n)
+      (.message (.tcp 1) secondQuery wwwQueryBytes.length) none (enqueue (floodState n) busyOut) :=
+    .receive _ _ _ _ _ (by change connected connHeld (.tcp 1) = true; decide)
+      (by rw [htouch]; exact hbusy)
+  simpa only [floodState, enqueue, List.replicate_succ'] using hstep
+
+theorem flood_run (n : Nat) :
+    Run modelConfig connHeld (List.replicate n (.message (.tcp 1) secondQuery wwwQueryBytes.length))
+      (List.replicate n none) (floodState n) := by
+  suffices ∀ k, Run modelConfig (floodState k)
+      (List.replicate n (.message (.tcp 1) secondQuery wwwQueryBytes.length))
+      (List.replicate n none) (floodState (k + n)) by
+    simpa only [Nat.zero_add, floodState, connHeld, List.replicate_zero] using this 0
+  induction n with
+  | zero => intro k; exact .nil _
+  | succ n ih =>
+    intro k
+    simpa only [List.replicate_succ, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
+      Run.cons (floodState k) (floodState (k + 1)) (floodState (k + 1 + n))
+        (.message (.tcp 1) secondQuery wwwQueryBytes.length) none _ _ (flood_step k) (ih (k + 1))
+
+/-- The flood is admitted only while a response slot is free. In
+particular, its next frame at the budget is rejected without consumption. -/
+theorem flood_admission (n : Nat) :
+    InputBelow modelConfig (floodState n) (.message (.tcp 1) secondQuery wwwQueryBytes.length) ↔
+      n < modelConfig.maxOutput := by
+  simp only [InputBelow, OutputRoom, OutputReserve, floodState, List.length_replicate]
+  omega
 
 /-- RFC 7766 section 6.2.4: when the connection closes, every engine that
 meets the obligations drops it and the question held on it; no reply is
@@ -1906,7 +1931,7 @@ theorem idleRun (h : Obligations impl host) :
   have hc := modelConfig_admitted
   obtain ⟨o1, a1⟩ := step_established h
   have hadv : advance modelConfig connOpen 5000 = { connOpen with now := 5000 } := by decide
-  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .tick 5000) trivial
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .tick 5000) (by decide)
       (P := fun t => t = { now := 5000, output := [.close 1] }) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -1983,22 +2008,28 @@ theorem deliver_cut (h : Obligations impl host) :
     · rw [hopt]; decide +kernel
   | _ => exact hd.elim
 
-/-- A TCP read holding one whole framed query and the first octet of the
-next prefix: every host that meets the obligations hands over the query
-and a partial read, and keeps the octet. -/
+/-- With a reserved slot, take the first complete frame and leave the next
+prefix with TCP. A later read reports the partial prefix without consuming it. -/
 theorem read_stream (h : Obligations impl host) (key : Nat) :
-    host.read key (Dns.tcpFrame wwwQueryBytes ++ [0]) =
-      ([.message (.tcp key) wwwQuery 24, .partialRead key], [0]) := by
-  have hdef : Dns.deframe (Dns.tcpFrame wwwQueryBytes ++ [0]) = ([wwwQueryBytes], [0]) := by
+    host.read key 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
+      ([.message (.tcp key) wwwQuery 24], [0]) := by
+  have hdef : Dns.Interface.readFrame (Dns.tcpFrame wwwQueryBytes ++ [0]) =
+      some (wwwQueryBytes, [0]) := by
     decide +kernel
-  obtain ⟨⟨frames, hlen, hdel, hin⟩, hrest⟩ := h.read key (Dns.tcpFrame wwwQueryBytes ++ [0])
-  rw [hdef] at hlen hdel hin hrest
-  match frames, hlen with
-  | [f], _ =>
-    have hf : f = .message (.tcp key) wwwQuery wwwQueryBytes.length :=
-      delivers_decoded wwwQueryBytes_decode (hdel (wwwQueryBytes, f) (by simp))
-    subst hf
-    exact Prod.ext (hin.trans rfl) hrest
+  have hr := h.read key 1 (Dns.tcpFrame wwwQueryBytes ++ [0])
+  simp only [StreamDelivers, Nat.one_ne_zero, ↓reduceIte, hdef] at hr
+  obtain ⟨⟨f, hd, hin⟩, hrest⟩ := hr
+  have hf := delivers_decoded wwwQueryBytes_decode hd
+  subst hf
+  exact Prod.ext (hin.trans rfl) hrest
+
+/-- Reading the retained incomplete prefix still emits exactly a partial
+read and retains the octet; it cannot become a message or disappear. -/
+theorem read_partial (h : Obligations impl host) (key : Nat) :
+    host.read key 1 [0] = ([.partialRead key], [0]) := by
+  have hr := h.read key 1 [0]
+  simp only [StreamDelivers, Nat.one_ne_zero, ↓reduceIte, Dns.Interface.readFrame] at hr
+  exact Prod.ext hr.1 hr.2
 
 /-- The codec decodes the query, encodes and packetizes the response,
 frames and deframes, as every host that meets the obligations must. -/
@@ -2153,15 +2184,14 @@ theorem expiryRun (h : Obligations impl host) :
   have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
   obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc
     (i := .message serverRoute wwwQuery wwwQueryBytes.length)
-    (show UdpBelow modelConfig listener peer from
-      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    ⟨⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩, by decide⟩
     (fun _ _ ht => question_inv rfl (by decide) (by decide) (by decide) (by decide) rfl
       (fun x hx => serverRoute_udp hl hx) ht)
   have hT1' : T1 = heldNoZone := by rw [hT1]; decide
   subst hT1'
   have hadv : advance modelConfig heldNoZone 5000 =
       { now := 5000, nextHandle := 1, output := [expiredOut] } := by decide
-  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .tick 5000) trivial
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .tick 5000) (by decide)
       (P := fun t => t = { now := 5000, nextHandle := 1, output := [expiredOut] }) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
@@ -2333,8 +2363,7 @@ theorem notImpRun (h : Obligations impl host) :
   have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
   obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc
     (i := .message serverRoute statusQuery statusQueryBytes.length)
-    (show UdpBelow modelConfig listener peer from
-      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    ⟨⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩, by decide⟩
     (fun _ _ ht => error_inv (code := 4) rfl (by decide) (by decide) (by decide) rfl
       (fun x hx => serverRoute_udp hl hx) ht)
   subst hT1
@@ -2538,8 +2567,7 @@ theorem malformedRun (h : Obligations impl host) :
   have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
   rw [deliver_bad h]
   obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .malformed serverRoute badFailure)
-    (show UdpBelow modelConfig listener peer from
-      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    ⟨⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩, by decide⟩
     (fun _ _ ht => malformed_inv (by decide) rfl rfl rfl rfl (fun x hx => serverRoute_udp hl hx) ht)
   subst hT1
   obtain ⟨o2, _, _, _⟩ := a1.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv rfl ht)
@@ -2648,8 +2676,8 @@ theorem model_witness :
     (modelEngine.run (modelEngine.start modelConfig) idleInputs).1 =
       [none, none, some (.close 1)] ∧
     modelHost.deliver serverRoute wwwQueryBytes = .message serverRoute wwwQuery 24 ∧
-    modelHost.read 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
-      ([.message (.tcp 1) wwwQuery 24, .partialRead 1], [0]) ∧
+    modelHost.read 1 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
+      ([.message (.tcp 1) wwwQuery 24], [0]) ∧
     (modelEngine.run (modelEngine.start modelConfig) expiryInputs).1 =
       [none, none, some expiredOut] ∧
     (modelHost.write expiredOut).isSome ∧
@@ -2711,11 +2739,14 @@ Each final theorem depends on `propext`, `Classical.choice` and
 #print axioms clientRun
 #print axioms client_write
 #print axioms capacityRun
+#print axioms flood_run
+#print axioms flood_admission
 #print axioms closeRun
 #print axioms idleRun
 #print axioms deliver_query
 #print axioms deliver_cut
 #print axioms read_stream
+#print axioms read_partial
 #print axioms codec_works
 #print axioms expiryRun
 #print axioms expiry_write

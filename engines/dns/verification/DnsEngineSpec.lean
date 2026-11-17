@@ -63,7 +63,7 @@ an interface contract is not a proof about an implementation.
 | 7766 5 | Stub and authority support UDP, TCP first and TCP fallback | `Route`, `Lookup.tcpFirst`, `ServiceOne`, `retryTcp`, `listening` |
 | 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput`, `malformedOutput`; host boundary `Sends`, `Obligations.reply_route` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
-| 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll`, `Interface.StreamDelivers`, `Interface.Obligations.read` |
+| 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll`; bounded admission `Interface.InputBelow`, `Interface.OutputRoom`, `Interface.Host.readAvailable`, `Interface.StreamDelivers`, `Interface.Obligations.read` |
 | 7766 6.2.2 | Clients minimize concurrent connections to one server | `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false; `ServiceOne.waitingOpen` shares a pending open; `Establishment` needs a pending open |
 | 7766 6.2.3 | Clients minimize the idle time of established sessions | `Transition.tick` ends in `closeIdle`, which closes sessions where `idleDue` holds (no `outstanding` work, idle timeout elapsed); a client timeout is zero unless negotiated, and `Establishment` admits none negotiated |
 | 7766 6.2.4 | Never send pending replies after connection loss | `loseConnection`, `Output.uses`, `connected`, `Transition.closed` |
@@ -101,6 +101,11 @@ messages and EOF/errors; its DNS framing adapter buffers arbitrary partial
 reads, including a split length prefix. One query output is one complete framed
 write, prefix and body together (RFC 7766 section 8). A partial read neither
 resets the DNS idle timer nor alone permits closing a connection.
+The driver reads at most one frame after reserving an output slot, then
+rechecks capacity. When the queue is full, unread bytes stay with TCP;
+`maxOutput`, `maxPending` and `maxConnections` bound admitted work. The
+output budget covers a full scheduling pass after a drain, so capacity
+cannot strand mandatory expiry (RFC 7766 sections 6.2.1.1 and 10).
 
 A response output is a complete semantic response plus its transport budget
 and what it answers (`Origin`: the decoded query, or the codec's failure).
@@ -587,6 +592,14 @@ structure Config where
   serverHoldPositive : 0 < serverHold := by decide
   maxPending : Nat := 1024
   maxPendingPositive : 0 < maxPending := by decide
+  /-- Output slots owned by the engine. The driver reserves room before
+  accepting input; TCP retains unread frames when no slot is available. -/
+  maxOutput : Nat := 8192
+  maxOutputPositive : 0 < maxOutput := by decide
+  maxConnections : Nat := 1024
+  /-- A drained queue can always accommodate the entire scheduling pass
+  for the admitted lookup, held-query and connection tables. -/
+  outputCoversWork : 4 * maxPending + maxConnections ≤ maxOutput := by decide
   serverIdle : Nat := 5000
   tcpWait : Nat := 10000
   tcpWaitPositive : 0 < tcpWait := by decide
@@ -1067,8 +1080,8 @@ def malformedOutput (cfg : Config) (r : Route) (f : DecodeFailure) (h : Header) 
 
 /-- Admission keeps every complete TCP query independently. A server may
 return SERVFAIL under pressure; it cannot silently omit pipelined queries.
-This unbounded semantic queue does not impose an arbitrary implementation
-storage limit (RFC 7766 section 6.2.1.1). -/
+Admission reserves output room before consuming another frame; excess
+TCP bytes stay with the transport (RFC 7766 sections 6.2.1.1 and 10). -/
 def keepQuestion (cfg : Config) (s : State) (r : Route) (m : Message) : State :=
   { s with
     asked := s.asked ++ [⟨s.nextHandle, r, m, s.zones, s.now + cfg.serverHold⟩]
@@ -2078,14 +2091,34 @@ def Delivers (route : Route) (b : Bytes) : Input → Prop
     r = route ∧ (∃ e, Dns.decodeWith receiverProfile b = .error e) ∧ Recovers b f
   | _ => False
 
-/-- RFC 1035 section 4.2.2 and RFC 7766 sections 6.2.1.1 and 8: the inputs for
-the octets `s` waiting on TCP connection `key` (what was left after the last
-complete frame, then what arrived): one input per complete frame, in order
-(`Dns.deframe`), then `partialRead` if an incomplete rest is left. -/
-def StreamDelivers (key : Nat) (s : Bytes) (inputs : List Input) : Prop :=
-  ∃ frames : List Input, frames.length = (Dns.deframe s).1.length ∧
-    (∀ p ∈ (Dns.deframe s).1.zip frames, Delivers (.tcp key) p.1 p.2) ∧
-    inputs = frames ++ (if (Dns.deframe s).2 = [] then [] else [.partialRead key])
+/-- RFC 1035 section 4.2.2, RFC 7766 sections 6.2.1.1, 8 and 10: read one
+frame in order, reserving an output slot first. With no free slots, leave
+all bytes with TCP. With room, an incomplete frame emits `partialRead`
+without consuming bytes or updating activity. Recheck room on every call. -/
+def StreamDelivers (key slots : Nat) (s : Bytes) (inputs : List Input) (rest : Bytes) : Prop :=
+  if slots = 0 then inputs = [] ∧ rest = s else
+  match Dns.Interface.readFrame s with
+  | some (b, tail) => (∃ i, Delivers (.tcp key) b i ∧ inputs = [i]) ∧ rest = tail
+  | none => inputs = (if s = [] then [] else [.partialRead key]) ∧ rest = s
+
+/-- A bounded stream reader built from a one-message reader. -/
+def streamRead (deliver : Route → Bytes → Input) (key slots : Nat) (s : Bytes) :
+    List Input × Bytes :=
+  if slots = 0 then ([], s) else
+  match Dns.Interface.readFrame s with
+  | some (b, rest) => ([deliver (.tcp key) b], rest)
+  | none => (if s = [] then [] else [.partialRead key], s)
+
+theorem streamRead_sound {deliver : Route → Bytes → Input}
+    (hd : ∀ r b, Delivers r b (deliver r b)) (key slots : Nat) (s : Bytes) :
+    StreamDelivers key slots s (streamRead deliver key slots s).1
+      (streamRead deliver key slots s).2 := by
+  unfold StreamDelivers streamRead
+  split
+  · exact ⟨rfl, rfl⟩
+  · split
+    · exact ⟨⟨_, hd _ _, rfl⟩, rfl⟩
+    · exact ⟨rfl, rfl⟩
 
 /-- RFC 1035 section 4.2.1 and RFC 2181 section 4: what UDP and IP supply with a
 datagram. Both endpoints are actual IP endpoints (`Endpoint.Valid`), and the
@@ -2112,15 +2145,32 @@ def ReduceAllowed (cfg : Config) (s : State) (handle : Nat) (size : Fin (2^16)) 
     p.next ≤ s.now ∧ 512 ≤ size.val ∧ size.val < p.udpSize.val ∧
     (size.val < 1280 → cfg.udpReceive.val < 1280 ∨ p.middleSizeTried = true)
 
-/-- What the layers below supply with each input in state `s`: datagrams
-meet `UdpBelow`, TCP confirms connections as `Establishment` says (fresh
-keys, a pending open or a listener), and size fallbacks meet
-`ReduceAllowed`. Every other input may arrive at any time. -/
-def InputBelow (cfg : Config) (s : State) : Input → Prop
-  | .message (.udp l r) _ _ => UdpBelow cfg l r
-  | .malformed (.udp l r) _ => UdpBelow cfg l r
-  | .established c => Establishment cfg s c
+/-- Worst-case output growth of one input, before it is consumed. -/
+abbrev OutputReserve (s : State) : Input → Nat
+  | .lookup _ | .message _ _ _ | .malformed _ _ | .abortConnection _ | .answer _ => 1
+  | .tick _ => 2 * s.lookups.length + 2 * s.asked.length + s.connections.length
+  | _ => 0
+
+/-- Reserve output slots before input consumption. A scheduling pass can
+expire and service lookups, expire and answer held questions, and close
+idle connections. Drain remains available even when the queue is full. -/
+abbrev OutputRoom (cfg : Config) (s : State) (i : Input) : Prop :=
+  s.output.length + OutputReserve s i ≤ cfg.maxOutput
+
+/-- What the layers below supply: actual UDP endpoints, confirmed TCP
+establishments and allowed size fallbacks. Output-producing inputs also
+reserve their worst-case growth before consumption. -/
+abbrev InputBelow (cfg : Config) (s : State) : Input → Prop
+  | .lookup l => s.lookups.length < cfg.maxPending ∧ OutputRoom cfg s (.lookup l)
+  | .message (.udp l r) m n => UdpBelow cfg l r ∧ OutputRoom cfg s (.message (.udp l r) m n)
+  | .malformed (.udp l r) f => UdpBelow cfg l r ∧ OutputRoom cfg s (.malformed (.udp l r) f)
+  | .message (.tcp k) m n => OutputRoom cfg s (.message (.tcp k) m n)
+  | .malformed (.tcp k) f => OutputRoom cfg s (.malformed (.tcp k) f)
+  | .established c => Establishment cfg s c ∧ s.connections.length < cfg.maxConnections
   | .reduceUdp handle size => ReduceAllowed cfg s handle size
+  | .abortConnection k => OutputRoom cfg s (.abortConnection k)
+  | .answer k => OutputRoom cfg s (.answer k)
+  | .tick n => OutputRoom cfg s (.tick n)
   | _ => True
 
 /-- RFC 1035 sections 4.1.1, 4.2.1 and 4.2.2, RFC 6891 section 6.2.4 and
@@ -2144,11 +2194,18 @@ def LowestTtlFrom (src : List RR) (x : RR) : Prop :=
   ∃ r ∈ src, Dns.SameRRSet r x ∧ x.ttlRaw = r.ttlRaw ∧
     ∀ y ∈ src, Dns.SameRRSet y x → r.ttlRaw.val ≤ y.ttlRaw.val
 
+/-- Packetization preserves every literal name and RDATA octet; only TTL
+normalization is allowed here. Compression choices belong to `Dns.Encodes`
+and its spelling checks (RFC 1035 sections 2.3.3 and 4.1.4). -/
+def SameSpelling (a b : RR) : Prop :=
+  a.name = b.name ∧ a.type = b.type ∧ a.rclass = b.rclass ∧ a.rdata = b.rdata
+
 /-- The encoder's packetization of the engine's response `m` into the full
 response it truncates (RFC 2181 sections 5 and 9, RFC 1035 section 3.3,
 RFC 3596 section 3): the header and question of `m`; the answer and
-authority RRs of `m`, each kept (`Dns.SameRR` ignores TTL, and duplicates
-may be dropped); the OPT record of `m`; additional RRs drawn from `held`
+authority RRs of `m`, each kept up to `Dns.SameRR` duplicate suppression,
+with every sent RR preserving one source record's `SameSpelling`; the OPT
+record of `m`; additional RRs drawn from `held`
 that include every address `Dns.AdditionalAddresses` requires; and every
 sent RR with the lowest TTL of its RRSet in the section of `m`, or in
 `held`, it comes from (`LowestTtlFrom`), so TTLs are made equal within an
@@ -2156,11 +2213,11 @@ RRSet and are otherwise the engine's. -/
 def Packetized (held : List RR) (m full : Message) : Prop :=
   full.header = m.header ∧ full.question = m.question ∧
   (∀ r ∈ m.answer, ∃ x ∈ full.answer, Dns.SameRR x r) ∧
-  (∀ x ∈ full.answer, ∃ r ∈ m.answer, Dns.SameRR x r) ∧
+  (∀ x ∈ full.answer, ∃ r ∈ m.answer, SameSpelling x r) ∧
   (∀ r ∈ m.authority, ∃ x ∈ full.authority, Dns.SameRR x r) ∧
-  (∀ x ∈ full.authority, ∃ r ∈ m.authority, Dns.SameRR x r) ∧
+  (∀ x ∈ full.authority, ∃ r ∈ m.authority, SameSpelling x r) ∧
   full.opt? = m.opt? ∧
-  (∀ x ∈ full.additionalRRs, ∃ a ∈ held, Dns.SameRR x a) ∧
+  (∀ x ∈ full.additionalRRs, ∃ a ∈ held, SameSpelling x a) ∧
   Dns.AdditionalAddresses held full ∧
   (∀ x ∈ full.answer, LowestTtlFrom m.answer x) ∧
   (∀ x ∈ full.authority, LowestTtlFrom m.authority x) ∧
@@ -2256,8 +2313,14 @@ into the route it sends on and the octets it sends (`Sends`). -/
 structure Host where
   codec : Dns.Interface.Codec
   deliver : Route → Bytes → Input
-  read : Nat → Bytes → List Input × Bytes
+  /-- Connection key, available output slots, waiting bytes. -/
+  read : Nat → Nat → Bytes → List Input × Bytes
   write : Output → Option (Route × Bytes)
+
+/-- The driver reads using the engine's available output slots and rechecks
+after each input. Bytes the reader leaves are still owned by TCP. -/
+def Host.readAvailable (host : Host) (cfg : Config) (s : State) (key : Nat) (b : Bytes) :
+    List Input × Bytes := host.read key (cfg.maxOutput - s.output.length) b
 
 /-- `responseBudget` is the query's UDP limit or less on UDP
 (RFC 6891 section 6.2.3), and the TCP limit on TCP (RFC 1035 section 4.2.2). -/
@@ -3064,7 +3127,7 @@ theorem transition_total {cfg : Config} (hc : Admitted cfg) {s : State} (hs : As
       obtain ⟨reply, hreply⟩ := serverRoute_exists hc.2 hl
       exact ⟨_, _, .malformed s r reply f h hl hcn hh hqr hreply⟩
   | partialRead key => exact ⟨_, _, .partialRead s key⟩
-  | established c => exact ⟨_, _, .established s c hi⟩
+  | established c => exact ⟨_, _, .established s c hi.1⟩
   | closed key => exact ⟨_, _, .closed s key⟩
   | connectFailed l r => exact ⟨_, _, .connectFailed s l r⟩
   | abortConnection key => exact ⟨_, _, .abortConnection s key⟩
@@ -3145,11 +3208,11 @@ admitted configuration:
   below can supply is a spec `Transition` with the same output;
 * `deliver`: the reader hands over each received message as `Delivers`
   says;
-* `read`: the TCP stream reader hands over the octets `s` waiting on
-  connection `key` as `StreamDelivers` says (each complete frame in order,
-  then `partialRead` exactly when an incomplete frame is left), and keeps
-  exactly the incomplete rest `Dns.deframe` leaves (RFC 1035 section 4.2.2,
-  RFC 7766 sections 6.2.1.1 and 8);
+* `read`: the TCP stream reader takes the available output slots and reads
+  at most one frame, retaining all bytes when there is no room. The driver
+  supplies `cfg.maxOutput - (impl.view st).output.length`, delivers the input
+  and rechecks room before reading another frame (`StreamDelivers`).
+  `partialRead` is emitted only for an incomplete frame with room;
 * `writeSound`, `writeComplete`: the writer sends only what `Sends` allows
   for the output (octets `Writes` allows, on the output's own route), and
   sends whenever `Writes` allows any octets. Where the header and questions
@@ -3163,8 +3226,8 @@ structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
     InputBelow cfg (impl.view st) i →
     Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2)
   deliver : ∀ r b, Delivers r b (host.deliver r b)
-  read : ∀ key s, StreamDelivers key s (host.read key s).1 ∧
-    (host.read key s).2 = (Dns.deframe s).2
+  read : ∀ key slots s, StreamDelivers key slots s
+    (host.read key slots s).1 (host.read key slots s).2
   writeSound : ∀ o w, host.write o = some w → Sends o w
   writeComplete : ∀ o, (∃ out, Writes o out) → (host.write o).isSome
 
@@ -3235,9 +3298,7 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
   obtain ⟨codec, hcodec⟩ := Dns.Interface.obligations_satisfiable receiverProfile
   let deliver := fun r b => (delivers_exists r b).choose
   have hd : ∀ r b, Delivers r b (deliver r b) := fun r b => (delivers_exists r b).choose_spec
-  let read := fun key s =>
-    ((Dns.deframe s).1.map (deliver (.tcp key)) ++
-      (if (Dns.deframe s).2 = [] then [] else [.partialRead key]), (Dns.deframe s).2)
+  let read := streamRead deliver
   let write := fun (o : Output) => match o.wire? with
     | some r => if h : ∃ out, Writes o out then some (r, h.choose) else none
     | none => none
@@ -3249,21 +3310,7 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
     change Transition cfg st.2 i (witnessStep st.1 st.2 i).1 (witnessStep st.1 st.2 i).2
     rw [heq]
     exact witnessStep_refines hc hinv hi
-  · intro key s
-    refine ⟨⟨(Dns.deframe s).1.map (deliver (.tcp key)), by simp, ?_, rfl⟩, rfl⟩
-    intro p hp
-    have hm : ∀ (bs : List Bytes) (p : Bytes × Input),
-        p ∈ bs.zip (bs.map (deliver (.tcp key))) → Delivers (.tcp key) p.1 p.2 := by
-      intro bs
-      induction bs with
-      | nil => simp
-      | cons b bs ih =>
-        intro p hp
-        simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hp
-        rcases hp with rfl | hp
-        · exact hd (.tcp key) b
-        · exact ih p hp
-    exact hm _ p hp
+  · exact streamRead_sound hd
   · intro o w hw
     change write o = some w at hw
     dsimp only [write] at hw
@@ -3348,6 +3395,35 @@ example : (∃ e, Dns.decodeWith receiverProfile exampleBadEdns = .error e) ∧
   intro f hf
   exact hf.2.2.2.2.trans (by decide +kernel)
 
+/-- A complete OPT followed by a TXT header with its body missing still
+supplies the query's DO bit and payload limit to FORMERR processing
+(RFC 3225 section 3, RFC 6891 section 6.2.3). -/
+private def optThenCutTxt : Bytes :=
+  [0, 42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2] ++ exampleQueryBytes.drop 12 ++
+    [0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0,
+     0, 0, 16, 0, 1, 0, 0, 0, 0, 0, 1]
+
+example : (∃ e, Dns.decodeWith receiverProfile optThenCutTxt = .error e) ∧
+    (Dns.optScan receiverProfile optThenCutTxt).count = 1 ∧
+    ∀ f, Recovers optThenCutTxt f → f.knownOpt = some exampleOpt := by
+  refine ⟨decode_fails (by decide +kernel), by decide +kernel, ?_⟩
+  intro f hf
+  exact hf.2.2.2.2.trans (by decide +kernel)
+
+/-- A root NS answer with target `A` cannot be packetized as target `a`.
+No earlier name or compression pointer justifies changing its literal case
+(RFC 1035 sections 2.3.3 and 4.1.4). -/
+example (hd : Header) (qs : List Question) :
+    let r : RR := ⟨[], 2, 1, 60, .ns [[65]]⟩
+    let x : RR := { r with rdata := .ns [[97]] }
+    ¬ Packetized [] ⟨hd, qs, [r], [], []⟩ ⟨hd, qs, [x], [], []⟩ := by
+  dsimp only
+  intro h
+  obtain ⟨x, hx, hs⟩ := h.2.2.2.1 _ (List.mem_singleton.mpr rfl)
+  simp only [List.mem_singleton] at hx
+  subst x
+  exact (by decide : (RData.ns [[97]]) ≠ .ns [[65]]) hs.2.2.2
+
 /-- RFC 2181 section 5.2: the host cannot replace a singleton RRSet's TTL,
 including a computed negative SOA TTL or a decremented remaining TTL. -/
 example (r x : RR) : LowestTtlFrom [r] x ↔
@@ -3365,9 +3441,9 @@ example : let r : RR := ⟨[], 1, 1, 60, .a 1⟩
 
 /-- RFC 7766 section 8: a split length prefix emits exactly a partial
 read; an empty stream emits none. -/
-example (key : Nat) : StreamDelivers key [0] [.partialRead key] ∧
-    ¬ StreamDelivers key [0] [] ∧ ¬ StreamDelivers key [] [.partialRead key] := by
-  simp [StreamDelivers, Dns.deframe]
+example (key : Nat) : StreamDelivers key 1 [0] [.partialRead key] [0] ∧
+    ¬ StreamDelivers key 1 [0] [] [0] ∧ ¬ StreamDelivers key 1 [] [.partialRead key] [] := by
+  simp [StreamDelivers, Dns.Interface.readFrame]
 
 /-- RFC 2181 section 4.1: a listener on a unicast address replies from it.
 A listener with no unicast address on the host has no legal reply source. -/
