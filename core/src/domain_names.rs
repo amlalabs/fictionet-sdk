@@ -277,12 +277,150 @@ pub fn sni_host_name(bytes: &[u8]) -> bool {
     !dotted_ipv4(bytes)
 }
 
+/// An SNI entry borrowed before validation, including unknown name types.
+pub struct ServerName<'a> {
+    pub name_type: u8,
+    pub payload: &'a [u8],
+}
+
+/// Access a complete SNI entry without coupling traversal to storage.
+pub trait ServerNameView {
+    /// The unmodified wire name type.
+    fn name_type(&self) -> u8;
+    /// The complete payload, including malformed or oversized values.
+    fn payload(&self) -> &[u8];
+}
+
+impl ServerNameView for ServerName<'_> {
+    fn name_type(&self) -> u8 {
+        self.name_type
+    }
+
+    fn payload(&self) -> &[u8] {
+        self.payload
+    }
+}
+
+fn sni_payload_valid(name_type: u8, payload: &[u8]) -> bool {
+    if name_type != 0 {
+        return true;
+    }
+    sni_host_name(payload)
+}
+
+/// Check the SNI list's wire size, unique name types and hostname payloads.
+pub fn sni_list_valid<N: ServerNameView>(names: &[N]) -> bool {
+    if names.is_empty() {
+        return false;
+    }
+    let mut seen = [false; 256];
+    let mut total = 0usize;
+    let mut position = 0usize;
+    while position < names.len() {
+        let name_type = names[position].name_type();
+        if seen[name_type as usize] {
+            return false;
+        }
+        let payload = names[position].payload();
+        if total > 65532 {
+            return false;
+        }
+        if payload.len() > 65532 - total {
+            return false;
+        }
+        if !sni_payload_valid(name_type, payload) {
+            return false;
+        }
+        total += 3 + payload.len();
+        seen[name_type as usize] = true;
+        position += 1;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Label, absolute_host_name, case_equal, fold_case, host_label, host_name, label_valid,
-        name_valid, preferred_label, preferred_name, same_name, sni_host_name, uncompressed,
+        Label, ServerName, absolute_host_name, case_equal, fold_case, host_label, host_name,
+        label_valid, name_valid, preferred_label, preferred_name, same_name, sni_host_name,
+        sni_list_valid, uncompressed,
     };
+
+    #[test]
+    fn sni_lists_validate_types_without_interpreting_unknown_payloads() {
+        assert!(!sni_list_valid::<ServerName<'_>>(&[]));
+        assert!(sni_list_valid(&[ServerName {
+            name_type: 0,
+            payload: b"WWW.example.com",
+        }]));
+        assert!(sni_list_valid(&[
+            ServerName {
+                name_type: 7,
+                payload: b""
+            },
+            ServerName {
+                name_type: 255,
+                payload: &[0, 255]
+            },
+        ]));
+        for payload in [b"".as_slice(), b"example.com.", b"127.0.0.1", b"[::1]"] {
+            assert!(!sni_list_valid(&[ServerName {
+                name_type: 0,
+                payload
+            }]));
+        }
+        for name_type in [0, 7, 255] {
+            assert!(!sni_list_valid(&[
+                ServerName {
+                    name_type,
+                    payload: b"a"
+                },
+                ServerName {
+                    name_type,
+                    payload: b"b"
+                },
+            ]));
+        }
+    }
+
+    #[test]
+    fn sni_lists_enforce_the_encoded_total_including_headers() {
+        let payload = [0; 65533];
+        assert!(sni_list_valid(&[ServerName {
+            name_type: 1,
+            payload: &payload[..65532]
+        }]));
+        assert!(!sni_list_valid(&[ServerName {
+            name_type: 1,
+            payload: &payload
+        }]));
+        assert!(sni_list_valid(&[
+            ServerName {
+                name_type: 1,
+                payload: &payload[..65529]
+            },
+            ServerName {
+                name_type: 2,
+                payload: b""
+            },
+        ]));
+        assert!(!sni_list_valid(&[
+            ServerName {
+                name_type: 1,
+                payload: &payload[..65530]
+            },
+            ServerName {
+                name_type: 2,
+                payload: b""
+            },
+        ]));
+        let names: [ServerName<'_>; 257] = core::array::from_fn(|index| ServerName {
+            name_type: index as u8,
+            payload: b"a",
+        });
+        assert!(sni_list_valid(&names[..256]));
+        assert!(!sni_list_valid(&names));
+    }
 
     #[test]
     fn folding_covers_every_octet() {
