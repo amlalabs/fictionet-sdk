@@ -16,3 +16,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsCapacity
 
 @[default_target] lean_lib DnsSemantics
+
+@[default_target] lean_lib DnsState
