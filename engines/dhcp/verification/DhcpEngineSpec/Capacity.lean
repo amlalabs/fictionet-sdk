@@ -57,12 +57,10 @@ private theorem tick_records {c : ServerConfig} {s : ServerState} {limit : Nat}
   · simpa [serverTick] using bound.1
   · exact (List.length_filter_le _ _).trans bound.2
 
-private theorem quarantine_bindings (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4) :
-    (quarantine s a catalog).bindings.length ≤ s.bindings.length := by
-  simp only [quarantine]
-  split
-  · simp
-  · exact List.length_filter_le _ _
+private theorem quarantine_bindings (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4)
+    (client : Option ClientKey) :
+    (quarantine s a catalog client).bindings.length ≤ s.bindings.length := by
+  cases client <;> simp [quarantine]
 
 private theorem receive_records {c : ServerConfig} {r : Entropy}
     {s t : ServerState} {packet : Received} {limit : Nat}
@@ -73,7 +71,7 @@ private theorem receive_records {c : ServerConfig} {r : Entropy}
   cases h <;> first
     | exact bound
     | exact ⟨bound.1, (List.length_filter_le _ _).trans bound.2⟩
-    | exact ⟨(quarantine_bindings _ _ _).trans bound.1,
+    | exact ⟨(quarantine_bindings _ _ _ _).trans bound.1,
         (List.length_filter_le _ _).trans bound.2⟩
     | exact ⟨by simpa [serverRelease] using bound.1,
         (List.length_filter_le _ _).trans bound.2⟩
@@ -88,7 +86,7 @@ private theorem probe_records {c : ServerConfig} {r : Entropy}
     t.bindings.length ≤ limit ∧ t.offers.length ≤ c.offerCapacity := by
   cases h <;> first
     | exact bound
-    | exact ⟨(quarantine_bindings _ _ _).trans bound.1,
+    | exact ⟨(quarantine_bindings _ _ _ _).trans bound.1,
         (List.length_filter_le _ _).trans bound.2⟩
     | exact ⟨bound.1, offer_record_bound (by assumption) bound.2⟩
 
@@ -238,18 +236,127 @@ theorem closed_history_reclaimed {s : ServerState} {request reply : Message} {po
 #print axioms released_inactive
 #print axioms closed_history_reclaimed
 
-private def Marks (c : ServerConfig) (initial : List Dhcp.IPv4) (s : ServerState) : Prop :=
-  ∃ added : List Dhcp.IPv4, added.Nodup ∧
-    (∀ a ∈ added, a ∈ c.pools.flatMap (·.addresses)) ∧ s.unavailable = added ++ initial
+private def Addresses (c : ServerConfig) (initial : List Binding) (s : ServerState) : Prop :=
+  ∀ b ∈ s.bindings, b.address ∈ c.pools.flatMap (·.addresses) ++ initial.map (·.address)
 
-private theorem quarantine_marks {c : ServerConfig} {initial : List Dhcp.IPv4}
-    {s : ServerState} (inv : Marks c initial s) (a : Dhcp.IPv4) :
-    Marks c initial (quarantine s a (c.pools.flatMap (·.addresses))) := by
+private theorem map_addresses {c : ServerConfig} {initial : List Binding} {s : ServerState}
+    (old : Addresses c initial s) (p : Binding → Bool) :
+    Addresses c initial { s with bindings := s.bindings.map (fun b =>
+      if p b then { b with active := false } else b) } := by
+  intro mapped member
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+  split_ifs <;> exact old original originalMember
+
+private theorem tick_addresses {c : ServerConfig} {initial : List Binding} {s : ServerState}
+    (old : Addresses c initial s) (ms : Nat) : Addresses c initial (serverTick s ms) :=
+  map_addresses old _
+
+private theorem acknowledge_address {c : ServerConfig} {initial : List Binding} {s : ServerState}
+    {m : Message} {pool : Nat} (old : Addresses c initial s)
+    (may : mayAcknowledge c s m pool = true) :
+    requestAddress m ∈ c.pools.flatMap (·.addresses) ++ initial.map (·.address) := by
+  have fromPool {p : Pool} {a : Dhcp.IPv4} (hp : c.pools[pool]? = some p)
+      (ha : a ∈ p.addresses) : a ∈ c.pools.flatMap (·.addresses) ++ initial.map (·.address) :=
+    List.mem_append_left _ (List.mem_flatMap.mpr ⟨p, List.mem_of_getElem? hp, ha⟩)
+  have remembered {b : Binding} (hb : bindingFor s (clientKey m) = some b) :
+      b.address ∈ c.pools.flatMap (·.addresses) ++ initial.map (·.address) :=
+    old b (List.mem_of_find?_eq_some hb)
+  cases hp : c.pools[pool]? with
+  | none => simp [mayAcknowledge, hp] at may
+  | some p =>
+    cases hk : requestKind m with
+    | none => simp [mayAcknowledge, hp, hk] at may
+    | some kind =>
+      cases kind with
+      | selecting server a =>
+        simp only [mayAcknowledge, hp, hk, Bool.and_eq_true, List.contains_iff_mem] at may
+        simpa [requestAddress, hk] using fromPool hp may.1.2
+      | rebooting a =>
+        cases hb : bindingFor s (clientKey m) with
+        | none => simp [mayAcknowledge, hp, hk, hb] at may
+        | some b =>
+          simp only [mayAcknowledge, hp, hk, hb, Option.any_some,
+            Bool.and_eq_true, beq_iff_eq] at may
+          simpa [requestAddress, hk, ← may.2.2] using remembered hb
+      | extending a =>
+        have given :
+          (onSubnet p a && available s (clientKey m) a &&
+            ((c.renewalAuthority.contains pool && p.addresses.contains a) ||
+              (bindingFor s (clientKey m)).any (fun b =>
+                b.active && b.address == a && b.pool == pool))) = true := by
+                  simpa only [mayAcknowledge, hp, hk] using may
+        simp only [Bool.and_eq_true] at given
+        have choice := given.2
+        simp only [Bool.or_eq_true, Bool.and_eq_true, List.contains_iff_mem] at choice
+        rcases choice with ⟨_, inPool⟩ | existing
+        · simpa [requestAddress, hk] using fromPool hp inPool
+        · cases hb : bindingFor s (clientKey m) with
+          | none => simp [hb] at existing
+          | some b =>
+            simp only [hb, Option.any_some, Bool.and_eq_true, beq_iff_eq] at existing
+            simpa [requestAddress, hk, ← existing.1.2] using remembered hb
+
+private theorem receive_addresses {c : ServerConfig} {r : Entropy}
+    {initial : List Binding} {s t : ServerState} {packet : Received}
+    (step : ServerReceive c r s packet t) (old : Addresses c initial s) : Addresses c initial t := by
+  cases step
+  case acknowledge pool advertised committed word reply dest _ _ _ _ may _ lease _ _ _ =>
+    have addr : reply.yiaddr = requestAddress packet.message := by
+      obtain ⟨server, _, packed, _⟩ := lease
+      exact congrArg Message.yiaddr packed.1
+    intro b hb
+    rcases List.mem_cons.mp hb with rfl | hb
+    · rw [addr]
+      exact acknowledge_address old may
+    · exact old b (List.mem_filter.mp hb).1
+  all_goals first
+    | exact old
+    | exact map_addresses old _
+
+private theorem probe_addresses {c : ServerConfig} {r : Entropy}
+    {initial : List Binding} {s t : ServerState} {a : Dhcp.IPv4} {result : ProbeResult}
+    (step : ServerProbe c r s a result t) (old : Addresses c initial s) : Addresses c initial t := by
+  cases step <;> exact old
+
+private theorem transition_addresses {c : ServerConfig} {r : Entropy}
+    {initial : List Binding} {s t : ServerState} {a : ServerAction} {o : ServerObservation}
+    (step : ServerTransition c r s a o t) (old : Addresses c initial s) : Addresses c initial t := by
+  cases step <;> first
+    | exact old
+    | exact tick_addresses old _
+    | exact receive_addresses (by assumption) (tick_addresses old 0)
+    | exact probe_addresses (by assumption) (tick_addresses old 0)
+
+/-- Peer-created allocations draw addresses only from the immutable
+configured pools or the trusted restored database. -/
+theorem binding_addresses {c : ServerConfig} {r : Entropy} {now : Nat}
+    {committed : List Binding} {unavailable : List Dhcp.IPv4}
+    {actions : List ServerAction} {observations : List ServerObservation} {s : ServerState}
+    (run : ServerRun c r now committed unavailable actions observations s) :
+    ∀ b ∈ s.bindings, b.address ∈ c.pools.flatMap (·.addresses) ++ committed.map (·.address) := by
+  induction run with
+  | nil =>
+    apply tick_addresses
+    intro b hb
+    exact List.mem_append_right _ (List.mem_map.mpr ⟨b, hb, rfl⟩)
+  | append _ step ih => exact transition_addresses step ih
+
+private def Marks (c : ServerConfig) (bindings : List Binding)
+    (initial : List Dhcp.IPv4) (s : ServerState) : Prop :=
+  ∃ added : List Dhcp.IPv4, added.Nodup ∧
+    (∀ a ∈ added, a ∈ c.pools.flatMap (·.addresses) ++ bindings.map (·.address)) ∧
+    s.unavailable = added ++ initial
+
+private theorem quarantine_marks {c : ServerConfig} {bindings : List Binding}
+    {initial : List Dhcp.IPv4} {s : ServerState} (inv : Marks c bindings initial s)
+    (addresses : Addresses c bindings s) (a : Dhcp.IPv4) (client : Option ClientKey) :
+    Marks c bindings initial (quarantine s a (c.pools.flatMap (·.addresses)) client) := by
   obtain ⟨added, unique, subset, eq⟩ := inv
   unfold quarantine
   split
   · rename_i mark
-    simp only [Bool.and_eq_true, List.contains_iff_mem, Bool.not_eq_true'] at mark
+    simp only [Bool.and_eq_true, Bool.or_eq_true, List.contains_iff_mem,
+      List.any_eq_true, beq_iff_eq, Bool.not_eq_true'] at mark
     refine ⟨a :: added, ?_, ?_, ?_⟩
     · refine List.nodup_cons.mpr ⟨?_, unique⟩
       intro member
@@ -261,32 +368,39 @@ private theorem quarantine_marks {c : ServerConfig} {initial : List Dhcp.IPv4}
       contradiction
     · intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
-      · exact mark.1
+      · rcases mark.1 with inPool | ⟨b, hb, rfl⟩
+        · exact List.mem_append_left _ inPool
+        · exact addresses b hb
       · exact subset x hx
     · simp [eq]
   · exact ⟨added, unique, subset, eq⟩
 
-private theorem receive_marks {c : ServerConfig} {r : Entropy} {initial : List Dhcp.IPv4}
+private theorem receive_marks {c : ServerConfig} {r : Entropy} {bindings : List Binding}
+    {initial : List Dhcp.IPv4}
     {s t : ServerState} {packet : Received} (h : ServerReceive c r s packet t)
-    (inv : Marks c initial s) : Marks c initial t := by
+    (inv : Marks c bindings initial s) (addresses : Addresses c bindings s) : Marks c bindings initial t := by
   cases h <;> first
     | exact inv
-    | exact quarantine_marks inv _
+    | exact quarantine_marks inv addresses _ _
 
-private theorem probe_marks {c : ServerConfig} {r : Entropy} {initial : List Dhcp.IPv4}
+private theorem probe_marks {c : ServerConfig} {r : Entropy} {bindings : List Binding}
+    {initial : List Dhcp.IPv4}
     {s t : ServerState} {a : Dhcp.IPv4} {result : ProbeResult}
-    (h : ServerProbe c r s a result t) (inv : Marks c initial s) : Marks c initial t := by
+    (h : ServerProbe c r s a result t) (inv : Marks c bindings initial s)
+    (addresses : Addresses c bindings s) : Marks c bindings initial t := by
   cases h <;> first
     | exact inv
-    | exact quarantine_marks inv _
+    | exact quarantine_marks inv addresses _ _
 
-private theorem transition_marks {c : ServerConfig} {r : Entropy} {initial : List Dhcp.IPv4}
+private theorem transition_marks {c : ServerConfig} {r : Entropy} {bindings : List Binding}
+    {initial : List Dhcp.IPv4}
     {s t : ServerState} {a : ServerAction} {o : ServerObservation}
-    (h : ServerTransition c r s a o t) (inv : Marks c initial s) : Marks c initial t := by
+    (h : ServerTransition c r s a o t) (inv : Marks c bindings initial s)
+    (addresses : Addresses c bindings s) : Marks c bindings initial t := by
   cases h <;> first
     | exact inv
-    | exact receive_marks (s := serverTick s 0) (by assumption) inv
-    | exact probe_marks (s := serverTick s 0) (by assumption) inv
+    | exact receive_marks (s := serverTick s 0) (by assumption) inv (tick_addresses addresses 0)
+    | exact probe_marks (s := serverTick s 0) (by assumption) inv (tick_addresses addresses 0)
 
 /-- Forged DECLINE addresses do not grow state outside the configured
 allocation domain. Trusted restored marks are retained without a limit. -/
@@ -294,13 +408,14 @@ theorem unavailable_bounded {c : ServerConfig} {r : Entropy} {now : Nat}
     {committed : List Binding} {unavailable : List Dhcp.IPv4}
     {actions : List ServerAction} {observations : List ServerObservation} {s : ServerState}
     (run : ServerRun c r now committed unavailable actions observations s) :
-    s.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length := by
-  have inv : Marks c unavailable s := by
+    s.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length + committed.length := by
+  have inv : Marks c committed unavailable s := by
     induction run with
     | nil => exact ⟨[], by simp, by simp, rfl⟩
-    | append _ step ih => exact transition_marks step ih
+    | append previous step ih => exact transition_marks step ih (binding_addresses previous)
   obtain ⟨added, unique, subset, eq⟩ := inv
   have le := unique.length_le_of_subset subset
+  simp only [List.length_append, List.length_map] at le
   rw [eq, List.length_append]
   omega
 
@@ -317,6 +432,7 @@ theorem expired_inactive (s : ServerState) (ms : Nat) :
     exact False.elim (test expired)
 
 #print axioms unavailable_bounded
+#print axioms binding_addresses
 #print axioms expired_inactive
 
 /-- An address outside the immutable allocation catalog is unavailable
@@ -329,20 +445,28 @@ theorem foreign_not_offered {c : ServerConfig} {s : ServerState} {m : Message}
 
 #print axioms foreign_not_offered
 
+theorem quarantine_marks_known (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4)
+    (client : Option ClientKey) (known : a ∈ catalog ∨ ∃ b ∈ s.bindings, b.address = a) :
+    a ∈ (quarantine s a catalog client).unavailable := by
+  by_cases prior : a ∈ s.unavailable
+  all_goals simp [quarantine, known, prior]
+
 theorem foreign_not_acknowledged {c : ServerConfig} {s : ServerState} {m : Message}
     {pool : Nat} {a : Dhcp.IPv4} (foreign : a ∉ c.pools.flatMap (·.addresses))
     (requested : requestAddress m = a) :
     mayAcknowledge c (quarantine s a (c.pools.flatMap (·.addresses))) m pool = false := by
   let closed := quarantine s a (c.pools.flatMap (·.addresses))
   change mayAcknowledge c closed m pool = false
-  have absent : ∀ b ∈ closed.bindings, b.address ≠ a := by
+  have found : ∀ b, bindingFor closed (clientKey m) = some b →
+      b.address ≠ a ∨ available closed (clientKey m) a = false := by
     intro b hb
-    have filter : b ∈ s.bindings.filter (fun x => x.address != a) := by
-      simpa [closed, quarantine, foreign] using hb
-    exact by simpa using (List.mem_filter.mp filter).2
-  have found : ∀ b, bindingFor closed (clientKey m) = some b → b.address ≠ a := by
-    intro b hb
-    exact absent b (List.mem_of_find?_eq_some hb)
+    by_cases different : b.address ≠ a
+    · exact .inl different
+    · have same : b.address = a := not_not.mp different
+      have member : b ∈ s.bindings := List.mem_of_find?_eq_some hb
+      have mark := quarantine_marks_known s a (c.pools.flatMap (·.addresses)) none
+        (.inr ⟨b, member, same⟩)
+      exact .inr (by simp [available, closed, mark])
   cases hp : c.pools[pool]? with
   | none => simp [mayAcknowledge, hp]
   | some p =>
@@ -361,17 +485,20 @@ theorem foreign_not_acknowledged {c : ServerConfig} {s : ServerState} {m : Messa
         cases hb : bindingFor closed (clientKey m) with
         | none => simp [mayAcknowledge, hp, hk, hb]
         | some b =>
-          have different := found b hb
-          simp [mayAcknowledge, hp, hk, hb, same, different]
+          rcases found b hb with different | denied
+          · simp [mayAcknowledge, hp, hk, hb, same, different]
+          · simp [mayAcknowledge, hp, hk, hb, same, denied]
       | extending address =>
         have same : address = a := by simpa [requestAddress, hk] using requested
         cases hb : bindingFor closed (clientKey m) with
         | none => simp [mayAcknowledge, hp, hk, hb, same, outside]
         | some b =>
-          have different := found b hb
-          simp [mayAcknowledge, hp, hk, hb, same, different, outside]
+          rcases found b hb with different | denied
+          · simp [mayAcknowledge, hp, hk, hb, same, different, outside]
+          · simp [mayAcknowledge, hp, hk, hb, same, denied]
 
 #print axioms foreign_not_acknowledged
+#print axioms quarantine_marks_known
 
 /-- With exactly one record of storage, a different client can reuse a
 released lease. The old initialization history leaves the table and the
