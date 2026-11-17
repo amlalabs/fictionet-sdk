@@ -12,7 +12,7 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.Satisfiable]
 
 @[default_target] lean_lib DhcpEngineSpecSemanticSatisfiable where
-  roots := #[`DhcpEngineSpec.SemanticSatisfiable]
+  roots := #[`DhcpEngineSpec.SemanticSatisfiable, `DhcpEngineSpec.InformCapacity]
 
 @[default_target] lean_lib DhcpEngineSpecServerRunSemantics where
   roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
