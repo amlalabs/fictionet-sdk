@@ -408,11 +408,12 @@ structure StepOutput where
 count it; once it cannot, the packet is refused and nothing else changes. -/
 def take (s : State) (source : Port) (packets : List Bytes) (drops : List DropNote) :
     State × List DropNote × List Bytes :=
-  packets.foldl (fun (acc : State × List DropNote × List Bytes) bytes =>
+  let result := packets.foldl (fun (acc : State × List DropNote × List Bytes) bytes =>
     if acc.1.taken + 1 < Limit then
       let taken := arrive acc.1 source bytes
-      (taken.1, acc.2.1 ++ taken.2.toList, acc.2.2)
-    else (acc.1, acc.2.1, acc.2.2 ++ [bytes])) (s, drops, [])
+      (taken.1, taken.2.toList ++ acc.2.1, acc.2.2)
+    else (acc.1, acc.2.1, bytes :: acc.2.2)) (s, drops.reverse, [])
+  (result.1, result.2.1.reverse, result.2.2.reverse)
 
 def step (s : State) (now : Time) (source : Port) (packets : List Bytes) : State × StepOutput :=
   let moved := advance s now
