@@ -1575,35 +1575,108 @@ def isnInput (net : Network) (localPort remotePort : UInt16) : EntropySpec.Socke
     computable from the outside. -/
 abbrev isnGenerator : EntropySpec.Generator := EntropySpec.Generator.chacha20
 
+/-- RFC 9293 section 3.4.1 and RFC 6528 section 3: the TCP engine's
+    randomness as the shared entropy spec presents it. The engine created
+    from the secret seed `seed` draws its ISN key (`Secret.isnKey`, RFC 6528
+    section 3's secretkey) as the first 32 bytes of that seed's keystream,
+    when it is created, and draws nothing else from its stream: TCP has no
+    other value to draw (the socket service picks ports, and the timestamp
+    clock is configuration). Its state is the seed, its stream stands after
+    the key, and it has no connection rows. This is the layout an
+    implementation's own stream must follow: `IsnKeyDrawn` names the key it
+    yields, and `isnEntropy_separate` proves that no other draw shares a byte
+    with it. -/
+def isnEntropy : EntropySpec.Engine where
+  State := EntropySpec.Seed
+  Key := Unit
+  create := id
+  Next _ _ := False
+  stream s := ⟨s, 32⟩
+  row _ _ := none
+  window _ u := match u with
+    | .secret .isnKey => some 0
+    | _ => none
+
+/-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: the ISN key is
+    apart from every other draw of the TCP engine (`EntropySpec.Separate`,
+    the `separate` clause of `EntropySpec.IsnObligations`). -/
+theorem isnEntropy_separate (G : EntropySpec.Generator) : EntropySpec.Separate G isnEntropy where
+  create_stream _ := rfl
+  stream_bounded _ _ _ := by
+    show 32 ≤ EntropySpec.keystreamLength
+    unfold EntropySpec.keystreamLength
+    omega
+  row_bounded _ _ _ _ _ h := by simp [isnEntropy] at h
+  stream_forward _ _ _ _ hn := (hn : False).elim
+  row_fork _ _ _ _ _ h := by simp [isnEntropy] at h
+  window_none_of_row_none _ _ _ _ _ := rfl
+  behind _ _ u p _ h := by
+    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [isnEntropy] at h
+    subst h
+    show 0 + 32 ≤ 32
+    omega
+  apart _ _ u v p q _ huv hu hv := by
+    exfalso
+    apply huv
+    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [isnEntropy] at hu
+    rcases v with _ | (_ | _ | _ | _ | _ | _) <;> simp [isnEntropy] at hv
+    rfl
+  window_fresh _ _ _ _ _ _ hn _ := (hn : False).elim
+  row_forward _ _ _ _ _ _ _ hn _ _ _ := (hn : False).elim
+
 /-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: "F() MUST NOT be
     computable from the outside", so its secretkey is not a value fixed in
-    advance but the engine's secret draw. `E` is the engine's randomness as
-    the shared entropy spec presents it, and `seed` is the secret seed the
+    advance but the TCP engine's secret draw. `seed` is the secret seed the
     world created the engine with. In every state the engine reaches, `key`
     is the 32 bytes of `seed`'s ChaCha20 keystream at the engine's
-    `Secret.isnKey` window, and that window shares no byte with any other
-    draw (`EntropySpec.Separate`). These are the key clauses of
-    `EntropySpec.IsnObligations` (`separate`, `iss_spec`) for
-    `isnGenerator`. -/
-def IsnKeyDrawn (E : EntropySpec.Engine) (seed key : EntropySpec.Seed) : Prop :=
-  EntropySpec.Separate isnGenerator E ∧
-    ∀ e, E.Reachable seed e → ∃ q, E.window e (.secret .isnKey) = some q ∧
-      key = EntropySpec.keyAt isnGenerator seed q
+    `Secret.isnKey` window (`isnEntropy`). This is the key clause of
+    `EntropySpec.IsnObligations.iss_spec` for `isnGenerator`. -/
+def IsnKeyDrawn (seed key : EntropySpec.Seed) : Prop :=
+  ∀ e, isnEntropy.Reachable seed e → ∃ q, isnEntropy.window e (.secret .isnKey) = some q ∧
+    key = EntropySpec.keyAt isnGenerator seed q
+
+/-- The only key the TCP engine draws from a seed: the first 32 bytes of the
+    seed's keystream. -/
+theorem IsnKeyDrawn.eq {seed key : EntropySpec.Seed} (h : IsnKeyDrawn seed key) :
+    key = EntropySpec.keyAt isnGenerator seed 0 := by
+  obtain ⟨q, hq, hkey⟩ := h _ .create
+  have hq0 : q = 0 := by simpa [isnEntropy] using hq.symm
+  subst hq0
+  exact hkey
+
+/-- The TCP engine draws that key from every seed. -/
+theorem isnKeyDrawn (seed : EntropySpec.Seed) :
+    IsnKeyDrawn seed (EntropySpec.keyAt isnGenerator seed 0) :=
+  fun _ _ => ⟨0, rfl, rfl⟩
+
+/-- RFC 9293 section 3.4.1: "ISN = M + F(localip, localport, remoteip,
+    remoteport, secretkey) where M is the 4 microsecond timer". Only F()
+    takes the secret key. The seed therefore reaches this side's
+    configuration only through F() (`isnOffset`): every other field is the
+    same for every seed. Without this, the timer M could subtract F()
+    (`isnClock t = 250 t + c - F(...)`) and make the ISN public, and another
+    field such as the timestamp clock could publish key bytes, though F()
+    itself has the keyed form. -/
+def SeedOnlyInIsnOffset (cfgOf : EntropySpec.Seed → LocalConfig) : Prop :=
+  ∀ seed₁ seed₂, { cfgOf seed₁ with isnOffset := fun _ _ _ => 0 } =
+    { cfgOf seed₂ with isnOffset := fun _ _ _ => 0 }
 
 /-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: `cfgOf seed` is
-    this side's configuration when the world created its engine `E` from the
-    secret seed `seed`. For every seed, F() (`isnOffset`) is the shared
-    entropy specification's keyed PRF of the socket pair
-    (`EntropySpec.isnHash` over `isnGenerator`) under the key the engine
-    drew from that seed (`IsnKeyDrawn`), as `EntropySpec.IsnObligations.iss_spec`
-    requires for every seed. So F() cannot be fixed in advance: a
-    configuration whose F() is the same for every seed fails (checked
-    below). That an observer cannot compute F() rests on two facts this
-    spec does not prove: ChaCha20 is a pseudorandom function (a published
-    cryptographic assumption), and the world keeps the seed from the
-    observer. -/
-def IsnKeyedOk (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig) : Prop :=
-  ∀ seed, ∃ key : EntropySpec.Seed, IsnKeyDrawn E seed key ∧ ∀ net localPort remotePort,
+    this side's configuration when the world created its engine from the
+    secret seed `seed`. The seed enters it only through F()
+    (`SeedOnlyInIsnOffset`), so the ISN clock M is one public timer for
+    every seed. For every seed, F() (`isnOffset`) is the shared entropy
+    specification's keyed PRF of the socket pair (`EntropySpec.isnHash`
+    over `isnGenerator`) under the key the TCP engine drew from that seed
+    (`IsnKeyDrawn`), as `EntropySpec.IsnObligations.iss_spec` requires for
+    every seed. So neither F() nor a clock that cancels it can be fixed in
+    advance (both checked below). That an observer cannot compute F() rests
+    on two facts this spec does not prove: ChaCha20 is a pseudorandom
+    function (a published cryptographic assumption), and the world keeps
+    the seed from the observer. -/
+def IsnKeyedOk (cfgOf : EntropySpec.Seed → LocalConfig) : Prop :=
+  SeedOnlyInIsnOffset cfgOf ∧
+  ∀ seed, ∃ key : EntropySpec.Seed, IsnKeyDrawn seed key ∧ ∀ net localPort remotePort,
     (cfgOf seed).isnOffset net localPort remotePort =
       EntropySpec.isnHash isnGenerator key (isnInput net localPort remotePort)
 
@@ -2685,11 +2758,12 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 §4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
 clock and offset meeting RFC 9293 §3.4.1 when a SYN is sent (MUST-8,
 `IsnClockOk`; MUST-9, `IsnKeyedOk`: for every creation seed, F() is keyed
-by what the engine `E` draws from it), the ACK deadline, and every entry
+by what the TCP engine draws from it, and nothing else depends on the seed),
+the ACK deadline, and every entry
 correct after the ones before it. The log is of the engine created from
 `seed`, so this side's configuration is `cfgOf seed`. Unused clocks add no
 rule. -/
-def ValidTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
+def ValidTrace (cfgOf : EntropySpec.Seed → LocalConfig)
     (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) : Prop :=
   ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf seed).mmsR ∧ (cfgOf seed).mmsR ≤ maxSegmentLen net ∧
@@ -2699,25 +2773,25 @@ def ValidTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfi
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf seed).clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf seed).isnClock ∧ IsnKeyedOk E cfgOf) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf seed).isnClock ∧ IsnKeyedOk cfgOf) ∧
   AckDeadlinesOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf seed) a pe
 
 /-- A segment fit to send after the log `tr`: the log with it appended is
 correct. -/
-def ValidOutgoing (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
+def ValidOutgoing (cfgOf : EntropySpec.Seed → LocalConfig)
     (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) (x : Tx) : Prop :=
-  ValidTrace E cfgOf seed net tolPpm a (tr ++ [.sent x])
+  ValidTrace cfgOf seed net tolPpm a (tr ++ [.sent x])
 
 /-- A complete log, with nothing left to do: correct, no reply still owed,
 no reset of this side's own still waiting for the connection to be deleted,
 and every segment that needed an ACK acknowledged within 500 ms or the
 connection over within that time. -/
-def ValidFinishedTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
+def ValidFinishedTrace (cfgOf : EntropySpec.Seed → LocalConfig)
     (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) : Prop :=
-  ValidTrace E cfgOf seed net tolPpm a tr ∧ owedReplies a tr = [] ∧ pendingAbort a tr = false ∧
+  ValidTrace cfgOf seed net tolPpm a tr ∧ owedReplies a tr = [] ∧ pendingAbort a tr = false ∧
   ∀ i r, tr[i]? = some (.received r) → needsAck a (tr.take i) r = true →
     (∃ k t, i < k ∧ tr[k]? = some (.sent t) ∧ t.t < r.t + ackDelayMs ∧ acksRx a (tr.take i) r t = true) ∨
     (∃ k e, i < k ∧ tr[k]? = some e ∧ e.time < r.t + ackDelayMs ∧ ended (tr.take (k + 1)) = true)
@@ -2929,88 +3003,36 @@ private def exCrossWindowReply : Tx :=
 #guard res (parseOptions [30, 2, 3, 3, 14, 3, 3, 0]) =
   .inr [.unknown 30 [], .windowScale 14, .windowScale 0]
 
-/-- The smallest engine that draws an ISN key: its state is the seed it was
-    created with, it never moves, its stream stands after the 32 bytes it
-    drew at creation, and its only window is `Secret.isnKey` at position 0. -/
-private def exIsnEngine : EntropySpec.Engine where
-  State := EntropySpec.Seed
-  Key := Unit
-  create := id
-  Next _ _ := False
-  stream s := ⟨s, 32⟩
-  row _ _ := none
-  window _ u := match u with
-    | .secret .isnKey => some 0
-    | _ => none
-
-private theorem exIsnEngine_separate (G : EntropySpec.Generator) :
-    EntropySpec.Separate G exIsnEngine where
-  create_stream _ := rfl
-  stream_bounded _ _ _ := by
-    show 32 ≤ EntropySpec.keystreamLength
-    unfold EntropySpec.keystreamLength
-    omega
-  row_bounded _ _ _ _ _ h := by simp [exIsnEngine] at h
-  stream_forward _ _ _ _ hn := (hn : False).elim
-  row_fork _ _ _ _ _ h := by simp [exIsnEngine] at h
-  window_none_of_row_none _ _ _ _ _ := rfl
-  behind _ _ u p _ h := by
-    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at h
-    subst h
-    show 0 + 32 ≤ 32
-    omega
-  apart _ _ u v p q _ huv hu hv := by
-    exfalso
-    apply huv
-    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at hu
-    rcases v with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at hv
-    rfl
-  window_fresh _ _ _ _ _ _ hn _ := (hn : False).elim
-  row_forward _ _ _ _ _ _ _ hn _ _ _ := (hn : False).elim
-
-/-- RFC 9293 §3.4.1 (MUST-9): the ISN key of the engine created from any
-    seed is that seed's keystream at the engine's `Secret.isnKey` window. -/
-private theorem exIsnKeyDrawn (seed : EntropySpec.Seed) :
-    IsnKeyDrawn exIsnEngine seed (EntropySpec.keyAt isnGenerator seed 0) :=
-  ⟨exIsnEngine_separate _, fun _ _ => ⟨0, rfl, rfl⟩⟩
-
-/-- The only key `exIsnEngine` draws from a seed. -/
-private theorem exIsnKey_eq {seed key : EntropySpec.Seed} (h : IsnKeyDrawn exIsnEngine seed key) :
-    key = EntropySpec.keyAt isnGenerator seed 0 := by
-  obtain ⟨q, hq, hkey⟩ := h.2 _ .create
-  have hq0 : q = 0 := by simpa [exIsnEngine] using hq.symm
-  subst hq0
-  exact hkey
-
 /-- RFC 9293 §3.4.1 (MUST-9): a key fixed in advance is not the engine's draw.
     The public zero seed is not the key drawn from it: the drawn key starts
     with byte 0x76, the first byte of RFC 8439 A.1 test vector 1. -/
-example : ¬IsnKeyDrawn exIsnEngine EntropySpec.Examples.zeroSeed EntropySpec.Examples.zeroSeed := by
+example : ¬IsnKeyDrawn EntropySpec.Examples.zeroSeed EntropySpec.Examples.zeroSeed := by
   intro h
-  have hkey := exIsnKey_eq h
+  have hkey := h.eq
   have first : ((EntropySpec.keyAt isnGenerator
       EntropySpec.Examples.zeroSeed 0).bytes.take 1).map (·.val) = [0x76] := by
     decide +kernel
   rw [← hkey] at first
   exact absurd first (by decide)
 
-/-- RFC 9293 §3.4.1 (MUST-9): an engine that never draws the ISN key meets
-    `IsnKeyDrawn` for no key at all. -/
-example (key : EntropySpec.Seed) :
-    ¬IsnKeyDrawn { exIsnEngine with window := fun _ _ => none }
-      EntropySpec.Examples.zeroSeed key := by
-  intro ⟨_, h⟩
-  obtain ⟨q, hq, _⟩ := h _ .create
-  cases hq
-
 -- A concrete wire SYN satisfies the complete trace contract.
 @[irreducible] private def exWireOffset (seed : EntropySpec.Seed) (net : Network) (lp rp : UInt16) :
     Nat :=
   EntropySpec.isnHash isnGenerator (EntropySpec.keyAt isnGenerator seed 0) (isnInput net lp rp)
 
-/-- Pick the timer's origin so this example retains wire ISN 1000. The
-    offset is the actual keyed PRF under the key `exIsnEngine` draws from
-    the zero seed. The timer still advances by 250 counts per millisecond. -/
+private theorem exWireOffset_lt (seed : EntropySpec.Seed) : exWireOffset seed exNet 12345 80 < 2 ^ 32 := by
+  unfold exWireOffset EntropySpec.isnHash
+  have h := Wire.leNat_lt ((EntropySpec.prf isnGenerator
+    (EntropySpec.keyAt isnGenerator seed 0) (isnInput exNet 12345 80).encode).bytes.take 4)
+  simp only [List.length_take, EntropySpec.Seed.length_eq,
+    Nat.min_eq_left (by decide : 4 ≤ 32)] at h
+  rw [show (256 : Nat) ^ 4 = 2 ^ 32 by decide] at h
+  exact h
+
+/-- One public ISN timer, the same for every seed. Its origin is picked so
+    that the zero seed's wire ISN on the example pair is 1000; it advances by
+    250 counts per millisecond. The offset is the keyed PRF under the key the
+    TCP engine draws from the zero seed. -/
 private def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
@@ -3020,29 +3042,25 @@ private def exWireConfig : LocalConfig :=
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
 
-/-- The same side created from any seed: F() is keyed by that seed's draw. -/
+/-- The same side created from any seed: only F() changes, keyed by that
+    seed's draw. -/
 private def exWireCfgOf (seed : EntropySpec.Seed) : LocalConfig :=
-  { exWireConfig with
-    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset seed exNet 12345 80),
-    isnOffset := exWireOffset seed }
+  { exWireConfig with isnOffset := exWireOffset seed }
 
 private theorem exWireCfgOf_zero : exWireCfgOf EntropySpec.Examples.zeroSeed = exWireConfig := rfl
 
-private theorem exWireKeyed : IsnKeyedOk exIsnEngine exWireCfgOf := fun seed =>
-  ⟨_, exIsnKeyDrawn seed, fun net lp rp => by
+private theorem exWireKeyed : IsnKeyedOk exWireCfgOf :=
+  ⟨fun _ _ => rfl, fun seed => ⟨_, isnKeyDrawn seed, fun net lp rp => by
     show exWireOffset seed net lp rp = _
     unfold exWireOffset
-    rfl⟩
+    rfl⟩⟩
 
 /-- A second public seed: 31 zero bytes, then 1. -/
 private def exOtherSeed : EntropySpec.Seed :=
   ⟨List.replicate 31 (Wire.byte 0) ++ [Wire.byte 1], by simp⟩
 
-/-- RFC 9293 §3.4.1 (MUST-9): `IsnKeyedOk` rejects an F() fixed in advance.
-    Here every seed gets the zero seed's F(), which is the right F() for the
-    zero seed. The PRF under the keys drawn from the zero seed and from
-    `exOtherSeed` differs at the example's socket pair, so no single F()
-    meets both. -/
+/-- The PRF under the keys drawn from the zero seed and from `exOtherSeed`
+    differs at the example's socket pair. -/
 private theorem exIsnHash_differ :
     EntropySpec.isnHash isnGenerator (EntropySpec.keyAt isnGenerator EntropySpec.Examples.zeroSeed 0)
         { localAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 1], localPort := 12345,
@@ -3058,15 +3076,45 @@ private theorem exIsnInput :
         remoteAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 2], remotePort := 80 } :=
   rfl
 
-example : ¬IsnKeyedOk exIsnEngine (fun _ => exWireConfig) := by
+private theorem exWireOffset_differ :
+    exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80 ≠ exWireOffset exOtherSeed exNet 12345 80 := by
   intro h
+  unfold exWireOffset at h
+  rw [exIsnInput] at h
+  exact exIsnHash_differ h
+
+/-- RFC 9293 §3.4.1 (MUST-9): `IsnKeyedOk` rejects an F() fixed in advance.
+    Here every seed gets the zero seed's F(), which is the right F() for the
+    zero seed, and no single F() is right for both seeds. -/
+example : ¬IsnKeyedOk (fun _ => exWireConfig) := by
+  intro ⟨_, h⟩
   obtain ⟨k0, h0, f0⟩ := h EntropySpec.Examples.zeroSeed
   obtain ⟨k1, h1, f1⟩ := h exOtherSeed
   have e0 := f0 exNet 12345 80
   have e1 := f1 exNet 12345 80
-  rw [exIsnKey_eq h0, exIsnInput] at e0
-  rw [exIsnKey_eq h1, exIsnInput] at e1
+  rw [h0.eq, exIsnInput] at e0
+  rw [h1.eq, exIsnInput] at e1
   exact exIsnHash_differ (e0.symm.trans e1)
+
+/-- A configuration whose timer M cancels F(): each seed's clock origin
+    subtracts that seed's F() on the example pair, so the ISN there is
+    250 t + 750 for every seed although F() itself is keyed. -/
+private def exCancelCfgOf (seed : EntropySpec.Seed) : LocalConfig :=
+  { exWireConfig with
+    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset seed exNet 12345 80),
+    isnOffset := exWireOffset seed }
+
+/-- RFC 9293 §3.4.1 (MUST-9, "M is the 4 microsecond timer"): `IsnKeyedOk`
+    rejects that configuration, because its timer differs between seeds. -/
+example : ¬IsnKeyedOk exCancelCfgOf := by
+  intro ⟨hsame, _⟩
+  have hc := congrArg (fun c : LocalConfig => c.isnClock 0)
+    (hsame EntropySpec.Examples.zeroSeed exOtherSeed)
+  dsimp only [exCancelCfgOf] at hc
+  have h0 := exWireOffset_lt EntropySpec.Examples.zeroSeed
+  have h1 := exWireOffset_lt exOtherSeed
+  exact exWireOffset_differ (by omega)
+
 private def exWireSend : Tx :=
   { t := 1, bytes := exSyn,
     seg := { header := parseHeader exSyn, options := [.mss 1460, .sackPermitted, .timestamps 1 0, .windowScale 7], data := [] },
@@ -3078,15 +3126,7 @@ private def exWireAgreed : Agreed :=
 
 private theorem exWireIsn :
     UInt32.ofNat (exWireConfig.isnClock 1 + exWireConfig.isnOffset exNet 12345 80) = 1000 := by
-  have bound : exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80 < 2 ^ 32 := by
-    unfold exWireOffset EntropySpec.isnHash
-    have h := Wire.leNat_lt ((EntropySpec.prf isnGenerator
-      (EntropySpec.keyAt isnGenerator EntropySpec.Examples.zeroSeed 0)
-      (isnInput exNet 12345 80).encode).bytes.take 4)
-    simp only [List.length_take, EntropySpec.Seed.length_eq,
-      Nat.min_eq_left (by decide : 4 ≤ 32)] at h
-    rw [show (256 : Nat) ^ 4 = 2 ^ 32 by decide] at h
-    exact h
+  have bound := exWireOffset_lt EntropySpec.Examples.zeroSeed
   change UInt32.ofNat (250 + (2 ^ 32 + 750 - exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80) +
     exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80) = 1000
   rw [show 250 + (2 ^ 32 + 750 - exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80) +
@@ -3110,7 +3150,7 @@ example :
   decide +kernel
 
 private theorem wireSynTrace :
-    ValidTrace exIsnEngine exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
+    ValidTrace exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
       [.sent exWireSend] := by
   have hprop : TsClockProportional exWireConfig.clock 0 := by
     refine ⟨by decide, 1, 1, by decide, by decide, by decide, by decide, ?_⟩
@@ -3136,7 +3176,7 @@ private theorem wireSynTrace :
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock ∧ IsnKeyedOk exIsnEngine exWireCfgOf := by
+  have hisn : IsnClockOk exWireConfig.isnClock ∧ IsnKeyedOk exWireCfgOf := by
     refine ⟨?_, exWireKeyed⟩
     intro t₁ t₂ h
     dsimp [exWireConfig]
@@ -3192,9 +3232,9 @@ private def corruptSynTrace : List Event :=
 
 /-- The named sound wire trace is accepted; checksum corruption invalidates its send. -/
 example :
-    ValidTrace exIsnEngine exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
+    ValidTrace exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
         [.sent exWireSend] ∧
-      ¬ValidTrace exIsnEngine exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
+      ¬ValidTrace exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
         corruptSynTrace := by
   refine ⟨wireSynTrace, ?_⟩
   intro invalid
