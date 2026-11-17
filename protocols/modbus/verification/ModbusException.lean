@@ -78,6 +78,14 @@ theorem seen_clone_spec (v : modbus.ExceptionPdu.CODEC.Seen) :
     modbus.ExceptionPdu.CODEC.Seen.Insts.CoreCloneClone.clone v = ok v := rfl
 theorem assert_fields_spec (v : modbus.ExceptionPdu) :
     modbus.ExceptionPdu.Insts.CoreCmpEq.assert_fields_are_eq v = ok () := rfl
+theorem eq_spec (v w : modbus.ExceptionPdu) :
+    ∃ r, modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq v w = ok r ∧
+      (r = true ↔ v = w) := by
+  obtain ⟨f, c⟩ := v
+  obtain ⟨f', c'⟩ := w
+  by_cases hf : f = f' <;>
+    simp [modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq, hf,
+      modbus.ExceptionPdu.mk.injEq]
 theorem from_values_spec (f c : U8) :
     modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values (f, c, ()) = ok ⟨f, c⟩ := rfl
 
@@ -85,5 +93,6 @@ theorem from_values_spec (f c : U8) :
 #print axioms encode_exception_refines
 #print axioms encodeExceptionSound
 #print axioms encodeExceptionComplete
+#print axioms eq_spec
 
 end ModbusException
