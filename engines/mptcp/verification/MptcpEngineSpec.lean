@@ -32,7 +32,8 @@ are outside this endpoint's scope.
 | 3.1 | Either checksum requirement enables checksums, including A=0 then A=1 | `receiveSyn`, `receiveCapable` |
 | 3.1 | Reject a checksum requirement the host will not honor | `usable`, `receiveSyn`, `receiveCapable` |
 | 3.1 | Unsupported proposals get no MP_CAPABLE response | `receiveSyn` |
-| 3.1 | Missing capability on any handshake leg causes regular TCP | `receiveSyn`, `receiveCapable`, `plainEstablished` |
+| 3.1 | Missing capability on a completed handshake causes regular TCP | `receiveSyn`, `receiveCapable`, `plainEstablished` |
+| 3, RFC 9293 sections 3.10.7.3 and 3.10.7.4 | An opening reset fails an active open or returns a passive open to LISTEN, without establishment | `receive`, `resetOpening`, `act` |
 | 3.2 | Store Address ID to address mappings, including initial ID zero | `observe`, `receiveJoinSyn`, `receiveJoin`, `receiveAddress` |
 | 3.2 | ACK the final JOIN packet | `receiveJoin` |
 | 3.2 | Retransmit the final JOIN packet until ACK or TCP retry limit | `joinTimeout`, `TimersServiced` |
@@ -958,6 +959,18 @@ before accepting payload or processing any other MPTCP option. -/
 def fastCloseKey? (r : Segment) : Option UInt64 :=
   r.options.findSome? fun o => match o with | .fastClose k => some k | _ => none
 
+/-- RFC 9293 sections 3.10.7.3 and 3.10.7.4: a failed active handshake
+reports failure; a passive handshake returns to listening. Neither reports
+establishment. Consumed entropy remains consumed when the socket is reused. -/
+def resetOpening (s : State) : State :=
+  let fresh := { Initial s.config s.liveKeys with
+    now := s.now
+    keyDraw := s.keyDraw
+    nonceDraw := s.nonceDraw
+    output := s.output }
+  if s.initiator then { fresh with output := s.output ++ [.failed] }
+  else { fresh with phase := .listen }
+
 /-- RFC 8684 sections 3 and 4: the complete fixed receive transition. -/
 noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
     (retainAddress : Bool) : State :=
@@ -985,9 +998,14 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
       else s
     else if p.phase == .joinSent || p.phase == .joinReceived || p.phase == .preEstablished then
       if r.rst then
+        let transient := r.options.findSome? fun o => match o with
+          | .tcpRst transient _ => some transient
+          | _ => none
+        let p := { p with retryAllowed := transient.getD p.retryAllowed }
         let s := putPath s { p with phase := .failed, functioning := false, due := none }
         { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd], joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) }
       else receiveJoin s p r
+    else if r.rst && p.phase == .initial then resetOpening s
     else
       let previousAck := s.rcvNxt
       let s := bufferSubflow s p r
@@ -1432,8 +1450,10 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
     match getPath s id with
     | none => s
     | some p =>
-      let s := reset s p .unacceptablePerformance
-      { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd] }
+      if p.phase == .initial then resetOpening s
+      else
+        let s := reset s p .unacceptablePerformance
+        { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd] }
   | .pathClosed id =>
     match getPath s id with
     | none => s
@@ -1486,8 +1506,11 @@ structure TcpBinding (trace : List Event) : Prop where
     e.input = .packet r keep → congestionEligible r = false →
     .congestionAck r.path r.subAck ∉ e.state.output.drop before.state.output.length
   connectionWindow : ∀ e ∈ trace, e.state.rcvNxt ≤ e.state.receiveEdge
+  /-- The initial tuple stays fixed until the incarnation closes or returns
+  to LISTEN, where RFC 9293 section 3.10.7.4 permits a new handshake. -/
   originalTuple : ∀ i e next, (trace)[i]? = some e → (trace)[i + 1]? = some next →
-    e.state.original.isSome = true → next.state.original = e.state.original
+    e.state.original.isSome = true → next.state.phase ≠ .closed → next.state.phase ≠ .listen →
+    next.state.original = e.state.original
 
 /-- RFC 8684 section 3.3.6: retransmission on another path never cancels
 the original TCP retransmission queue. Acknowledgment or declared failure
@@ -4271,15 +4294,17 @@ example : keptIrs (TcpSpec.returnToListen synRcvdTcb) (some 1000) = none := rfl
 example : irsAfter { state := .listen } none (some (synAt 5000)) = some 5000 := by decide
 
 -- The listener of the earlier example took the opening SYN on path 0 and is
--- in `synReceived`. Told `failed` for that path, the engine fails it.
+-- in `synReceived`. TCP's return to LISTEN returns the engine to its listener.
 private noncomputable def openedListener : State :=
   receive ⟨fun _ => 7, fun _ => 0⟩ listener openingSyn false
 
 example : ∃ p, getPath openedListener 0 = some p ∧
     endInput p .failed = .failed 0 ∧ Allowed ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0) :=
   ⟨_, rfl, rfl, _, rfl⟩
-example : ((act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).paths.map (·.phase)) =
-    [.failed] := by rfl
+example : (act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).phase = .listen ∧
+    (act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).paths = [] ∧
+    (act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).output = openedListener.output := by
+  exact ⟨rfl, rfl, rfl⟩
 
 -- A SYN before the window (at 1000, with one data octet at 1001 and an ACK
 -- of our SYN) is accepted: TCP trims the SYN off, takes the rest and
@@ -4421,11 +4446,49 @@ private noncomputable def refusalParts : Parts State TcpSpec.Tcb TcpSpec.Effect 
 private def refusalHost : Host State TcpSpec.Tcb Unit :=
   { conns := [((), joinState)], sockets := [⟨tuple, synSentTcb, none⟩] }
 
+-- RFC 8684 section 3.6: a permanent refusal prevents another JOIN to the
+-- same endpoint even after address discovery refreshes failedEndpoints.
+example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).paths.map
+    (·.retryAllowed)) = [false] := rfl
+example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState
+    { refusalRead with options := [.tcpRst true .mptcpSpecific] } false).paths.map
+    (·.retryAllowed)) = [true] := rfl
+
+private def openingState (active : Bool) : State :=
+  { Initial {} [] with
+    phase := if active then .synSent else .synReceived
+    initiator := active
+    original := some tuple
+    initialPath := some 0
+    paths := [{ id := 0, tuple }] }
+
+private def openingHost (active : Bool) : Host State TcpSpec.Tcb Unit :=
+  { conns := [((), openingState active)], sockets :=
+    [if active then ⟨tuple, synSentTcb, none⟩ else ⟨tuple, passiveTcb, some 1000⟩] }
+
+-- A reset is handled before plain-TCP negotiation fallback.
+example : (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState true) refusalRead false).phase = .closed ∧
+    (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState true) refusalRead false).output = [.failed] :=
+  ⟨rfl, rfl⟩
+example : (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState false) refusalRead false).phase = .listen ∧
+    (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState false) refusalRead false).output = [] :=
+  ⟨rfl, rfl⟩
+
 -- Exercise the composition from a TCP event with no IRS all the way to
--- the JOIN failure, including the endpoint recorded for retry policy.
-example : ((refusalParts.tcpEvent refusalHost 0 0 {}
-    (.segment { segment := joinRefusal } 0) false).conns.map
-      (fun e => e.2.failedEndpoints)) = [[tuple.remoteEnd]] := by
+-- failure. Once the path has ended, TCP's end report cannot process it again.
+private theorem refusal_result (st : State)
+    (route : routeBy id [st] refusalRead = some 0)
+    (hpath : pathFor st tuple = 0)
+    (hadm : Admitted ⟨fun _ => 7, fun _ => 0⟩ st 0 (.packet refusalRead false))
+    (hno : ownerOf [refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ st 0
+      (.packet refusalRead false)] tuple = none) :
+    (refusalParts.tcpEvent { refusalHost with conns := [((), st)] } 0 0 {}
+      (.segment { segment := joinRefusal } 0) false).conns =
+      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ st 0 (.packet refusalRead false))] := by
+  let refusalHost : Host State TcpSpec.Tcb Unit :=
+    { conns := [((), st)], sockets := [⟨tuple, synSentTcb, none⟩] }
+  change (refusalParts.tcpEvent refusalHost 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns = _
   have hi : ¬ SegmentIgnored (tcpFlags joinRefusal) (rawOptions joinRefusal) := by
     rintro ⟨b, hb, e, he, _⟩
     have hb' : b = [30, 4, 0x80, 1] := by
@@ -4474,10 +4537,10 @@ example : ((refusalParts.tcpEvent refusalHost 0 0 {}
     change (refusalParts.receive sub joinRefusal).bind _ = _
     rw [hr]
     simp only [Option.bind_some]
-    have route : refusalParts.route (g.conns.map (·.2)) refusalRead = some 0 := by
-      change routeBy id [joinState] refusalRead = some 0
-      decide
-    rw [route]
+    have hrouting : refusalParts.route (g.conns.map (·.2)) refusalRead = some 0 := route
+    rw [hrouting]
+    change some (0, Input.packet { refusalRead with path := pathFor st tuple } false) = _
+    rw [hpath]
     rfl
   have hh : handshakeAckOf synSentTcb (((0 : Nat) : Rat) / 1000)
       (.segment { segment := joinRefusal } 0) = none :=
@@ -4489,20 +4552,16 @@ example : ((refusalParts.tcpEvent refusalHost 0 0 {}
   rw [ha]
   have hirs : irsAfter synSentTcb none (some joinRefusal) = none := rfl
   rw [hirs, hh]
-  change ((match refusalParts.joinRefused refusalHost sub (some joinRefusal) with
+  change (match refusalParts.joinRefused refusalHost sub (some joinRefusal) with
     | some seg => refusalParts.refuse refusalHost tuple seg
     | none => refusalParts.afterArrival (refusalParts.arrive g 0 sub joinRefusal false) 0
-        ⟨tuple, synSentTcb, none⟩ result none false).conns.map
-      (fun (e : Unit × State) => e.2.failedEndpoints)) = [[tuple.remoteEnd]]
+        ⟨tuple, synSentTcb, none⟩ result none false).conns = _
   rw [hj]
   simp only [Parts.arrive, hd]
   change ((refusalParts.afterArrival (refusalParts.feed g 0 0 (.packet refusalRead false)) 0
-    ⟨tuple, synSentTcb, none⟩ result none false).conns.map
-    (fun e => e.2.failedEndpoints)) = [[tuple.remoteEnd]]
-  have hadm : Admitted ⟨fun _ => 7, fun _ => 0⟩ joinState 0 (.packet refusalRead false) :=
-    ⟨by decide, fun _ => rfl, by change Phase.established ≠ .closed; decide⟩
+    ⟨tuple, synSentTcb, none⟩ result none false).conns) = _
   have hX : (refusalParts.feed g 0 0 (.packet refusalRead false)).conns =
-      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ joinState 0 (.packet refusalRead false))] := by
+      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ st 0 (.packet refusalRead false))] := by
     simp only [Parts.feed, g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
     split
     · exact (Impl.deliver_conns (specImpl decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0⟩)) 0 _ _).1
@@ -4511,8 +4570,28 @@ example : ((refusalParts.tcpEvent refusalHost 0 0 {}
   -- left: the reset that TCP reports (`pathEndOf`) and its timeout change
   -- reach no incarnation a second time.
   rw [Parts.afterArrival_noOwner]
-  · rw [hX]; rfl
-  · rw [hX]; rfl
+  · exact hX
+  · rw [hX]; exact hno
+
+example : ((refusalParts.tcpEvent refusalHost 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map
+    (fun e => (e.2.failedEndpoints, e.2.paths.map (·.retryAllowed)))) =
+    [([tuple.remoteEnd], [false])] := by
+  change ((refusalParts.tcpEvent { refusalHost with conns := [((), joinState)] } 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map _) = _
+  rw [refusal_result joinState (by decide) rfl
+    ⟨by decide, fun _ => rfl, by change Phase.established ≠ .closed; decide⟩ (by rfl)]
+  rfl
+
+-- The TCP event delivers the accepted reset before reporting TCP's close.
+example : ((refusalParts.tcpEvent (openingHost true) 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map
+    (fun e => (e.2.phase, e.2.output))) = [(.closed, [.failed])] := by
+  change ((refusalParts.tcpEvent { refusalHost with conns := [((), openingState true)] } 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map _) = _
+  rw [refusal_result (openingState true) (by decide) rfl
+    ⟨by decide, fun _ => rfl, by change Phase.synSent ≠ .closed; decide⟩ (by rfl)]
+  rfl
 
 end Examples
 
