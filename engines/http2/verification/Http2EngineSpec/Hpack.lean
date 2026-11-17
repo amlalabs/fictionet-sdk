@@ -14,11 +14,24 @@ def evictLoop (max : Nat) : Nat → List Field → List Field
   | 0, t => t
   | n + 1, t => if tableSize t ≤ max then t else evictLoop max n t.dropLast
 
-/-- §4.3, §4.4: evict entries from the end of the dynamic table (the oldest)
-until its size is less than or equal to `max`. After `t.length` drops the
-table is empty, with size 0, so the loop always reaches the condition. -/
+/-- §4.3, §4.4: retain the longest newest-first prefix fitting the capacity.
+    The rest consists of the oldest entries. Each visited field is inspected
+    once, including its name and value lengths; no remaining table is rescanned.
+    The second component counts these octet visits and one entry visit, plus
+    the terminal visit. Keeping the count in this operation ties the work
+    measure to the result used by `step`. -/
+def evictPrefix (max : Nat) : List Field → List Field × Nat
+  | [] => ([], 1)
+  | f :: fs =>
+    let size := entrySize f
+    if size ≤ max then
+      let (kept, work) := evictPrefix (max - size) fs
+      (f :: kept, work + size)
+    else ([], size + 1)
+
+/-- §4.3, §4.4: eviction removes only an oldest suffix. -/
 def evictTo (max : Nat) (t : List Field) : List Field :=
-  evictLoop max t.length t
+  (evictPrefix max t).1
 
 /-- §4.4: adding a new entry. First evict from the end until the table size is
 at most `max - entrySize e`, or until the table is empty. Then, if the entry's

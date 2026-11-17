@@ -19,8 +19,17 @@ theorem evictLoop_bound (limit fuel : Nat) (table : List Field)
       omega
 
 theorem evictTo_bound (limit : Nat) (table : List Field) :
-    tableSize (evictTo limit table) ≤ limit :=
-  evictLoop_bound limit table.length table (Nat.le_refl _)
+    tableSize (evictTo limit table) ≤ limit := by
+  induction table generalizing limit with
+  | nil => simp [evictTo, evictPrefix, tableSize]
+  | cons field rest ih =>
+    simp only [evictTo, evictPrefix]
+    split
+    · rename_i fits
+      have bound := ih (limit - entrySize field)
+      simp only [evictTo, tableSize, List.map_cons, List.sum_cons] at bound ⊢
+      omega
+    · simp [tableSize]
 
 theorem insertEntry_bound (limit : Nat) (field : Field) (table : List Field) :
     tableSize (insertEntry limit field table) ≤ limit := by
