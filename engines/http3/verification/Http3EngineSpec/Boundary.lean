@@ -1,6 +1,7 @@
 import Http3EngineSpec.Opening
 import Http3EngineSpec.Receiving
 import Http3EngineSpec.Sending
+import Http3EngineSpec.ImplicitStreams
 
 /-!
 The concrete multiplexed stream-service boundary for HTTP/3.
@@ -8,10 +9,11 @@ The concrete multiplexed stream-service boundary for HTTP/3.
 RFC 9000 sections 2.1 and 4.6 separate cumulative stream names from live
 storage. Each name space has a fixed live-row budget. `next` remembers every
 implicitly opened identity; `retired` counts rows whose obligations have
-ended. An identity below `next` and absent from the live rows is retired.
+ended. Compact intervals identify untouched implicit streams. An identity
+below `next` absent from both the rows and those intervals is retired.
 There is no list of tombstones. A peer's higher-numbered stream consumes
-already admitted slots for the implicit lower streams, but does not produce
-a batch of application notifications for those inactive streams.
+already admitted slots for implicit lower streams without materializing
+their rows or producing a batch of application notifications.
 
 Retirement is a service operation only after the stream's terminal notices,
 send grants, and exposed receive/send leases have been returned. HTTP owns
@@ -29,13 +31,14 @@ protocol obligations.
 namespace Http3Stream
 namespace Boundary
 
-/-- A fixed-capacity table's mathematical view. Rows are kept in increasing
-ordinal order. The runtime can use fixed cells and numeric row indices. -/
+/-- A fixed-capacity table's mathematical view. Rows are stored in activation
+order. Untouched ordinals use compact intervals, not full stream rows. -/
 structure Space (α : Type) where
   capacity : Nat
   limit : Nat
   next : Nat := 0
   retired : Nat := 0
+  implicit : List Implicit.Interval := []
   rows : List (Nat × α) := []
   deriving Repr
 
@@ -45,20 +48,28 @@ def initial (capacity : Nat) : Space α :=
   { capacity, limit := min capacity nameBound }
 
 def Bounded (s : Space α) : Prop :=
-  s.rows.length + s.retired = s.next ∧ s.next ≤ s.limit ∧
+  s.rows.length + Implicit.size s.implicit + s.retired = s.next ∧ s.next ≤ s.limit ∧
   s.limit ≤ s.retired + s.capacity ∧ s.limit ≤ nameBound
 
-def Names (s : Space α) : Prop :=
-  s.rows.Pairwise (fun a b => a.1 < b.1) ∧ ∀ row ∈ s.rows, row.1 < s.next
+def names (s : Space α) : List Nat := s.rows.map Prod.fst ++ Implicit.expand s.implicit
 
-/-- Missing rows below `next` have already retired. Higher identities may
-only use cumulative admission already promised to the peer. -/
+def Names (s : Space α) : Prop :=
+  s.names.Nodup ∧ (∀ n ∈ s.names, n < s.next) ∧ Implicit.Normal s.implicit
+
+/-- Only an observed ordinal gets a row. A later implicit ordinal splits its
+interval. A retired ordinal stays retired. The old range map allocated every
+skipped row; numeric implicit opening does not require physical allocation
+(RFC 9000 section 2.1). Higher ordinals use previously advertised credit. -/
 def grow (s : Space α) (ordinal : Nat) (make : Nat → α) : Option (Space α) :=
-  if ordinal < s.next then some s
+  if ordinal < s.next then
+    match Implicit.take ordinal s.implicit with
+    | none => some s
+    | some remaining => some { s with implicit := remaining, rows := s.rows ++ [(ordinal, make ordinal)] }
   else if s.limit ≤ ordinal then none
   else some { s with
     next := ordinal + 1
-    rows := s.rows ++ (List.range' s.next (ordinal + 1 - s.next)).map (fun n => (n, make n)) }
+    implicit := s.implicit ++ Implicit.interval s.next (ordinal - s.next)
+    rows := s.rows ++ [(ordinal, make ordinal)] }
 
 /-- The caller has discharged the row's protocol and ownership obligations.
 One retirement permits one further ordinal until the finite name space ends. -/
@@ -76,58 +87,117 @@ def lookup (s : Space α) (ordinal : Nat) : Option (Nat × α) :=
   s.rows.find? (fun row => row.1 == ordinal)
 
 theorem initial_bounded (capacity : Nat) : (initial capacity : Space α).Bounded := by
-  simp [initial, Bounded]
+  simp [initial, Bounded, Implicit.size]
   exact ⟨Nat.min_le_left _ _, Nat.min_le_right _ _⟩
 
 theorem initial_names (capacity : Nat) : (initial capacity : Space α).Names := by
-  simp [initial, Names]
+  simp [initial, Names, names, Implicit.expand, Implicit.Normal]
 
 theorem live_bound {s : Space α} (h : s.Bounded) : s.rows.length ≤ s.capacity := by
   rcases h with ⟨count, opened, admitted, _⟩
   omega
 
 theorem admitted_liability {s : Space α} (h : s.Bounded) :
-    s.rows.length + (s.limit - s.next) ≤ s.capacity := by
+    s.rows.length + Implicit.size s.implicit + (s.limit - s.next) ≤ s.capacity := by
   rcases h with ⟨count, opened, admitted, _⟩
+  omega
+
+/-- Physical rows and interval descriptors, plus every future ordinal the
+peer may open, fit the already reserved storage. A long skipped interval
+uses one descriptor, but its full stream-credit liability stays charged. -/
+theorem sparse_storage {s : Space α} (bounded : s.Bounded) (named : s.Names) :
+    s.rows.length + s.implicit.length + (s.limit - s.next) ≤ s.capacity := by
+  have descriptors := Implicit.intervals_bound named.2.2
+  have liability := admitted_liability bounded
   omega
 
 theorem grow_bounded {s next : Space α} (h : s.Bounded) (ordinal : Nat) (make : Nat → α)
     (grown : s.grow ordinal make = some next) : next.Bounded := by
   unfold grow at grown
   split at grown
-  · cases grown
-    exact h
+  · cases taken : Implicit.take ordinal s.implicit with
+    | none => simp only [taken] at grown; cases grown; exact h
+    | some remaining =>
+      simp only [taken] at grown
+      cases grown
+      have count := Implicit.take_size taken
+      rcases h with ⟨countBefore, opened, admitted, bound⟩
+      simp only [Bounded, List.length_append, List.length_singleton]
+      omega
   split at grown
   · cases grown
   cases grown
   rcases h with ⟨count, opened, admitted, bound⟩
-  simp only [Bounded, List.length_append, List.length_map, List.length_range']
+  have added : Implicit.size (s.implicit ++ Implicit.interval s.next (ordinal - s.next)) =
+      Implicit.size s.implicit + (ordinal - s.next) := by
+    simp [Implicit.size_expand, Implicit.expand_append, Implicit.expand_interval]
+  simp only [Bounded, List.length_append, List.length_singleton, added]
   omega
 
 theorem grow_names {s next : Space α} (h : s.Names) (ordinal : Nat) (make : Nat → α)
     (grown : s.grow ordinal make = some next) : next.Names := by
   unfold grow at grown
   split at grown
-  · cases grown
-    exact h
+  · cases taken : Implicit.take ordinal s.implicit with
+    | none => simp only [taken] at grown; cases grown; exact h
+    | some remaining =>
+      simp only [taken] at grown
+      cases grown
+      obtain ⟨member, meaning⟩ := Implicit.take_meaning taken
+      have perm := (List.Perm.refl (s.rows.map Prod.fst)).append (List.perm_cons_erase member)
+      have reordered : (s.rows.map Prod.fst ++ ordinal :: Implicit.expand remaining).Perm s.names := by
+        simpa only [names, meaning] using perm.symm
+      refine ⟨?_, ?_, Implicit.take_normal h.2.2 taken⟩
+      · simpa only [names, List.map_append, List.map_singleton, List.append_assoc,
+          List.singleton_append] using reordered.nodup_iff.mpr h.1
+      · intro n member
+        apply h.2.1 n
+        apply reordered.mem_iff.mp
+        simpa only [names, List.map_append, List.map_singleton, List.append_assoc,
+          List.singleton_append] using member
   split at grown
   · cases grown
   cases grown
-  simp only [Names, List.pairwise_append, List.pairwise_map, List.mem_append,
-    List.mem_map]
-  refine ⟨⟨h.1, List.pairwise_lt_range', ?_⟩, ?_⟩
-  · intro old oldMem fresh freshMem
-    obtain ⟨n, hn, rfl⟩ := freshMem
-    have lo := (List.mem_range'_1.mp hn).1
-    have hi := h.2 old oldMem
-    exact Nat.lt_of_lt_of_le hi lo
-  · intro row member
-    rcases member with old | ⟨n, hn, rfl⟩
-    · have := h.2 row old
-      omega
-    · have hi := (List.mem_range'_1.mp hn).2
-      simp only
-      omega
+  rename_i later admitted
+  have range : (ordinal :: List.range' s.next (ordinal - s.next)).Nodup := by
+    apply List.nodup_cons.mpr
+    refine ⟨?_, List.nodup_range'⟩
+    simp only [List.mem_range'_1]
+    omega
+  have combined : (s.names ++ ordinal :: List.range' s.next (ordinal - s.next)).Nodup := by
+    apply List.nodup_append.mpr
+    refine ⟨h.1, range, ?_⟩
+    intro old oldMem new newMem eq
+    have before := h.2.1 old oldMem
+    have after : s.next ≤ new := by
+      rcases List.mem_cons.mp newMem with same | inside
+      · subst new; omega
+      · exact (List.mem_range'_1.mp inside).1
+    omega
+  have reorder : (s.rows.map Prod.fst ++ ordinal ::
+      (Implicit.expand s.implicit ++ List.range' s.next (ordinal - s.next))).Perm
+      (s.names ++ ordinal :: List.range' s.next (ordinal - s.next)) := by
+    simpa only [names, List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using
+      (List.Perm.refl (s.rows.map Prod.fst)).append
+      ((List.perm_append_comm (l₁ := [ordinal]) (l₂ := Implicit.expand s.implicit)).append_right
+        (List.range' s.next (ordinal - s.next)))
+  have expanded : Implicit.expand (s.implicit ++ Implicit.interval s.next (ordinal - s.next)) =
+      Implicit.expand s.implicit ++ List.range' s.next (ordinal - s.next) := by
+    rw [Implicit.expand_append, Implicit.expand_interval]
+  refine ⟨?_, ?_, Implicit.normal_append h.2.2 (Implicit.interval_normal _ _)⟩
+  · simpa only [names, List.map_append, List.map_singleton, expanded, List.append_assoc,
+      List.singleton_append] using reorder.nodup_iff.mpr combined
+  · intro n member
+    change n < ordinal + 1
+    have member' : n ∈ s.names ++ ordinal :: List.range' s.next (ordinal - s.next) := by
+      apply reorder.mem_iff.mp
+      simpa only [names, List.map_append, List.map_singleton, expanded, List.append_assoc,
+        List.singleton_append] using member
+    rcases List.mem_append.mp member' with old | new
+    · have := h.2.1 n old; omega
+    · rcases List.mem_cons.mp new with same | inside
+      · subst n; omega
+      · have := (List.mem_range'_1.mp inside).2; omega
 
 theorem retire_bounded {s next : Space α} (h : s.Bounded) (index : Nat)
     (retired : s.retire index = some next) : next.Bounded := by
@@ -147,9 +217,9 @@ theorem retire_names {s next : Space α} (h : s.Names) (index : Nat)
   split at retired
   · cases retired
   cases retired
-  refine ⟨h.1.sublist (List.eraseIdx_sublist _ _), ?_⟩
-  intro row member
-  exact h.2 row ((List.eraseIdx_sublist _ _).subset member)
+  have sub : ((s.rows.eraseIdx index).map Prod.fst ++ Implicit.expand s.implicit).Sublist s.names :=
+    ((List.eraseIdx_sublist _ _).map Prod.fst).append (List.Sublist.refl _)
+  exact ⟨h.1.sublist sub, fun n member => h.2.1 n (sub.subset member), h.2.2⟩
 
 theorem update_bounded {s : Space α} (h : s.Bounded) (index : Nat) (value : α) :
     (s.update index value).Bounded := by
@@ -170,17 +240,13 @@ private theorem modify_names (rows : List (Nat × α)) (index : Nat) (value : α
 theorem update_names {s : Space α} (h : s.Names) (index : Nat) (value : α) :
     (s.update index value).Names := by
   have same : (s.update index value).rows.map Prod.fst = s.rows.map Prod.fst := modify_names _ _ _
-  constructor
-  · have ordered : (s.rows.map Prod.fst).Pairwise (· < ·) := by
-      simpa only [List.pairwise_map] using h.1
-    rw [← same] at ordered
-    simpa only [List.pairwise_map] using ordered
-  · intro row member
-    have named := List.mem_map_of_mem (f := Prod.fst) member
-    rw [same] at named
-    obtain ⟨old, oldMem, eq⟩ := List.mem_map.mp named
-    rw [← eq]
-    exact h.2 old oldMem
+  have sameNames : (s.update index value).names = s.names := by
+    unfold names
+    rw [same]
+    rfl
+  unfold Names
+  rw [sameNames]
+  exact h
 
 private theorem modify_rows (rows : List (Nat × α)) (index : Nat) (value : α) (P : Nat → α → Prop)
     (before : ∀ row ∈ rows, P row.1 row.2)
@@ -213,21 +279,30 @@ theorem update_rows {s : Space α} (index : Nat) (value : α) (P : Nat → α �
 theorem grow_rows {s next : Space α} {ordinal : Nat} {make : Nat → α}
     (grown : s.grow ordinal make = some next) (P : Nat → α → Prop)
     (before : ∀ row ∈ s.rows, P row.1 row.2)
-    (fresh : ∀ n, s.next ≤ n → n ≤ ordinal → P n (make n)) :
+    (fresh : ∀ n, n ≤ ordinal → P n (make n)) :
     ∀ row ∈ next.rows, P row.1 row.2 := by
   unfold grow at grown
   split at grown
-  · cases grown
-    exact before
+  · cases taken : Implicit.take ordinal s.implicit with
+    | none => simp only [taken] at grown; cases grown; exact before
+    | some remaining =>
+      simp only [taken] at grown
+      cases grown
+      intro row member
+      rcases List.mem_append.mp member with old | new
+      · exact before row old
+      · have same := List.mem_singleton.mp new
+        subst row
+        exact fresh ordinal (Nat.le_refl _)
   split at grown
   · cases grown
   cases grown
   intro row member
   rcases List.mem_append.mp member with old | new
   · exact before row old
-  · obtain ⟨n, hn, rfl⟩ := List.mem_map.mp new
-    have bounds := List.mem_range'_1.mp hn
-    exact fresh n bounds.1 (by omega)
+  · have same := List.mem_singleton.mp new
+    subst row
+    exact fresh ordinal (Nat.le_refl _)
 
 theorem retire_rows {s next : Space α} {index : Nat}
     (retired : s.retire index = some next) (P : Nat → α → Prop)
@@ -313,24 +388,49 @@ theorem grow_weight_zero {s next : Space α} (ordinal : Nat) (make : Nat → α)
     next.weight f = s.weight f := by
   unfold grow at grown
   split at grown
-  · cases grown; rfl
+  · cases taken : Implicit.take ordinal s.implicit <;> simp only [taken] at grown <;> cases grown
+    · rfl
+    · simp [weight, List.map_append, zero]
   split at grown
   · cases grown
   cases grown
-  simp [weight, List.map_append, List.map_map, Function.comp_def, zero,
-    List.sum_eq_zero_iff_forall_eq_nat]
-  intro x n lo hi eq
-  omega
+  simp [weight, List.map_append, zero]
 
 theorem grow_capacity {s next : Space α} {ordinal : Nat} {make : Nat → α}
     (grown : s.grow ordinal make = some next) : next.capacity = s.capacity := by
   unfold grow at grown
   split at grown
-  · cases grown; rfl
+  · cases taken : Implicit.take ordinal s.implicit <;> simp only [taken] at grown <;> cases grown <;> rfl
   split at grown
   · cases grown
   cases grown
   rfl
+
+/-- Every untouched ordinal below the high-water mark can still activate.
+Skipping an ordinal cannot silently retire it or refuse its later data. -/
+theorem activate_implicit {s : Space α} (named : s.Names) {ordinal : Nat}
+    (member : ordinal ∈ Implicit.expand s.implicit) (make : Nat → α) :
+    ∃ next, s.grow ordinal make = some next ∧
+      next.rows = s.rows ++ [(ordinal, make ordinal)] := by
+  have earlier := named.2.1 ordinal (List.mem_append_right _ member)
+  have available := Implicit.take_complete member
+  cases taken : Implicit.take ordinal s.implicit with
+  | none => simp [taken] at available
+  | some remaining =>
+    exact ⟨{ s with implicit := remaining, rows := s.rows ++ [(ordinal, make ordinal)] },
+      by simp [grow, earlier, taken], rfl⟩
+
+/-- Once an identity has been activated, or has retired, a repeated provider
+observation cannot allocate it again. The complement of the implicit intervals
+supplies this summary without retaining a lifetime tombstone collection. -/
+theorem no_reactivation {s : Space α} {ordinal : Nat} (earlier : ordinal < s.next)
+    (absent : ordinal ∉ Implicit.expand s.implicit) (make : Nat → α) :
+    s.grow ordinal make = some s := by
+  have empty : Implicit.take ordinal s.implicit = none := by
+    cases taken : Implicit.take ordinal s.implicit with
+    | none => rfl
+    | some remaining => exact False.elim (absent (Implicit.take_meaning taken).1)
+  simp [grow, earlier, empty]
 
 theorem retire_capacity {s next : Space α} {index : Nat}
     (retired : s.retire index = some next) : next.capacity = s.capacity := by
@@ -341,6 +441,34 @@ theorem retire_capacity {s next : Space α} {index : Nat}
   rfl
 
 end Space
+
+namespace SparseExamples
+
+def high : Space Nat := ((Space.initial 1000000).grow 999999 id).getD (Space.initial 1000000)
+def lower : Space Nat := (high.grow 4 id).getD high
+def retired : Space Nat := (lower.retire 0).getD lower
+
+example : high.rows = [(999999, 999999)] ∧ high.implicit = [(0, 999999)] ∧
+    high.next = 1000000 := by decide
+
+example : lower.rows = [(999999, 999999), (4, 4)] ∧
+    lower.implicit = [(0, 4), (5, 999994)] := by decide
+
+example : retired.rows = [(4, 4)] ∧ retired.retired = 1 ∧
+    retired.grow 999999 id = some retired := ⟨rfl, rfl, rfl⟩
+
+example : (Space.initial 4 : Space Nat).grow 4 id = none := rfl
+
+example : high.Bounded :=
+  Space.grow_bounded (Space.initial_bounded 1000000) 999999 id rfl
+
+example : high.Names :=
+  Space.grow_names (Space.initial_names 1000000) 999999 id rfl
+
+example : lower.Bounded := Space.grow_bounded
+  (Space.grow_bounded (next := high) (Space.initial_bounded 1000000) 999999 id rfl) 4 id rfl
+
+end SparseExamples
 
 inductive EndCause where
   | finished
@@ -1255,7 +1383,7 @@ theorem grow_resources {s : State} (h : s.Resources) (kind : Kind) (ordinal : Na
   refine ⟨?_, h.receiving, h.sending⟩
   apply Tables.put_each s.tables kind _ (fun _ table => ∀ row ∈ table.rows, row.2.Bounded) h.rows
   exact Space.grow_rows grown (fun _ row => row.Bounded) (h.rows kind)
-    (fun n _ _ => freshRow_bounded s kind n)
+    (fun n _ => freshRow_bounded s kind n)
 
 theorem replace_resources {s : State} (h : s.Resources) (kind : Kind) (index : Nat) (row : Row)
     (bounded : row.Bounded) (receiving : ReceiveAccount) (sending : SendCredit)
@@ -1436,7 +1564,7 @@ def pullOpen (s : State) (direction : Direction) : Notice × State :=
   | _ => (.opening (.taken taken.1), next)
 
 /-- Peer stream ordinals consume previously advertised slots. Implicit
-lower streams get rows, but only an actually active stream gets a notice. -/
+lower streams retain interval liabilities; only active streams get rows. -/
 def discover (s : State) (key : Key) : Notice × State :=
   if s.closed.isSome then (.answer (.refused .closed), s)
   else if key.epoch ≠ s.epoch ∨ streamBound ≤ key.stream then (.answer (.refused .stale), s)
@@ -2948,10 +3076,18 @@ before the peer starts that stream. Merely growing a numeric MAX_STREAMS
 value cannot bypass the configured number of rows. -/
 theorem live_and_future_rows {state : State} (sized : state.Sized) (kind : Kind) :
     (state.tables.get kind).rows.length +
+      Implicit.size (state.tables.get kind).implicit +
       ((state.tables.get kind).limit - (state.tables.get kind).next) ≤
       State.configuredCapacity state.config kind := by
   rw [← (sized kind).2.2]
   exact Space.admitted_liability (sized kind).1
+
+theorem live_and_interval_storage {state : State} (sized : state.Sized) (kind : Kind) :
+    (state.tables.get kind).rows.length + (state.tables.get kind).implicit.length +
+      ((state.tables.get kind).limit - (state.tables.get kind).next) ≤
+      State.configuredCapacity state.config kind := by
+  rw [← (sized kind).2.2]
+  exact Space.sparse_storage (sized kind).1 (sized kind).2.1
 
 def observations (state : State) : List Action → List (Action × Notice)
   | [] => []

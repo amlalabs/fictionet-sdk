@@ -1,4 +1,5 @@
 import Http3EngineSpec.Satisfiable
+import Http3EngineSpec.MessageSending
 
 noncomputable section
 
@@ -46,6 +47,13 @@ def deliveredRetired : Connection := retireStream deliveredStartup 0
 theorem delivered_fields_valid : RequestFields deliveredFields serverConfig.http.mandatoryAuthority := by
   refine ⟨⟨by decide +kernel, by decide +kernel, fun _ => Or.inl (by decide +kernel)⟩, ?_⟩
   decide +kernel
+
+theorem first_section_ready : SectionReady t1 0 := by
+  intro row found
+  have same : t1.streams 0 = some requestStream := by decide
+  rw [same] at found
+  cases found
+  rfl
 
 theorem delivered_headers :
     receiveFrame serverConfig t1 0 (.headers deliveredSection) false false false = deliveredHeaders := by
@@ -186,7 +194,7 @@ theorem delivery_model_run :
     (by rwa [peerOpen_t0])
   rw [peerOpen_t0] at e1
   have e2 := model_core_edge (by decide) (by decide) (by decide)
-    (CoreStep.frame (c := serverConfig) t1 0 (.headers deliveredSection) false false false trivial)
+    (CoreStep.frame (c := serverConfig) t1 0 (.headers deliveredSection) false false false first_section_ready)
     rfl (by rw [delivered_headers]; decide +kernel) (by rwa [delivered_headers])
   rw [delivered_headers] at e2
   have ready : DataReady deliveredHeaders 0 := by
@@ -427,7 +435,7 @@ theorem promise_model_run :
     (by decide) (by decide) (by decide) (by rw [peerOpen_t0]; decide)
     (by rw [peerOpen_t0]; unfold Output.Bounded; decide +kernel)
   rw [peerOpen_t0] at e1
-  have e2 := go (CoreStep.frame (c := serverConfig) t1 0 (.headers deliveredSection) false false false trivial)
+  have e2 := go (CoreStep.frame (c := serverConfig) t1 0 (.headers deliveredSection) false false false first_section_ready)
     rfl (by decide) (by decide) (by decide) (by rw [delivered_headers]; decide +kernel)
     (by rw [delivered_headers]; unfold Output.Bounded; decide +kernel)
   rw [delivered_headers] at e2
@@ -647,6 +655,172 @@ theorem feedback_delivered :
   exact ⟨selected, model_drive_taken selected taken, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
+def responseFields : List FieldLine := statusFields 200
+def responseSection : Section := literalSection responseFields
+def responseStarted := Http3Spec.MessageStream.send serverConfig.senderLimits
+  (sendContext serverConfig deliveredFields none) (.response (requestMethod deliveredRow) 200)
+  none {} (.headers responseFields)
+def responseRow : Stream :=
+  { deliveredRow with sending := { phase := .body, status := some 200 }, sender := responseStarted.2 }
+def responseHeaders : Connection :=
+  emit (putStream promiseRetired 0 responseRow) [.frame 0 (.headers responseSection)] []
+def responseDataRow : Stream :=
+  { responseRow with
+    sending := { responseRow.sending with content := 2 }
+    sender := (advanceSender serverConfig responseRow (.data [67, 68])).2 }
+def responseData : Connection := emit (putStream responseHeaders 0 responseDataRow) [.frame 0 (.data [67, 68])] []
+def responseFinishedRow : Stream :=
+  { responseDataRow with
+    sendingOpen := false
+    sending := { responseDataRow.sending with phase := .finished, complete := true }
+    sender := (advanceSender serverConfig responseDataRow .finish).2 }
+def responseFinished : Connection := emit (putStream responseData 0 responseFinishedRow) [.finish 0] []
+
+theorem response_encoding : EncodesFields serverConfig promiseRetired 0 responseFields responseSection := by
+  refine ⟨?_, ?_, responseFields, [], by decide +kernel, rfl, rfl, ?_, rfl, ?_, by decide +kernel⟩
+  · unfold SendPrefixValid
+    decide +kernel
+  · refine ⟨Qpack.Satisfiable.codec.writeSection 0 0 0 responseSection.lines,
+      Qpack.Satisfiable.codec_meets.writeSection 0 0 0 responseSection.lines, ?_⟩
+    unfold VarInt
+    decide +kernel
+  · intro pair member protection
+    have flags : ∀ field ∈ responseFields, field.neverIndex = false := by decide +kernel
+    rw [flags pair.2 (List.of_mem_zip member).2] at protection
+    cases protection
+  · rintro ⟨ids, _, many, blocked⟩
+    cases ids with
+    | nil => simp at many
+    | cons id rest =>
+      obtain ⟨outstanding, member, _⟩ := blocked id (by simp)
+      have empty : promiseRetired.qpack.outstanding = [] := by decide +kernel
+      simp only [empty, show responseSection.required = 0 from rfl, ite_true, List.append_nil,
+        List.not_mem_nil] at member
+
+theorem response_headers : sendHeaders serverConfig promiseRetired 0 responseFields responseSection false =
+    some responseHeaders := by
+  classical
+  have found : promiseRetired.streams 0 = some deliveredRow := by decide +kernel
+  have control : promiseRetired.localControl ≠ none := by decide +kernel
+  have within : WithinPeerFieldLimit promiseRetired responseFields false := Or.inr (by intro n h; cases h)
+  have valid : ResponseSendFields deliveredRow responseFields 200 := by
+    refine ⟨⟨⟨by decide +kernel, by decide +kernel, fun _ => Or.inl (by decide +kernel)⟩,
+      by decide +kernel, HttpSemantics.ascii "200", by decide +kernel, by decide +kernel⟩, ?_, ?_⟩
+    · intro _
+      decide +kernel
+    · intro _
+      decide +kernel
+  have shared : responseStarted.1 = .emitted (.headers responseFields) := by decide +kernel
+  have decoded : decodeSection serverConfig.staticTable promiseRetired.qpack.encoding responseSection =
+      some (responseFields, []) := by decide +kernel
+  unfold sendHeaders
+  simp only [found, bind, Option.bind]
+  rw [ite_eq_right (show ¬ (promiseRetired.localControl = none ∨ deliveredRow.sendingOpen = false ∨
+      deliveredRow.tunnel = true ∨ ¬ EncodesFields serverConfig promiseRetired 0 responseFields responseSection ∨
+      ¬ WithinPeerFieldLimit promiseRetired responseFields false) by
+        simp [control, deliveredRow, requestStream, response_encoding, within])]
+  have head : (values responseFields ":status").head? = some (ascii "200") := by decide +kernel
+  have number : decimal (ascii "200") = some 200 := by decide +kernel
+  have sending : SendingResponse serverConfig deliveredRow := ⟨rfl, Or.inl rfl⟩
+  have nonempty : deliveredRow.requestFields.isEmpty = false := by decide +kernel
+  change (if ¬ SendingResponse serverConfig deliveredRow ∨ deliveredRow.requestFields.isEmpty = true then _ else _) = _
+  rw [ite_eq_right (by simp [sending, nonempty])]
+  simp only [head, number]
+  rw [ite_eq_right (not_not_intro valid)]
+  change (if responseStarted.1 ≠ .emitted (.headers responseFields) then _ else _) = _
+  rw [ite_eq_right (not_not_intro shared)]
+  have notConnect : ¬ SuccessfulConnect deliveredRow 200 := by
+    unfold SuccessfulConnect
+    decide +kernel
+  have notTunnel : decide (SuccessfulConnect deliveredRow 200) = false := by simp [notConnect]
+  simp only [notTunnel, show 200 ≤ 200 from Nat.le_refl _, ite_true]
+  unfold afterSendSection
+  simp only [putStream]
+  rw [decoded]
+  rfl
+
+theorem response_data : sendData serverConfig responseHeaders 0 [67, 68] = some responseData := by
+  classical
+  have found : responseHeaders.streams 0 = some responseRow := by decide +kernel
+  have may : MaySendContent serverConfig responseRow := by
+    refine Or.inr (Or.inr ⟨by decide +kernel, ?_⟩)
+    intro status found
+    have same : status = 200 := Option.some.inj found.symm
+    subst status
+    decide +kernel
+  have shared : (advanceSender serverConfig responseRow (.data [67, 68])).1 = .emitted (.data [67, 68]) := by
+    decide +kernel
+  have varint : VarInt (responseRow.sending.content + 2) := by unfold VarInt; decide +kernel
+  have ready : ¬ (responseRow.sendingOpen = false ∨ responseRow.sending.phase ≠ .body ∨
+      (([67, 68] : Bytes) ≠ [] ∧ ¬ MaySendContent serverConfig responseRow) ∨
+      ¬ VarInt (responseRow.sending.content + ([67, 68] : Bytes).length)) := by
+    simp [show responseRow.sendingOpen = true from rfl,
+      show responseRow.sending.phase = .body from rfl, may]
+    exact varint
+  unfold sendData
+  rw [ite_eq_right (show ¬ ¬ VarInt ([67, 68] : Bytes).length by unfold VarInt; decide)]
+  simp only [found, bind, Option.bind]
+  rw [ite_eq_right ready]
+  simp only [shared, ne_eq, not_true_eq_false, and_false, ite_false,
+    show responseRow.tunnel = false from rfl, Bool.false_eq_true]
+  rfl
+
+theorem response_finish : finishSending serverConfig responseData 0 false = some responseFinished := by
+  have found : responseData.streams 0 = some responseDataRow := by decide +kernel
+  have checked : SenderComplete serverConfig responseDataRow = true := by decide +kernel
+  have shared : (advanceSender serverConfig responseDataRow .finish).1 = .emitted .finish := by decide +kernel
+  have ready : ¬ (responseDataRow.sendingOpen = false ∨ responseDataRow.sending.phase = .initial ∨
+      (responseDataRow.tunnel = true ∧ false = true) ∨ SenderComplete serverConfig responseDataRow = false ∨
+      (advanceSender serverConfig responseDataRow .finish).1 ≠ .emitted .finish) := by
+    simp [show responseDataRow.sendingOpen = true from rfl,
+      show responseDataRow.sending.phase = .body from rfl, checked, shared]
+  unfold finishSending
+  simp only [found, bind, Option.bind]
+  rw [ite_eq_right ready]
+  rfl
+
+def responseEvents : List Event :=
+  [.headers 0 responseFields responseSection false, .data 0 [67, 68], .finishSending 0 false]
+
+theorem response_model_run :
+    (model capacity).run ((model capacity).start serverConfig negotiated) (promiseEvents ++ responseEvents) =
+      some (serverConfig, responseFinished) := by
+  have e1 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (CoreStep.headers promiseRetired responseHeaders 0 responseFields responseSection false response_headers)
+    (by simp [coreNext, response_headers]) (by decide +kernel)
+    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+  have e2 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (CoreStep.data responseHeaders responseData 0 [67, 68] response_data)
+    (by simp [coreNext, response_data]) (by decide +kernel)
+    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+  have e3 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (CoreStep.finishSending responseData responseFinished 0 false response_finish)
+    (by simp [coreNext, response_finish]) (by decide +kernel)
+    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+  rw [model_run_append, promise_model_run]
+  simp only [Option.bind_some, responseEvents, Engine.run, e1, e2, e3]
+
+theorem response_delivered :
+    responseFinished.lower = promiseRetired.lower ++
+      [.frame 0 (.headers responseSection), .frame 0 (.data [67, 68]), .finish 0] ∧
+    SenderComplete serverConfig responseDataRow = true ∧ responseDataRow.sender.count = 2 ∧
+    (responseFinished.streams 0).map (fun row => (row.sendingOpen, row.sending.complete)) = some (false, true) := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  simp [responseFinished, responseData, responseHeaders, emit, putStream, List.append_assoc]
+
+/-- Shared HTTP semantics on the actual response fields and the exact two
+content octets emitted by the engine run. -/
+def ResponseValid : Prop :=
+  HttpSemantics.SentMessageValid .http3
+    (sendContext serverConfig responseDataRow.requestFields responseDataRow.requestTarget)
+    (senderKind serverConfig responseDataRow)
+    (serverConfig.http.representation responseDataRow.requestFields responseDataRow.sender.headers)
+    ⟨Http3Spec.Fields.projectFields responseDataRow.sender.headers, Http3Spec.semanticsBytes [67, 68],
+      Http3Spec.Fields.projectFields responseDataRow.sender.trailers⟩
+
+theorem response_shared : ResponseValid :=
+  senderComplete_shared response_delivered.2.1 (Http3Spec.semanticsBytes [67, 68]) (by decide +kernel)
+
 /-- The full specification and concrete successful delivery and reclamation
 executions all use the same engine, with no premise supplied by the caller. -/
 theorem satisfiable :
@@ -665,10 +839,14 @@ theorem satisfiable :
     (model capacity).run ((model capacity).start serverConfig negotiated) (blockedEvents ++ feedbackEvents) =
       some (serverConfig, feedbackFinished) ∧
     feedbackWritten.lower = [.prefix 7 3, .decoder 7 (.sectionAck 0), .decoder 7 (.streamCancel 0)] ∧
-    feedbackFinished.lower = [] :=
+    feedbackFinished.lower = [] ∧
+    (model capacity).run ((model capacity).start serverConfig negotiated) (promiseEvents ++ responseEvents) =
+      some (serverConfig, responseFinished) ∧
+    SenderComplete serverConfig responseDataRow = true ∧ ResponseValid :=
   ⟨all_obligations, delivery_model_run, delivery_effects.1, delivery_reclaimed.1,
     delivery_reclaimed.2.2.1, promise_model_run, promise_reclaimed.1, promise_reclaimed.2.2.1,
-    feedback_model_run, feedback_delivered.2.2.2.1, feedback_delivered.2.2.2.2.2.2⟩
+    feedback_model_run, feedback_delivered.2.2.2.1, feedback_delivered.2.2.2.2.2.2,
+    response_model_run, response_delivered.2.1, response_shared⟩
 
 #print axioms delivery_effects
 #print axioms delivered_retire_selected
@@ -680,6 +858,9 @@ theorem satisfiable :
 #print axioms promise_retire_selected
 #print axioms feedback_model_run
 #print axioms feedback_delivered
+#print axioms response_model_run
+#print axioms response_delivered
+#print axioms response_shared
 #print axioms satisfiable
 
 end Http3Engine.Satisfiable

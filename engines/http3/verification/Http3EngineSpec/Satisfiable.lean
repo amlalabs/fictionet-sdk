@@ -92,7 +92,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .request id target fields sec _ => sendRequest c s id target fields sec
   | .headers id fields sec overrideLimit => (sendHeaders c s id fields sec overrideLimit).getD s
   | .data id bytes => (sendData c s id bytes).getD s
-  | .finishSending id expected => (finishSending s id expected).getD s
+  | .finishSending id expected => (finishSending c s id expected).getD s
   | .promise parent push fields sec _ => sendPromise c s parent push fields sec
   | .openPush id push => openPush s id push
   | .increasePush push => increasePush s push
@@ -337,7 +337,7 @@ abbrev negotiated : Negotiated := Examples.negotiated
 
 theorem config_valid : ConfigValid config := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide +kernel⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config, Examples.config], rfl⟩⟩
     intro setting member
     have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨6, 16384⟩ := by
@@ -785,7 +785,7 @@ def serverTrust : SetupTrust where
 
 theorem serverConfig_valid : ConfigValid serverConfig := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide +kernel⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [serverConfig], rfl⟩⟩
     intro setting member
     simp only [serverConfig, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -914,7 +914,11 @@ theorem blocked_edges :
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t0
   have e1 := by
     have core := CoreStep.frame (c := serverConfig) t1 0 (.headers blockedSection) false false false
-      trivial
+      (by
+        intro row found
+        simp [t1, putStream] at found
+        cases found
+        rfl)
     rw [receiveFrame_t1] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) receiveFrame_t1
   have e2 := by
