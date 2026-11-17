@@ -389,15 +389,18 @@ def engine : Engine State where
   step := step
   view := id
   admits _ := True
+  hosts _ := True
+  takes _ := True
 
 theorem engine_obligations : UdpSpec.Obligations engine := by
-  refine ⟨?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, ?_, fun st a _ => step_refines st a⟩
+  refine ⟨?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, ?_,
+    fun st a _ _ => step_refines st a⟩
   · intro c addresses ip st h
     simp only [engine] at h
     split at h
-    · rename_i hv; exact ⟨hv, trivial⟩
+    · rename_i hv; exact ⟨hv, trivial, trivial⟩
     · cases h
-  · intro c addresses ip hv _
+  · intro c addresses ip hv _ _
     simp [engine, hv]
   · exact ⟨Config.mk 64 1 (PortRange.mk 49152 65535 (by decide) (by decide)) true false 2,
       Nat.one_pos, trivial⟩
@@ -600,19 +603,19 @@ theorem engine_send_progress (st : State) (hr : engine.Reachable st) (out : Requ
     (has : st.pending = some out) (acts : List Action)
     (drained : (if st.ipTurn = .send then 1 else 2) ≤ acts.countP Action.isDrainIp) :
     Observation.ip (some out.output) ∈ (engine.run st acts).1 :=
-  send_sent st _ acts _ out (engine_obligations.run_refines acts st hr) has drained
+  send_sent st _ acts _ out (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has drained
 
 theorem engine_report_progress (st : State) (hr : engine.Reachable st) (r : Datagram)
     (has : st.report = some r) (acts : List Action)
     (drained : (if st.ipTurn = .report then 1 else 2) ≤ acts.countP Action.isDrainIp) :
     Observation.ip (some (.portUnreachable r)) ∈ (engine.run st acts).1 :=
-  report_sent st _ acts _ r (engine_obligations.run_refines acts st hr) has drained
+  report_sent st _ acts _ r (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has drained
 
 theorem engine_delivery_progress (st : State) (hr : engine.Reachable st) (b : Binding) (i : Nat)
     (d : Delivery) (at_ : (st.inbox b)[i]? = some d) (acts : List Action)
     (kept : ∀ a ∈ acts, a.unbinds b = false) (reads : i < acts.countP (Action.drains b)) :
     Observation.delivery b (some d) ∈ (engine.run st acts).1 :=
-  delivery_read st _ acts _ b i d (engine_obligations.run_refines acts st hr) at_ kept reads
+  delivery_read st _ acts _ b i d (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) at_ kept reads
 
 /-! ## Runs that show nothing is vacuous
 
