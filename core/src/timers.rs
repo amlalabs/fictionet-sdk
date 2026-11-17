@@ -1,177 +1,202 @@
-use alloc::collections::{BTreeMap, BinaryHeap};
-use alloc::vec::Vec;
-use core::cmp::Reverse;
+//! Deadlines by row, in a binary heap of fixed size.
 
 use crate::Time;
 
-/// Deadlines indexed by key, with at most one pending deadline per key.
+/// At most one deadline for each of the rows `0..N`. An engine keys it by
+/// the row `Table` gives each entry, so a row's timer is found by indexing,
+/// never by search, and every row below `N` can always be armed. Nothing
+/// grows: the bound on entries is the `Table`'s.
 ///
-/// Setting replaces the key's previous deadline. Cancelling removes it.
-/// A key cannot be returned after cancellation or at a replaced deadline,
-/// unless a later set schedules it there again. Each set permits at most
-/// one return. Returns are ordered by deadline, then by ascending key
-/// according to `Ord`. Keys must obey the usual `Ord` and `Clone` laws.
-/// The clock may move in either direction; only the supplied time matters.
-pub trait Timers<K> {
-    /// Set or replace the deadline for `key`.
-    fn set(&mut self, key: K, deadline: Time);
-
-    /// Remove any pending deadline for `key`.
-    fn cancel(&mut self, key: &K);
-
-    /// Remove the earliest key if its deadline is at or before `now`.
-    /// Return `None` exactly when no pending deadline is due.
-    fn pop_due(&mut self, now: Time) -> Option<K>;
-
-    /// Return the earliest pending deadline, or `None` when empty.
-    fn next_deadline(&mut self) -> Option<Time>;
-}
-
-/// A binary heap with lazy deletion and a map of current deadlines.
-///
-/// Setting and cancelling take logarithmic time. Queries discard stale
-/// heap entries only as they reach the root; they never scan the heap.
-/// Space is proportional to sets not yet removed from the heap, including
-/// stale entries. Keys are cloned when set.
-pub struct TimerHeap<K> {
-    pending: BTreeMap<K, Time>,
-    heap: BinaryHeap<Reverse<(Time, K)>>,
-}
-
-impl<K> Default for TimerHeap<K> {
-    fn default() -> Self {
-        Self {
-            pending: BTreeMap::new(),
-            heap: BinaryHeap::new(),
-        }
-    }
-}
-
-impl<K: Ord + Clone> TimerHeap<K> {
-    fn discard_stale(&mut self) {
-        while let Some(Reverse((deadline, key))) = self.heap.peek() {
-            if self.pending.get(key) == Some(deadline) {
-                break;
-            }
-            self.heap.pop();
-        }
-    }
-}
-
-impl<K: Ord + Clone> Timers<K> for TimerHeap<K> {
-    fn set(&mut self, key: K, deadline: Time) {
-        self.pending.insert(key.clone(), deadline);
-        self.heap.push(Reverse((deadline, key)));
-    }
-
-    fn cancel(&mut self, key: &K) {
-        self.pending.remove(key);
-    }
-
-    fn pop_due(&mut self, now: Time) -> Option<K> {
-        self.discard_stale();
-        let Reverse((deadline, _)) = self.heap.peek()?;
-        if *deadline > now {
-            return None;
-        }
-        let Reverse((_, key)) = self.heap.pop()?;
-        self.pending.remove(&key);
-        Some(key)
-    }
-
-    fn next_deadline(&mut self) -> Option<Time> {
-        self.discard_stale();
-        self.heap.peek().map(|Reverse((deadline, _))| *deadline)
-    }
-}
-
-/// A list sorted by descending deadline and key, with no stale entries.
-/// Setting and cancelling take linear time; queries take constant time.
-/// Vacant slots are reused after cancellation or removal.
-pub struct TimerList<K> {
-    entries: Vec<Option<(Time, K)>>,
+/// Due timers come out by deadline, and timers with the same deadline by
+/// ascending row, so a run never depends on the order timers were armed in.
+/// The clock may move either way between calls; only the time given matters.
+/// Reading the earliest deadline takes constant time. Arming, cancelling and
+/// taking a due timer move a timer at most once per level of the heap, so
+/// they take time logarithmic in `N`.
+pub struct TimerTable<const N: usize> {
+    /// Slots `0..len` hold the rows that have a timer, as a binary heap in
+    /// firing order: the row in slot `j > 0` fires after the row in slot
+    /// `(j - 1) / 2`, so the next to fire is in slot 0.
+    heap: [usize; N],
+    /// The slot in `heap` of each row that has a timer, and `N` for each row
+    /// that has none.
+    slot_of: [usize; N],
+    /// The deadline of each row that has a timer.
+    deadlines: [Time; N],
     len: usize,
 }
 
-impl<K> Default for TimerList<K> {
+impl<const N: usize> Default for TimerTable<N> {
     fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            len: 0,
-        }
+        Self::new()
     }
 }
 
-impl<K: Ord> Timers<K> for TimerList<K> {
-    fn set(&mut self, key: K, deadline: Time) {
-        self.cancel(&key);
-        let mut position = 0;
-        while position < self.len {
-            if let Some((other_deadline, other_key)) = &self.entries[position]
-                && (*other_deadline < deadline || (*other_deadline == deadline && *other_key < key))
-            {
+impl<const N: usize> TimerTable<N> {
+    /// A table with no pending timers.
+    pub fn new() -> Self {
+        Self {
+            heap: [0; N],
+            slot_of: [N; N],
+            deadlines: [Time(0); N],
+            len: 0,
+        }
+    }
+
+    /// The count of pending timers.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether no timer is pending.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The earliest pending deadline.
+    pub fn next_deadline(&self) -> Option<Time> {
+        if self.len == 0 {
+            return None;
+        }
+        Some(self.deadlines[self.heap[0]])
+    }
+
+    /// The deadline of `row`.
+    pub fn deadline(&self, row: usize) -> Option<Time> {
+        if !self.holds(row) {
+            return None;
+        }
+        Some(self.deadlines[row])
+    }
+
+    /// Sets the deadline of `row`, replacing the one it had. Hands `row`
+    /// back, changing nothing, when it is not below `N`.
+    pub fn arm(&mut self, row: usize, deadline: Time) -> Result<(), usize> {
+        if row >= N {
+            return Err(row);
+        }
+        let at = self.slot_of[row];
+        if at < self.len {
+            let earlier = deadline.0 < self.deadlines[row].0;
+            self.deadlines[row] = deadline;
+            if earlier {
+                self.sift_up(at);
+            } else {
+                self.sift_down(at);
+            }
+            return Ok(());
+        }
+        let at = self.len;
+        self.heap[at] = row;
+        self.slot_of[row] = at;
+        self.deadlines[row] = deadline;
+        self.len = at + 1;
+        self.sift_up(at);
+        Ok(())
+    }
+
+    /// Removes the deadline of `row`, if it has one.
+    pub fn cancel(&mut self, row: usize) {
+        if self.holds(row) {
+            let at = self.slot_of[row];
+            self.remove(at);
+        }
+    }
+
+    /// Takes out the next timer to fire, with its deadline, when that
+    /// deadline is at or before `now`.
+    pub fn pop_due(&mut self, now: Time) -> Option<(usize, Time)> {
+        if self.len == 0 {
+            return None;
+        }
+        let row = self.heap[0];
+        let deadline = self.deadlines[row];
+        if deadline.0 > now.0 {
+            return None;
+        }
+        self.remove(0);
+        Some((row, deadline))
+    }
+
+    /// Whether `row` has a timer.
+    fn holds(&self, row: usize) -> bool {
+        row < N && self.slot_of[row] < self.len
+    }
+
+    /// Removes the timer in slot `at`, which is below `len`: the last slot's
+    /// row takes its place and moves up or down to where it fires.
+    fn remove(&mut self, at: usize) {
+        let row = self.heap[at];
+        let last = self.len - 1;
+        self.slot_of[row] = N;
+        self.len = last;
+        if at == last {
+            return;
+        }
+        let moved = self.heap[last];
+        self.heap[at] = moved;
+        self.slot_of[moved] = at;
+        if self.fires_before(moved, row) {
+            self.sift_up(at);
+        } else {
+            self.sift_down(at);
+        }
+    }
+
+    /// Moves the row in slot `at` toward slot 0 while it fires before the
+    /// row in the slot above it.
+    fn sift_up(&mut self, at: usize) {
+        let mut child = at;
+        while child > 0 {
+            let parent = (child - 1) / 2;
+            let first = self.fires_before(self.heap[child], self.heap[parent]);
+            if !first {
                 break;
             }
-            position += 1;
+            self.swap(child, parent);
+            child = parent;
         }
-        if self.len == self.entries.len() {
-            self.entries.push(None);
-        }
-        let mut end = self.len;
-        while position < end {
-            let previous = end - 1;
-            let entry = self.entries[previous].take();
-            self.entries[end] = entry;
-            end = previous;
-        }
-        self.entries[position] = Some((deadline, key));
-        self.len += 1;
     }
 
-    fn cancel(&mut self, key: &K) {
-        let mut position = 0;
-        while position < self.len {
-            if let Some((_, other)) = &self.entries[position]
-                && other == key
-            {
-                self.len -= 1;
-                self.entries[position] = None;
-                while position < self.len {
-                    let next = position + 1;
-                    let entry = self.entries[next].take();
-                    self.entries[position] = entry;
-                    position = next;
-                }
-                return;
+    /// Moves the row in slot `at` away from slot 0 while one of the rows in
+    /// the slots below it fires before it, trading places with the one of
+    /// them that fires first.
+    fn sift_down(&mut self, at: usize) {
+        let mut parent = at;
+        while parent < self.len / 2 {
+            let left = 2 * parent + 1;
+            let right = left + 1;
+            let mut child = left;
+            if right < self.len && self.fires_before(self.heap[right], self.heap[left]) {
+                child = right;
             }
-            position += 1;
+            let first = self.fires_before(self.heap[child], self.heap[parent]);
+            if !first {
+                break;
+            }
+            self.swap(child, parent);
+            parent = child;
         }
     }
 
-    fn pop_due(&mut self, now: Time) -> Option<K> {
-        if self.len == 0 {
-            return None;
-        }
-        let position = self.len - 1;
-        if let Some((deadline, _)) = &self.entries[position]
-            && *deadline > now
-        {
-            return None;
-        }
-        self.len = position;
-        match self.entries[position].take() {
-            Some((_, key)) => Some(key),
-            None => None,
-        }
+    /// Trades the rows in slots `i` and `j`, both below `len`.
+    fn swap(&mut self, i: usize, j: usize) {
+        let a = self.heap[i];
+        let b = self.heap[j];
+        self.heap[i] = b;
+        self.heap[j] = a;
+        self.slot_of[b] = i;
+        self.slot_of[a] = j;
     }
 
-    fn next_deadline(&mut self) -> Option<Time> {
-        if self.len == 0 {
-            return None;
+    /// Whether the timer of row `a` fires before the timer of row `b`: the
+    /// earlier deadline first, then the smaller row.
+    fn fires_before(&self, a: usize, b: usize) -> bool {
+        let first = self.deadlines[a].0;
+        let second = self.deadlines[b].0;
+        if first != second {
+            return first < second;
         }
-        match &self.entries[self.len - 1] {
-            Some((deadline, _)) => Some(*deadline),
-            None => None,
-        }
+        a < b
     }
 }

@@ -71,7 +71,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §8.1 | After the opening request HEADERS or final response HEADERS, receiving HEADERS without END_STREAM MUST make the request or response malformed. | `SequenceAllowed`, `FrameError` |
 | §8.1 | END_STREAM before a final response is malformed. | `FrameError`, `SequenceAllowed` |
 | §8.1 | Do not discard a complete response on NO_ERROR RST_STREAM. | `Reset`, `Interface.notice` |
-| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable`, `Layers.malformedReset` |
+| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable`, `Layers.malformedError` |
 | §8.2 | Construct only lowercase field names. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Reject forbidden name bytes, uppercase names, extra colons, NUL/CR/LF in values and leading/trailing SP/HTAB. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`, `Layers.Forwardable` |
@@ -237,11 +237,11 @@ inductive Setting where
 /- RFC 9113 section 6.5.2. The values one endpoint has set; the defaults
    are the initial values. None is the initial unlimited value. -/
 structure Settings where
-  headerTableSize : Nat := 4096
+  headerTableSize : Nat := Http2.defaultHeaderTableSize
   enablePush : Bool := true
   maxConcurrentStreams : Option Nat := none
-  initialWindowSize : Nat := 65535
-  maxFrameSize : Nat := 16384
+  initialWindowSize : Nat := Http2.defaultWindow
+  maxFrameSize : Nat := Http2.minMaxFrameSize
   maxHeaderListSize : Option Nat := none
   deriving DecidableEq, Repr
 
@@ -972,8 +972,8 @@ abbrev MaxFrame := Http2.maxMaxFrameSize
 
 /- RFC 9113 section 6.5.2. Values a sender may set. -/
 def Settings.Valid (v : Settings) : Bool :=
-  v.initialWindowSize ≤ MaxWindow && 16384 ≤ v.maxFrameSize && v.maxFrameSize ≤ MaxFrame &&
-  v.headerTableSize < 2^32 &&
+  v.initialWindowSize ≤ MaxWindow && Http2.minMaxFrameSize ≤ v.maxFrameSize &&
+  v.maxFrameSize ≤ MaxFrame && v.headerTableSize < 2^32 &&
   v.maxConcurrentStreams.all (· < 2^32) && v.maxHeaderListSize.all (· < 2^32)
 
 /- RFC 9113 sections 6.5.1 and 6.5.2. The entries sent for some values.
@@ -1000,7 +1000,7 @@ noncomputable def ApplySetting (c : Connection) (x : Setting) : Except ErrorCode
   | .initialWindowSize v =>
     if SettingsAllowed c v then .ok (SettingsWindow c v) else .error .flowControlError
   | .maxFrameSize v =>
-    if 16384 ≤ v && v ≤ MaxFrame then
+    if Http2.minMaxFrameSize ≤ v && v ≤ MaxFrame then
       .ok { c with peerSettings := { c.peerSettings with maxFrameSize := v } }
     else .error .protocolError
   | .maxHeaderListSize v =>
@@ -2368,9 +2368,10 @@ theorem window_setting_error (c : Connection) (v : Nat) (h : MaxWindow < v) :
 
 /- RFC 9113 section 6.5.2. MAX_FRAME_SIZE outside [2^14, 2^24-1] is a
    PROTOCOL_ERROR. -/
-theorem frame_size_setting_error (c : Connection) (v : Nat) (h : v < 16384 ∨ MaxFrame < v) :
+theorem frame_size_setting_error (c : Connection) (v : Nat)
+    (h : v < Http2.minMaxFrameSize ∨ MaxFrame < v) :
     ApplySetting c (.maxFrameSize v) = .error .protocolError := by
-  have no : ¬ (16384 ≤ v ∧ v ≤ MaxFrame) := by omega
+  have no : ¬ (Http2.minMaxFrameSize ≤ v ∧ v ≤ MaxFrame) := by omega
   simp only [ApplySetting]
   split
   · rename_i yes
@@ -3786,7 +3787,7 @@ def advertised (role : Role) : Settings → List Http2Spec.Setting → Option Se
       | .maxConcurrentStreams n => some { v with maxConcurrentStreams := some n }
       | .initialWindowSize n => if n > MaxWindow then none
           else some { v with initialWindowSize := n }
-      | .maxFrameSize n => if n < 16384 || MaxFrame < n then none
+      | .maxFrameSize n => if n < Http2.minMaxFrameSize || MaxFrame < n then none
           else some { v with maxFrameSize := n }
       | .maxHeaderListSize n => some { v with maxHeaderListSize := some n }
       | .unknown _ _ => some v
@@ -5038,26 +5039,30 @@ def sectionStream : Event → Option Nat
 def carriedFrom (fs : List Field) (f : Field) : Bool :=
   fs.any (fun g => lower g.name == lower f.name && g.value == f.value)
 
-/-- §8.1.1: a notice that stream `id` was reset with the error a detected
-    malformed message causes: PROTOCOL_ERROR, or INTERNAL_ERROR, the code
-    `Options.reportCode` may report in its place (§7). A NO_ERROR or CANCEL
-    reset does not mark the message malformed. The notice does not record why
-    the stream was reset, so a reset with these codes for another reason
-    (such as a zero WINDOW_UPDATE, §6.9) also counts. -/
-def malformedReset (id : Nat) : Event → Bool
+/-- §8.1.1: a notice carrying the error a detected malformed message on
+    stream `id` causes: PROTOCOL_ERROR, or INTERNAL_ERROR, the code
+    `Options.reportCode` may report in its place (§7). The error is a reset of
+    the stream, or a connection error: a receiver may treat the stream error
+    as a connection error (§5.4.1, `Choice.escalate`), and then `Fail` queues
+    `.error` and no reset. A NO_ERROR or CANCEL code does not mark the message
+    malformed. Neither notice records why it was queued, and a connection
+    error names no stream, so these codes for another reason (such as a zero
+    WINDOW_UPDATE, §6.9) also count. -/
+def malformedError (id : Nat) : Event → Bool
   | .reset sid e => sid == id && (e == .protocolError || e == .internalError)
+  | .error e => e == .protocolError || e == .internalError
   | _ => false
 
 /-- §8.1.1, §8.2, §10.3: in state `s` an intermediary that is not a tunnel
     takes the notice `n` from the head of the engine's notice queue, and
     forwards, or translates to another HTTP version, the received header
     section it carries. The engine queues no notice for a malformed section.
-    A later reset leaves queued notices in place, so the engine may find the
-    message malformed (for example a content-length mismatch on later DATA)
-    while its header section still waits; §8.1.1 lets an intermediary forward
-    a message only before it detects the error, so no `malformedReset` of the
-    stream may be queued. Notices leave the queue in order, so that reset is
-    still queued behind `n`. The received fields are valid under §8.2
+    A later reset or connection error leaves queued notices in place, so the
+    engine may find the message malformed (for example a content-length
+    mismatch on later DATA) while its header section still waits; §8.1.1 lets
+    an intermediary forward a message only before it detects the error, so no
+    `malformedError` of the stream may be queued. Notices leave the queue in
+    order, so that error is still queued behind `n`. The received fields are valid under §8.2
     (`fieldValid`, and none connection-specific). `carried` are the received
     fields it passes on: none requires removal under RFC 9110 §7.6.1. Fields
     it generates itself for the next hop, including the replacements §10.3
@@ -5066,7 +5071,7 @@ def malformedReset (id : Nat) : Event → Bool
 def Forwardable (s : State) (n : Notice) (carried : List Field) : Prop :=
   s.events.head? = some n ∧
   ∃ id fs, sectionStream n.event = some id ∧ n.fields = some fs ∧
-    (∀ m ∈ s.events, malformedReset id m.event = false) ∧
+    (∀ m ∈ s.events, malformedError id m.event = false) ∧
     (∀ f ∈ fs, fieldValid f = true ∧ connectionSpecific fs f = false) ∧
     ∀ f ∈ carried, carriedFrom fs f = true ∧ connectionSpecific fs f = false
 
@@ -5207,6 +5212,18 @@ example : ¬ Forwardable (queuedThenReset .protocolError) getNotice [] := by
   exact absurd (hr { event := .reset 1 .protocolError } (by simp [queuedThenReset])) (by decide)
 example : Forwardable (queuedThenReset .cancel) getNotice [] :=
   ⟨rfl, 1, getSection, rfl, rfl, by decide +kernel, by decide +kernel, by simp⟩
+
+/-- §8.1.1 with §5.4.1: a receiver that escalates the stream error fails the
+    connection instead, queuing PROTOCOL_ERROR (or INTERNAL_ERROR in its place)
+    and no reset; the queued request is still not forwarded. -/
+def queuedThenFailed (e : ErrorCode) : State :=
+  { engine := { role := .server }, events := [getNotice, { event := .error e }] }
+example : ¬ Forwardable (queuedThenFailed .protocolError) getNotice [] := by
+  rintro ⟨-, id, fs, -, -, hr, -⟩
+  exact absurd (hr { event := .error .protocolError } (by simp [queuedThenFailed])) (by simp [malformedError])
+example : ¬ Forwardable (queuedThenFailed .internalError) getNotice [] := by
+  rintro ⟨-, id, fs, -, -, hr, -⟩
+  exact absurd (hr { event := .error .internalError } (by simp [queuedThenFailed])) (by simp [malformedError])
 
 /-- §10.3, RFC 9110 §5.1: a translation to HTTP/1.1 may recase a carried name. -/
 example : carriedFrom [⟨ascii "content-type", ascii "text/plain"⟩]

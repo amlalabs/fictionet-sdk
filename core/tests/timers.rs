@@ -1,4 +1,4 @@
-use fictionet_core::{Time, TimerHeap, TimerList, Timers};
+use fictionet_core::{Time, TimerTable};
 use std::collections::BTreeMap;
 
 fn random(state: &mut u64) -> u64 {
@@ -8,76 +8,84 @@ fn random(state: &mut u64) -> u64 {
     *state
 }
 
-fn check_pop<T: Timers<u64>>(
-    timers: &mut T,
-    pending: &mut BTreeMap<u64, Time>,
-    now: Time,
-) -> Result<Option<u64>, &'static str> {
-    let earliest = pending.iter().map(|(key, at)| (*at, *key)).min();
-    let result = timers.pop_due(now);
-    match result {
-        Some(key) => {
-            let at = pending.remove(&key).ok_or("key had no pending set")?;
-            assert!(at <= now);
-            assert!(
-                pending
-                    .iter()
-                    .all(|(other, deadline)| (at, key) < (*deadline, *other))
-            );
-        }
-        None => assert!(earliest.is_none_or(|(at, _)| at > now)),
-    }
-    Ok(result)
+const ROWS: usize = 16;
+
+/// The next timer to fire in `pending`: the earliest deadline, then the
+/// smallest row.
+fn first(pending: &BTreeMap<usize, Time>) -> Option<(usize, Time)> {
+    pending
+        .iter()
+        .map(|(row, at)| (*at, *row))
+        .min()
+        .map(|(at, row)| (row, at))
 }
 
 #[test]
-fn seeded_operations_agree_and_obey_pending_deadlines() -> Result<(), &'static str> {
+fn seeded_operations_agree_with_a_map() {
     for seed in 1..=32 {
         let mut state = seed;
-        let mut heap = TimerHeap::default();
-        let mut list = TimerList::default();
-        let mut heap_pending = BTreeMap::new();
-        let mut list_pending = BTreeMap::new();
+        let mut timers: TimerTable<ROWS> = TimerTable::new();
+        let mut pending: BTreeMap<usize, Time> = BTreeMap::new();
         for _ in 0..10_000 {
-            let key = random(&mut state) % 64;
+            let row = (random(&mut state) % 20) as usize;
             let at = match random(&mut state) % 8 {
                 0 => Time(0),
                 1 => Time(u64::MAX),
                 _ => Time(random(&mut state) % 128),
             };
-            match random(&mut state) % 4 {
-                0 | 1 => {
-                    heap.set(key, at);
-                    list.set(key, at);
-                    heap_pending.insert(key, at);
-                    list_pending.insert(key, at);
-                }
+            match random(&mut state) % 5 {
+                0 | 1 => match timers.arm(row, at) {
+                    Ok(()) => {
+                        assert!(row < ROWS);
+                        pending.insert(row, at);
+                    }
+                    Err(back) => {
+                        assert!(row >= ROWS);
+                        assert_eq!(back, row);
+                    }
+                },
                 2 => {
-                    heap.cancel(&key);
-                    list.cancel(&key);
-                    heap_pending.remove(&key);
-                    list_pending.remove(&key);
+                    timers.cancel(row);
+                    pending.remove(&row);
                 }
+                3 => assert_eq!(timers.deadline(row), pending.get(&row).copied()),
                 _ => {
-                    assert_eq!(
-                        check_pop(&mut heap, &mut heap_pending, at)?,
-                        check_pop(&mut list, &mut list_pending, at)?
-                    );
+                    let expected = first(&pending).filter(|(_, deadline)| *deadline <= at);
+                    if let Some((row, _)) = expected {
+                        pending.remove(&row);
+                    }
+                    assert_eq!(timers.pop_due(at), expected);
                 }
             }
-            assert_eq!(heap.next_deadline(), list.next_deadline());
-            assert_eq!(heap.next_deadline(), heap_pending.values().copied().min());
-            assert_eq!(list.next_deadline(), list_pending.values().copied().min());
+            assert_eq!(timers.len(), pending.len());
+            assert_eq!(timers.is_empty(), pending.is_empty());
+            assert_eq!(timers.next_deadline(), pending.values().copied().min());
         }
-        while !heap_pending.is_empty() || !list_pending.is_empty() {
-            assert_eq!(
-                check_pop(&mut heap, &mut heap_pending, Time(u64::MAX))?,
-                check_pop(&mut list, &mut list_pending, Time(u64::MAX))?
-            );
+        while let Some(expected) = first(&pending) {
+            pending.remove(&expected.0);
+            assert_eq!(timers.pop_due(Time(u64::MAX)), Some(expected));
         }
-        assert!(heap.next_deadline().is_none() && list.next_deadline().is_none());
-        assert!(heap.pop_due(Time(u64::MAX)).is_none());
-        assert!(list.pop_due(Time(u64::MAX)).is_none());
+        assert_eq!(timers.next_deadline(), None);
+        assert_eq!(timers.pop_due(Time(u64::MAX)), None);
     }
-    Ok(())
+}
+
+#[test]
+fn every_row_can_be_armed_and_rows_past_the_end_are_refused() {
+    let mut timers: TimerTable<2> = TimerTable::new();
+    assert_eq!(timers.arm(0, Time(30)), Ok(()));
+    assert_eq!(timers.arm(1, Time(10)), Ok(()));
+    assert_eq!(timers.arm(2, Time(5)), Err(2));
+    assert_eq!(timers.arm(0, Time(1)), Ok(()));
+    assert_eq!(timers.next_deadline(), Some(Time(1)));
+    assert_eq!(timers.pop_due(Time(0)), None);
+    assert_eq!(timers.pop_due(Time(10)), Some((0, Time(1))));
+    assert_eq!(timers.arm(0, Time(10)), Ok(()));
+    assert_eq!(timers.pop_due(Time(10)), Some((0, Time(10))));
+    assert_eq!(timers.pop_due(Time(10)), Some((1, Time(10))));
+    assert_eq!(timers.pop_due(Time(10)), None);
+    let mut none: TimerTable<0> = TimerTable::new();
+    assert_eq!(none.arm(0, Time(0)), Err(0));
+    assert_eq!(none.deadline(0), None);
+    assert_eq!(none.pop_due(Time(0)), None);
 }

@@ -33,6 +33,7 @@ def transaction : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.1
   put := fun pt p => (p, pt.2)
 
@@ -48,6 +49,7 @@ def protocol : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.1
   put := fun pt p => (pt.1, (p, pt.2.2))
 
@@ -63,6 +65,7 @@ def length : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (p, pt.2.2.2)))
 
@@ -77,6 +80,7 @@ def unit : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (pt.2.2.1, (p, ()))))
 
@@ -112,10 +116,9 @@ theorem header_covered : (HF).COVERED = ok 0#u64 := by
 
 theorem header_parts : (HF).parts = ok
     ((wordStart, (wordStart, (wordStart, (byteStart, ())))) : Parts) := by
-  simp [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
-    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser,
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser,
-    parse.Uint.new, wordStart, byteStart]
+  simp only [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
+    int16_be_parser, u8_parser, bind_ok]
+  rfl
 
 theorem settle_transaction (R : layout.Record modbus.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 0) :
@@ -284,6 +287,7 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
     shifted := fun _ _ => rfl
     into := ?_
     cut := rfl
+    long := rfl
     short := fun h => by cases h
     ends_full := fun h => by cases h
     get_put := fun _ _ => rfl

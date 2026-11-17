@@ -239,6 +239,20 @@ def VarintEncoding (v : Nat) (bs : Bytes) : Prop :=
   ∃ k : Nat, k < 4 ∧ bs.length = 2 ^ k ∧ v < 2 ^ (8 * 2 ^ k - 2) ∧
     beValue bs = k * 2 ^ (8 * 2 ^ k - 2) + v
 
+/-- RFC 9000 section 16: choosing a wider encoding never admits a value
+outside the sixty-two-bit domain. -/
+theorem varintEncoding_bound {v : Nat} {bs : Bytes} (h : VarintEncoding v bs) :
+    v < 2 ^ 62 := by
+  obtain ⟨k, hk, _, hv, _⟩ := h
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
+  rcases cases with rfl | rfl | rfl | rfl <;> norm_num at hv ⊢ <;> omega
+
+theorem varintEncoding_refuses {v : Nat} (large : 2 ^ 62 ≤ v) (bs : Bytes) :
+    ¬ VarintEncoding v bs := by
+  intro h
+  have := varintEncoding_bound h
+  omega
+
 /-- The sample decodings of RFC 9000 Appendix A.1. -/
 example : decodeVarint [0xc2, 0x19, 0x7c, 0x5e, 0xff, 0x14, 0xe8, 0x8c] =
     some (151288809941952652, []) := by decide
