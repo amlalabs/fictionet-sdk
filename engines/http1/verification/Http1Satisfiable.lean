@@ -1,1 +1,1 @@
-import Http1Satisfiable.Consumes
+import Http1Satisfiable.Satisfiable

@@ -57,10 +57,6 @@ theorem headIn_ne_blank {server : Bool} {hd : Input} {kind : BodyKind} (h : Head
     hd ≠ .blank := by
   rintro rfl; cases server <;> exact h
 
-theorem headIn_ne_content {server : Bool} {hd : Input} {kind : BodyKind} (h : HeadIn server hd kind)
-    (d : Bytes) : hd ≠ .content d := by
-  rintro rfl; cases server <;> exact h
-
 theorem cons_prefix_cons' {a b : Input} {as bs : List Input} :
     a :: as <+: b :: bs ↔ a = b ∧ as <+: bs := List.cons_prefix_cons
 
@@ -92,8 +88,6 @@ theorem prefix_single {i : Input} {ys : List Input} (h : [i] <+: ys) : ∃ r, ys
   cases ys with
   | nil => exact absurd h (by simp)
   | cons y r => exact ⟨r, by rw [(cons_prefix_cons'.mp h).1]⟩
-
-theorem content_ne_eof {d : Bytes} {c l : Bool} : (Input.content d) ≠ .eof c l := by simp
 
 /-- The next input after some content pieces of a body. -/
 theorem prefix_contents {P Q : List Bytes} {X : List Input} {i : Input}

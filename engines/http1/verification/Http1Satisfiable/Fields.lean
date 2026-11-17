@@ -331,25 +331,6 @@ theorem framing_length {ch : Choices} {c : FramingCtx} {n : Nat}
         | value m => cases hm; exact hcl
         | absent => simp at hm
 
-/-- A context outside items 1 and 2, without Transfer-Encoding, frames by its
-Content-Length result. -/
-theorem framing_cl {ch : Choices} {c : FramingCtx} {k : BodyKind}
-    (h : Framing ch c (.ok k))
-    (h1 : ¬ (c.isRequest = false ∧ (c.requestMethod = str "HEAD" ∨ isInformational c.status = true ∨
-      c.status = 204 ∨ c.status = 304)))
-    (h2 : ¬ (c.isRequest = false ∧ c.requestMethod = str "CONNECT" ∧ isSuccessful c.status = true))
-    (hte : valuesOf c.fields nameTE = []) {n : Nat} (hcl : ContentLength ch c.fields (.value n)) :
-    k = .length n := by
-  unfold Framing at h
-  rw [ite_eq_right h1, ite_eq_right h2] at h
-  have hnone : combinedValue c.fields (str "Transfer-Encoding") = none :=
-    combinedValue_eq_none.mpr hte
-  rw [hnone] at h
-  obtain ⟨cl, hcl', hm⟩ := h
-  have := contentLength_unique hcl hcl' rfl
-  subst this
-  cases hm; rfl
-
 /-- Normalized Content-Length lines: kept, or one numeral of the list's value. -/
 theorem normalize_cl {act : Prop} {fs norm : List Field} (h : NormalizeContentLength act fs norm) :
     (valuesOf norm nameCL = valuesOf fs nameCL ∧ ¬ ∃ n, NeedsClNormalization act fs n) ∨

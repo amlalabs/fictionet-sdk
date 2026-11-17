@@ -50,10 +50,7 @@ theorem close_server (s : State) : (close s).server = s.server := by
   unfold close; dsimp only; split <;> rfl
 theorem close_live (s : State) : (close s).live = false := by
   unfold close; dsimp only; split <;> rfl
-theorem close_read (s : State) : (close s).read = .ended := by
-  unfold close; dsimp only; split <;> rfl
 theorem halfClose_server (s : State) : (halfClose s).server = s.server := rfl
-theorem halfClose_live (s : State) : (halfClose s).live = s.live := rfl
 theorem halfClose_read (s : State) : (halfClose s).read = .ended ∨ (halfClose s).read = .discard := by
   unfold halfClose emit; dsimp only; split <;> simp
 theorem finishClosure_cases (s : State) : finishClosure s = close s ∨ finishClosure s = s := by
@@ -62,8 +59,6 @@ theorem finishClosure_cases (s : State) : finishClosure s = close s ∨ finishCl
   · exact .inr rfl
 theorem finishClosure_server (s : State) : (finishClosure s).server = s.server := by
   rcases finishClosure_cases s with h | h <;> rw [h]; exact close_server s
-theorem handOver_server (s : State) (h : Handoff) : (handOver s h).server = s.server := rfl
-theorem handOver_live (s : State) (h : Handoff) : (handOver s h).live = false := rfl
 
 /-- A state that reads nothing more as HTTP: draining, ended, or no longer live. -/
 def Quiet (t : State) : Prop := t.read = .discard ∨ t.read = .ended ∨ t.live = false
@@ -99,11 +94,6 @@ theorem cw_close (s : State) : CloseWrites s (close s) := by
   · exact CloseWrites.append [.close] (by simp [Closing]) (by simp)
   · refine (cw_cancel s).trans (CloseWrites.append [.close] (by simp [Closing]) ?_)
     simp
-
-theorem cw_halfClose (s : State) : CloseWrites s (halfClose s) := by
-  unfold halfClose
-  refine CloseWrites.append (if s.write == .ended then [] else [.halfClose]) ?_ (by simp)
-  split <;> simp [Closing]
 
 theorem cw_finishClosure (s : State) : CloseWrites s (finishClosure s) := by
   rcases finishClosure_cases s with h | h <;> rw [h]
