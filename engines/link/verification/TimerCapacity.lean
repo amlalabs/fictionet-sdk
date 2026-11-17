@@ -301,7 +301,7 @@ theorem sendToHop_out (s : State) (p : Packet6) (hop : Ip6)
     · let isRouter := s.routers.any (fun r => r.address == hop) ||
         s.destinations.any (fun d => d.nextHop == hop && d.address != hop)
       let n : Neighbor := { address := hop, source := p.source, due := s.now,
-                            queue := [p], isRouter, lastUsed := s.now }
+                            queue := [p], isRouter, lastUsed := some s.now }
       have qn : n.queue.length ≤ s.config.queueCapacity := by
         simp only [n, List.length_singleton]
         omega
@@ -311,7 +311,7 @@ theorem sendToHop_out (s : State) (p : Packet6) (hop : Ip6)
     · rename_i n found
       split
       · let n' := { n with queue := enqueue s.config.queueCapacity n.queue p,
-                            lastUsed := s.now }
+                            lastUsed := some s.now }
         have qn : n'.queue.length ≤ s.config.queueCapacity := by
           simpa only [n'] using enqueue_length_le s.config.queueCapacity n.queue p
         have safe := queues_putNeighbor s n' s.config.queueCapacity queues qn
@@ -332,7 +332,7 @@ theorem queues_sendToHop (s : State) (p : Packet6) (hop : Ip6)
     · let isRouter := s.routers.any (fun r => r.address == hop) ||
         s.destinations.any (fun d => d.nextHop == hop && d.address != hop)
       let n : Neighbor := { address := hop, source := p.source, due := s.now,
-                            queue := [p], isRouter, lastUsed := s.now }
+                            queue := [p], isRouter, lastUsed := some s.now }
       have qn : n.queue.length ≤ s.config.queueCapacity := by
         simp only [n, List.length_singleton]
         omega
@@ -343,7 +343,7 @@ theorem queues_sendToHop (s : State) (p : Packet6) (hop : Ip6)
       have qn := old n (List.mem_of_find?_eq_some found)
       split
       · let n' := { n with queue := enqueue s.config.queueCapacity n.queue p,
-                            lastUsed := s.now }
+                            lastUsed := some s.now }
         have qnew : n'.queue.length ≤ s.config.queueCapacity := by
           simpa only [n'] using enqueue_length_le s.config.queueCapacity n.queue p
         have safe := queues_putNeighbor s n' s.config.queueCapacity old qnew
@@ -366,14 +366,14 @@ theorem sendToHop_announcements (s : State) (p : Packet6) (hop : Ip6) :
             queue := [p],
             isRouter := s.routers.any (fun r => r.address == hop) ||
               s.destinations.any (fun d => d.nextHop == hop && d.address != hop),
-            lastUsed := s.now }) hop).announcements
+            lastUsed := some s.now }) hop).announcements
     · rename_i n found
       split
       ·
         simpa only [putNeighbor] using
           (LinkWorkCapacity.serviceNeighbor_below (putNeighbor s
             { n with queue := enqueue s.config.queueCapacity n.queue p,
-                     lastUsed := s.now }) hop).announcements
+                     lastUsed := some s.now }) hop).announcements
       · rfl
 
 theorem fold_delayed_announcements (s : State) (xs : List Delayed) :

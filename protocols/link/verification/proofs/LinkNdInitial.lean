@@ -11,6 +11,7 @@ def Ready {R : Type} (e : ndp.Envelope) (receiver : Option R) (s : ndp.Message R
     s.total = 0#usize ∧ s.header = .RouterSolicitation ∧
     s.fixed = .Start ∧ s.header_done = false ∧ s.option = .Mtu 0#u32 ∧
     s.option_have = 0#usize ∧ s.option_size = 0#usize ∧ s.option_start = 0#usize ∧
+    s.option_fields = .Ignore ∧
     s.out = none ∧ s.done = false ∧ s.ended = false ∧ s.sending = sending
 
 def InitialResult {R : Type} (e : ndp.Envelope) (receiver : Option R) :
@@ -29,9 +30,10 @@ theorem with_receiver_spec {R : Type} (inst : ndp.ReceiverView R)
       envelope := e, receiver, sum, total := 0#usize,
       header := .RouterSolicitation, fixed := .Start, header_done := false,
       option := .Mtu 0#u32, option_have := 0#usize, option_size := 0#usize,
-      option_start := 0#usize, out := none, done := false, ended := false, sending := false }, ?_, ?_⟩
+      option_start := 0#usize, option_fields := .Ignore,
+      out := none, done := false, ended := false, sending := false }, ?_, ?_⟩
     · simp [ndp.Message.with_receiver, hop, ndp.HOP_LIMIT, checksum]
-    · exact ⟨hop, rfl, rfl, valid, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨hop, rfl, rfl, valid, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact ⟨.Err .HopLimit,
       by simp [ndp.Message.with_receiver, hop, ndp.HOP_LIMIT], rfl, hop⟩
 
