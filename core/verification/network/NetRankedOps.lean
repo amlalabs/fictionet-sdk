@@ -444,7 +444,7 @@ def ofParts (x : alloc.vec.Vec Usize × Usize × alloc.vec.Vec (Option Usize) ×
     heap.Ranked K := { order := x.1, len := x.2.1, rows := x.2.2.1, keys := x.2.2.2 }
 
 theorem down_loop_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → K → Bool)
-    (o : Order lt) (hp : PureB inst lt) (n : Nat) (hn : 2 * n + 2 ≤ Usize.max) :
+    (o : Order lt) (hp : PureB inst lt) (n : Nat) :
     ∀ (m : Nat) (r : heap.Ranked K) (at' : Usize), r.len.val - at'.val = m → at'.val ≤ r.len.val →
       Links r n → DownInv lt (ks r) r.len.val at'.val →
       heap.Ranked.down_loop copy inst r at' ⦃ x => RInv lt (ofParts x) n ∧ x.2.1 = r.len ∧
@@ -468,10 +468,10 @@ theorem down_loop_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : 
     have fin : ∀ hh : Heap lt (ks r) r.len.val,
         (ok (done (r.order, r.len, r.rows, r.keys)) : Result (ControlFlow (heap.Ranked K × Usize) _)) =
           ok (done (r.order, r.len, r.rows, r.keys)) := fun _ => rfl
+    step as ⟨half, hhalf⟩
     by_cases hc : 2 * at'.val + 1 < r.len.val
-    · step as ⟨i, hi⟩
-      step as ⟨i1, hi1⟩
-      rw [iteT (show i1 < r.len by scalar_tac)]
+    · rw [iteT (show at' < half by scalar_tac)]
+      step as ⟨i, hi⟩
       step as ⟨left, hleft⟩
       step as ⟨i2, hi2⟩
       -- The child that comes out first, the left among equals.
@@ -546,31 +546,29 @@ theorem down_loop_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : 
         rw [hy] at hv; cases hv
         have hdc := hchg d hd (by have := par_eq d at'.val hpd hd0; rw [hleft, hi]; omega) u x hu hx
         exact o.ntrans u x y hdc hge
-    · step as ⟨i, hi⟩
-      step as ⟨i1, hi1⟩
-      rw [iteF (show ¬ i1 < r.len by scalar_tac)]
+    · rw [iteF (show ¬ at' < half by scalar_tac)]
       simp only [bind_ok]; rw [spec_ok, self]
       exact ⟨⟨h, nochild (by omega)⟩, rfl, fun _ => rfl⟩
 
 /-- `down` restores the heap. -/
 theorem down_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → K → Bool)
-    (o : Order lt) (hp : PureB inst lt) (n : Nat) (hn : 2 * n + 2 ≤ Usize.max) (r : heap.Ranked K)
+    (o : Order lt) (hp : PureB inst lt) (n : Nat) (r : heap.Ranked K)
     (at' : Usize) (hat : at'.val < r.len.val) (h : Links r n) (inv : DownInv lt (ks r) r.len.val at'.val) :
     heap.Ranked.down copy inst r at' ⦃ r' => RInv lt r' n ∧ r'.len = r.len ∧
       ∀ j, keyOf r' j = keyOf r j ⦄ := by
   unfold heap.Ranked.down
-  step with down_loop_spec copy inst lt o hp n hn _ r at' rfl (by omega) h inv as ⟨v, i, v1, v2, hx1, hx2, hx3⟩
+  step with down_loop_spec copy inst lt o hp n _ r at' rfl (by omega) h inv as ⟨v, i, v1, v2, hx1, hx2, hx3⟩
   exact ⟨hx1, hx2, hx3⟩
 
 /-- `up` then `down` restore the heap after one row's key changed. -/
 theorem up_down_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → K → Bool)
-    (o : Order lt) (hp : PureB inst lt) (n : Nat) (hn : 2 * n + 2 ≤ Usize.max) (r : heap.Ranked K)
+    (o : Order lt) (hp : PureB inst lt) (n : Nat) (r : heap.Ranked K)
     (at' : Usize) (h : Links r n) (inv : HoleInv lt (ks r) r.len.val at'.val) :
     (do let (at1, r1) ← heap.Ranked.up copy inst r at'; heap.Ranked.down copy inst r1 at1)
       ⦃ r' => RInv lt r' n ∧ r'.len = r.len ∧ ∀ j, keyOf r' j = keyOf r j ⦄ := by
   step with up_loop_spec copy inst lt o hp n _ r at' rfl h inv as ⟨a1, x2, h1, hl1, hk1, hd1, ha1⟩
   rw [← hl1] at hd1 ha1
-  apply WP.spec_mono (down_spec copy inst lt o hp n hn x2 a1 ha1 h1 hd1)
+  apply WP.spec_mono (down_spec copy inst lt o hp n x2 a1 ha1 h1 hd1)
   intro z ⟨z1, z2, z3⟩
   exact ⟨z1, z2.trans hl1, fun j => (z3 j).trans (hk1 j)⟩
 
@@ -691,7 +689,7 @@ theorem least_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K �
 
 /-- `set` gives `id` the key `key` and leaves every other key. -/
 theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → K → Bool)
-    (o : Order lt) (hp : PureB inst lt) (r : heap.Ranked K) (n : Nat) (hn : 2 * n + 2 ≤ Usize.max)
+    (o : Order lt) (hp : PureB inst lt) (r : heap.Ranked K) (n : Nat)
     (h : RInv lt r n) (id : Usize) (key : K) (hid : id.val < n) :
     heap.Ranked.set copy inst r id key ⦃ r' => RInv lt r' n ∧
       ∀ j, keyOf r' j = if j = id.val then some key else keyOf r j ⦄ := by
@@ -770,7 +768,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
             rw [iteF hil, iteF hil, iteF hne, get_ks, iteT (show i < r.len.val by omega)]
         · intro i hi
           rw [get_ks, show r1.len.val = len1.val from rfl, iteF (by omega)]
-      apply WP.spec_mono (up_down_spec copy inst lt o hp n hn r1 r.len hlinks hhole)
+      apply WP.spec_mono (up_down_spec copy inst lt o hp n r1 r.len hlinks hhole)
       intro z ⟨z1, _, z3⟩
       exact ⟨z1, fun j => (z3 j).trans (hk1 j)⟩
     split
@@ -830,13 +828,13 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
       · intro i hi
         rw [get_ks, iteF (by show ¬ i < r.len.val; omega)]
     simp only [bind_ok]
-    apply WP.spec_mono (up_down_spec copy inst lt o hp n hn r1 at1 hlinks hhole)
+    apply WP.spec_mono (up_down_spec copy inst lt o hp n r1 at1 hlinks hhole)
     intro z ⟨z1, _, z3⟩
     exact ⟨z1, fun j => (z3 j).trans (hk1 j)⟩
 
 /-- `clear` takes away the key of `id` and leaves every other key. -/
 theorem clear_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → K → Bool)
-    (o : Order lt) (hp : PureB inst lt) (r : heap.Ranked K) (n : Nat) (hn : 2 * n + 2 ≤ Usize.max)
+    (o : Order lt) (hp : PureB inst lt) (r : heap.Ranked K) (n : Nat)
     (h : RInv lt r n) (id : Usize) (hid : id.val < n) :
     heap.Ranked.clear copy inst r id ⦃ r' => RInv lt r' n ∧
       ∀ j, keyOf r' j = if j = id.val then none else keyOf r j ⦄ := by
@@ -991,7 +989,7 @@ theorem clear_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K �
             rw [iteF hia, iteF hia, iteF h2, get_ks, iteT (show i < r.len.val by omega)]
         · intro i hi
           rw [get_ks, iteF (by show ¬ i < last.val; exact Nat.not_lt.mpr hi)]
-      apply WP.spec_mono (up_down_spec copy inst lt o hp n hn r1 at1 hlinks hhole)
+      apply WP.spec_mono (up_down_spec copy inst lt o hp n r1 at1 hlinks hhole)
       intro z ⟨z1, _, z3⟩
       exact ⟨z1, fun j => (z3 j).trans (hk1 j)⟩
 

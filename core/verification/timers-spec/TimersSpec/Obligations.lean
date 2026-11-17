@@ -23,8 +23,7 @@ Two things are the caller's, not the implementation's:
   asks it for every size a 32-bit `usize` holds with an independent key
   domain. `RequiredRowRefinement` separately specifies row-index APIs over
   every machine index, including invalid rows, with independent row count
-  and timer capacity. `RequiredRowKeysRefinementAtEveryCapacity` is the
-  earlier restricted contract; it does not prove that public row API.
+  and timer capacity. `Satisfiable.lean` gives a model that meets each.
 * The clock. Times are the world clock's `u64` ticks: `ticks` must read
   distinct times as distinct tick counts and reach every count below
   `tickLimit`. A `Time` that cannot tell two deadlines apart fails this.
@@ -90,16 +89,6 @@ structure RequiredRefinement {K : Type} [DecidableEq K] (cmp : K → K → Order
   popDue_refines : ∀ s now, i.Inv s → ∃ s' r, i.popDue s now = some (s', r) ∧ i.Inv s' ∧
     i.view s' = (popDue (i.view s) (i.ticks now)).1 ∧
     r.map (fun e => (Timer.mk e.1 (i.ticks e.2))) = (popDue (i.view s) (i.ticks now)).2
-
-/-- What `fictionet_core`'s table proves: `impl N` is the table of size `N`,
-keyed by the rows `0..N` of an `N`-row `core::Table` in ascending order, and
-it meets the obligations at every size a 32-bit `usize` holds. An engine
-keeps each entry in a row and its timer under that row, so equal deadlines
-fire in row order; it uses `RequiredRefinement compare N (impl N)`. With as
-many keys as slots, `arm` never reports `full`: the bound on entries is the
-row table's. -/
-def RequiredRowKeysRefinementAtEveryCapacity (impl : (N : Nat) → Implementation (Fin N)) : Prop :=
-  ∀ N, N < capacityLimit → RequiredRefinement (compare : Fin N → Fin N → Ordering) N (impl N)
 
 /-- The generic table obligation keeps its key domain independent of its
 capacity. In particular, a new key can be refused by a full table. A row
