@@ -276,6 +276,7 @@ theorem initial_view_spec (config : InitialConfig) (draws : InitialDraws) :
   · simp [local_not_multicast, local_ne_unspecified, hdup, hmanual, hz,
       LinkEngineSpec.emit, LinkEngineSpec.reportAssigned]
     simp [specConfig, hz]
+    rfl
   · have hv : config.dad_transmits.val ≠ 0 := by
       intro h
       exact hz (UScalar.eq_of_val_eq (by simpa using h))
