@@ -7,9 +7,8 @@ public import FictionetProtoSsh.Groups.core_option_Option_map_or
 public import FictionetProtoSsh.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_MAX_VERSION_LINE
-public import FictionetProtoSsh.Groups.ssh_MAX_BANNER_LINE
 public import FictionetProtoSsh.Groups.ssh_Identification
+public import FictionetProtoSsh.Groups.ssh_Lines_check_length
 public import FictionetProtoSsh.Groups.ssh_Lines_advance_byte_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,79 +66,46 @@ def ssh.Lines.advance_byte
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    if val > ssh.MAX_BANNER_LINE
-    then
-      ok (core.result.Result.Err ssh.Error.Length, { self with used := val })
-    else
-      if self.used >= 4#usize
+    let r1 ← ssh.Lines.check_length { self with used := val } self.used
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      if byte = 10#u8
       then
-        if self.identification
-        then
-          if val > ssh.MAX_VERSION_LINE
+        let i ← lift (core.convert.num.FromUsizeBool.from self.carriage)
+        let o1 ← lift (Usize.checked_sub self.used i)
+        let r2 ← core.option.Option.ok_or o1 ssh.Error.Line
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          if self.identification
           then
-            ok (core.result.Result.Err ssh.Error.Length,
-              { self with used := val })
-          else
-            if byte = 10#u8
+            if self.used >= 4#usize
             then
-              let i ←
-                lift (core.convert.num.FromUsizeBool.from self.carriage)
-              let o1 ← lift (Usize.checked_sub self.used i)
-              let r1 ← core.option.Option.ok_or o1 ssh.Error.Line
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                if self.identification
+              let b ← fictionet_codec.parse.Span.is_empty self.protocol
+              if b
+              then
+                ok (core.result.Result.Err ssh.Error.Version,
+                  { self with used := val })
+              else
+                if self.software.start >= val1
                 then
-                  if self.used >= 4#usize
+                  ok (core.result.Result.Err ssh.Error.Version,
+                    { self with used := val })
+                else
+                  let software_end ←
+                    core.option.Option.map_or
+                      ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
+                      self.comments val1 ()
+                  if software_end <= self.software.start
                   then
-                    let b ← fictionet_codec.parse.Span.is_empty self.protocol
-                    if b
-                    then
-                      ok (core.result.Result.Err ssh.Error.Version,
-                        { self with used := val })
-                    else
-                      if self.software.start >= val1
-                      then
-                        ok (core.result.Result.Err ssh.Error.Version,
-                          { self with used := val })
-                      else
-                        let software_end ←
-                          core.option.Option.map_or
-                            ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
-                            self.comments val1 ()
-                        if software_end <= self.software.start
-                        then
-                          ok (core.result.Result.Err ssh.Error.Version,
-                            { self with used := val })
-                        else
-                          let o2 ←
-                            core.option.Option.map
-                              ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
-                              self.comments val1
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                used := val,
-                                done := true,
-                                out :=
-                                  (some
-                                    (core.result.Result.Ok
-                                    (fictionet_codec.parse.Fed.Last
-                                    (ssh.Line.Version
-                                    {
-                                      protocol := self.protocol,
-                                      software :=
-                                        {
-                                          self.software
-                                            with
-                                            «end» := software_end
-                                        },
-                                      comments := o2
-                                    }))))
-                            })
+                    ok (core.result.Result.Err ssh.Error.Version,
+                      { self with used := val })
                   else
+                    let o2 ←
+                      core.option.Option.map
+                        ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
+                        self.comments val1
                     ok (core.result.Result.Ok (),
                       {
                         self
@@ -150,596 +116,15 @@ def ssh.Lines.advance_byte
                             (some
                               (core.result.Result.Ok
                               (fictionet_codec.parse.Fed.Last
-                              (ssh.Line.Banner
-                              { start := 0#usize, «end» := val1 }))))
+                              (ssh.Line.Version
+                              {
+                                protocol := self.protocol,
+                                software :=
+                                  { self.software with «end» := software_end
+                                  },
+                                comments := o2
+                              }))))
                       })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        used := val,
-                        done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.Last
-                            (ssh.Line.Banner
-                            { start := 0#usize, «end» := val1 }))))
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame ssh.Error) residual
-                ok (r2, { self with used := val })
-            else
-              if self.carriage
-              then
-                ok (core.result.Result.Err ssh.Error.Line,
-                  { self with used := val })
-              else
-                if byte = 0#u8
-                then
-                  ok (core.result.Result.Err ssh.Error.Line,
-                    { self with used := val })
-                else
-                  if byte = 13#u8
-                  then
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          used := val,
-                          identification :=
-                            (self.identification && (self.used >= 4#usize)),
-                          carriage := true
-                      })
-                  else
-                    if self.used < 4#usize
-                    then
-                      let s ←
-                        lift (Array.to_slice
-                          (Array.make 4#usize [ 83#u8, 83#u8, 72#u8, 45#u8 ]))
-                      let o1 ←
-                        core.slice.Slice.get
-                          (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-                          self.used
-                      let o2 ←
-                        core.option.OptionShared0T.copied core.marker.CopyU8 o1
-                      let b ←
-                        core.option.Option.Insts.CoreCmpPartialEqOption.eq
-                          core.cmp.PartialEqU8 o2 (some byte)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            used := val,
-                            identification := (self.identification && b)
-                        })
-                    else
-                      if self.identification
-                      then
-                        let b ←
-                          fictionet_codec.parse.Span.is_empty self.protocol
-                        if b
-                        then
-                          let o1 ← lift (Usize.checked_sub self.used 4#usize)
-                          let r1 ←
-                            core.option.Option.ok_or o1 ssh.Error.Version
-                          let cf1 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r1
-                          match cf1 with
-                          | core.ops.control_flow.ControlFlow.Continue val1 =>
-                            if byte = 45#u8
-                            then
-                              let i ← lift (self.protocol_matches &&& 1#u8)
-                              let matched ←
-                                if i != 0#u8
-                                then
-                                  if val1 = 3#usize
-                                  then ok true
-                                  else
-                                    do
-                                    let i1 ←
-                                      lift (self.protocol_matches &&& 2#u8)
-                                    if i1 != 0#u8
-                                    then ok (val1 = 4#usize)
-                                    else ok false
-                                else
-                                  do
-                                  let i1 ←
-                                    lift (self.protocol_matches &&& 2#u8)
-                                  if i1 != 0#u8
-                                  then ok (val1 = 4#usize)
-                                  else ok false
-                              if matched
-                              then
-                                ok (core.result.Result.Ok (),
-                                  {
-                                    self
-                                      with
-                                      used := val,
-                                      protocol :=
-                                        {
-                                          start := 4#usize,
-                                          «end» := self.used
-                                        },
-                                      software :=
-                                        { self.software with start := val }
-                                  })
-                              else
-                                ok (core.result.Result.Err ssh.Error.Version,
-                                  { self with used := val })
-                            else
-                              let s ←
-                                lift (Array.to_slice
-                                  (Array.make 3#usize [ 50#u8, 46#u8, 48#u8 ]))
-                              let o2 ←
-                                core.slice.Slice.get
-                                  (core.slice.index.SliceIndexUsizeSlice
-                                  Std.U8) s val1
-                              let o3 ←
-                                core.option.OptionShared0T.copied
-                                  core.marker.CopyU8 o2
-                              let b1 ←
-                                core.cmp.PartialEq.ne.trait_default
-                                  (core.option.Option.Insts.CoreCmpPartialEqOption
-                                  core.cmp.PartialEqU8) o3 (some byte)
-                              let i ←
-                                if b1
-                                then
-                                  do
-                                  let i1 ← lift (~~~ 1#u8)
-                                  ok (self.protocol_matches &&& i1)
-                                else ok self.protocol_matches
-                              let s1 ←
-                                lift (Array.to_slice
-                                  (Array.make 4#usize [
-                                    49#u8, 46#u8, 57#u8, 57#u8
-                                    ]))
-                              let o4 ←
-                                core.slice.Slice.get
-                                  (core.slice.index.SliceIndexUsizeSlice
-                                  Std.U8) s1 val1
-                              let o5 ←
-                                core.option.OptionShared0T.copied
-                                  core.marker.CopyU8 o4
-                              let b2 ←
-                                core.cmp.PartialEq.ne.trait_default
-                                  (core.option.Option.Insts.CoreCmpPartialEqOption
-                                  core.cmp.PartialEqU8) o5 (some byte)
-                              let i1 ←
-                                if b2
-                                then
-                                  do
-                                  let i2 ← lift (~~~ 2#u8)
-                                  ok (i &&& i2)
-                                else ok i
-                              if i1 = 0#u8
-                              then
-                                ok (core.result.Result.Err ssh.Error.Version,
-                                  {
-                                    self
-                                      with
-                                      used := val, protocol_matches := i1
-                                  })
-                              else
-                                ok (core.result.Result.Ok (),
-                                  {
-                                    self
-                                      with
-                                      used := val, protocol_matches := i1
-                                  })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r2 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                Unit (core.convert.FromSame ssh.Error) residual
-                            ok (r2, { self with used := val })
-                        else
-                          let b1 := core.option.Option.is_none self.comments
-                          if b1
-                          then
-                            if byte = 32#u8
-                            then
-                              if self.used = self.software.start
-                              then
-                                ok (core.result.Result.Err ssh.Error.Version,
-                                  { self with used := val })
-                              else
-                                ok (core.result.Result.Ok (),
-                                  {
-                                    self
-                                      with
-                                      used := val,
-                                      comments :=
-                                        (some { start := val, «end» := val })
-                                  })
-                            else
-                              if byte < 33#u8
-                              then
-                                ok (core.result.Result.Err ssh.Error.Version,
-                                  { self with used := val })
-                              else
-                                if byte > 126#u8
-                                then
-                                  ok (core.result.Result.Err ssh.Error.Version,
-                                    { self with used := val })
-                                else
-                                  if byte = 45#u8
-                                  then
-                                    ok (core.result.Result.Err
-                                      ssh.Error.Version,
-                                      { self with used := val })
-                                  else
-                                    ok (core.result.Result.Ok (),
-                                      { self with used := val })
-                          else
-                            ok (core.result.Result.Ok (),
-                              { self with used := val })
-                      else
-                        ok (core.result.Result.Ok (),
-                          { self with used := val })
-        else
-          if byte = 10#u8
-          then
-            let i ← lift (core.convert.num.FromUsizeBool.from self.carriage)
-            let o1 ← lift (Usize.checked_sub self.used i)
-            let r1 ← core.option.Option.ok_or o1 ssh.Error.Line
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if self.identification
-              then
-                if self.used >= 4#usize
-                then
-                  let b ← fictionet_codec.parse.Span.is_empty self.protocol
-                  if b
-                  then
-                    ok (core.result.Result.Err ssh.Error.Version,
-                      { self with used := val })
-                  else
-                    if self.software.start >= val1
-                    then
-                      ok (core.result.Result.Err ssh.Error.Version,
-                        { self with used := val })
-                    else
-                      let software_end ←
-                        core.option.Option.map_or
-                          ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
-                          self.comments val1 ()
-                      if software_end <= self.software.start
-                      then
-                        ok (core.result.Result.Err ssh.Error.Version,
-                          { self with used := val })
-                      else
-                        let o2 ←
-                          core.option.Option.map
-                            ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
-                            self.comments val1
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              used := val,
-                              done := true,
-                              out :=
-                                (some
-                                  (core.result.Result.Ok
-                                  (fictionet_codec.parse.Fed.Last
-                                  (ssh.Line.Version
-                                  {
-                                    protocol := self.protocol,
-                                    software :=
-                                      {
-                                        self.software
-                                          with
-                                          «end» := software_end
-                                      },
-                                    comments := o2
-                                  }))))
-                          })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        used := val,
-                        done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.Last
-                            (ssh.Line.Banner
-                            { start := 0#usize, «end» := val1 }))))
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      used := val,
-                      done := true,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.Last
-                          (ssh.Line.Banner
-                          { start := 0#usize, «end» := val1 }))))
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ssh.Error) residual
-              ok (r2, { self with used := val })
-          else
-            if self.carriage
-            then
-              ok (core.result.Result.Err ssh.Error.Line,
-                { self with used := val })
-            else
-              if byte = 0#u8
-              then
-                ok (core.result.Result.Err ssh.Error.Line,
-                  { self with used := val })
-              else
-                if byte = 13#u8
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        used := val,
-                        identification :=
-                          (self.identification && (self.used >= 4#usize)),
-                        carriage := true
-                    })
-                else
-                  if self.used < 4#usize
-                  then
-                    let s ←
-                      lift (Array.to_slice
-                        (Array.make 4#usize [ 83#u8, 83#u8, 72#u8, 45#u8 ]))
-                    let o1 ←
-                      core.slice.Slice.get
-                        (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-                        self.used
-                    let o2 ←
-                      core.option.OptionShared0T.copied core.marker.CopyU8 o1
-                    let b ←
-                      core.option.Option.Insts.CoreCmpPartialEqOption.eq
-                        core.cmp.PartialEqU8 o2 (some byte)
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          used := val,
-                          identification := (self.identification && b)
-                      })
-                  else
-                    if self.identification
-                    then
-                      let b ←
-                        fictionet_codec.parse.Span.is_empty self.protocol
-                      if b
-                      then
-                        let o1 ← lift (Usize.checked_sub self.used 4#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o1 ssh.Error.Version
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          if byte = 45#u8
-                          then
-                            let i ← lift (self.protocol_matches &&& 1#u8)
-                            let matched ←
-                              if i != 0#u8
-                              then
-                                if val1 = 3#usize
-                                then ok true
-                                else
-                                  do
-                                  let i1 ←
-                                    lift (self.protocol_matches &&& 2#u8)
-                                  if i1 != 0#u8
-                                  then ok (val1 = 4#usize)
-                                  else ok false
-                              else
-                                do
-                                let i1 ←
-                                  lift (self.protocol_matches &&& 2#u8)
-                                if i1 != 0#u8
-                                then ok (val1 = 4#usize)
-                                else ok false
-                            if matched
-                            then
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    used := val,
-                                    protocol :=
-                                      { start := 4#usize, «end» := self.used
-                                      },
-                                    software :=
-                                      { self.software with start := val }
-                                })
-                            else
-                              ok (core.result.Result.Err ssh.Error.Version,
-                                { self with used := val })
-                          else
-                            let s ←
-                              lift (Array.to_slice
-                                (Array.make 3#usize [ 50#u8, 46#u8, 48#u8 ]))
-                            let o2 ←
-                              core.slice.Slice.get
-                                (core.slice.index.SliceIndexUsizeSlice Std.U8)
-                                s val1
-                            let o3 ←
-                              core.option.OptionShared0T.copied
-                                core.marker.CopyU8 o2
-                            let b1 ←
-                              core.cmp.PartialEq.ne.trait_default
-                                (core.option.Option.Insts.CoreCmpPartialEqOption
-                                core.cmp.PartialEqU8) o3 (some byte)
-                            let i ←
-                              if b1
-                              then
-                                do
-                                let i1 ← lift (~~~ 1#u8)
-                                ok (self.protocol_matches &&& i1)
-                              else ok self.protocol_matches
-                            let s1 ←
-                              lift (Array.to_slice
-                                (Array.make 4#usize [
-                                  49#u8, 46#u8, 57#u8, 57#u8
-                                  ]))
-                            let o4 ←
-                              core.slice.Slice.get
-                                (core.slice.index.SliceIndexUsizeSlice Std.U8)
-                                s1 val1
-                            let o5 ←
-                              core.option.OptionShared0T.copied
-                                core.marker.CopyU8 o4
-                            let b2 ←
-                              core.cmp.PartialEq.ne.trait_default
-                                (core.option.Option.Insts.CoreCmpPartialEqOption
-                                core.cmp.PartialEqU8) o5 (some byte)
-                            let i1 ←
-                              if b2
-                              then do
-                                   let i2 ← lift (~~~ 2#u8)
-                                   ok (i &&& i2)
-                              else ok i
-                            if i1 = 0#u8
-                            then
-                              ok (core.result.Result.Err ssh.Error.Version,
-                                { self with used := val, protocol_matches := i1
-                                })
-                            else
-                              ok (core.result.Result.Ok (),
-                                { self with used := val, protocol_matches := i1
-                                })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              Unit (core.convert.FromSame ssh.Error) residual
-                          ok (r2, { self with used := val })
-                      else
-                        let b1 := core.option.Option.is_none self.comments
-                        if b1
-                        then
-                          if byte = 32#u8
-                          then
-                            if self.used = self.software.start
-                            then
-                              ok (core.result.Result.Err ssh.Error.Version,
-                                { self with used := val })
-                            else
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    used := val,
-                                    comments :=
-                                      (some { start := val, «end» := val })
-                                })
-                          else
-                            if byte < 33#u8
-                            then
-                              ok (core.result.Result.Err ssh.Error.Version,
-                                { self with used := val })
-                            else
-                              if byte > 126#u8
-                              then
-                                ok (core.result.Result.Err ssh.Error.Version,
-                                  { self with used := val })
-                              else
-                                if byte = 45#u8
-                                then
-                                  ok (core.result.Result.Err ssh.Error.Version,
-                                    { self with used := val })
-                                else
-                                  ok (core.result.Result.Ok (),
-                                    { self with used := val })
-                        else
-                          ok (core.result.Result.Ok (),
-                            { self with used := val })
-                    else
-                      ok (core.result.Result.Ok (), { self with used := val })
-      else
-        if byte = 10#u8
-        then
-          let i ← lift (core.convert.num.FromUsizeBool.from self.carriage)
-          let o1 ← lift (Usize.checked_sub self.used i)
-          let r1 ← core.option.Option.ok_or o1 ssh.Error.Line
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if self.identification
-            then
-              if self.used >= 4#usize
-              then
-                let b ← fictionet_codec.parse.Span.is_empty self.protocol
-                if b
-                then
-                  ok (core.result.Result.Err ssh.Error.Version,
-                    { self with used := val })
-                else
-                  if self.software.start >= val1
-                  then
-                    ok (core.result.Result.Err ssh.Error.Version,
-                      { self with used := val })
-                  else
-                    let software_end ←
-                      core.option.Option.map_or
-                        ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
-                        self.comments val1 ()
-                    if software_end <= self.software.start
-                    then
-                      ok (core.result.Result.Err ssh.Error.Version,
-                        { self with used := val })
-                    else
-                      let o2 ←
-                        core.option.Option.map
-                          ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
-                          self.comments val1
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            used := val,
-                            done := true,
-                            out :=
-                              (some
-                                (core.result.Result.Ok
-                                (fictionet_codec.parse.Fed.Last
-                                (ssh.Line.Version
-                                {
-                                  protocol := self.protocol,
-                                  software :=
-                                    {
-                                      self.software
-                                        with
-                                        «end» := software_end
-                                    },
-                                  comments := o2
-                                }))))
-                        })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      used := val,
-                      done := true,
-                      out :=
-                        (some
-                          (core.result.Result.Ok
-                          (fictionet_codec.parse.Fed.Last
-                          (ssh.Line.Banner
-                          { start := 0#usize, «end» := val1 }))))
-                  })
             else
               ok (core.result.Result.Ok (),
                 {
@@ -754,198 +139,210 @@ def ssh.Lines.advance_byte
                         (ssh.Line.Banner
                         { start := 0#usize, «end» := val1 }))))
                 })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame ssh.Error) residual
-            ok (r2, { self with used := val })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  used := val,
+                  done := true,
+                  out :=
+                    (some
+                      (core.result.Result.Ok
+                      (fictionet_codec.parse.Fed.Last
+                      (ssh.Line.Banner
+                      { start := 0#usize, «end» := val1 }))))
+              })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame ssh.Error) residual
+          ok (r3, { self with used := val })
+      else
+        if self.carriage
+        then
+          ok (core.result.Result.Err ssh.Error.Line, { self with used := val })
         else
-          if self.carriage
+          if byte = 0#u8
           then
             ok (core.result.Result.Err ssh.Error.Line,
               { self with used := val })
           else
-            if byte = 0#u8
+            if byte = 13#u8
             then
-              ok (core.result.Result.Err ssh.Error.Line,
-                { self with used := val })
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    used := val,
+                    identification :=
+                      (self.identification && (self.used >= 4#usize)),
+                    carriage := true
+                })
             else
-              if byte = 13#u8
+              if self.used < 4#usize
               then
+                let s ←
+                  lift (Array.to_slice
+                    (Array.make 4#usize [ 83#u8, 83#u8, 72#u8, 45#u8 ]))
+                let o1 ←
+                  core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                    Std.U8) s self.used
+                let o2 ←
+                  core.option.OptionShared0T.copied core.marker.CopyU8 o1
+                let b ←
+                  core.option.Option.Insts.CoreCmpPartialEqOption.eq
+                    core.cmp.PartialEqU8 o2 (some byte)
                 ok (core.result.Result.Ok (),
                   {
                     self
                       with
-                      used := val,
-                      identification :=
-                        (self.identification && (self.used >= 4#usize)),
-                      carriage := true
+                      used := val, identification := (self.identification && b)
                   })
               else
-                if self.used < 4#usize
+                if self.identification
                 then
-                  let s ←
-                    lift (Array.to_slice
-                      (Array.make 4#usize [ 83#u8, 83#u8, 72#u8, 45#u8 ]))
-                  let o1 ←
-                    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                      Std.U8) s self.used
-                  let o2 ←
-                    core.option.OptionShared0T.copied core.marker.CopyU8 o1
-                  let b ←
-                    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-                      core.cmp.PartialEqU8 o2 (some byte)
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        used := val,
-                        identification := (self.identification && b)
-                    })
-                else
-                  if self.identification
+                  let b ← fictionet_codec.parse.Span.is_empty self.protocol
+                  if b
                   then
-                    let b ← fictionet_codec.parse.Span.is_empty self.protocol
-                    if b
-                    then
-                      let o1 ← lift (Usize.checked_sub self.used 4#usize)
-                      let r1 ← core.option.Option.ok_or o1 ssh.Error.Version
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        if byte = 45#u8
-                        then
-                          let i ← lift (self.protocol_matches &&& 1#u8)
-                          let matched ←
-                            if i != 0#u8
-                            then
-                              if val1 = 3#usize
-                              then ok true
-                              else
-                                do
-                                let i1 ←
-                                  lift (self.protocol_matches &&& 2#u8)
-                                if i1 != 0#u8
-                                then ok (val1 = 4#usize)
-                                else ok false
+                    let o1 ← lift (Usize.checked_sub self.used 4#usize)
+                    let r2 ← core.option.Option.ok_or o1 ssh.Error.Version
+                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                    match cf2 with
+                    | core.ops.control_flow.ControlFlow.Continue val1 =>
+                      if byte = 45#u8
+                      then
+                        let i ← lift (self.protocol_matches &&& 1#u8)
+                        let matched ←
+                          if i != 0#u8
+                          then
+                            if val1 = 3#usize
+                            then ok true
                             else
                               do
                               let i1 ← lift (self.protocol_matches &&& 2#u8)
                               if i1 != 0#u8
                               then ok (val1 = 4#usize)
                               else ok false
-                          if matched
-                          then
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  used := val,
-                                  protocol :=
-                                    { start := 4#usize, «end» := self.used },
-                                  software :=
-                                    { self.software with start := val }
-                              })
                           else
-                            ok (core.result.Result.Err ssh.Error.Version,
-                              { self with used := val })
-                        else
-                          let s ←
-                            lift (Array.to_slice
-                              (Array.make 3#usize [ 50#u8, 46#u8, 48#u8 ]))
-                          let o2 ←
-                            core.slice.Slice.get
-                              (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-                              val1
-                          let o3 ←
-                            core.option.OptionShared0T.copied
-                              core.marker.CopyU8 o2
-                          let b1 ←
-                            core.cmp.PartialEq.ne.trait_default
-                              (core.option.Option.Insts.CoreCmpPartialEqOption
-                              core.cmp.PartialEqU8) o3 (some byte)
-                          let i ←
-                            if b1
-                            then
-                              do
-                              let i1 ← lift (~~~ 1#u8)
-                              ok (self.protocol_matches &&& i1)
-                            else ok self.protocol_matches
-                          let s1 ←
-                            lift (Array.to_slice
-                              (Array.make 4#usize [
-                                49#u8, 46#u8, 57#u8, 57#u8
-                                ]))
-                          let o4 ←
-                            core.slice.Slice.get
-                              (core.slice.index.SliceIndexUsizeSlice Std.U8) s1
-                              val1
-                          let o5 ←
-                            core.option.OptionShared0T.copied
-                              core.marker.CopyU8 o4
-                          let b2 ←
-                            core.cmp.PartialEq.ne.trait_default
-                              (core.option.Option.Insts.CoreCmpPartialEqOption
-                              core.cmp.PartialEqU8) o5 (some byte)
-                          let i1 ←
-                            if b2
-                            then do
-                                 let i2 ← lift (~~~ 2#u8)
-                                 ok (i &&& i2)
-                            else ok i
-                          if i1 = 0#u8
-                          then
-                            ok (core.result.Result.Err ssh.Error.Version,
-                              { self with used := val, protocol_matches := i1 })
-                          else
-                            ok (core.result.Result.Ok (),
-                              { self with used := val, protocol_matches := i1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            Unit (core.convert.FromSame ssh.Error) residual
-                        ok (r2, { self with used := val })
-                    else
-                      let b1 := core.option.Option.is_none self.comments
-                      if b1
-                      then
-                        if byte = 32#u8
+                            do
+                            let i1 ← lift (self.protocol_matches &&& 2#u8)
+                            if i1 != 0#u8
+                            then ok (val1 = 4#usize)
+                            else ok false
+                        if matched
                         then
-                          if self.used = self.software.start
-                          then
-                            ok (core.result.Result.Err ssh.Error.Version,
-                              { self with used := val })
-                          else
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  used := val,
-                                  comments :=
-                                    (some { start := val, «end» := val })
-                              })
+                          ok (core.result.Result.Ok (),
+                            {
+                              self
+                                with
+                                used := val,
+                                protocol :=
+                                  { start := 4#usize, «end» := self.used },
+                                software := { self.software with start := val }
+                            })
                         else
-                          if byte < 33#u8
+                          ok (core.result.Result.Err ssh.Error.Version,
+                            { self with used := val })
+                      else
+                        let s ←
+                          lift (Array.to_slice
+                            (Array.make 3#usize [ 50#u8, 46#u8, 48#u8 ]))
+                        let o2 ←
+                          core.slice.Slice.get
+                            (core.slice.index.SliceIndexUsizeSlice Std.U8) s
+                            val1
+                        let o3 ←
+                          core.option.OptionShared0T.copied core.marker.CopyU8
+                            o2
+                        let b1 ←
+                          core.cmp.PartialEq.ne.trait_default
+                            (core.option.Option.Insts.CoreCmpPartialEqOption
+                            core.cmp.PartialEqU8) o3 (some byte)
+                        let i ←
+                          if b1
+                          then
+                            do
+                            let i1 ← lift (~~~ 1#u8)
+                            ok (self.protocol_matches &&& i1)
+                          else ok self.protocol_matches
+                        let s1 ←
+                          lift (Array.to_slice
+                            (Array.make 4#usize [ 49#u8, 46#u8, 57#u8, 57#u8 ]))
+                        let o4 ←
+                          core.slice.Slice.get
+                            (core.slice.index.SliceIndexUsizeSlice Std.U8) s1
+                            val1
+                        let o5 ←
+                          core.option.OptionShared0T.copied core.marker.CopyU8
+                            o4
+                        let b2 ←
+                          core.cmp.PartialEq.ne.trait_default
+                            (core.option.Option.Insts.CoreCmpPartialEqOption
+                            core.cmp.PartialEqU8) o5 (some byte)
+                        let i1 ←
+                          if b2
+                          then do
+                               let i2 ← lift (~~~ 2#u8)
+                               ok (i &&& i2)
+                          else ok i
+                        if i1 = 0#u8
+                        then
+                          ok (core.result.Result.Err ssh.Error.Version,
+                            { self with used := val, protocol_matches := i1 })
+                        else
+                          ok (core.result.Result.Ok (),
+                            { self with used := val, protocol_matches := i1 })
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      let r3 ←
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          Unit (core.convert.FromSame ssh.Error) residual
+                      ok (r3, { self with used := val })
+                  else
+                    let b1 := core.option.Option.is_none self.comments
+                    if b1
+                    then
+                      if byte = 32#u8
+                      then
+                        if self.used = self.software.start
+                        then
+                          ok (core.result.Result.Err ssh.Error.Version,
+                            { self with used := val })
+                        else
+                          ok (core.result.Result.Ok (),
+                            {
+                              self
+                                with
+                                used := val,
+                                comments :=
+                                  (some { start := val, «end» := val })
+                            })
+                      else
+                        if byte < 33#u8
+                        then
+                          ok (core.result.Result.Err ssh.Error.Version,
+                            { self with used := val })
+                        else
+                          if byte > 126#u8
                           then
                             ok (core.result.Result.Err ssh.Error.Version,
                               { self with used := val })
                           else
-                            if byte > 126#u8
+                            if byte = 45#u8
                             then
                               ok (core.result.Result.Err ssh.Error.Version,
                                 { self with used := val })
                             else
-                              if byte = 45#u8
-                              then
-                                ok (core.result.Result.Err ssh.Error.Version,
-                                  { self with used := val })
-                              else
-                                ok (core.result.Result.Ok (),
-                                  { self with used := val })
-                      else
-                        ok (core.result.Result.Ok (),
-                          { self with used := val })
-                  else ok (core.result.Result.Ok (), { self with used := val })
+                              ok (core.result.Result.Ok (),
+                                { self with used := val })
+                    else
+                      ok (core.result.Result.Ok (), { self with used := val })
+                else ok (core.result.Result.Ok (), { self with used := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame ssh.Error) residual
+      ok (r2, { self with used := val })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
