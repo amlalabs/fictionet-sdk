@@ -390,23 +390,29 @@ theorem Starts.related {Cfg S A B U W D : Type} {new : Cfg → Result (Option S)
 #print axioms Starts.related
 
 /-- Two states a neighbor cannot tell apart: the same room on both sides,
-the same outputs held, the same wake. -/
+the same outputs held, the same wake. Neither is spent unless the other is,
+so a step that did nothing cannot spend a machine. -/
 structure Spec.Same {A B U W D : Type} (Sp : Spec A B U W D) (a a' : A) : Prop where
   roomBelow : Sp.roomBelow a ↔ Sp.roomBelow a'
   roomAbove : Sp.roomAbove a ↔ Sp.roomAbove a'
   up : Sp.up.holds a ↔ Sp.up.holds a'
   down : Sp.down.holds a ↔ Sp.down.holds a'
   wake : Sp.wake a = Sp.wake a'
+  spent : Sp.spent a ↔ Sp.spent a'
 
 theorem Spec.Same.refl {A B U W D : Type} (Sp : Spec A B U W D) (a : A) : Sp.Same a a :=
-  ⟨Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, rfl⟩
+  ⟨Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, rfl, Iff.rfl⟩
 
 /-- Room, wake and progress, on both input sides.
 
 `quiet`: a step that says it did nothing took nothing, and left the state
 one a neighbor cannot tell from the one before. `works`: a step with work
-waiting says it did something. `blocked`: no room has a cause, which is an
-output a neighbor can pull, a wake, or the machine being spent. -/
+waiting says it did something. `idle`: the converse, a step that took
+nothing and says it did something had work waiting, so a wake that has not
+come hides no work from a scheduler that steps only for a reason. `blocked`:
+no room has a cause, which is an output a neighbor can pull, a wake, or the
+machine being spent. `live`: a machine starts unspent, so being spent is
+reached only by a run that did something (`Spec.Progress.spent_reached`). -/
 structure Spec.Progress {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
   quietBelow : ∀ {a now xs a'}, Sp.takeBelow a now xs false a' → xs = [] ∧ Sp.Same a a'
   quietAbove : ∀ {a now ws a'}, Sp.takeAbove a now ws false a' → ws = [] ∧ Sp.Same a a'
@@ -414,8 +420,74 @@ structure Spec.Progress {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
     Sp.takeBelow a now xs did a' → did = true
   worksAbove : ∀ {a now ws did a'}, Sp.Inv a → Due (Sp.wake a) now →
     Sp.takeAbove a now ws did a' → did = true
+  idleBelow : ∀ {a now a'}, Sp.Inv a → Sp.takeBelow a now [] true a' → Due (Sp.wake a) now
+  idleAbove : ∀ {a now a'}, Sp.Inv a → Sp.takeAbove a now [] true a' → Due (Sp.wake a) now
   blocked : ∀ {a}, Sp.Inv a → (¬ Sp.roomBelow a ∨ ¬ Sp.roomAbove a) →
     Sp.up.holds a ∨ Sp.down.holds a ∨ Sp.wake a ≠ none ∨ Sp.spent a
+  live : ∀ {a}, Sp.init a → ¬ Sp.spent a
+
+/-- Every state a spec reaches from `a` by steps from below and from above
+and by pulls of its outputs. -/
+inductive Spec.Run {A B U W D : Type} (Sp : Spec A B U W D) : A → A → Prop
+  | start (a : A) : Spec.Run Sp a a
+  | fromBelow {a a₁ a₂ : A} {now : U64} {xs : List B} {did : Bool} :
+      Spec.Run Sp a a₁ → Sp.takeBelow a₁ now xs did a₂ → Spec.Run Sp a a₂
+  | fromAbove {a a₁ a₂ : A} {now : U64} {ws : List W} {did : Bool} :
+      Spec.Run Sp a a₁ → Sp.takeAbove a₁ now ws did a₂ → Spec.Run Sp a a₂
+  | giveUp {a a₁ a₂ : A} {o : Option U} : Spec.Run Sp a a₁ → Sp.up.give a₁ o a₂ → Spec.Run Sp a a₂
+  | giveDown {a a₁ a₂ : A} {o : Option D} : Spec.Run Sp a a₁ → Sp.down.give a₁ o a₂ → Spec.Run Sp a a₂
+
+theorem Spec.Run.trans {A B U W D : Type} {Sp : Spec A B U W D} {a a₁ a₂ : A}
+    (h₁ : Sp.Run a a₁) (h₂ : Sp.Run a₁ a₂) : Sp.Run a a₂ := by
+  induction h₂ with
+  | start => exact h₁
+  | fromBelow _ h ih => exact .fromBelow ih h
+  | fromAbove _ h ih => exact .fromAbove ih h
+  | giveUp _ h ih => exact .giveUp ih h
+  | giveDown _ h ih => exact .giveDown ih h
+
+/-- One move of a run that did something: a step that took an input or had
+work waiting, or a pull that gave an item. -/
+def Spec.Did {A B U W D : Type} (Sp : Spec A B U W D) (a a' : A) : Prop :=
+  (∃ now xs did, Sp.takeBelow a now xs did a' ∧ (xs ≠ [] ∨ Due (Sp.wake a) now)) ∨
+  (∃ now ws did, Sp.takeAbove a now ws did a' ∧ (ws ≠ [] ∨ Due (Sp.wake a) now)) ∨
+  (∃ x, Sp.up.give a (some x) a') ∨ (∃ x, Sp.down.give a (some x) a')
+
+/-- A step from below that spends a machine took an input or had work
+waiting. -/
+theorem Spec.Progress.spent_below {A B U W D : Type} {Sp : Spec A B U W D} (P : Sp.Progress)
+    {a a' : A} {now : U64} {xs : List B} {did : Bool} (inv : Sp.Inv a)
+    (h : Sp.takeBelow a now xs did a') (fresh : ¬ Sp.spent a) (spent : Sp.spent a') :
+    xs ≠ [] ∨ Due (Sp.wake a) now := by
+  cases did with
+  | false => exact absurd ((P.quietBelow h).2.spent.mpr spent) fresh
+  | true =>
+    by_cases e : xs = []
+    · subst e
+      exact Or.inr (P.idleBelow inv h)
+    · exact Or.inl e
+
+/-- The same from above. -/
+theorem Spec.Progress.spent_above {A B U W D : Type} {Sp : Spec A B U W D} (P : Sp.Progress)
+    {a a' : A} {now : U64} {ws : List W} {did : Bool} (inv : Sp.Inv a)
+    (h : Sp.takeAbove a now ws did a') (fresh : ¬ Sp.spent a) (spent : Sp.spent a') :
+    ws ≠ [] ∨ Due (Sp.wake a) now := by
+  cases did with
+  | false => exact absurd ((P.quietAbove h).2.spent.mpr spent) fresh
+  | true =>
+    by_cases e : ws = []
+    · subst e
+      exact Or.inr (P.idleAbove inv h)
+    · exact Or.inl e
+
+/-- A pull that spends a machine gave an item. -/
+theorem Outlet.spent_some {A T : Type} (O : Outlet A T) (p : A → Prop) {a a' : A} {o : Option T}
+    (h : O.give a o a') (fresh : ¬ p a) (spent : p a') : ∃ x, o = some x := by
+  cases o with
+  | none =>
+    rw [(O.none_same h).2] at spent
+    exact absurd spent fresh
+  | some x => exact ⟨x, rfl⟩
 
 /-- The facts every spec must prove about itself. -/
 structure Spec.Laws {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
@@ -459,7 +531,54 @@ theorem givesDown (L : Sp.Laws) {a a' : A} {xs : List D} (h : Gives Sp.down.give
   | none hg _ ih =>
     exact ⟨by rw [ih.1, L.giveDown hg]; simp, fun i => ih.2 (L.inv_giveDown i hg)⟩
 
+/-- Every state a run reaches keeps the invariant. -/
+theorem run_inv (L : Sp.Laws) {a a' : A} (inv : Sp.Inv a) (run : Sp.Run a a') : Sp.Inv a' := by
+  induction run with
+  | start => exact inv
+  | fromBelow _ h ih => exact L.inv_takeBelow ih h
+  | fromAbove _ h ih => exact L.inv_takeAbove ih h
+  | giveUp _ h ih => exact L.inv_giveUp ih h
+  | giveDown _ h ih => exact L.inv_giveDown ih h
+
 end Spec.Laws
+
+/-- Why a machine is spent. A run from a start that reaches a spent state
+passed, unspent, through a move that did something, and that move spent
+it: a step that took an input or had work waiting, or a pull that gave an
+item. So a machine that is spent was not blocked from its start. -/
+theorem Spec.Progress.spent_reached {A B U W D : Type} {Sp : Spec A B U W D} (P : Sp.Progress)
+    (L : Sp.Laws) {a a' : A} (init : Sp.init a) (run : Sp.Run a a') (spent : Sp.spent a') :
+    ∃ a₁ a₂, Sp.Run a a₁ ∧ ¬ Sp.spent a₁ ∧ Sp.Did a₁ a₂ ∧ Sp.spent a₂ ∧ Sp.Run a₂ a' := by
+  have inv := L.inv_init init
+  induction run with
+  | start => exact absurd spent (P.live init)
+  | @fromBelow a₁ a₂ now xs did r h ih =>
+    by_cases s₁ : Sp.spent a₁
+    · obtain ⟨b₁, b₂, r₁, f, d, s, r₂⟩ := ih s₁
+      exact ⟨b₁, b₂, r₁, f, d, s, .fromBelow r₂ h⟩
+    · exact ⟨a₁, a₂, r, s₁,
+        Or.inl ⟨now, xs, did, h, P.spent_below (L.run_inv inv r) h s₁ spent⟩, spent, .start _⟩
+  | @fromAbove a₁ a₂ now ws did r h ih =>
+    by_cases s₁ : Sp.spent a₁
+    · obtain ⟨b₁, b₂, r₁, f, d, s, r₂⟩ := ih s₁
+      exact ⟨b₁, b₂, r₁, f, d, s, .fromAbove r₂ h⟩
+    · exact ⟨a₁, a₂, r, s₁,
+        Or.inr (Or.inl ⟨now, ws, did, h, P.spent_above (L.run_inv inv r) h s₁ spent⟩), spent,
+        .start _⟩
+  | @giveUp a₁ a₂ o r h ih =>
+    by_cases s₁ : Sp.spent a₁
+    · obtain ⟨b₁, b₂, r₁, f, d, s, r₂⟩ := ih s₁
+      exact ⟨b₁, b₂, r₁, f, d, s, .giveUp r₂ h⟩
+    · obtain ⟨x, rfl⟩ := Sp.up.spent_some Sp.spent h s₁ spent
+      exact ⟨a₁, a₂, r, s₁, Or.inr (Or.inr (Or.inl ⟨x, h⟩)), spent, .start _⟩
+  | @giveDown a₁ a₂ o r h ih =>
+    by_cases s₁ : Sp.spent a₁
+    · obtain ⟨b₁, b₂, r₁, f, d, s, r₂⟩ := ih s₁
+      exact ⟨b₁, b₂, r₁, f, d, s, .giveDown r₂ h⟩
+    · obtain ⟨x, rfl⟩ := Sp.down.spent_some Sp.spent h s₁ spent
+      exact ⟨a₁, a₂, r, s₁, Or.inr (Or.inr (Or.inr ⟨x, h⟩)), spent, .start _⟩
+
+#print axioms Spec.Progress.spent_reached
 
 /-- A step takes a finite prefix, reserving room before each item, then
 does its timer work. Transitions queue their outputs in the protocol state;
@@ -507,6 +626,18 @@ theorem Spec.Takes.quiet {A In Out B : Type} {T : A → In → List Out → A �
   | done h => exact ⟨rfl, h⟩
 
 #print axioms Spec.Takes.quiet
+
+/-- A step that took nothing and did something did it in its tick. So a
+spec built with `Spec.ofTransitions` meets the `idle` laws when a tick that
+does something has its wake come. -/
+theorem Spec.Takes.idle {A In Out B : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop}
+    {now : U64} {a a' : A} (h : Takes T input room tick now a [] true a') :
+    tick a now true a' := by
+  cases h with
+  | done h => exact h
+
+#print axioms Spec.Takes.idle
 
 /-- Express a spec over the items a translated machine can hold. The
 extra trace records those items before conversion; conversions need not
@@ -608,15 +739,18 @@ theorem Spec.over_progress {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
     rintro a now xs a' ⟨take, -⟩
     obtain ⟨nil, same⟩ := P.quietBelow take
     exact ⟨List.map_eq_nil_iff.mp nil,
-      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake⟩⟩
+      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake, same.spent⟩⟩
   quietAbove := by
     rintro a now xs a' ⟨take, -⟩
     obtain ⟨nil, same⟩ := P.quietAbove take
     exact ⟨List.map_eq_nil_iff.mp nil,
-      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake⟩⟩
+      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake, same.spent⟩⟩
   worksBelow inv due take := P.worksBelow inv.1 due take.1
   worksAbove inv due take := P.worksAbove inv.1 due take.1
+  idleBelow inv take := P.idleBelow inv.1 take.1
+  idleAbove inv take := P.idleAbove inv.1 take.1
   blocked inv full := P.blocked inv.1 full
+  live init := P.live init.1
 
 #print axioms Spec.over_progress
 
@@ -1224,8 +1358,10 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     cases d <;> cases e <;> simp at hd
     obtain ⟨nil, same⟩ := P₁.quietBelow ht
     obtain ⟨rfl, -, -⟩ := hp.idle rfl
-    refine ⟨nil, same.roomBelow, Iff.rfl, Iff.rfl, same.down, ?_⟩
-    exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
+    refine ⟨nil, same.roomBelow, Iff.rfl, Iff.rfl, same.down, ?_, ?_⟩
+    · exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
+    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
+      rw [same.spent]
   quietAbove := by
     rintro a now ws a' ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd
@@ -1236,8 +1372,11 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     refine ⟨nil, by show Sp₁.roomBelow a.1 ↔ Sp₁.roomBelow a'.1; rw [e₁],
       by show Sp₂.roomAbove a.2 ↔ Sp₂.roomAbove a'.2; rw [e₂]; exact same.roomAbove,
       by show Sp₂.up.holds a.2 ↔ Sp₂.up.holds a'.2; rw [e₂]; exact same.up,
-      by show Sp₁.down.holds a.1 ↔ Sp₁.down.holds a'.1; rw [e₁], ?_⟩
-    exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1) (by rw [e₂]; exact same)
+      by show Sp₁.down.holds a.1 ↔ Sp₁.down.holds a'.1; rw [e₁], ?_, ?_⟩
+    · exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1)
+        (by rw [e₂]; exact same)
+    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent a'.1 ∨ Sp₂.spent a'.2
+      rw [e₁, e₂, same.spent]
   worksBelow := by
     rintro a now xs did a' - due ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd <;> try exact hd
@@ -1256,6 +1395,48 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     refine Spec.rest_down.mp ⟨hc, hr⟩ ?_
     rw [← Spec.stackWake_congr (a := a) (a' := (a.1, f₁)) (Spec.Same.refl Sp₁ a.1) same]
     exact due
+  idleBelow := by
+    rintro a now a' inv ⟨f₁, d, e, ht, hp, hd⟩
+    show Due (Sp₁.stackWake Sp₂ a) now
+    cases d with
+    | true => exact Spec.due_stackWake.mpr (Or.inr (Or.inl (P₁.idleBelow inv.1 ht)))
+    | false =>
+      cases e with
+      | false => cases hd
+      | true =>
+        obtain ⟨-, same⟩ := P₁.quietBelow ht
+        have moved : (Sp₁.talkUp Sp₂ f g).crosses now (f₁, a.2) ∨
+            (Sp₁.talkUp Sp₂ f g).returns now (f₁, a.2) := by
+          cases hp with
+          | across hc _ _ _ => exact Or.inl hc
+          | back hr _ _ _ => exact Or.inr hr
+        rw [Spec.stackWake_congr (a := a) (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)]
+        by_contra rest
+        obtain ⟨hc, hr⟩ := Spec.rest_up (a := (f₁, a.2)) |>.mpr rest
+        exact moved.elim hc hr
+  idleAbove := by
+    rintro a now a' inv ⟨f₁, d, e, ht, hp, hd⟩
+    show Due (Sp₁.stackWake Sp₂ a) now
+    cases d with
+    | true => exact Spec.due_stackWake.mpr (Or.inr (Or.inr (P₂.idleAbove inv.2.1 ht)))
+    | false =>
+      cases e with
+      | false => cases hd
+      | true =>
+        obtain ⟨-, same⟩ := P₂.quietAbove ht
+        have moved : (Sp₁.talkDown Sp₂ f g).crosses now (f₁, a.1) ∨
+            (Sp₁.talkDown Sp₂ f g).returns now (f₁, a.1) := by
+          cases hp with
+          | across hc _ _ _ => exact Or.inl hc
+          | back hr _ _ _ => exact Or.inr hr
+        rw [Spec.stackWake_congr (a := a) (a' := (a.1, f₁)) (Spec.Same.refl Sp₁ a.1) same]
+        by_contra rest
+        obtain ⟨hc, hr⟩ := Spec.rest_down (a := (f₁, a.1)) |>.mpr rest
+        exact moved.elim hc hr
+  live := by
+    rintro a ⟨i₁, i₂⟩ (s | s)
+    · exact P₁.live i₁ s
+    · exact P₂.live i₂ s
   blocked := by
     intro a inv full
     have i₁ := inv.1

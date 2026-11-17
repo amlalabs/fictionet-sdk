@@ -293,7 +293,7 @@ theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Bool)
     (ha : ∀ a now, Sp.takeAbove a now = takeDown a)
     (hu : Sp.up = upOut) (hd : Sp.down = downOut)
     (rb : ∀ a, Sp.roomBelow a ↔ a.up = none) (ra : ∀ a, Sp.roomAbove a ↔ a.down = none)
-    (hw : ∀ a, Sp.wake a = none) : Sp.Progress where
+    (hw : ∀ a, Sp.wake a = none) (hs : ∀ a, ¬ Sp.spent a) : Sp.Progress where
   quietBelow := by
     intro a now xs a' h
     rw [hb] at h
@@ -314,19 +314,28 @@ theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Bool)
     intro a now ws did a' _ due _
     rw [hw] at due
     exact False.elim due
+  idleBelow := by
+    intro a now a' _ h
+    rw [hb] at h
+    rcases h with ⟨-, e, -⟩ | ⟨x, e, -⟩ <;> cases e
+  idleAbove := by
+    intro a now a' _ h
+    rw [ha] at h
+    rcases h with ⟨-, e, -⟩ | ⟨x, e, -⟩ <;> cases e
   blocked := by
     intro a _ full
     rcases full with full | full
     · exact Or.inl (by rw [hu]; exact fun e => full ((rb a).mpr e))
     · exact Or.inr (Or.inl (by rw [hd]; exact fun e => full ((ra a).mpr e)))
+  live _ := hs _
 
 theorem evens_progress : evensSpec.Progress :=
   heldProgress evensSpec _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
-    (fun _ => Iff.rfl) (fun _ => rfl)
+    (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 theorem slot_progress : slotSpec.Progress :=
   heldProgress slotSpec _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
-    (fun _ => Iff.rfl) (fun _ => rfl)
+    (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 /-- A `Slot` on top never leaves the pair waiting on itself: when it has no
 room below, its upward place is full, and that is an output of the pair. -/
@@ -522,6 +531,14 @@ theorem echo_due {a : Held} {now : U64} : Due (echoSpec.wake a) now ↔ echoPend
   show Due (if a.up.isSome && a.down.isNone then some 1#u64 else none) now ↔ _
   cases hu : a.up <;> cases hd : a.down <;> simp [Due, echoPending, hu, hd]
 
+/-- The echo's tick does something only when its wake has come. -/
+theorem echo_works {a a' : Held} {now : U64} (h : echoTick a now true a') :
+    Due (echoSpec.wake a) now := by
+  unfold echoTick at h
+  split at h
+  · exact echo_due.mpr ‹_›
+  · cases h.1
+
 theorem echo_progress : echoSpec.Progress where
   quietBelow h := by
     obtain ⟨nil, tick⟩ := Spec.Takes.quiet h
@@ -547,11 +564,14 @@ theorem echo_progress : echoSpec.Progress where
       have pending := echo_due.mp due
       simp only [echoTick, pending, ↓reduceIte] at tick
       exact tick.1
+  idleBelow _ h := echo_works (Spec.Takes.idle h)
+  idleAbove _ h := echo_works (Spec.Takes.idle h)
   blocked := by
     intro a _ full
     rcases full with up | down
     · exact Or.inl up
     · exact Or.inr (Or.inl down)
+  live _ h := h
 
 theorem echo_starts : Starts holderNew (fun _ => echoSpec) holderR (fun _ => True) := by
   intro cfg
@@ -672,5 +692,141 @@ theorem waiting_step_crosses : twoSpec.takeBelow waiting 0#u64 [] true crossed :
 #print axioms waiting_wake
 #print axioms waiting_rejects_idle_step
 #print axioms waiting_step_crosses
+
+/-! Two specs the progress laws reject. Each meets every law the progress
+contract had before it named `idle` and `live`, so each shows what those two
+laws add. -/
+
+/-- An outlet that never holds an item. -/
+def emptyOut (A : Type) : Outlet A Unit where
+  K := Nat
+  rank := natRank
+  measure _ := 0
+  give a o a' := o = none ∧ a' = a
+  holds _ := False
+  some_lt := by rintro _ _ _ ⟨e, -⟩; cases e
+  some_holds := by rintro _ _ _ ⟨e, -⟩; cases e
+  none_same := by rintro _ _ ⟨-, rfl⟩; exact ⟨id, rfl⟩
+
+/-- An outlet that gives one item when its flag is set, and clears it. -/
+def flagOut : Outlet (Bool × Bool) Unit where
+  K := Nat
+  rank := natRank
+  measure a := if a.2 then 1 else 0
+  give a o a' := (a.2 = true ∧ o = some () ∧ a' = (a.1, false)) ∨
+    (a.2 = false ∧ o = none ∧ a' = a)
+  holds a := a.2 = true
+  some_lt := by
+    rintro a _ x (⟨h, -, rfl⟩ | ⟨-, e, -⟩)
+    · show (if false = true then 1 else 0) < (if a.2 = true then 1 else 0)
+      simp [h]
+    · cases e
+  some_holds := by
+    rintro a _ x (⟨h, -, -⟩ | ⟨-, e, -⟩)
+    · exact h
+    · cases e
+  none_same := by
+    rintro a _ (⟨-, e, -⟩ | ⟨h, -, rfl⟩)
+    · cases e
+    · exact ⟨by simp [h], rfl⟩
+
+/-- A hidden wake. The state is whether a one-shot action is armed, and
+whether its output is queued. It always has room and its wake is never. Its
+first step, on no input, fires the action: it queues an output and says it
+did something. A stack steps a machine whose wake has not come only when a
+neighbor offers it an item, so through an idle neighbor the action would
+never fire. -/
+def oneShotStep (a : Bool × Bool) (did : Bool) (a' : Bool × Bool) : Prop :=
+  (a.1 = true ∧ did = true ∧ a' = (false, true)) ∨ (a.1 = false ∧ did = false ∧ a' = a)
+
+def oneShotSpec : Spec (Bool × Bool) Unit Unit Unit Unit where
+  init a := a = (true, false)
+  Inv _ := True
+  takeBelow a _ xs did a' := xs = [] ∧ oneShotStep a did a'
+  takeAbove a _ ws did a' := ws = [] ∧ oneShotStep a did a'
+  roomBelow _ := True
+  roomAbove _ := True
+  wake _ := none
+  spent _ := False
+  up := flagOut
+  down := emptyOut _
+  trace _ := ⟨[], [], [], []⟩
+  AssumesBelow _ := True
+  AssumesAbove _ := True
+  GuaranteesUp _ := True
+  GuaranteesDown _ := True
+
+/-- It meets the laws the contract had before `idle`: a step that says it
+did nothing took nothing and changed nothing, its wake never comes, it
+always has room, and it starts unspent. -/
+theorem oneShot_meets_the_rest :
+    (∀ {a now xs a'}, oneShotSpec.takeBelow a now xs false a' →
+      xs = [] ∧ oneShotSpec.Same a a') ∧
+    (∀ {a now ws a'}, oneShotSpec.takeAbove a now ws false a' →
+      ws = [] ∧ oneShotSpec.Same a a') ∧
+    (∀ {a now}, ¬ Due (oneShotSpec.wake a) now) ∧
+    (∀ a, oneShotSpec.roomBelow a ∧ oneShotSpec.roomAbove a) ∧
+    (∀ {a}, oneShotSpec.init a → ¬ oneShotSpec.spent a) := by
+  refine ⟨?_, ?_, fun h => h, fun _ => ⟨trivial, trivial⟩, fun _ h => h⟩ <;>
+  · rintro a now xs a' ⟨rfl, ⟨-, e, -⟩ | ⟨-, -, rfl⟩⟩
+    · cases e
+    · exact ⟨rfl, Spec.Same.refl _ _⟩
+
+/-- Fresh, its step on no input fires the action with its wake not come. -/
+theorem oneShot_hides_work :
+    oneShotSpec.takeBelow (true, false) 0#u64 [] true (false, true) ∧
+      ¬ Due (oneShotSpec.wake (true, false)) 0#u64 :=
+  ⟨⟨rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩, fun h => h⟩
+
+/-- The progress laws reject it. -/
+theorem oneShot_fails : ¬ oneShotSpec.Progress := fun P =>
+  oneShot_hides_work.2 (P.idleBelow trivial oneShot_hides_work.1)
+
+/-- A machine blocked from its start. It has no room either way, holds no
+output, has no wake, and only ever idles. It says it is spent from its
+first state, which was the one cause of no room the old contract could not
+check. -/
+def stuckSpec : Spec Unit Unit Unit Unit Unit where
+  init _ := True
+  Inv _ := True
+  takeBelow _ _ xs did _ := xs = [] ∧ did = false
+  takeAbove _ _ ws did _ := ws = [] ∧ did = false
+  roomBelow _ := False
+  roomAbove _ := False
+  wake _ := none
+  spent _ := True
+  up := emptyOut _
+  down := emptyOut _
+  trace _ := ⟨[], [], [], []⟩
+  AssumesBelow _ := True
+  AssumesAbove _ := True
+  GuaranteesUp _ := True
+  GuaranteesDown _ := True
+
+/-- It meets the laws the contract had before `live`: every step is idle,
+takes nothing and changes nothing, its wake never comes, and having no room
+is explained by being spent. -/
+theorem stuck_meets_the_rest :
+    (∀ {a now xs did a'}, stuckSpec.takeBelow a now xs did a' →
+      xs = [] ∧ did = false ∧ stuckSpec.Same a a') ∧
+    (∀ {a now ws did a'}, stuckSpec.takeAbove a now ws did a' →
+      ws = [] ∧ did = false ∧ stuckSpec.Same a a') ∧
+    (∀ {a now}, ¬ Due (stuckSpec.wake a) now) ∧
+    (∀ {a}, stuckSpec.Inv a → (¬ stuckSpec.roomBelow a ∨ ¬ stuckSpec.roomAbove a) →
+      stuckSpec.up.holds a ∨ stuckSpec.down.holds a ∨ stuckSpec.wake a ≠ none ∨
+        stuckSpec.spent a) ∧
+    (∃ a, stuckSpec.init a) := by
+  refine ⟨?_, ?_, fun h => h, fun _ _ => Or.inr (Or.inr (Or.inr trivial)), ⟨(), trivial⟩⟩ <;>
+  · rintro ⟨⟩ now xs did ⟨⟩ ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, Spec.Same.refl _ _⟩
+
+/-- The progress laws reject it: a machine starts unspent. -/
+theorem stuck_fails : ¬ stuckSpec.Progress := fun P => P.live (a := ()) trivial trivial
+
+#print axioms oneShot_meets_the_rest
+#print axioms oneShot_hides_work
+#print axioms oneShot_fails
+#print axioms stuck_meets_the_rest
+#print axioms stuck_fails
 
 end Machines.Example
