@@ -836,16 +836,34 @@ def responseFields (h : HttpSemantics.ResponseHead) : List Field :=
 
 /-- The adapter submits the shared content octets to the existing HTTP/2
     admission checks. The driver splits DATA to fit the flow-control windows. -/
-def exchangeInput (id : Nat) : HttpSemantics.ExchangeCommand → Input
-  | .request h last => .sendHeaders id last (requestFields h)
-  | .informational h => .sendHeaders id false (responseFields h)
-  | .response h last => .sendHeaders id last (responseFields h)
-  | .data bytes last => .sendData id last none (engBytes bytes)
-  | .trailers fs => .sendHeaders id true (fs.map unfield)
+def exchangeInput (id : Nat) : HttpSemantics.ExchangeCommand → Option Input
+  | .request h last => some (.sendHeaders id last (requestFields h))
+  | .informational h =>
+    if HttpSemantics.informational h.status && h.status != 101 then
+      some (.sendHeaders id false (responseFields h))
+    else none
+  | .response h last =>
+    if HttpSemantics.statusValid h.status && !HttpSemantics.informational h.status then
+      some (.sendHeaders id last (responseFields h))
+    else none
+  | .data bytes last => some (.sendData id last none (engBytes bytes))
+  | .trailers fs => some (.sendHeaders id true (fs.map unfield))
 
 theorem exchange_input_data (id : Nat) (bs : Wire.Bytes) (last : Bool) :
-    ∃ bytes, exchangeInput id (.data bs last) = .sendData id last none bytes ∧
+    ∃ bytes, exchangeInput id (.data bs last) = some (.sendData id last none bytes) ∧
       semBytes bytes = bs := ⟨engBytes bs, rfl, semBytes_engBytes bs⟩
+
+theorem exchange_input_status_kind (id : Nat) (h : HttpSemantics.ResponseHead) (last : Bool) :
+    (exchangeInput id (.informational h)).isSome =
+      (HttpSemantics.informational h.status && h.status != 101) ∧
+    (exchangeInput id (.response h last)).isSome =
+      (HttpSemantics.statusValid h.status && !HttpSemantics.informational h.status) := by
+  constructor <;> simp only [exchangeInput] <;> split
+  all_goals
+    rename_i checked
+    first
+    | exact checked.symm
+    | exact (Bool.eq_false_iff.mpr checked).symm
 
 /-- An informational response and a successful CONNECT response leave the
     HTTP/2 stream open for the final response or tunnel, respectively. -/
