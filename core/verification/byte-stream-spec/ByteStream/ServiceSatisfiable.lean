@@ -1,4 +1,4 @@
-import ByteStream.Service
+import ByteStream.ServiceProgress
 
 /-!
 # A plain provider meets the byte-stream service laws
@@ -109,7 +109,7 @@ def drop (p : Provider) : Provider :=
 def submit (p : Provider) : Command → Outcome × Provider
   | .requestWrite m =>
     if p.shut then (.closed, p)
-    else if p.demand.isSome ∨ m = 0 then (.invalid, p)
+    else if p.demand.isSome ∨ m = 0 then (if m = 0 then .invalid else .busy, p)
     else (.accepted, { p with demand := some m })
   | .write span g =>
     if g.incarnation ≠ p.cfg.incarnation then (.invalid, p) else
@@ -217,17 +217,21 @@ def receive (p : Provider) : Arrival → Bool × Provider
   | .fail f =>
     (true, if p.failure.isSome ∨ p.aborted ∨ p.closed then p else { p.drop with failure := some f })
 
+def retire (p : Provider) : Option Provider :=
+  if p.closed = true ∧ p.grants = [] ∧ p.writes = [] ∧ p.released = [] ∧ p.leases = [] then none
+  else some p
+
 end Provider
 
 /-- The provider as an implementation of the service. -/
 def impl : Implementation where
   Machine := Provider
-  bound := 2 ^ 64
   create cfg := some (Provider.create cfg)
   submit p c := some (p.submit c)
   next p := some p.next
   transmit p room := some (p.transmit room)
   receive p a := some (p.receive a)
+  retire := Provider.retire
 
 /-! ## The provider and the spec state -/
 
@@ -1019,16 +1023,148 @@ theorem run_sim {cfg : Config} {p : impl.Machine} {tr : List Action} (h : impl.R
     rw [hc] at hg' hs'
     exact ⟨g', by rw [replay_append, hg]; exact hg', inv.apply (.receive a t) hg', hs'⟩
 
+theorem submit_counter (p : Provider) (c : Command) : (p.submit c).2.nextId = p.nextId := by
+  cases c <;> simp only [Provider.submit] <;> (repeat' split) <;> rfl
+
+theorem transmit_counter (p : Provider) (room : Nat) : (p.transmit room).2.nextId = p.nextId := by
+  simp only [Provider.transmit]; (repeat' split) <;> rfl
+
+theorem receive_counter (p : Provider) (a : Arrival) : (p.receive a).2.nextId = p.nextId := by
+  cases a <;> simp only [Provider.receive] <;> (repeat' split) <;> rfl
+
+def CounterStep (p : Provider) (r : Event × Provider) : Prop :=
+  p.nextId ≤ r.2.nextId ∧
+    ∀ l ∈ issued [.pull r.1], l.id = p.nextId ∧ p.nextId < r.2.nextId
+
+theorem next_counter {p q : Provider} {e : Event} (h : p.next = (some e, q)) :
+    CounterStep p (e, q) := by
+  unfold Provider.next at h
+  split at h
+  · rename_i e' q' hq
+    simp only [Prod.mk.injEq, Option.some.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rcases orElse_some hq with hq | hq
+    · simp only [Provider.tryFailed] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      rcases hq with ⟨rfl, rfl⟩
+      simp [CounterStep, issued]
+    rcases orElse_some hq with hq | hq
+    · simp only [Provider.tryReleased] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      rcases hq with ⟨rfl, rfl⟩
+      simp [CounterStep, issued]
+    rcases orElse_some hq with hq | hq
+    · simp only [Provider.tryGrant] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      rcases hq with ⟨rfl, rfl⟩
+      simp [CounterStep, issued, Provider.lease]
+    rcases orElse_some hq with hq | hq
+    · simp only [Provider.tryData] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      rcases hq with ⟨rfl, rfl⟩
+      simp [CounterStep, issued, Provider.lease]
+    rcases orElse_some hq with hq | hq
+    · simp only [Provider.tryEnded] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      all_goals rcases hq with ⟨rfl, rfl⟩; simp [CounterStep, issued]
+    rcases orElse_some hq with hq | hq
+    · simp only [Provider.tryFinished] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      rcases hq with ⟨rfl, rfl⟩
+      simp [CounterStep, issued]
+    · simp only [Provider.tryClosed] at hq
+      (repeat' split at hq) <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hq
+      all_goals rcases hq with ⟨rfl, rfl⟩; simp [CounterStep, issued]
+  · simp at h
+
+/-- Issued identities never recur, even after their leases have ended. -/
+theorem run_leases {cfg : Config} {p : impl.Machine} {tr : List Action} (h : impl.Run cfg p tr) :
+    (issued tr).Nodup ∧ ∀ l ∈ issued tr, l.id < p.nextId := by
+  dsimp only [impl] at h
+  induction h with
+  | create hc => simp [issued]
+  | @submit s tr c o s' _ hc ih =>
+    change Provider at s
+    change Provider at s'
+    have he : s' = (s.submit c).2 := (congrArg Prod.snd (Option.some.inj hc)).symm
+    rw [he]
+    change (issued (tr ++ [.submit c o])).Nodup ∧ ∀ l ∈ issued (tr ++ [.submit c o]),
+      l.id < (s.submit c).2.nextId
+    rw [submit_counter]
+    simpa only [issued, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+      List.append_nil] using ih
+  | @pull s tr e s' _ hc ih =>
+    have hp := next_counter (Option.some.inj hc)
+    have small : ∀ l ∈ issued [.pull e], ∀ old ∈ issued tr, old ≠ l := by
+      intro l hl old ho heq
+      have := ih.2 old ho
+      have := (hp.2 l hl).1
+      subst heq
+      omega
+    refine ⟨?_, ?_⟩
+    · rw [issued, List.filterMap_append]
+      apply List.nodup_append.mpr
+      refine ⟨ih.1, ?_, ?_⟩
+      · cases e <;> simp
+      · intro old ho l hl
+        exact small l hl old ho
+    · intro l hl
+      have hm : l ∈ issued tr ∨ l ∈ issued [.pull e] := by
+        simpa [issued, List.filterMap_append] using hl
+      rcases hm with hm | hm
+      · exact Nat.lt_of_lt_of_le (ih.2 l hm) hp.1
+      · rw [(hp.2 l hm).1]; exact (hp.2 l hm).2
+  | idle _ hc ih =>
+    rw [next_none (Option.some.inj hc)]
+    exact ih
+  | @transmit s tr room w s' _ hc ih =>
+    change Provider at s
+    change Provider at s'
+    have he : s' = (s.transmit room).2 := (congrArg Prod.snd (Option.some.inj hc)).symm
+    rw [he]
+    change (issued (tr ++ [.transmit room w])).Nodup ∧ ∀ l ∈ issued (tr ++ [.transmit room w]),
+      l.id < (s.transmit room).2.nextId
+    rw [transmit_counter]
+    simpa only [issued, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+      List.append_nil] using ih
+  | @wait s tr room s' _ hc ih =>
+    change Provider at s
+    change Provider at s'
+    have he : (s.transmit room).2.nextId = s'.nextId :=
+      congrArg (fun r => r.2.nextId) (Option.some.inj hc)
+    rw [transmit_counter] at he
+    simpa [he] using ih
+  | @receive s tr a t s' _ hc ih =>
+    change Provider at s
+    change Provider at s'
+    have he : s' = (s.receive a).2 := (congrArg Prod.snd (Option.some.inj hc)).symm
+    rw [he]
+    change (issued (tr ++ [.receive a t])).Nodup ∧ ∀ l ∈ issued (tr ++ [.receive a t]),
+      l.id < (s.receive a).2.nextId
+    rw [receive_counter]
+    simpa only [issued, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+      List.append_nil] using ih
+
+theorem provider_leases (cfg : Config) (p : impl.Machine) (tr : List Action)
+    (h : impl.Run cfg p tr) : (issued tr).Nodup := (run_leases h).1
+
 /-- The provider meets the byte-stream service laws. -/
 theorem Provider.obligations : Obligations impl where
-  bound_large := Nat.pow_le_pow_right (by decide) (by decide)
-  initial := fun cfg _ => ⟨_, rfl⟩
-  total := fun _ _ _ _ _ =>
+  initial := fun cfg => ⟨_, rfl⟩
+  total := fun _ _ _ _ =>
     ⟨fun c => ⟨_, rfl⟩, ⟨_, rfl⟩, fun room => ⟨_, rfl⟩, fun a => ⟨_, rfl⟩⟩
-  safety := fun cfg s tr _ hr => by
+  safety := fun cfg s tr hr => by
     obtain ⟨g, hg, -, -⟩ := run_sim hr
     unfold BoundaryLegal; rw [hg]; rfl
-  progress := fun cfg s tr g _ hr hg => by
+  leases := by
+    exact provider_leases
+  retirement := fun cfg s tr g hr hg => by
+    obtain ⟨g0, hg0, _, hs⟩ := run_sim hr
+    rw [hg] at hg0
+    cases hg0
+    simp [impl, Provider.retire, State.Retirable, State.liveIds,
+      hs.closed, hs.grants, hs.writes, hs.released, hs.leases]
+  progress := fun cfg s tr g hr hg => by
     obtain ⟨g0, hg0, inv, hs⟩ := run_sim hr
     rw [hg] at hg0
     cases hg0
@@ -1052,6 +1188,36 @@ theorem Provider.obligations : Obligations impl where
       rw [← receive_progress hs a ha]
 
 #print axioms Provider.obligations
+
+/-- The implementation's actual queues, promises and live references obey
+the configured bounds, independently of the ghost history's size. -/
+theorem Provider.memory {cfg : Config} {p : Provider} {tr : List Action} (hr : impl.Run cfg p tr) :
+    p.storage ≤ cfg.budget ∧ p.leases.length ≤ cfg.rxSlots ∧ p.txUsed ≤ cfg.txSlots := by
+  obtain ⟨g, _, inv, hs⟩ := run_sim hr
+  exact ⟨by rw [hs.storage]; exact inv.memory,
+    by rw [hs.leases]; exact inv.rx, by rw [hs.txUsed]; exact inv.tx⟩
+
+#print axioms Provider.memory
+
+/-- Scheduled pulls exhaust enabled work for every reachable provider state. -/
+theorem Provider.scheduled {cfg : Config} {p : Provider} {tr : List Action} {g : State}
+    (hr : impl.Run cfg p tr) (hg : replay cfg tr = some g) :
+    ∃ es q g', impl.Pulls p es q ∧ es.length ≤ g.pending ∧
+      impl.Run cfg q (tr ++ es.map Action.pull) ∧
+      replay cfg (tr ++ es.map Action.pull) = some g' ∧ ∀ e, g'.pull cfg e = none :=
+  Provider.obligations.drain hr hg
+
+#print axioms Provider.scheduled
+
+/-- Transport opportunities advance and exhaust the pending send work. -/
+theorem Provider.transported {cfg : Config} {p : Provider} {tr : List Action} {g : State}
+    (room : Nat) (hr : impl.Run cfg p tr) (hg : replay cfg tr = some g) :
+    ∃ ws q g', impl.Transmits room p ws q ∧ ws.length ≤ g.sendPending ∧
+      impl.Run cfg q (tr ++ ws.map (Action.transmit room)) ∧
+      replay cfg (tr ++ ws.map (Action.transmit room)) = some g' ∧ ∀ w, g'.transmit room w = none :=
+  Provider.obligations.flush room hr hg
+
+#print axioms Provider.transported
 
 /-! ## Runs -/
 
@@ -1134,7 +1300,7 @@ def echo : List Step :=
    .rx (.bytes [9, 8]), .rx (.bytes [7]), .rx (.peerEnd .normal), .pull, .pull,
    .cmd (.releaseRx (L 1)), .cmd .close, .pull]
 
-example : (drive (Provider.create cfg) echo).2 =
+theorem echo_trace : (drive (Provider.create cfg) echo).2 =
     [.submit (.requestWrite 10) .accepted, .pull (.writeGrant (L 0) 10),
      .submit (.write [1, 2, 3] (L 0)) .accepted, .transmit 2 (.bytes [1, 2]), .transmit 8 (.bytes [3]),
      .pull (.writeReleased (L 0)), .submit .finishWrite .accepted, .transmit 8 .fin,
@@ -1143,14 +1309,14 @@ example : (drive (Provider.create cfg) echo).2 =
      .pull (.data [9, 8, 7] (L 1)), .pull (.ended .normal),
      .submit (.releaseRx (L 1)) .accepted, .submit .close .accepted, .pull .closed] := by decide
 
-example : ((replay cfg (drive (Provider.create cfg) echo).2).map fun g => (g.send.hist, g.recv.hist)) =
+theorem echo_histories : ((replay cfg (drive (Provider.create cfg) echo).2).map fun g => (g.send.hist, g.recv.hist)) =
     some (⟨[1, 2, 3], [1, 2, 3], some 3, true, false⟩, ⟨[9, 8, 7], [9, 8, 7], some 3, true, false⟩) := by
   decide
 
 /-- Storage and slots refuse what does not fit, and invalid commands change
 nothing. With 4 bytes of storage, one receive handle and one write slot: 5
 arriving bytes are refused and 3 taken; the grant is the 1 byte left; a
-second demand while one is pending is invalid; the only write slot is in use,
+second demand while one is pending is busy; the only write slot is in use,
 so the next demand gets no grant; a write longer than its grant, a release
 with another incarnation's lease and a second release of the same lease are
 invalid. -/
@@ -1159,15 +1325,15 @@ def refuse : List Step :=
    .cmd (.requestWrite 5), .cmd (.requestWrite 5), .pull, .pull, .cmd (.write [9, 9] (L 0)),
    .cmd (.releaseRx ⟨8, 1⟩), .cmd (.releaseRx (L 1)), .cmd (.releaseRx (L 1)), .pull]
 
-example : (drive (Provider.create ⟨7, 4, 1, 1⟩) refuse).2 =
+theorem refuse_trace : (drive (Provider.create ⟨7, 4, 1, 1⟩) refuse).2 =
     [.receive (.bytes [1, 2, 3, 4, 5]) false, .receive (.bytes [1, 2, 3]) true,
      .submit (.requestWrite 10) .accepted, .pull (.writeGrant (L 0) 1),
-     .submit (.requestWrite 5) .accepted, .submit (.requestWrite 5) .invalid,
+     .submit (.requestWrite 5) .accepted, .submit (.requestWrite 5) .busy,
      .pull (.data [1, 2, 3] (L 1)), .submit (.write [9, 9] (L 0)) .invalid,
      .submit (.releaseRx ⟨8, 1⟩) .invalid, .submit (.releaseRx (L 1)) .accepted,
      .submit (.releaseRx (L 1)) .invalid] := by decide
 
-example : (replay ⟨7, 4, 1, 1⟩ (drive (Provider.create ⟨7, 4, 1, 1⟩) refuse).2).isSome := by decide
+theorem refuse_legal : (replay ⟨7, 4, 1, 1⟩ (drive (Provider.create ⟨7, 4, 1, 1⟩) refuse).2).isSome := by decide
 
 /-- A transport failure keeps what was delivered and abandons the rest. Of
 4 bytes written, 2 went out; of 3 bytes received, the user took 2. Then the
@@ -1180,7 +1346,7 @@ def failure : List Step :=
    .rx (.bytes [5, 6]), .pull, .cmd (.requestWrite 2), .pull, .rx (.bytes [7]), .rx (.fail ⟨1⟩),
    .pull, .pull, .pull, .pull, .cmd (.write [9] (L 2)), .cmd (.returnWrite (L 2)), .tx 8]
 
-example : (drive (Provider.create cfg) failure).2 =
+theorem failure_trace : (drive (Provider.create cfg) failure).2 =
     [.submit (.requestWrite 8) .accepted, .pull (.writeGrant (L 0) 8),
      .submit (.write [1, 2, 3, 4] (L 0)) .accepted, .transmit 2 (.bytes [1, 2]),
      .receive (.bytes [5, 6]) true, .pull (.data [5, 6] (L 1)),
@@ -1189,7 +1355,7 @@ example : (drive (Provider.create cfg) failure).2 =
      .pull (.failed ⟨1⟩), .pull (.writeReleased (L 0)), .pull .closed,
      .submit (.write [9] (L 2)) .closed, .submit (.returnWrite (L 2)) .invalid] := by decide
 
-example : ((replay cfg (drive (Provider.create cfg) failure).2).map fun g => (g.send.hist, g.recv.hist)) =
+theorem failure_histories : ((replay cfg (drive (Provider.create cfg) failure).2).map fun g => (g.send.hist, g.recv.hist)) =
     some (⟨[1, 2, 3, 4], [1, 2], none, false, true⟩, ⟨[5, 6, 7], [5, 6], none, false, true⟩) := by
   decide
 
@@ -1199,12 +1365,12 @@ The receiving history keeps its clean end. -/
 def lateFailure : List Step :=
   [.rx (.bytes [4]), .rx (.peerEnd .normal), .pull, .pull, .rx (.fail ⟨2⟩), .pull, .pull]
 
-example : (drive (Provider.create cfg) lateFailure).2 =
+theorem lateFailure_trace : (drive (Provider.create cfg) lateFailure).2 =
     [.receive (.bytes [4]) true, .receive (.peerEnd .normal) true, .pull (.data [4] (L 0)),
      .pull (.ended .normal), .receive (.fail ⟨2⟩) true, .pull (.failed ⟨2⟩), .pull .closed] := by
   decide
 
-example : ((replay cfg (drive (Provider.create cfg) lateFailure).2).map fun g => g.recv.hist) =
+theorem lateFailure_history : ((replay cfg (drive (Provider.create cfg) lateFailure).2).map fun g => g.recv.hist) =
     some ⟨[4], [4], some 1, true, false⟩ := by decide
 
 /-- An end without proof of a clean end: the byte before it is still handed
@@ -1212,11 +1378,11 @@ up, a byte after it is refused, and the end is reported truncated. -/
 def truncated : List Step :=
   [.rx (.bytes [1]), .rx (.peerEnd .truncated), .rx (.bytes [2]), .pull, .pull, .pull]
 
-example : (drive (Provider.create cfg) truncated).2 =
+theorem truncated_trace : (drive (Provider.create cfg) truncated).2 =
     [.receive (.bytes [1]) true, .receive (.peerEnd .truncated) true, .receive (.bytes [2]) false,
      .pull (.data [1] (L 0)), .pull (.ended .truncated)] := by decide
 
-example : ((replay cfg (drive (Provider.create cfg) truncated).2).map fun g => g.recv.hist) =
+theorem truncated_history : ((replay cfg (drive (Provider.create cfg) truncated).2).map fun g => g.recv.hist) =
     some ⟨[1], [1], none, false, true⟩ := by decide
 
 /-- An abort drops unsent bytes at once: nothing goes to the transport, the
@@ -1225,13 +1391,105 @@ def abort : List Step :=
   [.cmd (.requestWrite 4), .pull, .cmd (.write [1, 2, 3] (L 0)), .cmd .abort, .tx 8, .pull, .pull,
    .cmd .abort]
 
-example : (drive (Provider.create cfg) abort).2 =
+theorem abort_trace : (drive (Provider.create cfg) abort).2 =
     [.submit (.requestWrite 4) .accepted, .pull (.writeGrant (L 0) 4),
      .submit (.write [1, 2, 3] (L 0)) .accepted, .submit .abort .accepted,
      .pull (.writeReleased (L 0)), .pull .closed, .submit .abort .closed] := by decide
 
-example : ((replay cfg (drive (Provider.create cfg) abort).2).map fun g => g.send.hist) =
+theorem abort_history : ((replay cfg (drive (Provider.create cfg) abort).2).map fun g => g.send.hist) =
     some ⟨[1, 2, 3], [], none, false, true⟩ := by decide
+
+/-- Graceful disposal removes the closed instance after its leases end. -/
+theorem echo_retires : (drive (Provider.create cfg) echo).1.retire = none := by decide
+
+/-- Failure does not revoke the user's receive lease. Releasing it permits
+immediate removal of the closed instance. -/
+theorem failure_retires_after_release :
+    (drive (Provider.create cfg) failure).1.retire = some (drive (Provider.create cfg) failure).1 ∧
+    (drive (Provider.create cfg) (failure ++ [.cmd (.releaseRx (L 1))])).1.retire = none := by decide
+
+/-- A returned identity was previously reusable under the transition
+relation alone. The full service contract now rejects that trace. -/
+def reusedLease : List Action :=
+  [.submit (.requestWrite 1) .accepted, .pull (.writeGrant (L 0) 1),
+   .submit (.returnWrite (L 0)) .accepted, .submit (.requestWrite 1) .accepted,
+   .pull (.writeGrant (L 0) 1)]
+
+theorem reusedLease_replays : (replay cfg reusedLease).isSome := by decide
+
+theorem reusedLease_rejected {i : Implementation} (laws : Obligations i) (p : i.Machine) :
+    ¬ i.Run cfg p reusedLease := by
+  intro hr
+  have hn := laws.leases cfg p reusedLease hr
+  have : ¬ (issued reusedLease).Nodup := by decide
+  exact this hn
+
+/-- The configuration is trusted: budgets and slot counts beyond a machine
+word do not prevent a nonempty transfer in this mathematical witness. -/
+theorem unlimited_configuration :
+    (drive (Provider.create ⟨7, 2 ^ 80, 2 ^ 80, 2 ^ 80⟩)
+      [.rx (.bytes [1]), .pull]).2 =
+        [.receive (.bytes [1]) true, .pull (.data [1] (L 0))] := by decide
+
+/-- Close waits for all previously accepted bytes and the ordered barrier.
+Even zero byte capacity can carry the final control barrier. -/
+def gracefulPending : List Step :=
+  [.cmd (.requestWrite 4), .pull, .cmd (.write [1, 2, 3] (L 0)), .cmd .close,
+   .tx 1, .tx 2, .tx 0, .pull, .pull, .pull]
+
+theorem gracefulPending_trace : (drive (Provider.create cfg) gracefulPending).2 =
+    [.submit (.requestWrite 4) .accepted, .pull (.writeGrant (L 0) 4),
+     .submit (.write [1, 2, 3] (L 0)) .accepted, .submit .close .accepted,
+     .transmit 1 (.bytes [1]), .transmit 2 (.bytes [2, 3]), .transmit 0 .fin,
+     .pull (.writeReleased (L 0)), .pull .writeFinished, .pull .closed] := by decide
+
+theorem gracefulPending_retires : (drive (Provider.create cfg) gracefulPending).1.retire = none := by decide
+
+theorem premature_end_rejected : replay cfg
+    [.receive (.bytes [1]) true, .receive (.peerEnd .normal) true, .pull (.ended .normal)] = none := by decide
+
+theorem skipped_byte_rejected : replay cfg
+    [.receive (.bytes [1, 2]) true, .pull (.data [2] (L 0))] = none := by decide
+
+/-- The other endpoint takes the bytes emitted by echo's sender, then its
+ordered end barrier. It uses a different connection incarnation. -/
+def receiver : List Step :=
+  [.rx (.bytes [1, 2]), .rx (.bytes [3]), .rx (.peerEnd .normal), .pull, .pull]
+
+theorem paired_delivery :
+    ∃ a b,
+      replay cfg (drive (Provider.create cfg) echo).2 = some a ∧
+      replay ⟨8, 16, 2, 2⟩ (drive (Provider.create ⟨8, 16, 2, 2⟩) receiver).2 = some b ∧
+      b.recv.hist.cleanEnd = true ∧ b.recv.hist.delivered = a.send.hist.accepted := by
+  let a := (replay cfg (drive (Provider.create cfg) echo).2).getD State.initial
+  let b := (replay ⟨8, 16, 2, 2⟩ (drive (Provider.create ⟨8, 16, 2, 2⟩) receiver).2).getD State.initial
+  have ha : replay cfg (drive (Provider.create cfg) echo).2 = some a := by decide
+  have hb : replay ⟨8, 16, 2, 2⟩ (drive (Provider.create ⟨8, 16, 2, 2⟩) receiver).2 = some b := by decide
+  refine ⟨a, b, ha, hb, by decide, ?_⟩
+  exact paired_cleanEnd (Inv.replay ha).send (Inv.replay hb).recv (by decide) (by decide)
+
+#print axioms echo_trace
+#print axioms echo_histories
+#print axioms refuse_trace
+#print axioms refuse_legal
+#print axioms failure_trace
+#print axioms failure_histories
+#print axioms lateFailure_trace
+#print axioms lateFailure_history
+#print axioms truncated_trace
+#print axioms truncated_history
+#print axioms abort_trace
+#print axioms abort_history
+#print axioms echo_retires
+#print axioms failure_retires_after_release
+#print axioms reusedLease_replays
+#print axioms reusedLease_rejected
+#print axioms unlimited_configuration
+#print axioms gracefulPending_trace
+#print axioms gracefulPending_retires
+#print axioms premature_end_rejected
+#print axioms skipped_byte_rejected
+#print axioms paired_delivery
 
 end Runs
 
