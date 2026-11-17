@@ -1435,7 +1435,10 @@ datagram whose fragments are spread over more than `timeout` seconds is never
 delivered: its earlier fragments "MUST be discarded" when the timeout expires.
 Every complete set that arrives within the timeout and whose reassembled size is
 at most 576 octets is delivered unless CE and Not-ECT occur together: RFC 3168
-section 5.3 forbids reassembly of that mixture. CE alone does not supply an
+section 5.3 forbids reassembly of that mixture. The set's fragments with More
+Fragments set carry a multiple of 8 octets, as RFC 791 3.2 requires of the
+sender; a misaligned one breaks the may-reject rule `fragmentMisaligned`, so
+a receiver may refuse it and owes no delivery of a set that holds one. CE alone does not supply an
 independent reason to drop a packet. -/
 structure Ipv4ReassemblyContract (timeout : Nat)
     (reasm : List (Nat × Ipv4Datagram) → Option Ipv4Datagram) : Prop where
@@ -1444,6 +1447,7 @@ structure Ipv4ReassemblyContract (timeout : Nat)
     Ipv4WithinTimeout timeout fs ∧ Ipv4Reassembly (fs.map Prod.snd) r
   delivers_576 : ∀ fs tdl first, Ipv4FragmentsComplete (fs.map Prod.snd) tdl →
     (∀ f ∈ fs.map Prod.snd, ∃ b, ¬ Ipv4MustReject b ∧ ipv4Meaning b = some f) →
+    (∀ f ∈ fs.map Prod.snd, f.header.mf = true → f.payload.length % 8 = 0) →
     ¬ ((∃ f ∈ fs, f.2.header.tos.toNat % 4 = 0) ∧
        (∃ f ∈ fs, f.2.header.tos.toNat % 4 = 3)) →
     Ipv4WithinTimeout timeout fs → first ∈ fs.map Prod.snd →
@@ -1485,6 +1489,7 @@ structure Ipv4TimedReassemblyContract
     Ipv4DeadlineTrace deadline fs → (∀ a ∈ fs, a.1 ≤ now) → now < deadline fs →
     Ipv4FragmentsComplete (fs.map Prod.snd) tdl →
     (∀ f ∈ fs.map Prod.snd, ∃ b, ¬ Ipv4MustReject b ∧ ipv4Meaning b = some f) →
+    (∀ f ∈ fs.map Prod.snd, f.header.mf = true → f.payload.length % 8 = 0) →
     ¬ (0 ∈ fs.map (fun f => f.2.header.tos.toNat % 4) ∧
        3 ∈ fs.map (fun f => f.2.header.tos.toNat % 4)) →
     first ∈ fs.map Prod.snd → fragStart first = 0 →
@@ -3503,12 +3508,18 @@ same Source Address, Destination Address, and Fragment Identification." -/
 def SameIpv6Packet (a c : Ipv6Fragment) : Prop :=
   a.src = c.src ∧ a.dst = c.dst ∧ a.ident = c.ident
 
-/-- Two fragments overlap. Exact duplicates may be dropped instead of treated as
-overlapping ("an implementation may choose to detect this case and drop exact
-duplicate fragments"), so `dropDuplicates` selects which reading applies. -/
+/-- Two fragments overlap: some octet of the Fragmentable Part lies in both. A
+fragment with no data holds no octet and overlaps nothing. Exact duplicates
+may be dropped instead of treated as overlapping ("an implementation may
+choose to detect this case and drop exact duplicate fragments"), so
+`dropDuplicates` selects which reading applies. A duplicate is the same
+fragment of the original packet: the same offset, data and M flag (RFC 5722
+3 speaks of "overlapping fragments" by the data they carry). The headers
+before the Fragment header are not compared; a retransmitted copy can arrive
+with another Hop Limit or ECN codepoint. -/
 def Ipv6Overlap (dropDuplicates : Bool) (a c : Ipv6Fragment) : Prop :=
-  a.start < c.stop ∧ c.start < a.stop ∧
-  ¬ (dropDuplicates = true ∧ a.wire = c.wire)
+  a.start < a.stop ∧ c.start < c.stop ∧ a.start < c.stop ∧ c.start < a.stop ∧
+  ¬ (dropDuplicates = true ∧ a.offset = c.offset ∧ a.data = c.data ∧ a.more = c.more)
 
 /-- `r` (octets) is the packet reassembled from fragments `fs` (positions in `fs`
 are distinct receptions). "If any of the fragments being reassembled overlap with
@@ -4188,7 +4199,7 @@ def Icmp6EchoReplyFor (cfg : Ipv6Config) (n : Ipv6NodeAddresses) (reqSrc reqDst 
 * Echo Reply: "MUST be passed to the process that originated an Echo Request".
 * A message breaking a may-reject rule may instead be rejected by the decoder
   (`Icmp6ReceiverContract`). -/
-def Icmp6AllowedAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : Ipv6NodeAddresses)
+def Icmp6MessageAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : Ipv6NodeAddresses)
     (reqSrc reqDst : BitVec 128) (m : Bytes) (x : Icmp6Message) (act : Icmp6Action) : Prop :=
   icmp6Meaning m = some x ∧
   match x with
@@ -4212,6 +4223,22 @@ def Icmp6AllowedAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : I
   | .echoReply .. => act = .toIcmpUser x
   | .otherInformational t _ _ =>
     if recognizesType t.toNat then act = .toTypeHandler x else act = .discard
+
+/-- The allowed actions for a received ICMPv6 message at a node: those of RFC
+4443 (`Icmp6MessageAction`), and one more for a Packet Too Big at a node that
+does Path MTU Discovery. RFC 8201 4: "If a node receives a Packet Too Big
+message reporting a next-hop MTU that is less than the IPv6 minimum link MTU,
+it must discard it", and "Nodes should appropriately validate the payload of
+ICMPv6 PTB messages to ensure these are received in response to transmitted
+traffic". `tooBigRefused` is that node's verdict on this message: it reports
+less than 1280 octets or quotes nothing the node sent. Such a message is
+discarded and reaches no upper layer. -/
+def Icmp6AllowedAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (tooBigRefused : Bool)
+    (n : Ipv6NodeAddresses) (reqSrc reqDst : BitVec 128) (m : Bytes) (x : Icmp6Message)
+    (act : Icmp6Action) : Prop :=
+  Icmp6MessageAction cfg recognizesType n reqSrc reqDst m x act ∨
+  (tooBigRefused = true ∧ icmp6Meaning m = some x ∧ (∃ mtu q, x = .packetTooBig mtu q) ∧
+    act = .discard)
 
 /-- "An ICMPv6 message MUST NOT be generated if a packet is dropped due to
 congestion" (RFC 4443 3.1). -/

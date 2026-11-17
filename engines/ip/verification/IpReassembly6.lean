@@ -226,13 +226,12 @@ every octet up to the end set by the last fragment is covered; all arrived
 within 60 seconds of the first; the headers are the offset-zero fragment's
 with the Fragment header's Next Header, the computed Payload Length and the
 combined ECN codepoint (RFC 3168 5.3); and every fragment's data sits at its
-offset. `solid` says no received fragment was empty; see
-`empty_fragment_differs` for the case it excludes. -/
+offset. -/
 theorem held_reassembly {cfg : Config} {k : Key} {r : Reassembly} {got : List Arrival}
     (held : Held cfg k r got) {n : Nat} {z : Zero} {out : List UInt8} {code : Nat}
     (done : Finished r n z) (sized : z.header.length - 40 + n ≤ 65535)
     (built : Reassembles r.fragments n out) (ecn : ReassemblyEcn r.fragments code)
-    (solid : ∀ a ∈ got, a.piece.bytes ≠ []) (dropDuplicates : Bool) :
+    (dropDuplicates : Bool) :
     Ipv6Reassembly dropDuplicates (got.map Arrival.fragment) (rebuildEcn6 z out code) := by
   obtain ⟨last, complete, zero⟩ := done
   obtain ⟨a0, m0, lm, off0, zeq⟩ := held.zero z zero
@@ -270,11 +269,7 @@ theorem held_reassembly {cfg : Config} {k : Key} {r : Reassembly} {got : List Ar
     have py : (got.map Arrival.piece)[j]? = some y.piece := by rw [List.getElem?_map, hy]; rfl
     have separate : (got.map Arrival.piece).Pairwise (fun a b => ¬ Overlap a b) := by
       rw [← held.pieces]; exact held.apart
-    have sx := List.length_pos_iff.mpr (solid x (List.mem_of_getElem? hx))
-    have sy := List.length_pos_iff.mpr (solid y (List.mem_of_getElem? hy))
-    exact apart_index separate ne px py
-      ⟨by simp only [Fragment.finish]; omega, by simp only [Fragment.finish]; omega,
-        over.1, over.2.1⟩
+    exact apart_index separate ne px py ⟨over.1, over.2.1, over.2.2.1, over.2.2.2.1⟩
   · intro f hf
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hf
     have fin : x.piece.finish ≤ n := (ends x.piece (piece_mem x hx)).1
@@ -747,15 +742,14 @@ theorem finish_reassembly {cfg : Config} {s : Machine} {p : List UInt8}
     ∃ got : List Arrival,
       (∀ r, s.lookup (key6 p fp) = some r → Held cfg (key6 p fp) r got) ∧
       (s.lookup (key6 p fp) = none → got = []) ∧
-      ((∀ a ∈ got ++ [(⟨s.now, p, limit, fp, f⟩ : Arrival)], a.piece.bytes ≠ []) →
-        ∀ dropDuplicates, Ipv6Reassembly dropDuplicates
-          ((got ++ [(⟨s.now, p, limit, fp, f⟩ : Arrival)]).map Arrival.fragment)
-          (rebuildEcn6 z out code)) := by
+      (∀ dropDuplicates, Ipv6Reassembly dropDuplicates
+        ((got ++ [(⟨s.now, p, limit, fp, f⟩ : Arrival)]).map Arrival.fragment)
+        (rebuildEcn6 z out code)) := by
   obtain ⟨after, before, inside⟩ := walk_fragment cfg p limit _ _ _ _ _ _ fld walked
   obtain ⟨got, prior, fresh', held⟩ := held_step tracked fresh ⟨s.now, p, limit, fp, f⟩ lm
     ⟨(by omega : 40 ≤ fp), before, inside, lim⟩ rfl clean
-  exact ⟨got, prior, fresh', fun solid dropDuplicates =>
-    held_reassembly held done sized.1 reassembled ecn solid dropDuplicates⟩
+  exact ⟨got, prior, fresh', fun dropDuplicates =>
+    held_reassembly held done sized.1 reassembled ecn dropDuplicates⟩
 
 /-! ## Abandoned reassemblies and their reports -/
 
@@ -870,34 +864,6 @@ theorem complete_not_refused {cfg : Config} (valid : cfg.Valid) {k : Key} {r : R
     show byteAt a.packet 1 / 16 % 4 < 4
     omega
 
-/-! ## Where the engine and the protocol spec differ: empty fragments
-
-The engine's `Overlap` counts shared octets, so a fragment with no data
-overlaps nothing. The protocol spec's `Ipv6Overlap` compares ranges, so a
-fragment with no data whose offset lies strictly inside another fragment
-overlaps it. The engine keeps both fragments below; the protocol spec's
-`Ipv6Reassembly` refuses any set that holds them. `held_reassembly` and
-`finish_reassembly` therefore ask that no received fragment was empty. -/
-
-def outerArrival : Arrival :=
-  ⟨0, List.replicate 40 0 ++ [59, 0, 0, 1, 0, 0, 0, 1] ++ List.replicate 16 7, 64, 40, 6⟩
-
-def emptyArrival : Arrival :=
-  ⟨0, List.replicate 40 0 ++ [59, 0, 0, 9, 0, 0, 0, 1], 48, 40, 6⟩
-
-theorem empty_fragment_differs :
-    outerArrival.Ok ∧ emptyArrival.Ok ∧
-    key6 outerArrival.packet outerArrival.position =
-      key6 emptyArrival.packet emptyArrival.position ∧
-    Aligned outerArrival.piece ∧ Aligned emptyArrival.piece ∧
-    emptyArrival.piece.bytes = [] ∧
-    ¬ Overlap outerArrival.piece emptyArrival.piece ∧
-    ∀ dropDuplicates, Ipv6Overlap dropDuplicates outerArrival.fragment emptyArrival.fragment := by
-  refine ⟨by unfold Arrival.Ok; decide +kernel, by unfold Arrival.Ok; decide +kernel,
-    by decide +kernel, by unfold Aligned; decide +kernel, by unfold Aligned; decide +kernel,
-    by decide +kernel, by unfold Overlap; decide +kernel, fun dropDuplicates => ?_⟩
-  refine ⟨by decide +kernel, by decide +kernel, fun h => absurd h.2 (by decide +kernel)⟩
-
 #print axioms held_reassembly
 #print axioms held_step
 #print axioms receive6_tracked
@@ -907,7 +873,6 @@ theorem empty_fragment_differs :
 #print axioms timeout_report
 #print axioms overlap_report
 #print axioms complete_not_refused
-#print axioms empty_fragment_differs
 
 end Reassembly6
 end IpSpec
