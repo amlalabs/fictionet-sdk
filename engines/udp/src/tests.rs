@@ -208,3 +208,210 @@ fn an_icmp_error_is_kept_when_the_data_queue_is_full_and_source_quench_is_not() 
     assert!(matches!(b.read(&to), Some(Delivery::IcmpError(r)) if r.local_port == 9));
     assert!(b.read(&to).is_none());
 }
+
+#[test]
+fn unbinding_empties_its_row_in_place_and_leaves_the_others() {
+    let mut a = engine();
+    let mut b = engine();
+    let from = bind(&mut a, 7).expect("a free port");
+    let first = bind(&mut b, 9).expect("a free port");
+    let second = bind(&mut b, 10).expect("a free port");
+    for port in [9, 9, 10] {
+        assert!(matches!(
+            command(&mut a, send(from, THERE, port, &[1; 8])),
+            Some(Answer::Sent(Ok(_)))
+        ));
+        let (source, destination, bytes) = wire(&mut a);
+        arrive(&mut b, source, destination, bytes);
+    }
+    assert!(command(&mut b, Command::Unbind(first)).is_none());
+    assert!(b.read(&first).is_none());
+    let third = bind(&mut b, 11).expect("the freed row");
+    assert!(b.read(&third).is_none());
+    assert!(matches!(b.read(&second), Some(Delivery::Datagram(_))));
+    assert!(b.read(&second).is_none());
+}
+
+/// An IP view with one address, as a DHCP client holds it.
+struct Lease(Address);
+
+impl Ip for Lease {
+    fn is_local(&self, address: &Address) -> bool {
+        address.same(&self.0)
+    }
+    fn source(&self, remote: &Address, _: u8) -> Option<Address> {
+        if remote.is_v4() == self.0.is_v4() {
+            Some(self.0)
+        } else {
+            None
+        }
+    }
+    fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
+        (65535, 1500)
+    }
+}
+
+#[test]
+fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
+    let next = Address::V4(0xc000_0202);
+    let config = Config {
+        receive_buffer: 32,
+        report_capacity: 1,
+        ephemeral_low: 49152,
+        ephemeral_high: 65535,
+        report_unreachable: true,
+        require_checksum: false,
+    };
+    let mut udp: Udp<Lease, Vec<u8>, 2, 5> = Udp::new(config, Lease(HERE)).expect("valid");
+    let call = |udp: &mut Udp<Lease, Vec<u8>, 2, 5>, c: Command<Vec<u8>>| {
+        let mut one = fictionet_core::FromIter(std::iter::once(c));
+        SM::<Command<Vec<u8>>>::step(udp, Time(0), &mut one);
+        Source::<Answer>::next(udp)
+    };
+    let any = match call(
+        &mut udp,
+        Command::Bind {
+            address: None,
+            port: 7,
+        },
+    ) {
+        Some(Answer::Bound { result: Ok(b), .. }) => b,
+        _ => panic!("bound"),
+    };
+    let named = match call(
+        &mut udp,
+        Command::Bind {
+            address: Some(HERE),
+            port: 8,
+        },
+    ) {
+        Some(Answer::Bound { result: Ok(b), .. }) => b,
+        _ => panic!("bound"),
+    };
+    let mut held = send(named, THERE, 53, b"kept");
+    if let Command::Send(c) = &mut held {
+        c.destination = HERE;
+        c.destination_port = 7;
+    }
+    assert!(matches!(call(&mut udp, held), Some(Answer::Sent(Ok(a))) if a == HERE));
+    let looped = match Source::<IpOutput<Vec<u8>>>::next(&mut udp) {
+        Some(IpOutput::Send(o)) => {
+            let mut bytes = o.header.to_vec();
+            bytes.extend_from_slice(&o.payload);
+            bytes
+        }
+        _ => panic!("a send goes to IP"),
+    };
+    let datagram = Datagram {
+        source: HERE,
+        destination: HERE,
+        specific_destination: HERE,
+        bytes: looped,
+        options: Vec::new(),
+        tos: 0,
+        reply_allowed: true,
+        directed_broadcast: false,
+    };
+    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
+    SM::<IpInput<Vec<u8>>>::step(&mut udp, Time(0), &mut one);
+    assert!(matches!(
+        call(&mut udp, send(any, THERE, 53, b"late")),
+        Some(Answer::Sent(Ok(a))) if a == HERE
+    ));
+
+    udp.set_ip(Lease(next));
+
+    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+    assert_eq!(udp.drops(DropReason::SourceWithdrawn), 1);
+    assert!(matches!(
+        call(&mut udp, Command::SourceAddress { remote: THERE, tos: 0 }),
+        Some(Answer::Source { result: Some(a), .. }) if a == next
+    ));
+    assert!(matches!(
+        call(&mut udp, send(named, THERE, 53, b"old")),
+        Some(Answer::Sent(Err(SendError::SourceNotLocal)))
+    ));
+    assert!(matches!(
+        call(&mut udp, send(any, THERE, 53, b"new")),
+        Some(Answer::Sent(Ok(a))) if a == next
+    ));
+    assert!(matches!(
+        Source::<IpOutput<Vec<u8>>>::next(&mut udp),
+        Some(IpOutput::Send(o)) if o.source == next
+    ));
+    assert!(matches!(udp.read(&any), Some(Delivery::Datagram(r)) if r.source_port == 8));
+}
+
+/// The octets of one block of a pool of fixed blocks: however few octets a
+/// handle shows, it keeps its whole block alive.
+const BLOCK: usize = 2048;
+
+#[derive(Clone)]
+struct Block {
+    block: std::rc::Rc<[u8; BLOCK]>,
+    len: usize,
+}
+
+impl AsRef<[u8]> for Block {
+    fn as_ref(&self) -> &[u8] {
+        &self.block[..self.len]
+    }
+}
+
+#[test]
+fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
+    let config = Config {
+        receive_buffer: 120,
+        report_capacity: 1,
+        ephemeral_low: 49152,
+        ephemeral_high: 65535,
+        report_unreachable: false,
+        require_checksum: false,
+    };
+    let mut udp: Udp<Host, Block, 2, 16> = Udp::new(config, Host).expect("valid");
+    let mut one = fictionet_core::FromIter(std::iter::once(Command::Bind {
+        address: None,
+        port: 9,
+    }));
+    SM::<Command<Block>>::step(&mut udp, Time(0), &mut one);
+    let to = match Source::<Answer>::next(&mut udp) {
+        Some(Answer::Bound { result: Ok(b), .. }) => b,
+        _ => panic!("bound"),
+    };
+    // A UDP Length of 60 in 100 octets IP handed up, in a block of 2048.
+    let mut octets = [0u8; BLOCK];
+    octets[..8].copy_from_slice(&[0, 7, 0, 9, 0, 60, 0, 0]);
+    let block = std::rc::Rc::new(octets);
+    for _ in 0..3 {
+        let datagram = Datagram {
+            source: THERE,
+            destination: HERE,
+            specific_destination: HERE,
+            bytes: Block {
+                block: block.clone(),
+                len: 100,
+            },
+            options: Block {
+                block: block.clone(),
+                len: 0,
+            },
+            tos: 0,
+            reply_allowed: true,
+            directed_broadcast: false,
+        };
+        let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
+        SM::<IpInput<Block>>::step(&mut udp, Time(0), &mut one);
+    }
+    // Two UDP Lengths fit the budget of 120; two visible lengths would not.
+    assert_eq!(udp.drops(DropReason::Full), 1);
+    for _ in 0..2 {
+        match udp.read(&to) {
+            Some(Delivery::Datagram(r)) => {
+                assert!(std::rc::Rc::ptr_eq(&r.bytes.block, &block));
+                assert_eq!((r.data.start, r.data.end, r.bytes.len), (8, 60, 100));
+            }
+            _ => panic!("delivered"),
+        }
+    }
+    assert!(udp.read(&to).is_none());
+}

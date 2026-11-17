@@ -36,6 +36,7 @@ inductive DropReason where
 | IcmpShort : DropReason
 | IcmpNoPort : DropReason
 | SourceQuench : DropReason
+| SourceWithdrawn : DropReason
 
 /-- [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::DropReason}::clone]:
     Source: 'engines/udp/src/lib.rs'
@@ -108,5 +109,6 @@ def DropReason.index (self : DropReason) : Result Std.Usize := do
   | DropReason.IcmpShort => ok 10#usize
   | DropReason.IcmpNoPort => ok 11#usize
   | DropReason.SourceQuench => ok 12#usize
+  | DropReason.SourceWithdrawn => ok 13#usize
 
 end fictionet_engine_udp
