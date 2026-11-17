@@ -1,4 +1,5 @@
 import DhcpEngineSpec.Capacity
+import DhcpEngineSpec.ClientCapacity
 
 /-! # The DHCP specs can be met together
 
@@ -28,7 +29,8 @@ them concrete runs where the example's steps are computed exactly:
   DHCPRELEASE; on the wire the DHCPACK is received from its bytes, a
   mismatched 'op' is dropped, and the DHCPREQUEST is sent as a correct
   datagram (`client_receives_ack`, `client_drops_bad_op`,
-  `client_sent_request_correct`);
+  `client_sent_request_correct`); every reachable state keeps the offer
+  collection within `offerCapacity` (`client_capacity`);
 * server (`server_example_run`, `server_run`, `server_release`): probe,
   DHCPOFFER, DHCPREQUEST, durable write with input refused meanwhile,
   DHCPACK, DHCPRELEASE; on the wire the DHCPDISCOVER is received from its
@@ -489,7 +491,7 @@ def exampleClient : ClientConfig where
 
 theorem exampleClient_sound : exampleClient.Sound := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, recommendedBackoff_sound,
-    recommendedBackoff_recommended, by decide, ?_, ?_⟩
+    recommendedBackoff_recommended, by decide, ?_, ?_, by decide⟩
   · intro id h; cases h
   · intro p h; cases h
 
@@ -726,7 +728,7 @@ theorem drain_allowed : ClientTransition exampleClient exampleEntropy cRebooting
 
 theorem ack_allowed : ClientTransition exampleClient exampleEntropy cDrained
     (.receive ackMessage) .consumed cChecking :=
-  .step (.receive (.done _ cDrained_quiet)
+  .step (.receive (.done _ cDrained_quiet) (.inl (by rw [h_drained_phase]; decide))
     (.ack _ _ _ h_ack_actionable (by rw [h_drained_phase]; decide)
       (by rw [h_drained_phase]; decide) rfl ack_lease))
     (.done _ cChecking_quiet)
@@ -782,7 +784,11 @@ theorem client_ack :
   cases h with
   | step op pump =>
     cases op with
-    | receive p hs =>
+    | fullReceive p hfull =>
+      rw [pump_none cDrained_quiet] at p
+      subst p
+      exact absurd (.inl (by rw [h_drained_phase]; decide)) hfull
+    | receive p _ hs =>
       rw [pump_none cDrained_quiet] at p
       subst p
       cases hs with
@@ -1036,7 +1042,8 @@ def sv0 : ServerState := serverInitial 0 [] []
 /-- The address is being checked before the offer (RFC 2131 §3.1 step 2). -/
 def svChecking : ServerState :=
   { serverTick sv0 0 with
-    checks := ⟨discoverReceived.message, 0xc0000201, true, 0, 0xc000020a⟩ :: (serverTick sv0 0).checks
+    checks := ⟨discoverReceived.message, 0xc0000201, true, 0, 0xc000020a⟩ ::
+      (serverTick sv0 0).checks.filter (fun old => old.address != 0xc000020a)
     outputs := (serverTick sv0 0).outputs ++ [.checkAddress 0xc000020a] }
 
 theorem server_discover :
@@ -1684,6 +1691,23 @@ theorem server_capacity {c : ServerConfig} {r : Entropy} {now : Nat} {committed 
     Capacity.outputSize st ≤ c.outputCapacity := by
   obtain ⟨_, _, run⟩ := server_reachable_run hc hdb h
   exact Capacity.output_bounded run
+
+theorem client_reachable_run {c : ClientConfig} {r : Entropy} (hc : c.Sound) {st : ClientState}
+    (h : (client c).Reachable c r st) : ∃ acts obs, ClientRun c r acts obs st := by
+  induction h with
+  | start => exact ⟨[], [], .nil hc⟩
+  | step _ en ih =>
+    obtain ⟨acts, obs, run⟩ := ih
+    exact ⟨_, _, .append run (clientStep_spec en)⟩
+
+/-- Every state the example client reaches keeps the offer collection
+within `offerCapacity` (`ClientCapacity.offers_bounded`). -/
+theorem client_capacity {c : ClientConfig} {r : Entropy} (hc : c.Sound) {st : ClientState}
+    (h : (client c).Reachable c r st) : st.offers.length ≤ c.offerCapacity := by
+  obtain ⟨_, _, run⟩ := client_reachable_run hc h
+  exact ClientCapacity.offers_bounded run
+
+#print axioms client_capacity
 
 /-! ### Summary -/
 
