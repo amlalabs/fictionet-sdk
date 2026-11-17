@@ -1860,3 +1860,65 @@ theorem reachable_protocol_widths {σ : Type} {e : Engine σ} (ob : Obligations 
 
 #print axioms advance_inv
 #print axioms reachable_protocol_widths
+
+@[simp] theorem beBytes_length (n width : Nat) : (Http2.beBytes n width).length = width := by
+  simp only [Http2.beBytes, List.length_map, Wire.length_beBytes]
+
+theorem beNat_beBytes (n width : Nat) :
+    Http2.beNat (Http2.beBytes n width) = n % 256 ^ width := by
+  unfold Http2.beNat Http2.beBytes
+  rw [List.map_map]
+  have mapped : (fun b : Wire.Byte => (⟨(UInt8.ofBitVec b.bv).toBitVec⟩ : Wire.Byte)) = id := by
+    funext b
+    cases b
+    rfl
+  simp only [Function.comp_def] at mapped ⊢
+  rw [mapped, List.map_id, Wire.beNat_beBytes]
+
+theorem error_code_roundtrip (e : ErrorCode) (valid : e.valid = true) :
+    Http2.ErrorCode.ofNat e.toNat = e ∧ e.toNat < 2 ^ 32 := by
+  cases e <;> simp only [Http2.ErrorCode.valid, Http2.ErrorCode.toNat] at valid ⊢
+  all_goals try exact ⟨rfl, by decide⟩
+  rename_i n
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at valid
+  refine ⟨?_, valid.2⟩
+  unfold Http2.ErrorCode.ofNat
+  split <;> first | rfl | omega
+
+theorem decode_setting_entry (p : Setting) (rest : Bytes) :
+    Http2.decodeSettings (Http2.beBytes p.id 2 ++ Http2.beBytes p.value 4 ++ rest) =
+      ⟨p.id % 256 ^ 2, p.value % 256 ^ 4⟩ :: Http2.decodeSettings rest := by
+  change ⟨Http2.beNat (Http2.beBytes p.id 2), Http2.beNat (Http2.beBytes p.value 4)⟩ ::
+      Http2.decodeSettings rest = _
+  rw [beNat_beBytes, beNat_beBytes]
+
+theorem decode_settings_roundtrip (params : List Setting)
+    (widths : ∀ p ∈ params, p.id < 2 ^ 16 ∧ p.value < 2 ^ 32) :
+    Http2.decodeSettings (params.flatMap (fun p => Http2.beBytes p.id 2 ++ Http2.beBytes p.value 4)) =
+      params := by
+  induction params with
+  | nil => rfl
+  | cons p params ih =>
+    simp only [List.flatMap_cons]
+    rw [decode_setting_entry]
+    have bounds := widths p (by simp)
+    have lower : p.id < 256 ^ 2 := by simpa using bounds.1
+    have upper : p.value < 256 ^ 4 := by simpa using bounds.2
+    rw [Nat.mod_eq_of_lt lower, Nat.mod_eq_of_lt upper,
+      ih (fun q member => widths q (by simp [member]))]
+
+theorem split_padded_roundtrip (data padding : Bytes) (width : padding.length < 256) :
+    Http2.splitPadded true (UInt8.ofNat padding.length :: (data ++ padding)) =
+      (data, some padding) := by
+  simp only [Http2.splitPadded, Http2.padLengthOf, List.headD_cons, UInt8.toNat_ofNat',
+    Nat.mod_eq_of_lt width, ↓reduceIte, List.drop_succ_cons, List.drop_zero,
+    List.length_append]
+  rw [show data.length + padding.length - padding.length = data.length by omega]
+  simp
+
+#print axioms beNat_beBytes
+#print axioms error_code_roundtrip
+#print axioms decode_settings_roundtrip
+#print axioms split_padded_roundtrip
+
+end Http2Spec.Interface.Refines
