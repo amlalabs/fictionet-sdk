@@ -286,6 +286,13 @@ theorem global_full_refuses_oldest (c : Config) (s : State) (oldest : PendingGlo
 @[simp] private theorem putChannel_global (s : State) (ch : Channel) :
     (putChannel s ch).globalIn = s.globalIn := rfl
 
+@[simp] private theorem queueChannelRequest_global (c : Config) (s : State) (ch : Channel)
+    (reply : Bool) (request : ChanReq) :
+    (queueChannelRequest c s ch reply request).globalIn = s.globalIn := by
+  unfold queueChannelRequest
+  dsimp only
+  repeat' (split <;> try rfl)
+
 @[simp] private theorem receiveDh_global (c : Config) (s : State) (e : Int) :
     (receiveDh c s e).globalIn = s.globalIn := by
   unfold receiveDh

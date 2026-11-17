@@ -392,6 +392,9 @@ structure Config where
   undecided request is refused before the new request is retained, preserving
   reply order. Trusted configuration does not consume this capacity. -/
   globalLimit : Nat := 32
+  /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
+  capacity refuse the oldest decision in order before retaining another. -/
+  requestLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -1130,6 +1133,26 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
         | .x11Req .. => putChannel s { ch with x11 := none }
         | _ => s
 
+/-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
+failure response. Refuse the oldest decision first to preserve reply order;
+false want-reply produces no response and no refused request takes effect. -/
+def queueChannelRequest (c : Config) (s : State) (ch : Channel)
+    (reply : Bool) (request : ChanReq) : State :=
+  let pending : PendingRequest := ⟨reply, request⟩
+  if c.requestLimit = 0 then
+    { s with ready := s.ready ++ requestReply ch.peer reply false }
+  else if (s.requestsIn ch.localId).length < c.requestLimit then
+    { s with
+      requestsIn := fun id => if id = ch.localId then s.requestsIn id ++ [pending] else s.requestsIn id,
+      notices := s.notices ++ [.request ch.localId request] }
+  else match s.requestsIn ch.localId with
+    | [] => s
+    | oldest :: tail =>
+      { s with
+        requestsIn := fun id => if id = ch.localId then tail ++ [pending] else s.requestsIn id,
+        ready := s.ready ++ requestReply ch.peer oldest.wantReply false,
+        notices := s.notices ++ [.request ch.localId request] }
+
 /-- RFC 4254 sections 5-8: process only established channels. Data after EOF or CLOSE and
 overflowing WINDOW_ADJUST are peer errors. Crossed input after our CLOSE is still
 processed until the peer's CLOSE; no new request replies are sent after our close
@@ -1155,8 +1178,7 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
           if (match request with | .signal .. => !c.signalsSupported | _ => false) then s
           else applyRequest c s ch request
         else s
-      else { s with requestsIn := fun id => if id = ch.localId then
-          s.requestsIn id ++ [⟨reply, request⟩] else s.requestsIn id, notices := s.notices ++ [.request ch.localId request] }
+      else queueChannelRequest c s ch reply request
   | .channelSuccess _ => receiveRequestReply c s ch true
   | .channelFailure _ => receiveRequestReply c s ch false
   | _ => disconnect s 2
