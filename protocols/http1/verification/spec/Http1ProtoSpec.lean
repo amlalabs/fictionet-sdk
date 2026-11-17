@@ -3443,7 +3443,9 @@ example : QValue (str "0.5") 500 ∧ QValue (str "1.000") 1000 := by
   exact ⟨Or.inl ⟨str "5", Or.inr rfl, by decide, by decide, by decide⟩,
     Or.inr ⟨str "000", Or.inr rfl, by decide, by decide, rfl⟩⟩
 
-private theorem rep_oneOf_all (p : Byte → Bool) :
+/-- RFC 9110 8.6, RFC 5234 3.6: every octet of a repeated byte class is in
+that class. Shared-meaning bridges use this fact rather than copying it. -/
+theorem rep_oneOf_all (p : Byte → Bool) :
     ∀ n s, rep n (oneOf p) s → s.all p = true
   | 0, _, rfl => rfl
   | n + 1, _, ⟨_, rest, rfl, ⟨x, rfl, hx⟩, hr⟩ => by

@@ -19,3 +19,5 @@ package linkEngineSpec where
 @[default_target] lean_lib WireCapacity
 
 @[default_target] lean_lib ReceiveCapacity
+
+@[default_target] lean_lib Satisfiable
