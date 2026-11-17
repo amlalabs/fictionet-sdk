@@ -1843,34 +1843,48 @@ theorem read_frame (mo : Model) (bs : Bytes) (h : Http2.FrameHeader) (p rest : B
       magicLength mo.view + 9 + h.length) := by
   simp only [model, Model.read, hm, Bool.false_eq_true, ↓reduceIte, hs, hd]
 
-/-- A GET request for `https:///` in three indexed representations (RFC 7541
-§6.1, Appendix A entries 2, 7 and 4). -/
-def requestBlock : Bytes := [0x82, 0x87, 0x84]
+/-- A GET request for `https://example.com/`: three indexed fields and an
+authority literal with an indexed name (RFC 9113 section 8.3.1; RFC 7541
+sections 6.1 and 6.2.2, Appendix A entries 1, 2, 7 and 4). -/
+def requestBlock : Bytes := [0x82, 0x87, 0x84, 0x01, 0x0b] ++ Hpack.ascii "example.com"
 def requestFields : List Field :=
   [⟨Hpack.ascii ":method", Hpack.ascii "GET"⟩, ⟨Hpack.ascii ":scheme", Hpack.ascii "https"⟩,
-   ⟨Hpack.ascii ":path", Hpack.ascii "/"⟩]
+   ⟨Hpack.ascii ":path", Hpack.ascii "/"⟩,
+   ⟨Hpack.ascii ":authority", Hpack.ascii "example.com"⟩]
 def requestFrame : Frame := .headers 1 true true none none requestBlock
 
 theorem request_decodes :
     Hpack.Decodes limits true (Ctx.initial 4096) requestBlock
       (requestFields.map (fun f => ⟨f, false⟩)) (Ctx.initial 4096) := by
-  refine ⟨[.indexed 2, .indexed 7, .indexed 4], ?_, trivial, fun _ => ⟨[], _, rfl, by simp, ?_⟩,
-    _, rfl, rfl⟩
-  · refine ⟨[0x82], _, rfl, ?_, [0x87], _, rfl, ?_, [0x84], [], rfl, ?_, rfl⟩ <;>
+  have literal : Hpack.RepWire limits.policy
+      (.literal .withoutIndexing (.index 1) (Hpack.ascii "example.com"))
+      ([0x01, 0x0b] ++ Hpack.ascii "example.com") := by
+    refine ⟨by decide, [0x01], [0x0b] ++ Hpack.ascii "example.com", rfl, ?_, ?_⟩
+    · simp only [Hpack.IntIn, Hpack.Limits.policy, limits]
+      decide +kernel
+    · refine ⟨false, 11, [0x0b], Hpack.ascii "example.com", rfl, ?_, ?_, rfl⟩
+      · simp only [Hpack.IntIn, Hpack.Limits.policy, limits]
+        decide +kernel
+      · decide +kernel
+  refine ⟨[.indexed 2, .indexed 7, .indexed 4,
+    .literal .withoutIndexing (.index 1) (Hpack.ascii "example.com")], ?_, trivial,
+    fun _ => ⟨[], _, rfl, by simp, ?_⟩, _, rfl, rfl⟩
+  · refine ⟨[0x82], _, rfl, ?_, [0x87], _, rfl, ?_, [0x84], _, rfl, ?_,
+      [0x01, 0x0b] ++ Hpack.ascii "example.com", [], rfl, literal, rfl⟩ <;>
       (simp only [Hpack.RepWire, Hpack.IntIn, Hpack.Limits.policy, limits]; decide)
   · intro r hr
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl <;> rfl
+    rcases hr with rfl | rfl | rfl | rfl <;> rfl
 
 /-- `read` with the HPACK decoder: the server reads a HEADERS frame and decodes
 its field block to the request (RFC 9113 §4.3, §8.3.1). -/
 theorem server_reads_request :
     model.read server1 (Http2.encode requestFrame) =
-      some (.receive requestFrame (some requestFields), 12) := by
+      some (.receive requestFrame (some requestFields), 25) := by
   have hdec : server1.dec = Ctx.initial 4096 := by decide +kernel
   have hview : server1.view.engine.failure = none ∧ server1.view.engine.transportClosed = false := by
     decide +kernel
-  rw [read_frame server1 _ ⟨3, 1, 5, false, 1⟩ requestBlock [] requestFrame (by decide +kernel)
+  rw [read_frame server1 _ ⟨16, 1, 5, false, 1⟩ requestBlock [] requestFrame (by decide +kernel)
     (by decide +kernel) (by decide +kernel)]
   have hres : decodeResult limits server1.dec server1.view requestFrame =
       (some requestFields, Ctx.initial 4096) := by
