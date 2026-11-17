@@ -4255,6 +4255,18 @@ sending SETTINGS or acknowledging a section (RFC 9114 sections 6.2.1 and
 def Floor (c : Config) (capacity : Capacity) : Prop :=
   startupCharge c + 1 ≤ capacity.mandatory
 
+/-- Raise a chosen capacity to the floor of a configuration. -/
+def Capacity.withFloor (capacity : Capacity) (c : Config) : Capacity :=
+  { capacity with mandatory := max capacity.mandatory (startupCharge c + 1) }
+
+theorem Capacity.withFloor_floor (capacity : Capacity) (c : Config) :
+    Floor c (capacity.withFloor c) := Nat.le_max_right _ _
+
+theorem Capacity.withFloor_of_floor {capacity : Capacity} {c : Config} (floor : Floor c capacity) :
+    capacity.withFloor c = capacity := by
+  unfold withFloor
+  rw [Nat.max_eq_left floor]
+
 /-- The preview records queue transfers, including all closure notifications.
 It borrows input and existing state; it does not consume a provider lease or
 perform a stream operation. The lists are its mathematical span view. An
