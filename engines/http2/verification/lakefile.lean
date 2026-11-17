@@ -4,7 +4,7 @@ open Lake DSL
 require protoHttp2Spec from "../../../protocols/http2/verification/spec"
 
 package http2Spec where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http2EngineSpec
