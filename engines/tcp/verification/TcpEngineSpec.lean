@@ -16,7 +16,7 @@ The IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every creation seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over the fixed generator `TcpProtoSpec.isnGenerator` (ChaCha20), under the key `TcpProtoSpec.IsnKeyDrawn` names: the engine's `Secret.isnKey` draw from that seed, apart from every other draw (`EntropySpec.Separate`). An F() fixed in advance fails it. The secrecy itself rests on ChaCha20 being a PRF and on the world keeping the seed secret; neither is proved here |
+| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over `TcpProtoSpec.isnGenerator` (ChaCha20), keyed by `TcpProtoSpec.IsnKeyDrawn`. `IssSource.at` fixes the public timer. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -180,10 +180,12 @@ a secret keyed pseudorandom function of the socket pair (section 3.4.1).
 the engine from, the shared entropy spec's `EntropySpec.isnHash` (`prf`
 over ChaCha20 under a 32-byte key) of the socket pair, under the key
 `TcpProtoSpec.IsnKeyDrawn` names: the bytes of that seed's keystream at the
-engine's `Secret.isnKey` window, a window no other draw uses (the key
-clauses of `EntropySpec.IsnObligations`). `Conforms` and `HostConforms`
+supplied entropy model `E`'s `Secret.isnKey` window, a window no other draw
+in `E` uses (the key clauses of `EntropySpec.IsnObligations`). `Conforms` and `HostConforms`
 require it. Secrecy itself rests on ChaCha20 being a pseudorandom function
-and on the world keeping the seed secret.
+and on the world keeping the seed secret. OPEN: `E` is not bound to the
+implementation's entropy stream; separation from its actual other draws
+is not enforced by these predicates.
 
 Coverage includes connection establishment and simultaneous open, SYN data,
 ordered full-duplex text and urgent data, both directions of closing,
@@ -2275,7 +2277,8 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
 
 /-- RFC 9293 section 3.4.1: the ISS is a 32-bit clock ticking every four
     microseconds plus a keyed function of the socket pair (MUST-8, SHLD-1).
-    The key is secret and never leaves the engine. -/
+    `IssSource.Keyed` constrains F() to the supplied entropy model's key;
+    binding that model to the implementation's private stream remains open. -/
 structure IssSource where
   key : Nat
   pair : Nat
@@ -2356,17 +2359,18 @@ def SocketPair.isnInput (p : SocketPair) : EntropySpec.SocketPair :=
 
 /-- RFC 9293 section 3.4.1 (MUST-9: "F() MUST NOT be computable from the
     outside") and RFC 6528 section 3: `srcOf seed` is the ISS source of the
-    engine the world created from the secret seed `seed`, and `E` is that
-    engine's randomness as the shared entropy spec presents it. For every
+    engine the world created from the secret seed `seed`, and `E` is a
+    supplied entropy model, not bound to its implementation. For every
     seed, F() is the entropy spec's keyed PRF of the socket pair over ChaCha20
     (`EntropySpec.isnHash` over `TcpProtoSpec.isnGenerator`), under the key
-    the engine drew from that seed (`TcpProtoSpec.IsnKeyDrawn`): the seed's
-    keystream at the engine's `Secret.isnKey` window, which no other draw
-    uses. This is `EntropySpec.IsnObligations.iss_spec`, which holds for
+    `E` drew from that seed (`TcpProtoSpec.IsnKeyDrawn`): the seed's
+    keystream at `E`'s `Secret.isnKey` window, which no other draw in `E`
+    uses. This is the form of `EntropySpec.IsnObligations.iss_spec` for
     every seed. An F() fixed in advance fails it. The source may represent
     the key by its existing `key` field. That an observer cannot compute
     F() rests on ChaCha20 being a pseudorandom function and on the world
-    keeping the seed from the observer; neither is proved here. -/
+    keeping the seed from the observer; neither is proved here. OPEN:
+    separation from the implementation's actual other draws is not enforced. -/
 def IssSource.Keyed (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource) : Prop :=
   ∀ seed, ∃ key : EntropySpec.Seed, TcpProtoSpec.IsnKeyDrawn E seed key ∧ ∀ pair : SocketPair,
     (srcOf seed).keyed (srcOf seed).key pair.key =
@@ -2566,7 +2570,8 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     environment assumptions needed for wall-clock progress. The run is of
     the engine created from `seed`, so its ISS source is `srcOf seed`; for
     every seed that source is the keyed pseudorandom function under the key
-    the engine `E` draws from it (MUST-9, `IssSource.Keyed`). -/
+    the supplied entropy model `E` draws from it (MUST-9, `IssSource.Keyed`).
+    This does not connect `E` to the implementation's entropy stream. -/
 def Conforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
     (seed : EntropySpec.Seed) (r : Run (srcOf seed)) : Prop :=
   IssSource.Keyed E srcOf ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
@@ -2898,8 +2903,9 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
 /-- RFC 9293 sections 3.9 and 3.10: every named record meets its service
     duties. The host was created from `seed`, so its ISS source is
     `srcOf seed`; for every seed that source is the keyed pseudorandom
-    function under the key the engine `E` draws from it (MUST-9,
-    `IssSource.Keyed`). -/
+    function under the key the supplied entropy model `E` draws from it
+    (MUST-9, `IssSource.Keyed`). This does not connect `E` to the
+    implementation's entropy stream. -/
 def HostConforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
     (seed : EntropySpec.Seed) (r : HostRun (srcOf seed)) : Prop :=
   IssSource.Keyed E srcOf ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
