@@ -9,6 +9,7 @@ public import FictionetProtoHttp1.Groups.http1_Error
 public import FictionetProtoHttp1.Groups.http1_Matches
 public import FictionetProtoHttp1.Groups.http1_Authority_end
 public import FictionetProtoHttp1.Groups.http1_Matches_new
+public import FictionetProtoHttp1.Groups.http1_Target_finish_byte
 public import FictionetProtoHttp1.Groups.http1_Target_advance_byte_closure_1
 public import FictionetProtoHttp1.Groups.http1_Target_advance_byte_closure
 public import FictionetProtoHttp1.Groups.http1_Address_plain_digit
@@ -128,13 +129,7 @@ def http1.Target.advance_byte
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
         match cf with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          let o ← lift (Usize.checked_add self.count 1#usize)
-          match o with
-          | none =>
-            ok (core.result.Result.Err http1.Error.StartLine,
-              { self with authority := a })
-          | some count =>
-            ok (core.result.Result.Ok (), { self with count, authority := a })
+          http1.Target.finish_byte { self with authority := a }
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r1 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -150,14 +145,7 @@ def http1.Target.advance_byte
             | _ => ok 3#u8
           else ok self.state
         match i with
-        | 1#uscalar =>
-          let o ← lift (Usize.checked_add self.count 1#usize)
-          match o with
-          | none =>
-            ok (core.result.Result.Err http1.Error.StartLine,
-              { self with state := i })
-          | some count =>
-            ok (core.result.Result.Ok (), { self with state := i, count })
+        | 1#uscalar => http1.Target.finish_byte { self with state := i }
         | 2#uscalar =>
           if self.options
           then
@@ -165,14 +153,7 @@ def http1.Target.advance_byte
             then
               ok (core.result.Result.Err http1.Error.StartLine,
                 { self with state := i })
-            else
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.StartLine,
-                  { self with state := i })
-              | some count =>
-                ok (core.result.Result.Ok (), { self with state := i, count })
+            else http1.Target.finish_byte { self with state := i }
           else
             ok (core.result.Result.Err http1.Error.StartLine,
               { self with state := i })
@@ -184,15 +165,7 @@ def http1.Target.advance_byte
                 (Array.make 4#usize [ 104#u8, 116#u8, 116#u8, 112#u8 ]))
             let b1 ← http1.Matches.is self.scheme 0#u32 s
             if b1
-            then
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.StartLine,
-                  { self with state := 4#u8 })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with state := 4#u8, count })
+            then http1.Target.finish_byte { self with state := 4#u8 }
             else
               let s1 ←
                 lift (Array.to_slice
@@ -201,15 +174,7 @@ def http1.Target.advance_byte
                     ]))
               let b2 ← http1.Matches.is self.scheme 1#u32 s1
               if b2
-              then
-                let o ← lift (Usize.checked_add self.count 1#usize)
-                match o with
-                | none =>
-                  ok (core.result.Result.Err http1.Error.StartLine,
-                    { self with state := 4#u8 })
-                | some count =>
-                  ok (core.result.Result.Ok (),
-                    { self with state := 4#u8, count })
+              then http1.Target.finish_byte { self with state := 4#u8 }
               else
                 ok (core.result.Result.Err http1.Error.StartLine,
                   { self with state := i })
@@ -225,25 +190,12 @@ def http1.Target.advance_byte
             let s3 ← lift (Array.to_slice (Array.make 1#usize [ byte ]))
             let m1 ← http1.Matches.word m 1#u32 s2 s3 true
             let m2 ← http1.Matches.took m1 1#usize
-            let o ← lift (Usize.checked_add self.count 1#usize)
-            match o with
-            | none =>
-              ok (core.result.Result.Err http1.Error.StartLine,
-                { self with state := i, scheme := m2 })
-            | some count =>
-              ok (core.result.Result.Ok (),
-                { self with state := i, count, scheme := m2 })
+            http1.Target.finish_byte { self with state := i, scheme := m2 }
         | 4#uscalar =>
           if byte = 47#u8
           then
             let i1 ← lift (core.num.U8.saturating_add i 1#u8)
-            let o ← lift (Usize.checked_add self.count 1#usize)
-            match o with
-            | none =>
-              ok (core.result.Result.Err http1.Error.StartLine,
-                { self with state := i1 })
-            | some count =>
-              ok (core.result.Result.Ok (), { self with state := i1, count })
+            http1.Target.finish_byte { self with state := i1 }
           else
             ok (core.result.Result.Err http1.Error.StartLine,
               { self with state := i })
@@ -251,13 +203,7 @@ def http1.Target.advance_byte
           if byte = 47#u8
           then
             let i1 ← lift (core.num.U8.saturating_add i 1#u8)
-            let o ← lift (Usize.checked_add self.count 1#usize)
-            match o with
-            | none =>
-              ok (core.result.Result.Err http1.Error.StartLine,
-                { self with state := i1 })
-            | some count =>
-              ok (core.result.Result.Ok (), { self with state := i1, count })
+            http1.Target.finish_byte { self with state := i1 }
           else
             ok (core.result.Result.Err http1.Error.StartLine,
               { self with state := i })
@@ -271,15 +217,7 @@ def http1.Target.advance_byte
           then
             let b2 ← http1.Authority.end self.authority false
             if b2
-            then
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.StartLine,
-                  { self with state := 1#u8 })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with state := 1#u8, count })
+            then http1.Target.finish_byte { self with state := 1#u8 }
             else
               ok (core.result.Result.Err http1.Error.StartLine,
                 { self with state := i })
@@ -292,14 +230,7 @@ def http1.Target.advance_byte
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r
             match cf with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.StartLine,
-                  { self with state := i, authority := a })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with state := i, count, authority := a })
+              http1.Target.finish_byte { self with state := i, authority := a }
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r1 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
