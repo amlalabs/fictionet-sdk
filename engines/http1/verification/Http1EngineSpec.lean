@@ -2114,12 +2114,22 @@ caller. Local application pressure is `busy`; a lower or internal port is
 RFC 9112 9.5; invalid local messages have no wire effect (RFC 9112 2-7). -/
 inductive Submission (σ : Type) where
   | accepted (state : σ) (observation : Observation)
-  | busy | blocked | invalid | closed
+  | busy (returned : Input)
+  | blocked (returned : Input)
+  | invalid (returned : Input)
+  | closed (returned : Input)
 
 /-- RFC 9112 9.5: only an accepted call transfers its input. -/
 def Submission.isAccepted {σ : Type} : Submission σ → Bool
   | .accepted _ _ => true
   | _ => false
+
+/-- RFC 9112 9.5: a refused call returns the exact offered value. Merely
+tagging a call busy did not specify what happened to its owned input.
+For a Source port this is the item left below; a value API returns it. -/
+def Submission.returned {σ : Type} : Submission σ → Option Input
+  | .accepted _ _ => none
+  | .busy input | .blocked input | .invalid input | .closed input => some input
 
 /-- RFC 9112 2-7: the existing sender requirement, before resource admission.
 It remains tied to every newly queued write and its actual encoder state. -/
@@ -2161,16 +2171,16 @@ def RefusalOk {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : Sen
     (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) (s : State) (i : Input) :
     Submission σ → Prop
   | .accepted _ _ => True
-  | .busy => applicationInput i = true ∧ (∃ o t, Transition cfg facts s i o t) ∧
+  | .busy returned => returned = i ∧ applicationInput i = true ∧ (∃ o t, Transition cfg facts s i o t) ∧
       (¬ Admissible cfg facts s i ∨
         (Viable cfg facts sf enc writing s i ∧
           ¬ WritableAdmission cfg facts sf enc writing s i))
-  | .blocked => applicationInput i = false ∧ (∃ o t, Transition cfg facts s i o t) ∧
+  | .blocked returned => returned = i ∧ applicationInput i = false ∧ (∃ o t, Transition cfg facts s i o t) ∧
       (¬ Admissible cfg facts s i ∨
         (Viable cfg facts sf enc writing s i ∧
           ¬ WritableAdmission cfg facts sf enc writing s i))
-  | .invalid => ¬ Viable cfg facts sf enc writing s i
-  | .closed => s.live = false ∧ i ≠ .drainUser ∧ i ≠ .drainTransport
+  | .invalid returned => returned = i ∧ ¬ Viable cfg facts sf enc writing s i
+  | .closed returned => returned = i ∧ s.live = false ∧ i ≠ .drainUser ∧ i ≠ .drainTransport
 
 /-- An engine implementation over its own state `σ`, writing through an encoder
 with state `ε`: construction on an established connection (RFC 9112 9.1), one
