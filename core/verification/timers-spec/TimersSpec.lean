@@ -60,7 +60,7 @@ the definition takes it as a parameter. The timer table's names are in
 | RFC 4861 6.3.7 | Random delay of 0 to MAX_RTR_SOLICITATION_DELAY before the first RS | SHOULD | `Nd.FirstSolicitDelayOk` |
 | RFC 4862 5.4.2 | Delay solicited-node multicast join/MLD report before the first interface message or for an address configured by multicast RA | SHOULD | `Nd.DadJoinDelayOk` |
 | RFC 4861 6.2.6 | Random RA response delay up to MAX_RA_DELAY_TIME; all multicast RAs at least MIN_DELAY_BETWEEN_RAS apart; unsolicited sends respect MinRtrAdvInterval | MUST | `Nd.RaResponseDelayOk`, `Nd.RaMulticastScheduleOk`, `Nd.raResponseAt` |
-| RFC 4861 7.2.6 | At most MAX_NEIGHBOR_ADVERTISEMENT unsolicited NAs per address, spaced by the numeric RetransTimer in seconds (the section's literal units) | MAY, MUST spacing | `Nd.UnsolicitedNaScheduleOk`, `Nd.maxNeighborAdvertisement` |
+| RFC 4861 7.2.6 | At most MAX_NEIGHBOR_ADVERTISEMENT unsolicited NAs per address, spaced by at least the RetransTimer duration | MAY, MUST spacing | `Nd.UnsolicitedNaScheduleOk`, `Nd.maxNeighborAdvertisement` |
 | RFC 4861 7.2.2, 7.3.3 | Neighbor Solicitations at most one per neighbor per RetransTimer | MUST | `Nd.NsRateLimited`, `Nd.Spaced` |
 | RFC 4861 7.2.2 | While awaiting a response, retransmit Neighbor Solicitations approximately every RetransTimer | SHOULD (choice of slack) | `Nd.NsRetransmitOk`, `Nd.SpacedWithin` |
 | RFC 4861 7.3.3 | On the first packet to a STALE entry, enter DELAY with a timer of DELAY_FIRST_PROBE_TIME | rule | `Nd.delayExpiresAt`, `Nd.delayFirstProbeTime` |
