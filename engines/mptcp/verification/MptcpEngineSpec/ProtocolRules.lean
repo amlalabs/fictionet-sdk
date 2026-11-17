@@ -78,7 +78,7 @@ The host completes v1 negotiation; v0 wire forms remain decodable.
 | 8684 3.7 | After infinite mapping use only subflow ACKs | `MayFree`, `InfiniteFallbackOk` |
 | 8684 3.7 | Never return to MPTCP after fallback | `NoOptionsAfterFallback`, `InfiniteFallbackOk` |
 | 8684 3.8, 3.9.3 | Reset JOIN for an unknown token, failed HMAC authentication, or missing MP_JOIN in SYN/ACK | `requiredReaction`, `InitiatorJoinAck`, `ResponderJoinFinal` |
-| 6824 3.1 | Send B as zero; ignore a SYN with unknown B; specify a crypto algorithm | `decodeCapable`, `capableSenderOk`, `CapableErrorReaction`, `Interface.SegmentIgnored` and `Interface.Obligations.tcp` (the whole SYN, before TCP) |
+| 6824 3.1 | Send B as zero; ignore a SYN with unknown B; specify a crypto algorithm | `decodeCapable`, `capableSenderOk`, `CapableErrorReaction`, `MptcpEngine.Interface.SegmentIgnored` and `MptcpEngine.Interface.Obligations.tcp` (the whole SYN, before TCP) |
 -/
 
 namespace MptcpSpec
