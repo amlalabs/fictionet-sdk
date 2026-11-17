@@ -11,6 +11,7 @@ mod heap;
 pub mod net;
 mod piece;
 mod queue;
+pub mod routes;
 pub mod rtt;
 pub mod serial;
 mod sorted;
