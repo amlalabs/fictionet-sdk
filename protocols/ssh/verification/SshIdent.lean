@@ -281,6 +281,58 @@ theorem run_sep {C : Type} (CI : fictionet_codec.ascii.Class C) (sep : U8)
   rw [hn, runBefore_octs]
   rfl
 
+/-- The run before LF in `bytes[f..e]`, counted from `f`: the count of
+`run` over that slice, as `find_lf` gives it. -/
+theorem lf_run_spec (bytes : Slice U8) (f e : Usize) (hf : f.val ≤ e.val)
+    (he : e.val ≤ bytes.length) :
+    (do
+      let s ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
+        bytes { start := f, «end» := e }
+      let i ← ident.run ident.NotLf.Insts.Fictionet_codecAsciiClass s
+      f + i) ⦃ lf => lf.val = f.val + runBefore 10 (octs (bytes.val.slice f.val e.val)) ⦄ := by
+  step as ⟨s, hs, hsl⟩
+  step with run_sep ident.NotLf.Insts.Fictionet_codecAsciiClass 10#u8 notlf_has as ⟨i, hi⟩
+  have h10 : oct 10#u8 = 10 := rfl
+  rw [h10] at hi
+  have hle := runBefore_le 10 (octs s.val)
+  have hsv : s.val.length = s.length := rfl
+  rw [octs_length, hsv, hsl, ← hi] at hle
+  rw [hs] at hi
+  step as ⟨lf, hlf⟩
+  rw [hlf, hi]
+
+/-- `find_lf`: where the first LF from `f` is, or `e` when there is none
+before `e`. -/
+theorem find_lf_spec (bytes : Slice U8) (f e : Usize) (hf : f.val ≤ e.val)
+    (he : e.val ≤ bytes.length) :
+    ident.find_lf bytes f e ⦃ lf => lf.val = f.val + runBefore 10 (octs (bytes.val.slice f.val e.val)) ⦄ := by
+  unfold ident.find_lf
+  step as ⟨d, hd⟩
+  split
+  · rename_i h1
+    have hd1 : e.val = f.val + 1 := by
+      have : d.val = 1 := by rw [h1]; rfl
+      omega
+    step as ⟨b, hb⟩
+    split
+    · rename_i hne
+      simp only [WP.spec_ok]
+      have hfl : f.val < bytes.val.length := by
+        have : bytes.val.length = bytes.length := rfl
+        omega
+      have hsl : bytes.val.slice f.val e.val = [b] := by
+        rw [hd1, hb]
+        simp only [List.slice, Nat.add_sub_cancel_left]
+        rw [List.drop_eq_getElem_cons hfl, List.take_succ_cons, List.take_zero]
+      rw [hsl, hd1]
+      have hb10 : (oct b != (10 : UInt8)) = true := by
+        rw [show (10 : UInt8) = oct 10#u8 from rfl, oct_ne]; simpa using hne
+      simp only [octs, List.map_cons, List.map_nil, runBefore_cons]
+      have : ¬ oct b = 10 := by simpa using hb10
+      simp [this]
+    · exact lf_run_spec bytes f e hf he
+  · exact lf_run_spec bytes f e hf he
+
 /-- The run that passes a test passes it. -/
 theorem takeWhile_all_self (p : U8 → Bool) (l : List U8) : ((l.takeWhile p).all p) = true := by
   induction l with
@@ -845,18 +897,16 @@ theorem recv_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scanned : Us
   generalize hfd : (if scanned < w then scanned else w) = f at hf
   have hwl : w.val ≤ bytes.length := by omega
   have hfw : f.val ≤ w.val := by omega
-  step
-  step with run_sep ident.NotLf.Insts.Fictionet_codecAsciiClass 10#u8 notlf_has
+  step with find_lf_spec bytes f w hfw hwl as ⟨lf, lf_post⟩
   have h10 : oct 10#u8 = 10 := rfl
-  rw [s_post, h10] at i1_post
   have htw : (octs bytes.val).take 255 = (octs bytes.val).take w.val := by
     rw [List.take_eq_take_iff]; simp only [octs_length]; omega
   have hsl : octs (bytes.val.slice f.val w.val) = ((octs bytes.val).take w.val).drop f.val := by
     simp only [List.slice, ← octs_take, ← octs_drop, List.drop_take]
   have htl : ((octs bytes.val).take 255).length = w.val := by
     simp only [List.length_take, octs_length]; omega
-  have hK : runBefore 10 ((octs bytes.val).take 255) = f.val + i1.val := by
-    rw [htw, i1_post, hsl]
+  have hK : runBefore 10 ((octs bytes.val).take 255) = lf.val := by
+    rw [htw, lf_post, hsl]
     apply runBefore_split
     · simp only [List.length_take, octs_length]; omega
     · intro j hj
@@ -869,8 +919,7 @@ theorem recv_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scanned : Us
         simpa [h10] using hc
       exact (octs_getElem? _ _ _).mp this
   have hKle := runBefore_le 10 ((octs bytes.val).take 255)
-  step
-  rw [hK, ← lf_post]
+  rw [hK]
   split
   · rename_i hlw
     have hlv : lf.val = min bytes.length 255 := by rw [hlw]; exact hw
@@ -888,7 +937,7 @@ theorem recv_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scanned : Us
       intro h; apply hlw; apply UScalar.eq_of_val_eq; omega
     simp only [hlv, ↓reduceIte]
     have hlt : lf.val < bytes.length := by
-      have h1 : lf.val ≤ w.val := by rw [lf_post, ← hK, ← htl]; exact hKle
+      have h1 : lf.val ≤ w.val := by rw [← hK, ← htl]; exact hKle
       have h2 : lf.val ≠ w.val := fun h => hlw (UScalar.eq_of_val_eq h)
       omega
     apply WP.spec_mono (read_line_spec mode bytes lf client hlt)
@@ -940,9 +989,10 @@ theorem recv_server_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scann
   have htake : (octs bytes.val).take (Slice.len bytes).val = octs bytes.val := by
     rw [Slice.len_val, List.take_of_length_le (by rw [hlen])]
   unfold ident.recv_server_line
+  obtain ⟨b, hb0, b_post⟩ := Library.ok_of_spec
+    (starts_ssh_spec bytes (Slice.len bytes) (by simp))
   dsimp only
-  apply WP.spec_bind (starts_ssh_spec bytes (Slice.len bytes) (by simp))
-  intro b b_post
+  rw [hb0, bind_ok]
   rw [htake] at b_post
   split
   · rename_i hb
@@ -950,8 +1000,10 @@ theorem recv_server_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scann
     rw [recvServerIdent_ssh _ _ b_post.symm]
     step with recv_line_spec mode bytes scanned true hscan
     split
-    · rename_i i n _
+    · rename_i _ p
+      obtain ⟨i, n⟩ := p
       obtain ⟨hp, hn, hin⟩ := r_post
+      show (ok (core.result.Result.Ok (ident.ServerLine.Ident i n)) : Result _) ⦃ _ ⦄
       simp only [WP.spec_ok]
       rw [show acceptsOf true = clientAccepts from rfl] at hp
       rw [hp]
@@ -974,12 +1026,14 @@ theorem recv_server_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scann
         min scanned.val bytes.length := by
       split <;> scalar_tac
     generalize hfd : (if scanned < Slice.len bytes then scanned else Slice.len bytes) = f at hf
-    step
-    step with run_sep ident.NotLf.Insts.Fictionet_codecAsciiClass 10#u8 notlf_has
+    have hfl : f.val ≤ (Slice.len bytes).val := by rw [Slice.len_val]; omega
+    step with find_lf_spec bytes f (Slice.len bytes) hfl (by rw [Slice.len_val]) as ⟨lf, lf_post⟩
     have h10 : oct 10#u8 = 10 := rfl
-    rw [s_post, h10, octs_drop] at i_post
-    have hK : runBefore 10 (octs bytes.val) = f.val + i.val := by
-      rw [i_post]
+    have hsl : octs (bytes.val.slice f.val (Slice.len bytes).val) = (octs bytes.val).drop f.val := by
+      rw [Slice.len_val, List.slice, List.take_of_length_le, octs_drop]
+      simp only [List.length_drop]; omega
+    have hK : runBefore 10 (octs bytes.val) = lf.val := by
+      rw [lf_post, hsl]
       apply runBefore_split
       · simp only [octs_length]; omega
       · intro j hj hc
@@ -987,7 +1041,6 @@ theorem recv_server_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (scann
         have : (octs bytes.val)[j]? = some (oct 10#u8) := by simpa [h10] using hc
         exact (octs_getElem? _ _ _).mp this
     have hKle := runBefore_le 10 (octs bytes.val)
-    step
     split
     · rename_i hlw
       have hlv : lf.val = bytes.length := by rw [hlw]; simp
@@ -1025,6 +1078,7 @@ theorem take_cut (T R : Bytes) (x : UInt8) (m : Nat) (h : T.length < m) :
       simp only [List.length_cons] at h
       have e : m + 1 - (T.length + 1) - 1 = m - T.length - 1 := by omega
       rw [List.cons_append, List.take_succ_cons, ih m (by omega), List.length_cons, e]
+      rfl
 
 theorem shift_spec (sp : fictionet_codec.parse.Span) (a : Usize)
     (h : sp.start.val ≤ sp.end.val) (hm : sp.end.val + a.val ≤ Usize.max) :
@@ -1129,30 +1183,29 @@ theorem recv_server_ident_loop_spec (mode : ident.IdentMode) (bytes : Slice U8) 
         simp only
         split
         · rename_i hci
-          step with shift_spec i.proto a hp1 (by omega)
-          step with shift_spec i.software a hs1 (by omega)
+          step with shift_spec i.proto a hp1 (by omega) as ⟨q1, hq1, hq1'⟩
+          step with shift_spec i.software a hs1 (by omega) as ⟨q2, hq2, hq2'⟩
           step as ⟨n1, hn1⟩
-          exact hfin s1 s2 none n1 s1_post.1 s1_post.2 s2_post.1 s2_post.2 (by rw [hci]; rfl)
+          exact hfin q1 q2 none n1 hq1 hq1' hq2 hq2' (by rw [hci]; rfl)
             hn1
         · rename_i sp hci
           obtain ⟨hc1, hc2⟩ := hcomm sp hci
-          step with shift_spec sp a hc1 (by omega)
-          step with shift_spec i.proto a hp1 (by omega)
-          step with shift_spec i.software a hs1 (by omega)
+          step with shift_spec sp a hc1 (by omega) as ⟨q3, hq3, hq3'⟩
+          step with shift_spec i.proto a hp1 (by omega) as ⟨q1, hq1, hq1'⟩
+          step with shift_spec i.software a hs1 (by omega) as ⟨q2, hq2, hq2'⟩
           step as ⟨n1, hn1⟩
-          exact hfin s2 s3 (some s1) n1 s2_post.1 s2_post.2 s3_post.1 s3_post.2
-            (by rw [hci]; simp only [Option.map_some, spanOf_drop bytes.val sp a.val s1 s1_post.1
-              s1_post.2])
+          exact hfin q1 q2 (some q3) n1 hq1 hq1' hq2 hq2'
+            (by rw [hci]; simp only [Option.map_some, spanOf_drop bytes.val sp a.val q3 hq3 hq3'])
             hn1
     · obtain ⟨hrec, hin⟩ := r_post
       have hsv : s.val = bytes.val.drop a.val := s_post
       cases er
       case VersionNotSupported sp =>
         simp only [ErrIn, SpanIn] at hin
-        step with shift_spec sp a hin.1 (by omega)
+        step with shift_spec sp a hin.1 (by omega) as ⟨q, hq, hq'⟩
         rw [hrec]
         simp only [errOf, hsv]
-        rw [spanOf_drop bytes.val sp a.val s1 s1_post.1 s1_post.2]
+        rw [spanOf_drop bytes.val sp a.val q hq hq']
       all_goals
         simp only [WP.spec_ok]
         rw [hrec]
@@ -1164,5 +1217,27 @@ theorem recv_server_ident_loop_spec (mode : ident.IdentMode) (bytes : Slice U8) 
     simp only [WP.spec_ok, errOf]
     rw [hav, ← hbl, ← octs_length, List.drop_length]
     exact recvServerIdent_nil _
+
+/-- The client reader returns the server's preamble, identification and
+unconsumed suffix, or the specified error. Preamble bytes are represented
+by a span of the caller's input. -/
+theorem recv_server_ident_spec (mode : ident.IdentMode) (bytes : Slice U8) :
+    ident.recv_server_ident mode bytes ⦃ r => match r with
+      | .Ok (p, i, n) => p.val ≤ bytes.length ∧
+          recvServerIdent (modeOf mode) (octs bytes.val) =
+            .ok (preambleLines (octs (bytes.val.take p.val)), identOf bytes.val i,
+              (octs bytes.val).drop n.val)
+      | .Err er => recvServerIdent (modeOf mode) (octs bytes.val) =
+          .error (errOf bytes.val er) ⦄ := by
+  unfold ident.recv_server_ident
+  apply WP.spec_mono (recv_server_ident_loop_spec mode bytes 0#usize (by scalar_tac))
+  rintro (⟨p, i, n⟩ | er) h
+  · simpa [List.slice] using h.2
+  · simpa using h
+
+#print axioms recv_client_ident_spec
+#print axioms recv_server_line_spec
+#print axioms recv_server_ident_loop_spec
+#print axioms recv_server_ident_spec
 
 end SshIdent

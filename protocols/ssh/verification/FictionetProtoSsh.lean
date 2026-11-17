@@ -37,6 +37,7 @@ public import FictionetProtoSsh.Groups.ident_is_one_99
 public import FictionetProtoSsh.Groups.ident_strip_cr
 public import FictionetProtoSsh.Groups.ident_parse_body
 public import FictionetProtoSsh.Groups.ident_quick_body
+public import FictionetProtoSsh.Groups.ident_find_lf
 public import FictionetProtoSsh.Groups.ident_ServerLine
 public import FictionetProtoSsh.Groups.ident_shift
 public import FictionetProtoSsh.Groups.ident_comments_len

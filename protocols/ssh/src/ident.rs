@@ -277,11 +277,23 @@ fn read_line(
     }
 }
 
+/// Where the first LF in `bytes[from..end]` is, or `end` when there is none.
+/// One new byte that is not LF, as when bytes arrive one at a time, needs no
+/// scan.
+#[inline(always)]
+fn find_lf(bytes: &[u8], from: usize, end: usize) -> usize {
+    if end - from == 1 && bytes[from] != b'\n' {
+        end
+    } else {
+        from + run::<NotLf>(&bytes[from..end])
+    }
+}
+
 /// An identification line from the front of `bytes`: the identification
 /// and where the bytes after its LF start. Only the first 255 bytes are
 /// looked at, and of those only the ones from `scanned` on, which the
 /// caller knows hold no LF.
-#[inline]
+#[inline(always)]
 fn recv_line(
     mode: IdentMode,
     bytes: &[u8],
@@ -294,7 +306,7 @@ fn recv_line(
         MAX_LINE
     };
     let from = if scanned < window { scanned } else { window };
-    let lf = from + run::<NotLf>(&bytes[from..window]);
+    let lf = find_lf(bytes, from, window);
     if lf == window {
         if window == MAX_LINE {
             return Err(IdentError::TooLong);
@@ -309,7 +321,7 @@ fn recv_line(
 /// start. Only the first 255 bytes are looked at, and of those only the
 /// ones from `scanned` on: a caller that got `Incomplete` passes the length
 /// it had then, since those bytes hold no LF.
-#[inline]
+#[inline(always)]
 pub fn recv_client_ident(
     mode: IdentMode,
     bytes: &[u8],
@@ -348,7 +360,7 @@ pub fn recv_server_line(
         };
     }
     let from = if scanned < len { scanned } else { len };
-    let lf = from + run::<NotLf>(&bytes[from..]);
+    let lf = find_lf(bytes, from, len);
     if lf == len {
         return Err(IdentError::Incomplete);
     }
