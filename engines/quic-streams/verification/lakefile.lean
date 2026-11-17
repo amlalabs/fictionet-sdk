@@ -10,3 +10,4 @@ package quicStreamProofs where
 
 @[default_target] lean_lib QuicStreamsEngineSpec
 @[default_target] lean_lib QuicStreamsMemory
+@[default_target] lean_lib QuicStreamsProgress
