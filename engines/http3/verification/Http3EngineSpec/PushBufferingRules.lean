@@ -1,4 +1,5 @@
 import Http3EngineSpec.ProtocolState
+import Http3EngineSpec.QpackState
 
 namespace Http3Spec
 
@@ -26,3 +27,17 @@ def BufferPushHeaders (connection : ConnState) (push : Nat) (raw : RawFrame)
 #print axioms BufferPushHeaders
 
 end Http3Spec
+
+namespace Qpack
+
+/-- RFC 9204 section 2.1.2 requires a connection decompression error
+whenever the decoder encounters more actually blocked streams than its
+advertised limit. This counts distinct stream IDs with a future RIC;
+HTTP's independent wait for a PUSH_PROMISE does not count as QPACK blocking. -/
+def BlockedLimitError (state : DecoderState) (error : QpackError) : Prop :=
+  state.blockedStreams < (blockedStreamIds state.blocked state.table.insertCount).length ∧
+    error = dfConnection
+
+#print axioms BlockedLimitError
+
+end Qpack

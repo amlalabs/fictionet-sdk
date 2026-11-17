@@ -80,7 +80,7 @@ theorem PushDeclarations.promiseFields {c : Config} {state : Connection}
         · exact valid.cancelStream parent .message
         · rename_i grammar
           have grammar : ReceivingRequestFields fields c.http.mandatoryAuthority := by tauto
-          generalize decide (PushRequest c fields ∧
+          generalize usableEq : decide (PushRequest c fields ∧
             (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
             ∀ bound, state.sentGoaway = some bound → push < bound) = usable
           let promise : Push := { previous with
@@ -93,11 +93,17 @@ theorem PushDeclarations.promiseFields {c : Config} {state : Connection}
           have declared : PushDeclarations c counted := by
             apply valid.putPush push promise
             intro _ _
-            constructor
+            refine ⟨?_, ?_, ?_⟩
             · simpa only [promise, preparedPromise, Option.getD_some, preparedEq] using grammar
             · intro unusable
               simp only [promise] at unusable ⊢
               simp [unusable]
+            · intro enabled
+              have admitted : PushRequest c fields ∧
+                  (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
+                  ∀ bound, state.sentGoaway = some bound → push < bound :=
+                of_decide_eq_true (usableEq.trans enabled)
+              simpa only [promise, preparedPromise, Option.getD_some, preparedEq] using admitted.1
           have attached := declared.attachFields promise fields
           split
           · exact attached

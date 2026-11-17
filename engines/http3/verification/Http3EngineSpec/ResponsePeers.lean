@@ -37,25 +37,31 @@ theorem ResponseState.peerPrefix {state : Connection} (valid : ResponseState sta
         have message := declaration.message known
         have kind : row.kind = .prefix := Classical.not_not.mp prefixKind
         rcases message with request | ⟨push, pushed⟩ <;> simp_all
+      have noTunnel : row.tunnel = false := by
+        apply Bool.eq_false_iff.mpr
+        intro tunneled
+        have request := declaration.tunnelKind tunneled
+        have prefixKind : row.kind = .prefix := Classical.not_not.mp prefixKind
+        simp_all
       split
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
       · apply valid.putStream
-        exact CheckedReceiving.no_response _ absent
+        exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
 
 theorem ResponseState.peerPushId {state : Connection} (valid : ResponseState state)
     (c : Config) (id push : Nat) : ResponseState (Http3Engine.peerPushId c state id push) := by
@@ -73,6 +79,12 @@ theorem ResponseState.peerPushId {state : Connection} (valid : ResponseState sta
         have message := declaration.message known
         have kind : row.kind = .pushPrefix := by tauto
         rcases message with request | ⟨push, pushed⟩ <;> simp_all
+      have noTunnel : row.tunnel = false := by
+        apply Bool.eq_false_iff.mpr
+        intro tunneled
+        have request := declaration.tunnelKind tunneled
+        have prefixKind : row.kind = .pushPrefix := by tauto
+        simp_all
       split
       · exact valid
       · dsimp only
@@ -84,7 +96,7 @@ theorem ResponseState.peerPushId {state : Connection} (valid : ResponseState sta
                 { row with kind := .push push, requestFields := if previous.repaired then repairFields (normalize ((previous.fields.getD []).map fun f => f)) else normalize ((previous.fields.getD []).map fun f => f) }
                 with pushCount := state.pushCount + if previous.fields = none then 1 else 0 } := by
             apply valid.putStream
-            exact CheckedReceiving.no_response _ absent
+            exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
           split
           · exact counted.cancelStream c id .requestCancelled
           · exact counted

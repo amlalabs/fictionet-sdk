@@ -19,23 +19,29 @@ structure ReceivingCertificate (kind : Kind) (receiving : Message) (method : Opt
     (tunnel = false ∧ Http3Spec.definedWithContent
       (if receiving.status = none then .request else .response) method receiving.status ≠ some false) →
     receiving.length = none ∨ receiving.length = some receiving.content
+  tunnelKind : tunnel = true → kind = .request
+  active : receivingOpen = true → receiving.status ≠ none →
+    receiving.phase = .body ∨ receiving.phase = .trailers
 
 abbrev CheckedReceiving (row : Stream) : Prop :=
   ReceivingCertificate row.kind row.receiving (values row.requestFields ":method").head?
     row.receivingOpen row.tunnel
 
-theorem empty_checked_receiving (row : Stream) (empty : row.receiving = {}) : CheckedReceiving row := by
-  constructor <;> simp [empty]
+theorem empty_checked_receiving (row : Stream) (empty : row.receiving = {})
+    (tunnelKind : row.tunnel = true → row.kind = .request := by simp) : CheckedReceiving row := by
+  constructor <;> first | exact tunnelKind | simp [empty]
 
-theorem CheckedReceiving.no_response (row : Stream) (absent : row.receiving.status = none) :
+theorem CheckedReceiving.no_response (row : Stream) (absent : row.receiving.status = none)
+    (tunnelKind : row.tunnel = true → row.kind = .request := by simp) :
     CheckedReceiving row := by
-  constructor <;> simp [absent]
+  constructor <;> first | exact tunnelKind | simp [absent]
 
 theorem CheckedReceiving.keep {old : Stream} (valid : CheckedReceiving old) (next : Stream)
     (received : next.receiving = old.receiving) (kind : next.kind = old.kind)
     (method : (values next.requestFields ":method").head? = (values old.requestFields ":method").head?)
     (openHalf : next.receivingOpen = true → old.receivingOpen = true)
-    (tunnel : next.tunnel = false → old.tunnel = false) : CheckedReceiving next := by
+    (tunnel : next.tunnel = false → old.tunnel = false)
+    (tunnelKind : next.tunnel = true → next.kind = .request) : CheckedReceiving next := by
   constructor
   · simpa only [received, method] using valid.response
   · simpa only [received, kind] using valid.message
@@ -47,17 +53,22 @@ theorem CheckedReceiving.keep {old : Stream} (valid : CheckedReceiving old) (nex
       refine ⟨tunnel applies.1, ?_⟩
       simpa only [received, method] using applies.2
     simpa only [received] using checked previous
+  · exact tunnelKind
+  · simpa only [received] using fun live known => valid.active (openHalf live) known
 
 theorem CheckedReceiving.closed {old : Stream} (valid : CheckedReceiving old) (next : Stream)
     (fields : next.receiving.fields = old.receiving.fields)
     (status : next.receiving.status = old.receiving.status) (kind : next.kind = old.kind)
     (method : (values next.requestFields ":method").head? = (values old.requestFields ":method").head?)
     (started : next.receiving.status ≠ none → next.receiving.phase ≠ .initial)
-    (closed : next.receivingOpen = false) : CheckedReceiving next := by
+    (closed : next.receivingOpen = false)
+    (tunnelKind : next.tunnel = true → next.kind = .request) : CheckedReceiving next := by
   constructor
   · simpa only [fields, status, method] using valid.response
   · simpa only [status, kind] using valid.message
   · exact started
+  · simp [closed]
+  · exact tunnelKind
   · simp [closed]
 
 /-- Learning an unknown request method cannot make a previously accepted
@@ -118,10 +129,13 @@ theorem CheckedReceiving.reveal {old : Stream} (valid : CheckedReceiving old) (n
     have prior := valid.ended (opened ▸ live) (received ▸ ended) (received ▸ known)
       (length_applies_reveal old next received tunnel method applies)
     simpa only [received] using prior
+  · simpa only [tunnel, kind] using valid.tunnelKind
+  · simpa only [received, opened] using valid.active
 
 theorem CheckedReceiving.shut {row : Stream} (valid : CheckedReceiving row) :
     CheckedReceiving { row with receivingOpen := false } :=
   valid.keep _ rfl rfl rfl (by simp) (fun same => same)
+    valid.tunnelKind
 
 theorem CheckedReceiving.data {row : Stream} (valid : CheckedReceiving row)
     (body : row.receiving.phase = .body) (amount : Nat) :
@@ -131,10 +145,13 @@ theorem CheckedReceiving.data {row : Stream} (valid : CheckedReceiving row)
   · exact valid.message
   · exact valid.started
   · simp [body]
+  · exact valid.tunnelKind
+  · simp [body]
 
 theorem CheckedReceiving.headers (row : Stream) (fields : List FieldLine) (status : Nat) (tunnel : Bool)
     (message : row.kind = .request ∨ ∃ push, row.kind = .push push)
-    (accepted : ReceivingResponseFields (values row.requestFields ":method").head? fields status) :
+    (accepted : ReceivingResponseFields (values row.requestFields ":method").head? fields status)
+    (tunnelKind : tunnel = true → row.kind = .request) :
     CheckedReceiving { row with
       receiving := { phase := .body, fields := fields, length := contentLength fields, status := some status }
       tunnel := tunnel } := by
@@ -144,6 +161,8 @@ theorem CheckedReceiving.headers (row : Stream) (fields : List FieldLine) (statu
     exact accepted
   · exact fun _ => message
   · simp
+  · simp
+  · exact tunnelKind
   · simp
 
 theorem CheckedReceiving.trailers {row : Stream} (valid : CheckedReceiving row)
@@ -155,6 +174,8 @@ theorem CheckedReceiving.trailers {row : Stream} (valid : CheckedReceiving row)
   · simp
   · intro _ _ _
     exact complete
+  · exact valid.tunnelKind
+  · simp
 
 theorem CheckedReceiving.finish {row : Stream} (valid : CheckedReceiving row) :
     CheckedReceiving { row with
@@ -164,6 +185,8 @@ theorem CheckedReceiving.finish {row : Stream} (valid : CheckedReceiving row) :
   · exact valid.response
   · exact valid.message
   · simp
+  · simp
+  · exact valid.tunnelKind
   · simp
 
 theorem CheckedReceiving.reset {row : Stream} (valid : CheckedReceiving row) :
@@ -177,6 +200,8 @@ theorem CheckedReceiving.reset {row : Stream} (valid : CheckedReceiving row) :
     · exact valid.response
     · exact valid.message
     · simp
+    · simp
+    · exact valid.tunnelKind
     · simp
 
 theorem values_of_same_pairs (old next : List FieldLine)
