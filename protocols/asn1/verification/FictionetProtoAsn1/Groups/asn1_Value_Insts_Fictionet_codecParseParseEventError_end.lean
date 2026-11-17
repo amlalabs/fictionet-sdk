@@ -5,7 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
-public import FictionetProtoAsn1.Groups.asn1_Header_emitter_loop0
+public import FictionetProtoAsn1.Groups.asn1_Header_emitter_closure
 public import FictionetProtoAsn1.Groups.asn1_Open
 public import FictionetProtoAsn1.Groups.asn1_Value_validate_closure
 public import FictionetProtoAsn1.Groups.asn1_PutElement

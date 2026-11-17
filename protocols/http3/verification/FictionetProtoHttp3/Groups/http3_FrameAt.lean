@@ -117,6 +117,19 @@ structure http3.ReadFrame where
   out : Option (core.result.Result (fictionet_codec.parse.Fed http3.Frame)
     http3.Error)
 
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::finish_frame]:
+    Source: 'protocols/http3/src/http3.rs' -/
+def http3.ReadFrame.finish_frame
+  (self : http3.ReadFrame) (payload : http3.Payload) :
+  Result ((core.result.Result http3.Frame http3.Error) × http3.ReadFrame)
+  := do
+  let b ← http3.Payload.fits payload self.header.kind.value
+  if b
+  then
+    ok (core.result.Result.Ok { header := self.header, payload },
+      { self with «at» := http3.FrameAt.Done })
+  else ok (core.result.Result.Err http3.Error.Id, self)
+
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::finish]:
     Source: 'protocols/http3/src/http3.rs' -/
 def http3.ReadFrame.finish
@@ -125,42 +138,13 @@ def http3.ReadFrame.finish
   := do
   match self.header.kind.value with
   | 0#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.Data
-        { start := self.start, «end» := self.used }) self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        {
-          header := self.header,
-          payload :=
-            (http3.Payload.Data { start := self.start, «end» := self.used })
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.Data
+      { start := self.start, «end» := self.used })
   | 1#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.Headers
-        { start := self.start, «end» := self.used }) self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        {
-          header := self.header,
-          payload :=
-            (http3.Payload.Headers
-              { start := self.start, «end» := self.used })
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.Headers
+      { start := self.start, «end» := self.used })
   | 3#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.CancelPush self.id)
-        self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        { header := self.header, payload := (http3.Payload.CancelPush self.id)
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.CancelPush self.id)
   | 4#uscalar =>
     let (r, rs) ←
       http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end
@@ -185,19 +169,8 @@ def http3.ReadFrame.finish
           let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf3 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let b ←
-              http3.Payload.fits (http3.Payload.Settings val2)
-                self.header.kind.value
-            if b
-            then
-              ok (core.result.Result.Ok
-                {
-                  header := self.header,
-                  payload := (http3.Payload.Settings val2)
-                }, { self with settings := rs1, «at» := http3.FrameAt.Done })
-            else
-              ok (core.result.Result.Err http3.Error.Id,
-                { self with settings := rs1 })
+            http3.ReadFrame.finish_frame { self with settings := rs1 }
+              (http3.Payload.Settings val2)
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -219,98 +192,282 @@ def http3.ReadFrame.finish
           http3.Frame (core.convert.FromSame http3.Error) residual
       ok (r1, { self with settings := rs })
   | 5#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.PushPromise
-        {
-          push_id := self.id,
-          field_section := { start := self.start, «end» := self.used }
-        }) self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        {
-          header := self.header,
-          payload :=
-            (http3.Payload.PushPromise
-              {
-                push_id := self.id,
-                field_section := { start := self.start, «end» := self.used }
-              })
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.PushPromise
+      {
+        push_id := self.id,
+        field_section := { start := self.start, «end» := self.used }
+      })
   | 7#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.Goaway self.id) self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        { header := self.header, payload := (http3.Payload.Goaway self.id) },
-        { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.Goaway self.id)
   | 13#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.MaxPushId self.id)
-        self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        { header := self.header, payload := (http3.Payload.MaxPushId self.id) },
-        { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.MaxPushId self.id)
   | 984832#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.PriorityUpdateRequest
-        {
-          element := self.id,
-          value := { start := self.start, «end» := self.used }
-        }) self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        {
-          header := self.header,
-          payload :=
-            (http3.Payload.PriorityUpdateRequest
-              {
-                element := self.id,
-                value := { start := self.start, «end» := self.used }
-              })
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.PriorityUpdateRequest
+      {
+        element := self.id,
+        value := { start := self.start, «end» := self.used }
+      })
   | 984833#uscalar =>
-    let b ←
-      http3.Payload.fits (http3.Payload.PriorityUpdatePush
-        {
-          element := self.id,
-          value := { start := self.start, «end» := self.used }
-        }) self.header.kind.value
-    if b
-    then
-      ok (core.result.Result.Ok
-        {
-          header := self.header,
-          payload :=
-            (http3.Payload.PriorityUpdatePush
-              {
-                element := self.id,
-                value := { start := self.start, «end» := self.used }
-              })
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+    http3.ReadFrame.finish_frame self (http3.Payload.PriorityUpdatePush
+      {
+        element := self.id,
+        value := { start := self.start, «end» := self.used }
+      })
   | _ =>
+    http3.ReadFrame.finish_frame self (http3.Payload.Unknown
+      { start := self.start, «end» := self.used })
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::finish_byte]:
+    Source: 'protocols/http3/src/http3.rs' -/
+def http3.ReadFrame.finish_byte
+  (self : http3.ReadFrame) :
+  Result ((core.result.Result (Option http3.Frame) http3.Error) ×
+    http3.ReadFrame)
+  := do
+  if self.left = 0#usize
+  then
+    let (r, self1) ← http3.ReadFrame.finish self
+    match r with
+    | core.result.Result.Ok value =>
+      ok (core.result.Result.Ok (some value), self1)
+    | core.result.Result.Err error => ok (core.result.Result.Err error, self1)
+  else ok (core.result.Result.Ok none, self)
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::payload_byte]:
+    Source: 'protocols/http3/src/http3.rs' -/
+def http3.ReadFrame.payload_byte
+  (self : http3.ReadFrame) (byte : Std.U8) :
+  Result ((core.result.Result Unit http3.Error) × http3.ReadFrame)
+  := do
+  match self.at with
+  | http3.FrameAt.Header =>
+    ok (core.result.Result.Err http3.Error.Length, self)
+  | http3.FrameAt.Id =>
+    let parser ←
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
+        self.integer byte
+    let (o, parser1) ←
+      fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
+        parser
+    let r ← core.option.OptionResult.transpose o
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let o1 ←
+        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
+          fictionet_proto_quic.quic.varint.VarInt) val
+          (fictionet_codec.parse.Fed.found)
+      match o1 with
+      | none =>
+        if self.left = 0#usize
+        then
+          ok (core.result.Result.Err http3.Error.Length,
+            { self with integer := parser1 })
+        else ok (core.result.Result.Ok (), { self with integer := parser1 })
+      | some id =>
+        let b ←
+          match self.header.kind.value with
+          | 3#uscalar => ok true
+          | 7#uscalar => ok true
+          | 13#uscalar => ok true
+          | _ => ok false
+        if b
+        then
+          if self.left != 0#usize
+          then
+            ok (core.result.Result.Err http3.Error.Length,
+              { self with integer := parser1, id, start := self.used })
+          else
+            if self.header.kind.value = 984832#u64
+            then
+              let b1 ← core.num.U64.is_multiple_of id.value 4#u64
+              if b1
+              then
+                let b2 ←
+                  match self.header.kind.value with
+                  | 984832#uscalar => ok true
+                  | 984833#uscalar => ok true
+                  | _ => ok false
+                if b2
+                then
+                  if self.left > http3.MAX_PRIORITY_BYTES
+                  then
+                    ok (core.result.Result.Err http3.Error.Limit,
+                      { self with integer := parser1, id, start := self.used })
+                  else
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          integer := parser1,
+                          id,
+                          «at» := http3.FrameAt.Bytes,
+                          start := self.used
+                      })
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        integer := parser1,
+                        id,
+                        «at» := http3.FrameAt.Bytes,
+                        start := self.used
+                    })
+              else
+                ok (core.result.Result.Err http3.Error.Id,
+                  { self with integer := parser1, id, start := self.used })
+            else
+              let b1 ←
+                match self.header.kind.value with
+                | 984832#uscalar => ok true
+                | 984833#uscalar => ok true
+                | _ => ok false
+              if b1
+              then
+                if self.left > http3.MAX_PRIORITY_BYTES
+                then
+                  ok (core.result.Result.Err http3.Error.Limit,
+                    { self with integer := parser1, id, start := self.used })
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        integer := parser1,
+                        id,
+                        «at» := http3.FrameAt.Bytes,
+                        start := self.used
+                    })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      integer := parser1,
+                      id,
+                      «at» := http3.FrameAt.Bytes,
+                      start := self.used
+                  })
+        else
+          if self.header.kind.value = 984832#u64
+          then
+            let b1 ← core.num.U64.is_multiple_of id.value 4#u64
+            if b1
+            then
+              let b2 ←
+                match self.header.kind.value with
+                | 984832#uscalar => ok true
+                | 984833#uscalar => ok true
+                | _ => ok false
+              if b2
+              then
+                if self.left > http3.MAX_PRIORITY_BYTES
+                then
+                  ok (core.result.Result.Err http3.Error.Limit,
+                    { self with integer := parser1, id, start := self.used })
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        integer := parser1,
+                        id,
+                        «at» := http3.FrameAt.Bytes,
+                        start := self.used
+                    })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      integer := parser1,
+                      id,
+                      «at» := http3.FrameAt.Bytes,
+                      start := self.used
+                  })
+            else
+              ok (core.result.Result.Err http3.Error.Id,
+                { self with integer := parser1, id, start := self.used })
+          else
+            let b1 ←
+              match self.header.kind.value with
+              | 984832#uscalar => ok true
+              | 984833#uscalar => ok true
+              | _ => ok false
+            if b1
+            then
+              if self.left > http3.MAX_PRIORITY_BYTES
+              then
+                ok (core.result.Result.Err http3.Error.Limit,
+                  { self with integer := parser1, id, start := self.used })
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      integer := parser1,
+                      id,
+                      «at» := http3.FrameAt.Bytes,
+                      start := self.used
+                  })
+            else
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    integer := parser1,
+                    id,
+                    «at» := http3.FrameAt.Bytes,
+                    start := self.used
+                })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit http3.Error.Insts.CoreConvertFromFlaw residual
+      ok (r1, { self with integer := parser1 })
+  | http3.FrameAt.Bytes =>
     let b ←
-      http3.Payload.fits (http3.Payload.Unknown
-        { start := self.start, «end» := self.used }) self.header.kind.value
+      match self.header.kind.value with
+      | 984832#uscalar => ok true
+      | 984833#uscalar => ok true
+      | _ => ok false
     if b
     then
-      ok (core.result.Result.Ok
-        {
-          header := self.header,
-          payload :=
-            (http3.Payload.Unknown
-              { start := self.start, «end» := self.used })
-        }, { self with «at» := http3.FrameAt.Done })
-    else ok (core.result.Result.Err http3.Error.Id, self)
+      let b1 ←
+        match byte with
+        | 9#uscalar => ok true
+        | _ =>
+          if 32#u8 <= byte
+          then if byte <= 126#u8
+               then ok true
+               else ok false
+          else ok false
+      if b1
+      then ok (core.result.Result.Ok (), self)
+      else ok (core.result.Result.Err http3.Error.Priority, self)
+    else ok (core.result.Result.Ok (), self)
+  | http3.FrameAt.Settings =>
+    let parser ←
+      http3.ReadSettings.Insts.Fictionet_codecParseBytewise.byte self.settings
+        byte
+    let (o, parser1) ←
+      http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next
+        parser
+    let r ← core.option.OptionResult.transpose o
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let _ ←
+        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
+          http3.Settings) val (fictionet_codec.parse.Fed.found)
+      ok (core.result.Result.Ok (), { self with settings := parser1 })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame http3.Error) residual
+      ok (r1, { self with settings := parser1 })
+  | http3.FrameAt.Done => ok (core.result.Result.Err http3.Error.Length, self)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::advance_byte::{closure}]
     Source: 'protocols/http3/src/http3.rs' -/
@@ -463,527 +620,18 @@ def http3.ReadFrame.advance_byte
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        match self.at with
-        | http3.FrameAt.Header =>
-          ok (core.result.Result.Err http3.Error.Length,
-            { self with used := val, left := val1 })
-        | http3.FrameAt.Id =>
-          let parser ←
-            fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-              self.integer byte
-          let (o2, parser1) ←
-            fictionet_proto_quic.quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
-              parser
-          let r2 ← core.option.OptionResult.transpose o2
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let o3 ←
-              core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-                fictionet_proto_quic.quic.varint.VarInt) val2
-                (fictionet_codec.parse.Fed.found)
-            match o3 with
-            | none =>
-              if val1 = 0#usize
-              then
-                ok (core.result.Result.Err http3.Error.Length,
-                  { self with integer := parser1, used := val, left := val1 })
-              else
-                if val1 = 0#usize
-                then
-                  let (r3, self1) ←
-                    http3.ReadFrame.finish
-                      { self with integer := parser1, used := val, left := val1
-                      }
-                  match r3 with
-                  | core.result.Result.Ok value =>
-                    ok (core.result.Result.Ok (some value), self1)
-                  | core.result.Result.Err error =>
-                    ok (core.result.Result.Err error, self1)
-                else
-                  ok (core.result.Result.Ok none,
-                    { self with integer := parser1, used := val, left := val1 })
-            | some id =>
-              let b1 ←
-                match self.header.kind.value with
-                | 3#uscalar => ok true
-                | 7#uscalar => ok true
-                | 13#uscalar => ok true
-                | _ => ok false
-              if b1
-              then
-                if val1 != 0#usize
-                then
-                  ok (core.result.Result.Err http3.Error.Length,
-                    {
-                      self
-                        with
-                        integer := parser1,
-                        id,
-                        used := val,
-                        start := val,
-                        left := val1
-                    })
-                else
-                  if self.header.kind.value = 984832#u64
-                  then
-                    let b2 ← core.num.U64.is_multiple_of id.value 4#u64
-                    if b2
-                    then
-                      let b3 ←
-                        match self.header.kind.value with
-                        | 984832#uscalar => ok true
-                        | 984833#uscalar => ok true
-                        | _ => ok false
-                      if b3
-                      then
-                        if val1 > http3.MAX_PRIORITY_BYTES
-                        then
-                          ok (core.result.Result.Err http3.Error.Limit,
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                used := val,
-                                start := val,
-                                left := val1
-                            })
-                        else
-                          if val1 = 0#usize
-                          then
-                            let (r3, self1) ←
-                              http3.ReadFrame.finish
-                                {
-                                  self
-                                    with
-                                    integer := parser1,
-                                    id,
-                                    «at» := http3.FrameAt.Bytes,
-                                    used := val,
-                                    start := val,
-                                    left := val1
-                                }
-                            match r3 with
-                            | core.result.Result.Ok value =>
-                              ok (core.result.Result.Ok (some value), self1)
-                            | core.result.Result.Err error =>
-                              ok (core.result.Result.Err error, self1)
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  integer := parser1,
-                                  id,
-                                  «at» := http3.FrameAt.Bytes,
-                                  used := val,
-                                  start := val,
-                                  left := val1
-                              })
-                      else
-                        if val1 = 0#usize
-                        then
-                          let (r3, self1) ←
-                            http3.ReadFrame.finish
-                              {
-                                self
-                                  with
-                                  integer := parser1,
-                                  id,
-                                  «at» := http3.FrameAt.Bytes,
-                                  used := val,
-                                  start := val,
-                                  left := val1
-                              }
-                          match r3 with
-                          | core.result.Result.Ok value =>
-                            ok (core.result.Result.Ok (some value), self1)
-                          | core.result.Result.Err error =>
-                            ok (core.result.Result.Err error, self1)
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                «at» := http3.FrameAt.Bytes,
-                                used := val,
-                                start := val,
-                                left := val1
-                            })
-                    else
-                      ok (core.result.Result.Err http3.Error.Id,
-                        {
-                          self
-                            with
-                            integer := parser1,
-                            id,
-                            used := val,
-                            start := val,
-                            left := val1
-                        })
-                  else
-                    let b2 ←
-                      match self.header.kind.value with
-                      | 984832#uscalar => ok true
-                      | 984833#uscalar => ok true
-                      | _ => ok false
-                    if b2
-                    then
-                      if val1 > http3.MAX_PRIORITY_BYTES
-                      then
-                        ok (core.result.Result.Err http3.Error.Limit,
-                          {
-                            self
-                              with
-                              integer := parser1,
-                              id,
-                              used := val,
-                              start := val,
-                              left := val1
-                          })
-                      else
-                        if val1 = 0#usize
-                        then
-                          let (r3, self1) ←
-                            http3.ReadFrame.finish
-                              {
-                                self
-                                  with
-                                  integer := parser1,
-                                  id,
-                                  «at» := http3.FrameAt.Bytes,
-                                  used := val,
-                                  start := val,
-                                  left := val1
-                              }
-                          match r3 with
-                          | core.result.Result.Ok value =>
-                            ok (core.result.Result.Ok (some value), self1)
-                          | core.result.Result.Err error =>
-                            ok (core.result.Result.Err error, self1)
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                «at» := http3.FrameAt.Bytes,
-                                used := val,
-                                start := val,
-                                left := val1
-                            })
-                    else
-                      if val1 = 0#usize
-                      then
-                        let (r3, self1) ←
-                          http3.ReadFrame.finish
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                «at» := http3.FrameAt.Bytes,
-                                used := val,
-                                start := val,
-                                left := val1
-                            }
-                        match r3 with
-                        | core.result.Result.Ok value =>
-                          ok (core.result.Result.Ok (some value), self1)
-                        | core.result.Result.Err error =>
-                          ok (core.result.Result.Err error, self1)
-                      else
-                        ok (core.result.Result.Ok none,
-                          {
-                            self
-                              with
-                              integer := parser1,
-                              id,
-                              «at» := http3.FrameAt.Bytes,
-                              used := val,
-                              start := val,
-                              left := val1
-                          })
-              else
-                if self.header.kind.value = 984832#u64
-                then
-                  let b2 ← core.num.U64.is_multiple_of id.value 4#u64
-                  if b2
-                  then
-                    let b3 ←
-                      match self.header.kind.value with
-                      | 984832#uscalar => ok true
-                      | 984833#uscalar => ok true
-                      | _ => ok false
-                    if b3
-                    then
-                      if val1 > http3.MAX_PRIORITY_BYTES
-                      then
-                        ok (core.result.Result.Err http3.Error.Limit,
-                          {
-                            self
-                              with
-                              integer := parser1,
-                              id,
-                              used := val,
-                              start := val,
-                              left := val1
-                          })
-                      else
-                        if val1 = 0#usize
-                        then
-                          let (r3, self1) ←
-                            http3.ReadFrame.finish
-                              {
-                                self
-                                  with
-                                  integer := parser1,
-                                  id,
-                                  «at» := http3.FrameAt.Bytes,
-                                  used := val,
-                                  start := val,
-                                  left := val1
-                              }
-                          match r3 with
-                          | core.result.Result.Ok value =>
-                            ok (core.result.Result.Ok (some value), self1)
-                          | core.result.Result.Err error =>
-                            ok (core.result.Result.Err error, self1)
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                «at» := http3.FrameAt.Bytes,
-                                used := val,
-                                start := val,
-                                left := val1
-                            })
-                    else
-                      if val1 = 0#usize
-                      then
-                        let (r3, self1) ←
-                          http3.ReadFrame.finish
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                «at» := http3.FrameAt.Bytes,
-                                used := val,
-                                start := val,
-                                left := val1
-                            }
-                        match r3 with
-                        | core.result.Result.Ok value =>
-                          ok (core.result.Result.Ok (some value), self1)
-                        | core.result.Result.Err error =>
-                          ok (core.result.Result.Err error, self1)
-                      else
-                        ok (core.result.Result.Ok none,
-                          {
-                            self
-                              with
-                              integer := parser1,
-                              id,
-                              «at» := http3.FrameAt.Bytes,
-                              used := val,
-                              start := val,
-                              left := val1
-                          })
-                  else
-                    ok (core.result.Result.Err http3.Error.Id,
-                      {
-                        self
-                          with
-                          integer := parser1,
-                          id,
-                          used := val,
-                          start := val,
-                          left := val1
-                      })
-                else
-                  let b2 ←
-                    match self.header.kind.value with
-                    | 984832#uscalar => ok true
-                    | 984833#uscalar => ok true
-                    | _ => ok false
-                  if b2
-                  then
-                    if val1 > http3.MAX_PRIORITY_BYTES
-                    then
-                      ok (core.result.Result.Err http3.Error.Limit,
-                        {
-                          self
-                            with
-                            integer := parser1,
-                            id,
-                            used := val,
-                            start := val,
-                            left := val1
-                        })
-                    else
-                      if val1 = 0#usize
-                      then
-                        let (r3, self1) ←
-                          http3.ReadFrame.finish
-                            {
-                              self
-                                with
-                                integer := parser1,
-                                id,
-                                «at» := http3.FrameAt.Bytes,
-                                used := val,
-                                start := val,
-                                left := val1
-                            }
-                        match r3 with
-                        | core.result.Result.Ok value =>
-                          ok (core.result.Result.Ok (some value), self1)
-                        | core.result.Result.Err error =>
-                          ok (core.result.Result.Err error, self1)
-                      else
-                        ok (core.result.Result.Ok none,
-                          {
-                            self
-                              with
-                              integer := parser1,
-                              id,
-                              «at» := http3.FrameAt.Bytes,
-                              used := val,
-                              start := val,
-                              left := val1
-                          })
-                  else
-                    if val1 = 0#usize
-                    then
-                      let (r3, self1) ←
-                        http3.ReadFrame.finish
-                          {
-                            self
-                              with
-                              integer := parser1,
-                              id,
-                              «at» := http3.FrameAt.Bytes,
-                              used := val,
-                              start := val,
-                              left := val1
-                          }
-                      match r3 with
-                      | core.result.Result.Ok value =>
-                        ok (core.result.Result.Ok (some value), self1)
-                      | core.result.Result.Err error =>
-                        ok (core.result.Result.Err error, self1)
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            integer := parser1,
-                            id,
-                            «at» := http3.FrameAt.Bytes,
-                            used := val,
-                            start := val,
-                            left := val1
-                        })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option http3.Frame) http3.Error.Insts.CoreConvertFromFlaw
-                residual
-            ok (r3,
-              { self with integer := parser1, used := val, left := val1 })
-        | http3.FrameAt.Bytes =>
-          let b1 ←
-            match self.header.kind.value with
-            | 984832#uscalar => ok true
-            | 984833#uscalar => ok true
-            | _ => ok false
-          if b1
-          then
-            let b2 ←
-              match byte with
-              | 9#uscalar => ok true
-              | _ =>
-                if 32#u8 <= byte
-                then if byte <= 126#u8
-                     then ok true
-                     else ok false
-                else ok false
-            if b2
-            then
-              if val1 = 0#usize
-              then
-                let (r2, self1) ←
-                  http3.ReadFrame.finish
-                    { self with used := val, left := val1 }
-                match r2 with
-                | core.result.Result.Ok value =>
-                  ok (core.result.Result.Ok (some value), self1)
-                | core.result.Result.Err error =>
-                  ok (core.result.Result.Err error, self1)
-              else
-                ok (core.result.Result.Ok none,
-                  { self with used := val, left := val1 })
-            else
-              ok (core.result.Result.Err http3.Error.Priority,
-                { self with used := val, left := val1 })
-          else
-            if val1 = 0#usize
-            then
-              let (r2, self1) ←
-                http3.ReadFrame.finish { self with used := val, left := val1 }
-              match r2 with
-              | core.result.Result.Ok value =>
-                ok (core.result.Result.Ok (some value), self1)
-              | core.result.Result.Err error =>
-                ok (core.result.Result.Err error, self1)
-            else
-              ok (core.result.Result.Ok none,
-                { self with used := val, left := val1 })
-        | http3.FrameAt.Settings =>
-          let parser ←
-            http3.ReadSettings.Insts.Fictionet_codecParseBytewise.byte
-              self.settings byte
-          let (o2, parser1) ←
-            http3.ReadSettings.Insts.Fictionet_coreSourceResultFedSettingsError.next
-              parser
-          let r2 ← core.option.OptionResult.transpose o2
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let _ ←
-              core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-                http3.Settings) val2 (fictionet_codec.parse.Fed.found)
-            if val1 = 0#usize
-            then
-              let (r3, self1) ←
-                http3.ReadFrame.finish
-                  { self with settings := parser1, used := val, left := val1 }
-              match r3 with
-              | core.result.Result.Ok value =>
-                ok (core.result.Result.Ok (some value), self1)
-              | core.result.Result.Err error =>
-                ok (core.result.Result.Err error, self1)
-            else
-              ok (core.result.Result.Ok none,
-                { self with settings := parser1, used := val, left := val1 })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option http3.Frame) (core.convert.FromSame http3.Error)
-                residual
-            ok (r3,
-              { self with settings := parser1, used := val, left := val1 })
-        | http3.FrameAt.Done =>
-          ok (core.result.Result.Err http3.Error.Length,
-            { self with used := val, left := val1 })
+        let (r2, self1) ←
+          http3.ReadFrame.payload_byte { self with used := val, left := val1 }
+            byte
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          http3.ReadFrame.finish_byte self1
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Option http3.Frame) (core.convert.FromSame http3.Error) residual
+          ok (r3, self1)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

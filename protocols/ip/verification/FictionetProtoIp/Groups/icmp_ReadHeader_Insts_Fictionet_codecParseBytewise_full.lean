@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoIp.Groups.icmp_Header
-public import FictionetProtoIp.Groups.icmp_check_code
+public import FictionetProtoIp.Groups.icmp_ReadHeader_header_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoDns.Groups.U16_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_NameScan
+public import FictionetProtoDns.Groups.dns_message_NameScan_finish_name_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,5 +52,247 @@ def
   call_once :=
     dns_message.NameScan.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
 }
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::advance_byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.NameScan.advance_byte
+  (self : dns_message.NameScan) (byte : Std.U8) (offset : Std.Usize)
+  (lengths : Array Std.U8 16384#usize) :
+  Result ((core.result.Result Bool dns_message.Error) × dns_message.NameScan
+    × (Array Std.U8 16384#usize))
+  := do
+  if self.left != 0#u8
+  then
+    let i ← lift (core.num.U8.saturating_sub self.left 1#u8)
+    ok (core.result.Result.Ok false, { self with left := i }, lengths)
+  else
+    let (o, o1) := core.option.Option.take self.pointer
+    match o with
+    | none =>
+      let s ← lift (Array.to_slice lengths)
+      let i := Slice.len s
+      if offset < i
+      then
+        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.labels)
+        let (o2, get_mut_back) ←
+          core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+            (Std.U16 × Std.U8)) s1 self.have
+        match o2 with
+        | none =>
+          let s2 := get_mut_back none
+          let a := to_slice_mut_back s2
+          ok (core.result.Result.Err dns_message.Error.Name,
+            { self with pointer := o1, labels := a }, lengths)
+        | some _ =>
+          let r ←
+            U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from offset
+          let r1 ←
+            core.result.Result.map_err
+              dns_message.NameScan.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+              r ()
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let o3 ← lift (Usize.checked_add self.have 1#usize)
+            let r2 ← core.option.Option.ok_or o3 dns_message.Error.Length
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              let i1 ← lift (byte &&& 192#u8)
+              match i1 with
+              | 0#uscalar =>
+                let i2 ← lift (core.num.U8.saturating_add byte 1#u8)
+                let o4 ← lift (U8.checked_add self.literal i2)
+                let r3 ← core.option.Option.ok_or o4 dns_message.Error.Name
+                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
+                match cf2 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  if byte != 0#u8
+                  then
+                    if val2 = 255#u8
+                    then
+                      let s2 := get_mut_back (some (val, self.literal))
+                      let a := to_slice_mut_back s2
+                      ok (core.result.Result.Err dns_message.Error.Name,
+                        {
+                          self
+                            with
+                            literal := val2,
+                            pointer := o1,
+                            labels := a,
+                            «have» := val1
+                        }, lengths)
+                    else
+                      let s2 := get_mut_back (some (val, self.literal))
+                      let a := to_slice_mut_back s2
+                      ok (core.result.Result.Ok false,
+                        {
+                          self
+                            with
+                            literal := val2,
+                            left := byte,
+                            pointer := o1,
+                            labels := a,
+                            «have» := val1
+                        }, lengths)
+                  else
+                    let s2 := get_mut_back (some (val, self.literal))
+                    let a := to_slice_mut_back s2
+                    let (r4, lengths1) ←
+                      dns_message.NameScan.finish_name
+                        {
+                          self
+                            with
+                            literal := val2,
+                            pointer := o1,
+                            labels := a,
+                            «have» := val1
+                        } 0#u8 lengths
+                    ok (r4,
+                      {
+                        self
+                          with
+                          literal := val2,
+                          pointer := o1,
+                          labels := a,
+                          «have» := val1
+                      }, lengths1)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r4 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      Bool (core.convert.FromSame dns_message.Error) residual
+                  let s2 := get_mut_back (some (val, self.literal))
+                  let a := to_slice_mut_back s2
+                  ok (r4,
+                    { self with pointer := o1, labels := a, «have» := val1 },
+                    lengths)
+              | 192#uscalar =>
+                let s2 := get_mut_back (some (val, self.literal))
+                let a := to_slice_mut_back s2
+                ok (core.result.Result.Ok false,
+                  {
+                    self
+                      with
+                      pointer := (some byte), labels := a, «have» := val1
+                  }, lengths)
+              | _ =>
+                let s2 := get_mut_back (some (val, self.literal))
+                let a := to_slice_mut_back s2
+                ok (core.result.Result.Err dns_message.Error.Name,
+                  { self with pointer := o1, labels := a, «have» := val1 },
+                  lengths)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r3 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Bool (core.convert.FromSame dns_message.Error) residual
+              let s2 := get_mut_back (some (val, self.literal))
+              let a := to_slice_mut_back s2
+              ok (r3, { self with pointer := o1, labels := a }, lengths)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Bool (core.convert.FromSame dns_message.Error) residual
+            let s2 := get_mut_back o2
+            let a := to_slice_mut_back s2
+            ok (r2, { self with pointer := o1, labels := a }, lengths)
+      else
+        let i1 ← lift (byte &&& 192#u8)
+        match i1 with
+        | 0#uscalar =>
+          let i2 ← lift (core.num.U8.saturating_add byte 1#u8)
+          let o2 ← lift (U8.checked_add self.literal i2)
+          let r ← core.option.Option.ok_or o2 dns_message.Error.Name
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            if byte != 0#u8
+            then
+              if val = 255#u8
+              then
+                ok (core.result.Result.Err dns_message.Error.Name,
+                  { self with literal := val, pointer := o1 }, lengths)
+              else
+                ok (core.result.Result.Ok false,
+                  { self with literal := val, left := byte, pointer := o1 },
+                  lengths)
+            else
+              let (r1, lengths1) ←
+                dns_message.NameScan.finish_name
+                  { self with literal := val, pointer := o1 } 0#u8 lengths
+              ok (r1, { self with literal := val, pointer := o1 }, lengths1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Bool (core.convert.FromSame dns_message.Error) residual
+            ok (r1, { self with pointer := o1 }, lengths)
+        | 192#uscalar =>
+          ok (core.result.Result.Ok false,
+            { self with pointer := (some byte) }, lengths)
+        | _ =>
+          ok (core.result.Result.Err dns_message.Error.Name,
+            { self with pointer := o1 }, lengths)
+    | some high =>
+      let i ← lift (high &&& 63#u8)
+      let i1 ← lift (core.convert.num.FromU16U8.from i)
+      let i2 ← i1 <<< 8#i32
+      let i3 ← lift (core.convert.num.FromU16U8.from byte)
+      let i4 ← lift (i2 ||| i3)
+      let target ← lift (core.convert.num.FromUsizeU16.from i4)
+      if target < 12#usize
+      then
+        ok (core.result.Result.Err dns_message.Error.Pointer,
+          { self with pointer := o1 }, lengths)
+      else
+        if target >= self.start
+        then
+          ok (core.result.Result.Err dns_message.Error.Pointer,
+            { self with pointer := o1 }, lengths)
+        else
+          let s ← lift (Array.to_slice lengths)
+          let o2 ←
+            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              s target
+          let r ← core.option.Option.ok_or o2 dns_message.Error.Pointer
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            if val = 0#u8
+            then
+              ok (core.result.Result.Err dns_message.Error.Pointer,
+                { self with pointer := o1 }, lengths)
+            else
+              let (r1, lengths1) ←
+                dns_message.NameScan.finish_name { self with pointer := o1 }
+                  val lengths
+              ok (r1, { self with pointer := o1 }, lengths1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Bool (core.convert.FromSame dns_message.Error) residual
+            ok (r1, { self with pointer := o1 }, lengths)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.NameScan.byte
+  (self : dns_message.NameScan) (byte : Std.U8) (offset : Std.Usize)
+  (lengths : Array Std.U8 16384#usize) :
+  Result (dns_message.NameScan × (Array Std.U8 16384#usize))
+  := do
+  let (r, b) ←
+    match self.result with
+    | core.result.Result.Ok b1 =>
+      do
+      let b2 ← if b1
+                 then ok false
+                 else ok true
+      ok (self.result, b2)
+    | core.result.Result.Err _ => ok (self.result, false)
+  if b
+  then
+    let (r1, self1, lengths1) ←
+      dns_message.NameScan.advance_byte { self with result := r } byte offset
+        lengths
+    ok ({ self1 with result := r1 }, lengths1)
+  else ok ({ self with result := r }, lengths)
 
 end fictionet_proto_dns
