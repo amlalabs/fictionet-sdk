@@ -89,6 +89,45 @@ def qpack.Words.new («prefix» : Std.U8) : Result qpack.Words := do
       out := none
     }
 
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::finish_byte]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.Words.finish_byte
+  (self : qpack.Words) :
+  Result ((core.result.Result (Option fictionet_proto_hpack.hpack.Literal)
+    qpack.Error) × qpack.Words)
+  := do
+  if self.body
+  then
+    if self.left = 0#u64
+    then
+      if self.coded
+      then
+        let (r, d) ← fictionet_proto_huffman.huffman.Decode.end self.decode
+        let r1 ←
+          core.result.Result.or r (core.result.Result.Err qpack.Error.Huffman)
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (some
+            {
+              value := { start := self.start, «end» := self.used },
+              huffman := self.coded
+            }), { self with decode := d })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Option fictionet_proto_hpack.hpack.Literal)
+              (core.convert.FromSame qpack.Error) residual
+          ok (r2, { self with decode := d })
+      else
+        ok (core.result.Result.Ok (some
+          {
+            value := { start := self.start, «end» := self.used },
+            huffman := self.coded
+          }), self)
+    else ok (core.result.Result.Ok none, self)
+  else ok (core.result.Result.Ok none, self)
+
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte::{closure#2}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -225,45 +264,8 @@ def qpack.Words.advance_byte
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if self.body
-            then
-              if val1 = 0#u64
-              then
-                if self.coded
-                then
-                  let (r3, d2) ←
-                    fictionet_proto_huffman.huffman.Decode.end d1
-                  let r4 ←
-                    core.result.Result.or r3 (core.result.Result.Err
-                      qpack.Error.Huffman)
-                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf3 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    ok (core.result.Result.Ok (some
-                      {
-                        value := { start := self.start, «end» := val },
-                        huffman := self.coded
-                      }),
-                      { self with decode := d2, left := val1, used := val })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r5 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option fictionet_proto_hpack.hpack.Literal)
-                        (core.convert.FromSame qpack.Error) residual
-                    ok (r5,
-                      { self with decode := d2, left := val1, used := val })
-                else
-                  ok (core.result.Result.Ok (some
-                    {
-                      value := { start := self.start, «end» := val },
-                      huffman := self.coded
-                    }), { self with decode := d1, left := val1, used := val })
-              else
-                ok (core.result.Result.Ok none,
-                  { self with decode := d1, left := val1, used := val })
-            else
-              ok (core.result.Result.Ok none,
-                { self with decode := d1, left := val1, used := val })
+            qpack.Words.finish_byte
+              { self with decode := d1, left := val1, used := val }
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -282,43 +284,7 @@ def qpack.Words.advance_byte
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if self.body
-          then
-            if val1 = 0#u64
-            then
-              if self.coded
-              then
-                let (r2, d) ←
-                  fictionet_proto_huffman.huffman.Decode.end self.decode
-                let r3 ←
-                  core.result.Result.or r2 (core.result.Result.Err
-                    qpack.Error.Huffman)
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  ok (core.result.Result.Ok (some
-                    {
-                      value := { start := self.start, «end» := val },
-                      huffman := self.coded
-                    }), { self with decode := d, left := val1, used := val })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option fictionet_proto_hpack.hpack.Literal)
-                      (core.convert.FromSame qpack.Error) residual
-                  ok (r4, { self with decode := d, left := val1, used := val })
-              else
-                ok (core.result.Result.Ok (some
-                  {
-                    value := { start := self.start, «end» := val },
-                    huffman := self.coded
-                  }), { self with left := val1, used := val })
-            else
-              ok (core.result.Result.Ok none,
-                { self with left := val1, used := val })
-          else
-            ok (core.result.Result.Ok none,
-              { self with left := val1, used := val })
+          qpack.Words.finish_byte { self with left := val1, used := val }
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -351,53 +317,8 @@ def qpack.Words.advance_byte
             Std.U64) val1 (fictionet_codec.parse.Fed.found)
         match o2 with
         | none =>
-          if self.body
-          then
-            if self.left = 0#u64
-            then
-              if b
-              then
-                let (r2, d) ←
-                  fictionet_proto_huffman.huffman.Decode.end self.decode
-                let r3 ←
-                  core.result.Result.or r2 (core.result.Result.Err
-                    qpack.Error.Huffman)
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  ok (core.result.Result.Ok (some
-                    {
-                      value := { start := self.start, «end» := val },
-                      huffman := b
-                    }),
-                    {
-                      self
-                        with
-                        length := parser1, decode := d, coded := b, used := val
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option fictionet_proto_hpack.hpack.Literal)
-                      (core.convert.FromSame qpack.Error) residual
-                  ok (r4,
-                    {
-                      self
-                        with
-                        length := parser1, decode := d, coded := b, used := val
-                    })
-              else
-                ok (core.result.Result.Ok (some
-                  {
-                    value := { start := self.start, «end» := val },
-                    huffman := b
-                  }), { self with length := parser1, coded := b, used := val })
-            else
-              ok (core.result.Result.Ok none,
-                { self with length := parser1, coded := b, used := val })
-          else
-            ok (core.result.Result.Ok none,
-              { self with length := parser1, coded := b, used := val })
+          qpack.Words.finish_byte
+            { self with length := parser1, coded := b, used := val }
         | some length =>
           let r2 ←
             Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from length
@@ -413,74 +334,17 @@ def qpack.Words.advance_byte
             let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
             match cf3 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              if length = 0#u64
-              then
-                if b
-                then
-                  let (r5, d) ←
-                    fictionet_proto_huffman.huffman.Decode.end self.decode
-                  let r6 ←
-                    core.result.Result.or r5 (core.result.Result.Err
-                      qpack.Error.Huffman)
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    ok (core.result.Result.Ok (some
-                      { value := { start := val, «end» := val }, huffman := b
-                      }),
-                      {
-                        self
-                          with
-                          length := parser1,
-                          decode := d,
-                          coded := b,
-                          body := true,
-                          left := length,
-                          start := val,
-                          used := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r7 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option fictionet_proto_hpack.hpack.Literal)
-                        (core.convert.FromSame qpack.Error) residual
-                    ok (r7,
-                      {
-                        self
-                          with
-                          length := parser1,
-                          decode := d,
-                          coded := b,
-                          body := true,
-                          left := length,
-                          start := val,
-                          used := val
-                      })
-                else
-                  ok (core.result.Result.Ok (some
-                    { value := { start := val, «end» := val }, huffman := b }),
-                    {
-                      self
-                        with
-                        length := parser1,
-                        coded := b,
-                        body := true,
-                        left := length,
-                        start := val,
-                        used := val
-                    })
-              else
-                ok (core.result.Result.Ok none,
-                  {
-                    self
-                      with
-                      length := parser1,
-                      coded := b,
-                      body := true,
-                      left := length,
-                      start := val,
-                      used := val
-                  })
+              qpack.Words.finish_byte
+                {
+                  self
+                    with
+                    length := parser1,
+                    coded := b,
+                    body := true,
+                    left := length,
+                    start := val,
+                    used := val
+                }
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r5 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
