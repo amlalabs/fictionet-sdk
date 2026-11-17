@@ -1870,8 +1870,8 @@ waits (RFC 9113 §3.4, §4.1). -/
 theorem server_waits_for_preface : model.read server0 (clientPreface.take 10) = none := by
   decide +kernel
 
-connection PROTOCOL_ERROR that consumes the 16 octets supplied (RFC 9113 §3.4). -
-connection PROTOCOL_ERROR (RFC 9113 §3.4). -/
+/-- `magic`: an HTTP/1.1 request line is an invalid connection preface, read as a
+connection PROTOCOL_ERROR that consumes the 16 octets supplied (RFC 9113 §3.4). -/
 theorem server_rejects_http1 :
     model.read server0 (ascii "GET / HTTP/1.1\r\n") = some (.decoderError .protocolError, 16) := by
   decide +kernel
