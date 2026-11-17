@@ -477,10 +477,7 @@ theorem response_authority_aa (zs : List Zone) (cfg : Config) (q : Message)
     have hzmem : (protocolZone z, z.rclass) ∈ zs.map (fun z => (protocolZone z, z.rclass)) :=
       List.mem_map.mpr ⟨z, hzm, rfl⟩
     have hqs : (responseMessage cfg q (authorityPlan zs cfg.workLimit qn)).question = [qn] := by
-      change (if q.question.length = 1 ∨ (q.opt?.isSome ∧ q.header.opcode.val ≠ 0)
-        then q.question else []) = [qn]
-      rw [hq]
-      simp
+      simp [responseMessage, hq]
     refine ⟨?_, ?_⟩
     · intro q' hq'
       rw [hqs, List.mem_singleton] at hq'

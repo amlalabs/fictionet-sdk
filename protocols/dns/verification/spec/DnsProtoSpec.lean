@@ -1654,14 +1654,27 @@ def udpResponseLimit (q : Message) : Nat :=
   | some o => o.payloadSize
   | none => 512
 
+/-- RFC 8906 sections 3.1.4 and 7: an operation the primary/stub does not
+implement can have an unfamiliar body layout. An operation or EDNS error
+does not require echoing that body's question section. Successful supported
+operations retain their question rules. -/
+def UnsupportedQuestionError (opcode : Fin 16) (rcode : Nat) : Prop :=
+  opcode.val ≠ 0 ∧ (rcode = Rcode.formErr ∨ rcode = Rcode.notImp ∨ rcode = Rcode.badVers)
+
+instance (opcode : Fin 16) (rcode : Nat) : Decidable (UnsupportedQuestionError opcode rcode) :=
+  inferInstanceAs (Decidable (opcode.val ≠ 0 ∧
+    (rcode = Rcode.formErr ∨ rcode = Rcode.notImp ∨ rcode = Rcode.badVers)))
+
 /-- RFC 6891 section 7 retains the question section. RFC 9619 section 4
 forbids copying an invalid multi-question standard query into a response.
 For that error, a responder can retain at most one of the received
 questions (including an empty section); `SenderRules` enforces the limit.
-No question may be invented. -/
-def ResponseQuestions (opcode : Fin 16) (received sent : List Question) : Prop :=
+RFC 8906 sections 3.1.4 and 7 permit an empty question section for errors
+in an unimplemented nonstandard operation. No question may be invented. -/
+def ResponseQuestions (opcode : Fin 16) (rcode : Nat) (received sent : List Question) : Prop :=
   sent = received ∨
-    (opcode.val = 0 ∧ 1 < received.length ∧ sent.Sublist received)
+    (opcode.val = 0 ∧ 1 < received.length ∧ sent.Sublist received) ∨
+    (UnsupportedQuestionError opcode rcode ∧ sent = [])
 
 /-- RFC 9619 section 4: a standard query with multiple questions is an
 incorrectly formatted DNS message, before its EDNS version is negotiated. -/
@@ -1691,7 +1704,7 @@ def ResponseTo (q r : Message) : Prop :=
   -- section and the OPT record, also when truncated.
   (∀ o, q.opt? = some o →
     (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∧
-    ResponseQuestions q.header.opcode q.question r.question ∧
+    ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
     -- RFC 9619 section 4's format error precedes EDNS version negotiation:
     -- an incorrectly formatted standard query cannot also receive BADVERS.
     (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
@@ -1992,7 +2005,8 @@ def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
   r.rcode = Rcode.formErr ∧
   (1 ≤ (optScan opq b).count →
     (∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
-    ∀ qs, receivedQuestions b = some qs → ResponseQuestions r.header.opcode qs r.question) ∧
+    ∀ qs, receivedQuestions b = some qs →
+      ResponseQuestions r.header.opcode r.rcode qs r.question) ∧
   ((optScan opq b).count = 0 → (optScan opq b).complete = true → r.opt? = none) ∧
   SenderRules r
 

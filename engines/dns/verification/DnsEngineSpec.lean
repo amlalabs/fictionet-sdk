@@ -1073,7 +1073,9 @@ def responseOpt (cfg : Config) (request : Option Opt) (rcode : Nat) : List Addit
 RCODE, clear RA/Z/TC before packetization. RFC 6891 section 7 retains the
 question section and OPT. An invalid standard multi-question request gets
 an empty question section: RFC 9619 section 4 prohibits sending its
-multiple questions even in the mandatory FORMERR response. -/
+multiple questions even in the mandatory FORMERR response. RFC 8906
+sections 3.1.4 and 7 permit omitting an unimplemented operation's unfamiliar
+body on operation or EDNS errors; singleton questions are still echoed. -/
 def responseMessage (cfg : Config) (q : Message) (p : AnswerPlan) : Message :=
   ⟨{ q.header with
       qr := true
@@ -1082,7 +1084,8 @@ def responseMessage (cfg : Config) (q : Message) (p : AnswerPlan) : Message :=
       ra := false
       z := 0
       rcode := ⟨p.rcode % 16, Nat.mod_lt _ (by decide)⟩ },
-    (if q.question.length = 1 ∨ (q.opt?.isSome ∧ q.header.opcode.val ≠ 0)
+    (if q.question.length = 1 ∨ (q.opt?.isSome ∧ q.header.opcode.val ≠ 0 ∧
+        ¬ Dns.UnsupportedQuestionError q.header.opcode p.rcode)
       then q.question else []),
     distinct p.answer, distinct p.authority, responseOpt cfg q.opt? p.rcode⟩
 
@@ -2418,18 +2421,14 @@ theorem writes_tcp_truncation {cfg : Config} {c c' : Nat} {q m : Message}
   obtain ⟨rb, ⟨full, fb, sent, hp, ht⟩, rfl⟩ := h
   exact ⟨full, fb, sent, hp, Dns.Interface.truncation_tcp ht⟩
 
-/-! ### Questions that cannot be shortened
+/-! ### Bounds on retained questions
 
-RFC 6891 section 7 keeps the whole question section in every response to a
-query with OPT ("The minimal response MUST be the DNS header, question
-section, and an OPT record. This MUST also occur when a truncated response
-... is returned"), and `Dns.FormErrReply` keeps it in a FORMERR once an OPT
-record was read. RFC 1035 section 4.2.1 and RFC 6891 section 6.2.3 bound a
-UDP response by the budget. When the header and the questions alone do not
-fit the budget, no octets meet `Writes`: `writes_questions` states the bound
-every write meets, and the examples at the end show inputs the engine
-answers that way. This is a conflict between those RFC rules, left to the
-spec owner; `Obligations.writeComplete` does not oblige a write there. -/
+RFC 6891 section 7 keeps the question section of an otherwise valid
+standard EDNS query. The malformed standard-query exception in RFC 9619
+section 4 and the unimplemented-operation errors in RFC 8906 sections
+3.1.4 and 7 do not require copying an invalid or unfamiliar body. The
+retained questions and every UDP response still obey the channel budget
+(RFC 1035 section 4.2.1 and RFC 6891 section 6.2.3). -/
 
 /-- Two names that share no suffix other than the root. -/
 def NoSharedSuffix (a b : Name) : Prop := ∀ s : Name, s ≠ [] → s <:+ a → ¬ s <:+ b
@@ -2672,7 +2671,7 @@ theorem responseWire_questions {origin : Origin} {m : Message} {budget : Nat} {h
     (∀ f, origin = .malformed f → QuestionsApart m.question →
       12 + questionOctets m.question ≤ budget) ∧
     (∀ q o, origin = .query q → q.opt? = some o →
-      (q.header.opcode.val ≠ 0 ∨ q.question.length ≤ 1) → QuestionsApart q.question →
+      (q.header.opcode.val = 0 ∧ q.question.length ≤ 1) → QuestionsApart q.question →
       12 + questionOctets q.question ≤ budget) := by
   cases origin with
   | malformed f =>
@@ -2684,22 +2683,23 @@ theorem responseWire_questions {origin : Origin} {m : Message} {budget : Nat} {h
     cases hq
     obtain ⟨full, fb, sent, _, _, _, _, hrt, he, hl, _⟩ := h
     have hqs : sent.question = q.question := by
-      rcases (hrt.2.2.2.2.2.1 o ho).2.1 with hsame | ⟨hop, hlen, _⟩
+      rcases (hrt.2.2.2.2.2.1 o ho).2.1 with hsame | ⟨hop, hlen, _⟩ | ⟨herr, _⟩
       · exact hsame
-      · rcases hvalid with hn | hn <;> omega
+      · omega
+      · exact (herr.1 hvalid.1).elim
     have := encodes_questionOctets he (hqs ▸ hA)
     rw [hqs] at this
     exact Nat.le_trans this hl
 
-/-- Every write fits its retained questions within the budget. For an EDNS
-query not subject to the invalid multi-question exception of RFC 9619
-section 4, RFC 6891 section 7 retains the query's question section. -/
+/-- Every write fits its retained questions within the budget. For an
+otherwise valid standard EDNS query, RFC 6891 section 7 retains its
+question section. -/
 theorem writes_questions {route : Route} {origin : Origin} {m : Message} {budget : Nat}
     {held : List RR} {out : Bytes} (h : Writes (.respond route origin m budget held) out) :
     (∀ f, origin = .malformed f → QuestionsApart m.question →
       12 + questionOctets m.question ≤ budget) ∧
     (∀ q o, origin = .query q → q.opt? = some o →
-      (q.header.opcode.val ≠ 0 ∨ q.question.length ≤ 1) → QuestionsApart q.question →
+      (q.header.opcode.val = 0 ∧ q.question.length ≤ 1) → QuestionsApart q.question →
       12 + questionOctets q.question ≤ budget) := by
   cases route with
   | udp l r => exact responseWire_questions h
@@ -3572,7 +3572,7 @@ theorem twoQuestion_formErr_writes : Writes (serverOutput twoQuestionConfig exam
     refine ⟨rfl, rfl, rfl, rfl, (fun h => absurd h (by decide)), ?_, ?_, sender⟩
     · intro o ho
       cases ho
-      exact ⟨⟨_, rfl, rfl⟩, Or.inr ⟨rfl, by decide, List.nil_sublist _⟩, by decide⟩
+      exact ⟨⟨_, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, by decide, List.nil_sublist _⟩), by decide⟩
     · refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro a ha
         rw [records] at ha

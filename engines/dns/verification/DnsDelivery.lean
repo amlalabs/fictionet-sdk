@@ -1,4 +1,4 @@
-import DnsEngineSpec
+import DnsSatisfiable
 
 namespace DnsEngine.Interface
 
@@ -434,34 +434,103 @@ theorem unsupported_oversized_receivable : MessageBelow unsupportedOversizedQuer
 theorem unsupported_oversized_notimp :
     immediateError unsupportedOversizedQuery = some Dns.Rcode.notImp := by decide +kernel
 
-/-- The unsupported opcode has no multiple-question exception in the
-current response-question contract. Its retained questions cannot fit the
-requestor's advertised UDP budget, so even the mandatory NOTIMP is
-unwritable. This is a remaining contract conflict, not a delivery proof. -/
-theorem unsupported_oversized_unwritable (cfg : Config) (src dst : Dns.Endpoint) :
-    ¬ ∃ out, Writes
-      (serverOutput cfg (.udp src dst) unsupportedOversizedQuery ⟨false, 4, [], []⟩ []) out := by
-  rintro ⟨out, hw⟩
-  have hquestions := (writes_questions hw).2 unsupportedOversizedQuery
-    ⟨512, 0, 0, false, 0, []⟩ rfl rfl (Or.inl (by decide))
-    (lastLabels_apart (by decide +kernel))
-  have hbudget := responseBudget_udp_le cfg src dst unsupportedOversizedQuery
-  have hupper : responseBudget cfg (.udp src dst) unsupportedOversizedQuery ≤ 512 := by
-    have hlimit : Dns.udpResponseLimit unsupportedOversizedQuery = 512 := by decide +kernel
-    rw [hlimit] at hbudget
-    exact hbudget
-  have hlength : 12 + questionOctets unsupportedOversizedQuery.question = 771 := by decide +kernel
+/-- All three errors of an unimplemented operation may omit its unfamiliar
+question body; the established singleton echo remains the engine's choice. -/
+theorem unsupported_error_questions_empty (cfg : Config) (q : Dns.Message) (code : Nat)
+    (herr : Dns.UnsupportedQuestionError q.header.opcode code)
+    (hcount : q.question.length ≠ 1) :
+    (responseMessage cfg q ⟨false, code, [], []⟩).question = [] := by
+  simp [responseMessage, hcount, herr]
+
+def unsupportedReply : Dns.Message :=
+  responseMessage DnsEngine.Satisfiable.modelConfig unsupportedOversizedQuery ⟨false, 4, [], []⟩
+
+def unsupportedReplyBytes : Dns.Bytes :=
+  [0, 42, 144, 4, 0, 0, 0, 0, 0, 0, 0, 1,
+   0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0]
+
+def unsupportedCopiedBytes : Dns.Bytes :=
+  [0, 42, 144, 4, 0, 3, 0, 0, 0, 0, 0, 1] ++
+    (unsupportedOversizedQuestions.map fun q => q.qname.flat ++ [0, 1, 0, 1]).flatten ++
+    [0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0]
+
+theorem unsupported_reply_eq : unsupportedReply =
+    ⟨⟨42, true, 2, false, false, false, false, 0, 4⟩, [], [], [],
+      [.opt ⟨4096, 0, 0, false, 0, []⟩]⟩ := by decide +kernel
+
+theorem unsupported_reply_sender : Dns.SenderRules unsupportedReply := by
+  rw [unsupported_reply_eq]
+  refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by decide⟩ <;>
+    simp [Dns.Message.records, Dns.Message.additionalRRs, Dns.Message.opt?]
+  intro pre x post h _
+  rcases pre with _ | ⟨p, pre⟩ <;> simp_all
+
+theorem unsupported_reply_response : Dns.ResponseTo unsupportedOversizedQuery unsupportedReply := by
+  refine ⟨rfl, rfl, rfl, rfl, (fun h => absurd h (by decide)), ?_, ?_, unsupported_reply_sender⟩
+  · intro o ho
+    have he : o = ⟨512, 0, 0, false, 0, []⟩ := by
+      simpa [unsupportedOversizedQuery, Dns.Message.opt?] using ho.symm
+    subst he
+    exact ⟨⟨_, rfl, rfl⟩,
+      Or.inr (Or.inr ⟨⟨by decide, Or.inr (Or.inl rfl)⟩, rfl⟩), by decide +kernel⟩
+  · rw [unsupported_reply_eq]
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp [Dns.Message.records, Dns.Message.additionalRRs]
+
+def unsupportedOut : Output :=
+  serverOutput DnsEngine.Satisfiable.modelConfig DnsEngine.Satisfiable.serverRoute
+    unsupportedOversizedQuery ⟨false, 4, [], []⟩ []
+
+theorem unsupported_reply_writes : Writes unsupportedOut unsupportedReplyBytes := by
+  have he : Dns.Encodes unsupportedReply unsupportedReplyBytes := by
+    refine ⟨⟨unsupportedReply, DnsEngine.Satisfiable.sender_decodes_to ?_, rfl⟩,
+      ?_, unsupported_reply_sender⟩
+    · rw [unsupported_reply_eq]; decide +kernel
+    · rw [unsupported_reply_eq]; decide +kernel
+  have hp : Packetized [] unsupportedReply unsupportedReply := by
+    rw [unsupported_reply_eq]
+    simp [Packetized, Dns.Message.additionalRRs, Dns.AdditionalAddresses]
+  exact ⟨unsupportedReply, unsupportedReplyBytes, unsupportedReply, hp,
+    DnsEngine.Satisfiable.truncation_whole unsupported_reply_response rfl he (by decide)⟩
+
+/-- The old copied response consumes 782 octets. The fixed budget rejects
+that transmitted behavior, while permitting the shorter operation error. -/
+theorem unsupported_copied_bytes_rejected : ¬ Writes unsupportedOut unsupportedCopiedBytes := by
+  intro h
+  obtain ⟨_, _, _, _, _, _, _, _, _, hlen, _⟩ := h
+  have : unsupportedCopiedBytes.length = 782 := by decide +kernel
+  have : responseBudget DnsEngine.Satisfiable.modelConfig DnsEngine.Satisfiable.serverRoute
+      unsupportedOversizedQuery = 512 := by decide
   omega
 
-theorem unsupported_oversized_host_none {σ : Type} {impl : Engine σ} {host : Host}
-    (h : Obligations impl host) (cfg : Config) (src dst : Dns.Endpoint) :
-    host.write
-      (serverOutput cfg (.udp src dst) unsupportedOversizedQuery ⟨false, 4, [], []⟩ []) = none := by
-  cases hw : host.write
-      (serverOutput cfg (.udp src dst) unsupportedOversizedQuery ⟨false, 4, [], []⟩ []) with
-  | none => rfl
-  | some w => exact (unsupported_oversized_unwritable cfg src dst
-      ⟨w.2, (h.writeSound _ _ hw).2⟩).elim
+/-- A real oversized unknown-operation query is delivered, answered and
+written by every obligated engine and host, rather than silently lost. -/
+theorem unsupported_oversized_run {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) :
+    (impl.run (impl.start DnsEngine.Satisfiable.modelConfig)
+      [host.deliver DnsEngine.Satisfiable.serverRoute unsupportedOversizedBytes, .drain]).1 =
+      [none, some unsupportedOut] ∧ (host.write unsupportedOut).isSome := by
+  have hc := DnsEngine.Satisfiable.modelConfig_admitted
+  have hd : host.deliver DnsEngine.Satisfiable.serverRoute unsupportedOversizedBytes =
+      .message DnsEngine.Satisfiable.serverRoute unsupportedOversizedQuery 782 :=
+    DnsEngine.Satisfiable.delivers_decoded (DnsEngine.Satisfiable.decodes_to (by decide +kernel))
+      (h.deliver _ _)
+  rw [hd]
+  have hl : DnsEngine.Satisfiable.listener.addr ∈
+      DnsEngine.Satisfiable.modelConfig.unicastAddresses := by decide
+  obtain ⟨o1, T1, hT1, a1⟩ := (DnsEngine.Satisfiable.At.start h hc).next h hc
+    (i := .message DnsEngine.Satisfiable.serverRoute unsupportedOversizedQuery 782)
+    ⟨⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩, by decide,
+      unsupported_oversized_receivable⟩
+    (fun _ _ ht => DnsEngine.Satisfiable.error_inv (code := 4) rfl (by decide)
+      unsupported_oversized_notimp (by decide) rfl
+      (fun x hx => DnsEngine.Satisfiable.serverRoute_udp hl hx) ht)
+  subst hT1
+  obtain ⟨o2, _, _, _⟩ := a1.next h hc (i := .drain) trivial
+    (fun _ _ ht => DnsEngine.Satisfiable.drain_inv rfl ht)
+  refine ⟨?_, h.writeComplete _ ⟨_, unsupported_reply_writes⟩⟩
+  simp only [DnsEngine.Satisfiable.run_cons, DnsEngine.Satisfiable.run_nil, o1, o2]
+  rfl
 
 #print axioms delivers_provenance
 #print axioms decodeName_wireLength
@@ -493,7 +562,12 @@ theorem unsupported_oversized_host_none {σ : Type} {impl : Engine σ} {host : H
 #print axioms versioned_multi_formerr
 #print axioms unsupported_oversized_receivable
 #print axioms unsupported_oversized_notimp
-#print axioms unsupported_oversized_unwritable
-#print axioms unsupported_oversized_host_none
+#print axioms unsupported_error_questions_empty
+#print axioms unsupported_reply_eq
+#print axioms unsupported_reply_sender
+#print axioms unsupported_reply_response
+#print axioms unsupported_reply_writes
+#print axioms unsupported_copied_bytes_rejected
+#print axioms unsupported_oversized_run
 
 end DnsEngine.Interface
