@@ -1126,6 +1126,13 @@ structure ServerConfig where
   buffering and loss; a full engine leaves the next input with its caller.
   This does not change any reply required for a consumed datagram. -/
   outputCapacity : Nat := 64
+  /-- RFC 2131 sections 4.2 and 4.3.4: finite peer-created allocation
+  records. Inactive history is reused before refusing a new allocation;
+  trusted restored databases are not restricted by this budget. -/
+  bindingCapacity : Nat := 64
+  /-- RFC 2131 sections 4.2 and 4.3.1: provisional offers consume local
+  records until their hold expires or the client chooses a server. -/
+  offerCapacity : Nat := 64
 
 /-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
 the wire contract, filtered only by the server's actual recognition. -/
@@ -1184,6 +1191,18 @@ def serverTick (s : ServerState) (milliseconds : Nat) : ServerState :=
 /-- RFC 2131 section 4.2: identify a client's stored binding by exact key. -/
 def bindingFor (s : ServerState) (key : ClientKey) : Option Binding :=
   s.bindings.find? (fun b => b.key == key)
+
+/-- RFC 2131 sections 4.2 and 4.3.4: reuse a closed record before applying
+an administrative refusal. Remembered initialization parameters are kept
+while space permits; an old allocation cannot reserve storage forever. -/
+def BindingRoom (c : ServerConfig) (s : ServerState) (m : Message) : Prop :=
+  (∃ b ∈ s.bindings, b.key = clientKey m) ∨
+  (∃ b ∈ s.bindings, b.active = false) ∨ s.bindings.length < c.bindingCapacity
+
+/-- RFC 2131 sections 4.2 and 4.3.1: a retransmission replaces its own
+offer even when no new provisional record is available. -/
+def OfferRoom (c : ServerConfig) (s : ServerState) (m : Message) : Prop :=
+  (∃ o ∈ s.offers, o.key = clientKey m) ∨ s.offers.length < c.offerCapacity
 
 /-- RFC 2131 sections 3.1 and 4.3.1: quarantined, committed elsewhere and
 provisionally offered addresses cannot be allocated to another client. -/
@@ -1443,16 +1462,21 @@ def recordOffer (c : ServerConfig) (s : ServerState) (request reply : Message)
 /-- RFC 2131 sections 3.1 and 4.3.2: commit persists before ACK; local
 database duration may be longer than the advertised lease to tolerate drift. -/
 def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
-    (committedDuration : Duration) (dest : Dest) : ServerState :=
+    (committedDuration : Duration) (dest : Dest) (capacity : Nat := 64) : ServerState :=
   let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, active := true, parameters := reply.parameters }
-  let bindings := b :: s.bindings.filter (fun old => old.key != b.key)
+  let bindings := b :: s.bindings.filter (fun old =>
+    old.key != b.key && (old.active || s.bindings.length < capacity))
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
 /-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
 terminate all offers and leases using it. The mark is persisted. -/
-def quarantine (s : ServerState) (address : IPv4) : ServerState :=
-  let unavailable := (address :: s.unavailable).eraseDups
-  let bindings := s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
+def quarantine (s : ServerState) (address : IPv4)
+    (catalog : List IPv4 := [address]) : ServerState :=
+  let unavailable := if catalog.contains address && !s.unavailable.contains address then address :: s.unavailable
+    else s.unavailable
+  let bindings := if catalog.contains address then
+      s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
+    else s.bindings.filter (fun b => b.address != address)
   { s with unavailable, bindings, offers := s.offers.filter (fun o => o.address != address), checks := s.checks.filter (fun o => o.address != address), storage := .queued, afterStored := [.conflict address], outputs := s.outputs ++ [.persist bindings unavailable] }
 
 /-- RFC 2131 section 4.3.4: release changes only the matching lease; keep
@@ -1574,6 +1598,13 @@ def ConsistentOffer (s : ServerState) (request reply : Message) : Prop :=
 /-- RFC 2131 sections 4.2 through 4.3.5: every inbound message has one of
 these responses. DECLINE and RELEASE do not wait for another packet/ACK. -/
 inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState → Received → ServerState → Prop where
+  /-- RFC 2131 section 4.2 permits administrative allocation refusal even
+  when free addresses exist. This refusal bounds peer-created records,
+  after reuse of closed records, without restricting trusted setup. -/
+  | allocationFull (s : ServerState) (r : Received) :
+      ((r.message.msgType = .discover ∧ ¬ OfferRoom c s r.message) ∨
+       (r.message.msgType = .request ∧ ¬ BindingRoom c s r.message)) →
+      ServerReceive c entropy s r s
   | administrative (s : ServerState) (r : Received) :
       (r.message.msgType = .discover ∨ r.message.msgType = .request) →
       registered c r.message = false → ServerReceive c entropy s r s
@@ -1604,7 +1635,8 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       (pool ∈ c.probesDisabled ∨
         (bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
       LeaseReply c s r pool a .offer (offerDuration c s r.message pool) word reply →
-      ReplyRoute r.message reply r.directUnicastPossible dest → ServerReceive c entropy s r (recordOffer c s r.message reply pool dest)
+      ReplyRoute r.message reply r.directUnicastPossible dest → OfferRoom c s r.message →
+      ServerReceive c entropy s r (recordOffer c s r.message reply pool dest)
   | otherServer (s : ServerState) (r : Received) : selectedOther c r.message = true →
       ServerReceive c entropy s r { s with offers := s.offers.filter (fun o => o.key != clientKey r.message), checks := s.checks.filter (fun x => clientKey x.request != clientKey r.message) }
   | acknowledge (s : ServerState) (r : Received) (pool : Nat)
@@ -1615,7 +1647,8 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       LeaseReply c s r pool (requestAddress r.message) .ack advertised word reply →
       ConsistentOffer s r.message reply →
       ReplyRoute r.message reply r.directUnicastPossible dest →
-      ServerReceive c entropy s r (commitBinding s r.message reply pool committed dest)
+      BindingRoom c s r.message →
+      ServerReceive c entropy s r (commitBinding s r.message reply pool committed dest c.bindingCapacity)
   | negative (s : ServerState) (r : Received) (pool : Nat) (server : IPv4) :
       r.message.msgType = .request → registered c r.message = true → receivePool c r = some pool →
       shouldNak c s r.message pool = true → server ∈ serverIdentifiers c pool r →
@@ -1633,7 +1666,8 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       ServerReceive c entropy s r s
   | decline (s : ServerState) (r : Received) (a server : IPv4) :
       r.message.msgType = .decline → r.message.serverId = some server → server ∈ c.addresses →
-      r.message.requestedIp = some a → ServerReceive c entropy s r (quarantine s a)
+      r.message.requestedIp = some a →
+      ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)))
   | release (s : ServerState) (r : Received) (server : IPv4) :
       r.message.msgType = .release → r.message.serverId = some server → server ∈ c.addresses →
       ServerReceive c entropy s r (serverRelease s r.message)
@@ -1657,9 +1691,13 @@ only if its candidate remains available. An in-use result marks it
 unavailable; a subsequent DISCOVER chooses among the remaining addresses. -/
 inductive ServerProbe (c : ServerConfig) (entropy : Entropy) :
     ServerState → IPv4 → ProbeResult → ServerState → Prop where
+  | allocationFull (s : ServerState) (a : IPv4) (pending : PendingOffer) :
+      pending ∈ s.checks → pending.address = a → ¬ OfferRoom c s pending.request →
+      ServerProbe c entropy s a .clear
+        { s with checks := s.checks.filter (fun x => x.address != a) }
   | conflict (s : ServerState) (a : IPv4) :
       (∃ pending ∈ s.checks, pending.address = a) →
-      ServerProbe c entropy s a .inUse (quarantine s a)
+      ServerProbe c entropy s a .inUse (quarantine s a (c.pools.flatMap (·.addresses)))
   | clear (s : ServerState) (a : IPv4) (pending : PendingOffer)
       (word : UInt32) (reply : Message) (dest : Dest) :
       word = entropy s.entropyIndex →
@@ -1668,6 +1706,7 @@ inductive ServerProbe (c : ServerConfig) (entropy : Entropy) :
       LeaseReply c s ⟨pending.request, pending.interfaceAddress, pending.directUnicastPossible⟩ pending.pool a .offer
         (offerDuration c s pending.request pending.pool) word reply →
       ReplyRoute pending.request reply pending.directUnicastPossible dest →
+      OfferRoom c s pending.request →
       ServerProbe c entropy s a .clear (recordOffer c s pending.request reply pending.pool dest)
   | stale (s : ServerState) (a : IPv4) (result : ProbeResult) :
       (∀ pending ∈ s.checks, pending.address ≠ a) → ServerProbe c entropy s a result s
