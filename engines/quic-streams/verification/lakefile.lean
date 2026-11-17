@@ -22,3 +22,5 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsStorage
 
 @[default_target] lean_lib QuicStreamsStorageRefinement
+
+@[default_target] lean_lib QuicStreamsRetransmission
