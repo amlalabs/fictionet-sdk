@@ -1,4 +1,5 @@
 import TcpProtoSpec
+import StackBoundary
 import EntropySpec
 import Std
 import Init.Data.Rat
@@ -357,14 +358,17 @@ def Segment.timestamps (p : Segment) : Option (UInt32 × UInt32) :=
     Invalid checksums and headers never become messages. Illegal option
     framing can be reported separately, after the checksum passes.
     Return routes are the completed route as interpreted by IP. -/
-structure Arrival where
-  segment : Segment
-  broadcastDestination : Bool := false
-  sourceValid : Bool := true
-  more : Bool := false
-  ce : Bool := false
-  returnRoute : Option (List Nat) := none
-  deriving DecidableEq
+abbrev Arrival := StackBoundary.Arrival Segment
+
+namespace Arrival
+export StackBoundary.Arrival (mk)
+abbrev segment (a : Arrival) := StackBoundary.Arrival.segment a
+abbrev broadcastDestination (a : Arrival) := StackBoundary.Arrival.broadcastDestination a
+abbrev sourceValid (a : Arrival) := StackBoundary.Arrival.sourceValid a
+abbrev more (a : Arrival) := StackBoundary.Arrival.more a
+abbrev ce (a : Arrival) := StackBoundary.Arrival.ce a
+abbrev returnRoute (a : Arrival) := StackBoundary.Arrival.returnRoute a
+end Arrival
 
 /-- RFC 9293 section 3.9.2.2: decoded ICMP information, including the
     original type and code for asynchronous reports. IP demultiplexes the
@@ -2740,10 +2744,14 @@ def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
 /-- RFC 9293 sections 3.1 and 3.10.7: IP supplies addresses; the endpoint
     obtains ports from the decoded header, rather than trusting a free
     boolean claiming that the socket pair matches. -/
-structure Incoming where
-  source : Address
-  destination : Address
-  arrival : Arrival
+abbrev Incoming := StackBoundary.Incoming Address Arrival
+
+namespace Incoming
+export StackBoundary.Incoming (mk)
+abbrev source (i : Incoming) := StackBoundary.Incoming.source i
+abbrev destination (i : Incoming) := StackBoundary.Incoming.destination i
+abbrev arrival (i : Incoming) := StackBoundary.Incoming.arrival i
+end Incoming
 
 /-- RFC 9293 sections 3.1 and 3.9.1.1: derive a tuple from IP addresses and TCP ports. -/
 def Incoming.pair (i : Incoming) : SocketPair :=
