@@ -301,6 +301,8 @@ def Opens : Message → Bool
   | .headers _ | .interim _ | .pushPromise _ => true
   | _ => false
 
+/-- RFC 9113 §5.1.1: a queued frame that carries a field section names a valid
+stream identifier. -/
 def WireOK : Wire → Prop
   | .frame id m => Opens m = true → id ≤ MaxWindow
   | _ => True
@@ -308,6 +310,8 @@ def WireOK : Wire → Prop
 /-- The peer's SETTINGS_MAX_FRAME_SIZE is at least 16,384. -/
 def PeerOK (c : Connection) : Prop := Http2.minMaxFrameSize ≤ c.peerSettings.maxFrameSize
 
+/-- What each function of the transition keeps: the connection it returns has
+`PeerOK`, and every frame it queues has `WireOK`. -/
 def Good (r : Output × Connection) : Prop := PeerOK r.2 ∧ ∀ w ∈ r.1.wire, WireOK w
 
 @[simp] theorem put_peer (c : Connection) (id : Nat) (s : Stream) :
@@ -323,9 +327,6 @@ def Good (r : Output × Connection) : Prop := PeerOK r.2 ∧ ∀ w ∈ r.1.wire,
   unfold DiscardData; split <;> rfl
 @[simp] theorem localWindow_peer (c : Connection) (d : Int) :
     (LocalWindow c d).peerSettings = c.peerSettings := rfl
-
-theorem good_unchanged (o : Output) (c : Connection) (hc : PeerOK c) (ho : o.wire = []) :
-    Good (o, c) := ⟨hc, by simp [ho]⟩
 
 theorem good_fail (c : Connection) (e : ErrorCode) (hc : PeerOK c) : Good (Fail c e) := by
   refine ⟨hc, ?_⟩
@@ -1797,5 +1798,269 @@ theorem model_obligations : Obligations model where
   event _ _ _ := rfl
   fields _ _ _ := rfl
   timer _ _ _ := rfl
+
+
+/-! ## The obligations are not vacuous: concrete runs
+
+The model is not a machine that refuses everything: in these runs it starts,
+writes its preface, reads frames, delivers notices and field blocks, answers a
+request, keeps the SETTINGS timer and refuses a local call that does not fit
+its output budget. -/
+
+namespace Runs
+
+/-- Decoder limits that admit every integer of the examples. -/
+def limits : Limits := ⟨fun _ => 1 <<< 20, fun _ => 8⟩
+
+def serverConfig : Config := { role := .server, ours := {}, hpack := limits }
+
+noncomputable def server0 : Model :=
+  { view := (serverConfig.start).get rfl
+    dec := Ctx.initial Http2.defaultHeaderTableSize
+    enc := Ctx.initial Http2.defaultHeaderTableSize
+    limits := limits }
+
+/-- The server starts. -/
+theorem server_starts : model.start serverConfig = some server0 := rfl
+
+/-- `poll`: the server's first octets are its SETTINGS frame (RFC 9113 §3.4). -/
+theorem server_preface :
+    model.poll server0 =
+      .octets (Http2.encode (.settings false ((Entries .server {}).map protocolSetting))) := rfl
+
+/-- The client's connection preface: the magic and an empty SETTINGS frame. -/
+def clientPreface : Bytes := Http2.clientMagic ++ Http2.encode (.settings false [])
+
+/-- `read`: the server reads the client magic and the SETTINGS frame after it
+as one input, using 24 + 9 octets (RFC 9113 §3.4, §6.5). -/
+theorem server_reads_preface :
+    model.read server0 clientPreface = some (.receive (.settings false []) none, 33) := by
+  decide +kernel
+
+
+noncomputable def server1 : Model := (model.step server0 (.receive (.settings false []) none)).2
+
+/-- `step` and `event`: the SETTINGS frame is accepted and the application is told
+the settings in force (RFC 9113 §6.5.3). -/
+theorem server_accepts_preface :
+    (model.step server0 (.receive (.settings false []) none)).1 = true ∧
+      model.event server1 = some ⟨.settings {} {}, none, []⟩ := by
+  decide +kernel
+
+/-- `poll`: the SETTINGS acknowledgment follows the server's own SETTINGS frame. -/
+theorem server_acknowledges :
+    model.poll server1 =
+      .octets (Http2.encode (.settings false ((Entries .server {}).map protocolSetting))) ∧
+    model.poll (model.step server1 .drainWire).2 = .octets (Http2.encode (.settings true [])) := by
+  decide +kernel
+
+
+theorem decodeBlock_of_candidate (L : Limits) (c : Ctx) (bs : Bytes) (q : List Hpack.Decoded × Ctx)
+    (hc : candidate c bs = some q) (hq : Hpack.Decodes L true c bs q.1 q.2) :
+    decodeBlock L c bs = (some (q.1.map (·.field)), q.2) := by
+  have h : ∃ p : List Hpack.Decoded × Ctx, Hpack.Decodes L true c bs p.1 p.2 := ⟨q, hq⟩
+  unfold decodeBlock
+  simp only [h, ↓reduceDIte, hc, hq, ↓reduceIte]
+
+theorem read_frame (mo : Model) (bs : Bytes) (h : Http2.FrameHeader) (p rest : Bytes) (f : Frame)
+    (hm : MagicRejected mo.view bs = false)
+    (hs : Http2.splitFrame (bs.drop (magicLength mo.view)) = some (h, p, rest))
+    (hd : decodeAt (ReceiveLimits mo.view.engine).maxFrameSize h p = .ok f) :
+    model.read mo bs = some (.receive f (decodeResult mo.limits mo.dec mo.view f).1,
+      magicLength mo.view + 9 + h.length) := by
+  simp only [model, Model.read, hm, Bool.false_eq_true, ↓reduceIte, hs, hd]
+
+/-- A GET request for `https:///` in three indexed representations (RFC 7541
+§6.1, Appendix A entries 2, 7 and 4). -/
+def requestBlock : Bytes := [0x82, 0x87, 0x84]
+def requestFields : List Field :=
+  [⟨Hpack.ascii ":method", Hpack.ascii "GET"⟩, ⟨Hpack.ascii ":scheme", Hpack.ascii "https"⟩,
+   ⟨Hpack.ascii ":path", Hpack.ascii "/"⟩]
+def requestFrame : Frame := .headers 1 true true none none requestBlock
+
+theorem request_decodes :
+    Hpack.Decodes limits true (Ctx.initial 4096) requestBlock
+      (requestFields.map (fun f => ⟨f, false⟩)) (Ctx.initial 4096) := by
+  refine ⟨[.indexed 2, .indexed 7, .indexed 4], ?_, trivial, fun _ => ⟨[], _, rfl, by simp, ?_⟩,
+    _, rfl, rfl⟩
+  · refine ⟨[0x82], _, rfl, ?_, [0x87], _, rfl, ?_, [0x84], [], rfl, ?_, rfl⟩ <;>
+      (simp only [Hpack.RepWire, Hpack.IntIn, Hpack.Limits.policy, limits]; decide)
+  · intro r hr
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl <;> rfl
+
+/-- `read` with the HPACK decoder: the server reads a HEADERS frame and decodes
+its field block to the request (RFC 9113 §4.3, §8.3.1). -/
+theorem server_reads_request :
+    model.read server1 (Http2.encode requestFrame) =
+      some (.receive requestFrame (some requestFields), 12) := by
+  have hdec : server1.dec = Ctx.initial 4096 := by decide +kernel
+  have hview : server1.view.engine.failure = none ∧ server1.view.engine.transportClosed = false := by
+    decide +kernel
+  rw [read_frame server1 _ ⟨3, 1, 5, false, 1⟩ requestBlock [] requestFrame (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)]
+  have hres : decodeResult limits server1.dec server1.view requestFrame =
+      (some requestFields, Ctx.initial 4096) := by
+    unfold decodeResult
+    simp only [hview.1, hview.2, Option.isSome_none, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+      hdec]
+    have := decodeBlock_of_candidate limits (Ctx.initial 4096) requestBlock
+      (requestFields.map (fun f => ⟨f, false⟩), Ctx.initial 4096)
+      (by decide +kernel) request_decodes
+    simpa [requestFrame, Layers.completesBlock, Layers.blockBytes, Layers.fragmentBytes,
+      Function.comp_def] using this
+  have hl : server1.limits = limits := rfl
+  rw [hl, hres]
+  decide +kernel
+
+
+noncomputable def server2 : Model :=
+  (model.step server1 (.receive requestFrame (some requestFields))).2
+
+noncomputable def drainEvent (mo : Model) : Model := (model.step mo .drainEvent).2
+noncomputable def drainWire (mo : Model) : Model := (model.step mo .drainWire).2
+
+/-- `step`, `fields` and `event`: the request is accepted, its completed field
+block is handed over for HPACK processing, and after the two SETTINGS notices
+the application receives the request with its fields (RFC 9113 §4.3, §8.1). -/
+theorem server_delivers_request :
+    (model.step server1 (.receive requestFrame (some requestFields))).1 = true ∧
+      model.fields server2 = some [requestFrame] ∧
+      model.event (drainEvent (drainEvent server2)) = some ⟨.request 1, some requestFields, []⟩ := by
+  decide +kernel
+
+/-- A 200 response with no content. -/
+def responseFields : List Field := [⟨ascii ":status", ascii "200"⟩]
+
+noncomputable def server3 : Model := (model.step server2 (.sendHeaders 1 true responseFields)).2
+
+/-- `step` and `poll` with the HPACK writer: the response is accepted and, after
+the SETTINGS frame and its acknowledgment are written, goes out as one HEADERS
+frame with END_STREAM and END_HEADERS whose block is a literal without
+indexing: `00 07 :status 03 200` (RFC 7541 §6.2.2, RFC 9113 §6.2). -/
+theorem server_answers :
+    (model.step server2 (.sendHeaders 1 true responseFields)).1 = true ∧
+      model.poll (drainWire (drainWire server3)) =
+        .octets (Http2.encode (.headers 1 true true none none
+          ([0x00, 0x07] ++ ascii ":status" ++ [0x03] ++ ascii "200"))) := by
+  decide +kernel
+
+
+def clientConfig : Config := { role := .client, ours := {}, hpack := limits }
+
+noncomputable def client0 : Model :=
+  { view := (clientConfig.start).get rfl
+    dec := Ctx.initial Http2.defaultHeaderTableSize
+    enc := Ctx.initial Http2.defaultHeaderTableSize
+    limits := limits }
+
+/-- `poll` on a client: the client magic, then its SETTINGS frame (RFC 9113 §3.4). -/
+theorem client_preface :
+    model.start clientConfig = some client0 ∧
+      model.poll client0 = .octets (Http2.clientMagic ++
+        Http2.encode (.settings false ((Entries .client {}).map protocolSetting))) :=
+  ⟨rfl, by decide +kernel⟩
+
+noncomputable def client1 : Model := (model.step client0 (.tick 5100)).2
+
+/-- `timer`: the SETTINGS acknowledgment is due 5,100 ms after the frame was
+sent (a 100 ms round trip and 5,000 ms to process it); once that time has
+passed the timer gives 0 and `settingsTimeout` fails the connection with
+SETTINGS_TIMEOUT (RFC 9113 §6.5.3). -/
+theorem client_settings_timer :
+    model.timer client0 = some 5100 ∧ model.timer client1 = some 0 ∧
+      (model.step client1 .settingsTimeout).2.view.engine.failure = some .settingsTimeout := by
+  decide +kernel
+
+def tightConfig : Config := { role := .client, ours := {}, queuedOutputLimit := 1, hpack := limits }
+
+noncomputable def tight0 : Model :=
+  { view := (tightConfig.start).get rfl
+    dec := Ctx.initial Http2.defaultHeaderTableSize
+    enc := Ctx.initial Http2.defaultHeaderTableSize
+    limits := limits }
+
+/-- `step` busy: with one queued descriptor allowed and the SETTINGS frame still
+queued, a PING is refused and the state is unchanged (RFC 9113 §10.5); once
+the SETTINGS frame is written, the PING is accepted. -/
+theorem client_busy_then_accepted :
+    model.start tightConfig = some tight0 ∧
+      (model.step tight0 (.ping [0, 0, 0, 0, 0, 0, 0, 1])).1 = false ∧
+      (model.step tight0 (.ping [0, 0, 0, 0, 0, 0, 0, 1])).2.view = tight0.view ∧
+      (model.step (drainWire tight0) (.ping [0, 0, 0, 0, 0, 0, 0, 1])).1 = true :=
+  ⟨rfl, by decide +kernel, rfl, by decide +kernel⟩
+
+/-- `encoder`: a peer SETTINGS_HEADER_TABLE_SIZE of 0 lowers the encoding
+context's limit, and the next field block starts with a size update to 0
+(`20`) before its fields (RFC 7541 §4.2, §6.3; RFC 9113 §4.3.1). -/
+theorem encoder_follows_table_size :
+    (model.step server0 (.receive (.settings false [⟨1, 0⟩]) none)).2.enc =
+        (Ctx.initial 4096).setLimit 0 ∧
+      blockBytesOf ((Ctx.initial 4096).setLimit 0) responseFields =
+        [0x20, 0x00, 0x07] ++ ascii ":status" ++ [0x03] ++ ascii "200" := by
+  decide +kernel
+
+def smallTableConfig : Config :=
+  { role := .server, ours := { headerTableSize := 0 }, hpack := limits }
+
+noncomputable def small0 : Model :=
+  { view := (smallTableConfig.start).get rfl
+    dec := Ctx.initial Http2.defaultHeaderTableSize
+    enc := Ctx.initial Http2.defaultHeaderTableSize
+    limits := limits }
+
+/-- `decoder`: once the client acknowledges the server's SETTINGS_HEADER_TABLE_SIZE
+of 0, the decoding context's limit is 0 and a size update is required before
+the next block (RFC 9113 §4.3.1, §6.5.3). -/
+theorem decoder_follows_acknowledged_size :
+    model.start smallTableConfig = some small0 ∧
+      (model.step (model.step small0 (.receive (.settings false []) none)).2
+        (.receive (.settings true []) none)).2.dec =
+        { table := [], maxSize := 4096, limit := 0, pendingMin := some 0 } :=
+  ⟨rfl, by decide +kernel⟩
+
+end Runs
+
+
+/-! ## The frame codec rules are met too
+
+The reader above, as a frame codec (`Http2.Interface.Codec`), with the
+encoding as its writer, meets the frame codec obligations of the protocol
+spec. -/
+
+def frameCodec : Http2.Interface.Codec where
+  read m bs := match Http2.splitFrame bs with
+    | none => .more
+    | some (h, p, rest) => .frame h p (decodeAt m h p) rest
+  write f := some (Http2.encode f)
+
+theorem frameCodec_obligations : Http2.Interface.Obligations frameCodec where
+  read m bs := by
+    simp only [frameCodec]
+    split
+    · assumption
+    · rename_i h p rest hs
+      exact ⟨hs, decodeAt_allowed m h p⟩
+  writeSound f bs h := by
+    simp only [frameCodec, Option.some.injEq] at h
+    exact h.symm
+  writeComplete _ _ _ := rfl
+
+#print axioms model_obligations
+#print axioms frameCodec_obligations
+#print axioms Runs.server_starts
+#print axioms Runs.server_preface
+#print axioms Runs.server_reads_preface
+#print axioms Runs.server_accepts_preface
+#print axioms Runs.server_acknowledges
+#print axioms Runs.request_decodes
+#print axioms Runs.server_reads_request
+#print axioms Runs.server_delivers_request
+#print axioms Runs.server_answers
+#print axioms Runs.client_preface
+#print axioms Runs.client_settings_timer
+#print axioms Runs.client_busy_then_accepted
+#print axioms Runs.encoder_follows_table_size
+#print axioms Runs.decoder_follows_acknowledged_size
 
 end Http2Spec.Interface.Satisfiable
