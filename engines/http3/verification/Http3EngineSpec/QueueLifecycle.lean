@@ -4,12 +4,18 @@ namespace Http3Engine
 
 theorem EncodingState.retireStream {state : Connection} (valid : EncodingState state)
     (id : Nat) : EncodingState (retireStream state id) := by
-  refine { valid with streams := ?_ }
-  intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid.streams other row found
+  refine { valid with streams := ?_, streamCatalog := ?_, streamDistinct := ?_ }
+  · intro other row found
+    simp only [Http3Engine.retireStream] at found
+    split at found
+    · cases found
+    · exact valid.streams other row found
+  · intro other
+    by_cases same : other = id
+    · subst other
+      simp [Http3Engine.retireStream]
+    · simp [Http3Engine.retireStream, same, valid.streamCatalog]
+  · exact valid.streamDistinct.filter _
 
 theorem EncodingState.retirePush {state : Connection} (valid : EncodingState state)
     (id : Nat) : EncodingState (retirePush state id) := by

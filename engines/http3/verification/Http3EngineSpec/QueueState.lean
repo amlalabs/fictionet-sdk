@@ -11,6 +11,8 @@ structure EncodingState (state : Connection) : Prop where
   deferred : ∀ frame ∈ state.deferredControl, ∀ maximum id, VarInt id →
     LowerEncodable maximum (.frame id frame)
   streams : ∀ id row, state.streams id = some row → VarInt id
+  streamCatalog : ∀ id, id ∈ state.streamIds ↔ ∃ row, state.streams id = some row
+  streamDistinct : state.streamIds.Nodup
   pushes : ∀ id row, state.pushes id = some row → VarInt id ∧
     ∀ stream, row.stream = some stream → VarInt stream
   control : ∀ id, state.localControl = some id → VarInt id
@@ -29,13 +31,26 @@ theorem initial_encoding_state (c : Config) (n : Negotiated) : EncodingState (in
 
 theorem EncodingState.putStream {state : Connection} (valid : EncodingState state)
     (id : Nat) (row : Stream) (stream : VarInt id) : EncodingState (putStream state id row) := by
-  refine { valid with streams := ?_ }
-  intro other found present
-  simp only [Http3Engine.putStream] at present
-  split at present
-  · rename_i same
-    simpa only [same] using stream
-  · exact valid.streams other found present
+  refine { valid with streams := ?_, streamCatalog := ?_, streamDistinct := ?_ }
+  · intro other found present
+    simp only [Http3Engine.putStream] at present
+    split at present
+    · rename_i same
+      simpa only [same] using stream
+    · exact valid.streams other found present
+  · intro other
+    by_cases same : other = id
+    · subst other
+      by_cases present : id ∈ state.streamIds <;> simp [Http3Engine.putStream, present]
+    · simp only [Http3Engine.putStream, same, ite_false]
+      split
+      · exact valid.streamCatalog other
+      · simpa [same] using valid.streamCatalog other
+  · simp only [Http3Engine.putStream]
+    split
+    · exact valid.streamDistinct
+    · rename_i absent
+      simpa using valid.streamDistinct.concat absent
 
 theorem EncodingState.putPush {state : Connection} (valid : EncodingState state)
     (id : Nat) (row : Push) (push : VarInt id)
