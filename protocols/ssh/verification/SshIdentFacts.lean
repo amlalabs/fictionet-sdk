@@ -273,5 +273,358 @@ theorem runBefore_split (sep : UInt8) (l : Bytes) (f : Nat) (hf : f ≤ l.length
       simp only [List.drop_succ_cons]
       omega
 
+/-! ## One line, for either side
+
+A server reads the client's line with `recvClientIdent`; a client reads the
+server's identification line, once it sees "SSH-", the same way but for the
+protoversions it accepts. `readIdentLine` is that shared reading. -/
+
+/-- An identification line from the front of the stream, read for the
+protoversions `accepted`. -/
+def readIdentLine (accepted : List Bytes) (mode : IdentMode) (s : Bytes) :
+    Except IdentError (Ident × Bytes) :=
+  match takeIdentLine mode s with
+  | .error e => .error e
+  | .ok (body, rest) =>
+    if !startsWithSSH body then .error .notIdent
+    else match parseIdentBody accepted body with
+      | .ok i => .ok (i, rest)
+      | .error e => .error e
+
+theorem recvClientIdent_eq (mode : IdentMode) (s : Bytes) :
+    recvClientIdent mode s = readIdentLine serverAccepts mode s := rfl
+
+/-- The rest of `readIdentLine` once the line's LF is found: the line
+before its LF, and the bytes after the LF. -/
+def readBody (accepted : List Bytes) (mode : IdentMode) (line rest : Bytes) :
+    Except IdentError (Ident × Bytes) :=
+  match stripCR mode line with
+  | .error e => .error e
+  | .ok body =>
+    if !startsWithSSH body then .error .notIdent
+    else match parseIdentBody accepted body with
+      | .ok i => .ok (i, rest)
+      | .error e => .error e
+
+/-- `readIdentLine` in runs: the run before LF among the first 255 bytes,
+then the line before it. -/
+theorem readIdentLine_eq (accepted : List Bytes) (mode : IdentMode) (s : Bytes) :
+    readIdentLine accepted mode s =
+      if runBefore 10 (s.take 255) = min s.length 255 then
+        (if min s.length 255 = 255 then .error .tooLong else .error .incomplete)
+      else readBody accepted mode (s.take (runBefore 10 (s.take 255)))
+        (s.drop (runBefore 10 (s.take 255) + 1)) := by
+  unfold readIdentLine
+  rw [takeIdentLine_eq]
+  by_cases h1 : runBefore 10 (s.take 255) = min s.length 255
+  · by_cases h2 : min s.length 255 = 255 <;> simp [h1, h2]
+  · simp only [h1, ↓reduceIte, readBody]
+    cases stripCR mode (s.take (runBefore 10 (s.take 255))) <;> rfl
+
+/-- The first four bytes of a stream that starts with "SSH-". -/
+theorem ssh_bytes (s : Bytes) (h : startsWithSSH s = true) (j : Nat) (hj : j < 4) :
+    ∃ b, s[j]? = some b ∧ b ≠ 10 ∧ b ≠ 13 := by
+  unfold startsWithSSH at h
+  have hn : nm "SSH-" = [83, 83, 72, 45] := by decide
+  have h4 : s.take 4 = [83, 83, 72, 45] := by rw [← hn]; simpa using h
+  match s, h4 with
+  | a :: b :: c :: d :: r, h4 =>
+    simp only [List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at h4
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := h4
+    match j, hj with
+    | 0, _ => exact ⟨83, rfl, by decide, by decide⟩
+    | 1, _ => exact ⟨83, rfl, by decide, by decide⟩
+    | 2, _ => exact ⟨72, rfl, by decide, by decide⟩
+    | 3, _ => exact ⟨45, rfl, by decide, by decide⟩
+
+theorem ssh_length (s : Bytes) (h : startsWithSSH s = true) : 4 ≤ s.length := by
+  obtain ⟨b, hb, -⟩ := ssh_bytes s h 3 (by omega)
+  have := (List.getElem?_eq_some_iff.mp hb).1
+  omega
+
+/-- When the stream starts with "SSH-", so does its line's body. -/
+theorem takeIdentLine_ssh (mode : IdentMode) (s body rest : Bytes) (h : startsWithSSH s = true)
+    (ht : takeIdentLine mode s = .ok (body, rest)) : startsWithSSH body = true := by
+  have hl := ssh_length s h
+  rw [takeIdentLine_eq] at ht
+  have htl : ((s.take 255).length) = min s.length 255 := by
+    simp only [List.length_take]; omega
+  have hk : runBefore 10 (s.take 255) = 4 + runBefore 10 ((s.take 255).drop 4) := by
+    apply runBefore_split
+    · rw [htl]; omega
+    · intro j hj hc
+      obtain ⟨b, hb, h10, -⟩ := ssh_bytes s h j hj
+      rw [List.getElem?_take] at hc
+      simp only [show j < 255 by omega, ↓reduceIte, hb, Option.some.injEq] at hc
+      exact h10 hc
+  generalize hK : runBefore 10 (s.take 255) = k at ht hk
+  have hkle : k ≤ min s.length 255 := by rw [← hK, ← htl]; exact runBefore_le _ _
+  have hs4 : (s.take 4 == nm "SSH-") = true := h
+  by_cases hw : k = min s.length 255
+  · simp only [hw, ↓reduceIte] at ht
+    split at ht <;> cases ht
+  · simp only [hw, ↓reduceIte] at ht
+    rw [stripCR_take mode s k (by omega)] at ht
+    by_cases hcr : 0 < k ∧ s[k - 1]? = some 13
+    · simp only [hcr, and_self, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at ht
+      obtain ⟨rfl, -⟩ := ht
+      have h5 : 5 ≤ k := by
+        by_contra hlt
+        obtain ⟨b, hb, -, h13⟩ := ssh_bytes s h (k - 1) (by omega)
+        rw [hcr.2] at hb
+        cases hb
+        exact h13 rfl
+      rw [startsWithSSH_take]
+      simp only [hs4, Bool.and_true, decide_eq_true_eq]
+      omega
+    · simp only [hcr, ↓reduceIte] at ht
+      by_cases hm : mode = .lenient
+      · simp only [hm, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at ht
+        obtain ⟨rfl, -⟩ := ht
+        rw [startsWithSSH_take]
+        simp only [hs4, Bool.and_true, decide_eq_true_eq]
+        omega
+      · simp only [hm, ↓reduceIte] at ht
+        cases ht
+
+/-! ## The client reading the server's lines -/
+
+/-- The other line a client keeps, without its CR before LF. -/
+def dropCR (l : Bytes) : Bytes := if l.getLast? = some 13 then l.dropLast else l
+
+/-- With enough fuel for every line, `recvServerIdentAux` is
+`recvServerIdent`. -/
+theorem recvServerIdentAux_fuel (mode : IdentMode) :
+    ∀ (f g : Nat) (s : Bytes), s.length < f → s.length < g →
+      recvServerIdentAux mode f s = recvServerIdentAux mode g s := by
+  intro f
+  induction f with
+  | zero => intro g s h; omega
+  | succ f ih =>
+    intro g s hf hg
+    match g, hg with
+    | g + 1, hg =>
+      simp only [recvServerIdentAux]
+      split
+      · rfl
+      · split
+        · rfl
+        · rename_i l rest hs
+          rw [splitLine_eq] at hs
+          split at hs
+          · rename_i hlt
+            cases hs
+            rw [ih g _ (by simp only [List.length_drop]; omega) (by simp only [List.length_drop]; omega)]
+          · cases hs
+
+
+theorem recvServerIdent_ssh (mode : IdentMode) (s : Bytes) (h : startsWithSSH s = true) :
+    recvServerIdent mode s = match readIdentLine clientAccepts mode s with
+      | .ok (i, r) => .ok ([], i, r)
+      | .error e => .error e := by
+  have hl : recvServerIdent mode s = match takeIdentLine mode s with
+      | .error e => .error e
+      | .ok (body, rest') => match parseIdentBody clientAccepts body with
+        | .ok i => .ok ([], i, rest')
+        | .error e => .error e := by
+    rw [recvServerIdent, recvServerIdentAux]
+    simp only [h, ↓reduceIte]
+    rfl
+  rw [hl, readIdentLine]
+  rcases ht : takeIdentLine mode s with e | ⟨body, rest⟩
+  · rfl
+  · have hb := takeIdentLine_ssh mode s body rest h ht
+    simp only [hb, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    rcases parseIdentBody clientAccepts body with e | i <;> rfl
+
+theorem recvServerIdent_other (mode : IdentMode) (s : Bytes) (h : startsWithSSH s = false) :
+    recvServerIdent mode s = match splitLine s with
+      | none => .error .incomplete
+      | some (l, rest) => match recvServerIdent mode rest with
+        | .ok (ls, i, r) => .ok (dropCR l :: ls, i, r)
+        | .error e => .error e := by
+  have hl : recvServerIdent mode s = match splitLine s with
+      | none => .error .incomplete
+      | some (l, rest) => match recvServerIdentAux mode s.length rest with
+        | .ok (ls, i, r) => .ok (dropCR l :: ls, i, r)
+        | .error e => .error e := by
+    rw [recvServerIdent, recvServerIdentAux]
+    simp only [h, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  rw [hl]
+  rcases hs : splitLine s with _ | ⟨l, rest⟩
+  · rfl
+  · have hs' := hs
+    rw [splitLine_eq] at hs'
+    split at hs'
+    · rename_i hlt
+      cases hs'
+      simp only
+      rw [recvServerIdentAux_fuel mode s.length
+        ((s.drop (runBefore 10 s + 1)).length + 1) _ (by simp only [List.length_drop]; omega)
+        (by omega)]
+      rfl
+    · cases hs'
+
+/-- The other lines a client has read, from bytes made of whole lines:
+each without its LF and its CR before LF. -/
+def preambleLines (s : Bytes) : List Bytes := ((splitOnByte 10 s).dropLast).map dropCR
+
+theorem splitOnByte_ne_nil (sep : UInt8) (s : Bytes) : splitOnByte sep s ≠ [] := by
+  cases s with
+  | nil => simp [splitOnByte]
+  | cons b r =>
+    simp only [splitOnByte]
+    split
+    · simp
+    · split <;> simp
+
+theorem preambleLines_nil : preambleLines [] = [] := rfl
+
+/-- A piece without the separator, the separator, then more. -/
+theorem splitOnByte_sep (sep : UInt8) (l r : Bytes) (hl : runBefore sep l = l.length) :
+    splitOnByte sep (l ++ sep :: r) = l :: splitOnByte sep r := by
+  induction l with
+  | nil => simp [splitOnByte]
+  | cons b l ih =>
+    rw [runBefore_cons] at hl
+    by_cases hb : b = sep
+    · simp [hb] at hl
+    · simp only [hb, ↓reduceIte, List.length_cons, Nat.add_right_cancel_iff] at hl
+      simp only [List.cons_append, splitOnByte, hb, ↓reduceIte, ih hl]
+
+theorem preambleLines_line (l r : Bytes) (hl : runBefore 10 l = l.length) :
+    preambleLines (l ++ 10 :: r) = dropCR l :: preambleLines r := by
+  unfold preambleLines
+  rw [splitOnByte_sep 10 l r hl]
+  obtain ⟨x, xs, hx⟩ : ∃ x xs, splitOnByte 10 r = x :: xs := by
+    cases h : splitOnByte 10 r with
+    | nil => exact absurd h (splitOnByte_ne_nil 10 r)
+    | cons x xs => exact ⟨x, xs, rfl⟩
+  rw [hx]
+  simp
+
+/-! ## The quick reading of a well-formed line -/
+
+/-- The bytes the comments add to a body: nothing, or a space and the
+comments. -/
+def tailBytes : Option Bytes → Bytes
+  | none => []
+  | some c => 32 :: c
+
+/-- A version character is none of the bytes that end or split a line. -/
+theorem versionChar_ne : ∀ b : UInt8, versionChar b = true →
+    b ≠ 0 ∧ b ≠ 10 ∧ b ≠ 13 ∧ b ≠ 32 ∧ b ≠ 45 := by decide
+
+theorem takeWhile_all (p : UInt8 → Bool) (l r : Bytes) (h : ∀ b ∈ l, p b = true) :
+    (l ++ r).takeWhile p = l ++ r.takeWhile p := by
+  induction l with
+  | nil => rfl
+  | cons b l ih =>
+    have hb := h b (by simp)
+    simp only [List.cons_append, List.takeWhile_cons, hb, ↓reduceIte]
+    rw [ih (fun x hx => h x (by simp [hx]))]
+
+/-- A body "SSH-2.0-" then a softwareversion of version characters, then
+nothing or a space and comments without a null character, reads as that
+identification for any side that accepts "2.0". -/
+theorem parseIdentBody_quick (accepted : List Bytes) (h2 : accepted.contains (nm "2.0") = true)
+    (sw : Bytes) (tail : Option Bytes) (hsw : sw.all versionChar = true)
+    (hc : ∀ c, tail = some c → c.contains 0 = false) :
+    parseIdentBody accepted (nm "SSH-2.0-" ++ sw ++ tailBytes tail) = .ok ⟨nm "2.0", sw, tail⟩ := by
+  have hv : ∀ b ∈ sw, versionChar b = true := by simpa [List.all_eq_true] using hsw
+  have hsw0 : sw.contains 0 = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    obtain ⟨b, hb, he⟩ := List.contains_iff_exists_mem_beq.mp h
+    have hb0 : b = 0 := (beq_iff_eq.mp he).symm
+    exact (versionChar_ne b (hv b hb)).1 hb0
+  have htl : (tailBytes tail).contains 0 = false := by
+    cases tail with
+    | none => rfl
+    | some c =>
+      simp only [tailBytes, List.contains_cons, hc c rfl, Bool.or_false]
+      decide
+  have hnul : (nm "SSH-2.0-" ++ sw ++ tailBytes tail).contains 0 = false := by
+    simp only [List.contains_append, hsw0, htl, Bool.or_false]
+    decide
+  have hd : (nm "SSH-2.0-" ++ sw ++ tailBytes tail).drop 4 =
+      [50, 46, 48] ++ 45 :: (sw ++ tailBytes tail) := by
+    have hn : nm "SSH-2.0-" = [83, 83, 72, 45, 50, 46, 48, 45] := by decide
+    rw [hn]
+    rfl
+  unfold parseIdentBody
+  rw [hnul, hd]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [splitOnByte_sep 45 [50, 46, 48] _ (by decide)]
+  obtain ⟨y, ys, hy⟩ : ∃ y ys, splitOnByte 45 (sw ++ tailBytes tail) = y :: ys := by
+    cases h : splitOnByte 45 (sw ++ tailBytes tail) with
+    | nil => exact absurd h (splitOnByte_ne_nil _ _)
+    | cons y ys => exact ⟨y, ys, rfl⟩
+  rw [hy]
+  have hdrop : ([50, 46, 48] ++ 45 :: (sw ++ tailBytes tail)).drop ([50, 46, 48].length + 1) =
+      sw ++ tailBytes tail := by simp
+  simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil, List.drop_succ_cons, List.drop_zero]
+  have htw : (sw ++ tailBytes tail).takeWhile (· != 32) = sw := by
+    rw [takeWhile_all _ sw _ (fun b hb => by simpa using (versionChar_ne b (hv b hb)).2.2.2.1)]
+    cases tail <;> simp [tailBytes]
+  rw [htw]
+  have hrest : (sw ++ tailBytes tail).drop sw.length = tailBytes tail := by simp
+  rw [hrest]
+  have hproto : ([50, 46, 48] : Bytes).all versionChar = true := by decide
+  have h20 : nm "2.0" = [50, 46, 48] := by decide
+  have hacc : accepted.contains [50, 46, 48] = true := by rw [← h20]; exact h2
+  simp only [hproto, hsw, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hacc, h20]
+  cases tail <;> rfl
+
+theorem serverAccepts_two : serverAccepts.contains (nm "2.0") = true := by decide
+
+theorem clientAccepts_two : clientAccepts.contains (nm "2.0") = true := by decide
+
+/-! ## Writing a line -/
+
+/-- The line of an identification with protoversion "2.0". -/
+theorem identLine_two (sw : Bytes) (c : Option Bytes) :
+    identLine ⟨nm "2.0", sw, c⟩ = nm "SSH-2.0-" ++ sw ++
+      (match c with | none => [] | some t => 32 :: t) ++ [13, 10] := by
+  unfold identLine identBody
+  cases c <;> simp [nm]
+
+theorem identLine_length (i : Ident) :
+    (identLine i).length = 7 + i.proto.length + i.software.length +
+      (match i.comments with | none => 0 | some t => t.length + 1) := by
+  unfold identLine identBody
+  cases i.comments <;> simp [nm] <;> omega
+
+/-! ## Runs and lines -/
+
+theorem runBefore_take_self (sep : UInt8) (s : Bytes) :
+    runBefore sep (s.take (runBefore sep s)) = runBefore sep s := by
+  induction s with
+  | nil => rfl
+  | cons b r ih =>
+    rw [runBefore_cons]
+    by_cases hb : b = sep
+    · simp [hb]
+    · simp only [hb, ↓reduceIte, List.take_succ_cons, runBefore_cons, ih]
+
+/-- Bytes with `sep` in them: the run before it, `sep`, and the rest. -/
+theorem runBefore_cut (sep : UInt8) (s : Bytes) (h : runBefore sep s < s.length) :
+    s = s.take (runBefore sep s) ++ sep :: s.drop (runBefore sep s + 1) := by
+  induction s with
+  | nil => simp at h
+  | cons b r ih =>
+    rw [runBefore_cons] at h ⊢
+    by_cases hb : b = sep
+    · simp [hb]
+    · simp only [hb, ↓reduceIte, List.length_cons, Nat.add_lt_add_iff_right] at h ⊢
+      simp only [List.take_succ_cons, List.drop_succ_cons, List.cons_append]
+      exact congrArg _ (ih h)
+
+/-- Nothing is read from no bytes. -/
+theorem recvServerIdent_nil (mode : IdentMode) : recvServerIdent mode [] = .error .incomplete := by
+  rw [recvServerIdent_other mode [] (by decide)]
+  rfl
+
 end SshIdentFacts
 

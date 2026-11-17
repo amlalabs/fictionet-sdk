@@ -3,18 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoSsh.Groups.ident_MAX_LINE
-public import FictionetProtoSsh.Groups.ident_NotLf
 public import FictionetProtoSsh.Groups.ident_NotNul
 public import FictionetProtoSsh.Groups.ident_NotMinus
 public import FictionetProtoSsh.Groups.ident_NotSpace
 public import FictionetProtoSsh.Groups.ident_VersionChar
-public import FictionetProtoSsh.Groups.ident_IdentMode
 public import FictionetProtoSsh.Groups.ident_IdentError
 public import FictionetProtoSsh.Groups.ident_Ident
-public import FictionetProtoSsh.Groups.ident_starts_ssh
-public import FictionetProtoSsh.Groups.ident_is_two
-public import FictionetProtoSsh.Groups.ident_strip_cr
+public import FictionetProtoSsh.Groups.ident_is_one_99
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +33,7 @@ namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::parse_body]:
     Source: 'protocols/ssh/src/ident.rs' -/
 def ident.parse_body
-  (bytes : Slice Std.U8) («end» : Std.Usize) :
+  (bytes : Slice Std.U8) («end» : Std.Usize) (client : Bool) :
   Result (core.result.Result ident.Ident ident.IdentError)
   := do
   let body ←
@@ -97,7 +92,7 @@ def ident.parse_body
         if i3 != software_len
         then ok (core.result.Result.Err ident.IdentError.BadChar)
         else
-          let b ← ident.is_two bytes 4#usize proto_end
+          let b ← ident.accepts bytes 4#usize proto_end client
           if b
           then
             ok (core.result.Result.Ok
@@ -109,47 +104,5 @@ def ident.parse_body
           else
             ok (core.result.Result.Err (ident.IdentError.VersionNotSupported
               { start := 4#usize, «end» := proto_end }))
-
-/-- [fictionet_proto_ssh::ident::recv_client_ident]:
-    Source: 'protocols/ssh/src/ident.rs'
-    Visibility: public -/
-def ident.recv_client_ident
-  (mode : ident.IdentMode) (bytes : Slice Std.U8) (scanned : Std.Usize) :
-  Result (core.result.Result (ident.Ident × Std.Usize) ident.IdentError)
-  := do
-  let i := Slice.len bytes
-  let window ←
-    if i < ident.MAX_LINE
-    then ok (Slice.len bytes)
-    else ok ident.MAX_LINE
-  let «from» ← if scanned < window
-                   then ok scanned
-                   else ok window
-  let s ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) bytes { start := «from», «end» := window }
-  let i1 ←
-    fictionet_codec.ascii.leading ident.NotLf.Insts.Fictionet_codecAsciiClass s
-  let lf ← «from» + i1
-  if lf = window
-  then
-    if window = ident.MAX_LINE
-    then ok (core.result.Result.Err ident.IdentError.TooLong)
-    else ok (core.result.Result.Err ident.IdentError.Incomplete)
-  else
-    let r ← ident.strip_cr mode bytes lf
-    match r with
-    | core.result.Result.Ok «end» =>
-      let b ← ident.starts_ssh bytes 0#usize «end»
-      if b
-      then
-        let r1 ← ident.parse_body bytes «end»
-        match r1 with
-        | core.result.Result.Ok ident =>
-          let i2 ← lf + 1#usize
-          ok (core.result.Result.Ok (ident, i2))
-        | core.result.Result.Err error => ok (core.result.Result.Err error)
-      else ok (core.result.Result.Err ident.IdentError.NotIdent)
-    | core.result.Result.Err error => ok (core.result.Result.Err error)
 
 end fictionet_proto_ssh
