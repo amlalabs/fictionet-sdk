@@ -1,5 +1,6 @@
 import Std
 import Http3ProtoSpec
+import Http3Writing
 import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
@@ -1963,11 +1964,14 @@ def MaySendContent (c : Config) (r : Stream) : Prop :=
       ∀ status, r.sending.status = some status → 200 ≤ status ∧
         status ≠ 204 ∧ status ≠ 205 ∧ status ≠ 304)
 
-/-- RFC 9114 sections 4.1 and 4.1.2: only content-phase DATA can be sent;
-declared lengths cannot be overrun. -/
+/-- RFC 9114 sections 4.1, 4.1.2 and 7.1: only content-phase DATA can be
+sent; declared lengths cannot be overrun. An individual DATA frame must have
+an encodable length. The old unchecked length admitted outputs which the
+writer could never encode. Local callers retain a refused input and can submit
+smaller chunks; this is not a new receive-side limit. -/
 def sendData (c : Config) (s : Connection) (id : Nat) (bytes : Bytes) : Option Connection := by
   classical
-  exact do
+  exact if ¬ VarInt bytes.length then none else do
     let r ← s.streams id
     if r.sendingOpen = false ∨ r.sending.phase ≠ .body ∨
       (bytes ≠ [] ∧ ¬ MaySendContent c r) then none
@@ -1975,6 +1979,15 @@ def sendData (c : Config) (s : Connection) (id : Nat) (bytes : Bytes) : Option C
       let m := { r.sending with content := r.sending.content + bytes.length }
       if LengthApplies r m ∧ ∃ n, m.length = some n ∧ n < m.content then none
       else some (emit (putStream s id { r with sending := m }) [.frame id (.data bytes)] [])
+
+theorem sendData_length {c : Config} {s next : Connection} {id : Nat} {bytes : Bytes}
+    (accepted : sendData c s id bytes = some next) : VarInt bytes.length := by
+  by_contra oversized
+  simp [sendData, oversized] at accepted
+
+theorem sendData_unencodable (c : Config) (s : Connection) (id : Nat) (bytes : Bytes)
+    (oversized : Http3Spec.varintMax < bytes.length) : sendData c s id bytes = none := by
+  simp [sendData, VarInt, Nat.not_le_of_lt oversized]
 
 /-- RFC 9114 sections 4.1 and 4.4: sending FIN is independent of receipt.
 A CONNECT half-close is deferred while the upper layer still expects data. -/
@@ -2123,8 +2136,8 @@ def encodeInstruction (s : Connection) (i : EncoderInstr) (next : Table) : Conne
 
 /-- RFC 9114 sections 6.2.3, 7.2.8 and 9: grease or unknown frames are
 allowed only at frame-bearing streams and cannot impersonate a known type. -/
-def CanSendUnknown (s : Connection) (id kind : Nat) : Prop :=
-  UnknownFrame kind ∧ ∃ r, s.streams id = some r ∧ r.sendingOpen = true ∧
+def CanSendUnknown (s : Connection) (id kind : Nat) (bytes : Bytes) : Prop :=
+  VarInt bytes.length ∧ UnknownFrame kind ∧ ∃ r, s.streams id = some r ∧ r.sendingOpen = true ∧
     (r.kind = .request ∨ r.kind = .control ∨ ∃ push, r.kind = .push push)
 
 /-- RFC 9114 section 6.2.3: reserved error codes have no error semantics. -/
@@ -2366,7 +2379,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (valid : feedbackOne s i = some next) :
       CoreStep c s (.feedback i) next
   | unknownFrame (s : Connection) (id kind : Nat) (bytes : Bytes)
-      (valid : CanSendUnknown s id kind) :
+      (valid : CanSendUnknown s id kind bytes) :
       CoreStep c s (.sendUnknown id kind bytes) (emit s [.frame id (.unknown kind bytes)] [])
   | unknownStream (s : Connection) (id kind : Nat) (bytes : Bytes) (error : Option Error)
       (valid : CanOpenUnknown c s id kind error) :
@@ -3529,6 +3542,69 @@ def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
   | .decoder id i, out => ∃ bytes, Qpack.DecoderInstrOctets i bytes ∧ out = some (id, bytes)
   | .raw id bytes, out => out = some (id, bytes)
   | _, out => out = none
+
+/-- The actual sender's DATA admission provides a constructive wire witness;
+the writer cannot legitimately refuse a DATA command admitted by sendData. -/
+theorem admitted_data_encodable {c : Config} {s next : Connection} {id : Nat} {bytes : Bytes}
+    (accepted : sendData c s id bytes = some next) (maximum : Nat) :
+    ∃ wire, StreamBytes maximum (.frame id (.data bytes)) (some (id, wire)) := by
+  have bound := sendData_length accepted
+  have lengthFits : bytes.length < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at bound
+    omega
+  let wire := Http3Spec.Writing.integer 0 ++ Http3Spec.Writing.integer bytes.length ++ bytes
+  refine ⟨wire, .data bytes, wire, rfl, ?_, rfl⟩
+  exact ⟨Http3Spec.Writing.integer 0, Http3Spec.Writing.integer bytes.length, bytes,
+    Http3Spec.Writing.integer_encoding 0 (by decide), rfl,
+    Http3Spec.Writing.integer_encoding bytes.length lengthFits, rfl⟩
+
+theorem admitted_unknown_encodable {s : Connection} {id kind : Nat} {bytes : Bytes}
+    (accepted : CanSendUnknown s id kind bytes) (maximum : Nat) :
+    ∃ wire, StreamBytes maximum (.frame id (.unknown kind bytes)) (some (id, wire)) := by
+  obtain ⟨lengthBound, ⟨typeBound, undefined, unreserved⟩, _⟩ := accepted
+  have lengthFits : bytes.length < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at lengthBound
+    omega
+  have typeFits : kind < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at typeBound
+    omega
+  let wire := Http3Spec.Writing.integer kind ++ Http3Spec.Writing.integer bytes.length ++ bytes
+  refine ⟨wire, .unknown kind bytes, wire, rfl, ?_, rfl⟩
+  exact ⟨Http3Spec.Writing.integer kind, Http3Spec.Writing.integer bytes.length, bytes,
+    Http3Spec.Writing.integer_encoding kind typeFits, ⟨undefined, unreserved, rfl⟩,
+    Http3Spec.Writing.integer_encoding bytes.length lengthFits, rfl⟩
+
+def dataExample : Connection := putStream Examples.fresh 0
+  { kind := .request, isLocal := true, sending := { phase := .body } }
+
+example : ∃ next, sendData Examples.config dataExample 0 [1, 2] = some next := by
+  simp [sendData, dataExample, putStream, VarInt, Http3Spec.varintMax,
+    MaySendContent, SendingResponse, Examples.config]
+
+example : CanSendUnknown dataExample 0 0x21 [1, 2] := by
+  refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
+  exact ⟨{ kind := .request, isLocal := true, sending := { phase := .body } },
+    by simp [dataExample, putStream], rfl, Or.inl rfl⟩
+
+example : sendData Examples.config Examples.fresh 0 (List.replicate (2 ^ 62) 0) = none := by
+  have rejected (bytes : Bytes) (size : bytes.length = 2 ^ 62) :
+      sendData Examples.config Examples.fresh 0 bytes = none := by
+    apply sendData_unencodable
+    rw [size]
+    unfold Http3Spec.varintMax
+    omega
+  exact rejected _ (List.length_replicate ..)
+
+example : ¬ CanSendUnknown Examples.fresh 0 0x21 (List.replicate (2 ^ 62) 0) := by
+  have rejected (bytes : Bytes) (size : bytes.length = 2 ^ 62) :
+      ¬ CanSendUnknown Examples.fresh 0 0x21 bytes := by
+    intro admitted
+    have bound := admitted.1
+    unfold VarInt at bound
+    rw [size] at bound
+    unfold Http3Spec.varintMax at bound
+    omega
+  exact rejected _ (List.length_replicate ..)
 
 /-! RFC 9114 sections 6.2 and 7.1 carry stream types and frame fields as QUIC
 variable integers. RFC 9000 section 16 limits these values to sixty-two bits.
