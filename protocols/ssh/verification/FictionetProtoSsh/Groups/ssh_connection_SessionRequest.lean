@@ -1292,6 +1292,469 @@ def ssh_connection.Request.CODEC.Reader.settle_name
         | core.result.Result.Err error =>
           ok (core.result.Result.Err error, { self with «name» := ro })
 
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::ReadBody}::next_value]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
+def ssh_connection.Request.CODEC.ReadBody.next_value
+  (self : ssh_connection.Request.CODEC.ReadBody) (base : Std.Usize)
+  (name_used : Std.Usize) :
+  Result ((core.result.Result (Option ssh_connection.SessionRequest) ssh.Error)
+    × ssh_connection.Request.CODEC.ReadBody)
+  := do
+  match self with
+  | ssh_connection.Request.CODEC.ReadBody.Pty reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.Pty.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none, ssh_connection.Request.CODEC.ReadBody.Pty
+        reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Pty reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.Pty.Insts.Fictionet_codecLayoutLayoutAPtyErrorRecordPtyErrorSeenPartsSeqPutOctetsSeqSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4PutOctetsError.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some (ssh_connection.SessionRequest.Pty
+              val)), ssh_connection.Request.CODEC.ReadBody.Pty reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Pty reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.Pty reader1)
+  | ssh_connection.Request.CODEC.ReadBody.Shell reader =>
+    let (o, reader1) ←
+      fictionet_codec.parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.Shell reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Shell reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.Shell val)),
+              ssh_connection.Request.CODEC.ReadBody.Shell reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Shell reader1)
+      | core.result.Result.Err error =>
+        let f ←
+          core.convert.IntoFrom.into
+            fictionet_codec.error.Flaw.Insts.CoreConvertFromCut error
+        let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
+        ok (core.result.Result.Err e,
+          ssh_connection.Request.CODEC.ReadBody.Shell reader1)
+  | ssh_connection.Request.CODEC.ReadBody.Exec reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.Exec.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.Exec reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Exec reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorRecordExecErrorSeenPartsPutOctetsError.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some (ssh_connection.SessionRequest.Exec
+              val)), ssh_connection.Request.CODEC.ReadBody.Exec reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Exec reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.Exec reader1)
+  | ssh_connection.Request.CODEC.ReadBody.Env reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.Env.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none, ssh_connection.Request.CODEC.ReadBody.Env
+        reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Env reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.Env.Insts.Fictionet_codecLayoutLayoutAEnvErrorRecordEnvErrorSeenPartsSeqPutOctetsPutOctetsError.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some (ssh_connection.SessionRequest.Env
+              val)), ssh_connection.Request.CODEC.ReadBody.Env reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Env reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.Env reader1)
+  | ssh_connection.Request.CODEC.ReadBody.Subsystem reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.Subsystem.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.Subsystem reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Subsystem reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.Subsystem.Insts.Fictionet_codecLayoutLayoutASubsystemErrorRecordSubsystemErrorSeenPartsPutOctetsError.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.Subsystem val)),
+              ssh_connection.Request.CODEC.ReadBody.Subsystem reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Subsystem reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.Subsystem reader1)
+  | ssh_connection.Request.CODEC.ReadBody.X11 reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.X11Request.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none, ssh_connection.Request.CODEC.ReadBody.X11
+        reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.X11 reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.X11Request.Insts.Fictionet_codecLayoutLayoutAX11RequestErrorRecordX11RequestErrorSeenPartsSeqPutUintBe1SeqPutOctetsSeqPutOctetsPutUintBe4Error.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some (ssh_connection.SessionRequest.X11
+              val)), ssh_connection.Request.CODEC.ReadBody.X11 reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.X11 reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.X11 reader1)
+  | ssh_connection.Request.CODEC.ReadBody.WindowChange reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.Dimensions.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.WindowChange reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.WindowChange reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.WindowChange val)),
+              ssh_connection.Request.CODEC.ReadBody.WindowChange reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.WindowChange reader1)
+      | core.result.Result.Err error =>
+        let f ←
+          core.convert.IntoFrom.into (core.convert.FromSame
+            fictionet_codec.error.Flaw) error
+        let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
+        ok (core.result.Result.Err e,
+          ssh_connection.Request.CODEC.ReadBody.WindowChange reader1)
+  | ssh_connection.Request.CODEC.ReadBody.Signal reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.Signal.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.Signal reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Signal reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.Signal.Insts.Fictionet_codecLayoutLayoutASignalErrorRecordSignalErrorSeenPartsPutOctetsError.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.Signal val)),
+              ssh_connection.Request.CODEC.ReadBody.Signal reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Signal reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.Signal reader1)
+  | ssh_connection.Request.CODEC.ReadBody.XonXoff reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.XonXoff.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.XonXoff reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.XonXoff reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.XonXoff.Insts.Fictionet_codecLayoutLayoutAXonXoffErrorRecordXonXoffErrorSeenPartsPutUintBe1Error.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.XonXoff val)),
+              ssh_connection.Request.CODEC.ReadBody.XonXoff reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.XonXoff reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.XonXoff reader1)
+  | ssh_connection.Request.CODEC.ReadBody.ExitStatus reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.ExitStatus reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.ExitStatus reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutLayoutAExitStatusFlawRecordExitStatusFlawSeenPartsPutUintBe4Flaw.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.ExitStatus val)),
+              ssh_connection.Request.CODEC.ReadBody.ExitStatus reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.ExitStatus reader1)
+      | core.result.Result.Err error =>
+        let f ←
+          core.convert.IntoFrom.into (core.convert.FromSame
+            fictionet_codec.error.Flaw) error
+        let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
+        ok (core.result.Result.Err e,
+          ssh_connection.Request.CODEC.ReadBody.ExitStatus reader1)
+  | ssh_connection.Request.CODEC.ReadBody.ExitSignal reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+        ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.ExitSignal reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.ExitSignal reader1)
+        | fictionet_codec.parse.Fed.Last value =>
+          let r1 ←
+            ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutLayoutAExitSignalErrorRecordExitSignalErrorSeenPartsSeqPutOctetsSeqPutUintBe1SeqPutOctetsPutOctetsError.shifted
+              value base
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.ExitSignal val)),
+              ssh_connection.Request.CODEC.ReadBody.ExitSignal reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.ExitSignal reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
+        let e1 ← lift (core.convert.FromSame.from e)
+        ok (core.result.Result.Err e1,
+          ssh_connection.Request.CODEC.ReadBody.ExitSignal reader1)
+  | ssh_connection.Request.CODEC.ReadBody.Other reader =>
+    let (o, reader1) ←
+      fictionet_codec.layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
+        reader
+    match o with
+    | none =>
+      ok (core.result.Result.Ok none,
+        ssh_connection.Request.CODEC.ReadBody.Other reader1)
+    | some r =>
+      match r with
+      | core.result.Result.Ok f =>
+        match f with
+        | fictionet_codec.parse.Fed.More _ =>
+          ok (core.result.Result.Ok none,
+            ssh_connection.Request.CODEC.ReadBody.Other reader1)
+        | fictionet_codec.parse.Fed.Last data =>
+          let o1 ← fictionet_codec.parse.Span.shifted data base
+          let r1 ←
+            core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            ok (core.result.Result.Ok (some
+              (ssh_connection.SessionRequest.Other
+              { start := 4#usize, «end» := name_used } val)),
+              ssh_connection.Request.CODEC.ReadBody.Other reader1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option ssh_connection.SessionRequest)
+                ssh.Error.Insts.CoreConvertFromFlaw residual
+            ok (r2, ssh_connection.Request.CODEC.ReadBody.Other reader1)
+      | core.result.Result.Err error =>
+        let e ←
+          core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw error
+        ok (core.result.Result.Err e,
+          ssh_connection.Request.CODEC.ReadBody.Other reader1)
+
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::ReadBody}::settle::{impl core::ops::function::FnOnce<(fictionet_proto_ssh::ssh::Error,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::ReadBody}::settle::{closure#10}}::call_once]:
     Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 def
@@ -1589,44 +2052,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.Pty.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Pty reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Pty reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.Pty.Insts.Fictionet_codecLayoutLayoutAPtyErrorRecordPtyErrorSeenPartsSeqPutOctetsSeqSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4PutOctetsError.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Pty val)),
-                  ssh_connection.Request.CODEC.ReadBody.Pty reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.Pty reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.Pty reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Pty reader2) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1634,43 +2061,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.Pty reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.Pty.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Pty reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Pty reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.Pty.Insts.Fictionet_codecLayoutLayoutAPtyErrorRecordPtyErrorSeenPartsSeqPutOctetsSeqSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4PutOctetsError.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Pty val)),
-                ssh_connection.Request.CODEC.ReadBody.Pty reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Pty reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.Pty reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.Pty reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.Shell reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -1691,43 +2083,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Shell reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Shell reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Shell val)),
-                  ssh_connection.Request.CODEC.ReadBody.Shell reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.Shell reader3)
-          | core.result.Result.Err error =>
-            let f ←
-              core.convert.IntoFrom.into
-                fictionet_codec.error.Flaw.Insts.CoreConvertFromCut error
-            let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
-            ok (core.result.Result.Err e,
-              ssh_connection.Request.CODEC.ReadBody.Shell reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Shell reader2) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1735,43 +2092,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.Shell reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Shell reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Shell reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Shell val)),
-                ssh_connection.Request.CODEC.ReadBody.Shell reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Shell reader2)
-        | core.result.Result.Err error =>
-          let f ←
-            core.convert.IntoFrom.into
-              fictionet_codec.error.Flaw.Insts.CoreConvertFromCut error
-          let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
-          ok (core.result.Result.Err e,
-            ssh_connection.Request.CODEC.ReadBody.Shell reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.Shell reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.Exec reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -1794,44 +2116,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.Exec.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Exec reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Exec reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorRecordExecErrorSeenPartsPutOctetsError.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Exec val)),
-                  ssh_connection.Request.CODEC.ReadBody.Exec reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.Exec reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.Exec reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Exec reader2) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1839,43 +2125,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.Exec reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.Exec.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Exec reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Exec reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorRecordExecErrorSeenPartsPutOctetsError.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Exec val)),
-                ssh_connection.Request.CODEC.ReadBody.Exec reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Exec reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.Exec reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.Exec reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.Env reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -1898,44 +2149,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.Env.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Env reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Env reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.Env.Insts.Fictionet_codecLayoutLayoutAEnvErrorRecordEnvErrorSeenPartsSeqPutOctetsPutOctetsError.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Env val)),
-                  ssh_connection.Request.CODEC.ReadBody.Env reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.Env reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.Env reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Env reader2) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1943,43 +2158,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.Env reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.Env.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Env reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Env reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.Env.Insts.Fictionet_codecLayoutLayoutAEnvErrorRecordEnvErrorSeenPartsSeqPutOctetsPutOctetsError.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Env val)),
-                ssh_connection.Request.CODEC.ReadBody.Env reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Env reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.Env reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.Env reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.Subsystem reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2002,45 +2182,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.Subsystem.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Subsystem reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Subsystem reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.Subsystem.Insts.Fictionet_codecLayoutLayoutASubsystemErrorRecordSubsystemErrorSeenPartsPutOctetsError.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Subsystem val)),
-                  ssh_connection.Request.CODEC.ReadBody.Subsystem reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.Subsystem
-                  reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.Subsystem reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Subsystem reader2) base
+          name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2048,43 +2192,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.Subsystem reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.Subsystem.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Subsystem reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Subsystem reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.Subsystem.Insts.Fictionet_codecLayoutLayoutASubsystemErrorRecordSubsystemErrorSeenPartsPutOctetsError.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Subsystem val)),
-                ssh_connection.Request.CODEC.ReadBody.Subsystem reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Subsystem reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.Subsystem reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.Subsystem reader1) base
+        name_used
   | ssh_connection.Request.CODEC.ReadBody.X11 reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2107,44 +2217,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.X11Request.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.X11 reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.X11 reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.X11Request.Insts.Fictionet_codecLayoutLayoutAX11RequestErrorRecordX11RequestErrorSeenPartsSeqPutUintBe1SeqPutOctetsSeqPutOctetsPutUintBe4Error.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.X11 val)),
-                  ssh_connection.Request.CODEC.ReadBody.X11 reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.X11 reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.X11 reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.X11 reader2) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2152,43 +2226,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.X11 reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.X11Request.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.X11 reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.X11 reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.X11Request.Insts.Fictionet_codecLayoutLayoutAX11RequestErrorRecordX11RequestErrorSeenPartsSeqPutUintBe1SeqPutOctetsSeqPutOctetsPutUintBe4Error.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.X11 val)),
-                ssh_connection.Request.CODEC.ReadBody.X11 reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.X11 reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.X11 reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.X11 reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.WindowChange reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2211,45 +2250,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.Dimensions.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.WindowChange reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.WindowChange reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.WindowChange val)),
-                  ssh_connection.Request.CODEC.ReadBody.WindowChange reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.WindowChange
-                  reader3)
-          | core.result.Result.Err error =>
-            let f ←
-              core.convert.IntoFrom.into (core.convert.FromSame
-                fictionet_codec.error.Flaw) error
-            let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
-            ok (core.result.Result.Err e,
-              ssh_connection.Request.CODEC.ReadBody.WindowChange reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.WindowChange reader2) base
+          name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2257,45 +2260,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.WindowChange reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.Dimensions.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.WindowChange reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.WindowChange reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.WindowChange val)),
-                ssh_connection.Request.CODEC.ReadBody.WindowChange reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.WindowChange
-                reader2)
-        | core.result.Result.Err error =>
-          let f ←
-            core.convert.IntoFrom.into (core.convert.FromSame
-              fictionet_codec.error.Flaw) error
-          let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
-          ok (core.result.Result.Err e,
-            ssh_connection.Request.CODEC.ReadBody.WindowChange reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.WindowChange reader1) base
+        name_used
   | ssh_connection.Request.CODEC.ReadBody.Signal reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2318,44 +2285,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.Signal.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Signal reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Signal reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.Signal.Insts.Fictionet_codecLayoutLayoutASignalErrorRecordSignalErrorSeenPartsPutOctetsError.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Signal val)),
-                  ssh_connection.Request.CODEC.ReadBody.Signal reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.Signal reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.Signal reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Signal reader2) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2363,43 +2294,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.Signal reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.Signal.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Signal reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Signal reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.Signal.Insts.Fictionet_codecLayoutLayoutASignalErrorRecordSignalErrorSeenPartsPutOctetsError.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Signal val)),
-                ssh_connection.Request.CODEC.ReadBody.Signal reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Signal reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.Signal reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.Signal reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.XonXoff reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2422,44 +2318,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.XonXoff.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.XonXoff reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.XonXoff reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.XonXoff.Insts.Fictionet_codecLayoutLayoutAXonXoffErrorRecordXonXoffErrorSeenPartsPutUintBe1Error.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.XonXoff val)),
-                  ssh_connection.Request.CODEC.ReadBody.XonXoff reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.XonXoff reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.XonXoff reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.XonXoff reader2) base
+          name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2467,43 +2328,8 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.XonXoff reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.XonXoff.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.XonXoff reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.XonXoff reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.XonXoff.Insts.Fictionet_codecLayoutLayoutAXonXoffErrorRecordXonXoffErrorSeenPartsPutUintBe1Error.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.XonXoff val)),
-                ssh_connection.Request.CODEC.ReadBody.XonXoff reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.XonXoff reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.XonXoff reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.XonXoff reader1) base name_used
   | ssh_connection.Request.CODEC.ReadBody.ExitStatus reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2526,45 +2352,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.ExitStatus reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.ExitStatus reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutLayoutAExitStatusFlawRecordExitStatusFlawSeenPartsPutUintBe4Flaw.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.ExitStatus val)),
-                  ssh_connection.Request.CODEC.ReadBody.ExitStatus reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.ExitStatus
-                  reader3)
-          | core.result.Result.Err error =>
-            let f ←
-              core.convert.IntoFrom.into (core.convert.FromSame
-                fictionet_codec.error.Flaw) error
-            let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
-            ok (core.result.Result.Err e,
-              ssh_connection.Request.CODEC.ReadBody.ExitStatus reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2) base
+          name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2572,44 +2362,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.ExitStatus.Insts.Fictionet_codecLayoutLayoutAExitStatusFlawRecordExitStatusFlawSeenPartsPutUintBe4Flaw.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.ExitStatus val)),
-                ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2)
-        | core.result.Result.Err error =>
-          let f ←
-            core.convert.IntoFrom.into (core.convert.FromSame
-              fictionet_codec.error.Flaw) error
-          let e ← ssh.Error.Insts.CoreConvertFromFlaw.from f
-          ok (core.result.Result.Err e,
-            ssh_connection.Request.CODEC.ReadBody.ExitStatus reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.ExitStatus reader1) base
+        name_used
   | ssh_connection.Request.CODEC.ReadBody.ExitSignal reader =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
@@ -2632,45 +2387,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader3) ←
-          fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-            ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-            reader2
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.ExitSignal reader3)
-        | some r2 =>
-          match r2 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.ExitSignal reader3)
-            | fictionet_codec.parse.Fed.Last value =>
-              let r3 ←
-                ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutLayoutAExitSignalErrorRecordExitSignalErrorSeenPartsSeqPutOctetsSeqPutUintBe1SeqPutOctetsPutOctetsError.shifted
-                  value base
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.ExitSignal val)),
-                  ssh_connection.Request.CODEC.ReadBody.ExitSignal reader3)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r4, ssh_connection.Request.CODEC.ReadBody.ExitSignal
-                  reader3)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into (core.convert.FromSame ssh.Error)
-                error
-            let e1 ← lift (core.convert.FromSame.from e)
-            ok (core.result.Result.Err e1,
-              ssh_connection.Request.CODEC.ReadBody.ExitSignal reader3)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2) base
+          name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2678,43 +2397,9 @@ def ssh_connection.Request.CODEC.ReadBody.settle
             ssh.Error) residual
         ok (r2, ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2)
     else
-      let (o, reader2) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          reader1
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2)
-          | fictionet_codec.parse.Fed.Last value =>
-            let r1 ←
-              ssh_connection.ExitSignal.Insts.Fictionet_codecLayoutLayoutAExitSignalErrorRecordExitSignalErrorSeenPartsSeqPutOctetsSeqPutUintBe1SeqPutOctetsPutOctetsError.shifted
-                value base
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.ExitSignal val)),
-                ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into (core.convert.FromSame ssh.Error) error
-          let e1 ← lift (core.convert.FromSame.from e)
-          ok (core.result.Result.Err e1,
-            ssh_connection.Request.CODEC.ReadBody.ExitSignal reader2)
+      ssh_connection.Request.CODEC.ReadBody.next_value
+        (ssh_connection.Request.CODEC.ReadBody.ExitSignal reader1) base
+        name_used
   | ssh_connection.Request.CODEC.ReadBody.Other reader =>
     if ending
     then
@@ -2724,87 +2409,15 @@ def ssh_connection.Request.CODEC.ReadBody.settle
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o, reader2) ←
-          fictionet_codec.layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
-            reader1
-        match o with
-        | none =>
-          ok (core.result.Result.Ok none,
-            ssh_connection.Request.CODEC.ReadBody.Other reader2)
-        | some r1 =>
-          match r1 with
-          | core.result.Result.Ok f =>
-            match f with
-            | fictionet_codec.parse.Fed.More _ =>
-              ok (core.result.Result.Ok none,
-                ssh_connection.Request.CODEC.ReadBody.Other reader2)
-            | fictionet_codec.parse.Fed.Last data =>
-              let o1 ← fictionet_codec.parse.Span.shifted data base
-              let r2 ←
-                core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (some
-                  (ssh_connection.SessionRequest.Other
-                  { start := 4#usize, «end» := name_used } val)),
-                  ssh_connection.Request.CODEC.ReadBody.Other reader2)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r3 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option ssh_connection.SessionRequest)
-                    ssh.Error.Insts.CoreConvertFromFlaw residual
-                ok (r3, ssh_connection.Request.CODEC.ReadBody.Other reader2)
-          | core.result.Result.Err error =>
-            let e ←
-              core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
-                error
-            ok (core.result.Result.Err e,
-              ssh_connection.Request.CODEC.ReadBody.Other reader2)
+        ssh_connection.Request.CODEC.ReadBody.next_value
+          (ssh_connection.Request.CODEC.ReadBody.Other reader1) base name_used
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (Option ssh_connection.SessionRequest)
             ssh.Error.Insts.CoreConvertFromFlaw residual
         ok (r1, ssh_connection.Request.CODEC.ReadBody.Other reader1)
-    else
-      let (o, reader1) ←
-        fictionet_codec.layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw.next
-          reader
-      match o with
-      | none =>
-        ok (core.result.Result.Ok none,
-          ssh_connection.Request.CODEC.ReadBody.Other reader1)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ =>
-            ok (core.result.Result.Ok none,
-              ssh_connection.Request.CODEC.ReadBody.Other reader1)
-          | fictionet_codec.parse.Fed.Last data =>
-            let o1 ← fictionet_codec.parse.Span.shifted data base
-            let r1 ←
-              core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (some
-                (ssh_connection.SessionRequest.Other
-                { start := 4#usize, «end» := name_used } val)),
-                ssh_connection.Request.CODEC.ReadBody.Other reader1)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option ssh_connection.SessionRequest)
-                  ssh.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2, ssh_connection.Request.CODEC.ReadBody.Other reader1)
-        | core.result.Result.Err error =>
-          let e ←
-            core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
-              error
-          ok (core.result.Result.Err e,
-            ssh_connection.Request.CODEC.ReadBody.Other reader1)
+    else ssh_connection.Request.CODEC.ReadBody.next_value self base name_used
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader}::settle]:
     Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
@@ -4444,16 +4057,5 @@ def
   call_once :=
     ssh_connection.Request.CODEC.LayoutARequestRequestErrorReaderWriterError.emitter.closure_5.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
 }
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::emitter::{impl core::ops::function::FnOnce<(fictionet_proto_ssh::ssh::Error,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::emitter::{closure#3}<'a, '_1>}::call_once]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-def
-  ssh_connection.Request.CODEC.LayoutARequestRequestErrorReaderWriterError.emitter.closure_3.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
-  (c :
-  ssh_connection.Request.CODEC.LayoutARequestRequestErrorReaderWriterError.emitter.closure_3)
-  (tupled_args : ssh.Error) :
-  Result ssh.Error
-  := do
-  ok (core.convert.FromSame.from tupled_args)
 
 end fictionet_proto_ssh
