@@ -1,5 +1,6 @@
 import Http1ProtoSpec
 import Http1EngineSpec.Connection
+import Http1ByteStream
 
 /-!
 # HTTP/1 connection engine
@@ -261,16 +262,49 @@ def Persists (v : Version) (fs : List Field) (keep : Bool) : Prop :=
 
 /-! ## Time, errors, and local exchanges -/
 
+/-- Local descriptor capacity, fixed before establishing HTTP. The minimum
+reserves allow one exchange, its head and end, and a closing write sequence.
+RFC 9112 9.5 permits flow control under temporary overload; it does not permit
+inventing a syntax error when an output queue is full. The old interface had
+no admission rule and required every pipelined head to grow these queues. -/
+structure QueueLimits where
+  pending : Nat
+  user : Nat
+  transport : Nat
+  pendingRoom : 1 ≤ pending
+  userRoom : pending + 4 ≤ user
+  transportRoom : 4 ≤ transport
+
+instance : Inhabited QueueLimits where
+  default := ⟨64, 128, 128, by decide, by decide, by decide⟩
+
+/-- RFC 9110 5.6.7, 6.6.1: a UTC service returns a semantically valid date,
+not arbitrary rendered bytes. The old byte-valued service could supply an
+unrenderable Date, leaving a mandatory generated error without a sender
+context. Actual UTC accuracy remains the clock provider's responsibility. -/
+structure ClockReading where
+  date : Http1Spec.HttpDate
+  valid : date.Valid
+
 /-- RFC 9112 9.5: idle timeout existence and duration are unrestricted.
 RFC 9110 10.1.1: waiting for 100 has a finite deadline, including zero. -/
 structure Config where
+  queues : QueueLimits := default
   idleTimeout : Option Nat := none
   continueWait : Nat := 1000
   peerKnown11 : Bool := false
   extensionStatusKnown : Nat → Bool := fun _ => false
   /-- RFC 9110 6.6.1: real UTC service supplied by the owner. none means
   the origin lacks a clock, not permission to suppress an available Date. -/
-  dateAt : Nat → Option Bytes := fun _ => none
+  dateAt : Nat → Option ClockReading := fun _ => none
+
+/-- RFC 9110 5.6.7, 6.6.1: generated dates use IMF-fixdate, and a server
+without a clock generates none. Rendering occurs here rather than trusting
+an unchecked service string. -/
+def Config.dateFields (cfg : Config) (now : Nat) : List Field :=
+  match cfg.dateAt now with
+  | some utc => [⟨bytes "Date", utc.date.renderImf⟩]
+  | none => []
 
 /-- RFC 9112 2.2-8: diagnoses from the protocol codec, not application
 choices. redirect includes the correctly encoded target, not an arbitrary
@@ -440,6 +474,13 @@ structure State where
   /-- Whether this connection has ever pipelined (RFC 9112 9.3.2). -/
   pipelined : Bool := false
   deriving DecidableEq, Repr
+
+/-- Descriptor occupancy only. Retained byte limits and the runtime relation
+to ghost body histories are separate obligations. RFC 9112 9.5: queues do not
+grow merely because the peer keeps presenting another legal message. -/
+def QueueFits (cfg : Config) (s : State) : Prop :=
+  s.pending.length ≤ cfg.queues.pending ∧ s.user.length ≤ cfg.queues.user ∧
+    s.transport.length ≤ cfg.queues.transport
 
 /-- RFC 9112 9.1: construction after establishment; recoveryGate comes only
 from Recovery.failedPipeline, not an application-selected bypass. -/
@@ -1185,12 +1226,9 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
         (let location := match reason with
            | .redirect uri => [Http1Spec.Field.mk (bytes "Location") uri]
            | _ => []
-         let date := match cfg.dateAt s.now with
-           | some utc => [Http1Spec.Field.mk (bytes "Date") utc]
-           | none => []
          let r : Response := {
            version := ⟨1, 1⟩, status, reason := []
-           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
+           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ cfg.dateFields s.now
            content := [], codings := some [], trailers := [] }
          startResponse s e rest r
            (if e.request.method == bytes "HEAD" then .none else .length 0))
@@ -1206,6 +1244,29 @@ inductive Transition (cfg : Config) (facts : ApplicationFacts) :
         { s with transport := s.transport.drop 1 }
   | drainUser (s : State) :
       Transition cfg facts s .drainUser (.user s.user.head?) { s with user := s.user.drop 1 }
+
+/-- RFC 9112 9.5: a bounded call is an ordinary HTTP transition with storage
+for all its effects. The reference transition relation retains its RFC
+meanings; this relation controls which calls transfer ownership now. -/
+def Admitted (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input)
+    (o : Observation) (t : State) : Prop := Transition cfg facts s i o t ∧ QueueFits cfg t
+
+/-- Reserve enough descriptors for every permitted effect of a lower input
+before taking it. The universal form intentionally remains true when a
+transition is missing: it cannot excuse an engine that fails to handle a
+legal decoder event. RFC 9112 9.5 allows delaying a pull, not dropping it. -/
+def InputRoom (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input) : Prop :=
+  ∀ o t, Transition cfg facts s i o t → QueueFits cfg t
+
+/-- Finite schedules after descriptor admission. The implementation must
+refine these runs; an unbounded reference history is not a runtime queue.
+RFC 9112 9.5. -/
+inductive AdmittedRun (cfg : Config) (facts : ApplicationFacts) :
+    State → List (Input × Observation) → State → Prop where
+  | nil (s : State) : AdmittedRun cfg facts s [] s
+  | cons {s t u : State} {i : Input} {o : Observation} {xs : List (Input × Observation)} :
+      Admitted cfg facts s i o t → AdmittedRun cfg facts t xs u →
+      AdmittedRun cfg facts s ((i, o) :: xs) u
 
 /-! ## Recovery across connection boundaries -/
 
@@ -1846,9 +1907,10 @@ def RequestCtxOk (cfg : Config) (sf : SendFacts) (s : State) (wait : Bool)
 context a response is encoded in is the request it answers, this connection's
 clock, the application's facts and `SendFacts`; every field is fixed.
 
-* The clock: `clockNow` renders to `cfg.dateAt s.now`, the reading the engine
-  puts in its own error responses (`Move.sendError`), so `dateAt` gives IMF
-  dates (RFC 9110 5.6.7, 6.6.1).
+* The clock: `clockNow` is exactly the validated UTC reading returned by
+  `cfg.dateAt s.now`. Generated error responses render that same date as IMF
+  (RFC 9110 5.6.7, 6.6.1). The old byte equality could be unsatisfiable for a
+  malformed clock string; no sender context can render such a string.
 * `getLength`: an engine error response would be the same empty response to a
   GET, so 0; otherwise the application's `SendFacts.getLength` (RFC 9110 8.6).
 * `honorsRequest`: the application's `upgradeHonors` for this request (RFC 9110
@@ -1859,7 +1921,7 @@ def ResponseCtxOk (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts) (s 
   ctx.method = e.request.method ∧ ctx.requestVersion = e.request.version ∧
   ctx.requestFields = e.request.headers ∧ ctx.beforeContentRead = !e.received ∧
   ctx.hasClock = (cfg.dateAt s.now).isSome ∧
-  ctx.clockNow.map Http1Spec.HttpDate.renderImf = cfg.dateAt s.now ∧
+  ctx.clockNow = (cfg.dateAt s.now).map (·.date) ∧
   ctx.getLength = (if e.error.isSome then some 0 else sf.getLength e.request) ∧
   ctx.persistent = true ∧ ctx.listBased = sf.listBased ∧
   ctx.trailerAllowed = sf.trailerAllowed ∧ ctx.connectionSpecific = sf.connectionSpecific ∧
@@ -2046,6 +2108,59 @@ inductive Encodes {ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : Se
   | close {w w' : Option ε} {outs : List TransportOut} :
       Encodes cfg facts sf enc s wait none outs w' → Encodes cfg facts sf enc s wait w (.close :: outs) w'
 
+/-- A call either transfers the input or leaves its ownership with the
+caller. Local application pressure is `busy`; a lower or internal port is
+`blocked` and stops pulling. Neither is an HTTP error or a silent drop.
+RFC 9112 9.5; invalid local messages have no wire effect (RFC 9112 2-7). -/
+inductive Submission (σ : Type) where
+  | accepted (state : σ) (observation : Observation)
+  | busy | blocked | invalid | closed
+
+/-- RFC 9112 9.5: only an accepted call transfers its input. -/
+def Submission.isAccepted {σ : Type} : Submission σ → Bool
+  | .accepted _ _ => true
+  | _ => false
+
+/-- RFC 9112 2-7: the existing sender requirement, before resource admission.
+It remains tied to every newly queued write and its actual encoder state. -/
+def WritesPossible {ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε)
+    (s : State) (i : Input) (t : State) : Prop :=
+  ∀ outs, NewWrites s t outs →
+    ∃ w, Encodes cfg facts sf enc s (commandWait i) writing outs w
+
+/-- RFC 9112 2-7, 9.5: distinguish invalid local calls from capacity pressure.
+The old Option result could not express the reason for nonacceptance. -/
+def Viable {ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) (s : State) (i : Input) : Prop :=
+  ∃ o t, Transition cfg facts s i o t ∧ WritesPossible cfg facts sf enc writing s i t
+
+/-- RFC 9112 9.5: at least one semantic transition fits. An HTTP error cannot
+stand in for the previously missing resource admission decision. -/
+def Admissible (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input) : Prop :=
+  ∃ o t, Admitted cfg facts s i o t
+
+/-- RFC 9112 9.5: local submissions receive busy; lower input stays below.
+The old single refusal result obscured this ownership distinction. -/
+def applicationInput : Input → Bool
+  | .app _ => true
+  | _ => false
+
+/-- RFC 9112 9.5: busy and blocked require capacity pressure on an otherwise
+permitted transition. Encoder validation may wait until there is room.
+Invalid and closed do not take a command or publish bytes. The acceptance
+obligation below still requires every encodable admitted call to succeed. -/
+def RefusalOk {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) (s : State) (i : Input) :
+    Submission σ → Prop
+  | .accepted _ _ => True
+  | .busy => applicationInput i = true ∧ (∃ o t, Transition cfg facts s i o t) ∧
+      ¬ Admissible cfg facts s i
+  | .blocked => applicationInput i = false ∧ (∃ o t, Transition cfg facts s i o t) ∧
+      ¬ Admissible cfg facts s i
+  | .invalid => ¬ Viable cfg facts sf enc writing s i
+  | .closed => s.live = false ∧ i ≠ .drainUser ∧ i ≠ .drainTransport
+
 /-- An engine implementation over its own state `σ`, writing through an encoder
 with state `ε`: construction on an established connection (RFC 9112 9.1), one
 step per input, which accepts it or refuses it with no effect, the view of its
@@ -2055,7 +2170,7 @@ refusing a message refuses the command (INTERFACE: "Invalid application
 messages are rejected by that codec before submission"). -/
 structure Engine (σ ε : Type) where
   start : Bool → Option Recovery → σ
-  step : σ → Input → Option (σ × Observation)
+  step : σ → Input → Submission σ
   view : σ → State
   writing : σ → Option ε
 
@@ -2106,31 +2221,40 @@ structure Obligations (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
   /-- RFC 9112 9.1: construction after establishment, for either side, with
   any recovery the owner carries over, between messages. -/
   start : ∀ server recovery, impl.view (impl.start server recovery) = initial server recovery ∧
-    impl.writing (impl.start server recovery) = none
-  /-- Every accepted input is a transition of this spec, with its observation. -/
-  step : ∀ st i st' o, impl.step st i = some (st', o) →
-    Transition cfg facts (impl.view st) i o (impl.view st')
+    impl.writing (impl.start server recovery) = none ∧
+    QueueFits cfg (impl.view (impl.start server recovery))
+  /-- Every call has its specified outcome, including local busy refusal;
+  accepted inputs preserve bounded queues. RFC 9112 9.5. -/
+  step : ∀ st i, match impl.step st i with
+    | .accepted st' o => Admitted cfg facts (impl.view st) i o (impl.view st')
+    | refused => RefusalOk cfg facts sf enc (impl.writing st) (impl.view st) i refused
   /-- Above the encoder: every transport output a step queues is encoded, in
   the context this state gives, and the encoder refuses none of them. -/
   writes : ∀ st i st' o outs, Reachable cfg facts (impl.view st) →
-    impl.step st i = some (st', o) → NewWrites (impl.view st) (impl.view st') outs →
+    impl.step st i = .accepted st' o → NewWrites (impl.view st) (impl.view st') outs →
     Encodes cfg facts sf enc (impl.view st) (commandWait i) (impl.writing st) outs (impl.writing st')
-  /-- An input this spec allows, whose writes the encoder takes, is accepted:
-  both FIFOs drain, and enabled internal work happens on `drive` (RFC 9112 9;
-  RFC 9110 10.1.1). -/
+  /-- An allowed input whose complete effects fit and whose writes the
+  encoder takes is accepted. Both FIFOs drain, and enabled internal work
+  happens on `drive` when its effects fit (RFC 9112 9.5; RFC 9110 10.1.1).
+  The old unconditional demand allowed an undrained pipeline to force
+  arbitrary queue growth. Pressure retains the call instead. -/
   accepts : ∀ st i o t, Reachable cfg facts (impl.view st) →
     Transition cfg facts (impl.view st) i o t →
+    QueueFits cfg t →
     (∀ outs, NewWrites (impl.view st) t outs →
       ∃ w, Encodes cfg facts sf enc (impl.view st) (commandWait i) (impl.writing st) outs w) →
-    (impl.step st i).isSome = true
-  /-- Above the decoder: given a codec that meets its obligations, every input
-  the lower layer offers is taken while the connection is live, at any point
-  of the stream and between any other inputs (RFC 9112 2.2, 6.3, 8, 9.2, 9.3,
-  9.6; RFC 9110 10.1.1). Once the engine has closed or handed the connection
-  over, the lower layer gives it nothing more. -/
+    (impl.step st i).isAccepted = true
+  /-- Above the decoder: every legal offered input is taken while live when
+  its complete effects have room. Otherwise HTTP leaves it below and stops
+  pulling; it neither drops input nor invents an HTTP error. The provider
+  retains ownership and controls flow (RFC 9112 9.5). Offered inputs can
+  occur at any point between application, timer and internal work (RFC 9112
+  2.2, 6.3, 8, 9.2-9.3, 9.6; RFC 9110 10.1.1). After closure or handoff,
+  the lower layer gives this HTTP instance nothing more. -/
   consumes : ∀ st w i, Http1Spec.Interface.CodecObligations dec dcfg (impl.view st).server enc →
     Fed cfg facts dcfg dec (impl.view st) w → (impl.view st).live = true →
-    Offered dcfg dec (impl.view st) w i → (impl.step st i).isSome = true
+    Offered dcfg dec (impl.view st) w i → InputRoom cfg facts (impl.view st) i →
+    (impl.step st i).isAccepted = true
 
 end Interface
 
