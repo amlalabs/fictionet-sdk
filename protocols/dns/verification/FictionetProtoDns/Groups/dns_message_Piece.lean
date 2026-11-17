@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetProtoDns.Groups.dns_message_Pieces
+public import FictionetProtoDns.Groups.dns_message_Part
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,6 +44,7 @@ structure dns_message.WriteMessage where
   authorities : Slice dns_message.Record
   additionals : Slice dns_message.Record
   bytes : Slice Std.U8
+  chains : dns_message.Chains
   pieces : dns_message.Pieces
   current : Option dns_message.Piece
   «at» : Std.Usize
