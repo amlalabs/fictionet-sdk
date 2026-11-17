@@ -87,25 +87,22 @@ theorem advance_fits (s : Engine) (target : Tick) (fits : s.Fits) :
 /-- A tick leaves the engine within its capacities. -/
 theorem timerAdvance_fits {s last : Engine} {target : Tick} (timers : TimerAdvance s target last)
     (fits : s.Fits) : last.Fits := by
-  induction timers with
-  | done s target _ _ => exact advance_fits s target fits
-  | service _ _ _ _ _ _ _ _ _ _ room _ ih => exact ih room
-  | blocked s target _ _ _ _ => exact advance_fits s target fits
+  cases timers with
+  | done s _ _ => exact advance_fits s target fits
+  | service _ _ _ _ _ _ _ _ room => exact room
+  | blocked s _ _ _ _ => exact advance_fits s target fits
 
 /-- A tick changes no capacity. -/
 theorem timerAdvance_capacity {s last : Engine} {target : Tick}
     (timers : TimerAdvance s target last) :
     last.ipCapacity = s.ipCapacity ∧ last.userCapacity = s.userCapacity ∧
       last.batchReserve = s.batchReserve := by
-  induction timers with
-  | done s target _ _ => exact ⟨rfl, rfl, rfl⟩
-  | service s next _ _ _ c _ _ _ result _ _ ih =>
-    have kept : next.ipCapacity = s.ipCapacity ∧ next.userCapacity = s.userCapacity ∧
-        next.batchReserve = s.batchReserve := by
-      rw [result]
-      exact enqueue_capacity s _
-    exact ⟨ih.1.trans kept.1, ih.2.1.trans kept.2.1, ih.2.2.trans kept.2.2⟩
-  | blocked s target _ _ _ _ => exact ⟨rfl, rfl, rfl⟩
+  cases timers with
+  | done _ _ _ => exact ⟨rfl, rfl, rfl⟩
+  | service s next _ _ _ _ _ result _ =>
+    rw [result]
+    exact enqueue_capacity s _
+  | blocked _ _ _ _ _ => exact ⟨rfl, rfl, rfl⟩
 
 /-- Check 1 for the output side, one step: whatever the input, the engine
     stays within its capacities. Nothing is assumed about the peer. -/
@@ -315,28 +312,24 @@ theorem nextDeadline_earliest (t : Tcb) (d : Tick) (member : d ∈ deadlines t) 
     · exact h
     · cases h
 
-/-- The timer relation is never stuck. For any target the clock may reach,
-    one of its three rules applies in every state: no deadline is due and
-    the tick ends; or the earliest due deadline is serviced under an allowed
-    choice whose result fits; or no allowed choice fits and the tick stops
-    with that deadline still due. -/
+/-- Every supplied forward time has a complete, finite timer step. The
+service branch is one actual poll, rather than a premise asking for a
+recursive run whose termination has not been established. -/
 theorem timer_enabled (s : Engine) (target : Tick) (forward : s.tcb.now ≤ target) :
-    TimerAdvance s target { s with tcb := advance s.tcb target } ∨
-      ∃ deadline c, nextDeadline s.tcb = some deadline ∧ max s.tcb.now deadline ≤ target ∧
-        Allowed s.tcb c ∧ (enqueue s (step s.tcb c (max s.tcb.now deadline) .poll)).Fits := by
+    ∃ next, TimerAdvance s target next := by
   by_cases clear : ∀ d ∈ deadlines s.tcb, target < d
-  · exact Or.inl (.done s target forward clear)
+  · exact ⟨_, .done s target forward clear⟩
   · obtain ⟨d, member, due⟩ : ∃ d, d ∈ deadlines s.tcb ∧ d ≤ target := by
       by_contra none
       exact clear (fun d member => lt_of_not_ge (fun le => none ⟨d, member, le⟩))
     obtain ⟨deadline, earliest, below, _⟩ := nextDeadline_earliest s.tcb d member
     have elapsed : max s.tcb.now deadline ≤ target := max_le forward (below.trans due)
     by_cases room : ∃ c, Allowed s.tcb c ∧
-        (enqueue s (step s.tcb c (max s.tcb.now deadline) .poll)).Fits
+        (enqueue s (step s.tcb c target .poll)).Fits
     · obtain ⟨c, choice, fits⟩ := room
-      exact Or.inr ⟨deadline, c, earliest, elapsed, choice, fits⟩
-    · exact Or.inl (.blocked s target deadline earliest elapsed
-        (fun c choice fits => room ⟨c, choice, fits⟩))
+      exact ⟨_, .service s _ target deadline c earliest elapsed choice rfl fits⟩
+    · exact ⟨_, .blocked s target deadline earliest elapsed
+        (fun c choice fits => room ⟨c, choice, fits⟩)⟩
 
 #print axioms run_output_bound
 #print axioms drain_all
