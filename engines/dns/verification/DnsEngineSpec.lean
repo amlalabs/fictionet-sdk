@@ -30,7 +30,7 @@ an interface contract is not a proof about an implementation.
 | 1035 7.1 | QCLASS ANY cannot produce an authoritative answer | `authorityPlan` |
 | 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay`, `Attempt`, `recordRtt` |
 | 1035 7.3 | Delayed responses from previous transmissions can satisfy outstanding work | `Pending.attempts`, `ReplyMatches`, `Receive` |
-| 2181 4.1, 4.2 | Reverse UDP endpoint/port pair, except legal unicast source for group destinations | `ServerRoute`, `Matches`, `Config.unicastAddresses` |
+| 2181 4.1, 4.2 | Reverse UDP endpoint/port pair, except legal unicast source for group destinations | `ServerRoute`, `Matches`, `Config.unicastAddresses`; host boundary `Sends`, `Obligations.reply_route` |
 | 2181 5, 5.5 | Suppress duplicate RRs and repeated RRSets in responses | `distinct`, `serverOutput`; encoder boundary `Dns.ResponseRRSetRules` |
 | 2181 5.1 | Select complete matching RRSets and mark missing required data with TC | `selected`, `authorityPlan`; encoder boundary `Dns.AnswerRRSetsComplete`, `Dns.Truncation` |
 | 2181 5.2 | Uniform sent RRSet TTLs; normalize configured authoritative upstream sets to their minimum | `Zone.Valid`, `normalize`; encoder boundary `Dns.ResponseRRSetRules` |
@@ -59,9 +59,9 @@ an interface contract is not a proof about an implementation.
 | 6891 6.2.1, 6.2.3 | Never cache OPT or requestor size beyond the transaction | `Pending`, `Asked`, `finish`, `answerQuestion`; no cache in `State` |
 | 6891 6.2.3, 6.2.5 | UDP advertisements below 512 count as 512 | `Dns.Opt.payloadSize`, `ReplyMatches`, `responseBudget`, `Transition.reduceUdp` |
 | 6891 7 | Without request OPT send no OPT; fall back to legacy DNS where allowed | `responseOpt`, `retryClassic`, `classify`, `Receive.ednsFallback` |
-| 6891 7 | Header, question and OPT survive EDNS error/truncation responses: with request OPT the whole question section is copied, also for the FORMERR to a QDCOUNT > 1 query (RFC 9619 4) | `failureMessage`, `malformedOutput`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation` |
+| 6891 7 | Header, question and OPT survive EDNS error/truncation responses: with request OPT the whole question section is copied, also for the FORMERR to a QDCOUNT > 1 query (RFC 9619 4). Conflicts with the UDP limit of 1035 4.2.1 when header and questions exceed it: no write exists, left to the spec owner | `failureMessage`, `malformedOutput`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation`; `writes_questions` |
 | 7766 5 | Stub and authority support UDP, TCP first and TCP fallback | `Route`, `Lookup.tcpFirst`, `ServiceOne`, `retryTcp`, `listening` |
-| 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput`, `malformedOutput` |
+| 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput`, `malformedOutput`; host boundary `Sends`, `Obligations.reply_route` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
 | 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll`, `Interface.StreamDelivers`, `Interface.Obligations.read` |
 | 7766 6.2.2 | Clients minimize concurrent connections to one server | `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false; `ServiceOne.waitingOpen` shares a pending open; `Establishment` needs a pending open |
@@ -2191,6 +2191,29 @@ def Writes : Output → Bytes → Prop
     ∃ rb, ResponseWire origin m budget held rb ∧ out = Dns.tcpFrame rb
   | _, _ => False
 
+/-- The route a wire output goes out on: a UDP route `.udp l r` is a
+datagram from local endpoint `l` to remote endpoint `r`, a TCP route `.tcp c`
+is connection `c`. For a response this is the reply route the engine chose
+(`ServerRoute`: RFC 2181 section 4.1, RFC 7766 section 5). Other outputs
+are not wire writes. -/
+def _root_.DnsEngine.Output.wire? : Output → Option Route
+  | .query r _ | .respond r _ _ _ _ => some r
+  | _ => none
+
+/-- What the host may send for an output: octets `Writes` allows, on the
+output's own route (`Output.wire?`), so a UDP reply leaves from the
+endpoint the engine chose to the requestor (RFC 2181 section 4.1) and a TCP
+reply goes on the query's connection (RFC 7766 section 5). -/
+def Sends (o : Output) (w : Route × Bytes) : Prop := o.wire? = some w.1 ∧ Writes o w.2
+
+theorem writes_wire {o : Output} {out : Bytes} (h : Writes o out) : ∃ r, o.wire? = some r := by
+  cases o with
+  | query r _ => exact ⟨r, rfl⟩
+  | respond r _ _ _ _ => exact ⟨r, rfl⟩
+  | connect _ _ => cases h
+  | close _ => cases h
+  | result _ _ => cases h
+
 /-- The engine as Rust presents it. -/
 structure Engine (σ : Type) where
   start : Config → σ
@@ -2229,12 +2252,12 @@ inductive Run (cfg : Config) : State → List Input → List (Option Output) →
 payload, or the body of one TCP frame) into an input; the TCP stream reader
 that turns the octets waiting on a connection into its inputs and the
 octets it keeps for the next read; and the writer that turns an output
-into octets. -/
+into the route it sends on and the octets it sends (`Sends`). -/
 structure Host where
   codec : Dns.Interface.Codec
   deliver : Route → Bytes → Input
   read : Nat → Bytes → List Input × Bytes
-  write : Output → Option Bytes
+  write : Output → Option (Route × Bytes)
 
 /-- `responseBudget` is the query's UDP limit or less on UDP
 (RFC 6891 section 6.2.3), and the TCP limit on TCP (RFC 1035 section 4.2.2). -/
@@ -2262,6 +2285,314 @@ theorem writes_tcp_truncation {cfg : Config} {c c' : Nat} {q m : Message}
     ∃ full fb sent, Packetized held m full ∧ Dns.TcpTruncation q full fb sent out := by
   obtain ⟨rb, ⟨full, fb, sent, hp, ht⟩, rfl⟩ := h
   exact ⟨full, fb, sent, hp, Dns.Interface.truncation_tcp ht⟩
+
+/-! ### Questions that cannot be shortened
+
+RFC 6891 section 7 keeps the whole question section in every response to a
+query with OPT ("The minimal response MUST be the DNS header, question
+section, and an OPT record. This MUST also occur when a truncated response
+... is returned"), and `Dns.FormErrReply` keeps it in a FORMERR once an OPT
+record was read. RFC 1035 section 4.2.1 and RFC 6891 section 6.2.3 bound a
+UDP response by the budget. When the header and the questions alone do not
+fit the budget, no octets meet `Writes`: `writes_questions` states the bound
+every write meets, and the examples at the end show inputs the engine
+answers that way. This is a conflict between those RFC rules, left to the
+spec owner; `Obligations.writeComplete` does not oblige a write there. -/
+
+/-- Two names that share no suffix other than the root. -/
+def NoSharedSuffix (a b : Name) : Prop := ∀ s : Name, s ≠ [] → s <:+ a → ¬ s <:+ b
+
+/-- No two questions share a name suffix other than the root, compared
+case-insensitively (RFC 1035 section 2.3.3). A compression pointer can then
+stand only for the root (RFC 1035 section 4.1.4), so every name goes out at
+its full length. -/
+def QuestionsApart (qs : List Question) : Prop :=
+  (qs.map fun q => q.qname.canon).Pairwise NoSharedSuffix
+
+/-- The uncompressed length of a question section: each name, then QTYPE
+and QCLASS (RFC 1035 sections 3.1 and 4.1.2). -/
+def questionOctets (qs : List Question) : Nat :=
+  ((qs.map fun q => q.qname.canon).map fun n => n.wireLength + 4).sum
+
+theorem lookup_mem_snd {tbl : Dns.Table} {k : Nat} {t : Name} (h : List.lookup k tbl = some t) :
+    t ∈ tbl.map Prod.snd := by
+  induction tbl with
+  | nil => simp at h
+  | cons x xs ih =>
+    obtain ⟨a, n⟩ := x
+    simp only [List.lookup] at h
+    split at h
+    · cases h; simp
+    · exact List.mem_cons_of_mem _ (ih h)
+
+theorem wireLength_cons (l : Label) (n : Name) :
+    Dns.Name.wireLength (l :: n) = l.length + 1 + Dns.Name.wireLength n := rfl
+
+theorem wireLength_canon (n : Name) : Dns.Name.wireLength n.canon = Dns.Name.wireLength n := by
+  induction n with
+  | nil => rfl
+  | cons l n ih =>
+    simp only [Dns.Name.canon, List.map_cons] at ih ⊢
+    rw [wireLength_cons, wireLength_cons, ih, Dns.Label.canon, List.length_map]
+
+/-- The in-line labels of a name field take their octets and a length octet
+each, plus at least one octet for the terminator; the terminator stands for
+the root or for a name already in the table (RFC 1035 sections 3.1 and
+4.1.4). -/
+theorem readLabels_bound {msg : Bytes} {tbl : Dns.Table} {limit pos : Nat} (hl : limit ≤ msg.length)
+    {ls : List (Nat × Label)} {tpos : Nat} {tail : Name} {e : Nat}
+    (h : Dns.readLabels msg tbl limit pos = .ok (ls, tpos, tail, e)) :
+    pos + Dns.Name.wireLength (ls.map Prod.snd) ≤ e ∧ (tail = [] ∨ tail ∈ tbl.map Prod.snd) := by
+  fun_induction Dns.readLabels msg tbl limit pos generalizing ls tpos tail e
+  all_goals first
+    | (cases h; done)
+    | skip
+  · cases h
+    exact ⟨by simp [Dns.Name.wireLength], Or.inl rfl⟩
+  · rename_i p _ b _ _ hb ls' tpos' tail' e' hr ih
+    cases h
+    obtain ⟨h1, h2⟩ := ih hr
+    refine ⟨?_, h2⟩
+    have hs : (Dns.slice msg (p + 1) b).length = b := by
+      simp only [Dns.slice, List.length_take, List.length_drop]
+      omega
+    simp only [List.map_cons, wireLength_cons, hs]
+    omega
+  · rename_i p _ _ _ _ _ _ t hlook
+    cases h
+    exact ⟨by simp [Dns.Name.wireLength], Or.inr (lookup_mem_snd hlook)⟩
+
+theorem suffixEntries_suffix : ∀ (ls : List (Nat × Label)) (tail : Name),
+    ∀ x ∈ Dns.suffixEntries ls tail, x.2 <:+ (ls.map Prod.snd ++ tail)
+  | [], _, x, hx => by simp [Dns.suffixEntries] at hx
+  | (p, l) :: rest, tail, x, hx => by
+    simp only [Dns.suffixEntries, List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · simp
+    · exact (suffixEntries_suffix rest tail x hx).trans (List.suffix_cons _ _)
+
+/-- A decoded name is its in-line labels followed by the root or a name from
+the table, its field takes at least the in-line labels' uncompressed length,
+and every table entry it adds is a suffix of the name. -/
+theorem decodeName_bound {msg : Bytes} {tbl : Dns.Table} {limit pos : Nat} (hl : limit ≤ msg.length)
+    {n : Name} {e : Nat} {tbl' : Dns.Table}
+    (h : Dns.decodeName msg tbl limit pos = .ok (n, e, tbl')) :
+    ∃ ls tail, n = ls ++ tail ∧ (tail = [] ∨ tail ∈ tbl.map Prod.snd) ∧
+      pos + Dns.Name.wireLength ls ≤ e ∧ ∀ x ∈ tbl', x ∈ tbl ∨ x.2 <:+ n := by
+  simp only [Dns.decodeName, bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i r hr
+    obtain ⟨ls, tpos, tail, e'⟩ := r
+    simp only at h
+    split at h
+    · cases h
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      obtain ⟨h1, h2⟩ := readLabels_bound hl hr
+      refine ⟨ls.map Prod.snd, tail, rfl, h2, h1, ?_⟩
+      intro x hx
+      simp only [List.mem_append, List.mem_cons] at hx
+      rcases hx with hx | rfl | hx
+      · exact Or.inr (suffixEntries_suffix ls tail x hx)
+      · exact Or.inr (List.suffix_append _ _)
+      · exact Or.inl hx
+
+theorem decodeQuestions_le_length {msg : Bytes} : ∀ (k : Nat) {tbl : Dns.Table} {pos : Nat}
+    {qs : List Question} {p : Nat} {tbl' : Dns.Table},
+    Dns.decodeQuestions msg k tbl pos = .ok (qs, p, tbl') → pos ≤ msg.length → p ≤ msg.length
+  | 0, _, _, _, _, _, h, hp => by
+    simp only [Dns.decodeQuestions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    omega
+  | k + 1, tbl, pos, qs, p, tbl', h, _ => by
+    simp only [Dns.decodeQuestions, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i r hq
+      obtain ⟨q, pos1, tbl1⟩ := r
+      simp only at h
+      split at h
+      · cases h
+      · rename_i r hrest
+        obtain ⟨qs', p', tbl''⟩ := r
+        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨_, rfl, _⟩ := h
+        simp only [Dns.decodeQuestion, bind, Except.bind] at hq
+        split at hq
+        · cases hq
+        · split at hq
+          · cases hq
+          · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hq
+            obtain ⟨_, rfl, _⟩ := hq
+            exact decodeQuestions_le_length k hrest (by omega)
+
+/-- Questions whose names share no suffix with each other or with the names
+the table was built from take at least their uncompressed length. -/
+theorem decodeQuestions_bound {msg : Bytes} : ∀ (k : Nat) {tbl : Dns.Table} {pos : Nat}
+    {prev : List Name} {qs : List Question} {p : Nat} {tbl' : Dns.Table},
+    Dns.decodeQuestions msg k tbl pos = .ok (qs, p, tbl') →
+    (∀ x ∈ tbl, x.2 = [] ∨ ∃ n ∈ prev, x.2 <:+ n) →
+    (∀ n ∈ prev, ∀ q ∈ qs, NoSharedSuffix n.canon q.qname.canon) →
+    QuestionsApart qs →
+    pos + questionOctets qs ≤ p
+  | 0, _, _, _, _, _, _, h, _, _, _ => by
+    simp only [Dns.decodeQuestions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, _⟩ := h
+    simp [questionOctets]
+  | k + 1, tbl, pos, prev, qs, p, tbl', h, hT, hX, hA => by
+    simp only [Dns.decodeQuestions, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i r hq
+      obtain ⟨q, pos1, tbl1⟩ := r
+      simp only at h
+      split at h
+      · cases h
+      · rename_i r hrest
+        obtain ⟨qs', p', tbl''⟩ := r
+        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        simp only [Dns.decodeQuestion, bind, Except.bind] at hq
+        split at hq
+        · cases hq
+        · rename_i r hn
+          obtain ⟨n, e, tbl2⟩ := r
+          simp only at hq
+          split at hq
+          · cases hq
+          · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hq
+            obtain ⟨rfl, rfl, rfl⟩ := hq
+            obtain ⟨ls, tail, rfl, htail, hlen, hnew⟩ := decodeName_bound (Nat.le_refl _) hn
+            have hA' := hA
+            simp only [QuestionsApart, List.map_cons, List.pairwise_cons] at hA'
+            obtain ⟨hhead, hrestA⟩ := hA'
+            -- the name has no suffix from an earlier question
+            have tail_nil : tail = [] := by
+              rcases htail with h0 | hm
+              · exact h0
+              · refine Classical.byContradiction fun hne => ?_
+                obtain ⟨x, hx, hxe⟩ := List.mem_map.mp hm
+                rcases hT x hx with h0 | ⟨n', hn', hsuf⟩
+                · exact hne (hxe ▸ h0)
+                · rw [hxe] at hsuf
+                  have := hX n' hn' _ List.mem_cons_self
+                  apply this (Dns.Name.canon tail)
+                  · simpa [Dns.Name.canon] using hne
+                  · exact hsuf.map _
+                  · exact (List.suffix_append ls tail).map _
+            subst tail_nil
+            have ih := decodeQuestions_bound k (prev := (ls ++ []) :: prev) hrest
+              (by
+                intro x hx
+                rcases hnew x hx with hx | hx
+                · rcases hT x hx with h0 | ⟨n', hn', hs⟩
+                  · exact Or.inl h0
+                  · exact Or.inr ⟨n', List.mem_cons_of_mem _ hn', hs⟩
+                · exact Or.inr ⟨_, List.mem_cons_self, hx⟩)
+              (by
+                intro n' hn' q' hq'
+                rcases List.mem_cons.mp hn' with rfl | hn'
+                · exact hhead _ (List.mem_map_of_mem hq')
+                · exact hX n' hn' q' (List.mem_cons_of_mem _ hq'))
+              hrestA
+            simp only [questionOctets, List.map_cons, List.sum_cons, wireLength_canon,
+              List.append_nil] at ih ⊢
+            omega
+
+/-- A decoded message's questions are read from offset 12 with an empty
+table (RFC 1035 section 4.1). -/
+theorem decodeWith_questions {opq : Bool} {b : Bytes} {m : Message}
+    (h : Dns.decodeWith opq b = .ok m) :
+    12 ≤ b.length ∧ ∃ p tbl, Dns.decodeQuestions b (Dns.be16 b 4) [] 12 = .ok (m.question, p, tbl) := by
+  simp only [Dns.decodeWith, bind, Except.bind, pure, Except.pure] at h
+  split at h
+  · cases h
+  · rename_i hl
+    refine ⟨by omega, ?_⟩
+    split at h
+    · cases h
+    · rename_i r hq
+      obtain ⟨qs, p, tbl⟩ := r
+      repeat' split at h
+      all_goals first
+        | (cases h; done)
+        | (cases h; exact ⟨p, tbl, hq⟩)
+
+/-- Every encoding of a message whose questions are apart is at least the
+header and the uncompressed questions long. -/
+theorem encodes_questionOctets {m : Message} {out : Bytes} (h : Dns.Encodes m out)
+    (hA : QuestionsApart m.question) : 12 + questionOctets m.question ≤ out.length := by
+  obtain ⟨⟨actual, hd, hc⟩, _, _⟩ := h
+  have hn : actual.question.map (fun q => q.qname.canon) = m.question.map (fun q => q.qname.canon) := by
+    have := congrArg (fun x : Message => x.question.map (·.qname)) hc
+    simpa [Dns.Message.canon, List.map_map, Function.comp_def] using this
+  obtain ⟨h12, p, tbl, hq⟩ := decodeWith_questions hd
+  have hb := decodeQuestions_bound _ (prev := []) hq (by simp) (by simp)
+    (by simpa [QuestionsApart, hn] using hA)
+  have hp := decodeQuestions_le_length _ hq h12
+  simp only [questionOctets, hn] at hb
+  simp only [questionOctets]
+  omega
+
+/-- `writes_questions` for the response octets themselves. -/
+theorem responseWire_questions {origin : Origin} {m : Message} {budget : Nat} {held : List RR}
+    {out : Bytes} (h : ResponseWire origin m budget held out) :
+    (∀ f, origin = .malformed f → QuestionsApart m.question →
+      12 + questionOctets m.question ≤ budget) ∧
+    (∀ q o, origin = .query q → q.opt? = some o → QuestionsApart q.question →
+      12 + questionOctets q.question ≤ budget) := by
+  cases origin with
+  | malformed f =>
+    obtain ⟨he, hl, _⟩ := h
+    refine ⟨fun _ _ hA => Nat.le_trans (encodes_questionOctets he hA) hl, fun _ _ h => (by cases h)⟩
+  | query q =>
+    refine ⟨fun _ h => (by cases h), ?_⟩
+    rintro q' o hq ho hA
+    cases hq
+    obtain ⟨full, fb, sent, _, _, _, _, hrt, he, hl, _⟩ := h
+    have hqs : sent.question = q.question := (hrt.2.2.2.2.2.1 o ho).2.1
+    have := encodes_questionOctets he (hqs ▸ hA)
+    rw [hqs] at this
+    exact Nat.le_trans this hl
+
+/-- Every write of a response fits the header and the questions RFC 6891
+section 7 keeps in it within the budget: the response's own questions for a
+FORMERR to a malformed message, and the query's questions for a response
+to a query with OPT. Where they do not fit, no write exists. -/
+theorem writes_questions {route : Route} {origin : Origin} {m : Message} {budget : Nat}
+    {held : List RR} {out : Bytes} (h : Writes (.respond route origin m budget held) out) :
+    (∀ f, origin = .malformed f → QuestionsApart m.question →
+      12 + questionOctets m.question ≤ budget) ∧
+    (∀ q o, origin = .query q → q.opt? = some o → QuestionsApart q.question →
+      12 + questionOctets q.question ≤ budget) := by
+  cases route with
+  | udp l r => exact responseWire_questions h
+  | tcp c =>
+    obtain ⟨rb, hr, _⟩ := h
+    exact responseWire_questions hr
+
+/-- A checkable case of `QuestionsApart`: no root name, and the last labels
+differ case-insensitively. -/
+def LastLabelsDistinct (qs : List Question) : Prop :=
+  (∀ q ∈ qs, q.qname ≠ []) ∧ (qs.map fun q => q.qname.canon.getLast?).Pairwise (· ≠ ·)
+
+instance (qs : List Question) : Decidable (LastLabelsDistinct qs) := by
+  unfold LastLabelsDistinct; infer_instance
+
+theorem getLast?_of_suffix {s a : Name} (hs : s ≠ []) (h : s <:+ a) : a.getLast? = s.getLast? := by
+  obtain ⟨t, rfl⟩ := h
+  rw [List.getLast?_append]
+  cases hl : s.getLast? with
+  | none => exact absurd (List.getLast?_eq_none_iff.mp hl) hs
+  | some x => rfl
+
+theorem lastLabels_apart {qs : List Question} (h : LastLabelsDistinct qs) : QuestionsApart qs := by
+  obtain ⟨hne, hp⟩ := h
+  unfold QuestionsApart
+  rw [List.pairwise_map] at hp ⊢
+  refine List.Pairwise.imp_of_mem ?_ hp
+  intro a b _ _ hab s hs hsa hsb
+  exact hab ((getLast?_of_suffix hs hsa).trans (getLast?_of_suffix hs hsb).symm)
 
 /-- RFC 2181 sections 4.1 and 4.2: an engine reply route is the protocol's
 reply addressing, with the host's unicast addresses as the permitted
@@ -2819,8 +3150,12 @@ admitted configuration:
   then `partialRead` exactly when an incomplete frame is left), and keeps
   exactly the incomplete rest `Dns.deframe` leaves (RFC 1035 section 4.2.2,
   RFC 7766 sections 6.2.1.1 and 8);
-* `writeSound`, `writeComplete`: the writer puts on the wire only octets
-  `Writes` allows for the output, and writes some whenever any are allowed. -/
+* `writeSound`, `writeComplete`: the writer sends only what `Sends` allows
+  for the output (octets `Writes` allows, on the output's own route), and
+  sends whenever `Writes` allows any octets. Where the header and questions
+  RFC 6891 section 7 keeps do not fit a UDP budget, `Writes` allows none
+  (`writes_questions`) and no write is obliged; that conflict between RFC 6891
+  sections 6.1.1 and 7 and RFC 1035 section 4.2.1 is left to the spec owner. -/
 structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
   codec : Dns.Interface.Obligations receiverProfile host.codec
   start : ∀ cfg, Admitted cfg → Initial cfg (impl.view (impl.start cfg))
@@ -2830,7 +3165,7 @@ structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
   deliver : ∀ r b, Delivers r b (host.deliver r b)
   read : ∀ key s, StreamDelivers key s (host.read key s).1 ∧
     (host.read key s).2 = (Dns.deframe s).2
-  writeSound : ∀ o out, host.write o = some out → Writes o out
+  writeSound : ∀ o w, host.write o = some w → Sends o w
   writeComplete : ∀ o, (∃ out, Writes o out) → (host.write o).isSome
 
 /-- Every run of an implementation that meets the obligations is a spec
@@ -2860,8 +3195,37 @@ theorem Obligations.start_run {σ : Type} {impl : Engine σ} {host : Host}
 RFC 6891 section 5). -/
 theorem Obligations.query_decodes {σ : Type} {impl : Engine σ} {host : Host}
     (h : Obligations impl host) {l r : Endpoint} {m : Message} {out : Bytes}
-    (hw : host.write (.query (.udp l r) m) = some out) : Dns.Valid out :=
-  Dns.Interface.encodes_valid (h.writeSound _ _ hw).2.1
+    {route : Route} (hw : host.write (.query (.udp l r) m) = some (route, out)) : Dns.Valid out :=
+  Dns.Interface.encodes_valid (h.writeSound _ _ hw).2.2.1
+
+/-- A host that meets the obligations sends a UDP reply on the engine's
+reply route, so from a permitted source to the requestor's endpoint
+(RFC 2181 sections 4.1 and 4.2), and a TCP reply on the connection the
+query came in on (RFC 7766 section 5). -/
+theorem Obligations.reply_route {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} {query reply route : Route} {origin : Origin}
+    {m : Message} {budget : Nat} {held : List RR} {out : Bytes}
+    (hr : ServerRoute cfg query reply)
+    (hw : host.write (.respond reply origin m budget held) = some (route, out)) :
+    route = reply ∧
+    match query, route with
+    | .udp l r, .udp src dst =>
+      Dns.UdpReplyAddressing (· ∈ cfg.unicastAddresses) cfg.unicastAddresses r l src dst
+    | .tcp c, .tcp d => c = d
+    | _, _ => False := by
+  have hs := (h.writeSound _ _ hw).1
+  simp only [Output.wire?, Option.some.injEq] at hs
+  subst hs
+  refine ⟨rfl, ?_⟩
+  cases query with
+  | udp l r =>
+    cases reply with
+    | udp src dst => exact serverRoute_replyAddressing hr
+    | tcp _ => exact hr.elim
+  | tcp c =>
+    cases reply with
+    | udp _ _ => exact hr.elim
+    | tcp d => exact hr
 
 /-- The engine and host obligations can be met together. The witness
 selects permitted transitions and wire encodings; it establishes consistency
@@ -2874,7 +3238,9 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
   let read := fun key s =>
     ((Dns.deframe s).1.map (deliver (.tcp key)) ++
       (if (Dns.deframe s).2 = [] then [] else [.partialRead key]), (Dns.deframe s).2)
-  let write := fun o => if h : ∃ out, Writes o out then some h.choose else none
+  let write := fun (o : Output) => match o.wire? with
+    | some r => if h : ∃ out, Writes o out then some (r, h.choose) else none
+    | none => none
   refine ⟨witnessEngine, ⟨codec, deliver, read, write⟩, hcodec, ?_, ?_, hd, ?_, ?_, ?_⟩
   · intro cfg hc
     exact ⟨hc.1, rfl⟩
@@ -2898,17 +3264,21 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
         · exact hd (.tcp key) b
         · exact ih p hp
     exact hm _ p hp
-  · intro o out hw
-    change write o = some out at hw
-    dsimp [write] at hw
+  · intro o w hw
+    change write o = some w at hw
+    dsimp only [write] at hw
     split at hw
-    · cases hw
-      rename_i h
-      exact h.choose_spec
+    · rename_i r hr
+      split at hw
+      · cases hw
+        rename_i h
+        exact ⟨hr, h.choose_spec⟩
+      · cases hw
     · cases hw
   · intro o ho
     change (write o).isSome
-    simp [write, ho]
+    obtain ⟨r, hr⟩ := writes_wire ho.choose_spec
+    simp [write, hr, ho]
 
 section InterfaceExamples
 
@@ -3120,6 +3490,75 @@ example : ¬ ∃ out, Writes (.respond exampleUdp (.query twoQuestionQuery)
   rintro ⟨out, full, fb, sent, packetized, truncation⟩
   have kept := ((truncation.1.2.2.2.2.2.1 _ rfl).2.1).symm.trans packetized.2.1
   exact absurd kept (by decide)
+
+/-- A name of four 61-octet labels, 249 octets uncompressed, ending in a
+label of the letter `c`. Three such names ending in `x`, `y` and `z` share
+no suffix, so their questions take 759 octets in every encoding. -/
+private def longName (c : UInt8) : Name :=
+  [List.replicate 61 97, List.replicate 61 97, List.replicate 61 97, List.replicate 61 c]
+private def longQuestions : List Question :=
+  [⟨longName 120, 1, 1⟩, ⟨longName 121, 1, 1⟩, ⟨longName 122, 1, 1⟩]
+private def longQuestionBytes : Bytes :=
+  (longQuestions.map fun q => q.qname.flat ++ [0, 1, 0, 1]).flatten
+private def optBytes512 : Bytes := [0, 0, 41, 2, 0, 0, 0, 0, 0, 0, 0]
+private def overflowQueryBytes : Bytes :=
+  [0, 42, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1] ++ longQuestionBytes ++ optBytes512
+private def overflowQuery : Message :=
+  ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, longQuestions, [], [],
+    [.opt ⟨512, 0, 0, false, 0, []⟩]⟩
+private def twoOptBytes : Bytes :=
+  [0, 42, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2] ++ longQuestionBytes ++ optBytes512 ++ optBytes512
+private def twoOptFailure : DecodeFailure :=
+  ⟨some (Dns.decodeHeader twoOptBytes), longQuestions, true, none⟩
+
+example : LastLabelsDistinct longQuestions ∧ 12 + questionOctets longQuestions = 771 := by
+  decide +kernel
+
+/-- RFC 9619 section 4 against RFC 6891 sections 6.2.3 and 7 on UDP: a
+782-octet query with the three long questions and an OPT record offering
+512 octets is delivered and accepted (`serverSizeOk`: the responder's
+receive size), and the engine answers it with FORMERR (`Receive.error`).
+That response must keep all three questions and fit 512 octets, so no
+octets meet `Writes`. -/
+example : Delivers exampleUdp overflowQueryBytes (.message exampleUdp overflowQuery 782) ∧
+    immediateError overflowQuery = some Dns.Rcode.formErr ∧
+    serverSizeOk twoQuestionConfig exampleUdp overflowQuery 782 = true ∧
+    ¬ ∃ out, Writes (serverOutput twoQuestionConfig exampleUdp overflowQuery ⟨false, 1, [], []⟩ [])
+      out := by
+  refine ⟨⟨rfl, decodes_to (by decide +kernel), by decide +kernel⟩, by decide +kernel,
+    by decide +kernel, ?_⟩
+  rintro ⟨out, h⟩
+  have := (writes_questions h).2 overflowQuery _ rfl rfl
+    (lastLabels_apart (by decide +kernel))
+  exact absurd this (by decide +kernel)
+
+/-- RFC 6891 section 6.1.1 against RFC 1035 section 4.2.1 on UDP: the same
+three questions with two OPT records do not decode, and a FORMERR MUST be
+returned (`Dns.MustReplyFormErr`). The engine queues one
+(`Transition.malformed`), with the questions and an OPT record of 512
+octets, as `Dns.FormErrReply` requires, within the 512-octet budget, so no
+octets meet `Writes`. -/
+example : Delivers exampleUdp twoOptBytes (.malformed exampleUdp twoOptFailure) ∧
+    Dns.MustReplyFormErr receiverProfile twoOptBytes ∧
+    Transition twoQuestionConfig {} (.malformed exampleUdp twoOptFailure) none
+      (enqueue (touch {} exampleUdp)
+        (malformedOutput twoQuestionConfig exampleUdp twoOptFailure
+          (Dns.decodeHeader twoOptBytes))) ∧
+    ¬ ∃ out, Writes (malformedOutput twoQuestionConfig exampleUdp twoOptFailure
+      (Dns.decodeHeader twoOptBytes)) out := by
+  refine ⟨⟨rfl, decode_fails (by decide +kernel), by decide +kernel, by decide +kernel,
+      fun _ => rfl, fun h => absurd h (by decide +kernel), by decide +kernel⟩,
+    (by unfold Dns.MustReplyFormErr; decide +kernel), ?_, ?_⟩
+  · exact Transition.malformed _ _ _ _ _ (by decide +kernel) rfl rfl (by decide +kernel)
+      ⟨rfl, rfl, Or.inl ⟨rfl, List.mem_singleton.mpr rfl⟩⟩
+  · rintro ⟨out, h⟩
+    have hq : (responseMessage twoQuestionConfig
+        (failureMessage twoOptFailure (Dns.decodeHeader twoOptBytes)) ⟨false, 1, [], []⟩).question =
+        longQuestions := by decide +kernel
+    have := (writes_questions h).1 twoOptFailure rfl
+      (hq ▸ lastLabels_apart (by decide +kernel))
+    rw [hq] at this
+    exact absurd this (by decide +kernel)
 
 end InterfaceExamples
 
