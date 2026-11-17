@@ -152,7 +152,7 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
     put_put := fun _ _ _ => rfl }
   all_goals dsimp only [address, quantity]
   all_goals first
-    | exact u16_be_reads ModbusHeader.wordStart rfl
+    | exact u16_be_reads ModbusHeader.wordStart int16_be_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
     | exact ⟨.nothing, by simp [uintReads]⟩
     | (intro e; cases e <;> simp [uintFlaw,
