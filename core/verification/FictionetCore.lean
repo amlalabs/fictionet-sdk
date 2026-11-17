@@ -471,6 +471,329 @@ def domain_names.same_name
   then ok false
   else domain_names.same_name_loop LabelBytesInst left right 0#usize
 
+/-- [fictionet_core::domain_names::letter]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.letter (byte : Std.U8) : Result Bool := do
+  if byte < 65#u8
+  then ok false
+  else
+    if byte <= 90#u8
+    then ok true
+    else if byte < 97#u8
+         then ok false
+         else ok (byte <= 122#u8)
+
+/-- [fictionet_core::domain_names::digit]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.digit (byte : Std.U8) : Result Bool := do
+  if byte < 48#u8
+  then ok false
+  else ok (byte <= 57#u8)
+
+/-- [fictionet_core::domain_names::alnum]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.alnum (byte : Std.U8) : Result Bool := do
+  let b ← domain_names.letter byte
+  let b1 ← domain_names.digit byte
+  ok (b || b1)
+
+/-- [fictionet_core::domain_names::label_characters]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.label_characters_loop.body
+  (bytes : Slice Std.U8) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let byte ← Slice.index_usize bytes position
+    let b ← domain_names.alnum byte
+    if b || (byte = 45#u8)
+    then let position1 ← position + 1#usize
+         ok (cont position1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::label_characters]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.label_characters_loop
+  (bytes : Slice Std.U8) (position : Std.Usize) : Result Bool := do
+  loop
+    (fun position1 => domain_names.label_characters_loop.body bytes position1)
+    position
+
+/-- [fictionet_core::domain_names::label_characters]:
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.label_characters (bytes : Slice Std.U8) : Result Bool := do
+  domain_names.label_characters_loop bytes 0#usize
+
+/-- [fictionet_core::domain_names::host_label]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.host_label (label : Slice Std.U8) : Result Bool := do
+  let b ← domain_names.label_valid label
+  if b
+  then
+    let i ← Slice.index_usize label 0#usize
+    let b1 ← domain_names.alnum i
+    if b1
+    then
+      let i1 := Slice.len label
+      let i2 ← i1 - 1#usize
+      let i3 ← Slice.index_usize label i2
+      let b2 ← domain_names.alnum i3
+      if b2
+      then domain_names.label_characters label
+      else ok false
+    else ok false
+  else ok false
+
+/-- [fictionet_core::domain_names::preferred_label]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.preferred_label (label : Slice Std.U8) : Result Bool := do
+  let b ← domain_names.host_label label
+  if b
+  then let i ← Slice.index_usize label 0#usize
+       domain_names.letter i
+  else ok false
+
+/-- [fictionet_core::domain_names::boundary]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.boundary_loop.body
+  (bytes : Slice Std.U8) (separator : Std.U8) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let i1 ← Slice.index_usize bytes position
+    if i1 = separator
+    then ok (done position)
+    else let position1 ← position + 1#usize
+         ok (cont position1)
+  else ok (done position)
+
+/-- [fictionet_core::domain_names::boundary]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.boundary_loop
+  (bytes : Slice Std.U8) (separator : Std.U8) (position : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun position1 => domain_names.boundary_loop.body bytes separator
+      position1)
+    position
+
+/-- [fictionet_core::domain_names::boundary]:
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.boundary
+  (bytes : Slice Std.U8) (start : Std.Usize) (separator : Std.U8) :
+  Result Std.Usize
+  := do
+  domain_names.boundary_loop bytes separator start
+
+/-- [fictionet_core::domain_names::text_label]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.text_label
+  (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
+  (preferred : Bool) :
+  Result Bool
+  := do
+  if preferred
+  then
+    let s ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) bytes { start, «end» }
+    domain_names.preferred_label s
+  else
+    let s ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) bytes { start, «end» }
+    domain_names.host_label s
+
+/-- [fictionet_core::domain_names::text_name]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.text_name_loop.body
+  (bytes : Slice Std.U8) (preferred : Bool) (start : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let «end» ← domain_names.boundary bytes start 46#u8
+  let b ← domain_names.text_label bytes start «end» preferred
+  if b
+  then
+    let i := Slice.len bytes
+    if «end» = i
+    then ok (done true)
+    else let start1 ← «end» + 1#usize
+         ok (cont start1)
+  else ok (done false)
+
+/-- [fictionet_core::domain_names::text_name]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.text_name_loop
+  (bytes : Slice Std.U8) (preferred : Bool) (start : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun start1 => domain_names.text_name_loop.body bytes preferred start1)
+    start
+
+/-- [fictionet_core::domain_names::text_name]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.text_name
+  (bytes : Slice Std.U8) (preferred : Bool) : Result Bool := do
+  let i := Slice.len bytes
+  if i > 253#usize
+  then ok false
+  else domain_names.text_name_loop bytes preferred 0#usize
+
+/-- [fictionet_core::domain_names::host_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.host_name (bytes : Slice Std.U8) : Result Bool := do
+  domain_names.text_name bytes false
+
+/-- [fictionet_core::domain_names::preferred_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.preferred_name (bytes : Slice Std.U8) : Result Bool := do
+  let i := Slice.len bytes
+  if i != 1#usize
+  then domain_names.text_name bytes true
+  else
+    let i1 ← Slice.index_usize bytes 0#usize
+    if i1 = 32#u8
+    then ok true
+    else domain_names.text_name bytes true
+
+/-- [fictionet_core::domain_names::absolute_host_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.absolute_host_name (bytes : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty bytes
+  if b
+  then ok false
+  else
+    let i := Slice.len bytes
+    let last ← i - 1#usize
+    let i1 ← Slice.index_usize bytes last
+    if i1 = 46#u8
+    then
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
+          { «end» := last }
+      domain_names.host_name s
+    else domain_names.host_name bytes
+
+/-- [fictionet_core::domain_names::decimal_label]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.decimal_label_loop.body
+  (bytes : Slice Std.U8) (value : Std.U16) (position : Std.Usize) :
+  Result (ControlFlow (Std.U16 × Std.Usize) Bool)
+  := do
+  let i := Slice.len bytes
+  if position < i
+  then
+    let byte ← Slice.index_usize bytes position
+    let b ← domain_names.digit byte
+    if b
+    then
+      let i1 ← value * 10#u16
+      let i2 ← byte - 48#u8
+      let i3 ← lift (UScalar.cast .U16 i2)
+      let value1 ← i1 + i3
+      if value1 > 255#u16
+      then ok (done false)
+      else let position1 ← position + 1#usize
+           ok (cont (value1, position1))
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::decimal_label]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.decimal_label_loop
+  (bytes : Slice Std.U8) (value : Std.U16) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (value1, position1) => domain_names.decimal_label_loop.body bytes
+      value1 position1)
+    (value, position)
+
+/-- [fictionet_core::domain_names::decimal_label]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.decimal_label (bytes : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty bytes
+  if b
+  then ok false
+  else domain_names.decimal_label_loop bytes 0#u16 0#usize
+
+/-- [fictionet_core::domain_names::dotted_ipv4]: loop body 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop_body]
+def domain_names.dotted_ipv4_loop.body
+  (bytes : Slice Std.U8) (start : Std.Usize) (groups : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Bool)
+  := do
+  let «end» ← domain_names.boundary bytes start 46#u8
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) bytes { start, «end» }
+  let b ← domain_names.decimal_label s
+  if b
+  then
+    let i := Slice.len bytes
+    if «end» = i
+    then ok (done (groups = 3#usize))
+    else
+      if groups = 3#usize
+      then ok (done false)
+      else
+        let groups1 ← groups + 1#usize
+        let start1 ← «end» + 1#usize
+        ok (cont (start1, groups1))
+  else ok (done false)
+
+/-- [fictionet_core::domain_names::dotted_ipv4]: loop 0:
+    Source: 'core/src/domain_names.rs' -/
+@[rust_loop]
+def domain_names.dotted_ipv4_loop
+  (bytes : Slice Std.U8) (start : Std.Usize) (groups : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (start1, groups1) => domain_names.dotted_ipv4_loop.body bytes start1
+      groups1)
+    (start, groups)
+
+/-- [fictionet_core::domain_names::dotted_ipv4]:
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.dotted_ipv4 (bytes : Slice Std.U8) : Result Bool := do
+  domain_names.dotted_ipv4_loop bytes 0#usize 0#usize
+
+/-- [fictionet_core::domain_names::sni_host_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.sni_host_name (bytes : Slice Std.U8) : Result Bool := do
+  let b ← domain_names.host_name bytes
+  if b
+  then let b1 ← domain_names.dotted_ipv4 bytes
+       ok (¬ b1)
+  else ok false
+
 /-- [fictionet_core::entropy::Stream]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
