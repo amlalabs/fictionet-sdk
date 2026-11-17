@@ -1975,9 +1975,66 @@ theorem feedRequired_paused (lim : Limits) (encoded : Nat) (input : Bytes) :
     feedRequired lim (.deltaHead encoded) input = (.deltaHead encoded, input) := by
   cases input <;> simp [feedRequired, requiredCount]
 
-/-- A section has an external octet boundary supplied by HEADERS or
+/- A section has an external octet boundary supplied by HEADERS or
 PUSH_PROMISE. Crossing that boundary cannot be repaired by bytes from the next
 frame. Only one prefix or representation result is retained at a time. -/
+/-- Select the ordinary element boundary or the earlier Required Insert
+Count boundary. This is also the mathematical meaning of extent-limited
+reading below. -/
+def feedMode (lim : Limits) (required : Bool) (state : State) (input : Bytes) : State × Bytes :=
+  if required then feedRequired lim state input else feed lim state input
+
+theorem feedMode_nil (lim : Limits) (required : Bool) (state : State) :
+    feedMode lim required state [] = (state, []) := by cases required <;> rfl
+
+theorem feedMode_cons (lim : Limits) (required : Bool) (state : State) (byte : UInt8) (rest : Bytes) :
+    feedMode lim required state (byte :: rest) =
+      if terminal state || (required && (requiredCount state).isSome) then (state, byte :: rest)
+      else feedMode lim required (stepByte lim state byte) rest := by
+  cases required <;> simp [feedMode, feed, feedRequired]
+
+theorem feedMode_length (lim : Limits) (required : Bool) (state : State) (input : Bytes) :
+    (feedMode lim required state input).2.length ≤ input.length := by
+  induction input generalizing state with
+  | nil => rw [feedMode_nil]; exact Nat.le_refl _
+  | cons byte rest ih =>
+      rw [feedMode_cons]
+      split
+      · exact Nat.le_refl _
+      · have := ih (stepByte lim state byte); simp only [List.length_cons]; omega
+
+/-- Read at most the remaining section extent, counting consumed octets as
+they are visited. The untouched suffix is shared with the source. There is
+no copy, length scan, or concatenation of that suffix at an element boundary. -/
+def feedExtent (lim : Limits) (required : Bool) (state : State) : Nat → Bytes → State × Bytes × Nat
+  | 0, input => (state, input, 0)
+  | _ + 1, [] => (state, [], 0)
+  | remaining + 1, byte :: rest =>
+      if terminal state || (required && (requiredCount state).isSome) then (state, byte :: rest, 0)
+      else
+        let result := feedExtent lim required (stepByte lim state byte) remaining rest
+        (result.1, result.2.1, result.2.2 + 1)
+
+theorem feedExtent_meaning (lim : Limits) (required : Bool) (state : State) (extent : Nat) (input : Bytes) :
+    let fast := feedExtent lim required state extent input
+    let reference := feedMode lim required state (input.take extent)
+    fast.1 = reference.1 ∧ fast.2.1 = reference.2 ++ input.drop extent ∧
+      fast.2.2 = (input.take extent).length - reference.2.length := by
+  induction extent generalizing state input with
+  | zero => simp [feedExtent, feedMode_nil]
+  | succ extent ih =>
+      cases input with
+      | nil => simp [feedExtent, feedMode_nil]
+      | cons byte rest =>
+          simp only [feedExtent, List.take_succ_cons, List.drop_succ_cons, feedMode_cons]
+          split
+          · simp [List.take_append_drop]
+          · have tail := ih (stepByte lim state byte) rest
+            have suffix := feedMode_length lim required (stepByte lim state byte) (rest.take extent)
+            refine ⟨tail.1, tail.2.1, ?_⟩
+            simp only [List.length_cons]
+            omega
+
 structure Section where
   remaining : Nat
   prefixSeen : Bool := false
@@ -2003,22 +2060,45 @@ def status (s : Section) : Status :=
       else if s.remaining = 0 then .failed .truncated else .need
   | _ => if s.remaining = 0 then .failed .truncated else .need
 
-def feed (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
+def feedReference (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
   let allowed := input.take s.remaining
   let result := Streaming.feed lim s.parser allowed
   ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
     result.2 ++ input.drop s.remaining)
 
-def feedRequired (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
+def feedRequiredReference (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
   let allowed := input.take s.remaining
   let result := Streaming.feedRequired lim s.parser allowed
   ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
     result.2 ++ input.drop s.remaining)
 
+def feed (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
+  let result := feedExtent lim false s.parser s.remaining input
+  ({ s with remaining := s.remaining - result.2.2, parser := result.1 }, result.2.1)
+
+def feedRequired (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
+  let result := feedExtent lim true s.parser s.remaining input
+  ({ s with remaining := s.remaining - result.2.2, parser := result.1 }, result.2.1)
+
+theorem feed_eq_reference (lim : Limits) (s : Section) (input : Bytes) :
+    feed lim s input = feedReference lim s input := by
+  have meaning := feedExtent_meaning lim false s.parser s.remaining input
+  dsimp only [feedMode] at meaning
+  simp only [Bool.false_eq_true, ↓reduceIte] at meaning
+  simp only [feed, feedReference, meaning.1, meaning.2.1, meaning.2.2]
+
+theorem feedRequired_eq_reference (lim : Limits) (s : Section) (input : Bytes) :
+    feedRequired lim s input = feedRequiredReference lim s input := by
+  have meaning := feedExtent_meaning lim true s.parser s.remaining input
+  dsimp only [feedMode] at meaning
+  simp only [↓reduceIte] at meaning
+  simp only [feedRequired, feedRequiredReference, meaning.1, meaning.2.1, meaning.2.2]
+
 theorem feedRequired_trace (lim : Limits) (s : Section) (input : Bytes) :
     ∃ consumed, input = consumed ++ (feedRequired lim s input).2 ∧
       ∀ future, resume lim s.parser (consumed ++ future) =
         resume lim (feedRequired lim s input).1.parser future := by
+  simp only [feedRequired_eq_reference]
   obtain ⟨consumed, source, meaning⟩ := Streaming.feedRequired_trace lim s.parser (input.take s.remaining)
   refine ⟨consumed, ?_, meaning⟩
   change input = consumed ++ ((Streaming.feedRequired lim s.parser (input.take s.remaining)).2 ++
@@ -2028,6 +2108,7 @@ theorem feedRequired_trace (lim : Limits) (s : Section) (input : Bytes) :
 theorem feedRequired_source (lim : Limits) (s : Section) (input : Bytes) :
     ∃ consumed, input = consumed ++ (feedRequired lim s input).2 ∧
       (feedRequired lim s input).1.remaining + consumed.length = s.remaining := by
+  simp only [feedRequired_eq_reference]
   obtain ⟨consumed, source, _⟩ := Streaming.feedRequired_trace lim s.parser (input.take s.remaining)
   refine ⟨consumed, ?_, ?_⟩
   · change input = consumed ++ ((Streaming.feedRequired lim s.parser (input.take s.remaining)).2 ++
@@ -2071,6 +2152,7 @@ theorem feed_remaining (lim : Limits) (s : Section) (input : Bytes) :
 theorem feed_source (lim : Limits) (s : Section) (input : Bytes) :
     ∃ consumed, input = consumed ++ (feed lim s input).2 ∧
       (feed lim s input).1.remaining + consumed.length = s.remaining := by
+  simp only [feed_eq_reference]
   obtain ⟨consumed, equality⟩ := feed_suffix lim s.parser (input.take s.remaining)
   refine ⟨consumed, ?_, ?_⟩
   · change input = consumed ++ ((Streaming.feed lim s.parser (input.take s.remaining)).2 ++
@@ -2089,6 +2171,7 @@ theorem feed_trace (lim : Limits) (s : Section) (input : Bytes) :
     ∃ consumed, input = consumed ++ (feed lim s input).2 ∧
       ∀ future, resume lim s.parser (consumed ++ future) =
         resume lim (feed lim s input).1.parser future := by
+  simp only [feed_eq_reference]
   obtain ⟨consumed, equality, meaning⟩ := Streaming.feed_trace lim s.parser (input.take s.remaining)
   refine ⟨consumed, ?_, meaning⟩
   change input = consumed ++ ((Streaming.feed lim s.parser (input.take s.remaining)).2 ++
@@ -2096,8 +2179,9 @@ theorem feed_trace (lim : Limits) (s : Section) (input : Bytes) :
   rw [← List.append_assoc, ← equality, List.take_append_drop]
 
 theorem feed_memory (lim : Limits) (s : Section) (input : Bytes)
-    (safe : MemorySafe lim s.parser) : MemorySafe lim (feed lim s input).1.parser :=
-  Streaming.feed_memory _ _ _ safe
+    (safe : MemorySafe lim s.parser) : MemorySafe lim (feed lim s input).1.parser := by
+  rw [feed_eq_reference]
+  exact Streaming.feed_memory _ _ _ safe
 
 theorem take_memory (lim : Limits) (s : Section) (safe : MemorySafe lim s.parser) :
     MemorySafe lim s.take.2.parser := by
@@ -2108,15 +2192,17 @@ def Safe (lim : Limits) (extent : Nat) (s : Section) : Prop :=
   s.remaining ≤ extent ∧ Streaming.Bounded lim s.parser
 
 theorem feedRequired_safe {lim : Limits} {extent : Nat} {s : Section}
-    (safe : Safe lim extent s) (input : Bytes) : Safe lim extent (feedRequired lim s input).1 :=
-  ⟨Nat.le_trans (Nat.sub_le _ _) safe.1, Streaming.feedRequired_bounded _ _ _ safe.2⟩
+    (safe : Safe lim extent s) (input : Bytes) : Safe lim extent (feedRequired lim s input).1 := by
+  rw [feedRequired_eq_reference]
+  exact ⟨Nat.le_trans (Nat.sub_le _ _) safe.1, Streaming.feedRequired_bounded _ _ _ safe.2⟩
 
 theorem start_safe (lim : Limits) (extent : Nat) : Safe lim extent (start extent) :=
   ⟨Nat.le_refl _, trivial, trivial, trivial⟩
 
 theorem feed_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (input : Bytes) :
-    Safe lim extent (feed lim s input).1 :=
-  ⟨Nat.le_trans (feed_remaining _ _ _) safe.1, Streaming.feed_bounded _ _ _ safe.2⟩
+    Safe lim extent (feed lim s input).1 := by
+  rw [feed_eq_reference]
+  exact ⟨Nat.le_trans (Nat.sub_le _ _) safe.1, Streaming.feed_bounded _ _ _ safe.2⟩
 
 theorem take_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) :
     Safe lim extent s.take.2 := by
@@ -2169,7 +2255,7 @@ theorem every_schedule (lim : Limits) (extent : Nat) (actions : List Action) :
 are already in the source. No bytes or declared section extent are lost. -/
 theorem completed_retains (lim : Limits) (s : Section) (input : Bytes) (out : Output)
     (completed : s.parser = .done out) : feed lim s input = (s, input) := by
-  simp only [feed, completed, terminal_retains lim (.done out) _ rfl, Nat.sub_self,
+  simp only [feed_eq_reference, feedReference, completed, terminal_retains lim (.done out) _ rfl, Nat.sub_self,
     Nat.sub_zero, List.take_append_drop]
   cases s
   simp_all
