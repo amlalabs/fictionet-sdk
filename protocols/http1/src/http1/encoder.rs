@@ -416,6 +416,15 @@ impl<const LINES: usize> Encoder<LINES> {
         }
     }
 
+    /// Whether the head in `bytes` is one this side sends with a body of
+    /// `kind`.
+    fn head_ok(&self, bytes: &[u8], section: &Section, asked: Asked, kind: BodyKind) -> bool {
+        if self.request {
+            return self.request_ok(bytes, section, kind);
+        }
+        self.response_ok(bytes, section, asked, kind)
+    }
+
     /// Ends the head with its empty line, after checking it as a whole.
     /// `kind` says how the body will be framed, and for a response `asked`
     /// the method of the request it answers. Gives the length of the head
@@ -428,12 +437,7 @@ impl<const LINES: usize> Encoder<LINES> {
         }
         let bytes = part(out, 0, self.filled);
         let section = field_section(bytes, &mut self.rows, self.count);
-        let ok = if self.request {
-            self.request_ok(bytes, &section, kind)
-        } else {
-            self.response_ok(bytes, &section, asked, kind)
-        };
-        if !ok {
+        if !self.head_ok(bytes, &section, asked, kind) {
             return Err(self.refuse(Refused::Invalid));
         }
         let end = match write(out, self.filled, b"\r\n") {

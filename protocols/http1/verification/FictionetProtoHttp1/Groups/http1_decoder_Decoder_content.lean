@@ -6,10 +6,10 @@ public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_State
-public import FictionetProtoHttp1.Groups.http1_head_Limits
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_finish
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_head
-public import FictionetProtoHttp1.Groups.http1_decoder_trailer_error
+public import FictionetProtoHttp1.Groups.http1_decoder_trailer_line_ok
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_size
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_end
 @[expose] public section

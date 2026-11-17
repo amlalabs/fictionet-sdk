@@ -6,10 +6,10 @@ public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_keep
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_lines_Found
-public import FictionetProtoHttp1.Groups.http1_lines_Scanner_window
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_quiet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -80,14 +80,14 @@ def http1.decoder.Decoder.scan
         ok ((http1.lines.Found.BareLf, count),
           { self with scanner := s5, filled := «end», rows := a1, buffer := a
           })
-    | http1.lines.Found.StartTooLong =>
+    | http1.lines.Found.Start _ =>
       if taken < count
       then
-        ok ((http1.lines.Found.StartTooLong, taken),
+        ok ((found, taken),
           { self with scanner := s5, filled := «end», rows := a1, buffer := a
           })
       else
-        ok ((http1.lines.Found.StartTooLong, count),
+        ok ((found, count),
           { self with scanner := s5, filled := «end», rows := a1, buffer := a
           })
     | http1.lines.Found.TooLarge =>
@@ -109,7 +109,7 @@ def http1.decoder.Decoder.scan
       | http1.lines.Found.End _ => ok false
       | http1.lines.Found.EndOver _ => ok false
       | http1.lines.Found.BareLf => ok false
-      | http1.lines.Found.StartTooLong => ok false
+      | http1.lines.Found.Start _ => ok false
       | http1.lines.Found.TooLarge => ok false
     if b
     then
@@ -186,10 +186,10 @@ def http1.decoder.Decoder.scan
                 rows := a2,
                 buffer := a1
             })
-      | http1.lines.Found.StartTooLong =>
+      | http1.lines.Found.Start _ =>
         if taken < count
         then
-          ok ((http1.lines.Found.StartTooLong, taken),
+          ok ((found1, taken),
             {
               self
                 with
@@ -200,7 +200,7 @@ def http1.decoder.Decoder.scan
                 buffer := a1
             })
         else
-          ok ((http1.lines.Found.StartTooLong, count),
+          ok ((found1, count),
             {
               self
                 with

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_lines_Found
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw_Insts_CoreCmpPartialEqStartFlaw_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +40,7 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | http1.lines.Found.EndOver _ => ok true
       | http1.lines.Found.BareLf => ok true
-      | http1.lines.Found.StartTooLong => ok true
+      | http1.lines.Found.Start _ => ok true
       | http1.lines.Found.TooLarge => ok true
     | http1.lines.Found.EndOver __self_0 =>
       match other with
@@ -48,10 +49,19 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
       | http1.lines.Found.EndOver __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | http1.lines.Found.BareLf => ok true
-      | http1.lines.Found.StartTooLong => ok true
+      | http1.lines.Found.Start _ => ok true
       | http1.lines.Found.TooLarge => ok true
     | http1.lines.Found.BareLf => ok true
-    | http1.lines.Found.StartTooLong => ok true
+    | http1.lines.Found.Start __self_0 =>
+      match other with
+      | http1.lines.Found.More => ok true
+      | http1.lines.Found.End _ => ok true
+      | http1.lines.Found.EndOver _ => ok true
+      | http1.lines.Found.BareLf => ok true
+      | http1.lines.Found.Start __arg1_0 =>
+        http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw.eq __self_0
+          __arg1_0
+      | http1.lines.Found.TooLarge => ok true
     | http1.lines.Found.TooLarge => ok true
   else ok false
 

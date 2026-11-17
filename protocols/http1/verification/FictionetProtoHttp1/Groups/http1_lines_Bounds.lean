@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_head_Limits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,51 +24,12 @@ namespace fictionet_proto_http1
     Source: 'protocols/http1/src/http1/lines.rs' -/
 structure http1.lines.Bounds where
   empties : Std.Usize
-  max_start : Std.Usize
+  words : Bool
+  max_method : Std.Usize
+  max_target : Std.Usize
+  whole : Bool
   max_section : Std.Usize
   counts_end : Bool
   max_line : Std.Usize
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::bounds]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-def http1.decoder.Decoder.bounds
-  {HEAD : Std.Usize} {LINES : Std.Usize}
-  (self : http1.decoder.Decoder HEAD LINES) (head : Bool) :
-  Result http1.lines.Bounds
-  := do
-  let o ← http1.decoder.max_start self.config.limits
-  let start ← match o with
-                | none => ok 0#usize
-                | some start1 => ok start1
-  if head
-  then
-    if self.server
-    then
-      ok
-        {
-          empties := 1#usize,
-          max_start := start,
-          max_section := self.config.limits.max_header,
-          counts_end := true,
-          max_line := self.config.limits.max_field_line
-        }
-    else
-      ok
-        {
-          empties := 0#usize,
-          max_start := start,
-          max_section := self.config.limits.max_header,
-          counts_end := true,
-          max_line := self.config.limits.max_field_line
-        }
-  else
-    ok
-      {
-        empties := 0#usize,
-        max_start := 0#usize,
-        max_section := self.config.limits.max_trailer,
-        counts_end := false,
-        max_line := self.config.limits.max_field_line
-      }
 
 end fictionet_proto_http1

@@ -3,15 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 public import FictionetProtoHttp1.Groups.http1_head_After
-public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
-public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_start_Form
-public import FictionetProtoHttp1.Groups.http1_head_Limits
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,58 +60,5 @@ def http1.head.RequestHead.EMPTY : http1.head.RequestHead :=
     expect_continue := false,
     expect_other := false
   }
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::new]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
-def http1.decoder.Decoder.new
-  (HEAD : Std.Usize) (LINES : Std.Usize) (config : http1.head.Config)
-  (server : Bool) :
-  Result (Option (http1.decoder.Decoder HEAD LINES))
-  := do
-  let b ← http1.decoder.fits config.limits HEAD LINES
-  if b
-  then
-    let s ← http1.lines.Scanner.new true
-    let cl ← http1.chunk_line.ChunkLine.new 0#u64 false
-    let a := Array.repeat LINES http1.lines.Row.EMPTY
-    let a1 := Array.repeat HEAD 0#u8
-    ok (some
-      {
-        config,
-        server,
-        asked := http1.head.Asked.Other,
-        state := (http1.decoder.State.Stopped http1.head.After.Next),
-        scanner := s,
-        buffered := false,
-        filled := 0#usize,
-        origin := 0#usize,
-        fields := 0#usize,
-        budget := 0#u64,
-        after := http1.head.After.Close,
-        line := cl,
-        request := http1.head.RequestHead.EMPTY,
-        response := http1.head.ResponseHead.EMPTY,
-        rows := a,
-        buffer := a1
-      })
-  else ok none
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::server]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-def http1.decoder.Decoder.impl.server
-  (HEAD : Std.Usize) (LINES : Std.Usize) (config : http1.head.Config) :
-  Result (Option (http1.decoder.Decoder HEAD LINES))
-  := do
-  http1.decoder.Decoder.new HEAD LINES config true
-
-/-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::client]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
-    Visibility: public -/
-def http1.decoder.Decoder.client
-  (HEAD : Std.Usize) (LINES : Std.Usize) (config : http1.head.Config) :
-  Result (Option (http1.decoder.Decoder HEAD LINES))
-  := do
-  http1.decoder.Decoder.new HEAD LINES config false
 
 end fictionet_proto_http1

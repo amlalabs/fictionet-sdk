@@ -39,7 +39,7 @@ structure http1.head.Framed where
 /-- [fictionet_proto_http1::http1::head::other_error]:
     Source: 'protocols/http1/src/http1/head.rs' -/
 def http1.head.other_error
-  (head : http1.head.RequestHead) (line : http1.start.RequestLine)
+  (read : http1.head.RequestHead) (line : http1.start.RequestLine)
   (framed : http1.head.Framed) (limits : http1.head.Limits) :
   Result (Option http1.head.RequestError)
   := do
@@ -58,7 +58,7 @@ def http1.head.other_error
         (line.target.host_end != line.target.host_start)))
       then ok (some http1.head.RequestError.HttpEmptyHost)
       else
-        if head.version.major != 1#u8
+        if read.version.major != 1#u8
         then ok (some http1.head.RequestError.VersionNotSupported)
         else
           if line.method_end > limits.max_method

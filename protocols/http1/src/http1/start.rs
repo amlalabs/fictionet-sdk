@@ -1,7 +1,7 @@
 //! The start-line: a request-line (RFC 9112 3) or a status-line (RFC 9112
 //! 4), read strictly (`lenientStartLine = false`, a bare CR refused).
 
-use super::class::{NotSp, at, exact, is_digit, part, scan, tail};
+use super::class::{NotSp, at, exact, is_digit, part, scan};
 use super::uri::{absolute_form, connect_port, host_port, http_scheme, origin_form};
 use fictionet_codec::ascii::{Token, leading_short};
 
@@ -230,81 +230,6 @@ pub(super) fn request_line(line: &[u8], no_cr: bool) -> RequestLine {
         out.version = version;
     }
     out
-}
-
-/// What the start of a request-line that is longer than any the reader
-/// takes, and not yet ended, already settles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Overlong {
-    /// Every request-line it can become has a target over the limit
-    /// (`RequestError.targetTooLong`).
-    Target,
-    /// Every one has a method over the limit, and some has a target within
-    /// it (`RequestError.methodTooLong`).
-    Method,
-    /// It can become no request-line (`RequestError.badRequestLine`).
-    Bad,
-}
-
-/// Whether `bytes` can start an HTTP-version that ends the line.
-fn version_start(bytes: &[u8]) -> bool {
-    let word = b"HTTP/";
-    let mut i = 0usize;
-    let mut fits = bytes.len() <= 8;
-    while fits & (i < bytes.len()) {
-        let byte = at(bytes, i);
-        fits = if i < 5 {
-            byte == at(word, i)
-        } else if i == 6 {
-            byte == b'.' as u16
-        } else {
-            is_digit(byte as u8)
-        };
-        i = i.wrapping_add(1);
-    }
-    fits
-}
-
-/// The unfinished request-line `line`, longer than `max_method +
-/// max_target + 10` octets (`RequestErrorAt` for `targetTooLong`,
-/// `methodTooLong` and `badRequestLine` on a line with no end yet).
-pub(super) fn overlong_request_line(
-    line: &[u8],
-    has_cr: bool,
-    max_method: usize,
-    max_target: usize,
-) -> Overlong {
-    if has_cr {
-        return Overlong::Bad;
-    }
-    let method_end = leading_short::<Token>(line);
-    if method_end == 0 {
-        return Overlong::Bad;
-    }
-    if method_end == line.len() {
-        return Overlong::Method;
-    }
-    if at(line, method_end) != b' ' as u16 {
-        return Overlong::Bad;
-    }
-    let target_start = method_end.wrapping_add(1);
-    let target_end = target_start.wrapping_add(scan::<NotSp>(line, target_start));
-    let target = target_end.wrapping_sub(target_start);
-    if target_end != line.len() {
-        // The target is over; an HTTP-version must be what is left.
-        if (target == 0) | !version_start(tail(line, target_end.wrapping_add(1))) {
-            return Overlong::Bad;
-        }
-    }
-    if target > max_target {
-        return Overlong::Target;
-    }
-    if method_end > max_method {
-        return Overlong::Method;
-    }
-    // Not reached for a line over the bound: the method or the target is
-    // over its limit.
-    Overlong::Bad
 }
 
 /// A status-line (`StatusLine`).

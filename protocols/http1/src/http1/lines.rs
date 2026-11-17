@@ -12,7 +12,8 @@
 //! first octet. When more octets arrive, the slice grows and the scan goes
 //! on from where it stopped; nothing is looked at twice.
 
-use super::class::{FieldByte, NotCrLf, NotLf, at, part, scan, tail};
+use super::class::{FieldByte, NotCrLf, NotLf, NotSp, at, part, scan, tail};
+use fictionet_codec::ascii::{Token, leading_short};
 
 /// One line of a section: where its octets are, and what the parser found
 /// in it. Offsets are from the section's first octet.
@@ -75,8 +76,15 @@ pub(super) struct Bounds {
     /// Empty lines ignored before the start-line
     /// (`Choices.emptyLinesBefore`).
     pub(super) empties: usize,
-    /// The longest start-line read to its end.
-    pub(super) max_start: usize,
+    /// The start-line is a request-line, judged while unfinished by its
+    /// words: the longest method and the longest request-target (RFC 9112
+    /// 3).
+    pub(super) words: bool,
+    pub(super) max_method: usize,
+    pub(super) max_target: usize,
+    /// The section limit counts from the first octet, start-line included:
+    /// a client's bound on a response head.
+    pub(super) whole: bool,
     /// The largest field section. A head counts its closing empty line
     /// (`headPart`); a trailer section does not (`ChunkedTrailerPart`).
     pub(super) max_section: usize,
@@ -98,12 +106,32 @@ enum Phase {
     Bare,
 }
 
+/// What rules out a request-line, found before the line ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StartFlaw {
+    /// The first word is longer than the longest method
+    /// (`RequestError.methodTooLong`).
+    Method,
+    /// The second word is longer than the longest request-target
+    /// (`RequestError.targetTooLong`).
+    Target,
+    /// It can become no request-line: more than an HTTP-version follows
+    /// the second SP, or the second word is over the target limit after a
+    /// first word that is no token or a CR (`RequestError.badRequestLine`).
+    Bad,
+}
+
 /// The line a scan stopped in.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Partial {
+pub(super) struct Tail {
     pub(super) start: usize,
-    pub(super) length: usize,
-    pub(super) cr: bool,
+    /// One past its last octet read, not counting a last CR that an LF can
+    /// still make its line end.
+    pub(super) end: usize,
+    /// Such a CR was read.
+    pub(super) pending: bool,
+    /// It holds a control character or a bare CR.
+    pub(super) flawed: bool,
 }
 
 /// What a scan found.
@@ -118,8 +146,8 @@ pub(super) enum Found {
     /// An LF with no CR before it: no line can end here, so no head can
     /// (`Lines` with `lfAlone = false`).
     BareLf,
-    /// The start-line is longer than any the reader takes.
-    StartTooLong,
+    /// The start-line can become no request-line the reader takes.
+    Start(StartFlaw),
     /// The field section or one of its lines is over its limit.
     TooLarge,
 }
@@ -147,6 +175,12 @@ pub(super) struct Scanner {
     /// A field line with no CR that does not start with whitespace was read
     /// (`FieldLineTooLong` counts whitespace-led lines only after one).
     proper: bool,
+    /// How far the start-line was searched for its first two SP, how many
+    /// of them were found, and where.
+    words_at: usize,
+    spaces: usize,
+    first_sp: usize,
+    second_sp: usize,
     /// The start-line.
     pub(super) start: Row,
     /// Field lines read.
@@ -166,6 +200,10 @@ impl Scanner {
             started: !start_line,
             section: 0,
             proper: false,
+            words_at: 0,
+            spaces: 0,
+            first_sp: 0,
+            second_sp: 0,
             start: Row::EMPTY,
             count: 0,
         }
@@ -176,13 +214,18 @@ impl Scanner {
         self.at
     }
 
-    /// The unfinished line: where it starts, how many octets of it were
-    /// read, and whether it holds a CR.
-    pub(super) fn partial(&self) -> Partial {
-        Partial {
+    /// The unfinished line.
+    pub(super) fn tail(&self) -> Tail {
+        let pending = matches!(self.phase, Phase::Cr) & !self.bare;
+        let mut end = self.at;
+        if pending {
+            end = self.line.wrapping_add(self.first_cr);
+        }
+        Tail {
             start: self.line,
-            length: self.at.wrapping_sub(self.line),
-            cr: !matches!(self.phase, Phase::Plain | Phase::Control),
+            end,
+            pending,
+            flawed: self.dirty | self.bare,
         }
     }
 
@@ -235,30 +278,119 @@ impl Scanner {
         self.at.wrapping_sub(self.line)
     }
 
-    /// The octets of `bytes` this scan may look at: up to the first octet
-    /// that puts the start-line or the field section past its limit, so the
-    /// scan stops at the same octet however the stream is cut. One octet
-    /// more when the last one is a CR that the next octet can still make
-    /// the end of a start-line within its limit, or of a trailer section
-    /// within its limit.
+    /// Where the first CR of the unfinished line is; past every offset when
+    /// it has none.
+    fn cr_at(&self) -> usize {
+        match self.phase {
+            Phase::Plain | Phase::Control => usize::MAX,
+            Phase::Cr | Phase::Bare => self.line.wrapping_add(self.first_cr),
+        }
+    }
+
+    /// Finds the first two SP of the start-line among its octets before
+    /// `upto`, going on from where the last search stopped.
+    fn words(&mut self, bytes: &[u8], upto: usize) {
+        let line = part(bytes, 0, upto);
+        while (self.spaces < 2) & (self.words_at < upto) {
+            self.words_at = self
+                .words_at
+                .wrapping_add(scan::<NotSp>(line, self.words_at));
+            if self.words_at < upto {
+                if self.spaces == 0 {
+                    self.first_sp = self.words_at;
+                } else {
+                    self.second_sp = self.words_at;
+                }
+                self.spaces = self.spaces.wrapping_add(1);
+                self.words_at = self.words_at.wrapping_add(1);
+            }
+        }
+    }
+
+    /// What the request-line read as far as `upto` already rules out, in
+    /// the order the octets settle it: a first word over the method limit,
+    /// a second word over the target limit, more than the eight octets of
+    /// an HTTP-version after the second SP (`RequestErrorAt` for
+    /// `methodTooLong`, `targetTooLong` and `badRequestLine` on an
+    /// unfinished request-line).
+    fn start_flaw(
+        &self,
+        bytes: &[u8],
+        bounds: &Bounds,
+        from: usize,
+        upto: usize,
+        cr_at: usize,
+    ) -> Option<StartFlaw> {
+        let method_end = if self.spaces == 0 {
+            upto
+        } else {
+            self.first_sp
+        };
+        if method_end.wrapping_sub(from) > bounds.max_method {
+            return Some(StartFlaw::Method);
+        }
+        if self.spaces == 0 {
+            return None;
+        }
+        let target_end = if self.spaces == 1 {
+            upto
+        } else {
+            self.second_sp
+        };
+        if target_end.wrapping_sub(self.first_sp).wrapping_sub(1) > bounds.max_target {
+            // A target too long needs request words around it
+            // (`RecvRequestWords`): a token before it, and no CR up to the
+            // octet that passed the limit.
+            let method = part(bytes, from, self.first_sp);
+            let token = (self.first_sp != from) & (leading_short::<Token>(method) == method.len());
+            let passed = self
+                .first_sp
+                .saturating_add(bounds.max_target)
+                .saturating_add(1);
+            if token & (cr_at > passed) {
+                return Some(StartFlaw::Target);
+            }
+            return Some(StartFlaw::Bad);
+        }
+        if self.spaces == 1 {
+            return None;
+        }
+        if upto.wrapping_sub(self.second_sp).wrapping_sub(1) > 8 {
+            return Some(StartFlaw::Bad);
+        }
+        None
+    }
+
+    /// Whether the CR just read can still end, with an LF, a start-line or
+    /// a trailer section within its limit.
+    fn may_end(&self, bounds: &Bounds) -> bool {
+        if !self.started {
+            return !self.bare;
+        }
+        if bounds.counts_end {
+            return false;
+        }
+        self.line.wrapping_add(1) == self.at
+    }
+
+    /// The octets of `bytes` this scan may look at: no further than the
+    /// first octet that puts the field section past its limit, or a
+    /// request-line past the longest one its words allow. One octet more
+    /// when the last one is a CR that the next octet can still make the end
+    /// of a start-line, or of a trailer section within its limit.
     fn window(&self, bytes: &[u8], bounds: &Bounds) -> usize {
-        let mut end = if self.started {
+        let mut end = if self.started | bounds.whole {
             self.section
                 .saturating_add(bounds.max_section)
                 .saturating_add(1)
         } else {
-            self.line.saturating_add(bounds.max_start).saturating_add(1)
+            self.line
+                .saturating_add(bounds.max_method)
+                .saturating_add(bounds.max_target)
+                .saturating_add(12)
         };
-        if let Phase::Cr = self.phase {
-            let lone = self.line.wrapping_add(1) == self.at;
-            let open = if self.started {
-                !bounds.counts_end & lone
-            } else {
-                !self.bare
-            };
-            if open & (end == self.at) {
-                end = end.saturating_add(1);
-            }
+        if matches!(self.phase, Phase::Cr) & (end == self.at) & self.may_end(bounds) {
+            end = end.saturating_add(1);
         }
         if end < bytes.len() {
             return end;
@@ -301,11 +433,24 @@ impl Scanner {
             if empty & (self.empties < bounds.empties) {
                 self.empties = self.empties.wrapping_add(1);
                 self.section = next;
+                self.words_at = next;
                 return Found::More;
+            }
+            if bounds.words {
+                self.words(bytes, end);
+                let mut cr_at = usize::MAX;
+                if found.bare_cr {
+                    cr_at = line.wrapping_add(self.first_cr);
+                }
+                if let Some(flaw) = self.start_flaw(bytes, bounds, line, end, cr_at) {
+                    return Found::Start(flaw);
+                }
             }
             self.start = found;
             self.started = true;
-            self.section = next;
+            if !bounds.whole {
+                self.section = next;
+            }
             return Found::More;
         }
         if empty {
@@ -412,6 +557,34 @@ impl Scanner {
         Found::More
     }
 
+    /// An offset up to which the unfinished line, with no CR and no LF in
+    /// it, passes no limit: `judge` finds nothing while the octets end at or
+    /// before it, and `window` reaches past it.
+    #[inline]
+    fn quiet(&self, bounds: &Bounds) -> usize {
+        let section = self.section.saturating_add(bounds.max_section);
+        if self.started {
+            let line = self.line.saturating_add(bounds.max_line);
+            if line < section {
+                return line;
+            }
+            return section;
+        }
+        if !bounds.words {
+            return section;
+        }
+        // A request-line of eight octets has no word over a limit of eight
+        // or more, and no ninth octet after a second SP.
+        let mut least = 8usize;
+        if bounds.max_method < least {
+            least = bounds.max_method;
+        }
+        if bounds.max_target < least {
+            least = bounds.max_target;
+        }
+        self.line.saturating_add(least)
+    }
+
     /// Whether the scan can move: octets are left in the window, or a line
     /// just ended and the window may have grown.
     fn settled(&self, end: usize) -> bool {
@@ -420,10 +593,18 @@ impl Scanner {
 
     /// The limits as they stand when the window is used up and the section
     /// is not over (`headerTooLargeAt` on an unfinished head).
-    fn judge(&self, bytes: &[u8], bounds: &Bounds, end: usize) -> Found {
+    fn judge(&mut self, bytes: &[u8], bounds: &Bounds, end: usize) -> Found {
+        if !self.started & bounds.words {
+            let upto = self.line.wrapping_add(self.start_length());
+            self.words(bytes, upto);
+            return match self.start_flaw(bytes, bounds, self.line, upto, self.cr_at()) {
+                Some(flaw) => Found::Start(flaw),
+                None => Found::More,
+            };
+        }
         if !self.started {
-            if self.start_length() > bounds.max_start {
-                return Found::StartTooLong;
+            if self.section_over(bounds, end) {
+                return Found::TooLarge;
             }
             return Found::More;
         }
@@ -439,7 +620,27 @@ impl Scanner {
     /// Reads on in `bytes`, which starts at the section's first octet and
     /// holds everything scanned before. Lines found go to `rows`. A result
     /// other than `More` is final.
+    #[inline]
     pub(super) fn scan<const LINES: usize>(
+        &mut self,
+        bytes: &[u8],
+        rows: &mut [Row; LINES],
+        bounds: &Bounds,
+    ) -> Found {
+        if matches!(self.phase, Phase::Plain) & (bytes.len() <= self.quiet(bounds)) {
+            // Far from every limit: a run of plain octets needs no window
+            // and no judging. This is the whole step when the octets end
+            // inside the run, as when they come one at a time.
+            self.at = self.at.wrapping_add(scan::<FieldByte>(bytes, self.at));
+            if self.at >= bytes.len() {
+                return Found::More;
+            }
+        }
+        self.lines(bytes, rows, bounds)
+    }
+
+    /// `scan`, from any place in a line and up to any limit.
+    fn lines<const LINES: usize>(
         &mut self,
         bytes: &[u8],
         rows: &mut [Row; LINES],
@@ -461,6 +662,15 @@ impl Scanner {
             // A limit passed on the way to the LF comes first: it has a
             // required status (`ErrorHasRequiredStatus`).
             let end = self.at.wrapping_add(1);
+            if !self.started & bounds.words {
+                // So does what the request-line's words ruled out before
+                // the LF: those octets came first.
+                self.words(bytes, self.at);
+                if let Some(flaw) = self.start_flaw(bytes, bounds, self.line, self.at, self.cr_at())
+                {
+                    return Found::Start(flaw);
+                }
+            }
             if self.started {
                 if self.section_over(bounds, end) {
                     return Found::TooLarge;
