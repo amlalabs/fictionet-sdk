@@ -126,7 +126,3 @@ public import FictionetCore.Groups.table_Matches
 public import FictionetCore.Groups.table_Fold
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.timers_TimerTable
-public import FictionetCore.Groups.timers_fires_before
-public import FictionetCore.Groups.timers_same
-public import FictionetCore.Groups.timers_TimerTable_remove_loop_body
-public import FictionetCore.Groups.timers_TimerTable_deadline
