@@ -55,4 +55,63 @@ theorem decode_read (fc : Wire.Byte) (hfc : fc.val = 1 ∨ fc.val = 2 ∨ fc.val
 
 #print axioms decode_read
 
+theorem fields_result {fc a q : Nat} {r : Modbus.Request} (h : fields fc a q = .ok r) :
+    r = request fc a q := by
+  unfold fields at h
+  split_ifs at h <;> cases h <;> rfl
+
+theorem fields_bounds {fc a q : Nat} {r : Modbus.Request} (h : fields fc a q = .ok r) :
+    a < 65536 ∧ q < 65536 := by
+  unfold fields at h
+  split_ifs at h <;> omega
+
+theorem canonical (fc a q : Nat) (hfc : fc = 1 ∨ fc = 2 ∨ fc = 3 ∨ fc = 4) :
+    Modbus.encodeRequest (request fc a q) = Wire.byte fc :: (beBytes 2 a ++ beBytes 2 q) := by
+  rcases hfc with rfl | rfl | rfl | rfl <;> rfl
+
+theorem read_encoded (fc a q : Nat) (ha : a < 65536) (hq : q < 65536) :
+    read fc (beBytes 2 a ++ beBytes 2 q) = fields fc a q := by
+  unfold read
+  simp only [List.length_append, length_beBytes, show ¬(2 + 2 > 252) by omega, ↓reduceIte]
+  change fields fc (beNat (beBytes 2 a)) (beNat (beBytes 2 q)) = _
+  rw [beNat_beBytes, beNat_beBytes,
+    Nat.mod_eq_of_lt (by simpa using ha), Nat.mod_eq_of_lt (by simpa using hq)]
+
+theorem decode_encoded (fc a q : Nat) (hfc : fc = 1 ∨ fc = 2 ∨ fc = 3 ∨ fc = 4)
+    (ha : a < 65536) (hq : q < 65536) :
+    Modbus.decodeRequest (Modbus.encodeRequest (request fc a q)) = fields fc a q := by
+  have hb : (Wire.byte fc).val = fc := by
+    rw [byte_val]; exact Nat.mod_eq_of_lt (by rcases hfc with rfl | rfl | rfl | rfl <;> decide)
+  rw [canonical fc a q hfc, decode_read _ (by simpa only [hb] using hfc), hb]
+  exact read_encoded fc a q ha hq
+
+theorem fields_complete (fc a q : Nat) (hfc : fc = 1 ∨ fc = 2 ∨ fc = 3 ∨ fc = 4)
+    (h : ∃ bytes, Modbus.EncodesRequest (request fc a q) bytes) :
+    fields fc a q = .ok (request fc a q) := by
+  obtain ⟨bytes, h⟩ := h
+  rcases hfc with rfl | rfl | rfl | rfl
+  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readCoils a q) rfl
+    obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
+    simp only [Spec.Request.staticAddressOk] at haddr
+    simp [fields, show q ≠ 0 by omega, show ¬2000 < q by omega,
+      show ¬65536 < a + q by omega]
+  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readDiscreteInputs a q) rfl
+    obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
+    simp only [Spec.Request.staticAddressOk] at haddr
+    simp [fields, show q ≠ 0 by omega, show ¬2000 < q by omega,
+      show ¬65536 < a + q by omega]
+  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readHoldingRegisters a q) rfl
+    obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
+    simp only [Spec.Request.staticAddressOk] at haddr
+    simp [fields, show q ≠ 0 by omega, show ¬125 < q by omega,
+      show ¬65536 < a + q by omega]
+  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readInputRegisters a q) rfl
+    obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
+    simp only [Spec.Request.staticAddressOk] at haddr
+    simp [fields, show q ≠ 0 by omega, show ¬125 < q by omega,
+      show ¬65536 < a + q by omega]
+
+#print axioms decode_encoded
+#print axioms fields_complete
+
 end ModbusReadSpec
