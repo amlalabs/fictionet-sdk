@@ -1967,7 +1967,8 @@ processing any MPTCP signals, as described in [RFC5961]"), RFC 9293
 state takes segment `p` past its checks. The segment is not dropped for a
 missing or stale timestamp. A RST is exact (an in-window RST that is not
 exact only gets a challenge ACK). Any other segment carries no SYN, except in
-a passive SYN-RECEIVED (where a SYN in the window returns TCP to LISTEN). It
+a passive SYN-RECEIVED (where a SYN in the window returns TCP to LISTEN; the
+window is `TcpSpec.honoredWindow`, RFC 7323 §2.4 rule 1). It
 is not a retransmitted FIN in TIME-WAIT, and it is in TCP's window, or the
 window is zero and it carries an ACK at `rcvNext` or an urgent pointer. These
 are exactly the segments `TcpSpec.receiveSynchronized` processes (by
@@ -1982,7 +1983,8 @@ def SynchronizedAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
     (TcpSpec.acceptable t p ∨ (t.rcvWindow = 0 ∧
       ((TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.ack.isSome = true) ∨
         p.urgent.isSome = true))) ∧
-    ¬ (p.syn = true ∧ TcpSpec.inWindow t.rcvNext t.rcvWindow (TcpSpec.liftSeq t.rcvNext p.seq))
+    ¬ (p.syn = true ∧
+      TcpSpec.inWindow t.rcvNext (TcpSpec.honoredWindow t) (TcpSpec.liftSeq t.rcvNext p.seq))
 
 /-- RFC 9293 §3.10.7, RFC 6191 §2 and RFC 5961: TCP state `t` (as
 `TcpSpec.receiveSegment` sees it, with choice `c` and the event's `iss`)
