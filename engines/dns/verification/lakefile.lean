@@ -78,3 +78,13 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsResponseExists
 
 @[default_target] lean_lib DnsMalformedExists
+
+@[default_target] lean_lib DnsAuthoritativeWire
+
+@[default_target] lean_lib DnsQueryExists
+
+@[default_target] lean_lib DnsResponseQueue
+
+@[default_target] lean_lib DnsNegativeSelection
+
+@[default_target] lean_lib DnsMandatoryDelivery
