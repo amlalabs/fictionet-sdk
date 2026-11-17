@@ -1619,6 +1619,10 @@ frame is counted at once and never retained (sections 7.2.8 and 10.5): the
 old form appended DATA and unknown payloads of any size to `Stream.pending`,
 outside every charge, and unknown bytes held there escaped `Excessive`.
 
+An excess blocked section closes from the prior state: it is never retained
+by a terminal connection. RFC 9204 section 2.2.1 requires the connection error,
+not storage of the section that exceeds the advertised limit.
+
 Before retaining a field section, test the literal and per-field overhead
 lower bound against the advertised maximum (sections 4.2.2 and 10.5.1).
 The former blocked path could retain arbitrarily many representations without
@@ -1644,7 +1648,7 @@ def receiveFrame (c : Config) (s : Connection) (id : Nat) (f : Frame)
       (r.kind = .request ∨ ∃ push, r.kind = .push push) then
       let next := putStream s id { r with pending := r.pending ++ [.frame f] }
       if BlockedLimitExceeded (settingsValues c.localSettings).blocked (Blocked next) then
-        connectionError next .decompression
+        connectionError s .decompression
       else next
     else processFrame c s id r f rejectDuplicates rejectExcess repair
 
@@ -1667,7 +1671,8 @@ def SectionReady (s : Connection) (id : Nat) : Prop :=
 /-- RIC processing freezes its value against the insertion count when its
 own integer is available, before Delta Base is read. The blocked-stream limit
 is tested now, not after a potentially enormous field-section body. No
-representations are retained at this transition.
+representations are retained at this transition. An excess prefix is rejected
+without retaining its metadata in the terminal state.
 RFC 9204 sections 2.2.1 and 4.5.1.1; RFC 9114 sections 4.1 and 7.1. -/
 def receiveSectionRequired (c : Config) (s : Connection) (id : Nat) (push : Option Nat)
     (encoded : Nat) : Connection := by
@@ -1688,7 +1693,7 @@ def receiveSectionRequired (c : Config) (s : Connection) (id : Nat) (push : Opti
         let count : RequiredSection := ⟨encoded, required, s.qpack.decoding.insertCount, push⟩
         let next := putStream s id { row with pending := [.required count] }
         if BlockedLimitExceeded (settingsValues c.localSettings).blocked (Blocked next) then
-          connectionError next .decompression
+          connectionError s .decompression
         else next
 
 def PrefixReady (s : Connection) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) : Prop :=
