@@ -1,6 +1,10 @@
-import CodecMeaning.Record
-import CodecMeaning.Array
-import CodecMeaning.Tail
+module
+
+public import CodecMeaning.Record
+public import CodecMeaning.Array
+public import CodecMeaning.Tail
+
+@[expose] public section
 
 /-! # Ending a full part
 

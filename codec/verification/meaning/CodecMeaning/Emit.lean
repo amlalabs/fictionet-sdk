@@ -1,5 +1,12 @@
-import CodecMeaning
-import CodecMeaning.Uint
+module
+
+import all Aeneas.Std.Scalar.SaturatingOps
+import all Aeneas.Data.List.List
+import all Init.Data.List.Control
+public import CodecMeaning
+public import CodecMeaning.Uint
+
+@[expose] public section
 
 /-! # What an emitter writes
 

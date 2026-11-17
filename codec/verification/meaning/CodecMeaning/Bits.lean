@@ -1,4 +1,8 @@
-import CodecMeaning.Counted
+module
+
+public import CodecMeaning.Counted
+
+@[expose] public section
 
 /-! # Bit layouts: a number split into fields
 

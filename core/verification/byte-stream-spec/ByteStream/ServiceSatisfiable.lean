@@ -1,4 +1,8 @@
-import ByteStream.ServiceProgress
+module
+
+public import ByteStream.ServiceProgress
+
+@[expose] public section
 
 /-!
 # A plain provider meets the byte-stream service laws

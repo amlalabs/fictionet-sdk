@@ -1,4 +1,8 @@
-import TimersSpec.Obligations
+module
+
+public import TimersSpec.Obligations
+
+@[expose] public section
 
 /-!
 # Every obligation can hold at once

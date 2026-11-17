@@ -1,7 +1,11 @@
-import FictionetCore
-import Table
-import RttSpec
-import RttFacts
+module
+
+public import FictionetCore
+public import Table
+public import RttSpec
+public import RttFacts
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_core

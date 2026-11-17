@@ -1,8 +1,12 @@
-import CodecMeaning.Record
-import CodecMeaning.Array
-import CodecMeaning.Uint
-import CodecMeaning.List
-import FictionetProtoLink
+module
+
+public import CodecMeaning.Record
+public import CodecMeaning.Array
+public import CodecMeaning.Uint
+public import CodecMeaning.List
+public import FictionetProtoLink
+
+@[expose] public section
 
 /-! # The Ethernet MAC header
 
