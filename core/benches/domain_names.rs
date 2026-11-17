@@ -1,11 +1,32 @@
 use fictionet_core::domain_names::{
-    Label, absolute_host_name, case_equal, host_name, name_valid, preferred_name, same_name,
-    sni_host_name, uncompressed,
+    Label, ServerName, absolute_host_name, case_equal, host_name, name_valid, preferred_name,
+    same_name, sni_host_name, sni_list_valid, uncompressed,
 };
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("sni-") {
+        let normal = [ServerName {
+            name_type: 0,
+            payload: b"WWW.example.com",
+        }];
+        let hostile: [ServerName<'_>; 257] = core::array::from_fn(|index| ServerName {
+            name_type: index as u8,
+            payload: b"a",
+        });
+        let names: &[ServerName<'_>] = match mode.as_str() {
+            "sni-normal" => &normal,
+            "sni-maximal" => &hostile[..256],
+            "sni-hostile" => &hostile,
+            _ => panic!("choose sni-normal, sni-maximal or sni-hostile"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(sni_list_valid(black_box(names)));
+        }
+        println!("1000000 SNI list checks of {} entries", names.len());
+        return;
+    }
     if mode.starts_with("encode-") {
         let normal = [
             Label { octets: b"WWW" },
