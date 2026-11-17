@@ -5,8 +5,8 @@
 //! ordering, forwarding and reassembly belong to the caller.
 
 use crate::icmp::Family;
-use fictionet_codec::checksum::{Internet, internet};
-use fictionet_codec::parse::Bytewise;
+use fictionet_codec::checksum::internet;
+use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
@@ -71,7 +71,7 @@ pub struct ReadIpv4 {
     at: usize,
     length: usize,
     total: u16,
-    sum: Internet,
+    header: [u8; 60],
     option_left: usize,
     option_length: bool,
     padding: bool,
@@ -97,7 +97,7 @@ impl ReadIpv4 {
             at: 0,
             length: 20,
             total: 0,
-            sum: Internet::new(),
+            header: [0; 60],
             option_left: 0,
             option_length: false,
             padding: false,
@@ -106,7 +106,10 @@ impl ReadIpv4 {
         }
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.sum.step(Time(0), &mut Piece::new([byte]));
+        let Some(slot) = self.header.get_mut(self.at) else {
+            return Err(Error::Length);
+        };
+        *slot = byte;
         self.header_byte(byte)?;
         self.finish_byte()
     }
@@ -158,11 +161,8 @@ impl ReadIpv4 {
                     }
                 } else if self.option_length {
                     self.option_left = usize::from(byte).checked_sub(2).ok_or(Error::Option)?;
-                    let left = self
-                        .length
-                        .checked_sub(self.at)
-                        .and_then(|n| n.checked_sub(1))
-                        .ok_or(Error::Option)?;
+                    let left = self.length.checked_sub(self.at).ok_or(Error::Option)?;
+                    let left = left.checked_sub(1).ok_or(Error::Option)?;
                     if self.option_left > left {
                         return Err(Error::Option);
                     }
@@ -191,7 +191,7 @@ impl ReadIpv4 {
         self.value.payload_length = usize::from(self.total)
             .checked_sub(self.length)
             .ok_or(Error::Length)? as u16;
-        if self.sum.value() != 0 {
+        if internet(self.header.get(..self.length).ok_or(Error::Length)?) != 0 {
             return Err(Error::Checksum);
         }
         self.done = true;
@@ -315,7 +315,7 @@ fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
     let mut left = 0usize;
     let mut state = 0u8;
     while at < bytes.len() {
-        if let Some(byte) = bytes.get(at).copied() {
+        if let Some(&byte) = bytes.get(at) {
             match state {
                 0 => {
                     if left != 0 {
@@ -377,7 +377,7 @@ impl PutIpv4 {
         }
         let total = total as u16;
         let mut b = [0; 60];
-        b[0] = 0x40 | u8::try_from(length / 4).map_err(|_| Error::Length)?;
+        b[0] = 0x40 | (length / 4) as u8;
         b[1] = header.traffic_class;
         b[2..4].copy_from_slice(&total.to_be_bytes());
         b[4..6].copy_from_slice(&header.identification.to_be_bytes());
@@ -554,15 +554,9 @@ impl ReadExtension {
                     if byte == 0 || (matches!(self.family, Family::V6) && byte & 1 != 0) {
                         return Err(Error::Length);
                     }
-                    usize::from(byte)
-                        .checked_add(2)
-                        .and_then(|n| n.checked_mul(4))
-                        .ok_or(Error::Length)?
+                    (usize::from(byte) + 2) * 4
                 }
-                _ => usize::from(byte)
-                    .checked_add(1)
-                    .and_then(|n| n.checked_mul(8))
-                    .ok_or(Error::Length)?,
+                _ => (usize::from(byte) + 1) * 8,
             };
         } else {
             match &mut self.value {
@@ -570,11 +564,8 @@ impl ReadExtension {
                     if self.option_length {
                         self.option_left = usize::from(byte);
                         self.option_length = false;
-                        let left = self
-                            .length
-                            .checked_sub(self.at)
-                            .and_then(|n| n.checked_sub(1))
-                            .ok_or(Error::Option)?;
+                        let left = self.length.checked_sub(self.at).ok_or(Error::Option)?;
+                        let left = left.checked_sub(1).ok_or(Error::Option)?;
                         if self.option_left > left {
                             return Err(Error::Option);
                         }
@@ -679,18 +670,17 @@ impl Bytewise for ReadExtension {
             } else {
                 bytes.len()
             });
-        let Some(part) = bytes.get(..count) else {
+        let Some(skipped) = count.checked_sub(1) else {
             return 0;
         };
-        let Some((last, before)) = part.split_last() else {
+        let Some(&last) = bytes.get(skipped) else {
             return 0;
         };
-        let skipped = before.len();
         self.at = self.at.saturating_add(skipped);
         if options {
             self.option_left = self.option_left.saturating_sub(skipped);
         }
-        self.byte(*last);
+        self.byte(last);
         count
     }
 }
@@ -812,6 +802,14 @@ pub struct PutExtension<'a> {
     data: PutBytes<'a>,
 }
 
+fn extension_length_field(units: usize, base: usize) -> Result<u8, Error> {
+    let value = units.checked_sub(base).ok_or(Error::Length)?;
+    if value > usize::from(u8::MAX) {
+        return Err(Error::Length);
+    }
+    Ok(value as u8)
+}
+
 fn check_padding(data: &[u8]) -> Result<(), Error> {
     let mut tag = 0;
     let mut left = 0usize;
@@ -819,7 +817,7 @@ fn check_padding(data: &[u8]) -> Result<(), Error> {
     let mut reserved = false;
     let mut at = 0usize;
     while at < data.len() {
-        if let Some(byte) = data.get(at).copied() {
+        if let Some(&byte) = data.get(at) {
             if need_length {
                 left = usize::from(byte);
                 need_length = false;
@@ -929,21 +927,13 @@ impl<'a> PutExtension<'a> {
                 {
                     return Err(Error::Length);
                 }
-                fixed[1] = total
-                    .checked_div(4)
-                    .and_then(|n| n.checked_sub(2))
-                    .and_then(|n| u8::try_from(n).ok())
-                    .ok_or(Error::Length)?;
+                fixed[1] = extension_length_field(total / 4, 2)?;
             }
             _ => {
                 if !total.is_multiple_of(8) {
                     return Err(Error::Length);
                 }
-                fixed[1] = total
-                    .checked_div(8)
-                    .and_then(|n| n.checked_sub(1))
-                    .and_then(|n| u8::try_from(n).ok())
-                    .ok_or(Error::Length)?;
+                fixed[1] = extension_length_field(total / 8, 1)?;
             }
         }
         Self::checked(fixed, kind, length, data, family)
@@ -959,12 +949,12 @@ impl<'a> PutExtension<'a> {
         let mut parser = ReadExtension::new(kind, family);
         parser.step(
             Time(0),
-            &mut Piece::new(fixed.get(..length).ok_or(Error::Length)?),
+            &mut Piece::new(Borrowed(fixed.get(..length).ok_or(Error::Length)?)),
         );
         if let Some(output) = parser.next() {
             output?;
         }
-        parser.step(Time(0), &mut Piece::new(data));
+        parser.step(Time(0), &mut Piece::new(Borrowed(data)));
         if let Some(output) = parser.next() {
             output?;
         }
