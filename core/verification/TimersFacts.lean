@@ -2,91 +2,94 @@ import TimersSpec
 
 /-! # Facts about the timer table spec used by the core proofs
 
-Spec-only lemmas: they read no translation. `core/src/timers.rs` keeps its
-timers last to fire first, so the spec's list is the reverse of the slots.
-These lemmas say what inserting into and removing from that reversed list is
-in the spec's terms.
+Spec-only lemmas: they read no translation. The core table is a binary heap,
+so the proofs meet the spec through deadlines and counts: these lemmas give
+the count after `arm` and `cancel`, and say that a timer no other timer fires
+before is the first in the list.
 -/
 
 namespace TimersSpec.TimerTable
 
-variable {K : Type} {cmp : K → K → Ordering}
+variable {K : Type} {cmp : K → K → Ordering} [Std.TransCmp cmp] [Std.LawfulEqCmp cmp]
+variable [DecidableEq K]
 
-/-- Timers that `e` does not fire before stay in front of it. -/
-theorem orderedInsert_append_of_not_before {e : Timer K} {xs ys : List (Timer K)}
-    (h : ∀ x ∈ xs, ¬ Timer.Before cmp e x) :
-    orderedInsert cmp e (xs ++ ys) = xs ++ orderedInsert cmp e ys := by
-  induction xs with
-  | nil => rfl
-  | cons x rest ih =>
-    have hx : ¬ Timer.Before cmp e x := h x List.mem_cons_self
-    have hr : ∀ y ∈ rest, ¬ Timer.Before cmp e y := fun y hy => h y (List.mem_cons_of_mem _ hy)
-    simp only [List.cons_append, orderedInsert, hx, ↓reduceIte, ih hr]
+set_option linter.unusedSectionVars false
 
-private theorem insertIdx_eq_take_append_drop {α : Type} {e : α} :
-    ∀ {s : List α} {i : Nat}, i ≤ s.length → s.insertIdx i e = s.take i ++ e :: s.drop i
-  | [], 0, _ => rfl
-  | _ :: _, 0, _ => rfl
-  | x :: rest, i + 1, h => by
-    rw [List.insertIdx_succ_cons, insertIdx_eq_take_append_drop (s := rest) (by simpa using h)]
-    rfl
+/-- Arming adds one timer for a key that had none and keeps the count for a
+key that had one. -/
+theorem len_arm {t : TimerTable K} (hv : t.Valid cmp) {k : K} {d : Nat}
+    (h : (arm cmp t k d).2 = .armed) :
+    len (arm cmp t k d).1 = if (deadline t k).isSome then len t else len t + 1 := by
+  have he : (arm cmp t k d).1.timers = orderedInsert cmp ⟨k, d⟩ (withoutKey k t.timers) := by
+    unfold arm at h ⊢
+    split
+    · rfl
+    · rename_i hc; simp [hc] at h
+  unfold len
+  rw [he, (orderedInsert_perm _ _).length_eq, List.length_cons]
+  cases hk : deadline t k with
+  | some x =>
+    simp only [Option.isSome_some, ↓reduceIte]
+    exact length_withoutKey ((deadline_eq_some_iff hv k x).mp hk) hv.2.1
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    rw [withoutKey_of_absent]
+    intro e he hek
+    have := (mem_iff_deadline hv e).mp he
+    rw [hek, hk] at this
+    cases this
 
-variable [Std.TransCmp cmp] [Std.LawfulEqCmp cmp]
+/-- Arming keeps the capacity. -/
+theorem capacity_arm (t : TimerTable K) (k : K) (d : Nat) :
+    (arm cmp t k d).1.capacity = t.capacity := by
+  unfold arm; split <;> rfl
 
-/-- Inserting `e` at position `i` of a list kept last to fire first, where
-every timer from `i` on fires before `e` and the one before `i` does not, is
-`orderedInsert` on the reversed list. -/
-theorem reverse_insertIdx_eq_orderedInsert_reverse {s : List (Timer K)} {e : Timer K} {i : Nat}
-    (hi : i ≤ s.length) (hkey : e.key ∉ s.map (·.key))
-    (hafter : ∀ x ∈ s.drop i, Timer.Before cmp x e)
-    (hstop : ∀ h : 0 < i, ¬ Timer.Before cmp (s[i - 1]'(by omega)) e) :
-    (s.insertIdx i e).reverse = orderedInsert cmp e s.reverse := by
-  rw [insertIdx_eq_take_append_drop hi]
-  have hs : s.reverse = (s.drop i).reverse ++ (s.take i).reverse := by
-    conv => lhs; rw [← List.take_append_drop i s]
-    rw [List.reverse_append]
-  rw [hs, List.reverse_append, List.reverse_cons, List.append_assoc]
-  rw [orderedInsert_append_of_not_before (fun x hx =>
-    Timer.before_asymm (hafter x (List.mem_reverse.mp hx)))]
-  congr 1
-  cases i with
-  | zero => simp [orderedInsert]
-  | succ j =>
-    have hj : j < s.length := by omega
-    have htake : s.take (j + 1) = s.take j ++ [s[j]] := List.take_succ_eq_append_getElem hj
-    rw [htake, List.reverse_append]
-    simp only [List.reverse_singleton, List.singleton_append]
-    have hne : e.key ≠ s[j].key := fun h =>
-      hkey (List.mem_map.mpr ⟨s[j], List.getElem_mem hj, h.symm⟩)
-    have hb : Timer.Before cmp e s[j] :=
-      Timer.before_total (Ne.symm hne) (hstop (Nat.succ_pos j))
-    simp [orderedInsert, hb]
+/-- Cancelling removes one timer for a key that had one. -/
+theorem len_cancel {t : TimerTable K} (hv : t.Valid cmp) (k : K) :
+    len (cancel t k) = if (deadline t k).isSome then len t - 1 else len t := by
+  unfold len cancel
+  cases hk : deadline t k with
+  | some x =>
+    simp only [Option.isSome_some, ↓reduceIte]
+    have := length_withoutKey ((deadline_eq_some_iff hv k x).mp hk) hv.2.1
+    omega
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    rw [withoutKey_of_absent]
+    intro e he hek
+    have := (mem_iff_deadline hv e).mp he
+    rw [hek, hk] at this
+    cases this
 
-/-- With one timer per key, removing the timers of `s[i].key` removes just
-`s[i]`. -/
-theorem withoutKey_eq_eraseIdx [DecidableEq K] {s : List (Timer K)} {i : Nat} (hi : i < s.length)
-    (hn : (s.map (·.key)).Nodup) : withoutKey s[i].key s = s.eraseIdx i := by
-  induction s generalizing i with
-  | nil => simp at hi
-  | cons x rest ih =>
-    have hrest : (rest.map (·.key)).Nodup := (List.nodup_cons.mp (by simpa using hn)).2
-    have hx : x.key ∉ rest.map (·.key) := (List.nodup_cons.mp (by simpa using hn)).1
-    cases i with
-    | zero =>
-      have habs : ∀ y ∈ rest, y.key ≠ x.key := fun y hy h =>
-        hx (List.mem_map.mpr ⟨y, hy, h⟩)
-      simp only [List.getElem_cons_zero, List.eraseIdx_cons_zero]
-      simp only [withoutKey, List.filter_cons, ne_eq, not_true_eq_false, decide_false,
-        Bool.false_eq_true, ↓reduceIte]
-      exact withoutKey_of_absent habs
-    | succ j =>
-      have hj : j < rest.length := by simpa using hi
-      have hne : x.key ≠ rest[j].key := fun h =>
-        hx (List.mem_map.mpr ⟨rest[j], List.getElem_mem hj, h.symm⟩)
-      simp only [List.getElem_cons_succ, List.eraseIdx_cons_succ]
-      have := ih hj hrest
-      simp only [withoutKey, List.filter_cons, ne_eq, hne, not_false_eq_true, decide_true,
-        ↓reduceIte] at this ⊢
-      rw [this]
+/-- A timer of the table that no timer of the table fires before is the
+first one. -/
+theorem timers_eq_cons_of_first {t : TimerTable K} (hv : t.Valid cmp) {e : Timer K}
+    (he : e ∈ t.timers) (hfirst : ∀ x ∈ t.timers, ¬ Timer.Before cmp x e) :
+    t.timers = e :: t.timers.tail := by
+  cases hl : t.timers with
+  | nil => rw [hl] at he; cases he
+  | cons x rest =>
+    have hp := hv.1
+    rw [hl] at hp he
+    rcases List.mem_cons.mp he with h | h
+    · rw [h]; rfl
+    · exact absurd ((List.pairwise_cons.mp hp).1 e h)
+        (hfirst x (by rw [hl]; exact List.mem_cons_self))
+
+/-- Dropping the first timer is cancelling its key. -/
+theorem cancel_eq_of_cons {t : TimerTable K} (hv : t.Valid cmp) {e : Timer K}
+    {rest : List (Timer K)} (hl : t.timers = e :: rest) :
+    cancel t e.key = { t with timers := rest } := by
+  have hn := hv.2.1
+  rw [hl] at hn
+  have habs : ∀ x ∈ rest, x.key ≠ e.key := by
+    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hn
+    intro x hx hk
+    exact hn.1 ⟨x, hx, hk⟩
+  unfold cancel
+  rw [hl]
+  have : withoutKey e.key (e :: rest) = withoutKey e.key rest := by
+    simp [withoutKey]
+  rw [this, withoutKey_of_absent habs]
 
 end TimersSpec.TimerTable
