@@ -236,36 +236,141 @@ theorem negative_contract {z : Zone} (hz : z.Valid) (q full : Message)
   exact ⟨mn, rn, serial, refresh, retry, expire, minimum, hd, sent,
     ha ▸ hs, hsame, httl⟩
 
-theorem bestZone_mem {zs : List Zone} {n : Name} {cls : Fin (2^16)} {z : Zone}
-    (h : bestZone zs n cls = some z) : z ∈ zs := by
+theorem bestZone_selected {zs : List Zone} {n : Name} {cls : Fin (2^16)} {z : Zone}
+    (h : bestZone zs n cls = some z) : z ∈ zs ∧ z.rclass = cls ∧ below n z.origin = true := by
   unfold bestZone at h
   have hi : ∀ z, (zs.filter fun z => z.rclass == cls && below n z.origin).foldl
       (fun acc z => match acc with
         | none => some z
         | some old => if old.origin.length < z.origin.length then some z else acc)
-      none = some z → z ∈ zs := by
-    apply List.foldlRecOn (motive := fun acc : Option Zone => ∀ z, acc = some z → z ∈ zs)
+      none = some z → z ∈ zs.filter (fun z => z.rclass == cls && below n z.origin) := by
+    apply List.foldlRecOn (motive := fun acc : Option Zone =>
+      ∀ z, acc = some z → z ∈ zs.filter (fun z => z.rclass == cls && below n z.origin))
     · intro z hz; cases hz
     · intro acc ih z hz result he
-      have hz' := (List.mem_filter.mp hz).1
       cases acc with
-      | none => cases he; exact hz'
+      | none => cases he; exact hz
       | some old =>
         simp only at he
         split at he
-        · cases he; exact hz'
+        · cases he; exact hz
         · exact ih result he
-  exact hi z h
+  obtain ⟨hm, hb⟩ := List.mem_filter.mp (hi z h)
+  exact ⟨hm, by simpa only [Bool.and_eq_true, beq_iff_eq] using hb⟩
+
+theorem bestZone_mem {zs : List Zone} {n : Name} {cls : Fin (2^16)} {z : Zone}
+    (h : bestZone zs n cls = some z) : z ∈ zs := (bestZone_selected h).1
+
+theorem fold_cut_none (cuts : List Name) (acc : Option Name) :
+    cuts.foldl (fun best c => match best with
+      | none => some c
+      | some b => if c.length < b.length then some c else best) acc = none ↔
+      cuts = [] ∧ acc = none := by
+  induction cuts generalizing acc with
+  | nil => simp
+  | cons cut cuts ih =>
+    simp only [List.foldl_cons, ih, List.cons_ne_nil, false_and, iff_false, not_and]
+    intro _
+    cases acc with
+    | none => simp
+    | some a => simp only; split <;> simp
+
+theorem cutFor_none_iff (z : Zone) (n : Name) :
+    z.cutFor n = none ↔ ∀ cut ∈ z.cuts, ¬ Dns.Name.AtOrBelow n cut := by
+  unfold Zone.cutFor
+  change ((z.cuts.filter (below n)).foldl
+    (fun best c => match best with
+      | none => some c
+      | some b => if c.length < b.length then some c else best) none = none) ↔ _
+  rw [fold_cut_none]
+  simp [List.filter_eq_nil_iff, ← below_iff]
+
+/-- Any authoritative result originates in the selected zone above its
+delegations, for every query and every work budget. -/
+theorem answerIn_aa_origin {zs : List Zone} (qt : Nat) (cls : Fin (2^16))
+    (fuel : Nat) (n : Name) (seen : List Name)
+    (ha : (answerIn zs qt cls fuel n seen none).aa = true) :
+    ∃ z ∈ zs, z.rclass = cls ∧ (protocolZone z).Contains n := by
+  cases fuel with
+  | zero => cases ha
+  | succ fuel =>
+    simp only [answerIn] at ha
+    cases hb : bestZone zs n cls with
+    | none => simp [hb] at ha
+    | some z =>
+      obtain ⟨hm, hcls, hbelow⟩ := bestZone_selected hb
+      cases hc : z.cutFor n with
+      | some cut => simp [hb, hc] at ha
+      | none => exact ⟨z, hm, hcls, (below_iff _ _).mp hbelow, (cutFor_none_iff _ _).mp hc⟩
+
+theorem cnameTarget_typed {rs : List RR} {target : Name} (h : cnameTarget rs = some target) :
+    ∃ r ∈ rs, r.type.val = 5 := by
+  obtain ⟨r, hr, ht⟩ := List.exists_of_findSome?_eq_some h
+  cases hd : r.rdata <;> simp [hd] at ht
+  exact ⟨r, hr, ht.1⟩
+
+/-- Whenever the authority selector has a first answer, it belongs to the
+original owner and class. CNAME following cannot change that first owner. -/
+theorem answerIn_first_owner {zs : List Zone} (qt : Nat) (cls : Fin (2^16))
+    (fuel : Nat) (n : Name) (seen : List Name) (first : Option Bool) {r : RR}
+    (hr : (answerIn zs qt cls fuel n seen first).answer.head? = some r) :
+    r.name = n ∧ r.rclass = cls := by
+  cases fuel with
+  | zero => cases hr
+  | succ fuel =>
+    simp only [answerIn] at hr
+    cases hb : bestZone zs n cls with
+    | none => simp [hb] at hr
+    | some z =>
+      simp only [hb] at hr
+      cases hc : z.cutFor n with
+      | some cut => simp [hc] at hr
+      | none =>
+        simp only [hc] at hr
+        cases hs : z.source n with
+        | none => simp [hs] at hr
+        | some src =>
+          simp only [hs] at hr
+          have nodemem {r : RR}
+              (hm : r ∈ (atName z.eligible src cls).map fun r => { r with name := n }) :
+              r.name = n ∧ r.rclass = cls := by
+            obtain ⟨source, hsource, rfl⟩ := List.mem_map.mp hm
+            have hc : sameName source.name src = true ∧ source.rclass = cls := by
+              simpa only [Bool.and_eq_true, beq_iff_eq] using (List.mem_filter.mp hsource).2
+            exact ⟨rfl, hc.2⟩
+          split at hr
+          · rename_i target htarget
+            split at hr
+            · exact nodemem (List.mem_filter.mp (List.mem_of_head? hr)).1
+            · split at hr
+              · cases hr
+              · have hnonempty : ((atName z.eligible src cls).map
+                      (fun r => { r with name := n })).filter (fun r => r.type.val == 5) ≠ [] := by
+                  obtain ⟨r, hm, ht⟩ := cnameTarget_typed htarget
+                  intro he
+                  have hm' : r ∈ ((atName z.eligible src cls).map
+                      (fun r => { r with name := n })).filter (fun r => r.type.val == 5) := by
+                    exact List.mem_filter.mpr ⟨hm, by simpa using ht⟩
+                  rw [he] at hm'
+                  cases hm'
+                cases hl : ((atName z.eligible src cls).map
+                    (fun r => { r with name := n })).filter (fun r => r.type.val == 5) with
+                | nil => exact (hnonempty hl).elim
+                | cons head tail =>
+                  rw [hl] at hr
+                  simp only [List.cons_append, List.head?_cons, Option.some.injEq] at hr
+                  subst r
+                  exact nodemem (List.mem_filter.mp (by rw [hl]; simp)).1
+          · exact nodemem (List.mem_filter.mp (List.mem_of_head? hr)).1
 
 def AnswerTtls (zs : List Zone) (rs : List RR) : Prop :=
   ∀ sent ∈ rs, ∃ z ∈ zs, ∃ source ∈ z.records,
     Dns.ZoneResponseTtl (protocolZone z) z.records source sent
 
-/-- All answer records emitted by the actual recursive authority selector
-retain their configured TTL. This includes wildcard owner substitution and
-every traversed CNAME, for every admitted zone list and work budget. -/
-theorem answerIn_ttls {zs : List Zone} (hz : ZonesValid zs) (qt : Nat) (cls : Fin (2^16)) :
-    ∀ fuel n seen first, AnswerTtls zs (answerIn zs qt cls fuel n seen first).answer := by
+theorem answerIn_all {zs : List Zone} (P : RR → Prop) (qt : Nat) (cls : Fin (2^16))
+    (hnode : ∀ z ∈ zs, ∀ src owner r,
+      r ∈ (atName z.eligible src cls).map (fun r => { r with name := owner }) → P r) :
+    ∀ fuel n seen first sent, sent ∈ (answerIn zs qt cls fuel n seen first).answer → P sent := by
   intro fuel
   induction fuel with
   | zero => intro n seen first sent hs; cases hs
@@ -276,12 +381,6 @@ theorem answerIn_ttls {zs : List Zone} (hz : ZonesValid zs) (qt : Nat) (cls : Fi
     | none => simp [hb] at hs
     | some z =>
       have hzm := bestZone_mem hb
-      have hzv := hz.1 z hzm
-      have node (src : Name) : ∀ r ∈ (atName z.eligible src cls).map (fun r => { r with name := n }),
-          ∃ source ∈ z.records,
-            Dns.ZoneResponseTtl (protocolZone z) z.records source r := by
-        intro r hr
-        exact node_ttl hzv _ _ _ hr
       simp only [hb] at hs
       split at hs
       · cases hs
@@ -290,13 +389,31 @@ theorem answerIn_ttls {zs : List Zone} (hz : ZonesValid zs) (qt : Nat) (cls : Fi
         · rename_i src hsrc
           split at hs
           · split at hs
-            · exact ⟨z, hzm, node src sent (List.mem_filter.mp hs).1⟩
+            · exact hnode z hzm src n sent (List.mem_filter.mp hs).1
             · split at hs
               · cases hs
               · rcases List.mem_append.mp hs with hs | hs
-                · exact ⟨z, hzm, node src sent (List.mem_filter.mp hs).1⟩
+                · exact hnode z hzm src n sent (List.mem_filter.mp hs).1
                 · exact ih _ _ _ sent hs
-          · exact ⟨z, hzm, node src sent (List.mem_filter.mp hs).1⟩
+          · exact hnode z hzm src n sent (List.mem_filter.mp hs).1
+
+/-- All answer records emitted by the actual recursive authority selector
+retain their configured TTL. This includes wildcard owner substitution and
+every traversed CNAME, for every admitted zone list and work budget. -/
+theorem answerIn_ttls {zs : List Zone} (hz : ZonesValid zs) (qt : Nat) (cls : Fin (2^16)) :
+    ∀ fuel n seen first, AnswerTtls zs (answerIn zs qt cls fuel n seen first).answer := by
+  apply answerIn_all
+  intro z hzm src owner r hr
+  exact ⟨z, hzm, node_ttl (hz.1 z hzm) src owner cls hr⟩
+
+theorem answerIn_classes {zs : List Zone} (qt : Nat) (cls : Fin (2^16)) :
+    ∀ fuel n seen first r, r ∈ (answerIn zs qt cls fuel n seen first).answer → r.rclass = cls := by
+  apply answerIn_all
+  intro z _ src owner r hr
+  obtain ⟨source, hm, rfl⟩ := List.mem_map.mp hr
+  have hc : sameName source.name src = true ∧ source.rclass = cls := by
+    simpa only [Bool.and_eq_true, beq_iff_eq] using (List.mem_filter.mp hm).2
+  exact hc.2
 
 theorem mem_distinct {rs : List RR} {r : RR} (hr : r ∈ distinct rs) : r ∈ rs := by
   have hi : ∀ r ∈ distinct rs, r ∈ rs := by
@@ -310,6 +427,19 @@ theorem mem_distinct {rs : List RR} {r : RR} (hr : r ∈ distinct rs) : r ∈ rs
         · exact ih r hr
         · exact List.mem_singleton.mp hr ▸ ha
   exact hi r hr
+
+theorem distinct_head (rs : List RR) : (distinct rs).head? = rs.head? := by
+  cases rs with
+  | nil => rfl
+  | cons first rest =>
+    change (rest.foldl (fun out r => if out.any (sameRecord r) then out else out ++ [r])
+      [first]).head? = some first
+    apply List.foldlRecOn (motive := fun out : List RR => out.head? = some first)
+    · rfl
+    · intro out ih r _
+      split
+      · exact ih
+      · simp [List.head?_append, ih]
 
 /-- Both ordinary-class and QCLASS ANY selection retain source TTLs;
 duplicate suppression never creates a record or replaces its TTL. -/
@@ -330,6 +460,58 @@ theorem response_answer_ttls {zs : List Zone} (hz : ZonesValid zs) (cfg : Config
     AnswerTtls zs (responseMessage cfg q (authorityPlan zs cfg.workLimit qn)).answer := by
   intro r hr
   exact authorityPlan_ttls hz _ _ r (mem_distinct hr)
+
+/-- All authoritative responses produced by the real selector speak only
+for a served zone in the requested class. CNAME targets do not acquire the
+authority of the initial owner, and QCLASS ANY never sets AA. -/
+theorem response_authority_aa (zs : List Zone) (cfg : Config) (q : Message)
+    (qn : Dns.Question) (hq : q.question = [qn]) :
+    Dns.AaOnlyForServedZones (zs.map fun z => (protocolZone z, z.rclass))
+      (responseMessage cfg q (authorityPlan zs cfg.workLimit qn)) := by
+  intro haa
+  change (authorityPlan zs cfg.workLimit qn).aa = true at haa
+  by_cases h255 : qn.qclass.val = 255
+  · simp [authorityPlan, h255] at haa
+  · simp only [authorityPlan, h255, ↓reduceIte] at haa
+    obtain ⟨z, hzm, hcls, hn⟩ := answerIn_aa_origin _ _ _ _ _ haa
+    have hzmem : (protocolZone z, z.rclass) ∈ zs.map (fun z => (protocolZone z, z.rclass)) :=
+      List.mem_map.mpr ⟨z, hzm, rfl⟩
+    have hqs : (responseMessage cfg q (authorityPlan zs cfg.workLimit qn)).question = [qn] := by
+      change (if q.question.length = 1 ∨ (q.opt?.isSome ∧ q.header.opcode.val ≠ 0)
+        then q.question else []) = [qn]
+      rw [hq]
+      simp
+    refine ⟨?_, ?_⟩
+    · intro q' hq'
+      rw [hqs, List.mem_singleton] at hq'
+      subst q'
+      exact ⟨(protocolZone z, z.rclass), hzmem, hn, Or.inl hcls.symm⟩
+    · intro a ha hcovers
+      have hm : a ∈ (answerIn zs qn.qtype.val qn.qclass cfg.workLimit qn.qname [] none).answer := by
+        change a ∈ distinct (authorityPlan zs cfg.workLimit qn).answer at ha
+        simpa only [authorityPlan, h255, ↓reduceIte] using mem_distinct ha
+      have haClass := answerIn_classes _ _ _ _ _ _ a hm
+      have hname : Dns.Name.Equiv a.name qn.qname := by
+        rcases hcovers.2.2 with ⟨q', hq', hname⟩ | ⟨first, hhead, hname⟩
+        · rw [hqs, List.mem_singleton] at hq'
+          subst q'
+          exact hname
+        · change (distinct (authorityPlan zs cfg.workLimit qn).answer).head? = some first at hhead
+          rw [distinct_head] at hhead
+          simp only [authorityPlan, h255, ↓reduceIte] at hhead
+          rw [(answerIn_first_owner _ _ _ _ _ _ hhead).1] at hname
+          exact hname
+      have hcontains : (protocolZone z).Contains a.name := by
+        change Dns.Name.canon a.name = Dns.Name.canon qn.qname at hname
+        constructor
+        · unfold Dns.Name.AtOrBelow
+          rw [hname]
+          exact hn.1
+        · intro cut hc hbelow
+          apply hn.2 cut hc
+          unfold Dns.Name.AtOrBelow at hbelow ⊢
+          rwa [← hname]
+      exact ⟨(protocolZone z, z.rclass), hzmem, hcontains, haClass.trans hcls.symm⟩
 
 theorem distinct_negativeSoa {z : Zone} (hz : z.Valid) :
     distinct (negativeSoa z) = negativeSoa z := by
@@ -611,6 +793,9 @@ end Examples
 #print axioms answerIn_ttls
 #print axioms authorityPlan_ttls
 #print axioms response_answer_ttls
+#print axioms response_authority_aa
+#print axioms answerIn_aa_origin
+#print axioms answerIn_first_owner
 #print axioms negative_response_contract
 #print axioms answerIn_authority_origins
 #print axioms authorityPlan_origins
