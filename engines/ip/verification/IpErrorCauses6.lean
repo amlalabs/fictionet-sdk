@@ -8,6 +8,12 @@ theorem byteAt_slice (p : Bytes) (position count i : Nat) (inside : i < count) :
     byteAt (slice p position count) i = byteAt p (position + i) := by
   simp only [slice, byteAt, List.getElem?_take, inside, ite_true, List.getElem?_drop]
 
+theorem be16_slice_of_room (p : Bytes) (position count i : Nat) (room : i + 2 ≤ count) :
+    be16 (slice p position count) i = be16 p (position + i) := by
+  rw [be16_eq, be16_eq, byteAt_slice p position count i (by omega),
+    byteAt_slice p position count (i + 1) (by omega)]
+  simp only [Nat.add_assoc]
+
 theorem slice_length (p : Bytes) (position finish : Nat) (bounded : finish ≤ p.length)
     (ordered : position ≤ finish) : (slice p position (finish - position)).length = finish - position := by
   simp only [slice, List.length_take, List.length_drop]
@@ -200,7 +206,23 @@ theorem walk_problem_sound (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool)
             rw [walkChain.eq_def]
             simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, fragment, jumbo]
           · simp only [jumbo, ite_false] at walked
-            split at walked <;> cases walked
+            by_cases over : limit < position + 8
+            · simp [over] at walked
+            · simp only [over, ite_false] at walked
+              by_cases misplacedFragment : be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0
+              · simp only [misplacedFragment, ite_true] at walked
+                cases walked
+                have length := slice_length p position limit bounded ordered
+                have head : byteAt (slice p position (limit - position)) 0 = byteAt p position := by
+                  simpa using byteAt_slice p position (limit - position) 0 (by omega)
+                have offset := be16_slice_of_room p position (limit - position) 2 (by omega)
+                have complete : ¬ (slice p position (limit - position)).length < 8 := by omega
+                refine ⟨.hopByHopMisplaced position, Or.inr ⟨[.hopByHopMisplaced position], ?_, by simp⟩, rfl⟩
+                rw [walkChain.eq_def]
+                simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, fragment, jumbo,
+                  complete, head, offset, misplacedFragment]
+              · simp only [misplacedFragment, ite_false] at walked
+                cases walked
         · simp only [fragment, ite_false] at walked
           by_cases extension : nh = 0 ∨ nh = 60 ∨ nh = 43
           · simp only [extension, ite_true] at walked
