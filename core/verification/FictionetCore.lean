@@ -53,6 +53,8 @@ public import FictionetCore.Groups.domain_names_double_colon_loop_body
 public import FictionetCore.Groups.domain_names_ipv_future
 public import FictionetCore.Groups.domain_names_host_end
 public import FictionetCore.Groups.domain_names_http_uri_host
+public import FictionetCore.Groups.domain_names_DnsIdentity
+public import FictionetCore.Groups.domain_names_SanEncoding
 public import FictionetCore.Groups.domain_names_certificate_label_match
 public import FictionetCore.Groups.domain_names_PresentedIdentifiers
 public import FictionetCore.Groups.entropy_Generator

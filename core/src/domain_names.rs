@@ -628,6 +628,37 @@ pub fn http_uri_host(bytes: &[u8]) -> bool {
     uri_host(bytes)
 }
 
+/// The identity a certificate name stands for; its bytes cannot tell.
+pub enum DnsIdentity {
+    /// A DNS host.
+    Host,
+    /// A mailbox, which must not masquerade as a DNS identity.
+    Mailbox,
+}
+
+/// The subjectAltName choice a certificate name is stored in.
+pub enum SanEncoding {
+    /// dNSName.
+    DnsName,
+    /// rfc822Name.
+    Rfc822Name,
+    /// Any other GeneralName choice.
+    Other,
+}
+
+/// Check a certificate DNS identity: a host stored as dNSName in preferred
+/// name syntax as updated for hosts; wildcard patterns are left undefined.
+pub fn certificate_dns_name(identity: DnsIdentity, encoding: SanEncoding, bytes: &[u8]) -> bool {
+    match identity {
+        DnsIdentity::Host => match encoding {
+            SanEncoding::DnsName => host_name(bytes),
+            SanEncoding::Rfc822Name => false,
+            SanEncoding::Other => false,
+        },
+        DnsIdentity::Mailbox => false,
+    }
+}
+
 fn certificate_label_match(
     presented: &[u8],
     reference: &[u8],
@@ -720,10 +751,11 @@ pub fn common_name_match(
 #[cfg(test)]
 mod tests {
     use super::{
-        Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
-        dns_id_match, fold_case, host_label, host_name, http_host, http_uri_host, label_valid,
-        name_valid, preferred_label, preferred_name, reg_name, same_name, same_reg_name,
-        sni_host_name, sni_list_valid, uncompressed, uri_host,
+        DnsIdentity, Label, PresentedIdentifiers, SanEncoding, ServerName, absolute_host_name,
+        case_equal, certificate_dns_name, common_name_match, dns_id_match, fold_case, host_label,
+        host_name, http_host, http_uri_host, label_valid, name_valid, preferred_label,
+        preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
+        uncompressed, uri_host,
     };
 
     #[test]
@@ -772,6 +804,46 @@ mod tests {
                 b"www.example.com"
             ));
         }
+    }
+
+    #[test]
+    fn certificate_names_are_hosts_in_dns_names() {
+        assert!(certificate_dns_name(
+            DnsIdentity::Host,
+            SanEncoding::DnsName,
+            b"www.Example.com"
+        ));
+        assert!(certificate_dns_name(
+            DnsIdentity::Host,
+            SanEncoding::DnsName,
+            b"3com.example"
+        ));
+        for name in [
+            b"".as_slice(),
+            b" ",
+            b"*.example.com",
+            b"example.com.",
+            b"a_b.example",
+            b"user@example.com",
+        ] {
+            assert!(!certificate_dns_name(
+                DnsIdentity::Host,
+                SanEncoding::DnsName,
+                name
+            ));
+        }
+        for encoding in [SanEncoding::Rfc822Name, SanEncoding::Other] {
+            assert!(!certificate_dns_name(
+                DnsIdentity::Host,
+                encoding,
+                b"example.com"
+            ));
+        }
+        assert!(!certificate_dns_name(
+            DnsIdentity::Mailbox,
+            SanEncoding::DnsName,
+            b"example.com"
+        ));
     }
 
     #[test]

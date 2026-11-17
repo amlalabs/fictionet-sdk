@@ -103,6 +103,12 @@ and every Lean package that requires it.
   IPvFuture literals), HTTP Host field values with a decimal port, and http URI
   hosts. `DomainNameHostFacts.lean` relates colon groups, the first double
   colon and the Host value's end to the spec's list definitions.
+- `DomainNameConforms.lean`: certificate DNS name syntax and `conforms`, the
+  translated `core::domain_names` meeting every field of
+  `DomainNames.Conforms` on every input. The inputs are the translated slices,
+  viewed by projecting their octets; the choices are the whole-leftmost wildcard,
+  RFC 5280 preferred name syntax for certificate names, either Common Name
+  fallback setting and case-only reg-name comparison.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRowKeysRefinementAtEveryCapacity` (the spec package in
