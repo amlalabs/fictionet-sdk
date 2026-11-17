@@ -7,7 +7,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_SOLICITATION
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Role
-public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

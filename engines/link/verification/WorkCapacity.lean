@@ -496,14 +496,14 @@ theorem sendDelayed_reserve (s : State) (d : Delayed) (owed : List Delayed) :
         simpa only [beq_iff_eq] using this
       have present : n.address ∈ s.neighbors.map (·.address) := List.mem_map.mpr ⟨n, member, rfl⟩
       split
-      · let queued := { n with queue := enqueue s.config.queueCapacity n.queue d.packet, lastUsed := s.now }
+      · let queued := { n with queue := enqueue s.config.queueCapacity n.queue d.packet, lastUsed := some s.now }
         have put := putNeighbor_below s queued present
         have serviced := serviceNeighbor_below (putNeighbor s queued) d.packet.destination
         exact ((serviced.trans put).pending owed).reserve.trans (pending_tail_below s d owed).reserve
       · rename_i mac hmac
         let active := if n.nud == .stale || (n.nud == .reachable && n.confirmedAt + s.reachableTime ≤ s.now)
-          then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := s.now }
-          else { n with lastUsed := s.now }
+          then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := some s.now }
+          else { n with lastUsed := some s.now }
         have activePresent : active.address ∈ s.neighbors.map (·.address) := by
           dsimp only [active]
           split <;> exact present

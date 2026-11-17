@@ -10,15 +10,16 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
-use fictionet_codec::parse::{Borrowed, Bytewise};
+use fictionet_codec::parse::{Borrowed, Bytewise, Seq};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
-use fictionet_codec::emit::{PutArray, PutBytes, room};
+use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{Emit, Fed, Layout, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 
 mod fixed;
+mod option_fixed;
 
 /// The hop limit required by RFC 4861.
 pub const HOP_LIMIT: u8 = 255;
@@ -26,8 +27,6 @@ pub const HOP_LIMIT: u8 = 255;
 pub const ALL_NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 /// All routers on the link.
 pub const ALL_ROUTERS: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
-/// The upper-layer length field in the ICMPv6 checksum pseudo-header.
-pub const MAX_MESSAGE: usize = u32::MAX as usize;
 
 /// ICMPv6 neighbor discovery types, from RFC 4861 section 4.
 pub mod kind {
@@ -321,6 +320,7 @@ pub struct Message<R: ReceiverView> {
     option_have: usize,
     option_size: usize,
     option_start: usize,
+    option_fields: option_fixed::Fields,
     out: Option<Result<Fed<Event>, Error>>,
     done: bool,
     ended: bool,
@@ -350,6 +350,7 @@ impl<R: ReceiverView> Message<R> {
             option_have: 0,
             option_size: 0,
             option_start: 0,
+            option_fields: option_fixed::Fields::Ignore,
             out: None,
             done: false,
             ended: false,
@@ -394,7 +395,7 @@ impl<R: ReceiverView> Message<R> {
         match self.option_have {
             0 => self.option_kind(byte)?,
             1 => self.option_length(byte)?,
-            at => self.option_body(at, byte)?,
+            _ => self.option_body(byte)?,
         }
         self.option_have = self.option_have.checked_add(1).ok_or(Error::Length)?;
         if (self.option_have >= 2) & (self.option_have == self.option_size) {
@@ -417,6 +418,7 @@ impl<R: ReceiverView> Message<R> {
     }
     /// The option's first byte: its type.
     fn option_kind(&mut self, byte: u8) -> Result<(), Error> {
+        self.option_fields = option_fixed::Fields::start(byte)?;
         self.option_start = self.total.checked_sub(1).ok_or(Error::Length)?;
         self.option = match byte {
             option::SOURCE_LINK_LAYER => {
@@ -450,19 +452,22 @@ impl<R: ReceiverView> Message<R> {
     }
     /// The option's second byte: its length in units of 8 octets.
     fn option_length(&mut self, byte: u8) -> Result<(), Error> {
-        let kind = option_type(self.option);
+        let header = self.option_fields.header(byte)?;
+        let kind = header.kind;
+        let units = header.units;
         if self.sending {
-            if !option_shape(kind, byte) {
+            if !option_shape(kind, units) {
                 return Err(Error::OptionLength);
             }
         }
-        if !receive_option(self.header, kind, byte)? {
+        if !receive_option(self.header, kind, units)? {
             self.option = NdOption::Unknown {
                 kind,
                 data: Span::EMPTY,
             };
         }
-        self.option_size = usize::from(byte).checked_mul(8).ok_or(Error::Length)?;
+        self.option_fields = option_fixed::Fields::body(self.option);
+        self.option_size = usize::from(units).checked_mul(8).ok_or(Error::Length)?;
         let end = self
             .option_start
             .checked_add(self.option_size)
@@ -485,46 +490,13 @@ impl<R: ReceiverView> Message<R> {
         Ok(())
     }
     /// The option's later bytes.
-    fn option_body(&mut self, at: usize, byte: u8) -> Result<(), Error> {
-        if self.sending {
-            if !option_reserved(option_type(self.option), at, byte) {
-                return Err(Error::Reserved);
-            }
-        }
-        match &mut self.option {
-            NdOption::SourceLinkLayer(address) | NdOption::TargetLinkLayer(address) => {
-                let index = at.checked_sub(2).ok_or(Error::Length)?;
-                let Some(slot) = address.get_mut(index) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            NdOption::PrefixInformation(prefix) => match at {
-                2 => prefix.prefix_len = byte,
-                3 => {
-                    prefix.on_link = byte & 0x80 != 0;
-                    prefix.autonomous = byte & 0x40 != 0;
-                }
-                4..=7 => prefix.valid_lifetime = (prefix.valid_lifetime << 8) | u32::from(byte),
-                8..=11 => {
-                    prefix.preferred_lifetime = (prefix.preferred_lifetime << 8) | u32::from(byte)
-                }
-                16..=31 => push_address(&mut prefix.prefix, byte),
-                _ => {}
-            },
-            NdOption::Mtu(mtu) => {
-                if at >= 4 {
-                    *mtu = (*mtu << 8) | u32::from(byte);
-                }
-            }
-            NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } => {}
+    fn option_body(&mut self, byte: u8) -> Result<(), Error> {
+        if let Some(option) = self.option_fields.byte(byte, self.sending)? {
+            self.option = option;
         }
         Ok(())
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.total >= MAX_MESSAGE {
-            return Err(Error::Length);
-        }
         self.total = self.total.checked_add(1).ok_or(Error::Length)?;
         self.sum.step(Time(0), &mut Piece::new([byte]));
         if self.header_done {
@@ -539,9 +511,6 @@ impl Message<RawReceiver> {
     fn raw(envelope: Envelope) -> Result<Self, Error> {
         Self::with_receiver(envelope, None)
     }
-}
-fn push_address(address: &mut u128, byte: u8) {
-    *address = (*address << 8) | u128::from(byte);
 }
 impl<R: ReceiverView> Bytewise for Message<R> {
     fn full(&self) -> bool {
@@ -605,6 +574,7 @@ impl<R: ReceiverView> Parse for Message<R> {
         self.option_have = 0;
         self.option_size = 0;
         self.option_start = 0;
+        self.option_fields = option_fixed::Fields::Ignore;
         self.out = None;
         self.done = false;
         self.ended = false;
@@ -823,16 +793,23 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
     Ok(())
 }
 
+type OptionHead = <option_fixed::OptionHeader as Layout<'static>>::Emitter;
+type LinkEmitter = <option_fixed::LinkBody as Layout<'static>>::Emitter;
+type MtuEmitter = <option_fixed::MtuBody as Layout<'static>>::Emitter;
+type PrefixEmitter = <option_fixed::PrefixBody as Layout<'static>>::Emitter;
+type RedirectEmitter = <option_fixed::RedirectBody as Layout<'static>>::Emitter;
+
 /// An encoder for one option. Payload is borrowed from the span's backing bytes.
 pub enum PutOption<'a> {
-    LinkOrMtu(PutArray<8>),
-    Prefix(PutArray<32>),
+    Link(Seq<OptionHead, LinkEmitter>),
+    Mtu(Seq<OptionHead, MtuEmitter>),
+    Prefix(Seq<OptionHead, PrefixEmitter>),
     Redirected {
-        head: PutArray<8>,
+        head: Seq<OptionHead, RedirectEmitter>,
         data: PutBytes<'a>,
     },
     Unknown {
-        head: PutArray<2>,
+        head: OptionHead,
         data: PutBytes<'a>,
     },
 }
@@ -846,34 +823,31 @@ impl<'a> PutOption<'a> {
                 } else {
                     option::TARGET_LINK_LAYER
                 };
-                Self::LinkOrMtu(PutArray::new([
-                    kind, 1, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
-                ]))
+                Self::Link(Seq::new(
+                    option_fixed::header(kind, 1)?,
+                    option_fixed::emitter::<option_fixed::LinkBody>(&option_fixed::LinkBody {
+                        address: mac,
+                    })?,
+                ))
             }
-            NdOption::Mtu(mtu) => {
-                let b = mtu.to_be_bytes();
-                Self::LinkOrMtu(PutArray::new([
-                    option::MTU,
-                    1,
-                    0,
-                    0,
-                    b[0],
-                    b[1],
-                    b[2],
-                    b[3],
-                ]))
-            }
-            NdOption::PrefixInformation(prefix) => {
-                let mut b = [0; 32];
-                b[0] = option::PREFIX_INFORMATION;
-                b[1] = 4;
-                b[2] = prefix.prefix_len;
-                b[3] = (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6);
-                b[4..8].copy_from_slice(&prefix.valid_lifetime.to_be_bytes());
-                b[8..12].copy_from_slice(&prefix.preferred_lifetime.to_be_bytes());
-                b[16..32].copy_from_slice(&prefix.prefix.to_be_bytes());
-                Self::Prefix(PutArray::new(b))
-            }
+            NdOption::Mtu(mtu) => Self::Mtu(Seq::new(
+                option_fixed::header(option::MTU, 1)?,
+                option_fixed::emitter::<option_fixed::MtuBody>(&option_fixed::MtuBody {
+                    reserved: 0,
+                    mtu,
+                })?,
+            )),
+            NdOption::PrefixInformation(prefix) => Self::Prefix(Seq::new(
+                option_fixed::header(option::PREFIX_INFORMATION, 4)?,
+                option_fixed::emitter::<option_fixed::PrefixBody>(&option_fixed::PrefixBody {
+                    prefix_len: prefix.prefix_len,
+                    flags: (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6),
+                    valid_lifetime: prefix.valid_lifetime,
+                    preferred_lifetime: prefix.preferred_lifetime,
+                    reserved: 0,
+                    prefix: prefix.prefix.to_be_bytes(),
+                })?,
+            )),
             NdOption::RedirectedHeader(span) => {
                 let data = span.of(bytes).ok_or(Error::Span)?;
                 let size = data.len().checked_add(8).ok_or(Error::Length)?;
@@ -885,7 +859,15 @@ impl<'a> PutOption<'a> {
                 }
                 let units = (size / 8) as u8;
                 Self::Redirected {
-                    head: PutArray::new([option::REDIRECTED_HEADER, units, 0, 0, 0, 0, 0, 0]),
+                    head: Seq::new(
+                        option_fixed::header(option::REDIRECTED_HEADER, units)?,
+                        option_fixed::emitter::<option_fixed::RedirectBody>(
+                            &option_fixed::RedirectBody {
+                                reserved: 0,
+                                reserved_more: 0,
+                            },
+                        )?,
+                    ),
                     data: PutBytes::new(data),
                 }
             }
@@ -903,7 +885,7 @@ impl<'a> PutOption<'a> {
                 }
                 let units = (size / 8) as u8;
                 Self::Unknown {
-                    head: PutArray::new([kind, units]),
+                    head: option_fixed::header(kind, units)?,
                     data: PutBytes::new(data),
                 }
             }
@@ -914,7 +896,8 @@ impl<'a> PutOption<'a> {
 impl Emit for PutOption<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let (used, done, data) = match self {
-            Self::LinkOrMtu(head) => return head.emit(out),
+            Self::Link(head) => return head.emit(out),
+            Self::Mtu(head) => return head.emit(out),
             Self::Prefix(head) => return head.emit(out),
             Self::Redirected { head, data } => {
                 let (used, done) = head.emit(out);
@@ -931,31 +914,6 @@ impl Emit for PutOption<'_> {
         let (more, done) = data.emit(room(out, used));
         (used.saturating_add(more), done)
     }
-}
-
-fn option_reserved(kind: u8, at: usize, byte: u8) -> bool {
-    match kind {
-        option::PREFIX_INFORMATION => {
-            if at == 3 {
-                return byte & 0x3f == 0;
-            }
-            if (at >= 12) & (at < 16) {
-                return byte == 0;
-            }
-        }
-        option::REDIRECTED_HEADER => {
-            if (at >= 2) & (at < 8) {
-                return byte == 0;
-            }
-        }
-        option::MTU => {
-            if (at >= 2) & (at < 4) {
-                return byte == 0;
-            }
-        }
-        _ => {}
-    }
-    true
 }
 
 struct Ignore;
@@ -990,9 +948,6 @@ impl<'a> PutMessage<'a> {
         let mut b = [0; 40];
         let (length, done) = fixed::emit(header, 0, &mut b)?;
         if !done {
-            return Err(Error::Length);
-        }
-        if options.len() > MAX_MESSAGE - length {
             return Err(Error::Length);
         }
         let total = length.checked_add(options.len()).ok_or(Error::Length)?;
