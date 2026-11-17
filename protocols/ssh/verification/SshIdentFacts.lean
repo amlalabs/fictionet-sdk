@@ -596,6 +596,34 @@ theorem identLine_length (i : Ident) :
   unfold identLine identBody
   cases i.comments <;> simp [nm] <;> omega
 
+/-- A run reaches the end exactly when every element passes. -/
+theorem takeWhile_length_iff {α : Type} (p : α → Bool) (l : List α) :
+    (l.takeWhile p).length = l.length ↔ l.all p = true := by
+  induction l with
+  | nil => simp
+  | cons b r ih =>
+    by_cases hb : p b = true
+    · simp [hb, ih]
+    · have hf : p b = false := by simpa using hb
+      simp [hf]
+
+/-- Writing one element right after a written prefix extends the prefix. -/
+theorem set_after {α : Type} (p l : List α) (x : α) (h : p.length < l.length) :
+    (p ++ l.drop p.length).set p.length x = (p ++ [x]) ++ l.drop (p ++ [x]).length := by
+  rw [List.set_append_right _ _ (Nat.le_refl _), Nat.sub_self,
+    List.drop_eq_getElem_cons h, List.set_cons_zero]
+  simp
+
+/-- Writing a block right after a written prefix extends the prefix. -/
+theorem setSlice_after {α : Type} (p s l : List α) (h : p.length + s.length ≤ l.length) :
+    (p ++ l.drop p.length).setSlice! p.length s = (p ++ s) ++ l.drop (p ++ s).length := by
+  have hm : min s.length ((p ++ l.drop p.length).length - p.length) = s.length := by
+    simp only [List.length_append, List.length_drop]; omega
+  unfold List.setSlice!
+  simp only [hm]
+  rw [List.take_left' rfl, List.take_length, List.drop_append, List.drop_drop, List.length_append]
+  rw [List.drop_eq_nil_of_le (by omega), List.nil_append, Nat.add_sub_cancel_left]
+
 /-! ## Runs and lines -/
 
 theorem runBefore_take_self (sep : UInt8) (s : Bytes) :
