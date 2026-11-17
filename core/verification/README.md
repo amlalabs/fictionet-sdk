@@ -34,7 +34,9 @@ and every Lean package that requires it.
 - `network/`: the network's proofs, a package of its own. `NetHeader.lean`:
   the network's `destination` over `core/src/net/header.rs`
   reads, for every byte slice, the destination `NetworkSpec.destination`
-  reads (`destination_spec`). The spec is `network-spec/NetworkSpec.lean`.
+  reads (`destination_spec`). `NetSorted.lean`: the halving search and the
+  insertion of `core/src/sorted.rs` (`place_of_spec`, `insert_spec`). The
+  spec is `network-spec/NetworkSpec.lean`.
 - `DomainNameProofs.lean`: the shared domain specification's label length,
   octet folding and byte comparison obligations over `core/src/domain_names.rs`.
   The remaining domain-name obligations are not implemented yet.

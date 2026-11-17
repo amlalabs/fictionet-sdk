@@ -4,6 +4,7 @@ import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
 import Http3EngineSpec.QpackState
+import Http3EngineSpec.StreamService
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
