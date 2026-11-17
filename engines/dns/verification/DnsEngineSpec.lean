@@ -13,19 +13,19 @@ an interface contract is not a proof about an implementation.
 
 | RFC section | Requirement | Definition or boundary |
 |---|---|---|
-| 1034 3.1; 1035 2.3.3, 3.1 | Compare complete names without ASCII case; other octets match exactly | `foldCase`, `canon`, `sameName` |
+| 1034 3.1; 1035 2.3.3, 3.1 | Compare complete names without ASCII case; other octets match exactly | `Dns.foldCase`, `Dns.Name.canon`, `sameName` |
 | 1034 3.6.2, 5.2.2 | Follow CNAMEs except for CNAME queries; detect loops and report errors | `answerIn`, `chase`, `classify` |
 | 1034 4.1 | Deploy at least two authoritative servers | `ZoneAvailableOnTwoServers` (external deployment obligation) |
 | 1034 4.2, 4.3.2 | Serve only owned zones, use nearest zone and stop authority at cuts | `bestZone`, `Zone.cutFor`, `Zone.authoritative`, `authorityPlan` |
 | 1034 4.3.2 | Return matching records, referrals, name errors and negative SOAs | `answerIn`, `authorityPlan`, `answerQuestion` |
 | 1034 4.3.3 | Wildcards apply only below the closest existing ancestor, never over an existing name | `Zone.exists`, `ancestors`, `Zone.source`, `answerIn` |
 | 1034 5.2.1 | Distinguish absent names, absent data and temporary failures | `Result`, `Failure`, `classify`, `finish` |
-| 1035 2.3.4, 3.1; 2181 11 | Enforce name lengths without restricting label content | `ValidName`, `Lookup.Valid`, `Zone.Valid`; codec boundary `Dns.decodeName` |
-| 1035 3, 4.1 | Preserve all decoded fields, including unknown RDATA | `RData`, `Message`; codec boundary `Dns.ReceiverDecodes` |
+| 1035 2.3.4, 3.1; 2181 11 | Enforce name lengths without restricting label content | `Dns.Name.Valid`, `Lookup.Valid`, `Zone.Valid`; codec boundary `Dns.decodeName` |
+| 1035 3, 4.1 | Preserve all decoded fields, including unknown RDATA | `Dns.RData`, `Dns.Message`; codec boundary `Dns.ReceiverDecodes` |
 | 1035 4.1.1 | Copy query ID, OPCODE and RD; set QR; RA reports actual recursion availability | `queryMessage`, `responseMessage`, `immediateError` |
-| 1035 4.1.1 | Unsupported operation returns NOTIMP; invalid standard query returns FORMERR | `immediateError`, `Receive.error`, `Transition.malformed` |
-| 1035 4.2.1 | DNS server port 53; legacy UDP respects 512-byte limit | `Config.Valid`, `listening`, `serverSizeOk`, `responseBudget`, `udpBudget` |
-| 1035 4.2.2; 7766 8 | TCP two-octet framing, body and prefix together | `Output.query`, `Output.respond` transport boundary; `Dns.TcpEncodes`, `Dns.deframe` |
+| 1035 4.1.1 | Unsupported operation returns NOTIMP; invalid standard query returns FORMERR | `immediateError`, `Receive.error`, `Transition.malformed`, `malformedOutput` |
+| 1035 4.2.1 | DNS server port 53; legacy UDP respects 512-byte limit | `Config.Valid`, `listening`, `serverSizeOk`, `responseBudget`, `Dns.udpResponseLimit` |
+| 1035 4.2.2; 7766 8 | TCP two-octet framing, body and prefix together | `Output.query`, `Output.respond` transport boundary; `Dns.TcpEncodes`, `Dns.deframe`, `Interface.Obligations.read` |
 | 1035 7.1 | Multiplex requests and bound work, including CNAME cycles | `Pending`, `State`, `Config.workLimit`, `ServiceOne`, `canonicalState`, `advance` |
 | 1035 7.1 | QCLASS ANY cannot produce an authoritative answer | `authorityPlan` |
 | 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay`, `Attempt`, `recordRtt` |
@@ -37,38 +37,38 @@ an interface contract is not a proof about an implementation.
 | 2181 5.3.1 | Signature RRSet grouping includes covered type | `covered`, `sameSet`, `normalize`; encoder boundary `Dns.AnswerRRSetsComplete` |
 | 2181 5.4.1, 6 | Prefer authoritative local addresses to glue; do not create authority from glue | `localAddresses`, `Zone.exists`, `Zone.authoritative`, `ZonesValid` |
 | 2181 7.1-7.3 | One apex SOA, primary MNAME, negative SOA in authority | `Zone.Valid`, `negativeSoa`, `answerIn` |
-| 2181 8 | High-bit received TTL means zero; no retained alias gains lifetime | `receivedTtl`, `normalize`, `ageRecords`, `Zone.Valid` |
+| 2181 8 | High-bit received TTL means zero; no retained alias gains lifetime | `Dns.RR.ttl`, `normalize`, `ageRecords`, `Zone.Valid` |
 | 2181 9 | Discard truncated data; retry with greater capacity; never apply UDP limit to TCP | `classify`, `retryTcp`, `responseBudget`; encoder boundary `Dns.UdpTruncation`, `Dns.TcpTruncation` |
 | 2181 10.1 | One CNAME and no coexisting ordinary data | `Zone.Valid`, `cnameTarget`, `answerIn` |
 | 2181 10.2, 10.3 | PTR/NS/MX target is canonical; NS/MX target has address data | `Zone.Valid`, `ZonesValid`; provisioning boundary `Dns.TargetsNotAliases`, `Dns.NsMxTargetsHaveAddresses` |
-| 2181 11 | Binary labels cannot alone cause zone refusal | `ValidName`, `Zone.Valid` |
+| 2181 11 | Binary labels cannot alone cause zone refusal | `Dns.Name.Valid`, `Zone.Valid` |
 | 2308 2, 3 | NXDOMAIN and NODATA, including after CNAMEs, carry terminal-zone SOA | `answerIn`, `authorityPlan`, `classify` |
 | 2308 3, 4 | Negative SOA TTL is min(SOA TTL, MINIMUM), without an ordinary TTL floor | `negativeSoa`, `answerIn` |
 | 3596 2.3, 3 | Return complete AAAA sets; supply local A and AAAA for additional processing | `selected`, `availableAddresses`; encoder boundary `Dns.AdditionalAddresses` |
 | 3596 2.5 | Reverse IPv6 nibbles in IP6.ARPA | `reverseName`, `reverseQuestion` |
 | 3596 4 | DNS data alone is not authenticated | `Result` boundary; authentication excluded below |
-| 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `RData.unknown`, `RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
+| 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `Dns.RData.unknown`, `Dns.RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
 | 2874 3.1.1 | Loaded A6 partial-octet padding is zero | `A6PadsOnLoad`, `Zone.Valid` |
 | 5452 9.1 | Match addresses, ports, transaction ID and complete question; reject mismatches | `Matches`, `ReplyMatches`, `Receive.unrelated` |
 | 5452 9.2, 10 | Unpredictable IDs over 0-65535 and unpredictable source ports from the largest practicable range of 53 and 1024 and above | `SendAllowed` requires `Drawn`: each sent ID and UDP source port is the next `Input.entropy` draw, held in `State.draws` and used up by `sentState`; colliding draws are dropped by `ServiceOne.discardDraw`. `IdealEntropy` and `EntropyFrom` make the draws uniform over every ID and every `UsablePort` (53 and 1024-65535 minus `Config.excludedPorts`), independent of all earlier inputs. The range is only as large as the configured exclusions allow; `PortExclusionsUnavailable` states the rule on them: each excluded port is one the platform cannot use |
 | 5452 9.2 | Outstanding UDP queries of different lookups use different source ports at once | `FreshAttempt` (second clause), required by `SendAllowed` |
 | 6891 6.1.1 | Every request OPT gets response OPT; OPT is transaction control, never zone data | `responseOpt`, `queryOpt`, `Zone.Valid`, `Pending` |
-| 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `Transition.malformed` |
+| 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `malformedOutput`, `Transition.malformed` |
 | 6891 6.1.2, 6.1.4 | Ignore unknown options/flags; send reserved bits zero | `queryOpt`, `responseOpt`, `immediateError` |
-| 6891 6.1.3 | Unsupported version yields BADVERS in the base EDNS format | `immediateError`, `responseOpt`, `Message.rcode` |
+| 6891 6.1.3 | Unsupported version yields BADVERS in the base EDNS format | `immediateError`, `responseOpt`, `Dns.Message.rcode` |
 | 6891 6.2.1, 6.2.3 | Never cache OPT or requestor size beyond the transaction | `Pending`, `Asked`, `finish`, `answerQuestion`; no cache in `State` |
-| 6891 6.2.3, 6.2.5 | UDP advertisements below 512 count as 512 | `udpBudget`, `responseBudget`, `Transition.reduceUdp` |
+| 6891 6.2.3, 6.2.5 | UDP advertisements below 512 count as 512 | `Dns.Opt.payloadSize`, `ReplyMatches`, `responseBudget`, `Transition.reduceUdp` |
 | 6891 7 | Without request OPT send no OPT; fall back to legacy DNS where allowed | `responseOpt`, `retryClassic`, `classify`, `Receive.ednsFallback` |
-| 6891 7 | Header, question and OPT survive EDNS error/truncation responses | `failureMessage`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation` |
+| 6891 7 | Header, question and OPT survive EDNS error/truncation responses | `failureMessage`, `malformedOutput`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation` |
 | 7766 5 | Stub and authority support UDP, TCP first and TCP fallback | `Route`, `Lookup.tcpFirst`, `ServiceOne`, `retryTcp`, `listening` |
-| 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput` |
+| 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput`, `malformedOutput` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
-| 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll` |
+| 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll`, `Interface.StreamDelivers`, `Interface.Obligations.read` |
 | 7766 6.2.2 | Clients minimize concurrent connections to one server | `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false; `ServiceOne.waitingOpen` shares a pending open; `Establishment` needs a pending open |
 | 7766 6.2.3 | Clients minimize the idle time of established sessions | `Transition.tick` ends in `closeIdle`, which closes sessions where `idleDue` holds (no `outstanding` work, idle timeout elapsed); a client timeout is zero unless negotiated, and `Establishment` admits none negotiated |
 | 7766 6.2.4 | Never send pending replies after connection loss | `loseConnection`, `Output.uses`, `connected`, `Transition.closed` |
-| 7766 7 | Accept out-of-order replies; match TCP connection/ID and present question fields | `Matches`, `sameQuestion`, `ReplyMatches`, `Receive`, `finish` |
-| 7766 8 | Never close merely because a read is incomplete | `Transition.partialRead` |
+| 7766 7 | Accept out-of-order replies; match TCP connection/ID and present question fields | `Matches`, `Dns.QuestionMatches`, `ReplyMatches`, `Receive`, `finish` |
+| 7766 8 | Never close merely because a read is incomplete | `Transition.partialRead`, `Interface.Obligations.read` |
 
 The exclusions below remove recursive caches/iteration, secondary zone
 maintenance, signed negative answers and transparent forwarding from this
@@ -85,7 +85,7 @@ open/close notifications, incomplete TCP reads, primary-zone replacements,
 entropy draws, and tick inputs advancing a millisecond clock. Outputs are queues of lookup results,
 TCP connect/close requests, queries, and complete response plans.
 
-The message types below correspond field for field to Dns.Name, Dns.Header,
+The message types are the protocol's own: Dns.Name, Dns.Header,
 Dns.Question, Dns.RData, Dns.RR, Dns.EdnsOption, Dns.Opt,
 Dns.AdditionalRecord, Dns.Message and Dns.Endpoint in
 protocols/dns/verification/spec/DnsProtoSpec.lean.
@@ -102,7 +102,8 @@ reads, including a split length prefix. One query output is one complete framed
 write, prefix and body together (RFC 7766 section 8). A partial read neither
 resets the DNS idle timer nor alone permits closing a connection.
 
-A response output is a complete semantic response plus its transport budget.
+A response output is a complete semantic response plus its transport budget
+and what it answers (`Origin`: the decoded query, or the codec's failure).
 The protocol encoder performs per-message packetization: suppress duplicate RRs,
 equalize TTLs within RRSets, include each RRSet in only one section, omit optional
 additional RRSets whole before truncating required data, set TC exactly when
@@ -128,6 +129,9 @@ when the source meets `IdealEntropy` (RFC 5452 sections 9.2 and 10); the
 engine drops draws that collide. Zone provisioning supplies the
 primary server's name and canonical PTR/NS/MX targets; those are facts about
 administration and external DNS data, not guesses made from a packet.
+
+Section `Interface` at the end of this file states this boundary in Lean,
+with the obligations an implementation proves (`Interface.Obligations`).
 
 ## Roles and requirements
 
@@ -177,178 +181,22 @@ transparent network middlebox (RFC 6891 section 6.2.6).
 
 namespace DnsEngine
 
-/-! ## Semantic values from the protocol boundary -/
+/-! ## Semantic values from the protocol boundary
 
-/-- RFC 1035 section 2.3.2: opaque octets supplied by the protocol. -/
-abbrev Bytes := List UInt8
-/-- Corresponds to Dns.Label, RFC 1035 section 3.1. -/
-abbrev Label := Bytes
-/-- Corresponds to Dns.Name; root is implicit (RFC 1035 section 3.1). -/
-abbrev Name := List Label
+The wire types, name case folding and name length limits are the protocol's
+(RFC 1035 sections 2.3, 3 and 4; RFC 6891 section 6.1). -/
 
-/-- RFC 1034 section 3.1, RFC 1035 section 2.3.3: fold only ASCII A-Z. -/
-def foldCase (b : UInt8) : UInt8 :=
-  if 65 ≤ b.toNat ∧ b.toNat ≤ 90 then b + 32 else b
+open Dns (Bytes Label Name Header RData Question RR EdnsOption Opt AdditionalRecord
+  Message Endpoint)
 
-/-- RFC 1035 section 2.3.3: canonical comparison form, not stored spelling. -/
-def canon (n : Name) : Name := n.map (fun l => l.map foldCase)
 /-- RFC 1034 section 3.1: compare entire names without ASCII case. -/
-def sameName (a b : Name) : Bool := canon a == canon b
-
-/-- RFC 1035 sections 2.3.4 and 3.1; RFC 2181 section 11. -/
-def ValidName (n : Name) : Prop :=
-  (∀ l ∈ n, 1 ≤ l.length ∧ l.length ≤ 63) ∧
-  (n.map (fun l => l.length + 1)).sum + 1 ≤ 255
-
-/-- Corresponds to Dns.Header, RFC 1035 section 4.1.1. -/
-structure Header where
-  id : Fin (2 ^ 16)
-  /-- false: query, true: response. -/
-  qr : Bool
-  opcode : Fin (2 ^ 4)
-  aa : Bool
-  tc : Bool
-  rd : Bool
-  ra : Bool
-  /-- The three reserved bits. -/
-  z : Fin (2 ^ 3)
-  /-- The low four bits of the response code. -/
-  rcode : Fin (2 ^ 4)
-deriving DecidableEq, Repr
-
-
-/-- Corresponds to Dns.RData, RFC 1035 section 3 and RFC 3596 section 2. -/
-inductive RData where
-  /-- 3.4.1, class IN: a 32-bit address. -/
-  | a (address : Fin (2 ^ 32))
-  /-- 3.3.11 -/
-  | ns (nsdname : Name)
-  /-- 3.3.4 (obsolete) -/
-  | md (madname : Name)
-  /-- 3.3.5 (obsolete) -/
-  | mf (madname : Name)
-  /-- 3.3.1 -/
-  | cname (cname : Name)
-  /-- 3.3.13 -/
-  | soa (mname rname : Name) (serial refresh retry expire minimum : Fin (2 ^ 32))
-  /-- 3.3.3 -/
-  | mb (madname : Name)
-  /-- 3.3.6 -/
-  | mg (mgmname : Name)
-  /-- 3.3.8 -/
-  | mr (newname : Name)
-  /-- 3.3.10: anything, up to 65535 octets. -/
-  | null (data : Bytes)
-  /-- 3.4.2, class IN: address, IP protocol, port bit map. -/
-  | wks (address : Fin (2 ^ 32)) (protocol : Fin (2 ^ 8)) (bitmap : Bytes)
-  /-- 3.3.12 -/
-  | ptr (ptrdname : Name)
-  /-- 3.3.2: two character-strings. -/
-  | hinfo (cpu os : Bytes)
-  /-- 3.3.7 -/
-  | minfo (rmailbx emailbx : Name)
-  /-- 3.3.9 -/
-  | mx (preference : Fin (2 ^ 16)) (exchange : Name)
-  /-- 3.3.14: one or more character-strings (each the octets after its
-  length octet). -/
-  | txt (strings : List Bytes)
-  /-- RFC 3596 2.2, class IN: a 128-bit address, high-order octet first. -/
-  | aaaa (address : Fin (2 ^ 128))
-  /-- Parsed extension fields, with expanded names and exact binary fields
-  (RFC 3597 sections 3 and 4); corresponds to Dns.RData.fields. -/
-  | fields (fixed : Bytes) (names : List Name) (suffix : Bytes)
-  /-- Any TYPE/CLASS whose format this scope does not define (RFC 1035
-  3.2.1: the format varies by TYPE and CLASS). Kept as raw octets. -/
-  | unknown (data : Bytes)
-deriving DecidableEq, Repr
-
-
-/-- Corresponds to Dns.Question, RFC 1035 section 4.1.2. -/
-structure Question where
-  qname : Name
-  qtype : Fin (2 ^ 16)
-  qclass : Fin (2 ^ 16)
-deriving DecidableEq, Repr
-
-/-- Corresponds to Dns.RR, RFC 1035 section 4.1.3. -/
-structure RR where
-  name : Name
-  type : Fin (2 ^ 16)
-  rclass : Fin (2 ^ 16)
-  /-- The TTL field as sent. Its meaning is `RR.ttl`. -/
-  ttlRaw : Fin (2 ^ 32)
-  rdata : RData
-deriving DecidableEq, Repr
-
-
-structure EdnsOption where
-  code : Fin (2 ^ 16)
-  data : Bytes
-deriving DecidableEq, Repr
-
-/-- RFC 6891 6.1.2-6.1.4: the OPT pseudo-RR. Its NAME is root, its CLASS is
-the requestor's UDP payload size and its TTL holds the extended RCODE,
-VERSION, DO and Z. -/
-structure Opt where
-  udpPayloadSize : Fin (2 ^ 16)
-  extendedRcode : Fin (2 ^ 8)
-  version : Fin (2 ^ 8)
-  dnssecOk : Bool
-  z : Fin (2 ^ 15)
-  options : List EdnsOption
-deriving DecidableEq, Repr
-
-/-- An entry of the additional section: an RR or the OPT pseudo-RR. -/
-inductive AdditionalRecord where
-  | rr (r : RR)
-  | opt (o : Opt)
-deriving DecidableEq, Repr
-
-/-- RFC 1035 4.1: header and four sections. The counts are the section
-lengths. -/
-structure Message where
-  header : Header
-  question : List Question
-  answer : List RR
-  authority : List RR
-  additional : List AdditionalRecord
-deriving DecidableEq, Repr
-
-/-- Corresponds to Dns.Message.opt?, RFC 6891 section 6.1.1. Multiplicity
-errors are rejected before an ordinary query is admitted. -/
-def Message.opt? (m : Message) : Option Opt :=
-  m.additional.findSome? fun
-    | .opt o => some o
-    | .rr _ => none
-
-/-- RFC 6891 6.1.3: the full 12-bit RCODE. Without OPT, the 4-bit header
-RCODE. -/
-def Message.rcode (m : Message) : Nat :=
-  match m.opt? with
-  | some o => o.extendedRcode.val * 16 + m.header.rcode.val
-  | none => m.header.rcode.val
+def sameName (a b : Name) : Bool := Dns.Name.canon a == Dns.Name.canon b
 
 /-! ## Names and record sets (RFC 1034 sections 3 and 4; RFC 2181 section 5) -/
 
 /-- A suffix of labels, compared without case. Root is an ancestor of all. -/
 def below (n parent : Name) : Bool :=
   parent.length ≤ n.length && sameName (n.drop (n.length - parent.length)) parent
-
-/-- Names in RDATA compare without case; unknown formats retain their bytes
-(RFC 3597 section 6). This corresponds to the protocol's RData comparison. -/
-def canonicalData : RData → RData
-  | .ns n => .ns (canon n)
-  | .md n => .md (canon n)
-  | .mf n => .mf (canon n)
-  | .cname n => .cname (canon n)
-  | .soa m r s f t e v => .soa (canon m) (canon r) s f t e v
-  | .mb n => .mb (canon n)
-  | .mg n => .mg (canon n)
-  | .mr n => .mr (canon n)
-  | .ptr n => .ptr (canon n)
-  | .minfo a b => .minfo (canon a) (canon b)
-  | .mx p n => .mx p (canon n)
-  | d => d
 
 /-- SIG/RRSIG RRSet keys include type covered for signature material. The
 authority-section exception is applied by the protocol encoder (RFC 2181
@@ -367,37 +215,30 @@ def sameSet (a b : RR) : Bool :=
 
 /-- RFC 2181 section 5: duplicate suppression disregards TTL differences. -/
 def sameRecord (a b : RR) : Bool :=
-  sameSet a b && canonicalData a.rdata == canonicalData b.rdata
+  sameSet a b && Dns.RData.canon a.rdata == Dns.RData.canon b.rdata
 
 /-- RFC 2181 sections 5 and 5.5: first copy kept, case preserved. -/
 def distinct (rs : List RR) : List RR :=
   rs.foldl (fun out r => if out.any (sameRecord r) then out else out ++ [r]) []
 
-/-- RFC 2181 sections 5.2 and 8: configured upstreams count as authoritative
-for mixed TTL correction. The high bit means zero. Cap is an allowed choice. -/
-def receivedTtl (r : RR) : Nat := if r.ttlRaw.val < 2^31 then r.ttlRaw.val else 0
-
 /-- RFC 2181 sections 5.2 and 8: normalize each configured-upstream RRSet
-to its minimum effective received TTL and optional local TTL cap. -/
+to its minimum effective received TTL (`Dns.RR.ttl`: the high bit means zero)
+and optional local TTL cap. Configured upstreams count as authoritative for
+mixed TTL correction. The cap is an allowed choice. -/
 def normalize (cap : Nat) (rs : List RR) : List RR :=
   (distinct rs).map fun r =>
-    let t := rs.foldl (fun v x => if sameSet r x then min v (receivedTtl x) else v) cap
+    let t := rs.foldl (fun v x => if sameSet r x then min v (Dns.RR.ttl x) else v) cap
     { r with ttlRaw := ⟨t % 2^31, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩ }
-
-/-- RFC 1035 section 3: a type match includes the wildcard and the historical
-mail QTYPE groups. AXFR is a separate operation, never an ordinary RR type. -/
-def typeMatches (qtype type : Nat) : Bool :=
-  qtype == 255 || qtype == type ||
-  (qtype == 253 && (type == 7 || type == 8 || type == 9)) ||
-  (qtype == 254 && (type == 3 || type == 4))
 
 /-- RFC 1034 section 4.3.2: look up a node within one class. -/
 def atName (rs : List RR) (n : Name) (cls : Fin (2^16)) : List RR :=
   rs.filter fun r => sameName r.name n && r.rclass == cls
 
-/-- RFC 1034 section 4.3.2 step 3a: retain all matching types at the node. -/
+/-- RFC 1034 section 4.3.2 step 3a: retain all matching types at the node,
+including the wildcard and mail QTYPE groups (RFC 1035 section 3.2.3). AXFR
+is a separate operation, never an ordinary RR type. -/
 def selected (rs : List RR) (n : Name) (qt : Nat) (cls : Fin (2^16)) : List RR :=
-  (atName rs n cls).filter fun r => typeMatches qt r.type.val
+  (atName rs n cls).filter fun r => decide (Dns.QuestionSelectsType qt r.type.val)
 
 /-- RFC 2181 section 10.1: the target of the node's sole CNAME. -/
 def cnameTarget (rs : List RR) : Option Name :=
@@ -467,13 +308,13 @@ At least two deployed authoritative servers are required by RFC 1034 section
 4.1; counting NS names is not a proof that two servers are deployed.
 RFC 2874 section 3.1.1 additionally requires A6PadsOnLoad. -/
 def Zone.Valid (z : Zone) : Prop :=
-  ValidName z.origin ∧ ValidName z.primary ∧ z.rclass.val ≠ 255 ∧
+  Dns.Name.Valid z.origin ∧ Dns.Name.Valid z.primary ∧ z.rclass.val ≠ 255 ∧
   (∃ r ∈ z.records, sameName r.name z.origin = true ∧ r.type.val = 2) ∧
   (∃ s, z.records.filter (fun r => r.type.val == 6) = [s] ∧
     sameName s.name z.origin = true ∧
     ∃ mn rn serial refresh retry expire minimum,
       s.rdata = .soa mn rn serial refresh retry expire minimum ∧ sameName mn z.primary = true) ∧
-  (∀ r ∈ z.records, ValidName r.name ∧ below r.name z.origin = true ∧
+  (∀ r ∈ z.records, Dns.Name.Valid r.name ∧ below r.name z.origin = true ∧
     r.rclass = z.rclass ∧ r.ttlRaw.val ≤ 2^31-1 ∧
     r.type.val ≠ 41 ∧ ¬ (251 ≤ r.type.val ∧ r.type.val ≤ 255) ∧ A6PadsOnLoad r) ∧
   (∀ a ∈ z.records, ∀ b ∈ z.records, sameSet a b = true → a.ttlRaw = b.ttlRaw) ∧
@@ -561,13 +402,13 @@ def answerIn (zs : List Zone) (qt : Nat) (cls : Fin (2^16)) :
           match cnameTarget node with
           | some target =>
             if qt = 5 || qt = 255 then
-              ⟨aa, 0, node.filter (fun r => typeMatches qt r.type.val), []⟩
+              ⟨aa, 0, node.filter (fun r => decide (Dns.QuestionSelectsType qt r.type.val)), []⟩
             else if (n :: seen).any (sameName target) then ⟨false, 2, [], []⟩
             else
               let rest := answerIn zs qt cls fuel target (n :: seen) (some aa)
               { rest with answer := (node.filter fun r => r.type.val == 5) ++ rest.answer }
           | none =>
-            let data := node.filter fun r => typeMatches qt r.type.val
+            let data := node.filter fun r => decide (Dns.QuestionSelectsType qt r.type.val)
             ⟨aa, 0, data, if data.isEmpty then negativeSoa z else []⟩
 
 /-- RFC 1035 section 7.1: QCLASS ANY cannot obtain an authoritative answer.
@@ -619,27 +460,16 @@ inductive Address where
 octets/nibbles first, decimal without leading zeroes for IPv4, one hex
 digit per IPv6 nibble. Root terminator is implicit in Name. -/
 def reverseName : Address → Name
-  | .v4 value =>
-    ((List.range 4).map fun i =>
-      (Nat.toDigits 10 (value.val / 256^i % 256)).map fun c => UInt8.ofNat c.toNat) ++
-      [[105,110,45,97,100,100,114], [97,114,112,97]]
-  | .v6 value =>
-    ((List.range 32).map fun i =>
-      [UInt8.ofNat (Nat.digitChar (value.val / 16^i % 16)).toNat]) ++
-      [[105,112,54], [97,114,112,97]]
+  | .v4 value => Dns.inAddrArpaName value
+  | .v6 value => Dns.ip6ArpaName value
 
 /-- RFC 1034 section 5.2.1 and RFC 3596 section 2.5: PTR, class IN. -/
 def reverseQuestion (a : Address) : Question := ⟨reverseName a, 12, 1⟩
 
-/-- Corresponds to Dns.Endpoint: IP address octets and transport port,
-not DNS RDATA (RFC 2181 section 4). The IP layer supplies four or sixteen
-address octets; the DNS engine does not parse IP packets. -/
-structure Endpoint where
-  addr : Bytes
-  port : Fin (2^16)
-  deriving DecidableEq, Repr
-
-/-- RFC 1035 section 4.2 and RFC 3596 section 1: actual IP endpoint values. -/
+/-- RFC 1035 section 4.2 and RFC 3596 section 1: actual IP endpoint values.
+`Dns.Endpoint` holds IP address octets and a transport port, not DNS RDATA
+(RFC 2181 section 4). The IP layer supplies four or sixteen address octets;
+the DNS engine does not parse IP packets. -/
 def Endpoint.Valid (e : Endpoint) : Prop :=
   (e.addr.length = 4 ∨ e.addr.length = 16) ∧ 0 < e.port.val
 
@@ -810,12 +640,33 @@ def RetryDelay (cfg : Config) (history : List (Endpoint × Endpoint × Nat))
   max cfg.udpMinimum ((3 * prediction + 1) / 2) ≤ delay ∧
     delay ≤ max cfg.udpMinimum (2 * prediction)
 
+/-- Malformed wire input is owned by the codec. If a header survived, it
+provides a safe partial message for FORMERR. optPresent is the codec's
+observation, including when the OPT body or multiplicity caused failure;
+the engine cannot choose it to evade RFC 6891 section 7. -/
+structure DecodeFailure where
+  header : Option Header
+  question : List Question
+  optPresent : Bool
+  knownOpt : Option Opt := none
+  deriving DecidableEq, Repr
+
+/-- What a response answers: a decoded query, or a received message the
+codec could not decode. The encoder's rules are stated against it
+(`Dns.Truncation` for a query, `Dns.FormErrReply` for a malformed message). -/
+inductive Origin where
+  | query (q : Message)
+  | malformed (failure : DecodeFailure)
+  deriving DecidableEq, Repr
+
 /-- RFC 7766 sections 5 and 8: these are calls to the DNS protocol/transport
 adapter. respond applies AdditionalAddresses to held, then protocol RRSet
-and truncation rules within budget. Query writes are one complete frame. -/
+and truncation rules within budget, against what it answers (`origin`).
+Query writes are one complete frame. -/
 inductive Output where
   | query (route : Route) (message : Message)
-  | respond (route : Route) (message : Message) (budget : Nat) (held : List RR)
+  | respond (route : Route) (origin : Origin) (message : Message) (budget : Nat)
+      (held : List RR)
   | connect (localEndpoint remote : Endpoint)
   | close (connection : Nat)
   | result (handle : Nat) (result : Result)
@@ -823,7 +674,7 @@ inductive Output where
 
 /-- RFC 7766 section 6.2.4: identify writes cancelled by connection loss. -/
 def Output.uses (key : Nat) : Output → Bool
-  | .query (.tcp c) _ | .respond (.tcp c) _ _ _ => c == key
+  | .query (.tcp c) _ | .respond (.tcp c) _ _ _ _ => c == key
   | _ => false
 
 /-- RFC 1035 section 7.1 and RFC 7766 section 6: multiplexed requests,
@@ -983,32 +834,22 @@ def sentState (cfg : Config) (s : State) (p : Pending) (a : Attempt) (e : Endpoi
 
 /-! ## Reply classification (RFC 1035 section 7.3; RFC 7766 section 7) -/
 
-def sameQuestion (a b : Question) : Bool :=
-  sameName a.qname b.qname && a.qtype == b.qtype && a.qclass == b.qclass
-
 /-- TCP may omit the question; if present it must match. UDP must echo it.
 Both transports match the specific in-flight transaction, including the
 connection or complete UDP endpoint pair, and reject QR=0/other opcodes. -/
 def Matches (a : Attempt) (route : Route) (m : Message) : Prop :=
   a.route = route ∧ m.header.id = a.id ∧ m.header.qr = true ∧ m.header.opcode.val = 0 ∧
   (m.question = [] ∧ (∃ c, route = .tcp c) ∨
-    ∃ q, m.question = [q] ∧ sameQuestion a.question q = true)
-
-/-- The protocol checks datagram size against this attempt's advertisement,
-with values below 512 raised to 512 (RFC 6891 section 6.2.3). It does not
-silently impose the legacy 512 limit on EDNS traffic. -/
-def udpBudget (o : Option Opt) : Nat :=
-  match o with
-  | none => 512
-  | some x => max 512 x.udpPayloadSize.val
+    ∃ q, m.question = [q] ∧ Dns.QuestionMatches a.question q)
 
 /-- The count is the codec's actual received message length. Its comparison
 uses the saved offer for the matching transmission, not a cached server
-size (RFC 6891 sections 6.2.3 and 6.2.4). -/
+size, with values below 512 raised to 512 (RFC 6891 sections 6.2.3 and
+6.2.4). It does not silently impose the legacy 512 limit on EDNS traffic. -/
 def ReplyMatches (s : State) (route : Route) (m : Message) (p : Pending) (size : Nat) : Prop :=
   p ∈ s.lookups ∧ s.now < p.request.deadline ∧ connected s route = true ∧
   ∃ a ∈ p.attempts, Matches a route m ∧
-    (match route with | .udp _ _ => size ≤ udpBudget a.opt | .tcp _ => size ≤ 65535)
+    (match route with | .udp _ _ => size ≤ (a.opt.map Dns.Opt.payloadSize).getD 512 | .tcp _ => size ≤ 65535)
 
 /-- RFC 1035 sections 7.2 and 7.3: no RTT sample is guessed when a response
 could refer to a retransmission. The average weights the previous estimate
@@ -1043,7 +884,7 @@ def chase (rs : List RR) (qt : Nat) (cls : Fin (2^16)) :
   | 0, _, _, _ => .exhausted
   | fuel+1, n, seen, aliases =>
     let node := rs.filter fun r => sameName r.name n && (cls.val == 255 || r.rclass == cls)
-    let data := node.filter fun r => typeMatches qt r.type.val
+    let data := node.filter fun r => decide (Dns.QuestionSelectsType qt r.type.val)
     if !data.isEmpty then .found data aliases
     else match cnameTarget node with
     | none => .missing n seen aliases
@@ -1073,7 +914,7 @@ inductive ReplyAction where
 later query is outstanding. Round elapsed seconds up to avoid extending TTLs. -/
 def ageRecords (milliseconds : Nat) (rs : List RR) : List RR :=
   rs.map fun r =>
-    let remaining := receivedTtl r - (milliseconds + 999) / 1000
+    let remaining := Dns.RR.ttl r - (milliseconds + 999) / 1000
     { r with ttlRaw := ⟨remaining % 2^31, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩ }
 
 /-- RFC 2181 section 9: ignore truncated data; use larger capacity if any
@@ -1086,9 +927,7 @@ def classify (cfg : Config) (now : Nat) (p : Pending) (m : Message) : ReplyActio
       (m.rcode = 1 || m.rcode = 4 || p.request.edns == .required)) then .ednsFailure
   else if m.rcode != 0 && m.rcode != 3 then .serverFault
   else
-    let context := m.answer ++ m.authority ++ m.additional.filterMap
-      (fun x => match x with | .rr r => some r | .opt _ => none)
-    let rs := (normalize cfg.ttlCap context).filter fun r => m.answer.any (sameRecord r)
+    let rs := (normalize cfg.ttlCap m.records).filter fun r => m.answer.any (sameRecord r)
     let c := chase rs p.current.qtype.val p.current.qclass p.remaining
       p.current.qname p.seen (ageRecords (now - p.aliasesAt) p.aliases)
     match c with
@@ -1183,7 +1022,7 @@ UDP offer, the local transport bound, or TCP's full framing capacity. -/
 def responseBudget (cfg : Config) (r : Route) (q : Message) : Nat :=
   match r with
   | .tcp _ => 65535
-  | .udp _ _ => min cfg.udpSendLimit (udpBudget q.opt?)
+  | .udp _ _ => min cfg.udpSendLimit (Dns.udpResponseLimit q)
 
 /-- RFC 1035 section 4.2 and RFC 6891 section 6.2.4: legacy queries fit
 512; EDNS queries may use the responder's actual configured receive size.
@@ -1197,36 +1036,31 @@ def serverSizeOk (cfg : Config) (r : Route) (q : Message) (size : Nat) : Bool :=
 and available local addresses, for protocol additional processing/packetization. -/
 def serverOutput (cfg : Config) (r : Route) (q : Message) (p : AnswerPlan)
     (zs : List Zone) : Output :=
-  .respond r (responseMessage cfg q p) (responseBudget cfg r q) (availableAddresses zs)
+  .respond r (.query q) (responseMessage cfg q p) (responseBudget cfg r q) (availableAddresses zs)
 
 /-- Mandatory error precedence is determined by parsed content. EDNS errors
 are handled even for an unsupported opcode. Normal queries must contain one
 question; transfer queries use their own operation, not ordinary QUERY data. -/
 def immediateError (m : Message) : Option Nat :=
-  if (m.additional.filter fun x => match x with | .opt _ => true | _ => false).length > 1
-    then some 1
+  if Dns.optCount m.additional > 1 then some 1
   else if m.opt?.any (fun o => o.version.val != 0) then some 16
   else if m.header.opcode.val != 0 then some 4
   else if m.question.length != 1 then some 1
   else if m.question.any (fun q => q.qtype.val == 251 || q.qtype.val == 252) then some 5
   else none
 
-/-- Malformed wire input is owned by the codec. If a header survived, it
-provides a safe partial message for FORMERR. optPresent is the codec's
-observation, including when the OPT body or multiplicity caused failure;
-the engine cannot choose it to evade RFC 6891 section 7. -/
-structure DecodeFailure where
-  header : Option Header
-  question : List Question
-  optPresent : Bool
-  knownOpt : Option Opt := none
-  deriving DecidableEq, Repr
-
 /-- RFC 6891 section 7: processing errors retain evidence of OPT presence,
 including when the body could not be read. Only safely recovered fields echo. -/
 def failureMessage (f : DecodeFailure) (h : Header) : Message :=
   ⟨h, f.question, [], [], if f.optPresent then
     [.opt (f.knownOpt.getD ⟨512, 0, 0, false, 0, []⟩)] else []⟩
+
+/-- RFC 1035 section 4.1.1 and RFC 6891 section 7: the FORMERR reply to a
+malformed query, the same as `serverOutput` builds for its partial message,
+marked as answering the malformed message. -/
+def malformedOutput (cfg : Config) (r : Route) (f : DecodeFailure) (h : Header) : Output :=
+  .respond r (.malformed f) (responseMessage cfg (failureMessage f h) ⟨false, 1, [], []⟩)
+    (responseBudget cfg r (failureMessage f h)) []
 
 /-- Admission keeps every complete TCP query independently. A server may
 return SERVFAIL under pressure; it cannot silently omit pipelined queries.
@@ -1458,8 +1292,8 @@ inductive Service (cfg : Config) : List Pending → State → State → Prop
 servers. No syntactic hostname restriction beyond DNS label/name lengths.
 Transfer operations have a separate API; all ordinary record types work. -/
 def Lookup.Valid (s : State) (l : Lookup) : Prop :=
-  ValidName l.question.qname ∧ l.servers ≠ [] ∧ l.servers.Nodup ∧
-  (∀ e ∈ l.servers, e.Valid) ∧
+  Dns.Name.Valid l.question.qname ∧ l.servers ≠ [] ∧ l.servers.Nodup ∧
+  (∀ e ∈ l.servers, Endpoint.Valid e) ∧
   l.question.qtype.val ≠ 251 ∧ l.question.qtype.val ≠ 252 ∧
   (∀ p ∈ s.lookups, p.request.handle ≠ l.handle)
 
@@ -1474,8 +1308,8 @@ additional listener ports remain possible (RFC 1035 section 4.2). Source
 endpoints are actual bound unicast endpoints supplied by UDP/TCP. -/
 def Config.Valid (cfg : Config) : Prop :=
   (cfg.listeners ≠ [] → ∃ e ∈ cfg.listeners, e.port.val = 53) ∧
-  (∀ e ∈ cfg.sources, e.Valid ∧ e.addr ∈ cfg.unicastAddresses) ∧
-  (∀ e ∈ cfg.listeners, e.Valid)
+  (∀ e ∈ cfg.sources, Endpoint.Valid e ∧ e.addr ∈ cfg.unicastAddresses) ∧
+  (∀ e ∈ cfg.listeners, Endpoint.Valid e)
 
 /-- Start with an empty clock, queues and connection table. A primary may
 start with no zones and install them through replaceZones. -/
@@ -1584,7 +1418,7 @@ inductive Transition (cfg : Config) : State → Input → Option Output → Stat
       listening cfg s r = true → connected s r = true →
       f.header = some h → h.qr = false → ServerRoute cfg r reply →
       Transition cfg s (.malformed r f) none
-        (enqueue (touch s r) (serverOutput cfg reply (failureMessage f h) ⟨false, 1, [], []⟩ []))
+        (enqueue (touch s r) (malformedOutput cfg reply f h))
   | malformedIgnored (s : State) (r : Route) (f : DecodeFailure) :
       (listening cfg s r = false ∨ connected s r = false ∨ f.header = none ∨
         ∃ h, f.header = some h ∧ h.qr = true) →
@@ -1760,7 +1594,7 @@ example : sameName [[65, 255]] [[97, 255]] = true ∧
 
 /-- The high bit means TTL zero, and a mixed authoritative set uses its minimum. -/
 example : let high := { addr host with ttlRaw := 2^31 }
-    receivedTtl high = 0 ∧
+    high.ttl = 0 ∧
     (normalize (2^31-1) [addr host, { addr host with rdata := .a 2, ttlRaw := 30 }]).map
       (fun r => r.ttlRaw.val) = [30, 30] := by decide
 
@@ -1931,11 +1765,12 @@ never added to a legacy query. Sub-512 payload offers read as 512. -/
 example : responseOpt exampleConfig (some ⟨128, 0, 0, false, 7, [⟨100, [255]⟩]⟩) 0 =
       responseOpt exampleConfig (some ⟨512, 0, 0, false, 0, []⟩) 0 ∧
     responseOpt exampleConfig none 0 = [] ∧
-    udpBudget (some ⟨128, 0, 0, false, 0, []⟩) = 512 := by decide
+    Dns.Opt.payloadSize ⟨128, 0, 0, false, 0, []⟩ = 512 := by decide
 
 /-- EOF cancels queued replies and held queries on exactly that connection. -/
 example : let asked : Asked := ⟨0, .tcp 7, queryMessage attempt, [], 100⟩
-    let s : State := { asked := [asked], output := [.respond (.tcp 7) reply 65535 []] }
+    let o : Output := .respond (.tcp 7) (.query (queryMessage attempt)) reply 65535 []
+    let s : State := { asked := [asked], output := [o] }
     (loseConnection s 7).asked = [] ∧ (loseConnection s 7).output = [] := by decide
 
 /-- Expiry removes queued transmissions instead of sending after timeout. -/
@@ -2059,7 +1894,7 @@ example :
       ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, [⟨usc, 1, 1⟩], [], [], []⟩
     let plan := authorityPlan [eduZone, rfcRoot] 128 ⟨usc, 1, 1⟩
     serverOutput cfg (.tcp 7) query plan [eduZone, rfcRoot] =
-      .respond (.tcp 7)
+      .respond (.tcp 7) (.query query)
         ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩,
           query.question, [uscAlias], isiServers, []⟩ 65535
         ([rfcAddress (domain ["VAXA", "ISI", "EDU"]) 0x0a02001b 172800,
@@ -2161,7 +1996,7 @@ private def namedAfter : State := answerQuestion rfcConfig namedBefore namedAske
 /-- A named RFC 1034 section 6.2.1 answer step satisfies the relation and
 queues the expected authoritative response with both addresses. -/
 example : Transition rfcConfig namedBefore (.answer 0) none namedAfter ∧
-    namedAfter.output = [.respond namedRoute
+    namedAfter.output = [.respond namedRoute (.query namedQuery)
       ⟨⟨42, true, 0, true, false, false, false, 0, 0⟩,
         namedQuery.question, nicAddresses, [], []⟩ 512 (availableAddresses [rfcRoot])] := by
   constructor
@@ -2178,5 +2013,996 @@ example (final : State) : ¬ Transition rfcConfig namedAfter .drain
     exact (by decide : namedAfter.output.head? ≠ some (.result 0 (.failed .nameError))) head
 
 end RfcExamples
+
+
+/-! ## Interface
+
+The engine as a Rust implementation presents it, and the host that joins it
+to the wire. This section adds no rule: it states in Lean the boundary the
+INTERFACE prose above describes, using the definitions above and the
+protocol's.
+
+* The engine: `Engine.start` is `Engine::new(config)` with a `Config`;
+  `Engine.step` is one call with one `Input`, returning at most one `Output`
+  (`Input.drain` returns the next queued one); `Engine.view` reads the
+  `State` the spec talks about.
+* Below: the codec (`Dns.Interface.Codec`), UDP (a payload and its endpoint
+  pair), TCP (connection identities and the byte stream) and the driver's
+  entropy and clock. `Delivers`, `StreamDelivers`, `UdpBelow`,
+  `ReplySources` and `InputBelow` state what they supply.
+* Above: lookup results (`Output.result`) for the application, and wire
+  writes. `Writes` states what the host may put on the wire for a query or a
+  response output; `connect` and `close` are calls to TCP.
+* `Obligations`, last, is what an implementation of the engine and its host
+  proves. -/
+
+namespace Interface
+
+/-- The receiver profile the engine assumes of its codec: the RFC 3597
+section 4 recommendation (`Dns.ReceiverDecompressionRecommended`). -/
+abbrev receiverProfile : Bool := true
+
+/-- What the codec recovers from a received octet string `b` it could not
+decode, as a `DecodeFailure` (RFC 1035 section 4.1.1; RFC 6891 sections
+6.1.1 and 7):
+* the header, when the 12 header octets arrived;
+* when the octets show an OPT record (`Dns.optScan` counts one or more):
+  `optPresent`, and the question section as received;
+* when every entry decoded and none was OPT: not `optPresent`;
+* the OPT record itself when recoverable (`Dns.Interface.recoveredOpt`),
+  so the FORMERR copies its DO bit (RFC 3225 section 3) and follows its
+  payload size (RFC 6891 section 6.2.3), and neither is made up.
+Otherwise the octets do not show whether OPT was sent, and either value of
+`optPresent` is allowed, as `Dns.FormErrReply` allows either reply. -/
+def Recovers (b : Bytes) (f : DecodeFailure) : Prop :=
+  f.header = (if 12 ≤ b.length then some (Dns.decodeHeader b) else none) ∧
+  (1 ≤ (Dns.optScan receiverProfile b).count →
+    f.optPresent = true ∧ ∀ qs, Dns.receivedQuestions b = some qs → f.question = qs) ∧
+  ((Dns.optScan receiverProfile b).count = 0 →
+    (Dns.optScan receiverProfile b).complete = true → f.optPresent = false) ∧
+  f.knownOpt = Dns.Interface.recoveredOpt receiverProfile b
+
+/-- What the host hands the engine for one received message `b` on `route`
+(a UDP payload, or the body of one TCP frame): the decoded message with its
+octet count (`Dns.ReceiverDecodes`), or what the codec recovered. -/
+def Delivers (route : Route) (b : Bytes) : Input → Prop
+  | .message r m n => r = route ∧ Dns.decodeWith receiverProfile b = .ok m ∧ n = b.length
+  | .malformed r f =>
+    r = route ∧ (∃ e, Dns.decodeWith receiverProfile b = .error e) ∧ Recovers b f
+  | _ => False
+
+/-- RFC 1035 section 4.2.2 and RFC 7766 sections 6.2.1.1 and 8: the inputs for
+the octets `s` waiting on TCP connection `key` (what was left after the last
+complete frame, then what arrived): one input per complete frame, in order
+(`Dns.deframe`), then `partialRead` if an incomplete rest is left. -/
+def StreamDelivers (key : Nat) (s : Bytes) (inputs : List Input) : Prop :=
+  ∃ frames : List Input, frames.length = (Dns.deframe s).1.length ∧
+    (∀ p ∈ (Dns.deframe s).1.zip frames, Delivers (.tcp key) p.1 p.2) ∧
+    inputs = frames ++ (if (Dns.deframe s).2 = [] then [] else [.partialRead key])
+
+/-- RFC 1035 section 4.2.1 and RFC 2181 section 4: what UDP and IP supply with a
+datagram. Both endpoints are actual IP endpoints (`Endpoint.Valid`), and the
+local one is a listener or has the address of a source the engine queries
+from. -/
+def UdpBelow (cfg : Config) (l r : Endpoint) : Prop :=
+  Endpoint.Valid l ∧ Endpoint.Valid r ∧
+    (l ∈ cfg.listeners ∨ ∃ src ∈ cfg.sources, src.addr = l.addr)
+
+/-- RFC 2181 section 4.1: IP has a legal unicast reply source for every
+listener: its own address, or, for a group address, some unicast address of
+the host. -/
+def ReplySources (cfg : Config) : Prop :=
+  ∀ l ∈ cfg.listeners, l.addr ∈ cfg.unicastAddresses ∨ cfg.unicastAddresses ≠ []
+
+/-- The settings an engine is started with: `Config.Valid`, and IP's reply
+sources. -/
+def Admitted (cfg : Config) : Prop := cfg.Valid ∧ ReplySources cfg
+
+/-- RFC 6891 section 6.2.5: the driver's EDNS size fallback asks for a smaller
+offer only where `Transition.reduceUdp` allows it. -/
+def ReduceAllowed (cfg : Config) (s : State) (handle : Nat) (size : Fin (2^16)) : Prop :=
+  ∃ p ∈ s.lookups, p.request.handle = handle ∧ p.edns = true ∧ p.attempts ≠ [] ∧
+    p.next ≤ s.now ∧ 512 ≤ size.val ∧ size.val < p.udpSize.val ∧
+    (size.val < 1280 → cfg.udpReceive.val < 1280 ∨ p.middleSizeTried = true)
+
+/-- What the layers below supply with each input in state `s`: datagrams
+meet `UdpBelow`, TCP confirms connections as `Establishment` says (fresh
+keys, a pending open or a listener), and size fallbacks meet
+`ReduceAllowed`. Every other input may arrive at any time. -/
+def InputBelow (cfg : Config) (s : State) : Input → Prop
+  | .message (.udp l r) _ _ => UdpBelow cfg l r
+  | .malformed (.udp l r) _ => UdpBelow cfg l r
+  | .established c => Establishment cfg s c
+  | .reduceUdp handle size => ReduceAllowed cfg s handle size
+  | _ => True
+
+/-- RFC 1035 sections 4.1.1, 4.2.1 and 4.2.2, RFC 6891 section 6.2.4 and
+RFC 7766 section 8: what the host writes for a query: the stack's own query
+(`Dns.QuerySenderRules`), as a UDP payload that encodes it and fits 512
+octets (the engine keeps no responder payload size), or as one TCP frame,
+prefix and body together. -/
+def QueryWire (route : Route) (m : Message) (out : Bytes) : Prop :=
+  Dns.QuerySenderRules m ∧
+  match route with
+  | .udp _ _ => Dns.Encodes m out ∧ Dns.UdpRequestFits none out
+  | .tcp _ => Dns.TcpEncodes m out
+
+/-- RFC 2181 section 5.2: an RR the encoder sends from the RRs `src` carries
+the lowest TTL of its RRSet in `src`. When the RRSet's TTLs agree, that is
+the TTL the engine computed (a zone's TTL, the negative SOA TTL
+min(SOA TTL, MINIMUM) of RFC 2308 section 3, a remaining TTL of RFC 1035
+section 3.2.1 and RFC 2181 section 8); otherwise the RRSet is sent "as if
+all TTLs in the RRSet had been set to the value of the lowest TTL". -/
+def LowestTtlFrom (src : List RR) (x : RR) : Prop :=
+  ∃ r ∈ src, Dns.SameRRSet r x ∧ x.ttlRaw = r.ttlRaw ∧
+    ∀ y ∈ src, Dns.SameRRSet y x → r.ttlRaw.val ≤ y.ttlRaw.val
+
+/-- The encoder's packetization of the engine's response `m` into the full
+response it truncates (RFC 2181 sections 5 and 9, RFC 1035 section 3.3,
+RFC 3596 section 3): the header and question of `m`; the answer and
+authority RRs of `m`, each kept (`Dns.SameRR` ignores TTL, and duplicates
+may be dropped); the OPT record of `m`; additional RRs drawn from `held`
+that include every address `Dns.AdditionalAddresses` requires; and every
+sent RR with the lowest TTL of its RRSet in the section of `m`, or in
+`held`, it comes from (`LowestTtlFrom`), so TTLs are made equal within an
+RRSet and are otherwise the engine's. -/
+def Packetized (held : List RR) (m full : Message) : Prop :=
+  full.header = m.header ∧ full.question = m.question ∧
+  (∀ r ∈ m.answer, ∃ x ∈ full.answer, Dns.SameRR x r) ∧
+  (∀ x ∈ full.answer, ∃ r ∈ m.answer, Dns.SameRR x r) ∧
+  (∀ r ∈ m.authority, ∃ x ∈ full.authority, Dns.SameRR x r) ∧
+  (∀ x ∈ full.authority, ∃ r ∈ m.authority, Dns.SameRR x r) ∧
+  full.opt? = m.opt? ∧
+  (∀ x ∈ full.additionalRRs, ∃ a ∈ held, Dns.SameRR x a) ∧
+  Dns.AdditionalAddresses held full ∧
+  (∀ x ∈ full.answer, LowestTtlFrom m.answer x) ∧
+  (∀ x ∈ full.authority, LowestTtlFrom m.authority x) ∧
+  (∀ x ∈ full.additionalRRs, LowestTtlFrom held x)
+
+/-- What the host writes for a response `m` with transport budget `budget`
+and local address pool `held`, by what it answers:
+* a decoded query `q`: a packetization of `m` sent as `Dns.Truncation`
+  allows at the budget (RFC 1035 section 4.2.1, RFC 2181 sections 5.1 and 9,
+  RFC 6891 section 7);
+* a malformed message: `m` itself, encoded within the budget, and a
+  `Dns.FormErrReply` to every octet string that fails to decode and recovers
+  to that failure (RFC 1035 section 4.1.1, RFC 6891 sections 6.1.1 and 7). -/
+def ResponseWire (origin : Origin) (m : Message) (budget : Nat) (held : List RR)
+    (out : Bytes) : Prop :=
+  match origin with
+  | .query q => ∃ full fb sent, Packetized held m full ∧ Dns.Truncation budget q full fb sent out
+  | .malformed f => Dns.Encodes m out ∧ out.length ≤ budget ∧
+      ∀ b, (∃ e, Dns.decodeWith receiverProfile b = .error e) → Recovers b f →
+        Dns.FormErrReply receiverProfile b m
+
+/-- The octets the host may write for an output: a query or a response on
+UDP as a payload, on TCP as one frame. Other outputs are not wire writes. -/
+def Writes : Output → Bytes → Prop
+  | .query route m, out => QueryWire route m out
+  | .respond (.udp _ _) origin m budget held, out => ResponseWire origin m budget held out
+  | .respond (.tcp _) origin m budget held, out =>
+    ∃ rb, ResponseWire origin m budget held rb ∧ out = Dns.tcpFrame rb
+  | _, _ => False
+
+/-- The engine as Rust presents it. -/
+structure Engine (σ : Type) where
+  start : Config → σ
+  step : σ → Input → Option Output × σ
+  view : σ → State
+
+/-- The states an engine reaches from its start through inputs the layers
+below can supply. -/
+inductive Engine.Reachable {σ : Type} (impl : Engine σ) (cfg : Config) : σ → Prop
+  | start : Engine.Reachable impl cfg (impl.start cfg)
+  | step (st : σ) (i : Input) : Engine.Reachable impl cfg st →
+      InputBelow cfg (impl.view st) i → Engine.Reachable impl cfg (impl.step st i).2
+
+/-- Feed inputs one at a time, collecting the outputs. -/
+def Engine.run {σ : Type} (impl : Engine σ) : σ → List Input → List (Option Output) × σ
+  | st, [] => ([], st)
+  | st, i :: is =>
+    let (o, st') := impl.step st i
+    let (os, final) := impl.run st' is
+    (o :: os, final)
+
+/-- Every input of the list is one the layers below can supply at the state
+it reaches. -/
+def Engine.AllBelow {σ : Type} (impl : Engine σ) (cfg : Config) : σ → List Input → Prop
+  | _, [] => True
+  | st, i :: is => InputBelow cfg (impl.view st) i ∧ impl.AllBelow cfg (impl.step st i).2 is
+
+/-- A spec run: one `Transition` per input. -/
+inductive Run (cfg : Config) : State → List Input → List (Option Output) → State → Prop
+  | nil (s : State) : Run cfg s [] [] s
+  | cons (s mid final : State) (i : Input) (o : Option Output) (is : List Input)
+      (os : List (Option Output)) :
+      Transition cfg s i o mid → Run cfg mid is os final → Run cfg s (i :: is) (o :: os) final
+
+/-- The host: the codec; the reader that turns one received message (a UDP
+payload, or the body of one TCP frame) into an input; the TCP stream reader
+that turns the octets waiting on a connection into its inputs and the
+octets it keeps for the next read; and the writer that turns an output
+into octets. -/
+structure Host where
+  codec : Dns.Interface.Codec
+  deliver : Route → Bytes → Input
+  read : Nat → Bytes → List Input × Bytes
+  write : Output → Option Bytes
+
+/-- `responseBudget` is the query's UDP limit or less on UDP
+(RFC 6891 section 6.2.3), and the TCP limit on TCP (RFC 1035 section 4.2.2). -/
+theorem responseBudget_udp_le (cfg : Config) (l r : Endpoint) (q : Message) :
+    responseBudget cfg (.udp l r) q ≤ Dns.udpResponseLimit q :=
+  Nat.min_le_right _ _
+
+theorem responseBudget_tcp (cfg : Config) (c : Nat) (q : Message) :
+    responseBudget cfg (.tcp c) q = Dns.tcpMessageLimit := rfl
+
+/-- A UDP response the host writes for a query's response output fits the
+query's UDP limit (RFC 1035 section 4.2.1, RFC 6891 section 6.2.3). -/
+theorem writes_udp_fits {cfg : Config} {l r l' r' : Endpoint} {q m : Message}
+    {held : List RR} {out : Bytes}
+    (h : Writes (.respond (.udp l' r') (.query q) m (responseBudget cfg (.udp l r) q) held) out) :
+    Dns.UdpResponseFits q out := by
+  obtain ⟨_, _, _, _, ht⟩ := h
+  exact Dns.Interface.truncation_udpFits ht (responseBudget_udp_le cfg l r q)
+
+/-- A TCP response the host writes for a query's response output is a
+`Dns.TcpTruncation` (RFC 1035 section 4.2.2, RFC 7766 section 8). -/
+theorem writes_tcp_truncation {cfg : Config} {c c' : Nat} {q m : Message}
+    {held : List RR} {out : Bytes}
+    (h : Writes (.respond (.tcp c') (.query q) m (responseBudget cfg (.tcp c) q) held) out) :
+    ∃ full fb sent, Packetized held m full ∧ Dns.TcpTruncation q full fb sent out := by
+  obtain ⟨rb, ⟨full, fb, sent, hp, ht⟩, rfl⟩ := h
+  exact ⟨full, fb, sent, hp, Dns.Interface.truncation_tcp ht⟩
+
+/-- RFC 2181 sections 4.1 and 4.2: an engine reply route is the protocol's
+reply addressing, with the host's unicast addresses as the permitted
+sources. -/
+theorem serverRoute_replyAddressing {cfg : Config} {l r src dst : Endpoint}
+    (h : ServerRoute cfg (.udp l r) (.udp src dst)) :
+    Dns.UdpReplyAddressing (· ∈ cfg.unicastAddresses) cfg.unicastAddresses r l src dst := by
+  obtain ⟨hdst, hport, hsrc⟩ := h
+  refine ⟨hdst, ?_, ?_, hport⟩
+  · rcases hsrc with ⟨rfl, hl⟩ | ⟨_, hs⟩
+    · exact hl
+    · exact hs
+  · rcases hsrc with ⟨rfl, _⟩ | ⟨hl, hs⟩
+    · exact Or.inl rfl
+    · exact Or.inr ⟨hl, hs⟩
+
+/-- With `ReplySources`, every UDP query to a listener has a reply route
+(RFC 2181 section 4.1). -/
+theorem replySources_route {cfg : Config} (h : ReplySources cfg) {l : Endpoint}
+    (hl : l ∈ cfg.listeners) (r : Endpoint) : ∃ reply, ServerRoute cfg (.udp l r) reply := by
+  by_cases mem : l.addr ∈ cfg.unicastAddresses
+  · exact ⟨.udp l r, rfl, rfl, Or.inl ⟨rfl, mem⟩⟩
+  · rcases h l hl with own | some
+    · exact absurd own mem
+    · obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil _ some
+      exact ⟨.udp ⟨a, l.port⟩ r, rfl, rfl, Or.inr ⟨mem, ha⟩⟩
+
+/-- Every received message has an input the host may deliver: the reader
+can always be written. -/
+theorem delivers_exists (route : Route) (b : Bytes) : ∃ i, Delivers route b i := by
+  cases hd : Dns.decodeWith receiverProfile b with
+  | ok m => exact ⟨.message route m b.length, rfl, hd, rfl⟩
+  | error e =>
+    refine ⟨.malformed route ⟨if 12 ≤ b.length then some (Dns.decodeHeader b) else none,
+      (Dns.receivedQuestions b).getD [], decide (1 ≤ (Dns.optScan receiverProfile b).count),
+      Dns.Interface.recoveredOpt receiverProfile b⟩, rfl, ⟨e, hd⟩, rfl, ?_, ?_, rfl⟩
+    · intro hc
+      refine ⟨by simp [hc], ?_⟩
+      intro qs hqs
+      simp [hqs]
+    · intro hc _
+      simp [hc]
+
+/-- The stack's queries meet the sender rules for queries it originates
+(RFC 1035 section 4.1.1; RFC 6891 sections 6.1.3 and 6.1.4). -/
+theorem queryMessage_querySenderRules (a : Attempt)
+    (hopt : a.opt = none ∨ ∃ size, a.opt = queryOpt size true) :
+    Dns.QuerySenderRules (queryMessage a) := by
+  rcases hopt with h | ⟨size, h⟩
+  · simp [Dns.QuerySenderRules, Dns.SenderRules, queryMessage, h,
+      Dns.Message.rcode, Dns.Message.opt?, Dns.Message.records, Dns.Message.additionalRRs,
+      Dns.Rcode.refused, Dns.Opcode.status]
+  · simp [Dns.QuerySenderRules, Dns.SenderRules, queryMessage, queryOpt, h,
+      Dns.Message.rcode, Dns.Message.opt?, Dns.Message.records, Dns.Message.additionalRRs,
+      Dns.Rcode.refused, Dns.Opcode.status]
+    intro pre x post hx
+    cases pre <;> simp_all
+
+/-! ### The relation steps on every input the layers below supply
+
+From every state reachable from `Initial`, `Transition` admits a step for
+every `InputBelow` input (`transition_total`), so `Obligations.refines` can
+be met and the obligations can be met together (`obligations_satisfiable`).
+The one invariant this needs is that every held server question is on a
+connected route (`AskedConnected`): a tick's `AnswerAll` answers every held
+question, which needs its route connected and its deadline ahead, and
+`advance` first drops the expired ones. -/
+
+/-- Every held server question is on a route that is still connected. -/
+def AskedConnected (s : State) : Prop := ∀ a ∈ s.asked, connected s a.route = true
+
+/-- Two states agree on the held questions, the clock and which routes are
+connected. -/
+def SameHeld (s t : State) : Prop :=
+  t.asked = s.asked ∧ t.now = s.now ∧ ∀ r, connected t r = connected s r
+
+theorem SameHeld.trans {s t u : State} (h1 : SameHeld s t) (h2 : SameHeld t u) :
+    SameHeld s u :=
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, fun r => (h2.2.2 r).trans (h1.2.2 r)⟩
+
+theorem SameHeld.askedConnected {s t : State} (h : SameHeld s t) (hs : AskedConnected s) :
+    AskedConnected t := by
+  intro a ha
+  rw [h.2.2]
+  exact hs a (by rw [← h.1]; exact ha)
+
+theorem connected_congr {s t : State} (h : t.connections = s.connections) (r : Route) :
+    connected t r = connected s r := by
+  cases r <;> simp [connected, h]
+
+theorem sameHeld_of {s t : State} (ha : t.asked = s.asked) (hn : t.now = s.now)
+    (hc : t.connections = s.connections) : SameHeld s t :=
+  ⟨ha, hn, connected_congr hc⟩
+
+theorem connected_touch (s : State) (r r' : Route) : connected (touch s r) r' = connected s r' := by
+  cases r with
+  | udp _ _ => rfl
+  | tcp c =>
+    cases r' with
+    | udp _ _ => rfl
+    | tcp d =>
+      simp only [touch, connected, List.any_map]
+      congr 1
+      funext x
+      simp only [Function.comp_apply]
+      split <;> rfl
+
+theorem touch_asked (s : State) (r : Route) : (touch s r).asked = s.asked := by
+  cases r <;> rfl
+
+theorem touch_now (s : State) (r : Route) : (touch s r).now = s.now := by
+  cases r <;> rfl
+
+theorem sameHeld_touch (s : State) (r : Route) : SameHeld s (touch s r) :=
+  ⟨touch_asked s r, touch_now s r, connected_touch s r⟩
+
+theorem sameHeld_finish (s : State) (p : Pending) (r : Result) : SameHeld s (finish s p r) :=
+  sameHeld_of rfl rfl rfl
+
+theorem sameHeld_recordRtt (s : State) (p : Pending) (route : Route) :
+    SameHeld s (recordRtt s p route) := by
+  cases route with
+  | tcp _ => exact sameHeld_of rfl rfl rfl
+  | udp l r =>
+    simp only [recordRtt]
+    split
+    · exact sameHeld_of rfl rfl rfl
+    · exact sameHeld_of rfl rfl rfl
+
+theorem sameHeld_removeServer (s : State) (p : Pending) (e : Endpoint) (immediate : Bool) :
+    SameHeld s (removeServer s p e immediate) := by
+  simp only [removeServer]
+  split
+  · exact sameHeld_finish s p _
+  · exact sameHeld_of rfl rfl rfl
+
+theorem sameHeld_serviceOne {cfg : Config} {p : Pending} {s t : State}
+    (h : ServiceOne cfg p s t) : SameHeld s t := by
+  cases h with
+  | send e a delay _ =>
+    exact (sameHeld_of rfl rfl rfl).trans (sameHeld_touch _ a.route)
+  | «open» => exact sameHeld_of rfl rfl rfl
+  | exhaustedServers => exact sameHeld_finish s p _
+  | resourceFailure => exact sameHeld_finish s p _
+  | busyConnection => exact sameHeld_finish s p _
+  | _ => exact sameHeld_of rfl rfl rfl
+
+theorem sameHeld_service {cfg : Config} {ps : List Pending} {s t : State}
+    (h : Service cfg ps s t) : SameHeld s t := by
+  induction h with
+  | nil s => exact sameHeld_of rfl rfl rfl
+  | cons _ _ _ _ _ h1 _ ih => exact (sameHeld_serviceOne h1).trans ih
+
+theorem foldl_inv {α β : Type} (P : β → Prop) (f : β → α → β)
+    (h : ∀ b a, P b → P (f b a)) : ∀ (l : List α) (b : β), P b → P (l.foldl f b)
+  | [], _, hb => hb
+  | x :: xs, b, hb => foldl_inv P f h xs (f b x) (h b x hb)
+
+/-- `advance` keeps the connections, moves the clock, and keeps only held
+questions whose deadline is still ahead. -/
+theorem advance_held (cfg : Config) (s : State) (elapsed : Nat) :
+    (advance cfg s elapsed).connections = s.connections ∧
+    (advance cfg s elapsed).now = s.now + elapsed ∧
+    ∀ a ∈ (advance cfg s elapsed).asked, a ∈ s.asked ∧ s.now + elapsed < a.deadline := by
+  have hf := foldl_inv (fun t : State => t.asked = s.asked ∧ t.connections = s.connections ∧
+      t.now = s.now + elapsed)
+    (fun acc p => finish acc p
+      (.failed (if p.request.deadline ≤ acc.now then .timeout else .exhausted)))
+    (fun _ _ hb => hb)
+  obtain ⟨ha, hc, hn⟩ := hf
+    ({ s with now := s.now + elapsed }.lookups.filter fun p =>
+      p.request.deadline ≤ s.now + elapsed || p.remaining == 0)
+    { s with now := s.now + elapsed } ⟨rfl, rfl, rfl⟩
+  refine ⟨hc, hn, ?_⟩
+  intro a hmem
+  simp only [advance, expireAsked, List.mem_filter] at hmem
+  obtain ⟨hmem, hd⟩ := hmem
+  rw [ha] at hmem
+  rw [hn] at hd
+  exact ⟨hmem, of_decide_eq_true hd⟩
+
+theorem serviceOne_total (cfg : Config) (p : Pending) (s : State) :
+    ∃ t, ServiceOne cfg p s t := by
+  classical
+  by_cases hp : p ∉ s.lookups
+  · exact ⟨_, .absent s hp⟩
+  have hp : p ∈ s.lookups := Classical.not_not.mp hp
+  by_cases hn : s.now < p.next
+  · exact ⟨_, .early s hp hn⟩
+  have hn' : p.next ≤ s.now := Nat.le_of_not_lt hn
+  by_cases hsend : ∃ e a d, SendAllowed cfg s p e a d
+  · obtain ⟨e, a, d, h⟩ := hsend
+    exact ⟨_, .send s e a d h⟩
+  by_cases hshape : ∃ e a d, SendShape cfg s p e a d
+  · cases hd : s.draws with
+    | nil => exact ⟨_, .awaitEntropy s hd hshape⟩
+    | cons d rest => exact ⟨_, .discardDraw s d rest hd hshape hsend⟩
+  by_cases hnext : ¬ ∃ e, NextServer cfg p e
+  · exact ⟨_, .exhaustedServers s hp hn' hnext⟩
+  have hnext := Classical.not_not.mp hnext
+  obtain ⟨e, he⟩ := hnext
+  by_cases hres : p.tcp = false ∨ cfg.sources = []
+  · exact ⟨_, .resourceFailure s hp hn' hshape hres⟩
+  have htcp : p.tcp = true := by
+    cases h : p.tcp
+    · exact absurd (Or.inl h) hres
+    · rfl
+  obtain ⟨l, hl⟩ : ∃ l, l ∈ cfg.sources := by
+    cases h : cfg.sources with
+    | nil => exact absurd (Or.inr h) hres
+    | cons l _ => exact ⟨l, List.mem_cons_self⟩
+  cases hc : hasConnection s e
+  · cases ho : hasOpening s e
+    · exact ⟨_, ServiceOne.«open» s l e hp hn' htcp he hl hc ho⟩
+    · exact ⟨_, .waitingOpen s e hp hn' htcp he hc ho⟩
+  · exact ⟨_, .busyConnection s e hp hn' htcp he hc (fun ⟨a, d, h⟩ => hshape ⟨e, a, d, h⟩)⟩
+
+theorem service_total (cfg : Config) : ∀ (ps : List Pending) (s : State), ∃ t, Service cfg ps s t
+  | [], s => ⟨s, .nil s⟩
+  | p :: ps, s => by
+    obtain ⟨mid, hmid⟩ := serviceOne_total cfg p s
+    obtain ⟨t, ht⟩ := service_total cfg ps mid
+    exact ⟨t, .cons p ps s mid t hmid ht⟩
+
+/-- `AnswerAll` can answer every held question when each is connected and
+before its deadline. -/
+theorem answerAll_total (cfg : Config) (n : Nat) : ∀ s : State, s.asked.length ≤ n →
+    (∀ a ∈ s.asked, connected s a.route = true ∧ s.now < a.deadline) →
+    ∃ t, AnswerAll cfg s t := by
+  induction n with
+  | zero =>
+    intro s hlen _
+    exact ⟨s, .done s (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen))⟩
+  | succ n ih =>
+    intro s hlen hs
+    cases hq : s.asked with
+    | nil => exact ⟨s, .done s hq⟩
+    | cons a rest =>
+      have ha : a ∈ s.asked := by rw [hq]; exact List.mem_cons_self
+      obtain ⟨hc, hd⟩ := hs a ha
+      have hlt : (s.asked.filter fun x => x.handle != a.handle).length < s.asked.length :=
+        List.length_filter_lt_length_iff_exists.mpr ⟨a, ha, by simp⟩
+      have hasked : (touch (answerQuestion cfg s a) a.route).asked =
+          s.asked.filter fun x => x.handle != a.handle := by
+        rw [touch_asked]; rfl
+      obtain ⟨t, ht⟩ := ih (touch (answerQuestion cfg s a) a.route) (by rw [hasked]; omega) (by
+        intro x hx
+        rw [hasked] at hx
+        have hx' := hs x (List.mem_filter.mp hx).1
+        rw [connected_touch, touch_now]
+        exact ⟨(connected_congr rfl x.route).trans hx'.1, hx'.2⟩)
+      exact ⟨t, .answer s t a ha hc hd ht⟩
+
+theorem tick_total (cfg : Config) (s : State) (hs : AskedConnected s) (elapsed : Nat) :
+    ∃ t, Transition cfg s (.tick elapsed) none t := by
+  obtain ⟨mid, hmid⟩ := service_total cfg (advance cfg s elapsed).lookups (advance cfg s elapsed)
+  have hsame := sameHeld_service hmid
+  obtain ⟨hc, hn, ha⟩ := advance_held cfg s elapsed
+  obtain ⟨final, hfinal⟩ := answerAll_total cfg mid.asked.length mid (Nat.le_refl _) (by
+    intro a ham
+    rw [hsame.1] at ham
+    obtain ⟨has, hdl⟩ := ha a ham
+    refine ⟨?_, ?_⟩
+    · rw [hsame.2.2, connected_congr hc]
+      exact hs a has
+    · rw [hsame.2.1, hn]
+      exact hdl)
+  exact ⟨_, .tick s mid final elapsed hmid hfinal⟩
+
+theorem remoteFor_some {s : State} {r : Route} (h : connected s r = true) :
+    ∃ e, remoteFor s r = some e := by
+  cases r with
+  | udp _ r => exact ⟨r, rfl⟩
+  | tcp key =>
+    simp only [remoteFor]
+    cases hf : s.connections.find? (fun c => c.key == key) with
+    | some c => exact ⟨c.remote, rfl⟩
+    | none =>
+      rw [List.find?_eq_none] at hf
+      obtain ⟨x, hx, hk⟩ := List.any_eq_true.mp h
+      exact absurd hk (hf x hx)
+
+/-- A query the engine listens for has a reply route (RFC 2181 section 4.1,
+RFC 7766 section 5). -/
+theorem serverRoute_exists {cfg : Config} (hrs : ReplySources cfg) {s : State} {r : Route}
+    (hl : listening cfg s r = true) : ∃ reply, ServerRoute cfg r reply := by
+  cases r with
+  | udp l r => exact replySources_route hrs (of_decide_eq_true hl) r
+  | tcp c => exact ⟨.tcp c, rfl⟩
+
+theorem receive_total (cfg : Config) (hrs : ReplySources cfg) (route : Route) (m : Message)
+    (size : Nat) (t : State) (hc : connected t route = true) :
+    ∃ u, Receive cfg route m size t u := by
+  classical
+  cases hqr : m.header.qr
+  · cases hl : listening cfg t route
+    · exact ⟨_, .notForServer t hqr hl⟩
+    cases hz : serverSizeOk cfg route m size
+    · exact ⟨_, .serverOversize t hqr hz⟩
+    obtain ⟨reply, hreply⟩ := serverRoute_exists hrs hl
+    cases he : immediateError m with
+    | some code => exact ⟨_, .error t code reply hqr hl he hz hreply⟩
+    | none =>
+      by_cases hp : t.asked.length < cfg.maxPending
+      · exact ⟨_, .question t reply hqr hl he hz hp hreply⟩
+      · exact ⟨_, .busy t reply hqr hl he hz (Nat.le_of_not_lt hp) hreply⟩
+  · by_cases hm : ∃ p, ReplyMatches t route m p size
+    · obtain ⟨p, hp⟩ := hm
+      cases hk : classify cfg t.now p m with
+      | finish r => exact ⟨_, .finish t p r hp hk⟩
+      | canonical n seen rs => exact ⟨_, .canonical t p n seen rs hp hk⟩
+      | tcp =>
+        obtain ⟨e, he⟩ := remoteFor_some hc
+        exact ⟨_, .truncated t p e hp hk he⟩
+      | serverFault =>
+        obtain ⟨e, he⟩ := remoteFor_some hc
+        exact ⟨_, .serverFault t p e false hp hk he⟩
+      | ednsFailure => exact ⟨_, .ednsFail t p hp hk⟩
+    · exact ⟨_, .unrelated t hqr hm⟩
+
+theorem serverRoute_connected {cfg : Config} {s : State} {r reply : Route}
+    (hr : ServerRoute cfg r reply) (hc : connected s r = true) : connected s reply = true := by
+  cases r <;> cases reply <;> simp only [ServerRoute] at hr
+  · rfl
+  · subst hr
+    exact hc
+
+theorem receive_askedConnected {cfg : Config} {route : Route} {m : Message} {size : Nat}
+    {t u : State} (h : Receive cfg route m size t u) (hc : connected t route = true)
+    (ht : AskedConnected t) : AskedConnected u := by
+  cases h with
+  | unrelated => exact ht
+  | notForServer => exact ht
+  | serverOversize => exact ht
+  | busyUdpDrop => exact ht
+  | finish p r => exact ((sameHeld_recordRtt t p route).trans (sameHeld_finish _ p r)).askedConnected ht
+  | canonical p => exact ((sameHeld_recordRtt t p route).trans (sameHeld_of rfl rfl rfl)).askedConnected ht
+  | truncated p => exact ((sameHeld_recordRtt t p route).trans (sameHeld_of rfl rfl rfl)).askedConnected ht
+  | serverFault p e imm =>
+    exact ((sameHeld_recordRtt t p route).trans (sameHeld_removeServer _ p e imm)).askedConnected ht
+  | ednsFallback p =>
+    exact ((sameHeld_recordRtt t p route).trans (sameHeld_of rfl rfl rfl)).askedConnected ht
+  | ednsFail p =>
+    exact ((sameHeld_recordRtt t p route).trans (sameHeld_finish _ p _)).askedConnected ht
+  | error => exact (sameHeld_of rfl rfl rfl).askedConnected ht
+  | busy => exact (sameHeld_of rfl rfl rfl).askedConnected ht
+  | question reply _ _ _ _ _ hr =>
+    intro a ha
+    simp only [keepQuestion, List.mem_append, List.mem_singleton] at ha
+    rw [connected_congr rfl]
+    rcases ha with ha | rfl
+    · exact ht a ha
+    · exact serverRoute_connected hr hc
+
+theorem loseConnection_askedConnected {s : State} (key : Nat) (hs : AskedConnected s) :
+    AskedConnected (loseConnection s key) := by
+  intro a ha
+  simp only [loseConnection, List.mem_filter] at ha
+  obtain ⟨ha, hne⟩ := ha
+  have hc := hs a ha
+  revert hne hc
+  generalize a.route = r
+  intro hne hc
+  cases r with
+  | udp _ _ => rfl
+  | tcp c =>
+    simp only [connected, loseConnection, List.any_filter, List.any_eq_true, Bool.and_eq_true,
+      bne_iff_ne, ne_eq, beq_iff_eq] at hc hne ⊢
+    obtain ⟨x, hx, rfl⟩ := hc
+    refine ⟨x, hx, ?_, rfl⟩
+    intro hk
+    exact hne (by rw [hk])
+
+theorem answerAll_done {cfg : Config} {s t : State} (h : AnswerAll cfg s t) : t.asked = [] := by
+  induction h with
+  | done _ hq => exact hq
+  | answer _ _ _ _ _ _ _ ih => exact ih
+
+/-- Every step keeps every held question on a connected route. -/
+theorem transition_askedConnected {cfg : Config} {s t : State} {i : Input} {o : Option Output}
+    (h : Transition cfg s i o t) (hs : AskedConnected s) : AskedConnected t := by
+  cases h with
+  | receive _ r _ _ hc hr =>
+    exact receive_askedConnected hr (by rw [connected_touch]; exact hc)
+      ((sameHeld_touch s r).askedConnected hs)
+  | staleMessage => exact hs
+  | duplicateHandle => exact hs
+  | malformed r => exact ((sameHeld_touch s r).trans (sameHeld_of rfl rfl rfl)).askedConnected hs
+  | malformedIgnored => exact hs
+  | malformedClassicIgnored => exact hs
+  | partialRead => exact hs
+  | staleAnswer => exact hs
+  | rejectZones => exact hs
+  | drainEmpty => exact hs
+  | established c _ =>
+    intro a ha
+    have hc := hs a ha
+    revert hc
+    generalize a.route = r
+    intro hc
+    cases r with
+    | udp _ _ => rfl
+    | tcp k =>
+      simp only [connected, DnsEngine.established, List.any_append, Bool.or_eq_true] at hc ⊢
+      exact Or.inl hc
+  | closed key => exact loseConnection_askedConnected key hs
+  | abortConnection key =>
+    split
+    · exact (sameHeld_of rfl rfl rfl).askedConnected (loseConnection_askedConnected key hs)
+    · exact hs
+  | answer a =>
+    intro x hx
+    rw [touch_asked] at hx
+    rw [connected_touch]
+    exact (connected_congr rfl x.route).trans (hs x (List.mem_filter.mp hx).1)
+  | tick mid final _ _ hfinal =>
+    have hnil := foldl_inv (fun t : State => t.asked = [])
+      (fun acc c => enqueue (loseConnection acc c.key) (.close c.key))
+      (fun b _ hb => by
+        show (b.asked.filter _) = []
+        rw [hb]
+        rfl)
+      (final.connections.filter (idleDue cfg final)) final (answerAll_done hfinal)
+    intro a ha
+    have ha' : a ∈ (closeIdle cfg final).asked := ha
+    simp only [closeIdle] at ha'
+    rw [hnil] at ha'
+    cases ha'
+  | _ => exact (sameHeld_of rfl rfl rfl).askedConnected hs
+
+/-- From a state whose held questions are all connected, every input the
+layers below can supply has a step. -/
+theorem transition_total {cfg : Config} (hc : Admitted cfg) {s : State} (hs : AskedConnected s)
+    {i : Input} (hi : InputBelow cfg s i) : ∃ o t, Transition cfg s i o t := by
+  classical
+  cases i with
+  | lookup l =>
+    by_cases hd : ∃ p ∈ s.lookups, p.request.handle = l.handle
+    · exact ⟨_, _, .duplicateHandle s l hd⟩
+    · by_cases hv : l.Valid s
+      · by_cases hdl : s.now < l.deadline
+        · exact ⟨_, _, .lookup s l hv hdl⟩
+        · exact ⟨_, _, .expiredLookup s l hv (Nat.le_of_not_lt hdl)⟩
+      · exact ⟨_, _, .badLookup s l hv (fun p hp he => hd ⟨p, hp, he⟩)⟩
+  | message r m size =>
+    cases hcon : connected s r
+    · exact ⟨_, _, .staleMessage s r m size hcon⟩
+    · obtain ⟨u, hu⟩ := receive_total cfg hc.2 r m size (touch s r)
+        (by rw [connected_touch]; exact hcon)
+      exact ⟨_, _, .receive s u r m size hcon hu⟩
+  | malformed r f =>
+    by_cases hig : listening cfg s r = false ∨ connected s r = false ∨ f.header = none ∨
+        ∃ h, f.header = some h ∧ h.qr = true
+    · exact ⟨_, _, .malformedIgnored s r f hig⟩
+    · have hl : listening cfg s r = true := by
+        cases h : listening cfg s r
+        · exact absurd (Or.inl h) hig
+        · rfl
+      have hcn : connected s r = true := by
+        cases h : connected s r
+        · exact absurd (Or.inr (Or.inl h)) hig
+        · rfl
+      obtain ⟨h, hh⟩ : ∃ h, f.header = some h := by
+        cases h : f.header
+        · exact absurd (Or.inr (Or.inr (Or.inl h))) hig
+        · exact ⟨_, rfl⟩
+      have hqr : h.qr = false := by
+        cases hq : h.qr
+        · rfl
+        · exact absurd (Or.inr (Or.inr (Or.inr ⟨h, hh, hq⟩))) hig
+      obtain ⟨reply, hreply⟩ := serverRoute_exists hc.2 hl
+      exact ⟨_, _, .malformed s r reply f h hl hcn hh hqr hreply⟩
+  | partialRead key => exact ⟨_, _, .partialRead s key⟩
+  | established c => exact ⟨_, _, .established s c hi⟩
+  | closed key => exact ⟨_, _, .closed s key⟩
+  | connectFailed l r => exact ⟨_, _, .connectFailed s l r⟩
+  | abortConnection key => exact ⟨_, _, .abortConnection s key⟩
+  | serverIdlePolicy ms => exact ⟨_, _, .serverIdlePolicy s ms⟩
+  | answer handle =>
+    by_cases ha : ∃ a ∈ s.asked, a.handle = handle ∧ connected s a.route = true ∧ s.now < a.deadline
+    · obtain ⟨a, ha, rfl, hcn, hd⟩ := ha
+      exact ⟨_, _, .answer s a ha hcn hd⟩
+    · exact ⟨_, _, .staleAnswer s handle ha⟩
+  | replaceZones zs =>
+    by_cases hz : ZonesValid zs
+    · exact ⟨_, _, .replaceZones s zs hz⟩
+    · exact ⟨_, _, .rejectZones s zs hz⟩
+  | reduceUdp handle size =>
+    obtain ⟨p, hp, rfl, he, hat, hn, h1, h2, h3⟩ := hi
+    exact ⟨_, _, .reduceUdp s p size hp he hat hn h1 h2 h3⟩
+  | entropy id port => exact ⟨_, _, .entropy s id port⟩
+  | tick elapsed =>
+    obtain ⟨t, ht⟩ := tick_total cfg s hs elapsed
+    exact ⟨_, _, ht⟩
+  | drain =>
+    cases ho : s.output with
+    | nil => exact ⟨_, _, .drainEmpty s ho⟩
+    | cons o rest => exact ⟨_, _, .drain s o rest ho⟩
+
+/-- Every state reached by the spec keeps held questions connected. -/
+theorem Run.askedConnected {cfg : Config} {s t : State} {is : List Input}
+    {os : List (Option Output)} (h : Run cfg s is os t) (hs : AskedConnected s) :
+    AskedConnected t := by
+  induction h with
+  | nil => exact hs
+  | cons _ _ _ _ _ _ _ step _ ih => exact ih (transition_askedConnected step hs)
+
+/-- Totality from every state reachable from the initial state, without
+assuming the held-question invariant of the caller. -/
+theorem transition_total_from_run {cfg : Config} (hc : Admitted cfg) {s : State}
+    {is : List Input} {os : List (Option Output)} (hr : Run cfg {} is os s)
+    {i : Input} (hi : InputBelow cfg s i) : ∃ o t, Transition cfg s i o t :=
+  transition_total hc (hr.askedConnected (by intro a ha; cases ha)) hi
+
+private noncomputable def witnessStep (cfg : Config) (s : State) (i : Input) :
+    Option Output × State := by
+  classical
+  exact if h : ∃ p : Option Output × State, Transition cfg s i p.1 p.2 then h.choose else (none, s)
+
+private theorem witnessStep_refines {cfg : Config} (hc : Admitted cfg) {s : State}
+    (hs : AskedConnected s) {i : Input} (hi : InputBelow cfg s i) :
+    Transition cfg s i (witnessStep cfg s i).1 (witnessStep cfg s i).2 := by
+  obtain ⟨o, t, ht⟩ := transition_total hc hs hi
+  have hex : ∃ p : Option Output × State, Transition cfg s i p.1 p.2 := ⟨(o, t), ht⟩
+  simp only [witnessStep, dite_eq_left hex]
+  exact hex.choose_spec
+
+private noncomputable def witnessEngine : Engine (Config × State) where
+  start cfg := (cfg, {})
+  step st i := let p := witnessStep st.1 st.2 i; (p.1, st.1, p.2)
+  view := Prod.snd
+
+private theorem witnessEngine_reachable {cfg : Config} (hc : Admitted cfg)
+    {st : Config × State} (hr : witnessEngine.Reachable cfg st) :
+    st.1 = cfg ∧ AskedConnected st.2 := by
+  induction hr with
+  | start => exact ⟨rfl, by intro a ha; cases ha⟩
+  | step st i _ hi ih =>
+    obtain ⟨heq, hinv⟩ := ih
+    refine ⟨heq, ?_⟩
+    change AskedConnected (witnessStep st.1 st.2 i).2
+    change InputBelow cfg st.2 i at hi
+    rw [← heq] at hi
+    exact transition_askedConnected (witnessStep_refines (heq ▸ hc) hinv hi) hinv
+
+/-- What an implementation of the engine and its host proves, for every
+admitted configuration:
+* `codec`: the codec meets the protocol's obligations with the receiver
+  profile the engine assumes;
+* `start`: the engine starts in the spec's initial state;
+* `refines`: from every reachable state, each step on an input the layers
+  below can supply is a spec `Transition` with the same output;
+* `deliver`: the reader hands over each received message as `Delivers`
+  says;
+* `read`: the TCP stream reader hands over the octets `s` waiting on
+  connection `key` as `StreamDelivers` says (each complete frame in order,
+  then `partialRead` exactly when an incomplete frame is left), and keeps
+  exactly the incomplete rest `Dns.deframe` leaves (RFC 1035 section 4.2.2,
+  RFC 7766 sections 6.2.1.1 and 8);
+* `writeSound`, `writeComplete`: the writer puts on the wire only octets
+  `Writes` allows for the output, and writes some whenever any are allowed. -/
+structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
+  codec : Dns.Interface.Obligations receiverProfile host.codec
+  start : ∀ cfg, Admitted cfg → Initial cfg (impl.view (impl.start cfg))
+  refines : ∀ cfg, Admitted cfg → ∀ st i, impl.Reachable cfg st →
+    InputBelow cfg (impl.view st) i →
+    Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2)
+  deliver : ∀ r b, Delivers r b (host.deliver r b)
+  read : ∀ key s, StreamDelivers key s (host.read key s).1 ∧
+    (host.read key s).2 = (Dns.deframe s).2
+  writeSound : ∀ o out, host.write o = some out → Writes o out
+  writeComplete : ∀ o, (∃ out, Writes o out) → (host.write o).isSome
+
+/-- Every run of an implementation that meets the obligations is a spec
+run, from every reachable state. -/
+theorem Obligations.run_refines {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) :
+    ∀ (is : List Input) (st : σ), impl.Reachable cfg st → impl.AllBelow cfg st is →
+      Run cfg (impl.view st) is (impl.run st is).1 (impl.view (impl.run st is).2)
+  | [], st, _, _ => Run.nil _
+  | i :: is, st, hr, ⟨hb, hrest⟩ => by
+    have step := h.refines cfg hc st i hr hb
+    have rest := Obligations.run_refines h hc is (impl.step st i).2
+      (Engine.Reachable.step st i hr hb) hrest
+    exact Run.cons _ _ _ i _ is _ step rest
+
+/-- From the start, every run is a spec run from the initial state. -/
+theorem Obligations.start_run {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) (is : List Input)
+    (hb : impl.AllBelow cfg (impl.start cfg) is) :
+    Run cfg ({} : State) is (impl.run (impl.start cfg) is).1
+      (impl.view (impl.run (impl.start cfg) is).2) := by
+  have hs := (h.start cfg hc).2
+  rw [← hs]
+  exact h.run_refines hc is _ Engine.Reachable.start hb
+
+/-- The writer's UDP queries decode at the receiver (RFC 1035 section 4,
+RFC 6891 section 5). -/
+theorem Obligations.query_decodes {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {l r : Endpoint} {m : Message} {out : Bytes}
+    (hw : host.write (.query (.udp l r) m) = some out) : Dns.Valid out :=
+  Dns.Interface.encodes_valid (h.writeSound _ _ hw).2.1
+
+/-- The engine and host obligations can be met together. The witness
+selects permitted transitions and wire encodings; it establishes consistency
+of the interface, without claiming a Rust implementation or wire liveness. -/
+theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host, Obligations impl host := by
+  classical
+  obtain ⟨codec, hcodec⟩ := Dns.Interface.obligations_satisfiable receiverProfile
+  let deliver := fun r b => (delivers_exists r b).choose
+  have hd : ∀ r b, Delivers r b (deliver r b) := fun r b => (delivers_exists r b).choose_spec
+  let read := fun key s =>
+    ((Dns.deframe s).1.map (deliver (.tcp key)) ++
+      (if (Dns.deframe s).2 = [] then [] else [.partialRead key]), (Dns.deframe s).2)
+  let write := fun o => if h : ∃ out, Writes o out then some h.choose else none
+  refine ⟨witnessEngine, ⟨codec, deliver, read, write⟩, hcodec, ?_, ?_, hd, ?_, ?_, ?_⟩
+  · intro cfg hc
+    exact ⟨hc.1, rfl⟩
+  · intro cfg hc st i hr hi
+    obtain ⟨heq, hinv⟩ := witnessEngine_reachable hc hr
+    change Transition cfg st.2 i (witnessStep st.1 st.2 i).1 (witnessStep st.1 st.2 i).2
+    rw [heq]
+    exact witnessStep_refines hc hinv hi
+  · intro key s
+    refine ⟨⟨(Dns.deframe s).1.map (deliver (.tcp key)), by simp, ?_, rfl⟩, rfl⟩
+    intro p hp
+    have hm : ∀ (bs : List Bytes) (p : Bytes × Input),
+        p ∈ bs.zip (bs.map (deliver (.tcp key))) → Delivers (.tcp key) p.1 p.2 := by
+      intro bs
+      induction bs with
+      | nil => simp
+      | cons b bs ih =>
+        intro p hp
+        simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hp
+        rcases hp with rfl | hp
+        · exact hd (.tcp key) b
+        · exact ih p hp
+    exact hm _ p hp
+  · intro o out hw
+    change write o = some out at hw
+    dsimp [write] at hw
+    split at hw
+    · cases hw
+      rename_i h
+      exact h.choose_spec
+    · cases hw
+  · intro o ho
+    change (write o).isSome
+    simp [write, ho]
+
+section InterfaceExamples
+
+private def exampleQueryBytes : Bytes :=
+  [0, 42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 97, 0, 0, 1, 0, 1]
+private def exampleQuery : Message :=
+  ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, [⟨[[97]], 1, 1⟩], [], [], []⟩
+private def exampleUdp : Route := .udp ⟨[127, 0, 0, 1], 53⟩ ⟨[127, 0, 0, 2], 53000⟩
+private def exampleHost : Bytes := [127, 0, 0, 1]
+private def exampleListener : Endpoint := ⟨exampleHost, 53⟩
+private def exampleOpt : Opt := ⟨1232, 0, 0, true, 0, []⟩
+private def exampleBadEdns : Bytes :=
+  [0, 42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1] ++ exampleQueryBytes.drop 12 ++
+    [0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0, 255]
+
+private theorem decodes_to {b : Bytes} {m : Message}
+    (h : (match Dns.decodeWith receiverProfile b with
+      | .ok x => decide (x = m)
+      | .error _ => false) = true) :
+    Dns.decodeWith receiverProfile b = .ok m := by
+  split at h
+  · rename_i x hx
+    rw [hx, of_decide_eq_true h]
+  · cases h
+
+private theorem decode_fails {b : Bytes}
+    (h : (match Dns.decodeWith receiverProfile b with
+      | .ok _ => false
+      | .error _ => true) = true) :
+    ∃ e, Dns.decodeWith receiverProfile b = .error e := by
+  split at h
+  · cases h
+  · rename_i e he
+    exact ⟨e, he⟩
+
+/-- RFC 1035 section 4.1: a 19-octet query for `a` A IN is delivered as that
+message with its octet count; a wrong count is not a delivery. -/
+example : Delivers exampleUdp exampleQueryBytes (.message exampleUdp exampleQuery 19) ∧
+    ¬ Delivers exampleUdp exampleQueryBytes (.message exampleUdp exampleQuery 18) := by
+  refine ⟨⟨rfl, decodes_to (by decide +kernel), rfl⟩, ?_⟩
+  rintro ⟨_, _, h⟩
+  exact absurd h (by decide)
+
+/-- RFC 1035 section 4.1.1: cut after its header, the same query does not
+decode, and the header survives for a FORMERR. -/
+example : Delivers exampleUdp (exampleQueryBytes.take 12)
+    (.malformed exampleUdp
+      ⟨some (Dns.decodeHeader (exampleQueryBytes.take 12)), [], false, none⟩) := by
+  refine ⟨rfl, decode_fails (by decide +kernel), ?_, ?_, fun _ _ => rfl, by decide +kernel⟩
+  · decide +kernel
+  · intro hc
+    exact absurd hc (by decide +kernel)
+
+/-- RFC 3225 section 3 and RFC 6891 section 6.2.3: a trailing octet makes
+decoding fail, but cannot change the decoded OPT's DO bit or payload size. -/
+example : (∃ e, Dns.decodeWith receiverProfile exampleBadEdns = .error e) ∧
+    ∀ f, Recovers exampleBadEdns f → f.knownOpt = some exampleOpt := by
+  refine ⟨decode_fails (by decide +kernel), ?_⟩
+  intro f hf
+  exact hf.2.2.2.trans (by decide +kernel)
+
+/-- RFC 2181 section 5.2: the host cannot replace a singleton RRSet's TTL,
+including a computed negative SOA TTL or a decremented remaining TTL. -/
+example (r x : RR) : LowestTtlFrom [r] x ↔
+    Dns.SameRRSet r x ∧ x.ttlRaw = r.ttlRaw := by
+  simp [LowestTtlFrom]
+
+/-- RFC 2181 section 5.2: an unequal RRSet uses its minimum; zero and an
+arbitrarily large TTL do not meet the packetization contract. -/
+example : let r : RR := ⟨[], 1, 1, 60, .a 1⟩
+    let src := [r, { r with ttlRaw := 90, rdata := .a 2 }]
+    LowestTtlFrom src r ∧
+      ¬ LowestTtlFrom src { r with ttlRaw := 0 } ∧
+      ¬ LowestTtlFrom src { r with ttlRaw := 2147483647 } := by
+  simp +decide [LowestTtlFrom, Dns.SameRRSet, Dns.Name.Equiv]
+
+/-- RFC 7766 section 8: a split length prefix emits exactly a partial
+read; an empty stream emits none. -/
+example (key : Nat) : StreamDelivers key [0] [.partialRead key] ∧
+    ¬ StreamDelivers key [0] [] ∧ ¬ StreamDelivers key [] [.partialRead key] := by
+  simp [StreamDelivers, Dns.deframe]
+
+/-- RFC 2181 section 4.1: a listener on a unicast address replies from it.
+A listener with no unicast address on the host has no legal reply source. -/
+example : ReplySources
+      { listeners := [exampleListener], sources := [], unicastAddresses := [exampleHost] } ∧
+    ¬ ReplySources { listeners := [exampleListener], sources := [], unicastAddresses := [] } := by
+  constructor
+  · intro l hl
+    simp at hl
+    subst hl
+    exact Or.inl (List.mem_singleton.mpr rfl)
+  · intro h
+    rcases h exampleListener (List.mem_singleton.mpr rfl) with own | some
+    · cases own
+    · exact some rfl
+
+end InterfaceExamples
+
+end Interface
 
 end DnsEngine
