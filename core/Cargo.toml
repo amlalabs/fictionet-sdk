@@ -11,12 +11,19 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-rand_chacha = "0.10.0"
 
 [[bench]]
 name = "domain_names"
 harness = false
 
 [[bench]]
+name = "entropy"
+harness = false
+
+[[bench]]
 name = "serial"
+harness = false
+
+[[bench]]
+name = "byte_stream"
 harness = false
