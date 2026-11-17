@@ -1330,6 +1330,56 @@ fn a_205_refuses_nonzero_fixed_length_before_starting_the_response() {
     assert!(content_of(&pair.client.seen, 0).is_empty());
 }
 
+/// Absolute-form authority replaces Host at delivery (RFC 9112 3.2.2).
+#[test]
+fn absolute_form_delivery_omits_host_without_hiding_other_fields() {
+    let bytes = b"GET http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nX-Note: kept\r\n\r\n";
+    for size in [1, 7, bytes.len()] {
+        let (server, _) = serve_raw(pieces(bytes, size), false);
+        let fields = server
+            .seen
+            .iter()
+            .find_map(|event| match event {
+                Seen::Request { fields, .. } => Some(fields),
+                _ => None,
+            })
+            .expect("an accepted absolute-form request");
+        assert!(
+            !fields
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(b"host"))
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|(name, value)| name == b"X-Note" && value == b"kept")
+        );
+    }
+}
+
+#[test]
+fn absolute_form_field_view_ends_before_trailers_and_the_next_head() {
+    let bytes = b"POST http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: kept\r\n\r\nGET /next HTTP/1.1\r\nHost: next.test\r\n\r\n";
+    for size in [1, 13, bytes.len()] {
+        let (server, _) = serve_raw(pieces(bytes, size), false);
+        assert_eq!(content_of(&server.seen, 0), b"x");
+        assert!(server.seen.contains(&Seen::End {
+            number: 0,
+            trailers: pairs(&[("X-End", "kept")]),
+        }));
+        assert!(server.seen.iter().any(|event| {
+            match event {
+                Seen::Request {
+                    number: 1, fields, ..
+                } => fields.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case(b"host") && value == b"next.test"
+                }),
+                _ => false,
+            }
+        }));
+    }
+}
+
 /// RFC 9110 9.3.6: a 2xx to CONNECT makes the connection a tunnel, and
 /// the octets after the head go to its next owner unread.
 #[test]
