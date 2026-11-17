@@ -106,7 +106,8 @@ def aggregates {α : Type} [DecidableEq α] (capacity : Nat) :
   replace s rows :=
     if rows.length ≤ capacity then .ok (true, (s.1, rows)) else .ok (false, s)
   lookup s d :=
-    .ok (if ∀ p ∈ s.1, AggregateSafe p d (best s.2 d) then best s.2 d else none)
+    let selected := best s.2 d
+    .ok (if ∀ p ∈ s.1, AggregateSafe p d selected then selected else none)
 
 /-- The model of every operation. -/
 def model {α : Type} [DecidableEq α] (capacity : Nat) : Operations (State α) α where

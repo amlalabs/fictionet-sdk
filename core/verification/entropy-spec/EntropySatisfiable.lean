@@ -1,6 +1,7 @@
 module
 
 public import EntropySpec
+public import EntropySpec.FiniteSampler
 
 @[expose] public section
 
@@ -40,7 +41,7 @@ variable (G : Generator)
 
 /-- Core's stream as a plain model: a state is the spec's stream, and a call
 returns only when what it reads fits in the keystream. -/
-noncomputable def streamModel : StreamImplementation where
+def streamModel : StreamImplementation where
   Machine := Stream
   view := id
   new := Stream.new
@@ -49,10 +50,7 @@ noncomputable def streamModel : StreamImplementation where
   randomU32 m := if m.pos + 4 ≤ keystreamLength then some (randomU32 G m) else none
   randomU64 m := if m.pos + 8 ≤ keystreamLength then some (randomU64 G m) else none
   randomF64Bits m := if m.pos + 8 ≤ keystreamLength then some (randomF64Bits G m) else none
-  randomBelow m bound :=
-    match randomBelow G m bound with
-    | some (v, s') => if s'.pos ≤ keystreamLength then some (v, s') else none
-    | none => none
+  randomBelow m bound := (FiniteSampler.draw G m bound).1
   fork m := if m.pos + 32 ≤ keystreamLength then some (fork G m) else none
   eq m n := decide (m.seed.bytes = n.seed.bytes) && decide (m.pos = n.pos)
 
@@ -80,12 +78,14 @@ theorem stream_obligations : StreamObligations G (streamModel G) where
     · exact ⟨_, ite_eq_left h, rfl⟩
     · exact ite_eq_right h
   randomBelow_spec bound _ m _ := by
+    change Stream at m
     show match randomBelow G m bound with
       | some (v, s') => if s'.pos ≤ keystreamLength then
           ∃ m', (streamModel G).randomBelow m bound = some (v, m') ∧ m' = s'
         else (streamModel G).randomBelow m bound = none
       | none => (streamModel G).randomBelow m bound = none
     simp only [streamModel]
+    rw [FiniteSampler.draw_eq]
     cases randomBelow G m bound with
     | none => rfl
     | some r =>
@@ -2318,9 +2318,8 @@ theorem run_stream (G : Generator) (seed : Seed) :
   · show (if (Stream.new seed).pos + 32 ≤ keystreamLength then some (fork G (Stream.new seed))
       else none) = _
     exact ite_eq_left (small_pos (by simp [Stream.new]))
-  show (match randomBelow G (Stream.new seed) 16 with
-    | some (v, s') => if s'.pos ≤ keystreamLength then some (v, s') else none
-    | none => none) = _
+  change (FiniteSampler.draw G (Stream.new seed) 16).1 = _
+  rw [FiniteSampler.draw_eq]
   rw [randomBelow_first G _ 16 (by decide) (by simp [threshold])]
   exact ite_eq_left (small_pos (by simp [Stream.new, Stream.skip]))
 
