@@ -602,6 +602,27 @@ theorem run_cons (st : σ) (i : Input) (is : List Input) :
 
 theorem run_nil (st : σ) : (impl.run st []).1 = [] := rfl
 
+theorem run_cons_snd (st : σ) (i : Input) (is : List Input) :
+    (impl.run st (i :: is)).2 = (impl.run (impl.step st i).2 is).2 := by
+  simp only [Engine.run]
+
+theorem run_nil_snd (st : σ) : (impl.run st []).2 = st := rfl
+
+/-- A run of `xs ++ ys` is the run of `xs`, then the run of `ys` from where
+it ended. -/
+theorem run_append (st : σ) (xs ys : List Input) :
+    (impl.run st (xs ++ ys)).1 = (impl.run st xs).1 ++ (impl.run (impl.run st xs).2 ys).1 := by
+  induction xs generalizing st with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.cons_append, run_cons, run_cons, run_cons_snd, ih, List.cons_append]
+
+theorem run_append_snd (st : σ) (xs ys : List Input) :
+    (impl.run st (xs ++ ys)).2 = (impl.run (impl.run st xs).2 ys).2 := by
+  induction xs generalizing st with
+  | nil => rfl
+  | cons x xs ih => rw [List.cons_append, run_cons_snd, run_cons_snd, ih]
+
 end Follow
 
 /-! ## Server run: a held query is answered from the zone
@@ -861,8 +882,9 @@ end ServerWrite
 RFC 1034 section 5.3.1, RFC 1035 sections 7.1-7.3, RFC 5452 sections 9.1
 and 9.2. -/
 
-/-- Look up `www.ex` A IN at `upstream`, over UDP, without EDNS. -/
-def lookupReq : Lookup := ⟨7, wwwQuestion, [upstream], 10000, false, .off⟩
+/-- Look up `www.ex` A IN at `upstream`, over UDP, without EDNS, within
+30 seconds. -/
+def lookupReq : Lookup := ⟨7, wwwQuestion, [upstream], 30000, false, .off⟩
 
 def pending0 : Pending :=
   { request := lookupReq, current := wwwQuestion, next := 0, remaining := 128,
@@ -969,7 +991,7 @@ theorem sendAllowed_forced {e : Endpoint} {a : Attempt} {d : Nat}
 
 theorem queryMatches (d : Nat) :
     ReplyMatches (afterDrain d) queryRoute replyMsg (pendingSent d) replyBytes.length := by
-  refine ⟨?_, show (0 : Nat) < 10000 by decide, rfl, sentAttempt, List.mem_singleton.mpr rfl,
+  refine ⟨?_, show (0 : Nat) < 30000 by decide, rfl, sentAttempt, List.mem_singleton.mpr rfl,
     ⟨rfl, rfl, rfl, rfl, Or.inr ⟨wwwQuestion, rfl, rfl, rfl, rfl⟩⟩,
     show replyBytes.length ≤ 512 by decide⟩
   show pendingSent d ∈ (afterSend d).lookups
@@ -987,13 +1009,29 @@ section Client
 
 variable {σ : Type} {impl : Engine σ} {host : Host}
 
+/-- RFC 1035 section 7.2: with no RTT history the retry delay is at most
+twice the 5-second default prediction. -/
+theorem sentAttempt_delay {d : Nat}
+    (h : SendAllowed modelConfig afterEntropy pending0 upstream sentAttempt d) : d ≤ 10000 := by
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, hroute⟩, _⟩ := h
+  obtain ⟨_, _, _, _, hdelay⟩ := hroute
+  exact Nat.le_trans hdelay.2 (by decide)
+
+/-- The lookup, the entropy draw, the tick that sends and the drain. -/
+def clientPrefixInputs : List Input := [.lookup lookupReq, .entropy drawId drawPort, .tick 0, .drain]
+
+theorem clientInputs_eq :
+    clientInputs = clientPrefixInputs ++ [.message queryRoute replyMsg replyBytes.length, .drain] :=
+  rfl
+
 /-- Every engine that meets the obligations, given the lookup and one
 entropy draw, sends the query on the next tick with the draw's ID and port
-and drains it; the server's reply then finishes the lookup with the
-address. -/
-theorem clientRun (h : Obligations impl host) :
-    (impl.run (impl.start modelConfig) clientInputs).1 =
-      [none, none, none, some queryOut, none, some lookupResult] := by
+and drains it. It then shows `afterDrain d` for a retry delay `d` of at
+most 10 seconds. -/
+theorem clientPrefix (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) clientPrefixInputs).1 = [none, none, none, some queryOut] ∧
+    ∃ d, d ≤ 10000 ∧
+      At impl modelConfig (impl.run (impl.start modelConfig) clientPrefixInputs).2 (afterDrain d) := by
   have hc := modelConfig_admitted
   have a0 := At.start h hc
   obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .lookup lookupReq) trivial
@@ -1004,8 +1042,8 @@ theorem clientRun (h : Obligations impl host) :
   have hT2' : T2 = afterEntropy := by rw [hT2]; decide
   subst hT2'
   have hadv : advance modelConfig afterEntropy 0 = afterEntropy := by decide
-  obtain ⟨o3, T3, ⟨d, hT3⟩, a3⟩ := a2.next h hc (i := .tick 0) trivial
-      (P := fun t => ∃ d, t = afterSend d) (by
+  obtain ⟨o3, T3, ⟨d, hd, hT3⟩, a3⟩ := a2.next h hc (i := .tick 0) trivial
+      (P := fun t => ∃ d, d ≤ 10000 ∧ t = afterSend d) (by
     intro o t ht
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
     rw [hadv] at hs
@@ -1013,12 +1051,25 @@ theorem clientRun (h : Obligations impl host) :
       (by decide) rfl (by decide) ⟨_, _, _, sentAttempt_allowed⟩ (service_one_inv hs)
     obtain ⟨rfl, rfl⟩ := sendAllowed_forced hallowed
     rw [answerAll_nil_inv (s := afterSend d) rfl ha]
-    exact ⟨ho, d, rfl⟩)
+    exact ⟨ho, d, sentAttempt_delay hallowed, rfl⟩)
   subst hT3
   obtain ⟨o4, T4, hT4, a4⟩ := a3.next h hc (i := .drain) trivial
     (fun _ _ ht => drain_inv (afterSend_output d) ht)
   change T4 = afterDrain d at hT4
   subst hT4
+  refine ⟨by simp only [clientPrefixInputs, run_cons, run_nil, o1, o2, o3, o4], d, hd, ?_⟩
+  simp only [clientPrefixInputs, run_cons_snd, run_nil_snd]
+  exact a4
+
+/-- Every engine that meets the obligations, given the lookup and one
+entropy draw, sends the query on the next tick with the draw's ID and port
+and drains it; the server's reply then finishes the lookup with the
+address. -/
+theorem clientRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) clientInputs).1 =
+      [none, none, none, some queryOut, none, some lookupResult] := by
+  have hc := modelConfig_admitted
+  obtain ⟨hpre, d, _, a4⟩ := clientPrefix h
   have hbelow : UdpBelow modelConfig ⟨clientAddr, drawPort⟩ upstream :=
     ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
   obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute replyMsg replyBytes.length)
@@ -1035,7 +1086,8 @@ theorem clientRun (h : Obligations impl host) :
     exact ⟨ho, rfl⟩)
   obtain ⟨o6, T6, _, _⟩ := a5.next h hc (i := .drain) trivial
     (fun _ _ ht => drain_inv hT5 ht)
-  simp only [clientInputs, run_cons, run_nil, o1, o2, o3, o4, o5, o6]
+  rw [clientInputs_eq, run_append, hpre]
+  simp only [run_cons, run_nil, o5, o6, List.cons_append, List.nil_append]
 
 /-- The query's 24 octets: ID 4660, RD, the question. -/
 def queryBytes : Bytes :=
@@ -1061,15 +1113,175 @@ theorem client_write (h : Obligations impl host) :
 
 end Client
 
+/-! ## The lookup times out, or is sent again
+
+RFC 1035 section 7.2: a resolver bounds the time a request may take and
+retransmits after its retry delay; RFC 1034 section 5.3.1 has the stub do
+the same. The engine's `advance` finishes a lookup at its deadline before
+the scheduling pass, and the pass must resend a due lookup that has a draw
+(`ServiceOne` has no quiet step for it). -/
+
+theorem afterDrain_eq (d : Nat) : afterDrain d = { lookups := [pendingSent d] } := rfl
+
+def timeoutOut : Output := .result 7 (.failed .timeout)
+
+def timeoutInputs : List Input := clientPrefixInputs ++ [.tick 30000, .drain]
+
+/-- `advance` from time 0 on a state holding one lookup that is past its
+deadline: the lookup is finished with `timeout`. -/
+theorem advance_timeout (cfg : Config) (p : Pending) (e : Nat) (hdl : p.request.deadline ≤ e) :
+    advance cfg { lookups := [p] } e =
+      { now := e, output := [.result p.request.handle (.failed .timeout)] } := by
+  simp [advance, expireAsked, finish, clearQueries, enqueue, hdl]
+
+/-- `advance` from time 0 on a state holding one lookup before its deadline
+with work left: only the clock moves. -/
+theorem advance_keep (cfg : Config) (p : Pending) (ds : List (Fin (2^16) × Fin (2^16))) (e : Nat)
+    (hdl : e < p.request.deadline) (hr : p.remaining ≠ 0) :
+    advance cfg { lookups := [p], draws := ds } e = { now := e, lookups := [p], draws := ds } := by
+  have hdl' : ¬ p.request.deadline ≤ e := by omega
+  simp [advance, expireAsked, hdl', hr]
+
+theorem timeout_advance (d : Nat) :
+    advance modelConfig (afterDrain d) 30000 = { now := 30000, output := [timeoutOut] } :=
+  advance_timeout modelConfig (pendingSent d) 30000 (show lookupReq.deadline ≤ 30000 by decide)
+
+/-- The second entropy draw, for the retransmission. -/
+def drawId2 : Fin (2^16) := 4661
+def drawPort2 : Fin (2^16) := 50002
+
+def retryRoute : Route := .udp ⟨clientAddr, drawPort2⟩ upstream
+def retryAttempt : Attempt := ⟨retryRoute, drawId2, wwwQuestion, none, 10000⟩
+def retryOut : Output := .query retryRoute (queryMessage retryAttempt)
+
+def retryInputs : List Input := clientPrefixInputs ++ [.entropy drawId2 drawPort2, .tick 10000, .drain]
+
+/-- After the second draw and ten seconds. -/
+def beforeRetry (d : Nat) : State :=
+  { now := 10000, lookups := [pendingSent d], draws := [(drawId2, drawPort2)] }
+
+theorem retry_advance (d : Nat) :
+    advance modelConfig { lookups := [pendingSent d], draws := [(drawId2, drawPort2)] } 10000 =
+      beforeRetry d :=
+  advance_keep modelConfig (pendingSent d) _ 10000 (show 10000 < lookupReq.deadline by decide)
+    (show 128 - 1 ≠ 0 by decide)
+
+theorem pendingSent_eligible (d : Nat) : eligibleServers modelConfig (pendingSent d) = [upstream] := by
+  have : eligibleServers modelConfig (pendingSent d) = eligibleServers modelConfig (pendingSent 0) :=
+    rfl
+  rw [this]
+  decide
+
+theorem retryAttempt_allowed {d : Nat} (hd : d ≤ 10000) :
+    SendAllowed modelConfig (beforeRetry d) (pendingSent d) upstream retryAttempt 7500 := by
+  have hnext : NextServer modelConfig (pendingSent d) upstream := by
+    have : NextServer modelConfig (pendingSent d) upstream ↔
+        NextServer modelConfig (pendingSent 0) upstream := Iff.rfl
+    rw [this]
+    decide
+  refine ⟨⟨List.mem_singleton.mpr rfl, show (10000 : Nat) < 30000 by decide,
+    show 0 + d ≤ 10000 by omega, show 0 < 128 - 1 by decide, hnext, rfl, rfl, rfl, ⟨?_, ?_⟩, rfl, rfl,
+    ⟨source, List.mem_singleton.mpr rfl, rfl⟩, by decide, show RetryDelay modelConfig [] _ _ 7500 by
+      unfold RetryDelay; decide⟩, drawPort2, [], rfl, rfl⟩
+  · intro other ho old hold hroute
+    simp only [beforeRetry, List.mem_singleton] at ho
+    subst ho
+    simp only [pendingSent, List.mem_singleton] at hold
+    subst hold
+    exact absurd hroute (by decide)
+  · intro other ho hne
+    simp only [beforeRetry, List.mem_singleton] at ho
+    subst ho
+    exact absurd rfl hne
+
+/-- RFC 5452 section 9.2: the retransmission takes the next draw's ID and
+port, to the one live server. -/
+theorem retry_forced {d d' : Nat} {e : Endpoint} {a : Attempt}
+    (h : SendAllowed modelConfig (beforeRetry d) (pendingSent d) e a d') :
+    e = upstream ∧ a = retryAttempt := by
+  obtain ⟨⟨_, _, _, _, hnext, hsent, hq, hopt, _, hroute⟩, port, rest, hdraw, hport⟩ := h
+  have he : e = upstream := by
+    have hmem := hnext.1
+    rw [pendingSent_eligible] at hmem
+    exact List.mem_singleton.mp hmem
+  subst he
+  refine ⟨rfl, ?_⟩
+  simp only [beforeRetry, List.cons.injEq, Prod.mk.injEq] at hdraw
+  obtain ⟨⟨hid, hp⟩, _⟩ := hdraw
+  rcases a with ⟨route, id, question, opt, sent⟩
+  cases route with
+  | tcp k => exact absurd hroute.1 (by simp [pendingSent, pending0])
+  | udp l r =>
+    obtain ⟨_, hr, ⟨src, hsrc, haddr⟩, _, _⟩ := hroute
+    simp only [modelConfig, List.mem_singleton] at hsrc
+    subst hsrc
+    rcases l with ⟨laddr, lport⟩
+    simp only [pendingSent, pending0, beforeRetry] at hid hport hr haddr hsent hq hopt
+    subst hid hr hsent hq hopt
+    rw [← hp] at hport
+    subst hport
+    rw [← haddr]
+    rfl
+
+section Retry
+
+variable {σ : Type} {impl : Engine σ} {host : Host}
+
+/-- Every engine that meets the obligations finishes the lookup with
+`timeout` on the tick that reaches its deadline, whatever retry delay it
+chose. -/
+theorem timeoutRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) timeoutInputs).1 =
+      [none, none, none, some queryOut, none, some timeoutOut] := by
+  have hc := modelConfig_admitted
+  obtain ⟨hpre, d, _, a4⟩ := clientPrefix h
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .tick 30000) trivial
+      (P := fun t => t = { now := 30000, output := [timeoutOut] }) (by
+    intro o t ht
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
+    rw [timeout_advance] at hs
+    have hmid := service_nil_inv hs
+    subst hmid
+    rw [answerAll_nil_inv rfl ha]
+    exact ⟨ho, by decide⟩)
+  subst hT5
+  obtain ⟨o6, _, _, _⟩ := a5.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv rfl ht)
+  rw [timeoutInputs, run_append, hpre]
+  simp only [run_cons, run_nil, o5, o6, List.cons_append, List.nil_append]
+
+/-- Every engine that meets the obligations, given a second draw, sends the
+lookup again once its retry delay has passed and the deadline has not: a new
+transmission with the second draw's ID and port. -/
+theorem retryRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) retryInputs).1 =
+      [none, none, none, some queryOut, none, none, some retryOut] := by
+  have hc := modelConfig_admitted
+  obtain ⟨hpre, d, hd, a4⟩ := clientPrefix h
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .entropy drawId2 drawPort2) trivial
+    (fun _ _ ht => entropy_inv ht)
+  rw [afterDrain_eq] at hT5
+  change T5 = { lookups := [pendingSent d], draws := [(drawId2, drawPort2)] } at hT5
+  subst hT5
+  obtain ⟨o6, T6, hT6, a6⟩ := a5.next h hc (i := .tick 10000) trivial
+      (P := fun t => t.output = [retryOut]) (by
+    intro o t ht
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
+    rw [retry_advance] at hs
+    obtain ⟨e, a, d', hallowed, rfl⟩ := serviceOne_send_inv (List.mem_singleton.mpr rfl)
+      (show 0 + d ≤ 10000 by omega) rfl (by simp [beforeRetry])
+      ⟨_, _, _, retryAttempt_allowed hd⟩ (service_one_inv hs)
+    obtain ⟨rfl, rfl⟩ := retry_forced hallowed
+    rw [answerAll_nil_inv rfl ha]
+    exact ⟨ho, rfl⟩)
+  obtain ⟨o7, _, _, _⟩ := a6.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv hT6 ht)
+  rw [retryInputs, run_append, hpre]
+  simp only [run_cons, run_nil, o5, o6, o7, List.cons_append, List.nil_append]
+
+end Retry
+
 /-! ## Capacity and closing runs (TCP)
 
 RFC 7766 sections 6.2.1.1, 6.2.3 and 6.2.4. -/
-
-theorem run_cons_snd {σ : Type} {impl : Engine σ} (st : σ) (i : Input) (is : List Input) :
-    (impl.run st (i :: is)).2 = (impl.run (impl.step st i).2 is).2 := by
-  simp only [Engine.run]
-
-theorem run_nil_snd {σ : Type} {impl : Engine σ} (st : σ) : (impl.run st []).2 = st := rfl
 
 /-- A server connection from `peer` accepted on the listener. -/
 def serverConn : Connection := ⟨1, listener, peer, false, 0, none⟩
