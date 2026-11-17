@@ -58,7 +58,8 @@ theorem peerPushId_fresh (c : Config) (state : Connection) (id push : Nat) (row 
     (granted : ∃ bound, state.sentMaximumPush = some bound ∧ push ≤ bound)
     (history : PushStreamHistory state connection) (fresh : ¬ PushStreamUsed state push) :
     peerPushId c state id push =
-      (if ((state.pushes push).getD { firstSeen := state.now }).cancelled then
+      (if ((state.pushes push).getD { firstSeen := state.now }).cancelled = true ∨
+          ∃ bound, state.sentGoaway = some bound ∧ bound ≤ push then
         cancelStream c (attachedPush state id push row) id .requestCancelled
        else attachedPush state id push row) ∧
     (Http3Spec.streamStep connection .awaitingPushId (.pushId push)).must = [] ∧
