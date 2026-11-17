@@ -44,8 +44,8 @@ public import FictionetProtoLink.Groups.ndp_uses_option
 public import FictionetProtoLink.Groups.ndp_option_type
 public import FictionetProtoLink.Groups.ndp_option_shape
 public import FictionetProtoLink.Groups.ndp_Message
-public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_push_address
+public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_option_reserved
 public import FictionetProtoLink.Groups.ndp_Message_option_length
 public import FictionetProtoLink.Groups.ndp_Message_option_kind

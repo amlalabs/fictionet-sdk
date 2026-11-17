@@ -363,6 +363,10 @@ impl Message {
                 },
             }
         }
+        self.finish_header_byte()
+    }
+
+    fn finish_header_byte(&mut self) -> Result<(), Error> {
         self.have = self.have.checked_add(1).ok_or(Error::Length)?;
         if self.have == self.need {
             validate_header(self.header, self.envelope)?;
