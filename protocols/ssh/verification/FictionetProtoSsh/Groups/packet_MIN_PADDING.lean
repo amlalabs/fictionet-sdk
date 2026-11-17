@@ -23,14 +23,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh::PutPacket]
-    Source: 'protocols/ssh/src/ssh.rs'
+/-- [fictionet_proto_ssh::packet::MIN_PADDING]
+    Source: 'protocols/ssh/src/packet.rs'
     Visibility: public -/
-structure ssh.PutPacket where
-  head : fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 4#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 1#usize)
-  payload : fictionet_codec.emit.PutBytes
-  padding : fictionet_codec.emit.PutBytes
+@[global_simps, irreducible] def packet.MIN_PADDING : Std.U64 := 4#u64
 
 end fictionet_proto_ssh

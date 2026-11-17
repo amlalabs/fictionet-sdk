@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoSsh.Groups.ssh_Packet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,11 +23,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Packet, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::ReadPacket}::reset]:
-    Source: 'protocols/ssh/src/ssh.rs'
+/-- [fictionet_proto_ssh::packet::MIN_PACKET]
+    Source: 'protocols/ssh/src/packet.rs'
     Visibility: public -/
-def ssh.ReadPacket.Insts.Fictionet_codecParseParsePacketError.reset
-  (self : ssh.ReadPacket) : Result ssh.ReadPacket := do
-  ssh.Packet.parser
+@[global_simps, irreducible] def packet.MIN_PACKET : Std.U64 := 16#u64
 
 end fictionet_proto_ssh
