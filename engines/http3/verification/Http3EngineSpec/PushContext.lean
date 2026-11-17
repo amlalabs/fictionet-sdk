@@ -13,7 +13,8 @@ def PushRow (c : Config) (pushes : Nat → Option Push) (id : Nat) (row : Stream
   (c.role = .client → ∀ push, row.kind = .push push →
     ∃ promise, pushes push = some promise ∧ promise.stream = some id ∧
       row.requestFields = preparedPromise promise) ∧
-  (c.role = .client → row.kind = .prefix ∨ row.kind = .pushPrefix → id % 4 = 3)
+  (c.role = .client → row.kind = .prefix ∨ row.kind = .pushPrefix → id % 4 = 3) ∧
+  (row.kind = .pushPrefix → c.role = .client)
 
 /-- Backlinks also cover closed rows, because cancellation and repeated
 promises can still consult them before retirement. Retired stream names stay
@@ -39,9 +40,10 @@ theorem PushContext.reference {c : Config} {state : Connection} (valid : PushCon
 
 theorem PushRow.nonPush (c : Config) (pushes : Nat → Option Push) (id : Nat) (row : Stream)
     (other : ∀ push, row.kind ≠ .push push)
-    (peerName : c.role = .client → row.kind = .prefix ∨ row.kind = .pushPrefix → id % 4 = 3) :
+    (peerName : c.role = .client → row.kind = .prefix ∨ row.kind = .pushPrefix → id % 4 = 3)
+    (prefixRole : row.kind = .pushPrefix → c.role = .client) :
     PushRow c pushes id row := by
-  refine ⟨?_, ?_, peerName⟩
+  refine ⟨?_, ?_, peerName, prefixRole⟩
   · intro push kind; exact False.elim (other push kind)
   · intro _ push kind; exact False.elim (other push kind)
 
@@ -49,14 +51,16 @@ theorem PushRow.keep {c : Config} {pushes : Nat → Option Push} {id : Nat} {old
     (valid : PushRow c pushes id old) (kind : row.kind = old.kind)
     (fields : row.requestFields = old.requestFields)
     (opened : row.receivingOpen = true → old.receivingOpen = true) : PushRow c pushes id row := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro push pushed open_
     exact valid.1 push (kind ▸ pushed) (opened open_)
   · intro client push pushed
     obtain ⟨promise, found, stream, prepared⟩ := valid.2.1 client push (kind ▸ pushed)
     exact ⟨promise, found, stream, fields.trans prepared⟩
   · intro client prefixKind
-    exact valid.2.2 client (kind ▸ prefixKind)
+    exact valid.2.2.1 client (kind ▸ prefixKind)
+  · intro prefixKind
+    exact valid.2.2.2 (kind ▸ prefixKind)
 
 theorem PushContext.putStream {c : Config} {state : Connection} (valid : PushContext c state)
     (id : Nat) (row : Stream) (rowValid : PushRow c state.pushes id row)
@@ -102,9 +106,10 @@ theorem PushContext.noAlias {c : Config} {state : Connection} (valid : PushConte
 theorem PushContext.putOther {c : Config} {state : Connection} (valid : PushContext c state)
     (id : Nat) (row : Stream) (other : ∀ push, row.kind ≠ .push push)
     (peerName : c.role = .client → row.kind = .prefix ∨ row.kind = .pushPrefix → id % 4 = 3)
-    (unused : c.role = .client → ProviderNoRetainedAlias state id) :
+    (unused : c.role = .client → ProviderNoRetainedAlias state id)
+    (prefixRole : row.kind = .pushPrefix → c.role = .client := by simp_all) :
     PushContext c (Http3Engine.putStream state id row) := by
-  apply valid.putStream id row (PushRow.nonPush c state.pushes id row other peerName)
+  apply valid.putStream id row (PushRow.nonPush c state.pushes id row other peerName prefixRole)
   intro client push promise found stream
   exact False.elim (unused client push promise found stream)
 
@@ -191,7 +196,7 @@ theorem PushContext.updateLinked {c : Config} {state : Connection} (valid : Push
     · subst sid
       simp only [↓reduceIte, Option.some.injEq] at rowFound
       subst existing
-      refine ⟨?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_⟩
       · intro other pushed open_
         exact (valid.row located).1 other (kind ▸ pushed) (opened open_)
       · intro client other pushed
@@ -200,7 +205,9 @@ theorem PushContext.updateLinked {c : Config} {state : Connection} (valid : Push
         subst other
         exact ⟨promise, by simp [Http3Engine.putStream, Http3Engine.putPush], linked, fields⟩
       · intro client prefixKind
-        exact (valid.row located).2.2 client (kind ▸ prefixKind)
+        exact (valid.row located).2.2.1 client (kind ▸ prefixKind)
+      · intro prefixKind
+        exact (valid.row located).2.2.2 (kind ▸ prefixKind)
     · simp only [equal, ↓reduceIte] at rowFound
       have rowValid := valid.row rowFound
       refine ⟨rowValid.1, ?_, rowValid.2.2⟩

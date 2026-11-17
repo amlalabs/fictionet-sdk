@@ -123,4 +123,14 @@ package httpThreeSpec where
     `Http3EngineSpec.ReceiveWindowRun, `Http3EngineSpec.PushUsabilityRefinement,
     `Http3EngineSpec.PushDeferredRefinement, `Http3EngineSpec.ResponseAdmission,
     `Http3EngineSpec.ProtocolStepLifting, `Http3EngineSpec.WaitingPushRefinement,
-    `Http3EngineSpec.StopDispatchRefinement, `Http3EngineSpec.UnknownFrameRefinement]
+    `Http3EngineSpec.StopDispatchRefinement, `Http3EngineSpec.UnknownFrameRefinement,
+    `Http3EngineSpec.DataProtocolRefinement, `Http3EngineSpec.FinishProtocolRefinement,
+    `Http3EngineSpec.HeaderProtocolRules, `Http3EngineSpec.HeadersProtocolRefinement,
+    `Http3EngineSpec.DecodedHeadersProtocolRefinement, `Http3EngineSpec.HeadersArrivalProtocolRefinement,
+    `Http3EngineSpec.PromiseLiveRefinement, `Http3EngineSpec.PushCancellationRules,
+    `Http3EngineSpec.PromiseProtocolRules, `Http3EngineSpec.PromiseProtocolRefinement,
+    `Http3EngineSpec.DecodedPromiseProtocolRefinement,
+    `Http3EngineSpec.PrefixProtocolRefinement, `Http3EngineSpec.OpenProtocolRefinement,
+    `Http3EngineSpec.PushIdProtocolRules, `Http3EngineSpec.PushIdProtocolRefinement,
+    `Http3EngineSpec.DataInputProtocolRefinement, `Http3EngineSpec.ProviderDirections,
+    `Http3EngineSpec.StopProtocolRefinement]

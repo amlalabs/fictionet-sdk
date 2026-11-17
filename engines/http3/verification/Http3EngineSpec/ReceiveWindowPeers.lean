@@ -92,7 +92,7 @@ theorem ReceiveWindow.peerPushId {c : Config} {state : Connection}
             { row with kind := .push push, requestFields := preparedPromise previous }
             (context.unlinkedRow client found (by simp [kind]))
             (by simpa [previousEq] using noStream)
-            ((context.row found).2.2 client (Or.inr kind)) rfl rfl rfl
+            ((context.row found).2.2.1 client (Or.inr kind)) rfl rfl rfl
           have countedContext : PushContext c counted := by
             simpa only [counted, nextRow, PushContext, Http3Engine.putStream, Http3Engine.putPush,
               preparedPromise, List.map_id_fun', _root_.id] using linked

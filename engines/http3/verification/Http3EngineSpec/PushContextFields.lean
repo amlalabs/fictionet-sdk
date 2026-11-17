@@ -60,13 +60,14 @@ theorem PushContext.messageHeaders {c : Config} {state : Connection} (valid : Pu
         · rename_i phase response
           split
           · apply PushContext.emit
-            apply PushContext.putOther valid
+            refine PushContext.putOther valid id _ ?_ ?_ ?_ ?_
             · intro push kind
               exact response (Or.inr ⟨push, kind⟩)
             · intro client
               exact False.elim (response (Or.inl client))
             · intro client
               exact False.elim (response (Or.inl client))
+            · exact (valid.row found).2.2.2
           · exact valid.cancelStream id .message
       · split
         · apply PushContext.emit

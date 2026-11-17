@@ -97,14 +97,17 @@ theorem PushContext.peerPrefix {c : Config} {state : Connection} (valid : PushCo
         intro client
         exact valid.unlinkedRow client found (by simp [isPrefix])
       have peerName : c.role = .client → id % 4 = 3 :=
-        fun client => (valid.row found).2.2 client (Or.inl isPrefix)
+        fun client => (valid.row found).2.2.1 client (Or.inl isPrefix)
       split
       · split
         · exact valid
         · exact valid.putOther id { row with kind := .control } (by simp) (by simp) unused
       · split
         · exact valid
-        · exact valid.putOther id { row with kind := .pushPrefix } (by simp) (by intro client _; exact peerName client) unused
+        · rename_i notServer
+          have client : c.role = .client := by cases role : c.role <;> simp_all
+          exact valid.putOther id { row with kind := .pushPrefix } (by simp)
+            (by intro endpoint _; exact peerName endpoint) unused (by simp [client])
       · split
         · exact valid
         · exact valid.putOther id { row with kind := .encoder } (by simp) (by simp) unused
@@ -137,7 +140,7 @@ theorem PushContext.peerPushId {c : Config} {state : Connection} (valid : PushCo
             { row with kind := .push push, requestFields := preparedPromise previous }
             (valid.unlinkedRow client found (by simp [kind]))
             (by simpa [previousEq] using noStream)
-            ((valid.row found).2.2 client (Or.inr kind)) rfl rfl rfl
+            ((valid.row found).2.2.1 client (Or.inr kind)) rfl rfl rfl
           have counted : PushContext c
               { Http3Engine.putStream (Http3Engine.putPush state push { previous with stream := some id }) id
                 { row with kind := .push push, requestFields := if previous.repaired then

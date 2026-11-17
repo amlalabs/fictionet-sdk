@@ -74,6 +74,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
 | RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | Newly opened peer streams have 62-bit IDs, the peer initiator bit, and no existing row or retained push backlink; lifetime non-reuse remains a provider trace duty. Decoder feedback retains those IDs. | `ProviderStreamId`, `ProviderPeerStream`, `ProviderFreshStream`, `ProviderNoRetainedAlias`, `ProviderNames`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
+| RFC 9000 19.4, 19.5, 19.8 | QUIC reports FIN and RESET only on a receiving direction and STOP_SENDING only on a sending direction; invalid wire directions are QUIC STREAM_STATE_ERROR, not HTTP events. | `ProviderReceiveDirection`, `ProviderSendDirection`, `CoreStep.finish`, `CoreStep.reset`, `CoreStep.stop` |
 | 6.2, 6.2.2; RFC 9000 16 | Decoded stream types and push IDs are variable-length integers. | `CoreStep.prefix`, `CoreStep.pushId`, `Refinement.parsed_varint_admitted` |
 | 6.1, 6.2, 7.1; RFC 9204 4.2, 4.5 | Dispatch bytes by the live receiving stream's grammar; derive frame and section values from their actual protocol parse. | `ParserSource`, `FramedSource`, `decodePeerFrame`, `completedPeerSection`, `Refinement.readNext_frame_admitted` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
@@ -218,6 +219,18 @@ def ProviderStreamId (id : Nat) : Prop := VarInt id
 
 /-- RFC 9114 sections 6.1 and 6.2: endpoint roles, from the protocol specification. -/
 abbrev Role := Http3Spec.Role
+
+/-- RFC 9000 sections 2.1, 19.4 and 19.8: a FIN or RESET callback
+belongs to a bidirectional stream or a peer-initiated unidirectional stream.
+QUIC handles a frame naming a send-only stream as STREAM_STATE_ERROR. -/
+def ProviderReceiveDirection (role : Role) (id : Nat) : Prop :=
+  id % 4 < 2 ∨ id % 4 = if role = .client then 3 else 2
+
+/-- RFC 9000 sections 2.1 and 19.5: STOP_SENDING requests closure of
+our sending direction. A receive-only stream never supplies this callback;
+the QUIC provider handles the corresponding transport error. -/
+def ProviderSendDirection (role : Role) (id : Nat) : Prop :=
+  id % 4 < 2 ∨ id % 4 = if role = .client then 2 else 3
 
 /-- RFC 9114 section 8.1 and RFC 9204 section 6: semantic error codes. -/
 inductive Error where
@@ -3079,13 +3092,16 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | malformed (s : Connection) (id : Nat) (fault : Fault)
       (valid : CodecFault s id fault) (escalate : Bool) :
       CoreStep c s (.malformed id fault) (faultResult c s id fault escalate)
-  | finish (s : Connection) (id : Nat) (provider : ProviderStreamId id) :
+  | finish (s : Connection) (id : Nat) (provider : ProviderStreamId id)
+      (direction : ProviderReceiveDirection c.role id) :
       CoreStep c s (.finish id) (receiveFinish c s id)
   | reset (s : Connection) (id : Nat) (error : Error)
-      (provider : ProviderStreamId id) (wire : ProviderApplicationError error) :
+      (provider : ProviderStreamId id) (wire : ProviderApplicationError error)
+      (direction : ProviderReceiveDirection c.role id) :
       CoreStep c s (.reset id error) (receiveReset c s id error)
   | stop (s : Connection) (id : Nat) (error : Error)
-      (provider : ProviderStreamId id) (wire : ProviderApplicationError error) :
+      (provider : ProviderStreamId id) (wire : ProviderApplicationError error)
+      (direction : ProviderSendDirection c.role id) :
       CoreStep c s (.stop id error) (receiveStop c s id error)
   | ignored (s : Connection) (id : Nat) (bytes : Bytes)
       (valid : ∃ r, s.streams id = some r ∧ r.kind = .ignored) :
@@ -3315,7 +3331,7 @@ inductive Result (c : Config) (before : Connection) (event : Event) : Connection
       (input : event = .reset id error) (server : c.role = .server)
       (found : before.streams id = some r) (request : r.kind = .request)
       (openHalf : r.receivingOpen = true) (provider : ProviderStreamId id)
-      (wire : ProviderApplicationError error) :
+      (wire : ProviderApplicationError error) (direction : ProviderReceiveDirection c.role id) :
       Result c before event
         (cancelStream c (receiveReset c before id error) id
           (if r.processed then .requestCancelled else .requestRejected) (!r.processed))
