@@ -19,10 +19,20 @@ pieces of octets and the offset-zero header. This file joins the two.
   a meaning, that this meaning is an `Ipv4Reassembly` of the meanings of the
   fragments received for its key, and that those all arrived within the
   reassembly timeout (`Ipv4WithinTimeout`).
-* `complete_delivered` and `finish_enabled` are the delivery direction: when
-  the arriving fragment completes a datagram that fits and whose ECN
-  codepoints may be combined, the engine can deliver it, and the only other
-  results the engine relation allows are the ones `Irregular4` names.
+* `complete_delivered` and `delivers_576` are the delivery direction: when an
+  aligned fragment that agrees with the end already known completes a
+  datagram of at most 576 octets whose ECN codepoints may be combined, the
+  engine can take it, and every result the engine relation allows delivers
+  the reassembled datagram.
+
+Two things stand between these theorems and an instance of
+`Ipv4ReassemblyContract`. The contract is about a function of the held
+fragments; the engine is a relation that chooses among overlapping octets, so
+the theorems speak of every choice. And the contract's `delivers_576` asks
+for delivery of every complete set of fragments that break no must-reject
+rule, which includes More Fragments fragments whose data is not a multiple of
+8 octets; the engine relation lets such a fragment be dropped or cut
+(`Irregular4`, `Shaped4`), so `delivers_576` here asks for an aligned fragment.
 -/
 
 namespace IpSpec.Reassembly4
@@ -988,5 +998,251 @@ theorem reassembly_sound {cfg : Config} (valid : cfg.Valid) {s : Machine}
 #print axioms meaning_rebuilt
 #print axioms held_sound
 #print axioms reassembly_sound
+
+/-! ## Delivery: a complete datagram that fits is delivered
+
+RFC 1122 3.3.2: "EMTU_R MUST be greater than or equal to 576". RFC 791 3.1:
+"All hosts must be prepared to accept datagrams of up to 576 octets (whether
+they arrive whole or in fragments)". -/
+
+/-- Data can always be chosen for a complete set of pieces. -/
+theorem reassembles_exists {fragments : List Fragment} {last : Option Nat} {n : Nat}
+    (complete : Complete fragments last) (known : last = some n) :
+    ∃ out, Reassembles fragments n out := by
+  obtain ⟨n', eq, covered⟩ := complete
+  have same : n' = n := Option.some.inj (eq.symm.trans known)
+  subst same
+  have build : ∀ m, m ≤ n' → ∃ out : List UInt8, out.length = m ∧
+      ∀ (i : Nat) (byte : UInt8), out[i]? = some byte →
+        ∃ f ∈ fragments, f.byteAt i = some byte := by
+    intro m
+    induction m with
+    | zero => intro _; exact ⟨[], rfl, fun i byte h => by simp at h⟩
+    | succ m ih =>
+      intro le
+      obtain ⟨out, len, each⟩ := ih (by omega)
+      obtain ⟨f, among, from', to'⟩ := covered m (by omega)
+      have finish : f.finish = f.start + f.bytes.length := rfl
+      have valid : m - f.start < f.bytes.length := by omega
+      refine ⟨out ++ [f.bytes[m - f.start]], by simp [len], ?_⟩
+      intro i byte h
+      by_cases old : i < out.length
+      · rw [List.getElem?_append_left old] at h
+        exact each i byte h
+      · obtain ⟨within, value⟩ := List.getElem?_eq_some_iff.mp h
+        have at' : i = m := by
+          simp only [List.length_append, List.length_singleton] at within
+          omega
+        subst at'
+        refine ⟨f, among, ?_⟩
+        have picked : (out ++ [f.bytes[i - f.start]])[i]? = some f.bytes[i - f.start] := by
+          rw [List.getElem?_append_right (by omega)]
+          simp [len]
+        rw [picked] at h
+        unfold Fragment.byteAt
+        simp only [from', ite_true]
+        rw [← Option.some.inj h]
+        exact List.getElem?_eq_getElem valid
+  obtain ⟨out, len, each⟩ := build n' (Nat.le_refl _)
+  exact ⟨out, len, each⟩
+
+theorem specDest_exists (cfg : Config) (destination : List UInt8) :
+    ∃ spec, SpecDest cfg false destination spec := by
+  classical
+  unfold SpecDest
+  by_cases group : (broadcastTo4 cfg destination || multicast4 destination) = true
+  · by_cases own : ∃ a, cfg.local4 a = true
+    · obtain ⟨a, mine⟩ := own
+      refine ⟨some a, ?_⟩
+      simp only [Bool.false_eq_true, ite_false, group, ite_true]
+      exact ⟨fun a' same => (by cases same; exact mine), fun absent => (by cases absent)⟩
+    · refine ⟨none, ?_⟩
+      simp only [Bool.false_eq_true, ite_false, group, ite_true]
+      refine ⟨fun a' same => (by cases same), fun _ a => ?_⟩
+      cases value : cfg.local4 a with
+      | false => rfl
+      | true => exact absurd ⟨a, value⟩ own
+  · exact ⟨some destination, by simp [group]⟩
+
+/-- Every reassembled or whole datagram has somewhere to go: IPsec, ICMP, a
+transport, or the Protocol Unreachable path. -/
+theorem dispatch4_total (cfg : Config) (h payload : List UInt8) (fragmented reportable : Bool)
+    (invoking : List UInt8) (s : Machine) :
+    ∃ s', Dispatch4 cfg h payload fragmented reportable invoking s s' := by
+  classical
+  obtain ⟨spec, specific⟩ := specDest_exists cfg (destination4 h)
+  by_cases security : v4Protocol h = 50 ∨ v4Protocol h = 51
+  · exact ⟨_, .ipsec s spec security specific⟩
+  · by_cases icmp : v4Protocol h = 1
+    · by_cases valid : ValidIcmp (control4 (stampHeader4 s.now spec h) payload fragmented spec)
+      · exact ⟨_, .icmp s spec icmp specific valid⟩
+      · exact ⟨_, .icmpBad s spec icmp specific valid⟩
+    · have other : v4Protocol h ≠ 1 ∧ v4Protocol h ≠ 50 ∧ v4Protocol h ≠ 51 :=
+        ⟨icmp, fun esp => security (Or.inl esp), fun ah => security (Or.inr ah)⟩
+      cases known : cfg.upper4 (v4Protocol h) with
+      | true => exact ⟨_, .upper s spec other known specific⟩
+      | false => exact ⟨_, .unknown s other known⟩
+
+/-- The end the engine computes is no earlier than the end of the fragment
+that completes the datagram, when that fragment agrees with what is held. -/
+theorem finish_le {now : Nat} {old : Option Reassembly} {g : Fragment} {zero : Option Zero}
+    {n : Nat} {z : Zero} (done : Finished (accumulate now old g zero) n z)
+    (consistent : ∀ r, old = some r → EndFits r.fragments r.last g) : g.finish ≤ n := by
+  obtain ⟨last, _, _⟩ := done
+  cases old with
+  | none =>
+      simp only [accumulate, FinalEnd] at last
+      split at last
+      · cases last
+      · exact Nat.le_of_eq (Option.some.inj last)
+  | some r =>
+      simp only [accumulate, FinalEnd] at last
+      split at last
+      · exact ((consistent r rfl).1 n last).1
+      · exact Nat.le_of_eq (Option.some.inj last)
+
+/-- When the arriving fragment completes a datagram that fits and whose ECN
+codepoints may be combined, and the fragment is not one `Irregular4` lets the
+engine drop, every result the engine relation allows is delivery of the
+reassembled datagram. -/
+theorem complete_delivered {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+    {n : Nat} {z : Zero} (h : Receive4 cfg s p b s') (ok : WellFormed4 p)
+    (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+    (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+    (regular : ¬ Irregular4 cfg s p) (room : Available cfg s (key4 p))
+    (done : Finished (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+      (zeroIf4 cfg p b (piece4 p))) n z)
+    (sized : z.header.length + n ≤ limit4 cfg)
+    (compatible : ∃ code, ReassemblyEcn (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+      (zeroIf4 cfg p b (piece4 p))).fragments code) :
+    ∃ out code,
+      Reassembles (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+        (zeroIf4 cfg p b (piece4 p))).fragments n out ∧
+      ReassemblyEcn (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+        (zeroIf4 cfg p b (piece4 p))).fragments code ∧
+      Dispatch4 cfg (reassembledEcn4 z.header n code) out true z.reportable z.invoking
+        (s.put (key4 p) none) s' := by
+  classical
+  have aligned : Aligned (piece4 p) :=
+    Classical.byContradiction fun odd => regular (Or.inl odd)
+  have entire : ∀ g, Shaped4 (piece4 p) g → g = piece4 p :=
+    fun g shaped => shaped.elim id (fun cut => absurd aligned cut.1)
+  cases h with
+  | malformed => exact absurd ok ‹¬ WellFormed4 p›
+  | misaddressed => exact absurd addressed ‹¬ Addressed4 cfg p b›
+  | badOption =>
+      have fault := ‹optionsFault4 p = some _›
+      rw [clean.1] at fault; cases fault
+  | sourceRouteFailed =>
+      have unfinished := ‹routeOpen4 p = true›
+      rw [clean.2] at unfinished; cases unfinished
+  | whole => exact absurd ‹v4MF p = false ∧ v4FragmentOffset p = 0› fragmented
+  | full =>
+      have absent := ‹s.lookup (key4 p) = none›
+      have occupied := ‹cfg.slots ≤ s.slots.length›
+      rcases room with present | free
+      · exact absurd absent present
+      · omega
+  | irregularDrop => exact absurd ‹Irregular4 cfg s p› regular
+  | irregularAbandon => exact absurd ‹Irregular4 cfg s p› regular
+  | keep =>
+      have same := entire _ ‹Shaped4 (piece4 p) _›
+      subst same
+      have incomplete := ‹∀ n z, ¬ Finished _ n z›
+      exact absurd done (incomplete n z)
+  | ecnConflict =>
+      have same := entire _ ‹Shaped4 (piece4 p) _›
+      subst same
+      have conflict := ‹∀ code, ¬ ReassemblyEcn _ code›
+      obtain ⟨code, combined⟩ := compatible
+      exact absurd combined (conflict code)
+  | finish =>
+      have same := entire _ ‹Shaped4 (piece4 p) _›
+      subst same
+      have done' := ‹Finished _ _ _›
+      have sameEnd := Option.some.inj (done'.1.symm.trans done.1)
+      have sameZero := Option.some.inj (done'.2.2.symm.trans done.2.2)
+      subst sameEnd sameZero
+      exact ⟨_, _, ‹Reassembles _ _ _›, ‹ReassemblyEcn _ _›, ‹Dispatch4 _ _ _ _ _ _ _ _›⟩
+  | finishOversize =>
+      have same := entire _ ‹Shaped4 (piece4 p) _›
+      subst same
+      have done' := ‹Finished _ _ _›
+      have sameEnd := Option.some.inj (done'.1.symm.trans done.1)
+      have sameZero := Option.some.inj (done'.2.2.symm.trans done.2.2)
+      subst sameEnd sameZero
+      have oversize := ‹limit4 cfg < _›
+      omega
+
+/-- RFC 791 3.1 and RFC 1122 3.3.2, the delivery direction of
+`Ipv4ReassemblyContract.delivers_576`, for the engine. In a state where `Inv`
+holds, let an aligned fragment arrive that agrees with the end already known,
+with a slot available, and let it complete a datagram of at most 576 octets
+whose fragments do not mix CE with Not-ECT. Then the engine can take the
+fragment, and whatever it does with it, it delivers the reassembled datagram:
+it dispatches octets whose meaning is an `Ipv4Reassembly` of the fragments
+received for the key, all within the timeout. The size never stops it. -/
+theorem delivers_576 {cfg : Config} (valid : cfg.Valid) {s : Machine}
+    {hist : Key → List (Nat × List UInt8)} (inv : Inv s hist) (fresh : Fresh cfg s)
+    {p : List UInt8} (b : Bool) {n : Nat} {z : Zero} (ok : WellFormed4 p)
+    (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+    (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+    (aligned : Aligned (piece4 p))
+    (consistent : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last (piece4 p))
+    (room : Available cfg s (key4 p))
+    (done : Finished (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+      (zeroIf4 cfg p b (piece4 p))) n z)
+    (small : z.header.length + n ≤ 576)
+    (compatible : ¬ (0 ∈ (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+        (zeroIf4 cfg p b (piece4 p))).fragments.map Fragment.ecn ∧
+      3 ∈ (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+        (zeroIf4 cfg p b (piece4 p))).fragments.map Fragment.ecn)) :
+    (∃ s', Receive4 cfg s p b s') ∧
+    ∀ s', Receive4 cfg s p b s' → ∃ out code r,
+      Dispatch4 cfg (reassembledEcn4 z.header n code) out true z.reportable z.invoking
+        (s.put (key4 p) none) s' ∧
+      ipv4Meaning (reassembledEcn4 z.header n code ++ out) = some r ∧
+      Ipv4WithinTimeout cfg.timeout4 (timed (received s hist p)) ∧
+      Ipv4Reassembly ((timed (received s hist p)).map Prod.snd) r := by
+  have shape : Shaped4 (piece4 p) (piece4 p) := Or.inl rfl
+  obtain ⟨held, times, alive⟩ := held_arriving valid inv fresh b ok clean fragmented shape
+  have minimum := valid.emtu4.1
+  have sized : z.header.length + n ≤ limit4 cfg := by unfold limit4; omega
+  have headerLen : 20 ≤ z.header.length := by
+    obtain ⟨tp, among, _, eq⟩ := held.zero z done.2.2
+    obtain ⟨⟨len, _, ihl, total, fits, _⟩, _⟩ := held.packets tp among
+    rw [eq]
+    simp only [header4, List.length_take]; omega
+  have ends := finish_le done consistent
+  have fits : 20 + (piece4 p).finish ≤ limit4 cfg := by omega
+  have regular : ¬ Irregular4 cfg s p := by
+    rintro (odd | big | ⟨r, found, bad⟩)
+    · exact odd aligned
+    · omega
+    · exact bad (consistent r found)
+  have codes : ∀ f ∈ (accumulate s.now (s.lookup (key4 p)) (piece4 p)
+      (zeroIf4 cfg p b (piece4 p))).fragments, f.ecn < 4 := by
+    intro f among
+    obtain ⟨tp, _, shaped⟩ := held.pieces f among
+    rw [(shaped_facts shaped).2.2.1]
+    show byteAt tp.2 1 % 4 < 4
+    omega
+  have available := reassemblyEcn_available _ codes compatible
+  constructor
+  · obtain ⟨code, ecn⟩ := available
+    obtain ⟨out, reassembled⟩ := reassembles_exists done.2.1 done.1
+    obtain ⟨s', dispatch⟩ := dispatch4_total cfg (reassembledEcn4 z.header n code) out true
+      z.reportable z.invoking (s.put (key4 p) none)
+    exact ⟨s', Receive4.finish s s' p b (piece4 p) n z out code ok addressed clean fragmented
+      shape fits room done sized reassembled ecn dispatch⟩
+  · intro s' step
+    obtain ⟨out, code, reassembled, ecn, dispatch⟩ :=
+      complete_delivered step ok addressed clean fragmented regular room done sized available
+    obtain ⟨r, meaning, within, sound⟩ :=
+      reassembly_sound valid inv fresh b ok clean fragmented shape done sized reassembled ecn
+    exact ⟨out, code, r, dispatch, meaning, within, sound⟩
+
+#print axioms complete_delivered
+#print axioms delivers_576
 
 end IpSpec.Reassembly4
