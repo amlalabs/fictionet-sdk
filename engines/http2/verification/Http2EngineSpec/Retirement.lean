@@ -24,18 +24,18 @@ theorem sweep_at (s : State) (id : Nat) :
     (sweep s).engine.streams id = (retire s id).engine.streams id ∧
     (sweep s).content id = (retire s id).content id := by
   by_cases ready : retirable s id = true
-  · simp [sweep, retire, ready, Put]
-  · simp [sweep, retire, ready]
+  · simp [retire, ready, Put]
+  · simp [retire, ready]
 
 /-- Cleanup cannot consume content before its delivery or an explicit failure.
     A record that is not yet retirable is kept whole. -/
 theorem sweep_waits (s : State) (id : Nat) (waiting : retirable s id = false) :
     (sweep s).engine.streams id = s.engine.streams id ∧ (sweep s).content id = s.content id := by
-  simp [sweep, waiting]
+  simp [waiting]
 
 theorem sweep_erases (s : State) (id : Nat) (ready : retirable s id = true) :
     (sweep s).engine.streams id = ({} : Stream) ∧ (sweep s).content id = [] := by
-  simp [sweep, ready]
+  simp [ready]
 
 /-- `retirable` reads one record, its content, the queues and connection
     facts; states that agree on those agree on it. -/

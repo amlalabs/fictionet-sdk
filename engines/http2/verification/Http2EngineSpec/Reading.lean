@@ -76,6 +76,75 @@ theorem read_used {σ : Type} (e : Engine σ) (h : Obligations e)
     rw [counts]
     exact Nat.min_le_left _ _
 
+/-- A read from any transport is a peer input and does not wait on local
+    submission capacity. The count concerns the actual framing prefix. -/
+theorem read_admitted {σ : Type} {e : Engine σ} (h : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s)
+    (bytes : Bytes) (input : Input) (used : Nat)
+    (read : e.read s bytes = some (input, used)) :
+    0 < used ∧ (e.step s input).1 = true := by
+  have shape : 0 < used ∧ input.localSubmission = false := by
+    cases rejected : MagicRejected (e.view s) bytes with
+    | true =>
+      rw [h.magic cfg s bytes reachable rejected] at read
+      cases read
+      have nonempty : bytes ≠ [] := by
+        intro empty
+        simp [MagicRejected, empty] at rejected
+      have size := List.length_pos_iff.mpr nonempty
+      have magic : Http2.clientMagic.length = 24 := by decide
+      exact ⟨by omega, rfl⟩
+    | false =>
+      obtain ⟨header, decoded, _, wire, report, _⟩ :=
+        h.read cfg s bytes input used reachable rejected read
+      refine ⟨?_, ?_⟩
+      · rcases wire.2 with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> omega
+      · cases decoded with
+        | ok frame => rcases report with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl
+        | error violation =>
+          obtain ⟨rfl, _⟩ := report
+          unfold violationInput
+          split <;> rfl
+  obtain ⟨options, accepted, _⟩ := h.step cfg s input reachable
+  exact ⟨shape.1, accepted.symm.trans (by simp [admitted, shape.2])⟩
+
+/-- The wire log identifies a single consumed range. A header rejected
+    by the codec still supplies its stream ID; a bad client magic has none. -/
+structure Receipt where
+  offset : Nat
+  octets : Nat
+  stream : Option Nat
+  deriving DecidableEq, Repr
+
+structure ReceiveResult (σ : Type) where
+  state : σ
+  receipt : Receipt
+
+def receipt (s : State) (bytes : Bytes) (offset used : Nat) : Receipt :=
+  let stream := if MagicRejected s bytes then none else
+    (Http2.parseHeader (bytes.drop (magicLength s))).map (fun (h, _) => h.streamId)
+  ⟨offset, used, stream⟩
+
+/-- The byte driver hands one receipt to its log when it commits a read.
+    It advances the byte offset by the receipt length. The separate HTTP
+    application notices describe the semantic outcome of whole sections. -/
+def receiveOctets (e : Engine σ) (s : σ) (offset : Nat) (bytes : Bytes) :
+    Option (ReceiveResult σ) := do
+  let (input, used) ← e.read s bytes
+  let (accepted, next) := e.step s input
+  if accepted then some ⟨next, receipt (e.view s) bytes offset used⟩ else none
+
+theorem receiveOctets_reports_prefix {σ : Type} {e : Engine σ} (h : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) (offset : Nat)
+    (bytes : Bytes) (input : Input) (used : Nat)
+    (read : e.read s bytes = some (input, used)) :
+    receiveOctets e s offset bytes =
+      some ⟨(e.step s input).2, receipt (e.view s) bytes offset used⟩ ∧
+      0 < used ∧ used ≤ bytes.length := by
+  obtain ⟨positive, accepted⟩ := read_admitted h cfg s reachable bytes input used read
+  exact ⟨by simp [receiveOctets, read, accepted], positive,
+    read_used e h cfg s reachable bytes input used read⟩
+
 /-- The former one-octet counterexample is rejected by the corrected
     obligations, rather than being hidden behind an unreachable state. -/
 theorem corrected_rejects_former {σ : Type} (e : Engine σ) (h : Obligations e) :

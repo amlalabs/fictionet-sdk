@@ -31,6 +31,19 @@ def overloadedFor (s : State) (input : Input) : Bool := match input with
     decoded.any (fun (fs : List Field) => (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
   | _ => false
 
+theorem rejectedHead_within (s base : State) (input : Input) (note : Notice)
+    (member : note ∈ (rejectedHead s base input).toList) : NoticeWithin tableLimit note := by
+  cases range : headerRange s input with
+  | none => simp [rejectedHead, range] at member
+  | some r =>
+    rcases r with ⟨id, last, complete, octets⟩
+    simp only [rejectedHead, range, Option.bind_eq_bind, Option.bind_some] at member
+    split at member
+    · simp at member
+    · simp only [Option.toList_some, List.mem_singleton] at member
+      subst note
+      trivial
+
 theorem attempted_within (options : Options) (s : State) (input : Input) (h : StateWithin s) :
     StateWithin (attempted options s input) := by
   classical
@@ -51,12 +64,13 @@ theorem attempted_within (options : Options) (s : State) (input : Input) (h : St
     let overloaded := overloadedFor s input
     let safeBatch : State :=
       if (paddingError || overloaded) && s.engine.failure.isNone && !s.engine.transportClosed then
-        { base with
+        { s with
           engine := (Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)).2
           wire := (Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)).1.wire.map
             (transmission input)
           events := (Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)).1.events.map
-            (fun event => Notice.mk event none []) }
+            (fun event => Notice.mk event none [])
+          processFields := [] }
       else base
     have hp : StateWithin safeBatch := by
       dsimp only [safeBatch]
@@ -70,26 +84,30 @@ theorem attempted_within (options : Options) (s : State) (input : Input) (h : St
       · exact hb
     refine ⟨hp.1.same rfl rfl rfl rfl, ?_⟩
     · intro note member
-      rcases List.mem_append.mp member with old | fresh
-      · exact h.2 note old
-      · obtain ⟨original, inProtected, rfl⟩ := List.mem_map.mp fresh
-        apply replaceNoticeError_within
-        exact hp.2 original inProtected
+      rcases List.mem_append.mp member with ordinary | rejected
+      · rcases List.mem_append.mp ordinary with old | mapped
+        · exact h.2 note old
+        · obtain ⟨original, inProtected, rfl⟩ := List.mem_map.mp mapped
+          apply replaceNoticeError_within
+          exact hp.2 original inProtected
+      · exact rejectedHead_within _ _ _ _ rejected
 
-theorem overflowed_within (s : State) (h : StateWithin s) : StateWithin (overflowed s) := by
+theorem overflowed_within (s : State) (h : StateWithin s) (rejected : Option (Nat × Nat) := none) :
+    StateWithin (overflowed s rejected) := by
   refine ⟨h.1.same rfl rfl rfl rfl, ?_⟩
   intro note member
   rcases List.mem_append.mp member with old | fresh
   · exact h.2 note old
   · obtain ⟨event, inFailure, rfl⟩ := List.mem_map.mp fresh
     have valid := (good_fail s.engine .enhanceYourCalm h.1).2 event inFailure
-    cases event <;> exact valid
+    cases event <;> try exact valid
+    rcases rejected with _ | ⟨id, octets⟩ <;> trivial
 
 theorem proposed_within (options : Options) (s : State) (input : Input) (h : StateWithin s) :
     StateWithin (proposed options s input) := by
   unfold proposed
   repeat' apply state_ite <;> intro _
-  all_goals first | exact overflowed_within s h | exact h | exact attempted_within options s input h
+  all_goals first | exact overflowed_within s h _ | exact h | exact attempted_within options s input h
 
 theorem sweep_within (s : State) (h : StateWithin s) : StateWithin (sweep s) :=
   ⟨h.1.same rfl rfl rfl rfl, h.2⟩
