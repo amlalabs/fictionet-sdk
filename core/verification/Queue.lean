@@ -1,5 +1,9 @@
-import FictionetCore
-import Table
+module
+
+public import FictionetCore
+public import Table
+
+@[expose] public section
 
 /-! # The fixed queue
 
