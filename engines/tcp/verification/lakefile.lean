@@ -7,4 +7,4 @@ require entropySpec from "../../../core/verification/entropy-spec"
 package tcpSpec
 
 @[default_target] lean_lib TcpEngineSpec where
-  roots := #[`TcpEngineSpec, `TcpEngineSpec.Agreement]
+  roots := #[`TcpEngineSpec, `TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity]
