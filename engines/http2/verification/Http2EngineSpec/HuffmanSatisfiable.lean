@@ -174,7 +174,7 @@ noncomputable def codec : Interface.Codec where
   encode := encodeHuffman
   encodedLen s := (encodeHuffman s).length
 
-theorem codec_obligations : Interface.Obligations codec where
+theorem codec_obligations (octetBound : Nat) : Interface.Obligations codec octetBound where
   decode data s := by
     classical
     simp only [codec, decoder]
@@ -211,8 +211,8 @@ theorem codec_obligations : Interface.Obligations codec where
         | eosSymbol => exact False.elim (hc herr)
         | paddingTooLong => exact ⟨.paddingTooLong, Or.inl rfl, herr⟩
         | paddingNotEos => exact ⟨.paddingNotEos, Or.inr rfl, herr⟩
-  encode := encoder_correct
-  encodedLen _ := rfl
+  encode s _ := encoder_correct s
+  encodedLen _ _ := rfl
 
 theorem encodes_www : codec.encode (ascii "www.example.com") =
     [0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff] := by
@@ -221,7 +221,7 @@ theorem encodes_www : codec.encode (ascii "www.example.com") =
 theorem decodes_www : codec.decode
     [0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff] =
       .ok (ascii "www.example.com") := by
-  apply (codec_obligations.decode _ _).2
+  apply ((codec_obligations 15).decode _ _).2
   exact (huffmanDecodesTo_iff_encodes _ _).2 (by decide +kernel)
 
 #print axioms codec_obligations
