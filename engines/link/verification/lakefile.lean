@@ -27,6 +27,8 @@ package linkEngineSpec where
 
 @[default_target] lean_lib LinkNeighborIsolation
 
+@[default_target] lean_lib LinkNeighborConfirm
+
 @[default_target] lean_lib TimerCapacity
 
 @[default_target] lean_lib WorkCapacity
