@@ -7,7 +7,7 @@ namespace LinkNeighborConfirm
 theorem resolved {B : Type} {N Q : Usize}
     (store : neighbor.Neighbors B N Q) (keys : List (Array U8 16#usize))
     (held : QueueProofs.Holds store.order keys) (address : Array U8 16#usize)
-    (index : Usize) (entry : neighbor.Neighbor B Q) (now : U64) (duration : U32)
+    (index : Usize) (entry : neighbor.Neighbor) (now : U64) (duration : U32)
     (found : fictionet_core.table.Table.find
       neighbor.Exact.Insts.Fictionet_coreTableMatchesArrayU816 store.rows address = ok (some index))
     (read : fictionet_core.table.Table.get store.rows index = ok (some entry))
@@ -42,17 +42,18 @@ theorem resolved {B : Type} {N Q : Usize}
     simpa only [UScalar.cast_val_eq, UScalarTy.numBits,
       Nat.mod_eq_of_lt (by scalar_tac : now.val < 2 ^ 128),
       Nat.mod_eq_of_lt (by scalar_tac : duration.val < 2 ^ 128)] using dueValue
-  let updated : neighbor.Neighbor B Q := { entry with
+  let updated : neighbor.Neighbor := { entry with
     nud := .Reachable, due := due, probes := 0#u8, confirmed_at := UScalar.cast .U128 now }
-  refine ⟨{ rows := back (some updated), order := order }, due, ?_, sum, ?_, ordered⟩
+  refine ⟨{ rows := back (some updated), order := order, pending := store.pending }, due,
+    ?_, sum, ?_, ordered⟩
   · unfold neighbor.Neighbors.confirm
     simp only [found, bind_ok]
     simp only [get, bind_ok, uncurry_apply_pair, LinkNeighbor.nud_incomplete,
       Bool.false_eq_true, ↓reduceIte, lift, promoteNow, promoteDuration, add, move, updated]
   · exact TableProofs.get_mut_value store.rows index entry back get _
 
-theorem resolved_view {B : Type} {Q : Usize} (packet : B → LinkEngineSpec.Packet6)
-    (key : Array U8 16#usize) (entry : neighbor.Neighbor B Q) (queued : List B)
+theorem resolved_view {B : Type} (packet : B → LinkEngineSpec.Packet6)
+    (key : Array U8 16#usize) (entry : neighbor.Neighbor) (queued : List B)
     (now : U64) (duration : U32) (due : U128) (sum : due.val = now.val + duration.val) :
     LinkNeighbor.view packet key { entry with
       nud := .Reachable, due := due, probes := 0#u8, confirmed_at := UScalar.cast .U128 now } queued =

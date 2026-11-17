@@ -74,15 +74,13 @@ def initial
          then ok draws.dad
          else ok 1000#u16
     else ok 0#u16
-  let (o, link_mtu) ←
-    match config.manual_mtu with
-    | none => ok (none, 1500#u16)
-    | some mtu => ok (config.manual_mtu, mtu)
+  let link_mtu ←
+    lift (core.option.Option.unwrap_or config.manual_mtu 1500#u16)
   let i ← lift (UScalar.cast .U32 reachable_draw)
   let i1 ← 15000#u32 + i
   ok
     {
-      config := { config with manual_mtu := o },
+      config,
       link_local,
       dad_pending := (config.dad_transmits != 0#u32),
       dad_due,

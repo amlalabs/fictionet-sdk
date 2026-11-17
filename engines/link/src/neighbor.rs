@@ -9,14 +9,13 @@ pub enum Nud {
     Probe,
 }
 
-pub struct Neighbor<B, const Q: usize> {
+pub struct Neighbor {
     pub mac: Option<[u8; 6]>,
     pub is_router: bool,
     pub nud: Nud,
     pub due: u128,
     pub probes: u8,
     pub source: [u8; 16],
-    pub queue: Queue<B, Q>,
     pub last_used: u128,
     pub confirmed_at: u128,
 }
@@ -31,8 +30,9 @@ impl Matches<[u8; 16]> for Exact {
 
 /// Neighbor rows and their lookup order. Keys in `order` name the live rows.
 pub struct Neighbors<B, const N: usize, const Q: usize> {
-    rows: Table<[u8; 16], Neighbor<B, Q>, N>,
+    rows: Table<[u8; 16], Neighbor, N>,
     order: Queue<[u8; 16], N>,
+    pending: [Queue<B, Q>; N],
 }
 
 impl<B, const N: usize, const Q: usize> Default for Neighbors<B, N, Q> {
@@ -46,11 +46,14 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
         Self {
             rows: Table::new(),
             order: Queue::new(),
+            pending: core::array::from_fn(|_| Queue::new()),
         }
     }
 
     /// Learn a link address without confirming forward reachability.
-    /// The caller transmits retained packets whose sources remain assigned.
+    /// The returned row names its retained packets. The caller drains that
+    /// row before completing the receive action, transmitting packets whose
+    /// sources remain assigned. Packet queues stay outside the cache rows.
     /// A full cache refuses a new key without changing existing entries.
     pub fn learn(
         &mut self,
@@ -58,13 +61,10 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
         mac: [u8; 6],
         router: Option<bool>,
         now: u64,
-    ) -> Option<Queue<B, Q>> {
+    ) -> Option<usize> {
         match self.rows.find(&Exact(address)) {
             Some(at) => {
-                let waiting = {
-                    let Some(entry) = self.rows.get_mut(at) else {
-                        return None;
-                    };
+                if let Some(entry) = self.rows.get_mut(at) {
                     let changed = match entry.mac {
                         Some(previous) => previous != mac,
                         None => true,
@@ -76,23 +76,20 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
                     if changed {
                         entry.nud = Nud::Stale;
                     }
-                    core::mem::replace(&mut entry.queue, Queue::new())
-                };
-                self.order.move_to_back(address);
-                Some(waiting)
+                    self.order.move_to_back(address);
+                    Some(at)
+                } else {
+                    None
+                }
             }
             None => {
                 let entry = Neighbor {
                     mac: Some(mac),
-                    is_router: match router {
-                        Some(flag) => flag,
-                        None => false,
-                    },
+                    is_router: router.unwrap_or(false),
                     nud: Nud::Stale,
                     due: u128::from(now),
                     probes: 0,
                     source: [0; 16],
-                    queue: Queue::new(),
                     last_used: 0,
                     confirmed_at: 0,
                 };
@@ -101,7 +98,7 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
                     Err(_) => return None,
                 };
                 match self.order.push(address) {
-                    Ok(()) => Some(Queue::new()),
+                    Ok(()) => Some(at),
                     Err(_) => {
                         let _ = self.rows.remove(at);
                         None
@@ -109,6 +106,28 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
                 }
             }
         }
+    }
+
+    /// Retain a packet in a live row, or return it when the row or queue
+    /// cannot accept it. The engine decides whether the source is valid.
+    pub fn retain(&mut self, at: usize, packet: B) -> Result<(), B> {
+        match self.rows.get(at) {
+            None => Err(packet),
+            Some(_) => {
+                if at >= N {
+                    return Err(packet);
+                }
+                self.pending[at].push(packet)
+            }
+        }
+    }
+
+    /// Release one retained packet without moving a queue or its storage.
+    pub fn release(&mut self, at: usize) -> Option<B> {
+        if at >= N {
+            return None;
+        }
+        self.pending[at].pop()
     }
 
     /// Confirm a resolved neighbor and make it the newest row.
@@ -172,25 +191,22 @@ mod tests {
         let entry = neighbors.rows.get_mut(at).expect("live row");
         entry.nud = Nud::Incomplete;
         entry.mac = None;
-        assert_eq!(entry.queue.push(10), Ok(()));
-        assert_eq!(entry.queue.push(20), Ok(()));
+        assert_eq!(neighbors.retain(at, 10), Ok(()));
+        assert_eq!(neighbors.retain(at, 20), Ok(()));
 
-        let mut waiting = neighbors
+        let resolved = neighbors
             .learn(PEER, MAC, Some(true), 5)
             .expect("resolution");
-        assert_eq!(waiting.pop(), Some(10));
-        assert_eq!(waiting.pop(), Some(20));
-        assert_eq!(waiting.pop(), None);
+        assert_eq!(resolved, at);
+        assert_eq!(neighbors.release(resolved), Some(10));
+        assert_eq!(neighbors.release(resolved), Some(20));
+        assert_eq!(neighbors.release(resolved), None);
         let entry = neighbors.rows.get(at).expect("live row");
         assert_eq!(entry.nud, Nud::Stale);
-        assert!(entry.queue.is_empty());
+        assert!(neighbors.pending[at].is_empty());
         assert!(entry.is_router);
-        assert!(
-            neighbors
-                .learn(PEER, MAC, None, 6)
-                .expect("same peer")
-                .is_empty()
-        );
+        let same = neighbors.learn(PEER, MAC, None, 6).expect("same peer");
+        assert_eq!(neighbors.release(same), None);
     }
 
     #[test]
@@ -213,5 +229,21 @@ mod tests {
         let mut empty = Neighbors::<u8, 0, 0>::new();
         assert!(empty.learn(PEER, MAC, None, 0).is_none());
         assert!(empty.order.is_empty());
+    }
+
+    #[test]
+    fn retaining_enforces_row_and_packet_limits() {
+        assert!(core::mem::size_of::<Option<([u8; 16], Neighbor)>>() <= 128);
+        let mut neighbors = Neighbors::<u8, 2, 2>::new();
+        assert_eq!(neighbors.retain(0, 1), Err(1));
+        let at = neighbors.learn(PEER, MAC, None, 0).expect("learned peer");
+        assert_eq!(neighbors.retain(at, 10), Ok(()));
+        assert_eq!(neighbors.retain(at, 20), Ok(()));
+        assert_eq!(neighbors.retain(at, 30), Err(30));
+        assert_eq!(neighbors.retain(usize::MAX, 40), Err(40));
+        assert_eq!(neighbors.release(usize::MAX), None);
+        assert_eq!(neighbors.release(at), Some(10));
+        assert_eq!(neighbors.release(at), Some(20));
+        assert_eq!(neighbors.release(at), None);
     }
 }

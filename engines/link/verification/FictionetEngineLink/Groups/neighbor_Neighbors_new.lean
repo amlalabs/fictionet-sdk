@@ -6,6 +6,7 @@ public import FictionetProtoLink
 public import FictionetCodec
 public import FictionetEngineLink.Groups.neighbor_Neighbor
 public import FictionetEngineLink.Groups.neighbor_Neighbors
+public import FictionetEngineLink.Groups.neighbor_Neighbors_new_closure_Insts_CoreOpsFunctionFnMutTupleUsizeQueue
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,9 +32,12 @@ def neighbor.Neighbors.new
   Result (neighbor.Neighbors B N Q)
   := do
   let t ←
-    fictionet_core.table.Table.new (Array Std.U8 16#usize) (neighbor.Neighbor B
-      Q) N
+    fictionet_core.table.Table.new (Array Std.U8 16#usize) neighbor.Neighbor N
   let q ← fictionet_core.queue.Queue.new (Array Std.U8 16#usize) N
-  ok { rows := t, order := q }
+  let a ←
+    core.array.from_fn N
+      (neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueue
+      B N Q) ()
+  ok { rows := t, order := q, pending := a }
 
 end fictionet_engine_link

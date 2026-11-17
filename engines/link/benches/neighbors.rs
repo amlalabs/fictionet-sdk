@@ -41,6 +41,24 @@ fn run(case: &str) {
                 black_box(&mut neighbors).confirm(black_box(address(0)), now, 30_000);
             }
         }
+        "retain-full" => {
+            let at = neighbors.learn(address(0), MAC, None, 0).expect("live row");
+            for offset in 0..4 {
+                neighbors
+                    .retain(at, (offset, 1500))
+                    .expect("pending packet");
+            }
+            for _ in 0..ITERATIONS {
+                let _ = black_box(black_box(&mut neighbors).retain(at, black_box((4, 1500))));
+            }
+        }
+        "release-packet" => {
+            let at = neighbors.learn(address(0), MAC, None, 0).expect("live row");
+            for _ in 0..ITERATIONS {
+                let _ = black_box(black_box(&mut neighbors).retain(at, black_box((0, 1500))));
+                black_box(black_box(&mut neighbors).release(at));
+            }
+        }
         _ => panic!("unknown case"),
     }
     black_box(neighbors);
@@ -48,13 +66,22 @@ fn run(case: &str) {
 }
 
 fn main() {
+    println!("neighbor row bytes: {}", std::mem::size_of::<Neighbor>());
     println!(
-        "neighbor bytes with four retained ranges: {}",
-        std::mem::size_of::<Neighbor<(usize, usize), 4>>()
+        "table item bytes: {}",
+        std::mem::size_of::<Option<([u8; 16], Neighbor)>>()
     );
     match std::env::args().nth(1).as_deref() {
         None | Some("--bench") => {
-            for case in ["single", "full-known", "full-unknown", "changed", "confirm"] {
+            for case in [
+                "single",
+                "full-known",
+                "full-unknown",
+                "changed",
+                "confirm",
+                "retain-full",
+                "release-packet",
+            ] {
                 run(case);
             }
         }

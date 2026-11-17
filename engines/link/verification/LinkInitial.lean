@@ -239,11 +239,8 @@ theorem initial_spec (config : InitialConfig) (draws : InitialDraws) :
     all_goals
       simp [hlocalSpec, htimeValue, cap_value, reachable, routerDue, dadDue]
     all_goals
-      constructor
-      · cases config
-        simp_all
-      · refine ⟨[.Listen allNodes, .Join allNodes, .Listen group], by simpa using he3, ?_⟩
-        simp [event, allNodes_address, hgroupAddr, hlocalSpec]
+      refine ⟨[.Listen allNodes, .Join allNodes, .Listen group], by simpa using he3, ?_⟩
+      simp [event, allNodes_address, hgroupAddr, hlocalSpec]
   · obtain ⟨q4, hq4, he4⟩ :=
       push q3 [.Listen allNodes, .Join allNodes, .Listen group] he3 (by simp) (.Join group)
     obtain ⟨q5, hq5, he5⟩ :=
@@ -255,12 +252,9 @@ theorem initial_spec (config : InitialConfig) (draws : InitialDraws) :
     all_goals
       simp [hlocalSpec, htimeValue, cap_value, reachable, routerDue]
     all_goals
-      constructor
-      · cases config
-        simp_all
-      · refine ⟨[.Listen allNodes, .Join allNodes, .Listen group,
-                 .Join group, .Assigned localIp], by simpa using he5, ?_⟩
-        simp [event, allNodes_address, hgroupAddr, hlocalSpec]
+      refine ⟨[.Listen allNodes, .Join allNodes, .Listen group,
+               .Join group, .Assigned localIp], by simpa using he5, ?_⟩
+      simp [event, allNodes_address, hgroupAddr, hlocalSpec]
 
 theorem initial_view_spec (config : InitialConfig) (draws : InitialDraws) :
     ∃ s, fictionet_engine_link.initial config draws = ok s ∧

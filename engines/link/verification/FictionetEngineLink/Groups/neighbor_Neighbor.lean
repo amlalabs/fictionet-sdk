@@ -25,14 +25,13 @@ namespace fictionet_engine_link
 /-- [fictionet_engine_link::neighbor::Neighbor]
     Source: 'engines/link/src/neighbor.rs'
     Visibility: public -/
-structure neighbor.Neighbor (B : Type _) (Q : Std.Usize) where
+structure neighbor.Neighbor where
   mac : Option (Array Std.U8 6#usize)
   is_router : Bool
   nud : neighbor.Nud
   due : Std.U128
   probes : Std.U8
   source : Array Std.U8 16#usize
-  queue : fictionet_core.queue.Queue B Q
   last_used : Std.U128
   confirmed_at : Std.U128
 
