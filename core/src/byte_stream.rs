@@ -555,12 +555,12 @@ impl Credit {
         })
     }
 
-    /// Whether an HTTP/2 sender's window is held back after a change that
-    /// left it here, given whether it was before: negative, or not positive
-    /// and held back before.
-    pub fn awaits_positive(&self, was: bool) -> bool {
+    /// Whether an HTTP/2 sender's window is held back after a change.
+    /// Only an accepted WINDOW_UPDATE leaving positive credit clears the
+    /// remembered negative window. Pass `window_update` only for that event.
+    pub fn awaits_positive(&self, was: bool, window_update: bool) -> bool {
         let left = self.available();
-        (left < 0) | (was & (left <= 0))
+        (left < 0) | (was & !(window_update & (left > 0)))
     }
 
     /// Whether an HTTP/2 sender may send a DATA frame of `n` octets, with
@@ -574,7 +574,7 @@ impl Credit {
     ) -> bool {
         let fits = !awaits_positive & self.allows(n);
         let empty_end = match reading {
-            EmptyEndStream::Allowed => (n == 0) & last,
+            EmptyEndStream::Allowed => (n == 0) & last & (self.available() <= 0),
             EmptyEndStream::Blocked => false,
         };
         fits | empty_end
@@ -645,6 +645,29 @@ mod tests {
             (buffer.frontier(), buffer.right_edge(), buffer.get(7)),
             (7, 71, None)
         );
+    }
+
+    #[test]
+    fn crypto_keeps_four_kibibytes_beyond_the_first_gap() {
+        let data = [7u8; 4096];
+        let mut small: ReceiveBuffer<4096, 64> = ReceiveBuffer::new(0);
+        assert_eq!(small.insert(STRICT, 1, &data), Err(Refusal::Overflow));
+        assert_eq!(small.frontier(), 0);
+        assert_eq!(small.get(1), None);
+        assert_eq!(small.get(4095), None);
+
+        // The missing byte needs its own slot; the bitmap rounds 4097 up to 4160.
+        let mut buffer: ReceiveBuffer<4160, 65> = ReceiveBuffer::new(0);
+        assert_eq!(buffer.insert(STRICT, 1, &data), Ok(()));
+        assert_eq!(buffer.frontier(), 0);
+        assert_eq!(buffer.get(4096), Some(7));
+        assert_eq!(buffer.insert(STRICT, 0, &[3]), Ok(()));
+        assert_eq!(buffer.frontier(), 4097);
+        let delivered = take(&mut buffer, 4097);
+        assert_eq!(delivered.len(), 4097);
+        assert_eq!(delivered[0], 3);
+        assert_eq!(&delivered[1..], &data);
+        assert_eq!(buffer.window(), 4160);
     }
 
     /// Random segments against a buffer of `Option<u8>` slots kept the plain
@@ -724,18 +747,58 @@ mod tests {
             .shift(65_535, 65_535 - 45_056, 2_147_483_647)
             .unwrap();
         assert_eq!(window.available(), -45_056);
-        assert!(window.awaits_positive(false));
+        assert!(window.awaits_positive(false, false));
         assert!(!window.may_send(EmptyEndStream::Blocked, true, 0, true));
         assert!(window.may_send(EmptyEndStream::Allowed, true, 0, true));
         assert_eq!(window.grant(2_147_483_647 + 45_057, 2_147_483_647), None);
         let open = window.grant(45_057, 2_147_483_647).unwrap();
         assert_eq!(open.available(), 1);
-        assert!(!open.awaits_positive(true));
+        assert!(!open.awaits_positive(true, true));
         let stream = Credit::new(1000).charge_to(800);
         assert_eq!(stream.raise(500), stream);
         let (conn, stream) = Credit::charge_stream(Credit::new(2000), stream, 900).unwrap();
         assert_eq!((conn.used(), stream.used()), (100, 900));
         assert!(!stream.violated());
         assert!(stream.charge_to(1001).violated());
+    }
+
+    #[test]
+    fn settings_cannot_release_a_negative_window() {
+        let max = 2_147_483_647;
+        let initial = Credit::new(65_535).charge(65_535).unwrap();
+        let negative = initial.shift(65_535, 20_479, max).unwrap();
+        let held = negative.awaits_positive(false, false);
+        assert!(held);
+
+        let zero = negative.grant(45_056, max).unwrap();
+        let held = zero.awaits_positive(held, true);
+        assert_eq!(zero.available(), 0);
+        assert!(held);
+        assert!(zero.may_send(EmptyEndStream::Allowed, held, 0, true));
+        assert!(!zero.may_send(EmptyEndStream::Blocked, held, 0, true));
+        assert!(!zero.may_send(EmptyEndStream::Allowed, held, 0, false));
+
+        let positive = zero.shift(20_479, 24_575, max).unwrap();
+        let held = positive.awaits_positive(held, false);
+        assert_eq!(positive.available(), 4096);
+        assert!(held);
+        for reading in [EmptyEndStream::Allowed, EmptyEndStream::Blocked] {
+            assert!(!positive.may_send(reading, held, 0, true));
+            assert!(!positive.may_send(reading, held, 0, false));
+            assert!(!positive.may_send(reading, held, 1, false));
+        }
+        assert_eq!(positive.grant(max, max), None);
+        assert!(positive.awaits_positive(held, false));
+
+        let open = positive.grant(1, max).unwrap();
+        let held = open.awaits_positive(held, true);
+        assert!(!held);
+        assert!(open.may_send(EmptyEndStream::Blocked, held, 4097, false));
+        assert!(!open.may_send(EmptyEndStream::Allowed, held, 4098, false));
+
+        let zero = Credit::new(0);
+        let held = zero.awaits_positive(false, false);
+        assert!(!held);
+        assert!(zero.may_send(EmptyEndStream::Blocked, held, 0, false));
     }
 }
