@@ -164,7 +164,8 @@ theorem sendCheck_meaning (ctx : SendContext) (kind : MessageKind) (representati
     simp only [sendCheck, structuralCheck, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
       List.isEmpty_iff, contentCheck_meaning, lengthCheck_meaning, transferCheck_meaning,
       repeatsCheck_meaning, trailersCheck_meaning, targetCheck_meaning, statusCheck_meaning,
-      methodCheck_meaning, countCheck_meaning, SentMessageValid, SendMessage, NoLengthWithTransfer]
+      methodCheck_meaning, countCheck_meaning, SentMessageValid, SendMessage, NoLengthWithTransfer,
+      show (Version.http3 = .http1) ↔ False by simp, false_implies, and_true]
   all_goals tauto
 
 theorem send_count_ext (ctx : SendContext) (kind : MessageKind) (representation : Option Nat)
@@ -263,6 +264,8 @@ def response (status : String) : List HttpSemantics.Field :=
 def context (methodValue : String) : SendContext :=
   { listBased := fun _ => false
     extraConnection := fun _ => false
+    endToEnd := fun _ => false
+    peerHttp10 := false
     otherMandatory := fun _ => false
     trailerPermitted := fun identifier => identifier == ascii "x-check"
     contentTypeValid := fun headers => evaluatedValues headers (ascii "content-type") == [ascii "text/plain"]
