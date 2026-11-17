@@ -16,6 +16,11 @@ def pctAt : Bytes → Bool
   | x :: h1 :: h2 :: _ => x == bPercent && isHexdig h1 && isHexdig h2
   | _ => false
 
+/-- The length of the leading scheme, or zero if it has no initial ALPHA. -/
+def schemeLen : Bytes → Nat
+  | [] => 0
+  | x :: r => if isAlpha x then 1 + (r.takeWhile isSchemeChar).length else 0
+
 /-- The length of the longest `*( class / pct-encoded )` at the front. -/
 def pctLen (p : Byte → Bool) : Bytes → Nat
   | [] => 0
