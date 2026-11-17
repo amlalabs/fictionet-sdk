@@ -309,8 +309,15 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
     (∀ k', k' ≠ k → db'.binding k' = db.binding k')
   | .bootRequest, some .inform =>
     -- §3.4, §4.3.5: an ACK with local parameters, no address allocation;
-    -- the server "MUST NOT check for an existing lease".
-    db.sameLeases db' ∧ (∃ m, reply = some (.ackInform req, m))
+    -- the server "MUST NOT check for an existing lease". Section 4.2
+    -- permits administrative refusal. An unanswerable request must be
+    -- refused: RFC 6842 section 3 requires echoing its client identifier,
+    -- including a long identifier split under RFC 3396 sections 4 and 6,
+    -- while section 3.5 and RFC 2132 section 9.10 bound the reply size.
+    db.sameLeases db' ∧
+      ((reply = none ∧ ¬ ∃ m b, Conforms b m ∧
+        ServerSendMust self (.ackInform req) m ∧ ServerBytesMust (.ackInform req) b) ∨
+       ∃ m, reply = some (.ackInform req, m))
   | _, _ =>
     -- §4.3: a server receives DHCPDISCOVER, DHCPREQUEST, DHCPDECLINE,
     -- DHCPRELEASE and DHCPINFORM from clients only.
