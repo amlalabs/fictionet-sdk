@@ -1,6 +1,7 @@
 import Http3EngineSpec
 import Http3Streaming
 import Http3Payload
+import Http3EngineSpec.Instructions
 
 /-!
 Bridges from actual incremental parser schedules to the HTTP engine's batch
@@ -262,6 +263,22 @@ structure StreamingEngine (σ φ π χ ψ δ : Type) where
   sections : Qpack.Streaming.Section.Reader ψ
   data : DataReader σ δ
 
+/-- QPACK instruction ingress is an actual derived operation of the byte
+interface. It calls this implementation's element reader and transition gate;
+its inputs are not independently fabricated whole-instruction events. -/
+def StreamingEngine.startInstructions {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (adapter : Adapter) (config : Config)
+    (state : σ) (stream : Nat) : Option (Instructions.State σ χ) :=
+  Instructions.start impl.transitions impl.elements adapter config state stream
+
+def StreamingEngine.readInstruction {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (state : Instructions.State σ χ) (input : Bytes) :
+    Instructions.Result σ χ := Instructions.feed impl.transitions impl.elements state input
+
+def StreamingEngine.finishInstructions {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (state : Instructions.State σ χ) :
+    Option (Instructions.State σ χ) := Instructions.finish impl.transitions impl.elements state
+
 structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
     (impl : StreamingEngine σ φ π χ ψ δ) : Prop where
   transitions : Obligations trust impl.transitions
@@ -270,6 +287,29 @@ structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
   elements : Qpack.Streaming.ReaderObligations impl.elements
   sections : Qpack.Streaming.Section.Obligations impl.sections
   data : DataReadObligations impl.transitions impl.data
+
+theorem StreamingObligations.instruction_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (state : Instructions.State σ χ) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (impl.readInstruction state input).rest :=
+  Instructions.feed_source _ _ correct.elements state input
+
+theorem StreamingObligations.instruction_step {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (config : Config) (state : Instructions.State σ χ) (input : Bytes) (delivered : Event)
+    (valid : ConfigValid config) (reachable : impl.transitions.Reachable trust config state.engine)
+    (taken : (impl.readInstruction state input).delivered = some delivered) :
+    Step config (impl.transitions.view state.engine) delivered
+      (impl.transitions.view (impl.readInstruction state input).state.engine) :=
+  Instructions.delivered_refines correct.transitions config state input delivered valid reachable taken
+
+theorem StreamingObligations.instruction_bounded {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (state : Instructions.State σ χ) (input : Bytes)
+    (safe : Qpack.Streaming.Bounded state.limits (impl.elements.view state.parser)) :
+    Qpack.Streaming.Bounded state.limits
+      (impl.elements.view (impl.readInstruction state input).state.parser) :=
+  Instructions.feed_bounded _ _ correct.elements state input safe
 
 theorem data_read_source {σ δ : Type} {impl : Engine σ} {reader : DataReader σ δ}
     (correct : DataReadObligations impl reader) (state : δ) (input : Bytes) :
