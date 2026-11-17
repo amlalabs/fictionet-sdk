@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.timers_TimerArmError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,55 +26,69 @@ namespace fictionet_core
 /-- [fictionet_core::timers::TimerTable]
     Source: 'core/src/timers.rs'
     Visibility: public -/
-structure timers.TimerTable (N : Std.Usize) where
+structure timers.TimerTable (N : Std.Usize) (CAPACITY : Std.Usize) where
   heap : Array Std.Usize N
   slot_of : Array Std.Usize N
   deadlines : Array Time N
   len : Std.Usize
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::new]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::new]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerTable.new (N : Std.Usize) : Result (timers.TimerTable N) := do
+def timers.TimerTable.new
+  (N : Std.Usize) (CAPACITY : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
+  := do
   let a := Array.repeat N 0#usize
   let a1 := Array.repeat N N
   let a2 := Array.repeat N 0#u64
   ok { heap := a, slot_of := a1, deadlines := a2, len := 0#usize }
 
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N>}::default]:
+/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N, CAPACITY>}::default]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.Insts.CoreDefaultDefault.default
-  (N : Std.Usize) : Result (timers.TimerTable N) := do
-  timers.TimerTable.new N
+  (N : Std.Usize) (CAPACITY : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
+  := do
+  timers.TimerTable.new N CAPACITY
 
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N>}]
+/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N, CAPACITY>}]
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerTable.Insts.CoreDefaultDefault (N : Std.Usize) :
-  core.default.Default (timers.TimerTable N) := {
-  default := timers.TimerTable.Insts.CoreDefaultDefault.default N
+def timers.TimerTable.Insts.CoreDefaultDefault (N : Std.Usize) (CAPACITY :
+  Std.Usize) : core.default.Default (timers.TimerTable N CAPACITY) := {
+  default := timers.TimerTable.Insts.CoreDefaultDefault.default N CAPACITY
 }
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::len]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::len]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.impl.len
-  {N : Std.Usize} (self : timers.TimerTable N) : Result Std.Usize := do
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  :
+  Result Std.Usize
+  := do
   ok self.len
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::is_empty]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::is_empty]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.is_empty
-  {N : Std.Usize} (self : timers.TimerTable N) : Result Bool := do
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  :
+  Result Bool
+  := do
   ok (self.len = 0#usize)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::next_deadline]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::next_deadline]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.next_deadline
-  {N : Std.Usize} (self : timers.TimerTable N) : Result (Option Time) := do
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  :
+  Result (Option Time)
+  := do
   if self.len = 0#usize
   then ok none
   else
@@ -81,10 +96,11 @@ def timers.TimerTable.next_deadline
     let t ← Array.index_usize self.deadlines i
     ok (some t)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::holds]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::holds]:
     Source: 'core/src/timers.rs' -/
 def timers.TimerTable.holds
-  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (row : Std.Usize) :
   Result Bool
   := do
   if row < N
@@ -92,11 +108,12 @@ def timers.TimerTable.holds
        ok (i < self.len)
   else ok false
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::deadline]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::deadline]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.deadline
-  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (row : Std.Usize) :
   Result (Option Time)
   := do
   let b ← timers.TimerTable.holds self row
@@ -105,11 +122,11 @@ def timers.TimerTable.deadline
        ok (some t)
   else ok none
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::fires_before]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::fires_before]:
     Source: 'core/src/timers.rs' -/
 def timers.TimerTable.fires_before
-  {N : Std.Usize} (self : timers.TimerTable N) (a : Std.Usize) (b : Std.Usize)
-  :
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (a : Std.Usize) (b : Std.Usize) :
   Result Bool
   := do
   let t ← Array.index_usize self.deadlines a
@@ -118,12 +135,12 @@ def timers.TimerTable.fires_before
   then ok (t < t1)
   else ok (a < b)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::swap]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::swap]:
     Source: 'core/src/timers.rs' -/
 def timers.TimerTable.swap
-  {N : Std.Usize} (self : timers.TimerTable N) (i : Std.Usize) (j : Std.Usize)
-  :
-  Result (timers.TimerTable N)
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (i : Std.Usize) (j : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
   := do
   let a ← Array.index_usize self.heap i
   let b ← Array.index_usize self.heap j
@@ -133,13 +150,14 @@ def timers.TimerTable.swap
   let a4 ← Array.update a3 a j
   ok { self with heap := a2, slot_of := a4 }
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]: loop body 0:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_down]: loop body 0:
     Source: 'core/src/timers.rs' -/
 @[rust_loop_body]
 def timers.TimerTable.sift_down_loop.body
-  {N : Std.Usize} (self : timers.TimerTable N) (parent : Std.Usize) :
-  Result (ControlFlow ((timers.TimerTable N) × Std.Usize) ((Array Std.Usize N)
-    × (Array Std.Usize N) × (Array Time N) × Std.Usize))
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (parent : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable N CAPACITY) × Std.Usize) ((Array
+    Std.Usize N) × (Array Std.Usize N) × (Array Time N) × Std.Usize))
   := do
   let i ← self.len / 2#usize
   if parent < i
@@ -168,11 +186,12 @@ def timers.TimerTable.sift_down_loop.body
     else ok (done (self.heap, self.slot_of, self.deadlines, self.len))
   else ok (done (self.heap, self.slot_of, self.deadlines, self.len))
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]: loop 0:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_down]: loop 0:
     Source: 'core/src/timers.rs' -/
 @[rust_loop]
 def timers.TimerTable.sift_down_loop
-  {N : Std.Usize} (self : timers.TimerTable N) (parent : Std.Usize) :
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (parent : Std.Usize) :
   Result ((Array Std.Usize N) × (Array Std.Usize N) × (Array Time N) ×
     Std.Usize)
   := do
@@ -181,22 +200,24 @@ def timers.TimerTable.sift_down_loop
       parent1)
     (self, parent)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_down]:
     Source: 'core/src/timers.rs' -/
 def timers.TimerTable.sift_down
-  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
-  Result (timers.TimerTable N)
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  («at» : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
   := do
   let (a, a1, a2, i) ← timers.TimerTable.sift_down_loop self «at»
   ok { heap := a, slot_of := a1, deadlines := a2, len := i }
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]: loop body 0:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_up]: loop body 0:
     Source: 'core/src/timers.rs' -/
 @[rust_loop_body]
 def timers.TimerTable.sift_up_loop.body
-  {N : Std.Usize} (self : timers.TimerTable N) (child : Std.Usize) :
-  Result (ControlFlow ((timers.TimerTable N) × Std.Usize) (timers.TimerTable
-    N))
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (child : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable N CAPACITY) × Std.Usize)
+    (timers.TimerTable N CAPACITY))
   := do
   if child > 0#usize
   then
@@ -212,36 +233,39 @@ def timers.TimerTable.sift_up_loop.body
     else ok (done self)
   else ok (done self)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]: loop 0:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_up]: loop 0:
     Source: 'core/src/timers.rs' -/
 @[rust_loop]
 def timers.TimerTable.sift_up_loop
-  {N : Std.Usize} (self : timers.TimerTable N) (child : Std.Usize) :
-  Result (timers.TimerTable N)
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (child : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
   := do
   loop
     (fun (self1, child1) => timers.TimerTable.sift_up_loop.body self1 child1)
     (self, child)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_up]:
     Source: 'core/src/timers.rs' -/
 @[reducible]
 def timers.TimerTable.sift_up
-  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
-  Result (timers.TimerTable N)
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  («at» : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
   := do
   timers.TimerTable.sift_up_loop self «at»
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::arm]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::arm]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.arm
-  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize)
-  (deadline : Time) :
-  Result ((core.result.Result Unit Std.Usize) × (timers.TimerTable N))
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (row : Std.Usize) (deadline : Time) :
+  Result ((core.result.Result Unit timers.TimerArmError) × (timers.TimerTable
+    N CAPACITY))
   := do
   if row >= N
-  then ok (core.result.Result.Err row, self)
+  then ok (core.result.Result.Err (timers.TimerArmError.OutOfRange row), self)
   else
     let «at» ← Array.index_usize self.slot_of row
     if «at» < self.len
@@ -260,49 +284,56 @@ def timers.TimerTable.arm
           timers.TimerTable.sift_down { self with deadlines := a } «at»
         ok (core.result.Result.Ok (), self1)
     else
-      let a ← Array.update self.heap self.len row
-      let a1 ← Array.update self.slot_of row self.len
-      let a2 ← Array.update self.deadlines row deadline
-      let i ← self.len + 1#usize
-      let self1 ←
-        timers.TimerTable.sift_up
-          { heap := a, slot_of := a1, deadlines := a2, len := i } self.len
-      ok (core.result.Result.Ok (), self1)
+      if self.len >= CAPACITY
+      then ok (core.result.Result.Err (timers.TimerArmError.Full row), self)
+      else
+        let a ← Array.update self.heap self.len row
+        let a1 ← Array.update self.slot_of row self.len
+        let a2 ← Array.update self.deadlines row deadline
+        let i ← self.len + 1#usize
+        let self1 ←
+          timers.TimerTable.sift_up
+            { heap := a, slot_of := a1, deadlines := a2, len := i } self.len
+        ok (core.result.Result.Ok (), self1)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::remove]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::remove]:
     Source: 'core/src/timers.rs' -/
 def timers.TimerTable.remove
-  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
-  Result (timers.TimerTable N)
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  («at» : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
   := do
   let row ← Array.index_usize self.heap «at»
   let last ← self.len - 1#usize
-  let (_, index_mut_back) ← Array.index_mut_usize self.slot_of row
   if «at» = last
-  then let a := index_mut_back N
-       ok { self with slot_of := a, len := last }
+  then
+    let a ← Array.update self.slot_of row N
+    ok { self with slot_of := a, len := last }
   else
     let moved ← Array.index_usize self.heap last
-    let a ← Array.update self.heap «at» moved
-    let a1 := index_mut_back N
-    let a2 ← Array.update a1 moved «at»
-    let b ←
-      timers.TimerTable.fires_before
-        { self with heap := a, slot_of := a2, len := last } moved row
-    if b
+    let earlier ← timers.TimerTable.fires_before self moved row
+    let a ← Array.update self.slot_of row N
+    let (_, index_mut_back) ← Array.index_mut_usize self.heap «at»
+    let (_, index_mut_back1) ← Array.index_mut_usize a moved
+    if earlier
     then
+      let a1 := index_mut_back moved
+      let a2 := index_mut_back1 «at»
       timers.TimerTable.sift_up
-        { self with heap := a, slot_of := a2, len := last } «at»
+        { self with heap := a1, slot_of := a2, len := last } «at»
     else
+      let a1 := index_mut_back moved
+      let a2 := index_mut_back1 «at»
       timers.TimerTable.sift_down
-        { self with heap := a, slot_of := a2, len := last } «at»
+        { self with heap := a1, slot_of := a2, len := last } «at»
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::cancel]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::cancel]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.cancel
-  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
-  Result (timers.TimerTable N)
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (row : Std.Usize) :
+  Result (timers.TimerTable N CAPACITY)
   := do
   let b ← timers.TimerTable.holds self row
   if b
@@ -311,12 +342,13 @@ def timers.TimerTable.cancel
     timers.TimerTable.remove self «at»
   else ok self
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::pop_due]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::pop_due]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.pop_due
-  {N : Std.Usize} (self : timers.TimerTable N) (now : Time) :
-  Result ((Option (Std.Usize × Time)) × (timers.TimerTable N))
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  (now : Time) :
+  Result ((Option (Std.Usize × Time)) × (timers.TimerTable N CAPACITY))
   := do
   if self.len = 0#usize
   then ok (none, self)
