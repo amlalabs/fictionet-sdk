@@ -1720,6 +1720,15 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       r.message.ciaddr ≠ 0 → onSubnet p r.message.ciaddr = true →
       InformReply c r pool reply → ReplyRoute r.message reply r.directUnicastPossible dest →
       ServerReceive c entropy s r { s with outputs := s.outputs ++ [.send ⟨reply, dest⟩] }
+  /-- RFC 2131 sections 3.5 and 4.2, RFC 2132 section 9.10 and RFC 6842
+  section 3: an identifier echo can exceed the client's reply limit.
+  Refuse only when no required reply can be constructed; an ordinary
+  representable INFORM still requires the preceding response. This
+  feasibility test does not inspect the binding database. -/
+  | informUnrepresentable (s : ServerState) (r : Received) (pool : Nat) (p : Pool) :
+      r.message.msgType = .inform → receivePool c r = some pool → c.pools[pool]? = some p →
+      r.message.ciaddr ≠ 0 → onSubnet p r.message.ciaddr = true →
+      (¬ ∃ reply, InformReply c r pool reply) → ServerReceive c entropy s r s
   | inconsistentInform (s : ServerState) (r : Received) (pool : Nat) (p : Pool) :
       r.message.msgType = .inform → receivePool c r = some pool → c.pools[pool]? = some p →
       (r.message.ciaddr = 0 ∨ onSubnet p r.message.ciaddr = false) → ServerReceive c entropy s r s

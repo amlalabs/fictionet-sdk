@@ -130,17 +130,17 @@ private theorem decoded_option_length {b : Bytes} {rd : Reading} {c : UInt8} {v 
                     simp only [List.length_drop, slice, List.length_take] at *
                     omega
 
-private def longId : Bytes := List.replicate 800 1
+def longId : Bytes := List.replicate 800 1
 
 private def longInstances : List (UInt8 × Bytes) :=
   [(53, [8]), (57, [2, 64])] ++ List.replicate 4 (61, List.replicate 200 1)
 
-private def longInform : Dhcp.Message :=
+def longInform : Dhcp.Message :=
   { Dhcp.Examples.discoverMessage with
     ciaddr := 0xc000020a
     opts := collect longInstances }
 
-private def longPayload : Bytes :=
+def longPayload : Bytes :=
   [1, 1, 6, 0, 18, 52, 86, 120, 0, 0, 128, 0, 192, 0, 2, 10] ++
     List.replicate 12 0 ++ [2, 0, 0, 0, 0, 1] ++ List.replicate 202 0 ++ cookie ++
     [53, 1, 8, 57, 2, 2, 64] ++
