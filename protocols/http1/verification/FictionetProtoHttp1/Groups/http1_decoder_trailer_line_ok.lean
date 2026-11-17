@@ -21,7 +21,9 @@ public import FictionetProtoHttp1.Groups.http1_field_Shape
 public import FictionetProtoHttp1.Groups.http1_field_OTHER
 public import FictionetProtoHttp1.Groups.http1_head_move_down_loop
 public import FictionetProtoHttp1.Groups.http1_decoder_folded_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_over_at
 public import FictionetProtoHttp1.Groups.http1_lines_Tail
+public import FictionetProtoHttp1.Groups.http1_decoder_line_ruled_out
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -181,16 +183,26 @@ def http1.decoder.Decoder.trailers
         let s ← lift (Array.to_slice self2.buffer)
         http1.class.part s 0#usize self2.filled
       else ok rest
-    let known ←
+    let over ←
       match found with
-      | http1.lines.Found.More => ok true
-      | http1.lines.Found.End _ => ok true
+      | http1.lines.Found.More => ok false
+      | http1.lines.Found.End _ => ok false
       | http1.lines.Found.EndOver _ => ok true
       | http1.lines.Found.BareLf => ok false
       | http1.lines.Found.Start _ => ok false
       | http1.lines.Found.TooLarge => ok true
+      | http1.lines.Found.BareLfOver => ok true
+    let b1 ←
+      match found with
+      | http1.lines.Found.More => ok true
+      | http1.lines.Found.End _ => ok true
+      | http1.lines.Found.EndOver _ => ok false
+      | http1.lines.Found.BareLf => ok false
+      | http1.lines.Found.Start _ => ok false
+      | http1.lines.Found.TooLarge => ok false
+      | http1.lines.Found.BareLfOver => ok false
     let (tc, flaw) ←
-      if known
+      if over || b1
       then
         do
         let s ← lift (Array.to_slice self2.rows)
@@ -198,7 +210,19 @@ def http1.decoder.Decoder.trailers
           http1.decoder.trailer_flaw self2.check self2.scanner s bytes
         ok (tc1, flaw1)
       else ok (self2.check, true)
-    if flaw
+    let flaw1 ←
+      if flaw && over
+      then
+        do
+        let s ← lift (Array.to_slice self2.rows)
+        let ruled ← http1.decoder.ruled_out_at self2.scanner s bytes
+        let passed ←
+          http1.lines.Scanner.over_at self2.scanner bytes self.trailer_bounds
+        if self2.server
+        then ok (ruled < passed)
+        else ok (ruled <= passed)
+      else ok flaw
+    if flaw1
     then
       let (self3, out1) ←
         http1.decoder.Decoder.stop { self2 with check := tc }
@@ -210,7 +234,7 @@ def http1.decoder.Decoder.trailers
       | http1.lines.Found.More =>
         ok (false, { self2 with check := tc }, { out with consumed := i })
       | http1.lines.Found.End length =>
-        let (b1, i1, a, a1, count) ←
+        let (b2, i1, a, a1, count) ←
           if self2.server
           then
             ok (self2.buffered, self2.filled, self2.rows, self2.buffer,
@@ -225,10 +249,10 @@ def http1.decoder.Decoder.trailers
                 http1.class.part s 0#usize self2.filled
               else ok rest
             let s ← lift (Array.to_slice self2.rows)
-            let b2 ← http1.decoder.folded rest1 s self2.scanner.count
-            if b2
+            let b3 ← http1.decoder.folded rest1 s self2.scanner.count
+            if b3
             then
-              let (b3, i2, a2) ←
+              let (b4, i2, a2) ←
                 if self2.buffered
                 then ok (self2.buffered, self2.filled, self2.buffer)
                 else
@@ -246,12 +270,12 @@ def http1.decoder.Decoder.trailers
                 http1.head.unfold s1 s2 self2.scanner.count
               let a3 := to_slice_mut_back1 s4
               let a4 := to_slice_mut_back s3
-              ok (b3, i2, a3, a4, count1)
+              ok (b4, i2, a3, a4, count1)
             else
               ok (self2.buffered, self2.filled, self2.rows, self2.buffer,
                 self2.scanner.count)
         let (a2, «section») ←
-          if b1
+          if b2
           then
             do
             let s ← lift (Array.to_slice a1)
@@ -273,7 +297,7 @@ def http1.decoder.Decoder.trailers
               {
                 self2
                   with
-                  buffered := b1,
+                  buffered := b2,
                   filled := i1,
                   fields := count,
                   check := tc,
@@ -288,7 +312,7 @@ def http1.decoder.Decoder.trailers
               {
                 self2
                   with
-                  buffered := b1,
+                  buffered := b2,
                   filled := i1,
                   fields := count,
                   check := tc,
@@ -337,6 +361,19 @@ def http1.decoder.Decoder.trailers
               { out with consumed := i }
           ok (false, self3, out1)
       | http1.lines.Found.TooLarge =>
+        if self2.server
+        then
+          let (self3, out1) ←
+            http1.decoder.Decoder.stop { self2 with check := tc }
+              { out with consumed := i } (http1.decoder.Event.BrokenBody
+              http1.head.RequestError.TrailerTooLarge) http1.head.After.Close
+          ok (false, self3, out1)
+        else
+          let (self3, out1) ←
+            http1.decoder.Decoder.give_up { self2 with check := tc }
+              { out with consumed := i }
+          ok (false, self3, out1)
+      | http1.lines.Found.BareLfOver =>
         if self2.server
         then
           let (self3, out1) ←

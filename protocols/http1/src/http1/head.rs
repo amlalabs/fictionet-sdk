@@ -5,8 +5,9 @@
 
 use super::class::{at, exact, part, put, set_word, spaces, trimmed, word};
 use super::field::{
-    CONNECTION, CONTENT_LENGTH, ContentLength, EXPECT, HOST, KNOWN, Shape, TRANSFER_ENCODING,
-    connection, content_length, expect, field_line, transfer_encoding,
+    CONNECTION, CONTENT_LENGTH, Connection, ContentLength, EXPECT, HOST, KNOWN, Shape,
+    TRANSFER_ENCODING, UPGRADE, connection, content_length, expect, field_line, transfer_encoding,
+    upgrade,
 };
 use super::lines::{Row, Scanner, row, set_row};
 use super::start::{Form, RequestLine, Version, request_line, status_line};
@@ -241,10 +242,10 @@ pub(super) fn host_ok(bytes: &[u8], rows: &[Row], section: &Section, version: Ve
     host_value(bytes, line.value_start as usize, line.value_end as usize)
 }
 
-/// Whether the connection persists after a message of `version` with these
-/// fields (RFC 9112 9.3; `persists` with `honorKeepAlive`).
-pub(super) fn persists(bytes: &[u8], rows: &[Row], section: &Section, version: Version) -> bool {
-    let options = connection(bytes, rows, first_of(section, CONNECTION), false);
+/// Whether the connection persists after a message of `version` whose
+/// Connection field has these options (RFC 9112 9.3; `persists` with
+/// `honorKeepAlive`).
+pub(super) fn persists(options: &Connection, version: Version) -> bool {
     if options.close {
         return false;
     }
@@ -358,9 +359,21 @@ pub struct RequestHead {
     /// Chunked codings still on the content after the final one is removed
     /// (`codingsOf`); zero unless the peer applied chunked more than once.
     pub codings: usize,
-    /// The server closes the connection after its response
-    /// (`closeRequired`).
+    /// The server closes the connection after its response: exactly the
+    /// spec's `closeRequired`. That is: both Content-Length and
+    /// Transfer-Encoding (RFC 9112 6.1), or HTTP/1.0 with Transfer-Encoding
+    /// (RFC 9112 6.1), or the connection does not persist (`persists` is
+    /// false: the option "close", or a version below 1.1 without the
+    /// option "keep-alive"; RFC 9112 9.3).
     pub close: bool,
+    /// The Connection field has the option "close" (`hasConnectionOption`).
+    pub connection_close: bool,
+    /// The Connection field has the option "upgrade".
+    pub connection_upgrade: bool,
+    /// The Upgrade field names a protocol (`upgradeList` with a member).
+    pub upgrade: bool,
+    /// The head has a Transfer-Encoding field line (`countOf` above zero).
+    pub transfer_encoding: bool,
     /// The Expect field has the member "100-continue" (`hasExpect100`).
     pub expect_continue: bool,
     /// The Expect field has another member (`hasOtherExpectation`).
@@ -377,6 +390,10 @@ impl RequestHead {
         kind: BodyKind::None,
         codings: 0,
         close: true,
+        connection_close: false,
+        connection_upgrade: false,
+        upgrade: false,
+        transfer_encoding: false,
         expect_continue: false,
         expect_other: false,
     };
@@ -398,6 +415,8 @@ pub(super) enum Extent {
     /// Its start, up to an LF with no CR before it: no extension of it
     /// splits into lines.
     Unsplittable,
+    /// The same, and the LF passed a header limit.
+    UnsplittableOver,
 }
 
 /// The one outcome of a request head (`Event.requestHead`,
@@ -541,7 +560,12 @@ fn request_facts(
     let coded = lines_of(section, TRANSFER_ENCODING) != 0;
     let both = (lines_of(section, CONTENT_LENGTH) != 0) & coded;
     let old = line.version.is_10() & coded;
-    read.close = both | old | !persists(bytes, rows, section, line.version);
+    let options = connection(bytes, rows, first_of(section, CONNECTION), false);
+    read.close = both | old | !persists(&options, line.version);
+    read.connection_close = options.close;
+    read.connection_upgrade = options.upgrade;
+    read.upgrade = upgrade(bytes, rows, first_of(section, UPGRADE));
+    read.transfer_encoding = coded;
     let expected = expect(bytes, rows, first_of(section, EXPECT), false);
     read.expect_continue = expected.continue_100;
     read.expect_other = expected.other;
@@ -594,6 +618,11 @@ pub(super) fn request_head(
     }
     if matches!(extent, Extent::Unsplittable) {
         return Verdict::Rejected(RequestError::Malformed);
+    }
+    if matches!(extent, Extent::UnsplittableOver) {
+        // The size limit has a required status; whitespace before a colon
+        // is judged on a head that can still end (`wsBeforeColonB`).
+        return Verdict::Rejected(RequestError::HeaderTooLarge);
     }
     let section = field_section(bytes, rows, count);
     let whole = matches!(extent, Extent::Whole | Extent::WholeOver);
@@ -670,11 +699,21 @@ pub struct ResponseHead {
     pub kind: BodyKind,
     /// Transfer codings still on the content (`respCodingsOf`).
     pub codings: usize,
-    /// What follows the response once its body is over (`RecvResponse`):
-    /// the connection closes when it does not persist (RFC 9112 9.3), when
-    /// the body runs to the close, and after an HTTP/1.0 response with
-    /// Transfer-Encoding (RFC 9112 6.1).
+    /// What follows the response once its body is over: the `After` of the
+    /// spec's `RecvResponse` (the reference's `afterMessage`). `Close` when
+    /// it is an HTTP/1.0 response with Transfer-Encoding (RFC 9112 6.1),
+    /// whatever its kind; else `Tunnel` or `Switched` for those kinds; else
+    /// `Close` when the body runs to the close or the connection does not
+    /// persist (`persists` is false; RFC 9112 9.3); else `Next`.
     pub after: After,
+    /// The Connection field has the option "close" (`hasConnectionOption`).
+    pub connection_close: bool,
+    /// The Connection field has the option "upgrade".
+    pub connection_upgrade: bool,
+    /// The Upgrade field names a protocol (`upgradeList` with a member).
+    pub upgrade: bool,
+    /// The head has a Transfer-Encoding field line (`countOf` above zero).
+    pub transfer_encoding: bool,
 }
 
 impl ResponseHead {
@@ -685,6 +724,10 @@ impl ResponseHead {
         kind: BodyKind::None,
         codings: 0,
         after: After::Close,
+        connection_close: false,
+        connection_upgrade: false,
+        upgrade: false,
+        transfer_encoding: false,
     };
 }
 
@@ -756,8 +799,14 @@ pub(super) fn response_head(
     read.version = line.version;
     read.status = line.code;
     read.reason = span(base.wrapping_add(line.reason), start.end as usize);
-    let faulty = line.version.is_10() & (lines_of(&section, TRANSFER_ENCODING) != 0);
-    let keeps = persists(bytes, rows, &section, line.version);
+    let coded = lines_of(&section, TRANSFER_ENCODING) != 0;
+    let faulty = line.version.is_10() & coded;
+    let options = connection(bytes, rows, first_of(&section, CONNECTION), false);
+    let keeps = persists(&options, line.version);
+    read.connection_close = options.close;
+    read.connection_upgrade = options.upgrade;
+    read.upgrade = upgrade(bytes, rows, first_of(&section, UPGRADE));
+    read.transfer_encoding = coded;
     if let Some(kind) = bodiless(asked, line.code) {
         read.kind = kind;
         read.after = follows(kind, faulty, keeps);

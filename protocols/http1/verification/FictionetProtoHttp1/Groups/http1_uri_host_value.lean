@@ -10,7 +10,6 @@ public import FictionetProtoHttp1.Groups.http1_uri_port_loop
 public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_head_lines_of
 public import FictionetProtoHttp1.Groups.http1_field_HOST
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -39,4 +39,21 @@ def http1.field.Cursor.peek
     then ok (UScalar.cast .U16 44#u8)
     else ok http1.field.END
 
+/-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::semicolon]:
+    Source: 'protocols/http1/src/http1/field.rs' -/
+def http1.field.Cursor.semicolon
+  (self : http1.field.Cursor) («section» : Slice Std.U8) :
+  Result (Bool × http1.field.Cursor)
+  := do
+  let (_, self1) ← http1.field.Cursor.ows self «section»
+  let i ← http1.field.Cursor.peek self1 «section»
+  let i1 ← lift (UScalar.cast .U16 59#u8)
+  if i != i1
+  then ok (false, self)
+  else
+    let i2 ← lift (core.num.Usize.wrapping_add self1.at 1#usize)
+    let (_, ahead) ←
+      http1.field.Cursor.ows { self1 with «at» := i2 } «section»
+    ok (true, ahead)
+
 end fictionet_proto_http1

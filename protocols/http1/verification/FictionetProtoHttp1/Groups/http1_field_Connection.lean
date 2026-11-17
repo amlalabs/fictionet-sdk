@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_start_Version
+public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
+public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,5 +29,22 @@ structure http1.field.Connection where
   valid : Bool
   close : Bool
   keep_alive : Bool
+  upgrade : Bool
+
+/-- [fictionet_proto_http1::http1::head::persists]:
+    Source: 'protocols/http1/src/http1/head.rs' -/
+def http1.head.persists
+  (options : http1.field.Connection) (version : http1.start.Version) :
+  Result Bool
+  := do
+  if options.close
+  then ok false
+  else
+    let b ← http1.start.Version.at_least_11 version
+    if b
+    then ok true
+    else
+      let b1 ← http1.start.Version.is_10 version
+      ok (b1 && options.keep_alive)
 
 end fictionet_proto_http1

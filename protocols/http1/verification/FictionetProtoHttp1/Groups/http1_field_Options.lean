@@ -3,6 +3,14 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_class_part
+public import FictionetProtoHttp1.Groups.http1_class_same_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Row
+public import FictionetProtoHttp1.Groups.http1_field_Connection
+public import FictionetProtoHttp1.Groups.http1_field_Cursor
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
+public import FictionetProtoHttp1.Groups.http1_field_Member
+public import FictionetProtoHttp1.Groups.http1_field_list_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +33,77 @@ namespace fictionet_proto_http1
 structure http1.field.Options where
   close : Bool
   keep_alive : Bool
+  upgrade : Bool
+
+/-- [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Options}::member]:
+    Source: 'protocols/http1/src/http1/field.rs' -/
+def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember.member
+  (self : http1.field.Options) («section» : Slice Std.U8)
+  (_rows : Slice http1.lines.Row) (cursor : http1.field.Cursor) :
+  Result (Bool × http1.field.Options × http1.field.Cursor)
+  := do
+  let ((start, «end»), cursor1) ←
+    http1.field.Cursor.token cursor «section»
+  let option ← http1.class.part «section» start «end»
+  let s ←
+    lift (Array.to_slice
+      (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+  let b ← http1.class.same option s
+  let self1 ← if b
+                then ok { self with close := true }
+                else ok self
+  let s1 ←
+    lift (Array.to_slice
+      (Array.make 10#usize [
+        107#u8, 101#u8, 101#u8, 112#u8, 45#u8, 97#u8, 108#u8, 105#u8, 118#u8,
+        101#u8
+        ]))
+  let b1 ← http1.class.same option s1
+  let self2 ← if b1
+                then ok { self1 with keep_alive := true }
+                else ok self1
+  let s2 ←
+    lift (Array.to_slice
+      (Array.make 7#usize [
+        117#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
+        ]))
+  let b2 ← http1.class.same option s2
+  let self3 ← if b2
+                then ok { self2 with upgrade := true }
+                else ok self2
+  ok («end» != start, self3, cursor1)
+
+/-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Options}]
+    Source: 'protocols/http1/src/http1/field.rs' -/
+@[reducible]
+def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember :
+  http1.field.Member http1.field.Options := {
+  member :=
+    http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember.member
+}
+
+/-- [fictionet_proto_http1::http1::field::connection]:
+    Source: 'protocols/http1/src/http1/field.rs' -/
+def http1.field.connection
+  («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
+  (first : Std.Usize) (sender : Bool) :
+  Result http1.field.Connection
+  := do
+  if first = 0#usize
+  then
+    ok { valid := true, close := false, keep_alive := false, upgrade := false }
+  else
+    let (valid, options) ←
+      http1.field.list
+        http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember
+        «section» rows first
+        { close := false, keep_alive := false, upgrade := false } sender
+    ok
+      {
+        valid,
+        close := (valid && options.close),
+        keep_alive := (valid && options.keep_alive),
+        upgrade := (valid && options.upgrade)
+      }
 
 end fictionet_proto_http1
