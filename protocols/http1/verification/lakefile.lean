@@ -30,3 +30,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeIpFacts
 
 @[default_target] lean_lib Http1BridgeIp
+
+@[default_target] lean_lib Http1BridgeUriScheme
