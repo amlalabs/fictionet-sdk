@@ -1,3 +1,6 @@
+module
+@[expose] public section
+
 namespace DhcpHostDefaults
 
 /-! # Host configuration defaults carried by DHCP
