@@ -30,4 +30,58 @@ inductive dhcp.Phase where
 | Value : dhcp.Phase
 | Ended : dhcp.Phase
 
+/-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Phase}::clone]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Phase.Insts.CoreCloneClone.clone
+  (self : dhcp.Phase) : Result dhcp.Phase := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Phase}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Phase.Insts.CoreCloneClone : core.clone.Clone dhcp.Phase := {
+  clone := dhcp.Phase.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Phase}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Phase.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Phase := {
+  cloneInst := dhcp.Phase.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Phase}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Phase.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dhcp.Phase := {
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Phase> for fictionet_proto_dhcp::dhcp::Phase}::eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Phase.Insts.CoreCmpPartialEqPhase.eq
+  (self : dhcp.Phase) (other : dhcp.Phase) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Phase> for fictionet_proto_dhcp::dhcp::Phase}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Phase.Insts.CoreCmpPartialEqPhase : core.cmp.PartialEq dhcp.Phase
+  dhcp.Phase := {
+  eq := dhcp.Phase.Insts.CoreCmpPartialEqPhase.eq
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Phase}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+impl_def dhcp.Phase.Insts.CoreCmpEq : core.cmp.Eq dhcp.Phase := {
+  partialEqInst := dhcp.Phase.Insts.CoreCmpPartialEqPhase
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    dhcp.Phase.Insts.CoreCmpEq
+}
+
 end fictionet_proto_dhcp

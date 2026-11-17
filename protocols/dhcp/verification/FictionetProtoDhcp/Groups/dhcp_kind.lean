@@ -5,9 +5,10 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoDhcp.Groups.dhcp_Reject
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
-public import FictionetProtoDhcp.Groups.dhcp_MessageType_of
 public import FictionetProtoDhcp.Groups.dhcp_Joined
-public import FictionetProtoDhcp.Groups.dhcp_Joined_octet
+public import FictionetProtoDhcp.Groups.dhcp_Message
+public import FictionetProtoDhcp.Groups.dhcp_known_op
+public import FictionetProtoDhcp.Groups.dhcp_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,5 +43,27 @@ def dhcp.kind
       | none => ok (core.result.Result.Err dhcp.Reject.BadMessageType)
       | some kind => ok (core.result.Result.Ok kind)
   else ok (core.result.Result.Err dhcp.Reject.NoMessageType)
+
+/-- [fictionet_proto_dhcp::dhcp::decode]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.decode
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result dhcp.Message dhcp.Reject)
+  := do
+  let r ← dhcp.fixed bytes
+  match r with
+  | core.result.Result.Ok found =>
+    let r1 ← dhcp.areas bytes
+    match r1 with
+    | core.result.Result.Ok found1 =>
+      let (overload, joined) := found1
+      let r2 ← dhcp.kind joined
+      match r2 with
+      | core.result.Result.Ok kind =>
+        ok (core.result.Result.Ok { header := found, overload, kind })
+      | core.result.Result.Err reason => ok (core.result.Result.Err reason)
+    | core.result.Result.Err reason => ok (core.result.Result.Err reason)
+  | core.result.Result.Err reason => ok (core.result.Result.Err reason)
 
 end fictionet_proto_dhcp

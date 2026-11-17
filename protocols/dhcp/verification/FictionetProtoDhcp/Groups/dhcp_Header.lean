@@ -36,4 +36,91 @@ structure dhcp.Header where
   siaddr : Std.U32
   giaddr : Std.U32
 
+/-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Header}::clone]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Header.Insts.CoreCloneClone.clone
+  (self : dhcp.Header) : Result dhcp.Header := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Header}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Header.Insts.CoreCloneClone : core.clone.Clone dhcp.Header := {
+  clone := dhcp.Header.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Header}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Header.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Header := {
+  cloneInst := dhcp.Header.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Header}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Header.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dhcp.Header := {
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Header> for fictionet_proto_dhcp::dhcp::Header}::eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Header.Insts.CoreCmpPartialEqHeader.eq
+  (self : dhcp.Header) (other : dhcp.Header) : Result Bool := do
+  if self.op = other.op
+  then
+    if self.htype = other.htype
+    then
+      if self.hlen = other.hlen
+      then
+        if self.hops = other.hops
+        then
+          if self.xid = other.xid
+          then
+            if self.secs = other.secs
+            then
+              if self.flags = other.flags
+              then
+                if self.ciaddr = other.ciaddr
+                then
+                  if self.yiaddr = other.yiaddr
+                  then
+                    if self.siaddr = other.siaddr
+                    then ok (self.giaddr = other.giaddr)
+                    else ok false
+                  else ok false
+                else ok false
+              else ok false
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Header> for fictionet_proto_dhcp::dhcp::Header}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq dhcp.Header
+  dhcp.Header := {
+  eq := dhcp.Header.Insts.CoreCmpPartialEqHeader.eq
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Header}::assert_fields_are_eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Header.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dhcp.Header) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Header}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Header.Insts.CoreCmpEq : core.cmp.Eq dhcp.Header := {
+  partialEqInst := dhcp.Header.Insts.CoreCmpPartialEqHeader
+  assert_fields_are_eq := dhcp.Header.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_proto_dhcp

@@ -5,9 +5,6 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoDhcp.Groups.dhcp_Phase
 public import FictionetProtoDhcp.Groups.dhcp_Area
-public import FictionetProtoDhcp.Groups.dhcp_Area_impl_code
-public import FictionetProtoDhcp.Groups.dhcp_Area_length
-public import FictionetProtoDhcp.Groups.dhcp_Area_value
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

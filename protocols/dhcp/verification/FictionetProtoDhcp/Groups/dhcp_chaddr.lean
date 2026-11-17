@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoDhcp.Groups.dhcp_MessageType
+public import FictionetProtoDhcp.Groups.dhcp_CHADDR_AT
+public import FictionetProtoDhcp.Groups.dhcp_SNAME_AT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,11 +22,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::MessageType}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.MessageType.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq dhcp.MessageType := {
-}
+/-- [fictionet_proto_dhcp::dhcp::chaddr]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.chaddr (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
+  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+    Std.U8) bytes { start := dhcp.CHADDR_AT, «end» := dhcp.SNAME_AT }
 
 end fictionet_proto_dhcp
