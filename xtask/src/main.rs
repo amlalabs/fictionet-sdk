@@ -1439,6 +1439,37 @@ fn check_lake_names(root: &Path, packages: &[Package], chosen: &[&Package]) -> i
     Ok(())
 }
 
+/// The name each package in the dependency closures of `chosen` is required
+/// under, by its canonical folder. Lake tells packages apart by that name.
+fn required_names(
+    root: &Path,
+    packages: &[Package],
+    chosen: &[&Package],
+) -> io::Result<HashMap<PathBuf, String>> {
+    let mut names = HashMap::new();
+    let mut pending = chosen.to_vec();
+    let mut visited = Vec::new();
+    while let Some(package) = pending.pop() {
+        if visited.contains(&&package.folder) {
+            continue;
+        }
+        visited.push(&package.folder);
+        let folder = root.join(&package.folder);
+        let lakefile = fs::read_to_string(folder.join("lakefile.lean"))?;
+        for (name, path) in named_requires(&lakefile) {
+            names
+                .entry(folder.join(path).canonicalize()?)
+                .or_insert_with(|| name.to_owned());
+        }
+        pending.extend(
+            packages
+                .iter()
+                .filter(|known| package.requires.contains(&known.folder)),
+        );
+    }
+    Ok(names)
+}
+
 /// Nested packages own their modules; hidden folders and target hold build output.
 fn lean_modules(folder: &Path) -> io::Result<Vec<String>> {
     let mut modules = Vec::new();
@@ -1800,8 +1831,17 @@ impl LakeSession {
             .arg(&token)
             .arg(&aggregate)
             .arg(configuration.finish());
-        for package in chosen {
-            command.arg(root.join(&package.folder));
+        // The workspace requires each package under the name its dependents
+        // use. Under another name Lake would load the folder a second time,
+        // and two sets of jobs would build into it at once.
+        let names = required_names(root, packages, chosen)?;
+        for (index, package) in chosen.iter().enumerate() {
+            let folder = root.join(&package.folder);
+            match names.get(&folder.canonicalize()?) {
+                Some(name) => command.arg(name),
+                None => command.arg(format!("verificationPackage{index}")),
+            };
+            command.arg(folder);
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -2933,6 +2973,80 @@ mod tests {
             )?;
         }
         drop(session);
+        fs::remove_dir_all(root)
+    }
+
+    /// A chosen package that another chosen package requires is one Lake
+    /// package, so one set of jobs writes its build folder.
+    #[test]
+    fn a_chosen_package_required_by_another_is_elaborated_once() -> io::Result<()> {
+        let root = scratch("required-and-chosen")?;
+        let toolchain = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
+        )?;
+        let elaborated = root.join("elaborated");
+        let steps = 8_usize;
+        for step in 0..steps {
+            let import = step.checked_sub(1).map_or_else(String::new, |previous| {
+                format!("import Base.Step{previous}\n")
+            });
+            write(
+                &root.join(format!("base/Base/Step{step}.lean")),
+                &format!(
+                    "{import}#eval show IO Unit from do\n  let file ← IO.FS.Handle.mk {:?} .append\n  file.putStrLn \"Step{step}\"\n",
+                    elaborated.display().to_string()
+                ),
+            )?;
+        }
+        write(
+            &root.join("base/Base.lean"),
+            &format!("import Base.Step{}\n", steps - 1),
+        )?;
+        write(&root.join("user/User.lean"), "import Base\n")?;
+        for (folder, config, module) in [
+            ("base", "package base\n", "Base"),
+            (
+                "user",
+                "require base from \"../base\"\npackage user\n",
+                "User",
+            ),
+        ] {
+            write(
+                &root.join(folder).join("lakefile.lean"),
+                &format!(
+                    "import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"
+                ),
+            )?;
+            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+        }
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages.iter().collect();
+        check_lake_names(&root, &packages, &chosen)?;
+        let output = root.join("target");
+        fs::create_dir_all(&output)?;
+        let requests: Vec<_> = chosen
+            .iter()
+            .map(|package| {
+                (
+                    root.join(&package.folder),
+                    output.join(format!("{}.log", package.folder.display())),
+                )
+            })
+            .collect();
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        for result in session.builds(&requests)? {
+            result?;
+        }
+        drop(session);
+        let elaborated = fs::read_to_string(&elaborated)?;
+        for step in 0..steps {
+            let name = format!("Step{step}");
+            assert_eq!(
+                elaborated.lines().filter(|line| *line == name).count(),
+                1,
+                "Base.{name} elaborations"
+            );
+        }
         fs::remove_dir_all(root)
     }
 
