@@ -116,10 +116,9 @@ theorem header_covered : (HF).COVERED = ok 0#u64 := by
 
 theorem header_parts : (HF).parts = ok
     ((wordStart, (wordStart, (wordStart, (byteStart, ())))) : Parts) := by
-  simp [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
-    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser,
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser,
-    parse.Uint.new, wordStart, byteStart]
+  simp only [modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
+    int16_be_parser, u8_parser, bind_ok]
+  rfl
 
 theorem settle_transaction (R : layout.Record modbus.Header error.Flaw Seen Parts)
     (ending : Bool) (ha : R.at.val = 0) :
