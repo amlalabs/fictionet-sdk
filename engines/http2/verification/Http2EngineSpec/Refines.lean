@@ -365,7 +365,7 @@ def Reply : Wire → Prop
   | .frame id m =>
     match m with
     | .reset e => 0 < id ∧ id ≤ MaxWindow ∧ e.valid = true
-    | .settingsAck => True
+    | .settingsAck => id = 0
     | .headers _ | .interim _ => 0 < id ∧ id ≤ MaxWindow
     | .pushPromise p => 0 < id ∧ id ≤ MaxWindow ∧ 0 < p ∧ p ≤ MaxWindow
     | _ => False
@@ -883,3 +883,980 @@ theorem canonical_settings_widths (ack : Bool) (params : List Setting)
 
 #print axioms decoded_settings_widths
 #print axioms canonical_settings_widths
+
+theorem zero_headers (ch : Choice) (c : Connection) (last : Bool) :
+    HandleFrame ch c .receive 0 (.headers last) = Fail c .protocolError := by
+  cases goaway : c.goawaySent <;>
+    simp [HandleFrame, Ignored, StreamFrame, goaway, FrameError, Scope]
+
+theorem malformed_zero (ch : Choice) (c : Connection) (last : Bool) :
+    MalformedHeaders ch c 0 last = Fail c .protocolError := by
+  cases goaway : c.goawaySent <;>
+    simp [MalformedHeaders, Ignored, StreamFrame, goaway, FrameError, Scope, zero_headers]
+
+theorem sized_zero (ch : Choice) (c : Connection) (last : Bool) (n : Nat) :
+    Sized ch c 0 last n = Fail c .protocolError := by
+  simp [Sized, zero_headers, malformed_zero, Fail]
+
+theorem informational_zero (ch : Choice) (c : Connection) (last : Bool) (n : Nat) :
+    Informational ch c 0 last n = Fail c .protocolError := by
+  cases goaway : c.goawaySent <;>
+    simp [Informational, Ignored, StreamFrame, goaway, FrameError, Scope,
+      malformed_zero, zero_headers]
+
+theorem semantic_zero_eq (ch : Choice) (c : Connection) (last : Bool) (f : Fields) :
+    SemanticHeaders ch c 0 last f = Fail c .protocolError := by
+  cases f with
+  | request head connect length =>
+    cases length <;>
+      simp [SemanticHeaders, zero_headers, sized_zero, malformed_zero, Fail]
+  | response status length =>
+    cases length <;>
+      simp [SemanticHeaders, zero_headers, sized_zero, malformed_zero, informational_zero, Fail]
+  | trailers pseudo => simp [SemanticHeaders, zero_headers, malformed_zero]
+  | _ => exact malformed_zero ch c last
+
+theorem semantic_zero (ch : Choice) (c : Connection) (last : Bool) (f : Fields)
+    (hc : Inv c) : Good Reply c (SemanticHeaders ch c 0 last f) := by
+  rw [semantic_zero_eq]
+  exact good_fail c .protocolError hc rfl
+
+theorem transition_send_errors (s : Http2Spec.State) (m : Message) :
+    (∀ e, Transition s .send m ≠ .streamError e) ∧
+    (∀ e, Transition s .send m ≠ .connectionError e) := by
+  cases s <;> cases m <;> simp [Transition, HeadersTransition, Forbidden, RfcState]
+
+theorem frameError_send_fault (c : Connection) (id : Nat) (m : Message) :
+    Res (fun o => o = none ∨ o = some .blocked) (FrameError c .send id m) := by
+  cases m <;> simp only [FrameError, Id.run] <;> fe_cases
+  all_goals first
+    | exact Or.inl rfl
+    | exact Or.inr rfl
+    | (exfalso; simp_all; done)
+    | (exfalso; exact (transition_send_errors _ _).1 _ (by assumption))
+    | (exfalso; exact (transition_send_errors _ _).2 _ (by assumption))
+
+theorem handle_send_none {c : Connection} {id : Nat} {m : Message}
+    (nonempty : (HandleFrame {} c .send id m).1.wire.isEmpty = false) :
+    FrameError c .send id m = none := by
+  rcases frameError_send_fault c id m with h | h
+  · exact h
+  · simp [HandleFrame, Ignored, h] at nonempty
+
+theorem send_headers_reply {c : Connection} {id : Nat} {last : Bool} {w : Wire}
+    (h : Handled c .send id (.headers last) w) : Reply w := by
+  rcases h with h | ⟨hd, -⟩ | ⟨-, rfl, fe⟩
+  · exact h
+  · cases hd
+  · exact ⟨frameError_none_pos c .send id (.headers last) trivial fe,
+      frameError_none_bound c .send id (.headers last) fe⟩
+
+theorem send_interim_reply {c : Connection} {id status : Nat} {w : Wire}
+    (h : Handled c .send id (.interim status) w) : Reply w := by
+  rcases h with h | ⟨hd, -⟩ | ⟨-, rfl, fe⟩
+  · exact h
+  · cases hd
+  · exact ⟨frameError_none_pos c .send id (.interim status) trivial fe,
+      frameError_none_bound c .send id (.interim status) fe⟩
+
+theorem good_put {P : Wire → Prop} {c c' : Connection} {o : Output}
+    (good : Good P c (o, c')) (id : Nat) (stream : Stream)
+    (valid : 0 < id ∧ id ≤ MaxWindow) : Good P c (o, Put c' id stream) :=
+  ⟨good.1.put id stream valid, good.2.1, good.2.2⟩
+
+theorem good_received_headers (ch : Choice) (c : Connection) (id : Nat) (last : Bool)
+    (hc : Inv c) : Good Reply c (HandleFrame ch c .receive id (.headers last)) :=
+  (good_handleFrame ch c .receive id (.headers last) hc).mono
+    (fun _ h => handled_receive_reply (m := .headers last) (fun _ h => nomatch h) h)
+
+theorem good_semanticHeaders (ch : Choice) (c : Connection) (id : Nat) (last : Bool)
+    (f : Fields) (hc : Inv c) (valid : 0 < id ∧ id ≤ MaxWindow) :
+    Good Reply c (SemanticHeaders ch c id last f) := by
+  unfold SemanticHeaders
+  dsimp only
+  split
+  · apply good_ite <;> intro _
+    · exact good_malformedHeaders ch c id last hc
+    · rename_i length _
+      have g : Good Reply c (match length with
+          | none => HandleFrame ch c .receive id (.headers last)
+          | some n => Sized ch c id last n) := by
+        cases length
+        · exact good_received_headers ch c id last hc
+        · exact good_sized ch c id last _ hc
+      apply good_ite <;> intro _
+      · exact g
+      · exact good_put g id _ valid
+  · apply good_ite <;> intro _
+    · exact good_malformedHeaders ch c id last hc
+    apply good_ite <;> intro _
+    · exact good_informational ch c id last _ hc
+    rename_i length _ _
+    have g : ∀ b : Bool, Good Reply c (if b then HandleFrame ch c .receive id (.headers last)
+        else match length with
+          | none => HandleFrame ch c .receive id (.headers last)
+          | some n => Sized ch c id last n) := by
+      intro b
+      apply good_ite <;> intro _
+      · exact good_received_headers ch c id last hc
+      · cases length
+        · exact good_received_headers ch c id last hc
+        · exact good_sized ch c id last _ hc
+    apply good_ite <;> intro _
+    · exact g _
+    · exact good_put (g _) id _ valid
+  · apply good_ite <;> intro _
+    · exact good_malformedHeaders ch c id last hc
+    · exact good_received_headers ch c id last hc
+  · exact good_malformedHeaders ch c id last hc
+
+theorem good_semanticHeaders_bounded (ch : Choice) (c : Connection) (id : Nat) (last : Bool)
+    (f : Fields) (hc : Inv c) (bound : id ≤ MaxWindow) :
+    Good Reply c (SemanticHeaders ch c id last f) := by
+  rcases Nat.eq_zero_or_pos id with rfl | positive
+  · exact semantic_zero ch c last f hc
+  · exact good_semanticHeaders ch c id last f hc ⟨positive, bound⟩
+
+theorem good_sendHeaders (c : Connection) (id : Nat) (last : Bool) (f : Fields)
+    (hc : Inv c) (valid : 0 < id ∧ id ≤ MaxWindow) :
+    Good Reply c (SendHeaders c id last f) := by
+  have send : ∀ (length : Option Nat) (empty tunnel : Bool),
+      Good Reply c (if (last && !empty && !tunnel && length.any (· != 0)) = true then
+        (({} : Output), c) else
+        if (HandleFrame {} c .send id (.headers last)).1.wire.isEmpty = true then
+          HandleFrame {} c .send id (.headers last)
+        else ((HandleFrame {} c .send id (.headers last)).1,
+          Put (HandleFrame {} c .send id (.headers last)).2 id
+            { Lookup (HandleFrame {} c .send id (.headers last)).2 id with
+              sendDeclared := if empty || tunnel then none else length
+              sendNoContent := empty
+              tunnel := tunnel })) := by
+    intro length empty tunnel
+    have g := (good_handleFrame {} c .send id (.headers last) hc).mono
+      (fun _ h => send_headers_reply h)
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    apply good_ite <;> intro _
+    · exact g
+    · exact good_put g id _ valid
+  unfold SendHeaders
+  dsimp only
+  split
+  · apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    · rename_i length _
+      have g := send length false false
+      apply good_ite <;> intro _
+      · exact g
+      · exact good_put g id _ valid
+  · apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    apply good_ite <;> intro _
+    · apply good_ite <;> intro _
+      · exact good_quiet _ hc rfl rfl
+      · exact (good_handleFrame {} c .send id (.interim _) hc).mono
+          (fun _ h => send_interim_reply h)
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    · exact send _ _ _
+  · apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    · exact (good_handleFrame {} c .send id (.headers last) hc).mono
+        (fun _ h => send_headers_reply h)
+  · exact good_quiet _ hc rfl rfl
+
+theorem handle_send_invalid (c : Connection) (id : Nat) (m : Message)
+    (kind : StreamKind m) (invalid : id = 0 ∨ MaxWindow < id) :
+    HandleFrame {} c .send id m = ({}, c) := by
+  rcases frameError_send_fault c id m with frame | blocked
+  · have positive := frameError_none_pos c .send id m kind frame
+    have bound := frameError_none_bound c .send id m frame
+    rcases invalid with zero | high <;> omega
+  · simp [HandleFrame, Ignored, blocked]
+
+theorem send_headers_invalid (c : Connection) (id : Nat) (last : Bool) (f : Fields)
+    (invalid : id = 0 ∨ MaxWindow < id) : SendHeaders c id last f = ({}, c) := by
+  have headers := handle_send_invalid c id (.headers last) trivial invalid
+  have interim : ∀ n, HandleFrame {} c .send id (.interim n) = ({}, c) :=
+    fun n => handle_send_invalid c id (.interim n) trivial invalid
+  cases f <;> simp [SendHeaders, headers, interim]
+
+theorem good_sendHeaders_all (c : Connection) (id : Nat) (last : Bool) (f : Fields)
+    (hc : Inv c) : Good Reply c (SendHeaders c id last f) := by
+  by_cases valid : 0 < id ∧ id ≤ MaxWindow
+  · exact good_sendHeaders c id last f hc valid
+  · rw [send_headers_invalid c id last f (by omega)]
+    exact good_quiet _ hc rfl rfl
+
+def PromisesBound (out : Output) : Prop :=
+  ∀ p id, out.events.contains (.promised p id) = true → 0 < p ∧ p ≤ MaxWindow
+
+theorem promises_fail (c : Connection) (e : ErrorCode) : PromisesBound (Fail c e).1 := by
+  intro p id member
+  simp [Fail] at member
+
+theorem promises_reset (c : Connection) (id : Nat) (e : ErrorCode) (send : Bool) :
+    PromisesBound (Reset c id e send).1 := by
+  intro p parent member
+  simp only [Reset] at member
+  split at member <;> simp at member
+
+theorem promises_ite {p : Prop} [Decidable p] {a b : Output × Connection}
+    (ha : p → PromisesBound a.1) (hb : ¬p → PromisesBound b.1) :
+    PromisesBound (if p then a else b).1 := by
+  by_cases h : p
+  · simpa [h] using ha h
+  · simpa [h] using hb h
+
+theorem promises_receiveGoaway (c : Connection) (last : Nat) (e : ErrorCode) :
+    PromisesBound (ReceiveGoaway c last e).1 := by
+  intro p parent member
+  simp [ReceiveGoaway] at member
+
+theorem promises_receiveSettings (c : Connection) (entries : List Http2Spec.Setting) :
+    PromisesBound (ReceiveSettings c entries).1 := by
+  unfold ReceiveSettings
+  split
+  · intro p parent member; simp at member
+  · exact promises_fail c _
+
+theorem promises_receiveAck (c : Connection) : PromisesBound (ReceiveAck c).1 := by
+  unfold ReceiveAck
+  split
+  · intro p parent member; cases member
+  · split <;> intro p parent member <;> simp at member
+
+@[simp] theorem pure_output_events (out : Output) (c : Connection) :
+    (pure (out, c) : Id (Output × Connection)).1.events = out.events := rfl
+
+set_option maxHeartbeats 400000 in
+set_option linter.unusedSimpArgs false in
+theorem promises_accept (c : Connection) (d : Direction) (id : Nat) (m : Message)
+    (valid : ∀ p, m = .pushPromise p → 0 < p ∧ p ≤ MaxWindow) :
+    PromisesBound (AcceptFrame c d id m).1 := by
+  intro p parent member
+  cases m <;> simp only [AcceptFrame, Id.run, pure_output_events, ite_self] at member
+  all_goals repeat' (split at member <;>
+    try simp only [pure_output_events, ite_self] at member)
+  all_goals first
+    | exact promises_receiveGoaway c _ _ p parent member
+    | exact promises_receiveSettings c _ p parent member
+    | exact promises_receiveAck c p parent member
+    | exact promises_reset c id _ _ p parent member
+    | simp_all [List.contains_iff_mem]
+
+theorem promises_closed (ch : Choice) (c : Connection) (id : Nat) (m : Message)
+    (valid : ∀ p, m = .pushPromise p → 0 < p ∧ p ≤ MaxWindow) :
+    PromisesBound (Closed ch c id m).1 := by
+  unfold Closed
+  generalize (if ClosedPermitted c id m ch.closed = true then ch.closed else ClosedDefault c id m) = p
+  cases p
+  · exact promises_accept c .receive id m valid
+  · intro p parent member; simp at member
+  · exact promises_fail c _
+  · exact promises_fail c _
+
+theorem promises_handle (ch : Choice) (c : Connection) (d : Direction) (id : Nat) (m : Message) :
+    PromisesBound (HandleFrame ch c d id m).1 := by
+  unfold HandleFrame
+  apply promises_ite <;> intro _
+  · exact promises_fail c _
+  apply promises_ite <;> intro _
+  · intro p parent member; cases member
+  generalize fe : FrameError c d id m = fault
+  cases fault with
+  | none =>
+    have valid : ∀ p, m = .pushPromise p → 0 < p ∧ p ≤ MaxWindow := by
+      intro p eq; subst eq; exact frameError_push c d id p fe
+    apply promises_ite <;> intro _
+    · exact promises_closed ch c id m valid
+    · exact promises_accept c d id m valid
+  | some fault =>
+    cases fault with
+    | blocked => intro p parent member; cases member
+    | connection e => exact promises_fail c e
+    | stream e =>
+      dsimp only
+      split
+      · exact promises_fail c _
+      apply promises_ite <;> intro _
+      · exact promises_fail c _
+      · exact promises_reset _ id _ true
+
+theorem good_received_promise (ch : Choice) (c : Connection) (id p : Nat) (hc : Inv c) :
+    Good Reply c (HandleFrame ch c .receive id (.pushPromise p)) :=
+  (good_handleFrame ch c .receive id (.pushPromise p) hc).mono
+    (fun _ h => handled_receive_reply (m := .pushPromise p) (fun _ h => nomatch h) h)
+
+theorem good_complete (ch : Choice) (c : Connection) (id : Nat) (b : Block) (f : Fields)
+    (hc : Inv c) (bound : id ≤ MaxWindow) : Good Reply c (Complete ch c id b f) := by
+  unfold Complete
+  split
+  · exact good_quiet _ hc rfl rfl
+  · exact good_received_headers ch c id _ hc
+  · exact good_sized ch c id _ _ hc
+  · exact good_received_promise ch c id _ hc
+  · exact good_informational ch c id _ _ hc
+  · exact good_malformedHeaders ch c id _ hc
+  · exact good_received_promise ch c id _ hc
+  · exact good_malformedPromise ch c id _ hc
+  · exact good_malformedPromise ch c id _ hc
+  · exact good_semanticHeaders_bounded ch c id _ _ hc bound
+  · exact good_semanticHeaders_bounded ch c id _ _ hc bound
+  · exact good_semanticHeaders_bounded ch c id _ _ hc bound
+  · apply good_ite <;> intro _
+    · exact good_malformedPromise ch c id _ hc
+    · rename_i p _ _ _ _
+      have g := good_received_promise ch c id p hc
+      dsimp only
+      apply good_ite <;> intro accepted
+      · simp only [Bool.and_eq_true] at accepted
+        have valid : 0 < p ∧ p ≤ MaxWindow :=
+          promises_handle ch c .receive id (.pushPromise p) p id accepted.2
+        exact good_put g p _ valid
+      · exact g
+  · exact good_malformedPromise ch c id _ hc
+  · exact good_malformedPromise ch c id _ hc
+
+theorem lookup_active_valid (c : Connection) (id : Nat) (hc : Inv c)
+    (active : Active (Lookup c id).state = true) : 0 < id ∧ id ≤ MaxWindow := by
+  by_contra invalid
+  rcases lookup_invalid hc id (by omega) with idle | closed
+  · simp [idle, Active] at active
+  · simp [closed, Active] at active
+
+theorem good_assemble (ch : Choice) (c : Connection) (d : Direction) (id : Nat) (m : Message)
+    (hc : Inv c) (bound : d = .receive → id ≤ MaxWindow) :
+    Good (Handled c d id m) c (Assemble ch c d id m) := by
+  cases d with
+  | send =>
+    simp only [Assemble, beq_self_eq_true, ↓reduceIte]
+    exact good_handleFrame {} c .send id m hc
+  | receive =>
+    have hid := bound rfl
+    unfold Assemble
+    simp only [show (Direction.receive == Direction.send) = false from rfl,
+      Bool.false_eq_true, ↓reduceIte]
+    split
+    · apply good_ite <;> intro _
+      · split
+        · exact good_quiet _ hc rfl rfl
+        · have cleared : Inv { c with block := none } := hc.same rfl rfl rfl rfl rfl
+          exact (good_complete ch { c with block := none } id _ _ cleared hid).mono
+            (fun _ h => Or.inl h)
+      · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+    · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+    · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+    · apply good_ite <;> intro active
+      · apply good_ite <;> intro _
+        · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+        · simp only [Bool.and_eq_true] at active
+          have valid := lookup_active_valid c id hc active.2
+          exact (good_reset c id _ true hc valid rfl).mono (fun _ h => Or.inl h)
+      · exact good_quiet _ hc rfl rfl
+    · exact (good_informational ch c id _ _ hc).mono (fun _ h => Or.inl h)
+    · split
+      · apply good_ite <;> intro _
+        · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+        · exact good_quiet _ (hc.same rfl rfl rfl rfl rfl) rfl rfl
+      · exact (good_complete ch c id _ _ hc hid).mono (fun _ h => Or.inl h)
+    · split
+      · apply good_ite <;> intro _
+        · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+        · exact good_quiet _ (hc.same rfl rfl rfl rfl rfl) rfl rfl
+      · exact (good_complete ch c id _ _ hc hid).mono (fun _ h => Or.inl h)
+    · exact good_handleFrame ch c .receive id _ hc
+
+theorem good_sizeError (ch : Choice) (c : Connection) (id : Nat) (fault : SizeFault)
+    (hc : Inv c) : Good Reply c (SizeError ch c id fault) := by
+  unfold SizeError
+  dsimp only
+  apply good_ite <;> intro invalid
+  · exact good_fail c _ hc rfl
+  have valid : 0 < id ∧ id ≤ MaxWindow := by
+    simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, not_or] at invalid
+    omega
+  apply good_ite <;> intro _
+  · exact good_fail c _ hc rfl
+  apply good_ite <;> intro _
+  · exact good_fail c _ hc rfl
+  apply good_ite <;> intro _
+  · exact good_fail c _ hc rfl
+  apply good_ite <;> intro _
+  · exact good_fail c _ hc rfl
+  apply good_ite <;> intro _
+  · exact ⟨((hc.debit .receive _).discard _).put id _ valid, by simp, by
+      intro w member
+      simp only [List.mem_singleton] at member
+      subst member
+      exact ⟨valid.1, valid.2, rfl⟩⟩
+  · exact (good_reset _ id _ true ((hc.debit .receive _).discard _) valid rfl).from (by simp)
+
+theorem good_shutdown (c : Connection) (last : Nat) (hc : Inv c) (bound : last ≤ MaxWindow) :
+    Good Reply c (Shutdown c last) := by
+  refine ⟨⟨hc.peerLow, hc.peerHigh, hc.localHigh, hc.remoteHigh, ?_, hc.waiting⟩, rfl, ?_⟩
+  · intro id invalid
+    simp [Shutdown, not_abandoned hc last id invalid, hc.ids id invalid]
+  · intro w member
+    simp only [Shutdown, List.mem_singleton] at member
+    subst member
+    exact ⟨bound, rfl⟩
+
+theorem good_transportLost (c : Connection) (hc : Inv c) :
+    Good Reply c (TransportLost c) := by
+  refine ⟨⟨hc.peerLow, hc.peerHigh, hc.localHigh, hc.remoteHigh, ?_, hc.waiting⟩, rfl,
+    by simp [TransportLost]⟩
+  intro id invalid
+  have inactive : Active (Lookup c id).state = false := by
+    rcases lookup_invalid hc id invalid with idle | closed
+    · simp [idle, Active]
+    · simp [closed, Active]
+  simp [TransportLost, List.mem_filter, inactive, hc.ids id invalid]
+
+def InputAllowed : Http2Spec.Input → Prop
+  | .frame .receive id _ => id ≤ MaxWindow
+  | .connectionError e => e.valid = true
+  | .settings _ => False
+  | _ => True
+
+def Produced (c : Connection) (input : Http2Spec.Input) (w : Wire) : Prop :=
+  Reply w ∨ match input with
+    | .frame d id m => Handled c d id m w
+    | _ => False
+
+theorem reply_produced (c : Connection) (i : Http2Spec.Input) (w : Wire) (h : Reply w) :
+    Produced c i w := Or.inl h
+
+theorem good_advance (ch : Choice) (c : Connection) (input : Http2Spec.Input) (hc : Inv c)
+    (allowed : InputAllowed input) : Good (Produced c input) c (Advance ch c input) := by
+  unfold Advance
+  apply good_ite <;> intro _
+  · exact good_quiet _ hc rfl rfl
+  cases input with
+  | frame d id m =>
+    have bound : d = .receive → id ≤ MaxWindow := by
+      intro receive; subst receive; exact allowed
+    dsimp only
+    apply good_ite <;> intro _
+    · apply good_ite <;> intro _
+      · exact good_quiet _ hc rfl rfl
+      · exact (good_assemble ch c d id m hc bound).mono (fun _ h => Or.inr h)
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    apply good_ite <;> intro _
+    · exact (good_assemble ch c d id m hc bound).mono (fun _ h => Or.inr h)
+    split
+    · rename_i _ entries
+      have g := good_assemble ch { c with prefaceReceived := true } d id (.settings entries)
+        (hc.same rfl rfl rfl rfl rfl) bound
+      exact g.mono (fun _ h => Or.inr h)
+    · exact (good_fail c _ hc rfl).mono (reply_produced c _)
+  | sizeError id fault =>
+    dsimp only
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    apply good_ite <;> intro _
+    · exact (good_fail c _ hc rfl).mono (reply_produced c _)
+    · exact (good_sizeError ch c id fault hc).mono (reply_produced c _)
+  | settings _ => exact False.elim allowed
+  | deliver id bytes =>
+    dsimp only
+    apply good_ite <;> intro delivered
+    · have valid : 0 < id ∧ id ≤ MaxWindow := by
+        by_contra invalid
+        rcases lookup_invalid hc id (by omega) with idle | closed
+        · simp [idle] at delivered; omega
+        · simp [closed] at delivered; omega
+      have base : Inv { c with owed := c.owed + bytes } := hc.same rfl rfl rfl rfl rfl
+      exact good_quiet _ (base.put id _ valid) rfl rfl
+    · exact good_quiet _ hc rfl rfl
+  | endStream id =>
+    dsimp only
+    apply good_ite <;> intro delivered
+    · have valid : 0 < id ∧ id ≤ MaxWindow := by
+        by_contra invalid
+        rcases lookup_invalid hc id (by omega) with idle | closed
+        · simp [idle] at delivered
+        · simp [closed] at delivered
+      exact good_quiet _ (hc.put id _ valid) rfl rfl
+    · exact good_quiet _ hc rfl rfl
+  | closed id =>
+    dsimp only
+    apply good_ite <;> intro delivered
+    · have valid : 0 < id ∧ id ≤ MaxWindow := by
+        by_contra invalid
+        rcases lookup_invalid hc id (by omega) with idle | closed
+        · simp [idle] at delivered
+        · simp [closed] at delivered
+      exact good_quiet _ (hc.put id _ valid) rfl rfl
+    · exact good_quiet _ hc rfl rfl
+  | connectionError e => exact (good_fail c e hc allowed).mono (reply_produced c _)
+  | shutdown last =>
+    dsimp only
+    apply good_ite <;> intro permitted
+    · exact (good_shutdown c last hc permitted.2.2.1).mono (reply_produced c _)
+    · exact good_quiet _ hc rfl rfl
+  | finish =>
+    dsimp only
+    apply good_ite <;> intro _
+    · split
+      · exact ⟨hc.same rfl rfl rfl rfl rfl, rfl, by
+          intro w member
+          simp only [List.mem_singleton] at member
+          subst member
+          exact Or.inl trivial⟩
+      · exact ⟨hc.same rfl rfl rfl rfl rfl, rfl, by
+          intro w member
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl
+          · exact Or.inl ⟨Nat.le_trans (lastProcessed_le c) hc.remoteHigh, rfl⟩
+          · exact Or.inl trivial⟩
+    · exact good_quiet _ hc rfl rfl
+  | pause => exact good_quiet _ hc rfl rfl
+  | sendHeaders id last fields =>
+    dsimp only
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    · exact (good_sendHeaders_all c id last fields hc).mono (reply_produced c _)
+  | tick ms => exact good_quiet _ (hc.same rfl rfl rfl rfl rfl) rfl rfl
+  | settingsTimeout =>
+    dsimp only
+    apply good_ite <;> intro _
+    · exact (good_fail c _ hc rfl).mono (reply_produced c _)
+    · exact good_quiet _ hc rfl rfl
+  | transportLost =>
+    dsimp only
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    · exact (good_transportLost c hc).mono (reply_produced c _)
+  | terminate =>
+    dsimp only
+    apply good_ite <;> intro _
+    · exact good_quiet _ hc rfl rfl
+    · have lost := good_transportLost c hc
+      exact ⟨lost.1.same rfl rfl rfl rfl rfl, rfl, by
+        intro w member
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        rcases member with rfl | rfl
+        · exact Or.inl ⟨Nat.le_trans (lastProcessed_le c) hc.remoteHigh, rfl⟩
+        · exact Or.inl trivial⟩
+  | tunnelConnected id =>
+    dsimp only
+    apply good_ite <;> intro connected
+    · have valid : 0 < id ∧ id ≤ MaxWindow := by
+        by_contra invalid
+        rcases lookup_invalid hc id (by omega) with idle | closed
+        · simp [idle] at connected
+        · simp [closed] at connected
+      exact good_quiet _ (hc.put id _ valid) rfl rfl
+    · exact good_quiet _ hc rfl rfl
+  | tunnelFailed id =>
+    dsimp only
+    apply good_ite <;> intro failed
+    · simp only [Bool.and_eq_true] at failed
+      have active : Active (Lookup c id).state = true := failed.1.2
+      exact (good_reset c id _ true hc (lookup_active_valid c id hc active) rfl).mono
+        (reply_produced c _)
+    · exact good_quiet _ hc rfl rfl
+
+theorem reported_code_valid (e : ErrorCode) :
+    (if codeValid e then e else .internalError).valid = true := by
+  unfold codeValid
+  split
+  · assumption
+  · rfl
+
+theorem canonical_stream_bound (f : Frame) (width : f.header.inRange = true) :
+    f.streamId ≤ MaxWindow := by
+  simp only [Http2.Frame.header, Http2.FrameHeader.inRange, Bool.and_eq_true] at width
+  exact of_decide_eq_true width.2
+
+set_option linter.unusedSimpArgs false in
+theorem frame_violation_code (limit : Nat) (h : Http2.FrameHeader) (payload : Bytes)
+    (v : Http2.Violation) (member : v ∈ Http2.Interface.frameViolations limit h payload) :
+    v.code.valid = true := by
+  cases kind : Http2.FrameType.ofNat h.type <;>
+    simp only [Http2.Interface.frameViolations, Http2.structuralViolations, kind] at member
+  all_goals try unfold Http2.padViolations at member
+  all_goals repeat' (first
+    | simp only [List.mem_append, List.mem_cons, List.not_mem_nil,
+        or_false, false_or] at member
+    | split at member
+    | (rcases member with member | member))
+  all_goals simp_all [Http2.sizeViolation, Http2.Violation.conn,
+    Http2.Violation.mayConn, Http2.ErrorCode.valid]
+
+theorem nonzero_padding_preserved :
+    receiveChecked {} pingState (.data 1 false (some [1]) [2]) none =
+      receive {} pingState (.data 1 false (some [1]) [2]) none := by
+  apply receive_checked_accepts
+  · decide +kernel
+  · unfold Http2.Interface.DecodeAllowed
+    decide +kernel
+
+#print axioms good_advance
+#print axioms frame_violation_code
+
+def ReceiverInput (f : Frame) (a : Http2Spec.Input) : Prop :=
+  ∃ id m, a = .frame .receive id m ∧ id ≤ MaxWindow ∧
+    (∀ x, m = .ping x → ∃ bytes, f = .ping false bytes)
+
+def ReceivedReply (f : Frame) (w : Wire) : Prop :=
+  Reply w ∨ ∃ bytes x, f = .ping false bytes ∧ w = .frame 0 (.pingAck x)
+
+theorem received_receiver (c : Connection) (f : Frame) (decoded : Option (List Field))
+    (bound : f.streamId ≤ MaxWindow) : ReceiverInput f (received c f decoded) := by
+  cases f with
+  | data id last pad bytes => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | headers id last complete pad pri frag => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | pushPromise id complete pad promised frag => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | continuation id complete frag => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | priority id priority => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | rstStream id error => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | settings ack params =>
+    cases ack <;> exact ⟨0, _, rfl, by decide, fun _ h => nomatch h⟩
+  | ping ack bytes =>
+    cases ack
+    · exact ⟨0, _, rfl, by decide, fun _ _ => ⟨bytes, rfl⟩⟩
+    · exact ⟨0, _, rfl, by decide, fun _ h => nomatch h⟩
+  | goaway last error debug => exact ⟨0, _, rfl, by decide, fun _ h => nomatch h⟩
+  | windowUpdate id increment => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+  | unknown type flags id payload => exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+
+theorem promised_fields_receiver (c : Connection) (f : Frame) (bad : Bool)
+    (action : Http2Spec.Input) (h : ReceiverInput f action) :
+    ReceiverInput f (match action with
+      | .frame .receive id (.pushPromiseFrame p fields) =>
+        .frame .receive id (.pushPromiseFrame p (if fields != .more && bad then .malformed else fields))
+      | .frame .receive id (.continuation fields) =>
+        match c.block with
+        | some (.promise _ _) =>
+          .frame .receive id (.continuation (if fields != .more && bad then .malformed else fields))
+        | _ => action
+      | _ => action) := by
+  obtain ⟨id, m, rfl, bound, origin⟩ := h
+  cases m <;> dsimp only
+  all_goals first
+    | exact ⟨id, _, rfl, bound, origin⟩
+    | exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩
+    | (split <;> exact ⟨id, _, rfl, bound, fun _ h => nomatch h⟩)
+
+theorem produced_receiver {c : Connection} {f : Frame} {a : Http2Spec.Input} {w : Wire}
+    (input : ReceiverInput f a) (queued : Produced c a w) : ReceivedReply f w := by
+  obtain ⟨id, m, rfl, bound, origin⟩ := input
+  rcases queued with reply | reply | ⟨-, x, same, rfl⟩ | ⟨impossible, -⟩
+  · exact Or.inl reply
+  · exact Or.inl reply
+  · obtain ⟨bytes, frame⟩ := origin x same
+    exact Or.inr ⟨bytes, x, frame, rfl⟩
+  · cases impossible
+
+theorem good_receive (ch : Choice) (s : State) (f : Frame) (decoded : Option (List Field))
+    (hc : Inv s.engine) (bound : f.streamId ≤ MaxWindow) :
+    Good (ReceivedReply f) s.engine (receive ch s f decoded) := by
+  let c := s.engine
+  let bad := decoded.any (fun fs => !validPromise s fs)
+  let action : Http2Spec.Input := match received c f decoded with
+    | .frame .receive id (.pushPromiseFrame p fields) =>
+      .frame .receive id (.pushPromiseFrame p (if fields != .more && bad then .malformed else fields))
+    | .frame .receive id (.continuation fields) =>
+      match c.block with
+      | some (.promise _ _) =>
+        .frame .receive id (.continuation (if fields != .more && bad then .malformed else fields))
+      | _ => received c f decoded
+    | _ => received c f decoded
+  have input : ReceiverInput f action := by
+    obtain ⟨id, m, eq, within, origin⟩ := received_receiver c f decoded bound
+    dsimp only [action]
+    rw [eq]
+    cases m <;> dsimp only
+    all_goals first
+      | exact ⟨id, _, rfl, within, origin⟩
+      | exact ⟨id, _, rfl, within, fun _ h => nomatch h⟩
+      | (split <;> exact ⟨id, _, rfl, within, fun _ h => nomatch h⟩)
+  let needsDecoded := match f with
+    | .headers _ _ complete _ _ _ | .pushPromise _ complete _ _ _ |
+      .continuation _ complete _ => complete
+    | _ => false
+  let result := if needsDecoded && decoded.isNone && c.prefaceReceived &&
+      !c.transportClosed && c.failure.isNone then Fail c .compressionError
+    else Advance ch c action
+  have good : Good (ReceivedReply f) c result := by
+    unfold result
+    apply good_ite <;> intro _
+    · exact (good_fail c _ hc rfl).mono (fun _ h => Or.inl h)
+    · have allowed : InputAllowed action := by
+        obtain ⟨id, m, eq, bound, -⟩ := input
+        rw [eq]
+        exact bound
+      exact (good_advance ch c action hc allowed).mono (fun _ h => produced_receiver input h)
+  let newReservations := (List.range (result.2.remoteHigh + 1)).filter
+    (fun id => (result.2.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote)
+  change Good (ReceivedReply f) c
+    (if result.2.failure.isSome || reservedCount result.2 ≤ c.reservedLimit then result else
+      match newReservations with
+      | [] => result
+      | id :: _ =>
+        let r := Reset result.2 id .enhanceYourCalm true
+        ({ wire := result.1.wire ++ r.1.wire,
+           events := result.1.events.filter (fun e => match e with
+             | .promised child _ => child != id | _ => true) ++ r.1.events,
+           processFields := result.1.processFields }, r.2))
+  apply good_ite <;> intro _
+  · exact good
+  cases reservation : newReservations with
+  | nil => exact good
+  | cons id rest =>
+    have member : id ∈ newReservations := by rw [reservation]; simp
+    have reserved : (result.2.streams id).state = .reservedRemote := by
+      have := (List.mem_filter.mp member).2
+      simp only [Bool.and_eq_true, beq_iff_eq] at this
+      exact this.1
+    have valid : 0 < id ∧ id ≤ MaxWindow := by
+      apply valid_of_record good.1 id
+      intro empty
+      rw [empty] at reserved
+      cases reserved
+    have reset := good_reset result.2 id .enhanceYourCalm true good.1 valid rfl
+    refine ⟨reset.1, reset.2.1.trans good.2.1, ?_⟩
+    intro w member
+    simp only [List.mem_append] at member
+    rcases member with member | member
+    · exact good.2.2 w member
+    · exact Or.inl (reset.2.2 w member)
+
+theorem selected_violation_mem (vs : List Http2.Violation) (v : Http2.Violation)
+    (selected : ((vs.find? (fun v => decide (v.scope = .connection))).orElse
+      (fun _ => vs.head?)) = some v) : v ∈ vs := by
+  cases found : vs.find? (fun v => decide (v.scope = .connection)) with
+  | none =>
+    simp only [found, Option.orElse_none] at selected
+    exact List.mem_of_head? selected
+  | some first =>
+    simp only [found, Option.orElse_some, Option.some.injEq] at selected
+    subst selected
+    exact List.mem_of_find?_eq_some found
+
+theorem good_receiveChecked (ch : Choice) (s : State) (f : Frame)
+    (decoded : Option (List Field)) (hc : Inv s.engine) :
+    Good (ReceivedReply f) s.engine (receiveChecked ch s f decoded) := by
+  unfold receiveChecked
+  apply good_ite <;> intro checked
+  · simp only [Bool.and_eq_true] at checked
+    exact good_receive ch s f decoded hc (canonical_stream_bound f checked.1.1)
+  dsimp only
+  split
+  · rename_i v selected
+    have member : v ∈ Http2.Interface.frameViolations (ReceiveLimits s.engine).maxFrameSize
+        f.header f.payload :=
+      List.mem_of_mem_filter (selected_violation_mem _ v selected)
+    have valid := frame_violation_code _ _ _ v member
+    split
+    · exact (good_advance ch s.engine (.sizeError _ (.data f.header.length)) hc trivial).mono
+        (fun _ h => Or.inl (Or.resolve_right h (fun impossible => impossible)))
+    · exact (good_advance ch s.engine (.sizeError _ .priority) hc trivial).mono
+        (fun _ h => Or.inl (Or.resolve_right h (fun impossible => impossible)))
+    · exact (good_advance ch s.engine (.connectionError v.code) hc valid).mono
+        (fun _ h => Or.inl (Or.resolve_right h (fun impossible => impossible)))
+  · exact (good_advance ch s.engine (.connectionError .protocolError) hc rfl).mono
+      (fun _ h => Or.inl (Or.resolve_right h (fun impossible => impossible)))
+
+theorem canonical_ping_length (ack : Bool) (bytes : Bytes)
+    (canonical : Http2.decodeFrame (Http2.Frame.ping ack bytes).header
+      (Http2.Frame.ping ack bytes).payload = some (.ping ack bytes)) : bytes.length = 8 := by
+  by_contra length
+  have differs : (bytes.length != 8) = true := by simpa using length
+  simp [Http2.decodeFrame, Http2.structurallyValid, Http2.structuralViolations,
+    Http2.Frame.header, Http2.Frame.frameType, Http2.FrameType.toNat, Http2.FrameType.ofNat,
+    Http2.Frame.payload, differs, Http2.Violation.conn] at canonical
+
+#print axioms good_receive
+#print axioms good_receiveChecked
+
+theorem produced_push_bound (c : Connection) (id p : Nat)
+    (queued : Produced c (.frame .send id (.pushPromise p)) (.frame id (.pushPromise p))) :
+    0 < p ∧ p ≤ MaxWindow := by
+  rcases queued with reply | reply | ⟨impossible, -⟩ | ⟨-, -, checked⟩
+  · exact ⟨reply.2.2.1, reply.2.2.2⟩
+  · exact ⟨reply.2.2.1, reply.2.2.2⟩
+  · cases impossible
+  · exact frameError_push c .send id p checked
+
+theorem sendSettings_inv (c : Connection) (entries : List Setting) (hc : Inv c) :
+    Inv (sendSettings c entries).2 := by
+  unfold sendSettings
+  dsimp only
+  split
+  · exact hc
+  · split
+    · exact hc
+    · exact hc.same rfl rfl rfl rfl rfl
+
+theorem baseAdvance_inv (ch : Choice) (s : State) (input : Input) (hc : Inv s.engine) :
+    Inv (baseAdvance ch s input).engine := by
+  unfold baseAdvance
+  cases input
+  case receive f decoded => exact (good_receiveChecked ch s f decoded hc).1
+  case sendHeaders id last fields =>
+    exact (good_advance {} s.engine
+      (.sendHeaders id last (classify s.engine true id false fields)) hc trivial).1
+  case sendData id last padding bytes =>
+    dsimp only
+    split
+    · exact (good_advance {} s.engine
+        (.frame .send id (.data bytes.length (paddingSize padding) last)) hc trivial).1
+    · exact hc
+  case pushPromise id promised fields =>
+    dsimp only
+    split
+    · exact hc
+    · have g := good_advance {} s.engine (.frame .send id (.pushPromise promised)) hc trivial
+      split
+      · rename_i queued
+        have member : .frame id (.pushPromise promised) ∈
+            (Advance {} s.engine (.frame .send id (.pushPromise promised))).1.wire := by
+          simpa only [List.contains_iff_mem] using queued
+        have valid := produced_push_bound s.engine id promised (g.2.2 _ member)
+        exact g.1.put promised _ valid
+      · exact g.1
+  case priority id priority =>
+    dsimp only
+    split
+    · exact (good_advance {} s.engine (.frame .send id (.priority priority.dependency)) hc trivial).1
+    · exact hc
+  case reset id error =>
+    dsimp only
+    split
+    · exact (good_advance {} s.engine (.frame .send id (.reset error)) hc trivial).1
+    · exact hc
+  case ping bytes =>
+    dsimp only
+    split
+    · exact (good_advance {} s.engine (.frame .send 0 (.ping (pingKey bytes))) hc trivial).1
+    · exact hc
+  case settings entries => exact sendSettings_inv s.engine entries hc
+  case rttEstimate ms => exact hc.same rfl rfl rfl rfl rfl
+  case decoderError error => exact (good_advance {} s.engine
+    (.connectionError (if codeValid error then error else .internalError)) hc
+    (reported_code_valid error)).1
+  case windowUpdate id n => exact (good_advance {} s.engine (.frame .send id (.windowUpdate n)) hc trivial).1
+  case deliver id n => exact (good_advance {} s.engine (.deliver id n) hc trivial).1
+  case endStream id => exact (good_advance {} s.engine (.endStream id) hc trivial).1
+  case closed id => exact (good_advance {} s.engine (.closed id) hc trivial).1
+  case tick ms => exact (good_advance {} s.engine (.tick ms) hc trivial).1
+  case settingsTimeout => exact (good_advance {} s.engine .settingsTimeout hc trivial).1
+  case shutdown last => exact (good_advance {} s.engine (.shutdown last) hc trivial).1
+  case finish => exact (good_advance {} s.engine .finish hc trivial).1
+  case terminate => exact (good_advance {} s.engine .terminate hc trivial).1
+  case transportLost => exact (good_advance {} s.engine .transportLost hc trivial).1
+  case tunnelConnected id => exact (good_advance {} s.engine (.tunnelConnected id) hc trivial).1
+  case tunnelFailed id => exact (good_advance {} s.engine (.tunnelFailed id) hc trivial).1
+  case frameSizeError id fault => exact (good_advance ch s.engine (.sizeError id fault) hc trivial).1
+  case compressionFailure => exact (good_advance {} s.engine (.connectionError .compressionError) hc rfl).1
+  all_goals exact hc
+
+theorem sweep_inv (s : State) (hc : Inv s.engine) : Inv (sweep s).engine := by
+  refine ⟨hc.peerLow, hc.peerHigh, hc.localHigh, hc.remoteHigh, ?_, hc.waiting⟩
+  intro id invalid
+  simp only [sweep]
+  split
+  · rfl
+  · exact hc.ids id invalid
+
+theorem attempted_inv (options : Options) (s : State) (input : Input) (hc : Inv s.engine) :
+    Inv (attempted options s input).engine := by
+  let raw := baseAdvance options.receiver
+    { s with wire := [], events := [], processFields := [] } input
+  have failed : ∀ e, Inv (Fail s.engine e).2 :=
+    fun _ => hc.same rfl rfl rfl rfl rfl
+  let paddingError := options.rejectNonzeroPadding && (match input with
+    | .receive (.data _ _ p _) _ | .receive (.headers _ _ _ p _ _) _ |
+      .receive (.pushPromise _ _ p _ _) _ => p.any (fun (bs : Bytes) => bs.any (· != 0))
+    | _ => false)
+  let overloaded : Bool := match input with
+    | .receive f decoded =>
+      s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
+      (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+      decoded.any (fun (fs : List Field) =>
+        (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
+    | _ => false
+  let base := if (paddingError || overloaded) && s.engine.failure.isNone &&
+      !s.engine.transportClosed then
+      let pair := Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)
+      { raw with engine := pair.2
+                 wire := pair.1.wire.map (transmission input)
+                 events := pair.1.events.map (fun e => Notice.mk e none []) }
+    else raw
+  have rawInv := baseAdvance_inv options.receiver
+    { s with wire := [], events := [], processFields := [] } input hc
+  have baseInv : Inv base.engine := by
+    by_cases error : ((paddingError || overloaded) && s.engine.failure.isNone &&
+        !s.engine.transportClosed) = true
+    · simpa only [base, error, ↓reduceIte] using
+        failed (if paddingError then .protocolError else .enhanceYourCalm)
+    · simpa only [base, error, Bool.false_eq_true, ↓reduceIte] using rawInv
+  cases input
+  case drainWire => exact baseAdvance_inv _ _ _ hc
+  case drainEvent => exact baseAdvance_inv _ _ _ hc
+  case drainFields => exact baseAdvance_inv _ _ _ hc
+  case shutdown last =>
+    by_cases blocked : (s.engine.role == Http2.Role.server &&
+      ((s.engine.goawaySent.isNone && last != MaxWindow) ||
+        (s.engine.goawaySent == some MaxWindow && last < MaxWindow &&
+          s.engine.firstGoawayAt.any (fun sent => s.engine.now < sent + s.engine.rtt)))) = true
+    · simpa only [attempted, blocked, ↓reduceIte] using hc
+    · simp only [attempted, blocked, Bool.false_eq_true, ↓reduceIte]
+      refine baseInv.same ?_ ?_ ?_ ?_ ?_ <;> rfl
+  all_goals simp only [attempted, Bool.false_eq_true, ↓reduceIte]
+  all_goals refine baseInv.same ?_ ?_ ?_ ?_ ?_ <;> rfl
+
+theorem overflowed_inv (s : State) (hc : Inv s.engine) : Inv (overflowed s).engine :=
+  hc.same rfl rfl rfl rfl rfl
+
+theorem proposed_inv (options : Options) (s : State) (input : Input) (hc : Inv s.engine) :
+    Inv (proposed options s input).engine := by
+  by_cases exceeds : (input.peerDriven && !fits s (attempted options s input)) = true
+  · simp only [proposed, exceeds, ↓reduceIte]
+    by_cases live : (s.engine.failure.isNone && !s.engine.transportClosed) = true
+    · simpa only [live, ↓reduceIte] using overflowed_inv s hc
+    · simpa only [live, Bool.false_eq_true, ↓reduceIte] using hc
+  · simpa only [proposed, exceeds, Bool.false_eq_true, ↓reduceIte] using attempted_inv options s input hc
+
+theorem advance_inv (options : Options) (s : State) (input : Input) (hc : Inv s.engine) :
+    Inv (advance options s input).engine := by
+  unfold advance
+  split
+  · exact sweep_inv _ (proposed_inv options s input hc)
+  · exact hc
+
+theorem config_inv (cfg : Config) (s : State) (start : cfg.start = some s) : Inv s.engine := by
+  unfold Config.start initial at start
+  split at start
+  · cases start
+    refine ⟨Nat.le_refl _, ?_, Nat.zero_le _, Nat.zero_le _, fun _ _ => rfl, rfl⟩
+    change Http2.minMaxFrameSize ≤ MaxFrame
+    decide +kernel
+  · cases start
+
+theorem reachable_inv {σ : Type} {e : Engine σ} (ob : Obligations e) (cfg : Config) (s : σ)
+    (reachable : e.Reachable cfg s) : Inv (e.view s).engine := by
+  induction reachable with
+  | start s start =>
+    have hs := ob.start cfg
+    rw [start] at hs
+    exact config_inv cfg (e.view s) hs.symm
+  | step s input reachable ih =>
+    obtain ⟨options, accepted, step⟩ := ob.step cfg s input reachable
+    rw [← step]
+    exact advance_inv options (e.view s) input ih
+
+theorem reachable_protocol_widths {σ : Type} {e : Engine σ} (ob : Obligations e)
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) :
+    Http2.minMaxFrameSize ≤ (e.view s).engine.peerSettings.maxFrameSize ∧
+    (e.view s).engine.peerSettings.maxFrameSize ≤ MaxFrame ∧
+    (e.view s).engine.localHigh ≤ MaxWindow ∧ (e.view s).engine.remoteHigh ≤ MaxWindow := by
+  have valid := reachable_inv ob cfg s reachable
+  exact ⟨valid.peerLow, valid.peerHigh, valid.localHigh, valid.remoteHigh⟩
+
+#print axioms advance_inv
+#print axioms reachable_protocol_widths
