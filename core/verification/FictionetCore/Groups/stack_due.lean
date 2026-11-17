@@ -41,11 +41,10 @@ def stack.due (wake : Option Time) (now : Time) : Result Bool := do
     Source: 'core/src/stack.rs' -/
 def stack.moves
   {T : Type _} {G : Type _} {M : Type _} (HoldsInst : Holds G T) (RoomInst :
-  Room M T) (WakeInst : Wake M) (now : Time) (giver : G) (taker : M) :
+  Room M T) (now : Time) (wake : Option Time) (giver : G) (taker : M) :
   Result Bool
   := do
-  let o ← WakeInst.wake taker
-  let b ← stack.due o now
+  let b ← stack.due wake now
   if b
   then ok true
   else stack.offers HoldsInst RoomInst giver taker
@@ -58,22 +57,26 @@ def stack.pass
   (stack.Side F A) T) (HoldsSideTInst : Holds (stack.Side F A) T) (SMInst1 : SM
   G T) (RoomInst1 : Room G T) (WakeInst1 : Wake G) (SourceSideBInst : Source
   (stack.Side G A) B) (HoldsSideBInst : Holds (stack.Side G A) B) (now : Time)
+  (first_wake : Option Time) (second_wake : Option Time)
   (first : stack.Side F A) (second : stack.Side G A) :
-  Result (Bool × (stack.Side F A) × (stack.Side G A))
+  Result (Bool × (Option Time) × (Option Time) × (stack.Side F A) ×
+    (stack.Side G A))
   := do
   let b ←
-    stack.moves HoldsSideTInst RoomInst1 WakeInst1 now first second.machine
-  let (first1, t, did) ←
+    stack.moves HoldsSideTInst RoomInst1 now second_wake first second.machine
+  let (first_wake1, second_wake1, first1, t, did) ←
     if b
     then
       do
       let (o, t1, first2) ←
         SMInst1.step SourceSideTInst second.machine now first
       let did1 ← stack.busy o now
-      ok (first2, t1, did1)
-    else ok (first, second.machine, false)
+      let first_wake2 ← WakeInst.wake first2.machine
+      let second_wake2 ← WakeInst1.wake t1
+      ok (first_wake2, second_wake2, first2, t1, did1)
+    else ok (first_wake, second_wake, first, second.machine, false)
   let b1 ←
-    stack.moves HoldsSideBInst RoomInst WakeInst now
+    stack.moves HoldsSideBInst RoomInst now first_wake1
       { second with machine := t } first1.machine
   if b1
   then
@@ -81,10 +84,17 @@ def stack.pass
       SMInst.step SourceSideBInst first1.machine now
         { second with machine := t }
     let back ← stack.busy o now
+    let first_wake2 ← WakeInst.wake t1
+    let second_wake2 ← WakeInst1.wake second1.machine
     if back
-    then ok (true, { first1 with machine := t1 }, second1)
-    else ok (did, { first1 with machine := t1 }, second1)
-  else ok (did, first1, { second with machine := t })
+    then
+      ok (true, first_wake2, second_wake2, { first1 with machine := t1 },
+        second1)
+    else
+      ok (did, first_wake2, second_wake2, { first1 with machine := t1 },
+        second1)
+  else
+    ok (did, first_wake1, second_wake1, first1, { second with machine := t })
 
 /-- [fictionet_core::stack::settle]: loop body 0:
     Source: 'core/src/stack.rs' -/
@@ -95,16 +105,19 @@ def stack.settle_loop.body
   (stack.Side F A) T) (HoldsSideTInst : Holds (stack.Side F A) T) (SMInst1 : SM
   G T) (RoomInst1 : Room G T) (WakeInst1 : Wake G) (SourceSideBInst : Source
   (stack.Side G A) B) (HoldsSideBInst : Holds (stack.Side G A) B) (now : Time)
-  (first : stack.Side F A) (second : stack.Side G A) (did : Bool) :
-  Result (ControlFlow ((stack.Side F A) × (stack.Side G A) × Bool)
-    ((stack.Side F A) × (stack.Side G A) × Bool))
+  (first : stack.Side F A) (second : stack.Side G A) (did : Bool)
+  (first_wake : Option Time) (second_wake : Option Time) :
+  Result (ControlFlow ((stack.Side F A) × (stack.Side G A) × Bool × (Option
+    Time) × (Option Time)) ((stack.Side F A) × (stack.Side G A) × Bool ×
+    (Option Time) × (Option Time)))
   := do
-  let (b, first1, second1) ←
+  let (b, first_wake1, second_wake1, first1, second1) ←
     stack.pass SMInst RoomInst WakeInst SourceSideTInst HoldsSideTInst SMInst1
-      RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst now first second
+      RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst now first_wake
+      second_wake first second
   if b
-  then ok (cont (first1, second1, true))
-  else ok (done (first1, second1, did))
+  then ok (cont (first1, second1, true, first_wake1, second_wake1))
+  else ok (done (first1, second1, did, first_wake1, second_wake1))
 
 /-- [fictionet_core::stack::settle]: loop 0:
     Source: 'core/src/stack.rs' -/
@@ -115,14 +128,17 @@ def stack.settle_loop
   (stack.Side F A) T) (HoldsSideTInst : Holds (stack.Side F A) T) (SMInst1 : SM
   G T) (RoomInst1 : Room G T) (WakeInst1 : Wake G) (SourceSideBInst : Source
   (stack.Side G A) B) (HoldsSideBInst : Holds (stack.Side G A) B) (now : Time)
-  (first : stack.Side F A) (second : stack.Side G A) (did : Bool) :
-  Result ((stack.Side F A) × (stack.Side G A) × Bool)
+  (first : stack.Side F A) (second : stack.Side G A) (did : Bool)
+  (first_wake : Option Time) (second_wake : Option Time) :
+  Result ((stack.Side F A) × (stack.Side G A) × Bool × (Option Time) ×
+    (Option Time))
   := do
   loop
-    (fun (first1, second1, did1) => stack.settle_loop.body SMInst RoomInst
-      WakeInst SourceSideTInst HoldsSideTInst SMInst1 RoomInst1 WakeInst1
-      SourceSideBInst HoldsSideBInst now first1 second1 did1)
-    (first, second, did)
+    (fun (first1, second1, did1, first_wake1, second_wake1) =>
+      stack.settle_loop.body SMInst RoomInst WakeInst SourceSideTInst
+      HoldsSideTInst SMInst1 RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst
+      now first1 second1 did1 first_wake1 second_wake1)
+    (first, second, did, first_wake, second_wake)
 
 /-- [fictionet_core::stack::settle]:
     Source: 'core/src/stack.rs' -/
@@ -138,15 +154,18 @@ def stack.settle
   := do
   let (ahead, t, inputs1) ← SMInst.step SourceInst first.machine now inputs
   let did ← stack.busy ahead now
-  let (first1, second1, did1) ←
+  let first_wake ← if did
+                     then WakeInst.wake t
+                     else ok ahead
+  let second_wake ← WakeInst1.wake second.machine
+  let (first1, second1, did1, first_wake1, second_wake1) ←
     stack.settle_loop SMInst1 RoomInst WakeInst SourceSideTInst HoldsSideTInst
       SMInst2 RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst now
-      { first with machine := t } second did
+      { first with machine := t } second did first_wake second_wake
   if did1
   then ok (some now, inputs1, first1, second1)
   else
-    let o ← WakeInst1.wake second1.machine
-    let o1 ← stack.earliest ahead o
-    ok (o1, inputs1, first1, second1)
+    let o ← stack.earliest first_wake1 second_wake1
+    ok (o, inputs1, first1, second1)
 
 end fictionet_core
