@@ -9,3 +9,4 @@ package protoHttp3Spec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
 @[default_target] lean_lib Http3ProtoSpec
+@[default_target] lean_lib Http3Streaming
