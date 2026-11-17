@@ -13,3 +13,5 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsMemory
 @[default_target] lean_lib QuicStreamsProgress
 @[default_target] lean_lib QuicStreamsConnInterface
+@[default_target] lean_lib QuicStreamsWire
+@[default_target] lean_lib QuicStreamsProtocol

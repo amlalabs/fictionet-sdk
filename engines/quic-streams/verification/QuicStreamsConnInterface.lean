@@ -4,7 +4,7 @@ import QuicConnEngineSpec
 /-!
 # QUIC streams and the QUIC connection: interface agreement (spec done check 3)
 
-The connection engine (`QuicSpec.Step` in engines/quic-conn) and the streams
+The connection engine (`QuicConnSpec.Step` in engines/quic-conn) and the streams
 engine (`QuicStreamSpec.MachineStep`) meet at five points. Each is checked
 here in both directions, over the two specifications' own types.
 
@@ -27,7 +27,7 @@ open QuicStreamSpec
 
 /-- The connection's constructor for each stream frame: same name, same
 fields, same order. -/
-def toConnection : QuicStreamSpec.Frame → QuicSpec.Frame
+def toConnection : QuicStreamSpec.Frame → QuicConnSpec.Frame
   | .stream id offset data fin => .stream id offset data fin
   | .resetStream id error size => .resetStream id error size
   | .stopSending id error => .stopSending id error
@@ -40,7 +40,7 @@ def toConnection : QuicStreamSpec.Frame → QuicSpec.Frame
 
 /-- The streams engine's frame for a connection frame, when it is one of the
 nine kinds the streams engine owns. -/
-def ofConnection : QuicSpec.Frame → Option QuicStreamSpec.Frame
+def ofConnection : QuicConnSpec.Frame → Option QuicStreamSpec.Frame
   | .stream id offset data fin => some (.stream id offset data fin)
   | .resetStream id error size => some (.resetStream id error size)
   | .stopSending id error => some (.stopSending id error)
@@ -56,34 +56,34 @@ theorem ofConnection_toConnection (f : QuicStreamSpec.Frame) :
     ofConnection (toConnection f) = some f := by
   cases f <;> rfl
 
-theorem toConnection_ofConnection {g : QuicSpec.Frame} {f : QuicStreamSpec.Frame}
+theorem toConnection_ofConnection {g : QuicConnSpec.Frame} {f : QuicStreamSpec.Frame}
     (h : ofConnection g = some f) : toConnection f = g := by
   cases g <;> simp [ofConnection] at h <;> subst h <;> rfl
 
 /-- The frames the connection routes to the streams engine are exactly the
 frames the streams engine takes. -/
-theorem streamFrame_iff (g : QuicSpec.Frame) :
-    QuicSpec.StreamFrame g ↔ ∃ f, ofConnection g = some f := by
-  cases g <;> simp [QuicSpec.StreamFrame, ofConnection]
+theorem streamFrame_iff (g : QuicConnSpec.Frame) :
+    QuicConnSpec.StreamFrame g ↔ ∃ f, ofConnection g = some f := by
+  cases g <;> simp [QuicConnSpec.StreamFrame, ofConnection]
 
 theorem streamFrame_toConnection (f : QuicStreamSpec.Frame) :
-    QuicSpec.StreamFrame (toConnection f) := by
+    QuicConnSpec.StreamFrame (toConnection f) := by
   cases f <;> exact trivial
 
 /-! ## Connection to streams: received frames -/
 
-theorem frame_stream_effect {s t : QuicSpec.Machine} {p : QuicSpec.Packet} {f : QuicSpec.Frame}
-    {out : List QuicSpec.Effect} (h : QuicSpec.FrameStep s p f out t) (g : QuicSpec.Frame)
-    (member : QuicSpec.Effect.stream g ∈ out) : QuicSpec.StreamFrame g := by
+theorem frame_stream_effect {s t : QuicConnSpec.Machine} {p : QuicConnSpec.Packet} {f : QuicConnSpec.Frame}
+    {out : List QuicConnSpec.Effect} (h : QuicConnSpec.FrameStep s p f out t) (g : QuicConnSpec.Frame)
+    (member : QuicConnSpec.Effect.stream g ∈ out) : QuicConnSpec.StreamFrame g := by
   cases h <;> simp at member
   obtain rfl := member
   assumption
 
-theorem frames_stream_effect {s t : QuicSpec.Machine} {p : QuicSpec.Packet}
-    {fs : List QuicSpec.Frame} {out : List QuicSpec.Effect}
-    (h : QuicSpec.Frames s p fs (.ok out t)) (g : QuicSpec.Frame)
-    (member : QuicSpec.Effect.stream g ∈ out) : QuicSpec.StreamFrame g := by
-  generalize result : QuicSpec.Outcome.ok out t = outcome at h
+theorem frames_stream_effect {s t : QuicConnSpec.Machine} {p : QuicConnSpec.Packet}
+    {fs : List QuicConnSpec.Frame} {out : List QuicConnSpec.Effect}
+    (h : QuicConnSpec.Frames s p fs (.ok out t)) (g : QuicConnSpec.Frame)
+    (member : QuicConnSpec.Effect.stream g ∈ out) : QuicConnSpec.StreamFrame g := by
+  generalize result : QuicConnSpec.Outcome.ok out t = outcome at h
   induction h generalizing out t with
   | nil => cases result; simp at member
   | stop => cases result; simp at member
@@ -95,11 +95,11 @@ theorem frames_stream_effect {s t : QuicSpec.Machine} {p : QuicSpec.Packet}
   | later => cases result
   | fail => cases result
 
-theorem frames_no_parameters {s t : QuicSpec.Machine} {p : QuicSpec.Packet}
-    {fs : List QuicSpec.Frame} {out : List QuicSpec.Effect}
-    (h : QuicSpec.Frames s p fs (.ok out t)) (q : QuicSpec.Parameters)
-    (member : QuicSpec.Effect.streamParameters q ∈ out) : False := by
-  generalize result : QuicSpec.Outcome.ok out t = outcome at h
+theorem frames_no_parameters {s t : QuicConnSpec.Machine} {p : QuicConnSpec.Packet}
+    {fs : List QuicConnSpec.Frame} {out : List QuicConnSpec.Effect}
+    (h : QuicConnSpec.Frames s p fs (.ok out t)) (q : QuicConnSpec.Parameters)
+    (member : QuicConnSpec.Effect.streamParameters q ∈ out) : False := by
+  generalize result : QuicConnSpec.Outcome.ok out t = outcome at h
   induction h generalizing out t with
   | nil => cases result; simp at member
   | stop => cases result; simp at member
@@ -111,11 +111,11 @@ theorem frames_no_parameters {s t : QuicSpec.Machine} {p : QuicSpec.Packet}
   | later => cases result
   | fail => cases result
 
-theorem frames_no_tls_parameters {s t : QuicSpec.Machine} {p : QuicSpec.Packet}
-    {fs : List QuicSpec.Frame} {out : List QuicSpec.Effect}
-    (h : QuicSpec.Frames s p fs (.ok out t)) (q : QuicSpec.Parameters)
-    (member : QuicSpec.Effect.tlsParameters q ∈ out) : False := by
-  generalize result : QuicSpec.Outcome.ok out t = outcome at h
+theorem frames_no_tls_parameters {s t : QuicConnSpec.Machine} {p : QuicConnSpec.Packet}
+    {fs : List QuicConnSpec.Frame} {out : List QuicConnSpec.Effect}
+    (h : QuicConnSpec.Frames s p fs (.ok out t)) (q : QuicConnSpec.Parameters)
+    (member : QuicConnSpec.Effect.tlsParameters q ∈ out) : False := by
+  generalize result : QuicConnSpec.Outcome.ok out t = outcome at h
   induction h generalizing out t with
   | nil => cases result; simp at member
   | stop => cases result; simp at member
@@ -131,12 +131,12 @@ set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 /-- Whatever the connection does, a frame it hands to the streams engine is a
 stream frame. -/
-theorem step_stream_effect {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
-    {out : List QuicSpec.Effect} (h : QuicSpec.Step s ev out t) (g : QuicSpec.Frame)
-    (member : QuicSpec.Effect.stream g ∈ out) : QuicSpec.StreamFrame g := by
+theorem step_stream_effect {s t : QuicConnSpec.Machine} {ev : QuicConnSpec.Event}
+    {out : List QuicConnSpec.Effect} (h : QuicConnSpec.Step s ev out t) (g : QuicConnSpec.Frame)
+    (member : QuicConnSpec.Effect.stream g ∈ out) : QuicConnSpec.StreamFrame g := by
   cases h
   case receive frames _ _ =>
-    simp only [List.mem_append, QuicSpec.authenticationEffect] at member
+    simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
     rcases member with ((auth | body) | reset) | discard
     · split at auth <;> simp at auth
     · exact frames_stream_effect frames g body
@@ -146,16 +146,16 @@ theorem step_stream_effect {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
     first
       | (simp at member; done)
       | (split at member <;> simp at member; done)
-      | (simp only [List.mem_append, QuicSpec.authenticationEffect] at member
+      | (simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
          rcases member with member | member <;>
            (first | (simp at member; done) | (split at member <;> simp at member; done)))
 
 /-- Spec done check 3, connection to streams: every frame the connection
 hands up is a frame of the streams engine's own type, and the streams engine
 takes it in every state, with every valid receiver choice. -/
-theorem connection_frame_accepted {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
-    {out : List QuicSpec.Effect} (h : QuicSpec.Step s ev out t) (g : QuicSpec.Frame)
-    (member : QuicSpec.Effect.stream g ∈ out) :
+theorem connection_frame_accepted {s t : QuicConnSpec.Machine} {ev : QuicConnSpec.Event}
+    {out : List QuicConnSpec.Effect} (h : QuicConnSpec.Step s ev out t) (g : QuicConnSpec.Frame)
+    (member : QuicConnSpec.Effect.stream g ∈ out) :
     ∃ f, ofConnection g = some f ∧ toConnection f = g ∧
       ∀ (m : Machine) (c : Choice), c.Valid → ∃ e m', MachineStep m (.receive f) e m' := by
   obtain ⟨f, hf⟩ := (streamFrame_iff g).mp (step_stream_effect h g member)
@@ -166,9 +166,9 @@ theorem connection_frame_accepted {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
 
 /-- Spec done check 3, streams to connection: while the connection is live it
 takes every batch of frames the streams engine emits. -/
-theorem wire_ready_accepted (s : QuicSpec.Machine) (live : QuicSpec.Live s.phase)
+theorem wire_ready_accepted (s : QuicConnSpec.Machine) (live : QuicConnSpec.Live s.phase)
     (frames : List QuicStreamSpec.Frame) :
-    QuicSpec.Step s (.streamReady (frames.map toConnection)) []
+    QuicConnSpec.Step s (.streamReady (frames.map toConnection)) []
       { s with streamQueue := s.streamQueue ++ frames.map toConnection } := by
   refine .streamReady live ?_
   intro g member
@@ -178,20 +178,21 @@ theorem wire_ready_accepted (s : QuicSpec.Machine) (live : QuicSpec.Live s.phase
 /-- A queued frame of the streams engine meets every condition the connection
 puts on a frame of a 1-RTT packet: it is well formed, permitted in the
 application space for either role, and `SendFrame` holds. -/
-theorem wire_sendable (s : QuicSpec.Machine) (f : QuicStreamSpec.Frame) (address : QuicSpec.Address)
-    (live : QuicSpec.Live s.phase) (ready : s.phase ≠ .handshaking ∨ s.role = .server)
-    (queued : toConnection f ∈ s.streamQueue) :
-    QuicSpec.WellFormedFrame (toConnection f) ∧
-      QuicSpec.SendFrame s .application address (toConnection f) := by
-  have notRetiring : ¬ QuicSpec.Retiring s.phase := fun r => QuicSpec.retiring_not_live r live
-  cases f <;>
-    exact ⟨trivial, rfl, fun r => absurd r notRetiring, live, ready, queued⟩
+theorem wire_sendable (s : QuicConnSpec.Machine) (f : QuicStreamSpec.Frame) (address : QuicConnSpec.Address)
+    (live : QuicConnSpec.Live s.phase) (ready : s.phase ≠ .handshaking ∨ s.role = .server)
+    (queued : toConnection f ∈ s.streamQueue)
+    (fields : QuicConnSpec.WellFormedFrame (toConnection f)) :
+    QuicConnSpec.WellFormedFrame (toConnection f) ∧
+      QuicConnSpec.SendFrame s .application address (toConnection f) := by
+  have notRetiring : ¬ QuicConnSpec.Retiring s.phase := fun r => QuicConnSpec.retiring_not_live r live
+  refine ⟨fields, ?_⟩
+  cases f <;> exact ⟨rfl, fun r => absurd r notRetiring, live, ready, queued⟩
 
 /-! ## Streams to connection: connection errors -/
 
 /-- RFC 9000 section 20.1: the connection's name for each transport error the
 streams engine reports. -/
-def toConnectionError : QuicStreamSpec.Error → QuicSpec.Error
+def toConnectionError : QuicStreamSpec.Error → QuicConnSpec.Error
   | .encoding => .frameEncoding
   | .flowControl => .flowControl
   | .streamLimit => .streamLimit
@@ -208,32 +209,32 @@ theorem error_code_agrees (e : QuicStreamSpec.Error) :
 /-- Spec done check 3, streams to connection: a failure the streams engine
 reports for a packet the connection is holding closes the connection with the
 same transport error. -/
-theorem failure_accepted (s : QuicSpec.Machine) (live : QuicSpec.Live s.phase)
-    {space : QuicSpec.Space} {number : Nat} (pending : (space, number) ∈ s.pendingStreamPackets)
+theorem failure_accepted (s : QuicConnSpec.Machine) (live : QuicConnSpec.Live s.phase)
+    {space : QuicConnSpec.Space} {number : Nat} (pending : (space, number) ∈ s.pendingStreamPackets)
     (e : QuicStreamSpec.Error) :
-    QuicSpec.Step s (.streamProcessed space number (.error (toConnectionError e)))
+    QuicConnSpec.Step s (.streamProcessed space number (.error (toConnectionError e)))
       [.closed (toConnectionError e), .streamClosed]
-      (QuicSpec.closing s (toConnectionError e) [] (3 * s.pto)) :=
+      (QuicConnSpec.closing s (toConnectionError e) [] (3 * s.pto)) :=
   .streamError live pending (by cases e <;> exact trivial) (Nat.le_refl _)
 
 /-- A packet the streams engine finished without error is released. -/
-theorem success_accepted (s : QuicSpec.Machine) (live : QuicSpec.Live s.phase)
-    {space : QuicSpec.Space} {number : Nat} (pending : (space, number) ∈ s.pendingStreamPackets) :
-    QuicSpec.Step s (.streamProcessed space number (.ok ())) []
+theorem success_accepted (s : QuicConnSpec.Machine) (live : QuicConnSpec.Live s.phase)
+    {space : QuicConnSpec.Space} {number : Nat} (pending : (space, number) ∈ s.pendingStreamPackets) :
+    QuicConnSpec.Step s (.streamProcessed space number (.ok ())) []
       { s with pendingStreamPackets := s.pendingStreamPackets.erase (space, number) } :=
   .streamProcessed live pending
 
 /-! ## Connection to streams: transport parameters and close -/
 
 /-- RFC 9000 section 18.2: the six stream limits among the transport parameters. -/
-def streamParameters (p : QuicSpec.Parameters) : QuicStreamSpec.Parameters :=
+def streamParameters (p : QuicConnSpec.Parameters) : QuicStreamSpec.Parameters :=
   { maxData := p.initialMaxData, bidiLocal := p.initialMaxStreamDataBidiLocal,
     bidiRemote := p.initialMaxStreamDataBidiRemote, uni := p.initialMaxStreamDataUni,
     streamsBidi := p.bidiStreams, streamsUni := p.uniStreams }
 
 /-- Parameters the connection has validated are valid for the streams engine. -/
-theorem parameterValues_valid {receiver : QuicSpec.Role} {p : QuicSpec.Parameters}
-    (h : QuicSpec.ParameterValues receiver p) : (streamParameters p).Valid := by
+theorem parameterValues_valid {receiver : QuicSpec.Role} {p : QuicConnSpec.Parameters}
+    (h : QuicConnSpec.ParameterValues receiver p) : (streamParameters p).Valid := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, bidi, uni, -, -, -, -, maxData, bidiLocal, bidiRemote, uniData⟩ := h
   exact ⟨maxData, bidiLocal, bidiRemote, uniData, bidi, uni⟩
@@ -241,18 +242,18 @@ theorem parameterValues_valid {receiver : QuicSpec.Role} {p : QuicSpec.Parameter
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 /-- The peer's parameters reach the streams engine only after validation. -/
-theorem peer_parameters_valid {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
-    {out : List QuicSpec.Effect} (h : QuicSpec.Step s ev out t) (p : QuicSpec.Parameters)
-    (member : QuicSpec.Effect.streamParameters p ∈ out) : (streamParameters p).Valid := by
+theorem peer_parameters_valid {s t : QuicConnSpec.Machine} {ev : QuicConnSpec.Event}
+    {out : List QuicConnSpec.Effect} (h : QuicConnSpec.Step s ev out t) (p : QuicConnSpec.Parameters)
+    (member : QuicConnSpec.Effect.streamParameters p ∈ out) : (streamParameters p).Valid := by
   cases h
   case parameters values _ _ =>
-    simp only [List.mem_append, List.mem_singleton, QuicSpec.Effect.streamParameters.injEq] at member
+    simp only [List.mem_append, List.mem_singleton, QuicConnSpec.Effect.streamParameters.injEq] at member
     rcases member with rfl | request
     · exact parameterValues_valid values
     · split at request <;> simp at request
   case receive frames _ _ =>
     exfalso
-    simp only [List.mem_append, QuicSpec.authenticationEffect] at member
+    simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
     rcases member with ((auth | body) | reset) | discard
     · split at auth <;> simp at auth
     · exact frames_no_parameters frames p body
@@ -262,24 +263,24 @@ theorem peer_parameters_valid {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
     first
       | (simp at member; done)
       | (split at member <;> simp at member; done)
-      | (simp only [List.mem_append, QuicSpec.authenticationEffect] at member
+      | (simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
          rcases member with member | member <;>
            (first | (simp at member; done) | (split at member <;> simp at member; done)))
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 /-- This endpoint's parameters reach TLS, and so the peer, only after validation. -/
-theorem local_parameters_valid {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
-    {out : List QuicSpec.Effect} (h : QuicSpec.Step s ev out t) (p : QuicSpec.Parameters)
-    (member : QuicSpec.Effect.tlsParameters p ∈ out) : (streamParameters p).Valid := by
+theorem local_parameters_valid {s t : QuicConnSpec.Machine} {ev : QuicConnSpec.Event}
+    {out : List QuicConnSpec.Effect} (h : QuicConnSpec.Step s ev out t) (p : QuicConnSpec.Parameters)
+    (member : QuicConnSpec.Effect.tlsParameters p ∈ out) : (streamParameters p).Valid := by
   cases h
   case configure =>
-    simp only [List.mem_singleton, QuicSpec.Effect.tlsParameters.injEq] at member
+    simp only [List.mem_singleton, QuicConnSpec.Effect.tlsParameters.injEq] at member
     subst member
     exact parameterValues_valid (receiver := s.role.peer) (by assumption)
   case receive frames _ _ =>
     exfalso
-    simp only [List.mem_append, QuicSpec.authenticationEffect] at member
+    simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
     rcases member with ((auth | body) | reset) | discard
     · split at auth <;> simp at auth
     · exact frames_no_tls_parameters frames p body
@@ -289,18 +290,18 @@ theorem local_parameters_valid {s t : QuicSpec.Machine} {ev : QuicSpec.Event}
     first
       | (simp at member; done)
       | (split at member <;> simp at member; done)
-      | (simp only [List.mem_append, QuicSpec.authenticationEffect] at member
+      | (simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
          rcases member with member | member <;>
            (first | (simp at member; done) | (split at member <;> simp at member; done)))
 
 /-- Spec done check 3, connection to streams: the two parameter sets the
 connection emits start a streams machine (`Initial`), which is then bounded
 and never refuses an input (`reachable_bounded`, `reachable_progress`). -/
-theorem parameters_start_streams {s t s' t' : QuicSpec.Machine} {ev ev' : QuicSpec.Event}
-    {out out' : List QuicSpec.Effect} (peerStep : QuicSpec.Step s ev out t)
-    (localStep : QuicSpec.Step s' ev' out' t') (pp lp : QuicSpec.Parameters)
-    (peer : QuicSpec.Effect.streamParameters pp ∈ out)
-    (own : QuicSpec.Effect.tlsParameters lp ∈ out') (server : Bool) :
+theorem parameters_start_streams {s t s' t' : QuicConnSpec.Machine} {ev ev' : QuicConnSpec.Event}
+    {out out' : List QuicConnSpec.Effect} (peerStep : QuicConnSpec.Step s ev out t)
+    (localStep : QuicConnSpec.Step s' ev' out' t') (pp lp : QuicConnSpec.Parameters)
+    (peer : QuicConnSpec.Effect.streamParameters pp ∈ out)
+    (own : QuicConnSpec.Effect.tlsParameters lp ∈ out') (server : Bool) :
     Reachable (init server (streamParameters lp) (streamParameters pp)) :=
   .start ⟨server, streamParameters lp, streamParameters pp, 1000,
     local_parameters_valid localStep lp own, peer_parameters_valid peerStep pp peer,
@@ -315,11 +316,89 @@ theorem close_accepted (m : Machine) :
         input c { m with closed := true } f = ({ m with closed := true }, []) :=
   ⟨_, .closed, fun c f => by simp [input]⟩
 
+theorem frame_no_feedback {s t : QuicConnSpec.Machine} {p : QuicConnSpec.Packet}
+    {f : QuicConnSpec.Frame} {out : List QuicConnSpec.Effect}
+    (step : QuicConnSpec.FrameStep s p f out t) (space : QuicConnSpec.Space)
+    (number : Nat) (acknowledged : Bool) :
+    QuicConnSpec.Effect.feedback space number acknowledged ∉ out := by
+  cases step <;> simp
+
+theorem frames_no_feedback {s t : QuicConnSpec.Machine} {p : QuicConnSpec.Packet}
+    {frames : List QuicConnSpec.Frame} {out : List QuicConnSpec.Effect}
+    (step : QuicConnSpec.Frames s p frames (.ok out t)) (space : QuicConnSpec.Space)
+    (number : Nat) (acknowledged : Bool) :
+    QuicConnSpec.Effect.feedback space number acknowledged ∉ out := by
+  intro member
+  generalize result : QuicConnSpec.Outcome.ok out t = outcome at step
+  induction step generalizing out t with
+  | nil => cases result; simp at member
+  | stop => cases result; simp at member
+  | cons _ frame _ ih =>
+    cases result
+    rcases List.mem_append.mp member with first | later
+    · exact frame_no_feedback frame space number acknowledged first
+    · exact ih later rfl
+  | later => cases result
+  | fail => cases result
+
+/-- A feedback callback identifies an actual sent packet and the connection
+checks the packet's path epoch before exposing the callback. Its frames can
+therefore be recovered from the pre-step sent record without guessing a
+frame from the packet number. -/
+theorem feedback_sent_record {s t : QuicConnSpec.Machine} {event : QuicConnSpec.Event}
+    {out : List QuicConnSpec.Effect} (step : QuicConnSpec.Step s event out t)
+    (space : QuicConnSpec.Space) (number : Nat) (acknowledged : Bool)
+    (member : QuicConnSpec.Effect.feedback space number acknowledged ∈ out) :
+    ∃ record, s.sent space number = some record ∧ record.epoch = s.pathEpoch := by
+  cases step
+  case acked sent =>
+    split at member
+    · simp only [List.mem_singleton, QuicConnSpec.Effect.feedback.injEq] at member
+      obtain ⟨rfl, rfl, rfl⟩ := member
+      exact ⟨_, by assumption, by assumption⟩
+    · simp at member
+  case lost sent =>
+    split at member
+    · simp only [List.mem_singleton, QuicConnSpec.Effect.feedback.injEq] at member
+      obtain ⟨rfl, rfl, rfl⟩ := member
+      exact ⟨_, by assumption, by assumption⟩
+    · simp at member
+  case receive frames _ _ =>
+    exfalso
+    simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
+    rcases member with ((auth | body) | reset) | discard
+    · split at auth <;> simp at auth
+    · exact frames_no_feedback frames space number acknowledged body
+    · split at reset <;> simp at reset
+    · split at discard <;> simp at discard
+  all_goals
+    first
+      | (simp at member; done)
+      | (split at member <;> simp at member)
+      | (simp only [List.mem_append, QuicConnSpec.authenticationEffect] at member
+         rcases member with member | member <;>
+           simp at member)
+
+/-- Both acknowledgement and loss callbacks become streams inputs with the
+same frame fields. These inputs remain handled after stream or connection
+closure, so late recovery callbacks cannot strand the sender. -/
+theorem feedback_accepted (m : Machine) (sentAt : Nat) (acknowledged : Bool)
+    {f : QuicConnSpec.Frame} {g : QuicStreamSpec.Frame}
+    (mapped : ofConnection f = some g) :
+    toConnection g = f ∧ ∃ out n, MachineStep m
+      (if acknowledged then .acknowledge sentAt g else .lost sentAt g) out n := by
+  refine ⟨toConnection_ofConnection mapped, ?_⟩
+  cases acknowledged
+  · exact ⟨_, _, .lost⟩
+  · exact ⟨_, _, .acknowledge⟩
+
 #print axioms connection_frame_accepted
 #print axioms wire_ready_accepted
 #print axioms wire_sendable
 #print axioms failure_accepted
 #print axioms parameters_start_streams
 #print axioms close_accepted
+#print axioms feedback_sent_record
+#print axioms feedback_accepted
 
 end QuicStreamConn
