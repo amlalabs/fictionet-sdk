@@ -67,7 +67,7 @@ def lineHead (state : Connection) (stream encoded : Nat) : Option StartedSection
 
 def Ready {φ ψ : Type} (state : Connection) (cursor : Cursor φ ψ) : Prop :=
   match cursor.phase with
-  | .required => SectionReady state cursor.stream
+  | .required => ReceivingSource state cursor.stream ∧ SectionReady state cursor.stream
   | .prefix => PrefixReady state cursor.stream none ⟨cursor.encoded, false, 0⟩
   | .lines => (lineHead state cursor.stream cursor.encoded).isSome = true
   | .complete | .abandoned => False
@@ -659,7 +659,7 @@ theorem config_valid : ConfigValid config := by
   exact ⟨localSettings, table, streams, credit, by decide, http, wait, idle, pushes, unknown, fields, wire⟩
 
 theorem count_ready : Ready waiting cursor := by
-  simp [Ready, cursor, SectionReady, waiting, putStream, row]
+  simp [Ready, cursor, ReceivingSource, SectionReady, waiting, putStream, row]
 
 theorem prefix_ready : Ready counted countCursor := by
   refine ⟨{ row with pending := [.required count] }, count, ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
