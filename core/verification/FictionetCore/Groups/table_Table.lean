@@ -32,13 +32,11 @@ structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
 /-- [fictionet_core::rtt::quic::Ack]
     Source: 'core/src/rtt/quic.rs'
     Visibility: public -/
-structure rtt.quic.Ack (A : Std.Usize) (P : Std.Usize) (S : Std.Usize) where
+structure rtt.quic.Ack (N : Std.Usize) where
   space : rtt.quic.Space
   path : Std.U64
   largest : Std.U64
-  numbers : table.Table Std.U64 Unit A
-  previous : table.Table Std.U64 Unit P
-  sent : table.Table Std.U64 rtt.quic.Packet S
+  newly : table.Table Std.U64 rtt.quic.Packet N
   received_at : Std.U64
   processed_at : Std.U64
   delayed_for_keys : Bool
