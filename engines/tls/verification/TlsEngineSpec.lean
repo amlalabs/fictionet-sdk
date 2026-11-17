@@ -29,6 +29,7 @@ required by this existing endpoint profile remain so.
 | 4.1.3 | ServerHello echoes the session ID, chooses an offered supported suite, has zero compression and TLS 1.3 selected version. | `commonHelloChecks`, `ServerChecks`, `SentServerHello` |
 | 4.1.3, 4.1.4 | Identify HRR by its fixed random; check downgrade sentinels; no second HRR; retry makes a change and retains suite/version/group. | `Supported`, `commonHelloChecks`, `RetryChecks`, `RetryHello`, `ServerChecks`, `commitMessage` |
 | 4.2 | No duplicate, misplaced or unsolicited response extensions except HRR cookie. | `ExtensionsOk`, `Responses`, `extChecks`, `placements` |
+| 4.2 | Decoded extension values have the exact protocol payload, type and message context; shared grammars decode consistently. | `CodecExtensions`, `ExtValue.Parses`, `ExtValue.protocol_valid`, `ReceiveHandshake.client_extensions`, `ReceiveHandshake.alpn` |
 | 4.2.1 | Advertise TLS 1.3 supported_versions, ignore Tls.ClientHello.legacy_version, select only an offered version, and reject older handshakes. | `SentHello`, `helloChecks`, `commonHelloChecks`, `SentServerHello` |
 | 4.2.2 | Initial ClientHello has no cookie; retry copies the cookie exactly. | `SentHello`, `RetryHello`, `RetryChecks` |
 | 4.2.3 | Advertised signatures are supported, SHA-1 is last, and unallocated legacy algorithms are never offered or used. | `SentHello`, `SenderChecks`, `unallocatedSignature`, `legacySignature`, `cvChecks`, `SentVerify` |
@@ -120,6 +121,9 @@ premise has no send transition. A malformed peer input has a fatal transition.
 are encoding, decoding and header operations only, with no policy or handshake
 validation arguments. In particular `ExtValue` names the decoded payloads
 whose byte shapes are specified by `TlsProtoSpec`.
+`CodecExtensions` binds successful extension decodes to those exact typed
+grammars and the canonical contexts used by negotiation checks. It proves
+sound decoding, not completeness for every valid encoding or parser runtime.
 The message structures below are aliases of the protocol's types.
 No serializer or parser is reimplemented here. `encodable` is exactly the
 protocol grammar predicate `Tls.Body.syn`, including vector bounds and the
@@ -393,6 +397,46 @@ documents' extension semantics belong to their own endpoint specifications.
 RFC 8446 sections 4.2. -/
 def interpreted (t : UInt16) : Bool :=
   [0, 5, 10, 13, 16, 18, 19, 20, 21, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51].contains t
+
+/-- The decoded payload has the protocol grammar, extension type and
+message context. In particular, an opaque value cannot stand in for an
+interpreted list and make its negotiation checks vacuous. -/
+def ExtValue.Parses (p : Place) (t : UInt16) (bytes : Bytes) : ExtValue → Prop
+  | .versions vs => t = 43 ∧ p = .ch ∧ Tls.supportedVersionsCH.Parses bytes vs
+  | .version v => t = 43 ∧ (p = .sh ∨ p = .hrr) ∧ Tls.supportedVersionsSH.Parses bytes v
+  | .groups gs => t = 10 ∧ (p = .ch ∨ p = .ee) ∧ Tls.namedGroupListG.Parses bytes gs
+  | .schemes ss => (t = 13 ∨ t = 50) ∧ (p = .ch ∨ p = .cr) ∧ Tls.signatureSchemeListG.Parses bytes ss
+  | .shares ks => t = 51 ∧ p = .ch ∧ Tls.keyShareCH.Parses bytes ks
+  | .share k => t = 51 ∧ p = .sh ∧ Tls.keyShareSH.Parses bytes k
+  | .selectedGroup g => t = 51 ∧ p = .hrr ∧ Tls.keyShareHRR.Parses bytes g
+  | .offeredPsks o => t = 41 ∧ p = .ch ∧ Tls.offeredPsksG.Parses bytes o
+  | .selectedPsk i => t = 41 ∧ p = .sh ∧ Tls.preSharedKeySH.Parses bytes i
+  | .modes ms => t = 45 ∧ p = .ch ∧ Tls.pskModesG.Parses bytes ms
+  | .cookie value => t = 44 ∧ (p = .ch ∨ p = .hrr) ∧ Tls.cookieG.Parses bytes value
+  | .empty =>
+      ((t = 0 ∧ p = .ee) ∨ (t = 5 ∧ p = .cr) ∨
+       (t = 42 ∧ (p = .ch ∨ p = .ee)) ∨ (t = 49 ∧ p = .ch)) ∧ Tls.emptyG.Parses bytes ()
+  | .earlyLimit n => t = 42 ∧ p = .ticket ∧ Tls.earlyDataNST.Parses bytes n
+  | .authorities ns => t = 47 ∧ (p = .ch ∨ p = .cr) ∧ Tls.certificateAuthoritiesG.Parses bytes ns
+  | .filters fs => t = 48 ∧ p = .cr ∧ Tls.oidFiltersG.Parses bytes fs
+  | .names ns => t = 0 ∧ p = .ch ∧ Tls.serverNameListG.Parses bytes ns
+  | .protocols ns => t = 16 ∧ (p = .ch ∨ p = .ee) ∧ Tls.protocolNameListG.Parses bytes ns
+  | .certificateTypes types => (t = 19 ∨ t = 20) ∧ p = .ch ∧ Tls.certificateTypesG.Parses bytes types
+  | .certificateType type => (t = 19 ∨ t = 20) ∧ p = .ee ∧ Tls.certificateTypeG.Parses bytes type
+  | .status response => t = 5 ∧ p = .cert ∧ Tls.certificateStatusG.Parses bytes response
+  | .opaque data => data = bytes ∧
+      ((t = 5 ∧ p = .ch ∧ Tls.statusRequestCH.Valid bytes) ∨
+       (t = 18 ∧ (p = .ch ∨ p = .cr ∨ (p = .cert ∧ Tls.sctListG.Valid bytes))) ∨
+       (t = 21 ∧ p = .ch))
+
+/-- Soundness of the fixed extension decoder. Shared payload grammars
+decode identically at the canonical context used by ExtIs. Completeness
+and runtime bounds are separate codec obligations. -/
+structure CodecExtensions (w : Codec) : Prop where
+  sound : ∀ p t bytes value, interpreted t = true → w.extension p t bytes = some value →
+    ExtValue.Parses p t bytes value
+  context : ∀ p t bytes value, interpreted t = true → w.extension p t bytes = some value →
+    w.extension (payloadPlace t value) t bytes = some value
 
 /-- RFC 8446 sections 4.2. -/
 def ExtensionsOk (w : Codec) (p : Place) (es : List Extension) : Prop :=
@@ -674,7 +718,7 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
-  RecordServicesOk w k
+  RecordServicesOk w k ∧ CodecExtensions w
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -2335,11 +2379,30 @@ def config : Config where
   ticketLimit := 4
   outputLimit := 16
 
+theorem codec_extensions : CodecExtensions codec := by
+  constructor
+  all_goals
+    intro place kind bytes value _ decoded
+    simp only [codec, extension] at decoded
+    split at decoded <;> try contradiction
+    all_goals split at decoded <;> try contradiction
+    all_goals cases decoded
+  all_goals
+    first
+    | (subst bytes
+       dsimp only [ExtValue.Parses, Tls.Grammar.Parses]
+       simp [Tls.supportedVersionsCH, Tls.supportedVersionsSH, Tls.namedGroupListG,
+         Tls.signatureSchemeListG, Tls.keyShareCH, Tls.keyShareSH, Tls.keyShareEntryG,
+         Tls.certificateTypesG, Tls.certificateTypeG, Tls.u16G, Tls.u16Vec, Tls.u8Vec,
+         Tls.listVec, Tls.Bound.Holds, Tls.vec, Tls.u16, Tls.u8, Tls.be, publicValue])
+    | (subst bytes; rfl)
+  all_goals decide +kernel
+
 theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_⟩
+    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions⟩
   · intro s _
     rename_i member
     rcases member with rfl | rfl | rfl

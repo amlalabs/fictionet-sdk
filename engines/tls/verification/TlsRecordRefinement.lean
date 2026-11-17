@@ -17,7 +17,7 @@ noncomputable section
 
 theorem Supported.recordServices {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : RecordServicesOk w k :=
-  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- The AEAD is fixed for the connection and the directional key. The
 nonce, additional data and plaintext remain its actual arguments. -/
