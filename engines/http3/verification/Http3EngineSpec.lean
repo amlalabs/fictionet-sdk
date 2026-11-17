@@ -70,6 +70,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
+| 6.2; RFC 9204 4.2 | Create the decoder stream a non-zero advertised table capacity requires before spending a peer-granted unidirectional stream on application use. | `DecoderRequired`, `CanAllocate` |
 | 6.2 | Stop or discard unknown streams without a connection error. | `peerPrefix`, `CoreStep.ignored` |
 | 6.2, 9 | Do not use types that change existing semantics without negotiation. | `CanOpenUnknown`, `CanSendUnknown`, `UnknownFrame` |
 | 6.2 | Tolerate closure or reset before a unidirectional stream header arrives. | `receiveFinish`, `processFinish`, `receiveReset` |
@@ -2158,10 +2159,28 @@ def availableStream (s : Connection) : Http3Stream.Direction → Option Nat
 def applicationRequest (s : Connection) (dir : Http3Stream.Direction) : Http3Stream.OpenRequest :=
   ⟨s.epoch, s.nextOpenTicket, dir⟩
 
+/-- RFC 9204 section 4.2: the decoder stream may be omitted only by a decoder
+that sets its maximum dynamic table capacity to zero. Any other advertisement
+entitles the peer to insert entries and reference them, and each such section
+owes a Section Acknowledgment on the decoder stream (section 4.4.1). -/
+def DecoderRequired (c : Config) : Prop := (settingsValues c.localSettings).table ≠ 0
+
+instance (c : Config) : Decidable (DecoderRequired c) := by unfold DecoderRequired; infer_instance
+
+/-- RFC 9114 section 6.2: the peer must allow at least three unidirectional
+streams, and may allow exactly three. The control stream and the streams of
+mandatory extensions are created first; other streams are created "as allowed
+by their peer". The former guard let a trusted-world push or unknown stream
+take the last peer-granted stream before the decoder stream existed. Feedback
+the peer is then entitled to (RFC 9204 sections 2.2.2.1 and 4.4.1) could wait
+on stream credit the peer never has to grant. A unidirectional application
+allocation is therefore refused as busy until the required decoder stream has
+its identity. The world opens it with `openQpack .decoder`. The encoder stream
+stays optional (RFC 9204 section 4.2): static-only encoding is always legal. -/
 def CanAllocate (c : Config) (s : Connection) (dir : Http3Stream.Direction) : Prop :=
   s.localControl ≠ none ∧ s.nextOpenTicket < Http3Stream.counterBound ∧
   applicationPending s dir = none ∧ availableStream s dir = none ∧
-  (dir = .uni → s.opening = none) ∧
+  (dir = .uni → s.opening = none ∧ (DecoderRequired c → s.localDecoder ≠ none)) ∧
   (dir = .bidi → c.role = .client ∧ s.peerGoaway = none ∧ s.originUsable = true)
 
 def allocate (s : Connection) (dir : Http3Stream.Direction) : Connection :=
@@ -4010,6 +4029,40 @@ example : ¬ CanAllocate config { encoderReady with nextOpenTicket := Http3Strea
 example : ¬ Allocated encoderReady .bidi 0 := by
   rintro ⟨available, _⟩
   cases available
+
+/-- The same setup advertising a sixty-four octet dynamic table. -/
+def decoderTableConfig : Config := { config with localSettings := [⟨0x21, 0⟩, ⟨6, 16384⟩, ⟨1, 64⟩] }
+
+theorem allocation_keeps_decoder {c : Config} {s : Connection}
+    (valid : CanAllocate c s .uni) (required : DecoderRequired c) : s.localDecoder ≠ none :=
+  (valid.2.2.2.2.1 rfl).2 required
+
+/-- Every accepted unidirectional application allocation of a decoder that
+advertised table capacity happens after the decoder stream has its identity. -/
+theorem allocate_step_keeps_decoder {c : Config} {s next : Connection}
+    (step : CoreStep c s (.allocate .uni) next) (required : DecoderRequired c) :
+    s.localDecoder ≠ none := by
+  cases step with
+  | allocate _ valid => exact allocation_keeps_decoder valid required
+
+/-- With table capacity advertised and only the control stream open, a
+unidirectional application allocation is refused: the peer may have granted
+exactly three streams, and one is owed to the decoder stream. -/
+example : DecoderRequired decoderTableConfig ∧ controlStarted.localDecoder = none ∧
+    ¬ CanAllocate decoderTableConfig controlStarted .uni := by
+  refine ⟨by decide, rfl, ?_⟩
+  intro valid
+  exact allocation_keeps_decoder valid (by decide) rfl
+
+/-- The refusal is not a private cap: the same state admits the allocation
+when no table capacity is advertised, and once the decoder stream exists. -/
+example : ¬ DecoderRequired config ∧ CanAllocate config controlStarted .uni := by
+  unfold CanAllocate; decide
+
+example : CanAllocate decoderTableConfig started .uni := by unfold CanAllocate; decide
+
+/-- The world can always ask for the decoder stream first. -/
+example : CanRequestQpack controlStarted .decoder := by unfold CanRequestQpack; decide
 
 example (after : Connection) :
     ¬ CoreStep config bidiWaiting (.opened ⟨0, 3, .bidi⟩ 0) after := by
