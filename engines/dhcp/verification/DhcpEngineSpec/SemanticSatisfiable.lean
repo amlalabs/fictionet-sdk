@@ -1,4 +1,5 @@
 import DhcpEngineSpec.Behavior
+import DhcpEngineSpec.ServerRunSemantics
 
 namespace DhcpEngineSpec.SemanticSatisfiable
 
@@ -175,6 +176,15 @@ def UnconditionalInformMust {σ : Type}
   ∀ st now iface db req, ServerRequestOk req → req.msgType = some .inform →
     (step st now iface db req).1.isSome
 
+/-- The intermediate core-only INFORM rule, frozen so its false progress
+claim remains expressible after the complete reply contract is used. -/
+def CoreOnlyInformStep (self : IPv4 → Prop) (db : ServerDb) (req : Dhcp.Message)
+    (reply : Option (ServerSend × Dhcp.Message)) (db' : ServerDb) : Prop :=
+  db.sameLeases db' ∧
+    ((reply = none ∧ ¬ ∃ m b, Conforms b m ∧
+      ServerSendMust self (.ackInform req) m ∧ ServerBytesMust (.ackInform req) b) ∨
+     ∃ m, reply = some (.ackInform req, m))
+
 /-- Every nonempty engine state space encounters a conforming request
 for which unconditional response conflicts with echoing and response size. -/
 theorem unconditional_inform_conflict {σ : Type} [Nonempty σ]
@@ -211,7 +221,12 @@ theorem longInform_refused (self : IPv4 → Prop) (cfg : Dhcp.ServerConfig)
     (now : Nat) (iface : IPv4) (db : ServerDb) :
     ServerStep self cfg now iface db longInform none db := by
   change db.sameLeases db ∧ ((none = none ∧ _) ∨ _)
-  exact ⟨⟨rfl, rfl⟩, Or.inl ⟨rfl, longInform_no_reply self⟩⟩
+  refine ⟨⟨rfl, rfl⟩, Or.inl ⟨rfl, ?_⟩⟩
+  rintro ⟨⟨kind, m, bytes, dest⟩, hkind, hreply⟩
+  change kind = .ackInform longInform at hkind
+  subst kind
+  obtain ⟨want, _, hencode⟩ := hreply.1
+  exact longInform_no_reply self ⟨m, bytes, hencode.1, hencode.2.1, hencode.2.2.2.2.1⟩
 
 /-- A representable mandatory ACK still forces an INFORM reply. The
 refusal case cannot suppress the server's ordinary progress obligation. -/
@@ -219,8 +234,7 @@ theorem inform_reply_required {self : IPv4 → Prop} {cfg : Dhcp.ServerConfig}
     {now : Nat} {iface : IPv4} {db db' : ServerDb} {req : Dhcp.Message}
     {out : Option (ServerSend × Dhcp.Message)}
     (hop : req.op = .bootRequest) (htype : req.msgType = some .inform)
-    (possible : ∃ m b, Conforms b m ∧ ServerSendMust self (.ackInform req) m ∧
-      ServerBytesMust (.ackInform req) b)
+    (possible : ∃ x, x.1 = .ackInform req ∧ ServerReplyOk self cfg iface db req x)
     (h : ServerStep self cfg now iface db req out db') :
     ∃ m, out = some (.ackInform req, m) := by
   simp only [ServerStep, hop, htype] at h
@@ -273,15 +287,73 @@ theorem ordinaryInform_has_reply :
 
 /-- An ordinary INFORM takes the accepting branch and emits its ACK;
 the same mandatory-reply rule prevents refusing this request. -/
-theorem ordinaryInform_accepted (cfg : Dhcp.ServerConfig) (now : Nat)
-    (iface : IPv4) (db : ServerDb) :
-    ServerStep (· = 0xc0000201) cfg now iface db ordinaryInform
+theorem ordinaryInform_accepted_core (db : ServerDb) :
+    CoreOnlyInformStep (· = 0xc0000201) db ordinaryInform
       (some (.ackInform ordinaryInform, ordinaryAck)) db ∧
-    ¬ ServerStep (· = 0xc0000201) cfg now iface db ordinaryInform none db := by
+    ¬ CoreOnlyInformStep (· = 0xc0000201) db ordinaryInform none db := by
   constructor
   · exact ⟨⟨rfl, rfl⟩, Or.inr ⟨ordinaryAck, rfl⟩⟩
   · intro h
-    obtain ⟨m, hm⟩ := inform_reply_required rfl rfl ordinaryInform_has_reply h
+    rcases h.2 with ⟨_, impossible⟩ | ⟨m, impossible⟩
+    · exact impossible ordinaryInform_has_reply
+    · cases impossible
+
+private def ordinaryDest : Dhcp.Dest := ⟨some 0xc0000201, 0xc000020a, 68, false, none, 20⟩
+
+theorem ordinaryInform_full_reply (db : ServerDb) :
+    ServerReplyOk (· = 0xc0000201) ServerRunSemantics.config 0xc0000201 db ordinaryInform
+      (.ackInform ordinaryInform, ordinaryAck, ordinaryAckPayload, ordinaryDest) := by
+  have hc : Conforms ordinaryAckPayload ordinaryAck :=
+    ⟨⟨ordinaryAck, [(53, [5]), (54, [192, 0, 2, 1])], []⟩, ordinaryAck_decodes, rfl, rfl⟩
+  have hb : ServerBytesMust (.ackInform ordinaryInform) ordinaryAckPayload := by
+    constructor
+    · intro rd h
+      rw [ordinaryAck_decodes] at h
+      cases h
+      decide
+    · change ordinaryAckPayload.length + 28 ≤ 576
+      decide
+  refine ⟨⟨fun _ => none, ?_, hc, ordinaryAck_must, ?_, ?_, hb, ?_⟩,
+    ?_, Dhcp.Interface.datagramSize_of_conforms ordinaryDest rfl hc, ?_, ?_, ?_⟩
+  · simp [Dhcp.ServerConfig.SelectOk, Dhcp.ServerConfig.choices, Dhcp.ServerConfig.hostReq,
+      Dhcp.ServerConfig.later, ServerRunSemantics.config]
+  · intro a b ha
+    cases ha
+  · exact ServerRunSemantics.no_selected_parameters (by rfl)
+  · intro l h
+    cases h
+  · exact ⟨rfl, rfl, rfl⟩
+  · change ordinaryAckPayload.length + 20 + 8 ≤ 576
+    decide
+  · exact ⟨0xc0000201, rfl, rfl⟩
+  · exact ⟨0xc0000201, rfl, rfl, rfl⟩
+
+/-- A core-encodable reply alone cannot justify the former progress claim:
+the server may have no own identifier reachable from that client subnet. -/
+theorem ordinary_core_does_not_imply_full (db : ServerDb) :
+    (∃ m b, Conforms b m ∧ ServerSendMust (· = 0xc0000201) (.ackInform ordinaryInform) m ∧
+      ServerBytesMust (.ackInform ordinaryInform) b) ∧
+    ¬ ∃ x, x.1 = .ackInform ordinaryInform ∧
+      ServerReplyOk (· = 0xc0000201)
+        { ServerRunSemantics.config with reachable := fun _ _ => False }
+        0xc0000201 db ordinaryInform x := by
+  refine ⟨ordinaryInform_has_reply, ?_⟩
+  rintro ⟨x, _, h⟩
+  obtain ⟨a, _, impossible⟩ := h.2.2.2.2.2
+  exact impossible
+
+/-- A coherent configured server actually emits a fully valid INFORM ACK.
+The refusal branch cannot be taken when this whole reply is possible. -/
+theorem ordinaryInform_accepted (now : Nat) (db : ServerDb) :
+    ServerStepOk (· = 0xc0000201) ServerRunSemantics.config now 0xc0000201 db ordinaryInform
+      (some (.ackInform ordinaryInform, ordinaryAck, ordinaryAckPayload, ordinaryDest)) db ∧
+    ¬ ServerStep (· = 0xc0000201) ServerRunSemantics.config now 0xc0000201 db
+      ordinaryInform none db := by
+  have hp := ordinaryInform_full_reply db
+  constructor
+  · exact ⟨⟨⟨rfl, rfl⟩, Or.inr ⟨ordinaryAck, rfl⟩⟩, fun _ h => by cases h; exact hp⟩
+  · intro h
+    obtain ⟨m, hm⟩ := inform_reply_required rfl rfl ⟨_, rfl, hp⟩ h
     cases hm
 
 #print axioms longInform_conforms
@@ -291,6 +363,9 @@ theorem ordinaryInform_accepted (cfg : Dhcp.ServerConfig) (now : Nat)
 #print axioms longInform_refused
 #print axioms inform_reply_required
 #print axioms ordinaryInform_has_reply
+#print axioms ordinaryInform_accepted_core
+#print axioms ordinaryInform_full_reply
+#print axioms ordinary_core_does_not_imply_full
 #print axioms ordinaryInform_accepted
 
 end DhcpEngineSpec.SemanticSatisfiable
