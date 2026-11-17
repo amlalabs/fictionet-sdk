@@ -1,12 +1,12 @@
 import DnsEngineSpec
 
 /-!
-Resolver trace bounds for every reachable obligated engine state.
-Attempts and the sent-server history spend the finite work budget; server
-rounds never grow beyond that history. The retained-credit helpers account
-for output, question, connection and open storage through scheduling and
-reception. They do not assert a global retained-credit limit without an
-input admission and API reservation contract.
+Runtime bounds for every reachable obligated engine state. Attempts and
+the sent-server history spend the finite work budget; server rounds never
+grow beyond that history. The admission contract reserves output and work
+credits before accepting caller requests or polling providers. Mandatory
+scheduling transfers those reservations into outputs and cannot grow the
+budget. The entropy slot and optional RTT history also have fixed bounds.
 -/
 
 namespace DnsEngine.Interface
@@ -334,7 +334,7 @@ private theorem finishExpired_fold_credits (s : State) (f : Pending → Bool) :
   have hpart := clientCredits_partition s.lookups f
   have hlen := clientCredits_ge_length todo
   unfold retainedCredits
-  rw [hsame.1, hsame.2.1, hsame.2.2.1, hsame.2.2.2.1, hsame.2.2.2.2, hlook]
+  rw [hsame.1, hsame.2.1, hsame.2.2.1, hlook]
   dsimp only [todo] at *
   omega
 
@@ -393,26 +393,13 @@ private theorem retainedCredits_finish (s : State) (p : Pending) (r : Result)
       { clearQueries s p with lookups := s.lookups.filter fun x => x.request.handle != p.request.handle }
       (.result p.request.handle r) from rfl, retainedCredits_enqueue]
   dsimp only [retainedCredits, clearQueries] at hclear ⊢
-  change _ + _ + _ + _ + _ + _ + _ + 1 ≤ _
   omega
 
 private theorem retainedCredits_recordRtt (s : State) (p : Pending) (r : Route) :
     retainedCredits (recordRtt s p r) ≤ retainedCredits s + 1 := by
-  cases r with
-  | tcp => exact Nat.le_add_right _ _
-  | udp l r =>
-    dsimp only [recordRtt]
-    split
-    · have hf := List.length_filter_le
-        (fun (a, b, _) => a.addr != l.addr || b != r) s.rtts
-      change (s.rtts.filter (fun x => x.1.addr != l.addr || x.2.1 != r)).length ≤ s.rtts.length at hf
-      have ht := Nat.le_trans (List.length_take_le' 1023 _) hf
-      dsimp only [retainedCredits]
-      simp only [List.length_cons]
-      simpa only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
-        Nat.add_le_add_left ht (s.output.length + s.asked.length + s.connections.length +
-          s.opening.length + s.draws.length + clientCredits s.lookups + 1)
-    · exact Nat.le_add_right _ _
+  unfold recordRtt
+  split <;> try exact Nat.le_add_right _ _
+  split <;> exact Nat.le_add_right _ _
 
 private theorem retainedCredits_lose (s : State) (key : Nat) :
     retainedCredits (loseConnection s key) ≤ retainedCredits s := by
@@ -450,7 +437,6 @@ private theorem retainedCredits_sent {cfg : Config} {s : State} {p : Pending} {a
     lookups := s.lookups.map fun x => if x.request.handle = p.request.handle then p' else x } + 1
       ≤ retainedCredits s
   dsimp only [retainedCredits]
-  rw [List.length_tail]
   omega
 
 private theorem retainedCredits_open {cfg : Config} {s : State} {p : Pending}
@@ -631,7 +617,7 @@ private theorem retainedCredits_closeIdle (cfg : Config) (s : State) :
   have hpart := length_filter_partition s.connections (idleDue cfg s)
   change retainedCredits (due.foldl closeOne s) ≤ retainedCredits s
   dsimp only [retainedCredits]
-  rw [hcon, hsame.2.1, hsame.2.2.1, hsame.2.2.2.1, hsame.2.2.2.2]
+  rw [hcon, hsame.2.1, hsame.2.2.2.2]
   dsimp only [due] at *
   omega
 
@@ -985,7 +971,7 @@ private theorem retainedCredits_established (s : State) (c : Connection) :
   simp only [List.length_append, List.length_cons, List.length_nil]
   simpa only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm, Nat.zero_add, Nat.add_zero] using
     Nat.add_le_add_left hf (s.output.length + s.asked.length + s.connections.length +
-      s.draws.length + s.rtts.length + clientCredits s.lookups + 1)
+      clientCredits s.lookups + 1)
 
 private theorem retainedCredits_lose_strict (s : State) (key : Nat)
     (hk : s.connections.any (fun c => c.key == key) = true) :
@@ -1054,12 +1040,6 @@ theorem transition_retainedCredits {cfg : Config} {s t : State} {i : Input} {o :
       rw [hu x hx p hp hk]
       exact Nat.sub_le _ _
     · exact Nat.le_refl _
-  | entropy id port =>
-    have room := hi.2
-    dsimp only [retainedCredits]
-    simp only [List.length_append, List.length_cons, List.length_nil]
-    unfold CreditRoom retainedCredits at room
-    omega
   | tick mid final elapsed hservice hanswer =>
     exact Nat.le_trans (tick_retainedCredits (.tick s mid final elapsed hservice hanswer) hu) hs
   | drain out rest hout =>
@@ -1070,9 +1050,10 @@ theorem transition_retainedCredits {cfg : Config} {s t : State} {i : Input} {o :
     omega
   | _ => exact hs
 
-/-- Every retained runtime collection is covered by the common allocation
-budget. Lookups reserve future output before the caller is accepted; TCP
-and entropy providers are polled only after reserving input space. -/
+/-- Every work queue and connection table is covered by the allocation
+budget. The entropy slot and RTT cache have independent fixed bounds,
+so cached predictions cannot prevent foreground work from being accepted.
+Per-lookup trace and alias bounds account for nested retained lists. -/
 theorem Obligations.retained_bound {σ : Type} {impl : Engine σ} {host : Host}
     (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
     (hr : impl.Reachable cfg st) : retainedCredits (impl.view st) ≤ cfg.maxRetained := by
@@ -1087,7 +1068,7 @@ theorem retained_lists_bound {cfg : Config} {s : State}
     (hs : retainedCredits s ≤ cfg.maxRetained) :
     s.output.length ≤ cfg.maxRetained ∧ s.asked.length ≤ cfg.maxRetained ∧
     s.connections.length ≤ cfg.maxRetained ∧ s.opening.length ≤ cfg.maxRetained ∧
-    s.lookups.length ≤ cfg.maxRetained ∧ s.draws.length ≤ cfg.maxRetained ∧ s.rtts.length ≤ cfg.maxRetained := by
+    s.lookups.length ≤ cfg.maxRetained := by
   have hp := clientCredits_ge_length s.lookups
   unfold retainedCredits at hs
   omega
@@ -1173,7 +1154,7 @@ theorem transition_historiesBounded {cfg : Config} {s t : State} {i : Input}
   | entropy id port =>
     refine ⟨?_, hs.2⟩
     change (s.draws ++ [(id, port)]).length ≤ 1
-    rw [hi.1]
+    rw [hi]
     exact Nat.le_refl _
   | tick mid final elapsed hservice hanswer =>
     exact histories_closeIdle cfg final
@@ -1189,6 +1170,26 @@ theorem Obligations.histories_bound {σ : Type} {impl : Engine σ} {host : Host}
     exact ⟨by decide, by decide⟩
   | step st i hr hi ih => exact transition_historiesBounded (h.refines cfg hc st i hr hi) hi ih
 
+/-- Count actual top-level runtime list cells, including the independently
+allocated entropy slot and bounded optional prediction cache. -/
+def runtimeSlots (s : State) : Nat :=
+  s.output.length + s.asked.length + s.connections.length + s.opening.length +
+    s.lookups.length + s.draws.length + s.rtts.length
+
+theorem retained_collections_bound {cfg : Config} {s : State}
+    (hs : retainedCredits s ≤ cfg.maxRetained) (hh : HistoriesBounded s) :
+    runtimeSlots s ≤ cfg.maxRetained + 1025 := by
+  have hp := clientCredits_ge_length s.lookups
+  unfold retainedCredits at hs
+  unfold HistoriesBounded at hh
+  unfold runtimeSlots
+  omega
+
+theorem Obligations.runtime_slots_bound {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hr : impl.Reachable cfg st) : runtimeSlots (impl.view st) ≤ cfg.maxRetained + 1025 :=
+  retained_collections_bound (h.retained_bound hc hr) (h.histories_bound hc hr)
+
 #print axioms transition_uniqueHandles
 #print axioms Obligations.uniqueHandles
 #print axioms tick_retainedCredits
@@ -1200,5 +1201,7 @@ theorem Obligations.histories_bound {σ : Type} {impl : Engine σ} {host : Host}
 #print axioms retained_lists_bound
 #print axioms transition_historiesBounded
 #print axioms Obligations.histories_bound
+#print axioms retained_collections_bound
+#print axioms Obligations.runtime_slots_bound
 
 end DnsEngine.Interface

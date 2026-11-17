@@ -1065,7 +1065,7 @@ theorem clientPrefix (h : Obligations impl host) :
   obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .lookup lookupReq) trivial
     (fun _ _ ht => lookup_inv lookupReq_valid (by decide) (by decide) ht)
   subst hT1
-  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) ⟨rfl, by decide⟩
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) rfl
     (fun _ _ ht => entropy_inv ht)
   have hT2' : T2 = afterEntropy := by rw [hT2]; decide
   subst hT2'
@@ -1089,11 +1089,11 @@ theorem clientPrefix (h : Obligations impl host) :
   simp only [clientPrefixInputs, run_cons_snd, run_nil_snd]
   exact a4
 
-/-- A small but usable runtime budget accepts one real lookup and its
-entropy slot. A second lookup is refused directly at the API; it cannot
+/-- An exact work reservation accepts one real lookup. Its separate
+entropy slot remains available. A second lookup is refused directly; it cannot
 grow the queue or prevent the first lookup from transmitting. -/
 def creditConfig : Config :=
-  { modelConfig with maxRetained := 258, maxRetainedPositive := by decide }
+  { modelConfig with maxRetained := 257, maxRetainedPositive := by decide }
 
 def extraLookup : Lookup := { lookupReq with handle := 8 }
 
@@ -1104,9 +1104,10 @@ def creditInputs : List Input :=
 
 theorem creditConfig_admitted : Admitted creditConfig := modelConfig_admitted
 
-theorem apiBusyRun (h : Obligations impl host) :
+private theorem creditPrefix (h : Obligations impl host) :
     (impl.run (impl.start creditConfig) creditInputs).1 =
-      [none, some apiBusy, none, none, some queryOut] := by
+      [none, some apiBusy, none, none, some queryOut] ∧
+    ∃ d, At impl creditConfig (impl.run (impl.start creditConfig) creditInputs).2 (afterDrain d) := by
   have hc := creditConfig_admitted
   obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .lookup lookupReq) trivial
     (fun _ _ ht => lookup_inv lookupReq_valid (by decide) (by decide) ht)
@@ -1117,7 +1118,7 @@ theorem apiBusyRun (h : Obligations impl host) :
       (by intro p hp; simp only [List.mem_singleton] at hp; subst hp; decide)
       (by decide) ht)
   subst hT2
-  obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc (i := .entropy drawId drawPort) ⟨rfl, by decide⟩
+  obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc (i := .entropy drawId drawPort) rfl
     (fun _ _ ht => entropy_inv ht)
   have heq : T3 = afterEntropy := by rw [hT3]; decide
   subst heq
@@ -1135,12 +1136,80 @@ theorem apiBusyRun (h : Obligations impl host) :
     rw [answerAll_nil_inv (s := afterSend d) rfl ha]
     exact ⟨ho, d, rfl⟩)
   subst hT4
-  obtain ⟨o5, _, _, _⟩ := a4.next h hc (i := .drain) trivial
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .drain) trivial
     (fun _ _ ht => drain_inv (afterSend_output d) ht)
-  simp only [creditInputs, run_cons, run_nil, o1, o2, o3, o4, o5]
-  rfl
+  change T5 = afterDrain d at hT5
+  subst hT5
+  refine ⟨?_, d, ?_⟩
+  · simp only [creditInputs, run_cons, run_nil, o1, o2, o3, o4, o5]
+    rfl
+  · simpa only [creditInputs, run_cons_snd, run_nil_snd] using a5
+
+theorem apiBusyRun (h : Obligations impl host) :
+    (impl.run (impl.start creditConfig) creditInputs).1 =
+      [none, some apiBusy, none, none, some queryOut] := (creditPrefix h).1
+
+def cachedReady : State := { rtts := [(⟨clientAddr, drawPort⟩, upstream, 0)] }
+
+def cachedReuseInputs : List Input := creditInputs ++
+  [.message queryRoute replyMsg replyBytes.length, .drain, .lookup lookupReq, .entropy drawId drawPort]
+
+/-- A cached RTT cannot consume the last work reservation permanently.
+After a real reply completes the first lookup and its result is drained,
+the same tight work budget accepts another lookup and its entropy draw. -/
+theorem cachedReuseRun (h : Obligations impl host) :
+    (impl.run (impl.start creditConfig) cachedReuseInputs).1 =
+      [none, some apiBusy, none, none, some queryOut, none, some lookupResult, none, none] ∧
+    impl.view (impl.run (impl.start creditConfig) cachedReuseInputs).2 =
+      { cachedReady with lookups := [pending0], draws := [(drawId, drawPort)] } := by
+  have hc := creditConfig_admitted
+  obtain ⟨hpre, d, a0⟩ := creditPrefix h
+  have hbelow : UdpBelow creditConfig ⟨clientAddr, drawPort⟩ upstream :=
+    ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
+  obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .message queryRoute replyMsg replyBytes.length)
+    ⟨hbelow, by change 0 < 2 ∧ 255 < 257; decide,
+      ⟨replyBytes, rfl, by decide, replyBytes_decode⟩⟩
+    (P := fun t => t = { cachedReady with output := [lookupResult] }) (by
+      intro o t ht
+      have huniq : ∀ p', ReplyMatches (touch (afterDrain d) queryRoute) queryRoute replyMsg p'
+          replyBytes.length → p' = pendingSent d := by
+        intro p' hp'
+        have hmem : p' ∈ (afterSend d).lookups := hp'.1
+        rw [afterSend_lookups] at hmem
+        exact List.mem_singleton.mp hmem
+      obtain ⟨ho, rfl⟩ := finish_inv (s := afterDrain d) (p := pendingSent d) rfl (queryMatches d)
+        huniq (show classify creditConfig 0 (pendingSent d) replyMsg = .finish (.data [wwwAddress] [])
+          from reply_classify d) ht
+      exact ⟨ho, rfl⟩)
+  subst hT1
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .drain) trivial
+    (fun _ _ ht => drain_inv rfl ht)
+  change T2 = cachedReady at hT2
+  subst hT2
+  obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc (i := .lookup lookupReq) trivial
+    (fun _ _ ht => lookup_inv (cfg := creditConfig) (s := cachedReady)
+      lookupReq_valid (by decide) (by decide) ht)
+  subst hT3
+  obtain ⟨o4, T4, hT4, a4⟩ := a3.next h hc (i := .entropy drawId drawPort) rfl
+    (fun _ _ ht => entropy_inv ht)
+  refine ⟨?_, ?_⟩
+  · rw [cachedReuseInputs, run_append, hpre]
+    simp only [run_cons, run_nil, o1, o2, o3, o4, List.cons_append, List.nil_append]
+  · simp only [cachedReuseInputs, run_append_snd, run_cons_snd, run_nil_snd]
+    rw [a4.2, hT4]
+    rfl
+
+theorem cachedRefusal_rejected :
+    ¬ Transition creditConfig cachedReady (.lookup lookupReq)
+      (some (.result lookupReq.handle (.failed .busy))) cachedReady := by
+  intro h
+  have ho := lookup_inv (cfg := creditConfig) (s := cachedReady)
+    lookupReq_valid (by decide) (by decide) h
+  cases ho.1
 
 #print axioms apiBusyRun
+#print axioms cachedReuseRun
+#print axioms cachedRefusal_rejected
 
 /-- Every engine that meets the obligations, given the lookup and one
 entropy draw, sends the query on the next tick with the draw's ID and port
@@ -1341,11 +1410,7 @@ theorem retryRun (h : Obligations impl host) :
   have hc := modelConfig_admitted
   obtain ⟨hpre, d, hd, a4⟩ := clientPrefix h
   obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .entropy drawId2 drawPort2)
-    (by
-      constructor
-      · rfl
-      · change 255 < 65536
-        decide)
+    rfl
     (fun _ _ ht => entropy_inv ht)
   rw [afterDrain_eq] at hT5
   change T5 = { lookups := [pendingSent d], draws := [(drawId2, drawPort2)] } at hT5
@@ -1420,7 +1485,7 @@ theorem exhaustRun (h : Obligations impl host) :
     (fun _ _ ht => lookup_inv lookupReq_valid (by decide) (by decide) ht)
   have hT1' : T1 = { lookups := [pendingW 1] } := by rw [hT1]; decide
   subst hT1'
-  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) ⟨rfl, by decide⟩
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) rfl
     (fun _ _ ht => entropy_inv ht)
   have hT2' : T2 = afterEntropyW 1 := by rw [hT2]; decide
   subst hT2'
@@ -1789,7 +1854,7 @@ theorem tcRun (h : Obligations impl host) :
       obtain ⟨ho, rfl⟩ := established_inv ht
       exact ⟨ho, by rw [afterOpen_eq]; decide⟩)
   subst hT8
-  obtain ⟨o9, T9, hT9, a9⟩ := a8.next h hc (i := .entropy drawId3 drawPort3) ⟨rfl, by decide⟩
+  obtain ⟨o9, T9, hT9, a9⟩ := a8.next h hc (i := .entropy drawId3 drawPort3) rfl
     (P := fun t => t = withDraw3) (fun _ _ ht => by
       obtain ⟨ho, rfl⟩ := entropy_inv ht
       exact ⟨ho, rfl⟩)
