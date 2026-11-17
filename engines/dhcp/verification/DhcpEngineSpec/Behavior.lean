@@ -158,12 +158,13 @@ def ServerConfig.hostReq (cfg : ServerConfig) (net : IPv4) (code : UInt8) : Opti
       (cfg.subnetMask (cfg.subnetOf net)) code.toNat).map (·.bytes)
   else none
 
-/-- §4.3.1: locate an unconfigured client's subnet through giaddr or the
-receiving interface. For configured clients (§4.3.2 RENEWING, §4.3.5),
-ciaddr locates the client's subnet even when a unicast request was routed
-to a server on another subnet. -/
+/-- Sections 3.4 and 4.3.5: an INFORM client's configured address locates
+the subnet whose parameters it requests, including relayed INFORM.
+Section 4.3.1 uses giaddr or the receiving interface for allocation;
+section 4.3.2 uses ciaddr for a routed configured client's unicast. -/
 def netOf (req : Message) (rxIface : IPv4) : IPv4 :=
-  if req.giaddr ≠ 0 then req.giaddr
+  if req.msgType == some .inform && req.ciaddr != 0 then req.ciaddr
+  else if req.giaddr ≠ 0 then req.giaddr
   else if req.ciaddr ≠ 0 then req.ciaddr else rxIface
 
 /-- RFC 2131 §4.3.2 and §3.4: the observed arrival network, independent
