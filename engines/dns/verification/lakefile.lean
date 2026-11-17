@@ -66,3 +66,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsAnswerWellformed
 
 @[default_target] lean_lib DnsPlatform
+
+@[default_target] lean_lib DnsTruncationExists
