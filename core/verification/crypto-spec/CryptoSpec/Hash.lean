@@ -1,4 +1,7 @@
-import CryptoSpec.Bytes
+module
+public import CryptoSpec.Bytes
+
+@[expose] public section
 
 /-! # Hash functions
 

@@ -1,4 +1,7 @@
-import CryptoSpec.Obligations
+module
+public import CryptoSpec.Obligations
+
+@[expose] public section
 
 /-! # A reference satisfying the complete crypto interface
 
