@@ -16,7 +16,7 @@ theorem duplicate_record_rejected (s : Machine) (req : Send) :
     ¬ SendOptions4 s { req with options := duplicateRecord } := by
   have area : wireOptions4 s { req with options := duplicateRecord } =
       [7, 3, 4, 7, 3, 4, 0, 0] := by
-    simp [wireOptions4, originOptions4, duplicateRecord, stampArea]
+    simp [wireOptions4, originOptions4, Send.options, Send.source, duplicateRecord, stampArea]
   intro allowed
   have duplicate : Ipv4OptionsError [7, 3, 4, 7, 3, 4, 0, 0] (.optionDuplicate 23) true := by
     exact Or.inr (Or.inr (Or.inl
@@ -35,7 +35,7 @@ theorem unassigned_security_rejected (s : Machine) (req : Send) :
     ¬ SendOptions4 s { req with options := unassignedSecurity } := by
   have area : wireOptions4 s { req with options := unassignedSecurity } =
       [130, 11, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] := by
-    simp [wireOptions4, originOptions4, unassignedSecurity, stampArea]
+    simp [wireOptions4, originOptions4, Send.options, Send.source, unassignedSecurity, stampArea]
   intro allowed
   have member : Ipv4Option.security (BitVec.ofNat 16 1) 0 0 0 ∈
       (frameIpv4Options 20 (wireOptions4 s { req with options := unassignedSecurity })).items.map
@@ -56,10 +56,10 @@ theorem full_timestamp_receiver_rejects :
 theorem full_timestamp_sender_accepts (s : Machine) (req : Send) :
     SendOptions4 s { req with options := fullTimestamp } := by
   have area : wireOptions4 s { req with options := fullTimestamp } = fullTimestamp := by
-    simp [wireOptions4, originOptions4, fullTimestamp, stampArea, reflectOption4, byteAt]
+    simp [wireOptions4, originOptions4, Send.options, Send.source, fullTimestamp, stampArea, reflectOption4, byteAt]
   unfold SendOptions4
   rw [area]
-  refine ⟨by simp [fullTimestamp], ?_, ?_⟩
+  refine ⟨by simp [fullTimestamp, Send.options], ?_, ?_⟩
   · apply sender_options_no_errors
     · decide +kernel
     · intro item member
