@@ -2954,10 +2954,11 @@ structure IpsecSa where
   highest : Nat := 0
   seen : List Nat := []
   inbound : Bool := true
-  /-- RFC 4303 sections 2.3 and 2.4: parameters of the selected transform. -/
+  /-- RFC 4303 sections 2.3, 2.4 and 2.8: selected transform parameters. -/
   ivLength : Nat := 0
   blockSize : Nat := 4
   defaultPadding : Bool := true
+  tagLength : Nat := 16
   deriving DecidableEq
 
 def IpsecSa.Valid (a : IpsecSa) : Prop :=
@@ -2967,7 +2968,9 @@ def IpsecSa.Valid (a : IpsecSa) : Prop :=
   (a.replay = true → a.integrity = true) ∧
   a.highest < (if a.esn then 2^64 else 2^32) ∧
   a.seen.Nodup ∧ (∀ n ∈ a.seen, 0 < n ∧ n ≤ a.highest ∧ a.highest < n + a.window) ∧
-  0 < a.blockSize ∧ (8 + a.ivLength) % (if a.ipv6 then 8 else 4) = 0
+  (a.protocol = 50 → 0 < a.blockSize ∧
+    (8 + a.ivLength) % (if a.ipv6 then 8 else 4) = 0) ∧
+  (a.integrity = false → a.tagLength = 0)
 
 def IpsecSa.Initial (a : IpsecSa) : Prop :=
   a.Valid ∧ a.sent = 0 ∧ a.highest = 0 ∧ a.seen = []
@@ -3005,9 +3008,10 @@ structure IpsecTransforms where
   protectEsp : IpsecSa → Nat → List UInt8 → Option (List UInt8)
   sealPacket : IpsecSa → Nat → Nat → List UInt8 → List UInt8 → Option (List UInt8)
 
-/-- RFC 4303 sections 2.3 through 2.6: the fixed header and the exact
+/-- RFC 4303 sections 2.3 through 2.8: the fixed header and the exact
 plaintext passed to the selected transform both satisfy the wire contracts.
-Application data supplies neither the SPI nor the sequence. -/
+Application data supplies neither the SPI nor the sequence. The provider's
+output length includes exactly the configured IV, ciphertext and tag. -/
 def EspSealing (crypto : IpsecTransforms) (a : IpsecSa) (sequence nh : Nat)
     (payload sealed : List UInt8) : Prop :=
   ∃ packet plain plaintext,
@@ -3016,7 +3020,7 @@ def EspSealing (crypto : IpsecTransforms) (a : IpsecSa) (sequence nh : Nat)
     FictionetSpec.Ip.EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize
       a.defaultPadding plain plaintext ∧
     crypto.protectEsp a sequence plaintext = some packet.sealed ∧
-    a.ivLength + plaintext.length ≤ packet.sealed.length
+    a.ivLength + plaintext.length + a.tagLength = packet.sealed.length
 
 /-- A delivery as AH verifies it: in its header and its invoking datagram,
 every field that may change in transit is zeros (RFC 4302 3.3.3.1). For IPv4,
