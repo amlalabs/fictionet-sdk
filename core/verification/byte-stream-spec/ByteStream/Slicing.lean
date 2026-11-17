@@ -28,6 +28,25 @@ theorem remainder_bytes (span : Range α) (bytes : List α) :
     remainingBytes (remainder span bytes) = bytes := by
   cases bytes <;> simp [remainder, remainingBytes]
 
+theorem remainder_fits {limits : Ownership.Limits} {span : Range α} {bytes : List α}
+    (fits : span.footprint.Fits limits) (shorter : bytes.length ≤ span.bytes.length) :
+    ∀ tail, remainder span bytes = some tail → tail.footprint.Fits limits := by
+  intro tail same
+  unfold remainder at same
+  split at same
+  · contradiction
+  · rename_i nonempty
+    cases same
+    change 0 < bytes.length ∧ bytes.length ≤ limits.segment ∧ span.backing ≤ limits.backing
+    exact ⟨by cases bytes <;> simp_all, Nat.le_trans shorter fits.2.1, fits.2.2⟩
+
+theorem remainder_backing {span tail : Range α} {bytes : List α}
+    (same : remainder span bytes = some tail) : tail.backing = span.backing := by
+  unfold remainder at same
+  split at same
+  · contradiction
+  · cases same; rfl
+
 theorem cut_exists {limit : Nat} {span : Range α}
     (positive : 0 < limit) (nonempty : span.bytes ≠ []) :
     ∃ front rest, cut limit span = some (front, rest) :=
