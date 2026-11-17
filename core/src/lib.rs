@@ -16,7 +16,7 @@ mod stack;
 mod table;
 mod timers;
 
-pub use entropy::Stream;
+pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::{Piece, take};
 pub use queue::Queue;
 pub use stack::{Adapter, Convert, Down, Stack, Up};
