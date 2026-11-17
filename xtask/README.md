@@ -57,8 +57,8 @@ The Mac receives Git bundles over SSH and SCP. Its Rust supervisor holds a
 remote lease before changing the warm checkout, checks the Miri sysroot and
 disk reserves, compacts the build image and cleans release artifacts when
 necessary, and stops its own verification tree if reserves are exhausted.
-E2B uses the existing `cargo xtask verify --remote` transport, which internally
-publishes a snapshot to the private build repository.
+E2B uses `cargo xtask verify --remote`, which uploads a history-free Git bundle
+directly to the sandbox without pushing or using a deploy key.
 
 `cargo xtask verify xtask` checks formatting, tests, Clippy with warnings denied,
 benchmarks and documentation. Diff-aware verification of tooling changes retains
