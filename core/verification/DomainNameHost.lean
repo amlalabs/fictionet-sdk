@@ -57,6 +57,9 @@ theorem sub_ok (a b : Usize) (h : b.val ≤ a.val) :
   cases he : a - b <;> simp_all
 
 /-- The octet class each translated `Class` stands for. -/
+theorem class_clone_spec (c : domain_names.Class) :
+    domain_names.Class.Insts.CoreCloneClone.clone c = ok c := rfl
+
 def classView : domain_names.Class → (Wire.Byte → Bool)
   | .Hex => DomainNames.hex
   | .Digit => DomainNames.digit
@@ -167,6 +170,29 @@ theorem colon_group (s : Slice U8) (start : Usize) (hstart : start.val ≤ s.val
     ((s.val.drop start.val).takeWhile (fun b => b.val != 58)).length by omega]
   exact (List.prefix_iff_eq_take.mp (List.takeWhile_prefix _)).symm
 
+theorem ipv6_pieces_loop_body_spec (s : Slice U8) (allow : Bool)
+    (start count last : Usize) (hstart : start.val ≤ last.val)
+    (hlast : last.val ≤ s.val.length)
+    (hboundary : domain_names.boundary s start 58#u8 = ok last) :
+    ∃ n, n.val = DomainNameHostFacts.groupPieces
+        (if last = Slice.len s then allow else false)
+        ((s.val.drop start.val).take (last.val - start.val)) ∧
+      domain_names.ipv6_pieces_loop.body s allow start count = (
+        if last = Slice.len s then
+          if n = 0#usize then ok (done none)
+          else do let total ← count + n; ok (done (some total))
+        else if n = 0#usize then ok (done none)
+        else do
+          let total ← count + 1#usize
+          let next ← last + 1#usize
+          ok (cont (next, total))) := by
+  obtain ⟨n, hn, hnv⟩ := group_pieces_spec s start last
+    (if last = Slice.len s then allow else false) hstart hlast
+  refine ⟨n, hnv, ?_⟩
+  unfold domain_names.ipv6_pieces_loop.body
+  rw [hboundary, bind_ok]
+  split <;> simp_all only [↓reduceIte, bind_ok]
+
 theorem ipv6_pieces_loop_spec (s : Slice U8) (allow : Bool) (start count : Usize)
     (hstart : start.val ≤ s.val.length) (hcount : count.val ≤ start.val) :
     ∃ r, domain_names.ipv6_pieces_loop s allow start count = ok r ∧
@@ -177,10 +203,12 @@ theorem ipv6_pieces_loop_spec (s : Slice U8) (allow : Bool) (start count : Usize
   induction k using Nat.strong_induction_on generalizing start count with
   | _ k ih =>
     obtain ⟨last, hl, hlv, hr1, hr2, hpart⟩ := colon_group s start hstart
+    obtain ⟨n, hnv, hbody⟩ :=
+      ipv6_pieces_loop_body_spec s allow start count last hr1 hr2 hl
     have hs := s.property
     rw [domain_names.ipv6_pieces_loop, loop]
     simp only []
-    rw [domain_names.ipv6_pieces_loop.body, hl, bind_ok]
+    rw [hbody]
     rw [DomainNameHostFacts.split_split]
     simp only [show (Wire.byte 58).val = 58 from rfl]
     by_cases he : last = Slice.len s
@@ -192,15 +220,14 @@ theorem ipv6_pieces_loop_spec (s : Slice U8) (allow : Bool) (start count : Usize
       have hn : ¬ ((s.val.drop start.val).takeWhile (fun b => b.val != 58)).length <
           (s.val.drop start.val).length := by rw [hp]; omega
       simp only [he, ↓reduceIte, hn]
-      obtain ⟨n, hn1, hnv⟩ := group_pieces_spec s start (Slice.len s) allow (by scalar_tac)
-        (by scalar_tac)
+      simp only [he, ↓reduceIte] at hnv
       have hview : (s.val.drop start.val).take ((Slice.len s).val - start.val) =
           s.val.drop start.val := by
         rw [show (Slice.len s).val = last.val by scalar_tac, hpart, hp]
       rw [hview] at hnv
       have hle := DomainNameHostFacts.groupPieces_le_length allow (s.val.drop start.val)
       simp only [List.length_drop] at hle
-      simp only [hn1, bind_ok, DomainNameHostFacts.groupsPieces]
+      simp only [DomainNameHostFacts.groupsPieces]
       by_cases hz : n = 0#usize
       · have hz' : DomainNameHostFacts.groupPieces allow (s.val.drop start.val) = 0 := by
           rw [← hnv, hz]; rfl
@@ -220,7 +247,7 @@ theorem ipv6_pieces_loop_spec (s : Slice U8) (allow : Bool) (start count : Usize
       have hn : ((s.val.drop start.val).takeWhile (fun b => b.val != 58)).length <
           (s.val.drop start.val).length := by simp only [List.length_drop]; omega
       simp only [he, ↓reduceIte, hn]
-      obtain ⟨n, hn1, hnv⟩ := group_pieces_spec s start last false hr1 hr2
+      simp only [he, ↓reduceIte] at hnv
       rw [hpart] at hnv
       obtain ⟨g2, rest, hsplit⟩ : ∃ g2 rest, DomainNames.split (Wire.byte 58)
           ((s.val.drop start.val).drop
@@ -230,7 +257,7 @@ theorem ipv6_pieces_loop_spec (s : Slice U8) (allow : Bool) (start count : Usize
         | nil => exact absurd hx (DomainNameHostFacts.split_nonempty _ _)
         | cons g2 rest => exact ⟨g2, rest, rfl⟩
       rw [hsplit]
-      simp only [hn1, bind_ok, DomainNameHostFacts.groupsPieces]
+      simp only [DomainNameHostFacts.groupsPieces]
       by_cases hz : n = 0#usize
       · have hz' : DomainNameHostFacts.groupPieces false
             ((s.val.drop start.val).takeWhile (fun b => b.val != 58)) = 0 := by
@@ -276,6 +303,31 @@ theorem ipv6_pieces_spec (s : Slice U8) (allow : Bool) :
     rw [hrv, DomainNameHostFacts.ipv6Pieces_groups allow s.val hne]
     simp
 
+theorem double_colon_loop_body_spec (s : Slice U8) (p : Usize)
+    (hp : p.val = 0 ∨ p.val < s.val.length) :
+    ∃ i, i.val = p.val + 1 ∧
+      domain_names.double_colon_loop.body s p =
+        if h : p.val + 1 < s.val.length then
+          if s.val[p.val]'(by omega) = 58#u8 ∧ s.val[p.val + 1] = 58#u8
+          then ok (done p) else ok (cont i)
+        else ok (done (Slice.len s)) := by
+  have hs := s.property
+  obtain ⟨i, hi, hiv⟩ := add_ok p 1#usize (by scalar_tac)
+  simp only [UScalar.ofNatCore_val_eq] at hiv
+  refine ⟨i, hiv, ?_⟩
+  unfold domain_names.double_colon_loop.body
+  rw [hi, bind_ok]
+  by_cases h : p.val + 1 < s.val.length
+  · have hlt : i < Slice.len s := by scalar_tac
+    have hx := index_at s p (by omega)
+    have hy := index_at s i (by omega)
+    have hpi : s.val[i.val] = s.val[p.val + 1] := by simp [hiv]
+    simp only [h, ↓reduceDIte, hlt, ↓reduceIte, hx, bind_ok]
+    by_cases ha : s.val[p.val] = 58#u8 <;>
+      simp only [ha, ↓reduceIte, hy, bind_ok, hpi, true_and, false_and]
+  · have hlt : ¬ i < Slice.len s := by scalar_tac
+    simp only [h, ↓reduceDIte, hlt, ↓reduceIte]
+
 theorem double_colon_loop_spec (s : Slice U8) (p : Usize)
     (hp : p.val = 0 ∨ p.val < s.val.length) :
     ∃ q, domain_names.double_colon_loop s p = ok q ∧
@@ -286,21 +338,17 @@ theorem double_colon_loop_spec (s : Slice U8) (p : Usize)
   induction k using Nat.strong_induction_on generalizing p with
   | _ k ih =>
     have hs := s.property
-    obtain ⟨i, hi, hiv⟩ := add_ok p 1#usize (by scalar_tac)
-    simp only [UScalar.ofNatCore_val_eq] at hiv
+    obtain ⟨i, hiv, hbody⟩ := double_colon_loop_body_spec s p hp
     rw [domain_names.double_colon_loop, loop]
-    rw [domain_names.double_colon_loop.body, hi, bind_ok]
+    rw [hbody]
     by_cases hlt : i.val < s.val.length
-    · have hlt' : i < Slice.len s := by scalar_tac
-      have hpl : p.val < s.val.length := by omega
+    · have hpl : p.val < s.val.length := by omega
       have hd : s.val.drop p.val = s.val[p.val] :: s.val[p.val + 1] :: s.val.drop (p.val + 2) := by
         rw [List.drop_eq_getElem_cons hpl, List.drop_eq_getElem_cons (by omega)]
       have hd1 : s.val.drop i.val = s.val[p.val + 1] :: s.val.drop (p.val + 2) := by
         rw [hiv, List.drop_eq_getElem_cons (by omega)]
-      have hx := index_at s p hpl
-      have hy := index_at s i hlt
-      simp only [hlt', ↓reduceIte, hx, bind_ok, hd, DomainNameHostFacts.doubleColon_cons]
-      have hpi : s.val[i.val] = s.val[p.val + 1] := by simp [hiv]
+      simp only [show p.val + 1 < s.val.length by omega, ↓reduceDIte,
+        hd, DomainNameHostFacts.doubleColon_cons]
       obtain ⟨q, hq, hqv⟩ := ih (s.val.length - i.val) (by omega) i (Or.inr hlt) rfl
       rw [hd1] at hqv
       have hcont : domain_names.double_colon_loop s i = ok q := hq
@@ -308,12 +356,12 @@ theorem double_colon_loop_spec (s : Slice U8) (p : Usize)
       · have ha' : s.val[p.val].val = 58 := by rw [ha]; rfl
         by_cases hb : s.val[p.val + 1] = 58#u8
         · have hb' : s.val[p.val + 1].val = 58 := by rw [hb]; rfl
-          refine ⟨p, by simp only [ha, ↓reduceIte, hy, bind_ok, hpi, hb], ?_⟩
+          refine ⟨p, by simp only [ha, hb, and_self, ↓reduceIte, bind_ok], ?_⟩
           simp [ha', hb']
         · have hb' : s.val[p.val + 1].val ≠ 58 := fun hh => hb (UScalar.eq_of_val_eq (by
             rw [hh]; rfl))
           refine ⟨q, by
-            simp only [ha, ↓reduceIte, hy, bind_ok, hpi, hb]
+            simp only [ha, hb, and_false, ↓reduceIte, bind_ok]
             rw [← domain_names.double_colon_loop, hcont], ?_⟩
           simp only [ha', beq_self_eq_true, Bool.true_and, beq_eq_false_iff_ne.mpr hb',
             Bool.false_eq_true, ↓reduceIte]
@@ -325,7 +373,7 @@ theorem double_colon_loop_spec (s : Slice U8) (p : Usize)
             omega
       · have ha' : s.val[p.val].val ≠ 58 := fun hh => ha (UScalar.eq_of_val_eq (by rw [hh]; rfl))
         refine ⟨q, by
-          simp only [ha, ↓reduceIte, bind_ok]
+          simp only [ha, false_and, ↓reduceIte, bind_ok]
           rw [← domain_names.double_colon_loop, hcont], ?_⟩
         simp only [beq_eq_false_iff_ne.mpr ha', Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         cases hdc : DomainNames.doubleColon (s.val[p.val + 1] :: s.val.drop (p.val + 2)) with
@@ -334,17 +382,25 @@ theorem double_colon_loop_spec (s : Slice U8) (p : Usize)
           simp only [hdc] at hqv
           simp only [Option.map_some, List.length_cons]
           omega
-    · have hlt' : ¬ i < Slice.len s := by scalar_tac
-      refine ⟨Slice.len s, by simp only [hlt', ↓reduceIte, bind_ok], ?_⟩
+    · refine ⟨Slice.len s, by
+        simp only [show ¬ p.val + 1 < s.val.length by omega, ↓reduceDIte, bind_ok], ?_⟩
       rw [DomainNameHostFacts.doubleColon_short _ (by simp only [List.length_drop]; omega)]
       simp
 
+theorem double_colon_spec (s : Slice U8) :
+    ∃ q, domain_names.double_colon s = ok q ∧
+      match DomainNames.doubleColon s.val with
+      | none => q.val = s.val.length
+      | some lr => q.val = lr.1.length := by
+  obtain ⟨q, hq, hqv⟩ := double_colon_loop_spec s 0#usize (Or.inl rfl)
+  exact ⟨q, by simpa only [domain_names.double_colon] using hq,
+    by simpa only [UScalar.ofNatCore_val_eq, List.drop_zero, Nat.zero_add] using hqv⟩
+
 theorem ipv6_spec (s : Slice U8) : domain_names.ipv6 s = ok (DomainNames.ipv6 s.val) := by
   have hs := s.property
-  obtain ⟨q, hq, hqv⟩ := double_colon_loop_spec s 0#usize (Or.inl rfl)
-  simp only [UScalar.ofNatCore_val_eq, List.drop_zero] at hqv
+  obtain ⟨q, hq, hqv⟩ := double_colon_spec s
   unfold domain_names.ipv6
-  simp only [domain_names.double_colon, hq, bind_ok]
+  simp only [hq, bind_ok]
   unfold DomainNames.ipv6
   cases hd : DomainNames.doubleColon s.val with
   | none =>
@@ -364,7 +420,7 @@ theorem ipv6_spec (s : Slice U8) : domain_names.ipv6 s = ok (DomainNames.ipv6 s.
       · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
   | some lr =>
     obtain ⟨l, r⟩ := lr
-    simp only [hd, Nat.zero_add] at hqv
+    simp only [hd] at hqv
     have hsplit := DomainNameHostFacts.doubleColon_some s.val l r hd
     have hlen : s.val.length = l.length + 2 + r.length := by
       rw [hsplit]; simp; omega
@@ -710,6 +766,10 @@ theorem host_obligations :
   exact ⟨fun s => by rw [uri_host_spec]; rfl, fun s => by rw [http_host_spec]; rfl,
     fun s => by rw [http_uri_host_spec]; rfl⟩
 
+#print axioms class_clone_spec
+#print axioms ipv6_pieces_loop_body_spec
+#print axioms double_colon_loop_body_spec
+#print axioms double_colon_spec
 #print axioms ipv6_spec
 #print axioms ipv_future_spec
 #print axioms uri_host_spec
