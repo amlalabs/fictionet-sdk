@@ -98,3 +98,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsMemory
 
 @[default_target] lean_lib DnsProgress
+
+@[default_target] lean_lib DnsRefinesProtocol
