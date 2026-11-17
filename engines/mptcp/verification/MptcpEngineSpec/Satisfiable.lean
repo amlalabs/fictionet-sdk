@@ -185,7 +185,8 @@ theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) :
 /-! ## The witness -/
 
 /-- The spec's own engine with this codec and entropy service. -/
-noncomputable def impl (d : Nat) : Impl State (Seed d) :=
+noncomputable def impl (d : Nat) :
+    Impl State TcpSpec.Tcb TcpSpec.Effect (Host State TcpSpec.Tcb (Seed d)) (Seed d) :=
   specImpl decode encChoice (seeds d) (source d)
 
 /-- Every obligation of `Obligations` holds at once, for every configuration
@@ -226,7 +227,7 @@ private def synSegment : TcpSpec.Segment :=
 private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2, 1], 1234⟩⟩
 
 -- The engine takes the SYN as a segment that carries the MP_CAPABLE.
-example (d : Nat) (sub : Subflow) : (impl d).receive sub synSegment =
+example (d : Nat) (sub : Subflow TcpSpec.Tcb) : (impl d).receive sub synSegment =
     some (segmentOf sub synSegment [.capable (.synV1 1 ⟨false, false, 1⟩)]) := by
   have hraw : rawOptions synSegment = [[30, 4, 1, 1]] := by decide
   have hdec : decode (tcpFlags synSegment) [30, 4, 1, 1] =
