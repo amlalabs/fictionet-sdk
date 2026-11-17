@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_checksum
@@ -37,8 +38,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.reset
         sum := i,
         total := 0#usize,
         header := ndp.Header.RouterSolicitation,
-        «have» := 0#usize,
-        need := 1#usize,
+        fixed := ndp.fixed.Fixed.Start,
         header_done := false,
         option := (ndp.NdOption.Mtu 0#u32),
         option_have := 0#usize,

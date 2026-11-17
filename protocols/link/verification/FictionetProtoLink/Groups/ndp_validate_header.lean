@@ -3,9 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.ndp_Envelope
-public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_SOLICITATION
+public import FictionetProtoLink.Groups.ndp_Envelope
+public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,10 +46,8 @@ def ndp.validate_header
     else
       if envelope.source = 0#u128
       then
-        let i1 ← lift (target &&& 16777215#u128)
-        let wanted ←
-          lift (338963523518870617245727861372719464448#u128 ||| i1)
-        if envelope.destination != wanted
+        let i1 ← envelope.destination >>> 24#i32
+        if i1 != 20203800411157048776491156898303#u128
         then ok (core.result.Result.Err ndp.Error.Destination)
         else ok (core.result.Result.Ok ())
       else ok (core.result.Result.Ok ())
@@ -75,5 +76,47 @@ def ndp.validate_header
         if (i2 != 1018#u128) && (target != destination)
         then ok (core.result.Result.Err ndp.Error.Target)
         else ok (core.result.Result.Ok ())
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::header_byte]:
+    Source: 'protocols/link/src/ndp.rs' -/
+def ndp.Message.header_byte
+  (self : ndp.Message) (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  := do
+  let (r, f) ← ndp.fixed.Fixed.byte self.fixed byte
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok (), { self with fixed := f })
+    | some header =>
+      let r1 ← ndp.validate_header header self.envelope
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              header,
+              fixed := f,
+              header_done := true,
+              out :=
+                (some
+                  (core.result.Result.Ok
+                  (fictionet_codec.parse.Fed.More
+                  (ndp.Event.Header
+                  header))))
+          })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame ndp.Error) residual
+        ok (r2, { self with fixed := f })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ndp.Error) residual
+    ok (r1, { self with fixed := f })
 
 end fictionet_proto_link

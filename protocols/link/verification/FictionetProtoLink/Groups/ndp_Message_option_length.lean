@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_option_type
 public import FictionetProtoLink.Groups.ndp_option_shape
 public import FictionetProtoLink.Groups.ndp_Message

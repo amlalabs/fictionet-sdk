@@ -23,6 +23,8 @@ namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::MAX_MESSAGE]
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
-@[global_simps, irreducible] def ndp.MAX_MESSAGE : Std.Usize := 65535#usize
+@[global_simps, irreducible]
+def ndp.MAX_MESSAGE : Result Std.Usize :=
+  ok (UScalar.cast .Usize core.num.U32.MAX)
 
 end fictionet_proto_link

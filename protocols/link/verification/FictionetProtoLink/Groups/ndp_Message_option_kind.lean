@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
-public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
+public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Message
+public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_push_address
-public import FictionetProtoLink.Groups.ndp_option_reserved
 public import FictionetProtoLink.Groups.ndp_Message_option_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -234,19 +234,20 @@ def ndp.Message.advance_byte
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
   := do
-  if self.total >= ndp.MAX_MESSAGE
+  let i ← ndp.MAX_MESSAGE
+  if self.total >= i
   then ok (core.result.Result.Err ndp.Error.Length, self)
   else
-    let i ← self.total + 1#usize
+    let i1 ← self.total + 1#usize
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
         1#usize) (Array.make 1#usize [ byte ])
-    let (_, i1, _) ←
+    let (_, i2, _) ←
       fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
         (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) self.sum 0#u64 p
     if self.header_done
-    then ndp.Message.option_byte { self with sum := i1, total := i } byte
-    else ndp.Message.header_byte { self with sum := i1, total := i } byte
+    then ndp.Message.option_byte { self with sum := i2, total := i1 } byte
+    else ndp.Message.header_byte { self with sum := i2, total := i1 } byte
 
 end fictionet_proto_link
