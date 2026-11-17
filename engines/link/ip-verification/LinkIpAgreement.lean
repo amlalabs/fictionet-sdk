@@ -9,14 +9,34 @@ events, and its packet progress theorem still needs enabledness.
 
 namespace LinkIpAgreement
 
-/-- Preserve the decoded Ethernet client's complete bytes and actual group
-indication. Type-frame padding remains with IP, whose length fields delimit
+/-- The Ethernet destination class (RFC 1812 3.2): the broadcast address
+(IEEE 802.3 3.2.3: all ones), another group address (individual/group bit
+set), or an individual address. -/
+def ethernetCast (dst : Link.Eth.Mac) : StackBoundary.LinkCast :=
+  if dst = Link.Eth.broadcast then .broadcast
+  else if Link.Eth.isGroup dst then .multicast
+  else .unicast
+
+/-- The class is unicast exactly when the address is individual, so IPv6's
+group flag is the class's group-ness. -/
+theorem ethernetCast_group (dst : Link.Eth.Mac) :
+    (ethernetCast dst != .unicast) = Link.Eth.isGroup dst := by
+  unfold ethernetCast
+  split
+  · rename_i all
+    subst all
+    decide
+  · split <;> simp_all
+
+/-- Preserve the decoded Ethernet client's complete bytes and actual link
+classification: the destination class for IPv4 and the group indication
+for IPv6. Type-frame padding remains with IP, whose length fields delimit
 its datagram. Unsupported EtherTypes and LLC remain outside this boundary. -/
 def ethernetInput (frame : Link.Eth.Frame) : Option IpSpec.Interface.LinkInput :=
   match frame.payload with
   | .typed kind bytes =>
     if kind = Link.Eth.etherTypeIPv4 then
-      some (.ipv4 bytes (Link.Eth.isGroup frame.dst))
+      some (.ipv4 bytes (ethernetCast frame.dst))
     else if kind = Link.Eth.etherTypeIPv6 then
       some (.ipv6 bytes (Link.Eth.isGroup frame.dst))
     else none
@@ -24,7 +44,7 @@ def ethernetInput (frame : Link.Eth.Frame) : Option IpSpec.Interface.LinkInput :
 
 theorem ethernet_ipv4 (frame : Link.Eth.Frame) (bytes : Link.Bytes)
     (payload : frame.payload = .typed Link.Eth.etherTypeIPv4 bytes) :
-    ethernetInput frame = some (.ipv4 bytes (Link.Eth.isGroup frame.dst)) := by
+    ethernetInput frame = some (.ipv4 bytes (ethernetCast frame.dst)) := by
   simp [ethernetInput, payload]
 
 theorem ethernet_ipv6 (frame : Link.Eth.Frame) (bytes : Link.Bytes)
@@ -32,12 +52,12 @@ theorem ethernet_ipv6 (frame : Link.Eth.Frame) (bytes : Link.Bytes)
     ethernetInput frame = some (.ipv6 bytes (Link.Eth.isGroup frame.dst)) := by
   simp [ethernetInput, payload, Link.Eth.etherTypeIPv4, Link.Eth.etherTypeIPv6]
 
-/-- All successful conversions preserve exactly the payload and group flag;
-the conversion does not infer group status from the IP destination. -/
+/-- All successful conversions preserve exactly the payload and link
+classification; the conversion does not infer it from the IP destination. -/
 theorem ethernet_input_sound (frame : Link.Eth.Frame) (input : IpSpec.Interface.LinkInput)
     (converted : ethernetInput frame = some input) :
     (∃ bytes, frame.payload = .typed Link.Eth.etherTypeIPv4 bytes ∧
-      input = .ipv4 bytes (Link.Eth.isGroup frame.dst)) ∨
+      input = .ipv4 bytes (ethernetCast frame.dst)) ∨
     (∃ bytes, frame.payload = .typed Link.Eth.etherTypeIPv6 bytes ∧
       input = .ipv6 bytes (Link.Eth.isGroup frame.dst)) := by
   cases payload : frame.payload with
@@ -55,6 +75,22 @@ theorem ethernet_input_sound (frame : Link.Eth.Frame) (input : IpSpec.Interface.
         subst kind
         exact Or.inr ⟨bytes, rfl, rfl⟩
       · cases converted
+
+/-- RFC 1812 3.2 and 4.3.2.7: the same IPv4 octets in a frame to an
+individual address, to a multicast address and to the broadcast address
+reach IP as three different inputs, unicast, multicast and broadcast. -/
+theorem ethernet_ipv4_link_classes (bytes : Link.Bytes) (src : Link.Eth.Mac) :
+    ethernetInput ⟨Link.Examples.xMac, src, none, .typed Link.Eth.etherTypeIPv4 bytes⟩ =
+      some (.ipv4 bytes .unicast) ∧
+    ethernetInput ⟨#v[0x01, 0x00, 0x5E, 0, 0, 1], src, none,
+      .typed Link.Eth.etherTypeIPv4 bytes⟩ = some (.ipv4 bytes .multicast) ∧
+    ethernetInput ⟨Link.Eth.broadcast, src, none, .typed Link.Eth.etherTypeIPv4 bytes⟩ =
+      some (.ipv4 bytes .broadcast) := by
+  have u : ethernetCast Link.Examples.xMac = .unicast := by decide
+  have m : ethernetCast #v[0x01, 0x00, 0x5E, 0, 0, 1] = .multicast := by decide
+  have b : ethernetCast Link.Eth.broadcast = .broadcast := by decide
+  exact ⟨by rw [ethernet_ipv4 _ bytes rfl, u], by rw [ethernet_ipv4 _ bytes rfl, m],
+    by rw [ethernet_ipv4 _ bytes rfl, b]⟩
 
 /-- A successful IP call on an Ethernet client's value has the real IP
 transition guarantee, with no extra check in the conversion. -/
@@ -213,6 +249,8 @@ theorem ip_rejects : ¬ IpSpec.ValidNeighbor control := by
 
 end SolicitationExample
 
+#print axioms ethernetCast_group
+#print axioms ethernet_ipv4_link_classes
 #print axioms ethernet_input_sound
 #print axioms ethernet_input_refines
 #print axioms arp_valid_roundtrip

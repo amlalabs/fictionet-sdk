@@ -73,7 +73,7 @@ theorem dispatch6_bucket {cfg p limit protocol position fragmented linkGroup} {s
     SameBucket s s' := by
   cases d <;> exact ⟨by simp, by simp⟩
 
-theorem receive4_bucket {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_bucket {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
     (h : Receive4 cfg s p b s') : SameBucket s s' := by
   cases h with
   | whole =>
