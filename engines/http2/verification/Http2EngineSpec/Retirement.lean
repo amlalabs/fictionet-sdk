@@ -22,7 +22,7 @@ theorem finish_releases_block (ch : Choice) (c : Connection)
 theorem retirement_step (options : Options) (s : State) (id : Nat) :
     admitted options s (.retire id) = true ∧
     advance options s (.retire id) = retire s id := by
-  simp [admitted, Input.localSubmission, advance, proposed]
+  simp [admitted, Input.localSubmission, advance, proposed, Input.peerDriven, attempted]
 
 /-- Cleanup cannot consume content before its delivery or an explicit failure.
     An ineligible retirement leaves the entire state unchanged. -/

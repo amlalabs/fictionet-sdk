@@ -3766,6 +3766,9 @@ structure State where
      an application that does not drain cannot force unlimited replies. -/
   outputLimit : Nat := 4096
   blockLimit : Nat := 16 * 1024 * 1024
+  /- RFC 9113 section 10.5: stream records kept, live or closed and not yet
+     retired. MAX_CONCURRENT_STREAMS (5.1.2) limits only active streams. -/
+  streamLimit : Nat := 4096
 
 /-- RFC 9113 sections 3 through 8: typed inputs, rather than internal labels. -/
 inductive Input where
@@ -4093,7 +4096,8 @@ def initial (role : Role) (ours : Settings) (authorities : List (Bytes × Bytes)
     (rttMilliseconds : Nat := 100) (settingsProcessingMilliseconds : Nat := 5000)
     (reservedStreamLimit : Nat := 100) (queuedOutputLimit : Nat := 4096)
     (outstandingSettingsLimit : Nat := SettingsLimit)
-    (fieldBlockLimit : Nat := 16 * 1024 * 1024) : Option State :=
+    (fieldBlockLimit : Nat := 16 * 1024 * 1024)
+    (storedStreamLimit : Nat := 4096) : Option State :=
   if ours.Valid && 0 < queuedOutputLimit then some {
     engine := { Initial role ours with
       rtt := rttMilliseconds
@@ -4103,6 +4107,7 @@ def initial (role : Role) (ours : Settings) (authorities : List (Bytes × Bytes)
     authorities := authorities
     outputLimit := queuedOutputLimit
     blockLimit := fieldBlockLimit
+    streamLimit := storedStreamLimit
     wire := [.frame (.settings false ((Entries role ours).map protocolSetting))] }
   else none
 
@@ -4160,7 +4165,7 @@ def replaceNoticeError (selected : Option ErrorCode) (n : Notice) : Notice :=
     The described two-stage graceful server shutdown waits at least one RTT
     before lowering its initial maximum last-stream identifier. Error GOAWAY
     remains immediate and is not subject to that graceful-shutdown timer. -/
-noncomputable def proposed (options : Options) (s : State) (input : Input) : State := by
+noncomputable def attempted (options : Options) (s : State) (input : Input) : State := by
   classical
   exact
     match input with
@@ -4258,12 +4263,59 @@ def Input.localSubmission : Input → Bool
 def outputWork (s : State) : Nat :=
   s.wire.length + s.events.length + s.processFields.length
 
+/-- RFC 9113 sections 5.1.1 and 10.5: the stream records the connection
+    keeps, live or closed and not yet retired. Identifiers above both
+    high-water marks have never been used. -/
+def stored (c : Connection) : Nat :=
+  ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+    fun id => c.streams id != ({} : Stream)).length
+
+/-- Inputs whose content the peer chose: a received frame, and a frame the
+    reader rejected for its size (RFC 9113 section 4.2). -/
+def Input.peerDriven : Input → Bool
+  | .receive .. | .frameSizeError .. => true
+  | _ => false
+
+/-- RFC 9113 section 10.5: a transition's complete result fits the budgets
+    the configuration gave: pending output descriptors and stored stream
+    records. -/
+def fits (s t : State) : Bool :=
+  decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit)
+
+/-- RFC 9113 sections 5.4.1, 6.8 and 10.5: the connection error for a peer
+    input whose effects do not fit. "An endpoint MAY treat activity that is
+    suspicious as a connection error ... of type ENHANCE_YOUR_CALM." Nothing
+    of the rejected frame is kept: the stream table, the content and the
+    notices are those before it. The unsent queue is dropped as for every
+    connection error, GOAWAY and the transport close are queued, and tunnels
+    are reset. -/
+def overflowed (s : State) : State :=
+  let c := s.engine
+  let (o, c') := Fail c .enhanceYourCalm
+  { s with
+    engine := c'
+    wire := (if s.prefaceDrained then [] else s.wire.take 1) ++
+      [.frame (.goaway (LastProcessed c) .enhanceYourCalm []), .closeTransport]
+    events := s.events ++ o.events.map (fun e => Notice.mk e none [])
+    fragments := [] }
+
+/-- RFC 9113 section 10.5: `attempted` with the budgets applied to what the
+    peer sends. `attempted` alone let rejected-size frames queue a RST_STREAM
+    each without limit, and let streams the peer opened and closed stay
+    stored without limit. A peer input whose result does not fit fails the
+    connection (`overflowed`). Local calls are refused by `admitted` instead. -/
+noncomputable def proposed (options : Options) (s : State) (input : Input) : State :=
+  let candidate := attempted options s input
+  if input.peerDriven && !fits s candidate && s.engine.failure.isNone &&
+      !s.engine.transportClosed then overflowed s
+  else candidate
+
 /-- RFC 9113 section 10.5: reserve the complete effects of a local call
     before accepting it. The former interface accepted calls regardless of
     pending output, so empty extension frames alone exceeded every bound.
     The result is a busy refusal with input ownership unchanged. -/
 noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
-  !input.localSubmission || decide (outputWork (proposed options s input) ≤ s.outputLimit)
+  !input.localSubmission || fits s (proposed options s input)
 
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
     All admitted calls retain the protocol transition and all its effects. -/
@@ -4343,7 +4395,7 @@ theorem goaway_blocks_informational_push_open :
       streams := fun _ => { state := .reservedLocal } }
       true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
     decide +kernel
-  simp only [advance, admitted, Input.localSubmission, proposed, baseAdvance, classified]
+  simp only [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
@@ -4463,7 +4515,7 @@ example :
   refine ⟨advance {} readyClient simpleSend, ⟨{}, rfl⟩, ?_⟩
   have classified : classify readyClient.engine true 1 false simpleRequest =
       .request false false none := by cbv
-  simp only [simpleSend, advance, admitted, Input.localSubmission, proposed, baseAdvance, classified]
+  simp only [simpleSend, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
 /-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/
@@ -4476,7 +4528,7 @@ example : ¬ Step readyClient (.sendData 1 true none [1])
   dsimp only [readyClient] at blocked
   unfold advance at hw
   split at hw
-  · simp [proposed, baseAdvance, readyClient, enqueue, paddingSize, blocked] at hw
+  · simp [proposed, Input.peerDriven, attempted, baseAdvance, readyClient, enqueue, paddingSize, blocked] at hw
   · simp [readyClient] at hw
 
 end Examples
@@ -4982,7 +5034,7 @@ def PromptReads (s : State) (pending : List Frame) :
     none. -/
 theorem drainWire_queues_none (o : Options) (s : State) :
     (advance o s .drainWire).wire = s.wire.drop 1 := by
-  simp [advance, admitted, Input.localSubmission, proposed, baseAdvance, enqueue]
+  simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, enqueue]
   intro failed unfailed
   simp [unfailed] at failed
 
@@ -5393,13 +5445,14 @@ structure Config where
   queuedOutputLimit : Nat := 4096
   outstandingSettingsLimit : Nat := SettingsLimit
   fieldBlockLimit : Nat := 16 * 1024 * 1024
+  storedStreamLimit : Nat := 4096
   hpack : Hpack.Limits
 
 /-- The state the configuration starts in, or `none` for invalid settings. -/
 def Config.start (cfg : Config) : Option State :=
   initial cfg.role cfg.ours cfg.authorities cfg.rttMilliseconds
     cfg.settingsProcessingMilliseconds cfg.reservedStreamLimit cfg.queuedOutputLimit
-    cfg.outstandingSettingsLimit cfg.fieldBlockLimit
+    cfg.outstandingSettingsLimit cfg.fieldBlockLimit cfg.storedStreamLimit
 
 /-- §3.4: a server expects the client magic in front of the peer's first frame:
 while no SETTINGS frame has come and the connection is open. Any other first
