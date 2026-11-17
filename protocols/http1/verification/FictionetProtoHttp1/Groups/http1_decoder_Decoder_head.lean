@@ -52,6 +52,7 @@ def http1.decoder.Decoder.head
       match found with
       | http1.lines.Found.More => ok true
       | http1.lines.Found.End _ => ok false
+      | http1.lines.Found.EndOver _ => ok false
       | http1.lines.Found.BareLf => ok false
       | http1.lines.Found.StartTooLong => ok false
       | http1.lines.Found.TooLarge => ok false

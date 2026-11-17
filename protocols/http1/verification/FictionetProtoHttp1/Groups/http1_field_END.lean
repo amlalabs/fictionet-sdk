@@ -4,9 +4,6 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_at
-public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_field_is_pair
-public import FictionetProtoHttp1.Groups.http1_field_is_qdtext
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,54 +38,5 @@ def http1.field.Cursor.peek
     if self.next != 0#usize
     then ok (UScalar.cast .U16 44#u8)
     else ok http1.field.END
-
-/-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::quoted_string]: loop 0:
-    Source: 'protocols/http1/src/http1/field.rs' -/
-@[rust_loop]
-def http1.field.Cursor.quoted_string_loop
-  (self : http1.field.Cursor) («section» : Slice Std.U8)
-  (rows : Slice http1.lines.Row) (closed : Bool) (going : Bool) :
-  Result (Bool × http1.field.Cursor)
-  := do
-  if going
-  then
-    let byte ← http1.field.Cursor.peek self «section»
-    let self1 ← http1.field.Cursor.bump self rows
-    let i ← lift (UScalar.cast .U16 34#u8)
-    if byte = i
-    then
-      http1.field.Cursor.quoted_string_loop self1 «section» rows true false
-    else
-      let i1 ← lift (UScalar.cast .U16 92#u8)
-      if byte = i1
-      then
-        let pair ← http1.field.Cursor.peek self1 «section»
-        let self2 ← http1.field.Cursor.bump self1 rows
-        let i2 ← lift (UScalar.cast .U8 pair)
-        let b ← http1.field.is_pair i2
-        http1.field.Cursor.quoted_string_loop self2 «section» rows closed
-          ((pair != http1.field.END) && b)
-      else
-        let i2 ← lift (UScalar.cast .U8 byte)
-        let b ← http1.field.is_qdtext i2
-        http1.field.Cursor.quoted_string_loop self1 «section» rows closed
-          ((byte != http1.field.END) && b)
-  else ok (closed, self)
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::quoted_string]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.Cursor.quoted_string
-  (self : http1.field.Cursor) («section» : Slice Std.U8)
-  (rows : Slice http1.lines.Row) :
-  Result (Bool × http1.field.Cursor)
-  := do
-  let i ← http1.field.Cursor.peek self «section»
-  let i1 ← lift (UScalar.cast .U16 34#u8)
-  if i != i1
-  then ok (false, self)
-  else
-    let self1 ← http1.field.Cursor.bump self rows
-    http1.field.Cursor.quoted_string_loop self1 «section» rows false true
 
 end fictionet_proto_http1

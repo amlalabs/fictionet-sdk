@@ -25,6 +25,7 @@ namespace fictionet_proto_http1
 @[discriminant isize]
 inductive http1.head.Extent where
 | Whole : http1.head.Extent
+| WholeOver : http1.head.Extent
 | Over : http1.head.Extent
 | Cut : http1.head.Extent
 | Unsplittable : http1.head.Extent

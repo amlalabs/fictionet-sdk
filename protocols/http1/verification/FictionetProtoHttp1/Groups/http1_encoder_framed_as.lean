@@ -6,7 +6,7 @@ public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
+public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
 public import FictionetProtoHttp1.Groups.http1_encoder_same_kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

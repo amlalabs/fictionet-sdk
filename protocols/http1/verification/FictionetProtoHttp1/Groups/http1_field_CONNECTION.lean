@@ -6,10 +6,9 @@ public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
-public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_head_first_of
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
-public import FictionetProtoHttp1.Groups.http1_field_Connection
+public import FictionetProtoHttp1.Groups.http1_head_Section
+public import FictionetProtoHttp1.Groups.http1_field_list_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

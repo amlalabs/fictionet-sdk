@@ -71,6 +71,11 @@ pub(super) fn part(bytes: &[u8], from: usize, to: usize) -> &[u8] {
 /// Copies `bytes` into `room` at `to`, when they fit there.
 #[inline]
 pub(super) fn keep(room: &mut [u8], to: usize, bytes: &[u8]) {
+    if bytes.len() == 1 {
+        // One octet is a store; a copy of unknown length is a call.
+        put(room, to, at(bytes, 0) as u8);
+        return;
+    }
     if let Some(space) = room.get_mut(to..to.wrapping_add(bytes.len())) {
         space.copy_from_slice(bytes);
     }

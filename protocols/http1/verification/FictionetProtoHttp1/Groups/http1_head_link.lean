@@ -7,8 +7,8 @@ public import FictionetProtoHttp1.Groups.http1_class_word
 public import FictionetProtoHttp1.Groups.http1_class_set_word
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_set_row
-public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_lines_row
+public import FictionetProtoHttp1.Groups.http1_head_Section
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

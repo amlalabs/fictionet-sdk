@@ -5,10 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_spaces_loop
-public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
-public import FictionetProtoHttp1.Groups.http1_field_END
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,29 +33,5 @@ def http1.field.Cursor.ows
   let count ← http1.class.spaces s self.at
   let i ← lift (core.num.Usize.wrapping_add self.at count)
   ok (count != 0#usize, { self with «at» := i })
-
-/-- [fictionet_proto_http1::http1::field::transfer_parameter]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.transfer_parameter
-  («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
-  (cursor : http1.field.Cursor) (sender : Bool) :
-  Result (Bool × http1.field.Cursor)
-  := do
-  let ((start, «end»), cursor1) ←
-    http1.field.Cursor.token cursor «section»
-  if «end» = start
-  then ok (false, cursor1)
-  else
-    let (before, cursor2) ← http1.field.Cursor.ows cursor1 «section»
-    let i ← http1.field.Cursor.peek cursor2 «section»
-    let i1 ← lift (UScalar.cast .U16 61#u8)
-    if i != i1
-    then ok (false, cursor2)
-    else
-      let cursor3 ← http1.field.Cursor.bump cursor2 rows
-      let (after, cursor4) ← http1.field.Cursor.ows cursor3 «section»
-      if sender && (before || after)
-      then ok (false, cursor4)
-      else http1.field.Cursor.token_or_quoted cursor4 «section» rows
 
 end fictionet_proto_http1

@@ -5,10 +5,10 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
-public import FictionetProtoHttp1.Groups.http1_field_END
+public import FictionetProtoHttp1.Groups.http1_field_Connection
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_ows
-public import FictionetProtoHttp1.Groups.http1_field_Member
-public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_line
+public import FictionetProtoHttp1.Groups.http1_field_END
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -79,31 +79,25 @@ def http1.field.list
   http1.field.list_loop MemberInst «section» rows members sender cursor true
     true true true true
 
-/-- [fictionet_proto_http1::http1::field::transfer_encoding]:
+/-- [fictionet_proto_http1::http1::field::connection]:
     Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.transfer_encoding
+def http1.field.connection
   («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
   (first : Std.Usize) (sender : Bool) :
-  Result http1.field.TransferEncoding
+  Result http1.field.Connection
   := do
-  let (valid, codings) ←
-    http1.field.list
-      http1.field.Codings.Insts.Fictionet_proto_http1Http1FieldMember
-      «section» rows first
+  if first = 0#usize
+  then ok { valid := true, close := false, keep_alive := false }
+  else
+    let (valid, options) ←
+      http1.field.list
+        http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember
+        «section» rows first { close := false, keep_alive := false } sender
+    ok
       {
-        sender,
-        count := 0#usize,
-        chunked := 0#usize,
-        last_chunked := false,
-        chunked_params := false
-      } sender
-  ok
-    {
-      valid,
-      chunked_final := (valid && codings.last_chunked),
-      count := codings.count,
-      chunked := codings.chunked,
-      chunked_params := (valid && codings.chunked_params)
-    }
+        valid,
+        close := (valid && options.close),
+        keep_alive := (valid && options.keep_alive)
+      }
 
 end fictionet_proto_http1

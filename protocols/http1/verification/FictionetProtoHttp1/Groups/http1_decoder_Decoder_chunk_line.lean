@@ -15,7 +15,7 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_head_Verdict
 public import FictionetProtoHttp1.Groups.http1_head_Extent
-public import FictionetProtoHttp1.Groups.http1_field_Expect
+public import FictionetProtoHttp1.Groups.http1_field_OTHER
 public import FictionetProtoHttp1.Groups.http1_lines_Partial
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -86,6 +86,7 @@ def http1.decoder.Decoder.request_done
     match found with
     | http1.lines.Found.More => ok http1.head.Extent.Cut
     | http1.lines.Found.End _ => ok http1.head.Extent.Whole
+    | http1.lines.Found.EndOver _ => ok http1.head.Extent.WholeOver
     | http1.lines.Found.BareLf => ok http1.head.Extent.Unsplittable
     | http1.lines.Found.StartTooLong => ok http1.head.Extent.Cut
     | http1.lines.Found.TooLarge => ok http1.head.Extent.Over
@@ -93,6 +94,7 @@ def http1.decoder.Decoder.request_done
     match found with
     | http1.lines.Found.More => ok false
     | http1.lines.Found.End _ => ok false
+    | http1.lines.Found.EndOver _ => ok false
     | http1.lines.Found.BareLf => ok false
     | http1.lines.Found.StartTooLong => ok true
     | http1.lines.Found.TooLarge => ok false
