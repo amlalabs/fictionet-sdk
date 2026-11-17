@@ -4,6 +4,8 @@ public import HuffmanRefines.DecodeCodec
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Source-operation work of the translated Huffman decoder's concrete
 codec. Each byte makes two fixed-table nibble transitions; 10000 includes
 both 1024-cell table indexing costs even in the list representation of the
