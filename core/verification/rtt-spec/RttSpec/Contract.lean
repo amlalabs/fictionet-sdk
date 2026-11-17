@@ -1,4 +1,8 @@
-import RttSpec.Finite
+module
+
+public import RttSpec.Finite
+
+@[expose] public section
 
 namespace RttSpec
 

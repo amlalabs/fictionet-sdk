@@ -1,5 +1,9 @@
-import CodecMeaning
-import Proofs
+module
+
+public import CodecMeaning
+public import Proofs
+
+@[expose] public section
 
 /-! # `ascii.leading`: the bulk scanner
 

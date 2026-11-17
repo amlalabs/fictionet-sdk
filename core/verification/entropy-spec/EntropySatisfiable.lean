@@ -1,4 +1,8 @@
-import EntropySpec
+module
+
+public import EntropySpec
+
+@[expose] public section
 
 /-!
 # Every obligation of the entropy spec, met at once

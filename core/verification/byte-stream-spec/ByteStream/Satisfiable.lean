@@ -1,5 +1,9 @@
-import ByteStream
-import ByteStream.ServiceSatisfiable
+module
+
+public import ByteStream
+public import ByteStream.ServiceSatisfiable
+
+@[expose] public section
 
 /-!
 # A plain model meets every obligation at once

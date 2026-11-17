@@ -1,5 +1,9 @@
-import CodecMeaning.Array
-import Proofs
+module
+
+public import CodecMeaning.Array
+public import Proofs
+
+@[expose] public section
 
 /-! # `Repeat`: a fixed count of values
 

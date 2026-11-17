@@ -1,7 +1,11 @@
-import CodecMeaning.Uint
-import CodecMeaning.Span
-import CodecMeaning.Seq
-import CodecMeaning.Repeat
+module
+
+public import CodecMeaning.Uint
+public import CodecMeaning.Span
+public import CodecMeaning.Seq
+public import CodecMeaning.Repeat
+
+@[expose] public section
 
 /-! # `Counted`: bytes after their length
 

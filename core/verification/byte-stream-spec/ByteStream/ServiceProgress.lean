@@ -1,4 +1,8 @@
-import ByteStream.Service
+module
+
+public import ByteStream.Service
+
+@[expose] public section
 
 /-!
 # Scheduled service

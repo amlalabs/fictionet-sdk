@@ -1,4 +1,8 @@
-import QuicRttProofs
+module
+
+public import QuicRttProofs
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_core QuicRttProofs
@@ -18,7 +22,7 @@ def timing (top : rtt.quic.Top) : Nat × Nat × Nat := (top.number.val, top.path
 def stats (summary : rtt.quic.Acknowledged) : Bool × Option (Nat × Nat × Nat) :=
   (summary.eliciting, summary.top.map timing)
 
-private def foldStep (acc : rtt.quic.Acknowledged) (key : U64) (record : rtt.quic.Packet) :
+def foldStep (acc : rtt.quic.Acknowledged) (key : U64) (record : rtt.quic.Packet) :
     rtt.quic.Acknowledged :=
   match acc.top with
   | some top =>

@@ -1,4 +1,8 @@
-import ByteStream
+module
+
+public import ByteStream
+
+@[expose] public section
 
 /-! # Facts about the spec's receive buffer
 

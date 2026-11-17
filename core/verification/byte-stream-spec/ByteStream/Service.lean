@@ -1,3 +1,8 @@
+module
+
+
+@[expose] public section
+
 /-!
 # The byte-stream service
 

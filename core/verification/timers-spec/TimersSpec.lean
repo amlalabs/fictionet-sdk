@@ -1,11 +1,15 @@
-import TimersSpec.Table
-import TimersSpec.TickRate
-import TimersSpec.Backoff
-import TimersSpec.Nd
-import TimersSpec.Dns
-import TimersSpec.Examples
-import TimersSpec.Obligations
-import TimersSpec.Satisfiable
+module
+
+public import TimersSpec.Table
+public import TimersSpec.TickRate
+public import TimersSpec.Backoff
+public import TimersSpec.Nd
+public import TimersSpec.Dns
+public import TimersSpec.Examples
+public import TimersSpec.Obligations
+public import TimersSpec.Satisfiable
+
+@[expose] public section
 
 /-!
 # Timers and retransmission schedules

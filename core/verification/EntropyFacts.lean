@@ -1,4 +1,8 @@
-import EntropySpec
+module
+
+public import EntropySpec
+
+@[expose] public section
 
 /-! # Facts about the entropy spec
 

@@ -1,6 +1,10 @@
-import CodecMeaning.Counted
-import CodecMeaning.Record
-import Proofs
+module
+
+public import CodecMeaning.Counted
+public import CodecMeaning.Record
+public import Proofs
+
+@[expose] public section
 
 /-! # `ListOf`: one value after another
 

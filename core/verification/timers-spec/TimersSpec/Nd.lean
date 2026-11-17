@@ -1,4 +1,8 @@
-import TimersSpec.Backoff
+module
+
+public import TimersSpec.Backoff
+
+@[expose] public section
 
 /-!
 # Neighbor Discovery timing (RFC 4861, RFC 4862, RFC 7559)

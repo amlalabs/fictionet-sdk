@@ -1,7 +1,11 @@
-import FictionetCore
-import Table
-import SerialArithmetic
-import SerialFacts
+module
+
+public import FictionetCore
+public import Table
+public import SerialArithmetic
+public import SerialFacts
+
+@[expose] public section
 
 /-! Every translated serial function is connected to the unchanged mathematical
 specification. Operand validity is checked by the code, never assumed here.
