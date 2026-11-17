@@ -3138,9 +3138,9 @@ SYN-SENT, and when it reopens TIME-WAIT (RFC 9293 §3.10.7.2, §3.10.7.3, RFC
 6191 §2). Then the end of TCP's connection, if its step ends one, goes before
 the SYN (`endPath`), so that the SYN belongs to the new connection. Only the
 TIME-WAIT reopen has an end to tell: in CLOSED and LISTEN TCP holds no
-connection, so there is none (`pathEndOf_notConnected`); in SYN-SENT the SYN
-answers the connection TCP opened, and an end TCP's step reported would be
-told before the SYN as well. A handshake ACK TCP rejected (`ack`,
+connection, so there is none (`pathEndOf_notConnected`); in SYN-SENT an
+accepted SYN continues the connection TCP opened, so it has no old
+connection end to report. A handshake ACK TCP rejected (`ack`,
 `handshakeAckOf`) goes as `handshakeAckError`. -/
 noncomputable def Parts.beforeArrival {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
     (time k : Nat) (sock : Socket τ) (result : τ × List TcpSpec.Effect)

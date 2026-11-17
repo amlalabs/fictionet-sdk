@@ -194,6 +194,64 @@ noncomputable def impl (d : Nat) :
 theorem satisfiable (c : Config) (d : Nat) : Obligations c d (impl d) :=
   obligations_of_spec codec c d (seeds d) (source d) (hardToGuess d)
 
+/-- The same engine with distinct TCP state, effect and host types. The
+views unwrap their representations; they contain no protocol decisions. -/
+noncomputable def abstractImpl (d : Nat) :
+    Impl State (ULift TcpSpec.Tcb) (ULift TcpSpec.Effect)
+      (ULift (Host State (ULift TcpSpec.Tcb) (Seed d))) (Seed d) :=
+  let base := impl d
+  let parts : Parts State (ULift TcpSpec.Tcb) (ULift TcpSpec.Effect) (Seed d) :=
+    { start := base.start
+      step := base.step
+      view := base.view
+      receive := fun sub => base.receive (sub.view ULift.down)
+      send := base.send
+      progress := fun sub after => base.progress (sub.view ULift.down) after.down
+      openSocket := fun config passive time => ⟨base.openSocket config passive time⟩
+      tcp := fun t ch time e =>
+        let r := base.tcp t.down ch time e
+        (⟨r.1⟩, r.2.map ULift.up)
+      tcpView := ULift.down
+      effectView := ULift.down
+      route := base.route
+      liveKeys := base.liveKeys
+      seeds := base.seeds
+      entropy := base.entropy }
+  { toParts := parts
+    empty := ⟨{}⟩
+    host := fun h time x => ⟨parts.hostOf h.down time x⟩
+    hostView := ULift.down }
+
+/-- Every obligation also holds with representations distinct from the
+TCP spec's records and the host record. -/
+theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractImpl d) := by
+  have h := satisfiable c d
+  refine
+    { start := h.start
+      step := fun _ _ _ _ _ _ _ _ _ _ => rfl
+      receiveSound := fun sub seg r hr => h.receiveSound (sub.view ULift.down) seg r hr
+      receiveIgnored := fun sub seg hi => h.receiveIgnored (sub.view ULift.down) seg hi
+      receiveComplete := fun sub seg hi => h.receiveComplete (sub.view ULift.down) seg hi
+      sendSound := h.sendSound
+      sendComplete := h.sendComplete
+      progress := fun sub after => h.progress (sub.view ULift.down) after.down
+      openSocket := h.openSocket
+      tcp := ?_
+      routeJoin := h.routeJoin
+      routeEstablished := h.routeEstablished
+      routeOpen := h.routeOpen
+      liveKeys := h.liveKeys
+      entropy := h.entropy
+      empty := rfl
+      host := fun _ _ _ => rfl }
+  intro t ch time e
+  simp [Parts.tcpResult, abstractImpl, impl, specImpl, specParts, Function.comp_def]
+
+#print axioms codec
+#print axioms hardToGuess
+#print axioms satisfiable
+#print axioms abstract_satisfiable
+
 /-! ## Not vacuous -/
 
 namespace Examples
@@ -226,8 +284,24 @@ private def synSegment : TcpSpec.Segment :=
 
 private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2, 1], 1234⟩⟩
 
+-- The host opens a real listener while keeping its socket in a distinct type.
+example (d : Nat) :
+    let engine := abstractImpl d
+    (engine.hostView (engine.host engine.empty 0 (.socket tuple {} true))).sockets =
+      [⟨tuple, ULift.up (socketTcb {} true 0), none⟩] := rfl
+
+-- TCP enters SYN-SENT and emits effects in its own type on an active open.
+example (d : Nat) :
+    let r := (abstractImpl d).tcp ⟨socketTcb {} false 0⟩ {} 0 (.activeOpen 100 false)
+    r.1.down.state = .synSent ∧ r.2.isEmpty = false := by
+  have he : ¬ EventIgnored (.activeOpen 100 false) := by simp [EventIgnored, arrivalOf]
+  change (tcpStepWith (socketTcb {} false 0) {} 0 (.activeOpen 100 false)).1.state = .synSent ∧
+    ((tcpStepWith (socketTcb {} false 0) {} 0 (.activeOpen 100 false)).2.map ULift.up).isEmpty = false
+  simp only [tcpStepWith, he, ↓reduceIte]
+  decide
+
 -- The engine takes the SYN as a segment that carries the MP_CAPABLE.
-example (d : Nat) (sub : Subflow TcpSpec.Tcb) : (impl d).receive sub synSegment =
+theorem receive_syn (d : Nat) (sub : Subflow TcpSpec.Tcb) : (impl d).receive sub synSegment =
     some (segmentOf sub synSegment [.capable (.synV1 1 ⟨false, false, 1⟩)]) := by
   have hraw : rawOptions synSegment = [[30, 4, 1, 1]] := by decide
   have hdec : decode (tcpFlags synSegment) [30, 4, 1, 1] =
@@ -245,6 +319,12 @@ example (d : Nat) (sub : Subflow TcpSpec.Tcb) : (impl d).receive sub synSegment 
   unfold receiveWith
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
   simp only [hraw, List.filterMap_cons, hdec, hof, List.filterMap_nil]
+
+example (d : Nat) (sub : Subflow (ULift TcpSpec.Tcb)) : (abstractImpl d).receive sub synSegment =
+    some (segmentOf (sub.view ULift.down) synSegment [.capable (.synV1 1 ⟨false, false, 1⟩)]) :=
+  receive_syn d (sub.view ULift.down)
+
+#print axioms receive_syn
 
 -- RFC 8684 §3.2: the engine writes the MP_TCPRST that refuses an
 -- unknown-token JOIN.
