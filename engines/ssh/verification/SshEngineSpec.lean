@@ -395,6 +395,15 @@ structure Config where
   (`SshSpec.Capacity.debug_notices_unbounded`). Stop pulling the byte
   stream while this queue is full; the application drains it. -/
   noticeLimit : Nat := 32
+  /-- RFC 4254 section 4 and engine policy: pending global decisions and
+  our own global calls. Our API is busy at its bound.
+  At capacity the oldest
+  undecided request is refused before the new request is retained, preserving
+  reply order. Trusted configuration does not consume this capacity. -/
+  globalLimit : Nat := 32
+  /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
+  capacity refuse the oldest decision in order before retaining another. -/
+  requestLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -1133,6 +1142,26 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
         | .x11Req .. => putChannel s { ch with x11 := none }
         | _ => s
 
+/-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
+failure response. Refuse the oldest decision first to preserve reply order;
+false want-reply produces no response and no refused request takes effect. -/
+def queueChannelRequest (c : Config) (s : State) (ch : Channel)
+    (reply : Bool) (request : ChanReq) : State :=
+  let pending : PendingRequest := ⟨reply, request⟩
+  if c.requestLimit = 0 then
+    { s with ready := s.ready ++ requestReply ch.peer reply false }
+  else if (s.requestsIn ch.localId).length < c.requestLimit then
+    { s with
+      requestsIn := fun id => if id = ch.localId then s.requestsIn id ++ [pending] else s.requestsIn id,
+      notices := s.notices ++ [.request ch.localId request] }
+  else match s.requestsIn ch.localId with
+    | [] => s
+    | oldest :: tail =>
+      { s with
+        requestsIn := fun id => if id = ch.localId then tail ++ [pending] else s.requestsIn id,
+        ready := s.ready ++ requestReply ch.peer oldest.wantReply false,
+        notices := s.notices ++ [.request ch.localId request] }
+
 /-- RFC 4254 sections 5-8: process only established channels. Data after EOF or CLOSE and
 overflowing WINDOW_ADJUST are peer errors. Crossed input after our CLOSE is still
 processed until the peer's CLOSE; no new request replies are sent after our close
@@ -1158,19 +1187,35 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
           if (match request with | .signal .. => !c.signalsSupported | _ => false) then s
           else applyRequest c s ch request
         else s
-      else { s with requestsIn := fun id => if id = ch.localId then
-          s.requestsIn id ++ [⟨reply, request⟩] else s.requestsIn id, notices := s.notices ++ [.request ch.localId request] }
+      else queueChannelRequest c s ch reply request
   | .channelSuccess _ => receiveRequestReply c s ch true
   | .channelFailure _ => receiveRequestReply c s ch false
   | _ => disconnect s 2
+
+/-- RFC 4254 section 4: refuse the oldest undecided request at capacity,
+then retain the new request. The refusal precedes all later replies and a
+false want-reply produces no packet. A zero capacity refuses immediately.
+No forwarding operation is performed by a refusal. -/
+def queueGlobal (c : Config) (s : State) (reply : Bool) (request : GlobalReq) : State :=
+  let q : PendingGlobal := ⟨reply, request⟩
+  if c.globalLimit = 0 then
+    { s with ready := s.ready ++ (if reply then [.requestFailure] else []) }
+  else if s.globalIn.length < c.globalLimit then
+    { s with globalIn := s.globalIn ++ [q], notices := s.notices ++ [.global request] }
+  else match s.globalIn with
+    | [] => s
+    | oldest :: tail =>
+      { s with
+        globalIn := tail ++ [q],
+        ready := s.ready ++ (if oldest.wantReply then [.requestFailure] else []),
+        notices := s.notices ++ [.global request] }
 
 /-- RFC 4254 sections 4-7: all higher service messages handled by this engine. Unknown
 requests are queued for an ordered failure, never answered with UNIMPLEMENTED. Other
 services receive their messages unchanged. -/
 def connectionMessage (c : Config) (s : State) (m : Message) : State :=
   match m with
-  | .globalRequest reply request =>
-      { s with globalIn := s.globalIn ++ [⟨reply, request⟩], notices := s.notices ++ [.global request] }
+  | .globalRequest reply request => queueGlobal c s reply request
   | .requestSuccess data => receiveGlobalReply c s true data
   | .requestFailure => receiveGlobalReply c s false []
   | .channelOpen peer window maxPacket kind => receiveOpen c s peer window maxPacket kind
@@ -1496,6 +1541,17 @@ draining remain available. Other retained resources need their own admission rul
 def receiveRoom (c : Config) (s : State) : Prop :=
   s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
 
+/-- Global calls queued for transmission, including no-reply calls. -/
+def globalRequests (messages : List Message) : List GlobalReq :=
+  messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
+
+/-- Engine policy at the local API: every queued global call spends a
+slot. A sent reply-wanted call retains it until the peer reply (RFC 4254
+section 4); a no-reply call releases it when sent. -/
+def pendingGlobalReplies (s : State) : Nat :=
+  s.globalOut.length + (globalRequests s.ready).length +
+    (globalRequests s.transportReady).length
+
 /-- RFC 4253 section 7.1: first exchange follows identification; a server may send KEXINIT
 before receiving the client's line. No method is run until both identifications and
 KEXINITs are known. -/
@@ -1518,7 +1574,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | receive (s p) (live : s.closed = false) (identified : s.peerIdentification.isSome = true)
       (ours : s.identificationSent = true) (room : receiveRoom c s) :
       EngineStep c s (.receive p) (receive c s p)
-  | transportError (s reason) (live : s.closed = false) :
+  /-- RFC 4253 section 11.1: provider diagnostics use a sender-valid
+  disconnect reason before committing a farewell packet. -/
+  | transportError (s reason) (live : s.closed = false)
+      (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.transportError reason) (disconnect s reason)
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true) :
       EngineStep c s .process (process c s)
@@ -1570,6 +1629,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true) :
       EngineStep c s (.openLocal kind) (openLocal c s id kind)
   | globalRequest (s reply request) (live : s.closed = false) (service : connectionActive s = true)
+      (replyRoom : pendingGlobalReplies s < c.globalLimit)
       (valid : c.codec.messageSendValid (.globalRequest reply request) = true)
       (fits : c.codec.sendFits s.sendMaterial (.globalRequest reply request) = true) :
       EngineStep c s (.globalRequest reply request)
@@ -1627,7 +1687,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (eofFirst : ch.receivedEof = true → ch.eofDelivered = true) :
       EngineStep c s (.retire ch.localId) { s with
         channels := s.channels.filter (fun old => old.localId != ch.localId), requestsIn := fun id => if id = ch.localId then [] else s.requestsIn id, requestsOut := fun id => if id = ch.localId then [] else s.requestsOut id, notices := s.notices ++ [.closed ch.localId] }
-  | disconnect (s reason) (live : s.closed = false) :
+  /-- RFC 4253 section 11.1: an invalid local reason is refused by the API;
+  the sender's table and private-use ranges also apply to this path. -/
+  | disconnect (s reason) (live : s.closed = false)
+      (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.disconnect reason) (disconnect s reason)
   | drainTransport (s out tail) (head : s.output = out :: tail) :
       EngineStep c s .drainTransport { s with output := tail }
