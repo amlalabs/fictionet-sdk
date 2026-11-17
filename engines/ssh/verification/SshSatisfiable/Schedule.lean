@@ -100,8 +100,10 @@ theorem no_closed_work (s : State) (closed : s.closed = true) (channels : s.chan
   cases step <;> simp_all [channel, workOf]
 
 theorem disconnect_step (s : State) (reason : UInt32) (live : s.closed = false) :
+    Ssh.disconnectReasonSendable reason = true →
     impl.step (config, s) (.disconnect reason) = some (.none, (config, disconnect s reason)) := by
-  have hs := EngineStep.disconnect (c := config) s reason live
+  intro valid
+  have hs := EngineStep.disconnect (c := config) s reason live (fun _ => valid)
   apply chosen_transition (Transition.step _ _ _ config_valid hs)
   intro o t ht
   cases ht with
@@ -169,7 +171,7 @@ theorem schedule_engine_steps (n : Nat) :
     have next : scheduleStates 59 = closed := (closed_state 0).trans (output_self closed)
     have input : scheduleInputs 58 = .disconnect 11 := by simp [scheduleInputs, notice_count]
     rw [state, input, next]
-    exact disconnect_step delivered 11 (by decide +kernel)
+    exact disconnect_step delivered 11 (by decide +kernel) rfl
   · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (show 59 ≤ n by omega)
     have input : scheduleInputs (59 + k) = .drainTransport := by
       simp [scheduleInputs, notice_count, show ¬59 + k < 50 by omega,

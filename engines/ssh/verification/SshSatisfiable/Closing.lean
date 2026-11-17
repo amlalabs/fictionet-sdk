@@ -23,7 +23,7 @@ theorem closing_run : ConformingRun config closingStates closingInputs closingOb
   refine ⟨⟨rfl, ?_⟩, ?_⟩
   · intro n
     rcases n with _ | n
-    · exact Transition.step _ _ _ config_valid (EngineStep.disconnect _ _ rfl)
+    · exact Transition.step _ _ _ config_valid (EngineStep.disconnect _ _ rfl (fun _ => rfl))
     rcases n with _ | n
     · exact Transition.step _ _ _ config_valid (EngineStep.drainTransport _ .close [] rfl)
     · exact Transition.emptyTransport _ config_valid rfl
@@ -47,7 +47,7 @@ theorem closing_engine_run (n : Nat) :
     rcases n with _ | n
     · cases ht with
       | step _ _ _ hs => cases hs; exact ⟨rfl, rfl⟩
-      | refused _ _ _ disabled => exact False.elim (disabled ⟨_, .disconnect _ _ rfl⟩)
+      | refused _ _ _ disabled => exact False.elim (disabled ⟨_, .disconnect _ _ rfl (fun _ => rfl)⟩)
       | silentFailure _ _ _ _ _ _ _ _ input _ _ _ _ => simp [closingInputs] at input
     · rcases n with _ | n
       · cases ht with

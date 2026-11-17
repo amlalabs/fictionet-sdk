@@ -1529,7 +1529,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | receive (s p) (live : s.closed = false) (identified : s.peerIdentification.isSome = true)
       (ours : s.identificationSent = true) (room : receiveRoom c s) :
       EngineStep c s (.receive p) (receive c s p)
-  | transportError (s reason) (live : s.closed = false) :
+  /-- RFC 4253 section 11.1: provider diagnostics use a sender-valid
+  disconnect reason before committing a farewell packet. -/
+  | transportError (s reason) (live : s.closed = false)
+      (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.transportError reason) (disconnect s reason)
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true) :
       EngineStep c s .process (process c s)
@@ -1638,7 +1641,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (eofFirst : ch.receivedEof = true → ch.eofDelivered = true) :
       EngineStep c s (.retire ch.localId) { s with
         channels := s.channels.filter (fun old => old.localId != ch.localId), requestsIn := fun id => if id = ch.localId then [] else s.requestsIn id, requestsOut := fun id => if id = ch.localId then [] else s.requestsOut id, notices := s.notices ++ [.closed ch.localId] }
-  | disconnect (s reason) (live : s.closed = false) :
+  /-- RFC 4253 section 11.1: an invalid local reason is refused by the API;
+  the sender's table and private-use ranges also apply to this path. -/
+  | disconnect (s reason) (live : s.closed = false)
+      (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.disconnect reason) (disconnect s reason)
   | drainTransport (s out tail) (head : s.output = out :: tail) :
       EngineStep c s .drainTransport { s with output := tail }

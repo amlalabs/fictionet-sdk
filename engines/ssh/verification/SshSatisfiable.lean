@@ -4,6 +4,7 @@ import SshSatisfiable.Runs
 import SshSatisfiable.Closing
 import SshSatisfiable.Schedule
 import SshSatisfiable.Responses
+import SshSatisfiable.ApiConflict
 
 /-! # SSH interfaces, retained global capacity and executable sessions
 
@@ -47,4 +48,10 @@ remain open; the selected session does not establish those contracts.
 
 `Conflict` is the conflict the example found in the former
 `Interface.SentWire`, kept as `legacy_write_conflict`, and the theorems
-that the fixed spec rejects its counterexample. -/
+that the fixed spec rejects its counterexample.
+
+`ApiConflict.legacy_protocol_conflict` retains the former unguarded farewell
+API and proves that its start, step and accepts rules force every engine to
+commit a sender-invalid reason code. The corrected API uses the protocol's
+existing sender-code predicate; the rejection theorems keep that
+counterexample excluded. -/
