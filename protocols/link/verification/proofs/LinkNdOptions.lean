@@ -100,7 +100,7 @@ theorem option_reserved_spec (kind : U8) (pos : Usize) (byte : U8) :
   unfold ndp.option_reserved
   split <;>
     simp_all [Link.Nd.optPrefixInfo, Link.Nd.optRedirectedHeader, Link.Nd.optMtu,
-      UScalar.eq_equiv, uscalar_mk_val, UScalar.val_and] <;>
+      UScalar.eq_equiv, uscalar_mk_val, lift, bind_ok, UScalar.val_and] <;>
     split_ifs <;> (try simp_all) <;> omega
 
 theorem ignore_open (label : fictionet_codec.view.Name) (span : fictionet_codec.parse.Span) :
