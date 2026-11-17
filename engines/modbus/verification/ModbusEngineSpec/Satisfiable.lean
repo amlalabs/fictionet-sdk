@@ -1,4 +1,4 @@
-import ModbusEngineSpec.Reach
+import ModbusEngineSpec.Capacity
 
 /-! # A Modbus TCP engine that meets every obligation at once
 
@@ -936,12 +936,45 @@ theorem obligations_satisfiable (c : Config) :
       ∀ role conn, ∃ read, e.Driver c role conn read :=
   ⟨_, engine c, satisfiable c, driver_exists c (engine c)⟩
 
+/-- The same witness meets the interface, progress, capacity and closing
+rules together. Every reachable state obeys the capacity invariant and
+retains only open connection rows; closing performs the spec's cleanup
+[TCP 4.1, 4.2.1.1-2, 4.3.2, 4.4]. -/
+theorem complete_satisfiable (c : Config) :
+    ∃ (σ : Type) (e : Engine σ), EngineObligations c e ∧
+      (∀ role conn, ∃ read, e.Driver c role conn read) ∧
+      (∀ x, e.Reachable c x → Inv c (e.view x) ∧
+        (e.view x).tcp.length ≤ c.tcpLimit ∧
+        ∀ row ∈ (e.view x).connections, row.isOpen = true) ∧
+      (∀ x conn, e.Reachable c x →
+        e.view (e.step x (.close conn)).2 = Spec.close (e.view x) conn) := by
+  refine ⟨_, engine c, satisfiable c, driver_exists c (engine c), ?_, ?_⟩
+  · intro x hx
+    have steps : ∃ data, Capacity.Steps c (initial data) x.1 := by
+      induction hx with
+      | start data _ => exact ⟨data, .refl⟩
+      | step x i _ hi ih =>
+        obtain ⟨data, hs⟩ := ih
+        exact ⟨data, hs.tail ⟨i, _, pick_spec hi⟩⟩
+    obtain ⟨data, hs⟩ := steps
+    exact ⟨(reach_good hx).1, Capacity.tcp_bounded hs, Capacity.live_bounded_history hs⟩
+  · intro x conn _
+    have close_unique : ∀ o t, Transition c x.1 (.close conn) o t →
+        t = Spec.close x.1 conn := by
+      intro o t ht
+      cases ht
+      rfl
+    have ht := pick_spec (c := c) (s := x.1) (i := .close conn)
+      ⟨_, _, Transition.close x.1 conn⟩
+    exact close_unique _ _ ht
+
 #print axioms read_exists
 #print axioms driver_exists
 #print axioms driver_feeds
 #print axioms driver_backpressure
 #print axioms satisfiable
 #print axioms obligations_satisfiable
+#print axioms complete_satisfiable
 
 
 /-! ## The obligations are not vacuous
