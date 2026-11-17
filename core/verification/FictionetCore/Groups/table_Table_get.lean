@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.rtt_quic_Number_Insts_Fictionet_coreTableMatchesU64_matches
+public import FictionetCore.Groups.rtt_quic_Number
 public import FictionetCore.Groups.rtt_quic_Above
 public import FictionetCore.Groups.table_Table_find_loop_body
 @[expose] public section
