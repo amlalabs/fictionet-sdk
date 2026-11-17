@@ -1,8 +1,12 @@
 import LinkEngineSpec
+import WorkCapacity
+import TimerCapacity
+import QueueCapacity
+import WireCapacity
+import ReceiveCapacity
 
-/-! The specified output queue grows on every targeted ARP request, even
-when the caller never drains it. This is a property of the specification,
-independent of any Rust representation. -/
+/-! Admission reserves every mandatory effect. These are specification
+checks, independent of any Rust representation. -/
 
 namespace LinkCapacity
 
@@ -59,79 +63,552 @@ theorem run_append {s t u : State} {xs ys : List Action} {os ps : List (Option O
   | nil => exact second
   | cons head tail ih => exact .cons head (ih second)
 
-theorem requests_run (n : Nat) :
-    Run Examples.start (List.replicate n (.arp incoming))
-      (List.replicate n none) (requests n) := by
+/-- Pending output stays within the configured bound on every attempt;
+busy and backpressure do not enqueue their own indications. -/
+theorem step_output_bound (s : State) (a : Action) (c : Choices)
+    (before : s.out.length ≤ s.config.outputCapacity) :
+    (step s a c).2.out.length ≤ (step s a c).2.config.outputCapacity := by
+  cases a <;> simp only [step]
+  all_goals first
+  | (split_ifs with fit <;> first | exact fit.2 | exact before)
+  | (simp only [effects]
+     cases h : s.out with
+     | nil => simp [h]
+     | cons head tail => simp only [h, List.length_cons] at before ⊢; omega)
+
+theorem run_output_bound {s t : State} {actions : List Action} {observations : List (Option Output)}
+    (run : Run s actions observations t) (before : s.out.length ≤ s.config.outputCapacity) :
+    t.out.length ≤ t.config.outputCapacity := by
+  induction run with
+  | nil => exact before
+  | @cons s0 s1 s2 a acts o outs head tail ih =>
+    obtain ⟨c, h⟩ := head
+    apply ih
+    have bounded := step_output_bound s0 a c before
+    rw [h] at bounded
+    exact bounded
+
+theorem step_work_bound (s : State) (a : Action) (c : Choices)
+    (before : workReserve s ≤ s.config.workCapacity) :
+    workReserve (step s a c).2 ≤ (step s a c).2.config.workCapacity := by
+  cases a <;> simp only [step]
+  all_goals first
+  | (split_ifs with fit <;> first | exact fit.1 | exact before)
+  | (simp only [effects]
+     cases h : s.out with
+     | nil => exact before
+     | cons head tail => exact before)
+
+theorem run_work_bound {s t : State} {actions : List Action} {observations : List (Option Output)}
+    (run : Run s actions observations t) (before : workReserve s ≤ s.config.workCapacity) :
+    workReserve t ≤ t.config.workCapacity := by
+  induction run with
+  | nil => exact before
+  | @cons s0 s1 s2 a acts o outs head tail ih =>
+    obtain ⟨c, h⟩ := head
+    apply ih
+    have bounded := step_work_bound s0 a c before
+    rw [h] at bounded
+    exact bounded
+
+/-- The arbitrary trusted configuration does not consume runtime work;
+initialization reserves only its single link-local address and cooldown keys. -/
+theorem initial_work (config : Config) (c : Choices) : workReserve (initial config c) ≤ 11 := by
+  unfold initial installAddress
+  dsimp only
+  split
+  · simp [workReserve, arpReservations, nsReservations, naReservations]
+  · split_ifs <;> simp_all [workReserve, arpReservations, nsReservations, naReservations,
+      emit, reportAssigned, List.eraseDups_cons, alive]
+
+theorem initial_output (config : Config) (c : Choices) : (initial config c).out.length ≤ 5 := by
+  unfold initial installAddress
+  dsimp only
+  split
+  · simp
+  · split_ifs <;> simp_all [emit, reportAssigned, alive]
+
+theorem initial_config (config : Config) (c : Choices) : (initial config c).config = config := by
+  unfold initial installAddress
+  dsimp only
+  split
+  · rfl
+  · split_ifs <;> simp [emit, reportAssigned]
+
+theorem initial_bounds (config : Config) (c : Choices) (valid : config.Valid) :
+    workReserve (initial config c) ≤ (initial config c).config.workCapacity ∧
+      (initial config c).out.length ≤ (initial config c).config.outputCapacity := by
+  rcases valid with ⟨_, _, _, _, _, _, _, _, _, _, _, _, work, output, _⟩
+  rw [initial_config]
+  have hw := initial_work config c
+  have ho := initial_output config c
+  omega
+
+/-- Draining visits the whole finite output prefix in order and always
+finishes. The busy and blocked admission results never consume queue space. -/
+theorem drain_all (s : State) (outputs : List Output) (c : Choices) :
+    Run { s with out := outputs } (List.replicate outputs.length .drain)
+      (outputs.map some) { s with out := [] } := by
+  induction outputs with
+  | nil => exact .nil _
+  | cons output rest ih =>
+    exact .cons ⟨c, rfl⟩ ih
+
+/-- A drained admitted state can run every due timer completely. The
+premises describe current storage and queues, not the tick's future result. -/
+theorem tick_after_drain (s : State) (c : Choices)
+    (work : workReserve s ≤ s.config.workCapacity)
+    (output : s.config.workCapacity ≤ s.config.outputCapacity)
+    (queues : ∀ n ∈ s.neighbors, n.queue.length ≤ s.config.queueCapacity)
+    (positive : 0 < s.config.queueCapacity) :
+    step { s with out := [] } .tick c = (none, tick { s with out := [] } c) := by
+  let drained := { s with out := [] }
+  obtain ⟨config, reserve⟩ := LinkWorkCapacity.tick_storage drained c
+  have count := LinkTimerCapacity.tick_out drained c queues positive
+  have fit : workReserve (tick drained c) ≤ (tick drained c).config.workCapacity ∧
+      (tick drained c).out.length ≤ (tick drained c).config.outputCapacity := by
+    rw [config]
+    constructor
+    · exact reserve.trans work
+    · change (tick drained c).out.length ≤ s.config.outputCapacity
+      change (tick drained c).out.length ≤ 0 + workReserve s at count
+      omega
+  change step drained .tick c = (none, tick drained c)
+  simp only [step, effects]
+  exact ite_eq_left fit
+
+theorem drain_then_tick (s : State) (c : Choices)
+    (work : workReserve s ≤ s.config.workCapacity)
+    (output : s.config.workCapacity ≤ s.config.outputCapacity)
+    (queues : ∀ n ∈ s.neighbors, n.queue.length ≤ s.config.queueCapacity)
+    (positive : 0 < s.config.queueCapacity) :
+    Run s (List.replicate s.out.length .drain ++ [.tick])
+      (s.out.map some ++ [none]) (tick { s with out := [] } c) := by
+  exact run_append (drain_all s s.out c)
+    (.cons ⟨c, tick_after_drain s c work output queues positive⟩ (.nil _))
+
+#print axioms drain_then_tick
+
+theorem reachable_resources {s t : State} {actions : List Action}
+    {observations : List (Option Output)} (start : Initial s) (run : Run s actions observations t) :
+    workReserve t ≤ t.config.workCapacity ∧ t.out.length ≤ t.config.outputCapacity ∧
+      t.config.workCapacity + 4 * 8191 + t.config.queueCapacity + 5 ≤ t.config.outputCapacity ∧
+      LinkQueueCapacity.Queues t ∧ 0 < t.config.queueCapacity := by
+  obtain ⟨config, choices, valid, initialState⟩ := start
+  have configEq : s.config = config := by rw [initialState, initial_config]
+  have bounds : workReserve s ≤ s.config.workCapacity ∧ s.out.length ≤ s.config.outputCapacity := by
+    rw [initialState]
+    exact initial_bounds config choices valid
+  have safe := LinkQueueCapacity.run_safe run
+  have work := run_work_bound run bounds.1
+  rcases valid with ⟨_, _, _, _, _, _, positive, _, _, _, _, _, _, enough, _⟩
+  have initialPositive : 0 < s.config.queueCapacity := by simpa only [configEq] using positive
+  have initialQueues : LinkQueueCapacity.Queues s := by
+    rw [initialState]
+    exact LinkQueueCapacity.initial_queues config choices
+  have queues := safe.queues initialPositive initialQueues
+  have currentPositive : 0 < t.config.queueCapacity := by
+    rw [safe.queueCapacity, configEq]
+    exact positive
+  have output : t.config.workCapacity + 4 * 8191 + t.config.queueCapacity + 5 ≤ t.config.outputCapacity := by
+    rw [safe.workCapacity, safe.outputCapacity, safe.queueCapacity, configEq]
+    exact enough
+  exact ⟨work, run_output_bound run bounds.2, output, queues, currentPositive⟩
+
+/-- Every reachable state can drain and then perform the complete next
+tick. No hypothesis assumes that the future timer effects fit. -/
+theorem reachable_drain_then_tick {s t : State} {actions : List Action}
+    {observations : List (Option Output)} (start : Initial s)
+    (run : Run s actions observations t) (c : Choices) :
+    Run t (List.replicate t.out.length .drain ++ [.tick])
+      (t.out.map some ++ [none]) (tick { t with out := [] } c) := by
+  obtain ⟨work, _, output, queues, positive⟩ := reachable_resources start run
+  exact drain_then_tick t c work (by omega) queues positive
+
+#print axioms reachable_drain_then_tick
+
+/-- Once the complete incoming ND work fits, output draining always
+admits the packet's full mandatory effects. The wire witness supplies the
+option-count bound; arbitrary semantic messages are not narrowed. -/
+theorem nd_after_drain (s : State) (c : Choices)
+    {layer : Link.Nd.Ipv6Layer} {wire : Bytes} {ip : IpFields} {message : NdMessage} {authenticated : Bool}
+    (delivered : Interface.NdDelivers (Interface.receiverOf s) layer wire ip message authenticated)
+    (work : workReserve s ≤ s.config.workCapacity)
+    (budget : s.config.workCapacity + 4 * 8191 + s.config.queueCapacity + 5 ≤ s.config.outputCapacity)
+    (queues : ∀ n ∈ s.neighbors, n.queue.length ≤ s.config.queueCapacity)
+    (positive : 0 < s.config.queueCapacity)
+    (admission : workReserve (receiveNd { s with out := [] } ip message authenticated c) ≤ s.config.workCapacity) :
+    step { s with out := [] } (.nd ip message authenticated) c =
+      (none, receiveNd { s with out := [] } ip message authenticated c) := by
+  let drained := { s with out := [] }
+  have options := LinkWireCapacity.delivered_options delivered
+  have count := LinkReceiveCapacity.receiveNd_out drained ip message authenticated c queues positive
+  have frame := LinkQueueCapacity.receiveNd_safe drained ip message authenticated c
+  have fit : workReserve (receiveNd drained ip message authenticated c) ≤
+      (receiveNd drained ip message authenticated c).config.workCapacity ∧
+      (receiveNd drained ip message authenticated c).out.length ≤
+        (receiveNd drained ip message authenticated c).config.outputCapacity := by
+    constructor
+    · rw [frame.workCapacity]
+      exact admission
+    · rw [frame.outputCapacity]
+      change (receiveNd drained ip message authenticated c).out.length ≤ s.config.outputCapacity
+      change (receiveNd drained ip message authenticated c).out.length ≤
+        0 + workReserve s + 4 * message.options.length + s.config.queueCapacity + 5 at count
+      omega
+  change step drained (.nd ip message authenticated) c = (none, receiveNd drained ip message authenticated c)
+  simp only [step, effects]
+  exact ite_eq_left fit
+
+theorem arp_after_drain (s : State) (p : ArpPacket) (c : Choices)
+    (work : workReserve s ≤ s.config.workCapacity)
+    (budget : s.config.workCapacity + 1 ≤ s.config.outputCapacity)
+    (admission : workReserve (receiveArp { s with out := [] } p) ≤ s.config.workCapacity) :
+    step { s with out := [] } (.arp p) c = (none, receiveArp { s with out := [] } p) := by
+  let drained := { s with out := [] }
+  have count := LinkReceiveCapacity.receiveArp_out drained p
+  have frame := LinkQueueCapacity.receiveArp_safe drained p
+  have pending : s.arpPending.length ≤ workReserve s := by unfold workReserve; omega
+  have fit : workReserve (receiveArp drained p) ≤ (receiveArp drained p).config.workCapacity ∧
+      (receiveArp drained p).out.length ≤ (receiveArp drained p).config.outputCapacity := by
+    constructor
+    · rw [frame.workCapacity]
+      exact admission
+    · rw [frame.outputCapacity]
+      change (receiveArp drained p).out.length ≤ s.config.outputCapacity
+      change (receiveArp drained p).out.length ≤ 0 + s.arpPending.length + 1 at count
+      omega
+  change step drained (.arp p) c = (none, receiveArp drained p)
+  simp only [step, effects]
+  exact ite_eq_left fit
+
+/-- Reachable wire ND needs only enough work storage at admission;
+the configured output reserve guarantees progress after finite drains. -/
+theorem reachable_nd_drain_then_receive {s t : State} {actions : List Action}
+    {observations : List (Option Output)} (start : Initial s) (run : Run s actions observations t)
+    (c : Choices) {layer : Link.Nd.Ipv6Layer} {wire : Bytes} {ip : IpFields}
+    {message : NdMessage} {authenticated : Bool}
+    (delivered : Interface.NdDelivers (Interface.receiverOf t) layer wire ip message authenticated)
+    (admission : workReserve (receiveNd { t with out := [] } ip message authenticated c) ≤ t.config.workCapacity) :
+    Run t (List.replicate t.out.length .drain ++ [.nd ip message authenticated])
+      (t.out.map some ++ [none]) (receiveNd { t with out := [] } ip message authenticated c) := by
+  obtain ⟨work, _, budget, queues, positive⟩ := reachable_resources start run
+  exact run_append (drain_all t t.out c)
+    (.cons ⟨c, nd_after_drain t c delivered work budget queues positive admission⟩ (.nil _))
+
+theorem reachable_arp_drain_then_receive {s t : State} {actions : List Action}
+    {observations : List (Option Output)} (start : Initial s) (run : Run s actions observations t)
+    (p : ArpPacket) (c : Choices)
+    (admission : workReserve (receiveArp { t with out := [] } p) ≤ t.config.workCapacity) :
+    Run t (List.replicate t.out.length .drain ++ [.arp p])
+      (t.out.map some ++ [none]) (receiveArp { t with out := [] } p) := by
+  obtain ⟨work, _, budget, _, _⟩ := reachable_resources start run
+  exact run_append (drain_all t t.out c)
+    (.cons ⟨c, arp_after_drain t p c work (by omega) admission⟩ (.nil _))
+
+#print axioms reachable_nd_drain_then_receive
+#print axioms reachable_arp_drain_then_receive
+
+#print axioms run_output_bound
+
+/-- The old no-drain flood can no longer consume every request and finish
+with the former unbounded output list. -/
+theorem old_flood_rejected :
+    ¬ Run Examples.start
+      (List.replicate (Examples.config.outputCapacity + 1) (.arp incoming))
+      (List.replicate (Examples.config.outputCapacity + 1) none)
+      (requests (Examples.config.outputCapacity + 1)) := by
+  intro run
+  have bounded := run_output_bound run (by decide)
+  obtain ⟨config, _, length⟩ := requests_shape (Examples.config.outputCapacity + 1)
+  rw [config] at bounded
+  omega
+
+def drainedStart : State := { Examples.start with out := [] }
+
+def queueState (n : Nat) : State :=
+  { receiveArp drainedStart incoming with out := List.replicate n response }
+
+theorem queue_effects (n : Nat) (c : Choices) :
+    effects (queueState n) (.arp incoming) c = (none, queueState (n + 1)) := by
+  change (none, { queueState 0 with out := List.replicate n response ++ [response] }) =
+    (none, { queueState 0 with out := List.replicate (n + 1) response })
+  rw [List.replicate_succ']
+
+theorem queue_room (n : Nat) : workReserve (queueState n) ≤ (queueState n).config.workCapacity := by
+  change workReserve (queueState 0) ≤ (queueState 0).config.workCapacity
+  decide
+
+theorem queue_admitted (n : Nat) (room : n < Examples.config.outputCapacity) (c : Choices) :
+    step (queueState n) (.arp incoming) c = (none, queueState (n + 1)) := by
+  have fit : workReserve (queueState (n + 1)) ≤ (queueState (n + 1)).config.workCapacity ∧
+      (queueState (n + 1)).out.length ≤ (queueState (n + 1)).config.outputCapacity := by
+    refine ⟨queue_room _, ?_⟩
+    have cfg : (receiveArp drainedStart incoming).config = Examples.config :=
+      (receive_response drainedStart rfl rfl).1
+    simpa only [queueState, List.length_replicate, cfg, Nat.succ_eq_add_one] using Nat.succ_le_of_lt room
+  simp [step, queue_effects, fit]
+
+theorem queue_blocked (c : Choices) :
+    step (queueState Examples.config.outputCapacity) (.arp incoming) c =
+      (some .blocked, queueState Examples.config.outputCapacity) := by
+  have full : ¬ (workReserve (queueState (Examples.config.outputCapacity + 1)) ≤
+      (queueState (Examples.config.outputCapacity + 1)).config.workCapacity ∧
+      (queueState (Examples.config.outputCapacity + 1)).out.length ≤
+        (queueState (Examples.config.outputCapacity + 1)).config.outputCapacity) := by
+    intro h
+    have length := h.2
+    simp only [queueState, List.length_replicate] at length
+    change Examples.config.outputCapacity + 1 ≤ Examples.config.outputCapacity at length
+    omega
+  simp [step, queue_effects, full, Action.trusted]
+
+theorem queue_drain (n : Nat) (c : Choices) :
+    step (queueState (n + 1)) .drain c = (some response, queueState n) := by
+  simp only [step, effects, queueState, List.replicate_succ]
+
+/-- Start by draining the initial membership notifications. The targeted
+request is accepted, answered, and its reply drained in order. -/
+example : Run Examples.start
+    [.drain, .drain, .drain, .arp incoming, .drain]
+    [some (.listen Link.Nd.allNodes), some (.join Link.Nd.allNodes),
+     some (.listen (Link.Nd.solicitedNode Examples.localAddress)), none, some response]
+    (queueState 0) := by
+  apply Run.cons (s' := { Examples.start with out := Examples.start.out.drop 1 })
+  · exact ⟨Examples.choices, by decide⟩
+  apply Run.cons (s' := { Examples.start with out := Examples.start.out.drop 2 })
+  · exact ⟨Examples.choices, by decide⟩
+  apply Run.cons (s' := drainedStart)
+  · exact ⟨Examples.choices, by decide⟩
+  apply Run.cons (s' := queueState 1)
+  · exact ⟨Examples.choices, by decide⟩
+  exact .cons ⟨Examples.choices, by decide⟩ (.nil _)
+
+theorem queue_prefix (n : Nat) (room : n ≤ Examples.config.outputCapacity) :
+    Run (queueState 0) (List.replicate n (.arp incoming)) (List.replicate n none) (queueState n) := by
   induction n with
   | zero => exact .nil _
   | succ n ih =>
     rw [List.replicate_succ', List.replicate_succ']
-    have last : Run (requests n) [.arp incoming] [none] (requests (n + 1)) :=
-      .cons ⟨Examples.choices, rfl⟩ (.nil _)
-    exact run_append ih last
+    exact run_append (ih (by omega))
+      (.cons ⟨Examples.choices, queue_admitted n (by omega) _⟩ (.nil _))
 
-theorem output_exceeds_every_bound (bound : Nat) :
-    ∃ s actions observations, Initial Examples.start ∧
-      Run Examples.start actions observations s ∧ bound < s.out.length := by
-  refine ⟨requests (bound + 1), _, _, ?_, requests_run (bound + 1), ?_⟩
-  · exact ⟨Examples.config, Examples.choices, by
-      simp [Config.Valid, Examples.config, Link.Examples.xMac, Link.Examples.xIp], rfl⟩
-  · have h := (requests_shape (bound + 1)).2.2
+/-- Backpressure consumes no request. Draining one reply makes room for
+the retained request's complete mandatory reply. -/
+example : Run (queueState Examples.config.outputCapacity) [.arp incoming, .drain, .arp incoming]
+    [some .blocked, some response, none] (queueState Examples.config.outputCapacity) := by
+  apply Run.cons (s' := queueState Examples.config.outputCapacity)
+  · exact ⟨Examples.choices, queue_blocked _⟩
+  apply Run.cons (s' := queueState (Examples.config.outputCapacity - 1))
+  · exact ⟨Examples.choices, queue_drain (Examples.config.outputCapacity - 1) _⟩
+  exact .cons ⟨Examples.choices, queue_admitted (Examples.config.outputCapacity - 1) (by decide) _⟩ (.nil _)
+
+#print axioms old_flood_rejected
+#print axioms queue_prefix
+
+/-- An admission refusal returns immediately without storing a refusal in
+the full queue or consuming the attempted action. -/
+theorem step_overflow (s : State) (a : Action) (c : Choices) (notDrain : a ≠ .drain)
+    (full : (effects s a c).2.config.outputCapacity < (effects s a c).2.out.length) :
+    step s a c = (some (if a.trusted then .busy else .blocked), s) := by
+  have unavailable : ¬ (workReserve (effects s a c).2 ≤ (effects s a c).2.config.workCapacity ∧
+      (effects s a c).2.out.length ≤ (effects s a c).2.config.outputCapacity) := by
+    intro fit
     omega
+  cases a <;> simp_all [step]
 
-#print axioms output_exceeds_every_bound
+theorem trusted_full_busy (c : Choices) :
+    step (queueState Examples.config.outputCapacity) (.send6 Examples.data6) c =
+      (some .busy, queueState Examples.config.outputCapacity) := by
+  have full : (effects (queueState Examples.config.outputCapacity) (.send6 Examples.data6) c).2.config.outputCapacity <
+      (effects (queueState Examples.config.outputCapacity) (.send6 Examples.data6) c).2.out.length := by
+    change Examples.config.outputCapacity <
+      (List.replicate Examples.config.outputCapacity response ++ [Output.invalidSource Examples.data6]).length
+    simp
+  exact step_overflow _ _ c (by decide) full
 
-def implementationRequests {σ : Type} (impl : Interface.Engine σ) : Nat → σ
-  | 0 => impl.start Examples.config Examples.choices
-  | n + 1 => (impl.step (implementationRequests impl n) (.arp incoming) Examples.choices).2
+example : Run (queueState Examples.config.outputCapacity) [.send6 Examples.data6]
+    [some .busy] (queueState Examples.config.outputCapacity) :=
+  .cons ⟨Examples.choices, trusted_full_busy _⟩ (.nil _)
 
-theorem implementation_reachable {σ : Type} (impl : Interface.Engine σ) (n : Nat) :
-    impl.Reachable Examples.config (implementationRequests impl n) := by
-  induction n with
-  | zero => exact .start Examples.choices
-  | succ n ih => exact .step (.arp incoming) Examples.choices ih
+def dadOutput : Output := .ipv6
+  (Link.Nd.multicastMac (Link.Nd.solicitedNode Examples.localAddress))
+  (dadPacket Examples.localAddress)
 
-/-- The exact start and step obligations force the same unbounded pending
-output lengths in every implementation's view. -/
-theorem no_uniform_output_bound {σ : Type} (impl : Interface.Engine σ)
-    (hs : impl.view (impl.start Examples.config Examples.choices) = Examples.start)
-    (ht : ∀ st a c, impl.Reachable Examples.config st →
-      ((impl.step st a c).1, impl.view (impl.step st a c).2) = step (impl.view st) a c) :
-    ¬ ∃ bound, ∀ st, impl.Reachable Examples.config st → (impl.view st).out.length ≤ bound := by
-  have views : ∀ n, impl.view (implementationRequests impl n) = requests n := by
-    intro n
-    induction n with
-    | zero => exact hs
-    | succ n ih =>
-      have h := congrArg Prod.snd
-        (ht (implementationRequests impl n) (.arp incoming) Examples.choices
-          (implementation_reachable impl n))
-      simpa only [implementationRequests, ih, step, requests] using h
-  rintro ⟨bound, hb⟩
-  have h := hb (implementationRequests impl (bound + 1)) (implementation_reachable impl _)
-  rw [views] at h
-  have hn := (requests_shape (bound + 1)).2.2
+def routerSolicitationOutput : Output := .ipv6 (Link.Nd.multicastMac Link.Nd.allRouters)
+  { source := unspecified, destination := Link.Nd.allRouters,
+    content := .nd { body := .rs, options := [] } }
+
+def timerState (n : Nat) : State := {
+  config := Examples.config, reachableTime := 15000,
+  arp := [{ spa := incoming.spa, sha := incoming.sha, expires := 60000 }],
+  addresses := [{
+    address := Examples.localAddress, autoconfigured := true,
+    hardwareDerived := true, prefixLength := 64 }],
+  out := List.replicate n response }
+
+theorem queue_timer_state (n : Nat) : queueState n = timerState n := by rfl
+
+/-- This tick needs three outputs, so a single free slot is insufficient:
+membership reporting, DAD solicitation, and router solicitation all remain. -/
+theorem queue_tick_outputs (n : Nat) :
+    (tick (queueState n) Examples.choices).out = List.replicate n response ++
+      [.join (Link.Nd.solicitedNode Examples.localAddress), dadOutput, routerSolicitationOutput] := by
+  rw [queue_timer_state]
+  let first := { timerState n with now := 1 }
+  have cached : expireCaches (expireHistory { timerState n with now := (timerState n).now + 1 }) = first := by rfl
+  have expired : expireAddress first Examples.localAddress = first := by rfl
+  let afterDad := { first with
+    addresses := [{
+      address := Examples.localAddress, autoconfigured := true, hardwareDerived := true,
+      prefixLength := 64, dadSent := 1, dadDue := 1001, joined := true }],
+    lastNs := [(Examples.localAddress, 1)],
+    out := (List.replicate n response ++ [Output.join (Link.Nd.solicitedNode Examples.localAddress)]) ++ [dadOutput] }
+  have dad : serviceDad first Examples.localAddress = afterDad := by rfl
+  let afterRs := { afterDad with
+    rsSent := 1, rsDue := 4001, out := afterDad.out ++ [routerSolicitationOutput] }
+  have rs : serviceRs afterDad = afterRs := by rfl
+  have arpEmpty : first.arpPending = [] := rfl
+  have enabled : first.ipv6Enabled = true := rfl
+  have randomized : ¬ first.randomizeAt ≤ first.now := by change ¬ 7200000 ≤ 1; decide
+  have addresses : first.addresses = [{
+    address := Examples.localAddress, autoconfigured := true, hardwareDerived := true, prefixLength := 64 }] := rfl
+  have neighbors : afterDad.neighbors = [] := rfl
+  have delayed : afterRs.delayed = [] := rfl
+  have announcements : afterRs.announcements = [] := rfl
+  simp only [tick, cached, arpEmpty, enabled, randomized, addresses, neighbors, delayed, announcements,
+    List.foldl_nil, List.foldl_cons, List.filter_nil, Bool.not_true, Bool.false_eq_true,
+    ite_false, expired, dad, rs]
+  simp only [afterRs, afterDad, List.append_assoc, List.cons_append, List.nil_append]
+
+theorem queue_tick_blocked : step (queueState Examples.config.outputCapacity) .tick Examples.choices =
+    (some .blocked, queueState Examples.config.outputCapacity) := by
+  apply step_overflow _ _ _ (by decide)
+  simp only [effects, (LinkWorkCapacity.tick_storage _ _).1, queue_tick_outputs,
+    List.length_append, List.length_replicate, List.length_cons, List.length_nil]
+  change Examples.config.outputCapacity < Examples.config.outputCapacity + 3
   omega
 
-#print axioms no_uniform_output_bound
+example : Run (queueState Examples.config.outputCapacity) [.tick] [some .blocked]
+    (queueState Examples.config.outputCapacity) :=
+  .cons ⟨Examples.choices, queue_tick_blocked⟩ (.nil _)
 
-/-- The complete interface obligation record is incompatible with a
-uniform bound on pending outputs. This diagnoses the frozen interface;
-it is not a memory theorem about an implementation. -/
-theorem obligations_preclude_output_bound {σ : Type} (impl : Interface.Engine σ)
-    (layer : Link.Nd.Ipv6Layer) (h : Interface.Obligations layer impl) :
-    ¬ ∃ bound, ∀ st, impl.Reachable Examples.config st →
-      (impl.view st).out.length ≤ bound := by
-  have hv : Examples.config.Valid := by
-    simp [Config.Valid, Examples.config, Link.Examples.xMac, Link.Examples.xIp]
-  exact no_uniform_output_bound impl
-    (h.start Examples.config Examples.choices hv)
-    (fun st a c hr => h.refines Examples.config st a c hv hr)
+example : ¬ Run (queueState Examples.config.outputCapacity) [.tick] [none]
+    (tick (queueState Examples.config.outputCapacity) Examples.choices) := by
+  intro run
+  have bounded := run_output_bound run (by simp [queueState, List.length_replicate]; decide)
+  rw [(LinkWorkCapacity.tick_storage _ _).1, queue_tick_outputs] at bounded
+  simp only [List.length_append, List.length_replicate, List.length_cons, List.length_nil] at bounded
+  change Examples.config.outputCapacity + 3 ≤ Examples.config.outputCapacity at bounded
+  omega
 
-#print axioms obligations_preclude_output_bound
+/-- Draining the whole queue admits all three mandatory timer effects,
+and preserves the resulting clock, address and solicitation state. -/
+example : Run (queueState Examples.config.outputCapacity)
+    (List.replicate Examples.config.outputCapacity .drain ++ [.tick])
+    ((List.replicate Examples.config.outputCapacity response).map some ++ [none])
+    (tick (queueState 0) Examples.choices) := by
+  have schedule := drain_then_tick (queueState Examples.config.outputCapacity) Examples.choices
+    (queue_room _) (by decide) (by intro n member; cases member) (by decide)
+  simpa only [queueState, List.length_replicate, List.replicate_zero] using schedule
 
-/-! These storage checks do not discharge the output-queue conflict above.
-They exercise the RFC-permitted limits independently of output admission. -/
+/-- A shorter current timer does not erase history needed by a later RA
+with a longer legal RetransTimer (RFC 4861 sections 4.2 and 7.3.3). -/
+example : (expireHistory { Examples.start with
+    now := 1000, lastNs := [(Examples.peer, 0)] }).lastNs = [(Examples.peer, 0)] ∧
+    nsAllowed { expireHistory { Examples.start with
+      now := 1000,
+      lastNs := [(Examples.peer, 0)] } with retransTimer := 100001 } Examples.peer = false := by decide
+
+example : (expireHistory { Examples.start with
+    now := 4294967295, lastArp := [(Link.Examples.yIp, 0)], lastNs := [(Examples.peer, 0)] }).lastArp = [] ∧
+    (expireHistory { Examples.start with
+      now := 4294967295,
+      lastNs := [(Examples.peer, 0)] }).lastNs = [] := by decide
+
+theorem find_filter_kept {α : Type} (xs : List α) (select keep : α → Bool) (entry : α)
+    (found : xs.find? select = some entry) (retained : keep entry = true) :
+    (xs.filter keep).find? select = some entry := by
+  induction xs with
+  | nil => cases found
+  | cons head tail ih =>
+    by_cases selected : select head = true
+    · have same : head = entry := by simpa [selected] using found
+      subst head
+      simp [retained, selected]
+    · have rest : tail.find? select = some entry := by simpa [selected] using found
+      have after := ih rest
+      cases kept : keep head <;> simp [kept, selected, after]
+
+/-- RFC 4861 sections 4.2 and 7.3.3: pruning history cannot permit an NS
+which a future wire-valid RetransTimer still forbids. -/
+theorem ns_cooldown_preserved (s : State) (address : Ip6) (timer : Nat)
+    (wire : timer ≤ 4294967295)
+    (blocked : nsAllowed { s with retransTimer := timer } address = false) :
+    nsAllowed { expireHistory s with retransTimer := timer } address = false := by
+  cases found : s.lastNs.find? (fun old => old.1 == address) with
+  | none => simp [nsAllowed, found] at blocked
+  | some entry =>
+    obtain ⟨key, time⟩ := entry
+    have waiting : s.now < time + timer := by
+      have notReady : ¬ time + timer ≤ s.now := by simpa [nsAllowed, found] using blocked
+      omega
+    have horizon : timer ≤ max 4294967295 s.retransTimer :=
+      wire.trans (Nat.le_max_left _ _)
+    have kept : (expireHistory s).lastNs.find? (fun old => old.1 == address) = some (key, time) := by
+      apply find_filter_kept _ _ _ _ found
+      change decide (s.now < time + max 4294967295 s.retransTimer) = true
+      simp only [decide_eq_true_eq]
+      omega
+    have sameNow : (expireHistory s).now = s.now := rfl
+    simpa only [nsAllowed, kept, found, sameNow] using blocked
+
+/-- RFC 4861 section 7.2.6: a still-live unsolicited-NA cooldown keeps
+the same first matching timestamp after history collection. -/
+theorem na_cooldown_preserved (s : State) (address key : Ip6) (time timer : Nat)
+    (wire : timer ≤ 4294967295)
+    (found : s.lastNa.find? (fun old => old.1 == address) = some (key, time))
+    (waiting : s.now < time + 1000 * timer) :
+    (expireHistory s).lastNa.find? (fun old => old.1 == address) = some (key, time) := by
+  apply find_filter_kept _ _ _ _ found
+  change decide (s.now < time + 1000 * max 4294967295 s.retransTimer) = true
+  simp only [decide_eq_true_eq]
+  have horizon := wire.trans (Nat.le_max_left 4294967295 s.retransTimer)
+  omega
+
+/-- RFC 1122 section 2.3.2.1: expiration preserves the one-second ARP
+flood limit independently of cache deletion. -/
+theorem arp_cooldown_preserved (s : State) (address : Bytes)
+    (blocked : arpAllowed s address = false) : arpAllowed (expireHistory s) address = false := by
+  cases found : s.lastArp.find? (fun old => old.1 == address) with
+  | none => simp [arpAllowed, found] at blocked
+  | some entry =>
+    obtain ⟨key, time⟩ := entry
+    have waiting : s.now < time + s.config.arpRequestInterval := by
+      have notReady : ¬ time + s.config.arpRequestInterval ≤ s.now := by simpa [arpAllowed, found] using blocked
+      omega
+    have kept : (expireHistory s).lastArp.find? (fun old => old.1 == address) = some (key, time) := by
+      apply find_filter_kept _ _ _ _ found
+      simpa only [decide_eq_true_eq] using waiting
+    have sameNow : (expireHistory s).now = s.now := rfl
+    have sameConfig : (expireHistory s).config = s.config := rfl
+    simpa only [arpAllowed, kept, found, sameNow, sameConfig] using blocked
+
+#print axioms ns_cooldown_preserved
+#print axioms na_cooldown_preserved
+#print axioms arp_cooldown_preserved
+
+/-- Removed addresses leave no pending announcement rows, while cooldown
+history remains until it can safely expire (RFC 4861 section 7.2.6). -/
+example : (removeAddress { Examples.start with
+      announcements := [{ target := Examples.localAddress, override := true }],
+      lastNa := [(Examples.localAddress, 0)] } Examples.localAddress).announcements = [] ∧
+    (removeAddress { Examples.start with
+      announcements := [{ target := Examples.localAddress, override := true }],
+      lastNa := [(Examples.localAddress, 0)] } Examples.localAddress).lastNa = [(Examples.localAddress, 0)] := by decide
+
+/-! RFC-permitted table limits preserve existing information and mandatory
+updates while refusing only new global SLAAC creation at its own limit. -/
 
 namespace Tables
 
@@ -229,9 +706,12 @@ while the permitted prefix replacement and router refusal take effect. -/
 example : Run start
     [.nd (routerIp Examples.peer) firstRa false, .nd (routerIp routerTwo) secondRa false,
      .nd (routerIp routerThree) advertisement false]
-    [none, none, none] afterThird :=
-  .cons ⟨Examples.choices, rfl⟩
-    (.cons ⟨Examples.choices, rfl⟩ (.cons ⟨Examples.choices, rfl⟩ (.nil _)))
+    [none, none, none] afterThird := by
+  apply Run.cons (s' := afterFirst)
+  · exact ⟨Examples.choices, by decide⟩
+  apply Run.cons (s' := afterSecond)
+  · exact ⟨Examples.choices, by decide⟩
+  exact .cons ⟨Examples.choices, by decide⟩ (.nil _)
 
 example : afterThird.routers.length = 2 ∧ afterThird.prefixes.length = 1 ∧
     afterThird.addresses.length = 2 ∧
@@ -250,7 +730,7 @@ example : ¬ Run afterFirst [.nd (routerIp routerTwo) secondRa false] [none] for
   | cons head tail =>
     cases tail
     obtain ⟨c, h⟩ := head
-    have fixed : step afterFirst (.nd (routerIp routerTwo) secondRa false) c =
+    have raw : effects afterFirst (.nd (routerIp routerTwo) secondRa false) c =
         (none, afterSecond) := by
       have room : ¬ afterFirst.routers.length ≥ afterFirst.config.routerCapacity := by decide
       have available : afterFirst.routers.length < afterFirst.config.routerCapacity := by decide
@@ -264,9 +744,13 @@ example : ¬ Run afterFirst [.nd (routerIp routerTwo) secondRa false] [none] for
       have configuration (s : State) (p : PrefixInfo) : (onLinkPrefix s p).config = s.config := by
         unfold onLinkPrefix
         split <;> rfl
-      simp [afterSecond, step, receiveNd, receiveRa, sourceMac, secondRa, advertisement,
+      simp [afterSecond, effects, receiveNd, receiveRa, sourceMac, secondRa, advertisement,
         routerIp, room, available, fresh, neighbor, empty, raOption, autonomousPrefix, addresses,
         configuration, full]
+    have fit : workReserve afterSecond ≤ afterSecond.config.workCapacity ∧
+        afterSecond.out.length ≤ afterSecond.config.outputCapacity := by decide
+    have fixed : step afterFirst (.nd (routerIp routerTwo) secondRa false) c =
+        (none, afterSecond) := by simp [step, raw, fit]
     have length := congrArg (fun result => result.2.addresses.length) (fixed.symm.trans h)
     have good : afterSecond.addresses.length = 2 := by decide
     simp only [formerAddressAppend, List.length_append, List.length_cons, List.length_nil, good] at length
