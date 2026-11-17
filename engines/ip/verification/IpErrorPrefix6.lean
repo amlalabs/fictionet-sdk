@@ -24,6 +24,24 @@ theorem chainIncludes_of_fields {outer inner : ChainWalk}
     (exts : ∀ e ∈ inner.exts, e ∈ outer.exts) : ChainIncludes outer inner :=
   ⟨fun _ has => chainHasError_lift result soft has, exts⟩
 
+theorem walk_fragment_checks (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool) {fp ff : Nat} :
+    ∀ fuel nh position field first,
+    walk cfg p limit mc fuel nh position field first = .fragment fp ff →
+    payloadLength6 p ≤ 65535 ∧ ¬ (fragOffset p fp = 0 ∧ fragNext p fp = 0) := by
+  intro fuel
+  induction fuel with
+  | zero => intro nh position field first walked; cases walked
+  | succ fuel ih =>
+    intro nh position field first walked
+    simp only [walk] at walked
+    repeat' split at walked
+    all_goals first
+      | (cases walked; done)
+      | (injection walked with samePosition sameField
+         subst samePosition sameField
+         exact ⟨by omega, by assumption⟩)
+      | (exact ih _ _ _ _ walked)
+
 set_option linter.unusedSimpArgs false in
 theorem walk_fragment_prefix (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool)
     (fuel nh position field : Nat) (first : Bool) (bounded : limit ≤ p.length)
@@ -53,17 +71,20 @@ theorem walk_fragment_prefix (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool
             by_cases over : limit < position + 8
             · simp [over] at walked
             · simp only [over, ite_false] at walked
-              cases walked
-              have same :
-                  walkChain (protocolConfig6 cfg) (payloadLength6 p) 44 field first position
-                      (slice p position (limit - position)) (v6PayloadLength p) =
-                    walkChain (protocolConfig6 cfg) (payloadLength6 p) 44 field false position
-                      (slice p position (limit - position)) (v6PayloadLength p) := by
-                conv_lhs => rw [walkChain.eq_def]
-                conv_rhs => rw [walkChain.eq_def]
-                simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment]
-              rw [fragment, same]
-              exact .refl _
+              by_cases misplacedFragment : be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0
+              · simp [misplacedFragment] at walked
+              · simp only [misplacedFragment, ite_false] at walked
+                cases walked
+                have same :
+                    walkChain (protocolConfig6 cfg) (payloadLength6 p) 44 field first position
+                        (slice p position (limit - position)) (v6PayloadLength p) =
+                      walkChain (protocolConfig6 cfg) (payloadLength6 p) 44 field false position
+                        (slice p position (limit - position)) (v6PayloadLength p) := by
+                  conv_lhs => rw [walkChain.eq_def]
+                  conv_rhs => rw [walkChain.eq_def]
+                  simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment]
+                rw [fragment, same]
+                exact .refl _
         · simp only [fragment, ite_false] at walked
           by_cases extension : nh = 0 ∨ nh = 60 ∨ nh = 43
           · simp only [extension, ite_true] at walked
