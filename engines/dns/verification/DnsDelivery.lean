@@ -171,10 +171,9 @@ theorem plainRRs_length : ∀ (rs : List Dns.AdditionalRecord) {plain : List Dns
       subst h
       simpa using congrArg Nat.succ (plainRRs_length rs hr)
 
-/-- ANCOUNT is a sixteen-bit field in the DNS wire header
-(RFC 1035 section 4.1.1). -/
-theorem decodeWith_answer_length {b : Dns.Bytes} {opq : Bool} {m : Dns.Message}
-    (h : Dns.decodeWith opq b = .ok m) : m.answer.length ≤ 65535 := by
+theorem decodeWith_record_lengths {b : Dns.Bytes} {opq : Bool} {m : Dns.Message}
+    (h : Dns.decodeWith opq b = .ok m) :
+    m.answer.length ≤ 65535 ∧ m.authority.length ≤ 65535 ∧ m.additional.length ≤ 65535 := by
   simp only [Dns.decodeWith, bind, Except.bind] at h
   split at h
   · cases h
@@ -194,11 +193,43 @@ theorem decodeWith_answer_length {b : Dns.Bytes} {opq : Bool} {m : Dns.Message}
           have hlen : plain.length ≤ 65535 := by
             rw [plainRRs_length rs hplain, decodeRecords_length _ hrecords]
             exact be16_le b 6
-          simp only [pure, Except.pure] at h
-          repeat' split at h
-          all_goals first
-            | (cases h; done)
-            | (cases h; exact hlen)
+          split at h
+          · cases h
+          · rename_i authority hauthority
+            obtain ⟨ns, pns, tns⟩ := authority
+            simp only at h
+            split at h
+            · cases h
+            · rename_i plainNs hplainNs
+              have hns : plainNs.length ≤ 65535 := by
+                rw [plainRRs_length ns hplainNs, decodeRecords_length _ hauthority]
+                exact be16_le b 8
+              split at h
+              · cases h
+              · rename_i additional hadd
+                obtain ⟨ar, par, tar⟩ := additional
+                have har : ar.length ≤ 65535 := by
+                  rw [decodeRecords_length _ hadd]
+                  exact be16_le b 10
+                simp only [pure, Except.pure] at h
+                repeat' split at h
+                all_goals first
+                  | (cases h; done)
+                  | (cases h; exact ⟨hlen, hns, har⟩)
+
+/-- ANCOUNT is a sixteen-bit field in the DNS wire header
+(RFC 1035 section 4.1.1). -/
+theorem decodeWith_answer_length {b : Dns.Bytes} {opq : Bool} {m : Dns.Message}
+    (h : Dns.decodeWith opq b = .ok m) : m.answer.length ≤ 65535 :=
+  (decodeWith_record_lengths h).1
+
+theorem messageBelow_records_length {m : Dns.Message} {size : Nat} (h : MessageBelow m size) :
+    m.records.length ≤ 3 * 65535 := by
+  obtain ⟨b, _, _, hd⟩ := h
+  obtain ⟨ha, hn, hr⟩ := decodeWith_record_lengths hd
+  have har : m.additionalRRs.length ≤ m.additional.length := List.length_filterMap_le _ _
+  simp only [Dns.Message.records, List.length_append]
+  omega
 
 theorem encodes_answer_length {b : Dns.Bytes} {m : Dns.Message}
     (h : Dns.Encodes m b) : m.answer.length ≤ 65535 := by
@@ -542,7 +573,9 @@ theorem unsupported_oversized_run {σ : Type} {impl : Engine σ} {host : Host}
 #print axioms be16_le
 #print axioms decodeRecords_length
 #print axioms plainRRs_length
+#print axioms decodeWith_record_lengths
 #print axioms decodeWith_answer_length
+#print axioms messageBelow_records_length
 #print axioms encodes_answer_length
 #print axioms overfull_answer_no_full_encoding
 #print axioms overfull_answer_count_unencodable
