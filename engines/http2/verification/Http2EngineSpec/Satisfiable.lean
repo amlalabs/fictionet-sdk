@@ -808,6 +808,15 @@ theorem good_sendSettings (c : Connection) (entries : List Setting) (hc : PeerOK
       intro w hw
       simp only [List.mem_singleton] at hw; subst hw; intro h; cases h
 
+theorem good_receiveChecked (ch : Choice) (s : State) (frame : Frame)
+    (decoded : Option (List Field)) (hc : PeerOK s.engine) :
+    Good (receiveChecked ch s frame decoded) := by
+  unfold receiveChecked
+  dsimp only
+  split
+  · exact good_receive ch s frame decoded hc
+  · repeat' first | exact good_advance _ _ _ hc | split
+
 theorem transmission_sendable (input : Input) (w : Wire) (hw : WireOK w) :
     Sendable (transmission input w) := by
   cases w with
@@ -846,6 +855,7 @@ theorem writable_mk (st s : State) (input : Input) (r : Output × Connection) (g
     · exact transmission_sendable input w (g.2 w hw)
     · exact hext t ht
 
+set_option maxHeartbeats 2000000 in
 theorem baseAdvance_writable (ch : Choice) (s : State) (input : Input) (hs : Writable s) :
     Writable (baseAdvance ch s input) := by
   have hc : PeerOK s.engine := hs.1
@@ -860,7 +870,7 @@ theorem baseAdvance_writable (ch : Choice) (s : State) (input : Input) (hs : Wri
     | refine writable_mk _ s _ _ ?_ hs.2 _ ?_ rfl rfl
     | refine writable_mk _ s _ (({} : Output), s.engine) ⟨hc, by simp⟩ hs.2 _ ?_ rfl rfl
   all_goals first
-    | exact good_receive ch s _ _ hc
+    | exact good_receiveChecked ch s _ _ hc
     | exact good_advance _ _ _ hc
     | exact good_sendSettings _ _ hc
     | (intro t ht; split at ht <;> simp only [List.mem_singleton, List.not_mem_nil] at ht; subst ht; trivial)
@@ -1123,6 +1133,25 @@ theorem receive_noReset (ch : Choice) (s : State) (f : Frame) (fs : List Field) 
     exact receive_tail _ _ (calm_advance ch s.engine id _ hid
       (Or.inr ⟨⟨_, rfl⟩, fun j' p h => by rw [hb] at h; cases h⟩)) _ _
 
+theorem connectionError_noReset (ch : Choice) (c : Connection) (error : ErrorCode) :
+    NoReset (Advance ch c (.connectionError error)).1 := by
+  by_cases failed : c.failure.isSome = true <;> simp [Advance, failed, NoReset, Fail]
+
+theorem receiveChecked_noReset (ch : Choice) (s : State) (f : Frame) (fs : List Field)
+    (id : Nat) (hid : MaxWindow < id)
+    (hf : (∃ es pad pri bytes, f = .headers id es true pad pri bytes) ∨
+      ((∃ bytes, f = .continuation id true bytes) ∧ ∃ j e, s.engine.block = some (.headers j e))) :
+    NoReset (receiveChecked ch s f (some fs)).1 := by
+  have old := receive_noReset ch s f fs id hid hf
+  rcases hf with ⟨es, pad, pri, bytes, rfl⟩ | ⟨⟨bytes, rfl⟩, _, _, _⟩
+  all_goals
+    unfold receiveChecked
+    dsimp only
+    split
+    · exact old
+    · simp only [Http2.Frame.header, Http2.Frame.frameType, Http2.FrameType.toNat, Http2.FrameType.ofNat]
+      repeat' first | contradiction | exact connectionError_noReset _ _ _ | split
+
 
 theorem transmission_rst (input : Input) (w : Wire) (j : Nat) (e : ErrorCode)
     (h : transmission input w = .frame (.rstStream j e)) : w = .frame j (.reset e) := by
@@ -1139,7 +1168,7 @@ theorem base_noRst (ch : Choice) (s : State) (f : Frame) (fs : List Field) (id :
       ((∃ bytes, f = .continuation id true bytes) ∧ ∃ j e, s.engine.block = some (.headers j e))) :
     ∀ t ∈ (baseAdvance ch { s with wire := [], events := [], processFields := [] }
       (.receive f (some fs))).wire, ∀ e, t ≠ .frame (.rstStream id e) := by
-  have hn := receive_noReset ch { s with wire := [], events := [], processFields := [] } f fs id hid hf
+  have hn := receiveChecked_noReset ch { s with wire := [], events := [], processFields := [] } f fs id hid hf
   intro t ht e he
   subst he
   unfold baseAdvance at ht
@@ -1230,19 +1259,16 @@ theorem mem_ite_wire {p : Prop} {_ : Decidable p} {x y : State} {t : Transmissio
   · simp only [hp, ↓reduceIte] at h; exact Or.inl h
   · simp only [hp, ↓reduceIte] at h; exact Or.inr h
 
-theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : Writable s) :
-    Writable (proposed options s input) := by
+theorem attempted_writable (options : Options) (s : State) (input : Input) (hs : Writable s) :
+    Writable (attempted options s input) := by
   have hs0 : Writable { s with wire := [], events := [], processFields := [] } :=
     ⟨hs.1, by simp⟩
-  unfold proposed
+  unfold attempted
   cases input
   all_goals dsimp only
   case drainWire => exact baseAdvance_writable _ _ _ hs
   case drainEvent => exact baseAdvance_writable _ _ _ hs
   case drainFields => exact baseAdvance_writable _ _ _ hs
-  case retire id =>
-    unfold retire
-    split <;> exact ⟨hs.1, hs.2⟩
   all_goals apply writable_ite' <;> intro _
   all_goals try exact hs
   all_goals apply writable_final _ s _ _ _ _ _ _ rfl rfl
@@ -1294,11 +1320,34 @@ theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : 
        · exact baseAdvance_writable _ _ _ hs0)
 
 
+/-- The connection error for a peer input that does not fit queues GOAWAY and
+the transport close after at most the first old transmission. -/
+theorem overflowed_writable (s : State) (hs : Writable s) : Writable (overflowed s) := by
+  refine ⟨hs.1, ?_⟩
+  intro t ht
+  simp only [overflowed, Fail, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with ht | rfl | rfl
+  · split at ht
+    · cases ht
+    · exact hs.2 t (List.mem_of_mem_take ht)
+  · trivial
+  · trivial
+
+theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : Writable s) :
+    Writable (proposed options s input) := by
+  simp only [proposed]
+  split
+  · split
+    · exact overflowed_writable s hs
+    · exact hs
+  · exact attempted_writable _ _ _ hs
+
 theorem writable_step (s : State) (input : Input) (hs : Writable s) :
     Writable (advance {} s input) := by
   unfold advance
   split
-  · exact proposed_writable _ _ _ hs
+  · have h := proposed_writable {} s input hs
+    exact ⟨h.1, h.2⟩
   · exact hs
 
 
@@ -1475,6 +1524,39 @@ theorem decodeResult_reports (L : Limits) (c : Ctx) (s : State) (f : Frame) :
       revert this
       rcases decodeBlock L c (Layers.blockBytes s f) with ⟨_ | fs, c'⟩ <;> exact id
     · simp [hb]
+
+/-- A decoding attempt either retains its old context or reaches a context
+    by processing the actual HPACK block. Invalid direct inputs cannot
+    introduce unrelated table allocations. -/
+theorem decodeBlock_context (L : Limits) (c : Ctx) (bs : Bytes) :
+    (decodeBlock L c bs).2 = c ∨
+      ∃ fields, Hpack.Decodes L false c bs fields (decodeBlock L c bs).2 := by
+  classical
+  unfold decodeBlock
+  split
+  · rename_i possible
+    have weaker : ∀ p : List Hpack.Decoded × Ctx, Hpack.Decodes L true c bs p.1 p.2 →
+        ∃ fields, Hpack.Decodes L false c bs fields p.2 := by
+      rintro p ⟨reps, wire, pending, _, ran⟩
+      exact ⟨p.1, reps, wire, pending, (by intro impossible; cases impossible), ran⟩
+    right
+    split
+    · split
+      · exact weaker _ ‹_›
+      · exact weaker _ (Classical.choose_spec possible)
+    · exact weaker _ (Classical.choose_spec possible)
+  · exact Or.inl rfl
+
+theorem decodeResult_context (L : Limits) (c : Ctx) (s : State) (f : Frame) :
+    (decodeResult L c s f).2 = c ∨
+      ∃ fields, Hpack.Decodes L false c (Layers.blockBytes s f) fields
+        (decodeResult L c s f).2 := by
+  unfold decodeResult
+  split
+  · exact Or.inl rfl
+  · split
+    · exact decodeBlock_context L c _
+    · exact Or.inl rfl
 
 /-! ## Reading a frame -/
 
@@ -1743,6 +1825,11 @@ theorem model_obligations : Obligations model where
           subst hin
           exact step_dec_other s _ (violationInput_not_receive h v)
   decoder _ s input _ hne := step_dec_other s input hne
+  decoderReceive cfg s f decoded reachable := by
+    have limits := (model_reachable cfg s reachable).1
+    refine ⟨(decodeResult s.limits s.dec s.view f).2, ?_, rfl⟩
+    rw [← limits]
+    exact decodeResult_context s.limits s.dec s.view f
   poll cfg s hr := by
     obtain ⟨-, hm, hw⟩ := model_reachable cfg s hr
     simp only [model, Model.step, ↓reduceIte]
