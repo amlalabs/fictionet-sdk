@@ -808,6 +808,15 @@ theorem good_sendSettings (c : Connection) (entries : List Setting) (hc : PeerOK
       intro w hw
       simp only [List.mem_singleton] at hw; subst hw; intro h; cases h
 
+theorem good_receiveChecked (ch : Choice) (s : State) (frame : Frame)
+    (decoded : Option (List Field)) (hc : PeerOK s.engine) :
+    Good (receiveChecked ch s frame decoded) := by
+  unfold receiveChecked
+  dsimp only
+  split
+  · exact good_receive ch s frame decoded hc
+  · repeat' first | exact good_advance _ _ _ hc | split
+
 theorem transmission_sendable (input : Input) (w : Wire) (hw : WireOK w) :
     Sendable (transmission input w) := by
   cases w with
@@ -846,6 +855,7 @@ theorem writable_mk (st s : State) (input : Input) (r : Output × Connection) (g
     · exact transmission_sendable input w (g.2 w hw)
     · exact hext t ht
 
+set_option maxHeartbeats 2000000 in
 theorem baseAdvance_writable (ch : Choice) (s : State) (input : Input) (hs : Writable s) :
     Writable (baseAdvance ch s input) := by
   have hc : PeerOK s.engine := hs.1
@@ -860,7 +870,7 @@ theorem baseAdvance_writable (ch : Choice) (s : State) (input : Input) (hs : Wri
     | refine writable_mk _ s _ _ ?_ hs.2 _ ?_ rfl rfl
     | refine writable_mk _ s _ (({} : Output), s.engine) ⟨hc, by simp⟩ hs.2 _ ?_ rfl rfl
   all_goals first
-    | exact good_receive ch s _ _ hc
+    | exact good_receiveChecked ch s _ _ hc
     | exact good_advance _ _ _ hc
     | exact good_sendSettings _ _ hc
     | (intro t ht; split at ht <;> simp only [List.mem_singleton, List.not_mem_nil] at ht; subst ht; trivial)
@@ -1123,6 +1133,25 @@ theorem receive_noReset (ch : Choice) (s : State) (f : Frame) (fs : List Field) 
     exact receive_tail _ _ (calm_advance ch s.engine id _ hid
       (Or.inr ⟨⟨_, rfl⟩, fun j' p h => by rw [hb] at h; cases h⟩)) _ _
 
+theorem connectionError_noReset (ch : Choice) (c : Connection) (error : ErrorCode) :
+    NoReset (Advance ch c (.connectionError error)).1 := by
+  by_cases failed : c.failure.isSome = true <;> simp [Advance, failed, NoReset, Fail]
+
+theorem receiveChecked_noReset (ch : Choice) (s : State) (f : Frame) (fs : List Field)
+    (id : Nat) (hid : MaxWindow < id)
+    (hf : (∃ es pad pri bytes, f = .headers id es true pad pri bytes) ∨
+      ((∃ bytes, f = .continuation id true bytes) ∧ ∃ j e, s.engine.block = some (.headers j e))) :
+    NoReset (receiveChecked ch s f (some fs)).1 := by
+  have old := receive_noReset ch s f fs id hid hf
+  rcases hf with ⟨es, pad, pri, bytes, rfl⟩ | ⟨⟨bytes, rfl⟩, _, _, _⟩
+  all_goals
+    unfold receiveChecked
+    dsimp only
+    split
+    · exact old
+    · simp only [Http2.Frame.header, Http2.Frame.frameType, Http2.FrameType.toNat, Http2.FrameType.ofNat]
+      repeat' first | contradiction | exact connectionError_noReset _ _ _ | split
+
 
 theorem transmission_rst (input : Input) (w : Wire) (j : Nat) (e : ErrorCode)
     (h : transmission input w = .frame (.rstStream j e)) : w = .frame j (.reset e) := by
@@ -1139,7 +1168,7 @@ theorem base_noRst (ch : Choice) (s : State) (f : Frame) (fs : List Field) (id :
       ((∃ bytes, f = .continuation id true bytes) ∧ ∃ j e, s.engine.block = some (.headers j e))) :
     ∀ t ∈ (baseAdvance ch { s with wire := [], events := [], processFields := [] }
       (.receive f (some fs))).wire, ∀ e, t ≠ .frame (.rstStream id e) := by
-  have hn := receive_noReset ch { s with wire := [], events := [], processFields := [] } f fs id hid hf
+  have hn := receiveChecked_noReset ch { s with wire := [], events := [], processFields := [] } f fs id hid hf
   intro t ht e he
   subst he
   unfold baseAdvance at ht
