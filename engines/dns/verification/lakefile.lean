@@ -8,3 +8,5 @@ package dnsEngineSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib DnsEngineSpec
+
+@[default_target] lean_lib DnsSatisfiable
