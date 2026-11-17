@@ -68,6 +68,40 @@ theorem decode_single (fc : Nat) (hfc : fc = 5 ∨ fc = 6) (data : Bytes) :
 
 #print axioms decode_single
 
+def emptyRequest (fc : Nat) : Modbus.Request :=
+  match fc with
+  | 7 => .readExceptionStatus
+  | 11 => .getCommEventCounter
+  | 12 => .getCommEventLog
+  | _ => .reportServerId
+
+def emptyFields (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if data = [] then .ok (emptyRequest fc) else .error .lengthMismatch
+
+def empty (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else emptyFields fc data
+
+theorem decode_empty (fc : Nat)
+    (hfc : fc = 7 ∨ fc = 11 ∨ fc = 12 ∨ fc = 17) (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte fc :: data) = empty fc data := by
+  have heq : Modbus.decodeRequest (Wire.byte fc :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else emptyFields fc data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rcases hfc with rfl | rfl | rfl | rfl <;> rfl
+  rw [heq]
+  rcases hfc with rfl | rfl | rfl | rfl
+  all_goals
+    by_cases hl : 252 < data.length
+    · simp [empty, hl, show 253 < data.length + 1 by omega]
+    · simp only [empty, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+      by_cases hz : data = []
+      · simp [emptyFields, hz, emptyRequest, Modbus.Request.staticAddressOk]
+      · simp [emptyFields, hz]
+
+#print axioms decode_empty
+
 def read (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
   if data.length > 252 then .error .pduTooLong
   else match data with
