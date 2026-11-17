@@ -12,7 +12,7 @@
 
 use super::numeral::{Amount, Numeral, digit};
 use fictionet_codec::Parse;
-use fictionet_codec::ascii::{Class, Token};
+use fictionet_codec::ascii::{Class, Token, leading, leading_short};
 use fictionet_codec::parse::{Bytewise, Fed, pull};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_core::{SM, Source, Time};
@@ -88,6 +88,52 @@ fn is_pair(byte: u8) -> bool {
 #[inline]
 fn is_hex(byte: u8) -> bool {
     digit(byte, 16) < 16
+}
+
+/// Whether there is a byte and it is `want`.
+#[inline]
+fn is(byte: Option<&u8>, want: u8) -> bool {
+    match byte {
+        Some(byte) => *byte == want,
+        None => false,
+    }
+}
+
+/// SP and HTAB: the BWS around extensions.
+struct Ws;
+impl Class for Ws {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        is_ws(byte)
+    }
+}
+
+/// The bytes a quoted extension value holds without a backslash or the
+/// closing quote.
+struct Qdtext;
+impl Class for Qdtext {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        is_qdtext(byte)
+    }
+}
+
+/// The digit zero, which does not change a size of zero.
+struct Zero;
+impl Class for Zero {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        byte == b'0'
+    }
+}
+
+/// The hex digits, which do not change a size already past the limit.
+struct Hex;
+impl Class for Hex {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        (byte.wrapping_sub(b'0') < 10) | ((byte | 0x20).wrapping_sub(b'a') < 6)
+    }
 }
 
 /// After a size digit or the end of a token value: more of it, BWS, or ";".
@@ -243,6 +289,84 @@ impl ChunkLine {
         self.given = true;
     }
 
+    /// Size digits from the start or in the size, each pushed as the byte
+    /// transition pushes it. Digits that cannot change the size are scanned:
+    /// any past the limit, and zeros while it is zero (the first of them
+    /// sets the size to zero, the rest leave it so).
+    fn digits(&mut self, bytes: &[u8]) -> usize {
+        if self.size.settled() {
+            return leading::<Hex>(bytes);
+        }
+        if self.size.zeroable() {
+            let zeros = leading::<Zero>(bytes);
+            if zeros != 0 {
+                self.size.push(0, 16);
+                self.spot = Spot::Size;
+                return zeros;
+            }
+        }
+        let taken = self.size.hex(bytes);
+        if taken != 0 {
+            self.spot = Spot::Size;
+        }
+        taken
+    }
+
+    /// The leading size digits, or the bytes that leave the reader as it is.
+    fn lead(&mut self, bytes: &[u8]) -> usize {
+        match self.spot {
+            Spot::Start | Spot::Size => self.digits(bytes),
+            _ => self.idle(bytes),
+        }
+    }
+
+    /// A CRLF at `at`, taken through the byte transition: it ends an
+    /// acceptable line.
+    fn close(&mut self, bytes: &[u8], at: usize) -> usize {
+        if self.given {
+            return 0;
+        }
+        if !is(bytes.get(at), b'\r') {
+            return 0;
+        }
+        if !is(bytes.get(at.wrapping_add(1)), b'\n') {
+            return 0;
+        }
+        self.on_byte(b'\r');
+        if self.given {
+            return 1;
+        }
+        self.on_byte(b'\n');
+        2
+    }
+
+    /// The byte transition: what `Bytewise::byte` does.
+    fn on_byte(&mut self, byte: u8) {
+        if self.given {
+            return;
+        }
+        if self.cr {
+            self.after_carriage(byte);
+            return;
+        }
+        if byte == b'\r' {
+            self.carriage();
+            return;
+        }
+        self.take(byte);
+    }
+
+    /// Off the size, the leading bytes of `bytes` after which the reader is
+    /// as it is now, with no CR waiting.
+    fn idle(&self, bytes: &[u8]) -> usize {
+        match self.spot {
+            Spot::Gap | Spot::Semi | Spot::NameGap | Spot::Equals => leading::<Ws>(bytes),
+            Spot::Name | Spot::Word => leading_short::<Token>(bytes),
+            Spot::Quoted => leading::<Qdtext>(bytes),
+            _ => 0,
+        }
+    }
+
     /// The CRLF after an acceptable line: the size.
     fn finish(&mut self) {
         match self.size.amount() {
@@ -322,18 +446,20 @@ impl Bytewise for ChunkLine {
     }
 
     fn byte(&mut self, byte: u8) {
+        self.on_byte(byte);
+    }
+
+    /// Takes the size digits, or the bytes that leave the reader as it is
+    /// (BWS, the rest of an extension name or value), and then a CRLF.
+    fn run(&mut self, bytes: &[u8]) -> usize {
         if self.given {
-            return;
+            return 0;
         }
         if self.cr {
-            self.after_carriage(byte);
-            return;
+            return 0;
         }
-        if byte == b'\r' {
-            self.carriage();
-            return;
-        }
-        self.take(byte);
+        let lead = self.lead(bytes);
+        lead + self.close(bytes, lead)
     }
 }
 
@@ -463,6 +589,60 @@ mod tests {
         assert_eq!(read(b"5\r\r;a\r\n", 100, true).0, size(5));
         assert_eq!(read(b"5;\r\r\n", 100, true), (BAD, 5));
         assert_eq!(read(b"\r", 100, true), (BAD, 1));
+    }
+
+    /// Pulls `bytes` through the shared driver in pieces of `width`, so the
+    /// reader's runs are used; gives what it gave and how many bytes it took.
+    fn pulled(
+        bytes: &[u8],
+        width: usize,
+        most: u64,
+        cr_as_space: bool,
+    ) -> (Option<Result<Fed<ChunkSize>, ChunkLineError>>, usize) {
+        let mut line = ChunkLine::new(most, cr_as_space);
+        let mut taken = 0;
+        for part in bytes.chunks(width.max(1)) {
+            let mut piece = fictionet_core::Piece::new(part);
+            fictionet_core::SM::step(&mut line, fictionet_core::Time(0), &mut piece);
+            taken += part.len() - piece.ready().len();
+            if line.full() {
+                break;
+            }
+        }
+        if !line.full() {
+            return (line.end().err().map(Err), taken);
+        }
+        (line.next(), taken)
+    }
+
+    #[test]
+    fn runs_agree_with_bytes() {
+        let lines: [&[u8]; 14] = [
+            b"0\r\n",
+            b"000000000000000000000000000000000000000000000000000000000000000000000001a\r\n",
+            b"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\r\n",
+            b"5      \t   ;   name    =    value   ;  b\r\n",
+            b"5;averyveryverylongextensionnamethatgoesonandonandonforawhile=tokenvaluetoo\r\n",
+            b"5;a=\"a quoted value that is long enough to fill a wide window of sixty-four\"\r\n",
+            b"5;a=\"x\\\"y\\\\z\" ; b = \"\"\r\n",
+            b"5;a=\"x\r\n",
+            b"5;a b\r\n",
+            b"5\r;a\r\n",
+            b"5;a=\"\r\"\r\n",
+            b"5\r\r;a\r\n",
+            b"00000\r\n",
+            b"10000000000000000000000000\r\n",
+        ];
+        for line in lines {
+            for most in [0, 100, u64::MAX] {
+                for cr in [false, true] {
+                    let want = read(line, most, cr);
+                    for width in [1, 2, 3, 7, 31, 64, 65, 1000] {
+                        assert_eq!(pulled(line, width, most, cr), want, "{line:?} {width}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
