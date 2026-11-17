@@ -100,7 +100,10 @@ theorem terminal_room {cfg : Config} {facts : ApplicationFacts} {s : State} {i :
         (u1 := 0) (x1 := 0) (u := s.pending.length) (x := 0) ?_ (by simp) ?_ (by simp)
         ((Grows.refl s).same rfl rfl (Nat.le_refl _))) ?_ ?_) hf ?_ h1
     · simp
-    · simp [List.map_map, Function.comp_def, UserOut.octets]
+    · simp only [List.map_map, Function.comp_def, UserOut.octets]
+      have zero (xs : List Exchange) : (xs.map (fun _ => (0 : Nat))).sum = 0 := by
+        induction xs <;> simp_all
+      exact zero _
     · omega
     · omega
     · rw [hu]; simp only [List.length_nil]; omega
