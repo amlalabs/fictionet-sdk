@@ -60,4 +60,41 @@ theorem usize_add_one_max (n : Usize) (h : n.val = Usize.max) :
     have hm : m.val = n.val + 1 := by simpa using hs.2.1
     scalar_tac
 
+
+/-- A span moved `n` bytes on, when both its ends still fit a `usize`. -/
+def spanShift (s : parse.Span) (n : Nat) : Option parse.Span :=
+  if h : s.start.val + n ≤ Usize.max ∧ s.end.val + n ≤ Usize.max then
+    some (spanOf ⟨s.start.val + n, s.end.val + n⟩ h)
+  else none
+
+/-- `shifted_span`, every span layout's `shifted`, moves the span on, and
+refuses `Long` when an end does not fit a `usize`. -/
+theorem shifted_span_eq (s : parse.Span) (b : Usize) :
+    layout.shifted_span s b =
+      ok (match spanShift s b.val with | some w => .Ok w | none => .Err .Long) := by
+  have h1 := Usize.checked_add_bv_spec s.start b
+  have h2 := Usize.checked_add_bv_spec s.end b
+  unfold layout.shifted_span parse.Span.shifted spanShift
+  cases hs : Usize.checked_add s.start b with
+  | none =>
+    rw [hs] at h1
+    have : ¬ (s.start.val + b.val ≤ Usize.max ∧ s.end.val + b.val ≤ Usize.max) := by
+      intro h; omega
+    simp [lift, this, core.option.Option.ok_or]
+  | some x =>
+    rw [hs] at h1
+    cases he : Usize.checked_add s.end b with
+    | none =>
+      rw [he] at h2
+      have : ¬ (s.start.val + b.val ≤ Usize.max ∧ s.end.val + b.val ≤ Usize.max) := by
+        intro h; omega
+      simp [lift, this, core.option.Option.ok_or]
+    | some y =>
+      rw [he] at h2
+      have hc : s.start.val + b.val ≤ Usize.max ∧ s.end.val + b.val ≤ Usize.max := by
+        constructor <;> scalar_tac
+      simp only [lift, bind_ok, hc, and_self, ↓reduceDIte, core.option.Option.ok_or]
+      congr 2
+      exact eq_spanOf _ _ _ (by simp only; scalar_tac) (by simp only; scalar_tac)
+
 end CodecMeaning
