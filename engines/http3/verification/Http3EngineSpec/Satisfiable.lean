@@ -2,6 +2,7 @@ import Http3EngineSpec
 import Http3EngineSpec.SatisfiableCodec
 import Http3Writing
 import Http3Payload
+import Http3EngineSpec.Streaming
 
 /-!
 # The HTTP/3 engine obligations hold together
@@ -14,24 +15,31 @@ function for each input (`coreNext`): the core result of `CoreStep`, with no
 optional escalation and no alternative error code. Where that result is not
 a spec step (a refused local command, or an input with several core results
 such as an encoder instruction with a chosen table), it takes any spec
-successor, and it refuses an input that has none.
+successor. It previews an input exactly when the input has a spec successor,
+with a plan that realizes that successor (`fullPlan`), and so commits only
+when the successor fits its output storage. Its driver is the
+specification's `dispatch`, filtered by that admission.
 
 * `model_meets`: every field of `Interface.Obligations`, for every setup
-  authority and adapter configuration.
-* `conforming`, `model_runs`: an infinite execution of the model on the
-  specification's example client conforms (`Conforms`: valid setup, initial
-  state, a spec step at every index, all five `Progress` clauses).
+  authority and every storage capacity.
+* `conforming`, `model_runs`, `model_drives`: an infinite execution of the
+  model on the specification's example client conforms (`Conforms`: valid
+  setup, initial state, distinct provider identities, a spec step at every
+  index, and `Progress`: the dispatch decision at every offered turn), and
+  the model's step and driver produce it.
 * `startup_serviced`, `push_expired`, `queues_drained`,
-  `closed_by_transport`: in that execution, `Progress` clauses 1, 3, 4 and 5
-  are discharged by the serviced work itself (control startup with SETTINGS
-  first, push expiry, positive drains), and the transport closes it.
-* `blocked_run`, `blocked_model_run`, `blocked_resumes`: a server's section
-  blocked on the dynamic table becomes ready when the entry arrives and the
-  model resumes it (`Progress` clause 2, RFC 9204 section 2.2.1).
-* `all_obligations`: these together with the stream-service components,
-  the HTTP/3 codec, readers and writer, and the QPACK codec
-  (`Qpack.Satisfiable.codec_meets`, in `SatisfiableCodec`), readers and
-  writer, in one structure.
+  `closed_by_transport`: in that execution the offered turns do the work:
+  control startup with SETTINGS first, push expiry, lower and upper drains;
+  then the transport closes it.
+* `blocked_run`, `blocked_model_run`, `blocked_model_resumes`,
+  `blocked_resumes`: a server's section blocked on the dynamic table
+  becomes ready when the entry arrives; the resume turn dispatches the
+  resume and the model processes the section (RFC 9204 section 2.2.1).
+* `all_obligations`: these together with `StreamingObligations` (the
+  model's transitions with the specification's incremental readers), the
+  stream-service components, the HTTP/3 codec and writer, and the QPACK
+  codec (`Qpack.Satisfiable.codec_meets`, in `SatisfiableCodec`) and writer,
+  in one structure.
 -/
 
 noncomputable section
@@ -57,6 +65,8 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .openQpack kind => requestCritical s kind
   | .allocate dir => allocate s dir
   | .abandonAllocation dir id => abandonAllocation s dir id
+  | .retireStream id => retireStream s id
+  | .retirePush push => retirePush s push
   | .opened request id =>
     if s.opening = some request then
       match criticalOfTicket request.ticket with
@@ -66,6 +76,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .openFailed request reason =>
     if s.opening = some request then startupFailed s reason else allocationFailed s request reason
   | .peerOpen id => peerOpen c s id
+  | .dataChunk id bytes => receiveFrame c s id (.data bytes) false false false
   | .prefix id kind stop => peerPrefix c s id kind stop
   | .pushId id push => peerPushId c s id push
   | .frame id f duplicates excess repair => receiveFrame c s id f duplicates excess repair
@@ -77,7 +88,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .stop id error => receiveStop c s id error
   | .unknownData _ _ => s
   | .resume id duplicates excess repair => resume c s id duplicates excess repair
-  | .request id _ fields sec _ => sendRequest c s id fields sec
+  | .request id target fields sec _ => sendRequest c s id target fields sec
   | .headers id fields sec overrideLimit => (sendHeaders c s id fields sec overrideLimit).getD s
   | .data id bytes => (sendData c s id bytes).getD s
   | .finishSending id expected => (finishSending s id expected).getD s
@@ -123,74 +134,141 @@ notifications applied, as `Step` applies them. -/
 def candidate (c : Config) (s : Connection) (event : Event) : Connection :=
   closeNotifications c s (coreNext c s event)
 
+/-- The successor the model commits: the core result when it is a spec
+step, otherwise any spec successor (the state itself if there is none, which
+`prepare` never admits). -/
+def successor (c : Config) (s : Connection) (event : Event) : Connection := by
+  classical
+  exact if Step c s event (candidate c s event) then candidate c s event
+    else if h : ∃ after, Step c s event after then Classical.choose h else s
+
+theorem successor_step {c : Config} {s : Connection} {event : Event}
+    (h : ∃ after, Step c s event after) : Step c s event (successor c s event) := by
+  classical
+  unfold successor
+  by_cases hcand : Step c s event (candidate c s event)
+  · rw [ite_eq_left hcand]
+    exact hcand
+  · rw [ite_eq_right hcand, dite_eq_left_of_eq_true (eq_true h)]
+    exact Classical.choose_spec h
+
+theorem successor_candidate {c : Config} {s : Connection} {event : Event}
+    (h : Step c s event (candidate c s event)) : successor c s event = candidate c s event := by
+  classical
+  unfold successor
+  rw [ite_eq_left h]
+
+/-- The plan that moves the whole retained queue into the new one: every
+retained output is taken and the successor's queues are added, with the
+QPACK and deferred storage released and charged in full. It realizes any
+transition (`fullPlan_realizes`). -/
+def fullPlan (before after : Connection) : Output.Plan where
+  lowerTaken := before.lower.length
+  upperTaken := before.upper.length
+  lowerAdded := after.lower
+  upperAdded := after.upper
+  sectionsReleased := outstandingStorage before.qpack.outstanding
+  sectionsAdded := outstandingStorage after.qpack.outstanding
+  deferredReleased := Output.deferred before
+  deferredAdded := Output.deferred after
+
+theorem fullPlan_realizes (before after : Connection) :
+    (fullPlan before after).Realizes before after := by
+  simp [Output.Plan.Realizes, fullPlan, Output.Plan.lowerQueue, Output.Plan.upperQueue]
+
+/-- With the full plan, reservation is exactly the bound on the successor. -/
+theorem reserve_fullPlan (capacity : Output.Capacity) (before after : Connection) :
+    Output.reserve capacity before (fullPlan before after) = true ↔ Output.Bounded capacity after := by
+  simp [Output.reserve, fullPlan, Output.Bounded]
+
 /-- The model's state: its configuration, fixed at start, and the
 specification's connection state. -/
 abbrev State := Config × Connection
 
-/-- The model engine for adapter configuration `a`. -/
-def model (a : Adapter) : Engine State where
-  start config n := (config, initial config n)
-  step st event := by
-    classical
-    exact if Step st.1 st.2 event (candidate st.1 st.2 event) then
-      some (st.1, candidate st.1 st.2 event)
-    else if h : ∃ after, Step st.1 st.2 event after then some (st.1, Classical.choose h)
+/-- The model's preview: a plan exactly when the input has a spec successor. -/
+def prepareModel (st : State) (event : Event) : Option Output.Plan := by
+  classical
+  exact if ∃ after, Step st.1 st.2 event after then some (fullPlan st.2 (successor st.1 st.2 event))
     else none
-  read st id bytes := readNext a st.1 st.2 id bytes
-  finish st id left := finishInput st.2 id left
+
+/-- The model engine with output storage `capacity`. -/
+def model (capacity : Output.Capacity) : Engine State where
+  start config n := (config, initial config n)
+  capacity _ := capacity
+  prepare := prepareModel
+  commit st event := (st.1, successor st.1 st.2 event)
   write st out := Classical.choose (writeAllowed_total st.2.peerSettings.table out)
+  drive config st opportunity :=
+    (dispatch config st.2 opportunity).filter fun event =>
+      match prepareModel st event with
+      | none => false
+      | some plan => Output.reserve capacity st.2 plan
   view st := st.2
 
-theorem model_step_some {a : Adapter} {st next : State} {event : Event}
-    (h : (model a).step st event = some next) :
+theorem model_step_some {capacity : Output.Capacity} {st next : State} {event : Event}
+    (h : (model capacity).step st event = some next) :
     next.1 = st.1 ∧ Step st.1 st.2 event next.2 := by
   classical
-  simp only [model] at h
-  split at h
-  · rename_i e
-    cases h
-    exact ⟨rfl, e⟩
-  · split at h
-    · rename_i e
+  unfold Engine.step Engine.submit at h
+  by_cases e : ∃ after, Step st.1 st.2 event after
+  · have hp : (model capacity).prepare st event =
+        some (fullPlan st.2 (successor st.1 st.2 event)) := by
+      simp [model, prepareModel, e]
+    rw [hp] at h
+    by_cases r : Output.reserve capacity st.2 (fullPlan st.2 (successor st.1 st.2 event)) = true
+    · simp only [model, r, ite_true] at h
       cases h
-      exact ⟨rfl, Classical.choose_spec e⟩
-    · cases h
+      exact ⟨rfl, successor_step e⟩
+    · simp [model, r] at h
+  · have hp : (model capacity).prepare st event = none := by
+      simp [model, prepareModel, e]
+    simp [hp] at h
 
-/-- On an input whose core result is a spec step, the model takes it. -/
-theorem model_step_candidate {a : Adapter} {c : Config} {s : Connection} {event : Event}
-    (h : Step c s event (candidate c s event)) :
-    (model a).step (c, s) event = some (c, candidate c s event) := by
+/-- On an input whose core result is a spec step within the storage bound,
+the model takes it. -/
+theorem model_step_candidate {capacity : Output.Capacity} {c : Config} {s : Connection}
+    {event : Event} (h : Step c s event (candidate c s event))
+    (fits : Output.Bounded capacity (candidate c s event)) :
+    (model capacity).step (c, s) event = some (c, candidate c s event) := by
   classical
-  simp [model, h]
+  have e : ∃ after, Step c s event after := ⟨_, h⟩
+  have r : Output.reserve capacity s (fullPlan s (candidate c s event)) = true :=
+    (reserve_fullPlan capacity s _).2 fits
+  simp [Engine.step, Engine.submit, model, prepareModel, e, successor_candidate h, r]
 
 /-- Every reachable state carries the configuration it started with. -/
-theorem reachable_config {a : Adapter} {trust : SetupTrust} {config : Config} {st : State}
-    (h : (model a).Reachable trust config st) : st.1 = config := by
+theorem reachable_config {capacity : Output.Capacity} {trust : SetupTrust} {config : Config}
+    {st : State} (h : (model capacity).Reachable trust config st) : st.1 = config := by
   induction h with
   | start => rfl
   | step _ _ hs ih => rw [(model_step_some hs).1, ih]
 
+theorem initial_bounded (capacity : Output.Capacity) (c : Config) (n : Negotiated) :
+    Output.Bounded capacity (initial c n) := by
+  simp [Output.Bounded, initial, Output.deferred, outstandingStorage]
+
 /-- The model meets every field of the engine's obligation structure, for
-every setup authority and every adapter configuration. -/
-theorem model_meets (trust : SetupTrust) (a : Adapter) : Obligations trust a (model a) where
+every setup authority and every storage capacity. -/
+theorem model_meets (trust : SetupTrust) (capacity : Output.Capacity) :
+    Obligations trust (model capacity) where
   start _ _ _ _ _ := rfl
-  stepSound config st event next _ reach h := by
-    have hs := model_step_some h
+  prepareSound config st event plan _ reach h := by
+    classical
     have hc := reachable_config reach
-    simpa [model, hc] using hs.2
-  stepComplete config st event after _ reach h := by
+    simp only [model, prepareModel] at h ⊢
+    split at h
+    · rename_i e
+      cases h
+      exact ⟨by rw [← hc]; exact successor_step e, fullPlan_realizes _ _, trivial⟩
+    · cases h
+  prepareComplete config st event after _ reach h := by
     classical
     have hc := reachable_config reach
     have e : ∃ after, Step st.1 st.2 event after := ⟨after, by simpa [model, hc] using h⟩
-    by_cases hcand : Step st.1 st.2 event (candidate st.1 st.2 event)
-    · exact ⟨(st.1, candidate st.1 st.2 event), by simp [model, hcand]⟩
-    · refine ⟨(st.1, Classical.choose e), ?_⟩
-      simp only [model, hcand, ite_false]
-      rw [dite_eq_left_of_eq_true (eq_true e)]
-  read config st id bytes _ reach := by
-    simp [model, reachable_config reach]
-  finish _ _ _ _ _ _ := rfl
+    simp [model, prepareModel, e]
+  startBounded config n := initial_bounded capacity config n
   write _ st out _ _ := Classical.choose_spec (writeAllowed_total st.2.peerSettings.table out)
+  drive _ _ _ _ _ := rfl
 
 /-! ## Steps -/
 
@@ -256,7 +334,7 @@ abbrev negotiated : Negotiated := Examples.negotiated
 
 theorem config_valid : ConfigValid config := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide, by decide⟩
+    by decide, by decide⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config, Examples.config], rfl⟩⟩
     intro setting member
     have same : setting = ⟨0x21, 0⟩ := by simpa [config, Examples.config] using member
@@ -302,7 +380,7 @@ def s7 : Connection := allocationComplete s6 ⟨0, 3, .bidi⟩ 0
 def s8 : Connection := drained s7 0 1
 def s9 : Connection := increasePush s8 0
 def s10 : Connection := drained s9 1 0
-def s11 : Connection := putStream { s10 with used := fun x => x = 3 || s10.used x } 3
+def s11 : Connection := putStream s10 3
   { kind := .prefix, isLocal := false, sendingOpen := false }
 def s12 : Connection := peerPrefix config s11 3 1 false
 def s13 : Connection :=
@@ -311,7 +389,8 @@ def s14 : Connection := { s13 with now := 1 }
 def s15 : Connection :=
   emit (putPush (putStream (putPush s14 0 pushCancelled) 3 pushStreamCancelled) 0 pushCancelled)
     [.stop 3 .requestCancelled] [.cancelled 3 .requestCancelled false]
-def s16 : Connection := drained s15 1 1
+def s15b : Connection := drained s15 1 0
+def s16 : Connection := drained s15b 0 1
 def s17 : Connection := providerClosed config s16 (.transport 0)
 def s18 : Connection := drained s17 0 1
 
@@ -332,20 +411,39 @@ def events : Nat → Event
   | 12 => .pushId 3 0
   | 13 => .tick 1
   | 14 => .expirePush 0
-  | 15 => .drain 1 1
-  | 16 => .transportClosed (.transport 0)
-  | 17 => .drain 0 1
+  | 15 => .drain 1 0
+  | 16 => .drain 0 1
+  | 17 => .transportClosed (.transport 0)
+  | 18 => .drain 0 1
   | _ => .drain 0 0
 
 def states : Nat → Connection
   | 0 => s0 | 1 => s1 | 2 => s2 | 3 => s3 | 4 => s4 | 5 => s5 | 6 => s6
   | 7 => s7 | 8 => s8 | 9 => s9 | 10 => s10 | 11 => s11 | 12 => s12 | 13 => s13
-  | 14 => s14 | 15 => s15 | 16 => s16 | 17 => s17 | _ => s18
+  | 14 => s14 | 15 => s15 | 16 => s15b | 17 => s16 | 18 => s17 | _ => s18
+
+/-- The service turns the driver offers; the other inputs come from the
+network, the application or the clock. -/
+def opportunities : Nat → Option Opportunity
+  | 0 => some .service
+  | 1 => some (.lower 1)
+  | 3 => some (.lower 2)
+  | 5 => some (.lower 1)
+  | 7 => some (.upper 1)
+  | 9 => some (.lower 1)
+  | 14 => some (.expire 0)
+  | 15 => some (.lower 1)
+  | 16 => some (.upper 1)
+  | 18 => some (.upper 1)
+  | _ => none
+
+/-- Output storage for the example: room for every queue in the run. -/
+def capacity : Output.Capacity := ⟨32, 32, 8⟩
 
 /-! ### The classical transitions, computed -/
 
 theorem peerOpen_s10 : peerOpen config s10 3 = s11 := by
-  have used : s10.used 3 = false := by decide
+  have used : s10.streams 3 = none := by decide
   have goaway : s10.sentGoaway = none := by decide
   have var : VarInt 3 := by unfold VarInt; decide
   unfold peerOpen
@@ -360,7 +458,8 @@ theorem peerPushId_s12 : peerPushId config s12 3 0 = s13 := by
   have push0 : s12.pushes 0 = none := by decide
   have var : VarInt 0 := by unfold VarInt; decide
   unfold peerPushId
-  simp only [stream3, maximum, push0, var, config, Examples.config]
+  have discarded : ¬ DiscardedPush s12 0 := by unfold DiscardedPush; decide
+  simp only [stream3, maximum, push0, var, discarded, config, Examples.config]
   simp
   rfl
 
@@ -419,7 +518,7 @@ theorem fresh_bidi : FreshLocal config s6 .bidi 0 := by
 
 theorem can_increase : CanIncreasePush config s8 0 := by
   refine ⟨rfl, by decide, by unfold VarInt; decide, ?_, ?_⟩
-  · simp [config, Examples.config]
+  · decide
   · intro old h
     simp [s8, drained, s7, allocationComplete, emit, s6, s5, allocate, s4, s3, startup, flushFeedback,
       putStream, s2, s1, requestStartup, requestCritical, nextCritical, s0, initial] at h
@@ -494,7 +593,11 @@ theorem edge14 : Edge s14 (.expirePush 0) s15 := by
   simp only [coreNext, found]
   exact expire_s14
 
-theorem edge15 : Edge s15 (.drain 1 1) s16 := edge_drain (by decide) (by decide) (not_startup (by decide)) rfl
+theorem edge15 : Edge s15 (.drain 1 0) s15b :=
+  edge_drain (by decide) (by decide) (not_startup (by decide)) rfl
+
+theorem edge15b : Edge s15b (.drain 0 1) s16 :=
+  edge_drain (by decide) (by decide) (not_startup (by decide)) rfl
 
 theorem edge16 : Edge s16 (.transportClosed (.transport 0)) s17 := by
   have step := step_closing (by decide) (ready_of (by decide) (by decide))
@@ -511,61 +614,144 @@ theorem edge18 : Edge s18 (.drain 0 0) s18 :=
 theorem edge : ∀ n, Edge (states n) (events n) (states (n + 1))
   | 0 => edge0 | 1 => edge1 | 2 => edge2 | 3 => edge3 | 4 => edge4 | 5 => edge5
   | 6 => edge6 | 7 => edge7 | 8 => edge8 | 9 => edge9 | 10 => edge10 | 11 => edge11
-  | 12 => edge12 | 13 => edge13 | 14 => edge14 | 15 => edge15 | 16 => edge16 | 17 => edge17
-  | _ + 18 => edge18
+  | 12 => edge12 | 13 => edge13 | 14 => edge14 | 15 => edge15 | 16 => edge15b | 17 => edge16
+  | 18 => edge17 | _ + 19 => edge18
 
-theorem states_tail (n : Nat) : states (n + 18) = s18 := rfl
+theorem states_tail (n : Nat) : states (n + 19) = s18 := rfl
 
-theorem closed_from : ∀ n, 17 ≤ n → (states n).closed = true
-  | 17, _ => by decide
-  | n + 18, _ => by rw [states_tail]; decide
+/-- Every state of the run fits the example's output storage. -/
+theorem bounded : ∀ n, Output.Bounded capacity (states n)
+  | 0 => by unfold Output.Bounded; decide
+  | 1 => by unfold Output.Bounded; decide
+  | 2 => by unfold Output.Bounded; decide
+  | 3 => by unfold Output.Bounded; decide
+  | 4 => by unfold Output.Bounded; decide
+  | 5 => by unfold Output.Bounded; decide
+  | 6 => by unfold Output.Bounded; decide
+  | 7 => by unfold Output.Bounded; decide
+  | 8 => by unfold Output.Bounded; decide
+  | 9 => by unfold Output.Bounded; decide
+  | 10 => by unfold Output.Bounded; decide
+  | 11 => by unfold Output.Bounded; decide
+  | 12 => by unfold Output.Bounded; decide
+  | 13 => by unfold Output.Bounded; decide
+  | 14 => by unfold Output.Bounded; decide
+  | 15 => by unfold Output.Bounded; decide
+  | 16 => by unfold Output.Bounded; decide
+  | 17 => by unfold Output.Bounded; decide
+  | 18 => by unfold Output.Bounded; decide
+  | n + 19 => by rw [states_tail]; unfold Output.Bounded; decide
 
-theorem lower_empty_from : ∀ n, 16 ≤ n → (states n).lower = []
-  | 16, _ => by decide
-  | 17, _ => by decide
-  | n + 18, _ => by rw [states_tail]; decide
+/-- RFC 9000 sections 2.1 and 4.6: each stream identity is reported opened
+once: the control stream 2, the bidirectional stream 0, the peer's push
+stream 3. -/
+theorem opened_identities (n id : Nat) (h : openedIdentity (events n) = some id) :
+    (n = 2 ∧ id = 2) ∨ (n = 6 ∧ id = 0) ∨ (n = 10 ∧ id = 3) := by
+  match n with
+  | 0 | 1 | 3 | 4 | 5 | 7 | 8 | 9 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 =>
+    simp [events, openedIdentity] at h
+  | 2 => simp [events, openedIdentity] at h; omega
+  | 6 => simp [events, openedIdentity] at h; omega
+  | 10 => simp [events, openedIdentity] at h; omega
+  | _ + 19 => simp [events, openedIdentity] at h
 
-theorem upper_empty_from : ∀ n, 18 ≤ n → (states n).upper = []
-  | n + 18, _ => by rw [states_tail]; decide
+theorem provider_names : ProviderNames states events := by
+  intro earlier later id before _ first second
+  have a := opened_identities earlier id first
+  have b := opened_identities later id second
+  omega
 
-theorem progress : Progress config states events := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro n _ _ _
-    exact ⟨max n 17, le_max_left _ _, Or.inl (closed_from _ (le_max_right _ _))⟩
-  · intro n _ _ _ _ _ _
-    exact ⟨max n 17, le_max_left _ _, Or.inl (closed_from _ (le_max_right _ _))⟩
-  · intro n _ _ _ _ _
-    exact ⟨max n 17, le_max_left _ _, Or.inl (closed_from _ (le_max_right _ _))⟩
-  · intro n h
-    by_cases small : n ≤ 15
-    · exact ⟨15, 1, 1, small, rfl, by decide⟩
-    · exact absurd (lower_empty_from n (by omega)) h
-  · intro n h
-    by_cases small : n ≤ 17
-    · exact ⟨17, 0, 1, small, rfl, by decide⟩
-    · exact absurd (upper_empty_from n (by omega)) h
+/-- The dispatch decision at each offered turn is the run's input. -/
+theorem dispatched : ∀ n opportunity, opportunities n = some opportunity →
+    dispatch config (states n) opportunity = some (events n)
+  | 0, _, h => by
+    cases h
+    simp [dispatch, states, s0, initial, InputReady, nextCritical, events, negotiated,
+      Examples.negotiated, config, Examples.config]
+  | 1, _, h => by
+    cases h
+    have lower : s1.lower = [.requestOpen ⟨0, 0, .uni⟩] := by decide
+    simp [dispatch, states, events, lowerAllowance, lower, startupPrefix, StartupOutput,
+      show s1.closed = false by decide, show s1.localControl = none by decide]
+  | 3, _, h => by
+    cases h
+    simp [dispatch, states, events, lowerAllowance, show s3.lower.length = 2 by decide,
+      show s3.localControl = some 2 by decide]
+  | 5, _, h => by
+    cases h
+    simp [dispatch, states, events, lowerAllowance, show s5.lower.length = 1 by decide,
+      show s5.localControl = some 2 by decide]
+  | 7, _, h => by
+    cases h
+    simp [dispatch, states, events, show s7.upper.length = 1 by decide]
+  | 9, _, h => by
+    cases h
+    simp [dispatch, states, events, lowerAllowance, show s9.lower.length = 1 by decide,
+      show s9.localControl = some 2 by decide]
+  | 14, _, h => by
+    cases h
+    have found : s14.pushes 0 = some pushSeen := by decide
+    have ready : InputReady config s14 (.expirePush 0) := ready_of (by decide) (by decide)
+    have due : s14.closed = false ∧ InputReady config s14 (.expirePush 0) ∧
+        ∃ p, s14.pushes 0 = some p ∧ p.fields = none ∧ p.stream ≠ none ∧
+          p.firstSeen + config.pushWaitMilliseconds ≤ s14.now :=
+      ⟨by decide, ready, pushSeen, found, rfl, by simp [pushSeen], by decide⟩
+    show dispatch config s14 (.expire 0) = some (.expirePush 0)
+    simp only [dispatch]
+    rw [ite_eq_left due]
+  | 15, _, h => by
+    cases h
+    simp [dispatch, states, events, lowerAllowance, show s15.lower.length = 1 by decide,
+      show s15.localControl = some 2 by decide]
+  | 16, _, h => by
+    cases h
+    simp [dispatch, states, events, show s15b.upper.length = 1 by decide]
+  | 18, _, h => by
+    cases h
+    simp [dispatch, states, events, show s17.upper.length = 1 by decide]
+  | 2, _, h | 4, _, h | 6, _, h | 8, _, h | 10, _, h | 11, _, h | 12, _, h | 13, _, h
+  | 17, _, h | _ + 19, _, h => by simp [opportunities] at h
+
+theorem progress : Progress config states events opportunities := by
+  intro n opportunity event offered chosen
+  rw [dispatched n opportunity offered] at chosen
+  exact Option.some.inj chosen
 
 /-- The execution conforms to the engine contract. -/
-theorem conforming : Conforms Examples.setupTrust config states events :=
-  ⟨config_valid, negotiated_valid, setup_evidence, rfl, fun n => (edge n).1, progress⟩
+theorem conforming : Conforms Examples.setupTrust config states events opportunities :=
+  ⟨config_valid, negotiated_valid, setup_evidence, rfl, provider_names, fun n => (edge n).1, progress⟩
 
 /-- The model itself produces this execution: it starts in `states 0` and,
 on each input, moves to the next state. -/
-theorem model_runs (a : Adapter) :
-    (model a).start config negotiated = (config, states 0) ∧
-    ∀ n, (model a).step (config, states n) (events n) = some (config, states (n + 1)) := by
+theorem model_runs :
+    (model capacity).start config negotiated = (config, states 0) ∧
+    ∀ n, (model capacity).step (config, states n) (events n) = some (config, states (n + 1)) := by
   refine ⟨rfl, fun n => ?_⟩
   have h : Step config (states n) (events n) (candidate config (states n) (events n)) := by
     rw [(edge n).2]
     exact (edge n).1
-  rw [model_step_candidate h, (edge n).2]
+  rw [model_step_candidate h (by rw [(edge n).2]; exact bounded (n + 1)), (edge n).2]
+
+/-- The model's driver makes the same decision at every offered turn: the
+dispatched input is ready, its output fits, and it is the run's input. -/
+theorem model_drives : ∀ n opportunity, opportunities n = some opportunity →
+    (model capacity).drive config (config, states n) opportunity = some (events n) := by
+  intro n opportunity offered
+  have h : Step config (states n) (events n) (candidate config (states n) (events n)) := by
+    rw [(edge n).2]
+    exact (edge n).1
+  have e : ∃ after, Step config (states n) (events n) after := ⟨_, h⟩
+  have r : Output.reserve capacity (states n)
+      (fullPlan (states n) (candidate config (states n) (events n))) = true :=
+    (reserve_fullPlan capacity _ _).2 (by rw [(edge n).2]; exact bounded (n + 1))
+  simp [model, dispatched n opportunity offered, prepareModel, e, successor_candidate h, r]
 
 /-! ## A server section blocked on the dynamic table
 
 RFC 9204 section 2.2.1: a HEADERS section whose Required Insert Count is
 above the decoder's insert count waits; the encoder instruction that inserts
 the entry makes it ready, and the driver's resume hands it to frame
-processing. This covers `Progress` clause 2. The server allows a dynamic
+processing at an offered resume turn. The server allows a dynamic
 table of 220 octets and one blocked stream. -/
 
 def serverConfig : Config :=
@@ -584,7 +770,7 @@ def serverTrust : SetupTrust where
 
 theorem serverConfig_valid : ConfigValid serverConfig := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide, by decide⟩
+    by decide, by decide⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [serverConfig], rfl⟩⟩
     intro setting member
     simp only [serverConfig, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -612,9 +798,9 @@ def blockedStream : Stream := { requestStream with pending := [.frame (.headers 
 def encoderPrefix : Stream := { kind := .prefix, isLocal := false, sendingOpen := false }
 
 def t0 : Connection := initial serverConfig negotiated
-def t1 : Connection := putStream { t0 with used := fun x => x = 0 || t0.used x } 0 requestStream
+def t1 : Connection := putStream t0 0 requestStream
 def t2 : Connection := putStream t1 0 blockedStream
-def t3 : Connection := putStream { t2 with used := fun x => x = 2 || t2.used x } 2 encoderPrefix
+def t3 : Connection := putStream t2 2 encoderPrefix
 def t4 : Connection := peerPrefix serverConfig t3 2 2 false
 def t5 : Connection := receiveEncoder serverConfig t4 2 (.setCapacity 220)
 def t6 : Connection := receiveEncoder serverConfig t5 2 (.insertLiteral Examples.custom.«name» Examples.custom.value)
@@ -626,7 +812,7 @@ def blockedEvents : List Event :=
     .resume 0 false false false]
 
 theorem peerOpen_t0 : peerOpen serverConfig t0 0 = t1 := by
-  have used : t0.used 0 = false := by decide
+  have used : t0.streams 0 = none := by decide
   have goaway : t0.sentGoaway = none := by decide
   have var : VarInt 0 := by unfold VarInt; decide
   unfold peerOpen
@@ -635,7 +821,7 @@ theorem peerOpen_t0 : peerOpen serverConfig t0 0 = t1 := by
   rfl
 
 theorem peerOpen_t2 : peerOpen serverConfig t2 2 = t3 := by
-  have used : t2.used 2 = false := by decide
+  have used : t2.streams 2 = none := by decide
   have var : VarInt 2 := by unfold VarInt; decide
   unfold peerOpen
   simp only [used, var, serverConfig]
@@ -727,7 +913,7 @@ theorem blocked_edges :
   exact ⟨e0.1, e0.2, e1.1, e1.2, e2.1, e2.2, e3.1, e3.2, e4.1, e4.2, e5.1, e5.2⟩
 
 /-- RFC 9204 section 2.2.1: the section is blocked at `t2`, is ready at `t6`
-(the clause 2 premise holds), and the resume hands exactly that frame to
+(the resume turn's premise holds), and the resume hands exactly that frame to
 frame processing, where it decodes against the inserted entry. -/
 theorem blocked_resumes :
     t2.streams 0 = some blockedStream ∧ ¬ DependenciesPresent t2 blockedStream ∧
@@ -765,110 +951,225 @@ theorem blocked_resumes :
     rfl
   · decide +kernel
 
-/-- The model takes the resume: its step on `t6` is the core result. -/
-theorem blocked_model_resumes (a : Adapter) :
-    (model a).step (serverConfig, t6) (.resume 0 false false false) =
-      some (serverConfig, candidate serverConfig t6 (.resume 0 false false false)) :=
-  model_step_candidate (step_closing t6_table.2.2 (ready_of (by decide +kernel) (by decide +kernel))
-    (.resume t6 0 false false false))
+/-- After the section decodes, an acknowledgement is owed for it (RFC 9204
+section 2.2.2.1). -/
+def acked : Connection :=
+  { putStream t6 0 requestStream with
+    qpack := { (putStream t6 0 requestStream).qpack with
+      feedback := (putStream t6 0 requestStream).qpack.feedback ++ [(.sectionAck 0, 1)] } }
+
+/-- The decoded request has only `custom-key` and no pseudo-header fields,
+so it is malformed (RFC 9114 sections 4.1.2 and 4.3.1) and the stream is
+cancelled with H3_MESSAGE_ERROR. -/
+def t7 : Connection := cancelStream serverConfig acked 0 .message
+
+theorem not_request : ¬ RequestFields (normalize [Examples.custom]) serverConfig.http.mandatoryAuthority := by
+  rintro ⟨_, pseudo⟩
+  revert pseudo
+  decide +kernel
+
+/-- The resumed frame is decoded and judged: the engine owes its section
+acknowledgement and cancels the malformed request. -/
+theorem frame_judged : processFrame serverConfig (putStream t6 0 requestStream) 0 requestStream
+    (.headers blockedSection) false false false = t7 := by
+  have decoded := blocked_resumes.2.2.2.2.2.2.2
+  have noLimit : ¬ ∃ maximum, (settingsValues serverConfig.localSettings).fields = some maximum ∧
+      maximum < fieldSize [Examples.custom] := by
+    simp [settingsValues, serverConfig]
+  have notResponse : ¬ ReceivingResponse serverConfig requestStream := by
+    simp [ReceivingResponse, serverConfig, requestStream]
+  unfold processFrame decodeFrameSection
+  simp only [show requestStream.kind = Kind.request from rfl]
+  rw [decoded]
+  have ex : ¬ (false = true ∧ requiredCount [0] < blockedSection.required) := by simp
+  have req : ¬ blockedSection.required = 0 := by decide
+  dsimp only
+  rw [ite_eq_right ex, ite_eq_right req]
+  unfold messageHeaders
+  simp only [Bool.false_eq_true, ite_false]
+  have notRequest : ¬ RequestFields (if false = true then repairFields (normalize [Examples.custom])
+      else normalize [Examples.custom]) serverConfig.http.mandatoryAuthority := by
+    simpa using not_request
+  rw [ite_eq_right noLimit, ite_eq_right (show ¬ requestStream.tunnel = true by decide),
+    ite_eq_right notResponse, ite_eq_right notRequest]
+  rfl
+
+theorem resumed : candidate serverConfig t6 (.resume 0 false false false) = t7 := by
+  have stays : t7.closed = false := by decide +kernel
+  unfold candidate
+  simp only [coreNext, blocked_resumes.2.2.2.2.2.2.1, frame_judged]
+  exact closeNotifications_open stays
+
+theorem t7_outputs : t7.lower = [.reset 0 .message, .stop 0 .message] ∧
+    t7.upper.length = 1 ∧ t7.qpack.feedback = [(.sectionAck 0, 1), (.streamCancel 0, 0)] ∧
+    t7.closed = false := by
+  decide +kernel
+
+theorem blocked_bounded : Output.Bounded capacity t0 ∧ Output.Bounded capacity t1 ∧
+    Output.Bounded capacity t2 ∧ Output.Bounded capacity t3 ∧ Output.Bounded capacity t4 ∧
+    Output.Bounded capacity t5 ∧ Output.Bounded capacity t6 ∧ Output.Bounded capacity t7 := by
+  unfold Output.Bounded
+  decide +kernel
+
+/-- The driver's resume decision: once the entry has arrived, the offered
+resume turn for stream 0 dispatches the resume. -/
+theorem resume_dispatched :
+    dispatch serverConfig t6 (.resume 0 false false false) = some (.resume 0 false false false) := by
+  have ready : t6.closed = false ∧ InputReady serverConfig t6 (.resume 0 false false false) ∧
+      ∃ r, t6.streams 0 = some r ∧ r.receivingOpen = true ∧ r.pending ≠ [] ∧
+        DependenciesPresent t6 r ∧ PushReady t6 r :=
+    ⟨t6_table.2.2, ready_of (by decide +kernel) (by decide +kernel), blockedStream, t6_table.2.1,
+      rfl, by simp [blockedStream], blocked_resumes.2.2.2.2.1, blocked_resumes.2.2.2.2.2.1⟩
+  simp only [dispatch]
+  rw [ite_eq_left ready]
+
+theorem resume_step : Step serverConfig t6 (.resume 0 false false false) t7 := by
+  have step := step_closing t6_table.2.2 (ready_of (by decide +kernel) (by decide +kernel))
+    (CoreStep.resume (c := serverConfig) t6 0 false false false)
+  rwa [show closeNotifications serverConfig t6 (resume serverConfig t6 0 false false false) = t7 from
+    resumed] at step
+
+/-- The model's driver resumes the stream at that turn, and its step is the
+cancellation of the malformed request with the acknowledgement owed. -/
+theorem blocked_model_resumes :
+    (model capacity).drive serverConfig (serverConfig, t6) (.resume 0 false false false) =
+      some (.resume 0 false false false) ∧
+    (model capacity).step (serverConfig, t6) (.resume 0 false false false) =
+      some (serverConfig, t7) := by
+  have h : Step serverConfig t6 (.resume 0 false false false)
+      (candidate serverConfig t6 (.resume 0 false false false)) := by
+    rw [resumed]
+    exact resume_step
+  have fits : Output.Bounded capacity (candidate serverConfig t6 (.resume 0 false false false)) := by
+    rw [resumed]
+    exact blocked_bounded.2.2.2.2.2.2.2
+  have e : ∃ after, Step serverConfig t6 (.resume 0 false false false) after := ⟨_, h⟩
+  have r : Output.reserve capacity t6
+      (fullPlan t6 (candidate serverConfig t6 (.resume 0 false false false))) = true :=
+    (reserve_fullPlan capacity _ _).2 fits
+  refine ⟨?_, by rw [model_step_candidate h fits, resumed]⟩
+  simp [model, resume_dispatched, prepareModel, e, successor_candidate h, r]
 
 /-- The model runs the whole blocked sequence from its start. -/
-theorem blocked_model_run (a : Adapter) :
-    (model a).run ((model a).start serverConfig negotiated) blockedEvents =
-      some (serverConfig, candidate serverConfig t6 (.resume 0 false false false)) := by
+theorem blocked_model_run :
+    (model capacity).run ((model capacity).start serverConfig negotiated) blockedEvents =
+      some (serverConfig, t7) := by
   obtain ⟨s0, c0, s1, c1, s2, c2, s3, c3, s4, c4, s5, c5⟩ := blocked_edges
+  obtain ⟨_, b1, b2, b3, b4, b5, b6, _⟩ := blocked_bounded
   have step : ∀ {s next : Connection} {event : Event}, Step serverConfig s event next →
-      candidate serverConfig s event = next →
-      (model a).step (serverConfig, s) event = some (serverConfig, next) := by
-    intro s next event h e
-    rw [← e] at h ⊢
-    exact model_step_candidate h
-  show (model a).run (serverConfig, t0) blockedEvents = _
-  simp only [blockedEvents, Engine.run, step s0 c0, step s1 c1, step s2 c2, step s3 c3, step s4 c4,
-    step s5 c5, blocked_model_resumes, Option.bind_some]
+      candidate serverConfig s event = next → Output.Bounded capacity next →
+      (model capacity).step (serverConfig, s) event = some (serverConfig, next) := by
+    intro s next event h e fits
+    rw [← e] at h fits ⊢
+    exact model_step_candidate h fits
+  show (model capacity).run (serverConfig, t0) blockedEvents = _
+  simp only [blockedEvents, Engine.run, step s0 c0 b1, step s1 c1 b2, step s2 c2 b3, step s3 c3 b4,
+    step s4 c4 b5, step s5 c5 b6, blocked_model_resumes.2, Option.bind_some]
 
-/-- The blocked sequence is a spec run from a valid start. -/
+/-- The blocked sequence is a spec run from a valid start, with distinct
+provider identities (streams 0 and 2). -/
 theorem blocked_run :
     ConfigValid serverConfig ∧ NegotiatedValid serverConfig negotiated ∧
     SetupEvidence serverTrust serverConfig negotiated ∧ t0 = initial serverConfig negotiated ∧
-    Run serverConfig t0 blockedEvents (candidate serverConfig t6 (.resume 0 false false false)) := by
+    Run serverConfig t0 blockedEvents t7 := by
   obtain ⟨s0, _, s1, _, s2, _, s3, _, s4, _, s5, _⟩ := blocked_edges
   refine ⟨serverConfig_valid, server_negotiated_valid, server_setup_evidence, rfl, ?_⟩
   exact .cons _ _ _ _ _ s0 (.cons _ _ _ _ _ s1 (.cons _ _ _ _ _ s2 (.cons _ _ _ _ _ s3
-    (.cons _ _ _ _ _ s4 (.cons _ _ _ _ _ s5 (.cons _ _ _ _ _
-      (step_closing t6_table.2.2 (ready_of (by decide +kernel) (by decide +kernel))
-        (.resume t6 0 false false false)) (.nil _)))))))
+    (.cons _ _ _ _ _ s4 (.cons _ _ _ _ _ s5 (.cons _ _ _ _ _ resume_step (.nil _)))))))
 
-/-! ## The progress and delivery obligations are exercised
+/-! ## The driver's decisions are exercised
 
-`Progress` holds for the client execution partly because the connection
-closes at its end. These facts show each obligation's premise holding and
-the obligation discharged by the thing itself, not by closure. -/
+`Progress` constrains the events at the turns the driver offers. These facts
+show each kind of offered turn in the client execution producing the work:
+control startup with SETTINGS first, lower and upper drains, push expiry;
+the blocked run above shows a resume. -/
 
-/-- Clause 1 (RFC 9114 sections 6.2.1 and 7.2.4.2): at the start the
-control stream is needed and no allocation is pending; the send opportunity
-requests it, and its open completion queues the stream type and SETTINGS
-first, without any peer data. -/
+/-- RFC 9114 sections 6.2.1 and 7.2.4.2: at the start the control stream is
+needed; the service turn requests it, and its open completion queues the
+stream type and SETTINGS first, without any peer data. -/
 theorem startup_serviced :
-    (states 0).closed = false ∧ (states 0).opening = none ∧
-    nextCritical (states 0) = some .control ∧ events 0 = .sendOpportunity ∧
+    opportunities 0 = some .service ∧ events 0 = .sendOpportunity ∧
+    nextCritical (states 0) = some .control ∧
     (states 1).lower = [.requestOpen ⟨0, 0, .uni⟩] ∧
     (states 3).lower = [.prefix 2 0, .frame 2 (.settings config.localSettings)] := by
   and_intros <;> rfl
 
-/-- Clause 3 (RFC 9114 section 4.6): push 0 has a stream and no promise;
-after the configured wait the driver expires it, and the engine stops the
-push stream with H3_REQUEST_CANCELLED and tells the upper layer. -/
+/-- RFC 9114 section 4.6: push 0 has a stream and no promise; after the
+configured wait the expiry turn expires it, and the engine stops the push
+stream with H3_REQUEST_CANCELLED and tells the upper layer. -/
 theorem push_expired :
+    opportunities 14 = some (.expire 0) ∧ events 14 = .expirePush 0 ∧
     (states 14).pushes 0 = some pushSeen ∧ pushSeen.fields = none ∧ pushSeen.stream ≠ none ∧
-    events 14 = .expirePush 0 ∧
     (states 15).lower = [.stop 3 .requestCancelled] ∧
     (states 15).upper = [.cancelled 3 .requestCancelled false] ∧
     (states 15).pushes 0 = some pushCancelled := by
   and_intros <;> first | rfl | decide
 
-/-- Clauses 4 and 5: queued lower commands (the stream request, the control
-stream's type and SETTINGS, the bidirectional request, MAX_PUSH_ID, the
-STOP_SENDING) and upper events (the allocation, the cancellation, the
-closure) are drained by positive drains. -/
+/-- Lower and upper turns drain what is queued: the stream request, the
+control stream's type and SETTINGS, the bidirectional request, MAX_PUSH_ID
+and STOP_SENDING below; the allocation, the cancellation and the closure
+above. -/
 theorem queues_drained :
-    (states 1).lower ≠ [] ∧ events 1 = .drain 1 0 ∧ (states 2).lower = [] ∧
-    (states 3).lower.length = 2 ∧ events 3 = .drain 2 0 ∧ (states 4).lower = [] ∧
-    (states 5).lower.length = 1 ∧ events 5 = .drain 1 0 ∧ (states 6).lower = [] ∧
-    (states 7).upper = [.allocated ⟨0, 3, .bidi⟩ 0] ∧ events 7 = .drain 0 1 ∧
+    opportunities 1 = some (.lower 1) ∧ (states 2).lower = [] ∧
+    opportunities 3 = some (.lower 2) ∧ (states 3).lower.length = 2 ∧ (states 4).lower = [] ∧
+    opportunities 5 = some (.lower 1) ∧ (states 6).lower = [] ∧
+    opportunities 7 = some (.upper 1) ∧ (states 7).upper = [.allocated ⟨0, 3, .bidi⟩ 0] ∧
       (states 8).upper = [] ∧
-    (states 9).lower = [.frame 2 (.maxPushId 0)] ∧ events 9 = .drain 1 0 ∧
+    opportunities 9 = some (.lower 1) ∧ (states 9).lower = [.frame 2 (.maxPushId 0)] ∧
       (states 10).lower = [] ∧
-    events 15 = .drain 1 1 ∧ (states 16).lower = [] ∧ (states 16).upper = [] ∧
-    (states 17).upper = [.closed (.transport 0)] ∧ events 17 = .drain 0 1 ∧
-      (states 18).upper = [] := by
-  and_intros <;> first | rfl | decide
+    opportunities 15 = some (.lower 1) ∧ (states 16).lower = [] ∧
+    opportunities 16 = some (.upper 1) ∧ (states 17).upper = [] ∧
+    opportunities 18 = some (.upper 1) ∧ (states 18).upper = [.closed (.transport 0)] ∧
+      (states 19).upper = [] := by
+  and_intros <;> rfl
 
 /-- Closure: the transport closes the connection, the engine reports the
 transport cause, and the closed state only drains. -/
 theorem closed_by_transport :
-    (states 16).closed = false ∧ events 16 = .transportClosed (.transport 0) ∧
-    (states 17).closed = true ∧ (states 17).upper = [.closed (.transport 0)] := by
+    (states 17).closed = false ∧ events 17 = .transportClosed (.transport 0) ∧
+    (states 18).closed = true ∧ (states 18).upper = [.closed (.transport 0)] := by
   and_intros <;> rfl
 
 /-! ## Every obligation at once -/
+
+/-- The streaming engine: the model's transitions with the specification's
+incremental frame, payload, QPACK element, section and DATA readers. -/
+def streaming : StreamingEngine State (Nat × Http3Spec.Streaming.FrameReader)
+    Http3Spec.Streaming.Payload.State Qpack.Streaming.State
+    (Qpack.Limits × Qpack.Streaming.Section) (DataIngress.State State) where
+  transitions := model capacity
+  frames := Http3Spec.Streaming.FrameReader.reference
+  payloads := Http3Spec.Streaming.Payload.reference
+  elements := Qpack.Streaming.referenceReader
+  sections := Qpack.Streaming.Section.reference
+  data := referenceDataReader (model capacity)
 
 /-- Every obligation of the HTTP/3 engine specification and of the HTTP/3
 and QPACK protocol specifications, instantiated with their own
 definitions, held by one model together. -/
 structure AllObligations : Prop where
-  /-- The engine's obligation structure, for every setup authority and adapter. -/
-  engine : ∀ trust a, Interface.Obligations trust a (model a)
+  /-- The engine's transition obligations, for every setup authority and
+  every storage capacity. -/
+  engine : ∀ trust storage, Interface.Obligations trust (model storage)
+  /-- The byte-facing contract: transitions with the incremental readers. -/
+  streaming : ∀ trust, StreamingObligations trust streaming
   /-- The model's own infinite execution conforms: valid configuration and
-  setup, initial state, a spec step at every index, all five `Progress` clauses. -/
-  conforms : ∀ a, Conforms Examples.setupTrust config (fun n => (model a).view (config, states n)) events
-  /-- That execution is the model's: it starts there and takes each step. -/
-  runs : ∀ a, (model a).start config negotiated = (config, states 0) ∧
-    ∀ n, (model a).step (config, states n) (events n) = some (config, states (n + 1))
-  /-- The blocked-section run, from a valid server start, taken by the model. -/
-  blocked : (∀ a, (model a).run ((model a).start serverConfig negotiated) blockedEvents =
-      some (serverConfig, candidate serverConfig t6 (.resume 0 false false false))) ∧
-    Run serverConfig t0 blockedEvents (candidate serverConfig t6 (.resume 0 false false false))
+  setup, initial state, distinct provider identities, a spec step at every
+  index, and the driver's decision at every offered turn. -/
+  conforms : Conforms Examples.setupTrust config (fun n => (model capacity).view (config, states n))
+    events opportunities
+  /-- That execution is the model's: it starts there, takes each step, and
+  its driver makes each offered decision. -/
+  runs : ((model capacity).start config negotiated = (config, states 0) ∧
+    ∀ n, (model capacity).step (config, states n) (events n) = some (config, states (n + 1))) ∧
+    ∀ n opportunity, opportunities n = some opportunity →
+      (model capacity).drive config (config, states n) opportunity = some (events n)
+  /-- The blocked-section run, from a valid server start, taken by the model,
+  with the resume chosen by its driver. -/
+  blocked : (model capacity).run ((model capacity).start serverConfig negotiated) blockedEvents =
+      some (serverConfig, t7) ∧ Run serverConfig t0 blockedEvents t7 ∧
+    (model capacity).drive serverConfig (serverConfig, t6) (.resume 0 false false false) =
+      some (.resume 0 false false false)
   /-- Stream-service components: their reference implementations. -/
   streamService : Http3Stream.Obligations Http3Stream.reference
   opening : Http3Stream.Opening.Obligations Http3Stream.Opening.reference
@@ -876,23 +1177,26 @@ structure AllObligations : Prop where
   receiving : Http3Stream.Receiving.Obligations Http3Stream.Receiving.reference
   sending : Http3Stream.Sending.Obligations Http3Stream.Sending.reference
   boundary : Http3Stream.Boundary.Obligations Http3Stream.Boundary.reference
-  /-- HTTP/3 protocol codec, incremental readers and writer. -/
+  /-- HTTP/3 protocol codec, readers and writer. -/
   http3Codec : Http3Spec.Interface.CodecObligations Http3Spec.Writing.referenceCodec
   http3Writer : Http3Spec.Writing.StreamWriterObligations Http3Spec.Writing.referenceStreamWriter
-  http3Frames : Http3Spec.Streaming.FrameReader.Obligations Http3Spec.Streaming.FrameReader.reference
-  http3Payload : Http3Spec.Streaming.Payload.Obligations Http3Spec.Streaming.Payload.reference
   http3Varint : Http3Spec.Streaming.VarintObligations Http3Spec.Streaming.varintReference
-  /-- QPACK protocol codec (witnessed here), incremental readers and writer. -/
+  /-- QPACK protocol codec (witnessed here), readers and writer. -/
   qpackCodec : Qpack.Interface.CodecObligations Qpack.Satisfiable.codec
-  qpackReader : Qpack.Streaming.ReaderObligations Qpack.Streaming.referenceReader
-  qpackSection : Qpack.Streaming.Section.Obligations Qpack.Streaming.Section.reference
   qpackWriter : Qpack.Streaming.WriterObligations Qpack.Streaming.referenceWriter
 
 theorem all_obligations : AllObligations where
   engine := model_meets
-  conforms _ := conforming
-  runs := model_runs
-  blocked := ⟨blocked_model_run, blocked_run.2.2.2.2⟩
+  streaming trust :=
+    { transitions := model_meets trust capacity
+      frames := Http3Spec.Streaming.FrameReader.reference_meets
+      payloads := Http3Spec.Streaming.Payload.reference_meets
+      elements := Qpack.Streaming.referenceReader_meets
+      sections := Qpack.Streaming.Section.reference_meets
+      data := referenceDataReader_meets (model capacity) }
+  conforms := conforming
+  runs := ⟨model_runs, model_drives⟩
+  blocked := ⟨blocked_model_run, blocked_run.2.2.2.2, blocked_model_resumes.1⟩
   streamService := Http3Stream.reference_meets
   opening := Http3Stream.Opening.reference_meets
   openingPair := Http3Stream.OpeningPair.reference_meets
@@ -901,18 +1205,16 @@ theorem all_obligations : AllObligations where
   boundary := Http3Stream.Boundary.reference_meets
   http3Codec := Http3Spec.Writing.referenceCodec_meets
   http3Writer := Http3Spec.Writing.referenceStreamWriter_meets
-  http3Frames := Http3Spec.Streaming.FrameReader.reference_meets
-  http3Payload := Http3Spec.Streaming.Payload.reference_meets
   http3Varint := Http3Spec.Streaming.varintReference_meets
   qpackCodec := Qpack.Satisfiable.codec_meets
-  qpackReader := Qpack.Streaming.referenceReader_meets
-  qpackSection := Qpack.Streaming.Section.reference_meets
   qpackWriter := Qpack.Streaming.referenceWriter_meets
 
 #print axioms model_meets
 #print axioms conforming
 #print axioms model_runs
+#print axioms model_drives
 #print axioms blocked_model_run
+#print axioms blocked_model_resumes
 #print axioms blocked_run
 #print axioms blocked_resumes
 #print axioms startup_serviced
