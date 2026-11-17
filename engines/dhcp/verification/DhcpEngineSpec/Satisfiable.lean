@@ -1,5 +1,7 @@
 import DhcpEngineSpec.Capacity
 import DhcpEngineSpec.ClientCapacity
+import DhcpEngineSpec.ClientOutputBound
+import DhcpEngineSpec.Probes
 
 /-! # The DHCP specs can be met together
 
@@ -396,17 +398,6 @@ theorem server_obligations (c : ServerConfig) : Interface.ServerObligations c (s
   sendSound := fun _ _ _ h => serverSend_sound codec_obligations h
   sendComplete := fun _ _ h => serverSend_complete codec_obligations h
 
-/-- The DHCP specs can be met together: one codec meets the protocol's
-`CodecObligations`, and the client and server built on it meet
-`ClientObligations` and `ServerObligations` for every configuration. -/
-theorem dhcp_satisfiable :
-    Dhcp.Interface.CodecObligations decoder Dhcp.Interface.modelEncoder ∧
-    (∀ c, Interface.ClientObligations c (client c)) ∧
-    (∀ c, Interface.ServerObligations c (server c)) :=
-  ⟨codec_obligations, client_obligations, server_obligations⟩
-
-#print axioms dhcp_satisfiable
-
 /-! ## The obligations are not vacuous
 
 `ClientObligations.step` and `ServerObligations.step` assume a sound
@@ -415,57 +406,13 @@ for an allowed transition only when one is enabled. Below: sound
 configurations exist, and from them concrete runs where the example
 engines do the work, each step computed exactly. -/
 
-/-- One sum over a list is below another when each term is. -/
-theorem sum_map_lt {α : Type} (f g : α → Nat) (hfg : ∀ x, f x < g x) :
-    ∀ (l : List α), l ≠ [] → (l.map f).sum < (l.map g).sum
-  | [], h => absurd rfl h
-  | [x], _ => by simpa using hfg x
-  | x :: y :: l, _ => by
-    have ih := sum_map_lt f g hfg (y :: l) (List.cons_ne_nil _ _)
-    have := hfg x
-    simp only [List.map_cons, List.sum_cons] at ih ⊢
-    omega
-
-theorem four_le_backoff (k : Nat) : 4000 ≤ min (4000 * 2 ^ k) 64000 := by
-  have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-  omega
-
 /-- RFC 2131 §4.1: the recommended backoff meets the backoff MUST. -/
-theorem recommendedBackoff_sound : BackoffSound recommendedBackoff := by
-  have center : ∀ k, backoffTarget 4000 2 1 (some 64000) k = min (4000 * 2 ^ k) 64000 := by
-    intro k
-    simp [backoffTarget, Nat.div_one]
-  refine ⟨4000, some 64000, 2, 1, 1000, by decide, ?_, by decide, by decide, by decide, ?_, ?_, ?_⟩
-  · intro limit h
-    cases h
-    decide
-  · intro k w
-    have h4 := four_le_backoff k
-    have hw := w.isLt
-    simp only [center, recommendedBackoff]
-    omega
-  · intro k hlt
-    rw [center, center] at hlt
-    unfold backoffMass
-    apply sum_map_lt
-    · intro w
-      have := four_le_backoff k
-      simp only [recommendedBackoff]
-      omega
-    · exact List.ne_nil_of_length_pos (by simp)
-  · intro k
-    refine ⟨0, 1, ?_⟩
-    have := four_le_backoff k
-    simp only [recommendedBackoff]
-    omega
+theorem recommendedBackoff_sound : BackoffSound recommendedBackoff :=
+  ClientCapacity.recommended_sound
 
 /-- RFC 2131 §4.1: the recommended backoff meets the SHOULD from 4 s. -/
-theorem recommendedBackoff_recommended : BackoffRecommended 4000 recommendedBackoff := by
-  refine ⟨by decide, by decide, fun k w => ?_⟩
-  have := four_le_backoff k
-  have hw := w.isLt
-  simp only [recommendedBackoff]
-  omega
+theorem recommendedBackoff_recommended : BackoffRecommended 4000 recommendedBackoff :=
+  ClientCapacity.recommended_interval
 
 /-- An Ethernet client with the RFC defaults, no stored settings, that
 accepts the first offer at once. -/
@@ -553,70 +500,37 @@ theorem pump_none {c : ClientConfig} {r : Entropy} {s u : ClientState}
   · intro hp
     cases hp with
     | done => rfl
+    | full => rfl
     | step ht _ => exact absurd ht (timer_none h)
   · rintro rfl
     exact .done _ h
 
 theorem pump_timer {c : ClientConfig} {r : Entropy} {s t u : ClientState}
-    (ht : ClientTimer c r s t) (huniq : ∀ t', ClientTimer c r s t' → t' = t) :
+    (ht : ClientTimer c r s t) (room : ClientOutputRoom c s)
+    (huniq : ∀ t', ClientTimer c r s t' → t' = t) :
     ClientPump c r s u ↔ ClientPump c r t u := by
   constructor
   · intro hp
     cases hp with
     | done _ h => exact absurd ht (timer_none h)
+    | full _ h _ _ => exact absurd room h
     | step ht' hp => rw [huniq _ ht'] at hp; exact hp
   · exact fun hp => .step ht hp
 
 theorem timer_start {c : ClientConfig} {r : Entropy} {s t : ClientState}
-    (hk : timerKind c s = some .start) : ClientTimer c r s t ↔ t = startClient c r s := by
+    (hk : timerKind c s = some .start) (room : ClientOutputRoom c s) :
+    ClientTimer c r s t ↔ t = startClient c r s := by
   constructor
   · intro ht
     cases ht <;> simp_all
   · rintro rfl
-    exact .start _ hk
+    exact .start _ hk room
 
 theorem timer_renew {c : ClientConfig} {r : Entropy} {s t : ClientState} {l : Lease}
     (hk : timerKind c s = some .renew) (hl : s.lease = some l) :
-    ClientTimer c r s t ↔ t = beginRenewal c r s l false := by
-  constructor
-  · intro ht
-    cases ht <;> simp_all
-  · rintro rfl
-    exact .renew _ _ hk hl
-
-/-- Elapsed time with no due timer before its last millisecond: the tick
-is the pump at its end. -/
-theorem advance_quiet {c : ClientConfig} {r : Entropy} :
-    ∀ (n : Nat) (s u : ClientState),
-      (∀ k, k < n → timerKind c { s with now := s.now + k } = none) →
-      (ClientAdvance c r n s u ↔ ClientPump c r { s with now := s.now + n } u)
-  | 0, s, u, _ => by
-    constructor
-    · intro h
-      cases h with
-      | zero hp => exact hp
-    · exact fun hp => .zero hp
-  | n + 1, s, u, hq => by
-    have h0 : timerKind c s = none := hq 0 (Nat.succ_pos _)
-    have hq' : ∀ k, k < n →
-        timerKind c { ({ s with now := s.now + 1 } : ClientState) with
-          now := ({ s with now := s.now + 1 } : ClientState).now + k } = none := by
-      intro k hk
-      have e : s.now + 1 + k = s.now + (k + 1) := by omega
-      simp only [e]
-      exact hq (k + 1) (by omega)
-    have ih := advance_quiet (r := r) n { s with now := s.now + 1 } u hq'
-    have e : s.now + 1 + n = s.now + (n + 1) := by omega
-    simp only [e] at ih
-    constructor
-    · intro h
-      cases h with
-      | succ hp ha =>
-        rw [pump_none h0] at hp
-        subst hp
-        exact ih.1 ha
-    · intro hp
-      exact .succ ((pump_none h0).2 rfl) (ih.2 hp)
+    ClientTimer c r s t → t = beginRenewal c r s l false := by
+  intro ht
+  cases ht <;> simp_all
 
 /-! ### A client run: INIT-REBOOT to BOUND, then RENEWING at T1
 
@@ -701,26 +615,14 @@ theorem candidateLease_timers : candidateLease.t1 = some 1800000 ∧
 theorem cBound_at_t1 :
     timerKind exampleClient { cBound with now := cBound.now + 1800000 } = some .renew := by decide
 
-theorem cBound_before_t1 (k : Nat) (hk : k < 1800000) :
-    timerKind exampleClient { cBound with now := cBound.now + k } = none := by
-  have hp : cBound.phase = .bound := by decide
-  have hc : cBound.candidate = none := by decide
-  have hn : cBound.nextAt = none := by decide
-  have h0 : cBound.now = 0 := by decide
-  obtain ⟨h1, h2, h3⟩ := candidateLease_timers
-  simp only [timerKind, reached, cBound_lease, hp, hc, hn, h0, h1, h2, h3, Option.any_some,
-    Option.any_none, Option.isSome_none, decide_eq_true_eq, Nat.zero_add]
-  simp only [show ¬ 3600000 ≤ k by omega, show ¬ 3150000 ≤ k by omega, show ¬ 1800000 ≤ k by omega,
-    decide_false]
-  simp +decide
-
 theorem h_start_quiet : timerKind exampleClient ({} : ClientState) = none := by decide
 theorem h_ack_actionable : actionable exampleClient cDrained ackMessage = true := by decide
 theorem h_drained_phase : cDrained.phase = .rebooting := by decide
 
 theorem boot_allowed : ClientTransition exampleClient exampleEntropy {}
     (.command (.boot (some savedLease))) .consumed cRebooting :=
-  .step (.boot (.done _ h_start_quiet) rfl) (.step (.start _ cBooted_due) (.done _ cRebooting_quiet))
+  .step (.boot (.done _ h_start_quiet) rfl (by decide))
+    (.step (.start _ cBooted_due (by decide)) (.done _ cRebooting_quiet))
 
 theorem drain_allowed : ClientTransition exampleClient exampleEntropy cRebooting .drain
     (.output (some (.send rebootRequest))) cDrained :=
@@ -728,20 +630,20 @@ theorem drain_allowed : ClientTransition exampleClient exampleEntropy cRebooting
 
 theorem ack_allowed : ClientTransition exampleClient exampleEntropy cDrained
     (.receive ackMessage) .consumed cChecking :=
-  .step (.receive (.done _ cDrained_quiet) (.inl (by rw [h_drained_phase]; decide))
+  .step (.receive (.done _ cDrained_quiet) (by decide)
     (.ack _ _ _ h_ack_actionable (by rw [h_drained_phase]; decide)
       (by rw [h_drained_phase]; decide) rfl ack_lease))
     (.done _ cChecking_quiet)
 
 theorem probe_allowed : ClientTransition exampleClient exampleEntropy cChecking
     (.probe 0xc000020a .clear) .consumed cBound :=
-  .step (.clear (.done _ cChecking_quiet) cChecking_candidate candidateLease_address)
+  .step (.clear (.done _ cChecking_quiet) cChecking_candidate candidateLease_address (by decide))
     (.done _ cBound_quiet)
 
 theorem tick_allowed : ClientTransition exampleClient exampleEntropy cBound
     (.tick 1800000) .consumed cRenewing :=
-  .step (.tick ((advance_quiet 1800000 cBound cRenewing cBound_before_t1).2
-    (.step (.renew _ _ cBound_at_t1 cBound_lease) (.done _ cRenewing_quiet))))
+  .step (.tick (.current
+    (.step (.renew _ _ cBound_at_t1 cBound_lease (by decide)) (.done _ cRenewing_quiet))))
     (.done _ cRenewing_quiet)
 
 theorem client_boot :
@@ -752,15 +654,19 @@ theorem client_boot :
   cases h with
   | step op pump =>
     cases op with
-    | boot p _ =>
+    | boot p _ _ =>
       rw [pump_none h_start_quiet] at p
       subst p
       change ClientPump _ _ cBooted u at pump
-      rw [pump_timer (.start _ cBooted_due : ClientTimer _ _ cBooted cRebooting)
-          (fun t h => (timer_start cBooted_due).1 h)] at pump
+      rw [pump_timer (.start _ cBooted_due (by decide) : ClientTimer _ _ cBooted cRebooting)
+          (by decide) (fun t h => (timer_start cBooted_due (by decide)).1 h)] at pump
       change ClientPump _ _ cRebooting u at pump
       rw [pump_none cRebooting_quiet] at pump
       exact ⟨rfl, pump⟩
+    | busy p full =>
+      rw [pump_none h_start_quiet] at p
+      subst p
+      exact absurd (by decide) full
 
 theorem client_drain :
     clientStep exampleClient exampleEntropy cRebooting .drain =
@@ -787,7 +693,7 @@ theorem client_ack :
     | fullReceive p hfull =>
       rw [pump_none cDrained_quiet] at p
       subst p
-      exact absurd (.inl (by rw [h_drained_phase]; decide)) hfull
+      exact absurd (by decide) hfull
     | receive p _ hs =>
       rw [pump_none cDrained_quiet] at p
       subst p
@@ -809,12 +715,16 @@ theorem client_probe :
   cases h with
   | step op pump =>
     cases op with
-    | clear p hc ha =>
+    | clear p hc ha _ =>
       rw [pump_none cChecking_quiet] at p
       subst p
       rw [cChecking_candidate] at hc
       cases hc
       exact ⟨rfl, (pump_none cBound_quiet).1 pump⟩
+    | fullProbe p _ _ full =>
+      rw [pump_none cChecking_quiet] at p
+      subst p
+      exact absurd (by decide) full
     | staleProbe p hst =>
       rw [pump_none cChecking_quiet] at p
       subst p
@@ -823,20 +733,21 @@ theorem client_probe :
 theorem client_tick :
     clientStep exampleClient exampleEntropy cBound (.tick 1800000) = (.consumed, cRenewing) := by
   have ht : ClientTimer exampleClient exampleEntropy { cBound with now := cBound.now + 1800000 }
-      cRenewing := .renew _ _ cBound_at_t1 cBound_lease
+      cRenewing := .renew _ _ cBound_at_t1 cBound_lease (by decide)
   have huniq : ∀ t, ClientTimer exampleClient exampleEntropy
       { cBound with now := cBound.now + 1800000 } t → t = cRenewing :=
-    fun t h => (timer_renew cBound_at_t1 cBound_lease).1 h
+    fun t h => timer_renew cBound_at_t1 cBound_lease h
   apply clientStep_eq tick_allowed
   intro o u h
   cases h with
   | step op pump =>
     cases op with
     | tick ha =>
-      have ha' := (advance_quiet (r := exampleEntropy) 1800000 cBound _ cBound_before_t1).1 ha
-      rw [pump_timer ht huniq, pump_none cRenewing_quiet] at ha'
-      subst ha'
-      exact ⟨rfl, (pump_none cRenewing_quiet).1 pump⟩
+      cases ha with
+      | current ha' =>
+        rw [pump_timer ht (by decide) huniq, pump_none cRenewing_quiet] at ha'
+        subst ha'
+        exact ⟨rfl, (pump_none cRenewing_quiet).1 pump⟩
 
 /-- What the run does: a broadcast INIT-REBOOT request; on the ACK an ARP
 probe of the address with sender IP 0 (RFC 2131 §4.4.1); on a clear probe
@@ -1580,7 +1491,7 @@ theorem cReleased_quiet : timerKind exampleClient cReleased = none := by decide
 
 theorem release_allowed : ClientTransition exampleClient exampleEntropy cBound
     (.command .release) .consumed cReleased :=
-  .step (.release (.done _ cBound_quiet) cBound_lease) (.done _ cReleased_quiet)
+  .step (.release (.done _ cBound_quiet) cBound_lease (by decide)) (.done _ cReleased_quiet)
 
 theorem client_release :
     clientStep exampleClient exampleEntropy cBound (.command .release) = (.consumed, cReleased) := by
@@ -1589,12 +1500,16 @@ theorem client_release :
   cases h with
   | step op pump =>
     cases op with
-    | release p hl =>
+    | release p hl _ =>
       rw [pump_none cBound_quiet] at p
       subst p
       rw [cBound_lease] at hl
       cases hl
       exact ⟨rfl, (pump_none cReleased_quiet).1 pump⟩
+    | busy p full =>
+      rw [pump_none cBound_quiet] at p
+      subst p
+      exact absurd (by decide) full
 
 /-- The release is unicast to the server from the address, and the
 client reports that it stopped using the address (RFC 2131 §4.4.6). -/
@@ -1709,6 +1624,33 @@ theorem client_capacity {c : ClientConfig} {r : Entropy} (hc : c.Sound) {st : Cl
 
 #print axioms client_capacity
 
+/-- The live lease's reserved expiry notice is counted with queued output. -/
+theorem client_output_capacity {c : ClientConfig} {r : Entropy} (hc : c.Sound)
+    {st : ClientState} (h : (client c).Reachable c r st) :
+    ClientOutputBound.charge st ≤ c.outputCapacity := by
+  obtain ⟨_, _, run⟩ := client_reachable_run hc h
+  exact ClientOutputBound.output_bounded run
+
+/-- Pending server probes are bounded by the trusted address catalog. -/
+theorem server_probe_capacity {c : ServerConfig} {r : Entropy} {now : Nat}
+    {committed : List Binding} {unavailable : List IPv4} (hc : c.Sound)
+    (hdb : DatabaseSound now committed unavailable) {st : ServerState}
+    (h : (server c).Reachable c r now committed unavailable st) :
+    st.checks.length ≤ (Probes.addresses c).length := by
+  obtain ⟨_, _, run⟩ := server_reachable_run hc hdb h
+  exact Probes.pending_bounded run
+
+/-- The same client step meets the engine's run-based progress contract. -/
+theorem client_correct {c : ClientConfig} (hc : c.Sound) :
+    ClientCorrect c (clientStep c) :=
+  ⟨hc, fun _ _ _ _ _ _ enabled => clientStep_spec enabled⟩
+
+/-- The same server step meets the engine's run-based progress contract. -/
+theorem server_correct {c : ServerConfig} {now : Nat} {committed : List Binding}
+    {unavailable : List IPv4} (hc : c.Sound) (hdb : DatabaseSound now committed unavailable) :
+    ServerCorrect c now committed unavailable (serverStep c) :=
+  ⟨hc, hdb, fun _ _ _ _ _ _ enabled => serverStep_spec enabled⟩
+
 /-! ### Summary -/
 
 /-- The hypotheses of the step obligations hold for the example
@@ -1717,6 +1659,46 @@ theorem dhcp_hypotheses :
     exampleClient.Sound ∧ exampleServer.Sound ∧ DatabaseSound 0 [] [] :=
   ⟨exampleClient_sound, exampleServer_sound, empty_database_sound⟩
 
+/-- One codec and its client/server models meet the protocol interface,
+both engine interfaces, progress and all four capacity bounds together.
+The same models release leases, and have sound nonempty configurations. -/
+theorem dhcp_satisfiable :
+    Dhcp.Interface.CodecObligations decoder Dhcp.Interface.modelEncoder ∧
+    (∀ c, Interface.ClientObligations c (client c)) ∧
+    (∀ c, Interface.ServerObligations c (server c)) ∧
+    (∀ c : ClientConfig, c.Sound → ClientCorrect c (clientStep c)) ∧
+    (∀ (c : ServerConfig) now committed unavailable, c.Sound → DatabaseSound now committed unavailable →
+      ServerCorrect c now committed unavailable (serverStep c)) ∧
+    (∀ (c : ClientConfig) r st, c.Sound → (client c).Reachable c r st →
+      st.offers.length ≤ c.offerCapacity ∧ ClientOutputBound.charge st ≤ c.outputCapacity) ∧
+    (∀ (c : ServerConfig) r now committed unavailable st, c.Sound → DatabaseSound now committed unavailable →
+      (server c).Reachable c r now committed unavailable st →
+      Capacity.outputSize st ≤ c.outputCapacity ∧ st.checks.length ≤ (Probes.addresses c).length) ∧
+    exampleClient.Sound ∧ exampleServer.Sound ∧ DatabaseSound 0 [] [] ∧
+    clientStep exampleClient exampleEntropy cBound (.command .release) = (.consumed, cReleased) ∧
+    cReleased.phase = .stopped ∧ cReleased.lease = none ∧
+    (∀ d reply, serverStep exampleServer exampleEntropy (svDone d reply)
+      (.receive releaseReceived) = (.consumed, svReleased d reply)) ∧
+    (∀ d, d = some [79, 75] ∨ d = none → ∀ reply : Message, reply.yiaddr = 0xc000020a →
+      (svReleased d reply).bindings.map (·.active) = [false] ∧
+      (svReleased d reply).storage = .queued ∧
+      (svReleased d reply).afterStored = [.released (clientKey releaseReceived.message) 0xc000020a]) := by
+  exact ⟨codec_obligations, client_obligations, server_obligations,
+    fun _ hc => client_correct hc, fun _ _ _ _ hc hdb => server_correct hc hdb,
+    fun _ _ _ hc h => ⟨client_capacity hc h, client_output_capacity hc h⟩,
+    fun _ _ _ _ _ _ hc hdb h => ⟨server_capacity hc hdb h, server_probe_capacity hc hdb h⟩,
+    exampleClient_sound, exampleServer_sound, empty_database_sound,
+    client_release, client_release_outputs.1, client_release_outputs.2.1,
+    server_release, server_release_outputs⟩
+
+#print axioms dhcp_satisfiable
+#print axioms codec_obligations
+#print axioms client_obligations
+#print axioms server_obligations
+#print axioms client_correct
+#print axioms server_correct
+#print axioms client_output_capacity
+#print axioms server_probe_capacity
 #print axioms dhcp_hypotheses
 #print axioms client_release
 #print axioms client_release_outputs
