@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoAsn1.Groups.U32_Insts_CoreConvertTryFromU128TryFromIntError_try_from
-public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
 public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
+public import FictionetProtoAsn1.Groups.asn1_GetHeader_finish_header
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_2
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_1
 @[expose] public section
@@ -190,44 +190,14 @@ def asn1.GetHeader.advance_byte
             else
               if self.tag.constructed
               then
-                let (l2, b2) ←
-                  match length with
-                  | fictionet_codec.ber.Extent.Definite n =>
-                    do
-                    let i ← asn1.MAX_INPUT
-                    let b3 ← if n > i
-                               then ok true
-                               else ok false
-                    ok (l1, b3)
-                  | fictionet_codec.ber.Extent.Indefinite => ok (l1, false)
-                if b2
-                then
-                  ok (core.result.Result.Err asn1.Error.TooLong,
-                    { self with length := l2, octets := val })
-                else
-                  ok (core.result.Result.Ok (some { tag := self.tag, length }),
-                    { self with phase := 3#u8, length := l2, octets := val })
+                asn1.GetHeader.finish_header
+                  { self with length := l1, octets := val } length
               else
                 ok (core.result.Result.Err asn1.Error.Indefinite,
                   { self with length := l1, octets := val })
           else
-            let (l2, b1) ←
-              match length with
-              | fictionet_codec.ber.Extent.Definite n =>
-                do
-                let i ← asn1.MAX_INPUT
-                let b2 ← if n > i
-                           then ok true
-                           else ok false
-                ok (l1, b2)
-              | fictionet_codec.ber.Extent.Indefinite => ok (l1, false)
-            if b1
-            then
-              ok (core.result.Result.Err asn1.Error.TooLong,
-                { self with length := l2, octets := val })
-            else
-              ok (core.result.Result.Ok (some { tag := self.tag, length }),
-                { self with phase := 3#u8, length := l2, octets := val })
+            asn1.GetHeader.finish_header
+              { self with length := l1, octets := val } length
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
