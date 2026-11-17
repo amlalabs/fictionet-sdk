@@ -1014,7 +1014,6 @@ structure Connection where
   streamIds : List Nat := []
   pushIds : List Nat := []
   streams : Nat → Option Stream := fun _ => none
-  used : Nat → Bool := fun _ => false
   pushes : Nat → Option Push := fun _ => none
   peerSettings : Settings := {}
   settingsReceived : Bool := false
@@ -1050,6 +1049,31 @@ def initial (c : Config) (n : Negotiated) : Connection :=
 /-- RFC 9114 section 6: update one stream without changing other streams. -/
 def putStream (s : Connection) (id : Nat) (v : Stream) : Connection :=
   { s with streams := fun x => if x = id then some v else s.streams x, streamIds := if id ∈ s.streamIds then s.streamIds else s.streamIds ++ [id] }
+
+/-- RFC 9114 sections 4.1, 4.4 and 6: once both halves are terminal and
+all deferred frames are resolved, only already-owned output notifications can
+remain. Critical streams remain until connection disposal. Client cancellation
+must have been reported, or its response completed, before forgetting its row.
+Provider ID non-reuse is a trace duty, not a lifetime HTTP allocation bitmap. -/
+def Retirable (c : Config) (s : Connection) (id : Nat) : Prop :=
+  ∃ r, s.streams id = some r ∧ r.receivingOpen = false ∧ r.sendingOpen = false ∧
+    r.pending = [] ∧ r.kind ≠ .control ∧ r.kind ≠ .encoder ∧ r.kind ≠ .decoder ∧
+    (c.role = .server ∨ r.receiving.complete = true ∨ r.cancellationNotified = true ∨ r.kind = .ignored)
+
+def retireStream (s : Connection) (id : Nat) : Connection :=
+  { s with
+    streams := fun other => if other = id then none else s.streams other
+    streamIds := s.streamIds.filter fun other => other != id }
+
+theorem retireStream_absent (s : Connection) (id : Nat) :
+    (retireStream s id).streams id = none ∧ id ∉ (retireStream s id).streamIds := by
+  simp [retireStream]
+
+theorem retireStream_other (s : Connection) (id other : Nat) (different : other ≠ id) :
+    (retireStream s id).streams other = s.streams other := by simp [retireStream, different]
+
+theorem retireStream_outputs (s : Connection) (id : Nat) :
+    (retireStream s id).lower = s.lower ∧ (retireStream s id).upper = s.upper := ⟨rfl, rfl⟩
 
 /-- RFC 9114 section 4.6: push identities survive every update. -/
 def putPush (s : Connection) (id : Nat) (v : Push) : Connection :=
@@ -1534,16 +1558,15 @@ def resume (c : Config) (s : Connection) (id : Nat)
 local streams are opened by constrained engine actions. -/
 def peerOpen (c : Config) (s : Connection) (id : Nat) : Connection := by
   classical
-  exact if s.used id ∨ ¬ VarInt id ∨
+  exact if s.streams id ≠ none ∨ ¬ VarInt id ∨
     id % 2 = (if c.role = .client then 0 else 1) then connectionError s .streamCreation
   else if id % 4 = 1 then connectionError s .streamCreation
   else
-    let s' := { s with used := fun x => x = id || s.used x }
     if id % 4 = 0 then
       if ∃ n, s.sentGoaway = some n ∧ n ≤ id then
-        cancelStream c (putStream s' id { kind := .request, isLocal := false }) id .requestRejected true
-      else putStream s' id { kind := .request, isLocal := false }
-    else putStream s' id { kind := .prefix, isLocal := false, sendingOpen := false }
+        cancelStream c (putStream s id { kind := .request, isLocal := false }) id .requestRejected true
+      else putStream s id { kind := .request, isLocal := false }
+    else putStream s id { kind := .prefix, isLocal := false, sendingOpen := false }
 
 /-- RFC 9114 section 6.2 and RFC 9204 section 4.2: critical stream identities
 are never replaced; unknown types are drained or stopped, never fatal. -/
@@ -1764,7 +1787,7 @@ def requestStartup (s : Connection) : Connection :=
 immediately queues its prefix and SETTINGS. QPACK completion only writes its
 own prefix. No transport allocation is hidden inside a prefix write. -/
 def startup (c : Config) (s : Connection) (kind : Critical) (id : Nat) : Connection :=
-  let s' := { s with opening := none, used := fun n => n = id || s.used n }
+  let s' := { s with opening := none }
   match kind with
   | .control =>
     let s' := putStream { s' with localControl := some id } id
@@ -1797,7 +1820,8 @@ def StartupOutput : Lower → Prop
 /-- RFC 9114 section 6.2: local unidirectional identities are fresh and
 initiated by the correct endpoint, including each of the three startup streams. -/
 def FreshUni (c : Config) (s : Connection) (id : Nat) : Prop :=
-  VarInt id ∧ s.used id = false ∧ id % 4 = if c.role = .client then 2 else 3
+  VarInt id ∧ s.streams id = none ∧ s.availableUni ≠ some id ∧
+    id % 4 = if c.role = .client then 2 else 3
 
 /-- Each direction has one pending allocation and one unclaimed result.
 The application supplies no stream ID and retains its message until the actual
@@ -1831,7 +1855,7 @@ def allocationComplete (s : Connection) (request : Http3Stream.OpenRequest) (id 
   let next := match request.direction with
     | .bidi => { s with applicationBidi := none, availableBidi := some id }
     | .uni => { s with applicationUni := none, availableUni := some id }
-  emit { next with used := fun n => n = id || s.used n } [] [.allocated request id]
+  emit next [] [.allocated request id]
 
 def allocationFailed (s : Connection) (request : Http3Stream.OpenRequest)
     (reason : Http3Stream.OpenFailure) : Connection :=
@@ -1841,13 +1865,13 @@ def allocationFailed (s : Connection) (request : Http3Stream.OpenRequest)
   emit next [] [.allocationFailed request reason]
 
 def FreshLocal (c : Config) (s : Connection) (dir : Http3Stream.Direction) (id : Nat) : Prop :=
-  VarInt id ∧ s.used id = false ∧
+  VarInt id ∧ s.streams id = none ∧ availableStream s dir ≠ some id ∧
   id % 4 = (if c.role = .client then 0 else 1) + (if dir = .uni then 2 else 0)
 
 /-- Only a completed, unclaimed allocation can become an HTTP stream.
 Claiming consumes the result slot; another message cannot reuse that result. -/
 def Allocated (s : Connection) (dir : Http3Stream.Direction) (id : Nat) : Prop :=
-  availableStream s dir = some id ∧ s.used id = true ∧ s.streams id = none
+  availableStream s dir = some id ∧ s.streams id = none
 
 /-- An unused allocation can be returned without manufacturing an empty HTTP
 request. Reset consumes the allocated name but frees the bounded result slot. -/
@@ -2221,6 +2245,7 @@ inductive Event where
   | openQpack (kind : Critical)
   | allocate (direction : Http3Stream.Direction)
   | abandonAllocation (direction : Http3Stream.Direction) (stream : Nat)
+  | retireStream (stream : Nat)
   | opened (request : Http3Stream.OpenRequest) (stream : Nat)
   | openFailed (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
   | peerOpen (stream : Nat)
@@ -2268,6 +2293,20 @@ inductive Event where
   | drain (lowerCount upperCount : Nat)
   deriving Repr
 
+/-- RFC 9000 sections 2.1 and 4.6, required from either stream provider:
+an identity is reported opened exactly once in an epoch. This is a predicate
+on the ghost service trace. It is not a set retained by HTTP. The old `used`
+function demanded a lifetime bitmap even after a stream could be retired.
+QUIC's fit must establish this from actual correlated provider completions,
+including implicit peer streams; deleting HTTP history does not waive it. -/
+def openedIdentity : Event → Option Nat
+  | .opened _ id | .peerOpen id => some id
+  | _ => none
+
+def ProviderNames (states : Nat → Connection) (events : Nat → Event) : Prop :=
+  ∀ earlier later id, earlier < later → (states earlier).epoch = (states later).epoch →
+    openedIdentity (events earlier) = some id → openedIdentity (events later) ≠ some id
+
 /-- RFC 9114 section 8 and RFC 9204 sections 6 and 7.4: malformed-codec
 inputs are tied to the affected semantic boundary, not arbitrary error codes.
 Competing codec faults may be detected in either order. -/
@@ -2300,6 +2339,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | abandonAllocation (s : Connection) (dir : Http3Stream.Direction) (id : Nat)
       (valid : Allocated s dir id) :
       CoreStep c s (.abandonAllocation dir id) (abandonAllocation s dir id)
+  | retireStream (s : Connection) (id : Nat) (ready : Retirable c s id) :
+      CoreStep c s (.retireStream id) (retireStream s id)
   | allocated (s : Connection) (request : Http3Stream.OpenRequest) (id : Nat)
       (pending : applicationPending s request.direction = some request)
       (current : request.epoch = s.epoch) (application : 3 ≤ request.ticket)
@@ -2608,6 +2649,7 @@ inductive Opportunity where
   | service
   | resume (stream : Nat) (duplicates excess repair : Bool)
   | expire (push : Nat)
+  | retire (stream : Nat)
 
 /-- Only the permitted prefix is offered during startup. Testing the whole
 outlet would incorrectly hide an open request behind a later application write. -/
@@ -2681,6 +2723,9 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
       ∃ p, s.pushes push = some p ∧ p.fields = none ∧ p.stream ≠ none ∧
         p.firstSeen + c.pushWaitMilliseconds ≤ s.now
     then some (.expirePush push) else none
+  | .retire id =>
+    if s.closed = false ∧ InputReady c s (.retireStream id) ∧ Retirable c s id
+    then some (.retireStream id) else none
 
 /-- Progress constrains the driver at real opportunities. It does not assume
 future network progress or consumer room. Eventual service additionally needs
@@ -2750,6 +2795,14 @@ theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) 
       exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
         .core _ (.expirePush s push p found unknown stream due), .inl rfl, rfl⟩⟩
     next => cases chosen
+  | retire id =>
+    simp only [dispatch] at chosen
+    split at chosen
+    next ready =>
+      cases chosen
+      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
+        .core _ (.retireStream s id ready.2.2), .inl rfl, rfl⟩⟩
+    next => cases chosen
 
 /-- RFC 9114 sections 3 through 10 and RFC 9204: the engine contract is
 its valid initial state, stateful transitions and scheduling obligations. -/
@@ -2758,6 +2811,7 @@ def Conforms (trust : SetupTrust) (c : Config) (states : Nat → Connection) (ev
   ConfigValid c ∧ NegotiatedValid c (states 0).negotiated ∧
   SetupEvidence trust c (states 0).negotiated ∧
   states 0 = initial c (states 0).negotiated ∧
+  ProviderNames states events ∧
   (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events opportunities
 
 /-! RFC examples at the typed codec boundary. Byte-level versions of all five
@@ -2890,6 +2944,45 @@ example :
   simp [NegotiatedValid, config, negotiated, Http3Stream.counterBound, ascii]
   decide +kernel
 def fresh : Connection := initial config negotiated
+
+def finishedRow : Stream :=
+  { kind := .request, isLocal := true, receivingOpen := false, sendingOpen := false,
+    receiving := { phase := .finished, complete := true },
+    sending := { phase := .finished, complete := true } }
+
+def awaitingRetirement : Connection := putStream { fresh with upper := [.complete 0] } 0 finishedRow
+
+theorem finished_retirable : Retirable config awaitingRetirement 0 := by
+  refine ⟨finishedRow, ?_⟩
+  decide +kernel
+
+example : Run config awaitingRetirement [.retireStream 0] (retireStream awaitingRetirement 0) := by
+  refine .cons _ _ _ _ _ ?_ (.nil _)
+  refine Or.inl ⟨rfl, ?_, _, _, .core _ (.retireStream _ _ finished_retirable), .inl rfl, ?_⟩
+  · simp [InputReady, awaitingRetirement, putStream, fresh, initial]
+  · simp [closeNotifications, retireStream, awaitingRetirement, putStream, fresh, initial]
+
+example : (retireStream awaitingRetirement 0).streamIds = [] ∧
+    (retireStream awaitingRetirement 0).streams 0 = none ∧
+    (retireStream awaitingRetirement 0).upper = [.complete 0] := by decide +kernel
+
+example : ¬ Retirable config (putStream fresh 0 { kind := .request, isLocal := true }) 0 := by
+  simp [Retirable, putStream]
+
+example : ¬ Retirable config (putStream fresh 2 { finishedRow with kind := .control }) 2 := by
+  simp [Retirable, putStream]
+
+example : ProviderNames (fun _ => fresh) (fun n => if n = 0 then .peerOpen 0 else .tick n) := by
+  intro earlier later id before _ first second
+  by_cases zero : earlier = 0
+  · subst earlier
+    have nonzero : later ≠ 0 := by omega
+    simp [nonzero, openedIdentity] at second
+  · simp [zero, openedIdentity] at first
+
+example : ¬ ProviderNames (fun _ => fresh) (fun _ => .peerOpen 0) := by
+  intro names
+  exact names 0 1 0 (by decide) rfl rfl rfl
 
 example : dispatch config fresh .service = some .sendOpportunity := by
   simp [dispatch, fresh, initial, InputReady, nextCritical]
@@ -3147,15 +3240,15 @@ example : Run config encoderReady
     · decide
     · simp [bidiDispatched]
     · rfl
-    · exact ⟨by unfold VarInt; decide, rfl, rfl⟩
+    · exact ⟨by unfold VarInt; decide, rfl, by decide, rfl⟩
   apply Run.cons (next := bidiAbandoned)
-  · exact startup_edge rfl rfl trivial (.abandonAllocation _ _ _ ⟨rfl, rfl, rfl⟩)
+  · exact startup_edge rfl rfl trivial (.abandonAllocation _ _ _ ⟨rfl, rfl⟩)
   exact Run.nil _
 
 example : bidiAbandoned.opening = some ⟨0, 1, .uni⟩ ∧
-    bidiAbandoned.availableBidi = none ∧ bidiAbandoned.used 0 = true ∧
+    bidiAbandoned.availableBidi = none ∧ ¬ Allocated bidiAbandoned .bidi 0 ∧
     bidiAbandoned.lower = [.reset 0 .noError] ∧
-    bidiAbandoned.upper = [.allocated ⟨0, 3, .bidi⟩ 0] := by decide
+    bidiAbandoned.upper = [.allocated ⟨0, 3, .bidi⟩ 0] := by unfold Allocated; decide
 
 example : ¬ CanAllocate config bidiAllocated .bidi := by
   rintro ⟨_, _, _, vacant, _⟩
@@ -3208,10 +3301,10 @@ example (final : Connection) : ¬ Run config decoderReady duplicateStreamRun fin
     cases h with
     | allocated _ _ _ _ application _ _ _ => simp at application
     | opened _ _ _ _ _ _ _ fresh =>
-      have alreadyUsed : decoderReady.used 6 = true := rfl
+      have alreadyUsed : (decoderReady.streams 6).isSome = true := rfl
       unfold FreshUni at fresh
-      rw [alreadyUsed] at fresh
-      cases fresh.2.1
+      rw [fresh.2.1] at alreadyUsed
+      cases alreadyUsed
   intro history
   cases history with
   | cons _ _ _ _ _ hstep _ =>
