@@ -61,8 +61,8 @@ theorem reflect_timestamp_shape (now : Nat) (source bytes : List UInt8)
             (by rw [stampLength]; omega) long
         · exact ⟨rfl, rfl⟩
 
-theorem timestamp_minimum (position length : Nat) (data : List UInt8)
-    (clear : ipv4OptionErrors position (.tlv 68 length data) = []) :
+theorem timestamp_minimum_mode (position length : Nat) (data : List UInt8) (sending : Bool)
+    (clear : ipv4OptionErrors position (.tlv 68 length data) sending = []) :
     4 ≤ length ∧ 5 ≤ byteAt data 0 := by
   unfold ipv4OptionErrors at clear
   simp only [Nat.reduceEqDiff, ite_true] at clear
@@ -75,9 +75,13 @@ theorem timestamp_minimum (position length : Nat) (data : List UInt8)
       cases clear
     omega
 
+theorem timestamp_minimum (position length : Nat) (data : List UInt8)
+    (clear : ipv4OptionErrors position (.tlv 68 length data) = []) :
+    4 ≤ length ∧ 5 ≤ byteAt data 0 := timestamp_minimum_mode position length data false clear
+
 /-- Framing a complete type/length option followed by more options keeps
 its exact data and continues at its declared end. -/
-theorem frame_tlv_append (position : Nat) (kind length : UInt8) (data rest : List UInt8)
+private theorem frame_tlv_append (position : Nat) (kind length : UInt8) (data rest : List UInt8)
     (notEnd : kind.toNat ≠ 0) (notNop : kind.toNat ≠ 1)
     (minimum : 2 ≤ length.toNat) (size : data.length = length.toNat - 2) :
     (frameIpv4Options position (kind :: length :: (data ++ rest))).items =
@@ -110,14 +114,14 @@ theorem option_two_octets (bytes : List UInt8) (kind length : UInt8)
 
 /-- Stamping timestamps preserves the complete semantic source-route list.
 The proof follows the same option boundaries as the accepted framing. -/
-theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
-    (area : List UInt8) (position fuel : Nat) (enough : area.length ≤ fuel)
+theorem stampArea_routes_mode (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
+    (area : List UInt8) (position fuel : Nat) (fresh sending : Bool) (enough : area.length ≤ fuel)
     (framed : (frameIpv4Options position area).error = none)
     (clear : ∀ item ∈ (frameIpv4Options position area).items,
-      ipv4OptionErrors item.1 item.2 = []) :
-    (stampArea now (some source) false fuel area).length = area.length ∧
-    (frameIpv4Options position (stampArea now (some source) false fuel area)).error = none ∧
-    framedSourceRoutes position (stampArea now (some source) false fuel area) =
+      ipv4OptionErrors item.1 item.2 sending = []) :
+    (stampArea now (some source) fresh fuel area).length = area.length ∧
+    (frameIpv4Options position (stampArea now (some source) fresh fuel area)).error = none ∧
+    framedSourceRoutes position (stampArea now (some source) fresh fuel area) =
       framedSourceRoutes position area := by
   match area with
   | [] => simp [stampArea, framedSourceRoutes, frameIpv4Options]
@@ -133,11 +137,11 @@ theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : sourc
           have tailFrame : (frameIpv4Options (position + 1) rest).error = none :=
             beforeFrame.2.symm.trans framed
           have tailClear : ∀ item ∈ (frameIpv4Options (position + 1) rest).items,
-              ipv4OptionErrors item.1 item.2 = [] := by
+              ipv4OptionErrors item.1 item.2 sending = [] := by
             intro item member
             exact clear item (by rw [beforeFrame.1]; exact List.mem_cons_of_mem _ member)
-          obtain ⟨length, sound, routes⟩ := stampArea_routes now source sourceLength rest
-            (position + 1) fuel (by simpa using enough) tailFrame tailClear
+          obtain ⟨length, sound, routes⟩ := stampArea_routes_mode now source sourceLength rest
+            (position + 1) fuel fresh sending (by simpa using enough) tailFrame tailClear
           simp only [nop, Nat.reduceEqDiff, ite_true, ite_false]
           refine ⟨by simp [length], ?_, ?_⟩
           · exact (frame_nop position kind _ nop).2.trans sound
@@ -157,7 +161,8 @@ theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : sourc
               let body := data.take (length.toNat - 2)
               let tail := data.drop (length.toNat - 2)
               let original := kind :: length :: body
-              let changed := if kind.toNat = 68 then reflectOption4 now source original else original
+              let changed := if kind.toNat = 68 ∧ (fresh = false ∨ byteAt original 2 = 5) then
+                reflectOption4 now source original else original
               have bodyLength : body.length = length.toNat - 2 := by
                 simp only [body, List.length_take]
                 omega
@@ -169,12 +174,12 @@ theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : sourc
               rw [bodyParts] at originalFrame
               have tailFrame : (frameIpv4Options (position + length.toNat) tail).error = none :=
                 originalFrame.2.symm.trans framed
-              have optionClear : ipv4OptionErrors position (.tlv kind.toNat length.toNat body) = [] := by
+              have optionClear : ipv4OptionErrors position (.tlv kind.toNat length.toNat body) sending = [] := by
                 exact clear (position, .tlv kind.toNat length.toNat body) (by
                   rw [originalFrame.1]
                   exact List.mem_cons_self)
               have tailClear : ∀ item ∈ (frameIpv4Options (position + length.toNat) tail).items,
-                  ipv4OptionErrors item.1 item.2 = [] := by
+                  ipv4OptionErrors item.1 item.2 sending = [] := by
                 intro item member
                 apply clear
                 rw [originalFrame.1]
@@ -183,11 +188,12 @@ theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : sourc
                 simp only [tail, List.length_drop]
                 simp only [List.length_cons] at enough
                 omega
-              obtain ⟨tailLength, tailSound, tailRoutes⟩ := stampArea_routes now source sourceLength tail
-                (position + length.toNat) fuel tailRoom tailFrame tailClear
+              obtain ⟨tailLength, tailSound, tailRoutes⟩ := stampArea_routes_mode now source sourceLength tail
+                (position + length.toNat) fuel fresh sending tailRoom tailFrame tailClear
               have changedShape : changed.length = length.toNat ∧ changed.take 2 = [kind, length] := by
-                by_cases timestamp : kind.toNat = 68
-                · obtain ⟨minLen, pointer⟩ := timestamp_minimum position length.toNat body (by
+                by_cases stamping : kind.toNat = 68 ∧ (fresh = false ∨ byteAt original 2 = 5)
+                · have timestamp := stamping.1
+                  obtain ⟨minLen, pointer⟩ := timestamp_minimum_mode position length.toNat body sending (by
                     simpa only [timestamp] using optionClear)
                   have kindByte : byteAt original 0 = 68 := by simp [original, byteAt, timestamp]
                   have lengthByte : byteAt original 1 = original.length := by
@@ -195,25 +201,25 @@ theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : sourc
                   have pointerByte : 5 ≤ byteAt original 2 := by simpa [original, byteAt] using pointer
                   obtain ⟨preserves, prefixEq⟩ := reflect_timestamp_shape now source original sourceLength
                     kindByte lengthByte (by omega) pointerByte
-                  simp only [changed, timestamp, ite_true]
+                  simp only [changed, stamping]
                   exact ⟨preserves.trans originalLength, prefixEq.trans (by simp [original])⟩
-                · simp [changed, timestamp, original, originalLength]
+                · simp [changed, stamping, original, originalLength]
               have changedParts := option_two_octets changed kind length changedShape.2
               have changedBodyLength : (changed.drop 2).length = length.toNat - 2 := by
                 simp only [List.length_drop, changedShape.1]
               have changedFrame := frame_tlv_append position kind length (changed.drop 2)
-                (stampArea now (some source) false fuel tail) ending nop minimum changedBodyLength
+                (stampArea now (some source) fresh fuel tail) ending nop minimum changedBodyLength
               change (frameIpv4Options position
-                  ((kind :: length :: changed.drop 2) ++ stampArea now (some source) false fuel tail)).items = _ ∧
+                  ((kind :: length :: changed.drop 2) ++ stampArea now (some source) fresh fuel tail)).items = _ ∧
                 (frameIpv4Options position
-                  ((kind :: length :: changed.drop 2) ++ stampArea now (some source) false fuel tail)).error = _
+                  ((kind :: length :: changed.drop 2) ++ stampArea now (some source) fresh fuel tail)).error = _
                 at changedFrame
               rw [← changedParts] at changedFrame
-              simp only [Option.isSome_some, Option.getD_some, true_or, and_true]
-              change (changed ++ stampArea now (some source) false fuel tail).length =
+              simp only [Option.isSome_some, Option.getD_some, true_or, true_and]
+              change (changed ++ stampArea now (some source) fresh fuel tail).length =
                   (kind :: length :: data).length ∧
-                (frameIpv4Options position (changed ++ stampArea now (some source) false fuel tail)).error = none ∧
-                framedSourceRoutes position (changed ++ stampArea now (some source) false fuel tail) =
+                (frameIpv4Options position (changed ++ stampArea now (some source) fresh fuel tail)).error = none ∧
+                framedSourceRoutes position (changed ++ stampArea now (some source) fresh fuel tail) =
                   framedSourceRoutes position (kind :: length :: data)
               refine ⟨?_, changedFrame.2.trans tailSound, ?_⟩
               · rw [List.length_append, changedShape.1, tailLength]
@@ -230,6 +236,17 @@ theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : sourc
 termination_by fuel
 decreasing_by
   all_goals omega
+
+theorem stampArea_routes (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
+    (area : List UInt8) (position fuel : Nat) (enough : area.length ≤ fuel)
+    (framed : (frameIpv4Options position area).error = none)
+    (clear : ∀ item ∈ (frameIpv4Options position area).items,
+      ipv4OptionErrors item.1 item.2 = []) :
+    (stampArea now (some source) false fuel area).length = area.length ∧
+    (frameIpv4Options position (stampArea now (some source) false fuel area)).error = none ∧
+    framedSourceRoutes position (stampArea now (some source) false fuel area) =
+      framedSourceRoutes position area :=
+  stampArea_routes_mode now source sourceLength area position fuel false false enough framed clear
 
 theorem stampHeader4_routes (now : Nat) (source h : List UInt8)
     (sourceLength : source.length = 4) (long : 20 ≤ h.length)
@@ -272,6 +289,7 @@ theorem stampHeader4_routes (now : Nat) (source h : List UInt8)
 
 #print axioms reflect_timestamp_shape
 #print axioms stampArea_routes
+#print axioms stampArea_routes_mode
 #print axioms stampHeader4_routes
 
 end IpSpec.Interface
