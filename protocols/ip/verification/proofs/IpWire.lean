@@ -1,9 +1,10 @@
 import FictionetProtoIp
 import IpProtoSpec
 import CodecMeaning.Checksum
+import CodecMeaning.Emit
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_ip fictionet_codec CodecMeaning
+open fictionet_proto_ip fictionet_codec CodecMeaning Library
 
 namespace IpWire
 
@@ -100,6 +101,101 @@ theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.v
       have zero : sum.val = 0 := by rw [same]; rfl
       simp [WP.spec_ok, ← verified, zero, lengthEq]
 
+/-- The IPv4 emitter writes precisely the unsent prefix of its header,
+independently of how the output capacity is split across calls. -/
+theorem ipv4_put_writes (s : ip.PutIpv4) (position : s.at.val ≤ s.length.val)
+    (bound : s.length.val ≤ 60) :
+    Writes ip.PutIpv4.Insts.Fictionet_codecEmitEmit s
+      ((s.bytes.val.take s.length.val).drop s.at.val) := by
+  refine writes_of_step (fun e bytes => e.at.val ≤ e.length.val ∧ e.length.val ≤ 60 ∧
+    bytes = (e.bytes.val.take e.length.val).drop e.at.val) ?_ ⟨position, bound, rfl⟩
+  intro e W invariant
+  obtain ⟨ha, hl, same⟩ := invariant
+  subst W
+  intro out
+  have arraySize : e.bytes.val.length = 60 := e.bytes.property
+  have remaining : (core.num.Usize.saturating_sub e.length e.at).val = e.length.val - e.at.val :=
+    usize_sat_sub_val _ _
+  generalize hsub : core.num.Usize.saturating_sub e.length e.at = left at remaining
+  generalize hmin : core.cmp.impls.OrdUsize.min left (Slice.len out) = count
+  have countVal : count.val = min (e.length.val - e.at.val) out.val.length := by
+    rw [← hmin]
+    simp [remaining]
+  have endVal : (core.num.Usize.saturating_add e.at count).val = e.at.val + count.val := by
+    have := usize_sat_add_val e.at count
+    scalar_tac
+  generalize hadd : core.num.Usize.saturating_add e.at count = finish at endVal
+  have inputRange : e.at ≤ finish ∧ finish.val ≤ (Array.to_slice e.bytes).length := by
+    simp [Array.to_slice, arraySize]
+    scalar_tac
+  have outputRange : count.val ≤ out.length := by scalar_tac
+  simp only [ip.PutIpv4.Insts.Fictionet_codecEmitEmit.emit, lift, bind_ok, hsub, hmin, hadd,
+    core.slice.Slice.get, core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeUsizeSlice.get,
+    core.slice.index.SliceIndexRangeToUsizeSlice.get_mut, inputRange, outputRange, and_self, ↓reduceIte,
+    core.slice.Slice.copy_from_slice, uncurry_apply_pair]
+  have hlen : (Slice.from (List.slice e.at.val finish.val (Array.to_slice e.bytes).val)
+      (by scalar_tac) : Slice U8).length = count.val := by
+    simp [List.slice, Array.to_slice, arraySize]
+    omega
+  have eqLength : (Slice.from (List.slice 0 count.val out.val)
+      (by scalar_tac) : Slice U8).len =
+      (Slice.from (List.slice e.at.val finish.val (Array.to_slice e.bytes).val)
+      (by scalar_tac) : Slice U8).len := by
+    apply UScalar.eq_of_val_eq
+    simp [List.slice, Array.to_slice, arraySize]
+    omega
+  simp only [eqLength, ↓reduceIte, bind_ok, hlen, ↓reduceDIte]
+  have wireLen : ((e.bytes.val.take e.length.val).drop e.at.val).length =
+      e.length.val - e.at.val := by simp [arraySize, Nat.min_eq_left hl]
+  refine ⟨count, _, _, _, rfl, by rw [countVal, wireLen, Nat.min_comm], ?_, ?_, ?_⟩
+  · simp only [Slice.from_val, List.setSlice!, List.slice, List.take_zero, List.nil_append,
+      Nat.sub_zero, List.length_take, Nat.zero_add, Array.to_slice]
+    rw [show finish.val - e.at.val = count.val by omega,
+      show min (min count.val (e.bytes.val.drop e.at.val).length) out.val.length = count.val by
+        simp [arraySize]; omega]
+    have fits : count.val ≤ e.length.val - e.at.val := by omega
+    simp only [List.drop_take, List.take_take, Nat.min_self, Nat.min_eq_left fits]
+  · rw [wireLen]
+    simp only [decide_eq_true_eq]
+    scalar_tac
+  · exact ⟨by simpa using (show finish.val ≤ e.length.val by omega), hl,
+      by simp [List.drop_drop, endVal]⟩
+
+def extensionProtocol : ip.ExtensionKind → Nat
+  | .HopByHop => 0
+  | .DestinationOptions => 60
+  | .Routing => 43
+  | .Fragment => 44
+  | .Authentication => 51
+
+/-- The length byte of an IPv6 extension header uses the wire-spec size.
+Authentication additionally requires a nonzero length code and eight-octet
+alignment on IPv6. -/
+theorem extension_read_length (s : ip.ReadExtension) (byte : U8) (atLength : s.at = 1#usize)
+    (auth : s.kind = .Authentication → byte ≠ 0#u8 ∧
+      (s.family = .V6 → byte &&& 1#u8 = 0#u8)) :
+    ip.ReadExtension.header_byte s byte ⦃ result =>
+      result.1 = .Ok () ∧
+      result.2.length.val = FictionetSpec.Ip.extSize (extensionProtocol s.kind) byte.val ⦄ := by
+  have fromByte := core.convert.num.FromUsizeU8.from_val_eq byte
+  have bound := U8.le_max byte
+  unfold ip.ReadExtension.header_byte
+  simp only [atLength, show (1#usize : Usize) ≠ 0#usize by decide]
+  cases kind : s.kind
+  all_goals simp only [extensionProtocol, FictionetSpec.Ip.extSize, FictionetSpec.Ip.nhFragment,
+    FictionetSpec.Ip.nhAuth, ite_true, ite_false]
+  case Authentication =>
+    have ok := auth kind
+    cases fam : s.family
+    · simp [ok.1, lift, bind_ok]
+      step*
+    · simp [ok.1, ok.2 fam, lift, bind_ok]
+      step*
+  all_goals
+    first
+    | exact (WP.spec_ok _).mpr ⟨rfl, rfl⟩
+    | (simp only [lift, bind_ok]; step*)
+
 /-- Echo Request types used by the wire readers in IPv4 and IPv6. -/
 def echoRequestType : icmp.Family → U8
   | .V4 => 8#u8
@@ -118,5 +214,7 @@ theorem echo_request_code (family : icmp.Family) (code : U8) :
 #print axioms checksum_verifies
 #print axioms ipv4_finish_checksum
 #print axioms echo_request_code
+#print axioms ipv4_put_writes
+#print axioms extension_read_length
 
 end IpWire
