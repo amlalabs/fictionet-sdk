@@ -1,6 +1,7 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
     ReadFunction, ReadRange, encode_adu, encode_exception, encode_read, frame, read_request,
+    read_response,
 };
 use std::hint::black_box;
 
@@ -84,7 +85,59 @@ fn read_emit_cost(name: &str, function: ReadFunction, range: ReadRange) {
     });
 }
 
+fn response_cost(name: &str, function: ReadFunction, range: ReadRange, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_response(black_box(function), black_box(range), black_box(bytes))
+    });
+}
+
 fn main() {
+    let one = ReadRange {
+        start: 0,
+        quantity: 1,
+    };
+    response_cost(
+        "read normal register reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[3, 2, 18, 52],
+    );
+    response_cost(
+        "read normal coil reply",
+        ReadFunction::Coils,
+        one,
+        &[1, 1, 1],
+    );
+    response_cost(
+        "refuse coil reply padding",
+        ReadFunction::Coils,
+        one,
+        &[1, 1, 255],
+    );
+    response_cost(
+        "read busy exception reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[131, 6],
+    );
+    response_cost(
+        "refuse file-only exception reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[131, 8],
+    );
+    response_cost(
+        "refuse empty reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[],
+    );
+    response_cost(
+        "refuse oversized reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[255; 65536],
+    );
     let read = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
     let mut maximum = [255; 260];
     maximum[..7].copy_from_slice(&[0x15, 1, 0, 0, 0, 254, 255]);

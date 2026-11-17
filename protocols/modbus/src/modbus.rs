@@ -2,7 +2,7 @@
 //! Application Protocol and Messaging on TCP/IP specifications.
 
 use fictionet_codec::emit::PutBytes;
-use fictionet_codec::parse::{Borrowed, Seq, Span};
+use fictionet_codec::parse::{Borrowed, Seq, Span, byte_at, last_byte};
 use fictionet_codec::{Fed, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
@@ -225,10 +225,229 @@ pub fn encode_read(function: ReadFunction, range: ReadRange) -> Option<ReadEmitt
     Some(Seq::new(head, body))
 }
 
+/// A read reply borrows its packed bits or register bytes by position.
+/// The original request supplies the function and number of values.
+#[derive(Clone, Copy, Debug)]
+pub enum ReadResponse {
+    Normal(Span),
+    Exception { function: u8, code: u8 },
+}
+
+/// Request-relative validation failures for primary-table read replies.
+#[derive(Clone, Copy, Debug)]
+pub enum ResponseError {
+    InvalidRequest,
+    PduTooLong,
+    UnexpectedFunctionCode,
+    LengthMismatch,
+    ByteCountMismatch,
+    PaddingNotZero,
+    BadExceptionCode,
+}
+
+fn read_bytes(function: ReadFunction, quantity: u16) -> usize {
+    match function {
+        ReadFunction::Coils => (quantity as usize + 7) / 8,
+        ReadFunction::DiscreteInputs => (quantity as usize + 7) / 8,
+        ReadFunction::HoldingRegisters => quantity as usize * 2,
+        ReadFunction::InputRegisters => quantity as usize * 2,
+    }
+}
+
+/// Read functions do not permit the file-only memory parity exception.
+fn read_exception_code(code: u8) -> bool {
+    if code == 0 {
+        return false;
+    }
+    if code <= 6 {
+        return true;
+    }
+    (code == 10) | (code == 11)
+}
+
+fn read_padding(function: ReadFunction, quantity: u16, bytes: &[u8]) -> bool {
+    match function {
+        ReadFunction::HoldingRegisters => return true,
+        ReadFunction::InputRegisters => return true,
+        _ => {}
+    }
+    let used = quantity % 8;
+    if used == 0 {
+        return true;
+    }
+    match last_byte(bytes) {
+        Some(last) => last >> used == 0,
+        None => true,
+    }
+}
+
+fn read_normal(
+    function: ReadFunction,
+    quantity: u16,
+    bytes: &[u8],
+) -> Result<ReadResponse, ResponseError> {
+    let count = match byte_at(bytes, 1) {
+        Some(count) => count,
+        None => return Err(ResponseError::LengthMismatch),
+    };
+    if count as usize != read_bytes(function, quantity) {
+        return Err(ResponseError::ByteCountMismatch);
+    }
+    if bytes.len() != 2 + count as usize {
+        return Err(ResponseError::LengthMismatch);
+    }
+    if !read_padding(function, quantity, bytes) {
+        return Err(ResponseError::PaddingNotZero);
+    }
+    Ok(ReadResponse::Normal(Span {
+        start: 2,
+        end: bytes.len(),
+    }))
+}
+
+/// Decode a complete read response PDU against the request it answers.
+/// Invalid requests are rejected before inspecting a response. Exception
+/// replies must match the function, code policy and exact two-byte length.
+pub fn read_response(
+    function: ReadFunction,
+    request: ReadRange,
+    bytes: &[u8],
+) -> Result<ReadResponse, ResponseError> {
+    if let Err(_) = validate_read(function, request) {
+        return Err(ResponseError::InvalidRequest);
+    }
+    let code = match byte_at(bytes, 0) {
+        Some(code) => code,
+        None => return Err(ResponseError::LengthMismatch),
+    };
+    if bytes.len() > MAX_PDU {
+        return Err(ResponseError::PduTooLong);
+    }
+    let expected = read_code(function);
+    if code == expected {
+        return read_normal(function, request.quantity, bytes);
+    }
+    if code != expected + 128 {
+        return Err(ResponseError::UnexpectedFunctionCode);
+    }
+    if bytes.len() != 2 {
+        return Err(ResponseError::LengthMismatch);
+    }
+    match byte_at(bytes, 1) {
+        Some(exception) => {
+            if read_exception_code(exception) {
+                Ok(ReadResponse::Exception {
+                    function: code,
+                    code: exception,
+                })
+            } else {
+                Err(ResponseError::BadExceptionCode)
+            }
+        }
+        None => Err(ResponseError::LengthMismatch),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn read_replies_match_the_request_and_reject_malformed_pdus() {
+        for (function, code, max) in [
+            (ReadFunction::Coils, 1, 2000),
+            (ReadFunction::DiscreteInputs, 2, 2000),
+            (ReadFunction::HoldingRegisters, 3, 125),
+            (ReadFunction::InputRegisters, 4, 125),
+        ] {
+            for quantity in 1..=max {
+                let request = ReadRange { start: 0, quantity };
+                let count = read_bytes(function, quantity);
+                let mut pdu = vec![0; count + 2];
+                pdu[0] = code;
+                pdu[1] = count as u8;
+                let Ok(ReadResponse::Normal(span)) = read_response(function, request, &pdu) else {
+                    panic!("a complete zero-valued read reply");
+                };
+                assert_eq!((span.start, span.end), (2, pdu.len()));
+                assert!(matches!(
+                    read_response(function, request, &pdu[..pdu.len() - 1]),
+                    Err(ResponseError::LengthMismatch)
+                ));
+                pdu.push(0);
+                assert!(matches!(
+                    read_response(function, request, &pdu),
+                    Err(ResponseError::LengthMismatch)
+                ));
+                pdu.pop();
+                pdu[1] = count as u8 ^ 1;
+                assert!(matches!(
+                    read_response(function, request, &pdu),
+                    Err(ResponseError::ByteCountMismatch)
+                ));
+                pdu[1] = count as u8;
+                for last in 0..=255u8 {
+                    let end = pdu.len() - 1;
+                    pdu[end] = last;
+                    let padding_ok = match function {
+                        ReadFunction::Coils | ReadFunction::DiscreteInputs => {
+                            quantity % 8 == 0 || u16::from(last) < 1 << (quantity % 8)
+                        }
+                        _ => true,
+                    };
+                    assert_eq!(read_response(function, request, &pdu).is_ok(), padding_ok);
+                }
+            }
+            let request = ReadRange {
+                start: 0,
+                quantity: 1,
+            };
+            for exception in 0..=255 {
+                let result = read_response(function, request, &[code + 128, exception]);
+                let allowed = matches!(exception, 1..=6 | 10 | 11);
+                assert_eq!(result.is_ok(), allowed);
+                if allowed {
+                    let Ok(ReadResponse::Exception {
+                        function: f,
+                        code: c,
+                    }) = result
+                    else {
+                        panic!("an exception is distinct from a normal reply");
+                    };
+                    assert_eq!((f, c), (code + 128, exception));
+                }
+            }
+            assert!(matches!(
+                read_response(function, request, &[]),
+                Err(ResponseError::LengthMismatch)
+            ));
+            assert!(matches!(
+                read_response(function, request, &[code]),
+                Err(ResponseError::LengthMismatch)
+            ));
+            assert!(matches!(
+                read_response(function, request, &[127]),
+                Err(ResponseError::UnexpectedFunctionCode)
+            ));
+            assert!(matches!(
+                read_response(function, request, &vec![code; 254]),
+                Err(ResponseError::PduTooLong)
+            ));
+            assert!(matches!(
+                read_response(function, request, &[code + 128, 1, 0]),
+                Err(ResponseError::LengthMismatch)
+            ));
+            let invalid = ReadRange {
+                start: 65535,
+                quantity: 2,
+            };
+            assert!(matches!(
+                read_response(function, invalid, &[]),
+                Err(ResponseError::InvalidRequest)
+            ));
+        }
+    }
 
     #[test]
     fn read_emission_obeys_each_function_range_and_output_cut() {

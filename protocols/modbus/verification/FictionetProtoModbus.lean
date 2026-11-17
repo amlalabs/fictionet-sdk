@@ -2353,4 +2353,213 @@ def modbus.encode_read
     | core.result.Result.Err _ => ok none
   | core.result.Result.Err _ => ok none
 
+/-- [fictionet_proto_modbus::modbus::ReadResponse]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.ReadResponse where
+| Normal : fictionet_codec.parse.Span → modbus.ReadResponse
+| Exception : Std.U8 → Std.U8 → modbus.ReadResponse
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadResponse}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ReadResponse.Insts.CoreCloneClone.clone
+  (self : modbus.ReadResponse) : Result modbus.ReadResponse := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadResponse}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ReadResponse.Insts.CoreCloneClone : core.clone.Clone
+  modbus.ReadResponse := {
+  clone := modbus.ReadResponse.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadResponse}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ReadResponse.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.ReadResponse := {
+  cloneInst := modbus.ReadResponse.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::ResponseError]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.ResponseError where
+| InvalidRequest : modbus.ResponseError
+| PduTooLong : modbus.ResponseError
+| UnexpectedFunctionCode : modbus.ResponseError
+| LengthMismatch : modbus.ResponseError
+| ByteCountMismatch : modbus.ResponseError
+| PaddingNotZero : modbus.ResponseError
+| BadExceptionCode : modbus.ResponseError
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ResponseError}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.ResponseError.Insts.CoreCloneClone.clone
+  (self : modbus.ResponseError) : Result modbus.ResponseError := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ResponseError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ResponseError.Insts.CoreCloneClone : core.clone.Clone
+  modbus.ResponseError := {
+  clone := modbus.ResponseError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ResponseError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.ResponseError.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.ResponseError := {
+  cloneInst := modbus.ResponseError.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::read_bytes]:
+    Source: 'protocols/modbus/src/modbus.rs' -/
+def modbus.read_bytes
+  (function : modbus.ReadFunction) (quantity : Std.U16) :
+  Result Std.Usize
+  := do
+  match function with
+  | modbus.ReadFunction.Coils =>
+    let i ← lift (UScalar.cast .Usize quantity)
+    let i1 ← i + 7#usize
+    i1 / 8#usize
+  | modbus.ReadFunction.DiscreteInputs =>
+    let i ← lift (UScalar.cast .Usize quantity)
+    let i1 ← i + 7#usize
+    i1 / 8#usize
+  | modbus.ReadFunction.HoldingRegisters =>
+    let i ← lift (UScalar.cast .Usize quantity)
+    i * 2#usize
+  | modbus.ReadFunction.InputRegisters =>
+    let i ← lift (UScalar.cast .Usize quantity)
+    i * 2#usize
+
+/-- [fictionet_proto_modbus::modbus::read_exception_code]:
+    Source: 'protocols/modbus/src/modbus.rs' -/
+def modbus.read_exception_code (code : Std.U8) : Result Bool := do
+  if code = 0#u8
+  then ok false
+  else if code <= 6#u8
+       then ok true
+       else ok ((code = 10#u8) || (code = 11#u8))
+
+/-- [fictionet_proto_modbus::modbus::read_padding]:
+    Source: 'protocols/modbus/src/modbus.rs' -/
+def modbus.read_padding
+  (function : modbus.ReadFunction) (quantity : Std.U16) (bytes : Slice Std.U8)
+  :
+  Result Bool
+  := do
+  match function with
+  | modbus.ReadFunction.Coils =>
+    let used ← quantity % 8#u16
+    if used = 0#u16
+    then ok true
+    else
+      let o ← fictionet_codec.parse.last_byte bytes
+      match o with
+      | none => ok true
+      | some last => let i ← last >>> used
+                     ok (i = 0#u8)
+  | modbus.ReadFunction.DiscreteInputs =>
+    let used ← quantity % 8#u16
+    if used = 0#u16
+    then ok true
+    else
+      let o ← fictionet_codec.parse.last_byte bytes
+      match o with
+      | none => ok true
+      | some last => let i ← last >>> used
+                     ok (i = 0#u8)
+  | modbus.ReadFunction.HoldingRegisters => ok true
+  | modbus.ReadFunction.InputRegisters => ok true
+
+/-- [fictionet_proto_modbus::modbus::read_normal]:
+    Source: 'protocols/modbus/src/modbus.rs' -/
+def modbus.read_normal
+  (function : modbus.ReadFunction) (quantity : Std.U16) (bytes : Slice Std.U8)
+  :
+  Result (core.result.Result modbus.ReadResponse modbus.ResponseError)
+  := do
+  let o ← fictionet_codec.parse.byte_at bytes 1#usize
+  match o with
+  | none => ok (core.result.Result.Err modbus.ResponseError.LengthMismatch)
+  | some count =>
+    let i ← lift (UScalar.cast .Usize count)
+    let i1 ← modbus.read_bytes function quantity
+    if i != i1
+    then ok (core.result.Result.Err modbus.ResponseError.ByteCountMismatch)
+    else
+      let i2 := Slice.len bytes
+      let i3 ← lift (UScalar.cast .Usize count)
+      let i4 ← 2#usize + i3
+      if i2 != i4
+      then ok (core.result.Result.Err modbus.ResponseError.LengthMismatch)
+      else
+        let b ← modbus.read_padding function quantity bytes
+        if b
+        then
+          let i5 := Slice.len bytes
+          ok (core.result.Result.Ok (modbus.ReadResponse.Normal
+            { start := 2#usize, «end» := i5 }))
+        else ok (core.result.Result.Err modbus.ResponseError.PaddingNotZero)
+
+/-- [fictionet_proto_modbus::modbus::read_response]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.read_response
+  (function : modbus.ReadFunction) (request : modbus.ReadRange)
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result modbus.ReadResponse modbus.ResponseError)
+  := do
+  let r ← modbus.validate_read function request
+  match r with
+  | core.result.Result.Ok _ =>
+    let o ← fictionet_codec.parse.byte_at bytes 0#usize
+    match o with
+    | none => ok (core.result.Result.Err modbus.ResponseError.LengthMismatch)
+    | some code =>
+      let i := Slice.len bytes
+      if i > modbus.MAX_PDU
+      then ok (core.result.Result.Err modbus.ResponseError.PduTooLong)
+      else
+        let expected ← modbus.read_code function
+        if code = expected
+        then modbus.read_normal function request.quantity bytes
+        else
+          let i1 ← expected + 128#u8
+          if code != i1
+          then
+            ok (core.result.Result.Err
+              modbus.ResponseError.UnexpectedFunctionCode)
+          else
+            let i2 := Slice.len bytes
+            if i2 != 2#usize
+            then
+              ok (core.result.Result.Err modbus.ResponseError.LengthMismatch)
+            else
+              let o1 ← fictionet_codec.parse.byte_at bytes 1#usize
+              match o1 with
+              | none =>
+                ok (core.result.Result.Err modbus.ResponseError.LengthMismatch)
+              | some exception =>
+                let b ← modbus.read_exception_code exception
+                if b
+                then
+                  ok (core.result.Result.Ok (modbus.ReadResponse.Exception code
+                    exception))
+                else
+                  ok (core.result.Result.Err
+                    modbus.ResponseError.BadExceptionCode)
+  | core.result.Result.Err _ =>
+    ok (core.result.Result.Err modbus.ResponseError.InvalidRequest)
+
 end fictionet_proto_modbus
