@@ -22,6 +22,9 @@ theorem option_take {α : Type} (value : Option α) :
 theorem option_is_some {α : Type} (value : Option α) :
     core.option.Option.is_some value = value.isSome := rfl
 
+theorem mem_replace {T : Type} (previous next : T) :
+    core.mem.replace previous next = (previous, next) := rfl
+
 theorem result_branch_ok {T E : Type} (value : T) :
     core.result.Result.Insts.CoreOpsTry.branch (E := E) (.Ok value) =
       ok (.Continue value) := by
