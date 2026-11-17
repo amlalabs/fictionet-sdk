@@ -1807,8 +1807,9 @@ codec's `Http1Spec.Interface.DecoderConfig`.
   `Fed` interleaves them with the other inputs. The engine writes through an
   encoder (`Encodes`), with the sender context `RequestCtxOk` and
   `ResponseCtxOk` fix from this state, `Config`, `ApplicationFacts` and
-  `SendFacts`. `Obligations.consumes` assumes
-  `Http1Spec.Interface.CodecObligations`; `requestHeadTaken` and
+  `SendFacts`. `Obligations.consumes` takes
+  `Http1Spec.Interface.CodecObligations` as its premise, which the reference
+  codec meets (`Http1Satisfiable.Joint`: `http1_joint`); `requestHeadTaken` and
   `responseHeadTaken` give that the encoder takes the head of every message
   the RFC lets the sender send.
 * Above: the application's `Command`s and the `UserOut` FIFO, as `Transition`
