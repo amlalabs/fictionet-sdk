@@ -432,6 +432,50 @@ def huffmanEncode (s : Bytes) : Bytes :=
   let pad := (8 - bits.length % 8) % 8
   packBits (bits ++ eosBits.take pad)
 
+/-- RFC 7541 Appendix B, used by RFC 9204 section 4.1.2: every character
+code has at most thirty bits. This bound derives parser storage from advertised
+decoded capacity, rather than imposing an unrelated string limit on the peer. -/
+theorem symbolBits_bound (byte : UInt8) : (symbolBits byte).length ≤ 30 := by
+  have table : ∀ entry ∈ huffmanCode, entry.2 ≤ 30 := by decide +kernel
+  unfold symbolBits
+  cases found : huffmanCode[byte.toNat]? with
+  | none => simp
+  | some entry =>
+    have bound := table entry (List.mem_of_getElem? found)
+    simpa [codeBits] using bound
+
+theorem packBits_bound (bits : List Bool) : (packBits bits).length ≤ bits.length := by
+  have go (fuel : Nat) (input : List Bool) : (packBits.go fuel input).length ≤ input.length := by
+    induction fuel generalizing input with
+    | zero => simp [packBits.go]
+    | succ fuel ih =>
+      cases input with
+      | nil => simp [packBits.go]
+      | cons bit rest =>
+        have tail := ih ((bit :: rest).drop 8)
+        simp only [List.length_drop, List.length_cons] at tail
+        simp only [packBits.go, List.length_cons]
+        omega
+  exact go bits.length bits
+
+/-- A conservative byte bound, sufficient for capacity-compatible parsing.
+The proof deliberately includes padding and works for the empty string. No
+compression ratio or shortest encoding is assumed. -/
+theorem huffmanEncode_bound (bytes : Bytes) :
+    (huffmanEncode bytes).length ≤ 30 * bytes.length + 7 := by
+  have symbols : (bytes.flatMap symbolBits).length ≤ 30 * bytes.length := by
+    induction bytes with
+    | nil => simp
+    | cons byte rest ih =>
+      have one := symbolBits_bound byte
+      simp only [List.flatMap_cons, List.length_append, List.length_cons]
+      omega
+  have padding := Nat.mod_lt (8 - (bytes.flatMap symbolBits).length % 8) (by decide : 0 < 8)
+  unfold huffmanEncode
+  apply Nat.le_trans (packBits_bound _)
+  simp only [List.length_append, List.length_take]
+  omega
+
 /-- RFC 7541 Section 5.2, decoding side. Huffman-encoded data `d` decodes to
 `s` exactly when `d` is the Huffman encoding of `s`. This is the whole
 acceptance rule: the three decoding errors of Section 5.2 (padding longer than
@@ -529,6 +573,27 @@ structure Limits where
   maxStringLength : Nat
   value_floor : ∀ u, 2 ^ 62 - 1 ≤ maxValue u
   octets_floor : ∀ u, 9 ≤ maxOctets u
+
+/-- Raise a parser's string budget to cover a protocol-derived allowance.
+The integer budget covers that length as well. Ten continuation octets cover
+the conservative Huffman allowance for every advertised sixty-two-bit table
+capacity. Existing larger integer and continuation limits are preserved. -/
+def Limits.withStringBudget (limits : Limits) (budget : Nat) : Limits where
+  maxValue := fun use => max (limits.maxValue use) budget
+  maxOctets := fun use => max (limits.maxOctets use) 10
+  maxStringLength := max limits.maxStringLength budget
+  value_floor := fun use => Nat.le_trans (limits.value_floor use) (Nat.le_max_left _ _)
+  octets_floor := fun use => Nat.le_trans (limits.octets_floor use) (Nat.le_max_left _ _)
+
+theorem Limits.string_budget (limits : Limits) (budget : Nat) :
+    budget ≤ (limits.withStringBudget budget).maxStringLength := Nat.le_max_right _ _
+
+theorem Limits.huffman_budget (limits : Limits) {capacity : Nat} {bytes : Bytes}
+    (fits : bytes.length ≤ capacity) :
+    (huffmanEncode bytes).length ≤ (limits.withStringBudget (30 * capacity + 7)).maxStringLength := by
+  have encoded := huffmanEncode_bound bytes
+  have budget := limits.string_budget (30 * capacity + 7)
+  omega
 
 /-- Why reading failed. `truncated`: the input ended inside an element.
 `overLimit`: an integer or string length is past the `Limits`.
@@ -876,6 +941,14 @@ def floorLimits : Limits where
   maxStringLength := 4096
   value_floor := fun _ => Nat.le_refl _
   octets_floor := fun _ => Nat.le_refl _
+
+example : parseEncoderInstr ({ floorLimits with maxStringLength := 0 }.withStringBudget 34)
+    [0x41, 120, 1, 121] = .ok (.insertLiteral [120] [121], []) := by decide +kernel
+
+example : parseEncoderInstr { floorLimits with maxStringLength := 0 }
+    [0x41, 120, 1, 121] = .error .overLimit := by decide +kernel
+
+example : (huffmanEncode [255, 0, 255]).length ≤ 30 * 3 + 7 := huffmanEncode_bound _
 
 /-! ## Interface: the codec as the HTTP/3 engine uses it
 
@@ -2480,6 +2553,52 @@ def referenceWriter : Writer Bytes where
 theorem referenceWriter_meets : WriterObligations referenceWriter :=
   ⟨fun _ _ => ⟨rfl, rfl⟩⟩
 
+/-- Actual successive calls of an implementation's writer. The accumulated
+output here is ghost trace data, not a runtime queue. -/
+def Writer.run {σ : Type} (writer : Writer σ) : σ → List Nat → Bytes × σ
+  | state, [] => ([], state)
+  | state, room :: rooms =>
+    let current := writer.emit state room
+    let later := writer.run current.2 rooms
+    (current.1 ++ later.1, later.2)
+
+/-- The implementation's actual calls, including zero-room calls, have the
+same exact prefix and remaining-byte meaning as the reference schedule. -/
+theorem Writer.run_view {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
+    (state : σ) (rooms : List Nat) :
+    (writer.run state rooms).1 = (emitSchedule (writer.remaining state) rooms).1 ∧
+    writer.remaining (writer.run state rooms).2 = (emitSchedule (writer.remaining state) rooms).2 := by
+  induction rooms generalizing state with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons room rooms ih =>
+    have step := correct.emit state room
+    have tail := ih (writer.emit state room).2
+    simp only [Writer.run, emitSchedule]
+    rw [tail.1, tail.2, step.1, step.2]
+    exact ⟨rfl, rfl⟩
+
+theorem Writer.run_conserves {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
+    (state : σ) (rooms : List Nat) :
+    (writer.run state rooms).1 ++ writer.remaining (writer.run state rooms).2 = writer.remaining state := by
+  rw [(Writer.run_view correct state rooms).1, (Writer.run_view correct state rooms).2]
+  exact emitSchedule_conserves _ _
+
+theorem Writer.run_exact {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
+    (state : σ) (rooms : List Nat) {input : WriteInput}
+    (admitted : Encoding input (writer.remaining state))
+    (finished : writer.remaining (writer.run state rooms).2 = []) :
+    Encoding input (writer.run state rooms).1 := by
+  have same := Writer.run_conserves correct state rooms
+  rw [finished, List.append_nil] at same
+  rw [same]
+  exact admitted
+
+example : referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] =
+    ([0x3f, 0xbd, 0x01], []) := by decide
+
+example : (referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1]).2 = [0xbd, 0x01] ∧
+    ¬(referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1]).2 = [] := by decide
+
 example : emitSchedule [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] = ([0x3f, 0xbd, 0x01], []) := by decide
 
 example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
@@ -2543,6 +2662,8 @@ example : feed floorLimits (.head .decoder) ([0xff] ++ List.replicate 9 0x80 ++ 
 #print axioms referenceReader_meets
 #print axioms emitSchedule_exact
 #print axioms referenceWriter_meets
+#print axioms Writer.run_view
+#print axioms Writer.run_exact
 #print axioms feed_accumulator
 #print axioms Section.feed_memory
 #print axioms Section.completed_retains

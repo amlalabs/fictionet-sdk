@@ -40,6 +40,12 @@ def FromIs {Er E : Type} (F : core.convert.From E Er) (conv : Er → E) : Prop :
 
 theorem from_same (T : Type) : FromIs (core.convert.FromSame T) id := fun _ => rfl
 
+/-- `Into` obtained from `From` delegates to that exact conversion. -/
+theorem into_from {A B : Type} (F : core.convert.From B A) (a : A) :
+    core.convert.IntoFrom.into F a = F.from a := rfl
+
+#print axioms into_from
+
 /-! ## `Emits` -/
 
 section Emits
@@ -237,6 +243,149 @@ theorem u8_size (x : U8) :
 theorem int16_size {E : Type} (I : parse.Endian E) (x : U16) :
     (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError I).size x =
       ok 2#usize := rfl
+
+/-- Scalar fields have no spans to move. -/
+theorem u8_shifted (x : U8) (offset : Usize) :
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted x offset =
+      ok (.Ok x) := rfl
+
+theorem int16_shifted {E : Type} (I : parse.Endian E) (x : U16) (offset : Usize) :
+    (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError I).shifted x offset =
+      ok (.Ok x) := rfl
+
+/-- The empty field tuple contributes no bytes and is unchanged by a shift. -/
+theorem wires_unit_size :
+    Tuple.Insts.Fictionet_codecLayoutWiresTuple.size () = ok 0#usize := rfl
+
+theorem wires_unit_shifted (offset : Usize) :
+    Tuple.Insts.Fictionet_codecLayoutWiresTuple.shifted () offset = ok (.Ok ()) := rfl
+
+/-- The size of a pair is the capped sum of its field sizes. -/
+theorem wires_pair_size {W V Er P Em C R Vs : Type}
+    (LW : layout.Layout W V Er P Em C) (WI : layout.Wires R Vs)
+    (v : V) (vs : Vs) (a b : Usize)
+    (ha : LW.size v = ok a) (hb : WI.size vs = ok b) :
+    (Pair.Insts.Fictionet_codecLayoutWiresPair LW WI).size (v, vs) =
+      ok (core.num.Usize.saturating_add a b) := by
+  simp [Pair.Insts.Fictionet_codecLayoutWiresPair.size, ha, hb]
+
+/-- A pair of values with unchanged spans stays unchanged. -/
+theorem wires_pair_shifted {W V Er P Em C R Vs : Type}
+    (LW : layout.Layout W V Er P Em C) (WI : layout.Wires R Vs)
+    (v : V) (vs : Vs) (offset : Usize)
+    (hv : LW.shifted v offset = ok (.Ok v))
+    (hvs : WI.shifted vs offset = ok (.Ok vs)) :
+    (Pair.Insts.Fictionet_codecLayoutWiresPair LW WI).shifted (v, vs) offset =
+      ok (.Ok (v, vs)) := by
+  simp [Pair.Insts.Fictionet_codecLayoutWiresPair.shifted, hv, hvs]
+
+/-- A viewer supplied by the caller returns from every callback. -/
+structure ViewTotal {V : Type} (VI : view.View V) : Prop where
+  «open» : ∀ output nm sp, ∃ next, VI.«open» output nm sp = ok next
+  field : ∀ output nm sp value, ∃ next, VI.field output nm sp value = ok next
+  close : ∀ output, ∃ next, VI.close output = ok next
+
+theorem u8_show_total {V : Type} (VI : view.View V) (h : ViewTotal VI)
+    (x : U8) (nm : view.Name) (pos : Usize) (bytes : Slice U8) (output : V) :
+    ∃ next,
+      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
+        VI x nm pos bytes output = ok next := by
+  obtain ⟨next, hn⟩ := h.field output nm
+    { start := pos, «end» := core.num.Usize.saturating_add pos 1#usize }
+    (.Number (core.convert.num.FromU128U8.from x))
+  refine ⟨next, ?_⟩
+  simp [U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show,
+    layout.span_at, lift, hn]
+
+theorem int16_show_total {E V : Type} (I : parse.Endian E)
+    (VI : view.View V) (h : ViewTotal VI)
+    (x : U16) (nm : view.Name) (pos : Usize) (bytes : Slice U8) (output : V) :
+    ∃ next,
+      (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError I).show
+        VI x nm pos bytes output = ok next := by
+  obtain ⟨next, hn⟩ := h.field output nm
+    { start := pos, «end» := core.num.Usize.saturating_add pos 2#usize }
+    (.Number (core.convert.num.FromU128U16.from x))
+  refine ⟨next, ?_⟩
+  simp [layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.show,
+    layout.span_at, lift, hn]
+
+theorem field_name_total (names : Slice Str) (nth : Usize) :
+    ∃ nm, layout.field_name names nth = ok nm := by
+  cases h : names.val[nth.val]? with
+  | none =>
+    refine ⟨.Nth nth, ?_⟩
+    simp [layout.field_name, core.slice.Slice.get,
+      core.slice.index.Usize.get, h]
+  | some nm =>
+    refine ⟨.Is nm, ?_⟩
+    simp [layout.field_name, core.slice.Slice.get,
+      core.slice.index.Usize.get, h]
+
+theorem wires_unit_show_total {V : Type} (VI : view.View V)
+    (names : Slice Str) (nth : Usize) (opens covered : U64)
+    (pos : Usize) (bytes : Slice U8) (output : V) :
+    Tuple.Insts.Fictionet_codecLayoutWiresTuple.«show» VI () names nth
+      opens covered pos bytes output = ok output := rfl
+
+/-- A lawful field and lawful tail give a total pair viewer. -/
+theorem wires_pair_show_total {W Value Er P Em C R Values V : Type}
+    (LW : layout.Layout W Value Er P Em C) (WI : layout.Wires R Values)
+    (VI : view.View V) (hVI : ViewTotal VI) (v : Value) (vs : Values)
+    (hsize : ∃ size, LW.size v = ok size)
+    (hcovered : ∀ c, ∃ size, WI.covered vs c = ok size)
+    (hfield : ∀ nm pos bytes output, ∃ next,
+      LW.«show» VI v nm pos bytes output = ok next)
+    (htail : ∀ names nth opens covered pos bytes output, ∃ next,
+      WI.«show» VI vs names nth opens covered pos bytes output = ok next)
+    (names : Slice Str) (nth : Usize) (opens covered : U64)
+    (pos : Usize) (bytes : Slice U8) (output : V) :
+    ∃ next,
+      (Pair.Insts.Fictionet_codecLayoutWiresPair LW WI).«show» VI
+        (v, vs) names nth opens covered pos bytes output = ok next := by
+  obtain ⟨nm, hname⟩ := field_name_total names nth
+  obtain ⟨size, hs⟩ := hsize
+  obtain ⟨openRest, hopenRest, -⟩ := shr_one opens
+  obtain ⟨coveredRest, hcoveredRest, -⟩ := shr_one covered
+  have hbit : (opens &&& 1#u64).val = opens.val % 2 := by
+    simp [UScalar.val_and, Nat.and_one_is_mod]
+  by_cases opened : opens &&& 1#u64 ≠ 0#u64
+  · obtain ⟨length, hlength⟩ := hcovered coveredRest
+    have hodd : opens.val % 2 = 1 := by
+      have nonzero : (opens &&& 1#u64).val ≠ 0 := by
+        intro hz
+        apply opened
+        apply UScalar.eq_of_val_eq
+        simpa using hz
+      omega
+    let sp : parse.Span :=
+      { start := pos, «end» := core.num.Usize.saturating_add pos size }
+    obtain ⟨fieldOutput, hview⟩ := hVI.field output nm sp
+      (.Number (UScalar.cast .U128 length))
+    obtain ⟨next, hnext⟩ := htail names (core.num.Usize.saturating_add nth 1#usize)
+      openRest coveredRest (core.num.Usize.saturating_add pos size) bytes fieldOutput
+    refine ⟨next, ?_⟩
+    simp [Pair.Insts.Fictionet_codecLayoutWiresPair.show, hname, hs, lift,
+      hodd, hcoveredRest, hlength, layout.span_at, sp, hview, hopenRest, hnext]
+  · obtain ⟨fieldOutput, hfieldOutput⟩ := hfield nm pos bytes output
+    have heven : opens.val % 2 = 0 := by simpa using opened
+    obtain ⟨next, hnext⟩ := htail names (core.num.Usize.saturating_add nth 1#usize)
+      openRest coveredRest (core.num.Usize.saturating_add pos size) bytes fieldOutput
+    refine ⟨next, ?_⟩
+    simp [Pair.Insts.Fictionet_codecLayoutWiresPair.show, hname, hs, lift,
+      heven, hfieldOutput, hopenRest, hcoveredRest, hnext]
+
+#print axioms u8_shifted
+#print axioms int16_shifted
+#print axioms wires_unit_size
+#print axioms wires_unit_shifted
+#print axioms wires_pair_size
+#print axioms wires_pair_shifted
+#print axioms u8_show_total
+#print axioms int16_show_total
+#print axioms field_name_total
+#print axioms wires_unit_show_total
+#print axioms wires_pair_show_total
 
 /-- An `Int<u32, E>` field is four bytes. -/
 theorem int32_size {E : Type} (I : parse.Endian E) (x : U32) :

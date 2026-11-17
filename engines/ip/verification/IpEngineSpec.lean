@@ -3733,4 +3733,180 @@ example (c : Control) : ¬ ValidNeighbor { c with fragmentHeader := true } := by
 
 end RfcExamples
 
+/-! ## Implementation interface
+
+One engine serves one configured interface. The world owns the link, clock,
+address assignment, transport delivery evidence and cryptographic provider.
+`Config`, `Send`, `Message`, `Output` and `Frame` above are its concrete API
+values. Lists of octets can be represented by caller-owned slices or spans;
+the interpretation function must preserve their contents and order.
+
+`step` consumes one message. `some` means it took that input; `none` means
+there is no enabled transition, for example an empty queue poll, a backwards
+clock or a stale delivery callback. A rejected send or setting is consumed and
+queues the existing refusal output. Packet inputs include every malformed byte
+string. Implementations cannot use packet validity as a precondition.
+
+`receive` and `transmit` remove one queued item in FIFO order. `pendingIcmp`
+peeks at semantic work for the protocol adapter: encode that message with the
+protocol codec, construct its IP packet or fragments, then submit `emitIcmp`.
+The existing `IcmpEncoded`, `Emits4`, `Emits6` and fragmentation relations check
+that submission before it consumes the work. All produced link frames go
+through `transmit`; the link resolves each frame's selected next hop.
+-/
+
+namespace Interface
+
+/-- Link demultiplexing has already selected the family and stripped the link
+header. The group flag is the actual link broadcast/multicast indication, not
+an inference from the IP destination. IPv4 link padding may remain in `bytes`.
+ARP framing is supplied by the link codec; `ValidArp` still checks the value. -/
+inductive LinkInput where
+  | ipv4 (bytes : List UInt8) (broadcast : Bool)
+  | ipv6 (bytes : List UInt8) (multicast : Bool)
+  | arp (packet : Arp)
+
+def LinkInput.message : LinkInput → Message
+  | .ipv4 bytes broadcast => .packet4 bytes broadcast
+  | .ipv6 bytes multicast => .packet6 bytes multicast
+  | .arp packet => .arp packet
+
+/-- The lower layer preserves the complete payload and its actual link group
+indication. There is deliberately no well-formedness premise. -/
+def ConsumesLower (input : LinkInput) (message : Message) : Prop :=
+  message = input.message
+
+/-- Recognition callbacks use the same trusted configuration as the engine.
+ICMPv6 itself is always an implemented upper protocol. -/
+def protocolConfig (cfg : Config) : FictionetSpec.Ip.Ipv6Config :=
+  { recognizesOption := cfg.knownOption6
+    recognizesUpper := fun nh => nh == 58 || cfg.upper6 nh
+    upperHeaderLen := cfg.upperHeader }
+
+/-- Configuration and codec correctness are supplied by their owners. Truth
+of link metadata, peer receive-limit assurance and positive delivery advice
+is evidence supplied by the world, not a property inferred from peer packets. -/
+def AssumesLower (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec) : Prop :=
+  cfg.Valid ∧ FictionetSpec.Ip.Interface.Obligations codec
+
+/-- The queue item is exactly the value handed above, and only that item is
+removed. `Delivery` retains headers, options, specific destination and the
+original error context; `transportError` retains the entire quotation. -/
+def ProducesUpper (before : Machine) (output : Output) (after : Machine) : Prop :=
+  ∃ rest, before.received = output :: rest ∧ after = { before with received := rest }
+
+/-- Link output contains the complete IP packet and the route-selected next
+hop. Link address resolution and physical transmission remain below IP. -/
+def ProducesLower (before : Machine) (frame : Frame) (after : Machine) : Prop :=
+  ∃ rest, before.transmitted = frame :: rest ∧ after = { before with transmitted := rest }
+
+/-- Every consumed input obeys the original engine relation, including its
+address checks, reassembly, error suppression, routing and PMTU behavior. -/
+def Guarantees (cfg : Config) (before : Machine) (input : Message) (after : Machine) : Prop :=
+  Transition cfg before input after
+
+/-- The adapter can select the Ethernet protocol without a second family tag.
+It reads the wire version, leaving unsupported values explicit. -/
+def etherType (frame : Frame) : Option Nat :=
+  if byteAt frame.bytes 0 / 16 = 4 then some 0x0800
+  else if byteAt frame.bytes 0 / 16 = 6 then some 0x86dd else none
+
+/-- A constructive initial state for any valid configuration and initial
+millisecond clock. This witnesses that initialization is not an empty duty. -/
+def start (cfg : Config) (now : Nat) : Machine :=
+  { now := now, slots := [], received := [], delivered := [], transmitted := []
+    controls := [], errors := [], icmpTransmitted := [], sent := []
+    errorCredit := cfg.errorBurst * 1000, errorSendCredit := cfg.errorBurst * 1000
+    discards := [], ttl := cfg.defaultTtl, hopLimit := cfg.defaultHopLimit
+    recent := [], pathMtu := [], routes := [], failed := [] }
+
+theorem start_initial (cfg : Config) (valid : cfg.Valid) (now : Nat) :
+    Initial cfg (start cfg now) := by
+  exact ⟨valid, by simp [start]⟩
+
+/-- The security service has its own association state. These are the exact
+operations of `IpsecServiceContract`, not an unchecked accept/reject callback. -/
+structure Security where
+  crypto : IpsecTransforms
+  install : List IpsecSa → IpsecSa → Option (List IpsecSa)
+  receive : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext
+  send : IpsecSa → Nat → List UInt8 → List UInt8 → Option (IpsecSa × List UInt8)
+
+/-- `view` only converts representation; it must not validate, repair, encode
+or filter data. All protocol decisions belong to the implementation's calls.
+The public observers let a Rust caller consume outputs without reading state. -/
+structure Engine (State : Type) where
+  new : Config → Nat → Option State
+  step : State → Message → Option State
+  receive : State → Option (Output × State)
+  transmit : State → Option (Frame × State)
+  pendingIcmp : State → Option IcmpOutgoing
+  view : State → Machine
+  codec : FictionetSpec.Ip.Interface.Codec
+  security : Security
+
+/-- Reachability is generated by actual successful calls, including queue
+drains. An implementation cannot choose an empty invariant for these duties. -/
+inductive Engine.Reachable {State : Type} (e : Engine State) (cfg : Config) : State → Prop where
+  | initial (now s) (valid : cfg.Valid) (created : e.new cfg now = some s) : e.Reachable cfg s
+  | step (s after message) (before : e.Reachable cfg s)
+      (stepped : e.step s message = some after) : e.Reachable cfg after
+  | receive (s after output) (before : e.Reachable cfg s)
+      (taken : e.receive s = some (output, after)) : e.Reachable cfg after
+  | transmit (s after frame) (before : e.Reachable cfg s)
+      (taken : e.transmit s = some (frame, after)) : e.Reachable cfg after
+
+example (bytes : List UInt8) (group : Bool) :
+    ConsumesLower (.ipv4 bytes group) (.packet4 bytes group) := rfl
+
+example : etherType ⟨[192, 0, 2, 1], [0x45]⟩ = some 0x0800 ∧
+    etherType ⟨[], [0x60]⟩ = some 0x86dd ∧ etherType ⟨[], []⟩ = none := by decide
+
+/-- The spec-owned implementation duties cover every input at every reachable
+state. Progress depends only on the original transition being enabled; it
+cannot be replaced by a caller assertion that parsing or sending succeeds.
+These fields include the initialization, safety, closure and enabled-input
+progress required by `RequiredRefinement`, plus concrete queue observations. -/
+structure Obligations {State : Type} (e : Engine State) : Prop where
+  initializes : ∀ cfg now, cfg.Valid → ∃ s, e.new cfg now = some s
+  initial : ∀ cfg now s, cfg.Valid → e.new cfg now = some s →
+    Initial cfg (e.view s) ∧ (e.view s).now = now
+  step_sound : ∀ cfg s message after, e.Reachable cfg s →
+    e.step s message = some after → Guarantees cfg (e.view s) message (e.view after)
+  step_progress : ∀ cfg s message, e.Reachable cfg s →
+    (∃ after, Transition cfg (e.view s) message after) →
+    ∃ after, e.step s message = some after
+  receive : ∀ cfg s, e.Reachable cfg s →
+    match (e.view s).received with
+    | [] => e.receive s = none
+    | output :: _ => ∃ after, e.receive s = some (output, after) ∧
+        ProducesUpper (e.view s) output (e.view after)
+  transmit : ∀ cfg s, e.Reachable cfg s →
+    match (e.view s).transmitted with
+    | [] => e.transmit s = none
+    | frame :: _ => ∃ after, e.transmit s = some (frame, after) ∧
+        ProducesLower (e.view s) frame (e.view after)
+  pendingIcmp : ∀ cfg s, e.Reachable cfg s →
+    e.pendingIcmp s = (e.view s).icmpTransmitted.head?
+  codec : FictionetSpec.Ip.Interface.Obligations e.codec
+  security : IpsecServiceContract e.security.crypto e.security.install e.security.receive e.security.send
+
+/-- The interface obligations meet the original `RequiredRefinement` for every
+valid configuration, with reachability generated by the engine's own calls. -/
+theorem Obligations.refines {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (valid : cfg.Valid) :
+    RequiredRefinement cfg e.step e.view (e.Reachable cfg)
+      e.security.crypto e.security.install e.security.receive e.security.send := by
+  refine ⟨o.security, valid, ?_, ?_, ?_⟩
+  · obtain ⟨s, created⟩ := o.initializes cfg 0 valid
+    exact ⟨s, .initial 0 s valid created, (o.initial cfg 0 s valid created).1⟩
+  · intro s message after reachable stepped
+    exact ⟨.step s after message reachable stepped,
+      o.step_sound cfg s message after reachable stepped⟩
+  · intro s message reachable enabled
+    obtain ⟨after, stepped⟩ := o.step_progress cfg s message reachable enabled
+    simp [stepped]
+
+end Interface
+
 end IpSpec

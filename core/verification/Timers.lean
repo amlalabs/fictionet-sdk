@@ -6,8 +6,13 @@ import TimersFacts
 /-! # The timer table
 
 Theorems about the Aeneas translation of `core/src/timers.rs`, one per
-translated function, each for every input, and `timers_refines`: the
-translated table meets `TimersSpec.RequiredRefinementAtEveryCapacity`.
+translated function, each for every input, and `timers_refines`: for every
+row count `N` and capacity `C` a `usize` holds, the translated
+`TimerTable<N, C>` meets `TimersSpec.RequiredRowRefinement N C`, over every
+`usize` row (rows past `N` included) and every `u64` time. A valid row
+without a timer is refused as `Full` exactly when `C` timers are pending; a
+row past `N` is always refused as `OutOfRange`; both leave the table as it
+was.
 
 The table is a binary heap of rows. Its state is read as three functions on
 numbers: `rowAt s j` is the row in heap slot `j`, `slotOf s r` the slot of row `r`,
@@ -425,20 +430,20 @@ theorem heapUp_or_heapDown_of_remove {M n : Nat} {d h p : Nat → Nat} (hp : Ind
 
 /-! ## The translated state, read as numbers -/
 
-variable {N : Usize}
+variable {N C : Usize}
 
 /-- The row in heap slot `j`. -/
-def rowAt (s : timers.TimerTable N) (j : Nat) : Nat := (s.heap.val.getD j 0#usize).val
+def rowAt (s : timers.TimerTable N C) (j : Nat) : Nat := (s.heap.val.getD j 0#usize).val
 
 /-- The heap slot of row `r`. -/
-def slotOf (s : timers.TimerTable N) (r : Nat) : Nat := (s.slot_of.val.getD r 0#usize).val
+def slotOf (s : timers.TimerTable N C) (r : Nat) : Nat := (s.slot_of.val.getD r 0#usize).val
 
 /-- The deadline of row `r`, in ticks. -/
-def deadlineOf (s : timers.TimerTable N) (r : Nat) : Nat :=
+def deadlineOf (s : timers.TimerTable N C) (r : Nat) : Nat :=
   UScalar.val (ty := .U64) (s.deadlines.val.getD r (0#u64 : Std.U64))
 
 /-- The table's invariant: slots and rows matched, and a heap. -/
-def HeapInv (s : timers.TimerTable N) : Prop :=
+def HeapInv (s : timers.TimerTable N C) : Prop :=
   Indexed N.val s.len.val (rowAt s) (slotOf s) ∧ Heap (deadlineOf s) (rowAt s) s.len.val
 
 private theorem getD_eq {α : Type} (a : Array α N) (i : Nat) (h : i < N.val) (z : α) :
@@ -499,21 +504,21 @@ private theorem zero_val : (0#usize).val = 0 := rfl
 
 /-! ## One theorem per translated function -/
 
-theorem new_spec (N : Usize) :
-    ∃ s, timers.TimerTable.new N = ok s ∧ s.len.val = 0 ∧ ∀ r, r < N.val → slotOf s r = N.val := by
+theorem new_spec (N C : Usize) :
+    ∃ s, timers.TimerTable.new N C = ok s ∧ s.len.val = 0 ∧ ∀ r, r < N.val → slotOf s r = N.val := by
   refine ⟨_, rfl, rfl, fun r hr => ?_⟩
   unfold slotOf
   rw [getD_eq _ r hr]
   simp [Array.repeat]
 
-theorem default_spec (N : Usize) :
-    ∃ s, timers.TimerTable.Insts.CoreDefaultDefault.default N = ok s ∧ s.len.val = 0 ∧
+theorem default_spec (N C : Usize) :
+    ∃ s, timers.TimerTable.Insts.CoreDefaultDefault.default N C = ok s ∧ s.len.val = 0 ∧
       ∀ r, r < N.val → slotOf s r = N.val :=
-  new_spec N
+  new_spec N C
 
-theorem len_spec (s : timers.TimerTable N) : timers.TimerTable.impl.len s = ok s.len := rfl
+theorem len_spec (s : timers.TimerTable N C) : timers.TimerTable.impl.len s = ok s.len := rfl
 
-theorem is_empty_spec (s : timers.TimerTable N) :
+theorem is_empty_spec (s : timers.TimerTable N C) :
     timers.TimerTable.is_empty s = ok (decide (s.len.val = 0)) := by
   unfold timers.TimerTable.is_empty
   by_cases h : s.len.val = 0
@@ -522,7 +527,7 @@ theorem is_empty_spec (s : timers.TimerTable N) :
   · have : s.len ≠ 0#usize := fun e => h (by rw [e]; rfl)
     simp [this, h]
 
-theorem fires_before_spec (s : timers.TimerTable N) (a b : Usize) (ha : a.val < N.val)
+theorem fires_before_spec (s : timers.TimerTable N C) (a b : Usize) (ha : a.val < N.val)
     (hb : b.val < N.val) :
     timers.TimerTable.fires_before s a b = ok (decide (FiresBefore (deadlineOf s) a.val b.val)) := by
   unfold timers.TimerTable.fires_before
@@ -546,13 +551,13 @@ theorem fires_before_spec (s : timers.TimerTable N) (a b : Usize) (ha : a.val < 
     omega
 
 /-- `fires_before_spec` on the rows of two heap slots. -/
-theorem fires_before_slots_spec (s : timers.TimerTable N) (i j : Usize) (hi : rowAt s i.val < N.val)
+theorem fires_before_slots_spec (s : timers.TimerTable N C) (i j : Usize) (hi : rowAt s i.val < N.val)
     (hj : rowAt s j.val < N.val) :
     timers.TimerTable.fires_before s (s.heap.val.getD i.val 0#usize)
         (s.heap.val.getD j.val 0#usize) = ok (decide (FiresBefore (deadlineOf s) (rowAt s i.val) (rowAt s j.val))) :=
   fires_before_spec s _ _ hi hj
 
-theorem holds_spec (s : timers.TimerTable N) (row : Usize) :
+theorem holds_spec (s : timers.TimerTable N C) (row : Usize) :
     timers.TimerTable.holds s row = ok (decide (row.val < N.val ∧ slotOf s row.val < s.len.val)) := by
   unfold timers.TimerTable.holds
   by_cases h : row.val < N.val
@@ -563,7 +568,7 @@ theorem holds_spec (s : timers.TimerTable N) (row : Usize) :
   · have h' : ¬ row < N := by scalar_tac
     simp [h', h]
 
-theorem swap_spec (s : timers.TimerTable N) (hp : Indexed N.val s.len.val (rowAt s) (slotOf s)) (i j : Usize)
+theorem swap_spec (s : timers.TimerTable N C) (hp : Indexed N.val s.len.val (rowAt s) (slotOf s)) (i j : Usize)
     (hi : i.val < s.len.val) (hj : j.val < s.len.val) :
     ∃ s', timers.TimerTable.swap s i j = ok s' ∧ rowAt s' = swapSlots (rowAt s) i.val j.val ∧
       slotOf s' = (fun x => if x = rowAt s i.val then j.val else if x = rowAt s j.val then i.val else slotOf s x) ∧
@@ -590,7 +595,7 @@ theorem swap_spec (s : timers.TimerTable N) (hp : Indexed N.val s.len.val (rowAt
 /-- The loop of `sift_up`: the row in slot `c` moves up to where it fires
 after the row above it. -/
 theorem sift_up_loop_spec :
-    ∀ (k : Nat) (s : timers.TimerTable N) (c : Usize), c.val = k →
+    ∀ (k : Nat) (s : timers.TimerTable N C) (c : Usize), c.val = k →
       Indexed N.val s.len.val (rowAt s) (slotOf s) → HeapUp (deadlineOf s) (rowAt s) s.len.val c.val →
       c.val < s.len.val →
       ∃ s', timers.TimerTable.sift_up_loop s c = ok s' ∧ HeapInv s' ∧
@@ -644,7 +649,7 @@ theorem sift_up_loop_spec :
         simp only [hbody, bind_ok]
         exact ⟨s, rfl, ⟨hp, heapUp_done hu (.inr (hqup ▸ hf))⟩, rfl, rfl, fun _ => Iff.rfl⟩
 
-theorem sift_up_spec (s : timers.TimerTable N) (c : Usize) (hp : Indexed N.val s.len.val (rowAt s) (slotOf s))
+theorem sift_up_spec (s : timers.TimerTable N C) (c : Usize) (hp : Indexed N.val s.len.val (rowAt s) (slotOf s))
     (hu : HeapUp (deadlineOf s) (rowAt s) s.len.val c.val) (hc : c.val < s.len.val) :
     ∃ s', timers.TimerTable.sift_up s c = ok s' ∧ HeapInv s' ∧
       s'.deadlines = s.deadlines ∧ s'.len = s.len ∧
@@ -654,9 +659,10 @@ theorem sift_up_spec (s : timers.TimerTable N) (c : Usize) (hp : Indexed N.val s
 /-- The loop of `sift_down`: the row in slot `c` moves down, trading places
 with the child that fires first, while that child fires before it. -/
 theorem sift_down_loop_spec :
-    ∀ (k : Nat) (s : timers.TimerTable N) (c : Usize), s.len.val - c.val = k →
+    ∀ (k : Nat) (s : timers.TimerTable N C) (c : Usize), s.len.val - c.val = k →
       Indexed N.val s.len.val (rowAt s) (slotOf s) → HeapDown (deadlineOf s) (rowAt s) s.len.val c.val →
-      ∃ s', timers.TimerTable.sift_down_loop s c = ok (s'.heap, s'.slot_of, s'.deadlines, s'.len) ∧
+      ∃ s' : timers.TimerTable N C,
+        timers.TimerTable.sift_down_loop s c = ok (s'.heap, s'.slot_of, s'.deadlines, s'.len) ∧
         HeapInv s' ∧ s'.deadlines = s.deadlines ∧ s'.len = s.len ∧
         ∀ x, (slotOf s' x < s.len.val ↔ slotOf s x < s.len.val) := by
   intro k
@@ -758,7 +764,7 @@ theorem sift_down_loop_spec :
       simp only [hbody, bind_ok]
       exact ⟨s, rfl, ⟨hp, heapDown_leaf hd (by omega)⟩, rfl, rfl, fun _ => Iff.rfl⟩
 
-theorem sift_down_spec (s : timers.TimerTable N) (c : Usize)
+theorem sift_down_spec (s : timers.TimerTable N C) (c : Usize)
     (hp : Indexed N.val s.len.val (rowAt s) (slotOf s)) (hd : HeapDown (deadlineOf s) (rowAt s) s.len.val c.val) :
     ∃ s', timers.TimerTable.sift_down s c = ok s' ∧ HeapInv s' ∧
       s'.deadlines = s.deadlines ∧ s'.len = s.len ∧
@@ -768,7 +774,7 @@ theorem sift_down_spec (s : timers.TimerTable N) (c : Usize)
 
 private theorem usize_lt (a b : Usize) : a < b ↔ a.val < b.val := by simp
 
-theorem remove_spec (s : timers.TimerTable N) (hg : HeapInv s) (a : Usize) (ha : a.val < s.len.val) :
+theorem remove_spec (s : timers.TimerTable N C) (hg : HeapInv s) (a : Usize) (ha : a.val < s.len.val) :
     ∃ s', timers.TimerTable.remove s a = ok s' ∧ HeapInv s' ∧ s'.deadlines = s.deadlines ∧
       s'.len.val + 1 = s.len.val ∧
       ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∧ x ≠ rowAt s a.val) := by
@@ -782,13 +788,13 @@ theorem remove_spec (s : timers.TimerTable N) (hg : HeapInv s) (a : Usize) (ha :
   have hln : l.val + 1 = s.len.val := by omega
   unfold timers.TimerTable.remove
   rw [index_ok s.heap a haN 0#usize]
-  simp only [bind_ok, hl, index_mut_ok s.slot_of _ hrN 0#usize, uncurry_apply_pair]
+  simp only [bind_ok, hl]
   by_cases hal : a.val = l.val
   · have heq : a = l := by scalar_tac
     subst heq
-    simp only [↓reduceIte]
+    simp only [↓reduceIte, update_ok s.slot_of _ N hrN, bind_ok]
     obtain ⟨hp', hh'⟩ := heap_of_remove_last hp hh (a := a.val) hln
-    obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N,
+    obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N C,
         ⟨s.heap, s.slot_of.set (s.heap.val.getD a.val 0#usize) N, s.deadlines, a⟩ = s1 :=
       ⟨_, rfl⟩
     rw [hs1]
@@ -814,11 +820,15 @@ theorem remove_spec (s : timers.TimerTable N) (hg : HeapInv s) (a : Usize) (ha :
   · have hne : a ≠ l := fun e => hal (by rw [e])
     have halt : a.val < l.val := by omega
     have hmN : (s.heap.val.getD l.val 0#usize).val < N.val := (hp.2.1 l.val (by omega)).1
-    simp only [hne, ↓reduceIte, index_ok s.heap l hlN 0#usize, bind_ok,
-      update_ok s.heap a _ haN, update_ok _ _ a hmN]
+    have hfb := fires_before_spec s (s.heap.val.getD l.val 0#usize)
+      (s.heap.val.getD a.val 0#usize) hmN hrN
+    simp only [hne, ↓reduceIte, index_ok s.heap l hlN 0#usize, bind_ok, hfb,
+      update_ok s.slot_of _ N hrN, index_mut_ok s.heap a haN 0#usize,
+      index_mut_ok (s.slot_of.set (s.heap.val.getD a.val 0#usize) N) _ hmN 0#usize,
+      uncurry_apply_pair]
     obtain ⟨hp1, hup1, hdown1⟩ := heapUp_or_heapDown_of_remove hp hh halt hln
     -- the state after the last slot's row takes slot `a`
-    obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N,
+    obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N C,
         ⟨s.heap.set a (s.heap.val.getD l.val 0#usize),
           (s.slot_of.set (s.heap.val.getD a.val 0#usize) N).set (s.heap.val.getD l.val 0#usize) a,
           s.deadlines, l⟩ = s1 := ⟨_, rfl⟩
@@ -850,10 +860,6 @@ theorem remove_spec (s : timers.TimerTable N) (hg : HeapInv s) (a : Usize) (ha :
             have hrow := indexed_row hp hx h3
             have : slotOf s x ≠ l.val := fun e => h1 (by rw [← hrow, e])
             omega
-    have hfb := fires_before_spec s1 (s.heap.val.getD l.val 0#usize)
-      (s.heap.val.getD a.val 0#usize) hmN hrN
-    rw [hD] at hfb
-    rw [hfb, bind_ok]
     by_cases hf : FiresBefore (deadlineOf s) (rowAt s l.val) (rowAt s a.val)
     · have hfd : decide (FiresBefore (deadlineOf s) (s.heap.val.getD l.val 0#usize).val
           (s.heap.val.getD a.val 0#usize).val) = true := decide_eq_true hf
@@ -870,24 +876,27 @@ theorem remove_spec (s : timers.TimerTable N) (hg : HeapInv s) (a : Usize) (ha :
       refine ⟨s', hs', hg', hd'.trans hdl1, by rw [hl', hl1]; exact hln, fun x hx => ?_⟩
       rw [hl', hpr x, hP, hl1]; exact hpres x hx
 
-theorem arm_spec (s : timers.TimerTable N) (hg : HeapInv s) (row : Usize) (d : Time) :
+theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d : Time) :
     if row.val < N.val then
-      ∃ s', timers.TimerTable.arm s row d = ok (.Ok (), s') ∧ HeapInv s' ∧
+      if slotOf s row.val < s.len.val ∨ s.len.val < C.val then
+       ∃ s', timers.TimerTable.arm s row d = ok (.Ok (), s') ∧ HeapInv s' ∧
         deadlineOf s' = update (deadlineOf s) row.val d.val ∧
         s'.len.val = (if slotOf s row.val < s.len.val then s.len.val else s.len.val + 1) ∧
         ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∨ x = row.val)
-    else timers.TimerTable.arm s row d = ok (.Err row, s) := by
+      else timers.TimerTable.arm s row d = ok (.Err (.Full row), s)
+    else timers.TimerTable.arm s row d = ok (.Err (.OutOfRange row), s) := by
   obtain ⟨hp, hh⟩ := hg
   unfold timers.TimerTable.arm
   by_cases hr : row.val < N.val
   · have hge : ¬ row ≥ N := by scalar_tac
     simp only [hr, ↓reduceIte, hge, index_ok s.slot_of row hr 0#usize, bind_ok]
     by_cases hin : slotOf s row.val < s.len.val
-    · have hlt : s.slot_of.val.getD row.val 0#usize < s.len := (usize_lt _ _).mpr hin
+    · simp only [hin, true_or, ↓reduceIte]
+      have hlt : s.slot_of.val.getD row.val 0#usize < s.len := (usize_lt _ _).mpr hin
       have hrow : rowAt s (slotOf s row.val) = row.val := indexed_row hp hr hin
       simp only [hlt, ↓reduceIte, index_ok s.deadlines row hr (0#u64 : Std.U64),
         index_mut_ok s.deadlines row hr (0#u64 : Std.U64), bind_ok, uncurry_apply_pair]
-      obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N,
+      obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N C,
           ⟨s.heap, s.slot_of, s.deadlines.set row d, s.len⟩ = s1 := ⟨_, rfl⟩
       rw [hs1]
       have hD : deadlineOf s1 = update (deadlineOf s) row.val d.val := by
@@ -914,7 +923,7 @@ theorem arm_spec (s : timers.TimerTable N) (hg : HeapInv s) (row : Usize) (d : T
           (by rw [hl1]; exact hin)
         refine ⟨s', by rw [hs', bind_ok], hg', ?_, ?_, fun x hx => ?_⟩
         · rw [← hD]; unfold deadlineOf; rw [hd']
-        · rw [hl', hl1]; simp [hin]
+        · rw [hl', hl1]
         · rw [hl', hpr x, hP, hl1]; exact hpres x hx
       · have hdl : ¬ d < s.deadlines.val.getD row.val (0#u64 : Std.U64) := fun h =>
           hv ((time_lt _ _).mp h)
@@ -926,46 +935,52 @@ theorem arm_spec (s : timers.TimerTable N) (hg : HeapInv s) (row : Usize) (d : T
           (s.slot_of.val.getD row.val 0#usize) hp1 (by rw [hD, hH, hl1]; exact hdn)
         refine ⟨s', by rw [hs', bind_ok], hg', ?_, ?_, fun x hx => ?_⟩
         · rw [← hD]; unfold deadlineOf; rw [hd']
-        · rw [hl', hl1]; simp [hin]
+        · rw [hl', hl1]
         · rw [hl', hpr x, hP, hl1]; exact hpres x hx
     · have hlt : ¬ s.slot_of.val.getD row.val 0#usize < s.len := fun h => hin ((usize_lt _ _).mp h)
-      have hnN : s.len.val < N.val := indexed_len_lt hp hr hin
-      obtain ⟨n1, hn1, hn1v⟩ :=
-        ok_of_spec (Usize.add_spec (x := s.len) (y := 1#usize) (by scalar_tac))
-      rw [one_val] at hn1v
-      simp only [hlt, ↓reduceIte, update_ok s.heap s.len row hnN,
-        update_ok s.slot_of row s.len hr, update_ok s.deadlines row d hr, bind_ok, hn1]
-      obtain ⟨hp1, hu1⟩ := heapUp_of_append hp hh hr hin (v := d.val)
-      obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N,
-          ⟨s.heap.set s.len row, s.slot_of.set row s.len, s.deadlines.set row d, n1⟩ = s1 :=
-        ⟨_, rfl⟩
-      rw [hs1]
-      have hH : rowAt s1 = update (rowAt s) s.len.val row.val := by
-        rw [← hs1]; funext x; unfold rowAt update; rw [usize_val_set _ _ _ hnN]
-      have hP : slotOf s1 = update (slotOf s) row.val s.len.val := by
-        rw [← hs1]; funext x; unfold slotOf update; rw [usize_val_set _ _ _ hr]
-      have hD : deadlineOf s1 = update (deadlineOf s) row.val d.val := by
-        rw [← hs1]; funext x; unfold deadlineOf update; rw [time_val_set _ _ _ hr]
-      have hl1 : s1.len.val = s.len.val + 1 := by rw [← hs1]; exact hn1v
-      obtain ⟨s', hs', hg', hd', hl', hpr⟩ := sift_up_spec s1 s.len
-        (by rw [hH, hP, hl1]; exact hp1) (by rw [hH, hD, hl1]; exact hu1) (by rw [hl1]; omega)
-      refine ⟨s', by rw [hs', bind_ok], hg', ?_, ?_, fun x hx => ?_⟩
-      · rw [← hD]; unfold deadlineOf; rw [hd']
-      · rw [hl', hl1]; simp [hin]
-      · rw [hl', hpr x, hP, hl1]
-        unfold update
-        by_cases hxr : x = row.val
-        · simp [hxr]
-        · simp only [hxr, ↓reduceIte, or_false]
-          constructor
-          · intro h1
-            rcases hp.2.2 x hx with h2 | h2
-            · exact h2.1
-            · omega
-          · intro h1; omega
+      simp only [hin, false_or]
+      by_cases hcap : s.len.val < C.val
+      · have hcap' : ¬ s.len ≥ C := by scalar_tac
+        simp only [hcap, ↓reduceIte]
+        have hnN : s.len.val < N.val := indexed_len_lt hp hr hin
+        obtain ⟨n1, hn1, hn1v⟩ :=
+          ok_of_spec (Usize.add_spec (x := s.len) (y := 1#usize) (by scalar_tac))
+        rw [one_val] at hn1v
+        simp only [hlt, hcap', ↓reduceIte, update_ok s.heap s.len row hnN,
+          update_ok s.slot_of row s.len hr, update_ok s.deadlines row d hr, bind_ok, hn1]
+        obtain ⟨hp1, hu1⟩ := heapUp_of_append hp hh hr hin (v := d.val)
+        obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N C,
+            ⟨s.heap.set s.len row, s.slot_of.set row s.len, s.deadlines.set row d, n1⟩ = s1 :=
+          ⟨_, rfl⟩
+        rw [hs1]
+        have hH : rowAt s1 = update (rowAt s) s.len.val row.val := by
+          rw [← hs1]; funext x; unfold rowAt update; rw [usize_val_set _ _ _ hnN]
+        have hP : slotOf s1 = update (slotOf s) row.val s.len.val := by
+          rw [← hs1]; funext x; unfold slotOf update; rw [usize_val_set _ _ _ hr]
+        have hD : deadlineOf s1 = update (deadlineOf s) row.val d.val := by
+          rw [← hs1]; funext x; unfold deadlineOf update; rw [time_val_set _ _ _ hr]
+        have hl1 : s1.len.val = s.len.val + 1 := by rw [← hs1]; exact hn1v
+        obtain ⟨s', hs', hg', hd', hl', hpr⟩ := sift_up_spec s1 s.len
+          (by rw [hH, hP, hl1]; exact hp1) (by rw [hH, hD, hl1]; exact hu1) (by rw [hl1]; omega)
+        refine ⟨s', by rw [hs', bind_ok], hg', ?_, ?_, fun x hx => ?_⟩
+        · rw [← hD]; unfold deadlineOf; rw [hd']
+        · rw [hl', hl1]
+        · rw [hl', hpr x, hP, hl1]
+          unfold update
+          by_cases hxr : x = row.val
+          · simp [hxr]
+          · simp only [hxr, ↓reduceIte, or_false]
+            constructor
+            · intro h1
+              rcases hp.2.2 x hx with h2 | h2
+              · exact h2.1
+              · omega
+            · intro h1; omega
+      · have hcap' : s.len ≥ C := by scalar_tac
+        simp only [hcap, hlt, hcap', ↓reduceIte]
   · have hge : row ≥ N := by scalar_tac
     simp [hr, hge]
-theorem cancel_spec (s : timers.TimerTable N) (hg : HeapInv s) (row : Usize) :
+theorem cancel_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) :
     ∃ s', timers.TimerTable.cancel s row = ok s' ∧ HeapInv s' ∧ s'.deadlines = s.deadlines ∧
       s'.len.val = (if row.val < N.val ∧ slotOf s row.val < s.len.val then s.len.val - 1 else s.len.val) ∧
       ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∧ x ≠ row.val) := by
@@ -986,11 +1001,11 @@ theorem cancel_spec (s : timers.TimerTable N) (hg : HeapInv s) (row : Usize) :
       refine ⟨h, fun e => hc ⟨e ▸ hx, e ▸ h⟩⟩
     · exact fun h => h.1
 
-theorem pop_due_spec (s : timers.TimerTable N) (hg : HeapInv s) (now : Time) :
+theorem pop_due_spec (s : timers.TimerTable N C) (hg : HeapInv s) (now : Time) :
     (s.len.val = 0 → timers.TimerTable.pop_due s now = ok (none, s)) ∧
     (0 < s.len.val → now.val < deadlineOf s (rowAt s 0) → timers.TimerTable.pop_due s now = ok (none, s)) ∧
     (0 < s.len.val → deadlineOf s (rowAt s 0) ≤ now.val →
-      ∃ (s' : timers.TimerTable N) (r : Usize) (t : Time), timers.TimerTable.pop_due s now = ok (some (r, t), s') ∧
+      ∃ (s' : timers.TimerTable N C) (r : Usize) (t : Time), timers.TimerTable.pop_due s now = ok (some (r, t), s') ∧
         r.val = rowAt s 0 ∧ t.val = deadlineOf s (rowAt s 0) ∧ HeapInv s' ∧ s'.deadlines = s.deadlines ∧
         s'.len.val + 1 = s.len.val ∧
         ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∧ x ≠ rowAt s 0)) := by
@@ -1017,7 +1032,7 @@ theorem pop_due_spec (s : timers.TimerTable N) (hg : HeapInv s) (now : Time) :
     simp only [timers.TimerTable.pop_due, hne, ↓reduceIte, index_ok s.heap _ (h0N h) 0#usize,
       bind_ok, index_ok s.deadlines _ hrN (0#u64 : Std.U64), hgt, hs']
 
-theorem next_deadline_spec (s : timers.TimerTable N) (hg : HeapInv s) :
+theorem next_deadline_spec (s : timers.TimerTable N C) (hg : HeapInv s) :
     ∃ r, timers.TimerTable.next_deadline s = ok r ∧
       r.map (fun t : Time => t.val) = if s.len.val = 0 then none else some (deadlineOf s (rowAt s 0)) := by
   by_cases h : s.len.val = 0
@@ -1031,7 +1046,7 @@ theorem next_deadline_spec (s : timers.TimerTable N) (hg : HeapInv s) :
       index_ok s.heap _ h0 0#usize, bind_ok, index_ok s.deadlines _ hrN (0#u64 : Std.U64)], ?_⟩
     simp only [Option.map_some, h, ↓reduceIte]; rfl
 
-theorem deadline_spec (s : timers.TimerTable N) (row : Usize) :
+theorem deadline_spec (s : timers.TimerTable N C) (row : Usize) :
     ∃ r, timers.TimerTable.deadline s row = ok r ∧
       r.map (fun t : Time => t.val) =
         if row.val < N.val ∧ slotOf s row.val < s.len.val then some (deadlineOf s row.val) else none := by
@@ -1042,6 +1057,18 @@ theorem deadline_spec (s : timers.TimerTable N) (row : Usize) :
       index_ok s.deadlines row hc.1 (0#u64 : Std.U64), bind_ok], ?_⟩
     simp only [Option.map_some, hc, and_self, ↓reduceIte]; rfl
   · exact ⟨none, by simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte], by simp [hc]⟩
+
+theorem arm_error_clone_spec (e : timers.TimerArmError) :
+    timers.TimerArmError.Insts.CoreCloneClone.clone e = ok e := rfl
+
+theorem arm_error_eq_spec (a b : timers.TimerArmError) :
+    ∃ r, timers.TimerArmError.Insts.CoreCmpPartialEqTimerArmError.eq a b = ok r ∧ (r = true ↔ a = b) := by
+  unfold timers.TimerArmError.Insts.CoreCmpPartialEqTimerArmError.eq
+  cases a <;> cases b <;>
+    simp [timers.TimerArmError.read_discriminant, lift, core.cmp.impls.PartialEqUsize.eq]
+
+theorem arm_error_assert_fields_are_eq_spec (e : timers.TimerArmError) :
+    timers.TimerArmError.Insts.CoreCmpEq.assert_fields_are_eq e = ok () := rfl
 
 /-! ## The spec's obligations -/
 
@@ -1054,58 +1081,36 @@ def toOption {α : Type} (r : Result α) : Option α :=
 @[simp] theorem toOption_ok {α : Type} (a : α) : toOption (ok a) = some a := by
   simp [toOption]
 
-/-- `Result Unit Usize` as the spec's `ArmOutcome`. -/
-def toArmOutcome (r : core.result.Result Unit Usize) : ArmOutcome :=
-  match r with
+/-- What `arm` returns, as the spec's `RowArmOutcome`. -/
+def toRowArmOutcome : core.result.Result Unit timers.TimerArmError → RowArmOutcome
   | .Ok _ => .armed
-  | .Err _ => .full
+  | .Err (.Full row) => .full row.val
+  | .Err (.OutOfRange row) => .outOfRange row.val
 
-private theorem capacity_fits {n : Nat} (h : n < capacityLimit) :
-    n < 2 ^ UScalarTy.Usize.numBits := by
-  have h32 : 32 ≤ System.Platform.numBits := by
-    cases System.Platform.numBits_eq <;> simp [*]
-  rw [UScalarTy.Usize_numBits_eq]
-  unfold capacityLimit at h
-  exact Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) h32)
+/-- Row `r`'s deadline as the spec reads it: `none` for a row outside
+`0..N` or a row with no timer. -/
+def specDeadline (s : timers.TimerTable N C) (r : Nat) : Option Nat :=
+  if r < N.val ∧ slotOf s r < s.len.val then some (deadlineOf s r) else none
 
-/-- The `usize` of a capacity a 32-bit `usize` holds. -/
-def usizeOfCapacity (n : Nat) : Usize :=
-  if h : n < capacityLimit then UScalar.ofNatCore n (capacity_fits h) else 0#usize
-
-theorem usizeOfCapacity_val {n : Nat} (h : n < capacityLimit) :
-    (usizeOfCapacity n).val = n := by
-  simp [usizeOfCapacity, h, UScalar.ofNatCore_val_eq]
-
-/-- Row `k` of an `n`-row table, as the `usize` the Rust takes. -/
-def usizeOfRow {n : Nat} (k : Fin n) : Usize := usizeOfCapacity k.val
-
-/-- The row of an `n`-row table that a `usize` names, if it names one. -/
-def rowOfUsize? (n : Nat) (r : Usize) : Option (Fin n) :=
-  if h : r.val < n then some ⟨r.val, h⟩ else none
-
-/-- Row `k`'s deadline as the spec reads it: `none` when it has no timer. -/
-def specDeadline {n : Nat} (s : timers.TimerTable N) (k : Fin n) : Option Nat :=
-  if slotOf s k.val < s.len.val then some (deadlineOf s k.val) else none
-
-/-- The spec table `t` holds what `s` holds: the same deadline for every
-row, and as many timers. -/
-def Matches {n : Nat} (s : timers.TimerTable N) (t : TimerTable (Fin n)) : Prop :=
-  t.Valid compare ∧ t.capacity = n ∧ t.timers.length = s.len.val ∧
+/-- The spec table `t` holds what `s` holds: the capacity `C`, as many
+timers, and the same deadline for every row number. -/
+def Matches (s : timers.TimerTable N C) (t : TimerTable Nat) : Prop :=
+  t.Valid compare ∧ t.capacity = C.val ∧ t.timers.length = s.len.val ∧
     ∀ k, TimerTable.deadline t k = specDeadline s k
 
 /-- The spec table the state `s` holds. A valid table is fixed by its
 capacity and deadlines (`TimerTable.ext_of_valid`), so this is the one
 table `Matches s` names. -/
-noncomputable def view (n : Nat) (s : timers.TimerTable N) : TimerTable (Fin n) :=
+noncomputable def view (s : timers.TimerTable N C) : TimerTable Nat :=
   @dite _ (∃ t, Matches s t) (Classical.propDecidable _) (fun h => Classical.choose h)
-    (fun _ => TimerTable.empty n)
+    (fun _ => TimerTable.empty C.val)
 
 /-- What every state the operations produce satisfies. -/
-def Inv (n : Nat) (s : timers.TimerTable N) : Prop :=
-  HeapInv s ∧ ∃ t : TimerTable (Fin n), Matches s t
+def Inv (s : timers.TimerTable N C) : Prop :=
+  HeapInv s ∧ ∃ t : TimerTable Nat, Matches s t
 
-theorem view_eq_of_matches {n : Nat} {s : timers.TimerTable N} {t : TimerTable (Fin n)}
-    (h : Matches s t) : view n s = t := by
+theorem view_eq_of_matches {s : timers.TimerTable N C} {t : TimerTable Nat}
+    (h : Matches s t) : view s = t := by
   have hex : ∃ t, Matches s t := ⟨t, h⟩
   unfold view
   rw [dite_eq_left_of_eq_true (eq_true hex)]
@@ -1113,29 +1118,36 @@ theorem view_eq_of_matches {n : Nat} {s : timers.TimerTable N} {t : TimerTable (
   exact TimerTable.ext_of_valid hc.1 h.1 (hc.2.1.trans h.2.1.symm)
     (fun k => (hc.2.2.2 k).trans (h.2.2.2 k).symm)
 
-theorem fin_compare_eq_lt_iff {n : Nat} (a b : Fin n) : compare a b = .lt ↔ a.val < b.val := by
-  rw [Fin.compare_eq_compare_val]; exact Nat.compare_eq_lt
+/-- Every timer of a matched table is for a row in `0..N`. -/
+theorem key_lt_of_matches {s : timers.TimerTable N C} {t : TimerTable Nat} (hm : Matches s t)
+    {e : Timer Nat} (he : e ∈ t.timers) : e.key < N.val := by
+  have hd := (TimerTable.mem_iff_deadline hm.1 e).mp he
+  rw [hm.2.2.2] at hd
+  unfold specDeadline at hd
+  split at hd
+  · rename_i h; exact h.1
+  · cases hd
 
 /-- The row in slot 0 holds the first timer of the spec table. -/
-theorem timers_eq_root_cons {n : Nat} {s : timers.TimerTable N} {t : TimerTable (Fin n)}
-    (hN : N.val = n) (hg : HeapInv s) (hm : Matches s t) (h0 : 0 < s.len.val) :
-    t.timers = ⟨⟨rowAt s 0, hN ▸ (hg.1.2.1 0 h0).1⟩, deadlineOf s (rowAt s 0)⟩ :: t.timers.tail := by
+theorem timers_eq_root_cons {s : timers.TimerTable N C} {t : TimerTable Nat}
+    (hg : HeapInv s) (hm : Matches s t) (h0 : 0 < s.len.val) :
+    t.timers = ⟨rowAt s 0, deadlineOf s (rowAt s 0)⟩ :: t.timers.tail := by
   apply TimerTable.timers_eq_cons_of_first hm.1
   · rw [TimerTable.mem_iff_deadline hm.1, hm.2.2.2]
     unfold specDeadline
-    simp [(hg.1.2.1 0 h0).2, h0]
+    simp [(hg.1.2.1 0 h0).1, (hg.1.2.1 0 h0).2, h0]
   · intro x hx
     have hd := (TimerTable.mem_iff_deadline hm.1 x).mp hx
     rw [hm.2.2.2] at hd
     unfold specDeadline at hd
     split at hd
     · rename_i hin
-      have hdx : deadlineOf s x.key.val = x.deadline := Option.some.inj hd
-      have hrow := indexed_row hg.1 (hN ▸ x.key.isLt) hin
-      have hroot := heap_root hg.2 _ hin
+      have hdx : deadlineOf s x.key = x.deadline := Option.some.inj hd
+      have hrow := indexed_row hg.1 hin.1 hin.2
+      have hroot := heap_root hg.2 _ hin.2
       rw [hrow] at hroot
       unfold Timer.Before
-      rw [fin_compare_eq_lt_iff]
+      rw [Nat.compare_eq_lt]
       unfold FiresBefore at hroot
       simp only [← hdx]
       exact hroot
@@ -1143,10 +1155,10 @@ theorem timers_eq_root_cons {n : Nat} {s : timers.TimerTable N} {t : TimerTable 
 
 /-- After a state change that removes row `k`'s timer and keeps the other
 deadlines, the state holds the spec's `cancel`. -/
-theorem matches_cancel {n : Nat} {s s' : timers.TimerTable N} {t : TimerTable (Fin n)}
-    (hN : N.val = n) (hm : Matches s t) (k : Fin n) (hd : s'.deadlines = s.deadlines)
-    (hl : s'.len.val = if slotOf s k.val < s.len.val then s.len.val - 1 else s.len.val)
-    (hpres : ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∧ x ≠ k.val)) :
+theorem matches_cancel {s s' : timers.TimerTable N C} {t : TimerTable Nat}
+    (hm : Matches s t) (k : Nat) (hd : s'.deadlines = s.deadlines)
+    (hl : s'.len.val = if k < N.val ∧ slotOf s k < s.len.val then s.len.val - 1 else s.len.val)
+    (hpres : ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∧ x ≠ k)) :
     Matches s' (TimerTable.cancel t k) := by
   have hD : deadlineOf s' = deadlineOf s := by unfold deadlineOf; rw [hd]
   refine ⟨TimerTable.cancel_valid hm.1 k, hm.2.1, ?_, fun j => ?_⟩
@@ -1157,46 +1169,97 @@ theorem matches_cancel {n : Nat} {s s' : timers.TimerTable N} {t : TimerTable (F
     split <;> simp
   · rw [TimerTable.deadline_cancel hm.1, hm.2.2.2]
     unfold specDeadline
-    have hp := hpres j.val (hN ▸ j.isLt)
-    by_cases hjk : j = k
-    · subst hjk; simp at hp; simp [hp]
-    · have hjk' : j.val ≠ k.val := fun e => hjk (Fin.ext e)
-      simp only [hjk, ↓reduceIte, hjk', ne_eq, not_false_eq_true, and_true] at hp ⊢
-      rw [hD]
-      by_cases h1 : slotOf s j.val < s.len.val
-      · simp [h1, hp.mpr h1]
-      · have : ¬ slotOf s' j.val < s'.len.val := fun h => h1 (hp.mp h)
-        simp [h1, this]
+    by_cases hjN : j < N.val
+    · have hp := hpres j hjN
+      by_cases hjk : j = k
+      · subst hjk; simp at hp; simp [hp]
+      · simp only [hjk, ↓reduceIte, ne_eq, not_false_eq_true, and_true, hjN, true_and] at hp ⊢
+        rw [hD]
+        by_cases h1 : slotOf s j < s.len.val
+        · simp [h1, hp.mpr h1]
+        · have : ¬ slotOf s' j < s'.len.val := fun h => h1 (hp.mp h)
+          simp [h1, this]
+    · simp [hjN]
 
-/-- The translated table of `n` rows as the spec's `Implementation`. -/
-noncomputable def implementation (n : Nat) : Implementation (Fin n) where
-  State := timers.TimerTable (usizeOfCapacity n)
+/-- After `arm` sets row `k`'s deadline to `d`, the state holds the spec's
+`arm`, when the spec arms it. -/
+theorem matches_arm {s s' : timers.TimerTable N C} {t : TimerTable Nat}
+    (hm : Matches s t) {k d : Nat} (hk : k < N.val)
+    (harmed : (TimerTable.arm compare t k d).2 = .armed)
+    (hD' : deadlineOf s' = update (deadlineOf s) k d)
+    (hl' : s'.len.val = if slotOf s k < s.len.val then s.len.val else s.len.val + 1)
+    (hpres : ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∨ x = k)) :
+    Matches s' (TimerTable.arm compare t k d).1 := by
+  refine ⟨TimerTable.arm_valid hm.1 k d, (TimerTable.capacity_arm t k d).trans hm.2.1,
+    ?_, fun j => ?_⟩
+  · have := TimerTable.len_arm hm.1 harmed
+    unfold TimerTable.len at this
+    rw [this, hm.2.2.2 k, hm.2.2.1, hl']
+    unfold specDeadline
+    by_cases h : slotOf s k < s.len.val <;> simp [h, hk]
+  · rw [TimerTable.deadline_arm hm.1 harmed, hm.2.2.2]
+    unfold specDeadline
+    by_cases hjN : j < N.val
+    · have hp := hpres j hjN
+      by_cases hjk : j = k
+      · subst hjk
+        simp only [or_true, iff_true] at hp
+        simp [hp, hD', update, hjN]
+      · simp only [hjk, ↓reduceIte, or_false, hjN, true_and] at hp ⊢
+        have hDj : deadlineOf s' j = deadlineOf s j := by rw [hD']; unfold update; simp [hjk]
+        by_cases h1 : slotOf s j < s.len.val
+        · simp [h1, hp.mpr h1, hDj]
+        · have : ¬ slotOf s' j < s'.len.val := fun h => h1 (hp.mp h)
+          simp [h1, this]
+    · have hjk : j ≠ k := fun e => hjN (e ▸ hk)
+      simp [hjN, hjk]
+
+/-- An empty state holds the empty spec table of capacity `C`. -/
+theorem inv_of_empty {s : timers.TimerTable N C} (hl0 : s.len.val = 0)
+    (hP : ∀ r, r < N.val → slotOf s r = N.val) :
+    Inv s ∧ view s = TimerTable.empty C.val := by
+  have hm : Matches s (TimerTable.empty C.val : TimerTable Nat) := by
+    refine ⟨TimerTable.empty_valid C.val, rfl, by simp [TimerTable.empty, hl0], fun k => ?_⟩
+    rw [TimerTable.deadline_empty]
+    unfold specDeadline
+    simp [hl0]
+  exact ⟨⟨⟨⟨by omega, fun j hj => by omega, fun r hr => .inr (hP r hr)⟩,
+    fun j _ hj => by omega⟩, _, hm⟩, view_eq_of_matches hm⟩
+
+/-- The translated table with `N` rows and room for `C` timers, as the
+spec's `RowImplementation`: rows are every `usize`, times every `u64`. -/
+noncomputable def implementation (N C : Usize) : RowImplementation where
+  State := timers.TimerTable N C
+  Index := Usize
+  index := fun r => r.val
   Time := fictionet_core.Time
   ticks := fun (t : fictionet_core.Time) => t.val
-  new := toOption (timers.TimerTable.new (usizeOfCapacity n))
+  new := toOption (timers.TimerTable.new N C)
+  default := toOption (timers.TimerTable.Insts.CoreDefaultDefault.default N C)
   arm := fun s k d =>
-    (toOption (timers.TimerTable.arm s (usizeOfRow k) d)).map fun p => (p.2, toArmOutcome p.1)
-  cancel := fun s k => toOption (timers.TimerTable.cancel s (usizeOfRow k))
+    (toOption (timers.TimerTable.arm s k d)).map fun p => (p.2, toRowArmOutcome p.1)
+  cancel := fun s k => toOption (timers.TimerTable.cancel s k)
   len := fun s => (toOption (timers.TimerTable.impl.len s)).map (·.val)
-  deadline := fun s k => toOption (timers.TimerTable.deadline s (usizeOfRow k))
+  isEmpty := fun s => toOption (timers.TimerTable.is_empty s)
+  deadline := fun s k => toOption (timers.TimerTable.deadline s k)
   nextDeadline := fun s => toOption (timers.TimerTable.next_deadline s)
-  popDue := fun s now => (toOption (timers.TimerTable.pop_due s now)).bind fun p =>
-    match p.1 with
-    | none => some (p.2, none)
-    | some (r, t) => (rowOfUsize? n r).map fun k => (p.2, some (k, t))
-  view := view n
-  Inv := Inv n
+  popDue := fun s now => (toOption (timers.TimerTable.pop_due s now)).map fun p => (p.2, p.1)
+  view := view
+  Inv := Inv
 
-private theorem refines_at (n : Nat) (hn : n < capacityLimit) :
-    RequiredRefinement (compare : Fin n → Fin n → Ordering) n (implementation n) := by
-  have hN : (usizeOfCapacity n).val = n := usizeOfCapacity_val hn
-  have hrow : ∀ k : Fin n, (usizeOfRow k).val = k.val := fun k =>
-    usizeOfCapacity_val (Nat.lt_trans k.isLt hn)
-  have hkN : ∀ k : Fin n, (usizeOfRow k).val < (usizeOfCapacity n).val := fun k => by
-    rw [hrow, hN]; exact k.isLt
-  have hkn : ∀ k : Fin n, k.val < (usizeOfCapacity n).val := fun k => by
-    rw [hN]; exact k.isLt
+/-- The translated timer table meets the spec's row obligations for every
+row count `N` and every capacity `C` a `usize` holds, over every `usize`
+row and every `u64` time. -/
+theorem timers_refines (N C : Usize) :
+    RequiredRowRefinement N.val C.val (2 ^ UScalarTy.Usize.numBits) (implementation N C) := by
   exact {
+  index_injective := fun a b h => (UScalar.eq_equiv a b).mpr h
+  index_range := fun m => by
+    constructor
+    · intro h
+      exact ⟨UScalar.ofNatCore m h, UScalar.ofNatCore_val_eq h⟩
+    · rintro ⟨k, rfl⟩
+      exact UScalar.hBounds (ty := .Usize) k
   ticks_injective := fun a b h => (UScalar.eq_equiv a b).mpr h
   ticks_range := fun m => by
     constructor
@@ -1204,141 +1267,127 @@ private theorem refines_at (n : Nat) (hn : n < capacityLimit) :
       have hb : m < 2 ^ UScalarTy.U64.numBits := by simpa [tickLimit] using h
       exact ⟨UScalar.ofNatCore m hb, UScalar.ofNatCore_val_eq hb⟩
     · rintro ⟨t, rfl⟩
-      have ht : (implementation n).ticks t = UScalar.val (ty := .U64) t := rfl
+      have ht : (implementation N C).ticks t = UScalar.val (ty := .U64) t := rfl
       rw [ht]
       simpa [tickLimit] using UScalar.hBounds (ty := .U64) t
   new_refines := by
-    obtain ⟨s, hs, hl0, hP⟩ := new_spec (usizeOfCapacity n)
-    have hm : Matches s (TimerTable.empty n : TimerTable (Fin n)) := by
-      refine ⟨TimerTable.empty_valid n, rfl, by simp [TimerTable.empty, hl0], fun k => ?_⟩
-      rw [TimerTable.deadline_empty]
-      unfold specDeadline
-      simp [hl0]
-    refine ⟨s, by simp [implementation, hs], ⟨⟨⟨by omega, fun j hj => by omega, fun r hr => ?_⟩,
-      fun j _ hj => by omega⟩, _, hm⟩, view_eq_of_matches hm⟩
-    exact .inr (hP r hr)
+    obtain ⟨s, hs, hl0, hP⟩ := new_spec N C
+    obtain ⟨hi, hv⟩ := inv_of_empty hl0 hP
+    exact ⟨s, by simp [implementation, hs], hi, hv⟩
+  default_refines := by
+    obtain ⟨s, hs, hl0, hP⟩ := default_spec N C
+    obtain ⟨hi, hv⟩ := inv_of_empty hl0 hP
+    exact ⟨s, by simp [implementation, hs], hi, hv⟩
   view_valid := fun s ⟨_, t, hm⟩ => by
-    show (view n s).Valid compare ∧ (view n s).capacity = n
+    show (view s).Valid compare ∧ (view s).capacity = C.val ∧ ∀ e ∈ (view s).timers, e.key < N.val
     rw [view_eq_of_matches hm]
-    exact ⟨hm.1, hm.2.1⟩
+    exact ⟨hm.1, hm.2.1, fun e he => key_lt_of_matches hm he⟩
   arm_refines := fun s k d ⟨hg, t, hm⟩ => by
-    have h := arm_spec s hg (usizeOfRow k) d
-    rw [ite_eq_left_of_eq_true _ _ (eq_true (hkN k)), hrow] at h
-    obtain ⟨s', harm, hg', hD', hl', hpres⟩ := h
-    have harmed : (TimerTable.arm compare t k d.val).2 = .armed := by
-      cases ho : (TimerTable.arm compare t k d.val).2 with
-      | armed => rfl
-      | full =>
-        obtain ⟨hnone, hcap⟩ := (TimerTable.arm_full_iff k d.val).mp ho
-        rw [hm.2.2.2] at hnone
-        unfold specDeadline at hnone
-        have hout : ¬ slotOf s k.val < s.len.val := fun h => by simp [h] at hnone
-        have := indexed_len_lt hg.1 (hkn k) hout
-        rw [hm.2.1, hm.2.2.1] at hcap
-        omega
-    have hm' : Matches s' (TimerTable.arm compare t k d.val).1 := by
-      refine ⟨TimerTable.arm_valid hm.1 k d.val, (TimerTable.capacity_arm t k d.val).trans hm.2.1,
-        ?_, fun j => ?_⟩
-      · have := TimerTable.len_arm hm.1 harmed
-        unfold TimerTable.len at this
-        rw [this, hm.2.2.2 k, hm.2.2.1, hl']
-        unfold specDeadline
-        split <;> simp
-      · rw [TimerTable.deadline_arm hm.1 harmed, hm.2.2.2]
-        unfold specDeadline
-        have hp := hpres j.val (hkn j)
-        by_cases hjk : j = k
-        · subst hjk
-          simp only [or_true, iff_true] at hp
-          simp [hp, hD', update]
-        · have hjk' : j.val ≠ k.val := fun e => hjk (Fin.ext e)
-          simp only [hjk, ↓reduceIte, hjk', or_false] at hp ⊢
-          have hDj : deadlineOf s' j.val = deadlineOf s j.val := by rw [hD']; unfold update; simp [hjk']
-          by_cases h1 : slotOf s j.val < s.len.val
-          · simp [h1, hp.mpr h1, hDj]
-          · have : ¬ slotOf s' j.val < s'.len.val := fun h => h1 (hp.mp h)
-            simp [h1, this]
-    refine ⟨s', .armed, by simp [implementation, harm, toArmOutcome], ⟨hg', _, hm'⟩, ?_⟩
-    show (view n s', ArmOutcome.armed) = TimerTable.arm compare (view n s) k d.val
-    rw [view_eq_of_matches hm', view_eq_of_matches hm, ← harmed]
+    show ∃ s' o, (toOption (timers.TimerTable.arm s k d)).map
+        (fun p => (p.2, toRowArmOutcome p.1)) = some (s', o) ∧ Inv s' ∧
+      (view s', o) = rowArm N.val (view s) k.val d.val
+    rw [view_eq_of_matches hm]
+    have h := arm_spec s hg k d
+    by_cases hr : k.val < N.val
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hr)] at h
+      by_cases hroom : slotOf s k.val < s.len.val ∨ s.len.val < C.val
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hroom)] at h
+        obtain ⟨s', harm, hg', hD', hl', hpres⟩ := h
+        have harmed : (TimerTable.arm compare t k.val d.val).2 = .armed := by
+          cases ho : (TimerTable.arm compare t k.val d.val).2 with
+          | armed => rfl
+          | full =>
+            obtain ⟨hnone, hcap⟩ := (TimerTable.arm_full_iff k.val d.val).mp ho
+            rw [hm.2.2.2] at hnone
+            unfold specDeadline at hnone
+            have hout : ¬ slotOf s k.val < s.len.val := fun h => by simp [hr, h] at hnone
+            rw [hm.2.1, hm.2.2.1] at hcap
+            omega
+        have hm' := matches_arm hm hr harmed hD' hl' hpres
+        refine ⟨s', .armed, by simp [harm, toRowArmOutcome], ⟨hg', _, hm'⟩, ?_⟩
+        rw [view_eq_of_matches hm']
+        simp only [rowArm, hr, ↓reduceIte, harmed]
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hroom)] at h
+        have hfull : (TimerTable.arm compare t k.val d.val).2 = .full := by
+          refine (TimerTable.arm_full_iff k.val d.val).mpr ⟨?_, ?_⟩
+          · rw [hm.2.2.2]; unfold specDeadline; simp only [hr, true_and]
+            exact ite_eq_right_of_eq_false _ _ (eq_false (fun h' => hroom (.inl h')))
+          · rw [hm.2.1, hm.2.2.1]; omega
+        have heq : TimerTable.arm compare t k.val d.val = (t, .full) :=
+          Prod.ext (TimerTable.arm_full_unchanged hfull) hfull
+        refine ⟨s, .full k.val, by simp [h, toRowArmOutcome], ⟨hg, t, hm⟩, ?_⟩
+        rw [view_eq_of_matches hm]
+        simp only [rowArm, hr, ↓reduceIte, heq]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hr)] at h
+      refine ⟨s, .outOfRange k.val, by simp [h, toRowArmOutcome], ⟨hg, t, hm⟩, ?_⟩
+      rw [view_eq_of_matches hm]
+      simp only [rowArm, hr, ↓reduceIte]
   cancel_refines := fun s k ⟨hg, t, hm⟩ => by
-    obtain ⟨s', hc, hg', hd', hl', hpres⟩ := cancel_spec s hg (usizeOfRow k)
-    rw [hrow] at hl' hpres
-    have hl2 : s'.len.val = if slotOf s k.val < s.len.val then s.len.val - 1 else s.len.val := by
-      rw [hl']
-      by_cases h : slotOf s k.val < s.len.val
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hkn k, h⟩), ite_eq_left_of_eq_true _ _ (eq_true h)]
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun c => h c.2)), ite_eq_right_of_eq_false _ _ (eq_false h)]
-    have hm' := matches_cancel hN hm k hd' hl2 hpres
+    obtain ⟨s', hc, hg', hd', hl', hpres⟩ := cancel_spec s hg k
+    have hm' := matches_cancel hm k.val hd' hl' hpres
     refine ⟨s', by simp [implementation, hc], ⟨hg', _, hm'⟩, ?_⟩
-    show view n s' = TimerTable.cancel (view n s) k
+    show view s' = TimerTable.cancel (view s) k.val
     rw [view_eq_of_matches hm', view_eq_of_matches hm]
-  len_refines := fun s ⟨_, t, hm⟩ => by
-    show (toOption (ok s.len)).map (·.val) = some (TimerTable.len (view n s))
-    rw [view_eq_of_matches hm, toOption_ok]
+  len_refines := fun (s : timers.TimerTable N C) ⟨_, t, hm⟩ => by
+    show (toOption (timers.TimerTable.impl.len s)).map (·.val) = some (TimerTable.len (view s))
+    rw [view_eq_of_matches hm, len_spec, toOption_ok]
+    simp [TimerTable.len, hm.2.2.1]
+  isEmpty_refines := fun (s : timers.TimerTable N C) ⟨_, t, hm⟩ => by
+    show toOption (timers.TimerTable.is_empty s) = some (decide (TimerTable.len (view s) = 0))
+    rw [view_eq_of_matches hm, is_empty_spec, toOption_ok]
     simp [TimerTable.len, hm.2.2.1]
   deadline_refines := fun s k ⟨_, t, hm⟩ => by
-    obtain ⟨r, hr, hrv⟩ := deadline_spec s (usizeOfRow k)
+    obtain ⟨r, hr, hrv⟩ := deadline_spec s k
     refine ⟨r, by simp [implementation, hr], ?_⟩
-    show r.map (fun t : Time => t.val) = TimerTable.deadline (view n s) k
-    rw [view_eq_of_matches hm, hm.2.2.2, hrv, hrow]
-    unfold specDeadline
-    simp [hkn k]
+    show r.map (fun t : Time => t.val) = TimerTable.deadline (view s) k.val
+    rw [view_eq_of_matches hm, hm.2.2.2, hrv]
+    rfl
   nextDeadline_refines := fun s ⟨hg, t, hm⟩ => by
     obtain ⟨r, hr, hrv⟩ := next_deadline_spec s hg
     refine ⟨r, by simp [implementation, hr], ?_⟩
-    show r.map (fun t : Time => t.val) = TimerTable.nextDeadline (view n s)
+    show r.map (fun t : Time => t.val) = TimerTable.nextDeadline (view s)
     rw [view_eq_of_matches hm, hrv]
     unfold TimerTable.nextDeadline
     by_cases h0 : s.len.val = 0
     · have : t.timers = [] := List.eq_nil_of_length_eq_zero (hm.2.2.1.trans h0)
       simp [h0, this]
-    · rw [timers_eq_root_cons hN hg hm (Nat.pos_of_ne_zero h0)]
+    · rw [timers_eq_root_cons hg hm (Nat.pos_of_ne_zero h0)]
       simp [h0]
   popDue_refines := fun s now ⟨hg, t, hm⟩ => by
+    show ∃ s' r, (toOption (timers.TimerTable.pop_due s now)).map (fun p => (p.2, p.1)) =
+        some (s', r) ∧ Inv s' ∧ view s' = (TimerTable.popDue (view s) now.val).1 ∧
+      r.map (fun e => Timer.mk e.1.val e.2.val) = (TimerTable.popDue (view s) now.val).2
+    rw [view_eq_of_matches hm]
     obtain ⟨hz, hlate, hdue⟩ := pop_due_spec s hg now
     by_cases h0 : s.len.val = 0
     · have hnil : t.timers = [] := List.eq_nil_of_length_eq_zero (hm.2.2.1.trans h0)
       have hpop : TimerTable.popDue t now.val = (t, none) := by
         unfold TimerTable.popDue; rw [hnil]
-      refine ⟨s, none, by simp [implementation, hz h0], ⟨hg, t, hm⟩, ?_, ?_⟩
-      · show view n s = (TimerTable.popDue (view n s) now.val).1
-        rw [view_eq_of_matches hm, hpop]
-      · show none = (TimerTable.popDue (view n s) now.val).2
-        rw [view_eq_of_matches hm, hpop]
+      refine ⟨s, none, by simp [hz h0], ⟨hg, t, hm⟩, ?_, ?_⟩
+      · rw [view_eq_of_matches hm, hpop]
+      · rw [hpop]; rfl
     · have hpos := Nat.pos_of_ne_zero h0
-      have hroot := timers_eq_root_cons hN hg hm hpos
+      have hroot := timers_eq_root_cons hg hm hpos
       by_cases hle : deadlineOf s (rowAt s 0) ≤ now.val
       · obtain ⟨s', r, tm, hp, hrv, htv, hg', hd', hl', hpres⟩ := hdue hpos hle
-        have hkey : rowAt s 0 < n := by have := (hg.1.2.1 0 hpos).1; omega
-        have hfin : rowOfUsize? n r = some ⟨rowAt s 0, hkey⟩ := by
-          unfold rowOfUsize?; rw [hrv]; simp [hkey]
+        have hkey : rowAt s 0 < N.val := (hg.1.2.1 0 hpos).1
         have hpop : TimerTable.popDue t now.val =
-            ({ t with timers := t.timers.tail }, some ⟨⟨rowAt s 0, hkey⟩, deadlineOf s (rowAt s 0)⟩) := by
+            ({ t with timers := t.timers.tail }, some ⟨rowAt s 0, deadlineOf s (rowAt s 0)⟩) := by
           unfold TimerTable.popDue; rw [hroot]; simp [hle]
         have hcancel := TimerTable.cancel_eq_of_cons hm.1 hroot
-        have hm' : Matches s' (TimerTable.cancel t ⟨rowAt s 0, hkey⟩) :=
-          matches_cancel hN hm ⟨rowAt s 0, hkey⟩ hd'
-            (by simp only [(hg.1.2.1 0 hpos).2, hpos, ↓reduceIte]; omega) hpres
+        have hm' : Matches s' (TimerTable.cancel t (rowAt s 0)) :=
+          matches_cancel hm (rowAt s 0) hd'
+            (by simp only [hkey, (hg.1.2.1 0 hpos).2, hpos, and_self, ↓reduceIte]; omega) hpres
         rw [hcancel] at hm'
-        refine ⟨s', some (⟨rowAt s 0, hkey⟩, tm), by simp [implementation, hp, hfin], ⟨hg', _, hm'⟩,
-          ?_, ?_⟩
-        · show view n s' = (TimerTable.popDue (view n s) now.val).1
-          rw [view_eq_of_matches hm', view_eq_of_matches hm, hpop]
-        · show some (Timer.mk ⟨rowAt s 0, hkey⟩ tm.val) = (TimerTable.popDue (view n s) now.val).2
-          rw [view_eq_of_matches hm, hpop, htv]
+        refine ⟨s', some (r, tm), by simp [hp], ⟨hg', _, hm'⟩, ?_, ?_⟩
+        · rw [view_eq_of_matches hm', hpop]
+        · rw [hpop]; simp [hrv, htv]
       · have hpop : TimerTable.popDue t now.val = (t, none) := by
           unfold TimerTable.popDue; rw [hroot]; simp [hle]
-        refine ⟨s, none, by simp [implementation, hlate hpos (by omega)], ⟨hg, t, hm⟩, ?_, ?_⟩
-        · show view n s = (TimerTable.popDue (view n s) now.val).1
-          rw [view_eq_of_matches hm, hpop]
-        · show none = (TimerTable.popDue (view n s) now.val).2
-          rw [view_eq_of_matches hm, hpop] }
-
-/-- The translated timer table meets the spec's obligations at every
-capacity a 32-bit `usize` holds, keyed by the rows of a table that size. -/
-theorem timers_refines : RequiredRefinementAtEveryCapacity implementation :=
-  fun n hn => refines_at n hn
+        refine ⟨s, none, by simp [hlate hpos (by omega)], ⟨hg, t, hm⟩, ?_, ?_⟩
+        · rw [view_eq_of_matches hm, hpop]
+        · rw [hpop]; rfl }
 
 #print axioms timers_refines
+
 end TimersProofs

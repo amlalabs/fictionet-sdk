@@ -741,6 +741,13 @@ def uintFlaw : parse.UintError → error.Flaw
   | .Large => .Long
   | .Cut => .Cut
 
+/-- The translated integer error conversion has the same two outcomes. -/
+theorem uint_flaw_from (e : parse.UintError) :
+    error.Flaw.Insts.CoreConvertFromUintError.from e = ok (uintFlaw e) := by
+  cases e <;> rfl
+
+#print axioms uint_flaw_from
+
 /-- A fixed-width number's verdict gives one value at most, from at least
 one byte. -/
 theorem uint_single {T : Type} (N : Usize) (wire : Bytes → Nat) (max : Nat) (ofNat : Nat → T)

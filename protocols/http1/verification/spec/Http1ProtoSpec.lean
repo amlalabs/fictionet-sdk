@@ -44,6 +44,7 @@ requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 | 9112 7.1.2 | Retained trailers stay separate or are merged only as their field definitions explicitly permit. | `FieldsDelivered`, `TrailerPartition` |
 | 9112 7.4 | Do not name chunked in TE; accompany TE with a TE connection option. | `RequestSendOk` |
 | 9112 8 | A client records premature closure or failed chunked decoding as incomplete. | `ClientAllowedUnder` |
+| 9112 6.3, 7.1, 8 | Content reported before completion or failure comes from the received body prefix, with chunk metadata removed. | `ChunkContentPrefix`, `BodyContentPrefix`, `RequestContentPrefix`, `ResponseContentPrefix`, `Interface.RequestBodyOk`, `Interface.ResponseReportOk` |
 | 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
 | 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | GAP: `Limits` bounds reception, but neither `RequestSendOk` nor `ResponseSendOk` relates generated lengths to those limits across messages. |
 | 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
@@ -3442,7 +3443,9 @@ example : QValue (str "0.5") 500 ∧ QValue (str "1.000") 1000 := by
   exact ⟨Or.inl ⟨str "5", Or.inr rfl, by decide, by decide, by decide⟩,
     Or.inr ⟨str "000", Or.inr rfl, by decide, by decide, rfl⟩⟩
 
-private theorem rep_oneOf_all (p : Byte → Bool) :
+/-- RFC 9110 8.6, RFC 5234 3.6: every octet of a repeated byte class is in
+that class. Shared-meaning bridges use this fact rather than copying it. -/
+theorem rep_oneOf_all (p : Byte → Bool) :
     ∀ n s, rep n (oneOf p) s → s.all p = true
   | 0, _, rfl => rfl
   | n + 1, _, ⟨_, rest, rfl, ⟨x, rfl, hx⟩, hr⟩ => by
@@ -4145,6 +4148,50 @@ def ContentEvents (content : Bytes) (evs : List Event) : Prop :=
   ∃ pieces : List Bytes, (∀ p ∈ pieces, p ≠ []) ∧ concat pieces = content ∧
     evs = pieces.map Event.content
 
+/-- RFC 9112 7.1: content already available in a chunked wire prefix. Complete
+chunks precede at most one partially delivered chunk. A malformed size line,
+delimiter or trailer may follow delivered content; it cannot justify inventing
+content. The old partial-report alternatives chose content independently of
+the wire, including on terminal errors where no later completion checked it. -/
+inductive ChunkContentPrefix (ch : Choices) : Bytes → Bytes → Prop where
+  | empty (input : Bytes) : ChunkContentPrefix ch input []
+  | data {raw line tail content : Bytes} {size : Nat} {exts : List ChunkExt} :
+      bLF ∉ raw → NormCR ch raw line → ChunkSizeLine BWS line size exts →
+      0 < size → content <+: tail.take size →
+      ChunkContentPrefix ch (raw ++ CRLF ++ tail) content
+  | chunk {part rest content : Bytes} {c : Chunk} :
+      RecvChunk ch part c → ChunkContentPrefix ch rest content →
+      ChunkContentPrefix ch (part ++ rest) (c.data ++ content)
+
+/-- RFC 9112 6.3, 7.1, 8: a content prefix comes from the body octets already
+received, with chunk metadata removed. EOF and decoding failure do not license
+additional octets. This is provenance, independent of delivery fragmentation;
+consumption and prompt delivery are separate incremental obligations. -/
+def BodyContentPrefix (ch : Choices) (kind : BodyKind) (input content : Bytes) : Prop :=
+  match kind with
+  | .none | .tunnel | .switched => content = []
+  | .length n => content <+: input.take n
+  | .chunked _ => ChunkContentPrefix ch input content
+  | .untilClose _ | .untilCloseOpaque => content <+: input
+
+/-- RFC 9112 2.2, 6.3, 7.1: locate the request body using the same framing
+grammar used when draining rejected requests, then check every emitted content
+octet. In the old partial and failure alternatives there was no wire witness. -/
+def RequestContentPrefix (cfg : DecoderConfig) (input : Bytes) (kind : BodyKind)
+    (content : Bytes) : Prop :=
+  ∃ rl fs ah, headFrames cfg.choices input rl fs ah ∧
+    Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧
+    BodyContentPrefix cfg.choices kind ah content
+
+/-- RFC 9112 4, 6.3, 7.1, 8: response content has the same prefix provenance,
+using the oldest request's method and the received status for framing. The old
+contract constrained complete responses but left failing prefixes arbitrary. -/
+def ResponseContentPrefix (cfg : DecoderConfig) (method : Bytes) (input : Bytes)
+    (kind : BodyKind) (content : Bytes) : Prop :=
+  ∃ sl fs ah, respHeadDecodes cfg.choices input sl fs ah ∧
+    Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.ok kind) ∧
+    BodyContentPrefix cfg.choices kind ah content
+
 /-- The events after a head of this kind, for a body read to its end with this
 content and these trailers (RFC 9112 6.3, 7.1). -/
 def BodyEvents (kind : BodyKind) (content : Bytes) (trailers : List Field)
@@ -4225,11 +4272,14 @@ def RequestBodyOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (kind :
     (whole : Bytes → List Field → Bytes → Prop) (rep : Report) (evs : List Event) : Prop :=
   (∃ content trailers rest, BodyEvents kind content trailers evs ∧
     rep.stop = some (.next rest) ∧ whole content trailers rest) ∨
-  (∃ c, ContentEvents c evs ∧ rep.stop = none ∧ conn = .open ∧
+  (∃ c, ContentEvents c evs ∧ RequestContentPrefix cfg input kind c ∧
+    rep.stop = none ∧ conn = .open ∧
     bodyPending cfg.choices input conn) ∨
-  (∃ c pre last, headOnly kind = false ∧ ContentEvents c pre ∧ evs = pre ++ [last] ∧
+  (∃ c pre last, headOnly kind = false ∧ ContentEvents c pre ∧
+    RequestContentPrefix cfg input kind c ∧ evs = pre ++ [last] ∧
     rep.stop = some .close ∧ RequestStopOk cfg input conn last) ∨
-  (∃ c, ContentEvents c evs ∧ conn ≠ .open ∧ rep.stop = some .close ∧
+  (∃ c, ContentEvents c evs ∧ RequestContentPrefix cfg input kind c ∧
+    conn ≠ .open ∧ rep.stop = some .close ∧
     ¬ RequestBodyEnds cfg input conn)
 
 /-- The request-line at the start of `input` has arrived, after empty lines
@@ -4301,12 +4351,15 @@ def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : Lis
     ((∃ content trailers a, BodyEvents kind content trailers evs ∧ rep.stop = some a ∧
         ∃ t, ClientOk cfg method requestFields input conn
           (.response { r with content, trailers } t a)) ∨
-      (∃ c, ContentEvents c evs ∧ rep.stop = none ∧
+      (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg method input kind c ∧
+        rep.stop = none ∧
         ClientOk cfg method requestFields input conn .wait) ∨
-      ((∃ c, ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked]) ∧
+      ((∃ c, ResponseContentPrefix cfg method input kind c ∧
+          (ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked])) ∧
         rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete) ∨
       -- RFC 9110 5.5: trailer fields with unsafe controls; close and discard
-      (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧ evs = pre ++ [.unsafeTrailers] ∧
+      (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
+        ResponseContentPrefix cfg method input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
         rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .discard))
   | .rejectedResponse framing :: evs =>
     evs = [] ∧ rep.stop = some .close ∧
