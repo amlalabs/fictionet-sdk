@@ -2616,7 +2616,7 @@ theorem wwwAnswer_complete :
   · intro a ha ht
     simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with rfl | rfl | rfl | rfl <;> exact absurd ht (by decide)
-  · intro _ qn hq _ _ a ha _ hname hsel
+  · intro _ qn hq _ _ _ a ha _ hname hsel
     simp only [wwwQuery, List.mem_singleton] at hq
     subst hq
     simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at ha
