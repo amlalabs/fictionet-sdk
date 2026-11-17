@@ -108,7 +108,13 @@ private theorem removedBound_receive {cfg : Config} {r : Route} {m : Dns.Message
     split
     · exact hs p hp.1
     · exact removedBound_recordRtt hs p r x hx
-  | serverFault p e immediate => exact removedBound_removeServer (removedBound_recordRtt hs p r) p e immediate
+  | serverFault p e immediate =>
+    have hrem := removedBound_removeServer (removedBound_recordRtt hs p r) p e immediate
+    apply removedBound_map
+    intro x hx
+    split
+    · exact hrem x hx
+    · exact hrem x hx
   | ednsFail p => exact removedBound_finish (removedBound_recordRtt hs p r) p _
   | _ => exact hs
 
@@ -195,21 +201,39 @@ private def failedConfig : Config :=
 private def errorReply : Dns.Message :=
   ⟨⟨42, true, 0, false, false, false, false, 0, 2⟩, [failedQuestion], [], [], []⟩
 
-/-- A repeated genuine matched SERVFAIL remains processable after work has
-reached zero. It marks the same server without retaining another copy. -/
+private def answeredState : State :=
+  { failedState with lookups := [{ failedPending with attempts := [] }] }
+
+/-- A genuine matched SERVFAIL is processable after work has reached zero.
+It marks the same server without retaining another copy, and takes the
+query it answers out of the in-flight attempts (RFC 7766 section 7). -/
 theorem duplicateError_step :
     Transition failedConfig failedState
-      (.message (.udp localPeer firstPeer) errorReply 17) none failedState := by
+      (.message (.udp localPeer firstPeer) errorReply 17) none answeredState := by
   apply Transition.receive _ _ _ _ _ rfl
   have ht := Receive.serverFault (cfg := failedConfig) (route := .udp localPeer firstPeer)
     (m := errorReply) (size := 17) failedState failedPending firstPeer true
     ⟨by decide, by decide, rfl, failedAttempt, by decide,
       ⟨rfl, rfl, rfl, rfl, Or.inr ⟨failedQuestion, rfl, ⟨rfl, rfl, rfl⟩⟩⟩, by decide⟩
     (by decide) rfl
-  have heq : removeServer (recordRtt failedState failedPending (.udp localPeer firstPeer))
-      failedPending firstPeer true = failedState := by decide
+  have heq : consumeAttempt
+      (removeServer (recordRtt failedState failedPending (.udp localPeer firstPeer))
+        failedPending firstPeer true) failedPending (.udp localPeer firstPeer) errorReply =
+      answeredState := by decide
   rw [heq] at ht
   exact ht
+
+/-- A repeated copy of the answered SERVFAIL matches no in-flight attempt:
+it changes nothing and spends no work. -/
+theorem repeatedError_ignored :
+    Transition failedConfig answeredState
+      (.message (.udp localPeer firstPeer) errorReply 17) none answeredState := by
+  apply Transition.receive _ _ _ _ _ rfl
+  refine Receive.unrelated _ rfl ?_
+  rintro ⟨p, hp, _, _, a, ha, _⟩
+  change p ∈ [{ failedPending with attempts := [] }] at hp
+  rw [List.mem_singleton.mp hp] at ha
+  cases ha
 
 private theorem Run.removedBound {cfg : Config} {s t : State} {is : List Input}
     {os : List (Option Output)} (h : Run cfg s is os t) (hs : RemovedBound s) : RemovedBound t := by
@@ -242,6 +266,7 @@ theorem repeatedErrorGrowth_rejected (n : Nat) (hn : 2 ≤ n) :
 #print axioms transition_removedBound
 #print axioms Obligations.removed_bound
 #print axioms duplicateError_step
+#print axioms repeatedError_ignored
 #print axioms repeatedErrorGrowth_rejected
 
 end DnsEngine.Interface
