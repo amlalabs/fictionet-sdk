@@ -134,7 +134,9 @@ theorem echo4_encoded_no_options (cfg : Config) (codec : FictionetSpec.Ip.Interf
     rw [reply]; rfl
   have ipContract := emits4_no_options sending _ bytes emits noOptions
   have wire := emits
-  simp only [Emits4, reply, IcmpOutgoing.request, IcmpOutgoing.ipv6, Bool.false_eq_true,
+  simp only [Emits4, reply, IcmpOutgoing.request, IcmpOutgoing.ipv6, Send.options, Send.payload,
+    Send.tos, Send.dontFragment, Send.hopLimit, Send.protocol, Send.source, Send.destination,
+    Bool.false_eq_true,
     ite_false, List.length_nil, Nat.zero_add, Nat.reduceDiv, Nat.mul_zero, Nat.add_zero,
     Nat.sub_self, Option.getD_some] at wire
   obtain ⟨len, first, tos, total, reserved, df, mf, offset, ttl, protocol,

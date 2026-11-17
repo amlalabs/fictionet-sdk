@@ -51,7 +51,9 @@ theorem echo4_encoded_envelope (cfg : Config) (codec : FictionetSpec.Ip.Interfac
     (icmp4Message_of_meaning payloadContract.2.1)
   have ipContract := emits4_encodes sending _ bytes emits short optionsValid security
   have wire := emits
-  simp only [Emits4, reply, IcmpOutgoing.request, IcmpOutgoing.ipv6, Bool.false_eq_true,
+  simp only [Emits4, reply, IcmpOutgoing.request, IcmpOutgoing.ipv6, Send.options, Send.payload,
+    Send.tos, Send.dontFragment, Send.hopLimit, Send.protocol, Send.source, Send.destination,
+    Bool.false_eq_true,
     ite_false, Option.getD_some] at wire
   change bytes.length = hlen + body.length ∧ _ at wire
   obtain ⟨len, first, tos, total, reserved, df, mf, offset, ttl, protocol,
