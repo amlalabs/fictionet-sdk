@@ -142,6 +142,10 @@ theorem slice_ok (s : Slice U8) (i : Usize) (h : i.val < s.length) (d : U8) :
   rw [getD_eq _ _ _ h]
   simp [Slice.index_usize, List.getElem?_eq_getElem h]
 
+theorem getD_slice (l : List U8) (start stop j : Nat) (h : stop ≤ l.length) (hj : j < stop - start) :
+    (l.slice start stop).getD j 0#u8 = l.getD (start + j) 0#u8 := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_slice _ _ _ _ ⟨h, by omega⟩, ← List.getD_eq_getElem?_getD]
+
 /-- A bind that returns ran its first step to a value. -/
 theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β} {r : β} (h : Aeneas.Std.bind x f = ok r) :
     ∃ a, x = ok a ∧ f a = ok r := by
@@ -396,20 +400,58 @@ theorem empty_valid (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val
   simp [ByteStream.ReceiveBuffer.readableLength, ByteStream.ReceiveBuffer.readable,
     ByteStream.ReceiveBuffer.empty, ByteStream.ReceiveBuffer.leadingRun_replicate_none]
 
-theorem new_spec (N W : Usize) (base : U64) (hw : N.val = 64 * W.val) (h : base.val + N.val ≤ U64.max) :
-    ∃ b, byte_stream.ReceiveBuffer.new N W base = ok b ∧ Valid b ∧
-      view b = ByteStream.ReceiveBuffer.empty N.val base.val := by
-  unfold byte_stream.ReceiveBuffer.new
-  obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := W) (y := byte_stream.WORD_BITS)
-    (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
-        omega))
-  rw [word_bits_val] at hmv
-  have hNm : N = m := UScalar.eq_of_val_eq (by rw [hmv]; omega)
-  have hma : massert (N = m) = ok () := by simp [massert, hNm]
-  obtain ⟨e, he, hev⟩ := ok_of_spec (U64.add_spec (x := base) (y := UScalar.cast .U64 N) (by rw [wide]; exact h))
-  simp only [hm, bind_ok, hma, lift, he]
-  refine ⟨_, rfl, ?_⟩
-  exact empty_valid _ hw (by simp) rfl (by rw [hev, wide]) rfl
+/-- `new` returns exactly when `N = 64 * W` and the right edge fits in a
+`u64`, and what it returns is an empty `Valid` buffer. -/
+theorem new_spec (N W : Usize) (base : U64) :
+    ((∃ b, byte_stream.ReceiveBuffer.new N W base = ok b) ↔
+      (N.val = 64 * W.val ∧ base.val + N.val ≤ U64.max)) ∧
+    ∀ b, byte_stream.ReceiveBuffer.new N W base = ok b →
+      Valid b ∧ view b = ByteStream.ReceiveBuffer.empty N.val base.val := by
+  have made : N.val = 64 * W.val → base.val + N.val ≤ U64.max →
+      ∃ b, byte_stream.ReceiveBuffer.new N W base = ok b ∧ Valid b ∧
+        view b = ByteStream.ReceiveBuffer.empty N.val base.val := by
+    intro hw h
+    unfold byte_stream.ReceiveBuffer.new
+    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := W) (y := byte_stream.WORD_BITS)
+      (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
+          omega))
+    rw [word_bits_val] at hmv
+    have hNm : N = m := UScalar.eq_of_val_eq (by rw [hmv]; omega)
+    have hma : massert (N = m) = ok () := by simp [massert, hNm]
+    obtain ⟨e, he, hev⟩ := ok_of_spec (U64.add_spec (x := base) (y := UScalar.cast .U64 N) (by rw [wide]; exact h))
+    simp only [hm, bind_ok, hma, lift, he]
+    refine ⟨_, rfl, ?_⟩
+    exact empty_valid _ hw (by simp) rfl (by rw [hev, wide]) rfl
+  have bounds : ∀ b, byte_stream.ReceiveBuffer.new N W base = ok b →
+      N.val = 64 * W.val ∧ base.val + N.val ≤ U64.max := by
+    intro b h
+    unfold byte_stream.ReceiveBuffer.new at h
+    obtain ⟨i, hi, h1⟩ := bind_ok_inv h
+    obtain ⟨u, hu, h2⟩ := bind_ok_inv h1
+    have hNi : N = i := by
+      unfold massert at hu
+      split at hu
+      · assumption
+      · simp at hu
+    have hm := UScalar.mul_equiv W byte_stream.WORD_BITS
+    rw [show UScalar.mul W byte_stream.WORD_BITS = W * byte_stream.WORD_BITS from rfl, hi] at hm
+    simp only [Result.match.ok] at hm
+    simp only [lift, bind_ok] at h2
+    obtain ⟨e, he, _⟩ := bind_ok_inv h2
+    have hb := add_ok_bound he
+    rw [wide] at hb
+    refine ⟨?_, hb⟩
+    rw [hNi, hm.2.1, word_bits_val]
+    omega
+  refine ⟨⟨fun ⟨b, hb⟩ => bounds b hb, fun ⟨hw, h⟩ => ?_⟩, fun b hb => ?_⟩
+  · obtain ⟨b, hb, _⟩ := made hw h
+    exact ⟨b, hb⟩
+  · obtain ⟨hw, h⟩ := bounds b hb
+    obtain ⟨b', hb', hv, hview⟩ := made hw h
+    rw [hb] at hb'
+    simp only [Result.ok.injEq] at hb'
+    subst hb'
+    exact ⟨hv, hview⟩
 
 theorem reset_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (base : U64)
     (h : base.val + N.val ≤ U64.max) :
@@ -773,6 +815,77 @@ theorem differs_spec (b : byte_stream.ReceiveBuffer N W) (data : Slice U8) (fr a
   · rintro ⟨j, _, h2, h3⟩; exact ⟨j, h2, h3⟩
   · rintro ⟨j, h2, h3⟩; exact ⟨j, by simp, h2, h3⟩
 
+theorem matches_loop_spec (n : Usize) (kept sent : Slice U8) (hh : n.val ≤ kept.length)
+    (hg : n.val ≤ sent.length) :
+    ∀ (m : Nat) (same : Bool) (i : Usize), n.val - i.val = m → i.val ≤ n.val →
+      byte_stream.ReceiveBuffer.matches_loop n kept sent same i =
+        ok (same && decide (∀ j, i.val ≤ j → j < n.val → kept.val.getD j 0#u8 = sent.val.getD j 0#u8)) := by
+  intro m
+  induction m with
+  | zero =>
+    intro same i hm hle
+    unfold byte_stream.ReceiveBuffer.matches_loop
+    rw [loop]
+    simp only [byte_stream.ReceiveBuffer.matches_loop.body, not_lt_of_val_le (show n.val ≤ i.val by omega),
+      ↓reduceIte, bind_ok]
+    have hall : ∀ j, i.val ≤ j → j < n.val → kept.val.getD j 0#u8 = sent.val.getD j 0#u8 := by
+      intro j h1 h2; omega
+    rw [decide_eq_true hall, Bool.and_true]
+  | succ m ih =>
+    intro same i hm hle
+    have hlt : i.val < n.val := by omega
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    rw [one_val] at hi1v
+    have hrest := ih (same && decide (kept.val.getD i.val 0#u8 = sent.val.getD i.val 0#u8)) i1 (by omega) (by omega)
+    unfold byte_stream.ReceiveBuffer.matches_loop at hrest ⊢
+    rw [loop]
+    have hbody : byte_stream.ReceiveBuffer.matches_loop.body n kept sent same i =
+        ok (ControlFlow.cont (same && decide (kept.val.getD i.val 0#u8 = sent.val.getD i.val 0#u8), i1)) := by
+      simp only [byte_stream.ReceiveBuffer.matches_loop.body, lt_of_val_lt hlt, ↓reduceIte,
+        slice_ok kept i (by omega) 0#u8, slice_ok sent i (by omega) 0#u8, hi1, bind_ok]
+    simp only [hbody, bind_ok]
+    rw [hrest, Bool.and_assoc, ← Bool.decide_and]
+    congr 2
+    apply decide_eq_decide.mpr
+    constructor
+    · rintro ⟨h0, h⟩ j h1 h2
+      by_cases hji : j = i.val
+      · subst hji; exact h0
+      · exact h j (by omega) h2
+    · intro h
+      exact ⟨h i.val (le_refl _) hlt, fun j h1 h2 => h j (by omega) h2⟩
+
+theorem matches_spec (b : byte_stream.ReceiveBuffer N W) (data : Slice U8) (fr a n : Usize)
+    (hb : a.val + n.val ≤ N.val) (hd : fr.val + n.val ≤ data.length) :
+    byte_stream.ReceiveBuffer.matches b data fr a n =
+      ok (decide (∀ j, j < n.val → b.bytes.val.getD (a.val + j) 0#u8 = data.val.getD (fr.val + j) 0#u8)) := by
+  unfold byte_stream.ReceiveBuffer.matches
+  obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := a) (y := n) (by scalar_tac))
+  obtain ⟨x, hx, hxv, hxl⟩ := ok_of_spec (Array.index_SliceIndexRangeUsizeSlice.step b.bytes
+    { start := a, «end» := e } ((UScalar.le_equiv _ _).mpr (by simp only; omega))
+    ((UScalar.le_equiv _ _).mpr (by simp only; omega)))
+  obtain ⟨f, hf, hfv⟩ := ok_of_spec (Usize.add_spec (x := fr) (y := n) (by scalar_tac))
+  obtain ⟨y, hy, hyv, hyl⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+    { start := fr, «end» := f } data ((UScalar.le_equiv _ _).mpr (show fr.val ≤ f.val by omega))
+    (show f.val ≤ data.length by omega))
+  simp only at hxv hxl hyv hyl
+  have hbl : b.bytes.val.length = N.val := b.bytes.property
+  simp only [he, hx, hf, bind_ok]
+  rw [show core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
+    { start := fr, «end» := f } = core.slice.index.SliceIndexRangeUsizeSlice.index { start := fr, «end» := f } data
+    from rfl, hy, bind_ok, matches_loop_spec n x y (by rw [hxl]; omega) (by rw [hyl]; omega) _ true 0#usize rfl
+    (by simp), Bool.true_and]
+  have hdl : data.val.length = data.length := rfl
+  congr 1
+  apply decide_eq_decide.mpr
+  constructor
+  · intro h j hj
+    have := h j (by simp) hj
+    rwa [hxv, hyv, getD_slice _ _ _ _ (by omega) (by omega), getD_slice _ _ _ _ (by omega) (by omega)] at this
+  · intro h j _ hj
+    rw [hxv, hyv, getD_slice _ _ _ _ (by omega) (by omega), getD_slice _ _ _ _ (by omega) (by omega)]
+    exact h j hj
+
 /-- Physical slot `p` holds a byte other than `x`. -/
 def DiffersAt (b : byte_stream.ReceiveBuffer N W) (p : Nat) (x : U8) : Prop :=
   heldAt b.held p = true ∧ b.bytes.val.getD p 0#u8 ≠ x
@@ -821,60 +934,100 @@ theorem conflicts_run_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val 
             show fr.val + (k.val + j) = fr.val + k.val + j by omega]
           exact h3
         · exact ⟨j, by omega, h2, h3⟩
-    by_cases hz : (word &&& mask) = 0#u64
-    · have hnone : ¬ ∃ j, j < n.val ∧ DiffersAt b (a.val + j) (data.val.getD (fr.val + k.val + j) 0#u8) := by
-        rintro ⟨j, hj, hj1, _⟩
-        have := (eq_zero_iff_bits _).mp hz (bit.val + j) (by rw [c.bit_eq]; omega)
-        rw [bv_and, BitVec.getLsbD_and, hmb, ← hheld j hj, hj1] at this
-        simp at this; omega
-      have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
-          ok (ControlFlow.cont k1) := by
-        simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
-          hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hz, bne_self_eq_false,
-          Bool.false_eq_true, hk1]
-      simp only [hbody, bind_ok]
-      rw [hrest]
-      congr 1
-      apply decide_eq_decide.mpr
-      rw [hsplit False (by simp only [false_iff]; exact hnone)]
-      simp
-    · obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.add_spec (x := fr) (y := k) (by scalar_tac))
-      obtain ⟨t, ht, _, htb⟩ := ok_of_spec (U64.ShiftRight_spec (word &&& mask) bit (by rw [c.bit_eq]; omega))
-      have hdiff := differs_spec b data q a n t (by rw [c.at_eq]; omega) (by rw [hqv]; omega) (by omega)
-      have hnow : (∃ j, j < n.val ∧ (UScalar.bv t).getLsbD j = true ∧
-            b.bytes.val.getD (a.val + j) 0#u8 ≠ data.val.getD (q.val + j) 0#u8) ↔
+    by_cases hA : (word &&& mask) = mask
+    · /- Every slot of the chunk is held: the chunk is compared whole. -/
+      have hall : ∀ j, j < n.val → heldAt b.held (a.val + j) = true := by
+        intro j hj
+        have := (eq_iff_bits _ _).mp hA (bit.val + j) (by rw [c.bit_eq]; omega)
+        rw [bv_and, BitVec.getLsbD_and, hmb] at this
+        rw [hheld j hj]
+        simpa [show bit.val ≤ bit.val + j ∧ bit.val + j < bit.val + n.val by omega] using this
+      obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.add_spec (x := fr) (y := k) (by scalar_tac))
+      have hmatch := matches_spec b data q a n (by rw [c.at_eq]; omega) (by rw [hqv]; omega)
+      have hnow : (¬ ∀ j, j < n.val → b.bytes.val.getD (a.val + j) 0#u8 = data.val.getD (q.val + j) 0#u8) ↔
           ∃ j, j < n.val ∧ DiffersAt b (a.val + j) (data.val.getD (fr.val + k.val + j) 0#u8) := by
+        rw [hqv]
         constructor
-        · rintro ⟨j, hj, h1, h2⟩
-          refine ⟨j, hj, ?_, by rw [← hqv]; exact h2⟩
-          rw [htb, show U64.bv (word &&& mask) = UScalar.bv word &&& UScalar.bv mask from rfl, masked_shift word mask (a := bit.val) (n := n.val) hmb j hj] at h1
-          rw [hheld j hj]; exact h1
-        · rintro ⟨j, hj, h1, h2⟩
-          refine ⟨j, hj, ?_, by rw [hqv]; exact h2⟩
-          rw [htb, show U64.bv (word &&& mask) = UScalar.bv word &&& UScalar.bv mask from rfl, masked_shift word mask (a := bit.val) (n := n.val) hmb j hj, ← hheld j hj]; exact h1
-      by_cases hd' : ∃ j, j < n.val ∧ (UScalar.bv t).getLsbD j = true ∧
-          b.bytes.val.getD (a.val + j) 0#u8 ≠ data.val.getD (q.val + j) 0#u8
-      · have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
-            ok (ControlFlow.done true) := by
-          simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
-            hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hq, ht, hdiff, hd', decide_true]
-          simp [hz]
-        simp only [hbody, bind_ok]
-        congr 1; symm
-        rw [decide_eq_true_iff, hsplit _ hnow]
-        exact Or.inl hd'
+        · intro h
+          obtain ⟨j, hj⟩ := Classical.not_forall.mp h
+          obtain ⟨hjn, hne⟩ := Classical.not_imp.mp hj
+          exact ⟨j, hjn, hall j hjn, hne⟩
+        · rintro ⟨j, hj, _, hne⟩ h
+          exact hne (h j hj)
+      by_cases hm : ∀ j, j < n.val → b.bytes.val.getD (a.val + j) 0#u8 = data.val.getD (q.val + j) 0#u8
       · have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
             ok (ControlFlow.cont k1) := by
           simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
-            hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hq, ht, hdiff, hd', decide_false,
-            Bool.false_eq_true, hk1]
-          simp [hz]
+            hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hA, hq, hmatch, decide_eq_true hm, ↓reduceIte, hk1]
         simp only [hbody, bind_ok]
         rw [hrest]
         congr 1
         apply decide_eq_decide.mpr
-        rw [hsplit _ hnow]
-        exact ⟨Or.inr, fun h => h.resolve_left hd'⟩
+        rw [hsplit False (by simp only [false_iff]; exact fun h => (hnow.mpr h) hm)]
+        simp
+      · have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
+            ok (ControlFlow.done true) := by
+          simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
+            hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hA, hq, hmatch, decide_eq_false hm, Bool.false_eq_true, ↓reduceIte]
+        simp only [hbody, bind_ok]
+        congr 1; symm
+        rw [decide_eq_true_iff, hsplit _ hnow]
+        exact Or.inl hm
+    · by_cases hz : (word &&& mask) = 0#u64
+      · have hnone : ¬ ∃ j, j < n.val ∧ DiffersAt b (a.val + j) (data.val.getD (fr.val + k.val + j) 0#u8) := by
+          rintro ⟨j, hj, hj1, _⟩
+          have := (eq_zero_iff_bits _).mp hz (bit.val + j) (by rw [c.bit_eq]; omega)
+          rw [bv_and, BitVec.getLsbD_and, hmb, ← hheld j hj, hj1] at this
+          simp at this; omega
+        have hA0 : ¬ (0#u64 = mask) := fun h => hA (by rw [hz]; exact h)
+        have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
+            ok (ControlFlow.cont k1) := by
+          simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
+            hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hz, hA0, bne_self_eq_false,
+            Bool.false_eq_true, hk1]
+        simp only [hbody, bind_ok]
+        rw [hrest]
+        congr 1
+        apply decide_eq_decide.mpr
+        rw [hsplit False (by simp only [false_iff]; exact hnone)]
+        simp
+      · obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.add_spec (x := fr) (y := k) (by scalar_tac))
+        obtain ⟨t, ht, _, htb⟩ := ok_of_spec (U64.ShiftRight_spec (word &&& mask) bit (by rw [c.bit_eq]; omega))
+        have hdiff := differs_spec b data q a n t (by rw [c.at_eq]; omega) (by rw [hqv]; omega) (by omega)
+        have hnow : (∃ j, j < n.val ∧ (UScalar.bv t).getLsbD j = true ∧
+              b.bytes.val.getD (a.val + j) 0#u8 ≠ data.val.getD (q.val + j) 0#u8) ↔
+            ∃ j, j < n.val ∧ DiffersAt b (a.val + j) (data.val.getD (fr.val + k.val + j) 0#u8) := by
+          constructor
+          · rintro ⟨j, hj, h1, h2⟩
+            refine ⟨j, hj, ?_, by rw [← hqv]; exact h2⟩
+            rw [htb, show U64.bv (word &&& mask) = UScalar.bv word &&& UScalar.bv mask from rfl, masked_shift word mask (a := bit.val) (n := n.val) hmb j hj] at h1
+            rw [hheld j hj]; exact h1
+          · rintro ⟨j, hj, h1, h2⟩
+            refine ⟨j, hj, ?_, by rw [hqv]; exact h2⟩
+            rw [htb, show U64.bv (word &&& mask) = UScalar.bv word &&& UScalar.bv mask from rfl, masked_shift word mask (a := bit.val) (n := n.val) hmb j hj, ← hheld j hj]; exact h1
+        by_cases hd' : ∃ j, j < n.val ∧ (UScalar.bv t).getLsbD j = true ∧
+            b.bytes.val.getD (a.val + j) 0#u8 ≠ data.val.getD (q.val + j) 0#u8
+        · have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
+              ok (ControlFlow.done true) := by
+            simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
+              hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hA, hq, ht, hdiff, hd', decide_true]
+            simp [hz]
+          simp only [hbody, bind_ok]
+          congr 1; symm
+          rw [decide_eq_true_iff, hsplit _ hnow]
+          exact Or.inl hd'
+        · have hbody : byte_stream.ReceiveBuffer.conflicts_run_loop.body b data fr start len k =
+              ok (ControlFlow.cont k1) := by
+            simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
+              hmask, hwi, index_ok b.held wi hwl 0#u64, ← hword, lift, bind_ok, hA, hq, ht, hdiff, hd', decide_false,
+              Bool.false_eq_true, hk1]
+            simp [hz]
+          simp only [hbody, bind_ok]
+          rw [hrest]
+          congr 1
+          apply decide_eq_decide.mpr
+          rw [hsplit _ hnow]
+          exact ⟨Or.inr, fun h => h.resolve_left hd'⟩
   · simp only [byte_stream.ReceiveBuffer.conflicts_run_loop.body, not_lt_of_val_le (show len.val ≤ k.val by omega),
       ↓reduceIte, bind_ok]
     congr 1; symm
@@ -1934,69 +2087,82 @@ theorem release_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (e2 : U6
         unfold pos; split <;> omega
       simp [h1, h2]
 
-theorem skip_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (n : U64)
-    (fits : b.right_edge.val + min n.val b.readable_len.val ≤ U64.max) :
-    ∃ b', byte_stream.ReceiveBuffer.skip b n = ok b' ∧ Valid b' ∧ view b' = ((view b).take n.val).2 := by
-  have hr := ready_le b hv
-  have hh := head_le b hv
-  have he := hv.edge
-  obtain ⟨c, hc, hcv⟩ := count_spec b n
-  have hcN : c.val ≤ N.val := by omega
-  obtain ⟨e2, he2, he2v⟩ := ok_of_spec (U64.add_spec (x := b.right_edge) (y := UScalar.cast .U64 c)
-    (by rw [wide, hcv]; exact fits))
-  rw [wide] at he2v
-  obtain ⟨room, hroom, hroomv, _⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := b.head) hh)
-  obtain ⟨a, hrel, hav⟩ := release_spec b hv e2 c room hcN hroomv
-  obtain ⟨h3, hs3, hs3v⟩ := slot_spec
-    ({ ({ b with right_edge := e2 } : byte_stream.ReceiveBuffer N W) with held := a }) hh c
-  obtain ⟨b5, hb5, hb5v⟩ := ok_of_spec (U64.add_spec (x := b.base) (y := UScalar.cast .U64 c)
-    (by rw [wide]; omega))
-  rw [wide] at hb5v
-  obtain ⟨r6, hr6, hr6v, _⟩ := ok_of_spec (Usize.sub_spec (x := b.readable_len) (y := c) (by omega))
-  unfold byte_stream.ReceiveBuffer.skip
-  simp only [lift, bind_ok, hc, he2, hroom, hrel, hs3, hb5, hr6]
-  refine ⟨_, rfl, ?_⟩
-  have hview : view { b with held := a, head := h3, base := b5, right_edge := e2, readable_len := r6 } =
-      ((view b).take n.val).2 := by
-    rw [ReceiveBufferFacts.take_snd, ← hv.ready, ← hcv]
-    apply rb_ext (by simp only [view, hb5v])
-    apply List.ext_getElem?
-    intro j
-    rw [view_slot]
-    have hdl : ((view b).slots.drop c.val).length = N.val - c.val := by
-      rw [List.length_drop, ← ByteStream.ReceiveBuffer.capacity, view_capacity]
-    by_cases hj : j < N.val
-    · rw [ite_eq_left hj]
-      by_cases hw : c.val + j < N.val
-      · rw [List.getElem?_append_left (by omega), List.getElem?_drop, view_slot, ite_eq_left hw]
-        simp only [cell, hs3v, ReceiveBufferFacts.pos_pos hv.head hcN hj, hw, ↓reduceIte]
-        rw [hav _ hw, ite_eq_right (show ¬ (c.val + j < c.val) by omega)]
-      · rw [List.getElem?_append_right (by omega), hdl, List.getElem?_replicate, ite_eq_left (by omega)]
-        simp only [cell, hs3v, ReceiveBufferFacts.pos_pos hv.head hcN hj, hw, ↓reduceIte]
-        rw [hav (c.val + j - N.val) (by omega), ite_eq_left (show c.val + j - N.val < c.val by omega)]
-        rfl
-    · rw [ite_eq_right hj, List.getElem?_eq_none]
-      rw [List.length_append, hdl, List.length_replicate]
+/-- `skip` returns exactly when the moved right edge fits in a `u64`, and
+what it returns is the `Valid` buffer the spec's take leaves. -/
+theorem skip_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (n : U64) :
+    ((∃ b', byte_stream.ReceiveBuffer.skip b n = ok b') ↔
+      b.right_edge.val + min n.val b.readable_len.val ≤ U64.max) ∧
+    ∀ b', byte_stream.ReceiveBuffer.skip b n = ok b' → Valid b' ∧ view b' = ((view b).take n.val).2 := by
+  have fits_of_ok : ∀ r, byte_stream.ReceiveBuffer.skip b n = ok r →
+      b.right_edge.val + min n.val b.readable_len.val ≤ U64.max := by
+    intro r h
+    obtain ⟨c, hc, hcv⟩ := count_spec b n
+    unfold byte_stream.ReceiveBuffer.skip at h
+    simp only [lift, bind_ok, hc] at h
+    obtain ⟨e2, he2, _⟩ := bind_ok_inv h
+    have := add_ok_bound he2
+    rw [wide, hcv] at this
+    exact this
+  have made : b.right_edge.val + min n.val b.readable_len.val ≤ U64.max →
+      ∃ b', byte_stream.ReceiveBuffer.skip b n = ok b' ∧ Valid b' ∧ view b' = ((view b).take n.val).2 := by
+    intro fits
+    have hr := ready_le b hv
+    have hh := head_le b hv
+    have he := hv.edge
+    obtain ⟨c, hc, hcv⟩ := count_spec b n
+    have hcN : c.val ≤ N.val := by omega
+    obtain ⟨e2, he2, he2v⟩ := ok_of_spec (U64.add_spec (x := b.right_edge) (y := UScalar.cast .U64 c)
+      (by rw [wide, hcv]; exact fits))
+    rw [wide] at he2v
+    obtain ⟨room, hroom, hroomv, _⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := b.head) hh)
+    obtain ⟨a, hrel, hav⟩ := release_spec b hv e2 c room hcN hroomv
+    obtain ⟨h3, hs3, hs3v⟩ := slot_spec
+      ({ ({ b with right_edge := e2 } : byte_stream.ReceiveBuffer N W) with held := a }) hh c
+    obtain ⟨b5, hb5, hb5v⟩ := ok_of_spec (U64.add_spec (x := b.base) (y := UScalar.cast .U64 c)
+      (by rw [wide]; omega))
+    rw [wide] at hb5v
+    obtain ⟨r6, hr6, hr6v, _⟩ := ok_of_spec (Usize.sub_spec (x := b.readable_len) (y := c) (by omega))
+    unfold byte_stream.ReceiveBuffer.skip
+    simp only [lift, bind_ok, hc, he2, hroom, hrel, hs3, hb5, hr6]
+    refine ⟨_, rfl, ?_⟩
+    have hview : view { b with held := a, head := h3, base := b5, right_edge := e2, readable_len := r6 } =
+        ((view b).take n.val).2 := by
+      rw [ReceiveBufferFacts.take_snd, ← hv.ready, ← hcv]
+      apply rb_ext (by simp only [view, hb5v])
+      apply List.ext_getElem?
+      intro j
+      rw [view_slot]
+      have hdl : ((view b).slots.drop c.val).length = N.val - c.val := by
+        rw [List.length_drop, ← ByteStream.ReceiveBuffer.capacity, view_capacity]
+      by_cases hj : j < N.val
+      · rw [ite_eq_left hj]
+        by_cases hw : c.val + j < N.val
+        · rw [List.getElem?_append_left (by omega), List.getElem?_drop, view_slot, ite_eq_left hw]
+          simp only [cell, hs3v, ReceiveBufferFacts.pos_pos hv.head hcN hj, hw, ↓reduceIte]
+          rw [hav _ hw, ite_eq_right (show ¬ (c.val + j < c.val) by omega)]
+        · rw [List.getElem?_append_right (by omega), hdl, List.getElem?_replicate, ite_eq_left (by omega)]
+          simp only [cell, hs3v, ReceiveBufferFacts.pos_pos hv.head hcN hj, hw, ↓reduceIte]
+          rw [hav (c.val + j - N.val) (by omega), ite_eq_left (show c.val + j - N.val < c.val by omega)]
+          rfl
+      · rw [ite_eq_right hj, List.getElem?_eq_none]
+        rw [List.length_append, hdl, List.length_replicate]
+        omega
+    refine ⟨⟨hv.words, ?_, ?_, ?_⟩, hview⟩
+    · show HeadOk N.val h3.val
+      rw [hs3v]; exact ReceiveBufferFacts.headOk_pos hv.head hcN
+    · show e2.val = b5.val + N.val
       omega
-  refine ⟨⟨hv.words, ?_, ?_, ?_⟩, hview⟩
-  · show HeadOk N.val h3.val
-    rw [hs3v]; exact ReceiveBufferFacts.headOk_pos hv.head hcN
-  · show e2.val = b5.val + N.val
-    omega
-  · show r6.val = _
-    rw [hview, ReceiveBufferFacts.readableLength_take, ← hv.ready, hr6v]
-    omega
-
-theorem skip_fits (b : byte_stream.ReceiveBuffer N W) (n : U64) (r : byte_stream.ReceiveBuffer N W)
-    (h : byte_stream.ReceiveBuffer.skip b n = ok r) :
-    b.right_edge.val + min n.val b.readable_len.val ≤ U64.max := by
-  obtain ⟨c, hc, hcv⟩ := count_spec b n
-  unfold byte_stream.ReceiveBuffer.skip at h
-  simp only [lift, bind_ok, hc] at h
-  obtain ⟨e2, he2, _⟩ := bind_ok_inv h
-  have := add_ok_bound he2
-  rw [wide, hcv] at this
-  exact this
+    · show r6.val = _
+      rw [hview, ReceiveBufferFacts.readableLength_take, ← hv.ready, hr6v]
+      omega
+  refine ⟨⟨fun ⟨r, hr⟩ => fits_of_ok r hr, fun fits => ?_⟩, fun r hr => ?_⟩
+  · obtain ⟨r, hr, _⟩ := made fits
+    exact ⟨r, hr⟩
+  · obtain ⟨r', hr', hv', hview⟩ := made (fits_of_ok r hr)
+    rw [hr] at hr'
+    simp only [Result.ok.injEq] at hr'
+    subst hr'
+    exact ⟨hv', hview⟩
 
 /-! ## Derived functions -/
 
@@ -2075,28 +2241,6 @@ theorem ofResult_some {α : Type} {r : Result α} {a : α} (h : Option.ofResult 
     exact Result.match.isOk.mp hx
   · cases h
 
-/-- A `new` that returns had `N = 64 * W`, and room for the right edge. -/
-theorem new_ok_bounds {N W : Usize} {base : U64} {b : byte_stream.ReceiveBuffer N W}
-    (h : byte_stream.ReceiveBuffer.new N W base = ok b) : N.val = 64 * W.val ∧ base.val + N.val ≤ U64.max := by
-  unfold byte_stream.ReceiveBuffer.new at h
-  obtain ⟨i, hi, h1⟩ := bind_ok_inv h
-  obtain ⟨u, hu, h2⟩ := bind_ok_inv h1
-  have hNi : N = i := by
-    unfold massert at hu
-    split at hu
-    · assumption
-    · simp at hu
-  have hm := UScalar.mul_equiv W byte_stream.WORD_BITS
-  rw [show UScalar.mul W byte_stream.WORD_BITS = W * byte_stream.WORD_BITS from rfl, hi] at hm
-  simp only [Result.match.ok] at hm
-  simp only [lift, bind_ok] at h2
-  obtain ⟨e, he, _⟩ := bind_ok_inv h2
-  have hb := add_ok_bound he
-  rw [wide] at hb
-  refine ⟨?_, hb⟩
-  rw [hNi, hm.2.1, word_bits_val]
-  omega
-
 /-- Every buffer the code reaches is `Valid`. -/
 theorem reachable_valid (N W : Usize) (s : (implementation N W).Machine) (h : (implementation N W).Reachable s) :
     Valid s := by
@@ -2107,12 +2251,7 @@ theorem reachable_valid (N W : Usize) (s : (implementation N W).Machine) (h : (i
     | none => simp [hw] at hc
     | some x =>
       simp only [hw, Option.bind_some] at hc
-      have hok := ofResult_some hc
-      obtain ⟨hwds, hbound⟩ := new_ok_bounds hok
-      obtain ⟨b, hb, hvb, _⟩ := new_spec N W x hwds hbound
-      rw [hb] at hok
-      simp only [Result.ok.injEq] at hok
-      rw [← hok]; exact hvb
+      exact ((new_spec N W x).2 s (ofResult_some hc)).1
   | insert hr hi ih =>
     rename_i c s x r s'
     obtain ⟨r0, b', hins, hvb, _⟩ := insert_spec s ih c x.1 x.2
@@ -2132,11 +2271,8 @@ theorem reachable_valid (N W : Usize) (s : (implementation N W).Machine) (h : (i
         | none => simp [hsk] at ht
         | some s2 =>
           simp only [hsk, Option.map_some, Option.some.injEq, Prod.mk.injEq] at ht
-          have hok := ofResult_some hsk
-          obtain ⟨b', hb', hvb, _⟩ := skip_spec s ih x (skip_fits s x s2 hok)
-          rw [hb'] at hok
-          simp only [Result.ok.injEq] at hok
-          rw [← ht.2, ← hok]; exact hvb
+          rw [← ht.2]
+          exact ((skip_spec s ih x).2 s2 (ofResult_some hsk)).1
 
 theorem obligations (N W : Usize) (hw : N.val = 64 * W.val) : ByteStream.ReceiveBuffer.Obligations (implementation N W) where
   bound_large := le_refl _
@@ -2160,7 +2296,8 @@ theorem obligations (N W : Usize) (hw : N.val = 64 * W.val) : ByteStream.Receive
     cases cc <;> cases co <;> rfl
   create base h := by
     obtain ⟨x, hx, hxv⟩ := CreditProofs.word_of_lt (n := base) (by simp only at h; omega)
-    obtain ⟨b, hb, _, hview⟩ := new_spec N W x hw (by rw [hxv, U64.max_eq]; simp only at h; omega)
+    obtain ⟨b, hb⟩ := (new_spec N W x).1.mpr ⟨hw, by rw [hxv, U64.max_eq]; simp only at h; omega⟩
+    obtain ⟨_, hview⟩ := (new_spec N W x).2 b hb
     refine ⟨b, by simp [hx, hb], ?_⟩
     show view b = _
     rw [hview, hxv]
@@ -2178,8 +2315,8 @@ theorem obligations (N W : Usize) (hw : N.val = 64 * W.val) : ByteStream.Receive
       rw [hv.ready]; rfl
     obtain ⟨x, hx, hxv⟩ := CreditProofs.word_of_lt (n := n) (by omega)
     obtain ⟨o1, o2, hrd, hbytes⟩ := readable_spec s hv x
-    obtain ⟨b', hsk, _, hview⟩ := skip_spec s hv x (by
-      rw [hv.edge, U64.max_eq]; omega)
+    obtain ⟨b', hsk⟩ := (skip_spec s hv x).1.mpr (by rw [hv.edge, U64.max_eq]; omega)
+    obtain ⟨_, hview⟩ := (skip_spec s hv x).2 b' hsk
     refine ⟨(o1, o2), b', by simp [hx, hrd, hsk], ?_, ?_⟩
     · show (o1.val ++ o2.val).map conv = _
       rw [hbytes, hxv]
