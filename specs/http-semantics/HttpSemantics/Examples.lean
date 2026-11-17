@@ -509,6 +509,91 @@ theorem forwarded_host_retention :
         some (.name (ascii "other.example"), none) := by decide +kernel
     exact different (hk.trans hl.symm)
 
+/-- RFC 9110 section 5.5: an evaluated field value never ends in whitespace. -/
+theorem trim_last_not_wsp (bs : Bytes) (b : Byte) (h : (trim bs).getLast? = some b) :
+    wsp b = false := by
+  unfold trim at h
+  rw [List.getLast?_reverse] at h
+  have := List.head?_dropWhile_not wsp ((bs.dropWhile wsp).reverse)
+  rw [h] at this
+  exact this
+
+/-- RFC 9110 sections 5.1 and 7.2: a field named Host is not a pseudo-header. -/
+theorem host_name_not_pseudo (n : Bytes) (h : sameName n (ascii "host") = true) :
+    pseudo n = false := by
+  cases n with
+  | nil => revert h; decide +kernel
+  | cons b rest =>
+    by_cases hb : b = Wire.byte 58
+    · subst hb
+      exfalso
+      have folded : lower (ascii "host") =
+          [Wire.byte 104, Wire.byte 111, Wire.byte 115, Wire.byte 116] := by decide +kernel
+      have colon : lowerByte (Wire.byte 58) = Wire.byte 58 := by decide +kernel
+      simp only [sameName, lower, List.map_cons, colon] at h
+      rw [show List.map lowerByte (ascii "host") = lower (ascii "host") from rfl, folded] at h
+      simp only [beq_iff_eq, List.cons.injEq] at h
+      exact (by decide +kernel : Wire.byte 58 ≠ Wire.byte 104) h.1
+    · simp [pseudo, hb]
+
+/-- RFC 9110 section 5.5: no output, whatever its fields, has a Host whose
+evaluated value ends in whitespace. -/
+theorem no_host_with_trailing_space (out : List Field) :
+    evaluatedValues out (ascii "host") ≠ [ascii "example.com "] := by
+  intro h
+  unfold evaluatedValues at h
+  obtain ⟨f, single, value⟩ := List.map_eq_singleton_iff.mp h
+  have member : f ∈ out.filter (fun g => sameName g.name (ascii "host")) := by
+    rw [single]
+    exact List.mem_singleton_self f
+  have named := (List.mem_filter.mp member).2
+  simp only [evaluated, host_name_not_pseudo f.name named, Bool.false_eq_true, ite_false] at value
+  have last : (trim f.value).getLast? = some (Wire.byte 32) := by
+    rw [value]
+    decide +kernel
+  exact (by decide +kernel : wsp (Wire.byte 32) ≠ false) (trim_last_not_wsp _ _ last)
+
+/-- RFC 9113 section 8.3.1; RFC 9114 section 4.3.1: the request whose
+:authority carries a trailing space. -/
+def spacedAuthority : List Field := [⟨ascii ":authority", ascii "example.com "⟩]
+
+/-- RFC 9113 section 8.3.1: the Host rule as it stood before 2026-11-16
+demanded `evaluatedValues out host = [a]` for every single :authority value `a`.
+For `a = "example.com "` no output satisfies it, so no endpoint, hence no `Implementation`, met the
+`hostTranslation` field of `Obligations`, whose endpoint is `impl.endpoint`. -/
+theorem host_translation_conflict (endpoint : (input : EndpointInput) → EndpointResult input) :
+    ¬ ∀ (v : Version) (source : List Field) (changed : Bool), changed = false →
+      ∀ a, evaluatedValues source (ascii ":authority") = [a] →
+        (v = .http2 ∨ evaluatedValues source (ascii "host") = [] →
+          evaluatedValues (endpoint (.translateHost v source changed)) (ascii "host") = [a]) := by
+  intro h
+  exact no_host_with_trailing_space _
+    (h .http2 spacedAuthority false rfl (ascii "example.com ") (by decide +kernel) (Or.inl rfl))
+
+/-- RFC 9113 sections 8.1.1 and 8.2.1; RFC 9114 section 4.1.2: that
+request is malformed, so it is never translated. The fixed rule asks nothing
+of it, and still binds the well-formed value. -/
+theorem host_translation_counterexample_rejected :
+    sectionValid .http2 .request (fun _ => false) (fun _ => false)
+      (getRequest.take 2 ++ spacedAuthority ++ getRequest.drop 3) = false ∧
+    sectionValid .http3 .request (fun _ => false) (fun _ => false)
+      (getRequest.take 2 ++ spacedAuthority ++ getRequest.drop 3) = false ∧
+    HostFromAuthority .http2 spacedAuthority [] false ∧
+    ¬ HostFromAuthority .http2 [⟨ascii ":authority", ascii "example.com"⟩] [] false := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_⟩
+  · intro _ a single trimmed
+    have eqA : a = ascii "example.com " := by
+      have : evaluatedValues spacedAuthority (ascii ":authority") = [ascii "example.com "] := by
+        decide +kernel
+      rw [this] at single
+      exact (List.cons.inj single).1.symm
+    subst eqA
+    exact absurd trimmed (by decide +kernel)
+  · intro h
+    have := h rfl (ascii "example.com") (by decide +kernel) (by decide +kernel) (Or.inl rfl)
+    revert this
+    decide +kernel
+
 /-- RFC 9110 section 15.2: unsolicited 103 and 100 must both be parsed;
 returning just the final status, refusing, or accepting final-then-interim fails. -/
 theorem received_interim_parsing :
@@ -1131,6 +1216,8 @@ theorem forwarded_source_length_rejected (v : Version) (source : ForwardContext)
 
 #print axioms connect_request_length
 #print axioms forwarded_host_retention
+#print axioms host_translation_conflict
+#print axioms host_translation_counterexample_rejected
 #print axioms received_interim_parsing
 #print axioms actual_element_lengths
 #print axioms complete_send_connection_rejected

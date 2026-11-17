@@ -32,6 +32,10 @@ package coreProofs where
 
 @[default_target] lean_lib DomainNameUri
 
+@[default_target] lean_lib DomainNameMatchFacts
+
+@[default_target] lean_lib DomainNameMatch
+
 @[default_target] lean_lib Table
 
 @[default_target] lean_lib Queue
@@ -61,6 +65,16 @@ package coreProofs where
 @[default_target] lean_lib RttFacts
 
 @[default_target] lean_lib RttAdapter
+
+@[default_target] lean_lib QuicRttFacts
+
+@[default_target] lean_lib QuicRttProofs
+
+@[default_target] lean_lib QuicRttTimers
+
+@[default_target] lean_lib QuicRttAck
+
+@[default_target] lean_lib QuicRttAdapter
 
 @[default_target] lean_lib CreditProofs
 
