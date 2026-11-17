@@ -193,13 +193,21 @@ theorem recut_of_recutB {evs cut : List Event} (h : recutB evs cut = true) : Rec
   exact ⟨h.1, contentNonempty_sound h.2⟩
 
 /-- The lower layer's inputs for the decoder's report on `input`, the stream
-open, with the content in the cut `cut`. -/
+open, with the content in the cut `cut`, when the decoder has not stopped inside
+a response body (`stoppedInBody`; there the feed ends with
+`.brokenBody .incomplete`). -/
 theorem feeds_of_report {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side : Side}
     {input : Bytes} {cut : List Event} {ins : List Input}
     (hrc : recutB (dec.read dcfg side input .open).events cut = true)
-    (hins : inputsOf side cut = some ins) :
-    CodecFeeds dcfg dec server (some side) input .open ins :=
-  ⟨0, cut, ins, [], Nat.zero_le _, recut_of_recutB hrc, inputsOf_sound hins, by simp, by simp⟩
+    (hins : inputsOf side cut = some ins)
+    (hgo : (decide ((dec.read dcfg side input .open).stop = some .close) &&
+      stoppedInBody side (dec.read dcfg side input .open).events) = false := by decide +kernel) :
+    CodecFeeds dcfg dec server (some side) input .open ins := by
+  refine ⟨0, cut, ins, [], Nat.zero_le _, recut_of_recutB hrc, inputsOf_sound hins, ?_, by simp⟩
+  rw [ite_eq_right (by simp), ite_eq_right]
+  intro h
+  rw [h.2, decide_eq_true h.1] at hgo
+  cases hgo
 
 /-- The lower layer offers `i`: the decoder's report on the octets so far, in
 the cut `cut`, gives the inputs already taken, then `i`. -/
@@ -208,11 +216,13 @@ theorem offered_of_report {dcfg : DecoderConfig} {dec : Decoder} {s : State} {w 
     (hread : s.read = .head ∨ ∃ rd, s.read = .body rd) (hside : w.sideIn s = some side)
     (hconn : w.conn = .open)
     (hrc : recutB (dec.read dcfg side w.input .open).events cut = true)
-    (hins : inputsOf side cut = some ins) (hp : ins = w.taken ++ i :: more) :
+    (hins : inputsOf side cut = some ins) (hp : ins = w.taken ++ i :: more)
+    (hgo : (decide ((dec.read dcfg side w.input .open).stop = some .close) &&
+      stoppedInBody side (dec.read dcfg side w.input .open).events) = false := by decide +kernel) :
     Offered dcfg dec s w i := by
   have hf : CodecFeeds dcfg dec s.server (w.sideIn s) w.input w.conn ins := by
     rw [hside, hconn]
-    exact feeds_of_report hrc hins
+    exact feeds_of_report hrc hins hgo
   have hpre : w.taken ++ [i] <+: ins := ⟨more, by rw [hp]; simp⟩
   unfold Offered
   rcases hread with h | ⟨rd, h⟩ <;> rw [h] <;> exact ⟨ins, hf, hpre⟩
