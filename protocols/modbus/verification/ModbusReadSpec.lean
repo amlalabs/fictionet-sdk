@@ -102,6 +102,32 @@ theorem decode_empty (fc : Nat)
 
 #print axioms decode_empty
 
+def fifoFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | [p1, p0] => .ok (.readFifoQueue (Modbus.be16 p1 p0))
+  | _ => .error .lengthMismatch
+
+def fifo (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else fifoFields data
+
+theorem decode_fifo (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 24 :: data) = fifo data := by
+  have heq : Modbus.decodeRequest (Wire.byte 24 :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else fifoFields data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [fifo, hl, show 253 < data.length + 1 by omega]
+  · simp only [fifo, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | [p1, p0] => simp [fifoFields, Modbus.Request.staticAddressOk]
+    | [] | [_] | [_, _, _] | _ :: _ :: _ :: _ :: _ => simp [fifoFields]
+
+#print axioms decode_fifo
+
 def read (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
   if data.length > 252 then .error .pduTooLong
   else match data with
