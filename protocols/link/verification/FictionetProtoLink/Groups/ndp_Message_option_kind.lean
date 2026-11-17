@@ -9,7 +9,6 @@ public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
-public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_deliver_option
@@ -367,33 +366,29 @@ def ndp.Message.advance_byte
   (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
-  let i ← ndp.MAX_MESSAGE
-  if self.total >= i
-  then ok (core.result.Result.Err ndp.Error.Length, self)
-  else
-    let o ← lift (Usize.checked_add self.total 1#usize)
-    let r ← core.option.Option.ok_or o ndp.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let p ←
-        fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice
-          Std.U8 1#usize) (Array.make 1#usize [ byte ])
-      let (_, i1, _) ←
-        fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) self.sum 0#u64 p
-      if self.header_done
-      then
-        ndp.Message.option_byte ReceiverViewInst
-          { self with sum := i1, total := val } byte
-      else
-        ndp.Message.header_byte ReceiverViewInst
-          { self with sum := i1, total := val } byte
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame ndp.Error) residual
-      ok (r1, self)
+  let o ← lift (Usize.checked_add self.total 1#usize)
+  let r ← core.option.Option.ok_or o ndp.Error.Length
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let p ←
+      fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
+        1#usize) (Array.make 1#usize [ byte ])
+    let (_, i, _) ←
+      fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+        (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) self.sum 0#u64 p
+    if self.header_done
+    then
+      ndp.Message.option_byte ReceiverViewInst
+        { self with sum := i, total := val } byte
+    else
+      ndp.Message.header_byte ReceiverViewInst
+        { self with sum := i, total := val } byte
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ndp.Error) residual
+    ok (r1, self)
 
 end fictionet_proto_link

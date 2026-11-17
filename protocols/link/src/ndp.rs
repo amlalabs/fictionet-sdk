@@ -27,8 +27,6 @@ pub const HOP_LIMIT: u8 = 255;
 pub const ALL_NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 /// All routers on the link.
 pub const ALL_ROUTERS: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
-/// The upper-layer length field in the ICMPv6 checksum pseudo-header.
-pub const MAX_MESSAGE: usize = u32::MAX as usize;
 
 /// ICMPv6 neighbor discovery types, from RFC 4861 section 4.
 pub mod kind {
@@ -499,9 +497,6 @@ impl<R: ReceiverView> Message<R> {
         Ok(())
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.total >= MAX_MESSAGE {
-            return Err(Error::Length);
-        }
         self.total = self.total.checked_add(1).ok_or(Error::Length)?;
         self.sum.step(Time(0), &mut Piece::new([byte]));
         if self.header_done {
@@ -953,9 +948,6 @@ impl<'a> PutMessage<'a> {
         let mut b = [0; 40];
         let (length, done) = fixed::emit(header, 0, &mut b)?;
         if !done {
-            return Err(Error::Length);
-        }
-        if options.len() > MAX_MESSAGE - length {
             return Err(Error::Length);
         }
         let total = length.checked_add(options.len()).ok_or(Error::Length)?;
