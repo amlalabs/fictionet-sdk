@@ -1168,7 +1168,7 @@ theorem closed_by_transport :
 incremental frame, payload, QPACK element, section and DATA readers. -/
 def streaming : StreamingEngine State (Nat × Http3Spec.Streaming.FrameReader)
     Http3Spec.Streaming.Payload.State Qpack.Streaming.State
-    (Qpack.Limits × Qpack.Streaming.Section) (DataIngress.State State) where
+    (Qpack.Limits × Qpack.Streaming.Section) DataIngress.Cursor where
   transitions := model capacity
   frames := Http3Spec.Streaming.FrameReader.reference
   payloads := Http3Spec.Streaming.Payload.reference

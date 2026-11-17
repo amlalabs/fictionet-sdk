@@ -31,6 +31,13 @@ structure State (σ χ : Type) where
   boundary : Bool := true
   ended : Bool := false
 
+/-- The unit engine field is erased from the runtime cursor. The bundled
+state remains a convenient reference for the component proofs below. -/
+abbrev Cursor (χ : Type) := State Unit χ
+
+def State.withEngine {σ τ χ : Type} (state : State σ χ) (engine : τ) : State τ χ :=
+  ⟨engine, state.stream, state.epoch, state.direction, state.limits, state.parser, state.boundary, state.ended⟩
+
 def start {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming.Reader χ)
     (adapter : Adapter) (config : Config) (engine : σ) (stream : Nat) : Option (State σ χ) := do
   if (impl.view engine).closed || (impl.view engine).restartPending.isSome then none else
