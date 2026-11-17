@@ -94,3 +94,7 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsExhaustion
 
 @[default_target] lean_lib DnsReaderAdmission
+
+@[default_target] lean_lib DnsMemory
+
+@[default_target] lean_lib DnsProgress
