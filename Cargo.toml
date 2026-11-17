@@ -39,5 +39,6 @@ opt-level = 1
 # inherit this profile. Like the LLVM option in .cargo/config.toml, it changes
 # nothing that Charon reads.
 [profile.release]
+overflow-checks = true
 lto = "fat"
 codegen-units = 1
