@@ -1557,7 +1557,8 @@ def Establishment (cfg : Config) (s : State) (c : Connection) : Prop :=
   (∀ old ∈ s.connections, old.key ≠ c.key) ∧ c.activity = s.now ∧
   c.negotiatedIdle = none ∧
   (c.client = true ∧ (∃ t, (c.localEndpoint, c.remote, t) ∈ s.opening) ∨
-    c.client = false ∧ c.localEndpoint ∈ cfg.listeners)
+    c.client = false ∧ c.localEndpoint ∈ cfg.listeners) ∧
+  Endpoint.Valid c.localEndpoint ∧ Endpoint.Valid c.remote
 
 /-- RFC 7766 section 6: a confirmed connection satisfies its pending open. -/
 def established (s : State) (c : Connection) : State :=

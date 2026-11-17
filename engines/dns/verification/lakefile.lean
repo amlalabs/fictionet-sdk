@@ -40,3 +40,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsLiteralHeader
 
 @[default_target] lean_lib DnsWorld
+
+@[default_target] lean_lib DnsConnectionCapacity
