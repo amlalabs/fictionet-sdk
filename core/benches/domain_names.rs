@@ -1,8 +1,37 @@
-use fictionet_core::domain_names::{Label, case_equal, name_valid, same_name};
+use fictionet_core::domain_names::{
+    Label, absolute_host_name, case_equal, host_name, name_valid, preferred_name, same_name,
+    sni_host_name,
+};
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("text-") {
+        let mut hostile = [b'a'; 253];
+        for position in [63, 127, 191] {
+            hostile[position] = b'.';
+        }
+        hostile[252] = 255;
+        let bytes: &[u8] = match mode.as_str() {
+            "text-normal" => b"WWW.Example.Com",
+            "text-hostile" => &hostile,
+            "text-address" => {
+                b"000000000000000000000000000000000000000000000000000000000000000.0.0.1"
+            }
+            _ => panic!("choose text-normal, text-hostile or text-address"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(preferred_name(black_box(bytes)));
+            black_box(host_name(black_box(bytes)));
+            black_box(absolute_host_name(black_box(bytes)));
+            black_box(sni_host_name(black_box(bytes)));
+        }
+        println!(
+            "1000000 sets of four syntax checks of {} octets",
+            bytes.len()
+        );
+        return;
+    }
     if mode.starts_with("name-") {
         let normal = [Label { octets: b"WWW" }, Label { octets: b"Example" }];
         let lower = [Label { octets: b"www" }, Label { octets: b"example" }];
