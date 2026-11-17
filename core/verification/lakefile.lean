@@ -106,3 +106,13 @@ package coreProofs where
 @[default_target] lean_lib CryptoSha1
 
 @[default_target] lean_lib PipeProofs
+
+@[default_target] lean_lib PipeFailure
+
+@[default_target] lean_lib PipeClosing
+
+@[default_target] lean_lib PipeMemory
+
+@[default_target] lean_lib PipeStep
+
+@[default_target] lean_lib PipeDrain

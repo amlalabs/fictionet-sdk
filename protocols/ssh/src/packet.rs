@@ -127,6 +127,31 @@ pub fn packet_len(framing: &Framing, peer_max: usize, payload_len: usize) -> Opt
     Some(total as usize)
 }
 
+/// Bound a received packet before collecting its body. `packet_length` is
+/// the decrypted four-byte header field; the returned length includes that
+/// field and excludes the MAC. Reject lengths that cannot contain the
+/// padding-length byte, violate cipher alignment, or exceed `limit` with
+/// the MAC included (RFC 4253 sections 6 and 6.1).
+///
+/// This does not authenticate the header. The completed decrypted packet
+/// and its MAC must still pass `open` before any payload is delivered.
+pub fn received_len(framing: &Framing, limit: usize, packet_length: u32) -> Option<usize> {
+    let total = u64::from(packet_length) + 4;
+    if total < HEADER_LEN as u64 {
+        return None;
+    }
+    if total % align(framing) != 0 {
+        return None;
+    }
+    if total > limit as u64 {
+        return None;
+    }
+    if framing.mac_len as u64 > limit as u64 - total {
+        return None;
+    }
+    Some(total as usize)
+}
+
 /// Seal one packet in place. `bytes` holds the payload at offset 5 and the
 /// padding pool right after it: the padding is the start of the pool. Writes
 /// packet_length and padding_length into the first five bytes and the MAC
@@ -217,6 +242,46 @@ pub fn open<M: PacketMac>(
 mod tests {
     use super::*;
     use std::vec::Vec;
+
+    #[test]
+    fn receive_length_bounds_untrusted_header() {
+        let framing = Framing {
+            block: 16,
+            mac_len: 20,
+        };
+        assert_eq!(received_len(&framing, 35000, 0), None);
+        assert_eq!(received_len(&framing, 35000, 13), None);
+        assert_eq!(received_len(&framing, 35000, u32::MAX), None);
+        assert_eq!(received_len(&framing, 36, 12), Some(16));
+        assert_eq!(received_len(&framing, 35, 12), None);
+        assert_eq!(
+            received_len(
+                &Framing {
+                    block: 8,
+                    mac_len: usize::MAX
+                },
+                35000,
+                12
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn receive_length_accepts_required_payloads() {
+        for block in [8, 16] {
+            for mac_len in [0, 12, 16, 20] {
+                let framing = Framing { block, mac_len };
+                for payload in [0, 1, 31, 1024, 32768] {
+                    let total = packet_len(&framing, 35000, payload).unwrap();
+                    assert_eq!(
+                        received_len(&framing, 35000, (total - 4) as u32),
+                        Some(total)
+                    );
+                }
+            }
+        }
+    }
 
     /// A MAC whose tag is the low bytes of the sequence number plus the
     /// packet's byte sum, enough to tell packets and numbers apart.

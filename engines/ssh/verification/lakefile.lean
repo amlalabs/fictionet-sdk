@@ -20,3 +20,5 @@ package sshProofs where
 @[default_target] lean_lib SshProgress
 
 @[default_target] lean_lib SshByteStream
+
+@[default_target] lean_lib SshIdentification

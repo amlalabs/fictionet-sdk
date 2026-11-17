@@ -109,6 +109,40 @@ theorem packet_len_spec (fr : packet.Framing) (pm L : Usize) :
       rw [UScalar.cast_val_eq]; apply Nat.mod_eq_of_lt; have := pm.hBounds; scalar_tac
     refine ⟨by omega, hiff.mpr ⟨by scalar_tac, by scalar_tac, by scalar_tac⟩⟩
 
+def IncomingFits (fr : packet.Framing) (limit : Usize) (length : U32) : Prop :=
+  5 ≤ length.val + 4 ∧ (length.val + 4) % max fr.block.val 8 = 0 ∧
+    length.val + 4 + fr.mac_len.val ≤ limit.val
+
+def ReceivedLen (fr : packet.Framing) (limit : Usize) (length : U32) : Option Usize → Prop
+  | none => ¬ IncomingFits fr limit length
+  | some total => total.val = length.val + 4 ∧ IncomingFits fr limit length
+
+/-- The untrusted decrypted length is checked before body collection. No
+MAC or payload validity is inferred from this allocation decision. -/
+theorem received_len_spec (fr : packet.Framing) (limit : Usize) (length : U32) :
+    packet.received_len fr limit length ⦃ result => ReceivedLen fr limit length result ⦄ := by
+  have hl := cast_u64 limit
+  have hm := cast_u64 fr.mac_len
+  have bounded := length.hBounds
+  unfold packet.received_len
+  simp only [lift, bind_ok, packet.HEADER_LEN]
+  step*
+  · simp only [ReceivedLen, IncomingFits]
+    scalar_tac
+  · step with align_spec
+    have positive : 0 < i2.val := by omega
+    step*
+    all_goals simp only [ReceivedLen, IncomingFits]
+    all_goals try scalar_tac
+    have castExact : (UScalar.cast .Usize total).val = total.val := by
+      rw [UScalar.cast_val_eq]
+      apply Nat.mod_eq_of_lt
+      have bound := limit.hBounds
+      scalar_tac
+    scalar_tac
+
+#print axioms received_len_spec
+
 /-! ## Bytes and the MAC -/
 
 /-- A Rust byte as a spec byte. -/
@@ -604,6 +638,31 @@ theorem open_complete {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat →
   rintro (_ | sp) hs
   · exact absurd hsome hs
   · rfl
+
+/-- A packet admitted by the protocol cannot be rejected by the early
+allocation gate when its decrypted length field names its actual size. -/
+theorem received_len_complete (fr : packet.Framing) (limit : Usize) (length : U32)
+    (mac : Nat → Bytes → Bytes) (sequence : Nat) (payload unenc tag : Bytes)
+    (accepted : RecvPacketForm (specFraming fr mac) limit.val sequence payload unenc tag)
+    (header : length.val + 4 = unenc.length) :
+    packet.received_len fr limit length ⦃ result =>
+      ∃ total, result = some total ∧ total.val = unenc.length ⦄ := by
+  have fits : IncomingFits fr limit length := by
+    obtain ⟨padding, _, aligned, _, bytes, _, macLength, capacity⟩ := accepted
+    have total : unenc.length = 5 + payload.length + padding.length := by
+      rw [bytes, unencryptedPacket_length]
+    change 5 ≤ length.val + 4 ∧ (length.val + 4) % max fr.block.val 8 = 0 ∧
+      length.val + 4 + fr.mac_len.val ≤ limit.val
+    refine ⟨by omega, ?_, ?_⟩
+    · simpa only [header, total, specFraming, Framing.align] using aligned
+    · change tag.length = fr.mac_len.val at macLength
+      omega
+  apply WP.spec_mono (received_len_spec fr limit length)
+  rintro (_ | total) checked
+  · exact False.elim (checked fits)
+  · exact ⟨total, rfl, checked.1.trans header⟩
+
+#print axioms received_len_complete
 
 end SshPacket
 

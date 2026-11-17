@@ -29,6 +29,7 @@ required by this existing endpoint profile remain so.
 | 4.1.3 | ServerHello echoes the session ID, chooses an offered supported suite, has zero compression and TLS 1.3 selected version. | `commonHelloChecks`, `ServerChecks`, `SentServerHello` |
 | 4.1.3, 4.1.4 | Identify HRR by its fixed random; check downgrade sentinels; no second HRR; retry makes a change and retains suite/version/group. | `Supported`, `commonHelloChecks`, `RetryChecks`, `RetryHello`, `ServerChecks`, `commitMessage` |
 | 4.2 | No duplicate, misplaced or unsolicited response extensions except HRR cookie. | `ExtensionsOk`, `Responses`, `extChecks`, `placements` |
+| 4.2 | Decoded extension values have the exact protocol payload, type and message context; shared grammars decode consistently. | `CodecExtensions`, `ExtValue.Parses`, `ExtValue.protocol_valid`, `ReceiveHandshake.client_extensions`, `ReceiveHandshake.alpn` |
 | 4.2.1 | Advertise TLS 1.3 supported_versions, ignore Tls.ClientHello.legacy_version, select only an offered version, and reject older handshakes. | `SentHello`, `helloChecks`, `commonHelloChecks`, `SentServerHello` |
 | 4.2.2 | Initial ClientHello has no cookie; retry copies the cookie exactly. | `SentHello`, `RetryHello`, `RetryChecks` |
 | 4.2.3 | Advertised signatures are supported, SHA-1 is last, and unallocated legacy algorithms are never offered or used. | `SentHello`, `SenderChecks`, `unallocatedSignature`, `legacySignature`, `cvChecks`, `SentVerify` |
@@ -75,7 +76,7 @@ required by this existing endpoint profile remain so.
 | 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk` |
 | 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
 | 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Step.transportFailure`, `Deliver` |
-| 7.1 | Use fixed HKDF labels, the negotiated hash and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
+| 7.1, B.4 | Bind the suite's HKDF hash to the protocol assignment; use fixed HKDF labels and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `RecordServicesOk.suiteHash`, `ReceiveHandshake.suite_hash`, `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
 | 7.5 | Use exporter_master_secret unless early use is explicitly requested; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter` |
@@ -86,9 +87,9 @@ required by this existing endpoint profile remain so.
 | Appendix D.4 | Server emits compatibility CCS for a nonempty client session ID. | `compatibilityEffects` |
 | RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
 | RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
-| RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; padding is zeros and never echoed. | `Responses`, `placements`, `Tls.sctListG`, `Tls.PaddingBody`, `Tls.ClientHelloOk` |
+| RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; initial and retry ClientHello padding is zero and never echoed. | `Responses`, `placements`, `helloChecks`, `Tls.sctListG`, `Tls.PaddingBody` |
 | RFC 7250 section 3 | Raw public-key entries carry exactly a DER SubjectPublicKeyInfo. | `CertificateServicesOk`, `Tls.DerSubjectPublicKeyInfo`, `certificateChecks` |
-| 4, 5.2, 6 | A handshake message has a four-octet header and a 24-bit length; an alert is two octets; an AEAD adds exactly its expansion, at most 255 octets. | `CodecFraming`, `AeadServicesOk`, `Supported` |
+| 4, 5.2, 6 | Handshake serialization is the protocol grammar; a decode preserves exactly one encoded message and its suffix, with a 24-bit body length; an alert is two octets; an AEAD adds exactly its expansion, at most 255 octets. | `Codec.encode`, `CodecFraming`, `ReceiveHandshake.body_parses`, `Consume.partition`, `AeadServicesOk`, `Supported` |
 | 5.1--5.3, 7.3 | Record bytes and additional data use the protocol serializer, nonces use the protocol XOR construction, HKDF-Expand returns the requested length, and every suite admits the TLS nonce width. | `RecordServicesOk`, `nonce` |
 | 4.3.2, 4.6.1, 6.2 | The RFC sets no count for CertificateRequest contexts, tickets or pending output. Each has a limit from Config: a request past `requestLimit` is refused with internal_error, a server issues at most `ticketLimit` tickets and a client stores no more, and an input is taken only when its effects fit `outputLimit`. | `requestChecks`, `SenderChecks`, `applyMessage`, `messageEffects`, `Transition.input`, `Supported` |
 
@@ -120,6 +121,9 @@ premise has no send transition. A malformed peer input has a fatal transition.
 are encoding, decoding and header operations only, with no policy or handshake
 validation arguments. In particular `ExtValue` names the decoded payloads
 whose byte shapes are specified by `TlsProtoSpec`.
+`CodecExtensions` binds successful extension decodes to those exact typed
+grammars and the canonical contexts used by negotiation checks. It proves
+sound decoding, not completeness for every valid encoding or parser runtime.
 The message structures below are aliases of the protocol's types.
 No serializer or parser is reimplemented here. `encodable` is exactly the
 protocol grammar predicate `Tls.Body.syn`, including vector bounds and the
@@ -305,20 +309,39 @@ deriving instance DecidableEq, Repr for Tls.AlertMsg
 
 /-- RFC 8446 sections 4, 5 and 6. -/
 structure Codec where
-  encode : Body → Bytes
-  encodable : Body → Prop
   decode : Bytes → Decode
   extension : Place → UInt16 → Bytes → Option ExtValue
   recordBytes : TLSPlaintext → Bytes
   header : UInt8 → UInt16 → Nat → Bytes
   label : Bytes → Bytes → Nat → Bytes
-  messageHash : Bytes → Bytes
-  truncateHello : ClientHello → Bytes
   retryRandom : Bytes
+
+/-- Section 4: the transmitted and transcript bytes use the protocol
+grammar directly, including the type and three-octet body length. -/
+abbrev Codec.encode (_ : Codec) (m : Body) : Bytes :=
+  Tls.handshakeG.enc ⟨m.msgType, m.enc⟩
+
+/-- Section 4: Finished's negotiated length is checked by messageChecks.
+All other vector bounds and the outer 24-bit length are codec syntax. -/
+abbrev Codec.encodable (_ : Codec) (m : Body) : Prop :=
+  (match m with | .finished _ => True | _ => m.syn .sha256) ∧ m.enc.length < 2 ^ 24
+
+/-- Section 4.4.1: the retry transcript replaces ClientHello1 by the
+protocol's synthetic message_hash encoding of its digest. -/
+abbrev Codec.messageHash (_ : Codec) (digest : Bytes) : Bytes := Tls.messageHash digest
 
 /-- RFC 8446 sections 4.2. -/
 def findExt (es : List Extension) (t : UInt16) : Option Bytes :=
   (es.find? fun e => e.etype == t).map Tls.Extension.data
+
+/-- Section 4.2.11.2: remove the decoded binder vector from the exact
+ClientHello encoding. All enclosing lengths remain their original values.
+The hello checks require pre_shared_key to be the last extension. -/
+def Codec.truncateHello (w : Codec) (hello : ClientHello) : Bytes :=
+  let encoded := w.encode (.clientHello hello)
+  match (findExt hello.exts 41).bind (w.extension .ch 41) with
+  | some (.offeredPsks offered) => Tls.truncateClientHello encoded offered.binders
+  | _ => encoded
 
 /-- RFC 8446 sections 4.2. -/
 def Has (es : List Extension) (t : UInt16) : Prop := (findExt es t).isSome
@@ -375,6 +398,46 @@ RFC 8446 sections 4.2. -/
 def interpreted (t : UInt16) : Bool :=
   [0, 5, 10, 13, 16, 18, 19, 20, 21, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51].contains t
 
+/-- The decoded payload has the protocol grammar, extension type and
+message context. In particular, an opaque value cannot stand in for an
+interpreted list and make its negotiation checks vacuous. -/
+def ExtValue.Parses (p : Place) (t : UInt16) (bytes : Bytes) : ExtValue → Prop
+  | .versions vs => t = 43 ∧ p = .ch ∧ Tls.supportedVersionsCH.Parses bytes vs
+  | .version v => t = 43 ∧ (p = .sh ∨ p = .hrr) ∧ Tls.supportedVersionsSH.Parses bytes v
+  | .groups gs => t = 10 ∧ (p = .ch ∨ p = .ee) ∧ Tls.namedGroupListG.Parses bytes gs
+  | .schemes ss => (t = 13 ∨ t = 50) ∧ (p = .ch ∨ p = .cr) ∧ Tls.signatureSchemeListG.Parses bytes ss
+  | .shares ks => t = 51 ∧ p = .ch ∧ Tls.keyShareCH.Parses bytes ks
+  | .share k => t = 51 ∧ p = .sh ∧ Tls.keyShareSH.Parses bytes k
+  | .selectedGroup g => t = 51 ∧ p = .hrr ∧ Tls.keyShareHRR.Parses bytes g
+  | .offeredPsks o => t = 41 ∧ p = .ch ∧ Tls.offeredPsksG.Parses bytes o
+  | .selectedPsk i => t = 41 ∧ p = .sh ∧ Tls.preSharedKeySH.Parses bytes i
+  | .modes ms => t = 45 ∧ p = .ch ∧ Tls.pskModesG.Parses bytes ms
+  | .cookie value => t = 44 ∧ (p = .ch ∨ p = .hrr) ∧ Tls.cookieG.Parses bytes value
+  | .empty =>
+      ((t = 0 ∧ p = .ee) ∨ (t = 5 ∧ p = .cr) ∨
+       (t = 42 ∧ (p = .ch ∨ p = .ee)) ∨ (t = 49 ∧ p = .ch)) ∧ Tls.emptyG.Parses bytes ()
+  | .earlyLimit n => t = 42 ∧ p = .ticket ∧ Tls.earlyDataNST.Parses bytes n
+  | .authorities ns => t = 47 ∧ (p = .ch ∨ p = .cr) ∧ Tls.certificateAuthoritiesG.Parses bytes ns
+  | .filters fs => t = 48 ∧ p = .cr ∧ Tls.oidFiltersG.Parses bytes fs
+  | .names ns => t = 0 ∧ p = .ch ∧ Tls.serverNameListG.Parses bytes ns
+  | .protocols ns => t = 16 ∧ (p = .ch ∨ p = .ee) ∧ Tls.protocolNameListG.Parses bytes ns
+  | .certificateTypes types => (t = 19 ∨ t = 20) ∧ p = .ch ∧ Tls.certificateTypesG.Parses bytes types
+  | .certificateType type => (t = 19 ∨ t = 20) ∧ p = .ee ∧ Tls.certificateTypeG.Parses bytes type
+  | .status response => t = 5 ∧ p = .cert ∧ Tls.certificateStatusG.Parses bytes response
+  | .opaque data => data = bytes ∧
+      ((t = 5 ∧ p = .ch ∧ Tls.statusRequestCH.Valid bytes) ∨
+       (t = 18 ∧ (p = .ch ∨ p = .cr ∨ (p = .cert ∧ Tls.sctListG.Valid bytes))) ∨
+       (t = 21 ∧ p = .ch))
+
+/-- Soundness of the fixed extension decoder. Shared payload grammars
+decode identically at the canonical context used by ExtIs. Completeness
+and runtime bounds are separate codec obligations. -/
+structure CodecExtensions (w : Codec) : Prop where
+  sound : ∀ p t bytes value, interpreted t = true → w.extension p t bytes = some value →
+    ExtValue.Parses p t bytes value
+  context : ∀ p t bytes value, interpreted t = true → w.extension p t bytes = some value →
+    w.extension (payloadPlace t value) t bytes = some value
+
 /-- RFC 8446 sections 4.2. -/
 def ExtensionsOk (w : Codec) (p : Place) (es : List Extension) : Prop :=
   (extTypes es).Nodup ∧
@@ -385,16 +448,11 @@ def ExtensionsOk (w : Codec) (p : Place) (es : List Extension) : Prop :=
 def Responses (sent received : List Extension) (cookie : Bool := false) : Prop :=
   ∀ e ∈ received, e.etype ∈ extTypes sent ∨ (cookie = true ∧ e.etype = 44)
 
-/-- RFC 8446 sections 7.1. -/
-inductive HashAlg where
-  | sha256 | sha384 | sha512
-  deriving DecidableEq, Repr
+/-- RFC 8446 section 7.1 and Appendix B.4: the handshake HKDF hashes
+are the protocol's hashes. Signature hashes have their separate type. -/
+abbrev HashAlg := Tls.HashAlg
 
-/-- RFC 8446 sections 7.1. -/
-def HashAlg.length : HashAlg → Nat
-  | .sha256 => 32
-  | .sha384 => 48
-  | .sha512 => 64
+deriving instance Repr for Tls.HashAlg
 
 /-- RFC 8446 sections 5.2, 5.3 and 5.5. -/
 structure SuiteInfo where
@@ -603,12 +661,21 @@ def HkdfLabelEncoding (label context : Bytes) (length : Nat) : Bytes :=
   Tls.be 2 length ++ Tls.be 1 label.length ++ label ++
     Tls.be 1 context.length ++ context
 
-/-- RFC 8446 sections 4 and 6: the fixed codec's framing. A handshake
-message has a four-octet header, so decoding one consumes at least four
-octets and a proper prefix of one message is shorter than 4 + 2^24 octets. -/
+/-- RFC 8446 section 4: successful decoding consumes exactly the protocol
+encoding of one syntactically valid message and retains the exact suffix.
+A proper prefix of one message is shorter than 4 + 2^24 octets. These are
+obligations on the supplied parser, not assumptions about peer input. -/
 def CodecFraming (w : Codec) : Prop :=
-  (∀ bytes m rest, w.decode bytes = .message m rest → rest.length + 4 ≤ bytes.length) ∧
+  (∀ bytes m rest, w.decode bytes = .message m rest →
+    bytes = w.encode m ++ rest ∧ w.encodable m) ∧
   (∀ bytes, w.decode bytes = .incomplete → bytes.length < 4 + 2 ^ 24)
+
+theorem CodecFraming.progress {w : Codec} (framing : CodecFraming w)
+    {bytes rest : Bytes} {m : Body} (decoded : w.decode bytes = .message m rest) :
+    rest.length + 4 ≤ bytes.length := by
+  rw [(framing.1 bytes m rest decoded).1]
+  simp [Codec.encode, Tls.handshakeG, Tls.u8, Tls.be]
+  omega
 
 /-- RFC 8446 section 5.2: every AEAD the service implements adds exactly its
 fixed expansion, which MUST NOT exceed 255 octets. -/
@@ -628,6 +695,9 @@ structure RecordServicesOk (w : Codec) (k : Crypto) : Prop where
   expandLength : ∀ h secret label length, (k.expand h secret label length).length = length
   nonceParameters : ∀ s info, k.suite s = some info →
     Tls.AeadNonceParametersOk info.nonceMin info.nonceMax
+  /-- Appendix B.4: a suite identifies its handshake HKDF hash. The
+  crypto service cannot reinterpret a registered wire identifier. -/
+  suiteHash : ∀ s info, k.suite s = some info → Tls.suiteHash s = some info.hash
 
 /-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. The
 last clause gives the effect queue room for everything one peer record can
@@ -648,7 +718,7 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
-  RecordServicesOk w k
+  RecordServicesOk w k ∧ CodecExtensions w
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -897,7 +967,8 @@ server MAY perform are deliberately not acceptance requirements.
 RFC 8446 sections 4.1.2 and 4.2. -/
 def helloChecks (w : Codec) (ch : ClientHello) : Checks :=
   extChecks w .ch ch.exts ++
-  [(Has ch.exts 43, 70),
+  [((∀ e ∈ ch.exts, e.etype = 21 → Tls.PaddingBody e.data), 47),
+   (Has ch.exts 43, 70),
    ((∃ vs, ExtIs w ch.exts 43 (.versions vs) ∧ 0x0304 ∈ vs), 70),
    (ch.legacyCompressionMethods = [0], 47),
    ((¬ Has ch.exts 41 → Has ch.exts 13 ∧ Has ch.exts 10), 109),
@@ -2215,6 +2286,8 @@ def encryptedExtensions : List Extension := [⟨20, [2]⟩]
 def encode (m : Body) : Bytes :=
   Tls.handshakeG.enc ⟨m.msgType, m.enc⟩
 
+@[local simp] theorem codec_encode (w : Codec) (m : Body) : w.encode m = encode m := rfl
+
 def peerMessage (bytes : Bytes) : Decode :=
   if bytes = encode (.serverHello serverHello) then .message (.serverHello serverHello) []
   else if bytes = encode (.encryptedExtensions encryptedExtensions) then
@@ -2245,22 +2318,18 @@ def peerRecord (m : Body) : TLSPlaintext :=
   else ⟨23, 0x0303, inner 22 (encode m) 0⟩
 
 def codec : Codec where
-  encode := encode
-  encodable m := m.syn .sha256 ∧ m.enc.length < 2 ^ 24
   decode := peerMessage
   extension := extension
   recordBytes := recordBytes
   header kind version length := [kind] ++ Tls.u16 version ++ Tls.be 2 length
   label := HkdfLabelEncoding
-  messageHash bytes := [254] ++ Tls.be 3 bytes.length ++ bytes
-  truncateHello _ := []
   retryRandom := Tls.helloRetryRequestRandom
 
 def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
 
 open scoped Classical in
 def crypto : Crypto where
-  suite _ := some info
+  suite s := (Tls.suiteHash s).map (fun hash => { info with hash })
   hash h _ := List.replicate h.length 0
   hmac h _ _ := List.replicate h.length 0
   expand _ _ _ length := List.replicate length 0
@@ -2311,13 +2380,34 @@ def config : Config where
   ticketLimit := 4
   outputLimit := 16
 
+theorem codec_extensions : CodecExtensions codec := by
+  constructor
+  all_goals
+    intro place kind bytes value _ decoded
+    simp only [codec, extension] at decoded
+    split at decoded <;> try contradiction
+    all_goals split at decoded <;> try contradiction
+    all_goals cases decoded
+  all_goals
+    first
+    | (subst bytes
+       dsimp only [ExtValue.Parses, Tls.Grammar.Parses]
+       simp [Tls.supportedVersionsCH, Tls.supportedVersionsSH, Tls.namedGroupListG,
+         Tls.signatureSchemeListG, Tls.keyShareCH, Tls.keyShareSH, Tls.keyShareEntryG,
+         Tls.certificateTypesG, Tls.certificateTypeG, Tls.u16G, Tls.u16Vec, Tls.u8Vec,
+         Tls.listVec, Tls.Bound.Holds, Tls.vec, Tls.u16, Tls.u8, Tls.be, publicValue])
+    | (subst bytes; rfl)
+  all_goals decide +kernel
+
 theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_⟩
+    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions⟩
   · intro s _
-    exact ⟨info, rfl, by decide, by decide, by decide, by decide, by decide, fun _ => by decide⟩
+    rename_i member
+    rcases member with rfl | rfl | rfl
+    all_goals exact ⟨_, rfl, by decide, by decide, by decide, by decide, by decide, fun _ => by decide⟩
   · intro group member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
@@ -2349,37 +2439,61 @@ theorem supported : Supported codec crypto config := by
         simp [crypto]
       · intro certificate scheme hash pssKeyOid nonAnchor
         contradiction
-  · have header : ∀ m, 4 ≤ (encode m).length := by
-      intro m
-      simp [encode, Tls.handshakeG, Tls.u8, Tls.be]
-    refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_⟩
     · intro bytes m rest decoded
       simp only [codec, peerMessage] at decoded
       split_ifs at decoded with h1 h2 h3 h4 h5
       all_goals
-        injection decoded with _ empty
+        injection decoded with message empty
+        subst message
         subst empty
-        simp only [List.length_nil, Nat.zero_add]
-      · exact h1 ▸ header _
-      · exact h2 ▸ header _
-      · exact h3 ▸ header _
-      · exact h4 ▸ header _
-      · exact h5 ▸ header _
+        constructor
+      · simpa only [List.append_nil, codec_encode] using h1
+      · simp +decide [Codec.encodable, Tls.Body.syn, Tls.serverHelloG, serverHello,
+          Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds,
+          Tls.vec, Tls.u16, Tls.u8, Tls.be, publicValue]
+      · simpa only [List.append_nil, codec_encode] using h2
+      · simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG,
+          encryptedExtensions, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds,
+          Tls.vec, Tls.u16, Tls.be]
+      · simpa only [List.append_nil, codec_encode] using h3
+      · simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateG, certificate,
+          Tls.certificateEntryG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds,
+          Tls.Body.enc, Tls.vec, Tls.u16, Tls.be]
+        decide +kernel
+      · simpa only [List.append_nil, codec_encode] using h4
+      · simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateVerifyG, verify,
+          Tls.Bound.Holds, Tls.vec, Tls.u16, Tls.be]
+      · simpa only [List.append_nil, codec_encode] using h5
+      · dsimp only [Codec.encodable]; decide +kernel
     · intro bytes decoded
       simp only [codec, peerMessage] at decoded
       split_ifs at decoded
   · intro s found seen
-    simp only [crypto, Option.some.injEq] at seen
-    subst seen
-    exact ⟨by decide, fun _ _ _ _ => rfl⟩
-  · refine ⟨fun _ => rfl, fun _ _ _ => rfl, ?_, ?_⟩
+    cases hash : Tls.suiteHash s with
+    | none => simp [crypto, hash] at seen
+    | some hash =>
+      simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
+      subst found
+      exact ⟨by change 0 ≤ 255; decide, fun _ _ _ _ => rfl⟩
+  · refine ⟨fun _ => rfl, fun _ _ _ => rfl, ?_, ?_, ?_⟩
     · intro h secret label length
       simp [crypto]
     · intro s found seen
-      simp only [crypto, Option.some.injEq] at seen
-      subst seen
-      change 12 ≤ 12 ∧ 8 ≤ 12 ∧ max 8 12 ≤ 12
-      decide
+      cases hash : Tls.suiteHash s with
+      | none => simp [crypto, hash] at seen
+      | some hash =>
+        simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
+        subst found
+        change 12 ≤ 12 ∧ 8 ≤ 12 ∧ max 8 12 ≤ 12
+        decide
+    · intro s found seen
+      cases hash : Tls.suiteHash s with
+      | none => simp [crypto, hash] at seen
+      | some hash =>
+        simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
+        subst found
+        rfl
 
 def start : State := {}
 def shared : State :=
@@ -2516,7 +2630,7 @@ attribute [local simp]
   Tls.ClientHello.exts Tls.ServerHello.exts Side.peer
 attribute [local simp]
   findExt Has ExtIs extension sigs certSigs offered grouped modes
-attribute [local simp] HashAlg.length
+attribute [local simp] Tls.HashAlg.length Tls.suiteHash
 attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
 attribute [local simp] goodNil goodCons
@@ -2572,7 +2686,7 @@ theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effec
     [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.1 sendChecks.2.1
     (by
-      dsimp only [codec, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
+      dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
       simp +decide) chunk
   simpa [commitMessage, applyMessage, append, installEarly] using step
@@ -2592,7 +2706,7 @@ theorem finishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send afterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
-    (by change finishedBytes.length = 32 ∧ finishedBytes.length < 2 ^ 24; decide) chunk
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
 
@@ -2622,6 +2736,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
   · exact recordGood
   · exact framed.2.2.1
   · simp only [crypto, ready.2.2.2.2.2.1]
+    rfl
   · simp only [ready.2.2.2.2.1, ne_eq, reduceCtorEq, not_false_eq_true]
   · exact ready.2.2.2.2.2.2
   · simp only [crypto, framed.2.2.2.1]

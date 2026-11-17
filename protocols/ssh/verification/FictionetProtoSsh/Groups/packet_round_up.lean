@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoSsh.Groups.packet_HEADER_LEN
 public import FictionetProtoSsh.Groups.packet_MAX_PADDING
 public import FictionetProtoSsh.Groups.packet_LENGTH_LIMIT
-public import FictionetProtoSsh.Groups.packet_PacketMac
 public import FictionetProtoSsh.Groups.packet_Framing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -69,50 +68,5 @@ def packet.packet_len
           then ok none
           else let i8 ← lift (UScalar.cast .Usize total)
                ok (some i8)
-
-/-- [fictionet_proto_ssh::packet::seal]:
-    Source: 'protocols/ssh/src/packet.rs'
-    Visibility: public -/
-def packet.seal
-  {M : Type _} (PacketMacInst : packet.PacketMac M) (framing : packet.Framing)
-  (mac : M) (peer_max : Std.Usize) (sequence : Std.U32) (bytes : Slice Std.U8)
-  (payload_len : Std.Usize) (tag : Slice Std.U8) :
-  Result ((Option Std.Usize) × (Slice Std.U8) × (Slice Std.U8))
-  := do
-  let o ← packet.packet_len framing peer_max payload_len
-  match o with
-  | none => ok (none, bytes, tag)
-  | some total =>
-    let i := Slice.len bytes
-    if i < total
-    then ok (none, bytes, tag)
-    else
-      let i1 := Slice.len tag
-      if i1 != framing.mac_len
-      then ok (none, bytes, tag)
-      else
-        let i2 ← total - 4#usize
-        let length ← lift (UScalar.cast .U32 i2)
-        let i3 ← length / 16777216#u32
-        let i4 ← lift (UScalar.cast .U8 i3)
-        let bytes1 ← Slice.update bytes 0#usize i4
-        let i5 ← length / 65536#u32
-        let i6 ← lift (UScalar.cast .U8 i5)
-        let bytes2 ← Slice.update bytes1 1#usize i6
-        let i7 ← length / 256#u32
-        let i8 ← lift (UScalar.cast .U8 i7)
-        let bytes3 ← Slice.update bytes2 2#usize i8
-        let i9 ← lift (UScalar.cast .U8 length)
-        let bytes4 ← Slice.update bytes3 3#usize i9
-        let i10 ← total - packet.HEADER_LEN
-        let i11 ← i10 - payload_len
-        let i12 ← lift (UScalar.cast .U8 i11)
-        let bytes5 ← Slice.update bytes4 4#usize i12
-        let s ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes5
-            { «end» := total }
-        let tag1 ← PacketMacInst.sign mac sequence s tag
-        ok (o, bytes5, tag1)
 
 end fictionet_proto_ssh
