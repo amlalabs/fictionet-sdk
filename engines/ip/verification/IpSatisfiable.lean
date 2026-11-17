@@ -961,8 +961,8 @@ theorem run_reject_empty : ∃ e, codec.decode4 [] = .error e :=
 /-- The public message operation cannot consume an output without returning
 it, even when the caller submits an internal take message explicitly. -/
 theorem run_public_take_refused (state : IpSpec.Config × IpSpec.Machine) :
-    engine.submit state .takeReceived = none ∧
-    engine.submit state .takeTransmitted = none := ⟨rfl, rfl⟩
+    engine.api.submit state .takeReceived = none ∧
+    engine.api.submit state .takeTransmitted = none := engine.api_take_refused state
 
 /-- Actual input calls cannot deliver the previously accepted malformed
 Record Route packet. The codec rejects the same packet. -/
