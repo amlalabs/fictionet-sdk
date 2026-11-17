@@ -1,4 +1,5 @@
 import Http1Reference.Obligations
+import Http1Reference.Bounds
 
 /-!
 # What the reference codec's theorems rest on
@@ -24,6 +25,9 @@ open Http1Spec.Ref
 #print axioms ref_responseSound
 #print axioms ref_requestComplete
 #print axioms ref_responseComplete
+#print axioms requestOpen_wait_start
+#print axioms requestOpen_head_bound
+#print axioms responseOpen_head_bound
 #print axioms serverConfig_ok
 #print axioms clientConfig_ok
 

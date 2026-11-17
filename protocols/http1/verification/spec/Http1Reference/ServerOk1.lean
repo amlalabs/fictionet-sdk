@@ -113,6 +113,7 @@ theorem requestOpen_complete (cfg : DecoderConfig) (p start : Bytes) (fls : List
 limit is passed. -/
 def startReport (cfg : DecoderConfig) (p tail : Bytes) : Report :=
   if methodLongPartialB cfg.limits.maxMethod tail then rejected cfg p .methodTooLong
+  else if secondWordLongB cfg.limits.maxTarget tail then rejected cfg p .badRequestLine
   else if startLineOverB tail then rejected cfg p .badRequestLine
   else ⟨[], none⟩
 
@@ -155,9 +156,11 @@ theorem requestOpen_unfinished_cases (cfg : DecoderConfig) (p : Bytes)
     simp only [startReport]
     by_cases h4 : methodLongPartialB cfg.limits.maxMethod tail = true
     · exact Or.inr ⟨.methodTooLong, by simp only [h4, ↓reduceIte]⟩
+    by_cases h4b : secondWordLongB cfg.limits.maxTarget tail = true
+    · exact Or.inr ⟨.badRequestLine, by simp only [h4, h4b, Bool.false_eq_true, ↓reduceIte]⟩
     by_cases h5 : startLineOverB tail = true
-    · exact Or.inr ⟨.badRequestLine, by simp only [h4, h5, Bool.false_eq_true, ↓reduceIte]⟩
-    exact Or.inl (by simp only [h4, h5, Bool.false_eq_true, ↓reduceIte])
+    · exact Or.inr ⟨.badRequestLine, by simp only [h4, h4b, h5, Bool.false_eq_true, ↓reduceIte]⟩
+    exact Or.inl (by simp only [h4, h4b, h5, Bool.false_eq_true, ↓reduceIte])
   | complete _ _ _ => exact Or.inl rfl
   | inFields _ _ _ => exact Or.inl rfl
   | bareLF => exact Or.inr ⟨.malformed, rfl⟩
