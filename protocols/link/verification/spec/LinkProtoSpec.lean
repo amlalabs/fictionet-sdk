@@ -812,21 +812,100 @@ inductive OptionError where
   | truncated
 deriving DecidableEq, Repr
 
+/-- Remaining length is computed once at entry, then decremented. Rewalking
+the remaining list for every short option would be quadratic. The second
+result counts list-cell visits: two header cells and both the take and
+drop of each body. Scalar field operations have constant cost. -/
+def scanOptionsAux (remaining : Nat) (b : Bytes) :
+    (List RawOption × Option OptionError) × Nat :=
+  match b with
+  | [] => (([], none), 1)
+  | [_] => (([], some .truncated), 1)
+  | t :: l :: rest =>
+    if l.toNat = 0 then (([], some .zeroLength), 2)
+    else if 8 * l.toNat > remaining then (([], some .truncated), 2)
+    else
+      let next := scanOptionsAux (remaining - 8 * l.toNat) (rest.drop (8 * l.toNat - 2))
+      ((⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩ :: next.1.1, next.1.2),
+        2 + 2 * (8 * l.toNat - 2) + next.2)
+termination_by b.length
+decreasing_by simp; omega
+
 /-- Scan the option area (section 4.6), retaining the complete options
 before a framing error. Their presence still matters to the independent
 unspecified-source checks of sections 6.1.1 and 7.1.1. -/
 def scanOptions (b : Bytes) : List RawOption × Option OptionError :=
+  (scanOptionsAux b.length b).1
+
+/-- Cost of this scanner, including its single initial length traversal.
+This is a traversal measure, not a claim about translated Rust instructions. -/
+def scanOptionsWork (b : Bytes) : Nat := b.length + (scanOptionsAux b.length b).2
+
+/-- The linear scanner implements the same RFC framing rule, including
+complete options before a malformed suffix. -/
+theorem scanOptions_eq (b : Bytes) : scanOptions b =
+    match b with
+    | [] => ([], none)
+    | [_] => ([], some .truncated)
+    | t :: l :: rest =>
+      if l.toNat = 0 then ([], some .zeroLength)
+      else if 8 * l.toNat - 2 > rest.length then ([], some .truncated)
+      else
+        let next := scanOptions (rest.drop (8 * l.toNat - 2))
+        (⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩ :: next.1, next.2) := by
+  cases b with
+  | nil => simp [scanOptions, scanOptionsAux]
+  | cons t rest =>
+    cases rest with
+    | nil => simp [scanOptions, scanOptionsAux]
+    | cons l rest =>
+      simp only [scanOptions, scanOptionsAux, List.length_cons]
+      by_cases zero : l.toNat = 0
+      · simp [zero]
+      · have positive : 0 < l.toNat := by omega
+        by_cases short : 8 * l.toNat - 2 > rest.length
+        · have short' : 8 * l.toNat > rest.length + 1 + 1 := by omega
+          simp [zero, short, short']
+        · have fits : ¬8 * l.toNat > rest.length + 1 + 1 := by omega
+          have length : rest.length + 1 + 1 - 8 * l.toNat =
+              (rest.drop (8 * l.toNat - 2)).length := by simp; omega
+          simp only [zero, short, fits, ↓reduceIte, length]
+
+/-- Every body cell is visited at most twice; the header charge and final
+case are covered independently of option lengths and malformed suffixes. -/
+theorem scanOptionsAux_work (b : Bytes) :
+    (scanOptionsAux b.length b).2 ≤ 2 * b.length + 1 := by
   match b with
-  | [] => ([], none)
-  | [_] => ([], some .truncated)
+  | [] => simp [scanOptionsAux]
+  | [_] => simp [scanOptionsAux]
   | t :: l :: rest =>
-    if l.toNat = 0 then ([], some .zeroLength)
-    else if 8 * l.toNat - 2 > rest.length then ([], some .truncated)
-    else
-      let (os, err) := scanOptions (rest.drop (8 * l.toNat - 2))
-      (⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩ :: os, err)
+    rw [scanOptionsAux]
+    split
+    · simp; omega
+    · rename_i nonzero
+      split
+      · simp; omega
+      · rename_i fits
+        have positive : 0 < l.toNat := by omega
+        have enough : 8 * l.toNat - 2 ≤ rest.length := by
+          simp only [List.length_cons] at fits
+          omega
+        have length : (t :: l :: rest).length - 8 * l.toNat =
+            (rest.drop (8 * l.toNat - 2)).length := by simp; omega
+        rw [length]
+        have tail := scanOptionsAux_work (rest.drop (8 * l.toNat - 2))
+        simp only [List.length_drop, List.length_cons] at tail ⊢
+        omega
 termination_by b.length
 decreasing_by simp; omega
+
+theorem scanOptions_work (b : Bytes) : scanOptionsWork b ≤ 3 * b.length + 1 := by
+  have bound := scanOptionsAux_work b
+  unfold scanOptionsWork
+  omega
+
+#print axioms scanOptions_eq
+#print axioms scanOptions_work
 
 /-- Split the entire option area, rejecting any framing error (4.6). -/
 def parseOptions (b : Bytes) : Except OptionError (List RawOption) :=
@@ -2025,7 +2104,7 @@ def rsWire : Bytes := [133, 0, 0x7B, 0xB8, 0, 0, 0, 0]
 example : Nd.multicastMac Nd.allRouters = #v[0x33, 0x33, 0, 0, 0, 2] := by decide
 example : Nd.parseOptions [1, 1, 2, 0, 0, 0, 0, 1] =
     .ok [⟨1, 1, xMac.toList⟩] := by
-  simp [Nd.parseOptions, Nd.scanOptions, xMac]
+  simp [Nd.parseOptions, Nd.scanOptions, Nd.scanOptionsAux, xMac]
 example : Nd.interpret ⟨1, 1, xMac.toList⟩ = .sourceLinkAddr xMac.toList := by decide
 example : Nd.checksumFor rsIp rsWire = 0x7BB8 ∧
     Nd.checksumValid rsIp rsWire = true := by decide +kernel
@@ -2036,7 +2115,7 @@ example : Nd.Valid router rsIp rsWire ⟨.rs, []⟩ := by
   · decide +kernel
   · simp
   · simp [Nd.decodeFields, Nd.Kind.fixedLen, rsWire, Nd.parseOptions,
-      Nd.scanOptions, Nd.bodyOf]
+      Nd.scanOptions, Nd.scanOptionsAux, Nd.bodyOf]
 example : Nd.broken host .routerSolicitation rsIp rsWire = [.hostReceivedRs] := by decide
 example : Nd.Error.hopLimit ∈
     Nd.commonBroken .routerSolicitation { rsIp with hopLimit := 254 } rsWire := by decide
@@ -2045,9 +2124,9 @@ example : Nd.Error.checksum ∈
 example : Nd.Error.code ∈
     Nd.commonBroken .routerSolicitation rsIp [133, 1, 0, 0, 0, 0, 0, 0] := by decide +kernel
 example : Nd.parseOptions [1, 0] = .error .zeroLength := by
-  simp [Nd.parseOptions, Nd.scanOptions]
+  simp [Nd.parseOptions, Nd.scanOptions, Nd.scanOptionsAux]
 example : Nd.parseOptions [1, 1, 2] = .error .truncated := by
-  simp [Nd.parseOptions, Nd.scanOptions]
+  simp [Nd.parseOptions, Nd.scanOptions, Nd.scanOptionsAux]
 example : Nd.Error.unspecifiedSourceWithSlla ∈
     Nd.commonBroken .routerSolicitation rsIp
       (rsWire ++ [1, 1, 2, 0, 0, 0, 0, 1]) := by decide +kernel
