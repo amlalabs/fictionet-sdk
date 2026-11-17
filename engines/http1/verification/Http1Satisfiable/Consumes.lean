@@ -284,7 +284,7 @@ theorem inv_other {cfg : Config} {facts : ApplicationFacts} {s t : State} {w : W
       refine inv_calm hinv (calm_of_quiet ?_ (quiet_close _))
       rw [close_server]; exact (abandonResponse_same s).1
     | sendError e rest reason status hs _ _ _ =>
-      exact inv_calm hinv (startResponse_calm _ _ _ _ _ hs)
+      exact inv_serverFinal hinv hs
     | serverHead => simp [fromBelow] at hfb
     | serverBlank => simp [fromBelow] at hfb
     | serverRejected => simp [fromBelow] at hfb
@@ -566,6 +566,7 @@ theorem move_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i :
   case serverFinal =>
     dsimp only
     rw [startResponse_server]
+    unfold resumeAfterConnect
     rw [apply_ite State.server]
     simp
   case serverUpgrade => rfl
@@ -579,7 +580,12 @@ theorem move_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i :
   case finishServer => exact finishClosure_server _
   case finishTransport => exact close_server _
   case transportFailed => rw [close_server]; exact (abandonResponse_same _).1
-  case sendError => exact startResponse_server _ _ _ _ _
+  case sendError =>
+    dsimp only
+    rw [startResponse_server]
+    unfold resumeAfterConnect
+    rw [apply_ite State.server]
+    simp
 
 theorem transition_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i : Input}
     {o : Observation} (ht : Transition cfg facts s i o t) : t.server = s.server := by
