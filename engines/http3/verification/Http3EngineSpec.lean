@@ -48,8 +48,8 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 4.2.1 | Join decoded cookie lines with semicolon and space before generic application delivery. | `applicationFields`, `messageHeaders` |
 | 4.3 | Generate only defined pseudo-headers in their proper request or response context; none in trailers; reject violations as malformed. | `Fields`, `RequestFields`, `ResponseFields`, `messageHeaders`, `sendHeaders` |
 | 4.3 | Pseudo-headers precede regular fields; reverse ordering is malformed. | `Fields`, `PseudoOrder`, `messageHeaders` |
-| 4.3.1 | HTTP and HTTPS authority excludes userinfo. | `Authority`, `RequestFields` |
-| 4.3.1 | HTTP and HTTPS path is nonempty; a missing path is slash, except OPTIONS asterisk. | `RequestPath`, `RequestFields` |
+| 4.3.1 | HTTP and HTTPS authority excludes userinfo. | `HttpSemantics.requestPseudo`, `RequestFields` |
+| 4.3.1 | HTTP and HTTPS path is nonempty; a missing path is slash, except OPTIONS asterisk. | `HttpSemantics.requestPath`, `RequestFields` |
 | 4.3.1 | Non-CONNECT requests contain exactly one method, scheme and path. | `RequestFields` |
 | 4.3.1 | A mandatory-authority scheme requires authority or Host; present values are nonempty and agree. | `RequestFields`, `ConfigValid` |
 | 4.3.1 | Omit authority and Host when the target has no authority and the scheme does not require it. | `TargetMatches`, `CanRequest` |
@@ -319,171 +319,28 @@ example : repairFields [⟨ascii "content-length", ascii "42,,42", false⟩] =
   simp only [repairFields, ordered, not_true_eq_false, ite_false]
   decide +kernel
 
-/- RFC 9114 sections 4.2 and 4.3: field syntax, forbidden connection fields,
-   pseudo-header ordering and uniqueness. Emptiness of a pseudo-header value
-   is ruled per field in RequestFields and ResponseFields (4.3.1, 4.3.2).
-   TE "MAY be present in an HTTP/3 request header" (4.2) and nowhere else:
-   in a trailer section or a response it is a connection-specific field.
-   Content-Length in a header section must be a decimal number and appear
-   once. RFC 9110 8.6: "a recipient of a Content-Length header field value
-   consisting of the same decimal value repeated as a comma-separated list
-   (e.g, "Content-Length: 42, 42") MAY either reject the message as invalid
-   or replace that invalid field value with a single instance of the
-   decimal value"; the receive repair alternative permits that replacement.
-   In a trailer
-   section RFC 9110 6.5.1 binds only the sender; the recipient never merges a
-   trailer into the header section, so a trailer Content-Length has no effect
-   on framing and is passed on as a trailer field. Values are checked after
-   RFC 9110 5.5 whitespace removal (normalize). TE uses the shared list grammar
-   (RFC 9110 sections 5.6.1 and 10.1.4); the old equality to "trailers" wrongly
-   rejected valid lists. Sender empty-member restrictions are additionally
-   enforced in EncodesFields. -/
+/-- RFC 9114 sections 4.2 and 4.3 use the shared field grammar. This engine
+chooses to reject unrepaired repeated pseudo-headers and Content-Length;
+repairFields supplies the explicit permitted receiver alternative. Trailer
+Content-Length stays a trailer and never participates in framing (RFC 9110
+sections 6.5.1 and 8.6). Neither policy is a duplicated grammar. -/
 def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
-  (∀ f ∈ fs, Http3Spec.validFieldValue f.value = true ∧
-    (if Http3Spec.isPseudo f.«name» then
-      trailers = false ∧ Token (f.«name».drop 1) true ∧
-      f.«name» ∈ (if response then [ascii ":status"] else
-        [ascii ":method", ascii ":scheme", ascii ":path", ascii ":authority"]) ∧
-      (fs.filter fun g => g.«name» == f.«name»).length = 1
-    else Token f.«name» true ∧
-      f.«name» ∉ [ascii "connection", ascii "proxy-connection", ascii "keep-alive",
-        ascii "transfer-encoding", ascii "upgrade"] ∧
-      (f.«name» = ascii "te" → response = false ∧ trailers = false ∧
-        Http3Spec.teBad true (f.«name», f.value) = false))) ∧
-  (∀ pre f post, fs = pre ++ f :: post → Http3Spec.isPseudo f.«name» = true →
-    ∀ earlier ∈ pre, Http3Spec.isPseudo earlier.«name» = true) ∧
-  (trailers = false → (∀ f ∈ fs, f.«name» = ascii "content-length" →
-    ∃ n, decimal f.value = some n) ∧ (values fs "content-length").length ≤ 1)
+  HttpSemantics.sectionFields .http3
+    (if trailers then .trailers else if response then .response else .request)
+    (fun _ => false) (Http3Spec.Fields.projectFields fs) = true ∧
+  HttpSemantics.pseudoUnique (Http3Spec.Fields.projectFields fs) = true ∧
+  (trailers = false →
+    HttpSemantics.contentLength .http3 (Http3Spec.Fields.projectFields fs) = .absent ∨
+    ∃ value, HttpSemantics.contentLength .http3 (Http3Spec.Fields.projectFields fs) = .value value)
 
-/- RFC 3986 section 3 and Appendix A: the URI syntax the request
-   pseudo-header fields carry. RFC 9114 4.3.1: :scheme "Contains the scheme
-   portion of the target URI (Section 3.1 of [URI])", :authority "Contains
-   the authority portion of the target URI (Section 3.2 of [URI])" and :path
-   "the "path-absolute" production and optionally a ? character (ASCII 0x3f)
-   followed by the "query" production; see Sections 3.3 and 3.4 of [URI]".
-   "An HTTP request that omits mandatory pseudo-header fields or contains
-   invalid values for those pseudo-header fields is malformed." The character
-   classes (ALPHA, DIGIT, HEXDIG, unreserved, sub-delims) are the protocol
-   specification's. -/
+/-- RFC 3986 section 3.1: scheme names compare case-insensitively. -/
+def HttpScheme (scheme : Bytes) : Prop := Http3Spec.isHttpScheme scheme = true
 
-/- RFC 3986 sections 2.1 to 2.3: a run of unreserved characters,
-   pct-encoded triplets ("%" HEXDIG HEXDIG), sub-delims and the characters
-   `extra` admits. Every rule below is a run of this form. -/
-def uriChars (extra : UInt8 → Bool) : Bytes → Bool
-  | [] => true
-  | b :: rest =>
-    if b = 37 then
-      match rest with
-      | h1 :: h2 :: rest' => Http3Spec.isHexDig h1 && Http3Spec.isHexDig h2 && uriChars extra rest'
-      | _ => false
-    else (Http3Spec.isUnreserved b || Http3Spec.isSubDelim b || extra b) && uriChars extra rest
-
-/- RFC 3986 section 3.3: pchar = unreserved / pct-encoded / sub-delims /
-   ":" / "@"; a path is pchar and "/". -/
-def pathExtra (b : UInt8) : Bool := b == 58 || b == 64 || b == 47
-
-/- RFC 3986 section 3.4: query = *( pchar / "/" / "?" ). -/
-def queryExtra (b : UInt8) : Bool := pathExtra b || b == 63
-
-/- RFC 3986 section 3.2.1: userinfo = *( unreserved / pct-encoded /
-   sub-delims / ":" ). -/
-def userinfoExtra (b : UInt8) : Bool := b == 58
-
-/- RFC 3986 section 3.3: path-absolute = "/" [ segment-nz *( "/" segment ) ],
-   so it begins with "/" but not with "//", and every other character is a
-   pchar or "/". -/
-def PathAbsolute (path : Bytes) : Prop :=
-  path.head? = some 47 ∧ path.take 2 ≠ [47, 47] ∧ uriChars pathExtra path = true
-
-/- RFC 9114 section 4.3.1: path-absolute, then optionally "?" and a query. -/
-def PathAbsoluteQuery (p : Bytes) : Prop :=
-  ∃ path query, p = path ++ query ∧ PathAbsolute path ∧
-    (query = [] ∨ ∃ q, query = 63 :: q ∧ uriChars queryExtra q = true)
-
-/- RFC 3986 section 3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ). -/
-def Scheme (s : Bytes) : Prop :=
-  ∃ b rest, s = b :: rest ∧ Http3Spec.isAlpha b = true ∧
-    ∀ c ∈ rest, Http3Spec.isAlpha c = true ∨ Http3Spec.isDigit c = true ∨ c ∈ ascii "+-."
-
-/- RFC 9114 section 4.3.1: the "http" and "https" schemes, compared
-   case-insensitively (RFC 3986 section 3.1). -/
-def HttpScheme (scheme : Bytes) : Prop :=
-  Http3Spec.lower scheme = ascii "http" ∨ Http3Spec.lower scheme = ascii "https"
-
-/- RFC 3986 section 3.2.2: dec-octet, the decimal numbers 0 to 255 written
-   without leading zeros. -/
-def DecOctet (bs : Bytes) : Prop :=
-  bs ≠ [] ∧ bs.length ≤ 3 ∧ (∀ b ∈ bs, Http3Spec.isDigit b = true) ∧
-    (2 ≤ bs.length → bs.head? ≠ some 48) ∧ ∃ n, decimal bs = some n ∧ n ≤ 255
-
-/- RFC 3986 section 3.2.2: IPv4address = dec-octet "." dec-octet "."
-   dec-octet "." dec-octet. -/
-def IPv4 (bs : Bytes) : Prop :=
-  ∃ a b c d, bs = a ++ 46 :: b ++ 46 :: c ++ 46 :: d ∧
-    DecOctet a ∧ DecOctet b ∧ DecOctet c ∧ DecOctet d
-
-/- RFC 3986 section 3.2.2: h16 = 1*4HEXDIG. -/
-def H16 (bs : Bytes) : Prop :=
-  1 ≤ bs.length ∧ bs.length ≤ 4 ∧ ∀ b ∈ bs, Http3Spec.isHexDig b = true
-
-/- RFC 3986 section 3.2.2: a colon-separated run of 16-bit pieces whose last
-   piece may be an IPv4address (ls32 = ( h16 ":" h16 ) / IPv4address), which
-   stands for two pieces. `units` is the number of 16-bit pieces. -/
-def Groups (ps : List Bytes) (units : Nat) : Prop :=
-  (ps = [] ∧ units = 0) ∨ ∃ hs last, ps = hs ++ [last] ∧ (∀ h ∈ hs, H16 h) ∧
-    ((H16 last ∧ units = hs.length + 1) ∨ (IPv4 last ∧ units = hs.length + 2))
-
-/- RFC 3986 section 3.2.2, IPv6address: either eight pieces, or "::"
-   standing for at least one zero piece, with h16 pieces before it and
-   pieces (the last possibly an IPv4address) after it, at most seven in all.
-   The nine ABNF alternatives are exactly these. -/
-def IPv6 (a : Bytes) : Prop :=
-  (∃ ps, Groups ps 8 ∧ a = [58].intercalate ps) ∨
-  ∃ l r n, (∀ h ∈ l, H16 h) ∧ Groups r n ∧ l.length + n ≤ 7 ∧
-    a = [58].intercalate l ++ [58, 58] ++ [58].intercalate r
-
-/- RFC 3986 section 3.2.2: IPvFuture = "v" 1*HEXDIG "." 1*( unreserved /
-   sub-delims / ":" ); the "v" is case-insensitive. -/
-def IPvFuture (bs : Bytes) : Prop :=
-  ∃ v h rest, bs = v :: h ++ 46 :: rest ∧ (v = 118 ∨ v = 86) ∧ h ≠ [] ∧
-    (∀ b ∈ h, Http3Spec.isHexDig b = true) ∧ rest ≠ [] ∧ uriChars userinfoExtra rest = true ∧ 37 ∉ rest
-
-/- RFC 3986 section 3.2.2: IP-literal = "[" ( IPv6address / IPvFuture ) "]". -/
-def IPLiteral (bs : Bytes) : Prop :=
-  ∃ inner, bs = 91 :: inner ++ [93] ∧ (IPv6 inner ∨ IPvFuture inner)
-
-/- RFC 3986 section 3.2.2: host = IP-literal / IPv4address / reg-name, with
-   reg-name = *( unreserved / pct-encoded / sub-delims ). Every IPv4address is
-   also a reg-name in syntax ("first-match-wins" only decides its meaning),
-   so the reg-name case covers it. -/
-def Host (bs : Bytes) : Prop :=
-  IPLiteral bs ∨ uriChars (fun _ => false) bs = true
-
-/- RFC 3986 section 3.2.3: port = *DIGIT. -/
-def Port (bs : Bytes) : Prop := ∀ b ∈ bs, Http3Spec.isDigit b = true
-
-/- RFC 3986 section 3.2: authority = [ userinfo "@" ] host [ ":" port ].
-   For http and https, RFC 9114 4.3.1: "The authority MUST NOT include the
-   deprecated userinfo subcomponent for URIs of scheme "http" or "https"",
-   and RFC 9110 4.2.1 and 4.2.2: "A sender MUST NOT generate an "http" URI
-   with an empty host identifier. A recipient that processes such a URI
-   reference MUST reject it as invalid" (likewise "https"). -/
-def Authority (a : Bytes) (http : Prop) : Prop :=
-  ∃ u h p, a = u ++ h ++ p ∧
-    (u = [] ∨ ∃ ui, u = ui ++ [64] ∧ ¬ http ∧ uriChars userinfoExtra ui = true) ∧
-    Host h ∧ (http → h ≠ []) ∧ (p = [] ∨ ∃ pt, p = 58 :: pt ∧ Port pt)
-
-/- RFC 9114 section 4.4 with RFC 9110 sections 7.1 and 9.3.6: the CONNECT
-   :authority is the authority-form (authority-form = uri-host ":" port),
-   "the host name and port number of the tunnel destination, separated by a
-   colon". "There is no default port; a client MUST send the port number".
-   The host is a uri-host (RFC 3986 host), so it carries no userinfo. -/
+/-- RFC 9110 section 9.3.6 and RFC 9114 section 4.4: shared CONNECT
+authority syntax includes an explicit valid TCP port, including zero. -/
 def AuthorityForm (authority : Bytes) : Prop :=
   Http3Spec.isAuthorityForm authority = true
 
-/-- RFC 9110 section 9.3.6 and RFC 9114 section 4.4 require a valid explicit
-TCP port. The former digits-only predicate admitted values above 65535. The
-shared rule retains port zero and bracketed host syntax. -/
 example : AuthorityForm (ascii "example.com:443") := by unfold AuthorityForm; decide +kernel
 example : AuthorityForm (ascii "example.com:0") := by unfold AuthorityForm; decide +kernel
 example : ¬ AuthorityForm (ascii "example.com:65536") := by unfold AuthorityForm; decide +kernel
@@ -495,41 +352,65 @@ example : Http3Spec.teBad false (ascii "te", ascii "trailers") = true := by deci
 example : HttpSemantics.teSendValid (Http3Spec.Fields.projectFields
     [⟨ascii "te", ascii "trailers,,trailers", false⟩]) = false := by decide +kernel
 
-/- RFC 9114 section 4.3.1, :path: path-absolute with an optional query;
-   "This pseudo-header field MUST NOT be empty for "http" or "https" URIs";
-   "An OPTIONS request that does not include a path component includes the
-   value * (ASCII 0x2a) for the :path pseudo-header field". Another scheme
-   whose target has no path may leave it empty. -/
-def RequestPath (method scheme path : Bytes) : Prop :=
-  (method = ascii "OPTIONS" ∧ path = ascii "*") ∨
-  (path = [] ∧ ¬ HttpScheme scheme) ∨ PathAbsoluteQuery path
+/-- RFC 9114 sections 4.3.1 and 4.4; RFC 3986 sections 3.1 through 3.4:
+request control grammar has one shared definition. The old second grammar
+queried extension-scheme requirements using the raw scheme's case; scheme
+semantics must use the canonical case. HTTP and HTTPS authority requirements
+cannot be waived by the extension callback. -/
+def RequestFields (fs : List FieldLine) (requiresAuthority : Bytes → Prop) : Prop := by
+  classical
+  exact Fields fs false false ∧
+    HttpSemantics.requestPseudo .http3
+      (fun scheme => decide (requiresAuthority (Http3Spec.protocolBytes scheme)))
+      (Http3Spec.Fields.projectFields fs) = true
 
-/- RFC 9114 sections 4.3.1 and 4.4: ordinary and CONNECT request control
-   data. Each pseudo-header value has its URI syntax. The rules that
-   :authority and Host be present, nonempty and equal hold only "If the
-   :scheme pseudo-header field identifies a scheme that has a mandatory
-   authority component"; requiresAuthority names those schemes. -/
-def RequestFields (fs : List FieldLine) (requiresAuthority : Bytes → Prop) : Prop :=
-  Fields fs false false ∧
-  (∃ method, values fs ":method" = [method] ∧ Token method false ∧
-    if method = ascii "CONNECT" then
-      values fs ":scheme" = [] ∧ values fs ":path" = [] ∧
-      ∃ authority, values fs ":authority" = [authority] ∧ AuthorityForm authority
-    else ∃ scheme path, values fs ":scheme" = [scheme] ∧
-      values fs ":path" = [path] ∧ Scheme scheme ∧ RequestPath method scheme path ∧
-      (∀ authority ∈ values fs ":authority", Authority authority (HttpScheme scheme)) ∧
-      (requiresAuthority scheme →
-        (values fs ":authority" ≠ [] ∨ values fs "host" ≠ []) ∧
-        (∀ authority ∈ values fs ":authority", authority ≠ []) ∧
-        (∀ host ∈ values fs "host", host ≠ []) ∧
-        (∀ authority ∈ values fs ":authority", ∀ host ∈ values fs "host",
-          authority = host)))
-
-/-- RFC 9114 sections 4.3.2 and 4.5: every informational or final response
-has one three-digit status; switching protocols is forbidden. -/
+/-- RFC 9114 sections 4.3.2 and 4.5: one valid shared status grammar, with
+the numeric status tied to the actual pseudo-header value. -/
 def ResponseFields (fs : List FieldLine) (status : Nat) : Prop :=
-  Fields fs true false ∧ 100 ≤ status ∧ status ≤ 599 ∧ status ≠ 101 ∧
-  ∃ value, values fs ":status" = [value] ∧ value.length = 3 ∧ decimal value = some status
+  Fields fs true false ∧ HttpSemantics.responsePseudo (Http3Spec.Fields.projectFields fs) = true ∧
+  ∃ raw, HttpSemantics.evaluatedValues (Http3Spec.Fields.projectFields fs) (HttpSemantics.ascii ":status") = [raw] ∧
+    HttpSemantics.parseStatus raw = some status
+
+def grammarGet : List FieldLine :=
+  [⟨ascii ":method", ascii "GET", false⟩, ⟨ascii ":scheme", ascii "https", false⟩,
+    ⟨ascii ":authority", ascii "[::1]:443", false⟩, ⟨ascii ":path", ascii "/p?q=%20", false⟩]
+
+example : RequestFields grammarGet (fun _ => False) := by
+  refine ⟨⟨by decide +kernel, by decide +kernel, fun _ => Or.inl (by decide +kernel)⟩, ?_⟩
+  simp only [decide_false]
+  decide +kernel
+
+example : ¬ RequestFields (grammarGet ++ [⟨ascii ":authority", ascii "[::1]:443", false⟩])
+    (fun _ => False) := by
+  intro accepted
+  have unique := accepted.1.2.1
+  revert unique
+  decide +kernel
+
+example : ¬ Fields (grammarGet ++ [⟨ascii "connection", ascii "close", false⟩]) false false := by
+  intro accepted
+  have grammar := accepted.1
+  revert grammar
+  decide +kernel
+
+example : ¬ Fields (grammarGet ++ [⟨ascii "content-length", ascii "2,2", false⟩]) false false := by
+  intro accepted
+  have length := accepted.2.2 rfl
+  have computed : HttpSemantics.contentLength .http3
+      (Http3Spec.Fields.projectFields (grammarGet ++ [⟨ascii "content-length", ascii "2,2", false⟩])) =
+      .repeated 2 := by decide +kernel
+  rw [computed] at length
+  simp at length
+
+example : ResponseFields [⟨ascii ":status", ascii "200", false⟩] 200 := by
+  exact ⟨⟨by decide +kernel, by decide +kernel, fun _ => Or.inl (by decide +kernel)⟩,
+    by decide +kernel, HttpSemantics.ascii "200", by decide +kernel, by decide +kernel⟩
+
+example : ¬ ResponseFields [⟨ascii ":status", ascii "101", false⟩] 101 := by
+  intro accepted
+  have status := accepted.2.1
+  revert status
+  decide +kernel
 
 /-- RFC 9114 section 4.1.2: Content-Length after header normalization. -/
 def contentLength (fs : List FieldLine) : Option Nat :=
