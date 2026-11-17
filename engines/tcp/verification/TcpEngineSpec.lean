@@ -10,14 +10,13 @@ TCP endpoint behavior from RFC 9293 section 3.
 
 Wire-format requirements are inventoried by the imported `TcpProtoSpec`.
 This table names the existing endpoint rules and explicit service boundaries.
-The ISN key draw (`EntropySpec.IsnObligations`) and IP discovery services
-still require separate implementations.
+The IP discovery services still require separate implementations.
 
 | RFC section | MUST or MUST NOT requirement | Definition |
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed` (F() is `EntropySpec.isnHash`, `prf` under a secret key, of `SocketPair.isnInput`), required by `Conforms` and `HostConforms`; the key's draw is `EntropySpec.IsnObligations` |
+| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed` (F() is `EntropySpec.isnHash`, `prf` of `SocketPair.isnInput`, under the key `TcpProtoSpec.IsnKeyDrawn` fixes: the engine's `Secret.isnKey` draw from its secret creation seed, apart from every other draw by `EntropySpec.Separate`), required by `Conforms` and `HostConforms` |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -178,9 +177,11 @@ supplies its smallest effective receive MTU for MSS advertisement (section
 The endpoint supplies the fixed ISS service: a four-microsecond clock plus
 a secret keyed pseudorandom function of the socket pair (section 3.4.1).
 `IssSource.Keyed` names that function: the shared entropy spec's
-`EntropySpec.isnHash` (`prf` under a 32-byte key) of the socket pair.
-`Conforms` and `HostConforms` require it. The key's draw from the engine's
-random stream, apart from every other draw, is `EntropySpec.IsnObligations`.
+`EntropySpec.isnHash` (`prf` under a 32-byte key) of the socket pair, under
+the key `TcpProtoSpec.IsnKeyDrawn` fixes: the bytes of the engine's secret
+creation seed's keystream at its `Secret.isnKey` window, a window no other
+draw uses (the key clauses of `EntropySpec.IsnObligations`). `Conforms` and
+`HostConforms` require it.
 
 Coverage includes connection establishment and simultaneous open, SYN data,
 ordered full-duplex text and urgent data, both directions of closing,
@@ -2346,15 +2347,19 @@ def SocketPair.isnInput (p : SocketPair) : EntropySpec.SocketPair :=
   { localAddress := p.localSocket.address.octets, localPort := p.localSocket.port.toNat,
     remoteAddress := p.remoteSocket.address.octets, remotePort := p.remoteSocket.port.toNat }
 
-/-- RFC 9293 section 3.4.1 and RFC 6528 section 3: F() is the shared
-    entropy specification's keyed PRF of the socket pair, under one secret
-    32-byte key. The source may represent that key by its existing `key`
-    field. As in `EntropySpec.IsnObligations`, security assumes `G` is
-    pseudorandom; the equality does not prove cryptographic secrecy.
-    `EntropySpec.IsnObligations.iss_spec` and `.separate` state how the key
-    is drawn from the engine's reserved `Secret.isnKey` window. -/
-def IssSource.Keyed (G : EntropySpec.Generator) (src : IssSource) : Prop :=
-  ∃ key : EntropySpec.Seed, ∀ pair : SocketPair,
+/-- RFC 9293 section 3.4.1 (MUST-9: "F() MUST NOT be computable from the
+    outside") and RFC 6528 section 3: F() is the shared entropy
+    specification's keyed PRF of the socket pair, under the key the engine
+    draws (`TcpProtoSpec.IsnKeyDrawn`): `E` is the engine's randomness as
+    the entropy spec presents it, `seed` the secret seed the world created
+    it with, and the key is that seed's keystream at the engine's
+    `Secret.isnKey` window, which no other draw uses. The source may
+    represent that key by its existing `key` field. As in
+    `EntropySpec.IsnObligations`, security assumes `G` is pseudorandom; the
+    equality does not prove cryptographic secrecy. -/
+def IssSource.Keyed (G : EntropySpec.Generator) (E : EntropySpec.Engine)
+    (seed : EntropySpec.Seed) (src : IssSource) : Prop :=
+  ∃ key : EntropySpec.Seed, TcpProtoSpec.IsnKeyDrawn G E seed key ∧ ∀ pair : SocketPair,
     src.keyed src.key pair.key = EntropySpec.isnHash G key pair.isnInput
 
 /-- RFC 9293 section 3.9.2, RFC 7323 section 5.7 and RFC 3168 section 6.1:
@@ -2549,9 +2554,11 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     ordering are enforced by EngineStep; dispatch and delivery are internal
     engine duties. Unbounded passage of time and output draining are
     environment assumptions needed for wall-clock progress. The ISS source
-    is the keyed pseudorandom function over `G` (MUST-9, `IssSource.Keyed`). -/
-def Conforms (G : EntropySpec.Generator) {src : IssSource} (r : Run src) : Prop :=
-  src.Keyed G ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
+    is the keyed pseudorandom function over `G` under the key the engine `E`
+    created from the secret `seed` draws (MUST-9, `IssSource.Keyed`). -/
+def Conforms (G : EntropySpec.Generator) (E : EntropySpec.Engine) (seed : EntropySpec.Seed)
+    {src : IssSource} (r : Run src) : Prop :=
+  src.Keyed G E seed ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
 
 /-! ## Host records and local address selection -/
 
@@ -2879,9 +2886,11 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
 
 /-- RFC 9293 sections 3.9 and 3.10: every named record meets its service
     duties, and the host's ISS source is the keyed pseudorandom function over
-    `G` (MUST-9, `IssSource.Keyed`). -/
-def HostConforms (G : EntropySpec.Generator) {src : IssSource} (r : HostRun src) : Prop :=
-  src.Keyed G ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
+    `G` under the key the engine `E` created from the secret `seed` draws
+    (MUST-9, `IssSource.Keyed`). -/
+def HostConforms (G : EntropySpec.Generator) (E : EntropySpec.Engine)
+    (seed : EntropySpec.Seed) {src : IssSource} (r : HostRun src) : Prop :=
+  src.Keyed G E seed ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
 
 /-! ## Checked consequences and concrete transition examples
 
