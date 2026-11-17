@@ -48,13 +48,18 @@ pub enum Refusal {
     Conflict,
 }
 
+/// Slots per word of the held bitmap.
+const WORD_BITS: usize = 64;
+
 /// `N` slots for the stream offsets `[base, base + N)`. A segment's bytes go
 /// to their slots; the reader takes the bytes from `base` up to the first
 /// gap, in order. Taking frees slots at the far end, so the right edge never
-/// moves left.
-pub struct ReceiveBuffer<const N: usize> {
+/// moves left. `WORDS` is the number of words in the held bitmap: `N` must be
+/// `64 * WORDS`.
+pub struct ReceiveBuffer<const N: usize, const WORDS: usize> {
     bytes: [u8; N],
-    held: [bool; N],
+    /// Bit `p % 64` of word `p / 64` is set when slot `p` holds a byte.
+    held: [u64; WORDS],
     /// The slot of the byte at `base`.
     head: usize,
     /// The offset of the first byte the reader has not taken.
@@ -65,17 +70,61 @@ pub struct ReceiveBuffer<const N: usize> {
     readable_len: usize,
 }
 
-impl<const N: usize> ReceiveBuffer<N> {
+/// The bits `[at, at + n)` of a word, for `at + n <= 64`.
+fn bits(at: usize, n: usize) -> u64 {
+    let ones = if n < WORD_BITS {
+        (1u64 << n) - 1
+    } else {
+        u64::MAX
+    };
+    ones << at
+}
+
+/// How many of `left` slots from slot `at` on lie in `at`'s word.
+fn chunk(at: usize, left: usize) -> usize {
+    let room = WORD_BITS - at % WORD_BITS;
+    if left < room { left } else { room }
+}
+
+/// How many of the low `n` bits of `x` are set before the first clear one.
+fn low_ones(x: u64, n: usize) -> usize {
+    let low = bits(0, n);
+    if x & low == low {
+        return n;
+    }
+    let mut i = 0;
+    while i < n {
+        if (x >> i) & 1 == 0 {
+            return i;
+        }
+        i += 1;
+    }
+    n
+}
+
+impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     /// An empty buffer whose reader starts at offset `base`.
     pub fn new(base: u64) -> Self {
+        assert!(N == WORDS * WORD_BITS);
         Self {
             bytes: [0; N],
-            held: [false; N],
+            held: [0; WORDS],
             head: 0,
             base,
             right_edge: base + N as u64,
             readable_len: 0,
         }
+    }
+
+    /// Empties the buffer where it is and starts its reader at offset `base`:
+    /// for storage the caller already holds, such as a buffer reused for a
+    /// new connection.
+    pub fn reset(&mut self, base: u64) {
+        self.held.fill(0);
+        self.head = 0;
+        self.base = base;
+        self.right_edge = base + N as u64;
+        self.readable_len = 0;
     }
 
     /// The first offset not yet received.
@@ -99,6 +148,11 @@ impl<const N: usize> ReceiveBuffer<N> {
         if j < room { self.head + j } else { j - room }
     }
 
+    /// Whether slot `place` holds a byte.
+    fn holds(&self, place: usize) -> bool {
+        (self.held[place / WORD_BITS] >> (place % WORD_BITS)) & 1 == 1
+    }
+
     /// The byte held at stream offset `at`.
     pub fn get(&self, at: u64) -> Option<u8> {
         if at < self.base {
@@ -108,7 +162,7 @@ impl<const N: usize> ReceiveBuffer<N> {
             return None;
         }
         let place = self.slot((at - self.base) as usize);
-        if self.held[place] {
+        if self.holds(place) {
             Some(self.bytes[place])
         } else {
             None
@@ -152,44 +206,132 @@ impl<const N: usize> ReceiveBuffer<N> {
         (gap as usize, 0, N)
     }
 
-    /// Whether one of `count` bytes of `data` from `skip` on differs from
-    /// the byte held in its slot, the first at slot `first`.
-    fn conflicts(&self, data: &[u8], skip: usize, first: usize, count: usize) -> bool {
-        let mut k = 0;
-        while k < count {
-            let place = self.slot(first + k);
-            if self.held[place] {
-                if self.bytes[place] != data[skip + k] {
+    /// Whether one of the `n` held slots from `at` on, those whose bit in
+    /// `held` is set (bit `i` for slot `at + i`), holds a byte other than
+    /// the one at `from + i` in `data`.
+    fn differs(&self, data: &[u8], from: usize, at: usize, n: usize, held: u64) -> bool {
+        let mut i = 0;
+        while i < n {
+            if (held >> i) & 1 == 1 {
+                if self.bytes[at + i] != data[from + i] {
                     return true;
                 }
             }
-            k += 1;
+            i += 1;
         }
         false
     }
 
-    /// Puts `count` bytes of `data` from `skip` on into the empty slots among
-    /// theirs, the first at slot `first`. Held bytes stay.
-    fn store(&mut self, data: &[u8], skip: usize, first: usize, count: usize) {
+    /// Whether the `n` slots from `at` on hold the bytes of `data` from
+    /// `from` on. The loop has no exit, so the compiler compares many bytes
+    /// per instruction.
+    fn matches(&self, data: &[u8], from: usize, at: usize, n: usize) -> bool {
+        let kept = &self.bytes[at..at + n];
+        let sent = &data[from..from + n];
+        let mut same = true;
+        let mut i = 0;
+        while i < n {
+            same &= kept[i] == sent[i];
+            i += 1;
+        }
+        same
+    }
+
+    /// Whether one of the slots `[start, start + len)` holds a byte other
+    /// than the one for it in `data`, from `from` on. A word whose slots
+    /// are all held is compared whole.
+    fn conflicts_run(&self, data: &[u8], from: usize, start: usize, len: usize) -> bool {
         let mut k = 0;
-        while k < count {
-            let place = self.slot(first + k);
-            if !self.held[place] {
-                self.bytes[place] = data[skip + k];
-                self.held[place] = true;
+        while k < len {
+            let at = start + k;
+            let n = chunk(at, len - k);
+            let bit = at % WORD_BITS;
+            let mask = bits(bit, n);
+            let held = self.held[at / WORD_BITS] & mask;
+            if held == mask {
+                if !self.matches(data, from + k, at, n) {
+                    return true;
+                }
+            } else if held != 0 {
+                if self.differs(data, from + k, at, n, held >> bit) {
+                    return true;
+                }
             }
-            k += 1;
+            k += n;
+        }
+        false
+    }
+
+    /// Whether one of `count` bytes of `data` from `skip` on differs from
+    /// the byte held in its slot, the first at slot `first` from the head.
+    fn conflicts(&self, data: &[u8], skip: usize, first: usize, count: usize) -> bool {
+        let start = self.slot(first);
+        let room = N - start;
+        if count <= room {
+            return self.conflicts_run(data, skip, start, count);
+        }
+        if self.conflicts_run(data, skip, start, room) {
+            return true;
+        }
+        self.conflicts_run(data, skip + room, 0, count - room)
+    }
+
+    /// Puts bytes of `data` from `from` on into those of the `n` slots from
+    /// `at` on whose bit in `held` is clear (bit `i` for slot `at + i`).
+    fn store_gaps(&mut self, data: &[u8], from: usize, at: usize, n: usize, held: u64) {
+        let mut i = 0;
+        while i < n {
+            if (held >> i) & 1 == 0 {
+                self.bytes[at + i] = data[from + i];
+            }
+            i += 1;
         }
     }
 
-    /// Moves `readable_len` over the held slots after it.
+    /// Puts the bytes of `data` from `from` on into the empty slots among
+    /// `[start, start + len)`, a word at a time; an empty stretch is one
+    /// copy. Held bytes stay.
+    fn store_run(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
+        let mut k = 0;
+        while k < len {
+            let at = start + k;
+            let n = chunk(at, len - k);
+            let bit = at % WORD_BITS;
+            let mask = bits(bit, n);
+            let word = self.held[at / WORD_BITS];
+            if word & mask == 0 {
+                self.bytes[at..at + n].copy_from_slice(&data[from + k..from + k + n]);
+            } else if word & mask != mask {
+                self.store_gaps(data, from + k, at, n, word >> bit);
+            }
+            self.held[at / WORD_BITS] = word | mask;
+            k += n;
+        }
+    }
+
+    /// Puts `count` bytes of `data` from `skip` on into the empty slots among
+    /// theirs, the first at slot `first` from the head. Held bytes stay.
+    fn store(&mut self, data: &[u8], skip: usize, first: usize, count: usize) {
+        let start = self.slot(first);
+        let room = N - start;
+        if count <= room {
+            self.store_run(data, skip, start, count);
+            return;
+        }
+        self.store_run(data, skip, start, room);
+        self.store_run(data, skip + room, 0, count - room);
+    }
+
+    /// Moves `readable_len` over the held slots after it, a word at a time.
     fn advance(&mut self) {
         while self.readable_len < N {
-            let place = self.slot(self.readable_len);
-            if !self.held[place] {
+            let at = self.slot(self.readable_len);
+            let n = chunk(at, N - self.readable_len);
+            let ones = low_ones(self.held[at / WORD_BITS] >> (at % WORD_BITS), n);
+            self.readable_len += ones;
+            if ones < n {
                 return;
             }
-            self.readable_len += 1;
         }
     }
 
@@ -229,6 +371,17 @@ impl<const N: usize> ReceiveBuffer<N> {
         (&self.bytes[self.head..N], &self.bytes[0..count - room])
     }
 
+    /// Frees the slots `[start, start + len)`, a word at a time.
+    fn release_run(&mut self, start: usize, len: usize) {
+        let mut k = 0;
+        while k < len {
+            let at = start + k;
+            let n = chunk(at, len - k);
+            self.held[at / WORD_BITS] &= !bits(at % WORD_BITS, n);
+            k += n;
+        }
+    }
+
     /// Takes the first `n` readable bytes, or all of them if fewer, and
     /// frees their slots.
     pub fn skip(&mut self, n: u64) {
@@ -238,11 +391,12 @@ impl<const N: usize> ReceiveBuffer<N> {
             self.readable_len
         };
         self.right_edge += count as u64;
-        let mut k = 0;
-        while k < count {
-            let place = self.slot(k);
-            self.held[place] = false;
-            k += 1;
+        let room = N - self.head;
+        if count <= room {
+            self.release_run(self.head, count);
+        } else {
+            self.release_run(self.head, room);
+            self.release_run(0, count - room);
         }
         self.head = self.slot(count);
         self.base += count as u64;
@@ -447,7 +601,10 @@ mod tests {
         overflow: OnOverflow::Refuse,
     };
 
-    fn take<const N: usize>(buffer: &mut ReceiveBuffer<N>, n: u64) -> Vec<u8> {
+    fn take<const N: usize, const WORDS: usize>(
+        buffer: &mut ReceiveBuffer<N, WORDS>,
+        n: u64,
+    ) -> Vec<u8> {
         let (a, b) = buffer.readable(n);
         let mut out = a.to_vec();
         out.extend_from_slice(b);
@@ -457,34 +614,106 @@ mod tests {
 
     #[test]
     fn out_of_order_segments_come_out_in_order_across_the_wrap() {
-        let mut buffer: ReceiveBuffer<4> = ReceiveBuffer::new(100);
-        assert_eq!(buffer.insert(KEEP, 102, b"cd"), Ok(()));
+        let mut buffer: ReceiveBuffer<64, 1> = ReceiveBuffer::new(100);
+        assert_eq!(buffer.insert(KEEP, 160, b"cdef"), Ok(()));
         assert_eq!(buffer.frontier(), 100);
-        assert_eq!(buffer.insert(KEEP, 100, b"ab"), Ok(()));
-        assert_eq!(buffer.frontier(), 104);
-        assert_eq!(take(&mut buffer, 3), b"abc");
-        assert_eq!(buffer.right_edge(), 107);
-        assert_eq!(buffer.insert(KEEP, 104, b"efgh"), Ok(()));
-        assert_eq!(buffer.frontier(), 107);
-        assert_eq!(take(&mut buffer, 10), b"defg");
-        assert_eq!(buffer.window(), 4);
+        assert_eq!(buffer.insert(KEEP, 100, &[b'a'; 60]), Ok(()));
+        assert_eq!(buffer.frontier(), 164);
+        assert_eq!(take(&mut buffer, 61).len(), 61);
+        assert_eq!(buffer.right_edge(), 225);
+        assert_eq!(buffer.insert(KEEP, 164, b"ghij"), Ok(()));
+        assert_eq!(buffer.frontier(), 168);
+        assert_eq!(take(&mut buffer, 100), b"defghij");
+        assert_eq!(buffer.window(), 64);
     }
 
     #[test]
     fn held_bytes_stay_and_refusals_change_nothing() {
-        let mut buffer: ReceiveBuffer<4> = ReceiveBuffer::new(0);
+        let mut buffer: ReceiveBuffer<64, 1> = ReceiveBuffer::new(0);
         assert_eq!(buffer.insert(KEEP, 1, b"x"), Ok(()));
         assert_eq!(buffer.insert(KEEP, 0, b"ay"), Ok(()));
         assert_eq!(buffer.get(1), Some(b'x'));
         assert_eq!(buffer.insert(STRICT, 1, b"z"), Err(Refusal::Conflict));
-        assert_eq!(buffer.insert(STRICT, 3, b"bc"), Err(Refusal::Overflow));
-        assert_eq!(buffer.get(3), None);
-        assert_eq!(buffer.insert(KEEP, 3, b"bc"), Ok(()));
-        assert_eq!(buffer.get(3), Some(b'b'));
+        assert_eq!(buffer.insert(STRICT, 63, b"bc"), Err(Refusal::Overflow));
+        assert_eq!(buffer.get(63), None);
+        assert_eq!(buffer.insert(KEEP, 63, b"bc"), Ok(()));
+        assert_eq!(buffer.get(63), Some(b'b'));
         assert_eq!(buffer.insert(KEEP, u64::MAX, b"q"), Ok(()));
         assert_eq!(buffer.frontier(), 2);
-        assert_eq!(buffer.insert(KEEP, 2, b"?"), Ok(()));
-        assert_eq!(buffer.frontier(), 4);
+        buffer.reset(7);
+        assert_eq!(
+            (buffer.frontier(), buffer.right_edge(), buffer.get(7)),
+            (7, 71, None)
+        );
+    }
+
+    /// Random segments against a buffer of `Option<u8>` slots kept the plain
+    /// way, crossing words and the end of the ring.
+    #[test]
+    fn matches_slot_by_slot_model() {
+        const N: usize = 192;
+        let mut buffer: ReceiveBuffer<N, 3> = ReceiveBuffer::new(0);
+        let mut base = 0u64;
+        let mut slots: Vec<Option<u8>> = alloc::vec![None; N];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = |m: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % m
+        };
+        for _ in 0..20_000 {
+            let offset = base + next(N as u64 + 40);
+            let offset = offset.saturating_sub(20);
+            let length = next(150) as usize;
+            let fill = next(3) as u8;
+            let data: Vec<u8> = (0..length)
+                .map(|i| (offset as usize + i) as u8 ^ fill)
+                .collect();
+            let strict = next(2) == 0;
+            let choice = if strict { STRICT } else { KEEP };
+            let mut conflict = false;
+            let mut over = false;
+            for (i, &x) in data.iter().enumerate() {
+                let p = offset + i as u64;
+                if p >= base + N as u64 {
+                    over = true;
+                } else if p >= base {
+                    if let Some(y) = slots[(p - base) as usize] {
+                        conflict |= y != x;
+                    }
+                }
+            }
+            let expected = if strict & over {
+                Err(Refusal::Overflow)
+            } else if strict & conflict {
+                Err(Refusal::Conflict)
+            } else {
+                for (i, &x) in data.iter().enumerate() {
+                    let p = offset + i as u64;
+                    if (p >= base) & (p < base + N as u64) {
+                        let s = &mut slots[(p - base) as usize];
+                        if s.is_none() {
+                            *s = Some(x);
+                        }
+                    }
+                }
+                Ok(())
+            };
+            assert_eq!(buffer.insert(choice, offset, &data), expected);
+            let ready = slots.iter().take_while(|s| s.is_some()).count();
+            assert_eq!(buffer.frontier(), base + ready as u64);
+            for p in base..base + N as u64 {
+                assert_eq!(buffer.get(p), slots[(p - base) as usize]);
+            }
+            let n = next(ready as u64 + 2);
+            let got = take(&mut buffer, n);
+            let k = (n as usize).min(ready);
+            let want: Vec<u8> = slots.drain(..k).map(|s| s.unwrap()).collect();
+            assert_eq!(got, want);
+            slots.extend(core::iter::repeat_n(None, k));
+            base += k as u64;
+        }
     }
 
     #[test]
