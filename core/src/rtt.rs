@@ -2,6 +2,8 @@
 
 use crate::{Matches, Table};
 
+pub mod quic;
+
 const SCALE: u128 = 65536;
 const HORIZON: u128 = 18446744073709551616;
 

@@ -409,13 +409,181 @@ pub fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
     case_equal(left, right)
 }
 
+fn certificate_label_match(
+    presented: &[u8],
+    reference: &[u8],
+    pattern_start: usize,
+    pattern_end: usize,
+    reference_start: usize,
+    reference_end: usize,
+) -> bool {
+    if pattern_end - pattern_start == 1 {
+        if presented[pattern_start] == b'*' {
+            return pattern_start == 0;
+        }
+    }
+    case_equal(
+        &presented[pattern_start..pattern_end],
+        &reference[reference_start..reference_end],
+    )
+}
+
+fn certificate_name_match(presented: &[u8], reference: &[u8]) -> bool {
+    let mut pattern_start = 0;
+    let mut reference_start = 0;
+    loop {
+        let pattern_end = boundary(presented, pattern_start, b'.');
+        let reference_end = boundary(reference, reference_start, b'.');
+        if !certificate_label_match(
+            presented,
+            reference,
+            pattern_start,
+            pattern_end,
+            reference_start,
+            reference_end,
+        ) {
+            return false;
+        }
+        if pattern_end == presented.len() {
+            return reference_end == reference.len();
+        }
+        if reference_end == reference.len() {
+            return false;
+        }
+        pattern_start = pattern_end + 1;
+        reference_start = reference_end + 1;
+    }
+}
+
+/// Match a certificate DNS identity; a whole first-label wildcard covers one label.
+pub fn dns_id_match(presented: &[u8], reference: &[u8]) -> bool {
+    if !host_name(reference) {
+        return false;
+    }
+    if presented.len() > 253 {
+        return false;
+    }
+    certificate_name_match(presented, reference)
+}
+
+/// Identifier presence controls whether Common Name fallback is permitted.
+pub struct PresentedIdentifiers {
+    /// A DNS-ID is present, regardless of client support or a successful match.
+    pub dns_id: bool,
+    /// An SRV-ID is present, regardless of client support or a successful match.
+    pub srv_id: bool,
+    /// A URI-ID is present, regardless of client support or a successful match.
+    pub uri_id: bool,
+    /// An application-specific identifier of a type this client supports is present.
+    pub supported_application_id: bool,
+}
+
+/// Apply optional Common Name fallback with the same DNS matching policy.
+pub fn common_name_match(
+    allow_fallback: bool,
+    identifiers: &PresentedIdentifiers,
+    common_name: &[u8],
+    reference: &[u8],
+) -> bool {
+    if !allow_fallback {
+        return false;
+    }
+    if identifiers.dns_id
+        | identifiers.srv_id
+        | identifiers.uri_id
+        | identifiers.supported_application_id
+    {
+        return false;
+    }
+    dns_id_match(common_name, reference)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Label, ServerName, absolute_host_name, case_equal, fold_case, host_label, host_name,
-        label_valid, name_valid, preferred_label, preferred_name, reg_name, same_name,
-        same_reg_name, sni_host_name, sni_list_valid, uncompressed,
+        Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
+        dns_id_match, fold_case, host_label, host_name, label_valid, name_valid, preferred_label,
+        preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
+        uncompressed,
     };
+
+    #[test]
+    fn common_name_fallback_obeys_presence_and_uses_the_dns_matcher() {
+        let absent = PresentedIdentifiers {
+            dns_id: false,
+            srv_id: false,
+            uri_id: false,
+            supported_application_id: false,
+        };
+        assert!(common_name_match(
+            true,
+            &absent,
+            b"WWW.EXAMPLE.com",
+            b"www.example.com"
+        ));
+        assert!(common_name_match(
+            true,
+            &absent,
+            b"*.example.com",
+            b"www.example.com"
+        ));
+        assert!(!common_name_match(
+            false,
+            &absent,
+            b"www.example.com",
+            b"www.example.com"
+        ));
+        assert!(!common_name_match(
+            true,
+            &absent,
+            b"w*.example.com",
+            b"www.example.com"
+        ));
+        for index in 0..4 {
+            let present = PresentedIdentifiers {
+                dns_id: index == 0,
+                srv_id: index == 1,
+                uri_id: index == 2,
+                supported_application_id: index == 3,
+            };
+            assert!(!common_name_match(
+                true,
+                &present,
+                b"www.example.com",
+                b"www.example.com"
+            ));
+        }
+    }
+
+    #[test]
+    fn certificate_wildcards_cover_one_whole_leftmost_label() {
+        assert!(dns_id_match(b"WWW.Example.Com", b"www.example.com"));
+        assert!(dns_id_match(b"*.example.com", b"www.EXAMPLE.com"));
+        assert!(dns_id_match(b"*", b"single"));
+        assert!(dns_id_match(b"*.example.com", b"xn--bcher-kva.example.com"));
+        for pattern in [
+            b"".as_slice(),
+            b"www.*.com",
+            b"w*.example.com",
+            b"*.",
+            b"*.example.com.",
+        ] {
+            assert!(!dns_id_match(pattern, b"www.example.com"));
+        }
+        assert!(!dns_id_match(b"*.example.com", b"example.com"));
+        assert!(!dns_id_match(b"*.example.com", b"a.b.example.com"));
+        assert!(!dns_id_match(b"*", b"a.b"));
+        for reference in [
+            b"".as_slice(),
+            b"example.com.",
+            b"a..example.com",
+            b"a_b.example.com",
+            &[255],
+        ] {
+            assert!(!dns_id_match(b"*", reference));
+        }
+        assert!(!dns_id_match(&[b'*'; 4096], b"example.com"));
+    }
 
     #[test]
     fn registered_names_preserve_uri_syntax_and_escape_boundaries() {

@@ -12,4 +12,6 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.Satisfiable]
 
 @[default_target] lean_lib DhcpEngineSpec where
-  roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity]
+  roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Probes,
+    `DhcpEngineSpec.ClientCapacity, `DhcpEngineSpec.Packing,
+    `DhcpEngineSpec.ClientOutputCapacity]
