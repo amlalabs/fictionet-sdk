@@ -1,4 +1,5 @@
 import DhcpEngineSpec.Capacity
+import DhcpEngineSpec.ClientOfferBytes
 import DhcpEngineSpec.ClientOutputBound
 
 /-! # DHCP engine spec: memory bounds and server progress
@@ -50,8 +51,21 @@ theorem client_memory_bound {c : ClientConfig} {r : Entropy} {actions : List Cli
   unfold ClientOutputBound.charge at this
   omega
 
+/-- In a run whose receive actions come from UDP payloads, the offer
+table has a byte bound in addition to the list and queue bounds. -/
+theorem client_memory_bound_datagrams {c : ClientConfig} {r : Entropy}
+    {actions : List ClientAction} {observations : List ClientObservation} {s : ClientState}
+    (run : ClientRun c r actions observations s)
+    (fromWire : ∀ m, .receive m ∈ actions →
+      ∃ b w, Interface.Deliverable b w ∧ Interface.ofWire w = some m) :
+    s.offers.length ≤ c.offerCapacity ∧ s.outputs.length ≤ c.outputCapacity ∧
+      ClientOfferBytes.offerBytes s ≤ c.offerCapacity * (208 + 4 * 65507 + 256 * (1 + 65507)) :=
+  ⟨(client_memory_bound run).1, (client_memory_bound run).2,
+    ClientOfferBytes.offers_bounded run fromWire⟩
+
 #print axioms server_memory_bound
 #print axioms client_memory_bound
+#print axioms client_memory_bound_datagrams
 
 /-! ## Server progress -/
 
