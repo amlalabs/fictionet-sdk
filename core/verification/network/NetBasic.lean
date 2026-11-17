@@ -1,3 +1,7 @@
+module
+
+
+@[expose] public section
 /-! # Small facts the network proofs share -/
 
 namespace NetBasic

@@ -1,4 +1,8 @@
-import FictionetCore
+module
+
+public import FictionetCore
+
+@[expose] public section
 
 /-! # The fixed table
 
