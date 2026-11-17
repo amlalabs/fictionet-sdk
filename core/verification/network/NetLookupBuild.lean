@@ -1,4 +1,5 @@
 import NetLookup
+import NetBasic
 import NetRouteFacts
 import NetHeader
 
@@ -18,7 +19,7 @@ path of bits.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
-open fictionet_core NetLookup NetRouteFacts
+open fictionet_core NetLookup NetRouteFacts NetBasic
 
 namespace NetLookupBuild
 
@@ -41,12 +42,6 @@ structure Inv (six : Bool) (R : List Route) (nodes : List Node) : Prop where
   port : ∀ x d n, walk nodes x d = some n → portAt nodes n = firstAt six R x d
   gap : ∀ x d, walk nodes x d = none → ∀ r ∈ R, Fam six r.network.address = true →
     d ≤ r.network.length → ¬ Agree (alignedOf r.network.address) x d
-
-theorem iteT {α : Type} {c : Prop} [Decidable c] {a b : α} (h : c) : (if c then a else b) = a := by
-  simp [h]
-
-theorem iteF {α : Type} {c : Prop} [Decidable c] {a b : α} (h : ¬ c) : (if c then a else b) = b := by
-  simp [h]
 
 /-! ## Bits and walks -/
 

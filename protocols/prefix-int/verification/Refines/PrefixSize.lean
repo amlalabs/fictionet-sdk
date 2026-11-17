@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoPrefixInt
+public import FictionetProtoPrefixInt.Groups.prefix_int_prefix_size
 public import PrefixIntProtoSpec
 public import SpecFacts
 
