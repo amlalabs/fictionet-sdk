@@ -1,8 +1,7 @@
 import Lake
 open Lake DSL
 
--- The reassembly buffer and the credit window that TCP, QUIC, MPTCP, TLS,
--- HTTP/2 and SSH share. It needs no other package.
+-- Reassembly, credit windows and the duplex service shared by stream protocols.
 package byteStreamSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
@@ -11,3 +10,6 @@ package byteStreamSpec where
 -- A plain model that meets every obligation at once. Nothing imports it.
 @[default_target] lean_lib ByteStreamSatisfiable where
   roots := #[`ByteStream.Satisfiable]
+
+@[default_target] lean_lib ByteStreamServiceSatisfiable where
+  roots := #[`ByteStream.ServiceSatisfiable]

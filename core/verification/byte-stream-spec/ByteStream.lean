@@ -1,7 +1,7 @@
 import ByteStream.ReceiveBuffer
 import ByteStream.Credit
 import ByteStream.Examples
-import ByteStream.Service
+import ByteStream.ServiceProgress
 
 /-!
 # Byte streams: reassembly and flow-control windows

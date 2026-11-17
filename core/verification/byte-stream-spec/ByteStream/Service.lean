@@ -9,6 +9,24 @@ transport below (`Wire`), and takes what the transport delivers
 (`Arrival`). The design is `handoff/http1-design.md`, "Service statement".
 This file has no HTTP reassembly and no QUIC stream IDs.
 
+## Protocol meaning
+
+The service boundary is an application contract, not a replacement for the
+provider's transport and cryptographic protocol specifications.
+
+| RFC and section | Service meaning | Stated by |
+| --- | --- | --- |
+| RFC 9293 2.2 | reliable, in-order byte stream, independent of write boundaries | `DirectionSafe`, `State.transmit`, `State.pull` |
+| RFC 9293 3.6, 3.9.1.4 | closing the sending direction follows earlier sends and permits continued receiving | `State.seal`, `State.transmit`, `submit_finishWrite_recv` |
+| RFC 8446 6.1 | close_notify ends only the sending direction; the underlying transport closing without it cannot certify complete reception | `ReceiveEnd`, `State.receive`, `State.pull` |
+
+`Wire.fin` is the abstract ordered send barrier. A TLS provider implements it
+with its required alert before transport shutdown; a TCP provider implements
+it with FIN. This service does not equate local transmission or storage
+release with remote acknowledgment. Lease admission, busy refusal and
+retirement follow the owner's service design and capacity rule, rather than
+imposing additional wire requirements on either RFC.
+
 ## The boundary
 
 Every boundary operation is one `Action`, recorded at its linearization
@@ -54,6 +72,11 @@ enforces the design's rules:
 | graceful shutdown follows earlier writes; abort and failure cancel demand at once; issued grants stay counted until returned; closed does not invalidate live leases | `State.seal`, `State.drop`, `State.pull` (`closed`) |
 | the clean-end law holds end to end between two providers over a link that delivers in order and invents nothing | `paired_cleanEnd` |
 
+`Obligations.leases` additionally forbids reissuing a retired lease identity
+within the incarnation: live-table freshness alone would allow a stale
+release to alias a later span. `Obligations.retirement` removes terminal
+instances once their ownership obligations have ended.
+
 ## Capacity
 
 The provider's storage is trusted configuration (`Config.budget`,
@@ -66,7 +89,7 @@ free receive slot, and the user holds at most one write demand.
 
 ## What an implementation proves
 
-`Obligations`: from every configuration within its `bound` it starts
+`Obligations`: from every trusted configuration it starts
 (`initial`); every call returns (`total`); every run's trace is legal
 (`safety`); retained plus promised storage stays within the budget
 (`memory`); and it does the work the spec allows (`progress`): it offers an
@@ -138,11 +161,11 @@ inductive Event where
   | closed
 deriving DecidableEq, Repr
 
-/-- The provider's answer to a command. There is no busy answer: every legal
-command has its storage reserved before it is offered (a write by its grant,
-a release by its lease, a demand by one retained bit). -/
+/-- The provider's answer to a command. A second pending demand is busy;
+the caller retains it and may retry after the first demand is serviced. -/
 inductive Outcome where
   | accepted
+  | busy
   | invalid
   | closed
 deriving DecidableEq, Repr
@@ -344,7 +367,7 @@ def State.drop (s : State) : State :=
 def State.submit (cfg : Config) (s : State) : Command → Outcome × State
   | .requestWrite m =>
     if s.shut then (.closed, s)
-    else if s.send.demand.isSome ∨ m = 0 then (.invalid, s)
+    else if s.send.demand.isSome ∨ m = 0 then (if m = 0 then .invalid else .busy, s)
     else (.accepted, { s with send := { s.send with demand := some m } })
   | .write span g =>
     if g.incarnation ≠ cfg.incarnation then (.invalid, s) else
@@ -473,6 +496,19 @@ def replay (cfg : Config) (tr : List Action) : Option State :=
 
 /-- No step of the trace is refused. -/
 def BoundaryLegal (cfg : Config) (tr : List Action) : Prop := (replay cfg tr).isSome
+
+/-- Lease identities issued by successful boundary transfers. Returning a
+lease does not make its identity available for another transfer. -/
+def issued (tr : List Action) : List Lease := tr.filterMap fun a =>
+  match a with
+  | .pull (.data _ l) | .pull (.writeGrant l _) => some l
+  | _ => none
+
+/-- Closed state can leave its owner's table once every ownership obligation
+has ended. The closed event alone cannot revoke a grant or receive lease. -/
+def State.Retirable (s : State) : Prop := s.closed = true ∧ s.liveIds = []
+
+instance (s : State) : Decidable s.Retirable := inferInstanceAs (Decidable (_ ∧ _))
 
 theorem replay_append (cfg : Config) (tr : List Action) (a : Action) :
     replay cfg (tr ++ [a]) = (replay cfg tr).bind fun s => s.apply cfg a := by
@@ -1107,6 +1143,12 @@ theorem submit_invalid (cfg : Config) (s : State) (c : Command)
   cases c <;> simp only [State.submit] at h ⊢ <;> (repeat' split at h) <;> (repeat' split) <;>
     simp_all
 
+/-- Busy admission keeps both the state and the caller's command unchanged. -/
+theorem submit_busy (cfg : Config) (s : State) (c : Command)
+    (h : (s.submit cfg c).1 = .busy) : (s.submit cfg c).2 = s := by
+  cases c <;> simp only [State.submit] at h ⊢ <;> (repeat' split at h) <;> (repeat' split) <;>
+    simp_all
+
 /-- Shutting our write half does not change the receiving direction. -/
 theorem submit_finishWrite_recv (cfg : Config) (s : State) :
     (s.submit cfg .finishWrite).2.recv = s.recv := by
@@ -1141,17 +1183,14 @@ has; `none` inside means nothing to send. `receive` answers whether the
 arrival was taken. -/
 structure Implementation where
   Machine : Type
-  /-- Configurations whose numbers are below `bound` are representable. -/
-  bound : Nat
   create : Config → Option Machine
   submit : Machine → Command → Option (Outcome × Machine)
   next : Machine → Option (Option Event × Machine)
   transmit : Machine → Nat → Option (Option Wire × Machine)
   receive : Machine → Arrival → Option (Bool × Machine)
-
-/-- A configuration the implementation can represent. -/
-def Config.Within (cfg : Config) (bound : Nat) : Prop :=
-  cfg.incarnation < bound ∧ cfg.budget < bound ∧ cfg.rxSlots < bound ∧ cfg.txSlots < bound
+  /-- Remove a terminal instance from its owner's live state, or retain it
+  while it still has work or outstanding ownership. -/
+  retire : Machine → Option Machine
 
 /-- The machines an implementation reaches from configuration `cfg`, with
 the trace of boundary actions that got there. An empty pull or an empty
@@ -1171,21 +1210,24 @@ inductive Implementation.Run (i : Implementation) (cfg : Config) : i.Machine →
 /-- The byte-stream service laws. Memory and the history laws follow from
 `safety` (`Obligations.memory`, `Obligations.history`, and `replay_grows` along a run). -/
 structure Obligations (i : Implementation) : Prop where
-  /-- Storage budgets and slot counts up to 2^32 are representable. -/
-  bound_large : 2 ^ 32 ≤ i.bound
-  /-- An instance starts from every representable configuration. -/
-  initial : ∀ cfg, cfg.Within i.bound → ∃ s, i.create cfg = some s
+  /-- Trusted configuration is unlimited. -/
+  initial : ∀ cfg, ∃ s, i.create cfg = some s
   /-- Every call returns. -/
-  total : ∀ cfg s tr, cfg.Within i.bound → i.Run cfg s tr →
+  total : ∀ cfg s tr, i.Run cfg s tr →
     (∀ c, ∃ r, i.submit s c = some r) ∧ (∃ r, i.next s = some r) ∧
       (∀ room, ∃ r, i.transmit s room = some r) ∧ (∀ a, ∃ r, i.receive s a = some r)
   /-- Every trace is legal: each answer, event, transmission and take is one
   the spec allows. -/
-  safety : ∀ cfg s tr, cfg.Within i.bound → i.Run cfg s tr → BoundaryLegal cfg tr
+  safety : ∀ cfg s tr, i.Run cfg s tr → BoundaryLegal cfg tr
+  /-- Each lease identity is issued at most once in an incarnation. -/
+  leases : ∀ cfg s tr, i.Run cfg s tr → (issued tr).Nodup
+  /-- Closed state leaves the owner's live state exactly when ownership ends. -/
+  retirement : ∀ cfg s tr g, i.Run cfg s tr → replay cfg tr = some g →
+    i.retire s = if g.Retirable then none else some s
   /-- The provider does the work the spec allows. It offers an event whenever
   one may be offered; it sends whenever the transport has room and something
   may be sent; it takes every arrival the spec lets it take. -/
-  progress : ∀ cfg s tr g, cfg.Within i.bound → i.Run cfg s tr → replay cfg tr = some g →
+  progress : ∀ cfg s tr g, i.Run cfg s tr → replay cfg tr = some g →
     ((∃ e, (g.pull cfg e).isSome) → ∃ e s', i.next s = some (some e, s')) ∧
     (∀ room, (∃ w, (g.transmit room w).isSome) → ∃ w s', i.transmit s room = some (some w, s')) ∧
     (∀ a, (g.receive cfg a true).isSome → ∃ s', i.receive s a = some (true, s'))
@@ -1193,10 +1235,10 @@ structure Obligations (i : Implementation) : Prop where
 /-- Retained plus promised storage stays within the budget, and leases
 within their slots, on every run. -/
 theorem Obligations.memory {i : Implementation} (h : Obligations i) {cfg : Config} {s : i.Machine}
-    {tr : List Action} (hw : cfg.Within i.bound) (hr : i.Run cfg s tr) :
+    {tr : List Action} (hr : i.Run cfg s tr) :
     ∃ g, replay cfg tr = some g ∧ g.retained + g.promised ≤ cfg.budget ∧
       g.recv.leases.length ≤ cfg.rxSlots ∧ g.txUsed ≤ cfg.txSlots := by
-  have hl := h.safety cfg s tr hw hr
+  have hl := h.safety cfg s tr hr
   unfold BoundaryLegal at hl
   obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp hl
   have inv := Inv.replay hg
@@ -1206,9 +1248,9 @@ theorem Obligations.memory {i : Implementation} (h : Obligations i) {cfg : Confi
 a seal is at the end of the accepted bytes, a clean end follows complete
 delivery. -/
 theorem Obligations.history {i : Implementation} (h : Obligations i) {cfg : Config} {s : i.Machine}
-    {tr : List Action} (hw : cfg.Within i.bound) (hr : i.Run cfg s tr) :
+    {tr : List Action} (hr : i.Run cfg s tr) :
     ∃ g, replay cfg tr = some g ∧ DirectionSafe g.send.hist ∧ DirectionSafe g.recv.hist := by
-  have hl := h.safety cfg s tr hw hr
+  have hl := h.safety cfg s tr hr
   unfold BoundaryLegal at hl
   obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp hl
   have inv := Inv.replay hg
@@ -1218,6 +1260,8 @@ theorem Obligations.history {i : Implementation} (h : Obligations i) {cfg : Conf
 #print axioms replay_grows
 #print axioms paired_cleanEnd
 #print axioms submit_invalid
+#print axioms submit_busy
+#print axioms submit_finishWrite_recv
 #print axioms Obligations.memory
 #print axioms Obligations.history
 
