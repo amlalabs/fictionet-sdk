@@ -27,3 +27,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.HpackMemory]
 @[default_target] lean_lib Http2Agreement where
   roots := #[`Http2EngineSpec.Agreement]
+@[default_target] lean_lib Http2Refines where
+  roots := #[`Http2EngineSpec.Refines]
