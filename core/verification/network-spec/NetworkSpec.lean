@@ -69,9 +69,9 @@ world code is unlimited (Vec built at setup is fine); our own side gets an
 API busy refusal"). A configuration is a list of any length and no machine
 holds every list, so no bound on its lengths is part of `Config.Valid`.
 Instead `create` either refuses or makes a machine that stands for the
-initial state (`initialization`). The refusal is for lack of room only: a
-configuration every 32-bit machine can index is always created
-(`Config.Small`, `creation`). That is a floor, not a limit. Once a machine is
+initial state (`initialization`). The refusal is meant for lack of room. What
+is required is the floor: a configuration every 32-bit machine can index is
+always created (`Config.Small`, `creation`). It is not a limit. Once a machine is
 created, every timely call answers: the room a running network needs was
 settled at creation.
 
