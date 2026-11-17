@@ -4053,7 +4053,10 @@ where it is.
   as the head is complete, the content as it arrives, and the end of the body;
   or a diagnosed error. It stops at the message boundary. The octets after it
   belong to the next message, or to the new protocol after a 101 or a
-  successful CONNECT (RFC 9112 6.3, 9.2; RFC 9110 7.8, 9.3.6). Rust:
+  successful CONNECT (RFC 9112 6.3, 9.2; RFC 9110 7.8, 9.3.6). A server
+  decoder that reports an error and closes reads no further, so that report is
+  judged on the octets it had read, not on octets that arrive after them
+  (`ReadTo`; RFC 9112 9.3, 9.5). Rust:
   `Message::<CAP>::request()` or `Message::<CAP>::response(method)`, stepped
   over the stream, with `end()` when the stream ends. Its `Event` spans resolve
   to the octets they name, and its field events make up the head.
@@ -4209,8 +4212,9 @@ structure Report where
   stop : Option After
 
 /-- A decoder, as the obligations see it. `read cfg side input conn` is its
-report after reading `input` from the first octet of a message, and the end of
-the stream when `conn` is not `open`. -/
+report when the stream holds `input` from the first octet of a message, and has
+ended when `conn` is not `open`. A server decoder that stopped and closed
+before the end of `input` did not read the rest (`ReadTo`). -/
 structure Decoder where
   read : DecoderConfig → Side → Bytes → ConnEnd → Report
 
@@ -4329,6 +4333,17 @@ def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep 
     ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
   | _ :: _ => False
 
+/-- The octets a report is judged on. A decoder that has stopped and closed reads no
+further (RFC 9112 9.5: "A client, server, or proxy MAY close the transport connection at
+any time"; 9.3: a server reads the entire request body "or close[s] the connection after
+sending its response"), so its report is judged on the octets it had read: `seen`, a proper
+prefix of `input`, with the stream still open after them. Any other report is judged on
+all of `input`. -/
+def ReadTo (input : Bytes) (conn : ConnEnd) (rep : Report) (seen : Bytes) (conn' : ConnEnd) :
+    Prop :=
+  (seen = input ∧ conn' = conn) ∨
+  (rep.stop = some .close ∧ conn' = .open ∧ ∃ more, more ≠ [] ∧ input = seen ++ more)
+
 /-- A response head the decoder may deliver (RFC 9112 4, 5, 6.3; RFC 9110 5.4). -/
 def ResponseHeadOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
     (input : Bytes) (r : Response) (kind : BodyKind) : Prop :=
@@ -4434,9 +4449,10 @@ structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
   unfinished message's report: no event is retracted or changed. -/
   streams : ∀ side input more conn, (dec.read cfg side input .open).stop = none →
     (dec.read cfg side input .open).events <+: (dec.read cfg side (input ++ more) conn).events
-  /-- Every report on a request. -/
+  /-- Every report on a request, judged on the octets the decoder read (`ReadTo`). -/
   request : server = true →
-    ∀ input conn, RequestReportOk cfg input conn (dec.read cfg .request input conn)
+    ∀ input conn, ∃ seen conn', ReadTo input conn (dec.read cfg .request input conn) seen conn' ∧
+      RequestReportOk cfg seen conn' (dec.read cfg .request input conn)
   /-- Every report on a response. -/
   response : server = false → ∀ method requestFields input conn,
     ResponseReportOk cfg method requestFields input conn
