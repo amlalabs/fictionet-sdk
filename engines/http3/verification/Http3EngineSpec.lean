@@ -2743,8 +2743,53 @@ inductive Opportunity where
   | service
   | resume (stream : Nat) (duplicates excess repair : Bool)
   | expire (push : Nat)
-  | retire (stream : Nat)
-  | retirePush (push : Nat)
+
+/-- RFC 9114 sections 4.1, 4.6 and 7.2.5; RFC 9000 section 4.6: a finished
+row the engine itself finds. The driver does not name it. The old
+`Opportunity.retire id` and `Opportunity.retirePush push` made retirement
+happen only when an outside scheduler guessed a retirable identity, so a
+correct driver could keep every finished row forever. -/
+noncomputable def retireCandidate (c : Config) (s : Connection) : Option Nat := by
+  classical
+  exact if found : ∃ id, Retirable c s id then some (Classical.choose found) else none
+
+noncomputable def retirePushCandidate (c : Config) (s : Connection) : Option Nat := by
+  classical
+  exact if found : ∃ push, PushRetirable c s push then some (Classical.choose found) else none
+
+theorem retireCandidate_some {c : Config} {s : Connection} {id : Nat}
+    (chosen : retireCandidate c s = some id) : Retirable c s id := by
+  unfold retireCandidate at chosen
+  split at chosen
+  · rename_i found
+    cases chosen
+    exact Classical.choose_spec found
+  · cases chosen
+
+theorem retireCandidate_none {c : Config} {s : Connection}
+    (none_ : retireCandidate c s = none) (id : Nat) : ¬ Retirable c s id := by
+  unfold retireCandidate at none_
+  split at none_
+  · cases none_
+  · rename_i absent
+    exact fun ready => absent ⟨id, ready⟩
+
+theorem retirePushCandidate_some {c : Config} {s : Connection} {push : Nat}
+    (chosen : retirePushCandidate c s = some push) : PushRetirable c s push := by
+  unfold retirePushCandidate at chosen
+  split at chosen
+  · rename_i found
+    cases chosen
+    exact Classical.choose_spec found
+  · cases chosen
+
+theorem retirePushCandidate_none {c : Config} {s : Connection}
+    (none_ : retirePushCandidate c s = none) (push : Nat) : ¬ PushRetirable c s push := by
+  unfold retirePushCandidate at none_
+  split at none_
+  · cases none_
+  · rename_i absent
+    exact fun ready => absent ⟨push, ready⟩
 
 /-- Only the permitted prefix is offered during startup. Testing the whole
 outlet would incorrectly hide an open request behind a later application write. -/
@@ -2807,7 +2852,13 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
     if s.closed = false ∧ InputReady c s .sendOpportunity ∧
       ((s.opening = none ∧ nextCritical s ≠ none) ∨
         (s.localDecoder ≠ none ∧ (s.qpack.feedback ≠ [] ∨ s.qpack.reportedReceived < s.qpack.decoding.insertCount)))
-    then some .sendOpportunity else none
+    then some .sendOpportunity
+    else if s.closed = false ∧ s.restartPending = none then
+      match retireCandidate c s, retirePushCandidate c s with
+      | some id, _ => some (.retireStream id)
+      | none, some push => some (.retirePush push)
+      | none, none => none
+    else none
   | .resume id duplicates excess repair =>
     if s.closed = false ∧ InputReady c s (.resume id duplicates excess repair) ∧
       ∃ r, s.streams id = some r ∧ r.receivingOpen = true ∧ r.pending ≠ [] ∧
@@ -2818,12 +2869,6 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
       ∃ p, s.pushes push = some p ∧ p.fields = none ∧ p.stream ≠ none ∧
         p.firstSeen + c.pushWaitMilliseconds ≤ s.now
     then some (.expirePush push) else none
-  | .retire id =>
-    if s.closed = false ∧ InputReady c s (.retireStream id) ∧ Retirable c s id
-    then some (.retireStream id) else none
-  | .retirePush push =>
-    if s.closed = false ∧ InputReady c s (.retirePush push) ∧ PushRetirable c s push
-    then some (.retirePush push) else none
 
 /-- Progress constrains the driver at real opportunities. It does not assume
 future network progress or consumer room. Eventual service additionally needs
@@ -2876,7 +2921,24 @@ theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) 
     next ready =>
       cases chosen
       exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _, .core _ (.startup s), .inl rfl, rfl⟩⟩
-    next => cases chosen
+    next =>
+      split at chosen
+      next live =>
+        cases stream : retireCandidate c s with
+        | some id =>
+          simp only [stream] at chosen
+          cases chosen
+          exact ⟨_, Or.inl ⟨live.1, by simp [InputReady, live.2], _, _,
+            .core _ (.retireStream s id (retireCandidate_some stream)), .inl rfl, rfl⟩⟩
+        | none =>
+          cases push : retirePushCandidate c s with
+          | some p =>
+            simp only [stream, push] at chosen
+            cases chosen
+            exact ⟨_, Or.inl ⟨live.1, by simp [InputReady, live.2], _, _,
+              .core _ (.retirePush s p (retirePushCandidate_some push)), .inl rfl, rfl⟩⟩
+          | none => simp [stream, push] at chosen
+      next => cases chosen
   | resume id duplicates excess repair =>
     simp only [dispatch] at chosen
     split at chosen
@@ -2893,22 +2955,24 @@ theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) 
       exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
         .core _ (.expirePush s push p found unknown stream due), .inl rfl, rfl⟩⟩
     next => cases chosen
-  | retire id =>
-    simp only [dispatch] at chosen
-    split at chosen
-    next ready =>
-      cases chosen
-      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
-        .core _ (.retireStream s id ready.2.2), .inl rfl, rfl⟩⟩
-    next => cases chosen
-  | retirePush push =>
-    simp only [dispatch] at chosen
-    split at chosen
-    next ready =>
-      cases chosen
-      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
-        .core _ (.retirePush s push ready.2.2), .inl rfl, rfl⟩⟩
-    next => cases chosen
+
+/-- A live service turn whose decision is none leaves no finished stream or
+push: retirement is the engine's own duty at every service turn, not a
+guess by the driver (RFC 9114 sections 4.1, 4.6 and 7.2.5). -/
+theorem service_idle_retired (c : Config) (s : Connection) (live : s.closed = false)
+    (current : s.restartPending = none) (idle : dispatch c s .service = none) :
+    (∀ id, ¬ Retirable c s id) ∧ ∀ push, ¬ PushRetirable c s push := by
+  classical
+  simp only [dispatch] at idle
+  split at idle
+  · cases idle
+  · simp only [live, current, and_self, ite_true] at idle
+    cases stream : retireCandidate c s with
+    | some id => simp [stream] at idle
+    | none =>
+      cases push : retirePushCandidate c s with
+      | some p => simp [stream, push] at idle
+      | none => exact ⟨retireCandidate_none stream, retirePushCandidate_none push⟩
 
 /-- RFC 9114 sections 3 through 10 and RFC 9204: the engine contract is
 its valid initial state, stateful transitions and scheduling obligations. -/
@@ -4711,6 +4775,93 @@ theorem startup_successor {c : Config} {n : Negotiated} {after : Connection}
     simp [closeNotifications, flushFeedback, requestStartup, requestCritical, nextCritical, initial]
   · cases drain
 
+/-- Retiring a stream has exactly one result, with no output effect. -/
+theorem retire_successor {c : Config} {s after : Connection} {id : Nat}
+    (step : Step c s (.retireStream id) after) : after = retireStream s id := by
+  rcases step with ⟨_, _, intermediate, chosen, result, choices, rfl⟩ | ⟨_, _, drain, _⟩
+  · have core : intermediate = retireStream s id := by
+      cases result with
+      | core next valid => cases valid; rfl
+      | escalate next _ error valid live detected kind =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retireStream] at produced
+        subst added
+        simp at member
+      | errorResponse next _ r status fields sec clean valid live detected =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retireStream] at produced
+        subst added
+        simp at member
+      | finalInsteadOfContinue next base response _ fields sec body valid continued =>
+        cases valid
+        simp [retireStream] at continued
+      | otherOversizedStatus next _ r status fields sec added valid found produced oversized =>
+        cases valid
+        simp [retireStream] at produced
+        subst added
+        simp at oversized
+      | cancelAfterReset _ r error input => cases input
+    subst core
+    have same : chosen = retireStream s id := by
+      rcases choices with same | ⟨old, fresh, produced, lengths, _, rfl⟩
+      · exact same
+      · simp [retireStream] at produced
+        subst old
+        have empty : fresh = [] := List.eq_nil_of_length_eq_zero (by simpa using lengths.symm)
+        subst empty
+        simp [retireStream]
+    subst same
+    simp [closeNotifications, retireStream]
+  · cases drain
+
+/-- A retirement the reference service turn chooses is always ready: it has
+no output effect, so no reservation can fail. The driver cannot withhold it. -/
+theorem retire_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {st : σ} {id : Nat}
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (live : (impl.view st).closed = false) (current : (impl.view st).restartPending = none)
+    (ready : Retirable config (impl.view st) id) :
+    impl.ready st (.retireStream id) = true := by
+  have legal : Step config (impl.view st) (.retireStream id) (retireStream (impl.view st) id) :=
+    Or.inl ⟨live, by simp [InputReady, current], _, _, .core _ (.retireStream _ id ready), .inl rfl,
+      by simp [closeNotifications, retireStream]⟩
+  have previewed := ob.prepareComplete config _ _ _ valid reachable legal
+  unfold Engine.ready
+  cases prepared : impl.prepare st (.retireStream id) with
+  | none => simp [prepared] at previewed
+  | some plan =>
+    obtain ⟨step, realizes, _⟩ := ob.prepareSound config _ _ plan valid reachable prepared
+    apply (Output.reserve_iff_bounded realizes).2
+    rw [retire_successor step]
+    exact ob.reachableBounded config st valid reachable
+
+/-- The actual driver retires whatever the reference service turn retires. -/
+theorem drive_retires {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {st : σ} {id : Nat}
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (chosen : dispatch config (impl.view st) .service = some (.retireStream id)) :
+    impl.drive config st .service = some (.retireStream id) := by
+  have legal := dispatch_step config (impl.view st) .service _ chosen
+  obtain ⟨_, step⟩ := legal
+  rcases step with ⟨live, inputReady, _, _, result, _, _⟩ | ⟨_, _, drain, _⟩
+  · have current : (impl.view st).restartPending = none := by
+      cases restart : (impl.view st).restartPending with
+      | none => rfl
+      | some _ => simp [InputReady, restart] at inputReady
+    have retirable : Retirable config (impl.view st) id := by
+      cases result with
+      | core next core => cases core; assumption
+      | escalate next _ _ core => cases core; assumption
+      | errorResponse next _ _ _ _ _ _ core => cases core; assumption
+      | finalInsteadOfContinue next _ _ _ _ _ _ core => cases core; assumption
+      | otherOversizedStatus next _ _ _ _ _ _ core => cases core; assumption
+      | cancelAfterReset _ _ _ input => cases input
+    rw [ob.drive config st .service valid reachable]
+    simp [Engine.dispatch, chosen, retire_ready ob valid reachable live current retirable]
+  · cases drain
+
 /-- An engine meeting the obligations does open its control stream: from
 its start, the startup turn is ready. With capacity ⟨0, 0, 0, 0⟩ this was
 false while every old obligation held (RFC 9114 sections 6.2.1 and 7.2.4.2). -/
@@ -4745,6 +4896,16 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
         Output.deferred, flushFeedback, requestStartup, requestCritical, nextCritical, initial,
         criticalRequest, Critical.ticket, Lower.epochBarrier]
     omega
+
+#print axioms startup_successor
+#print axioms startup_ready
+#print axioms retire_successor
+#print axioms retire_ready
+#print axioms drive_retires
+#print axioms Output.reserve_iff_bounded
+#print axioms Output.drained_feedback_fits
+#print axioms admitted_headers_encodable
+#print axioms admitted_promise_encodable
 
 end Interface
 
