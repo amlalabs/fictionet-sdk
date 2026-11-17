@@ -298,6 +298,105 @@ structure Binding where
   port : Word
   deriving DecidableEq
 
+private def Address.orderKey : Address → List Nat
+  | .v4 bytes _ => 0 :: bytes.map Fin.val
+  | .v6 bytes _ => 1 :: bytes.map Fin.val
+
+private theorem Address.orderKey_injective : Function.Injective Address.orderKey := by
+  intro a b h
+  cases a <;> cases b <;>
+    simp_all [Address.orderKey, List.map_inj_right (fun _ _ h => Fin.eq_of_val_eq h)]
+
+private def Binding.orderKey (b : Binding) : List Nat :=
+  b.port.val :: (match b.address with | none => [] | some a => a.orderKey)
+
+private theorem Binding.orderKey_injective : Function.Injective Binding.orderKey := by
+  intro a b h
+  obtain ⟨hp, ha⟩ := List.cons.inj h
+  have he : a.address = b.address := by
+    cases hx : a.address <;> cases hy : b.address
+    · rfl
+    · rename_i y
+      cases y <;> simp [hx, hy, Address.orderKey] at ha
+    · rename_i x
+      cases x <;> simp [hx, hy, Address.orderKey] at ha
+    · simp only [hx, hy] at ha
+      exact congrArg some (Address.orderKey_injective ha)
+  have hp' : a.port = b.port := Fin.eq_of_val_eq hp
+  cases a; cases b; simp_all [Binding.orderKey]
+
+section BindingOrder
+
+local instance : LinearOrder Binding := LinearOrder.lift' Binding.orderKey Binding.orderKey_injective
+
+private def bindingBefore (a b : Binding) : Bool :=
+  !(b.orderKey.lex a.orderKey (fun x y => decide (x < y)))
+
+private theorem bindingBefore_eq (a b : Binding) : bindingBefore a b = decide (a ≤ b) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [bindingBefore, Bool.not_eq_true', List.lex_eq_decide_lex,
+    decide_eq_false_iff_not, decide_eq_true_eq]
+  change ¬ b.orderKey < a.orderKey ↔ a.orderKey ≤ b.orderKey
+  exact not_lt
+
+private def insertBinding (a : Binding) : List Binding → List Binding
+  | [] => [a]
+  | b :: bs => if bindingBefore a b then a :: b :: bs else b :: insertBinding a bs
+
+private theorem insertBinding_eq (a : Binding) (bs : List Binding) :
+    insertBinding a bs = List.orderedInsert (· ≤ ·) a bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    by_cases h : a ≤ b <;> simp [insertBinding, List.orderedInsert, bindingBefore_eq, h, ih]
+
+/-- Engine policy: bindings have a canonical order by port and address.
+RFC 768's User Interface does not expose binding enumeration or insertion
+history. The state view records the bound endpoints without that history. -/
+def orderedBindings : List Binding → List Binding
+  | [] => []
+  | b :: bs => insertBinding b (orderedBindings bs)
+
+private theorem orderedBindings_eq_insertionSort (bs : List Binding) :
+    orderedBindings bs = List.insertionSort (· ≤ ·) bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih => simp only [orderedBindings, List.insertionSort_cons, insertBinding_eq, ih]
+
+theorem orderedBindings_perm (bs : List Binding) : (orderedBindings bs).Perm bs := by
+  rw [orderedBindings_eq_insertionSort]
+  exact List.perm_insertionSort _ _
+
+@[simp] theorem mem_orderedBindings (b : Binding) (bs : List Binding) :
+    b ∈ orderedBindings bs ↔ b ∈ bs := (orderedBindings_perm bs).mem_iff
+
+@[simp] theorem length_orderedBindings (bs : List Binding) :
+    (orderedBindings bs).length = bs.length := (orderedBindings_perm bs).length_eq
+
+theorem orderedBindings_pairwise (bs : List Binding) :
+    (orderedBindings bs).Pairwise (· ≤ ·) := by
+  rw [orderedBindings_eq_insertionSort]
+  exact List.pairwise_insertionSort (· ≤ ·) bs
+
+theorem orderedBindings_eq_of_perm {xs ys : List Binding} (h : xs.Perm ys) :
+    orderedBindings xs = orderedBindings ys :=
+  ((orderedBindings_perm xs).trans (h.trans (orderedBindings_perm ys).symm)).eq_of_pairwise'
+    (orderedBindings_pairwise xs) (orderedBindings_pairwise ys)
+
+@[simp] theorem orderedBindings_idem (bs : List Binding) :
+    orderedBindings (orderedBindings bs) = orderedBindings bs :=
+  orderedBindings_eq_of_perm (orderedBindings_perm bs)
+
+theorem orderedBindings_filter (bs : List Binding) (p : Binding → Bool) :
+    orderedBindings ((orderedBindings bs).filter p) = (orderedBindings bs).filter p := by
+  rw [orderedBindings_eq_insertionSort]
+  exact ((orderedBindings_pairwise bs).filter p).insertionSort_eq
+
+#print axioms orderedBindings_eq_of_perm
+#print axioms orderedBindings_filter
+
+end BindingOrder
+
 /-- RFC 768 User Interface: a send specifies "the data, source and destination
 ports and addresses". The source port is that of the sending endpoint
 `binding` (RFC 768 Fields: the source port "indicates the port of the sending
@@ -738,7 +837,7 @@ def BindResult (s : State) (address : Option Address) (port : Word)
 def bind (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) : State :=
   { s with
-    bound := (match result with | .ok b => [b] | .error _ => []) ++ s.bound,
+    bound := (match result with | .ok b => orderedBindings (b :: s.bound) | .error _ => s.bound),
     answer := some (.bound address port result) }
 
 /-- Unbinding discards what the binding still holds. -/
@@ -1671,7 +1770,7 @@ theorem bind_keeps_noOverlap (s : State) (address : Option Address) (port : Word
       · have : conflicts s b = true := List.any_eq_true.mpr ⟨y, my, h⟩
         rw [free] at this; cases this
     intro x mx y my hxy
-    simp only [bind, List.singleton_append, List.mem_cons] at mx my
+    simp only [bind, mem_orderedBindings, List.mem_cons] at mx my
     rcases mx with rfl | mx <;> rcases my with rfl | my
     · rfl
     · rw [overlap_comm] at hxy; rw [none y my] at hxy; cases hxy
@@ -1703,6 +1802,29 @@ theorem transition_keeps_noOverlap (s s' : State) (a : Action) (o : Observation)
 theorem initial_noOverlap (addresses : List Address) (ip : IpServices) (n q : Nat)
     (e : PortRange) (r c : Bool) : NoOverlap (initial addresses ip n q e r c) := by
   intro x mx; simp [initial] at mx
+
+/-- Canonical binding enumeration is preserved by every action. -/
+theorem Transition.ordered {s s' : State} {a : Action} {o : Observation}
+    (t : Transition s a o s') (h : orderedBindings s.bound = s.bound) :
+    orderedBindings s'.bound = s'.bound := by
+  cases t with
+  | ipInput i => simpa only [ipInput_bound] using h
+  | userBind _ _ result _ _ => cases result <;> simp only [bind, orderedBindings_idem, h]
+  | userUnbind b =>
+    simpa only [unbind, h] using orderedBindings_filter s.bound (fun x => x != b)
+  | drainUser b => simp only [userOutput]; split <;> exact h
+  | drainIp => simp only [ipOutput]; split <;> exact h
+  | _ => exact h
+
+theorem Run.ordered {s s' : State} {as_ : List Action} {os : List Observation}
+    (run : Run s as_ os s') (h : orderedBindings s.bound = s.bound) :
+    orderedBindings s'.bound = s'.bound := by
+  induction run with
+  | nil => exact h
+  | cons t _ ih => exact ih (t.ordered h)
+
+#print axioms Transition.ordered
+#print axioms Run.ordered
 
 /-- With no overlapping bindings, an address and port a binding covers are
 looked up to that binding. -/
