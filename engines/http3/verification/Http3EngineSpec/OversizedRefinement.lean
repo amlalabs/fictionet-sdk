@@ -2,6 +2,7 @@ import Http3EngineSpec.InputRefinement
 import Http3EngineSpec.ResourceRefinement
 import Http3EngineSpec.FieldRefinement
 import Http3EngineSpec.Sections
+import Http3EngineSpec.FieldRefusalRules
 
 namespace Http3Engine.Refinement
 
@@ -31,6 +32,27 @@ theorem prefix_minimum_protocol (table : Table) (sec : Section) (lines : List Re
     (by simpa only [same] using resolved)
   simpa only [protocol_field_size] using decoded
 
+theorem prefix_minimum_shared (lines : List Rep) :
+    Http3Spec.fieldPrefixMinimum lines = (lines.map representationMinimum).sum := rfl
+
+/-- The protocol's partial-section refusal permission is discharged by
+the actual parse and computed minimum supplied by this Step, not by a
+claimed size or an invented complete field section. -/
+theorem step_oversized_protocol {c : Config} (configuration : ConfigValid c)
+    {before after : Connection} {id minimum : Nat}
+    (step : Step c before (.sectionTooLarge id minimum) after) :
+    ∃ limits bytes lines, VarInt bytes.length ∧ Qpack.Interface.readReps limits bytes = .ok lines ∧
+      Http3Spec.msgErr ∈ Http3Spec.fieldPrefixErrors (settingsValues c.localSettings).fields limits bytes := by
+  obtain ⟨limits, bytes, lines, bounded, parsed, size, large⟩ := step_oversized_source step
+  have advertised : (settingsValues c.localSettings).fields = some c.fieldMax := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, present, _⟩ := configuration
+    cases found : (settingsValues c.localSettings).fields with
+    | none => exact False.elim (present found)
+    | some maximum => simp [Config.fieldMax, found]
+  refine ⟨limits, bytes, lines, bounded, parsed, ?_⟩
+  simp [Http3Spec.fieldPrefixErrors, advertised, parsed, prefix_minimum_shared,
+    ← size, large, Http3Spec.errIf]
+
 open Interface.Sections.Examples in
 /-- The concrete five-octet reader refusal remains admitted. Its declared
 frame still has an unread suffix; no completion or decoded-field assertion
@@ -52,6 +74,8 @@ theorem excessive_reader_step :
 
 #print axioms step_oversized_source
 #print axioms prefix_minimum_protocol
+#print axioms prefix_minimum_shared
+#print axioms step_oversized_protocol
 #print axioms excessive_reader_step
 
 end Http3Engine.Refinement
