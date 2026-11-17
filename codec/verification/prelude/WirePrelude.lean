@@ -103,6 +103,18 @@ theorem beNat_beBytes (w n : Nat) : beNat (beBytes w n) = n % 256 ^ w := by
     rw [beBytes, beNat_cons, length_beBytes, ih, byte_val, pow_succ, Nat.mod_mul]
     ring
 
+/-- Only the low `w` bytes of `n` are written. -/
+theorem beBytes_beNat.beBytes_mod (w n : Nat) : beBytes w (n % 256 ^ w) = beBytes w n := by
+  induction w generalizing n with
+  | zero => rfl
+  | succ w ih =>
+    simp only [beBytes]
+    congr 1
+    · apply UScalar.eq_of_val_eq
+      rw [byte_val, byte_val, pow_succ, Nat.mod_mul_right_div_self]
+      simp [Nat.mod_mod_of_dvd]
+    · rw [← ih n, ← ih (n % 256 ^ (w + 1)), pow_succ, Nat.mod_mul_right_mod]
+
 theorem beBytes_beNat (l : Bytes) : beBytes l.length (beNat l) = l := by
   induction l with
   | nil => rfl
@@ -116,22 +128,8 @@ theorem beBytes_beNat (l : Bytes) : beBytes l.length (beNat l) = l := by
       rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hl]
     rw [hd, byte_val_self]
     congr 1
-    have := beBytes_mod l.length (b.val * 256 ^ l.length + beNat l)
+    have := beBytes_beNat.beBytes_mod l.length (b.val * 256 ^ l.length + beNat l)
     rw [← this, hm, ih]
-where
-  /-- Only the low `w` bytes of `n` are written. -/
-  beBytes_mod : ∀ (w n : Nat), beBytes w (n % 256 ^ w) = beBytes w n := by
-    intro w
-    induction w with
-    | zero => intro n; rfl
-    | succ w ih =>
-      intro n
-      simp only [beBytes]
-      congr 1
-      · apply UScalar.eq_of_val_eq
-        rw [byte_val, byte_val, pow_succ, Nat.mod_mul_right_div_self]
-        simp [Nat.mod_mod_of_dvd]
-      · rw [← ih n, ← ih (n % 256 ^ (w + 1)), pow_succ, Nat.mod_mul_right_mod]
 
 /-! ## Little-endian numbers -/
 
