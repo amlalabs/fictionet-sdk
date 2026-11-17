@@ -23,11 +23,17 @@ namespace CryptoSpec
 
 open Wire
 
-/-- The longest octet string an INTERFACE function takes or fills. The Rust
-functions take octet strings as slices, and a slice holds at most
-`usize::MAX` octets, which is at least 2^32 - 1 on every platform Rust and
-Aeneas support. The obligations quantify over every input that fits. -/
-def sliceMax : Nat := 2 ^ 32 - 1
+/-- The platform's `usize::MAX`: an upper bound on every Rust slice length.
+The obligations include every input representable on that platform, including
+inputs longer than four GiB on a 64-bit platform. -/
+def sliceMax : Nat := 2 ^ System.Platform.numBits - 1
+
+theorem sliceMax_ge : 2 ^ 32 - 1 ≤ sliceMax := by
+  rcases System.Platform.numBits_eq with h | h <;> simp [sliceMax, h]
+
+theorem sliceMax_pos : 0 < sliceMax := by
+  have := sliceMax_ge
+  omega
 
 /-- The largest hash block (B, RFC 2104 section 2) the generic constructions
 take. The Rust constructions hold K0 in a buffer of this many octets
@@ -77,11 +83,76 @@ theorem AeadAlg.reference_meets (alg : AeadAlg) :
   · exact ⟨aes128CcmRef_valid, rfl, by decide, by decide⟩
   · exact ⟨aes128Ccm8Ref_valid, rfl, by decide, by decide⟩
 
+/-- RFC 8446 section 7 and section 4.4.4: the schedule for one hash
+instance. Secret outputs have the hash's output length. -/
+structure Tls13Schedule where
+  earlySecret : Option Bytes → Bytes
+  derivedSalt : Bytes → Option Bytes
+  handshakeSecret : Bytes → Option Bytes → Option Bytes
+  masterSecret : Bytes → Option Bytes
+  deriveSecret : (secret label transcriptHash : Bytes) → Option Bytes
+  scheduleSecret : Bytes → ScheduleLabel → Bytes → Option Bytes
+  nextTrafficSecret : Bytes → Option Bytes
+  trafficKey : Bytes → Nat → Option Bytes
+  trafficIv : Bytes → Nat → Option Bytes
+  exporter : (secret label contextValue : Bytes) → Nat → Option Bytes
+  finishedKey : Bytes → Option Bytes
+  verifyData : (baseKey transcriptHash : Bytes) → Option Bytes
+
+/-- Every schedule function equals its RFC definition, including refusal
+outside the label and expansion bounds. Secret inputs meet RFC 5869's PRK
+domain; the RFC does not prescribe expansion with a shorter PRK. -/
+structure Tls13Schedule.Obligations (s : Tls13Schedule) (H : HashFn) : Prop where
+  earlySecret_eq : ∀ psk, (∀ p ∈ psk, p.length ≤ sliceMax) →
+    s.earlySecret psk = CryptoSpec.earlySecret H psk
+  derivedSalt_eq : ∀ secret, secret.length ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.derivedSalt secret = some (CryptoSpec.derivedSalt H secret)
+  handshakeSecret_eq : ∀ early dhe, early.length ≤ sliceMax →
+    (∀ d ∈ dhe, d.length ≤ sliceMax) →
+    HkdfPrkOk H early →
+    s.handshakeSecret early dhe = some (CryptoSpec.handshakeSecret H early dhe)
+  masterSecret_eq : ∀ handshake, handshake.length ≤ sliceMax →
+    HkdfPrkOk H handshake →
+    s.masterSecret handshake = some (CryptoSpec.masterSecret H handshake)
+  deriveSecret_eq : ∀ secret label th, secret.length ≤ sliceMax → label.length ≤ sliceMax →
+    th.length ≤ sliceMax → HkdfPrkOk H secret → s.deriveSecret secret label th =
+      if ExpandLabelOk H label th H.outLen then some (CryptoSpec.deriveSecret H secret label th)
+      else none
+  scheduleSecret_eq : ∀ secret label th, secret.length ≤ sliceMax → th.length ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.scheduleSecret secret label th =
+      if th.length ≤ 255 then some (CryptoSpec.scheduleSecret H secret label th) else none
+  nextTrafficSecret_eq : ∀ secret, secret.length ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.nextTrafficSecret secret = some (CryptoSpec.nextTrafficSecret H secret)
+  trafficKey_eq : ∀ secret l, secret.length ≤ sliceMax → l ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.trafficKey secret l =
+      if ExpandLabelOk H (ascii "key") [] l then some (CryptoSpec.trafficKey H secret l) else none
+  trafficIv_eq : ∀ secret l, secret.length ≤ sliceMax → l ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.trafficIv secret l =
+      if ExpandLabelOk H (ascii "iv") [] l then some (CryptoSpec.trafficIv H secret l) else none
+  exporter_eq : ∀ secret label context l, secret.length ≤ sliceMax → label.length ≤ sliceMax →
+    context.length ≤ sliceMax → l ≤ sliceMax → HkdfPrkOk H secret →
+    s.exporter secret label context l =
+      if ExpandLabelOk H label (H.digest []) H.outLen ∧
+          ExpandLabelOk H (ascii "exporter") (H.digest context) l then
+        some (CryptoSpec.exporter H secret label context l) else none
+  finishedKey_eq : ∀ secret, secret.length ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.finishedKey secret = some (CryptoSpec.finishedKey H secret)
+  verifyData_eq : ∀ secret th, secret.length ≤ sliceMax → th.length ≤ sliceMax →
+    HkdfPrkOk H secret →
+    s.verifyData secret th = some (CryptoSpec.verifyData H secret th)
+
 /-- The generic constructions an implementation provides, over any hash
 state. They use no primitive but the hash they are given, so their
 obligations (`Constructions.Obligations`) are met, and proved, apart from the
 primitives'. -/
 structure Constructions where
+  tls13 : {σ : Type} → IncrementalHash σ → Tls13Schedule
   /-- HMAC over any hash state; every key and text is accepted. -/
   hmac : {σ : Type} → IncrementalHash σ → (key text : Bytes) → Bytes
   hkdfExtract : {σ : Type} → IncrementalHash σ → (salt : Option Bytes) → (ikm : Bytes) → Bytes
@@ -98,6 +169,9 @@ structure Constructions where
 every hash state that computes a valid hash with a block of at most
 `blockMax` octets, on every input that fits in a slice (`sliceMax`). -/
 structure Constructions.Obligations (c : Constructions) : Prop where
+  /-- RFC 8446 section 7 and section 4.4.4: the entire schedule. -/
+  tls13_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
+    H.blockLen ≤ blockMax → I.Computes H → (c.tls13 I).Obligations H
   /-- RFC 2104 2: HMAC. -/
   hmac_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → H.blockLen ≤ blockMax →
     I.Computes H → ∀ key text, key.length ≤ sliceMax → text.length ≤ sliceMax →
@@ -166,6 +240,12 @@ structure CryptoImpl extends Constructions where
   /-- FIPS 203 Appendix B: the implementation's bound on SampleNTT's loop,
   `none` for no bound. -/
   mlkemLimit : MlKem.Limit
+  /-- Hybrid draft section 4.1: decapsulation key and client share. -/
+  hybridOffer : (d z x : Bytes) → Option (Bytes × Bytes)
+  /-- Hybrid draft sections 4.2 and 4.3: server share and shared secret. -/
+  hybridServer : (share m y : Bytes) → Option (Bytes × Bytes)
+  /-- Hybrid draft sections 4.2 and 4.3: client's shared secret. -/
+  hybridClient : (dk x share : Bytes) → Option Bytes
 
 /-- The obligations. Each field cites the rule it discharges; the
 constructions' are `Constructions.Obligations`. -/
@@ -258,5 +338,18 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop
   refused. -/
   mlkem768_decaps_eq : ∀ dk ct, dk.length ≤ sliceMax → ct.length ≤ sliceMax →
     c.mlkem768.decaps dk ct = MlKem.decaps MlKem.mlkem768 c.mlkemLimit dk ct
+  /-- Hybrid draft section 4.1: client key generation and share ordering. -/
+  hybridOffer_eq : ∀ d z x, d.length = 32 → z.length = 32 → x.length = 32 →
+    c.hybridOffer d z x = X25519MlKem768.offer (MlKem.kem MlKem.mlkem768 c.mlkemLimit) d z x
+  /-- Hybrid draft sections 4.2 and 4.3: exact share lengths, checked
+  encapsulation key, X25519 validation and secret concatenation. -/
+  hybridServer_eq : ∀ share m y, share.length ≤ sliceMax → m.length = 32 → y.length = 32 →
+    c.hybridServer share m y =
+      X25519MlKem768.server (MlKem.kem MlKem.mlkem768 c.mlkemLimit) share m y
+  /-- Hybrid draft sections 4.2 and 4.3: exact share lengths,
+  decapsulation checks, X25519 validation and secret concatenation. -/
+  hybridClient_eq : ∀ dk x share, dk.length ≤ sliceMax → x.length = 32 →
+    share.length ≤ sliceMax → c.hybridClient dk x share =
+      X25519MlKem768.client (MlKem.kem MlKem.mlkem768 c.mlkemLimit) dk x share
 
 end CryptoSpec
