@@ -134,6 +134,65 @@ pub enum ReadFunction {
     InputRegisters,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum SingleWriteFunction {
+    Coil,
+    Register,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum SingleWriteRequest {
+    Coil { address: u16, on: bool },
+    Register { address: u16, value: u16 },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum SingleWriteError {
+    PduTooLong,
+    LengthMismatch,
+    IllegalCoilValue,
+}
+
+/// Decode the four data bytes of function 05 or 06.
+pub fn read_single_write(
+    function: SingleWriteFunction,
+    data: &[u8],
+) -> Result<SingleWriteRequest, SingleWriteError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(SingleWriteError::PduTooLong);
+    }
+    if data.len() != 4 {
+        return Err(SingleWriteError::LengthMismatch);
+    }
+    let mut parser = ReadRange::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(write))) => match function {
+            SingleWriteFunction::Coil => {
+                if write.quantity == 0xFF00 {
+                    Ok(SingleWriteRequest::Coil {
+                        address: write.start,
+                        on: true,
+                    })
+                } else if write.quantity == 0 {
+                    Ok(SingleWriteRequest::Coil {
+                        address: write.start,
+                        on: false,
+                    })
+                } else {
+                    Err(SingleWriteError::IllegalCoilValue)
+                }
+            }
+            SingleWriteFunction::Register => Ok(SingleWriteRequest::Register {
+                address: write.start,
+                value: write.quantity,
+            }),
+        },
+        _ => Err(SingleWriteError::LengthMismatch),
+    }
+}
+
 layout! {
     /// Data after the function byte in a primary-table read request.
     pub struct ReadRange {
@@ -352,6 +411,43 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn single_writes_preserve_words_and_enforce_coil_values() {
+        for address in [0, 1, 0x1234, u16::MAX] {
+            for value in [0, 1, 0xFF00, u16::MAX] {
+                let [a1, a0] = address.to_be_bytes();
+                let [v1, v0] = value.to_be_bytes();
+                let data = [a1, a0, v1, v0];
+                assert!(matches!(
+                    read_single_write(SingleWriteFunction::Register, &data),
+                    Ok(SingleWriteRequest::Register { address: a, value: v })
+                        if a == address && v == value
+                ));
+                match value {
+                    0 | 0xFF00 => assert!(matches!(
+                        read_single_write(SingleWriteFunction::Coil, &data),
+                        Ok(SingleWriteRequest::Coil { address: a, on })
+                            if a == address && on == (value == 0xFF00)
+                    )),
+                    _ => assert!(matches!(
+                        read_single_write(SingleWriteFunction::Coil, &data),
+                        Err(SingleWriteError::IllegalCoilValue)
+                    )),
+                }
+            }
+        }
+        for length in [0, 1, 3, 5, 252] {
+            assert!(matches!(
+                read_single_write(SingleWriteFunction::Coil, &vec![255; length]),
+                Err(SingleWriteError::LengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_single_write(SingleWriteFunction::Coil, &[255; 253]),
+            Err(SingleWriteError::PduTooLong)
+        ));
+    }
 
     #[test]
     fn read_replies_match_the_request_and_reject_malformed_pdus() {

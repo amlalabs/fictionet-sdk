@@ -6,6 +6,7 @@ public import FictionetCore
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_ReadFunction
 public import FictionetProtoModbus.Groups.modbus_ReadRange
+public import FictionetProtoModbus.Groups.modbus_ReadRange_CODEC_Seen_Insts_CoreCloneClone_clone
 public import FictionetProtoModbus.Groups.modbus_ReadError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
