@@ -4,6 +4,7 @@ import Http3Payload
 import Http3EngineSpec.Instructions
 import Http3EngineSpec.Scalars
 import Http3EngineSpec.Ingress
+import Http3EngineSpec.Sections
 
 /-!
 Bridges from actual incremental parser schedules to the HTTP engine's batch
@@ -291,6 +292,22 @@ def StreamingEngine.finishData {σ φ π χ ψ δ : Type}
     (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (cursor : δ) : Option (Ingress.Start σ δ) :=
   impl.data.finish engine cursor
 
+noncomputable def StreamingEngine.startHeaders {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (adapter : Adapter) (config : Config)
+    (engine : σ) (stream : Nat) (framed : φ) : Option (Ingress.Start σ (Sections.Cursor φ ψ)) :=
+  (Sections.start impl.transitions impl.frames impl.sections adapter config engine stream framed).map fun cursor =>
+    ⟨engine, cursor⟩
+
+noncomputable def StreamingEngine.readHeaders {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (config : Config) (policy : Policy)
+    (engine : σ) (cursor : Sections.Cursor φ ψ) (input : Bytes) : Ingress.Read σ (Sections.Cursor φ ψ) :=
+  Sections.feed impl.transitions impl.frames impl.sections config policy engine cursor input
+
+def StreamingEngine.finishHeaders {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (config : Config)
+    (engine : σ) (cursor : Sections.Cursor φ ψ) : Option (Ingress.Start σ (Sections.Cursor φ ψ)) :=
+  Sections.finish impl.transitions impl.sections config engine cursor
+
 /-- QPACK instruction ingress is an actual derived operation of the byte
 interface. It calls this implementation's element reader and transition gate;
 its inputs are not independently fabricated whole-instruction events. -/
@@ -338,6 +355,31 @@ structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
   elements : Qpack.Streaming.ReaderObligations impl.elements
   sections : Qpack.Streaming.Section.Obligations impl.sections
   data : DataReadObligations impl.transitions impl.data
+
+theorem StreamingObligations.headers_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (_correct : StreamingObligations trust impl)
+    (config : Config) (policy : Policy) (engine : σ) (cursor : Sections.Cursor φ ψ) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (impl.readHeaders config policy engine cursor input).rest :=
+  Sections.feed_source _ _ _ _ _ _ _ _
+
+theorem StreamingObligations.headers_step {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (config : Config) (policy : Policy) (engine : σ) (cursor : Sections.Cursor φ ψ) (input : Bytes) (event : Event)
+    (valid : ConfigValid config) (reachable : impl.transitions.Reachable trust config engine)
+    (taken : (impl.readHeaders config policy engine cursor input).delivered = some event) :
+    Step config (impl.transitions.view engine)
+      event (impl.transitions.view (impl.readHeaders config policy engine cursor input).engine) :=
+  Sections.delivered_refines correct.transitions _ _ _ _ _ _ _ _ valid reachable taken
+
+theorem StreamingObligations.headers_bounded {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (config : Config) (policy : Policy) (engine : σ) (cursor : Sections.Cursor φ ψ) (input : Bytes)
+    (framed : Sections.FrameSafe impl.frames cursor)
+    (payload : Sections.PayloadSafe impl.sections config.fieldMax cursor) :
+    Sections.FrameSafe impl.frames (impl.readHeaders config policy engine cursor input).cursor ∧
+      Sections.PayloadSafe impl.sections config.fieldMax (impl.readHeaders config policy engine cursor input).cursor :=
+  ⟨Sections.feed_frame_safe _ _ correct.frames _ _ _ _ _ _ framed,
+    Sections.feed_payload_safe _ _ _ correct.sections _ _ _ _ _ payload⟩
 
 theorem StreamingObligations.scalar_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
     {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
