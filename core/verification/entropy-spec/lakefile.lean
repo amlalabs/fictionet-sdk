@@ -15,5 +15,15 @@ package entropySpec where
 
 @[default_target] lean_lib EntropySpec
 
+@[default_target] lean_lib EntropySpecVectors where
+  roots := #[`EntropySpec.Vectors]
+
+-- What holds over every run of the stream: memory, refinement, progress.
+@[default_target] lean_lib EntropySpecRuns where
+  roots := #[`EntropySpec.Runs]
+
 -- A plain model that meets every obligation of the spec at once.
 @[default_target] lean_lib EntropySatisfiable
+
+@[default_target] lean_lib EntropyModelRuns where
+  roots := #[`EntropySpec.ModelRuns]

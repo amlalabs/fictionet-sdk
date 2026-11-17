@@ -107,6 +107,10 @@ impl ReadIpv4 {
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.sum.step(Time(0), &mut Piece::new([byte]));
+        self.header_byte(byte)?;
+        self.finish_byte()
+    }
+    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0 => {
                 if byte >> 4 != 4 {
@@ -174,6 +178,9 @@ impl ReadIpv4 {
                 }
             }
         }
+        Ok(())
+    }
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if self.at != self.length {
             return Ok(());
@@ -527,6 +534,10 @@ impl ReadExtension {
         }
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        self.header_byte(byte)?;
+        self.finish_byte()
+    }
+    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.at == 0 {
             let next_header = match &mut self.value {
                 Extension::HopByHop { next_header, .. }
@@ -603,6 +614,9 @@ impl ReadExtension {
                 },
             }
         }
+        Ok(())
+    }
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if self.at != self.length {
             return Ok(());
@@ -896,6 +910,16 @@ impl<'a> PutExtension<'a> {
                 )
             }
         };
+        Self::finish_header(fixed, kind, length, data, family)
+    }
+
+    fn finish_header(
+        mut fixed: [u8; 12],
+        kind: ExtensionKind,
+        length: usize,
+        data: &'a [u8],
+        family: Family,
+    ) -> Result<Self, Error> {
         let total = length.checked_add(data.len()).ok_or(Error::Length)?;
         match kind {
             ExtensionKind::Fragment => {}
@@ -922,6 +946,16 @@ impl<'a> PutExtension<'a> {
                     .ok_or(Error::Length)?;
             }
         }
+        Self::checked(fixed, kind, length, data, family)
+    }
+
+    fn checked(
+        fixed: [u8; 12],
+        kind: ExtensionKind,
+        length: usize,
+        data: &'a [u8],
+        family: Family,
+    ) -> Result<Self, Error> {
         let mut parser = ReadExtension::new(kind, family);
         parser.step(
             Time(0),
@@ -935,18 +969,20 @@ impl<'a> PutExtension<'a> {
             output?;
         }
         parser.end()?;
-        if matches!(
-            kind,
-            ExtensionKind::HopByHop | ExtensionKind::DestinationOptions
-        ) {
-            check_padding(data)?;
-        }
+        Self::check_data(kind, data)?;
         Ok(Self {
             fixed,
             length,
             at: 0,
             data: PutBytes::new(data),
         })
+    }
+
+    fn check_data(kind: ExtensionKind, data: &[u8]) -> Result<(), Error> {
+        match kind {
+            ExtensionKind::HopByHop | ExtensionKind::DestinationOptions => check_padding(data),
+            _ => Ok(()),
+        }
     }
 }
 

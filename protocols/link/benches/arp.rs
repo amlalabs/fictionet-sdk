@@ -2,6 +2,31 @@ use fictionet_codec::Emit;
 use fictionet_proto_link::{arp, ethernet, ndp};
 use std::hint::black_box;
 
+struct BenchReceiver {
+    target: u128,
+}
+
+impl ndp::ReceiverView for BenchReceiver {
+    fn role(&self) -> ndp::Role {
+        ndp::Role::Host
+    }
+    fn valid(&self, target: u128) -> bool {
+        target == self.target
+    }
+    fn proxied(&self, _: u128) -> bool {
+        false
+    }
+    fn tentative(&self, _: u128) -> bool {
+        false
+    }
+    fn first_hop(&self, _: u128) -> Option<u128> {
+        None
+    }
+    fn configured_mtu(&self) -> Option<u32> {
+        None
+    }
+}
+
 fn main() {
     let case = std::env::args().nth(1);
     let case = match case.as_deref() {
@@ -111,6 +136,9 @@ fn neighbor_discovery(case: &str) {
         source: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
         destination: ndp::ALL_NODES,
         hop_limit: ndp::HOP_LIMIT,
+        extension_length: 0,
+        security_overhead: 0,
+        checksum_destination: None,
     };
     let header = ndp::Header::NeighborSolicitation {
         target: envelope.source,
@@ -142,7 +170,13 @@ fn neighbor_discovery(case: &str) {
                 black_box(emitter.emit(black_box(&mut bytes)));
             }
         } else {
-            let mut parser = ndp::Message::new(envelope).expect("hop limit");
+            let mut parser = ndp::Message::receiving(
+                envelope,
+                BenchReceiver {
+                    target: envelope.source,
+                },
+            )
+            .expect("hop limit");
             let mut piece = Piece::new(Borrowed(black_box(&bytes)));
             loop {
                 parser.step(Time(0), &mut piece);

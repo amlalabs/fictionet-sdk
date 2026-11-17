@@ -1,8 +1,12 @@
-import TimersSpec.Table
-import TimersSpec.Backoff
-import TimersSpec.Nd
-import TimersSpec.Dns
-import TimersSpec.Obligations
+module
+
+public import TimersSpec.Table
+public import TimersSpec.Backoff
+public import TimersSpec.Nd
+public import TimersSpec.Dns
+public import TimersSpec.Obligations
+
+@[expose] public section
 
 /-!
 # Examples and inputs the rules reject
@@ -309,12 +313,15 @@ example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0
 example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [5000, 7000] := by
   decide
 
-/-- Section 7.2.6 literally uses seconds for the numeric RetransTimer
-variable; the 1000 default therefore gives a 1000000 ms NA separation. -/
-example : Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 1000000, 2000000] := by decide
-example : ¬ Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 1000] := by decide
-example : ¬ Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 999999] := by decide
-example : ¬ Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 1000000, 2000000, 3000000] := by decide
+/-- Section 7.2.6: unsolicited NAs at least RetransTimer apart, at most
+MAX_NEIGHBOR_ADVERTISEMENT of them. At the default RetransTimer of 1000 ms,
+1 s spacing passes and 999 ms spacing fails. -/
+example : Nd.UnsolicitedNaScheduleOk (Nd.retransTimer .millisecond) [0, 1000, 2000] := by decide
+example : Nd.UnsolicitedNaScheduleOk (Nd.retransTimer .millisecond) [0, 1500, 4000] := by decide
+example : ¬ Nd.UnsolicitedNaScheduleOk (Nd.retransTimer .millisecond) [0, 999] := by decide
+example : ¬ Nd.UnsolicitedNaScheduleOk (Nd.retransTimer .millisecond) [0, 1000, 1999] := by decide
+example : ¬ Nd.UnsolicitedNaScheduleOk (Nd.retransTimer .millisecond) [0, 1000, 2000, 3000] := by
+  decide
 example : Nd.RaResponseDelayOk .millisecond 500 := by decide
 example : ¬ Nd.RaResponseDelayOk .millisecond 501 := by decide
 example : Nd.RaMulticastScheduleOk .millisecond 10000 [0, 3000, 10000] [0, 10000] := by decide

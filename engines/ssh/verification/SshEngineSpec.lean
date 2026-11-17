@@ -105,7 +105,7 @@ Receive admission precedes ownership transfer of the next packet. When
 `receiveRoom` is false, the adapter leaves the packet in the lower stream;
 it does not call `receive`, reject the packet, or change a sequence number.
 RFC 4253 sections 4 and 6 place this transport over an ordered byte stream.
-The inbox bound alone does not reserve the other effects of processing.
+The inbox and notice bounds do not reserve the other effects of processing.
 
 The protocol adapter implements SshProtoSpec: Ssh.Ident,
 Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq.
@@ -388,6 +388,22 @@ structure Config where
   processing any packet. Stop pulling the byte stream when this queue is
   full; do not reject a valid packet or advance its sequence number. -/
   inboxLimit : Nat := 32
+  /-- RFC 4253 section 11.3: notices for the application, among them every
+  DEBUG message with always_display set, which "SHOULD be displayed". Such
+  a message is consumed by `receive` itself and never enters the inbox, so
+  inbox admission did not bound the notices it adds
+  (`SshSpec.Capacity.debug_notices_unbounded`). Stop pulling the byte
+  stream while this queue is full; the application drains it. -/
+  noticeLimit : Nat := 32
+  /-- RFC 4254 section 4 and engine policy: pending global decisions and
+  our own global calls. Our API is busy at its bound.
+  At capacity the oldest
+  undecided request is refused before the new request is retained, preserving
+  reply order. Trusted configuration does not consume this capacity. -/
+  globalLimit : Nat := 32
+  /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
+  capacity refuse the oldest decision in order before retaining another. -/
+  requestLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -427,7 +443,7 @@ def Config.Valid (c : Config) : Prop :=
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
-  0 < c.inboxLimit
+  0 < c.inboxLimit ∧ 0 < c.noticeLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -792,6 +808,12 @@ def canContinue (c : Config) (a : Authentication) : List Bytes :=
   (((c.plans a.user a.service).map (fun p => remaining p a.completed)).flatten.filter
     (fun m => m != «name» "none")).eraseDups
 
+/-- RFC 4252 section 5.1: retain a successful method only while a plan
+still requires it. Removing another occurrence after every plan has
+exhausted that method cannot change any remaining requirement. -/
+def methodNeeded (c : Config) (a : Authentication) (method : Bytes) : Bool :=
+  (c.plans a.user a.service).any (fun p => method ∈ remaining p a.completed)
+
 /-- RFC 4252 sections 5, 5.1: only one request's response is committed before the next
 request is processed. A continuation is abandoned by the next request with no extra
 failure for the abandoned method. -/
@@ -801,7 +823,8 @@ def authReply (s : State) (m : Message) (continuation : Bool := false) : State :
 /-- RFC 4252 sections 5.1, 7-9: successful method versus complete login. Partial success is
 true exactly when this method succeeded. -/
 def authResult (c : Config) (s : State) (method : Bytes) (ok : Bool) : State :=
-  let s := if ok then { s with auth := { s.auth with completed := s.auth.completed ++ [method] } } else s
+  let s := if ok && methodNeeded c s.auth method then
+    { s with auth := { s.auth with completed := s.auth.completed ++ [method] } } else s
   if ok && authComplete c s.auth then authReply s .userauthSuccess
   else authReply s (.userauthFailure (canContinue c s.auth) ok)
 
@@ -1126,6 +1149,26 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
         | .x11Req .. => putChannel s { ch with x11 := none }
         | _ => s
 
+/-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
+failure response. Refuse the oldest decision first to preserve reply order;
+false want-reply produces no response and no refused request takes effect. -/
+def queueChannelRequest (c : Config) (s : State) (ch : Channel)
+    (reply : Bool) (request : ChanReq) : State :=
+  let pending : PendingRequest := ⟨reply, request⟩
+  if c.requestLimit = 0 then
+    { s with ready := s.ready ++ requestReply ch.peer reply false }
+  else if (s.requestsIn ch.localId).length < c.requestLimit then
+    { s with
+      requestsIn := fun id => if id = ch.localId then s.requestsIn id ++ [pending] else s.requestsIn id,
+      notices := s.notices ++ [.request ch.localId request] }
+  else match s.requestsIn ch.localId with
+    | [] => s
+    | oldest :: tail =>
+      { s with
+        requestsIn := fun id => if id = ch.localId then tail ++ [pending] else s.requestsIn id,
+        ready := s.ready ++ requestReply ch.peer oldest.wantReply false,
+        notices := s.notices ++ [.request ch.localId request] }
+
 /-- RFC 4254 sections 5-8: process only established channels. Data after EOF or CLOSE and
 overflowing WINDOW_ADJUST are peer errors. Crossed input after our CLOSE is still
 processed until the peer's CLOSE; no new request replies are sent after our close
@@ -1151,19 +1194,35 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
           if (match request with | .signal .. => !c.signalsSupported | _ => false) then s
           else applyRequest c s ch request
         else s
-      else { s with requestsIn := fun id => if id = ch.localId then
-          s.requestsIn id ++ [⟨reply, request⟩] else s.requestsIn id, notices := s.notices ++ [.request ch.localId request] }
+      else queueChannelRequest c s ch reply request
   | .channelSuccess _ => receiveRequestReply c s ch true
   | .channelFailure _ => receiveRequestReply c s ch false
   | _ => disconnect s 2
+
+/-- RFC 4254 section 4: refuse the oldest undecided request at capacity,
+then retain the new request. The refusal precedes all later replies and a
+false want-reply produces no packet. A zero capacity refuses immediately.
+No forwarding operation is performed by a refusal. -/
+def queueGlobal (c : Config) (s : State) (reply : Bool) (request : GlobalReq) : State :=
+  let q : PendingGlobal := ⟨reply, request⟩
+  if c.globalLimit = 0 then
+    { s with ready := s.ready ++ (if reply then [.requestFailure] else []) }
+  else if s.globalIn.length < c.globalLimit then
+    { s with globalIn := s.globalIn ++ [q], notices := s.notices ++ [.global request] }
+  else match s.globalIn with
+    | [] => s
+    | oldest :: tail =>
+      { s with
+        globalIn := tail ++ [q],
+        ready := s.ready ++ (if oldest.wantReply then [.requestFailure] else []),
+        notices := s.notices ++ [.global request] }
 
 /-- RFC 4254 sections 4-7: all higher service messages handled by this engine. Unknown
 requests are queued for an ordered failure, never answered with UNIMPLEMENTED. Other
 services receive their messages unchanged. -/
 def connectionMessage (c : Config) (s : State) (m : Message) : State :=
   match m with
-  | .globalRequest reply request =>
-      { s with globalIn := s.globalIn ++ [⟨reply, request⟩], notices := s.notices ++ [.global request] }
+  | .globalRequest reply request => queueGlobal c s reply request
   | .requestSuccess data => receiveGlobalReply c s true data
   | .requestFailure => receiveGlobalReply c s false []
   | .channelOpen peer window maxPacket kind => receiveOpen c s peer window maxPacket kind
@@ -1479,12 +1538,26 @@ processed until the previous request's response has been sent. Other transport t
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
 
-/-- RFC 4253 sections 4, 6 and 11.4: admission happens before the next
-packet is pulled from the ordered stream. Full storage leaves that packet
-with the provider. This is backpressure, not a protocol refusal. Transport
-flow control belongs to the provider. Packet processing and output draining
-remain available. Other retained resources need their own admission rules. -/
-def receiveRoom (c : Config) (s : State) : Prop := s.inbox.length < c.inboxLimit
+/-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
+packet is pulled from the ordered stream. The packet may be a DEBUG message
+whose notice `receive` adds at once, so admission needs room for one notice
+as well as one inbox entry. Full storage leaves that packet with the
+provider. This is backpressure, not a protocol refusal. Transport flow
+control belongs to the provider. Packet processing and output and notice
+draining remain available. Other retained resources need their own admission rules. -/
+def receiveRoom (c : Config) (s : State) : Prop :=
+  s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
+
+/-- Global calls queued for transmission, including no-reply calls. -/
+def globalRequests (messages : List Message) : List GlobalReq :=
+  messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
+
+/-- Engine policy at the local API: every queued global call spends a
+slot. A sent reply-wanted call retains it until the peer reply (RFC 4254
+section 4); a no-reply call releases it when sent. -/
+def pendingGlobalReplies (s : State) : Nat :=
+  s.globalOut.length + (globalRequests s.ready).length +
+    (globalRequests s.transportReady).length
 
 /-- RFC 4253 section 7.1: first exchange follows identification; a server may send KEXINIT
 before receiving the client's line. No method is run until both identifications and
@@ -1508,7 +1581,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | receive (s p) (live : s.closed = false) (identified : s.peerIdentification.isSome = true)
       (ours : s.identificationSent = true) (room : receiveRoom c s) :
       EngineStep c s (.receive p) (receive c s p)
-  | transportError (s reason) (live : s.closed = false) :
+  /-- RFC 4253 section 11.1: provider diagnostics use a sender-valid
+  disconnect reason before committing a farewell packet. -/
+  | transportError (s reason) (live : s.closed = false)
+      (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.transportError reason) (disconnect s reason)
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true) :
       EngineStep c s .process (process c s)
@@ -1560,6 +1636,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true) :
       EngineStep c s (.openLocal kind) (openLocal c s id kind)
   | globalRequest (s reply request) (live : s.closed = false) (service : connectionActive s = true)
+      (replyRoom : pendingGlobalReplies s < c.globalLimit)
       (valid : c.codec.messageSendValid (.globalRequest reply request) = true)
       (fits : c.codec.sendFits s.sendMaterial (.globalRequest reply request) = true) :
       EngineStep c s (.globalRequest reply request)
@@ -1617,7 +1694,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (eofFirst : ch.receivedEof = true → ch.eofDelivered = true) :
       EngineStep c s (.retire ch.localId) { s with
         channels := s.channels.filter (fun old => old.localId != ch.localId), requestsIn := fun id => if id = ch.localId then [] else s.requestsIn id, requestsOut := fun id => if id = ch.localId then [] else s.requestsOut id, notices := s.notices ++ [.closed ch.localId] }
-  | disconnect (s reason) (live : s.closed = false) :
+  /-- RFC 4253 section 11.1: an invalid local reason is refused by the API;
+  the sender's table and private-use ranges also apply to this path. -/
+  | disconnect (s reason) (live : s.closed = false)
+      (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.disconnect reason) (disconnect s reason)
   | drainTransport (s out tail) (head : s.output = out :: tail) :
       EngineStep c s .drainTransport { s with output := tail }
@@ -2160,15 +2240,26 @@ theorem identInput_total (mode : Ssh.IdentMode) (bytes : Bytes) :
 /-- RFC 4253 sections 6-6.4, 7.3: the server-to-client packet bytes for the
 engine's stamped packets, from the first packet of the connection. Each
 packet's material is the protocol's epoch for some key exchange outputs,
-its sequence number is its position mod 2^32, and the bytes are a sending
-direction for the encoded messages (`Ssh.SendDirectionOk`): compressed,
-padded, MACed with the stamp's keys and encrypted as one stream per
-epoch. -/
+its sequence number is its position mod 2^32, its epoch is the number of
+NEWKEYS packets before it, and the bytes are a sending direction for the
+encoded messages (`Ssh.SendDirectionOk`): compressed, padded, MACed with
+the stamp's keys and encrypted as one stream per epoch.
+
+RFC 4253 section 7.3: NEWKEYS "is sent with the old keys and algorithms.
+All messages sent after this message MUST use the new keys and
+algorithms." So a packet's key epoch is fixed by the NEWKEYS packets before
+it, as `Ssh.SendDirectionOk` encrypts it, and a stamp naming another epoch
+names keys the packet is not sent with. Without the epoch conjunct, outputs
+whose stamps disagree with the NEWKEYS count counted as transmittable, and
+no `write` could serve both them and their extensions
+(`SshSatisfiable.Conflict`). -/
 def SentWire (P : Ssh.Prims) (peer : Ssh.Limits) (pkts : List Packet) (wire : Bytes) : Prop :=
   ∃ kexes : List Ssh.KexOutput,
     (∀ p ∈ pkts, epochOf p.material .s2c = Ssh.epochAt P .s2c kexes p.epoch) ∧
     (∀ i p, pkts[i]? = some p → p.sequence.toNat = Ssh.seqNo i) ∧
-    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire
+    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire ∧
+    (∀ i p, pkts[i]? = some p →
+      p.epoch = Ssh.epochIdx (pkts.map (fun p => Ssh.encodeMsg p.message)) i)
 
 /-- RFC 4253 sections 4.2, 6: the bytes for the engine's transport outputs,
 from the start of the connection: other lines, each ending in CR LF, then

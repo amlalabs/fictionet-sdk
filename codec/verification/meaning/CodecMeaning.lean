@@ -1,5 +1,10 @@
-import Driver
-import WirePrelude
+module
+
+public import Driver
+import all Aeneas.Data.List.List
+public import WirePrelude
+
+@[expose] public section
 
 /-! # What a parser reads
 

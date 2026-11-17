@@ -1,5 +1,9 @@
-import CodecMeaning
-import Proofs
+module
+
+public import CodecMeaning
+public import Proofs
+
+@[expose] public section
 
 /-! # `Uint`: a fixed-width unsigned number
 
@@ -41,6 +45,13 @@ theorem int16_be_parser :
       parse.Be.Insts.Fictionet_codecParseEndian =
       ok (⟨0#u64, 0#usize, false, none, ()⟩ : parse.Uint parse.Be U16 2#usize) := by
   unfold layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+  exact uint_new _ _ _
+
+theorem int32_be_parser :
+    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
+      parse.Be.Insts.Fictionet_codecParseEndian =
+      ok (⟨0#u64, 0#usize, false, none, ()⟩ : parse.Uint parse.Be U32 4#usize) := by
+  unfold layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
   exact uint_new _ _ _
 
 /-! ## The laws of a byte order and a number type -/

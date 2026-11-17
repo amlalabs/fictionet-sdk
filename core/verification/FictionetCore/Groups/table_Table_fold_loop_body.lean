@@ -85,19 +85,12 @@ def rtt.quic.Quic.receive
       rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged
       ack.newly () { eliciting := false, top := none }
   let o ← rtt.quic.sample ack acknowledged
-  match o with
-  | none =>
-    let b := core.option.Option.is_some acknowledged.top
-    if b && ((¬ ack.client) || ack.peer_validated)
-    then ok { before with count := 0#u8 }
-    else ok before
-  | some value =>
-    let next ←
-      rtt.quic.Quic.update before choice ack.space ack.confirmed value
-        ack.delay ack.max_ack_delay
-    let b := core.option.Option.is_some acknowledged.top
-    if b && ((¬ ack.client) || ack.peer_validated)
-    then ok { next with count := 0#u8 }
-    else ok next
+  let next ←
+    rtt.quic.Quic.sample_update before choice ack.space ack.confirmed o
+      ack.delay ack.max_ack_delay
+  let b := core.option.Option.is_some acknowledged.top
+  if b && ((¬ ack.client) || ack.peer_validated)
+  then ok { next with count := 0#u8 }
+  else ok next
 
 end fictionet_core

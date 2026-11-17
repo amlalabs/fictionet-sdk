@@ -1,19 +1,13 @@
 import FictionetProtoLink
 import LinkNdFacts
 import CodecMeaning.Record
+import LinkNdKinds
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_link
 open CodecMeaning
 
 namespace LinkNdOptions
-
-def headerKind : ndp.Header → Link.Nd.Kind
-  | .RouterSolicitation => .routerSolicitation
-  | .RouterAdvertisement .. => .routerAdvertisement
-  | .NeighborSolicitation _ => .neighborSolicitation
-  | .NeighborAdvertisement .. => .neighborAdvertisement
-  | .Redirect .. => .redirect
 
 def optionNumber : ndp.NdOption → Nat
   | .SourceLinkLayer _ => Link.Nd.optSourceLinkAddr
@@ -22,14 +16,6 @@ def optionNumber : ndp.NdOption → Nat
   | .RedirectedHeader _ => Link.Nd.optRedirectedHeader
   | .Mtu _ => Link.Nd.optMtu
   | .Unknown kind _ => kind.val
-
-theorem uses_option_spec (h : ndp.Header) (kind : U8) :
-    ndp.uses_option h kind = ok ((headerKind h).uses.contains kind.val) := by
-  cases h <;>
-    simp [ndp.uses_option, headerKind, Link.Nd.Kind.uses,
-      Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr, Link.Nd.optPrefixInfo,
-      Link.Nd.optRedirectedHeader, Link.Nd.optMtu, UScalar.eq_equiv] <;>
-    split <;> simp_all [UScalar.eq_equiv, uscalar_mk_val]
 
 theorem option_type_spec (o : ndp.NdOption) :
     ∃ t, ndp.option_type o = ok t ∧ t.val = optionNumber o := by
@@ -82,27 +68,6 @@ theorem rejected_length_unusable (h : ndp.Header) (kind units : U8)
   exact ⟨hu, LinkNdFacts.incompatible_length_unusable ⟨kind.val, units.val, body⟩
     (Nat.pos_of_ne_zero hn) hb hs⟩
 
-theorem message_clone (s : ndp.Message) : ndp.Message.Insts.CoreCloneClone.clone s = ok s := rfl
-
-theorem option_reserved_spec (kind : U8) (pos : Usize) (byte : U8) :
-    ndp.option_reserved kind pos byte = ok
-      (if kind.val = Link.Nd.optPrefixInfo then
-        if pos.val = 3 then decide (byte.val % 64 = 0)
-        else if 12 ≤ pos.val ∧ pos.val < 16 then decide (byte.val = 0) else true
-       else if kind.val = Link.Nd.optRedirectedHeader then
-        if 2 ≤ pos.val ∧ pos.val < 8 then decide (byte.val = 0) else true
-       else if kind.val = Link.Nd.optMtu then
-        if 2 ≤ pos.val ∧ pos.val < 4 then decide (byte.val = 0) else true
-       else true) := by
-  have hb : byte.val &&& 63 = byte.val % 64 := by
-    change byte.val &&& (2 ^ 6 - 1) = byte.val % 64
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-  unfold ndp.option_reserved
-  split <;>
-    simp_all [Link.Nd.optPrefixInfo, Link.Nd.optRedirectedHeader, Link.Nd.optMtu,
-      UScalar.eq_equiv, uscalar_mk_val, lift, bind_ok, UScalar.val_and] <;>
-    split_ifs <;> (try simp_all) <;> omega
-
 theorem ignore_open (label : fictionet_codec.view.Name) (span : fictionet_codec.parse.Span) :
     ndp.Ignore.Insts.Fictionet_codecViewView.open () label span = ok () := rfl
 
@@ -118,6 +83,5 @@ theorem ignore_close : ndp.Ignore.Insts.Fictionet_codecViewView.close () = ok ()
 #print axioms receive_option_spec
 #print axioms unused_option_retained
 #print axioms rejected_length_unusable
-#print axioms option_reserved_spec
 
 end LinkNdOptions

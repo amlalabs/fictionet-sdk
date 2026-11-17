@@ -77,4 +77,27 @@ def net.lookup.Routing.new : Result net.lookup.Routing := do
       v6 := v4
     }
 
+/-- [fictionet_core::net::lookup::child]:
+    Source: 'core/src/net/lookup.rs' -/
+def net.lookup.child
+  (nodes : alloc.vec.Vec net.lookup.Node) (node : Std.Usize) (side : Std.Usize)
+  :
+  Result (Std.Usize × (alloc.vec.Vec net.lookup.Node))
+  := do
+  let n ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice net.lookup.Node)
+      nodes node
+  let child ← Array.index_usize n.next side
+  if child != 0#usize
+  then ok (child, nodes)
+  else
+    let fresh := alloc.vec.Vec.len nodes
+    let nodes1 ← alloc.vec.Vec.push nodes net.lookup.LEAF
+    let (n1, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        net.lookup.Node) nodes1 node
+    let a ← Array.update n1.next side fresh
+    let nodes2 := index_mut_back { n1 with next := a }
+    ok (fresh, nodes2)
+
 end fictionet_core

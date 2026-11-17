@@ -11,3 +11,21 @@ package tlsSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib TlsEngineSpec
+
+-- Spec done checks: facts shared by the proofs below.
+@[default_target] lean_lib TlsEngineFacts
+
+-- What every reachable state keeps.
+@[default_target] lean_lib TlsInvariant
+
+-- Spec done check 1: memory bound.
+@[default_target] lean_lib TlsCapacity
+
+-- Spec done check 4: no deadlock.
+@[default_target] lean_lib TlsProgress
+
+@[default_target] lean_lib TlsRecordRefinement
+
+@[default_target] lean_lib TlsWireCapacity
+
+@[default_target] lean_lib TlsKeyUpdateFacts

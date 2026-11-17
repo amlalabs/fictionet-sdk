@@ -1,4 +1,8 @@
-import TimersSpec.Table
+module
+
+public import TimersSpec.Table
+
+@[expose] public section
 
 /-!
 # What an implementation of the table must prove

@@ -1,6 +1,11 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require codecMeaning from "../../../codec/verification/meaning"
+require protoLink from "../../../protocols/link/verification"
 require linkSpec from "../../../protocols/link/verification/spec"
 
 package linkEngineSpec where
@@ -9,5 +14,35 @@ package linkEngineSpec where
 @[default_target] lean_lib LinkEngineSpec
 
 @[default_target] lean_lib Capacity
+
+@[default_target] lean_lib FictionetEngineLink
+
+@[default_target] lean_lib LinkAddress
+
+@[default_target] lean_lib LinkInitial
+
+@[default_target] lean_lib LinkDerived
+
+@[default_target] lean_lib LinkNeighbor
+
+@[default_target] lean_lib LinkNeighborIsolation
+
+@[default_target] lean_lib LinkNeighborConfirm
+
+@[default_target] lean_lib LinkNeighborLearn
+
+@[default_target] lean_lib LinkNeighborPackets
+
+@[default_target] lean_lib TimerCapacity
+
+@[default_target] lean_lib WorkCapacity
+
+@[default_target] lean_lib QueueCapacity
+
+@[default_target] lean_lib WireCapacity
+
+@[default_target] lean_lib ReceiveCapacity
+
+@[default_target] lean_lib HistoryCapacity
 
 @[default_target] lean_lib LinkSatisfiable

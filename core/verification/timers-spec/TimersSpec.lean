@@ -1,11 +1,16 @@
-import TimersSpec.Table
-import TimersSpec.TickRate
-import TimersSpec.Backoff
-import TimersSpec.Nd
-import TimersSpec.Dns
-import TimersSpec.Examples
-import TimersSpec.Obligations
-import TimersSpec.Satisfiable
+module
+
+public import TimersSpec.Table
+public import TimersSpec.TickRate
+public import TimersSpec.Backoff
+public import TimersSpec.Nd
+public import TimersSpec.Dns
+public import TimersSpec.Examples
+public import TimersSpec.Obligations
+public import TimersSpec.Satisfiable
+public import TimersSpec.Runs
+
+@[expose] public section
 
 /-!
 # Timers and retransmission schedules
@@ -60,7 +65,7 @@ the definition takes it as a parameter. The timer table's names are in
 | RFC 4861 6.3.7 | Random delay of 0 to MAX_RTR_SOLICITATION_DELAY before the first RS | SHOULD | `Nd.FirstSolicitDelayOk` |
 | RFC 4862 5.4.2 | Delay solicited-node multicast join/MLD report before the first interface message or for an address configured by multicast RA | SHOULD | `Nd.DadJoinDelayOk` |
 | RFC 4861 6.2.6 | Random RA response delay up to MAX_RA_DELAY_TIME; all multicast RAs at least MIN_DELAY_BETWEEN_RAS apart; unsolicited sends respect MinRtrAdvInterval | MUST | `Nd.RaResponseDelayOk`, `Nd.RaMulticastScheduleOk`, `Nd.raResponseAt` |
-| RFC 4861 7.2.6 | At most MAX_NEIGHBOR_ADVERTISEMENT unsolicited NAs per address, spaced by the numeric RetransTimer in seconds (the section's literal units) | MAY, MUST spacing | `Nd.UnsolicitedNaScheduleOk`, `Nd.maxNeighborAdvertisement` |
+| RFC 4861 7.2.6 | At most MAX_NEIGHBOR_ADVERTISEMENT unsolicited NAs per address, spaced by at least the RetransTimer duration | MAY, MUST spacing | `Nd.UnsolicitedNaScheduleOk`, `Nd.maxNeighborAdvertisement` |
 | RFC 4861 7.2.2, 7.3.3 | Neighbor Solicitations at most one per neighbor per RetransTimer | MUST | `Nd.NsRateLimited`, `Nd.Spaced` |
 | RFC 4861 7.2.2 | While awaiting a response, retransmit Neighbor Solicitations approximately every RetransTimer | SHOULD (choice of slack) | `Nd.NsRetransmitOk`, `Nd.SpacedWithin` |
 | RFC 4861 7.3.3 | On the first packet to a STALE entry, enter DELAY with a timer of DELAY_FIRST_PROBE_TIME | rule | `Nd.delayExpiresAt`, `Nd.delayFirstProbeTime` |
@@ -119,6 +124,14 @@ the bounds of the `Dns` predicates, the slack of `Nd.NsRetransmitOk`, and the
 growth factor and level subject to the named `GrowthProfileOk` choices. Each engine specification states which
 values its engine uses and when, and its own obligations cover them.
 Randomness is a draw passed in by the caller, from its own entropy stream.
+
+**Runs.** `TimersSpec.Runs` states what holds over every sequence of calls:
+the table never holds more than its capacity (`run_bounded`,
+`RequiredRefinement.reaches_bounded`), an implementation's reachable states
+are the table's (`RequiredRefinement.reaches`), the row API's runs are the
+key API's (`rowRun_refines`), a due timer is always returned
+(`popDue_due`, `drain_quiet`), and a refused `arm` is accepted after one pop
+or cancel (`full_then_pop_arms`, `full_then_cancel_arms`).
 
 **Guarantees to the importing specifications.** The facts in
 `TimersSpec.Table` (`TimerTable.arm_valid`, `TimerTable.deadline_arm`,

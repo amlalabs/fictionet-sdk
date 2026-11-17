@@ -17,11 +17,11 @@ from the hardware address.
 
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
-| RFC 826, Packet Generation | Resolve a cache miss with a broadcast request carrying the local sender fields | `send4`, `serviceArp` |
+| RFC 826, Packet Generation | Resolve a cache miss with a broadcast request carrying the local sender fields | `send4`, `serviceArp`, `serviceArp_request` |
 | RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.Resolves`, `Arp.IsRequest`, `Arp.EthRequestEncodes` |
-| RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp` |
+| RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp`, `receiveArp_receive` |
 | RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
-| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `step` |
+| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `validateArpEntry_request`, `expireCaches`, `Action.arpFailure`, `failArp`, `step` |
 | RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
 | RFC 2464 2 | Ignore MTUs above 1500 or a smaller configured value | `Config.Valid`, `raOption` |
 | RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the supplied identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress` |
@@ -32,6 +32,7 @@ from the hardware address.
 | RFC 4861 6.3.4 | Unspecified RA parameter values preserve current values rather than restoring defaults | `receiveRa` |
 | RFC 4861 6.3.4 | Bounded default-router retention accommodates at least two routers | `Config.Valid`, `receiveRa` |
 | RFC 4861 6.3.4 | RA sets IsRouter even without SLLA for an existing neighbor; new or changed link addresses become STALE | `receiveRa`, `learn` |
+| RFC 4861 5.3, 6.3.4 | RA creates a neighbor entry only for a source kept in the Default Router List, so advertisements cannot add entries for routers past the list's capacity | `receiveRa` |
 | RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
 | RFC 4861 4.6.2 | L clear conveys no off-link conclusion and preserves prior on-link status | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 6.3.4 | L clear and omitted prefix options preserve prior on-link information | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
@@ -104,7 +105,9 @@ and discards invalid or tentative unicast destinations; for ND, `receiveNd`
 states that rule itself. Authentication is supplied by the authenticating
 protocol; it is used only by RFC 4862's authenticated lifetime exception.
 Choices are samples in explicitly bounded integer ranges, uniformly drawn by
-the environment where the RFC calls for randomness. All SHOULDs are required.
+the environment where the RFC calls for randomness. All SHOULDs are required,
+except that an RA creates the neighbor entry of RFC 4861 section 6.3.4 only
+for a router kept in the Default Router List (section 5.3).
 Appending a transmission to the output queue is the send event at State.now;
 the adapter drains in order and preserves these emission times. Expired local
 addresses are removed from pending packets before any later send event.
@@ -141,8 +144,8 @@ RFC 826's own statement of Packet Generation and Packet Reception over a
 translation table, for any hardware and protocol space. `receiveArp` below
 is this engine's Ethernet/IPv4 instance with RFC 1122 aging. With an IPv4
 address they keep the same entries and send the same reply. With none,
-`receive` discards every packet ("Do I speak the protocol in ar$pro?") but
-`receiveArp` still refreshes a known sender: a disagreement, kept. -/
+both discard every packet ("Do I speak the protocol in ar$pro?").
+`receiveArp_receive` below proves this for every state. -/
 
 namespace Arp
 
@@ -402,13 +405,23 @@ structure Config where
   used for autoconfiguration. This limits new global SLAAC addresses;
   link-local and trusted manual configuration do not consume this budget. -/
   slaacCapacity : Nat := 16
+  /-- Runtime work and pending output storage. Trusted configuration lists
+  remain unrestricted; runtime API requests can return busy. Receive
+  admission reserves every mandatory effect (RFC 826 Packet Reception;
+  RFC 4861 sections 5.3, 7.2.2 and 7.2.4). -/
+  workCapacity : Nat := 256
+  outputCapacity : Nat := 65536
   manualMtu : Option Nat := none
   idleRetention : Nat := 600000
   deriving DecidableEq, Repr
 
 /-- RFC 1122 section 2.3.2.1 expiration cannot be disabled by a zero timeout.
 RFC 4861 section 5.3 retains at least two routers and permits finite prefix
-storage; RFC 8981 section 4 permits finite global SLAAC creation budgets. -/
+storage; RFC 8981 section 4 permits finite global SLAAC creation budgets.
+The runtime and output minima are implementation storage policy: they
+reserve initialization and every admitted timer or receive effect under
+RFC 4861 sections 6.3, 7.2 and 7.3 and RFC 4862 section 5.4. RFC 8200
+section 3 and RFC 4861 section 4.6 bound a wire packet's option count. -/
 def Config.Valid (c : Config) : Prop :=
   0 < c.arpTimeout ∧ 1000 ≤ c.arpRequestInterval ∧
   c.arpRequestInterval ≤ c.arpPollInterval ∧ 0 < c.arpQueueCapacity ∧
@@ -416,6 +429,8 @@ def Config.Valid (c : Config) : Prop :=
   c.ipv4.all (fun a => a.length == 4) = true ∧
   0 < c.queueCapacity ∧ 1 ≤ c.rsLimit ∧ c.rsLimit ≤ 3 ∧
   2 ≤ c.routerCapacity ∧ 0 < c.prefixCapacity ∧ 0 < c.slaacCapacity ∧
+  11 ≤ c.workCapacity ∧
+  c.workCapacity + 4 * 8191 + c.queueCapacity + 5 ≤ c.outputCapacity ∧
   (∀ n, c.manualMtu = some n → 1280 ≤ n ∧ n ≤ 1500) ∧
   c.mac[0].toNat % 2 = 0 ∧ c.defaultHopLimit < 256 ∧ 0 < c.idleRetention
 
@@ -466,7 +481,10 @@ structure Neighbor where
   probes : Nat := 0
   source : Ip6
   queue : List Packet6 := []
-  lastUsed : Nat := 0
+  /-- When this host last sent a packet through the entry (RFC 4861
+  section 5.3). `none` is an entry its own traffic never used: one learned
+  from a received message only. -/
+  lastUsed : Option Nat := none
   confirmedAt : Nat := 0
   deriving DecidableEq, Repr
 
@@ -534,6 +552,10 @@ inductive Output where
   | ipv4 (destination : Bytes) (packet : Packet4)
   | ipv6 (destination : Mac) (packet : Packet6)
   | addressUnreachable (packet : Packet6) (code : Nat)
+  /-- RFC 1122 section 2.3.2.1: an IPv4 packet that waited for an address
+  the higher layer reported as failed, handed back to IP unsent. It is the
+  IPv4 counterpart of `addressUnreachable`. -/
+  | unresolved4 (packet : Packet4)
   | noRoute (packet : Packet6)
   | invalidSource (packet : Packet6)
   | listen (group : Ip6)
@@ -548,6 +570,12 @@ inductive Output where
   | parameters (hopLimit mtu reachable retrans : Nat)
   | configurationFlags (managed other : Bool)
   | noRouters
+  /-- Immediate API result: the trusted request was not consumed. This
+  indication is returned directly, never appended to the output queue. -/
+  | busy
+  /-- Immediate admission result: the input or tick was not consumed.
+  The caller retains it and can drain outputs before retrying. -/
+  | blocked
   deriving DecidableEq, Repr
 
 /-- RFC 4861 sections 5 and 6.3.2 and RFC 4862 section 5.2 state.
@@ -585,6 +613,36 @@ structure State where
   out : List Output := []
   deriving DecidableEq, Repr
 
+/-- Reserve cooldown keys before admitting the work that can send a
+solicitation. Timers consequently need no new unreserved key (RFC 1122
+section 2.3.2.1; RFC 4861 sections 5.3, 7.2.2, 7.2.6 and 7.3.3).
+These are derived sets, not additional stored tables. -/
+def arpReservations (s : State) : List Bytes :=
+  (s.lastArp.map (·.1) ++ s.arp.map (·.spa) ++ s.arpPending.map (·.destination)).eraseDups
+
+/-- DAD, neighbor resolution and delayed replies reserve their NS cooldown
+keys before timer service (RFC 4861 section 7.3.3; RFC 4862 section 5.4). -/
+def nsReservations (s : State) : List Ip6 :=
+  (s.lastNs.map (·.1) ++ s.neighbors.map (·.address) ++ s.addresses.map (·.address) ++
+    s.delayed.map (·.packet.destination)).eraseDups
+
+/-- Local addresses and pending announcement series reserve NA cooldown
+keys (RFC 4861 section 7.2.6). -/
+def naReservations (s : State) : List Ip6 :=
+  (s.lastNa.map (·.1) ++ s.addresses.map (·.address) ++ s.announcements.map (·.target)).eraseDups
+
+/-- Runtime storage and timer-output reservation. A delayed response can
+become a neighbor plus a queued packet, so it reserves the same amount as
+a neighbor. Four events cover address expiry and DAD service. Configuration
+such as the world's IPv4 address list is not runtime work and is not capped
+(RFC 4861 sections 5.3, 7.2.2 and 7.2.4; RFC 4862 sections 5.4 and 5.5.4). -/
+def workReserve (s : State) : Nat :=
+  s.arp.length + s.arpPending.length + 4 * s.addresses.length +
+    (s.neighbors.length + s.delayed.length) * (s.config.queueCapacity + 1) +
+    s.announcements.length + s.destinations.length + s.prefixes.length +
+    s.routers.length + s.routerTried.length + (arpReservations s).length +
+    (nsReservations s).length + (naReservations s).length + 5
+
 /-- RFC 2464 section 6 and RFC 4861 section 4.6.1 an outgoing control
 packet carries the interface's link address at transmission time, including
 packets that were queued or delayed across a link-address change. -/
@@ -613,9 +671,11 @@ def neighbor (s : State) (a : Ip6) : Option Neighbor :=
 def putNeighbor (s : State) (n : Neighbor) : State :=
   { s with neighbors := s.neighbors.filter (fun x => x.address != n.address) ++ [n] }
 
-/-- RFC 4861 section 6.3.5 invalidate every destination using a removed router. -/
+/-- RFC 4861 sections 5.3, 6.3.5 and 6.3.6 invalidate every destination
+using a removed router and retain selection order only for live routers. -/
 def removeRouter (s : State) (a : Ip6) : State :=
   { s with routers := s.routers.filter (fun r => r.address != a)
+           routerTried := s.routerTried.filter (fun r => r != a)
            destinations := s.destinations.filter (fun d => d.nextHop != a) }
 
 /-- RFC 4861 section 7.3.3 failed neighbors force next-hop determination again. -/
@@ -629,13 +689,20 @@ def failNeighbor (s : State) (a : Ip6) : State :=
   let waiting := (neighbor s a).map (·.queue) |>.getD []
   removeNeighbor (waiting.foldl (fun acc p => emit acc (.addressUnreachable p 3)) s) a
 
+/-- RFC 4861 section 5.3 an entry "not used in some time": never used by
+this host's traffic, or last used at least the retention time ago. -/
+def neighborIdle (s : State) (n : Neighbor) : Bool :=
+  match n.lastUsed with
+  | none => true
+  | some used => used + s.config.idleRetention ≤ s.now
+
 /-- RFC 4861 section 5.3 optional collection preserves active resolution,
 active probes, queued packets, and the independent solicitation cooldown. -/
 def collectNeighbor (s : State) (a : Ip6) : State :=
   match neighbor s a with
   | some n =>
     if n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) &&
-        n.lastUsed + s.config.idleRetention ≤ s.now then removeNeighbor s a else s
+        neighborIdle s n then removeNeighbor s a else s
   | none => s
 
 /-- RFC 4861 section 5.3 optional destination collection preserves entries
@@ -709,8 +776,8 @@ def serviceNeighbor (s : State) (a : Ip6) : State :=
 
 /-- RFC 4861 section 6.3.6 prefer routers not in INCOMPLETE. When none are
 probably reachable, select an untried router or the least recently selected
-current router. Selection history survives removal and admission, and lifetime
-refresh does not change selection order. -/
+current router. Lifetime refresh does not change selection order; removal
+forgets that router's place, and readmission makes it untried. -/
 def selectRouter (s : State) : Option Ip6 :=
   let known := s.routers.filter fun r =>
     match neighbor s r.address with
@@ -745,15 +812,15 @@ def sendToHop (s : State) (p : Packet6) (hop : Ip6) : State :=
     let isRouter := s.routers.any (fun r => r.address == hop) ||
       s.destinations.any (fun d => d.nextHop == hop && d.address != hop)
     let n : Neighbor := { address := hop, source := p.source, due := s.now,
-                          queue := [p], isRouter, lastUsed := s.now }
+                          queue := [p], isRouter, lastUsed := some s.now }
     serviceNeighbor (putNeighbor s n) hop
   | some n =>
     match n.mac with
-    | none => serviceNeighbor (putNeighbor s { n with queue := enqueue s.config.queueCapacity n.queue p, lastUsed := s.now }) hop
+    | none => serviceNeighbor (putNeighbor s { n with queue := enqueue s.config.queueCapacity n.queue p, lastUsed := some s.now }) hop
     | some m =>
       let n := if n.nud == .stale || (n.nud == .reachable && n.confirmedAt + s.reachableTime ≤ s.now)
-        then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := s.now }
-        else { n with lastUsed := s.now }
+        then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := some s.now }
+        else { n with lastUsed := some s.now }
       emit (putNeighbor s n) (.ipv6 m p)
 
 /-- RFC 4861 section 5.2 next-hop determination and cache insertion. -/
@@ -946,7 +1013,15 @@ def raOption (s : State) (o : NdOption) (authenticated multicastRa : Bool) (c : 
   | _ => s
 
 /-- RFC 4861 sections 6.3.4 and 6.3.7 RA union semantics, positive values
-authoritative, unspecified values preserved, and stop only after an RS was sent. -/
+authoritative, unspecified values preserved, and stop only after an RS was sent.
+Section 6.3.4 records the source link-layer address "in the Neighbor Cache
+entry for the router (creating an entry if necessary)" and sets IsRouter.
+An existing entry is always updated, new or changed addresses becoming STALE
+as in section 7.2.3. A new entry is created only for a source this host
+keeps in its Default Router List after this advertisement. A source it
+does not keep (Router Lifetime zero, or a full list under section 5.3) is
+not a router this host uses, so its advertisement creates no entry.
+`receiveRa_creates` in `Capacity` proves it. -/
 def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) : State :=
@@ -982,7 +1057,9 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     sawRa := true,
     rsStopped := s.rsStopped || (s.rsSent > 0 && lifetime > 0) }
   let s := match sourceMac m c with
-    | some mac => learn s ip.src mac (some true)
+    | some mac =>
+      if (neighbor s ip.src).isSome || s.routers.any (fun r => r.address == ip.src)
+      then learn s ip.src mac (some true) else s
     | none => match neighbor s ip.src with
       | some n => putNeighbor s { n with isRouter := true }
       | none => s
@@ -991,7 +1068,9 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (.parameters s.curHopLimit s.linkMtu s.reachableTime s.retransTimer)
 
 /-- RFC 4862 sections 5.4.5 and 5.5.4 remove an address, leaving a shared
-solicited-node membership only when the last address using it disappears. -/
+solicited-node membership only when the last address using it disappears.
+Its pending announcement series leaves too (RFC 4861 section 7.2.6);
+the independent cooldown still protects any later readmission. -/
 def removeAddress (s : State) (a : Ip6) : State :=
   let group := solicitedNode a
   let wasJoined := s.addresses.any fun old => old.address == a && old.joined
@@ -1001,6 +1080,7 @@ def removeAddress (s : State) (a : Ip6) : State :=
   let s := { s with
     addresses,
     neighbors := s.neighbors.map (fun n => { n with queue := n.queue.filter (fun p => p.source != a) }),
+    announcements := s.announcements.filter (fun announcement => announcement.target != a),
     delayed := s.delayed.filter (fun d => d.packet.source != a) }
   if shared then s else emit s (.leave group)
 
@@ -1209,8 +1289,11 @@ def send4 (s : State) (p : Packet4) : State :=
 /-- RFC 826 Packet Reception: hardware and protocol checks, merge existing
 sender before testing target or opcode, add new sender only when target is
 local, then reply to REQUEST. Optional length checks are both enabled.
-RFC 1122 section 2.3.2.1 resets the sender's timeout on refresh. -/
+A station with no IPv4 address does not speak the protocol in ar$pro and
+discards the packet before the merge. RFC 1122 section 2.3.2.1 resets the
+sender's timeout on refresh. -/
 def receiveArp (s : State) (p : ArpPacket) : State :=
+  if s.config.ipv4.isEmpty then s else
   if p.hrd != 1 || p.pro != 0x0800 || p.sha.length != 6 || p.tha.length != 6 ||
       p.spa.length != 4 || p.tpa.length != 4 then s else
   let merge := s.arp.any fun e => e.spa == p.spa
@@ -1224,6 +1307,242 @@ def receiveArp (s : State) (p : ArpPacket) : State :=
   let s := waiting.foldl (fun acc q => emit acc (.ipv4 p.sha q)) s
   if !targeted || p.op != 1 then s else
   emit s (.arp p.sha { p with op := 2, sha := s.config.mac.toList, spa := p.tpa, tha := p.sha, tpa := p.spa })
+
+/-- The station RFC 826 reception sees: Ethernet hardware, this interface's
+address, and IPv4 with each configured address. -/
+def arpStation (s : State) : Arp.Station :=
+  { hrd := 1, hw := s.config.mac.toList, addrs := s.config.ipv4.map fun a => (0x0800, a) }
+
+/-- The engine's ARP cache as RFC 826's translation table. -/
+def arpTable (s : State) : Arp.Table := s.arp.map fun e => ⟨0x0800, e.spa, e.sha⟩
+
+/-- The output request for an RFC 826 reply. -/
+def arpReplyOutput : Option Arp.Reply → List Output
+  | none => []
+  | some reply => [.arp reply.toHw reply.packet]
+
+/-- Sending the packets that waited for one address only appends them. -/
+theorem fold_emit_ipv4 (sha : Bytes) (waiting : List Packet4) (s : State) :
+    waiting.foldl (fun acc q => emit acc (.ipv4 sha q)) s =
+      { s with out := s.out ++ waiting.map (Output.ipv4 sha) } := by
+  induction waiting generalizing s with
+  | nil => simp
+  | cons q rest ih =>
+    rw [List.foldl_cons, ih]
+    simp [emit]
+
+/-- `receiveArp` is RFC 826 Packet Reception. For every state and every
+well-formed packet, the cache afterwards holds the entries `Arp.receive`
+gives with both optional length checks on, and the only ARP output is its
+reply. The IPv4 packets that waited for the sender (RFC 1122 section
+2.3.2.2) go out before the reply. This covers the station with no IPv4
+address, where both discard the packet. RFC 826 keeps a merged entry in
+place and the engine moves it to the end, so the tables agree as sets. -/
+theorem receiveArp_receive (s : State) (p : ArpPacket) (valid : s.config.Valid)
+    (formed : Link.Arp.WellFormed p) :
+    (∀ e, e ∈ arpTable (receiveArp s p) ↔
+      e ∈ (Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p).1) ∧
+    ∃ waiting : List Packet4, (receiveArp s p).out =
+      s.out ++ waiting.map (Output.ipv4 p.sha) ++
+        arpReplyOutput (Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p).2 := by
+  obtain ⟨tha, tpa, -⟩ := formed
+  have lengths : s.config.ipv4.all (fun a => a.length == 4) = true := valid.2.2.2.2.2.1
+  cases addresses : s.config.ipv4 with
+  | nil =>
+    have same : receiveArp s p = s := by simp [receiveArp, addresses]
+    have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+      simp [Arp.receive, arpStation, addresses]
+    rw [same, none]
+    exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+  | cons mine rest =>
+    rw [addresses] at lengths
+    have mineLength : mine.length = 4 := by
+      simp only [List.all_cons, Bool.and_eq_true, beq_iff_eq] at lengths
+      exact lengths.1
+    have hw : s.config.mac.toList.length = 6 := by simp
+    by_cases hrd : p.hrd = 1
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, hrd]
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp [Arp.receive, arpStation, hrd]
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    by_cases sha : p.sha.length = 6
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, sha]
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp [Arp.receive, arpStation, hrd, sha]
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    by_cases pro : p.pro = 0x0800
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, pro]
+      have silent : (List.map (fun a => (0x0800, a)) (mine :: rest)).find?
+          (fun x : Nat × Bytes => x.1 == p.pro) = none := by
+        rw [List.find?_eq_none]
+        intro x member
+        simp only [List.mem_map] at member
+        obtain ⟨a, _, rfl⟩ := member
+        simp only [beq_iff_eq]
+        exact fun h => pro h.symm
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp only [Arp.receive, arpStation, addresses, silent]
+        simp
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    by_cases spa : p.spa.length = 4
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, spa]
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp [Arp.receive, arpStation, addresses, hrd, sha, pro, spa, mineLength]
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    rw [sha] at tha
+    rw [spa] at tpa
+    have targeted : (arpStation s).addrs.contains (p.pro, p.tpa) = s.config.ipv4.contains p.tpa := by
+      simp [arpStation, pro]
+    have merged : ((arpTable s).any fun e => e.pro == p.pro && e.spa == p.spa) =
+        s.arp.any fun e => e.spa == p.spa := by
+      simp [arpTable, pro, List.any_map, Function.comp_def]
+    have speaks : (arpStation s).addrs.find? (fun x : Nat × Bytes => x.1 == p.pro) =
+        some (0x0800, mine) := by
+      simp [arpStation, addresses, pro]
+    have unmerged : (s.arp.any fun e => e.spa == p.spa) = false → ∀ e : Arp.Entry,
+        (∃ a ∈ s.arp, ({ pro := 2048, spa := a.spa, sha := a.sha } : Arp.Entry) = e) ↔
+          ∃ a ∈ s.arp, (if a.spa = p.spa then ({ pro := 2048, spa := a.spa, sha := p.sha } : Arp.Entry)
+            else { pro := 2048, spa := a.spa, sha := a.sha }) = e := by
+      intro absent e
+      simp only [List.any_eq_false, beq_iff_eq] at absent
+      constructor
+      · rintro ⟨a, member, rfl⟩
+        exact ⟨a, member, by simp [absent a member]⟩
+      · rintro ⟨a, member, rfl⟩
+        exact ⟨a, member, by simp [absent a member]⟩
+    have added : ∀ e : Arp.Entry,
+        (∃ a ∈ s.arp, ¬a.spa = p.spa ∧ ({ pro := 2048, spa := a.spa, sha := a.sha } : Arp.Entry) = e) ∨
+            e = { pro := 2048, spa := p.spa, sha := p.sha } ↔
+          (∃ a ∈ s.arp, (if a.spa = p.spa then ({ pro := 2048, spa := a.spa, sha := p.sha } : Arp.Entry)
+            else { pro := 2048, spa := a.spa, sha := a.sha }) = e) ∨
+            e = { pro := 2048, spa := p.spa, sha := p.sha } := by
+      intro e
+      constructor
+      · rintro (⟨a, member, other, rfl⟩ | rfl)
+        · exact Or.inl ⟨a, member, by simp [other]⟩
+        · exact Or.inr rfl
+      · rintro (⟨a, member, rfl⟩ | rfl)
+        · by_cases same : a.spa = p.spa
+          · exact Or.inr (by simp [same])
+          · exact Or.inl ⟨a, member, same, by simp [same]⟩
+        · exact Or.inr rfl
+    have refreshed : (s.arp.any fun e => e.spa == p.spa) = true → ∀ e : Arp.Entry,
+        (∃ a ∈ s.arp, ¬a.spa = p.spa ∧ ({ pro := 2048, spa := a.spa, sha := a.sha } : Arp.Entry) = e) ∨
+            e = { pro := 2048, spa := p.spa, sha := p.sha } ↔
+          ∃ a ∈ s.arp, (if a.spa = p.spa then ({ pro := 2048, spa := a.spa, sha := p.sha } : Arp.Entry)
+            else { pro := 2048, spa := a.spa, sha := a.sha }) = e := by
+      intro present e
+      simp only [List.any_eq_true, beq_iff_eq] at present
+      obtain ⟨known, knownMember, knownSame⟩ := present
+      constructor
+      · rintro (⟨a, member, other, rfl⟩ | rfl)
+        · exact ⟨a, member, by simp [other]⟩
+        · exact ⟨known, knownMember, by simp [knownSame]⟩
+      · rintro ⟨a, member, rfl⟩
+        by_cases same : a.spa = p.spa
+        · exact Or.inr (by simp [same])
+        · exact Or.inl ⟨a, member, same, by simp [same]⟩
+    have speaking : s.config.ipv4.isEmpty = false := by simp [addresses]
+    have station : (arpStation s).hrd = 1 ∧ (arpStation s).hw = s.config.mac.toList := ⟨rfl, rfl⟩
+    cases hm : (s.arp.any fun e => e.spa == p.spa) <;>
+      cases ht : s.config.ipv4.contains p.tpa <;>
+      by_cases op : p.op = 1 <;>
+      simp only [receiveArp, Arp.receive, speaking, speaks, merged, targeted, hm, ht,
+        station, hrd, sha, spa, hw, mineLength, op, fold_emit_ipv4, Link.Arp.opRequest] <;>
+      simp [pro, tha, tpa, op, emit, arpTable, arpReplyOutput, Link.Arp.opReply] <;>
+      first | exact unmerged hm | exact added | exact refreshed hm
+
+#print axioms receiveArp_receive
+
+/-- `serviceArp` is RFC 826 Packet Generation. When the flood limit lets a
+request out for a packet whose source is one of the host's IPv4 addresses,
+the one output is a well-formed request the protocol's station may generate
+for that target (`Arp.IsRequest`), sent to the broadcast address. `send4`
+admits only such packets, so every request the engine makes for a waiting
+packet is one RFC 826 allows. -/
+theorem serviceArp_request (s : State) (p : Packet4) (valid : s.config.Valid)
+    (source : p.source ∈ s.config.ipv4) (target : p.destination.length = 4)
+    (allowed : arpAllowed s p.destination = true) :
+    ∃ request : ArpPacket,
+      (serviceArp s p).out = s.out ++ [.arp (List.replicate 6 255) request] ∧
+      Arp.IsRequest (arpStation s) 0x0800 p.destination request ∧
+      Link.Arp.WellFormed request := by
+  have lengths : s.config.ipv4.all (fun a => a.length == 4) = true := valid.2.2.2.2.2.1
+  have sourceLength : p.source.length = 4 := by
+    simpa using (List.all_eq_true.mp lengths) p.source source
+  refine ⟨{ hrd := 1, pro := 0x0800, op := 1, sha := s.config.mac.toList, spa := p.source,
+            tha := s.config.arpRequestHardware.toList, tpa := p.destination }, ?_, ?_, ?_⟩
+  · simp [serviceArp, allowed, emit, markArp]
+  · refine ⟨p.source, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, rfl⟩
+    · simpa [arpStation] using source
+    · rw [target, sourceLength]
+    · simp [arpStation]
+  · simp [Link.Arp.WellFormed, target, sourceLength]
+
+#print axioms serviceArp_request
+
+/-- `validateArpEntry` sends only RFC 826 requests. A unicast validation
+poll (RFC 1122 section 2.3.2.1) for a four-octet address is a well-formed
+request the protocol's station may generate for that address
+(`Arp.IsRequest`), sent to the hardware address the cache holds for it.
+Every other ARP output was already queued. -/
+theorem validateArpEntry_request (s : State) (address : Bytes) (valid : s.config.Valid)
+    (target : address.length = 4) (dst : Bytes) (p : ArpPacket)
+    (sent : Output.arp dst p ∈ (validateArpEntry s address).out) :
+    Output.arp dst p ∈ s.out ∨
+      (Arp.IsRequest (arpStation s) 0x0800 address p ∧ Link.Arp.WellFormed p ∧
+        ∃ e ∈ s.arp, e.spa = address ∧ dst = e.sha) := by
+  have lengths : s.config.ipv4.all (fun a => a.length == 4) = true := valid.2.2.2.2.2.1
+  unfold validateArpEntry at sent
+  split at sent
+  · split at sent <;> exact Or.inl sent
+  · rename_i attempts entry aging found
+    split at sent
+    · exact Or.inl sent
+    split at sent
+    · exact Or.inl sent
+    split at sent
+    · exact Or.inl sent
+    split at sent
+    · exact Or.inl sent
+    · rename_i source first
+      have member : source ∈ s.config.ipv4 := List.mem_of_mem_head? first
+      have sourceLength : source.length = 4 := by
+        simpa using (List.all_eq_true.mp lengths) source member
+      simp only [emit, markArp, List.mem_append, List.mem_singleton, Output.arp.injEq] at sent
+      rcases sent with old | ⟨rfl, rfl⟩
+      · exact Or.inl old
+      · refine Or.inr ⟨⟨source, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, rfl⟩, ?_,
+          entry, List.mem_of_find?_eq_some found, ?_, rfl⟩
+        · simpa [arpStation] using member
+        · rw [target, sourceLength]
+        · simp [arpStation]
+        · simp [Link.Arp.WellFormed, target, sourceLength]
+        · simpa using List.find?_some found
+  · exact Or.inl sent
+
+#print axioms validateArpEntry_request
+
+/-- RFC 1122 section 2.3.2.1 "Higher-layer Advice": a delivery failure
+reported for `destination` invalidates its cache entry. The packets that
+waited for that address (section 2.3.2.2) go back to IP as `unresolved4`,
+as `failNeighbor` returns a failed neighbor's queue (RFC 4861 section
+7.3.3). The flood-limit history stays, so the next request for the address
+still waits its interval. -/
+def failArp (s : State) (destination : Bytes) : State :=
+  let waiting := s.arpPending.filter (fun q => q.destination == destination)
+  let s := { s with
+    arp := s.arp.filter (fun e => e.spa != destination)
+    arpPending := s.arpPending.filter (fun q => q.destination != destination) }
+  waiting.foldl (fun acc q => emit acc (.unresolved4 q)) s
 
 /-- RFC 4862 section 5.5.4 lifetime expiry operates during DAD too;
 preferred expiry deprecates assigned addresses but never assigns a tentative one. -/
@@ -1246,10 +1565,24 @@ def expireCaches (s : State) : State :=
   let expired := s.routers.filter fun r => r.expires ≤ s.now
   expired.foldl (fun acc r => removeRouter acc r.address) s
 
+/-- Expired cooldown records leave runtime storage without allowing a
+flood after cache deletion (RFC 1122 section 2.3.2.1; RFC 4861 sections
+4.2, 7.2.6 and 7.3.3). A later valid RA may increase RetransTimer, so ND
+history survives the largest 32-bit wire timer, not just today's timer.
+The maximum also preserves a currently larger raw semantic timer. Future
+timer preservation is claimed for wire-valid RAs; arbitrary raw semantic
+actions remain representable without a wire-validity precondition. -/
+def expireHistory (s : State) : State :=
+  let horizon := max 4294967295 s.retransTimer
+  { s with
+    lastArp := s.lastArp.filter (fun entry => s.now < entry.2 + s.config.arpRequestInterval)
+    lastNs := s.lastNs.filter (fun entry => s.now < entry.2 + horizon)
+    lastNa := s.lastNa.filter (fun entry => s.now < entry.2 + 1000 * horizon) }
+
 /-- RFC 4861 sections 6.3.2, 6.3.7, 7.2 and 7.3 and RFC 4862 section 5.4
 one elapsed millisecond runs every due timer, with no fairness escape hatch. -/
 def tick (s : State) (c : Choices) : State :=
-  let s := expireCaches { s with now := s.now + 1 }
+  let s := expireCaches (expireHistory { s with now := s.now + 1 })
   let s := s.arpPending.foldl serviceArp s
   if !s.ipv6Enabled then s else
   let s := if s.randomizeAt ≤ s.now then
@@ -1337,7 +1670,7 @@ def reinitialize (s : State) (c : Choices) : State :=
 
 /-- RFC 4861 sections 5 through 8 and RFC 4862 section 5 total runnable
 transition function. Drain removes exactly the oldest output. -/
-def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
+def effects (s : State) (a : Action) (c : Choices) : Option Output × State :=
   match a with
   | .tick => (none, tick s c)
   | .send4 p => (none, send4 s p)
@@ -1352,16 +1685,42 @@ def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
   | .linkFailure address => (none, failNeighbor s address)
   | .collectNeighbor address => (none, collectNeighbor s address)
   | .collectDestination address => (none, collectDestination s address)
-  | .arpFailure destination => (none, { s with arp := s.arp.filter (fun e => e.spa != destination) })
+  | .arpFailure destination => (none, failArp s destination)
   | .reinitialize => (none, reinitialize s c)
   | .linkAddressChanged mac => (none, linkAddressChanged s mac c)
   | .drain => match s.out with
     | [] => (none, s)
     | output :: rest => (some output, { s with out := rest })
 
+/-- Trusted runtime requests can be refused to the caller. Frames and clock
+events instead remain unconsumed at admission (RFC 826 Packet Reception;
+RFC 4861 sections 7.2.2 and 7.2.4). This is not a peer-visible error packet. -/
+def Action.trusted : Action → Bool
+  | .arp _ | .nd _ _ _ | .tick => false
+  | _ => true
+
+/-- All mandatory effects are admitted together; none are truncated or
+silently discarded after consuming an input. Output draining is always
+available. The runtime budget is configurable with no fixed upper bound;
+trusted configuration lists are outside it. A wire ND message has at
+most 8191 options by RFC 8200 section 3 and RFC 4861 section 4.6, and each
+option can require at most four address events. The configured output
+reserve covers that burst in addition to admitted live timer work.
+Arbitrary semantic actions remain representable: an oversized attempt
+waits unconsumed instead of claiming to be a valid received frame. -/
+def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
+  let next := effects s a c
+  match a with
+  | .drain => next
+  | _ =>
+    if workReserve next.2 ≤ next.2.config.workCapacity ∧
+        next.2.out.length ≤ next.2.config.outputCapacity then next
+    else (some (if a.trusted then .busy else .blocked), s)
+
 /-- RFC 4861 host behavior is exactly the computed result for the premise.
 Bounded choices select permitted timing, repeated link-address options,
-router retention and optional announcements; mandatory effects remain fixed. -/
+router retention and optional announcements; admitted mandatory effects remain
+fixed. Busy and blocked observations explicitly leave the attempt unconsumed. -/
 def Transition (s : State) (a : Action) (output : Option Output) (s' : State) : Prop :=
   ∃ c : Choices, step s a c = (output, s')
 
@@ -1371,7 +1730,9 @@ here, rather than from arbitrary records with disabled requirements. -/
 def Initial (s : State) : Prop :=
   ∃ config c, config.Valid ∧ s = initial config c
 
-/-- RFC 4861 sections 5 through 8 finite executions of the transition relation. -/
+/-- RFC 4861 sections 5 through 8 finite executions over attempted actions.
+A blocked or busy observation leaves its action with the caller; it is not
+a consumed packet, clock event or trusted request. -/
 inductive Run : State → List Action → List (Option Output) → State → Prop where
   | nil (s : State) : Run s [] [] s
   | cons {s s' s'' : State} {a : Action} {«as» : List Action}
@@ -1437,7 +1798,7 @@ example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
   | cons first rest =>
     obtain ⟨c, first⟩ := first
     have h : step start (.send4 data4) c = (none, requested) := by
-      change (none, send4 start data4) = (none, requested)
+      change step start (.send4 data4) choices = (none, requested)
       decide
     have same := (h.symm.trans first)
     cases Prod.mk.inj same with
@@ -1447,7 +1808,7 @@ example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
       | cons second last =>
         obtain ⟨c, second⟩ := second
         have h : step requested (.arp reply) c = (none, resolved) := by
-          change (none, receiveArp requested reply) = (none, resolved)
+          change step requested (.arp reply) choices = (none, resolved)
           decide
         have same := h.symm.trans second
         cases Prod.mk.inj same with
@@ -1457,9 +1818,18 @@ example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
 
 /-- RFC 1122 section 2.3.2.1 throttle history survives cache invalidation. -/
 example : serviceArp requested data4 = requested := by decide
+/-- RFC 1122 section 2.3.2.1: failure advice returns the waiting packet to IP
+and keeps the flood-limit history. -/
+example : (failArp requested data4.destination).arpPending = [] ∧
+    (failArp requested data4.destination).out = requested.out ++ [.unresolved4 data4] ∧
+    (failArp requested data4.destination).lastArp = requested.lastArp := by decide
 example : arpAllowed { requested with now := 999, arp := [] } Link.Examples.yIp = false ∧
     arpAllowed { requested with now := 1000, arp := [] } Link.Examples.yIp = true := by decide
 example : receiveArp requested { reply with hrd := 2 } = requested := by decide
+/-- RFC 826 Packet Reception: a station with no IPv4 address does not speak
+the protocol in ar$pro, so it discards a packet from a sender it knows. -/
+example : receiveArp { resolved with config := { resolved.config with ipv4 := [] } } reply =
+    { resolved with config := { resolved.config with ipv4 := [] } } := by decide
 
 /-! RFC 826's An Example on the station model (`Arp`): X resolves Y, Y
 learns X and replies, X learns Y. -/
@@ -1999,7 +2369,8 @@ structure Obligations {σ : Type} (layer : Ipv6Layer) (impl : Engine σ) : Prop 
   /-- With a valid configuration it starts in the initial state. -/
   start : ∀ config c, config.Valid → impl.view (impl.start config c) = initial config c
   /-- At every reachable state each action computes the spec's step, with
-  the same choices. -/
+  the same choices. Busy and blocked are immediate results: the caller
+  retains the request or input, and receive decoding alone consumes no frame. -/
   refines : ∀ config st a c, config.Valid → impl.Reachable config st →
     ((impl.step st a c).1, impl.view (impl.step st a c).2) = LinkEngineSpec.step (impl.view st) a c
   /-- A frame is received as an ARP packet it carries, or as an ND message

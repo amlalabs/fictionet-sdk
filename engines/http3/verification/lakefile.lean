@@ -12,3 +12,12 @@ package httpThreeSpec where
 @[default_target] lean_lib Http3EngineSpec
 @[default_target] lean_lib Http3EngineStreaming where
   roots := #[`Http3EngineSpec.Streaming]
+@[default_target] lean_lib Http3EngineSatisfiable where
+  roots := #[`Http3EngineSpec.SatisfiableRuns]
+@[default_target] lean_lib Http3EngineMessages where
+  roots := #[`Http3EngineSpec.MessageSending]
+@[default_target] lean_lib Http3EngineSections where
+  roots := #[`Http3EngineSpec.SectionSize, `Http3EngineSpec.FieldDecode, `Http3EngineSpec.SectionPrefix, `Http3EngineSpec.Sections]
+
+@[default_target] lean_lib Http3EngineProgress where
+  roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable]

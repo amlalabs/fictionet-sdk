@@ -298,7 +298,7 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
     | exact u16_be_reads wordStart int16_be_parser
     | exact u8_reads byteStart u8_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
-    | exact ⟨.nothing, by simp [uintReads]⟩
+    | exact Or.inl ⟨.nothing, by simp [uintReads]⟩
     | (intro v b; exact int16_shifted parse.Be.Insts.Fictionet_codecParseEndian v b)
     | (intro v b; exact u8_shifted v b)
     | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)

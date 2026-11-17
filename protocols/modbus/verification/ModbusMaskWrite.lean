@@ -299,7 +299,7 @@ theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts)
   all_goals first
     | exact u16_be_reads ModbusHeader.wordStart int16_be_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
-    | exact ⟨.nothing, by simp [uintReads]⟩
+    | exact Or.inl ⟨.nothing, by simp [uintReads]⟩
     | (intro v b; exact int16_shifted parse.Be.Insts.Fictionet_codecParseEndian v b)
     | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)
 
@@ -331,9 +331,7 @@ theorem shape : Shape MW fields value Refusals.flaw nothing where
   long := rfl
 
 theorem parser_spec : ∃ s, (ML).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
-    (ModbusHeader.wordStart, ModbusHeader.wordStart, ModbusHeader.wordStart, ()), none⟩, ?_⟩
-  exact record_new MF _ _ parts_spec shape.nothing
+  exact shape.new_total
 
 theorem parser_reads (s : layout.Record modbus.MaskWrite error.Flaw Seen Parts)
     (hs : (ML).parser = ok s) :

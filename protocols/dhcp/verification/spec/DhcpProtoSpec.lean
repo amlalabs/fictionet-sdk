@@ -1,6 +1,9 @@
-import HostDefaults
-import WirePrelude
-import Batteries.Data.Except
+module
+public import HostDefaults
+public import WirePrelude
+public import Batteries.Data.Except
+import all Batteries.Data.Except
+@[expose] public section
 
 /-!
 # DHCP for IPv4: the specification
@@ -1665,11 +1668,11 @@ example : ((collect (scan splitBootfile).insts 67).bind (Kind.decode (.text fals
     some (.text bootfile) := by decide +kernel
 
 -- RFC 2131 Figure 1, Table 1: Ethernet htype 1, hlen 6, 16-byte chaddr.
-private def ethernetHeader : Bytes :=
+def ethernetHeader : Bytes :=
   [1, 1, 6, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 128, 0] ++
   List.replicate 16 0 ++ [2, 0, 0, 0, 0, 1] ++ List.replicate 10 0
 
-private def packet (options : Bytes) : Bytes :=
+def packet (options : Bytes) : Bytes :=
   ethernetHeader ++ List.replicate 192 0 ++ cookie ++ options
 
 def discover : Bytes := packet [53, 1, 1, 255]

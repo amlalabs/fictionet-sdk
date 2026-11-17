@@ -1,5 +1,8 @@
-import CryptoSpec.Montgomery
-import CryptoSpec.Signature
+module
+public import CryptoSpec.Montgomery
+public import CryptoSpec.Signature
+
+@[expose] public section
 
 /-! # RSA signatures (RFC 8017)
 

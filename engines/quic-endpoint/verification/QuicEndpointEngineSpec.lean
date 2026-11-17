@@ -172,7 +172,7 @@ the endpoint accepts their authenticated path installation.
 -/
 
 /- RFC 9000 17: QuicSpec.Bytes, an opaque sequence of protocol octets. -/
-abbrev Bytes := List UInt8
+abbrev Bytes := QuicSpec.Bytes
 
 /- RFC 9000 5.2: an IP address and UDP port supplied by UDP. -/
 structure Peer where
@@ -191,15 +191,13 @@ inductive Version where
   | v1 | v2
   deriving DecidableEq
 
-/- RFC 9000 15 and RFC 9369 3.1: semantic version identifiers. -/
-def Version.wire : Version → Nat
-  | .v1 => 1
-  | .v2 => 0x6b3343cf
-
-/- The protocol spec's `QuicSpec.Version` with the same wire value. -/
+/- The protocol spec's `QuicSpec.Version`. -/
 def Version.proto : Version → QuicSpec.Version
   | .v1 => .v1
   | .v2 => .v2
+
+/- RFC 9000 15 and RFC 9369 3.1: the version's wire identifier. -/
+def Version.wire (v : Version) : Nat := v.proto.wire
 
 /- RFC 9000 17: the semantic counterpart of QuicSpec.Packet. The codec supplies this
 value; the endpoint uses only routing and control fields. -/
@@ -311,20 +309,15 @@ structure TokenClaims where
   initialSource : Bytes
   deriving DecidableEq
 
-/- An octet of this spec as an octet of the wire prelude, which the shared
-crypto spec uses, and back. -/
-def octetToWire (b : UInt8) : Wire.Byte := Wire.byte b.toNat
-
-def octetOfWire (b : Wire.Byte) : UInt8 := UInt8.ofNat b.val
-
 /- RFC 9001 5.8: AEAD_AES_128_GCM (RFC 5116 5.1), as the shared crypto spec
 defines it (`CryptoSpec.gcmSeal` over `CryptoSpec.aes128`, NIST SP 800-38D
 7.1), with the protocol spec's `QuicSpec.AesGcm128` argument order: key,
 nonce, associated data, plaintext. The output is the ciphertext followed by
-the 16-byte tag. -/
+the 16-byte tag. The crypto spec works on the wire prelude's octets
+(`QuicSpec.toWire`). -/
 def retryAead : QuicSpec.AesGcm128 := fun key nonce aad plaintext =>
-  (CryptoSpec.gcmSeal CryptoSpec.aes128 (key.map octetToWire) (nonce.map octetToWire)
-    (plaintext.map octetToWire) (aad.map octetToWire)).map octetOfWire
+  (CryptoSpec.gcmSeal CryptoSpec.aes128 (QuicSpec.toWire key) (QuicSpec.toWire nonce)
+    (QuicSpec.toWire plaintext) (QuicSpec.toWire aad)).map (fun b => ⟨b.bv⟩)
 
 /- RFC 9000 5.1, 7.2, 8.1.4, 10.3.1 and 10.3.2. The abstract properties
 describe whole cryptographic sources, as opposed to an unconstrained flag on
@@ -771,21 +764,13 @@ structure TransportIds where
   deriving DecidableEq
 
 /- RFC 9368 3: QuicSpec.VersionInformation, the semantic parameter payload. -/
-structure VersionInformation where
-  chosen : Nat
-  available : List Nat
-  deriving DecidableEq
+abbrev VersionInformation := QuicSpec.VersionInformation
 
 /- RFC 9368 3: framing is decoded by the transport parameter codec. -/
 inductive VersionInfoField where
   | missing | malformed
   | present (info : VersionInformation)
   deriving DecidableEq
-
-/- RFC 9000 6.3 and 15: the reserved version pattern. -/
-def reserved (v : Nat) : Prop :=
-  v < 2 ^ 32 ∧ v % 16 = 10 ∧ v / 256 % 16 = 10 ∧
-  v / 65536 % 16 = 10 ∧ v / 16777216 % 16 = 10
 
 /- RFC 9000 7.3, 18.2: the first Initial ID remains unchanged by rotation.
 A zero-length local ID has no stateless reset token (10.3.2). -/
@@ -829,9 +814,9 @@ def SentVersionInfo (b : Binding) : VersionInfoField → Prop
   | .present ⟨chosen, available⟩ =>
       chosen = b.version.wire ∧
       (if b.client then b.version.wire ∈ available ∧
-          ∀ v ∈ available, v = b.version.wire ∨ reserved v
+          ∀ v ∈ available, v = b.version.wire ∨ QuicSpec.ReservedVersion v
        else 1 ∈ available ∧ 0x6b3343cf ∈ available ∧
-         ∀ v ∈ available, v = 1 ∨ v = 0x6b3343cf ∨ reserved v)
+         ∀ v ∈ available, v = 1 ∨ v = 0x6b3343cf ∨ QuicSpec.ReservedVersion v)
   | _ => False
 
 /- RFC 9368 8: a version-one attempt following incompatible negotiation
@@ -1291,7 +1276,7 @@ def NegotiationResponse (s : State) (trigger response : Datagram) : Prop :=
     .known (.versionNegotiation unused trigger.header.scid trigger.header.dcid versions) ∧
     (s.config.multiplexed = true → 64 ≤ unused ∧ unused < 128) ∧
     1 ∈ versions ∧ 0x6b3343cf ∈ versions ∧
-    (∀ v ∈ versions, v = 1 ∨ v = 0x6b3343cf ∨ reserved v) ∧
+    (∀ v ∈ versions, v = 1 ∨ v = 0x6b3343cf ∨ QuicSpec.ReservedVersion v) ∧
     response.bytes.length ≤ 3 * trigger.bytes.length
 
 /- RFC 9000 5.2.2 and 8.1.2: protected close construction is requested from

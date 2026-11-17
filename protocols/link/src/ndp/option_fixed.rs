@@ -1,0 +1,157 @@
+//! Fixed option fields from RFC 4861 section 4.6 and RFC 2464 section 6.
+
+use super::{Error, NdOption, PrefixInformation, fixed};
+use fictionet_codec::error::Flaw;
+use fictionet_codec::{Layout, layout};
+
+layout! {
+    pub struct OptionHeader {
+        kind: u8,
+        units: u8,
+    }
+}
+
+layout! {
+    pub struct LinkBody {
+        address: [u8; 6],
+    }
+}
+
+layout! {
+    pub struct PrefixBody {
+        prefix_len: u8,
+        flags: u8,
+        valid_lifetime: u32 be,
+        preferred_lifetime: u32 be,
+        reserved: u32 be,
+        prefix: [u8; 16],
+    }
+}
+
+layout! {
+    pub struct MtuBody {
+        reserved: u16 be,
+        mtu: u32 be,
+    }
+}
+
+layout! {
+    pub struct RedirectBody {
+        reserved: u16 be,
+        reserved_more: u32 be,
+    }
+}
+
+pub(super) enum Fields {
+    Ignore,
+    Header(<OptionHeader as Layout<'static>>::Parser),
+    Link {
+        source: bool,
+        parser: <LinkBody as Layout<'static>>::Parser,
+    },
+    Prefix(<PrefixBody as Layout<'static>>::Parser),
+    Mtu(<MtuBody as Layout<'static>>::Parser),
+    Redirect(<RedirectBody as Layout<'static>>::Parser),
+}
+
+impl Fields {
+    pub(super) fn start(byte: u8) -> Result<Self, Error> {
+        let mut parser = OptionHeader::parser();
+        match fixed::read(&mut parser, byte)? {
+            None => Ok(Self::Header(parser)),
+            Some(_) => Err(Error::Cut),
+        }
+    }
+
+    pub(super) fn header(&mut self, byte: u8) -> Result<OptionHeader, Error> {
+        match self {
+            Self::Header(parser) => match fixed::read(parser, byte)? {
+                Some(header) => Ok(header),
+                None => Err(Error::Cut),
+            },
+            _ => Err(Error::Cut),
+        }
+    }
+
+    pub(super) fn body(value: NdOption) -> Self {
+        match value {
+            NdOption::SourceLinkLayer(_) => Self::Link {
+                source: true,
+                parser: LinkBody::parser(),
+            },
+            NdOption::TargetLinkLayer(_) => Self::Link {
+                source: false,
+                parser: LinkBody::parser(),
+            },
+            NdOption::PrefixInformation(_) => Self::Prefix(PrefixBody::parser()),
+            NdOption::Mtu(_) => Self::Mtu(MtuBody::parser()),
+            NdOption::RedirectedHeader(_) => Self::Redirect(RedirectBody::parser()),
+            NdOption::Unknown { .. } => Self::Ignore,
+        }
+    }
+
+    pub(super) fn byte(&mut self, byte: u8, sending: bool) -> Result<Option<NdOption>, Error> {
+        match self {
+            Self::Ignore => Ok(None),
+            Self::Header(_) => Err(Error::Cut),
+            Self::Link { source, parser } => match fixed::read(parser, byte)? {
+                None => Ok(None),
+                Some(wire) => Ok(Some(if *source {
+                    NdOption::SourceLinkLayer(wire.address)
+                } else {
+                    NdOption::TargetLinkLayer(wire.address)
+                })),
+            },
+            Self::Prefix(parser) => match fixed::read(parser, byte)? {
+                None => Ok(None),
+                Some(wire) => {
+                    if sending && ((wire.flags & 0x3f != 0) || wire.reserved != 0) {
+                        return Err(Error::Reserved);
+                    }
+                    Ok(Some(NdOption::PrefixInformation(PrefixInformation {
+                        prefix_len: wire.prefix_len,
+                        on_link: wire.flags & 0x80 != 0,
+                        autonomous: wire.flags & 0x40 != 0,
+                        valid_lifetime: wire.valid_lifetime,
+                        preferred_lifetime: wire.preferred_lifetime,
+                        prefix: u128::from_be_bytes(wire.prefix),
+                    })))
+                }
+            },
+            Self::Mtu(parser) => match fixed::read(parser, byte)? {
+                None => Ok(None),
+                Some(wire) => {
+                    if sending && wire.reserved != 0 {
+                        return Err(Error::Reserved);
+                    }
+                    Ok(Some(NdOption::Mtu(wire.mtu)))
+                }
+            },
+            Self::Redirect(parser) => {
+                if let Some(wire) = fixed::read(parser, byte)? {
+                    if sending && ((wire.reserved != 0) || wire.reserved_more != 0) {
+                        return Err(Error::Reserved);
+                    }
+                    *self = Self::Ignore;
+                }
+                Ok(None)
+            }
+        }
+    }
+}
+
+pub(super) fn emitter<T: Layout<'static, Error = Flaw>>(
+    value: &T::Value,
+) -> Result<T::Emitter, Error> {
+    match T::emitter(value, &[]) {
+        Ok(emitter) => Ok(emitter),
+        Err(_) => Err(Error::Length),
+    }
+}
+
+pub(super) fn header(
+    tag: u8,
+    units: u8,
+) -> Result<<OptionHeader as Layout<'static>>::Emitter, Error> {
+    emitter::<OptionHeader>(&OptionHeader { kind: tag, units })
+}

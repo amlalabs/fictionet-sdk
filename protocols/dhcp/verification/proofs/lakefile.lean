@@ -16,8 +16,13 @@ package dhcpProofs where
 -- Spec-only facts about the wire spec (no translation imported).
 @[default_target] lean_lib DhcpSpecFacts
 
+@[default_target] lean_lib DhcpDirection
+
 -- What the scan reads, in the spec's terms.
 @[default_target] lean_lib DhcpRead
+
+-- The values the translation reads from the payload: options, chaddr, sname, file.
+@[default_target] lean_lib DhcpValues
 
 -- The decoder against the wire spec.
 @[default_target] lean_lib DhcpDecode

@@ -1,8 +1,12 @@
-import CodecMeaning.Choice
-import CodecMeaning.Uint
-import CodecMeaning.Array
-import CodecMeaning.Counted
-import FictionetProtoSsh
+module
+
+public import CodecMeaning.Choice
+public import CodecMeaning.Uint
+public import CodecMeaning.Array
+public import CodecMeaning.Counted
+public import FictionetProtoSsh
+
+@[expose] public section
 
 /-! # The SSH disconnect reason
 

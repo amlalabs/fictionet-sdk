@@ -1,4 +1,6 @@
-import AddressesRoutes
+module
+public import AddressesRoutes
+@[expose] public section
 
 /-!
 # A model that meets every implementation obligation
@@ -259,7 +261,7 @@ theorem run_routes :
     m.lookup ([], [parent, aggregate]) (.v4 0xc0a80101#32) = .ok (some parent) ∧
     m.insert ([], [parent, aggregate]) specific =
       .ok (false, ([], [parent, aggregate])) := by
-  refine ⟨rfl, rfl, ?_, ?_, rfl⟩ <;> decide
+  refine ⟨rfl, rfl, ?_, ?_, rfl⟩ <;> simp only [model, table, Except.ok.injEq] <;> decide
 
 open Examples in
 /-- RFC 4632 5.1 rule 2: with 192.168.64.0/19 declared and only the parent
@@ -272,7 +274,7 @@ theorem run_aggregate_guard :
       (.v4 0xc0a84101#32) = .ok none ∧
     m.aggregateRoutes.lookup ([aggregate.destinationPrefix], [parent])
       (.v4 0xc0a80101#32) = .ok (some parent) := by
-  refine ⟨rfl, ?_, ?_⟩ <;> decide
+  refine ⟨rfl, ?_, ?_⟩ <;> simp only [model, aggregates, Except.ok.injEq] <;> decide
 
 open Examples in
 /-- RFC 1122 3.2.1.3(a), 3.3.6: the recommended host accepts {0,0}, sends the
@@ -283,7 +285,7 @@ theorem run_broadcast_forms :
     m.send4 recommendedHost4 false true true 0xc0000201#32 0#32 = .ok false ∧
     m.send4 recommendedHost4 false true true 0xc0000201#32 0xffffffff#32 = .ok true ∧
     m.send4 legacyHost4 false true true 0xc0000201#32 0#32 = .ok true := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [model, Except.ok.injEq] <;> decide
 
 open Examples in
 /-- RFC 4291 2.8 and RFC 4007: a valid two-link node delivers its own

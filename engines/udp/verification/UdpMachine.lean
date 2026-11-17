@@ -1,5 +1,6 @@
 import IpSteps
 import Send
+import UdpInitial
 
 /-! # The engine as a machine
 
@@ -8,6 +9,11 @@ calls into the translated engine (an IP step over an ordered source, a user
 step, a read of one endpoint, the answer, the output for IP) returns
 normally, keeps the relation `Rel`, and takes a spec `Run` whose actions
 are the calls' actions and whose observations are what the engine gave.
+
+`machine_fixed_view` strengthens the schedule result to one fixed canonical
+runtime projection. `new_fixed_run` supplies its initial relation from the
+translated constructor. `UdpObligations.lean` presents these calls as the
+abstract action interface and proves `UdpSpec.Obligations` for it.
 
 The hypotheses are environment facts: `AsRefLaw` (the caller's buffers),
 the IP law for the engine's IP interface value (`IpLaw ipI s.ip`; every step
@@ -189,5 +195,50 @@ theorem machine_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 
 #print axioms run1_refines
 #print axioms machine_refines
+
+/-- Every translated schedule takes a specification run between fixed
+runtime projections, with the observations the calls actually returned. -/
+theorem machine_fixed_view (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (cs : List (Call B)) (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a)
+    (hip : IpLaw ipI s.ip a.addresses a.ip)
+    (ordered : UdpSpec.orderedBindings a.bound = a.bound) :
+    ∃ s' os, run bytes ipI asRef s cs = ok (s', os) ∧
+      UdpSpec.Run (fixedView bytes a.addresses a.ip s) (cs.flatMap (actionsOf bytes)) os
+        (fixedView bytes a.addresses a.ip s') := by
+  obtain ⟨s', os, a', hr, hrel, hrun⟩ := machine_refines bytes ipI asRef hasRef cs s a h hip
+  refine ⟨s', os, hr, ?_⟩
+  rw [fixedView_eq bytes s a h ordered]
+  obtain ⟨addresses, services⟩ := Run.env hrun
+  have ending : fixedView bytes a.addresses a.ip s' = a' := by
+    rw [← addresses, ← services]
+    exact fixedView_eq bytes s' a' hrel (hrun.ordered ordered)
+  rw [ending]
+  exact hrun
+
+/-- Construction and every finite schedule of real Rust calls agree with
+the specification from its initial state to one fixed runtime projection. -/
+theorem new_fixed_run (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (c : Config) (ip : P) (addresses : List UdpSpec.Address) (services : UdpSpec.IpServices)
+    (valid : UdpInitial.Valid c M) (hip : IpLaw ipI ip addresses services)
+    (cs : List (Call B)) :
+    ∃ s s' os, Udp.new N M ipI asRef c ip = ok (some s) ∧
+      run bytes ipI asRef s cs = ok (s', os) ∧
+      UdpSpec.Run (UdpSpec.initial addresses services c.receive_buffer.val c.report_capacity.val
+        ⟨port c.ephemeral_low, port c.ephemeral_high, valid.1, valid.2.1⟩
+        c.report_unreachable c.require_checksum N.val)
+        (cs.flatMap (actionsOf bytes)) os (fixedView bytes addresses services s') := by
+  obtain ⟨s, hs, hsip, hrel⟩ := UdpInitial.new_refines (N := N) (M := M)
+    bytes ipI asRef c ip addresses services valid
+  have host : IpLaw ipI s.ip addresses services := by rw [hsip]; exact hip
+  have empty : UdpSpec.orderedBindings ([] : List UdpSpec.Binding) = [] := by
+    simp [UdpSpec.orderedBindings]
+  obtain ⟨s', os, hr, hrun⟩ := machine_fixed_view bytes ipI asRef hasRef cs s _ hrel host empty
+  rw [fixedView_eq bytes s _ hrel empty] at hrun
+  exact ⟨s, s', os, hs, hr, hrun⟩
+
+#print axioms machine_fixed_view
+#print axioms new_fixed_run
 
 end UdpMachine

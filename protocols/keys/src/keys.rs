@@ -240,33 +240,35 @@ impl Kind {
     }
     fn field(self, slot: usize) -> &'static str {
         use Kind::*;
-        let names: &[&str] = match self {
-            PrivateKeyInfo => &[
-                "version",
-                "algorithm",
-                "private key",
-                "attributes",
-                "public key",
-            ],
-            EcPrivateKey => &["version", "private key", "parameters", "public key"],
-            RsaPrivateKey => &[
-                "version",
-                "modulus",
-                "public exponent",
-                "private exponent",
-                "prime one",
-                "prime two",
-                "exponent one",
-                "exponent two",
-                "coefficient",
-                "other prime infos",
-            ],
-            OtherPrimeInfo => &["prime", "exponent", "coefficient"],
-            AlgorithmIdentifier => &["algorithm", "parameters"],
-            Attribute => &["type", "values"],
-            _ => &[],
-        };
-        names.get(slot).copied().unwrap_or("value")
+        match (self, slot) {
+            (PrivateKeyInfo, 0) => "version",
+            (PrivateKeyInfo, 1) => "algorithm",
+            (PrivateKeyInfo, 2) => "private key",
+            (PrivateKeyInfo, 3) => "attributes",
+            (PrivateKeyInfo, 4) => "public key",
+            (EcPrivateKey, 0) => "version",
+            (EcPrivateKey, 1) => "private key",
+            (EcPrivateKey, 2) => "parameters",
+            (EcPrivateKey, 3) => "public key",
+            (RsaPrivateKey, 0) => "version",
+            (RsaPrivateKey, 1) => "modulus",
+            (RsaPrivateKey, 2) => "public exponent",
+            (RsaPrivateKey, 3) => "private exponent",
+            (RsaPrivateKey, 4) => "prime one",
+            (RsaPrivateKey, 5) => "prime two",
+            (RsaPrivateKey, 6) => "exponent one",
+            (RsaPrivateKey, 7) => "exponent two",
+            (RsaPrivateKey, 8) => "coefficient",
+            (RsaPrivateKey, 9) => "other prime infos",
+            (OtherPrimeInfo, 0) => "prime",
+            (OtherPrimeInfo, 1) => "exponent",
+            (OtherPrimeInfo, 2) => "coefficient",
+            (AlgorithmIdentifier, 0) => "algorithm",
+            (AlgorithmIdentifier, 1) => "parameters",
+            (Attribute, 0) => "type",
+            (Attribute, 1) => "values",
+            _ => "value",
+        }
     }
 }
 
@@ -288,6 +290,42 @@ struct Frame {
     curve_len: usize,
 }
 impl Frame {
+    fn advance_tag(&mut self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::*;
+        let (kind, slot) = match (self.kind, self.next) {
+            (PrivateKeyInfo | EcPrivateKey | RsaPrivateKey, 0) => (Version, 0),
+            (PrivateKeyInfo, 1) => (AlgorithmIdentifier, 1),
+            (PrivateKeyInfo, 2) => (Octets, 2),
+            (PrivateKeyInfo, 3) if tag == Tag::context(0).as_constructed() => (Attributes, 3),
+            (PrivateKeyInfo, 3 | 4) => (ImplicitBits, 4),
+            (EcPrivateKey, 1) => (Octets, 1),
+            (EcPrivateKey, 2) if tag == Tag::context(0).as_constructed() => (Parameters, 2),
+            (EcPrivateKey, 2 | 3) => (PublicKey, 3),
+            (RsaPrivateKey, slot @ 1..=8) => (Integer, slot),
+            (RsaPrivateKey, 9) => (OtherPrimeInfos, 9),
+            (OtherPrimeInfo, slot @ 0..=2) => (Integer, slot),
+            (AlgorithmIdentifier, 0) => (Oid, 0),
+            (AlgorithmIdentifier, 1) => (if self.algorithm == 1 { Null } else { Oid }, 1),
+            (Parameters, 0) => (Oid, 0),
+            (PublicKey, 0) => (Bits, 0),
+            (Attributes, _) => (Attribute, 0),
+            (Attribute, 0) => (Oid, 0),
+            (Attribute, 1) => (AttributeValues, 1),
+            (AttributeValues | Raw, _) => (Raw, 0),
+            (OtherPrimeInfos, _) => (OtherPrimeInfo, 0),
+            _ => return Err(Error::Shape),
+        };
+        self.finish_tag(tag, kind, slot)
+    }
+
+    fn finish_tag(&mut self, tag: Tag, kind: Kind, slot: usize) -> Result<(Kind, usize), Error> {
+        if kind.tag().is_some_and(|wanted| wanted != tag) {
+            return Err(Error::Shape);
+        }
+        self.next = slot.checked_add(1).ok_or(Error::Length)?;
+        Ok((kind, slot))
+    }
+
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.length == 0 {
             self.first = byte;
@@ -421,11 +459,13 @@ impl Get {
             };
             *field = value;
         }
-        let parent = match depth.checked_sub(1) {
-            Some(index) => self.frames.get_mut(index),
-            None => None,
+        self.finish_close(span, depth, frame)
+    }
+    fn finish_close(&mut self, span: Span, depth: usize, frame: Frame) -> Result<Frame, Error> {
+        let Some(index) = depth.checked_sub(1) else {
+            return Ok(frame);
         };
-        if let Some(parent) = parent {
+        if let Some(parent) = self.frames.get_mut(index) {
             let Some(slot) = parent.fields.get_mut(frame.slot) else {
                 return Err(Error::Shape);
             };
@@ -911,37 +951,7 @@ impl SM<Tag> for Frame {
             return None;
         }
         let tag = inputs.next()?;
-        self.out = Some((|| {
-            use Kind::*;
-            let (kind, slot) = match (self.kind, self.next) {
-                (PrivateKeyInfo | EcPrivateKey | RsaPrivateKey, 0) => (Version, 0),
-                (PrivateKeyInfo, 1) => (AlgorithmIdentifier, 1),
-                (PrivateKeyInfo, 2) => (Octets, 2),
-                (PrivateKeyInfo, 3) if tag == Tag::context(0).as_constructed() => (Attributes, 3),
-                (PrivateKeyInfo, 3 | 4) => (ImplicitBits, 4),
-                (EcPrivateKey, 1) => (Octets, 1),
-                (EcPrivateKey, 2) if tag == Tag::context(0).as_constructed() => (Parameters, 2),
-                (EcPrivateKey, 2 | 3) => (PublicKey, 3),
-                (RsaPrivateKey, slot @ 1..=8) => (Integer, slot),
-                (RsaPrivateKey, 9) => (OtherPrimeInfos, 9),
-                (OtherPrimeInfo, slot @ 0..=2) => (Integer, slot),
-                (AlgorithmIdentifier, 0) => (Oid, 0),
-                (AlgorithmIdentifier, 1) => (if self.algorithm == 1 { Null } else { Oid }, 1),
-                (Parameters, 0) => (Oid, 0),
-                (PublicKey, 0) => (Bits, 0),
-                (Attributes, _) => (Attribute, 0),
-                (Attribute, 0) => (Oid, 0),
-                (Attribute, 1) => (AttributeValues, 1),
-                (AttributeValues | Raw, _) => (Raw, 0),
-                (OtherPrimeInfos, _) => (OtherPrimeInfo, 0),
-                _ => return Err(Error::Shape),
-            };
-            if kind.tag().is_some_and(|wanted| wanted != tag) {
-                return Err(Error::Shape);
-            }
-            self.next = slot.checked_add(1).ok_or(Error::Length)?;
-            Ok((kind, slot))
-        })());
+        self.out = Some(self.advance_tag(tag));
         Some(now)
     }
 }

@@ -1,4 +1,8 @@
-import DomainNameSyntaxFacts
+module
+
+public import DomainNameSyntaxFacts
+
+@[expose] public section
 
 namespace DomainNameMatchFacts
 

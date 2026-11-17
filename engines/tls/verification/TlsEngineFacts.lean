@@ -1,0 +1,162 @@
+import TlsEngineSpec
+
+/-! # TLS endpoint: facts shared by the spec done checks
+
+Lemmas about the relations of `TlsEngineSpec` that the memory, progress,
+refinement and interface proofs all use. Nothing here adds a rule: every
+statement is derived from the spec's own definitions.
+-/
+
+namespace TlsEngine
+
+noncomputable section
+
+local instance (p : Prop) : Decidable p := Classical.propDecidable p
+
+/-- The endpoints an interface run can reach from the initial one. -/
+inductive Reachable (w : Codec) (k : Crypto) (cfg : Config) : Endpoint → Prop where
+  | initial : Reachable w k cfg (initial cfg)
+  | step {e e' : Endpoint} {a : Action} {o : Observation} :
+      Reachable w k cfg e → Transition w k cfg e a o e' → Reachable w k cfg e'
+
+/-! ## Checks -/
+
+theorem good_nil : Good [] := by
+  intro p member
+  cases member
+
+theorem good_cons (p : Prop) (a : UInt8) (rest : Checks) :
+    Good ((p, a) :: rest) ↔ p ∧ Good rest := by
+  constructor
+  · intro valid
+    exact ⟨valid (p, a) List.mem_cons_self,
+      fun q member => valid q (List.mem_cons_of_mem _ member)⟩
+  · rintro ⟨first, valid⟩ q member
+    rcases List.mem_cons.mp member with equal | member
+    · cases equal
+      exact first
+    · exact valid q member
+
+theorem good_append (xs ys : Checks) : Good (xs ++ ys) ↔ Good xs ∧ Good ys := by
+  constructor
+  · intro valid
+    exact ⟨fun q member => valid q (List.mem_append_left _ member),
+      fun q member => valid q (List.mem_append_right _ member)⟩
+  · rintro ⟨left, right⟩ q member
+    rcases List.mem_append.mp member with member | member
+    · exact left q member
+    · exact right q member
+
+/-- The first failed check names the alert; no failed check means all hold. -/
+theorem fault_eq_none (cs : Checks) : fault cs = none ↔ Good cs := by
+  induction cs with
+  | nil => simp [fault, good_nil]
+  | cons head rest ih =>
+    obtain ⟨p, a⟩ := head
+    rw [good_cons]
+    by_cases holds : p
+    · simp [fault, holds, ih]
+    · simp [fault, holds]
+
+theorem fault_cases (cs : Checks) : Good cs ∨ ∃ a, fault cs = some a := by
+  cases found : fault cs with
+  | none => exact Or.inl ((fault_eq_none cs).mp found)
+  | some a => exact Or.inr ⟨a, rfl⟩
+
+/-! ## Sending a record changes only the write counters -/
+
+theorem SendRecord.frame {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {kind : UInt8} {bytes wire : Bytes} (sent : SendRecord w k cfg c kind bytes d wire) :
+    d = c ∨ d = bumpWrite cfg c kind := by
+  cases sent with
+  | plain => exact Or.inl rfl
+  | encrypted => exact Or.inr rfl
+
+/-- What a state keeps when only its write counters move. -/
+def SameButWrite (c d : State) : Prop :=
+  d = { c with write := d.write, earlyWrite := d.earlyWrite }
+
+theorem SameButWrite.refl (c : State) : SameButWrite c c := rfl
+
+theorem SameButWrite.trans {a b c : State} (first : SameButWrite a b)
+    (second : SameButWrite b c) : SameButWrite a c := by
+  unfold SameButWrite at *
+  rw [second, first]
+
+theorem sameButWrite_bumpWrite (cfg : Config) (c : State) (kind : UInt8) :
+    SameButWrite c (bumpWrite cfg c kind) := by
+  unfold SameButWrite bumpWrite
+  split <;> rfl
+
+theorem SendRecord.same {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {kind : UInt8} {bytes wire : Bytes} (sent : SendRecord w k cfg c kind bytes d wire) :
+    SameButWrite c d := by
+  rcases sent.frame with rfl | rfl
+  · exact SameButWrite.refl _
+  · exact sameButWrite_bumpWrite _ _ _
+
+theorem SendChunks.same {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {effects : List Effect} (sent : SendChunks w k cfg c bytes d effects) :
+    SameButWrite c d := by
+  induction sent with
+  | done => exact SameButWrite.refl _
+  | more _ _ _ _ _ _ _ _ record _ ih => exact record.same.trans ih
+
+/-! ## A fatal alert always ends in the erased state -/
+
+theorem Abort.erased {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} (abort : Abort w k cfg c a d effects) : d = erase c := by
+  cases abort <;> rfl
+
+theorem Abort.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} (abort : Abort w k cfg c a d effects) : effects.length ≤ 4 := by
+  cases abort <;> simp
+
+/-- RFC 8446 sections 5.2, 5.3 and 6.2: a fatal alert can always be issued.
+With an open write side the alert record is sent under the current key, or
+the sequence space of that key is spent; with a closed one there is nothing
+to send. -/
+theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
+    (framing : CodecFraming w) (aead : AeadServicesOk k) (c : State) (a : UInt8) :
+    ∃ effects, Abort w k cfg c a (erase c) effects := by
+  by_cases closed : c.writeClosed = true
+  · exact ⟨_, Abort.closed c a closed⟩
+  have open_ : c.writeClosed = false := by simpa using closed
+  have two : (w.alertBytes ⟨2, a⟩).length = 2 := framing.2.2 _
+  by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
+  · refine ⟨_, Abort.alert c { c with outgoingFragment := [] } a _ open_
+      (SendRecord.plain _ 21 _ 0x0303
+        (by simpa [recordTraffic] using plain) (by decide) (by omega) (by simp)
+        (by simp [SendContentOk, two]))⟩
+  by_cases spent : (recordTraffic cfg c 21).sequence ≥ 2 ^ 64
+  · exact ⟨_, Abort.exhausted c a plain (Or.inl spent)⟩
+  cases known : k.suite (trafficSuite c (recordTraffic cfg c 21)) with
+  | none =>
+    exact ⟨_, Abort.exhausted c a plain (Or.inr (by intro info found; rw [known] at found; cases found))⟩
+  | some info =>
+    by_cases limit : (recordTraffic cfg c 21).sequence ≥ info.recordLimit
+    · refine ⟨_, Abort.exhausted c a plain (Or.inr ?_)⟩
+      intro other found
+      rw [known] at found
+      cases found
+      exact limit
+    · obtain ⟨expansion, sealed⟩ := aead _ info known
+      have same : recordTraffic cfg { c with outgoingFragment := [] } 21 = recordTraffic cfg c 21 := rfl
+      have suite : trafficSuite { c with outgoingFragment := [] } (recordTraffic cfg c 21) =
+          trafficSuite c (recordTraffic cfg c 21) := rfl
+      have innerLength : (inner 21 (w.alertBytes ⟨2, a⟩) 0).length = 3 := by
+        simp [inner, two]
+      refine ⟨_, Abort.alert c _ a _ open_
+        (SendRecord.encrypted { c with outgoingFragment := [] } 21 (w.alertBytes ⟨2, a⟩) 0 info _
+          (by rw [same, suite]; exact known) (by rw [same]; exact plain) (by decide)
+          (by rw [same]; omega) (by rw [same]; omega) (by intro h; cases h)
+          (by rw [innerLength]; omega) ?_ rfl ?_
+          (by simp [SendContentOk, two]))⟩
+      · intro _ empty
+        rw [empty] at two
+        cases two
+      · exact Nat.le_trans (Nat.le_of_eq (sealed _ _ _ _)) (by rw [innerLength]; omega)
+
+end
+
+end TlsEngine

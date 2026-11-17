@@ -1,4 +1,7 @@
-import CryptoSpec.Aes
+module
+public import CryptoSpec.Aes
+
+@[expose] public section
 
 /-! # AES-GCM and AES-CCM (RFC 5116 5.1 to 5.3, RFC 6655 3)
 

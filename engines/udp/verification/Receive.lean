@@ -67,17 +67,7 @@ theorem header_spec (sl : Slice U8) :
       idx 2#usize b2 (by simp [hl]), idx 3#usize b3 (by simp [hl]),
       idx 4#usize b4 (by simp [hl]), idx 5#usize b5 (by simp [hl]),
       idx 6#usize b6 (by simp [hl]), idx 7#usize b7 (by simp [hl]), bind_ok]
-    obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := by
-      have hnot := UdpHeader.header_shape.nothing
-      have hparts := UdpHeader.header_parts
-      refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, UdpHeader.nothing,
-        (UdpHeader.uintStart, UdpHeader.uintStart, UdpHeader.uintStart, UdpHeader.uintStart, ()),
-        none⟩, ?_⟩
-      show fictionet_codec.layout.Record.new _ = _
-      unfold fictionet_codec.layout.Record.new
-      rw [hparts, bind_ok]
-      erw [hnot]
-      simp only [bind_ok]
+    obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := UdpHeader.header_shape.new_total
     have hs' : fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser = ok s := hs
     rw [hs', bind_ok]
     generalize harr : Array.make 8#usize [b0, b1, b2, b3, b4, b5, b6, b7] = arr

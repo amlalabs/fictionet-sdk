@@ -1,7 +1,10 @@
 import Http1Satisfiable.RunBC
 
-/-! The concrete runs write HTTP octets. Sender checks below use the protocol
-relations, with the sender contexts fixed by the engine's connection state. -/
+/-! The concrete runs write HTTP octets through the reference encoder
+(`Http1Spec.Ref.refEnc`): the `*_wire` theorems give the octets of each message,
+in the sender context the engine's connection state fixes. The `*_sender` and
+`*_receiver` theorems check those octets against the protocol relations by
+hand, with no encoder or decoder in between. -/
 
 namespace HttpSpec.Interface
 
@@ -103,24 +106,24 @@ private theorem true_pairwise : ∀ ps : List Bytes, List.Pairwise (fun _ _ => T
   | _ :: ps => .cons (by simp) (true_pairwise ps)
 
 theorem continue_wire :
-    demoEnc.message .none (demoEnc.response (respCtx dflt) continueResponse .none false)
-      [] [] = some (bytes "HTTP/1.1 100 \r\n\r\n") := by decide
+    Ref.refEnc.message .none (Ref.refEnc.response (respCtx dflt) continueResponse .none false)
+      [] [] = some (bytes "HTTP/1.1 100 \r\n\r\n") := by decide +kernel
 
 theorem final_wire :
-    demoEnc.message (.length 2) (demoEnc.response (respCtx e6) okClose (.length 2) true)
+    Ref.refEnc.message (.length 2) (Ref.refEnc.response (respCtx e6) okClose (.length 2) true)
       [bytes "ok"] [] =
       some (bytes "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok") := by
-  decide
+  decide +kernel
 
 theorem error_wire :
-    demoEnc.message (.length 0) (demoEnc.response (respCtx eB) r400 (.length 0) true)
+    Ref.refEnc.message (.length 0) (Ref.refEnc.response (respCtx eB) r400 (.length 0) true)
       [] [] =
       some (bytes "HTTP/1.1 400 \r\nContent-Length: 0\r\nConnection: close\r\n\r\n") := by
-  decide
+  decide +kernel
 
 theorem request_wire :
-    demoEnc.message .none (demoEnc.request reqCtx getReq .none) [] [] =
-      some (bytes "GET / HTTP/1.1\r\nHost: a\r\n\r\n") := by decide
+    Ref.refEnc.message .none (Ref.refEnc.request reqCtx getReq .none) [] [] =
+      some (bytes "GET / HTTP/1.1\r\nHost: a\r\n\r\n") := by decide +kernel
 
 theorem continue_sender :
     ResponseSendRecommended (respCtx dflt) continueResponse

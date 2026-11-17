@@ -276,6 +276,7 @@ structure IcmpError where
   type : Octet
   code : Octet
   rest : List Octet
+  rest_four : rest.length = 4
   originalHeader : List Octet
   localAddress : Address
   remote : Address
@@ -296,6 +297,105 @@ structure Binding where
   address : Option Address
   port : Word
   deriving DecidableEq
+
+private def Address.orderKey : Address → List Nat
+  | .v4 bytes _ => 0 :: bytes.map Fin.val
+  | .v6 bytes _ => 1 :: bytes.map Fin.val
+
+private theorem Address.orderKey_injective : Function.Injective Address.orderKey := by
+  intro a b h
+  cases a <;> cases b <;>
+    simp_all [Address.orderKey, List.map_inj_right (fun _ _ h => Fin.eq_of_val_eq h)]
+
+private def Binding.orderKey (b : Binding) : List Nat :=
+  b.port.val :: (match b.address with | none => [] | some a => a.orderKey)
+
+private theorem Binding.orderKey_injective : Function.Injective Binding.orderKey := by
+  intro a b h
+  obtain ⟨hp, ha⟩ := List.cons.inj h
+  have he : a.address = b.address := by
+    cases hx : a.address <;> cases hy : b.address
+    · rfl
+    · rename_i y
+      cases y <;> simp [hx, hy, Address.orderKey] at ha
+    · rename_i x
+      cases x <;> simp [hx, hy, Address.orderKey] at ha
+    · simp only [hx, hy] at ha
+      exact congrArg some (Address.orderKey_injective ha)
+  have hp' : a.port = b.port := Fin.eq_of_val_eq hp
+  cases a; cases b; simp_all [Binding.orderKey]
+
+section BindingOrder
+
+local instance : LinearOrder Binding := LinearOrder.lift' Binding.orderKey Binding.orderKey_injective
+
+private def bindingBefore (a b : Binding) : Bool :=
+  !(b.orderKey.lex a.orderKey (fun x y => decide (x < y)))
+
+private theorem bindingBefore_eq (a b : Binding) : bindingBefore a b = decide (a ≤ b) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [bindingBefore, Bool.not_eq_true', List.lex_eq_decide_lex,
+    decide_eq_false_iff_not, decide_eq_true_eq]
+  change ¬ b.orderKey < a.orderKey ↔ a.orderKey ≤ b.orderKey
+  exact not_lt
+
+private def insertBinding (a : Binding) : List Binding → List Binding
+  | [] => [a]
+  | b :: bs => if bindingBefore a b then a :: b :: bs else b :: insertBinding a bs
+
+private theorem insertBinding_eq (a : Binding) (bs : List Binding) :
+    insertBinding a bs = List.orderedInsert (· ≤ ·) a bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    by_cases h : a ≤ b <;> simp [insertBinding, List.orderedInsert, bindingBefore_eq, h, ih]
+
+/-- Engine policy: bindings have a canonical order by port and address.
+RFC 768's User Interface does not expose binding enumeration or insertion
+history. The state view records the bound endpoints without that history. -/
+def orderedBindings : List Binding → List Binding
+  | [] => []
+  | b :: bs => insertBinding b (orderedBindings bs)
+
+private theorem orderedBindings_eq_insertionSort (bs : List Binding) :
+    orderedBindings bs = List.insertionSort (· ≤ ·) bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih => simp only [orderedBindings, List.insertionSort_cons, insertBinding_eq, ih]
+
+theorem orderedBindings_perm (bs : List Binding) : (orderedBindings bs).Perm bs := by
+  rw [orderedBindings_eq_insertionSort]
+  exact List.perm_insertionSort _ _
+
+@[simp] theorem mem_orderedBindings (b : Binding) (bs : List Binding) :
+    b ∈ orderedBindings bs ↔ b ∈ bs := (orderedBindings_perm bs).mem_iff
+
+@[simp] theorem length_orderedBindings (bs : List Binding) :
+    (orderedBindings bs).length = bs.length := (orderedBindings_perm bs).length_eq
+
+theorem orderedBindings_pairwise (bs : List Binding) :
+    (orderedBindings bs).Pairwise (· ≤ ·) := by
+  rw [orderedBindings_eq_insertionSort]
+  exact List.pairwise_insertionSort (· ≤ ·) bs
+
+theorem orderedBindings_eq_of_perm {xs ys : List Binding} (h : xs.Perm ys) :
+    orderedBindings xs = orderedBindings ys :=
+  ((orderedBindings_perm xs).trans (h.trans (orderedBindings_perm ys).symm)).eq_of_pairwise'
+    (orderedBindings_pairwise xs) (orderedBindings_pairwise ys)
+
+@[simp] theorem orderedBindings_idem (bs : List Binding) :
+    orderedBindings (orderedBindings bs) = orderedBindings bs :=
+  orderedBindings_eq_of_perm (orderedBindings_perm bs)
+
+theorem orderedBindings_filter (bs : List Binding) (p : Binding → Bool) :
+    orderedBindings ((orderedBindings bs).filter p) = (orderedBindings bs).filter p := by
+  rw [orderedBindings_eq_insertionSort]
+  exact ((orderedBindings_pairwise bs).filter p).insertionSort_eq
+
+#print axioms orderedBindings_eq_of_perm
+#print axioms orderedBindings_filter
+
+end BindingOrder
 
 /-- RFC 768 User Interface: a send specifies "the data, source and destination
 ports and addresses". The source port is that of the sending endpoint
@@ -545,6 +645,9 @@ structure State where
   report : Option Datagram
   /-- Which kind of IP output goes first when both wait. -/
   ipTurn : IpTurn
+  /-- Engine policy: diagnostic counts wrap modulo 2^64. They do not retain
+  an unbounded event history. RFC 1122 1.2.3 calls for bounded logging
+  resources but does not prescribe a counter width. -/
   drops : DropReason → Nat
 
 /-- RFC 768 User Interface: initially no receive ports exist. The socket
@@ -557,8 +660,28 @@ def initial (addresses : List Address) (ip : IpServices) (receiveBuffer reportCa
     requireChecksum, answer := none, pending := none, report := none,
     ipTurn := .send, drops := fun _ => 0 }
 
+/-- A discard remains nonblocking when its diagnostic counter wraps. -/
 def drop (s : State) (r : DropReason) : State :=
-  { s with drops := fun x => if x = r then s.drops x + 1 else s.drops x }
+  { s with drops := fun x => if x = r then (s.drops x + 1) % 2 ^ 64 else s.drops x }
+
+/-- Counting a discard always leaves that diagnostic within its width. -/
+theorem drop_bounded (s : State) (r : DropReason) : (drop s r).drops r < 2 ^ 64 := by
+  simp only [drop]
+  exact Nat.mod_lt _ (by decide)
+
+/-- At the largest diagnostic value, the next discard wraps to zero. -/
+theorem drop_wraps (s : State) (r : DropReason) (h : s.drops r = 2 ^ 64 - 1) :
+    (drop s r).drops r = 0 := by
+  norm_num [drop, h]
+
+/-- A discard leaves every other diagnostic count unchanged. -/
+theorem drop_other (s : State) (r q : DropReason) (h : q ≠ r) :
+    (drop s r).drops q = s.drops q := by
+  simp [drop, h]
+
+#print axioms drop_bounded
+#print axioms drop_wraps
+#print axioms drop_other
 
 def enqueue (s : State) (b : Binding) (d : Delivery) : State :=
   { s with inbox := fun x => if x = b then s.inbox x ++ [d] else s.inbox x }
@@ -714,7 +837,7 @@ def BindResult (s : State) (address : Option Address) (port : Word)
 def bind (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) : State :=
   { s with
-    bound := (match result with | .ok b => [b] | .error _ => []) ++ s.bound,
+    bound := (match result with | .ok b => orderedBindings (b :: s.bound) | .error _ => s.bound),
     answer := some (.bound address port result) }
 
 /-- Unbinding discards what the binding still holds. -/
@@ -1647,7 +1770,7 @@ theorem bind_keeps_noOverlap (s : State) (address : Option Address) (port : Word
       · have : conflicts s b = true := List.any_eq_true.mpr ⟨y, my, h⟩
         rw [free] at this; cases this
     intro x mx y my hxy
-    simp only [bind, List.singleton_append, List.mem_cons] at mx my
+    simp only [bind, mem_orderedBindings, List.mem_cons] at mx my
     rcases mx with rfl | mx <;> rcases my with rfl | my
     · rfl
     · rw [overlap_comm] at hxy; rw [none y my] at hxy; cases hxy
@@ -1679,6 +1802,29 @@ theorem transition_keeps_noOverlap (s s' : State) (a : Action) (o : Observation)
 theorem initial_noOverlap (addresses : List Address) (ip : IpServices) (n q : Nat)
     (e : PortRange) (r c : Bool) : NoOverlap (initial addresses ip n q e r c) := by
   intro x mx; simp [initial] at mx
+
+/-- Canonical binding enumeration is preserved by every action. -/
+theorem Transition.ordered {s s' : State} {a : Action} {o : Observation}
+    (t : Transition s a o s') (h : orderedBindings s.bound = s.bound) :
+    orderedBindings s'.bound = s'.bound := by
+  cases t with
+  | ipInput i => simpa only [ipInput_bound] using h
+  | userBind _ _ result _ _ => cases result <;> simp only [bind, orderedBindings_idem, h]
+  | userUnbind b =>
+    simpa only [unbind, h] using orderedBindings_filter s.bound (fun x => x != b)
+  | drainUser b => simp only [userOutput]; split <;> exact h
+  | drainIp => simp only [ipOutput]; split <;> exact h
+  | _ => exact h
+
+theorem Run.ordered {s s' : State} {as_ : List Action} {os : List Observation}
+    (run : Run s as_ os s') (h : orderedBindings s.bound = s.bound) :
+    orderedBindings s'.bound = s'.bound := by
+  induction run with
+  | nil => exact h
+  | cons t _ ih => exact ih (t.ordered h)
+
+#print axioms Transition.ordered
+#print axioms Run.ordered
 
 /-- With no overlapping bindings, an address and port a binding covers are
 looked up to that binding. -/
@@ -1827,6 +1973,7 @@ example : broadcastOrMulticast (exArrival exHere (.v4 [224, 0, 0, 1] rfl) []) = 
 /-- An ICMP error about the example datagram, as IP passes it up. -/
 private def exIcmp (sender : Address) (type : Octet) : IcmpError :=
   { sender, destination := exHere, options := [], type, code := 0, rest := [0, 0, 0, 0],
+    rest_four := rfl,
     originalHeader := [], localAddress := exHere, remote := exThere,
     quoted := datagramFor exSend exHere }
 
@@ -2041,6 +2188,25 @@ theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s
   | drainAnswer => exact ⟨_, _, .drainAnswer s⟩
   | drainIp => exact ⟨_, _, .drainIp s⟩
 
+/-- The largest octet string IP hands up or takes, and the largest size IP
+answers: the IPv4 Total Length, the IPv6 Payload Length and the UDP Length
+are 16-bit fields (RFC 791 3.1, RFC 8200 3, RFC 768 Fields; jumbograms are
+left out). -/
+def ipOctets : Nat := 65535
+
+/-- Every octet string the action's input carries is at most `limit` octets
+long. -/
+def Action.Carries (limit : Nat) : Action → Prop
+  | .ipStep (some (.datagram p)) => p.bytes.length ≤ limit ∧ p.options.length ≤ limit
+  | .ipStep (some (.icmp e)) =>
+      e.options.length ≤ limit ∧ e.originalHeader.length ≤ limit ∧ e.quoted.length ≤ limit
+  | .userStep (some (.send c)) => c.payload.length ≤ limit ∧ c.options.length ≤ limit
+  | _ => True
+
+/-- Every size GET_MAXSIZES answers is at most `limit`. -/
+def IpServices.Within (ip : IpServices) (limit : Nat) : Prop :=
+  ∀ l r t, (ip.maxSizes l r t).1 ≤ limit ∧ (ip.maxSizes l r t).2 ≤ limit
+
 /-- An implementation as the Rust API presents it.
 * `start`: `Udp::new`, on a host with these addresses and IP calls; `none`
   when it refuses the settings.
@@ -2049,18 +2215,25 @@ theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s
   `drainAnswer` and `drainIp` are the two `Source::next`s (answers, IP output).
 * `view`: the state this spec describes.
 * `admits`: the settings the implementation's storage holds (the Rust engine:
-  `receive_buffer / 8 + report_capacity ≤ M`). -/
+  `receive_buffer / 8 + report_capacity ≤ M`).
+* `hosts`: the IP services whose sizes the implementation's integers hold.
+* `takes`: the actions whose octet strings the implementation's buffers
+  hold. An implementation on a machine holds octet strings and sizes only up
+  to its word size, so it is asked about these; `Obligations.hostsIp` and
+  `Obligations.takesIp` keep both from leaving out anything IP can carry. -/
 structure Engine (σ : Type) where
   start : Config → List Address → IpServices → Option σ
   step : σ → Action → Observation × σ
   view : σ → State
   admits : Config → Prop
+  hosts : IpServices → Prop
+  takes : Action → Prop
 
-/-- The implementation states reachable from a start. -/
+/-- The implementation states reachable from a start by actions it takes. -/
 inductive Engine.Reachable {σ : Type} (e : Engine σ) : σ → Prop where
   | start {c : Config} {addresses : List Address} {ip : IpServices} {st : σ} :
       e.start c addresses ip = some st → e.Reachable st
-  | step {st : σ} (a : Action) : e.Reachable st → e.Reachable (e.step st a).2
+  | step {st : σ} (a : Action) : e.takes a → e.Reachable st → e.Reachable (e.step st a).2
 
 /-- Run actions in order: what each showed, and the state at the end. -/
 def Engine.run {σ : Type} (e : Engine σ) : σ → List Action → List Observation × σ
@@ -2071,39 +2244,51 @@ def Engine.run {σ : Type} (e : Engine σ) : σ → List Action → List Observa
 /-- What an implementation of the UDP engine must prove. The spec side owns
 this structure; provers do not edit it.
 * `startValid`, `startSome`: it starts exactly on the settings the spec admits
-  that its storage holds.
+  that its storage holds, on the hosts whose sizes it holds.
 * `admitsSome`, `admitsSmaller`: its storage holds some valid settings, and
   every valid setting with the same table size and no larger budgets.
+* `hostsIp`, `takesIp`: it holds every host whose sizes are within
+  `ipOctets`, and takes every action whose octet strings are: everything IP
+  can hand up, and every send IP could carry.
 * `start`: it starts in `Config.start`.
-* `refines`: from every reachable state, each step is a spec `Transition`,
-  showing the observation the spec shows. With `transition_total` the spec
-  never blocks an action; `BindResult` is the only choice. -/
+* `refines`: from every reachable state, each step it takes is a spec
+  `Transition`, showing the observation the spec shows. With
+  `transition_total` the spec never blocks an action; `BindResult` is the
+  only choice. -/
 structure Obligations {σ : Type} (impl : Engine σ) : Prop where
-  startValid : ∀ c addresses ip st, impl.start c addresses ip = some st → c.Valid ∧ impl.admits c
-  startSome : ∀ c addresses ip, c.Valid → impl.admits c → (impl.start c addresses ip).isSome = true
+  startValid : ∀ c addresses ip st, impl.start c addresses ip = some st →
+    c.Valid ∧ impl.admits c ∧ impl.hosts ip
+  startSome : ∀ c addresses ip, c.Valid → impl.admits c → impl.hosts ip →
+    (impl.start c addresses ip).isSome = true
   admitsSome : ∃ c, c.Valid ∧ impl.admits c
   admitsSmaller : ∀ c c', impl.admits c' → c.Valid → c.socketCapacity = c'.socketCapacity →
     c.receiveBuffer ≤ c'.receiveBuffer → c.reportCapacity ≤ c'.reportCapacity → impl.admits c
+  hostsIp : ∀ ip, ip.Within ipOctets → impl.hosts ip
+  takesIp : ∀ a, a.Carries ipOctets → impl.takes a
   start : ∀ c addresses ip st, impl.start c addresses ip = some st →
     impl.view st = c.start addresses ip
-  refines : ∀ st a, impl.Reachable st →
+  refines : ∀ st a, impl.Reachable st → impl.takes a →
     Transition (impl.view st) a (impl.step st a).1 (impl.view (impl.step st a).2)
 
-/-- From a reachable state, every list of actions is a spec `Run`, showing
-what the implementation showed. -/
+/-- From a reachable state, every list of actions the implementation takes
+is a spec `Run`, showing what the implementation showed. -/
 theorem Obligations.run_refines {σ : Type} {impl : Engine σ} (h : Obligations impl) :
-    ∀ («as» : List Action) (st : σ), impl.Reachable st →
+    ∀ («as» : List Action) (st : σ), impl.Reachable st → (∀ a ∈ «as», impl.takes a) →
       Run (impl.view st) «as» (impl.run st «as»).1 (impl.view (impl.run st «as»).2)
-  | [], _, _ => .nil _
-  | a :: «as», st, hr => .cons (h.refines st a hr) (h.run_refines «as» _ (.step a hr))
+  | [], _, _, _ => .nil _
+  | a :: «as», st, hr, taken =>
+    .cons (h.refines st a hr (taken a (List.mem_cons_self ..)))
+      (h.run_refines «as» _ (.step a (taken a (List.mem_cons_self ..)) hr)
+        (fun x hx => taken x (List.mem_cons_of_mem _ hx)))
 
-/-- From a start, every list of actions is a spec `Run` from `Config.start`. -/
+/-- From a start, every list of actions the implementation takes is a spec
+`Run` from `Config.start`. -/
 theorem Obligations.start_run {σ : Type} {impl : Engine σ} (h : Obligations impl) {c : Config}
     {addresses : List Address} {ip : IpServices} {st : σ} (hs : impl.start c addresses ip = some st)
-    («as» : List Action) :
+    («as» : List Action) (taken : ∀ a ∈ «as», impl.takes a) :
     Run (c.start addresses ip) «as» (impl.run st «as»).1 (impl.view (impl.run st «as»).2) := by
   rw [← h.start c addresses ip st hs]
-  exact h.run_refines «as» st (.start hs)
+  exact h.run_refines «as» st (.start hs) taken
 
 /-- The obligations can be met together: an engine that runs the spec itself,
 taking any allowed transition, meets them. -/
@@ -2113,13 +2298,16 @@ theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := b
             step := fun s a => (Classical.choose (transition_total s a),
               Classical.choose (Classical.choose_spec (transition_total s a)))
             view := id
-            admits := fun _ => True }, ?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, ?_, ?_⟩
+            admits := fun _ => True
+            hosts := fun _ => True
+            takes := fun _ => True },
+    ?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, ?_, ?_⟩
   · intro c addresses ip st h
     dsimp only at h
     split at h
-    · rename_i hv; exact ⟨hv, trivial⟩
+    · rename_i hv; exact ⟨hv, trivial, trivial⟩
     · cases h
-  · intro c addresses ip hv _
+  · intro c addresses ip hv _ _
     simp [hv]
   · exact ⟨Config.mk 0 1 (PortRange.mk 49152 65535 (by decide) (by decide)) false false 65535,
       Nat.one_pos, trivial⟩
@@ -2128,7 +2316,7 @@ theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := b
     split at h
     · cases h; rfl
     · cases h
-  · intro st a _
+  · intro st a _ _
     exact Classical.choose_spec (Classical.choose_spec (transition_total st a))
 
 /-- The interface's IP facts on the example: a unicast datagram names its
