@@ -36,14 +36,26 @@ theorem insertEntry_bound (limit : Nat) (field : Field) (table : List Field) :
 /-- The stored table is charged by HPACK's entry size, which includes names,
     values, and 32 bytes per entry (RFC 7541 section 4.1). -/
 def Bounded (limit : Nat) (ctx : Ctx) : Prop :=
-  tableSize ctx.table ≤ ctx.maxSize ∧ ctx.maxSize ≤ limit ∧ ctx.limit ≤ limit
+  tableSize ctx.table ≤ ctx.maxSize ∧ ctx.maxSize ≤ limit ∧ ctx.limit ≤ limit ∧
+    ∀ size ∈ ctx.pendingMin, size ≤ limit
 
 theorem initial_bounded (limit : Nat) : Bounded limit (Ctx.initial limit) := by
   simp [Bounded, Ctx.initial, tableSize]
 
 theorem setLimit_bounded {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx)
-    (newLimit : Nat) (fits : newLimit ≤ limit) : Bounded limit (ctx.setLimit newLimit) :=
-  ⟨bounded.1, bounded.2.1, fits⟩
+    (newLimit : Nat) (fits : newLimit ≤ limit) : Bounded limit (ctx.setLimit newLimit) := by
+  refine ⟨bounded.1, bounded.2.1, fits, ?_⟩
+  intro size member
+  simp only [Ctx.setLimit] at member
+  split at member
+  · cases old : ctx.pendingMin <;> simp only [old, Option.mem_some_iff] at member
+    · subst size; exact fits
+    · subst size; omega
+  · exact bounded.2.2.2 size member
+
+theorem endBlock_bounded {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx) :
+    Bounded limit ctx.endBlock := by
+  exact ⟨bounded.1, bounded.2.1, bounded.2.2.1, by simp [Ctx.endBlock]⟩
 
 theorem step_bounded {limit : Nat} {ctx next : Ctx} {rep : Rep} {out : Option Decoded}
     (bounded : Bounded limit ctx) (stepped : step ctx rep = some (out, next)) :
@@ -76,7 +88,7 @@ theorem step_bounded {limit : Nat} {ctx next : Ctx} {rep : Rep} {out : Option De
     split at stepped
     · rename_i fits
       cases stepped
-      exact ⟨evictTo_bound _ _, by change size ≤ limit; have := bounded.2.2; omega,
+      exact ⟨evictTo_bound _ _, by change size ≤ limit; have := bounded.2.2.1; omega,
         bounded.2.2⟩
     · cases stepped
 
@@ -110,15 +122,13 @@ theorem decodes_bounded {limit : Nat} {ctx next : Ctx} {limits : Limits}
     (bounded : Bounded limit ctx) (decoded : Decodes limits strict ctx bytes out next) :
     Bounded limit next := by
   obtain ⟨reps, -, -, -, mid, ran, rfl⟩ := decoded
-  change Bounded limit mid
-  exact run_bounded bounded ran
+  exact endBlock_bounded (run_bounded bounded ran)
 
 theorem encoder_bounded {limit : Nat} {ctx next : Ctx} {fields : List Input} {bytes : Bytes}
     (bounded : Bounded limit ctx) (encoded : EncoderAllowed ctx fields bytes next) :
     Bounded limit next := by
   obtain ⟨reps, -, -, -, out, mid, ran, rfl, -⟩ := encoded
-  change Bounded limit mid
-  exact run_bounded bounded ran
+  exact endBlock_bounded (run_bounded bounded ran)
 
 /-- HPACK's accounting also bounds the number of allocations and every octet
     kept in names and values; it is not merely an entry-count bound. -/
