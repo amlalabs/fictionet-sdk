@@ -11,14 +11,6 @@ input admission and API reservation contract.
 
 namespace DnsEngine.Interface
 
-def pendingCredits (p : Pending) : Nat := 2 * p.remaining + 1
-
-def clientCredits (ps : List Pending) : Nat := (ps.map pendingCredits).sum
-
-def retainedCredits (s : State) : Nat :=
-  s.output.length + s.asked.length + s.connections.length + s.opening.length +
-    s.draws.length + s.rtts.length + clientCredits s.lookups
-
 def UniqueHandles (ps : List Pending) : Prop :=
   ∀ p ∈ ps, ∀ q ∈ ps, p.request.handle = q.request.handle → p = q
 
@@ -414,10 +406,11 @@ private theorem retainedCredits_recordRtt (s : State) (p : Pending) (r : Route) 
     · have hf := List.length_filter_le
         (fun (a, b, _) => a.addr != l.addr || b != r) s.rtts
       change (s.rtts.filter (fun x => x.1.addr != l.addr || x.2.1 != r)).length ≤ s.rtts.length at hf
+      have ht := Nat.le_trans (List.length_take_le' 1023 _) hf
       dsimp only [retainedCredits]
       simp only [List.length_cons]
       simpa only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
-        Nat.add_le_add_left hf (s.output.length + s.asked.length + s.connections.length +
+        Nat.add_le_add_left ht (s.output.length + s.asked.length + s.connections.length +
           s.opening.length + s.draws.length + clientCredits s.lookups + 1)
     · exact Nat.le_add_right _ _
 
@@ -978,11 +971,234 @@ theorem Obligations.traces_bound {σ : Type} {impl : Engine σ} {host : Host}
     cases hp
   | step st i hr hi ih => exact transition_tracesBounded (h.refines cfg hc st i hr hi) ih
 
+private theorem retainedCredits_begin (cfg : Config) (s : State) (l : Lookup) :
+    retainedCredits (beginLookup cfg s l) = retainedCredits s + (2 * cfg.workLimit + 1) := by
+  simp only [beginLookup, retainedCredits, clientCredits, List.map_append, List.map_cons,
+    List.map_nil, List.sum_append, List.sum_cons, List.sum_nil, pendingCredits]
+  omega
+
+private theorem retainedCredits_established (s : State) (c : Connection) :
+    retainedCredits (established s c) ≤ retainedCredits s + 1 := by
+  have hf := List.length_filter_le
+    (fun (l, r, _) => l != c.localEndpoint || r != c.remote) s.opening
+  dsimp only [retainedCredits, established]
+  simp only [List.length_append, List.length_cons, List.length_nil]
+  simpa only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm, Nat.zero_add, Nat.add_zero] using
+    Nat.add_le_add_left hf (s.output.length + s.asked.length + s.connections.length +
+      s.draws.length + s.rtts.length + clientCredits s.lookups + 1)
+
+private theorem retainedCredits_lose_strict (s : State) (key : Nat)
+    (hk : s.connections.any (fun c => c.key == key) = true) :
+    retainedCredits (loseConnection s key) + 1 ≤ retainedCredits s := by
+  obtain ⟨c, hc, hkey⟩ := List.any_eq_true.mp hk
+  have hcon : (s.connections.filter fun c => c.key != key).length < s.connections.length :=
+    List.length_filter_lt_length_iff_exists.mpr ⟨c, hc, by simpa using hkey⟩
+  have ha := List.length_filter_le (fun a : Asked => a.route != .tcp key) s.asked
+  have ho := List.length_filter_le (fun o : Output => !o.uses key) s.output
+  have hl : clientCredits (loseConnection s key).lookups = clientCredits s.lookups :=
+    clientCredits_map_eq _ _ (by intro p hp; split <;> rfl)
+  dsimp only [retainedCredits, loseConnection]
+  dsimp only [loseConnection] at hl
+  rw [hl]
+  omega
+
+theorem transition_retainedCredits {cfg : Config} {s t : State} {i : Input} {o : Option Output}
+    (h : Transition cfg s i o t) (hi : InputBelow cfg s i) (hu : UniqueHandles s.lookups)
+    (hs : retainedCredits s ≤ cfg.maxRetained) : retainedCredits t ≤ cfg.maxRetained := by
+  cases h with
+  | lookup l _ _ hr =>
+    rw [retainedCredits_begin]
+    unfold LookupRoom at hr
+    omega
+  | expiredLookup l _ _ hr | badLookup l _ _ hr =>
+    rw [retainedCredits_enqueue]
+    unfold LookupRoom at hr
+    omega
+  | receive _ r _ _ _ hrecv =>
+    have room : CreditRoom cfg s := by
+      cases r with
+      | udp => exact hi.2.1.2
+      | tcp => exact hi.1.2
+    have ht := receive_retainedCredits hrecv (by cases r <;> exact hu)
+    rw [retainedCredits_touch] at ht
+    unfold CreditRoom at room
+    omega
+  | malformed r =>
+    have room : CreditRoom cfg s := by
+      cases r with
+      | udp => exact hi.2.1.2
+      | tcp => exact hi.1.2
+    rw [retainedCredits_enqueue, retainedCredits_touch]
+    exact Nat.succ_le_of_lt room
+  | established c =>
+    have hb := retainedCredits_established s c
+    have room := hi.2
+    unfold CreditRoom at room
+    omega
+  | closed key => exact Nat.le_trans (retainedCredits_lose s key) hs
+  | connectFailed l r => exact Nat.le_trans (retainedCredits_filterOpening _ _) hs
+  | abortConnection key =>
+    split
+    · rename_i hkey
+      rw [retainedCredits_enqueue]
+      exact Nat.le_trans (retainedCredits_lose_strict s key hkey) hs
+    · exact hs
+  | answer a ha =>
+    rw [retainedCredits_touch]
+    exact Nat.le_trans (retainedCredits_answer ha) hs
+  | reduceUdp p size hp =>
+    apply Nat.le_trans (retainedCredits_map s _ ?_) hs
+    intro x hx
+    split
+    · rename_i hk
+      rw [hu x hx p hp hk]
+      exact Nat.sub_le _ _
+    · exact Nat.le_refl _
+  | entropy id port =>
+    have room := hi.2
+    dsimp only [retainedCredits]
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    unfold CreditRoom retainedCredits at room
+    omega
+  | tick mid final elapsed hservice hanswer =>
+    exact Nat.le_trans (tick_retainedCredits (.tick s mid final elapsed hservice hanswer) hu) hs
+  | drain out rest hout =>
+    dsimp only [retainedCredits]
+    dsimp only [retainedCredits] at hs
+    rw [hout] at hs
+    simp only [List.length_cons] at hs
+    omega
+  | _ => exact hs
+
+/-- Every retained runtime collection is covered by the common allocation
+budget. Lookups reserve future output before the caller is accepted; TCP
+and entropy providers are polled only after reserving input space. -/
+theorem Obligations.retained_bound {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hr : impl.Reachable cfg st) : retainedCredits (impl.view st) ≤ cfg.maxRetained := by
+  induction hr with
+  | start =>
+    rw [(h.start cfg hc).2]
+    exact Nat.zero_le _
+  | step st i hr hi ih =>
+    exact transition_retainedCredits (h.refines cfg hc st i hr hi) hi (h.uniqueHandles hc hr) ih
+
+theorem retained_lists_bound {cfg : Config} {s : State}
+    (hs : retainedCredits s ≤ cfg.maxRetained) :
+    s.output.length ≤ cfg.maxRetained ∧ s.asked.length ≤ cfg.maxRetained ∧
+    s.connections.length ≤ cfg.maxRetained ∧ s.opening.length ≤ cfg.maxRetained ∧
+    s.lookups.length ≤ cfg.maxRetained ∧ s.draws.length ≤ cfg.maxRetained ∧ s.rtts.length ≤ cfg.maxRetained := by
+  have hp := clientCredits_ge_length s.lookups
+  unfold retainedCredits at hs
+  omega
+
+def HistoriesBounded (s : State) : Prop := s.draws.length ≤ 1 ∧ s.rtts.length ≤ 1024
+
+private theorem histories_recordRtt {s : State} (hs : HistoriesBounded s) (p : Pending) (r : Route) :
+    HistoriesBounded (recordRtt s p r) := by
+  cases r with
+  | tcp => exact hs
+  | udp l r =>
+    dsimp only [recordRtt]
+    split
+    · refine ⟨hs.1, ?_⟩
+      have ht := List.length_take_le 1023
+        (s.rtts.filter fun (a, b, _) => a.addr != l.addr || b != r)
+      exact Nat.add_le_add_right ht 1
+    · exact hs
+
+private theorem histories_serviceOne {cfg : Config} {p : Pending} {s t : State}
+    (h : ServiceOne cfg p s t) (hs : HistoriesBounded s) : HistoriesBounded t := by
+  cases h with
+  | send e a d =>
+    cases hr : a.route <;>
+      simp only [HistoriesBounded, sentState, enqueue, touch, hr] <;>
+      rw [List.length_tail] <;> exact ⟨by have h := hs.1; omega, hs.2⟩
+  | discardDraw d rest hd =>
+    refine ⟨?_, hs.2⟩
+    have hh := hs.1
+    rw [hd] at hh
+    simp only [List.length_cons] at hh
+    change rest.length ≤ 1
+    omega
+  | _ => exact hs
+
+private theorem histories_service {cfg : Config} {ps : List Pending} {s t : State}
+    (h : Service cfg ps s t) (hs : HistoriesBounded s) : HistoriesBounded t := by
+  induction h with
+  | nil => exact hs
+  | cons _ _ _ _ _ h _ ih => exact ih (histories_serviceOne h hs)
+
+private theorem histories_receive {cfg : Config} {r : Route} {m : Dns.Message}
+    {size : Nat} {s t : State} (h : Receive cfg r m size s t) (hs : HistoriesBounded s) :
+    HistoriesBounded t := by
+  cases h with
+  | finish p | canonical p | truncated p | ednsFallback p | ednsFail p => exact histories_recordRtt hs p r
+  | serverFault p e =>
+    by_cases he : ((liveServers p).filter (· != e)).isEmpty = true <;>
+      simp only [removeServer, he] <;> exact histories_recordRtt hs p r
+  | _ => exact hs
+
+private theorem histories_touch {s : State} (hs : HistoriesBounded s) (r : Route) :
+    HistoriesBounded (touch s r) := by cases r <;> exact hs
+
+private theorem histories_advance (cfg : Config) (s : State) (elapsed : Nat) (hs : HistoriesBounded s) :
+    HistoriesBounded (advance cfg s elapsed) :=
+  foldl_inv HistoriesBounded
+    (fun acc p => finish acc p
+      (.failed (if p.request.deadline ≤ acc.now then .timeout else .exhausted)))
+    (fun _ _ h => h) _ _ hs
+
+private theorem histories_closeIdle (cfg : Config) (s : State) (hs : HistoriesBounded s) :
+    HistoriesBounded (closeIdle cfg s) :=
+  foldl_inv HistoriesBounded
+    (fun acc (c : Connection) => enqueue (loseConnection acc c.key) (.close c.key))
+    (fun _ _ h => h) _ _ hs
+
+private theorem histories_answer {cfg : Config} {s t : State} (h : AnswerAll cfg s t)
+    (hs : HistoriesBounded s) : HistoriesBounded t := by
+  induction h with
+  | done => exact hs
+  | answer s _ a _ _ _ _ ih =>
+    exact ih (histories_touch (show HistoriesBounded (answerQuestion cfg s a) from hs) a.route)
+
+theorem transition_historiesBounded {cfg : Config} {s t : State} {i : Input}
+    {o : Option Output} (h : Transition cfg s i o t) (hi : InputBelow cfg s i)
+    (hs : HistoriesBounded s) : HistoriesBounded t := by
+  cases h with
+  | receive _ r _ _ _ hr => exact histories_receive hr (histories_touch hs r)
+  | malformed r => exact histories_touch hs r
+  | answer a => exact histories_touch (show HistoriesBounded (answerQuestion cfg s a) from hs) a.route
+  | abortConnection key => split <;> exact hs
+  | entropy id port =>
+    refine ⟨?_, hs.2⟩
+    change (s.draws ++ [(id, port)]).length ≤ 1
+    rw [hi.1]
+    exact Nat.le_refl _
+  | tick mid final elapsed hservice hanswer =>
+    exact histories_closeIdle cfg final
+      (histories_answer hanswer (histories_service hservice (histories_advance cfg s elapsed hs)))
+  | _ => exact hs
+
+theorem Obligations.histories_bound {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hr : impl.Reachable cfg st) : HistoriesBounded (impl.view st) := by
+  induction hr with
+  | start =>
+    rw [(h.start cfg hc).2]
+    exact ⟨by decide, by decide⟩
+  | step st i hr hi ih => exact transition_historiesBounded (h.refines cfg hc st i hr hi) hi ih
+
 #print axioms transition_uniqueHandles
 #print axioms Obligations.uniqueHandles
 #print axioms tick_retainedCredits
 #print axioms receive_retainedCredits
 #print axioms transition_tracesBounded
 #print axioms Obligations.traces_bound
+#print axioms transition_retainedCredits
+#print axioms Obligations.retained_bound
+#print axioms retained_lists_bound
+#print axioms transition_historiesBounded
+#print axioms Obligations.histories_bound
 
 end DnsEngine.Interface
