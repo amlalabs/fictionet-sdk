@@ -10,10 +10,8 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
-use fictionet_codec::parse::Bytewise;
+use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
-
-use core::net::Ipv6Addr;
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Span;
@@ -23,9 +21,9 @@ use fictionet_core::{Piece, SM, Source, Time};
 /// The hop limit required by RFC 4861.
 pub const HOP_LIMIT: u8 = 255;
 /// All nodes on the link.
-pub const ALL_NODES: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
+pub const ALL_NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 /// All routers on the link.
-pub const ALL_ROUTERS: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 2);
+pub const ALL_ROUTERS: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
 /// The most a non-jumbo IPv6 payload can hold.
 pub const MAX_MESSAGE: usize = 65_535;
 
@@ -50,8 +48,8 @@ pub mod option {
 /// IPv6 fields needed to check a neighbor discovery message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Envelope {
-    pub source: Ipv6Addr,
-    pub destination: Ipv6Addr,
+    pub source: u128,
+    pub destination: u128,
     pub hop_limit: u8,
 }
 
@@ -68,17 +66,17 @@ pub enum Header {
         retrans_timer: u32,
     },
     NeighborSolicitation {
-        target: Ipv6Addr,
+        target: u128,
     },
     NeighborAdvertisement {
         router: bool,
         solicited: bool,
         overrides: bool,
-        target: Ipv6Addr,
+        target: u128,
     },
     Redirect {
-        target: Ipv6Addr,
-        destination: Ipv6Addr,
+        target: u128,
+        destination: u128,
     },
 }
 
@@ -91,7 +89,7 @@ pub struct PrefixInformation {
     pub autonomous: bool,
     pub valid_lifetime: u32,
     pub preferred_lifetime: u32,
-    pub prefix: Ipv6Addr,
+    pub prefix: u128,
 }
 
 /// An option. Data spans are counted from the first byte of the message.
@@ -142,8 +140,8 @@ impl core::error::Error for Error {}
 
 fn checksum(envelope: Envelope) -> fictionet_codec::checksum::Internet {
     let mut sum = fictionet_codec::checksum::Internet::new();
-    sum.step(Time(0), &mut Piece::new(envelope.source.octets()));
-    sum.step(Time(0), &mut Piece::new(envelope.destination.octets()));
+    sum.step(Time(0), &mut Piece::new(envelope.source.to_be_bytes()));
+    sum.step(Time(0), &mut Piece::new(envelope.destination.to_be_bytes()));
     sum.step(Time(0), &mut Piece::new([0, 58]));
     sum
 }
@@ -152,15 +150,62 @@ fn checksum_value(
     mut sum: fictionet_codec::checksum::Internet,
     length: usize,
 ) -> Result<u16, Error> {
-    let word = u16::try_from(length).map_err(|_| Error::Length)?;
-    if !length.is_multiple_of(2) {
+    if length > MAX_MESSAGE {
+        return Err(Error::Length);
+    }
+    let word = length as u16;
+    if length % 2 != 0 {
         sum.step(Time(0), &mut Piece::new([0]));
     }
     sum.step(Time(0), &mut Piece::new(word.to_be_bytes()));
     Ok(sum.value())
 }
 
-#[derive(Clone)]
+/// The option types used by each message, from RFC 4861 sections 4 and 9.
+fn uses_option(header: Header, kind: u8) -> bool {
+    match header {
+        Header::RouterSolicitation | Header::NeighborSolicitation { .. } => kind == 1,
+        Header::RouterAdvertisement { .. } => matches!(kind, 1 | 3 | 5),
+        Header::NeighborAdvertisement { .. } => kind == 2,
+        Header::Redirect { .. } => matches!(kind, 2 | 4),
+    }
+}
+
+fn option_type(option: NdOption) -> u8 {
+    match option {
+        NdOption::SourceLinkLayer(_) => option::SOURCE_LINK_LAYER,
+        NdOption::TargetLinkLayer(_) => option::TARGET_LINK_LAYER,
+        NdOption::PrefixInformation(_) => option::PREFIX_INFORMATION,
+        NdOption::RedirectedHeader(_) => option::REDIRECTED_HEADER,
+        NdOption::Mtu(_) => option::MTU,
+        NdOption::Unknown { kind, .. } => kind,
+    }
+}
+
+/// Whether the option's fixed format has the advertised number of units.
+fn option_shape(kind: u8, units: u8) -> bool {
+    match kind {
+        option::SOURCE_LINK_LAYER | option::TARGET_LINK_LAYER | option::MTU => units == 1,
+        option::PREFIX_INFORMATION => units == 4,
+        _ => true,
+    }
+}
+
+/// A zero length always discards the message. A malformed option used by
+/// this kind also discards it; an unused one retains only its raw span.
+fn receive_option(header: Header, kind: u8, units: u8) -> Result<bool, Error> {
+    if units == 0 {
+        return Err(Error::OptionLength);
+    }
+    if option_shape(kind, units) {
+        return Ok(true);
+    }
+    if uses_option(header, kind) {
+        return Err(Error::OptionLength);
+    }
+    Ok(false)
+}
+
 pub struct Message {
     envelope: Envelope,
     sum: fictionet_codec::checksum::Internet,
@@ -176,6 +221,29 @@ pub struct Message {
     out: Option<Result<Fed<Event>, Error>>,
     done: bool,
     ended: bool,
+    sending: bool,
+}
+
+impl Clone for Message {
+    fn clone(&self) -> Self {
+        Self {
+            envelope: self.envelope,
+            sum: self.sum,
+            total: self.total,
+            header: self.header,
+            have: self.have,
+            need: self.need,
+            header_done: self.header_done,
+            option: self.option,
+            option_have: self.option_have,
+            option_size: self.option_size,
+            option_start: self.option_start,
+            out: self.out,
+            done: self.done,
+            ended: self.ended,
+            sending: self.sending,
+        }
+    }
 }
 impl Message {
     pub fn new(envelope: Envelope) -> Result<Self, Error> {
@@ -197,6 +265,7 @@ impl Message {
             out: None,
             done: false,
             ended: false,
+            sending: false,
         })
     }
     fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
@@ -219,9 +288,7 @@ impl Message {
                 }
                 kind::NEIGHBOR_SOLICITATION => {
                     self.need = 24;
-                    Header::NeighborSolicitation {
-                        target: Ipv6Addr::UNSPECIFIED,
-                    }
+                    Header::NeighborSolicitation { target: 0 }
                 }
                 kind::NEIGHBOR_ADVERTISEMENT => {
                     self.need = 24;
@@ -229,14 +296,14 @@ impl Message {
                         router: false,
                         solicited: false,
                         overrides: false,
-                        target: Ipv6Addr::UNSPECIFIED,
+                        target: 0,
                     }
                 }
                 kind::REDIRECT => {
                     self.need = 40;
                     Header::Redirect {
-                        target: Ipv6Addr::UNSPECIFIED,
-                        destination: Ipv6Addr::UNSPECIFIED,
+                        target: 0,
+                        destination: 0,
                     }
                 }
                 _ => return Err(Error::Type),
@@ -322,7 +389,7 @@ impl Message {
         self.option_start = self.total.checked_sub(1).ok_or(Error::Length)?;
         self.option = match byte {
             option::SOURCE_LINK_LAYER => {
-                if self.envelope.source.is_unspecified()
+                if (self.envelope.source == 0)
                     & matches!(
                         self.header,
                         Header::RouterSolicitation | Header::NeighborSolicitation { .. }
@@ -339,7 +406,7 @@ impl Message {
                 autonomous: false,
                 valid_lifetime: 0,
                 preferred_lifetime: 0,
-                prefix: Ipv6Addr::UNSPECIFIED,
+                prefix: 0,
             }),
             option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
             option::MTU => NdOption::Mtu(0),
@@ -352,7 +419,18 @@ impl Message {
     }
     /// The option's second byte: its length in units of 8 octets.
     fn option_length(&mut self, byte: u8) -> Result<(), Error> {
-        self.check_option_length(byte)?;
+        let kind = option_type(self.option);
+        if self.sending {
+            if !option_shape(kind, byte) {
+                return Err(Error::OptionLength);
+            }
+        }
+        if !receive_option(self.header, kind, byte)? {
+            self.option = NdOption::Unknown {
+                kind,
+                data: Span::EMPTY,
+            };
+        }
         self.option_size = usize::from(byte).checked_mul(8).ok_or(Error::Length)?;
         let end = self
             .option_start
@@ -375,24 +453,13 @@ impl Message {
         }
         Ok(())
     }
-    /// Link-layer address and MTU options are one unit long, prefix
-    /// information four; the others may have any length but zero.
-    fn check_option_length(&self, byte: u8) -> Result<(), Error> {
-        let required: u8 = match self.option {
-            NdOption::SourceLinkLayer(_) | NdOption::TargetLinkLayer(_) | NdOption::Mtu(_) => 1,
-            NdOption::PrefixInformation(_) => 4,
-            NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } => 0,
-        };
-        if byte == 0 {
-            return Err(Error::OptionLength);
-        }
-        if (required != 0) & (byte != required) {
-            return Err(Error::OptionLength);
-        }
-        Ok(())
-    }
     /// The option's later bytes.
     fn option_body(&mut self, at: usize, byte: u8) -> Result<(), Error> {
+        if self.sending {
+            if !option_reserved(option_type(self.option), at, byte) {
+                return Err(Error::Reserved);
+            }
+        }
         match &mut self.option {
             NdOption::SourceLinkLayer(address) | NdOption::TargetLinkLayer(address) => {
                 let index = at.checked_sub(2).ok_or(Error::Length)?;
@@ -424,11 +491,10 @@ impl Message {
         Ok(())
     }
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.total = self
-            .total
-            .checked_add(1)
-            .filter(|total| *total <= MAX_MESSAGE)
-            .ok_or(Error::Length)?;
+        if self.total >= MAX_MESSAGE {
+            return Err(Error::Length);
+        }
+        self.total += 1;
         self.sum.step(Time(0), &mut Piece::new([byte]));
         if self.header_done {
             self.option_byte(byte)
@@ -437,8 +503,8 @@ impl Message {
         }
     }
 }
-fn push_address(address: &mut Ipv6Addr, byte: u8) {
-    *address = Ipv6Addr::from((u128::from(*address) << 8) | u128::from(byte));
+fn push_address(address: &mut u128, byte: u8) {
+    *address = (*address << 8) | u128::from(byte);
 }
 impl Bytewise for Message {
     fn full(&self) -> bool {
@@ -483,8 +549,10 @@ impl Parse for Message {
         if !self.header_done || self.option_have != 0 {
             return Err(Error::Cut);
         }
-        if checksum_value(self.sum, self.total)? != 0 {
-            return Err(Error::Checksum);
+        if !self.sending {
+            if checksum_value(self.sum, self.total)? != 0 {
+                return Err(Error::Checksum);
+            }
         }
         self.done = true;
         self.ended = true;
@@ -553,7 +621,7 @@ impl Parse for Message {
                     view.field(
                         Name::Is("target"),
                         place.at,
-                        ViewValue::Bytes(&target.octets()),
+                        ViewValue::Bytes(&target.to_be_bytes()),
                     );
                     view.close();
                 }
@@ -570,7 +638,7 @@ impl Parse for Message {
                     view.field(
                         Name::Is("target"),
                         place.at,
-                        ViewValue::Bytes(&target.octets()),
+                        ViewValue::Bytes(&target.to_be_bytes()),
                     );
                     view.close();
                 }
@@ -582,12 +650,12 @@ impl Parse for Message {
                     view.field(
                         Name::Is("target"),
                         place.at,
-                        ViewValue::Bytes(&target.octets()),
+                        ViewValue::Bytes(&target.to_be_bytes()),
                     );
                     view.field(
                         Name::Is("destination"),
                         place.at,
-                        ViewValue::Bytes(&destination.octets()),
+                        ViewValue::Bytes(&destination.to_be_bytes()),
                     );
                     view.close();
                 }
@@ -637,7 +705,7 @@ impl Parse for Message {
                     view.field(
                         Name::Is("prefix"),
                         place.at,
-                        ViewValue::Bytes(&prefix.prefix.octets()),
+                        ViewValue::Bytes(&prefix.prefix.to_be_bytes()),
                     );
                     view.close();
                 }
@@ -677,19 +745,16 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
     match header {
         Header::RouterSolicitation => {}
         Header::RouterAdvertisement { .. } => {
-            if !envelope.source.is_unicast_link_local() {
+            if envelope.source >> 118 != 0x3fa {
                 return Err(Error::Source);
             }
         }
         Header::NeighborSolicitation { target } => {
-            if target.is_multicast() {
+            if target >> 120 == 0xff {
                 return Err(Error::Target);
             }
-            if envelope.source.is_unspecified() {
-                let a = target.octets();
-                let wanted = Ipv6Addr::from([
-                    0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, a[13], a[14], a[15],
-                ]);
+            if envelope.source == 0 {
+                let wanted = 0xff02_0000_0000_0000_0000_0001_ff00_0000 | (target & 0xff_ffff);
                 if envelope.destination != wanted {
                     return Err(Error::Destination);
                 }
@@ -698,10 +763,10 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
         Header::NeighborAdvertisement {
             target, solicited, ..
         } => {
-            if target.is_multicast() {
+            if target >> 120 == 0xff {
                 return Err(Error::Target);
             }
-            if solicited && envelope.destination.is_multicast() {
+            if solicited && envelope.destination >> 120 == 0xff {
                 return Err(Error::SolicitedToMulticast);
             }
         }
@@ -709,13 +774,13 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
             target,
             destination,
         } => {
-            if !envelope.source.is_unicast_link_local() {
+            if envelope.source >> 118 != 0x3fa {
                 return Err(Error::Source);
             }
-            if destination.is_multicast() {
+            if destination >> 120 == 0xff {
                 return Err(Error::Destination);
             }
-            if !target.is_unicast_link_local() && target != destination {
+            if (target >> 118 != 0x3fa) & (target != destination) {
                 return Err(Error::Target);
             }
         }
@@ -771,7 +836,7 @@ impl<'a> PutOption<'a> {
                 b[3] = (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6);
                 b[4..8].copy_from_slice(&prefix.valid_lifetime.to_be_bytes());
                 b[8..12].copy_from_slice(&prefix.preferred_lifetime.to_be_bytes());
-                b[16..32].copy_from_slice(&prefix.prefix.octets());
+                b[16..32].copy_from_slice(&prefix.prefix.to_be_bytes());
                 Self::Prefix(PutArray::new(b))
             }
             NdOption::RedirectedHeader(span) => {
@@ -780,14 +845,17 @@ impl<'a> PutOption<'a> {
                 if !size.is_multiple_of(8) {
                     return Err(Error::OptionLength);
                 }
-                let units = u8::try_from(size / 8).map_err(|_| Error::OptionLength)?;
+                if size / 8 > 255 {
+                    return Err(Error::OptionLength);
+                }
+                let units = (size / 8) as u8;
                 Self::Redirected {
                     head: PutArray::new([option::REDIRECTED_HEADER, units, 0, 0, 0, 0, 0, 0]),
                     data: PutBytes::new(data),
                 }
             }
             NdOption::Unknown { kind, data } => {
-                if (option::SOURCE_LINK_LAYER..=option::MTU).contains(&kind) {
+                if (kind >= option::SOURCE_LINK_LAYER) & (kind <= option::MTU) {
                     return Err(Error::Type);
                 }
                 let data = data.of(bytes).ok_or(Error::Span)?;
@@ -795,7 +863,10 @@ impl<'a> PutOption<'a> {
                 if !size.is_multiple_of(8) {
                     return Err(Error::OptionLength);
                 }
-                let units = u8::try_from(size / 8).map_err(|_| Error::OptionLength)?;
+                if size / 8 > 255 {
+                    return Err(Error::OptionLength);
+                }
+                let units = (size / 8) as u8;
                 Self::Unknown {
                     head: PutArray::new([kind, units]),
                     data: PutBytes::new(data),
@@ -827,28 +898,37 @@ impl Emit for PutOption<'_> {
     }
 }
 
-fn check_reserved(
-    option: NdOption,
-    options: &[u8],
-    at: usize,
-    size: usize,
-    header_length: usize,
-) -> Result<(), Error> {
-    let start = at.checked_sub(header_length).ok_or(Error::Length)?;
-    let end = start.checked_add(size).ok_or(Error::Length)?;
-    let encoded = options.get(start..end).ok_or(Error::Length)?;
-    let zero = match option {
-        NdOption::PrefixInformation(_) => {
-            if encoded.get(3).ok_or(Error::Cut)? & 0x3f != 0 {
-                return Err(Error::Reserved);
+fn option_reserved(kind: u8, at: usize, byte: u8) -> bool {
+    match kind {
+        option::PREFIX_INFORMATION => {
+            if at == 3 {
+                return byte & 0x3f == 0;
             }
-            encoded.get(12..16).ok_or(Error::Cut)? == [0; 4]
+            if (at >= 12) & (at < 16) {
+                return byte == 0;
+            }
         }
-        NdOption::RedirectedHeader(_) => encoded.get(2..8).ok_or(Error::Cut)? == [0; 6],
-        NdOption::Mtu(_) => encoded.get(2..4).ok_or(Error::Cut)? == [0; 2],
-        _ => true,
-    };
-    if zero { Ok(()) } else { Err(Error::Reserved) }
+        option::REDIRECTED_HEADER => {
+            if (at >= 2) & (at < 8) {
+                return byte == 0;
+            }
+        }
+        option::MTU => {
+            if (at >= 2) & (at < 4) {
+                return byte == 0;
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+struct Ignore;
+
+impl View for Ignore {
+    fn open(&mut self, _: Name, _: Span) {}
+    fn field(&mut self, _: Name, _: Span, _: ViewValue<'_>) {}
+    fn close(&mut self) {}
 }
 
 /// A whole message encoder, borrowing its encoded options. Options may be
@@ -888,7 +968,7 @@ impl<'a> PutMessage<'a> {
             }
             Header::NeighborSolicitation { target } => {
                 b[0] = kind::NEIGHBOR_SOLICITATION;
-                b[8..24].copy_from_slice(&target.octets());
+                b[8..24].copy_from_slice(&target.to_be_bytes());
                 24
             }
             Header::NeighborAdvertisement {
@@ -901,7 +981,7 @@ impl<'a> PutMessage<'a> {
                 b[4] = (u8::from(router) << 7)
                     | (u8::from(solicited) << 6)
                     | (u8::from(overrides) << 5);
-                b[8..24].copy_from_slice(&target.octets());
+                b[8..24].copy_from_slice(&target.to_be_bytes());
                 24
             }
             Header::Redirect {
@@ -909,45 +989,28 @@ impl<'a> PutMessage<'a> {
                 destination,
             } => {
                 b[0] = kind::REDIRECT;
-                b[8..24].copy_from_slice(&target.octets());
-                b[24..40].copy_from_slice(&destination.octets());
+                b[8..24].copy_from_slice(&target.to_be_bytes());
+                b[24..40].copy_from_slice(&destination.to_be_bytes());
                 40
             }
         };
-        let total = length
-            .checked_add(options.len())
-            .filter(|n| *n <= MAX_MESSAGE)
-            .ok_or(Error::Length)?;
+        if options.len() > MAX_MESSAGE - length {
+            return Err(Error::Length);
+        }
+        let total = length + options.len();
         let mut sum = checksum(envelope);
         sum.step(
             Time(0),
-            &mut Piece::new(b.get(..length).ok_or(Error::Length)?),
+            &mut Piece::new(Borrowed(b.get(..length).ok_or(Error::Length)?)),
         );
-        sum.step(Time(0), &mut Piece::new(options));
-        b[2..4].copy_from_slice(&checksum_value(sum, total)?.to_be_bytes());
         let mut parser = Message::new(envelope)?;
-        let mut result = Ok(());
-        for part in [b.get(..length).ok_or(Error::Length)?, options] {
-            let mut piece = Piece::new(part);
-            while !piece.is_empty() && result.is_ok() {
-                parser.step(Time(0), &mut piece);
-                if let Some(fed) = parser.next() {
-                    result = match fed {
-                        Ok(Fed::More(Event::Option(option))) => check_reserved(
-                            option,
-                            options,
-                            parser.option_start,
-                            parser.option_size,
-                            length,
-                        ),
-                        Ok(_) => Ok(()),
-                        Err(error) => Err(error),
-                    };
-                }
-            }
-        }
-        result?;
-        parser.end()?;
+        parser.header = header;
+        parser.header_done = true;
+        parser.total = length;
+        parser.sum = sum;
+        parser.sending = true;
+        fictionet_codec::view::read(&mut parser, options, 0, &mut Ignore)?;
+        b[2..4].copy_from_slice(&checksum_value(parser.sum, total)?.to_be_bytes());
         Ok(Self {
             header: b,
             length,
@@ -980,8 +1043,8 @@ mod tests {
     use std::vec::Vec;
     fn envelope() -> Envelope {
         Envelope {
-            source: Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1),
-            destination: Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 2),
+            source: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
+            destination: 0xfe80_0000_0000_0000_0000_0000_0000_0002,
             hop_limit: HOP_LIMIT,
         }
     }
@@ -1029,7 +1092,7 @@ mod tests {
                 autonomous: true,
                 valid_lifetime: u32::MAX,
                 preferred_lifetime: 600,
-                prefix: Ipv6Addr::new(0x2001, 0xdb8, 1, 0, 0, 0, 0, 0),
+                prefix: 0x2001_0db8_0001_0000_0000_0000_0000_0000,
             }),
             NdOption::PrefixInformation(PrefixInformation {
                 prefix_len: 255,
@@ -1037,7 +1100,7 @@ mod tests {
                 autonomous: false,
                 valid_lifetime: 0,
                 preferred_lifetime: u32::MAX,
-                prefix: Ipv6Addr::UNSPECIFIED,
+                prefix: 0,
             }),
             NdOption::Mtu(1280),
             NdOption::Mtu(u32::MAX),
@@ -1119,8 +1182,11 @@ mod tests {
             assert!(actual.next().is_none() && offset == bytes.len());
             let packet = pnet_packet::icmpv6::Icmpv6Packet::new(&bytes).ok_or(Error::Length)?;
             assert!(
-                pnet_packet::icmpv6::checksum(&packet, &envelope().source, &envelope().destination)
-                    == packet.get_checksum()
+                pnet_packet::icmpv6::checksum(
+                    &packet,
+                    &core::net::Ipv6Addr::from(envelope().source),
+                    &core::net::Ipv6Addr::from(envelope().destination)
+                ) == packet.get_checksum()
             );
             let mut changed = bytes.clone();
             let last = changed.last_mut().ok_or(Error::Length)?;
@@ -1180,6 +1246,50 @@ mod tests {
     }
 
     #[test]
+    fn unused_options_do_not_reject_an_otherwise_valid_message() -> Result<(), Error> {
+        for header in headers() {
+            for kind in [1, 2, 3, 4, 5, 255] {
+                for units in [1, 2, 4, 255] {
+                    let mut bytes = emit_in(PutMessage::new(envelope(), header, &[])?, 1);
+                    bytes.extend([kind, units]);
+                    bytes.resize(bytes.len() + usize::from(units) * 8 - 2, 0);
+                    bytes[2..4].fill(0);
+                    let mut sum = checksum(envelope());
+                    sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
+                    let check = checksum_value(sum, bytes.len())?;
+                    bytes[2..4].copy_from_slice(&check.to_be_bytes());
+                    let result = run(Message::new(envelope())?, &[&bytes]);
+                    let malformed = match kind {
+                        1 | 2 | 5 => units != 1,
+                        3 => units != 4,
+                        _ => false,
+                    };
+                    let used = match header {
+                        Header::RouterSolicitation | Header::NeighborSolicitation { .. } => {
+                            kind == 1
+                        }
+                        Header::RouterAdvertisement { .. } => matches!(kind, 1 | 3 | 5),
+                        Header::NeighborAdvertisement { .. } => kind == 2,
+                        Header::Redirect { .. } => matches!(kind, 2 | 4),
+                    };
+                    if used && malformed {
+                        assert_eq!(result, Err(Error::OptionLength));
+                    } else {
+                        let events = result?;
+                        assert!(matches!(events.last(), Some(Fed::Last(Event::End))));
+                        if malformed {
+                            assert!(matches!(events.get(1),
+                                Some(Fed::More(Event::Option(NdOption::Unknown { kind: found, .. })))
+                                    if *found == kind));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn reserved_fields_are_ignored_on_input_and_rejected_in_encoded_options() -> Result<(), Error> {
         let mut opts = emit_in(PutOption::new(NdOption::Mtu(1280), &[])?, 1);
         let original = emit_in(
@@ -1209,7 +1319,7 @@ mod tests {
     #[test]
     fn neighbor_discovery_address_constraints_are_enforced() -> Result<(), Error> {
         let mut env = envelope();
-        env.source = Ipv6Addr::LOCALHOST;
+        env.source = 1;
         assert!(
             PutMessage::new(
                 env,
@@ -1260,17 +1370,17 @@ mod tests {
             .is_err()
         );
         env = envelope();
-        env.source = Ipv6Addr::UNSPECIFIED;
+        env.source = 0;
         let target = env.destination;
         assert!(PutMessage::new(env, Header::NeighborSolicitation { target }, &[]).is_err());
-        let octets = target.octets();
+        let octets = target.to_be_bytes();
         let low = octets.get(13..).ok_or(Error::Length)?;
         let mut destination = [0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, 0, 0, 0];
         destination
             .get_mut(13..)
             .ok_or(Error::Length)?
             .copy_from_slice(low);
-        env.destination = Ipv6Addr::from(destination);
+        env.destination = u128::from_be_bytes(destination);
         assert!(PutMessage::new(env, Header::NeighborSolicitation { target }, &[]).is_ok());
         let slla = emit_in(PutOption::new(NdOption::SourceLinkLayer([0; 6]), &[])?, 1);
         assert!(PutMessage::new(env, Header::NeighborSolicitation { target }, &slla).is_err());

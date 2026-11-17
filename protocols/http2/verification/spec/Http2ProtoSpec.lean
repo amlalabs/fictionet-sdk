@@ -982,20 +982,15 @@ def Frame.endsBlock : Frame → Bool
   | .continuation _ eh _ => eh
   | _ => false
 
+/-- RFC 7541 §5.1: limits no integer read from `bs` reaches. These checks
+set no integer limit of their own. -/
+def hpackIntLimits (n : Nat) (bs : Bytes) : Fictionet.Spec.Huffman.IntLimits :=
+  ⟨2 ^ n + 2 ^ (7 * bs.length), bs.length⟩
+
 /-- RFC 7541 §5.1 (referenced by §4.3.1): decode an HPACK integer with an
-`n`-bit prefix from the low bits of the first octet. -/
-def hpackInt (n : Nat) : Bytes → Option (Nat × Bytes)
-  | [] => none
-  | b :: rest =>
-    let m := 2 ^ n - 1
-    let i := b.toNat % 2 ^ n
-    if i < m then some (i, rest) else hpackIntCont m 0 rest
-where
-  hpackIntCont (acc shift : Nat) : Bytes → Option (Nat × Bytes)
-    | [] => none
-    | b :: rest =>
-      let acc' := acc + (b.toNat % 128) * 2 ^ shift
-      if b.toNat ≥ 128 then hpackIntCont acc' (shift + 7) rest else some (acc', rest)
+`n`-bit prefix, using the Huffman spec's decoder. -/
+def hpackInt (n : Nat) (bs : Bytes) : Option (Nat × Bytes) :=
+  (Fictionet.Spec.Huffman.decodeInt (hpackIntLimits n bs) n bs).toOption
 
 /-- §4.3.1 (RFC 7541 §6.3): the block starts with a Dynamic Table Size Update
 (first three bits 001, a 5-bit prefix integer) that sets the table size to at
@@ -1045,51 +1040,16 @@ abbrev hpackText := Hpack.ascii
 /-- RFC 7541 Appendix A, in its specified index order. -/
 abbrev hpackStaticTable := Hpack.staticTable.map (fun f => (f.name, f.value))
 
-/-- RFC 7541 Appendix B. Entries are the least-significant-bit-aligned code
-and its bit length, in symbol order. Symbol 256 is EOS. -/
-abbrev hpackHuffmanCodes := Fictionet.Spec.Huffman.codeTable
-
-/-- RFC 7541 Appendix B: find the symbol whose complete code matches the accumulated
-bits. The symbol offset follows the fixed table order. -/
-def hpackHuffmanSymbol (code width : Nat) : Nat → List (Nat × Nat) → Option Nat
-  | _, [] => none
-  | symbol, (value, length) :: rest =>
-    if code == value && width == length then some symbol
-    else hpackHuffmanSymbol code width (symbol + 1) rest
-
-/-- RFC 7541 Section 5.2: decode bits in transmission order. EOS is forbidden
-inside a string. A final incomplete code is valid only when it consists of
-at most seven leading EOS bits, which are all one. -/
-def hpackHuffmanBits (code width : Nat) (reversed : Bytes) :
-    List Bool → Option Bytes
-  | [] =>
-    if width ≤ 7 && code == 2 ^ width - 1 then some reversed.reverse else none
-  | next :: rest =>
-    let code' := 2 * code + if next then 1 else 0
-    let width' := width + 1
-    match hpackHuffmanSymbol code' width' 0 hpackHuffmanCodes with
-    | some symbol =>
-      if symbol == 256 then none
-      else hpackHuffmanBits 0 0 (UInt8.ofNat symbol :: reversed) rest
-    | none =>
-      if width' < 30 then hpackHuffmanBits code' width' reversed rest else none
-
-/-- RFC 7541 Section 5.2: Huffman string decoding, including padding and EOS
-validation against the exact Appendix B code. -/
+/-- RFC 7541 Section 5.2: Huffman string decoding (Appendix B code, padding
+and EOS rules), using the Huffman spec's decoder. -/
 def hpackHuffmanDecode (encoded : Bytes) : Option Bytes :=
-  hpackHuffmanBits 0 0 []
-    (encoded.flatMap (fun b => (List.range 8).map (fun i => bit b.toNat (7 - i))))
+  (Fictionet.Spec.Huffman.decodeHuffman encoded).toOption
 
-/-- RFC 7541 Section 5.2: the string length counts encoded octets. The
-decoded bytes, rather than the encoded length, determine dynamic table
+/-- RFC 7541 Section 5.2: a string literal, using the Huffman spec's decoder.
+The decoded bytes, rather than the encoded length, determine dynamic table
 occupancy. Lengths beyond the available input and truncated integers fail. -/
-def hpackString (encoded : Bytes) : Option (Bytes × Bytes) := do
-  let first ← encoded.head?
-  let (length, rest) ← hpackInt 7 encoded
-  if length > rest.length then none else
-    let content := rest.take length
-    let decoded ← if bit first.toNat 7 then hpackHuffmanDecode content else some content
-    pure (decoded, rest.drop length)
+def hpackString (encoded : Bytes) : Option (Bytes × Bytes) :=
+  (Fictionet.Spec.Huffman.decodeString (hpackIntLimits 7 encoded) encoded).toOption
 
 /-- A decoded field preserves its octet name and value and the never-indexed
 instruction required when an intermediary forwards it (RFC 7541 Section
@@ -1401,5 +1361,106 @@ def Frame.owesSettingsAck : Frame → Bool
 def Frame.isSettingsAck : Frame → Bool
   | .settings true _ => true
   | _ => false
+
+/-! ## Interface
+
+The frame codec as the HTTP/2 engine uses it. Below it is the TCP byte stream
+after the connection preface's client magic; above it is the engine, which
+keeps the connection state and applies every rule that depends on it
+(stream states, field block contiguity, windows, SETTINGS values). The codec
+reads one frame off the front of the received octets and writes one frame.
+It keeps no state between frames. -/
+
+namespace Interface
+
+/-- The violations a reader may report for the complete frame with header `h`
+and payload `p` when the receiver's SETTINGS_MAX_FRAME_SIZE is `m`: a frame
+larger than `m` (§4.2), and the size and layout rules of §4.2 and §6 that
+depend only on the frame (`structuralViolations`). -/
+def frameViolations (m : Nat) (h : FrameHeader) (p : Bytes) : List Violation :=
+  (if m < h.length then [sizeViolation .exceedsMaxFrameSize (FrameType.ofNat h.type) h.streamId]
+   else []) ++ structuralViolations h p
+
+/-- §4.2, §5.4, §6: what a reader may report for a complete frame. Its meaning
+(`decodeFrame`), when the frame is within `m` and has the layout of its type.
+Otherwise one of its violations: a required one, or an allowed one (non-zero
+padding, §6.1). A stream error only when no connection error is required:
+reporting a stream error where §4.2 or §6 requires a connection error would
+narrow the error's scope. -/
+def DecodeAllowed (m : Nat) (h : FrameHeader) (p : Bytes) : Except Violation Frame → Prop
+  | .ok f => h.length ≤ m ∧ decodeFrame h p = some f
+  | .error v => v ∈ frameViolations m h p ∧
+      (v.scope ≠ .connection →
+        ∀ w ∈ frameViolations m h p, w.mandatory = true → w.scope ≠ .connection)
+
+/-- What the reader reports for the received octets: a need for more octets,
+or one complete frame (its header, payload and meaning or violation) and the
+octets after it. -/
+inductive ReadResult where
+  | more
+  | frame (h : FrameHeader) (p : Bytes) (decoded : Except Violation Frame) (rest : Bytes)
+
+/-- §4.1: the reader waits exactly while no complete frame starts the octets
+(`splitFrame`); a complete frame is split off and decoded as
+`DecodeAllowed` permits. -/
+def ReadAllowed (m : Nat) (bs : Bytes) : ReadResult → Prop
+  | .more => splitFrame bs = none
+  | .frame h p d rest => splitFrame bs = some (h, p, rest) ∧ DecodeAllowed m h p d
+
+/-- The codec (Rust `http2`):
+* `read m bs`: a `FrameParser` for the receiver's SETTINGS_MAX_FRAME_SIZE `m`,
+  given the received octets: the frame it reports, or `more` while it is not
+  full.
+* `write f`: `Frame::emitter` emitted to the end, or `none` when it refuses a
+  frame with a field out of range. -/
+structure Codec where
+  read : Nat → Bytes → ReadResult
+  write : Frame → Option Bytes
+
+/-- What a frame codec must prove: every read is one `ReadAllowed` permits, every
+frame written is `encode f` (§4.1, §6: reserved bits and unused flags unset),
+and every frame that `decodeFrame` gives back from its own encoding, with
+header fields in range, is written. -/
+structure Obligations (c : Codec) : Prop where
+  read : ∀ m bs, ReadAllowed m bs (c.read m bs)
+  writeSound : ∀ f bs, c.write f = some bs → bs = encode f
+  writeComplete : ∀ f, f.header.inRange = true → decodeFrame f.header f.payload = some f →
+    (c.write f).isSome = true
+
+/-- §6.3: a PRIORITY frame of four octets on stream 3 has exactly one violation,
+the stream error FRAME_SIZE_ERROR. -/
+example : frameViolations minMaxFrameSize ⟨4, 2, 0, false, 3⟩ [0, 0, 0, 0] =
+    [⟨.priorityLength, .stream 3, .frameSizeError, true⟩] := by decide +kernel
+
+/-- §6.5: a codec that meets the obligations reads an empty SETTINGS frame as
+that frame, with nothing left. -/
+example (c : Codec) (h : Obligations c) :
+    c.read minMaxFrameSize (encode (.settings false [])) =
+      .frame ⟨0, 4, 0, false, 0⟩ [] (.ok (.settings false [])) [] := by
+  have hs : splitFrame (encode (.settings false [])) = some (⟨0, 4, 0, false, 0⟩, [], []) := by
+    decide +kernel
+  have hd : decodeFrame ⟨0, 4, 0, false, 0⟩ [] = some (.settings false []) := by decide +kernel
+  have hv : frameViolations minMaxFrameSize ⟨0, 4, 0, false, 0⟩ [] = [] := by decide +kernel
+  have hr := h.read minMaxFrameSize (encode (.settings false []))
+  generalize c.read minMaxFrameSize (encode (.settings false [])) = r at hr ⊢
+  cases r with
+  | more => simp [ReadAllowed, hs] at hr
+  | frame h' p d rest =>
+    obtain ⟨hsplit, hdec⟩ := hr
+    rw [hs] at hsplit
+    simp only [Option.some.injEq, Prod.mk.injEq] at hsplit
+    obtain ⟨rfl, rfl, rfl⟩ := hsplit
+    cases d with
+    | ok f =>
+      obtain ⟨-, hf⟩ := hdec
+      rw [hd] at hf
+      cases hf
+      rfl
+    | error v =>
+      obtain ⟨hmem, -⟩ := hdec
+      rw [hv] at hmem
+      cases hmem
+
+end Interface
 
 end Http2

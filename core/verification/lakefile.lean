@@ -2,7 +2,11 @@ import Lake
 open Lake DSL
 
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require entropySpec from "entropy-spec"
+require timersSpec from "timers-spec"
 require domainNamesSpec from "../../specs/domain-names"
+require serialArithmeticSpec from "serial-spec"
+require byteStreamSpec from "byte-stream-spec"
 
 package coreProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
@@ -10,6 +14,10 @@ package coreProofs where
 @[default_target] lean_lib FictionetCore
 
 @[default_target] lean_lib DomainNameProofs
+
+@[default_target] lean_lib DomainNameSyntax
+
+@[default_target] lean_lib DomainNameSyntaxFacts
 
 @[default_target] lean_lib Table
 
@@ -22,3 +30,21 @@ package coreProofs where
 @[default_target] lean_lib ExampleSpec
 
 @[default_target] lean_lib Example
+
+@[default_target] lean_lib Entropy
+
+@[default_target] lean_lib EntropyFacts
+
+@[default_target] lean_lib TimersFacts
+
+@[default_target] lean_lib Timers
+
+@[default_target] lean_lib Serial
+
+@[default_target] lean_lib SerialFacts
+
+@[default_target] lean_lib CreditProofs
+
+@[default_target] lean_lib ReceiveBufferFacts
+
+@[default_target] lean_lib ReceiveBufferProofs

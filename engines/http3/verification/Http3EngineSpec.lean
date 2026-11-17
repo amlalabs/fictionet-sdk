@@ -4,6 +4,9 @@ import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
 import Http3EngineSpec.QpackState
+import Http3EngineSpec.StreamService
+import Http3EngineSpec.Opening
+import Http3EngineSpec.Receiving
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
@@ -817,9 +820,24 @@ def ConfigValid (c : Config) : Prop :=
   0 < c.pushWaitMilliseconds ∧ 0 < c.idleTimeoutMilliseconds ∧
   0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes ∧ 0 < c.maximumInstructions
 
+inductive Critical where
+  | control | encoder | decoder
+  deriving DecidableEq, Repr
+
+def Critical.ticket : Critical → Nat
+  | .control => 0
+  | .encoder => 1
+  | .decoder => 2
+
+def Critical.type : Critical → Nat
+  | .control => 0
+  | .encoder => 2
+  | .decoder => 3
+
 /-- RFC 9114 sections 6 and 8: lower-layer command queue. -/
 inductive Lower where
-  | open (stream : Nat) (type : Option Nat)
+  | requestOpen (request : Http3Stream.OpenRequest)
+  | prefix (stream type : Nat)
   | pushHeader (stream push : Nat)
   | frame (stream : Nat) (value : Frame)
   | encoder (stream : Nat) (value : EncoderInstr)
@@ -836,6 +854,8 @@ inductive Lower where
 /-- RFC 9114 sections 3 through 5: upper-layer event queue. Incomplete
 responses are never emitted as complete; retry certainty is explicit. -/
 inductive Upper where
+  | allocated (request : Http3Stream.OpenRequest) (stream : Nat)
+  | allocationFailed (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
   | request (stream : Nat) (fields : List FieldLine)
   | informational (stream status : Nat) (fields : List FieldLine)
   | response (stream status : Nat) (fields : List FieldLine)
@@ -882,6 +902,13 @@ def NegotiatedValid (c : Config) (n : Negotiated) : Prop :=
 /-- RFC 9114 sections 4 through 7 and RFC 9204 section 2: connection state. -/
 structure Connection where
   negotiated : Negotiated
+  epoch : Nat := 0
+  opening : Option Http3Stream.OpenRequest := none
+  applicationBidi : Option Http3Stream.OpenRequest := none
+  applicationUni : Option Http3Stream.OpenRequest := none
+  availableBidi : Option Nat := none
+  availableUni : Option Nat := none
+  nextOpenTicket : Nat := 3
   streamIds : List Nat := []
   pushIds : List Nat := []
   streams : Nat → Option Stream := fun _ => none
@@ -1554,25 +1581,139 @@ def feedbackOne (s : Connection) (instruction : DecoderInstr) : Option Connectio
       | _ => s.qpack.reportedReceived
     some (emit { s with qpack := { s.qpack with feedback := s.qpack.feedback.erase (owed, required), reportedReceived := reported } } [.decoder id instruction] [])
 
-/-- RFC 9114 sections 6.2 and 7.2.4.2 and RFC 9204 section 4.2: startup
-does not depend on peer data. All critical streams are created at the first
-send opportunity, and SETTINGS is immediately the first control frame. -/
-def startup (c : Config) (s : Connection) (control encoder decoder : Nat) : Connection :=
-  let s' := { s with localControl := some control, localEncoder := some encoder, localDecoder := some decoder, used := fun id => id = control || id = encoder || id = decoder || s.used id }
-  let s' := putStream s' control { kind := .control, isLocal := true, receivingOpen := false, settingsSeen := true }
-  let s' := putStream s' encoder { kind := .encoder, isLocal := true, receivingOpen := false }
-  let s' := putStream s' decoder { kind := .decoder, isLocal := true, receivingOpen := false }
-  emit { s' with deferredControl := [], lower := [] }
-    ((s.lower.filter (fun out => out == .discardEarly)) ++
-      [.open control (some 0), .frame control (.settings c.localSettings),
-      .open encoder (some 2), .open decoder (some 3)] ++
-      s.lower.filter (fun out => out != .discardEarly) ++
-      s.deferredControl.map (fun f => .frame control f)) []
+/-- Control admission precedes optional QPACK admission and application
+opening. It is never contingent on all three streams opening together. -/
+def nextCritical (s : Connection) : Option Critical :=
+  if s.localControl = none then some .control
+  else if s.localDecoder = none && (!s.qpack.feedback.isEmpty ||
+    s.qpack.reportedReceived < s.qpack.decoding.insertCount) then some .decoder
+  else none
+
+def criticalRequest (s : Connection) (kind : Critical) : Http3Stream.OpenRequest :=
+  ⟨s.epoch, kind.ticket, .uni⟩
+
+def missingCritical (s : Connection) : Critical → Bool
+  | .control => s.localControl.isNone
+  | .encoder => s.localEncoder.isNone
+  | .decoder => s.localDecoder.isNone
+
+def requestCritical (s : Connection) (kind : Critical) : Connection :=
+  let request := criticalRequest s kind
+  { s with
+    opening := some request
+    lower := s.lower.filter (fun out => out == .discardEarly) ++
+      [.requestOpen request] ++ s.lower.filter (fun out => out != .discardEarly) }
+
+/-- RFC 9204 section 4.2 permits either QPACK stream to remain unopened when
+unused. The encoder is requested before issuing its first instruction. -/
+def CanRequestQpack (s : Connection) (kind : Critical) : Prop :=
+  kind ≠ .control ∧ s.localControl ≠ none ∧ missingCritical s kind = true ∧
+  s.opening = none ∧ s.applicationUni = none
+
+/-- RFC 9114 section 7.2.4.2: ask for a control stream without waiting for
+peer data. Requests carry bounded correlation tags, not chosen stream IDs. -/
+def requestStartup (s : Connection) : Connection :=
+  if s.opening.isSome || s.applicationUni.isSome then s else
+  match nextCritical s with
+  | none => s
+  | some kind => requestCritical s kind
+
+/-- RFC 9114 sections 6.2.1 and 7.2.4.2: a real control-open completion
+immediately queues its prefix and SETTINGS. QPACK completion only writes its
+own prefix. No transport allocation is hidden inside a prefix write. -/
+def startup (c : Config) (s : Connection) (kind : Critical) (id : Nat) : Connection :=
+  let s' := { s with opening := none, used := fun n => n = id || s.used n }
+  match kind with
+  | .control =>
+    let s' := putStream { s' with localControl := some id } id
+      { kind := .control, isLocal := true, receivingOpen := false, settingsSeen := true }
+    { s' with
+      deferredControl := []
+      lower := s.lower.filter (fun out => out == .discardEarly) ++
+        [.prefix id 0, .frame id (.settings c.localSettings)] ++
+        s.lower.filter (fun out => out != .discardEarly) ++
+        s.deferredControl.map (fun f => .frame id f) }
+  | .encoder =>
+    emit (putStream { s' with localEncoder := some id } id
+      { kind := .encoder, isLocal := true, receivingOpen := false }) [.prefix id 2] []
+  | .decoder =>
+    emit (putStream { s' with localDecoder := some id } id
+      { kind := .decoder, isLocal := true, receivingOpen := false }) [.prefix id 3] []
+
+/-- RFC 9114 sections 5.3 and 5.4: local name exhaustion ends this connection
+without blaming the peer. A closed provider needs only upper notification. -/
+def startupFailed (s : Connection) : Http3Stream.OpenFailure → Connection
+  | .exhausted => connectionError { s with opening := none } .noError
+  | .closed => emit { s with opening := none, closed := true } [] [.closed .noError]
+
+/-- Before the control stream opens, only allocation and epoch barriers may
+cross the lower boundary. Application bytes remain queued. -/
+def StartupOutput : Lower → Prop
+  | .requestOpen _ | .discardEarly => True
+  | _ => False
 
 /-- RFC 9114 section 6.2: local unidirectional identities are fresh and
 initiated by the correct endpoint, including each of the three startup streams. -/
 def FreshUni (c : Config) (s : Connection) (id : Nat) : Prop :=
   VarInt id ∧ s.used id = false ∧ id % 4 = if c.role = .client then 2 else 3
+
+/-- Each direction has one pending allocation and one unclaimed result.
+The application supplies no stream ID and retains its message until the actual
+allocation completes. RFC 9000 sections 2.1 and 4.6 keep the two name spaces
+independent; a QPACK uni request must not hold up a usable bidi request. -/
+def applicationPending (s : Connection) : Http3Stream.Direction → Option Http3Stream.OpenRequest
+  | .bidi => s.applicationBidi
+  | .uni => s.applicationUni
+
+def availableStream (s : Connection) : Http3Stream.Direction → Option Nat
+  | .bidi => s.availableBidi
+  | .uni => s.availableUni
+
+def applicationRequest (s : Connection) (dir : Http3Stream.Direction) : Http3Stream.OpenRequest :=
+  ⟨s.epoch, s.nextOpenTicket, dir⟩
+
+def CanAllocate (c : Config) (s : Connection) (dir : Http3Stream.Direction) : Prop :=
+  s.localControl ≠ none ∧ s.nextOpenTicket < Http3Stream.counterBound ∧
+  applicationPending s dir = none ∧ availableStream s dir = none ∧
+  (dir = .uni → s.opening = none) ∧
+  (dir = .bidi → c.role = .client ∧ s.peerGoaway = none ∧ s.originUsable = true)
+
+def allocate (s : Connection) (dir : Http3Stream.Direction) : Connection :=
+  let request := applicationRequest s dir
+  let next := match dir with
+    | .bidi => { s with applicationBidi := some request }
+    | .uni => { s with applicationUni := some request }
+  emit { next with nextOpenTicket := s.nextOpenTicket + 1 } [.requestOpen request] []
+
+def allocationComplete (s : Connection) (request : Http3Stream.OpenRequest) (id : Nat) : Connection :=
+  let next := match request.direction with
+    | .bidi => { s with applicationBidi := none, availableBidi := some id }
+    | .uni => { s with applicationUni := none, availableUni := some id }
+  emit { next with used := fun n => n = id || s.used n } [] [.allocated request id]
+
+def allocationFailed (s : Connection) (request : Http3Stream.OpenRequest)
+    (reason : Http3Stream.OpenFailure) : Connection :=
+  let next := match request.direction with
+    | .bidi => { s with applicationBidi := none }
+    | .uni => { s with applicationUni := none }
+  emit next [] [.allocationFailed request reason]
+
+def FreshLocal (c : Config) (s : Connection) (dir : Http3Stream.Direction) (id : Nat) : Prop :=
+  VarInt id ∧ s.used id = false ∧
+  id % 4 = (if c.role = .client then 0 else 1) + (if dir = .uni then 2 else 0)
+
+/-- Only a completed, unclaimed allocation can become an HTTP stream.
+Claiming consumes the result slot; another message cannot reuse that result. -/
+def Allocated (s : Connection) (dir : Http3Stream.Direction) (id : Nat) : Prop :=
+  availableStream s dir = some id ∧ s.used id = true ∧ s.streams id = none
+
+/-- An unused allocation can be returned without manufacturing an empty HTTP
+request. Reset consumes the allocated name but frees the bounded result slot. -/
+def abandonAllocation (s : Connection) (dir : Http3Stream.Direction) (id : Nat) : Connection :=
+  let next := match dir with
+    | .bidi => { s with availableBidi := none }
+    | .uni => { s with availableUni := none }
+  emit next [.reset id .noError] []
 
 /-- RFC 9204 sections 2.1.2 and 4.5: field order and field occurrence
 protection derive from the actual representations; setting N voluntarily is allowed. -/
@@ -1624,7 +1765,7 @@ the replay gate to early requests. -/
 def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
     (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
   c.role = .client ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
-  VarInt id ∧ id % 4 = 0 ∧ s.used id = false ∧
+  VarInt id ∧ id % 4 = 0 ∧ Allocated s .bidi id ∧
   RequestFields fields c.http.mandatoryAuthority ∧ TargetMatches target fields ∧
   (target.authority = none → values fields "host" = []) ∧ c.http.authoritative fields ∧
   (s.earlyPending = true → c.http.replaySafe fields) ∧
@@ -1635,9 +1776,9 @@ without waiting for any response bytes. -/
 def sendRequest (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
     (sec : Section) : Connection :=
   let m : Message := { phase := .body, fields := fields, length := contentLength fields }
-  let s' := { s with used := fun n => n = id || s.used n }
+  let s' := { s with availableBidi := none }
   let s' := putStream s' id { kind := .request, isLocal := true, sending := m, requestFields := fields }
-  emit (afterSendSection c s' id sec) [.open id none, .frame id (.headers sec)] []
+  emit (afterSendSection c s' id sec) [.frame id (.headers sec)] []
 
 /-- RFC 9114 sections 4.1 and 4.6: the sending direction is a response
 only on a server's request or push streams. -/
@@ -1743,7 +1884,7 @@ def sendPromise (c : Config) (s : Connection) (parent push : Nat)
 /-- RFC 9114 sections 4.6 and 6.2.2: only a previously promised uncancelled
 push can be opened, once, on a server-initiated unidirectional stream. -/
 def CanOpenPush (c : Config) (s : Connection) (id push : Nat) : Prop :=
-  c.role = .server ∧ FreshUni c s id ∧
+  c.role = .server ∧ Allocated s .uni id ∧ VarInt id ∧ id % 4 = 3 ∧
   (∀ bound, s.peerGoaway = some bound → push < bound) ∧
   ∃ p, s.pushes push = some p ∧ p.fields ≠ none ∧ p.stream = none ∧ p.cancelled = false
 
@@ -1752,9 +1893,9 @@ request method for HEAD and content-length rules. -/
 def openPush (s : Connection) (id push : Nat) : Connection :=
   let p := (s.pushes push).getD {}
   let next := putPush s push { p with stream := some id }
-  let next := { next with used := fun n => n = id || s.used n }
+  let next := { next with availableUni := none }
   emit (putStream next id { kind := .push push, isLocal := true, receivingOpen := false, requestFields := p.fields.getD [] })
-    [.open id (some 1), .pushHeader id push] []
+    [.prefix id 1, .pushHeader id push] []
 
 /-- RFC 9114 sections 4.6 and 10.5: fulfilled or cancelled push IDs no
 longer occupy the client's window of outstanding push permissions. -/
@@ -1860,14 +2001,15 @@ def ReservedError (error : Error) : Prop :=
 /-- RFC 9114 sections 6.2, 6.2.3 and 9: an unknown stream carries opaque
 bytes and can finish or reset. No extension changes existing semantics here. -/
 def CanOpenUnknown (c : Config) (s : Connection) (id kind : Nat) (error : Option Error) : Prop :=
-  s.localControl ≠ none ∧ FreshUni c s id ∧ VarInt kind ∧ kind ∉ [0, 1, 2, 3] ∧
+  s.localControl ≠ none ∧ Allocated s .uni id ∧ VarInt id ∧
+  id % 4 = (if c.role = .client then 2 else 3) ∧ VarInt kind ∧ kind ∉ [0, 1, 2, 3] ∧
   ∀ e, error = some e → e = .noError ∨ ReservedError e
 
 /-- RFC 9114 section 6.2.3: padding stream lifetime does not affect HTTP messages. -/
 def openUnknown (s : Connection) (id kind : Nat) (bytes : Bytes) (error : Option Error) : Connection :=
-  let next := putStream { s with used := fun n => n = id || s.used n } id
+  let next := putStream { s with availableUni := none } id
     { kind := .ignored, isLocal := true, receivingOpen := false, sendingOpen := false }
-  emit next ([.open id (some kind), .raw id bytes] ++
+  emit next ([.prefix id kind, .raw id bytes] ++
     match error with | none => [.finish id] | some e => [.reset id e]) []
 
 /-- RFC 9114 section 7.2.4.2 and RFC 9204 section 3.2.3: accepted early
@@ -1882,13 +2024,18 @@ def earlyOutcome (c : Config) (s : Connection) (accepted : Bool) : Connection :=
       match s.streams id with
       | some r => if r.kind = .request then some (.cancelled id .requestRejected true) else none
       | none => none
-    { fresh with now := s.now, lastActivity := s.lastActivity, originUsable := s.originUsable, lower := [.discardEarly], upper := s.upper ++ notifications }
+    { fresh with epoch := s.epoch + 1, now := s.now, lastActivity := s.lastActivity, originUsable := s.originUsable, lower := [.discardEarly], upper := s.upper ++ notifications }
 
 /-- RFC 9114 sections 3 through 8: external and application events. The receiver
 booleans select duplicate-SETTINGS rejection, excess-RIC rejection and permitted
 field repair; neither changes wire validity or required error scope. -/
 inductive Event where
-  | sendOpportunity (control encoder decoder : Nat)
+  | sendOpportunity
+  | openQpack (kind : Critical)
+  | allocate (direction : Http3Stream.Direction)
+  | abandonAllocation (direction : Http3Stream.Direction) (stream : Nat)
+  | opened (request : Http3Stream.OpenRequest) (stream : Nat)
+  | openFailed (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
   | peerOpen (stream : Nat)
   | prefix (stream type : Nat) (stopUnknown : Bool)
   | pushId (stream push : Nat)
@@ -1956,16 +2103,37 @@ def Drained (s : Connection) : Prop :=
 /-- RFC 9114 sections 4.1, 5.2 and 6: stateful transitions. Local commands
 have no transition when they would violate sender requirements. -/
 inductive CoreStep (c : Config) : Connection → Event → Connection → Prop where
-  | startup (s : Connection) (control encoder decoder : Nat)
-      (notStarted : s.localControl = none)
-      (controlFresh : FreshUni c s control) (encoderFresh : FreshUni c s encoder)
-      (decoderFresh : FreshUni c s decoder)
-      (distinct : [control, encoder, decoder].Nodup) :
-      CoreStep c s (.sendOpportunity control encoder decoder)
-        (flushFeedback (startup c s control encoder decoder))
-  | feedback (s : Connection) (control encoder decoder : Nat)
-      (started : s.localControl ≠ none) :
-      CoreStep c s (.sendOpportunity control encoder decoder) (flushFeedback s)
+  | startup (s : Connection) :
+      CoreStep c s .sendOpportunity (flushFeedback (requestStartup s))
+  | openQpack (s : Connection) (kind : Critical) (valid : CanRequestQpack s kind) :
+      CoreStep c s (.openQpack kind) (requestCritical s kind)
+  | allocate (s : Connection) (dir : Http3Stream.Direction) (valid : CanAllocate c s dir) :
+      CoreStep c s (.allocate dir) (allocate s dir)
+  | abandonAllocation (s : Connection) (dir : Http3Stream.Direction) (id : Nat)
+      (valid : Allocated s dir id) :
+      CoreStep c s (.abandonAllocation dir id) (abandonAllocation s dir id)
+  | allocated (s : Connection) (request : Http3Stream.OpenRequest) (id : Nat)
+      (pending : applicationPending s request.direction = some request)
+      (current : request.epoch = s.epoch) (application : 3 ≤ request.ticket)
+      (dispatched : .requestOpen request ∉ s.lower)
+      (empty : availableStream s request.direction = none)
+      (fresh : FreshLocal c s request.direction id) :
+      CoreStep c s (.opened request id) (allocationComplete s request id)
+  | allocationFailed (s : Connection) (request : Http3Stream.OpenRequest)
+      (reason : Http3Stream.OpenFailure)
+      (pending : applicationPending s request.direction = some request)
+      (current : request.epoch = s.epoch) (application : 3 ≤ request.ticket)
+      (dispatched : .requestOpen request ∉ s.lower) :
+      CoreStep c s (.openFailed request reason) (allocationFailed s request reason)
+  | opened (s : Connection) (request : Http3Stream.OpenRequest) (kind : Critical) (id : Nat)
+      (pending : s.opening = some request) (correlated : request = criticalRequest s kind)
+      (dispatched : .requestOpen request ∉ s.lower)
+      (needed : missingCritical s kind = true) (fresh : FreshUni c s id) :
+      CoreStep c s (.opened request id) (flushFeedback (startup c s kind id))
+  | openFailed (s : Connection) (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
+      (pending : s.opening = some request) (current : request.epoch = s.epoch)
+      (dispatched : .requestOpen request ∉ s.lower) :
+      CoreStep c s (.openFailed request reason) (startupFailed s reason)
   | peerOpen (s : Connection) (id : Nat) :
       CoreStep c s (.peerOpen id) (peerOpen c s id)
   | prefix (s : Connection) (id kind : Nat) (stop : Bool) :
@@ -2083,7 +2251,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s .quicUnavailable (emit s [] [.fallback])
   | drain (s : Connection) (lowerCount upperCount : Nat)
       (lowerBound : lowerCount ≤ s.lower.length) (upperBound : upperCount ≤ s.upper.length)
-      (started : s.localControl = none → lowerCount = 0) :
+      (started : s.localControl = none → ∀ out ∈ s.lower.take lowerCount, StartupOutput out) :
       CoreStep c s (.drain lowerCount upperCount)
         { s with lower := s.lower.drop lowerCount, upper := s.upper.drop upperCount }
 
@@ -2216,7 +2384,8 @@ def Step (c : Config) (before : Connection) (event : Event) (after : Connection)
     after = closeNotifications c before chosen) ∨
   (∃ lowerCount upperCount, event = .drain lowerCount upperCount ∧
     lowerCount ≤ before.lower.length ∧ upperCount ≤ before.upper.length ∧
-    (before.closed = false → before.localControl = none → lowerCount = 0) ∧
+    (before.closed = false → before.localControl = none →
+      ∀ out ∈ before.lower.take lowerCount, StartupOutput out) ∧
     after = { before with lower := before.lower.drop lowerCount, upper := before.upper.drop upperCount })
 
 /-- RFC 9114 sections 3 and 7.2.4.2: a finite execution prefix; Conforms
@@ -2233,8 +2402,9 @@ eventually serviced; blocked DATA remains within QUIC flow-control accounting.
 Finite prefixes need not have drained every queue at their last event. -/
 def Progress (_c : Config) (states : Nat → Connection) (events : Nat → Event) : Prop :=
   (∀ n, (states n).closed = false →
+    (states n).opening = none → nextCritical (states n) ≠ none →
     ∃ m, n ≤ m ∧ ((states m).closed = true ∨
-      ∃ control encoder decoder, events m = .sendOpportunity control encoder decoder)) ∧
+      events m = .sendOpportunity)) ∧
   (∀ n id r, (states n).streams id = some r → r.pending ≠ [] →
     DependenciesPresent (states n) r → PushReady (states n) r →
     ∃ m, n ≤ m ∧ ((states m).closed = true ∨
@@ -2357,8 +2527,19 @@ def config : Config where
 
 def negotiated : Negotiated := ⟨true, true, true, false, true, false, false, none, false⟩
 def fresh : Connection := initial config negotiated
-def started : Connection := flushFeedback (startup config fresh 2 6 10)
-def startupRun : List Event := [.sendOpportunity 2 6 10]
+def controlWaiting : Connection := flushFeedback (requestStartup fresh)
+def controlReady : Connection := { controlWaiting with lower := [] }
+def controlStarted : Connection := flushFeedback (startup config controlReady .control 2)
+def encoderWaiting : Connection := requestCritical controlStarted .encoder
+def encoderReady : Connection := { encoderWaiting with lower := controlStarted.lower }
+def encoderStarted : Connection := flushFeedback (startup config encoderReady .encoder 6)
+def decoderWaiting : Connection := requestCritical encoderStarted .decoder
+def decoderReady : Connection := { decoderWaiting with lower := encoderStarted.lower }
+def started : Connection := flushFeedback (startup config decoderReady .decoder 10)
+def startupRun : List Event :=
+  [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 2,
+    .openQpack .encoder, .drain 1 0, .opened ⟨0, 1, .uni⟩ 6,
+    .openQpack .decoder, .drain 1 0, .opened ⟨0, 2, .uni⟩ 10]
 
 example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
@@ -2376,43 +2557,164 @@ example : ConfigValid config ∧ NegotiatedValid config negotiated := by
       exact h
   · simp [NegotiatedValid, config, negotiated]
 
-/-- RFC 9114 Sections 6.2.1 and 7.2.4.2: an actual startup run sends
-SETTINGS first with no peer input. -/
+private theorem startup_edge {before after : Connection} {event : Event}
+    (live : before.closed = false) (stays : after.closed = false)
+    (ready : InputReady config before event) (core : CoreStep config before event after) :
+    Step config before event after := by
+  refine Or.inl ⟨live, ready, after, after, .core after core, Or.inl rfl, ?_⟩
+  simp [closeNotifications, stays]
+
+/-- RFC 9114 sections 6.2.1 and 7.2.4.2: actual open completions drive
+startup. SETTINGS is ready before either QPACK stream has opened. -/
 example : Run config fresh startupRun started := by
+  apply Run.cons (next := controlWaiting)
+  · exact startup_edge rfl rfl trivial (.startup fresh)
+  apply Run.cons (next := controlReady)
+  · apply Or.inr
+    refine ⟨1, 0, rfl, by decide, by decide, ?_, rfl⟩
+    intro _ _ out h
+    have : out = .requestOpen ⟨0, 0, .uni⟩ := by simpa [controlWaiting, requestStartup,
+      requestCritical, nextCritical, criticalRequest, Critical.ticket, fresh, initial, flushFeedback] using h
+    subst out
+    trivial
+  apply Run.cons (next := controlStarted)
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.opened (kind := .control) <;> try rfl
+    · decide
+    unfold FreshUni VarInt
+    dsimp [controlReady, controlWaiting, requestStartup, requestCritical, nextCritical, criticalRequest,
+      fresh, initial, flushFeedback, config]
+    decide
+  apply Run.cons (next := encoderWaiting)
+  · exact startup_edge rfl rfl trivial (.openQpack controlStarted .encoder
+      ⟨by decide, by decide, rfl, rfl, rfl⟩)
+  apply Run.cons (next := encoderReady)
+  · exact Or.inr ⟨1, 0, rfl, by decide, by decide, (by intro _ h; cases h), rfl⟩
+  apply Run.cons (next := encoderStarted)
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.opened (kind := .encoder) <;> try rfl
+    · decide
+    unfold FreshUni VarInt
+    dsimp [encoderReady, encoderWaiting, controlStarted, controlReady, controlWaiting,
+      requestStartup, requestCritical, nextCritical, criticalRequest, fresh, initial, flushFeedback, startup,
+      putStream, emit, config]
+    decide
+  apply Run.cons (next := decoderWaiting)
+  · exact startup_edge rfl rfl trivial (.openQpack encoderStarted .decoder
+      ⟨by decide, by decide, rfl, rfl, rfl⟩)
+  apply Run.cons (next := decoderReady)
+  · exact Or.inr ⟨1, 0, rfl, by decide, by decide, (by intro _ h; cases h), rfl⟩
   apply Run.cons (next := started)
-  · refine Or.inl ⟨rfl, trivial, started, started, ?_, Or.inl rfl, ?_⟩
-    · apply Result.core
-      apply CoreStep.startup
-      · rfl
-      · unfold FreshUni VarInt
-        dsimp [config, fresh, initial]
-        decide
-      · unfold FreshUni VarInt
-        dsimp [config, fresh, initial]
-        decide
-      · unfold FreshUni VarInt
-        dsimp [config, fresh, initial]
-        decide
-      · decide
-    · simp [closeNotifications, fresh, initial, started, flushFeedback, startup, emit, putStream]
-  · exact Run.nil _
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.opened (kind := .decoder) <;> try rfl
+    · decide
+    unfold FreshUni VarInt
+    dsimp [decoderReady, decoderWaiting, encoderStarted, encoderReady, encoderWaiting,
+      controlStarted, controlReady, controlWaiting, requestStartup, requestCritical, nextCritical,
+      criticalRequest, fresh, initial, flushFeedback, startup, putStream, emit, config]
+    decide
+  exact Run.nil _
 
 /-- The startup output carries the control header and SETTINGS before the
 two QPACK streams, as required by RFC 9114 Section 6.2.1. -/
-example : started.lower = [.open 2 (some 0), .frame 2 (.settings [⟨0x21, 0⟩]),
-    .open 6 (some 2), .open 10 (some 3)] := by rfl
+example : started.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩]),
+    .prefix 6 2, .prefix 10 3] := by rfl
 
-def duplicateStreamRun : List Event := [.sendOpportunity 2 6 6]
+example : controlStarted.localEncoder = none ∧ controlStarted.localDecoder = none ∧
+    controlStarted.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩])] := by decide
+
+/-- Static-only traffic does not demand a QPACK stream. -/
+example : nextCritical controlStarted = none := by decide
+
+def bidiWaiting : Connection := allocate encoderReady .bidi
+def bidiDispatched : Connection := { bidiWaiting with lower := [] }
+def bidiAllocated : Connection := allocationComplete bidiDispatched ⟨0, 3, .bidi⟩ 0
+def bidiAbandoned : Connection := abandonAllocation bidiAllocated .bidi 0
+
+/-- The encoder allocation remains pending throughout a real application
+allocation and cancellation. Its missing uni credit does not occupy bidi space. -/
+example : Run config encoderReady
+    [.allocate .bidi, .drain 3 0, .opened ⟨0, 3, .bidi⟩ 0,
+      .abandonAllocation .bidi 0] bidiAbandoned := by
+  apply Run.cons (next := bidiWaiting)
+  · exact startup_edge rfl rfl trivial (.allocate encoderReady .bidi
+      (by unfold CanAllocate; decide))
+  apply Run.cons (next := bidiDispatched)
+  · exact Or.inr ⟨3, 0, rfl, by decide, by decide,
+      (by intro _ h; cases h), rfl⟩
+  apply Run.cons (next := bidiAllocated)
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.allocated
+    · rfl
+    · rfl
+    · decide
+    · simp [bidiDispatched]
+    · rfl
+    · exact ⟨by unfold VarInt; decide, rfl, rfl⟩
+  apply Run.cons (next := bidiAbandoned)
+  · exact startup_edge rfl rfl trivial (.abandonAllocation _ _ _ ⟨rfl, rfl, rfl⟩)
+  exact Run.nil _
+
+example : bidiAbandoned.opening = some ⟨0, 1, .uni⟩ ∧
+    bidiAbandoned.availableBidi = none ∧ bidiAbandoned.used 0 = true ∧
+    bidiAbandoned.lower = [.reset 0 .noError] ∧
+    bidiAbandoned.upper = [.allocated ⟨0, 3, .bidi⟩ 0] := by decide
+
+example : ¬ CanAllocate config bidiAllocated .bidi := by
+  rintro ⟨_, _, _, vacant, _⟩
+  cases vacant
+
+example : ¬ CanAllocate config { encoderReady with nextOpenTicket := Http3Stream.counterBound } .bidi := by
+  rintro ⟨_, room, _⟩
+  exact Nat.lt_irrefl _ room
+
+example : ¬ Allocated encoderReady .bidi 0 := by
+  rintro ⟨available, _⟩
+  cases available
+
+example (after : Connection) :
+    ¬ CoreStep config bidiWaiting (.opened ⟨0, 3, .bidi⟩ 0) after := by
+  intro h
+  cases h with
+  | allocated _ _ _ _ _ dispatched _ _ =>
+    exact dispatched (by decide)
+  | opened _ kind _ _ correlated _ _ _ =>
+    cases kind <;> cases correlated
+
+example : CoreStep config controlReady (.openFailed ⟨0, 0, .uni⟩ .exhausted)
+    (startupFailed controlReady .exhausted) := .openFailed _ _ _ rfl rfl (by decide)
+
+/-- A completion cannot manufacture an allocation before its command has
+crossed the provider boundary. -/
+example (after : Connection) :
+    ¬ CoreStep config controlWaiting (.opened ⟨0, 0, .uni⟩ 2) after := by
+  intro h
+  cases h with
+  | allocated _ _ _ _ application _ _ _ => simp at application
+  | opened _ _ _ _ _ dispatched _ _ =>
+    exact dispatched (by decide)
+
+example (after : Connection) :
+    ¬ CoreStep config controlReady (.opened ⟨1, 0, .uni⟩ 2) after := by
+  intro h
+  cases h with
+  | allocated _ _ _ _ application _ _ _ => simp at application
+  | opened _ _ _ pending _ _ _ _ => cases pending
+
+def duplicateStreamRun : List Event := [.opened ⟨0, 2, .uni⟩ 6]
 
 /-- RFC 9114 Section 6.2.1 and RFC 9204 Section 4.2: a bad startup history
 reuses one stream for both QPACK directions. No final state makes it a run. -/
-example (final : Connection) : ¬ Run config fresh duplicateStreamRun final := by
-  have impossible : ∀ next, ¬ CoreStep config fresh (.sendOpportunity 2 6 6) next := by
+example (final : Connection) : ¬ Run config decoderReady duplicateStreamRun final := by
+  have impossible : ∀ next, ¬ CoreStep config decoderReady (.opened ⟨0, 2, .uni⟩ 6) next := by
     intro next h
     cases h with
-    | startup _ _ _ _ _ _ _ distinct =>
-      exact (by decide : ¬ ([2, 6, 6] : List Nat).Nodup) distinct
-    | feedback _ _ _ alreadyStarted => exact alreadyStarted rfl
+    | allocated _ _ _ _ application _ _ _ => simp at application
+    | opened _ _ _ _ _ _ _ fresh =>
+      have alreadyUsed : decoderReady.used 6 = true := rfl
+      unfold FreshUni at fresh
+      rw [alreadyUsed] at fresh
+      cases fresh.2.1
   intro history
   cases history with
   | cons _ _ _ _ _ hstep _ =>
@@ -2421,5 +2723,515 @@ example (final : Connection) : ¬ Run config fresh duplicateStreamRun final := b
     · cases event
 
 end Examples
+
+/-! ## Interface in Lean
+
+The INTERFACE section at the top, as predicates. The engine API is the
+existing relation:
+
+* Configuration: `Config` with `ConfigValid`; the negotiated QUIC and TLS
+  facts, `Negotiated` with `NegotiatedValid`; and the adapter's QPACK read
+  limits and receiver choices, `Adapter`.
+* Inputs: `Event`. Outputs: the `Lower` queue (QUIC stream commands) and
+  the `Upper` queue (HTTP application events), which `Event.drain` removes
+  a prefix of.
+* Transitions: `Step`, with the alternatives `Result` and `WireChoices`
+  permit.
+
+Between QUIC and the engine sits an adapter, part of the engine
+implementation. It uses the HTTP/3 codec (`Http3Spec.Interface`) and the
+QPACK codec (`Qpack.Interface`). It delivers `peerOpen` for a stream before
+any of its octets.
+
+* Receive: `readNext` turns the front of one stream's buffered octets into
+  the next `Event`, by the stream's kind in the engine state, and
+  `finishInput` turns a clean end into one. Each fault it reports is one
+  the engine accepts (`readNext_codecFault`, `finishInput_codecFault`).
+* Send: `StreamBytes` gives the octets a drained `Lower` command writes on
+  its stream. Field sections are written for the peer's maximum table
+  capacity, which `EncodesFields` also uses.
+
+`Progress` is a property of the driver that supplies send opportunities,
+resumes, expiries and drains, not of a step function, so it is not an
+obligation here. `Obligations`, at the end, is what an implementation
+proves. -/
+
+namespace Interface
+
+open Qpack.Interface (Prefix)
+
+/-- Receiver choices the adapter attaches to inputs. Rust: engine
+configuration.
+
+* `stopUnknown`: stop reading a unidirectional stream of unknown type
+  rather than discard its data (RFC 9114 section 6.2).
+* `rejectDuplicates`: reject duplicate setting identifiers (section 7.2.4, MAY).
+* `rejectExcess`: reject a Required Insert Count larger than needed
+  (RFC 9204 section 2.2.1, MAY).
+* `repair`: the permitted Content-Length and authority repair
+  (`repairFields`; RFC 9110 section 8.6). -/
+structure Policy where
+  stopUnknown : Bool
+  rejectDuplicates : Bool
+  rejectExcess : Bool
+  repair : Bool
+  deriving DecidableEq, Repr
+
+/-- The adapter's configuration: QPACK read limits (RFC 9204 section 7.4)
+and the receiver choices. -/
+structure Adapter where
+  limits : Qpack.Limits
+  policy : Policy
+
+/-- RFC 9114 sections 4.1, 6.1 and 6.2.2: kinds that carry HTTP messages. -/
+def _root_.Http3Engine.Kind.message : Kind → Bool
+  | .request | .push _ => true
+  | _ => false
+
+/-- RFC 9114 sections 6.2.1 and 7: kinds whose octets are frames. -/
+def _root_.Http3Engine.Kind.framed : Kind → Bool
+  | .control | .request | .push _ => true
+  | _ => false
+
+/-- RFC 9204 section 4.5.1: the engine's section for a read prefix and
+representations, reconstructed against this direction's maximum table
+capacity and the insert count when the section arrives. When reconstruction
+or Base fails, the stored values fail `PrefixValid` (`prefixValid_sectionOf`),
+and `receiveFrame` raises connection QPACK_DECOMPRESSION_FAILED. -/
+def sectionOf (maximum inserts : Nat) (p : Prefix) (lines : List Rep) : Section :=
+  let required := (reconstructRequired maximum inserts p.encodedRequired).getD 0
+  { required, base := (prefixBase required p.sign p.delta).getD 0,
+    encodedRequired := p.encodedRequired, sign := p.sign, delta := p.delta, lines }
+
+theorem prefixValid_sectionOf {maximum inserts : Nat} {p : Prefix} {lines : List Rep} :
+    PrefixValid maximum inserts (sectionOf maximum inserts p lines) ↔
+      ∃ required base, reconstructRequired maximum inserts p.encodedRequired = some required ∧
+        prefixBase required p.sign p.delta = some base := by
+  unfold PrefixValid sectionOf
+  constructor
+  · rintro ⟨h1, h2⟩
+    exact ⟨_, _, h1, h2⟩
+  · rintro ⟨r, b, h1, h2⟩
+    simp only [h1, Option.getD_some, h2, and_self]
+
+/-- A section the adapter does not read. A frame carries it only where the
+engine never decodes it: `placementError` rejects the frame, the stream is
+no longer read, or the stream kind carries no messages. -/
+def unread : Section := ⟨0, 0, 0, false, 0, []⟩
+
+/-- The frame with its field section replaced. -/
+def _root_.Http3Engine.Frame.withSection : Frame → Section → Frame
+  | .headers _, sec => .headers sec
+  | .pushPromise push _, sec => .pushPromise push sec
+  | f, _ => f
+
+/-- Placement does not look at a field section, so the adapter can decide
+whether to read one before reading it (RFC 9114 sections 4.4, 6.2.1, 7.2). -/
+theorem placementError_withSection (c : Config) (s : Connection) (r : Stream) (f : Frame)
+    (sec : Section) : placementError c s r (f.withSection sec) = placementError c s r f := by
+  cases f <;> rfl
+
+/-- RFC 9114 sections 4.1, 7.2.2 and 7.2.5, and RFC 9204 sections 4.5, 6
+and 7.4: a HEADERS or PUSH_PROMISE frame `f` (carrying `unread`) whose
+encoded field section is `bytes`. The section is read only where the engine
+decodes it: on a message stream it still reads, with no placement error.
+A section that does not read is QPACK_DECOMPRESSION_FAILED. The adapter
+reports it as a connection error, which RFC 9114 section 8 permits in place
+of the stream error RFC 9204 section 7.4 names. The engine's `Section`
+holds read representations, so reading happens when the frame arrives,
+before the engine checks what the same section might also break with a
+required connection error (its prefix, the blocked-stream limit, a static
+index); a stream error reported first would demote that scope. -/
+def fieldInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream) (f : Frame)
+    (bytes : Bytes) : Event :=
+  if r.kind.message && r.receivingOpen && (placementError c s r f).isNone then
+    match Qpack.Interface.readSection a.limits bytes with
+    | .error _ => .malformed id ⟨.decompression, .connection⟩
+    | .ok (p, lines) =>
+      .frame id (f.withSection (sectionOf (settingsValues c.localSettings).table
+        s.qpack.decoding.insertCount p lines))
+        a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair
+  else .frame id f a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair
+
+/-- RFC 9114 sections 7.1, 7.2 and 7.2.8: the input for one complete frame
+split from stream `id`, whose state is `r`.
+
+* A layout error is a connection error of type H3_FRAME_ERROR
+  (`Http3Spec.checkPayload`).
+* A reserved HTTP/2 frame type is passed on as an unknown frame, which
+  `placementError` rejects with H3_FRAME_UNEXPECTED (section 7.2.8). A
+  reserved HTTP/2 setting is passed on in SETTINGS, which `controlFrame`
+  rejects with H3_SETTINGS_ERROR (section 7.2.4.1).
+* Field sections are read by `fieldInput`. -/
+def frameInput (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
+    (raw : Http3Spec.RawFrame) : Event :=
+  let deliver (f : Frame) : Event :=
+    .frame id f a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair
+  if Http3Spec.isReservedH2FrameType raw.type then deliver (.unknown raw.type raw.payload)
+  else match (Http3Spec.checkPayload raw).frame with
+  | none => .malformed id ⟨.frame, .connection⟩
+  | some (.data d) => deliver (.data d)
+  | some (.headers bytes) => fieldInput a c s id r (.headers unread) bytes
+  | some (.cancelPush push) => deliver (.cancelPush push)
+  | some (.settings ps) => deliver (.settings ps)
+  | some (.pushPromise push bytes) => fieldInput a c s id r (.pushPromise push unread) bytes
+  | some (.goaway n) => deliver (.goaway n)
+  | some (.maxPushId push) => deliver (.maxPushId push)
+  | some (.unknown t d) => deliver (.unknown t d)
+
+/-- What the adapter does next with a stream's buffered octets. -/
+inductive Read where
+  /-- The octets end inside the next element: wait for more. -/
+  | more
+  /-- Deliver this input; `rest` is the octets after what it used. -/
+  | input (event : Event) (rest : Bytes)
+  /-- The engine no longer reads this stream: drop the octets (RFC 9000
+  section 3.5). -/
+  | discard
+
+/-- RFC 9114 sections 6.1, 6.2, 6.2.2 and 7.1, and RFC 9204 sections 4.2
+and 7.4: the next input from the front of stream `id`'s buffered octets, by
+the stream's kind in the engine state.
+
+* The type of a peer's unidirectional stream, then a push stream's push ID:
+  one variable-length integer each (`Http3Spec.decodeVarint`).
+* Control, request and push streams: one frame (`Http3Spec.splitFrame`,
+  `frameInput`).
+* Encoder and decoder streams: one instruction. Octets that end inside it
+  wait; any other read failure is a connection error of the stream's type.
+* A stream of unknown type: its data, which the engine ignores. -/
+def readNext (a : Adapter) (c : Config) (s : Connection) (id : Nat) (bytes : Bytes) : Read :=
+  match s.streams id with
+  | none => .more
+  | some r =>
+    if !r.receivingOpen then .discard
+    else match bytes with
+    | [] => .more
+    | b :: bs =>
+      match r.kind with
+      | .prefix =>
+        match Http3Spec.decodeVarint (b :: bs) with
+        | none => .more
+        | some (t, rest) => .input (.prefix id t a.policy.stopUnknown) rest
+      | .pushPrefix =>
+        match Http3Spec.decodeVarint (b :: bs) with
+        | none => .more
+        | some (push, rest) => .input (.pushId id push) rest
+      | .control | .request | .push _ =>
+        match Http3Spec.splitFrame (b :: bs) with
+        | none => .more
+        | some (raw, rest) => .input (frameInput a c s id r raw) rest
+      | .encoder =>
+        match Qpack.parseEncoderInstr a.limits (b :: bs) with
+        | .ok (i, rest) => .input (.encoder id i) rest
+        | .error .truncated => .more
+        | .error _ => .input (.malformed id ⟨.encoderStream, .connection⟩) []
+      | .decoder =>
+        match Qpack.parseDecoderInstr a.limits (b :: bs) with
+        | .ok (i, rest) => .input (.decoder id i) rest
+        | .error .truncated => .more
+        | .error _ => .input (.malformed id ⟨.decoderStream, .connection⟩) []
+      | .ignored => .input (.unknownData id (b :: bs)) []
+
+/-- RFC 9114 sections 6.2 and 7.1: the clean end of stream `id`, with
+`left` octets unread. On a frame stream still being read, octets left
+inside a truncated frame are a connection error of type H3_FRAME_ERROR.
+Otherwise the engine gets the end (`receiveFinish`): an unread stream type
+is harmless, and a critical stream's end is H3_CLOSED_CRITICAL_STREAM. -/
+def finishInput (s : Connection) (id : Nat) (left : Bytes) : Event :=
+  match s.streams id with
+  | some r =>
+    if r.kind.framed && r.receivingOpen && !left.isEmpty then .malformed id ⟨.frame, .connection⟩
+    else .finish id
+  | none => .finish id
+
+private theorem framedFault {s : Connection} {id : Nat} {r : Stream}
+    (hs : s.streams id = some r) (hk : r.kind.framed = true) :
+    CodecFault s id ⟨.frame, .connection⟩ := by
+  refine ⟨r, hs, Or.inl ⟨rfl, rfl, ?_⟩⟩
+  cases h : r.kind <;> simp_all [Kind.framed]
+
+private theorem messageFault {s : Connection} {id : Nat} {r : Stream} {scope : Scope}
+    (hs : s.streams id = some r) (hk : r.kind.message = true) :
+    CodecFault s id ⟨.decompression, scope⟩ := by
+  refine ⟨r, hs, Or.inr (Or.inr (Or.inr ⟨rfl, ?_⟩))⟩
+  cases h : r.kind <;> simp_all [Kind.message]
+
+private theorem fieldInput_fault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
+    {r : Stream} {f : Frame} {bytes : Bytes} {fault : Fault}
+    (hs : s.streams id = some r) (h : fieldInput a c s id r f bytes = .malformed id' fault) :
+    id' = id ∧ CodecFault s id fault := by
+  unfold fieldInput at h
+  split at h
+  · rename_i hm
+    split at h
+    · cases h
+      simp only [Bool.and_eq_true] at hm
+      exact ⟨rfl, messageFault hs hm.1.1⟩
+    · cases h
+  · cases h
+
+/-- Every fault the adapter reports for a frame is one the engine accepts
+(`CoreStep.malformed`). -/
+theorem frameInput_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
+    {r : Stream} {raw : Http3Spec.RawFrame} {fault : Fault}
+    (hs : s.streams id = some r) (hk : r.kind.framed = true)
+    (h : frameInput a c s id r raw = .malformed id' fault) :
+    id' = id ∧ CodecFault s id fault := by
+  unfold frameInput at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+      exact ⟨rfl, framedFault hs hk⟩
+    all_goals first
+      | cases h
+      | exact fieldInput_fault hs h
+
+/-- Every fault `readNext` reports is one the engine accepts
+(`CoreStep.malformed`). -/
+theorem readNext_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
+    {bytes rest : Bytes} {fault : Fault}
+    (h : readNext a c s id bytes = .input (.malformed id' fault) rest) :
+    id' = id ∧ CodecFault s id fault := by
+  unfold readNext at h
+  split at h
+  · cases h
+  · rename_i r hs
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        all_goals (repeat' split at h) <;> (try cases h)
+        all_goals first
+          | exact ⟨rfl, ⟨r, hs, Or.inr (Or.inl ⟨rfl, rfl, by assumption⟩)⟩⟩
+          | exact ⟨rfl, ⟨r, hs, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption⟩))⟩⟩
+          | exact frameInput_codecFault hs (by simp_all [Kind.framed]) (Read.input.inj h).1
+
+/-- Every fault `finishInput` reports is one the engine accepts. -/
+theorem finishInput_codecFault {s : Connection} {id id' : Nat} {left : Bytes} {fault : Fault}
+    (h : finishInput s id left = .malformed id' fault) : id' = id ∧ CodecFault s id fault := by
+  unfold finishInput at h
+  split at h
+  · rename_i r hs
+    split at h
+    · rename_i hc
+      cases h
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨rfl, framedFault hs hc.1.1⟩
+    · cases h
+  · cases h
+
+/-- RFC 9114 section 7.2 and RFC 9204 section 4.5: the frame an engine
+frame is sent as, with its field section encoded for the peer's maximum
+table capacity `maximum`. -/
+def WireFrame (maximum : Nat) : Frame → Http3Spec.Frame → Prop
+  | .data d, w => w = .data d
+  | .headers sec, w => ∃ bytes, Qpack.Interface.SectionOctets maximum sec.required sec.base
+      sec.lines bytes ∧ w = .headers bytes
+  | .cancelPush push, w => w = .cancelPush push
+  | .settings ps, w => w = .settings ps
+  | .pushPromise push sec, w => ∃ bytes, Qpack.Interface.SectionOctets maximum sec.required
+      sec.base sec.lines bytes ∧ w = .pushPromise push bytes
+  | .goaway n, w => w = .goaway n
+  | .maxPushId push, w => w = .maxPushId push
+  | .unknown t d, w => w = .unknown t d
+
+/-- RFC 9114 sections 6.2, 6.2.2 and 7.1, and RFC 9204 sections 4.2 to
+4.4: the octets a lower command writes on its stream, as (stream, octets);
+`none` for commands that write no stream octets (they are QUIC stream and
+connection operations). A stream header is its type, then for a push stream
+the push ID (`Http3Spec.EncodesUniHeader`), written by `prefix` and
+`pushHeader`. -/
+def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
+  | .prefix id t, out => ∃ bytes, Http3Spec.VarintEncoding t bytes ∧ out = some (id, bytes)
+  | .pushHeader id push, out =>
+    ∃ bytes, Http3Spec.VarintEncoding push bytes ∧ out = some (id, bytes)
+  | .frame id f, out =>
+    ∃ w bytes, WireFrame maximum f w ∧ Http3Spec.EncodesFrame w bytes ∧ out = some (id, bytes)
+  | .encoder id i, out => ∃ bytes, Qpack.EncoderInstrOctets i bytes ∧ out = some (id, bytes)
+  | .decoder id i, out => ∃ bytes, Qpack.DecoderInstrOctets i bytes ∧ out = some (id, bytes)
+  | .raw id bytes, out => out = some (id, bytes)
+  | _, out => out = none
+
+/-! RFC 9114 sections 6.2 and 7.1 carry stream types and frame fields as QUIC
+variable integers. RFC 9000 section 16 limits these values to sixty-two bits.
+Requiring `StreamBytes` for every `Lower` was therefore unsatisfiable: `Lower`
+contains arbitrary natural numbers, including a stream type equal to `2^62`.
+The flat writer result distinguishes exact refusal of such input from an allowed
+transport operation that writes no stream octets. It preserves completeness for
+every input with an encoding. -/
+
+/-- A byte writer distinguishes a transport operation that writes no octets
+from an input for which no encoding exists. Numeric legality of stream and
+connection operations belongs to the stream-service admission contract. -/
+inductive WriteResult where
+  | operation
+  | bytes (stream : Nat) (value : Bytes)
+  | unencodable
+  deriving DecidableEq, Repr
+
+/-- Exact byte-writer behavior on every input. Encoding choices remain those
+permitted by the protocol. Refusal is allowed exactly when no encoding exists;
+resource backpressure is a separate outcome of the bounded driver. -/
+def WriteAllowed (maximum : Nat) (out : Lower) : WriteResult → Prop
+  | .operation => StreamBytes maximum out none
+  | .bytes id bytes => StreamBytes maximum out (some (id, bytes))
+  | .unencodable => ¬ ∃ value, StreamBytes maximum out value
+
+/-- The specification admits a result on every input, including inputs
+outside the wire integer domain. This is a specification consistency theorem,
+not an implementation of a serializer. -/
+theorem writeAllowed_total (maximum : Nat) (out : Lower) :
+    ∃ result, WriteAllowed maximum out result := by
+  classical
+  by_cases h : ∃ value, StreamBytes maximum out value
+  · obtain ⟨value, h⟩ := h
+    cases value with
+    | none => exact ⟨.operation, h⟩
+    | some pair => exact ⟨.bytes pair.1 pair.2, h⟩
+  · exact ⟨.unencodable, h⟩
+
+/-- A permitted encoding cannot be refused. -/
+theorem writeAllowed_not_refused {maximum : Nat} {out : Lower}
+    (encodable : ∃ value, StreamBytes maximum out value) :
+    ¬ WriteAllowed maximum out .unencodable := fun h => h encodable
+
+/-- A stream type outside the QUIC variable integer domain has no encoding;
+it is not a no-byte transport operation. -/
+theorem oversized_type_refused (maximum id type : Nat) (large : 2 ^ 62 ≤ type) :
+    WriteAllowed maximum (.prefix id type) .unencodable := by
+  rintro ⟨value, h⟩
+  obtain ⟨bytes, encoded, _⟩ := h
+  exact Http3Spec.varintEncoding_refuses large bytes encoded
+
+example : WriteAllowed 0 (.prefix 2 0) (.bytes 2 [0]) :=
+  ⟨[0], ⟨0, by decide, rfl, by decide, by decide⟩, rfl⟩
+
+example : WriteAllowed 0 (.prefix 2 (2 ^ 62)) .unencodable :=
+  oversized_type_refused 0 2 (2 ^ 62) (Nat.le_refl _)
+
+example : ¬ WriteAllowed 0 (.prefix 2 (2 ^ 62)) .operation := by
+  rintro ⟨bytes, _, impossible⟩
+  cases impossible
+
+example : WriteAllowed 0 (.reset 0 .requestCancelled) .operation := rfl
+
+example : ¬ WriteAllowed 0 (.raw 0 [1, 2]) .unencodable :=
+  writeAllowed_not_refused ⟨some (0, [1, 2]), rfl⟩
+
+#print axioms writeAllowed_total
+#print axioms oversized_type_refused
+
+/-- An implementation: its start, its step, the adapter's two reads, the
+writer for drained lower commands, and the view of its state as a
+`Connection`. A step returns `none` for an input it does not take. -/
+structure Engine (σ : Type) where
+  start : Config → Negotiated → σ
+  step : σ → Event → Option σ
+  read : σ → Nat → Bytes → Read
+  finish : σ → Nat → Bytes → Event
+  write : σ → Lower → WriteResult
+  view : σ → Connection
+
+/-- The states reached from a start with `config` and valid negotiated facts. -/
+inductive Engine.Reachable {σ : Type} (impl : Engine σ) (config : Config) : σ → Prop where
+  | start (n : Negotiated) : NegotiatedValid config n →
+      Engine.Reachable impl config (impl.start config n)
+  | step {st next : σ} (event : Event) : Engine.Reachable impl config st →
+      impl.step st event = some next → Engine.Reachable impl config next
+
+/-- The implementation's run over a list of inputs. -/
+def Engine.run {σ : Type} (impl : Engine σ) : σ → List Event → Option σ
+  | st, [] => some st
+  | st, event :: rest => (impl.step st event).bind fun next => impl.run next rest
+
+/-- An implementation whose steps from reachable states are spec steps runs
+as the spec's `Run` from every reachable state. -/
+theorem run_refines {σ : Type} {impl : Engine σ} {config : Config}
+    (hstep : ∀ st event next, impl.Reachable config st → impl.step st event = some next →
+      Step config (impl.view st) event (impl.view next))
+    {st final : σ} (hr : impl.Reachable config st) {events : List Event}
+    (h : impl.run st events = some final) : Run config (impl.view st) events (impl.view final) := by
+  induction events generalizing st with
+  | nil =>
+    simp only [Engine.run, Option.some.injEq] at h
+    subst h
+    exact .nil _
+  | cons event rest ih =>
+    simp only [Engine.run] at h
+    cases hs : impl.step st event with
+    | none => simp [hs] at h
+    | some next =>
+      simp only [hs, Option.bind_some] at h
+      exact .cons _ _ _ _ _ (hstep st event next hr hs) (ih (.step event hr hs) h)
+
+/-! ### Checks
+
+A peer's control stream on the example client: its type octet, then an
+empty SETTINGS frame, then a frame still arriving. -/
+
+private def peerControl : Connection :=
+  putStream Examples.started 3 { kind := .prefix, isLocal := false, sendingOpen := false }
+
+private def controlOpen : Connection :=
+  putStream Examples.started 3 { kind := .control, isLocal := false, sendingOpen := false }
+
+private def keepAll : Policy := ⟨false, false, false, false⟩
+
+example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config peerControl 3 [0x00, 0x04, 0x00] =
+    .input (.prefix 3 0 false) [0x04, 0x00] := rfl
+
+example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config controlOpen 3 [0x04, 0x00, 0x07] =
+    .input (.frame 3 (.settings []) false false false) [0x07] := rfl
+
+example : readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config controlOpen 3 [0x07] = .more := rfl
+
+/-- A truncated frame at a clean end of the control stream is H3_FRAME_ERROR. -/
+example : finishInput controlOpen 3 [0x07] = .malformed 3 ⟨.frame, .connection⟩ := by
+  simp [finishInput, controlOpen, putStream, Kind.framed]
+
+/-- The control stream header the example client opens is the single octet 0x00. -/
+example : StreamBytes 0 (.prefix 2 0) (some (2, [0x00])) :=
+  ⟨[0x00], ⟨0, by decide, rfl, by decide, by decide⟩, rfl⟩
+
+/-! ### Obligations -/
+
+/-- What an implementation proves, with the adapter configuration `a`. -/
+structure Obligations {σ : Type} (a : Adapter) (impl : Engine σ) : Prop where
+  /-- With valid configuration and negotiated facts it starts in `initial`. -/
+  start : ∀ config n, ConfigValid config → NegotiatedValid config n →
+    impl.view (impl.start config n) = initial config n
+  /-- Every input it takes is a spec step. -/
+  stepSound : ∀ config st event next, ConfigValid config → impl.Reachable config st →
+    impl.step st event = some next → Step config (impl.view st) event (impl.view next)
+  /-- Every input the spec lets it take is taken. -/
+  stepComplete : ∀ config st event after, ConfigValid config → impl.Reachable config st →
+    Step config (impl.view st) event after → ∃ next, impl.step st event = some next
+  /-- Stream octets are read as `readNext` states. -/
+  read : ∀ config st id bytes, ConfigValid config → impl.Reachable config st →
+    impl.read st id bytes = readNext a config (impl.view st) id bytes
+  /-- A clean stream end is delivered as `finishInput` states. -/
+  finish : ∀ config st id left, ConfigValid config → impl.Reachable config st →
+    impl.finish st id left = finishInput (impl.view st) id left
+  /-- Every writer input either has an allowed encoding, is a no-byte
+  transport operation, or is refused because no encoding exists. Field sections
+  use the peer's maximum table capacity. Full driver admission separately proves
+  that its pending commands have encodings and legal transport operands. -/
+  write : ∀ config st out, ConfigValid config → impl.Reachable config st →
+    WriteAllowed (impl.view st).peerSettings.table out (impl.write st out)
+
+/-- An implementation that meets `Obligations` starts in a valid initial
+state and runs as the spec's `Run` over every list of inputs it takes. -/
+theorem start_run {σ : Type} {a : Adapter} {impl : Engine σ} (ob : Obligations a impl)
+    {config : Config} {n : Negotiated} (hc : ConfigValid config) (hn : NegotiatedValid config n)
+    {events : List Event} {final : σ} (h : impl.run (impl.start config n) events = some final) :
+    Run config (initial config n) events (impl.view final) := by
+  have hr := run_refines (fun st event next hst hs => ob.stepSound config st event next hc hst hs)
+    (Engine.Reachable.start n hn) h
+  rwa [ob.start config n hc hn] at hr
+
+end Interface
 
 end Http3Engine

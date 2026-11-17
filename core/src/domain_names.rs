@@ -1,4 +1,4 @@
-//! DNS octet comparison, independent of hostname syntax and wire decoding.
+//! DNS label limits, ASCII hostname syntax and comparison without allocation.
 
 /// Fold ASCII uppercase letters for comparison, preserving all other octets.
 pub fn fold_case(byte: u8) -> u8 {
@@ -34,9 +34,231 @@ pub fn label_valid(label: &[u8]) -> bool {
     label.len() <= 63
 }
 
+/// An ordinary DNS label borrowed from its owner's bytes, before validation.
+pub struct Label<'a> {
+    pub octets: &'a [u8],
+}
+
+/// Access a label without coupling traversal to its owner's storage.
+pub trait LabelBytes {
+    /// The complete label, including malformed or oversized labels.
+    fn bytes(&self) -> &[u8];
+}
+
+impl LabelBytes for Label<'_> {
+    fn bytes(&self) -> &[u8] {
+        self.octets
+    }
+}
+
+/// Check DNS label lengths and the expanded wire length, with an implicit root.
+pub fn name_valid<L: LabelBytes>(labels: &[L]) -> bool {
+    let mut position = 0;
+    let mut size = 1;
+    while position < labels.len() {
+        let label = labels[position].bytes();
+        if !label_valid(label) {
+            return false;
+        }
+        let length = label.len();
+        if length >= 255 - size {
+            return false;
+        }
+        size += length + 1;
+        position += 1;
+    }
+    true
+}
+
+/// Compare corresponding DNS labels without losing their boundaries.
+pub fn same_name<L: LabelBytes>(left: &[L], right: &[L]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut position = 0;
+    while position < left.len() {
+        if !case_equal(left[position].bytes(), right[position].bytes()) {
+            return false;
+        }
+        position += 1;
+    }
+    true
+}
+
+fn letter(byte: u8) -> bool {
+    if byte < b'A' {
+        return false;
+    }
+    if byte <= b'Z' {
+        return true;
+    }
+    if byte < b'a' {
+        return false;
+    }
+    byte <= b'z'
+}
+
+fn digit(byte: u8) -> bool {
+    if byte < b'0' {
+        return false;
+    }
+    byte <= b'9'
+}
+
+fn alnum(byte: u8) -> bool {
+    letter(byte) | digit(byte)
+}
+
+fn label_characters(bytes: &[u8]) -> bool {
+    let mut position = 0;
+    while position < bytes.len() {
+        let byte = bytes[position];
+        if !(alnum(byte) | (byte == b'-')) {
+            return false;
+        }
+        position += 1;
+    }
+    true
+}
+
+/// Check an ASCII host label, allowing a digit first and hyphens inside.
+pub fn host_label(label: &[u8]) -> bool {
+    if !label_valid(label) {
+        return false;
+    }
+    if !alnum(label[0]) {
+        return false;
+    }
+    if !alnum(label[label.len() - 1]) {
+        return false;
+    }
+    label_characters(label)
+}
+
+/// Check the original preferred label syntax, which requires a letter first.
+pub fn preferred_label(label: &[u8]) -> bool {
+    if !host_label(label) {
+        return false;
+    }
+    letter(label[0])
+}
+
+fn boundary(bytes: &[u8], start: usize, separator: u8) -> usize {
+    let mut position = start;
+    while position < bytes.len() {
+        if bytes[position] == separator {
+            return position;
+        }
+        position += 1;
+    }
+    position
+}
+
+fn text_label(bytes: &[u8], start: usize, end: usize, preferred: bool) -> bool {
+    if preferred {
+        return preferred_label(&bytes[start..end]);
+    }
+    host_label(&bytes[start..end])
+}
+
+fn text_name(bytes: &[u8], preferred: bool) -> bool {
+    if bytes.len() > 253 {
+        return false;
+    }
+    let mut start = 0;
+    loop {
+        let end = boundary(bytes, start, b'.');
+        if !text_label(bytes, start, end, preferred) {
+            return false;
+        }
+        if end == bytes.len() {
+            return true;
+        }
+        start = end + 1;
+    }
+}
+
+/// Check an ASCII dotted hostname without a final root dot.
+pub fn host_name(bytes: &[u8]) -> bool {
+    text_name(bytes, false)
+}
+
+/// Check the original preferred name syntax, including its single space form.
+pub fn preferred_name(bytes: &[u8]) -> bool {
+    if bytes.len() != 1 {
+        return text_name(bytes, true);
+    }
+    if bytes[0] == b' ' {
+        return true;
+    }
+    text_name(bytes, true)
+}
+
+/// Check a hostname with one optional final root dot.
+pub fn absolute_host_name(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    let last = bytes.len() - 1;
+    if bytes[last] == b'.' {
+        return host_name(&bytes[..last]);
+    }
+    host_name(bytes)
+}
+
+fn decimal_label(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    let mut value = 0u16;
+    let mut position = 0;
+    while position < bytes.len() {
+        let byte = bytes[position];
+        if !digit(byte) {
+            return false;
+        }
+        value = value * 10 + (byte - b'0') as u16;
+        if value > 255 {
+            return false;
+        }
+        position += 1;
+    }
+    true
+}
+
+fn dotted_ipv4(bytes: &[u8]) -> bool {
+    let mut start = 0;
+    let mut groups = 0usize;
+    loop {
+        let end = boundary(bytes, start, b'.');
+        if !decimal_label(&bytes[start..end]) {
+            return false;
+        }
+        if end == bytes.len() {
+            return groups == 3;
+        }
+        if groups == 3 {
+            return false;
+        }
+        groups += 1;
+        start = end + 1;
+    }
+}
+
+/// Check an SNI hostname, excluding root dots and decimal address literals.
+pub fn sni_host_name(bytes: &[u8]) -> bool {
+    if !host_name(bytes) {
+        return false;
+    }
+    !dotted_ipv4(bytes)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{case_equal, fold_case, label_valid};
+    use super::{
+        Label, absolute_host_name, case_equal, fold_case, host_label, host_name, label_valid,
+        name_valid, preferred_label, preferred_name, same_name, sni_host_name,
+    };
 
     #[test]
     fn folding_covers_every_octet() {
@@ -61,5 +283,119 @@ mod tests {
         assert!(label_valid(&[0, b'.', 255]));
         assert!(label_valid(&[255; 63]));
         assert!(!label_valid(&[b'a'; 64]));
+    }
+
+    #[test]
+    fn names_keep_label_boundaries_and_wire_limits() {
+        assert!(name_valid::<Label<'_>>(&[]));
+        assert!(!name_valid(&[Label { octets: b"" }]));
+        assert!(name_valid(&[
+            Label { octets: &[0; 63] },
+            Label { octets: &[255; 63] },
+            Label {
+                octets: &[b'.'; 63]
+            },
+            Label {
+                octets: &[b'a'; 61]
+            },
+        ]));
+        assert!(!name_valid(&[
+            Label { octets: &[0; 63] },
+            Label { octets: &[255; 63] },
+            Label {
+                octets: &[b'.'; 63]
+            },
+            Label {
+                octets: &[b'a'; 62]
+            },
+        ]));
+        assert!(same_name(
+            &[Label { octets: b"WWW" }, Label { octets: b"Example" }],
+            &[Label { octets: b"www" }, Label { octets: b"EXAMPLE" }],
+        ));
+        assert!(!same_name(
+            &[Label { octets: b"a.b" }],
+            &[Label { octets: b"a" }, Label { octets: b"b" }],
+        ));
+    }
+
+    #[test]
+    fn raw_names_retain_invalid_labels_and_stop_at_the_wire_limit() {
+        let labels: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
+        assert!(name_valid(&labels[..127]));
+        assert!(!name_valid(&labels));
+        assert!(!name_valid(&[Label { octets: &[0; 64] }]));
+        assert!(!same_name::<Label<'_>>(&[], &[Label { octets: b"" }]));
+        assert!(same_name(
+            &[Label { octets: b"" }, Label { octets: &[0, 255] }],
+            &[Label { octets: b"" }, Label { octets: &[0, 255] }],
+        ));
+    }
+
+    #[test]
+    fn host_labels_and_original_labels_have_distinct_first_characters() {
+        assert!(preferred_label(b"SRI-NIC"));
+        assert!(!preferred_label(b"3com"));
+        assert!(host_label(b"3com"));
+        assert!(host_label(b"a-3"));
+        assert!(host_label(&[b'a'; 63]));
+        assert!(!host_label(&[b'a'; 64]));
+        for label in [b"".as_slice(), b"-a", b"a-", b"a_b", b"a.b", &[128]] {
+            assert!(!host_label(label));
+        }
+    }
+
+    #[test]
+    fn text_names_enforce_label_boundaries_and_expanded_lengths() {
+        for name in [b"A.ISI.EDU".as_slice(), b"XX.LCS.MIT.EDU", b"SRI-NIC.ARPA"] {
+            assert!(preferred_name(name));
+        }
+        assert!(preferred_name(b" "));
+        assert!(!host_name(b" "));
+        assert!(host_name(b"3com.example"));
+        assert!(!preferred_name(b"3com.example"));
+        for name in [b"".as_slice(), b".", b"a..b", b".a", b"a.", b"a.-b", b"a_b"] {
+            assert!(!host_name(name));
+        }
+        assert!(absolute_host_name(b"example.com."));
+        assert!(!absolute_host_name(b"example.com.."));
+        assert!(!absolute_host_name(b"."));
+        let mut maximal = [b'a'; 253];
+        for position in [63, 127, 191] {
+            maximal[position] = b'.';
+        }
+        assert!(host_name(&maximal));
+        let mut oversized = [b'a'; 254];
+        for position in [63, 127, 191] {
+            oversized[position] = b'.';
+        }
+        assert!(!host_name(&oversized));
+        oversized[253] = b'.';
+        assert!(absolute_host_name(&oversized));
+    }
+
+    #[test]
+    fn sni_excludes_addresses_without_rejecting_other_numeric_hostnames() {
+        for name in [
+            b"example.com".as_slice(),
+            b"xn--bcher-kva.example",
+            b"256.0.0.1",
+            b"1.2.3",
+            b"1.2.3.4.5",
+            b"1e3.0.0.1",
+        ] {
+            assert!(sni_host_name(name));
+        }
+        for name in [
+            b"".as_slice(),
+            b"example.com.",
+            b"192.0.2.1",
+            b"000192.00.002.1",
+            b"000000000000000000000000000000000000000000000000000000000000000.0.0.1",
+            b"[2001:db8::1]",
+            b"::1",
+        ] {
+            assert!(!sni_host_name(name));
+        }
     }
 }

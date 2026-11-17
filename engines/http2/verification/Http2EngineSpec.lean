@@ -71,7 +71,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §8.1 | After the opening request HEADERS or final response HEADERS, receiving HEADERS without END_STREAM MUST make the request or response malformed. | `SequenceAllowed`, `FrameError` |
 | §8.1 | END_STREAM before a final response is malformed. | `FrameError`, `SequenceAllowed` |
 | §8.1 | Do not discard a complete response on NO_ERROR RST_STREAM. | `Reset`, `Interface.notice` |
-| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable`, `Layers.malformedReset` |
+| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable`, `Layers.malformedError` |
 | §8.2 | Construct only lowercase field names. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Reject forbidden name bytes, uppercase names, extra colons, NUL/CR/LF in values and leading/trailing SP/HTAB. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`, `Layers.Forwardable` |
@@ -122,6 +122,8 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 
 The public engine is `Interface.State`, `Interface.Input`,
 `Interface.advance` and `Interface.Step` at the end of this file.
+`Interface.Obligations`, last in the file, states in Lean what an
+implementation of the engine proves.
 Inputs are decoded protocol `Http2.Frame` values with the HPACK-decoded
 `Hpack.Field` list at the end of each field block; application header
 sections, DATA, push requests, resets, PING, SETTINGS and window grants;
@@ -237,11 +239,11 @@ inductive Setting where
 /- RFC 9113 section 6.5.2. The values one endpoint has set; the defaults
    are the initial values. None is the initial unlimited value. -/
 structure Settings where
-  headerTableSize : Nat := 4096
+  headerTableSize : Nat := Http2.defaultHeaderTableSize
   enablePush : Bool := true
   maxConcurrentStreams : Option Nat := none
-  initialWindowSize : Nat := 65535
-  maxFrameSize : Nat := 16384
+  initialWindowSize : Nat := Http2.defaultWindow
+  maxFrameSize : Nat := Http2.minMaxFrameSize
   maxHeaderListSize : Option Nat := none
   deriving DecidableEq, Repr
 
@@ -972,8 +974,8 @@ abbrev MaxFrame := Http2.maxMaxFrameSize
 
 /- RFC 9113 section 6.5.2. Values a sender may set. -/
 def Settings.Valid (v : Settings) : Bool :=
-  v.initialWindowSize ≤ MaxWindow && 16384 ≤ v.maxFrameSize && v.maxFrameSize ≤ MaxFrame &&
-  v.headerTableSize < 2^32 &&
+  v.initialWindowSize ≤ MaxWindow && Http2.minMaxFrameSize ≤ v.maxFrameSize &&
+  v.maxFrameSize ≤ MaxFrame && v.headerTableSize < 2^32 &&
   v.maxConcurrentStreams.all (· < 2^32) && v.maxHeaderListSize.all (· < 2^32)
 
 /- RFC 9113 sections 6.5.1 and 6.5.2. The entries sent for some values.
@@ -1000,7 +1002,7 @@ noncomputable def ApplySetting (c : Connection) (x : Setting) : Except ErrorCode
   | .initialWindowSize v =>
     if SettingsAllowed c v then .ok (SettingsWindow c v) else .error .flowControlError
   | .maxFrameSize v =>
-    if 16384 ≤ v && v ≤ MaxFrame then
+    if Http2.minMaxFrameSize ≤ v && v ≤ MaxFrame then
       .ok { c with peerSettings := { c.peerSettings with maxFrameSize := v } }
     else .error .protocolError
   | .maxHeaderListSize v =>
@@ -2368,9 +2370,10 @@ theorem window_setting_error (c : Connection) (v : Nat) (h : MaxWindow < v) :
 
 /- RFC 9113 section 6.5.2. MAX_FRAME_SIZE outside [2^14, 2^24-1] is a
    PROTOCOL_ERROR. -/
-theorem frame_size_setting_error (c : Connection) (v : Nat) (h : v < 16384 ∨ MaxFrame < v) :
+theorem frame_size_setting_error (c : Connection) (v : Nat)
+    (h : v < Http2.minMaxFrameSize ∨ MaxFrame < v) :
     ApplySetting c (.maxFrameSize v) = .error .protocolError := by
-  have no : ¬ (16384 ≤ v ∧ v ≤ MaxFrame) := by omega
+  have no : ¬ (Http2.minMaxFrameSize ≤ v ∧ v ≤ MaxFrame) := by omega
   simp only [ApplySetting]
   split
   · rename_i yes
@@ -3786,7 +3789,7 @@ def advertised (role : Role) : Settings → List Http2Spec.Setting → Option Se
       | .maxConcurrentStreams n => some { v with maxConcurrentStreams := some n }
       | .initialWindowSize n => if n > MaxWindow then none
           else some { v with initialWindowSize := n }
-      | .maxFrameSize n => if n < 16384 || MaxFrame < n then none
+      | .maxFrameSize n => if n < Http2.minMaxFrameSize || MaxFrame < n then none
           else some { v with maxFrameSize := n }
       | .maxHeaderListSize n => some { v with maxHeaderListSize := some n }
       | .unknown _ _ => some v
@@ -5038,26 +5041,30 @@ def sectionStream : Event → Option Nat
 def carriedFrom (fs : List Field) (f : Field) : Bool :=
   fs.any (fun g => lower g.name == lower f.name && g.value == f.value)
 
-/-- §8.1.1: a notice that stream `id` was reset with the error a detected
-    malformed message causes: PROTOCOL_ERROR, or INTERNAL_ERROR, the code
-    `Options.reportCode` may report in its place (§7). A NO_ERROR or CANCEL
-    reset does not mark the message malformed. The notice does not record why
-    the stream was reset, so a reset with these codes for another reason
-    (such as a zero WINDOW_UPDATE, §6.9) also counts. -/
-def malformedReset (id : Nat) : Event → Bool
+/-- §8.1.1: a notice carrying the error a detected malformed message on
+    stream `id` causes: PROTOCOL_ERROR, or INTERNAL_ERROR, the code
+    `Options.reportCode` may report in its place (§7). The error is a reset of
+    the stream, or a connection error: a receiver may treat the stream error
+    as a connection error (§5.4.1, `Choice.escalate`), and then `Fail` queues
+    `.error` and no reset. A NO_ERROR or CANCEL code does not mark the message
+    malformed. Neither notice records why it was queued, and a connection
+    error names no stream, so these codes for another reason (such as a zero
+    WINDOW_UPDATE, §6.9) also count. -/
+def malformedError (id : Nat) : Event → Bool
   | .reset sid e => sid == id && (e == .protocolError || e == .internalError)
+  | .error e => e == .protocolError || e == .internalError
   | _ => false
 
 /-- §8.1.1, §8.2, §10.3: in state `s` an intermediary that is not a tunnel
     takes the notice `n` from the head of the engine's notice queue, and
     forwards, or translates to another HTTP version, the received header
     section it carries. The engine queues no notice for a malformed section.
-    A later reset leaves queued notices in place, so the engine may find the
-    message malformed (for example a content-length mismatch on later DATA)
-    while its header section still waits; §8.1.1 lets an intermediary forward
-    a message only before it detects the error, so no `malformedReset` of the
-    stream may be queued. Notices leave the queue in order, so that reset is
-    still queued behind `n`. The received fields are valid under §8.2
+    A later reset or connection error leaves queued notices in place, so the
+    engine may find the message malformed (for example a content-length
+    mismatch on later DATA) while its header section still waits; §8.1.1 lets
+    an intermediary forward a message only before it detects the error, so no
+    `malformedError` of the stream may be queued. Notices leave the queue in
+    order, so that error is still queued behind `n`. The received fields are valid under §8.2
     (`fieldValid`, and none connection-specific). `carried` are the received
     fields it passes on: none requires removal under RFC 9110 §7.6.1. Fields
     it generates itself for the next hop, including the replacements §10.3
@@ -5066,7 +5073,7 @@ def malformedReset (id : Nat) : Event → Bool
 def Forwardable (s : State) (n : Notice) (carried : List Field) : Prop :=
   s.events.head? = some n ∧
   ∃ id fs, sectionStream n.event = some id ∧ n.fields = some fs ∧
-    (∀ m ∈ s.events, malformedReset id m.event = false) ∧
+    (∀ m ∈ s.events, malformedError id m.event = false) ∧
     (∀ f ∈ fs, fieldValid f = true ∧ connectionSpecific fs f = false) ∧
     ∀ f ∈ carried, carriedFrom fs f = true ∧ connectionSpecific fs f = false
 
@@ -5208,6 +5215,18 @@ example : ¬ Forwardable (queuedThenReset .protocolError) getNotice [] := by
 example : Forwardable (queuedThenReset .cancel) getNotice [] :=
   ⟨rfl, 1, getSection, rfl, rfl, by decide +kernel, by decide +kernel, by simp⟩
 
+/-- §8.1.1 with §5.4.1: a receiver that escalates the stream error fails the
+    connection instead, queuing PROTOCOL_ERROR (or INTERNAL_ERROR in its place)
+    and no reset; the queued request is still not forwarded. -/
+def queuedThenFailed (e : ErrorCode) : State :=
+  { engine := { role := .server }, events := [getNotice, { event := .error e }] }
+example : ¬ Forwardable (queuedThenFailed .protocolError) getNotice [] := by
+  rintro ⟨-, id, fs, -, -, hr, -⟩
+  exact absurd (hr { event := .error .protocolError } (by simp [queuedThenFailed])) (by simp [malformedError])
+example : ¬ Forwardable (queuedThenFailed .internalError) getNotice [] := by
+  rintro ⟨-, id, fs, -, -, hr, -⟩
+  exact absurd (hr { event := .error .internalError } (by simp [queuedThenFailed])) (by simp [malformedError])
+
 /-- §10.3, RFC 9110 §5.1: a translation to HTTP/1.1 may recase a carried name. -/
 example : carriedFrom [⟨ascii "content-type", ascii "text/plain"⟩]
     ⟨ascii "Content-Type", ascii "text/plain"⟩ = true := by decide +kernel
@@ -5238,3 +5257,255 @@ example : targetAuthority [⟨ascii ":authority", ascii "a.example"⟩, ⟨ascii
 end Examples
 
 end Http2Spec.Interface.Layers
+
+/-! ## The engine an implementation provides
+
+The engine as a Rust implementation offers it: a constructor from a
+configuration, one step function over `Input`, the received octets turned
+into inputs, and the queued transmissions turned into octets. The engine
+owns the frame codec (`Http2.Interface`) and the two HPACK contexts, one per
+direction (RFC 9113 §4.3; RFC 7541 §2.2), and uses the representation codec
+(`Hpack.Interface`) inside them.
+
+The driver around it:
+* on a server, reads the client magic first with `prefaceRead` (§3.4);
+* hands the received octets to `read` and steps the input it gives, until
+  `read` asks for more octets (§5.2.2, `Layers.PromptReads`);
+* while the wire queue is not empty, writes the octets `write` gives for its
+  head to the transport, then steps `drainWire`; on a client, the first
+  octets are the client magic (`opening`, §3.4);
+* steps the application's inputs, the timer and the transport events.
+
+`Obligations`, last in this file, is what such an implementation proves. -/
+
+namespace Http2Spec.Interface
+
+/-- The engine's configuration (Rust: the engine constructor's arguments): the
+parameters of `initial`, and the HPACK decoder's integer limits (RFC 7541
+§5.1, §7.4). -/
+structure Config where
+  role : Role
+  ours : Settings
+  authorities : List (Bytes × Bytes) := []
+  rttMilliseconds : Nat := 100
+  settingsProcessingMilliseconds : Nat := 5000
+  reservedStreamLimit : Nat := 100
+  queuedOutputLimit : Nat := 4096
+  outstandingSettingsLimit : Nat := SettingsLimit
+  fieldBlockLimit : Nat := 16 * 1024 * 1024
+  hpack : Hpack.Limits
+
+/-- The state the configuration starts in, or `none` for invalid settings. -/
+def Config.start (cfg : Config) : Option State :=
+  initial cfg.role cfg.ours cfg.authorities cfg.rttMilliseconds
+    cfg.settingsProcessingMilliseconds cfg.reservedStreamLimit cfg.queuedOutputLimit
+    cfg.outstandingSettingsLimit cfg.fieldBlockLimit
+
+/-- §3.4: a server reads the client magic before any frame. All of it starts
+the octets: it is consumed. A proper prefix of it: wait for more. Anything
+else: connection PROTOCOL_ERROR. -/
+def prefaceRead (bs : Bytes) : Option (Option Input × Bytes) :=
+  if Http2.clientMagic.isPrefixOf bs then some (none, bs.drop Http2.clientMagic.length)
+  else if bs.isPrefixOf Http2.clientMagic then none
+  else some (some (.decoderError .protocolError), [])
+
+/-- §3.4: the octets a client writes before its first frame. -/
+def opening (role : Role) : Bytes := if role == .client then Http2.clientMagic else []
+
+/-- §4.2, §5.4.1, §6.3: the input for a frame the codec rejected. A stream error
+on DATA or PRIORITY (the only stream errors the codec reports are frame size
+errors) is the engine's `frameSizeError` with the whole payload length; any
+other violation is a connection error of its code. That includes a frame size
+stream error on another frame type, which the engine has no input for: the
+receiver treats it as a connection error, which §5.4.1 allows. -/
+def violationInput (h : Http2.FrameHeader) (v : Http2.Violation) : Input :=
+  match v.scope, Http2.FrameType.ofNat h.type with
+  | .stream id, .data => .frameSizeError id (.data h.length)
+  | .stream id, .priority => .frameSizeError id .priority
+  | _, _ => .decoderError v.code
+
+/-- §4.3, §4.3.1: the input a frame read by the codec becomes, and the decoding
+context after it. A decoded frame is received with the field list
+`Layers.DecoderReports` gives (decoded in the context `ctx`); a rejected frame
+is `violationInput` and leaves the context. -/
+def FrameInput (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (h : Http2.FrameHeader)
+    (d : Except Http2.Violation Frame) (input : Input) (ctx' : Hpack.Ctx) : Prop :=
+  match d with
+  | .error v => input = violationInput h v ∧ ctx' = ctx
+  | .ok f => ∃ decoded, input = .receive f decoded ∧ Layers.DecoderReports L ctx s f decoded ctx'
+
+/-- The notices a step queued: the events after the ones kept from before
+(`drainEvent` removes the first). -/
+def newNotices (before after : State) (input : Input) : List Notice :=
+  after.events.drop (if input = .drainEvent then before.events.length - 1 else before.events.length)
+
+/-- §6.10: the CONTINUATION frames that carry the fragments after the first,
+END_HEADERS on the last. -/
+def continuations (id : Nat) : List Bytes → List Frame
+  | [] => []
+  | [x] => [.continuation id true x]
+  | x :: y :: xs => .continuation id false x :: continuations id (y :: xs)
+
+/-- §4.3, §6.2, §6.6, §6.10: a field block split into a HEADERS or PUSH_PROMISE
+frame and CONTINUATION frames on the same stream, with nothing in between.
+END_HEADERS is set on the last frame; padding and the HEADERS priority fields
+are the writer's choice. -/
+def BlockFrames : Transmission → Bytes → List Frame → Prop
+  | .headers id last _, block, fs =>
+    ∃ x xs padding priority, block = x ++ xs.flatten ∧
+      fs = .headers id last xs.isEmpty padding priority x :: continuations id xs
+  | .pushPromise id promised _, block, fs =>
+    ∃ x xs padding, block = x ++ xs.flatten ∧
+      fs = .pushPromise id xs.isEmpty padding promised x :: continuations id xs
+  | _, _, _ => False
+
+/-- §4.1, §4.3, §6: the octets written for a queued transmission, and the
+encoding context after it. A frame is its encoding. A field section is one
+field block the HPACK encoder writes in context `ctx` (`Layers.EncoderWrites`),
+split into frames each within the peer's SETTINGS_MAX_FRAME_SIZE and valid to
+send (`FrameHeader.sendValid`). Closing the transport writes nothing. -/
+def TransmissionOctets (s : State) (ctx : Hpack.Ctx) (t : Transmission) (bs : Bytes)
+    (ctx' : Hpack.Ctx) : Prop :=
+  match t with
+  | .frame f => bs = Http2.encode f ∧ ctx' = ctx
+  | .closeTransport => bs = [] ∧ ctx' = ctx
+  | .headers .. | .pushPromise .. =>
+    ∃ hs block fs, Layers.EncoderWrites ctx t hs block ctx' ∧ BlockFrames t block fs ∧
+      (∀ f ∈ fs, f.header.sendValid s.engine.peerSettings.maxFrameSize = true) ∧
+      bs = fs.flatMap Http2.encode
+
+/-- The engine (Rust: the HTTP/2 engine type `σ`):
+* `start`: the constructor; `none` for a configuration `initial` refuses.
+* `step`: handle one input (the engine accepts every input; `advance` is
+  total).
+* `view`: the spec state the implementation's state stands for.
+* `decoder`, `encoder`: the HPACK contexts the engine keeps.
+* `read s bs`: the next input the received octets `bs` give, and the octets
+  after the frame it read; `none` while no complete frame is buffered.
+* `write s`: the octets of the transmission at the head of the wire queue. -/
+structure Engine (σ : Type) where
+  start : Config → Option σ
+  step : σ → Input → σ
+  view : σ → State
+  decoder : σ → Hpack.Ctx
+  encoder : σ → Hpack.Ctx
+  read : σ → Bytes → Option (Input × Bytes)
+  write : σ → Bytes
+
+/-- The states an engine reaches from a configuration. -/
+inductive Engine.Reachable {σ : Type} (e : Engine σ) (cfg : Config) : σ → Prop
+  | start (s : σ) : e.start cfg = some s → Engine.Reachable e cfg s
+  | step (s : σ) (input : Input) : Engine.Reachable e cfg s → Engine.Reachable e cfg (e.step s input)
+
+/-- The engine run over a list of inputs. -/
+def Engine.run {σ : Type} (e : Engine σ) (s : σ) : List Input → σ
+  | [] => s
+  | i :: is => e.run (e.step s i) is
+
+/-- Spec states joined by `Step`s over a list of inputs. -/
+inductive Steps : State → List Input → State → Prop
+  | nil (s : State) : Steps s [] s
+  | cons (s t u : State) (i : Input) (is : List Input) : Step s i t → Steps t is u →
+      Steps s (i :: is) u
+
+/-- §3.4: a server that reads the client magic is left with the octets after
+it. -/
+example : prefaceRead (Http2.clientMagic ++ [0, 0]) = some (none, [0, 0]) := by decide +kernel
+/-- §3.4: a partial client magic waits for more octets. -/
+example : prefaceRead [0x50, 0x52, 0x49] = none := by decide +kernel
+/-- §3.4: an HTTP/1.1 request line is an invalid preface. -/
+example : prefaceRead (ascii "GET / HTTP/1.1") = some (some (.decoderError .protocolError), []) := by
+  decide +kernel
+/-- §6.3: the codec's stream error for a four-octet PRIORITY frame on stream 3
+is the engine's frame size error for that stream. -/
+example : violationInput ⟨4, 2, 0, false, 3⟩ ⟨.priorityLength, .stream 3, .frameSizeError, true⟩ =
+    .frameSizeError 3 .priority := by decide +kernel
+/-- §4.2: a SETTINGS frame of seven octets is a connection FRAME_SIZE_ERROR. -/
+example : violationInput ⟨7, 4, 0, false, 0⟩ ⟨.settingsLength, .connection, .frameSizeError, true⟩ =
+    .decoderError .frameSizeError := by decide +kernel
+/-- §6.10: a field block in three fragments: END_HEADERS only on the last. -/
+example : continuations 1 [[1], [2]] = [.continuation 1 false [1], .continuation 1 true [2]] := by
+  decide +kernel
+
+/-- What an HTTP/2 engine implementation must prove. Every obligation holds at
+every state reachable from a configuration.
+* `start`: the constructor starts in `Config.start`, and refuses exactly the
+  configurations it refuses; both HPACK contexts start empty with 4,096 octets
+  (RFC 9113 §4.3.1, RFC 7541 §2.3.2).
+* `step`: every step is a `Step` (the receiver's choices are the
+  implementation's).
+* `readMore`: `read` waits only while no complete frame is buffered (§4.1).
+* `read`: an input `read` gives comes from one frame off the front of the
+  octets, as the frame codec may read it under the receive limit
+  (`ReceiveLimits`, §4.2, §6.5.3), turned into an input by `FrameInput`. The
+  decoding context after the step is the one `FrameInput` leaves, with the
+  table size changes of the notices the step queued (§4.3.1).
+* `decoder`: any other step changes the decoding context only by the table
+  size changes of the notices it queued.
+* `write`: the octets for the head of the wire queue are `TransmissionOctets`,
+  and the encoding context after `drainWire` is the one it leaves.
+* `encoder`: any other step changes the encoding context only by the table
+  size changes of the notices it queued. -/
+structure Obligations {σ : Type} (e : Engine σ) : Prop where
+  start : ∀ cfg, (e.start cfg).map e.view = cfg.start
+  contexts : ∀ cfg s, e.start cfg = some s →
+    e.decoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize ∧
+    e.encoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize
+  step : ∀ cfg s input, e.Reachable cfg s → Step (e.view s) input (e.view (e.step s input))
+  readMore : ∀ cfg s bs, e.Reachable cfg s → e.read s bs = none → Http2.splitFrame bs = none
+  read : ∀ cfg s bs input rest, e.Reachable cfg s → e.read s bs = some (input, rest) →
+    ∃ h p d ctx,
+      Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize bs
+        (.frame h p d rest) ∧
+      FrameInput cfg.hpack (e.decoder s) (e.view s) h d input ctx ∧
+      e.decoder (e.step s input) =
+        (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter ctx
+  decoder : ∀ cfg s input, e.Reachable cfg s → (∀ f d, input ≠ .receive f d) →
+    e.decoder (e.step s input) =
+      (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter
+        (e.decoder s)
+  write : ∀ cfg s t more, e.Reachable cfg s → (e.view s).wire = t :: more →
+    TransmissionOctets (e.view s) (e.encoder s) t (e.write s) (e.encoder (e.step s .drainWire))
+  encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
+    e.encoder (e.step s input) =
+      (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.encoderAfter
+        (e.encoder s)
+
+/-- Every run of an engine that meets the obligations, from a reachable state,
+is a run of the spec: its views are joined by `Step`s. -/
+theorem Obligations.run_steps {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config) :
+    ∀ (s : σ) (inputs : List Input), e.Reachable cfg s →
+      Steps (e.view s) inputs (e.view (e.run s inputs))
+  | _, [], _ => .nil _
+  | s, i :: is, hs =>
+    .cons _ _ _ i is (h.step cfg s i hs)
+      (Obligations.run_steps h cfg (e.step s i) is (.step s i hs))
+
+/-- An engine that meets the obligations runs, from its start, as the spec does
+from `Config.start`. -/
+theorem Obligations.start_steps {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (hs : e.start cfg = some s) (inputs : List Input) :
+    ∃ s₀, cfg.start = some s₀ ∧ Steps s₀ inputs (e.view (e.run s inputs)) := by
+  have hst := h.start cfg
+  rw [hs] at hst
+  exact ⟨e.view s, hst.symm, h.run_steps cfg s inputs (.start s hs)⟩
+
+/-- §3.2 to §3.4: the opening octets and then what `write` gives at the start
+are the connection preface `Layers.PrefaceOctets` requires: the client magic
+for a client, then the SETTINGS frame `initial` queued. -/
+theorem Obligations.opening_preface {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (hs : e.start cfg = some s) :
+    Layers.PrefaceOctets (e.view s) (opening (e.view s).engine.role ++ e.write s) := by
+  have hst := h.start cfg
+  rw [hs] at hst
+  simp only [Option.map_some, Config.start, initial] at hst
+  split at hst
+  · simp only [Option.some.injEq] at hst
+    have hw := h.write cfg s _ [] (.start s hs) (by rw [hst])
+    simp only [TransmissionOctets] at hw
+    refine ⟨_, [], by rw [hst]; rfl, ?_⟩
+    rw [hw.1, List.append_nil]
+    rfl
+  · cases hst
+
+end Http2Spec.Interface
