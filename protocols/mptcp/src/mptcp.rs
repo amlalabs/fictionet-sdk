@@ -601,7 +601,7 @@ impl Parser {
                     }
                 } else {
                     let pos = pos.saturating_sub(width);
-                    if a.port.is_some() && pos < 2 {
+                    if a.port.is_some() & (pos < 2) {
                         let Some(port) = &mut a.port else {
                             return Err(Error::Length);
                         };

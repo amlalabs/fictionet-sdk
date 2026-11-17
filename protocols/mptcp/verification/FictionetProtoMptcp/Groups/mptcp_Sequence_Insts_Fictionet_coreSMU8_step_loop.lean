@@ -771,74 +771,28 @@ def mptcp.Parser.body
       else
         let pos1 ← lift (core.num.Usize.saturating_sub pos width)
         let b := core.option.Option.is_some a.port
-        if b
+        if b && (pos1 < 2#usize)
         then
-          if pos1 < 2#usize
-          then
-            match a.port with
-            | none =>
-              ok (core.result.Result.Err mptcp.Error.Length,
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.AddAddr { a with address := a1 })
-                })
-            | some port =>
-              let i ← port <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU16U8.from byte)
-              let port1 ← lift (i ||| i1)
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.AddAddr
-                        { a with address := a1, port := (some port1) })
-                })
-          else
-            let b1 := core.option.Option.is_some a.port
-            let i ← if b1
-                      then ok 2#usize
-                      else ok 0#usize
-            let pos2 ← lift (core.num.Usize.saturating_sub pos1 i)
-            match a.hmac with
-            | none =>
-              ok (core.result.Result.Err mptcp.Error.Length,
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.AddAddr { a with address := a1 })
-                })
-            | some hmac =>
-              let (s, to_slice_mut_back) ← lift (Array.to_slice_mut hmac)
-              let (o1, get_mut_back) ←
-                core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-                  Std.U8) s pos2
-              match o1 with
-              | none =>
-                let s1 := get_mut_back none
-                let hmac1 := to_slice_mut_back s1
-                ok (core.result.Result.Err mptcp.Error.Length,
-                  {
-                    self
-                      with
-                      value :=
-                        (mptcp.MptcpOption.AddAddr
-                          { a with address := a1, hmac := (some hmac1) })
-                  })
-              | some _ =>
-                let s1 := get_mut_back (some byte)
-                let hmac1 := to_slice_mut_back s1
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value :=
-                        (mptcp.MptcpOption.AddAddr
-                          { a with address := a1, hmac := (some hmac1) })
-                  })
+          match a.port with
+          | none =>
+            ok (core.result.Result.Err mptcp.Error.Length,
+              {
+                self
+                  with
+                  value := (mptcp.MptcpOption.AddAddr { a with address := a1 })
+              })
+          | some port =>
+            let i ← port <<< 8#i32
+            let i1 ← lift (core.convert.num.FromU16U8.from byte)
+            let port1 ← lift (i ||| i1)
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  value :=
+                    (mptcp.MptcpOption.AddAddr
+                      { a with address := a1, port := (some port1) })
+              })
         else
           let b1 := core.option.Option.is_some a.port
           let i ← if b1
