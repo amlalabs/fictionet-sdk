@@ -194,6 +194,10 @@ impl ReadOctets {
             self.state.step(Time(0), &mut Piece::new([byte]));
             self.state.result?;
         }
+        self.finish_byte()
+    }
+
+    fn finish_byte(&mut self) -> Result<(), Error> {
         let length = usize::try_from(self.length).map_err(|_| Error::Length)?;
         if self.state.count == length {
             self.state.finish()?;

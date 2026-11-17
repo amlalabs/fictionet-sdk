@@ -24,30 +24,30 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::advance_byte::{closure#1}]
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::finish_byte::{closure}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.ReadOctets.advance_byte.closure_1 := Unit
+def ssh.ReadOctets.finish_byte.closure := Unit
 
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::advance_byte::{closure#1}}::call_once]:
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::finish_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::finish_byte::{closure}}::call_once]:
     Source: 'protocols/ssh/src/ssh.rs' -/
 def
-  ssh.ReadOctets.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : ssh.ReadOctets.advance_byte.closure_1)
+  ssh.ReadOctets.finish_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+  (c : ssh.ReadOctets.finish_byte.closure)
   (tupled_args : core.num.error.TryFromIntError) :
   Result ssh.Error
   := do
   ok ssh.Error.Length
 
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::advance_byte::{closure#1}}]
+/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::finish_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::ReadOctets}::finish_byte::{closure}}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
 def
-  ssh.ReadOctets.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce ssh.ReadOctets.advance_byte.closure_1
+  ssh.ReadOctets.finish_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+  : core.ops.function.FnOnce ssh.ReadOctets.finish_byte.closure
   core.num.error.TryFromIntError ssh.Error := {
   call_once :=
-    ssh.ReadOctets.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+    ssh.ReadOctets.finish_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
 }
 
 end fictionet_proto_ssh
