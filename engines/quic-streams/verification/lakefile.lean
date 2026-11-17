@@ -9,3 +9,4 @@ package quicStreamProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib QuicStreamsEngineSpec
+@[default_target] lean_lib QuicStreamsMemory
