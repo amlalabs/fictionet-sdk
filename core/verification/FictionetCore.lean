@@ -2036,6 +2036,128 @@ def domain_names.sni_host_name (bytes : Slice Std.U8) : Result Bool := do
        ok (¬ b1)
   else ok false
 
+/-- [fictionet_core::domain_names::ServerName]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.ServerName where
+  name_type : Std.U8
+  payload : Slice Std.U8
+
+/-- Trait declaration: [fictionet_core::domain_names::ServerNameView]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.ServerNameView (Self : Type _) where
+  name_type : Self → Result Std.U8
+  payload : Self → Result (Slice Std.U8)
+
+/-- [fictionet_core::domain_names::{impl fictionet_core::domain_names::ServerNameView for fictionet_core::domain_names::ServerName<'_0>}::payload]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def
+  domain_names.ServerName.Insts.Fictionet_coreDomain_namesServerNameView.payload
+  (self : domain_names.ServerName) : Result (Slice Std.U8) := do
+  ok self.payload
+
+/-- [fictionet_core::domain_names::{impl fictionet_core::domain_names::ServerNameView for fictionet_core::domain_names::ServerName<'_0>}::name_type]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def
+  domain_names.ServerName.Insts.Fictionet_coreDomain_namesServerNameView.name_type
+  (self : domain_names.ServerName) : Result Std.U8 := do
+  ok self.name_type
+
+/-- Trait implementation: [fictionet_core::domain_names::{impl fictionet_core::domain_names::ServerNameView for fictionet_core::domain_names::ServerName<'_0>}]
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.ServerName.Insts.Fictionet_coreDomain_namesServerNameView :
+  domain_names.ServerNameView domain_names.ServerName := {
+  name_type :=
+    domain_names.ServerName.Insts.Fictionet_coreDomain_namesServerNameView.name_type
+  payload :=
+    domain_names.ServerName.Insts.Fictionet_coreDomain_namesServerNameView.payload
+}
+
+/-- [fictionet_core::domain_names::sni_payload_valid]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.sni_payload_valid
+  (name_type : Std.U8) (payload : Slice Std.U8) : Result Bool := do
+  if name_type != 0#u8
+  then ok true
+  else domain_names.sni_host_name payload
+
+/-- [fictionet_core::domain_names::sni_list_valid]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.sni_list_valid_loop.body
+  {N : Type _} (ServerNameViewInst : domain_names.ServerNameView N)
+  (names : Slice N) (seen : Array Bool 256#usize) (total : Std.Usize)
+  (position : Std.Usize) :
+  Result (ControlFlow ((Array Bool 256#usize) × Std.Usize × Std.Usize) Bool)
+  := do
+  let i := Slice.len names
+  if position < i
+  then
+    let t ← Slice.index_usize names position
+    let name_type ← ServerNameViewInst.name_type t
+    let i1 ← lift (UScalar.cast .Usize name_type)
+    let b ← Array.index_usize seen i1
+    if b
+    then ok (done false)
+    else
+      let payload ← ServerNameViewInst.payload t
+      if total > 65532#usize
+      then ok (done false)
+      else
+        let i2 := Slice.len payload
+        let i3 ← 65532#usize - total
+        if i2 > i3
+        then ok (done false)
+        else
+          let b1 ← domain_names.sni_payload_valid name_type payload
+          if b1
+          then
+            let i4 := Slice.len payload
+            let i5 ← 3#usize + i4
+            let total1 ← total + i5
+            let i6 ← lift (UScalar.cast .Usize name_type)
+            let a ← Array.update seen i6 true
+            let position1 ← position + 1#usize
+            ok (cont (a, total1, position1))
+          else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::sni_list_valid]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.sni_list_valid_loop
+  {N : Type _} (ServerNameViewInst : domain_names.ServerNameView N)
+  (names : Slice N) (seen : Array Bool 256#usize) (total : Std.Usize)
+  (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (seen1, total1, position1) => domain_names.sni_list_valid_loop.body
+      ServerNameViewInst names seen1 total1 position1)
+    (seen, total, position)
+
+/-- [fictionet_core::domain_names::sni_list_valid]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.sni_list_valid
+  {N : Type _} (ServerNameViewInst : domain_names.ServerNameView N)
+  (names : Slice N) :
+  Result Bool
+  := do
+  let b ← core.slice.Slice.is_empty names
+  if b
+  then ok false
+  else
+    let seen := Array.repeat 256#usize false
+    domain_names.sni_list_valid_loop ServerNameViewInst names seen 0#usize
+      0#usize
+
 /-- Trait declaration: [fictionet_core::entropy::Generator]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
