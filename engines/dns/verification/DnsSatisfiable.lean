@@ -1279,6 +1279,387 @@ theorem retryRun (h : Obligations impl host) :
 
 end Retry
 
+/-! ## TC sends the lookup over TCP
+
+RFC 2181 section 9: a client that receives a reply with TC set "should
+ignore that response, and query again, using a mechanism, such as a TCP
+connection, that will permit larger replies". RFC 7766 sections 5 and 6:
+the stub opens a TCP connection to the server that truncated, sends the
+query as one frame once TCP confirms the connection, and matches the reply
+on that connection. -/
+
+/-- The server's truncated reply: ID 4660, QR and TC, the question. -/
+def tcMsg : Message :=
+  ⟨⟨drawId, true, 0, false, true, false, false, 0, 0⟩, [wwwQuestion], [], [], []⟩
+
+/-- The lookup after the TC reply: TCP to the server that truncated, its
+earlier attempts dropped, one unit of work spent. -/
+def pendingTc : Pending :=
+  { pendingSent 0 with
+    tcp := true
+    preferred := some upstream
+    next := 0
+    attempts := []
+    remaining := 128 - 1 - 1 }
+
+/-- The state after the TC reply: the RTT sample of the unambiguous first
+transmission is kept (RFC 1035 section 7.2). -/
+def afterTc : State :=
+  { lookups := [pendingTc], rtts := [(⟨clientAddr, drawPort⟩, upstream, 0)] }
+
+theorem tcMsg_matches (d : Nat) :
+    ReplyMatches (afterDrain d) queryRoute tcMsg (pendingSent d) 24 := by
+  refine ⟨?_, show (0 : Nat) < 30000 by decide, rfl, sentAttempt, List.mem_singleton.mpr rfl,
+    ⟨rfl, rfl, rfl, rfl, Or.inr ⟨wwwQuestion, rfl, rfl, rfl, rfl⟩⟩, show 24 ≤ 512 by decide⟩
+  show pendingSent d ∈ (afterSend d).lookups
+  rw [afterSend_lookups]
+  exact List.mem_singleton.mpr rfl
+
+theorem tcMsg_classify (d : Nat) : classify modelConfig 0 (pendingSent d) tcMsg = .tcp := by
+  have : classify modelConfig 0 (pendingSent d) tcMsg = classify modelConfig 0 (pendingSent 0) tcMsg :=
+    rfl
+  rw [this]
+  decide
+
+theorem tc_state (d : Nat) :
+    retryTcp (recordRtt (afterDrain d) (pendingSent d) queryRoute) (pendingSent d) upstream = afterTc := by
+  simp [retryTcp, recordRtt, clearQueries, afterDrain_eq, afterTc, pendingTc, pendingSent, queryRoute,
+    sentAttempt]
+
+/-- A reply that matches exactly one lookup, and that `classify` sends to
+TCP, moves that lookup to TCP at the server it came from. -/
+theorem truncated_inv {cfg : Config} {s : State} {r : Route} {m : Message} {size : Nat}
+    {p : Pending} {e : Endpoint} (hc : connected s r = true)
+    (hp : ReplyMatches (touch s r) r m p size)
+    (huniq : ∀ p', ReplyMatches (touch s r) r m p' size → p' = p)
+    (hcl : classify cfg s.now p m = .tcp) (hre : remoteFor (touch s r) r = some e)
+    {o : Option Output} {t : State} (h : Transition cfg s (.message r m size) o t) :
+    o = none ∧ t = retryTcp (recordRtt (touch s r) p r) p e := by
+  have hqr := replyMatches_qr hp
+  have hcl' : classify cfg (touch s r).now p m = .tcp := by rw [touch_now]; exact hcl
+  cases h with
+  | staleMessage =>
+    rename_i hn
+    rw [hc] at hn
+    cases hn
+  | receive =>
+    rename_i _ hR
+    refine ⟨rfl, ?_⟩
+    cases hR with
+    | unrelated => rename_i hn; exact absurd ⟨p, hp⟩ hn
+    | finish => rename_i p' _ hm hk; rw [huniq p' hm, hcl'] at hk; cases hk
+    | canonical => rename_i p' _ _ _ hm hk; rw [huniq p' hm, hcl'] at hk; cases hk
+    | truncated =>
+      rename_i p' e' hm _ he'
+      rw [hre] at he'
+      cases he'
+      rw [huniq p' hm]
+    | serverFault => rename_i p' _ _ hm hk _; rw [huniq p' hm, hcl'] at hk; cases hk
+    | ednsFallback => rename_i p' hm hk _; rw [huniq p' hm, hcl'] at hk; cases hk
+    | ednsFail => rename_i p' hm hk; rw [huniq p' hm, hcl'] at hk; cases hk
+    | notForServer => rename_i hq _; rw [hqr] at hq; cases hq
+    | serverOversize => rename_i hq _; rw [hqr] at hq; cases hq
+    | error => rename_i hq _ _ _ _; rw [hqr] at hq; cases hq
+    | question => rename_i hq _ _ _ _ _; rw [hqr] at hq; cases hq
+    | busy => rename_i hq _ _ _ _ _; rw [hqr] at hq; cases hq
+    | busyUdpDrop => rename_i _ hq _ _ _ _; rw [hqr] at hq; cases hq
+
+/-- No send has a shape on TCP without a connection, nor on UDP for a TCP
+lookup. -/
+theorem no_shape_unconnected {cfg : Config} {s : State} {p : Pending} {e : Endpoint} {a : Attempt}
+    {d : Nat} (hconn : s.connections = []) (htcp : p.tcp = true) : ¬ SendShape cfg s p e a d := by
+  intro ⟨_, _, _, _, _, _, _, _, _, hroute⟩
+  revert hroute
+  cases a.route with
+  | udp l r => intro hr; rw [htcp] at hr; cases hr.1
+  | tcp k =>
+    intro ⟨_, _, c, hc, _⟩
+    rw [hconn] at hc
+    cases hc
+
+/-- A due TCP lookup with no connection and no open in progress to its one
+next server opens a connection from the one source: no other scheduling
+step applies. -/
+theorem serviceOne_open_inv {cfg : Config} {p : Pending} {s t : State} {l e : Endpoint}
+    (hp : p ∈ s.lookups) (hn : p.next ≤ s.now) (htcp : p.tcp = true) (hconn : s.connections = [])
+    (hopen : s.opening = []) (hdraws : s.draws = []) (hsrc : cfg.sources = [l])
+    (hnext : ∀ x, NextServer cfg p x ↔ x = e) (h : ServiceOne cfg p s t) :
+    t = startOpen cfg s p l e := by
+  cases h with
+  | absent => rename_i hn'; exact absurd hp hn'
+  | early => rename_i hlt; exact absurd hn (Nat.not_le.mpr hlt)
+  | send => rename_i ha; exact absurd ha.1 (no_shape_unconnected hconn htcp)
+  | awaitEntropy =>
+    rename_i hs
+    obtain ⟨_, _, _, hs⟩ := hs
+    exact absurd hs (no_shape_unconnected hconn htcp)
+  | discardDraw => rename_i hd _ _; rw [hdraws] at hd; cases hd
+  | «open» =>
+    rename_i l' e' _ _ _ hns hl' _ _
+    rw [hsrc, List.mem_singleton] at hl'
+    rw [hl', (hnext e').mp hns]
+  | waitingOpen => rename_i _ _ _ _ _ _ ho; simp [hasOpening, hopen] at ho
+  | exhaustedServers => rename_i hn'; exact absurd ⟨e, (hnext e).mpr rfl⟩ hn'
+  | resourceFailure =>
+    rename_i hor
+    rcases hor with ht | hs
+    · rw [htcp] at ht; cases ht
+    · rw [hsrc] at hs; cases hs
+  | busyConnection => rename_i _ _ _ _ _ hc _; simp [hasConnection, hconn] at hc
+
+/-- A due lookup with a draw in hand, whose every next server has a
+connection a send can use, is sent: neither waiting nor opening applies. -/
+theorem serviceOne_sendConnected_inv {cfg : Config} {p : Pending} {s t : State}
+    (hp : p ∈ s.lookups) (hn : p.next ≤ s.now) (hdraw : s.draws ≠ [])
+    (hallowed : ∃ e a d, SendAllowed cfg s p e a d)
+    (hconn : ∀ e, NextServer cfg p e → hasConnection s e = true ∧ ∃ a d, SendShape cfg s p e a d)
+    (h : ServiceOne cfg p s t) :
+    ∃ e a d, SendAllowed cfg s p e a d ∧ t = sentState cfg s p a e d := by
+  cases h with
+  | absent => rename_i hn'; exact absurd hp hn'
+  | early => rename_i hlt; exact absurd hn (Nat.not_le.mpr hlt)
+  | send => rename_i e a d ha; exact ⟨e, a, d, ha, rfl⟩
+  | awaitEntropy => rename_i hd _; exact absurd hd hdraw
+  | discardDraw => rename_i hn'; exact absurd hallowed hn'
+  | «open» => rename_i _ e _ _ _ hns _ hhc _; rw [(hconn e hns).1] at hhc; cases hhc
+  | waitingOpen => rename_i e _ _ _ hns hhc _; rw [(hconn e hns).1] at hhc; cases hhc
+  | exhaustedServers =>
+    rename_i hn'
+    obtain ⟨e, _, _, ha⟩ := hallowed
+    exact absurd ⟨e, ha.1.2.2.2.2.1⟩ hn'
+  | resourceFailure =>
+    rename_i hn' _
+    obtain ⟨e, a, d, ha⟩ := hallowed
+    exact absurd ⟨e, a, d, ha.1⟩ hn'
+  | busyConnection => rename_i e _ _ _ hns _ hn'; exact absurd (hconn e hns).2 hn'
+
+theorem pendingTc_next (x : Endpoint) : NextServer modelConfig pendingTc x ↔ x = upstream := by
+  constructor
+  · intro hx
+    have hmem := hx.1
+    rw [show eligibleServers modelConfig pendingTc = [upstream] by decide] at hmem
+    exact List.mem_singleton.mp hmem
+  · rintro rfl
+    decide
+
+/-- After the open: the lookup charged one more unit, the open pending for
+`tcpWait`, and the connect request queued. -/
+def afterOpen : State := startOpen modelConfig afterTc pendingTc source upstream
+
+def pendingOpen : Pending := { pendingTc with remaining := 128 - 1 - 1 - 1 }
+
+theorem afterOpen_eq : afterOpen =
+    { lookups := [pendingOpen], rtts := afterTc.rtts, opening := [(source, upstream, 10000)],
+      output := [.connect source upstream] } := by
+  decide
+
+/-- The client connection TCP confirms, from the stub's source endpoint. -/
+def clientConn : Connection := ⟨1, source, upstream, true, 0, none⟩
+
+def connectedState : State :=
+  { lookups := [pendingOpen], rtts := afterTc.rtts, connections := [clientConn] }
+
+/-- The third draw; only its ID matters on TCP. -/
+def drawId3 : Fin (2^16) := 4662
+def drawPort3 : Fin (2^16) := 50003
+
+def withDraw3 : State := { connectedState with draws := [(drawId3, drawPort3)] }
+
+def tcpAttempt : Attempt := ⟨.tcp 1, drawId3, wwwQuestion, none, 0⟩
+def tcpQueryOut : Output := .query (.tcp 1) (queryMessage tcpAttempt)
+
+theorem pendingOpen_next (x : Endpoint) : NextServer modelConfig pendingOpen x ↔ x = upstream := by
+  constructor
+  · intro hx
+    have hmem := hx.1
+    rw [show eligibleServers modelConfig pendingOpen = [upstream] by decide] at hmem
+    exact List.mem_singleton.mp hmem
+  · rintro rfl
+    decide
+
+theorem tcpAttempt_shape :
+    SendShape modelConfig withDraw3 pendingOpen upstream tcpAttempt modelConfig.tcpWait := by
+  refine ⟨List.mem_singleton.mpr rfl, by decide, by decide, by decide, (pendingOpen_next _).mpr rfl,
+    rfl, rfl, rfl, ⟨?_, ?_⟩, rfl, rfl, clientConn, List.mem_singleton.mpr rfl, rfl, rfl, rfl⟩
+  · intro other ho old hold
+    simp only [withDraw3, connectedState, List.mem_singleton] at ho
+    subst ho
+    rw [show pendingOpen.attempts = [] from rfl] at hold; cases hold
+  · intro other ho _ old hold
+    simp only [withDraw3, connectedState, List.mem_singleton] at ho
+    subst ho
+    rw [show pendingOpen.attempts = [] from rfl] at hold; cases hold
+
+theorem tcpAttempt_allowed :
+    SendAllowed modelConfig withDraw3 pendingOpen upstream tcpAttempt modelConfig.tcpWait :=
+  ⟨tcpAttempt_shape, drawPort3, [], rfl, trivial⟩
+
+/-- RFC 5452 section 9.2 and RFC 7766 section 6.2.1: the TCP send uses the
+one connection to the server, the next draw's ID, and the TCP wait. -/
+theorem tcp_forced {e : Endpoint} {a : Attempt} {d : Nat}
+    (h : SendAllowed modelConfig withDraw3 pendingOpen e a d) : e = upstream ∧ a = tcpAttempt ∧
+      d = modelConfig.tcpWait := by
+  obtain ⟨⟨_, _, _, _, hnext, hsent, hq, hopt, _, hroute⟩, port, rest, hdraw, _⟩ := h
+  have he := (pendingOpen_next e).mp hnext
+  subst he
+  simp only [withDraw3, List.cons.injEq, Prod.mk.injEq] at hdraw
+  obtain ⟨⟨hid, _⟩, _⟩ := hdraw
+  rcases a with ⟨route, id, question, opt, sent⟩
+  cases route with
+  | udp l r => exact absurd hroute.1 (by decide)
+  | tcp k =>
+    obtain ⟨_, hd, c, hc, hk, _, _⟩ := hroute
+    simp only [withDraw3, connectedState, List.mem_singleton] at hc
+    subst hc
+    simp only at hid hsent hq hopt hk
+    subst hid hsent hq hopt hk
+    exact ⟨rfl, rfl, hd⟩
+
+def afterTcpSend : State :=
+  sentState modelConfig withDraw3 pendingOpen tcpAttempt upstream modelConfig.tcpWait
+
+/-- The lookup after the TCP send: the attempt kept, the TCP wait armed. -/
+def pendingTcpSent : Pending :=
+  { pendingOpen with
+    attempts := [tcpAttempt]
+    round := []
+    sentTo := pendingOpen.sentTo ++ [(upstream, true)]
+    preferred := none
+    next := modelConfig.tcpWait
+    remaining := pendingOpen.remaining - 1 }
+
+/-- The server's reply on the connection: ID 4662, QR, AA, the question and
+the address. -/
+def tcpReply : Message :=
+  ⟨⟨drawId3, true, 0, true, false, false, false, 0, 0⟩, [wwwQuestion], [wwwAddress], [], []⟩
+
+def tcInputs : List Input :=
+  clientPrefixInputs ++
+    [.message queryRoute tcMsg 24, .tick 0, .drain, .established clientConn,
+      .entropy drawId3 drawPort3, .tick 0, .drain, .message (.tcp 1) tcpReply 40, .drain]
+
+/-- The 24 octets of the TCP query, in its frame: length 24, ID 4662, RD,
+the question. -/
+def tcpQueryFrame : Bytes :=
+  [0, 24, 18, 54, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1]
+
+section Tc
+
+variable {σ : Type} {impl : Engine σ} {host : Host}
+
+/-- Every engine that meets the obligations, after the UDP query of
+`clientPrefix`, takes the TC reply as a reason to use TCP: on the next tick
+it asks TCP to connect from its source to the server that truncated; once
+TCP confirms the connection and a draw arrives, it sends the query on that
+connection with the draw's ID; the reply on the connection finishes the
+lookup with the address. -/
+theorem tcRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) tcInputs).1 =
+      [none, none, none, some queryOut, none, none, some (.connect source upstream), none, none,
+        none, some tcpQueryOut, none, some lookupResult] := by
+  have hc := modelConfig_admitted
+  obtain ⟨hpre, d, _, a4⟩ := clientPrefix h
+  have hbelow : UdpBelow modelConfig ⟨clientAddr, drawPort⟩ upstream :=
+    ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute tcMsg 24) hbelow
+      (P := fun t => t = afterTc) (by
+    intro o t ht
+    have huniq : ∀ p', ReplyMatches (touch (afterDrain d) queryRoute) queryRoute tcMsg p' 24 →
+        p' = pendingSent d := by
+      intro p' hp'
+      have hmem : p' ∈ (afterSend d).lookups := hp'.1
+      rw [afterSend_lookups] at hmem
+      exact List.mem_singleton.mp hmem
+    obtain ⟨ho, rfl⟩ := truncated_inv (s := afterDrain d) (p := pendingSent d) (e := upstream) rfl
+      (tcMsg_matches d) huniq (tcMsg_classify d) rfl ht
+    exact ⟨ho, tc_state d⟩)
+  subst hT5
+  obtain ⟨o6, T6, hT6, a6⟩ := a5.next h hc (i := .tick 0) trivial (P := fun t => t = afterOpen) (by
+    intro o t ht
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
+    rw [show advance modelConfig afterTc 0 = afterTc by decide] at hs
+    have hmid := serviceOne_open_inv (List.mem_singleton.mpr rfl) (by decide) rfl rfl rfl rfl rfl
+      pendingTc_next (service_one_inv hs)
+    subst hmid
+    rw [answerAll_nil_inv rfl ha]
+    exact ⟨ho, by decide⟩)
+  subst hT6
+  obtain ⟨o7, T7, hT7, a7⟩ := a6.next h hc (i := .drain) trivial
+    (fun _ _ ht => drain_inv (by rw [afterOpen_eq]) ht)
+  subst hT7
+  obtain ⟨o8, T8, hT8, a8⟩ := a7.next h hc (i := .established clientConn)
+    (show Establishment modelConfig { afterOpen with output := [] } clientConn by
+      rw [afterOpen_eq]
+      exact ⟨fun _ hold => absurd hold (by simp), rfl, rfl,
+        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩⟩)
+    (P := fun t => t = connectedState) (fun _ _ ht => by
+      obtain ⟨ho, rfl⟩ := established_inv ht
+      exact ⟨ho, by rw [afterOpen_eq]; decide⟩)
+  subst hT8
+  obtain ⟨o9, T9, hT9, a9⟩ := a8.next h hc (i := .entropy drawId3 drawPort3) trivial
+    (P := fun t => t = withDraw3) (fun _ _ ht => by
+      obtain ⟨ho, rfl⟩ := entropy_inv ht
+      exact ⟨ho, rfl⟩)
+  subst hT9
+  obtain ⟨o10, T10, hT10, a10⟩ := a9.next h hc (i := .tick 0) trivial
+      (P := fun t => t = afterTcpSend) (by
+    intro o t ht
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
+    rw [show advance modelConfig withDraw3 0 = withDraw3 by decide] at hs
+    obtain ⟨e, a, d', hallowed, rfl⟩ := serviceOne_sendConnected_inv (List.mem_singleton.mpr rfl)
+      (by decide) (by decide) ⟨_, _, _, tcpAttempt_allowed⟩
+      (fun e he => by
+        rw [(pendingOpen_next e).mp he]
+        exact ⟨by decide, _, _, tcpAttempt_shape⟩)
+      (service_one_inv hs)
+    obtain ⟨rfl, rfl, rfl⟩ := tcp_forced hallowed
+    rw [answerAll_nil_inv rfl ha]
+    exact ⟨ho, by decide⟩)
+  subst hT10
+  obtain ⟨o11, T11, hT11, a11⟩ := a10.next h hc (i := .drain) trivial
+    (fun _ _ ht => drain_inv (show afterTcpSend.output = [tcpQueryOut] by decide) ht)
+  subst hT11
+  obtain ⟨o12, T12, hT12, a12⟩ := a11.next h hc (i := .message (.tcp 1) tcpReply 40) trivial
+      (P := fun t => t.output = [lookupResult]) (by
+    intro o t ht
+    have hlookups : (touch { afterTcpSend with output := [] } (.tcp 1)).lookups = [pendingTcpSent] := by
+      decide
+    have hmatch : ReplyMatches (touch { afterTcpSend with output := [] } (.tcp 1)) (.tcp 1) tcpReply
+        pendingTcpSent 40 := by
+      refine ⟨by rw [hlookups]; exact List.mem_singleton.mpr rfl, by decide, by decide, tcpAttempt,
+        List.mem_singleton.mpr rfl, ⟨rfl, rfl, rfl, rfl, Or.inr ⟨wwwQuestion, rfl, rfl, rfl, rfl⟩⟩,
+        show 40 ≤ 65535 by decide⟩
+    obtain ⟨ho, rfl⟩ := finish_inv (s := { afterTcpSend with output := [] })
+      (res := .data [wwwAddress] []) rfl hmatch
+      (fun p' hp' => by
+        have hmem := hp'.1
+        rw [hlookups] at hmem
+        exact List.mem_singleton.mp hmem)
+      (by decide) ht
+    exact ⟨ho, by decide⟩)
+  obtain ⟨o13, _, _, _⟩ := a12.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv hT12 ht)
+  rw [tcInputs, run_append, hpre]
+  simp only [run_cons, run_nil, o5, o6, o7, o8, o9, o10, o11, o12, o13, List.cons_append,
+    List.nil_append]
+
+/-- Every host that meets the obligations writes the TCP query, and every
+write is one frame: the two-octet length and an encoding of the query
+(RFC 1035 section 4.2.2, RFC 7766 section 8). -/
+theorem tcp_query_write (h : Obligations impl host) :
+    (host.write tcpQueryOut).isSome ∧
+    ∀ out, host.write tcpQueryOut = some out →
+      ∃ b, Dns.Encodes (queryMessage tcpAttempt) b ∧ out = Dns.tcpFrame b := by
+  have rules := queryMessage_querySenderRules tcpAttempt (Or.inl rfl)
+  refine ⟨h.writeComplete _ ⟨tcpQueryFrame, rules, tcpQueryFrame.drop 2,
+    ⟨⟨queryMessage tcpAttempt, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
+      rules.1⟩, by decide, by decide⟩, ?_⟩
+  intro out hw
+  obtain ⟨_, b, he, _, hout⟩ := h.writeSound _ _ hw
+  exact ⟨b, he, hout⟩
+
+end Tc
+
 /-! ## Capacity and closing runs (TCP)
 
 RFC 7766 sections 6.2.1.1, 6.2.3 and 6.2.4. -/
