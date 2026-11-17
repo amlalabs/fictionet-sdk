@@ -9,4 +9,6 @@ package protoDhcpSpec where
 
 @[default_target] lean_lib DhcpProtoSpec
 
+@[default_target] lean_lib DhcpWork
+
 lean_lib HostDefaults
