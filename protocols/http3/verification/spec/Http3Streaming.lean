@@ -42,6 +42,32 @@ theorem Varint.feed_valid {header next : Varint} {input : Bytes}
   rw [fed] at meaning
   exact meaning.1
 
+/-- A valid partial integer cannot complete without consuming the single
+offered byte. Scalar payload readers use this to join a bounded transfer to
+the exact whole-varint meaning. -/
+theorem Varint.single_rest {header : Varint} {byte : UInt8} {value : Nat} {rest : Bytes}
+    (valid : header.Valid) (fed : header.feed [byte] = .value value rest) : rest = [] := by
+  cases header with
+  | first =>
+    simp only [Varint.feed, varintTail] at fed
+    split at fed
+    · cases fed
+    · simp only [List.drop_nil, VarintResult.value.injEq] at fed
+      exact fed.2.symm
+  | tail first stored =>
+    have needed : 0 < varintLength first - (stored.length + 1) := by
+      change stored.length + 1 < varintLength first at valid
+      omega
+    simp only [Varint.feed, varintTail] at fed
+    split at fed
+    · cases fed
+    · rename_i enough
+      have one : varintLength first - (stored.length + 1) = 1 := by
+        simp only [List.length_cons, List.length_nil] at enough
+        omega
+      simp only [one, List.drop_succ_cons, List.drop_zero, VarintResult.value.injEq] at fed
+      exact fed.2.symm
+
 theorem decodeVarint_prefix {accepted rest : Bytes} {value : Nat}
     (decoded : decodeVarint (accepted ++ rest) = some (value, rest)) :
     decodeVarint accepted = some (value, []) := by
