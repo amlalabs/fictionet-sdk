@@ -1,6 +1,8 @@
 module
 
-public import FictionetProtoPrefixInt
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
+public import FictionetProtoPrefixInt.Groups.prefix_int_MAX_BYTES
 public import Driver
 public import PrefixIntProtoSpec
 public import SpecFacts
