@@ -127,14 +127,16 @@ engine's scope. This table names specification rules, not implementation proofs.
 | RFC 9204 4.1.1, 7.4 | Decode integers through 62 bits; route over-limit request values to stream QPACK_DECOMPRESSION_FAILED and instruction values to their connection errors. | `Qpack.Limits`, `Qpack.sectionFail`, `Qpack.processEncoderStream`, `Qpack.processDecoderStream`, `CodecFault`, `faultResult` |
 
 INTERFACE
-Inputs: negotiated QUIC connection facts, ordered decoded stream events, QPACK
+Inputs: evidenced network or simulation setup, ordered decoded stream events, QPACK
 instructions and field representations, HTTP application commands, send opportunities,
 and monotone millisecond ticks. Outputs: queued QUIC stream commands and queued
 HTTP application events. Ordinary transitions append; drain removes a prefix.
 Startup places critical streams before commands accumulated before transport
 readiness. Rejection discards the attempted early-data output before reissuing work.
 
-The lower boundary is QUIC plus the HTTP/3 and QPACK protocol codecs.
+The lower boundary is the multiplexed stream service plus the HTTP/3 and QPACK codecs.
+Network HTTP/3 uses QUIC and proves setup provenance from TLS and origin checks.
+Simulation supplies explicit model assumptions; it does not claim network authentication.
 Frame corresponds to Http3Spec.Frame in protocols/http3/verification/spec:
 HEADERS and PUSH_PROMISE payload Bytes are represented here by Section after
 Qpack prefix and representation parsing. EncoderInstr corresponds exactly
@@ -205,6 +207,31 @@ inductive Error where
   | decompression | encoderStream | decoderStream
   | unknown (code : Nat)
   deriving DecidableEq, Repr
+
+/-- RFC 9114 section 8.1 and RFC 9204 section 6: only application closure
+uses this mapping. Transport errors never pass through it. -/
+def Error.code : Error → Nat
+  | .noError => Http3Spec.H3Error.noError.code
+  | .general => Http3Spec.H3Error.generalProtocolError.code
+  | .internal => Http3Spec.H3Error.internalError.code
+  | .streamCreation => Http3Spec.H3Error.streamCreationError.code
+  | .closedCritical => Http3Spec.H3Error.closedCriticalStream.code
+  | .frameUnexpected => Http3Spec.H3Error.frameUnexpected.code
+  | .frame => Http3Spec.H3Error.frameError.code
+  | .excessiveLoad => Http3Spec.H3Error.excessiveLoad.code
+  | .id => Http3Spec.H3Error.idError.code
+  | .settings => Http3Spec.H3Error.settingsError.code
+  | .missingSettings => Http3Spec.H3Error.missingSettings.code
+  | .requestRejected => Http3Spec.H3Error.requestRejected.code
+  | .requestCancelled => Http3Spec.H3Error.requestCancelled.code
+  | .requestIncomplete => Http3Spec.H3Error.requestIncomplete.code
+  | .message => Http3Spec.H3Error.messageError.code
+  | .connect => Http3Spec.H3Error.connectError.code
+  | .versionFallback => Http3Spec.H3Error.versionFallback.code
+  | .decompression => 0x200
+  | .encoderStream => 0x201
+  | .decoderStream => 0x202
+  | .unknown code => code
 
 /-- RFC 9114 section 8: stream faults can be escalated to connection faults. -/
 inductive Scope where
@@ -847,10 +874,15 @@ inductive Lower where
   | reset (stream : Nat) (error : Error)
   | stop (stream : Nat) (error : Error)
   | close (error : Error)
+  | shutdown (cause : Http3Stream.CloseCause)
   | keepalive
-  | discardEarly
+  | discardEarly (oldEpoch newEpoch : Nat)
   | raw (stream : Nat) (bytes : Bytes)
   deriving DecidableEq, Repr
+
+def Lower.epochBarrier : Lower → Bool
+  | .discardEarly _ _ => true
+  | _ => false
 
 /-- RFC 9114 sections 3 through 5: upper-layer event queue. Incomplete
 responses are never emitted as complete; retry certainty is explicit. -/
@@ -870,31 +902,88 @@ inductive Upper where
   | tunnel (stream : Nat)
   | tunnelClosed (stream : Nat) (reset : Bool)
   | goaway (id : Nat)
-  | closed (error : Error)
+  | closed (cause : Http3Stream.CloseCause)
   | fallback
   | newConnection
   deriving DecidableEq, Repr
 
-/-- RFC 9114 sections 3, 5 and 7.2.4.2: negotiated connection facts.
-TLS provides h3 ALPN, host indication and origin authentication. The early-data
-verdict arrives before server stream events and updates earlyAccepted. -/
-structure Negotiated where
-  h3Alpn : Bool
+/-- RFC 9114 sections 3.1 through 3.3: facts supplied by the network setup
+owner. `binding` identifies its connection evidence, not a peer field. These
+values alone do not prove authentication: `SetupEvidence` binds them to that
+owner's actual handshake and certificate verification result. -/
+structure NetworkSetup where
+  binding : Nat
+  alpn : Bytes
+  tlsVersion : Nat
   domainTarget : Bool
   sniSent : Bool
   alternativeHostIndication : Bool
   certificateVerified : Bool
+  deriving DecidableEq, Repr
+
+/-- Simulation is explicit. A world supplies a stream-service model and origin
+policy under this binding. It does not manufacture TLS or certificate facts. -/
+structure SimulationSetup where
+  binding : Nat
+  earlyDataSupported : Bool := false
+  deriving DecidableEq, Repr
+
+inductive SetupOrigin where
+  | network (facts : NetworkSetup)
+  | simulation (assumptions : SimulationSetup)
+  deriving DecidableEq, Repr
+
+/-- RFC 9114 sections 3 and 7.2.4.2: common service setup and separate network
+provenance. The server decides early acceptance before exposing HTTP input.
+The client receives its verdict through an epoch-qualified provider event. -/
+structure Negotiated where
+  origin : SetupOrigin
   earlyAttempted : Bool
   earlyAccepted : Bool
   remembered : Option Settings
   replayMitigationsApplied : Bool
   deriving DecidableEq, Repr
 
-/-- RFC 9114 sections 3.1, 3.2 and 10.9: admission to HTTP/3. -/
+/-- These predicates belong to the actual setup provider or simulation world.
+The network fit proves `network` from its authenticated handshake trace and
+origin checks. The simulation fit proves `simulation` from its model setup.
+Neither predicate can be discharged by parsing peer-supplied booleans.
+Replay evidence is also attached to that same setup binding. The full Config
+argument binds endpoint role and the installed origin/replay policy to this
+connection. `CanRequest` and push validation still check the actual fields
+against that bound policy for every origin. -/
+structure SetupTrust where
+  network : Config → NetworkSetup → Bool → Bool → Option Settings → Prop
+  simulation : Config → SimulationSetup → Bool → Bool → Option Settings → Prop
+  replay : Config → SetupOrigin → Prop
+
+def SetupEvidence (trust : SetupTrust) (c : Config) (n : Negotiated) : Prop :=
+  (match n.origin with
+    | .network facts => trust.network c facts n.earlyAttempted n.earlyAccepted n.remembered
+    | .simulation assumptions => trust.simulation c assumptions n.earlyAttempted n.earlyAccepted n.remembered) ∧
+  (n.earlyAttempted = true → trust.replay c n.origin)
+
+/-- An established-only provider does not implement early data. It can prove
+this profile without weakening the full optional early-data contract. -/
+def EstablishedOnly (n : Negotiated) : Prop :=
+  n.earlyAttempted = false ∧ n.earlyAccepted = false
+
+/-- RFC 9114 sections 3.1, 3.2 and 10.9: structural admission checks.
+Network use retains TLS, h3, host indication and certificate requirements.
+Simulation has its own explicit assumptions. All real starts additionally
+require `SetupEvidence`; a valid-looking value is not authentication evidence. -/
 def NegotiatedValid (c : Config) (n : Negotiated) : Prop :=
-  n.h3Alpn = true ∧
-  (c.role = .client → n.certificateVerified = true ∧
-    (n.domainTarget = true → n.sniSent = true ∨ n.alternativeHostIndication = true)) ∧
+  (match n.origin with
+   | .network facts =>
+     facts.binding < Http3Stream.counterBound ∧
+     facts.alpn = ascii "h3" ∧ 0x0304 ≤ facts.tlsVersion ∧ facts.tlsVersion < 65536 ∧
+     (c.role = .client → facts.certificateVerified = true ∧
+       (facts.domainTarget = true → facts.sniSent = true ∨ facts.alternativeHostIndication = true))
+   | .simulation assumptions =>
+     assumptions.binding < Http3Stream.counterBound ∧
+     (n.earlyAttempted = true → assumptions.earlyDataSupported = true)) ∧
+  (∀ old, n.remembered = some old → VarInt old.table ∧ VarInt old.blocked ∧
+    ∀ limit, old.fields = some limit → VarInt limit) ∧
   (n.earlyAttempted = true → n.replayMitigationsApplied = true) ∧
   (n.earlyAccepted = true → n.earlyAttempted = true) ∧
   (c.role = .server → n.earlyAccepted = true →
@@ -926,6 +1015,7 @@ structure Connection where
   sentGoaway : Option Nat := none
   peerGoaway : Option Nat := none
   earlyPending : Bool := false
+  restartPending : Option Nat := none
   deferredControl : List Frame := []
   originUsable : Bool := true
   sentMaximumPush : Option Nat := none
@@ -943,7 +1033,8 @@ structure Connection where
 /-- RFC 9114 sections 6 and 7.2.4.2: early sends use remembered settings,
 otherwise limits begin at their protocol defaults. -/
 def initial (c : Config) (n : Negotiated) : Connection :=
-  { negotiated := n, earlyPending := c.role == .client && n.earlyAttempted, peerSettings := if c.role = .client ∧ n.earlyAttempted then n.remembered.getD {} else {} }
+  { negotiated := n, earlyPending := c.role == .client && n.earlyAttempted && !n.earlyAccepted,
+    peerSettings := if c.role = .client ∧ n.earlyAttempted then n.remembered.getD {} else {} }
 
 /-- RFC 9114 section 6: update one stream without changing other streams. -/
 def putStream (s : Connection) (id : Nat) (v : Stream) : Connection :=
@@ -966,7 +1057,7 @@ def emitControl (s : Connection) (frame : Frame) : Connection :=
 
 /-- RFC 9114 section 8: a connection error closes every stream implicitly. -/
 def connectionError (s : Connection) (error : Error) : Connection :=
-  emit { s with closed := true } [.close error] [.closed error]
+  emit { s with closed := true } [.close error] [.closed (.application error.code)]
 
 /-- RFC 9114 sections 4.1.1 and 5.2: automatic retry requires idempotence
 or affirmative knowledge that the request was not applied. -/
@@ -1602,8 +1693,8 @@ def requestCritical (s : Connection) (kind : Critical) : Connection :=
   let request := criticalRequest s kind
   { s with
     opening := some request
-    lower := s.lower.filter (fun out => out == .discardEarly) ++
-      [.requestOpen request] ++ s.lower.filter (fun out => out != .discardEarly) }
+    lower := s.lower.filter Lower.epochBarrier ++
+      [.requestOpen request] ++ s.lower.filter (fun out => !out.epochBarrier) }
 
 /-- RFC 9204 section 4.2 permits either QPACK stream to remain unopened when
 unused. The encoder is requested before issuing its first instruction. -/
@@ -1630,9 +1721,9 @@ def startup (c : Config) (s : Connection) (kind : Critical) (id : Nat) : Connect
       { kind := .control, isLocal := true, receivingOpen := false, settingsSeen := true }
     { s' with
       deferredControl := []
-      lower := s.lower.filter (fun out => out == .discardEarly) ++
+      lower := s.lower.filter Lower.epochBarrier ++
         [.prefix id 0, .frame id (.settings c.localSettings)] ++
-        s.lower.filter (fun out => out != .discardEarly) ++
+        s.lower.filter (fun out => !out.epochBarrier) ++
         s.deferredControl.map (fun f => .frame id f) }
   | .encoder =>
     emit (putStream { s' with localEncoder := some id } id
@@ -1645,12 +1736,12 @@ def startup (c : Config) (s : Connection) (kind : Critical) (id : Nat) : Connect
 without blaming the peer. A closed provider needs only upper notification. -/
 def startupFailed (s : Connection) : Http3Stream.OpenFailure → Connection
   | .exhausted => connectionError { s with opening := none } .noError
-  | .closed => emit { s with opening := none, closed := true } [] [.closed .noError]
+  | .closed => emit { s with opening := none, closed := true } [] [.closed .providerClosed]
 
 /-- Before the control stream opens, only allocation and epoch barriers may
 cross the lower boundary. Application bytes remain queued. -/
 def StartupOutput : Lower → Prop
-  | .requestOpen _ | .discardEarly => True
+  | .requestOpen _ | .discardEarly _ _ | .shutdown _ | .close _ => True
   | _ => False
 
 /-- RFC 9114 section 6.2: local unidirectional identities are fresh and
@@ -2013,19 +2104,51 @@ def openUnknown (s : Connection) (id kind : Nat) (bytes : Bytes) (error : Option
   emit next ([.prefix id kind, .raw id bytes] ++
     match error with | none => [.finish id] | some e => [.reset id e]) []
 
-/-- RFC 9114 section 7.2.4.2 and RFC 9204 section 3.2.3: accepted early
-state survives; rejected early streams, control startup and QPACK state are
-discarded together. The application reissues the unapplied requests with fresh
-encodings under default peer settings. QUIC resets the rejected stream space. -/
-def earlyOutcome (c : Config) (s : Connection) (accepted : Bool) : Connection :=
+/-- RFC 9001 section 4.6.2, RFC 9114 section 7.2.4.2 and RFC 9204 section
+3.2.3: rejection first asks the provider to retire the old attempt. No fresh
+HTTP work is enabled until its barrier completion. The old immediate reset
+could reuse stream IDs while old callbacks or grants were still actionable.
+Epoch exhaustion closes locally; it never wraps or fabricates an HTTP error. -/
+def earlyOutcome (_c : Config) (s : Connection) (accepted : Bool) : Connection :=
   if accepted then { s with earlyPending := false, negotiated := { s.negotiated with earlyAccepted := true } }
+  else if Http3Stream.counterBound ≤ s.epoch + 1 then
+    { s with
+      closed := true
+      earlyPending := false
+      lower := [.shutdown .localExhaustion]
+      upper := s.upper ++ [.closed .localExhaustion] }
   else
-    let fresh := initial c { s.negotiated with earlyAttempted := false, earlyAccepted := false }
-    let notifications := s.streamIds.filterMap fun id =>
-      match s.streams id with
-      | some r => if r.kind = .request then some (.cancelled id .requestRejected true) else none
-      | none => none
-    { fresh with epoch := s.epoch + 1, now := s.now, lastActivity := s.lastActivity, originUsable := s.originUsable, lower := [.discardEarly], upper := s.upper ++ notifications }
+    { s with
+      earlyPending := false
+      restartPending := some (s.epoch + 1)
+      lower := [.discardEarly s.epoch (s.epoch + 1)] }
+
+/-- Only an actual provider barrier completion reaches this transition.
+Rejected QPACK state, startup and stream names are reset together. Exposed
+buffer leases belong to the provider ledger and remain releasable; this reset
+does not return their storage or renew new-epoch credit. -/
+def earlyRestarted (c : Config) (s : Connection) (epoch : Nat) : Connection :=
+  let fresh := initial c { s.negotiated with earlyAttempted := false, earlyAccepted := false }
+  let notifications := s.streamIds.filterMap fun id =>
+    match s.streams id with
+    | some r => if r.kind = .request then some (.cancelled id .requestRejected true) else none
+    | none => none
+  { fresh with
+    epoch
+    now := s.now
+    lastActivity := s.lastActivity
+    originUsable := s.originUsable
+    upper := s.upper ++ notifications }
+
+/-- RFC 9114 sections 5.4 and 8: preserve the original closure domain. Only
+an application H3_VERSION_FALLBACK code received by a client requests fallback.
+Transport failure, a TLS alert, and idle expiry do not become H3_NO_ERROR. -/
+def providerClosed (c : Config) (s : Connection) (cause : Http3Stream.CloseCause) : Connection :=
+  let fallback : Bool := match cause with
+    | .application code => c.role == .client && code == Error.versionFallback.code
+    | _ => false
+  emit { s with closed := true } []
+    ([.closed cause] ++ if fallback = true then [.fallback] else [])
 
 /-- RFC 9114 sections 3 through 8: external and application events. The receiver
 booleans select duplicate-SETTINGS rejection, excess-RIC rejection and permitted
@@ -2067,17 +2190,18 @@ inductive Event where
   | openUnknown (stream type : Nat) (bytes : Bytes) (error : Option Error)
   | tick (milliseconds : Nat)
   | transportActivity
-  | earlyOutcome (accepted : Bool)
+  | earlyOutcome (epoch : Nat) (accepted : Bool)
+  | earlyRestarted (oldEpoch newEpoch : Nat)
   | expirePush (push : Nat)
   | excessive
   | keepalive
   | idleClose
   | gracefulClose
   | abortConnection
-  | transportClosed (error : Error)
+  | transportClosed (cause : Http3Stream.CloseCause)
   | tunnelFailure (stream : Nat)
   | originInvalid
-  | quicUnavailable
+  | serviceUnavailable
   | drain (lowerCount upperCount : Nat)
   deriving Repr
 
@@ -2210,9 +2334,16 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.tick now) { s with now := now }
   | activity (s : Connection) :
       CoreStep c s .transportActivity { s with lastActivity := s.now }
-  | earlyOutcome (s : Connection) (accepted : Bool)
-      (pending : c.role = .client ∧ s.earlyPending = true) :
-      CoreStep c s (.earlyOutcome accepted) (earlyOutcome c s accepted)
+  | earlyOutcome (s : Connection) (epoch : Nat) (accepted : Bool)
+      (pending : c.role = .client ∧ s.earlyPending = true)
+      (current : epoch = s.epoch) :
+      CoreStep c s (.earlyOutcome epoch accepted) (earlyOutcome c s accepted)
+  | earlyRestarted (s : Connection) (oldEpoch newEpoch : Nat)
+      (current : oldEpoch = s.epoch)
+      (pending : s.restartPending = some newEpoch)
+      (fresh : newEpoch = oldEpoch + 1 ∧ newEpoch < Http3Stream.counterBound)
+      (dispatched : Lower.discardEarly oldEpoch newEpoch ∉ s.lower) :
+      CoreStep c s (.earlyRestarted oldEpoch newEpoch) (earlyRestarted c s newEpoch)
   | expirePush (s : Connection) (push : Nat) (p : Push)
       (found : s.pushes push = some p) (unknown : p.fields = none)
       (hasStream : p.stream ≠ none)
@@ -2233,15 +2364,14 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (drained : Drained s) :
       CoreStep c s .idleClose
         (emit { s with closed := true } []
-          ([.closed .noError] ++ if c.role = .client then [.newConnection] else []))
+          ([.closed .idleTimeout] ++ if c.role = .client then [.newConnection] else []))
   | gracefulClose (s : Connection) (goawaySent : s.sentGoaway ≠ none) (drained : Drained s) :
       CoreStep c s .gracefulClose (connectionError s .noError)
   | abortConnection (s : Connection) :
       CoreStep c s .abortConnection (connectionError s .noError)
-  | transportClosed (s : Connection) (error : Error) :
-      CoreStep c s (.transportClosed error) (emit { s with closed := true } []
-        ([.closed (peerConnectionCode c error)] ++
-          if peerConnectionCode c error = .versionFallback then [.fallback] else []))
+  | transportClosed (s : Connection) (cause : Http3Stream.CloseCause)
+      (valid : cause.Valid) :
+      CoreStep c s (.transportClosed cause) (providerClosed c s cause)
   | tunnelFailure (s : Connection) (id : Nat)
       (valid : c.role = .server ∧ ∃ r, s.streams id = some r ∧ r.tunnel = true) :
       CoreStep c s (.tunnelFailure id) (cancelStream c s id .connect)
@@ -2249,7 +2379,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s .originInvalid (emit
         (s.pushIds.foldl (rejectPush c) { s with originUsable := false }) [] [.newConnection])
   | fallback (s : Connection) :
-      CoreStep c s .quicUnavailable (emit s [] [.fallback])
+      CoreStep c s .serviceUnavailable (emit s [] [.fallback])
   | drain (s : Connection) (lowerCount upperCount : Nat)
       (lowerBound : lowerCount ≤ s.lower.length) (upperBound : upperCount ≤ s.upper.length)
       (started : s.localControl = none → ∀ out ∈ s.lower.take lowerCount, StartupOutput out) :
@@ -2371,14 +2501,20 @@ def closeNotifications (c : Config) (before after : Connection) : Connection := 
 
 /-- RFC 9114 sections 4 through 8: live connections accept ordinary steps;
 closed connections may only drain already queued terminal notifications. -/
-def InputReady (c : Config) (s : Connection) : Event → Prop
-  | .peerOpen _ | .prefix _ _ _ | .pushId _ _ | .frame _ _ _ _ _
-  | .encoder _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ =>
-    c.role = .server ∨ s.earlyPending = false
-  | _ => True
+def InputReady (c : Config) (s : Connection) (event : Event) : Prop :=
+  match s.restartPending with
+  | some _ => match event with
+    | .earlyRestarted _ _ | .transportClosed _ | .drain _ _ | .abortConnection => True
+    | _ => False
+  | none => match event with
+    | .peerOpen _ | .prefix _ _ _ | .pushId _ _ | .frame _ _ _ _ _
+    | .encoder _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ =>
+      c.role = .server ∨ s.earlyPending = false
+    | _ => True
 
 /-- RFC 9114 sections 4 through 8: the lower layer resolves client early
-data before delivering server stream events; a rejected attempt is reset atomically. -/
+data before delivering server stream events. A rejected attempt restarts only
+after the provider barrier, under a fresh nonwrapping epoch. -/
 def Step (c : Config) (before : Connection) (event : Event) (after : Connection) : Prop :=
   (before.closed = false ∧ InputReady c before event ∧ ∃ intermediate chosen,
     Result c before event intermediate ∧ WireChoices before intermediate chosen ∧
@@ -2421,8 +2557,9 @@ def Progress (_c : Config) (states : Nat → Connection) (events : Nat → Event
 
 /-- RFC 9114 sections 3 through 10 and RFC 9204: the engine contract is
 its valid initial state, stateful transitions and scheduling obligations. -/
-def Conforms (c : Config) (states : Nat → Connection) (events : Nat → Event) : Prop :=
+def Conforms (trust : SetupTrust) (c : Config) (states : Nat → Connection) (events : Nat → Event) : Prop :=
   ConfigValid c ∧ NegotiatedValid c (states 0).negotiated ∧
+  SetupEvidence trust c (states 0).negotiated ∧
   states 0 = initial c (states 0).negotiated ∧
   (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events
 
@@ -2526,7 +2663,37 @@ def config : Config where
   maximumInstructions := 1024
   receiveFieldLimit := none
 
-def negotiated : Negotiated := ⟨true, true, true, false, true, false, false, none, false⟩
+def negotiated : Negotiated := ⟨.simulation ⟨0, false⟩, false, false, none, false⟩
+
+/-- A concrete simulation setup authority. This admits exactly this world and
+its established profile. It cannot authenticate any network connection. -/
+def setupTrust : SetupTrust where
+  network := fun _ _ _ _ _ => False
+  simulation := fun config assumptions attempted accepted remembered =>
+    config.role = .client ∧ assumptions = ⟨0, false⟩ ∧ attempted = false ∧ accepted = false ∧ remembered = none
+  replay := fun _ _ => False
+
+example : SetupEvidence setupTrust config negotiated ∧ EstablishedOnly negotiated := by
+  simp [SetupEvidence, setupTrust, config, negotiated, EstablishedOnly]
+
+/-- Satisfiable structural network checks are separate from evidence that
+the actual provider performed them. This simulation authority supplies none. -/
+def networkNegotiated : Negotiated :=
+  { negotiated with origin := .network ⟨1, ascii "h3", 0x0304, true, true, false, true⟩ }
+
+example : NegotiatedValid config networkNegotiated ∧
+    ¬SetupEvidence setupTrust config networkNegotiated := by
+  simp [NegotiatedValid, config, networkNegotiated, negotiated,
+    Http3Stream.counterBound, SetupEvidence, setupTrust]
+
+example :
+    ¬NegotiatedValid config { negotiated with
+      origin := .network ⟨1, ascii "h2", 0x0304, true, true, false, true⟩ } ∧
+    ¬NegotiatedValid config { negotiated with
+      origin := .network ⟨1, ascii "h3", 0x0304, true, true, false, false⟩ } ∧
+    ¬NegotiatedValid config { negotiated with earlyAttempted := true } := by
+  simp [NegotiatedValid, config, negotiated, Http3Stream.counterBound, ascii]
+  decide +kernel
 def fresh : Connection := initial config negotiated
 def controlWaiting : Connection := flushFeedback (requestStartup fresh)
 def controlReady : Connection := { controlWaiting with lower := [] }
@@ -2556,7 +2723,7 @@ example : ConfigValid config ∧ NegotiatedValid config negotiated := by
       cases server
     · intro scheme h
       exact h
-  · simp [NegotiatedValid, config, negotiated]
+  · simp [NegotiatedValid, config, negotiated, Http3Stream.counterBound]
 
 private theorem startup_edge {before after : Connection} {event : Event}
     (live : before.closed = false) (stays : after.closed = false)
@@ -2564,6 +2731,84 @@ private theorem startup_edge {before after : Connection} {event : Event}
     Step config before event after := by
   refine Or.inl ⟨live, ready, after, after, .core after core, Or.inl rfl, ?_⟩
   simp [closeNotifications, stays]
+
+def earlyNegotiated : Negotiated :=
+  ⟨.simulation ⟨1, true⟩, true, false, some ⟨some 4096, 220, 1⟩, true⟩
+
+def earlyTrust : SetupTrust where
+  network := fun _ _ _ _ _ => False
+  simulation := fun config assumptions attempted accepted remembered =>
+    config.role = .client ∧ assumptions = ⟨1, true⟩ ∧ attempted = true ∧ accepted = false ∧
+    remembered = some ⟨some 4096, 220, 1⟩
+  replay := fun _ origin => origin = .simulation ⟨1, true⟩
+
+example : NegotiatedValid config earlyNegotiated ∧ SetupEvidence earlyTrust config earlyNegotiated := by
+  simp [NegotiatedValid, config, earlyNegotiated, SetupEvidence, earlyTrust,
+    Http3Stream.counterBound, VarInt, Http3Spec.varintMax]
+
+/-- Acceptance cannot be invented by changing a boolean in an otherwise valid
+setup object. The provider evidence covers the actual verdict and settings. -/
+example : ¬SetupEvidence earlyTrust config { earlyNegotiated with earlyAccepted := true } := by
+  simp [SetupEvidence, earlyTrust, earlyNegotiated]
+
+def earlyFresh : Connection := initial config earlyNegotiated
+def earlyRejected : Connection := earlyOutcome config earlyFresh false
+def earlyDispatched : Connection := { earlyRejected with lower := [] }
+def restarted : Connection := earlyRestarted config earlyDispatched 1
+
+/-- A real semantic call sequence: rejection, dispatch of the epoch barrier,
+then its completion. Fresh startup and QPACK state appear only at the last step.
+The provider fit must construct the completion from its own retirement trace. -/
+example : Run config earlyFresh
+    [.earlyOutcome 0 false, .drain 1 0, .earlyRestarted 0 1] restarted := by
+  apply Run.cons (next := earlyRejected)
+  · exact startup_edge rfl rfl trivial (.earlyOutcome _ _ _ ⟨rfl, rfl⟩ rfl)
+  apply Run.cons (next := earlyDispatched)
+  · apply Or.inr
+    refine ⟨1, 0, rfl, by decide, by decide, ?_, rfl⟩
+    intro _ _ out member
+    have same : out = .discardEarly 0 1 := by
+      simpa [earlyRejected, earlyOutcome, earlyFresh, initial, Http3Stream.counterBound] using member
+    subst out
+    trivial
+  apply Run.cons (next := restarted)
+  · exact startup_edge rfl rfl trivial
+      (.earlyRestarted _ _ _ rfl rfl ⟨rfl, by decide⟩ (by decide))
+  exact .nil _
+
+example : earlyRejected.epoch = 0 ∧ earlyRejected.restartPending = some 1 ∧
+    ¬InputReady config earlyRejected .sendOpportunity ∧
+    InputReady config earlyRejected .abortConnection ∧
+    restarted.epoch = 1 ∧ restarted.restartPending = none ∧
+    restarted.peerSettings = {} ∧ restarted.qpack = {} := by
+  simp [earlyRejected, earlyOutcome, earlyFresh, initial, Http3Stream.counterBound,
+    InputReady, restarted, earlyRestarted, earlyDispatched]
+
+example (after : Connection) :
+    ¬CoreStep config earlyFresh (.earlyOutcome 1 false) after := by
+  intro h
+  cases h with
+  | earlyOutcome _ _ _ current => cases current
+
+/-- A callback cannot complete a barrier that has not been dispatched. -/
+example (after : Connection) :
+    ¬CoreStep config earlyRejected (.earlyRestarted 0 1) after := by
+  intro h
+  cases h with
+  | earlyRestarted _ _ _ _ _ dispatched => exact dispatched (by decide)
+
+example :
+    (earlyOutcome config { earlyFresh with epoch := Http3Stream.counterBound - 1 } false).closed = true ∧
+    (earlyOutcome config { earlyFresh with epoch := Http3Stream.counterBound - 1 } false).lower =
+      [.shutdown .localExhaustion] := by decide +kernel
+
+/-- RFC 9114 sections 5.4 and 8: the same number in a transport error is
+not an application fallback request. Both causes remain visible to the owner. -/
+example :
+    (providerClosed config fresh (.transport 0x110)).upper = [.closed (.transport 0x110)] ∧
+    (providerClosed config fresh (.application 0x110)).upper =
+      [.closed (.application 0x110), .fallback] ∧
+    (providerClosed config fresh (.tls 42)).upper = [.closed (.tls 42)] := by decide +kernel
 
 /-- RFC 9114 sections 6.2.1 and 7.2.4.2: actual open completions drive
 startup. SETTINGS is ready before either QPACK stream has opened. -/
@@ -2730,8 +2975,8 @@ end Examples
 The INTERFACE section at the top, as predicates. The engine API is the
 existing relation:
 
-* Configuration: `Config` with `ConfigValid`; the negotiated QUIC and TLS
-  facts, `Negotiated` with `NegotiatedValid`; and the adapter's QPACK read
+* Configuration: `Config` with `ConfigValid`; the service setup `Negotiated`
+  with `NegotiatedValid` and provider-bound `SetupEvidence`; and the adapter's QPACK read
   limits and receiver choices, `Adapter`.
 * Inputs: `Event`. Outputs: the `Lower` queue (QUIC stream commands) and
   the `Upper` queue (HTTP application events), which `Event.drain` removes
@@ -3137,11 +3382,12 @@ structure Engine (σ : Type) where
   view : σ → Connection
 
 /-- The states reached from a start with `config` and valid negotiated facts. -/
-inductive Engine.Reachable {σ : Type} (impl : Engine σ) (config : Config) : σ → Prop where
-  | start (n : Negotiated) : NegotiatedValid config n →
-      Engine.Reachable impl config (impl.start config n)
-  | step {st next : σ} (event : Event) : Engine.Reachable impl config st →
-      impl.step st event = some next → Engine.Reachable impl config next
+inductive Engine.Reachable {σ : Type} (impl : Engine σ) (trust : SetupTrust)
+    (config : Config) : σ → Prop where
+  | start (n : Negotiated) : ConfigValid config → NegotiatedValid config n →
+      SetupEvidence trust config n → Engine.Reachable impl trust config (impl.start config n)
+  | step {st next : σ} (event : Event) : Engine.Reachable impl trust config st →
+      impl.step st event = some next → Engine.Reachable impl trust config next
 
 /-- The implementation's run over a list of inputs. -/
 def Engine.run {σ : Type} (impl : Engine σ) : σ → List Event → Option σ
@@ -3150,10 +3396,10 @@ def Engine.run {σ : Type} (impl : Engine σ) : σ → List Event → Option σ
 
 /-- An implementation whose steps from reachable states are spec steps runs
 as the spec's `Run` from every reachable state. -/
-theorem run_refines {σ : Type} {impl : Engine σ} {config : Config}
-    (hstep : ∀ st event next, impl.Reachable config st → impl.step st event = some next →
+theorem run_refines {σ : Type} {impl : Engine σ} {trust : SetupTrust} {config : Config}
+    (hstep : ∀ st event next, impl.Reachable trust config st → impl.step st event = some next →
       Step config (impl.view st) event (impl.view next))
-    {st final : σ} (hr : impl.Reachable config st) {events : List Event}
+    {st final : σ} (hr : impl.Reachable trust config st) {events : List Event}
     (h : impl.run st events = some final) : Run config (impl.view st) events (impl.view final) := by
   induction events generalizing st with
   | nil =>
@@ -3200,38 +3446,41 @@ example : StreamBytes 0 (.prefix 2 0) (some (2, [0x00])) :=
 /-! ### Obligations -/
 
 /-- What an implementation proves, with the adapter configuration `a`. -/
-structure Obligations {σ : Type} (a : Adapter) (impl : Engine σ) : Prop where
+structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Engine σ) : Prop where
   /-- With valid configuration and negotiated facts it starts in `initial`. -/
   start : ∀ config n, ConfigValid config → NegotiatedValid config n →
+    SetupEvidence trust config n →
     impl.view (impl.start config n) = initial config n
   /-- Every input it takes is a spec step. -/
-  stepSound : ∀ config st event next, ConfigValid config → impl.Reachable config st →
+  stepSound : ∀ config st event next, ConfigValid config → impl.Reachable trust config st →
     impl.step st event = some next → Step config (impl.view st) event (impl.view next)
   /-- Every input the spec lets it take is taken. -/
-  stepComplete : ∀ config st event after, ConfigValid config → impl.Reachable config st →
+  stepComplete : ∀ config st event after, ConfigValid config → impl.Reachable trust config st →
     Step config (impl.view st) event after → ∃ next, impl.step st event = some next
   /-- Stream octets are read as `readNext` states. -/
-  read : ∀ config st id bytes, ConfigValid config → impl.Reachable config st →
+  read : ∀ config st id bytes, ConfigValid config → impl.Reachable trust config st →
     impl.read st id bytes = readNext a config (impl.view st) id bytes
   /-- A clean stream end is delivered as `finishInput` states. -/
-  finish : ∀ config st id left, ConfigValid config → impl.Reachable config st →
+  finish : ∀ config st id left, ConfigValid config → impl.Reachable trust config st →
     impl.finish st id left = finishInput (impl.view st) id left
   /-- Every writer input either has an allowed encoding, is a no-byte
   transport operation, or is refused because no encoding exists. Field sections
   use the peer's maximum table capacity. Full driver admission separately proves
   that its pending commands have encodings and legal transport operands. -/
-  write : ∀ config st out, ConfigValid config → impl.Reachable config st →
+  write : ∀ config st out, ConfigValid config → impl.Reachable trust config st →
     WriteAllowed (impl.view st).peerSettings.table out (impl.write st out)
 
 /-- An implementation that meets `Obligations` starts in a valid initial
 state and runs as the spec's `Run` over every list of inputs it takes. -/
-theorem start_run {σ : Type} {a : Adapter} {impl : Engine σ} (ob : Obligations a impl)
+theorem start_run {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
+    (ob : Obligations trust a impl)
     {config : Config} {n : Negotiated} (hc : ConfigValid config) (hn : NegotiatedValid config n)
+    (source : SetupEvidence trust config n)
     {events : List Event} {final : σ} (h : impl.run (impl.start config n) events = some final) :
     Run config (initial config n) events (impl.view final) := by
   have hr := run_refines (fun st event next hst hs => ob.stepSound config st event next hc hst hs)
-    (Engine.Reachable.start n hn) h
-  rwa [ob.start config n hc hn] at hr
+    (Engine.Reachable.start n hc hn source) h
+  rwa [ob.start config n hc hn source] at hr
 
 end Interface
 
