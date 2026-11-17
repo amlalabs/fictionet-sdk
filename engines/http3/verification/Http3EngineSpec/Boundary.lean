@@ -1090,9 +1090,20 @@ structure Configuration where
   receiveWindow : Nat
   sendWindow : Nat
   receiveConnectionWindow : Nat
-  sendStreamLimit : Nat
+  sendLocalBidiLimit : Nat
+  sendPeerBidiLimit : Nat
+  sendUniLimit : Nat
   sendConnectionLimit : Nat
   deriving Repr
+
+/-- RFC 9000 section 18.2: the peer's bidi-remote parameter applies to
+locally initiated streams, and its bidi-local parameter to peer-initiated
+streams. A receive-only unidirectional stream has no send credit. -/
+def Configuration.sendLimit (config : Configuration) : Kind → Nat
+  | .localBidi => config.sendLocalBidiLimit
+  | .peerBidi => config.sendPeerBidiLimit
+  | .localUni => config.sendUniLimit
+  | .peerUni => 0
 
 structure State where
   config : Configuration
@@ -1144,7 +1155,7 @@ def initial (config : Configuration) : State :=
 
 def freshRow (s : State) (kind : Kind) (ordinal : Nat) : Row :=
   let key : Key := ⟨s.epoch, 4 * ordinal + kind.tag s.config.server⟩
-  let row := Row.initial key s.config.receiveWindow s.config.sendWindow s.config.sendStreamLimit
+  let row := Row.initial key s.config.receiveWindow s.config.sendWindow (s.config.sendLimit kind)
   match kind with
   | .localUni => { row with receiveEnd := some ⟨0, .finished⟩, receiveEndTaken := true }
   | .peerUni => { row with sendEnded := true }
@@ -1226,7 +1237,7 @@ theorem initial_resources (config : Configuration) : (initial config).Resources 
 theorem freshRow_bounded (s : State) (kind : Kind) (ordinal : Nat) : (s.freshRow kind ordinal).Bounded := by
   have base := Row.initial_bounded
     (⟨s.epoch, 4 * ordinal + kind.tag s.config.server⟩ : Key)
-    s.config.receiveWindow s.config.sendWindow s.config.sendStreamLimit
+    s.config.receiveWindow s.config.sendWindow (s.config.sendLimit kind)
   cases kind <;> try exact base
   refine ⟨base.1, base.2.1, base.2.2.1, base.2.2.2.1, base.2.2.2.2.1, ?_, base.2.2.2.2.2.2⟩
   intro ending ended
@@ -2970,7 +2981,7 @@ theorem reference_meets : Obligations reference := ⟨fun _ => rfl, fun _ _ => �
 
 namespace Examples
 
-def config : Configuration := ⟨false, 1, 1, 1, 1, 4, 4, 4, 4, 4⟩
+def config : Configuration := ⟨false, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4⟩
 def key : Key := ⟨0, 0⟩
 def sendToken : Token := ⟨key, .send, 0⟩
 def receiveToken : Token := ⟨key, .receive, 0⟩
