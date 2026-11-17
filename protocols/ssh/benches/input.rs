@@ -1,6 +1,8 @@
+use fictionet_codec::parse::Span;
 use fictionet_codec::{Fed, Layout};
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_proto_ssh::ssh::{Message, Packet};
+use fictionet_proto_ssh::packet::{self, Framing, NoMac};
+use fictionet_proto_ssh::ssh::Message;
 use ssh_packet::binrw::BinRead;
 use std::{hint::black_box, io::Cursor};
 
@@ -47,18 +49,22 @@ fn frame(payload: &[u8]) -> Vec<u8> {
     bytes
 }
 
-fn packet(bytes: &[u8]) -> Option<Result<Fed<Packet>, fictionet_proto_ssh::ssh::Error>> {
-    let mut parser = Packet::parser();
-    parser.step(Time(0), &mut Piece::new(bytes));
-    parser.next()
+/// Open one whole decrypted packet in the initial epoch (MAC "none").
+fn packet(bytes: &[u8]) -> Option<Span> {
+    packet::open(&Framing::INITIAL, &NoMac, 35000, 0, bytes, &[])
 }
 
-fn packet_bytes(bytes: &[u8]) -> Option<Result<Fed<Packet>, fictionet_proto_ssh::ssh::Error>> {
-    let mut parser = Packet::parser();
-    for byte in bytes {
-        parser.step(Time(0), &mut Piece::new(std::slice::from_ref(byte)));
-    }
-    parser.next()
+/// Seal one packet in place: payload at offset 5, padding pool after it.
+fn seal(bytes: &mut [u8], payload_len: usize) -> Option<usize> {
+    packet::seal(
+        &Framing::INITIAL,
+        &NoMac,
+        35000,
+        0,
+        bytes,
+        payload_len,
+        &mut [],
+    )
 }
 
 fn message(bytes: &[u8]) -> Option<Result<Fed<Message>, fictionet_proto_ssh::ssh::Error>> {
@@ -87,16 +93,18 @@ fn main() {
         ("text", &fields),
     ] {
         let wire = frame(payload);
-        assert!(matches!(packet(&wire), Some(Ok(Fed::Last(_)))));
+        let span = packet(&wire).expect("the packet opens");
+        assert!(&wire[span.start..span.end] == payload);
         assert!(matches!(message(payload), Some(Ok(Fed::Last(_)))));
-        measure(&format!("current frame {name}"), &wire, 2_000_000, packet);
-        let bytewise_iterations = if wire.len() < 64 { 200_000 } else { 2000 };
-        measure(
-            &format!("current frame bytewise {name}"),
-            &wire,
-            bytewise_iterations,
-            packet_bytes,
-        );
+        measure(&format!("open {name}"), &wire, 2_000_000, packet);
+        let mut room = vec![0u8; 5 + payload.len() + 255];
+        room[5..5 + payload.len()].copy_from_slice(payload);
+        let total = seal(&mut room, payload.len()).expect("the payload fits");
+        assert!(packet(&room[..total]).is_some());
+        let mut buffer = room.clone();
+        measure(&format!("seal {name}"), &room, 2_000_000, |_| {
+            seal(black_box(&mut buffer), black_box(payload.len()))
+        });
         let decode_iterations = if payload.len() < 64 {
             2_000_000
         } else if name == "huge opaque" {
@@ -150,6 +158,7 @@ fn main() {
         ("maximum length", &[255, 255, 255, 255, 4][..]),
         ("misaligned", &[0, 0, 0, 13, 4][..]),
     ] {
-        measure(&format!("current frame {name}"), bytes, 2_000_000, packet);
+        assert!(packet(bytes).is_none());
+        measure(&format!("open {name}"), bytes, 2_000_000, packet);
     }
 }
