@@ -1,4 +1,4 @@
-import IpEngineSpec
+import IpProgress
 
 /-!
 # The IP engine spec: the four "spec done" checks
@@ -24,9 +24,8 @@ import IpEngineSpec
    `takeTransmitted_admitted`, `Interface.Obligations.no_deadlock`): in every
    state within the budget the clock can move to any later time, a queued
    output can be handed over, and an ARP input is taken. For an
-   implementation this holds in every reachable state. Open: that the engine
-   relation has a result for every IPv4 and IPv6 packet (it is proved for
-   ARP, and used as a hypothesis for packets).
+   implementation this holds in every reachable state. Every IPv4, IPv6 and
+   ARP packet input has a result, including arbitrary malformed octets.
 -/
 
 namespace IpSpec
@@ -218,18 +217,18 @@ namespace Interface
 * a non-empty receive queue hands over its head;
 * a non-empty link queue hands over its head;
 * every ARP input is taken;
-* every link input the engine relation has a result for is taken, by the
-  ordinary rule or by the congestion drop. -/
+* every link input is taken, by the ordinary rule or by the congestion drop.
+  Packet totality follows from receive and ICMP service totality and the
+  private-queue invariant proved over reachable states. -/
 theorem Obligations.no_deadlock {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) :
     (∀ now, (e.view s).now ≤ now → ∃ after, e.step s (.tick now) = some after) ∧
     ((e.view s).received ≠ [] → ∃ output after, e.receive s = some (output, after)) ∧
     ((e.view s).transmitted ≠ [] → ∃ frame after, e.transmit s = some (frame, after)) ∧
     (∀ p, ∃ after, e.input s (.arp p) = some after) ∧
-    (∀ input, (∃ after, Transition cfg (e.view s) input.message after) →
-      ∃ after, e.input s input = some after) := by
+    (∀ input, ∃ after, e.input s input = some after) := by
   refine ⟨fun now later => ?_, fun queued => ?_, fun queued => ?_, fun p => ?_,
-    fun input enabled => o.lower_progress cfg r input enabled⟩
+    fun input => o.packet_input cfg r input⟩
   · exact o.step_progress cfg s (.tick now) r
       (tick_admitted cfg (e.view s) now later (o.capacity cfg s r))
   · have handed := o.receive cfg r
