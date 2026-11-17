@@ -28,10 +28,11 @@ impl Matches<u64> for Handle {
     }
 }
 
-/// Live TCP connections and the next fresh handle. Closed rows are reusable,
-/// while the high-water mark prevents an old handle from being admitted again.
+/// Live TCP connections and the newest handle admitted. Closed rows are
+/// reusable, while the newest handle prevents an old one from being
+/// admitted again. Every `u64` handle is usable once, `u64::MAX` included.
 pub struct Connections<const C: usize> {
-    pub next_connection: u64,
+    pub newest: Option<u64>,
     pub rows: Table<u64, Connection, C>,
 }
 
@@ -45,23 +46,25 @@ impl<const C: usize> Connections<C> {
     /// Start with no live connections.
     pub fn new() -> Self {
         Self {
-            next_connection: 0,
+            newest: None,
             rows: Table::new(),
         }
     }
 
-    /// Register a fresh TCP handle when the connection table has room.
-    /// TCP management supplies its role, endpoint and port policy.
+    /// Register a handle newer than every admitted one when the connection
+    /// table has room. TCP management supplies its role, endpoint and port
+    /// policy.
     pub fn opened(&mut self, connection: Connection) -> bool {
-        if connection.id < self.next_connection {
-            return false;
-        }
-        if connection.id == u64::MAX {
+        let fresh = match self.newest {
+            Some(newest) => newest < connection.id,
+            None => true,
+        };
+        if !fresh {
             return false;
         }
         match self.rows.insert(connection.id, connection) {
             Ok(_) => {
-                self.next_connection = connection.id + 1;
+                self.newest = Some(connection.id);
                 true
             }
             Err(_) => false,
@@ -78,16 +81,19 @@ impl<const C: usize> Connections<C> {
     }
 }
 
-/// One client request retained until its reply, failure, or close.
+/// One client request retained until its reply, failure, or close. `sent`
+/// records that TCP management has taken the request: only then can a
+/// response match it [TCP 4.4.1.3].
 pub struct Pending<Q> {
-    pub connection: u64,
     pub request: Q,
+    pub sent: bool,
 }
 
-/// At most sixteen outstanding client transactions. The table row itself
-/// is the transaction identifier. Identifier sixteen remains free when full.
+/// At most sixteen outstanding client transactions, each keyed by its
+/// connection. The table row itself is the transaction identifier.
+/// Identifier sixteen remains free when full.
 pub struct ClientPending<Q> {
-    rows: Table<(), Pending<Q>, 16>,
+    rows: Table<u64, Pending<Q>, 16>,
 }
 
 impl<Q> Default for ClientPending<Q> {
@@ -109,15 +115,94 @@ impl<Q> ClientPending<Q> {
         }
     }
 
-    /// Retain a request and return its transaction identifier.
-    pub fn reserve(&mut self, pending: Pending<Q>) -> Option<u16> {
-        match self.rows.insert((), pending) {
+    /// Retain a request on its connection, not yet sent, and return its
+    /// transaction identifier.
+    pub fn reserve(&mut self, connection: u64, request: Q) -> Option<u16> {
+        match self.rows.insert(
+            connection,
+            Pending {
+                request,
+                sent: false,
+            },
+        ) {
             Ok(at) => Some(at as u16),
             Err(_) => None,
         }
     }
 
-    /// Release a transaction identifier after completion or cancellation.
+    /// TCP management has taken the request with this identifier.
+    pub fn sent(&mut self, tid: u16) -> bool {
+        match self.rows.get_mut(tid as usize) {
+            Some(pending) => {
+                pending.sent = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether a response on `connection` with `tid` answers a pending
+    /// request: one on that same connection that has been sent [TCP 4.4.1.3].
+    fn matched(&self, connection: u64, tid: u16) -> bool {
+        self.holds(tid as usize, connection) && self.was_sent(tid as usize)
+    }
+
+    /// Whether row `at` holds a transaction on `connection`.
+    fn holds(&self, at: usize, connection: u64) -> bool {
+        match self.rows.key(at) {
+            Some(key) => *key == connection,
+            None => false,
+        }
+    }
+
+    /// Whether row `at` holds a transaction that has been sent.
+    fn was_sent(&self, at: usize) -> bool {
+        match self.rows.get(at) {
+            Some(pending) => pending.sent,
+            None => false,
+        }
+    }
+
+    /// The request a response on `connection` with `tid` answers, to read
+    /// the response against. Any other response is unmatched.
+    pub fn matching(&self, connection: u64, tid: u16) -> Option<&Q> {
+        if !self.matched(connection, tid) {
+            return None;
+        }
+        match self.rows.get(tid as usize) {
+            Some(pending) => Some(&pending.request),
+            None => None,
+        }
+    }
+
+    /// Retire the transaction a response completes and return its request.
+    /// An unmatched response changes nothing.
+    pub fn complete(&mut self, connection: u64, tid: u16) -> Option<Q> {
+        if !self.matched(connection, tid) {
+            return None;
+        }
+        match self.rows.remove(tid as usize) {
+            Some((_, pending)) => Some(pending.request),
+            None => None,
+        }
+    }
+
+    /// Retire one transaction of a closed connection and return its
+    /// identifier and request for the negative confirmation. Repeat until
+    /// `None`: each transaction is returned once, and other connections'
+    /// transactions stay.
+    pub fn close_next(&mut self, connection: u64) -> Option<(u16, Q)> {
+        match self.rows.find(&Handle(connection)) {
+            Some(at) => match self.rows.remove(at) {
+                Some((_, pending)) => Some((at as u16, pending.request)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// Release a transaction identifier after a local failure or
+    /// cancellation.
     pub fn release(&mut self, tid: u16) -> bool {
         self.rows.remove(tid as usize).is_some()
     }
@@ -149,24 +234,26 @@ mod tests {
         assert!(!connections.closed(4));
         assert!(!connections.opened(first));
         assert!(connections.opened(third));
-        assert_eq!(connections.next_connection, 10);
         assert_eq!(connections.rows.get(0).unwrap().id, 9);
         assert_eq!(connections.rows.get(1).unwrap().id, 8);
     }
 
     #[test]
-    fn admission_refuses_unrepresentable_successor() {
-        let mut connections: Connections<1> = Connections::new();
-        let connection = Connection {
+    fn the_last_handle_is_admitted_once() {
+        let mut connections: Connections<2> = Connections::new();
+        let last = Connection {
             id: u64::MAX,
             remote: 0,
             local_port: 502,
             remote_port: 1030,
             role: Role::Server,
         };
-        assert!(!connections.opened(connection));
-        assert_eq!(connections.next_connection, 0);
-        assert_eq!(connections.rows.vacant(), Some(0));
+        assert!(connections.opened(last));
+        assert!(connections.closed(u64::MAX));
+        assert!(!connections.opened(last));
+        let mut older = last;
+        older.id = 7;
+        assert!(!connections.opened(older));
     }
 
     #[test]
@@ -174,32 +261,41 @@ mod tests {
         let mut pending = ClientPending::new();
         for i in 0..16 {
             let tid = pending.fresh_tid(i);
-            assert_eq!(
-                pending.reserve(Pending {
-                    connection: i,
-                    request: i
-                }),
-                Some(tid)
-            );
+            assert_eq!(pending.reserve(i, i), Some(tid));
             assert_eq!(tid, i as u16);
         }
         assert_eq!(pending.fresh_tid(3), 16);
-        assert_eq!(
-            pending.reserve(Pending {
-                connection: 3,
-                request: 20
-            }),
-            None
-        );
+        assert_eq!(pending.reserve(3, 20), None);
         assert!(pending.release(4));
         assert!(!pending.release(4));
         assert_eq!(pending.fresh_tid(3), 4);
-        assert_eq!(
-            pending.reserve(Pending {
-                connection: 3,
-                request: 21
-            }),
-            Some(4)
-        );
+        assert_eq!(pending.reserve(3, 21), Some(4));
+    }
+
+    #[test]
+    fn only_a_sent_request_on_its_connection_matches() {
+        let mut pending = ClientPending::new();
+        let tid = pending.reserve(7, 70).unwrap();
+        assert_eq!(pending.matching(7, tid), None);
+        assert_eq!(pending.complete(7, tid), None);
+        assert!(pending.sent(tid));
+        assert_eq!(pending.matching(8, tid), None);
+        assert_eq!(pending.complete(8, tid), None);
+        assert_eq!(pending.matching(7, tid), Some(&70));
+        assert_eq!(pending.complete(7, tid), Some(70));
+        assert_eq!(pending.complete(7, tid), None);
+    }
+
+    #[test]
+    fn closing_returns_each_transaction_once_and_keeps_other_connections() {
+        let mut pending = ClientPending::new();
+        let first = pending.reserve(1, 10).unwrap();
+        let other = pending.reserve(2, 20).unwrap();
+        let second = pending.reserve(1, 11).unwrap();
+        assert_eq!(pending.close_next(1), Some((first, 10)));
+        assert_eq!(pending.close_next(1), Some((second, 11)));
+        assert_eq!(pending.close_next(1), None);
+        assert!(pending.sent(other));
+        assert_eq!(pending.complete(2, other), Some(20));
     }
 }
