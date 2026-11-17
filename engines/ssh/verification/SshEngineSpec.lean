@@ -101,6 +101,12 @@ notifications for the application. `Transition` is the complete engine relation;
 returns `refused`, not a peer protocol error. Queue insertion commits a send; the
 adapter drains in order.
 
+Receive admission precedes ownership transfer of the next packet. When
+`receiveRoom` is false, the adapter leaves the packet in the lower stream;
+it does not call `receive`, reject the packet, or change a sequence number.
+RFC 4253 sections 4 and 6 place this transport over an ordered byte stream.
+The inbox bound alone does not reserve the other effects of processing.
+
 The protocol adapter implements SshProtoSpec: Ssh.Ident,
 Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq.
 The local wire type names below are aliases for these types. All fields are retained.
@@ -377,6 +383,11 @@ structure Config where
   portAvailable : List (Ssh.BindScope × UInt32) → Ssh.BindScope → UInt32 → Bool
   receiveWindow : UInt32
   receiveMaxPacket : UInt32
+  /-- RFC 4253 sections 4, 6 and 11.4: pending service packets. The
+  previous receive rule admitted an arbitrarily long finite prefix without
+  processing any packet. Stop pulling the byte stream when this queue is
+  full; do not reject a valid packet or advance its sequence number. -/
+  inboxLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -415,7 +426,8 @@ def Config.Valid (c : Config) : Prop :=
     c.passwordChangeSupported = true) ∧
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
-      (m = «name» "hostbased" ∧ c.hostbasedSupported = true))
+      (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
+  0 < c.inboxLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1467,6 +1479,13 @@ processed until the previous request's response has been sent. Other transport t
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
 
+/-- RFC 4253 sections 4, 6 and 11.4: admission happens before the next
+packet is pulled from the ordered stream. Full storage leaves that packet
+with the provider. This is backpressure, not a protocol refusal. Transport
+flow control belongs to the provider. Packet processing and output draining
+remain available. Other retained resources need their own admission rules. -/
+def receiveRoom (c : Config) (s : State) : Prop := s.inbox.length < c.inboxLimit
+
 /-- RFC 4253 section 7.1: first exchange follows identification; a server may send KEXINIT
 before receiving the client's line. No method is run until both identifications and
 KEXINITs are known. -/
@@ -1487,7 +1506,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | invalidIdentification (s) (live : s.closed = false) :
       EngineStep c s .invalidIdentification (disconnect s 8)
   | receive (s p) (live : s.closed = false) (identified : s.peerIdentification.isSome = true)
-      (ours : s.identificationSent = true) :
+      (ours : s.identificationSent = true) (room : receiveRoom c s) :
       EngineStep c s (.receive p) (receive c s p)
   | transportError (s reason) (live : s.closed = false) :
       EngineStep c s (.transportError reason) (disconnect s reason)

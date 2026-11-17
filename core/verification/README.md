@@ -92,6 +92,9 @@ and every Lean package that requires it.
 - `DomainNameSni.lean`: SNI lists with a fixed type bitmap, exact wire size limits
   and the proved hostname validator. `DomainNameSniFacts.lean` relates bitmap
   traversal to the spec's duplicate and payload conditions.
+- `DomainNameUri.lean`: registered-name syntax, complete percent triplets and
+  case-only registered-name comparison. `DomainNameUriFacts.lean` states the
+  specification's scanner recurrence without importing translated code.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
