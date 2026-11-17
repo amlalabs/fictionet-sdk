@@ -220,6 +220,9 @@ impl LiteralParser {
             }
             _ => {}
         }
+        self.finish_byte()
+    }
+    fn finish_byte(&mut self) -> Result<(), Error> {
         if self.state == TextState::Body && self.left == 0 {
             if self.coded {
                 self.decode.end().map_err(|_| Error::Huffman)?;
@@ -323,6 +326,13 @@ impl Indexing {
             Self::Incremental => (6, 64),
             Self::Without => (4, 0),
             Self::Never => (4, 16),
+        }
+    }
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Incremental => "incremental",
+            Self::Without => "without",
+            Self::Never => "never",
         }
     }
 }
@@ -611,11 +621,7 @@ impl Parse for Representations {
                 view.field(
                     FieldName::Is("indexing"),
                     place.at,
-                    Value::Word(match indexing {
-                        Indexing::Incremental => "incremental",
-                        Indexing::Without => "without",
-                        Indexing::Never => "never",
-                    }),
+                    Value::Word(indexing.label()),
                 );
                 match name {
                     Name::Index(i) => show_index(i, false, place, view),
