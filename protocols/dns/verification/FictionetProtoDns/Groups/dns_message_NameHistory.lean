@@ -56,6 +56,24 @@ def dns_message.NameHistory.ready
       let a1 ← Array.update self.links label i4
       ok (label, { self with sizes := a, links := a1 })
 
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameHistory<N>}::publish]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.NameHistory.publish
+  {N : Std.Usize} (self : dns_message.NameHistory N) (suffix : Std.Usize)
+  («end» : Std.Usize) (lengths : Array Std.U8 16384#usize) :
+  Result ((dns_message.NameHistory N) × (Array Std.U8 16384#usize))
+  := do
+  let s ← lift (Array.to_slice lengths)
+  let i := Slice.len s
+  if suffix >= i
+  then ok (self, lengths)
+  else
+    let i1 ← Array.index_usize self.sizes suffix
+    let lengths1 ← Array.update lengths suffix i1
+    let i2 ← lift (UScalar.cast .U16 «end»)
+    let a ← Array.update self.ends suffix i2
+    ok ({ self with ends := a }, lengths1)
+
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameHistory<N>}::complete]: loop 1:
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
@@ -89,24 +107,14 @@ def dns_message.NameHistory.complete_loop0
   then
     let i ← Array.index_usize self.links pending
     let pending1 ← lift (core.convert.num.FromUsizeU16.from i)
-    let s ← lift (Array.to_slice lengths)
-    let i1 := Slice.len s
-    let (a, lengths1) ←
-      if pending < i1
-      then
-        do
-        let i2 ← Array.index_usize self.sizes pending
-        let a1 ← Array.update lengths pending i2
-        let i3 ← lift (UScalar.cast .U16 «end»)
-        let a2 ← Array.update self.ends pending i3
-        ok (a2, a1)
-      else ok (self.ends, lengths)
-    let i2 ← Array.index_usize self.waiting pending
-    let parent ← lift (core.convert.num.FromUsizeU16.from i2)
-    let (self1, pending2) ←
-      dns_message.NameHistory.complete_loop0_loop0 { self with ends := a }
-        before pending1 pending parent
-    dns_message.NameHistory.complete_loop0 self1 «end» before lengths1
+    let (self1, lengths1) ←
+      dns_message.NameHistory.publish self pending «end» lengths
+    let i1 ← Array.index_usize self1.waiting pending
+    let parent ← lift (core.convert.num.FromUsizeU16.from i1)
+    let (self2, pending2) ←
+      dns_message.NameHistory.complete_loop0_loop0 self1 before pending1
+        pending parent
+    dns_message.NameHistory.complete_loop0 self2 «end» before lengths1
       pending2
   else ok (self, lengths)
 partial_fixpoint
