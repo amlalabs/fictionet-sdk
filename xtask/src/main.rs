@@ -1074,7 +1074,8 @@ fn translate_crate(
             extract.args(["--exclude", &item]);
         }
     }
-    extract.args(["--", "--lib"]);
+    // Translate the same Rust target on every host, including standard-library MIR.
+    extract.args(["--", "--lib", "--target", "x86_64-unknown-linux-gnu"]);
     let (extracted, charon_skipped) = extract_llbc(run, translation, &mut extract, &llbc)?;
     // `-no-source-lines`: doc comments name the Rust file but not the lines,
     // so a line added in Rust leaves the Lean of later functions unchanged
