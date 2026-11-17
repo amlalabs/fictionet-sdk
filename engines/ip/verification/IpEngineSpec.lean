@@ -4287,13 +4287,28 @@ uniqueness: `Obligations.identification` proves, for every implementation and
 every sequence of its steps, that a used Identification stays taken for its
 lifetime and cannot be sent again (RFC 6864 4.3; RFC 8200 4.5).
 
-The protocol's contracts for reassembly (`Ipv4ReassemblyContract`,
-`Ipv4TimedReassemblyContract`, `Ipv6ReassemblyContract`), the ICMP responders
-(`Icmp4AllowedAction`,
-`Icmp6AllowedAction`, `Icmp4ErrorFor`, `EchoReplyFor`, `Icmp6EchoReplyFor`)
-and ICMPv6 rate limiting over a trace (`Icmp6RateLimited`) are not yet joined
-to the engine by a theorem. An implementation meets those RFC rules as
-`Transition` states them.
+The other protocol contracts are joined in their own modules, which import
+this one:
+* `IpRateLimit`: `Icmp6RateLimited` over every trace and for every
+  implementation (`trace_limited`, `Obligations.rate_limited`).
+* `IpReassembly4`: what `Receive4.finish` dispatches is the protocol's
+  `Ipv4Reassembly` of the fragments received, within the timeout
+  (`reassembly_sound`), and a complete aligned set of at most 576 octets is
+  delivered (`delivers_576`).
+* `IpReassembly6`: what `Receive6.finish` continues with is the protocol's
+  `Ipv6Reassembly` of the fragments received (`finish_reassembly`), with the
+  timeout and overlap reports (`timeout_report`, `overlap_report`).
+* `IpIcmpResponder`: received ICMP and ICMPv6 messages get an action
+  `Icmp4AllowedAction` and `Icmp6AllowedAction` allow, and originated errors
+  meet `Icmp4ErrorForbidden`, `Icmp4Quote`, `Icmp6ErrorForbidden`,
+  `Icmp6Quote`, `Icmp6SourceAddress` and `Icmp6NotForCongestion`.
+* `IpSpecDone`: the memory bound and the absence of deadlock.
+
+Not yet joined: instances of `Ipv4ReassemblyContract`,
+`Ipv4TimedReassemblyContract` and `Ipv6ReassemblyContract` for a function
+defined from the engine; `EchoReplyFor` and `Icmp6EchoReplyFor` on the encoded
+reply; `Icmp4ErrorFor` and `Icmp6ErrorFor`. Each module's header says exactly
+what it leaves open.
 -/
 
 namespace Interface
