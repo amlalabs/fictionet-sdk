@@ -1,10 +1,12 @@
 import IpEngineSpec
 
-/-! # The IP specs can be met together
+/-! # The current IP obligation structures can be met together
 
 Spec-only; this file imports no translation. It gives a plain Lean model of an
-IP implementation and proves that it meets every obligation of the two IP
-specs at once (`ip_satisfiable`):
+IP implementation and proves that it meets every field of the two current
+obligation structures at once (`ip_satisfiable`). This does not cover the
+protocol host contracts omitted by those structures; `run_input_disagreement`
+exhibits their incompatible receive interpretations:
 
 * the protocol spec's `FictionetSpec.Ip.Interface.Obligations` for a codec
   (`codec`): the IPv4, IPv6, ICMP and ICMPv6 receivers reject exactly for real
@@ -783,6 +785,31 @@ theorem run_encode_minimal : ∃ b, codec.encode4 minimalDatagram = some b ∧
 theorem run_reject_empty : ∃ e, codec.decode4 [] = .error e :=
   receive4.rejects_when_required [] ⟨.truncated, by unfold Ipv4HasError; decide, rfl⟩
 
+/-- The public message operation cannot consume an output without returning
+it, even when the caller submits an internal take message explicitly. -/
+theorem run_public_take_refused (state : IpSpec.Config × IpSpec.Machine) :
+    engine.submit state .takeReceived = none ∧
+    engine.submit state .takeTransmitted = none := ⟨rfl, rfl⟩
+
+/-- All current obligation fields hold, yet the input operation delivers
+octets rejected by the codec. This is an actual call of the witness engine,
+not a selection of a transition that the engine might never take. -/
+theorem run_input_disagreement :
+    engine.input
+      (IpSpec.Interface.shortRecordRouteConfig,
+        IpSpec.Interface.start IpSpec.Interface.shortRecordRouteConfig 0)
+      (.ipv4 IpSpec.Interface.shortRecordRoute false) =
+      some (IpSpec.Interface.shortRecordRouteConfig,
+        IpSpec.Interface.shortRecordRouteDelivered
+          (IpSpec.Interface.start IpSpec.Interface.shortRecordRouteConfig 0)) ∧
+    ∃ error, codec.decode4 IpSpec.Interface.shortRecordRoute = .error error := by
+  constructor
+  · change engine.step _ (.packet4 IpSpec.Interface.shortRecordRoute false) = _
+    have enabled := Exists.intro _ IpSpec.Interface.shortRecordRoute_received
+    rw [engine_step _ _ _ enabled,
+      IpSpec.Interface.shortRecordRoute_forced (Classical.choose_spec enabled)]
+  · exact IpSpec.Interface.shortRecordRoute_codec_rejected codec codec_obligations
+
 abbrev s0 : IpSpec.Machine := IpSpec.Interface.start config 0
 
 theorem s0_reachable : engine.Reachable config (config, s0) :=
@@ -835,6 +862,11 @@ theorem run_take_ttl7 :
   have enabled : ∃ after, IpSpec.Transition config s0 (.setTtl 7) after :=
     ⟨_, .setTtl _ 7 ⟨by decide, by decide⟩⟩
   rw [engine_step _ _ _ enabled, setTtl7_taken _ _ (Classical.choose_spec enabled)]
+
+/-- An ordinary public message still makes progress through the wrapper. -/
+theorem run_submit_ttl7 :
+    engine.submit (config, s0) (.setTtl 7) = some (config, { s0 with ttl := 7 }) :=
+  run_take_ttl7
 
 /-- A UDP datagram from this host to a neighbor on its subnet, Don't Fragment set. -/
 def request : IpSpec.Send :=
@@ -901,6 +933,9 @@ end Runs
 end IpSatisfiable
 
 #print axioms IpSatisfiable.ip_satisfiable
+#print axioms IpSatisfiable.Runs.run_public_take_refused
+#print axioms IpSatisfiable.Runs.run_input_disagreement
+#print axioms IpSatisfiable.Runs.run_submit_ttl7
 #print axioms IpSatisfiable.spi_from_caller
 #print axioms IpSatisfiable.Runs.run_decode_minimal
 #print axioms IpSatisfiable.Runs.run_encode_minimal

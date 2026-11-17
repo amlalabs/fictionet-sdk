@@ -3741,29 +3741,32 @@ address assignment, transport delivery evidence and cryptographic provider.
 values. Lists of octets can be represented by caller-owned slices or spans;
 the interpretation function must preserve their contents and order.
 
-`step` consumes one message. `some` means it took that input; `none` means
-there is no enabled transition, for example an empty queue poll, a backwards
-clock or a stale delivery callback. A rejected send or setting is consumed and
+The Rust `step` operation implements `Engine.submit`, which consumes one
+message. `some` means it took that input. `none` means the input was not taken:
+an internal take message is refused by the public entry point; other messages
+have no enabled transition, for example a backwards clock or a stale delivery
+callback. A rejected send or setting is consumed and
 queues the existing refusal output. Packet inputs include every malformed byte
 string. Implementations cannot use packet validity as a precondition.
 
 There is one way to take a queued item. `Engine.receive` and
 `Engine.transmit` read the head with `peekReceived` or `peekTransmitted`, then
 step `takeReceived` or `takeTransmitted` (the `Transition.receive` and
-`Transition.transmitted` rules). Callers use these two functions. A bare
-`step` with a take message removes the head without handing it to anyone.
+`Transition.transmitted` rules). Callers use these two functions.
+`Engine.step` is the internal transition primitive, used by those wrappers;
+it is not an additional Rust entry point. `Engine.submit` rejects both take
+messages, so the public message operation cannot silently lose a queue item.
 
-ICMP work: `pendingIcmp` peeks at the head semantic message. The driver
-encodes its body with the protocol codec: `codec.encodeIcmp4`, or
-`codec.encodeIcmp6` with the outgoing addresses converted by `addr6`.
-`icmpEncoded_of_icmp4` and `icmpEncoded_of_icmp6` prove that such a body
-passes the engine's `IcmpEncoded` check. The engine's own sender builds the
-IP packet or fragments around it, the same sender that serves `send`
-(`Emits4`, `Emits6`, `Fragments4`, `Fragments6`). The protocol IP encoder is
-not used there: the engine accepts datagrams that the codec must reject
-(`shortRecordRoute_disagrees`), and an Echo Reply to one reflects its Record
-Route option (`echoOptions4`).
-The driver then submits `emitIcmp`. All produced link frames go through
+ICMP work belongs to the engine. `pendingIcmp` observes its head without
+transferring responsibility for the queue to the caller. The internal
+`emitIcmp` transition checks both an encoded body (`IcmpEncoded`) and complete
+IP packets or fragments (`Emits4`, `Emits6`, `Fragments4`, `Fragments6`).
+`icmpEncoded_of_icmp4` and `icmpEncoded_of_icmp6` relate successful codec body
+encodings to the body check, with the latter's explicit address and length
+premises. They do not establish encodability of every queued message or
+packet emission progress. There is currently no complete proved codec-to-engine
+adapter for this work; the previously described external driver workflow is
+not a guaranteed Rust API. All produced link frames go through
 `Engine.transmit`; the link resolves each frame's selected next hop.
 
 The engine's receive path does not call the codec. `wellFormed4_iff` proves
@@ -3844,6 +3847,7 @@ or filter data. All protocol decisions belong to the implementation's calls.
 The public observers let a Rust caller consume outputs without reading state. -/
 structure Engine (State : Type) where
   new : Config → Nat → Option State
+  /-- Internal transition primitive; the public message operation is `submit`. -/
   step : State → Message → Option State
   peekReceived : State → Option Output
   peekTransmitted : State → Option Frame
@@ -3851,6 +3855,24 @@ structure Engine (State : Type) where
   view : State → Machine
   codec : FictionetSpec.Ip.Interface.Codec
   security : Security
+
+/-- Public message entry point. Queue items can be removed only through the
+operations that return them to the caller. -/
+def Engine.submit {State : Type} (e : Engine State) (s : State) : Message → Option State
+  | .takeReceived | .takeTransmitted => none
+  | message => e.step s message
+
+/-- The link has stripped its header and supplied the actual link group flag
+and family. No assumption on the IP bytes is required, including validity or
+agreement with the stateless codec. -/
+def Engine.input {State : Type} (e : Engine State) (s : State) (input : LinkInput) : Option State :=
+  e.submit s input.message
+
+theorem Engine.submit_takeReceived {State : Type} (e : Engine State) (s : State) :
+    e.submit s .takeReceived = none := rfl
+
+theorem Engine.submit_takeTransmitted {State : Type} (e : Engine State) (s : State) :
+    e.submit s .takeTransmitted = none := rfl
 
 /-- Hand the head of the receive queue to the transport or service above:
 read it, then step `takeReceived`. This is the only drain of that queue. -/
@@ -3902,6 +3924,43 @@ structure Obligations {State : Type} (e : Engine State) : Prop where
     e.pendingIcmp s = (e.view s).icmpTransmitted.head?
   codec : FictionetSpec.Ip.Interface.Obligations e.codec
   security : IpsecServiceContract e.security.crypto e.security.install e.security.receive e.security.send
+
+/-- Successful public messages obey the same transition duties and stay
+reachable. Internal queue messages cannot succeed through this operation. -/
+theorem Obligations.submit_sound {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s after : State} (r : e.Reachable cfg s) (message : Message)
+    (taken : e.submit s message = some after) :
+    Guarantees cfg (e.view s) message (e.view after) ∧ e.Reachable cfg after := by
+  have primitive : e.step s message = some after := by
+    cases message <;> simp_all [Engine.submit]
+  exact ⟨o.step_sound cfg s message after r primitive, .step s after message r primitive⟩
+
+/-- Every enabled public message makes progress. The two internal take
+messages are serviced exclusively by the value-returning queue operations. -/
+theorem Obligations.submit_progress {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) (message : Message)
+    (receive : message ≠ .takeReceived) (transmit : message ≠ .takeTransmitted)
+    (enabled : ∃ after, Transition cfg (e.view s) message after) :
+    ∃ after, e.submit s message = some after := by
+  have call : e.submit s message = e.step s message := by
+    cases message <;> simp_all [Engine.submit]
+  rw [call]
+  exact o.step_progress cfg s message r enabled
+
+/-- The lower boundary is an actual operation covered by the implementation
+duties. Its result is exactly a transition on the supplied family, bytes and
+link indication; every enabled packet input must be consumed. -/
+theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput) :
+    (∀ after, e.input s input = some after →
+      Guarantees cfg (e.view s) input.message (e.view after) ∧ e.Reachable cfg after) ∧
+    ((∃ after, Transition cfg (e.view s) input.message after) →
+      ∃ after, e.input s input = some after) := by
+  have call : e.input s input = e.step s input.message := by
+    cases input <;> rfl
+  rw [call]
+  exact ⟨fun after h => ⟨o.step_sound cfg s _ after r h, .step s after _ r h⟩,
+    o.step_progress cfg s _ r⟩
 
 /-- `Engine.receive` hands over exactly the head of the receive queue and
 removes only it; it fails only on an empty queue. -/
@@ -4207,6 +4266,145 @@ theorem shortRecordRoute_disagrees :
     ⟨.optionBadLength 21, ?_, rfl⟩, by decide +kernel⟩
   refine ⟨by unfold FictionetSpec.Ip.V4HeaderTrusted ChecksumVerifies; decide +kernel, ?_⟩
   exact Or.inr (Or.inl ⟨20, .tlv 7 4 [4, 0], by decide +kernel, by decide +kernel⟩)
+
+/-- An ordinary host configuration owning the destination of the option
+counterexample. It retains both IP families and their ordinary transports. -/
+def shortRecordRouteConfig : Config :=
+  { RfcExamples.config with
+    local4 := fun a => a == [192, 0, 2, 2]
+    upper4 := fun p => p == 17 || RfcExamples.config.upper4 p }
+
+theorem shortRecordRouteConfig_valid : shortRecordRouteConfig.Valid := by
+  refine { RfcExamples.config_valid with local4 := ?_ }
+  intro a h
+  have same : a = [192, 0, 2, 2] := by simpa [shortRecordRouteConfig] using h
+  subst a
+  decide +kernel
+
+def shortRecordRouteDelivered (s : Machine) : Machine :=
+  s.deliver (delivery4 (stampHeader4 s.now (some [192, 0, 2, 2]) (header4 shortRecordRoute))
+    (payload4 shortRecordRoute) (datagram4 shortRecordRoute)
+    (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false)
+    (some [192, 0, 2, 2]))
+
+/-- The disagreement reaches the transport queue from a valid initial host;
+it is not merely a difference between two unused parsing helpers. -/
+theorem shortRecordRoute_received :
+    Transition shortRecordRouteConfig (start shortRecordRouteConfig 0)
+      (.packet4 shortRecordRoute false)
+      (shortRecordRouteDelivered (start shortRecordRouteConfig 0)) := by
+  apply Transition.packet4 _ _ _ shortRecordRoute false
+  · apply Receive4.whole _ (start shortRecordRouteConfig 0) _ shortRecordRoute false
+    · exact shortRecordRoute_disagrees.1
+    · unfold Addressed4
+      decide +kernel
+    · exact shortRecordRoute_disagrees.2.1
+    · decide +kernel
+    · exact Or.inl rfl
+    · apply Dispatch4.upper _ (some [192, 0, 2, 2])
+      · decide +kernel
+      · decide +kernel
+      · unfold SpecDest
+        change some [192, 0, 2, 2] = some (destination4 (header4 shortRecordRoute))
+        decide +kernel
+  · apply IcmpDrain.done <;> rfl
+
+/-- Every codec meeting the protocol obligations rejects the very octets
+the engine can deliver. No choice of conforming codec repairs this gap. -/
+theorem shortRecordRoute_codec_rejected (c : FictionetSpec.Ip.Interface.Codec)
+    (o : FictionetSpec.Ip.Interface.Obligations c) :
+    ∃ error, c.decode4 shortRecordRoute = .error error :=
+  o.receive4.rejects_when_required _ shortRecordRoute_disagrees.2.2.1
+
+/-- Draining already empty internal work queues cannot change the machine. -/
+theorem icmpDrain_empty {cfg : Config} {s after : Machine}
+    (controls : s.controls = []) (errors : s.errors = [])
+    (drain : IcmpDrain cfg s after) : after = s := by
+  cases drain <;> simp_all
+
+/-- Every allowed receive transition delivers the counterexample. Choosing
+a different permitted transition cannot reconcile the codec with the engine. -/
+theorem shortRecordRoute_forced {after : Machine}
+    (taken : Transition shortRecordRouteConfig (start shortRecordRouteConfig 0)
+      (.packet4 shortRecordRoute false) after) :
+    after = shortRecordRouteDelivered (start shortRecordRouteConfig 0) := by
+  have ok := shortRecordRoute_disagrees.1
+  have clean := shortRecordRoute_disagrees.2.1
+  have addressed : Addressed4 shortRecordRouteConfig shortRecordRoute false := by
+    unfold Addressed4
+    decide +kernel
+  have whole : v4MF shortRecordRoute = false ∧ v4FragmentOffset shortRecordRoute = 0 := by
+    decide +kernel
+  cases taken
+  rename_i middle received drained
+  cases received <;> try contradiction
+  rename_i s1 ok' clean' whole' flush addressed' dispatch
+  have flushed : s1 = start shortRecordRouteConfig 0 :=
+    flush.elim id (fun h => h.2.trans (by rfl))
+  subst s1
+  cases dispatch <;> try contradiction
+  rename_i spec protocol' known' specific
+  have same : spec = some [192, 0, 2, 2] := by
+    change spec = some [192, 0, 2, 2] at specific
+    exact specific
+  subst spec
+  exact icmpDrain_empty rfl rfl drained
+
+/-- A necessary part of using the protocol codec as the receive boundary:
+every IPv4 datagram handed to the transport has a codec interpretation. -/
+def CodecAgrees4 {State : Type} (e : Engine State) : Prop :=
+  ∀ cfg s delivery, e.Reachable cfg s →
+    Output.deliver delivery ∈ (e.view s).received → delivery.ipv6 = false →
+    ∃ packet, e.codec.decode4 delivery.invoking = .ok packet
+
+theorem initial_eq_start {cfg : Config} {s : Machine} (h : Initial cfg s) :
+    s = start cfg s.now := by
+  cases s
+  simp_all [Initial, start]
+
+/-- The current engine and codec obligations cannot be extended with even
+this necessary receive-agreement condition. Both soundness and progress are
+used, so an implementation cannot repair the discrepancy by refusing input. -/
+theorem no_codec_agreement4 {State : Type} (e : Engine State) :
+    ¬ (Obligations e ∧ CodecAgrees4 e) := by
+  rintro ⟨o, agrees⟩
+  obtain ⟨s, created⟩ := o.initializes shortRecordRouteConfig 0 shortRecordRouteConfig_valid
+  have initial := o.initial shortRecordRouteConfig 0 s shortRecordRouteConfig_valid created
+  have view : e.view s = start shortRecordRouteConfig 0 := by
+    rw [initial_eq_start initial.1, initial.2]
+  have reachable : e.Reachable shortRecordRouteConfig s :=
+    .initial 0 s shortRecordRouteConfig_valid created
+  have enabled : ∃ after,
+      Transition shortRecordRouteConfig (e.view s) (.packet4 shortRecordRoute false) after := by
+    rw [view]
+    exact ⟨_, shortRecordRoute_received⟩
+  obtain ⟨after, taken⟩ := o.step_progress _ s _ reachable enabled
+  have sound := o.step_sound _ s _ after reachable taken
+  rw [Guarantees, view] at sound
+  have output := shortRecordRoute_forced sound
+  let delivery := delivery4
+    (stampHeader4 0 (some [192, 0, 2, 2]) (header4 shortRecordRoute))
+    (payload4 shortRecordRoute) (datagram4 shortRecordRoute)
+    (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false)
+    (some [192, 0, 2, 2])
+  have member : Output.deliver delivery ∈ (e.view after).received := by
+    rw [output]
+    simp [shortRecordRouteDelivered, start, Machine.deliver, delivery]
+  obtain ⟨packet, decoded⟩ := agrees _ after delivery (.step s after _ reachable taken) member rfl
+  change e.codec.decode4 (datagram4 shortRecordRoute) = .ok packet at decoded
+  have original : datagram4 shortRecordRoute = shortRecordRoute := by decide +kernel
+  rw [original] at decoded
+  obtain ⟨error, rejected⟩ := shortRecordRoute_codec_rejected e.codec o.codec
+  rw [rejected] at decoded
+  cases decoded
+
+#print axioms shortRecordRoute_received
+#print axioms shortRecordRoute_codec_rejected
+#print axioms shortRecordRoute_forced
+#print axioms no_codec_agreement4
+#print axioms Obligations.submit_sound
+#print axioms Obligations.submit_progress
+#print axioms Obligations.input
 
 end Agreement
 
