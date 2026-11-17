@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore
 public import FictionetProtoLink
 public import FictionetCodec
+public import FictionetEngineLink.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetEngineLink.Groups.neighbor_Nud
 public import FictionetEngineLink.Groups.neighbor_Nud_Insts_CoreCmpPartialEqNud_eq
 public import FictionetEngineLink.Groups.neighbor_Exact_Insts_Fictionet_coreTableMatchesArrayU816
@@ -25,35 +26,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::confirm]: loop 0:
-    Source: 'engines/link/src/neighbor.rs'
-    Visibility: public -/
-@[rust_loop]
-def neighbor.Neighbors.confirm_loop
-  {N : Std.Usize} (q : fictionet_core.queue.Queue (Array Std.U8 16#usize) N)
-  (address : Array Std.U8 16#usize) (remaining : Std.Usize) :
-  Result (fictionet_core.queue.Queue (Array Std.U8 16#usize) N)
-  := do
-  if remaining > 0#usize
-  then
-    let (o, q1) ← fictionet_core.queue.Queue.pop q
-    let q2 ←
-      match o with
-      | none => ok q1
-      | some key =>
-        do
-        let b ←
-          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 key
-            address
-        if b
-        then let (_, q3) ← fictionet_core.queue.Queue.push q1 key
-             ok q3
-        else ok q1
-    let remaining1 ← remaining - 1#usize
-    neighbor.Neighbors.confirm_loop q2 address remaining1
-  else ok q
-partial_fixpoint
-
 /-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::confirm]:
     Source: 'engines/link/src/neighbor.rs'
     Visibility: public -/
@@ -87,9 +59,10 @@ def neighbor.Neighbors.confirm
         let i1 ← lift (core.convert.num.FromU128U32.from reachable_time)
         let i2 ← i + i1
         let i3 ← lift (core.convert.num.FromU128U64.from now)
-        let remaining ← fictionet_core.queue.Queue.impl.len self.order
-        let q ← neighbor.Neighbors.confirm_loop self.order address remaining
-        let (_, q1) ← fictionet_core.queue.Queue.push q address
+        let q ←
+          fictionet_core.queue.Queue.move_to_back
+            (Array.Insts.CoreCmpPartialEqArray 16#usize core.cmp.PartialEqU8)
+            self.order address
         let t :=
           get_mut_back (some
             {
@@ -100,6 +73,6 @@ def neighbor.Neighbors.confirm
                 probes := 0#u8,
                 confirmed_at := i3
             })
-        ok { rows := t, order := q1 }
+        ok { rows := t, order := q }
 
 end fictionet_engine_link
