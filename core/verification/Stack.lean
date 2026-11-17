@@ -15,14 +15,52 @@ namespace Machines
 
 /-! ## Refinement -/
 
+/-- From `s`, translated `next` calls give the items `xs`, one each, in
+order, and end at `s'`. -/
+inductive Pulls {S T : Type} (src : Source S T) : S → List T → S → Prop
+  | nil (s : S) : Pulls src s [] s
+  | cons {s s₁ s₂ : S} {x : T} {xs : List T} :
+      src.next s = ok (some x, s₁) → Pulls src s₁ xs s₂ → Pulls src s (x :: xs) s₂
+
 /-- A translated source meets an outlet: every pull is one the outlet
-allows, and the items `ready` shows are the ones that many pulls would give. -/
+allows, and the items `ready` shows are the ones the translated pulls give.
+For every prefix `ready` shows, that many `next` calls from the same state
+give exactly its items, and `skip` ends at the very state they end at. So a
+taker sees the same items, and leaves the same source, whether it reads a
+batch or pulls one item at a time. The outlet's choice stays free until an
+item is shown. -/
 structure SourceRefines {S B T : Type} (src : Source S T) (O : Outlet B T)
     (R : S → B → Prop) : Prop where
   next : ∀ s b, R s b → ∃ o s' b', src.next s = ok (o, s') ∧ O.give b o b' ∧ R s' b'
   ready : ∀ s b, R s b → ∃ sl, src.ready s = ok sl ∧
-    ∀ n : Usize, n.val ≤ sl.val.length → ∃ s' b', src.skip s n = ok s' ∧
-      Gives O.give b (sl.val.take n.val) b' ∧ R s' b'
+    ∀ n : Usize, n.val ≤ sl.val.length → ∃ s', src.skip s n = ok s' ∧
+      Pulls src s (sl.val.take n.val) s'
+
+/-- Translated pulls from a source that meets an outlet are pulls the
+outlet allows. -/
+theorem SourceRefines.pulls {S B T : Type} {src : Source S T} {O : Outlet B T}
+    {R : S → B → Prop} (h : SourceRefines src O R) {s s' : S} {xs : List T}
+    (p : Pulls src s xs s') {b : B} (r : R s b) : ∃ b', Gives O.give b xs b' ∧ R s' b' := by
+  induction p generalizing b with
+  | nil => exact ⟨b, Gives.nil _, r⟩
+  | cons e _ ih =>
+    obtain ⟨o, s₁, b₁, e', g, r₁⟩ := h.next _ b r
+    rw [e] at e'
+    simp only [ok.injEq, Prod.mk.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    obtain ⟨b', gs, r'⟩ := ih r₁
+    exact ⟨b', Gives.some g gs, r'⟩
+
+/-- A skip of what `ready` shows is pulls the outlet allows. -/
+theorem SourceRefines.skips {S B T : Type} {src : Source S T} {O : Outlet B T}
+    {R : S → B → Prop} (h : SourceRefines src O R) {s : S} {b : B} (r : R s b) :
+    ∃ sl, src.ready s = ok sl ∧ ∀ n : Usize, n.val ≤ sl.val.length → ∃ s' b',
+      src.skip s n = ok s' ∧ Gives O.give b (sl.val.take n.val) b' ∧ R s' b' := by
+  obtain ⟨sl, e, k⟩ := h.ready s b r
+  refine ⟨sl, e, fun n hn => ?_⟩
+  obtain ⟨s', e', p⟩ := k n hn
+  obtain ⟨b', g, r'⟩ := h.pulls p r
+  exact ⟨s', b', e', g, r'⟩
 
 /-- A translated `holds` says whether the outlet holds an item. -/
 def HoldsRefines {S B T : Type} (hd : Holds S T) (O : Outlet B T) (R : S → B → Prop) : Prop :=
@@ -168,17 +206,17 @@ section Side
 
 variable {M Ad X X' Y' Y B : Type} {ad : stack.Adapter Ad X X' Y' Y} {R : M → B → Prop}
 
-/-- A default `ready` shows nothing, so it agrees with any outlet. -/
-theorem ready_default {S T : Type} {src : Source S T} {O : Outlet B T} {Rs : S → B → Prop}
+/-- A default `ready` shows nothing, so it agrees with its own pulls. -/
+theorem ready_default {S T : Type} {src : Source S T} {Rs : S → B → Prop}
     (hr : src.ready = Source.ready.default T) (hk : src.skip = Source.skip.default T)
-    (s : S) (b : B) (r : Rs s b) :
+    (s : S) (b : B) (_ : Rs s b) :
     ∃ sl, src.ready s = ok sl ∧
-      ∀ n : Usize, n.val ≤ sl.val.length → ∃ s' b', src.skip s n = ok s' ∧
-        Gives O.give b (sl.val.take n.val) b' ∧ Rs s' b' := by
-  refine ⟨_, by rw [hr]; rfl, fun n hn => ⟨s, b, by rw [hk]; rfl, ?_, r⟩⟩
+      ∀ n : Usize, n.val ≤ sl.val.length → ∃ s', src.skip s n = ok s' ∧
+        Pulls src s (sl.val.take n.val) s' := by
+  refine ⟨_, by rw [hr]; rfl, fun n hn => ⟨s, by rw [hk]; rfl, ?_⟩⟩
   simp [Array.to_slice] at hn
   simp [hn]
-  exact Gives.nil _
+  exact Pulls.nil _
 
 /-- One machine of a stack, pulled from upward: what it gives up, through
 the adapter's `up`. -/
@@ -652,6 +690,30 @@ theorem gives_stack_down (J : Joint Sp₁ Sp₂ f g) (c : A₂) {a₁ a₁' : A�
   | @none d d' _ _ hg _ ih =>
     exact Gives.none (show (Spec.stack J).down.give (d, c) _ (d', c) from ⟨d', hg, rfl⟩) ih
 
+/-- Pulls of the upper machine's upward outputs are pulls of the stack's. -/
+theorem pulls_stack_up {m m' : U} {xs : List (stack.Up Uo)} (p : Pulls u.up m xs m')
+    (s : stack.Stack L U Ad) (hm : s.upper.machine = m) :
+    Pulls (l.stack u ad).up s xs { s with upper := { s.upper with machine := m' } } := by
+  induction p generalizing s with
+  | nil => subst hm; exact Pulls.nil _
+  | @cons m m₁ m₂ x xs e _ ih =>
+    subst hm
+    exact Pulls.cons
+      (by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.next, e])
+      (ih { s with upper := { s.upper with machine := m₁ } } rfl)
+
+/-- Pulls of the lower machine's downward outputs are pulls of the stack's. -/
+theorem pulls_stack_down {m m' : L} {xs : List (stack.Down D)} (p : Pulls l.down m xs m')
+    (s : stack.Stack L U Ad) (hm : s.lower.machine = m) :
+    Pulls (l.stack u ad).down s xs { s with lower := { s.lower with machine := m' } } := by
+  induction p generalizing s with
+  | nil => subst hm; exact Pulls.nil _
+  | @cons m m₁ m₂ x xs e _ ih =>
+    subst hm
+    exact Pulls.cons
+      (by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.next, e])
+      (ih { s with lower := { s.lower with machine := m₁ } } rfl)
+
 /-- The stack's upward outputs are the pair's: the upper machine's. -/
 theorem up_refines (h₂ : SourceRefines u.up Sp₂.up R₂) (J : Joint Sp₁ Sp₂ f g) :
     SourceRefines (l.stack u ad).up (Spec.stack J).up (stackR (Ad := Ad) R₁ R₂) := by
@@ -664,10 +726,10 @@ theorem up_refines (h₂ : SourceRefines u.up Sp₂.up R₂) (J : Joint Sp₁ Sp
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨sl, e, k⟩ := h₂.ready s.upper.machine a₂ r₂
     refine ⟨sl, e, fun n hn => ?_⟩
-    obtain ⟨m', a₂', e', gv, r₂'⟩ := k n hn
-    exact ⟨{ s with upper := { s.upper with machine := m' } }, (a₁, a₂'),
+    obtain ⟨m', e', p⟩ := k n hn
+    exact ⟨{ s with upper := { s.upper with machine := m' } },
       by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.skip, e'],
-      gives_stack_up J a₁ gv, r₁, r₂'⟩
+      pulls_stack_up p s rfl⟩
 
 /-- The stack's downward outputs are the pair's: the lower machine's. -/
 theorem down_refines (h₁ : SourceRefines l.down Sp₁.down R₁) (J : Joint Sp₁ Sp₂ f g) :
@@ -681,10 +743,10 @@ theorem down_refines (h₁ : SourceRefines l.down Sp₁.down R₁) (J : Joint Sp
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨sl, e, k⟩ := h₁.ready s.lower.machine a₁ r₁
     refine ⟨sl, e, fun n hn => ?_⟩
-    obtain ⟨m', a₁', e', gv, r₁'⟩ := k n hn
-    exact ⟨{ s with lower := { s.lower with machine := m' } }, (a₁', a₂),
+    obtain ⟨m', e', p⟩ := k n hn
+    exact ⟨{ s with lower := { s.lower with machine := m' } },
       by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.skip, e'],
-      gives_stack_down J a₂ gv, r₁', r₂⟩
+      pulls_stack_down p s rfl⟩
 
 /-- The stack's wake is the pair's: the first moment there is when an item
 can cross between the two machines, else the earlier of their wakes. -/
@@ -844,7 +906,7 @@ theorem Refines.reach {S A B U W D : Type} {m : Layer S B U W D}
     exact ⟨a', r', L.inv_giveDown i₁ gv⟩
   | skipUp _ er hn ek ih =>
     obtain ⟨a₁, r₁, i₁⟩ := ih
-    obtain ⟨sl', er', k⟩ := h.up.ready _ a₁ r₁
+    obtain ⟨sl', er', k⟩ := h.up.skips r₁
     rw [er] at er'
     simp only [ok.injEq] at er'
     subst er'
@@ -855,7 +917,7 @@ theorem Refines.reach {S A B U W D : Type} {m : Layer S B U W D}
     exact ⟨a', r', (L.givesUp gv).2 i₁⟩
   | skipDown _ er hn ek ih =>
     obtain ⟨a₁, r₁, i₁⟩ := ih
-    obtain ⟨sl', er', k⟩ := h.down.ready _ a₁ r₁
+    obtain ⟨sl', er', k⟩ := h.down.skips r₁
     rw [er] at er'
     simp only [ok.injEq] at er'
     subst er'

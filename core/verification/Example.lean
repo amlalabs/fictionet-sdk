@@ -380,6 +380,104 @@ theorem three_idle_step_rests {S B : Type} (src : Source S (stack.Up U8)) (O : O
   rw [← same.wake] at due
   cases three_progress.worksBelow inv due idle
 
+/-! ## A source whose batch disagrees with its pulls
+
+One slot, read as whether it is occupied. The outlet lets a pull of an
+occupied slot give the byte one or the byte two, and empty it. The source
+shows the byte one in its batch, gives the byte two on `next`, and empties
+the slot on `skip 1`. Each pull it makes is one the outlet allows, and so is
+each skip of its batch, so the contract that checked those two apart
+accepted it. A taker that reads the batch sees one; a taker that pulls sees
+two. The contract now requires the batch to be what the pulls give, so it
+rejects this source. -/
+
+/-- The outlet: an occupied slot gives one or two, then is empty. -/
+def eitherOut : Outlet Bool U8 where
+  K := Nat
+  rank := natRank
+  measure b := if b then 1 else 0
+  give b o b' := (b = true ∧ (o = some 1#u8 ∨ o = some 2#u8) ∧ b' = false) ∨
+    (b = false ∧ o = none ∧ b' = false)
+  holds b := b = true
+  some_lt := by
+    rintro b _ x (⟨rfl, -, rfl⟩ | ⟨-, e, -⟩)
+    · show (if false = true then 1 else 0) < (if true = true then 1 else 0)
+      decide
+    · cases e
+  some_holds := by
+    rintro b _ x (⟨h, -, -⟩ | ⟨-, e, -⟩)
+    · exact h
+    · cases e
+  none_same := by
+    rintro b _ (⟨-, (e | e), -⟩ | ⟨rfl, -, rfl⟩)
+    · cases e
+    · cases e
+    · exact ⟨by simp, rfl⟩
+
+/-- The source: it shows one and gives two. -/
+def disagree : Source Bool U8 where
+  next s := if s then ok (some 2#u8, false) else ok (none, false)
+  ready s := if s then ok (Slice.from [1#u8] (by simp; scalar_tac))
+    else ok (Slice.from [] (by simp))
+  skip s n := ok (s && decide (n.val = 0))
+
+/-- Each pull it makes is one the outlet allows. -/
+theorem disagree_pulls_allowed (s b : Bool) (r : s = b) :
+    ∃ o s' b', disagree.next s = ok (o, s') ∧ eitherOut.give b o b' ∧ s' = b' := by
+  subst r
+  cases s with
+  | false => exact ⟨none, false, false, rfl, Or.inr ⟨rfl, rfl, rfl⟩, rfl⟩
+  | true => exact ⟨some 2#u8, false, false, rfl, Or.inl ⟨rfl, Or.inr rfl, rfl⟩, rfl⟩
+
+/-- Each skip of its batch is pulls the outlet allows. -/
+theorem disagree_skips_allowed (s b : Bool) (r : s = b) :
+    ∃ sl, disagree.ready s = ok sl ∧ ∀ n : Usize, n.val ≤ sl.val.length → ∃ s' b',
+      disagree.skip s n = ok s' ∧ Gives eitherOut.give b (sl.val.take n.val) b' ∧ s' = b' := by
+  subst r
+  cases s with
+  | false =>
+    refine ⟨_, rfl, fun n hn => ⟨false, false, by simp [disagree], ?_, rfl⟩⟩
+    simp at hn
+    simp [hn]
+    exact Gives.nil _
+  | true =>
+    refine ⟨_, rfl, fun n hn => ?_⟩
+    simp at hn
+    by_cases z : n.val = 0
+    · refine ⟨true, true, by simp [disagree, z], ?_, rfl⟩
+      simp [z]
+      exact Gives.nil _
+    · have one : n.val = 1 := by omega
+      refine ⟨false, false, by simp [disagree, z], ?_, rfl⟩
+      simp [one]
+      exact Gives.some (Or.inl ⟨rfl, Or.inl rfl, rfl⟩) (Gives.nil _)
+
+/-- Its batch and its pulls disagree: `ready` shows one, `next` gives two. -/
+theorem disagree_disagrees :
+    (∃ sl, disagree.ready true = ok sl ∧ sl.val = [1#u8]) ∧
+      disagree.next true = ok (some 2#u8, false) :=
+  ⟨⟨_, rfl, by simp⟩, rfl⟩
+
+/-- The source contract rejects it. -/
+theorem disagree_fails : ¬ SourceRefines disagree eitherOut (fun s b => s = b) := by
+  intro h
+  obtain ⟨sl, e, k⟩ := h.ready true true rfl
+  simp only [disagree, ↓reduceIte, ok.injEq] at e
+  subst e
+  obtain ⟨s', -, p⟩ := k 1#usize (by simp)
+  have first : (Slice.from [1#u8] (by simp; scalar_tac)).val.take (1#usize).val = [1#u8] := by
+    simp
+  rw [first] at p
+  cases p with
+  | cons e _ =>
+    simp only [disagree, ↓reduceIte, ok.injEq, Prod.mk.injEq, Option.some.injEq] at e
+    exact absurd e.1 (by decide)
+
+#print axioms disagree_pulls_allowed
+#print axioms disagree_skips_allowed
+#print axioms disagree_disagrees
+#print axioms disagree_fails
+
 #print axioms three_refines
 #print axioms three_starts
 #print axioms two_starts

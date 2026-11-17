@@ -34,12 +34,14 @@ pub struct Time(pub u64);
 pub trait Source<T> {
     fn next(&mut self) -> Option<T>;
 
-    /// The next items in order, when held contiguously.
+    /// The next items in order, when held contiguously: the items that
+    /// calls of `next` would give, one each.
     fn ready(&self) -> &[T] {
         &[]
     }
 
-    /// Takes the first `n` items of `ready`.
+    /// Takes the first `n` items of `ready`, leaving the source exactly as
+    /// `n` calls of `next` would.
     fn skip(&mut self, n: usize) {
         let _ = n;
     }
@@ -69,7 +71,8 @@ pub trait Room<T> {
 pub trait Wake {
     /// The earliest moment at which a step does something with no new
     /// input. `None` is never. A moment that has passed means the work is
-    /// waiting for a step.
+    /// waiting for a step. A step that takes no input does something only
+    /// once this moment has come.
     fn wake(&self) -> Option<Time>;
 }
 
