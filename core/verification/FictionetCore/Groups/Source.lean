@@ -51,27 +51,33 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstCommand.step_loop.body
   {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (SourceIDownFirstCommandInst : Source I
   (stack.Down (byte_stream.pipe.First (byte_stream.service.Command B))))
-  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool) :
-  Result (ControlFlow ((byte_stream.pipe.Pipe B N) × I × Bool)
+  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool)
+  (remaining : Std.Usize) :
+  Result (ControlFlow ((byte_stream.pipe.Pipe B N) × I × Bool × Std.Usize)
     ((byte_stream.pipe.Pipe B N) × I × Bool))
   := do
-  let b ←
-    byte_stream.pipe.Pipe.command_room coreconvertAsRefBSliceU8Inst self false
-  if b
+  if remaining > 0#usize
   then
-    let (o, input1) ← SourceIDownFirstCommandInst.next input
-    match o with
-    | none => ok (done (self, input1, did))
-    | some d =>
-      let (r, self1) ←
-        byte_stream.pipe.Pipe.take coreconvertAsRefBSliceU8Inst self false d
-      match r with
-      | core.result.Result.Ok _ => ok (cont (self1, input1, true))
-      | core.result.Result.Err _ =>
+    let b ←
+      byte_stream.pipe.Pipe.command_room coreconvertAsRefBSliceU8Inst self
+        false
+    if b
+    then
+      let (o, input1) ← SourceIDownFirstCommandInst.next input
+      match o with
+      | none => ok (done (self, input1, did))
+      | some d =>
+        let (r, self1) ←
+          byte_stream.pipe.Pipe.take coreconvertAsRefBSliceU8Inst self false d
         let self2 ←
-          byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst
-            { self1 with invalid_input := true } { code := 3#u64 }
-        ok (cont (self2, input1, true))
+          match r with
+          | core.result.Result.Ok _ => ok self1
+          | core.result.Result.Err _ =>
+            byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst
+              { self1 with invalid_input := true } { code := 3#u64 }
+        let remaining1 ← remaining - 1#usize
+        ok (cont (self2, input1, true, remaining1))
+    else ok (done (self, input, did))
   else ok (done (self, input, did))
 
 /-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Command<B>>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]: loop 0:
@@ -82,15 +88,16 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstCommand.step_loop
   {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (SourceIDownFirstCommandInst : Source I
   (stack.Down (byte_stream.pipe.First (byte_stream.service.Command B))))
-  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool) :
+  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool)
+  (remaining : Std.Usize) :
   Result ((byte_stream.pipe.Pipe B N) × I × Bool)
   := do
   loop
-    (fun (self1, input1, did1) =>
+    (fun (self1, input1, did1, remaining1) =>
       byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstCommand.step_loop.body
       coreconvertAsRefBSliceU8Inst SourceIDownFirstCommandInst self1 input1
-      did1)
-    (self, input, did)
+      did1 remaining1)
+    (self, input, did, remaining)
 
 /-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Command<B>>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]:
     Source: 'core/src/byte_stream/pipe.rs'
@@ -105,6 +112,7 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstCommand.step
   let (self1, input1, did) ←
     byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstCommand.step_loop
       coreconvertAsRefBSliceU8Inst SourceIDownFirstCommandInst self input false
+      N
   if did
   then ok (some now, self1, input1)
   else ok (none, self1, input1)
@@ -131,27 +139,32 @@ def
   {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (SourceIDownSecondCommandInst : Source I
   (stack.Down (byte_stream.pipe.Second (byte_stream.service.Command B))))
-  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool) :
-  Result (ControlFlow ((byte_stream.pipe.Pipe B N) × I × Bool)
+  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool)
+  (remaining : Std.Usize) :
+  Result (ControlFlow ((byte_stream.pipe.Pipe B N) × I × Bool × Std.Usize)
     ((byte_stream.pipe.Pipe B N) × I × Bool))
   := do
-  let b ←
-    byte_stream.pipe.Pipe.command_room coreconvertAsRefBSliceU8Inst self true
-  if b
+  if remaining > 0#usize
   then
-    let (o, input1) ← SourceIDownSecondCommandInst.next input
-    match o with
-    | none => ok (done (self, input1, did))
-    | some d =>
-      let (r, self1) ←
-        byte_stream.pipe.Pipe.take coreconvertAsRefBSliceU8Inst self true d
-      match r with
-      | core.result.Result.Ok _ => ok (cont (self1, input1, true))
-      | core.result.Result.Err _ =>
+    let b ←
+      byte_stream.pipe.Pipe.command_room coreconvertAsRefBSliceU8Inst self true
+    if b
+    then
+      let (o, input1) ← SourceIDownSecondCommandInst.next input
+      match o with
+      | none => ok (done (self, input1, did))
+      | some d =>
+        let (r, self1) ←
+          byte_stream.pipe.Pipe.take coreconvertAsRefBSliceU8Inst self true d
         let self2 ←
-          byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst
-            { self1 with invalid_input := true } { code := 3#u64 }
-        ok (cont (self2, input1, true))
+          match r with
+          | core.result.Result.Ok _ => ok self1
+          | core.result.Result.Err _ =>
+            byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst
+              { self1 with invalid_input := true } { code := 3#u64 }
+        let remaining1 ← remaining - 1#usize
+        ok (cont (self2, input1, true, remaining1))
+    else ok (done (self, input, did))
   else ok (done (self, input, did))
 
 /-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::Second<fictionet_core::byte_stream::service::Command<B>>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]: loop 0:
@@ -162,15 +175,16 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondCommand.step_loop
   {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (SourceIDownSecondCommandInst : Source I
   (stack.Down (byte_stream.pipe.Second (byte_stream.service.Command B))))
-  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool) :
+  (self : byte_stream.pipe.Pipe B N) (input : I) (did : Bool)
+  (remaining : Std.Usize) :
   Result ((byte_stream.pipe.Pipe B N) × I × Bool)
   := do
   loop
-    (fun (self1, input1, did1) =>
+    (fun (self1, input1, did1, remaining1) =>
       byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondCommand.step_loop.body
       coreconvertAsRefBSliceU8Inst SourceIDownSecondCommandInst self1 input1
-      did1)
-    (self, input, did)
+      did1 remaining1)
+    (self, input, did, remaining)
 
 /-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::Second<fictionet_core::byte_stream::service::Command<B>>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]:
     Source: 'core/src/byte_stream/pipe.rs'
@@ -185,7 +199,7 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondCommand.step
   let (self1, input1, did) ←
     byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondCommand.step_loop
       coreconvertAsRefBSliceU8Inst SourceIDownSecondCommandInst self input
-      false
+      false N
   if did
   then ok (some now, self1, input1)
   else ok (none, self1, input1)
@@ -203,44 +217,6 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondCommand {B : Type _}
     coreconvertAsRefBSliceU8Inst SourcePDownSecondCommandInst
 }
 
-/-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]: loop body 0:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstControl.step_loop.body
-  {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (SourceIDownFirstControlInst : Source I
-  (stack.Down (byte_stream.pipe.First byte_stream.service.Control)))
-  (input : I) (self : byte_stream.pipe.Pipe B N) (did : Bool) :
-  Result (ControlFlow (I × (byte_stream.pipe.Pipe B N) × Bool)
-    ((byte_stream.pipe.Pipe B N) × I × Bool))
-  := do
-  let (o, input1) ← SourceIDownFirstControlInst.next input
-  match o with
-  | none => ok (done (self, input1, did))
-  | some d =>
-    let self1 ←
-      byte_stream.pipe.Pipe.control coreconvertAsRefBSliceU8Inst self false d
-    ok (cont (input1, self1, true))
-
-/-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]: loop 0:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-@[rust_loop]
-def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstControl.step_loop
-  {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (SourceIDownFirstControlInst : Source I
-  (stack.Down (byte_stream.pipe.First byte_stream.service.Control)))
-  (input : I) (self : byte_stream.pipe.Pipe B N) (did : Bool) :
-  Result ((byte_stream.pipe.Pipe B N) × I × Bool)
-  := do
-  loop
-    (fun (input1, self1, did1) =>
-      byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstControl.step_loop.body
-      coreconvertAsRefBSliceU8Inst SourceIDownFirstControlInst input1 self1
-      did1)
-    (input, self, did)
-
 /-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]:
     Source: 'core/src/byte_stream/pipe.rs'
     Visibility: public -/
@@ -251,12 +227,13 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstControl.step
   (self : byte_stream.pipe.Pipe B N) (now : Time) (input : I) :
   Result ((Option Time) × (byte_stream.pipe.Pipe B N) × I)
   := do
-  let (self1, input1, did) ←
-    byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstControl.step_loop
-      coreconvertAsRefBSliceU8Inst SourceIDownFirstControlInst input self false
-  if did
-  then ok (some now, self1, input1)
-  else ok (none, self1, input1)
+  let (o, input1) ← SourceIDownFirstControlInst.next input
+  match o with
+  | none => ok (none, self, input1)
+  | some d =>
+    let self1 ←
+      byte_stream.pipe.Pipe.control coreconvertAsRefBSliceU8Inst self false d
+    ok (some now, self1, input1)
 
 /-- Trait implementation: [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::First<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}]
     Source: 'core/src/byte_stream/pipe.rs' -/
@@ -271,45 +248,6 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownFirstControl {B : Type _}
     coreconvertAsRefBSliceU8Inst SourcePDownFirstControlInst
 }
 
-/-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::Second<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]: loop body 0:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def
-  byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondControl.step_loop.body
-  {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (SourceIDownSecondControlInst : Source I
-  (stack.Down (byte_stream.pipe.Second byte_stream.service.Control)))
-  (input : I) (self : byte_stream.pipe.Pipe B N) (did : Bool) :
-  Result (ControlFlow (I × (byte_stream.pipe.Pipe B N) × Bool)
-    ((byte_stream.pipe.Pipe B N) × I × Bool))
-  := do
-  let (o, input1) ← SourceIDownSecondControlInst.next input
-  match o with
-  | none => ok (done (self, input1, did))
-  | some d =>
-    let self1 ←
-      byte_stream.pipe.Pipe.control coreconvertAsRefBSliceU8Inst self true d
-    ok (cont (input1, self1, true))
-
-/-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::Second<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]: loop 0:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-@[rust_loop]
-def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondControl.step_loop
-  {B : Type _} {I : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (SourceIDownSecondControlInst : Source I
-  (stack.Down (byte_stream.pipe.Second byte_stream.service.Control)))
-  (input : I) (self : byte_stream.pipe.Pipe B N) (did : Bool) :
-  Result ((byte_stream.pipe.Pipe B N) × I × Bool)
-  := do
-  loop
-    (fun (input1, self1, did1) =>
-      byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondControl.step_loop.body
-      coreconvertAsRefBSliceU8Inst SourceIDownSecondControlInst input1 self1
-      did1)
-    (input, self, did)
-
 /-- [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::Second<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}::step]:
     Source: 'core/src/byte_stream/pipe.rs'
     Visibility: public -/
@@ -320,13 +258,13 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondControl.step
   (self : byte_stream.pipe.Pipe B N) (now : Time) (input : I) :
   Result ((Option Time) × (byte_stream.pipe.Pipe B N) × I)
   := do
-  let (self1, input1, did) ←
-    byte_stream.pipe.Pipe.Insts.Fictionet_coreSMDownSecondControl.step_loop
-      coreconvertAsRefBSliceU8Inst SourceIDownSecondControlInst input self
-      false
-  if did
-  then ok (some now, self1, input1)
-  else ok (none, self1, input1)
+  let (o, input1) ← SourceIDownSecondControlInst.next input
+  match o with
+  | none => ok (none, self, input1)
+  | some d =>
+    let self1 ←
+      byte_stream.pipe.Pipe.control coreconvertAsRefBSliceU8Inst self true d
+    ok (some now, self1, input1)
 
 /-- Trait implementation: [fictionet_core::byte_stream::pipe::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::byte_stream::pipe::Second<fictionet_core::byte_stream::service::Control>>> for fictionet_core::byte_stream::pipe::Pipe<B, N>}]
     Source: 'core/src/byte_stream/pipe.rs' -/
