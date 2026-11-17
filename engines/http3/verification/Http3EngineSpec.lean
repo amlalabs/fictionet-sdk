@@ -4208,16 +4208,15 @@ example : reserve ⟨2, 0, 0⟩
 
 end Output
 
-/-- An implementation: its start, its admission preview and commit, the adapter's two reads, the
-writer for drained lower commands, and the view of its state as a
-`Connection`. A step returns `none` for an input it does not take. -/
+/-- The semantic transition machine: start, admission, commit, output and
+driver service. Byte input is the separate incremental contract in Streaming;
+readNext and finishInput remain mathematical batch references. No runtime
+method is required to retain and return an entire frame. -/
 structure Engine (σ : Type) where
   start : Config → Negotiated → σ
   capacity : σ → Output.Capacity
   prepare : σ → Event → Option Output.Plan
   commit : σ → Event → σ
-  read : σ → Nat → Bytes → Read
-  finish : σ → Nat → Bytes → Event
   write : σ → Lower → WriteResult
   drive : Config → σ → Opportunity → Option Event
   view : σ → Connection
@@ -4348,8 +4347,6 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
     | .data id bytes => (sendData Examples.config state id bytes).getD state
     | .encoder id instruction => receiveEncoder Examples.tableConfig state id instruction
     | _ => state
-  read := fun state id bytes => readNext ⟨Qpack.floorLimits, keepAll⟩ Examples.config state id bytes
-  finish := finishInput
   write := fun _ _ => .unencodable
   drive := fun _ _ _ => none
   view := id
@@ -4372,8 +4369,9 @@ example : ((admissionExample ⟨0, 0, 0⟩).run Examples.tableSized
     (fun state => (state.qpack.decoding.size, state.qpack.decoding.insertCount)) = some (34, 2) := by
   decide +kernel
 
-/-- What an implementation proves, with the adapter configuration `a`. -/
-structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Engine σ) : Prop where
+/-- Transition obligations. StreamingObligations adds the actual incremental
+frame, payload, QPACK and DATA calls to this semantic kernel. -/
+structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop where
   /-- With valid configuration and negotiated facts it starts in `initial`. -/
   start : ∀ config n, ConfigValid config → NegotiatedValid config n →
     SetupEvidence trust config n →
@@ -4393,12 +4391,6 @@ structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Eng
     Step config (impl.view st) event after → (impl.prepare st event).isSome = true
   startBounded : ∀ config n, Output.Bounded (impl.capacity (impl.start config n))
     (impl.view (impl.start config n))
-  /-- Stream octets are read as `readNext` states. -/
-  read : ∀ config st id bytes, ConfigValid config → impl.Reachable trust config st →
-    impl.read st id bytes = readNext a config (impl.view st) id bytes
-  /-- A clean stream end is delivered as `finishInput` states. -/
-  finish : ∀ config st id left, ConfigValid config → impl.Reachable trust config st →
-    impl.finish st id left = finishInput (impl.view st) id left
   /-- Every writer input either has an allowed encoding, is a no-byte
   transport operation, or is refused because no encoding exists. Field sections
   use the peer's maximum table capacity. Full driver admission separately proves
@@ -4410,8 +4402,8 @@ structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Eng
   drive : ∀ config st opportunity, ConfigValid config → impl.Reachable trust config st →
     impl.drive config st opportunity = impl.dispatch config st opportunity
 
-theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
-    (ob : Obligations trust a impl) (config : Config) (st : σ) (event : Event) (next : σ)
+theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (st : σ) (event : Event) (next : σ)
     (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
     (taken : impl.step st event = some next) : Step config (impl.view st) event (impl.view next) := by
   unfold Engine.step Engine.submit at taken
@@ -4425,8 +4417,8 @@ theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {a : Adapter} {im
       exact (ob.prepareSound config st event plan valid reachable prepared).1
     · simp [reserved] at taken
 
-theorem Obligations.stepBounded {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
-    (ob : Obligations trust a impl) (config : Config) (st : σ) (event : Event) (next : σ)
+theorem Obligations.stepBounded {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (st : σ) (event : Event) (next : σ)
     (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
     (taken : impl.step st event = some next) : Output.Bounded (impl.capacity next) (impl.view next) := by
   unfold Engine.step Engine.submit at taken
@@ -4442,8 +4434,8 @@ theorem Obligations.stepBounded {σ : Type} {trust : SetupTrust} {a : Adapter} {
       exact Output.reserve_bounded reserved planCorrect.2.1
     · simp [reserved] at taken
 
-theorem Obligations.reachableBounded {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
-    (ob : Obligations trust a impl) (config : Config) (st : σ) (valid : ConfigValid config)
+theorem Obligations.reachableBounded {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (st : σ) (valid : ConfigValid config)
     (reachable : impl.Reachable trust config st) : Output.Bounded (impl.capacity st) (impl.view st) := by
   cases reachable with
   | start n _ _ _ => exact ob.startBounded config n
@@ -4452,8 +4444,8 @@ theorem Obligations.reachableBounded {σ : Type} {trust : SetupTrust} {a : Adapt
 /-- Driver refinement and the reservation gate discharge a real offered turn.
 A decision cannot name an event whose output reservation failed. No future
 network or application opportunity is assumed. -/
-theorem drive_takes {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
-    (ob : Obligations trust a impl) (config : Config) (st : σ) (opportunity : Opportunity)
+theorem drive_takes {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (st : σ) (opportunity : Opportunity)
     (event : Event) (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
     (chosen : impl.drive config st opportunity = some event) :
     ∃ next, impl.step st event = some next := by
@@ -4471,8 +4463,8 @@ theorem drive_takes {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engin
 
 /-- An implementation that meets `Obligations` starts in a valid initial
 state and runs as the spec's `Run` over every list of inputs it takes. -/
-theorem start_run {σ : Type} {trust : SetupTrust} {a : Adapter} {impl : Engine σ}
-    (ob : Obligations trust a impl)
+theorem start_run {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl)
     {config : Config} {n : Negotiated} (hc : ConfigValid config) (hn : NegotiatedValid config n)
     (source : SetupEvidence trust config n)
     {events : List Event} {final : σ} (h : impl.run (impl.start config n) events = some final) :

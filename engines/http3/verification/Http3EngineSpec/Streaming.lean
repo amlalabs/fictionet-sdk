@@ -1,5 +1,6 @@
 import Http3EngineSpec
 import Http3Streaming
+import Http3Payload
 
 /-!
 Bridges from actual incremental parser schedules to the HTTP engine's batch
@@ -173,8 +174,8 @@ theorem delivered_step {σ : Type} {impl : Engine σ} {state : State σ} {input 
       · cases delivered
       · cases delivered
 
-theorem delivered_refines {σ : Type} {impl : Engine σ} {trust : SetupTrust} {adapter : Adapter}
-    (ob : Obligations trust adapter impl) (config : Config) (state : State σ) (input : Bytes)
+theorem delivered_refines {σ : Type} {impl : Engine σ} {trust : SetupTrust}
+    (ob : Obligations trust impl) (config : Config) (state : State σ) (input : Bytes)
     (event : Event) (valid : ConfigValid config) (reachable : impl.Reachable trust config state.engine)
     (delivered : (feed impl state input).delivered = some event) :
     Step config (impl.view state.engine) event (impl.view (feed impl state input).state.engine) :=
@@ -214,6 +215,79 @@ theorem successful_payload {σ : Type} (impl : Engine σ) (state : State σ)
 
 end DataIngress
 
+/-- Runtime cursors may use spans and finite scalar fields. The view is the
+live cursor, not a byte transcript. Start accepts an actual completed DATA
+header; feed reports exactly which borrowed prefix it transferred. -/
+structure DataReader (σ δ : Type) where
+  start : σ → Nat → Nat → Http3Spec.Streaming.FrameReader → Option δ
+  feed : δ → Bytes → δ × Bytes × Option Event
+  finish : δ → Option δ
+  view : δ → DataIngress.State σ
+
+structure DataReadObligations {σ δ : Type} (impl : Engine σ) (reader : DataReader σ δ) : Prop where
+  start : ∀ state stream chunk parser,
+    (reader.start state stream chunk parser).map reader.view = DataIngress.start impl state stream chunk parser
+  feed : ∀ state input,
+    let actual := reader.feed state input
+    let expected := DataIngress.feed impl (reader.view state) input
+    reader.view actual.1 = expected.state ∧ actual.2.1 = expected.rest ∧ actual.2.2 = expected.delivered
+  finish : ∀ state, (reader.finish state).map reader.view = DataIngress.finish impl (reader.view state)
+
+noncomputable def referenceDataReader {σ : Type} (impl : Engine σ) : DataReader σ (DataIngress.State σ) where
+  start := DataIngress.start impl
+  feed := fun state input => let result := DataIngress.feed impl state input
+    (result.state, result.rest, result.delivered)
+  finish := DataIngress.finish impl
+  view := id
+
+theorem referenceDataReader_meets {σ : Type} (impl : Engine σ) :
+    DataReadObligations impl (referenceDataReader impl) := by
+  constructor
+  · intro state stream chunk parser
+    simp [referenceDataReader]
+  · intro state input
+    exact ⟨rfl, rfl, rfl⟩
+  · intro state
+    simp [referenceDataReader]
+
+/-- The byte-facing implementation contract replaces whole-buffer runtime
+read/finish methods. Each parser exposes its live continuation and occupied
+result. Limits are fixed for a QPACK element or section. DATA has the admission
+and truncation contract above; completed typed frame meanings are given by
+streamed_frame_read and streamed_section_input. Routing and provider ownership
+must be discharged by the enclosing driver, not inferred from these codecs. -/
+structure StreamingEngine (σ φ π χ ψ δ : Type) where
+  transitions : Engine σ
+  frames : Http3Spec.Streaming.FrameReader.Implementation φ
+  payloads : Http3Spec.Streaming.Payload.Implementation π
+  elements : Qpack.Streaming.Reader χ
+  sections : Qpack.Streaming.Section.Reader ψ
+  data : DataReader σ δ
+
+structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
+    (impl : StreamingEngine σ φ π χ ψ δ) : Prop where
+  transitions : Obligations trust impl.transitions
+  frames : Http3Spec.Streaming.FrameReader.Obligations impl.frames
+  payloads : Http3Spec.Streaming.Payload.Obligations impl.payloads
+  elements : Qpack.Streaming.ReaderObligations impl.elements
+  sections : Qpack.Streaming.Section.Obligations impl.sections
+  data : DataReadObligations impl.transitions impl.data
+
+theorem data_read_source {σ δ : Type} {impl : Engine σ} {reader : DataReader σ δ}
+    (correct : DataReadObligations impl reader) (state : δ) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (reader.feed state input).2.1 := by
+  rw [(correct.feed state input).2.1]
+  exact DataIngress.feed_source _ _ _
+
+theorem data_read_step {σ δ : Type} {impl : Engine σ} {reader : DataReader σ δ}
+    (correct : DataReadObligations impl reader) (state : δ) (input : Bytes) (event : Event)
+    (delivered : (reader.feed state input).2.2 = some event) :
+    impl.step (reader.view state).engine event =
+      some (reader.view (reader.feed state input).1).engine := by
+  rw [(correct.feed state input).2.2] at delivered
+  rw [(correct.feed state input).1]
+  exact DataIngress.delivered_step delivered
+
 namespace StreamingExamples
 
 def request : Stream := { kind := .request, isLocal := false }
@@ -239,8 +313,6 @@ noncomputable def receiver (upperRoom : Nat) : Engine Connection where
     { lowerAdded := next.lower.drop state.lower.length,
       upperAdded := next.upper.drop state.upper.length }
   commit := fun state event => (receiveFragment state event).getD state
-  read := fun state id bytes => readNext ⟨Qpack.floorLimits, ⟨false, false, false, false⟩⟩ Examples.config state id bytes
-  finish := finishInput
   write := fun _ _ => .unencodable
   drive := fun _ _ _ => none
   view := id
@@ -270,7 +342,7 @@ example : (DataIngress.feed (receiver 2) cursor [11, 22, 33, 7]).rest = [22, 33,
 
 /-- One output unit cannot own a descriptor plus one data byte. The byte
 prefix and parser cursor both stay at the provider on this failed reservation. -/
-example : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).state = cursor ∧
+theorem noRoom_retains : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).state = cursor ∧
     (DataIngress.feed (receiver 1) cursor [11, 22, 33]).rest = [11, 22, 33] := by
   simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
@@ -278,6 +350,21 @@ example : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).state = cursor ∧
     Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
     initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
     Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
+
+example : DataReadObligations (receiver 1) (referenceDataReader (receiver 1)) :=
+  referenceDataReader_meets _
+
+/-- Incorrectly consuming a backpressured offer does not satisfy the byte
+contract, even when the parser and semantic state appear unchanged. -/
+noncomputable def losesOffer : DataReader Connection (DataIngress.State Connection) :=
+  { referenceDataReader (receiver 1) with feed := fun state _ => (state, [], none) }
+
+example : ¬ DataReadObligations (receiver 1) losesOffer := by
+  intro correct
+  have rest := (correct.feed cursor [11, 22, 33]).2.1
+  change [] = (DataIngress.feed (receiver 1) cursor [11, 22, 33]).rest at rest
+  rw [noRoom_retains.2] at rest
+  cases rest
 
 example : (DataIngress.start (receiver 1) bodyState 0 1
     (Http3Spec.Streaming.FrameReader.headerDone (some 0) 3)).map
@@ -358,5 +445,8 @@ end StreamingExamples
 #print axioms DataIngress.feed_bounded
 #print axioms DataIngress.delivered_refines
 #print axioms DataIngress.successful_payload
+#print axioms referenceDataReader_meets
+#print axioms data_read_source
+#print axioms data_read_step
 
 end Http3Engine.Interface
