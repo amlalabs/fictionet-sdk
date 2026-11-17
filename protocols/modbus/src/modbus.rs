@@ -2,7 +2,8 @@
 //! Application Protocol and Messaging on TCP/IP specifications.
 
 use fictionet_codec::emit::PutBytes;
-use fictionet_codec::parse::{Borrowed, Seq, Span, byte_at, last_byte};
+use fictionet_codec::layout::Int;
+use fictionet_codec::parse::{Be, Borrowed, Seq, Span, byte_at, last_byte};
 use fictionet_codec::{Fed, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
@@ -219,6 +220,29 @@ pub fn read_empty_request(
         return Err(EmptyRequestError::LengthMismatch);
     }
     Ok(request)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum FifoRequestError {
+    PduTooLong,
+    LengthMismatch,
+}
+
+/// Decode the big endian pointer in a FIFO queue request.
+pub fn read_fifo_request(data: &[u8]) -> Result<u16, FifoRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(FifoRequestError::PduTooLong);
+    }
+    if data.len() != 2 {
+        return Err(FifoRequestError::LengthMismatch);
+    }
+    let mut parser = Int::<u16, Be>::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(pointer))) => Ok(pointer),
+        _ => Err(FifoRequestError::LengthMismatch),
+    }
 }
 
 layout! {
@@ -439,6 +463,24 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn fifo_pointer_reads_two_big_endian_bytes() {
+        for pointer in [0, 1, 0x04DE, u16::MAX] {
+            let body = pointer.to_be_bytes();
+            assert!(matches!(read_fifo_request(&body), Ok(found) if found == pointer));
+        }
+        for length in [0, 1, 3, 252] {
+            assert!(matches!(
+                read_fifo_request(&vec![0; length]),
+                Err(FifoRequestError::LengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_fifo_request(&[0; 253]),
+            Err(FifoRequestError::PduTooLong)
+        ));
+    }
 
     #[test]
     fn empty_requests_accept_only_an_empty_body() {
