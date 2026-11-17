@@ -40,4 +40,14 @@ package httpThreeSpec where
     `Http3EngineSpec.ReceivingInitialRefinement,
     `Http3EngineSpec.ControlRefinement, `Http3EngineSpec.SettingsRefinement,
     `Http3EngineSpec.ResourceRefinement, `Http3EngineSpec.MalformedRefinement,
-    `Http3EngineSpec.FieldFailureRefinement, `Http3EngineSpec.ReceivingFinish]
+    `Http3EngineSpec.FieldFailureRefinement, `Http3EngineSpec.ReceivingFinish,
+    `Http3EngineSpec.ControlSettings, `Http3EngineSpec.ReceivingHeadersRefinement,
+    `Http3EngineSpec.CriticalRouting, `Http3EngineSpec.CriticalRoutingLifecycle,
+    `Http3EngineSpec.CriticalRoutingControl, `Http3EngineSpec.CriticalRoutingInput,
+    `Http3EngineSpec.CriticalRoutingSending, `Http3EngineSpec.CriticalRoutingRun,
+    `Http3EngineSpec.SettingsState, `Http3EngineSpec.SettingsInput,
+    `Http3EngineSpec.SettingsLifecycle, `Http3EngineSpec.SettingsPeers,
+    `Http3EngineSpec.SettingsSending, `Http3EngineSpec.SettingsRun,
+    `Http3EngineSpec.FieldBodyRefinement, `Http3EngineSpec.QpackInstructionSteps,
+    `Http3EngineSpec.PeerOpenRefinement, `Http3EngineSpec.PeerPrefixRefinement,
+    `Http3EngineSpec.PeerErrorRefinement, `Http3EngineSpec.PeerAbortRefinement]

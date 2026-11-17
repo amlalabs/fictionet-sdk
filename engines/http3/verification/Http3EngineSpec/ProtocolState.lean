@@ -698,6 +698,12 @@ def StreamState.askedRejected : StreamState → Bool
   | .request _ _ a => a
   | _ => false
 
+/-- Error-code context comes from the request associated with this message,
+including before a successful CONNECT switches the stream to tunnel mode. -/
+def StreamState.connectRequest : StreamState → Bool
+  | .request _ m _ | .response m => m.method == some (lit "CONNECT")
+  | _ => false
+
 /-- Recording a frame this endpoint sent, for the rules the receiver checks: a
 server's PUSH_PROMISE adds a promise, against which a client's CANCEL_PUSH is judged
 (§7.2.3, "a push ID that has not yet been mentioned by a PUSH_PROMISE frame"); a
@@ -796,21 +802,21 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
                .push v { method := promisedMethod c.promised v }) }
   | .awaitingType, .finish _ => { next := (c, .discarded) }
   | .awaitingType, .reset code =>
-    { peerCodes := codeMeanings c.role (.resetStream .other) false code, next := (c, .discarded) }
+    { peerCodes := codeMeanings c.role (.resetStream .other) false code (some false), next := (c, .discarded) }
   | .awaitingPushId, .finish _ => { next := (c, .discarded) }
   | .awaitingPushId, .reset code =>
-    { peerCodes := codeMeanings c.role (.resetStream .push) false code, next := (c, .discarded) }
+    { peerCodes := codeMeanings c.role (.resetStream .push) false code (some false), next := (c, .discarded) }
   | .control seen, .frame r _ => controlFrame c seen r
   | .control seen, .finish leftover =>
     { must := .conn .closedCriticalStream :: errIf (!leftover.isEmpty) (.conn .frameError)
       next := (c, .control seen) }
   | .control seen, .reset code =>
     { must := [.conn .closedCriticalStream]
-      peerCodes := codeMeanings c.role (.resetStream .control) false code
+      peerCodes := codeMeanings c.role (.resetStream .control) false code (some false)
       next := (c, .control seen) }
   | .own .control, .stopSending code =>
     { must := [.conn .closedCriticalStream]
-      peerCodes := codeMeanings c.role (.stopSending .control) false code
+      peerCodes := codeMeanings c.role (.stopSending .control) false code (some false)
       next := (c, .own .control) }
   | .own .control, .sendClosed =>
     { must := [.conn .closedCriticalStream], next := (c, .own .control) }
@@ -835,16 +841,20 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
                              | some _ => m)) }
   | .response m, .reset code =>
     { peerCodes := codeMeanings c.role (.resetStream .request) false code
+        (some (m.method == some (lit "CONNECT")))
       next := (c, .response { m with
         peerAskedRejected := m.peerAskedRejected || code == H3Error.requestRejected.code }) }
   | .response m, .stopSending code =>
     { peerCodes := codeMeanings c.role (.stopSending .request) false code
+        (some (m.method == some (lit "CONNECT")))
       next := (c, .response { m with
         peerAskedRejected := m.peerAskedRejected || code == H3Error.requestRejected.code }) }
   | s, .reset code =>
-    { peerCodes := codeMeanings c.role (.resetStream s.kind) s.askedRejected code, next := (c, s) }
+    { peerCodes := codeMeanings c.role (.resetStream s.kind) s.askedRejected code
+        (some s.connectRequest), next := (c, s) }
   | s, .stopSending code =>
-    { peerCodes := codeMeanings c.role (.stopSending s.kind) s.askedRejected code, next := (c, s) }
+    { peerCodes := codeMeanings c.role (.stopSending s.kind) s.askedRejected code
+        (some s.connectRequest), next := (c, s) }
   | s, _ => { next := (c, s) }
 
 /-- One receiving step (§6, §7, §8): events for the whole connection (a connection
@@ -855,7 +865,7 @@ def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   | .reset code =>
     match s with
     | .push pid _ =>
-      { peerCodes := codeMeanings c.role (.resetStream .push) false code
+      { peerCodes := codeMeanings c.role (.resetStream .push) false code (some false)
         next := ({ c with receivedPushes := c.receivedPushes.filter (fun p => p.id != pid) },
                  .discarded) }
     | _ => streamStep c s ev

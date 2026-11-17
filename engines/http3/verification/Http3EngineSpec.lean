@@ -73,7 +73,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.2 | Sent GOAWAY identifiers never increase; increasing receipt requires connection H3_ID_ERROR. | `CanGoaway`, `controlFrame` |
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
-| RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | QUIC supplies 62-bit peer stream IDs, including implicit openings; decoder feedback retains those IDs. | `ProviderStreamId`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
+| RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | Newly opened peer streams have 62-bit IDs, the peer initiator bit, and no existing live row; lifetime non-reuse remains a provider trace duty. Decoder feedback retains those IDs. | `ProviderStreamId`, `ProviderPeerStream`, `ProviderFreshStream`, `ProviderNames`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
 | 6.2, 6.2.2; RFC 9000 16 | Decoded stream types and push IDs are variable-length integers. | `CoreStep.prefix`, `CoreStep.pushId`, `Refinement.parsed_varint_admitted` |
 | 6.1, 6.2, 7.1; RFC 9204 4.2, 4.5 | Dispatch bytes by the live receiving stream's grammar; derive frame and section values from their actual protocol parse. | `ParserSource`, `FramedSource`, `decodePeerFrame`, `completedPeerSection`, `Refinement.readNext_frame_admitted` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
@@ -252,6 +252,27 @@ def Error.code : Error → Nat
   | .encoderStream => 0x201
   | .decoderStream => 0x202
   | .unknown code => code
+
+/-- The shared HTTP error vocabulary embedded in the endpoint's HTTP and QPACK
+error vocabulary. Incoming codes are interpreted by their numeric value. -/
+def Error.ofHttpError : Http3Spec.H3Error → Error
+  | .noError => .noError
+  | .generalProtocolError => .general
+  | .internalError => .internal
+  | .streamCreationError => .streamCreation
+  | .closedCriticalStream => .closedCritical
+  | .frameUnexpected => .frameUnexpected
+  | .frameError => .frame
+  | .excessiveLoad => .excessiveLoad
+  | .idError => .id
+  | .settingsError => .settings
+  | .missingSettings => .missingSettings
+  | .requestRejected => .requestRejected
+  | .requestCancelled => .requestCancelled
+  | .requestIncomplete => .requestIncomplete
+  | .messageError => .message
+  | .connectError => .connect
+  | .versionFallback => .versionFallback
 
 /-- RFC 9000 sections 19.4 and 19.5: the stream provider reports a QUIC
 application error code, whose wire domain is a variable-length integer.
@@ -2007,16 +2028,13 @@ def receiveDecoder (s : Connection) (id : Nat) (i : DecoderInstr) : Connection :
 /-- RFC 9114 sections 4.1.1 and 8: unknown or contextually unexpected peer
 codes have H3_NO_ERROR semantics. The client's rejected echo is permitted. -/
 def peerCode (c : Config) (r : Stream) (error : Error) : Error :=
-  match error with
-  | .noError | .general | .internal | .excessiveLoad | .requestCancelled
-  | .message | .decompression => error
-  | .connect => if c.role = .client ∧ r.kind = .request ∧
-      values r.requestFields ":method" = [ascii "CONNECT"] then error else .noError
-  | .requestRejected =>
-    if r.kind = .request ∧ (c.role = .client ∨ r.peerAskedRejected = true) then error else .noError
-  | .requestIncomplete | .versionFallback =>
-    if c.role = .client ∧ r.kind = .request then error else .noError
-  | _ => .noError
+  if error.code = 0x200 then .decompression
+  else
+    let kind := if r.kind = .request then Http3Spec.AbortStream.request else .push
+    let meaning := (Http3Spec.codeMeanings c.role (.resetStream kind)
+      r.peerAskedRejected error.code
+      (some ((values r.requestFields ":method").head? == some (ascii "CONNECT")))).headD .noError
+    Error.ofHttpError meaning
 
 /-- RFC 9114 section 4.1: a reset request body does not abort a complete
 response, or the server's independently writable response direction. -/
@@ -2042,11 +2060,11 @@ def receiveReset (c : Config) (s : Connection) (id : Nat) (error : Error) : Conn
 /-- RFC 9114 sections 8 and 8.1: unknown and request-only connection-close
 codes have no error semantics. Version fallback is meaningful from a server. -/
 def peerConnectionCode (c : Config) (error : Error) : Error :=
-  match error with
-  | .unknown _ => .noError
-  | .requestRejected | .requestIncomplete | .connect | .versionFallback =>
-    if c.role = .client then error else .noError
-  | _ => error
+  if error.code = 0x200 then .decompression
+  else if error.code = 0x201 then .encoderStream
+  else if error.code = 0x202 then .decoderStream
+  else Error.ofHttpError
+    ((Http3Spec.codeMeanings c.role .connClose false error.code).headD .noError)
 
 /-- RFC 9114 sections 4.1 and 4.1.1: STOP_SENDING terminates only the sending
 direction; a rejected echo is remembered and complete responses survive. -/
@@ -2937,6 +2955,16 @@ RFC 9114 sections 6.1 and 6.2; RFC 9204 section 4.2. -/
 def ParserSource (s : Connection) (id : Nat) (kind : Kind) : Prop :=
   ∃ row, s.streams id = some row ∧ row.receivingOpen = true ∧ row.kind = kind
 
+/-- RFC 9000 section 2.1: a peer-open notification names a stream initiated
+by the peer, including implicit openings. This is QUIC callback provenance;
+server-initiated bidirectional streams still reach HTTP's rejection rule. -/
+def ProviderPeerStream (c : Config) (id : Nat) : Prop :=
+  ProviderStreamId id ∧ id % 2 = (if c.role = .client then 1 else 0)
+
+/-- A newly opened stream has no existing live row. Lifetime non-reuse is
+the separate ProviderNames trace duty, so no unbounded ID bitmap is retained. -/
+def ProviderFreshStream (s : Connection) (id : Nat) : Prop := s.streams id = none
+
 def FramedSource (row : Stream) : Prop :=
   row.receivingOpen = true ∧
     (row.kind = .control ∨ row.kind = .request ∨ ∃ push, row.kind = .push push)
@@ -2985,7 +3013,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (pending : s.opening = some request) (current : request.epoch = s.epoch)
       (dispatched : .requestOpen request ∉ s.lower) :
       CoreStep c s (.openFailed request reason) (startupFailed s reason)
-  | peerOpen (s : Connection) (id : Nat) (provider : ProviderStreamId id) :
+  | peerOpen (s : Connection) (id : Nat) (provider : ProviderPeerStream c id)
+      (fresh : ProviderFreshStream s id) :
       CoreStep c s (.peerOpen id) (peerOpen c s id)
   | prefix (s : Connection) (id kind : Nat) (stop : Bool) (wire : VarInt kind)
       (source : ParserSource s id .prefix) :

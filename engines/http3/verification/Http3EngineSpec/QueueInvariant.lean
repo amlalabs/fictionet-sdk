@@ -31,7 +31,7 @@ theorem EncodingState.core {c : Config} (configuration : ConfigValid c)
   | opened request kind id _ _ _ _ fresh =>
       exact (valid.startup c configuration kind id fresh.1).flushFeedback
   | openFailed request reason _ _ _ => exact valid.startupFailed reason
-  | peerOpen id provider => exact valid.peerOpen c id provider
+  | peerOpen id provider _ => exact valid.peerOpen c id provider.1
   | «prefix» id kind stop _ _ => exact valid.peerPrefix c id kind stop
   | pushId id push _ _ => exact valid.peerPushId c id push
   | frame id raw limits row duplicates excess repair _ _ _ _ _ _ =>

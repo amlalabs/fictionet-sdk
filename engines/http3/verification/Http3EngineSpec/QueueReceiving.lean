@@ -316,10 +316,14 @@ theorem EncodingState.peerPushId {state : Connection} (valid : EncodingState sta
               (by unfold VarInt Error.code Http3Spec.H3Error.code; decide)
           · exact counted
 
+theorem httpError_bounded (error : Http3Spec.H3Error) : VarInt (Error.ofHttpError error).code := by
+  cases error <;> unfold VarInt Error.ofHttpError Error.code Http3Spec.H3Error.code <;> decide
+
 theorem peerCode_bounded (c : Config) (row : Stream) (error : Error) : VarInt (peerCode c row error).code := by
-  cases error <;> simp only [peerCode]
-  all_goals repeat' split
-  all_goals unfold VarInt Error.code Http3Spec.H3Error.code; decide
+  unfold peerCode
+  split
+  · unfold VarInt Error.code; decide
+  · exact httpError_bounded _
 
 theorem EncodingState.receiveReset {state : Connection} (valid : EncodingState state)
     (c : Config) (id : Nat) (error : Error) : EncodingState (receiveReset c state id error) := by
