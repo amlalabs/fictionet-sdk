@@ -305,18 +305,29 @@ where
 {
     let ahead = SM::<I>::step(&mut first.machine, now, inputs);
     let mut did = busy(ahead, now);
-    while pass(now, first, second) {
+    // A step that did nothing answered the machine's wake. So a stack with
+    // nothing to do reads one wake, the second machine's, and steps nothing
+    // but the machine it was stepped on.
+    let mut first_wake = if did { first.machine.wake() } else { ahead };
+    let mut second_wake = second.machine.wake();
+    while pass(now, &mut first_wake, &mut second_wake, first, second) {
         did = true;
     }
     if did {
         return Some(now);
     }
-    earliest(ahead, second.machine.wake())
+    earliest(first_wake, second_wake)
 }
 
-/// One pass over the seam, both ways. Returns whether either step did
-/// something.
-fn pass<T, B, F, G, A>(now: Time, first: &mut Side<F, A>, second: &mut Side<G, A>) -> bool
+/// One pass over the seam, both ways. The two wakes are the machines' own
+/// on entry, and are kept so. Returns whether either step did something.
+fn pass<T, B, F, G, A>(
+    now: Time,
+    first_wake: &mut Option<Time>,
+    second_wake: &mut Option<Time>,
+    first: &mut Side<F, A>,
+    second: &mut Side<G, A>,
+) -> bool
 where
     F: SM<B> + Room<B> + Wake,
     Side<F, A>: Source<T> + Holds<T>,
@@ -324,11 +335,16 @@ where
     Side<G, A>: Source<B> + Holds<B>,
 {
     let mut did = false;
-    if moves::<T, _, _>(now, first, &second.machine) {
+    if moves::<T, _, _>(now, *second_wake, first, &second.machine) {
         did = busy(SM::<T>::step(&mut second.machine, now, first), now);
+        // The pull may have made room inside `first`.
+        *first_wake = first.machine.wake();
+        *second_wake = second.machine.wake();
     }
-    if moves::<B, _, _>(now, second, &first.machine) {
+    if moves::<B, _, _>(now, *first_wake, second, &first.machine) {
         let back = busy(SM::<B>::step(&mut first.machine, now, second), now);
+        *first_wake = first.machine.wake();
+        *second_wake = second.machine.wake();
         if back {
             did = true;
         }
@@ -336,14 +352,14 @@ where
     did
 }
 
-/// Whether `taker` has a reason to step on `giver`: its own work is
-/// waiting, or `giver` holds an item it has room for.
-fn moves<T, G, M>(now: Time, giver: &G, taker: &M) -> bool
+/// Whether `taker`, whose wake is `wake`, has a reason to step on `giver`:
+/// its own work is waiting, or `giver` holds an item it has room for.
+fn moves<T, G, M>(now: Time, wake: Option<Time>, giver: &G, taker: &M) -> bool
 where
     G: Holds<T>,
-    M: Room<T> + Wake,
+    M: Room<T>,
 {
-    if due(taker.wake(), now) {
+    if due(wake, now) {
         return true;
     }
     offers::<T, _, _>(giver, taker)
