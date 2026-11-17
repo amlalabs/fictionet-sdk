@@ -3,8 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_Header_Insts_CoreCmpPartialEqHeader_eq
+public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_option_fixed_LinkBody
+public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
+public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
+public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,85 +36,6 @@ structure ndp.PrefixInformation where
   preferred_lifetime : Std.U32
   «prefix» : Std.U128
 
-/-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.PrefixInformation.Insts.CoreCloneClone.clone
-  (self : ndp.PrefixInformation) : Result ndp.PrefixInformation := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PrefixInformation.Insts.CoreCloneClone : core.clone.Clone
-  ndp.PrefixInformation := {
-  clone := ndp.PrefixInformation.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PrefixInformation.Insts.CoreMarkerCopy : core.marker.Copy
-  ndp.PrefixInformation := {
-  cloneInst := ndp.PrefixInformation.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PrefixInformation.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ndp.PrefixInformation := {
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::PrefixInformation> for fictionet_proto_link::ndp::PrefixInformation}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
-  (self : ndp.PrefixInformation) (other : ndp.PrefixInformation) :
-  Result Bool
-  := do
-  if self.prefix_len = other.prefix_len
-  then
-    if self.on_link = other.on_link
-    then
-      if self.autonomous = other.autonomous
-      then
-        if self.valid_lifetime = other.valid_lifetime
-        then
-          if self.preferred_lifetime = other.preferred_lifetime
-          then ok (self.prefix = other.prefix)
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::PrefixInformation> for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation :
-  core.cmp.PartialEq ndp.PrefixInformation ndp.PrefixInformation := {
-  eq := ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.PrefixInformation.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ndp.PrefixInformation) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.PrefixInformation.Insts.CoreCmpEq : core.cmp.Eq ndp.PrefixInformation
-  := {
-  partialEqInst :=
-    ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation
-  assert_fields_are_eq :=
-    ndp.PrefixInformation.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
 /-- [fictionet_proto_link::ndp::NdOption]
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
@@ -124,215 +48,197 @@ inductive ndp.NdOption where
 | Mtu : Std.U32 → ndp.NdOption
 | Unknown : Std.U8 → fictionet_codec.parse.Span → ndp.NdOption
 
-/-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::NdOption}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.NdOption.Insts.CoreCloneClone.clone
-  (self : ndp.NdOption) : Result ndp.NdOption := do
-  ok self
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::body]:
+    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+def ndp.option_fixed.Fields.body
+  (value : ndp.NdOption) : Result ndp.option_fixed.Fields := do
+  match value with
+  | ndp.NdOption.SourceLinkLayer _ =>
+    let r ←
+      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.parser
+    ok (ndp.option_fixed.Fields.Link true r)
+  | ndp.NdOption.TargetLinkLayer _ =>
+    let r ←
+      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.parser
+    ok (ndp.option_fixed.Fields.Link false r)
+  | ndp.NdOption.PrefixInformation _ =>
+    let r ←
+      ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.parser
+    ok (ndp.option_fixed.Fields.Prefix r)
+  | ndp.NdOption.RedirectedHeader _ =>
+    let r ←
+      ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.parser
+    ok (ndp.option_fixed.Fields.Redirect r)
+  | ndp.NdOption.Mtu _ =>
+    let r ←
+      ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.parser
+    ok (ndp.option_fixed.Fields.Mtu r)
+  | ndp.NdOption.Unknown _ _ => ok ndp.option_fixed.Fields.Ignore
 
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.NdOption.Insts.CoreCloneClone : core.clone.Clone ndp.NdOption := {
-  clone := ndp.NdOption.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.NdOption.Insts.CoreMarkerCopy : core.marker.Copy ndp.NdOption := {
-  cloneInst := ndp.NdOption.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.NdOption.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ndp.NdOption := {
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
-  (self : ndp.NdOption) (other : ndp.NdOption) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | ndp.NdOption.SourceLinkLayer __self_0 =>
-      match other with
-      | ndp.NdOption.SourceLinkLayer __arg1_0 =>
-        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
-          __arg1_0
-      | ndp.NdOption.TargetLinkLayer _ => fail panic
-      | ndp.NdOption.PrefixInformation _ => fail panic
-      | ndp.NdOption.RedirectedHeader _ => fail panic
-      | ndp.NdOption.Mtu _ => fail panic
-      | ndp.NdOption.Unknown _ _ => fail panic
-    | ndp.NdOption.TargetLinkLayer __self_0 =>
-      match other with
-      | ndp.NdOption.SourceLinkLayer _ => fail panic
-      | ndp.NdOption.TargetLinkLayer __arg1_0 =>
-        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
-          __arg1_0
-      | ndp.NdOption.PrefixInformation _ => fail panic
-      | ndp.NdOption.RedirectedHeader _ => fail panic
-      | ndp.NdOption.Mtu _ => fail panic
-      | ndp.NdOption.Unknown _ _ => fail panic
-    | ndp.NdOption.PrefixInformation __self_0 =>
-      match other with
-      | ndp.NdOption.SourceLinkLayer _ => fail panic
-      | ndp.NdOption.TargetLinkLayer _ => fail panic
-      | ndp.NdOption.PrefixInformation __arg1_0 =>
-        ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
-          __self_0 __arg1_0
-      | ndp.NdOption.RedirectedHeader _ => fail panic
-      | ndp.NdOption.Mtu _ => fail panic
-      | ndp.NdOption.Unknown _ _ => fail panic
-    | ndp.NdOption.RedirectedHeader __self_0 =>
-      match other with
-      | ndp.NdOption.SourceLinkLayer _ => fail panic
-      | ndp.NdOption.TargetLinkLayer _ => fail panic
-      | ndp.NdOption.PrefixInformation _ => fail panic
-      | ndp.NdOption.RedirectedHeader __arg1_0 =>
-        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_0
-          __arg1_0
-      | ndp.NdOption.Mtu _ => fail panic
-      | ndp.NdOption.Unknown _ _ => fail panic
-    | ndp.NdOption.Mtu __self_0 =>
-      match other with
-      | ndp.NdOption.SourceLinkLayer _ => fail panic
-      | ndp.NdOption.TargetLinkLayer _ => fail panic
-      | ndp.NdOption.PrefixInformation _ => fail panic
-      | ndp.NdOption.RedirectedHeader _ => fail panic
-      | ndp.NdOption.Mtu __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
-      | ndp.NdOption.Unknown _ _ => fail panic
-    | ndp.NdOption.Unknown __self_0 __self_1 =>
-      match other with
-      | ndp.NdOption.SourceLinkLayer _ => fail panic
-      | ndp.NdOption.TargetLinkLayer _ => fail panic
-      | ndp.NdOption.PrefixInformation _ => fail panic
-      | ndp.NdOption.RedirectedHeader _ => fail panic
-      | ndp.NdOption.Mtu _ => fail panic
-      | ndp.NdOption.Unknown __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
-        if b
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::byte]:
+    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+def ndp.option_fixed.Fields.byte
+  (self : ndp.option_fixed.Fields) (byte : Std.U8) (sending : Bool) :
+  Result ((core.result.Result (Option ndp.NdOption) ndp.Error) ×
+    ndp.option_fixed.Fields)
+  := do
+  match self with
+  | ndp.option_fixed.Fields.Ignore =>
+    ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Ignore)
+  | ndp.option_fixed.Fields.Header _ =>
+    ok (core.result.Result.Err ndp.Error.Cut, self)
+  | ndp.option_fixed.Fields.Link source parser =>
+    let (r, parser1) ←
+      ndp.fixed.read
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+        ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple)
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+        ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts)
+        parser byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | none =>
+        ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Link source
+          parser1)
+      | some wire =>
+        if source
         then
-          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq __self_1
-            __arg1_1
-        else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
-  ndp.NdOption ndp.NdOption := {
-  eq := ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::NdOption}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.NdOption.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ndp.NdOption) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.NdOption.Insts.CoreCmpEq : core.cmp.Eq ndp.NdOption := {
-  partialEqInst := ndp.NdOption.Insts.CoreCmpPartialEqNdOption
-  assert_fields_are_eq := ndp.NdOption.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_link::ndp::Event]
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive ndp.Event where
-| Header : ndp.Header → ndp.Event
-| Option : ndp.NdOption → ndp.Event
-| End : ndp.Event
-
-/-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Event}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Event.Insts.CoreCloneClone.clone
-  (self : ndp.Event) : Result ndp.Event := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreCloneClone : core.clone.Clone ndp.Event := {
-  clone := ndp.Event.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreMarkerCopy : core.marker.Copy ndp.Event := {
-  cloneInst := ndp.Event.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ndp.Event := {
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Event.Insts.CoreCmpPartialEqEvent.eq
-  (self : ndp.Event) (other : ndp.Event) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | ndp.Event.Header __self_0 =>
-      match other with
-      | ndp.Event.Header __arg1_0 =>
-        ndp.Header.Insts.CoreCmpPartialEqHeader.eq __self_0 __arg1_0
-      | ndp.Event.Option _ => ok true
-      | ndp.Event.End => ok true
-    | ndp.Event.Option __self_0 =>
-      match other with
-      | ndp.Event.Header _ => ok true
-      | ndp.Event.Option __arg1_0 =>
-        ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq __self_0 __arg1_0
-      | ndp.Event.End => ok true
-    | ndp.Event.End => ok true
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq ndp.Event
-  ndp.Event := {
-  eq := ndp.Event.Insts.CoreCmpPartialEqEvent.eq
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Event.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : ndp.Event) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Event.Insts.CoreCmpEq : core.cmp.Eq ndp.Event := {
-  partialEqInst := ndp.Event.Insts.CoreCmpPartialEqEvent
-  assert_fields_are_eq := ndp.Event.Insts.CoreCmpEq.assert_fields_are_eq
-}
+          ok (core.result.Result.Ok (some (ndp.NdOption.SourceLinkLayer
+            wire.address)), ndp.option_fixed.Fields.Link source parser1)
+        else
+          ok (core.result.Result.Ok (some (ndp.NdOption.TargetLinkLayer
+            wire.address)), ndp.option_fixed.Fields.Link source parser1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option ndp.NdOption) (core.convert.FromSame ndp.Error) residual
+      ok (r1, ndp.option_fixed.Fields.Link source parser1)
+  | ndp.option_fixed.Fields.Prefix parser =>
+    let (r, parser1) ←
+      ndp.fixed.read
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+        ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple)
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+        ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts)
+        parser byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | none =>
+        ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Prefix parser1)
+      | some wire =>
+        if sending
+        then
+          let i ← lift (wire.flags &&& 63#u8)
+          if i != 0#u8
+          then
+            ok (core.result.Result.Err ndp.Error.Reserved,
+              ndp.option_fixed.Fields.Prefix parser1)
+          else
+            if wire.reserved != 0#u32
+            then
+              ok (core.result.Result.Err ndp.Error.Reserved,
+                ndp.option_fixed.Fields.Prefix parser1)
+            else
+              let i1 ← lift (wire.flags &&& 128#u8)
+              let i2 ← lift (wire.flags &&& 64#u8)
+              let i3 ← lift (core.num.U128.from_be_bytes wire.prefix)
+              ok (core.result.Result.Ok (some (ndp.NdOption.PrefixInformation
+                {
+                  prefix_len := wire.prefix_len,
+                  on_link := (i1 != 0#u8),
+                  autonomous := (i2 != 0#u8),
+                  valid_lifetime := wire.valid_lifetime,
+                  preferred_lifetime := wire.preferred_lifetime,
+                  «prefix» := i3
+                })), ndp.option_fixed.Fields.Prefix parser1)
+        else
+          let i ← lift (wire.flags &&& 128#u8)
+          let i1 ← lift (wire.flags &&& 64#u8)
+          let i2 ← lift (core.num.U128.from_be_bytes wire.prefix)
+          ok (core.result.Result.Ok (some (ndp.NdOption.PrefixInformation
+            {
+              prefix_len := wire.prefix_len,
+              on_link := (i != 0#u8),
+              autonomous := (i1 != 0#u8),
+              valid_lifetime := wire.valid_lifetime,
+              preferred_lifetime := wire.preferred_lifetime,
+              «prefix» := i2
+            })), ndp.option_fixed.Fields.Prefix parser1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option ndp.NdOption) (core.convert.FromSame ndp.Error) residual
+      ok (r1, ndp.option_fixed.Fields.Prefix parser1)
+  | ndp.option_fixed.Fields.Mtu parser =>
+    let (r, parser1) ←
+      ndp.fixed.read
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+        ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple)
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+        ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts)
+        parser byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | none =>
+        ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Mtu parser1)
+      | some wire =>
+        if sending
+        then
+          if wire.reserved != 0#u16
+          then
+            ok (core.result.Result.Err ndp.Error.Reserved,
+              ndp.option_fixed.Fields.Mtu parser1)
+          else
+            ok (core.result.Result.Ok (some (ndp.NdOption.Mtu wire.mtu)),
+              ndp.option_fixed.Fields.Mtu parser1)
+        else
+          ok (core.result.Result.Ok (some (ndp.NdOption.Mtu wire.mtu)),
+            ndp.option_fixed.Fields.Mtu parser1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option ndp.NdOption) (core.convert.FromSame ndp.Error) residual
+      ok (r1, ndp.option_fixed.Fields.Mtu parser1)
+  | ndp.option_fixed.Fields.Redirect parser =>
+    let (r, parser1) ←
+      ndp.fixed.read
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
+        ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple)
+        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
+        ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts)
+        parser byte
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | none =>
+        ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Redirect
+          parser1)
+      | some wire =>
+        if sending
+        then
+          if wire.reserved != 0#u16
+          then
+            ok (core.result.Result.Err ndp.Error.Reserved,
+              ndp.option_fixed.Fields.Redirect parser1)
+          else
+            if wire.reserved_more != 0#u32
+            then
+              ok (core.result.Result.Err ndp.Error.Reserved,
+                ndp.option_fixed.Fields.Redirect parser1)
+            else
+              ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Ignore)
+        else ok (core.result.Result.Ok none, ndp.option_fixed.Fields.Ignore)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option ndp.NdOption) (core.convert.FromSame ndp.Error) residual
+      ok (r1, ndp.option_fixed.Fields.Redirect parser1)
 
 end fictionet_proto_link

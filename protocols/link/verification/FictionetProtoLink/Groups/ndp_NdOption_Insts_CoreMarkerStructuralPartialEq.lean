@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoLink.Groups.ndp_PrefixInformation
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,27 +21,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
-/-- [fictionet_proto_link::ndp::option_reserved]:
+/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::NdOption}]
     Source: 'protocols/link/src/ndp.rs' -/
-def ndp.option_reserved
-  (kind : Std.U8) («at» : Std.Usize) (byte : Std.U8) : Result Bool := do
-  match kind with
-  | 3#uscalar =>
-    if «at» = 3#usize
-    then let i ← lift (byte &&& 63#u8)
-         ok (i = 0#u8)
-    else
-      if («at» >= 12#usize) && («at» < 16#usize)
-      then ok (byte = 0#u8)
-      else ok true
-  | 4#uscalar =>
-    if («at» >= 2#usize) && («at» < 8#usize)
-    then ok (byte = 0#u8)
-    else ok true
-  | 5#uscalar =>
-    if («at» >= 2#usize) && («at» < 4#usize)
-    then ok (byte = 0#u8)
-    else ok true
-  | _ => ok true
+@[reducible]
+def ndp.NdOption.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ndp.NdOption := {
+}
 
 end fictionet_proto_link
