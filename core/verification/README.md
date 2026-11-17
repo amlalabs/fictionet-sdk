@@ -48,7 +48,9 @@ and every Lean package that requires it.
   (`RequiredRefinement.of_simulation`). The model itself does
   (`reference_refines`), so the obligations can be met together; an
   implementation that refuses every configuration does not
-  (`refusing_fails`). `trusted_fixed` and `untrusted_cannot_move_trusted`:
+  (`refusing_fails`), and one that meets them makes every run of the model
+  on a small configuration (`realizes`), so no obligation holds only because
+  nothing runs. `trusted_fixed` and `untrusted_cannot_move_trusted`:
   for any implementation that meets the obligations, the configuration and
   the clock are fixed by creation and the step times, whatever packets the
   hosts send.
@@ -62,8 +64,12 @@ and every Lean package that requires it.
   `no_gateway`, `no_gateway_routes`, `config_fixed` (the configuration the
   machine routes with, lookup trees and timelines included, is the value the
   setup calls built), `memory_bound` (every store that grows stays within
-  what the configuration fixes), `trusted_fixed` and
-  `untrusted_cannot_move_trusted`.
+  what the configuration fixes), `held_counted` (the public `held()` is the
+  number of packets in links, and taken = delivered + dropped + held),
+  `trusted_fixed`, `untrusted_cannot_move_trusted` (two executions of one
+  configuration hold the same configuration value whatever the hosts send,
+  and the same clock when stepped at the same times) and `realizes` (the
+  translated network makes every run of the model on a small configuration).
   The pieces: `NetHeader.lean` (`destination` reads the destination the spec
   reads), `NetSorted.lean` (the halving search and insertion),
   `NetLookup.lean` and `NetLookupBuild.lean` (the route trees answer the
@@ -85,24 +91,37 @@ and every Lean package that requires it.
   `NetReach.lean` (what every reachable model state keeps) and
   `NetAdvanceModel.lean` (the model's `advance`, pair by pair).
 
-  **Room.** A configuration is created when it fits the machine's words
-  (`NetCreate.Room`: the links, route trees and windows fit a `Vec`, and
-  each link's room fits a `usize`); otherwise creation refuses. The spec
-  allows that refusal and requires that a configuration every 32-bit
-  machine can index is always created (`Config.Small`,
-  `NetCreate.small_room`). On a 64-bit machine every configuration that
-  fits in memory has room.
+  **Loading a configuration.** The spec's configuration is a list of any
+  length; `NetCreate.create` loads one with the translated setup calls
+  (links, then routes, gateways and windows) and hands it to `Network::new`.
+  It refuses a configuration that cannot be written in the machine's words
+  (`NetCreate.Room`: the links, route trees and windows fit a `Vec`, and each
+  link's room fits a `usize`). The spec allows that refusal and requires
+  that a configuration every 32-bit machine can index is always created
+  (`Config.Small`, `NetCreate.small_room`). The Rust setup calls themselves
+  do not refuse for room: a configuration value that exists in Rust was
+  loaded. `NetCreate.new_inv` covers `Network::new` on every configuration
+  the setup calls build, in any order, and every function theorem holds from
+  there; the results in `NetRefines.lean` are stated for the loader's order.
 
-  **The trusted part.** The edge code that moves bytes between a gateway
-  port and real sockets (or a guest's card) is not translated and is outside
-  every claim above. It must be one function that attaches only to ports the
-  configuration marks as gateways (`Config.gateways`) and to no other port,
-  sends only the bytes `next` pulls at that gateway port, and hands real
-  replies to `step` at that port. In a world whose configuration marks no
-  gateway port, the edge attaches nowhere: that case rests entirely on this
-  rule, since no theorem about the network can say more than that nothing
-  is pulled at a port the edge does not read. No such edge is in the
-  repository yet.
+  **What the proofs do not cover.**
+  - The edge. The code that moves bytes between a gateway port and real
+    sockets (or a guest's card) is not translated and is outside every claim
+    above. It must be one function that attaches only to ports the
+    configuration marks as gateways (`Config.gateways`) and to no other
+    port, sends only the bytes `next` pulls at that gateway port, and hands
+    real replies to `step` at that port. In a world whose configuration
+    marks no gateway port, the edge attaches nowhere: that case rests
+    entirely on this rule, since no theorem about the network can say more
+    than that nothing is pulled at a port the edge does not read. No such
+    edge is in the repository yet.
+  - Memory. In Aeneas's model a `Vec` grows until it has `usize::MAX` rows;
+    a real allocation can fail sooner. The memory bound says how many rows
+    each store can reach, not that the machine has that much memory.
+  - Other packet types. The theorems are for `Network<Vec<u8>>`, stepped
+    with a list of packets and a collector of drop notes. `Network<P>` with
+    another packet type, source or note sink has the same code and no
+    theorem of its own.
 - `DomainNameProofs.lean`: the shared domain specification's label and wire
   lengths, label boundaries, octet folding and comparison obligations over
   `core/src/domain_names.rs`.

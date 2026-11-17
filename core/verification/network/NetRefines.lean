@@ -230,8 +230,11 @@ theorem stepCall_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Networ
       Inv c x.1 (NetworkSpec.step s (tval now) port (packets.map bytesOf)).1 ∧
       x.1.config = m.config ∧
       stepResult x.2 = (NetworkSpec.step s (tval now) port (packets.map bytesOf)).2.erase ⦄ := by
-  unfold stepCall net.Network.impl.at
-  simp only [bind_ok]
+  unfold stepCall
+  apply WP.spec_bind (NetBasics.at_spec m (usizeSat port))
+  rintro ⟨m1, back⟩ ⟨hm1, _⟩
+  dsimp only at hm1 ⊢
+  subst hm1
   apply WP.spec_bind (step_spec c valid _ s (inv_at inv (usizeSat port)) r now packets [])
   rintro ⟨out, m2, rest, notes⟩ ⟨inv2, hacc, hwake, hrest, ⟨ds, hn, hd⟩, hc, _⟩
   dsimp only at inv2 hacc hwake hrest hn hd hc ⊢
@@ -249,8 +252,11 @@ theorem nextCall_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     nextCall m port ⦃ x =>
       Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
       x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) ⦄ := by
-  unfold nextCall net.Network.impl.at
-  simp only [bind_ok]
+  unfold nextCall
+  apply WP.spec_bind (NetBasics.at_spec m (usizeSat port))
+  rintro ⟨m1, back⟩ ⟨hm1, _⟩
+  dsimp only at hm1 ⊢
+  subst hm1
   apply WP.spec_bind (NetDeliver.next_spec c _ s (inv_at inv (usizeSat port)) r)
   rintro ⟨o, m2⟩ ⟨inv2, ho, hc, _⟩
   dsimp only at inv2 ho hc ⊢
@@ -433,6 +439,22 @@ theorem memory_bound : ∀ c m history, c.Valid → NetworkSpec.Execution transl
   rw [target]
   exact inv.hold_cap k mk hp
 
+/-- The public `held()` is the number of packets in links, and every packet
+taken is delivered, dropped or held: after any execution, taken = delivered
++ dropped + held on the machine's own counters. -/
+theorem held_counted : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    m.held.val = (NetView.view m).held.length ∧
+      m.taken.val = m.delivered.val + (countsOf m.drops).total + m.held.val := by
+  intro c m history valid exec
+  obtain ⟨modelHistory, model, run, _, inv⟩ := sim.lift c m history valid exec
+  have reach : NetReach.Reach c model := ⟨modelHistory, run⟩
+  have counted := (NetReach.good reach).counted
+  have shown := (NetView.view_represents c m model inv.1 reach).2.2.1.length_eq
+  rw [List.length_map] at shown
+  unfold NetworkSpec.Accounted at counted
+  rw [← inv.1.taken, ← inv.1.delivered, ← inv.1.drops, ← inv.1.held] at counted
+  exact ⟨by rw [inv.1.held, shown], counted⟩
+
 /-- After any execution the machine shows the configuration it was created
 with, and its clock is the latest time a step was called with. -/
 theorem trusted_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
@@ -440,20 +462,42 @@ theorem trusted_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution trans
       (NetView.view m).now = (NetworkSpec.times history).foldl max 0 :=
   NetworkSpec.trusted_fixed translated_refines
 
-/-- Two executions of one configuration stepped at the same times show the
-same configuration and the same clock, whatever packets were sent in either,
-from whatever ports, and whatever was pulled. -/
+/-- The hosts cannot move the trusted state. Two executions of one
+configuration hold the very same configuration value, lookup trees and
+timelines included, whatever packets were sent in either, from whatever
+ports, and whatever was pulled. Stepped at the same times, their clocks agree
+too. -/
 theorem untrusted_cannot_move_trusted : ∀ c m1 history1 m2 history2, c.Valid →
     NetworkSpec.Execution translated c m1 history1 →
     NetworkSpec.Execution translated c m2 history2 →
-    NetworkSpec.times history1 = NetworkSpec.times history2 →
-    (NetView.view m1).config.Same (NetView.view m2).config ∧
-      (NetView.view m1).now = (NetView.view m2).now :=
-  NetworkSpec.untrusted_cannot_move_trusted translated_refines
+    m1.config = m2.config ∧
+      (NetworkSpec.times history1 = NetworkSpec.times history2 → tval m1.now = tval m2.now) := by
+  intro c m1 history1 m2 history2 valid e1 e2
+  have b1 := config_fixed c m1 history1 valid e1
+  have b2 := config_fixed c m2 history2 valid e2
+  rw [b1] at b2
+  exact ⟨by simpa using b2, fun same =>
+    (NetworkSpec.untrusted_cannot_move_trusted translated_refines c m1 history1 m2 history2
+      valid e1 e2 same).2⟩
+
+/-- The obligations are about real executions: on a configuration every
+32-bit machine can index, the translated network makes every run of the
+model whose step times are 64-bit and whose packets are shorter than `2 ^ 32`
+bytes. Some execution shows exactly the run's observations and ends in a
+machine that stands for the run's last state. -/
+theorem realizes (c : NetworkSpec.Config) (valid : c.Valid) (small : c.Small) :
+    ∀ history last, NetworkSpec.Run c (NetworkSpec.initial c) history last →
+      NetworkSpec.Askable history →
+      ∃ m, NetworkSpec.Execution translated c m (history.map NetworkSpec.Entry.erase) ∧
+        NetworkSpec.Represents translated m last :=
+  NetworkSpec.realizes translated_refines c valid small
 
 #print axioms step_spec
 #print axioms translated_refines
 #print axioms config_fixed
 #print axioms memory_bound
+#print axioms held_counted
+#print axioms untrusted_cannot_move_trusted
+#print axioms realizes
 
 end NetRefines
