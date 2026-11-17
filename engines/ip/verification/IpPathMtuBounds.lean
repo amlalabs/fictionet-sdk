@@ -141,7 +141,7 @@ theorem dispatch6_pathMtu {cfg p limit protocol position fragmented linkGroup} {
     (step : Dispatch6 cfg p limit protocol position fragmented linkGroup s after) :
     after.pathMtu = s.pathMtu := by cases step <;> rfl
 
-theorem receive4_pathMtu {cfg : Config} {s after : Machine} {p : Bytes} {b : Bool}
+theorem receive4_pathMtu {cfg : Config} {s after : Machine} {p : Bytes} {b : LinkCast}
     (step : Receive4 cfg s p b after) : after.pathMtu = s.pathMtu := by
   cases step with
   | whole =>

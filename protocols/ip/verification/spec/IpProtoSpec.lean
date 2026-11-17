@@ -45,6 +45,7 @@ not a claim that an implementation has proved it.
 | 1122 3.2.1.8(e) | A timestamp value follows the ICMP Timestamp rules of 3.2.2.8 | `StandardTime`, required by `Ipv4OriginatedOptions`, `Ipv4DestinationOptions` and `Ipv4ForwardedOptions` (of `ctx.timestampTime` against `ctx.clockMs`), `TimestampValue` |
 | 1122 3.2.2 | Discard unknown ICMP types; preserve received quotation bytes and demultiplex errors using the quoted protocol | `Icmp4AllowedAction`, `quotedProtocol`, `icmp4Meaning` |
 | 1122 3.2.2 | Never send an ICMP error about another error, broadcast/multicast traffic, link broadcast, noninitial fragment or nonspecific source | `Icmp4ErrorForbidden`, `Icmp4ErrorResponse` |
+| 1812 3.2, 4.3.2.7 | A router never sends an ICMP error about a packet sent as a link-layer multicast; the arrival carries the link classification | `Ipv4Arrival.linkLayerMulticast`, `Icmp4ErrorSuppressed`, `Icmp4ErrorResponse` |
 | 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Deliver Destination Unreachable, Time Exceeded and Parameter Problem to the originating transport | `Icmp4AllowedAction` |
 | 1122 3.2.2.1 | Report a received Destination Unreachable, Port Unreachable included, to the transport (which must accept Port Unreachable even with its own mechanism, e.g. TCP); codes 0, 1 and 5 are only a hint, never proof of a dead gateway | `Icmp4AllowedAction`, `IpSpec.reportReceived` (every code reaches the quoted protocol as `IpSpec.TransportError`; its effect leaves `failed` unchanged), `IpSpec.Machine.markFailed` (reached only from `IpSpec.Transition.adviseNegative`) |
 | 1122 3.2.2.2 | Accept Host and Network Redirects and update routing state | `Icmp4AllowedAction`, `IpSpec.Machine.redirect` |
@@ -156,7 +157,9 @@ Sources (text checked against https://www.rfc-editor.org/rfc/rfcNNNN.txt):
   link-local and multicast address rules, and the addresses a node recognizes
   as its own. They are the IPv6 counterpart of RFC 1122 3.2.1.3.
 * RFC 1812 sections 5.2.2 and 5.2.7.1: the optional header-length error report
-  and Destination Unreachable codes 13-15.
+  and Destination Unreachable codes 13-15. RFC 1812 sections 3.2 and 4.3.2.7:
+  the link-layer unicast, broadcast or multicast classification of an
+  arrival, and a router's ICMP suppression for link multicast.
 * RFC 3168 section 5.3: ECN during fragment reassembly, as cited by RFC 8200
   section 4.5; RFC 9293 3.1, RFC 768 Format and RFC 4303 2 for the header
   lengths needed to enforce the first-fragment rule.
@@ -1736,7 +1739,14 @@ structure Ipv4Arrival where
   /-- The offending datagram's octets as received, up to Total Length (all of
   them when Total Length is larger than what arrived). -/
   octets : Bytes
+  /-- Whether the frame was a link-layer broadcast. -/
   linkLayerBroadcast : Bool
+  /-- Whether the frame was a link-layer multicast. The link layer passes up
+  "The classification of the packet's destination physical address as a Link
+  Layer unicast, broadcast, or multicast" (RFC 1812 3.2), so an IPv4 unicast
+  datagram in a link multicast frame is told apart from one in a unicast
+  frame. -/
+  linkLayerMulticast : Bool
   /-- Whether the destination field is an IP broadcast address for the arrival
   network. -/
   dstIsBroadcast : Bool
@@ -1771,11 +1781,22 @@ datagram's octets as received (up to Total Length). -/
 def Icmp4Quote (orig : Bytes) (quote : Bytes) : Prop :=
   quote <+: orig ∧ quote.length ≥ min orig.length (v4HeaderLen orig + 8)
 
+/-- When the node must not send an ICMP error about arrival `a`. A host
+applies the RFC 1122 3.2.2 list (`Icmp4ErrorForbidden`). A router's list
+(RFC 1812 4.3.2.7: "An ICMP error message MUST NOT be sent as the result of
+receiving: ... A packet sent as a Link Layer broadcast or multicast")
+adds link-layer multicast; its other items are already in the host list. -/
+def Icmp4ErrorSuppressed (isRouter : Bool) (srcIsBroadcast : BitVec 32 → Prop)
+    (a : Ipv4Arrival) : Prop :=
+  Icmp4ErrorForbidden srcIsBroadcast a ∨ (isRouter = true ∧ a.linkLayerMulticast = true)
+
 /-- What the node that originates an ICMP error knows beyond the offending
 datagram's octets. -/
 structure Icmp4ErrorContext where
   /-- Router header-validation requirements apply when acting as a router
-  (RFC 1812 5.2.2), rather than as a destination host. -/
+  (RFC 1812 5.2.2), rather than as a destination host, and so does the
+  router's link-multicast suppression (RFC 1812 4.3.2.7,
+  `Icmp4ErrorSuppressed`). -/
   isRouter : Bool := false
   /-- Broadcast addresses of any network, for the "source address does not define
   a single host" rule (RFC 1122 3.2.2). -/
@@ -1990,7 +2011,8 @@ def Icmp4ErrorFor (ctx : Icmp4ErrorContext) (orig : Bytes) (cause : Icmp4Cause)
 /-- An ICMP error datagram `out` about arrival `a`, for `cause`, carrying message
 `x`: the offending header can be trusted (version 4, IHL at least 5, all of it
 present, checksum verifies: a datagram failing these is silently discarded, RFC
-1122 3.2.1.1, 3.2.1.2); it is not forbidden (`Icmp4ErrorForbidden`, which takes
+1122 3.2.1.1, 3.2.1.2); it is not forbidden (`Icmp4ErrorSuppressed`, the host
+list of `Icmp4ErrorForbidden` plus a router's link-multicast rule, which takes
 precedence over every requirement to send); it goes to the offending datagram's
 source as received ("The source network and address from the original datagram's
 data"); the message is the one for the cause (`Icmp4ErrorFor`); and its quote is
@@ -2002,7 +2024,7 @@ def Icmp4ErrorResponse (ctx : Icmp4ErrorContext) (a : Ipv4Arrival) (cause : Icmp
   (V4HeaderTrusted orig ∨ (cause = .headerError .badIhl ∧ V4BadIhlReportable orig)) ∧
   (ctx.isRouter = true → v4TotalLength orig < v4HeaderLen orig →
     v4TotalLength orig ≥ 16 ∧ cause = .headerError .badTotalLength) ∧
-  ¬ Icmp4ErrorForbidden ctx.srcIsBroadcast a ∧
+  ¬ Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast a ∧
   ctx.host.ownAddress out.header.src ∧
   Ipv4HostMaySend ctx.host false true false out ∧
   Ipv4Whole out ∧
@@ -2027,7 +2049,7 @@ def Ipv4DfDiscardReport (ctx : Icmp4ErrorContext) (a : Ipv4Arrival) (mtu : Nat)
     (report : Option (Ipv4Datagram × Icmp4Message)) : Prop :=
   match report with
   | some (out, x) => Icmp4ErrorResponse ctx a (.fragNeeded mtu) out x
-  | none => ¬ V4HeaderTrusted a.octets ∨ Icmp4ErrorForbidden ctx.srcIsBroadcast a
+  | none => ¬ V4HeaderTrusted a.octets ∨ Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast a
 
 /-- When the reassembly timeout expires (RFC 1122 3.3.2): "the
 partially-reassembled datagram MUST be discarded and an ICMP Time Exceeded
@@ -2038,8 +2060,9 @@ Exceeded code 1 is about, with the datagram and message sent, or `none`.
 The RFC 1122 3.2.2 restrictions "TAKE PRECEDENCE OVER ANY REQUIREMENT
 ELSEWHERE": a Time Exceeded about a fragment zero that carries an ICMP error, that
 was sent to a broadcast or multicast address or as a link-layer broadcast, or whose
-source does not define a single host, must not be sent (`Icmp4ErrorResponse`
-includes `¬ Icmp4ErrorForbidden`). So a report is sent about a received fragment
+source does not define a single host, or, at a router, that was sent as a link-layer
+multicast (RFC 1812 4.3.2.7), must not be sent (`Icmp4ErrorResponse` includes
+`¬ Icmp4ErrorSuppressed`). So a report is sent about a received fragment
 zero, and one must be sent exactly when some received fragment zero is not
 forbidden. -/
 def Ipv4ReassemblyTimeoutReport (ctx : Icmp4ErrorContext) (fs : List Ipv4Arrival)
@@ -2048,7 +2071,7 @@ def Ipv4ReassemblyTimeoutReport (ctx : Icmp4ErrorContext) (fs : List Ipv4Arrival
   | some (f, out, x) => f ∈ fs ∧ Icmp4ErrorResponse ctx f .reassemblyTimeout out x
   | none =>
     ∀ f ∈ fs, V4HeaderTrusted f.octets → v4FragmentOffset f.octets = 0 → v4MF f.octets = true →
-      Icmp4ErrorForbidden ctx.srcIsBroadcast f
+      Icmp4ErrorSuppressed ctx.isRouter ctx.srcIsBroadcast f
 
 /-! ## ICMP receive actions (RFC 792, RFC 1122 3.2.2.x) -/
 
@@ -4708,6 +4731,31 @@ example : ahPredict6 (ahRouting6 (List.replicate 16 2) ++
       [51, 2, 0, 1, 0, 0, 0, 0] ++ List.replicate 16 3) =
     ahRouting6 (List.replicate 16 3) ++ [51, 2, 0, 0, 0, 0, 0, 0] ++ List.replicate 16 2 := by
   decide +kernel
+
+
+/-! RFC 1812 3.2 and 4.3.2.7: the same IPv4 octets, a unicast UDP datagram,
+arriving in a link-layer unicast frame and in a link-layer multicast frame.
+A router may report an error about the first only; a host's list is the
+RFC 1122 3.2.2 one, which names link broadcast but not link multicast. -/
+
+def udpDatagram : Bytes := header 5 28 0 64 17 ++ List.replicate 8 0
+def viaLinkUnicast : Ipv4Arrival := ⟨udpDatagram, false, false, false⟩
+def viaLinkMulticast : Ipv4Arrival := ⟨udpDatagram, false, true, false⟩
+
+example : ¬ Icmp4ErrorSuppressed true (fun _ => False) viaLinkUnicast ∧
+    Icmp4ErrorSuppressed true (fun _ => False) viaLinkMulticast ∧
+    ¬ Icmp4ErrorSuppressed false (fun _ => False) viaLinkMulticast := by
+  simp only [Icmp4ErrorSuppressed, Icmp4ErrorForbidden, v4IsMulticast, v4IsLimitedBroadcast,
+    v4IsLoopback, v4IsClassE, v4IsThisNetwork]
+  decide +kernel
+
+/-- RFC 1812 4.3.2.7: a router sends no ICMP error about a packet that
+arrived as a link-layer multicast, whatever the cause. -/
+theorem router_link_multicast_unanswered (ctx : Icmp4ErrorContext) (a : Ipv4Arrival)
+    (router : ctx.isRouter = true) (multicast : a.linkLayerMulticast = true)
+    (cause : Icmp4Cause) (out : Ipv4Datagram) (x : Icmp4Message) :
+    ¬ Icmp4ErrorResponse ctx a cause out x :=
+  fun h => h.2.2.1 (Or.inr ⟨router, multicast⟩)
 
 end RfcExamples
 

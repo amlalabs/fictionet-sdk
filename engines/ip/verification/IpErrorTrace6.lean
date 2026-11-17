@@ -13,7 +13,7 @@ theorem reports6_dispatch4 {cfg : Config} {s after : Machine} {header payload in
   | _ => exact old
 
 /-- IPv4 reception cannot forge an IPv6 error cause. -/
-theorem reports6_receive4 {cfg : Config} {s after : Machine} {p : Bytes} {b : Bool}
+theorem reports6_receive4 {cfg : Config} {s after : Machine} {p : Bytes} {b : LinkCast}
     (step : Receive4 cfg s p b after) (old : Reports6 cfg s) : Reports6 cfg after := by
   cases step with
   | whole =>

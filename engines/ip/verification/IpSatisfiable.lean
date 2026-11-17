@@ -1017,7 +1017,7 @@ theorem run_input_rejected (after : IpSpec.Config × IpSpec.Machine)
     (taken : engine.input
       (IpSpec.Interface.shortRecordRouteConfig,
         IpSpec.Interface.start IpSpec.Interface.shortRecordRouteConfig 0)
-      (.ipv4 IpSpec.Interface.shortRecordRoute false) = some after) :
+      (.ipv4 IpSpec.Interface.shortRecordRoute .unicast) = some after) :
     after.2.received = [] ∧
       ∃ error, codec.decode4 IpSpec.Interface.shortRecordRoute = .error error := by
   refine ⟨?_, IpSpec.Interface.shortRecordRoute_codec_rejected codec codec_obligations⟩
