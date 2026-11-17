@@ -1777,9 +1777,30 @@ noncomputable def RequiredPart (q full : Message) : Message :=
                 | .opt _ => true
                 | .rr _ => false) }
 
+/-- RFC 1035 section 4.1.1: every section count in a transmitted DNS
+header has sixteen bits. Logical response data may exceed that format;
+trusted zone configuration is not bounded by a wire header. -/
+def HeaderCountOverflow (m : Message) : Prop :=
+  65535 < m.question.length ∨ 65535 < m.answer.length ∨
+    65535 < m.authority.length ∨ 65535 < m.additional.length
+
+/-- A logical response whose section counts cannot be represented, with
+an explicit proof that no complete wire encoding exists. Content errors
+alone do not justify this length case. -/
+def CountUnencodable (m : Message) : Prop :=
+  HeaderCountOverflow m ∧ ¬ ∃ b, Encodes m b
+
+/-- The chosen complete encoding, when one exists. If logical section
+counts exceed the header format, no complete message can be sent and the
+empty octet string marks that case; every transmitted subset still has
+to satisfy `Encodes`. -/
+def FullEncoding (m : Message) (b : Bytes) : Prop :=
+  Encodes m b ∨ (CountUnencodable m ∧ b = [])
+
 /-- A response sent on a channel that carries messages of at most `limit`
 octets, stated against the full response `full` the responder built for
-query `q` (with TC clear) and its chosen encoding `fb`; `sent` is what goes
+query `q` (with TC clear) and its chosen complete encoding `fb`, or the
+count-overflow marker when no complete encoding exists; `sent` is what goes
 out, encoded as `rb`. The channel is UDP (`UdpTruncation`, limit
 `udpResponseLimit q`) or TCP (`TcpTruncation`, limit `tcpMessageLimit`).
 Required authority is derived by `AuthorityRequired`.
@@ -1805,14 +1826,16 @@ Required authority is derived by `AuthorityRequired`.
   needed RRSet. -/
 def Truncation (limit : Nat) (q full : Message) (fb : Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
-  ResponseTo q full ∧ full.header.tc = false ∧ Encodes full fb ∧
+  ResponseTo q full ∧ full.header.tc = false ∧ FullEncoding full fb ∧
   ResponseTo q sent ∧ Encodes sent rb ∧ rb.length ≤ limit ∧
-  (fb.length ≤ limit → sent = full) ∧
+  (Encodes full fb → fb.length ≤ limit → sent = full) ∧
   -- RFC 1035 4.1.4 permits avoiding compression. The size witness uses
-  -- an actual permitted encoding of required data, not the size of
-  -- unrelated optional records or an unconstrained supplied number.
+  -- an actual permitted encoding of required data, or section counts
+  -- that cannot be encoded, not the size of unrelated optional records
+  -- or an unconstrained supplied number.
   (sent.header.tc = true →
-    ∃ neededBytes, Encodes (RequiredPart q full) neededBytes ∧ limit < neededBytes.length) ∧
+    (∃ neededBytes, Encodes (RequiredPart q full) neededBytes ∧ limit < neededBytes.length) ∨
+      CountUnencodable (RequiredPart q full)) ∧
   Truncates full sent ∧
   (sent.header.tc = true ↔
     ∃ r ∈ full.records, NeededInResponse q full r ∧ r ∉ sent.records) ∧

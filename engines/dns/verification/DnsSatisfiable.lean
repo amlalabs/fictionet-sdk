@@ -758,7 +758,7 @@ theorem truncation_whole {q m : Message} {budget : Nat} {b : Bytes}
     (hr : Dns.ResponseTo q m) (htc : m.header.tc = false)
     (he : Dns.Encodes m b) (hlen : b.length ≤ budget) :
     Dns.Truncation budget q m b m b := by
-  refine ⟨hr, htc, he, hr, he, hlen, fun _ => rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨hr, htc, Or.inl he, hr, he, hlen, fun _ _ => rfl, ?_, ?_, ?_, ?_⟩
   · intro h
     rw [htc] at h
     cases h

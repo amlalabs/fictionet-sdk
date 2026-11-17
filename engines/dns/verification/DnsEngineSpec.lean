@@ -3550,7 +3550,7 @@ theorem twoQuestion_formErr_writes : Writes (serverOutput twoQuestionConfig exam
   refine ⟨twoQuestionFormErr, twoQuestionFormErrBytes, twoQuestionFormErr, ?_, ?_⟩
   · rw [literal]
     simp [Packetized, Dns.AdditionalAddresses, Dns.Message.additionalRRs]
-  · refine ⟨responds, rfl, encodes, responds, encodes, by decide, fun _ => rfl,
+  · refine ⟨responds, rfl, Or.inl encodes, responds, encodes, by decide, fun _ _ => rfl,
       fun h => absurd h (by decide), ⟨rfl, List.Sublist.refl _, List.Sublist.refl _,
         List.Sublist.refl _, List.Sublist.refl _⟩, ?_, ?_⟩
     · rw [records]
