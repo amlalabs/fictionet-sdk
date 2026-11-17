@@ -65,4 +65,35 @@ theorem run_bound {α : Type} (capacity : Nat) (rows : List (Route α)) (inputs 
     rw [Nat.add_mul, Nat.one_mul]
     omega
 
+/-- The longest match is evaluated once before checking trusted aggregate
+declarations. Every declaration costs at most ten scalar address operations.
+The guard can stop on the first unsafe declaration. -/
+def aggregateGuard {α : Type} [DecidableEq α] (destination : Address) (selected : Option (Route α)) :
+    List Prefix → Nat
+  | [] => 1
+  | aggregate :: rest =>
+      10 + if AggregateSafe aggregate destination selected then aggregateGuard destination selected rest else 0
+
+theorem aggregateGuard_bound {α : Type} [DecidableEq α] (destination : Address)
+    (selected : Option (Route α)) (generated : List Prefix) :
+    aggregateGuard destination selected generated ≤ 10 * generated.length + 1 := by
+  induction generated with
+  | nil => simp [aggregateGuard]
+  | cons aggregate rest ih => simp only [aggregateGuard, List.length_cons]; split <;> omega
+
+def aggregateLookup {α : Type} [DecidableEq α] (generated : List Prefix)
+    (rows : List (Route α)) (destination : Address) : Nat :=
+  lookup rows + aggregateGuard destination (Satisfiable.best rows destination) generated + 1
+
+theorem aggregateLookup_bound {α : Type} [DecidableEq α] (generated : List Prefix)
+    (rows : List (Route α)) (destination : Address) {capacity : Nat} (bounded : rows.length ≤ capacity) :
+    aggregateLookup generated rows destination ≤ 10 * capacity + 10 * generated.length + 3 := by
+  have table := lookup_bound rows
+  have guard := aggregateGuard_bound destination (Satisfiable.best rows destination) generated
+  unfold aggregateLookup
+  omega
+
+#print axioms run_bound
+#print axioms aggregateLookup_bound
+
 end AddressesRoutes.Runs.Work
