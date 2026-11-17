@@ -70,6 +70,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
+| 6; RFC 9000 4.6 | Peer stream callbacks spend the MAX_STREAMS credit reserved for retained HTTP rows; retirement releases that reservation. | `PeerOpenCredit`, `CoreStep.peerOpen`, `retireStream` |
 | 6.2; RFC 9204 4.2 | Create the decoder stream a non-zero advertised table capacity requires before spending a peer-granted unidirectional stream on application use. | `DecoderRequired`, `CanAllocate` |
 | 6.2, 10.5 | Stop or discard unknown stream types; resource abuse may close with H3_EXCESSIVE_LOAD. | `peerPrefix`, `CoreStep.ignored`, `receiveUnknown` |
 | 6.2, 9 | Do not use types that change existing semantics without negotiation. | `CanOpenUnknown`, `CanSendUnknown`, `UnknownFrame` |
@@ -866,6 +867,9 @@ structure Config where
   idleTimeoutMilliseconds : Nat
   maximumRememberedPushes : Nat
   maximumUnknownBytes : Nat
+  /-- Trusted application row admission may report busy. The three local
+  critical streams have separate reserved slots and do not spend this limit. -/
+  maximumLocalStreams : Nat := 1024
   /-- Local API storage bounds trusted submissions. Incoming fields use the
   advertised setting instead. The shared sender reports capacity refusal. -/
   senderLimits : Http3Spec.MessageStream.Limits := ⟨Http3Spec.varintMax, Http3Spec.varintMax⟩
@@ -1090,6 +1094,42 @@ def initial (c : Config) (n : Negotiated) : Connection :=
 /-- RFC 9114 section 6: update one stream without changing other streams. -/
 def putStream (s : Connection) (id : Nat) (v : Stream) : Connection :=
   { s with streams := fun x => if x = id then some v else s.streams x, streamIds := if id ∈ s.streamIds then s.streamIds else s.streamIds ++ [id] }
+
+/-- RFC 9000 section 2.1: endpoint ownership is encoded in the stream ID. -/
+def localStreamId (c : Config) (id : Nat) : Bool :=
+  id % 2 == (if c.role = .client then 0 else 1)
+
+/-- Retained peer rows of one direction, including closed rows that have not
+yet retired. Returning transport credit before retirement would overbook HTTP
+storage even though QUIC has already closed the stream (RFC 9000 section 4.6). -/
+def peerRowCount (c : Config) (s : Connection) (bidi : Bool) : Nat :=
+  s.streamIds.countP fun id => !localStreamId c id && (decide (id % 4 < 2) == bidi)
+
+/-- An explicit stream-provider duty, not an HTTP error or a new peer limit.
+The provider exposes a new peer stream only against previously granted credit.
+It must not renew that credit merely because QUIC closed a retained HTTP row.
+The counters are per direction, as MAX_STREAMS requires (RFC 9000 section 4.6). -/
+def PeerOpenCredit (c : Config) (s : Connection) (id : Nat) : Prop :=
+  peerRowCount c s (decide (id % 4 < 2)) <
+    if id % 4 < 2 then c.maxBidirectional else c.maxUnidirectional
+
+/-- Local critical identities reserve their row before the provider allocates
+them. An application cannot take that slot while the callback is pending. -/
+def localRowSlots (c : Config) (s : Connection) : Nat :=
+  s.streamIds.countP (localStreamId c) +
+    [s.localControl, s.localEncoder, s.localDecoder].countP Option.isNone
+
+/-- API-level busy refusal applies only to trusted local requests, pushes and
+unknown streams. Peer admission uses its separately granted stream credit.
+Unclaimed allocations live in two fixed result slots, not in the row table. -/
+def LocalRowRoom (c : Config) (s : Connection) : Prop :=
+  localRowSlots c s < c.maximumLocalStreams + 3
+
+instance (c : Config) (s : Connection) (id : Nat) : Decidable (PeerOpenCredit c s id) :=
+  inferInstanceAs (Decidable (_ < _))
+
+instance (c : Config) (s : Connection) : Decidable (LocalRowRoom c s) :=
+  inferInstanceAs (Decidable (_ < _))
 
 /-- RFC 9114 sections 4.1, 4.4 and 6: once both halves are terminal and
 all deferred frames are resolved, only already-owned output notifications can
@@ -2860,7 +2900,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (pending : s.opening = some request) (current : request.epoch = s.epoch)
       (dispatched : .requestOpen request ∉ s.lower) :
       CoreStep c s (.openFailed request reason) (startupFailed s reason)
-  | peerOpen (s : Connection) (id : Nat) :
+  | peerOpen (s : Connection) (id : Nat) (credit : PeerOpenCredit c s id) :
       CoreStep c s (.peerOpen id) (peerOpen c s id)
   | prefix (s : Connection) (id kind : Nat) (stop : Bool) :
       CoreStep c s (.prefix id kind stop) (peerPrefix c s id kind stop)
@@ -2904,7 +2944,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.resume id duplicates excess repair) (resume c s id duplicates excess repair)
   | request (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
       (sec : Section) (overrideLimit : Bool)
-      (valid : CanRequest c s id target fields sec overrideLimit) :
+      (valid : CanRequest c s id target fields sec overrideLimit) (room : LocalRowRoom c s) :
       CoreStep c s (.request id target fields sec overrideLimit) (sendRequest c s id target fields sec)
   | headers (s next : Connection) (id : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : sendHeaders c s id fields sec overrideLimit = some next) :
@@ -2918,7 +2958,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | promise (s : Connection) (parent push : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : CanPromise c s parent push fields sec overrideLimit) :
       CoreStep c s (.promise parent push fields sec overrideLimit) (sendPromise c s parent push fields sec)
-  | openPush (s : Connection) (id push : Nat) (valid : CanOpenPush c s id push) :
+  | openPush (s : Connection) (id push : Nat) (valid : CanOpenPush c s id push)
+      (room : LocalRowRoom c s) :
       CoreStep c s (.openPush id push) (openPush s id push)
   | increasePush (s : Connection) (push : Nat) (valid : CanIncreasePush c s push) :
       CoreStep c s (.increasePush push) (increasePush s push)
@@ -2945,7 +2986,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (valid : CanSendUnknown s id kind bytes) :
       CoreStep c s (.sendUnknown id kind bytes) (emit s [.frame id (.unknown kind bytes)] [])
   | unknownStream (s : Connection) (id kind : Nat) (bytes : Bytes) (error : Option Error)
-      (valid : CanOpenUnknown c s id kind error) :
+      (valid : CanOpenUnknown c s id kind error) (room : LocalRowRoom c s) :
       CoreStep c s (.openUnknown id kind bytes error) (openUnknown s id kind bytes error)
   | tick (s : Connection) (now : Nat) (monotone : s.now ≤ now) :
       CoreStep c s (.tick now) { s with now := now }
