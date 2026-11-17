@@ -18,10 +18,7 @@ theorem header_start : ∃ s, (HL).parser = ok s := by
   refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, Ethernet.nothing,
     (Ethernet.arrayStart, Ethernet.arrayStart, Ethernet.uintStart, ()), none⟩, ?_⟩
   show layout.Record.new HF = _
-  unfold layout.Record.new
-  rw [Ethernet.header_parts, bind_ok]
-  erw [Ethernet.header_shape.nothing]
-  simp only [bind_ok]
+  exact record_new _ _ _ Ethernet.header_parts Ethernet.header_shape.nothing
 
 theorem header_spec (sl : Slice U8) (hl : 14 ≤ sl.val.length) :
     ethernet.header sl = ok (.Ok (Ethernet.headerValue sl.val hl)) := by
@@ -33,11 +30,11 @@ theorem header_spec (sl : Slice U8) (hl : 14 ≤ sl.val.length) :
   rw [hs', bind_ok]
   have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
       ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-    simp [fictionet_core.piece.Piece.new, parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref]
+    exact piece_new _ sl sl (borrowed_as_ref sl)
   rw [hp, bind_ok]
   have hr := Ethernet.header_reads s hs
   have hfifo := piece_fifo (fun s : Slice U8 => s)
-    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun _ => rfl)
+    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
   obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HL).pull_from hr.lawful
     .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
   have hstep : layout.Record.Insts.Fictionet_coreSMU8.step HF
@@ -61,10 +58,7 @@ theorem tag_start : ∃ s, (TL).parser = ok s := by
   refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, LinkEthTag.nothing,
     (Parts.uintStart U16 2#usize, Parts.uintStart U16 2#usize, ()), none⟩, ?_⟩
   show layout.Record.new TF = _
-  unfold layout.Record.new
-  rw [LinkEthTag.tag_parts, bind_ok]
-  erw [LinkEthTag.tag_shape.nothing]
-  simp only [bind_ok]
+  exact record_new _ _ _ LinkEthTag.tag_parts LinkEthTag.tag_shape.nothing
 
 theorem tag_spec (sl : Slice U8) (hl : 4 ≤ sl.val.length) :
     ethernet.tag sl = ok (.Ok (LinkEthTag.tagValue sl.val)) := by
@@ -76,11 +70,11 @@ theorem tag_spec (sl : Slice U8) (hl : 4 ≤ sl.val.length) :
   rw [hs', bind_ok]
   have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
       ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-    simp [fictionet_core.piece.Piece.new, parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref]
+    exact piece_new _ sl sl (borrowed_as_ref sl)
   rw [hp, bind_ok]
   have hr := LinkEthTag.tag_reads s hs
   have hfifo := piece_fifo (fun s : Slice U8 => s)
-    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun _ => rfl)
+    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
   obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser TL).pull_from hr.lawful
     .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
   have hstep : layout.Record.Insts.Fictionet_coreSMU8.step TF
