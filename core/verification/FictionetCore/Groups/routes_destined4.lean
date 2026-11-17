@@ -35,41 +35,22 @@ def routes.destined4
   Result Bool
   := do
   let «to» ← routes.classify4 destination
-  if external
-  then
-    let b ← routes.is_loopback «to»
-    if b
-    then ok false
-    else
-      let b1 ←
-        routes.holds4 SourceLU32Inst coremarkerCopyInst host.own destination
-      if b1
-      then ok true
-      else
-        let b2 ←
-          routes.broadcast4 SourceLU32Inst coremarkerCopyInst host destination
-        if b2
-        then ok true
-        else
-          let b3 ← routes.is_multicast «to»
-          if b3
-          then
-            routes.holds4 SourceLU32Inst coremarkerCopyInst host.groups
-              destination
-          else ok false
+  let b ← routes.is_loopback «to»
+  if external && b
+  then ok false
   else
-    let b ←
+    let b1 ←
       routes.holds4 SourceLU32Inst coremarkerCopyInst host.own destination
-    if b
+    if b1
     then ok true
     else
-      let b1 ←
+      let b2 ←
         routes.broadcast4 SourceLU32Inst coremarkerCopyInst host destination
-      if b1
+      if b2
       then ok true
       else
-        let b2 ← routes.is_multicast «to»
-        if b2
+        let b3 ← routes.is_multicast «to»
+        if b3
         then
           routes.holds4 SourceLU32Inst coremarkerCopyInst host.groups
             destination
@@ -99,12 +80,9 @@ def routes.receive4
       if b2
       then ok false
       else
-        if external
-        then
-          let b3 ← routes.is_loopback «from»
-          if b3
-          then ok false
-          else ok true
+        let b3 ← routes.is_loopback «from»
+        if external && b3
+        then ok false
         else ok true
   else ok false
 

@@ -1,4 +1,7 @@
-import RoutesTable
+module
+public import RoutesTable
+import all RoutesTable
+@[expose] public section
 
 /-! # The aggregate router
 
@@ -186,6 +189,60 @@ theorem fill_spec {R : Type} (copy : core.marker.Copy T) (inst : Source R (route
 
 /-! ## The router -/
 
+theorem configure_source_spec {G R : Type} (copy : core.marker.Copy T)
+    (genInst : Source G routes.Prefix) (copyG : core.marker.Copy G)
+    (inst : Source R (routes.Route T)) (view : R → List (routes.Route T))
+    (hlaw : Lawful inst view) (gen : G) (rows : R)
+    (hvalid : ∀ r ∈ view rows, RouteValid r) :
+    ∃ res rows', routes.Router.configure N copy genInst copyG inst gen rows = ok (res, rows') ∧
+      match res with
+      | none => ¬ (view rows).length ≤ N.val
+      | some s => (view rows).length ≤ N.val ∧ s.generated = gen ∧ Holds s.table (view rows) := by
+  obtain ⟨res, rows', hfill, hf⟩ := fill_spec (N := N) copy inst view hlaw rows hvalid
+  cases res with
+  | none => exact ⟨none, rows', by simp [routes.Router.configure, hfill], hf⟩
+  | some t =>
+    exact ⟨some { table := t, generated := gen }, rows',
+      by simp [routes.Router.configure, hfill], hf.1, rfl, hf.2⟩
+
+theorem replace_source_spec {G R : Type} (copy : core.marker.Copy T)
+    (genInst : Source G routes.Prefix) (copyG : core.marker.Copy G)
+    (inst : Source R (routes.Route T)) (view : R → List (routes.Route T))
+    (hlaw : Lawful inst view) (s : routes.Router T G N) (rows : R)
+    (hvalid : ∀ r ∈ view rows, RouteValid r) :
+    ∃ b s' rows', routes.Router.replace copy genInst copyG inst s rows = ok (b, s', rows') ∧
+      s'.generated = s.generated ∧
+      ((b = true ∧ (view rows).length ≤ N.val ∧ Holds s'.table (view rows)) ∨
+        (b = false ∧ ¬ (view rows).length ≤ N.val ∧ s' = s)) := by
+  obtain ⟨res, rows', hfill, hf⟩ := fill_spec (N := N) copy inst view hlaw rows hvalid
+  cases res with
+  | none =>
+    exact ⟨false, s, rows', by simp [routes.Router.replace, hfill], rfl,
+      Or.inr ⟨rfl, hf, rfl⟩⟩
+  | some t =>
+    exact ⟨true, { s with table := t }, rows', by simp [routes.Router.replace, hfill], rfl,
+      Or.inl ⟨rfl, hf⟩⟩
+
+theorem lookup_source_spec {G : Type} (copy : core.marker.Copy T)
+    (inst : Source G routes.Prefix) (view : G → List routes.Prefix)
+    (hlaw : Lawful inst view) (copyG : core.marker.Copy G) (s : routes.Router T G N)
+    (l : List (routes.Route T)) (hl : Holds s.table l)
+    (hg : ∀ p ∈ view s.generated, Valid p) (a : routes.Address) :
+    ∃ b, routes.Router.lookup copy inst copyG s a = ok (if b then pick l a else none) ∧
+      (b = true ↔ ∀ p ∈ view s.generated, AddressesRoutes.AggregateSafe (specPrefix p)
+        (specAddr a) ((pick l a).map specRoute)) := by
+  have hsel : ∀ r, pick l a = some r → RouteValid r := by
+    intro r hr
+    have hf := found_pick a l
+    rw [hr] at hf
+    exact hl.2.2 r hf.1
+  obtain ⟨b, hb, hiff⟩ := aggregates_safe_spec copy inst view hlaw copyG s.generated hg a
+    (pick l a) hsel
+  refine ⟨b, ?_, hiff⟩
+  unfold routes.Router.lookup
+  rw [RoutesTable.lookup_spec copy s.table l hl, bind_ok, hb, bind_ok]
+  cases b <;> rfl
+
 /-- The spec's router state: a router whose generated aggregates are a Lean
 list of spec prefixes. -/
 abbrev RState (T : Type) (N : Usize) := routes.Router T (List AddressesRoutes.Prefix) N
@@ -240,34 +297,18 @@ theorem configure_spec (gen : List AddressesRoutes.Prefix) (rows : List (Address
       match res with
       | none => ¬ rows.length ≤ N.val
       | some s => rows.length ≤ N.val ∧ s.generated = gen ∧ Holds s.table (rows.map codeRoute) := by
-  obtain ⟨res, rows', hfill, hf⟩ :=
-    fill_spec (N := N) (copy T) (rowSource T) (List.map codeRoute) (listSource_lawful _) rows
-      (rows_valid rows)
-  cases res with
-  | none =>
-    refine ⟨none, by simp [aggOps, routes.Router.configure, hfill], ?_⟩
-    simpa [Filled] using hf
-  | some t =>
-    refine ⟨some { table := t, generated := gen }, by simp [aggOps, routes.Router.configure, hfill], ?_⟩
-    simp only [Filled, List.length_map] at hf
-    exact ⟨hf.1, rfl, hf.2⟩
+  obtain ⟨res, rows', he, hr⟩ := configure_source_spec (N := N) (copy T) genSource (copy _)
+    (rowSource T) (List.map codeRoute) (listSource_lawful _) gen rows (rows_valid rows)
+  refine ⟨res, by simp [aggOps, he], ?_⟩
+  cases res <;> simpa only [List.length_map] using hr
 
 theorem replace_spec (s : RState T N) (rows : List (AddressesRoutes.Route T)) :
     ∃ b s', (aggOps T N).replace s rows = .ok (b, s') ∧ s'.generated = s.generated ∧
       ((b = true ∧ rows.length ≤ N.val ∧ Holds s'.table (rows.map codeRoute)) ∨
         (b = false ∧ ¬ rows.length ≤ N.val ∧ s' = s)) := by
-  obtain ⟨res, rows', hfill, hf⟩ :=
-    fill_spec (N := N) (copy T) (rowSource T) (List.map codeRoute) (listSource_lawful _) rows
-      (rows_valid rows)
-  cases res with
-  | none =>
-    refine ⟨false, s, by simp [aggOps, routes.Router.replace, hfill], rfl, Or.inr ⟨rfl, ?_, rfl⟩⟩
-    simpa [Filled] using hf
-  | some t =>
-    refine ⟨true, { s with table := t }, by simp [aggOps, routes.Router.replace, hfill], rfl,
-      Or.inl ⟨rfl, ?_⟩⟩
-    simp only [Filled, List.length_map] at hf
-    exact hf
+  obtain ⟨b, s', rows', he, hg, hr⟩ := replace_source_spec (copy T) genSource (copy _)
+    (rowSource T) (List.map codeRoute) (listSource_lawful _) s rows (rows_valid rows)
+  exact ⟨b, s', by simp [aggOps, he], hg, by simpa only [List.length_map] using hr⟩
 
 theorem pick_mem (l : List (routes.Route T)) (a : routes.Address) (r : routes.Route T)
     (h : pick l a = some r) : r ∈ l := by
@@ -319,11 +360,8 @@ theorem router_obligations : AddressesRoutes.AggregateObligations N.val (aggOps 
     intro s hs destination
     obtain ⟨l, hl⟩ := reachable_holds s hs
     obtain ⟨hlook, hlm⟩ := ops_lookup (routerLens T N) s l hl destination
-    have hsel : ∀ r, pick l (codeAddr destination) = some r → RouteValid r :=
-      fun r hr => hl.2.2 r (pick_mem l _ r hr)
-    obtain ⟨b, hb, hbiff⟩ := aggregates_safe_spec (copy T) genSource (List.map codePrefix)
-      (listSource_lawful _) (copy _) s.generated (gen_valid _) (codeAddr destination)
-      (pick l (codeAddr destination)) hsel
+    obtain ⟨b, hb, hbiff⟩ := lookup_source_spec (copy T) genSource (List.map codePrefix)
+      (listSource_lawful _) (copy _) s l hl (gen_valid _) (codeAddr destination)
     have hiff : (b = true) ↔ ∀ p ∈ s.generated, AddressesRoutes.AggregateSafe p destination
         ((pick l (codeAddr destination)).map specRoute) := by
       rw [hbiff, specAddr_codeAddr]
@@ -335,10 +373,8 @@ theorem router_obligations : AddressesRoutes.AggregateObligations N.val (aggOps 
         obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
         rw [specPrefix_codePrefix]
         exact h x hx
-    have hrl : routes.RouteTable.lookup (copy T) s.table (codeAddr destination) =
-        ok (pick l (codeAddr destination)) := lookup_spec (copy T) s.table l hl _
     refine ⟨_, if b then (pick l (codeAddr destination)).map specRoute else none, hlook, hlm, ?_, ?_⟩
-    · cases b <;> simp [aggOps, routes.Router.lookup, hrl, hb]
+    · cases b <;> simp [aggOps, hb]
     · unfold AddressesRoutes.AggregateSelection
       cases b with
       | true => exact Or.inl ⟨hiff.mp rfl, rfl⟩

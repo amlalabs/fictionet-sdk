@@ -1,4 +1,7 @@
-import RoutesAddress
+module
+public import RoutesAddress
+import all RoutesAddress
+@[expose] public section
 
 /-! # The route table
 
@@ -18,6 +21,8 @@ open fictionet_core
 open RoutesBasic RoutesAddress
 
 namespace RoutesTable
+
+export Library (take_set_succ)
 
 variable {T : Type} {N : Usize}
 
@@ -158,6 +163,19 @@ theorem pick_longest (a : routes.Address) (l : List (routes.Route T)) (hv : ∀ 
 
 /-! ## One theorem per translated function -/
 
+theorem new_closure_spec (copy : core.marker.Copy T)
+    (c : routes.RouteTable.new.closure T N) (i : Usize) :
+    routes.RouteTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionRoute.call_mut
+      copy c i = ok (none, c) := rfl
+
+theorem new_closure_once_spec (copy : core.marker.Copy T)
+    (c : routes.RouteTable.new.closure T N) (i : Usize) :
+    routes.RouteTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionRoute.call_once
+      copy c i = ok none := by
+  unfold routes.RouteTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionRoute.call_once
+  simp only [new_closure_spec, bind_ok]
+  rfl
+
 theorem new_spec (copy : core.marker.Copy T) :
     ∃ t, routes.RouteTable.new N copy = ok t ∧ t.count = 0#usize := by
   unfold routes.RouteTable.new
@@ -165,7 +183,7 @@ theorem new_spec (copy : core.marker.Copy T) :
     (routes.RouteTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionRoute N copy) ()
     (fun _ _ => True) (fun _ (_ : Option (routes.Route T)) => True) trivial
     (fun i g _ _ => by
-      simp [routes.RouteTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionRoute.call_mut])
+      simp only [new_closure_spec, spec_ok]; trivial)
   obtain ⟨a, ha, _⟩ := ok_of_spec hs
   exact ⟨{ rows := a, count := 0#usize }, by simp [ha], rfl⟩
 
@@ -176,21 +194,6 @@ theorem new_holds (copy : core.marker.Copy T) :
   · rw [hc]; exact Nat.zero_le _
   · simp [held, hc]
   · intro r hr; cases hr
-
-theorem take_set_succ {α : Type} (l : List α) (i : Nat) (x : α) (h : i < l.length) :
-    (l.set i x).take (i + 1) = l.take i ++ [x] := by
-  apply List.ext_getElem
-  · simp; omega
-  · intro j h1 h2
-    simp only [List.length_take, List.length_set] at h1
-    rw [List.getElem_take, List.getElem_set]
-    by_cases hj : j < i
-    · rw [List.getElem_append_left (by simp; omega)]
-      simp [List.getElem_take, show i ≠ j by omega]
-    · have : j = i := by omega
-      subst this
-      rw [List.getElem_append_right (by simp)]
-      simp
 
 theorem insert_spec (copy : core.marker.Copy T) (t : routes.RouteTable T N) (l : List (routes.Route T))
     (h : Holds t l) (r : routes.Route T) (hr : RouteValid r) :
