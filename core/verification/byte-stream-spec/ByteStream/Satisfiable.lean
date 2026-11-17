@@ -1,12 +1,14 @@
 import ByteStream
+import ByteStream.ServiceSatisfiable
 
 /-!
 # A plain model meets every obligation at once
 
-The byte-stream package asks an implementation to prove three structures:
+The byte-stream package asks an implementation to prove four structures:
 `ReceiveBuffer.Obligations`, `ReceiveBuffer.CryptoObligations` for the reading
-the QUIC spec picks, and `Credit.Obligations`. This file gives one engine for
-each, written the way the code is: fixed-width numbers that fail on overflow,
+the QUIC spec picks, `Credit.Obligations`, and the service laws
+`Service.Obligations`. This file gives one engine for each of the first
+three, written the way the code is: fixed-width numbers that fail on overflow,
 a ring of slots indexed by offset modulo the capacity, a segment written and
 checked byte by byte, a take that clears the slots it frees. Each is shown to
 meet its structure, instantiated with the package's own definitions,
@@ -18,6 +20,9 @@ unchanged, for every input the structure quantifies over.
   once `cap` is at least 4097 (RFC 9000 section 7.5).
 * `Account.impl` keeps a limit in 64-bit signed and a count in 64-bit unsigned
   arithmetic; `Account.obligations` proves `Credit.Obligations`.
+* `Service.Satisfiable.Provider` (in `ByteStream.ServiceSatisfiable`) is a
+  provider with finite live state; `Service.Satisfiable.Provider.obligations`
+  proves `Service.Obligations`, with its own runs.
 * `satisfiable` states all of them together.
 
 The runs in `Runs` drive each engine through its operations and show each
@@ -596,8 +601,6 @@ theorem RingBuffer.cryptoObligations [DecidableEq α] (cap : Nat) (h : cryptoMin
 
 /-! ## The credit account -/
 
-/-! ## The credit account -/
-
 /-- The account as the code keeps it: a 64-bit signed limit and a 64-bit
 unsigned count. -/
 structure Account where
@@ -1068,13 +1071,15 @@ end Runs
 /-- One plain engine for each structure the byte-stream package asks for: a
 4097-slot ring buffer of bytes that meets the buffer obligations and RFC 9000
 section 7.5 under the span reading, ring buffers of every size that meet the
-buffer obligations, and an account in 64-bit arithmetic that meets the credit
-obligations. -/
+buffer obligations, an account in 64-bit arithmetic that meets the credit
+obligations, and a byte-stream provider that meets the service laws. -/
 theorem satisfiable :
     ReceiveBuffer.CryptoObligations .span (RingBuffer.impl UInt8 4097) ∧
       (∀ cap, ReceiveBuffer.Obligations (RingBuffer.impl UInt8 cap)) ∧
-      Credit.Obligations Account.impl :=
-  ⟨RingBuffer.cryptoObligations 4097 (by decide), fun cap => RingBuffer.obligations cap, Account.obligations⟩
+      Credit.Obligations Account.impl ∧
+      Service.Obligations Service.Satisfiable.impl :=
+  ⟨RingBuffer.cryptoObligations 4097 (by decide), fun cap => RingBuffer.obligations cap, Account.obligations,
+    Service.Satisfiable.Provider.obligations⟩
 
 #print axioms RingBuffer.obligations
 #print axioms RingBuffer.cryptoObligations
