@@ -27,6 +27,11 @@ impl<K, V, const N: usize> Default for Table<K, V, N> {
 }
 
 impl<K, V, const N: usize> Table<K, V, N> {
+    /// Take fixed rows as they are, without searching for vacant rows.
+    pub fn from_rows(rows: [Option<(K, V)>; N]) -> Self {
+        Self { rows }
+    }
+
     /// A table with every row vacant.
     pub fn new() -> Self {
         Self {
@@ -51,8 +56,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// `start` carried through every row that holds an entry, first row
-    /// first, in one pass. Proved (`TableProofs.fold_spec`); no caller now.
-    #[allow(dead_code)]
+    /// first, in one pass. Proved (`TableProofs.fold_spec`).
     pub(crate) fn fold<A, F: Fold<K, V, A>>(&self, step: &F, start: A) -> A {
         let mut acc = start;
         let mut at = 0;
