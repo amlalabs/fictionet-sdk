@@ -34,4 +34,10 @@ package httpThreeSpec where
     `Http3EngineSpec.ReceivingControl, `Http3EngineSpec.ReceivingInput,
     `Http3EngineSpec.ReceivingSending, `Http3EngineSpec.ReceivingPeers,
     `Http3EngineSpec.ReceivingRun, `Http3EngineSpec.ReceivingHeaders,
-    `Http3EngineSpec.AutomaticMessages, `Http3EngineSpec.TransportInput]
+    `Http3EngineSpec.AutomaticMessages, `Http3EngineSpec.TransportInput,
+    `Http3EngineSpec.ReceivingGrammar, `Http3EngineSpec.ReceivingRequestGrammar,
+    `Http3EngineSpec.ReceivingInitial, `Http3EngineSpec.ReceivingRequests,
+    `Http3EngineSpec.ReceivingInitialRefinement,
+    `Http3EngineSpec.ControlRefinement, `Http3EngineSpec.SettingsRefinement,
+    `Http3EngineSpec.ResourceRefinement, `Http3EngineSpec.MalformedRefinement,
+    `Http3EngineSpec.FieldFailureRefinement, `Http3EngineSpec.ReceivingFinish]

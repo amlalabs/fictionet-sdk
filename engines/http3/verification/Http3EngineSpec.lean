@@ -1369,7 +1369,8 @@ def LengthComplete (r : Stream) (m : Message) : Prop :=
 /-- RFC 9114 sections 4.3.2 and 4.4: only a final successful CONNECT switches
 the stream into a tunnel. -/
 def SuccessfulConnect (r : Stream) (status : Nat) : Prop :=
-  (values r.requestFields ":method").head? = some (ascii "CONNECT") ∧ 200 ≤ status ∧ status < 300
+  r.kind = .request ∧ (values r.requestFields ":method").head? = some (ascii "CONNECT") ∧
+    200 ≤ status ∧ status < 300
 
 /-- RFC 9114 sections 4.1 and 4.6: response versus request receiving direction. -/
 def ReceivingResponse (c : Config) (r : Stream) : Prop :=
@@ -1574,7 +1575,7 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
       if s.peerSettings.table ≠ 0 ∧ fresh.table ≠ s.peerSettings.table then
         connectionError s .decoderStream
       else if c.role = .client ∧ s.negotiated.earlyAccepted = true ∧
-        ∃ old, s.negotiated.remembered = some old ∧ ¬ EarlyCompatible old fresh then
+        ¬ EarlyCompatible (s.negotiated.remembered.getD {}) fresh then
         connectionError s .settings
       else { putStream s id { r with settingsSeen := true } with
         settingsReceived := true, peerSettings := fresh }
@@ -1865,8 +1866,11 @@ def processFinish (c : Config) (s : Connection) (id : Nat) (r : Stream) : Connec
     if r.receivingOpen = false then s
     else if r.receiving.phase = .initial then cancelStream c (putStream s id
       { r with receivingOpen := false }) id
-      (if c.role = .server then .requestIncomplete else .message)
-    else if ¬ LengthComplete r r.receiving then
+      (if ReceivingResponse c r then .message else .requestIncomplete)
+    -- RFC 9114 sections 4.1 and 4.1.2: FIN ends a body only if trailers
+    -- have not already ended it. Trailer arrival performs its own length
+    -- check in messageHeaders; do not revalidate ended content here.
+    else if r.receiving.phase = .body ∧ ¬ LengthComplete r r.receiving then
       cancelStream c (putStream s id { r with receivingOpen := false }) id .message
     else
       let next := putStream s id { r with receivingOpen := false, receiving := { r.receiving with phase := .finished, complete := true } }

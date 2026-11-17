@@ -12,14 +12,18 @@ value that the client understands (apart from reserved setting identifiers) that
 was previously specified to have a non-default value" is also an error; both are
 H3_SETTINGS_ERROR. For SETTINGS_MAX_FIELD_SECTION_SIZE (default unlimited): going
 from unlimited to a limit reduces it, a smaller limit reduces it, and dropping a
-stored limit is an omission. -/
+stored limit is an omission. SETTINGS_QPACK_BLOCKED_STREAMS is another
+understood limit; reducing it, including omitting a remembered nonzero value,
+can invalidate the client's early field sections (RFC 9204 sections 2.1.2
+and 5). The separate QPACK maximum-capacity rule uses its own error code. -/
 def zeroRttSettingsViolation (remembered new : List Setting) : Bool :=
-  match lookupSetting remembered SettingId.maxFieldSectionSize,
+  let fields := match lookupSetting remembered SettingId.maxFieldSectionSize,
         lookupSetting new SettingId.maxFieldSectionSize with
   | none, none => false
   | none, some _ => true
   | some _, none => true
   | some a, some b => b < a
+  fields || (lookupSetting new 7).getD 0 < (lookupSetting remembered 7).getD 0
 
 /-- Whether a server can determine that the settings a client remembered are compatible
 with its current settings `cur` (§7.2.4.2): "Remembered settings are compatible if a
@@ -95,11 +99,12 @@ keeps the header phase (§4.1, "zero or more interim HTTP responses ... followed
 single final HTTP response"). A 2xx final response to CONNECT completes the CONNECT
 method (§4.4: "Once this connection is successfully established, the proxy sends a
 HEADERS frame containing a 2xx series status code"). -/
-def headerSection (k : MsgKind) (m : MsgState) (fs : FieldList) :
+def headerSection (k : MsgKind) (m : MsgState) (fs : FieldList)
+    (otherMandatory : Bytes → Bool := fun _ => false) :
     List Err × List Err × MsgState :=
   match k with
   | .request =>
-    let c := requestHeaderCheck fs
+    let c := requestHeaderCheckWith (fun _ => false) otherMandatory fs
     let method := (valuesOf fs ":method").head?
     let (cl, len, strict) := contentLengthRule (definedWithContent .request method none)
       (contentLengthOf fs)
@@ -149,7 +154,8 @@ to be sent on the stream. ... Receipt of any other known frame type MUST be trea
 a connection error of type H3_FRAME_UNEXPECTED." The known frame types are those this
 document defines (the reserved HTTP/2 types are an error anywhere, §7.2.8); unknown
 types stay allowed. DATA in a tunnel is tunnel data, not content. -/
-def msgFrame (k : MsgKind) (m : MsgState) (type len : Nat) (fields : FieldList) :
+def msgFrame (k : MsgKind) (m : MsgState) (type len : Nat) (fields : FieldList)
+    (otherMandatory : Bytes → Bool := fun _ => false) :
     List Err × List Err × MsgState :=
   if m.tunnel then
     if type == FrameType.data then ([], [], m)
@@ -167,7 +173,7 @@ def msgFrame (k : MsgKind) (m : MsgState) (type len : Nat) (fields : FieldList) 
     | .trailers => ([.conn .frameUnexpected], [], m)
   else if type == FrameType.headers then
     match m.phase with
-    | .header _ => headerSection k m fields
+    | .header _ => headerSection k m fields otherMandatory
     | .body =>
       let c := trailersCheck fields
       let (em, ey) := endOfMessage m
@@ -254,15 +260,30 @@ def isClientBidi (sid : Nat) : Bool := sid % 4 == 0
 /-- Server bidirectional stream classification (RFC 9000 §2.1; §6.1). -/
 def isServerBidi (sid : Nat) : Bool := sid % 4 == 1
 
+/-- RFC 9114 section 4.3.1: supported extension schemes carry their
+authority requirements. The label identifies the policy in diagnostics;
+the executable predicate is intentionally opaque when printed. -/
+structure SchemeRules where
+  label : String := "base"
+  mandatoryAuthority : Bytes → Bool := fun _ => false
+
+instance : Repr SchemeRules where
+  reprPrec rules _ := repr rules.label
+
 /-- Connection state the receiving rules depend on (§6, §7, §8). -/
 structure ConnState where
   role : Role
+  schemes : SchemeRules := {}
   /-- Requests whose data has reached an application layer (§4.1.1). -/
   processedRequests : List Nat := []
   /-- Whether the peer has opened its control stream (§6.2.1). -/
   peerControlOpened : Bool := false
   /-- The peer's SETTINGS parameters, once received (§7.2.4). -/
   peerSettings : Option (List Setting) := none
+  /-- The local receive field-section limit (sections 4.2.2 and 10.5.1).
+  Exceeding the advisory setting may be treated as malformed; it does not
+  make the frame's wire encoding invalid. -/
+  receiveFieldLimit : Option Nat := none
   /-- The current maximum push ID. For a client, the largest value it has sent in
   MAX_PUSH_ID (recorded by `step` on a `.sent` event); for a server, the largest it
   has received. `none` until the first MAX_PUSH_ID: "The maximum push ID is unset
@@ -589,12 +610,16 @@ def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
     errIf (r.type == FrameType.cancelPush || r.type == FrameType.settings ||
            r.type == FrameType.goaway || r.type == FrameType.maxPushId) (.conn .frameUnexpected)
   let promiseErr := errIf (r.type == FrameType.pushPromise && k != .response) (.conn .frameUnexpected)
-  let (seqMust, seqMay, m') := msgFrame k m r.type r.payload.length fields
+  let sizeErr := errIf ((r.type == FrameType.headers || r.type == FrameType.pushPromise) &&
+    (match c.receiveFieldLimit with
+     | none => false
+     | some maximum => maximum < fieldListSize fields)) msgErr
+  let (seqMust, seqMay, m') := msgFrame k m r.type r.payload.length fields c.schemes.mandatoryAuthority
   let (pushMust, pushMay, c') : List Err × List Err × ConnState :=
     match k, pc.frame with
     | .response, some (.pushPromise v _) =>
       let earlier := c.promised.find? (fun p => p.1 == v)
-      let rc := requestHeaderCheck fields
+      let rc := requestHeaderCheckWith (fun _ => false) c.schemes.mandatoryAuthority fields
       (errIf (beyondMaxPushId c.maxPushId v) (.conn .idError) ++ errIf rc.must msgErr,
        errIf (match earlier with | some (_, fs) => fs != fields | none => false)
          (.conn .generalProtocolError) ++ errIf rc.may msgErr,
@@ -610,7 +635,7 @@ def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
         (pid, must, may))
     | _, _ => []
   { must := pc.must ++ controlOnly ++ promiseErr ++ seqMust ++ pushMust
-    may := pc.may ++ seqMay ++ pushMay
+    may := pc.may ++ seqMay ++ pushMay ++ sizeErr
     pushMust := deferred.flatMap (fun (pid, must, _) =>
       must.filterMap (fun e => match e with | .stream code => some (pid, code) | _ => none))
     pushMay := deferred.flatMap (fun (pid, _, may) =>
