@@ -1854,6 +1854,36 @@ def Run (random : RandomSource) (initial : State) : List Event → Prop
   | [] => True
   | e :: rest => Step random initial e.time e.input e.state ∧ Run random e.state rest
 
+theorem retire_now (s : State) : (retire s).now = s.now := by
+  unfold retire
+  dsimp only
+  split <;> rfl
+
+theorem finish_now (s : State) : (finish s).now = s.now := by
+  unfold finish closeConnection
+  split <;> simp [retire_now]
+
+/-- No deadlock: every state takes `drain` at its own time. -/
+theorem step_drain (random : RandomSource) (s : State) :
+    Step random s s.now .drain (finish (act random { s with now := s.now } .drain)) :=
+  ⟨Nat.le_refl _, fun _ => rfl, trivial, rfl⟩
+
+/-- No deadlock: every state takes `tick` at any time that is not earlier. -/
+theorem step_tick (random : RandomSource) (s : State) (time : Nat) (later : s.now ≤ time) :
+    Step random s time .tick (finish (act random { s with now := time } .tick)) :=
+  ⟨later, fun other => absurd rfl other, trivial, rfl⟩
+
+/-- No deadlock: from any state, reachable or not, the engine can hand on
+its outputs and then service its timers at any later time. Neither step
+has a premise on queues, windows, paths or the peer. -/
+theorem drain_then_tick (random : RandomSource) (s : State) (time : Nat) (later : s.now ≤ time) :
+    Run random s
+      [⟨s.now, .drain, finish (act random { s with now := s.now } .drain)⟩,
+       ⟨time, .tick, finish (act random
+          { finish (act random { s with now := s.now } .drain) with now := time } .tick)⟩] :=
+  ⟨step_drain random s,
+   step_tick random _ time (by rw [finish_now]; exact later), trivial⟩
+
 /-- RFC 8684 sections 3, 3.3.4, 3.3.7, 4 and 5: concrete adapter invariants.
 The packet input is a TCP service event: its TCP segment has already passed
 the RFC 9293 state, checksum and sequence tests. The adapter must establish
