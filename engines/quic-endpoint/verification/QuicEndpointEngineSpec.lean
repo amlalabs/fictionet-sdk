@@ -309,20 +309,15 @@ structure TokenClaims where
   initialSource : Bytes
   deriving DecidableEq
 
-/- An octet of this spec as an octet of the wire prelude, which the shared
-crypto spec uses, and back. -/
-def octetToWire (b : UInt8) : Wire.Byte := Wire.byte b.toNat
-
-def octetOfWire (b : Wire.Byte) : UInt8 := UInt8.ofNat b.val
-
 /- RFC 9001 5.8: AEAD_AES_128_GCM (RFC 5116 5.1), as the shared crypto spec
 defines it (`CryptoSpec.gcmSeal` over `CryptoSpec.aes128`, NIST SP 800-38D
 7.1), with the protocol spec's `QuicSpec.AesGcm128` argument order: key,
 nonce, associated data, plaintext. The output is the ciphertext followed by
-the 16-byte tag. -/
+the 16-byte tag. The crypto spec works on the wire prelude's octets
+(`QuicSpec.toWire`). -/
 def retryAead : QuicSpec.AesGcm128 := fun key nonce aad plaintext =>
-  (CryptoSpec.gcmSeal CryptoSpec.aes128 (key.map octetToWire) (nonce.map octetToWire)
-    (plaintext.map octetToWire) (aad.map octetToWire)).map octetOfWire
+  (CryptoSpec.gcmSeal CryptoSpec.aes128 (QuicSpec.toWire key) (QuicSpec.toWire nonce)
+    (QuicSpec.toWire plaintext) (QuicSpec.toWire aad)).map (fun b => ⟨b.bv⟩)
 
 /- RFC 9000 5.1, 7.2, 8.1.4, 10.3.1 and 10.3.2. The abstract properties
 describe whole cryptographic sources, as opposed to an unconstrained flag on
