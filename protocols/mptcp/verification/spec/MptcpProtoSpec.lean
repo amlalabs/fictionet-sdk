@@ -915,6 +915,12 @@ example : ¬ Encodes ⟨false, true, false⟩ (.dss { dataFin := true }) [30, 4,
 
 end Examples
 
+/-- The protocol implementation's complete interface contract: exact wire
+decoding, sound and complete encoding, and the cryptographic primitives used
+by the engine. The component contracts remain available to their callers. -/
+structure Obligations (dec : Decoder) (enc : Encoder) (crypto : Crypto) : Prop
+    extends CodecObligations dec enc, CryptoObligations crypto
+
 end Interface
 
 end MptcpSpec
