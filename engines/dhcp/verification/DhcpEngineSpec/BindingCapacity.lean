@@ -23,13 +23,24 @@ theorem tick_addresses (s : ServerState) (ms : Nat) :
   dsimp only [Function.comp_apply]
   split <;> rfl
 
-theorem quarantine_addresses (s : ServerState) (a : Dhcp.IPv4) :
-    (quarantine s a).bindings.map (·.address) = s.bindings.map (·.address) := by
-  simp only [quarantine, List.map_map]
-  apply List.map_congr_left
-  intro b _
-  dsimp only [Function.comp_apply]
-  split <;> rfl
+/-- A quarantined catalog address keeps its records (made inactive); an
+address outside the catalog loses them. Either way no address is added. -/
+theorem quarantine_addresses (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4) :
+    ((quarantine s a catalog).bindings.map (·.address)).Sublist
+      (s.bindings.map (·.address)) := by
+  unfold quarantine
+  dsimp only
+  split
+  · rw [List.map_map]
+    have same : s.bindings.map ((·.address) ∘ fun b : Binding =>
+        if b.address == a then { b with active := false } else b) =
+        s.bindings.map (·.address) := by
+      apply List.map_congr_left
+      intro b _
+      dsimp only [Function.comp_apply]
+      split <;> rfl
+    rw [same]
+  · exact List.filter_sublist.map _
 
 theorem release_addresses (s : ServerState) (m : Message) :
     (serverRelease s m).bindings.map (·.address) = s.bindings.map (·.address) := by
@@ -41,9 +52,11 @@ theorem release_addresses (s : ServerState) (m : Message) :
 
 theorem commit_inv {c : ServerConfig} {committed : List Binding} {s : ServerState}
     {request reply : Message} {pool : Nat} {duration : Dhcp.Duration} {dest : Dest}
+    {capacity : Nat}
     (h : Inv c committed s) (known : reply.yiaddr ∈ addresses c committed) :
-    Inv c committed (commitBinding s request reply pool duration dest) := by
-  let keep := fun old : Binding => old.key != clientKey request && old.address != reply.yiaddr
+    Inv c committed (commitBinding s request reply pool duration dest capacity) := by
+  let keep := fun old : Binding => old.key != clientKey request && old.address != reply.yiaddr &&
+    (old.active || decide (s.bindings.length < capacity))
   have filtered : ((s.bindings.filter keep).map (·.address)).Subperm
       (s.bindings.map (·.address)) := (List.filter_sublist (p := keep)).map (·.address) |>.subperm
   have absent : reply.yiaddr ∉ (s.bindings.filter keep).map (·.address) := by
@@ -74,18 +87,18 @@ theorem binding_member {s : ServerState} {key : ClientKey} {b : Binding}
 client's live allocation. The selected address is already required to be
 available by the ACK eligibility rules. -/
 theorem live_binding_preserved {s : ServerState} {request reply : Message}
-    {pool : Nat} {duration : Dhcp.Duration} {dest : Dest} {b : Binding}
+    {pool : Nat} {duration : Dhcp.Duration} {dest : Dest} {capacity : Nat} {b : Binding}
     (usable : available s (clientKey request) reply.yiaddr = true)
     (member : b ∈ s.bindings) (active : b.active = true)
     (different : b.key ≠ clientKey request) :
-    b ∈ (commitBinding s request reply pool duration dest).bindings := by
+    b ∈ (commitBinding s request reply pool duration dest capacity).bindings := by
   have otherAddress : b.address ≠ reply.yiaddr := by
     intro same
     have conflict : s.bindings.any (fun old =>
         old.active && old.address == reply.yiaddr && old.key != clientKey request) = true :=
       List.any_eq_true.mpr ⟨b, member, by simp [active, same, different]⟩
     simp [available, conflict] at usable
-  simp [commitBinding, member, different, otherAddress]
+  simp [commitBinding, member, different, otherAddress, active]
 
 theorem acknowledge_known {c : ServerConfig} {committed : List Binding} {s : ServerState}
     {m : Message} {pool : Nat} (eligible : mayAcknowledge c s m pool = true)
@@ -146,7 +159,7 @@ theorem receive_inv {c : ServerConfig} {committed : List Binding} {entropy : Ent
     (h : Inv c committed s) : Inv c committed t := by
   cases step <;> first
     | exact h
-    | simpa only [Inv, quarantine_addresses] using h
+    | exact (quarantine_addresses _ _ _).subperm.trans h
     | simpa only [Inv, release_addresses] using h
     | (apply commit_inv h
        rw [reply_address (by assumption)]
@@ -157,7 +170,7 @@ theorem probe_inv {c : ServerConfig} {committed : List Binding} {entropy : Entro
     (step : ServerProbe c entropy s a result t) (h : Inv c committed s) : Inv c committed t := by
   cases step <;> first
     | exact h
-    | simpa only [Inv, quarantine_addresses] using h
+    | exact (quarantine_addresses _ _ _).subperm.trans h
 
 theorem transition_inv {c : ServerConfig} {committed : List Binding} {entropy : Entropy}
     {s t : ServerState} {a : ServerAction} {o : ServerObservation}

@@ -129,7 +129,7 @@ theorem prefix_run (entropy : Entropy) :
     .receive (.acknowledge _ _ 0 (.seconds 3) (.seconds 3) _ _ _ rfl rfl rfl rfl
       (by decide) (duration_allowed _ _) (reply_allowed _ _ _ rfl)
       (by simp [ConsistentOffer, serverTick])
-      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩)) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩) (Or.inr (Or.inr (by decide)))) rfl (by decide)
   have persist : ServerTransition config entropy committed .drain
       (.output (some (.persist committed.bindings []))) waiting :=
     .drainStore _ _ _ [] rfl rfl
@@ -165,7 +165,7 @@ theorem reassign_run (entropy : Entropy) :
       (by decide) (duration_allowed _ _) (reply_allowed _ _ _ rfl)
       (by simp [ConsistentOffer, expired, idle, completed, waiting, committed,
         commitBinding, serverTick])
-      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩)) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩) (Or.inr (Or.inr (by decide)))) rfl (by decide)
   exact .append (prefix_run entropy) second
 
 theorem retained_after_reassignment :
