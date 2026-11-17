@@ -18,3 +18,7 @@ fictionet-core = { path = "../../core" }
 [dev-dependencies]
 dhcproto = { version = "0.15", default-features = false }
 octets = "0.3.7"
+
+[[bench]]
+name = "wire"
+harness = false

@@ -4,6 +4,35 @@ open Wire
 
 namespace ModbusReadSpec
 
+def maskFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | [a1, a0, n1, n0, o1, o0] =>
+      .ok (.maskWriteRegister (Modbus.be16 a1 a0) (Modbus.be16 n1 n0)
+        (Modbus.be16 o1 o0))
+  | _ => .error .lengthMismatch
+
+def maskWrite (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else maskFields data
+
+theorem decode_mask_write (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 22 :: data) = maskWrite data := by
+  have heq : Modbus.decodeRequest (Wire.byte 22 :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else maskFields data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [maskWrite, hl, show 253 < data.length + 1 by omega]
+  · simp only [maskWrite, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | [_, _, _, _, _, _] => rfl
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _]
+      | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ => rfl
+
+#print axioms decode_mask_write
+
 def request (fc : Nat) (address quantity : Nat) : Modbus.Request :=
   match fc with
   | 1 => .readCoils address quantity
@@ -169,6 +198,44 @@ theorem decode_mei (data : Bytes) :
       | [] | [_] | _ :: _ :: _ :: _ => simp
 
 #print axioms decode_mei
+
+def diagnosticFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | s1 :: s0 :: rest =>
+      match Modbus.DiagSub.ofCode? (Modbus.be16 s1 s0) with
+      | none => .error .reservedSubfunction
+      | some sub =>
+          match Modbus.decodeDiagData sub rest with
+          | some request => .ok (.diagnostics request)
+          | none => .error (.illegalDiagnosticData sub)
+  | _ => .error .lengthMismatch
+
+def diagnostic (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else diagnosticFields data
+
+theorem decode_diagnostic (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 8 :: data) = diagnostic data := by
+  have heq : Modbus.decodeRequest (Wire.byte 8 :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else diagnosticFields data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [diagnostic, hl, show 253 < data.length + 1 by omega]
+  · simp only [diagnostic, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | s1 :: s0 :: rest =>
+      simp only [diagnosticFields]
+      cases Modbus.DiagSub.ofCode? (Modbus.be16 s1 s0) with
+      | none => rfl
+      | some sub =>
+        cases hdata : Modbus.decodeDiagData sub rest <;>
+          simp [hdata, Modbus.Request.staticAddressOk]
+    | [] | [_] => rfl
+
+#print axioms decode_diagnostic
 
 def read (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
   if data.length > 252 then .error .pduTooLong

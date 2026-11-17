@@ -1,0 +1,934 @@
+import IpEngineSpec
+
+/-! # The IP specs can be met together
+
+Spec-only; this file imports no translation. It gives a plain Lean model of an
+IP implementation and proves that it meets every obligation of the two IP
+specs at once (`ip_satisfiable`):
+
+* the protocol spec's `FictionetSpec.Ip.Interface.Obligations` for a codec
+  (`codec`): the IPv4, IPv6, ICMP and ICMPv6 receivers reject exactly for real
+  errors, always for mandatory ones, and otherwise accept with the spec's
+  meaning; every sender, fragmenter and IPsec header or plaintext encoder
+  produces an allowed encoding whenever one exists;
+* the engine spec's `IpSpec.Interface.Obligations` for an engine (`engine`):
+  it starts on every valid configuration in `Interface.start`, every step
+  from every reachable state is a spec `Transition`, every enabled input is
+  taken, the queues drain in order, and its security service meets
+  `IpsecServiceContract`;
+* through `Interface.Obligations.refines`, the original `RequiredRefinement`
+  for every valid configuration.
+
+The receivers rest on four facts about the spec itself, proved here: when the
+IPv4, IPv6, ICMP or ICMPv6 meaning is undefined, the octets break a stated rule
+(`ipv4_meaning_none`, `ipv6_meaning_none`, `icmp4_meaning_none`,
+`icmp6_meaning_none`). Without them no decoder could be total.
+
+The engine and the senders are classical choices: the engine takes an enabled
+`Transition`, a sender returns an encoding the relation allows. The spec leaves
+those choices open (any legal encoding, any legal transition), so a choice is
+the most general model, and it uses only `Classical.choice`. Nothing is made
+vacuous: the engine starts on every valid configuration, and the runs at the
+end show the receivers accepting, the engine refusing a bad setting and
+delivering the refusal, taking a good setting, and sending a datagram that the
+link queue then hands over. -/
+
+namespace IpSatisfiable
+
+open FictionetSpec.Ip
+
+/-! ## Choosing from a relation -/
+
+section Choice
+
+attribute [local instance] Classical.propDecidable
+
+/-- Some `y` with `R x y`, when there is one. -/
+noncomputable def pick {α β : Type} (R : α → β → Prop) (x : α) : Option β :=
+  if h : ∃ y, R x y then some (Classical.choose h) else none
+
+theorem pick_sound {α β : Type} {R : α → β → Prop} {x : α} {y : β}
+    (h : pick R x = some y) : R x y := by
+  unfold pick at h
+  split at h
+  · rename_i e
+    cases h
+    exact Classical.choose_spec e
+  · cases h
+
+theorem pick_complete {α β : Type} {R : α → β → Prop} {x : α}
+    (h : ∃ y, R x y) : ∃ y, pick R x = some y := by
+  unfold pick
+  exact ⟨_, dite_eq_left h⟩
+
+end Choice
+
+/-! ## The receive rules cover every octet string
+
+IPv4: errors that the receive rules name by constructor (truncation, version,
+IHL, checksum, total length, reserved flag, fragment alignment) are stated by
+the header; every other error is an options error. -/
+
+/-- The errors `Ipv4HasError` states from the header alone. -/
+def v4HeaderLevel : Ipv4Error → Bool
+  | .truncated | .badVersion | .badIhl | .badChecksum | .badTotalLength
+  | .reservedFlag | .fragmentMisaligned => true
+  | _ => false
+
+theorem frame_error_options (pos : Nat) (l : Bytes) (e : Ipv4Error)
+    (h : (frameIpv4Options pos l).error = some e) : v4HeaderLevel e = false := by
+  cases e <;> simp only [v4HeaderLevel, Bool.true_eq_false] <;>
+    (fun_induction frameIpv4Options pos l <;> simp_all +zetaDelta)
+
+theorem option_errors_options (pos : Nat) (r : RawOption) (e : Ipv4Error)
+    (h : e ∈ ipv4OptionErrors pos r) : v4HeaderLevel e = false := by
+  cases e <;> simp only [v4HeaderLevel, Bool.true_eq_false] <;>
+    (unfold ipv4OptionErrors at h
+     split at h
+     · simp at h
+     · simp only at h
+       split_ifs at h <;> simp_all)
+
+theorem interpretAll_error (items : List (Nat × RawOption)) (e : Ipv4Error)
+    (h : interpretAll items = .error e) :
+    ∃ p r, (p, r) ∈ items ∧ e ∈ ipv4OptionErrors p r := by
+  induction items with
+  | nil => simp [interpretAll] at h
+  | cons item rest ih =>
+    obtain ⟨p, r⟩ := item
+    simp only [interpretAll] at h
+    cases hi : interpretIpv4Option p r with
+    | error e' =>
+      rw [hi] at h
+      cases h
+      refine ⟨p, r, by simp, ?_⟩
+      unfold interpretIpv4Option at hi
+      split at hi
+      · cases hi
+      · rename_i e0 es hes
+        cases hi
+        rw [hes]
+        simp
+    | ok o =>
+      rw [hi] at h
+      cases hr : interpretAll rest with
+      | error e' =>
+        rw [hr] at h
+        cases h
+        obtain ⟨p', r', mem, err⟩ := ih hr
+        exact ⟨p', r', by simp [mem], err⟩
+      | ok os =>
+        rw [hr] at h
+        cases h
+
+theorem ipv4_options_error (b : Bytes) (e : Ipv4Error) (trusted : V4HeaderTrusted b)
+    (options : Ipv4OptionsError (slice b 20 (v4HeaderLen b - 20)) e)
+    (level : v4HeaderLevel e = false) : Ipv4HasError b e := by
+  cases e <;> simp_all [v4HeaderLevel, Ipv4HasError]
+
+/-- Whenever `ipv4Meaning` is undefined, the octets break a stated rule. -/
+theorem ipv4_meaning_none (b : Bytes) (h : ipv4Meaning b = none) : ∃ e, Ipv4HasError b e := by
+  by_cases hl : b.length < 20
+  · exact ⟨.truncated, Or.inl hl⟩
+  by_cases hihl : v4Ihl b < 5
+  · exact ⟨.badIhl, by simp only [Ipv4HasError]; omega⟩
+  by_cases hhl : b.length < v4HeaderLen b
+  · exact ⟨.truncated, Or.inr (Or.inl ⟨by omega, hhl⟩)⟩
+  by_cases hck : ChecksumVerifies (b.take (v4HeaderLen b))
+  swap
+  · exact ⟨.badChecksum, by omega, by omega, by omega, hck⟩
+  by_cases hv : v4Version b = 4
+  swap
+  · exact ⟨.badVersion, by omega, hv⟩
+  have trusted : V4HeaderTrusted b := ⟨by omega, hv, by omega, by omega, hck⟩
+  by_cases htl : v4TotalLength b < v4HeaderLen b
+  · exact ⟨.badTotalLength, trusted, htl⟩
+  by_cases hbl : b.length < v4TotalLength b
+  · exact ⟨.truncated, Or.inr (Or.inr ⟨by omega, hbl⟩)⟩
+  cases hf : (frameIpv4Options 20 (slice b 20 (v4HeaderLen b - 20))).error with
+  | some e =>
+    exact ⟨e, ipv4_options_error b e trusted (Or.inl hf) (frame_error_options _ _ e hf)⟩
+  | none =>
+    unfold ipv4Meaning at h
+    simp only at h
+    rw [ite_eq_left ⟨by omega, by omega, by omega, by omega, hf⟩] at h
+    split at h
+    · cases h
+    · rename_i e he
+      obtain ⟨p, r, mem, err⟩ := interpretAll_error _ e he
+      exact ⟨e, ipv4_options_error b e trusted (Or.inr (Or.inl ⟨p, r, mem, err⟩))
+        (option_errors_options p r e err)⟩
+
+/-! IPv6: the header chain walk stops only with at least one error, and never
+with the two errors the receive rules state from the base header. -/
+
+/-- The errors `Ipv6HasError` states from the base header alone. -/
+def v6HeaderLevel : Ipv6Error → Bool
+  | .truncated | .badVersion => true
+  | _ => false
+
+theorem walkOptions_stop (cfg : Ipv6Config) (hopByHop : Bool) (headerStart bpl pos : Nat)
+    (l : Bytes) (e : Ipv6Error)
+    (h : (walkOptions cfg hopByHop headerStart bpl pos l).stop = some e) :
+    v6HeaderLevel e = false := by
+  cases e <;> simp only [v6HeaderLevel, Bool.true_eq_false] <;>
+    (fun_induction walkOptions cfg hopByHop headerStart bpl pos l <;> simp_all +zetaDelta)
+
+theorem walkOptions_stop_ne (cfg : Ipv6Config) (hopByHop : Bool) (headerStart bpl pos : Nat)
+    (l : Bytes) (e : Ipv6Error)
+    (h : (walkOptions cfg hopByHop headerStart bpl pos l).stop = some e) :
+    Ipv6Error.truncated ≠ e ∧ Ipv6Error.badVersion ≠ e := by
+  have lv := walkOptions_stop cfg hopByHop headerStart bpl pos l e h
+  constructor <;> intro same <;> subst same <;> simp [v6HeaderLevel] at lv
+
+theorem walkChain_errors (cfg : Ipv6Config) (pl nh nhPos : Nat) (fromIpv6Header : Bool)
+    (pos : Nat) (l : Bytes) (bpl : Nat) (es : List Ipv6Error)
+    (h : (walkChain cfg pl nh nhPos fromIpv6Header pos l bpl).result = .error es) :
+    es ≠ [] ∧ Ipv6Error.truncated ∉ es ∧ Ipv6Error.badVersion ∉ es := by
+  fun_induction walkChain cfg pl nh nhPos fromIpv6Header pos l bpl generalizing es <;>
+    (try (dsimp only at h; simp only [Except.error.injEq] at h; subst h)) <;>
+    first
+    | (simp_all +zetaDelta; done)
+    | (rename_i stop _
+       have := walkOptions_stop_ne _ _ _ _ _ _ _ stop
+       simp_all +zetaDelta)
+
+theorem ipv6Walk_errors (cfg : Ipv6Config) (b : Bytes) (es : List Ipv6Error)
+    (h : (ipv6Walk cfg b).result = .error es) :
+    es ≠ [] ∧ Ipv6Error.truncated ∉ es ∧ Ipv6Error.badVersion ∉ es := by
+  unfold ipv6Walk at h
+  split at h
+  · split at h
+    · dsimp only at h
+      split at h
+      · rename_i e he
+        simp only [Except.error.injEq] at h
+        subst h
+        have lv := walkOptions_stop _ _ _ _ _ _ e he
+        refine ⟨by simp, ?_, ?_⟩ <;> intro mem <;> simp only [List.mem_singleton] at mem <;>
+          subst mem <;> simp [v6HeaderLevel] at lv
+      · simp only [Except.error.injEq] at h
+        subst h
+        simp
+    · simp only [Except.error.injEq] at h
+      subst h
+      simp
+  · exact walkChain_errors _ _ _ _ _ _ _ _ es h
+
+/-- Whenever `ipv6Meaning` is undefined, the packet breaks a stated rule. -/
+theorem ipv6_meaning_none (cfg : Ipv6Config) (b : Bytes) (h : ipv6Meaning cfg b = none) :
+    ∃ e, Ipv6HasError cfg b e := by
+  by_cases hl : b.length < 40 ∨ b.length < 40 + v6PacketPayloadLength b
+  · exact ⟨.truncated, hl⟩
+  by_cases hv : v6Version b = 6
+  swap
+  · exact ⟨.badVersion, by omega, hv⟩
+  unfold ipv6Meaning at h
+  rw [ite_eq_left ⟨by omega, by omega, hv⟩] at h
+  split at h
+  · cases h
+  · rename_i es hes
+    obtain ⟨nonempty, notTruncated, notVersion⟩ := ipv6Walk_errors cfg b es hes
+    obtain ⟨e, mem⟩ := List.exists_mem_of_ne_nil es nonempty
+    refine ⟨e, ?_⟩
+    have long : b.length ≥ 40 + v6PacketPayloadLength b := by omega
+    cases e <;>
+      first
+      | (unfold Ipv6HasError; exact ⟨long, hv, Or.inr ⟨es, hes, mem⟩⟩)
+      | exact absurd mem notTruncated
+      | exact absurd mem notVersion
+
+/-- Whenever `icmp4Meaning` is undefined, the message is truncated. -/
+theorem icmp4_meaning_none (m : Bytes) (h : icmp4Meaning m = none) :
+    Icmp4HasError m .truncated := by
+  by_contra hn
+  simp only [Icmp4HasError] at hn
+  have defined : (icmp4Meaning m).isSome := by
+    unfold icmp4Meaning
+    dsimp only
+    rw [ite_eq_right hn]
+    simp only [apply_ite Option.isSome, Option.isSome_some, ite_self]
+  rw [h] at defined
+  cases defined
+
+/-- Whenever `icmp6Meaning` is undefined, the message is truncated. -/
+theorem icmp6_meaning_none (src dst : BitVec 128) (m : Bytes) (h : icmp6Meaning m = none) :
+    Icmp6HasError src dst m .truncated := by
+  by_contra hn
+  simp only [Icmp6HasError] at hn
+  have defined : (icmp6Meaning m).isSome := by
+    unfold icmp6Meaning
+    dsimp only
+    rw [ite_eq_right hn]
+    simp only [apply_ite Option.isSome, Option.isSome_some, ite_self]
+  rw [h] at defined
+  cases defined
+
+/-! ## The protocol: a codec -/
+
+section Codec
+
+attribute [local instance] Classical.propDecidable
+
+noncomputable def decode4 (b : Bytes) : Except Ipv4Error Ipv4Datagram :=
+  if h : Ipv4MustReject b then .error (Classical.choose h)
+  else match hm : ipv4Meaning b with
+    | some d => .ok d
+    | none => .error (Classical.choose (ipv4_meaning_none b hm))
+
+noncomputable def decode6 (cfg : Ipv6Config) (b : Bytes) : Except Ipv6Error Ipv6Packet :=
+  if h : Ipv6MustReject cfg b then .error (Classical.choose h)
+  else match hm : ipv6Meaning cfg b with
+    | some p => .ok p
+    | none => .error (Classical.choose (ipv6_meaning_none cfg b hm))
+
+noncomputable def decodeIcmp4 (m : Bytes) : Except Icmp4Error Icmp4Message :=
+  if h : ∃ e, Icmp4HasError m e ∧ e.mandatory = true then .error (Classical.choose h)
+  else match icmp4Meaning m with
+    | some x => .ok x
+    | none => .error .truncated
+
+noncomputable def decodeIcmp6 (src dst : BitVec 128) (m : Bytes) :
+    Except Icmp6Error Icmp6Message :=
+  if h : ∃ e, Icmp6HasError src dst m e ∧ e.mandatory = true then .error (Classical.choose h)
+  else match icmp6Meaning m with
+    | some x => .ok x
+    | none => .error .truncated
+
+/-- The IPv4 sender's relation: an allowed encoding of the datagram with the
+header checksum the encoder computes. -/
+def Ipv4SendsAs (d : Ipv4Datagram) (b : Bytes) : Prop :=
+  ∃ d', Ipv4Encodes d' b ∧
+    d' = { d with header := { d.header with checksum := d'.header.checksum } }
+
+def Ipv6Fragments (cfg : Ipv6Config) (mtu : Nat) (ident : BitVec 32) (orig : Bytes)
+    (pkts : List Bytes) : Prop :=
+  ∃ upperLen parts, Ipv6Split cfg upperLen orig parts ∧ Ipv6Fragmentation mtu ident parts pkts
+
+noncomputable def codec : Interface.Codec where
+  decode4 := decode4
+  encode4 := pick Ipv4SendsAs
+  decode6 := decode6
+  encode6 cfg := pick (Ipv6Encodes cfg)
+  decodeIcmp4 := decodeIcmp4
+  encodeIcmp4 := pick Icmp4Encodes
+  decodeIcmp6 := decodeIcmp6
+  encodeIcmp6 src dst := pick (Icmp6Encodes src dst)
+  fragment4 mtu := pick (Ipv4Fragmentation mtu)
+  fragment6 cfg mtu ident := pick (Ipv6Fragments cfg mtu ident)
+  decodeAh := ahMeaning
+  encodeAh ipv6 := pick (AhEncodes ipv6)
+  decodeEsp := espMeaning
+  encodeEsp := pick EspEncodes
+  decodePlaintext := espPlaintextMeaning
+  encodePlaintext ipv6 iv block padding := pick (EspPlaintextEncodes ipv6 iv block padding)
+
+theorem receive4 : Ipv4ReceiverContract decode4 where
+  rejects_for_real_errors b e h := by
+    unfold decode4 at h
+    split at h
+    · rename_i r
+      cases h
+      exact (Classical.choose_spec r).1
+    · split at h
+      · cases h
+      · rename_i hm
+        cases h
+        exact Classical.choose_spec (ipv4_meaning_none b hm)
+  rejects_when_required b r := by
+    unfold decode4
+    exact ⟨_, dite_eq_left r⟩
+  accepts_with_meaning b d h := by
+    unfold decode4 at h
+    split at h
+    · cases h
+    · split at h
+      · rename_i hm
+        cases h
+        exact hm
+      · cases h
+  accepts_valid b valid := by
+    have nr : ¬ Ipv4MustReject b := fun ⟨e, he, _⟩ => valid e he
+    cases hm : ipv4Meaning b with
+    | none => exact absurd (ipv4_meaning_none b hm) (fun ⟨e, he⟩ => valid e he)
+    | some d =>
+      refine ⟨d, ?_⟩
+      unfold decode4
+      rw [dite_eq_right nr]
+      split
+      · rename_i d' hm'
+        rw [hm] at hm'
+        cases hm'
+        rfl
+      · rename_i hm'
+        rw [hm] at hm'
+        cases hm'
+
+theorem receive6 (cfg : Ipv6Config) : Ipv6ReceiverContract cfg (decode6 cfg) where
+  rejects_for_real_errors b e h := by
+    unfold decode6 at h
+    split at h
+    · rename_i r
+      cases h
+      exact (Classical.choose_spec r).1
+    · split at h
+      · cases h
+      · rename_i hm
+        cases h
+        exact Classical.choose_spec (ipv6_meaning_none cfg b hm)
+  rejects_when_required b r := by
+    unfold decode6
+    exact ⟨_, dite_eq_left r⟩
+  accepts_with_meaning b p h := by
+    unfold decode6 at h
+    split at h
+    · cases h
+    · split at h
+      · rename_i hm
+        cases h
+        exact hm
+      · cases h
+  accepts_valid b valid := by
+    have nr : ¬ Ipv6MustReject cfg b := fun ⟨e, he, _⟩ => valid e he
+    cases hm : ipv6Meaning cfg b with
+    | none => exact absurd (ipv6_meaning_none cfg b hm) (fun ⟨e, he⟩ => valid e he)
+    | some p =>
+      refine ⟨p, ?_⟩
+      unfold decode6
+      rw [dite_eq_right nr]
+      split
+      · rename_i p' hm'
+        rw [hm] at hm'
+        cases hm'
+        rfl
+      · rename_i hm'
+        rw [hm] at hm'
+        cases hm'
+
+theorem receiveIcmp4 : Icmp4ReceiverContract decodeIcmp4 where
+  rejects_for_real_errors m e h := by
+    unfold decodeIcmp4 at h
+    split at h
+    · rename_i r
+      cases h
+      exact (Classical.choose_spec r).1
+    · split at h
+      · cases h
+      · rename_i hm
+        cases h
+        exact icmp4_meaning_none m hm
+  rejects_when_required m e he mandatory := by
+    unfold decodeIcmp4
+    exact ⟨_, dite_eq_left ⟨e, he, mandatory⟩⟩
+  accepts_with_meaning m x h := by
+    unfold decodeIcmp4 at h
+    split at h
+    · cases h
+    · split at h
+      · rename_i hm
+        cases h
+        exact hm
+      · cases h
+  accepts_valid m valid := by
+    have nr : ¬ ∃ e, Icmp4HasError m e ∧ e.mandatory = true := fun ⟨e, he, _⟩ => valid e he
+    cases hm : icmp4Meaning m with
+    | none => exact absurd (icmp4_meaning_none m hm) (valid _)
+    | some x =>
+      refine ⟨x, ?_⟩
+      unfold decodeIcmp4
+      rw [dite_eq_right nr, hm]
+
+theorem receiveIcmp6 : Icmp6ReceiverContract decodeIcmp6 where
+  rejects_for_real_errors src dst m e h := by
+    unfold decodeIcmp6 at h
+    split at h
+    · rename_i r
+      cases h
+      exact (Classical.choose_spec r).1
+    · split at h
+      · cases h
+      · rename_i hm
+        cases h
+        exact icmp6_meaning_none src dst m hm
+  rejects_when_required src dst m e he mandatory := by
+    unfold decodeIcmp6
+    exact ⟨_, dite_eq_left ⟨e, he, mandatory⟩⟩
+  accepts_with_meaning src dst m x h := by
+    unfold decodeIcmp6 at h
+    split at h
+    · cases h
+    · split at h
+      · rename_i hm
+        cases h
+        exact hm
+      · cases h
+  accepts_valid src dst m valid := by
+    have nr : ¬ ∃ e, Icmp6HasError src dst m e ∧ e.mandatory = true :=
+      fun ⟨e, he, _⟩ => valid e he
+    cases hm : icmp6Meaning m with
+    | none => exact absurd (icmp6_meaning_none src dst m hm) (valid _)
+    | some x =>
+      refine ⟨x, ?_⟩
+      unfold decodeIcmp6
+      rw [dite_eq_right nr, hm]
+
+theorem codec_obligations : Interface.Obligations codec where
+  receive4 := receive4
+  send4 := ⟨fun _ _ h => pick_sound h, fun _ ⟨b, h⟩ => pick_complete ⟨b, h⟩⟩
+  receive6 := receive6
+  send6 _ := ⟨fun _ _ h => pick_sound h, fun _ h => pick_complete h⟩
+  receiveIcmp4 := receiveIcmp4
+  sendIcmp4 := ⟨fun _ _ h => pick_sound h, fun _ h => pick_complete h⟩
+  receiveIcmp6 := receiveIcmp6
+  sendIcmp6 := ⟨fun _ _ _ _ h => pick_sound h, fun _ _ _ h => pick_complete h⟩
+  fragment4_sound _ _ _ h := pick_sound h
+  fragment4_complete _ _ h := pick_complete h
+  fragment6 _ _ _ _ := ⟨fun _ h => pick_sound h, fun h => pick_complete h⟩
+  securityHeaders :=
+    { ah_decode := fun _ _ => rfl
+      ah_encode := fun _ _ _ h => pick_sound h
+      ah_complete := fun _ _ h => pick_complete h
+      esp_decode := fun _ => rfl
+      esp_encode := fun _ _ h => pick_sound h
+      esp_complete := fun _ h => pick_complete h }
+  plaintext_decode _ := rfl
+  plaintext_encode _ _ _ _ _ _ h := pick_sound h
+  plaintext_complete _ _ _ _ _ h := pick_complete h
+
+end Codec
+
+/-! ## The security service
+
+A null transform: `openPacket` returns AH's Next Header and the octets after
+the AH header, or ESP's trailing Next Header and its data; `sealPacket`
+appends the Next Header to the data it is given. The contract hands
+`sealPacket` only the SA id, not the SA, yet `IpsecSend` requires the sealed
+octets to carry the SA's SPI and sequence number; so a provider can meet
+`sends_dummy` for every SA only by taking those fields from the header or
+data the caller passes (`spi_from_caller` states this for every provider).
+This one takes them from the data. -/
+
+theorem byteAt_append_length (p q : Bytes) (k : Nat) :
+    byteAt (p ++ q) (p.length + k) = byteAt q k := by
+  simp [byteAt, List.getElem?_append_right]
+
+theorem natBytes4 (x : Nat) : natBytes 4 x =
+    [UInt8.ofNat (x / 256 ^ 3 % 256), UInt8.ofNat (x / 256 ^ 2 % 256),
+      UInt8.ofNat (x / 256 ^ 1 % 256), UInt8.ofNat (x / 256 ^ 0 % 256)] := rfl
+
+theorem u8_toNat (n : Nat) : (UInt8.ofNat n).toNat = n % 256 := by simp
+
+theorem be32_natBytes (r : Bytes) (x : Nat) : be32 (natBytes 4 x ++ r) 0 = x % 2 ^ 32 := by
+  rw [natBytes4]
+  simp only [be32, FictionetSpec.Ip.beNat, show List.range 4 = [0, 1, 2, 3] from rfl,
+    List.foldl, byteAt, List.cons_append, Nat.zero_add, List.getElem?_cons_zero,
+    List.getElem?_cons_succ, Option.map_some, Option.getD_some, u8_toNat]
+  omega
+
+theorem be32_natBytes_at (p r : Bytes) (x : Nat) (hp : p.length = 4) :
+    be32 (p ++ natBytes 4 x ++ r) 4 = x % 2 ^ 32 := by
+  have shift (k : Nat) : byteAt (p ++ natBytes 4 x ++ r) (4 + k) = byteAt (natBytes 4 x ++ r) k := by
+    rw [List.append_assoc, ← hp]
+    exact byteAt_append_length _ _ k
+  have := be32_natBytes r x
+  simp only [be32, FictionetSpec.Ip.beNat, show List.range 4 = [0, 1, 2, 3] from rfl,
+    List.foldl, shift] at this ⊢
+  exact this
+
+def crypto : IpSpec.IpsecTransforms where
+  openPacket _ _ d :=
+    if d.protocol = 51 then
+      some (byteAt d.payload 0, d.payload.drop ((byteAt d.payload 1 + 2) * 4))
+    else some (byteAt d.payload (d.payload.length - 1), (d.payload.drop 8).dropLast)
+  sealPacket _ _ nh _ payload := some (payload ++ [UInt8.ofNat nh])
+
+section Security
+
+attribute [local instance] Classical.propDecidable
+
+noncomputable def secInstall (sas : List IpSpec.IpsecSa) (a : IpSpec.IpsecSa) :
+    Option (List IpSpec.IpsecSa) :=
+  if a.Initial ∧ ∀ b ∈ sas, b.id ≠ a.id then some (sas ++ [a]) else none
+
+/-- Every delivery has a receive result: the accept rule or the discard rule. -/
+theorem receive_total (sas : List IpSpec.IpsecSa) (d : IpSpec.Delivery) :
+    ∃ r : List IpSpec.IpsecSa × IpSpec.IpsecCleartext,
+      IpSpec.IpsecReceive crypto sas d r.1 r.2 := by
+  by_cases h : ∃ a sequence nh payload, IpSpec.IpsecSelect sas d a ∧ a.Valid ∧
+      IpSpec.IpsecStructure d ∧ IpSpec.IpsecSequenceFits a d sequence ∧
+      crypto.openPacket a.id sequence d = some (nh, payload) ∧
+      (d.protocol = 51 → nh = byteAt d.payload 0 ∧
+        payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))
+  · obtain ⟨a, sequence, nh, payload, selected, valid, structureOk, sequenceOk, verified,
+      contents⟩ := h
+    exact ⟨(_, _), .accept a sequence nh payload selected valid structureOk sequenceOk verified
+      contents⟩
+  · exact ⟨(sas, .discard), .discard h⟩
+
+noncomputable def secReceive (sas : List IpSpec.IpsecSa) (d : IpSpec.Delivery) :
+    List IpSpec.IpsecSa × IpSpec.IpsecCleartext :=
+  Classical.choose (receive_total sas d)
+
+noncomputable def secSend (a : IpSpec.IpsecSa) (nh : Nat) (header data : List UInt8) :
+    Option (IpSpec.IpsecSa × List UInt8) :=
+  if h : ∃ r : IpSpec.IpsecSa × List UInt8, IpSpec.IpsecSend crypto a r.1 nh header data r.2
+  then some (Classical.choose h) else none
+
+theorem security_contract : IpSpec.IpsecServiceContract crypto secInstall secReceive secSend where
+  installs sas a after h := by
+    unfold secInstall at h
+    split at h
+    · rename_i c
+      cases h
+      exact ⟨c.1, c.2, rfl⟩
+    · cases h
+  installs_when_new sas a initial fresh := by
+    unfold secInstall
+    exact ite_eq_left ⟨initial, fresh⟩
+  receives sas d := Classical.choose_spec (receive_total sas d)
+  sends a nh header data after sealed h := by
+    unfold secSend at h
+    split at h
+    · rename_i e
+      have spec := Classical.choose_spec e
+      rw [Option.some.inj h] at spec
+      exact spec
+    · cases h
+  sends_when_possible a nh header data := by
+    rintro ⟨after, sealed, h⟩
+    unfold secSend
+    exact ⟨_, dite_eq_left ⟨(after, sealed), h⟩⟩
+  ah_zeroes_mutable _ _ _ _ := rfl
+  ah_seals_send_form _ _ _ _ _ _ := rfl
+  sends_dummy a valid outbound esp room := by
+    let data := natBytes 4 a.spi ++ natBytes 4 ((a.sent + 1) % 2 ^ 32)
+    refine ⟨[], data, ?_⟩
+    unfold secSend
+    refine ⟨_, dite_eq_left ⟨({ a with sent := a.sent + 1 }, data ++ [UInt8.ofNat 59]), ?_⟩⟩
+    refine ⟨valid, outbound, room, rfl, ?_, ?_, rfl⟩
+    · rw [esp]
+      show be32 (data ++ [UInt8.ofNat 59]) 0 = a.spi
+      have := be32_natBytes (natBytes 4 ((a.sent + 1) % 2 ^ 32) ++ [UInt8.ofNat 59]) a.spi
+      simp only [data, List.append_assoc] at this ⊢
+      rw [this]
+      exact Nat.mod_eq_of_lt valid.2.2.1
+    · rw [esp]
+      show be32 (data ++ [UInt8.ofNat 59]) 4 = (a.sent + 1) % 2 ^ 32
+      have := be32_natBytes_at (natBytes 4 a.spi) [UInt8.ofNat 59] ((a.sent + 1) % 2 ^ 32)
+        (by simp [natBytes])
+      simp only [data] at this ⊢
+      rw [this]
+      exact Nat.mod_mod _ _
+
+end Security
+
+/-- The finding behind the provider above: under the contract, for a fixed SA
+id and sequence number, the SPI field of the sealed dummy packet takes every
+legal value as the caller's header and data vary. A provider that reads SA
+state by id alone cannot meet this; it must take the SPI from the caller. -/
+theorem spi_from_caller (crypto : IpSpec.IpsecTransforms) install receive send
+    (contract : IpSpec.IpsecServiceContract crypto install receive send)
+    (id sent spi : Nat) (low : 256 ≤ spi) (high : spi < 2 ^ 32) (room : sent + 1 < 2 ^ 32) :
+    ∃ header data sealed, crypto.sealPacket id (sent + 1) 59 header data = some sealed ∧
+      be32 sealed 0 = spi := by
+  let a : IpSpec.IpsecSa :=
+    { id := id, ipv6 := false, protocol := 50, spi := spi, source := none, destination := none,
+      tunnel := false, esn := false, integrity := true, sent := sent, inbound := false }
+  have valid : a.Valid := by
+    refine ⟨Or.inl rfl, low, high, by simp [a], by simp [a], by simp [a], by simp [a],
+      by simp [a], by simp [a], by simp [a]⟩
+  obtain ⟨header, data, ⟨after, sealed⟩, sent'⟩ :=
+    contract.sends_dummy a valid rfl rfl (fun _ => room)
+  obtain ⟨-, -, -, sealedOk, spiOk, -⟩ := contract.sends a 59 header data after sealed sent'
+  exact ⟨header, data, sealed, sealedOk, by simpa [a] using spiOk⟩
+
+/-! ## The engine
+
+The state is the configuration with the machine. `step` takes an enabled
+transition; the queues pop their heads. -/
+
+section Engine
+
+attribute [local instance] Classical.propDecidable
+
+noncomputable def engine : IpSpec.Interface.Engine (IpSpec.Config × IpSpec.Machine) where
+  new cfg now := if cfg.Valid then some (cfg, IpSpec.Interface.start cfg now) else none
+  step st message :=
+    if h : ∃ after, IpSpec.Transition st.1 st.2 message after then
+      some (st.1, Classical.choose h)
+    else none
+  receive st := match st.2.received with
+    | [] => none
+    | output :: rest => some (output, (st.1, { st.2 with received := rest }))
+  transmit st := match st.2.transmitted with
+    | [] => none
+    | frame :: rest => some (frame, (st.1, { st.2 with transmitted := rest }))
+  pendingIcmp st := st.2.icmpTransmitted.head?
+  view st := st.2
+  codec := codec
+  security := ⟨crypto, secInstall, secReceive, secSend⟩
+
+theorem engine_new (cfg : IpSpec.Config) (valid : cfg.Valid) (now : Nat) :
+    engine.new cfg now = some (cfg, IpSpec.Interface.start cfg now) := by
+  simp [engine, valid]
+
+theorem engine_step (cfg : IpSpec.Config) (s : IpSpec.Machine) (message : IpSpec.Message)
+    (h : ∃ after, IpSpec.Transition cfg s message after) :
+    engine.step (cfg, s) message = some (cfg, Classical.choose h) := by
+  show (if h : ∃ after, IpSpec.Transition cfg s message after then
+      some (cfg, Classical.choose h) else none) = _
+  exact dite_eq_left h
+
+theorem engine_step_sound (st after : IpSpec.Config × IpSpec.Machine) (message : IpSpec.Message)
+    (h : engine.step st message = some after) :
+    after.1 = st.1 ∧ IpSpec.Transition st.1 st.2 message after.2 := by
+  change (if h : ∃ after, IpSpec.Transition st.1 st.2 message after then
+      some (st.1, Classical.choose h) else none) = some after at h
+  split at h
+  · rename_i e
+    cases h
+    exact ⟨rfl, Classical.choose_spec e⟩
+  · cases h
+
+end Engine
+
+theorem engine_receive (st : IpSpec.Config × IpSpec.Machine) :
+    engine.receive st = match st.2.received with
+      | [] => none
+      | output :: rest => some (output, (st.1, { st.2 with received := rest })) := rfl
+
+theorem engine_transmit (st : IpSpec.Config × IpSpec.Machine) :
+    engine.transmit st = match st.2.transmitted with
+      | [] => none
+      | frame :: rest => some (frame, (st.1, { st.2 with transmitted := rest })) := rfl
+
+/-- A reachable state carries the configuration it was created with. -/
+theorem reachable_config {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Machine}
+    (h : engine.Reachable cfg st) : st.1 = cfg := by
+  induction h with
+  | initial now s valid created =>
+    rw [engine_new cfg valid now] at created
+    cases created
+    rfl
+  | step s after message _ stepped ih =>
+    rw [← ih]
+    exact (engine_step_sound s after message stepped).1
+  | receive s after output _ taken ih =>
+    rw [engine_receive] at taken
+    split at taken
+    · cases taken
+    · cases taken
+      exact ih
+  | transmit s after frame _ taken ih =>
+    rw [engine_transmit] at taken
+    split at taken
+    · cases taken
+    · cases taken
+      exact ih
+
+theorem engine_obligations : IpSpec.Interface.Obligations engine where
+  initializes cfg now valid := ⟨_, engine_new cfg valid now⟩
+  initial cfg now s valid created := by
+    rw [engine_new cfg valid now] at created
+    cases created
+    exact ⟨IpSpec.Interface.start_initial cfg valid now, rfl⟩
+  step_sound cfg s message after reachable stepped := by
+    have sound := engine_step_sound s after message stepped
+    rw [reachable_config reachable] at sound
+    exact sound.2
+  step_progress cfg s message reachable enabled := by
+    obtain ⟨c, m⟩ := s
+    have hc : c = cfg := reachable_config reachable
+    subst hc
+    exact ⟨_, engine_step c m message enabled⟩
+  receive cfg s _ := by
+    obtain ⟨c, m⟩ := s
+    show (match m.received with
+      | [] => engine.receive (c, m) = none
+      | output :: _ => ∃ after, engine.receive (c, m) = some (output, after) ∧
+          IpSpec.Interface.ProducesUpper m output (engine.view after))
+    rw [engine_receive]
+    cases h : m.received with
+    | nil => rfl
+    | cons output rest => exact ⟨_, rfl, rest, h, rfl⟩
+  transmit cfg s _ := by
+    obtain ⟨c, m⟩ := s
+    show (match m.transmitted with
+      | [] => engine.transmit (c, m) = none
+      | frame :: _ => ∃ after, engine.transmit (c, m) = some (frame, after) ∧
+          IpSpec.Interface.ProducesLower m frame (engine.view after))
+    rw [engine_transmit]
+    cases h : m.transmitted with
+    | nil => rfl
+    | cons frame rest => exact ⟨_, rfl, rest, h, rfl⟩
+  pendingIcmp _ _ _ := rfl
+  codec := codec_obligations
+  security := security_contract
+
+/-! ## Every obligation at once -/
+
+theorem ip_satisfiable :
+    Interface.Obligations codec ∧ IpSpec.Interface.Obligations engine ∧
+    ∀ cfg, cfg.Valid → IpSpec.RequiredRefinement cfg engine.step engine.view
+      (engine.Reachable cfg) engine.security.crypto engine.security.install
+      engine.security.receive engine.security.send :=
+  ⟨codec_obligations, engine_obligations, fun cfg valid => engine_obligations.refines cfg valid⟩
+
+/-! ## Runs: nothing is vacuous
+
+The codec accepts RFC 791 Appendix A's first datagram with its meaning, sends
+it, and rejects an empty packet. The engine, on the engine spec's example host
+(`IpSpec.RfcExamples.config`), refuses TTL zero and delivers the refusal to the
+caller, takes TTL seven, and sends a datagram that the link queue then hands
+over. -/
+
+namespace Runs
+
+open IpSpec.RfcExamples (config config_valid)
+
+theorem minimal_valid : Ipv4Valid RfcExamples.minimal := by
+  have empty (e : Ipv4Error) : ¬ Ipv4OptionsError [] e := by
+    simp [Ipv4OptionsError, frameIpv4Options]
+  have area : slice RfcExamples.minimal 20 (v4HeaderLen RfcExamples.minimal - 20) = [] := by
+    decide +kernel
+  intro e
+  cases e <;>
+    simp only [Ipv4HasError, area, empty, and_false, not_false_eq_true,
+      V4HeaderTrusted, ChecksumVerifies] <;>
+    decide +kernel
+
+/-- RFC 791 Appendix A, example one: the meaning the protocol spec gives it. -/
+def minimalDatagram : Ipv4Datagram :=
+  ⟨⟨5, 0, 21, 111, false, false, false, 0, 123, 1, 0x5342, 0xc0000201, 0xc6336402, []⟩, [42]⟩
+
+theorem minimal_meaning : ipv4Meaning RfcExamples.minimal = some minimalDatagram := by
+  decide +kernel
+
+/-- The receiver accepts the valid datagram, with exactly its meaning. -/
+theorem run_decode_minimal : codec.decode4 RfcExamples.minimal = .ok minimalDatagram := by
+  obtain ⟨d, decoded⟩ := receive4.accepts_valid _ minimal_valid
+  have meaning := receive4.accepts_with_meaning _ _ decoded
+  rw [minimal_meaning] at meaning
+  cases meaning
+  exact decoded
+
+/-- The sender produces an allowed encoding of that datagram. -/
+theorem run_encode_minimal : ∃ b, codec.encode4 minimalDatagram = some b ∧
+    Ipv4SendsAs minimalDatagram b := by
+  have encodes : Ipv4Encodes minimalDatagram RfcExamples.minimal := by
+    refine ⟨minimal_valid, by decide +kernel, by decide +kernel, ?_, minimal_meaning⟩
+    intro o mem
+    simp [minimalDatagram] at mem
+  obtain ⟨b, sent⟩ := pick_complete (R := Ipv4SendsAs) (x := minimalDatagram)
+    ⟨RfcExamples.minimal, minimalDatagram, encodes, rfl⟩
+  exact ⟨b, sent, pick_sound sent⟩
+
+/-- An empty packet is truncated, a mandatory error: the receiver rejects it. -/
+theorem run_reject_empty : ∃ e, codec.decode4 [] = .error e :=
+  receive4.rejects_when_required [] ⟨.truncated, by unfold Ipv4HasError; decide, rfl⟩
+
+abbrev s0 : IpSpec.Machine := IpSpec.Interface.start config 0
+
+theorem s0_reachable : engine.Reachable config (config, s0) :=
+  .initial 0 _ config_valid (engine_new config config_valid 0)
+
+/-- TTL zero has only the refusal (RFC 1122 3.2.1.7). -/
+theorem setTtl0_refused (s after : IpSpec.Machine)
+    (h : IpSpec.Transition config s (.setTtl 0) after) :
+    after = s.emit (.refusedSetting 0) := by
+  cases h
+  case setTtl ok => exact absurd ok.1 (Nat.lt_irrefl 0)
+  case setTtlRefused => rfl
+
+/-- TTL seven has only the setting. -/
+theorem setTtl7_taken (s after : IpSpec.Machine)
+    (h : IpSpec.Transition config s (.setTtl 7) after) :
+    after = { s with ttl := 7 } := by
+  cases h
+  case setTtl => rfl
+  case setTtlRefused bad => exact absurd ⟨by decide, by decide⟩ bad
+
+theorem run_refuse_ttl0 :
+    engine.step (config, s0) (.setTtl 0) = some (config, s0.emit (.refusedSetting 0)) := by
+  have enabled : ∃ after, IpSpec.Transition config s0 (.setTtl 0) after :=
+    ⟨_, .setTtlRefused _ 0 (by decide)⟩
+  rw [engine_step _ _ _ enabled, setTtl0_refused _ _ (Classical.choose_spec enabled)]
+
+/-- The refusal reaches the caller through the receive queue. -/
+theorem run_refusal_delivered :
+    engine.receive (config, s0.emit (.refusedSetting 0)) =
+      some (.refusedSetting 0, (config, s0)) := rfl
+
+theorem run_take_ttl7 :
+    engine.step (config, s0) (.setTtl 7) = some (config, { s0 with ttl := 7 }) := by
+  have enabled : ∃ after, IpSpec.Transition config s0 (.setTtl 7) after :=
+    ⟨_, .setTtl _ 7 ⟨by decide, by decide⟩⟩
+  rw [engine_step _ _ _ enabled, setTtl7_taken _ _ (Classical.choose_spec enabled)]
+
+/-- A UDP datagram from this host to a neighbor on its subnet, Don't Fragment set. -/
+def request : IpSpec.Send :=
+  { ipv6 := false, source := [198, 51, 100, 2], destination := [198, 51, 100, 7],
+    protocol := 17, tos := 0, hopLimit := none, dontFragment := true, options := [],
+    payload := [1, 2, 3, 4] }
+
+def requestBytes : List UInt8 :=
+  withChecksum [0x45, 0, 0, 24, 0, 0, 0x40, 0, 64, 17, 0, 0,
+    198, 51, 100, 2, 198, 51, 100, 7] 10 ++ [1, 2, 3, 4]
+
+theorem request_sendable : IpSpec.Sendable4 config s0 request := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun v h => by cases h), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, Or.inl (by decide +kernel)⟩ <;> decide +kernel
+
+theorem request_emits : IpSpec.Emits4 s0 request requestBytes := by
+  unfold IpSpec.Emits4 ChecksumVerifies
+  decide +kernel
+
+theorem request_fresh : IpSpec.FreshId s0 request requestBytes := Or.inl (by decide +kernel)
+
+theorem request_route : IpSpec.NextHop config s0 false request.source request.destination
+    request.tos request.destination s0.routes :=
+  .direct (by decide +kernel)
+
+/-- From `s0`, every transition on this send queues at least one frame for the
+link: the refusal is ruled out because the request is sendable. -/
+theorem request_transmits (after : IpSpec.Machine)
+    (h : IpSpec.Transition config s0 (.send request) after) : after.transmitted ≠ [] := by
+  cases h
+  case send4 => simp
+  case send6 => simp
+  case sendFragments4 fragments _ =>
+    simp only [ne_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, not_and]
+    exact fun _ => fragments.2.1
+  case sendFragments6 fragments _ =>
+    simp only [ne_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, not_and]
+    exact fun _ => fragments.2.2.2.1
+  case refuse bad => exact absurd request_sendable bad.1
+
+/-- The engine sends the datagram, and the link queue hands over a frame. -/
+theorem run_send :
+    ∃ st, engine.step (config, s0) (.send request) = some st ∧ engine.Reachable config st ∧
+      ∃ frame st', engine.transmit st = some (frame, st') := by
+  have enabled : ∃ after, IpSpec.Transition config s0 (.send request) after :=
+    ⟨_, .send4 _ request requestBytes _ _ request_sendable request_emits request_fresh
+      request_route⟩
+  refine ⟨_, engine_step _ _ _ enabled, .step _ _ _ s0_reachable (engine_step _ _ _ enabled), ?_⟩
+  have queued := request_transmits _ (Classical.choose_spec enabled)
+  rw [engine_transmit]
+  dsimp only
+  cases hq : (Classical.choose enabled).transmitted with
+  | nil => exact absurd hq queued
+  | cons frame rest => exact ⟨frame, _, rfl⟩
+
+end Runs
+
+end IpSatisfiable
+
+#print axioms IpSatisfiable.ip_satisfiable
+#print axioms IpSatisfiable.spi_from_caller
+#print axioms IpSatisfiable.Runs.run_decode_minimal
+#print axioms IpSatisfiable.Runs.run_encode_minimal
+#print axioms IpSatisfiable.Runs.run_reject_empty
+#print axioms IpSatisfiable.Runs.run_refuse_ttl0
+#print axioms IpSatisfiable.Runs.run_refusal_delivered
+#print axioms IpSatisfiable.Runs.run_take_ttl7
+#print axioms IpSatisfiable.Runs.run_send

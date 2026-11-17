@@ -8,3 +8,7 @@ package httpSemanticsSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib HttpSemantics
+
+/-- The witness that every obligation of the contract holds at once. -/
+@[default_target] lean_lib HttpSemanticsSatisfiable where
+  roots := #[`HttpSemantics.Satisfiable]
