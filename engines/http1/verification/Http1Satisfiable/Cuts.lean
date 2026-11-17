@@ -64,7 +64,10 @@ theorem codecFeeds_of_exact {dcfg : DecoderConfig} {dec : Decoder} {server : Boo
     (h : CodecFeedsExact dcfg dec server side bytes conn inputs) :
     CodecFeeds dcfg dec server side bytes conn inputs := by
   cases side with
-  | none => exact h
+  | none =>
+    rcases h with ⟨hne, rfl⟩ | h
+    · exact .inl ⟨bytes, hne, List.prefix_refl _, rfl⟩
+    · exact .inr h
   | some sd =>
     obtain ⟨blanks, evs, eof, hb, he2, heof, rfl⟩ := h
     exact ⟨blanks, _, evs, eof, hb, ⟨rfl, hne sd rfl⟩, he2, heof, rfl⟩
@@ -310,7 +313,7 @@ theorem codecFeeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool}
       | cons y ys =>
         have hl := congrArg List.length hx
         simp at hl
-    rcases hf with ⟨_, hx⟩ | ⟨_, _, i, hi, hx⟩
+    rcases hf with ⟨_, _, _, hx⟩ | ⟨_, _, i, hi, hx⟩
     · cases hone _ hx
     · have := hone _ hx
       subst this
