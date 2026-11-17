@@ -513,10 +513,85 @@ theorem initialized_execution_memory {probes : Nat} {config : Config} {c : Choic
     (by simpa only [start] using coreStart)
   exact ⟨counters, bounds⟩
 
+/-- A trace of world deliveries retains the observation correspondence at
+each event. State-only projection cannot express this property. -/
+inductive LossyWorldRun : State → List Action → List (Option AdapterOutput) → State → Prop where
+  | nil (s) : LossyWorldRun s [] [] s
+  | cons {s t u a actions output outputs}
+      (first : LossyWorldTransition s a output t)
+      (tail : LossyWorldRun t actions outputs u) :
+      LossyWorldRun s (a :: actions) (output :: outputs) u
+
+def runStacked (probes : Nat) : DropWhenFull → List (Action × Choices) →
+    List (Option AdapterOutput) × DropWhenFull
+  | s, [] => ([], s)
+  | s, (a, c) :: actions =>
+    let next := dropWhenFullStep probes s a c
+    let tail := runStacked probes next.2 actions
+    (next.1 :: tail.1, tail.2)
+
+theorem runStacked_preserves (probes : Nat) (s : DropWhenFull)
+    (events : List (Action × Choices)) :
+    LossyWorldRun s.inner.engine (events.map (·.1)) (runStacked probes s events).1
+      (runStacked probes s events).2.inner.engine := by
+  induction events generalizing s with
+  | nil => exact .nil _
+  | cons event events ih =>
+    exact .cons (stacked_preserves probes s event.1 event.2) (ih _)
+
+theorem runStacked_execution (probes : Nat) (s : DropWhenFull)
+    (events : List (Action × Choices)) :
+    Execution probes s (runStacked probes s events).2 := by
+  induction events generalizing s with
+  | nil => exact .nil _
+  | cons event events ih => exact .cons event.1 event.2 rfl (ih _)
+
+theorem lossyWorldRun_core {s t : State} {actions : List Action}
+    {outputs : List (Option AdapterOutput)} (run : LossyWorldRun s actions outputs t) :
+    ∃ coreActions coreOutputs, Run s coreActions coreOutputs t ∧
+      coreActions.length ≤ 2 * actions.length := by
+  induction run with
+  | nil => exact ⟨[], [], .nil _, by simp⟩
+  | @cons s t u a actions output outputs first tail ih =>
+    obtain ⟨original, middle, advice, observations, transition, advised, shape, _⟩ := first
+    obtain ⟨coreActions, coreOutputs, rest, bound⟩ := ih
+    have short : advice.length ≤ 1 := by
+      rcases shape with rfl | ⟨_, rfl⟩ <;> simp
+    refine ⟨(a :: advice) ++ coreActions, (original :: observations) ++ coreOutputs,
+      LinkCapacity.run_append (.cons transition advised) rest, ?_⟩
+    simp only [List.length_append, List.length_cons]
+    omega
+
+set_option maxHeartbeats 1000000 in
+/-- Starting at the actual constructor, all delivered observations have
+the stated core correspondence and all stored state stays bounded. The
+existential core trace has at most two transitions per external event;
+this is not a primitive computation-work bound for those transitions. -/
+theorem initialized_run_preserves (probes : Nat) (config : Config) (c : Choices)
+    (events : List (Action × Choices)) (valid : config.Valid) :
+    let final := (runStacked probes (start config c) events).2
+    LossyWorldRun (start config c).inner.engine (events.map (·.1))
+      (runStacked probes (start config c) events).1 final.inner.engine ∧
+    CountersBounded probes final.inner ∧
+    workReserve final.inner.engine ≤ final.inner.engine.config.workCapacity ∧
+    final.inner.engine.out.length ≤ final.inner.engine.config.outputCapacity ∧
+    ∃ coreActions coreOutputs,
+      Run (start config c).inner.engine coreActions coreOutputs final.inner.engine ∧
+      coreActions.length ≤ 2 * events.length := by
+  have world := runStacked_preserves probes (start config c) events
+  obtain ⟨counters, work, output⟩ := initialized_execution_memory
+    (probes := probes) (config := config) (c := c)
+    (t := (runStacked probes (start config c) events).2) valid
+    (runStacked_execution probes (start config c) events)
+  obtain ⟨actions, observations, core, steps⟩ := lossyWorldRun_core world
+  refine ⟨world, counters, work, output, actions, observations, core, ?_⟩
+  simpa only [List.length_map] using steps
+
 #print axioms execution_refines
 #print axioms execution_memory
 #print axioms execution_core_bounds
 #print axioms initialized_execution_memory
+#print axioms initialized_run_preserves
 
 def request4 : Output := .arp (List.replicate 6 255)
   { hrd := 1, pro := 0x0800, op := 1, sha := Examples.config.mac.toList,
