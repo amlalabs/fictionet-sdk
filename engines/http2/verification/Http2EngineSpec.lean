@@ -3789,18 +3789,22 @@ inductive Input where
     after the close proves that the peer saw it; until then reset races still
     need their stream metadata. Keep the last reset time until an additional
     reset would satisfy section 5.4.2; this timer is not evidence of peer receipt.
-    A closed transport needs no such evidence.
+    A closed transport needs no such evidence. After a healthy close, buffered
+    completed content still waits for delivery and the final stream notices;
+    only an actual connection or stream failure permits discarding it.
     The identifier remains below its initiator's high-water mark. -/
 def retirable (s : State) (id : Nat) : Bool :=
   let c := s.engine
   let stream := c.streams id
   0 < id && id ≤ (if Local c id then c.localHigh else c.remoteHigh) &&
     stream.state != .idle &&
-    (c.transportClosed || (RfcState stream.state == .closed && Seen c id &&
+    ((c.transportClosed && (c.failure.isSome || stream.failed || stream.closedDelivered)) ||
+      (RfcState stream.state == .closed && Seen c id &&
       (stream.failed || stream.closedDelivered) &&
       stream.resetAt.all (fun sent => sent + c.rtt < c.now))) &&
     s.wire.isEmpty && s.events.isEmpty && s.processFields.isEmpty &&
-    s.fragments.isEmpty && c.block.isNone && (c.transportClosed || (s.content id).isEmpty)
+    s.fragments.isEmpty && c.block.isNone &&
+    ((c.transportClosed && (c.failure.isSome || stream.failed)) || (s.content id).isEmpty)
 
 /-- Local reclamation creates no output, keeps connection credit and identifier
     high-water marks, and erases every field of the stream record. Late frames
