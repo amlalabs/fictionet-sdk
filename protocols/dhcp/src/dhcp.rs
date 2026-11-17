@@ -1,749 +1,744 @@
-//! DHCP messages under RFC 2131, RFC 2132 and RFC 3396.
-//! Options stay in wire order, including repeated fragments. The transport
-//! supplies the datagram boundary. File and server name are borrowed spans,
-//! so overloaded options can be interpreted by their owner in wire order.
+//! DHCPv4 messages (RFC 2131, RFC 2132, RFC 3396), read whole from one UDP
+//! payload. A reading keeps the fixed fields and the facts the format rules
+//! need; 'chaddr', 'sname', 'file' and every option value stay in the
+//! payload, at the positions RFC 2131 Figure 1 fixes.
 
-use fictionet_codec::emit::{PutArray, PutBytes};
-use fictionet_codec::parse::Bytewise;
-use fictionet_codec::parse::{Seq, Span};
-use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Fed, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::ascii::{Class, leading};
+use fictionet_codec::parse::{Borrowed, Bytewise, pull};
+use fictionet_core::{Piece, Time};
 
+/// The UDP port of a DHCP server (RFC 2131 §4.1).
 pub const SERVER_PORT: u16 = 67;
+/// The UDP port of a DHCP client (RFC 2131 §4.1).
 pub const CLIENT_PORT: u16 = 68;
-pub const BOOTREQUEST: u8 = 1;
-pub const BOOTREPLY: u8 = 2;
-pub const MAGIC: [u8; 4] = [99, 130, 83, 99];
+/// 'chaddr', 16 octets (RFC 2131 Figure 1).
+pub const CHADDR_AT: usize = 28;
+/// 'sname', 64 octets.
+pub const SNAME_AT: usize = 44;
+/// 'file', 128 octets.
+pub const FILE_AT: usize = 108;
+/// The options field, which begins with the magic cookie.
+pub const OPTIONS_AT: usize = 236;
+/// The fixed header and the magic cookie (RFC 2131 §3).
 pub const MIN_MESSAGE: usize = 240;
+/// The largest UDP payload over IPv4: 65535 octets (RFC 791 §3.1) less 20
+/// of IP header and 8 of UDP header.
 pub const MAX_MESSAGE: usize = 65_507;
-pub const PADDED_LEN: usize = 300;
-pub const DISCOVER: u8 = 1;
-pub const OFFER: u8 = 2;
-pub const REQUEST: u8 = 3;
-pub const DECLINE: u8 = 4;
-pub const ACK: u8 = 5;
-pub const NAK: u8 = 6;
-pub const RELEASE: u8 = 7;
-pub const INFORM: u8 = 8;
 
-pub mod opt {
-    pub const PAD: u8 = 0;
-    pub const SUBNET_MASK: u8 = 1;
-    pub const ROUTER: u8 = 3;
-    pub const DNS: u8 = 6;
-    pub const INTERFACE_MTU: u8 = 26;
-    pub const REQUESTED_IP: u8 = 50;
-    pub const LEASE_TIME: u8 = 51;
-    pub const MESSAGE_TYPE: u8 = 53;
-    pub const SERVER_ID: u8 = 54;
-    pub const RENEWAL_TIME: u8 = 58;
-    pub const REBINDING_TIME: u8 = 59;
-    pub const END: u8 = 255;
-}
-
-layout! {
-    /// One fragment, excluding the single octet Pad and End options.
-    pub struct OptionFragment {
-        code: u8 where (1..=254, else Flaw::Tag),
-        value: bytes(u8),
-    }
-}
-
+/// Why a payload has no reading. Each is a rule of RFC 2131 or RFC 2132.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Error {
-    Cut,
-    Length,
-    Magic,
-    Operation,
-    HardwareLength,
-    OptionLength,
-    MessageType,
-    End,
-    Padding,
-    Span,
+pub enum Reject {
+    /// Shorter than the fixed header and the magic cookie (§3).
+    TooShort,
+    /// Longer than a UDP payload over IPv4 can be.
+    TooLong,
+    /// 'op' is neither BOOTREQUEST (1) nor BOOTREPLY (2) (Table 1).
+    BadOp,
+    /// 'hlen' is above 16, the size of 'chaddr' (Figure 1).
+    BadHlen,
+    /// The options field does not begin with 99, 130, 83, 99 (§3).
+    BadCookie,
+    /// An option runs past the end of the options field (§4.1).
+    OptionsOverrun,
+    /// Option 52 is not one octet of 1, 2 or 3 (RFC 2132 §9.3).
+    BadOverload,
+    /// An option runs past the end of an overloaded 'file' (§4.1).
+    FileOverrun,
+    /// An option runs past the end of an overloaded 'sname' (§4.1).
+    SnameOverrun,
+    /// Option 52 in 'file' or 'sname': it "MUST appear in the 'options'
+    /// field" (§4.1).
+    OverloadOutsideOptions,
+    /// No option 53, which "must be included in every DHCP message" (§3).
+    NoMessageType,
+    /// Option 53 is not one octet of 1 to 8 (RFC 2132 §9.6).
+    BadMessageType,
 }
 
-impl core::fmt::Display for Error {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "DHCP message: {self:?}")
-    }
-}
-impl core::error::Error for Error {}
-
-/// Numeric fixed fields and positions of the three opaque fields.
-/// Reserved flag bits are ignored on receipt and emitted as zero.
+/// The fixed fields before 'chaddr' (RFC 2131 Figure 1, Table 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Message {
+pub struct Header {
     pub op: u8,
     pub htype: u8,
     pub hlen: u8,
     pub hops: u8,
     pub xid: u32,
     pub secs: u16,
-    pub broadcast: bool,
-    pub ciaddr: [u8; 4],
-    pub yiaddr: [u8; 4],
-    pub siaddr: [u8; 4],
-    pub giaddr: [u8; 4],
-    pub chaddr: [u8; 16],
-    pub sname: Span,
-    pub file: Span,
-    pub options: Span,
+    pub flags: u16,
+    pub ciaddr: u32,
+    pub yiaddr: u32,
+    pub siaddr: u32,
+    pub giaddr: u32,
 }
 
-impl Message {
-    pub const fn parser() -> ReadMessage {
-        ReadMessage {
-            value: Self {
-                op: 0,
-                htype: 0,
-                hlen: 0,
-                hops: 0,
-                xid: 0,
-                secs: 0,
-                broadcast: false,
-                ciaddr: [0; 4],
-                yiaddr: [0; 4],
-                siaddr: [0; 4],
-                giaddr: [0; 4],
-                chaddr: [0; 16],
-                sname: Span {
-                    start: 44,
-                    end: 108,
-                },
-                file: Span {
-                    start: 108,
-                    end: 236,
-                },
-                options: Span {
-                    start: MIN_MESSAGE,
-                    end: MIN_MESSAGE,
-                },
-            },
-            have: 0,
-            options: Options::new(),
-            done: false,
-            out: None,
-        }
-    }
+/// The big-endian 16-bit field at `at`.
+fn be16(bytes: &[u8], at: usize) -> u16 {
+    bytes[at] as u16 * 256 + bytes[at + 1] as u16
+}
 
-    pub fn emitter<'a>(
-        &self,
-        backing: &'a [u8],
-    ) -> Result<Seq<PutArray<MIN_MESSAGE>, PutBytes<'a>>, Error> {
-        if !matches!(self.op, BOOTREQUEST | BOOTREPLY) {
-            return Err(Error::Operation);
-        }
-        if usize::from(self.hlen) > self.chaddr.len() {
-            return Err(Error::HardwareLength);
-        }
-        let sname = self.sname.of(backing).ok_or(Error::Span)?;
-        let file = self.file.of(backing).ok_or(Error::Span)?;
-        if sname.len() != 64 || file.len() != 128 {
-            return Err(Error::Length);
-        }
-        let options = self.options.of(backing).ok_or(Error::Span)?;
-        if options.len() > MAX_MESSAGE.saturating_sub(MIN_MESSAGE) {
-            return Err(Error::Length);
-        }
-        let mut check = Options::new();
-        check.step(Time(0), &mut Piece::new(options));
-        check.result?;
-        check.end()?;
-        let mut b = [0; MIN_MESSAGE];
-        b[0] = self.op;
-        b[1] = self.htype;
-        b[2] = self.hlen;
-        b[3] = self.hops;
-        b[4..8].copy_from_slice(&self.xid.to_be_bytes());
-        b[8..10].copy_from_slice(&self.secs.to_be_bytes());
-        b[10] = u8::from(self.broadcast) << 7;
-        b[12..16].copy_from_slice(&self.ciaddr);
-        b[16..20].copy_from_slice(&self.yiaddr);
-        b[20..24].copy_from_slice(&self.siaddr);
-        b[24..28].copy_from_slice(&self.giaddr);
-        b[28..44].copy_from_slice(&self.chaddr);
-        b[44..108].copy_from_slice(sname);
-        b[108..236].copy_from_slice(file);
-        b[236..240].copy_from_slice(&MAGIC);
-        Ok(Seq::new(PutArray::new(b), PutBytes::new(options)))
+/// The big-endian 32-bit field at `at`.
+fn be32(bytes: &[u8], at: usize) -> u32 {
+    be16(bytes, at) as u32 * 65536 + be16(bytes, at + 2) as u32
+}
+
+/// The fixed fields of a payload of at least 28 octets, in network order.
+fn header(bytes: &[u8]) -> Header {
+    Header {
+        op: bytes[0],
+        htype: bytes[1],
+        hlen: bytes[2],
+        hops: bytes[3],
+        xid: be32(bytes, 4),
+        secs: be16(bytes, 8),
+        flags: be16(bytes, 10),
+        ciaddr: be32(bytes, 12),
+        yiaddr: be32(bytes, 16),
+        siaddr: be32(bytes, 20),
+        giaddr: be32(bytes, 24),
     }
 }
 
-struct Options {
-    result: Result<(), Error>,
-    left: u8,
-    length_next: bool,
-    code: u8,
-    ended: bool,
-    type_length: u8,
+impl Header {
+    /// The BROADCAST bit, the leftmost bit of 'flags' (RFC 2131 Figure 2).
+    pub const fn broadcast(&self) -> bool {
+        self.flags >= 0x8000
+    }
+
+    /// The other 15 bits of 'flags', which must be zero (RFC 2131 §2).
+    pub const fn reserved_flags(&self) -> u16 {
+        self.flags % 0x8000
+    }
 }
 
-impl Options {
-    const fn new() -> Self {
-        Self {
-            result: Ok(()),
-            left: 0,
-            length_next: false,
-            code: 0,
-            ended: false,
-            type_length: 0,
+/// Which fields hold options besides the options field (RFC 2132 §9.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overload {
+    None,
+    File,
+    Sname,
+    Both,
+}
+
+impl Overload {
+    /// 'file' holds options.
+    pub const fn file(self) -> bool {
+        match self {
+            Self::File => true,
+            Self::Both => true,
+            Self::None => false,
+            Self::Sname => false,
         }
     }
 
-    fn end(&self) -> Result<(), Error> {
-        if self.left != 0 || self.length_next {
-            Err(Error::OptionLength)
-        } else if !self.ended {
-            Err(Error::End)
-        } else if self.type_length != 1 {
-            Err(Error::MessageType)
+    /// 'sname' holds options.
+    pub const fn sname(self) -> bool {
+        match self {
+            Self::Sname => true,
+            Self::Both => true,
+            Self::None => false,
+            Self::File => false,
+        }
+    }
+}
+
+/// The DHCP message types of RFC 2132 §9.6.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageType {
+    Discover,
+    Offer,
+    Request,
+    Decline,
+    Ack,
+    Nak,
+    Release,
+    Inform,
+}
+
+impl MessageType {
+    /// The type of a value octet, if it names one.
+    pub const fn of(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::Discover),
+            2 => Some(Self::Offer),
+            3 => Some(Self::Request),
+            4 => Some(Self::Decline),
+            5 => Some(Self::Ack),
+            6 => Some(Self::Nak),
+            7 => Some(Self::Release),
+            8 => Some(Self::Inform),
+            _ => None,
+        }
+    }
+}
+
+/// One option code's value joined over its instances (RFC 3396 §7): whether
+/// an instance came, the first octet, and the length counted up to 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Joined {
+    pub seen: bool,
+    pub first: u8,
+    pub len: u8,
+}
+
+impl Joined {
+    pub const NONE: Self = Self {
+        seen: false,
+        first: 0,
+        len: 0,
+    };
+
+    /// `n` more octets, the first of them `first`.
+    const fn add(self, first: u8, n: usize) -> Self {
+        let len = if n >= 2 {
+            2
+        } else if self.len as usize + n >= 2 {
+            2
         } else {
-            Ok(())
+            self.len + n as u8
+        };
+        let first = if self.len == 0 { first } else { self.first };
+        Self {
+            seen: self.seen,
+            first,
+            len,
+        }
+    }
+
+    /// The value of `self` followed by the value of `later`.
+    pub const fn then(self, later: Self) -> Self {
+        let seen = self.seen | later.seen;
+        let joined = if later.len == 0 {
+            self
+        } else {
+            self.add(later.first, later.len as usize)
+        };
+        Self {
+            seen,
+            first: joined.first,
+            len: joined.len,
+        }
+    }
+
+    /// The value, when it is exactly one octet.
+    pub const fn octet(self) -> Option<u8> {
+        if self.len == 1 {
+            Some(self.first)
+        } else {
+            None
         }
     }
 }
 
-/// Fixed numbers are assembled as they arrive. Opaque fields are counted.
-pub struct ReadMessage {
-    value: Message,
-    have: usize,
-    options: Options,
-    done: bool,
-    out: Option<Result<Fed<Message>, Error>>,
+/// Where the scan of an option area stands (RFC 2132 §2: pad and end are
+/// one octet, every other option is a code, a length and that many
+/// octets).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Code,
+    Length,
+    Value,
+    Ended,
 }
 
-impl ReadMessage {
-    fn fixed_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.have {
-            0 => {
-                if !matches!(byte, BOOTREQUEST | BOOTREPLY) {
-                    return Err(Error::Operation);
-                }
-                self.value.op = byte;
-            }
-            1 => {
-                self.value.htype = byte;
-            }
-            2 => {
-                if byte > 16 {
-                    return Err(Error::HardwareLength);
-                }
-                self.value.hlen = byte;
-            }
-            3 => {
-                self.value.hops = byte;
-            }
-            4..=7 => {
-                self.value.xid = self.value.xid << 8 | u32::from(byte);
-            }
-            8..=9 => {
-                self.value.secs = self.value.secs << 8 | u16::from(byte);
-            }
-            10 => {
-                self.value.broadcast = byte & 0x80 != 0;
-            }
-            _ => {}
+/// How the scan of an option area stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// At an 'end' option.
+    Ended,
+    /// The area ran out between options, with no 'end'.
+    Unterminated,
+    /// An option ran past the end of the area (RFC 2131 §4.1).
+    Overrun,
+}
+
+/// The scan of one option area: options 52 and 53 joined over it. Option
+/// values are skipped whatever their length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    phase: Phase,
+    code: u8,
+    left: usize,
+    pub overload: Joined,
+    pub kind: Joined,
+}
+
+impl Area {
+    pub const START: Self = Self {
+        phase: Phase::Code,
+        code: 0,
+        left: 0,
+        overload: Joined::NONE,
+        kind: Joined::NONE,
+    };
+
+    fn code(&mut self, byte: u8) {
+        if byte == 0 {
+            return;
         }
-        Ok(())
+        if byte == 255 {
+            self.phase = Phase::Ended;
+            return;
+        }
+        self.code = byte;
+        self.phase = Phase::Length;
+        if byte == 52 {
+            self.overload.seen = true;
+        }
+        if byte == 53 {
+            self.kind.seen = true;
+        }
     }
 
-    fn address_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.have {
-            12..=15 => {
-                let Some(slot) = self.value.ciaddr.get_mut(self.have.saturating_sub(12)) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            16..=19 => {
-                let Some(slot) = self.value.yiaddr.get_mut(self.have.saturating_sub(16)) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            20..=23 => {
-                let Some(slot) = self.value.siaddr.get_mut(self.have.saturating_sub(20)) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            24..=27 => {
-                let Some(slot) = self.value.giaddr.get_mut(self.have.saturating_sub(24)) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            28..=43 => {
-                let Some(slot) = self.value.chaddr.get_mut(self.have.saturating_sub(28)) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            _ => {}
-        }
-        Ok(())
+    fn length(&mut self, byte: u8) {
+        self.left = byte as usize;
+        self.phase = if byte == 0 { Phase::Code } else { Phase::Value };
     }
 
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.have >= MAX_MESSAGE {
-            return Err(Error::Length);
+    /// `n` octets of the current value, the first of them `first`.
+    fn value(&mut self, first: u8, n: usize) {
+        if self.code == 52 {
+            self.overload = self.overload.add(first, n);
         }
-        if self.have < 12 {
-            self.fixed_byte(byte)?;
-        } else if self.have < 44 {
-            self.address_byte(byte)?;
-        } else if self.have >= MIN_MESSAGE {
-            self.options.step(Time(0), &mut Piece::new([byte]));
-            self.options.result?;
-        } else if self.have >= 236 && MAGIC.get(self.have.saturating_sub(236)) != Some(&byte) {
-            return Err(Error::Magic);
+        if self.code == 53 {
+            self.kind = self.kind.add(first, n);
         }
-        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-        Ok(())
+        if n >= self.left {
+            self.left = 0;
+            self.phase = Phase::Code;
+        } else {
+            self.left -= n;
+        }
+    }
+
+    /// How the scan stopped, once the area is all taken.
+    pub const fn stop(&self) -> Stop {
+        match self.phase {
+            Phase::Ended => Stop::Ended,
+            Phase::Code => Stop::Unterminated,
+            Phase::Length => Stop::Overrun,
+            Phase::Value => Stop::Overrun,
+        }
+    }
+
+    /// An option ran past the end of the area, once it is all taken.
+    pub const fn overran(&self) -> bool {
+        match self.phase {
+            Phase::Length => true,
+            Phase::Value => true,
+            Phase::Code => false,
+            Phase::Ended => false,
+        }
     }
 }
 
-impl Bytewise for ReadMessage {
+impl Bytewise for Area {
     fn full(&self) -> bool {
-        self.done || self.out.is_some()
+        match self.phase {
+            Phase::Ended => true,
+            Phase::Code => false,
+            Phase::Length => false,
+            Phase::Value => false,
+        }
     }
 
     fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        if let Err(error) = self.advance_byte(byte) {
-            self.done = true;
-            self.out = Some(Err(error));
-            return;
+        match self.phase {
+            Phase::Code => self.code(byte),
+            Phase::Length => self.length(byte),
+            Phase::Value => self.value(byte, 1),
+            Phase::Ended => {}
         }
     }
 
+    /// Takes a run of pads, scanned in blocks, then up to eight options, as
+    /// far as `bytes` shows them. Other pads and 'end' go byte by byte.
+    /// Each name is the count taken so far.
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
+        let p = self.pads(bytes);
+        let a = p + self.one(bytes, p);
+        if a == p {
+            return a;
         }
-        let available = if (44..236).contains(&self.have) {
-            236usize.saturating_sub(self.have)
-        } else if self.have >= MIN_MESSAGE
-            && !self.options.ended
-            && !self.options.length_next
-            && self.options.code != opt::MESSAGE_TYPE
-        {
-            usize::from(self.options.left)
-        } else {
-            return 0;
-        };
-        let count = bytes
-            .len()
-            .min(available)
-            .min(MAX_MESSAGE.saturating_sub(self.have));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
-        self.have = self.have.saturating_add(skipped);
-        if self.have >= MIN_MESSAGE {
-            self.options.left = self.options.left.saturating_sub(skipped as u8);
+        let b = a + self.one(bytes, a);
+        if b == a {
+            return b;
         }
-        self.byte(*last);
-        count
-    }
-}
-impl SM<u8> for ReadMessage {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
+        let c = b + self.one(bytes, b);
+        if c == b {
+            return c;
+        }
+        let d = c + self.one(bytes, c);
+        if d == c {
+            return d;
+        }
+        let e = d + self.one(bytes, d);
+        if e == d {
+            return e;
+        }
+        let f = e + self.one(bytes, e);
+        if f == e {
+            return f;
+        }
+        let g = f + self.one(bytes, f);
+        if g == f {
+            return g;
+        }
+        g + self.one(bytes, g)
     }
 }
 
-impl Source<Result<Fed<Message>, Error>> for ReadMessage {
-    fn next(&mut self) -> Option<Result<Fed<Message>, Error>> {
-        self.out.take()
+/// The pad option, 0 (RFC 2132 §3.1).
+struct Pad;
+
+impl Class for Pad {
+    fn has(byte: u8) -> bool {
+        byte == 0
     }
 }
 
-impl Parse for ReadMessage {
-    type Out = Message;
-    type Error = Error;
-
-    fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.have == 0 {
-            return Ok(());
+impl Area {
+    /// The pads `bytes` begins with, when an option code comes next.
+    fn pads(&self, bytes: &[u8]) -> usize {
+        match self.phase {
+            Phase::Code => leading::<Pad>(bytes),
+            Phase::Length => 0,
+            Phase::Value => 0,
+            Phase::Ended => 0,
         }
-        self.done = true;
-        if self.have < MIN_MESSAGE {
-            return Err(Error::Cut);
+    }
+
+    /// Takes at most one option from `bytes[at..]`: its code, its length and
+    /// its value, as far as they are shown. `at` is at most `bytes.len()`.
+    fn one(&mut self, bytes: &[u8], at: usize) -> usize {
+        if at >= bytes.len() {
+            return 0;
         }
-        self.options.end()?;
-        self.value.options.end = self.have;
-        self.out = Some(Ok(Fed::Last(self.value)));
-        Ok(())
-    }
-
-    fn reset(&mut self) {
-        *self = Message::parser();
-    }
-
-    fn show<V: View>(&self, found: &Message, place: Place<'_>, view: &mut V) {
-        view.open(Name::Is("dhcp"), place.at);
-        view.field(
-            Name::Is("op"),
-            place.span(Span { start: 0, end: 1 }),
-            Value::Number(u128::from(found.op)),
-        );
-        view.field(
-            Name::Is("htype"),
-            place.span(Span { start: 1, end: 2 }),
-            Value::Number(u128::from(found.htype)),
-        );
-        view.field(
-            Name::Is("hlen"),
-            place.span(Span { start: 2, end: 3 }),
-            Value::Number(u128::from(found.hlen)),
-        );
-        view.field(
-            Name::Is("hops"),
-            place.span(Span { start: 3, end: 4 }),
-            Value::Number(u128::from(found.hops)),
-        );
-        view.field(
-            Name::Is("xid"),
-            place.span(Span { start: 4, end: 8 }),
-            Value::Number(u128::from(found.xid)),
-        );
-        view.field(
-            Name::Is("secs"),
-            place.span(Span { start: 8, end: 10 }),
-            Value::Number(u128::from(found.secs)),
-        );
-        view.field(
-            Name::Is("broadcast"),
-            place.span(Span { start: 10, end: 12 }),
-            Value::Flag(found.broadcast),
-        );
-        let span = place.span(Span { start: 12, end: 16 });
-        view.field(Name::Is("ciaddr"), span, place.bytes(span));
-        let span = place.span(Span { start: 16, end: 20 });
-        view.field(Name::Is("yiaddr"), span, place.bytes(span));
-        let span = place.span(Span { start: 20, end: 24 });
-        view.field(Name::Is("siaddr"), span, place.bytes(span));
-        let span = place.span(Span { start: 24, end: 28 });
-        view.field(Name::Is("giaddr"), span, place.bytes(span));
-        let span = place.span(Span { start: 28, end: 44 });
-        view.field(Name::Is("chaddr"), span, place.bytes(span));
-        let span = place.span(found.sname);
-        view.field(Name::Is("sname"), span, place.bytes(span));
-        let span = place.span(found.file);
-        view.field(Name::Is("file"), span, place.bytes(span));
-        let span = place.span(Span {
-            start: 236,
-            end: 240,
-        });
-        view.field(Name::Is("magic"), span, place.bytes(span));
-        let span = place.span(found.options);
-        view.field(Name::Is("options"), span, place.bytes(span));
-        view.close();
-    }
-}
-
-impl SM<u8> for Options {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while self.result.is_ok() {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            self.result = (|| {
-                if self.ended {
-                    return if byte == opt::PAD {
-                        Ok(())
-                    } else {
-                        Err(Error::Padding)
-                    };
+        match self.phase {
+            Phase::Code => {
+                if bytes.len() - at < 2 {
+                    return 0;
                 }
-                if self.length_next {
-                    self.length_next = false;
-                    self.left = byte;
-                    if self.code == opt::MESSAGE_TYPE {
-                        self.type_length = self
-                            .type_length
-                            .checked_add(byte)
-                            .ok_or(Error::MessageType)?;
-                        if self.type_length > 1 {
-                            return Err(Error::MessageType);
-                        }
-                    }
-                } else if self.left != 0 {
-                    self.left = self.left.saturating_sub(1);
-                    if self.code == opt::MESSAGE_TYPE && (byte < DISCOVER || byte > INFORM) {
-                        return Err(Error::MessageType);
-                    }
-                } else {
-                    match byte {
-                        opt::PAD => {}
-                        opt::END => self.ended = true,
-                        _ => {
-                            self.code = byte;
-                            self.length_next = true;
-                        }
-                    }
+                let code = bytes[at];
+                if code == 0 {
+                    return 0;
                 }
-                Ok(())
-            })();
-            did = true;
+                if code == 255 {
+                    return 0;
+                }
+                self.code(code);
+                self.length(bytes[at + 1]);
+                2 + self.rest(bytes, at + 2)
+            }
+            Phase::Length => {
+                self.length(bytes[at]);
+                1 + self.rest(bytes, at + 1)
+            }
+            Phase::Value => self.rest(bytes, at),
+            Phase::Ended => 0,
         }
-        if did { Some(now) } else { None }
+    }
+
+    /// Takes the octets of the current value that `bytes[at..]` shows.
+    fn rest(&mut self, bytes: &[u8], at: usize) -> usize {
+        match self.phase {
+            Phase::Value => {
+                if at >= bytes.len() {
+                    return 0;
+                }
+                let shown = bytes.len() - at;
+                let n = if self.left < shown { self.left } else { shown };
+                self.value(bytes[at], n);
+                n
+            }
+            Phase::Code => 0,
+            Phase::Length => 0,
+            Phase::Ended => 0,
+        }
+    }
+}
+
+/// Scans the option area `bytes[start..end]`.
+fn scan(bytes: &[u8], start: usize, end: usize) -> Area {
+    let mut area = Area::START;
+    let mut piece = Piece::new(Borrowed(&bytes[start..end]));
+    let _ = pull(&mut area, Time(0), &mut piece);
+    area
+}
+
+/// The magic cookie begins the options field (RFC 2131 §3).
+fn cookie(bytes: &[u8]) -> bool {
+    if bytes[OPTIONS_AT] != 99 {
+        return false;
+    }
+    if bytes[OPTIONS_AT + 1] != 130 {
+        return false;
+    }
+    if bytes[OPTIONS_AT + 2] != 83 {
+        return false;
+    }
+    bytes[OPTIONS_AT + 3] == 99
+}
+
+/// The overload an options field gives (RFC 2132 §9.3).
+const fn overload(joined: Joined) -> Option<Overload> {
+    if !joined.seen {
+        return Some(Overload::None);
+    }
+    match joined.octet() {
+        Some(1) => Some(Overload::File),
+        Some(2) => Some(Overload::Sname),
+        Some(3) => Some(Overload::Both),
+        _ => None,
+    }
+}
+
+/// The reading of a DHCP message: its fixed fields and the facts the
+/// options give the format. 'chaddr', 'sname', 'file' and option values
+/// are read from the payload at their fixed positions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Message {
+    pub header: Header,
+    pub overload: Overload,
+    pub kind: MessageType,
+}
+
+/// 'op' is BOOTREQUEST (1) or BOOTREPLY (2) (RFC 2131 Table 1).
+const fn known_op(op: u8) -> bool {
+    match op {
+        1 => true,
+        2 => true,
+        _ => false,
+    }
+}
+
+/// The fixed fields of a payload, or the rule its size, fixed fields or
+/// magic cookie break (RFC 2131 Figure 1, Table 1, §3).
+fn fixed(bytes: &[u8]) -> Result<Header, Reject> {
+    if bytes.len() < MIN_MESSAGE {
+        return Err(Reject::TooShort);
+    }
+    if bytes.len() > MAX_MESSAGE {
+        return Err(Reject::TooLong);
+    }
+    let header = header(bytes);
+    if !known_op(header.op) {
+        return Err(Reject::BadOp);
+    }
+    if header.hlen > 16 {
+        return Err(Reject::BadHlen);
+    }
+    if !cookie(bytes) {
+        return Err(Reject::BadCookie);
+    }
+    Ok(header)
+}
+
+/// An overloaded field at `start..end` scanned, or nothing when the
+/// field is not overloaded.
+fn field(bytes: &[u8], used: bool, start: usize, end: usize) -> Area {
+    if used {
+        scan(bytes, start, end)
+    } else {
+        Area::START
+    }
+}
+
+/// The overload and option 53 joined over every option area, in the
+/// order of interpretation: options, then 'file', then 'sname' (RFC 2131
+/// §4.1, RFC 3396 §5); or the rule an area breaks.
+fn areas(bytes: &[u8]) -> Result<(Overload, Joined), Reject> {
+    let options = scan(bytes, MIN_MESSAGE, bytes.len());
+    if options.overran() {
+        return Err(Reject::OptionsOverrun);
+    }
+    let overload = match overload(options.overload) {
+        Some(found) => found,
+        None => return Err(Reject::BadOverload),
+    };
+    let file = field(bytes, overload.file(), FILE_AT, OPTIONS_AT);
+    if file.overran() {
+        return Err(Reject::FileOverrun);
+    }
+    let sname = field(bytes, overload.sname(), SNAME_AT, FILE_AT);
+    if sname.overran() {
+        return Err(Reject::SnameOverrun);
+    }
+    if file.overload.seen {
+        return Err(Reject::OverloadOutsideOptions);
+    }
+    if sname.overload.seen {
+        return Err(Reject::OverloadOutsideOptions);
+    }
+    Ok((overload, options.kind.then(file.kind).then(sname.kind)))
+}
+
+/// The message type option 53 gives (RFC 2131 §3, RFC 2132 §9.6).
+fn kind(joined: Joined) -> Result<MessageType, Reject> {
+    if !joined.seen {
+        return Err(Reject::NoMessageType);
+    }
+    let code = match joined.octet() {
+        Some(code) => code,
+        None => return Err(Reject::BadMessageType),
+    };
+    match MessageType::of(code) {
+        Some(kind) => Ok(kind),
+        None => Err(Reject::BadMessageType),
+    }
+}
+
+/// Reads one UDP payload as a DHCP message, or names a rule it breaks
+/// (RFC 2131 §3, §4.1; RFC 2132 §9.3, §9.6).
+pub fn decode(bytes: &[u8]) -> Result<Message, Reject> {
+    let header = match fixed(bytes) {
+        Ok(found) => found,
+        Err(reason) => return Err(reason),
+    };
+    let (overload, joined) = match areas(bytes) {
+        Ok(found) => found,
+        Err(reason) => return Err(reason),
+    };
+    match kind(joined) {
+        Ok(kind) => Ok(Message {
+            header,
+            overload,
+            kind,
+        }),
+        Err(reason) => Err(reason),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{Tree, emit_in, run, same_however_cut};
-    use dhcproto::{Decodable, Decoder, Encodable};
-    use fictionet_codec::{Flaw, Layout};
-    use fictionet_core::Piece;
+    use dhcproto::v4;
+    use dhcproto::{Decodable, Decoder, Encodable, Encoder};
+    use std::vec::Vec;
 
-    fn value(end: usize) -> Message {
-        Message {
-            op: BOOTREQUEST,
-            htype: 1,
-            hlen: 6,
-            hops: 2,
-            xid: 0x19283746,
-            secs: 13,
-            broadcast: true,
-            ciaddr: [192, 0, 2, 1],
-            yiaddr: [192, 0, 2, 2],
-            siaddr: [192, 0, 2, 3],
-            giaddr: [192, 0, 2, 4],
-            chaddr: [2; 16],
-            sname: Span {
-                start: 44,
-                end: 108,
-            },
-            file: Span {
-                start: 108,
-                end: 236,
-            },
-            options: Span {
-                start: MIN_MESSAGE,
-                end,
-            },
-        }
-    }
-
-    fn read(wire: &[u8]) -> Result<Message, Error> {
-        let found = run(Message::parser(), &[wire])?;
-        Ok(found.first().ok_or(Error::Cut)?.found())
+    fn fixture(options: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0; MIN_MESSAGE];
+        bytes[..4].copy_from_slice(&[1, 1, 6, 3]);
+        bytes[4..8].copy_from_slice(&0x1234_5678u32.to_be_bytes());
+        bytes[8..10].copy_from_slice(&7u16.to_be_bytes());
+        bytes[10] = 0x80;
+        bytes[12..16].copy_from_slice(&[10, 0, 0, 9]);
+        bytes[28..34].copy_from_slice(&[2, 0, 0, 0, 0, 1]);
+        bytes[OPTIONS_AT..MIN_MESSAGE].copy_from_slice(&[99, 130, 83, 99]);
+        bytes.extend_from_slice(options);
+        bytes
     }
 
     #[test]
-    fn all_message_types_roundtrip_and_agree_with_an_independent_codec() -> Result<(), Error> {
-        for kind in DISCOVER..=INFORM {
-            for op in [BOOTREQUEST, BOOTREPLY] {
-                let mut backing = vec![0; MIN_MESSAGE];
-                backing.extend([opt::MESSAGE_TYPE, 1, kind, opt::END, opt::PAD]);
-                let message = Message {
-                    op,
-                    ..value(backing.len())
-                };
-                let wire = emit_in(message.emitter(&backing)?, 4096);
-                for room in [1, 2, 7] {
-                    assert_eq!(emit_in(message.emitter(&backing)?, room), wire);
-                }
-                assert_eq!(read(&wire)?, message);
-                same_however_cut(Message::parser, &wire)?;
-                let other = dhcproto::v4::Message::decode(&mut Decoder::new(&wire))
-                    .map_err(|_| Error::Cut)?;
-                assert_eq!(other.xid(), message.xid);
-                assert_eq!(other.ciaddr().octets(), message.ciaddr);
-                assert_eq!(
-                    other.chaddr(),
-                    message
-                        .chaddr
-                        .get(..usize::from(message.hlen))
-                        .ok_or(Error::Span)?
-                );
-                let independent = other.to_vec().map_err(|_| Error::Length)?;
-                let found = read(&independent)?;
-                assert_eq!(found.xid, message.xid);
-                assert_eq!(found.broadcast, message.broadcast);
-                assert_eq!(found.file.of(&independent), message.file.of(&backing));
+    fn fixed_fields_agree_with_an_independent_codec() {
+        let types = [
+            v4::MessageType::Discover,
+            v4::MessageType::Offer,
+            v4::MessageType::Request,
+            v4::MessageType::Decline,
+            v4::MessageType::Ack,
+            v4::MessageType::Nak,
+            v4::MessageType::Release,
+            v4::MessageType::Inform,
+        ];
+        for kind in types {
+            let mut theirs = v4::Message::default();
+            theirs
+                .set_xid(0xdead_beef)
+                .set_secs(9)
+                .set_flags(v4::Flags::default().set_broadcast())
+                .set_ciaddr([10, 0, 0, 1])
+                .set_yiaddr([10, 0, 0, 2])
+                .set_siaddr([10, 0, 0, 3])
+                .set_giaddr([10, 0, 0, 4])
+                .set_chaddr(&[1, 2, 3, 4, 5, 6]);
+            theirs.opts_mut().insert(v4::DhcpOption::MessageType(kind));
+            let mut wire = Vec::new();
+            assert!(theirs.encode(&mut Encoder::new(&mut wire)).is_ok());
+            let ours = decode(&wire);
+            assert!(ours.is_ok());
+            let Ok(ours) = ours else { return };
+            let back = v4::Message::decode(&mut Decoder::new(&wire));
+            assert!(back.is_ok());
+            let Ok(back) = back else { return };
+            assert_eq!(ours.header.xid, back.xid());
+            assert_eq!(ours.header.secs, back.secs());
+            assert_eq!(ours.header.broadcast(), back.flags().broadcast());
+            assert_eq!(ours.header.ciaddr.to_be_bytes(), back.ciaddr().octets());
+            assert_eq!(ours.header.giaddr.to_be_bytes(), back.giaddr().octets());
+            assert_eq!(usize::from(ours.header.hlen), back.chaddr().len());
+            assert_eq!(MessageType::of(u8::from(kind)), Some(ours.kind));
+        }
+    }
+
+    #[test]
+    fn options_split_into_portions_are_joined() {
+        let split = fixture(&[53, 0, 52, 1, 3, 53, 1, 5, 255]);
+        let mut wire = split.clone();
+        wire[SNAME_AT..SNAME_AT + 3].copy_from_slice(&[0, 0, 255]);
+        wire[FILE_AT..FILE_AT + 4].copy_from_slice(&[224, 1, 7, 255]);
+        let read = decode(&wire);
+        assert!(
+            matches!(read, Ok(m) if m.overload == Overload::Both && m.kind == MessageType::Ack)
+        );
+        let mut doubled = fixture(&[53, 1, 5, 53, 1, 5, 255]);
+        assert_eq!(decode(&doubled), Err(Reject::BadMessageType));
+        doubled.truncate(MIN_MESSAGE);
+        assert_eq!(decode(&doubled), Err(Reject::NoMessageType));
+    }
+
+    #[test]
+    fn each_rule_names_its_reason() {
+        assert_eq!(decode(&fixture(&[])[..239]), Err(Reject::TooShort));
+        assert_eq!(decode(&fixture(&[0; 65_268])), Err(Reject::TooLong));
+        let mut op = fixture(&[53, 1, 1, 255]);
+        op[0] = 3;
+        assert_eq!(decode(&op), Err(Reject::BadOp));
+        let mut hlen = fixture(&[53, 1, 1, 255]);
+        hlen[2] = 17;
+        assert_eq!(decode(&hlen), Err(Reject::BadHlen));
+        let mut magic = fixture(&[53, 1, 1, 255]);
+        magic[OPTIONS_AT] = 98;
+        assert_eq!(decode(&magic), Err(Reject::BadCookie));
+        assert_eq!(decode(&fixture(&[53, 2, 1])), Err(Reject::OptionsOverrun));
+        assert_eq!(
+            decode(&fixture(&[53, 1, 1, 52])),
+            Err(Reject::OptionsOverrun)
+        );
+        assert_eq!(
+            decode(&fixture(&[53, 1, 1, 52, 1, 4])),
+            Err(Reject::BadOverload)
+        );
+        let mut file = fixture(&[53, 1, 1, 52, 1, 1, 255]);
+        file[OPTIONS_AT - 2..OPTIONS_AT].copy_from_slice(&[224, 9]);
+        assert_eq!(decode(&file), Err(Reject::FileOverrun));
+        let mut sname = fixture(&[53, 1, 1, 52, 1, 2, 255]);
+        sname[FILE_AT - 1] = 224;
+        assert_eq!(decode(&sname), Err(Reject::SnameOverrun));
+        let mut inside = fixture(&[53, 1, 1, 52, 1, 1, 255]);
+        inside[FILE_AT..FILE_AT + 4].copy_from_slice(&[52, 1, 1, 255]);
+        assert_eq!(decode(&inside), Err(Reject::OverloadOutsideOptions));
+        assert_eq!(decode(&fixture(&[255])), Err(Reject::NoMessageType));
+        assert_eq!(
+            decode(&fixture(&[53, 1, 9, 255])),
+            Err(Reject::BadMessageType)
+        );
+        assert!(decode(&fixture(&[53, 1, 1])).is_ok());
+    }
+
+    #[test]
+    fn values_are_skipped_whatever_the_cut() {
+        let mut area = Area::START;
+        let options = [53, 3, 1, 2, 3, 224, 2, 0, 0, 0, 255, 9];
+        let mut piece = Piece::new(Borrowed(&options));
+        let _ = pull(&mut area, Time(0), &mut piece);
+        let mut bytewise = Area::START;
+        for byte in options {
+            if !bytewise.full() {
+                bytewise.byte(byte);
             }
         }
-        Ok(())
-    }
-
-    #[test]
-    fn fragments_and_reserved_flags_preserve_their_receive_semantics() -> Result<(), Error> {
-        let mut backing = vec![0; MIN_MESSAGE];
-        backing.extend([
-            opt::MESSAGE_TYPE,
-            0,
-            opt::MESSAGE_TYPE,
-            1,
-            REQUEST,
-            224,
-            2,
-            13,
-            17,
-            224,
-            0,
-            opt::END,
-        ]);
-        for broadcast in [false, true] {
-            for hlen in [0, 1, 6, 16] {
-                let message = Message {
-                    broadcast,
-                    hlen,
-                    ..value(backing.len())
-                };
-                let mut wire = emit_in(message.emitter(&backing)?, 7);
-                assert_eq!(read(&wire)?.options.of(&wire), message.options.of(&backing));
-                assert!(
-                    wire.get(10..12)
-                        .ok_or(Error::Span)?
-                        .iter()
-                        .all(|byte| byte & 0x7f == 0)
-                );
-                if let Some(flags) = wire.get_mut(10..12) {
-                    for byte in flags {
-                        *byte |= 0x7f;
-                    }
-                }
-                assert_eq!(read(&wire)?, message);
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn malformed_options_are_rejected_in_both_directions() -> Result<(), Error> {
-        for options in [
-            &b"\xff"[..],
-            &b"\x35\x01\0\xff"[..],
-            &b"\x35\x02\x01\x02\xff"[..],
-            &b"\x35\x01\x03"[..],
-            &b"\x35\x01\x03\xe0"[..],
-            &b"\x35\x01\x03\xe0\x02\x01"[..],
-            &b"\x35\x01\x03\xff\x01"[..],
-            &b"\x35\x01\x03\x35\x01\x03\xff"[..],
-        ] {
-            let mut backing = vec![0; MIN_MESSAGE];
-            backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
-            let mut wire = emit_in(value(backing.len()).emitter(&backing)?, 4096);
-            wire.truncate(MIN_MESSAGE);
-            wire.extend(options);
-            assert!(read(&wire).is_err());
-            assert!(value(wire.len()).emitter(&wire).is_err());
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn fixed_fields_cookie_lengths_and_boundaries_are_checked() -> Result<(), Error> {
-        let mut backing = vec![0; MIN_MESSAGE];
-        backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
-        let wire = emit_in(value(backing.len()).emitter(&backing)?, 4096);
-        for (at, byte) in [
-            (0, 0),
-            (0, 3),
-            (2, 17),
-            (2, 255),
-            (236, 0),
-            (237, 0),
-            (238, 0),
-            (239, 0),
-        ] {
-            let mut bad = wire.clone();
-            *bad.get_mut(at).ok_or(Error::Span)? = byte;
-            assert!(read(&bad).is_err());
-            let mut parser = Message::parser();
-            let mut piece = Piece::new(bad.as_slice());
-            parser.step(Time(0), &mut piece);
-            assert!(parser.next().ok_or(Error::Cut)?.is_err());
-            let left = piece.len();
-            assert!(parser.step(Time(0), &mut piece).is_none());
-            assert_eq!(piece.len(), left);
-        }
-        for cut in 1..wire.len() {
-            assert!(read(wire.get(..cut).ok_or(Error::Span)?).is_err());
-        }
-        let mut largest = wire;
-        largest.resize(MAX_MESSAGE, opt::PAD);
-        assert!(read(&largest).is_ok());
-        largest.push(opt::PAD);
-        assert!(read(&largest).is_err());
-        for span in [
-            Span {
-                start: MIN_MESSAGE,
-                end: largest.len(),
-            },
-            Span {
-                start: 1,
-                end: usize::MAX,
-            },
-            Span { start: 2, end: 1 },
-        ] {
-            assert!(
-                Message {
-                    options: span,
-                    ..value(backing.len())
-                }
-                .emitter(&backing)
-                .is_err()
-            );
-        }
-        for hlen in [17, 255] {
-            assert!(
-                Message {
-                    hlen,
-                    ..value(backing.len())
-                }
-                .emitter(&backing)
-                .is_err()
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn fragments_roundtrip_and_views_cover_the_datagram() -> Result<(), Flaw> {
-        for length in [0, 1, 7, 255] {
-            let backing = vec![31; length];
-            let fragment = OptionFragment {
-                code: 224,
-                value: Span {
-                    start: 0,
-                    end: length,
-                },
-            };
-            let wire = emit_in(OptionFragment::emitter(&fragment, &backing)?, 2);
-            let found = same_however_cut(OptionFragment::parser, &wire)?;
-            assert_eq!(
-                found.first().ok_or(Flaw::Cut)?.found().value.of(&wire),
-                Some(backing.as_slice())
-            );
-        }
-        let mut backing = vec![0; MIN_MESSAGE];
-        backing.extend([opt::MESSAGE_TYPE, 1, REQUEST, opt::END]);
-        let message = value(backing.len());
-        let wire = emit_in(message.emitter(&backing).map_err(|_| Flaw::Tag)?, 7);
-        let mut tree = Tree::default();
-        fictionet_codec::view::read(&mut Message::parser(), &wire, 0, &mut tree)
-            .map_err(|_| Flaw::Tag)?;
-        tree.closed();
-        tree.covers(Span {
-            start: 0,
-            end: wire.len(),
-        });
-        Ok(())
+        assert_eq!(area, bytewise);
+        assert_eq!(area.stop(), Stop::Ended);
+        assert_eq!(piece.len(), 1);
     }
 }
