@@ -3,13 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoSsh.Groups.ident_NotLf
-public import FictionetProtoSsh.Groups.ident_run
 public import FictionetProtoSsh.Groups.ident_IdentMode
 public import FictionetProtoSsh.Groups.ident_IdentError
 public import FictionetProtoSsh.Groups.ident_Ident
 public import FictionetProtoSsh.Groups.ident_starts_ssh
-public import FictionetProtoSsh.Groups.ident_quick_body
+public import FictionetProtoSsh.Groups.ident_find_lf
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -82,16 +80,11 @@ def ident.recv_server_line
     let «from» ← if scanned < len
                      then ok scanned
                      else ok len
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
-        { start := «from» }
-    let i ← ident.run ident.NotLf.Insts.Fictionet_codecAsciiClass s
-    let lf ← «from» + i
+    let lf ← ident.find_lf bytes «from» len
     if lf = len
     then ok (core.result.Result.Err ident.IdentError.Incomplete)
     else
-      let i1 ← lf + 1#usize
-      ok (core.result.Result.Ok (ident.ServerLine.Other i1))
+      let i ← lf + 1#usize
+      ok (core.result.Result.Ok (ident.ServerLine.Other i))
 
 end fictionet_proto_ssh

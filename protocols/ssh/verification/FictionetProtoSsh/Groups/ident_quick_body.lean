@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoSsh.Groups.ident_MAX_LINE
-public import FictionetProtoSsh.Groups.ident_NotLf
 public import FictionetProtoSsh.Groups.ident_NotNul
 public import FictionetProtoSsh.Groups.ident_VersionChar
 public import FictionetProtoSsh.Groups.ident_run
@@ -124,41 +122,5 @@ def ident.read_line
         ok (core.result.Result.Ok (found, i))
     else ok (core.result.Result.Err ident.IdentError.NotIdent)
   | core.result.Result.Err error => ok (core.result.Result.Err error)
-
-/-- [fictionet_proto_ssh::ident::recv_line]:
-    Source: 'protocols/ssh/src/ident.rs' -/
-def ident.recv_line
-  (mode : ident.IdentMode) (bytes : Slice Std.U8) (scanned : Std.Usize)
-  (client : Bool) :
-  Result (core.result.Result (ident.Ident × Std.Usize) ident.IdentError)
-  := do
-  let i := Slice.len bytes
-  let window ←
-    if i < ident.MAX_LINE
-    then ok (Slice.len bytes)
-    else ok ident.MAX_LINE
-  let «from» ← if scanned < window
-                   then ok scanned
-                   else ok window
-  let s ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) bytes { start := «from», «end» := window }
-  let i1 ← ident.run ident.NotLf.Insts.Fictionet_codecAsciiClass s
-  let lf ← «from» + i1
-  if lf = window
-  then
-    if window = ident.MAX_LINE
-    then ok (core.result.Result.Err ident.IdentError.TooLong)
-    else ok (core.result.Result.Err ident.IdentError.Incomplete)
-  else ident.read_line mode bytes lf client
-
-/-- [fictionet_proto_ssh::ident::recv_client_ident]:
-    Source: 'protocols/ssh/src/ident.rs'
-    Visibility: public -/
-def ident.recv_client_ident
-  (mode : ident.IdentMode) (bytes : Slice Std.U8) (scanned : Std.Usize) :
-  Result (core.result.Result (ident.Ident × Std.Usize) ident.IdentError)
-  := do
-  ident.recv_line mode bytes scanned false
 
 end fictionet_proto_ssh
