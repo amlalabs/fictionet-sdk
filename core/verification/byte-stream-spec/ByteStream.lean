@@ -1,6 +1,7 @@
 import ByteStream.ReceiveBuffer
 import ByteStream.Credit
 import ByteStream.Examples
+import ByteStream.ServiceProgress
 
 /-!
 # Byte streams: reassembly and flow-control windows
@@ -13,6 +14,10 @@ handshake fragments (RFC 8446 section 5.1, where they arrive in order). The
 **credit window** counts what a sender may still send: QUIC (RFC 9000
 section 4.1), HTTP/2 (RFC 9113 section 6.9), TCP and MPTCP (RFC 9293 section
 3.8.6, RFC 8684 section 3.3.5), and SSH channels (RFC 4254 section 5.2).
+The **service** (`ByteStream.Service`) is the duplex byte stream a provider
+such as TCP or TLS over TCP offers the protocol above it, HTTP/1 first: its
+commands, events, leases, storage accounting, closing and progress laws,
+with `Service.Obligations` for an implementation.
 
 ## Rules
 
