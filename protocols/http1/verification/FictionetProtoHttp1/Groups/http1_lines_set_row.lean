@@ -12,8 +12,8 @@ public import FictionetProtoHttp1.Groups.http1_class_NotCrLf
 public import FictionetProtoHttp1.Groups.http1_class_NotLf
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_line_over
@@ -199,14 +199,24 @@ def http1.lines.Scanner.close
                 dirty := false,
                 bare := false
             } bytes «end»
-        let o ← http1.lines.Scanner.start_flaw self1 bounds self.line «end»
+        let (self2, cr_at) ←
+          if self.bare
+          then
+            do
+            let cr_at1 ←
+              lift (core.num.Usize.wrapping_add self.line self1.first_cr)
+            ok (self1, cr_at1)
+          else ok (self1, core.num.Usize.MAX)
+        let o ←
+          http1.lines.Scanner.start_flaw self2 bytes bounds self.line «end»
+            cr_at
         match o with
         | none =>
           if bounds.whole
           then
             ok (http1.lines.Found.More,
               {
-                self1
+                self2
                   with
                   started := true,
                   start :=
@@ -222,7 +232,7 @@ def http1.lines.Scanner.close
           else
             ok (http1.lines.Found.More,
               {
-                self1
+                self2
                   with
                   started := true,
                   «section» := next,
@@ -236,7 +246,7 @@ def http1.lines.Scanner.close
                         bare_cr := self.bare
                     }
               }, rows)
-        | some flaw => ok (http1.lines.Found.Start flaw, self1, rows)
+        | some flaw => ok (http1.lines.Found.Start flaw, self2, rows)
       else
         if bounds.whole
         then

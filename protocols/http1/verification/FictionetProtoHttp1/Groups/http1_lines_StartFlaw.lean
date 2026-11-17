@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
 @[expose] public section
@@ -28,13 +29,14 @@ namespace fictionet_proto_http1
 inductive http1.lines.StartFlaw where
 | Method : http1.lines.StartFlaw
 | Target : http1.lines.StartFlaw
-| Tail : http1.lines.StartFlaw
+| Bad : http1.lines.StartFlaw
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::start_flaw]:
     Source: 'protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.start_flaw
-  (self : http1.lines.Scanner) (bounds : http1.lines.Bounds)
-  («from» : Std.Usize) (upto : Std.Usize) :
+  (self : http1.lines.Scanner) (bytes : Slice Std.U8)
+  (bounds : http1.lines.Bounds) («from» : Std.Usize) (upto : Std.Usize)
+  (cr_at : Std.Usize) :
   Result (Option http1.lines.StartFlaw)
   := do
   let method_end ←
@@ -55,7 +57,18 @@ def http1.lines.Scanner.start_flaw
       let i1 ← lift (core.num.Usize.wrapping_sub target_end self.first_sp)
       let i2 ← lift (core.num.Usize.wrapping_sub i1 1#usize)
       if i2 > bounds.max_target
-      then ok (some http1.lines.StartFlaw.Target)
+      then
+        let method ← http1.class.part bytes «from» self.first_sp
+        let i3 ←
+          fictionet_codec.ascii.leading_short
+            fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass method
+        let i4 := Slice.len method
+        let i5 ←
+          lift (core.num.Usize.saturating_add self.first_sp bounds.max_target)
+        let passed ← lift (core.num.Usize.saturating_add i5 1#usize)
+        if ((self.first_sp != «from») && (i3 = i4)) && (cr_at > passed)
+        then ok (some http1.lines.StartFlaw.Target)
+        else ok (some http1.lines.StartFlaw.Bad)
       else
         if self.spaces = 1#usize
         then ok none
@@ -63,7 +76,7 @@ def http1.lines.Scanner.start_flaw
           let i3 ← lift (core.num.Usize.wrapping_sub upto self.second_sp)
           let i4 ← lift (core.num.Usize.wrapping_sub i3 1#usize)
           if i4 > 8#usize
-          then ok (some http1.lines.StartFlaw.Tail)
+          then ok (some http1.lines.StartFlaw.Bad)
           else ok none
 
 end fictionet_proto_http1

@@ -8,6 +8,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_cr_at
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_start_length
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_section_over
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_line_over
@@ -52,7 +53,9 @@ def http1.lines.Scanner.judge
     let i ← http1.lines.Scanner.start_length self
     let upto ← lift (core.num.Usize.wrapping_add self.line i)
     let self1 ← http1.lines.Scanner.words self bytes upto
-    let o ← http1.lines.Scanner.start_flaw self1 bounds self1.line upto
+    let i1 ← http1.lines.Scanner.cr_at self1
+    let o ←
+      http1.lines.Scanner.start_flaw self1 bytes bounds self1.line upto i1
     match o with
     | none => ok (http1.lines.Found.More, self1)
     | some flaw => ok (http1.lines.Found.Start flaw, self1)

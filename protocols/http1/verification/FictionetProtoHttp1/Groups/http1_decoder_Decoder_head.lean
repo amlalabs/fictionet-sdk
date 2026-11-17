@@ -5,8 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_head_After
-public import FictionetProtoHttp1.Groups.http1_head_Limits
-public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_taken
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
@@ -41,8 +40,8 @@ def http1.decoder.Decoder.head
   if b
   then ok (false, self, out)
   else
-    let bounds ← http1.decoder.Decoder.bounds self true
-    let ((found, taken), self1) ← http1.decoder.Decoder.scan self rest bounds
+    let ((found, taken), self1) ←
+      http1.decoder.Decoder.scan self rest self.head_bounds
     let self2 ←
       if self.buffered
       then ok self1

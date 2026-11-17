@@ -9,7 +9,7 @@ public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
-public import FictionetProtoHttp1.Groups.http1_head_Limits
+public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
@@ -160,7 +160,7 @@ def http1.decoder.Decoder.request_done
           ok http1.head.RequestError.MethodTooLong
         | http1.lines.StartFlaw.Target =>
           ok http1.head.RequestError.TargetTooLong
-        | http1.lines.StartFlaw.Tail =>
+        | http1.lines.StartFlaw.Bad =>
           ok http1.head.RequestError.BadRequestLine
       ok (http1.head.RequestHead.EMPTY, self.rows, http1.head.Verdict.Rejected
         re)
