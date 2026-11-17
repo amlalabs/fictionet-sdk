@@ -2117,10 +2117,10 @@ theorem bare_write_sound {σ : Type} {impl : Engine σ} {host : Host} (h : Oblig
 
 /-! ## A held question expires with SERVFAIL
 
-RFC 1035 section 7.2 bounds the work a request may take; RFC 1034
-section 5.3.1 and the engine's `Config.serverHold` give an application-held
-question a finite life. `advance` expires it with SERVFAIL on the same
-transport (`expireAsked`). -/
+RFC 1035 sections 7.1 and 7.2 bound resolver work and allow a temporary
+error when a request cannot be completed. The engine's `Config.serverHold`
+sets the local hold deadline. `advance` expires the held question with
+SERVFAIL on the same transport (`expireAsked`). -/
 
 def expiredOut : Output := serverOutput modelConfig serverRoute wwwQuery ⟨false, 2, [], []⟩ []
 
@@ -2623,8 +2623,9 @@ theorem wwwAnswer_recursion : Dns.RecursionResponseRules false false wwwQuery ww
 
 /-! ## The model does all of it -/
 
-/-- The model engine and host meet every obligation, and on each run above
-they do what the obligations force. -/
+/-- The model engine and host meet every obligation together with the
+protocol's response rules, and on each run above they do what the
+obligations force. -/
 theorem model_witness :
     Obligations modelEngine modelHost ∧
     (modelEngine.run (modelEngine.start modelConfig) serverInputs).1 =
@@ -2660,13 +2661,20 @@ theorem model_witness :
     (modelHost.write tcpQueryOut).isSome ∧
     (modelEngine.run (modelEngine.start modelConfig)
       [modelHost.deliver serverRoute badBytes, .drain]).1 = [none, some formErrOut] ∧
-    (modelHost.write formErrOut).isSome :=
+    (modelHost.write formErrOut).isSome ∧
+    Dns.AaOnlyForServedZones [(protoZone, 1)] wwwAnswer ∧
+    Dns.ZoneAnswerComplete protoZone 1 zone.records wwwQuery wwwAnswer ∧
+    Dns.RecursionResponseRules false false wwwQuery wwwAnswer ∧
+    Dns.NotImpResponse statusQuery notImpMessage ∧
+    (∀ b, (∃ e, Dns.decodeWith receiverProfile b = .error e) →
+      Recovers b badFailure → Dns.FormErrReply receiverProfile b formErrMsg) :=
   have h := model_obligations
   ⟨h, serverRun h, (server_write h).1, clientRun h, (client_write h).1, capacityRun h,
     (closeRun h).2, (idleRun h).1, deliver_query h, read_stream h 1, expiryRun h,
     (expiry_write h).1, (busy_write h).1, (notImpRun h).1, (notImpRun h).2.1, timeoutRun h,
     retryRun h, exhaustRun h, tcRun h, (tcp_query_write h).1, (malformedRun h).1,
-    (malformedRun h).2.1⟩
+    (malformedRun h).2.1, wwwAnswer_aa, wwwAnswer_complete, wwwAnswer_recursion,
+    notImpMessage_rule, formErr_rule⟩
 
 /-- The protocol spec's response rules hold of the answers every engine
 that meets the obligations sends: `serverRun`'s answer meets the AA,
