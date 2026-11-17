@@ -62,3 +62,5 @@ package linkProofs where
 @[default_target] lean_lib LinkNdKinds
 
 @[default_target] lean_lib LinkNdPrefixFacts
+
+@[default_target] lean_lib LinkNdInitial
