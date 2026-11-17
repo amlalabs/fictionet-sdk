@@ -20,3 +20,9 @@ package protoModbus where
 @[default_target] lean_lib ModbusAdu
 
 @[default_target] lean_lib ModbusException
+
+@[default_target] lean_lib ModbusReadRange
+
+@[default_target] lean_lib ModbusReadSpec
+
+@[default_target] lean_lib ModbusRead
