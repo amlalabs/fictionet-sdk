@@ -8,3 +8,5 @@ package httpEngineProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http1EngineSpec
+
+@[default_target] lean_lib Http1CapacityExamples
