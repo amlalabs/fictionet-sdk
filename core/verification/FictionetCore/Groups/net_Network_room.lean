@@ -39,10 +39,11 @@ def net.Network.room
   (far : net.setup.Link) (fate : net.Fate) :
   Result net.Fate
   := do
+  let i ← lift (UScalar.cast .U64 far.holds)
   let l ←
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (net.Lane P))
       self.lanes target
-  if far.holds <= l.held
+  if i <= l.held
   then ok (net.Fate.Drop net.Reason.Full)
   else ok fate
 

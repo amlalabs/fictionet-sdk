@@ -278,6 +278,14 @@ structure QueueLimits where
 instance : Inhabited QueueLimits where
   default := ⟨64, 128, 128, by decide, by decide, by decide⟩
 
+/-- RFC 9110 5.6.7, 6.6.1: a UTC service returns a semantically valid date,
+not arbitrary rendered bytes. The old byte-valued service could supply an
+unrenderable Date, leaving a mandatory generated error without a sender
+context. Actual UTC accuracy remains the clock provider's responsibility. -/
+structure ClockReading where
+  date : Http1Spec.HttpDate
+  valid : date.Valid
+
 /-- RFC 9112 9.5: idle timeout existence and duration are unrestricted.
 RFC 9110 10.1.1: waiting for 100 has a finite deadline, including zero. -/
 structure Config where
@@ -288,7 +296,15 @@ structure Config where
   extensionStatusKnown : Nat → Bool := fun _ => false
   /-- RFC 9110 6.6.1: real UTC service supplied by the owner. none means
   the origin lacks a clock, not permission to suppress an available Date. -/
-  dateAt : Nat → Option Bytes := fun _ => none
+  dateAt : Nat → Option ClockReading := fun _ => none
+
+/-- RFC 9110 5.6.7, 6.6.1: generated dates use IMF-fixdate, and a server
+without a clock generates none. Rendering occurs here rather than trusting
+an unchecked service string. -/
+def Config.dateFields (cfg : Config) (now : Nat) : List Field :=
+  match cfg.dateAt now with
+  | some utc => [⟨bytes "Date", utc.date.renderImf⟩]
+  | none => []
 
 /-- RFC 9112 2.2-8: diagnoses from the protocol codec, not application
 choices. redirect includes the correctly encoded target, not an arbitrary
@@ -1210,12 +1226,9 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
         (let location := match reason with
            | .redirect uri => [Http1Spec.Field.mk (bytes "Location") uri]
            | _ => []
-         let date := match cfg.dateAt s.now with
-           | some utc => [Http1Spec.Field.mk (bytes "Date") utc]
-           | none => []
          let r : Response := {
            version := ⟨1, 1⟩, status, reason := []
-           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
+           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ cfg.dateFields s.now
            content := [], codings := some [], trailers := [] }
          startResponse s e rest r
            (if e.request.method == bytes "HEAD" then .none else .length 0))
@@ -1894,9 +1907,10 @@ def RequestCtxOk (cfg : Config) (sf : SendFacts) (s : State) (wait : Bool)
 context a response is encoded in is the request it answers, this connection's
 clock, the application's facts and `SendFacts`; every field is fixed.
 
-* The clock: `clockNow` renders to `cfg.dateAt s.now`, the reading the engine
-  puts in its own error responses (`Move.sendError`), so `dateAt` gives IMF
-  dates (RFC 9110 5.6.7, 6.6.1).
+* The clock: `clockNow` is exactly the validated UTC reading returned by
+  `cfg.dateAt s.now`. Generated error responses render that same date as IMF
+  (RFC 9110 5.6.7, 6.6.1). The old byte equality could be unsatisfiable for a
+  malformed clock string; no sender context can render such a string.
 * `getLength`: an engine error response would be the same empty response to a
   GET, so 0; otherwise the application's `SendFacts.getLength` (RFC 9110 8.6).
 * `honorsRequest`: the application's `upgradeHonors` for this request (RFC 9110
@@ -1907,7 +1921,7 @@ def ResponseCtxOk (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts) (s 
   ctx.method = e.request.method ∧ ctx.requestVersion = e.request.version ∧
   ctx.requestFields = e.request.headers ∧ ctx.beforeContentRead = !e.received ∧
   ctx.hasClock = (cfg.dateAt s.now).isSome ∧
-  ctx.clockNow.map Http1Spec.HttpDate.renderImf = cfg.dateAt s.now ∧
+  ctx.clockNow = (cfg.dateAt s.now).map (·.date) ∧
   ctx.getLength = (if e.error.isSome then some 0 else sf.getLength e.request) ∧
   ctx.persistent = true ∧ ctx.listBased = sf.listBased ∧
   ctx.trailerAllowed = sf.trailerAllowed ∧ ctx.connectionSpecific = sf.connectionSpecific ∧
