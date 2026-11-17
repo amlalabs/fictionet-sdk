@@ -272,8 +272,7 @@ theorem good_protocolFault (ch : Choice) (c : Connection) (id : Nat) (last : Boo
       recvWindow := c.localSettings.initialWindowSize
       requested := true }
     have ho : Within opened := h.establish id _
-    have reset := good_reset opened id .protocolError true ho
-    exact good_mk _ _ reset.1 (by simp)
+    exact good_reset opened id .protocolError true ho
   · exact good_reset c id .protocolError true h
 
 theorem good_malformedHeaders (ch : Choice) (c : Connection) (id : Nat) (last : Bool)

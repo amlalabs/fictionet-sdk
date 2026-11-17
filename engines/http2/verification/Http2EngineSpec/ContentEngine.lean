@@ -58,7 +58,8 @@ theorem proposed_within (options : Options) (s : State) (input : Input)
     Within (proposed options s input) := by
   by_cases overflow : (input.peerDriven && !fits s (attempted options s input)) = true
   · by_cases healthy : (s.engine.failure.isNone && !s.engine.transportClosed) = true
-    · simpa only [proposed, overflow, healthy, ↓reduceIte] using overflowed_within s within
+    · simp only [proposed, overflow, healthy, ↓reduceIte]
+      exact within.same rfl rfl rfl
     · simpa only [proposed, overflow, healthy, Bool.false_eq_true, ↓reduceIte] using within
   · simpa only [proposed, overflow, Bool.false_eq_true, ↓reduceIte] using
       attempted_within options s input stored within

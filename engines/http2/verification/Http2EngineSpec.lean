@@ -307,6 +307,10 @@ inductive Message where
 
 /- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Application notifications.
    Lengths describe delivered content; padding is never delivered. -/
+inductive FieldRejection where
+  | malformed | ignoredAfterGoaway | compressionError | resourceLimit
+  deriving DecidableEq, Repr
+
 inductive Event where
   | request (stream : Nat) | opened (stream : Nat)
   | promised (stream parent : Nat) | response (stream : Nat)
@@ -321,6 +325,7 @@ inductive Event where
   | encoderSettings (entries : List Setting)
   | decoderSettings (entries : List Setting)
   | transportLost (uncertainStreams : List Nat)
+  | malformed (stream octets : Nat) (reason : FieldRejection)
   | tunnelData (stream bytes : Nat) | tunnelFin (stream : Nat)
   | tunnelReset (stream : Nat)
   deriving DecidableEq, Repr
@@ -1396,8 +1401,8 @@ noncomputable def HandleFrame (ch : Choice) (c : Connection) (d : Direction) (id
    type PROTOCOL_ERROR" (8.1.1), and the block is still decompressed (4.3).
    On a live stream that is a reset. A HEADERS on an idle stream opens it
    ("Receiving a HEADERS frame causes the stream to become "open"", 5.1),
-   so the new stream is opened and reset; no request was indicated, so
-   none is reported. On a closed stream the frame gets the closed-stream
+   so the new stream is opened and reset, with a reset notification.
+   On a closed stream the frame gets the closed-stream
    behavior chosen (5.1). "An endpoint MAY choose to treat a stream error
    as a connection error" (5.4.1): escalate. -/
 noncomputable def ProtocolFault (ch : Choice) (c : Connection) (id : Nat) (endStream : Bool) : Output × Connection :=
@@ -1411,7 +1416,7 @@ noncomputable def ProtocolFault (ch : Choice) (c : Connection) (id : Nat) (endSt
       recvWindow := c.localSettings.initialWindowSize
       requested := true }
     let (out, c') := Reset opened id .protocolError true
-    ({ wire := out.wire, processFields := true }, c')
+    ({ out with processFields := true }, c')
   else
     let (out, c') := Reset c id .protocolError true
     ({ out with processFields := true }, c')
@@ -4399,11 +4404,46 @@ def replaceNoticeError (selected : Option ErrorCode) (n : Notice) : Notice :=
     | .reset id e => .reset id (if e == .noError then e else selected.getD e)
     | e => e }
 
-/-- RFC 9113 sections 3.4, 5.4, 6.8 and 8.1.1: apply choices to the newly
+/-- Identify the HEADERS section that this frame can finish. Saved
+    CONTINUATION fragments belong to the same section, in wire order. -/
+def headerRange (s : State) (input : Input) : Option (Nat × Bool × Bool × Nat) :=
+  let wireSize (f : Frame) := 9 + f.payload.length
+  match input with
+  | .receive (f@(.headers id last complete ..)) _ => some (id, last, complete, wireSize f)
+  | .receive (f@(.continuation id complete _)) _ =>
+    match s.engine.block with
+    | some (.headers parent last) =>
+      if id == parent then some (id, last, complete, (s.fragments.map wireSize).sum + wireSize f)
+      else none
+    | _ => none
+  | _ => none
+
+def deliversHead (id : Nat) : Event → Bool
+  | .request stream | .response stream | .informational stream _ | .trailers stream => stream == id
+  | _ => false
+
+/-- One audit notice describes a consumed, undelivered HEADERS section.
+    The reset and connection notices independently describe its effects. -/
+def rejectedHead (s base : State) (input : Input) : Option Notice := do
+  let (id, last, complete, octets) ← headerRange s input
+  if s.engine.transportClosed || s.engine.failure.isSome ||
+      (!complete && base.engine.failure.isNone) || base.events.any (fun n => deliversHead id n.event) then
+    none
+  else
+    let reason := match base.engine.failure with
+      | some .enhanceYourCalm => FieldRejection.resourceLimit
+      | some .compressionError => .compressionError
+      | _ => if Ignored s.engine .receive id (.headers last) then .ignoredAfterGoaway else .malformed
+    some ⟨.malformed id octets reason, none, []⟩
+
+@[simp] theorem rejectedHead_nonreceive (s base : State) (input : Input)
+    (other : ∀ f d, input ≠ .receive f d) : rejectedHead s base input = none := by
+  cases input <;> first | exact absurd rfl (other _ _) | rfl
+
+/-- RFC 9113 sections 3.4, 5.4.1, 6.8 and 8.1.1: apply choices to the newly
     emitted batch, then enqueue it. Past queued messages retain their bytes.
-    The described two-stage graceful server shutdown waits at least one RTT
-    before lowering its initial maximum last-stream identifier. Error GOAWAY
-    remains immediate and is not subject to that graceful-shutdown timer. -/
+    The two-stage graceful server shutdown waits at least one RTT before
+    lowering its initial maximum last-stream identifier. Error GOAWAY is immediate. -/
 noncomputable def attempted (options : Options) (s : State) (input : Input) : State := by
   classical
   exact
@@ -4480,7 +4520,8 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
       { base with
         engine := engine
         wire := enqueue s input engine wire
-        events := s.events ++ base.events.map (replaceNoticeError selected)
+        events := s.events ++ base.events.map (replaceNoticeError selected) ++
+          (rejectedHead s base input).toList
         processFields := s.processFields ++ base.processFields
         fragments := if engine.failure.isSome || engine.transportClosed then [] else base.fragments }
 
@@ -4639,14 +4680,17 @@ theorem fits_resources (s t : State) (fit : fits s t = true) :
     notices are those before it. The unsent queue is dropped as for every
     connection error, GOAWAY and the transport close are queued, and tunnels
     are reset. -/
-def overflowed (s : State) : State :=
+def overflowed (s : State) (rejected : Option (Nat × Nat) := none) : State :=
   let c := s.engine
   let (o, c') := Fail c .enhanceYourCalm
   { s with
     engine := c'
     wire := (if s.prefaceDrained then [] else s.wire.take 1) ++
       [.frame (.goaway (LastProcessed c) .enhanceYourCalm []), .closeTransport]
-    events := s.events ++ o.events.map (fun e => Notice.mk e none [])
+    events := s.events ++ o.events.map (fun e =>
+      match e, rejected with
+      | .error _, some (id, octets) => ⟨.malformed id octets .resourceLimit, none, []⟩
+      | _, _ => ⟨e, none, []⟩)
     fragments := [] }
 
 /-- RFC 9113 section 10.5: `attempted` with the budgets applied to what the
@@ -4659,7 +4703,9 @@ def overflowed (s : State) : State :=
 noncomputable def proposed (options : Options) (s : State) (input : Input) : State :=
   let candidate := attempted options s input
   if input.peerDriven && !fits s candidate then
-    if s.engine.failure.isNone && !s.engine.transportClosed then overflowed s else s
+    if s.engine.failure.isNone && !s.engine.transportClosed then
+      overflowed s ((headerRange s input).map fun (id, _, _, octets) => (id, octets))
+    else s
   else candidate
 
 /-- RFC 9113 sections 5.1.2, 5.2 and 6.9.1: a frame submission transfers
@@ -4738,6 +4784,24 @@ theorem missing_decoded_block_fails_compression :
     next.engine.failure = some .compressionError ∧
       next.wire = [.frame (.goaway 0 .compressionError []), .closeTransport] := by
   exact ⟨rfl, rfl⟩
+
+/-- A malformed idle-stream head produces a reset and one byte-counted
+    audit notice. The audit notice is separate from the stream lifecycle. -/
+theorem malformed_request_reported :
+    let s : State := { engine := { role := .server, prefaceReceived := true } }
+    (advance {} s (.receive (.headers 1 true true none none [0x82]) (some []))).events =
+      [⟨.reset 1 .protocolError, none, []⟩, ⟨.malformed 1 10 .malformed, none, []⟩] := by
+  decide +kernel
+
+/-- A head discarded after GOAWAY remains attributable even though it
+    opens no stream and reaches no HTTP application handler. -/
+theorem ignored_request_reported :
+    let s : State := { engine := { role := .client, prefaceReceived := true, goawaySent := some 0 } }
+    let fields : List Field := [⟨ascii ":status", ascii "204"⟩]
+    let next := advance {} s (.receive (.headers 2 false true none none [0x89]) (some fields))
+    next.events = [⟨.malformed 2 10 .ignoredAfterGoaway, none, []⟩] ∧
+      next.engine.streams 2 = ({} : Stream) := by
+  decide +kernel
 
 /- RFC 9113 section 6.5.3: the SETTINGS acknowledgment follows content
    already committed to the transport, preserving the peer's wire order. -/
@@ -5490,6 +5554,13 @@ def blockBytes (s : State) (f : Frame) : Bytes :=
   | .continuation .. => (s.fragments ++ [f]).flatMap fragmentBytes
   | _ => fragmentBytes f
 
+/-- RFC 9113 section 10.5.1. The receiver can close on compressed growth
+    or at the first decoded representation that spends the remaining budget. -/
+def ReceiveOverBudget (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Frame) : Prop :=
+  s.engine.failure = none ∧ s.engine.transportClosed = false ∧
+    ((s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ∨
+      completesBlock f = true ∧ Hpack.Exceeds L s.blockLimit ctx (blockBytes s f))
+
 /-- §4.3, §10.5.1: the decoder decompresses every completed block in its
     context `ctx`, discarded streams included, and reports the decoded fields.
     A decoding error is reported as a missing list, which the engine turns into
@@ -5517,8 +5588,19 @@ def decoderAfter (ctx : Hpack.Ctx) (n : Notice) : Hpack.Ctx :=
 
 /-- §4.3.1: an `encoderSettings` notice updates the encoder context before the
     next block. -/
-def encoderAfter (ctx : Hpack.Ctx) (n : Notice) : Hpack.Ctx :=
-  match n.event with | .encoderSettings entries => applyTableSizes ctx entries | _ => ctx
+def encoderAfter (cap : Nat) (ctx : Hpack.Ctx) (n : Notice) : Hpack.Ctx :=
+  match n.event with
+  | .encoderSettings entries => entries.foldl (fun c e => match e with
+      | .headerTableSize n => c.setLimit (min cap n)
+      | _ => c) ctx
+  | _ => ctx
+
+/-- RFC 7541 sections 2.3.2 and 6.3: a smaller local encoder maximum is
+    announced in the first block. Its initial dynamic table is empty. -/
+def encoderInitial (cap : Nat) : Hpack.Ctx :=
+  let size := min cap Http2.defaultHeaderTableSize
+  { Hpack.Ctx.initial size with pendingMin :=
+      if size < Http2.defaultHeaderTableSize then some size else none }
 
 /-- §4.3, §4.3.1; RFC 7541 §4.2, §6.2.3: the field block written for a queued
     HEADERS or PUSH_PROMISE carries exactly its fields, starts with a
@@ -5834,7 +5916,11 @@ structure Config where
   storedStreamLimit : Nat := 4096
   receiveBufferLimit : Nat := 16 * 1024 * 1024
   queuedOutputByteLimit : Nat := 16 * 1024 * 1024
+  encoderTableMax : Nat := Http2.defaultHeaderTableSize
   hpack : Hpack.Limits
+
+/-- A local encoder policy cannot increase the peer's wire limit. -/
+def Config.encoderLimit (cfg : Config) : Nat := min cfg.encoderTableMax (2^32 - 1)
 
 /-- The state the configuration starts in, or `none` for invalid settings. -/
 def Config.start (cfg : Config) : Option State :=
@@ -5960,7 +6046,10 @@ def FrameInput (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (h : Http2.Frame
     (d : Except Http2.Violation Frame) (input : Input) (ctx' : Hpack.Ctx) : Prop :=
   match d with
   | .error v => input = violationInput h v ∧ ctx' = ctx
-  | .ok f => ∃ decoded, input = .receive f decoded ∧ Layers.DecoderReports L ctx s f decoded ctx'
+  | .ok f =>
+    (Layers.ReceiveOverBudget L ctx s f ∧ input = .decoderError .enhanceYourCalm ∧ ctx' = ctx) ∨
+    ∃ decoded, input = .receive f decoded ∧ Layers.DecoderReports L ctx s f decoded ctx' ∧
+      ∀ fs ∈ decoded, fieldBytes fs ≤ s.blockLimit
 
 /-- RFC 9113 sections 3.4, 4.1 and 4.2: a consumed prefix owns only octets
     actually supplied by the transport. A complete frame consumes its payload;
@@ -6174,7 +6263,7 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
   start : ∀ cfg, (e.start cfg).map e.view = cfg.start
   contexts : ∀ cfg s, e.start cfg = some s →
     e.decoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize ∧
-    e.encoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize
+    e.encoder s = Layers.encoderInitial cfg.encoderLimit
   step : ∀ cfg s input, e.Reachable cfg s →
     Submission (e.view s) input (e.step s input).1 (e.view (e.step s input).2)
   /- RFC 9113 section 3.4: the former count of 24 consumed absent input
@@ -6211,7 +6300,8 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
     Pending (e.view s) (e.encoder s) (e.poll s) (e.encoder (e.step s .drainWire).2)
   encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
     e.encoder (e.step s input).2 =
-      (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.encoderAfter
+      (newNotices (e.view s) (e.view (e.step s input).2) input).foldl
+        (Layers.encoderAfter cfg.encoderLimit)
         (e.encoder s)
   event : ∀ cfg s, e.Reachable cfg s → e.event s = (e.view s).events.head?
   fields : ∀ cfg s, e.Reachable cfg s → e.fields s = (e.view s).processFields.head?

@@ -1,4 +1,5 @@
 import HttpSemantics.Endpoint
+import HttpSemantics.Exchange
 import HttpSemantics.Examples
 
 /-!

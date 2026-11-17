@@ -144,7 +144,8 @@ theorem bounded_of_fits (s t : State) (fit : fits s t = true)
     not fit keeps the stream table, drops the unsent queue and any fragments,
     and reports once. -/
 theorem bounded_overflowed (s : State) (h : Bounded s) (live : s.engine.failure = none)
-    (open_ : s.engine.transportClosed = false) : Bounded (overflowed s) := by
+    (open_ : s.engine.transportClosed = false) (rejected : Option (Nat × Nat) := none) :
+    Bounded (overflowed s rejected) := by
   have events := fail_events s.engine .enhanceYourCalm
   have before := h.output
   simp only [credit, live, open_, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at before
@@ -245,14 +246,14 @@ theorem assembled (o : Options) (s : State) (i : Input) (r : Output × Connectio
   cases i <;> simp only [kernel, Option.some.injEq, reduceCtorEq] at h
   case rttEstimate =>
     cases h
-    simp only [attempted, baseAdvance]
+    simp only [attempted, baseAdvance, rejectedHead, headerRange, List.append_nil]
     simp [enqueue]
     refine ⟨keptLe _ _ _, ?_⟩
     by_cases ht : s.engine.transportClosed = true <;>
       by_cases hb : s.engine.block = none <;> simp [ht, hb]
     cases s.engine.failure <;> simp
   all_goals
-    simp only [attempted, baseAdvance, h]
+    simp only [attempted, baseAdvance, rejectedHead, headerRange, List.append_nil, h]
     simp [enqueue]
   all_goals first | refine ⟨?_, ?_, ?_⟩ | refine ⟨?_, ?_⟩
   all_goals first
@@ -399,7 +400,7 @@ theorem step_bounded (o : Options) (s : State) (i : Input) (b : Bounded s) :
       split
       · rename_i live
         simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at live
-        exact bounded_overflowed s b live.1 live.2
+        exact bounded_overflowed s b live.1 live.2 _
       · exact b
   cases i <;> simp only [Input.localSubmission, Input.peerDriven, not_true_eq_false,
     reduceCtorEq] at localCall peer

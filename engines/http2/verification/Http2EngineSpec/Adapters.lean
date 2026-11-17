@@ -1,6 +1,7 @@
 import Http2EngineSpec.Agreement
 import Http2EngineSpec.Progress
 import Http2EngineSpec.Capacity
+import Http2EngineSpec.Reading
 
 /-!
 The HTTP/2 boundary maps preserve the RFC engine relation `Step`, including
@@ -92,8 +93,7 @@ theorem frame_input_nonlocal {limits : Hpack.Limits} {ctx next : Hpack.Ctx}
     obtain ⟨rfl, _⟩ := selected
     exact violation_input_nonlocal header violation
   | ok frame =>
-    obtain ⟨fields, rfl, _⟩ := selected
-    rfl
+    rcases selected with ⟨_, rfl, _⟩ | ⟨fields, rfl, _⟩ <;> rfl
 
 /-- Every input produced from a real read is an accepted RFC engine step.
     This includes bad magic, early header rejection and HPACK errors, and
@@ -105,21 +105,10 @@ theorem read_submission {σ : Type} {e : Engine σ} (h : Obligations e)
     0 < used ∧ used ≤ bytes.length ∧ (e.step s input).1 = true ∧
     Submission (e.view s) input true (e.view (e.step s input).2) ∧
     Step (e.view s) input (e.view (e.step s input).2) := by
-  have count := read_consumes h cfg s reachable bytes input used read
-  have nonlocal : input.localSubmission = false := by
-    cases rejected : MagicRejected (e.view s) bytes with
-    | true =>
-      rw [h.magic cfg s bytes reachable rejected] at read
-      cases read
-      rfl
-    | false =>
-      obtain ⟨_, _, _, _, frame, _⟩ := h.read cfg s bytes input used reachable rejected read
-      exact frame_input_nonlocal frame
+  obtain ⟨positive, taken⟩ := Reading.read_admitted h cfg s reachable bytes input used read
+  have within := Reading.read_used e h cfg s reachable bytes input used read
   obtain ⟨options, accepted, advanced⟩ := h.step cfg s input reachable
-  have taken : (e.step s input).1 = true := by
-    rw [← accepted]
-    simp [admitted, nonlocal]
-  exact ⟨count.1, count.2, taken, ⟨options, accepted.trans taken, advanced⟩,
+  exact ⟨positive, within, taken, ⟨options, accepted.trans taken, advanced⟩,
     ⟨options, advanced⟩⟩
 
 /-- Transport results that concern HTTP/2 select only wire completion or
