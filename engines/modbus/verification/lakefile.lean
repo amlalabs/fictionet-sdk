@@ -16,7 +16,8 @@ package modbusEngineSpec where
     `ModbusEngineSpec.PeerMemory,
     `ModbusEngineSpec.Adapters,
     `ModbusEngineSpec.Work,
-    `ModbusEngineSpec.Satisfiable]
+    `ModbusEngineSpec.Satisfiable,
+    `ModbusEngineSpec.Outbound]
 
 @[default_target] lean_lib FictionetEngineModbus
 
@@ -26,9 +27,13 @@ package modbusEngineSpec where
 
 @[default_target] lean_lib Opened
 
+@[default_target] lean_lib OpenedRefines
+
 @[default_target] lean_lib Closed
 
 @[default_target] lean_lib FreshTid
+
+@[default_target] lean_lib Matching
 
 @[default_target] lean_lib ModbusOpenCapacity
 

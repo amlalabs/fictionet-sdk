@@ -26,6 +26,6 @@ namespace fictionet_engine_modbus
     Visibility: public -/
 def Connections.new (C : Std.Usize) : Result (Connections C) := do
   let t ← fictionet_core.table.Table.new Std.U64 Connection C
-  ok { next_connection := 0#u64, rows := t }
+  ok { newest := none, rows := t }
 
 end fictionet_engine_modbus

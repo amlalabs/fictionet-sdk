@@ -24,6 +24,6 @@ namespace fictionet_engine_modbus
     Source: 'engines/modbus/src/lib.rs'
     Visibility: public -/
 structure ClientPending (Q : Type _) where
-  rows : fictionet_core.table.Table Unit (Pending Q) 16#usize
+  rows : fictionet_core.table.Table Std.U64 (Pending Q) 16#usize
 
 end fictionet_engine_modbus

@@ -25,7 +25,7 @@ namespace fictionet_engine_modbus
     Source: 'engines/modbus/src/lib.rs'
     Visibility: public -/
 def ClientPending.new (Q : Type _) : Result (ClientPending Q) := do
-  let t ← fictionet_core.table.Table.new Unit (Pending Q) 16#usize
+  let t ← fictionet_core.table.Table.new Std.U64 (Pending Q) 16#usize
   ok { rows := t }
 
 end fictionet_engine_modbus
