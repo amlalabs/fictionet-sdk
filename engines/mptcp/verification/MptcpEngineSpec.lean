@@ -1108,10 +1108,12 @@ def completeReceive (s : State) (p : Path) (r : Segment) (previousAck : Nat) : S
 noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
     (retainAddress : Bool) : State :=
   if s.phase == .closed then s
-  else if s.phase == .listen && r.syn && !r.ack then
-    match joinOption? r with
-    | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
-    | _ => receiveSyn random s r
+  else if s.phase == .listen then
+    if r.syn && !r.ack then
+      match joinOption? r with
+      | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
+      | _ => receiveSyn random s r
+    else s
   else match getPath s r.path with
   | none =>
     match joinOption? r with
@@ -1464,7 +1466,8 @@ where
     (a, if due ≤ s.now then s.now + s.config.addressRetryMs else due)) }
   if !expired s.now s.due then s
   else if s.phase == .timeWait then
-    { s with phase := .closed, due := none }
+    if s.paths.all (·.ended) then { s with phase := .closed, due := none }
+    else { s with due := none }
   else if s.phase == .fastCloseWait then
     match s.fastPath.bind (getPath s) with
     | none => { s with phase := .closed, due := none, output := s.output ++ [.closed] }
@@ -1556,7 +1559,8 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
   | .join j => JoinAllowed random s j
   | .receive _ => True
   | .close => s.fin = none ∧ (s.phase = .established ∨ s.phase = .infinite ∨ s.phase = .tcp)
-  | .fastClose (.ack id) => s.phase ≠ .infinite ∧ s.phase ≠ .tcp ∧
+  | .fastClose (.ack id) => s.phase ≠ .closed ∧ s.phase ≠ .listen ∧
+      s.phase ≠ .infinite ∧ s.phase ≠ .tcp ∧
       ∃ p, getPath s id = some p ∧ p.phase = .established
   | .fastClose .rst => s.phase ≠ .closed ∧ s.phase ≠ .infinite ∧ s.phase ≠ .tcp
   | .advertise path a =>
@@ -1582,8 +1586,9 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
   | .tcpProgress path progress => ∃ p, getPath s path = some p ∧
       p.sndUna ≤ progress.acknowledged ∧ progress.acknowledged ≤ p.sndNxt ∧
       p.rcvNxt ≤ progress.receiveNext
-  | .recoverSingle path => ∃ p cut, getPath s path = some p ∧
-      p.phase = .established ∧ s.recoverFrom = some cut ∧ onePath s path = true
+  | .recoverSingle path => s.phase ≠ .closed ∧ s.phase ≠ .listen ∧ s.phase ≠ .tcp ∧
+      ∃ p cut, getPath s path = some p ∧
+        p.phase = .established ∧ s.recoverFrom = some cut ∧ onePath s path = true
   | .failed path => ∃ p, getPath s path = some p
   | .pathClosed path => ∃ p, getPath s path = some p ∧ p.phase = .finSent
   | .tick => True
@@ -1674,11 +1679,15 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
     | none => s
     | some p =>
       let s := putPath s { p with phase := .closed, functioning := false }
-      if s.phase == .tcp || s.receivedInfinite then
+      if s.phase == .closed || s.phase == .listen then s
+      else if s.phase == .tcp || s.receivedInfinite then
         { s with phase := .closed, output := s.output ++ [.closed] }
       else if s.finAcknowledged && s.peerFinAcknowledged &&
           s.paths.all (fun p => p.phase == .closed || p.phase == .failed) then
-        { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs) }
+        if s.phase == .timeWait then
+          if s.due.isNone then { s with phase := .closed } else s
+        else
+          { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs) }
       else if s.paths.all (fun p => p.phase == .closed || p.phase == .failed) then
         { s with due := some (s.now + s.config.connectionTimeoutMs) }
       else s
@@ -1768,7 +1777,8 @@ theorem retire_noncesHeld {s : State} (h : NoncesHeld s) : NoncesHeld (retire s)
 /-- RFC 8684 section 3.3.3: the DATA_FIN exchange ends the connection even
 when individual subflows are still completing their FIN exchanges. -/
 def closeConnection (s : State) : State :=
-  if s.finAcknowledged && s.peerFinAcknowledged && s.phase != .timeWait && s.phase != .closed then
+  if s.finAcknowledged && s.peerFinAcknowledged &&
+      (s.phase == .established || s.phase == .closing || s.phase == .infinite) then
     { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs), output := s.output ++ [.closed] }
   else s
 
