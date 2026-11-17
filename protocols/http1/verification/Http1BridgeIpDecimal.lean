@@ -162,7 +162,152 @@ theorem dec_octet_spec (bytes : Slice U8) (frm : Usize) :
   rw [hmap] at hres
   exact ⟨e, he, hres⟩
 
+theorem at16_eq_head (l : List U8) (i : Nat) (b : U8) :
+    at16 l i = UScalar.cast .U16 b ↔
+      (specBytes (l.drop i)).head? = some (specByte b) := by
+  by_cases hi : i < l.length
+  · rw [at16_lt _ _ hi, Ip.drop_lt _ _ hi]
+    simp only [List.head?_cons, Option.some.injEq, cast16_eq_iff]
+    exact Http1ChunkLine.specByte_eq_iff _ _
+  · rw [at16_ge _ _ (by omega), Ip.drop_ge _ _ (by omega)]
+    constructor
+    · intro h
+      exact (cast16_ne_256 b h.symm).elim
+    · intro h
+      cases h
+
+/-- `dec-octet "."`: a whole maximal digit run satisfying decOctetB,
+followed by a dot. The returned index includes the dot. -/
+theorem dec_octet_dot_spec (bytes : Slice U8) (frm : Usize) :
+    ∃ r, http1.uri.dec_octet_dot bytes frm = ok r ∧
+      r.map (·.val) =
+        let s := specBytes (bytes.val.drop frm.val)
+        let n := (s.takeWhile isDigit).length
+        if decOctetB (s.takeWhile isDigit) = true ∧ (s.drop n).head? = some bDot
+          then some (frm.val + n + 1) else none := by
+  obtain ⟨e, he, hdec⟩ := dec_octet_spec bytes frm
+  have hd : specBytes (bytes.val.drop e.val) =
+      (specBytes (bytes.val.drop frm.val)).drop
+        ((specBytes (bytes.val.drop frm.val)).takeWhile isDigit).length := by
+    rw [he, Ip.drop_add]
+  unfold http1.uri.dec_octet_dot
+  rw [hdec]
+  by_cases hv : decOctetB ((specBytes (bytes.val.drop frm.val)).takeWhile isDigit) = true
+  · rw [if_t hv]
+    simp only [bind_ok, at_eq, lift]
+    by_cases hp : at16 bytes.val e.val = UScalar.cast .U16 46#u8
+    · rw [if_t hp]
+      have heinside : e.val < bytes.val.length := by
+        by_contra hge
+        rw [at16_ge _ _ (by omega)] at hp
+        exact cast16_ne_256 46#u8 hp.symm
+      have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+      have h1 : (core.num.Usize.wrapping_add e 1#usize).val = e.val + 1 :=
+        wadd_val _ _ (by simp; omega)
+      refine ⟨some (core.num.Usize.wrapping_add e 1#usize), rfl, ?_⟩
+      have hhead : ((specBytes (bytes.val.drop frm.val)).drop
+          ((specBytes (bytes.val.drop frm.val)).takeWhile isDigit).length).head? = some bDot := by
+        rw [← hd]
+        exact (at16_eq_head _ _ _).mp hp
+      simp only [Option.map_some, hv, hhead, and_self, ↓reduceIte, h1, he]
+    · rw [if_f hp]
+      refine ⟨none, rfl, ?_⟩
+      have hhead : ¬ ((specBytes (bytes.val.drop frm.val)).drop
+          ((specBytes (bytes.val.drop frm.val)).takeWhile isDigit).length).head? = some bDot := by
+        rw [← hd]
+        exact fun h => hp ((at16_eq_head _ _ 46#u8).mpr h)
+      simp only [Option.map_none, hv, hhead, and_false, ↓reduceIte]
+  · rw [if_f hv]
+    simp only [bind_ok]
+    refine ⟨none, rfl, ?_⟩
+    simp only [Option.map_none, hv, Bool.false_eq_true, false_and, ↓reduceIte]
+
+theorem dec_octet_run_spec (bytes : Slice U8) (frm : Usize) :
+    ∃ r, http1.uri.dec_octet bytes frm = ok r ∧
+      r.map (·.val) = (decOctetRunLen (specBytes (bytes.val.drop frm.val))).map (frm.val + ·) := by
+  obtain ⟨e, he, hr⟩ := dec_octet_spec bytes frm
+  refine ⟨_, hr, ?_⟩
+  unfold decOctetRunLen
+  split <;> simp_all only [Option.map_some, Option.map_none]
+
+theorem dec_octet_dot_run_spec (bytes : Slice U8) (frm : Usize) :
+    ∃ r, http1.uri.dec_octet_dot bytes frm = ok r ∧
+      r.map (·.val) = (decOctetDotRunLen (specBytes (bytes.val.drop frm.val))).map (frm.val + ·) := by
+  obtain ⟨r, hr, hv⟩ := dec_octet_dot_spec bytes frm
+  refine ⟨r, hr, ?_⟩
+  by_cases h : decOctetB ((specBytes (bytes.val.drop frm.val)).takeWhile isDigit) = true ∧
+      ((specBytes (bytes.val.drop frm.val)).drop
+        ((specBytes (bytes.val.drop frm.val)).takeWhile isDigit).length).head? = some bDot
+  · simpa only [decOctetDotRunLen, h, and_self, ↓reduceIte, Option.map_some, Nat.add_assoc] using hv
+  · simpa only [decOctetDotRunLen, h, ↓reduceIte, Option.map_none] using hv
+
+/-- Recover the unique endpoint and its offset from the observable result. -/
+theorem end_cases {r : Option Usize} {n : Option Nat} {base : Nat}
+    (h : r.map (·.val) = n.map (base + ·)) :
+    (r = none ∧ n = none) ∨
+      ∃ e k, r = some e ∧ n = some k ∧ e.val = base + k := by
+  cases r with
+  | none =>
+    cases n with
+    | none => exact Or.inl ⟨rfl, rfl⟩
+    | some k => cases h
+  | some e =>
+    cases n with
+    | none => cases h
+    | some k => exact Or.inr ⟨e, k, rfl, rfl, Option.some.inj h⟩
+
+/-- Four whole maximal decimal-octet runs, rather than a shorter prefix of
+an invalid final digit run. The enclosing IP-literal checks its delimiter. -/
+theorem ipv4_address_spec (bytes : Slice U8) (frm : Usize) :
+    ∃ r, http1.uri.ipv4_address bytes frm = ok r ∧
+      r.map (·.val) = (ipv4RunLen (specBytes (bytes.val.drop frm.val))).map (frm.val + ·) := by
+  obtain ⟨ra, ha, hva⟩ := dec_octet_dot_run_spec bytes frm
+  rcases end_cases hva with ⟨rfl, hpa⟩ | ⟨a, na, rfl, hpa, hva⟩
+  · refine ⟨none, ?_, ?_⟩
+    · simp only [http1.uri.ipv4_address, ha, bind_ok]
+    · simp [ipv4RunLen, hpa]
+  · have hsa : specBytes (bytes.val.drop a.val) =
+        (specBytes (bytes.val.drop frm.val)).drop na := by rw [hva, Ip.drop_add]
+    obtain ⟨rb, hb, hvb⟩ := dec_octet_dot_run_spec bytes a
+    rw [hsa] at hvb
+    rcases end_cases hvb with ⟨rfl, hpb⟩ | ⟨b, nb, rfl, hpb, hvb⟩
+    · refine ⟨none, ?_, ?_⟩
+      · simp only [http1.uri.ipv4_address, ha, hb, bind_ok]
+      · simp [ipv4RunLen, hpa, hpb]
+    · have hvb' : b.val = frm.val + (na + nb) := by omega
+      have hsb : specBytes (bytes.val.drop b.val) =
+          (specBytes (bytes.val.drop frm.val)).drop (na + nb) := by rw [hvb', Ip.drop_add]
+      obtain ⟨rc, hc, hvc⟩ := dec_octet_dot_run_spec bytes b
+      rw [hsb] at hvc
+      rcases end_cases hvc with ⟨rfl, hpc⟩ | ⟨c, nc, rfl, hpc, hvc⟩
+      · refine ⟨none, ?_, ?_⟩
+        · simp only [http1.uri.ipv4_address, ha, hb, hc, bind_ok]
+        · simp [ipv4RunLen, hpa, hpb, hpc]
+      · have hvc' : c.val = frm.val + (na + nb + nc) := by omega
+        have hsc : specBytes (bytes.val.drop c.val) =
+            (specBytes (bytes.val.drop frm.val)).drop (na + nb + nc) := by
+          rw [hvc', Ip.drop_add]
+        obtain ⟨rd, hd, hvd⟩ := dec_octet_run_spec bytes c
+        refine ⟨rd, ?_, ?_⟩
+        · simp only [http1.uri.ipv4_address, ha, hb, hc, hd, bind_ok]
+        · rw [hsc] at hvd
+          cases hpd : decOctetRunLen
+              ((specBytes (bytes.val.drop frm.val)).drop (na + nb + nc)) with
+          | none =>
+            simp only [hpd, Option.map_none] at hvd
+            simpa only [ipv4RunLen, Option.bind_eq_bind, hpa, hpb, hpc, Option.bind_some, hpd,
+              Option.bind_none, Option.map_none] using hvd
+          | some nd =>
+            simp only [hpd, Option.map_some] at hvd
+            simp only [ipv4RunLen, Option.bind_eq_bind, hpa, hpb, hpc, Option.bind_some,
+              hpd, Option.map_some]
+            rw [hvd, hvc']
+            congr 1
+            omega
+
 #print axioms tri16_val
 #print axioms dec_octet_spec
+#print axioms dec_octet_dot_spec
+#print axioms ipv4_address_spec
 
 end Http1Bridge
