@@ -12,6 +12,8 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod split;
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -123,6 +125,10 @@ fn help() -> io::Result<()> {
         Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
+        Each translation is an umbrella over <Module>.Groups.<first-declaration>.\n\
+        Existing umbrella imports keep working; proofs can import individual groups.\n\
+        Groups follow dependencies in source order, stopping near 128 declarations\n\
+        and keeping a function with its loops. Small crates keep function groups.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
         --force  Run Charon and Aeneas for every crate, even an unchanged one.\n\
         Charon is skipped, and the LLBC it last wrote used, when that file is unchanged\n\
@@ -830,29 +836,54 @@ fn translate_in(
     }
 }
 
-/// Writes the crate's module to its checked-in copy, or with `check`
-/// compares the two.
+/// Splits the raw module, then writes or checks the umbrella and every group.
+/// The translation cache keeps raw output, so a cached run also gets the
+/// current grouping without rerunning Aeneas.
 fn deliver(
     root: &Path,
     translation: &Translation,
     generated: Vec<u8>,
     check: bool,
 ) -> io::Result<()> {
-    let checked_in = root
-        .join(&translation.folder)
-        .join("verification")
-        .join(module(&translation.name));
-    if check {
-        if generated != fs::read(&checked_in)? {
-            return Err(Error::other(format!(
-                "{} differs; run cargo xtask aeneas",
-                checked_in.display()
-            )));
+    let folder = root.join(&translation.folder).join("verification");
+    let module = module(&translation.name);
+    let module = module.trim_end_matches(".lean");
+    let source = std::str::from_utf8(&generated).map_err(Error::other)?;
+    let files = split::split(source, module)?;
+    for (relative, contents) in &files {
+        let path = folder.join(relative);
+        let old = optional(fs::read(&path))?;
+        if old.as_deref() != Some(contents.as_bytes()) {
+            if check {
+                return Err(Error::other(format!(
+                    "{} differs; run cargo xtask aeneas",
+                    path.display()
+                )));
+            }
+            fs::create_dir_all(
+                path.parent()
+                    .ok_or_else(|| Error::other("translation has no parent"))?,
+            )?;
+            fs::write(path, contents)?;
         }
-        Ok(())
-    } else {
-        fs::write(checked_in, generated)
     }
+    let groups = folder.join(module).join("Groups");
+    if groups.exists() {
+        for entry in fs::read_dir(&groups)? {
+            let path = entry?.path();
+            let relative = path.strip_prefix(&folder).map_err(Error::other)?;
+            if !files.contains_key(&relative.to_string_lossy().into_owned()) {
+                if check {
+                    return Err(Error::other(format!(
+                        "{} is stale; run cargo xtask aeneas",
+                        path.display()
+                    )));
+                }
+                fs::remove_file(path)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The items of a crate that no translation includes. They only format or
@@ -1804,6 +1835,38 @@ mod tests {
     fn write(path: &Path, contents: &str) -> io::Result<()> {
         fs::create_dir_all(path.parent().ok_or_else(|| Error::other("no parent"))?)?;
         fs::write(path, contents)
+    }
+
+    #[test]
+    fn translation_delivery_checks_groups_and_removes_stale_modules() -> io::Result<()> {
+        let root = scratch("translation-groups")?;
+        let translation = Translation {
+            name: "proto-a".to_owned(),
+            folder: PathBuf::from("protocols/a"),
+            uses: Vec::new(),
+        };
+        let source = b"module\npublic import Aeneas\n@[expose] public section\nnamespace fictionet_proto_a\n/-- A function. -/\ndef f : Nat := 1\nend fictionet_proto_a\n".to_vec();
+        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(!root.join("protocols/a").exists());
+        deliver(&root, &translation, source.clone(), false)?;
+        deliver(&root, &translation, source.clone(), true)?;
+        let folder = root.join("protocols/a/verification/FictionetProtoA/Groups");
+        let group = folder.join("f.lean");
+        let modified = fs::metadata(&group)?.modified()?;
+        deliver(&root, &translation, source.clone(), false)?;
+        assert_eq!(modified, fs::metadata(&group)?.modified()?);
+        fs::write(&group, "changed")?;
+        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert_eq!(fs::read_to_string(&group)?, "changed");
+        deliver(&root, &translation, source.clone(), false)?;
+        let stale = folder.join("Removed.lean");
+        fs::write(&stale, "module\n")?;
+        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(stale.exists());
+        deliver(&root, &translation, source.clone(), false)?;
+        assert!(!stale.exists());
+        deliver(&root, &translation, source, true)?;
+        fs::remove_dir_all(root)
     }
 
     #[test]
