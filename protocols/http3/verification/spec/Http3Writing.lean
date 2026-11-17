@@ -326,6 +326,74 @@ theorem referenceCodec_meets : Interface.CodecObligations referenceCodec where
   writeUniHeaderSound := fun _ _ => writeUniHeader_sound
   writeUniHeaderComplete := fun _ ⟨_, encoded⟩ => writeUniHeader_complete encoded
 
+/-- Incremental writing reuses the shared QPACK byte-cursor contract. The
+`remaining` field is a mathematical view of source spans, encoding choices,
+and offsets. It is not an allocation of all remaining wire bytes. Start returns
+none only for an unencodable input. Physical admission and occupied output
+slots are separate engine/service outcomes; neither permits codec refusal. -/
+structure StreamWriter (σ : Type) extends Qpack.Streaming.Writer σ where
+  startFrame : Frame → Option σ
+  startUniHeader : UniHeader → Option σ
+
+structure StreamWriterObligations {σ : Type} (writer : StreamWriter σ) : Prop where
+  emit : Qpack.Streaming.WriterObligations writer.toWriter
+  frameSound : ∀ frame state, writer.startFrame frame = some state →
+    EncodesFrame frame (writer.remaining state)
+  frameComplete : ∀ frame, (∃ bytes, EncodesFrame frame bytes) →
+    ∃ state, writer.startFrame frame = some state
+  headerSound : ∀ header state, writer.startUniHeader header = some state →
+    EncodesUniHeader header (writer.remaining state)
+  headerComplete : ∀ header, (∃ bytes, EncodesUniHeader header bytes) →
+    ∃ state, writer.startUniHeader header = some state
+
+def referenceStreamWriter : StreamWriter Bytes where
+  toWriter := Qpack.Streaming.referenceWriter
+  startFrame := writeFrame
+  startUniHeader := writeUniHeader
+
+theorem referenceStreamWriter_meets : StreamWriterObligations referenceStreamWriter where
+  emit := Qpack.Streaming.referenceWriter_meets
+  frameSound := fun _ _ => writeFrame_sound
+  frameComplete := fun _ ⟨_, encoded⟩ => writeFrame_complete encoded
+  headerSound := fun _ _ => writeUniHeader_sound
+  headerComplete := fun _ ⟨_, encoded⟩ => writeUniHeader_complete encoded
+
+/-- Every admitted frame retains an exact encoding under every output
+schedule. The consumed source need not be held in an output queue: its prefix
+appears only in this ghost observation of the actual calls. -/
+theorem stream_frame_conserves {σ : Type} {writer : StreamWriter σ}
+    (correct : StreamWriterObligations writer) {frame : Frame} {state : σ}
+    (started : writer.startFrame frame = some state) (rooms : List Nat) :
+    EncodesFrame frame ((writer.toWriter.run state rooms).1 ++
+      writer.remaining (writer.toWriter.run state rooms).2) := by
+  rw [Qpack.Streaming.Writer.run_conserves correct.emit state rooms]
+  exact correct.frameSound frame state started
+
+theorem stream_frame_complete {σ : Type} {writer : StreamWriter σ}
+    (correct : StreamWriterObligations writer) {frame : Frame} {state : σ}
+    (started : writer.startFrame frame = some state) (rooms : List Nat)
+    (finished : writer.remaining (writer.toWriter.run state rooms).2 = []) :
+    EncodesFrame frame (writer.toWriter.run state rooms).1 := by
+  have exactBytes := stream_frame_conserves correct started rooms
+  simpa only [finished, List.append_nil] using exactBytes
+
+theorem stream_header_complete {σ : Type} {writer : StreamWriter σ}
+    (correct : StreamWriterObligations writer) {header : UniHeader} {state : σ}
+    (started : writer.startUniHeader header = some state) (rooms : List Nat)
+    (finished : writer.remaining (writer.toWriter.run state rooms).2 = []) :
+    EncodesUniHeader header (writer.toWriter.run state rooms).1 := by
+  have same := Qpack.Streaming.Writer.run_conserves correct.emit state rooms
+  rw [finished, List.append_nil] at same
+  rw [same]
+  exact correct.headerSound header state started
+
+example : referenceStreamWriter.startFrame (.data [1, 2, 3]) = some [0, 3, 1, 2, 3] ∧
+    referenceStreamWriter.toWriter.run [0, 3, 1, 2, 3] [0, 1, 2, 0, 1, 1] =
+      ([0, 3, 1, 2, 3], []) := by decide +kernel
+
+example : referenceStreamWriter.startFrame (.goaway (2 ^ 62)) = none ∧
+    (referenceStreamWriter.toWriter.run [0, 3, 1, 2, 3] [0, 1]).2 ≠ [] := by decide +kernel
+
 example : writeFrame (.data [1, 2, 3]) = some [0, 3, 1, 2, 3] ∧
     writeFrame (.settings [⟨1, 220⟩, ⟨7, 1⟩]) = some [4, 5, 1, 0x40, 220, 7, 1] ∧
     writeFrame (.goaway (2 ^ 62)) = none ∧
@@ -363,5 +431,8 @@ example : ¬VarintEncoding 64 [0x40] := by
 #print axioms writeFrame_refuses
 #print axioms writeUniHeader_refuses
 #print axioms referenceCodec_meets
+#print axioms referenceStreamWriter_meets
+#print axioms stream_frame_complete
+#print axioms stream_header_complete
 
 end Http3Spec.Writing

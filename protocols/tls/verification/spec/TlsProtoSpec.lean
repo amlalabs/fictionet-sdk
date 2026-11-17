@@ -45,7 +45,7 @@ move unit; this addition does not move them.
 | 4.2.1 | A TLS 1.3 ServerHello selects 0304 and sends supported_versions with legacy_version 0303; client checks version before other fields. | `ServerHelloOk`, `HelloVersionFault`, `ClientReceivesServerHello` |
 | 4.2.1, Appendix D.1, D.2 | A TLS 1.3-only endpoint rejects an absent/unacceptable selected version with protocol_version, ignoring obsolete hello fields except the SSL 3.0 prohibition. | `HelloVersionFault`, `ClientHelloFault.noTls13`, `ClientHelloFault.legacySsl3` |
 | 4.2.2 | Do not send an initial cookie; copy the HRR cookie into ClientHello2. | `ClientHelloOk`, `RetryHelloOk`, `ClientHelloFault.unrequestedCookie` |
-| 4.2.2 | A stateless server at startup ignores an unprotected CCS containing 01 even without saved ClientHello history. This is the stateless-start exception to section 5's usual CCS window; it does not enable skipping early ciphertext. | `RecordCtx.statelessServerStart`, `ReceiveContextBound`, `ReceiveRecord`, `PlainRecordFault.ccsOutsideWindow`, `PlainRecordFault.ccsValue` |
+| 4.2.2 | A stateless server at startup ignores an unprotected CCS containing 01 even without saved ClientHello history. This is the stateless-start exception to section 5's usual CCS window; it does not enable skipping early ciphertext. | `RecordCtx.statelessServerStart`, `ReceiveContextBound`, `ReceiveRecord`, `PlainRecordFault.ccsOutsideWindow`, `PlainRecordFault.ccsValue`, `PlainRecordFault.interleaved` |
 | 4.2.3 | Certificate-authentication clients send signature_algorithms; a server receiving none aborts with missing_extension. | `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ServerAbort` |
 | 4.2.3 | Certificate keys and CertificateVerify schemes are compatible; both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; PSS certificate parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `TlsSignatureVerifies`, `signatureParameters`, `PssCertificateParametersOk`, `CertFacts.CertificateSignatureOk`, `CertificateVerifyOk` |
 | 4.2.3 | SHA-1 offer values have lowest priority; a server sends SHA-1 certificates only if no valid alternative chain exists. | `ClientHelloOk`, `ServerCertificateOk`, `CertFacts.availableChains` |
@@ -97,7 +97,7 @@ move unit; this addition does not move them.
 | 4.6.2 | A request without prior post_handshake_auth requires an unexpected_message response; accept delayed/out-of-order responses by unique context. | `RequiredPostAuthAlert`, `ReceiveBoundHandshake`, `outstandingRequests`, `CertificateFault.clientContext`, `PostAuth` |
 | 4.6.3 | KeyUpdate is allowed only after Finished; invalid request_update is illegal_parameter. | `ClientExpects`, `ServerExpects`, `TraceOk`, `KeyUpdateFault.badRequest` |
 | 4.6.3 | Encrypt KeyUpdate with old keys, update the receiving key, and respond with update_not_requested before sending application data. | `RecordKeyOk`, `ReadRunOk`, `HistoryKeyUpdateResponses`, `TraceOk` |
-| 5 | Ignore unprotected CCS value 01 after the first ClientHello and before peer Finished, also at stateless-server startup under section 4.2.2; other CCS is unexpected_message. | `ReceiveRecord`, `RecordCtx.statelessServerStart`, `PlainRecordFault.ccsValue`, `PlainRecordFault.ccsOutsideWindow`, `ProtectedRecordFault.ccs` |
+| 5 | Ignore unprotected CCS value 01 after the first ClientHello and before peer Finished, also at stateless-server startup under section 4.2.2; other CCS is unexpected_message. | `ReceiveRecord`, `RecordCtx.statelessServerStart`, `PlainRecordFault.ccsValue`, `PlainRecordFault.ccsOutsideWindow`, `PlainRecordFault.interleaved`, `ProtectedRecordFault.ccs` |
 | 5 | Do not send undefined record types; reject unexpected record types. | `PlainRecordOk`, `ProtectedRecordOk`, `PlainRecordFault.undefinedType`, `ProtectedRecordFault.innerType` |
 | 5.1 | Do not interleave records inside fragmented handshakes or span key changes; key-changing messages end records. | `FragmentationOk`, `SentHandshakeLayout`, `KeyChangeFault`, `MustEndRecord`, `AcceptedReceiveRunOk` |
 | 5.1 | No empty handshake fragment; alerts are exactly one complete message per record. | `PlainRecordOk`, `ProtectedRecordOk`, `PlainRecordFault.emptyHandshake`, `PlainRecordFault.alertLength`, `ProtectedRecordFault.alertLength` |
@@ -3240,13 +3240,13 @@ inductive PlainRecordFault (ctx : RecordCtx) (r : TLSPlaintext) : Strength → U
   /-- §5.1: "if a handshake message is split over two or more records,
   there MUST NOT be any other records between them." A record of another
   type there is an inappropriate message (§6.2 "unexpected_message"). The
-  one exception is §5's change_cipher_spec of the single byte 0x01 inside
-  its window, which the receiver "MUST simply drop ... without further
-  processing" "at any time" in that window, so it is never a fault. -/
+  exception is §5's change_cipher_spec of the single byte 0x01 inside
+  its window or at stateless-server startup under §4.2.2. The receiver
+  drops it without further processing, also during handshake reassembly. -/
   | interleaved :
       ctx.handshakePending = true → r.ctype ≠ ContentType.handshake →
       ¬ (r.ctype = ContentType.changeCipherSpec ∧ r.fragment = [0x01] ∧
-          ctx.ccsWindow = true) →
+          (ctx.ccsWindow = true ∨ ctx.statelessServerStart = true)) →
       PlainRecordFault ctx r .must Alert.unexpectedMessage
 
 /-- §5.2, §5.4: rules on a record received while the read side is
@@ -5796,6 +5796,108 @@ def ConnectionRunOk (env : HandshakeEnvironment) (client : ClientPolicy)
       (((run.take i).flatMap fun prior => prior.sentMessages ++ prior.received) ++ f.sentMessages.take j) e
 
 /-! ## RFC examples
+
+### Stateless retry and fragmented ClientHello
+
+RFC 8446 sections 4.2.2 and 5 require dropping valid unprotected CCS even
+while a stateless server is reassembling a ClientHello without saved history.
+-/
+
+namespace StatelessCcsExample
+
+def context : RecordCtx :=
+  ⟨.plaintext, 0, false, true, true, false, false⟩
+
+def record : TLSPlaintext := ⟨ContentType.changeCipherSpec, 0x0303, [0x01]⟩
+
+def fragment : ReceiveFrame :=
+  ⟨[], [], ⟨{ context with handshakePending := false },
+    tlsPlaintextG.enc ⟨ContentType.handshake, 0x0303, [0x01]⟩, false⟩,
+    .deliver ContentType.handshake [0x01], [], [0x01]⟩
+
+def dropped : ReceiveFrame :=
+  ⟨[], [], ⟨context, tlsPlaintextG.enc record, false⟩, .drop, [], [0x01]⟩
+
+example : ReceiveContextBound ⟨0, true⟩ false [fragment, dropped] 1 dropped := by
+  simp [ReceiveContextBound, frameHistory, framePending, runReadKey,
+    receiveRunHistory, HistoryFinished, HistoryEarlyOffered,
+    historyClientHellos, historyServerHellos, fragment, dropped, context]
+
+theorem noFault (r : TLSPlaintext) (type : r.ctype = ContentType.changeCipherSpec)
+    (value : r.fragment = [0x01]) (s : Strength) (a : UInt8) :
+    ¬ PlainRecordFault context r s a := by
+  intro fault
+  cases fault <;>
+    simp_all [context, ContentType.Defined, ContentType.changeCipherSpec,
+      ContentType.applicationData, ContentType.handshake, ContentType.alert]
+
+example (rc : ReadCrypto) :
+    ReceiveRecord context rc (tlsPlaintextG.enc record) .drop := by
+  exact ⟨record, ⟨by change 1 < 2 ^ 16; decide, rfl⟩,
+    fun a => noFault record rfl rfl .must a, Or.inl ⟨rfl, rfl⟩⟩
+
+theorem parsed (r : TLSPlaintext)
+    (h : tlsPlaintextG.Parses (tlsPlaintextG.enc record) r) :
+    r.ctype = ContentType.changeCipherSpec ∧ r.fragment = [0x01] := by
+  have enc := h.2
+  simp [tlsPlaintextG, record, u8, u16, be, List.range_succ] at enc
+  exact ⟨enc.1, enc.2.2.2.2.2⟩
+
+example (rc : ReadCrypto) (a : UInt8) :
+    ¬ ReceiveRecord context rc (tlsPlaintextG.enc record) (.reject a) := by
+  intro rejected
+  rcases rejected.2 with malformed | ⟨r, parse, s, fault⟩
+  · exact malformed.1 ⟨record, by change 1 < 2 ^ 16; decide, rfl⟩
+  · exact noFault r (parsed r parse).1 (parsed r parse).2 s a fault
+
+example (rc : ReadCrypto) :
+    ¬ ReceiveRecord context rc (tlsPlaintextG.enc record) .close := by
+  intro closed
+  rcases closed with malformed | ⟨r, parse, s, a, fault⟩
+  · exact malformed ⟨record, by change 1 < 2 ^ 16; decide, rfl⟩
+  · exact noFault r (parsed r parse).1 (parsed r parse).2 s a fault
+
+/-- Wrong CCS values and ordinary out-of-window CCS still require rejection. -/
+example : PlainRecordFault context { record with fragment := [0x02] }
+    .must Alert.unexpectedMessage :=
+  .ccsValue rfl (by decide)
+
+example : PlainRecordFault { context with statelessServerStart := false } record
+    .must Alert.unexpectedMessage :=
+  .ccsOutsideWindow rfl rfl rfl
+
+example (rc : ReadCrypto) :
+    ReceiveRecord context rc
+      (tlsPlaintextG.enc { record with fragment := [0x02] })
+      (.reject Alert.unexpectedMessage) := by
+  refine ⟨by change ¬ ((10 : UInt8) = 0 ∨ 10 = 90); decide,
+    Or.inr ⟨_, ⟨?_, rfl⟩, .must, .ccsValue rfl (by decide)⟩⟩
+  change 1 < 2 ^ 16
+  decide
+
+example (rc : ReadCrypto) :
+    ReceiveRecord { context with statelessServerStart := false } rc
+      (tlsPlaintextG.enc record) (.reject Alert.unexpectedMessage) := by
+  refine ⟨by change ¬ ((10 : UInt8) = 0 ∨ 10 = 90); decide,
+    Or.inr ⟨record, ⟨?_, rfl⟩, .must,
+    .ccsOutsideWindow rfl rfl rfl⟩⟩
+  change 1 < 2 ^ 16
+  decide
+
+example (rc : ReadCrypto) :
+    ¬ ReceiveRecord { context with statelessServerStart := false } rc
+      (tlsPlaintextG.enc record) .drop := by
+  rintro ⟨r, parse, valid, _⟩
+  exact valid Alert.unexpectedMessage (.ccsOutsideWindow (parsed r parse).1 rfl rfl)
+
+/-- Other record types still cannot interrupt a fragmented handshake. -/
+example : PlainRecordFault context ⟨ContentType.alert, 0x0303, [1, 0]⟩
+    .must Alert.unexpectedMessage :=
+  .interleaved rfl (by decide) (by decide)
+
+end StatelessCcsExample
+
+/-!
 
 These examples check published presentation-language values and the
 CertificateVerify byte string directly, without native evaluation or a

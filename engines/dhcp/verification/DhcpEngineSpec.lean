@@ -1064,6 +1064,12 @@ structure ServerConfig where
   bootServer : IPv4 := 0
   serverName : Bytes := []
   bootFile : Bytes := []
+  /-- RFC 2131 sections 4.1 and 4.3: local output storage, including the
+  response reserved behind a durable write. The old receive contract
+  consumed unlimited datagrams without any output drain. UDP owns packet
+  buffering and loss; a full engine leaves the next input with its caller.
+  This does not change any reply required for a consumed datagram. -/
+  outputCapacity : Nat := 64
 
 /-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
 the wire contract, filtered only by the server's actual recognition. -/
@@ -1077,7 +1083,7 @@ def ServerConfig.hostDefaults (c : ServerConfig) (pool : Nat) : List Parameter :
 /-- RFC 2131 sections 4.1, 4.2 and 4.3.1: configured identifiers are own,
 known-reachable addresses, and pool addresses really belong to their subnet. -/
 def ServerConfig.Sound (c : ServerConfig) : Prop :=
-  0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
+  2 ≤ c.outputCapacity ∧ 0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
   (∀ p ∈ c.pools, ∀ a ∈ p.addresses, a ≠ 0 ∧ onSubnet p a = true) ∧
   (∀ p ∈ c.pools, durLe p.defaultLease p.maximumLease ∧
     (∀ n, p.defaultLease = .seconds n → 0 < n) ∧
@@ -1625,21 +1631,35 @@ inductive ServerObservation where
   | output (o : Option ServerOutput)
   deriving DecidableEq, Repr
 
+/-- RFC 2131 sections 3.1 and 4.1: reserve the largest effect of one
+consumed input: a persistence request and its response after completion.
+Deferred outputs count before storage completes, so completion never
+depends on making room. This is local admission, not a wire refusal. -/
+abbrev ServerRoom (c : ServerConfig) (s : ServerState) : Prop :=
+  s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity
+
 /-- RFC 2131 section 4: lifetime normalization precedes each message; queued
-ACKs commit their bindings before they reach the network send consumer. -/
+ACKs commit their bindings before they reach the network send consumer.
+RFC 2131 section 4.1 uses UDP: when output is full the datagram remains
+below this engine, where the UDP receive-buffer policy applies. The old
+unconditional receive admitted an unbounded FIFO even with no addresses. -/
 inductive ServerTransition (c : ServerConfig) (entropy : Entropy) :
     ServerState → ServerAction → ServerObservation → ServerState → Prop where
   | tick (s : ServerState) (ms : Nat) :
       ServerTransition c entropy s (.tick ms) .consumed (serverTick s ms)
   | receive {s t : ServerState} {r : Received} : ServerReceive c entropy (serverTick s 0) r t →
-      s.storage = .ready →
+      s.storage = .ready → ServerRoom c s →
       ServerTransition c entropy s (.receive r) .consumed t
   | probe {s t : ServerState} {a : IPv4} {result : ProbeResult} :
-      s.storage = .ready → ServerProbe c entropy (serverTick s 0) a result t →
+      s.storage = .ready → ServerRoom c s → ServerProbe c entropy (serverTick s 0) a result t →
       ServerTransition c entropy s (.probe a result) .consumed t
   | busyReceive (s : ServerState) (r : Received) : s.storage ≠ .ready →
       ServerTransition c entropy s (.receive r) .blocked s
   | busyProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : s.storage ≠ .ready →
+      ServerTransition c entropy s (.probe a result) .blocked s
+  | fullReceive (s : ServerState) (r : Received) : ¬ ServerRoom c s →
+      ServerTransition c entropy s (.receive r) .blocked s
+  | fullProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : ¬ ServerRoom c s →
       ServerTransition c entropy s (.probe a result) .blocked s
   | stored (s : ServerState) : s.storage = .waiting →
       ServerTransition c entropy s .stored .consumed
@@ -1794,6 +1814,7 @@ example : ServerRun server entropy 0 [] [] conflictActions conflictObservations
     apply ServerTransition.receive
     · exact ServerReceive.decline {} decline 0xc000020a 0xc0000201 rfl rfl (by decide) rfl
     · rfl
+    · decide
   have drained : ServerTransition server entropy quarantined .drain
       (.output (some (.persist [] [0xc000020a]))) waiting :=
     .drainStore quarantined [] [0xc000020a] [] rfl rfl
