@@ -4476,12 +4476,38 @@ noncomputable def proposed (options : Options) (s : State) (input : Input) : Sta
     if s.engine.failure.isNone && !s.engine.transportClosed then overflowed s else s
   else candidate
 
-/-- RFC 9113 section 10.5: reserve the complete effects of a local call
+/-- RFC 9113 sections 5.1.2, 5.2 and 6.9.1: a frame submission transfers
+    ownership only when the engine can commit its transmission. In particular,
+    exhausting a send window is backpressure, not a successful call that
+    discards its content. Inspect the new batch alone, so a previously queued
+    frame cannot make a blocked submission look ready. -/
+noncomputable def localReady (options : Options) (s : State) (input : Input) : Bool :=
+  match input with
+  | .sendHeaders .. | .sendData .. | .pushPromise .. | .priority ..
+  | .windowUpdate .. | .reset .. | .ping .. | .extension .. | .settings .. =>
+    !(baseAdvance options.receiver { s with wire := [], events := [], processFields := [] }
+      input).wire.isEmpty
+  | _ => true
+
+/-- RFC 9113 sections 5.2 and 10.5: reserve the complete effects of a local call
     before accepting it. The former interface accepted calls regardless of
     pending output, so empty extension frames alone exceeded every bound.
-    The result is a busy refusal with input ownership unchanged. -/
+    Flow, stream and frame constraints also return busy when a frame cannot
+    be queued. The refusal leaves input ownership unchanged. -/
 noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
-  !input.localSubmission || fits s (proposed options s input)
+  !input.localSubmission || (localReady options s input && fits s (proposed options s input))
+
+theorem admitted_fits (options : Options) (s : State) (input : Input)
+    (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
+    fits s (proposed options s input) = true := by
+  simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
+  exact accepted.2
+
+theorem admitted_ready (options : Options) (s : State) (input : Input)
+    (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
+    localReady options s input = true := by
+  simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
+  exact accepted.1
 
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
     All admitted calls retain the protocol transition and all its effects,
@@ -4562,7 +4588,7 @@ theorem goaway_blocks_informational_push_open :
       streams := fun _ => { state := .reservedLocal } }
       true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
     decide +kernel
-  simp only [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
+  simp only [advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
@@ -4682,7 +4708,7 @@ example :
   refine ⟨advance {} readyClient simpleSend, ⟨{}, rfl⟩, ?_⟩
   have classified : classify readyClient.engine true 1 false simpleRequest =
       .request false false none := by cbv
-  simp only [simpleSend, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
+  simp only [simpleSend, advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
   decide +kernel
 
 /-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/
