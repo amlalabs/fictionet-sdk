@@ -1,4 +1,8 @@
-import TimersSpec.Backoff
+module
+
+public import TimersSpec.Backoff
+
+@[expose] public section
 
 /-!
 # DNS query retransmission (RFC 1035, RFC 1123)
