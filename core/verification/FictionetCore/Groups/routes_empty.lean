@@ -70,28 +70,20 @@ def routes.interface_valid6
             iface.anycast
         if b3
         then
-          if iface.loopback
-          then
-            if iface.physical
-            then ok false
+          let link_ok ←
+            if iface.loopback
+            then ok (¬ iface.physical)
             else
-              if router
-              then ok true
-              else
-                routes.empty SourcePPrefixInst coremarkerCopyInst1
-                  iface.router_subnets
-          else
-            let b4 ←
               routes.has_link_local6 SourceAU128Inst coremarkerCopyInst
                 iface.unicast
-            if b4
-            then
-              if router
-              then ok true
-              else
-                routes.empty SourcePPrefixInst coremarkerCopyInst1
-                  iface.router_subnets
-            else ok false
+          if link_ok
+          then
+            if router
+            then ok true
+            else
+              routes.empty SourcePPrefixInst coremarkerCopyInst1
+                iface.router_subnets
+          else ok false
         else ok false
       else ok false
     else ok false

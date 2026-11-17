@@ -34,16 +34,11 @@ def routes.assignable6 (physical : Bool) (a : Std.U128) : Result Bool := do
     if b
     then ok false
     else
-      if physical
-      then
-        if a = 1#u128
-        then ok false
-        else
-          let b1 ← routes.is_link_local «class»
-          if b1
-          then let i ← a >>> 64#i32
-               ok (i = 18338657682652659712#u128)
-          else ok true
+      let physical_loopback ← if physical
+                                then ok (a = 1#u128)
+                                else ok false
+      if physical_loopback
+      then ok false
       else
         let b1 ← routes.is_link_local «class»
         if b1

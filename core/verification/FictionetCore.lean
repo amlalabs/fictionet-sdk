@@ -155,6 +155,8 @@ public import FictionetCore.Groups.routes_subnet_router6_loop_body
 public import FictionetCore.Groups.routes_has6
 public import FictionetCore.Groups.table_Matches
 public import FictionetCore.Groups.routes_assigned6_loop_body
+public import FictionetCore.Groups.routes_destination_ok6
+public import FictionetCore.Groups.routes_source_ok6
 public import FictionetCore.Groups.routes_assignments_valid6_loop_body
 public import FictionetCore.Groups.routes_groups_valid6_loop_body
 public import FictionetCore.Groups.routes_subnets_valid6_loop_body

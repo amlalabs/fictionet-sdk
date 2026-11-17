@@ -30,6 +30,34 @@ structure routes.Zones (Self : Type _) where
   same_link : Self → Result Bool
   same_region : Self → Std.U8 → Result Bool
 
+/-- [fictionet_core::routes::multicast_forward6]:
+    Source: 'core/src/routes.rs' -/
+def routes.multicast_forward6
+  {Z : Type _} (ZonesInst : routes.Zones Z) (zones : Z)
+  (destination : Std.U128) :
+  Result Bool
+  := do
+  let scope ← routes.scope6 destination
+  if scope = 0#u8
+  then ok false
+  else
+    if scope = 1#u8
+    then ok false
+    else
+      let leaves_link ←
+        if scope = 2#u8
+        then do
+             let b ← ZonesInst.same_link zones
+             ok (¬ b)
+        else ok false
+      if leaves_link
+      then ok false
+      else
+        let effective ← routes.effective_scope6 destination
+        if effective = 14#u8
+        then ok true
+        else ZonesInst.same_region zones effective
+
 /-- [fictionet_core::routes::may_forward6]:
     Source: 'core/src/routes.rs'
     Visibility: public -/
@@ -51,171 +79,28 @@ def routes.may_forward6
         then ok false
         else
           let «from» ← routes.classify6 source
-          let «to» ← routes.classify6 destination
           let b ← routes.is_multicast «from»
           if b
           then ok false
           else
+            let «to» ← routes.classify6 destination
             let b1 ← routes.is_link_local «from»
-            if b1
-            then
-              let b2 ← ZonesInst.same_link zones
-              if b2
-              then
-                let b3 ← routes.is_link_local «to»
-                if b3
-                then
-                  if b2
-                  then
-                    let b4 ← routes.is_multicast «to»
-                    if b4
-                    then
-                      let scope ← routes.scope6 destination
-                      if scope = 0#u8
-                      then ok false
-                      else
-                        if scope = 1#u8
-                        then ok false
-                        else
-                          if scope = 2#u8
-                          then
-                            if b2
-                            then
-                              let effective ←
-                                routes.effective_scope6 destination
-                              if effective != 14#u8
-                              then
-                                let b5 ←
-                                  ZonesInst.same_region zones effective
-                                if b5
-                                then ok true
-                                else ok false
-                              else ok true
-                            else ok false
-                          else
-                            let effective ←
-                              routes.effective_scope6 destination
-                            if effective != 14#u8
-                            then
-                              let b5 ← ZonesInst.same_region zones effective
-                              if b5
-                              then ok true
-                              else ok false
-                            else ok true
-                    else ok true
-                  else ok false
-                else
-                  let b4 ← routes.is_multicast «to»
-                  if b4
-                  then
-                    let scope ← routes.scope6 destination
-                    if scope = 0#u8
-                    then ok false
-                    else
-                      if scope = 1#u8
-                      then ok false
-                      else
-                        if scope = 2#u8
-                        then
-                          if b2
-                          then
-                            let effective ←
-                              routes.effective_scope6 destination
-                            if effective != 14#u8
-                            then
-                              let b5 ← ZonesInst.same_region zones effective
-                              if b5
-                              then ok true
-                              else ok false
-                            else ok true
-                          else ok false
-                        else
-                          let effective ← routes.effective_scope6 destination
-                          if effective != 14#u8
-                          then
-                            let b5 ← ZonesInst.same_region zones effective
-                            if b5
-                            then ok true
-                            else ok false
-                          else ok true
-                  else ok true
+            let link_local ←
+              if b1
+              then ok true
+              else routes.is_link_local «to»
+            let off_link ←
+              if link_local
+              then do
+                   let b2 ← ZonesInst.same_link zones
+                   ok (¬ b2)
               else ok false
+            if off_link
+            then ok false
             else
-              let b2 ← routes.is_link_local «to»
+              let b2 ← routes.is_multicast «to»
               if b2
-              then
-                let b3 ← ZonesInst.same_link zones
-                if b3
-                then
-                  let b4 ← routes.is_multicast «to»
-                  if b4
-                  then
-                    let scope ← routes.scope6 destination
-                    if scope = 0#u8
-                    then ok false
-                    else
-                      if scope = 1#u8
-                      then ok false
-                      else
-                        if scope = 2#u8
-                        then
-                          if b3
-                          then
-                            let effective ←
-                              routes.effective_scope6 destination
-                            if effective != 14#u8
-                            then
-                              let b5 ← ZonesInst.same_region zones effective
-                              if b5
-                              then ok true
-                              else ok false
-                            else ok true
-                          else ok false
-                        else
-                          let effective ← routes.effective_scope6 destination
-                          if effective != 14#u8
-                          then
-                            let b5 ← ZonesInst.same_region zones effective
-                            if b5
-                            then ok true
-                            else ok false
-                          else ok true
-                  else ok true
-                else ok false
-              else
-                let b3 ← routes.is_multicast «to»
-                if b3
-                then
-                  let scope ← routes.scope6 destination
-                  if scope = 0#u8
-                  then ok false
-                  else
-                    if scope = 1#u8
-                    then ok false
-                    else
-                      if scope = 2#u8
-                      then
-                        let b4 ← ZonesInst.same_link zones
-                        if b4
-                        then
-                          let effective ← routes.effective_scope6 destination
-                          if effective != 14#u8
-                          then
-                            let b5 ← ZonesInst.same_region zones effective
-                            if b5
-                            then ok true
-                            else ok false
-                          else ok true
-                        else ok false
-                      else
-                        let effective ← routes.effective_scope6 destination
-                        if effective != 14#u8
-                        then
-                          let b4 ← ZonesInst.same_region zones effective
-                          if b4
-                          then ok true
-                          else ok false
-                        else ok true
-                else ok true
+              then routes.multicast_forward6 ZonesInst zones destination
+              else ok true
 
 end fictionet_core
