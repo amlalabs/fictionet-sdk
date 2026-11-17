@@ -148,6 +148,33 @@ theorem former_change_rejected : after.bindings ≠ formerAfter.bindings ∧
     after.unavailable = formerAfter.unavailable := by
   constructor <;> decide
 
+/-- The former restore condition additionally rejected an address that
+was both leased and unavailable for new allocations. -/
+def FormerDatabaseSound (now : Nat) (committed : List Binding) (unavailable : List Dhcp.IPv4) : Prop :=
+  (committed.map (·.key)).Nodup ∧
+  ∀ b ∈ committed, b.active = true → reached now b.expires = false →
+    b.address ∉ unavailable ∧ ∀ other ∈ committed, other.active = true →
+      reached now other.expires = false → other.address = b.address → other.key = b.key
+
+theorem former_restore_rejects_legal_state :
+    ¬ FormerDatabaseSound 0 after.bindings after.unavailable := by
+  intro sound
+  have live := sound.2 owner (by decide) rfl (by decide)
+  exact live.1 (by decide)
+
+theorem fixed_database_sound : DatabaseSound 0 after.bindings after.unavailable := by
+  change DatabaseSound 0 [owner] [0xc000020a]
+  simp [DatabaseSound, owner]
+
+/-- The exact durable output can be restored, with the other client's
+lease still active and the conflicted address unavailable for allocation. -/
+theorem persisted_database_restorable :
+    after.outputs = [.persist after.bindings after.unavailable] ∧
+    DatabaseSound 0 after.bindings after.unavailable ∧
+    bindingFor after owner.key = some owner ∧ owner.active = true ∧
+    owner.address ∈ after.unavailable := by
+  exact ⟨rfl, fixed_database_sound, by decide, rfl, by decide⟩
+
 #print axioms former_step
 #print axioms former_breaks_protocol
 #print axioms former_engine_conflict
@@ -156,5 +183,8 @@ theorem former_change_rejected : after.bindings ≠ formerAfter.bindings ∧
 #print axioms fixed_run
 #print axioms fixed_protocol
 #print axioms former_change_rejected
+#print axioms former_restore_rejects_legal_state
+#print axioms fixed_database_sound
+#print axioms persisted_database_restorable
 
 end DhcpEngineSpec.DeclineFrame
