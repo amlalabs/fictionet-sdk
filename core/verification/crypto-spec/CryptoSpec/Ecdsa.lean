@@ -1,5 +1,9 @@
-import CryptoSpec.KeyAgreement
-import CryptoSpec.Rsa
+module
+
+public import CryptoSpec.KeyAgreement
+public import CryptoSpec.Rsa
+
+@[expose] public section
 
 /-! # ECDSA on the NIST prime curves (FIPS 186-4 6, SEC 1 4.1)
 

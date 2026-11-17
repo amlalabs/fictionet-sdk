@@ -1,5 +1,9 @@
-import RttProofs
-import QuicRttFacts
+module
+
+public import RttProofs
+public import QuicRttFacts
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_core

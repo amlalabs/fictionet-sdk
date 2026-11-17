@@ -1,6 +1,10 @@
-import NetSetup
-import NetRanked
-import NetContainment
+module
+
+public import NetSetup
+public import NetRanked
+public import NetContainment
+
+@[expose] public section
 
 /-! # The translated network as an implementation of the spec
 

@@ -1,4 +1,9 @@
-import CryptoSpec.Bytes
+module
+
+public import CryptoSpec.Bytes
+public import Batteries.Data.Nat.Bitwise.Lemmas
+
+@[expose] public section
 
 /-! # AEAD (RFC 5116) and the nonces TLS and QUIC build
 

@@ -1,5 +1,9 @@
-import Std
-import Init.Data.Rat
+module
+
+public import Std
+public import Init.Data.Rat
+
+@[expose] public section
 
 /-!
 # Shared RTT estimation

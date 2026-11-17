@@ -1,4 +1,8 @@
-import DomainNames
+module
+
+public import DomainNames
+
+@[expose] public section
 
 namespace DomainNameSyntaxFacts
 

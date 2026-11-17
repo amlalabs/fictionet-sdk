@@ -1,4 +1,8 @@
-import TimersSpec
+module
+
+public import TimersSpec
+
+@[expose] public section
 
 /-! # Facts about the timer table spec used by the core proofs
 

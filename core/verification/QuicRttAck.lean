@@ -1,4 +1,8 @@
-import QuicRttProofs
+module
+
+public import QuicRttProofs
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_core QuicRttProofs
@@ -82,9 +86,9 @@ theorem find_above_spec {N : Usize} (available : table.Table U64 Unit N) (wanted
 
 def stats (summary : rtt.quic.Acknowledged) : Bool × Bool := ⟨summary.any, summary.eliciting⟩
 
-private def aggregate (summary : Bool × Bool) : rtt.quic.Acknowledged := ⟨summary.1, summary.2⟩
+def aggregate (summary : Bool × Bool) : rtt.quic.Acknowledged := ⟨summary.1, summary.2⟩
 
-private def foldStep {A P : Usize} (context : rtt.quic.Newly A P)
+def foldStep {A P : Usize} (context : rtt.quic.Newly A P)
     (acc : rtt.quic.Acknowledged) (key : U64) (record : rtt.quic.Packet) : rtt.quic.Acknowledged :=
   aggregate (QuicRttFacts.statsStep (numbers context.numbers) (numbers context.previous)
     (stats acc) (packet key record))

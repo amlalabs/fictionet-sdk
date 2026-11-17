@@ -1,4 +1,8 @@
-import CryptoSpec.Hkdf
+module
+
+public import CryptoSpec.Hkdf
+
+@[expose] public section
 
 /-! # SSH key derivation (RFC 4253 section 7.2)
 

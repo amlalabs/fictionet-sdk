@@ -1,4 +1,8 @@
-import ByteStream.ReceiveBuffer
+module
+
+public import ByteStream.ReceiveBuffer
+
+@[expose] public section
 
 /-!
 # The credit window

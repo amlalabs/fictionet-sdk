@@ -1,5 +1,9 @@
-import NetRanked
-import NetHeap
+module
+
+public import NetRanked
+public import NetHeap
+
+@[expose] public section
 
 /-! # Ranked heaps: reading and changing keys
 

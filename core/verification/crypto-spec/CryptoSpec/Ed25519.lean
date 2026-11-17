@@ -1,6 +1,10 @@
-import CryptoSpec.Hash
-import CryptoSpec.Montgomery
-import CryptoSpec.Signature
+module
+
+public import CryptoSpec.Hash
+public import CryptoSpec.Montgomery
+public import CryptoSpec.Signature
+
+@[expose] public section
 
 /-! # Ed25519 (RFC 8032 section 5.1)
 

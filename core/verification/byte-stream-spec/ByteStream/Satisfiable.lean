@@ -1,4 +1,8 @@
-import ByteStream
+module
+
+public import ByteStream
+
+@[expose] public section
 
 /-!
 # A plain model meets every obligation at once
