@@ -16,6 +16,12 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
+theorem option_take {α : Type} (value : Option α) :
+    core.option.Option.take value = (value, none) := rfl
+
+theorem option_is_some {α : Type} (value : Option α) :
+    core.option.Option.is_some value = value.isSome := rfl
+
 theorem usize_sat_add_val (a b : Usize) :
     (core.num.Usize.saturating_add a b).val = min Usize.max (a.val + b.val) := by
   rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]

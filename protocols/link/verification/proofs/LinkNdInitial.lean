@@ -4,13 +4,14 @@ open Aeneas Aeneas.Std Result fictionet_proto_link
 
 namespace LinkNdInitial
 
-def Ready {R : Type} (e : ndp.Envelope) (receiver : Option R) (s : ndp.Message R) : Prop :=
+def Ready {R : Type} (e : ndp.Envelope) (receiver : Option R) (s : ndp.Message R)
+    (sending : Bool := false) : Prop :=
   s.envelope = e ∧ s.receiver = receiver ∧
     CodecMeaning.Holds s.sum (LinkNdChecksum.pseudoStart e) ∧
     s.total = 0#usize ∧ s.header = .RouterSolicitation ∧
     s.fixed = .Start ∧ s.header_done = false ∧ s.option = .Mtu 0#u32 ∧
     s.option_have = 0#usize ∧ s.option_size = 0#usize ∧ s.option_start = 0#usize ∧
-    s.out = none ∧ s.done = false ∧ s.ended = false ∧ s.sending = false
+    s.out = none ∧ s.done = false ∧ s.ended = false ∧ s.sending = sending
 
 def InitialResult {R : Type} (e : ndp.Envelope) (receiver : Option R) :
     core.result.Result (ndp.Message R) ndp.Error → Prop
