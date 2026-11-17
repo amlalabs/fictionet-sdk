@@ -1209,7 +1209,7 @@ theorem request_sendable : IpSpec.Sendable4 config s0 request := by
     ?_, Or.inl (by decide +kernel)⟩ <;> first
   | decide +kernel
   | simp [IpSpec.SendOptions4, IpSpec.wireOptions4, IpSpec.originOptions4,
-        request, IpSpec.stampArea, FictionetSpec.Ip.Ipv4OptionsError,
+        request, IpSpec.Send.source, IpSpec.Send.options, IpSpec.stampArea, FictionetSpec.Ip.Ipv4OptionsError,
         FictionetSpec.Ip.frameIpv4Options]
 
 theorem request_emits : IpSpec.Emits4 s0 request requestBytes := by
