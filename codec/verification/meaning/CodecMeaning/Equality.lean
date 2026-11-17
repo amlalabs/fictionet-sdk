@@ -51,4 +51,10 @@ theorem byte_array_eq_value {n : Usize} (a b : Array U8 n) :
 
 #print axioms byte_array_eq_value
 
+theorem byte_array_ne_value {n : Usize} (a b : Array U8 n) :
+    core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 a b = ok (a.val != b.val) := by
+  simp [core.array.equality.PartialEqArray.ne, byte_array_eq_value, bne]
+
+#print axioms byte_array_ne_value
+
 end CodecMeaning

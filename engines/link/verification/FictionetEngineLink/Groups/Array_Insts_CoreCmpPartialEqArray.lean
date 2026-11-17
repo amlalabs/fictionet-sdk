@@ -30,6 +30,7 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
   (cmpPartialEqInst : core.cmp.PartialEq T U) : core.cmp.PartialEq (Array T N)
   (Array U N) := {
   eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
+  ne := core.array.equality.PartialEqArray.ne cmpPartialEqInst
 }
 
 end fictionet_engine_link
