@@ -1,4 +1,5 @@
 import Http1Satisfiable.Wire
+import Http1Satisfiable.Capacity
 
 /-!
 # The HTTP/1 engine spec is satisfiable
