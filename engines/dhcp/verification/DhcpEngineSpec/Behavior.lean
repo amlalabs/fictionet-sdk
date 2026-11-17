@@ -1,4 +1,6 @@
-import DhcpProtoSpec
+module
+public import DhcpProtoSpec
+@[expose] public section
 
 /-! # DHCP behavior across messages
 

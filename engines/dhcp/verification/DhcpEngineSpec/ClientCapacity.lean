@@ -1,4 +1,6 @@
-import DhcpEngineSpec
+module
+public import DhcpEngineSpec
+@[expose] public section
 
 namespace DhcpEngineSpec.ClientCapacity
 
@@ -49,7 +51,7 @@ theorem recommended_interval : BackoffRecommended 4000 recommendedBackoff := by
   simp only [recommendedBackoff]
   omega
 
-private def config : ClientConfig := {
+def config : ClientConfig := {
   htype := 1
   hwAddr := [2, 0, 0, 0, 0, 1]
   clientId := none
@@ -70,7 +72,7 @@ private def config : ClientConfig := {
   rebootFallback := false
   offerCapacity := 2 }
 
-private def entropy : Entropy := {
+def entropy : Entropy := {
   word := fun _ => 0
   bounded := fun _ n => ⟨0, Nat.zero_lt_succ n⟩ }
 
@@ -79,11 +81,11 @@ private theorem config_sound : config.Sound := by
   exact ⟨by decide, by decide, by decide, by decide, by decide,
     recommended_sound, recommended_interval, by decide, by simp, by simp, by decide, by decide⟩
 
-private def boot : ClientState := bootClient entropy {} none
+def boot : ClientState := bootClient entropy {} none
 
-private def selecting : ClientState := startClient config entropy { boot with now := 1000 }
+def selecting : ClientState := startClient config entropy { boot with now := 1000 }
 
-private def offer : Message := {
+def offer : Message := {
   msgType := .offer
   htype := 1
   hwAddr := [2, 0, 0, 0, 0, 1]
@@ -92,7 +94,7 @@ private def offer : Message := {
   serverId := some 0xc0000201
   leaseTime := some (.seconds 3600) }
 
-private def flood (n : Nat) : ClientState := {
+def flood (n : Nat) : ClientState := {
   selecting with
   offers := List.replicate n offer
   chooseAt := if n = 0 then none else some 11000 }
@@ -292,8 +294,8 @@ theorem full_collection :
     .step (.fullReceive (.done _ (flood_quiet 2)) (by decide)) (.done _ (flood_quiet 2))
   exact .append (.append (.append initial_runs.1 first) second) blocked
 
-private def chooseReady : ClientState := { flood 2 with now := 11000 }
-private def requesting : ClientState := chooseOffer config entropy chooseReady offer
+def chooseReady : ClientState := { flood 2 with now := 11000 }
+def requesting : ClientState := chooseOffer config entropy chooseReady offer
 
 /-- At a due collection deadline, selection runs before admission. The
 same input can be consumed in REQUESTING even with the retained offers:
