@@ -110,14 +110,18 @@ def SendContent (kind : MessageKind) (content : Bytes) (trailers : List Field) :
   (contentPermitted kind = false → content = []) ∧
   (lengthApplies kind = false → trailers = [])
 
-/-- RFC 9112 section 6.3 items 4, 6 and 7: an HTTP/1 request carrying content
-has either one valid length or a transfer coding ending in chunked. The HTTP/1
-owner additionally checks the complete transfer-coding grammar and chunk encoding. -/
+/-- RFC 9112 sections 6.1, 6.3 and 7.1: the last declared coding is chunked.
+The HTTP/1 owner additionally checks the complete coding grammar and encoding. -/
+def FinalChunked (headers : List Field) : Prop :=
+  ∃ raw, combined headers (ascii "transfer-encoding") = some raw ∧
+    ((raw.splitOn (Wire.byte 44)).getLast?).any
+      (fun coding => sameName (trim coding) (ascii "chunked")) = true
+
+/-- RFC 9112 section 6.3 items 4, 6 and 7: a declared request transfer coding
+ends in chunked even for empty content; otherwise content requires a length. -/
 def RequestBodyFramed (headers : List Field) (content : Bytes) : Prop :=
-  content ≠ [] → contentLength .http1 headers = .value content.length ∨
-    ∃ raw, combined headers (ascii "transfer-encoding") = some raw ∧
-      ((raw.splitOn (Wire.byte 44)).getLast?).any
-        (fun coding => sameName (trim coding) (ascii "chunked")) = true
+  (content ≠ [] → contentLength .http1 headers = .value content.length ∨ FinalChunked headers) ∧
+  (values headers (ascii "transfer-encoding") ≠ [] → FinalChunked headers)
 
 /-- RFC 9110 sections 6.4.1 and 8.6; RFC 9112 section 6.3: generated Content-Length agrees with
 the actual content unless it describes a hypothetical representation. In
@@ -132,7 +136,8 @@ def SendMessage (v : Version) (kind : MessageKind) (representationLength : Optio
   ((match v, kind with
     | .http1, .request _ => true
     | _, _ => lengthApplies kind) = true →
-      ∀ n, contentLength .http3 headers = .value n → content.length = n)
+      ∀ n, contentLength .http3 headers = .value n → content.length = n) ∧
+  (v = .http1 → trailers ≠ [] → FinalChunked headers)
 
 /-- RFC 9112 section 6.3: input from the transfer-coding grammar owned by
 the HTTP/1 wire specification. `.invalid` means present but no valid coding list,
