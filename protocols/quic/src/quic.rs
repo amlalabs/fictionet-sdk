@@ -524,19 +524,27 @@ impl Octets {
             span_at(at, usize::from(value.width)),
             Value::Number(value.data.len() as u128),
         );
-        view.field(
+        show_bytes(
             Name::Is("bytes"),
             span_at(
                 at.saturating_add(usize::from(value.width)),
                 value.data.len(),
             ),
-            match value.data.of(bytes) {
-                Some(bytes) => Value::Bytes(bytes),
-                None => Value::Missing,
-            },
+            value.data,
+            bytes,
+            view,
         );
         view.close();
     }
+}
+
+fn show_bytes<V: View>(name: Name, span: Span, data: Span, bytes: &[u8], view: &mut V) {
+    let place = Place {
+        input: bytes,
+        fed: 0,
+        at: span,
+    };
+    view.field(name, span, place.bytes(data));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1899,13 +1907,12 @@ impl PreferredAddress {
             span_at(at.saturating_add(24), 1),
             Value::Number(value.connection_id.len() as u128),
         );
-        view.field(
+        show_bytes(
             Name::Is("connection id"),
             span_at(at.saturating_add(25), value.connection_id.len()),
-            match value.connection_id.of(bytes) {
-                Some(bytes) => Value::Bytes(bytes),
-                None => Value::Missing,
-            },
+            value.connection_id,
+            bytes,
+            view,
         );
         view.field(
             Name::Is("reset token"),
@@ -2244,13 +2251,12 @@ impl TransportParameter {
             ParameterValue::Preferred(p) => {
                 PreferredAddress::show(&p, Name::Is("preferred address"), at, bytes, view)
             }
-            ParameterValue::Bytes(data) => view.field(
+            ParameterValue::Bytes(data) => show_bytes(
                 Name::Is("value"),
                 span_at(at, data.len()),
-                match data.of(bytes) {
-                    Some(bytes) => Value::Bytes(bytes),
-                    None => Value::Missing,
-                },
+                data,
+                bytes,
+                view,
             ),
         }
         view.close();
@@ -2363,13 +2369,12 @@ impl Packet {
             LongFields::show(&header, Name::Is("header"), at, bytes, view);
             at = at.saturating_add(LongFields::size(&header));
         } else if let Self::Short { dcid, .. } = *self {
-            view.field(
+            show_bytes(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                match dcid.of(bytes) {
-                    Some(bytes) => Value::Bytes(bytes),
-                    None => Value::Missing,
-                },
+                dcid,
+                bytes,
+                view,
             );
             at = at.saturating_add(dcid.len());
         }
@@ -2394,30 +2399,27 @@ impl Packet {
                 ListOf::<Version>::show(&versions, Name::Is("versions"), at, bytes, view)
             }
             Self::Retry { token, tag, .. } => {
-                view.field(
+                show_bytes(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    match token.of(bytes) {
-                        Some(bytes) => Value::Bytes(bytes),
-                        None => Value::Missing,
-                    },
+                    token,
+                    bytes,
+                    view,
                 );
-                view.field(
+                show_bytes(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    match tag.of(bytes) {
-                        Some(bytes) => Value::Bytes(bytes),
-                        None => Value::Missing,
-                    },
+                    tag,
+                    bytes,
+                    view,
                 );
             }
-            _ => view.field(
+            _ => show_bytes(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                match body.of(bytes) {
-                    Some(bytes) => Value::Bytes(bytes),
-                    None => Value::Missing,
-                },
+                body,
+                bytes,
+                view,
             ),
         }
         view.close();
