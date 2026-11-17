@@ -26,11 +26,9 @@ namespace fictionet_engine_link
 /-- Trait implementation: [fictionet_engine_link::{impl core::cmp::PartialEq<fictionet_engine_link::InitialEvent> for fictionet_engine_link::InitialEvent}]
     Source: 'engines/link/src/lib.rs' -/
 @[reducible]
-impl_def InitialEvent.Insts.CoreCmpPartialEqInitialEvent : core.cmp.PartialEq
+def InitialEvent.Insts.CoreCmpPartialEqInitialEvent : core.cmp.PartialEq
   InitialEvent InitialEvent := {
   eq := InitialEvent.Insts.CoreCmpPartialEqInitialEvent.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    InitialEvent.Insts.CoreCmpPartialEqInitialEvent
 }
 
 end fictionet_engine_link

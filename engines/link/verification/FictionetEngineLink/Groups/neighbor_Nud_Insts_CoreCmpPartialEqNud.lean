@@ -26,11 +26,9 @@ namespace fictionet_engine_link
 /-- Trait implementation: [fictionet_engine_link::neighbor::{impl core::cmp::PartialEq<fictionet_engine_link::neighbor::Nud> for fictionet_engine_link::neighbor::Nud}]
     Source: 'engines/link/src/neighbor.rs' -/
 @[reducible]
-impl_def neighbor.Nud.Insts.CoreCmpPartialEqNud : core.cmp.PartialEq
-  neighbor.Nud neighbor.Nud := {
+def neighbor.Nud.Insts.CoreCmpPartialEqNud : core.cmp.PartialEq neighbor.Nud
+  neighbor.Nud := {
   eq := neighbor.Nud.Insts.CoreCmpPartialEqNud.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    neighbor.Nud.Insts.CoreCmpPartialEqNud
 }
 
 end fictionet_engine_link

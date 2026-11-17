@@ -33,4 +33,4 @@ public import FictionetEngineLink.Groups.neighbor_Neighbors
 public import FictionetEngineLink.Groups.neighbor_Neighbors_new
 public import FictionetEngineLink.Groups.neighbor_Neighbors_Insts_CoreDefaultDefault_default
 public import FictionetEngineLink.Groups.neighbor_Neighbors_Insts_CoreDefaultDefault
-public import FictionetEngineLink.Groups.neighbor_Neighbors_confirm_loop
+public import FictionetEngineLink.Groups.neighbor_Neighbors_confirm
