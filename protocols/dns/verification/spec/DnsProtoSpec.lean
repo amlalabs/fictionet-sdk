@@ -17,6 +17,7 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 1035 3.2.2-3.2.5 | Keep query-only TYPE and CLASS values out of ordinary RRs | `RRType.isQueryOnly`, `SenderRules` |
 | 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes`; provisioning boundary `RR.RDataValid`, `RR.WireValid` |
 | 1035 4.1.1 | Send zero reserved Z bits and defined response codes | `SenderRules`, `QuerySenderRules` |
+| 9619 4 | Standard messages carry at most one question; malformed multiple-question requests receive FORMERR before version negotiation | `SenderRules`, `StandardQuestionError`, `ResponseTo` |
 | 1035 4.1.1 | Copy transaction ID, OPCODE and RD; report QR, AA, RA, TC and errors according to their meanings | `ResponseTo`, `RecursionResponseRules`, `FormErrReply`, `NotImpResponse`, `Truncation` |
 | 1035 4.1.1-4.1.3 | Header and declared question/record counts delimit all four sections; truncate logical sections before encoding overflowing counts | `decodeHeader`, `decodeWith`, `CountsFit`, `FullEncoding`, `Truncation` |
 | 1035 4.1.4 | Decode pointers only to prior name occurrences; count compressed wire length in RDLENGTH | `readLabels`, `decodeName`, `decodeRecord`, `Encodes` |
@@ -1103,7 +1104,9 @@ def SenderRules (m : Message) : Prop :=
   (∀ o, m.opt? = some o → o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535) ∧
   -- RFC 6891 6.1.1: "the TSIG or SIG(0) RRs [must] be the last in the
   -- additional section whenever they are present".
-  (∀ pre x post, m.additional = pre ++ x :: post → isTsigOrSig0 x = true → post = [])
+  (∀ pre x post, m.additional = pre ++ x :: post → isTsigOrSig0 x = true → post = []) ∧
+  -- RFC 9619 section 4 applies to responses as well as queries.
+  (m.header.opcode.val = 0 → m.question.length ≤ 1)
 
 /-- RFC 1035 4.1.1, a query the stack originates: QR is 0 and OPCODE is one
 the RFC defines (3-15 are "reserved for future use"; OPCODE is "set by the
@@ -1613,10 +1616,14 @@ def ZoneStructure (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) : Prop 
 
 /-- RFC 1035 section 3.2.1, RFC 2181 section 8 and RFC 2308 section 4:
 ordinary zone response TTLs use the configured TTL, without the obsolete
-SOA MINIMUM floor. Negative SOAs instead obey `NegativeSoaTtl` below
-(RFC 2308 section 3). -/
+SOA MINIMUM floor. RFC 1034 section 4.3.3 permits synthesizing the owner of
+a wildcard RR; TTL provenance compares the source data after that owner
+substitution. Whether a substitution is a valid wildcard answer belongs to
+the answer selection rules, independently of this TTL rule. Negative SOAs
+instead obey `NegativeSoaTtl` below (RFC 2308 section 3). -/
 def ZoneResponseTtl (z : Zone) (configured : List RR) (source sent : RR) : Prop :=
-  source ∈ configured ∧ Name.AtOrBelow source.name z.origin ∧ SameRR source sent ∧
+  source ∈ configured ∧ Name.AtOrBelow source.name z.origin ∧
+  SameRR { source with name := sent.name } sent ∧
   sent.ttlRaw.val = source.ttl ∧ sent.ttlRaw.val ≤ maxTtl
 
 /-- RFC 2181 5.1, 6.1 and RFC 3596 2.3: when answering successfully from
@@ -1629,11 +1636,19 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
   ZoneStructure z cls configured ∧
   -- RFC 1035 4.1.1: an answer obtained from this authoritative zone
   -- reports that authority, rather than merely avoiding false AA claims.
+  -- Section 7.1 excludes QCLASS ANY: such an answer cannot be authoritative.
   ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
-    (∃ qn ∈ q.question, z.Contains qn.qname ∧
-      (qn.qclass = cls ∨ qn.qclass.val = RRClass.any)) → full.header.aa = true) ∧
+    (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true) ∧
   (full.rcode = Rcode.noError → ∀ qn ∈ q.question, z.Contains qn.qname →
     (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
+    -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
+    -- target unless the question selects the CNAME itself. Step 3b's
+    -- direct RR selection applies otherwise. SIG/KEY/NXT may coexist
+    -- with a CNAME (RFC 2181 section 10.1); their presence must not
+    -- turn that restart into a direct answer requirement.
+    (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
+      ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name qn.qname ∧
+        c.type.val = RRType.cname) →
     ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name qn.qname →
       QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a)
 
@@ -1665,6 +1680,41 @@ def udpResponseLimit (q : Message) : Nat :=
   | some o => o.payloadSize
   | none => 512
 
+/-- RFC 8906 sections 3.1.4 and 7: an operation the primary/stub does not
+implement can have an unfamiliar body layout. An operation or EDNS error
+does not require echoing that body's question section. Successful supported
+operations retain their question rules. -/
+def UnsupportedQuestionError (opcode : Fin 16) (rcode : Nat) : Prop :=
+  opcode.val ≠ 0 ∧ (rcode = Rcode.formErr ∨ rcode = Rcode.notImp ∨ rcode = Rcode.badVers)
+
+instance (opcode : Fin 16) (rcode : Nat) : Decidable (UnsupportedQuestionError opcode rcode) :=
+  inferInstanceAs (Decidable (opcode.val ≠ 0 ∧
+    (rcode = Rcode.formErr ∨ rcode = Rcode.notImp ∨ rcode = Rcode.badVers)))
+
+/-- RFC 6891 section 7 retains the question section. RFC 9619 section 4
+forbids copying an invalid multi-question standard query into a response.
+For that error, a responder can retain at most one of the received
+questions (including an empty section); `SenderRules` enforces the limit.
+RFC 8906 sections 3.1.4 and 7 permit an empty question section for errors
+in an unimplemented nonstandard operation. No question may be invented. -/
+def ResponseQuestions (opcode : Fin 16) (rcode : Nat) (received sent : List Question) : Prop :=
+  sent = received ∨
+    (opcode.val = 0 ∧ 1 < received.length ∧ sent.Sublist received) ∨
+    (UnsupportedQuestionError opcode rcode ∧ sent = [])
+
+/-- RFC 9619 section 4: a standard query with multiple questions is an
+incorrectly formatted DNS message, before its EDNS version is negotiated. -/
+def StandardQuestionOverflow (q : Message) : Prop :=
+  q.header.opcode.val = 0 ∧ 1 < q.question.length
+
+instance (q : Message) : Decidable (StandardQuestionOverflow q) :=
+  inferInstanceAs (Decidable (q.header.opcode.val = 0 ∧ 1 < q.question.length))
+
+/-- RFC 9619 section 4 requires FORMERR for every standard query with
+multiple questions, whether or not it carries OPT. -/
+def StandardQuestionError (q r : Message) : Prop :=
+  StandardQuestionOverflow q → r.rcode = Rcode.formErr
+
 /-- RFC 1035 4.1.1, RFC 6891 6.1.1, 6.1.3, section 7: a response `r` to a
 decoded query `q` from a responder that implements EDNS version 0. -/
 def ResponseTo (q r : Message) : Prop :=
@@ -1680,8 +1730,11 @@ def ResponseTo (q r : Message) : Prop :=
   -- section and the OPT record, also when truncated.
   (∀ o, q.opt? = some o →
     (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∧
-    r.question = q.question ∧
-    (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers)) ∧
+    ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+    -- RFC 9619 section 4's format error precedes EDNS version negotiation:
+    -- an incorrectly formatted standard query cannot also receive BADVERS.
+    (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
+      else (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers))) ∧
   -- RFC 2181 5, 5.2, 5.5 and 7.1.
   ResponseRRSetRules r ∧
   SenderRules r
@@ -1924,8 +1977,9 @@ def Truncation (limit : Nat) (q full : Message) (fb : Option Bytes)
   ResponseTo q sent ∧ Encodes sent rb ∧ rb.length ≤ limit ∧
   (∀ b, fb = some b → b.length ≤ limit → sent = full) ∧
   -- RFC 1035 4.1.4 permits avoiding compression. The size witness uses
-  -- an actual permitted encoding of required data, not the size of
-  -- unrelated optional records or an unconstrained supplied number.
+  -- an actual permitted encoding of required data, or section counts
+  -- that cannot be encoded, not the size of unrelated optional records
+  -- or an unconstrained supplied number.
   (sent.header.tc = true →
     Exceeds limit (RequiredPart q full)) ∧
   Truncates full sent ∧
@@ -2040,7 +2094,8 @@ presence follows the received octets, for every error:
   section 7 also says so for a problem in the OPT record itself, and "The
   minimal response MUST be the DNS header, question section, and an OPT
   record": an OPT record is only found after the question section has
-  decoded, so the reply carries those questions;
+  decoded. The response retains the questions subject to the sender
+  prohibition in RFC 9619 section 4 (`ResponseQuestions`);
 * every RR decoded and none was OPT: "Lack of presence of an OPT record in a
   request MUST be taken as an indication that ... the responder MUST NOT
   include an OPT record in its response" (7);
@@ -2054,7 +2109,8 @@ def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
   r.rcode = Rcode.formErr ∧
   (1 ≤ (optScan opq b).count →
     (∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
-    ∀ qs, receivedQuestions b = some qs → r.question = qs) ∧
+    ∀ qs, receivedQuestions b = some qs →
+      ResponseQuestions r.header.opcode r.rcode qs r.question) ∧
   ((optScan opq b).count = 0 → (optScan opq b).complete = true → r.opt? = none) ∧
   SenderRules r
 
@@ -3736,6 +3792,8 @@ theorem readFrame_deframe (s : Bytes) :
   rw [deframe, readFrame]
   split <;> rfl
 
+#print axioms readFrame_deframe
+
 /-- The codec calls a DNS endpoint makes.
 * `decode`: read one whole received message (a UDP payload, or one TCP
   frame's body).
@@ -3916,6 +3974,8 @@ theorem obligations_satisfiable (opq : Bool) : ∃ c, Obligations opq c := by
     simp [this]
   · intro b; rfl
   · intro s; rfl
+
+#print axioms obligations_satisfiable
 
 /-- RFC 1035 4.2.2: two pipelined frames and a split third prefix. -/
 example : deframe (tcpFrame [7] ++ tcpFrame [8, 9] ++ [0]) = ([[7], [8, 9]], [0]) := by
