@@ -4200,15 +4200,29 @@ The engine's receive path does not call the codec. `wellFormed4_iff` proves
 that its silent-discard check is exactly the protocol's five IPv4 header
 rules. `optionFault_none_iff` connects option acceptance to the shared protocol
 validator; `shortRecordRoute_not_delivered` rejects the old counterexample.
-The protocol's MUST-table contracts for reassembly
-(`Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`,
-`Ipv6ReassemblyContract`), host acceptance (`Ipv4HostAccepts`,
-`Ipv4HostDelivery`, `Ipv6HostDelivery`), the ICMP responders
-(`Icmp4AllowedAction`, `Icmp6AllowedAction`, `Icmp4ErrorFor`, `EchoReplyFor`,
-`Icmp6EchoReplyFor`), ICMPv6 rate limiting (`Icmp6RateLimited`) and
-Identification uniqueness are not fields of `Obligations` and follow from no
-theorem here. An implementation meets those RFC rules only as `Transition`
-states them.
+Two of the protocol's host contracts follow from `Obligations` by theorems
+below. Host acceptance: `addressed4_destined` and `addressed6_destined` prove
+that what the engine takes as addressed to it meets the protocol's
+`Ipv4DestinedForHost`, `Ipv4SourceInvalid`, `Ipv6DestinedForNode` and
+`Ipv6SourceInvalid`, and `receive4_unaddressed` and `packet6_unaddressed`
+prove that anything else is discarded with no effect. Identification
+uniqueness: `Obligations.identification` proves, for every implementation and
+every sequence of its steps, that a used Identification stays taken for its
+lifetime and cannot be sent again (RFC 6864 4.3; RFC 8200 4.5).
+
+The protocol's contracts for reassembly (`Ipv4ReassemblyContract`,
+`Ipv4TimedReassemblyContract`, `Ipv6ReassemblyContract`), incomplete source
+routes in `Ipv4HostAccepts`, the ICMP responders (`Icmp4AllowedAction`,
+`Icmp6AllowedAction`, `Icmp4ErrorFor`, `EchoReplyFor`, `Icmp6EchoReplyFor`)
+and ICMPv6 rate limiting over a trace (`Icmp6RateLimited`) are not yet joined
+to the engine by a theorem. An implementation meets those RFC rules as
+`Transition` states them.
+
+One difference from the protocol's host contract remains. The engine discards
+a datagram whose source is a Class E address (`validSource4`); the protocol's
+`Ipv4SourceInvalid` does not list Class E. RFC 1122 3.2.1.3 says only that
+Class E addresses are reserved, and 3.2.2 names a Class E source among those
+that do not define a single host.
 -/
 
 namespace Interface
@@ -4930,6 +4944,266 @@ theorem initial_eq_start {cfg : Config} {s : Machine} (h : Initial cfg s) :
 #print axioms Obligations.submit_sound
 #print axioms Obligations.submit_progress
 #print axioms Obligations.input
+
+/-! ### Host contracts of the protocol spec
+
+The protocol spec states what a host does with a decoded datagram
+(`FictionetSpec.Ip.Ipv4DestinedForHost`, `Ipv4SourceInvalid`,
+`Ipv6DestinedForNode`, `Ipv6SourceInvalid`; RFC 1122 3.2.1.3 and RFC 4291
+2.5.2, 2.5.3, 2.7, 2.8) and when an Identification may be used again (RFC 6864
+4.3). The engine states its rules on octets. The theorems below join the two:
+what the engine accepts as addressed to it, the protocol spec's host contract
+accepts, and every implementation that meets `Obligations` keeps a used
+Identification taken for its whole lifetime.
+-/
+
+/-- An IPv4 address as the protocol spec reads it. -/
+def addr4 (a : List UInt8) : BitVec 32 := BitVec.ofNat 32 (FictionetSpec.Ip.beNat a 0 4)
+
+theorem natBytes_addr4 (a : List UInt8) (h : a.length = 4) : natBytes 4 (addr4 a).toNat = a := by
+  match a, h with
+  | [a0, a1, a2, a3], _ =>
+    have b0 := a0.toNat_lt; have b1 := a1.toNat_lt; have b2 := a2.toNat_lt
+    have b3 := a3.toNat_lt
+    simp only [addr4, FictionetSpec.Ip.beNat, natBytes, List.range_succ, List.range_zero,
+      List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append, List.map_cons,
+      List.map_nil, byteAt, BitVec.toNat_ofNat] at *
+    simp only [Nat.add_zero, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.map_some,
+      Nat.reducePow, Nat.reduceSub, Nat.zero_mul, Nat.zero_add, Option.getD_some,
+      List.cons.injEq, and_true]
+    refine ⟨?_, ?_, ?_, ?_⟩ <;>
+      (apply UInt8.toNat_inj.mp; simp only [UInt8.toNat_ofNat']; omega)
+
+/-- The first octet is the high-order octet of the address. -/
+theorem addr4_head (a : List UInt8) (h : a.length = 4) :
+    (addr4 a).toNat / 2 ^ 24 = byteAt a 0 := by
+  match a, h with
+  | [a0, a1, a2, a3], _ =>
+    have b0 := a0.toNat_lt; have b1 := a1.toNat_lt; have b2 := a2.toNat_lt
+    have b3 := a3.toNat_lt
+    simp only [addr4, FictionetSpec.Ip.beNat, List.range_succ, List.range_zero,
+      List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append, byteAt,
+      BitVec.toNat_ofNat] at *
+    simp only [Nat.add_zero, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.map_some,
+      Nat.reducePow, Nat.zero_mul, Nat.zero_add, Option.getD_some]
+    omega
+
+/-- The first two octets are the two high-order octets of the address. -/
+theorem addr6_head (a : List UInt8) (h : a.length = 16) :
+    (addr6 a).toNat / 2 ^ 120 = byteAt a 0 ∧ (addr6 a).toNat / 2 ^ 112 % 256 = byteAt a 1 := by
+  match a, h with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15], _ =>
+    have b0 := a0.toNat_lt; have b1 := a1.toNat_lt; have b2 := a2.toNat_lt
+    have b3 := a3.toNat_lt; have b4 := a4.toNat_lt; have b5 := a5.toNat_lt
+    have b6 := a6.toNat_lt; have b7 := a7.toNat_lt; have b8 := a8.toNat_lt
+    have b9 := a9.toNat_lt; have b10 := a10.toNat_lt; have b11 := a11.toNat_lt
+    have b12 := a12.toNat_lt; have b13 := a13.toNat_lt; have b14 := a14.toNat_lt
+    have b15 := a15.toNat_lt
+    simp only [addr6, FictionetSpec.Ip.beNat, List.range_succ, List.range_zero,
+      List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append, byteAt,
+      BitVec.toNat_ofNat] at *
+    simp only [Nat.add_zero, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.map_some,
+      Nat.reducePow, Nat.zero_mul, Nat.zero_add, Option.getD_some]
+    omega
+
+/-- The host's IPv4 addressing as the protocol spec's host contracts read it. -/
+def hostAddresses (cfg : Config) : FictionetSpec.Ip.Ipv4HostConfig where
+  ownAddress a := cfg.local4 (natBytes 4 a.toNat) = true
+  directedBroadcast a := cfg.broadcast4 (natBytes 4 a.toNat) = true
+  memberOf a := cfg.groups4 (natBytes 4 a.toNat) = true
+
+/-- The node's IPv6 addresses as the protocol spec's host contracts read them. -/
+def nodeAddresses (cfg : Config) : FictionetSpec.Ip.Ipv6NodeAddresses where
+  ownUnicast a := cfg.own6 (natBytes 16 a.toNat) = true
+  ownUnicastOnIface a := cfg.own6 (natBytes 16 a.toNat) = true
+  ownAnycast a := cfg.anycast6 (natBytes 16 a.toNat) = true
+  memberOf a := cfg.groups6 (natBytes 16 a.toNat) = true
+
+/-- RFC 1122 3.2.1.3: a datagram the engine takes as addressed to this host is
+"destined for the host" under the protocol spec's contract and its source is
+not one that contract requires discarding. The one destination the engine
+accepts beyond that contract is the all-zeros broadcast {0, 0}, which RFC 1122
+3.3.6 says hosts SHOULD accept ("substituting 0 for -1"). -/
+theorem addressed4_destined (cfg : Config) (p : List UInt8) (b : Bool)
+    (long : 20 ≤ p.length) (addressed : Addressed4 cfg p b) :
+    (FictionetSpec.Ip.Ipv4DestinedForHost (hostAddresses cfg) true (addr4 (destination4 p)) ∨
+      zero4 (destination4 p) = true) ∧
+    ¬ FictionetSpec.Ip.Ipv4SourceInvalid (hostAddresses cfg) true (addr4 (source4 p)) := by
+  obtain ⟨dest, source, _⟩ := addressed
+  have dl : (destination4 p).length = 4 := by
+    simp only [destination4, slice, List.length_take, List.length_drop]; omega
+  have sl : (source4 p).length = 4 := by
+    simp only [source4, slice, List.length_take, List.length_drop]; omega
+  generalize destination4 p = d at *
+  generalize source4 p = src at *
+  have dround := natBytes_addr4 d dl
+  have sround := natBytes_addr4 src sl
+  have dhead := addr4_head d dl
+  have shead := addr4_head src sl
+  simp only [destined4, broadcastTo4, validSource4, Bool.and_eq_true, Bool.or_eq_true,
+    Bool.not_eq_true', loopback4, multicast4, classE4, beq_iff_eq, beq_eq_false_iff_ne,
+    ne_eq] at dest source
+  obtain ⟨notLoop, mine⟩ := dest
+  obtain ⟨⟨⟨⟨srcLimited, srcBroadcast⟩, srcGroup⟩, srcLoop⟩, _⟩ := source
+  have notLoopback : ¬ (true = true ∧ FictionetSpec.Ip.v4IsLoopback (addr4 d)) := by
+    rintro ⟨_, loop⟩
+    simp only [FictionetSpec.Ip.v4IsLoopback] at loop
+    omega
+  constructor
+  · rcases mine with (own | ((limited | zero) | broadcast)) | ⟨group, member⟩
+    · exact Or.inl ⟨notLoopback, Or.inl (by
+        show cfg.local4 (natBytes 4 (addr4 d).toNat) = true
+        rw [dround]; exact own)⟩
+    · refine Or.inl ⟨notLoopback, Or.inr (Or.inl ?_)⟩
+      have all : d = [255, 255, 255, 255] := by simpa [limited4] using limited
+      subst all
+      simp only [FictionetSpec.Ip.v4IsLimitedBroadcast]
+      decide
+    · exact Or.inr zero
+    · exact Or.inl ⟨notLoopback, Or.inr (Or.inr (Or.inl (by
+        show cfg.broadcast4 (natBytes 4 (addr4 d).toNat) = true
+        rw [dround]; exact broadcast)))⟩
+    · refine Or.inl ⟨notLoopback, Or.inr (Or.inr (Or.inr ⟨?_, ?_⟩))⟩
+      · simp only [FictionetSpec.Ip.v4IsMulticast]; omega
+      · show cfg.groups4 (natBytes 4 (addr4 d).toNat) = true
+        rw [dround]; exact member
+  · rintro (limited | directed | group | ⟨_, loop⟩)
+    · simp only [FictionetSpec.Ip.v4IsLimitedBroadcast] at limited
+      have all : src = [255, 255, 255, 255] := by rw [← sround, limited]; decide
+      subst all
+      exact absurd srcLimited (by decide)
+    · have : cfg.broadcast4 src = true := by
+        have shown : cfg.broadcast4 (natBytes 4 (addr4 src).toNat) = true := directed
+        rwa [sround] at shown
+      rw [this] at srcBroadcast; cases srcBroadcast
+    · simp only [FictionetSpec.Ip.v4IsMulticast] at group
+      omega
+    · simp only [FictionetSpec.Ip.v4IsLoopback] at loop
+      omega
+
+/-- RFC 4291 2.5.2, 2.5.3, 2.7 and 2.8: a packet the engine takes as addressed
+to this node is for this node under the protocol spec's contract (not the
+unspecified address, not loopback from the network, not a scope-zero group,
+and one of the node's unicast addresses or joined groups), and its source
+breaks no sender rule. -/
+theorem addressed6_destined (cfg : Config) (valid : cfg.Valid) (p : List UInt8)
+    (long : 40 ≤ p.length) (addressed : Addressed6 cfg p) :
+    FictionetSpec.Ip.Ipv6DestinedForNode (nodeAddresses cfg) true (addr6 (destination6 p)) ∧
+    ¬ FictionetSpec.Ip.Ipv6SourceInvalid true (addr6 (source6 p)) := by
+  obtain ⟨notLoop, mine, srcGroup, srcLoop, scope⟩ := addressed
+  have dl : (destination6 p).length = 16 := by
+    simp only [destination6, slice, List.length_take, List.length_drop]; omega
+  have sl : (source6 p).length = 16 := by
+    simp only [source6, slice, List.length_take, List.length_drop]; omega
+  generalize destination6 p = d at *
+  generalize source6 p = src at *
+  have dround := natBytes_addr6 d dl
+  have sround := natBytes_addr6 src sl
+  obtain ⟨dhead, dsecond⟩ := addr6_head d dl
+  obtain ⟨shead, _⟩ := addr6_head src sl
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at mine
+  simp only [multicast6, beq_iff_eq, beq_eq_false_iff_ne, ne_eq] at mine srcGroup
+  unfold FictionetSpec.Ip.Ipv6DestinedForNode FictionetSpec.Ip.Ipv6SourceInvalid
+  simp only [FictionetSpec.Ip.v6Unspecified, FictionetSpec.Ip.v6Loopback,
+    FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq,
+    true_and]
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
+  · intro zero
+    have all : d = List.replicate 16 0 := by rw [← dround, zero]; decide
+    rcases mine with own | ⟨group, _⟩
+    · have nonzero := (valid.own6 d own).2.2
+      rw [all] at nonzero; exact absurd nonzero (by decide)
+    · omega
+  · intro one
+    have loop : d = List.replicate 15 0 ++ [1] := by rw [← dround, one]; decide
+    rw [loop] at notLoop; exact absurd notLoop (by decide)
+  · rintro ⟨group, zero⟩
+    have reserved : scopeZero6 d = true := by
+      simp only [scopeZero6, multicast6, Bool.and_eq_true, beq_iff_eq]
+      constructor <;> omega
+    rw [reserved] at scope; cases scope
+  · rcases mine with own | ⟨group, member⟩
+    · left
+      show cfg.own6 (natBytes 16 (addr6 d).toNat) = true
+      rw [dround]; exact own
+    · right; right
+      refine ⟨by omega, Or.inl ?_⟩
+      show cfg.groups6 (natBytes 16 (addr6 d).toNat) = true
+      rw [dround]; exact member
+  · rintro (group | one)
+    · omega
+    · have loop : src = List.replicate 15 0 ++ [1] := by rw [← sround, one]; decide
+      rw [loop] at srcLoop; exact absurd srcLoop (by decide)
+
+/-- RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that
+is not destined for the host" or whose source is invalid. Nothing is kept,
+queued or reported. -/
+theorem receive4_unaddressed {cfg : Config} {s after : Machine} {p : List UInt8} {b : Bool}
+    (received : Receive4 cfg s p b after) (bad : ¬ Addressed4 cfg p b) : after = s := by
+  cases received <;> first | rfl | contradiction
+
+/-- RFC 8200 4: only the node the Destination Address identifies processes
+the packet. RFC 4291 2.5.3 and 2.7: packets to loopback or a scope-zero group
+are dropped. Nothing is kept, queued or reported. -/
+theorem packet6_unaddressed {cfg : Config} {s after : Machine} {p : List UInt8} {lm : Bool}
+    (stepped : Transition cfg s (.packet6 p lm) after) (bad : ¬ Addressed6 cfg p) :
+    after = s := by
+  cases stepped <;> first | rfl | contradiction
+
+/-- Zero or more steps of an implementation. -/
+inductive Engine.Steps {State : Type} (e : Engine State) (s : State) : State → Prop where
+  | refl : e.Steps s s
+  | step {mid after : State} (message : Message) (first : e.Steps s mid)
+      (stepped : e.step mid message = some after) : e.Steps s after
+
+theorem Engine.Steps.reachable {State : Type} {e : Engine State} {cfg : Config} {s after : State}
+    (steps : e.Steps s after) (reachable : e.Reachable cfg s) : e.Reachable cfg after := by
+  induction steps with
+  | refl => exact reachable
+  | step message _ stepped ih => exact .step _ _ message ih stepped
+
+/-- Every step an implementation takes is a transition of the engine relation
+or a congestion drop, which changes nothing. So what holds over every `Run`
+holds over everything an implementation does. -/
+theorem Obligations.run {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s after : State} (reachable : e.Reachable cfg s) (steps : e.Steps s after) :
+    Run cfg (e.view s) (e.view after) := by
+  induction steps with
+  | refl => exact .refl
+  | step message first stepped ih =>
+      rename_i mid after
+      have admitted : Admitted cfg (e.view mid) message (e.view after) :=
+        o.step_sound cfg mid message after (first.reachable reachable) stepped
+      generalize e.view after = target at admitted ⊢
+      cases admitted with
+      | accept action => exact .step message ih action
+      | congested => exact ih
+
+/-- RFC 6864 4.3 and RFC 8200 4.5 for every implementation: once it has used
+an Identification for a fragmentable datagram, then whatever it is given next,
+until the lifetime of that Identification is over the Identification stays
+taken, and no fragmentable datagram and no set of fragments can be sent with
+it again. -/
+theorem Obligations.identification {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s after : State} (reachable : e.Reachable cfg s) (steps : e.Steps s after)
+    (k : Key) (free : Nat) (taken : (k, free) ∈ (e.view s).recent)
+    (live : (e.view after).now < free) :
+    (k, free) ∈ (e.view after).recent ∧
+    (∀ req bytes, k = Key.v4 req.source req.destination req.protocol (v4Identification bytes) →
+      FreshId (e.view after) req bytes → v4DF bytes = true) ∧
+    (∀ req id packets, k = Key.v4 req.source req.destination req.protocol id →
+      ¬ Fragments4 cfg (e.view after) req id packets) ∧
+    (∀ req id packets, k = Key.v6 req.source req.destination id →
+      ¬ Fragments6 cfg (e.view after) req id packets) :=
+  ⟨run_recent (o.run cfg reachable steps) (k, free) taken live,
+    identification_unique (o.run cfg reachable steps) k free taken live⟩
+
+#print axioms addressed4_destined
+#print axioms addressed6_destined
+#print axioms Obligations.run
+#print axioms Obligations.identification
+#print axioms receive4_unaddressed
+#print axioms packet6_unaddressed
 
 end Agreement
 
