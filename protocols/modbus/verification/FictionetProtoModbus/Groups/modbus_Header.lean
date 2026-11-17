@@ -34,8 +34,8 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.view_Name
-public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_HEADER_LEN
 @[expose] public section

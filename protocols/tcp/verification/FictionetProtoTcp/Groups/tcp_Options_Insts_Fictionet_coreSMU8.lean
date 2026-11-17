@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Time
 public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

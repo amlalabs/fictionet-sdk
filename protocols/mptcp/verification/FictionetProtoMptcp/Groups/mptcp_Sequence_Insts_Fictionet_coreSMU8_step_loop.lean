@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoMptcp.Groups.core_option_Option_map_or
 public import FictionetProtoMptcp.Groups.mptcp_Error
 public import FictionetProtoMptcp.Groups.mptcp_Keys

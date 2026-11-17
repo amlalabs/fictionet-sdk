@@ -10,8 +10,8 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
-public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_FileReadSub
 public import FictionetProtoModbus.Groups.modbus_FileReadError

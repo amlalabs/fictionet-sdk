@@ -10,6 +10,7 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
+public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoTcp.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoTcp.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoTcp.Groups.U8_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
