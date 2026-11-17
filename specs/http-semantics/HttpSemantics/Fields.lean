@@ -230,12 +230,17 @@ def SendConnectionOptions (control endToEnd : Bytes → Bool) (fs trailers : Lis
 every field it names from both sections. Remaining unknown fields are preserved,
 unless explicitly blocked or transformed by configuration. These are the carried
 fields after removal, before adding this hop's newly generated fields or configured
-replacement values; those separately obey the sender's generation obligations. -/
-def ForwardFields (listBased configured : Bytes → Bool) (headers trailers outHeaders outTrailers : List Field) : Prop :=
+replacement values; those separately obey the sender's generation obligations.
+RFC 9110 section 6.5.1 and RFC 9112 section 7.1.2 permit discarding trailers
+independently of headers, unless this recipient advertised their retention. -/
+def ForwardFields (listBased configured : Bytes → Bool) (retainTrailers : Bool)
+    (headers trailers outHeaders outTrailers : List Field) : Prop :=
   let strip := fun f : Field => sameName f.name (ascii "connection") ||
     (connectionOptions headers).contains (lower f.name) || configured (lower f.name)
   SameFields listBased (headers.filter (fun f => !strip f)) outHeaders ∧
-  SameFields listBased (trailers.filter (fun f => !strip f)) outTrailers
+  ∃ retained, retained.Sublist trailers ∧
+    (retainTrailers = true → retained = trailers) ∧
+    SameFields listBased (retained.filter (fun f => !strip f)) outTrailers
 /-- RFC 9110 section 6.5.1: known framing, routing, authentication, control
 and representation fields without a definition permitting trailers. External
 metadata cannot redefine these fields to permit late generation or merging. -/
