@@ -31,4 +31,4 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
-    `DhcpEngineSpec.DeclineFrame]
+    `DhcpEngineSpec.DeclineFrame, `DhcpEngineSpec.ClientSession]
