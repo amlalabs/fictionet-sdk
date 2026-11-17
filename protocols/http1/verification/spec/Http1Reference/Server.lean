@@ -182,15 +182,25 @@ the request-line (RFC 9112 2.1). -/
 def methodLongPartialB (max : Nat) (tail : Bytes) : Bool :=
   decide ((tail.takeWhile (· != bSP)).length > max)
 
-/-- An unfinished request-line with more than an HTTP-version (and the CR of the
-line end) after its second SP: no request-line starts this way (RFC 9112 3). -/
+/-- An unfinished request-line whose second word is over the target limit, when the
+target is not too long (`targetTooLongB` was checked first): the first word is no token,
+or the line holds a CR that does not end it, or what follows the second word is not the
+start of a version. No request-line starts this way (RFC 9112 3). -/
+def secondWordLongB (max : Nat) (tail : Bytes) : Bool :=
+  match tail.dropWhile (· != bSP) with
+  | [] => false
+  | _ :: r1 => decide ((r1.takeWhile (· != bSP)).length > max)
+
+/-- An unfinished request-line with more than an HTTP-version after its second
+SP, not counting a last CR (which can still end the line): no request-line
+starts this way (RFC 9112 3). -/
 def startLineOverB (tail : Bytes) : Bool :=
   match tail.dropWhile (· != bSP) with
   | [] => false
   | _ :: r1 =>
     match r1.dropWhile (· != bSP) with
     | [] => false
-    | _ :: vp => decide (vp.length > 9)
+    | _ :: vp => decide ((if vp.getLast? == some bCR then vp.length - 1 else vp.length) > 8)
 
 /-- The profile of choices of a strict server (decision 4 of the plan). -/
 structure StrictServer (ch : Choices) : Prop extends StrictLines ch where
@@ -679,7 +689,8 @@ theorem methodLongPartialB_ok (lim : Limits) (ch : Choices) (h : StrictServer ch
 
 theorem startLineOverB_shape {tail : Bytes} (ho : startLineOverB tail = true) :
     ∃ a b vp, tail = a ++ bSP :: (b ++ bSP :: vp) ∧ a.all (· != bSP) = true ∧
-      b.all (· != bSP) = true ∧ 9 < vp.length := by
+      b.all (· != bSP) = true ∧
+      8 < (if vp.getLast? == some bCR then vp.length - 1 else vp.length) := by
   unfold startLineOverB at ho
   rcases cut_cases tail with ha | ⟨a, r1, rfl, ha⟩
   · rw [nosp_dropWhile ha] at ho
@@ -713,10 +724,18 @@ theorem startLineOverB_ok (ch : Choices) (h : StrictServer ch) (input tail : Byt
   obtain ⟨hlf, hleft | ⟨ht, _⟩⟩ := inStart_ext ch true input _ hs
   · rw [hleft] at hc
     rcases scanHead_ext hlf hc with ⟨e, rfl⟩ | he
-    · have h3 := (words_cut ha hb (c := vp ++ e) (by simpa using hw)).2.2
+    · have hw' : Words (a ++ bSP :: (b ++ bSP :: (vp ++ e))) rl.method rl.target.render
+          rl.version := by simpa using hw
+      have h3 := (words_cut ha hb hw').2.2
       rw [h3] at h8
       simp only [List.length_append] at h8
-      omega
+      by_cases hcr : vp.getLast? = some bCR
+      · obtain ⟨q, rfl⟩ := List.getLast?_eq_some_iff.mp hcr
+        exact words_noCR hw' (by simp)
+      · have hcr' : (vp.getLast? == some bCR) = false := by simpa using hcr
+        rw [hcr'] at hlen
+        simp only [Bool.false_eq_true, ↓reduceIte] at hlen
+        omega
     · have e := hw.2.2.2.2.2
       have e2 : a ++ bSP :: (b ++ bSP :: vp) =
           rl.method ++ bSP :: (rl.target.render ++ bSP :: (rl.version.render ++ [bCR])) := by
@@ -724,13 +743,92 @@ theorem startLineOverB_ok (ch : Choices) (h : StrictServer ch) (input tail : Byt
         simp
       obtain ⟨_, e3⟩ := sp_split ha (token_no tchar_not_sp hw.1) e2
       obtain ⟨_, e4⟩ := sp_split hb hw.2.2.2.1 e3
-      rw [e4] at hlen
-      simp only [List.length_append, List.length_singleton] at hlen
+      have hcr : ((rl.version.render ++ [bCR]).getLast? == some bCR) = true := by simp
+      rw [e4, hcr] at hlen
+      simp only [↓reduceIte, List.length_append, List.length_singleton] at hlen
       omega
   · have hl : (a ++ bSP :: (b ++ bSP :: vp)).length ≤ 1 := by
       rcases ht with ht | ht <;> rw [ht] <;> simp
     simp only [List.length_append, List.length_cons] at hl
     omega
+
+theorem secondWordLongB_shape {max : Nat} {tail : Bytes} (ho : secondWordLongB max tail = true) :
+    ∃ a r1, tail = a ++ bSP :: r1 ∧ a.all (· != bSP) = true ∧
+      max < (r1.takeWhile (· != bSP)).length := by
+  unfold secondWordLongB at ho
+  rcases cut_cases tail with ha | ⟨a, r1, rfl, ha⟩
+  · rw [nosp_dropWhile ha] at ho
+    exact absurd ho (by simp)
+  · rw [sp_dropWhile r1 ha] at ho
+    exact ⟨a, r1, rfl, ha, by simpa using ho⟩
+
+/-- A second word over the target limit, on an unfinished request-line whose
+target is not too long: every head the octets can still become has an invalid
+request-line. -/
+theorem secondWordLongB_ok (lim : Limits) (ch : Choices) (h : StrictServer ch)
+    (input tail : Bytes) (hs : headOf ch true input = .inStart tail)
+    (ht : targetTooLongB lim ch input = false)
+    (ho : secondWordLongB lim.maxTarget tail = true) :
+    Inevitably ch input (badRequestLineIn ch) := by
+  have ht' : targetLongPartialB lim.maxTarget tail = false := by
+    unfold targetTooLongB at ht
+    rw [hs] at ht
+    exact ht
+  obtain ⟨a, r1, rfl, ha, hlen⟩ := secondWordLongB_shape ho
+  unfold Inevitably
+  refine ⟨⟨_, headComplete_of ch h (inStart_complete ch true input _ hs)⟩, ?_⟩
+  intro ext hcx
+  unfold headComplete at hcx
+  obtain ⟨start, fls, rest, hsp⟩ := hcx
+  unfold badRequestLineIn
+  refine ⟨start, fls, rest, hsp, ?_⟩
+  rintro ⟨rl, hrl⟩
+  have hw := (recvWords_iff ch h _ _ _ _).mp (recvRequestLine_words ch start rl hrl h.lenient)
+  have hc := (headOf_complete_iff ch h.lf true _ _ _ _).mpr hsp
+  obtain ⟨hlf, hleft | ⟨ht2, _⟩⟩ := inStart_ext ch true input _ hs
+  · rw [hleft] at hc
+    rcases scanHead_ext hlf hc with ⟨e, rfl⟩ | he
+    · -- the line goes on after these octets: they hold no CR, so the target check saw them
+      have hw' : Words (a ++ bSP :: (r1 ++ e)) rl.method rl.target.render rl.version := by
+        simpa using hw
+      have hnocr : bCR ∉ a ++ bSP :: r1 := fun hm => words_noCR hw (by
+        simp only [List.mem_append] at hm ⊢
+        exact Or.inl hm)
+      have hlast : (a ++ bSP :: r1).getLast? ≠ some bCR := fun hl => by
+        obtain ⟨q, hq⟩ := List.getLast?_eq_some_iff.mp hl
+        exact hnocr (by rw [hq]; simp)
+      obtain ⟨hm, hr⟩ := words_method ha hw'
+      have htok : tokenB a = true := (tokenB_iff a).mpr (hm ▸ hw.1)
+      have hcont : (a ++ bSP :: r1).contains bCR = false := by simpa using hnocr
+      have hd : decide ((r1.takeWhile (· != bSP)).length > lim.maxTarget) = true :=
+        decide_eq_true hlen
+      rw [targetLongPartialB_cut _ r1 ha hlast, htok, hcont, hd] at ht'
+      rcases cut_cases r1 with hb | ⟨b, vp, rfl, hb⟩
+      · simp [nosp_dropWhile hb] at ht'
+      · have hr' : b ++ bSP :: (vp ++ e) = rl.target.render ++ bSP :: rl.version.render := by
+          simpa using hr
+        obtain ⟨_, hv⟩ := sp_split hb hw.2.2.2.1 hr'
+        have hvp : versionPrefixB vp = true :=
+          (versionPrefixB_iff vp).mpr ⟨e, rl.version, hw.2.2.1, hv⟩
+        simp [sp_dropWhile vp hb, hvp] at ht'
+    · -- the line ends at these octets' last CR: it is judged as finished
+      have hl : ((start ++ [bCR]).getLast? == some bCR) = true := by simp
+      rw [he] at ht'
+      unfold targetLongPartialB at ht'
+      rw [hl] at ht'
+      simp only [↓reduceIte, List.dropLast_concat] at ht'
+      have hshort : ¬ rl.target.render.length > lim.maxTarget := fun hgt => by
+        rw [(targetLongB_iff _ _).mpr ⟨_, _, _, hw, hgt⟩] at ht'
+        cases ht'
+      have e2 : a ++ bSP :: r1 =
+          rl.method ++ bSP :: (rl.target.render ++ bSP :: (rl.version.render ++ [bCR])) := by
+        rw [he, hw.2.2.2.2.2]
+        simp
+      obtain ⟨_, e3⟩ := sp_split ha (token_no tchar_not_sp hw.1) e2
+      rw [e3, sp_takeWhile _ hw.2.2.2.1] at hlen
+      exact hshort hlen
+  · have hsp' : bSP ∈ a ++ bSP :: r1 := by simp
+    rcases ht2 with ht2 | ht2 <;> rw [ht2] at hsp' <;> exact absurd hsp' (by decide)
 
 /-- RFC 9112 5.1: whitespace before a colon, certain on the octets read: the
 start-line is in and not empty, and a finished field line has it. An unfinished
@@ -1062,6 +1160,7 @@ def requestOpen (cfg : DecoderConfig) (p : Bytes) : Report :=
       match unfinished with
       | .inStart tail =>
         if methodLongPartialB cfg.limits.maxMethod tail then rejected .methodTooLong
+        else if secondWordLongB cfg.limits.maxTarget tail then rejected .badRequestLine
         else if startLineOverB tail then rejected .badRequestLine
         else ⟨[], none⟩
       -- an LF with no CR before it: no further octets make this a head (RFC 9112 2.2)
