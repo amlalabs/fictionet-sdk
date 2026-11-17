@@ -4037,12 +4037,35 @@ def fragmentSize : Frame → Nat
   | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes.length
   | _ => 0
 
+/-- RFC 9113 sections 4.1, 4.2 and 6: a direct typed input obeys the same
+    frame layout and receive size rules as the codec. Prefer a mandatory
+    connection violation over a stream violation, as DecodeAllowed requires.
+    Noncanonical typed values that cannot be a decoded frame are protocol
+    errors. Optional nonzero-padding violations remain receiver choices. -/
+noncomputable def receiveChecked (ch : Choice) (s : State) (f : Frame)
+    (decoded : Option (List Field)) : Output × Connection :=
+  let h := f.header
+  let limit := (ReceiveLimits s.engine).maxFrameSize
+  if h.inRange && decide (h.length ≤ limit) &&
+      decide (Http2.decodeFrame h f.payload = some f) then receive ch s f decoded
+  else
+    let required := (Http2.Interface.frameViolations limit h f.payload).filter (·.mandatory)
+    let violation := (required.find? (fun v => decide (v.scope = .connection))).orElse
+      (fun _ => required.head?)
+    match violation with
+    | some v =>
+      match v.scope, Http2.FrameType.ofNat h.type with
+      | .stream id, .data => Advance ch s.engine (.sizeError id (.data h.length))
+      | .stream id, .priority => Advance ch s.engine (.sizeError id .priority)
+      | _, _ => Advance ch s.engine (.connectionError v.code)
+    | none => Advance ch s.engine (.connectionError .protocolError)
+
 /-- RFC 9113 sections 4 through 8: append obligations to queues; a read of
     application data cannot suppress SETTINGS/PING processing or field decoding. -/
 noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State :=
   let c := s.engine
   let result : Output × Connection := match input with
-    | .receive f decoded => receive ch s f decoded
+    | .receive f decoded => receiveChecked ch s f decoded
     | .sendHeaders id last fs =>
       Advance {} c (.sendHeaders id last (classify c true id false fs))
     | .sendData id last padding data =>
