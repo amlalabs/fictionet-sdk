@@ -4,202 +4,145 @@ public import ByteStream.Service
 
 @[expose] public section
 
-/-!
-# Scheduled service
-
-A scheduled source drain repeatedly pulls until the source is empty. The
-service laws guarantee that such a drain terminates and leaves no enabled
-event. This includes delivery, grants, end notices and closure, rather than
-allowing one class of notices to stand in for another. Intervening commands
-or transport arrivals start another drain; transport sends require separate
-transport opportunities, as stated in `Obligations.progress`.
--/
-
 namespace ByteStream.Service
 
-/-- A bound on the number of events a drain can still transfer. Undelivered
-bytes count individually because the service allows arbitrary nonempty cuts.
-Flags count once even when their notice is not currently enabled. -/
-def State.pending (s : State) : Nat :=
-  s.send.released.length + (if s.send.demand.isSome then 1 else 0) + s.recv.hist.held +
-    (if s.recv.reported then 0 else 1) + (if s.failureReported then 0 else 1) +
-    (if s.send.reported then 0 else 1) + (if s.closed then 0 else 1)
+instance (c : Config) (s : State) : Decidable (roomWrite c s) := by
+  unfold roomWrite Transfer.room Ownership.room
+  infer_instance
 
-theorem pull_decreases {cfg : Config} {s s' : State} (inv : Inv cfg s) {e : Event}
-    (he : s.pull cfg e = some s') : s'.pending < s.pending := by
-  cases e with
-  | writeGrant l cap =>
-    simp only [State.pull] at he
-    split at he
-    · simp at he
-    · rename_i m hm
-      split at he
-      · cases he
-        simp [State.pending, hm]
-      · simp at he
-  | writeReleased l =>
-    simp only [State.pull] at he
-    split at he
-    · rename_i hc
-      cases he
-      have hlen := List.length_erase_of_mem hc.2
-      have hpos := List.length_pos_of_mem hc.2
-      simp only [State.pending]
-      omega
-    · simp at he
-  | data b l =>
-    simp only [State.pull] at he
-    split at he
-    · rename_i hc
-      cases he
-      have hl := (inv.recv.extend hc.2.2.2.1 hc.2.2.2.2.1).2
-      have hp := inv.recv.1.length_le
-      simp only [List.length_append] at hl
-      have hb : 0 < b.length := by simpa using List.length_pos_iff.mpr hc.2.2.2.1
-      simp only [State.pending, DirectionHistory.held, hc.2.2.1, Bool.false_eq_true,
-        ↓reduceIte, List.length_append]
-      omega
-    · simp at he
-  | ended e =>
-    simp only [State.pull] at he
-    split at he
-    · rename_i hc
-      cases e <;> cases he <;>
-        simp [State.pending, DirectionHistory.held, hc.2.1, hc.2.2.1, hc.2.2.2] <;> omega
-    · simp at he
-  | failed f =>
-    simp only [State.pull] at he
-    split at he
-    · rename_i hc
-      cases he
-      simp [State.pending, hc.2]
-    · simp at he
-  | writeFinished =>
-    simp only [State.pull] at he
-    split at he
-    · rename_i hc
-      cases he
-      simp [State.pending, hc.2]
-    · simp at he
-  | closed =>
-    simp only [State.pull] at he
-    split at he
-    · rename_i hc
-      cases he
-      have := s.recv.hist.held_abandon_le
-      simp only [State.pending, hc.1, Bool.false_eq_true, ↓reduceIte, ↓reduceIte]
-      omega
-    · simp at he
+instance (c : Config) (s : State) : Decidable (roomReceive c s) := by
+  unfold roomReceive Transfer.room Ownership.room
+  infer_instance
 
-/-- A finite sequence of source pulls, with no intervening producer call. -/
-inductive Implementation.Pulls (i : Implementation) : i.Machine → List Event → i.Machine → Prop
-  | nil {s} : Pulls i s [] s
-  | cons {s s' q e es} : i.next s = some (some e, s') → Pulls i s' es q → Pulls i s (e :: es) q
+/-- The implementation may keep transport state separately. These
+operations describe the owned service endpoint, whose lower calls are
+already ordered and authenticated by that transport. Translation failure
+is the outer none; an idle source is an Output containing none. -/
+structure Implementation where
+  Machine : Type
+  create : Config → Option Machine
+  call : Machine → Input → Option (Output × Machine)
+  view : Machine → State
+  writeRoom : Machine → Bool
+  receiveRoom : Machine → Bool
+  holds : Machine → Bool
+  holdsWire : Machine → Bool
+  retire : Machine → Option Machine
 
-/-- Every reachable state admits a finite scheduled drain, bounded by the
-spec's pending work, after which no event remains enabled. No fairness or
-delivery assumption is hidden in the implementation or its configuration. -/
-theorem Obligations.drain {i : Implementation} (h : Obligations i) {cfg : Config} {s : i.Machine}
-    {tr : List Action} {g : State} (hr : i.Run cfg s tr) (hg : replay cfg tr = some g) :
-    ∃ es q g', i.Pulls s es q ∧ es.length ≤ g.pending ∧
-      i.Run cfg q (tr ++ es.map Action.pull) ∧
-      replay cfg (tr ++ es.map Action.pull) = some g' ∧ ∀ e, g'.pull cfg e = none := by
-  obtain ⟨⟨ev, q⟩, hn⟩ := (h.total cfg s tr hr).2.1
-  cases ev with
-  | none =>
-    refine ⟨[], s, g, .nil, Nat.zero_le _, by simpa using hr, by simpa using hg, ?_⟩
-    intro e
-    cases he : g.pull cfg e with
-    | none => rfl
-    | some g' =>
-      obtain ⟨e', q', hq⟩ := (h.progress cfg s tr g hr hg).1 ⟨e, by simp [he]⟩
-      rw [hn] at hq
-      cases hq
-  | some e =>
-    have hr' : i.Run cfg q (tr ++ [.pull e]) := .pull hr hn
-    obtain ⟨g', hg'⟩ := Option.isSome_iff_exists.mp (h.safety cfg q _ hr')
-    have step : g.pull cfg e = some g' := by
-      rw [replay_append, hg] at hg'
-      exact hg'
-    have decrease := pull_decreases (Inv.replay hg) step
-    obtain ⟨es, q', g'', hp, hb, hrun, hrep, hempty⟩ := h.drain hr' hg'
-    refine ⟨e :: es, q', g'', .cons hn hp, ?_, ?_, ?_, hempty⟩
-    · simp only [List.length_cons]; omega
-    · simpa [List.map_cons, List.append_assoc] using hrun
-    · simpa [List.map_cons, List.append_assoc] using hrep
-termination_by g.pending
+inductive Implementation.Reachable (i : Implementation) (c : Config) : i.Machine → Prop
+  | initial {s} : i.create c = some s → Reachable i c s
+  | step {s t input output} : Reachable i c s →
+      i.call s input = some (output, t) → Reachable i c t
 
-/-- Remaining bytes plus the ordered send barrier. -/
-def State.sendPending (s : State) : Nat :=
-  s.send.hist.held + (if s.send.hist.cleanEnd then 0 else 1)
+/-- Endpoint refinement is stated on actual operations and observations.
+The byte-history, memory and progress theorems below are consequences;
+none is an assumption in the endpoint's environment. -/
+structure Obligations (i : Implementation) : Prop where
+  initial : ∀ c, ∃ s, i.create c = some s ∧ i.view s = {}
+  calls : ∀ c s input, i.Reachable c s →
+    ∃ output t, i.call s input = some (output, t) ∧
+      call c (i.view s) input = (output, i.view t)
+  observations : ∀ c s, i.Reachable c s →
+    i.writeRoom s = decide (roomWrite c (i.view s)) ∧
+    i.receiveRoom s = decide (roomReceive c (i.view s)) ∧
+    i.holds s = holds c (i.view s) ∧ i.holdsWire s = holdsWire c (i.view s)
+  retirement : ∀ c s, i.Reachable c s →
+    i.retire s = if (i.view s).retirable then none else some s
 
-theorem transmit_decreases {cfg : Config} {s s' : State} (inv : Inv cfg s) {room : Nat} {w : Wire}
-    (hw : s.transmit room w = some s') : s'.sendPending < s.sendPending := by
-  cases w with
-  | bytes b =>
-    simp only [State.transmit] at hw
-    split at hw
-    · rename_i hc
-      cases hw
-      have hl := (inv.send.extend hc.2.1 hc.2.2.2).2
-      have hp := inv.send.1.length_le
-      have hb := List.length_pos_iff.mpr hc.2.1
-      simp only [List.length_append] at hl
-      simp only [State.sendPending, DirectionHistory.held, hc.1, Bool.false_eq_true,
-        ↓reduceIte, List.length_append]
-      omega
-    · simp at hw
-  | fin =>
-    simp only [State.transmit] at hw
-    split at hw
-    · rename_i hc
-      cases hw
-      simp [State.sendPending, DirectionHistory.held, hc.2.1]
-    · simp at hw
+theorem Obligations.traced {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} (run : i.Reachable c s) :
+    ∃ history, Traced c (i.view s) history := by
+  induction run with
+  | @initial s created =>
+    obtain ⟨t, ht, hv⟩ := h.initial c
+    rw [created] at ht
+    cases ht
+    rw [hv]
+    exact ⟨{}, .initial⟩
+  | @step s t input output prev hc ih =>
+    obtain ⟨history, trace⟩ := ih
+    obtain ⟨o, t', ht, hs⟩ := h.calls c s input prev
+    rw [hc] at ht
+    cases ht
+    have hr := Traced.step input trace
+    rw [hs] at hr
+    exact ⟨_, hr⟩
 
-/-- Consecutive transport opportunities with the stated byte capacity. -/
-inductive Implementation.Transmits (i : Implementation) (room : Nat) :
-    i.Machine → List Wire → i.Machine → Prop
-  | nil {s} : Transmits i room s [] s
-  | cons {s s' q w ws} : i.transmit s room = some (some w, s') →
-      Transmits i room s' ws q → Transmits i room s (w :: ws) q
+theorem Obligations.memory {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} (run : i.Reachable c s) :
+    Bounded c.send (i.view s).send ∧ Bounded c.recv (i.view s).recv := by
+  obtain ⟨history, trace⟩ := h.traced run
+  exact Service.memory trace
 
-/-- Repeated transport opportunities exhaust enabled sends in finitely many
-calls. With no byte capacity the result may still be blocked on data;
-otherwise each data transfer advances the delivered prefix. -/
-theorem Obligations.flush {i : Implementation} (h : Obligations i) {cfg : Config} {s : i.Machine}
-    {tr : List Action} {g : State} (room : Nat) (hr : i.Run cfg s tr) (hg : replay cfg tr = some g) :
-    ∃ ws q g', i.Transmits room s ws q ∧ ws.length ≤ g.sendPending ∧
-      i.Run cfg q (tr ++ ws.map (Action.transmit room)) ∧
-      replay cfg (tr ++ ws.map (Action.transmit room)) = some g' ∧ ∀ w, g'.transmit room w = none := by
-  obtain ⟨⟨out, q⟩, hn⟩ := (h.total cfg s tr hr).2.2.1 room
-  cases out with
-  | none =>
-    refine ⟨[], s, g, .nil, Nat.zero_le _, by simpa using hr, by simpa using hg, ?_⟩
-    intro w
-    cases hw : g.transmit room w with
-    | none => rfl
-    | some g' =>
-      obtain ⟨w', q', hq⟩ := (h.progress cfg s tr g hr hg).2.1 room ⟨w, by simp [hw]⟩
-      rw [hn] at hq
-      cases hq
-  | some w =>
-    have hr' : i.Run cfg q (tr ++ [.transmit room w]) := .transmit hr hn
-    obtain ⟨g', hg'⟩ := Option.isSome_iff_exists.mp (h.safety cfg q _ hr')
-    have step : g.transmit room w = some g' := by
-      rw [replay_append, hg] at hg'
-      exact hg'
-    have decrease := transmit_decreases (Inv.replay hg) step
-    obtain ⟨ws, q', g'', hp, hb, hrun, hrep, hempty⟩ := h.flush room hr' hg'
-    refine ⟨w :: ws, q', g'', .cons hn hp, ?_, ?_, ?_, hempty⟩
-    · simp only [List.length_cons]; omega
-    · simpa [List.map_cons, List.append_assoc] using hrun
-    · simpa [List.map_cons, List.append_assoc] using hrep
-termination_by g.sendPending
+theorem Obligations.history {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} (run : i.Reachable c s) :
+    ∃ history, Traced c (i.view s) history ∧
+      history.send.delivered <+: history.send.accepted ∧
+      history.recv.delivered <+: history.recv.accepted := by
+  obtain ⟨history, trace⟩ := h.traced run
+  exact ⟨history, trace, delivered_prefix trace⟩
 
-#print axioms pull_decreases
+inductive Implementation.Run (i : Implementation) :
+    i.Machine → List (Input × Output) → i.Machine → Prop
+  | nil {s} : Run i s [] s
+  | cons {s input output t rest last} : i.call s input = some (output, t) →
+      Run i t rest last → Run i s ((input, output) :: rest) last
+
+theorem Implementation.Run.reachable {i : Implementation} {c : Config}
+    {s t : i.Machine} {tr} (run : i.Run s tr t) (start : i.Reachable c s) :
+    i.Reachable c t := by
+  induction run with
+  | nil => exact start
+  | cons hc _ ih => exact ih (.step start hc)
+
+theorem Obligations.lift {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} {tr : List (Input × Output)} {last : State}
+    (start : i.Reachable c s) (run : Run c (i.view s) tr last) :
+    ∃ t, i.Run s tr t ∧ i.view t = last := by
+  generalize hv : i.view s = g at run
+  induction run generalizing s with
+  | nil => exact ⟨s, .nil, hv⟩
+  | @cons g input output next rest last hc _ ih =>
+    obtain ⟨o, t, ht, hs⟩ := h.calls c s input start
+    rw [hv, hc] at hs
+    cases hs
+    obtain ⟨endState, hr, he⟩ := ih (.step start ht) rfl
+    exact ⟨endState, .cons ht hr, he⟩
+
+theorem Obligations.drain {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} (start : i.Reachable c s) :
+    ∃ (es : List Event) (t : i.Machine),
+      i.Run s (es.map fun e => (.pull, .event (some e))) t ∧
+      es.length ≤ (i.view s).pending ∧ i.holds t = false := by
+  obtain ⟨es, last, run, length, empty⟩ := finite_drain c (i.view s)
+  obtain ⟨t, hr, ht⟩ := h.lift start run
+  refine ⟨es, t, hr, length, ?_⟩
+  rw [(h.observations c t (hr.reachable start)).2.2.1, ht, empty]
+
+theorem Obligations.flush {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} (start : i.Reachable c s) :
+    ∃ (ws : List Wire) (t : i.Machine),
+      i.Run s (ws.map fun w => (.transmit, .wire (some w))) t ∧
+      ws.length ≤ (i.view s).sendPending ∧ i.holdsWire t = false := by
+  obtain ⟨ws, last, run, length, empty⟩ := finite_flush c (i.view s)
+  obtain ⟨t, hr, ht⟩ := h.lift start run
+  refine ⟨ws, t, hr, length, ?_⟩
+  rw [(h.observations c t (hr.reachable start)).2.2.2, ht, empty]
+
+theorem Obligations.retirement_empty {i : Implementation} (h : Obligations i)
+    {c : Config} {s : i.Machine} (run : i.Reachable c s) (retired : i.retire s = none) :
+    (i.view s).send.queue = [] ∧ (i.view s).recv.queue = [] := by
+  obtain ⟨history, trace⟩ := h.traced run
+  rw [h.retirement c s run] at retired
+  split at retired
+  · exact Service.retirement_empty trace (by assumption)
+  · contradiction
+
+
+#print axioms Obligations.memory
+#print axioms Obligations.history
 #print axioms Obligations.drain
-#print axioms transmit_decreases
 #print axioms Obligations.flush
+#print axioms Obligations.retirement_empty
 
 end ByteStream.Service
