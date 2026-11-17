@@ -15,6 +15,10 @@ package linkEngineSpec where
 
 @[default_target] lean_lib Capacity
 
+@[default_target] lean_lib LinkCollection
+
+@[default_target] lean_lib NdRefinement
+
 @[default_target] lean_lib FictionetEngineLink
 
 @[default_target] lean_lib LinkAddress

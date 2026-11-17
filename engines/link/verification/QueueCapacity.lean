@@ -1,4 +1,5 @@
 import TimerCapacity
+import LinkCollection
 
 /-! Runtime actions preserve the queue and configuration invariants used
 by the timer progress proof. -/
@@ -201,7 +202,12 @@ theorem collectNeighbor_safe (s : State) (a : Ip6) : Safe (collectNeighbor s a) 
   unfold collectNeighbor
   split
   · split
-    · exact removeNeighbor_safe _ _
+    · constructor
+      · rfl
+      · rfl
+      · rfl
+      · intro _ old n member
+        exact old n (List.mem_filter.mp member).1
     · exact Safe.refl _
   · exact Safe.refl _
 
@@ -426,6 +432,7 @@ theorem reinitialize_safe (s : State) (c : Choices) : Safe (reinitialize s c) s 
     ipv6Enabled := true, rsSent := 0, rsStopped := false, sawRa := false,
     reportedNoRouters := false, rsDue := invalidated.now + (c.sample 1 1000).val,
     addresses := [], neighbors := [], destinations := [], prefixes := [], routers := [],
+    out := invalidated.out.filter (fun o => !o.isNd),
     routerCursor := 0, routerTried := [], arp := [], arpPending := [], delayed := [], announcements := [] }
   have clearedSafe : Safe cleared invalidated := by
     constructor
@@ -456,8 +463,8 @@ theorem tick_safe (s : State) (c : Choices) : Safe (tick s c) s := by
     rw [config]
     exact tick_queues s c old positive
 
-theorem effects_safe (s : State) (a : Action) (c : Choices) : Safe (effects s a c).2 s := by
-  cases a <;> simp only [effects]
+theorem rawEffects_safe (s : State) (a : Action) (c : Choices) : Safe (rawEffects s a c).2 s := by
+  cases a <;> simp only [rawEffects]
   case tick => exact tick_safe _ _
   case send4 => exact send4_safe _ _
   case arp => exact receiveArp_safe _ _
@@ -485,6 +492,32 @@ theorem effects_safe (s : State) (a : Action) (c : Choices) : Safe (effects s a 
   case reinitialize => exact reinitialize_safe _ _
   case linkAddressChanged => exact linkAddressChanged_safe _ _ _
   case drain => split <;> exact Safe.of_frame rfl rfl
+
+theorem collectOne_safe (s : State) : Safe (collectOne s) s := by
+  have config := (LinkCollection.collectOne_frame s).1
+  constructor
+  · rw [config]
+  · rw [config]
+  · rw [config]
+  · intro _ old n member
+    rw [config]
+    exact old n (LinkCollection.collectOne_neighbors s member)
+
+theorem collectFor_safe (fuel : Nat) (s : State) (a : Action) (c : Choices) :
+    Safe (collectFor fuel s a c) s := by
+  induction fuel generalizing s with
+  | zero => exact Safe.refl _
+  | succ fuel ih =>
+    simp only [collectFor]
+    split
+    · exact Safe.refl _
+    · exact (ih _).trans (collectOne_safe s)
+
+theorem effects_safe (s : State) (a : Action) (c : Choices) : Safe (effects s a c).2 s := by
+  cases a <;> simp only [effects]
+  all_goals first
+  | exact (rawEffects_safe _ _ _).trans (collectFor_safe _ _ _ _)
+  | exact rawEffects_safe _ _ _
 
 theorem step_safe (s : State) (a : Action) (c : Choices) : Safe (step s a c).2 s := by
   have raw := effects_safe s a c

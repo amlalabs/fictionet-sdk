@@ -85,6 +85,9 @@ theorem learn_out_weighted (s : State) (address : Ip6) (mac : Mac) (router : Opt
 theorem duplicateAddress_out (s : State) (a : Ip6) :
     (duplicateAddress s a).out.length ≤ s.out.length + 3 := by
   have removed := removeAddress_out s a
+  have kept := List.length_filter_le (fun o : Output => !o.isNd)
+    (emit (removeAddress s a) (.duplicate a)).out
+  simp only [emit_out] at kept
   simp only [duplicateAddress]
   split_ifs
   · simp only [emit_out]
@@ -105,7 +108,9 @@ theorem installAddress_out (s : State) (a : LocalAddress) (c : Choices)
     (installAddress s a c multicastRa).out.length ≤ s.out.length + 4 := by
   simp only [installAddress]
   split_ifs
-  all_goals simp_all [reportAssigned, emit]
+  all_goals first
+  | (apply (reportAssigned_out _ _).trans; simp [emit_out])
+  | simp [emit_out]
 
 theorem autonomousPrefix_out (s : State) (p : PrefixInfo)
     (authenticated multicastRa : Bool) (c : Choices) :
