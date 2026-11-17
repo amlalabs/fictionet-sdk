@@ -8,9 +8,8 @@ direction or the whole transport must instead terminate TLS without trying
 to send an alert through the broken direction.
 
 This module connects the common stream's terminal events to actual TLS
-steps. Data still needs the bounded record framer: a range is not a record.
-Neither this control mapping nor a type alias establishes that framing or
-the application-data provider projection.
+steps. TlsIngress supplies bounded record framing and ordered read ends
+for owned ranges. The application-data provider projection is separate.
 -/
 
 namespace TlsEngine.ByteStream

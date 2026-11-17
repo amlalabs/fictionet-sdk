@@ -1,5 +1,5 @@
 import Std
-import TlsProtoSpec
+import TlsRecordCodec
 import KeysProtoSpec
 import X509ProtoSpec
 import Asn1ProtoSpec
@@ -309,14 +309,8 @@ structure Codec where
   encodable : Body → Prop
   decode : Bytes → Decode
   extension : Place → UInt16 → Bytes → Option ExtValue
-  /-- Section 5: common outer record view. TLSCiphertext.opaqueType maps to
-  ctype and encryptedRecord to fragment. Decode the header and exact framed
-  body here; recordChecks applies the active plaintext or ciphertext limit. -/
-  record : Bytes → Option TLSPlaintext
   recordBytes : TLSPlaintext → Bytes
   header : UInt8 → UInt16 → Nat → Bytes
-  alert : Bytes → Option AlertMsg
-  alertBytes : AlertMsg → Bytes
   label : Bytes → Bytes → Nat → Bytes
   messageHash : Bytes → Bytes
   truncateHello : ClientHello → Bytes
@@ -611,12 +605,10 @@ def HkdfLabelEncoding (label context : Bytes) (length : Nat) : Bytes :=
 
 /-- RFC 8446 sections 4 and 6: the fixed codec's framing. A handshake
 message has a four-octet header, so decoding one consumes at least four
-octets and a proper prefix of one message is shorter than 4 + 2^24 octets.
-An alert is two octets. -/
+octets and a proper prefix of one message is shorter than 4 + 2^24 octets. -/
 def CodecFraming (w : Codec) : Prop :=
   (∀ bytes m rest, w.decode bytes = .message m rest → rest.length + 4 ≤ bytes.length) ∧
-  (∀ bytes, w.decode bytes = .incomplete → bytes.length < 4 + 2 ^ 24) ∧
-  (∀ a, (w.alertBytes a).length = 2)
+  (∀ bytes, w.decode bytes = .incomplete → bytes.length < 4 + 2 ^ 24)
 
 /-- RFC 8446 section 5.2: every AEAD the service implements adds exactly its
 fixed expansion, which MUST NOT exceed 255 octets. -/
@@ -1628,7 +1620,7 @@ inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
       c.writeClosed = false →
       SendRecord w k cfg { c with outgoingFragment := [] } 21
-        (w.alertBytes ⟨2, a⟩) d wire →
+        (Tls.alertG.enc ⟨2, a⟩) d wire →
       Abort w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → Abort w k cfg c a (erase c) [.log a, .failed a]
@@ -1762,7 +1754,7 @@ def contentChecks (w : Codec) (cfg : Config) (c : State)
    ((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
    ((kind = 23 → earlyAllowed cfg c false →
       c.earlyReceived + bytes.length ≤ earlyLimit w cfg c), 10),
-   ((kind = 21 → (w.alert bytes).isSome), 50)]
+   ((kind = 21 → (decodeAlert bytes).isSome), 50)]
 
 /-- Section 6.1 closure is directional. user_canceled suppresses further
 application input, but processing continues far enough to distinguish the
@@ -1781,14 +1773,14 @@ inductive Deliver (w : Codec) (k : Crypto) (cfg : Config) :
   | canceledData (c : State) (kind : UInt8) (bytes : Bytes) :
       c.readCanceled = true → kind ≠ 21 → Deliver w k cfg c kind bytes c []
   | closure (c : State) (bytes : Bytes) (a : AlertMsg) :
-      Good (contentChecks w cfg c 21 bytes) → w.alert bytes = some a → a.description = 0 →
+      Good (contentChecks w cfg c 21 bytes) → decodeAlert bytes = some a → a.description = 0 →
       Deliver w k cfg c 21 bytes { c with readClosed := true, incomingFragment := [] }
         [.peerAlert 0, .cleanEnd]
   | canceled (c : State) (bytes : Bytes) (a : AlertMsg) :
-      Good (contentChecks w cfg c 21 bytes) → w.alert bytes = some a → a.description = 90 →
+      Good (contentChecks w cfg c 21 bytes) → decodeAlert bytes = some a → a.description = 90 →
       Deliver w k cfg c 21 bytes { c with readCanceled := true } [.peerAlert 90]
   | fatal (c : State) (bytes : Bytes) (a : AlertMsg) :
-      Good (contentChecks w cfg c 21 bytes) → w.alert bytes = some a →
+      Good (contentChecks w cfg c 21 bytes) → decodeAlert bytes = some a →
       a.description ≠ 0 → a.description ≠ 90 →
       Deliver w k cfg c 21 bytes (erase c)
         [.peerAlert a.description, .log a.description, .failed a.description, .closeWrite]
@@ -1960,11 +1952,11 @@ There are no unchecked peer-authentication booleans in the input interface. -/
 inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
     State → Input → State → List Effect → Prop where
   | receive (c d : State) (wire : Bytes) (r : TLSPlaintext) (effects : List Effect) :
-      c.failed = false → c.readClosed = false → w.record wire = some r →
+      c.failed = false → c.readClosed = false → decodeRecord wire = .ok r →
       ReceiveRecord w k cfg c r d effects → Step w k cfg c (.record wire) d effects
-  | malformedRecord (c d : State) (wire : Bytes) (effects : List Effect) :
-      c.failed = false → c.readClosed = false → w.record wire = none →
-      Abort w k cfg c 50 d effects → Step w k cfg c (.record wire) d effects
+  | malformedRecord (c d : State) (wire : Bytes) (alert : UInt8) (effects : List Effect) :
+      c.failed = false → c.readClosed = false → decodeRecord wire = .error alert →
+      Abort w k cfg c alert d effects → Step w k cfg c (.record wire) d effects
   | ignored (c : State) (wire : Bytes) :
       (c.failed = true ∨ c.readClosed = true) → Step w k cfg c (.record wire) c []
   | send (c sent : State) (m : Body) (phase : Phase) (effects : List Effect) :
@@ -2015,12 +2007,12 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       Step w k cfg c .changeCipherSpec c [.wire (w.recordBytes ⟨20, 0x0303, [1]⟩)]
   | close (c d : State) (wire : Bytes) :
       c.failed = false → c.writeClosed = false →
-      SendRecord w k cfg c 21 (w.alertBytes ⟨1, 0⟩) d wire →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire →
       Step w k cfg c .close { d with writeClosed := true, outgoingFragment := [] }
         [.wire wire, .closeWrite]
   | cancel (c d : State) (wire : Bytes) :
       c.failed = false → c.writeClosed = false →
-      SendRecord w k cfg c 21 (w.alertBytes ⟨1, 90⟩) d wire →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire →
       Step w k cfg c .cancel { d with writeCanceled := true } [.wire wire]
   | cleanEnd (c : State) :
       c.readClosed = true → Step w k cfg c .transportEnd c []
@@ -2257,22 +2249,8 @@ def codec : Codec where
   encodable m := m.syn .sha256 ∧ m.enc.length < 2 ^ 24
   decode := peerMessage
   extension := extension
-  record bytes :=
-    if bytes = recordBytes (peerRecord (.serverHello serverHello)) then
-      some (peerRecord (.serverHello serverHello))
-    else if bytes = recordBytes (peerRecord (.encryptedExtensions encryptedExtensions)) then
-      some (peerRecord (.encryptedExtensions encryptedExtensions))
-    else if bytes = recordBytes (peerRecord (.certificate certificate)) then
-      some (peerRecord (.certificate certificate))
-    else if bytes = recordBytes (peerRecord (.certificateVerify verify)) then
-      some (peerRecord (.certificateVerify verify))
-    else if bytes = recordBytes (peerRecord (.finished finishedBytes)) then
-      some (peerRecord (.finished finishedBytes))
-    else none
   recordBytes := recordBytes
   header kind version length := [kind] ++ Tls.u16 version ++ Tls.be 2 length
-  alert _ := none
-  alertBytes a := [a.level, a.description]
   label := HkdfLabelEncoding
   messageHash bytes := [254] ++ Tls.be 3 bytes.length ++ bytes
   truncateHello _ := []
@@ -2374,7 +2352,7 @@ theorem supported : Supported codec crypto config := by
   · have header : ∀ m, 4 ≤ (encode m).length := by
       intro m
       simp [encode, Tls.handshakeG, Tls.u8, Tls.be]
-    refine ⟨?_, ?_, fun _ => rfl⟩
+    refine ⟨?_, ?_⟩
     · intro bytes m rest decoded
       simp only [codec, peerMessage] at decoded
       split_ifs at decoded with h1 h2 h3 h4 h5
@@ -2625,7 +2603,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
     (ready : c.failed = false ∧ c.readClosed = false ∧ c.readCanceled = false ∧
       c.incomingFragment = [] ∧ (readTraffic config c).epoch = .handshake ∧
       c.suite = 0x1301 ∧ (readTraffic config c).sequence < 2 ^ 64)
-    (framed : codec.record (recordBytes (peerRecord m)) = some (peerRecord m) ∧
+    (framed : decodeRecord (recordBytes (peerRecord m)) = .ok (peerRecord m) ∧
       codec.decode (encode m) = .message m [] ∧ (peerRecord m).ctype = 23 ∧
       (peerRecord m).fragment = inner 22 (encode m) 0 ∧
       (inner 22 (encode m) 0).length ≤ 16385 ∧ encode m ≠ [])

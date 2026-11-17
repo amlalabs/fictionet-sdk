@@ -32,3 +32,9 @@ package tlsSpec where
 @[default_target] lean_lib TlsKeyUpdateFacts
 
 @[default_target] lean_lib TlsByteStream
+
+@[default_target] lean_lib TlsRecordCodec
+
+@[default_target] lean_lib TlsRecordFraming
+
+@[default_target] lean_lib TlsIngress
