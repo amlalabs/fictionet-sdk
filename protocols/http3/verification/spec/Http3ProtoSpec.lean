@@ -928,139 +928,80 @@ def valuesOf (fs : FieldList) («name» : String) : List Bytes :=
 
 /-- unreserved = ALPHA / DIGIT / "-" / "." / "_" / "~" (RFC 3986 §2.3). -/
 def isUnreserved (b : UInt8) : Bool :=
-  isAlpha b || isDigit b || b == 0x2d || b == 0x2e || b == 0x5f || b == 0x7e
+  HttpSemantics.unreserved (semanticsByte b)
 
 /-- sub-delims = "!" / "$" / "&" / "'" / "(" / ")" / "*" / "+" / "," / ";" / "="
 (RFC 3986 §2.2). -/
-def isSubDelim (b : UInt8) : Bool := (lit "!$&'()*+,;=").contains b
+def isSubDelim (b : UInt8) : Bool := HttpSemantics.subdelim (semanticsByte b)
 
 /-- pchar = unreserved / pct-encoded / sub-delims / ":" / "@" (RFC 3986 §3.3), without
 pct-encoded, which `pctOk` handles. -/
-def isPchar (b : UInt8) : Bool := isUnreserved b || isSubDelim b || b == 0x3a || b == 0x40
+def isPchar (b : UInt8) : Bool := HttpSemantics.pchar (semanticsByte b)
 
 /-- A string of `allowed` characters and pct-encoded octets, pct-encoded = "%" HEXDIG
 HEXDIG (RFC 3986 §2.1). -/
-def pctOk (allowed : UInt8 → Bool) : Bytes → Bool
-  | [] => true
-  | c :: rest =>
-    if c == 0x25 then
-      match rest with
-      | a :: b :: r => isHexDig a && isHexDig b && pctOk allowed r
-      | _ => false
-    else allowed c && pctOk allowed rest
+def pctOk (allowed : UInt8 → Bool) (bs : Bytes) : Bool :=
+  HttpSemantics.uriChars (fun b => allowed (protocolByte b)) (semanticsBytes bs)
 
 /-- Split URI and field components at `sep` ("" gives [""])
 (RFC 3986 §3.2 to §3.4; RFC 9110 §8.6). -/
 def splitOnByte (sep : UInt8) (bs : Bytes) : List Bytes :=
-  bs.foldr (fun b acc =>
-    if b == sep then [] :: acc
-    else match acc with
-      | [] => [[b]]
-      | x :: xs => (b :: x) :: xs) [[]]
+  ((semanticsBytes bs).splitOn (semanticsByte sep)).map protocolBytes
 
 /-- Split a URI component at its first delimiter (RFC 3986 §3.2 to §3.4). -/
-def splitFirst (sep : UInt8) : Bytes → Bytes × Option Bytes
-  | [] => ([], none)
-  | b :: rest =>
-    if b == sep then ([], some rest)
-    else let p := splitFirst sep rest; (b :: p.1, p.2)
+def splitFirst (sep : UInt8) (bs : Bytes) : Bytes × Option Bytes :=
+  let p := HttpSemantics.splitFirst (semanticsByte sep) (semanticsBytes bs)
+  (protocolBytes p.1, p.2.map protocolBytes)
 
 /-- scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) (RFC 3986 §3.1). -/
 def isScheme (s : Bytes) : Bool :=
-  match s with
-  | [] => false
-  | c :: rest =>
-    isAlpha c && rest.all (fun b => isAlpha b || isDigit b || b == 0x2b || b == 0x2d || b == 0x2e)
+  HttpSemantics.scheme (semanticsBytes s)
 
 /-- dec-octet: 0 to 255 in decimal without leading zeros (RFC 3986 §3.2.2). -/
 def isDecOctet (g : Bytes) : Bool :=
-  1 ≤ g.length && g.length ≤ 3 && g.all isDigit && (g.length == 1 || g.head? != some 0x30) &&
-  decide (decimalValue g ≤ 255)
+  HttpSemantics.decOctet (semanticsBytes g)
 
 /-- IPv4address = dec-octet "." dec-octet "." dec-octet "." dec-octet (RFC 3986 §3.2.2). -/
 def isIPv4 (bs : Bytes) : Bool :=
-  let gs := splitOnByte 0x2e bs
-  gs.length == 4 && gs.all isDecOctet
+  HttpSemantics.ipv4 (semanticsBytes bs)
 
 /-- h16 = 1*4HEXDIG (RFC 3986 §3.2.2). -/
-def isH16 (g : Bytes) : Bool := 1 ≤ g.length && g.length ≤ 4 && g.all isHexDig
+def isH16 (g : Bytes) : Bool := HttpSemantics.h16 (semanticsBytes g)
 
 /-- The number of 16-bit pieces in one side of an IPv6 address (the part before or after
 "::", or the whole address), each an h16 separated by ":", where the last piece of
 the address may be an IPv4address standing for two pieces (ls32, RFC 3986 §3.2.2).
 `none` if the side is not of that form. -/
 def ipv6Pieces (side : Bytes) (endsAddress : Bool) : Option Nat :=
-  if side.isEmpty then some 0
-  else
-    let gs := splitOnByte 0x3a side
-    match gs.getLast? with
-    | none => none
-    | some g =>
-      if endsAddress && isIPv4 g && gs.dropLast.all isH16 then some (gs.length + 1)
-      else if gs.all isH16 then some gs.length
-      else none
+  HttpSemantics.ipv6Pieces (semanticsBytes side) endsAddress
 
 /-- The bytes before and after the first "::", if any (RFC 3986 §3.2.2). -/
-def splitDoubleColon : Bytes → Option (Bytes × Bytes)
-  | [] => none
-  | a :: rest =>
-    match rest with
-    | b :: rest' =>
-      if a == 0x3a && b == 0x3a then some ([], rest')
-      else (splitDoubleColon rest).map (fun p => (a :: p.1, p.2))
-    | [] => none
+def splitDoubleColon (bs : Bytes) : Option (Bytes × Bytes) :=
+  (HttpSemantics.doubleColon (semanticsBytes bs)).map
+    (fun p => (protocolBytes p.1, protocolBytes p.2))
 
 /-- IPv6address (RFC 3986 §3.2.2): eight pieces, or at most seven around a single "::"
 that stands for one or more zero pieces; the nine ABNF alternatives are exactly these
 cases. -/
 def isIPv6 (bs : Bytes) : Bool :=
-  match splitDoubleColon bs with
-  | none => ipv6Pieces bs true == some 8
-  | some (l, r) =>
-    match ipv6Pieces l false, ipv6Pieces r true with
-    | some a, some b => decide (a + b ≤ 7)
-    | _, _ => false
+  HttpSemantics.ipv6 (semanticsBytes bs)
 
 /-- IPvFuture = "v" 1*HEXDIG "." 1*( unreserved / sub-delims / ":" ) (RFC 3986 §3.2.2). -/
 def isIPvFuture (bs : Bytes) : Bool :=
-  match bs with
-  | [] => false
-  | v :: rest =>
-    (v == 0x76 || v == 0x56) &&
-    (match splitFirst 0x2e rest with
-     | (hex, some tail) =>
-       !hex.isEmpty && hex.all isHexDig && !tail.isEmpty &&
-       tail.all (fun b => isUnreserved b || isSubDelim b || b == 0x3a)
-     | (_, none) => false)
+  HttpSemantics.ipvFuture (semanticsBytes bs)
 
 /-- host = IP-literal / IPv4address / reg-name, IP-literal = "[" ( IPv6address /
 IPvFuture ) "]", reg-name = *( unreserved / pct-encoded / sub-delims ) (RFC 3986
 §3.2.2). Every IPv4address is also a reg-name. -/
 def isHost (h : Bytes) : Bool :=
-  match h with
-  | [] => true
-  | c :: rest =>
-    if c == 0x5b then
-      match rest.getLast? with
-      | some e => e == 0x5d && (isIPv6 rest.dropLast || isIPvFuture rest.dropLast)
-      | none => false
-    else pctOk (fun b => isUnreserved b || isSubDelim b) h
+  HttpSemantics.host (semanticsBytes h)
 
 /-- Splitting host [ ":" port ]: an IP-literal ends at "]"; a reg-name or IPv4address
 cannot contain ":", so the first ":" starts the port. `none` if an IP-literal is not
 closed or is followed by something other than ":" (RFC 3986 §3.2). -/
 def parseHostPort (hp : Bytes) : Option (Bytes × Option Bytes) :=
-  match hp with
-  | [] => some ([], none)
-  | c :: rest =>
-    if c == 0x5b then
-      match splitFirst 0x5d rest with
-      | (ins, some after) =>
-        match after with
-        | [] => some (c :: ins ++ [0x5d], none)
-        | d :: port => if d == 0x3a then some (c :: ins ++ [0x5d], some port) else none
-      | (_, none) => none
-    else some (splitFirst 0x3a hp)
+  (HttpSemantics.hostPort (semanticsBytes hp)).map
+    (fun p => (protocolBytes p.1, p.2.map protocolBytes))
 
 /-- port = *DIGIT (RFC 3986 §3.2.3). -/
 def isPort (p : Bytes) : Bool := p.all isDigit
@@ -1068,16 +1009,7 @@ def isPort (p : Bytes) : Bool := p.all isDigit
 /-- authority = [ userinfo "@" ] host [ ":" port ], userinfo = *( unreserved /
 pct-encoded / sub-delims / ":" ) (RFC 3986 §3.2, §3.2.1). -/
 def isAuthority (a : Bytes) : Bool :=
-  let (ui, hp) : Option Bytes × Bytes :=
-    match splitFirst 0x40 a with
-    | (u, some rest) => (some u, rest)
-    | (_, none) => (none, a)
-  (match ui with
-   | some u => pctOk (fun b => isUnreserved b || isSubDelim b || b == 0x3a) u
-   | none => true) &&
-  (match parseHostPort hp with
-   | some (h, p) => isHost h && (match p with | some p => isPort p | none => true)
-   | none => false)
+  HttpSemantics.authority (semanticsBytes a)
 
 /-- The host of an authority with no userinfo is empty. RFC 9110 §4.2.1 and §4.2.2:
 an "http" or "https" URI with an empty host identifier is invalid. -/
@@ -1090,12 +1022,11 @@ def emptyHost (a : Bytes) : Bool :=
 the authority-form of the request-target of CONNECT requests; see Section 7.1 of
 [HTTP])" (§4.4). authority-form = uri-host ":" port (RFC 9110 §7.1), with no userinfo;
 "There is no default port; a client MUST send the port number" (RFC 9110 §9.3.6), so
-the port is not empty; and a host to connect to is not empty. -/
+the port is not empty; and a host to connect to is not empty. The old digit-only
+port check also admitted numbers outside the TCP port range. The shared CONNECT
+rule checks the actual port domain (RFC 9110 section 9.3.6). -/
 def isAuthorityForm (a : Bytes) : Bool :=
-  !a.contains 0x40 &&
-  (match parseHostPort a with
-   | some (h, some p) => !h.isEmpty && isHost h && !p.isEmpty && isPort p
-   | _ => false)
+  HttpSemantics.connectAuthority (semanticsBytes a)
 
 /-- path-absolute = "/" [ segment-nz *( "/" segment ) ], segment = *pchar, segment-nz =
 1*pchar (RFC 3986 §3.3): a "/" not followed by a second "/", then pchars and "/". -/
@@ -1114,22 +1045,17 @@ that does not include a path component includes the value *" (the asterisk-form,
 which RFC 9110 §7.1 allows only for OPTIONS). `http` says the scheme is http or
 https. -/
 def validPath (http : Bool) (method p : Bytes) : Bool :=
-  if p == lit "*" then method == lit "OPTIONS"
-  else if p.isEmpty then !http
-  else
-    match splitFirst 0x3f p with
-    | (path, none) => isPathAbsolute path
-    | (path, some q) => isPathAbsolute path && isQuery q
+  HttpSemantics.requestPath .http3 http (semanticsBytes method) (semanticsBytes p)
 
 /-- A :status value: "the HTTP status code" (§4.3.2), a three-digit integer (RFC 9110
 §15). -/
 def parseStatus (v : Bytes) : Option Nat :=
-  if v.length == 3 && v.all isDigit then some (decimalValue v) else none
+  if v.length == 3 then HttpSemantics.decimal (semanticsBytes v) else none
 
 /-- A valid status code in HTTP/3: in 100 to 599 (RFC 9110 §15: "Values outside the range
 100..599 are invalid"), and not 101, since "HTTP/3 does not support ... the 101
 (Switching Protocols) informational status code" (§4.5). -/
-def validStatus (n : Nat) : Bool := 100 ≤ n && n ≤ 599 && n != 101
+def validStatus (n : Nat) : Bool := HttpSemantics.statusValid n && n != 101
 
 /-- The status of a response header section with exactly one valid-syntax :status
 (§4.3.2; RFC 9110 §15). -/
@@ -1150,7 +1076,7 @@ def requestPseudo : List Bytes := [lit ":method", lit ":scheme", lit ":authority
 
 /-- Whether a scheme is "http" or "https" (compared case-insensitively, RFC 3986 §3.1).
 These are the schemes §4.3.1 names as having "a mandatory authority component". -/
-def isHttpScheme (s : Bytes) : Bool := lower s == lit "http" || lower s == lit "https"
+def isHttpScheme (s : Bytes) : Bool := HttpSemantics.httpScheme (semanticsBytes s)
 
 /-- A request header section (§4.1.2, §4.2, §4.3, §4.3.1, §4.4).
 
@@ -1174,44 +1100,29 @@ Any other request:
   has no userinfo ("MUST NOT include the deprecated userinfo subcomponent") and a
   host (RFC 9110 §4.2.1); "An HTTP request that omits mandatory pseudo-header fields
   or contains invalid values for those pseudo-header fields is malformed" (§4.3.1).
-* For a scheme with a mandatory authority component, "the request MUST contain either
-  an :authority pseudo-header field or a Host header field. If these fields are
-  present, they MUST NOT be empty. If both fields are present, they MUST contain the
-  same value." For a scheme without one, when no authority is in the request target
-  (no :authority), "the request MUST NOT contain the :authority pseudo-header or Host
-  header fields". http and https have a mandatory authority; for other schemes
-  whether they do is defined by the scheme, which this spec does not know, so a
-  receiver may apply either rule (`may`).
+* A scheme with a mandatory authority requires nonempty :authority or Host and
+  equal values if both occur. The shared rule fixes this for http and https.
+  Other schemes supply their requirement through `otherMandatory`. It is not a
+  receiver MAY. Absence in the actual target forbids both fields, through the
+  separate contextual `HttpSemantics.TargetAuthorityOmitted` obligation.
+  The old check inferred target absence from missing :authority. That was wrong:
+  Host alone can convey an authority present in the actual target.
 * A repeated :authority: §4.3.1 requires "exactly one value" only for :method, :scheme
   and :path, so a receiver may treat two :authority fields as an invalid value or
   not (`may`). -/
+def requestHeaderCheckWith (extraConnection otherMandatory : Bytes → Bool)
+    (fs : FieldList) : Malformed :=
+  { must := !HttpSemantics.sectionValid .http3 .request
+      (fun b => extraConnection (protocolBytes b))
+      (fun b => otherMandatory (protocolBytes b)) (semanticsFields fs)
+    may := decide (1 < (valuesOf fs ":authority").length) }
+
+/-- Base HTTP/3 field grammar with no additional scheme or connection-field
+rules. Endpoints that support an extension scheme use `requestHeaderCheckWith`
+with its semantics. Complete target duties are stated by the shared message
+contract; this field-only check does not invent a target URI. -/
 def requestHeaderCheck (fs : FieldList) : Malformed :=
-  let base :=
-    badFieldLines fs || pseudoAfterRegular fs ||
-    fs.any (fun f => isPseudo f.1 && !requestPseudo.contains f.1) ||
-    fs.any (fun f => isConnectionSpecific f.1 || teBad true f)
-  let auths := valuesOf fs ":authority"
-  let hosts := valuesOf fs "host"
-  match valuesOf fs ":method" with
-  | [m] =>
-    if m == lit "CONNECT" then
-      { must := base || !(valuesOf fs ":scheme").isEmpty || !(valuesOf fs ":path").isEmpty ||
-                auths.isEmpty || auths.any (fun a => !isAuthorityForm a)
-        may := decide (1 < auths.length) }
-    else
-      match valuesOf fs ":scheme", valuesOf fs ":path" with
-      | [s], [p] =>
-        let http := isHttpScheme s
-        let mandatoryBroken :=
-          (auths.isEmpty && hosts.isEmpty) || auths.any List.isEmpty || hosts.any List.isEmpty ||
-          (!auths.isEmpty && hosts.any (fun h => auths.any (fun a => a != h)))
-        let absentBroken := auths.isEmpty && !hosts.isEmpty
-        { must := base || !isToken m || !isScheme s || !validPath http m p ||
-                  auths.any (fun a => !isAuthority a) ||
-                  (http && (mandatoryBroken || auths.any (fun a => a.contains 0x40 || emptyHost a)))
-          may := decide (1 < auths.length) || (!http && (mandatoryBroken || absentBroken)) }
-      | _, _ => { must := true }
-  | _ => { must := true }
+  requestHeaderCheckWith (fun _ => false) (fun _ => false) fs
 
 /-- A response header section, interim or final (§4.1.2, §4.2, §4.3, §4.3.2, §4.5):
 field characters and uppercase names, pseudo-header fields after regular ones, any
@@ -1220,15 +1131,14 @@ which "MUST NOT appear in responses", §4.3), connection-specific fields, and TE
 is allowed only in a request header (§4.2). "a single ':status' pseudo-header field
 ... MUST be included in all responses; otherwise, the response is malformed"
 (§4.3.2); its value must be a valid status (`validStatus`). -/
+def responseHeaderCheckWith (extraConnection : Bytes → Bool) (fs : FieldList) : Malformed :=
+  { must := !HttpSemantics.sectionValid .http3 .response
+      (fun b => extraConnection (protocolBytes b)) (fun _ => false) (semanticsFields fs) }
+
+/-- Base response field grammar. Extension-defined connection fields are
+supplied to `responseHeaderCheckWith` (RFC 9114 section 4.2). -/
 def responseHeaderCheck (fs : FieldList) : Malformed :=
-  { must := badFieldLines fs || pseudoAfterRegular fs ||
-            fs.any (fun f => isPseudo f.1 && f.1 != lit ":status") ||
-            fs.any (fun f => isConnectionSpecific f.1 || teBad false f) ||
-            (match valuesOf fs ":status" with
-             | [v] => match parseStatus v with
-               | some n => !validStatus n
-               | none => true
-             | _ => true) }
+  responseHeaderCheckWith (fun _ => false) fs
 
 /-- A trailer section (§4.1.2, §4.2, §4.3): field characters and uppercase names,
 connection-specific fields and TE, and any pseudo-header field: "Pseudo-header fields
@@ -1237,9 +1147,47 @@ final response, arrives as a HEADERS frame after the header section and so as a
 trailer section with pseudo-header fields: "receipt of multiple requests or receipt of
 an additional HTTP response following a final HTTP response MUST be treated as
 malformed" (§4.1). -/
+def trailersCheckWith (extraConnection : Bytes → Bool) (fs : FieldList) : Malformed :=
+  { must := !HttpSemantics.sectionValid .http3 .trailers
+      (fun b => extraConnection (protocolBytes b)) (fun _ => false) (semanticsFields fs) }
+
+/-- Base trailer grammar. The full shared message contract also checks
+trailer permissions and content semantics (RFC 9110 section 6.5). -/
 def trailersCheck (fs : FieldList) : Malformed :=
-  { must := badFieldLines fs || fs.any (fun f => isPseudo f.1) ||
-            fs.any (fun f => isConnectionSpecific f.1 || teBad false f) }
+  trailersCheckWith (fun _ => false) fs
+
+/-- RFC 9114 section 4.3.1: field validation does not guess the original target.
+The same fields may convey an existing authority, but cannot accompany a target
+which has none. The target proposition comes from shared semantics. -/
+example :
+    let fs := [(lit ":method", lit "GET"), (lit ":scheme", lit "example"),
+      (lit ":path", lit "/"), (lit "host", lit "example.test")]
+    (requestHeaderCheck fs).must = false ∧ (requestHeaderCheck fs).may = false ∧
+    HttpSemantics.TargetAuthorityOmitted .http3
+      (some (HttpSemantics.ascii "example.test")) (semanticsFields fs) ∧
+    ¬HttpSemantics.TargetAuthorityOmitted .http3 none (semanticsFields fs) := by
+  unfold HttpSemantics.TargetAuthorityOmitted
+  decide +kernel
+
+/-- RFC 9114 section 4.3.1: extension policy is explicit, while http and https
+always require authority. Repeated :authority remains a permitted rejection. -/
+example :
+    let fs := [(lit ":method", lit "GET"), (lit ":scheme", lit "example"),
+      (lit ":path", lit "/")]
+    (requestHeaderCheck fs).must = false ∧
+    (requestHeaderCheckWith (fun _ => false) (fun s => s == lit "example") fs).must = true ∧
+    (requestHeaderCheck [(lit ":method", lit "GET"), (lit ":scheme", lit "https"),
+      (lit ":path", lit "/")]).must = true := by decide +kernel
+
+/-- RFC 9114 section 4.4 and RFC 9110 section 9.3.6: CONNECT uses a TCP port,
+not an arbitrary decimal URI port. HTTP/3 retains path-absolute, not HTTP/2's
+absolute-path (RFC 9114 section 4.3.1). -/
+example : isAuthorityForm (lit "example.test:443") = true ∧
+    isAuthorityForm (lit "example.test:65536") = false ∧
+    isAuthorityForm (lit "example.test:") = false ∧
+    isAuthorityForm (lit "user@example.test:443") = false ∧
+    validPath true (lit "GET") (lit "/a?b") = true ∧
+    validPath true (lit "GET") (lit "//a") = false := by decide +kernel
 
 /-- What the Content-Length field lines of a header section declare (RFC 9110 §8.6,
 Content-Length = 1*DIGIT): absent; one value; the same value repeated (in several

@@ -83,7 +83,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §8.3.1 | HTTP and HTTPS paths are nonempty, use slash for empty paths, and asterisk only for OPTIONS. | `Interface.classify` |
 | §8.3.1 | Every request has exactly one valid method, scheme and path except CONNECT. | `Interface.one`, `Interface.classify` |
 | §8.3.2 | Every response includes a status pseudo-field. | `Interface.classify` |
-| §8.4 | Pushed requests are safe and cacheable and indicate no content; unsafe/noncacheable/content-bearing promises reset the promised stream with PROTOCOL_ERROR or CANCEL. | `Interface.validPromise`, `FrameError` |
+| §8.4 | Pushed requests are safe and cacheable and indicate no content; unsafe/noncacheable/content-bearing promises reset the promised stream with PROTOCOL_ERROR. | `Interface.validPromise`, `FrameError` |
 | §8.4 | A promise contains authority; unauthorized push causes stream PROTOCOL_ERROR. | `Interface.validPromise`, `Interface.originKey`, `Interface.baseAdvance` |
 | §8.4 | Servers reject any received PUSH_PROMISE with connection PROTOCOL_ERROR. | `FrameError` |
 | §8.4.1 | Promises contain a valid complete request and safe method; unsafe methods cause promised-stream PROTOCOL_ERROR. | `Interface.classify`, `Interface.validPromise`, `FrameError` |
