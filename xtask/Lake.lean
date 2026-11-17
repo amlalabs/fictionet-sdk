@@ -8,16 +8,22 @@ open Lake System Lean
 
 private def quoted (s : String) : String := (toJson s).compress
 
-private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List String) : IO Workspace := do
+/-- The requested packages as (name, folder) pairs. -/
+private def namedFolders : List String → IO (List (String × String))
+  | [] => pure []
+  | name :: folder :: rest => return (name, folder) :: (← namedFolders rest)
+  | _ => throw <| IO.userError "expected a name for each package directory"
+
+-- Lake tells packages apart by the name they are required under. Each folder
+-- is required here under the name its dependents use, so Lake loads it once.
+private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List (String × String)) : IO Workspace := do
   let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
-  let mut index := 0
-  for folder in folders do
-    if folder == folders.head! then
+  for (name, folder) in folders do
+    if some folder == folders.head?.map (·.2) then
       let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
         | throw <| IO.userError s!"could not load {folder}"
       config := config ++ s!"packagesDir = {quoted ws.root.pkgsDir.toString}\n"
-    config := config ++ s!"\n[[require]]\nname = \"verificationPackage{index}\"\npath = {quoted folder}\n"
-    index := index + 1
+    config := config ++ s!"\n[[require]]\nname = {quoted name}\npath = {quoted folder}\n"
   let file := dir / "lakefile.toml"
   let previous ← if ← file.pathExists then IO.FS.readFile file else pure ""
   if previous != config then
@@ -32,46 +38,47 @@ private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folde
   }
   let some ws ← (loadWorkspace cfg).toBaseIO
     | throw <| IO.userError "could not load verification workspace"
+  -- Two packages in one folder would run two sets of jobs over the same build output.
+  let mut loaded : Array (FilePath × Package) := #[]
+  for pkg in ws.packages do
+    let folder ← IO.FS.realPath pkg.dir
+    if let some (_, other) := loaded.find? (·.1 == folder) then
+      throw <| IO.userError s!"{folder} is required as both {other.baseName} and {pkg.baseName}"
+    loaded := loaded.push (folder, pkg)
   return ws
 
 private def requestLine (input : IO.FS.Stream) : IO String := do
   return (← input.getLine).dropSuffix "\n" |>.toString
 
-private def canonicalPackage (aliases : NameMap Package) (pkg : Package) : Package :=
-  (aliases.find? pkg.keyName).getD pkg
-
-private def dependencyIndices (ws : Workspace) (aliases : NameMap Package) (packages : Array Package) (pkg : Package) : Array (Fin packages.size) :=
+private def dependencyIndices (ws : Workspace) (packages : Array Package) (pkg : Package) : Array (Fin packages.size) :=
   pkg.depIdxs.filterMap fun i => do
     let dep ← ws.packages[i]?
-    let dep := canonicalPackage aliases dep
     packages.findFinIdx? (·.keyName == dep.keyName)
 
-private def reindexPackage (ws : Workspace) (aliases : NameMap Package) (packages : Array Package) (i : Fin packages.size) : Nat → Package
+private def reindexPackage (ws : Workspace) (packages : Array Package) (i : Fin packages.size) : Nat → Package
   | 0 => {packages[i] with wsIdx := i, depIdxs := #[], depPkgs := #[]}
   | fuel + 1 =>
     let pkg := packages[i]
-    let deps := dependencyIndices ws aliases packages pkg
+    let deps := dependencyIndices ws packages pkg
     {pkg with
       wsIdx := i
       depIdxs := deps.map Fin.val
-      depPkgs := deps.map (reindexPackage ws aliases packages · fuel)}
+      depPkgs := deps.map (reindexPackage ws packages · fuel)}
 
-private def packageWorkspace (ws : Workspace) (aliases : NameMap Package) (pkg : Package) : Workspace := Id.run do
-  let pkg := canonicalPackage aliases pkg
+private def packageWorkspace (ws : Workspace) (pkg : Package) : Workspace := Id.run do
   let mut pending := #[pkg]
   for i in [:ws.packages.size] do
     if h : i < pending.size then
       for j in pending[i].depIdxs do
         if let some dep := ws.packages[j]? then
-          let dep := canonicalPackage aliases dep
           unless pending.any (·.keyName == dep.keyName) do
             pending := pending.push dep
   -- Preserve keys for the shared job store, but expose only this dependency closure.
   let packages := #[pkg] ++ pending.filter (·.keyName != pkg.keyName)
   let indexed := packages.mapFinIdx fun i pkg h => {
-    reindexPackage ws aliases packages ⟨i, h⟩ packages.size with
+    reindexPackage ws packages ⟨i, h⟩ packages.size with
     wsIdx := i
-    depIdxs := (dependencyIndices ws aliases packages pkg).map Fin.val
+    depIdxs := (dependencyIndices ws packages pkg).map Fin.val
   }
   return {
     ws with
@@ -129,23 +136,15 @@ private def packageFetch (queues : NameMap JobQueue) : IndexBuildFn RecBuildM :=
         {ctx with registeredJobs := jobs.getD ctx.registeredJobs} log
 
 private def buildPackages (ws : Workspace) (requests : Array (String × String)) : IO (Array Bool) := do
-  -- Aliases of one directory must share jobs: Lake removes old outputs before rebuilding.
-  let mut directories : Array (FilePath × Package) := #[]
-  let mut aliases : NameMap Package := {}
-  for pkg in ws.packages do
-    let dir ← IO.FS.realPath pkg.dir
-    let canonical := (directories.find? (·.1 == dir)).map Prod.snd |>.getD pkg
-    directories := directories.push (dir, canonical)
-    aliases := aliases.insert pkg.keyName canonical
   let store ← IO.mkRef BuildStore.empty
   let mut queues : NameMap JobQueue := {}
   for pkg in ws.packages do
     queues := queues.insert pkg.keyName (← mkJobQueue)
   let views ← requests.mapM fun (folder, _) => do
-    let dir ← IO.FS.realPath folder
-    let some (_, pkg) := directories.find? (·.1 == dir)
+    let folder ← IO.FS.realPath folder
+    let some pkg ← ws.packages.findM? fun pkg => return (← IO.FS.realPath pkg.dir) == folder
       | throw <| IO.userError s!"package not loaded: {folder}"
-    return packageWorkspace ws aliases pkg
+    return packageWorkspace ws pkg
   -- Each fetch sees only its package's imports, but all fetches share one job graph.
   let build : FetchM (Array (Job Unit)) := do
     views.mapM fun view => do
@@ -179,7 +178,8 @@ private def buildPackages (ws : Workspace) (requests : Array (String × String))
 
 script verify args do
   let token :: dir :: inputs :: folders := args
-    | throw <| IO.userError "expected workspace directory and package directories"
+    | throw <| IO.userError "expected workspace directory and named package directories"
+  let folders ← namedFolders folders
   let reply ← IO.getStdout
   let _ ← IO.setStdout (← IO.getStderr)
   let ws ← aggregate (← getWorkspace).lakeEnv dir inputs folders
