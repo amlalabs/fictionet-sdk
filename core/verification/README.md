@@ -13,24 +13,32 @@ Run `lake build` in this directory after regeneration. Before a merge, run
 `cargo xtask verify core`: it checks the translation, then builds this package
 and every Lean package that requires it.
 
-- `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`) and
-  the spec of a lower and an upper machine as one machine (`Spec.stack`),
-  which is again a two-way machine's spec. `Spec.stack_laws`: the pair's spec
-  keeps the laws when what each machine guarantees its neighbor is, through
-  the adapter, what the neighbor assumes. A pair's steps end because of a
+- `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`, and
+  its room, wake and `Progress` laws) and the spec of a lower and an upper
+  machine as one machine (`Spec.stack`), which is again a two-way machine's
+  spec. A step of the pair is one `Talk.settle`: the first machine takes the
+  inputs, then each machine steps only for a reason (its work is waiting, or
+  its neighbor holds an item it has room for) until both are at rest.
+  `Spec.stack_laws`: the pair's spec keeps the laws when what each machine
+  guarantees its neighbor is, through the adapter, what the neighbor assumes.
+  `Spec.stack_progress`: it keeps the progress laws when the two machines
+  never wait on each other (`Spec.Free`). A pair's steps end because of a
   rank on the two machines together (`Joint`), which each adjacent pair owes.
   `Calm` is a law on one machine that gives every pair of calm machines its
-  rank (`Calm.joint`) and makes their pair calm (`Calm.stack`). Reads no
-  translation.
+  rank (`Calm.joint`) and makes their pair calm (`Calm.stack`). `Starts` is
+  what a constructor owes. `Spec.over` and `Spec.ofTransitions` build a spec
+  from another spec or from a protocol's transitions. Reads no translation.
 - `Stack.lean`: what it means for a translated machine to refine its spec
-  (`Refines`), one theorem per translated function of `core/src/stack.rs`,
-  and `stack_refines`: a `Stack` of two machines that refine their specs
-  refines the pair's spec. `Refines.reach`: every state a world can bring a
-  refining machine to is one its spec reaches.
+  (`Layer`, `Refines`), one theorem per translated function of
+  `core/src/stack.rs`, and `stack_refines`: a `Stack` of two machines that
+  refine their specs refines the pair's spec. `stack_starts`: two machines
+  that start in their specs start, stacked, in the pair's. `Refines.reach`:
+  every state a world can bring a refining machine to is one its spec
+  reaches.
 - `ExampleSpec.lean`, `Example.lean`: `stack_refines` applied twice, to a
   stack of three layers of small machines translated from
-  `core/src/stack/example.rs`, and `three_layers_hold_evens` about that
-  translated stack.
+  `core/src/stack/example.rs`. `three_layers_hold_evens` and
+  `three_idle_step_rests` are about that translated stack.
 - `network-spec/`: the network's spec, a package of its own and spec only.
   `NetworkSpec.lean` is the spec; its last structure, `RequiredRefinement`,
   lists what an implementation must satisfy. `NetworkRuns.lean`: what every

@@ -24,25 +24,59 @@ structure SourceRefines {S B T : Type} (src : Source S T) (O : Outlet B T)
     ∀ n : Usize, n.val ≤ sl.val.length → ∃ s' b', src.skip s n = ok s' ∧
       Gives O.give b (sl.val.take n.val) b' ∧ R s' b'
 
-/-- A translated step meets a spec's step. From any source that meets its
-outlet, the step returns, takes `xs` from the source in order, and is the
-spec's step on `xs`. The spec's flag is whether the step answered `now`. -/
-def StepRefines {S A In : Type} (sm : SM S In)
-    (take : A → U64 → List In → Bool → A → Prop) (R : S → A → Prop) : Prop :=
-  ∀ {I B : Type} (src : Source I In) (O : Outlet B In) (Rs : I → B → Prop),
-    SourceRefines src O Rs → ∀ (now : Time) s a i b, R s a → Rs i b →
-    ∃ w s' i' xs a' b', sm.step src s now i = ok (w, s', i') ∧
-      Gives O.give b xs b' ∧ Rs i' b' ∧ take a now xs (decide (w = some now)) a' ∧ R s' a'
+/-- A translated `holds` says whether the outlet holds an item. -/
+def HoldsRefines {S B T : Type} (hd : Holds S T) (O : Outlet B T) (R : S → B → Prop) : Prop :=
+  ∀ s b, R s b → ∃ r, hd.holds s = ok r ∧ (r = true ↔ O.holds b)
 
-/-- A translated two-way machine refines its spec: both of its steps and
-both of its outputs. -/
-structure Refines {S A B U W D : Type} (below : SM S (stack.Up B)) (above : SM S (stack.Down W))
-    (up : Source S (stack.Up U)) (down : Source S (stack.Down D))
-    (Sp : Spec A B U W D) (R : S → A → Prop) : Prop where
-  below : StepRefines below Sp.takeBelow R
-  above : StepRefines above Sp.takeAbove R
-  up : SourceRefines up Sp.up R
-  down : SourceRefines down Sp.down R
+/-- A translated `room` says whether the spec has room. -/
+def RoomRefines {S A T : Type} (rm : Room S T) (room : A → Prop) (R : S → A → Prop) : Prop :=
+  ∀ s a, R s a → ∃ r, rm.room s = ok r ∧ (r = true ↔ room a)
+
+/-- A translated `wake` is the spec's wake. -/
+def WakeRefines {S A : Type} (wk : Wake S) (wake : A → Option U64) (R : S → A → Prop) : Prop :=
+  ∀ s a, R s a → wk.wake s = ok (wake a)
+
+/-- A translated step meets a spec's step. From any source that meets its
+outlet, and any state the invariant holds in, the step returns, takes `xs`
+from the source in order, and is the spec's step on `xs`. The spec's flag is
+whether the step answered `now`. With room and an item held by the source,
+it takes at least one. An answer other than `now` is the spec's wake. -/
+def StepRefines {S A In : Type} (sm : SM S In)
+    (take : A → U64 → List In → Bool → A → Prop) (room : A → Prop) (wake : A → Option U64)
+    (Inv : A → Prop) (R : S → A → Prop) : Prop :=
+  ∀ {I B : Type} (src : Source I In) (O : Outlet B In) (Rs : I → B → Prop),
+    SourceRefines src O Rs → ∀ (now : Time) s a i b, R s a → Inv a → Rs i b →
+    ∃ w s' i' xs a' b', sm.step src s now i = ok (w, s', i') ∧
+      Gives O.give b xs b' ∧ Rs i' b' ∧ take a now xs (decide (w = some now)) a' ∧ R s' a' ∧
+      (room a → O.holds b → xs ≠ []) ∧ (w ≠ some now → w = wake a')
+
+/-- The translated instances that make a type a two-way machine a `Stack`
+can hold: its two steps, its two outputs, and what a stack reads before it
+steps or pulls. -/
+structure Layer (S B U W D : Type) where
+  below : SM S (stack.Up B)
+  above : SM S (stack.Down W)
+  up : Source S (stack.Up U)
+  down : Source S (stack.Down D)
+  roomBelow : Room S (stack.Up B)
+  roomAbove : Room S (stack.Down W)
+  holdsUp : Holds S (stack.Up U)
+  holdsDown : Holds S (stack.Down D)
+  wake : Wake S
+
+/-- A translated two-way machine refines its spec: both of its steps, both
+of its outputs, and its room, held outputs and wake. -/
+structure Refines {S A B U W D : Type} (m : Layer S B U W D) (Sp : Spec A B U W D)
+    (R : S → A → Prop) : Prop where
+  below : StepRefines m.below Sp.takeBelow Sp.roomBelow Sp.wake Sp.Inv R
+  above : StepRefines m.above Sp.takeAbove Sp.roomAbove Sp.wake Sp.Inv R
+  up : SourceRefines m.up Sp.up R
+  down : SourceRefines m.down Sp.down R
+  roomBelow : RoomRefines m.roomBelow Sp.roomBelow R
+  roomAbove : RoomRefines m.roomAbove Sp.roomAbove R
+  holdsUp : HoldsRefines m.holdsUp Sp.up R
+  holdsDown : HoldsRefines m.holdsDown Sp.down R
+  wake : WakeRefines m.wake Sp.wake R
 
 /-- A translated adapter is the two functions `f` and `g`. -/
 structure AdapterRefines {Ad X X' Y' Y : Type} (ad : stack.Adapter Ad X X' Y' Y)
@@ -56,18 +90,69 @@ theorem busy_spec (w : Option Time) (now : Time) :
     stack.busy w now = ok (decide (w = some now)) := by
   cases w <;> simp [stack.busy]
 
-theorem earliest_spec (a b : Option Time) :
-    ∃ c, stack.earliest a b = ok c ∧ (c = a ∨ c = b) := by
+theorem due_spec (w : Option Time) (now : Time) :
+    ∃ r, stack.due w now = ok r ∧ (r = true ↔ Due w now) := by
+  cases w with
+  | none => exact ⟨false, rfl, by simp [Due]⟩
+  | some t => exact ⟨_, rfl, by simp [Due]⟩
+
+theorem earliest_spec (a b : Option Time) : stack.earliest a b = ok (earliest a b) := by
   unfold stack.earliest
   cases a with
-  | none => exact ⟨b, rfl, Or.inr rfl⟩
+  | none => rfl
   | some x =>
     cases b with
-    | none => exact ⟨some x, rfl, Or.inl rfl⟩
-    | some y =>
-      by_cases h : x ≤ y
-      · exact ⟨some x, by simp [h], Or.inl rfl⟩
-      · exact ⟨some y, by simp [h], Or.inr rfl⟩
+    | none => rfl
+    | some y => by_cases h : x ≤ y <;> simp [earliest, h]
+
+section Reads
+
+variable {Gv M B A T : Type} {hd : Holds Gv T} {rm : Room M T} {wk : Wake M}
+  {O : Outlet B T} {room : A → Prop} {wake : A → Option U64}
+  {Rg : Gv → B → Prop} {Rm : M → A → Prop}
+
+/-- `offers`: the giver holds an item the taker has room for. -/
+theorem offers_spec (hh : HoldsRefines hd O Rg) (hr : RoomRefines rm room Rm)
+    (gv : Gv) (b : B) (m : M) (a : A) (rg : Rg gv b) (rma : Rm m a) :
+    ∃ r, stack.offers hd rm gv m = ok r ∧ (r = true ↔ O.holds b ∧ room a) := by
+  obtain ⟨r₁, e₁, h₁⟩ := hh gv b rg
+  obtain ⟨r₂, e₂, h₂⟩ := hr m a rma
+  cases r₁ with
+  | false =>
+    refine ⟨false, by simp [stack.offers, e₁], ?_⟩
+    constructor
+    · intro h
+      cases h
+    · rintro ⟨hb, -⟩
+      exact h₁.mpr hb
+  | true =>
+    refine ⟨r₂, by simp [stack.offers, e₁, e₂], ?_⟩
+    rw [h₂]
+    exact ⟨fun h => ⟨h₁.mp rfl, h⟩, fun h => h.2⟩
+
+/-- `moves`: the taker's work is waiting, or the giver holds an item the
+taker has room for. -/
+theorem moves_spec (hh : HoldsRefines hd O Rg) (hr : RoomRefines rm room Rm)
+    (hw : WakeRefines wk wake Rm) (now : Time)
+    (gv : Gv) (b : B) (m : M) (a : A) (rg : Rg gv b) (rma : Rm m a) :
+    ∃ r, stack.moves hd rm wk now gv m = ok r ∧
+      (r = true ↔ Due (wake a) now ∨ (O.holds b ∧ room a)) := by
+  have ew := hw m a rma
+  obtain ⟨r₀, e₀, h₀⟩ := due_spec (wake a) now
+  cases r₀ with
+  | true =>
+    exact ⟨true, by simp [stack.moves, ew, e₀], by simpa using Or.inl (h₀.mp rfl)⟩
+  | false =>
+    obtain ⟨r, e, h⟩ := offers_spec hh hr gv b m a rg rma
+    refine ⟨r, by simp [stack.moves, ew, e₀, e], ?_⟩
+    rw [h]
+    constructor
+    · exact Or.inr
+    · rintro (d | k)
+      · cases h₀.mpr d
+      · exact k
+
+end Reads
 
 /-- The standard `From` of a type to itself is the identity. -/
 theorem convert_same (T : Type) (x : T) : (core.convert.FromSame T).«from» x = ok x := rfl
@@ -129,6 +214,20 @@ theorem side_down_refines {src : Source M (stack.Down Y')} {O : Outlet B Y'} {g 
     exact ⟨some (g y), { s with machine := m' }, b',
       by simp [stack.Side.Insts.Fictionet_coreSourceDown.next, e, hd y], ⟨some y, k, rfl⟩, r'⟩
 
+/-- What one machine of a stack holds to give up is what the machine holds. -/
+theorem side_holds_up {hd : Holds M (stack.Up X)} {O : Outlet B X} {f : X → X'}
+    (hh : HoldsRefines hd O R) :
+    HoldsRefines (stack.Side.Insts.Fictionet_coreHoldsUp ad hd) (O.map f)
+      (fun (v : stack.Side M Ad) a => R v.machine a) :=
+  fun s b r => hh s.machine b r
+
+/-- The same for what it holds to give down. -/
+theorem side_holds_down {hd : Holds M (stack.Down Y')} {O : Outlet B Y'} {g : Y' → Y}
+    (hh : HoldsRefines hd O R) :
+    HoldsRefines (stack.Side.Insts.Fictionet_coreHoldsDown ad hd) (O.map g)
+      (fun (v : stack.Side M Ad) a => R v.machine a) :=
+  fun s b r => hh s.machine b r
+
 end Side
 
 /-! ## `settle`
@@ -138,98 +237,178 @@ Stated once for a first and a second machine, and used for both directions. -/
 section Settle
 
 variable {F G Ad I T Bk SI Bs Af Ag K : Type}
-  {smI : SM F I} {smB : SM F Bk} {srcT : Source (stack.Side F Ad) T} {smT : SM G T}
-  {srcB : Source (stack.Side G Ad) Bk} {src : Source SI I}
-  {t : Talk Af Ag I T Bk} {Rf : F → Af → Prop} {Rg : G → Ag → Prop}
+  {smI : SM F I} {smB : SM F Bk} {rmB : Room F Bk} {wkF : Wake F}
+  {srcT : Source (stack.Side F Ad) T} {hdT : Holds (stack.Side F Ad) T}
+  {smT : SM G T} {rmT : Room G T} {wkG : Wake G}
+  {srcB : Source (stack.Side G Ad) Bk} {hdB : Holds (stack.Side G Ad) Bk}
+  {src : Source SI I}
+  {t : Talk Af Ag I T Bk} {takeRoom : Af → Prop} {If : Af → Prop} {Ig : Ag → Prop}
+  {Rf : F → Af → Prop} {Rg : G → Ag → Prop}
   {O : Outlet Bs I} {Rs : SI → Bs → Prop}
 
-/-- One round is a round of the talk. -/
-theorem round_spec (hI : StepRefines smI t.take Rf) (hB : StepRefines smB t.back Rf)
-    (hT : SourceRefines srcT t.give (fun v a => Rf v.machine a))
-    (hH : StepRefines smT t.hear Rg)
-    (hR : SourceRefines srcB t.reply (fun v a => Rg v.machine a))
-    (hs : SourceRefines src O Rs) (now : Time) (i : SI) (b : Bs)
-    (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
-    (hi : Rs i b) (rf : Rf v₁.machine af) (rg : Rg v₂.machine ag) :
-    ∃ w i' v₁' v₂' xs b' af' ag',
-      stack.round src smI smB srcT smT srcB now i v₁ v₂ = ok (w, i', v₁', v₂') ∧
-      Gives O.give b xs b' ∧ Rs i' b' ∧
-      t.round now (af, ag) xs (decide (w = some now)) (af', ag') ∧
-      Rf v₁'.machine af' ∧ Rg v₂'.machine ag' := by
-  obtain ⟨w₁, m₁, i', xs, af₁, b', e₁, g, hi', t₁, q₁⟩ :=
-    hI src O Rs hs now v₁.machine af i b rf hi
-  obtain ⟨w₂, n₁, v₁', ts, ag₁, af₂, e₂, g₂, q₁', t₂, q₂⟩ :=
-    hH srcT t.give (fun v a => Rf v.machine a) hT now v₂.machine ag
-      { v₁ with machine := m₁ } af₁ rg q₁
-  obtain ⟨w₃, m₂, v₂', rs, af₃, ag₂, e₃, g₃, q₂', t₃, q₃⟩ :=
-    hB srcB t.reply (fun v a => Rg v.machine a) hR now v₁'.machine af₂
-      { v₂ with machine := n₁ } ag₁ q₁' q₂
-  obtain ⟨c₁, ec₁, hc₁⟩ := earliest_spec w₁ w₂
-  obtain ⟨c₂, ec₂, hc₂⟩ := earliest_spec c₁ w₃
-  have result : stack.round src smI smB srcT smT srcB now i v₁ v₂ =
-      ok (if w₁ = some now ∨ w₂ = some now ∨ w₃ = some now then some now else c₂, i',
-        { v₁' with machine := m₂ }, v₂') := by
-    unfold stack.round
-    by_cases b₁ : w₁ = some now <;> by_cases b₂ : w₂ = some now <;>
-      by_cases b₃ : w₃ = some now <;>
-      simp [e₁, e₂, e₃, busy_spec, ec₁, ec₂, b₁, b₂, b₃]
-  refine ⟨_, i', { v₁' with machine := m₂ }, v₂', xs, b', af₃, ag₂, result, g, hi',
-    ⟨af₁, _, ts, af₂, _, ag₁, rs, _, t₁, g₂, t₂, g₃, t₃, ?_⟩, q₃, q₂'⟩
-  by_cases b₁ : w₁ = some now
-  · simp [b₁]
-  by_cases b₂ : w₂ = some now
-  · simp [b₂]
-  by_cases b₃ : w₃ = some now
-  · simp [b₃]
-  have quiet : c₂ ≠ some now := by
-    rcases hc₂ with rfl | rfl
-    · rcases hc₁ with rfl | rfl
-      · exact b₁
-      · exact b₂
-    · exact b₃
-  simp [b₁, b₂, b₃, quiet]
+/-- The first and second translated machines of a `settle` meet a talk. -/
+structure TalkRefines (smI : SM F I) (smB : SM F Bk) (rmB : Room F Bk) (wkF : Wake F)
+    (srcT : Source (stack.Side F Ad) T) (hdT : Holds (stack.Side F Ad) T)
+    (smT : SM G T) (rmT : Room G T) (wkG : Wake G)
+    (srcB : Source (stack.Side G Ad) Bk) (hdB : Holds (stack.Side G Ad) Bk)
+    (t : Talk Af Ag I T Bk) (takeRoom : Af → Prop) (If : Af → Prop) (Ig : Ag → Prop)
+    (Rf : F → Af → Prop) (Rg : G → Ag → Prop) : Prop where
+  take : StepRefines smI t.take takeRoom t.firstWake If Rf
+  back : StepRefines smB t.back t.backRoom t.firstWake If Rf
+  backRoom : RoomRefines rmB t.backRoom Rf
+  firstWake : WakeRefines wkF t.firstWake Rf
+  give : SourceRefines srcT t.give (fun v a => Rf v.machine a)
+  gives : HoldsRefines hdT t.give (fun v a => Rf v.machine a)
+  hear : StepRefines smT t.hear t.hearRoom t.secondWake Ig Rg
+  hearRoom : RoomRefines rmT t.hearRoom Rg
+  secondWake : WakeRefines wkG t.secondWake Rg
+  reply : SourceRefines srcB t.reply (fun v a => Rg v.machine a)
+  replies : HoldsRefines hdB t.reply (fun v a => Rg v.machine a)
+
+variable (S : t.Sound If Ig)
+  (H : TalkRefines smI smB rmB wkF srcT hdT smT rmT wkG srcB hdB t takeRoom If Ig Rf Rg)
+
+include S H in
+/-- The second machine's turn. It is stepped exactly when it has a reason,
+and then its step did something. -/
+theorem across_spec (now : Time) (v₁ : stack.Side F Ad) (af : Af) (m₂ : G) (ag : Ag)
+    (rf : Rf v₁.machine af) (rg : Rg m₂ ag) (jf : If af) (jg : Ig ag) :
+    ∃ r, stack.moves hdT rmT wkG now v₁ m₂ = ok r ∧
+      (r = false → ¬ t.crosses now (af, ag)) ∧
+      (r = true → ∃ n v₁' ts af' ag',
+        smT.step srcT m₂ now v₁ = ok (some now, n, v₁') ∧ t.crosses now (af, ag) ∧
+        Gives t.give.give af ts af' ∧ t.hear ag now ts true ag' ∧
+        Rf v₁'.machine af' ∧ Rg n ag' ∧ If af' ∧ Ig ag') := by
+  obtain ⟨r, er, hr⟩ := moves_spec H.gives H.hearRoom H.secondWake now v₁ af m₂ ag rf rg
+  refine ⟨r, er, fun no cr => ?_, fun yes => ?_⟩
+  · rw [no] at hr
+    cases hr.mpr cr
+  · have cr : t.crosses now (af, ag) := hr.mp yes
+    obtain ⟨w, n, v₁', ts, ag', af', e, gv, rf', tk, rg', takes, -⟩ :=
+      H.hear srcT t.give (fun v a => Rf v.machine a) H.give now m₂ ag v₁ af rg jg rf
+    have hw : w = some now := by
+      by_contra ne
+      have idle : t.hear ag now ts false ag' := by simpa [ne] using tk
+      rcases cr with due | ⟨holds, room⟩
+      · cases S.hear_works jg due idle
+      · exact takes room holds (S.hear_quiet idle)
+    subst hw
+    have did : t.hear ag now ts true ag' := by simpa using tk
+    exact ⟨n, v₁', ts, af', ag', e, cr, gv, did, rf', rg', S.give_inv jf gv, S.hear_inv jg did⟩
+
+include S H in
+/-- The first machine's turn on what the second gives back. -/
+theorem back_spec (now : Time) (m₁ : F) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
+    (rf : Rf m₁ af) (rg : Rg v₂.machine ag) (jf : If af) (jg : Ig ag) :
+    ∃ r, stack.moves hdB rmB wkF now v₂ m₁ = ok r ∧
+      (r = false → ¬ t.returns now (af, ag)) ∧
+      (r = true → ∃ m v₂' rs af' ag',
+        smB.step srcB m₁ now v₂ = ok (some now, m, v₂') ∧ t.returns now (af, ag) ∧
+        Gives t.reply.give ag rs ag' ∧ t.back af now rs true af' ∧
+        Rf m af' ∧ Rg v₂'.machine ag' ∧ If af' ∧ Ig ag') := by
+  obtain ⟨r, er, hr⟩ := moves_spec H.replies H.backRoom H.firstWake now v₂ ag m₁ af rg rf
+  refine ⟨r, er, fun no cr => ?_, fun yes => ?_⟩
+  · rw [no] at hr
+    cases hr.mpr cr
+  · have cr : t.returns now (af, ag) := hr.mp yes
+    obtain ⟨w, m, v₂', rs, af', ag', e, gv, rg', tk, rf', takes, -⟩ :=
+      H.back srcB t.reply (fun v a => Rg v.machine a) H.reply now m₁ af v₂ ag rf jf rg
+    have hw : w = some now := by
+      by_contra ne
+      have idle : t.back af now rs false af' := by simpa [ne] using tk
+      rcases cr with due | ⟨holds, room⟩
+      · cases S.back_works jf due idle
+      · exact takes room holds (S.back_quiet idle)
+    subst hw
+    have did : t.back af now rs true af' := by simpa using tk
+    exact ⟨m, v₂', rs, af', ag', e, cr, gv, did, rf', rg', S.back_inv jf did, S.reply_inv jg gv⟩
 
 variable {rank : Rank K} {μ : Af × Ag → K}
 
-/-- The loop: rounds until one says it did nothing. It returns, and what it
-did is a run of the talk's rounds. -/
-theorem settle_loop_spec (E : t.Ends rank μ)
-    (hI : StepRefines smI t.take Rf) (hB : StepRefines smB t.back Rf)
-    (hT : SourceRefines srcT t.give (fun v a => Rf v.machine a))
-    (hH : StepRefines smT t.hear Rg)
-    (hR : SourceRefines srcB t.reply (fun v a => Rg v.machine a))
-    (hs : SourceRefines src O Rs) (now : Time) (i : SI) (b : Bs)
+include S H in
+/-- One pass. If it says it did nothing, both machines were at rest and
+nothing changed. If it says it did something, it took one or two steps of
+the talk, each for a reason, and the rank fell. -/
+theorem pass_spec (E : t.Ends rank μ) (now : Time)
     (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
-    (hi : Rs i b) (rf : Rf v₁.machine af) (rg : Rg v₂.machine ag) :
-    ∃ i' v₁' v₂' xs b' af' ag' did,
-      stack.settle_loop src smI smB srcT smT srcB now i v₁ v₂ = ok (i', v₁', v₂') ∧
-      Gives O.give b xs b' ∧ Rs i' b' ∧
-      Rounds (t.round now) (af, ag) xs did (af', ag') ∧
-      Rf v₁'.machine af' ∧ Rg v₂'.machine ag' := by
-  let whole := Rank.lex O.rank rank
-  suffices H : ∀ k, ∀ (i : SI) (b : Bs) (v₁ : stack.Side F Ad) (af : Af)
-      (v₂ : stack.Side G Ad) (ag : Ag),
-      (O.measure b, μ (af, ag)) = k → Rs i b → Rf v₁.machine af → Rg v₂.machine ag →
-      ∃ i' v₁' v₂' xs b' af' ag' did,
-        stack.settle_loop src smI smB srcT smT srcB now i v₁ v₂ = ok (i', v₁', v₂') ∧
-        Gives O.give b xs b' ∧ Rs i' b' ∧
-        Rounds (t.round now) (af, ag) xs did (af', ag') ∧
-        Rf v₁'.machine af' ∧ Rg v₂'.machine ag' from
-    H _ i b v₁ af v₂ ag rfl hi rf rg
+    (rf : Rf v₁.machine af) (rg : Rg v₂.machine ag) (jf : If af) (jg : Ig ag) :
+    ∃ did v₁' v₂' af' ag',
+      stack.pass smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ = ok (did, v₁', v₂') ∧
+      Rf v₁'.machine af' ∧ Rg v₂'.machine ag' ∧ If af' ∧ Ig ag' ∧
+      (did = false → af' = af ∧ ag' = ag ∧ ¬ t.crosses now (af, ag) ∧
+        ¬ t.returns now (af, ag)) ∧
+      (did = true → rank.lt (μ (af', ag')) (μ (af, ag)) ∧
+        ∀ e a'', t.Passes now (af', ag') e a'' → t.Passes now (af, ag) true a'') := by
+  obtain ⟨r₁, e₁, no₁, yes₁⟩ := across_spec S H now v₁ af v₂.machine ag rf rg jf jg
+  cases r₁ with
+  | false =>
+    obtain ⟨r₂, e₂, no₂, yes₂⟩ :=
+      back_spec S H now v₁.machine af { v₂ with machine := v₂.machine } ag rf rg jf jg
+    cases r₂ with
+    | false =>
+      exact ⟨false, v₁, { v₂ with machine := v₂.machine }, af, ag,
+        by simp [stack.pass, e₁, e₂], rf, rg, jf, jg,
+        fun _ => ⟨rfl, rfl, no₁ rfl, no₂ rfl⟩, fun h => by cases h⟩
+    | true =>
+      obtain ⟨m, v₂', rs, af', ag', e₃, ret, gv, bk, rf', rg', jf', jg'⟩ := yes₂ rfl
+      exact ⟨true, { v₁ with machine := m }, v₂', af', ag',
+        by simp [stack.pass, e₁, e₂, e₃, busy_spec], rf', rg', jf', jg',
+        (fun h => by cases h),
+        fun _ => ⟨(E.back gv bk).2 (Or.inr rfl), fun _ _ p => Talk.Passes.back ret gv bk p⟩⟩
+  | true =>
+    obtain ⟨n, v₁', ts, af₁, ag₁, e₂, cr, gv, hr, rf₁, rg₁, jf₁, jg₁⟩ := yes₁ rfl
+    obtain ⟨r₂, e₃, no₂, yes₂⟩ :=
+      back_spec S H now v₁'.machine af₁ { v₂ with machine := n } ag₁ rf₁ rg₁ jf₁ jg₁
+    have fall₁ := (E.hear gv hr).2 (Or.inr rfl)
+    cases r₂ with
+    | false =>
+      exact ⟨true, v₁', { v₂ with machine := n }, af₁, ag₁,
+        by simp [stack.pass, e₁, e₂, e₃, busy_spec], rf₁, rg₁, jf₁, jg₁,
+        (fun h => by cases h),
+        fun _ => ⟨fall₁, fun _ _ p => Talk.Passes.across cr gv hr p⟩⟩
+    | true =>
+      obtain ⟨m, v₂', rs, af₂, ag₂, e₄, ret, gv', bk, rf₂, rg₂, jf₂, jg₂⟩ := yes₂ rfl
+      exact ⟨true, { v₁' with machine := m }, v₂', af₂, ag₂,
+        by simp [stack.pass, e₁, e₂, e₃, e₄, busy_spec], rf₂, rg₂, jf₂, jg₂,
+        (fun h => by cases h),
+        fun _ => ⟨rank.trans ((E.back gv' bk).2 (Or.inr rfl)) fall₁,
+          fun _ _ p => Talk.Passes.across cr gv hr (Talk.Passes.back ret gv' bk p)⟩⟩
+
+include S H in
+/-- The loop: passes until one says it did nothing. It returns, what it did
+is a run of the talk's passes to rest, and its flag is whether any pass did
+something. -/
+theorem settle_loop_spec (E : t.Ends rank μ) (now : Time)
+    (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag) (did : Bool)
+    (rf : Rf v₁.machine af) (rg : Rg v₂.machine ag) (jf : If af) (jg : Ig ag) :
+    ∃ v₁' v₂' af' ag' e,
+      stack.settle_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ did =
+        ok (v₁', v₂', (did || e)) ∧
+      t.Passes now (af, ag) e (af', ag') ∧ Rf v₁'.machine af' ∧ Rg v₂'.machine ag' := by
+  suffices H' : ∀ k, ∀ (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
+      (did : Bool), μ (af, ag) = k → Rf v₁.machine af → Rg v₂.machine ag → If af → Ig ag →
+      ∃ v₁' v₂' af' ag' e,
+        stack.settle_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ did =
+          ok (v₁', v₂', (did || e)) ∧
+        t.Passes now (af, ag) e (af', ag') ∧ Rf v₁'.machine af' ∧ Rg v₂'.machine ag' from
+    H' _ v₁ af v₂ ag did rfl rf rg jf jg
   intro k
-  induction k using whole.wf.induction with
+  induction k using rank.wf.induction with
   | _ k ih =>
-  intro i b v₁ af v₂ ag ek hi rf rg
-  obtain ⟨w, i', v₁', v₂', xs, b', af', ag', e, g, hi', tr, q₁, q₂⟩ :=
-    round_spec hI hB hT hH hR hs now i b v₁ af v₂ ag hi rf rg
-  have unfolded : stack.settle_loop src smI smB srcT smT srcB now i v₁ v₂ =
-      if w = some now then stack.settle_loop src smI smB srcT smT srcB now i' v₁' v₂'
-      else ok (i', v₁', v₂') := by
-    have once : stack.settle_loop src smI smB srcT smT srcB now i v₁ v₂ =
-        Aeneas.Std.bind (stack.settle_loop.body src smI smB srcT smT srcB now i v₁ v₂)
+  intro v₁ af v₂ ag did ek rf rg jf jg
+  obtain ⟨d, v₁', v₂', af', ag', ep, rf', rg', jf', jg', quiet, moved⟩ :=
+    pass_spec S H E now v₁ af v₂ ag rf rg jf jg
+  have unfolded : stack.settle_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ did =
+      if d = true
+      then stack.settle_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁' v₂' true
+      else ok (v₁', v₂', did) := by
+    have once : stack.settle_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ did =
+        Aeneas.Std.bind
+          (stack.settle_loop.body smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ did)
           (fun r =>
             match r with
-            | .cont x => stack.settle_loop src smI smB srcT smT srcB now x.1 x.2.1 x.2.2
+            | .cont x =>
+              stack.settle_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now x.1 x.2.1 x.2.2
             | .done x => ok x) := by
       conv => lhs; unfold stack.settle_loop; rw [loop]
       congr 1
@@ -238,61 +417,69 @@ theorem settle_loop_spec (E : t.Ends rank μ)
       | cont x => obtain ⟨_, _, _⟩ := x; rfl
       | done x => rfl
     rw [once]
-    by_cases bw : w = some now <;>
-      simp [stack.settle_loop.body, e, busy_spec, bw]
-  by_cases bw : w = some now
-  · have down : whole.lt (O.measure b', μ (af', ag')) k := by
-      rw [← ek]
-      by_cases nil : xs = []
-      · subst nil
-        have fall := E.round tr
-        have src_le := (O.gives_falls g).1
-        rcases src_le with lt | eq
-        · exact Rank.lex_lt_of_fst lt
-        · exact Rank.lex_lt_of_snd eq (fall.2 (by simp [bw]))
-      · exact Rank.lex_lt_of_fst ((O.gives_falls g).2 nil)
-    obtain ⟨i'', v₁'', v₂'', ys, b'', af'', ag'', did, e', g', hi'', tr', q₁', q₂'⟩ :=
-      ih _ down i' b' v₁' af' v₂' ag' rfl hi' q₁ q₂
-    refine ⟨i'', v₁'', v₂'', xs ++ ys, b'', af'', ag'', _, ?_, g.append g', hi'',
-      Rounds.cons tr tr', q₁', q₂'⟩
-    rw [unfolded]; simp [bw, e']
-  · refine ⟨i', v₁', v₂', xs, b', af', ag', (decide (w = some now) || false), ?_, g, hi', ?_, q₁, q₂⟩
-    · rw [unfolded]; simp [bw]
-    · have one := Rounds.cons tr (Rounds.nil (af', ag'))
-      rw [List.append_nil] at one
-      exact one
+    cases d <;> simp [stack.settle_loop.body, ep]
+  cases d with
+  | false =>
+    obtain ⟨rfl, rfl, hc, hr⟩ := quiet rfl
+    exact ⟨v₁', v₂', af', ag', false, by rw [unfolded]; simp, Talk.Passes.rest hc hr, rf', rg'⟩
+  | true =>
+    obtain ⟨fall, chain⟩ := moved rfl
+    obtain ⟨v₁'', v₂'', af'', ag'', e, e', run, rf'', rg''⟩ :=
+      ih _ (ek ▸ fall) v₁' af' v₂' ag' true rfl rf' rg' jf' jg'
+    exact ⟨v₁'', v₂'', af'', ag'', true, by rw [unfolded]; simp [e'], chain _ _ run, rf'', rg''⟩
 
-/-- `settle` returns, and what it did is a run of the talk's rounds whose
-flag is whether `settle` answered `now`. -/
-theorem settle_spec (E : t.Ends rank μ)
-    (hI : StepRefines smI t.take Rf) (hB : StepRefines smB t.back Rf)
-    (hT : SourceRefines srcT t.give (fun v a => Rf v.machine a))
-    (hH : StepRefines smT t.hear Rg)
-    (hR : SourceRefines srcB t.reply (fun v a => Rg v.machine a))
-    (hs : SourceRefines src O Rs) (now : Time) (i : SI) (b : Bs)
-    (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
-    (hi : Rs i b) (rf : Rf v₁.machine af) (rg : Rg v₂.machine ag) :
+include S H in
+/-- `settle` returns, and what it did is one `settle` of the talk whose flag
+is whether it answered `now`. With room and an item held by the inputs, it
+takes at least one. An answer other than `now` is the earlier of the two
+wakes, with both machines at rest. -/
+theorem settle_spec (E : t.Ends rank μ) (hs : SourceRefines src O Rs) (now : Time)
+    (i : SI) (b : Bs) (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
+    (hi : Rs i b) (rf : Rf v₁.machine af) (rg : Rg v₂.machine ag) (jf : If af) (jg : Ig ag) :
     ∃ w i' v₁' v₂' xs b' af' ag',
-      stack.settle src smI smB srcT smT srcB now i v₁ v₂ = ok (w, i', v₁', v₂') ∧
+      stack.settle src smI smB rmB wkF srcT hdT smT rmT wkG srcB hdB now i v₁ v₂ =
+        ok (w, i', v₁', v₂') ∧
       Gives O.give b xs b' ∧ Rs i' b' ∧
-      Rounds (t.round now) (af, ag) xs (decide (w = some now)) (af', ag') ∧
-      Rf v₁'.machine af' ∧ Rg v₂'.machine ag' := by
-  obtain ⟨w, i', v₁', v₂', xs, b', af', ag', e, g, hi', tr, q₁, q₂⟩ :=
-    round_spec hI hB hT hH hR hs now i b v₁ af v₂ ag hi rf rg
-  by_cases bw : w = some now
-  · obtain ⟨i'', v₁'', v₂'', ys, b'', af'', ag'', did, e', g', hi'', tr', q₁', q₂'⟩ :=
-      settle_loop_spec E hI hB hT hH hR hs now i' b' v₁' af' v₂' ag' hi' q₁ q₂
-    refine ⟨some now, i'', v₁'', v₂'', xs ++ ys, b'', af'', ag'', ?_, g.append g', hi'',
-      ?_, q₁', q₂'⟩
+      t.settle now (af, ag) xs (decide (w = some now)) (af', ag') ∧
+      Rf v₁'.machine af' ∧ Rg v₂'.machine ag' ∧
+      (takeRoom af → O.holds b → xs ≠ []) ∧
+      (w ≠ some now → w = earliest (t.firstWake af') (t.secondWake ag') ∧
+        ¬ t.crosses now (af', ag') ∧ ¬ t.returns now (af', ag')) := by
+  obtain ⟨w₁, m₁, i', xs, af₁, b', e₁, gv, hi', tk, rf₁, takes, wake₁⟩ :=
+    H.take src O Rs hs now v₁.machine af i b rf jf hi
+  obtain ⟨v₁', v₂', af', ag', e, e₂, run, rf', rg'⟩ :=
+    settle_loop_spec S H E now { v₁ with machine := m₁ } af₁ v₂ ag (decide (w₁ = some now))
+      rf₁ rg (S.take_inv jf tk) jg
+  by_cases busy : (decide (w₁ = some now) || e) = true
+  · refine ⟨some now, i', v₁', v₂', xs, b', af', ag', ?_, gv, hi', ?_, rf', rg', takes,
+      fun ne => absurd rfl ne⟩
     · unfold stack.settle
-      simp [e, busy_spec, bw, e']
-    · have all := Rounds.cons tr tr'
-      simpa [bw] using all
-  · refine ⟨w, i', v₁', v₂', xs, b', af', ag', ?_, g, hi', ?_, q₁, q₂⟩
+      simp [e₁, busy_spec, e₂, busy]
+    · exact ⟨af₁, _, e, tk, run, by simp [busy]⟩
+  · have quiet : (decide (w₁ = some now) || e) = false := by simpa using busy
+    have ne₁ : w₁ ≠ some now := by
+      intro h
+      simp [h] at quiet
+    have still : e = false := by
+      cases e
+      · rfl
+      · simp at quiet
+    obtain ⟨same, hc, hr⟩ := run.idle still
+    have ef : af' = af₁ := congrArg Prod.fst same
+    have eg : ag' = ag := congrArg Prod.snd same
+    subst ef eg
+    have ew := H.secondWake v₂'.machine ag' rg'
+    have first : w₁ = t.firstWake af' := wake₁ ne₁
+    have rest : earliest w₁ (t.secondWake ag') ≠ some now := by
+      intro h
+      rcases earliest_or w₁ (t.secondWake ag') with k | k
+      · exact ne₁ (k ▸ h)
+      · exact hc (Or.inl (by rw [← k, h]; exact due_now now))
+    refine ⟨earliest w₁ (t.secondWake ag'), i', v₁', v₂', xs, b', af', ag', ?_, gv, hi', ?_,
+      rf', rg', takes, fun _ => ⟨by rw [first], hc, hr⟩⟩
     · unfold stack.settle
-      simp [e, busy_spec, bw]
-    · have one := Rounds.cons tr (Rounds.nil (af', ag'))
-      simpa using one
+      simp [e₁, busy_spec, e₂, quiet, ew, earliest_spec]
+    · exact ⟨af', _, e, tk, run, by simp [rest, quiet]⟩
 
 end Settle
 
@@ -301,13 +488,26 @@ end Settle
 section Stack
 
 variable {L U Ad A₁ A₂ B X X' Uo W Y Y' D : Type}
-  {lb : SM L (stack.Up B)} {la : SM L (stack.Down Y)}
-  {lu : Source L (stack.Up X)} {ld : Source L (stack.Down D)}
-  {ub : SM U (stack.Up X')} {ua : SM U (stack.Down W)}
-  {uu : Source U (stack.Up Uo)} {ud : Source U (stack.Down Y')}
-  {ad : stack.Adapter Ad X X' Y' Y}
+  {l : Layer L B X Y D} {u : Layer U X' Uo W Y'} {ad : stack.Adapter Ad X X' Y' Y}
   {Sp₁ : Spec A₁ B X Y D} {Sp₂ : Spec A₂ X' Uo W Y'} {f : X → X'} {g : Y' → Y}
   {R₁ : L → A₁ → Prop} {R₂ : U → A₂ → Prop}
+
+/-- The instances of a `Stack` of two machines: the stack as a two-way
+machine. -/
+def Layer.stack (l : Layer L B X Y D) (u : Layer U X' Uo W Y')
+    (ad : stack.Adapter Ad X X' Y' Y) : Layer (stack.Stack L U Ad) B Uo W D where
+  below := stack.Stack.Insts.Fictionet_coreSMUp ad l.below l.up l.holdsUp l.above l.roomAbove
+    l.wake u.below u.roomBelow u.down u.holdsDown u.wake
+  above := stack.Stack.Insts.Fictionet_coreSMDown ad u.above u.down u.holdsDown u.below
+    u.roomBelow u.wake l.above l.roomAbove l.up l.holdsUp l.wake
+  up := stack.Stack.Insts.Fictionet_coreSourceUp L Ad u.up
+  down := stack.Stack.Insts.Fictionet_coreSourceDown U Ad l.down
+  roomBelow := stack.Stack.Insts.Fictionet_coreRoomUp U Ad l.roomBelow
+  roomAbove := stack.Stack.Insts.Fictionet_coreRoomDown L Ad u.roomAbove
+  holdsUp := stack.Stack.Insts.Fictionet_coreHoldsUp L Ad u.holdsUp
+  holdsDown := stack.Stack.Insts.Fictionet_coreHoldsDown U Ad l.holdsDown
+  wake := stack.Stack.Insts.Fictionet_coreWake ad l.holdsUp l.roomAbove l.wake u.roomBelow
+    u.holdsDown u.wake
 
 /-- A stack's state against the pair's: each machine against its own. -/
 def stackR (R₁ : L → A₁ → Prop) (R₂ : U → A₂ → Prop) (s : stack.Stack L U Ad) (a : A₁ × A₂) :
@@ -332,31 +532,88 @@ theorem lower_spec (s : stack.Stack L U Ad) : stack.Stack.impl.lower s = ok s.lo
 theorem upper_spec (s : stack.Stack L U Ad) : stack.Stack.impl.upper s = ok s.upper.machine :=
   rfl
 
-/-- A step of the stack from below is a step of the pair's spec from below. -/
-theorem step_below_spec (h₁ : Refines lb la lu ld Sp₁ R₁) (h₂ : Refines ub ua uu ud Sp₂ R₂)
-    (ha : AdapterRefines ad f g) (J : Joint Sp₁ Sp₂ f g) :
-    StepRefines (stack.Stack.Insts.Fictionet_coreSMUp ad lb lu la ub ud)
-      (Spec.stack J).takeBelow (stackR R₁ R₂) := by
-  intro SI Bs src O Rs hs now s a i b r hi
-  obtain ⟨w, i', v₁', v₂', xs, b', af', ag', e, k, hi', tr, q₁, q₂⟩ :=
-    settle_spec (t := Sp₁.talkUp Sp₂ f g) J.up h₁.below h₁.above
-      (side_up_refines h₁.up ha.up) h₂.below (side_down_refines h₂.down ha.down)
-      hs now i b s.lower a.1 s.upper a.2 hi r.1 r.2
-  exact ⟨w, { lower := v₁', upper := v₂' }, i', xs, (af', ag'), b',
-    by simp [stack.Stack.Insts.Fictionet_coreSMUp.step, e], k, hi', tr, q₁, q₂⟩
+/-- From below, the two machines of a stack meet the pair's talk. -/
+theorem talk_up_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂)
+    (ha : AdapterRefines ad f g) :
+    TalkRefines l.below l.above l.roomAbove l.wake
+      (stack.Side.Insts.Fictionet_coreSourceUp ad l.up)
+      (stack.Side.Insts.Fictionet_coreHoldsUp ad l.holdsUp)
+      u.below u.roomBelow u.wake
+      (stack.Side.Insts.Fictionet_coreSourceDown ad u.down)
+      (stack.Side.Insts.Fictionet_coreHoldsDown ad u.holdsDown)
+      (Sp₁.talkUp Sp₂ f g) Sp₁.roomBelow Sp₁.Inv Sp₂.Inv R₁ R₂ where
+  take := h₁.below
+  back := h₁.above
+  backRoom := h₁.roomAbove
+  firstWake := h₁.wake
+  give := side_up_refines h₁.up ha.up
+  gives := side_holds_up h₁.holdsUp
+  hear := h₂.below
+  hearRoom := h₂.roomBelow
+  secondWake := h₂.wake
+  reply := side_down_refines h₂.down ha.down
+  replies := side_holds_down h₂.holdsDown
 
+/-- From above, the same with the upper machine first. -/
+theorem talk_down_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂)
+    (ha : AdapterRefines ad f g) :
+    TalkRefines u.above u.below u.roomBelow u.wake
+      (stack.Side.Insts.Fictionet_coreSourceDown ad u.down)
+      (stack.Side.Insts.Fictionet_coreHoldsDown ad u.holdsDown)
+      l.above l.roomAbove l.wake
+      (stack.Side.Insts.Fictionet_coreSourceUp ad l.up)
+      (stack.Side.Insts.Fictionet_coreHoldsUp ad l.holdsUp)
+      (Sp₁.talkDown Sp₂ f g) Sp₂.roomAbove Sp₂.Inv Sp₁.Inv R₂ R₁ where
+  take := h₂.above
+  back := h₂.below
+  backRoom := h₂.roomBelow
+  firstWake := h₂.wake
+  give := side_down_refines h₂.down ha.down
+  gives := side_holds_down h₂.holdsDown
+  hear := h₁.above
+  hearRoom := h₁.roomAbove
+  secondWake := h₁.wake
+  reply := side_up_refines h₁.up ha.up
+  replies := side_holds_up h₁.holdsUp
+
+section Steps
+
+variable (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂) (ha : AdapterRefines ad f g)
+  (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress)
+
+include h₁ h₂ ha L₁ L₂ P₁ P₂ in
+/-- A step of the stack from below is a step of the pair's spec from below. -/
+theorem step_below_spec (J : Joint Sp₁ Sp₂ f g) :
+    StepRefines (l.stack u ad).below (Spec.stack J).takeBelow (Spec.stack J).roomBelow
+      (Spec.stack J).wake (Spec.stack J).Inv (stackR R₁ R₂) := by
+  intro SI Bs src O Rs hs now s a i b r inv hi
+  obtain ⟨w, i', v₁', v₂', xs, b', af', ag', e, k, hi', tr, q₁, q₂, takes, wake⟩ :=
+    settle_spec (Spec.soundUp L₁ L₂ P₁ P₂) (talk_up_refines h₁ h₂ ha) J.up hs now i b
+      s.lower a.1 s.upper a.2 hi r.1 r.2 inv.1 inv.2.1
+  refine ⟨w, { lower := v₁', upper := v₂' }, i', xs, (af', ag'), b', ?_, k, hi', tr, ⟨q₁, q₂⟩,
+    takes, fun ne => ?_⟩
+  · simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSMUp.step, e]
+  · obtain ⟨ew, hc, hr⟩ := wake ne
+    rw [ew]
+    exact (Spec.wake_rest_up hc hr).symm
+
+include h₁ h₂ ha L₁ L₂ P₁ P₂ in
 /-- A step of the stack from above is a step of the pair's spec from above. -/
-theorem step_above_spec (h₁ : Refines lb la lu ld Sp₁ R₁) (h₂ : Refines ub ua uu ud Sp₂ R₂)
-    (ha : AdapterRefines ad f g) (J : Joint Sp₁ Sp₂ f g) :
-    StepRefines (stack.Stack.Insts.Fictionet_coreSMDown ad ua ud ub la lu)
-      (Spec.stack J).takeAbove (stackR R₁ R₂) := by
-  intro SI Bs src O Rs hs now s a i b r hi
-  obtain ⟨w, i', v₂', v₁', xs, b', ag', af', e, k, hi', tr, q₂, q₁⟩ :=
-    settle_spec (t := Sp₁.talkDown Sp₂ f g) J.down h₂.above h₂.below
-      (side_down_refines h₂.down ha.down) h₁.above (side_up_refines h₁.up ha.up)
-      hs now i b s.upper a.2 s.lower a.1 hi r.2 r.1
-  exact ⟨w, { lower := v₁', upper := v₂' }, i', xs, (af', ag'), b',
-    by simp [stack.Stack.Insts.Fictionet_coreSMDown.step, e], k, hi', tr, q₁, q₂⟩
+theorem step_above_spec (J : Joint Sp₁ Sp₂ f g) :
+    StepRefines (l.stack u ad).above (Spec.stack J).takeAbove (Spec.stack J).roomAbove
+      (Spec.stack J).wake (Spec.stack J).Inv (stackR R₁ R₂) := by
+  intro SI Bs src O Rs hs now s a i b r inv hi
+  obtain ⟨w, i', v₂', v₁', xs, b', ag', af', e, k, hi', tr, q₂, q₁, takes, wake⟩ :=
+    settle_spec (Spec.soundDown L₁ L₂ P₁ P₂) (talk_down_refines h₁ h₂ ha) J.down hs now i b
+      s.upper a.2 s.lower a.1 hi r.2 r.1 inv.2.1 inv.1
+  refine ⟨w, { lower := v₁', upper := v₂' }, i', xs, (af', ag'), b', ?_, k, hi', tr, ⟨q₁, q₂⟩,
+    takes, fun ne => ?_⟩
+  · simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSMDown.step, e]
+  · obtain ⟨ew, hc, hr⟩ := wake ne
+    rw [ew]
+    exact (Spec.wake_rest_down hc hr).symm
+
+end Steps
 
 theorem gives_stack_up (J : Joint Sp₁ Sp₂ f g) (c : A₁) {a₂ a₂' : A₂} {xs : List Uo}
     (h : Gives Sp₂.up.give a₂ xs a₂') : Gives (Spec.stack J).up.give (c, a₂) xs (c, a₂') := by
@@ -378,54 +635,126 @@ theorem gives_stack_down (J : Joint Sp₁ Sp₂ f g) (c : A₂) {a₁ a₁' : A�
     exact Gives.none (show (Spec.stack J).down.give (d, c) _ (d', c) from ⟨d', hg, rfl⟩) ih
 
 /-- The stack's upward outputs are the pair's: the upper machine's. -/
-theorem up_refines (h₂ : SourceRefines uu Sp₂.up R₂) (J : Joint Sp₁ Sp₂ f g) :
-    SourceRefines (stack.Stack.Insts.Fictionet_coreSourceUp L Ad uu) (Spec.stack J).up
-      (stackR (Ad := Ad) R₁ R₂) := by
+theorem up_refines (h₂ : SourceRefines u.up Sp₂.up R₂) (J : Joint Sp₁ Sp₂ f g) :
+    SourceRefines (l.stack u ad).up (Spec.stack J).up (stackR (Ad := Ad) R₁ R₂) := by
   refine ⟨?_, ?_⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨o, m', a₂', e, k, r₂'⟩ := h₂.next s.upper.machine a₂ r₂
     exact ⟨o, { s with upper := { s.upper with machine := m' } }, (a₁, a₂'),
-      by simp [stack.Stack.Insts.Fictionet_coreSourceUp.next, e], ⟨a₂', k, rfl⟩, r₁, r₂'⟩
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.next, e], ⟨a₂', k, rfl⟩,
+      r₁, r₂'⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨sl, e, k⟩ := h₂.ready s.upper.machine a₂ r₂
     refine ⟨sl, e, fun n hn => ?_⟩
     obtain ⟨m', a₂', e', gv, r₂'⟩ := k n hn
     exact ⟨{ s with upper := { s.upper with machine := m' } }, (a₁, a₂'),
-      by simp [stack.Stack.Insts.Fictionet_coreSourceUp.skip, e'], gives_stack_up J a₁ gv,
-      r₁, r₂'⟩
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.skip, e'],
+      gives_stack_up J a₁ gv, r₁, r₂'⟩
 
 /-- The stack's downward outputs are the pair's: the lower machine's. -/
-theorem down_refines (h₁ : SourceRefines ld Sp₁.down R₁) (J : Joint Sp₁ Sp₂ f g) :
-    SourceRefines (stack.Stack.Insts.Fictionet_coreSourceDown U Ad ld) (Spec.stack J).down
-      (stackR (Ad := Ad) R₁ R₂) := by
+theorem down_refines (h₁ : SourceRefines l.down Sp₁.down R₁) (J : Joint Sp₁ Sp₂ f g) :
+    SourceRefines (l.stack u ad).down (Spec.stack J).down (stackR (Ad := Ad) R₁ R₂) := by
   refine ⟨?_, ?_⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨o, m', a₁', e, k, r₁'⟩ := h₁.next s.lower.machine a₁ r₁
     exact ⟨o, { s with lower := { s.lower with machine := m' } }, (a₁', a₂),
-      by simp [stack.Stack.Insts.Fictionet_coreSourceDown.next, e], ⟨a₁', k, rfl⟩, r₁', r₂⟩
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.next, e], ⟨a₁', k, rfl⟩,
+      r₁', r₂⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨sl, e, k⟩ := h₁.ready s.lower.machine a₁ r₁
     refine ⟨sl, e, fun n hn => ?_⟩
     obtain ⟨m', a₁', e', gv, r₁'⟩ := k n hn
     exact ⟨{ s with lower := { s.lower with machine := m' } }, (a₁', a₂),
-      by simp [stack.Stack.Insts.Fictionet_coreSourceDown.skip, e'], gives_stack_down J a₂ gv,
-      r₁', r₂⟩
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.skip, e'],
+      gives_stack_down J a₂ gv, r₁', r₂⟩
+
+/-- The stack's wake is the pair's: the first moment there is when an item
+can cross between the two machines, else the earlier of their wakes. -/
+theorem wake_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂) (J : Joint Sp₁ Sp₂ f g) :
+    WakeRefines (l.stack u ad).wake (Spec.stack J).wake (stackR R₁ R₂) := by
+  rintro s a ⟨r₁, r₂⟩
+  obtain ⟨b₁, e₁, k₁⟩ := offers_spec (side_holds_up (ad := ad) (f := f) h₁.holdsUp)
+    h₂.roomBelow s.lower a.1 s.upper.machine a.2 r₁ r₂
+  obtain ⟨b₂, e₂, k₂⟩ := offers_spec (side_holds_down (ad := ad) (g := g) h₂.holdsDown)
+    h₁.roomAbove s.upper a.2 s.lower.machine a.1 r₂ r₁
+  have w₁ := h₁.wake _ _ r₁
+  have w₂ := h₂.wake _ _ r₂
+  show stack.Stack.Insts.Fictionet_coreWake.wake ad l.holdsUp l.roomAbove l.wake u.roomBelow
+    u.holdsDown u.wake s = ok (Sp₁.stackWake Sp₂ a)
+  unfold stack.Stack.Insts.Fictionet_coreWake.wake
+  cases b₁ with
+  | true =>
+    have cross : Sp₁.crossing Sp₂ a := Or.inl (k₁.mp rfl)
+    simp [e₁, Spec.stackWake, cross]
+  | false =>
+    have no₁ : ¬ (Sp₁.up.holds a.1 ∧ Sp₂.roomBelow a.2) := fun h => by cases k₁.mpr h
+    cases b₂ with
+    | true =>
+      have cross : Sp₁.crossing Sp₂ a := Or.inr (k₂.mp rfl)
+      simp [e₁, e₂, Spec.stackWake, cross]
+    | false =>
+      have no₂ : ¬ (Sp₂.down.holds a.2 ∧ Sp₁.roomAbove a.1) := fun h => by cases k₂.mpr h
+      have still : ¬ Sp₁.crossing Sp₂ a := fun h => h.elim no₁ no₂
+      simp [e₁, e₂, w₁, w₂, earliest_spec, Spec.stackWake, still]
 
 /-- Composition. If each machine refines its spec and the adapter is `f` and
 `g`, then for any joint rank of the two specs the `Stack` of the two machines
 refines the pair's spec. Every step of the stack, from below or from above,
-returns: that is the joint rank's work. The stack is a two-way machine like
-its parts, so this theorem applies again with the stack as the lower or the
-upper machine. -/
-theorem stack_refines (h₁ : Refines lb la lu ld Sp₁ R₁) (h₂ : Refines ub ua uu ud Sp₂ R₂)
-    (ha : AdapterRefines ad f g) (J : Joint Sp₁ Sp₂ f g) :
-    Refines (stack.Stack.Insts.Fictionet_coreSMUp ad lb lu la ub ud)
-      (stack.Stack.Insts.Fictionet_coreSMDown ad ua ud ub la lu)
-      (stack.Stack.Insts.Fictionet_coreSourceUp L Ad uu)
-      (stack.Stack.Insts.Fictionet_coreSourceDown U Ad ld)
-      (Spec.stack J) (stackR R₁ R₂) :=
-  ⟨step_below_spec h₁ h₂ ha J, step_above_spec h₁ h₂ ha J, up_refines h₂.up J,
-    down_refines h₁.down J⟩
+returns: that is the joint rank's work. Each step ends with both machines at
+rest, having stepped a machine only for a reason: that is the two specs'
+progress laws at work. The stack is a two-way machine like its parts, so
+this theorem applies again with the stack as the lower or the upper machine. -/
+theorem stack_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂)
+    (ha : AdapterRefines ad f g) (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws)
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (J : Joint Sp₁ Sp₂ f g) :
+    Refines (l.stack u ad) (Spec.stack J) (stackR R₁ R₂) where
+  below := step_below_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J
+  above := step_above_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J
+  up := up_refines h₂.up J
+  down := down_refines h₁.down J
+  roomBelow := fun s a r => h₁.roomBelow s.lower.machine a.1 r.1
+  roomAbove := fun s a r => h₂.roomAbove s.upper.machine a.2 r.2
+  holdsUp := fun s a r => h₂.holdsUp s.upper.machine a.2 r.2
+  holdsDown := fun s a r => h₁.holdsDown s.lower.machine a.1 r.1
+  wake := wake_refines h₁ h₂ J
+
+/-- Builds both machines and stacks them. Refuses when either is refused. -/
+def stackNew {Cfg₁ Cfg₂ : Type} (new₁ : Cfg₁ → Result (Option L))
+    (new₂ : Cfg₂ → Result (Option U)) (adapter : Ad) (cfg : Cfg₁ × Cfg₂) :
+    Result (Option (stack.Stack L U Ad)) := do
+  let lower ← new₁ cfg.1
+  let upper ← new₂ cfg.2
+  match lower, upper with
+  | some lower, some upper => do
+    let s ← stack.Stack.with_adapter lower upper adapter
+    ok (some s)
+  | _, _ => ok none
+
+/-- Two machines that start in their specs start, stacked, in the pair's.
+The stack is refused only when one of its machines is. -/
+theorem stack_starts {Cfg₁ Cfg₂ : Type} {new₁ : Cfg₁ → Result (Option L)}
+    {new₂ : Cfg₂ → Result (Option U)} {Sp₁ : Cfg₁ → Spec A₁ B X Y D}
+    {Sp₂ : Cfg₂ → Spec A₂ X' Uo W Y'} {V₁ : Cfg₁ → Prop} {V₂ : Cfg₂ → Prop}
+    (h₁ : Starts new₁ Sp₁ R₁ V₁) (h₂ : Starts new₂ Sp₂ R₂ V₂) (adapter : Ad)
+    (J : ∀ cfg : Cfg₁ × Cfg₂, Joint (Sp₁ cfg.1) (Sp₂ cfg.2) f g) :
+    Starts (stackNew new₁ new₂ adapter) (fun cfg => Spec.stack (J cfg))
+      (stackR (Ad := Ad) R₁ R₂) (fun cfg => V₁ cfg.1 ∧ V₂ cfg.2) := by
+  intro cfg
+  obtain ⟨r₁, e₁, s₁⟩ := h₁ cfg.1
+  obtain ⟨r₂, e₂, s₂⟩ := h₂ cfg.2
+  cases r₁ with
+  | none => exact ⟨none, by cases r₂ <;> simp [stackNew, e₁, e₂], fun v => s₁ v.1⟩
+  | some lower =>
+    cases r₂ with
+    | none => exact ⟨none, by simp [stackNew, e₁, e₂], fun v => s₂ v.2⟩
+    | some upper =>
+      obtain ⟨a₁, i₁, q₁⟩ := s₁
+      obtain ⟨a₂, i₂, q₂⟩ := s₂
+      obtain ⟨s, es, hl, hu⟩ := with_adapter_spec lower upper adapter
+      refine ⟨some s, by simp [stackNew, e₁, e₂, es], (a₁, a₂), ⟨i₁, i₂⟩, ?_⟩
+      show R₁ s.lower.machine a₁ ∧ R₂ s.upper.machine a₂
+      rw [hl, hu]
+      exact ⟨q₁, q₂⟩
 
 end Stack
 
@@ -436,47 +765,47 @@ the spec reaches. -/
 
 /-- The states a machine reaches from `s` by steps from below and from above
 on sources that meet an outlet, and by pulls and skips of its outputs. -/
-inductive Reach {S B U W D : Type} (smB : SM S (stack.Up B)) (smW : SM S (stack.Down W))
-    (outU : Source S (stack.Up U)) (outD : Source S (stack.Down D)) : S → S → Prop
-  | start (s : S) : Reach smB smW outU outD s s
+inductive Reach {S B U W D : Type} (m : Layer S B U W D) : S → S → Prop
+  | start (s : S) : Reach m s s
   | fromBelow {s s₁ s₂ : S} {I Bs : Type} {now : Time} {w : Option Time} {i i' : I}
       (src : Source I (stack.Up B)) (O : Outlet Bs B) (Rs : I → Bs → Prop) (b : Bs) :
-      Reach smB smW outU outD s s₁ → SourceRefines src O Rs → Rs i b →
-      smB.step src s₁ now i = ok (w, s₂, i') → Reach smB smW outU outD s s₂
+      Reach m s s₁ → SourceRefines src O Rs → Rs i b →
+      m.below.step src s₁ now i = ok (w, s₂, i') → Reach m s s₂
   | fromAbove {s s₁ s₂ : S} {I Bs : Type} {now : Time} {w : Option Time} {i i' : I}
       (src : Source I (stack.Down W)) (O : Outlet Bs W) (Rs : I → Bs → Prop) (b : Bs) :
-      Reach smB smW outU outD s s₁ → SourceRefines src O Rs → Rs i b →
-      smW.step src s₁ now i = ok (w, s₂, i') → Reach smB smW outU outD s s₂
+      Reach m s s₁ → SourceRefines src O Rs → Rs i b →
+      m.above.step src s₁ now i = ok (w, s₂, i') → Reach m s s₂
   | giveUp {s s₁ s₂ : S} {o : Option U} :
-      Reach smB smW outU outD s s₁ → outU.next s₁ = ok (o, s₂) → Reach smB smW outU outD s s₂
+      Reach m s s₁ → m.up.next s₁ = ok (o, s₂) → Reach m s s₂
   | giveDown {s s₁ s₂ : S} {o : Option D} :
-      Reach smB smW outU outD s s₁ → outD.next s₁ = ok (o, s₂) → Reach smB smW outU outD s s₂
+      Reach m s s₁ → m.down.next s₁ = ok (o, s₂) → Reach m s s₂
   | skipUp {s s₁ s₂ : S} {sl : Slice (stack.Up U)} {n : Usize} :
-      Reach smB smW outU outD s s₁ → outU.ready s₁ = ok sl → n.val ≤ sl.val.length →
-      outU.skip s₁ n = ok s₂ → Reach smB smW outU outD s s₂
+      Reach m s s₁ → m.up.ready s₁ = ok sl → n.val ≤ sl.val.length →
+      m.up.skip s₁ n = ok s₂ → Reach m s s₂
   | skipDown {s s₁ s₂ : S} {sl : Slice (stack.Down D)} {n : Usize} :
-      Reach smB smW outU outD s s₁ → outD.ready s₁ = ok sl → n.val ≤ sl.val.length →
-      outD.skip s₁ n = ok s₂ → Reach smB smW outU outD s s₂
+      Reach m s s₁ → m.down.ready s₁ = ok sl → n.val ≤ sl.val.length →
+      m.down.skip s₁ n = ok s₂ → Reach m s s₂
 
 /-- Every state a refining machine reaches is related to a spec state in
 which the spec's invariant holds. -/
-theorem Refines.reach {S A B U W D : Type} {below : SM S (stack.Up B)}
-    {above : SM S (stack.Down W)} {up : Source S (stack.Up U)} {down : Source S (stack.Down D)}
-    {Sp : Spec A B U W D} {R : S → A → Prop} (h : Refines below above up down Sp R)
+theorem Refines.reach {S A B U W D : Type} {m : Layer S B U W D}
+    {Sp : Spec A B U W D} {R : S → A → Prop} (h : Refines m Sp R)
     (L : Sp.Laws) {s s' : S} {a : A} (r : R s a) (inv : Sp.Inv a)
-    (run : Reach below above up down s s') : ∃ a', R s' a' ∧ Sp.Inv a' := by
+    (run : Reach m s s') : ∃ a', R s' a' ∧ Sp.Inv a' := by
   induction run with
   | start => exact ⟨a, r, inv⟩
   | fromBelow src O Rs b _ hs hi e ih =>
     obtain ⟨a₁, r₁, i₁⟩ := ih
-    obtain ⟨w', s', i'', xs, a', b', e', _, _, tk, r'⟩ := h.below src O Rs hs _ _ a₁ _ b r₁ hi
+    obtain ⟨w', s', i'', xs, a', b', e', _, _, tk, r', -⟩ :=
+      h.below src O Rs hs _ _ a₁ _ b r₁ i₁ hi
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨-, rfl, -⟩ := e'
     exact ⟨a', r', L.inv_takeBelow i₁ tk⟩
   | fromAbove src O Rs b _ hs hi e ih =>
     obtain ⟨a₁, r₁, i₁⟩ := ih
-    obtain ⟨w', s', i'', xs, a', b', e', _, _, tk, r'⟩ := h.above src O Rs hs _ _ a₁ _ b r₁ hi
+    obtain ⟨w', s', i'', xs, a', b', e', _, _, tk, r', -⟩ :=
+      h.above src O Rs hs _ _ a₁ _ b r₁ i₁ hi
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨-, rfl, -⟩ := e'

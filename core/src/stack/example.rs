@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use super::{Adapter, Convert, Down, Stack, Up};
-use crate::{SM, Source, Time};
+use crate::{Holds, Room, SM, Source, Time, Wake};
 
 /// Holds at most one byte going each way. Going up, it keeps only even
 /// bytes: an odd byte is taken and dropped.
@@ -76,6 +76,37 @@ impl Source<Down<u8>> for Evens {
     }
 }
 
+impl Room<Up<u8>> for Evens {
+    fn room(&self) -> bool {
+        self.up.is_none()
+    }
+}
+
+impl Room<Down<u8>> for Evens {
+    fn room(&self) -> bool {
+        self.down.is_none()
+    }
+}
+
+impl Holds<Up<u8>> for Evens {
+    fn holds(&self) -> bool {
+        self.up.is_some()
+    }
+}
+
+impl Holds<Down<u8>> for Evens {
+    fn holds(&self) -> bool {
+        self.down.is_some()
+    }
+}
+
+/// It has no timers.
+impl Wake for Evens {
+    fn wake(&self) -> Option<Time> {
+        None
+    }
+}
+
 /// Holds at most one byte going each way.
 pub(super) struct Slot {
     up: Option<u8>,
@@ -140,6 +171,37 @@ impl Source<Down<u8>> for Slot {
             Some(byte) => Some(Down(byte)),
             None => None,
         }
+    }
+}
+
+impl Room<Up<u8>> for Slot {
+    fn room(&self) -> bool {
+        self.up.is_none()
+    }
+}
+
+impl Room<Down<u8>> for Slot {
+    fn room(&self) -> bool {
+        self.down.is_none()
+    }
+}
+
+impl Holds<Up<u8>> for Slot {
+    fn holds(&self) -> bool {
+        self.up.is_some()
+    }
+}
+
+impl Holds<Down<u8>> for Slot {
+    fn holds(&self) -> bool {
+        self.down.is_some()
+    }
+}
+
+/// It has no timers.
+impl Wake for Slot {
+    fn wake(&self) -> Option<Time> {
+        None
     }
 }
 
