@@ -6,7 +6,7 @@ public import FictionetCore
 public import FictionetProtoAsn1
 public import FictionetProtoX509
 public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_Frame_is_oid_closure
+public import FictionetProtoKeys.Groups.keys_Frame_finish_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

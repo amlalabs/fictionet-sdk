@@ -10,7 +10,7 @@ public import FictionetProtoKeys.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoKeys.Groups.core_result_Result_is_err
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_Frame_is_oid_closure
+public import FictionetProtoKeys.Groups.keys_Frame_finish_closure
 public import FictionetProtoKeys.Groups.keys_Get_validate_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
