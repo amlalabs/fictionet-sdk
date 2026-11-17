@@ -55,8 +55,8 @@ theorem encode_adu_refines (t p : U16) (u : U8) (sl : Slice U8) :
       have hhead' : modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.emitter h sl =
           ok (.Ok head) := hhead
       rw [hhead', bind_ok]
-      obtain ⟨pb, hpb⟩ : ∃ pb, emit.PutBytes.new sl = ok pb := ⟨⟨sl⟩, rfl⟩
-      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head pb = ok e := ⟨⟨head, pb, false, false, false⟩, rfl⟩
+      obtain ⟨pb, hpb⟩ : ∃ pb, emit.PutBytes.new sl = ok pb := ⟨_, putBytes_new sl⟩
+      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head pb = ok e := ⟨_, seq_new head pb⟩
       simp only [hpb, bind_ok, he]
       refine ⟨some e, rfl, ?_, ?_⟩
       · simp only [adu, Modbus.Adu.WellFormed, Modbus.maxPduLength]
