@@ -13,3 +13,4 @@ package protoHttp3Spec where
 @[default_target] lean_lib Http3Streaming
 @[default_target] lean_lib Http3Payload
 @[default_target] lean_lib Http3Writing
+@[default_target] lean_lib Http3Fields
