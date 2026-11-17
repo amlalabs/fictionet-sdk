@@ -7,3 +7,5 @@ package modbusEngineSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib ModbusEngineSpec
+
+@[default_target] lean_lib ModbusCapacity
