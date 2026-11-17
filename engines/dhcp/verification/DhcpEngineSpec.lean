@@ -668,10 +668,13 @@ def acceptableOffer (c : ClientConfig) (m : Message) : Bool :=
   c.requiredOfferParameters.all (fun code => m.parameters.any (fun p => p.code == code))
 
 /-- RFC 2131 section 4.4.5: renew/rebind records the first send of the new
-transaction; retransmissions retain that origin and transaction identifier. -/
+transaction; section 2 Table 1 starts elapsed seconds at renewal, while
+rebinding continues the renewal process. Retransmissions retain its origin. -/
 def beginRenewal (c : ClientConfig) (r : Entropy) (s : ClientState)
     (l : Lease) (rebinding : Bool) : ClientState :=
-  let n := newTransaction c r { s with phase := if rebinding then .rebinding else .renewing }
+  let n := newTransaction c r { s with
+    phase := if rebinding then .rebinding else .renewing
+    startedAt := if rebinding && s.phase == .renewing then s.startedAt else s.now }
   scheduleRenewal (emitClient c n (if rebinding then .rebind l else .renew l))
     (if rebinding then l.expires else l.t2)
 
