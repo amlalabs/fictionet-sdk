@@ -5,6 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Labels
+public import FictionetProtoDns.Groups.dns_message_suffix_length_closure
 public import FictionetProtoDns.Groups.dns_message_Question
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

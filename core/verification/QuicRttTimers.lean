@@ -30,11 +30,17 @@ theorem base_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config)
   all_goals simp_all [QuicRttFacts.base, config, state, space]
 
 theorem pto_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config)
-    (numberSpace : rtt.quic.Space) (confirmed : Bool) (cap idle start : U64) :
+    (numberSpace : rtt.quic.Space) (confirmed : Bool) (cap idle start : U64)
+    (valid : (config cfg).Valid) :
     rtt.quic.Quic.pto before cfg numberSpace confirmed cap idle start ⦃ result =>
       RttProofs.outcome result = RttSpec.Quic.ptoWithin (config cfg) (state before)
         (space numberSpace) confirmed cap.val idle.val start.val ⦄ := by
   let expected := QuicRttFacts.base (config cfg) (state before) (space numberSpace) confirmed cap.val
+  have positive : expected ≠ 0 := by
+    have floor := Nat.le_max_right (4 * (state before).variation) (config cfg).granularity
+    simp only [RttSpec.Quic.Config.Valid] at valid
+    simp only [expected, QuicRttFacts.base]
+    omega
   obtain ⟨duration, hd, hdv⟩ := TableProofs.ok_of_spec (base_spec before cfg numberSpace confirmed cap)
   change duration.val = expected at hdv
   have idleFits : idle.val < 2^64 := by scalar_tac
@@ -51,45 +57,41 @@ theorem pto_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config)
     rw [hd]
     simp only [bind_ok]
     split
-    · have zero : expected = 0 := by scalar_tac
-      simp [spec_ok, RttProofs.outcome, zero, startFits]
-    · have positive : expected ≠ 0 := by scalar_tac
+    · have late : ¬start.val + expected * 2^before.count.val < idle.val := by
+        intro h
+        rcases (criterion.mp h).2 with zero | ⟨count, _⟩
+        · exact positive zero
+        · scalar_tac
+      simp only [spec_ok, RttProofs.outcome, ite_eq_right late]
+    · have countFits : before.count.val < 64 := by scalar_tac
+      obtain ⟨factor, hf, hfv⟩ := TableProofs.ok_of_spec
+        (factor_spec before.count (by omega))
+      have factorPositive : 0 < factor.val := by rw [hfv]; exact Nat.two_pow_pos _
+      obtain ⟨elapsed, he, hev, _⟩ := TableProofs.ok_of_spec
+        (U64.sub_spec (x := idle) (y := start) (by scalar_tac))
+      obtain ⟨room, hr, hrv, _⟩ := TableProofs.ok_of_spec
+        (U64.sub_spec (x := elapsed) (y := 1#u64) (by scalar_tac))
+      obtain ⟨quotient, hq, hqv⟩ := TableProofs.ok_of_spec
+        (U128.div_spec (UScalar.cast .U128 room) (y := factor) (by scalar_tac))
+      simp only [hf, he, hr, hq, lift, bind_ok]
       split
       · have late : ¬start.val + expected * 2^before.count.val < idle.val := by
           intro h
-          rcases (criterion.mp h).2 with zero | ⟨count, _⟩
-          · exact positive zero
-          · scalar_tac
+          have fits : expected ≤ (idle.val - start.val - 1) / 2^before.count.val := by
+            rcases (criterion.mp h).2 with zero | ⟨_, fits⟩
+            · exact False.elim (positive zero)
+            · exact fits
+          scalar_tac
         simp only [spec_ok, RttProofs.outcome, ite_eq_right late]
-      · have countFits : before.count.val < 64 := by scalar_tac
-        obtain ⟨factor, hf, hfv⟩ := TableProofs.ok_of_spec
-          (factor_spec before.count (by omega))
-        have factorPositive : 0 < factor.val := by rw [hfv]; exact Nat.two_pow_pos _
-        obtain ⟨elapsed, he, hev, _⟩ := TableProofs.ok_of_spec
-          (U64.sub_spec (x := idle) (y := start) (by scalar_tac))
-        obtain ⟨room, hr, hrv, _⟩ := TableProofs.ok_of_spec
-          (U64.sub_spec (x := elapsed) (y := 1#u64) (by scalar_tac))
-        obtain ⟨quotient, hq, hqv⟩ := TableProofs.ok_of_spec
-          (U128.div_spec (UScalar.cast .U128 room) (y := factor) (by scalar_tac))
-        simp only [hf, he, hr, hq, lift, bind_ok]
-        split
-        · have late : ¬start.val + expected * 2^before.count.val < idle.val := by
-            intro h
-            have fits : expected ≤ (idle.val - start.val - 1) / 2^before.count.val := by
-              rcases (criterion.mp h).2 with zero | ⟨_, fits⟩
-              · exact False.elim (positive zero)
-              · exact fits
-            scalar_tac
-          simp only [spec_ok, RttProofs.outcome, ite_eq_right late]
-        · have fits : duration.val ≤ room.val / factor.val := by scalar_tac
-          have productFits : duration.val * factor.val ≤ room.val :=
-            (Nat.le_div_iff_mul_le factorPositive).mp fits
-          have onTime : start.val + expected * 2^before.count.val < idle.val := by
-            rw [← hdv, ← hfv]
-            scalar_tac
-          step* by scalar_tac
-          all_goals simp_all [RttProofs.outcome]
-          all_goals scalar_tac
+      · have fits : duration.val ≤ room.val / factor.val := by scalar_tac
+        have productFits : duration.val * factor.val ≤ room.val :=
+          (Nat.le_div_iff_mul_le factorPositive).mp fits
+        have onTime : start.val + expected * 2^before.count.val < idle.val := by
+          rw [← hdv, ← hfv]
+          scalar_tac
+        step* by scalar_tac
+        all_goals simp_all [RttProofs.outcome]
+        all_goals scalar_tac
 
 theorem ack_delay_spec (exponent : U8) (field : U64) :
     rtt.quic.decode_ack_delay exponent field ⦃ result =>
@@ -112,12 +114,12 @@ theorem ack_delay_spec (exponent : U8) (field : U64) :
       all_goals simp_all [RttSpec.decodeAckDelay, RttSpec.ackDelayMillis]
 
 theorem arm_row_spec (context : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome)
-    (numberSpace : rtt.quic.Space) (last : U64) :
+    (numberSpace : rtt.quic.Space) (last : U64) (valid : (config context.cfg).Valid) :
     rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row context acc numberSpace last ⦃
       result => result.map outcome = QuicRttFacts.armStep (config context.cfg) (state context.state)
         context.confirmed context.cap.val context.idle.val (acc.map outcome) ⟨space numberSpace, last.val⟩ ⦄ := by
   obtain ⟨timer, ht, htv⟩ := TableProofs.ok_of_spec
-    (pto_spec context.state context.cfg numberSpace context.confirmed context.cap context.idle last)
+    (pto_spec context.state context.cfg numberSpace context.confirmed context.cap context.idle last valid)
   rw [QuicRttFacts.armStep_timer, ← htv]
   clear htv
   cases numberSpace <;> cases hc : context.confirmed <;>
@@ -137,13 +139,13 @@ private def rowResult (context : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome
     context acc numberSpace last)).getD none
 
 private theorem row_result_spec (context : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome)
-    (numberSpace : rtt.quic.Space) (last : U64) :
+    (numberSpace : rtt.quic.Space) (last : U64) (valid : (config context.cfg).Valid) :
     rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row context acc numberSpace last =
       ok (rowResult context acc numberSpace last) ∧
     (rowResult context acc numberSpace last).map outcome =
       QuicRttFacts.armStep (config context.cfg) (state context.state) context.confirmed
         context.cap.val context.idle.val (acc.map outcome) ⟨space numberSpace, last.val⟩ := by
-  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec (arm_row_spec context acc numberSpace last)
+  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec (arm_row_spec context acc numberSpace last valid)
   have same : rowResult context acc numberSpace last = result := by
     unfold rowResult
     rw [hr]
@@ -152,7 +154,7 @@ private theorem row_result_spec (context : rtt.quic.Arm) (acc : Option rtt.quic.
   exact ⟨hr, hv⟩
 
 private theorem arm_fold_rows (context : rtt.quic.Arm)
-    (rows : List (Option (rtt.quic.Space × U64))) (acc : Option rtt.quic.ArmOutcome) :
+    (rows : List (Option (rtt.quic.Space × U64))) (acc : Option rtt.quic.ArmOutcome) (valid : (config context.cfg).Valid) :
     (rows.foldl (TableProofs.foldRow (rowResult context)) acc).map outcome =
       (candidateRows rows).foldl
         (QuicRttFacts.armStep (config context.cfg) (state context.state) context.confirmed
@@ -164,11 +166,11 @@ private theorem arm_fold_rows (context : rtt.quic.Arm)
     | none => simpa [TableProofs.foldRow, candidateRows] using ih acc
     | some entry =>
       have h := ih (rowResult context acc entry.1 entry.2)
-      rw [(row_result_spec context acc entry.1 entry.2).2] at h
+      rw [(row_result_spec context acc entry.1 entry.2 valid).2] at h
       simpa [TableProofs.foldRow, candidateRows] using h
 
 theorem arm_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config) (confirmed : Bool)
-    (cap : U64) (loss : Option U64) (candidates : table.Table rtt.quic.Space U64 3#usize) (idle : U64) :
+    (cap : U64) (loss : Option U64) (candidates : table.Table rtt.quic.Space U64 3#usize) (idle : U64) (valid : (config cfg).Valid) :
     rtt.quic.Quic.arm before cfg confirmed cap loss candidates idle ⦃ result =>
       result.map outcome = RttSpec.Quic.armWithin (config cfg) (state before) confirmed cap.val
         (loss.map (·.val)) (candidateRows candidates.rows.val) idle.val ⦄ := by
@@ -176,7 +178,7 @@ theorem arm_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config) (confirmed : B
   have pure : TableProofs.PureFold
       rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome context (rowResult context) := by
     intro acc numberSpace last
-    exact (row_result_spec context acc numberSpace last).1
+    exact (row_result_spec context acc numberSpace last valid).1
   have folded := TableProofs.fold_spec
     rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome
       candidates context (rowResult context) pure none
@@ -190,7 +192,7 @@ theorem arm_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config) (confirmed : B
           (QuicRttFacts.armStep (config cfg) (state before) confirmed cap.val idle.val) none ⦄
     rw [folded]
     simp only [spec_ok]
-    exact arm_fold_rows context candidates.rows.val none
+    exact arm_fold_rows context candidates.rows.val none valid
 
 #print axioms ack_delay_spec
 #print axioms base_spec
