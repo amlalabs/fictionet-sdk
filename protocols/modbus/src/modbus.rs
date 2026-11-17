@@ -627,12 +627,9 @@ pub fn read_multiple_write(
         Some(count) => count,
         None => return Err(MultipleWriteError::LengthMismatch),
     };
-    let mut parser = ReadRange::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    let range = match parser.next() {
-        Some(Ok(Fed::Last(range))) => range,
-        _ => return Err(MultipleWriteError::LengthMismatch),
+    let range = match read_range(data) {
+        Some(range) => range,
+        None => return Err(MultipleWriteError::LengthMismatch),
     };
     if range.quantity == 0 {
         return Err(MultipleWriteError::QuantityOutOfRange);
@@ -654,6 +651,89 @@ pub fn read_multiple_write(
         quantity: range.quantity,
         values: Span {
             start: 5,
+            end: data.len(),
+        },
+    })
+}
+
+/// The big endian address and quantity in the first four bytes of `data`;
+/// `None` when there are fewer.
+fn read_range(data: &[u8]) -> Option<ReadRange> {
+    let mut parser = ReadRange::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(range))) => Some(range),
+        _ => None,
+    }
+}
+
+/// Read/Write Multiple Registers data. `values` is the range of the
+/// written words in the data after the function byte.
+#[derive(Clone, Copy, Debug)]
+pub struct ReadWriteRegisters {
+    pub read: ReadRange,
+    pub write: ReadRange,
+    pub values: Span,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ReadWriteError {
+    PduTooLong,
+    LengthMismatch,
+    QuantityOutOfRange,
+    ByteCountMismatch,
+    AddressOutOfRange,
+}
+
+/// Decode data after function 23: read range, write range, byte count,
+/// written words. Read quantity 1-125, write quantity 1-121, then byte
+/// count, length and both address spans, in the diagram's order.
+pub fn read_read_write(data: &[u8]) -> Result<ReadWriteRegisters, ReadWriteError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(ReadWriteError::PduTooLong);
+    }
+    let count = match byte_at(data, 8) {
+        Some(count) => count,
+        None => return Err(ReadWriteError::LengthMismatch),
+    };
+    let read = match read_range(data) {
+        Some(read) => read,
+        None => return Err(ReadWriteError::LengthMismatch),
+    };
+    let write = match read_range(rest(data, 4)) {
+        Some(write) => write,
+        None => return Err(ReadWriteError::LengthMismatch),
+    };
+    if read.quantity == 0 {
+        return Err(ReadWriteError::QuantityOutOfRange);
+    }
+    if read.quantity > 125 {
+        return Err(ReadWriteError::QuantityOutOfRange);
+    }
+    if write.quantity == 0 {
+        return Err(ReadWriteError::QuantityOutOfRange);
+    }
+    if write.quantity > 121 {
+        return Err(ReadWriteError::QuantityOutOfRange);
+    }
+    if count as usize != write.quantity as usize * 2 {
+        return Err(ReadWriteError::ByteCountMismatch);
+    }
+    if data.len() != 9 + count as usize {
+        return Err(ReadWriteError::LengthMismatch);
+    }
+    if read.start as u32 + read.quantity as u32 > 65536 {
+        return Err(ReadWriteError::AddressOutOfRange);
+    }
+    if write.start as u32 + write.quantity as u32 > 65536 {
+        return Err(ReadWriteError::AddressOutOfRange);
+    }
+    Ok(ReadWriteRegisters {
+        read,
+        write,
+        values: Span {
+            start: 9,
             end: data.len(),
         },
     })
@@ -1052,6 +1132,73 @@ mod tests {
                 Err(MultipleWriteError::PduTooLong)
             ));
         }
+    }
+
+    #[test]
+    fn read_write_requests_check_both_ranges_count_and_length() {
+        fn body(read: (u16, u16), write: (u16, u16), count: u8, words: usize) -> std::vec::Vec<u8> {
+            let mut bytes = read.0.to_be_bytes().to_vec();
+            bytes.extend_from_slice(&read.1.to_be_bytes());
+            bytes.extend_from_slice(&write.0.to_be_bytes());
+            bytes.extend_from_slice(&write.1.to_be_bytes());
+            bytes.push(count);
+            bytes.resize(9 + words, 0x5A);
+            bytes
+        }
+        assert!(read_read_write(&body((0, 1), (0, 1), 2, 2)).is_ok());
+        for (rq, wq) in [(2_u16, 2_u16), (125, 121), (3, 7)] {
+            let n = 2 * wq as usize;
+            let data = body((0x0003, rq), (0x000E, wq), n as u8, n);
+            let parsed = read_read_write(&data).unwrap();
+            assert_eq!((parsed.read.start, parsed.read.quantity), (0x0003, rq));
+            assert_eq!((parsed.write.start, parsed.write.quantity), (0x000E, wq));
+            assert_eq!((parsed.values.start, parsed.values.end), (9, 9 + n));
+            let read_edge = (65536 - rq as u32) as u16;
+            let write_edge = (65536 - wq as u32) as u16;
+            let edge = body((read_edge, rq), (write_edge, wq), n as u8, n);
+            assert!(read_read_write(&edge).is_ok());
+            for bad in [
+                body(((65536 - rq as u32 + 1) as u16, rq), (0, wq), n as u8, n),
+                body((0, rq), ((65536 - wq as u32 + 1) as u16, wq), n as u8, n),
+            ] {
+                assert!(matches!(
+                    read_read_write(&bad),
+                    Err(ReadWriteError::AddressOutOfRange)
+                ));
+            }
+            assert!(matches!(
+                read_read_write(&body((0, rq), (0, wq), n as u8 + 2, n)),
+                Err(ReadWriteError::ByteCountMismatch)
+            ));
+            for words in [n - 1, n + 1] {
+                assert!(matches!(
+                    read_read_write(&body((0, rq), (0, wq), n as u8, words)),
+                    Err(ReadWriteError::LengthMismatch)
+                ));
+            }
+        }
+        for (rq, wq) in [
+            (0_u16, 1_u16),
+            (126, 1),
+            (1, 0),
+            (1, 122),
+            (u16::MAX, u16::MAX),
+        ] {
+            assert!(matches!(
+                read_read_write(&body((0xFFFF, rq), (0xFFFF, wq), 2, 2)),
+                Err(ReadWriteError::QuantityOutOfRange)
+            ));
+        }
+        for length in [0, 4, 8] {
+            assert!(matches!(
+                read_read_write(&vec![0; length]),
+                Err(ReadWriteError::LengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_read_write(&vec![0; 253]),
+            Err(ReadWriteError::PduTooLong)
+        ));
     }
 
     #[test]

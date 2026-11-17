@@ -46,3 +46,5 @@ package protoModbus where
 @[default_target] lean_lib ModbusMultipleSpec
 
 @[default_target] lean_lib ModbusMultipleWrite
+
+@[default_target] lean_lib ModbusReadWrite

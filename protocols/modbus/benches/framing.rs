@@ -2,8 +2,8 @@ use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
     EmptyRequest, MultipleWriteFunction, ReadFunction, ReadRange, SingleWriteFunction, encode_adu,
     encode_exception, encode_read, frame, read_diagnostic_request, read_empty_request,
-    read_fifo_request, read_mask_write, read_mei_request, read_multiple_write, read_request,
-    read_response, read_single_write,
+    read_fifo_request, read_mask_write, read_mei_request, read_multiple_write, read_read_write,
+    read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -133,7 +133,35 @@ fn multiple_body(quantity: u16, count: u8, values: usize) -> Vec<u8> {
     bytes
 }
 
+fn read_write_body(read_quantity: u16, write_quantity: u16, count: u8, words: usize) -> Vec<u8> {
+    let mut bytes = vec![0, 3];
+    bytes.extend_from_slice(&read_quantity.to_be_bytes());
+    bytes.extend_from_slice(&[0, 0x0E]);
+    bytes.extend_from_slice(&write_quantity.to_be_bytes());
+    bytes.push(count);
+    bytes.resize(9 + words, 0x5A);
+    bytes
+}
+
+fn read_write_cost(name: &str, bytes: &[u8]) {
+    measure(name, bytes.len(), || read_read_write(black_box(bytes)));
+}
+
 fn main() {
+    read_write_cost("read small read/write", &read_write_body(6, 3, 6, 6));
+    read_write_cost(
+        "read maximum read/write",
+        &read_write_body(125, 121, 242, 242),
+    );
+    read_write_cost(
+        "refuse read/write count",
+        &read_write_body(125, 121, 240, 240),
+    );
+    read_write_cost(
+        "refuse read/write quantity",
+        &read_write_body(u16::MAX, 1, 2, 2),
+    );
+    read_write_cost("refuse read/write oversized", &[0xFF; 65536]);
     multiple_write_cost(
         "read two register write",
         MultipleWriteFunction::Registers,
