@@ -3,6 +3,7 @@ import Http1Satisfiable.Capacity
 import Http1Satisfiable.CodecCounterexample
 import Http1Satisfiable.Retained
 import Http1Satisfiable.Cuts
+import Http1Satisfiable.Octets
 
 /-!
 # HTTP/1 engine obligations and streaming runs
@@ -27,15 +28,22 @@ an offered content input is offered too (`offered_shorter_cut`).
 `http1_nonvacuous`: in those runs every progress obligation is discharged by
 the engine acting while the connection is live, and abstract lower inputs reach
 the application. These are not runs through a conforming decoder. Accepted
-calls preserve the configured descriptor bounds;
-the model accepts the first head and blocks a full pipeline. Descriptor
-bounds do not establish the remaining retained-byte bound.
+calls preserve the configured bounds, in descriptors and in the content octets
+of both queues (`QueueFits`, the second part of `http1_satisfiable`;
+`calls_octets_bounded` for every engine that meets the obligations). The model
+accepts the first head and blocks a full pipeline. `Http1Satisfiable.Octets`:
+content beyond the octet budget stays below as pressure
+(`large_content_is_blocked`), a piece that fits has room
+(`content_cut_has_room`), and an engine with empty queues has room for every
+head (`head_room`). The earlier descriptor-only bound held any number of
+octets in one event (`descriptor_only_holds_any_octets`).
 
 `http1_streaming_nonvacuous`: every finite chunked prefix can be accepted with
 immediate application drains and no content retained in pending requests.
 The old append-on-receive transition is rejected by every conforming engine
 in `engine_rejects_legacy_retention`. Neither result supplies the remaining
-codec witness or a bound on all other retained state.
+codec witness. Heads and trailer sections are bounded by the decoder, not by
+this spec (the table at `QueueFits`).
 -/
 
 namespace HttpSpec.Interface
