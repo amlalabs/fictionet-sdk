@@ -65,8 +65,8 @@ theorem acknowledge_rejects_active_eviction {cfg : ServerConfig}
 private def closed : Binding := ⟨0xc000020a, some 3600, some 1800, some 3150,
   fun _ => none, true⟩
 
-private def oldKey : ClientKey := .clientId [1]
-private def newKey : ClientKey := .clientId [2]
+private def oldKey : ClientKey := .clientId [1, 1]
+private def newKey : ClientKey := .clientId [1, 2]
 
 private def before : ServerDb :=
   ⟨fun key => if key = oldKey then some closed else none, fun _ => False, fun _ => none⟩
