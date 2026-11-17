@@ -32,6 +32,7 @@ theorem local_keyUpdate_changes_epoch (w : Codec) (k : Crypto) (cfg : Config) (c
     (applyMessage w k cfg c cfg.side (.keyUpdate request)).read = c.read := by
   cases tag <;> simp [applyMessage, setTraffic, application]
 
+#print axioms ignored_ticket_unchanged
 #print axioms peer_keyUpdate_changes_epoch
 #print axioms local_keyUpdate_changes_epoch
 

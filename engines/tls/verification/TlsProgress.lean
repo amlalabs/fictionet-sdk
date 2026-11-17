@@ -451,6 +451,12 @@ theorem Step.transportEnd_exists {w : Codec} {k : Crypto} {cfg : Config} {c : St
     exact closed (inv.2.1 (by simpa using failed))
   exact ⟨_, _, Step.truncatedEnd c reading running, by simp⟩
 
+/-- A failed write side never waits for an impossible alert send. -/
+theorem Step.transportFailure_exists (w : Codec) (k : Crypto) (cfg : Config) (c : State) :
+    ∃ d effects, Step w k cfg c .transportFailure d effects ∧ effects.length ≤ 3 := by
+  refine ⟨_, _, Step.transportFailure c, ?_⟩
+  cases c.failed <;> cases c.readClosed <;> simp
+
 /-! ## Progress at the interface -/
 
 /-- Inputs the endpoint does not choose: what the transport delivers, and
@@ -458,6 +464,7 @@ the passing of time. -/
 inductive Arrives : Input → Prop where
   | record (wire : Bytes) : Arrives (.record wire)
   | transportEnd : Arrives .transportEnd
+  | transportFailure : Arrives .transportFailure
   | tick (elapsedMs : Nat) : Arrives (.tick elapsedMs)
 
 /-- A finite run of the interface. -/
@@ -520,6 +527,9 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     exact admit d effects step step.record_effects
   | transportEnd =>
     obtain ⟨d, effects, step, few⟩ := Step.transportEnd_exists inv
+    exact admit d effects step (by omega)
+  | transportFailure =>
+    obtain ⟨d, effects, step, few⟩ := Step.transportFailure_exists w k cfg c
     exact admit d effects step (by omega)
   | tick elapsed => exact admit _ _ (Step.tick c elapsed) (by simp)
 
