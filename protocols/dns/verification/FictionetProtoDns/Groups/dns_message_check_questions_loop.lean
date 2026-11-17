@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Labels
-public import FictionetProtoDns.Groups.dns_message_suffix_length_closure
 public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_name_span_step
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,32 +24,6 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
-/-- [fictionet_proto_dns::dns_message::check_questions::{closure}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.check_questions.closure := Unit
-
-/-- [fictionet_proto_dns::dns_message::check_questions::{impl core::ops::function::FnOnce<(fictionet_proto_dns::dns_message::Labels<'_0>,), ()> for fictionet_proto_dns::dns_message::check_questions::{closure}<'_0>}::call_once]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
-def
-  dns_message.check_questions.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsTuple.call_once
-  (c : dns_message.check_questions.closure) (tupled_args : dns_message.Labels)
-  :
-  Result Unit
-  := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::check_questions::{impl core::ops::function::FnOnce<(fictionet_proto_dns::dns_message::Labels<'_0>,), ()> for fictionet_proto_dns::dns_message::check_questions::{closure}<'_0>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def
-  dns_message.check_questions.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsTuple
-  : core.ops.function.FnOnce dns_message.check_questions.closure
-  dns_message.Labels Unit := {
-  call_once :=
-    dns_message.check_questions.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsTuple.call_once
-}
-
 /-- [fictionet_proto_dns::dns_message::check_questions]: loop 0:
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
@@ -66,11 +39,7 @@ def dns_message.check_questions_loop
     let b ← core.result.Result.is_ok valid
     if b
     then
-      let r ← dns_message.Name.labels question.name bytes
-      let valid1 ←
-        core.result.Result.map
-          dns_message.check_questions.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsTuple
-          r ()
+      let valid1 ← dns_message.check_name_span question.name bytes
       dns_message.check_questions_loop iter1 bytes valid1
     else dns_message.check_questions_loop iter1 bytes valid
 partial_fixpoint

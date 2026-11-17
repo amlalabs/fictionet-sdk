@@ -8,9 +8,8 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoDns.Groups.U16_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoDns.Groups.core_result_Result_and_then
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Labels
-public import FictionetProtoDns.Groups.dns_message_suffix_length_closure
 public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_name_span_step
 public import FictionetProtoDns.Groups.dns_message_check_records_closure_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,11 +36,11 @@ namespace fictionet_proto_dns
 def dns_message.check_records.closure :=
   fictionet_codec.parse.Span × Slice Std.U8
 
-/-- [fictionet_proto_dns::dns_message::check_records::{impl core::ops::function::FnOnce<(fictionet_proto_dns::dns_message::Labels<'_0>,), core::result::Result<(), fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::check_records::{closure}<'_0, '_1, '_2>}::call_once]:
+/-- [fictionet_proto_dns::dns_message::check_records::{impl core::ops::function::FnOnce<((),), core::result::Result<(), fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::check_records::{closure}<'_0, '_1>}::call_once]:
     Source: 'protocols/dns/src/dns/message.rs' -/
 def
-  dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsResultTupleError.call_once
-  (c : dns_message.check_records.closure) (tupled_args : dns_message.Labels) :
+  dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleTupleResultTupleError.call_once
+  (c : dns_message.check_records.closure) (_ : Unit) :
   Result (core.result.Result Unit dns_message.Error)
   := do
   let (s, s1) := c
@@ -67,15 +66,15 @@ def
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       Unit dns_message.Error.Insts.CoreConvertFromFlaw residual
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::check_records::{impl core::ops::function::FnOnce<(fictionet_proto_dns::dns_message::Labels<'_0>,), core::result::Result<(), fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::check_records::{closure}<'_0, '_1, '_2>}]
+/-- Trait implementation: [fictionet_proto_dns::dns_message::check_records::{impl core::ops::function::FnOnce<((),), core::result::Result<(), fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::check_records::{closure}<'_0, '_1>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
 def
-  dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsResultTupleError
-  : core.ops.function.FnOnce dns_message.check_records.closure
-  dns_message.Labels (core.result.Result Unit dns_message.Error) := {
+  dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleTupleResultTupleError
+  : core.ops.function.FnOnce dns_message.check_records.closure Unit
+  (core.result.Result Unit dns_message.Error) := {
   call_once :=
-    dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsResultTupleError.call_once
+    dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleTupleResultTupleError.call_once
 }
 
 /-- [fictionet_proto_dns::dns_message::check_records]: loop 0:
@@ -93,10 +92,10 @@ def dns_message.check_records_loop
     let b ← core.result.Result.is_ok valid
     if b
     then
-      let r ← dns_message.Name.labels record.name bytes
+      let r ← dns_message.check_name_span record.name bytes
       let valid1 ←
         core.result.Result.and_then
-          dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleLabelsResultTupleError
+          dns_message.check_records.closure.Insts.CoreOpsFunctionFnOnceTupleTupleResultTupleError
           r (record.data, bytes)
       dns_message.check_records_loop iter1 bytes valid1
     else dns_message.check_records_loop iter1 bytes valid
