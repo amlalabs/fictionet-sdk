@@ -13,9 +13,16 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod ci;
 mod split;
 
 fn main() -> ExitCode {
+    if env::args()
+        .nth(1)
+        .is_some_and(|name| name.starts_with("ci-"))
+    {
+        return ci::main();
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -78,6 +85,8 @@ fn run() -> io::Result<()> {
                     _ => chosen.push(argument.clone()),
                 }
             }
+            let tooling = chosen.iter().any(|argument| argument == "xtask")
+                || tooling_changed(root, since.as_deref())?;
             let (crates, folders) = verification_targets(root, chosen, since.as_deref())?;
             if remote {
                 // Remote snapshots have no history; send the already resolved roots.
@@ -85,17 +94,76 @@ fn run() -> io::Result<()> {
                 if force {
                     forwarded.push(OsString::from("--force"));
                 }
+                if tooling {
+                    forwarded.push(OsString::from("xtask"));
+                }
                 forwarded.extend(crates.iter().map(|known| OsString::from(&known.name)));
                 forwarded.extend(folders.iter().map(|folder| folder.as_os_str().to_owned()));
                 run_remotely(root, &target()?, &forwarded)
             } else {
-                verify(root, &target()?, force, &crates, &folders)
+                if tooling {
+                    verify_xtask(root)?;
+                }
+                if folders.is_empty() {
+                    Ok(())
+                } else {
+                    verify(root, &target()?, force, &crates, &folders)
+                }
             }
         }
         _ => Err(Error::other(
             "expected aeneas or verify; use --help for usage",
         )),
     }
+}
+
+fn tooling_changed(root: &Path, since: Option<&OsStr>) -> io::Result<bool> {
+    let Some(base) = since else {
+        return Ok(false);
+    };
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["diff", "--name-only", "-z"])
+        .arg(base)
+        .arg("HEAD")
+        .output()?;
+    if !output.status.success() {
+        return Err(Error::other("cannot read tooling diff"));
+    }
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .any(|file| file.starts_with(b"xtask/")))
+}
+
+fn verify_xtask(root: &Path) -> io::Result<()> {
+    for arguments in [
+        &["fmt", "--package", "xtask", "--", "--check"][..],
+        &["test", "--package", "xtask"],
+        &[
+            "clippy",
+            "--package",
+            "xtask",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        &["bench", "--package", "xtask"],
+        &["doc", "--package", "xtask", "--no-deps"],
+    ] {
+        let status = Command::new("cargo")
+            .current_dir(root)
+            .args(arguments)
+            .status()?;
+        if !status.success() {
+            return Err(Error::other(format!(
+                "xtask: cargo {}: {status}\nverification failed",
+                arguments.join(" ")
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Select checks from explicit targets and the complete candidate diff. Unmapped
@@ -110,8 +178,11 @@ fn verification_targets(
     let mut names = Vec::new();
     let mut folders = Vec::new();
     let mut all = chosen.is_empty() && since.is_none();
+    let mut tooling = false;
     for argument in chosen {
-        if let Some(known) = crates.iter().find(|known| argument == known.name.as_str()) {
+        if argument == "xtask" {
+            tooling = true;
+        } else if let Some(known) = crates.iter().find(|known| argument == known.name.as_str()) {
             names.push(known.name.clone());
         } else if let Some(known) = packages
             .iter()
@@ -176,7 +247,7 @@ fn verification_targets(
     );
     folders.sort();
     folders.dedup();
-    if folders.is_empty() {
+    if folders.is_empty() && !tooling {
         return Err(Error::other("candidate selects no verification checks"));
     }
     Ok((crates, folders))
@@ -232,7 +303,13 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>] [engine-<name>]...\n\
+        "cargo xtask ci-server\n\
+        cargo xtask ci-submit <branch-or-commit> [targets...] [--no-wait]\n\
+        cargo xtask ci-status\n\
+        cargo xtask ci-release <request> | ci-cancel <request>\n\
+        See xtask/README.md for the persistent merge queue.\n\
+        \n\
+        cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>] [engine-<name>]...\n\
         Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
@@ -264,6 +341,7 @@ fn help() -> io::Result<()> {
         Every translator runs detached in fictionet-build.slice under 8 GB.\n\
         \n\
         cargo xtask verify [--force] [--since <commit>] [<crate-or-Lean-package-dir>]...\n\
+        cargo xtask verify xtask  Check the Rust build driver itself.\n\
         The merge bar for the targets named, or for every crate and Lean package.\n\
         --since includes every affected target from the candidate diff, regardless\n\
         of explicitly named targets. Unmapped changes require the full gate.\n\
@@ -465,10 +543,11 @@ fn scoped(executable: &Path, memory: &str) -> Command {
         "--slice=fictionet-build.slice",
         "-p",
     ]);
-    command
-        .arg(format!("MemoryMax={memory}"))
-        .arg(executable)
-        .process_group(0);
+    command.arg(format!("MemoryMax={memory}"));
+    if env::var_os("FICTIONET_CI").as_deref() == Some(OsStr::new("1")) {
+        command.args(["-p", "CPUWeight=1000"]);
+    }
+    command.arg(executable).process_group(0);
     command
 }
 
