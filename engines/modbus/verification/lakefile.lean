@@ -10,7 +10,7 @@ package modbusEngineSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib ModbusEngineSpec where
-  roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Capacity]
+  roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Reach, `ModbusEngineSpec.Capacity]
 
 @[default_target] lean_lib FictionetEngineModbus
 
