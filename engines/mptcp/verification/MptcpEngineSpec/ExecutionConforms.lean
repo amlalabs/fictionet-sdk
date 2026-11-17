@@ -300,6 +300,7 @@ def chosenJoin : Join :=
     localId := 0, remoteId := 0 }
 
 theorem advertised_join_allowed : JoinAllowed random advertisedState chosenJoin := by
+  refine ⟨?_, by decide +kernel⟩
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     ?_, ?_, ?_⟩
@@ -330,6 +331,82 @@ theorem advertised_port_joined :
       advertised_now advertised_join_allowed
   all_goals decide +kernel
 
+def capacityConfig : Config := { config with maxSubflows := 1 }
+
+theorem capacity_interfaces : MptcpSpec.Interface.Obligations decode encChoice crypto ∧
+    Obligations capacityConfig 1 (impl 1) ∧ ValidConfig capacityConfig :=
+  ⟨protocol_satisfiable, satisfiable capacityConfig 1, by unfold ValidConfig; decide +kernel⟩
+
+noncomputable def capacityOpened : State :=
+  finish (act random (Initial capacityConfig []) (.open tuple))
+
+noncomputable def capacitySynAck : State := finish (receive random capacityOpened synAck true)
+
+noncomputable def capacityEstablished : State :=
+  finish (receive random capacitySynAck dataAck true)
+
+theorem capacity_run : Run random (Initial capacityConfig [])
+    [⟨0, .open tuple, capacityOpened⟩, ⟨0, .packet synAck true, capacitySynAck⟩,
+     ⟨0, .packet dataAck true, capacityEstablished⟩] := by
+  refine ⟨same_time_step _ 0 (.open tuple) rfl ⟨rfl, rfl, rfl⟩, ?_, ?_, True.intro⟩
+  · exact same_time_step capacityOpened 0 (.packet synAck true) (by decide +kernel)
+      (by change capacityOpened.phase ≠ .closed; decide +kernel)
+  · exact same_time_step capacitySynAck 0 (.packet dataAck true) (by decide +kernel)
+      (by change capacitySynAck.phase ≠ .closed; decide +kernel)
+
+theorem capacity_boundary : liveCount capacityEstablished = 1 ∧
+    capacityEstablished.config.maxSubflows = 1 ∧ capacityEstablished.now = 0 := by
+  decide +kernel
+
+theorem capacity_join_permitted : JoinPermitted random capacityEstablished chosenJoin := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    ?_, ?_, ?_⟩
+  · intro noJoin
+    have permits : capacityEstablished.peerNoJoin = false := by decide +kernel
+    rw [permits] at noJoin
+    cases noJoin
+  all_goals decide +kernel
+
+theorem full_local_join_rejected : JoinPermitted random capacityEstablished chosenJoin ∧
+    ¬ Allowed random capacityEstablished (.join chosenJoin) := by
+  refine ⟨capacity_join_permitted, ?_⟩
+  rintro ⟨_, room⟩
+  rw [capacity_boundary.1, capacity_boundary.2.1] at room
+  omega
+
+noncomputable def capacityHost : Host State TcpSpec.Tcb (Seed 1) :=
+  { conns := [(fun _ => (7, 13), capacityEstablished)] }
+
+theorem full_table_busy :
+    let next := (impl 1).feed capacityHost 0 0 (.join chosenJoin)
+    next.conns = capacityHost.conns ∧ next.toTcp = [] ∧
+      next.toApp = [(0, .refused .busy)] := by
+  exact (impl 1).toParts.join_busy capacityHost 0 0 chosenJoin
+    (fun _ => (7, 13), capacityEstablished) rfl capacity_boundary.2.2.symm
+    capacity_join_permitted (by
+      change capacityEstablished.config.maxSubflows ≤ liveCount capacityEstablished
+      rw [capacity_boundary.1, capacity_boundary.2.1])
+
+theorem deferred_join_waits :
+    let pending := { capacityEstablished with pendingLocalJoin := some chosenJoin }
+    (startJoin random pending chosenJoin).paths = pending.paths ∧
+    (startJoin random pending chosenJoin).nonceDraw = pending.nonceDraw ∧
+    (startJoin random pending chosenJoin).output = pending.output := by
+  dsimp only
+  have full : capacityEstablished.config.maxSubflows ≤ liveCount capacityEstablished := by
+    rw [capacity_boundary.1, capacity_boundary.2.1]
+  rw [startJoin_at_capacity random
+    { capacityEstablished with pendingLocalJoin := some chosenJoin } chosenJoin full]
+  exact ⟨rfl, rfl, rfl⟩
+
+#print axioms capacity_run
+#print axioms capacity_interfaces
+#print axioms capacity_boundary
+#print axioms capacity_join_permitted
+#print axioms full_local_join_rejected
+#print axioms full_table_busy
+#print axioms deferred_join_waits
 #print axioms steps
 #print axioms closed_now
 #print axioms states_closed
