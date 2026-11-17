@@ -1,4 +1,8 @@
-import NetworkSpec
+module
+
+public import NetworkSpec
+
+@[expose] public section
 
 /-! # Runs of the network model
 
@@ -45,6 +49,39 @@ is the trusted part.
 -/
 
 namespace NetworkSpec
+
+/-- The outer length fields are two octets, even on malformed input. -/
+theorem number_two_lt (bytes : Bytes) (start : Nat) : number bytes start 2 < 65536 := by
+  unfold number
+  cases bytes.drop start with
+  | nil => simp
+  | cons a rest =>
+    have ha : a.toNat < 256 := a.toNat_lt_size
+    cases rest with
+    | nil => simpa using (Nat.lt_trans ha (by decide : 256 < 65536))
+    | cons b rest =>
+      have hb : b.toNat < 256 := b.toNat_lt_size
+      simp only [List.take_succ_cons, List.take_zero, List.foldl_cons, List.foldl_nil]
+      omega
+
+/-- Every routable packet has bounded payload as well as bounded row count. -/
+theorem destination_length {bytes : Bytes} {address : Address} (read : destination bytes = some address) :
+    bytes.length ≤ 65575 := by
+  have ipv4 := number_two_lt bytes 2
+  have ipv6 := number_two_lt bytes 4
+  unfold destination at read
+  dsimp only at read
+  split at read
+  · split at read
+    · rename_i lengths
+      omega
+    · cases read
+  · split at read
+    · split at read
+      · rename_i lengths
+        omega
+      · cases read
+    · cases read
 
 /-! ## Small facts -/
 

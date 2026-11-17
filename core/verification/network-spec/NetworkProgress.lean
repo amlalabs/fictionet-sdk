@@ -1,4 +1,8 @@
-import NetworkRuns
+module
+
+public import NetworkRuns
+
+@[expose] public section
 
 /-! # Fair runs dispose of every held packet
 
@@ -10,9 +14,10 @@ follows a sequence of actions, if the sequence is `Fair` then every held
 packet is eventually gone for good: pulled or dropped, with its occurrence
 number never held again.
 
-Fairness says three things: the clock passes every bound, every configured
-port is pulled again and again, and no condition holds a waiting packet
-forever. The proof takes a held row and follows it.
+Fairness says three things: the clock passes each held packet's due time,
+every configured port is pulled again and again, and the clock reaches a
+time after which no condition holds a waiting packet forever. Once idle,
+the clock may remain fixed. The proof takes a held row and follows it.
 
 - A row with a due time `d`, bound for port `t`. Once the clock is past `d`,
   every row that arrives or is released is due after `d`, so the rows at `t`
@@ -29,6 +34,24 @@ the row's number is below it (`gone_evaluate`).
 -/
 
 namespace NetworkSpec
+
+/-- The old unbounded-clock scheduling condition implies deadline fairness.
+The converse need not hold: a network that finishes can leave its clock fixed. -/
+theorem fair_of_unbounded_clock (states : Nat → State) (actions : Nat → Action)
+    (clock : ∀ bound start, ∃ i, start ≤ i ∧ bound ≤ (states i).now)
+    (pulls : ∀ port start, port < (states 0).config.links.length →
+      ∃ i, start ≤ i ∧ actions i = .next port)
+    (releases : ∀ i h, h ∈ (states i).held → h.due = none →
+      ∃ bound, ∀ now, bound ≤ now → condition (states 0).config now h.packet.source h.target ≠ .hold) :
+    Fair states actions := by
+  refine ⟨?_, pulls, ?_⟩
+  · intro i h _ due _
+    obtain ⟨j, ij, past⟩ := clock (due + 1) i
+    exact ⟨j, ij, Nat.lt_of_succ_le past⟩
+  · intro i h held waiting
+    obtain ⟨bound, released⟩ := releases i h held waiting
+    obtain ⟨j, ij, reached⟩ := clock bound i
+    exact ⟨bound, j, ij, reached, released⟩
 
 /-- `model` is the model's states along `actions`, from the initial state. -/
 def Follows (c : Config) (model : Nat → State) (actions : Nat → Action) : Prop :=
@@ -359,14 +382,15 @@ theorem pulled_within {c : Config} {model : Nat → State} {actions : Nat → Ac
       exact ⟨j', by omega, gone⟩
 
 /-- A held row with a due time is eventually gone for good, when the clock
-passes every bound and every configured port keeps being pulled. -/
+passes held rows' due times and every configured port keeps being pulled. -/
 theorem disposed_due {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions)
-    (clock : ∀ bound start, ∃ i, start ≤ i ∧ bound ≤ (model i).now)
+    (clock : ∀ i h, h ∈ (model i).held → ∀ due, h.due = some due →
+      ∃ j, i ≤ j ∧ due < (model j).now)
     (pulls : ∀ port start, port < c.links.length → ∃ i, start ≤ i ∧ actions i = .next port)
     {i : Nat} {h : Held} {d : Time} (m : h ∈ (model i).held) (due : h.due = some d) :
     ∃ j, i ≤ j ∧ ∀ k, j ≤ k → Gone h.packet.ordinal (model k) := by
-  obtain ⟨i1, le, past⟩ := clock (d + 1) i
+  obtain ⟨i1, le, past⟩ := clock i h m d due
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le le
   rcases follows_row f m n with ⟨y, my, _, _, same⟩ | gone
   · have yh : y = h := same (by rw [due]; simp)
@@ -394,8 +418,7 @@ theorem eventually_disposed (c : Config) (model : Nat → State) (actions : Nat 
   cases hd : h.due with
   | some d => exact disposed_due f clock pulls m hd
   | none =>
-    obtain ⟨bound, open_after⟩ := releases i h m hd
-    obtain ⟨i1, le, past⟩ := clock bound i
+    obtain ⟨bound, i1, le, past, open_after⟩ := releases i h m hd
     obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le le
     rcases follows_row f m n with ⟨y, my, yp, yt, _⟩ | gone
     · cases hy : y.due with
@@ -410,5 +433,6 @@ theorem eventually_disposed (c : Config) (model : Nat → State) (actions : Nat 
     · exact gone_forever f m (by omega) gone
 
 #print axioms eventually_disposed
+#print axioms fair_of_unbounded_clock
 
 end NetworkSpec
