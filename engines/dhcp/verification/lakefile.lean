@@ -11,4 +11,5 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Probes,
     `DhcpEngineSpec.ClientCapacity, `DhcpEngineSpec.Packing,
     `DhcpEngineSpec.ClientOutputCapacity, `DhcpEngineSpec.ClientOutputBound,
-    `DhcpEngineSpec.RememberedLease, `DhcpEngineSpec.OfferCapacity]
+    `DhcpEngineSpec.RememberedLease, `DhcpEngineSpec.OfferCapacity,
+    `DhcpEngineSpec.BindingCapacity, `DhcpEngineSpec.BindingHistory]
