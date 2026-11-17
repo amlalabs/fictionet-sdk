@@ -1,4 +1,5 @@
 import Http1Satisfiable.Parse
+import Http1ContentCuts
 
 /-!
 # What the lower layer can give the engine
@@ -8,6 +9,8 @@ inputs `CodecFeeds` gives for one message have a fixed shape: empty lines, then
 one head, then content pieces, then at most one end of the body or one body
 error, then possibly the end of the stream. A Content-Length body never gets
 more content than its length, and ends exactly at it (RFC 9112 6.3, 7.1, 8).
+The content comes in any cut (`Recut`), and the shape does not depend on the
+cut: it speaks of the octets of the pieces, never of the pieces themselves.
 -/
 
 namespace HttpSpec.Interface
@@ -165,6 +168,34 @@ theorem canEnd_of {kind : BodyKind} {c : Bytes} {t : List Field} (hh : headOnly 
   | untilClose _ => cases hc
   | untilCloseOpaque => cases hc
 
+/-! ## Other cuts of a report -/
+
+theorem recut_nil {cut : List Event} (h : Recut [] cut) : cut = [] :=
+  joinContent_eq_nil.mp h.1
+
+theorem recut_of_nil {evs : List Event} (h : Recut evs []) : evs = [] :=
+  joinContent_eq_nil.mp h.1.symm
+
+/-- An event that is not content is in every cut, at its place. -/
+theorem recut_cons_other {x : Event} {evs cut : List Event} (hx : x.isContent = false)
+    (h : Recut (x :: evs) cut) : ∃ cut0, cut = x :: cut0 ∧ Recut evs cut0 := by
+  obtain ⟨hj, hne⟩ := h
+  rw [joinContent_other evs hx] at hj
+  obtain ⟨cut0, rfl, hj0⟩ := joinContent_eq_other_cons hx hj
+  exact ⟨cut0, rfl, hj0, fun d hd => hne d (List.mem_cons_of_mem _ hd)⟩
+
+/-- The shape of a body's events does not depend on how its content is cut. -/
+theorem evShape_recut {kind : BodyKind} {stop : Option Http1Spec.After} {evs cut : List Event}
+    (h : EvShape kind stop evs) (hr : Recut evs cut) : EvShape kind stop cut := by
+  obtain ⟨pieces, tail, rfl, _, hb, hh, ht, hn⟩ := h
+  have htail : ∀ e ∈ tail, e.isContent = false := by
+    rcases ht with rfl | ⟨t, rfl, _⟩ | ⟨⟨e, rfl⟩ | rfl, _⟩ <;> simp [Event.isContent]
+  obtain ⟨pieces', rfl, hc, hne'⟩ := recut_pieces hr.2 htail hr.1
+  refine ⟨pieces', tail, rfl, hne', by rw [hc]; exact hb, ?_, by rw [hc]; exact ht, hn⟩
+  intro ho
+  obtain ⟨rfl, rfl⟩ := hh ho
+  exact ⟨concat_eq_nil hne' hc, rfl⟩
+
 /-! ## Request reports -/
 
 theorem framing_reqKind {ch : Http1Spec.Choices} {fs : List Field} {k : BodyKind}
@@ -279,14 +310,15 @@ images of the report's events, then possibly the end of the stream. -/
 theorem feeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side : Side}
     {input : Bytes} {conn : Http1Spec.ConnEnd} {ins : List Input}
     (hf : CodecFeeds dcfg dec server (some side) input conn ins) :
-    ∃ b evs eofs, ins = Blanks b ++ evs ++ eofs ∧
-      Http1Spec.Each2 (CodecInput side) (dec.read dcfg side input conn).events evs ∧
+    ∃ b cut evs eofs, ins = Blanks b ++ evs ++ eofs ∧
+      Recut (dec.read dcfg side input conn).events cut ∧
+      Http1Spec.Each2 (CodecInput side) cut evs ∧
       (eofs = [] ∨ ∃ c l, eofs = [.eof c l] ∧ (evs ≠ [] → l = false)) ∧
       (eofs ≠ [] → (dec.read dcfg side input conn).stop = some .close) ∧
       NoBlank (evs ++ eofs) := by
   unfold CodecFeeds at hf
   dsimp only at hf
-  obtain ⟨blanks, evs, eof, _, he2, heof, rfl⟩ := hf
+  obtain ⟨blanks, cut, evs, eof, _, hrc, he2, heof, rfl⟩ := hf
   have heofs : (eof = [] ∨ ∃ c l, eof = [.eof c l] ∧ (evs ≠ [] → l = false)) ∧
       (eof ≠ [] → (dec.read dcfg side input conn).stop = some .close) := by
     split at heof
@@ -296,9 +328,14 @@ theorem feeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side
       have hl : evs ≠ [] → ((dec.read dcfg side input conn).events.isEmpty &&
           !List.isEmpty input) = false := by
         intro hne
-        generalize (dec.read dcfg side input conn).events = E at he2 ⊢
-        cases he2 with
-        | nil => exact absurd rfl hne
+        have hev : (dec.read dcfg side input conn).events ≠ [] := by
+          intro h0
+          rw [h0] at hrc
+          rw [recut_nil hrc] at he2
+          cases he2
+          exact hne rfl
+        cases hE : (dec.read dcfg side input conn).events with
+        | nil => exact absurd hE hev
         | cons _ _ => simp
       cases hi with
       | closed l => exact ⟨_, _, rfl, hl⟩
@@ -311,7 +348,7 @@ theorem feeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side
     · rcases heofs.1 with rfl | ⟨c, l, rfl, _⟩
       · cases hx
       · simp at hx; subst hx; simp
-  exact ⟨blanks, evs, eof, rfl, he2, heofs.1, heofs.2, hnb⟩
+  exact ⟨blanks, cut, evs, eof, rfl, hrc, he2, heofs.1, heofs.2, hnb⟩
 
 
 /-- RFC 9112 2.2, 6.3, 8: the inputs a request report gives. -/
@@ -331,9 +368,9 @@ theorem server_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
           BodyShape kind (dec.read dcfg .request input conn).stop bodyIns) ∨
        (∃ x m, evIns = [.rejectedHead x m] ∧
           (dec.read dcfg .request input conn).stop = some .close)) := by
-  have hrep := hco.request rfl input conn
-  obtain ⟨b, evs, eofs, rfl, he2, heofs, hclose, hnb⟩ := feeds_split hf
-  generalize dec.read dcfg .request input conn = rep at hrep he2 hclose ⊢
+  obtain ⟨seen, conn', _, hrep⟩ := hco.request rfl input conn
+  obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
+  generalize dec.read dcfg .request input conn = rep at hrep hrc hclose ⊢
   refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩
   · intro rest hr
     have he : eofs = [] := by
@@ -342,47 +379,67 @@ theorem server_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
       · have := hclose (by simp); rw [hr] at this; cases this
     refine ⟨he, ?_⟩
     rintro rfl
-    unfold RequestReportOk at hrep
-    generalize rep.events = E at he2 hrep
     cases he2
+    have hE := recut_of_nil hrc
+    unfold RequestReportOk at hrep
+    generalize rep.events = E at hE hrep
+    subst hE
     rcases hrep with ⟨_, h, _⟩ | ⟨_, h, _⟩ <;> rw [hr] at h <;> cases h
   · unfold RequestReportOk at hrep
-    generalize rep.events = E at he2 hrep
-    cases he2 with
-    | nil => exact .inl rfl
-    | @cons ev i evs' ins' hab hrest =>
+    generalize rep.events = E at hrc hrep
+    cases E with
+    | nil =>
+      rw [recut_nil hrc] at he2
+      cases he2
+      exact .inl rfl
+    | cons ev evs0 =>
       cases ev with
       | requestHead r kind =>
+        obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+        cases he2 with
+        | @cons _ i _ ins' hab hrest =>
         cases hab
         obtain ⟨hc, ht, hhead, hbody⟩ := hrep
         obtain ⟨_, fs, _, _, hfr, _, _⟩ := id hhead
         have hk := framing_reqKind hfr
-        refine .inr (.inl ⟨r, kind, ins', rfl, hc, ht, hk, bodyShape_of ?_ hrest⟩)
+        refine .inr (.inl ⟨r, kind, ins', rfl, hc, ht, hk, bodyShape_of (evShape_recut ?_ hrc0) hrest⟩)
         refine req_evShape hk ?_ hbody
         rintro c t rest ⟨close, hacc⟩ n rfl
         exact Http1Spec.server_whole_length hhead hacc
       | rejectedRequest r kind e =>
+        obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+        cases he2 with
+        | @cons _ i _ ins' hab hrest =>
         cases hab with
         | rejectedRequest _ _ _ x _ =>
           obtain ⟨⟨_, _, _, _, _, _, _, hfr, _⟩, hbody⟩ := hrep
           have hk := framing_reqKind hfr
-          refine .inr (.inr (.inl ⟨r, kind, x, ins', rfl, hk, bodyShape_of ?_ hrest⟩))
+          refine .inr (.inr (.inl ⟨r, kind, x, ins', rfl, hk,
+            bodyShape_of (evShape_recut ?_ hrc0) hrest⟩))
           refine req_evShape hk ?_ hbody
           rintro c t rest ⟨⟨_, _, _, _, _, hrb⟩, _⟩ n rfl
           exact Http1Spec.readBody_length hrb
       | rejectedHead e m =>
+        obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+        cases he2 with
+        | @cons _ i _ ins' hab hrest =>
         cases hab with
         | rejectedHead _ _ x _ =>
           obtain ⟨_, rfl, hst, _⟩ := hrep
+          rw [recut_nil hrc0] at hrest
           cases hrest
           exact .inr (.inr (.inr ⟨x, m, rfl, hst⟩))
       | unsafeRequest m =>
+        obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+        cases he2 with
+        | @cons _ i _ ins' hab hrest =>
         cases hab
         obtain ⟨_, rfl, hst, _⟩ := hrep
+        rw [recut_nil hrc0] at hrest
         cases hrest
         exact .inr (.inr (.inr ⟨_, m, rfl, hst⟩))
-      | responseHead _ _ => cases hab
-      | rejectedResponse _ => cases hab
+      | responseHead _ _ => exact absurd hrep (by simp)
+      | rejectedResponse _ => exact absurd hrep (by simp)
       | content _ => exact absurd hrep (by simp)
       | endBody _ => exact absurd hrep (by simp)
       | brokenBody _ => exact absurd hrep (by simp)
@@ -486,10 +543,13 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
           rep.stop = some .close ∧ ClientOk cfg m fs input conn .incomplete) ∨
         (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
           ResponseContentPrefix cfg m input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
-          rep.stop = some .close ∧ ClientOk cfg m fs input conn .discard)) :
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .discard) ∨
+        (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg m input kind c ∧
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .abort)) :
     EvShape kind rep.stop evs := by
   rcases h with ⟨content, trailers, a, hbe, hst, t, hok⟩ | ⟨c, hce, hpre, hst, _⟩ |
-      ⟨⟨c, hpre, hce⟩, hst, hinc⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩
+      ⟨⟨c, hpre, hce⟩, hst, hinc⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩ |
+      ⟨c, hce, hpre, hst, _⟩
   · unfold BodyEvents at hbe
     split at hbe
     · rename_i hho
@@ -528,6 +588,8 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
     obtain ⟨pieces, hne, rfl, rfl⟩ := hce
     exact ⟨pieces, [.unsafeTrailers], rfl, hne, hb, fun ho => Bool.noConfusion (ho.symm.trans hho),
       .inr (.inr ⟨.inr rfl, hho⟩), (by rw [hst]; simp)⟩
+  · obtain ⟨hb, hh⟩ := responseContentPrefix_facts hpre
+    exact evShape_content hce hb hh (by rw [hst]; simp)
 
 /-- RFC 9112 4-9: the inputs a response report gives, for the response to a
 request with method `m` and fields `fs`. -/
@@ -544,9 +606,9 @@ theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
           r.trailers = [] ∧ (∀ e : Exchange, e.request.method = m → RespKind e r kind) ∧
           BodyShape kind (dec.read dcfg (.response m fs) input conn).stop bodyIns) ∨
        (∃ x, evIns = [.rejectedHead x m])) := by
-  have hrep := hco.response rfl m fs input conn
-  obtain ⟨b, evs, eofs, rfl, he2, heofs, hclose, hnb⟩ := feeds_split hf
-  generalize dec.read dcfg (.response m fs) input conn = rep at hrep he2 hclose ⊢
+  obtain ⟨seen, conn', _, hrep⟩ := hco.response rfl m fs input conn
+  obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
+  generalize dec.read dcfg (.response m fs) input conn = rep at hrep hrc hclose ⊢
   refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩
   · intro rest hr
     have he : eofs = [] := by
@@ -555,17 +617,25 @@ theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
       · have := hclose (by simp); rw [hr] at this; cases this
     refine ⟨he, ?_⟩
     rintro rfl
-    unfold ResponseReportOk at hrep
-    generalize rep.events = E at he2 hrep
     cases he2
+    have hE := recut_of_nil hrc
+    unfold ResponseReportOk at hrep
+    generalize rep.events = E at hE hrep
+    subst hE
     rcases hrep with ⟨h, _⟩ | ⟨_, h, _⟩ <;> rw [hr] at h <;> cases h
   · unfold ResponseReportOk at hrep
-    generalize rep.events = E at he2 hrep
-    cases he2 with
-    | nil => exact .inl rfl
-    | @cons ev i evs' ins' hab hrest =>
+    generalize rep.events = E at hrc hrep
+    cases E with
+    | nil =>
+      rw [recut_nil hrc] at he2
+      cases he2
+      exact .inl rfl
+    | cons ev evs0 =>
       cases ev with
       | responseHead r kind =>
+        obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+        cases he2 with
+        | @cons _ i _ ins' hab hrest =>
         cases hab
         obtain ⟨hc, ht, hhead, hbody⟩ := hrep
         obtain ⟨sl, _, _, _, hfr, hdel⟩ := id hhead
@@ -573,16 +643,21 @@ theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
           obtain ⟨_, _, hs, _⟩ := hdel
           exact hs.trans rfl
         exact .inr (.inl ⟨r, kind, ins', rfl, hc, ht,
-          fun e he => framing_respKind hfr e r he hst, bodyShape_of (resp_evShape hhead hbody) hrest⟩)
+          fun e he => framing_respKind hfr e r he hst,
+          bodyShape_of (evShape_recut (resp_evShape hhead hbody) hrc0) hrest⟩)
       | rejectedResponse f =>
+        obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+        cases he2 with
+        | @cons _ i _ ins' hab hrest =>
         cases hab
         obtain ⟨rfl, _⟩ := hrep
+        rw [recut_nil hrc0] at hrest
         cases hrest
         exact .inr (.inr ⟨_, rfl⟩)
-      | requestHead _ _ => cases hab
-      | rejectedRequest _ _ _ => cases hab
-      | rejectedHead _ _ => cases hab
-      | unsafeRequest _ => cases hab
+      | requestHead _ _ => exact absurd hrep (by simp)
+      | rejectedRequest _ _ _ => exact absurd hrep (by simp)
+      | rejectedHead _ _ => exact absurd hrep (by simp)
+      | unsafeRequest _ => exact absurd hrep (by simp)
       | content _ => exact absurd hrep (by simp)
       | endBody _ => exact absurd hrep (by simp)
       | brokenBody _ => exact absurd hrep (by simp)
