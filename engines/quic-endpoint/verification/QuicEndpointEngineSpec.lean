@@ -44,7 +44,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 9, 9.1 | No client deliberate migration before confirmation; connection supplies actual validated paths | `Operation.path`, `ConnectionPort.pathValidated` |
 | 9000 9.5 | Fresh IDs for deliberate path changes; reuse only for authenticated NAT rebinding | `Operation.path`, `Operation.rebind`, `Binding.usedPeerPaths`, `Binding.authenticatedPaths` |
 | 9000 9.6.2 | Preferred address ID nonempty and unique; authenticated preferred paths remain connection-bound | `Operation.preferred`, `Operation.path`, `ConnectionPort.preferredPaths` |
-| 9000 9.7 | Apply an IPv6 flow label unless the local API cannot set one (SHOULD, required); flow labels minimize linkability with previously used labels | On IPv6 paths with `Config.canSetFlowLabel`, every datagram carries `Crypto.flowLabel` of the path and Destination Connection ID, and any label applied is that one: `UdpSendOk`, `Ipv6Path` (premise of `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`). Minimal linkability: assumed external contract on the source `Crypto.flowLabel`, not stated in Lean |
+| 9000 9.7 | Apply an IPv6 flow label unless the local API cannot set one (SHOULD, required); flow labels minimize linkability with previously used labels | On IPv6 paths with `Config.canSetFlowLabel`, every datagram carries `Crypto.flowLabel` of the path and Destination Connection ID, a nonzero label (RFC 6437 2: zero marks an unlabeled packet; `Crypto.flowLabelNonzero`), and any label applied is that one: `UdpSendOk`, `Ipv6Path` (premise of `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`). Minimal linkability: assumed external contract on the source `Crypto.flowLabel`, not stated in Lean |
 | 9000 10.2.1 | Closing retains routing and output obligation; keyless or unvalidated output remains amplification limited | `closingWith`, `CanSend`, `Operation.closingPacket`, `Operation.network` |
 | 9000 10.2.2 | Draining emits no packets and does not resurrect ordinary traffic | `drained`, `Operation.peerClose`, `Operation.network`, `NoticeValid` |
 | 9000 10.2.3 | Type 0x1d close only in 0-RTT and 1-RTT; in Initial or Handshake replaced by a type 0x1c close (APPLICATION_ERROR, or a section 11 generic error) with an empty reason | `ContainsCloseReason` |
@@ -64,7 +64,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 18.2 | Active CID limit at least two; client omits server-only parameters; server sends matching ID and reset values | `LocalView`, `sentIds`, `IdError`, `Operation.parameters`, `Operation.badParameters` |
 | 9000 19.15 | Retire Prior To no larger than sequence; reject zero-ID mode; exact duplicates are harmless; stale cutoffs ignored; low-sequence IDs retired | `PeerError`, `PeerUpdate`, `Retirements`, `Operation.duplicatePeerId`, `Operation.peerId` |
 | 9000 19.16 | Reject unsent retirement and zero-ID mode; emitted retirement cannot name packet destination ID | `Operation.badRetire`, `Operation.retireId`, `ConnectionPort` |
-| 9001 5.8 | Retry integrity uses original destination ID and version-specific tag calculation | `Crypto.retryTagAead` (AES-128-GCM `retryAead`, protocol `QuicSpec.retryKey`, `QuicSpec.retryNonce`, `QuicSpec.retryPseudoPacket`, `retryWithoutTag`), `retryTag_valid` (agrees with protocol `QuicSpec.RetryTagValid`), `RetryValid`, `Operation.retryPull` |
+| 9001 5.8 | Retry integrity uses original destination ID and version-specific tag calculation | `Crypto.retryTagAead` (AES-128-GCM `retryAead`, protocol `QuicSpec.retryKey`, `QuicSpec.retryNonce`, `QuicSpec.retryPseudoPacket`, `QuicSpec.retryWithoutTag`), `retryTag_valid` (agrees with protocol `QuicSpec.RetryTagValid`), `RetryValid`, `Operation.retryPull` |
 | 9368 2.2, 2.3 | Explicit compatibility and supported offered version only | `Selection`, `Operation.compatibleVersion` |
 | 9368 3, 4 | Authenticated chosen and available lists; parse failure, zero versions and missing client chosen version cause parameter error | `SentVersionInfo`, `VersionInfoError`, `VersionInfoValid`, `Operation.badParameters` |
 | 9368 4, 8 | Validate chosen version and downgrade selection after VN; forbid missing information after negotiated restart except specified legacy fallback | `effectiveVersionInfo`, `VersionInfoError`, `Operation.parameters`, `Operation.badParameters` |
@@ -326,13 +326,6 @@ def retryAead : QuicSpec.AesGcm128 := fun key nonce aad plaintext =>
   (CryptoSpec.gcmSeal CryptoSpec.aes128 (key.map octetToWire) (nonce.map octetToWire)
     (plaintext.map octetToWire) (aad.map octetToWire)).map octetOfWire
 
-/- RFC 9000 17.2.5: the Retry packet before its Retry Integrity Tag, as in the
-protocol spec's `QuicSpec.PacketImage` of a Retry. -/
-def retryWithoutTag (v : Version) (unused : Nat) (dcid scid token : Bytes) : Bytes :=
-  [UInt8.ofNat (0xC0 + 16 * QuicSpec.LongType.bits v.proto .retry + unused)] ++
-    QuicSpec.beBytes 4 v.proto.wire ++ [UInt8.ofNat dcid.length] ++ dcid ++
-    [UInt8.ofNat scid.length] ++ scid ++ token
-
 /- RFC 9000 5.1, 7.2, 8.1.4, 10.3.1 and 10.3.2. The abstract properties
 describe whole cryptographic sources, as opposed to an unconstrained flag on
 an individual input. Token decoding verifies integrity before returning claims. -/
@@ -350,7 +343,8 @@ structure Crypto where
   retryTagAead : ∀ v unused dcid scid token original,
     retryTag v unused dcid scid token original =
       retryAead (QuicSpec.retryKey v.proto) (QuicSpec.retryNonce v.proto)
-        (QuicSpec.retryPseudoPacket original (retryWithoutTag v unused dcid scid token)) []
+        (QuicSpec.retryPseudoPacket original
+          (QuicSpec.retryWithoutTag v.proto unused dcid scid token)) []
   issueToken : TokenClaims → Nat → Bytes
   tokenClaims : Bytes → Option TokenClaims
   resetPrefix : Nat → Nat → Bytes
@@ -390,9 +384,13 @@ structure Crypto where
   with the other observable identifiers. That the derivation minimizes
   linkability is an assumed external contract on this source, like the
   computational security of the other sources here: no Lean predicate on a
-  function to 20-bit labels states it, so this structure claims none. -/
+  function to 20-bit labels states it, so this structure claims none.
+  RFC 9000 9.7 applies the label "in compliance with [RFC6437]", and RFC 6437
+  2 says "A Flow Label of zero is used to indicate packets that have not been
+  labeled", so every label this source gives is nonzero. -/
   flowLabel : Path → Bytes → Nat
   flowLabelSize : ∀ path dcid, flowLabel path dcid < 2 ^ 20
+  flowLabelNonzero : ∀ path dcid, 0 < flowLabel path dcid
 
 /- RFC 9000 17.2.5.2 and RFC 9001 5.8: every Retry image that carries
 `Crypto.retryTag` passes the protocol spec's `QuicSpec.RetryTagValid` for the
@@ -413,7 +411,8 @@ theorem retryTag_valid (crypto : Crypto) (v : Version) (unused : Nat)
     refine ⟨by simp [length], ?_⟩
     rw [cut, List.drop_left, List.take_left]
     exact eq
-  exact valid (retryWithoutTag v unused dcid scid token) _ size (crypto.retryTagAead ..)
+  exact valid (QuicSpec.retryWithoutTag v.proto unused dcid scid token) _ size
+    (crypto.retryTagAead ..)
 
 /- RFC 9368 2.1 and 4: one consistent client selection policy, indexed by
 the Original Version across attempts. If that original version is supported
@@ -1254,7 +1253,9 @@ data using IPv6 SHOULD apply an IPv6 flow label ... unless the local API does
 not allow setting IPv6 flow labels" (required here, as every SHOULD in scope).
 On an IPv6 path whose local API allows it (`canSetFlowLabel`, from
 `Config.canSetFlowLabel`), the datagram carries the endpoint's `Crypto.flowLabel`
-for the path and its Destination Connection ID; any label applied is that one.
+for the path and its Destination Connection ID, which is nonzero
+(`Crypto.flowLabelNonzero`; RFC 6437 2: "A Flow Label of zero is used to
+indicate packets that have not been labeled"); any label applied is that one.
 A premise of every operation that hands UDP a datagram (`Operation.network`,
 `Operation.networkControl`, `Operation.resetOutput`). -/
 def UdpSendOk (crypto : Crypto) (canSetFlowLabel : Bool) (path : Path) (bytes dcid : Bytes)
@@ -2274,11 +2275,6 @@ the token. -/
 example : resetBytes [0xff, 1, 2, 3, 4] (List.replicate 16 7) =
     [0x7f, 1, 2, 3, 4] ++ List.replicate 16 7 := by decide
 
-/-- RFC 9001 Appendix A.4: the Retry packet before its tag, for the server's
-Retry to original Destination Connection ID 0x8394c8f03e515708. -/
-example : retryWithoutTag .v1 15 [] (QuicSpec.ofHex "f067a5502a4262b5") (QuicSpec.ofHex "746f6b656e") =
-    QuicSpec.ofHex "ff000000010008f067a5502a4262b5746f6b656e" := by decide
-
 /-- RFC 9001 Appendix A.4 and RFC 9369 Appendix A.4: every `Crypto` gives the
 published Retry Integrity Tags. For the v1 vector, the valid tag is not all zeros. -/
 example (crypto : Crypto) :
@@ -2299,7 +2295,8 @@ example (crypto : Crypto) :
 layer may fragment, is not a valid handoff; on an IPv6 path DF is not
 required. RFC 9000 section 9.7: on an IPv6 path where the local API cannot
 set flow labels, a send without one is valid; where it can, a send without
-one is not, and one with the endpoint's label is. -/
+one is not, nor is one with label zero (RFC 6437 2: an unlabeled packet), and
+one with the endpoint's label is. -/
 private def ipv4Path : Path := ⟨⟨[192, 0, 2, 1], 443⟩, ⟨[192, 0, 2, 2], 50000⟩⟩
 
 private def ipv6Path : Path :=
@@ -2310,11 +2307,12 @@ example (crypto : Crypto) (labels : Bool) :
     ¬ UdpSendOk crypto labels ipv4Path [1] [] ⟨ipv4Path, [1], true, true, none⟩ ∧
     UdpSendOk crypto false ipv6Path [1] [] ⟨ipv6Path, [1], false, false, none⟩ ∧
     ¬ UdpSendOk crypto true ipv6Path [1] [] ⟨ipv6Path, [1], false, false, none⟩ ∧
+    ¬ UdpSendOk crypto true ipv6Path [1] [] ⟨ipv6Path, [1], false, false, some 0⟩ ∧
     UdpSendOk crypto true ipv6Path [1] []
       ⟨ipv6Path, [1], false, false, some (crypto.flowLabel ipv6Path [])⟩ := by
   have notDf : DontFragmentPossible ipv6Path = false := by simp [DontFragmentPossible, ipv6Path]
   have six : Ipv6Path ipv6Path = true := by simp [Ipv6Path, ipv6Path]
-  refine ⟨fun ok => ?_, fun ok => ?_, ?_, fun ok => ?_, ?_⟩
+  refine ⟨fun ok => ?_, fun ok => ?_, ?_, fun ok => ?_, fun ok => ?_, ?_⟩
   · have := ok.2.2.2.1 (by simp [DontFragmentPossible, ipv4Path])
     exact nomatch this
   · exact nomatch ok.2.2.1
@@ -2325,6 +2323,9 @@ example (crypto : Crypto) (labels : Bool) :
     · intro _ h
       cases h
   · exact nomatch ok.2.2.2.2.2 six rfl
+  · have zero := ok.2.2.2.2.1 0 rfl
+    have := crypto.flowLabelNonzero ipv6Path []
+    omega
   · refine ⟨rfl, rfl, rfl, ?_, ?_, ?_⟩
     · simp [notDf]
     · intro _ h

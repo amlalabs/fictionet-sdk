@@ -91,9 +91,13 @@ def AuthorityConveyed (original : Option Bytes) (fs : List Field) : Prop :=
   evaluatedValues fs (ascii ":authority") = original.toList
 /-- RFC 9113 section 8.3.1; RFC 9114 section 4.3.1: conversion to HTTP/1
 replaces Host for HTTP/2; HTTP/3 mandates filling an absent Host. When the target
-changes, the intermediary constructs the new target's Host in its own wire spec. -/
+changes, the intermediary constructs the new target's Host in its own wire spec.
+RFC 9110 section 5.5: a field value excludes surrounding whitespace, so the
+duty covers every :authority value a Host field can carry (`trim a = a`). One with
+surrounding whitespace is malformed (RFC 9113 sections 8.1.1 and 8.2.1; RFC 9114
+section 4.1.2, invalid pseudo-header value) and is never forwarded. -/
 def HostFromAuthority (v : Version) (fs out : List Field) (targetChanged : Bool) : Prop :=
-  targetChanged = false → ∀ a, evaluatedValues fs (ascii ":authority") = [a] →
+  targetChanged = false → ∀ a, evaluatedValues fs (ascii ":authority") = [a] → trim a = a →
     (v = .http2 ∨ evaluatedValues fs (ascii "host") = [] →
       evaluatedValues out (ascii "host") = [a])
 /-- RFC 9113 section 8.3.1; RFC 9114 section 4.3.1: how request control data
