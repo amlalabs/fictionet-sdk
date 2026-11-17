@@ -1174,12 +1174,17 @@ structure Received where
   directUnicastPossible : Bool := true
   deriving DecidableEq, Repr
 
-/-- RFC 2131 section 4.3.1: direct interface or explicitly configured relay
-assignment determines allocation domain; relay address need not share it. -/
+/-- RFC 2131 sections 3.4 and 4.3.5: an INFORM client already has its
+address, so locate its configured subnet through ciaddr independently of
+relay allocation configuration. No address need be available to lend.
+For allocation messages, section 4.3.1 uses the interface or relay. -/
 def receivePool (c : ServerConfig) (r : Received) : Option Nat :=
-  let table := if r.message.giaddr == 0 then c.interfacePools else c.relayPools
-  let address := if r.message.giaddr == 0 then r.interfaceAddress else r.message.giaddr
-  (table.find? (fun x => x.1 == address)).map (·.2)
+  if r.message.msgType == .inform && r.message.ciaddr != 0 then
+    ((c.pools.zipIdx).find? (fun entry => onSubnet entry.1 r.message.ciaddr)).map (·.2)
+  else
+    let table := if r.message.giaddr == 0 then c.interfacePools else c.relayPools
+    let address := if r.message.giaddr == 0 then r.interfaceAddress else r.message.giaddr
+    (table.find? (fun x => x.1 == address)).map (·.2)
 
 /-- RFC 2131 section 4.2 administrative filtering is explicitly configured
 registration data, and only suppresses DISCOVER and REQUEST replies. -/
