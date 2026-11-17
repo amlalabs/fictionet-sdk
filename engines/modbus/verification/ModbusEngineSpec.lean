@@ -2053,13 +2053,16 @@ def Engine.feed (e : Engine σ) (role : Role) (conn : Nat) : σ → List Modbus.
 
 /-- Room to read one more ADU on a connection. A request can start a server
 transaction or queue a reply, so a server connection reads only when
-`TcpRoom` admits new work. A response queues nothing and releases its
-transaction; a client connection reads while the output queue has room
+`TcpRoom` admits new work. A response releases its transaction and queues
+application confirmations. A client drains those confirmations before
+reading another response, so an adversarial stream cannot accumulate page
+confirmations while its application is stalled. Bytes remain in TCP;
+no response or confirmation is discarded. The TCP output queue also has room
 [TCP 4.1, 4.3.2, 4.4.1.3]. -/
 def ReadRoom (c : Config) (role : Role) (s : State) : Prop :=
   match role with
   | .server => TcpRoom c s
-  | .client => s.tcp.length < c.tcpLimit
+  | .client => s.tcp.length < c.tcpLimit ∧ s.confirmations = []
 
 /-- Admission is checked again after each ADU, including coalesced ADUs.
 No batch can read past output capacity [TCP 3.1.2, 4.1, 4.3.2]. -/
