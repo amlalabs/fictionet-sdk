@@ -15,11 +15,11 @@ package udpProofs where
 
 @[default_target] lean_lib FictionetEngineUdp
 
-@[default_target] lean_lib Refines
+@[default_target] lean_lib UdpRefines
 
 @[default_target] lean_lib Engine
 
-@[default_target] lean_lib Initial
+@[default_target] lean_lib UdpInitial
 
 @[default_target] lean_lib Outputs
 
@@ -39,8 +39,8 @@ package udpProofs where
 
 @[default_target] lean_lib ProtoBridge
 
-@[default_target] lean_lib Derived
+@[default_target] lean_lib UdpDerived
 
-@[default_target] lean_lib Machine
+@[default_target] lean_lib UdpMachine
 
 @[default_target] lean_lib UdpSatisfiable
