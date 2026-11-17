@@ -4,7 +4,12 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoTcp.Groups.tcp_Error
-public import FictionetProtoTcp.Groups.tcp_HeaderParser
+public import FictionetProtoTcp.Groups.tcp_Header
+public import FictionetProtoTcp.Groups.tcp_TcpOption
+public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_coreSourceResultFedHeaderError_next
+public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseParseHeaderError_show_loop
+public import FictionetProtoTcp.Groups.tcp_HeaderParser_Insts_Fictionet_codecParseParseHeaderError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,5 +43,21 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.end
     if self.at = 0#usize
     then ok (core.result.Result.Ok (), self)
     else ok (core.result.Result.Err tcp.Error.Cut, self)
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError :
+  fictionet_codec.parse.Parse tcp.HeaderParser tcp.Header tcp.Error := {
+  fictionet_coreSMSelfU8Inst := tcp.HeaderParser.Insts.Fictionet_coreSMU8
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError
+  «end» := tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.end
+  reset := tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.reset
+  «show» := fun {V : Type} (fictionet_codecviewViewInst :
+    fictionet_codec.view.View V) =>
+    tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show
+    fictionet_codecviewViewInst
+}
 
 end fictionet_proto_tcp

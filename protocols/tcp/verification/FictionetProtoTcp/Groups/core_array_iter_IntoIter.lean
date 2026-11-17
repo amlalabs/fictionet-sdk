@@ -31,4 +31,25 @@ namespace fictionet_proto_tcp
 @[rust_type "core::array::iter::IntoIter"]
 axiom core.array.iter.IntoIter (T : Type _) (N : Std.Usize) : Type
 
+/-- [core::array::iter::{impl core::iter::traits::collect::IntoIterator<T, core::array::iter::IntoIter<T, N>> for [T; N]}::into_iter]:
+    Source: '/rustc/library/core/src/array/iter.rs'
+    Name pattern: [core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter]
+    Visibility: public -/
+@[rust_fun
+  "core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter"]
+axiom Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+  {T : Type _} {N : Std.Usize} :
+  Array T N → Result (core.array.iter.IntoIter T N)
+
+/-- [core::array::iter::{impl core::iter::traits::iterator::Iterator<T> for core::array::iter::IntoIter<T, N>}::next]:
+    Source: '/rustc/library/core/src/array/iter.rs'
+    Name pattern: [core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next]
+    Visibility: public -/
+@[rust_fun
+  "core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next"]
+axiom core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
+  {T : Type _} {N : Std.Usize} :
+  core.array.iter.IntoIter T N → Result ((Option T) ×
+    (core.array.iter.IntoIter T N))
+
 end fictionet_proto_tcp

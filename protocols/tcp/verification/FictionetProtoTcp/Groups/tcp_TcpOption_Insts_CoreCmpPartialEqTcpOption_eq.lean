@@ -82,4 +82,12 @@ def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
         else ok false
   else ok false
 
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
+  tcp.TcpOption tcp.TcpOption := {
+  eq := tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
+}
+
 end fictionet_proto_tcp

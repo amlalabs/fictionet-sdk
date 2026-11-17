@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTcp.Groups.tcp_OptionEvent
-public import FictionetProtoTcp.Groups.tcp_Options
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 public import FictionetProtoTcp.Groups.tcp_TcpOption_show
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
