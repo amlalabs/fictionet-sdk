@@ -5,7 +5,7 @@
 mod drive;
 
 use drive::{LIMITS, Seen, same_at_every_cut, server};
-use fictionet_proto_http1::http1::{After, BodyKind, Form, FramingError, RequestError};
+use fictionet_proto_http1::http1::{After, Asked, BodyKind, Form, FramingError, RequestError};
 
 /// A request to smuggle behind a head whose framing a lenient reader might
 /// take differently.
@@ -293,12 +293,13 @@ fn the_size_limits_are_enforced_on_an_unfinished_head() {
     use RequestError::*;
     let long = |n: usize| "a".repeat(n);
     // RFC 9112 3: a target over the limit is answered 414, a method over it
-    // 501, whether or not the request-line has ended.
+    // 501, at the octet that passes the limit. The request-line has not
+    // ended there, so no method is reported.
     let target = format!(
         "GET /{} HTTP/1.1\r\nHost: a\r\n\r\n",
         long(LIMITS.max_target)
     );
-    assert_eq!(refused(target.as_bytes()), (TargetTooLong, b"GET".to_vec()));
+    assert_eq!(refused(target.as_bytes()), (TargetTooLong, Vec::new()));
     let method = format!(
         "{} / HTTP/1.1\r\nHost: a\r\n\r\n",
         long(LIMITS.max_method + 1)
@@ -337,4 +338,29 @@ fn the_size_limits_are_enforced_on_an_unfinished_head() {
     assert!(section <= LIMITS.max_header);
     let seen = server(&[within.as_bytes()], false);
     assert!(matches!(seen[0], Seen::Request { .. }), "{seen:?}");
+}
+
+#[test]
+fn a_client_gives_up_on_a_response_head_past_its_limit() {
+    // A head that is not over after `max_header` octets in all is dropped
+    // and the connection closed (RFC 9112 9.5).
+    let fields = format!("X: {}\r\n", "a".repeat(40)).repeat(8);
+    for wire in [
+        format!("HTTP/1.1 200 OK\r\n{fields}\r\n"),
+        format!("HTTP/1.1 200 {}", "a".repeat(2 * LIMITS.max_header)),
+    ] {
+        let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+        assert_eq!(seen[0], Seen::RejectedResponse(None), "{seen:?}");
+        assert!(matches!(seen[1], Seen::Stop(After::Close, _)));
+    }
+    // One within the limit is read, whatever the length of its lines.
+    let wire = format!(
+        "HTTP/1.1 204 {}\r\n\r\n",
+        "a".repeat(LIMITS.max_header - 20)
+    );
+    let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+    assert!(
+        matches!(seen[0], Seen::Response { status: 204, .. }),
+        "{seen:?}"
+    );
 }

@@ -12,11 +12,11 @@ public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_head_Verdict
 public import FictionetProtoHttp1.Groups.http1_head_Extent
 public import FictionetProtoHttp1.Groups.http1_field_OTHER
-public import FictionetProtoHttp1.Groups.http1_lines_Partial
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,19 +88,11 @@ def http1.decoder.Decoder.request_done
     | http1.lines.Found.End _ => ok http1.head.Extent.Whole
     | http1.lines.Found.EndOver _ => ok http1.head.Extent.WholeOver
     | http1.lines.Found.BareLf => ok http1.head.Extent.Unsplittable
-    | http1.lines.Found.StartTooLong => ok http1.head.Extent.Cut
+    | http1.lines.Found.Start _ => ok http1.head.Extent.Cut
     | http1.lines.Found.TooLarge => ok http1.head.Extent.Over
-  let b ←
-    match found with
-    | http1.lines.Found.More => ok false
-    | http1.lines.Found.End _ => ok false
-    | http1.lines.Found.EndOver _ => ok false
-    | http1.lines.Found.BareLf => ok false
-    | http1.lines.Found.StartTooLong => ok true
-    | http1.lines.Found.TooLarge => ok false
   let (rh, a, verdict) ←
-    if b
-    then
+    match found with
+    | http1.lines.Found.More =>
       do
       let bytes ←
         if self.buffered
@@ -109,10 +101,70 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let re ← http1.decoder.overlong bytes self.scanner self.config.limits
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (verdict1, s1, rh1) ←
+        http1.head.request_head bytes self.scanner s self.config extent
+          self.request
+      let a1 := to_slice_mut_back s1
+      ok (rh1, a1, verdict1)
+    | http1.lines.Found.End _ =>
+      do
+      let bytes ←
+        if self.buffered
+        then
+          do
+          let s ← lift (Array.to_slice self.buffer)
+          http1.class.part s 0#usize self.filled
+        else ok rest
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (verdict1, s1, rh1) ←
+        http1.head.request_head bytes self.scanner s self.config extent
+          self.request
+      let a1 := to_slice_mut_back s1
+      ok (rh1, a1, verdict1)
+    | http1.lines.Found.EndOver _ =>
+      do
+      let bytes ←
+        if self.buffered
+        then
+          do
+          let s ← lift (Array.to_slice self.buffer)
+          http1.class.part s 0#usize self.filled
+        else ok rest
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (verdict1, s1, rh1) ←
+        http1.head.request_head bytes self.scanner s self.config extent
+          self.request
+      let a1 := to_slice_mut_back s1
+      ok (rh1, a1, verdict1)
+    | http1.lines.Found.BareLf =>
+      do
+      let bytes ←
+        if self.buffered
+        then
+          do
+          let s ← lift (Array.to_slice self.buffer)
+          http1.class.part s 0#usize self.filled
+        else ok rest
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (verdict1, s1, rh1) ←
+        http1.head.request_head bytes self.scanner s self.config extent
+          self.request
+      let a1 := to_slice_mut_back s1
+      ok (rh1, a1, verdict1)
+    | http1.lines.Found.Start flaw =>
+      do
+      let re ←
+        match flaw with
+        | http1.lines.StartFlaw.Method =>
+          ok http1.head.RequestError.MethodTooLong
+        | http1.lines.StartFlaw.Target =>
+          ok http1.head.RequestError.TargetTooLong
+        | http1.lines.StartFlaw.Tail =>
+          ok http1.head.RequestError.BadRequestLine
       ok (http1.head.RequestHead.EMPTY, self.rows, http1.head.Verdict.Rejected
         re)
-    else
+    | http1.lines.Found.TooLarge =>
       do
       let bytes ←
         if self.buffered

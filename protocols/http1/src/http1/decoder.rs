@@ -12,8 +12,7 @@ use super::head::{
     After, Asked, BodyKind, Config, Extent, FramingError, Limits, RequestError, RequestHead,
     ResponseHead, Section, Verdict, field_section, request_head, response_head, unfold,
 };
-use super::lines::{Bounds, Found, Row, Scanner, row};
-use super::start::{Overlong, overlong_request_line};
+use super::lines::{Bounds, Found, Row, Scanner, StartFlaw, row};
 use fictionet_codec::parse::{Bytewise, Fed, Span};
 use fictionet_core::Source;
 
@@ -256,25 +255,41 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
 
     fn bounds(&self, head: bool) -> Bounds {
         let limits = &self.config.limits;
-        let start = match max_start(limits) {
-            Some(start) => start,
-            None => 0,
-        };
-        if head {
+        if !head {
             return Bounds {
-                empties: if self.server { 1 } else { 0 },
-                max_start: start,
+                empties: 0,
+                words: false,
+                max_method: 0,
+                max_target: 0,
+                whole: false,
+                max_section: limits.max_trailer,
+                counts_end: false,
+                max_line: limits.max_field_line,
+            };
+        }
+        if self.server {
+            return Bounds {
+                empties: 1,
+                words: true,
+                max_method: limits.max_method,
+                max_target: limits.max_target,
+                whole: false,
                 max_section: limits.max_header,
                 counts_end: true,
                 max_line: limits.max_field_line,
             };
         }
+        // A client gives up on a response head that is not over after
+        // `max_header` octets in all.
         Bounds {
             empties: 0,
-            max_start: 0,
-            max_section: limits.max_trailer,
-            counts_end: false,
-            max_line: limits.max_field_line,
+            words: false,
+            max_method: 0,
+            max_target: 0,
+            whole: true,
+            max_section: limits.max_header,
+            counts_end: true,
+            max_line: usize::MAX,
         }
     }
 
@@ -321,7 +336,6 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     /// The head's lines are found, or cannot be: the one outcome of a
     /// request head.
     fn request_done(&mut self, rest: &[u8], found: Found, out: &mut Step) {
-        let limits = self.config.limits;
         let extent = match found {
             Found::End(_) => Extent::Whole,
             Found::EndOver(_) => Extent::WholeOver,
@@ -330,14 +344,13 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             _ => Extent::Cut,
         };
         let count = self.scanner.count;
-        let verdict = if matches!(found, Found::StartTooLong) {
+        let verdict = if let Found::Start(flaw) = found {
             self.request = RequestHead::EMPTY;
-            let bytes = if self.buffered {
-                part(&self.buffer, 0, self.filled)
-            } else {
-                rest
-            };
-            Verdict::Rejected(overlong(bytes, &self.scanner, &limits))
+            Verdict::Rejected(match flaw {
+                StartFlaw::Method => RequestError::MethodTooLong,
+                StartFlaw::Target => RequestError::TargetTooLong,
+                StartFlaw::Tail => RequestError::BadRequestLine,
+            })
         } else {
             let bytes = if self.buffered {
                 part(&self.buffer, 0, self.filled)
@@ -753,20 +766,4 @@ fn trailer_error(section: &Section, server: bool) -> Option<RequestError> {
         return Some(RequestError::BadChunked);
     }
     None
-}
-
-/// The error of a request-line that passed the longest one read before it
-/// ended (`RequestError.targetTooLong`, `methodTooLong`, `badRequestLine`).
-fn overlong(bytes: &[u8], scanner: &Scanner, limits: &Limits) -> RequestError {
-    let partial = scanner.partial();
-    let line = part(
-        bytes,
-        partial.start,
-        partial.start.wrapping_add(partial.length),
-    );
-    match overlong_request_line(line, partial.cr, limits.max_method, limits.max_target) {
-        Overlong::Target => RequestError::TargetTooLong,
-        Overlong::Method => RequestError::MethodTooLong,
-        Overlong::Bad => RequestError::BadRequestLine,
-    }
 }

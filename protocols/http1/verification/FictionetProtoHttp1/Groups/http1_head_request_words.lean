@@ -26,7 +26,7 @@ namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::request_words]:
     Source: 'protocols/http1/src/http1/head.rs' -/
 def http1.head.request_words
-  (head : http1.head.RequestHead) (line : http1.start.RequestLine)
+  (read : http1.head.RequestHead) (line : http1.start.RequestLine)
   (base : Std.Usize) :
   Result http1.head.RequestHead
   := do
@@ -39,13 +39,13 @@ def http1.head.request_words
     let s1 ← http1.head.span i1 i2
     ok
       {
-        head
+        read
           with
           method := s,
           target := s1,
           form := line.target.form,
           version := line.version
       }
-  else ok { head with form := line.target.form, version := line.version }
+  else ok { read with form := line.target.form, version := line.version }
 
 end fictionet_proto_http1

@@ -38,7 +38,7 @@ def http1.lines.Scanner.window
   Result Std.Usize
   := do
   let «end» ←
-    if self.started
+    if self.started || bounds.whole
     then
       do
       let i ←
@@ -46,8 +46,10 @@ def http1.lines.Scanner.window
       ok (core.num.Usize.saturating_add i 1#usize)
     else
       do
-      let i ← lift (core.num.Usize.saturating_add self.line bounds.max_start)
-      ok (core.num.Usize.saturating_add i 1#usize)
+      let i ←
+        lift (core.num.Usize.saturating_add self.line bounds.max_method)
+      let i1 ← lift (core.num.Usize.saturating_add i bounds.max_target)
+      ok (core.num.Usize.saturating_add i1 12#usize)
   let end1 ←
     match self.phase with
     | http1.lines.Phase.Plain => ok «end»
@@ -84,8 +86,9 @@ def http1.lines.Scanner.scan_loop
     let b ← http1.lines.Scanner.settled self «end»
     if b
     then
-      let found1 ← http1.lines.Scanner.judge self bytes bounds «end»
-      http1.lines.Scanner.scan_loop self bytes rows bounds found1 false
+      let (found1, self1) ←
+        http1.lines.Scanner.judge self bytes bounds «end»
+      http1.lines.Scanner.scan_loop self1 bytes rows bounds found1 false
     else
       let (found1, self1, rows1) ←
         http1.lines.Scanner.advance self bytes rows bounds «end»
@@ -100,9 +103,8 @@ def http1.lines.Scanner.scan_loop
       | http1.lines.Found.BareLf =>
         http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
           http1.lines.Found.BareLf false
-      | http1.lines.Found.StartTooLong =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
-          http1.lines.Found.StartTooLong false
+      | http1.lines.Found.Start _ =>
+        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds found1 false
       | http1.lines.Found.TooLarge =>
         http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
           http1.lines.Found.TooLarge false
@@ -139,8 +141,7 @@ def http1.lines.Scanner.scan
         then ok (http1.lines.Found.TooLarge, self1, rows1)
         else ok (http1.lines.Found.BareLf, self1, rows1)
     else ok (http1.lines.Found.BareLf, self1, rows1)
-  | http1.lines.Found.StartTooLong =>
-    ok (http1.lines.Found.StartTooLong, self1, rows1)
+  | http1.lines.Found.Start _ => ok (found, self1, rows1)
   | http1.lines.Found.TooLarge => ok (http1.lines.Found.TooLarge, self1, rows1)
 
 end fictionet_proto_http1

@@ -54,7 +54,7 @@ def http1.decoder.Decoder.head
       | http1.lines.Found.End _ => ok false
       | http1.lines.Found.EndOver _ => ok false
       | http1.lines.Found.BareLf => ok false
-      | http1.lines.Found.StartTooLong => ok false
+      | http1.lines.Found.Start _ => ok false
       | http1.lines.Found.TooLarge => ok false
     if b1
     then ok (false, self2, { out with consumed := i })
