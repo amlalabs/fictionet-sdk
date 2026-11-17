@@ -815,8 +815,639 @@ theorem v6_step_none {x : Byte} (hx : isV6Char x = false) (st : V6) : v6.step st
   | dcolon c => simp [v6, h1]
   | group c dc n d => simp [v6, h1, h2, h3]
 
-theorem ipv6B_iff (s : Bytes) : ipv6B s = true ↔ ipv6address s := by
-  sorry
+/-! ### The nine alternatives as one shape
+
+An IPv6address is either eight groups with no "::" (the last two may be an
+IPv4address), or groups, "::", and more groups, at most seven in all. -/
+
+/-- Groups from a group position to the end, with their count: `h16`, or an
+IPv4address (two groups), or `h16 ":"` and more. -/
+inductive V6Tail : Nat → Bytes → Prop
+  | last {g : Bytes} : h16 g → V6Tail 1 g
+  | v4 {s : Bytes} : ipv4address s → V6Tail 2 s
+  | cons {g r : Bytes} {n : Nat} : h16 g → V6Tail n r → V6Tail (n + 1) (g ++ bColon :: r)
+
+/-- What follows "::": nothing, or groups. -/
+@[reducible] def V6Post (k : Nat) (post : Bytes) : Prop := (post = [] ∧ k = 0) ∨ V6Tail k post
+
+/-- What precedes the second ":" of "::": a lone ":" (no group before), or `j`
+groups each followed by ":". -/
+@[reducible] def V6Pre (j : Nat) (x : Bytes) : Prop :=
+  (j = 0 ∧ x = [bColon]) ∨ (1 ≤ j ∧ rep j h16c x)
+
+/-- The one shape. -/
+def V6NF (s : Bytes) : Prop :=
+  V6Tail 8 s ∨
+    ∃ j x post k, s = x ++ bColon :: post ∧ V6Pre j x ∧ V6Post k post ∧ j + k ≤ 7
+
+theorem str_colons : str "::" = [bColon, bColon] := by decide
+
+theorem h16_iff (g : Bytes) :
+    h16 g ↔ 1 ≤ g.length ∧ g.length ≤ 4 ∧ g.all isHexdig = true :=
+  repRange_oneOf_iff isHexdig 1 4 g
+
+theorem h16c_of {g : Bytes} (hg : h16 g) : h16c (g ++ [bColon]) := ⟨g, [bColon], rfl, hg, rfl⟩
+
+theorem rep_snoc {p : Lang} {b : Bytes} (hb : p b) :
+    ∀ (n : Nat) (a : Bytes), rep n p a → rep (n + 1) p (a ++ b)
+  | 0, a, h => by
+    cases h
+    exact ⟨b, [], by simp, hb, rfl⟩
+  | n + 1, _, ⟨a1, a2, he, h1, h2⟩ => by
+    subst he
+    exact ⟨a1, a2 ++ b, by simp, h1, rep_snoc hb n a2 h2⟩
+
+theorem rep_unsnoc {p : Lang} :
+    ∀ (n : Nat) (x : Bytes), rep (n + 1) p x → ∃ a b, x = a ++ b ∧ rep n p a ∧ p b
+  | 0, _, ⟨b, _, he, hb, hn⟩ => by
+    cases hn
+    subst he
+    exact ⟨[], b, by simp, rfl, hb⟩
+  | n + 1, _, ⟨a1, r, he, h1, hr⟩ => by
+    subst he
+    obtain ⟨a, b, rfl, ha, hb⟩ := rep_unsnoc n r hr
+    exact ⟨a1 ++ a, b, by simp, ⟨a1, a, rfl, h1, ha⟩, hb⟩
+
+theorem cats2 {a b : Lang} {p q : Bytes} (ha : a p) (hb : b q) : cats [a, b] (p ++ (q ++ [])) :=
+  ⟨p, _, rfl, ha, q, [], rfl, hb, rfl⟩
+
+theorem cats3 {a b c : Lang} {p q z : Bytes} (ha : a p) (hb : b q) (hc : c z) :
+    cats [a, b, c] (p ++ (q ++ z)) :=
+  ⟨p, _, rfl, ha, q, _, rfl, hb, z, [], (List.append_nil z).symm, hc, rfl⟩
+
+theorem cats4 {a b c d : Lang} {p q z w : Bytes} (ha : a p) (hb : b q) (hc : c z) (hd : d w) :
+    cats [a, b, c, d] (p ++ (q ++ (z ++ w))) :=
+  ⟨p, _, rfl, ha, q, _, rfl, hb, z, _, rfl, hc, w, [], (List.append_nil w).symm, hd, rfl⟩
+
+theorem cats2_inv {a b : Lang} {s : Bytes} (h : cats [a, b] s) :
+    ∃ p q, s = p ++ q ∧ a p ∧ b q := by
+  obtain ⟨p, _, rfl, ha, q, _, rfl, hb, hn⟩ := h
+  cases hn
+  exact ⟨p, q, by simp, ha, hb⟩
+
+theorem cats3_inv {a b c : Lang} {s : Bytes} (h : cats [a, b, c] s) :
+    ∃ p q z, s = p ++ (q ++ z) ∧ a p ∧ b q ∧ c z := by
+  obtain ⟨p, _, rfl, ha, q, _, rfl, hb, z, _, rfl, hc, hn⟩ := h
+  cases hn
+  exact ⟨p, q, z, by simp, ha, hb, hc⟩
+
+theorem cats4_inv {a b c d : Lang} {s : Bytes} (h : cats [a, b, c, d] s) :
+    ∃ p q z w, s = p ++ (q ++ (z ++ w)) ∧ a p ∧ b q ∧ c z ∧ d w := by
+  obtain ⟨p, _, rfl, ha, q, _, rfl, hb, z, _, rfl, hc, w, _, rfl, hd, hn⟩ := h
+  cases hn
+  exact ⟨p, q, z, w, by simp, ha, hb, hc, hd⟩
+
+/-- ls32 is two groups. -/
+theorem tail_ls32 {y : Bytes} (h : ls32 y) : V6Tail 2 y := by
+  rcases h with h | hv
+  · obtain ⟨g1, q, g2, rfl, h1, hq, h2⟩ := cats3_inv h
+    cases hq
+    exact V6Tail.cons h1 (V6Tail.last h2)
+  · exact V6Tail.v4 hv
+
+theorem ls32_of {g1 g2 : Bytes} (h1 : h16 g1) (h2 : h16 g2) : ls32 (g1 ++ bColon :: g2) :=
+  Or.inl (cats3 (q := [bColon]) h1 rfl h2)
+
+/-- `n` times `h16 ":"` before groups adds `n` groups. -/
+theorem tail_rep {k : Nat} {y : Bytes} (hy : V6Tail k y) :
+    ∀ (n : Nat) (x : Bytes), rep n h16c x → V6Tail (k + n) (x ++ y)
+  | 0, _, h => by
+    cases h
+    exact hy
+  | n + 1, _, ⟨a, b, he, ⟨g, c, hga, hg, hc⟩, hb⟩ => by
+    subst he
+    subst hga
+    cases hc
+    have e : (g ++ [bColon] ++ b) ++ y = g ++ bColon :: (b ++ y) := by simp
+    rw [e]
+    exact V6Tail.cons hg (tail_rep hy n b hb)
+
+/-- Groups are one `h16`, or some `h16 ":"` and an ls32. -/
+theorem tail_inv {k : Nat} {s : Bytes} (h : V6Tail k s) :
+    (k = 1 ∧ h16 s) ∨ ∃ m x y, k = m + 2 ∧ s = x ++ y ∧ rep m h16c x ∧ ls32 y := by
+  induction h with
+  | last hg => exact Or.inl ⟨rfl, hg⟩
+  | v4 hv => exact Or.inr ⟨0, [], _, rfl, rfl, rfl, Or.inr hv⟩
+  | @cons g r n hg _ ih =>
+    rcases ih with ⟨rfl, hr⟩ | ⟨m, x, y, rfl, rfl, hx, hy⟩
+    · exact Or.inr ⟨0, [], _, rfl, rfl, rfl, ls32_of hg hr⟩
+    · exact Or.inr ⟨m + 1, g ++ [bColon] ++ x, y, rfl, by simp, ⟨g ++ [bColon], x, rfl, h16c_of hg, hx⟩,
+        hy⟩
+
+/-- `x` then the second ":" then `post` is `p`, "::" and `post`. -/
+theorem glue {x p : Bytes} (he : x ++ [bColon] = p ++ str "::") (post : Bytes) :
+    x ++ bColon :: post = p ++ (str "::" ++ post) := by
+  rw [← List.append_assoc, ← he]
+  simp
+
+theorem nf_of_parts {j k : Nat} {x p post : Bytes} (hj : V6Pre j x)
+    (he : x ++ [bColon] = p ++ str "::") (hp : V6Post k post) (hb : j + k ≤ 7) :
+    V6NF (p ++ (str "::" ++ post)) :=
+  Or.inr ⟨j, x, post, k, (glue he post).symm, hj, hp, hb⟩
+
+theorem pre_of_h16pre {i : Nat} {p : Bytes} (h : h16pre i p) :
+    ∃ j x, j ≤ i + 1 ∧ V6Pre j x ∧ x ++ [bColon] = p ++ str "::" := by
+  rcases h with h | ⟨y, g, rfl, ⟨n, _, hn, hy⟩, hg⟩
+  · cases h
+    exact ⟨0, [bColon], by omega, Or.inl ⟨rfl, rfl⟩, by decide⟩
+  · exact ⟨n + 1, y ++ (g ++ [bColon]), by omega, Or.inr ⟨by omega, rep_snoc (h16c_of hg) n y hy⟩,
+      by simp [str_colons]⟩
+
+theorem pre_of_opt {p : Bytes} (h : opt h16 p) :
+    ∃ j x, j ≤ 1 ∧ V6Pre j x ∧ x ++ [bColon] = p ++ str "::" := by
+  rcases h with h | hg
+  · cases h
+    exact ⟨0, [bColon], by omega, Or.inl ⟨rfl, rfl⟩, by decide⟩
+  · exact ⟨1, p ++ [bColon], Nat.le_refl 1,
+      Or.inr ⟨Nat.le_refl 1, p ++ [bColon], [], by simp, h16c_of hg, rfl⟩, by simp [str_colons]⟩
+
+theorem h16pre_of (i : Nat) {j : Nat} {x : Bytes} (h : V6Pre j x) (hj : j ≤ i + 1) :
+    ∃ p, h16pre i p ∧ x ++ [bColon] = p ++ str "::" := by
+  rcases h with ⟨rfl, rfl⟩ | ⟨h1, hx⟩
+  · exact ⟨[], Or.inl rfl, by decide⟩
+  · cases j with
+    | zero => omega
+    | succ j =>
+      obtain ⟨y, b, rfl, hy, ⟨g, c, rfl, hg, hc⟩⟩ := rep_unsnoc j x hx
+      cases hc
+      exact ⟨y ++ g, Or.inr ⟨y, g, rfl, ⟨j, Nat.zero_le _, by omega, hy⟩, hg⟩, by simp [str_colons]⟩
+
+theorem opt_of {j : Nat} {x : Bytes} (h : V6Pre j x) (hj : j ≤ 1) :
+    ∃ p, opt h16 p ∧ x ++ [bColon] = p ++ str "::" := by
+  rcases h with ⟨rfl, rfl⟩ | ⟨h1, hx⟩
+  · exact ⟨[], Or.inl rfl, by decide⟩
+  · have hj1 : j = 1 := by omega
+    subst hj1
+    obtain ⟨a, b, rfl, ⟨g, c, rfl, hg, hc⟩, hn⟩ := hx
+    cases hc
+    cases hn
+    exact ⟨g, Or.inr hg, by simp [str_colons]⟩
+
+/-- The nine alternatives have the one shape. -/
+theorem ipv6_nf {s : Bytes} (h : ipv6address s) : V6NF s := by
+  rcases h with h | h | h | h | h | h | h | h | h | h
+  · obtain ⟨x, y, rfl, hx, hy⟩ := h
+    exact Or.inl (tail_rep (tail_ls32 hy) 6 x hx)
+  · obtain ⟨q, z, w, rfl, hq, hz, hw⟩ := cats3_inv h
+    cases hq
+    exact nf_of_parts (p := []) (j := 0) (x := [bColon]) (Or.inl ⟨rfl, rfl⟩) (by decide)
+      (Or.inr (tail_rep (tail_ls32 hw) 5 z hz)) (by omega)
+  · obtain ⟨p, q, z, w, rfl, hp, hq, hz, hw⟩ := cats4_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_opt hp
+    exact nf_of_parts hpre he (Or.inr (tail_rep (tail_ls32 hw) 4 z hz)) (by omega)
+  · obtain ⟨p, q, z, w, rfl, hp, hq, hz, hw⟩ := cats4_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_h16pre hp
+    exact nf_of_parts hpre he (Or.inr (tail_rep (tail_ls32 hw) 3 z hz)) (by omega)
+  · obtain ⟨p, q, z, w, rfl, hp, hq, hz, hw⟩ := cats4_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_h16pre hp
+    exact nf_of_parts hpre he (Or.inr (tail_rep (tail_ls32 hw) 2 z hz)) (by omega)
+  · obtain ⟨p, q, z, w, rfl, hp, hq, hz, hw⟩ := cats4_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_h16pre hp
+    exact nf_of_parts hpre he
+      (Or.inr (tail_rep (tail_ls32 hw) 1 z ⟨z, [], (List.append_nil z).symm, hz, rfl⟩)) (by omega)
+  · obtain ⟨p, q, w, rfl, hp, hq, hw⟩ := cats3_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_h16pre hp
+    exact nf_of_parts hpre he (Or.inr (tail_ls32 hw)) (by omega)
+  · obtain ⟨p, q, w, rfl, hp, hq, hw⟩ := cats3_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_h16pre hp
+    exact nf_of_parts hpre he (Or.inr (V6Tail.last hw)) (by omega)
+  · obtain ⟨p, q, rfl, hp, hq⟩ := cats2_inv h
+    cases hq
+    obtain ⟨j, x, hj, hpre, he⟩ := pre_of_h16pre hp
+    have h9 := nf_of_parts (post := []) (k := 0) hpre he (Or.inl ⟨rfl, rfl⟩) (by omega)
+    rw [List.append_nil] at h9
+    exact h9
+  · exact h.elim
+
+/-- The one shape is one of the nine alternatives. -/
+theorem nf_ipv6 {s : Bytes} (h : V6NF s) : ipv6address s := by
+  rcases h with h | ⟨j, x, post, k, rfl, hj, hp, hb⟩
+  · rcases tail_inv h with ⟨h8, _⟩ | ⟨m, x, y, hm, rfl, hx, hy⟩
+    · omega
+    · have hm6 : m = 6 := by omega
+      subst hm6
+      exact Or.inl ⟨x, y, rfl, hx, hy⟩
+  · rcases hp with ⟨rfl, rfl⟩ | ht
+    · obtain ⟨p, hp, he⟩ := h16pre_of 6 hj (by omega)
+      rw [glue he]
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+        (cats2 hp rfl)))))))))
+    · rcases tail_inv ht with ⟨rfl, hg⟩ | ⟨m, z, w, rfl, rfl, hz, hw⟩
+      · obtain ⟨p, hp, he⟩ := h16pre_of 5 hj (by omega)
+        rw [glue he]
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+          (cats3 hp rfl hg))))))))
+      · rcases m with _ | _ | _ | _ | _ | _ | m
+        · cases hz
+          obtain ⟨p, hp, he⟩ := h16pre_of 4 hj (by omega)
+          rw [glue he]
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (cats3 hp rfl hw)))))))
+        · obtain ⟨a, b, rfl, ha, hn⟩ := hz
+          cases hn
+          rw [List.append_nil]
+          obtain ⟨p, hp, he⟩ := h16pre_of 3 hj (by omega)
+          rw [glue he]
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (cats4 hp rfl ha hw))))))
+        · obtain ⟨p, hp, he⟩ := h16pre_of 2 hj (by omega)
+          rw [glue he]
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (cats4 hp rfl hz hw)))))
+        · obtain ⟨p, hp, he⟩ := h16pre_of 1 hj (by omega)
+          rw [glue he]
+          exact Or.inr (Or.inr (Or.inr (Or.inl (cats4 hp rfl hz hw))))
+        · obtain ⟨p, hp, he⟩ := opt_of hj (by omega)
+          rw [glue he]
+          exact Or.inr (Or.inr (Or.inl (cats4 hp rfl hz hw)))
+        · rcases hj with ⟨rfl, rfl⟩ | ⟨h1, _⟩
+          · have he : [bColon] ++ [bColon] = ([] : Bytes) ++ str "::" := by decide
+            rw [glue he]
+            show ipv6address (str "::" ++ (z ++ w))
+            exact Or.inr (Or.inl (cats3 rfl hz hw))
+          · omega
+        · omega
+
+/-! ### The machine reads exactly that shape -/
+
+theorem Machine.reach_cons_some {σ : Type} (m : Machine σ) {st st' : σ} {x : Byte}
+    (h : m.step st x = some st') (r : Bytes) : m.reach st (x :: r) = m.reach st' r := by
+  simp [Machine.reach, h]
+
+theorem hex_ne {x : Byte} (h : isHexdig x = true) : x ≠ bColon ∧ x ≠ bDot := by
+  constructor <;>
+    (rintro rfl
+     exact absurd h (by decide))
+
+/-- A state from which a hex digit starts group number `c + 1`. -/
+def V6Entry (st : V6) (c : Nat) (dc : Bool) : Prop :=
+  ∀ x, isHexdig x = true → v6.step st x = some (.group c dc 1 (decSt [x]))
+
+theorem entry_start : V6Entry .start 0 false := by
+  intro x hx
+  show _ = some (V6.group 0 false 1 (DecSt.empty.push x))
+  simp [v6, (hex_ne hx).1, hx]
+
+theorem entry_sep (c : Nat) (dc : Bool) : V6Entry (.sep c dc) c dc := by
+  intro x hx
+  show _ = some (V6.group c dc 1 (DecSt.empty.push x))
+  simp [v6, hx]
+
+theorem entry_dcolon (c : Nat) : V6Entry (.dcolon c) c true := by
+  intro x hx
+  show _ = some (V6.group c true 1 (DecSt.empty.push x))
+  simp [v6, hx]
+
+theorem step_start_colon : v6.step .start bColon = some .colon := by simp [v6]
+
+theorem step_start_none {x : Byte} (h1 : isHexdig x = false) (h2 : x ≠ bColon) :
+    v6.step .start x = none := by
+  simp [v6, h1, h2]
+
+theorem step_colon_colon : v6.step .colon bColon = some (.dcolon 0) := by simp [v6]
+
+theorem step_colon_none {x : Byte} (h : x ≠ bColon) : v6.step .colon x = none := by
+  simp [v6, h]
+
+theorem step_sep_colon (c : Nat) : v6.step (.sep c false) bColon = some (.dcolon c) := by
+  simp [v6, show isHexdig bColon = false from by decide]
+
+theorem step_sep_none (c : Nat) (dc : Bool) {x : Byte} (h1 : isHexdig x = false)
+    (h2 : ¬(x = bColon ∧ dc = false)) : v6.step (.sep c dc) x = none := by
+  by_cases hc : x = bColon
+  · subst hc
+    cases dc with
+    | false => exact absurd ⟨rfl, rfl⟩ h2
+    | true => simp [v6, h1]
+  · simp [v6, h1, hc]
+
+theorem step_dcolon_none (c : Nat) {x : Byte} (h : isHexdig x = false) :
+    v6.step (.dcolon c) x = none := by
+  simp [v6, h]
+
+theorem step_group_colon (c : Nat) (dc : Bool) (n : Nat) (d : DecSt) :
+    v6.step (.group c dc n d) bColon = some (.sep (c + 1) dc) := by
+  simp [v6]
+
+theorem step_group_dot_ok (c : Nat) (dc : Bool) (n : Nat) {d : DecSt} (h : d.isOk = true) :
+    v6.step (.group c dc n d) bDot = some (.v4 c dc ⟨2, .empty⟩) := by
+  simp [v6, h, show bDot ≠ bColon from by decide]
+
+theorem step_group_dot_bad (c : Nat) (dc : Bool) (n : Nat) {d : DecSt} (h : d.isOk = false) :
+    v6.step (.group c dc n d) bDot = none := by
+  simp [v6, h, show bDot ≠ bColon from by decide]
+
+theorem step_group_hex (c : Nat) (dc : Bool) (g : Bytes) {x : Byte} (hx : isHexdig x = true)
+    (hn : g.length < 4) :
+    v6.step (.group c dc g.length (decSt g)) x =
+      some (.group c dc (g ++ [x]).length (decSt (g ++ [x]))) := by
+  obtain ⟨h1, h2⟩ := hex_ne hx
+  rw [decSt_snoc, List.length_append]
+  simp [v6, h1, h2, hx, hn]
+
+theorem step_group_full (c : Nat) (dc : Bool) (n : Nat) (d : DecSt) {x : Byte}
+    (h1 : x ≠ bColon) (h2 : x ≠ bDot) (hn : ¬ n < 4) : v6.step (.group c dc n d) x = none := by
+  simp [v6, h1, h2, hn]
+
+theorem step_group_other (c : Nat) (dc : Bool) (n : Nat) (d : DecSt) {x : Byte}
+    (h1 : x ≠ bColon) (h2 : x ≠ bDot) (hx : isHexdig x = false) :
+    v6.step (.group c dc n d) x = none := by
+  simp [v6, h1, h2, hx]
+
+/-- Inside the trailing IPv4address the IPv6 machine is the IPv4 machine. -/
+theorem v6_accepts_v4 (c : Nat) (dc : Bool) : ∀ (s : Bytes) (st : V4St),
+    v6.accepts (.v4 c dc st) s = (v4.accepts st s && v6Fits dc (c + 2)) := by
+  intro s
+  induction s with
+  | nil => intro st; rfl
+  | cons x r ih =>
+    intro st
+    cases h : v4.step st x with
+    | none =>
+      have h6 : v6.step (.v4 c dc st) x = none := by
+        show (v4.step st x).map (V6.v4 c dc) = none
+        rw [h]
+        rfl
+      rw [v6.accepts_cons_none h6, v4.accepts_cons_none h]
+      rfl
+    | some st' =>
+      have h6 : v6.step (.v4 c dc st) x = some (.v4 c dc st') := by
+        show (v4.step st x).map (V6.v4 c dc) = _
+        rw [h]
+        rfl
+      rw [v6.accepts_cons_some h6, v4.accepts_cons_some h]
+      exact ih st'
+
+theorem decOctet_h16 {o : Bytes} (ho : decOctet o) : h16 o := by
+  have hall : o.all isHexdig = true := by
+    rw [List.all_eq_true]
+    intro x hx
+    simp [isHexdig, decOctet_digits ho x hx]
+  have hb := (decOctetB_iff o).mpr ho
+  refine (h16_iff o).mpr ?_
+  match o, hb, hall with
+  | [], hb, _ => exact absurd hb (by decide)
+  | [_], _, hall => exact ⟨by simp, by simp, hall⟩
+  | [_, _], _, hall => exact ⟨by simp, by simp, hall⟩
+  | [_, _, _], _, hall => exact ⟨by simp, by simp, hall⟩
+  | _ :: _ :: _ :: _ :: _, hb, _ => simp [decOctetB] at hb
+
+/-- More hex digits of a group. -/
+theorem reach_group_more (c : Nat) (dc : Bool) : ∀ (g' g : Bytes), g.length + g'.length ≤ 4 →
+    g'.all isHexdig = true →
+    v6.reach (.group c dc g.length (decSt g)) g' =
+      some (.group c dc (g ++ g').length (decSt (g ++ g'))) := by
+  intro g'
+  induction g' with
+  | nil =>
+    intro g _ _
+    rw [List.append_nil]
+    rfl
+  | cons x g' ih =>
+    intro g hlen hall
+    simp only [List.all_cons, Bool.and_eq_true] at hall
+    simp only [List.length_cons] at hlen
+    rw [v6.reach_cons_some (step_group_hex c dc g hall.1 (by omega))]
+    have h := ih (g ++ [x]) (by simp only [List.length_append, List.length_singleton]; omega) hall.2
+    have e : (g ++ [x]) ++ g' = g ++ x :: g' := by simp
+    rw [e] at h
+    exact h
+
+/-- A whole group. -/
+theorem reach_h16 {st : V6} {c : Nat} {dc : Bool} (he : V6Entry st c dc) {g : Bytes} (hg : h16 g) :
+    v6.reach st g = some (.group c dc g.length (decSt g)) := by
+  obtain ⟨h1, h2, h3⟩ := (h16_iff g).mp hg
+  cases g with
+  | nil => simp at h1
+  | cons x g' =>
+    simp only [List.all_cons, Bool.and_eq_true] at h3
+    simp only [List.length_cons] at h2
+    rw [v6.reach_cons_some (he x h3.1)]
+    exact reach_group_more c dc g' [x] (by simp only [List.length_singleton]; omega) h3.2
+
+/-- A group and its ":". -/
+theorem reach_h16c {st : V6} {c : Nat} {dc : Bool} (he : V6Entry st c dc) {y : Bytes}
+    (hy : h16c y) : v6.reach st y = some (.sep (c + 1) dc) := by
+  obtain ⟨g, k, rfl, hg, hk⟩ := hy
+  cases hk
+  rw [v6.reach_append, reach_h16 he hg]
+  show v6.reach (.group c dc g.length (decSt g)) [bColon] = _
+  rw [v6.reach_cons_some (step_group_colon c dc _ _)]
+  rfl
+
+theorem reach_rep (dc : Bool) : ∀ (j : Nat) (x : Bytes) (c : Nat), rep j h16c x →
+    v6.reach (.sep c dc) x = some (.sep (c + j) dc)
+  | 0, _, c, h => by
+    cases h
+    rfl
+  | j + 1, _, c, ⟨a, b, he, ha, hb⟩ => by
+    subst he
+    rw [v6.reach_append, reach_h16c (entry_sep c dc) ha]
+    show v6.reach (.sep (c + 1) dc) b = _
+    rw [reach_rep dc j b (c + 1) hb]
+    have e : c + 1 + j = c + (j + 1) := by omega
+    rw [e]
+
+/-- Groups that fit the count are accepted from a group position. -/
+theorem accepts_tail {k : Nat} {s : Bytes} (h : V6Tail k s) :
+    ∀ (st : V6) (c : Nat) (dc : Bool), V6Entry st c dc → v6Fits dc (c + k) = true →
+      v6.accepts st s = true := by
+  induction h with
+  | @last g hg =>
+    intro st c dc he hf
+    have h := v6.accepts_append (reach_h16 he hg) []
+    rw [List.append_nil] at h
+    rw [h]
+    exact hf
+  | @v4 s hv =>
+    intro st c dc he hf
+    obtain ⟨o, tail, rfl, ho, o2, t', rfl, ho2, ht'⟩ := (ipv4address_iff s).mp hv
+    rw [v6.accepts_append (reach_h16 he (decOctet_h16 ho)),
+      v6.accepts_cons_some (step_group_dot_ok c dc _ ((decSt_isOk_iff o).mpr ho)),
+      v6_accepts_v4, hf, Bool.and_true]
+    exact (v4_accepts (o2 ++ t') 2 []).mpr ⟨o2, t', rfl, ho2, ht'⟩
+  | @cons g r n hg _ ih =>
+    intro st c dc he hf
+    have e : g ++ bColon :: r = (g ++ [bColon]) ++ r := by simp
+    rw [e, v6.accepts_append (reach_h16c he (h16c_of hg))]
+    refine ih _ (c + 1) dc (entry_sep _ _) ?_
+    have e2 : c + 1 + n = c + (n + 1) := by omega
+    rw [e2]
+    exact hf
+
+/-- The machine accepts every string of the shape. -/
+theorem v6_complete {s : Bytes} (h : V6NF s) : v6.accepts .start s = true := by
+  rcases h with h | ⟨j, x, post, k, rfl, hj, hp, hb⟩
+  · exact accepts_tail h _ 0 false entry_start (by decide)
+  · have hpost : ∀ c, c + k ≤ 7 → v6.accepts (.dcolon c) post = true := by
+      intro c hc
+      rcases hp with ⟨rfl, rfl⟩ | ht
+      · show decide (c ≤ 7) = true
+        simpa using hc
+      · exact accepts_tail ht _ c true (entry_dcolon c) (by simpa [v6Fits] using hc)
+    rcases hj with ⟨rfl, rfl⟩ | ⟨hj1, hx⟩
+    · show v6.accepts .start (bColon :: bColon :: post) = true
+      rw [v6.accepts_cons_some step_start_colon, v6.accepts_cons_some step_colon_colon]
+      exact hpost 0 (by omega)
+    · cases j with
+      | zero => omega
+      | succ j =>
+        obtain ⟨a, b, rfl, ha, hb'⟩ := hx
+        have hr : v6.reach .start (a ++ b) = some (.sep (j + 1) false) := by
+          rw [v6.reach_append, reach_h16c entry_start ha]
+          show v6.reach (.sep 1 false) b = _
+          rw [reach_rep false j b 1 hb', Nat.add_comm]
+        rw [v6.accepts_append hr, v6.accepts_cons_some (step_sep_colon (j + 1))]
+        exact hpost (j + 1) (by omega)
+
+/-- What the machine accepts from a group position, `c` groups read: groups that
+fit, or (before any "::") more groups, the second ":" of a "::" and the rest. -/
+def V6Sep (c : Nat) (dc : Bool) (s : Bytes) : Prop :=
+  (∃ k, V6Tail k s ∧ v6Fits dc (c + k) = true) ∨
+    (dc = false ∧ ∃ j x post k, s = x ++ bColon :: post ∧ rep j h16c x ∧ V6Post k post ∧
+      c + j + k ≤ 7)
+
+theorem sep_cons {c : Nat} {dc : Bool} {g r : Bytes} (hg : h16 g) (h : V6Sep (c + 1) dc r) :
+    V6Sep c dc (g ++ bColon :: r) := by
+  rcases h with ⟨k, ht, hf⟩ | ⟨hdc, j, x, post, k, rfl, hx, hp, hb⟩
+  · refine Or.inl ⟨k + 1, V6Tail.cons hg ht, ?_⟩
+    have e : c + (k + 1) = c + 1 + k := by omega
+    rw [e]
+    exact hf
+  · exact Or.inr ⟨hdc, j + 1, g ++ [bColon] ++ x, post, k, by simp,
+      ⟨g ++ [bColon], x, rfl, h16c_of hg, hx⟩, hp, by omega⟩
+
+/-- What the machine accepts has the shape, from inside a group (having read `g`),
+from a group position, and from just after "::". -/
+theorem v6_sound : ∀ s : Bytes,
+    (∀ (c : Nat) (dc : Bool) (g : Bytes), g ≠ [] → g.length ≤ 4 → g.all isHexdig = true →
+      v6.accepts (.group c dc g.length (decSt g)) s = true → V6Sep c dc (g ++ s)) ∧
+    (∀ (c : Nat) (dc : Bool), v6.accepts (.sep c dc) s = true → V6Sep c dc s) ∧
+    (∀ c : Nat, v6.accepts (.dcolon c) s = true → ∃ k, V6Post k s ∧ c + k ≤ 7) := by
+  intro s
+  induction s with
+  | nil =>
+    refine ⟨?_, ?_, ?_⟩
+    · intro c dc g hne hlen hall h
+      have hf : v6Fits dc (c + 1) = true := h
+      have h1 : 1 ≤ g.length := by
+        cases g with
+        | nil => exact absurd rfl hne
+        | cons _ _ => simp
+      rw [List.append_nil]
+      exact Or.inl ⟨1, V6Tail.last ((h16_iff g).mpr ⟨h1, hlen, hall⟩), hf⟩
+    · intro c dc h
+      have h' : false = true := h
+      cases h'
+    · intro c h
+      have h' : decide (c ≤ 7) = true := h
+      exact ⟨0, Or.inl ⟨rfl, rfl⟩, by simpa using h'⟩
+  | cons x r ih =>
+    obtain ⟨ihG, ihS, ihD⟩ := ih
+    refine ⟨?_, ?_, ?_⟩
+    · intro c dc g hne hlen hall h
+      have h1 : 1 ≤ g.length := by
+        cases g with
+        | nil => exact absurd rfl hne
+        | cons _ _ => simp
+      have hg : h16 g := (h16_iff g).mpr ⟨h1, hlen, hall⟩
+      by_cases hc : x = bColon
+      · subst hc
+        rw [v6.accepts_cons_some (step_group_colon c dc _ _)] at h
+        exact sep_cons hg (ihS (c + 1) dc h)
+      · by_cases hd : x = bDot
+        · subst hd
+          cases hok : (decSt g).isOk with
+          | false =>
+            rw [v6.accepts_cons_none (step_group_dot_bad c dc _ hok)] at h
+            cases h
+          | true =>
+            rw [v6.accepts_cons_some (step_group_dot_ok c dc _ hok), v6_accepts_v4,
+              Bool.and_eq_true] at h
+            obtain ⟨g', tail, hr, hg', ht⟩ := (v4_accepts r 2 []).mp h.1
+            have hv : ipv4address (g ++ bDot :: r) :=
+              (ipv4address_iff _).mpr ⟨g, bDot :: r, rfl, (decSt_isOk_iff g).mp hok, g', tail,
+                by rw [hr], hg', ht⟩
+            exact Or.inl ⟨2, V6Tail.v4 hv, h.2⟩
+        · by_cases hh : isHexdig x = true
+          · by_cases hn : g.length < 4
+            · rw [v6.accepts_cons_some (step_group_hex c dc g hh hn)] at h
+              have h2 := ihG c dc (g ++ [x]) (by simp)
+                (by simp only [List.length_append, List.length_singleton]; omega)
+                (by simp [hall, hh]) h
+              have e : (g ++ [x]) ++ r = g ++ x :: r := by simp
+              rw [e] at h2
+              exact h2
+            · rw [v6.accepts_cons_none (step_group_full c dc _ _ hc hd hn)] at h
+              cases h
+          · rw [v6.accepts_cons_none
+              (step_group_other c dc _ _ hc hd (Bool.eq_false_iff.mpr hh))] at h
+            cases h
+    · intro c dc h
+      by_cases hh : isHexdig x = true
+      · rw [v6.accepts_cons_some (entry_sep c dc x hh)] at h
+        exact ihG c dc [x] (by simp) (by simp) (by simp [hh]) h
+      · by_cases hcd : x = bColon ∧ dc = false
+        · obtain ⟨rfl, rfl⟩ := hcd
+          rw [v6.accepts_cons_some (step_sep_colon c)] at h
+          obtain ⟨k, hp, hb⟩ := ihD c h
+          exact Or.inr ⟨rfl, 0, [], r, k, rfl, rfl, hp, by omega⟩
+        · rw [v6.accepts_cons_none (step_sep_none c dc (Bool.eq_false_iff.mpr hh) hcd)] at h
+          cases h
+    · intro c h
+      by_cases hh : isHexdig x = true
+      · rw [v6.accepts_cons_some (entry_dcolon c x hh)] at h
+        rcases ihG c true [x] (by simp) (by simp) (by simp [hh]) h with ⟨k, ht, hf⟩ | ⟨hdc, _⟩
+        · exact ⟨k, Or.inr ht, by simpa [v6Fits] using hf⟩
+        · cases hdc
+      · rw [v6.accepts_cons_none (step_dcolon_none c (Bool.eq_false_iff.mpr hh))] at h
+        cases h
+
+/-- What the machine accepts has the shape. -/
+theorem v6_start_sound {s : Bytes} (h : v6.accepts .start s = true) : V6NF s := by
+  cases s with
+  | nil =>
+    have h' : false = true := h
+    cases h'
+  | cons x r =>
+    by_cases hh : isHexdig x = true
+    · rw [v6.accepts_cons_some (entry_start x hh)] at h
+      rcases (v6_sound r).1 0 false [x] (by simp) (by simp) (by simp [hh]) h with
+        ⟨k, ht, hf⟩ | ⟨_, j, y, post, k, he, hy, hp, hb⟩
+      · have hk : k = 8 := by simpa [v6Fits] using hf
+        subst hk
+        exact Or.inl ht
+      · cases j with
+        | zero =>
+          cases hy
+          have he' : x :: r = bColon :: post := he
+          rw [(List.cons.inj he').1] at hh
+          exact absurd hh (by decide)
+        | succ j => exact Or.inr ⟨j + 1, y, post, k, he, Or.inr ⟨by omega, hy⟩, hp, by omega⟩
+    · have hh' : isHexdig x = false := Bool.eq_false_iff.mpr hh
+      by_cases hc : x = bColon
+      · subst hc
+        rw [v6.accepts_cons_some step_start_colon] at h
+        cases r with
+        | nil =>
+          have h' : false = true := h
+          cases h'
+        | cons y r' =>
+          by_cases hy : y = bColon
+          · subst hy
+            rw [v6.accepts_cons_some step_colon_colon] at h
+            obtain ⟨k, hp, hb⟩ := (v6_sound r').2.2 0 h
+            exact Or.inr ⟨0, [bColon], r', k, rfl, Or.inl ⟨rfl, rfl⟩, hp, by omega⟩
+          · rw [v6.accepts_cons_none (step_colon_none hy)] at h
+            cases h
+      · rw [v6.accepts_cons_none (step_start_none hh' hc)] at h
+        cases h
+
+theorem ipv6B_iff (s : Bytes) : ipv6B s = true ↔ ipv6address s :=
+  ⟨fun h => nf_ipv6 (v6_start_sound h), fun h => v6_complete (ipv6_nf h)⟩
 
 /-! ## IP-literal and host -/
 
