@@ -1,4 +1,5 @@
 import Http3ProtoSpec
+import Http3EngineSpec.FieldPreparationRules
 
 /-! Stateful rules and their RFC checks, using the protocol wire definitions. -/
 
@@ -217,10 +218,14 @@ the promised request is not one whose response may be used (`pushedRequestUsable
 Before the promise arrives, "both the associated client request and the pushed request
 header fields are unknown" and the client "can buffer the stream data in expectation
 of the matching PUSH_PROMISE" (§4.6). -/
-def pushUnusable (promised : List (Nat × FieldList)) (pushId : Nat) : Bool :=
-  match promised.find? (fun p => p.1 == pushId) with
-  | some (_, fs) => !pushedRequestUsable fs
-  | none => false
+def pushUnusable (promised : List (Nat × FieldList)) (pushId : Nat)
+    (choices : List (Nat × Bool) := []) : Bool :=
+  match choices.find? (fun choice => choice.1 == pushId) with
+  | some (_, usable) => !usable
+  | none =>
+    match promised.find? (fun p => p.1 == pushId) with
+    | some (_, fs) => !pushedRequestUsable fs
+    | none => false
 
 /-- A pushed response retained across stream reordering (§4.6). A completed response
 still needs method-dependent validation if its PUSH_PROMISE arrives later (§4.1.2).
@@ -274,6 +279,7 @@ instance : Repr SchemeRules where
 structure ConnState where
   role : Role
   schemes : SchemeRules := {}
+  pushRules : PushRules := {}
   /-- Requests whose data has reached an application layer (§4.1.1). -/
   processedRequests : List Nat := []
   /-- Whether the peer has opened its control stream (§6.2.1). -/
@@ -293,6 +299,9 @@ structure ConnState where
   server, the promises it has sent (§7.2.3), recorded by `step` on a `.sent` event;
   for a client, the promises it has received (§7.2.5). -/
   promised : List (Nat × FieldList) := []
+  /-- Actual HTTP-owner decisions for promises processed through decoded-field
+  input. Raw promised fields remain available for exact duplicate comparison. -/
+  pushUsability : List (Nat × Bool) := []
   /-- Client: push IDs already seen in a push stream header (§6.2.2). -/
   pushStreamIds : List Nat := []
   /-- Received push message progress, including clean completion before the promise
@@ -389,6 +398,9 @@ inductive Event where
   /-- A complete frame. `fields` is the field list QPACK decompressed from the
   frame's field section; it is read only for HEADERS and PUSH_PROMISE. -/
   | frame (r : RawFrame) (fields : FieldList)
+  /-- Actual decoded QPACK fields, with their metadata and the receiver's
+  optional recovery choice. Preparation and owner decisions are computed. -/
+  | decodedFrame (r : RawFrame) (fields : List Qpack.FieldLine) (recover : Bool)
   /-- The peer ended the stream cleanly; `leftover` is what remained after the last
   complete frame (§7.1). -/
   | finish (leftover : Bytes)
@@ -603,8 +615,10 @@ identifier (§5.2), or it is a push whose promised request makes its response on
   RFC does not say which stream the stream error applies to.
 * DATA and HEADERS, and every frame once CONNECT has completed: see `msgFrame`.
 * Unknown and reserved types: allowed anywhere, ignored (§4.1, §7.2.8, §9). -/
-def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
-    (mk : MsgState → StreamState) (r : RawFrame) (fields : FieldList) : Verdict :=
+private abbrev messageFrameCore (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
+    (mk : MsgState → StreamState) (r : RawFrame) (fields : FieldList)
+    (prepared : Option FieldList := none) (pushDecision : Option Bool := none) : Verdict :=
+  let semanticFields := prepared.getD fields
   let pc := checkPayload r
   let controlOnly :=
     errIf (r.type == FrameType.cancelPush || r.type == FrameType.settings ||
@@ -614,18 +628,23 @@ def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
     (match c.receiveFieldLimit with
      | none => false
      | some maximum => maximum < fieldListSize fields)) msgErr
-  let (seqMust, seqMay, m') := msgFrame k m r.type r.payload.length fields c.schemes.mandatoryAuthority
+  let (seqMust, seqMay, m') := msgFrame k m r.type r.payload.length semanticFields c.schemes.mandatoryAuthority
   let (pushMust, pushMay, c') : List Err × List Err × ConnState :=
     match k, pc.frame with
     | .response, some (.pushPromise v _) =>
       let earlier := c.promised.find? (fun p => p.1 == v)
-      let rc := requestHeaderCheckWith (fun _ => false) c.schemes.mandatoryAuthority fields
-      (errIf (beyondMaxPushId c.maxPushId v) (.conn .idError) ++ errIf rc.must msgErr,
+      let (requestMust, requestMay, _) := headerSection .request {} semanticFields c.schemes.mandatoryAuthority
+      let recorded := match earlier with
+        | some _ => c
+        | none => { c with promised := c.promised ++ [(v, fields)] }
+      let decided := match pushDecision with
+        | none => recorded
+        | some usable => { recorded with pushUsability :=
+            (v, usable) :: recorded.pushUsability.filter (fun choice => choice.1 != v) }
+      (errIf (beyondMaxPushId c.maxPushId v) (.conn .idError) ++ requestMust,
        errIf (match earlier with | some (_, fs) => fs != fields | none => false)
-         (.conn .generalProtocolError) ++ errIf rc.may msgErr,
-       match earlier with
-       | some _ => c
-       | none => { c with promised := c.promised ++ [(v, fields)] })
+         (.conn .generalProtocolError) ++ requestMay,
+       decided)
     | _, _ => ([], [], c)
   let deferred : List (Nat × List Err × List Err) :=
     match k, pc.frame with
@@ -650,6 +669,22 @@ def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
     rejectSite := .resetStream (if k == .push then .push else .request)
     frame := pc.frame
     next := (c', mk m') }
+
+/-- The raw-pair compatibility path uses exactly the supplied field list.
+Decoded QPACK input uses decodedMessageFrame to compute its preparation. -/
+def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
+    (mk : MsgState → StreamState) (r : RawFrame) (fields : FieldList) : Verdict :=
+  messageFrameCore c k m rej mk r fields
+
+/-- The joint HTTP/QPACK input path computes both field views from the same
+decoded list. Wire size and duplicate identity use raw values; message checks
+and HTTP-owner callbacks use the permitted chosen preparation. -/
+noncomputable def decodedMessageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
+    (mk : MsgState → StreamState) (r : RawFrame) (fields : List Qpack.FieldLine)
+    (recover : Bool) : Verdict :=
+  let prepared := Fields.prepare fields recover
+  messageFrameCore c k m rej mk r (Fields.pairs fields) (some (Fields.pairs prepared))
+    (some (pushFieldsUsable c.pushRules prepared))
 
 /-- The clean end of a request or push stream. A truncated last frame is
 H3_FRAME_ERROR (§7.1). A request stream that ends before a complete request permits
@@ -768,7 +803,7 @@ stream give the client its request's method and complete CONNECT on the server
 
 Error codes: a reset, a STOP_SENDING and a connection close carry a code, whose
 allowed meanings are given by `codeMeanings` (§8). -/
-def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
+noncomputable def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   match s, ev with
   | .fresh, .newBidi sid =>
     match c.role with
@@ -796,7 +831,7 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   | .awaitingPushId, .pushId v =>
     { must := errIf (beyondMaxPushId c.maxPushId v) (.conn .idError) ++
               errIf (c.pushStreamIds.contains v) (.conn .idError)
-      mustReject := goawayCovers c.sentGoaway v || pushUnusable c.promised v
+      mustReject := goawayCovers c.sentGoaway v || pushUnusable c.promised v c.pushUsability
       cancelOk := true
       next := ({ c with pushStreamIds := c.pushStreamIds ++ [v] },
                .push v { method := promisedMethod c.promised v }) }
@@ -807,6 +842,7 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   | .awaitingPushId, .reset code =>
     { peerCodes := codeMeanings c.role (.resetStream .push) false code (some false), next := (c, .discarded) }
   | .control seen, .frame r _ => controlFrame c seen r
+  | .control seen, .decodedFrame r _ _ => controlFrame c seen r
   | .control seen, .finish leftover =>
     { must := .conn .closedCriticalStream :: errIf (!leftover.isEmpty) (.conn .frameError)
       next := (c, .control seen) }
@@ -823,14 +859,21 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   | .request sid m a, .frame r fs =>
     messageFrame c .request m (goawayCovers c.sentGoaway sid) (fun m => .request sid m a) r fs
   | .response m, .frame r fs => messageFrame c .response m false .response r fs
+  | .request sid m a, .decodedFrame r fs recover =>
+    decodedMessageFrame c .request m (goawayCovers c.sentGoaway sid) (fun m => .request sid m a) r fs recover
+  | .response m, .decodedFrame r fs recover =>
+    decodedMessageFrame c .response m false .response r fs recover
+  | .push pid m, .decodedFrame r fs recover =>
+    decodedMessageFrame c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid c.pushUsability)
+      (.push pid) r fs recover
   | .push pid m, .frame r fs =>
-    messageFrame c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid)
+    messageFrame c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid c.pushUsability)
       (.push pid) r fs
   | .request sid m a, .finish l =>
     messageFinish c .request m (goawayCovers c.sentGoaway sid) (fun m => .request sid m a) l
   | .response m, .finish l => messageFinish c .response m false .response l
   | .push pid m, .finish l =>
-    messageFinish c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid)
+    messageFinish c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid c.pushUsability)
       (.push pid) l
   | .request sid m a, .localAbort code =>
     { next := (c, .request sid m (a || code == H3Error.requestRejected.code)) }
@@ -860,7 +903,7 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
 /-- One receiving step (§6, §7, §8): events for the whole connection (a connection
 close, a frame this endpoint sent) first, then `streamStep`. A connection close's code
 has the meanings `codeMeanings` gives for a CONNECTION_CLOSE (§8). -/
-def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
+noncomputable def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   match ev with
   | .reset code =>
     match s with
@@ -947,6 +990,10 @@ structure SendState where
   acceptedPushes : List Nat := []
   /-- Server: the authorities it is authoritative for (§4.6, RFC 9110 §4.3). -/
   authoritative : List Bytes := []
+  /-- Scheme knowledge for requests submitted with their actual decoded fields. -/
+  schemes : SchemeRules := {}
+  /-- Actual HTTP-owner knowledge for a locally promised request (§4.6). -/
+  pushRules : PushRules := {}
   /-- The endpoint's current settings, the values its SETTINGS frame advertises
   (§7.2.4.1, §7.2.4.2). -/
   settings : SettingsValues := {}
@@ -1179,6 +1226,19 @@ def CanSendPushPromise (s : SendState) (v : Nat) (fields : FieldList) : Prop :=
   (s.peerGoaway ≠ none → ∃ fs, (v, fs) ∈ s.promised) ∧
   PushableRequest s fields
 
+/-- A sender with configured extension semantics supplies the actual QPACK
+fields. Request grammar and safe, cacheable, authoritative ownership are
+computed from that same list; compression metadata is not reconstructed. -/
+def CanSendDecodedPushPromise (s : SendState) (v : Nat) (fields : List Qpack.FieldLine) : Prop :=
+  s.role = .server ∧ beyondMaxPushId s.maxPushId v = false ∧
+  (∀ fs, (v, fs) ∈ s.promised → fs = Fields.pairs fields) ∧
+  (s.peerGoaway ≠ none → ∃ fs, (v, fs) ∈ s.promised) ∧
+  (requestHeaderCheckWith (fun _ => false) s.schemes.mandatoryAuthority
+    (Fields.pairs fields)).must = false ∧
+  (requestHeaderCheckWith (fun _ => false) s.schemes.mandatoryAuthority
+    (Fields.pairs fields)).may = false ∧
+  pushFieldsUsable s.pushRules fields = true
+
 /-- Rules for a frame sent on a request stream or push stream, given the message state
 on that stream from the sender's side and the decompressed fields of a HEADERS or
 PUSH_PROMISE frame. `k` names the message sent: `.request` for a client's request,
@@ -1224,6 +1284,7 @@ inductive SendAction where
   | openControl
   | control (frame : Frame)
   | promise (id : Nat) (fields : FieldList)
+  | decodedPromise (id : Nat) (fields : List Qpack.FieldLine)
   | openPush (id : Nat)
   | receiveControl (raw : RawFrame)
   /-- A successfully retained promise (§7.2.5). Malformed promises whose streams
@@ -1238,6 +1299,7 @@ between message frames. -/
 def SendState.receiveView (s : SendState) : ConnState :=
   { role := s.role, maxPushId := s.maxPushId, promised :=
       if s.role == .server then s.promised else s.receivedPromises,
+    schemes := s.schemes, pushRules := s.pushRules,
     lastGoaway := s.peerGoaway, peerSettings := s.peerSettingsReceived,
     zeroRttAccepted := if s.role == .client && s.peerAcceptedZeroRtt
       then s.zeroRttStored.map (fun ps => ps.getD []) else none }
@@ -1268,6 +1330,9 @@ def SendTransition (s : SendState) (a : SendAction) (next : SendState) : Prop :=
       | _ => s.afterFrame f [])
   | .promise pid fields =>
     CanSendPushPromise s pid fields ∧ next = s.afterFrame (.pushPromise pid []) fields
+  | .decodedPromise pid fields =>
+    CanSendDecodedPushPromise s pid fields ∧
+      next = s.afterFrame (.pushPromise pid []) (Fields.pairs fields)
   | .openPush pid =>
     CanOpenPushStream s pid ∧ next = { s with pushStreamIds := s.pushStreamIds ++ [pid] }
   | .receiveControl raw =>

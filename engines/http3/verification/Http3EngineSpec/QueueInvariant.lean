@@ -40,7 +40,7 @@ theorem EncodingState.core {c : Config} (configuration : ConfigValid c)
   | sectionRequired id push encoded _ _ _ => exact valid.receiveSectionRequired c id push encoded
   | sectionComplete id head limits bytes duplicates excess repair _ _ _ =>
       exact valid.receiveSectionComplete c id (completedPeerSection head limits bytes) duplicates excess repair
-  | sectionTooLarge id _ _ => exact valid.receiveSectionTooLarge c id
+  | sectionTooLarge id _ _ _ _ _ _ => exact valid.receiveSectionTooLarge c id
   | dataChunk id bytes _ _ _ => exact valid.receiveFrame c id (.data bytes) false false false
   | encoder id instruction _ => exact valid.receiveEncoder c id instruction
   | decoder id instruction _ => exact valid.receiveDecoder id instruction

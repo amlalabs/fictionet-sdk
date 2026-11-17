@@ -285,8 +285,11 @@ theorem partial_effects : partialRefused.lower =
   decide +kernel
 
 example : Step config partialState (.sectionTooLarge 0 35) partialRefused := by
+  have parsed : Qpack.Interface.readReps Qpack.floorLimits [0x21, 120, 2, 121, 122] =
+      .ok [.literal false [120] [121, 122]] := by decide +kernel
   refine Or.inl ⟨by decide +kernel, ?_, partialRefused, partialRefused,
-    .core _ (.sectionTooLarge _ _ _ partial_ready), .inl rfl, ?_⟩
+    .core _ (.sectionTooLarge _ _ Qpack.floorLimits [0x21, 120, 2, 121, 122]
+      [.literal false [120] [121, 122]] (by unfold VarInt; decide) parsed partial_ready), .inl rfl, ?_⟩
   · simp [InputReady, partialState, waiting, initial, putStream, config]
   · simp [closeNotifications, partial_effects.2.2.2]
 

@@ -26,7 +26,7 @@ theorem PushBound.core {c : Config} {before after : Connection} {event : Event}
   | sectionRequired id push encoded _ _ _ => exact valid.receiveSectionRequired id push encoded
   | sectionComplete id head limits bytes duplicates excess repair _ _ _ =>
       exact valid.receiveSectionComplete id (completedPeerSection head limits bytes) duplicates excess repair
-  | sectionTooLarge id _ _ => exact valid.receiveSectionTooLarge id
+  | sectionTooLarge id _ _ _ _ _ _ => exact valid.receiveSectionTooLarge id
   | dataChunk id bytes _ _ _ => exact valid.receiveFrame id (.data bytes) false false false
   | encoder id instruction _ => exact valid.receiveEncoder id instruction
   | decoder id instruction _ => exact valid.receiveDecoder id instruction

@@ -67,4 +67,9 @@ package httpThreeSpec where
     `Http3EngineSpec.PushBoundSending,
     `Http3EngineSpec.PushBoundRun,
     `Http3EngineSpec.FieldPrefixRefinement, `Http3EngineSpec.FieldPreparation,
-    `Http3EngineSpec.PushHistory]
+    `Http3EngineSpec.PushHistory,
+    `Http3EngineSpec.BlockedInsertion, `Http3EngineSpec.FieldPreparationRules,
+    `Http3EngineSpec.PushPreparation, `Http3EngineSpec.PromiseStateRefinement,
+    `Http3EngineSpec.DecodedMessageRefinement,
+    `Http3EngineSpec.SectionOutcomeRefinement, `Http3EngineSpec.OversizedRefinement,
+    `Http3EngineSpec.FrameShape, `Http3EngineSpec.PlacementRefinement]

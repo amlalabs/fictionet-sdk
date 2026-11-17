@@ -69,7 +69,7 @@ theorem dependency_count_member {state : Connection} (valid : EncodingState stat
     simp only [found, List.mem_map]
     exact ⟨pending, member, rfl⟩
 
-private theorem erased_distinct (ids : List Nat) : ids.eraseDups.Nodup := by
+theorem erased_distinct (ids : List Nat) : ids.eraseDups.Nodup := by
   cases ids with
   | nil => simp
   | cons id ids =>
