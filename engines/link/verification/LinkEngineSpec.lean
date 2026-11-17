@@ -17,9 +17,9 @@ from the hardware address.
 
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
-| RFC 826, Packet Generation | Resolve a cache miss with a broadcast request carrying the local sender fields | `send4`, `serviceArp` |
+| RFC 826, Packet Generation | Resolve a cache miss with a broadcast request carrying the local sender fields | `send4`, `serviceArp`, `serviceArp_request` |
 | RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.Resolves`, `Arp.IsRequest`, `Arp.EthRequestEncodes` |
-| RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp` |
+| RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp`, `receiveArp_receive` |
 | RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
 | RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `step` |
 | RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
@@ -1457,6 +1457,33 @@ theorem receiveArp_receive (s : State) (p : ArpPacket) (valid : s.config.Valid)
       first | exact unmerged hm | exact added | exact refreshed hm
 
 #print axioms receiveArp_receive
+
+/-- `serviceArp` is RFC 826 Packet Generation. When the flood limit lets a
+request out for a packet whose source is one of the host's IPv4 addresses,
+the one output is a well-formed request the protocol's station may generate
+for that target (`Arp.IsRequest`), sent to the broadcast address. `send4`
+admits only such packets, so every request the engine makes for a waiting
+packet is one RFC 826 allows. -/
+theorem serviceArp_request (s : State) (p : Packet4) (valid : s.config.Valid)
+    (source : p.source ∈ s.config.ipv4) (target : p.destination.length = 4)
+    (allowed : arpAllowed s p.destination = true) :
+    ∃ request : ArpPacket,
+      (serviceArp s p).out = s.out ++ [.arp (List.replicate 6 255) request] ∧
+      Arp.IsRequest (arpStation s) 0x0800 p.destination request ∧
+      Link.Arp.WellFormed request := by
+  have lengths : s.config.ipv4.all (fun a => a.length == 4) = true := valid.2.2.2.2.2.1
+  have sourceLength : p.source.length = 4 := by
+    simpa using (List.all_eq_true.mp lengths) p.source source
+  refine ⟨{ hrd := 1, pro := 0x0800, op := 1, sha := s.config.mac.toList, spa := p.source,
+            tha := s.config.arpRequestHardware.toList, tpa := p.destination }, ?_, ?_, ?_⟩
+  · simp [serviceArp, allowed, emit, markArp]
+  · refine ⟨p.source, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, rfl⟩
+    · simpa [arpStation] using source
+    · rw [target, sourceLength]
+    · simp [arpStation]
+  · simp [Link.Arp.WellFormed, target, sourceLength]
+
+#print axioms serviceArp_request
 
 /-- RFC 4862 section 5.5.4 lifetime expiry operates during DAD too;
 preferred expiry deprecates assigned addresses but never assigns a tentative one. -/
