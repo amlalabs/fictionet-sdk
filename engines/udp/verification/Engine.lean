@@ -7,8 +7,8 @@ import Queue
 the binding table holds the spec's bound endpoints, each row's queue holds
 that endpoint's unread deliveries in order and charges them as the spec's
 `used` does, endpoints that are not bound have nothing waiting, and the
-settings, the answer, what waits for IP and the drop counts agree (counts
-modulo 2^64, the width of the engine's counters).
+settings, the answer, what waits for IP and the diagnostic drop counts
+agree exactly.
 
 The environment is stated, not assumed to be anything in particular:
 `AsRefLaw` says what the caller's buffers hold (their meaning is `bytes`),
@@ -168,7 +168,7 @@ structure Rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.
   checksum : a.requireChecksum = s.config.require_checksum
   answer : s.answer.map answerOf = a.answer
   ip : IpRel bytes s a
-  drops : ∀ r, (s.drops.val[slot r]!).val = a.drops r % 2 ^ 64
+  drops : ∀ r, (s.drops.val[slot r]!).val = a.drops r
   reportCapacity : a.reportCapacity = s.config.report_capacity.val
   reportsWithin : ∀ b ∈ a.bound, UdpSpec.reports a b ≤ a.reportCapacity
 
@@ -1640,5 +1640,7 @@ theorem read_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   have hne : binding c ≠ binding b := fun e => hbc (binding_inj e)
   unfold UdpSpec.userOutput
   split <;> simp [hne]
+
+#print axioms Rel.drop
 
 end UdpEngine
