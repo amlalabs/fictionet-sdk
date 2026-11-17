@@ -321,20 +321,23 @@ the engine's validation takes an outcome the UDP protocol spec allows
 (`Udp.Receive`, RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). A
 datagram it accepts is accepted there with the meaning the engine delivers;
 one it discards may be discarded there. `ha` says the IP header's addresses
-are of one family; `hsd` is IP's fact about the specific destination. -/
+are of one family; `hsd` is IP's fact about the specific destination at a
+host with addresses `addresses`, which `UdpBridge.fromIp_valid` gives from
+the interface's `UdpSpec.FromIp`. -/
 theorem validate_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
-    (s : Udp P B N M) (p : Datagram B) (addrs : Udp.IpAddrs)
+    (s : Udp P B N M) (p : Datagram B) (addrs : Udp.IpAddrs) (addresses : List UdpSpec.Address)
     (ha : UdpBridge.addrsOf (addr p.source) (addr p.destination) = some addrs)
     (hsd : Udp.SpecificDestinationValid
-      (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)) :
+      (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses)) :
     ∃ r, Udp.validate ipI asRef s p = ok r ∧
       match r with
-      | .Ok v => Udp.Receive (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
+      | .Ok v => Udp.Receive
+          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses)
           ((bytes p.bytes).map UdpSpec.toU)
           (.accept (UdpBridge.delivered (datagram bytes p) (hdr v) addrs))
       | .Err _ => ∃ re, Udp.Receive
-          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
+          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses)
           ((bytes p.bytes).map UdpSpec.toU) (.reject re false false) := by
   obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
   refine ⟨r, hr, ?_⟩
