@@ -1,4 +1,5 @@
 import CodecMeaning.Counted
+import CodecMeaning.Fields
 import Proofs
 
 /-! # `Record<F>`: one field after another
@@ -32,6 +33,74 @@ open Aeneas Aeneas.Std Result
 open fictionet_codec CodecInputProofs Library Wire
 
 namespace CodecMeaning
+
+/-! ## Record output contracts -/
+
+/-- A record's size is the size of the values selected by its writer. -/
+theorem record_size_of {F Wi E S PT V : Type}
+    (W : layout.Writes F Wi E S PT V) (value : F) (values : V) (size : Usize)
+    (hv : W.values value = ok values)
+    (hs : W.WiresInst.size values = ok size) :
+    layout.record_size W value = ok size := by
+  simp [layout.record_size, hv, hs]
+
+/-- Shifting scalar fields rebuilds the same record when its conversion is a round trip. -/
+theorem record_shifted_of {F Wi E S PT V : Type}
+    (W : layout.Writes F Wi E S PT V) (value : F) (values : V)
+    (offset : Usize)
+    (hv : W.values value = ok values)
+    (hs : W.WiresInst.shifted values offset = ok (.Ok values))
+    (hr : W.from_values values = ok value) :
+    layout.record_shifted W value offset = ok (.Ok value) := by
+  simp [layout.record_shifted, hv, hs, hr,
+    core.result.Result.Insts.CoreOpsTry.branch]
+
+/-- The record wrapper composes its size, names, writer, and viewer callbacks. -/
+theorem record_show_of {F V Wi E S PT Values : Type}
+    (W : layout.Writes F Wi E S PT Values) (VI : view.View V)
+    (value : F) (nm : view.Name) (pos : Usize) (bytes : Slice U8)
+    (output : V) (values : Values) (size : Usize) (span : parse.Span)
+    (opened shown closed : V) (names : Slice Str) (opens covered : U64)
+    (hv : W.values value = ok values)
+    (hs : W.WiresInst.size values = ok size)
+    (hspan : layout.span_at pos size = ok span)
+    (hopen : VI.«open» output nm span = ok opened)
+    (hnames : W.NAMES = ok names) (hopens : W.OPENS = ok opens)
+    (hcovered : W.FieldsInst.COVERED = ok covered)
+    (hshow : W.WiresInst.«show» VI values names 0#usize opens covered pos bytes opened = ok shown)
+    (hclose : VI.close shown = ok closed) :
+    layout.record_show W VI value nm pos bytes output = ok closed := by
+  simp [layout.record_show, hv, hs, hspan, hopen, hnames, hopens,
+    hcovered, hshow, hclose]
+
+/-- A lawful writer is total when its viewer callbacks and field writer return. -/
+theorem record_show_total {F V Wi E S PT Values : Type}
+    (W : layout.Writes F Wi E S PT Values) (VI : view.View V)
+    (htotal : ViewTotal VI) (value : F) (nm : view.Name)
+    (pos : Usize) (bytes : Slice U8) (output : V)
+    (values : Values) (size : Usize) (names : Slice Str) (opens covered : U64)
+    (hv : W.values value = ok values)
+    (hs : W.WiresInst.size values = ok size)
+    (hnames : W.NAMES = ok names) (hopens : W.OPENS = ok opens)
+    (hcovered : W.FieldsInst.COVERED = ok covered)
+    (hshow : ∀ opened, ∃ shown,
+      W.WiresInst.«show» VI values names 0#usize opens covered pos bytes opened = ok shown) :
+    ∃ closed, layout.record_show W VI value nm pos bytes output = ok closed := by
+  let span : parse.Span :=
+    { start := pos, «end» := core.num.Usize.saturating_add pos size }
+  have hspan : layout.span_at pos size = ok span := by
+    simp [layout.span_at, span, lift]
+  obtain ⟨opened, hopen⟩ := htotal.open output nm span
+  obtain ⟨shown, hshown⟩ := hshow opened
+  obtain ⟨closed, hclose⟩ := htotal.close shown
+  exact ⟨closed, record_show_of W VI value nm pos bytes output values size span
+    opened shown closed names opens covered hv hs hspan hopen hnames hopens hcovered
+    hshown hclose⟩
+
+#print axioms record_size_of
+#print axioms record_shifted_of
+#print axioms record_show_of
+#print axioms record_show_total
 
 /-- Resetting the empty tail of a field list keeps it empty. -/
 theorem tuple_parts_reset (u : Unit) :
@@ -2613,6 +2682,23 @@ section Places
 variable {A B O Er : Type} (PP : parse.Parse A O Er) (BP : parse.Bytewise A)
   (PI : layout.Parts B)
 
+/-- Past the last field, a parts list cannot consume or change a byte. -/
+structure PartsPast {P : Type} (parts : layout.Parts P) (pt : P) (count : Nat) : Prop where
+  full : ∀ a : Usize, count ≤ a.val → parts.full_at pt a = ok false
+  byte : ∀ (a : Usize) (x : U8), count ≤ a.val → parts.byte_at pt a x = ok pt
+  run : ∀ (a : Usize) (bytes : Slice U8) (used limit : Usize),
+    count ≤ a.val → parts.run_at pt a bytes used limit = ok (0#usize, pt)
+
+theorem tuple_parts_past :
+    PartsPast Tuple.Insts.Fictionet_codecLayoutParts () 0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro a _
+    rfl
+  · intro a x _
+    rfl
+  · intro a bytes used limit _
+    rfl
+
 theorem usize_sub_one_zero (a : Usize) (h : a.val = 0) : Usize.checked_sub a 1#usize = none := by
   have hs := Usize.checked_sub_bv_spec a 1#usize
   cases he : Usize.checked_sub a 1#usize with
@@ -2670,6 +2756,36 @@ theorem pair_run_at_succ (pt : A × B) (a : Usize) (bytes : Slice U8) (used limi
   exact ⟨b, hbv, by
     simp only [Pair.Insts.Fictionet_codecLayoutParts.run_at, lift, hb, bind_ok]
     congr 1⟩
+
+theorem pair_parts_past (pt : A × B) (count : Nat)
+    (h : PartsPast PI pt.2 count) :
+    PartsPast (Pair.Insts.Fictionet_codecLayoutParts PP BP PI) pt (count + 1) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha
+    have hpos : a.val = (a.val - 1) + 1 := by omega
+    obtain ⟨b, hb, hpair⟩ := pair_full_at_succ PP BP PI pt a (a.val - 1) hpos
+    change Pair.Insts.Fictionet_codecLayoutParts.full_at PP BP PI pt a = ok false
+    rw [hpair]
+    exact h.full b (by omega)
+  · intro a x ha
+    have hpos : a.val = (a.val - 1) + 1 := by omega
+    obtain ⟨b, hb, hpair⟩ := pair_byte_at_succ PP BP PI pt a x (a.val - 1) hpos
+    change Pair.Insts.Fictionet_codecLayoutParts.byte_at PP BP PI pt a x = ok pt
+    rw [hpair, h.byte b x (by omega)]
+    cases pt
+    simp
+
+  · intro a bytes used limit ha
+    have hpos : a.val = (a.val - 1) + 1 := by omega
+    obtain ⟨b, hb, hpair⟩ := pair_run_at_succ PP BP PI pt a bytes used limit (a.val - 1) hpos
+    change Pair.Insts.Fictionet_codecLayoutParts.run_at PP BP PI pt a bytes used limit =
+      ok (0#usize, pt)
+    rw [hpair, h.run b bytes used limit (by omega)]
+    cases pt
+    simp
+
+#print axioms tuple_parts_past
+#print axioms pair_parts_past
 
 /-- A struct's `run_at` takes its pair's result apart and puts it back. -/
 theorem bind_pair_ok {X Y : Type} (x : Result (X × Y)) :
