@@ -2,10 +2,19 @@
 
 use crate::Time;
 
+/// Why a row's timer could not be armed. Either refusal leaves the table unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimerArmError {
+    /// The row is valid, but the timer capacity is exhausted.
+    Full(usize),
+    /// The row is outside `0..N`.
+    OutOfRange(usize),
+}
+
 /// At most one deadline for each of the rows `0..N`. An engine keys it by
 /// the row `Table` gives each entry, so a row's timer is found by indexing,
-/// never by search, and every row below `N` can always be armed. Nothing
-/// grows: the bound on entries is the `Table`'s.
+/// never by search. At most `CAPACITY` timers may be pending; by default
+/// this is `N`. Rearming a pending timer always succeeds. Nothing grows.
 ///
 /// Due timers come out by deadline, and timers with the same deadline by
 /// ascending row, so a run never depends on the order timers were armed in.
@@ -13,7 +22,7 @@ use crate::Time;
 /// Reading the earliest deadline takes constant time. Arming, cancelling and
 /// taking a due timer move a timer at most once per level of the heap, so
 /// they take time logarithmic in `N`.
-pub struct TimerTable<const N: usize> {
+pub struct TimerTable<const N: usize, const CAPACITY: usize = N> {
     /// Slots `0..len` hold the rows that have a timer, as a binary heap in
     /// firing order: the row in slot `j > 0` fires after the row in slot
     /// `(j - 1) / 2`, so the next to fire is in slot 0.
@@ -26,13 +35,13 @@ pub struct TimerTable<const N: usize> {
     len: usize,
 }
 
-impl<const N: usize> Default for TimerTable<N> {
+impl<const N: usize, const CAPACITY: usize> Default for TimerTable<N, CAPACITY> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<const N: usize> TimerTable<N> {
+impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     /// A table with no pending timers.
     pub fn new() -> Self {
         Self {
@@ -69,11 +78,11 @@ impl<const N: usize> TimerTable<N> {
         Some(self.deadlines[row])
     }
 
-    /// Sets the deadline of `row`, replacing the one it had. Hands `row`
-    /// back, changing nothing, when it is not below `N`.
-    pub fn arm(&mut self, row: usize, deadline: Time) -> Result<(), usize> {
+    /// Sets the deadline of `row`, replacing the one it had. Refuses rows
+    /// outside `0..N`, or a new timer when capacity is exhausted.
+    pub fn arm(&mut self, row: usize, deadline: Time) -> Result<(), TimerArmError> {
         if row >= N {
-            return Err(row);
+            return Err(TimerArmError::OutOfRange(row));
         }
         let at = self.slot_of[row];
         if at < self.len {
@@ -85,6 +94,9 @@ impl<const N: usize> TimerTable<N> {
                 self.sift_down(at);
             }
             return Ok(());
+        }
+        if self.len >= CAPACITY {
+            return Err(TimerArmError::Full(row));
         }
         let at = self.len;
         self.heap[at] = row;
@@ -128,15 +140,18 @@ impl<const N: usize> TimerTable<N> {
     fn remove(&mut self, at: usize) {
         let row = self.heap[at];
         let last = self.len - 1;
-        self.slot_of[row] = N;
-        self.len = last;
         if at == last {
+            self.slot_of[row] = N;
+            self.len = last;
             return;
         }
         let moved = self.heap[last];
+        let earlier = self.fires_before(moved, row);
+        self.slot_of[row] = N;
+        self.len = last;
         self.heap[at] = moved;
         self.slot_of[moved] = at;
-        if self.fires_before(moved, row) {
+        if earlier {
             self.sift_up(at);
         } else {
             self.sift_down(at);
