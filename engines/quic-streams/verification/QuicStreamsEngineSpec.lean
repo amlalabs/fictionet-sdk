@@ -1,5 +1,6 @@
 module
 public import Mathlib.Tactic
+public import QuicProtoSpec.Types
 @[expose] public section
 
 /-!
@@ -139,9 +140,7 @@ def bound : Nat := 2 ^ 62
 def streamBound : Nat := 2 ^ 60
 
 /-- RFC 9000 sections 2.1 and 19.11: corresponds to `QuicSpec.Dir`. -/
-inductive Dir where
-  | bidi | uni
-  deriving DecidableEq
+abbrev Dir := QuicSpec.Dir
 
 /-- RFC 9000 section 3.1, Figure 2. Disabled is an absent unidirectional half. -/
 inductive SendState where
