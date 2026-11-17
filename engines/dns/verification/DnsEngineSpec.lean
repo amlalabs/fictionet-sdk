@@ -255,9 +255,18 @@ structure Zone where
   records : List RR
   deriving DecidableEq, Repr
 
-/-- RFC 2181 section 6: non-apex NS records mark delegations. -/
-def Zone.cuts (z : Zone) : List Name :=
+/-- Non-apex NS data before excluding names below an earlier delegation. -/
+def Zone.delegations (z : Zone) : List Name :=
   (z.records.filter fun r => r.type.val == 2 && !sameName r.name z.origin).map (·.name)
+
+/-- RFC 2181 sections 6 and 6.1: retain the outer delegation. Nested NS
+data belongs below that cut and cannot establish another parent-zone cut.
+Case-equivalent duplicate owners also denote a single cut. -/
+def outerCut (cuts : List Name) (candidate : Name) : List Name :=
+  if cuts.any (below candidate) then cuts
+  else cuts.filter (fun old => !below old candidate) ++ [candidate]
+
+def Zone.cuts (z : Zone) : List Name := z.delegations.foldl outerCut []
 
 /-- First cut encountered from the zone apex; nested stray data cannot
 create a second delegation inside the first (RFC 2181 section 6.1). -/
