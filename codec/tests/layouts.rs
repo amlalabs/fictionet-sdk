@@ -92,6 +92,38 @@ layout! {
 }
 
 layout! {
+    pub struct EmptyFields {
+        first: [u8; 0],
+        second: [u8; 0],
+        value: u8,
+        last: [u8; 0],
+    }
+}
+
+#[test]
+fn empty_fields_settle_before_the_driver_checks_fullness() {
+    let mut parser = EmptyFields::parser();
+    for byte in [42, 17] {
+        let bytes = [byte, 99];
+        let mut input = Piece::new(&bytes[..]);
+        assert_eq!(parser.step(Time(0), &mut input), Some(Time(0)));
+        assert_eq!(
+            parser.next(),
+            Some(Ok(Fed::Last(EmptyFields {
+                first: [],
+                second: [],
+                value: byte,
+                last: [],
+            })))
+        );
+        assert_eq!(parser.next(), None);
+        assert_eq!(input.next(), Some(99));
+        assert_eq!(input.next(), None);
+        parser.reset();
+    }
+}
+
+layout! {
     pub struct Note {
         text: bytes(u16 be),
     }

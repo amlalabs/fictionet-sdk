@@ -20,14 +20,7 @@ theorem header_spec (sl : Slice U8) :
   · have hn : ¬ Slice.len sl < 8#usize := h8
     simp only [hn, ↓reduceIte, h8]
     obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := by
-      refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, LinkArpHeader.nothing,
-        (CodecMeaning.Parts.uintStart U16 2#usize,
-          CodecMeaning.Parts.uintStart U16 2#usize,
-          CodecMeaning.Parts.uintStart U8 1#usize,
-          CodecMeaning.Parts.uintStart U8 1#usize,
-          CodecMeaning.Parts.uintStart U16 2#usize, ()), none⟩, ?_⟩
-      show layout.Record.new _ = _
-      exact record_new _ _ _ LinkArpHeader.header_parts LinkArpHeader.header_shape.nothing
+      exact LinkArpHeader.header_shape.new_total
     have hs' : arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.parser = ok s := hs
     rw [hs', bind_ok]
     have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
