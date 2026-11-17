@@ -384,7 +384,8 @@ def Zone.Valid (z : Zone) : Prop :=
         s.type.val = 46 ∨ s.type.val = 47) ∧
   (∀ r ∈ z.records, ∀ n, (r.rdata = .ptr n ∨ r.rdata = .ns n ∨
       (∃ p, r.rdata = .mx p n)) →
-    cnameTarget (atName z.records n z.rclass) = none)
+    cnameTarget (atName z.records n z.rclass) = none) ∧
+  Dns.ZoneNxtUnique z.records
 
 /-- RFC 1034 section 4.1: the zone is available authoritatively on two
 distinct deployed servers. `available` is the deployment's actual service
