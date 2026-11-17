@@ -298,6 +298,35 @@ def A6PadsOnLoad (r : RR) : Prop :=
     ∀ plen address names tail, r.rdata = .fields (plen :: address) names tail →
       plen.toNat % 8 ≠ 0 → (address.headD 0).toNat < 2 ^ (8 - plen.toNat % 8)
 
+/-- Literal RDATA fields on the provisioning boundary. RFC 1035 sections
+3.3, 3.4 and 4.1.3; RFC 3597 sections 3 and 4: known names are expanded,
+while unknown data remains opaque. This uses no message-relative pointer. -/
+def flatRData : RData → Bytes
+  | .a a => Dns.beBytes 4 a.val
+  | .ns n | .md n | .mf n | .cname n | .mb n | .mg n | .mr n | .ptr n => n.flat
+  | .soa mn rn serial refresh retry expire minimum =>
+      mn.flat ++ rn.flat ++
+        ([serial, refresh, retry, expire, minimum].flatMap fun n => Dns.beBytes 4 n.val)
+  | .null b | .unknown b => b
+  | .wks a p bitmap => Dns.beBytes 4 a.val ++ [p.val.toUInt8] ++ bitmap
+  | .hinfo cpu os => (cpu.length.toUInt8 :: cpu) ++ (os.length.toUInt8 :: os)
+  | .minfo rn en => rn.flat ++ en.flat
+  | .mx p n => Dns.beBytes 2 p.val ++ n.flat
+  | .txt strings => strings.flatMap fun s => s.length.toUInt8 :: s
+  | .aaaa a => Dns.beBytes 16 a.val
+  | .fields fixed names suffix => fixed ++ (names.flatMap Name.flat) ++ suffix
+
+/-- Provisioned records have the TYPE/CLASS layout the protocol defines,
+including embedded names, character strings and extension envelopes. The
+check is the concrete literal representation above, not the existence of
+an arbitrary successful message encoding. RFC 1035 section 4.1.3 also
+bounds this field by its two-octet RDLENGTH. -/
+def RDataOnLoad (r : RR) : Prop :=
+  let b := flatRData r.rdata
+  b.length < 2 ^ 16 ∧
+    (Dns.decodeRData b false [] (Dns.rdataFormat r.type.val r.rclass.val) 0 b.length).map
+      Prod.fst = .ok r.rdata
+
 /-- RFC 2181 sections 7.1-7.3 and 10: one apex SOA naming the primary,
 an apex NS set, canonical NS/MX/PTR values, one CNAME with no other ordinary
 data, one TTL per set, no duplicates, and no invented name syntax limits.
@@ -316,7 +345,7 @@ def Zone.Valid (z : Zone) : Prop :=
       s.rdata = .soa mn rn serial refresh retry expire minimum ∧ sameName mn z.primary = true) ∧
   (∀ r ∈ z.records, Dns.Name.Valid r.name ∧ below r.name z.origin = true ∧
     r.rclass = z.rclass ∧ r.ttlRaw.val ≤ 2^31-1 ∧
-    r.type.val ≠ 41 ∧ ¬ (251 ≤ r.type.val ∧ r.type.val ≤ 255) ∧ A6PadsOnLoad r) ∧
+    r.type.val ≠ 41 ∧ ¬ (251 ≤ r.type.val ∧ r.type.val ≤ 255) ∧ A6PadsOnLoad r ∧ RDataOnLoad r) ∧
   (∀ a ∈ z.records, ∀ b ∈ z.records, sameSet a b = true → a.ttlRaw = b.ttlRaw) ∧
   z.records.Pairwise (fun a b => sameRecord a b = false) ∧
   (∀ r ∈ z.records, r.type.val = 5 →
