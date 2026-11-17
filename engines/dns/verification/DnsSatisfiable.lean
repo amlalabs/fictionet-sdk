@@ -294,7 +294,7 @@ theorem zones_valid : ZonesValid [zone] := by
       simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl <;>
         exact ⟨by decide, by decide, rfl, by decide, by decide, by decide,
-          fun h _ => absurd h (by decide)⟩
+          (fun h _ => absurd h (by decide)), by decide +kernel⟩
     · intro r hr h5
       simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl <;> exact absurd h5 (by decide)
