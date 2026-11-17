@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHuffman.Groups.huffman_Encode
+public import FictionetProtoHuffman.Groups.huffman_Encode_words_loop
+public import FictionetProtoHuffman.Groups.huffman_Encode_octets_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,18 +22,19 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_huffman
-
-/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
+/-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Encode<'_0>}::emit]:
+    Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
-axiom core.option.OptionShared0T.copied
-  {T : Type _} (markerCopyInst : core.marker.Copy T) :
-  Option T → Result (Option T)
+def huffman.Encode.Insts.Fictionet_codecEmitEmit.emit
+  (self : huffman.Encode) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × huffman.Encode × (Slice Std.U8))
+  := do
+  let b ← core.slice.Slice.is_empty self.rest
+  if b && (self.bits = 0#u32)
+  then ok ((0#usize, true), self, out)
+  else
+    let (written, self1, out1) ← huffman.Encode.words self out
+    huffman.Encode.octets self1 out1 written
 
 end fictionet_proto_huffman
