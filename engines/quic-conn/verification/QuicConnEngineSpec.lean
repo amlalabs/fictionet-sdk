@@ -45,7 +45,7 @@ assumed, not proved.
 | 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send` |
 | 9000 9.6.1, 9.6.2; 21.5.3 | Validate preferred address before non-probing migration; retain original path on failure | `Step.preferred`, `validatePath`, `expirePaths`, `SendFrame` |
 | 9000 9.6.3 | Successful preferred-path validation supersedes original-address validation | `validatePath` |
-| 9000 9.7 | Flow label generation minimizes linkability with previously used labels | Assumed external contract on the endpoint source `QuicEndpointSpec.Crypto.flowLabel`, not stated in Lean; stated: any label applied is that source's label for the path and Destination Connection ID, by endpoint `QuicEndpointSpec.UdpSendOk` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
+| 9000 9.7 | Apply an IPv6 flow label unless the local API cannot set one (SHOULD, required); flow label generation minimizes linkability with previously used labels | On IPv6 paths with endpoint `QuicEndpointSpec.Config.canSetFlowLabel`, every datagram carries the endpoint source `QuicEndpointSpec.Crypto.flowLabel` for the path and Destination Connection ID, and any label applied is that one: endpoint `QuicEndpointSpec.UdpSendOk` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`). Minimal linkability: assumed external contract on that source, not stated in Lean |
 | 9000 10.1 | Idle timeout at least three current PTOs | `EffectiveIdle`, `IdleDue`, `Step.idle` |
 | 9000 10.2.1 | Closing output remains amplification limited even after key discard and on new addresses | `Step.send`, `Step.replayClose`, `SendPermit` |
 | 9000 10.2.2 | Draining sends no further packets beyond the single response allowed before entering it | `draining`, `Step.drainingPacket`, `Step.send`, `Step.flush` |
@@ -103,7 +103,7 @@ assumed, not proved.
 | 9001 8.1 | Negotiate compatible ALPN or close with no_application_protocol at either role | `Step.noProtocol`, `Step.completeClient`, `Step.completeServer`, `LocalValid` |
 | 9001 8.2 | Send transport parameter extension; close on its absence | `Step.configure`, `Step.missingParameters`, `BoundaryContract.configured`, `BoundaryContract.configuredSecrets` |
 | 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`, `TlsContract.sends`; protocol `FrameViolation.notPermitted` |
-| 9001 8.4 | Client never requests TLS middlebox compatibility mode (empty legacy_session_id) | `TlsSendOk`, `TlsContract.sends` |
+| 9001 8.4 | Client never requests TLS middlebox compatibility mode (empty legacy_session_id); server treats a ClientHello with a nonempty legacy_session_id as PROTOCOL_VIOLATION (SHOULD, required) | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9002 5.1 | RTT sample only for newly ACKed eliciting packets, using largest ACKed send time | `RttSample`, `RecoveryContract.estimator` |
 | 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` (DISAGREEMENT with the section 5.3 MAY to ignore a sample; see `RttUpdate`) |
 | 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `RecoveryContract.initialEstimate`, `RecoveryContract.estimator` |
@@ -3757,21 +3757,26 @@ def TlsSendOk (role : Role) (space : Space) (m : Tls.Handshake) : Prop :=
   m.msgType ≠ Tls.HsType.keyUpdate ∧
   (role = .client → m.msgType ≠ Tls.HsType.endOfEarlyData)
 
-/-- RFC 9001 sections 4.4 and 4.6.1: received messages that are a connection
-error of type PROTOCOL_VIOLATION at a client: "clients MUST treat receipt of
+/-- RFC 9001 sections 4.4, 4.6.1 and 8.4: received messages that are a connection
+error of type PROTOCOL_VIOLATION. At a client: "clients MUST treat receipt of
 such messages [post-handshake CertificateRequest] as a connection error of
 type PROTOCOL_VIOLATION"; "A client MUST treat receipt of a NewSessionTicket
 that contains an early_data extension with any other value as a connection
 error of type PROTOCOL_VIOLATION". A received KeyUpdate is the protocol
 layer's `QuicSpec.FrameViolation.tlsKeyUpdate`, and a CRYPTO frame in a 0-RTT
-packet (section 8.3) is its `QuicSpec.FrameViolation.notPermitted`. -/
+packet (section 8.3) is its `QuicSpec.FrameViolation.notPermitted`.
+Section 8.4, at a server (SHOULD, required here): "A server SHOULD treat the
+receipt of a TLS ClientHello with a non-empty legacy_session_id field as a
+connection error of type PROTOCOL_VIOLATION". -/
 def TlsReceiveViolation (role : Role) (space : Space) (m : Tls.Handshake) : Prop :=
-  role = .client ∧
+  (role = .client ∧
     ((space = .application ∧ m.msgType = Tls.HsType.certificateRequest) ∨
      (m.msgType = Tls.HsType.newSessionTicket ∧ ∃ ticket limit,
         Tls.newSessionTicketG.Parses m.body ticket ∧
         Tls.ExtIs ticket.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit ∧
-        limit ≠ 0xffffffff))
+        limit ≠ 0xffffffff))) ∨
+  (role = .server ∧ m.msgType = Tls.HsType.clientHello ∧
+    ∃ ch, Tls.clientHelloG.Parses m.body ch ∧ ch.legacySessionId ≠ [])
 
 /-- RFC 8446 sections 4.1.3 and 4.2.1: the TLS version a ServerHello that is
 not a HelloRetryRequest negotiates. That is its supported_versions selection,
@@ -3834,7 +3839,7 @@ structure TlsContract (run : Run) : Prop where
       ∃ j' k' m', j' < n ∧ TlsDelivered run .handshake j' k' m' ∧
         m'.msgType = Tls.HsType.certificateVerify) ∨
     ∃ j sh, j < n ∧ ServerHelloAt run j sh ∧ Tls.HasExt sh.exts Tls.ExtType.preSharedKey
-  /- 4.4 and 4.6.1: a received violation is a PROTOCOL_VIOLATION connection
+  /- 4.4, 4.6.1 and 8.4: a received violation is a PROTOCOL_VIOLATION connection
   error at once (`TlsReceiveViolation`). -/
   violation : ∀ space n k m, TlsDelivered run space n k m →
     TlsReceiveViolation (run.state 0).role space m →
@@ -5016,10 +5021,11 @@ example : ¬ TlsSendOk .server .application requestMessage ∧
     · simp [requestMessage, Tls.HsType.certificateRequest, Tls.HsType.keyUpdate]
     · intro h
       cases h
-  · exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
-  · rintro ⟨-, ⟨h, -⟩ | ⟨h, -⟩⟩
+  · exact .inl ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+  · rintro (⟨-, ⟨h, -⟩ | ⟨h, -⟩⟩ | ⟨h, -⟩)
     · cases h
     · simp [requestMessage, Tls.HsType.certificateRequest, Tls.HsType.newSessionTicket] at h
+    · cases h
 
 /-- RFC 9001 section 4.6.1: a NewSessionTicket whose early_data extension
 allows 16384 bytes is a forbidden send for a server and a PROTOCOL_VIOLATION
@@ -5041,7 +5047,7 @@ private theorem limited_extension :
 
 example : ¬ TlsSendOk .server .application limitedTicketMessage ∧
     TlsReceiveViolation .client .application limitedTicketMessage := by
-  refine ⟨fun ok => ?_, ⟨rfl, .inr ⟨rfl, limitedTicket, 16384, limited_parses,
+  refine ⟨fun ok => ?_, .inl ⟨rfl, .inr ⟨rfl, limitedTicket, 16384, limited_parses,
     limited_extension, by decide⟩⟩⟩
   have := ok.2.2.1 rfl rfl limitedTicket limited_parses 16384 limited_extension
   exact absurd this (by decide)
@@ -5064,6 +5070,20 @@ example : ¬ TlsSendOk .client .initial (helloMessage (helloWith (List.replicate
   intro ok
   have := (ok.1 rfl rfl _ ⟨by simp only [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, helloWith]; decide, rfl⟩).2
   simp [helloWith] at this
+
+/-- RFC 9001 section 8.4: a server receiving a ClientHello requesting
+compatibility mode must close with PROTOCOL_VIOLATION, by `TlsContract.violation`.
+The rule covers every nonempty legacy_session_id, including a single octet. -/
+example : TlsReceiveViolation .server .initial
+    (helloMessage (helloWith (List.replicate 32 0) onlyTls13)) ∧
+    TlsReceiveViolation .server .initial (helloMessage (helloWith [1] onlyTls13)) := by
+  constructor
+  all_goals
+    refine .inr ⟨rfl, rfl, _, ⟨?_, rfl⟩, ?_⟩
+    · simp only [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG,
+        Tls.Bound.Holds, helloWith]
+      decide
+    · simp [helloWith]
 
 example : ¬ TlsSendOk .client .initial (helloMessage (helloWith [] [])) := by
   intro ok
