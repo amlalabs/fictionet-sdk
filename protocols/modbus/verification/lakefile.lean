@@ -26,3 +26,5 @@ package protoModbus where
 @[default_target] lean_lib ModbusReadSpec
 
 @[default_target] lean_lib ModbusRead
+
+@[default_target] lean_lib ModbusReadEmit

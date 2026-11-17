@@ -193,10 +193,79 @@ fn validate_read(function: ReadFunction, range: ReadRange) -> Result<ReadRange, 
     Ok(range)
 }
 
+fn read_code(function: ReadFunction) -> u8 {
+    match function {
+        ReadFunction::Coils => 1,
+        ReadFunction::DiscreteInputs => 2,
+        ReadFunction::HoldingRegisters => 3,
+        ReadFunction::InputRegisters => 4,
+    }
+}
+
+/// A read function byte followed by its start address and quantity.
+pub type ReadEmitter =
+    Seq<<u8 as Layout<'static>>::Emitter, <ReadRange as Layout<'static>>::Emitter>;
+
+/// Emit a primary-table read PDU. Invalid quantities and address spans
+/// produce no bytes, using the same checks as the request decoder.
+pub fn encode_read(function: ReadFunction, range: ReadRange) -> Option<ReadEmitter> {
+    let range = match validate_read(function, range) {
+        Ok(range) => range,
+        Err(_) => return None,
+    };
+    let code = read_code(function);
+    let head = match u8::emitter(&code, &[]) {
+        Ok(head) => head,
+        Err(_) => return None,
+    };
+    let body = match ReadRange::emitter(&range, &[]) {
+        Ok(body) => body,
+        Err(_) => return None,
+    };
+    Some(Seq::new(head, body))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn read_emission_obeys_each_function_range_and_output_cut() {
+        for (function, code, max) in [
+            (ReadFunction::Coils, 1, 2000u16),
+            (ReadFunction::DiscreteInputs, 2, 2000),
+            (ReadFunction::HoldingRegisters, 3, 125),
+            (ReadFunction::InputRegisters, 4, 125),
+        ] {
+            for quantity in [1, max] {
+                for start in [0, (65536u32 - u32::from(quantity)) as u16] {
+                    let [a1, a0] = start.to_be_bytes();
+                    let [q1, q0] = quantity.to_be_bytes();
+                    for room in 1..=5 {
+                        let emitter = encode_read(function, ReadRange { start, quantity }).unwrap();
+                        assert_eq!(emit_in(emitter, room), [code, a1, a0, q1, q0]);
+                    }
+                }
+            }
+            for range in [
+                ReadRange {
+                    start: 0,
+                    quantity: 0,
+                },
+                ReadRange {
+                    start: 0,
+                    quantity: max + 1,
+                },
+                ReadRange {
+                    start: u16::MAX,
+                    quantity: 2,
+                },
+            ] {
+                assert!(encode_read(function, range).is_none());
+            }
+        }
+    }
 
     #[test]
     fn reads_check_lengths_quantities_and_the_last_address() {
