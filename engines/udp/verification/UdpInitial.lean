@@ -22,8 +22,10 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
       (o.isSome = true ↔ Valid c M) ∧
       ∀ s, o = some s → s.ip = ip ∧ s.config = c ∧
         s.bindings.rows.val = List.replicate N.val none ∧
+        (∀ (j : Nat) (q : fictionet_core.queue.Queue (Delivery B) M), s.inboxes.val[j]? = some q →
+          QueueProofs.Holds q []) ∧
         s.answer = none ∧ s.pending = none ∧ s.report = none ∧
-        s.report_turn = false ∧ s.drops.val = List.replicate 13 0#u64 := by
+        s.report_turn = false ∧ s.drops.val = List.replicate 14 0#u64 := by
   unfold Udp.new
   by_cases hlo : c.ephemeral_low < 1024#u16
   · have hv := (UScalar.lt_equiv _ _).mp hlo
@@ -80,12 +82,23 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
           · have hr : c.receive_buffer.val / 8 + c.report_capacity.val ≤ M.val := by
               have hn : ¬ m.val < q.val := fun h => hroom ((UScalar.lt_equiv _ _).mpr h)
               omega
-            obtain ⟨t, ht, htv⟩ := TableProofs.new_spec Binding (Inbox B M) N
-            refine ⟨_, by simp only [hroom, ↓reduceIte, ht, bind_ok]; rfl, ?_, ?_⟩
+            obtain ⟨t, ht, htv⟩ := TableProofs.new_spec Binding Counts N
+            have hs := core.array.from_fn.spec N
+              (Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM N M ipI asRef) ()
+              (fun _ _ => True) (fun _ q => QueueProofs.Holds q []) trivial
+              (fun i g _ _ => by
+                obtain ⟨q, hq, hqh⟩ := QueueProofs.new_spec (Delivery B) M
+                simp [Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM.call_mut,
+                  hq, hqh])
+            obtain ⟨arr, harr, harrv⟩ := TableProofs.ok_of_spec hs
+            refine ⟨_, by simp only [hroom, ↓reduceIte, ht, harr, bind_ok]; rfl, ?_, ?_⟩
             · exact ⟨fun _ => ⟨hv, hh, hzv, hr⟩, fun _ => rfl⟩
             · intro s hs
               cases hs
-              exact ⟨rfl, rfl, htv, rfl, rfl, rfl, rfl, rfl⟩
+              refine ⟨rfl, rfl, htv, fun j q hq => ?_, rfl, rfl, rfl, rfl, rfl⟩
+              obtain ⟨hj, hjq⟩ := List.getElem?_eq_some_iff.mp hq
+              rw [← hjq]
+              exact harrv j hj
 
 /-- Construction witnesses the relation to the specification's initial
 state, so the invariant used by transition proofs is inhabited. -/
@@ -101,7 +114,7 @@ theorem new_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   cases o with
   | none => cases hon
   | some s =>
-    obtain ⟨hip, hcfg, ht, ha, hp, hr, hturn, hd⟩ := hs s rfl
+    obtain ⟨hip, hcfg, ht, hboxes, ha, hp, hr, hturn, hd⟩ := hs s rfl
     refine ⟨s, ho, hip, ?_⟩
     have hrows : ∀ x ∈ s.bindings.rows.val, x = none := by simp [ht]
     have hb : BoundRel s.bindings [] := by
@@ -115,7 +128,9 @@ theorem new_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         cases hk
     refine ⟨hb, by simp [UdpSpec.initial], ?_, ?_, rfl, ?_, hc.2.2.2, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro x hx; rw [hrows x hx]; trivial
+    · intro j o q h1 h2
+      rw [hrows o (List.mem_of_getElem? h1)]
+      exact hboxes j q h2
     · intro b _; rfl
     · simp [UdpSpec.initial, hcfg]
     · simp [UdpSpec.initial]
