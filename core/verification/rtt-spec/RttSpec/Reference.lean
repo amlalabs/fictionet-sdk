@@ -22,10 +22,12 @@ import Init.Data.Rat
 | 9002 5.3 | Never subtract ACK delay below the minimum | `Quic.adjusted` |
 | 9002 6.2 | PTO expiry alone does not declare any packet lost | `Quic.expire` |
 | 9002 6.2.1 | PTO is at least the timer granularity | `Quic.pto` |
+| 9002 6.2.1 | Admit only a positive timer granularity | `Quic.Config.check`, `Quic.Config.Checked` |
 | 9002 6.2.1 | Choose the earliest eligible packet number space | `Quic.arm` |
 | 9002 6.2.1 | Do not arm Application Data before confirmation | `Quic.eligibleTimer` |
 | 9002 6.2.1 | Double PTO on expiry across all packet number spaces | `Quic.expire` |
 | 9002 6.2.1 | Do not arm PTO while a time-threshold loss timer is set | `Quic.arm` |
+| 9002 6.2.2, A.11 | Reset the PTO backoff when Initial or Handshake keys are discarded | `Quic.discardKeys` |
 
 INTERFACE
 
@@ -62,11 +64,17 @@ transmission time, not merely a scheduled deadline. Fast retransmit belongs to
 the congestion controller, not this RTO guard.
 
 QUIC state is per path and shared by all packet number spaces. The engine
-supplies the actual sent-packet history for the ACK's space, the ACK ranges
-expanded to packet numbers, previous acknowledgments, path identity, reception
-and processing times, and decoded ACK delay. This package never chooses an
-ACK's largest number or a packet's send time on the engine's behalf. The
-largest packet need not be ack-eliciting. Delayed decryption processing is
+supplies the ACK frame's Largest Acknowledged, the packets it newly
+acknowledges (RFC 9002 Appendix A.7 `newly_acked_packets`, the engine's own
+sent records found once while it walks the ACK ranges of RFC 9000 section
+19.3 against its sent history), path identity, reception and processing
+times, and decoded ACK delay. This package never chooses an ACK's largest
+number or a packet's send time on the engine's behalf, and it does not repeat
+the engine's range walk. The largest packet need not be ack-eliciting.
+QUIC contract operations accept only `Quic.Config.Checked`; `Conforms.quicCheck`
+requires the implementation to refuse a zero timer granularity. When Initial
+or Handshake keys are discarded, the engine calls `Quic.discardKeys` and
+removes that space's timer candidate. Delayed decryption processing is
 removed before handshake confirmation. Initial ACK-delay omission, ignoring
 an undercutting pre-confirmation sample, remembered initial RTT, and refreshing
 min_rtt are choices. Refresh is a distinct event, including persistent
@@ -318,6 +326,16 @@ structure Config where
 /-- RFC 9002 sections 6.2.1 and 6.2.2: timers must have positive resolution. -/
 def Config.Valid (cfg : Config) : Prop := 0 < cfg.granularity
 
+instance (cfg : Config) : Decidable cfg.Valid := inferInstanceAs (Decidable (0 < _))
+
+/-- RFC 9002 section 6.2.1: contract operations require a positive granularity. -/
+abbrev Config.Checked := { cfg : Config // cfg.Valid }
+
+/-- RFC 9002 section 6.2.1: "The PTO period MUST be at least kGranularity";
+a zero granularity cannot keep a zero RTT estimate from expiring at once. -/
+def Config.check (cfg : Config) : Option Config.Checked :=
+  if valid : cfg.Valid then some ⟨cfg, valid⟩ else none
+
 /-- RFC 9002 sections 5 and 6.2.1: one path's estimates and a shared backoff. -/
 structure State where
   sampled : Bool := false
@@ -385,15 +403,16 @@ structure Packet where
   deriving DecidableEq, Repr
 
 /-- RFC 9002 sections 5.1 and 5.3: engine observations, not success verdicts.
-`numbers` is the decoded ACK coverage; `previous` is prior acknowledgment
-history for this packet number space. A path change supplies a fresh state. -/
+`largest` is the frame's Largest Acknowledged. `newly` is Appendix A.7's
+`newly_acked_packets`: the actual sent records of this packet number space
+that the ACK acknowledges for the first time, which the engine finds while
+walking the frame's ranges (RFC 9000 section 19.3) and removing them from its
+sent history. A path change supplies a fresh state. -/
 structure Ack where
   space : Space
   path : Nat
   largest : Nat
-  numbers : List Nat
-  previous : List Nat
-  sent : List Packet
+  newly : List Packet
   receivedAt : Nat
   processedAt : Nat
   delayedForKeys : Bool := false
@@ -405,22 +424,27 @@ structure Ack where
   deriving DecidableEq, Repr
 
 /-- RFC 9002 section 5.1: actual newly acknowledged sent packets. -/
-def newlyAcknowledged (ack : Ack) : List Packet :=
-  ack.sent.filter (fun packet => decide (packet.number ∈ ack.numbers ∧ packet.number ∉ ack.previous))
+def newlyAcknowledged (ack : Ack) : List Packet := ack.newly
 
-/-- RFC 9002 sections 5.1 and 5.3: use only the largest packet's time, on
-the current path, and require a newly acknowledged ack-eliciting packet.
-Malformed chronology or inconsistent ACK coverage yields no sample. The
-codec and connection separately reject acknowledgments of unsent numbers. -/
+/-- RFC 9002 Appendix A.7: `newly_acked_packets.largest()`, the record with
+the highest packet number; of equal numbers, the first. -/
+def highest (packets : List Packet) : Option Packet :=
+  packets.foldl (fun best packet => match best with
+    | some kept => if packet.number ≤ kept.number then best else some packet
+    | none => some packet) none
+
+/-- RFC 9002 sections 5.1 and 5.3 and Appendix A.7: sample only when the
+largest acknowledged is newly acknowledged, using that packet's time, on the
+current path, and only when some newly acknowledged packet is ack-eliciting.
+A newly acknowledged packet above Largest Acknowledged is inconsistent and
+yields no sample, as does malformed chronology. -/
 def sample (ack : Ack) : Option Nat :=
   if ack.receivedAt > ack.processedAt then none else
-  if ack.largest ∉ ack.numbers then none else
-  if ack.numbers.any (fun number => decide (ack.largest < number)) then none else
-  if ack.largest ∈ ack.previous then none else
   if !(newlyAcknowledged ack).any (·.eliciting) then none else
-  match ack.sent.find? (fun packet => packet.number == ack.largest) with
+  match highest (newlyAcknowledged ack) with
   | none => none
   | some packet =>
+    if packet.number != ack.largest then none else
     if packet.path != ack.path then none else
     if ack.receivedAt < packet.sentAt then none else
     if !ack.confirmed && ack.delayedForKeys then some (ack.receivedAt - packet.sentAt)
@@ -457,6 +481,11 @@ def pto (cfg : Config) (before : State) (space : Space)
 
 /-- RFC 9002 section 6.2.1: expiry changes only the shared backoff count. -/
 def expire (before : State) : State := { before with count := before.count + 1 }
+
+/-- RFC 9002 section 6.2.2: "When Initial or Handshake keys are discarded,
+the PTO and loss detection timers MUST be reset"; Appendix A.11 sets
+pto_count to 0. The RTT estimates are kept. -/
+def discardKeys (before : State) : State := { before with count := 0 }
 
 /-- RFC 9002 section 6.2.1: an eligible space's last ack-eliciting send time.
 The engine removes entries when keys are discarded or no such packet remains. -/
@@ -639,17 +668,23 @@ example : Quic.arm {} {} false 25 none [.mk .application 0] = none ∧
 
 /-- RFC 9002 section 5.1: the largest packet may be ACK-only. -/
 private def ackExample : Quic.Ack :=
-  { space := .handshake, path := 0, largest := 2, numbers := [1, 2], previous := [],
-    sent := [⟨1, 0, 10, true⟩, ⟨2, 0, 20, false⟩], receivedAt := 120, processedAt := 150 }
+  { space := .handshake, path := 0, largest := 2,
+    newly := [⟨2, 0, 20, false⟩, ⟨1, 0, 10, true⟩], receivedAt := 120, processedAt := 150 }
 
+/-- The largest was acknowledged before (absent from `newly`), only an ACK-only
+packet is new, a packet above the largest is new, or the path changed. -/
 example : Quic.sample ackExample = some 130 ∧
     Quic.sample { ackExample with delayedForKeys := true } = some 100 ∧
-    Quic.sample { ackExample with previous := [2] } = none ∧
-    Quic.sample { ackExample with numbers := [2] } = none ∧
+    Quic.sample { ackExample with newly := [⟨1, 0, 10, true⟩] } = none ∧
+    Quic.sample { ackExample with newly := [⟨2, 0, 20, false⟩] } = none ∧
+    Quic.sample { ackExample with newly := ackExample.newly ++ [⟨3, 0, 30, true⟩] } = none ∧
     Quic.sample { ackExample with path := 1 } = none := by decide
 example : Quic.acknowledgedCount { count := 3 } { ackExample with client := true } = 3 ∧
     Quic.acknowledgedCount { count := 3 } { ackExample with client := true, peerValidated := true } = 0 ∧
-    Quic.acknowledgedCount { count := 3 } { ackExample with previous := [1, 2] } = 3 := by decide
+    Quic.acknowledgedCount { count := 3 } { ackExample with newly := [] } = 3 ∧
+    Quic.discardKeys { smoothed := 90, count := 5 } = { smoothed := 90, count := 0 } := by decide
+example : (Quic.Config.check {}).isSome = true ∧ Quic.Config.check { granularity := 0 } = none := by
+  decide
 
 #print axioms Tcp.select_lawful
 #print axioms Tcp.karn

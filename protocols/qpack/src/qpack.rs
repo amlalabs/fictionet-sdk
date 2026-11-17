@@ -328,6 +328,10 @@ impl Words {
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
         }
+        self.finish_byte()
+    }
+
+    fn finish_byte(&mut self) -> Result<Option<Literal>, Error> {
         if self.body && self.left == 0 {
             if self.coded {
                 self.decode.end().or(Err(Error::Huffman))?;

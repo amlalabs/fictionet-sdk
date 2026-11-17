@@ -5,12 +5,12 @@ open Lake DSL
 -- guarantee, and the draws behind TCP initial sequence numbers, DNS query
 -- IDs, ephemeral ports, QUIC connection IDs and TLS randoms. It imports no
 -- translation, so engine and protocol specs can import it.
-require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require wirePrelude from "../../../codec/verification/prelude"
 require cryptoSpec from "../crypto-spec"
 
 package entropySpec where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib EntropySpec
