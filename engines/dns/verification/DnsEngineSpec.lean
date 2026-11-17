@@ -507,15 +507,16 @@ def answerIn (zs : List Zone) (qt : Nat) (cls : Fin (2^16)) :
             ⟨aa, 0, data, if data.isEmpty then negativeSoa z else []⟩
 
 /-- RFC 1035 section 7.1: QCLASS ANY cannot obtain an authoritative answer.
-All matching classes are considered; they are not mislabeled class IN. -/
+All matching classes are considered; they are not mislabeled class IN.
+Class-specific negative SOAs remain in authority (RFC 2308 section 3);
+the inability to assert authority over every class affects the AA bit. -/
 def authorityPlan (zs : List Zone) (fuel : Nat) (q : Question) : AnswerPlan :=
   if q.qclass.val = 255 then
     let classes := (zs.map (·.rclass)).eraseDups
     let plans := classes.map fun cls => answerIn zs q.qtype.val cls fuel q.qname [] none
     ⟨false, if classes.isEmpty then 5 else 0,
       distinct (plans.flatMap (·.answer)),
-      distinct ((plans.filter fun p => p.rcode == 0).flatMap fun p =>
-        p.authority.filter (fun r => r.type.val != 6))⟩
+      distinct (plans.flatMap (·.authority))⟩
   else answerIn zs q.qtype.val q.qclass fuel q.qname [] none
 
 /-- Available authoritative addresses take precedence over glue. No remote
