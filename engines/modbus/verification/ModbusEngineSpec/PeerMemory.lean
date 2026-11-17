@@ -319,6 +319,15 @@ example (key : Nat) (tid : Fin 65536) : trustedDemand (.continueStream key tid) 
 example {s : State} (blocked : s.confirmations ≠ []) : ¬ReadRoom c .client s :=
   fun room => blocked room.2
 
+-- APP 6.21: this object's nine header bytes and 245 data bytes do not fit.
+example : ¬PageOk ⟨0, 0, 0, Wire.byte 0, .direct, .basic, 0, [], false⟩
+    ⟨.basic, 1, true, 1, [(0, List.replicate 245 (Wire.byte 0))]⟩ := by
+  intro h
+  have bound : (List.replicate 245 (Wire.byte 0)).length ≤ 244 :=
+    h.2.2.1 _ List.mem_cons_self
+  rw [List.length_replicate] at bound
+  omega
+
 #print axioms confirmations_bounded
 #print axioms inbound_admitted
 #print axioms read_steps
