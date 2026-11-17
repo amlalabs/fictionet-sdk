@@ -8,16 +8,22 @@ open Lake System Lean
 
 private def quoted (s : String) : String := (toJson s).compress
 
-private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List String) : IO Workspace := do
+/-- The requested packages as (name, folder) pairs. -/
+private def namedFolders : List String → IO (List (String × String))
+  | [] => pure []
+  | name :: folder :: rest => return (name, folder) :: (← namedFolders rest)
+  | _ => throw <| IO.userError "expected a name for each package directory"
+
+-- Lake tells packages apart by the name they are required under. Each folder
+-- is required here under the name its dependents use, so Lake loads it once.
+private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List (String × String)) : IO Workspace := do
   let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
-  let mut index := 0
-  for folder in folders do
-    if folder == folders.head! then
+  for (name, folder) in folders do
+    if some folder == folders.head?.map (·.2) then
       let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
         | throw <| IO.userError s!"could not load {folder}"
       config := config ++ s!"packagesDir = {quoted ws.root.pkgsDir.toString}\n"
-    config := config ++ s!"\n[[require]]\nname = \"verificationPackage{index}\"\npath = {quoted folder}\n"
-    index := index + 1
+    config := config ++ s!"\n[[require]]\nname = {quoted name}\npath = {quoted folder}\n"
   let file := dir / "lakefile.toml"
   let previous ← if ← file.pathExists then IO.FS.readFile file else pure ""
   if previous != config then
@@ -32,6 +38,13 @@ private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folde
   }
   let some ws ← (loadWorkspace cfg).toBaseIO
     | throw <| IO.userError "could not load verification workspace"
+  -- Two packages in one folder would run two sets of jobs over the same build output.
+  let mut loaded : Array (FilePath × Package) := #[]
+  for pkg in ws.packages do
+    let folder ← IO.FS.realPath pkg.dir
+    if let some (_, other) := loaded.find? (·.1 == folder) then
+      throw <| IO.userError s!"{folder} is required as both {other.baseName} and {pkg.baseName}"
+    loaded := loaded.push (folder, pkg)
   return ws
 
 private def requestLine (input : IO.FS.Stream) : IO String := do
@@ -128,7 +141,8 @@ private def buildPackages (ws : Workspace) (requests : Array (String × String))
   for pkg in ws.packages do
     queues := queues.insert pkg.keyName (← mkJobQueue)
   let views ← requests.mapM fun (folder, _) => do
-    let some pkg := ws.packages.find? (·.dir.normalize == (FilePath.mk folder).normalize)
+    let folder ← IO.FS.realPath folder
+    let some pkg ← ws.packages.findM? fun pkg => return (← IO.FS.realPath pkg.dir) == folder
       | throw <| IO.userError s!"package not loaded: {folder}"
     return packageWorkspace ws pkg
   -- Each fetch sees only its package's imports, but all fetches share one job graph.
@@ -164,7 +178,8 @@ private def buildPackages (ws : Workspace) (requests : Array (String × String))
 
 script verify args do
   let token :: dir :: inputs :: folders := args
-    | throw <| IO.userError "expected workspace directory and package directories"
+    | throw <| IO.userError "expected workspace directory and named package directories"
+  let folders ← namedFolders folders
   let reply ← IO.getStdout
   let _ ← IO.setStdout (← IO.getStderr)
   let ws ← aggregate (← getWorkspace).lakeEnv dir inputs folders
