@@ -1,7 +1,7 @@
 import TcpProtoSpec
 import EntropySpec
 import Std
-import Init.Data.Rat
+import RttSpec
 
 /-!
 TCP endpoint behavior from RFC 9293 section 3.
@@ -378,33 +378,55 @@ structure IcmpError where
   mtu : Option Nat := none
   deriving DecidableEq
 
-/-- RFC 6298 sections 2 and 3: exact rational seconds avoid rounding artifacts. -/
+/-- Whole milliseconds on the monotone world clock. Fractions used for
+SWS configuration are dimensionless; no time or estimator field is Rat. -/
+abbrev Tick := Nat
+
+def seconds (n : Nat) : Tick := 1000 * n
+
+/-- RFC 6298 sections 1, 2 and 4: the shared fixed-precision intervals
+enclose the exact recurrence. Updates round outwards and the timeout
+rounds upwards to a whole millisecond. Independent rounding of the mean
+and deviation would not supply this guarantee. -/
 structure Rtt where
-  measured : Bool := false
-  srtt : Rat := 0
-  variation : Rat := 0
-  rto : Rat := 1
-  granularity : Rat := 1 / 1000
-  ceiling : Option Rat := some 60
+  estimate : Option RttSpec.Precision.Estimate := none
+  rto : Tick := 1000
+  granularity : Tick := 1
+  ceiling : Option Tick := some 60000
 
-/-- RFC 6298 sections 2.4 and 2.5: one second floor, optional cap at least sixty seconds. -/
-def boundRto (r : Rtt) (x : Rat) : Rat :=
+def Rtt.measured (r : Rtt) : Bool := r.estimate.isSome
+
+/-- Mathematical observations for the examples, not stored rationals. -/
+def Rtt.srtt (r : Rtt) : Rat :=
+  (r.estimate.map (fun e => (e.smoothed.upper : Rat) / RttSpec.Precision.scale)).getD 0
+
+def Rtt.variation (r : Rtt) : Rat :=
+  (r.estimate.map (fun e => (e.variation.upper : Rat) / RttSpec.Precision.scale)).getD 0
+
+def Rtt.settings (r : Rtt) : RttSpec.Tcp.Config.Checked :=
+  ⟨{ granularity := max 1 r.granularity, initialRto := 1000, minimum := 1000,
+     maximum := r.ceiling.map (max 60000) }, by
+    dsimp only [RttSpec.Tcp.Config.Valid]
+    refine ⟨by omega, by decide, by decide, ?_⟩
+    intro cap hc
+    cases he : r.ceiling <;> simp [he] at hc
+    cases hc
+    exact ⟨by omega, by omega⟩⟩
+
+/-- RFC 6298 sections 2.4 and 2.5: one second floor and a cap no lower
+than sixty seconds. The same bounds are used by the shared estimator. -/
+def boundRto (r : Rtt) (x : Tick) : Tick :=
   match r.ceiling with
-  | none => max 1 x
-  | some cap => min (max 60 cap) (max 1 x)
+  | none => max 1000 x
+  | some cap => min (max 60000 cap) (max 1000 x)
 
-/-- RFC 6298 sections 2.2 and 2.3: variation uses the old smoothed RTT. -/
-def sampleRtt (r : Rtt) (sample : Rat) : Rtt :=
-  let v := if r.measured then (3 * r.variation + max (r.srtt - sample) (sample - r.srtt)) / 4
-    else sample / 2
-  let s := if r.measured then (7 * r.srtt + sample) / 8 else sample
-  { r with
-    measured := true, srtt := s, variation := v,
-    rto := boundRto r (s + max r.granularity (4 * v)) }
+def sampleRtt (r : Rtt) (sample : Tick) : Rtt :=
+  let estimate := RttSpec.Precision.update r.estimate sample
+  { r with estimate := some estimate, rto := RttSpec.Precision.timeout r.settings estimate }
 
-/-- RFC 9293 section 3.8.3 and RFC 6298 section 5.5: convert a retry count
-    to elapsed time using the current RTO and its successive backoffs. -/
-def retryDuration (r : Rtt) : Nat → Rat
+/-- RFC 9293 section 3.8.3 and RFC 6298 section 5.5: elapsed milliseconds
+for a retry count under the successive timeout backoffs. -/
+def retryDuration (r : Rtt) : Nat → Tick
   | 0 => 0
   | n + 1 => r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
 
@@ -436,9 +458,9 @@ def largestWindow : Nat := 65535 * 2 ^ 14
     RFC 6298 section 5: after the timer has backed off more than once, SRTT
     and RTTVAR are cleared and the next sample initializes them per (2.2). -/
 structure Choice where
-  ackDelay : Option Rat := none
+  ackDelay : Option Tick := none
   illegalOptionReset : Bool := false
-  retransmitDeadline : Option Rat := none
+  retransmitDeadline : Option Tick := none
   clearRtt : Bool := false
   initialWindow : Option Nat := none
   lossThreshold : Option Nat := none
@@ -554,8 +576,8 @@ structure Sent where
   fin : Bool := false
   psh : Bool := false
   data : List UInt8 := []
-  firstSentAt : Rat := 0
-  sentAt : Rat := 0
+  firstSentAt : Tick := 0
+  sentAt : Tick := 0
   transmissions : Nat := 1
   timeoutSent : Bool := false
   probe : Bool := false
@@ -570,7 +592,7 @@ def Sent.length (s : Sent) : Nat :=
 structure Timed where
   start : Int
   stop : Int
-  sentAt : Rat
+  sentAt : Tick
   deriving DecidableEq
 
 /-- RFC 9293 sections 3.3.1, 3.6 and 3.9: connection variables and queues.
@@ -616,32 +638,32 @@ structure Tcb where
   endSent : Bool := false
   closeQueued : Bool := false
   retainedSyn : Option Segment := none
-  now : Rat := 0
-  lastSentAt : Rat := 0
-  userDeadline : Option Rat := none
-  applicationDeadline : Option Rat := none
-  retransmitAt : Option Rat := none
-  timeWaitUntil : Option Rat := none
-  pendingUntil : Option Rat := none
-  probeAt : Option Rat := none
-  probeInterval : Rat := 1
-  overrideAt : Option Rat := none
-  ackDue : Option Rat := none
+  now : Tick := 0
+  lastSentAt : Tick := 0
+  userDeadline : Option Tick := none
+  applicationDeadline : Option Tick := none
+  retransmitAt : Option Tick := none
+  timeWaitUntil : Option Tick := none
+  pendingUntil : Option Tick := none
+  probeAt : Option Tick := none
+  probeInterval : Tick := 1000
+  overrideAt : Option Tick := none
+  ackDue : Option Tick := none
   unackedBytes : Nat := 0
   unackedSegments : Nat := 0
   timing : Option Timed := none
-  challengeStart : Rat := 0
+  challengeStart : Tick := 0
   challengeCount : Nat := 0
   rtt : Rtt := {}
   congestion : Congestion := {}
   nagle : Bool := true
-  overrideTimeout : Rat := 1 / 5
+  overrideTimeout : Tick := 200
   r1 : Nat := 3
-  r2 : Option Rat := some 300
-  r2Syn : Rat := 300
+  r2 : Option Tick := some 300000
+  r2Syn : Tick := 300000
   reportDelivery : Bool := true
   challengeLimit : Nat := 10
-  challengeInterval : Rat := 5
+  challengeInterval : Tick := 5000
   offeredScale : Nat := 7
   sendCapacity : Nat := 65535
   receiveCapacity : Nat := 65535
@@ -650,19 +672,19 @@ structure Tcb where
   byteCounting : Bool := false
   sendFraction : Rat := 1 / 2
   receiveFraction : Rat := 1 / 2
-  timerSlack : Rat := 1 / 10
-  initialRto : Rat := 1
+  timerSlack : Tick := 100
+  initialRto : Tick := 1000
   holdWindow : Bool := false
   ipv6 : Bool := false
   pathMtu : Nat := 1500
   ipOptionOctets : Option (List Nat) → Nat := fun _ => 0
   timestampsEnabled : Bool := true
   timestampsActive : Bool := false
-  tsRecent : Option (UInt32 × Rat) := none
+  tsRecent : Option (UInt32 × Tick) := none
   lastPeerTimestamp : Option UInt32 := none
   lastAckSent : Int := 0
   tsOffset : UInt32 := 0
-  tsHistory : List (UInt32 × Rat × Int) := []
+  tsHistory : List (UInt32 × Tick × Int) := []
   tsLastSent : UInt32 := 0
   tsClockStart : Int := 0
   ecnEnabled : Bool := true
@@ -671,7 +693,7 @@ structure Tcb where
   echoCe : Bool := false
   cwrPending : Bool := false
   congestionEnd : Int := 0
-  ecnBlockedUntil : Option Rat := none
+  ecnBlockedUntil : Option Tick := none
   sackEnabled : Bool := true
   sackPeer : Bool := false
   sackHistory : List (Int × Int) := []
@@ -682,16 +704,16 @@ structure Tcb where
   sourceRoute : Option (List Nat) := none
   routeFromUser : Bool := false
   reportErrors : Bool := true
-  quietUntil : Option Rat := none
+  quietUntil : Option Tick := none
   batchPending : Bool := false
   deferredSegments : List Segment := []
   keepAlive : Bool := false
-  keepIdle : Rat := 7200
-  keepInterval : Rat := 75
+  keepIdle : Tick := 7200000
+  keepInterval : Tick := 75000
   keepLimit : Nat := 9
   keepProbes : Nat := 0
-  lastReceived : Rat := 0
-  keepAt : Option Rat := none
+  lastReceived : Tick := 0
+  keepAt : Option Tick := none
 
 /-- RFC 9293 sections 3.7.1 and 3.9.2.1: IP reports the actual option or
     extension-header cost for the selected route. TCP option cost is derived
@@ -746,7 +768,7 @@ inductive Effect
 inductive Event
   | activeOpen (iss : Int) (broadcastRemote : Bool)
   | passiveOpen
-  | request (syn : Arrival) (wait : Rat)
+  | request (syn : Arrival) (wait : Tick)
   | accept (iss : Int)
   | reject
   | write (bytes : List UInt8) (urgent : Bool)
@@ -761,11 +783,11 @@ inductive Event
   | dispatch (count : Nat)
   | poll
   | setNagle (on : Bool)
-  | setThresholds (r1 : Nat) (r2 : Option Rat)
-  | setSynTimeout (seconds : Rat)
-  | setUserTimeout (seconds : Rat)
+  | setThresholds (r1 : Nat) (r2 : Option Tick)
+  | setSynTimeout (seconds : Tick)
+  | setUserTimeout (seconds : Tick)
   | holdWindow (on : Bool)
-  | setKeepAlive (on : Bool) (idle interval : Rat) (limit : Nat)
+  | setKeepAlive (on : Bool) (idle interval : Tick) (limit : Nat)
   | setReports (on : Bool)
   | setDiffserv (value : UInt8)
   | setTtl (value : UInt8)
@@ -783,7 +805,7 @@ inductive Event
     second, including the engine's configured timer slack. The congestion
     choices are within their bounds by construction (`pick`). -/
 def Allowed (t : Tcb) (c : Choice) : Prop :=
-  ∀ d, c.ackDelay = some d → 0 < d ∧ d + t.timerSlack < 1 / 2
+  ∀ d, c.ackDelay = some d → 0 < d ∧ d + t.timerSlack < 500
 
 /-- Settings within the ranges the RFCs give them. RFC 9293 section 3.8.3:
     R1 is at least 3 retransmissions (SHLD-10), R2 at least 100 seconds
@@ -800,16 +822,16 @@ def Allowed (t : Tcb) (c : Choice) : Prop :=
     3.8.6.2.1 and 3.8.6.2.2). The timer slack leaves part of the half second
     of MUST-40 for the delayed ACK itself. -/
 def ValidConfig (t : Tcb) : Prop :=
-  3 ≤ t.r1 ∧ (∀ r2, t.r2 = some r2 → 100 ≤ r2 ∧ retryDuration t.rtt t.r1 < r2) ∧
-  180 ≤ t.r2Syn ∧ retryDuration t.rtt t.r1 < t.r2Syn ∧
-  1 / 10 ≤ t.overrideTimeout ∧ t.overrideTimeout ≤ 1 ∧
+  3 ≤ t.r1 ∧ (∀ r2, t.r2 = some r2 → 100000 ≤ r2 ∧ retryDuration t.rtt t.r1 < r2) ∧
+  180000 ≤ t.r2Syn ∧ retryDuration t.rtt t.r1 < t.r2Syn ∧
+  100 ≤ t.overrideTimeout ∧ t.overrideTimeout ≤ 1000 ∧
   0 < t.challengeLimit ∧ 0 < t.challengeInterval ∧
   t.offeredScale ≤ 14 ∧ 0 < t.localMss ∧ t.localMss ≤ 65535 ∧ t.localMss + 20 ≤ t.mmsR ∧
   0 < t.sendFraction ∧ t.sendFraction ≤ 1 ∧ 0 < t.receiveFraction ∧ t.receiveFraction ≤ 1 ∧
-  0 ≤ t.timerSlack ∧ t.timerSlack < 1 / 2 ∧
+  0 ≤ t.timerSlack ∧ t.timerSlack < 500 ∧
   t.ipOptionBytes + 60 < t.pathMtu ∧
-  t.rtt.granularity > 0 ∧ t.initialRto ≥ 1 ∧ t.rtt.rto ≥ 1 ∧
-  t.rtt.ceiling.all (fun cap => decide (60 ≤ cap))
+  t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
+  t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
   ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
@@ -882,12 +904,12 @@ def windowCap (t : Tcb) : Nat := 65535 * 2 ^ t.receiveScale
 
 /-- RFC 7323 sections 4.1 and 5.4: a millisecond timestamp clock with a
     connection offset; modulo projection preserves wrapping. -/
-def timestamp (t : Tcb) : UInt32 := wireSeq ((t.now * 1000).floor + t.tsOffset.toNat)
+def timestamp (t : Tcb) : UInt32 := wireSeq ((t.now : Int) + t.tsOffset.toNat)
 
 /-- RFC 7323 sections 5.2 and 5.5: timestamps use serial order, and
     TS.Recent is invalid after twenty four days without an update. -/
 def recentValid (t : Tcb) : Bool :=
-  t.tsRecent.any (fun r => decide (t.now - r.2 ≤ 24 * 24 * 60 * 60))
+  t.tsRecent.any (fun r => decide (t.now - r.2 ≤ seconds (24 * 24 * 60 * 60)))
 
 /-- RFC 7323 section 5.2: timestamp serial comparison. -/
 def olderTimestamp (a b : UInt32) : Bool :=
@@ -1026,7 +1048,7 @@ def returnToListen (t : Tcb) : Tcb :=
     incarnation for twice MSL, two minutes each, and turns the other timers off. -/
 def enterTimeWait (t : Tcb) : Tcb :=
   { t with
-    state := .timeWait, timeWaitUntil := some (t.now + 240),
+    state := .timeWait, timeWaitUntil := some (t.now + seconds 240),
     retransmitAt := none, userDeadline := none, probeAt := none, overrideAt := none,
     ackDue := none }
 
@@ -1067,7 +1089,7 @@ def startSyn (t : Tcb) (iss : Int) (passive : Bool) : Tcb × List Effect :=
     iss, sndUna := iss, sndNext := iss + 1, outstanding := [s], lastSentAt := t.now,
     timing := some ⟨iss, iss + 1, t.now⟩, synRetransmitted := false,
     sndUp := t.sndUp.map (fun up => up - t.sndNext + (iss + 1)),
-    rtt := { t.rtt with measured := false, srtt := 0, variation := 0, rto := t.initialRto },
+    rtt := { t.rtt with estimate := none, rto := t.initialRto },
     congestion := { t.congestion with
       ssthresh := largestWindow, duplicateAcks := 0, fastRecovery := false,
       timeoutRecovery := false, limitedSent := 0, limitedAllowance := 0, bytesAcked := 0 } }
@@ -1298,7 +1320,7 @@ def takeTimestampSample (t : Tcb) (p : Segment) (ack : Int) : Tcb :=
     match t.tsHistory.find? (fun h => h.1 == ts.2 && decide (h.2.1 < t.now)) with
     | none => takeSample t ack
     | some _ => { t with
-        rtt := sampleRtt t.rtt ((timestamp t - ts.2).toNat / (1000 : Rat)), timing := none }
+        rtt := sampleRtt t.rtt (timestamp t - ts.2).toNat, timing := none }
 
 /-- RFC 9293 section 3.10.7.4: remove only the acknowledged prefix of an
     entry. Partial ACKs do not forget the remaining data or its loss history. -/
@@ -1408,7 +1430,7 @@ def reactEcn (before after : Tcb) (p : Segment) : Tcb :=
       else after.retransmitAt }
 
 /-- RFC 9293 section 3.10.8 and RFC 6298 section 5: due timer predicate. -/
-def due (now : Rat) (deadline : Option Rat) : Bool := deadline.any (fun time => decide (time ≤ now))
+def due (now : Tick) (deadline : Option Tick) : Bool := deadline.any (fun time => decide (time ≤ now))
 
 /-- RFC 9293 sections 3.7.4 and 3.8.6.2.1: when queued data may be sent.
     Every SEND is pushed (no PUSH flags, MAY-15), so MUST-60 lets all queued
@@ -1462,7 +1484,7 @@ def sendFin (t : Tcb) : Tcb × List Effect :=
 
 /-- RFC 5681 section 4.1: after an idle RTO, cwnd is set to no more than
     RW = min(IW, cwnd) before sending a new burst. -/
-def idleRestart (c : Congestion) (choice : Choice) (idleFor rto : Rat) : Congestion :=
+def idleRestart (c : Congestion) (choice : Choice) (idleFor rto : Tick) : Congestion :=
   if idleFor > rto then { c with cwnd := pick choice.restartWindow 1 (min c.initial c.cwnd) }
   else c
 
@@ -1530,7 +1552,7 @@ def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Ef
 def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   if t.synRetransmitted then
     { t with
-      rtt := { t.rtt with rto := max 3 t.rtt.rto },
+      rtt := { t.rtt with rto := max 3000 t.rtt.rto },
       congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss } }
   else t
 
@@ -1845,7 +1867,7 @@ def poll (t : Tcb) (c : Choice) : Tcb × List Effect :=
     let backedOff := { t.rtt with rto := boundRto t.rtt (2 * t.rtt.rto) }
     let repeated := t.outstanding.head?.any (fun s => s.timeoutSent)
     let r := if c.clearRtt ∧ repeated then
-        { backedOff with measured := false, srtt := 0, variation := 0 } else backedOff
+        { backedOff with estimate := none } else backedOff
     let v := { t with
       rtt := r, retransmitAt := some (t.now + r.rto),
       synRetransmitted := t.synRetransmitted || t.outstanding.head?.any (fun s : Sent => s.syn),
@@ -2011,16 +2033,15 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
   | .poll => quiet (poll t c)
   | .setNagle on => ({ t with nagle := on }, [.ok], false)
   | .setThresholds r1 r2 =>
-    if 3 ≤ r1 ∧ r2.all (fun x => decide (100 ≤ x ∧ retryDuration t.rtt r1 < x)) then
+    if 3 ≤ r1 ∧ r2.all (fun x => decide (100000 ≤ x ∧ retryDuration t.rtt r1 < x)) then
       ({ t with r1, r2 }, [.ok], true)
     else (t, [.error .invalid], false)
-  | .setSynTimeout seconds =>
-    if 180 ≤ seconds ∧ retryDuration t.rtt t.r1 < seconds then
-      ({ t with r2Syn := seconds }, [.ok], true)
+  | .setSynTimeout duration =>
+    if 180000 ≤ duration ∧ retryDuration t.rtt t.r1 < duration then
+      ({ t with r2Syn := duration }, [.ok], true)
     else (t, [.error .invalid], false)
-  | .setUserTimeout seconds =>
-    if 0 ≤ seconds then ({ t with applicationDeadline := some (t.now + seconds) }, [.ok], false)
-    else (t, [.error .invalid], false)
+  | .setUserTimeout duration =>
+    ({ t with applicationDeadline := some (t.now + duration) }, [.ok], false)
   | .holdWindow on =>
     let u := { t with holdWindow := on }
     let window := receiveWindow u
@@ -2063,7 +2084,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     else (t, [.error .invalid], false)
   | .illegalOptions =>
     if c.illegalOptionReset && synchronized t.state then quiet (abort t) else (t, [], false)
-  | .recover => ({ (flush t) with quietUntil := some (t.now + 120) }, [.reset], false)
+  | .recover => ({ (flush t) with quietUntil := some (t.now + seconds 120) }, [.reset], false)
 
 /-- RFC 9293 section 3.3.2: states in which the connection holds sequence space. -/
 def holdsSequence : State → Bool
@@ -2074,7 +2095,7 @@ def holdsSequence : State → Bool
 def live (t : Tcb) : Bool := holdsSequence t.state && decide (t.sndUna < t.sndNext)
 
 /-- RFC 9293 section 3.8.3 (MUST-23): the R2 that applies to the earliest entry. -/
-def r2For (t : Tcb) : Option Rat :=
+def r2For (t : Tcb) : Option Tick :=
   if t.outstanding.head?.any (fun s : Sent => s.syn) then some t.r2Syn else t.r2
 
 /-- RFC 9293 section 3.10.7.4: a non-RST segment that acknowledges RCV.NXT. -/
@@ -2091,7 +2112,7 @@ def resent (before after : Tcb) : Bool :=
 
 /-- RFC 6298 section 5: the earliest time the retransmission timer may
     resend the earliest entry, one RTO after its last transmission. -/
-def timerFloor (t : Tcb) : Rat :=
+def timerFloor (t : Tcb) : Tick :=
   (t.outstanding.head?.map (fun s : Sent => s.sentAt)).getD t.now + t.rtt.rto
 
 /-- RFC 3168 sections 6.1.2, 6.1.4, 6.1.5 and 6.1.6: ECT and CWR apply
@@ -2242,7 +2263,7 @@ def finalize (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb) (effects
 
 /-- RFC 9293 section 3.10.8: set the TCB clock for the event. The clock
     never runs backwards. -/
-def advance (t : Tcb) (time : Rat) : Tcb := { t with now := max t.now time }
+def advance (t : Tcb) (time : Tick) : Tcb := { t with now := max t.now time }
 
 /-- RFC 9293 sections 3.4.2 and 3.4.3: after loss of sequence-space memory,
     do not emit segments for one MSL. Configuration and RECEIVE calls may
@@ -2255,7 +2276,7 @@ def quietBlocked (t : Tcb) : Event → Bool
 /-- RFC 9293 sections 3.10.1 through 3.10.8: one event at one time under one
     choice. Every deadline it sets and every RTT sample it takes is measured
     from this time. -/
-def step (t : Tcb) (c : Choice) (time : Rat) (e : Event) : Tcb × List Effect :=
+def step (t : Tcb) (c : Choice) (time : Tick) (e : Event) : Tcb × List Effect :=
   let t0 := advance t time
   let r := if quietBlocked t0 e then (t0, [], false) else stepCore t0 c e
   finalize t0 c r.2.2 r.1 r.2.1
@@ -2282,7 +2303,7 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
     reportErrors := c.reportErrors, holdWindow := c.holdWindow,
     keepAlive := c.keepAlive, keepIdle := c.keepIdle, keepInterval := c.keepInterval,
     keepLimit := c.keepLimit,
-    quietUntil := if recovery then some 120 else none }
+    quietUntil := if recovery then some (seconds 120) else none }
 
 /-- RFC 9293 section 3.4.1: the ISS is a 32-bit clock ticking every four
     microseconds plus a keyed function of the socket pair (MUST-8, SHLD-1).
@@ -2294,11 +2315,11 @@ structure IssSource where
   keyed : Nat → Nat → Nat
 
 /-- RFC 9293 section 3.4.1: the ISS the source gives at a time. -/
-def IssSource.at (src : IssSource) (now : Rat) : Int :=
-  (now * 250000).floor + (src.keyed src.key src.pair : Int)
+def IssSource.at (src : IssSource) (now : Tick) : Int :=
+  (now * 250 : Nat) + (src.keyed src.key src.pair : Int)
 
 /-- RFC 9293 section 3.10.8: deadlines serviced during ticks. -/
-def deadlines (t : Tcb) : List Rat :=
+def deadlines (t : Tcb) : List Tick :=
   [t.pendingUntil, t.applicationDeadline, if failureReady t then t.userDeadline else none,
     t.timeWaitUntil, t.retransmitAt, t.ackDue, t.probeAt, t.overrideAt, t.keepAt].filterMap id
 
@@ -2485,27 +2506,27 @@ def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
 /-- RFC 9293 section 3.10.8: all elapsed deadlines are processed, in time
     order, before a tick returns. Each recursive step is an actual poll of
     the same transition function; no unconstrained post-state is admitted.
-    Rational deadlines are internal; external elapsed time is milliseconds.
+    Deadlines and external elapsed time both use integer milliseconds.
     A timer whose output has no place under any allowed choice is not fired
     (`blocked`): the clock still reaches the tick's time, the deadline stays
     due, and the next tick with room fires it at that tick's start. A timer
     is late only while the engine's own output queues are full. -/
-def nextDeadline (t : Tcb) : Option Rat :=
+def nextDeadline (t : Tcb) : Option Tick :=
   (deadlines t).foldl (fun acc d => some (min (acc.getD d) d)) none
 
-inductive TimerAdvance : Engine → Rat → Engine → Prop where
-  | done (s : Engine) (target : Rat)
+inductive TimerAdvance : Engine → Tick → Engine → Prop where
+  | done (s : Engine) (target : Tick)
       (forward : s.tcb.now ≤ target)
       (clear : ∀ d ∈ deadlines s.tcb, target < d) :
       TimerAdvance s target { s with tcb := advance s.tcb target }
-  | service (s next last : Engine) (target deadline : Rat) (c : Choice)
+  | service (s next last : Engine) (target deadline : Tick) (c : Choice)
       (earliest : nextDeadline s.tcb = some deadline)
       (elapsed : max s.tcb.now deadline ≤ target)
       (choice : Allowed s.tcb c)
       (result : next = enqueue s (step s.tcb c (max s.tcb.now deadline) .poll))
       (room : next.Fits)
       (rest : TimerAdvance next target last) : TimerAdvance s target last
-  | blocked (s : Engine) (target deadline : Rat)
+  | blocked (s : Engine) (target deadline : Tick)
       (earliest : nextDeadline s.tcb = some deadline)
       (elapsed : max s.tcb.now deadline ≤ target)
       (full : ∀ c, Allowed s.tcb c →
@@ -2531,7 +2552,7 @@ inductive Observation where
 /-- RFC 9293 section 3.4.1: sequence numbers are drawn by the engine, not
     supplied freely by a peer or application. The fixed source is the
     secret keyed PRF service described in the interface contract. -/
-def Event.freshIss (src : IssSource) (now : Rat) : Event → Prop
+def Event.freshIss (src : IssSource) (now : Tick) : Event → Prop
   | .activeOpen iss _ | .accept iss | .segment _ iss => wireSeq iss = wireSeq (src.at now)
   | _ => True
 
@@ -2553,7 +2574,7 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
       EngineStep src s (.event e) .none (enqueue s (step s.tcb c s.tcb.now e))
   | tick (s last : Engine) (milliseconds : Nat)
       (batch : s.tcb.batchPending = false)
-      (timers : TimerAdvance s (s.tcb.now + (milliseconds : Rat) / 1000) last) :
+      (timers : TimerAdvance s (s.tcb.now + milliseconds) last) :
       EngineStep src s (.tick milliseconds) .none last
   | drainIp (s : Engine) :
       EngineStep src s .drainIp (.ip s.ipQueue.head?) { s with ipQueue := s.ipQueue.drop 1 }
@@ -2661,12 +2682,12 @@ structure Connection where
 structure Host where
   addresses : List Address
   ip : IpServices
-  now : Rat := 0
+  now : Tick := 0
   listeners : List Listener := []
   connections : List Connection := []
   ipQueue : List IpOutput := []
   userQueue : List (Nat × Effect) := []
-  quietUntil : Option Rat := none
+  quietUntil : Option Tick := none
 
 /-- RFC 9293 section 3.9.1.1: a source service must return a local unicast
     address of the destination's family. Its route selection is IP's job. -/
@@ -2840,7 +2861,7 @@ def HostChoice (h : Host) (c : Choice) : Prop :=
 
 /-- RFC 9293 section 3.10.8: one tick services timers of all connections;
     no connection can postpone another connection's deadline. -/
-inductive AdvanceConnections (target : Rat) : List Connection → List Connection → Prop where
+inductive AdvanceConnections (target : Tick) : List Connection → List Connection → Prop where
   | nil : AdvanceConnections target [] []
   | cons (c : Connection) (last : Engine) (cs after : List Connection)
       (batch : c.engine.tcb.batchPending = false)
@@ -2876,12 +2897,12 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
         { h with ip := { h.ip with pathMtu := fun destination =>
           if destination = pair then mtu else h.ip.pathMtu destination } })
   | tick (h : Host) (milliseconds : Nat) (after : List Connection)
-      (timers : AdvanceConnections (h.now + (milliseconds : Rat) / 1000) h.connections after) :
+      (timers : AdvanceConnections (h.now + milliseconds) h.connections after) :
       HostStep src h (after.foldl Host.collect
         { h with
-          connections := [], now := h.now + (milliseconds : Rat) / 1000,
+          connections := [], now := h.now + milliseconds,
           listeners := h.listeners.map (fun l => { l with
-            tcb := advance l.tcb (h.now + (milliseconds : Rat) / 1000) }) })
+            tcb := advance l.tcb (h.now + milliseconds) }) })
   | probePath (h : Host) (c : Connection) (mtu : Nat) (choice : Choice)
       (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
       (batch : c.engine.tcb.batchPending = false) :
@@ -2890,7 +2911,7 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
   | recover (h : Host) :
       HostStep src h { h with
         connections := [], listeners := [], ipQueue := [],
-        quietUntil := some (h.now + 120) }
+        quietUntil := some (h.now + seconds 120) }
   | illegalOptions (h : Host) (c : Connection) (choice : Choice)
       (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
       (batch : c.engine.tcb.batchPending = false) :
@@ -2906,7 +2927,7 @@ structure HostRun (src : IssSource) where
   state : Nat → Host
   initial : (state 0).now = 0 ∧ (state 0).listeners = [] ∧ (state 0).connections = [] ∧
     (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧ SourceSound (state 0) ∧
-    ((state 0).quietUntil = none ∨ (state 0).quietUntil = some 120)
+    ((state 0).quietUntil = none ∨ (state 0).quietUntil = some (seconds 120))
   follows : ∀ n, HostStep src (state n) (state (n + 1))
 
 /-- RFC 9293 section 3.7.2 and RFC 7323 section 5.7: the host's route
@@ -3077,19 +3098,19 @@ example : (receiveSynchronized { state := .established, timestampsActive := true
   decide +kernel
 
 /-- RFC 7323 section 5.3: a stale timestamp is rejected before sequence processing. -/
-example : pawsReject { timestampsActive := true, tsRecent := some (100, 0), now := 1 }
+example : pawsReject { timestampsActive := true, tsRecent := some (100, 0), now := 1000 }
     (message (options := [.timestamps 99 0])) = true := by
   decide +kernel
 
 /-- RFC 7323 section 5.5: twenty four days of idle time invalidates TS.Recent. -/
 example : pawsReject {
       timestampsActive := true, tsRecent := some (100, 0),
-      now := 24 * 24 * 60 * 60 + 1 }
+      now := seconds (24 * 24 * 60 * 60) + 1 }
     (message (options := [.timestamps 99 0])) = false := by
   decide +kernel
 
 /-- RFC 7323 section 5.2: RST bypasses PAWS even with an old timestamp. -/
-example : pawsReject { timestampsActive := true, tsRecent := some (100, 0), now := 1 }
+example : pawsReject { timestampsActive := true, tsRecent := some (100, 0), now := 1000 }
     (message (rst := true) (options := [.timestamps 99 0])) = false := by
   decide +kernel
 
@@ -3118,7 +3139,7 @@ example : (sendKeepAlive { state := .established, keepAlive := true } {}).1.stat
   decide +kernel
 
 /-- RFC 6298 section 2.5: a configuration may omit the RTO cap. -/
-example : boundRto { ceiling := none } 120 = 120 := by
+example : boundRto { ceiling := none } 120000 = 120000 := by
   decide +kernel
 
 /-- RFC 9293 section 3.8.6.1: a FIN at a zero window elicits the current ACK. -/
@@ -3259,46 +3280,47 @@ example : ValidConfig {} := by
 
 /-- RFC 6298 sections 2.2 and 2.3: the variation uses the old SRTT. -/
 example :
-    let first := sampleRtt {} 1
-    let next := sampleRtt first 3
-    first.srtt = 1 ∧ first.variation = 1 / 2 ∧ first.rto = 3 ∧
-      next.srtt = 5 / 4 ∧ next.variation = 7 / 8 ∧ next.rto = 19 / 4 := by
+    let first := sampleRtt {} 1000
+    let next := sampleRtt first 3000
+    first.srtt = 1000 ∧ first.variation = 500 ∧ first.rto = 3000 ∧
+      next.srtt = 1250 ∧ next.variation = 875 ∧ next.rto = 4750 := by
   decide +kernel
 
 /-- RFC 6298 section 5: an RTO increase cannot leave an earlier expiry armed. -/
 example :
     let before : Tcb :=
     { state := .established, sndUna := 10, sndNext := 11,
-      outstanding := [{ start := 10, data := [1] }], retransmitAt := some 1 }
-    (finalize before {} false { before with now := 1 / 2, rtt := { rto := 4 } } []).1.retransmitAt = some 4 := by
+      outstanding := [{ start := 10, data := [1] }], retransmitAt := some 1000 }
+    (finalize before {} false { before with now := 500, rtt := { rto := 4000 } } []).1.retransmitAt = some 4000 := by
   decide +kernel
 
 /-- RFC 6298 section 3: an original segment remains measurable after the
     timed retransmission was cancelled; a retransmitted one does not. -/
 example :
     let t : Tcb :=
-    { now := 2, sndUna := 10,
-      outstanding := [{ start := 10, data := [1], sentAt := 1 }] }
-    (takeTimestampSample t (message (ack := some 11)) 11).rtt.srtt = 1 ∧
+    { now := 2000, sndUna := 10,
+      outstanding := [{ start := 10, data := [1], sentAt := 1000 }] }
+    (takeTimestampSample t (message (ack := some 11)) 11).rtt.srtt = 1000 ∧
       (takeTimestampSample { t with outstanding :=
-        [{ start := 10, data := [1], sentAt := 1, transmissions := 2 }] }
+        [{ start := 10, data := [1], sentAt := 1000, transmissions := 2 }] }
         (message (ack := some 11)) 11).rtt.measured = false := by
   decide +kernel
 
-/-- RFC 7323 section 4.1: timestamp samples follow the clock's quantization. -/
+/-- RFC 7323 section 4.1: the world quantizes its microsecond reading to
+the endpoint's millisecond clock before timestamp sampling. -/
 example : (takeTimestampSample
-    { now := 2001 / 2000, timestampsActive := true, tsHistory := [(999, 999 / 1000, 1)] }
-    (message (ack := some 1) (options := [.timestamps 100 999])) 1).rtt.srtt = 1 / 1000 := by
+    { now := 1000500 / 1000, timestampsActive := true, tsHistory := [(999, 999, 1)] }
+    (message (ack := some 1) (options := [.timestamps 100 999])) 1).rtt.srtt = 1 := by
   decide +kernel
 
 /-- RFC 6298 section 5: expiry resends the head, backs off and cancels ambiguous timing. -/
 example :
     let t : Tcb :=
-    { state := .established, now := 1, sndUna := 10, sndNext := 11,
+    { state := .established, now := 1000, sndUna := 10, sndNext := 11,
       sndWindow := 100, outstanding := [{ start := 10, data := [1] }],
-      timing := some ⟨10, 11, 0⟩, retransmitAt := some 1 }
-    let result := step t {} 1 .poll
-    result.1.rtt.rto = 2 ∧ result.1.retransmitAt = some 3 ∧
+      timing := some ⟨10, 11, 0⟩, retransmitAt := some 1000 }
+    let result := step t {} 1000 .poll
+    result.1.rtt.rto = 2000 ∧ result.1.retransmitAt = some 3000 ∧
       result.1.timing = none ∧ result.1.outstanding.head?.map (·.transmissions) = some 2 := by
   decide +kernel
 
@@ -3306,13 +3328,13 @@ example :
     answer the next probe even when exponential spacing exceeds R2. -/
 example :
     let t : Tcb :=
-    { state := .established, now := 1, sndUna := 10, sndNext := 11,
-      sndWindow := 0, rcvNext := 20, rtt := { rto := 120, ceiling := none },
+    { state := .established, now := 1000, sndUna := 10, sndNext := 11,
+      sndWindow := 0, rcvNext := 20, rtt := { rto := 120000, ceiling := none },
       outstanding := [{ start := 10, data := [1], transmissions := 5, probe := true }],
-      retransmitAt := some 120, userDeadline := some 100, r2 := some 100 }
-    let result := step t {} 1 (.segment ⟨message (seq := 20) (ack := some 10), false, true, false, false, none⟩ 0)
-    result.1.state = .established ∧ result.1.retransmitAt = some 120 ∧
-      result.1.userDeadline = some 220 := by
+      retransmitAt := some 120000, userDeadline := some 100000, r2 := some 100000 }
+    let result := step t {} 1000 (.segment ⟨message (seq := 20) (ack := some 10), false, true, false, false, none⟩ 0)
+    result.1.state = .established ∧ result.1.retransmitAt = some 120000 ∧
+      result.1.userDeadline = some 220000 := by
   decide +kernel
 
 /-- RFC 9293 section 3.8.4: queued new text prevents keep-alive traffic. -/
@@ -3320,21 +3342,21 @@ example : keepAliveEligible { state := .established, keepAlive := true, unsent :
   decide +kernel
 
 /-- RFC 9293 section 3.8.4: the default idle interval cannot fire early. -/
-example : (step { state := .established, keepAlive := true, keepAt := some 7200 }
-    {} 7199 .poll).2 = [] := by
+example : (step { state := .established, keepAlive := true, keepAt := some 7200000 }
+    {} 7199000 .poll).2 = [] := by
   decide +kernel
 
 private def swsSender : Tcb :=
   { state := .established, sndWindow := 10, maxWindow := 1000,
     congestion := { mss := 100, cwnd := 1000 }, unsent := List.replicate 100 1,
-    overrideAt := some (1 / 5) }
+    overrideAt := some 200 }
 
 /-- RFC 9293 section 3.8.6.2.1: a tiny usable window waits for the override. -/
 example : ¬mayDispatch swsSender 10 := by decide +kernel
 
 /-- RFC 9293 section 3.8.6.2.1: ticks service the override and force a send. -/
-example : (1 / 5 : Rat) ∈ deadlines swsSender ∧
-    (step swsSender {} (1 / 5) .poll).1.sndNext = 10 := by
+example : (200 : Tick) ∈ deadlines swsSender ∧
+    (step swsSender {} 200 .poll).1.sndNext = 10 := by
   decide +kernel
 
 /-- RFC 9293 section 3.8.6.2.2: small reads keep the right edge fixed. -/
@@ -3349,7 +3371,7 @@ example :
 private def reuseOld : Tcb :=
   { state := .timeWait, sndUna := 101, sndNext := 101, rcvNext := 201,
     timestampsActive := true, lastPeerTimestamp := some 100, tsRecent := some (100, 0),
-    timeWaitUntil := some 240 }
+    timeWaitUntil := some 240000 }
 
 /-- RFC 6191 section 2: newer TSval permits a lower sequence; equal TSval
     needs a sequence past FIN; an older TSval cannot be rescued by a newer ISN. -/
@@ -3370,12 +3392,12 @@ private def reusePair : SocketPair :=
     TIME-WAIT incarnation instead of leaving a listener or deleting it. -/
 example :
     let old : Engine := { pair := reusePair, tcb := reuseOld }
-    let opened := enqueue old (step old.tcb { reopenTimeWait := true } 1
+    let opened := enqueue old (step old.tcb { reopenTimeWait := true } 1000
       (.segment { segment := message (seq := 500) (syn := true) (options := [.timestamps 101 0]) } 101))
-    let reset := enqueue opened (step opened.tcb {} 2
+    let reset := enqueue opened (step opened.tcb {} 2000
       (.segment { segment := message (seq := 501) (rst := true) } 0))
     opened.tcb.state = .synReceived ∧ reset.tcb.state = .timeWait ∧
-      reset.tcb.rcvNext = 201 ∧ reset.tcb.timeWaitUntil = some 242 ∧
+      reset.tcb.rcvNext = 201 ∧ reset.tcb.timeWaitUntil = some 242000 ∧
       reset.previousTimeWait.isNone = true := by
   decide +kernel
 
@@ -3524,10 +3546,10 @@ private def rfcTimeWait := step rfcFinWait.1 {} 0
 example :
     rfcCloseA.1.state = .finWaitOne ∧ rfcCloseB.1.state = .closeWait ∧
     rfcFinWait.1.state = .finWaitTwo ∧ rfcLastAck.1.state = .lastAck ∧
-    rfcTimeWait.1.state = .timeWait ∧ rfcTimeWait.1.timeWaitUntil = some 240 ∧
+    rfcTimeWait.1.state = .timeWait ∧ rfcTimeWait.1.timeWaitUntil = some 240000 ∧
     (step rfcLastAck.1 {} 0 (.segment
       { segment := message (seq := 101) (ack := some 301) } 0)).1.state = .closed ∧
-    (step rfcTimeWait.1 {} 240 .poll).1.state = .closed ∧
+    (step rfcTimeWait.1 {} 240000 .poll).1.state = .closed ∧
     (rfcSegments rfcCloseA.2).map (fun p => (p.seq, p.ack, p.fin)) = [(100, some 300, true)] ∧
     (rfcSegments rfcLastAck.2).map (fun p => (p.seq, p.ack, p.fin)) = [(300, some 101, true)] := by
   decide +kernel
@@ -3574,8 +3596,8 @@ example :
 /-- RFC 7323 section 4.1: the pause before C cannot create a reverse-direction RTT sample. -/
 example :
     let b : Tcb := {
-      timestampsActive := true, now := 191 / 1000,
-      sndUna := 500, sndNext := 500, tsHistory := [(131, 131 / 1000, 500)] }
+      timestampsActive := true, now := 191,
+      sndUna := 500, sndNext := 500, tsHistory := [(131, 131, 500)] }
     (takeTimestampSample b (message (ack := some 500)
       (options := [.timestamps 65 131])) 500).rtt = b.rtt := by
   rfl
@@ -3583,24 +3605,24 @@ example :
 /-- RFC 7323 appendix E: losing the first ACK inflates the later window-update sample. -/
 example :
     let before : Tcb := {
-      state := .established, timestampsActive := true, now := 1 / 1000,
+      state := .established, timestampsActive := true, now := 1,
       sndUna := 100, sndNext := 101, rcvNext := 200, sndWindow := 10,
-      outstanding := [{ start := 100, data := [0], sentAt := 1 / 1000,
-                        firstSentAt := 1 / 1000 }] }
+      outstanding := [{ start := 100, data := [0], sentAt := 1,
+                        firstSentAt := 1 }] }
     let sent := finishEffects before before
       [.segment (message (seq := 100) (ack := some 200) (data := [0]))]
     let lost := message (seq := 200) (ack := some 101) (window := 0)
       (options := [.timestamps 2 1])
     let update := message (seq := 200) (ack := some 101) (window := 10)
       (options := [.timestamps 5 1])
-    let early := takeTimestampSample { sent.1 with now := 2 / 1000 } lost 101
-    let later := (receiveAck { sent.1 with now := 5 / 1000 } {} update 101).1
+    let early := takeTimestampSample { sent.1 with now := 2 } lost 101
+    let later := (receiveAck { sent.1 with now := 5 } {} update 101).1
     (rfcSegments sent.2).map Segment.timestamps = [some (1, 0)] ∧
-      sent.1.tsHistory = [(1, 1 / 1000, 101)] ∧
+      sent.1.tsHistory = [(1, 1, 101)] ∧
       sent.1.sndUna = 100 ∧ sent.1.rtt.measured = false ∧
-      early.rtt.srtt = 1 / 1000 ∧
+      early.rtt.srtt = 1 ∧
       later.sndUna = 101 ∧ later.sndWindow = 10 ∧ later.rtt.measured = true ∧
-      later.rtt.srtt = 4 / 1000 := by
+      later.rtt.srtt = 4 := by
   decide +kernel
 
 /-- RFC 7323 appendix F's scaling arithmetic and section 2.4's promise after an actual retraction. -/
