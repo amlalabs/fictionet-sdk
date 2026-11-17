@@ -8,8 +8,10 @@ holds fixed tables, and a full table has a defined result instead of growing
 * RFC 9293 section 3.8.1 and RFC 6298 section 5: one retransmission timer per
   connection, started, restarted and turned off (`arm`, `cancel`).
 * RFC 6298 section 5.1: "if the timer is not running" (`deadline`).
-* RFC 9002 section 6.2.1: when several spaces have PTO deadlines, the timer
-  is the earliest of them (`nextDeadline`).
+* QUIC's eligible PTO selection, loss-timer priority and anti-amplification
+  restrictions belong to the RTT and QUIC specifications; eligible-space
+  selection is `RttSpec.Quic.arm`. `nextDeadline` only
+  selects among the deadlines its caller has already armed.
 * RFC 9002 section 6.2.2.1 and Appendix A.8: a timer "set to a time in the
   past" fires at once (`popDue` at any `now` at or after the deadline).
 * RFC 4861 section 7.2.2 and RFC 2131 section 4.1: retransmission timers per

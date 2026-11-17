@@ -1337,7 +1337,7 @@ private theorem refines_at (n : Nat) (hn : n < capacityLimit) :
 
 /-- The translated timer table meets the spec's obligations at every
 capacity a 32-bit `usize` holds, keyed by the rows of a table that size. -/
-theorem timers_refines : RequiredRefinementAtEveryCapacity implementation :=
+theorem timers_refines : RequiredRowKeysRefinementAtEveryCapacity implementation :=
   fun n hn => refines_at n hn
 
 #print axioms timers_refines
