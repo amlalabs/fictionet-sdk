@@ -1,4 +1,7 @@
-import RoutesAddress
+module
+public import RoutesAddress
+import all RoutesAddress
+@[expose] public section
 
 /-! # IPv4 host and router decisions
 
@@ -18,6 +21,8 @@ open RoutesBasic RoutesAddress
 
 namespace RoutesHost4
 
+export RoutesFacts (class_beq limited_iff)
+
 variable {L : Type}
 
 /-- The spec host a translated host stands for, reading its lists through `view`. -/
@@ -26,9 +31,6 @@ def specHost (view : L → List U32) (host : routes.Host4 L) : AddressesRoutes.H
   directedBroadcast := (view host.broadcast).map UScalar.bv
   groups := (view host.groups).map UScalar.bv
   zeroFormSend := host.zero_form_send
-
-theorem class_beq (a b : AddressesRoutes.AddressClass) : (a == b) = decide (a = b) := by
-  cases a <;> cases b <;> rfl
 
 theorem contains_map_bv (l : List U32) (x : U32) :
     (l.map UScalar.bv).contains x.bv = decide (x ∈ l) := by
@@ -94,12 +96,6 @@ theorem this_network4_spec (a : U32) :
   have t : a.bv.toNat = a.val := rfl
   simp only [e, t]
   by_cases h : a.val < 16777216 <;> simp [h]
-
-theorem limited_iff (a : BitVec 32) :
-    AddressesRoutes.classify (.v4 a) = .limitedBroadcast ↔ a.toNat = 0xffffffff := by
-  have := a.isLt
-  simp only [AddressesRoutes.classify]
-  split_ifs <;> simp_all <;> omega
 
 theorem broadcast4_spec (inst : Source L U32) (view : L → List U32) (hlaw : Lawful inst view)
     (copy : core.marker.Copy L) (host : routes.Host4 L) (a : U32) :

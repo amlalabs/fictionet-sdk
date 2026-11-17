@@ -1,12 +1,15 @@
-import RoutesAddress
+module
+public import RoutesAddress
+import all RoutesAddress
+
+@[expose] public section
 
 /-! # IPv6 address decisions
 
 One theorem per translated function of the IPv6 part of `core/src/routes.rs`,
 each for every input against the `AddressesRoutes` spec (RFC 4291, RFC 4007).
-This file covers the functions of one address: `scope6`,
-`effective_scope6`, `all_nodes6`, `all_routers6`, `solicited_node6`,
-`assignable6`, `routing_address6` and `multicast_assignment6`.
+This file covers individual addresses and forwarding across configured
+scope boundaries. The list and node proofs build on these results.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -17,9 +20,6 @@ namespace RoutesNode6
 
 theorem bv_toNat128 (a : U128) : a.bv.toNat = a.val := rfl
 
-
-theorem nat_beq (x y : Nat) : (x == y) = decide (x = y) := by
-  by_cases h : x = y <;> simp [h]
 
 theorem land_mod (x m : U128) (k : Nat) (hm : m.val = 2 ^ k - 1) :
     (x &&& m).val = x.val % 2 ^ k := by
@@ -65,7 +65,7 @@ theorem all_nodes6_spec (a : U128) :
   have e2 : (338963523518870617245727861364146307073#u128 : U128).val =
       0xff020000000000000000000000000001 := rfl
   rw [e1, e2]
-  simp only [nat_beq]
+  simp only [Bool.beq_eq_decide_eq]
   by_cases h : a.val = 0xff010000000000000000000000000001 <;> simp [h]
 
 theorem all_routers6_spec (a : U128) :
@@ -79,7 +79,7 @@ theorem all_routers6_spec (a : U128) :
   have e3 : (338979100409446221728613452853133967362#u128 : U128).val =
       0xff050000000000000000000000000002 := rfl
   rw [e1, e2, e3]
-  simp only [nat_beq]
+  simp only [Bool.beq_eq_decide_eq]
   by_cases h1 : a.val = 0xff010000000000000000000000000002 <;>
     by_cases h2 : a.val = 0xff020000000000000000000000000002 <;> simp [h1, h2]
 
@@ -118,6 +118,7 @@ theorem assignable6_spec (physical : Bool) (a : U128) :
   generalize AddressesRoutes.classify (.v6 a.bv) = c
   generalize a.bv.toNat = n
   split_ifs <;> simp_all
+  all_goals split_ifs <;> simp_all
 
 theorem routing_address6_spec (a : U128) :
     routes.routing_address6 a = ok (decide (AddressesRoutes.RoutingAddress6 a.bv)) := by
@@ -167,5 +168,54 @@ theorem multicast_assignment6_spec (a : U128) :
   generalize AddressesRoutes.scope6 a.bv = sco
   clear hi hi2 hi4 hs m1 m2 mg m4 hiv hi2v hi4v hsv c1 c2 g0 g1 g2 g4 sc
   split_ifs <;> simp_all
+
+theorem multicast_forward6_spec {Z : Type} (inst : routes.Zones Z) (zones : Z)
+    (regions : AddressesRoutes.ScopeRegions) (ingress egress : Nat)
+    (hlink : inst.same_link zones = ok (decide (ingress = egress)))
+    (hregion : ∀ scope, inst.same_region zones scope =
+      ok (decide (regions scope.val ingress = regions scope.val egress)))
+    (destination : U128) :
+    routes.multicast_forward6 inst zones destination =
+      ok (decide (AddressesRoutes.scope6 destination.bv ≠ 0 ∧
+        AddressesRoutes.scope6 destination.bv ≠ 1 ∧
+        (AddressesRoutes.scope6 destination.bv = 2 → ingress = egress) ∧
+        (AddressesRoutes.effectiveScope6 destination.bv ≠ 14 →
+          regions (AddressesRoutes.effectiveScope6 destination.bv) ingress =
+          regions (AddressesRoutes.effectiveScope6 destination.bv) egress))) := by
+  obtain ⟨s, hs, hsv⟩ := scope6_spec destination
+  obtain ⟨e, he, hev⟩ := effective_scope6_spec destination
+  unfold routes.multicast_forward6
+  simp only [hs, he, hlink, hregion, bind_ok, scalar_eq_iff, hsv, hev]
+  split_ifs <;> simp_all
+  all_goals split_ifs <;> simp_all
+
+theorem may_forward6_spec {Z : Type} (inst : routes.Zones Z) (zones : Z)
+    (regions : AddressesRoutes.ScopeRegions) (ingress egress : Nat)
+    (hlink : inst.same_link zones = ok (decide (ingress = egress)))
+    (hregion : ∀ scope, inst.same_region zones scope =
+      ok (decide (regions scope.val ingress = regions scope.val egress)))
+    (source destination : U128) :
+    routes.may_forward6 inst zones source destination =
+      ok (decide (AddressesRoutes.MayForward6 regions ingress egress
+        source.bv destination.bv)) := by
+  unfold routes.may_forward6 AddressesRoutes.MayForward6
+  simp only [classify6_spec, is_multicast_spec, is_link_local_spec,
+    multicast_forward6_spec inst zones regions ingress egress hlink hregion,
+    hlink, bind_ok, scalar_eq_iff, bv_toNat128]
+  split_ifs <;> simp_all
+  all_goals split_ifs <;> simp_all
+  all_goals split_ifs <;> simp_all
+
+def codeZones (regions : AddressesRoutes.ScopeRegions) (ingress egress : Nat) :
+    routes.Zones Unit where
+  same_link _ := ok (decide (ingress = egress))
+  same_region _ scope := ok (decide (regions scope.val ingress = regions scope.val egress))
+
+theorem forward6_conforms (regions : AddressesRoutes.ScopeRegions) (ingress egress : Nat)
+    (source destination : BitVec 128) :
+    toExcept (routes.may_forward6 (codeZones regions ingress egress) ()
+      ⟨source⟩ ⟨destination⟩) =
+      .ok (decide (AddressesRoutes.MayForward6 regions ingress egress source destination)) := by
+  rw [may_forward6_spec _ _ regions ingress egress rfl (fun _ => rfl), toExcept_ok]
 
 end RoutesNode6

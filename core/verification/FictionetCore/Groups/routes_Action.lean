@@ -632,15 +632,4 @@ def routes.Router.lookup
   then ok selected
   else ok none
 
-/-- [fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::table]:
-    Source: 'core/src/routes.rs'
-    Visibility: public -/
-def routes.Router.impl.table
-  {T : Type _} {G : Type _} {N : Std.Usize} (coremarkerCopyInst :
-  core.marker.Copy T) (SourceGPrefixInst : Source G routes.Prefix)
-  (coremarkerCopyInst1 : core.marker.Copy G) (self : routes.Router T G N) :
-  Result (routes.RouteTable T N)
-  := do
-  ok self.table
-
 end fictionet_core

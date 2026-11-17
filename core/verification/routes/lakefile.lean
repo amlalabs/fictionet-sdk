@@ -5,6 +5,7 @@ open Lake DSL
 -- `AddressesRoutes` spec's `ImplementationObligations`.
 require coreProofs from ".."
 require addressesRoutesSpec from "../address-spec"
+require codecProofs from "../../../codec/verification"
 
 package routesProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
@@ -18,3 +19,17 @@ package routesProofs where
 @[default_target] lean_lib RoutesTable
 
 @[default_target] lean_lib RoutesRouter
+
+@[default_target] lean_lib RoutesFacts
+
+@[default_target] lean_lib RoutesAccessors
+
+@[default_target] lean_lib RoutesNode6
+
+@[default_target] lean_lib RoutesNode6Lists
+
+@[default_target] lean_lib RoutesNode6Model
+
+@[default_target] lean_lib RoutesConformance
+
+@[default_target] lean_lib RoutesStructural

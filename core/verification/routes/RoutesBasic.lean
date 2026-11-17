@@ -1,5 +1,10 @@
-import FictionetCore
-import AddressesRoutes
+module
+public import FictionetCore
+import all FictionetCore
+public import AddressesRoutes
+public import RoutesFacts
+public import Library
+@[expose] public section
 
 /-! # Shared definitions for the route and address proofs
 
@@ -24,6 +29,9 @@ open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core
 
 namespace RoutesBasic
+
+export RoutesFacts (width_le prefix_ext)
+export Library (ok_of_spec)
 
 /-! ## Addresses -/
 
@@ -65,9 +73,6 @@ which no valid prefix has, are read as the width. -/
 def specPrefix (p : routes.Prefix) : AddressesRoutes.Prefix :=
   ⟨specAddr p.address, ⟨min p.length.val (specAddr p.address).width, by omega⟩⟩
 
-theorem width_le (a : AddressesRoutes.Address) : a.width ≤ 128 := by
-  cases a <;> simp [AddressesRoutes.Address.width]
-
 @[simp] theorem codePrefix_length (p : AddressesRoutes.Prefix) :
     (codePrefix p).length.val = p.length.val := by
   have h1 := p.length.isLt
@@ -85,16 +90,6 @@ theorem codePrefix_valid (p : AddressesRoutes.Prefix) : Valid (codePrefix p) := 
     rw [← specAddr_width, specAddr_codeAddr]
   simp only [Valid, codePrefix_length, codePrefix_address, this]
   omega
-
-/-- Two spec prefixes with the same address and length are equal. -/
-theorem prefix_ext {p q : AddressesRoutes.Prefix} (ha : p.address = q.address)
-    (hl : p.length.val = q.length.val) : p = q := by
-  obtain ⟨a, l⟩ := p
-  obtain ⟨b, m⟩ := q
-  simp only at ha
-  subst ha
-  simp only at hl
-  rw [Fin.ext hl]
 
 @[simp] theorem specPrefix_codePrefix (p : AddressesRoutes.Prefix) :
     specPrefix (codePrefix p) = p := by
@@ -180,11 +175,6 @@ abbrev copy (α : Type) : core.marker.Copy α := Aeneas.Std.BuiltinCopy α
 
 /-- A program that returns only `v` returns `v`. -/
 theorem eq_ok_of_spec {α : Type} {m : Result α} {v : α} (h : m ⦃ r => r = v ⦄) : m = ok v := by
-  cases m <;> simp_all
-
-/-- A program that meets a specification returns a value that meets it. -/
-theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
 /-- A loop whose body finishes returns what the body returned. -/

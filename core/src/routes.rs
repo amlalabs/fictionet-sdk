@@ -379,10 +379,9 @@ fn link_ok4<L: Source<u32> + Copy>(host: Host4<L>, link_broadcast: bool, destina
 /// Whether a packet addressed to `destination` is for this host.
 fn destined4<L: Source<u32> + Copy>(host: Host4<L>, external: bool, destination: u32) -> bool {
     let to = classify4(destination);
-    if external {
-        if is_loopback(to) {
-            return false;
-        }
+    let external_loopback = external & is_loopback(to);
+    if external_loopback {
+        return false;
     }
     if holds4(host.own, destination) {
         return true;
@@ -415,10 +414,9 @@ pub fn receive4<L: Source<u32> + Copy>(
     if is_multicast(from) {
         return false;
     }
-    if external {
-        if is_loopback(from) {
-            return false;
-        }
+    let external_loopback = external & is_loopback(from);
+    if external_loopback {
+        return false;
     }
     true
 }
@@ -852,7 +850,10 @@ fn groups_valid6<L: Source<u128> + Copy>(groups: L) -> bool {
 }
 
 /// Whether the subnet-router anycast address of every subnet is configured.
-fn subnets_valid6<L: Source<u128> + Copy, P: Source<Prefix> + Copy>(subnets: P, anycast: L) -> bool {
+fn subnets_valid6<L: Source<u128> + Copy, P: Source<Prefix> + Copy>(
+    subnets: P,
+    anycast: L,
+) -> bool {
     let mut rest = subnets;
     loop {
         match rest.next() {
@@ -887,10 +888,7 @@ fn has_link_local6<L: Source<u128> + Copy>(list: L) -> bool {
 /// Whether the list is empty.
 fn empty<T, P: Source<T> + Copy>(list: P) -> bool {
     let mut rest = list;
-    match rest.next() {
-        None => true,
-        Some(_) => false,
-    }
+    rest.next().is_none()
 }
 
 /// Whether one interface is configured as RFC 4291 2.5-2.8 requires.
@@ -1115,7 +1113,11 @@ impl<T: Copy, const N: usize> Default for RouteTable<T, N> {
 
 /// The route to keep after looking at `row`: `row` when it covers `wanted`
 /// with a longer prefix than `best`, else `best`.
-fn longer<T: Copy>(best: Option<Route<T>>, row: Option<Route<T>>, wanted: Address) -> Option<Route<T>> {
+fn longer<T: Copy>(
+    best: Option<Route<T>>,
+    row: Option<Route<T>>,
+    wanted: Address,
+) -> Option<Route<T>> {
     match row {
         None => best,
         Some(route) => {
@@ -1226,11 +1228,6 @@ impl<T: Copy, G: Source<Prefix> + Copy, const N: usize> Router<T, G, N> {
             return selected;
         }
         None
-    }
-
-    /// The routes.
-    pub fn table(&self) -> &RouteTable<T, N> {
-        &self.table
     }
 }
 
@@ -1343,7 +1340,14 @@ mod tests {
         assert!(may_send4(legacy, false, true, true, 0xc000_0201, 0));
         assert!(may_send4(legacy, true, true, true, 0, 0));
         assert!(!may_send4(host, false, true, false, 0, 0xc000_0202));
-        assert!(!may_send4(host, false, true, false, 0xc000_02ff, 0xc000_0202));
+        assert!(!may_send4(
+            host,
+            false,
+            true,
+            false,
+            0xc000_02ff,
+            0xc000_0202
+        ));
         assert!(receive4(host, true, 0, 0xffff_ffff));
         assert!(!receive4(host, true, 0xc000_02ff, 0xc000_0201));
         assert!(!may_forward4(0xa9fe_0101, 0xc000_0201));
@@ -1379,10 +1383,26 @@ mod tests {
             },
             unicast[0]
         ));
-        assert!(receive6(node, iface, true, 2, 0xff02_0000_0000_0000_0000_0000_0000_0001));
+        assert!(receive6(
+            node,
+            iface,
+            true,
+            2,
+            0xff02_0000_0000_0000_0000_0000_0000_0001
+        ));
         assert!(!receive6(node, iface, true, 2, 1));
-        assert!(may_send6(node, true, unicast[0], 0xff0e_0000_0000_0000_0000_0000_0000_0101));
-        assert!(!may_send6(node, true, unicast[0], 0xff01_0000_0000_0000_0000_0000_0000_0101));
+        assert!(may_send6(
+            node,
+            true,
+            unicast[0],
+            0xff0e_0000_0000_0000_0000_0000_0000_0101
+        ));
+        assert!(!may_send6(
+            node,
+            true,
+            unicast[0],
+            0xff01_0000_0000_0000_0000_0000_0000_0101
+        ));
         assert_eq!(
             solicited_node6(0x4037_0000_0000_0000_0001_0800_200e_8c6c),
             0xff02_0000_0000_0000_0000_0001_ff0e_8c6c

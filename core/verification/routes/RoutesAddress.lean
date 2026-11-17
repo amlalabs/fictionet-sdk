@@ -1,4 +1,7 @@
-import RoutesBasic
+module
+public import RoutesBasic
+import all RoutesBasic
+@[expose] public section
 
 /-! # Addresses, prefixes and classes
 

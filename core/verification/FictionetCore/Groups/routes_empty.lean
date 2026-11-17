@@ -37,9 +37,7 @@ def routes.empty
   Result Bool
   := do
   let (o, _) ← SourceInst.next list
-  match o with
-  | none => ok true
-  | some _ => ok false
+  ok (core.option.Option.is_none o)
 
 /-- [fictionet_core::routes::interface_valid6]:
     Source: 'core/src/routes.rs' -/

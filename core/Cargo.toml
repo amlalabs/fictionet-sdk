@@ -35,3 +35,7 @@ harness = false
 [[bench]]
 name = "timers"
 harness = false
+
+[[bench]]
+name = "routes"
+harness = false
