@@ -48,3 +48,17 @@ package protoModbus where
 @[default_target] lean_lib ModbusMultipleWrite
 
 @[default_target] lean_lib ModbusReadWrite
+
+@[default_target] lean_lib ModbusMaskSpec
+
+@[default_target] lean_lib ModbusMaskEmit
+
+@[default_target] lean_lib ModbusFileScan
+
+@[default_target] lean_lib ModbusFileLayout
+
+@[default_target] lean_lib ModbusFileRead
+
+@[default_target] lean_lib ModbusFileSpec
+
+@[default_target] lean_lib ModbusFileRequest

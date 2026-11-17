@@ -198,16 +198,6 @@ def
   let i7 ← 0#u64 <<< i6
   ok (i5 ||| i7)
 
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Parts, (u16, (u16, (u16, ())))> for fictionet_proto_modbus::modbus::MaskWrite}::values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def
-  modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.values
-  (value : modbus.MaskWrite) :
-  Result (Std.U16 × (Std.U16 × (Std.U16 × Unit)))
-  := do
-  ok (value.address, (value.and_mask, (value.or_mask, ())))
-
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Parts, (u16, (u16, (u16, ())))> for fictionet_proto_modbus::modbus::MaskWrite}::from_values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
@@ -218,6 +208,16 @@ def
   := do
   let (address, (and_mask, (or_mask, _))) := values
   ok { address, and_mask, or_mask }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Parts, (u16, (u16, (u16, ())))> for fictionet_proto_modbus::modbus::MaskWrite}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.values
+  (value : modbus.MaskWrite) :
+  Result (Std.U16 × (Std.U16 × (Std.U16 × Unit)))
+  := do
+  ok (value.address, (value.and_mask, (value.or_mask, ())))
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::CODEC::Parts> for fictionet_proto_modbus::modbus::MaskWrite}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
