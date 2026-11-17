@@ -45,7 +45,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 9.7 | Flow labels minimize linkability with previously used labels | Assumed external contract on the source `Crypto.flowLabel`, not stated in Lean; stated: any label applied is `Crypto.flowLabel` of the path and Destination Connection ID, by `UdpSendOk` (premise of `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
 | 9000 10.2.1 | Closing retains routing and output obligation; keyless or unvalidated output remains amplification limited | `closingWith`, `CanSend`, `Operation.closingPacket`, `Operation.network` |
 | 9000 10.2.2 | Draining emits no packets and does not resurrect ordinary traffic | `drained`, `Operation.peerClose`, `Operation.network`, `NoticeValid` |
-| 9000 10.2.3 | Early application close converts to transport close with empty reason | `ContainsCloseReason` |
+| 9000 10.2.3 | Type 0x1d close only in 0-RTT and 1-RTT; in Initial or Handshake replaced by a type 0x1c close (APPLICATION_ERROR, or a section 11 generic error) with an empty reason | `ContainsCloseReason` |
 | 9000 10.3, 11 | Never reset an associated connection; stateful fatal errors request close | `unrouted`, `Operation.retainReset`, `Operation.resetOutput`, `closing`, `RefusalResponse` |
 | 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix`, `resetBytes` |
 | 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
@@ -966,12 +966,18 @@ def ContainsClose (port : ConnectionPort) (d : Datagram) (error : TransportError
 
 
 /- RFC 9000 10.2 and 10.2.3: application errors use CONNECTION_CLOSE_APP
-where the packet type permits it; before that they use APPLICATION_ERROR in
-a transport close, with the generic-error alternatives of section 11. -/
+(type 0x1d) only in 0-RTT and 1-RTT packets. "A CONNECTION_CLOSE of type 0x1d
+MUST be replaced by a CONNECTION_CLOSE of type 0x1c when sending the frame in
+Initial or Handshake packets", and "Endpoints MUST clear the value of the
+Reason Phrase field": there they use APPLICATION_ERROR in a transport close
+with an empty reason, or the generic-error alternatives of section 11. -/
 def ContainsCloseReason (port : ConnectionPort) (d : Datagram) : CloseReason → Prop
   | .transport error => ContainsClose port d error
   | .application code =>
-      (∃ p ∈ d.packets, ∃ frames, port.payload p = some frames ∧
+      (∃ p ∈ d.packets, (match p with
+          | .zeroRtt .. | .oneRtt .. => True
+          | _ => False) ∧
+        ∃ frames, port.payload p = some frames ∧
         ∃ reason, Frame.connectionCloseApp code reason ∈ frames) ∨
       (∃ p ∈ d.packets, (match p with
           | .initial .. | .handshake .. => True
@@ -2215,5 +2221,33 @@ example (crypto : Crypto) :
     exact nomatch this
   · exact nomatch ok.2.2.1
   · simp [DontFragmentPossible, ipv6Path] at h
+
+/-- RFC 9000 section 10.2.3: an application close carried as a type 0x1d
+frame with a reason phrase in an Initial packet is not a valid close for an
+application error; the same frame in a 1-RTT packet is. -/
+private def closeDatagram (p : Packet) : Datagram := ⟨ipv4Path, List.replicate 1200 0, .known p, []⟩
+
+private def initialPacket (v : Version) : Packet := .initial v 0 [1] [2] [] 1 0 []
+
+private def shortPacket : Packet := .oneRtt false 0 false [1] 1 0 []
+
+example (port : ConnectionPort) (v : Version)
+    (inInitial : port.payload (initialPacket v) = some [Frame.connectionCloseApp 7 [0x78]]) :
+    ¬ ContainsCloseReason port (closeDatagram (initialPacket v)) (.application 7) := by
+  rintro (⟨p, mem, kind, _⟩ | ⟨p, mem, _, frames, payload, frameType, has⟩)
+  · simp only [closeDatagram, Datagram.packets, List.mem_singleton] at mem
+    subst mem
+    exact kind
+  · simp only [closeDatagram, Datagram.packets, List.mem_singleton] at mem
+    subst mem
+    rw [inInitial] at payload
+    cases payload
+    simp at has
+
+example (port : ConnectionPort)
+    (inShort : port.payload shortPacket = some [Frame.connectionCloseApp 7 [0x78]]) :
+    ContainsCloseReason port (closeDatagram shortPacket) (.application 7) :=
+  .inl ⟨shortPacket, List.mem_singleton_self _, trivial, _, inShort, _,
+    List.mem_singleton_self _⟩
 
 end QuicEndpointSpec
