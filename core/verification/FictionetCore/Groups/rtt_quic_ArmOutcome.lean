@@ -44,90 +44,29 @@ def rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
   (space : rtt.quic.Space) (last : Std.U64) :
   Result (Option rtt.quic.ArmOutcome)
   := do
-  match space with
-  | rtt.quic.Space.Initial =>
-    if false && (¬ self.confirmed)
-    then ok acc
-    else
-      let next ←
-        rtt.quic.Quic.pto self.state self.cfg rtt.quic.Space.Initial
-          self.confirmed self.cap self.idle last
-      match next with
-      | rtt.TimerOutcome.Deadline time =>
-        match acc with
-        | none =>
-          ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Initial time))
-        | some ao =>
-          match ao with
-          | rtt.quic.ArmOutcome.Deadline _ earlier =>
-            if earlier <= time
-            then ok acc
-            else
-              ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Initial
-                time))
-          | rtt.quic.ArmOutcome.Lifetime _ =>
-            ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Initial
-              time))
-      | rtt.TimerOutcome.Lifetime time =>
-        match acc with
-        | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
-        | some _ => ok acc
-  | rtt.quic.Space.Handshake =>
-    if false && (¬ self.confirmed)
-    then ok acc
-    else
-      let next ←
-        rtt.quic.Quic.pto self.state self.cfg rtt.quic.Space.Handshake
-          self.confirmed self.cap self.idle last
-      match next with
-      | rtt.TimerOutcome.Deadline time =>
-        match acc with
-        | none =>
-          ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Handshake
-            time))
-        | some ao =>
-          match ao with
-          | rtt.quic.ArmOutcome.Deadline _ earlier =>
-            if earlier <= time
-            then ok acc
-            else
-              ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Handshake
-                time))
-          | rtt.quic.ArmOutcome.Lifetime _ =>
-            ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Handshake
-              time))
-      | rtt.TimerOutcome.Lifetime time =>
-        match acc with
-        | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
-        | some _ => ok acc
-  | rtt.quic.Space.Application =>
-    if true && (¬ self.confirmed)
-    then ok acc
-    else
-      let next ←
-        rtt.quic.Quic.pto self.state self.cfg rtt.quic.Space.Application
-          self.confirmed self.cap self.idle last
-      match next with
-      | rtt.TimerOutcome.Deadline time =>
-        match acc with
-        | none =>
-          ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Application
-            time))
-        | some ao =>
-          match ao with
-          | rtt.quic.ArmOutcome.Deadline _ earlier =>
-            if earlier <= time
-            then ok acc
-            else
-              ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Application
-                time))
-          | rtt.quic.ArmOutcome.Lifetime _ =>
-            ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Application
-              time))
-      | rtt.TimerOutcome.Lifetime time =>
-        match acc with
-        | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
-        | some _ => ok acc
+  let application ← rtt.quic.is_application space
+  if application && (¬ self.confirmed)
+  then ok acc
+  else
+    let next ←
+      rtt.quic.Quic.pto self.state self.cfg space self.confirmed self.cap
+        self.idle last
+    match next with
+    | rtt.TimerOutcome.Deadline time =>
+      match acc with
+      | none => ok (some (rtt.quic.ArmOutcome.Deadline space time))
+      | some ao =>
+        match ao with
+        | rtt.quic.ArmOutcome.Deadline _ earlier =>
+          if earlier <= time
+          then ok acc
+          else ok (some (rtt.quic.ArmOutcome.Deadline space time))
+        | rtt.quic.ArmOutcome.Lifetime _ =>
+          ok (some (rtt.quic.ArmOutcome.Deadline space time))
+    | rtt.TimerOutcome.Lifetime time =>
+      match acc with
+      | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
+      | some _ => ok acc
 
 /-- Trait implementation: [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<fictionet_core::rtt::quic::Space, u64, core::option::Option<fictionet_core::rtt::quic::ArmOutcome>> for fictionet_core::rtt::quic::Arm<'_0>}]
     Source: 'core/src/rtt/quic.rs' -/

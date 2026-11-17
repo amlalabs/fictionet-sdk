@@ -11,6 +11,10 @@ pub enum Space {
     Application,
 }
 
+fn is_application(space: Space) -> bool {
+    matches!(space, Space::Application)
+}
+
 /// A remembered initial estimate and a positive clock resolution, in milliseconds.
 pub struct Config {
     initial_rtt: u64,
@@ -216,6 +220,29 @@ impl Quic {
         before
     }
 
+    fn sample_update(
+        before: Self,
+        choice: &Choice,
+        space: Space,
+        confirmed: bool,
+        sample: Option<u64>,
+        delay: u128,
+        max_ack_delay: u64,
+    ) -> Self {
+        match sample {
+            None => before,
+            Some(value) => Self::update(
+                before,
+                choice,
+                space,
+                confirmed,
+                value,
+                delay,
+                max_ack_delay,
+            ),
+        }
+    }
+
     /// Admit a sample from actual ACK history and apply the validation-aware reset.
     pub fn receive<const N: usize>(before: Self, choice: &Choice, ack: &Ack<'_, N>) -> Self {
         let acknowledged = ack.newly.fold(
@@ -225,18 +252,15 @@ impl Quic {
                 top: None,
             },
         );
-        let mut next = match sample(ack, &acknowledged) {
-            None => before,
-            Some(value) => Self::update(
-                before,
-                choice,
-                ack.space,
-                ack.confirmed,
-                value,
-                ack.delay,
-                ack.max_ack_delay,
-            ),
-        };
+        let mut next = Self::sample_update(
+            before,
+            choice,
+            ack.space,
+            ack.confirmed,
+            sample(ack, &acknowledged),
+            ack.delay,
+            ack.max_ack_delay,
+        );
         if acknowledged.top.is_some() & (!ack.client | ack.peer_validated) {
             next.count = 0;
         }
@@ -369,7 +393,7 @@ struct Arm<'a> {
 
 impl Fold<Space, u64, Option<ArmOutcome>> for Arm<'_> {
     fn row(&self, acc: Option<ArmOutcome>, space: &Space, last: &u64) -> Option<ArmOutcome> {
-        let application = matches!(space, Space::Application);
+        let application = is_application(*space);
         if application & !self.confirmed {
             return acc;
         }
