@@ -1,9 +1,74 @@
 use fictionet_codec::Emit;
-use fictionet_proto_link::{arp, ethernet};
+use fictionet_proto_link::{arp, ethernet, ndp};
 use std::hint::black_box;
 
 fn main() {
-    let case = std::env::args().nth(1).unwrap_or_else(|| "normal".into());
+    let case = std::env::args().nth(1);
+    let case = match case.as_deref() {
+        None | Some("--bench") => {
+            for case in [
+                "normal",
+                "maximum",
+                "padded",
+                "encode-normal",
+                "encode-maximum",
+                "encode-invalid",
+                "eth-typed",
+                "eth-tagged",
+                "eth-oversized",
+                "eth-encode",
+                "eth-encode-maximum",
+                "eth-encode-invalid",
+                "nd-decode-normal",
+                "nd-decode-maximum",
+                "nd-decode-zero",
+                "nd-decode-truncated",
+                "nd-encode-normal",
+                "nd-encode-maximum",
+                "nd-encode-zero",
+                "nd-encode-truncated",
+            ] {
+                let status = std::process::Command::new(
+                    std::env::current_exe().expect("benchmark executable"),
+                )
+                .arg(case)
+                .status()
+                .expect("CPU timer");
+                assert!(status.success());
+            }
+            return;
+        }
+        Some(case) => case,
+    };
+    let before = cpu_ticks();
+    run_case(case);
+    let after = cpu_ticks();
+    println!(
+        "CPU ticks: user {} system {}",
+        after.0 - before.0,
+        after.1 - before.1
+    );
+}
+
+fn cpu_ticks() -> (u64, u64) {
+    let stat = std::fs::read_to_string("/proc/self/stat").expect("process CPU accounting");
+    let fields: Vec<_> = stat
+        .rsplit_once(')')
+        .expect("process name")
+        .1
+        .split_whitespace()
+        .collect();
+    (
+        fields[11].parse().expect("user ticks"),
+        fields[12].parse().expect("system ticks"),
+    )
+}
+
+fn run_case(case: &str) {
+    if case.starts_with("nd-") {
+        neighbor_discovery(case);
+        return;
+    }
     if case.starts_with("eth-") {
         ethernet(&case);
         return;
@@ -14,7 +79,7 @@ fn main() {
     }
     let mut bytes = vec![0; 60];
     bytes[..8].copy_from_slice(&[0, 1, 8, 0, 6, 4, 0, 1]);
-    match case.as_str() {
+    match case {
         "normal" => {}
         "empty" => bytes.clear(),
         "short" => bytes.truncate(7),
@@ -35,6 +100,68 @@ fn main() {
         let _ = black_box(arp::decode(black_box(&bytes)));
     }
     println!("{case}: {iterations} decodes, {} input bytes", bytes.len());
+}
+
+fn neighbor_discovery(case: &str) {
+    use fictionet_codec::Parse;
+    use fictionet_codec::parse::Borrowed;
+    use fictionet_core::{Piece, SM, Source, Time};
+
+    let envelope = ndp::Envelope {
+        source: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
+        destination: ndp::ALL_NODES,
+        hop_limit: ndp::HOP_LIMIT,
+    };
+    let header = ndp::Header::NeighborSolicitation {
+        target: envelope.source,
+    };
+    let long = case.ends_with("maximum") || case.ends_with("truncated");
+    let mut options = vec![1, 1, 2, 1, 2, 3, 4, 5];
+    if long {
+        options.clear();
+        for _ in 0..32 {
+            options.extend([255, 255]);
+            options.resize(options.len() + 2038, 0);
+        }
+    }
+    let mut bytes = vec![0; 24 + options.len()];
+    let mut emitter = ndp::PutMessage::new(envelope, header, &options).expect("valid message");
+    assert_eq!(emitter.emit(&mut bytes), (bytes.len(), true));
+    if case.ends_with("zero") {
+        options[1] = 0;
+        bytes[25] = 0;
+    }
+    if case.ends_with("truncated") {
+        options.pop();
+        bytes.pop();
+    }
+    let iterations = if long { 10_000 } else { 1_000_000 };
+    for _ in 0..iterations {
+        if case.starts_with("nd-encode") {
+            if let Ok(mut emitter) = ndp::PutMessage::new(envelope, header, black_box(&options)) {
+                black_box(emitter.emit(black_box(&mut bytes)));
+            }
+        } else {
+            let mut parser = ndp::Message::new(envelope).expect("hop limit");
+            let mut piece = Piece::new(Borrowed(black_box(&bytes)));
+            loop {
+                parser.step(Time(0), &mut piece);
+                if let Some(out) = parser.next() {
+                    if black_box(out).is_err() {
+                        break;
+                    }
+                }
+                if piece.is_empty() {
+                    let _ = black_box(parser.end());
+                    break;
+                }
+            }
+        }
+    }
+    println!(
+        "{case}: {iterations} operations, {} ICMPv6 bytes",
+        bytes.len()
+    );
 }
 
 fn ethernet(case: &str) {
