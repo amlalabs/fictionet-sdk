@@ -256,6 +256,11 @@ def IpAddr.bytes : IpAddr → Bytes
   | .v4 o => o
   | .v6 o => o
 
+/-- RFC 8684 section 3.4.1: the address family determines its wire length. -/
+def IpAddr.Valid : IpAddr → Prop
+  | .v4 o => o.length = 4
+  | .v6 o => o.length = 16
+
 /-- §3.4.1, Figure 12. -/
 structure AddAddr where
   /-- Flag "E": this is the echo of a received ADD_ADDR. -/
@@ -615,6 +620,18 @@ def EncodesOptions (ctx : SegFlags) (values : List MptcpOption) (wire : List Byt
   values.length = wire.length ∧ (∀ p ∈ values.zip wire, Encodes ctx p.1 p.2) ∧
     (wire.map List.length).sum + otherOptionsAndPadding.length ≤ 40 ∧
     ((wire.map List.length).sum + otherOptionsAndPadding.length) % 4 = 0
+
+/-- RFC 8684 section 3.4.2: every admitted identifier list has an encoding
+within the TCP option limit, with no identifier silently discarded. -/
+theorem removeAddr_encodes (ctx : SegFlags) (ids : Bytes) (nonempty : ids ≠ [])
+    (fits : ids.length ≤ 37) :
+    Encodes ctx (.removeAddr ids) ([30, UInt8.ofNat (ids.length + 3), 0x40] ++ ids) := by
+  have hspace : ¬ 40 < ids.length + 3 := by omega
+  have hone : 1 ≤ ids.length := by cases ids <;> simp_all
+  simp [Encodes, decode, hspace, hone, Nat.add_comm, Nat.add_left_comm,
+    mptcpKind, stCapable, stJoin, stDss, stAddAddr, stRemoveAddr,
+    senderReservedZero, stTcpRst, senderValueOk, senderSegmentOk]
+  omega
 
 /-! ## Keys, tokens and IDSNs (§3.1) -/
 

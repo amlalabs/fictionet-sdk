@@ -332,6 +332,10 @@ def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
   ∀ seed ∈ seeds, ∀ other ∈ seeds, ∀ n,
     (source seed).keyAvailable n = (source other).keyAvailable n
 
+inductive Rejection where
+  | invalidInput
+  deriving DecidableEq, Repr
+
 /-- RFC 8684 section 3: observable TCP requests and application deliveries. -/
 inductive Output where
   | transmit (packet : Segment)
@@ -341,6 +345,7 @@ inductive Output where
   | eof
   | closed
   | failed
+  | refused (reason : Rejection)
   | keepalive (path : Nat)
   | congestionAck (path : Nat) (subAck : Nat)
   deriving DecidableEq, Repr
@@ -1429,11 +1434,12 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
       ∃ p, getPath s id = some p ∧ p.phase = .established
   | .fastClose .rst => s.phase ≠ .closed ∧ s.phase ≠ .infinite ∧ s.phase ≠ .tcp
   | .advertise path a =>
+      a.addr.Valid ∧
       (s.phase = .established ∨ s.phase = .closing) ∧
       a.echo = false ∧ a.truncHmac = some (addressMac s.localKey s.peerKey a) ∧
       (∃ p, getPath s path = some p ∧ p.phase = .established) ∧
       (∀ old ∈ s.localAddresses, old.id = a.addrId → old.address = a.addr)
-  | .remove path ids => ids ≠ [] ∧
+  | .remove path ids => ids ≠ [] ∧ ids.length ≤ 37 ∧
       (s.phase = .established ∨ s.phase = .closing) ∧
       (∃ p, getPath s path = some p ∧ p.phase = .established) ∧
       ((∀ p ∈ s.paths, p.functioning = true → p.phase = .established → ids.contains p.localId = true) →
@@ -2985,9 +2991,9 @@ def Parts.deliver {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host 
   | [] => h
   | o :: rest => impl.deliver (impl.deliverOne h i o) i rest
 
-/-- Apply input `x` at `time` to incarnation `i`, with the random source of
-its seed, when the incarnation admits it, and hand on its new outputs. An
-input it does not admit leaves the host as it was. -/
+/-- Apply an admitted input and hand on its new outputs. A rejected
+application command leaves the incarnation and TCP queues unchanged and
+reports `refused invalidInput`; an inadmissible TCP notification is ignored. -/
 noncomputable def Parts.feed {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
     (i : Nat) (x : Input) : Host σ τ Seed :=
   match h.conns[i]? with
@@ -2998,7 +3004,43 @@ noncomputable def Parts.feed {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
       let st := impl.step (impl.entropy e.1) e.2 time x
       impl.deliver { h with conns := h.conns.set i (e.1, st) } i
         (newOutputs (impl.view e.2) (impl.view st))
+    else if fromApplication x then
+      { h with toApp := h.toApp ++ [(i, .refused .invalidInput)] }
     else h
+
+/-- Invalid application commands have an observable refusal and no protocol
+state or TCP request change. TCP-derived notifications have their own rules. -/
+theorem Parts.denied_application_input {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i : Nat) (input : Input) (entry : Seed × σ)
+    (present : h.conns[i]? = some entry) (application : fromApplication input = true)
+    (invalid : ¬ Allowed (impl.entropy entry.1) (impl.view entry.2) input) :
+    let after := impl.feed h time i input
+    after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
+      after.toApp = h.toApp ++ [(i, .refused .invalidInput)] := by
+  have denied : ¬ Admitted (impl.entropy entry.1) (impl.view entry.2) time input := by
+    rintro ⟨_, _, admitted⟩
+    exact invalid admitted
+  simp [Parts.feed, present, denied, application]
+
+/-- RFC 8684 section 3.4.2 and RFC 9293 section 3.1: an oversized removal
+command is refused before changing an incarnation or queuing a TCP request. -/
+theorem Parts.remove_too_long {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i path : Nat) (ids : Bytes) (entry : Seed × σ)
+    (present : h.conns[i]? = some entry) (tooLong : 37 < ids.length) :
+    let after := impl.feed h time i (.remove path ids)
+    after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
+      after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
+  impl.denied_application_input h time i _ entry present rfl
+    (fun admitted => Nat.not_le_of_lt tooLong admitted.2.1)
+
+/-- RFC 8684 section 3.4.1: a malformed address has the same checked refusal. -/
+theorem Parts.advertise_invalid_address {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i path : Nat) (address : AddAddr) (entry : Seed × σ)
+    (present : h.conns[i]? = some entry) (invalid : ¬ address.addr.Valid) :
+    let after := impl.feed h time i (.advertise path address)
+    after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
+      after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
+  impl.denied_application_input h time i _ entry present rfl (fun admitted => invalid admitted.1)
 
 /-- Give input `x` to incarnation `i` at `time`: an incarnation behind `time`
 is ticked to `time` first, so that it admits an input other than `tick`
@@ -3567,7 +3609,7 @@ theorem Impl.feed_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η See
   · rfl
   · split
     · exact (impl.deliver_conns i _ _).2
-    · rfl
+    · split <;> rfl
 
 theorem Impl.give_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time i : Nat)
     (x : Input) : (impl.give h time i x).sockets = h.sockets := by
@@ -3689,7 +3731,7 @@ theorem Impl.feed_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {
         obtain ⟨hseed, keys, hreach⟩ := hi old (List.mem_of_getElem? hold)
         obtain ⟨hle, ht, ha⟩ := hadm
         exact ⟨hseed, keys, .step hreach hle ht ha⟩
-    · exact hi
+    · split <;> exact hi
 
 theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by

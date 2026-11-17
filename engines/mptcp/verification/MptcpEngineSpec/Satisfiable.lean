@@ -265,10 +265,32 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms abstract_satisfiable
 #print axioms startOpen_draw_bound
 #print axioms receiveSyn_draw_bound
+#print axioms MptcpSpec.removeAddr_encodes
+#print axioms Parts.remove_too_long
+#print axioms Parts.advertise_invalid_address
 
 /-! ## Not vacuous -/
 
 namespace Examples
+
+-- The former oversized command cannot be admitted at any state or time.
+example (random : RandomSource) (state : State) (path : Nat) :
+    ¬ Allowed random state (.remove path (List.replicate 38 0)) := by
+  intro admitted
+  have limit := admitted.2.1
+  simp at limit
+
+-- An empty IPv4 address is rejected even if its other fields are supplied.
+example (random : RandomSource) (state : State) (path : Nat) :
+    ¬ Allowed random state (.advertise path { addrId := 0, addr := .v4 [], port := none }) := by
+  intro admitted
+  have length := admitted.1
+  simp [IpAddr.Valid] at length
+
+-- The wire limit itself is usable: all 37 identifiers survive encoding.
+example : Encodes ⟨false, true, false⟩ (.removeAddr (List.replicate 37 0))
+    ([30, 40, 0x40] ++ List.replicate 37 0) :=
+  removeAddr_encodes _ _ (by decide) (by decide)
 
 -- The same service accepts an available protected draw and really starts
 -- an MPTCP open; exhaustion is not implemented by refusing all opens.
