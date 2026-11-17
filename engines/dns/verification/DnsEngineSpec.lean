@@ -59,7 +59,7 @@ an interface contract is not a proof about an implementation.
 | 6891 6.2.1, 6.2.3 | Never cache OPT or requestor size beyond the transaction | `Pending`, `Asked`, `finish`, `answerQuestion`; no cache in `State` |
 | 6891 6.2.3, 6.2.5 | UDP advertisements below 512 count as 512 | `Dns.Opt.payloadSize`, `ReplyMatches`, `responseBudget`, `Transition.reduceUdp` |
 | 6891 7 | Without request OPT send no OPT; fall back to legacy DNS where allowed | `responseOpt`, `retryClassic`, `classify`, `Receive.ednsFallback` |
-| 6891 7 | Header, question and OPT survive EDNS error/truncation responses | `failureMessage`, `malformedOutput`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation` |
+| 6891 7 | Header, question and OPT survive EDNS error/truncation responses: with request OPT the whole question section is copied, also for the FORMERR to a QDCOUNT > 1 query (RFC 9619 4) | `failureMessage`, `malformedOutput`, `responseMessage`; encoder boundary `Dns.FormErrReply`, `Dns.Truncation` |
 | 7766 5 | Stub and authority support UDP, TCP first and TCP fallback | `Route`, `Lookup.tcpFirst`, `ServiceOne`, `retryTcp`, `listening` |
 | 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput`, `malformedOutput` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
@@ -987,8 +987,11 @@ def responseOpt (cfg : Config) (request : Option Opt) (rcode : Nat) : List Addit
       0, o.dnssecOk, 0, []⟩
 
 /-- RFC 1035 section 4.1.1: copy ID, OPCODE and RD; set QR and selected AA/
-RCODE, clear RA/Z/TC before packetization. A malformed multiple-question
-query cannot force an error response's question section beyond its budget. -/
+RCODE, clear RA/Z/TC before packetization. RFC 6891 section 7: with OPT in
+the query, "The minimal response MUST be the DNS header, question section,
+and an OPT record", so the question section is copied whole, also for the
+FORMERR that RFC 9619 section 4 requires for QDCOUNT > 1. Without OPT, a
+multiple-question query gets an empty question section. -/
 def responseMessage (cfg : Config) (q : Message) (p : AnswerPlan) : Message :=
   ⟨{ q.header with
       qr := true
@@ -997,7 +1000,7 @@ def responseMessage (cfg : Config) (q : Message) (p : AnswerPlan) : Message :=
       ra := false
       z := 0
       rcode := ⟨p.rcode % 16, Nat.mod_lt _ (by decide)⟩ },
-    (if q.question.length = 1 then q.question else []),
+    (if q.question.length = 1 ∨ q.opt?.isSome then q.question else []),
     distinct p.answer, distinct p.authority, responseOpt cfg q.opt? p.rcode⟩
 
 /-- Same transport/connection, same port pair. UDP is normally the reverse
@@ -3000,6 +3003,113 @@ example : ReplySources
     rcases h exampleListener (List.mem_singleton.mpr rfl) with own | some
     · cases own
     · exact some rfl
+
+/-- A standard query for `a` A IN and `b` A IN with an OPT record
+advertising 1232 octets: QDCOUNT 2, ARCOUNT 1. -/
+private def twoQuestionBytes : Bytes :=
+  [0, 42, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1,
+   1, 97, 0, 0, 1, 0, 1,
+   1, 98, 0, 0, 1, 0, 1,
+   0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 0]
+private def twoQuestionQuery : Message :=
+  ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, [⟨[[97]], 1, 1⟩, ⟨[[98]], 1, 1⟩], [], [],
+    [.opt ⟨1232, 0, 0, false, 0, []⟩]⟩
+private def twoQuestionConfig : Config :=
+  { listeners := [exampleListener], sources := [], unicastAddresses := [exampleHost] }
+/-- The engine's FORMERR for `twoQuestionQuery` (`Receive.error`). -/
+private def twoQuestionFormErr : Message :=
+  responseMessage twoQuestionConfig twoQuestionQuery ⟨false, 1, [], []⟩
+/-- Its encoding: QR and RCODE 1, both questions, and an OPT advertising
+the configured 4096 octets. -/
+private def twoQuestionFormErrBytes : Bytes :=
+  [0, 42, 128, 1, 0, 2, 0, 0, 0, 0, 0, 1,
+   1, 97, 0, 0, 1, 0, 1,
+   1, 98, 0, 0, 1, 0, 1,
+   0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0]
+
+private theorem senderDecodes_to {b : Bytes} {m : Message}
+    (h : (match Dns.decode b with
+      | .ok x => decide (x = m)
+      | .error _ => false) = true) :
+    Dns.decode b = .ok m := by
+  split at h
+  · rename_i x hx
+    rw [hx, of_decide_eq_true h]
+  · cases h
+
+/-- RFC 1035 section 4.1 and RFC 9619 section 4: the two-question query
+decodes, and the engine answers it with FORMERR. -/
+example : Delivers exampleUdp twoQuestionBytes (.message exampleUdp twoQuestionQuery 37) ∧
+    immediateError twoQuestionQuery = some Dns.Rcode.formErr :=
+  ⟨⟨rfl, decodes_to (by decide +kernel), rfl⟩, by decide⟩
+
+/-- RFC 6891 section 7: "The minimal response MUST be the DNS header,
+question section, and an OPT record." The engine's FORMERR to the
+two-question OPT query carries both questions and an OPT record, so the
+host can write it: its encoding meets `ResponseWire`. -/
+example : Writes (serverOutput twoQuestionConfig exampleUdp twoQuestionQuery ⟨false, 1, [], []⟩ [])
+    twoQuestionFormErrBytes := by
+  have literal : twoQuestionFormErr =
+      ⟨⟨42, true, 0, false, false, false, false, 0, 1⟩, twoQuestionQuery.question, [], [],
+        [.opt ⟨4096, 0, 0, false, 0, []⟩]⟩ := by decide
+  have records : twoQuestionFormErr.records = [] := by decide
+  have sender : Dns.SenderRules twoQuestionFormErr := by
+    refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    any_goals intro r hr; rw [records] at hr; cases hr
+    · intro r hr x hx
+      rw [literal] at hr
+      simp at hr
+      subst hr
+      cases hx
+    · intro r hr
+      rw [literal] at hr
+      simp at hr
+    · intro o ho
+      rw [literal] at ho
+      simp [Dns.Message.opt?] at ho
+      subst ho
+      decide
+    · intro pre x post h _
+      rw [literal] at h
+      rcases pre with _ | ⟨p, pre⟩ <;> simp_all
+  have encodes : Dns.Encodes twoQuestionFormErr twoQuestionFormErrBytes :=
+    ⟨⟨twoQuestionFormErr, senderDecodes_to (by decide +kernel), rfl⟩, by decide +kernel, sender⟩
+  have responds : Dns.ResponseTo twoQuestionQuery twoQuestionFormErr := by
+    refine ⟨rfl, rfl, rfl, rfl, (fun h => absurd h (by decide)), ?_, ?_, sender⟩
+    · intro o ho
+      cases ho
+      exact ⟨⟨_, rfl, rfl⟩, by decide, by decide⟩
+    · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · intro a ha
+        rw [records] at ha
+        cases ha
+      · rw [records]
+        exact List.Pairwise.nil
+      all_goals rw [literal]; simp [Dns.Message.additionalRRs]
+  show ResponseWire (.query twoQuestionQuery) twoQuestionFormErr
+    (responseBudget twoQuestionConfig exampleUdp twoQuestionQuery) [] twoQuestionFormErrBytes
+  refine ⟨twoQuestionFormErr, twoQuestionFormErrBytes, twoQuestionFormErr, ?_, ?_⟩
+  · rw [literal]
+    simp [Packetized, Dns.AdditionalAddresses, Dns.Message.additionalRRs]
+  · refine ⟨responds, rfl, encodes, responds, encodes, by decide, fun _ => rfl,
+      fun h => absurd h (by decide), ⟨rfl, List.Sublist.refl _, List.Sublist.refl _,
+        List.Sublist.refl _, List.Sublist.refl _⟩, ?_, ?_⟩
+    · rw [records]
+      simp only [List.not_mem_nil, false_and, exists_false, iff_false]
+      decide
+    · intro r hr
+      rw [records] at hr
+      cases hr
+
+/-- The old rule, which kept the question section only for a single
+question, cannot be written at all: every packetization keeps its empty
+question section, and RFC 6891 section 7 requires both questions. -/
+example : ¬ ∃ out, Writes (.respond exampleUdp (.query twoQuestionQuery)
+    { twoQuestionFormErr with question := [] }
+    (responseBudget twoQuestionConfig exampleUdp twoQuestionQuery) []) out := by
+  rintro ⟨out, full, fb, sent, packetized, truncation⟩
+  have kept := ((truncation.1.2.2.2.2.2.1 _ rfl).2.1).symm.trans packetized.2.1
+  exact absurd kept (by decide)
 
 end InterfaceExamples
 
