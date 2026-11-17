@@ -28,7 +28,8 @@ theorem reorder_starters (l : List Nat) (h : ∀ c ∈ l, combiningClass c = 0) 
         ih (a :: acc) fun c hc => hl c (List.mem_cons_of_mem _ hc), List.reverse_cons,
         List.append_assoc]
       rfl
-  unfold reorder
+  rw [reorder_eq_reference]
+  unfold reorderReference
   rw [key l [] h, List.append_nil, List.reverse_reverse]
 
 /-- A leading consonant and a vowel compose to their syllable. -/
@@ -72,6 +73,7 @@ theorem nfkc_hangul {s : Nat} (hs : isHangulSyllable s = true) : nfkc [s] = [s] 
   have hclass : ∀ c ∈ hangulDecompose s, combiningClass c = 0 := fun c hc => (hj c hc).fixed.2
   unfold nfkc
   rw [decompose_hangul hs, reorder_starters _ hclass]
+  rw [compose_eq_reference]
   -- Write the syllable as its index.
   obtain ⟨i, rfl⟩ : ∃ i, s = 0xAC00 + i := ⟨s - 0xAC00, by omega⟩
   have hi : i < 11172 := by omega
@@ -88,13 +90,13 @@ theorem nfkc_hangul {s : Nat} (hs : isHangulSyllable s = true) : nfkc [s] = [s] 
     · simp [ht]
   rw [hd]
   by_cases ht : i % 28 = 0
-  · simp only [ht, ↓reduceIte, compose, List.foldl_cons, List.foldl_nil, composeStep, blocked,
+  · simp only [ht, ↓reduceIte, composeReference, List.foldl_cons, List.foldl_nil, composeStep, blocked,
       isStarter, hl, hlv, List.any_nil, beq_self_eq_true, List.append_nil, List.nil_append,
       Option.toList_some, Option.toList_none, List.reverse_cons, List.reverse_nil,
       Bool.false_eq_true]
     rw [show i - 0 = i by omega]
   · have hlvt := composePair_lvt i hi ht
-    simp only [ht, ↓reduceIte, compose, List.foldl_cons, List.foldl_nil, composeStep, blocked,
+    simp only [ht, ↓reduceIte, composeReference, List.foldl_cons, List.foldl_nil, composeStep, blocked,
       isStarter, hl, hlv, hlvt, List.any_nil, beq_self_eq_true, List.append_nil, List.nil_append,
       Option.toList_some, Option.toList_none, List.reverse_cons, List.reverse_nil,
       Bool.false_eq_true]

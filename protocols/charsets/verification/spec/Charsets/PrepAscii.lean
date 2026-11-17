@@ -114,7 +114,8 @@ theorem foldl_composeStep_iso646 : ∀ (l before : List Nat) (starter : Option N
 
 /-- Canonical composition leaves an ISO 646 string as it is. -/
 theorem compose_iso646 (l : List Nat) (h : ∀ c ∈ l, c < 0x80) : compose l = l := by
-  unfold compose
+  rw [compose_eq_reference]
+  unfold composeReference
   simp only
   rw [foldl_composeStep_iso646 l [] none (fun x hx => by cases hx) h]
   simp
