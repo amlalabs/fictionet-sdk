@@ -923,6 +923,10 @@ impl ContentState {
                 }
             }
         }
+        self.finish_byte(byte)
+    }
+
+    fn finish_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.last = byte;
         self.count = self.count.checked_add(1).ok_or(Error::Length)?;
         Ok(())
