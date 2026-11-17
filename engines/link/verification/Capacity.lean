@@ -115,4 +115,19 @@ theorem no_uniform_output_bound {σ : Type} (impl : Interface.Engine σ)
 
 #print axioms no_uniform_output_bound
 
+/-- The complete interface obligation record is incompatible with a
+uniform bound on pending outputs. This diagnoses the frozen interface;
+it is not a memory theorem about an implementation. -/
+theorem obligations_preclude_output_bound {σ : Type} (impl : Interface.Engine σ)
+    (layer : Link.Nd.Ipv6Layer) (h : Interface.Obligations layer impl) :
+    ¬ ∃ bound, ∀ st, impl.Reachable Examples.config st →
+      (impl.view st).out.length ≤ bound := by
+  have hv : Examples.config.Valid := by
+    simp [Config.Valid, Examples.config, Link.Examples.xMac, Link.Examples.xIp]
+  exact no_uniform_output_bound impl
+    (h.start Examples.config Examples.choices hv)
+    (fun st a c hr => h.refines Examples.config st a c hv hr)
+
+#print axioms obligations_preclude_output_bound
+
 end LinkCapacity
