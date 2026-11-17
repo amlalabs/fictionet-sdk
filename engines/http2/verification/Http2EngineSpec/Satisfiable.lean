@@ -17,8 +17,9 @@ The model:
 * decodes a completed field block to a strict decoding (`Hpack.Decodes ...
   true`) when one exists, and reports the decoding error otherwise. Where a
   short parser of indexed and raw literal representations finds a strict
-  decoding it is the one taken; otherwise one is chosen. RFC 7541 blocks
-  have at most one parse, so the choice is the decoding;
+  decoding it is the one taken; otherwise one is chosen with
+  `Classical.choose`. (`Hpack.DecoderAllowed` notes that a block has at most
+  one parse; nothing here depends on that.);
 * writes every field section as literals without indexing with new names and
   raw strings, starting with a size update when a reduction is pending, and
   splits the block into HEADERS or PUSH_PROMISE and CONTINUATION frames of
@@ -1837,6 +1838,17 @@ theorem server_reads_preface :
     model.read server0 clientPreface = some (.receive (.settings false []) none, 33) := by
   decide +kernel
 
+/-- `readMore`: ten octets of the client magic are not yet a frame, so `read`
+waits (RFC 9113 §3.4, §4.1). -/
+theorem server_waits_for_preface : model.read server0 (clientPreface.take 10) = none := by
+  decide +kernel
+
+/-- `magic`: an HTTP/1.1 request line is an invalid connection preface, read as a
+connection PROTOCOL_ERROR (RFC 9113 §3.4). -/
+theorem server_rejects_http1 :
+    model.read server0 (ascii "GET / HTTP/1.1\r\n") = some (.decoderError .protocolError, 24) := by
+  decide +kernel
+
 
 noncomputable def server1 : Model := (model.step server0 (.receive (.settings false []) none)).2
 
@@ -2051,6 +2063,8 @@ theorem frameCodec_obligations : Http2.Interface.Obligations frameCodec where
 #print axioms Runs.server_starts
 #print axioms Runs.server_preface
 #print axioms Runs.server_reads_preface
+#print axioms Runs.server_waits_for_preface
+#print axioms Runs.server_rejects_http1
 #print axioms Runs.server_accepts_preface
 #print axioms Runs.server_acknowledges
 #print axioms Runs.request_decodes
