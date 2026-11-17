@@ -5,6 +5,7 @@ public import ByteStream.Credit
 public import ByteStream.Examples
 public import ByteStream.ServiceProgress
 public import ByteStream.Ownership
+public import ByteStream.Transfer
 
 @[expose] public section
 
