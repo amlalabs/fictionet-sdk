@@ -1,6 +1,9 @@
 import Lake
 open Lake DSL
 
+require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require coreProofs from "../../../core/verification"
+require protoModbus from "../../../protocols/modbus/verification"
 require modbusProtoSpec from "../../../protocols/modbus/verification/spec"
 
 package modbusEngineSpec where
@@ -8,3 +11,19 @@ package modbusEngineSpec where
 
 @[default_target] lean_lib ModbusEngineSpec where
   roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Capacity]
+
+@[default_target] lean_lib FictionetEngineModbus
+
+@[default_target] lean_lib Initial
+
+@[default_target] lean_lib Derived
+
+@[default_target] lean_lib Opened
+
+@[default_target] lean_lib Closed
+
+@[default_target] lean_lib FreshTid
+
+@[default_target] lean_lib ModbusOpenCapacity
+
+@[default_target] lean_lib ModbusProgress
