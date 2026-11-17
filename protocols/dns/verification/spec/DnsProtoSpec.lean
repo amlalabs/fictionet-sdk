@@ -1609,11 +1609,19 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
   ZoneStructure z cls configured ∧
   -- RFC 1035 4.1.1: an answer obtained from this authoritative zone
   -- reports that authority, rather than merely avoiding false AA claims.
+  -- Section 7.1 excludes QCLASS ANY: such an answer cannot be authoritative.
   ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
-    (∃ qn ∈ q.question, z.Contains qn.qname ∧
-      (qn.qclass = cls ∨ qn.qclass.val = RRClass.any)) → full.header.aa = true) ∧
+    (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true) ∧
   (full.rcode = Rcode.noError → ∀ qn ∈ q.question, z.Contains qn.qname →
     (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
+    -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
+    -- target unless the question selects the CNAME itself. Step 3b's
+    -- direct RR selection applies otherwise. SIG/KEY/NXT may coexist
+    -- with a CNAME (RFC 2181 section 10.1); their presence must not
+    -- turn that restart into a direct answer requirement.
+    (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
+      ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name qn.qname ∧
+        c.type.val = RRType.cname) →
     ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name qn.qname →
       QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a)
 
