@@ -188,7 +188,7 @@ structure Crossing (packet : Bytes) where
 def Exchange (packet : Bytes) (c : Crossing packet) : List Call :=
   [.ingress [queryPacket], .network ⟨.step 0 0 [queryPacket], .stepped c.offered⟩,
    .network ⟨.next 1, .pulled (some queryPacket)⟩,
-   .ip (.packet4 queryPacket false) [.deliver c.delivery] [],
+   .ip (.packet4 queryPacket .unicast) [.deliver c.delivery] [],
    .udp (.ipStep (some (.datagram c.datagram))) (.stepped true),
    .udp (.drainUser socket) (.delivery socket (some (.datagram c.receipt))),
    .dns (.message serverRoute wwwQuery 24) none, .dns .drain (some serverResponse),

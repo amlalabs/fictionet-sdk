@@ -41,7 +41,7 @@ def before : Turn → IpSpec.Machine
   | .repeatQuery => finish (finish IpSpec.RfcExamples.start .first) .malformed
 
 theorem receive_step (t : Turn) :
-    IpSpec.Transition ipConfig (before t) (.packet4 (wire (sample t)) false) (received (before t) t) :=
+    IpSpec.Transition ipConfig (before t) (.packet4 (wire (sample t)) .unicast) (received (before t) t) :=
   ip_receive _ (by cases t <;> rfl) (by cases t <;> rfl) _
 
 theorem release_step (t : Turn) : IpSpec.Transition ipConfig (received (before t) t)
@@ -92,7 +92,7 @@ def cycle (t : Turn) : List Call :=
   let k := sample t
   let body := bytes t
   [.ingress [wire k]] ++ (networkLeg 0 1 (wire k)).map Call.network ++
-  [.ip (.packet4 (wire k) false) [.deliver (delivery k)] [],
+  [.ip (.packet4 (wire k) .unicast) [.deliver (delivery k)] [],
    .udp (incoming k) (.stepped true),
    .ip (.releaseDelivery (delivery k)) [] [],
    .udp (.drainUser socket) (.delivery socket (some (.datagram (receipt k)))),

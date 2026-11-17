@@ -26,7 +26,7 @@ def input : Sample → DnsEngine.Input
 
 def delivery (k : Sample) : StackBoundary.IpDelivery :=
   IpSpec.delivery4 (IpSpec.header4 (wire k)) (IpSpec.payload4 (wire k))
-    (IpSpec.datagram4 (wire k)) (IpSpec.mayReport4 ipConfig (IpSpec.datagram4 (wire k)) false)
+    (IpSpec.datagram4 (wire k)) (IpSpec.mayReport4 ipConfig (IpSpec.datagram4 (wire k)) .unicast)
     (some listener.addr)
 
 theorem ip_initial : IpSpec.Initial ipConfig IpSpec.RfcExamples.start := by
@@ -37,7 +37,7 @@ theorem ip_initial : IpSpec.Initial ipConfig IpSpec.RfcExamples.start := by
   decide
 
 theorem ip_receive (s : IpSpec.Machine) (controls : s.controls = []) (errors : s.errors = [])
-    (k : Sample) : IpSpec.Transition ipConfig s (.packet4 (wire k) false)
+    (k : Sample) : IpSpec.Transition ipConfig s (.packet4 (wire k) .unicast)
       (s.deliver (delivery k)) := by
   cases k <;>
     apply IpSpec.Transition.packet4 _ _ _ _ _ <;>
@@ -59,7 +59,7 @@ theorem ip_receive (s : IpSpec.Machine) (controls : s.controls = []) (errors : s
     | exact IpSpec.IcmpDrain.done _ controls errors
 
 theorem ip_received (k : Sample) :
-    IpSpec.Transition ipConfig IpSpec.RfcExamples.start (.packet4 (wire k) false)
+    IpSpec.Transition ipConfig IpSpec.RfcExamples.start (.packet4 (wire k) .unicast)
       (IpSpec.RfcExamples.start.deliver (delivery k)) :=
   ip_receive _ rfl rfl k
 
@@ -206,7 +206,7 @@ theorem dns_run (k : Sample) :
 UDP listener returns the datagram, and the DNS reader consumes its payload. -/
 theorem from_wire (k : Sample) :
     IpSpec.Initial ipConfig IpSpec.RfcExamples.start ∧
-    IpSpec.Transition ipConfig IpSpec.RfcExamples.start (.packet4 (wire k) false)
+    IpSpec.Transition ipConfig IpSpec.RfcExamples.start (.packet4 (wire k) .unicast)
       (IpSpec.RfcExamples.start.deliver (delivery k)) ∧
     UdpIpBoundary.receive ipConfig (delivery k) = .ok (datagram k, delivery k) ∧
     ∃ s bound after : Runtime,
@@ -234,7 +234,7 @@ open FictionetSpec.Ip (v4Ihl v4Protocol v4MF v4FragmentOffset v4TotalLength byte
 protocol and validity checks refer to the received wire bytes. -/
 structure ListenerPacket (p : Bytes) : Prop where
   valid : IpSpec.WellFormed4 p
-  addressed : IpSpec.Addressed4 ipConfig p false
+  addressed : IpSpec.Addressed4 ipConfig p .unicast
   ihl : v4Ihl p = 5
   whole : v4MF p = false ∧ v4FragmentOffset p = 0
   protocol : v4Protocol (IpSpec.header4 p) = 17
@@ -242,7 +242,7 @@ structure ListenerPacket (p : Bytes) : Prop where
 
 def localDelivery (p : Bytes) :=
   IpSpec.delivery4 (IpSpec.header4 p) (IpSpec.payload4 p) (IpSpec.datagram4 p)
-    (IpSpec.mayReport4 ipConfig (IpSpec.datagram4 p) false) (some listener.addr)
+    (IpSpec.mayReport4 ipConfig (IpSpec.datagram4 p) .unicast) (some listener.addr)
 
 private theorem header_length {p} (h : ListenerPacket p) : (IpSpec.header4 p).length = 20 := by
   have n := h.valid.1
@@ -250,7 +250,7 @@ private theorem header_length {p} (h : ListenerPacket p) : (IpSpec.header4 p).le
 
 theorem dispatch_listener {p} (h : ListenerPacket p) (s : IpSpec.Machine)
     (controls : s.controls = []) (errors : s.errors = []) :
-    IpSpec.Transition ipConfig s (.packet4 p false) (s.deliver (localDelivery p)) := by
+    IpSpec.Transition ipConfig s (.packet4 p .unicast) (s.deliver (localDelivery p)) := by
   have len := header_length h
   have opts : (IpSpec.header4 p).drop 20 = [] := List.drop_eq_nil_of_le (by omega)
   have clean : IpSpec.Clean4 p := by
@@ -265,7 +265,7 @@ theorem dispatch_listener {p} (h : ListenerPacket p) (s : IpSpec.Machine)
         (IpSpec.header4 p).length ≤ 20 by omega)]
     have dispatched := IpSpec.Dispatch4.upper (cfg := ipConfig) (h := IpSpec.header4 p)
       (payload := IpSpec.payload4 p) (fragmented := false) (invoking := IpSpec.datagram4 p)
-      (reportable := IpSpec.mayReport4 ipConfig (IpSpec.datagram4 p) false) s (some listener.addr)
+      (reportable := IpSpec.mayReport4 ipConfig (IpSpec.datagram4 p) .unicast) s (some listener.addr)
       (by rw [h.protocol]; decide) (by rw [h.protocol]; rfl) (by rw [h.destination]; rfl)
     simpa only [stamped, localDelivery] using dispatched
   · exact IpSpec.IcmpDrain.done _ controls errors
@@ -298,7 +298,7 @@ theorem listener_handoff {p} (h : ListenerPacket p) :
   let d : UdpSpec.Datagram := ⟨source, serverAddress, serverAddress,
     (IpSpec.payload4 p).map UdpIpBoundary.octet, [],
     ⟨byteAt (IpSpec.header4 p) 1 % 256, Nat.mod_lt _ (by decide)⟩,
-    IpSpec.mayReport4 ipConfig (IpSpec.datagram4 p) false, false⟩
+    IpSpec.mayReport4 ipConfig (IpSpec.datagram4 p) .unicast, false⟩
   refine ⟨d, ?_, ?_, ?_⟩
   · simp only [UdpIpBoundary.receive, localDelivery, IpSpec.delivery4, h.protocol, h.destination,
       sourceOk, serverOk, opts, List.map_nil, ne_eq, not_true_eq_false, ite_false, Bool.not_false,
