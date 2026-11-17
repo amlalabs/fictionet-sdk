@@ -345,6 +345,58 @@ theorem authorityVisits_bound (zs : List Zone) (fuel : Nat) (q : Dns.Question) :
     simp only [Nat.add_mul, Nat.one_mul]
     omega
 
+/-- A DNAME substitution and a CNAME hop each spend one primary lookup
+round. A round can inspect the selected zone and the current path. -/
+def primaryAnswerInVisits (zs : List Zone) (qt : Nat) (cls : Fin (2^16)) :
+    Nat → Dns.Name → List Dns.Name → Nat
+  | 0, _, _ => 1
+  | fuel+1, n, seen =>
+    match bestZone zs n cls with
+    | none => 1
+    | some z =>
+      match z.dnameFor n cls with
+      | some (_, .yxdomain) => 1
+      | some (_, .redirected target) =>
+        if qt = 5 || (n :: seen).any (sameName target) then 1
+        else 1 + primaryAnswerInVisits zs qt cls fuel target (n :: seen)
+      | _ =>
+        match z.cnameHop n qt cls with
+        | none => 1
+        | some (target, _) =>
+          if (n :: seen).any (sameName target) then 1
+          else 1 + primaryAnswerInVisits zs qt cls fuel target (n :: seen)
+
+theorem primaryAnswerInVisits_bound (zs : List Zone) (qt : Nat) (cls : Fin (2^16))
+    (fuel : Nat) (name : Dns.Name) (seen : List Dns.Name) :
+    primaryAnswerInVisits zs qt cls fuel name seen ≤ fuel + 1 := by
+  fun_induction primaryAnswerInVisits zs qt cls fuel name seen <;> omega
+
+def primaryAuthorityVisits (zs : List Zone) (fuel : Nat) (q : Dns.Question) : Nat :=
+  if q.qclass.val = 255 then
+    1 + (((zs.map (·.rclass)).eraseDups).map fun cls =>
+      primaryAnswerInVisits zs q.qtype.val cls fuel q.qname []).sum
+  else 1 + primaryAnswerInVisits zs q.qtype.val q.qclass fuel q.qname []
+
+theorem primaryAuthorityVisits_bound (zs : List Zone) (fuel : Nat) (q : Dns.Question) :
+    primaryAuthorityVisits zs fuel q ≤ 1 + ((zs.map (·.rclass)).eraseDups.length + 1) * (fuel + 1) := by
+  have sumBound (classes : List (Fin (2^16))) :
+      (classes.map fun cls => primaryAnswerInVisits zs q.qtype.val cls fuel q.qname []).sum ≤
+        classes.length * (fuel + 1) := by
+    induction classes with
+    | nil => simp
+    | cons cls classes ih =>
+      have h := primaryAnswerInVisits_bound zs q.qtype.val cls fuel q.qname []
+      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
+      omega
+  unfold primaryAuthorityVisits
+  split
+  · have h := sumBound (zs.map (·.rclass)).eraseDups
+    simp only [Nat.add_mul, Nat.one_mul]
+    omega
+  · have h := primaryAnswerInVisits_bound zs q.qtype.val q.qclass fuel q.qname []
+    simp only [Nat.add_mul, Nat.one_mul]
+    omega
+
 /-- Costed runs carry every original transition, its actual output and
 next state, the input admission proof, and the total turn count. -/
 inductive WorkRun (cfg : Config) : State → List Input → List (Option Output) → State → Nat → Prop

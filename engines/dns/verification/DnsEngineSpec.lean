@@ -523,6 +523,78 @@ def authorityPlan (zs : List Zone) (fuel : Nat) (q : Question) : AnswerPlan :=
       distinct (plans.flatMap (·.authority))⟩
   else answerIn zs q.qtype.val q.qclass fuel q.qname [] none
 
+/-- The first applicable DNAME when descending from the zone apex.
+Only an authoritative DNAME in the selected class can redirect. Looking
+at ancestors from the root also occludes stray data beneath a DNAME. -/
+def Zone.dnameFor (z : Zone) (n : Name) (cls : Fin (2^16)) :
+    Option (RR × Dns.DnameResult) :=
+  let records := z.eligible
+  (ancestors n).reverse.findSome? fun owner =>
+    (atName records owner cls).findSome? fun r =>
+      if r.type.val = 39 then
+        match r.rdata with
+        | .fields [] [target] [] =>
+          match n.dnameSubstitute r.name target with
+          | .unmatched => none
+          | result => some (r, result)
+        | _ => none
+      else none
+
+/-- RFC 6672 section 3.1. The synthesized alias has the query's owner
+and the source DNAME's class and TTL. -/
+def synthesizedCname (owner target : Name) (source : RR) : RR :=
+  ⟨owner, 5, source.rclass, source.ttlRaw, .cname target⟩
+
+/-- A nonterminal CNAME from the ordinary authority path. At a cut there
+is a referral, and CNAME and ANY queries take the data at the node. -/
+def Zone.cnameHop (z : Zone) (n : Name) (qt : Nat) (cls : Fin (2^16)) :
+    Option (Name × List RR) := do
+  if qt = 5 || qt = 255 || (z.cutFor n).isSome then none else
+    let src ← z.source n
+    let node := (atName z.eligible src cls).map fun r => { r with name := n }
+    let target ← cnameTarget node
+    some (target, node.filter fun r => r.type.val == 5)
+
+def AnswerPlan.prepend (p : AnswerPlan) (aliases : List RR) : AnswerPlan :=
+  { p with answer := aliases ++ p.answer }
+
+/-- RFC 6672 section 3.2. DNAME and CNAME continuation spend the same
+fuel and share the same case-insensitive loop check. An ordinary terminal
+lookup uses the existing selection of data, referrals and negative SOAs. -/
+def primaryAnswerIn (zs : List Zone) (qt : Nat) (cls : Fin (2^16)) :
+    Nat → Name → List Name → Option Bool → AnswerPlan
+  | 0, n, seen, first => answerIn zs qt cls 0 n seen first
+  | fuel+1, n, seen, first =>
+    let ordinary := answerIn zs qt cls (fuel+1) n seen first
+    match bestZone zs n cls with
+    | none => ordinary
+    | some z =>
+      let aa := first.getD true
+      match z.dnameFor n cls with
+      | some (source, .yxdomain) => ⟨aa, Dns.Rcode.yxDomain, [source], []⟩
+      | some (source, .redirected target) =>
+        let aliases := [source, synthesizedCname n target source]
+        if qt = 5 then ⟨aa, 0, aliases, []⟩
+        else if (n :: seen).any (sameName target) then ⟨false, 2, aliases, []⟩
+        else (primaryAnswerIn zs qt cls fuel target (n :: seen) (some aa)).prepend aliases
+      | _ =>
+        match z.cnameHop n qt cls with
+        | none => ordinary
+        | some (target, aliases) =>
+          if (n :: seen).any (sameName target) then ordinary
+          else (primaryAnswerIn zs qt cls fuel target (n :: seen) (some aa)).prepend aliases
+
+def primaryAuthorityPlan (zs : List Zone) (fuel : Nat) (q : Question) : AnswerPlan :=
+  if q.qclass.val = 255 then
+    let classes := (zs.map (·.rclass)).eraseDups
+    let plans := classes.map fun cls => primaryAnswerIn zs q.qtype.val cls fuel q.qname [] none
+    let rcode :=
+      if plans.any (fun p => p.rcode == 2) then 2
+      else if plans.any (fun p => p.rcode == Dns.Rcode.yxDomain) then Dns.Rcode.yxDomain
+      else if classes.isEmpty then 5 else 0
+    ⟨false, rcode, distinct (plans.flatMap (·.answer)), distinct (plans.flatMap (·.authority))⟩
+  else primaryAnswerIn zs q.qtype.val q.qclass fuel q.qname [] none
+
 /-- Available authoritative addresses take precedence over glue. No remote
 lookups and no following aliases are done for additional data (RFC 2181
 section 10.3). Each selected set is included whole in the response plan. -/
@@ -1510,7 +1582,7 @@ permits out-of-order completion. No application-provided arbitrary response
 can bypass zone ownership, CNAME processing, negative SOAs or RRSet rules. -/
 def answerQuestion (cfg : Config) (s : State) (a : Asked) : State :=
   let plan := match a.query.question with
-    | [q] => authorityPlan a.zones cfg.workLimit q
+    | [q] => primaryAuthorityPlan a.zones cfg.workLimit q
     | _ => ⟨false, 1, [], []⟩
   enqueue { s with asked := s.asked.filter fun x => x.handle != a.handle }
     (serverOutput cfg a.route a.query plan a.zones)
@@ -2921,10 +2993,10 @@ theorem queryMessage_querySenderRules (a : Attempt)
   rcases hopt with h | ⟨size, h⟩
   · simp [Dns.QuerySenderRules, Dns.SenderRules, queryMessage, h,
       Dns.Message.rcode, Dns.Message.opt?, Dns.Message.records, Dns.Message.additionalRRs,
-      Dns.Rcode.refused, Dns.Opcode.status]
+      Dns.Opcode.status]
   · simp [Dns.QuerySenderRules, Dns.SenderRules, queryMessage, queryOpt, h,
       Dns.Message.rcode, Dns.Message.opt?, Dns.Message.records, Dns.Message.additionalRRs,
-      Dns.Rcode.refused, Dns.Opcode.status]
+      Dns.Opcode.status]
     intro pre x post hx
     cases pre <;> simp_all
 

@@ -1,4 +1,4 @@
-import DnsAuthoritativeWire
+import DnsDname
 import DnsMalformedExists
 import DnsQuestions
 
@@ -21,7 +21,7 @@ def ResponsesWritable (s : State) : Prop := ∀ o ∈ s.output, OutputResponseWr
 
 private def AskedResponseWritable (cfg : Config) (a : Asked) : Prop :=
   (let plan := match a.query.question with
-    | [qn] => authorityPlan a.zones cfg.workLimit qn
+    | [qn] => primaryAuthorityPlan a.zones cfg.workLimit qn
     | _ => ⟨false, 1, [], []⟩
    ∃ out, Writes (serverOutput cfg a.route a.query plan a.zones) out) ∧
   ∃ out, Writes (serverOutput cfg a.route a.query ⟨false, 2, [], []⟩ []) out
@@ -33,7 +33,7 @@ private theorem askedResponses_of_valid {cfg : Config} {s : State}
     (hz : ZoneSnapshotsValid s) (hs : AskedStandard s) (hn : AskedQuestionsValid s) :
     AskedResponsesWritable cfg s := by
   intro a ha
-  exact ⟨answered_output_writes cfg a (hz.2 a ha) (hn a ha) (hs a ha).2,
+  exact ⟨Dname.primary_answered_output_writes cfg a (hz.2 a ha) (hn a ha) (hs a ha).2,
     servfail_serverOutput_writes cfg a.route a.query (hs a ha).2 (hn a ha)⟩
 
 private theorem askedResponses_subset {cfg : Config} {s t : State}

@@ -108,12 +108,12 @@ def ResponseCode (q : Dns.Message) (code : Nat) : Prop :=
   (q.header.opcode.val = 0 ∨ Dns.UnsupportedQuestionError q.header.opcode code)
 
 theorem normalResponseCode {q : Dns.Message} {code : Nat}
-    (he : immediateError q = none) (hc : code ≤ 5) : ResponseCode q code := by
+    (he : immediateError q = none) (hc : code ≤ Dns.Rcode.yxDomain) : ResponseCode q code := by
   cases ho : q.opt? <;>
     simp only [immediateError, ho, Option.any_none, Option.any_some] at he
   all_goals repeat' first | split at he | cases he
   all_goals simp_all [ResponseCode, Dns.StandardQuestionOverflow, Dns.UnsupportedQuestionError,
-    Dns.Rcode.formErr, Dns.Rcode.badVers]
+    Dns.Rcode.formErr, Dns.Rcode.badVers, Dns.Rcode.yxDomain]
   all_goals omega
 
 theorem errorResponseCode {q : Dns.Message} {code : Nat}
