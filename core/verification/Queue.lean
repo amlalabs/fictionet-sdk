@@ -1,6 +1,10 @@
-import FictionetCore
-import Table
-import QueueFacts
+module
+
+public import FictionetCore
+public import Table
+public import QueueFacts
+
+@[expose] public section
 
 /-! # The fixed queue
 
