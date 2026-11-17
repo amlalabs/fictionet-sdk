@@ -276,6 +276,9 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms retire_noncesHeld
 #print axioms receiveJoinSyn_liveCount
 #print axioms startJoin_at_capacity
+#print axioms startJoin_collision_reserves
+#print axioms tick_after_closed
+#print axioms pathFor_fresh_ge_next
 #print axioms startJoin_liveCount
 #print axioms Parts.join_busy
 #print axioms refuseJoinSyn_no_allocation

@@ -29,10 +29,8 @@ noncomputable def events : Nat → Event := MptcpEngine.Execution.eventOf states
 
 theorem same_time_step (s : State) (time : Nat) (input : Input)
     (clock : s.now = time) (allowed : Allowed random s input) :
-    Step random s time input (finish (act random s input)) := by
-  refine ⟨by omega, (fun _ => clock.symm), allowed, ?_⟩
-  have same : { s with now := time } = s := by rw [← clock]
-  rw [same]
+    Step random s time input (finish (act random s input)) :=
+  MptcpEngine.Execution.step_at_same_time random s time input clock allowed
 
 theorem handshake_now : (stateAfter 3).now = 0 := by decide +kernel
 
