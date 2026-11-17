@@ -8,6 +8,9 @@ import DnsClientCapacity
 import DnsAliasCapacity
 import DnsConnectionCapacity
 import DnsWorld
+import DnsPlatform
+import DnsQuestions
+import DnsNegative
 
 namespace DnsEngine.Satisfiable
 
@@ -22,6 +25,8 @@ def ZoneOperations (zs : List Zone) : Prop :=
   (∀ cfg q qn, Semantics.AnswerTtls zs
     (responseMessage cfg q (authorityPlan zs cfg.workLimit qn)).answer) ∧
   (∀ fuel qn, Semantics.AuthorityOrigin zs (authorityPlan zs fuel qn)) ∧
+  (∀ qt cls fuel n seen first,
+    Semantics.FixedAuthorityOrigin zs (answerIn zs qt cls fuel n seen first)) ∧
   (∀ cfg q qn, q.question = [qn] →
     Dns.AaOnlyForServedZones (zs.map fun z => (Semantics.protocolZone z, z.rclass))
       (responseMessage cfg q (authorityPlan zs cfg.workLimit qn))) ∧
@@ -42,10 +47,30 @@ theorem response_recursion (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
 
 theorem zoneOperations_of_valid {zs : List Zone} (hz : ZonesValid zs) : ZoneOperations zs := by
   have h := Semantics.protocol_authority_operations hz
-  exact ⟨h.1, h.2.1, h.2.2, Semantics.response_authority_aa zs,
+  exact ⟨h.1, h.2.1, h.2.2, Semantics.answerIn_authority_shape hz, Semantics.response_authority_aa zs,
     fun cfg q qn hq _ hb => Authority.response_complete_selected hz cfg q qn hq hb,
     response_recursion, Provisioning.provisioning_rules hz,
     World.admitted_world_provisioning hz, World.world_records_wellformed hz⟩
+
+def EnvironmentExample : Prop :=
+  IdealEntropy modelConfig Platform.weight ∧
+  (∀ history id port, 0 < Platform.weight history id port ↔ UsablePort modelConfig port) ∧
+  EntropyFrom Platform.weight clientInputs ∧ EntropyFrom Platform.weight retryInputs ∧
+  EntropyFrom Platform.weight tcInputs ∧
+  PortExclusionsUnavailable modelConfig Platform.unavailable ∧
+  (∀ port, ¬ Platform.unavailable port) ∧
+  ZoneAvailableOnTwoServers Platform.available zone ∧
+  ((∀ a b, Platform.draw a = Platform.draw b → a = b) ∧
+    (∀ id port, UsablePort modelConfig port → ∃ seed, Platform.draw seed = (id, port)) ∧
+    (∀ seed, UsablePort modelConfig (Platform.draw seed).2)) ∧
+  (Platform.Server.primary ≠ Platform.Server.backup ∧
+    (Platform.binding .primary).addr ≠ (Platform.binding .backup).addr ∧
+    (Platform.sourceBinding .primary).addr ≠ (Platform.sourceBinding .backup).addr)
+
+theorem environment_example : EnvironmentExample :=
+  ⟨Platform.ideal, Platform.full_support, Platform.runs_from.1, Platform.runs_from.2.1,
+    Platform.runs_from.2.2, Platform.exclusions_unavailable, Platform.source_ports_available,
+    Platform.two_authoritative_servers, Platform.draw_bijection, Platform.independent_hosts⟩
 
 /-- All engine fields and concrete non-vacuity runs coexist with universal
 zone operation contracts on every reachable configuration and held query
@@ -61,11 +86,16 @@ theorem model_joint_witness : ModelExample ∧
       [none, some apiBusy, none, none, some queryOut, none, some lookupResult, none, none] ∧
       modelEngine.view (modelEngine.run (modelEngine.start creditConfig) cachedReuseInputs).2 =
         { cachedReady with lookups := [pending0], draws := [(drawId, drawPort)] }) ∧
+    EnvironmentExample ∧
+    Dns.NegativeSoaTtl (Semantics.protocolZone zone) zone.records anyNoDataQuery
+      (responseMessage modelConfig anyNoDataQuery
+        (authorityPlan [zone] modelConfig.workLimit anyNoDataQuestion)) ∧
     ∀ cfg, Admitted cfg → ∀ st, modelEngine.Reachable cfg st →
       retainedCredits (modelEngine.view st) ≤ cfg.maxRetained ∧
       runtimeSlots (modelEngine.view st) ≤ cfg.maxRetained + 1025 ∧
       HistoriesBounded (modelEngine.view st) ∧
       ConnectionsValid (modelEngine.view st) ∧
+      AskedQuestionsValid (modelEngine.view st) ∧
       UniqueHandles (modelEngine.view st).lookups ∧
       TracesBounded cfg (modelEngine.view st) ∧
       RemovedBound (modelEngine.view st) ∧
@@ -77,11 +107,12 @@ theorem model_joint_witness : ModelExample ∧
             (responseMessage cfg a.query (authorityPlan a.zones cfg.workLimit qn)) := by
   refine ⟨model_witness, (unsupported_oversized_run model_obligations).1,
     (unsupported_oversized_run model_obligations).2, apiBusyRun model_obligations,
-    cachedReuseRun model_obligations, ?_⟩
+    cachedReuseRun model_obligations, environment_example, anyNoData_negative_contract, ?_⟩
   intro cfg hc st hr
   have hz := model_obligations.zoneSnapshotsValid hc hr
   refine ⟨model_obligations.retained_bound hc hr, model_obligations.runtime_slots_bound hc hr,
     model_obligations.histories_bound hc hr, model_obligations.connections_valid hc hr,
+    model_obligations.asked_questions_valid hc hr,
     model_obligations.uniqueHandles hc hr, model_obligations.traces_bound hc hr,
     model_obligations.removed_bound hc hr, model_obligations.aliases_bound hc hr,
     model_obligations.results_bound hc hr, zoneOperations_of_valid hz.1, ?_⟩
@@ -92,6 +123,7 @@ theorem model_joint_witness : ModelExample ∧
 
 #print axioms response_recursion
 #print axioms zoneOperations_of_valid
+#print axioms environment_example
 #print axioms model_joint_witness
 
 end DnsEngine.Satisfiable
