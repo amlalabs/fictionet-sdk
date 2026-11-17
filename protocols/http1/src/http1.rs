@@ -1356,14 +1356,15 @@ impl<const CAP: usize> Parse for Message<CAP> {
 
 fn show_text<V: View>(name: &'static str, span: Span, place: Place<'_>, view: &mut V) {
     let span = place.span(span);
-    view.field(
-        Name::Is(name),
-        span,
-        match span.of(place.input) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
-        },
-    );
+    let value = text_value(span, place.input);
+    view.field(Name::Is(name), span, value);
+}
+
+fn text_value(span: Span, input: &[u8]) -> Value<'_> {
+    match span.of(input) {
+        Some(bytes) => Value::Text(bytes),
+        None => Value::Missing,
+    }
 }
 
 #[cfg(test)]
