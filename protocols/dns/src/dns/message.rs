@@ -1,7 +1,7 @@
 //! DNS headers, questions, records and compression, under RFC 1035 and
 //! RFC 3596. Names and RDATA remain spans in bytes held by the caller.
 //! Compression history contains suffix lengths at label positions, never
-//! wire bytes. Only the fourteen bit pointer address space needs history.
+//! wire bytes. Only the fourteen bit pointer address space needs retained history.
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
@@ -58,14 +58,11 @@ impl Name {
     /// discarded; the machine retains only expanded suffix lengths.
     pub fn parser(prefix: &[u8]) -> ReadName {
         let mut lengths = [0; 16384];
-        let mut at = 12;
-        while at < lengths.len().min(prefix.len()) {
-            if let Ok((size, _)) = suffix_length(prefix, at, prefix.len()) {
-                if let Some(length) = lengths.get_mut(at) {
-                    *length = size;
-                }
-            }
-            at += 1;
+        // Short prefixes need no scratch entries beyond their last byte.
+        if prefix.len() <= 256 {
+            NameHistory::<256>::read(prefix, &mut lengths);
+        } else {
+            NameHistory::<PREFIX_SUFFIXES>::read(prefix, &mut lengths);
         }
         ReadName {
             lengths,
@@ -94,6 +91,125 @@ impl Name {
             limit: self.wire.end,
             done: false,
         })
+    }
+}
+
+// A suffix starting in the pointer window can end outside it. The maximum
+// expanded name length bounds that literal tail, regardless of pointer depth.
+const PREFIX_SUFFIXES: usize = 16384 + 255;
+
+struct NameHistory<const N: usize> {
+    ends: [u16; N],
+    sizes: [u8; N],
+    waiting: [u16; N],
+    links: [u16; N],
+}
+
+impl<const N: usize> NameHistory<N> {
+    fn read(prefix: &[u8], lengths: &mut [u8; 16384]) {
+        if prefix.len() <= 12 {
+            return;
+        }
+        let mut history = Self {
+            ends: [0; N],
+            sizes: [0; N],
+            waiting: [0; N],
+            links: [0; N],
+        };
+        let mut at = 12;
+        while at < prefix.len().min(N) {
+            history.byte(prefix, at, lengths);
+            at += 1;
+        }
+    }
+
+    fn byte(&mut self, prefix: &[u8], at: usize, lengths: &mut [u8; 16384]) {
+        let tag = match prefix.get(at) {
+            Some(&tag) => tag,
+            None => return,
+        };
+        if tag == 0 {
+            self.complete(at, 1, at + 1, 0, lengths);
+            return;
+        }
+        match tag & 0xc0 {
+            0 => {
+                let after = at + usize::from(tag) + 1;
+                if after < N {
+                    self.sizes[at] = tag + 1;
+                    self.links[at] = self.waiting[after];
+                    self.waiting[after] = at as u16;
+                }
+            }
+            0xc0 => {
+                let low = match prefix.get(at + 1) {
+                    Some(&low) => low,
+                    None => return,
+                };
+                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
+                if target < 12 {
+                    return;
+                }
+                if target >= at {
+                    return;
+                }
+                let size = lengths[target];
+                if size == 0 {
+                    return;
+                }
+                let before = usize::from(self.ends[target]);
+                if before > at {
+                    return;
+                }
+                self.complete(at, size, at + 2, before, lengths);
+            }
+            _ => {}
+        }
+    }
+
+    // Each literal adds one forward edge. Completing a suffix drains its
+    // waiting edges once; pointers consult completed results without walking.
+    fn complete(
+        &mut self,
+        at: usize,
+        size: u8,
+        end: usize,
+        before: usize,
+        lengths: &mut [u8; 16384],
+    ) {
+        self.sizes[at] = size;
+        let mut pending = at;
+        while pending != 0 {
+            let suffix = pending;
+            pending = usize::from(self.links[suffix]);
+            if suffix < lengths.len() {
+                lengths[suffix] = self.sizes[suffix];
+                self.ends[suffix] = end as u16;
+            }
+            let mut parent = usize::from(self.waiting[suffix]);
+            while parent != 0 {
+                let label = parent;
+                parent = usize::from(self.links[label]);
+                pending = self.ready(label, self.sizes[suffix], before, pending);
+            }
+        }
+    }
+
+    fn ready(&mut self, label: usize, suffix: u8, before: usize, pending: usize) -> usize {
+        // A waiting label holds its literal width. A ready label holds the
+        // expanded suffix length, so each wire tag is inspected only once.
+        let expanded = u16::from(suffix) + u16::from(self.sizes[label]);
+        if expanded > 255 {
+            return pending;
+        }
+        // A compressed target must finish before the whole literal prefix
+        // that references it, including each earlier label.
+        if before > label {
+            return pending;
+        }
+        self.sizes[label] = expanded as u8;
+        self.links[label] = pending as u16;
+        label
     }
 }
 
@@ -1520,6 +1636,119 @@ mod tests {
                 start: prefix.len(),
                 end: bytes.len(),
             });
+        }
+        Ok(())
+    }
+
+    fn compression_history_chain(count: usize) -> Result<(), Error> {
+        let mut prefix = vec![0; 12];
+        prefix[4..6].copy_from_slice(&((count + 1) as u16).to_be_bytes());
+        prefix.extend([0, 0, 1, 0, 1]);
+        let mut last = 12;
+        for _ in 1..count {
+            let pointer = (last as u16 | 0xc000).to_be_bytes();
+            last = prefix.len();
+            prefix.extend(pointer);
+            prefix.extend([0, 1, 0, 1]);
+        }
+        let parser = Name::parser(std::hint::black_box(&prefix));
+        assert_eq!(parser.lengths[last], 1);
+        let pointer = (last as u16 | 0xc000).to_be_bytes();
+        let out = run(parser, &[&pointer])?;
+        assert_eq!(
+            out.first().ok_or(Flaw::Cut)?.found().wire,
+            Span {
+                start: prefix.len(),
+                end: prefix.len() + 2,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn compression_history_chain_small() -> Result<(), Error> {
+        compression_history_chain(128)
+    }
+
+    #[test]
+    fn compression_history_chain_medium() -> Result<(), Error> {
+        compression_history_chain(512)
+    }
+
+    #[test]
+    fn compression_history_chain_large() -> Result<(), Error> {
+        compression_history_chain(2048)
+    }
+
+    #[test]
+    fn compression_history_chain_window() -> Result<(), Error> {
+        compression_history_chain(2700)
+    }
+
+    fn check_history(prefix: &[u8]) {
+        let parser = Name::parser(prefix);
+        for at in 12..prefix.len().min(parser.lengths.len()) {
+            let expected = match suffix_length(prefix, at, prefix.len()) {
+                Ok((size, _)) => size,
+                Err(_) => 0,
+            };
+            assert_eq!(parser.lengths[at], expected, "suffix at {at}");
+        }
+    }
+
+    #[test]
+    fn compression_history_matches_independent_suffix_validation() {
+        for end in [255, 256, 257, 16383, 16384, 16385] {
+            let mut prefix = vec![0xff; end];
+            prefix[12] = 0;
+            prefix[end - 2] = 0xc0;
+            prefix[end - 1] = 12;
+            check_history(&prefix);
+        }
+        for bytes in [
+            &b"\x01x\xc0\x0c"[..],
+            &b"\x01\0\xc0\x0d"[..],
+            &b"\x02\0\0\xc0\x0d"[..],
+        ] {
+            let mut prefix = vec![0; 12];
+            prefix.extend(bytes);
+            check_history(&prefix);
+        }
+        let mut prefix = vec![0; 12];
+        let mut state = 17u32;
+        for _ in 0..128 {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            match state % 6 {
+                0 => prefix.push(0),
+                1 => prefix.extend([1, state as u8, 0]),
+                2 => {
+                    let target = 12 + state as usize % (prefix.len() - 11);
+                    prefix.extend((target as u16 | 0xc000).to_be_bytes());
+                }
+                3 => prefix.extend([1, state as u8, 0xc0, 12]),
+                4 => prefix.extend([63, 0xff, 0, 0xc0]),
+                _ => prefix.extend([0x40, 0x80, 0xff, state as u8]),
+            }
+            check_history(&prefix);
+        }
+    }
+
+    #[test]
+    fn compression_history_keeps_names_crossing_the_pointer_window() -> Result<(), Error> {
+        for tail in [&b"\0"[..], &b"\xc0\x0c"[..]] {
+            let mut prefix = vec![0xff; 16383];
+            prefix[12] = 0;
+            for length in [63u8, 63, 63, 61] {
+                prefix.push(length);
+                prefix.extend(core::iter::repeat_n(b'x', usize::from(length)));
+            }
+            prefix.extend(tail);
+            check_history(&prefix);
+            assert!(run(Name::parser(&prefix), &[b"\xff\xff"]).is_ok());
+            assert!(run(Name::parser(&prefix), &[b"\x01x\xff\xff"]).is_err());
+            assert_eq!(prefix.pop(), Some(tail[tail.len() - 1]));
+            check_history(&prefix);
+            assert!(run(Name::parser(&prefix), &[b"\xff\xff"]).is_err());
         }
         Ok(())
     }
