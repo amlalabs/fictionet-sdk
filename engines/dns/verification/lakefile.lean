@@ -48,3 +48,7 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsCountEncoding
 
 @[default_target] lean_lib DnsLiteralOpt
+
+@[default_target] lean_lib DnsLiteralPacket
+
+@[default_target] lean_lib DnsOptPacket
