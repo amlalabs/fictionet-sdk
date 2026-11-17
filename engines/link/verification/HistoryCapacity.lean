@@ -56,6 +56,11 @@ theorem fold_histories {α : Type} (f : State → α → State)
   | nil => rfl
   | cons x xs ih => exact (ih _).trans (frame _ _)
 
+@[simp] theorem failArp_histories (s : State) (destination : Bytes) :
+    histories (failArp s destination) = histories s := by
+  unfold failArp
+  exact fold_histories _ (fun acc q => emit_histories acc (.unresolved4 q)) _ _
+
 @[simp] theorem failNeighbor_histories (s : State) (a : Ip6) :
     histories (failNeighbor s a) = histories s := by
   simp only [failNeighbor, removeNeighbor_histories]
@@ -490,7 +495,7 @@ theorem effects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
   · exact unique_frame (failNeighbor_histories _ _) old
   · exact unique_frame (collectNeighbor_histories _ _) old
   · exact old
-  · exact old
+  · exact unique_frame (failArp_histories _ _) old
   · exact reinitialize_unique _ _ old
   · exact linkAddressChanged_unique _ _ _ old
   · split <;> exact old

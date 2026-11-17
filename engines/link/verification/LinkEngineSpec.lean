@@ -21,7 +21,7 @@ from the hardware address.
 | RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.Resolves`, `Arp.IsRequest`, `Arp.EthRequestEncodes` |
 | RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp`, `receiveArp_receive` |
 | RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
-| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `step` |
+| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `failArp`, `step` |
 | RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
 | RFC 2464 2 | Ignore MTUs above 1500 or a smaller configured value | `Config.Valid`, `raOption` |
 | RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the supplied identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress` |
@@ -552,6 +552,10 @@ inductive Output where
   | ipv4 (destination : Bytes) (packet : Packet4)
   | ipv6 (destination : Mac) (packet : Packet6)
   | addressUnreachable (packet : Packet6) (code : Nat)
+  /-- RFC 1122 section 2.3.2.1: an IPv4 packet that waited for an address
+  the higher layer reported as failed, handed back to IP unsent. It is the
+  IPv4 counterpart of `addressUnreachable`. -/
+  | unresolved4 (packet : Packet4)
   | noRoute (packet : Packet6)
   | invalidSource (packet : Packet6)
   | listen (group : Ip6)
@@ -1485,6 +1489,19 @@ theorem serviceArp_request (s : State) (p : Packet4) (valid : s.config.Valid)
 
 #print axioms serviceArp_request
 
+/-- RFC 1122 section 2.3.2.1 "Higher-layer Advice": a delivery failure
+reported for `destination` invalidates its cache entry. The packets that
+waited for that address (section 2.3.2.2) go back to IP as `unresolved4`,
+as `failNeighbor` returns a failed neighbor's queue (RFC 4861 section
+7.3.3). The flood-limit history stays, so the next request for the address
+still waits its interval. -/
+def failArp (s : State) (destination : Bytes) : State :=
+  let waiting := s.arpPending.filter (fun q => q.destination == destination)
+  let s := { s with
+    arp := s.arp.filter (fun e => e.spa != destination)
+    arpPending := s.arpPending.filter (fun q => q.destination != destination) }
+  waiting.foldl (fun acc q => emit acc (.unresolved4 q)) s
+
 /-- RFC 4862 section 5.5.4 lifetime expiry operates during DAD too;
 preferred expiry deprecates assigned addresses but never assigns a tentative one. -/
 def expireAddress (s : State) (address : Ip6) : State :=
@@ -1626,7 +1643,7 @@ def effects (s : State) (a : Action) (c : Choices) : Option Output × State :=
   | .linkFailure address => (none, failNeighbor s address)
   | .collectNeighbor address => (none, collectNeighbor s address)
   | .collectDestination address => (none, collectDestination s address)
-  | .arpFailure destination => (none, { s with arp := s.arp.filter (fun e => e.spa != destination) })
+  | .arpFailure destination => (none, failArp s destination)
   | .reinitialize => (none, reinitialize s c)
   | .linkAddressChanged mac => (none, linkAddressChanged s mac c)
   | .drain => match s.out with
@@ -1759,6 +1776,11 @@ example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
 
 /-- RFC 1122 section 2.3.2.1 throttle history survives cache invalidation. -/
 example : serviceArp requested data4 = requested := by decide
+/-- RFC 1122 section 2.3.2.1: failure advice returns the waiting packet to IP
+and keeps the flood-limit history. -/
+example : (failArp requested data4.destination).arpPending = [] ∧
+    (failArp requested data4.destination).out = requested.out ++ [.unresolved4 data4] ∧
+    (failArp requested data4.destination).lastArp = requested.lastArp := by decide
 example : arpAllowed { requested with now := 999, arp := [] } Link.Examples.yIp = false ∧
     arpAllowed { requested with now := 1000, arp := [] } Link.Examples.yIp = true := by decide
 example : receiveArp requested { reply with hrd := 2 } = requested := by decide
