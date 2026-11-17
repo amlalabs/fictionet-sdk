@@ -337,7 +337,7 @@ abbrev negotiated : Negotiated := Examples.negotiated
 
 theorem config_valid : ConfigValid config := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide +kernel⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config, Examples.config], rfl⟩⟩
     intro setting member
     have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨6, 16384⟩ := by
@@ -780,7 +780,7 @@ def serverTrust : SetupTrust where
 
 theorem serverConfig_valid : ConfigValid serverConfig := by
   refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-    by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide +kernel⟩
   · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [serverConfig], rfl⟩⟩
     intro setting member
     simp only [serverConfig, List.mem_cons, List.not_mem_nil, or_false] at member
