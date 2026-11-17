@@ -10,7 +10,7 @@ namespace ModbusClosed
 and removes only the row selected by the shared table search. -/
 theorem closed_spec {C : Usize} (s : Connections C) (id : U64) :
     ∃ found next, Connections.closed s id = ok (found, next) ∧
-      next.next_connection = s.next_connection ∧
+      next.newest = s.newest ∧
       (found = false → next = s) ∧
       (found = true → ∃ j,
         s.rows.rows.val.findIdx? (TableProofs.hit (fun k => decide (id = k))) = some j ∧

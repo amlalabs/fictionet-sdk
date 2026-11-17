@@ -28,18 +28,18 @@ def Connections.opened
   {C : Std.Usize} (self : Connections C) (connection : Connection) :
   Result (Bool × (Connections C))
   := do
-  if connection.id < self.next_connection
-  then ok (false, self)
-  else
-    if connection.id = core.num.U64.MAX
-    then ok (false, self)
-    else
-      let (r, t) ←
-        fictionet_core.table.Table.insert self.rows connection.id connection
-      match r with
-      | core.result.Result.Ok _ =>
-        let i ← connection.id + 1#u64
-        ok (true, { next_connection := i, rows := t })
-      | core.result.Result.Err _ => ok (false, { self with rows := t })
+  let (o, connection1, fresh) ←
+    match self.newest with
+    | none => ok (none, connection, true)
+    | some newest => ok (self.newest, connection, newest < connection.id)
+  if fresh
+  then
+    let (r, t) ←
+      fictionet_core.table.Table.insert self.rows connection1.id connection1
+    match r with
+    | core.result.Result.Ok _ =>
+      ok (true, { newest := (some connection1.id), rows := t })
+    | core.result.Result.Err _ => ok (false, { newest := o, rows := t })
+  else ok (false, { self with newest := o })
 
 end fictionet_engine_modbus

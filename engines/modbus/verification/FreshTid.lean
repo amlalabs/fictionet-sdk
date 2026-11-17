@@ -12,15 +12,18 @@ def Represents {Q : Type} (runtime : ClientPending Q) (s : Spec.State) : Prop :=
     runtime.rows.rows.val[p.tid.val]? = some (some row)
 
 /-- Reservation uses the first vacant table position as its transaction
-identifier; a full table refuses without changing state. -/
-theorem reserve_spec {Q : Type} (runtime : ClientPending Q) (pending : Pending Q) :
-    ∃ tid next, ClientPending.reserve runtime pending = ok (tid, next) ∧
+identifier, keyed by its connection and not yet sent; a full table refuses
+without changing state. -/
+theorem reserve_spec {Q : Type} (runtime : ClientPending Q) (connection : U64) (request : Q) :
+    ∃ tid next, ClientPending.reserve runtime connection request = ok (tid, next) ∧
       (tid = none → next = runtime) ∧
       (∀ value, tid = some value → ∃ j,
         runtime.rows.rows.val.findIdx? Option.isNone = some j ∧
         value.val = j ∧
-        next.rows.rows.val = runtime.rows.rows.val.set j (some ((), pending))) := by
-  obtain ⟨r, rows, hr, hcase⟩ := TableProofs.insert_spec runtime.rows () pending
+        next.rows.rows.val = runtime.rows.rows.val.set j
+          (some (connection, { request, sent := false }))) := by
+  obtain ⟨r, rows, hr, hcase⟩ := TableProofs.insert_spec runtime.rows connection
+    ({ request, sent := false } : Pending Q)
   unfold ClientPending.reserve
   simp only [hr, bind_ok]
   cases hv : runtime.rows.rows.val.findIdx? Option.isNone with

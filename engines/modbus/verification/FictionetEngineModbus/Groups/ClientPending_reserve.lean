@@ -25,10 +25,12 @@ namespace fictionet_engine_modbus
     Source: 'engines/modbus/src/lib.rs'
     Visibility: public -/
 def ClientPending.reserve
-  {Q : Type _} (self : ClientPending Q) (pending : Pending Q) :
+  {Q : Type _} (self : ClientPending Q) (connection : Std.U64) (request : Q) :
   Result ((Option Std.U16) × (ClientPending Q))
   := do
-  let (r, t) ← fictionet_core.table.Table.insert self.rows () pending
+  let (r, t) ←
+    fictionet_core.table.Table.insert self.rows connection
+      ({ request, sent := false } : Pending Q)
   match r with
   | core.result.Result.Ok «at» =>
     let i ← lift (UScalar.cast .U16 «at»)

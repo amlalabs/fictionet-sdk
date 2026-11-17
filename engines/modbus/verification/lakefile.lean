@@ -26,9 +26,13 @@ package modbusEngineSpec where
 
 @[default_target] lean_lib Opened
 
+@[default_target] lean_lib OpenedRefines
+
 @[default_target] lean_lib Closed
 
 @[default_target] lean_lib FreshTid
+
+@[default_target] lean_lib Matching
 
 @[default_target] lean_lib ModbusOpenCapacity
 

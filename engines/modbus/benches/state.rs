@@ -1,4 +1,4 @@
-use fictionet_engine_modbus::{ClientPending, Connection, Connections, Pending, Role};
+use fictionet_engine_modbus::{ClientPending, Connection, Connections, Role};
 use std::hint::black_box;
 
 fn cpu_ns() -> u64 {
@@ -31,13 +31,7 @@ fn main() {
     let mut empty: ClientPending<()> = ClientPending::new();
     let mut busy: ClientPending<()> = ClientPending::new();
     for connection in 0..16 {
-        assert_eq!(
-            busy.reserve(Pending {
-                connection,
-                request: ()
-            }),
-            Some(connection as u16)
-        );
+        assert_eq!(busy.reserve(connection, ()), Some(connection as u16));
     }
     measure("fresh identifier empty", || {
         black_box(black_box(&empty).fresh_tid(black_box(0)));
@@ -46,12 +40,7 @@ fn main() {
         black_box(black_box(&busy).fresh_tid(black_box(0)));
     });
     measure("reserve and release", || {
-        let tid = black_box(&mut empty)
-            .reserve(Pending {
-                connection: 0,
-                request: (),
-            })
-            .unwrap();
+        let tid = black_box(&mut empty).reserve(0, ()).unwrap();
         black_box(black_box(&mut empty).release(tid));
     });
 

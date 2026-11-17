@@ -24,7 +24,7 @@ namespace fictionet_engine_modbus
     Source: 'engines/modbus/src/lib.rs'
     Visibility: public -/
 structure Connections (C : Std.Usize) where
-  next_connection : Std.U64
+  newest : Option Std.U64
   rows : fictionet_core.table.Table Std.U64 Connection C
 
 end fictionet_engine_modbus
