@@ -3,24 +3,23 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_class_at
-public import FictionetProtoHttp1.Groups.http1_class_is_ws
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_BLOCK
 public import FictionetProtoHttp1.Groups.http1_class_FieldByte
-public import FictionetProtoHttp1.Groups.http1_class_same_loop
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
-public import FictionetProtoHttp1.Groups.http1_lines_set_row
+public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_start_http_version
 public import FictionetProtoHttp1.Groups.http1_start_StatusLine
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_encoder_version_octets
 public import FictionetProtoHttp1.Groups.http1_encoder_sendable
-public import FictionetProtoHttp1.Groups.http1_encoder_header_only
+public import FictionetProtoHttp1.Groups.http1_send_Headers_new_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,46 +37,71 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::refuse]:
+/-- Trait declaration: [fictionet_proto_http1::http1::send::Knowledge]
+    Source: 'protocols/http1/src/http1/send.rs'
+    Visibility: public -/
+structure http1.send.Knowledge (Self : Type _) where
+  list_based : Self → Slice Std.U8 → Result Bool
+  connection_specific : Self → Slice Std.U8 → Result Bool
+  end_to_end : Self → Slice Std.U8 → Result Bool
+  trailer_allowed : Self → Slice Std.U8 → Result Bool
+  sensitive_field : Self → Slice Std.U8 → Slice Std.U8 → Result Bool
+  other_default_port : Self → Slice Std.U8 → Result (Option (Slice Std.U8))
+  layer_below : Self → Slice Std.U8 → Slice Std.U8 → Result Bool
+  prefers : Self → Slice Std.U8 → Slice Std.U8 → Result Bool
+  honors_request : Self → Slice Std.U8 → Result Bool
+
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::new]:
+    Source: 'protocols/http1/src/http1/encoder.rs'
+    Visibility: public -/
+def http1.encoder.Encoder.new
+  {K : Type _} (LINES : Std.Usize) (sendKnowledgeInst : http1.send.Knowledge K)
+  (knowledge : K) :
+  Result (http1.encoder.Encoder K LINES)
+  := do
+  let a := Array.repeat LINES http1.lines.Row.EMPTY
+  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let s1 ← lift (Array.to_slice (Std.Array.empty http1.lines.Row))
+  let h ← http1.send.Headers.new s s1 0#usize
+  ok
+    {
+      knowledge,
+      state := http1.encoder.Sending.Idle,
+      request := true,
+      connect := false,
+      version := http1.start.Version.HTTP_11,
+      status := 0#u16,
+      filled := 0#usize,
+      count := 0#usize,
+      rows := a,
+      start_end := 0#usize,
+      accepted := h,
+      allow_content := false,
+      need_content := false,
+      saw_content := false,
+      trace := false,
+      has_clock := false
+    }
+
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::refuse]:
     Source: 'protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.Encoder.refuse
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES)
-  (why : http1.encoder.Refused) :
-  Result (http1.encoder.Refused × (http1.encoder.Encoder LINES))
+  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
+  (self : http1.encoder.Encoder K LINES) (why : http1.encoder.Refused) :
+  Result (http1.encoder.Refused × (http1.encoder.Encoder K LINES))
   := do
-  let (s, b) ←
-    match self.state with
-    | http1.encoder.Sending.Idle => ok (http1.encoder.Sending.Idle, false)
-    | http1.encoder.Sending.Head => ok (http1.encoder.Sending.Head, true)
-    | http1.encoder.Sending.Length _ => ok (self.state, false)
-    | http1.encoder.Sending.Chunked =>
-      ok (http1.encoder.Sending.Chunked, false)
-    | http1.encoder.Sending.Chunk => ok (http1.encoder.Sending.Chunk, false)
-    | http1.encoder.Sending.Trailers =>
-      ok (http1.encoder.Sending.Trailers, false)
-    | http1.encoder.Sending.UntilClose =>
-      ok (http1.encoder.Sending.UntilClose, false)
-  if b
-  then
-    ok (why,
-      {
-        self
-          with
-          state := http1.encoder.Sending.Idle,
-          filled := 0#usize,
-          count := 0#usize
-      })
-  else ok (why, { self with state := s })
+  ok (why, self)
 
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::request_line]:
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::request_line]:
     Source: 'protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.request_line
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES) (out : Slice Std.U8)
+  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
+  (self : http1.encoder.Encoder K LINES) (out : Slice Std.U8)
   (method : Slice Std.U8) (target : Slice Std.U8)
   (version : http1.start.Version) :
   Result ((core.result.Result Unit http1.encoder.Refused) ×
-    (http1.encoder.Encoder LINES) × (Slice Std.U8))
+    (http1.encoder.Encoder K LINES) × (Slice Std.U8))
   := do
   let (s, b) ←
     match self.state with
@@ -95,7 +119,7 @@ def http1.encoder.Encoder.request_line
   if (¬ b) || (¬ b1)
   then
     let (r, self1) ←
-      http1.encoder.Encoder.refuse { self with state := s }
+      http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
         http1.encoder.Refused.Invalid
     ok (core.result.Result.Err r, self1, out)
   else
@@ -132,7 +156,7 @@ def http1.encoder.Encoder.request_line
     match line_end with
     | none =>
       let (r, self1) ←
-        http1.encoder.Encoder.refuse { self with state := s }
+        http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
           http1.encoder.Refused.Room
       ok (core.result.Result.Err r, self1, out4)
     | some «end» =>
@@ -147,8 +171,8 @@ def http1.encoder.Encoder.request_line
         match o1 with
         | none =>
           let (r, self1) ←
-            http1.encoder.Encoder.refuse { self with state := s }
-              http1.encoder.Refused.Room
+            http1.encoder.Encoder.refuse sendKnowledgeInst
+              { self with state := s } http1.encoder.Refused.Room
           ok (core.result.Result.Err r, self1, out5)
         | some end1 =>
           let s3 ←
@@ -157,6 +181,7 @@ def http1.encoder.Encoder.request_line
                 67#u8, 79#u8, 78#u8, 78#u8, 69#u8, 67#u8, 84#u8
                 ]))
           let b2 ← http1.class.exact method s3
+          let i2 ← lift (core.num.Usize.wrapping_sub end1 2#usize)
           ok (core.result.Result.Ok (),
             {
               self
@@ -166,22 +191,24 @@ def http1.encoder.Encoder.request_line
                 connect := b2,
                 version,
                 filled := end1,
-                count := 0#usize
+                count := 0#usize,
+                start_end := i2
             }, out5)
       else
         let (r, self1) ←
-          http1.encoder.Encoder.refuse { self with state := s }
-            http1.encoder.Refused.Invalid
+          http1.encoder.Encoder.refuse sendKnowledgeInst
+            { self with state := s } http1.encoder.Refused.Invalid
         ok (core.result.Result.Err r, self1, out4)
 
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::status_line]:
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::status_line]:
     Source: 'protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.status_line
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES) (out : Slice Std.U8)
+  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
+  (self : http1.encoder.Encoder K LINES) (out : Slice Std.U8)
   (version : http1.start.Version) (status : Std.U16) (reason : Slice Std.U8) :
   Result ((core.result.Result Unit http1.encoder.Refused) ×
-    (http1.encoder.Encoder LINES) × (Slice Std.U8))
+    (http1.encoder.Encoder K LINES) × (Slice Std.U8))
   := do
   let (s, b) ←
     match self.state with
@@ -199,7 +226,7 @@ def http1.encoder.Encoder.status_line
   if ((¬ b) || (¬ b1)) || (¬ ((status >= 100#u16) && (status <= 599#u16)))
   then
     let (r, self1) ←
-      http1.encoder.Encoder.refuse { self with state := s }
+      http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
         http1.encoder.Refused.Invalid
     ok (core.result.Result.Err r, self1, out)
   else
@@ -236,7 +263,7 @@ def http1.encoder.Encoder.status_line
     match line_end with
     | none =>
       let (r, self1) ←
-        http1.encoder.Encoder.refuse { self with state := s }
+        http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
           http1.encoder.Refused.Room
       ok (core.result.Result.Err r, self1, out3)
     | some «end» =>
@@ -250,8 +277,8 @@ def http1.encoder.Encoder.status_line
       if b2
       then
         let (r, self1) ←
-          http1.encoder.Encoder.refuse { self with state := s }
-            http1.encoder.Refused.Invalid
+          http1.encoder.Encoder.refuse sendKnowledgeInst
+            { self with state := s } http1.encoder.Refused.Invalid
         ok (core.result.Result.Err r, self1, out3)
       else
         let s2 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
@@ -259,10 +286,11 @@ def http1.encoder.Encoder.status_line
         match o2 with
         | none =>
           let (r, self1) ←
-            http1.encoder.Encoder.refuse { self with state := s }
-              http1.encoder.Refused.Room
+            http1.encoder.Encoder.refuse sendKnowledgeInst
+              { self with state := s } http1.encoder.Refused.Room
           ok (core.result.Result.Err r, self1, out4)
         | some end1 =>
+          let i12 ← lift (core.num.Usize.wrapping_sub end1 2#usize)
           ok (core.result.Result.Ok (),
             {
               self
@@ -273,131 +301,8 @@ def http1.encoder.Encoder.status_line
                 version,
                 status,
                 filled := end1,
-                count := 0#usize
+                count := 0#usize,
+                start_end := i12
             }, out4)
-
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::field]:
-    Source: 'protocols/http1/src/http1/encoder.rs'
-    Visibility: public -/
-def http1.encoder.Encoder.field
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES) (out : Slice Std.U8)
-  («name» : Slice Std.U8) (value : Slice Std.U8) :
-  Result ((core.result.Result Unit http1.encoder.Refused) ×
-    (http1.encoder.Encoder LINES) × (Slice Std.U8))
-  := do
-  let (s, trailer) ←
-    match self.state with
-    | http1.encoder.Sending.Idle => ok (http1.encoder.Sending.Idle, false)
-    | http1.encoder.Sending.Head => ok (http1.encoder.Sending.Head, false)
-    | http1.encoder.Sending.Length _ => ok (self.state, false)
-    | http1.encoder.Sending.Chunked =>
-      ok (http1.encoder.Sending.Chunked, false)
-    | http1.encoder.Sending.Chunk => ok (http1.encoder.Sending.Chunk, false)
-    | http1.encoder.Sending.Trailers =>
-      ok (http1.encoder.Sending.Trailers, true)
-    | http1.encoder.Sending.UntilClose =>
-      ok (http1.encoder.Sending.UntilClose, false)
-  let b ←
-    match s with
-    | http1.encoder.Sending.Idle => ok false
-    | http1.encoder.Sending.Head => ok true
-    | http1.encoder.Sending.Length _ => ok false
-    | http1.encoder.Sending.Chunked => ok false
-    | http1.encoder.Sending.Chunk => ok false
-    | http1.encoder.Sending.Trailers => ok false
-    | http1.encoder.Sending.UntilClose => ok false
-  if trailer || b
-  then
-    let b1 ← core.slice.Slice.is_empty «name»
-    let i ←
-      fictionet_codec.ascii.leading_short
-        fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass «name»
-    let i1 := Slice.len «name»
-    let i2 ←
-      http1.class.scan http1.class.FieldByte.Insts.Fictionet_codecAsciiClass
-        value 0#usize
-    let i3 := Slice.len value
-    let first ← http1.class.at value 0#usize
-    let i4 := Slice.len value
-    let i5 ← lift (core.num.Usize.wrapping_sub i4 1#usize)
-    let last ← http1.class.at value i5
-    let i6 ← lift (UScalar.cast .U8 first)
-    let b2 ← http1.class.is_ws i6
-    let i7 ← lift (UScalar.cast .U8 last)
-    let b3 ← http1.class.is_ws i7
-    let s1 ←
-      lift (Array.to_slice
-        (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
-    let b4 ← http1.class.same «name» s1
-    let b5 ← http1.encoder.header_only «name»
-    if ((((¬ ((¬ b1) && (i = i1))) || (¬ (i2 = i3))) || (((first < 256#u16)
-      && b2) || ((last < 256#u16) && b3))) || b4) || (trailer && b5)
-    then
-      let (r, self1) ←
-        http1.encoder.Encoder.refuse { self with state := s }
-          http1.encoder.Refused.Invalid
-      ok (core.result.Result.Err r, self1, out)
-    else
-      if self.count >= LINES
-      then
-        let (r, self1) ←
-          http1.encoder.Encoder.refuse { self with state := s }
-            http1.encoder.Refused.Room
-        ok (core.result.Result.Err r, self1, out)
-      else
-        let (o, out1) ← http1.encoder.write out self.filled «name»
-        let (out2, value_start) ←
-          match o with
-          | none => ok (out1, none)
-          | some «end» =>
-            do
-            let s2 ←
-              lift (Array.to_slice (Array.make 2#usize [ 58#u8, 32#u8 ]))
-            let (value_start1, out3) ← http1.encoder.write out1 «end» s2
-            ok (out3, value_start1)
-        let (out3, value_end) ←
-          match value_start with
-          | none => ok (out2, none)
-          | some «end» =>
-            do
-            let (value_end1, out4) ← http1.encoder.write out2 «end» value
-            ok (out4, value_end1)
-        match value_end with
-        | none =>
-          let (r, self1) ←
-            http1.encoder.Encoder.refuse { self with state := s }
-              http1.encoder.Refused.Room
-          ok (core.result.Result.Err r, self1, out3)
-        | some «end» =>
-          let s2 ←
-            lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
-          let (o1, out4) ← http1.encoder.write out3 «end» s2
-          match o1 with
-          | none =>
-            let (r, self1) ←
-              http1.encoder.Encoder.refuse { self with state := s }
-                http1.encoder.Refused.Room
-            ok (core.result.Result.Err r, self1, out4)
-          | some next =>
-            let i8 ← lift (UScalar.cast .U32 self.filled)
-            let i9 ← lift (UScalar.cast .U32 «end»)
-            let (s3, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
-            let s4 ←
-              http1.lines.set_row s3 self.count
-                {
-                  http1.lines.Row.EMPTY
-                    with
-                    start := i8, «end» := i9, clean := true
-                }
-            let i10 ← lift (core.num.Usize.wrapping_add self.count 1#usize)
-            let a := to_slice_mut_back s4
-            ok (core.result.Result.Ok (),
-              { self with state := s, filled := next, count := i10, rows := a },
-              out4)
-  else
-    let (r, self1) ←
-      http1.encoder.Encoder.refuse { self with state := s }
-        http1.encoder.Refused.Invalid
-    ok (core.result.Result.Err r, self1, out)
 
 end fictionet_proto_http1

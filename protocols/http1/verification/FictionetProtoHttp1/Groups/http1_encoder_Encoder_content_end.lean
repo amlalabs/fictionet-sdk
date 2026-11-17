@@ -5,7 +5,9 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_encoder_write
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,14 +25,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::content_end]:
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::content_end]:
     Source: 'protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.content_end
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES) (out : Slice Std.U8)
-  :
+  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
+  (self : http1.encoder.Encoder K LINES) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize http1.encoder.Refused) ×
-    (http1.encoder.Encoder LINES) × (Slice Std.U8))
+    (http1.encoder.Encoder K LINES) × (Slice Std.U8))
   := do
   match self.state with
   | http1.encoder.Sending.Idle => ok (core.result.Result.Ok 0#usize, self, out)
