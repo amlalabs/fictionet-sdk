@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetProtoLink.Groups.ndp_Header_Insts_CoreCmpPartialEqHeader_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
