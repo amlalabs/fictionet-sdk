@@ -92,7 +92,8 @@ theorem inv_drop {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkS
     delivered := inv.delivered, drops := hd, held := inv.held,
     lanes := fun t ht => by apply laneInv_same (s := s) _ (inv.lanes t ht); rfl,
     holds := fun k hk hp => by apply holdInv_same (s := s) _ _ (inv.holds k hk hp) <;> rfl,
-    marked := inv.marked }
+    marked := inv.marked, lane_cap := inv.lane_cap, hold_cap := inv.hold_cap,
+    marked_cap := inv.marked_cap }
 
 /-- A row with a due time: the link to its port gains it, in the heap and
 in the count; no other link and no pair changes. -/
@@ -112,6 +113,7 @@ theorem inv_due {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSp
     (hdd : m'.drops_due = m.drops_due) (hdr : m'.dropping = m.dropping) (hnow : m'.now = m.now)
     (hmheld : m'.held.val = m.held.val + 1) (hmtaken : m'.taken.val = m.taken.val + 1)
     (hdel : m'.delivered = m.delivered) (hdrops : m'.drops = m.drops)
+    (hcap : l'.rows.val.length ≤ roomOf c target)
     (htar : h.target = target) (hdue : h.due.isSome = true)
     (sheld : s'.held = s.held ++ [h]) (snow : s'.now = s.now) (staken : s'.taken = s.taken + 1)
     (sdel : s'.delivered = s.delivered) (sdrops : s'.drops = s.drops) : Inv c m' s' := by
@@ -125,7 +127,9 @@ theorem inv_due {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSp
            delivered := by rw [hdel, sdel]; exact inv.delivered,
            drops := by rw [hdrops, sdrops]; exact inv.drops,
            held := by rw [hmheld, sheld, List.length_append, inv.held]; rfl,
-           lanes := ?_, holds := ?_, marked := by rw [hdd, hdr]; exact inv.marked }
+           lanes := ?_, holds := ?_, marked := by rw [hdd, hdr]; exact inv.marked,
+           lane_cap := ?_, hold_cap := ?_,
+           marked_cap := by rw [hdd, hcfg]; exact inv.marked_cap }
   · intro t ht'
     have htl : t < m.lanes.val.length := by rw [hlanes, List.length_set] at ht'; exact ht'
     have old := inv.lanes t htl
@@ -157,6 +161,23 @@ theorem inv_due {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSp
     have hl : m'.holds.val[k.pair.val] = m.holds.val[k.pair.val] := by simp [hholds]
     rw [hl, hedges]
     exact ⟨old.le, old.next, by rw [h1]; exact old.rows, by rw [h1, snow]; exact old.edge⟩
+  · intro t ht'
+    have htl : t < m.lanes.val.length := by rw [hlanes, List.length_set] at ht'; exact ht'
+    by_cases e : t = target
+    · subst e
+      have hl : m'.lanes.val[t] = l' := by simp [hlanes]
+      rw [hl]
+      exact hcap
+    · have hl : m'.lanes.val[t] = m.lanes.val[t] := by
+        simp [hlanes, Ne.symm e]
+      rw [hl]
+      exact inv.lane_cap t htl
+  · intro k hk hp
+    have hk' : k ∈ m.config.windows.keys.val := by rw [← hcfg]; exact hk
+    have hp' : k.pair.val < m.holds.val.length := by rw [← hholds]; exact hp
+    have hl : m'.holds.val[k.pair.val] = m.holds.val[k.pair.val] := by simp [hholds]
+    rw [hl]
+    exact inv.hold_cap k hk' hp'
 
 /-- A row a window holds: its pair gains it at the end, the link to its port
 counts it, and the pair's key in `edges` is the next start or stop of its
@@ -187,11 +208,20 @@ theorem inv_held {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkS
     (hdd : m'.drops_due = m.drops_due) (hdr : m'.dropping = m.dropping) (hnow : m'.now = m.now)
     (hmheld : m'.held.val = m.held.val + 1) (hmtaken : m'.taken.val = m.taken.val + 1)
     (hdel : m'.delivered = m.delivered) (hdrops : m'.drops = m.drops)
+    (hcap : hold'.rows.val.length ≤ roomOf c k.to.val)
     (hsrc : h.packet.source = k.from.val) (htar : h.target = k.to.val) (hdue : h.due = none)
     (sheld : s'.held = s.held ++ [h]) (snow : s'.now = s.now) (staken : s'.taken = s.taken + 1)
     (sdel : s'.delivered = s.delivered) (sdrops : s'.drops = s.drops) : Inv c m' s' := by
   have hK := inv.config.windows.keys
   have hnd : ¬ (h.due.isSome = true) := by rw [hdue]; simp
+  -- Another key is another pair.
+  have hother : ∀ k' ∈ m.config.windows.keys.val, k' ≠ k → k'.pair.val ≠ k.pair.val := by
+    intro k' hk'' e e2
+    obtain ⟨i, hi, hei⟩ := List.mem_iff_getElem.mp hk''
+    obtain ⟨j, hj, hej⟩ := List.mem_iff_getElem.mp hk
+    have hij := hK.inj i j hi hj (by rw [hei, hej]; scalar_tac)
+    subst hij
+    exact e (hei.symm.trans hej)
   refine { config := by rw [hcfg]; exact inv.config, room := inv.room,
            lanes_len := by rw [hlanes, List.length_set]; exact inv.lanes_len,
            holds_len := by rw [hholds, List.length_set, hcfg]; exact inv.holds_len,
@@ -202,7 +232,9 @@ theorem inv_held {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkS
            delivered := by rw [hdel, sdel]; exact inv.delivered,
            drops := by rw [hdrops, sdrops]; exact inv.drops,
            held := by rw [hmheld, sheld, List.length_append, inv.held]; rfl,
-           lanes := ?_, holds := ?_, marked := by rw [hdd, hdr]; exact inv.marked }
+           lanes := ?_, holds := ?_, marked := by rw [hdd, hdr]; exact inv.marked,
+           lane_cap := ?_, hold_cap := ?_,
+           marked_cap := by rw [hdd, hcfg]; exact inv.marked_cap }
   · intro t ht'
     have htl : t < m.lanes.val.length := by rw [hlanes, List.length_set] at ht'; exact ht'
     have old := inv.lanes t htl
@@ -240,11 +272,7 @@ theorem inv_held {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkS
         simp
     · obtain ⟨i, hi, hei⟩ := List.mem_iff_getElem.mp hk''
       obtain ⟨j, hj, hej⟩ := List.mem_iff_getElem.mp hk
-      have hpair : k'.pair.val ≠ k.pair.val := by
-        intro e2
-        have hij := hK.inj i j hi hj (by rw [hei, hej]; scalar_tac)
-        subst hij
-        exact e (hei.symm.trans hej)
+      have hpair := hother k' hk'' e
       have hports : ¬ (h.due = none ∧ h.packet.source = k'.from.val ∧ h.target = k'.to.val) := by
         rintro ⟨_, h2, h3⟩
         have hij := keys_unique hK i j hi hj (by rw [hei, hej, ← h2, hsrc])
@@ -257,13 +285,37 @@ theorem inv_held {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkS
         rw [heldOf_snoc sheld, iteF hports, List.append_nil]
       rw [hl, hkeys _ hpair]
       exact ⟨old.le, old.next, by rw [h1]; exact old.rows, by rw [h1, snow]; exact old.edge⟩
+  · intro t ht'
+    have htl : t < m.lanes.val.length := by rw [hlanes, List.length_set] at ht'; exact ht'
+    by_cases e : t = k.to.val
+    · subst e
+      have hl : m'.lanes.val[k.to.val] = lane' := by simp [hlanes]
+      rw [hl, hlrows]
+      exact inv.lane_cap k.to.val htl
+    · have hl : m'.lanes.val[t] = m.lanes.val[t] := by
+        simp [hlanes, Ne.symm e]
+      rw [hl]
+      exact inv.lane_cap t htl
+  · intro k' hk' hp'
+    have hk'' : k' ∈ m.config.windows.keys.val := by rw [← hcfg]; exact hk'
+    have hp'' : k'.pair.val < m.holds.val.length := by
+      rw [hholds, List.length_set] at hp'; exact hp'
+    by_cases e : k' = k
+    · subst e
+      have hl : m'.holds.val[k'.pair.val] = hold' := by simp [hholds]
+      rw [hl]
+      exact hcap
+    · have hl : m'.holds.val[k'.pair.val] = m.holds.val[k'.pair.val] := by
+        simp [hholds, Ne.symm (hother k' hk'' e)]
+      rw [hl]
+      exact inv.hold_cap k' hk'' hp''
 
 /-! ## `arrive` -/
 
 /-- `arrive` takes one packet from the current port: the machine stands for
 the model's state after `arrive`, and the model's drop note, if any, is
 added to the notes. -/
-theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem arrive_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (packet : Packet)
     (notes : List (net.Dropped Packet)) (room : s.taken + 1 < NetworkSpec.Limit) :
     net.Network.arrive asRef collect m packet notes ⦃ x =>
@@ -277,6 +329,10 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
   have hlim : s.taken + 1 < 2 ^ 64 := room
   have htaken := inv.taken
   have hheld := inv.held
+  have hum : Usize.max ≤ U64.max := by
+    rcases Usize.bounds_eq with h | h
+    · rw [h]; scalar_tac
+    · rw [h]
   have hbytes : NetHeader.specBytes (Slice.from packet.val packet.property).val = bytesOf packet := by
     rw [Slice.from_val]; rfl
   simp only [asRef, bind_ok]
@@ -306,16 +362,17 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
       cases hlink
     have htl : target.val < m.lanes.val.length := by rw [inv.lanes_len]; exact htc
     have hmem : link ∈ c.links := List.mem_of_getElem? hlink
-    have hholds : link.holds < 2 ^ 64 := (valid.1 link hmem).2
     have hroom := inv.room link hmem
     have old := inv.lanes target.val htl
     have hlh := old.held
-    have hsched : (m.lanes.val[target.val]).scheduled.val < Usize.max := by
+    have hroomOf : roomOf c target.val = link.holds := by simp [roomOf, hlink]
+    have hsc : (m.lanes.val[target.val]).scheduled.val ≤ NetworkSpec.occupancy s target.val := by
       have h1 := contents_length old.heap
       have h2 := old.rows.length_eq
       rw [List.length_map, List.length_map, h1] at h2
       have h3 := dueOf_le s target.val
       omega
+    have hsched : (m.lanes.val[target.val]).scheduled.val < Usize.max := by omega
     step as ⟨l, back, hl, hback⟩
     subst hl hback
     step as ⟨i1, hi1⟩
@@ -328,9 +385,13 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
       (by simp only [alloc.vec.Vec.set_val_eq, List.length_set]; exact htl) htc
       (by simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self]; exact old.heap)
       (by simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self]; exact hsched) inv.firsts
-    step with hs as ⟨m', l', hl1, hl2, hl3, hl4, hl5, hf', hk', hcfg', hholds', hedges', hdd', hdr',
-      hat', hnow', hheld', htaken', hdel', hdrops'⟩
-    simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self, List.set_set] at hl1 hl2 hl5
+    step with hs as ⟨m', l', hl1, hl2, hl3, hlen', hl4, hl5, hf', hk', hcfg', hholds', hedges', hdd',
+      hdr', hat', hnow', hheld', htaken', hdel', hdrops'⟩
+    simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self, List.set_set] at hl1 hl2 hlen' hl5
+    have hcap : l'.rows.val.length ≤ roomOf c target.val := by
+      have h0 := inv.lane_cap target.val htl
+      rw [hlen', hroomOf]
+      omega
     rw [arrive_keep s _ _ _ hf]
     have hrow : dueRow ({ packet := packet, ordinal := m.taken, due := due } : net.Due Packet) =
         dueModel ⟨arriving s m.«at».val (bytesOf packet), target.val, base, some due.val⟩ := by
@@ -341,7 +402,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
     rw [hrow] at hperm
     exact ⟨inv_due inv m' _ _ target.val l' htl hl1 (by rw [hl2]; exact hi1) hl4 hperm hf' hk' hcfg'
         hholds' hedges' hdd' hdr' hnow' (by rw [hheld']; exact hi2) (by rw [htaken']; exact hi) hdel'
-        hdrops' rfl rfl rfl rfl rfl rfl rfl,
+        hdrops' hcap rfl rfl rfl rfl rfl rfl rfl,
       ⟨[], by simp, rfl⟩, hcfg', hat'⟩
   | Held target base pair «until» =>
     simp only
@@ -354,7 +415,6 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
       cases hlink
     have htl : k.to.val < m.lanes.val.length := by rw [inv.lanes_len]; exact htc
     have hmem : link ∈ c.links := List.mem_of_getElem? hlink
-    have hholds : link.holds < 2 ^ 64 := (valid.1 link hmem).2
     have hroom := inv.room link hmem
     have old := inv.lanes k.to.val htl
     have hlh := old.held
@@ -377,6 +437,12 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
     subst hh hback1
     step with place_spec _ _ _ hle hlen_lt as ⟨v, hvl, hvg⟩
     step as ⟨i3, hi3⟩
+    have hcap : v.val.length ≤ roomOf c k.to.val := by
+      have h0 := inv.hold_cap k hk hph
+      have h3 := heldOf_le s k.from.val k.to.val
+      have hroomOf : roomOf c k.to.val = link.holds := by simp [roomOf, hlink]
+      rw [hvl, hroomOf]
+      omega
     rw [arrive_keep s _ _ _ hf]
     -- The machine left, whatever the pair's key in `edges` became.
     have fin : ∀ edges' : heap.Ranked U128,
@@ -407,7 +473,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network 
         { packet := packet, ordinal := m.taken, base := base } htl hph
         (by simp only [alloc.vec.Vec.set_val_eq]) rfl rfl hi1
         (by simp only [alloc.vec.Vec.set_val_eq]) hi3 rfl hvl hvg hw hr hks hkey
-        rfl rfl rfl rfl rfl hi2 hi rfl rfl hkf.symm rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl hi2 hi rfl rfl hcap hkf.symm rfl rfl rfl rfl rfl rfl rfl
     split
     · rename_i h1
       have hz : (m.holds.val[k.pair.val]).len.val = 0 := by scalar_tac
@@ -484,7 +550,7 @@ theorem take_loop_unfold {P I F : Type} (asref : core.convert.AsRef P (Slice U8)
 /-- The loop of `take`, by induction on the packets left to take (the
 measure is their number): each is taken by `arrive` while `taken` can count
 it, and the rest stay with the host. -/
-theorem take_loop_spec (c : NetworkSpec.Config) (valid : c.Valid) :
+theorem take_loop_spec (c : NetworkSpec.Config) :
     ∀ (inputs : List Packet) (m : net.Network Packet) (s : NetworkSpec.State), Inv c m s →
       NetReach.Reach c s → ∀ (notes : List (net.Dropped Packet)), m.«at».val < c.links.length →
       net.Network.take_loop asRef listSource collect m inputs notes ⦃ x =>
@@ -513,7 +579,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) (valid : c.Valid) :
         show s.taken + 1 < 2 ^ 64
         scalar_tac
       simp only [bind_ok, uncurry_apply_pair]
-      step with arrive_spec c valid m s inv r p notes room as ⟨x1, hinv1, ds, hds, hdm, hcfg1, hat1⟩
+      step with arrive_spec c m s inv r p notes room as ⟨x1, hinv1, ds, hds, hdm, hcfg1, hat1⟩
       obtain ⟨m1, notes1⟩ := x1
       simp only [uncurry_apply_pair, bind_ok]
       have hinv1' : Inv c m1 (NetworkSpec.arrive s m.«at».val (bytesOf p)).1 := hinv1
@@ -553,7 +619,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) (valid : c.Valid) :
 /-- Taking a batch from the current port refines the spec's `take`: the
 machine stands for the model's next state, the packets left with the host
 are the ones the model refuses, and the notes added are the model's. -/
-theorem take_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem take_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s)
     (inputs : List Packet) (notes : List (net.Dropped Packet))
     (attached : m.«at».val < c.links.length) :
@@ -565,7 +631,7 @@ theorem take_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Pa
         ds.map noteOf = (NetworkSpec.take s m.«at».val (inputs.map bytesOf) []).2.1.map shown) ∧
       x.1.config = m.config ∧ x.1.«at» = m.«at» ⦄ := by
   unfold net.Network.take
-  apply WP.spec_bind (take_loop_spec c valid inputs m s inv r notes attached)
+  apply WP.spec_bind (take_loop_spec c inputs m s inv r notes attached)
   intro x hx
   obtain ⟨c0, v, r0, v1, r1, v2, i, i1, t, i2, i3, i4, c1, inputs1, notes1⟩ := x
   exact (spec_ok _).2 hx

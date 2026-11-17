@@ -189,7 +189,7 @@ theorem fresh_rinv {K : Type} (lt : K → K → Bool) {r : heap.Ranked K} {n : N
     simp only [NetRanked.rowOf, hr, List.getElem?_replicate]
     split <;> rfl
   refine ⟨⟨by rw [hr, List.length_replicate], by rw [hk, List.length_replicate], by rw [hl]; omega,
-    fun i hi => by omega, fun id i e => ?_, fun id => by rw [hkey, hrow]; rfl⟩, ?_⟩
+    by rw [ho]; exact Nat.zero_le _, fun i hi => by omega, fun id i e => ?_, fun id => by rw [hkey, hrow]; rfl⟩, ?_⟩
   · rw [hrow] at e; cases e
   · have hks : NetRanked.ks r = [] := by simp [NetRanked.ks, hl]
     rw [hks, hl]
@@ -511,7 +511,7 @@ theorem new_inv (c : NetworkSpec.Config) (room : Room c) (cfg : net.setup.Config
   refine ⟨?_, hcfg⟩
   subst hcfg
   refine ⟨h, room.2.2.2, hl, hh, fresh_rinv _ hf, fresh_rinv _ he, hnow, htaken, hdel, ?_, hheld,
-    fun t ht => ?_, fun k _ hp => ?_, ?_, hdr⟩
+    fun t ht => ?_, fun k _ hp => ?_, ⟨?_, hdr⟩, fun t ht => ?_, fun k _ hp => ?_, ?_⟩
   · rw [hdrops]; rfl
   · obtain ⟨e1, e2, e3⟩ := hle _ (List.getElem_mem ht)
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -525,6 +525,9 @@ theorem new_inv (c : NetworkSpec.Config) (room : Room c) (cfg : net.setup.Config
     · rw [e1]; simp [heldOf, NetworkSpec.initial]
     · rw [fresh_key he]; simp [heldOf, NetworkSpec.initial]
   · rw [hd]; exact heap_nil _
+  · rw [(hle _ (List.getElem_mem ht)).1]; exact Nat.zero_le _
+  · rw [(hhe _ (List.getElem_mem hp)).1]; exact Nat.zero_le _
+  · rw [hd]; exact Nat.zero_le _
 
 /-- Building then `Network::new` answers, with a machine that stands for the
 initial state and holds the configuration built. -/

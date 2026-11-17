@@ -48,6 +48,8 @@ theorem mid_open {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
     (L9 : (keyOf m'.firsts k.to.val).map (·.val) = (get l'.rows.val 0).map (fun d => d.due.val))
     (H1 : m'.holds.val = m.holds.val.set k.pair.val h') (H2 : h'.len.val = 0)
     (H3 : h'.next = (m.holds.val[k.pair.val]'(mid.pair_lt hk)).next)
+    (H4 : h'.rows.val.length = (m.holds.val[k.pair.val]'(mid.pair_lt hk)).rows.val.length)
+    (LR : l'.rows.val.length ≤ roomOf c k.to.val)
     (F1 : m'.config = m.config) (F2 : m'.edges = m.edges) (F3 : m'.drops_due = m.drops_due)
     (F4 : m'.dropping = m.dropping) (F6 : m'.now = m.now) (F7 : m'.held = m.held)
     (F8 : m'.taken = m.taken) (F9 : m'.delivered = m.delivered) (F10 : m'.drops = m.drops)
@@ -81,7 +83,7 @@ theorem mid_open {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
   subst F1 F2 F3 F4 F6 F7 F8 F9 F10
   refine ⟨mid.config, mid.room, ?_, ?_, L7, mid.edges, mid.now, mid.taken, mid.delivered, mid.drops,
     ?_, ?_, ?_, mid.sorted, mid.keyed, mid.ported, mid.heads, mid.heads_one, mid.heads_sound,
-    mid.heads_all⟩
+    mid.heads_all, ?_, ?_, mid.marked_cap⟩
   · show lanes'.val.length = _
     rw [L1, List.length_set]; exact mid.lanes_len
   · show holds'.val.length = _
@@ -128,6 +130,26 @@ theorem mid_open {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
       have hsame : heldAt (u.held.map (letGo t e k.from.val k.to.val)) k'.from.val k'.to.val =
           heldAt u.held k'.from.val k'.to.val := by rw [heldAt_letGo, iteF hne]
       exact ⟨HM'.le, by rw [hsame]; exact HM'.rows, by rw [hsame]; exact HM'.apart, HM'.next⟩
+  · intro tg htg
+    by_cases e1 : tg = k.to.val
+    · subst e1
+      have hg : lanes'.val[k.to.val]'htg = l' := get_set_eq L1 htg
+      show (lanes'.val[k.to.val]).rows.val.length ≤ _
+      rw [hg]; exact LR
+    · obtain ⟨h'', eq⟩ := get_set_ne L1 (Ne.symm e1) htg
+      show (lanes'.val[tg]).rows.val.length ≤ _
+      rw [eq]; exact mid.lane_cap tg h''
+  · intro k' hk' hp'
+    by_cases e1 : k' = k
+    · subst e1
+      have hg : holds'.val[k'.pair.val]'hp' = h' := get_set_eq H1 hp'
+      show (holds'.val[k'.pair.val]).rows.val.length ≤ _
+      rw [hg, H4]; exact mid.hold_cap k' hk hp
+    · have hpn : k.pair.val ≠ k'.pair.val := fun q =>
+        e1 (key_of_pair mid.config.windows.keys hk' hk (UScalar.eq_of_val_eq q.symm))
+      obtain ⟨h'', eq⟩ := get_set_ne H1 hpn hp'
+      show (holds'.val[k'.pair.val]).rows.val.length ≤ _
+      rw [eq]; exact mid.hold_cap k' hk' h''
 
 /-- A pair's rows marked to drop: the machine with the pair's head pushed
 stands for the model without the pair's rows, which are now pending. -/
@@ -141,6 +163,7 @@ theorem mid_drop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
     (hv2 : (contents v.val (m.dropping.val + 1)).Perm
       (contents m.drops_due.val m.dropping.val ++ [⟨first.ordinal, k.pair⟩]))
     (hi : i.val = m.dropping.val + 1)
+    (hv3 : v.val.length = max m.drops_due.val.length (m.dropping.val + 1))
     (u' : NetworkSpec.State) (pend' : List Held)
     (U1 : u'.held = u.held.filter (fun h => !onPair k.from.val k.to.val h))
     (U2 : u'.now = u.now) (U3 : u'.taken = u.taken) (U4 : u'.delivered = u.delivered)
@@ -168,7 +191,7 @@ theorem mid_drop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
     mid.now.trans U2.symm, mid.taken.trans U3.symm, mid.delivered.trans U4.symm,
     ⟨d1.trans u1.symm, d2.trans u2.symm, d3.trans u3.symm,
       by show m.drops.condition.val + pend'.length = u'.drops.condition; omega⟩,
-    ?_, ?_, ?_, P4, P5, P6, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, P4, P5, P6, ?_, ?_, ?_, ?_, mid.lane_cap, mid.hold_cap, ?_⟩
   · have := length_off k.from.val k.to.val u.held
     have := mid.held
     show m.held.val = _
@@ -218,6 +241,11 @@ theorem mid_drop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
     · rw [P3, iteF (other k' hk' e1)] at hne'
       obtain ⟨hd, hhd, e'⟩ := mid.heads_all k' hk' hne'
       exact ⟨hd, hperm.symm.subset (List.mem_cons_of_mem _ hhd), e'⟩
+  · show v.val.length ≤ m.config.windows.pairs.val.length
+    rw [hv3]
+    have := mid.marked_cap
+    have := mid.head_slot hk hpe
+    omega
 
 /-! ## `reconsider` -/
 
@@ -271,7 +299,7 @@ theorem reconsider_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
   have hx0m := mem_heldAt.1 (show x0 ∈ heldAt s.held k.from.val k.to.val by
     rw [hx0]; exact List.mem_cons_self)
   have good := NetReach.good r
-  have bnd := NetReach.bounded valid r
+  have bnd := NetReach.bounded r
   have tim := NetReach.timely valid r
   have hto_lt : k.to.val < c.links.length := by
     have := bnd.1 x0 hx0m.1
@@ -295,19 +323,24 @@ theorem reconsider_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
     have hc : NetworkSpec.condition c t k.from.val k.to.val = .open extra.val := heff.symm
     simp only
     have LM := mid.lanes k.to.val ht
-    have hroom : (m.lanes.val[k.to.val]).scheduled.val + (m.holds.val[k.pair.val]).len.val ≤
-        Usize.max := by
+    have hlink : c.links[k.to.val]? = some c.links[k.to.val] := List.getElem?_eq_getElem hto_lt
+    have hroomOf : roomOf c k.to.val = (c.links[k.to.val]).holds := by
+      unfold roomOf; rw [hlink]; rfl
+    have hcap : (m.lanes.val[k.to.val]).scheduled.val + (m.holds.val[k.pair.val]).len.val ≤
+        roomOf c k.to.val := by
       have a1 := contents_length LM.heap
       have a2 := LM.rows.length_eq
       rw [List.length_map, List.length_map, a1] at a2
       have a2' : (m.lanes.val[k.to.val]).scheduled.val = (dueAt (heldU c t D s.held) k.to.val).length := a2
       have a4 := due_held_le (heldU c t D s.held) k.from.val k.to.val
       have a5 := occ_heldU_le c t D k.to.val s.held
-      have hlink : c.links[k.to.val]? = some c.links[k.to.val] := List.getElem?_eq_getElem hto_lt
       have a6 : occ s.held k.to.val ≤ (c.links[k.to.val]).holds :=
         bnd.2 k.to.val _ (by rw [good.config]; exact hlink)
-      have a7 := mid.room _ (List.mem_of_getElem? hlink)
       rw [hU] at a4
+      omega
+    have hroom : (m.lanes.val[k.to.val]).scheduled.val + (m.holds.val[k.pair.val]).len.val ≤
+        Usize.max := by
+      have a7 := mid.room _ (List.mem_of_getElem? hlink)
       omega
     have base : Fits (freed (m.holds.val[k.pair.val]).rows.val (m.holds.val[k.pair.val]).len.val 0) := by
       intro w hw
@@ -327,16 +360,26 @@ theorem reconsider_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
       (m.holds.val[k.pair.val]) hpl (by rw [hto]; exact List.getElem?_eq_getElem ht)
       (List.getElem?_eq_getElem hp) (by rw [hto]; exact hto_lt) HM.le LM.heap hroom mid.firsts
       (by rw [hto]; exact LM.first) base)
-    rintro m' ⟨l', ds, h', L1, L2, L3, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4, F1, F2, F3, F4, F5, F6,
+    rintro m' ⟨l', ds, h', L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4, F1, F2, F3, F4, F5, F6,
       F7, F8, F9, F10⟩
     rw [hto] at L1 L8 L9
     rw [hnow] at L6
     obtain ⟨so1, so2⟩ := step_open c t D k.from.val k.to.val extra.val hD hc s.held
     have hnil : heldAt (heldU c t (addPair D k.from.val k.to.val) s.held) k.from.val k.to.val = [] := by
       rw [so1, heldAt_letGo, iteT ⟨rfl, rfl⟩]
+    have hds : ds.length = (m.holds.val[k.pair.val]).len.val := by
+      have e1 := congrArg List.length L6
+      have e2 := congrArg List.length rm1
+      unfold freed at e1
+      rw [List.drop_zero] at e1
+      rw [List.length_map, List.length_map] at e1 e2
+      rw [e1, e2, rm2]
+    have hlr : l'.rows.val.length ≤ roomOf c k.to.val := by
+      have := mid.lane_cap k.to.val ht
+      rw [LR, hds]; omega
     refine ⟨?_, ?_, fun j _ => by rw [F2], F1, F5, F6⟩
     · rw [so2]
-      exact mid_open mid hk t extra.val hpe ht m' l' ds h' L1 L2 L4 L5 L6 L7 L8 L9 H1 H2 H3 F1 F2 F3
+      exact mid_open mid hk t extra.val hpe ht m' l' ds h' L1 L2 L4 L5 L6 L7 L8 L9 H1 H2 H3 H4 hlr F1 F2 F3
         F4 F6 F7 F8 F9 F10 _ (by unfold stateU; rw [so1, so2])
     · rw [F2, cleared, iteT hnil]; rfl
   | Drop =>
@@ -376,7 +419,7 @@ theorem reconsider_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
       rw [sd2, hU]
       exact withPair_count k.from.val k.to.val _ s.held apart'
     refine ⟨?_, ?_, fun _ _ => trivial⟩
-    · refine mid_drop mid hk hpe x0 xs0 (hU.trans hx0) first (congrArg (fun p => p.1) hw) v i hv1 hv2 hi
+    · refine mid_drop mid hk hpe x0 xs0 (hU.trans hx0) first (congrArg (fun p => p.1) hw) v i hv1 hv2 hi hv3
         _ _ sd1 rfl rfl rfl ⟨rfl, rfl, rfl, ?_⟩ P1 ?_ ?_ ?_ ?_ ?_
       · show s.drops.condition + (pendU c t (addPair D k.from.val k.to.val) s.held).length =
           s.drops.condition + (pendU c t D s.held).length +
@@ -466,7 +509,7 @@ theorem settling_of_inv {c : NetworkSpec.Config} {m : net.Network Packet} {s : N
   rw [e1]
   refine ⟨M.config, M.room, M.lanes_len, M.holds_len, M.firsts, M.edges, rfl, M.taken, M.delivered,
     ⟨d1, d2, d3, ?_⟩, ?_, ?_, ?_, M.sorted, M.keyed, M.ported, M.heads, M.heads_one, M.heads_sound,
-    M.heads_all⟩
+    M.heads_all, M.lane_cap, M.hold_cap, M.marked_cap⟩
   · show m.drops.condition.val + 0 = s.drops.condition + (pendU c (tval t') nonePair s.held).length
     rw [e1]; exact d4
   · rw [e2]; exact M.held

@@ -308,10 +308,10 @@ end Keys
 /-! ## `wake` -/
 
 /-- `wake` answers the spec's `wake`. -/
-theorem wake_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem wake_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) :
     net.Network.wake m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
-  have bounded := NetReach.bounded valid r
+  have bounded := NetReach.bounded r
   unfold net.Network.wake
   step with least_spec core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore u128Lt u128_order
     m.firsts _ inv.firsts as ⟨x1, n1, s1⟩
