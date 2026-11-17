@@ -1,4 +1,4 @@
-import Http2EngineSpec.Hpack
+import Http2EngineSpec
 
 namespace Hpack.Memory
 
@@ -55,9 +55,9 @@ theorem step_bounded {limit : Nat} {ctx next : Ctx} {rep : Rep} {out : Option De
       Option.map_some, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at stepped
     obtain ⟨-, rfl⟩ := stepped
     exact bounded
-  | literal kind name value =>
+  | literal kind nameSrc value =>
     simp only [step] at stepped
-    cases name with
+    cases nameSrc with
     | literal bytes =>
       simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at stepped
       obtain ⟨-, rfl⟩ := stepped
@@ -120,9 +120,121 @@ theorem encoder_bounded {limit : Nat} {ctx next : Ctx} {fields : List Input} {by
   change Bounded limit mid
   exact run_bounded bounded ran
 
+/-- HPACK's accounting also bounds the number of allocations and every octet
+    kept in names and values; it is not merely an entry-count bound. -/
+theorem table_allocations (table : List Field) :
+    32 * table.length + (table.map (fun field => field.name.length + field.value.length)).sum =
+      tableSize table := by
+  induction table with
+  | nil => rfl
+  | cons field rest ih =>
+    simp only [tableSize, List.map_cons, List.sum_cons, List.length_cons, entrySize] at ih ⊢
+    omega
+
+theorem allocation_bound {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx) :
+    32 * ctx.table.length +
+      (ctx.table.map (fun field => field.name.length + field.value.length)).sum ≤ limit := by
+  rw [table_allocations]
+  have table := bounded.1
+  have size := bounded.2.1
+  omega
+
 #print axioms evictTo_bound
 #print axioms insertEntry_bound
 #print axioms decodes_bounded
 #print axioms encoder_bounded
+#print axioms allocation_bound
 
 end Hpack.Memory
+
+namespace Http2Spec.Interface.HpackMemory
+
+/-- Only HEADER_TABLE_SIZE changes HPACK allocation. The other settings
+    affect other resources (RFC 9113 section 6.5.2). -/
+def SettingsWithin (limit : Nat) (entries : List Http2Spec.Setting) : Prop :=
+  ∀ entry ∈ entries, match entry with
+    | .headerTableSize size => size ≤ limit
+    | _ => True
+
+theorem applyTableSizes_bounded {limit : Nat} {ctx : Hpack.Ctx}
+    (entries : List Http2Spec.Setting) (bounded : Hpack.Memory.Bounded limit ctx)
+    (within : SettingsWithin limit entries) :
+    Hpack.Memory.Bounded limit (Layers.applyTableSizes ctx entries) := by
+  unfold Layers.applyTableSizes
+  induction entries generalizing ctx with
+  | nil => exact bounded
+  | cons entry entries ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    · cases entry <;> first
+        | exact bounded
+        | exact Hpack.Memory.setLimit_bounded bounded _ (within (.headerTableSize _) (by simp))
+    · intro entry member
+      exact within entry (by simp [member])
+
+def NoticeWithin (limit : Nat) (notice : Notice) : Prop :=
+  match notice.event with
+  | .decoderSettings entries | .encoderSettings entries => SettingsWithin limit entries
+  | _ => True
+
+theorem decoderAfter_bounded {limit : Nat} {ctx : Hpack.Ctx} (notice : Notice)
+    (bounded : Hpack.Memory.Bounded limit ctx) (within : NoticeWithin limit notice) :
+    Hpack.Memory.Bounded limit (Layers.decoderAfter ctx notice) := by
+  unfold Layers.decoderAfter
+  cases event : notice.event <;> first
+    | exact bounded
+    | exact applyTableSizes_bounded _ bounded (by simpa [NoticeWithin, event] using within)
+
+theorem encoderAfter_bounded {limit : Nat} {ctx : Hpack.Ctx} (notice : Notice)
+    (bounded : Hpack.Memory.Bounded limit ctx) (within : NoticeWithin limit notice) :
+    Hpack.Memory.Bounded limit (Layers.encoderAfter ctx notice) := by
+  unfold Layers.encoderAfter
+  cases event : notice.event <;> first
+    | exact bounded
+    | exact applyTableSizes_bounded _ bounded (by simpa [NoticeWithin, event] using within)
+
+theorem decoderNotices_bounded {limit : Nat} {ctx : Hpack.Ctx} (notices : List Notice)
+    (bounded : Hpack.Memory.Bounded limit ctx)
+    (within : ∀ notice ∈ notices, NoticeWithin limit notice) :
+    Hpack.Memory.Bounded limit (notices.foldl Layers.decoderAfter ctx) := by
+  induction notices generalizing ctx with
+  | nil => exact bounded
+  | cons notice rest ih =>
+    exact ih (decoderAfter_bounded notice bounded (within notice (by simp)))
+      (fun note member => within note (by simp [member]))
+
+theorem encoderNotices_bounded {limit : Nat} {ctx : Hpack.Ctx} (notices : List Notice)
+    (bounded : Hpack.Memory.Bounded limit ctx)
+    (within : ∀ notice ∈ notices, NoticeWithin limit notice) :
+    Hpack.Memory.Bounded limit (notices.foldl Layers.encoderAfter ctx) := by
+  induction notices generalizing ctx with
+  | nil => exact bounded
+  | cons notice rest ih =>
+    exact ih (encoderAfter_bounded notice bounded (within notice (by simp)))
+      (fun note member => within note (by simp [member]))
+
+/-- Polling and draining never invent encoder table state: ordinary frames
+    preserve it and field sections perform the HPACK encoding relation. -/
+theorem pending_encoder_bounded {limit : Nat} {ctx next : Hpack.Ctx} {state : State}
+    {out : Outgoing} (bounded : Hpack.Memory.Bounded limit ctx)
+    (pending : Pending state ctx out next) : Hpack.Memory.Bounded limit next := by
+  cases queue : state.wire with
+  | nil =>
+    simp only [Pending, queue] at pending
+    rw [pending.2]
+    exact bounded
+  | cons transmission rest =>
+    cases transmission <;> simp only [Pending, queue, TransmissionOctets] at pending
+    case frame =>
+      obtain ⟨_, _, _, rfl⟩ := pending
+      exact bounded
+    case closeTransport =>
+      rw [pending.2]
+      exact bounded
+    all_goals
+      obtain ⟨_, _, fields, _, _, encoded, _⟩ := pending
+      exact Hpack.Memory.encoder_bounded bounded encoded.2
+
+#print axioms pending_encoder_bounded
+
+end Http2Spec.Interface.HpackMemory

@@ -5839,6 +5839,16 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
     e.decoder (e.step s input).2 =
       (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.decoderAfter
         (e.decoder s)
+  /- RFC 7541 sections 3.2 and 4: a receive may run the HPACK instructions
+     in its field block, or retain the old context when it is not decoded.
+     This applies to direct typed inputs too. The former obligations left
+     decoder state unconstrained whenever step was called without read. -/
+  decoderReceive : ∀ cfg s f decoded, e.Reachable cfg s →
+    ∃ ctx, (ctx = e.decoder s ∨ ∃ fields,
+      Hpack.Decodes cfg.hpack false (e.decoder s) (Layers.blockBytes (e.view s) f) fields ctx) ∧
+      e.decoder (e.step s (.receive f decoded)).2 =
+        (newNotices (e.view s) (e.view (e.step s (.receive f decoded)).2)
+          (.receive f decoded)).foldl Layers.decoderAfter ctx
   poll : ∀ cfg s, e.Reachable cfg s →
     Pending (e.view s) (e.encoder s) (e.poll s) (e.encoder (e.step s .drainWire).2)
   encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
