@@ -2074,18 +2074,26 @@ impl ReadTransportParameter {
                 .map(ParameterValue::Preferred),
                 ParameterBody::Bytes => None,
             };
-            if let Some(found) = found {
-                self.found = Some(found.shifted(self.start)?);
-                if self.left != 0 {
-                    return Err(Flaw::Spare.into());
-                }
+            return self.finish_body_byte(found);
+        }
+        Ok(None)
+    }
+
+    fn finish_body_byte(
+        &mut self,
+        found: Option<ParameterValue>,
+    ) -> Result<Option<TransportParameter>, Error> {
+        if let Some(found) = found {
+            self.found = Some(found.shifted(self.start)?);
+            if self.left != 0 {
+                return Err(Flaw::Spare.into());
             }
-            if self.left == 0 {
-                return match self.finish() {
-                    Ok(value) => Ok(Some(value)),
-                    Err(error) => Err(error),
-                };
-            }
+        }
+        if self.left == 0 {
+            return match self.finish() {
+                Ok(value) => Ok(Some(value)),
+                Err(error) => Err(error),
+            };
         }
         Ok(None)
     }
