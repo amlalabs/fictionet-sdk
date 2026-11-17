@@ -2961,6 +2961,10 @@ structure IpsecSa where
   highest : Nat := 0
   seen : List Nat := []
   inbound : Bool := true
+  /-- RFC 4303 sections 2.3 and 2.4: parameters of the selected transform. -/
+  ivLength : Nat := 0
+  blockSize : Nat := 4
+  defaultPadding : Bool := true
   deriving DecidableEq
 
 def IpsecSa.Valid (a : IpsecSa) : Prop :=
@@ -2969,7 +2973,8 @@ def IpsecSa.Valid (a : IpsecSa) : Prop :=
   32 ≤ a.window ∧ (a.protocol = 51 → a.integrity = true) ∧
   (a.replay = true → a.integrity = true) ∧
   a.highest < (if a.esn then 2^64 else 2^32) ∧
-  a.seen.Nodup ∧ ∀ n ∈ a.seen, 0 < n ∧ n ≤ a.highest ∧ a.highest < n + a.window
+  a.seen.Nodup ∧ (∀ n ∈ a.seen, 0 < n ∧ n ≤ a.highest ∧ a.highest < n + a.window) ∧
+  0 < a.blockSize ∧ (8 + a.ivLength) % (if a.ipv6 then 8 else 4) = 0
 
 def IpsecSa.Initial (a : IpsecSa) : Prop :=
   a.Valid ∧ a.sent = 0 ∧ a.highest = 0 ∧ a.seen = []
@@ -2995,14 +3000,30 @@ inductive IpsecCleartext where
   | discard
   deriving DecidableEq
 
-/-- `openPacket id sequence d` verifies delivery `d` under SA `id`.
-`sealPacket id sequence nextHeader header payload` protects `payload` under SA
-`id`: `header` is the IP header the sealed bytes will follow (the IPv4 header
+/-- `openPacket sa sequence d` verifies delivery `d` under the selected SA.
+`sealPacket sa sequence nextHeader header payload` protects `payload` under the
+complete selected SA: `header` is the IP header the sealed bytes will follow (the IPv4 header
 with its options, or the IPv6 base header and the extension headers before
 AH or ESP), as the sender emits it. -/
 structure IpsecTransforms where
-  openPacket : Nat → Nat → Delivery → Option (Nat × List UInt8)
-  sealPacket : Nat → Nat → Nat → List UInt8 → List UInt8 → Option (List UInt8)
+  openPacket : IpsecSa → Nat → Delivery → Option (Nat × List UInt8)
+  /-- Encrypt/authenticate already framed ESP plaintext; the result includes
+  the transform's explicit IV and integrity tag. -/
+  protectEsp : IpsecSa → Nat → List UInt8 → Option (List UInt8)
+  sealPacket : IpsecSa → Nat → Nat → List UInt8 → List UInt8 → Option (List UInt8)
+
+/-- RFC 4303 sections 2.3 through 2.6: the fixed header and the exact
+plaintext passed to the selected transform both satisfy the wire contracts.
+Application data supplies neither the SPI nor the sequence. -/
+def EspSealing (crypto : IpsecTransforms) (a : IpsecSa) (sequence nh : Nat)
+    (payload sealed : List UInt8) : Prop :=
+  ∃ packet plain plaintext,
+    FictionetSpec.Ip.EspEncodes packet sealed ∧
+    plain.payload = payload ∧ plain.nextHeader.toNat = nh ∧
+    FictionetSpec.Ip.EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize
+      a.defaultPadding plain plaintext ∧
+    crypto.protectEsp a sequence plaintext = some packet.sealed ∧
+    a.ivLength + plaintext.length ≤ packet.sealed.length
 
 /-- A delivery as AH verifies it: in its header and its invoking datagram,
 every field that may change in transit is zeros (RFC 4302 3.3.3.1). For IPv4,
@@ -3050,14 +3071,14 @@ inductive IpsecReceive (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Deli
   | accept (a sequence nh payload) (selected : IpsecSelect sas d a)
       (valid : a.Valid) (structureOk : IpsecStructure d)
       (sequenceOk : IpsecSequenceFits a d sequence)
-      (verified : crypto.openPacket a.id sequence d = some (nh, payload))
+      (verified : crypto.openPacket a sequence d = some (nh, payload))
       (ahContents : d.protocol = 51 → nh = byteAt d.payload 0 ∧
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4)) :
       IpsecReceive crypto sas d
         (sas.map (fun b => if b.id = a.id then a.record sequence else b))
         (IpsecOpenResult a nh payload)
   | discard (failed : ¬ ∃ a sequence nh payload, IpsecSelect sas d a ∧ a.Valid ∧ IpsecStructure d ∧
-      IpsecSequenceFits a d sequence ∧ crypto.openPacket a.id sequence d = some (nh, payload) ∧
+      IpsecSequenceFits a d sequence ∧ crypto.openPacket a sequence d = some (nh, payload) ∧
       (d.protocol = 51 → nh = byteAt d.payload 0 ∧
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))) :
       IpsecReceive crypto sas d sas .discard
@@ -3070,10 +3091,11 @@ def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
     (nh : Nat) (header payload sealed : List UInt8) : Prop :=
   before.Valid ∧ before.inbound = false ∧
   (before.replay = true → before.sent + 1 < (if before.esn then 2^64 else 2^32)) ∧
-  crypto.sealPacket before.id (before.sent + 1) nh header payload = some sealed ∧
+  crypto.sealPacket before (before.sent + 1) nh header payload = some sealed ∧
   be32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
   be32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
-  after = { before with sent := before.sent + 1 }
+  after = { before with sent := before.sent + 1 } ∧
+  (before.protocol = 50 → EspSealing crypto before (before.sent + 1) nh payload sealed)
 
 /-- Required of the service consuming every `Output.ipsec`, alongside
 `RequiredRefinement` for IP itself. SA installation requires `IpsecSa.Initial`
@@ -3104,8 +3126,8 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
   authenticating value" (RFC 4302 3.3.3.1.2.2). AH verification gives the
   result it gives with those fields zeroed, so it cannot depend on them.
   `ah_seals_send_form` is the sender's side. -/
-  ah_zeroes_mutable : ∀ id sequence d, d.protocol = 51 →
-    crypto.openPacket id sequence d = crypto.openPacket id sequence d.ahZeroMutable
+  ah_zeroes_mutable : ∀ a sequence d, d.protocol = 51 →
+    crypto.openPacket a sequence d = crypto.openPacket a sequence d.ahZeroMutable
   /-- The AH sender's ICV (RFC 4302 3.3.3, 3.3.3.1): "If a field may be
   modified during transit, the value of the field is set to zero for purposes
   of the ICV computation. If a field is mutable, but its value at the (IPsec)
@@ -3117,8 +3139,8 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
   header in that form (`FictionetSpec.Ip.ahSendForm`), so the ICV depends on
   the header only through it. -/
   ah_seals_send_form : ∀ (a : IpsecSa) sequence nh header payload, a.protocol = 51 →
-    crypto.sealPacket a.id sequence nh header payload =
-      crypto.sealPacket a.id sequence nh (FictionetSpec.Ip.ahSendForm a.ipv6 header) payload
+    crypto.sealPacket a sequence nh header payload =
+      crypto.sealPacket a sequence nh (FictionetSpec.Ip.ahSendForm a.ipv6 header) payload
   /-- RFC 4303 2.6: "A transmitter MUST be capable of generating dummy packets
   marked with this value in the next protocol field". Every outbound ESP SA that
   may still send seals a packet with Next Header 59; through `sends` it is an
@@ -3505,7 +3527,7 @@ example (crypto : IpsecTransforms) install receive send
     (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
     (valid : a.Valid) (outbound : a.inbound = false) (esp : a.protocol = 50)
     (room : a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) :
-    ∃ header data sealed, crypto.sealPacket a.id (a.sent + 1) 59 header data = some sealed ∧
+    ∃ header data sealed, crypto.sealPacket a (a.sent + 1) 59 header data = some sealed ∧
       be32 sealed 4 = (a.sent + 1) % 2^32 := by
   obtain ⟨header, data, ⟨after, sealed⟩, sent⟩ := contract.sends_dummy a valid outbound esp room
   obtain ⟨-, -, -, sealedOk, -, sequenceOk, -⟩ :=
@@ -3519,7 +3541,7 @@ example (crypto : IpsecTransforms) install receive send
     (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
     (ah : a.protocol = 51) (sequence nh : Nat) (h1 h2 payload : List UInt8)
     (same : FictionetSpec.Ip.ahSendForm a.ipv6 h1 = FictionetSpec.Ip.ahSendForm a.ipv6 h2) :
-    crypto.sealPacket a.id sequence nh h1 payload = crypto.sealPacket a.id sequence nh h2 payload := by
+    crypto.sealPacket a sequence nh h1 payload = crypto.sealPacket a sequence nh h2 payload := by
   rw [contract.ah_seals_send_form a sequence nh h1 payload ah, same,
     ← contract.ah_seals_send_form a sequence nh h2 payload ah]
 
@@ -3775,8 +3797,9 @@ not a guaranteed Rust API. All produced link frames go through
 
 The engine's receive path does not call the codec. `wellFormed4_iff` proves
 that its silent-discard check is exactly the protocol's five IPv4 header
-rules. `shortRecordRoute_disagrees` proves that the two specs disagree on
-IPv4 options. The protocol's MUST-table contracts for reassembly
+rules. `optionFault_none_iff` connects option acceptance to the shared protocol
+validator; `shortRecordRoute_not_delivered` rejects the old counterexample.
+The protocol's MUST-table contracts for reassembly
 (`Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`,
 `Ipv6ReassemblyContract`), host acceptance (`Ipv4HostAccepts`,
 `Ipv4HostDelivery`, `Ipv6HostDelivery`), the ICMP responders

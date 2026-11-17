@@ -7,10 +7,10 @@ IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). This does not cover the
 protocol host contracts omitted by those structures. `run_input_rejected`
 checks the corrected shared route-option interpretation. It also does not meet
-the retained-state bound or mandatory ESP framing requirements:
+the retained-state bound:
 `IpSpec.Interface.no_discard_bound` rules out a discard bound for every engine
-satisfying the current obligations, and `shortEsp_sent` emits octets that
-`shortEsp_not_encoded` proves cannot satisfy the protocol's ESP encoder:
+satisfying the current obligations. The corrected security rule requires both
+ESP header and plaintext framing; `shortEsp_rejected` excludes the old packet:
 
 * the protocol spec's `FictionetSpec.Ip.Interface.Obligations` for a codec
   (`codec`): the IPv4, IPv6, ICMP and ICMPv6 receivers reject exactly for real
@@ -516,14 +516,10 @@ end Codec
 
 /-! ## The security service
 
-A null transform: `openPacket` returns AH's Next Header and the octets after
-the AH header, or ESP's trailing Next Header and its data; `sealPacket`
-appends the Next Header to the data it is given. The contract hands
-`sealPacket` only the SA id, not the SA, yet `IpsecSend` requires the sealed
-octets to carry the SA's SPI and sequence number; so a provider can meet
-`sends_dummy` for every SA only by taking those fields from the header or
-data the caller passes (`spi_from_caller` states this for every provider).
-This one takes them from the data. -/
+A model transform with explicit framing. Sealing receives the SA and chooses
+only a representation satisfying its plaintext parameters. The protected body
+is an explicit IV followed by that plaintext. Cryptographic security is an
+assumption of the provider boundary, not a claim about this model. -/
 
 theorem byteAt_append_length (p q : Bytes) (k : Nat) :
     byteAt (p ++ q) (p.length + k) = byteAt q k := by
@@ -552,12 +548,98 @@ theorem be32_natBytes_at (p r : Bytes) (x : Nat) (hp : p.length = 4) :
     List.foldl, shift] at this ⊢
   exact this
 
-def crypto : IpSpec.IpsecTransforms where
-  openPacket _ _ d :=
+/-- A properly framed null-transform ESP packet. -/
+def nullEspOutput (a : IpSpec.IpsecSa) (sequence nh : Nat) (payload sealed : Bytes) : Prop :=
+  ∃ plain plaintext,
+    EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize a.defaultPadding plain plaintext ∧
+    plain.payload = payload ∧ plain.nextHeader.toNat = nh ∧
+    sealed = natBytes 4 a.spi ++ (natBytes 4 (sequence % 2 ^ 32) ++
+      (List.replicate a.ivLength 0 ++ plaintext))
+
+noncomputable def crypto : IpSpec.IpsecTransforms where
+  openPacket a _ d :=
     if d.protocol = 51 then
       some (byteAt d.payload 0, d.payload.drop ((byteAt d.payload 1 + 2) * 4))
-    else some (byteAt d.payload (d.payload.length - 1), (d.payload.drop 8).dropLast)
-  sealPacket _ _ nh _ payload := some (payload ++ [UInt8.ofNat nh])
+    else (espPlaintextMeaning (d.payload.drop (8 + a.ivLength))).map
+      (fun plain => (plain.nextHeader.toNat, plain.payload))
+  protectEsp a _ plaintext := some (List.replicate a.ivLength 0 ++ plaintext)
+  sealPacket a sequence nh _ payload := pick (nullEspOutput a sequence nh) payload
+
+theorem nullEspOutput_framed (a : IpSpec.IpsecSa) (valid : a.Valid)
+    (sequence nh : Nat) (payload sealed : Bytes) (output : nullEspOutput a sequence nh payload sealed) :
+    IpSpec.EspSealing crypto a sequence nh payload sealed ∧
+      be32 sealed 0 = a.spi ∧ be32 sealed 4 = sequence % 2 ^ 32 := by
+  obtain ⟨plain, plaintext, encoded, data, next, wire⟩ := output
+  subst sealed
+  let body := List.replicate a.ivLength (0 : UInt8) ++ plaintext
+  have spi := be32_natBytes (natBytes 4 (sequence % 2 ^ 32) ++ body) a.spi
+  have seq := be32_natBytes_at (natBytes 4 a.spi) body (sequence % 2 ^ 32)
+    (by simp [natBytes])
+  have high := valid.2.2.1
+  have low := valid.2.1
+  have spi32 : (BitVec.ofNat 32 a.spi).toNat = a.spi := Nat.mod_eq_of_lt high
+  rw [Nat.mod_eq_of_lt high] at spi
+  rw [Nat.mod_mod] at seq
+  have length : 2 ≤ plaintext.length := by
+    have meaning := encoded.1
+    dsimp only [espPlaintextMeaning] at meaning
+    split at meaning
+    · omega
+    · cases meaning
+  refine ⟨?_, by simpa [body, List.append_assoc] using spi,
+    by simpa [body, List.append_assoc] using seq⟩
+  refine ⟨⟨BitVec.ofNat 32 a.spi, BitVec.ofNat 32 (sequence % 2 ^ 32), body⟩,
+    plain, plaintext, ?_, data, next, encoded, rfl, ?_⟩
+  · refine ⟨?_, by rw [spi32]; exact low,
+      by simp [body]; omega, ?_⟩
+    · dsimp only [espMeaning]
+      have positive : a.spi ≠ 0 := by omega
+      have headerLength : (natBytes 4 a.spi ++ natBytes 4 (sequence % 2 ^ 32) ++ body).length ≥ 8 := by
+        simp only [List.length_append, natBytes, List.length_map, List.length_range]
+        omega
+      have nonzero : be32 (natBytes 4 a.spi ++ (natBytes 4 (sequence % 2 ^ 32) ++ body)) 0 ≠ 0 := by
+        rw [spi]; exact positive
+      rw [ite_eq_left ⟨by simpa only [List.append_assoc] using headerLength, nonzero⟩]
+      have seq' := seq
+      simp only [List.append_assoc] at seq'
+      congr 2
+      · exact congrArg (BitVec.ofNat 32) spi
+      · exact congrArg (BitVec.ofNat 32) seq'
+    · simp only [spi32, BitVec.toNat_ofNat, Nat.mod_mod, List.append_assoc]
+      rfl
+  · simp [body]
+
+/-- A dummy may carry arbitrary data. Choosing a whole block multiple avoids
+assuming any upper bound on a transform's block size. -/
+theorem dummyPlaintext (a : IpSpec.IpsecSa) (valid : a.Valid) :
+    ∃ plain plaintext,
+      EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize a.defaultPadding plain plaintext ∧
+      plain.nextHeader.toNat = 59 := by
+  let payload : Bytes := List.replicate (4 * a.blockSize - 2) 0
+  let plaintext := payload ++ [0, 59]
+  have block : 0 < a.blockSize := valid.2.2.2.2.2.2.2.2.2.2.1
+  have alignment := valid.2.2.2.2.2.2.2.2.2.2.2
+  have iv4 : a.ivLength % 4 = 0 := by
+    cases h : a.ipv6 <;> simp [h] at alignment
+    · omega
+    · omega
+  have len : plaintext.length = 4 * a.blockSize := by
+    simp [plaintext, payload]; omega
+  have pad : byteAt plaintext (plaintext.length - 2) = 0 := by
+    change byteAt (payload ++ [0, 59]) ((payload ++ [0, 59]).length - 2) = 0
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    rw [show payload.length + (1 + (1 + 0)) - 2 = payload.length + 0 by omega,
+      byteAt_append_length]
+    rfl
+  refine ⟨⟨payload, [], 59⟩, plaintext,
+    ⟨?_, by simp, block, ?_, ?_, alignment, ?_, by simp [plaintext]⟩, rfl⟩
+  · simp only [espPlaintextMeaning, pad]
+    have room : 2 ≤ plaintext.length := by rw [len]; omega
+    simp [plaintext, FictionetSpec.Ip.slice, byteAt_append_length]
+    rfl
+  · rw [len]; simp
+  · rw [len, Nat.add_mod, iv4]; simp
+  · simp
 
 section Security
 
@@ -573,7 +655,7 @@ theorem receive_total (sas : List IpSpec.IpsecSa) (d : IpSpec.Delivery) :
       IpSpec.IpsecReceive crypto sas d r.1 r.2 := by
   by_cases h : ∃ a sequence nh payload, IpSpec.IpsecSelect sas d a ∧ a.Valid ∧
       IpSpec.IpsecStructure d ∧ IpSpec.IpsecSequenceFits a d sequence ∧
-      crypto.openPacket a.id sequence d = some (nh, payload) ∧
+      crypto.openPacket a sequence d = some (nh, payload) ∧
       (d.protocol = 51 → nh = byteAt d.payload 0 ∧
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))
   · obtain ⟨a, sequence, nh, payload, selected, valid, structureOk, sequenceOk, verified,
@@ -618,53 +700,32 @@ theorem security_contract : IpSpec.IpsecServiceContract crypto secInstall secRec
   ah_zeroes_mutable _ _ _ _ := rfl
   ah_seals_send_form _ _ _ _ _ _ := rfl
   sends_dummy a valid outbound esp room := by
-    let data := natBytes 4 a.spi ++ natBytes 4 ((a.sent + 1) % 2 ^ 32)
-    refine ⟨[], data, ?_⟩
+    obtain ⟨plain, plaintext, encoded, next⟩ := dummyPlaintext a valid
+    have output : nullEspOutput a (a.sent + 1) 59 plain.payload
+        (natBytes 4 a.spi ++ (natBytes 4 ((a.sent + 1) % 2 ^ 32) ++
+          (List.replicate a.ivLength 0 ++ plaintext))) :=
+      ⟨plain, plaintext, encoded, rfl, next, rfl⟩
+    obtain ⟨sealed, sealedOk⟩ :=
+      pick_complete (R := nullEspOutput a (a.sent + 1) 59) ⟨_, output⟩
+    have framed := nullEspOutput_framed a valid (a.sent + 1) 59 plain.payload sealed
+      (pick_sound sealedOk)
+    refine ⟨[], plain.payload, ?_⟩
     unfold secSend
-    refine ⟨_, dite_eq_left ⟨({ a with sent := a.sent + 1 }, data ++ [UInt8.ofNat 59]), ?_⟩⟩
-    refine ⟨valid, outbound, room, rfl, ?_, ?_, rfl⟩
-    · rw [esp]
-      show be32 (data ++ [UInt8.ofNat 59]) 0 = a.spi
-      have := be32_natBytes (natBytes 4 ((a.sent + 1) % 2 ^ 32) ++ [UInt8.ofNat 59]) a.spi
-      simp only [data, List.append_assoc] at this ⊢
-      rw [this]
-      exact Nat.mod_eq_of_lt valid.2.2.1
-    · rw [esp]
-      show be32 (data ++ [UInt8.ofNat 59]) 4 = (a.sent + 1) % 2 ^ 32
-      have := be32_natBytes_at (natBytes 4 a.spi) [UInt8.ofNat 59] ((a.sent + 1) % 2 ^ 32)
-        (by simp [natBytes])
-      simp only [data] at this ⊢
-      rw [this]
-      exact Nat.mod_mod _ _
+    refine ⟨_, dite_eq_left ⟨({ a with sent := a.sent + 1 }, sealed),
+      valid, outbound, room, sealedOk, ?_, ?_, rfl, fun _ => framed.1⟩⟩
+    · simpa [esp] using framed.2.1
+    · simpa [esp] using framed.2.2
 
 end Security
 
-/-- The current send rule accepts a nine-octet ESP dummy packet even though
-no protocol ESP encoding can have that length (RFC 4303 sections 2.5, 2.6). -/
+/-- The previously emitted nine-octet ESP dummy lacks its mandatory trailer
+(RFC 4303 sections 2.5 and 2.6). -/
 def shortEspSa : IpSpec.IpsecSa :=
   { id := 0, ipv6 := false, protocol := 50, spi := 256, source := none,
     destination := none, tunnel := false, esn := false, integrity := true,
     inbound := false }
 
 def shortEsp : Bytes := [0, 0, 1, 0, 0, 0, 0, 1, 59]
-
-theorem shortEsp_send :
-    IpSpec.IpsecSend crypto shortEspSa { shortEspSa with sent := 1 }
-      59 [] [0, 0, 1, 0, 0, 0, 0, 1] shortEsp := by
-  refine ⟨by simp [IpSpec.IpsecSa.Valid, shortEspSa], rfl, by decide +kernel,
-    rfl, by decide +kernel, by decide +kernel, rfl⟩
-
-/-- The simultaneous witness really emits these malformed octets; this is
-not just an unused permissive branch of its send relation. -/
-theorem shortEsp_sent : ∃ after,
-    secSend shortEspSa 59 [] [0, 0, 1, 0, 0, 0, 0, 1] = some (after, shortEsp) := by
-  obtain ⟨⟨after, sealed⟩, sent⟩ := security_contract.sends_when_possible
-    shortEspSa 59 [] [0, 0, 1, 0, 0, 0, 0, 1] ⟨_, _, shortEsp_send⟩
-  have rule := security_contract.sends _ _ _ _ _ _ sent
-  have produced := rule.2.2.2.1
-  change some shortEsp = some sealed at produced
-  cases produced
-  exact ⟨after, sent⟩
 
 theorem shortEsp_not_encoded : ¬ ∃ p, EspEncodes p shortEsp := by
   rintro ⟨p, meaning, _, length, _⟩
@@ -676,30 +737,46 @@ theorem shortEsp_not_encoded : ¬ ∃ p, EspEncodes p shortEsp := by
 theorem shortEsp_no_plaintext : espPlaintextMeaning (shortEsp.drop 8) = none := by
   decide +kernel
 
-#print axioms shortEsp_send
-#print axioms shortEsp_sent
+/-- No provider can send the old malformed packet under the corrected rule. -/
+theorem shortEsp_rejected (provider : IpSpec.IpsecTransforms) (after : IpSpec.IpsecSa)
+    (header payload : Bytes) :
+    ¬ IpSpec.IpsecSend provider shortEspSa after 59 header payload shortEsp := by
+  intro sent
+  obtain ⟨packet, plain, plaintext, encoded, _⟩ := sent.2.2.2.2.2.2.2 rfl
+  exact shortEsp_not_encoded ⟨packet, encoded⟩
+
+#print axioms shortEsp_rejected
 #print axioms shortEsp_not_encoded
 #print axioms shortEsp_no_plaintext
 
-/-- The finding behind the provider above: under the contract, for a fixed SA
-id and sequence number, the SPI field of the sealed dummy packet takes every
-legal value as the caller's header and data vary. A provider that reads SA
-state by id alone cannot meet this; it must take the SPI from the caller. -/
-theorem spi_from_caller (crypto : IpSpec.IpsecTransforms) install receive send
-    (contract : IpSpec.IpsecServiceContract crypto install receive send)
-    (id sent spi : Nat) (low : 256 ≤ spi) (high : spi < 2 ^ 32) (room : sent + 1 < 2 ^ 32) :
-    ∃ header data sealed, crypto.sealPacket id (sent + 1) 59 header data = some sealed ∧
-      be32 sealed 0 = spi := by
-  let a : IpSpec.IpsecSa :=
-    { id := id, ipv6 := false, protocol := 50, spi := spi, source := none, destination := none,
-      tunnel := false, esn := false, integrity := true, sent := sent, inbound := false }
-  have valid : a.Valid := by
-    refine ⟨Or.inl rfl, low, high, by simp [a], by simp [a], by simp [a], by simp [a],
-      by simp [a], by simp [a], by simp [a]⟩
-  obtain ⟨header, data, ⟨after, sealed⟩, sent'⟩ :=
-    contract.sends_dummy a valid rfl rfl (fun _ => room)
-  obtain ⟨-, -, -, sealedOk, spiOk, -⟩ := contract.sends a 59 header data after sealed sent'
-  exact ⟨header, data, sealed, sealedOk, by simpa [a] using spiOk⟩
+/-- The same successful operation supplies the selected SA and enforces its
+SPI, independently of application data. -/
+theorem spi_from_sa (provider : IpSpec.IpsecTransforms) install receive send
+    (contract : IpSpec.IpsecServiceContract provider install receive send)
+    (a after : IpSpec.IpsecSa) (nh : Nat) (header payload sealed : Bytes)
+    (esp : a.protocol = 50) (sent : send a nh header payload = some (after, sealed)) :
+    provider.sealPacket a (a.sent + 1) nh header payload = some sealed ∧
+      be32 sealed 0 = a.spi := by
+  have rule := contract.sends a nh header payload after sealed sent
+  exact ⟨rule.2.2.2.1, by simpa [esp] using rule.2.2.2.2.1⟩
+
+/-- The actual service sends a correctly framed dummy for a concrete SA,
+using application data independently of SPI and sequence fields. -/
+theorem run_dummy : ∃ header payload after sealed,
+    secSend shortEspSa 59 header payload = some (after, sealed) ∧
+    IpSpec.EspSealing crypto shortEspSa 1 59 payload sealed ∧
+    be32 sealed 0 = 256 ∧ be32 sealed 4 = 1 := by
+  have valid : shortEspSa.Valid := by simp [IpSpec.IpsecSa.Valid, shortEspSa]
+  obtain ⟨header, payload, ⟨after, sealed⟩, sent⟩ :=
+    security_contract.sends_dummy shortEspSa valid rfl rfl (by decide +kernel)
+  have rule := security_contract.sends shortEspSa 59 header payload after sealed sent
+  exact ⟨header, payload, after, sealed, sent, rule.2.2.2.2.2.2.2 rfl,
+    rule.2.2.2.2.1, rule.2.2.2.2.2.1⟩
+
+#print axioms nullEspOutput_framed
+#print axioms dummyPlaintext
+#print axioms security_contract
+#print axioms run_dummy
 
 /-! ## The engine
 
@@ -1026,7 +1103,7 @@ end IpSatisfiable
 #print axioms IpSatisfiable.Runs.run_public_take_refused
 #print axioms IpSatisfiable.Runs.run_input_rejected
 #print axioms IpSatisfiable.Runs.run_submit_ttl7
-#print axioms IpSatisfiable.spi_from_caller
+#print axioms IpSatisfiable.spi_from_sa
 #print axioms IpSatisfiable.Runs.run_decode_minimal
 #print axioms IpSatisfiable.Runs.run_encode_minimal
 #print axioms IpSatisfiable.Runs.run_reject_empty
