@@ -12,8 +12,8 @@ are the calls' actions and whose observations are what the engine gave.
 
 `machine_fixed_view` strengthens the schedule result to one fixed canonical
 runtime projection. `new_fixed_run` supplies its initial relation from the
-translated constructor. The abstract action interface in `UdpSpec.Obligations`
-also needs a total conversion from its input domain.
+translated constructor. `UdpObligations.lean` presents these calls as the
+abstract action interface and proves `UdpSpec.Obligations` for it.
 
 The hypotheses are environment facts: `AsRefLaw` (the caller's buffers),
 the IP law for the engine's IP interface value (`IpLaw ipI s.ip`; every step
