@@ -13,6 +13,7 @@ import DnsQuestions
 import DnsNegative
 import DnsNegativeSelection
 import DnsMandatoryDelivery
+import DnsExhaustion
 
 namespace DnsEngine.Satisfiable
 
@@ -30,6 +31,10 @@ def ZoneOperations (zs : List Zone) : Prop :=
   (∀ qt cls fuel n seen first,
     Semantics.FixedAuthorityOrigin zs (answerIn zs qt cls fuel n seen first)) ∧
   (∀ fuel qn, NegativeSelection.Resolution zs fuel qn (authorityPlan zs fuel qn)) ∧
+  (∀ fuel qn, qn.qclass.val = 255 →
+    (∃ cls ∈ (zs.map (·.rclass)).eraseDups,
+      (answerIn zs qn.qtype.val cls fuel qn.qname [] none).rcode = 2) →
+    (authorityPlan zs fuel qn).rcode = 2) ∧
   (∀ cfg q qn, q.question = [qn] →
     Dns.AaOnlyForServedZones (zs.map fun z => (Semantics.protocolZone z, z.rclass))
       (responseMessage cfg q (authorityPlan zs cfg.workLimit qn))) ∧
@@ -51,7 +56,8 @@ theorem response_recursion (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
 theorem zoneOperations_of_valid {zs : List Zone} (hz : ZonesValid zs) : ZoneOperations zs := by
   have h := Semantics.protocol_authority_operations hz
   exact ⟨h.1, h.2.1, h.2.2, Semantics.answerIn_authority_shape hz,
-    NegativeSelection.authorityPlan_resolution hz, Semantics.response_authority_aa zs,
+    NegativeSelection.authorityPlan_resolution hz, Exhaustion.any_failure_propagates zs,
+    Semantics.response_authority_aa zs,
     fun cfg q qn hq _ hb => Authority.response_complete_selected hz cfg q qn hq hb,
     response_recursion, Provisioning.provisioning_rules hz,
     World.admitted_world_provisioning hz, World.world_records_wellformed hz⟩
@@ -76,10 +82,20 @@ theorem environment_example : EnvironmentExample :=
     Platform.runs_from.2.2, Platform.exclusions_unavailable, Platform.source_ports_available,
     Platform.two_authoritative_servers, Platform.draw_bijection, Platform.independent_hosts⟩
 
+theorem exhaustion_written : (modelHost.write Exhaustion.output).isSome = true := by
+  apply model_obligations.writeComplete
+  exact authoritative_serverOutput_writes Exhaustion.zones_valid Exhaustion.config serverRoute
+    Exhaustion.query Exhaustion.question rfl (by
+      exact (AnswerWellformed.source_ready Semantics.Examples.cname_zone_valid
+        (r := Semantics.Examples.cname) (by simp [Semantics.Examples.cnameZone])).1)
+    (by decide +kernel)
+
 /-- All engine fields, actual non-vacuity runs, universal wire delivery,
 capacity and authoritative semantics hold together on every admitted
 reachable configuration and held query snapshot. -/
 theorem model_joint_witness : ModelExample ∧
+    ((modelEngine.run (modelEngine.start Exhaustion.config) Exhaustion.inputs).1 =
+      [none, none, none, some Exhaustion.output] ∧ (modelHost.write Exhaustion.output).isSome = true) ∧
     (modelEngine.run (modelEngine.start modelConfig)
       [modelHost.deliver serverRoute unsupportedOversizedBytes, .drain]).1 =
         [none, some unsupportedOut] ∧
@@ -114,7 +130,8 @@ theorem model_joint_witness : ModelExample ∧
         ∃ qn, a.query.question = [qn] ∧
           Dns.AaOnlyForServedZones (a.zones.map fun z => (Semantics.protocolZone z, z.rclass))
             (responseMessage cfg a.query (authorityPlan a.zones cfg.workLimit qn)) := by
-  refine ⟨model_witness, (unsupported_oversized_run model_obligations).1,
+  refine ⟨model_witness, ⟨Exhaustion.exhaustion_model_run, exhaustion_written⟩,
+    (unsupported_oversized_run model_obligations).1,
     (unsupported_oversized_run model_obligations).2, apiBusyRun model_obligations,
     cachedReuseRun model_obligations, environment_example, anyNoData_negative_contract, ?_⟩
   intro cfg hc st hr
@@ -136,6 +153,7 @@ theorem model_joint_witness : ModelExample ∧
 #print axioms response_recursion
 #print axioms zoneOperations_of_valid
 #print axioms environment_example
+#print axioms exhaustion_written
 #print axioms model_joint_witness
 
 end DnsEngine.Satisfiable
