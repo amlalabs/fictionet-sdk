@@ -290,10 +290,10 @@ theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? =
     reads := ?_
     single := ?_
     opens := ?_
-    shifted := fun _ _ => rfl
+    shifted := ?_
     into := ?_
-    cut := rfl
-    long := rfl
+    cut := from_same _ _
+    long := from_same _ _
     short := fun h => by cases h
     ends_full := fun h => by cases h
     get_put := fun _ _ => rfl
@@ -304,9 +304,8 @@ theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? =
     | exact u8_reads ModbusHeader.byteStart u8_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
     | exact ⟨.nothing, by simp [uintReads]⟩
-    | (intro e; cases e <;> simp [uintFlaw,
-        core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromUintError.from,
-        core.convert.FromSame.from])
+    | (intro v b; exact u8_shifted v b)
+    | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)
 
 theorem first_nothing_spec (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some f)
     (p2 p3 : f.P) (hs : f.parser.stop f.start = ok (.Ok (), p2))
