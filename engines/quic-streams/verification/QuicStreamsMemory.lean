@@ -1,5 +1,7 @@
-import QuicStreamsEngineSpec
-import Mathlib.Data.Set.Card
+module
+public import QuicStreamsEngineSpec
+public import Mathlib.Data.Set.Card
+@[expose] public section
 
 /-!
 # QUIC streams: memory bound (spec done check 1)
