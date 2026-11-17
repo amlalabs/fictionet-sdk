@@ -1,5 +1,6 @@
 import FictionetCore
 import Table
+import QueueFacts
 
 /-! # The fixed queue
 
@@ -194,39 +195,6 @@ theorem holds_unique (q : queue.Queue T N) (xs ys : List T) (hx : Holds q xs) (h
   intro k h1 h2
   have := (hx.2.2.2 k h1).symm.trans (hy.2.2.2 k h2)
   simpa using this
-
-def consume (p : T → Bool) : List T → List T → Option T → List T × Option T
-  | [], kept, selected => (kept, selected)
-  | item :: rest, kept, selected =>
-      if p item then
-        consume p rest kept (if selected.isNone then some item else selected)
-      else consume p rest (kept ++ [item]) selected
-
-def first (p : T → Bool) (selected : Option T) (rest : List T) : Option T :=
-  match selected with
-  | some item => some item
-  | none => rest.find? p
-
-theorem consume_spec (p : T → Bool) : ∀ rest kept selected,
-    (consume p rest kept selected).1 = kept ++ rest.filter (fun item => !p item) ∧
-    (consume p rest kept selected).2 = first p selected rest := by
-  intro rest
-  induction rest with
-  | nil =>
-    intro kept selected
-    cases selected <;> simp [consume, first]
-  | cons item rest ih =>
-    intro kept selected
-    cases hit : p item with
-    | true =>
-      cases selected with
-      | none =>
-        simpa [consume, first, hit] using ih kept (some item)
-      | some prior =>
-        simpa [consume, first, hit] using ih kept (some prior)
-    | false =>
-      have step := ih (kept ++ [item]) selected
-      simpa [consume, first, hit, List.append_assoc] using step
 
 theorem move_to_back_loop_spec (inst : core.cmp.PartialEq T T) (target : T)
     (p : T → Bool) (pure : ∀ item, inst.eq item target = ok (p item)) :
