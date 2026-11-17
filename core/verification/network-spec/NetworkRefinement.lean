@@ -1,5 +1,9 @@
-import NetworkRuns
-import NetworkProgress
+module
+
+public import NetworkRuns
+public import NetworkProgress
+
+@[expose] public section
 
 /-! # Meeting every obligation
 
@@ -169,6 +173,51 @@ theorem visible_contained {c : Config} {mh : List Entry} {model : State}
 def trail (c : Config) (actions : Nat → Action) : Nat → State
   | 0 => initial c
   | n + 1 => (evaluate (trail c actions n) (actions n)).1
+
+/-- Every timely sequence of actual calls runs, from every created machine.
+This constructs the implementation's infinite execution, not only its model. -/
+theorem Simulation.realizes_calls {i : Implementation} (sim : Simulation i)
+    (c : Config) (valid : c.Valid) (s0 : i.Machine) (made : i.create c = some s0)
+    (calls : Nat → Call i) (timely : ∀ n, (calls n).Timely) :
+    ∃ states : Nat → i.Machine, ∃ outputs : Nat → VisibleObservation,
+      states 0 = s0 ∧
+      (∀ n, invoke i (states n) (calls n) = some (states (n + 1), outputs n)) ∧
+      (∀ n, Represents i (states n) (trail c (fun n => (calls n).action) n)) ∧
+      (∀ n, (evaluate (trail c (fun n => (calls n).action) n) (calls n).action).2.erase = outputs n) := by
+  classical
+  let model := trail c (fun n => (calls n).action)
+  have reach : ∀ n, Reachable c (model n) := by
+    intro n
+    induction n with
+    | zero => exact Reachable.initial c
+    | succ n ih => exact ih.evaluate _
+  have answers (n : Nat) (s : { m : i.Machine // sim.Inv c m (model n) }) :
+      ∃ r : i.Machine × VisibleObservation,
+        invoke i s.val (calls n) = some r ∧ sim.Inv c r.1 (model (n + 1)) := by
+    have answered : ∃ after output, invoke i s.val (calls n) = some (after, output) := by
+      cases call : calls n with
+      | step now source packets =>
+        have ht : now < Limit := by simpa [call, Call.Timely] using timely n
+        obtain ⟨r, hr⟩ := sim.step_answers c s.val (model n) now source packets valid (reach n) s.property ht
+        exact ⟨r.1, .stepped (i.stepResult r.2), by simp [invoke, hr]⟩
+      | next port =>
+        obtain ⟨r, hr⟩ := sim.next_answers c s.val (model n) port valid (reach n) s.property
+        exact ⟨r.1, .pulled (i.nextResult r.2), by simp [invoke, hr]⟩
+    obtain ⟨after, output, invoked⟩ := answered
+    exact ⟨(after, output), invoked, (sim.call valid (reach n) s.property invoked).1⟩
+  let path : (n : Nat) → { m : i.Machine // sim.Inv c m (model n) } := fun n =>
+    Nat.rec ⟨s0, sim.created c s0 valid made⟩
+      (fun n previous => ⟨(Classical.choose (answers n previous)).1,
+        (Classical.choose_spec (answers n previous)).2⟩) n
+  refine ⟨fun n => (path n).val, fun n => (Classical.choose (answers n (path n))).2,
+    rfl, ?_, ?_, ?_⟩
+  · intro n
+    exact (Classical.choose_spec (answers n (path n))).1
+  · intro n
+    exact sim.represents c _ _ valid (reach n) (path n).property
+  · intro n
+    exact (sim.call valid (reach n) (path n).property
+      (Classical.choose_spec (answers n (path n))).1).2
 
 /-- An implementation that follows the model meets every obligation. -/
 theorem RequiredRefinement.of_simulation {i : Implementation} (sim : Simulation i) :
@@ -434,7 +483,96 @@ theorem positive_askable : Askable positiveHistory := by
     exact ⟨by decide, by decide⟩
   · cases act
 
+/-- The example that delivers to a gateway can be asked of an implementation. -/
+theorem gateway_askable : Askable gatewayHistory := by
+  intro e m now source packets act
+  simp only [gatewayHistory, List.mem_append, List.mem_singleton] at m
+  rcases m with (rfl | rfl) | rfl
+  · cases act
+    exact ⟨by decide, by decide⟩
+  · cases act
+    exact ⟨by decide, by decide⟩
+  · cases act
+
 /-! ## The model meets its own obligations -/
+
+/-- Send one packet to the gateway, advance to six, then poll every port. -/
+def gatewayCalls (n : Nat) : Action :=
+  if n = 0 then .step 0 0 [outbound]
+  else if n = 1 then .step 6 0 []
+  else .next (n % 3)
+
+def gatewayDue : State := (step outState 6 0 []).1
+def gatewayDone : State := (next gatewayDue 2).1
+
+/-- The clock stops at six after the packet is delivered. -/
+def gatewayStates (n : Nat) : State :=
+  if n = 0 then initial exampleConfig
+  else if n = 1 then outState
+  else if n = 2 then gatewayDue
+  else gatewayDone
+
+theorem gateway_follows : Follows exampleConfig gatewayStates gatewayCalls := by
+  refine ⟨rfl, ?_⟩
+  intro n
+  by_cases h0 : n = 0
+  · subst n; decide
+  by_cases h1 : n = 1
+  · subst n; decide
+  by_cases h2 : n = 2
+  · subst n; decide
+  have next2 : n + 1 ≠ 2 := by omega
+  have empty : gatewayDone.held = [] := by decide
+  simp [gatewayStates, gatewayCalls, h0, h1, h2, next2,
+    evaluate, next, chosen, empty]
+
+/-- Fairness is possible with real traffic and a bounded clock. -/
+theorem gateway_fair : Fair gatewayStates gatewayCalls := by
+  have rows : ∀ n, (gatewayStates n).held =
+      if n = 1 ∨ n = 2 then [⟨⟨0, 0, 0, outbound⟩, 2, 5, some 5⟩] else [] := by
+    intro n
+    by_cases h0 : n = 0
+    · subst n; decide
+    by_cases h1 : n = 1
+    · subst n; decide
+    by_cases h2 : n = 2
+    · subst n; decide
+    simp only [gatewayStates, h0, h1, h2, false_or, ↓reduceIte]
+    decide
+  refine ⟨?_, ?_, ?_⟩
+  · intro i h held due hd
+    rw [rows] at held
+    split at held
+    · have same := List.mem_singleton.1 held
+      subst h
+      have hd' : 5 = due := Option.some.inj hd
+      subst due
+      refine ⟨max i 3, Nat.le_max_left _ _, ?_⟩
+      have m0 : max i 3 ≠ 0 := by omega
+      have m1 : max i 3 ≠ 1 := by omega
+      have m2 : max i 3 ≠ 2 := by omega
+      simp only [gatewayStates, m0, m1, m2, ↓reduceIte]
+      decide
+    · cases held
+  · intro port start linked
+    have hp : port < 3 := linked
+    let j := 3 * (start + 1) + port
+    have j1 : j ≠ 1 := by dsimp [j]; omega
+    refine ⟨j, by dsimp [j]; omega, ?_⟩
+    simp [gatewayCalls, j1, j, Nat.add_mod, Nat.mod_eq_of_lt hp]
+  · intro i h held waiting
+    rw [rows] at held
+    split at held
+    · have same := List.mem_singleton.1 held
+      subst h
+      cases waiting
+    · cases held
+
+theorem gateway_states_trail : ∀ n, gatewayStates n = trail exampleConfig gatewayCalls n := by
+  intro n
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [trail, ← ih]; exact (gateway_follows.2 n).symm
 
 /-- The model as an implementation: it creates every configuration, packets
 are byte strings, and `view` shows the state. -/
@@ -491,10 +629,14 @@ theorem refusing_fails : ¬ RequiredRefinement { reference with create := fun _ 
   cases refused
 
 #print axioms RequiredRefinement.of_simulation
+#print axioms Simulation.realizes_calls
 #print axioms trusted_fixed
 #print axioms untrusted_cannot_move_trusted
 #print axioms realizes
 #print axioms positive_askable
+#print axioms gateway_askable
+#print axioms gateway_follows
+#print axioms gateway_fair
 #print axioms reference_refines
 #print axioms refusing_fails
 
