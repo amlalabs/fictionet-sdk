@@ -28,4 +28,117 @@ structure dhcp.Joined where
   first : Std.U8
   len : Std.U8
 
+/-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Joined}::clone]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Joined.Insts.CoreCloneClone.clone
+  (self : dhcp.Joined) : Result dhcp.Joined := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Joined}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Joined.Insts.CoreCloneClone : core.clone.Clone dhcp.Joined := {
+  clone := dhcp.Joined.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Joined}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Joined.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Joined := {
+  cloneInst := dhcp.Joined.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Joined}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Joined.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dhcp.Joined := {
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Joined> for fictionet_proto_dhcp::dhcp::Joined}::eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Joined.Insts.CoreCmpPartialEqJoined.eq
+  (self : dhcp.Joined) (other : dhcp.Joined) : Result Bool := do
+  if self.seen = other.seen
+  then if self.first = other.first
+       then ok (self.len = other.len)
+       else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Joined> for fictionet_proto_dhcp::dhcp::Joined}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Joined.Insts.CoreCmpPartialEqJoined : core.cmp.PartialEq dhcp.Joined
+  dhcp.Joined := {
+  eq := dhcp.Joined.Insts.CoreCmpPartialEqJoined.eq
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Joined}::assert_fields_are_eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Joined.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dhcp.Joined) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Joined}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Joined.Insts.CoreCmpEq : core.cmp.Eq dhcp.Joined := {
+  partialEqInst := dhcp.Joined.Insts.CoreCmpPartialEqJoined
+  assert_fields_are_eq := dhcp.Joined.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Joined}::NONE]
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def dhcp.Joined.NONE : dhcp.Joined :=
+  { seen := false, first := 0#u8, len := 0#u8 }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Joined}::add]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Joined.add
+  (self : dhcp.Joined) (first : Std.U8) (n : Std.Usize) :
+  Result dhcp.Joined
+  := do
+  let (self1, len) ←
+    if n >= 2#usize
+    then ok (self, 2#u8)
+    else
+      do
+      let i ← lift (UScalar.cast .Usize self.len)
+      let i1 ← i + n
+      let i2 ←
+        if i1 >= 2#usize
+        then ok 2#u8
+        else do
+             let i3 ← lift (UScalar.cast .U8 n)
+             self.len + i3
+      ok (self, i2)
+  if self1.len = 0#u8
+  then ok { self1 with first, len }
+  else ok { self1 with len }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Joined}::then]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Joined.then
+  (self : dhcp.Joined) (later : dhcp.Joined) : Result dhcp.Joined := do
+  if later.len = 0#u8
+  then ok { self with seen := (self.seen || later.seen) }
+  else
+    let i ← lift (UScalar.cast .Usize later.len)
+    let joined ← dhcp.Joined.add self later.first i
+    ok { joined with seen := (self.seen || later.seen) }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Joined}::octet]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Joined.octet (self : dhcp.Joined) : Result (Option Std.U8) := do
+  if self.len = 1#u8
+  then ok (some self.first)
+  else ok none
+
 end fictionet_proto_dhcp

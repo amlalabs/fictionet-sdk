@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoDhcp.Groups.dhcp_Phase
-public import FictionetProtoDhcp.Groups.dhcp_Phase_Insts_CoreCloneClone_clone
+public import FictionetProtoDhcp.Groups.dhcp_FILE_AT
+public import FictionetProtoDhcp.Groups.dhcp_OPTIONS_AT
+public import FictionetProtoDhcp.Groups.dhcp_Text
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,11 +23,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Phase}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Phase.Insts.CoreCloneClone : core.clone.Clone dhcp.Phase := {
-  clone := dhcp.Phase.Insts.CoreCloneClone.clone
-}
+/-- [fictionet_proto_dhcp::dhcp::file]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.file (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
+  dhcp.text bytes dhcp.FILE_AT dhcp.OPTIONS_AT
 
 end fictionet_proto_dhcp

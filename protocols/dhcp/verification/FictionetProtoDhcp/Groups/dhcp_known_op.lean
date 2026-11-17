@@ -3,6 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
+public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
+public import FictionetProtoDhcp.Groups.dhcp_Reject
+public import FictionetProtoDhcp.Groups.dhcp_Header
+public import FictionetProtoDhcp.Groups.dhcp_be16
+public import FictionetProtoDhcp.Groups.dhcp_cookie
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +33,32 @@ def dhcp.known_op (op : Std.U8) : Result Bool := do
   | 1#uscalar => ok true
   | 2#uscalar => ok true
   | _ => ok false
+
+/-- [fictionet_proto_dhcp::dhcp::fixed]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.fixed
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result dhcp.Header dhcp.Reject)
+  := do
+  let i := Slice.len bytes
+  if i < dhcp.MIN_MESSAGE
+  then ok (core.result.Result.Err dhcp.Reject.TooShort)
+  else
+    let i1 := Slice.len bytes
+    if i1 > dhcp.MAX_MESSAGE
+    then ok (core.result.Result.Err dhcp.Reject.TooLong)
+    else
+      let header ← dhcp.header bytes
+      let b ← dhcp.known_op header.op
+      if b
+      then
+        if header.hlen > 16#u8
+        then ok (core.result.Result.Err dhcp.Reject.BadHlen)
+        else
+          let b1 ← dhcp.cookie bytes
+          if b1
+          then ok (core.result.Result.Ok header)
+          else ok (core.result.Result.Err dhcp.Reject.BadCookie)
+      else ok (core.result.Result.Err dhcp.Reject.BadOp)
 
 end fictionet_proto_dhcp

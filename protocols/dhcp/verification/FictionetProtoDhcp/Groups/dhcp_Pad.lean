@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoDhcp.Groups.dhcp_Phase
+public import FictionetProtoDhcp.Groups.dhcp_Area
+public import FictionetProtoDhcp.Groups.dhcp_Pad_Insts_Fictionet_codecAsciiClass_has
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,5 +27,72 @@ namespace fictionet_proto_dhcp
     Source: 'protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 def dhcp.Pad := Unit
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Pad}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Pad.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
+  dhcp.Pad := {
+  has := dhcp.Pad.Insts.Fictionet_codecAsciiClass.has
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::pads]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Area.pads
+  (self : dhcp.Area) (bytes : Slice Std.U8) : Result Std.Usize := do
+  match self.phase with
+  | dhcp.Phase.Code =>
+    fictionet_codec.ascii.leading dhcp.Pad.Insts.Fictionet_codecAsciiClass
+      bytes
+  | dhcp.Phase.Length => ok 0#usize
+  | dhcp.Phase.Value => ok 0#usize
+  | dhcp.Phase.Ended => ok 0#usize
+
+/-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::Area}::run]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Area.Insts.Fictionet_codecParseBytewise.run
+  (self : dhcp.Area) (bytes : Slice Std.U8) :
+  Result (Std.Usize × dhcp.Area)
+  := do
+  let p ← dhcp.Area.pads self bytes
+  let (i, self1) ← dhcp.Area.one self bytes p
+  let a ← p + i
+  if a = p
+  then ok (a, self1)
+  else
+    let (i1, self2) ← dhcp.Area.one self1 bytes a
+    let b ← a + i1
+    if b = a
+    then ok (b, self2)
+    else
+      let (i2, self3) ← dhcp.Area.one self2 bytes b
+      let c ← b + i2
+      if c = b
+      then ok (c, self3)
+      else
+        let (i3, self4) ← dhcp.Area.one self3 bytes c
+        let d ← c + i3
+        if d = c
+        then ok (d, self4)
+        else
+          let (i4, self5) ← dhcp.Area.one self4 bytes d
+          let e ← d + i4
+          if e = d
+          then ok (e, self5)
+          else
+            let (i5, self6) ← dhcp.Area.one self5 bytes e
+            let f ← e + i5
+            if f = e
+            then ok (f, self6)
+            else
+              let (i6, self7) ← dhcp.Area.one self6 bytes f
+              let g ← f + i6
+              if g = f
+              then ok (g, self7)
+              else
+                let (i7, self8) ← dhcp.Area.one self7 bytes g
+                let a1 ← g + i7
+                ok (a1, self8)
 
 end fictionet_proto_dhcp

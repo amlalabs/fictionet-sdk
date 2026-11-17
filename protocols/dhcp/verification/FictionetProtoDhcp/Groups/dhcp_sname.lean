@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoDhcp.Groups.dhcp_Joined
-public import FictionetProtoDhcp.Groups.dhcp_Joined_add
+public import FictionetProtoDhcp.Groups.dhcp_SNAME_AT
+public import FictionetProtoDhcp.Groups.dhcp_FILE_AT
+public import FictionetProtoDhcp.Groups.dhcp_Text
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,16 +23,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
-/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Joined}::then]:
+/-- [fictionet_proto_dhcp::dhcp::sname]:
     Source: 'protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
-def dhcp.Joined.then
-  (self : dhcp.Joined) (later : dhcp.Joined) : Result dhcp.Joined := do
-  if later.len = 0#u8
-  then ok { self with seen := (self.seen || later.seen) }
-  else
-    let i ← lift (UScalar.cast .Usize later.len)
-    let joined ← dhcp.Joined.add self later.first i
-    ok { joined with seen := (self.seen || later.seen) }
+def dhcp.sname (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
+  dhcp.text bytes dhcp.SNAME_AT dhcp.FILE_AT
 
 end fictionet_proto_dhcp
