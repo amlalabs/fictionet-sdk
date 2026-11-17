@@ -985,7 +985,9 @@ at that state, so the engine's state is known exactly; the internal steps are
 the ones the engine itself offers. -/
 
 def cfgTransport : TransportRequirements :=
-  { listeningPorts := [502]
+  { connectionLimit := 2
+    connectionPositive := by decide
+    listeningPorts := [502]
     servicePort := 502
     listens := by decide
     portRange := by decide
@@ -1129,6 +1131,7 @@ def srvQueued : State :=
 
 theorem srv_open : Transition cfg (initial dev) (.opened 0 0 502 1025 .server) .none srvOpened :=
   .opened _ 0 0 502 1025 .server (by simp [initial]) (by simp [cfg, cfgTransport])
+    (by simp [ConnectionRoom, initial, cfg, cfgTransport])
 
 theorem srv_open_only : ∀ o t, Transition cfg (initial dev) (.opened 0 0 502 1025 .server) o t →
     t = srvOpened := by
@@ -1347,6 +1350,7 @@ theorem cli_live : Open cliOpened 1 .client := by simp [Open, cliOpened, initial
 theorem cli_open : Transition cfg (initial dev) (.opened 1 1 1025 502 .client) .none cliOpened :=
   .opened _ 1 1 1025 502 .client (by simp [initial])
     ⟨by decide, by simp [cfg, cfgTransport], by simp [initial]⟩
+    (by simp [ConnectionRoom, initial, cfg, cfgTransport])
 
 theorem cli_open_only : ∀ o t, Transition cfg (initial dev) (.opened 1 1 1025 502 .client) o t →
     t = cliOpened := by
