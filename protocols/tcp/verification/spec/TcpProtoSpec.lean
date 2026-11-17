@@ -1,3 +1,5 @@
+import EntropySpec
+
 /-!
 # TCP segment format and options, specified from the RFCs
 
@@ -22,7 +24,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
 | 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
 | 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
-| 9293 §3.4.1 | F() of the ISN is not computable from outside (MUST-9) | NOT STATED. `LocalConfig.isnOffset` and `SendOk` state only the form: the ISN is the public clock plus F(addresses, ports), and any F() is allowed. OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); this spec has no model of adversary computation, so no definition states it |
+| 9293 §3.4.1; 6528 §3 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk` (`LocalConfig.isnOffset` is `EntropySpec.isnHash`, `prf` under a secret key, of `isnInput`), required by `ValidTrace` when a SYN is sent; `SendOk` puts it in the ISN |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
@@ -62,7 +64,7 @@ explicitly; naming a service does not prove its implementation.
 | 7323 §5.3 | Check timestamps on arrival, including queued data | `RecvOk`, `receivePositions` |
 | 7323 §5.4 | Tick before half the sequence space is consumed | `TsClockOk` |
 | 7323 §5.4 | Timestamp wrap takes longer than segment lifetime | `TsClockOk` |
-| 7323 §5.7 | Supply path discovery whenever PAWS is used | `PathMtuSendOk`, `pathLimit`; engine `PathMtuIntegrated` service |
+| 7323 §5.7 | Supply path discovery whenever PAWS is used | `PathMtuSendOk`, `pathLimit`; `TcpEngineSpec`'s `TcpSpec.PathMtuIntegrated` |
 | 2018 §2 | Send SACK permission only with SYN | `SendRules` |
 | 2018 §4 | Send SACK only after peer permission | `SendRules` |
 | 2018 §4 | First block covers the triggering arrival unless ACK advanced | `SackOptionOk` |
@@ -153,7 +155,7 @@ and local choices remain constrained by the predicates below: RCV.WND, MMS_S, th
 option size, SND.UP, the queue of out-of-order octets (bounded by what
 actually arrived), congestion window reductions, MMS_R, the R this side
 wants, its timestamp clock (`TsClockOk`), its ISN clock and offset
-(`IsnClockOk`), the initial route/interface size, the optional RST echo policy,
+(`IsnClockOk`, `IsnKeyedOk`), the initial route/interface size, the optional RST echo policy,
 and which RFC 5961 mitigations it implements (`LocalConfig`). The receive
 PAWS policy is an explicit local choice alongside the handshake values in
 `Agreed`; it is not negotiated on the wire.
@@ -187,13 +189,12 @@ listening socket without opening one, are judged by `ClosedOk` and
   including RFC 6298 §3's sampling frequency. RTT samples used to update the averaged RTT are observed on each
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
-* MUST-9 (F() of the ISN "MUST NOT be computable from the outside"):
-  open question for the owner. It is a computational secrecy property (RFC
-  6528 §3): F() is meant to be a keyed hash with a fixed-size key, and no
-  statement without a model of adversary computation both holds for such an
-  F() and rules out guessable ones. The spec states the form ISN = M + F()
-  (`LocalConfig.isnOffset` is any function of the connection's addresses
-  and ports), not the secrecy.
+* MUST-9 (F() of the ISN "MUST NOT be computable from the outside"): RFC
+  6528 §3 describes F() as a keyed pseudorandom function. `IsnKeyedOk` requires
+  `LocalConfig.isnOffset` to be the shared entropy spec's
+  `EntropySpec.isnHash`, the keyed pseudorandom function `prf` under a
+  32-byte secret key, over the generator `ValidTrace` names. The key's draw
+  from the engine's random stream is `EntropySpec.IsnObligations`.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -549,7 +550,6 @@ def parseOptions : Bytes → Except DecodeError (List TcpOption)
 termination_by bs => bs.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp only [List.length_drop])
   all_goals omega
 
 /-- Option lists a receiver may take from an option area, including the
@@ -1501,8 +1501,8 @@ structure LocalConfig where
   (ms), taken modulo 2^32. -/
   isnClock : Nat → Nat
   /-- The ISN offset for a connection, a function of its addresses and ports
-  (local port, remote port), the F() of §3.4.1; any function is allowed,
-  since SHLD-1 is a SHOULD. -/
+  (local port, remote port), the F() of §3.4.1. MUST-9 constrains it
+  (`IsnKeyedOk`). -/
   isnOffset : Network → UInt16 → UInt16 → Nat
   /-- It implements the RFC 5961 RST mitigation (§3.10.7.4 second check). -/
   rfc5961Rst : Bool
@@ -1546,6 +1546,29 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
 wraps": the counter, before it is taken modulo 2^32, increases over every
 interval. -/
 def IsnClockOk (clk : Nat → Nat) : Prop := ∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂
+
+/-- §3.4.1: (localip, localport, remoteip, remoteport), the input of F() in
+the shared entropy spec's form. The `Network` names this side's address
+first (`src`), as in the segments it sends; addresses are the octets IP
+carries, most significant first. -/
+def isnInput (net : Network) (localPort remotePort : UInt16) : EntropySpec.SocketPair :=
+  match net with
+  | .ipv4 src dst =>
+    { localAddress := Wire.beBytes 4 src.toNat, localPort := localPort.toNat,
+      remoteAddress := Wire.beBytes 4 dst.toNat, remotePort := remotePort.toNat }
+  | .ipv6 src dst =>
+    { localAddress := Wire.beBytes 16 src.toNat, localPort := localPort.toNat,
+      remoteAddress := Wire.beBytes 16 dst.toNat, remotePort := remotePort.toNat }
+
+/-- RFC 9293 section 3.4.1 and RFC 6528 section 3: F() is the shared
+    entropy specification's keyed PRF of the socket pair, under one secret
+    32-byte key. As in `EntropySpec.IsnObligations`, the security assumption
+    is that `G` is pseudorandom; this equality does not prove cryptographic
+    secrecy. Key generation and separation are stated by
+    `EntropySpec.IsnObligations.iss_spec` and `.separate`. -/
+def IsnKeyedOk (G : EntropySpec.Generator) (cfg : LocalConfig) : Prop :=
+  ∃ key : EntropySpec.Seed, ∀ net localPort remotePort,
+    cfg.isnOffset net localPort remotePort = EntropySpec.isnHash G key (isnInput net localPort remotePort)
 
 /-! ## Values computed from the log -/
 
@@ -2623,10 +2646,12 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 
 /-- A correct log: times in order, a timestamp clock that meets RFC 7323
 §4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
-clock meeting RFC 9293 §3.4.1 when a SYN is sent, the ACK deadline, and
-every entry correct after the ones before it. Unused clocks add no rule. -/
-def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
-    (tr : List Event) : Prop :=
+clock and offset meeting RFC 9293 §3.4.1 when a SYN is sent (MUST-8,
+`IsnClockOk`; MUST-9, `IsnKeyedOk` over the generator `G`), the ACK
+deadline, and every entry correct after the ones before it. Unused clocks
+add no rule. -/
+def ValidTrace (G : EntropySpec.Generator) (net : Network) (tolPpm : Nat) (cfg : LocalConfig)
+    (a : Agreed) (tr : List Event) : Prop :=
   ConnectionPortsOk tr ∧ fixedHeaderLen ≤ cfg.mmsR ∧ cfg.mmsR ≤ maxSegmentLen net ∧
   (∀ cap, cfg.maxSndWndCap = some cap →
     (sndState a tr).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
@@ -2634,23 +2659,23 @@ def ValidTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk cfg.clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk cfg.isnClock ∧ IsnKeyedOk G cfg) ∧
   AckDeadlinesOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net cfg a pe
 
 /-- A segment fit to send after the log `tr`: the log with it appended is
 correct. -/
-def ValidOutgoing (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
-    (tr : List Event) (x : Tx) : Prop :=
-  ValidTrace net tolPpm cfg a (tr ++ [.sent x])
+def ValidOutgoing (G : EntropySpec.Generator) (net : Network) (tolPpm : Nat) (cfg : LocalConfig)
+    (a : Agreed) (tr : List Event) (x : Tx) : Prop :=
+  ValidTrace G net tolPpm cfg a (tr ++ [.sent x])
 
 /-- A complete log, with nothing left to do: correct, no reply still owed,
 no reset of this side's own still waiting for the connection to be deleted,
 and every segment that needed an ACK acknowledged within 500 ms or the
 connection over within that time. -/
-def ValidFinishedTrace (net : Network) (tolPpm : Nat) (cfg : LocalConfig) (a : Agreed)
-    (tr : List Event) : Prop :=
-  ValidTrace net tolPpm cfg a tr ∧ owedReplies a tr = [] ∧ pendingAbort a tr = false ∧
+def ValidFinishedTrace (G : EntropySpec.Generator) (net : Network) (tolPpm : Nat)
+    (cfg : LocalConfig) (a : Agreed) (tr : List Event) : Prop :=
+  ValidTrace G net tolPpm cfg a tr ∧ owedReplies a tr = [] ∧ pendingAbort a tr = false ∧
   ∀ i r, tr[i]? = some (.received r) → needsAck a (tr.take i) r = true →
     (∃ k t, i < k ∧ tr[k]? = some (.sent t) ∧ t.t < r.t + ackDelayMs ∧ acksRx a (tr.take i) r t = true) ∨
     (∃ k e, i < k ∧ tr[k]? = some e ∧ e.time < r.t + ackDelayMs ∧ ended (tr.take (k + 1)) = true)
@@ -2742,6 +2767,34 @@ private def exOpen : List Event :=
    .received (exRx (exSegment 2000 1001 18) 0),
    .sent (exTx (exSegment 1001 2001 16))]
 
+/-- RFC 7323 section 2.4 rule 1: the gap beyond the current right edge
+    remains in window for both SYN and RST when an earlier ACK covered it. -/
+example :
+    let rw : RcvWindow := { rcvNxt := 100, rcvWnd := 10, sentAcks := [(100, 20)] }
+    InWindowOk rw (exSegment 115 1001 2 [7]) true ∧
+      InWindowOk rw (exSegment 115 0 4) true ∧
+      acceptable rw.rcvNxt rw.rcvWnd (exSegment 115 1001 2 [7]) = false ∧
+      acceptable rw.rcvNxt rw.rcvWnd (exSegment 115 0 4) = false := by
+  simp only [InWindowOk, List.mem_cons, List.not_mem_nil, or_false, exists_eq_left,
+    true_iff, remainingWindow]
+  decide +kernel
+
+/-- RFC 9293 section 3.10.7.4 fourth check and RFC 5961 section 3.2:
+    once the earlier window admits them, a passive SYN returns to LISTEN
+    and a nonexact RST gets an ACK; processing their text is forbidden. -/
+example (cfg : LocalConfig) :
+    let prior := [.received (exRx (exSegment 99 0 2) 0),
+      .sent (exTx (exSegment 1000 100 18))]
+    let syn := { (exRx (exSegment 115 1001 2 [7]) 100) with
+      d := { (exRx (exSegment 115 1001 2 [7]) 100).d with action := .toListen } }
+    let rst := { (exRx (exSegment 115 0 4) 100) with
+      d := { (exRx (exSegment 115 0 4) 100).d with action := .replyAck } }
+    ActionOk cfg exAgreed prior syn ∧
+      ActionOk { cfg with rfc5961Rst := true } exAgreed prior rst ∧
+      ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .process } } := by
+  cbv
+  decide
+
 #guard established exAgreed exOpen
 #guard !(sndState exAgreed [.sent (exTx (exSegment 1000 0 2))]).synAcked
 -- A later valid ACK preserves establishment after crossing the half-space.
@@ -2831,10 +2884,18 @@ private def exCrossWindowReply : Tx :=
   .inr [.unknown 30 [], .windowScale 14, .windowScale 0]
 
 -- A concrete wire SYN satisfies the complete trace contract.
+@[irreducible] private def exWireOffset (net : Network) (lp rp : UInt16) : Nat :=
+  EntropySpec.isnHash EntropySpec.Generator.chacha20 EntropySpec.Examples.zeroSeed
+    (isnInput net lp rp)
+
+/-- Pick the timer's origin so this example retains wire ISN 1000. The
+    offset is the actual keyed PRF, with the public zero seed used only as
+    an example key. The timer still advances by 250 counts per millisecond. -/
 private def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250, isnOffset := fun _ _ _ => 750,
+    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset exNet 12345 80),
+    isnOffset := exWireOffset,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
 private def exWireSend : Tx :=
@@ -2845,6 +2906,22 @@ private def exWireSend : Tx :=
              sndUp := none, held := fun _ => false } }
 private def exWireAgreed : Agreed :=
   { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
+
+private theorem exWireIsn :
+    UInt32.ofNat (exWireConfig.isnClock 1 + exWireConfig.isnOffset exNet 12345 80) = 1000 := by
+  have bound : exWireOffset exNet 12345 80 < 2 ^ 32 := by
+    unfold exWireOffset EntropySpec.isnHash
+    have h := Wire.leNat_lt ((EntropySpec.prf EntropySpec.Generator.chacha20
+      EntropySpec.Examples.zeroSeed (isnInput exNet 12345 80).encode).bytes.take 4)
+    simp only [List.length_take, EntropySpec.Seed.length_eq,
+      Nat.min_eq_left (by decide : 4 ≤ 32)] at h
+    rw [show (256 : Nat) ^ 4 = 2 ^ 32 by decide] at h
+    exact h
+  change UInt32.ofNat (250 + (2 ^ 32 + 750 - exWireOffset exNet 12345 80) +
+    exWireOffset exNet 12345 80) = 1000
+  rw [show 250 + (2 ^ 32 + 750 - exWireOffset exNet 12345 80) +
+    exWireOffset exNet 12345 80 = 2 ^ 32 + 1000 by omega]
+  decide
 
 /-- RFC 7323 §5.7 and RFC 9293 §3.7.2: a larger probe consumes a specific
     service request; a normal packet stays under the reduced path bound. -/
@@ -2862,7 +2939,11 @@ example :
   simp only [PathMtuSendOk]
   decide +kernel
 
-private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
+example : IsnKeyedOk EntropySpec.Generator.chacha20 exWireConfig :=
+  ⟨EntropySpec.Examples.zeroSeed, fun _ _ _ => by unfold exWireConfig exWireOffset; rfl⟩
+
+private theorem wireSynTrace :
+    ValidTrace EntropySpec.Generator.chacha20 exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
   have hprop : TsClockProportional exWireConfig.clock 0 := by
     refine ⟨by decide, 1, 1, by decide, by decide, by decide, by decide, ?_⟩
     intro t₁ t₂ h
@@ -2887,10 +2968,14 @@ private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.se
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock := by
-    intro t₁ t₂ h
-    dsimp [exWireConfig]
-    omega
+  have hisn : IsnClockOk exWireConfig.isnClock ∧
+      IsnKeyedOk EntropySpec.Generator.chacha20 exWireConfig := by
+    refine ⟨?_, EntropySpec.Examples.zeroSeed, fun net lp rp => ?_⟩
+    · intro t₁ t₂ h
+      dsimp [exWireConfig]
+      omega
+    · unfold exWireConfig exWireOffset
+      rfl
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
     refine ⟨?_, by decide, by decide⟩
@@ -2916,6 +3001,7 @@ private theorem wireSynTrace : ValidTrace exNet 0 exWireConfig exWireAgreed [.se
       Segment.hasSackPermitted, Segment.isEcnSetupSynAck,
       TsClock.value, maxShift, Flags.ofNat, Nat.testBit, parseHeader, byteAt, be16At, be32At,
       exSyn, inRange32]
+    simpa [exWireConfig, UInt32.ofNat_add, exNet] using exWireIsn.symm
   unfold ValidTrace
   refine ⟨?_, by decide, by decide, ?_, by decide, by decide, ?_, ?_, ?_, ?_, ?_⟩
   · simp [ConnectionPortsOk]
@@ -2940,8 +3026,8 @@ private def corruptSynTrace : List Event :=
 
 /-- The named sound wire trace is accepted; checksum corruption invalidates its send. -/
 example :
-    ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] ∧
-    ¬ValidTrace exNet 0 exWireConfig exWireAgreed corruptSynTrace := by
+    ValidTrace EntropySpec.Generator.chacha20 exNet 0 exWireConfig exWireAgreed [.sent exWireSend] ∧
+    ¬ValidTrace EntropySpec.Generator.chacha20 exNet 0 exWireConfig exWireAgreed corruptSynTrace := by
   refine ⟨wireSynTrace, ?_⟩
   intro invalid
   have event := invalid.2.2.2.2.2.2.2.2.2.2
