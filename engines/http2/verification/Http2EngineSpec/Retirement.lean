@@ -24,6 +24,14 @@ theorem retirement_step (options : Options) (s : State) (id : Nat) :
     advance options s (.retire id) = retire s id := by
   simp [admitted, Input.localSubmission, advance, proposed]
 
+/-- Cleanup cannot consume content before its delivery or an explicit failure.
+    An ineligible retirement leaves the entire state unchanged. -/
+theorem retirement_waits (options : Options) (s : State) (id : Nat)
+    (waiting : retirable s id = false) :
+    advance options s (.retire id) = s := by
+  rw [(retirement_step options s id).2]
+  simp [retire, waiting]
+
 /-- Every conforming engine removes the complete record on a ready retirement
     call. The result specifies all other state as well, including connection
     credit, queues, and the high-water marks that forbid identifier reuse. -/
@@ -80,12 +88,12 @@ theorem retirement_preserves_closed_policies (s : State) (id : Nat)
       ClosedPermitted s.engine id message policy := by
   have known : Seen s.engine id = true := by
     have h := ready
-    simp only [retirable, live, Bool.false_or, Bool.and_eq_true] at h
+    simp only [retirable, live, Bool.false_and, Bool.false_or, Bool.and_eq_true] at h
     tauto
   have elapsed : (s.engine.streams id).resetAt.all
       (fun sent => sent + s.engine.rtt < s.engine.now) = true := by
     have h := ready
-    simp only [retirable, live, Bool.false_or, Bool.and_eq_true] at h
+    simp only [retirable, live, Bool.false_and, Bool.false_or, Bool.and_eq_true] at h
     tauto
   have seenAfter : Seen (retire s id).engine id = true := by simp [retire, ready, Seen, Put]
   have raceBefore : Racing s.engine id = false := by simp [Racing, known]
@@ -109,6 +117,7 @@ theorem retaining_closed_record_rejected {σ : Type} {e : Engine σ} (h : Obliga
   exact stored (by simpa [Put] using congrArg (fun state => state.engine.streams id) removed)
 
 #print axioms retirement_step
+#print axioms retirement_waits
 #print axioms finish_releases_block
 #print axioms Obligations.retire
 #print axioms retired_identifier_closed
