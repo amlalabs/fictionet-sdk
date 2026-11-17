@@ -691,7 +691,9 @@ def retryClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState
     entropyIndex := s.entropyIndex + if c.retransmissionIdentifiers == .random then 1 else 0 }
   match s.phase, s.chosen, s.remembered, s.lease, s.informAddress with
   | .selecting, _, _, _, _ =>
-      let n := { n with discoverSecs := elapsedSeconds n, discoverDestination := 0xffffffff }
+      let n := { n with
+        discoverSecs := if n.xid == s.xid then s.discoverSecs else elapsedSeconds n
+        discoverDestination := 0xffffffff }
       scheduleRetry c r (emitClient c n .discover)
   | .requesting, some o, _, _, _ => scheduleRetry c r (emitClient c n (.select o))
   | .rebooting, _, some l, _, _ =>
