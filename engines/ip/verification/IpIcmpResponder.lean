@@ -1228,7 +1228,8 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
     ¬ Icmp6ErrorForbidden (arrival6 cfg p lm) exempt := by
   obtain ⟨long, _, fits⟩ := ok
   obtain ⟨_, _, _, _, scope⟩ := addressed
-  have limit : payloadLength6 p = v6PayloadLength p := by simp [payloadLength6, ordinary]
+  have limit : payloadLength6 p = v6PayloadLength p := by
+    simp [payloadLength6, FictionetSpec.Ip.v6PacketPayloadLength, ordinary]
   rw [limit] at may fits
   have dl : (destination6 p).length = 16 := by
     simp only [destination6, slice, List.length_take, List.length_drop]; omega

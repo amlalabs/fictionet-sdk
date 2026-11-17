@@ -398,6 +398,17 @@ structure Config.Valid (cfg : Config) : Prop where
   solicitedNodes6 : ∀ a, cfg.own6 a = true → a.length = 16 →
     cfg.groups6 ([255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ a.drop 13) = true
 
+namespace Interface
+
+/-- The protocol's IPv6 recognition profile is the engine's configured
+option and upper-layer services, including their first-header sizes. -/
+def protocolConfig6 (cfg : Config) : FictionetSpec.Ip.Ipv6Config :=
+  { recognizesOption := cfg.knownOption6
+    recognizesUpper := cfg.upper6
+    upperHeaderLen := cfg.upperHeader }
+
+end Interface
+
 /-! ## IPv4 addresses (RFC 1122 3.2.1.3) -/
 
 def multicast4 (a : List UInt8) : Bool := byteAt a 0 / 16 == 14
@@ -573,12 +584,10 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
     else jumboFieldFrom p fuel (position + 2 + byteAt p (position + 1)) finish
 
 def jumboField6 (p : List UInt8) : Option Nat :=
-  if byteAt p 6 = 0 ∧ 48 + 8 * byteAt p 41 ≤ p.length then
-    jumboFieldFrom p (6 + 8 * byteAt p 41) 42 (48 + 8 * byteAt p 41)
-  else none
+  (FictionetSpec.Ip.v6JumboField p).map Prod.snd
 
 def payloadLength6 (p : List UInt8) : Nat :=
-  if v6PayloadLength p = 0 then (jumboField6 p).getD 0 else v6PayloadLength p
+  FictionetSpec.Ip.v6PacketPayloadLength p
 def source6 (p : List UInt8) : List UInt8 := slice p 8 16
 def destination6 (p : List UInt8) : List UInt8 := slice p 24 16
 def multicast6 (a : List UInt8) : Bool := byteAt a 0 == 255
@@ -1779,7 +1788,8 @@ def rebuildEcn6 (z : Zero) (out : List UInt8) (code : Nat) : List UInt8 :=
 passed, and the fragment is not a whole packet. -/
 def Queueable (cfg : Config) (p : List UInt8) (limit position : Nat) : Prop :=
   Aligned (piece6 p limit position) ∧
-  position - 40 + (piece6 p limit position).finish ≤ 65535 ∧
+  (if fragOffset p position = 0 then position - 40 else 0) +
+    (piece6 p limit position).finish ≤ 65535 ∧
   (fragOffset p position = 0 → headersIncluded cfg p limit position = true) ∧
   ¬ (fragOffset p position = 0 ∧ fragMore p position = false)
 
@@ -1831,7 +1841,8 @@ inductive Receive6 (cfg : Config) :
   | tooLong (s p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (aligned : Aligned (piece6 p limit fp))
-      (long : 65535 < fp - 40 + (piece6 p limit fp).finish) :
+      (long : 65535 < (if fragOffset p fp = 0 then fp - 40 else 0) +
+        (piece6 p limit fp).finish) :
       Receive6 cfg s p limit nh position field first lm fragmented
         ((s.report (mayReport6 cfg p limit lm false) (problem6 p limit 0 (fp + 2))).drop .size (p.take limit))
   /-- "If the first fragment does not include all headers through an Upper-Layer
@@ -1840,7 +1851,8 @@ inductive Receive6 (cfg : Config) :
   | headless (s p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (aligned : Aligned (piece6 p limit fp))
-      (short : fp - 40 + (piece6 p limit fp).finish ≤ 65535)
+      (short : (if fragOffset p fp = 0 then fp - 40 else 0) +
+        (piece6 p limit fp).finish ≤ 65535)
       (initial : fragOffset p fp = 0) (more : fragMore p fp = true)
       (missing : headersIncluded cfg p limit fp = false) :
       Receive6 cfg s p limit nh position field first lm fragmented
@@ -1848,13 +1860,14 @@ inductive Receive6 (cfg : Config) :
   /-- "If the fragment is a whole datagram (that is, both the Fragment Offset
   field and the M flag are zero), then it does not need any further reassembly
   and should be processed as a fully reassembled packet ... Any other fragments
-  that match this packet ... should be processed independently." -/
+  that match this packet ... should be processed independently." Keep the
+  received octets and advance past the Fragment header: ICMPv6 quotations and
+  Parameter Problem pointers still refer to the invoking packet (RFC 4443
+  sections 2.4(c) and 3.4). -/
   | atomic (s s' p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (whole : fragOffset p fp = 0 ∧ fragMore p fp = false)
-      (rest : Receive6 cfg s
-        (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) (limit - (fp + 8))))
-        (limit - 8) (fragNext p fp) fp f false lm true s') :
+      (rest : Receive6 cfg s p limit (fragNext p fp) (fp + 8) fp false lm true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Larger than EMTU_R: drop the fragment, or give up the packet. -/
   | oversizeDrop (s p limit nh position field first lm fragmented fp f)
@@ -2393,7 +2406,9 @@ configured one) and Protocol as asked; Total Length is the whole datagram; the
 reserved flag is zero; Don't Fragment as asked (RFC 1122 3.4: SEND carries DF);
 More Fragments and Fragment Offset are zero, since the host does not fragment;
 the header checksum is valid. The Identification is the IP layer's choice within
-`FreshId`. -/
+`FreshId`. A sender computes the checksum with its field zeroed (RFC 791
+3.1). Verification alone also accepts the all-ones representation of zero;
+RFC 1624 section 3 explains why that is not a generated header checksum. -/
 def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   let words := (req.options.length + 3) / 4
   let length := 20 + 4 * words
@@ -2404,7 +2419,9 @@ def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   source4 bytes = req.source ∧ destination4 bytes = req.destination ∧
   slice bytes 20 (length - 20) =
     originOptions4 s req ++ List.replicate (length - 20 - req.options.length) 0 ∧
-  ChecksumVerifies (bytes.take length) ∧ bytes.drop length = req.payload
+  ChecksumVerifies (bytes.take length) ∧
+  bytes.take length = FictionetSpec.Ip.withChecksum (bytes.take length) 10 ∧
+  bytes.drop length = req.payload
 
 /-- Identification, as RFC 6864 (which updates RFC 791 3.2 and RFC 1122
 3.2.1.5) states it. Every datagram this host sends has More Fragments and
@@ -2455,29 +2472,43 @@ way. Neither queue can be consumed through the public receive interface.
 def routeAddresses (o : List UInt8) : List (List UInt8) :=
   (List.range ((o.length - 3) / 4)).map (fun i => slice o (3 + 4 * i) 4)
 
-/-- RFC 1122 3.2.1.8(c): remove a recorded initial source host before
-reversing. The first return gateway becomes the IP destination; the remaining
-gateways followed by the original source form the option with pointer four. -/
+/-- Serialize a return source route after applying the protocol's
+initial-source removal and reversal. The IP destination holds the first
+return gateway; the option holds the remaining gateways and original source. -/
+def returnRouteBytes4 (source : List UInt8) (kind : UInt8)
+    (recorded : List (BitVec 32)) : List UInt8 × List (List UInt8) :=
+  let sourceAddress := BitVec.ofNat 32 (be32 source 0)
+  let gateways := if recorded.head? = some sourceAddress then recorded.drop 1 else recorded
+  match gateways.reverse with
+  | [] => (source, [[kind, 3, 4]])
+  | first :: rest =>
+      let data := (rest ++ [sourceAddress]).flatMap (fun a => natBytes 4 a.toNat)
+      (natBytes 4 first.toNat, [[kind, UInt8.ofNat (3 + data.length), 4] ++ data])
+
+/-- RFC 1122 3.2.1.8(c): derive the return route with the protocol's option
+decoder, rather than interpreting recorded addresses a second time. -/
 def returnRoute4 (c : Control) : List UInt8 × List (List UInt8) :=
   match (options4 c.header).find? sourceRoute with
   | none => (c.source, [])
-  | some o =>
-      let recorded := routeAddresses o
-      let gateways := if recorded.head? = some c.source then recorded.drop 1 else recorded
-      match gateways.reverse with
-      | [] => (c.source, [[UInt8.ofNat (byteAt o 0), 3, 4]])
-      | first :: rest =>
-          let data := (rest ++ [c.source]).flatten
-          (first, [[UInt8.ofNat (byteAt o 0), UInt8.ofNat (3 + data.length), 4] ++ data])
+  | some option =>
+    match FictionetSpec.Ip.decodeIpv4Option
+        (.tlv (byteAt option 0) (byteAt option 1) (option.drop 2)) with
+    | .looseSourceRoute _ route => returnRouteBytes4 c.source 131 route
+    | .strictSourceRoute _ route => returnRouteBytes4 c.source 137 route
+    | _ => (c.source, [])
 
 /-- RFC 1122 3.2.2.6: reflected Record Route and Timestamp options retain
 their entire allocated area. No source route is copied without reversal.
 Record Route is updated here (`reflectOption4`). A Timestamp option already
 holds this host's stamp, added when the request arrived (`stampHeader4` in
-`Dispatch4`, RFC 1122 3.2.1.8(e)), so it is reflected as it stands. -/
+`Dispatch4`, RFC 1122 3.2.1.8(e)), so it is reflected as it stands. A receiver
+may accept duplicate options, but RFC 791 3.1 permits only one Record Route
+and one Timestamp in an originated datagram. Reflect the first of each. -/
 def echoOptions4 (s : Machine) (c : Control) (source : List UInt8) : List UInt8 :=
+  let received := options4 c.header
   ((returnRoute4 c).2 ++
-    ((options4 c.header).filter (fun o => byteAt o 0 == 7 || byteAt o 0 == 68)).map
+    ((received.find? (fun o => byteAt o 0 == 7)).toList ++
+      (received.find? (fun o => byteAt o 0 == 68)).toList).map
       (fun o => if byteAt o 0 = 7 then reflectOption4 s.now source o else o)).flatten
 
 def errorQuote (c : Control) : List UInt8 := c.bytes.drop 8
