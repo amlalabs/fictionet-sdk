@@ -7,7 +7,7 @@ public import FictionetEngineQuicShape.Groups.AckTiming
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
+public import FictionetEngineQuicShape.Groups.PacketSpace_remove_head
 public import FictionetEngineQuicShape.Groups.Streams_acknowledge_fin
 public import FictionetEngineQuicShape.Groups.Streams_raise_max_stream_data
 public import FictionetEngineQuicShape.Groups.PeerIds

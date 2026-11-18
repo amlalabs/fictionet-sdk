@@ -13,7 +13,7 @@ open fictionet_engine_quic_shape.recovery
 
 namespace QuicPacketRecovery
 
-private theorem getD_read {T : Type} (a : Array T 128#usize) (i : Nat) (default value : T)
+theorem getD_read {T : Type} (a : Array T 128#usize) (i : Nat) (default value : T)
     (inside : i < 128) (read : value = a.val[i]'(by simpa using inside)) :
     a.val.getD i default = value := by
   rw [List.getD, List.getElem?_eq_getElem (by simpa using inside), ← read]

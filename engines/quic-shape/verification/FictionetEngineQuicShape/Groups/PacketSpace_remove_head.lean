@@ -20,6 +20,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::remove_head]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def PacketSpace.remove_head (self : PacketSpace) : Result PacketSpace := do
+  let b ← Array.index_usize self.sent_fin self.head
+  let i ← if b
+            then self.fin_packets - 1#usize
+            else ok self.fin_packets
+  let i1 ← self.head + 1#usize
+  let i2 ← i1 % SENT_SLOTS
+  let i3 ← self.base + 1#u64
+  let i4 ← self.len - 1#usize
+  ok { self with base := i3, head := i2, len := i4, fin_packets := i }
+
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::retire]: loop 0:
     Source: 'engines/quic-shape/src/lib.rs'
     Visibility: public -/
@@ -36,9 +49,12 @@ def PacketSpace.retire_loop
   := do
   if self.len > 0#usize
   then
-    let b ← Array.index_usize self.sent_outstanding self.head
+    let b ← Array.index_usize self.sent_acknowledged self.head
     if b
     then
+      let self1 ← PacketSpace.remove_head self
+      PacketSpace.retire_loop self1
+    else
       ok (self.next, self.largest_acked, self.acked_any, self.base, self.head,
         self.len, self.sent_time, self.sent_bytes, self.sent_outstanding,
         self.sent_eliciting, self.sent_stream, self.sent_offset,
@@ -46,17 +62,6 @@ def PacketSpace.retire_loop
         self.received_any, self.receive_floor, self.range_low, self.range_high,
         self.ranges, self.ack_owed, self.largest_eliciting, self.sent_fin,
         self.sent_acknowledged, self.fin_packets)
-    else
-      let b1 ← Array.index_usize self.sent_fin self.head
-      let i ← if b1
-                then self.fin_packets - 1#usize
-                else ok self.fin_packets
-      let i1 ← self.head + 1#usize
-      let i2 ← i1 % SENT_SLOTS
-      let i3 ← self.base + 1#u64
-      let i4 ← self.len - 1#usize
-      PacketSpace.retire_loop
-        { self with base := i3, head := i2, len := i4, fin_packets := i }
   else
     ok (self.next, self.largest_acked, self.acked_any, self.base, self.head,
       self.len, self.sent_time, self.sent_bytes, self.sent_outstanding,

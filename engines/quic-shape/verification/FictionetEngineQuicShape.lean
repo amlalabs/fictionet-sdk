@@ -39,7 +39,7 @@ public import FictionetEngineQuicShape.Groups.AckTiming
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
+public import FictionetEngineQuicShape.Groups.PacketSpace_remove_head
 public import FictionetEngineQuicShape.Groups.skip_ecn
 public import FictionetEngineQuicShape.Groups.validate_ack_ranges_loop
 public import FictionetEngineQuicShape.Groups.Streams_lose_fin
@@ -47,6 +47,7 @@ public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
 public import FictionetEngineQuicShape.Groups.PacketSpace_note_largest_acked
 public import FictionetEngineQuicShape.Groups.PacketSpace_read_ranges_loop
 public import FictionetEngineQuicShape.Groups.Streams_acknowledge_fin
+public import FictionetEngineQuicShape.Groups.PacketSpace_reclaim_for_send
 public import FictionetEngineQuicShape.Groups.PacketSpace_is_duplicate_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_range_below_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_joins_above

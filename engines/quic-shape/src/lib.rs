@@ -35,7 +35,7 @@
 //! advertised stream limits are STREAM_LIMIT_ERROR (section 4.6), and stream
 //! bytes past the advertised flow control limits are FLOW_CONTROL_ERROR
 //! (section 4.1). Sent-packet tracking is local: a send is refused while
-//! `SENT_SLOTS` packets are outstanding.
+//! the sent ring is full and its oldest record is still outstanding.
 
 extern crate alloc;
 
@@ -442,6 +442,18 @@ impl PacketSpace {
         self.next + 1 < PN_LIMIT
     }
 
+    /// Whether a protected send can record its packet, reclaiming the
+    /// oldest settled record on success if all slots are in use.
+    fn can_track(&self) -> bool {
+        if self.len < SENT_SLOTS {
+            return self.can_send();
+        }
+        if self.sent_outstanding[self.head] {
+            return false;
+        }
+        self.next + 1 < PN_LIMIT
+    }
+
     /// RFC 9000 section 12.3: takes the next packet number and tracks the
     /// packet. The caller has checked `can_send`. The raw record has no
     /// STREAM payload or FIN. `send_stream` records both when present.
@@ -523,7 +535,7 @@ impl PacketSpace {
 
     /// RFC 9000 section 19.3 and RFC 9002 section 6.1: reads an ACK frame
     /// from `at` (after its type), acknowledges what it covers, declares
-    /// losses and retires settled packets. Returns the position after it.
+    /// losses and retires the acknowledged prefix. Returns the position after it.
     pub fn read_ack(
         &mut self,
         streams: &mut Streams,
@@ -716,18 +728,32 @@ impl PacketSpace {
         }
     }
 
-    /// Drops settled packets from the front of the ring.
+    /// Drops the acknowledged prefix. A lost record remains eligible for
+    /// late ACKs until its slot is needed by a successful protected send.
     pub fn retire(&mut self) {
         while self.len > 0 {
-            if self.sent_outstanding[self.head] {
+            if !self.sent_acknowledged[self.head] {
                 return;
             }
-            if self.sent_fin[self.head] {
-                self.fin_packets -= 1;
-            }
-            self.head = (self.head + 1) % SENT_SLOTS;
-            self.base += 1;
-            self.len -= 1;
+            self.remove_head();
+        }
+    }
+
+    fn remove_head(&mut self) {
+        if self.sent_fin[self.head] {
+            self.fin_packets -= 1;
+        }
+        self.head = (self.head + 1) % SENT_SLOTS;
+        self.base += 1;
+        self.len -= 1;
+    }
+
+    /// Called after successful sealing and before writing the new record.
+    /// The send guard established that a full ring's head is settled.
+    /// A loss verdict has already been delivered by the owned receive path.
+    fn reclaim_for_send(&mut self) {
+        if self.len == SENT_SLOTS {
+            self.remove_head();
         }
     }
 
@@ -2088,7 +2114,7 @@ impl<A: Aead> Connection<A> {
         if (id & 2 != 0) & (id & 1 != self.streams.local_bit) {
             return Some(SendRefusal::UnknownStream);
         }
-        if !self.application.can_send() {
+        if !self.application.can_track() {
             return Some(SendRefusal::Tracking);
         }
         None
@@ -2240,6 +2266,7 @@ impl<A: Aead> Connection<A> {
     }
 
     fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
+        self.application.reclaim_for_send();
         self.application.record_packet(now.0, total as u64, stream);
         let row = stream.row as usize;
         if stream.fin {

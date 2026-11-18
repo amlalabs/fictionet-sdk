@@ -149,8 +149,11 @@ fn protected_ack_settles_owned_bytes_before_repair_selection() {
     };
     assert_eq!(received.summary.acked, 1);
     assert_eq!(received.summary.lost, 1);
-    // Both original records were retired during reception.
-    assert_eq!(client.application.len, 0);
+    // The lost head and the acknowledged record preserve their ring slots.
+    assert_eq!(client.application.len, 2);
+    assert_eq!(client.application.base, 0);
+    assert!(!client.application.sent_outstanding[client.application.slot(0)]);
+    assert!(client.application.sent_acknowledged[client.application.slot(1)]);
     assert_eq!(
         recovery.verdicts,
         [
@@ -320,6 +323,101 @@ fn later_ack_in_same_packet_settles_earlier_loss_before_retirement() {
     assert!(recovery.sends.repair_next(0, 4, 4).is_none());
     assert_eq!(client.application.len, 0);
     assert_eq!(client.application.in_flight, 0);
+}
+
+#[test]
+fn late_ack_in_a_separate_packet_settles_owned_bytes_once() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut recovery = OwnedRecovery::new(row, b"abcd");
+    let _ = send(&mut client, row, b"ab");
+    let mut packet = [0; 128];
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"cd", true, Time(10))
+            .is_ok()
+    );
+    let mut packets = [
+        protected_frames(&mut server, 0, &ack_frame(1, 0, &[])),
+        protected_frames(&mut server, 1, &ack_frame(0, 0, &[])),
+        protected_frames(&mut server, 2, &ack_frame(0, 0, &[])),
+    ];
+    let Ok(first) = client.receive_with_recovery(&mut packets[0], Time(1000), &mut recovery) else {
+        panic!("ACK refused");
+    };
+    assert_eq!(first.summary.lost, 1);
+    assert!(client.streams.send_fin_acknowledged[row]);
+    assert_eq!(recovery.verdicts[0].verdict, StreamVerdict::Lost);
+    assert_eq!(recovery.sends.repair(0, 4, 4), b"ab");
+    assert_eq!(client.application.in_flight, 0);
+    for (index, packet) in packets[1..].iter_mut().enumerate() {
+        let Ok(ack) =
+            client.receive_with_recovery(packet, Time(1001 + index as u64), &mut recovery)
+        else {
+            panic!("late ACK refused");
+        };
+        assert_eq!(ack.summary.acked, 0);
+        assert_eq!(ack.summary.lost, 0);
+        assert_eq!(client.application.in_flight, 0);
+        assert_eq!(client.application.base, 2);
+        assert_eq!(client.application.len, 0);
+        assert_eq!(recovery.verdicts.len(), 3);
+        assert_eq!(recovery.verdicts[2].packet_number, 0);
+        assert_eq!(recovery.verdicts[2].verdict, StreamVerdict::Acknowledged);
+        assert!(recovery.sends.repair_next(0, 4, 4).is_none());
+    }
+}
+
+#[test]
+fn only_a_successful_send_under_pressure_reclaims_a_lost_slot() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = [b'x'; SENT_SLOTS];
+    let mut recovery = OwnedRecovery::new(row, &bytes);
+    for byte in &bytes {
+        let _ = send(&mut client, row, std::slice::from_ref(byte));
+    }
+    let mut packet = [0; 128];
+    assert!(matches!(
+        client.send_stream(&mut packet, row, b"y", false, Time(11)),
+        Err(SendRefusal::Tracking)
+    ));
+    assert_eq!(packet, [0; 128]);
+    let top = SENT_SLOTS as u64 - 1;
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(top, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut ack, Time(1000), &mut recovery)
+            .is_ok()
+    );
+    let loss = recovery.verdicts[0];
+    assert_eq!(loss.packet_number, 0);
+    assert_eq!(loss.verdict, StreamVerdict::Lost);
+    assert!(matches!(
+        client.send_stream(&mut [], row, b"x", false, Time(1001)),
+        Err(SendRefusal::NoRoom)
+    ));
+    assert_eq!(client.application.base, 0);
+    assert_eq!(client.application.len, SENT_SLOTS);
+    let Ok(repaired) =
+        client.send_stream_repair(&mut packet, &recovery.sends, &loss, 0, Time(1002))
+    else {
+        panic!("repair could not reclaim tracking room");
+    };
+    assert_eq!(repaired.next_offset_bytes, 1);
+    assert_eq!(client.application.base, 1);
+    assert_eq!(client.application.slot(top + 1), 0);
+    let flight = client.application.in_flight;
+    let mut late = protected_frames(&mut server, 1, &ack_frame(0, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut late, Time(1003), &mut recovery)
+            .is_ok()
+    );
+    assert_eq!(client.application.in_flight, flight);
+    assert!(client.application.sent_outstanding[0]);
+    assert_eq!(recovery.verdicts.len(), SENT_SLOTS);
+    assert_eq!(recovery.sends.repair(0, 1, 1), b"x");
 }
 
 #[test]
@@ -685,7 +783,7 @@ fn reordered_packets_decode_and_merge_ranges() {
 }
 
 #[test]
-fn an_ack_marks_ranges_declares_losses_and_retires() {
+fn an_ack_marks_ranges_and_remembers_declared_losses() {
     let (mut client, _) = pair();
     let row = client.streams.open_local(0).unwrap();
     for _ in 0..10 {
@@ -709,8 +807,10 @@ fn an_ack_marks_ranges_declares_losses_and_retires() {
     assert_eq!(summary.ranges, 2);
     // 0, 1, 2, 5 and 6 are three or more below 9.
     assert_eq!(summary.lost, 5);
-    assert_eq!(client.application.len, 0);
-    assert_eq!(client.application.base, 10);
+    assert_eq!(client.application.len, 10);
+    assert_eq!(client.application.base, 0);
+    assert!(client.application.sent_acknowledged[client.application.slot(9)]);
+    assert!(!client.application.sent_acknowledged[client.application.slot(0)]);
     assert_eq!(client.application.in_flight, 0);
     // Recovery reports old ranges without moving the fresh send position.
     assert_eq!(client.streams.send_next[row], 1000);
