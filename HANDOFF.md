@@ -1,3 +1,73 @@
+# QUIC complete: handoff (round 13, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r13-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `8889352265` S5: a packet is charged its encoded size (QUIC-H1, QUIC-H2). Built with `lake build --wfail`: quic-conn (whole package), quic-streams, specs/tracecheck. quic-endpoint does not depend on quic-conn and is unchanged. New theorems print only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+- `f8a954d7a8` task 2, first half: `firstRun`/`owedFirst` and `noHello` (QuicConnDutiesWitness). Built with `lake build --wfail`; nothing imports the file.
+
+## Gate
+
+See the CRM note (round 13) for the result of `mac-gate.sh 8889352265 engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## RFC re-confirmed before S5
+
+- RFC 9000 8.1: the limit is on bytes sent ("three times the amount of data received"), so the charge must be the packet's real size.
+- RFC 9000 14.1: Initial datagrams reach 1200 bytes "adding PADDING frames as necessary"; 19.1: PADDING is a one-byte frame. So a padded packet lists its PADDING frames, and (RFC 9002 2) is in flight.
+- RFC 9000 17.2, 17.2.2: long header layout; Token Length and Length are varints; Length covers the Packet Number and Payload. 16: "Values do not need to be encoded on the minimum number of bytes" (so shortest form is an engine choice).
+- RFC 9000 17.2.5, 8.1.2: the Retry token is repeated in every later Initial; no RFC limit on it.
+- RFC 9001 5.3 (16-byte tag for every AEAD of v1/v2), 5.4.2 (packet number plus protected payload at least 20 bytes).
+
+## S5 (QuicConnEngineSpec, QuicConnProtocol, QuicConnDuties)
+
+- `VarintBytes`, `FrameBytes`, `FramesBytes`, `TagBytes`, `PacketBytes`, `SampleRoom`. `MinPacketBytes` deleted.
+- `Step.send` and `Coalescable`: `packetSize` requires `bytes = PacketBytes space dcid scid token (bits / 8) (FramesBytes frames) ∧ SampleRoom ...` (was `MinPacketBytes ≤ bytes`).
+- The sizing lemma (QuicConnProtocol): `frame_image`, `frames_image`, `packet_bytes_image` (the protocol spec's `FramesEnc` and `PacketImage` of the protected packet, exactly `PacketBytes` long), `send_image` (at any send, exactly `bytes`).
+- `InitialTokenFits`: room in 1200 bytes for the first Initial with `InitialDutyFrames` (an ACK with one gap and ECN counts, every integer eight bytes, plus a one-byte CRYPTO frame: 70 bytes) and a four-byte packet number, for any server ID up to 20 bytes. `initial_token_fits_iff`: `119 + localId + VarintBytes token + token ≤ 1200`. For an 8-byte client ID the boundary is a 1071-byte token (packet exactly 1200), and 1072 is refused (1201).
+- Duties: `ackFor` (the ACK of `number` and the largest processed packet, `ackShape`, at most 66 bytes), `AckTop`, `dutyHeader` (four-byte packet number, `number_encoding_four`), `DutyBytes`, `padCount`, `pad_initial`, `duty_le`, `duty_send` (one lemma for every duty packet; replaces `eliciting_send` and the inline ACK-only proof). `AckBytes s space c number top` and `ProbeBytes s space c acks` are the exact size of the packet each lemma sends.
+
+### Changed statements (each with its reason)
+
+- `Step.send.packetSize`, `Coalescable`: exact size (fewer behaviors; RFC 9000 8.1, 12.4, 14.1, 17.2, 19; RFC 9001 5.3, 5.4.2).
+- `InitialTokenFits`: room for the duty frames, from the encoding (fewer tokens; RFC 9000 8.1.2, 14.1, 17.2.2). `initial_token_fits_iff` restated.
+- `ack_enabled`: `cid : ∃ c, ∀ top, AckTop s space top → AckPath s c (AckBytes s space c number top)` (exact size of the packet sent; RFC 9000 8.1). New hypothesis `initialRoom : client → initial → ¬ FirstOwed → (inFlight + 1200 ≤ window ∨ recoveryCredit) ∧ AtMost (SentHeld s) (sentLimit - 2)`: a client's later Initial ACK carries PADDING to 1200 bytes (RFC 9000 14.1), so it is in flight (RFC 9002 2) and congestion controlled (RFC 9002 7). This is round 10's stated S5 condition and Fable's started decision ("That condition applies to the not-first case").
+- `ping_send`, `probe_enabled`, `elicit_enabled`: `cid : ∃ c, ∀ acks, ProbeAcks s space acks → AckPath s c (ProbeBytes s space c acks)` (exact size; RFC 9000 8.1). The piggybacked ACK now covers the largest processed packet (`ackFor top top`), which `ackPiggyback`, `TruthfulAck` and `AckCurrent` allow.
+- `ElicitShape` gains PADDING.
+- Witness sizes: client Initial packets list their PADDING (`pad`), server ACK-only Initial packets are 39 bytes (were 100), the small client Initial is 49 bytes (was 100). `long_token_old_rule` restated over `PacketBytes`.
+
+### Witnesses (QuicConnTrackedWitness, QuicConnDutiesWitness)
+
+- `edge_sizes`, `edge_token_fits`, `retry_edge_taken`, `retry_over_ignored`, `retry_long_ignored`, `long_token_old_rule`.
+- `edge_initial_image`, `over_initial_image`: the protocol `PacketImage` of the first Initial with its duty frames is exactly 1200 bytes with the 1071-byte token and 1201 with the 1072-byte one (QUIC-H1 from the grammar).
+- `ack_to_zero_bytes`, `amp_exact_taken`, `amp_short_refused`: the 39-byte ACK-only packet is sent with exactly 39 bytes of amplification room and refused with 38, whatever size the event names (QUIC-H2 at the step). `ampExact`/`ampShort` are hand-built from `s1`, not proved reachable.
+
+## Task 2: `firstRun` and `noHello` (QuicConnDutiesWitness)
+
+- `r4`, `retry3`: `c3` (ClientHello sent in Initial 0 and flushed) takes `.retry retryPeer shortToken`; its Initial table is emptied. `Routable` accepts the server Initial that follows (no fallback needed).
+- `q0`, `recvQ0`, `owedFirst`, `owed_first_reachable`, `owed_first_due`: a server Initial 0 with a PING; `Due owedFirst (.ack .initial 0)` and `FirstOwed owedFirst .initial`.
+- `owed_first_enabled`: `Enabled owedFirst (.ack .initial 0)`, obtained from `ack_enabled` with every hypothesis discharged on the concrete reachable state (the window half of `FirstRoom` holds there: nothing in flight after the Retry).
+- `first_ack_only_refused`: no ACK-only Initial is transmitted at `owedFirst` (the reason for `first`).
+- `noHello`, `no_hello_reachable`, `no_hello_stuck`: the same packet reaches `c0` before the ClientHello is written: the ACK is due, `HelloWritten` fails, and nothing meets the duty.
+
+## Verdicts
+
+- QUIC-H1: fixed. The token bound is derived from the encoded first Initial; boundary and first rejection are theorems against the protocol grammar.
+- QUIC-H2: fixed. The charge is the encoded size; the duty lemmas ask for exactly the room of the packet they send; exact room and one byte less are checked at the step.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- New: `VarintBytes`, `FrameBytes`, `FramesBytes`, `TagBytes`, `PacketBytes`, `SampleRoom`, `InitialDutyFrames`. Deleted: `MinPacketBytes`.
+- `Step.send` (`packetSize`) and `Coalescable`: the charged `bytes` is the encoded size, and packet number plus frames are at least 4 bytes.
+- `InitialTokenFits` (used by `Step.retry`, `Step.noRetry`, the client start condition): `119 + localId + varint(token length) + token ≤ 1200`.
+- Rust consequences: every varint in the shortest form, including Token Length and the long-header Length field (an engine that always writes a 2-byte Length does not refine this; tell Fable if that is the Rust choice, and the spec can take the Length width as a header field instead); STREAM frames always carry Length and carry Offset only when it is nonzero; the 16-byte tag counts; a padded Initial lists its PADDING frames and is tracked in flight.
+
+## Not done (order for round 14)
+
+1. Task 2, rest: `elicitRun` (the server run of QuicConnTrackedWitness replayed from `initial .server` with `{ cfg with elicitGap := 2 }`: after two ACK-only Initial packets `.elicit .initial` is due, and `elicit_enabled` gives the PING, padded to 1200 bytes). The existing run is written against `cfg`; copy `s0`..`s7` with the new config, or prove once that a config differing only in `elicitGap` steps the same.
+2. Liveness tasks 2 to 4: `packet_settles_by`, the new `.recovery`, `quiet_sends_bounded`, the window half of `FirstRoom`.
+3. `handshakeRun` (TLS fit predicate first), S6/S4 witnesses 2 to 4, the S8 liveness brief; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+
 # QUIC complete: handoff (round 12, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r12-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
