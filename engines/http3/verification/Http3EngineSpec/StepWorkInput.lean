@@ -525,6 +525,12 @@ theorem resumeW_value (c : Config) (s : Connection) (id : Nat) (duplicates exces
         cases p <;> dsimp only <;> first | rfl | exact processFrameW_value _ _ _ _ _ _ _ _ |
           exact processFinishW_value _ _ _ _
 
+/-- The decode the oldest retained field section of a stream would cost. -/
+def pendingDecode (c : Config) (s : Connection) (id limit : Nat) : Nat :=
+  match ((s.streams id).map Stream.pending).getD [] with
+  | .frame f :: _ => sectionDecodeWork c s f limit
+  | _ => 0
+
 /-- Resumption is one input: the oldest retained item of one stream. A single
 encoder instruction triggers no resumption itself (`receiveEncoder_rows`). -/
 theorem resumeW_work (c : Config) (s : Connection) (id : Nat) (duplicates excess repair : Bool)
@@ -532,11 +538,9 @@ theorem resumeW_work (c : Config) (s : Connection) (id : Nat) (duplicates excess
     (catalog : Catalog s) (shape : PendingState s) :
     (resumeW c s id duplicates excess repair).2 ≤
       23 * s.streamIds.length + 30 * s.pushIds.length + s.pushPermissions.length +
-        (match ((s.streams id).map Stream.pending).getD [] with
-          | .frame f :: _ => sectionDecodeWork c s f limit
-          | _ => 0) + 2 * limit + 69 := by
+        pendingDecode c s id limit + 2 * limit + 69 := by
   classical
-  unfold resumeW
+  unfold resumeW pendingDecode
   split
   · omega
   · rename_i r found
