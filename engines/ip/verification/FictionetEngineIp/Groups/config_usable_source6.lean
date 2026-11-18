@@ -4,8 +4,6 @@ public import Aeneas
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.config_LOOPBACK6
-public import FictionetEngineIp.Groups.config_local4_valid
-public import FictionetEngineIp.Groups.config_own6_valid_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,81 +62,5 @@ def config.first_source6
   (host : config.Config) : Result (Option Std.U128) := do
   let n ← config.List.count core.marker.CopyU128 host.own6
   config.first_source6_loop host.own6 host.anycast6 n 0#usize
-
-/-- [fictionet_engine_ip::config::valid]:
-    Source: 'engines/ip/src/config.rs'
-    Visibility: public -/
-def config.valid
-  (host : config.Config) (capacity : Std.Usize) : Result Bool := do
-  if host.mtu4 < 68#u32
-  then ok false
-  else
-    if host.mtu6 < 1280#u32
-    then ok false
-    else
-      if host.emtu4 < 576#u32
-      then ok false
-      else
-        if host.emtu4 < host.mtu4
-        then ok false
-        else
-          if host.emtu6 < 1500#u32
-          then ok false
-          else
-            if host.emtu6 < host.mtu6
-            then ok false
-            else
-              if host.timeout4 = 0#u32
-              then ok false
-              else
-                if host.slots = 0#u32
-                then ok false
-                else
-                  if capacity = 0#usize
-                  then ok false
-                  else
-                    let i ← lift (UScalar.cast .U64 host.timeout4)
-                    let i1 ← config.Config.mdl host
-                    if i > i1
-                    then ok false
-                    else
-                      if host.default_ttl = 0#u8
-                      then ok false
-                      else
-                        if host.error_rate = 0#u32
-                        then ok false
-                        else
-                          if host.error_burst = 0#u32
-                          then ok false
-                          else
-                            if host.probe_interval < 60000#u32
-                            then ok false
-                            else
-                              match host.pmtu_age with
-                              | none =>
-                                let b ← config.locals4_valid host
-                                if b
-                                then
-                                  let b1 ← config.own6_valid host
-                                  if b1
-                                  then
-                                    let o ← config.first_source6 host
-                                    ok (core.option.Option.is_some o)
-                                  else ok false
-                                else ok false
-                              | some age =>
-                                if age < 300000#u32
-                                then ok false
-                                else
-                                  let b ← config.locals4_valid host
-                                  if b
-                                  then
-                                    let b1 ← config.own6_valid host
-                                    if b1
-                                    then
-                                      let o ← config.first_source6 host
-                                      ok (core.option.Option.is_some o)
-                                    else ok false
-                                  else ok false
 
 end fictionet_engine_ip
