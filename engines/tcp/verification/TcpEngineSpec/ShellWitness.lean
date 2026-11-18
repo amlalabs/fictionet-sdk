@@ -13,7 +13,9 @@ Witnesses for the two round 1B examples (Fable's check of round 9, finding 3).
    input and is not spent.
 
 The two examples are then stated over these states, so neither rests on a
-hypothesis without a witness.
+hypothesis without a witness. `start_takes` and `start_takes_above` keep
+the universal form: every start satisfying `init` takes its first input
+and its first command.
 -/
 
 namespace TcpSpec
@@ -40,26 +42,49 @@ theorem init_least (src : IssSource) (pair : SocketPair) :
       start.engine.userCapacity = 24 :=
   ⟨leastStart pair, leastStart_init src pair, rfl, rfl⟩
 
+/-- Every start satisfying `init` has room for input, from IP and from the
+application: its queues are empty, it holds no deferred segment and no
+pending batch, and `Sized` leaves the input reserve free. -/
+theorem start_room (src : IssSource) (start : Shell)
+    (init : (shell src engineReserve start).init start) :
+    (shell src engineReserve start).roomBelow start ∧
+      (shell src engineReserve start).roomAbove start := by
+  have live := (shell_progress src engineReserve start (by decide)).live init
+  obtain ⟨_, ⟨cfg, recovery, tcb⟩, _, _, _, sized, ip, user, _⟩ := init
+  have deferred : start.engine.tcb.deferredSegments = [] := by rw [tcb]; rfl
+  have batch : start.engine.tcb.batchPending = false := by rw [tcb]; rfl
+  have room : start.engine.Room engineReserve := by
+    unfold Engine.Room Engine.Free
+    unfold Engine.Sized at sized
+    rw [ip, user, deferred]
+    simp only [List.length_nil, engineReserve] at sized ⊢
+    omega
+  exact ⟨⟨live, room⟩, ⟨live, batch, room⟩⟩
+
+/-- Every start satisfying `init` takes its first input from IP, whatever
+the input and the time. -/
+theorem start_takes (src : IssSource) (start : Shell)
+    (init : (shell src engineReserve start).init start) (now : U64) (x : Below) :
+    ∃ did s', (shell src engineReserve start).takeBelow start now [x] did s' :=
+  takeBelow_enabled src ((shell_laws src start).inv_init init) (start_room src start init).1 now x
+
+/-- Every start satisfying `init` takes its first command, whatever the
+command and the time. -/
+theorem start_takes_above (src : IssSource) (start : Shell)
+    (init : (shell src engineReserve start).init start) (now : U64) (w : Command) :
+    ∃ did s', (shell src engineReserve start).takeAbove start now [w] did s' :=
+  takeAbove_enabled src ((shell_laws src start).inv_init init) (start_room src start init).2 now w
+
 /-- Round 1B's first example, at a start that exists: a machine whose
 capacities are at `Sized`'s least values takes an input at its start,
-whatever the input and time. -/
+whatever the input and time (`init_least` with `start_takes`). -/
 theorem least_takes (src : IssSource) (pair : SocketPair) :
     ∃ start, (shell src engineReserve start).init start ∧
       start.engine.ipCapacity = start.engine.batchReserve + 24 ∧
       start.engine.userCapacity = 24 ∧
       ∀ (now : U64) (x : Below), ∃ did s', (shell src engineReserve start).takeBelow start now [x] did s' := by
   obtain ⟨start, init, least⟩ := init_least src pair
-  refine ⟨start, init, least.1, least.2, fun now x => ?_⟩
-  have inv := (shell_laws src start).inv_init init
-  have live := (shell_progress src engineReserve start (by decide)).live init
-  obtain ⟨_, ⟨cfg, recovery, tcb⟩, _, _, _, sized, ip, user, _⟩ := init
-  have deferred : start.engine.tcb.deferredSegments = [] := by rw [tcb]; rfl
-  refine takeBelow_enabled src inv ⟨live, ?_⟩ now x
-  unfold Engine.Room Engine.Free
-  unfold Engine.Sized at sized
-  rw [ip, user, deferred]
-  simp only [List.length_nil, engineReserve] at sized ⊢
-  omega
+  exact ⟨start, init, least.1, least.2, start_takes src start init⟩
 
 /-! ## A reachable state with no room for input, not spent -/
 
@@ -204,6 +229,8 @@ theorem full_run (src : IssSource) (pair : SocketPair) :
       takeAbove_enabled src inv₂ ⟨fresh, batch, drained⟩ now w⟩⟩
 
 #print axioms init_least
+#print axioms start_takes
+#print axioms start_takes_above
 #print axioms least_takes
 #print axioms full_run
 
