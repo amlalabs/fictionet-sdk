@@ -18,7 +18,7 @@ octets and lengths stand for (`fieldsOf`):
   checks `receivedField .http2` (RFC 9113 section 8.2.1);
 - `section_valid_response` and `section_valid_trailers`: `section_valid`
   is `sectionValid .http2` on those sites; `section_valid_request` reduces
-  the request site to `request_pseudo`, which is not proved yet (the URI
+  the request site to `request_pseudo`, which `Http2EngineUri` proves (the URI
   grammar of RFC 3986).
 
 A field of `fieldsOf` seen through `semanticField` is its two octet ranges
@@ -1198,8 +1198,8 @@ theorem section_valid_trailers (o : Slice U8) (l : Slice fictionet_engine_http2.
   exact ite_ok _ _ _ rfl
 
 /-- On a request, `section_valid` is the shared `sectionFields` and then
-`request_pseudo`. `request_pseudo` against the shared `requestPseudo` (the
-URI grammar of RFC 3986) is not proved yet. -/
+`request_pseudo`. `Http2EngineUri.request_pseudo_spec` proves `request_pseudo` against
+the shared `requestPseudo` (the URI grammar of RFC 3986). -/
 theorem section_valid_request (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
     (hmax : o.val.length < Usize.max)
     (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true)
