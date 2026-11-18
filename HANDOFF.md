@@ -1,5 +1,15 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 16 in one paragraph: the Fable round-15 finding fixed (the Rust's
+choice of offer is now named after every action, not only a tick:
+`ClientPumpFirst`, `ClientOperationFirst`, `ClientTransitionFirst`, carried
+by every input spec, `step_spec`, `client_step` and the new `step_first`;
+witness run 10, `drain_chooses`, makes the choice in the pump after a
+drain), and Astra DHCP-H1 of review 20261118-1441 done (the closure:
+every lease a realistic run of fitting actions holds has `LeaseFits`,
+`run_leases_fit`, `run_boot_fits`, `reached_lease_rust`). The client side
+is closed; what remains is under "Remaining".
+
 Round 15 in one paragraph: the Fable round-14 finding fixed
 (`ClientCorrect` has the refusal side, so `of_correct`'s `refuse`
 conjunct rests on it; `client_of_correct` instantiates it), and Astra
@@ -108,6 +118,76 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 16 verdicts (Fable check of round 15, Astra findings)
+
+Fable check of round 15, one finding: the choice of offer was named only
+when the choice timer fell due on a tick; `step_spec` dropped the
+conjunct, so after a receive, probe, command or drain (all pump) the
+statement was only "some `ClientTransition`". Re-confirmed against the
+code and spec: `ClientTimer.choose` takes any acceptable offer, and the
+pumps after those actions can make the choice (a drain frees room for a
+choice that waited at a tick; run 10 builds exactly that). Fixed as
+Fable said, statements only stronger (a72f3b3b0d):
+- `ClientPumpFirst` (`DhcpClientPump`): `ClientPump` with every timer
+  step also a `FirstChoice` step; `.pump`, `.chooses` (from a due choice
+  with room the pump starts with `chooseOffer` of the first acceptable
+  offer), `Settled.pumpFirst`, `settled_of_pumpFirst`.
+- `ClientOperationFirst` and `ClientTransitionFirst`: `ClientOperation`
+  and `ClientTransition` with every pump in them (the tick's advance, the
+  pump before an input, the pump after) a `ClientPumpFirst`; `.op` and
+  `.spec` give the spec relations. They mirror the spec constructors one
+  for one.
+- `fire_spec`'s no-step branch now gives `Settled` (moved to
+  `DhcpClientFire`), so `pump_loop_spec` and `pump_spec` conclude
+  `ClientPumpFirst`; `pump_chooses` follows from `.chooses`.
+- `tick_spec` (advance as a `ClientPumpFirst`), `receive_spec`,
+  `receive_step_spec`, `probe_spec`, the five command specs and
+  `command_spec`, `drain_spec`, `drain_step_spec`, `step_drain_spec`
+  and `step_spec` conclude `ClientTransitionFirst` where they concluded
+  `ClientTransition` (refusal sides still quantify over the spec's
+  `ClientTransition`/`ClientOperation`). `client_step` carries the
+  `ClientTransitionFirst` next to `Reached`. New `step_first`
+  (`DhcpClientObligations`): every step the translated client takes from
+  a reached client, after any action, is a `ClientTransitionFirst`.
+- Witness on a non-tick path, run 10 (`DhcpClientWitnessDrain`,
+  `drain_chooses`): `drainClient` (collection window 5000 ms, output
+  queue 7, sound, Fits, supported). Boot and start with the DHCPDISCOVER
+  left queued; both DHCPOFFERs received from payloads; the
+  retransmission at 4000 ms queues a second DHCPDISCOVER; the tick to
+  6000 ms leaves the choice due with no room (`ClientPump.full`, state
+  `dw6`, nothing chosen, `drain_wait_only`); the drain returns the first
+  DHCPDISCOVER and the spec allows `dw7` and `dw7b` (`drain_first`,
+  `drain_second`, `dw7_differ`); the translated client's view is `dw7 =
+  chooseOffer drainClient r {dw6 with outputs := dw6.outputs.tail}
+  offerMessage` (`rust_drain_chooses` from `step_first`). Run 9's
+  `rust_tick_chooses` now also goes through `step_first`.
+  The run's states were first named `u1`..`u7`, which clashed with the
+  reboot run in the gate's single environment (separate `lake build`
+  targets did not show it); renamed `dw1`..`dw7` (5119f69aef).
+
+Astra file, re-read in full. The hourly review 20261118-1441 section had
+no verdict here:
+- DHCP-H1 (1441, speedup/quality, saved-lease closure): confirmed as a
+  gap, not a soundness defect (the `LeaseFits` docstring already scoped
+  the domain). Done as the review said (a83c1656c6),
+  `DhcpClientLeaseFits`: `ack_lease_fits` (the lease `acceptAck` stores
+  fits: configuration `configured c m` of a message read from a
+  deliverable payload; times at most 2^32 s after a request sent within
+  2^61 ms, `ofWire_durations` from `durationOpt_wordOf`; `fuzz_times`
+  uses the strict gaps); `LeasesFit` (lease, remembered, candidate,
+  releasing fit, and `requestAt ≤ now`) is kept by every timer, pump,
+  fitting input step, fitting operation and transition; `run_leases_fit`
+  over `ClientRealistic` runs of fitting actions; `run_boot_fits`
+  (booting with any held lease is a fitting action); `reached_lease_rust`
+  (`lease_of_fits` on the reached value). Not instantiated on a witness
+  run yet (it is a universal statement over runs; the witness runs'
+  actions all fit, so any of them is an instance).
+- The 1441 cross-engine hints were read; none applies beyond the above.
+
+Rule slip, round 16: one Bash call ran `python3 -I /dev/stdin < /dev/null`
+(the same no-op as round 15's slip, empty input). Nothing was read or
+executed and no file changed.
 
 ## Round 15 verdicts (Fable check of round 14, Astra findings)
 
@@ -893,25 +973,46 @@ Round 15 checks on ecde524619: fmt, clippy -D warnings, tests (13 pass),
 worktree and its private Aeneas library). Main had not moved
 (64c137f81d); `rebuild/lints` and `rebuild/benches` are not in main.
 
+Round 16, each over the translation, standard axioms only (no Rust
+change):
+- Fable fix (a72f3b3b0d, 5119f69aef): `ClientPumpFirst`,
+  `ClientOperationFirst`, `ClientTransitionFirst` (`DhcpClientPump`);
+  `Settled` in `DhcpClientFire`; `pump_loop_spec`, `pump_spec`,
+  `pump_chooses`, `tick_spec`, every input spec, `step_spec`,
+  `client_step`, new `step_first`; witness run 10
+  (`DhcpClientWitnessDrain`, `drain_chooses`, `rust_drain_chooses` in
+  `DhcpClientWitnessTwo`); `collect_only` generic over the configuration.
+- Astra DHCP-H1 of 1441 (a83c1656c6): `DhcpClientLeaseFits`.
+
+Round 16 checks on 5119f69aef: fmt, clippy -D warnings, tests (13 pass),
+`xtask aeneas` and `--check` (every crate unchanged), `lake build
+--wfail` of every target, and the gate (`engines/dhcp/verification` and
+`udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795043782242121544.json` names this
+worktree and its private Aeneas library). Main had not moved
+(64c137f81d); `rebuild/lints` and `rebuild/benches` are not in main.
+
 ## Remaining, in the brief's order
 
 Every step of the brief is done: steps 1 to 7, corrections 1 to 6, and
-witness runs 1 to 8 (run 8 now also runs through a refusal and retries
-a handed-back message), plus run 9 (two offers, round 15). What remains:
+witness runs 1 to 10, plus the optional saved-lease closure (round 16).
+The client side is closed: every spec input has Rust and a two-sided step
+theorem over `Related ∧ Inv ∧ Settled`, `client_obligations` holds, and
+the theorems name the successor the Rust takes where the spec allows
+several. What remains is outside the client:
 
-1. Fable round-11 finding 4, first option (optional; the docstring
-   already says the domain leaves out saved leases made under another
-   configuration): closure, for a run whose actions all have `Fits c`
-   and are realistic, every lease in `s.lease`, `s.remembered` and the
-   candidate has `LeaseFits c`.
-2. `ServerObligations` and `Interface.Server` get the decision-1 change
-   and the round-13 two-sided shape (`Option` observation, `refuse`)
-   when the server lane starts (decision 9: after the client closes).
-3. `sendSound` and `sendComplete` rest on the encoder parameter
+1. The DHCP server engine (decision 9: "after the DHCP client closes",
+   a new lane; the coordinator decides when and who). Its first step:
+   `ServerObligations` and `Interface.Server` get the decision-1 domain
+   and the round-13 two-sided shape (`Option` observation, `refuse`,
+   `Reachable.refused`), as the client's did.
+2. `sendSound` and `sendComplete` rest on the encoder parameter
    (`Dhcp.Interface.CodecObligations dec enc`) until the encoder lane's
    Rust encoder exists (decision 9).
-4. Benchmarks: not touched; move to divan with the shared bench-support
-   crate once `rebuild/benches` is in main.
+3. Benchmarks: not touched; move to divan with the shared bench-support
+   crate once `rebuild/benches` is in main. Strict lints once
+   `rebuild/lints` is in main (decision 12: after the top theorem, which
+   the client now has).
 
 Proof-writing notes (round 10): Aeneas `Result` here is a coinductive
 tree, so `match … with | .ok x => …` is not a pattern; name the value by
