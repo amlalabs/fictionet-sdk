@@ -84,7 +84,7 @@ theorem Run.sharesGenerated {w : Codec} {k : Crypto} {cfg : Config} (r : Run w k
     | zero => rw [r.initial]; exact ⟨Inv.start k cfg _, fun _ h => by cases h⟩
     | succ n ih => exact ⟨ih.1.step (r.step n), ih.2.step (r.step n)⟩
   obtain ⟨⟨_, _, bounded⟩, g⟩ := both n
-  obtain ⟨_, _, _, _, _, _, _, groups, _⟩ := bounded
+  obtain ⟨_, _, _, _, _, _, groups, _⟩ := bounded
   exact fun p hp => ⟨groups p hp, g p hp⟩
 
 /-! ## The inputs that send a ClientHello -/

@@ -41,6 +41,9 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsApplication
 
+-- RFC 8446 section 5.1: the send cursor (review finding S10).
+@[default_target] lean_lib TlsSendCursor
+
 @[default_target] lean_lib TlsEgress
 
 @[default_target] lean_lib TlsHandshakeFraming
