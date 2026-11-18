@@ -302,7 +302,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
   obtain ⟨r2, hr2, r2h⟩ := rows_new engine.PathMtu H
   obtain ⟨r3, hr3, r3h⟩ := rows_new engine.Route H
   obtain ⟨r4, hr4, r4h⟩ := rows_new types.Address H
-  obtain ⟨st, hst, -⟩ := EntropyProofs.with_generator_spec _ _ _ EntropyProofs.chacha20_computes
+  obtain ⟨st, hst, sinv, sview⟩ := EntropyProofs.with_generator_spec _ _ _ EntropyProofs.chacha20_computes
     c.id_seed
   simp only [EntropyProofs.new_spec, hst, hq, hq1, hf, hl, hl1, hl2, hf1, hf2, hr2, hr3, hr4, bind_ok]
   refine ⟨_, rfl, rfl, ?_⟩
@@ -325,6 +325,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       oneRoute := by simp [IpSpec.Interface.start]
       onePath := by simp [IpSpec.Interface.start]
       clock := by simpa [IpSpec.Interface.start] using early, valid := valid
+      ids := ⟨sinv, by rw [sview]; rfl⟩
       issued := fun row mem => by
         have e := lh.length
         simp only [rowsOf] at mem e

@@ -33,6 +33,7 @@ package ipSpec where
 @[default_target] lean_lib IpIcmpResponder
 @[default_target] lean_lib IpIcmpEncodable
 @[default_target] lean_lib IpDelivered
+@[default_target] lean_lib IpIdentification
 
 @[default_target] lean_lib IpEchoEncoded
 @[default_target] lean_lib IpEchoEncoded4

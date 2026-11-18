@@ -144,7 +144,7 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage, fits := fit, distinct := rel.distinct
           oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock, valid := rel.valid
-          issued := rel.issued }
+          ids := rel.ids, issued := rel.issued }
     · exfalso
       omega
   · simp only [fits, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -220,7 +220,7 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
           controls := rel.controls, errors := rel.errors, storage := rel.storage
           fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
           onePath := rel.onePath, clock := rel.clock, valid := rel.valid
-          issued := rel.issued }
+          ids := rel.ids, issued := rel.issued }
   · have refused : ¬ (v > 0#u32 ∧ v ≤ 255#u32) := by
       intro h
       exact inRange ⟨(UScalar.lt_equiv _ _).mp h.1, (UScalar.le_equiv _ _).mp h.2⟩
@@ -268,7 +268,7 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
           controls := rel.controls, errors := rel.errors, storage := rel.storage
           fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
           onePath := rel.onePath, clock := rel.clock, valid := rel.valid
-          issued := rel.issued }
+          ids := rel.ids, issued := rel.issued }
   · have big : ¬ v ≤ 255#u32 := fun h => inRange ((UScalar.le_equiv _ _).mp h)
     simp only [big, ↓reduceIte]
     obtain ⟨r, s', e, cfg, kept, out⟩ := emit_refused bytes inst s m rel v

@@ -1,6 +1,7 @@
 import IpEngineSpec
 import FictionetEngineIp
 import Queue
+import Entropy
 
 /-! # What the translated engine's state means in the spec
 
@@ -594,6 +595,12 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every outstanding delivery carries a serial already handed out, below
   the next one: a handle with a serial not yet issued names nothing. -/
   issued : ∀ row ∈ rowsOf s.delivered s.delivered_chain, serialOf s row < s.next_serial.val
+  /-- The IPv4 Identification stream is the core ChaCha20 stream, well
+  formed (`EntropyProofs.Inv`), seeded with the configuration's `id_seed`.
+  Its spec view, `EntropyProofs.view s.ids`, is the stream `IpSpec.IdDrawn`
+  draws from (RFC 7739 5, `IpIdentification.lean`). -/
+  ids : EntropyProofs.Inv EntropySpec.Generator.chacha20 () s.ids ∧
+    (EntropyProofs.view s.ids).seed = EntropyProofs.seedOf s.config.id_seed
 
 /-- The one hypothesis on the trusted world: the caller's buffer type
 (`src/buffer.rs`). `bytes` reads a buffer and `draft` a buffer being
