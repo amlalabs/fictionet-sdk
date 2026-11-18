@@ -211,6 +211,16 @@ The translated string source module passed its private Lake build.
   nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo doc, benchmark
   smoke tests, Aeneas generation and check, and the full private JOSE
   Lake build passed.
+- Gate record `proto-jose-target/verify-runs/1795036172690721073.json`
+  verifies the JOSE codec proofs at `6d4444c269`. It identifies the
+  assigned worktree and private Aeneas library. The selected package
+  reports empty theorem and translation axiom lists.
+- The translated JWS and JWT entry points now have acceptance theorems
+  from raw compact wire to the exact returned payload bytes and size.
+  They derive the actual compact and JSON stages from a successful
+  return, and establish success from the typed interface and core verdict.
+  The independent RFC compact recipient relation follows for the supplied
+  protected-object refinement. Full private JOSE and JSON builds passed.
 
 ## Theorems
 
@@ -277,6 +287,8 @@ The translated string source module passed its private Lake build.
 | `JsonProtoSpec.Runtime.predecessor_work_after_push` | The actual predecessor call after a successful prefix and slot reservation has at most `(min(capacity, object_members_max) + 1) * (string_bytes_max + 1)` scalar rounds and at most `min(capacity, object_members_max) + 1` fallback entries, including refusals. |
 | `JoseCodec.JsonChains.json_parse_work`, `decode_with_work`, `snapshot_object_work` | Every input and configuration has a bounded translated parser work trace through the final result. The JSON budget is `capacity + input_bytes + 755 + (input_bytes + 1) * (758 + predecessorBudget)`. The JOSE object adapter adds at most `2 * capacity` snapshot work. |
 | `JoseCodec.translated_general_string_utf8`, `snapshot_string_wire`, `snapshot_name_wire` | The actual quoted byte span decodes as UTF-8 and yields one independent JSON string token. Its decoded characters and the source-span projection in any successful JOSE snapshot agree with the shared name reader. |
+| `JoseCodec.shared_typed_jws_acceptance`, `shared_typed_jwt_acceptance` | For a caller-supplied Ed25519 implementation satisfying the core equation and an ASCII expected type, the translated entry points accept exactly the bounded typed compact envelope. They return its decoded payload bytes and byte count. JWT additionally requires the registered claim shapes for its shared semantic object. |
+| `JoseCodec.typed_compact_refines` | Given the shared JSON protected-object refinement, typed compact acceptance implies the RFC compact recipient relation with duplicate refusal and the core verdict on the exact signing input. |
 
 ## Examples
 

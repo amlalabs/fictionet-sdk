@@ -95,6 +95,13 @@ decoders together use at most `input_bytes / 4 + 6` complete-group and tail
 checks. The proof includes refusal paths that stop before all three segments
 have been decoded.
 
+The translated JWS entry point accepts exactly the typed compact envelope
+with adequate output room, a protected object accepted by the configured
+JSON layer, matching `alg` and `typ`, and a valid core Ed25519 verdict on
+the original signing prefix. It returns the exact payload bytes and byte
+count. The JWT entry point additionally requires a JSON object with the
+registered claim shapes. Its caller applies claims policy.
+
 A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
 public key or optional seed.
