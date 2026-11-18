@@ -80,6 +80,12 @@
   regeneration and check. The translated package passed the private
   `lake build --wfail` with the existing packages-directory manifest warning.
   The Rust check log is `proto-json-target/checks-canonical-trace.log`.
+  The full private specification build passed 3,962 jobs. The gate record
+  `proto-json-target/verify-runs/1795040721645032389.json` names this worktree,
+  verified proof revision `8a0dc5036d`, and its private Aeneas Lean library
+  at `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. Cargo refreshed the root lockfile during the
+  checks. That generated change was removed after the gate.
 
 ## Theorems
 
@@ -377,6 +383,7 @@ repeat logs, both Linux assembly targets and LLVM remarks are under
 | `7464074d26` | Verify that canonical execution supplies the independent wire grammar. |
 | `d755de0c29` | Verify the general wire grammar and rerun the reference benchmarks. |
 | `e7c303b7ef` | Prove depth, string, member and distinct-node bounds on the returned value. |
+| `8a0dc5036d` | Connect the grammar's scalar value to the returned index and check an exact array token trace. |
 
 ## Open
 
