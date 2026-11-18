@@ -18,11 +18,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
-/-- [fictionet_codec::checksum::fold_to_33]:
+/-- [fictionet_codec::checksum::add_wide]:
     Source: 'codec/src/checksum.rs' -/
-def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
-  let i ← lift (sum &&& 4294967295#u64)
-  let i1 ← sum >>> 32#i32
-  ok (core.num.U64.saturating_add i i1)
+def checksum.add_wide (sum : Std.U64) (word : Std.U64) : Result Std.U64 := do
+  let (total, carry) ← lift (core.num.U64.overflowing_add sum word)
+  if carry
+  then total + 1#u64
+  else ok total
 
 end fictionet_codec
