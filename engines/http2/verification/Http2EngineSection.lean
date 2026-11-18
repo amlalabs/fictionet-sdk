@@ -9,8 +9,17 @@ The second test of the spec's `classify` is
 against the shared HTTP semantics, on `semanticField` of the field list the
 octets and lengths stand for (`fieldsOf`):
 - `pseudo_first_spec`: `pseudoOrder false` (RFC 9113 section 8.3);
+- `pseudo_unique_spec`: `pseudoUnique` (RFC 9113 section 8.3);
+- `te_valid_spec`: `teValid` (RFC 9113 section 8.2.2);
 - `names_allowed_spec`: no connection-specific field and only the
-  pseudo-header fields of the site (RFC 9113 sections 8.2.2 and 8.3).
+  pseudo-header fields of the site (RFC 9113 sections 8.2.2 and 8.3);
+- `response_pseudo_spec`: `responsePseudo` (RFC 9113 section 8.3.2);
+- `fieldValid_received`: `fieldValid` implies the mandatory receiver
+  checks `receivedField .http2` (RFC 9113 section 8.2.1);
+- `section_valid_response` and `section_valid_trailers`: `section_valid`
+  is `sectionValid .http2` on those sites; `section_valid_request` reduces
+  the request site to `request_pseudo`, which is not proved yet (the URI
+  grammar of RFC 3986).
 
 A field of `fieldsOf` seen through `semanticField` is its two octet ranges
 (`semanticField_fieldAt`), so the shared definitions read engine octets
@@ -1020,6 +1029,190 @@ theorem te_valid_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLeng
   rw [teValid_eq]
   cases site <;> simp only [bind_ok, sectionOf] <;> rw [te_valid_loop_spec o l _ hmax] <;> rfl
 
+/-! ## `fieldValid` makes the mandatory receiver checks -/
+
+theorem pseudo_octets (l : List U8) :
+    ((l.map octet).head? == some 58) = HttpSemantics.pseudo l := by
+  unfold HttpSemantics.pseudo
+  cases l with
+  | nil => rfl
+  | cons x rest =>
+    simp only [List.map_cons, List.head?_cons, Option.some_beq_some, octet_beq]
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq]
+    constructor
+    · intro h; apply UScalar.eq_of_val_eq; rw [Wire.byte_val]; simpa using h
+    · intro h; rw [h, Wire.byte_val]; rfl
+
+theorem name_minimum (x : U8) (h : nameOctet (octet x) = true) :
+    (33 ≤ x.val && x.val ≤ 126 && !HttpSemantics.upper x && x.val != 58) = true := by
+  simp [nameOctet, tokenByte_nat, octet_toNat, tcharMark] at h
+  simp only [HttpSemantics.upper, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
+    bne_iff_ne, ne_eq, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+  omega
+
+theorem value_minimum (x : U8) (h : valueOctet (octet x) = true) :
+    HttpSemantics.dangerous x = false := by
+  simp only [valueOctet, octet_beq, Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true,
+    decide_eq_true_eq, bne_iff_ne, ne_eq, octet_toNat] at h
+  simp only [HttpSemantics.dangerous, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+  have : (9 : UInt8).toNat = 9 := rfl
+  have : (127 : UInt8).toNat = 127 := rfl
+  omega
+
+theorem wsp_octet (x : U8) : (octet x == 32 || octet x == 9) = HttpSemantics.wsp x := by
+  simp only [octet_beq, HttpSemantics.wsp]; rfl
+
+/-- RFC 9113 section 8.2.1: a field `fieldValid` accepts passes the
+mandatory receiver checks of the shared semantics. -/
+theorem fieldValid_received (o : Slice U8) (s ne ve : Nat)
+    (h : Http2Spec.Interface.fieldValid (fieldAt o s ne ve) = true) :
+    HttpSemantics.receivedField .http2 ⟨seg o s ne, seg o ne ve⟩ = true := by
+  have hp : Http2Spec.Interface.pseudo (fieldAt o s ne ve) = HttpSemantics.pseudo (seg o s ne) :=
+    pseudo_octets _
+  rw [fieldValid_eq] at h
+  simp only [hp] at h
+  simp only [fieldAt, Bool.and_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨⟨_, hname⟩, hval⟩, hhead⟩, hlast⟩ := h
+  simp only [HttpSemantics.receivedField, HttpSemantics.h2NameMinimum,
+    HttpSemantics.h2ValueMinimum, Bool.and_eq_true, Bool.not_eq_true']
+  refine ⟨?_, ⟨?_, ?_⟩, ?_⟩
+  · rw [List.all_eq_true]
+    intro x hx
+    apply name_minimum x
+    rw [List.all_eq_true] at hname
+    apply hname
+    by_cases hps : HttpSemantics.pseudo (seg o s ne) = true
+    · simp only [hps, ↓reduceIte] at hx ⊢
+      rw [← List.map_drop]; exact List.mem_map_of_mem hx
+    · simp only [Bool.not_eq_true] at hps
+      simp only [hps, Bool.false_eq_true, ↓reduceIte] at hx ⊢
+      exact List.mem_map_of_mem hx
+  · rw [List.any_eq_false]
+    intro x hx
+    rw [List.all_eq_true] at hval
+    simpa using value_minimum x (hval _ (List.mem_map_of_mem hx))
+  · cases hh : (seg o ne ve).head? with
+    | none => rfl
+    | some x =>
+      rw [List.head?_map, hh] at hhead
+      simpa [wsp_octet] using hhead
+  · cases hh : (seg o ne ve).getLast? with
+    | none => rfl
+    | some x =>
+      rw [List.getLast?_map, hh] at hlast
+      simpa [wsp_octet] using hlast
+
+theorem decode_received (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true) :
+    (sems o l).all (HttpSemantics.receivedField .http2) = true := by
+  rw [sems_eq]
+  have key : ∀ (n : Nat) (start i : Nat), l.val.length - i ≤ n → start ≤ o.val.length →
+      (decode ((o.val.map octet).drop start)
+        ((l.val.drop i).map fun x => (x.name.val, x.value.val))).all
+          Http2Spec.Interface.fieldValid = true →
+      (semFrom o l start i).all (HttpSemantics.receivedField .http2) = true := by
+    intro n
+    induction n with
+    | zero =>
+      intro start i hn _ _
+      rw [semFrom_end o l _ _ (by omega)]; rfl
+    | succ n ih =>
+      intro start i hn hs hall
+      by_cases hi : i < l.val.length
+      · have hne : start + min l.val[i].name.val (o.val.length - start) ≤ o.val.length := by omega
+        rw [semFrom_cons o l start i _ _ hi rfl rfl, List.all_cons]
+        rw [List.drop_eq_getElem_cons hi, List.map_cons, decode_at o start _ _ _ _ _ rfl rfl,
+          List.all_cons, Bool.and_eq_true] at hall
+        rw [fieldValid_received o _ _ _ hall.1, Bool.true_and]
+        exact ih _ _ (by omega) (by omega) hall.2
+      · rw [semFrom_end o l _ _ (by omega)]; rfl
+  exact key _ 0 0 le_rfl (by simp) (by simpa [Http2EngineClassify.fieldsOf] using hv)
+
+/-! ## `section_valid` -/
+
+theorem ite_ok (c : Bool) (a : Result Bool) (x : Bool) (h : a = ok x) :
+    (if c = true then a else ok false) = ok (c && x) := by
+  cases c <;> simp [h]
+
+theorem nameAllowed_eq (site : HttpSemantics.Section) :
+    nameAllowed site = fun f => !HttpSemantics.connectionSpecific f.name &&
+      (!HttpSemantics.pseudo f.name || HttpSemantics.pseudoAllowed site f.name) := by
+  funext f
+  simp [nameAllowed]
+
+/-- The shared `sectionFields` for HTTP/2, without extension connection
+fields, once every field passes the mandatory receiver checks. -/
+theorem sectionFields_eq (site : HttpSemantics.Section) (fs : List HttpSemantics.Field)
+    (hr : fs.all (HttpSemantics.receivedField .http2) = true) :
+    HttpSemantics.sectionFields .http2 site (fun _ => false) fs =
+      (HttpSemantics.pseudoOrder false fs && HttpSemantics.pseudoUnique fs &&
+        HttpSemantics.teValid site fs && fs.all (nameAllowed site)) := by
+  unfold HttpSemantics.sectionFields
+  have e1 : (HttpSemantics.Version.http2 != HttpSemantics.Version.http1) = true := by decide
+  have e2 : (HttpSemantics.Version.http2 != HttpSemantics.Version.http2) = false := by decide
+  simp only [hr, e1, e2, Bool.true_and, Bool.false_or, Bool.not_false, Bool.and_assoc]
+  rw [nameAllowed_eq]
+
+theorem section_parts (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (site : fictionet_engine_http2.fields.Site) (hmax : o.val.length < Usize.max)
+    (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true) :
+    fictionet_engine_http2.fields.section_valid o l site =
+      if HttpSemantics.sectionFields .http2 (sectionOf site) (fun _ => false) (sems o l) then
+        (match site with
+        | .Request => fictionet_engine_http2.fields.request_pseudo o l
+        | .Response => fictionet_engine_http2.fields.response_pseudo o l
+        | .Trailers => ok true)
+      else ok false := by
+  unfold fictionet_engine_http2.fields.section_valid
+  rw [sectionFields_eq _ _ (decode_received o l hv), pseudo_first_spec, bind_ok,
+    pseudo_unique_spec, bind_ok, te_valid_spec o l site hmax, bind_ok, names_allowed_spec,
+    bind_ok]
+  rfl
+
+/-- RFC 9113 sections 8.2 and 8.3: on a response, `section_valid` is the
+shared `sectionValid .http2 .response` with no extension fields, once the
+fields pass `fieldValid` (`classify`'s first test). -/
+theorem section_valid_response (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hmax : o.val.length < Usize.max)
+    (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true) :
+    fictionet_engine_http2.fields.section_valid o l .Response =
+      ok (HttpSemantics.sectionValid .http2 .response (fun _ => false) (fun _ => false)
+        (sems o l)) := by
+  rw [section_parts o l .Response hmax hv, response_pseudo_spec]
+  unfold HttpSemantics.sectionValid
+  simp only [sectionOf]
+  exact ite_ok _ _ _ rfl
+
+/-- On trailers, `section_valid` is the shared `sectionValid .http2
+.trailers` with no extension fields. -/
+theorem section_valid_trailers (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hmax : o.val.length < Usize.max)
+    (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true) :
+    fictionet_engine_http2.fields.section_valid o l .Trailers =
+      ok (HttpSemantics.sectionValid .http2 .trailers (fun _ => false) (fun _ => false)
+        (sems o l)) := by
+  rw [section_parts o l .Trailers hmax hv]
+  unfold HttpSemantics.sectionValid
+  simp only [sectionOf]
+  exact ite_ok _ _ _ rfl
+
+/-- On a request, `section_valid` is the shared `sectionFields` and then
+`request_pseudo`. `request_pseudo` against the shared `requestPseudo` (the
+URI grammar of RFC 3986) is not proved yet. -/
+theorem section_valid_request (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hmax : o.val.length < Usize.max)
+    (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true)
+    (q : Bool) (hq : fictionet_engine_http2.fields.request_pseudo o l = ok q) :
+    fictionet_engine_http2.fields.section_valid o l .Request =
+      ok (HttpSemantics.sectionFields .http2 .request (fun _ => false) (sems o l) && q) := by
+  rw [section_parts o l .Request hmax hv]
+  simp only [sectionOf]
+  exact ite_ok _ _ _ hq
+
+#print axioms section_valid_response
+#print axioms section_valid_trailers
+#print axioms section_valid_request
 #print axioms te_valid_spec
 #print axioms te_members_loop_spec
 #print axioms response_pseudo_spec
