@@ -1,4 +1,4 @@
-import TlsPostHistory
+import TlsAuthHistory
 import TlsSentEvents
 
 /-! # The Finished case of `Tls.SentHandshakeEventOk`
@@ -94,14 +94,16 @@ structure CommitPoint (w : Codec) (k : Crypto) (cfg : Config) (c : State)
   clientSecret : c'.clientHandshakeSecret = c.clientHandshakeSecret
   post : PostHeld w k c' history
   applicationSecret : c'.clientApplicationSecret = c.clientApplicationSecret
+  auth : AuthHeld w cfg c' history
 
 theorem CommitPoint.here {c : State} {m : Body} {phase : Phase} {tr : List Tls.RuntimeStep}
     (rep : Replays w cfg c tr) (inv : TranscriptHeld k c (hist tr)) (pinv : PostHeld w k c (hist tr))
-    (running : c.failed = false)
+    (ainv : AuthHeld w cfg c (hist tr)) (running : c.failed = false)
     (order : nextPhase w c cfg.side m = some phase) (checked : Good (handshakeChecks w k cfg c cfg.side m))
     (sent : SenderChecks w k cfg c.nowMs c cfg.side m) (enc : w.encodable m) :
     CommitPoint w k cfg c (hist tr) (messageEvent cfg.side m) c :=
-  ⟨(rep.2 running).1, inv, running, rfl, by simp [messageEvent, order], checked, sent, enc, rfl, rfl, pinv, rfl⟩
+  ⟨(rep.2 running).1, inv, running, rfl, by simp [messageEvent, order], checked, sent, enc, rfl, rfl, pinv,
+    rfl, ainv⟩
 
 theorem obsEvents_append (xs ys : List Obs) : obsEvents (xs ++ ys) = obsEvents xs ++ obsEvents ys := by
   unfold obsEvents
@@ -116,6 +118,7 @@ theorem LocalFlightL.commitAt {c d : State} {messages : List Body} {effects : Li
     {tr : List Tls.RuntimeStep} (ext : CodecExtensions w)
     (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
     (rep : Replays w cfg c tr) (inv : TranscriptHeld k c (hist tr)) (pinv : PostHeld w k c (hist tr))
+    (ainv : AuthHeld w cfg c (hist tr))
     (running : c.failed = false)
     (snap : List Bytes) {j : Nat} {e : Tls.HandshakeEvent} (at_ : (obsEvents obs)[j]? = some e) :
     ∃ c', CommitPoint w k cfg c (hist tr ++ (obsEvents obs).take j) e c' := by
@@ -126,7 +129,7 @@ theorem LocalFlightL.commitAt {c d : State} {messages : List Body} {effects : Li
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq] at at_
       subst at_
-      exact ⟨c, by simpa using CommitPoint.here rep inv pinv running order checked sent enc⟩
+      exact ⟨c, by simpa using CommitPoint.here rep inv pinv ainv running order checked sent enc⟩
     | succ j => simp at at_
   | more c d m rest phase effects obs nb order checked sent enc _ ih =>
     rw [obsEvents_append, committed_events] at at_ ⊢
@@ -134,12 +137,12 @@ theorem LocalFlightL.commitAt {c d : State} {messages : List Body} {effects : Li
     | zero =>
       simp only [List.singleton_append, List.getElem?_cons_zero, Option.some.injEq] at at_
       subst at_
-      exact ⟨c, by simpa using CommitPoint.here rep inv pinv running order checked sent enc⟩
+      exact ⟨c, by simpa using CommitPoint.here rep inv pinv ainv running order checked sent enc⟩
     | succ j =>
       simp only [List.singleton_append, List.getElem?_cons_succ] at at_
       obtain ⟨c', cp⟩ := ih (rep.commit ext retryRandom running order checked snap)
         (inv.committed retryRandom rep running order checked enc snap)
-        (pinv.committed rep inv running order snap)
+        (pinv.committed rep inv running order snap) (ainv.committed ext inv running order checked snap)
         (by rw [commit_failed]; exact running) at_
       rw [hist_pushAll, committed_events] at cp
       have keep := commit_handshakeSecrets (w := w) (k := k) (cfg := cfg) (c := c) (s := cfg.side)
@@ -158,6 +161,7 @@ theorem StepL.commitAt {c d : State} {input : Input} {effects : List Effect} {ob
     (step : StepL w k cfg c input d effects obs) {tr : List Tls.RuntimeStep}
     (ext : CodecExtensions w) (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
     (rep : Replays w cfg c tr) (inv : TranscriptHeld k c (hist tr)) (pinv : PostHeld w k c (hist tr))
+    (ainv : AuthHeld w cfg c (hist tr))
     (snap : List Bytes)
     {j : Nat} {e : Tls.HandshakeEvent} (at_ : (obsEvents obs)[j]? = some e)
     (own : e.fromServer = fromServerOf cfg) :
@@ -177,13 +181,13 @@ theorem StepL.commitAt {c d : State} {input : Input} {effects : List Effect} {ob
       | zero =>
         simp only [List.getElem?_cons_zero, Option.some.injEq] at at_
         subst at_
-        exact ⟨c, by simpa using CommitPoint.here rep inv pinv running order checked senderOk encodable⟩
+        exact ⟨c, by simpa using CommitPoint.here rep inv pinv ainv running order checked senderOk encodable⟩
       | succ j => simp at at_
     | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
       exact absurd mem (notPeer _ abort.fromPeer)
   · cases step with
     | sendFlight _ _ _ _ _ _ running _ _ _ _ =>
-      exact flight.commitAt ext retryRandom rep inv pinv running snap at_
+      exact flight.commitAt ext retryRandom rep inv pinv ainv running snap at_
 
 end Commit
 
@@ -194,7 +198,7 @@ theorem LabeledRun.commitAt {w : Codec} {k : Crypto} {cfg : Config} (r : Labeled
     (own : e.fromServer = fromServerOf cfg) :
     ∃ c', CommitPoint w k cfg (r.states m) (hist (r.trace m) ++ (obsEvents (r.labels m)).take j) e c' :=
   (r.labeled m).commitAt r.supported.codecExtensions r.supported.retryRandom (r.replays m)
-    (r.transcriptHeld m) (r.postHeld m) [] at_ own
+    (r.transcriptHeld m) (r.postHeld m) (r.authHeld m) [] at_ own
 
 /-- The log before an event that step `m` added at offset `j` is the log
 before step `m` plus step `m`'s events before it. -/
