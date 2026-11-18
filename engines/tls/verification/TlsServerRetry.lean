@@ -90,4 +90,60 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
 
 #print axioms SentServerHello.helloRetryRequestOk
 
+/-- What a step that sends the HelloRetryRequest `hrr` checked, in the
+state before it, whether it goes alone or as a flight of one. (A
+non-retry ServerHello with a bad binder makes the step abort instead,
+`Step.invalidSelectedBinder`; a HelloRetryRequest never does.) -/
+theorem Step.retryChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {i : Input}
+    {effects : List Effect} {hrr : ServerHello} (step : Step w k cfg c i d effects)
+    (sends : i = .send (.serverHello hrr) ∨ i = .sendFlight [.serverHello hrr])
+    (isRetry : hrr.random = w.retryRandom) :
+    c.failed = false ∧ (∃ phase, nextPhase w c cfg.side (.serverHello hrr) = some phase) ∧
+    Good (handshakeChecks w k cfg c cfg.side (.serverHello hrr)) ∧
+    SenderChecks w k cfg c.nowMs c cfg.side (.serverHello hrr) ∧
+    w.encodable (.serverHello hrr) := by
+  rcases sends with h | h <;> rw [h] at step
+  · cases step with
+    | send _ _ _ _ running _ _ order checked sent encodable _ =>
+      exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
+    | invalidSelectedBinder _ _ _ _ _ _ _ notRetry => exact absurd isRetry notRetry
+  · cases step with
+    | sendFlight _ _ _ _ _ running _ _ flight _ =>
+      cases flight with
+      | last _ _ _ order checked sent encodable => exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
+      | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+
+/-- Spec done check 2, the HelloRetryRequest case of `Tls.ServerReplyOk` at
+run level (RFC 8446 sections 4.1.3, 4.1.4, 4.2, 4.2.1, 4.2.2 and 4.2.8):
+when step `n` of a run sends a HelloRetryRequest, the history before it
+holds no earlier one, and the HelloRetryRequest meets
+`Tls.HelloRetryRequestOk` for the history's last ClientHello. Nothing about
+the state is assumed. -/
+theorem LabeledRun.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Config}
+    (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) (pol : Tls.ServerPolicy)
+    (suites : ∀ s ∈ cfg.suites, s ∈ pol.suites) (groups : ∀ g ∈ cfg.groups, g ∈ pol.groups)
+    {n : Nat} {hrr : ServerHello}
+    (input : r.inputs n = .send (.serverHello hrr) ∨ r.inputs n = .sendFlight [.serverHello hrr])
+    (isRetry : hrr.random = w.retryRandom) :
+    ∃ ch, (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
+      Tls.historyRetry (hist (r.trace n)) = none ∧ Tls.HelloRetryRequestOk pol ch hrr := by
+  obtain ⟨running, ⟨_, order⟩, checked, ⟨sent, _⟩, encodable⟩ := (r.step n).retryChecked input isRetry
+  obtain ⟨server, answer, _⟩ := nextPhase_serverHello order
+  rw [server] at checked
+  have run := (r.agree pskLimits n).running running
+  obtain ⟨ch, hello⟩ := Option.isSome_iff_exists.mp
+    (run.helloPhase (by rw [answer]; exact fun h => by cases h))
+  have helloIs : helloOf (r.states n) = ch := by simp [helloOf, hello]
+  have noRetry : (r.states n).retry = none := checked _ (by
+    simp only [handshakeChecks, messageChecks, isRetry, ite_true]
+    exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_append_right _ List.mem_cons_self))))
+  refine ⟨ch, run.hello.symm.trans hello,
+    (run.retry_eq r.supported.retryRandom).symm.trans noRetry, ?_⟩
+  rw [← helloIs]
+  exact SentServerHello.helloRetryRequestOk r.supported pol suites groups
+    (by rw [helloIs]; exact run.helloDecodes ch hello) isRetry checked sent encodable
+
+#print axioms LabeledRun.helloRetryRequestOk
+
 end TlsEngine
