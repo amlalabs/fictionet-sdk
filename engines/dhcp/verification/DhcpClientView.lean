@@ -13,7 +13,7 @@ output queue's contents, as a `ClientState` (`view`).
 
 Every view is a projection: numbers as numbers, octet vectors as octet
 lists, and a received message through `msg`, the spec's reading of its
-payload (`DhcpClientMessages`). A configuration's parameters are the
+payload (`msgOf` in `DhcpClientExamples`). A configuration's parameters are the
 source message's parameters whose codes the Rust selected, then the
 fallback parameters whose codes the Rust found covered, then the broadcast
 address the Rust derived: the decisions are the Rust's, made by the
