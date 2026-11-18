@@ -291,4 +291,14 @@ def mptcp.Dss.Insts.CoreCmpEq : core.cmp.Eq mptcp.Dss := {
   assert_fields_are_eq := mptcp.Dss.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Dss}::valid_fin]:
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
+def mptcp.Dss.valid_fin (self : mptcp.Dss) : Result Bool := do
+  if self.data_fin
+  then
+    match self.mapping with
+    | none => ok false
+    | some mapping => ok (mapping.data_level_length != 0#u16)
+  else ok true
+
 end fictionet_proto_mptcp

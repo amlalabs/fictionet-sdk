@@ -7,13 +7,15 @@ import all Aeneas.Std.Scalar.Core
 import all Aeneas.Std.Scalar.Ops.Add
 import all Aeneas.Std.Scalar.Ops.Sub
 import all Aeneas.Std.Scalar.SaturatingOps
-import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_coreSourceResultFedMptcpOptionError_next
+public import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_coreSourceResultFedMptcpOptionError_next
 import FictionetEngineMptcp.Groups.dss_check_mapping
 import FictionetEngineMptcp.Groups.dss_Declaration_compatible
 public import FictionetEngineMptcp.Groups.dss_Declaration
 public import FictionetEngineMptcp.Groups.dss_CheckedMapping
 public import MptcpRustProofs.Checksum
 public import MptcpRustProofs.Dsn
+public import MptcpRustProofs.DataFin
+import all FictionetEngineMptcp.Groups.dss_Declaration_fits_segment
 
 public section
 
@@ -36,7 +38,7 @@ private def optionBytes : List U8 :=
   [30#u8, 16#u8, 0x20#u8, 0x14#u8, 0#u8, 0#u8, 0#u8, 3#u8,
     0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 4#u8, 0xd9#u8, 0x7c#u8]
 
-private noncomputable def decodeOption (bytes : List U8) := do
+noncomputable def decodeOption (bytes : List U8) := do
   let parser ← mptcp.MptcpOption.parser
   let parser ← bytes.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte parser
   let (out, _) ← mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next parser
@@ -165,10 +167,51 @@ theorem decoded_mapping_immutable :
   simp only [compare_decoded_mapping]
   constructor <;> cbv
 
+@[expose] def standaloneWire (ssn sumHigh sumLow : U8) : List U8 :=
+  [30#u8, 20#u8, 0x20#u8, 0x1c#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8,
+    0#u8, 0#u8, 0#u8, ssn, 0#u8, 1#u8, sumHigh, sumLow]
+
+noncomputable def receiveStandalone (bytes : List U8) : Result (Option Bool) := do
+  let out ← decodeOption bytes
+  match out with
+  | some (.Ok (.Last (.Dss ⟨_, some mapping, fin⟩))) =>
+    let declaration : dss.Declaration := ⟨1#u128, 0#u128, 0#u64,
+      mapping.data_level_length, mapping.checksum, fin, true⟩
+    let fits ← declaration.fits_segment ⟨2#u128, 0#usize⟩ mapping.subflow_sequence_number
+    ok (some fits)
+  | _ => ok none
+
+set_option maxRecDepth 16384 in
+/-- The translated builder and the translated parser of the encoded option
+agree on a standalone DATA_FIN, and its wire SSN passes the fit check. -/
+theorem standalone_fin_wire :
+    dss.standalone_fin 1#u64 none .Negotiated =
+      ok ⟨none, some ⟨.Long 1#u64, 0#u32, 1#u16, some 65533#u16⟩, true⟩ ∧
+    decodeOption (standaloneWire 0#u8 0xff#u8 0xfd#u8) =
+      ok (some (.Ok (.Last (.Dss ⟨none, some ⟨.Long 1#u64, 0#u32, 1#u16, some 65533#u16⟩, true⟩)))) ∧
+    receiveStandalone (standaloneWire 0#u8 0xff#u8 0xfd#u8) = ok (some true) := by
+  have parsed : decodeOption (standaloneWire 0#u8 0xff#u8 0xfd#u8) =
+      ok (some (.Ok (.Last (.Dss ⟨none, some ⟨.Long 1#u64, 0#u32, 1#u16, some 65533#u16⟩, true⟩)))) := by
+    cbv
+  refine ⟨?_, parsed, ?_⟩
+  · rw [DataFin.standalone_fin_spec]
+    rw [show DataFin.checksumField .Negotiated 1#u64 = some 65533#u16 by decide +kernel]
+  · rw [receiveStandalone, parsed]
+    cbv
+
+set_option maxRecDepth 16384 in
+/-- The parser preserves nonzero wire SSN and the translated fit check
+rejects it, even when the stored declaration has been normalized to zero. -/
+theorem standalone_fin_nonzero_ssn_rejected :
+    receiveStandalone (standaloneWire 7#u8 0xff#u8 0xf6#u8) = ok (some false) := by
+  cbv
+
 #print axioms short_mapping_received
 #print axioms corrupt_mapping_rejected
 #print axioms mapping_before_origin
 #print axioms infinite_mapping_negotiation
 #print axioms decoded_mapping_immutable
+#print axioms standalone_fin_wire
+#print axioms standalone_fin_nonzero_ssn_rejected
 
 end MptcpRustProofs.Witness
