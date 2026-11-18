@@ -310,4 +310,196 @@ theorem small_initial_stuck : Due small .flush ∧ (¬ ∃ bytes out t, Step sma
 #print axioms small_not_coalescable
 #print axioms small_initial_stuck
 
+
+/-! ## Fable's remaining witnesses (decisions 1, 3 and 4; the `started` decision)
+
+Hand-built states (`gapState`, `ecnFullState`, `lateState`, `pendingTop`) are
+not proved reachable: the first three need more steps than a witness can
+have (2^30, 2^62, 2^63 ms), and `pendingTop` waits for a 1-RTT run. -/
+
+/-- Decision 1, part B: `c3` has used Initial 0, so its next number is 1. The
+client may skip one number: Initial 2 is a step. -/
+theorem skip_one_taken : ∃ out t, Step c3 (.send .initial 2 1200 (hdr 2) pingFrames) out t := by
+  refine ⟨sendOut c3 .initial 2 1200 (hdr 2) pingFrames, recordSend c3 .initial 2 1200 (hdr 2) pingFrames, ?_⟩
+  apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> wsimp))
+    (reserve := .next (by wsimp) (by decide) (fun h => by wsimp at h))
+    (room := fun _ _ => AtMost.le (by wsimp) (atMost_single (a := (Space.initial, 0))
+      fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
+        cases sp <;> by_cases k0 : k = 0 <;> wsimp at at_ ⊢ <;> simp_all))
+  all_goals first | (wsimp; done) | (wsimp; intro higher; cases higher <;> simp)
+
+/-- Skipping two (Initial 3) is refused now. `Reserve`, the rule before
+`skip`, allows it. -/
+theorem skip_two_refused (h : Step c3 (.send .initial 3 1200 (hdr 3) pingFrames) out t) :
+    Effect.transmit .initial 3 1200 (hdr 3) pingFrames ∉ out :=
+  skip_far_no_transmit (by wsimp) h
+
+theorem skip_two_reserved : Reserve (c3.next .initial) 3 4 :=
+  .next (by wsimp) (by decide) (fun h => by wsimp at h)
+
+/-- Decision 1: the gap state. The server `s1` owes an acknowledgment of
+Initial 0 and has used 2^32 numbers with none acknowledged. -/
+noncomputable def gapState : Machine := { s1 with next := setAt s1.next .initial (2^32) }
+
+theorem gap_due : Due gapState (.ack .initial 0) := by
+  simp only [gapState, Due]
+  ssimp
+
+/-- RFC 9000 section 17.1: no number is encodable, so the owed ACK cannot be
+sent; this is why `ack_enabled` carries `Encodable`. -/
+theorem gap_not_enabled : ¬ Enabled gapState (.ack .initial 0) := by
+  rintro ⟨e, out, t, step, number, bytes, header, frames, rfl, tx, -⟩
+  exact unacked_unencodable_no_transmit (fun k => by simp only [gapState]; ssimp)
+    (by simp [gapState]) step tx
+
+theorem gap_not_encodable : ¬ Encodable gapState .initial (gapState.next .initial) := by
+  intro enc
+  have := enc.1 (fun k => by simp only [gapState]; ssimp)
+  simp [gapState] at this
+
+/-- Decision 4, ECN: the server `s3` with its Initial ECT(0) count at
+2^62 - 1, and the client's Initial 1 marked ECT(0). -/
+noncomputable def ecnFullState : Machine :=
+  { s3 with ecnCounts := setAt s3.ecnCounts .initial ⟨2^62 - 1, 0, 0⟩ }
+
+def pE : Packet := { p1 with ecn := some .ect0 }
+
+theorem ecn_full : EcnFull ecnFullState pE := by
+  simp [EcnFull, pE, p1, cpkt, ecnFullState, setAt]
+
+/-- The packet is refused by `Step.receive` (`capacity`) and taken by
+`Step.discardPacket`, unprocessed and unacknowledged. -/
+theorem ecn_full_discarded : Step ecnFullState (.packet pE) [] ecnFullState := by
+  refine .discardPacket ?_ ?_ rfl ?_ (.inl (.inl ecn_full))
+  all_goals simp only [ecnFullState, pE]
+  all_goals ssimp
+
+/-- No step on that packet changes a count: it never reaches 2^62. -/
+theorem ecn_full_kept (h : Step ecnFullState (.packet pE) out t) :
+    t.ecnCounts = ecnFullState.ecnCounts := by
+  cases h
+  case receive => exact absurd (Or.inl ecn_full) ‹¬ ReceiveFull _ _›
+  all_goals rfl
+
+/-- The ACK that reports the counts is still well formed (RFC 9000 section
+19.3.2). -/
+theorem ecn_full_ack_encodes :
+    WellFormedFrame (.ack 1 0 1 [] (some (ecnFullState.ecnCounts .initial))) := by
+  simp [WellFormedFrame, AckTailValid, AckRanges, AckIntervals, AckTail, ecnFullState, setAt]
+
+/-- Decision 4, ACK Delay: the rule before the cap pinned the exact measured
+delay. -/
+def OldAckDelay (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay : Nat) : Prop :=
+  ∀ lo largest rest, ranges = (lo, largest) :: rest →
+    delay = (s.now - s.receivedAt space largest) * 1000 / 2^s.config.ackDelayExponent
+
+/-- `s1` at 2^63 ms with ACK Delay Exponent 0. -/
+noncomputable def lateState : Machine :=
+  { s1 with now := 2^63, config := { s1.config with ackDelayExponent := 0 } }
+
+theorem late_received : lateState.receivedAt .initial 0 = 0 := by
+  simp only [lateState]
+  ssimp
+
+/-- The old rule's delay does not fit the field, so no well-formed ACK frame
+existed and the owed ACK was stuck. -/
+theorem old_delay_unencodable (h : OldAckDelay lateState .initial [(0, 0)] delay) :
+    ¬ delay < 2^62 := by
+  rw [h 0 0 [] rfl, late_received]
+  simp [lateState]
+
+/-- The capped rule reports 2^62 - 1, which fits. -/
+theorem new_delay_fits : AckDelay lateState .initial [(0, 0)] (2^62 - 1) := by
+  intro lo largest rest e
+  simp only [List.cons.injEq, Prod.mk.injEq] at e
+  obtain ⟨⟨-, rfl⟩, -⟩ := e
+  rw [late_received]
+  simp [lateState]
+
+/-- Decision 3: a confirmed server that has received 1-RTT packet 0 (a PING,
+processed, owed) and packet 1 (STREAM data, waiting for the stream engine, the
+largest). -/
+noncomputable def pendingTop : Machine :=
+  { s1 with phase := .confirmed,
+            received := setAt s1.received .application (fun n => n == 0 || n == 1),
+            pendingStreamPackets := [(.application, 1)],
+            ackOwed := setAt s1.ackOwed .application (fun n => if n ≤ 1 then some 0 else none) }
+
+/-- The rule before decision 3: an ACK covers only processed packets, and
+always the largest received one. -/
+def OldTruthfulAck (s : Machine) (space : Space) (ranges : List (Nat × Nat)) : Prop :=
+  AckRanges ranges ∧ (∀ n, Covers ranges n → Processed s space n) ∧
+  ∀ top, s.received space top = true → (∀ n, s.received space n = true → n ≤ top) →
+    Covers ranges top
+
+/-- Under the old rule no ACK frame of the space exists in `pendingTop`. -/
+theorem pending_top_old_none (ranges : List (Nat × Nat)) :
+    ¬ OldTruthfulAck pendingTop .application ranges := by
+  rintro ⟨-, truthful, top⟩
+  have covers := top 1 (by simp [pendingTop, setAt]) (fun n r => by
+    simp [pendingTop, setAt] at r
+    omega)
+  exact (truthful 1 covers).2 (by simp [pendingTop])
+
+/-- Under the new rule the ACK of packet 0 is a frame the server may send. -/
+theorem pending_top_ack_ok : SendFrame pendingTop .application addr (.ack 0 0 0 [] none) := by
+  refine ⟨trivial, fun ret => by simp [pendingTop, Retiring] at ret, ⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · simp [AckRanges, AckIntervals, AckTail]
+  · intro n ⟨lo, hi, mem, l, h⟩
+    simp [AckIntervals, AckTail] at mem
+    obtain ⟨rfl, rfl⟩ := mem
+    have : n = 0 := by omega
+    subst this
+    exact ⟨by simp [pendingTop, setAt], by simp [pendingTop]⟩
+  · intro t ⟨received, notPending⟩ _
+    simp [pendingTop, setAt] at received notPending
+    have : t = 0 := by omega
+    subst this
+    exact ⟨0, 0, by simp [AckIntervals, AckTail], Nat.le_refl _, Nat.le_refl _⟩
+  · intro lo largest rest e
+    simp only [AckIntervals, AckTail, List.cons.injEq, Prod.mk.injEq] at e
+    obtain ⟨⟨-, rfl⟩, -⟩ := e
+    simp only [pendingTop]
+    ssimp
+  · simp only [pendingTop]
+    ssimp
+
+theorem pending_top_due : Due pendingTop (.ack .application 1) ∧ Due pendingTop (.ack .application 0) := by
+  simp only [pendingTop, Due]
+  ssimp
+
+/-- RFC 9000 section 13.1: packet 1 cannot be acknowledged, and processing it
+is enabled. -/
+theorem pending_top_process :
+    (∀ address top delay first ranges ecn,
+      SendFrame pendingTop .application address (.ack top delay first ranges ecn) →
+      ¬ Covers (AckIntervals top first ranges) 1) ∧
+    Enabled pendingTop (.process .application 1) :=
+  ⟨fun _ _ _ _ _ _ ok => pending_not_acknowledged (by simp [pendingTop]) ok,
+    process_enabled ⟨by simp [pendingTop, Live], by simp [pendingTop]⟩⟩
+
+/-- The `AckPath` length bound is a theorem: a Retry with a 21-byte Source
+Connection ID is ignored (RFC 9000 section 17.2). -/
+def longPeer : List UInt8 := List.replicate 21 3
+
+theorem retry_long_id_ignored (h : Step c0 (.retry longPeer shortToken) out t) : t = c0 ∧ out = [] := by
+  cases h with
+  | retry _ _ _ _ _ cidLen => simp [longPeer] at cidLen
+  | noRetry => exact ⟨rfl, rfl⟩
+
+#print axioms skip_one_taken
+#print axioms skip_two_refused
+#print axioms gap_due
+#print axioms gap_not_enabled
+#print axioms gap_not_encodable
+#print axioms ecn_full_discarded
+#print axioms ecn_full_kept
+#print axioms ecn_full_ack_encodes
+#print axioms old_delay_unencodable
+#print axioms new_delay_fits
+#print axioms pending_top_old_none
+#print axioms pending_top_ack_ok
+#print axioms pending_top_due
+#print axioms pending_top_process
+#print axioms retry_long_id_ignored
 end QuicConnSpec.DutiesWitness

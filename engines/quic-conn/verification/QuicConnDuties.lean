@@ -1797,6 +1797,48 @@ theorem too_small_no_transmit (live : Live s.phase) (small : s.pathTooSmall head
   | exhaust => simp at tx
   | keysExhausted => simp at tx
 
+/-- Engine choice (RFC 9000 sections 12.3 and 21.4; Fable decision 1, part B):
+a send that skips more than one packet number transmits nothing. -/
+theorem skip_far_no_transmit (far : s.next space + 1 < number)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ _ skip => omega
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9000 sections 17.2.2 and 17.2.5.3: while a live client's next Initial
+is its first, every Initial packet it transmits carries CRYPTO data at offset
+0. So no ACK-only Initial packet goes out in that state. -/
+theorem first_needs_crypto (first : FirstOwed s .initial) (live : Live s.phase)
+    (h : Step s (.send .initial number bytes header frames) out t)
+    (tx : Effect.transmit .initial number bytes header frames ∈ out) :
+    ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ [] := by
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ firstCrypto =>
+      exact firstCrypto first.1 rfl first.2.2 live
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9000 section 17.2.2: before TLS has written any ClientHello byte, a
+live client whose next Initial is its first transmits no Initial packet: the
+packet needs a CRYPTO frame at offset 0 and there is no byte to put in it. -/
+theorem no_hello_no_initial (first : FirstOwed s .initial) (live : Live s.phase)
+    (unwritten : ∀ n, s.sendData .initial n = none)
+    (h : Step s (.send .initial number bytes header frames) out t) :
+    Effect.transmit .initial number bytes header frames ∉ out := by
+  intro tx
+  obtain ⟨data, mem, nonempty⟩ := first_needs_crypto first live h tx
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ _ framesValid =>
+      obtain ⟨b, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
+      have := (framesValid _ mem).2.2.2 0 b (by simp)
+      rw [unwritten] at this
+      cases this
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
 /-- RFC 9000 section 13.1: "A packet MUST NOT be acknowledged until ... all
 frames contained in the packet have been processed. For STREAM frames, this
 means the data has been enqueued". No ACK frame the connection may send covers a
@@ -2471,3 +2513,6 @@ end QuicConnSpec
 #print axioms QuicConnSpec.reachable_client_rows
 #print axioms QuicConnSpec.first_rows_empty
 #print axioms QuicConnSpec.first_room_rows
+#print axioms QuicConnSpec.skip_far_no_transmit
+#print axioms QuicConnSpec.first_needs_crypto
+#print axioms QuicConnSpec.no_hello_no_initial
