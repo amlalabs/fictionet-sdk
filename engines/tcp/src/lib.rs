@@ -237,7 +237,7 @@ struct Storage {
     option_octets: u64,
     slots: usize,
     sent: usize,
-    sack_bits: u64,
+    sack_words: usize,
     recv: usize,
     recv_words: usize,
     ipq: usize,
@@ -350,10 +350,16 @@ fn valid_storage(c: &Config, s: &Storage) -> bool {
     if !s.recv.is_multiple_of(64) | (s.recv / 64 != s.recv_words) {
         return false;
     }
+    // The window's positions, and one window past them, fit in a word.
+    if s.recv as u64 >= 4_294_967_296 {
+        return false;
+    }
     if c.send_capacity >= (1 << 40) {
         return false;
     }
-    if c.send_capacity + 2 > s.sack_bits {
+    // Every position in flight has its own scoreboard bit. Counted in
+    // words, so a large `SACK_WORDS` cannot overflow.
+    if (c.send_capacity + 2).div_ceil(64) > s.sack_words as u64 {
         return false;
     }
     // A delivery moves `delivered` by less than a cycle (`Tcb::spent`).
@@ -499,7 +505,7 @@ impl<
             option_octets: services.option_octets(&config.source_route) as u64,
             slots: SLOTS,
             sent: SENT,
-            sack_bits: 64 * SACK_WORDS as u64,
+            sack_words: SACK_WORDS,
             recv: RECV,
             recv_words: RECV_WORDS,
             ipq: IPQ,

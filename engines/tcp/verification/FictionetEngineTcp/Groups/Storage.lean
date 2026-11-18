@@ -27,7 +27,7 @@ structure Storage where
   option_octets : Std.U64
   slots : Std.Usize
   sent : Std.Usize
-  sack_bits : Std.U64
+  sack_words : Std.Usize
   recv : Std.Usize
   recv_words : Std.Usize
   ipq : Std.Usize
@@ -45,28 +45,34 @@ def valid_storage (c : Config) (s : Storage) : Result Bool := do
     if (¬ b) || (i != s.recv_words)
     then ok false
     else
-      let i1 ← 1#u64 <<< 40#i32
-      if c.send_capacity >= i1
+      let i1 ← lift (UScalar.cast .U64 s.recv)
+      if i1 >= 4294967296#u64
       then ok false
       else
-        let i2 ← c.send_capacity + 2#u64
-        if i2 > s.sack_bits
+        let i2 ← 1#u64 <<< 40#i32
+        if c.send_capacity >= i2
         then ok false
         else
-          let i3 ← lift (UScalar.cast .U64 s.recv)
-          let i4 ← control.CYCLE
-          if (c.receive_capacity > i3) || (c.receive_capacity >= i4)
+          let i3 ← c.send_capacity + 2#u64
+          let i4 ← core.num.U64.div_ceil i3 64#u64
+          let i5 ← lift (UScalar.cast .U64 s.sack_words)
+          if i4 > i5
           then ok false
           else
-            if c.batch_reserve >= s.ipq
+            let i6 ← lift (UScalar.cast .U64 s.recv)
+            let i7 ← control.CYCLE
+            if (c.receive_capacity > i6) || (c.receive_capacity >= i7)
             then ok false
             else
-              let i5 ← s.ipq - c.batch_reserve
-              let i6 ← IP_ROOM
-              if i5 < i6
+              if c.batch_reserve >= s.ipq
               then ok false
               else
-                let i7 ← USER_ROOM
-                ok ((i7 <= s.userq) && (s.ipq <= s.defer))
+                let i8 ← s.ipq - c.batch_reserve
+                let i9 ← IP_ROOM
+                if i8 < i9
+                then ok false
+                else
+                  let i10 ← USER_ROOM
+                  ok ((i10 <= s.userq) && (s.ipq <= s.defer))
 
 end fictionet_engine_tcp
