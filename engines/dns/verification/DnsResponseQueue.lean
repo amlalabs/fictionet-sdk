@@ -13,9 +13,21 @@ namespace DnsEngine.Interface
 
 set_option maxRecDepth 4096
 
+/-- A queued response has permitted wire bytes, and its Z field is zero: Z,
+AD and CD clear (RFC 1035 4.1.1, RFC 2535 6.1). This endpoint validates
+nothing, so RFC 4035 3.1.6 and 3.2.3 allow it no AD. -/
 def OutputResponseWritable : Output → Prop
-  | .respond route origin m budget held => ∃ out, Writes (.respond route origin m budget held) out
+  | .respond route origin m budget held =>
+    (∃ out, Writes (.respond route origin m budget held) out) ∧ m.header.z = 0
   | _ => True
+
+private theorem serverOutput_writable {cfg : Config} {r : Route} {q : Dns.Message}
+    {p : AnswerPlan} {zs : List Zone} (h : ∃ out, Writes (serverOutput cfg r q p zs) out) :
+    OutputResponseWritable (serverOutput cfg r q p zs) := ⟨h, rfl⟩
+
+private theorem malformedOutput_writable' {cfg : Config} {r : Route} {f : DecodeFailure}
+    {hd : Dns.Header} (h : ∃ out, Writes (malformedOutput cfg r f hd) out) :
+    OutputResponseWritable (malformedOutput cfg r f hd) := ⟨h, rfl⟩
 
 def ResponsesWritable (s : State) : Prop := ∀ o ∈ s.output, OutputResponseWritable o
 
@@ -116,7 +128,7 @@ private theorem responses_expireAsked (cfg : Config) (s : State) (hs : Responses
       have haw := (ha a (List.mem_filter.mp ham).1).2
       split at he
       · cases he
-        exact haw
+        exact serverOutput_writable haw
       · cases he
   · exact askedResponses_subset ha (fun _ h => (List.mem_filter.mp h).1)
 
@@ -144,7 +156,7 @@ private theorem responses_answer {cfg : Config} {s t : State}
   | answer _ _ a ham _ _ _ ih =>
     apply ih
     · apply responses_touch
-      exact responses_enqueue hs _ (ha a ham).1
+      exact responses_enqueue hs _ (serverOutput_writable (ha a ham).1)
     · apply askedResponses_subset ha
       intro x hx
       rw [touch_asked] at hx
@@ -169,10 +181,10 @@ private theorem responses_receive {cfg : Config} {r : Route} {m : Dns.Message}
   · exact responses_clear (responses_recordRtt hs _ _) _
   · exact responses_finish (responses_recordRtt hs _ _) _ _
   · rename_i code reply _ _ he _ _
-    exact responses_enqueue hs _ (error_serverOutput_writes emptyZones_valid cfg reply m code
+    exact responses_enqueue hs _ (serverOutput_writable <| error_serverOutput_writes emptyZones_valid cfg reply m code
       (messageBelow_questions_valid hm) (messageBelow_optCount hm) he)
   · rename_i reply _ _ he _ _ _
-    exact responses_enqueue hs _ (servfail_serverOutput_writes cfg reply m he
+    exact responses_enqueue hs _ (serverOutput_writable <| servfail_serverOutput_writes cfg reply m he
       (messageBelow_questions_valid hm))
 
 theorem transition_responses_writable {cfg : Config} {s t : State} {i : Input} {o : Option Output}
@@ -194,7 +206,7 @@ theorem transition_responses_writable {cfg : Config} {s t : State} {i : Input} {
       cases r with
       | udp => exact hi.2.2
       | tcp => exact hi.2
-    exact responses_enqueue (responses_touch hs r) _ (malformedOutput_writable cfg reply f hd hf hqr hb)
+    exact responses_enqueue (responses_touch hs r) _ (malformedOutput_writable' (malformedOutput_writable cfg reply f hd hf hqr hb))
   | closed key => exact responses_lose hs key
   | abortConnection key =>
     split
@@ -202,7 +214,7 @@ theorem transition_responses_writable {cfg : Config} {s t : State} {i : Input} {
     · exact hs
   | answer a ham =>
     apply responses_touch
-    exact responses_enqueue hs _ (ha a ham).1
+    exact responses_enqueue hs _ (serverOutput_writable (ha a ham).1)
   | tick mid final elapsed hservice hanswer =>
     obtain ⟨hadvanced, haadvanced⟩ := responses_advance cfg s elapsed hs ha
     have haserviced : AskedResponsesWritable cfg mid := by
@@ -232,7 +244,7 @@ theorem Obligations.queued_response_writes {σ : Type} {impl : Engine σ} {host 
     (hr : impl.Reachable cfg st) {route : Route} {origin : Origin}
     {m : Dns.Message} {budget : Nat} {held : List Dns.RR}
     (hm : Output.respond route origin m budget held ∈ (impl.view st).output) :
-    ∃ out, Writes (.respond route origin m budget held) out :=
+    (∃ out, Writes (.respond route origin m budget held) out) ∧ m.header.z = 0 :=
   h.responses_writable hc hr _ hm
 
 theorem transition_emitted_response_mem {cfg : Config} {s t : State} {i : Input}
@@ -249,7 +261,7 @@ theorem Obligations.emitted_response_writes {σ : Type} {impl : Engine σ} {host
     (hr : impl.Reachable cfg st) {i : Input} (hi : InputBelow cfg (impl.view st) i)
     {route : Route} {origin : Origin} {m : Dns.Message} {budget : Nat} {held : List Dns.RR}
     (hout : (impl.step st i).1 = some (.respond route origin m budget held)) :
-    ∃ out, Writes (.respond route origin m budget held) out := by
+    (∃ out, Writes (.respond route origin m budget held) out) ∧ m.header.z = 0 := by
   have ht := h.refines cfg hc st i hr hi
   rw [hout] at ht
   exact h.queued_response_writes hc hr (transition_emitted_response_mem ht)
@@ -260,7 +272,7 @@ theorem Obligations.emitted_response_written {σ : Type} {impl : Engine σ} {hos
     {route : Route} {origin : Origin} {m : Dns.Message} {budget : Nat} {held : List Dns.RR}
     (hout : (impl.step st i).1 = some (.respond route origin m budget held)) :
     (host.write (.respond route origin m budget held)).isSome :=
-  h.writeComplete _ (h.emitted_response_writes hc hr hi hout)
+  h.writeComplete _ (h.emitted_response_writes hc hr hi hout).1
 
 #print axioms transition_responses_writable
 #print axioms Obligations.responses_writable
