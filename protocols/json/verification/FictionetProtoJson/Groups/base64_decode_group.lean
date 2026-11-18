@@ -96,9 +96,10 @@ partial_fixpoint
     Source: 'protocols/json/src/base64.rs' -/
 @[reducible]
 def base64.decode_groups
-  (input : Slice Std.U8) (output : Slice Std.U8) (groups : Std.Usize) :
+  (input : Slice Std.U8) (output : Slice Std.U8) (groups : Std.Usize)
+  (start : Std.Usize) :
   Result ((core.result.Result Unit base64.Error) × (Slice Std.U8))
   := do
-  base64.decode_groups_loop input output groups 0#usize
+  base64.decode_groups_loop input output groups start
 
 end fictionet_proto_json

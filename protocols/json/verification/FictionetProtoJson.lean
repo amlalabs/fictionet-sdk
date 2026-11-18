@@ -3,6 +3,13 @@ module
 public import FictionetProtoJson.Groups.base64_ALPHABET
 public import FictionetProtoJson.Groups.base64_INVALID_SEXTET
 public import FictionetProtoJson.Groups.base64_decode_alphabet_loop
+public import FictionetProtoJson.Groups.base64_ENCODE_GATHER
+public import FictionetProtoJson.Groups.base64_ENCODE_OFFSETS
+public import FictionetProtoJson.Groups.base64_LOW_CLASS
+public import FictionetProtoJson.Groups.base64_HIGH_CLASS
+public import FictionetProtoJson.Groups.base64_DECODE_OFFSETS
+public import FictionetProtoJson.Groups.base64_DECODE_GATHER
+public import FictionetProtoJson.Groups.base64_repeated_word
 public import FictionetProtoJson.Groups.base64_Error
 public import FictionetProtoJson.Groups.base64_encode_loop
 public import FictionetProtoJson.Groups.base64_sextet
