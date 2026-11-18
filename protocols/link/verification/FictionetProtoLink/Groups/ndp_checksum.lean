@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ndp_Envelope
