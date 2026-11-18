@@ -26,10 +26,12 @@ Rust call is the spec transition. That is `discover_offer`; the runs go on:
   from its payload, drain the address check, probe Clear, drain the
   notice and the ARP announcement: BOUND with the lease;
 * `release_after_bound` (brief run 7): release, the address kept while
-  the DHCPRELEASE is queued, then both drains;
+  the DHCPRELEASE is queued, then both drains; the translated
+  `Client.addresses` and `release_ahead` at both ends;
 * `renew_refused` (brief run 8, one refusal): RenewEarly while STOPPED is
-  admitted but has no spec transition, and is refused with the client
-  unchanged (`step_refused`). -/
+  admitted but has no spec transition: the translated `Client.step` on
+  `Command::RenewEarly` answers `Refused`, the Interface step is `none`,
+  and the client is unchanged (`step_refused`). -/
 
 set_option maxRecDepth 4096
 
@@ -244,15 +246,13 @@ theorem advance (hs : Supports OFFERS OUT c) {s : Client (Slice U8) OFFERS OUT}
     (hr : Reached Examples.readSlice c r s a acts os)
     (hreach : (rustClient OFFERS OUT enc c).Reachable c r (some s)) {x : ClientAction}
     (hw : SpecWithin a x) (hf : x.Fits c) (hen : ∃ o t, ClientTransition c r a x o t) :
-    ∃ ob s', (rustClient OFFERS OUT enc c).step r (some s) x = (ob, some s') ∧
+    ∃ ob s', (rustClient OFFERS OUT enc c).step r (some s) x = (some ob, some s') ∧
       ClientTransition c r a x ob (viewOf OFFERS OUT c (some s')) ∧
       Reached Examples.readSlice c r s' (viewOf OFFERS OUT c (some s')) (acts ++ [x])
         (os ++ [ob]) ∧
       (rustClient OFFERS OUT enc c).Reachable c r (some s') := by
-  obtain ⟨ob, s', he, ht, hr'⟩ := step_taken hs.1 hr hw hf hen
-  have hstep : (rustClient OFFERS OUT enc c).step r (some s) x = (ob, some s') := by
-    show stepOf OFFERS OUT c r (some s) x = _
-    simp only [stepOf, he, Option.getD_some]
+  obtain ⟨ob, s', he, ht, hr'⟩ := step_taken_fits hs.1 hr hw hf hen
+  have hstep : (rustClient OFFERS OUT enc c).step r (some s) x = (some ob, some s') := he
   have hv : (rustClient OFFERS OUT enc c).view (some s) = a := viewOf_related hr.related
   have hreach' := DhcpEngineSpec.Interface.Client.Reachable.step hreach (a := x)
     (hv ▸ ⟨hw, hf⟩) (hv ▸ hen)
@@ -273,15 +273,15 @@ receive a concrete OFFER payload. Every state is reachable, with the
 named view; the drain returns the DISCOVER and the OFFER is consumed. -/
 theorem discover_offer (enc : Dhcp.Interface.Encoder) :
     ∃ st1 st2 st3 st4 x,
-      (impl enc).step exampleEntropy (impl enc).start (.command (.boot none)) = (.consumed, st1) ∧
+      (impl enc).step exampleEntropy (impl enc).start (.command (.boot none)) = (some .consumed, st1) ∧
       (impl enc).Reachable exampleClient exampleEntropy st1 ∧ (impl enc).view st1 = w1 ∧
-      (impl enc).step exampleEntropy st1 (.tick 1000) = (.consumed, st2) ∧
+      (impl enc).step exampleEntropy st1 (.tick 1000) = (some .consumed, st2) ∧
       (impl enc).Reachable exampleClient exampleEntropy st2 ∧ (impl enc).view st2 = w2 ∧
-      (impl enc).step exampleEntropy st2 .drain = (.output (some (.send x)), st3) ∧
+      (impl enc).step exampleEntropy st2 .drain = (some (.output (some (.send x))), st3) ∧
       x.message.msgType = .discover ∧
       (impl enc).Reachable exampleClient exampleEntropy st3 ∧ (impl enc).view st3 = w3 ∧
       (impl enc).receive offerPayload = some offerMessage ∧
-      (impl enc).step exampleEntropy st3 (.receive offerMessage) = (.consumed, st4) ∧
+      (impl enc).step exampleEntropy st3 (.receive offerMessage) = (some .consumed, st4) ∧
       (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 ∧
       ∃ s4 acts os, st4 = some s4 ∧ Reached Examples.readSlice exampleClient exampleEntropy s4 w4
         acts os := by
@@ -483,23 +483,23 @@ the end state is BOUND with the lease and an empty queue. -/
 theorem lease_bound (enc : Dhcp.Interface.Encoder) :
     ∃ st4 st5 st6 st7 st8 st9 st10 y s h n h',
       (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 ∧
-      (impl enc).step exampleEntropy st4 .drain = (.output (some (.send y)), st5) ∧
+      (impl enc).step exampleEntropy st4 .drain = (some (.output (some (.send y))), st5) ∧
       y.message.msgType = .request ∧
       (impl enc).Reachable exampleClient exampleEntropy st5 ∧ (impl enc).view st5 = w5 ∧
       (impl enc).receive DhcpEngineSpec.Satisfiable.ackPayload =
         some DhcpEngineSpec.Satisfiable.ackMessage ∧
       (impl enc).step exampleEntropy st5 (.receive DhcpEngineSpec.Satisfiable.ackMessage) =
-        (.consumed, st6) ∧
+        (some .consumed, st6) ∧
       (impl enc).Reachable exampleClient exampleEntropy st6 ∧ (impl enc).view st6 = w6 ∧
       (impl enc).step exampleEntropy st6 .drain =
-        (.output (some (.checkAddress offered s h)), st7) ∧
+        (some (.output (some (.checkAddress offered s h))), st7) ∧
       (impl enc).Reachable exampleClient exampleEntropy st7 ∧ (impl enc).view st7 = w7 ∧
-      (impl enc).step exampleEntropy st7 (.probe offered .clear) = (.consumed, st8) ∧
+      (impl enc).step exampleEntropy st7 (.probe offered .clear) = (some .consumed, st8) ∧
       (impl enc).Reachable exampleClient exampleEntropy st8 ∧ (impl enc).view st8 = w8 ∧
-      (impl enc).step exampleEntropy st8 .drain = (.output (some (.notice n)), st9) ∧
+      (impl enc).step exampleEntropy st8 .drain = (some (.output (some (.notice n))), st9) ∧
       (impl enc).Reachable exampleClient exampleEntropy st9 ∧
       (impl enc).step exampleEntropy st9 .drain =
-        (.output (some (.announceAddress offered h')), st10) ∧
+        (some (.output (some (.announceAddress offered h'))), st10) ∧
       (impl enc).Reachable exampleClient exampleEntropy st10 ∧ (impl enc).view st10 = w10 ∧
       w10.phase = .bound ∧ w10.lease = some x7.lease ∧ w10.outputs = [] ∧
       ∃ s10 acts os, st10 = some s10 ∧
@@ -583,6 +583,40 @@ theorem w11_drain : ∃ d n, w11.outputs = [.send d, .notice n] ∧ d.message.ms
   ⟨_, _, rfl, by decide, by decide, by decide⟩
 theorem w11_state : w11.phase = .stopped ∧ w11.lease = none ∧ w11.addresses = [offered] ∧
     w13.addresses = [] := by decide
+theorem w11_releasing : w11.releasing = some x7.lease := by decide
+theorem w11_queued : w11.outputs.any (releaseFor x7.lease.configuration.address) = true := by
+  decide
+theorem w11_last : ∀ i (hi : i < w11.outputs.length), 0 < i →
+    releaseFor x7.lease.configuration.address w11.outputs[i] = false := by decide
+theorem w11_host : (w11.releasing.filter fun l =>
+      DhcpEngineSpec.releaseQueued w11 l.configuration.address &&
+        !DhcpEngineSpec.reached w11.now l.expires).map (·.configuration.address) = some offered := by
+  decide
+theorem w13_host : (w13.releasing.filter fun l =>
+      DhcpEngineSpec.releaseQueued w13 l.configuration.address &&
+        !DhcpEngineSpec.reached w13.now l.expires).map (·.configuration.address) = none := by
+  decide
+
+/-- A count of outputs up to the newest DHCPRELEASE, with one queued and
+none after the first output, is 1. -/
+theorem ahead_one {k : Nat} {l : DhcpEngineSpec.Lease} {os : List DhcpEngineSpec.ClientOutput}
+    (h : ReleaseAhead k (some l) os) (hq : os.any (releaseFor l.configuration.address) = true)
+    (hlast : ∀ i (hi : i < os.length), 0 < i → releaseFor l.configuration.address os[i] = false) :
+    k = 1 := by
+  have hk : 0 < k := by
+    rw [queued_iff h] at hq
+    simpa using hq
+  obtain ⟨l', hl', hr⟩ := h.newest hk
+  cases hl'
+  by_contra hne
+  rw [hlast (k - 1) (by have := h.le; omega) (by omega)] at hr
+  exact Bool.false_ne_true hr
+
+/-- With nothing queued the count is 0. -/
+theorem ahead_zero {k : Nat} {r : Option DhcpEngineSpec.Lease} (h : ReleaseAhead k r []) :
+    k = 0 := by
+  have := h.le
+  simpa using this
 
 theorem release_enabled : ClientTransition exampleClient exampleEntropy w10
     (.command .release) .consumed w11 :=
@@ -606,21 +640,30 @@ theorem release_only {o : ClientObservation} {t : ClientState}
 consumed, the client is STOPPED with no lease and the address still in
 its addresses; the drains return the DHCPRELEASE and then the notice,
 after which the address is gone. Every state is reachable with its named
-view. -/
+view. At the Rust level: after the release the translated
+`Client.addresses` gives no bound address and the released one, with
+`release_ahead` 1 (the DHCPRELEASE is the first queued output); after
+both drains it gives neither, with `release_ahead` 0. -/
 theorem release_after_bound (enc : Dhcp.Interface.Encoder) :
-    ∃ st10 st11 st12 st13 d n,
+    ∃ st10 st11 st12 st13 d n s11 s13,
+      st11 = some s11 ∧ st13 = some s13 ∧
+      (∃ ad, Client.addresses Examples.sliceRef Examples.sliceClone s11 = ok ad ∧
+        ad.bound = none ∧ ad.releasing.map w32 = some offered) ∧
+      s11.release_ahead.val = 1 ∧
+      (∃ ad, Client.addresses Examples.sliceRef Examples.sliceClone s13 = ok ad ∧
+        ad.bound = none ∧ ad.releasing = none) ∧
+      s13.release_ahead.val = 0 ∧
       (impl enc).Reachable exampleClient exampleEntropy st10 ∧ (impl enc).view st10 = w10 ∧
-      (impl enc).step exampleEntropy st10 (.command .release) = (.consumed, st11) ∧
+      (impl enc).step exampleEntropy st10 (.command .release) = (some .consumed, st11) ∧
       (impl enc).Reachable exampleClient exampleEntropy st11 ∧ (impl enc).view st11 = w11 ∧
-      (impl enc).step exampleEntropy st11 .drain = (.output (some (.send d)), st12) ∧
+      (impl enc).step exampleEntropy st11 .drain = (some (.output (some (.send d))), st12) ∧
       d.message.msgType = .release ∧
       (impl enc).Reachable exampleClient exampleEntropy st12 ∧ (impl enc).view st12 = w12 ∧
-      (impl enc).step exampleEntropy st12 .drain = (.output (some (.notice n)), st13) ∧
+      (impl enc).step exampleEntropy st12 .drain = (some (.output (some (.notice n))), st13) ∧
       (impl enc).Reachable exampleClient exampleEntropy st13 ∧ (impl enc).view st13 = w13 ∧
       w11.phase = .stopped ∧ w11.lease = none ∧ w11.addresses = [offered] ∧
       w13.addresses = [] ∧
-      ∃ s13 acts os, st13 = some s13 ∧
-        Reached Examples.readSlice exampleClient exampleEntropy s13 w13 acts os := by
+      ∃ acts os, Reached Examples.readSlice exampleClient exampleEntropy s13 w13 acts os := by
   have hs := (Examples.example_supported enc).2
   obtain ⟨-, -, -, -, -, -, st10, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, hreach10, hv10, -, -, -, s10, acts10, os10, rfl, hr10⟩ := lease_bound enc
@@ -642,9 +685,26 @@ theorem release_after_bound (enc : Dhcp.Interface.Encoder) :
       by decide)) trivial ⟨_, _, hd13.1⟩
   obtain ⟨rfl, hv13⟩ := hd13.2 _ _ ht13
   obtain ⟨h1, h2, h3, h4⟩ := w11_state
-  exact ⟨some s10, some s11, some s12, some s13, d, n, hreach10, hv10, he11, hreach11, hv11,
-    he12, hdk, hreach12, hv12.trans hw12, he13, hreach13, hv13, h1, h2, h3, h4, s13, _, _, rfl,
-    hv13 ▸ hr13⟩
+  -- The Rust view of the host's addresses, after the release and after the drains.
+  obtain ⟨ad11, hc11, hb11, hrel11⟩ := addresses_spec (inst := Examples.sliceRef)
+    (cl := Examples.sliceClone) hr11.related hr11.inv.ahead
+  rw [h2] at hb11
+  rw [w11_host] at hrel11
+  have hahead11 := hr11.inv.ahead
+  rw [w11_releasing] at hahead11
+  have hk11 := ahead_one hahead11 w11_queued w11_last
+  have hr13w : Reached Examples.readSlice exampleClient exampleEntropy s13 w13 _ _ := hv13 ▸ hr13
+  obtain ⟨ad13, hc13, hb13, hrel13⟩ := addresses_spec (inst := Examples.sliceRef)
+    (cl := Examples.sliceClone) hr13w.related hr13w.inv.ahead
+  have hl13 : w13.lease = none := h2
+  rw [hl13] at hb13
+  rw [w13_host] at hrel13
+  have hk13 := ahead_zero hr13w.inv.ahead
+  exact ⟨some s10, some s11, some s12, some s13, d, n, s11, s13, rfl, rfl,
+    ⟨ad11, hc11, by simpa using hb11, hrel11⟩, hk11,
+    ⟨ad13, hc13, by simpa using hb13, Option.map_eq_none_iff.mp hrel13⟩, hk13,
+    hreach10, hv10, he11, hreach11, hv11,
+    he12, hdk, hreach12, hv12.trans hw12, he13, hreach13, hv13, h1, h2, h3, h4, _, _, hr13w⟩
 
 /-! ## A refusal (brief witness run 8, RenewEarly while STOPPED)
 
@@ -669,11 +729,20 @@ theorem renew_stopped_none (o : ClientObservation) (t : ClientState) :
     obtain rfl := pump_quiet w13_quiet hp0
     exact absurd w13_room hnr
 
+/-- The only Rust action standing for `command renewEarly` is
+`Command::RenewEarly`. -/
+theorem act_renew {OFFERS OUT : Usize} {s : Client (Slice U8) OFFERS OUT} {y : Action (Slice U8)}
+    (h : act Examples.readSlice s y = .command .renewEarly) : y = .Command .RenewEarly := by
+  cases y with
+  | Command k => cases k <;> simp_all [act, command]
+  | _ => simp [act] at h
+
 /-- Witness run 8, refusal: from the released, STOPPED client of run 7,
 `command renewEarly` is admitted (in the machine domain, its data fits)
-but has no spec transition, so the Rust step is refused with no
-observation and the client unchanged; the Interface reports `consumed`
-and the state stays reachable with the same view. -/
+but has no spec transition. The Rust action for it is
+`Command::RenewEarly`, and the translated `Client.step` answers `Refused`
+with the client unchanged; the Interface step is the refusal (`none`),
+the same client. -/
 theorem renew_refused (enc : Dhcp.Interface.Encoder) :
     ∃ s13 : Client (Slice U8) (usizeOf exampleClient.offerCapacity)
         (usizeOf exampleClient.outputCapacity),
@@ -681,19 +750,22 @@ theorem renew_refused (enc : Dhcp.Interface.Encoder) :
       (impl enc).view (some s13) = w13 ∧
       (impl enc).admits ((impl enc).view (some s13)) (.command .renewEarly) ∧
       (∀ o t, ¬ ClientTransition exampleClient exampleEntropy w13 (.command .renewEarly) o t) ∧
-      rustStep _ _ exampleClient exampleEntropy (some s13) (.command .renewEarly) =
-        (none, some s13) ∧
-      (impl enc).step exampleEntropy (some s13) (.command .renewEarly) = (.consumed, some s13) := by
+      rustAction _ _ s13 (.command .renewEarly) = some (.Command .RenewEarly) ∧
+      Client.step Examples.sliceRef Examples.sliceClone (specEntropy exampleEntropy) s13 ()
+        (.Command .RenewEarly) = ok (.Refused, s13) ∧
+      (impl enc).step exampleEntropy (some s13) (.command .renewEarly) = (none, some s13) := by
   have hs := (Examples.example_supported enc).2
-  obtain ⟨-, -, -, st13, -, -, -, -, -, -, -, -, -, -, -, -, hreach13, hv13, -, -, -, -, s13,
-    acts, os, rfl, hr13⟩ := release_after_bound enc
-  have hrs := step_refused hs.1 hr13 (x := .command .renewEarly)
+  obtain ⟨-, -, -, -, -, -, -, s13, -, rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    hreach13, hv13, -, -, -, -, acts, os, hr13⟩ := release_after_bound enc
+  obtain ⟨he, hcall⟩ := step_refused hs.1 hr13 (x := .command .renewEarly)
     (Or.inr (Or.inr renew_stopped_none))
-  refine ⟨s13, hreach13, hv13, ⟨?_, trivial⟩, renew_stopped_none, hrs, ?_⟩
-  · rw [hv13]
-    exact within_of (by decide)
-  · show stepOf _ _ exampleClient exampleEntropy (some s13) (.command .renewEarly) = _
-    simp only [stepOf, hrs, Option.getD_none]
+  have hy : ∃ y, act Examples.readSlice s13 y = .command .renewEarly ∧
+      ∀ m, y = .Receive m → Decoded id m := ⟨.Command .RenewEarly, rfl, fun _ h => by cases h⟩
+  have hra : rustAction _ _ s13 (.command .renewEarly) = some (.Command .RenewEarly) := by
+    rw [rustAction_exists hy, act_renew hy.choose_spec.1]
+  refine ⟨s13, hreach13, hv13, ⟨?_, trivial⟩, renew_stopped_none, hra, hcall _ hra, he⟩
+  rw [hv13]
+  exact within_of (by decide)
 
 end Witness
 

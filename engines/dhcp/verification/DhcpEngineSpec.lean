@@ -2511,10 +2511,11 @@ state it stands for. Rust: the client engine with its `step` over the
 actions, and the adapter's `receive` (a UDP payload from port 68) and
 `send` (a drained send, as a datagram). `supports` and `admits` are its
 supported domain (decision 1); a model over the spec state takes
-everything. -/
+everything. A step's observation is `none` when the implementation
+refuses the action (fail closed); `ClientObligations.refuse` says when. -/
 structure Client (σ : Type) where
   start : σ
-  step : Entropy → σ → ClientAction → ClientObservation × σ
+  step : Entropy → σ → ClientAction → Option ClientObservation × σ
   view : σ → ClientState
   receive : Bytes → Option Message
   send : Send → Option Dhcp.Interface.Outgoing
@@ -2552,18 +2553,20 @@ inductive Server.Reachable {σ : Type} (impl : Server σ) (c : ServerConfig) (r 
       (∃ o t, ServerTransition c r (impl.view st) a o t) →
       Server.Reachable impl c r now committed unavailable (impl.step r st a).2
 
-/-- An implementation over the spec state that meets `ClientCorrect` meets
-the `start` and `step` obligations. -/
+/-- An implementation over the spec state that meets `ClientCorrect`, and
+reports each of its steps, meets the `start` and `step` obligations. -/
 theorem ClientObligations.of_correct {c : ClientConfig}
     {step : Entropy → ClientState → ClientAction → ClientObservation × ClientState}
     (receive : Bytes → Option Message) (send : Send → Option Dhcp.Interface.Outgoing)
     (h : ClientCorrect c step) :
-    let impl : Client ClientState := { start := {}, step, view := id, receive, send }
+    let impl : Client ClientState :=
+      { start := {}, step := fun r s a => (some (step r s a).1, (step r s a).2), view := id,
+        receive, send }
     impl.view impl.start = {} ∧
     ∀ r st a, impl.Reachable c r st →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
-      ClientTransition c r (impl.view st) a (impl.step r st a).1
-        (impl.view (impl.step r st a).2) := by
+      ∃ o, (impl.step r st a).1 = some o ∧
+        ClientTransition c r (impl.view st) a o (impl.view (impl.step r st a).2) := by
   intro impl
   have run : ∀ r st, impl.Reachable c r st → ∃ acts obs, ClientRun c r acts obs st := by
     intro r st hr
@@ -2574,7 +2577,7 @@ theorem ClientObligations.of_correct {c : ClientConfig}
       exact ⟨_, _, .append hrun (h.2 r acts obs _ hrun _ en)⟩
   refine ⟨rfl, fun r st a hr en => ?_⟩
   obtain ⟨acts, obs, hrun⟩ := run r st hr
-  exact h.2 r acts obs st hrun a en
+  exact ⟨_, rfl, h.2 r acts obs st hrun a en⟩
 
 /-- An implementation over the spec state that meets `ServerCorrect`
 meets the `start` and `step` obligations for that restart. -/
@@ -2726,22 +2729,27 @@ example : ¬ Dhcp.Interface.TextNulFree nulMessageNak := by
 
 /-! ### Obligations -/
 
-/-- What a client implementation proves for the configuration `c`. -/
-structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop where
+/-- What a client implementation proves for the configuration `c`, at
+whatever capacities it has: every obligation of `ClientObligations` but
+`supportsRealistic`. -/
+structure ClientLaws {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop where
   /-- It starts in the initial state. -/
   start : impl.view impl.start = {}
   /-- With a sound configuration the implementation supports, at every
-  reachable state an enabled action in its domain takes an allowed
-  transition, for every entropy source. -/
+  reachable state an enabled action in its domain is taken (an
+  observation) with an allowed transition, for every entropy source. -/
   step : c.Sound → impl.supports c → ∀ r st a, impl.Reachable c r st →
     impl.admits (impl.view st) a →
     (∃ o t, ClientTransition c r (impl.view st) a o t) →
-    ClientTransition c r (impl.view st) a (impl.step r st a).1
-      (impl.view (impl.step r st a).2)
-  /-- The supported configurations leave out only machine and
-  representation limits: every sound configuration a machine holds is
-  supported. -/
-  supportsRealistic : c.Sound → c.Fits → impl.supports c
+    ∃ o, (impl.step r st a).1 = some o ∧
+      ClientTransition c r (impl.view st) a o (impl.view (impl.step r st a).2)
+  /-- With a sound configuration the implementation supports, at every
+  reachable state an action in its domain with no allowed transition is
+  refused (no observation), and the state it stands for is unchanged. -/
+  refuse : c.Sound → impl.supports c → ∀ r st a, impl.Reachable c r st →
+    impl.admits (impl.view st) a →
+    (¬ ∃ o t, ClientTransition c r (impl.view st) a o t) →
+    (impl.step r st a).1 = none ∧ impl.view (impl.step r st a).2 = impl.view st
   /-- The domain leaves out only machine limits: after every spec run, an
   action that keeps the run realistic and whose data fits is in it. -/
   admitsRealistic : ∀ r acts os s a, ClientRun c r acts os s →
@@ -2758,6 +2766,15 @@ structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : 
   sendSound : ∀ x o, impl.send x = some o → ClientDatagram x.message x.dest o
   /-- A send that has a correct datagram is sent. -/
   sendComplete : ∀ x, (∃ o, ClientDatagram x.message x.dest o) → (impl.send x).isSome
+
+/-- What a client implementation proves for the configuration `c`: the
+laws, and every sound configuration a machine holds is supported. -/
+structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop
+    extends ClientLaws c impl where
+  /-- The supported configurations leave out only machine and
+  representation limits: every sound configuration a machine holds is
+  supported. -/
+  supportsRealistic : c.Sound → c.Fits → impl.supports c
 
 /-- What a server implementation proves for the configuration `c`. -/
 structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : Prop where

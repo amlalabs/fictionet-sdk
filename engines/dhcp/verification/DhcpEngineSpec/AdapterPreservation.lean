@@ -11,7 +11,7 @@ progress proof. -/
 namespace DhcpEngineSpec.AdapterPreservation
 
 def clientReceive {σ : Type} (impl : Interface.Client σ) (r : Entropy)
-    (st : σ) (payload : Dhcp.Bytes) : Option (ClientObservation × σ) :=
+    (st : σ) (payload : Dhcp.Bytes) : Option (Option ClientObservation × σ) :=
   (impl.receive payload).map (fun m => impl.step r st (.receive m))
 
 def serverReceive {σ : Type} (impl : Interface.Server σ) (r : Entropy)
@@ -26,14 +26,35 @@ theorem client_receive_preserves {σ : Type} {impl : Interface.Client σ}
     (enabled : ∀ m, impl.receive payload = some m →
       ∃ o t, ClientTransition c r (impl.view st) (.receive m) o t)
     (result : clientReceive impl r st payload = some (observation, after)) :
-    ∃ m w, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
-      ClientTransition c r (impl.view st) (.receive m) observation (impl.view after) := by
+    ∃ m w o, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
+      observation = some o ∧
+      ClientTransition c r (impl.view st) (.receive m) o (impl.view after) := by
   obtain ⟨m, accepted, actual⟩ := Option.map_eq_some_iff.1 result
   obtain ⟨w, wire, projection⟩ := laws.receiveSound _ _ accepted
-  have step := laws.step sound supported r st (.receive m) reachable (admitted m accepted)
-    (enabled m accepted)
-  rw [actual] at step
-  exact ⟨m, w, wire, projection, step⟩
+  obtain ⟨o, reported, step⟩ := laws.step sound supported r st (.receive m) reachable
+    (admitted m accepted) (enabled m accepted)
+  rw [actual] at reported step
+  exact ⟨m, w, o, wire, projection, reported, step⟩
+
+/-- The other side: a payload the adapter accepts whose message has no
+allowed transition is refused by the engine (no observation), and the
+state it stands for is unchanged. -/
+theorem client_receive_refused {σ : Type} {impl : Interface.Client σ}
+    {c : ClientConfig} (laws : Interface.ClientObligations c impl) (sound : c.Sound)
+    (supported : impl.supports c) {r st payload observation after}
+    (reachable : impl.Reachable c r st)
+    (admitted : ∀ m, impl.receive payload = some m → impl.admits (impl.view st) (.receive m))
+    (disabled : ∀ m, impl.receive payload = some m →
+      ¬ ∃ o t, ClientTransition c r (impl.view st) (.receive m) o t)
+    (result : clientReceive impl r st payload = some (observation, after)) :
+    ∃ m w, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
+      observation = none ∧ impl.view after = impl.view st := by
+  obtain ⟨m, accepted, actual⟩ := Option.map_eq_some_iff.1 result
+  obtain ⟨w, wire, projection⟩ := laws.receiveSound _ _ accepted
+  obtain ⟨refused, unchanged⟩ := laws.refuse sound supported r st (.receive m) reachable
+    (admitted m accepted) (disabled m accepted)
+  rw [actual] at refused unchanged
+  exact ⟨m, w, wire, projection, refused, unchanged⟩
 
 theorem server_receive_preserves {σ : Type} {impl : Interface.Server σ}
     {c : ServerConfig} (laws : Interface.ServerObligations c impl) (sound : c.Sound)
@@ -65,8 +86,8 @@ theorem server_rejected {σ : Type} (impl : Interface.Server σ) (r st input)
   simp [serverReceive, rejected]
 
 def clientEncode {σ : Type} (impl : Interface.Client σ) :
-    ClientObservation → Option Dhcp.Interface.Outgoing
-  | .output (some (.send x)) => impl.send x
+    Option ClientObservation → Option Dhcp.Interface.Outgoing
+  | some (.output (some (.send x))) => impl.send x
   | _ => none
 
 def serverEncode {σ : Type} (impl : Interface.Server σ) (request : Dhcp.Message) :
@@ -85,9 +106,9 @@ theorem client_send_preserves {σ : Type} {impl : Interface.Client σ}
     (emitted : clientEncode impl (impl.step r st .drain).1 = some datagram) :
     ∃ x, ClientTransition c r (impl.view st) .drain (.output (some (.send x)))
       (impl.view (impl.step r st .drain).2) ∧ Interface.ClientDatagram x.message x.dest datagram := by
-  have step := laws.step sound supported r st .drain reachable admitted enabled
-  cases observation : (impl.step r st .drain).1 <;>
-    simp only [observation, clientEncode] at emitted
+  obtain ⟨o, observation, step⟩ := laws.step sound supported r st .drain reachable admitted enabled
+  rw [observation] at emitted
+  cases o <;> simp only [clientEncode] at emitted
   all_goals try contradiction
   rename_i output
   cases output
@@ -95,7 +116,7 @@ theorem client_send_preserves {σ : Type} {impl : Interface.Client σ}
   rename_i output
   cases output
   all_goals try contradiction
-  exact ⟨_, by simpa only [observation] using step, laws.sendSound _ _ emitted⟩
+  exact ⟨_, step, laws.sendSound _ _ emitted⟩
 
 theorem server_send_preserves {σ : Type} {impl : Interface.Server σ}
     {c : ServerConfig} (laws : Interface.ServerObligations c impl) (sound : c.Sound)
@@ -133,8 +154,8 @@ theorem translated_client_receive (c : ClientConfig) (sound : c.Sound)
     (enabled : ∀ m, TranslatedCodec.receive payload = some m →
       ∃ o t, ClientTransition c r st (.receive m) o t)
     (result : clientReceive (TranslatedCodec.client c) r st payload = some (observation, after)) :
-    ∃ m w, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
-      ClientTransition c r st (.receive m) observation after :=
+    ∃ m w o, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
+      observation = some o ∧ ClientTransition c r st (.receive m) o after :=
   client_receive_preserves (TranslatedCodec.client_obligations c) sound trivial reachable
     (fun _ _ => trivial) enabled result
 
@@ -175,6 +196,7 @@ theorem translated_server_send (c : ServerConfig) (sound : c.Sound)
   server_send_preserves (TranslatedCodec.server_obligations c) sound database reachable enabled emitted
 
 #print axioms client_receive_preserves
+#print axioms client_receive_refused
 #print axioms server_receive_preserves
 #print axioms client_send_preserves
 #print axioms server_send_preserves
@@ -192,7 +214,7 @@ decoder and the specification encoder; these are not Rust engine proofs. -/
 
 theorem translated_client_drain_preserves (c : ClientConfig) (r : Entropy) (s : ClientState)
     (x : Send) (datagram : Dhcp.Interface.Outgoing)
-    (drained : ((TranslatedCodec.client c).step r s .drain).1 = .output (some (.send x)))
+    (drained : ((TranslatedCodec.client c).step r s .drain).1 = some (.output (some (.send x))))
     (encoded : (TranslatedCodec.client c).send x = some datagram) :
     ClientTransition c r s .drain (.output (some (.send x)))
       ((TranslatedCodec.client c).step r s .drain).2 ∧
@@ -201,13 +223,15 @@ theorem translated_client_drain_preserves (c : ClientConfig) (r : Entropy) (s : 
     Interface.ClientDatagram x.message x.dest datagram := by
   have transition : ClientTransition c r s .drain (.output (some (.send x)))
       ((TranslatedCodec.client c).step r s .drain).2 := by
-    change (Satisfiable.clientStep c r s .drain).1 = _ at drained
-    change ClientTransition c r s .drain _ (Satisfiable.clientStep c r s .drain).2
+    change (Satisfiable.clientReport c r s .drain).1 = _ at drained
+    change ClientTransition c r s .drain _ (Satisfiable.clientReport c r s .drain).2
     by_cases enabled : ∃ o t, ClientTransition c r s .drain o t
-    · have chosen := Satisfiable.clientStep_spec enabled
-      rw [drained] at chosen
+    · obtain ⟨o, reported, chosen⟩ := Satisfiable.clientReport_spec enabled
+      rw [drained, Option.some.injEq] at reported
+      rw [reported]
       exact chosen
-    · simp [Satisfiable.clientStep, enabled] at drained
+    · rw [Satisfiable.clientReport_refused enabled] at drained
+      cases drained
   refine ⟨transition, ?_, (TranslatedCodec.client_obligations c).sendSound x datagram encoded⟩
   generalize ((TranslatedCodec.client c).step r s .drain).2 = after at transition ⊢
   cases transition with
