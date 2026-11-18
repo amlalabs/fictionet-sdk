@@ -1,4 +1,5 @@
 import Http3EngineSpec.PendingStateControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -69,7 +70,7 @@ theorem PendingState.processFrame {state : Connection} (valid : PendingState sta
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
     | data bytes => exact valid.messageData id row bytes routing
     | headers sec => exact valid.decodeFrameSection id row (.headers sec) sec excess repair routing
     | pushPromise pid sec =>
@@ -111,7 +112,9 @@ theorem PendingState.receiveFrame {state : Connection} (valid : PendingState sta
                   rw [shape.1, List.nil_append]
                   exact PendingRow.install row _ (.frame frame shape.2) live retained.2.2
                 dsimp only
-                split <;> exact valid.putStream id _ pending
+                split
+                · exact valid.connectionError _
+                exact valid.putStream id _ pending
               · exact valid.processFrame id row frame duplicates excess repair routing
 
 #print axioms decoded_frame_push_bound

@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushCompletionSending
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -56,7 +57,7 @@ theorem DeliveredBy.core {known : Nat → Nat → Prop} {c : Config}
   | finish id _ => exact valid.receiveFinish c id completed
   | reset id error _ _ => exact valid.receiveReset c id error
   | stop id error _ _ => exact valid.receiveStop c id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves _ _ _ valid valid
   | resume id duplicates excess repair => exact valid.resume c id duplicates excess repair completed
   | request id target fields sec _ _ => exact valid.sendRequest c id target fields sec
   | headers _ _ _ _ _ allowed => exact valid.sendHeaders c allowed

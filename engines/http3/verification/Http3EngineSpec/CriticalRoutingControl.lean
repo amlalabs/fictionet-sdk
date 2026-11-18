@@ -1,4 +1,5 @@
 import Http3EngineSpec.CriticalRouting
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -100,7 +101,7 @@ theorem CriticalRouting.controlFrame {state : Connection} (valid : CriticalRouti
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   case data | headers | pushPromise => split <;> exact valid
 
 theorem CriticalRouting.attachPushFields {state : Connection} (valid : CriticalRouting state)

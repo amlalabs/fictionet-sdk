@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushDeclarationsLifecycle
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -14,7 +15,7 @@ theorem PushDeclarations.processFrame {c : Config} {state : Connection}
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
     | data bytes => exact valid.messageData id row bytes
     | headers sec => exact valid.decodeFrameSection id row (.headers sec) sec excess repair
     | pushPromise pid sec =>
