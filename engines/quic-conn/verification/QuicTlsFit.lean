@@ -1,4 +1,5 @@
 import QuicConnEngineSpec
+import QuicConnProtocol
 import TlsQuicInterface
 import TlsQuicServiceExample
 import TlsGrammarPrefix
@@ -23,6 +24,7 @@ agreement of the two sides (spec done check 3).
 | 4.9, 4.9.1, 4.9.2 | Discarded keys never return; Initial is discarded on Handshake use; Handshake on confirmation | `run_discarded_keys`, `client_handshake_send_discards_initial`, `server_handshake_receive_discards_initial`, `run_confirmed_discards_handshake` |
 | 8.2 | Transport parameters go to TLS once; completion needs the peer's; their absence closes with 0x16d | `configure_hands_parameters`, `established_has_parameters`, `missing_parameters_closes` |
 | 8.1 | Completion carries the application protocol a completed TLS state selected, not any name the configuration accepts | `CompletesFrom`, `service_protocol`, `established_protocol`, `other_protocol_unfit` |
+| 8.2; 9000 18 | The peer parameters the connection takes are the reading of the quic_transport_parameters extension data of a peer message TLS took | `ParametersFrom`, `PeerExtensions`, `service_credit`, `changed_credit_unfit`, `sample_decodes`, `sample_values`, `sample_not_double` |
 | 4.1.2 | Handshake confirmed only after completion: at once at a server, on HANDSHAKE_DONE (or an acknowledged 1-RTT packet) at a client | `confirmed_after_established`, `step_confirms` |
 | 8.4 | No compatibility mode: QUIC carries only handshake messages; a client's ClientHello has an empty legacy_session_id | `service_stream_splits`, `contract_no_compatibility` |
 | check 3 | Every TLS output is a connection input it handles, and every connection output to TLS is a TLS input | `service_sent_space`, `service_secret_initial`, `delivered_level`, `service_sends_ok` |
@@ -1830,6 +1832,112 @@ theorem established_protocol {w : Codec} (svc : QuicTlsService w) (run : Run)
   obtain ⟨chosen, rfl, offered⟩ := accepted
   exact ⟨chosen, rfl, offered, c, cmem, server, client, same⟩
 
+/-- RFC 9001 section 8.2: the extensions of the peer's handshake message that
+carries quic_transport_parameters: the ClientHello a server takes, the
+EncryptedExtensions a client takes. -/
+def PeerExtensions (receiver : Role) : TlsEngine.Body → Option (List Tls.Extension)
+  | .clientHello ch => if receiver = .server then some ch.exts else none
+  | .encryptedExtensions ee => if receiver = .client then some ee else none
+  | _ => none
+
+/-- The parameters half of the fit: every peer parameter record the
+connection takes is the reading (`ParametersDecode`, from the peer's role) of
+the extension_data of quic_transport_parameters in a peer handshake message
+TLS took. RFC 9001 section 8.2: the transport parameters are carried in that
+extension and authenticated by the handshake; RFC 9000 section 18 gives
+their encoding. -/
+def ParametersFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n p, run.event n = .parameters p →
+    ∃ level m exts body ps, TlsEngine.QuicEvent.took level m ∈ svc.events ∧
+      PeerExtensions (run.state n).role m = some exts ∧
+      Tls.findExt exts TlsEngine.transportParametersType = some body ∧
+      TransportParametersEnc ps body ∧ ParametersDecode (run.state n).role.peer ps p
+
+/-- RFC 9000 sections 18 and 18.2; RFC 9001 section 8.2: when every peer
+message TLS took carries the same extension_data, whose initial_max_data
+reads `credit`, a parameter record with any other initial_max_data breaks
+the fit. The reading is unique (`transport_parameters_unique`,
+`integer_parameter_unique`), so the connection cannot take a credit the peer
+did not send. -/
+theorem changed_credit_unfit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    {ps0 : List (Nat × List UInt8)} {body0 : List UInt8} {credit : Nat}
+    (encoded : TransportParametersEnc ps0 body0)
+    (reads : IntegerParameter ps0 0x04 credit 0)
+    (alone : ∀ level m exts body, TlsEngine.QuicEvent.took level m ∈ svc.events →
+      PeerExtensions (run.state n).role m = some exts →
+      Tls.findExt exts TlsEngine.transportParametersType = some body → body = body0)
+    (event : run.event n = .parameters p) (changed : p.initialMaxData ≠ credit) :
+    ¬ ParametersFrom svc run := by
+  intro fits
+  obtain ⟨level, m, exts, body, ps, took, peer, found, enc, decode⟩ := fits n p event
+  have same := alone level m exts body took peer found
+  subst same
+  have lists := transport_parameters_unique enc encoded
+  subst lists
+  exact changed (integer_parameter_unique decode.2.2.2.2.2.1 reads)
+
+/-- RFC 9001 section 8.2; RFC 9000 section 18.2: under the fit, the
+initial_max_data the connection takes is the one a peer handshake message
+TLS took carries. -/
+theorem service_credit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (fits : ParametersFrom svc run) (event : run.event n = .parameters p) :
+    ∃ level m exts body ps, TlsEngine.QuicEvent.took level m ∈ svc.events ∧
+      PeerExtensions (run.state n).role m = some exts ∧
+      Tls.findExt exts TlsEngine.transportParametersType = some body ∧
+      TransportParametersEnc ps body ∧ IntegerParameter ps 0x04 p.initialMaxData 0 := by
+  obtain ⟨level, m, exts, body, ps, took, peer, found, enc, decode⟩ := fits n p event
+  exact ⟨level, m, exts, body, ps, took, peer, found, enc, decode.2.2.2.2.2.1⟩
+
+/-! RFC 9000 section 18: a client's parameters, initial_max_data 1000 and
+initial_source_connection_id `01 02`, as a server reads them. The record
+passes the server's checks (`ParameterValues .server`). The same bytes never
+read as initial_max_data 2000. -/
+
+/-- The sequence of the protocol spec's example. -/
+def sampleParameters : List (Nat × List UInt8) := [(0x04, ofHex "43e8"), (0x0f, ofHex "0102")]
+
+/-- Its bytes. -/
+def sampleBody : List UInt8 := ofHex "040243e80f020102"
+
+/-- The record a server reads from it. -/
+def sampleRecord : Parameters :=
+  { identifiers := [0x04, 0x0f], sourceId := some (ofHex "0102"), originalId := none,
+    retryId := none, resetToken := none, preferredAddress := none, preferredAddresses := [],
+    disableActiveMigration := false, maxIdleTimeout := 0, maxUdpPayload := 65527,
+    ackDelayExponent := 3, maxAckDelay := 25, activeIdLimit := 2, bidiStreams := 0,
+    uniStreams := 0, initialMaxData := 1000, initialMaxStreamDataBidiLocal := 0,
+    initialMaxStreamDataBidiRemote := 0, initialMaxStreamDataUni := 0 }
+
+theorem sample_encoded : TransportParametersEnc sampleParameters sampleBody := by
+  have split : sampleBody = (ofHex "0402" ++ ofHex "43e8") ++
+      ((ofHex "0f02" ++ ofHex "0102") ++ []) := by decide
+  rw [split]
+  exact .cons ⟨ofHex "0402", .cons (b := ofHex "04") ⟨0, by decide⟩
+      (.cons (b := ofHex "02") ⟨0, by decide⟩ .nil), rfl⟩
+    (.cons ⟨ofHex "0f02", .cons (b := ofHex "0f") ⟨0, by decide⟩
+      (.cons (b := ofHex "02") ⟨0, by decide⟩ .nil), rfl⟩ .nil)
+
+theorem sample_decodes : ParametersDecode .client sampleParameters sampleRecord := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨1, by decide⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨rfl, ?_⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+  intro value found
+  simp [parameterValue, sampleParameters] at found
+
+theorem sample_values : ParameterValues .server sampleRecord := by
+  simp [ParameterValues, sampleRecord]
+  decide
+
+theorem sample_credit : IntegerParameter sampleParameters 0x04 1000 0 := ⟨1, by decide⟩
+
+/-- RFC 9000 section 18.2: the sample bytes never read as initial_max_data
+2000, the credit a fit-breaking record would carry. -/
+theorem sample_not_double (decode : ParametersDecode .client ps p)
+    (encoded : TransportParametersEnc ps sampleBody) : p.initialMaxData ≠ 2000 := by
+  have lists := transport_parameters_unique encoded sample_encoded
+  subst lists
+  have := integer_parameter_unique decode.2.2.2.2.2.1 sample_credit
+  omega
+
 /-- The secrets half of the fit: every read secret the connection installs is
 one TLS handed QUIC for that level in the direction from the peer, and every
 write secret one for that level from this endpoint (RFC 9001 section 4.1.4).
@@ -2158,5 +2266,11 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms example_message
 #print axioms example_receive_level
 #print axioms setup_evidence
+#print axioms changed_credit_unfit
+#print axioms service_credit
+#print axioms sample_encoded
+#print axioms sample_decodes
+#print axioms sample_values
+#print axioms sample_not_double
 
 end QuicConnSpec.TlsFit
