@@ -10,15 +10,39 @@ open fictionet_proto_httpsig
 
 namespace HttpsigInterface
 
-/-- A stored Item contains the translated Bare Item and the head of its
-    ordered Parameter chain. -/
-def ItemRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Node) (index : Usize)
-    (item : StructuredFields.Item) : Prop :=
+/-- The Item payload and its Parameters occupy the interval beginning at the
+    Item slot and ending at the used cursor. Its enclosing collection owns
+    the root node's key and sibling link. -/
+def ItemNodeRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Node) (index : Usize)
+    (node : sf.Node) (item : StructuredFields.Item) : Prop :=
   ∃ wire chain,
     BareRepresents input wire item.bare ∧
-    nodes.val[index.val]? = some ⟨.Item wire, sf.Span.EMPTY, sf.NONE, chain.first, sf.NONE⟩ ∧
+    node.value = .Item wire ∧ node.children = sf.NONE ∧ node.params = chain.first ∧
     ConcreteParameterArena (BareRepresents input) input (index.val + 1) (nodes.val.take (index.val + 1))
       used nodes chain item.parameters
+
+/-- A standalone Item starts with no key or sibling link. -/
+def ItemRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Node) (index : Usize)
+    (item : StructuredFields.Item) : Prop :=
+  ∃ node, nodes.val[index.val]? = some node ∧ node.key = sf.Span.EMPTY ∧ node.next = sf.NONE ∧
+    ItemNodeRepresents input used nodes index node item
+
+theorem item_node_congr (input : Slice U8) (used : Usize) (nodes out : Slice sf.Node)
+    (index : Usize) (node newNode : sf.Node) (item : StructuredFields.Item)
+    (model : ItemNodeRepresents input used nodes index node item)
+    (value : newNode.value = node.value) (children : newNode.children = node.children)
+    (params : newNode.params = node.params)
+    (agrees : ∀ i, index.val < i → i < used.val → out.val[i]? = nodes.val[i]?) :
+    ItemNodeRepresents input used out index newNode item := by
+  obtain ⟨wire, chain, bare, payload, noChildren, head, model⟩ := model
+  exact ⟨wire, chain, bare, value.trans payload, children.trans noChildren,
+    params.trans head, concrete_parameter_congr _ _ _ _ _ _ _ _ model
+      fun i lo hi => agrees i (by omega) hi⟩
+
+theorem item_node_in_bounds (model : ItemNodeRepresents input used nodes index node item) :
+    index.val < used.val := by
+  obtain ⟨_, _, _, _, _, _, bound, _⟩ := model
+  omega
 
 /-- The translated Item reader consumes the RFC Item prefix with bounded
     resource usage, or reports the grammar or arena failure. -/
@@ -32,7 +56,8 @@ def ItemRefines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node) 
       | none => result = .Err .Syntax
       | some (item, tail) =>
         result = .Ok reader.used ∧ ItemRepresents input next.used out reader.used item ∧
-          reader.at.val < next.at.val ∧ (input.val.drop next.at.val).map charOf = tail)
+          reader.at.val < next.at.val ∧ (input.val.drop next.at.val).map charOf = tail ∧
+          out.val.take reader.used.val = nodes.val.take reader.used.val)
 
 private theorem branch_ok {α : Type} (x : α) :
     core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok x) =
@@ -145,10 +170,14 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
           · simp [sf.Reader.item, read, create, stored, paramsRun, ok, readSlot, sameNode, backEq,
               linked, out, kept, bind_ok, branch_ok]
           · rw [sameRFC, params]
-            refine ⟨rfl, ⟨wire, chain, semantic, ?_, ?_⟩, progress, after⟩
-            · change out.val[reader.used.val]? = some linked
-              simp only [out, Slice.set_val_eq, List.getElem?_set_self validSlot]
+            refine ⟨rfl, ⟨linked, ?_, rfl, rfl, wire, chain, semantic, rfl, rfl, rfl, ?_⟩,
+              progress, after, ?_⟩
+            · simp only [out, Slice.set_val_eq, List.getElem?_set_self validSlot]
             · exact concrete_parameter_set_prefix _ _ _ _ _ _ _ _ _ _ represented rootCovered
+            · have shorter := congrArg (List.take reader.used.val) savedEq
+              simp only [List.take_take, show min reader.used.val floor = reader.used.val by
+                simp [floor]] at shorter
+              simp [out, List.take_set_of_le, shorter, update, rootIndex]
     · rw [ite_eq_right room] at push
       have full : afterBare.used.val = nodes.val.length := by omega
       refine ⟨.Err .Capacity, afterBare, nodes, ?_, low, high, by simp [kept], keptSlots, rfl,

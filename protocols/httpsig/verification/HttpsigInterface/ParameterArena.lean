@@ -46,7 +46,7 @@ theorem concrete_parameter_empty (represents : sf.Bare → StructuredFields.Bare
       used nodes ⟨sf.NONE, sf.NONE⟩ [] :=
   ⟨prefixBound, rfl, [], .empty, by simp⟩
 
-private theorem byte_char_injective : Function.Injective charOf := by
+theorem byte_char_injective : Function.Injective charOf := by
   let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
   have checked : ∀ i : Fin 256, (charOf (octet i)).toNat = i.val := by decide +kernel
   have inverse (x : U8) : (charOf x).toNat = x.val := by
@@ -104,6 +104,19 @@ private theorem same_walk
     exact .entry i node last indices value entries live (by omega) fresh
       ((equal i (by simp)).trans read) matchValue
       (ih (fun j mem => equal j (List.mem_cons_of_mem _ mem)))
+
+/-- Parameter nodes occupy only the interval from the prefix boundary to the
+    used cursor. Reads outside that interval may change between arenas. -/
+theorem concrete_parameter_congr (represents : sf.Bare → StructuredFields.Bare → Prop)
+    (input : Slice U8) (floor : Nat) (used : Usize) (nodes out : Slice sf.Node)
+    (chain : sf.Chain) (entries : StructuredFields.Parameters)
+    (model : ConcreteParameterArena represents input floor (nodes.val.take floor)
+      used nodes chain entries)
+    (agrees : ∀ i, floor ≤ i → i < used.val → out.val[i]? = nodes.val[i]?) :
+    ConcreteParameterArena represents input floor (out.val.take floor) used out chain entries := by
+  obtain ⟨bound, _, indices, walk, lower⟩ := model
+  exact ⟨bound, rfl, indices, same_walk walk (Nat.le_refl _) fun i mem =>
+    agrees i.val (lower i mem) (indices_used walk i mem), lower⟩
 
 private theorem set_other (nodes : Slice sf.Node) (index i : Usize) (node : sf.Node) (different : index ≠ i) :
     (nodes.set index node).val[i.val]? = nodes.val[i.val]? := by
