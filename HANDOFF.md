@@ -66,7 +66,7 @@ are back in the package. `config::valid` is now one `&` of every check (and
 proof timed out. The run's buffers are `Slice U8` (`sliceBuffer`).
 
 Gate (round 3): engines/ip, link/ip, udp, dhcp/udp and dns layers build.
-`specs/endtoend` fails in `ControlRun.lean`: line 36 passes a delivery to
+`specs/endtoend` fails in `ControlRun.lean` (lines 36, 55, 69): line 36 passes a delivery to
 `forgetDelivery`, which since the approved step-1 change takes a position.
 That package belongs to the end-to-end lane; it needs
 `forgetDelivery ((received s t).delivered.length - 1)` or an index lemma, and
@@ -107,5 +107,7 @@ stalls when the head message exceeds `emtuS4` (needs `emitIcmp4Fragments`).
    `<message>_refines` with both sides; `Links` lemmas (insert_after, remove,
    move_to_back preserve `LinksOk`/`ChainHolds`) come first, since every
    delivery and reassembly proof uses them.
-3. Step 5 witness runs, step 6 measurements (`bench.sh` with the new
+3. Main (merged at 9be173b9e7) has every benchmark on divan with `bench-support`;
+   move `benches/engine.rs` to that pattern before step 6.
+4. Step 5 witness runs, step 6 measurements (`bench.sh` with the new
    workloads; populate routes and paths).
