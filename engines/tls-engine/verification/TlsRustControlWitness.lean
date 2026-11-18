@@ -1,7 +1,7 @@
 import TlsRustExporter
 import TlsRustAlerts
 import TlsRustOwned
-import TlsRustReadHeader
+import TlsRustEarlySkip
 import TlsTicketExample
 import Timers
 
@@ -589,10 +589,10 @@ theorem unprotected_application_witness :
   let rest : HeaderState → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ cache c => cache.len.val = c.tickets.length
   let session : HeaderSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
-    ⟨.Plaintext, false, ⟨.Plaintext, none, .Regular, ()⟩⟩⟩, ticketCache⟩
+    ⟨.Plaintext, false, ⟨.Plaintext, none, .Regular, 0#u64, 0#u64, ()⟩⟩⟩, ticketCache⟩
   let c := (TlsEngine.initial config).connection
   have projection : ReadHeader.ReadProjection config session.state.state.state c := by
-    refine ⟨rfl, ?_, rfl, ?_, ?_, ?_⟩
+    refine ⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_⟩
     · intro _ _ equal; cases equal
     · intro _ exists_; cases exists_
     · constructor
@@ -600,7 +600,10 @@ theorem unprotected_application_witness :
       · intro h; cases h.1
     · constructor
       · intro h; cases h
-      · intro h; cases h.1
+      · intro h; cases h.1.1
+    · constructor
+      · intro h; cases h
+      · intro h; cases h.1.1
   have live : Live view (ReadHeader.ReadRest config rest) config session c := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, projection, empty⟩
     · intro h; cases h
@@ -647,6 +650,73 @@ theorem unprotected_application_witness :
       rw [fault] at none
       cases none
     | inr early => exact (notEarly early).elim
+
+private def skipConfig : TlsEngine.Config := { config with side := .server, earlySkipLimit := 1 }
+
+private def skipping : TlsEngine.State := { phase := .answerHello, earlyOffered := true }
+
+/-- Exercise the translated early-data rule at the exact skip budget. The
+staged server has rejected early data and has yet to send ServerHello. -/
+theorem rejected_early_record_witness :
+    ∃ (start next : HeaderMachine) (target : TlsEngine.Endpoint),
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open noInstalledKey sliceRef
+        start ⟨applicationWire, 0#usize, 6#usize⟩ = ok (.Taken, next) ∧
+      TlsEngine.Transition codec crypto skipConfig ⟨skipping, []⟩
+        (.input (.record (bytes applicationWire))) .silent target := by
+  obtain ⟨tickets, _, _⟩ := setupTickets
+  let rest : HeaderState → fictionet_engine_tls.tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun _ _ c => c.nowMs = 0
+  let session : HeaderSession := ⟨⟨⟨.Server, none, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, ⟨.Plaintext, none, .SkipBeforeServerHello, 0#u64, 1#u64, ()⟩⟩⟩, tickets⟩
+  let tracked := ReadHeader.ReadRest skipConfig (EarlySkip.SkipRest skipConfig rest)
+  have projection : ReadHeader.ReadProjection skipConfig session.state.state.state skipping := by
+    refine ⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_⟩
+    · intro _ _ equal; cases equal
+    · intro _ exists_; cases exists_
+    · constructor
+      · intro h; cases h
+      · intro h; cases h.2.1
+    · constructor
+      · intro _
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl, .inl rfl⟩, rfl⟩
+      · intro _; rfl
+    · constructor
+      · intro h; cases h
+      · intro h; cases h.2
+  have live : Live view tracked skipConfig session skipping := by
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, projection, rfl, rfl, rfl⟩
+    · intro h; cases h
+    · intro h; exact (h rfl).elim
+  obtain ⟨queue, _, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let start : HeaderMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have rep : Related view tracked fixtureEffect skipConfig start ⟨skipping, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], empty, rfl, TransportProofs.cursor_starts _⟩
+  let wire : fictionet_core.piece.Piece Own := ⟨applicationWire, 0#usize, 6#usize⟩
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
+      ok applicationWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, applicationWire]
+  let raw : Tls.TLSPlaintext := ⟨23, 771, [42]⟩
+  have decoded : TlsEngine.decodeRecord (bytes applicationWire) = .ok raw := by decide +kernel
+  have reads : TlsEngine.ReadsRecords skipConfig skipping := fun h => by cases h.1
+  have eligible : TlsEngine.Skippable skipConfig skipping raw := ⟨rfl, rfl, rfl, rfl, rfl, rfl, .inl rfl⟩
+  have discards : TlsEngine.ReceiveRecord codec crypto skipConfig skipping raw
+      { skipping with earlySkipped := 1 } [] := .skip _ _ eligible (by decide) (.inl rfl) (by decide)
+  have legal := Receive.received (spec := ⟨skipping, []⟩) rfl rfl reads decoded discards (by decide)
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨result, next, ran, checked⟩ := EarlySkip.receive_before_open_step codec crypto services aead
+    noInstalledKey rep (fun _ _ _ _ same => same) (by rfl) sliceRef wire applicationWire visible
+  cases result with
+  | Taken =>
+    obtain ⟨target, moved, _⟩ := checked
+    exact ⟨start, next, target, ran, moved⟩
+  | Blocked => exact (checked.2.2 _ legal).elim
+  | Body header _ =>
+    obtain ⟨_, _, _, _, _, _, _, parsed, _, later⟩ := checked
+    have same := Except.ok.inj (parsed.symm.trans decoded)
+    rw [same] at later
+    exact (later ⟨eligible, rfl⟩).elim
 
 /-- Feed the compatibility record through the translated prefix after the
 fixture's first ClientHello. The Rust transport is unchanged. -/

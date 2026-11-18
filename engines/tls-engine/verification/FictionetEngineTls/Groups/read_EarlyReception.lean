@@ -26,7 +26,8 @@ namespace fictionet_engine_tls
 inductive read.EarlyReception where
 | Regular : read.EarlyReception
 | Accepted : read.EarlyReception
-| Skippable : read.EarlyReception
+| SkipBeforeServerHello : read.EarlyReception
+| TrialAfterServerHello : read.EarlyReception
 
 /-- [fictionet_engine_tls::read::{impl core::clone::Clone for fictionet_engine_tls::read::EarlyReception}::clone]:
     Source: 'engines/tls-engine/src/read.rs'
@@ -58,6 +59,8 @@ structure read.Read (A : Type _) (S : Type _) where
   key : read.ReadKey A
   early_key : Option (record.Traffic A)
   early : read.EarlyReception
+  early_skipped_bytes : Std.U64
+  early_skip_limit_bytes : Std.U64
   state : S
 
 end fictionet_engine_tls

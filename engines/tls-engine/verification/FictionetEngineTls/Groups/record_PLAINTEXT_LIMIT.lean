@@ -5,6 +5,7 @@ public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.record_CIPHERTEXT_LIMIT
 public import FictionetEngineTls.Groups.read_EarlyReception
 public import FictionetEngineTls.Groups.read_Protection
+public import FictionetEngineTls.Groups.read_Read_protection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,7 +59,8 @@ def read.Read.header_fault
     match self.early with
     | read.EarlyReception.Regular => ok false
     | read.EarlyReception.Accepted => ok false
-    | read.EarlyReception.Skippable => ok true
+    | read.EarlyReception.SkipBeforeServerHello => ok true
+    | read.EarlyReception.TrialAfterServerHello => ok true
   if b && (header.kind = 23#u8)
   then
     if header.length > record.CIPHERTEXT_LIMIT

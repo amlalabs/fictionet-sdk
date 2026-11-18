@@ -41,3 +41,5 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustOwned
 
 @[default_target] lean_lib TlsRustReadHeader
+
+@[default_target] lean_lib TlsRustEarlySkip

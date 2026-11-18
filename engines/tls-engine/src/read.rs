@@ -28,8 +28,10 @@ pub enum EarlyReception {
     Regular,
     /// Prefer the accepted early key until EndOfEarlyData.
     Accepted,
-    /// The server is still allowed to skip rejected early application records.
-    Skippable,
+    /// Discard rejected early application records before ServerHello.
+    SkipBeforeServerHello,
+    /// After ServerHello, try the handshake key before discarding a record.
+    TrialAfterServerHello,
 }
 
 /// Receive direction and the state owned by the remaining handshake paths.
@@ -40,6 +42,10 @@ pub struct Read<A, S> {
     pub early_key: Option<Traffic<A>>,
     /// Current policy for records offered as early data.
     pub early: EarlyReception,
+    /// Ciphertext octets already discarded as rejected early data.
+    pub early_skipped_bytes: u64,
+    /// Limit on the ciphertext octets that may be discarded.
+    pub early_skip_limit_bytes: u64,
     /// Handshake state outside this record direction.
     pub state: S,
 }
@@ -47,6 +53,12 @@ pub struct Read<A, S> {
 enum Protection {
     Plaintext,
     Ciphertext,
+}
+
+enum EarlyRecord {
+    ForDelivery,
+    Skipped,
+    LimitExceeded,
 }
 
 impl<A, S> Read<A, S> {
@@ -63,13 +75,33 @@ impl<A, S> Read<A, S> {
 
     fn header_fault(&self, header: Header) -> Option<u8> {
         let early = self.early;
-        if matches!(early, EarlyReception::Skippable) & (header.kind == 23) {
+        if matches!(
+            early,
+            EarlyReception::SkipBeforeServerHello | EarlyReception::TrialAfterServerHello
+        ) & (header.kind == 23)
+        {
             if header.length > CIPHERTEXT_LIMIT {
                 return Some(22);
             }
             return None;
         }
         header_fault(header, self.protection())
+    }
+
+    fn skip_before_server_hello(&mut self, header: Header) -> EarlyRecord {
+        let early = self.early;
+        if matches!(early, EarlyReception::SkipBeforeServerHello) & (header.kind == 23) {
+            let skipped = match self.early_skipped_bytes.checked_add(header.length as u64) {
+                Some(skipped) => skipped,
+                None => return EarlyRecord::LimitExceeded,
+            };
+            if skipped > self.early_skip_limit_bytes {
+                return EarlyRecord::LimitExceeded;
+            }
+            self.early_skipped_bytes = skipped;
+            return EarlyRecord::Skipped;
+        }
+        EarlyRecord::ForDelivery
     }
 }
 
@@ -127,6 +159,36 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         match self.read_state() {
             ReadState::Open(s) => s.state.state.state.header_fault(header),
             ReadState::Closed(_) | ReadState::Failed => None,
+        }
+    }
+
+    /// Consume rejected early application records before ServerHello. The
+    /// remaining checked bodies go to decryption or cleartext processing.
+    pub fn receive_record_before_open(&mut self, wire: Piece<B>) -> RecordIntake<B>
+    where
+        B: AsRef<[u8]>,
+    {
+        match self.receive_record_header(wire) {
+            RecordIntake::Body { header, wire } => self.receive_before_server_hello(header, wire),
+            other => other,
+        }
+    }
+
+    fn receive_before_server_hello(&mut self, header: Header, wire: Piece<B>) -> RecordIntake<B> {
+        let result = match self.live_mut() {
+            Some(session) => session.state.state.state.skip_before_server_hello(header),
+            None => unreachable!("a checked header belongs to a live endpoint"),
+        };
+        match result {
+            EarlyRecord::ForDelivery => RecordIntake::Body { header, wire },
+            EarlyRecord::Skipped => RecordIntake::Taken,
+            EarlyRecord::LimitExceeded => {
+                if self.abort(10) {
+                    RecordIntake::Taken
+                } else {
+                    unreachable!("a checked header belongs to a live endpoint")
+                }
+            }
         }
     }
 }

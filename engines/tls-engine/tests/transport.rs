@@ -212,6 +212,8 @@ fn header_endpoint(key: ReadKey<NoCipher>, early: EarlyReception) -> HeaderEndpo
                         key,
                         early_key: None,
                         early,
+                        early_skipped_bytes: 0,
+                        early_skip_limit_bytes: 3,
                         state: (),
                     },
                 },
@@ -246,7 +248,7 @@ fn oversized_cleartext_fails_before_the_content_type_check() {
 
 #[test]
 fn rejected_early_data_crosses_the_plaintext_header_checks() {
-    let mut tls = header_endpoint(ReadKey::Plaintext, EarlyReception::Skippable);
+    let mut tls = header_endpoint(ReadKey::Plaintext, EarlyReception::SkipBeforeServerHello);
     let mut record = vec![0; 5 + 16_640];
     record[..5].copy_from_slice(&[23, 3, 3, 65, 0]);
     let addr = record.as_ptr();
@@ -254,6 +256,38 @@ fn rejected_early_data_crosses_the_plaintext_header_checks() {
     assert!(matches!(outcome, RecordIntake::Body { header, wire }
         if header.length == 16_640 && wire.buffer().as_ptr() == addr));
     assert!(tls.next().is_none());
+}
+
+#[test]
+fn rejected_early_records_spend_ciphertext_budget_even_with_full_output() {
+    let mut tls = header_endpoint(ReadKey::Plaintext, EarlyReception::SkipBeforeServerHello);
+    for n in 0..6 {
+        assert!(tls.emit(Output::Protocol(n)).is_ok());
+    }
+    for record in [vec![23, 3, 3, 0, 2, 0, 0], vec![23, 3, 3, 0, 1, 0]] {
+        assert!(matches!(
+            tls.receive_record_before_open(Piece::new(record)),
+            RecordIntake::Taken
+        ));
+    }
+    assert!(
+        matches!(tls.read_state(), ReadState::Open(s) if s.state.state.state.early_skipped_bytes == 3)
+    );
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(0)))
+    ));
+    assert!(matches!(
+        tls.receive_record_before_open(Piece::new(vec![23, 3, 3, 0, 1, 0])),
+        RecordIntake::Taken
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 10
+        ]))))
+    ));
 }
 
 #[test]

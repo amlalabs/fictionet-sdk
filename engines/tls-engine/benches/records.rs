@@ -301,6 +301,8 @@ fn receive_header(iterations: u64) {
                         },
                         early_key: None,
                         early: EarlyReception::Regular,
+                        early_skipped_bytes: 0,
+                        early_skip_limit_bytes: 0,
                         state: (),
                     },
                 },
