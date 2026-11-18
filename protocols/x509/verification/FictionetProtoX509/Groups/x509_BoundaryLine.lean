@@ -20,10 +20,30 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure#1}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-def ssh_connection.BytewiseReadSignalName.byte.closure_1 :=
-  Std.U64 × Std.U8 × Bool
+namespace fictionet_proto_x509
+/-- [fictionet_proto_x509::x509::BoundaryLine]
+    Source: 'protocols/x509/src/x509.rs' -/
+structure x509.BoundaryLine where
+  «prefix» : Std.Usize
+  discard : Bool
+  label_start : Std.Usize
+  label_len : Std.Usize
+  dashes : Std.Usize
+  separator : Bool
+  suffix : Bool
 
-end fictionet_proto_ssh
+/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::BoundaryLine}::EMPTY]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[global_simps, irreducible]
+def x509.BoundaryLine.EMPTY : x509.BoundaryLine :=
+  {
+    «prefix» := 0#usize,
+    discard := false,
+    label_start := 0#usize,
+    label_len := 0#usize,
+    dashes := 0#usize,
+    separator := false,
+    suffix := false
+  }
+
+end fictionet_proto_x509

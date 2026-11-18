@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_Insts_Fictionet_codecParseBytewise_full
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

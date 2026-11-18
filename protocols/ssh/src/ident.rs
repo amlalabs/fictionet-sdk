@@ -1,6 +1,7 @@
-//! The identification exchange (RFC 4253 sections 4.2 and 5.1): reading the
-//! client's identification line on the server side, reading the server's
-//! lines on the client side, and writing an identification line.
+//! The SSH identification exchange (RFC 4253 sections 4.2 and 5.1).
+//!
+//! Read a client's identification line or a server's initial lines, and
+//! write a local identification line.
 //!
 //! An identification is `SSH-protoversion-softwareversion SP comments CR
 //! LF`, at most 255 bytes with the CR LF. Readers return spans into the
@@ -37,7 +38,7 @@ struct CommentByte;
 impl Class for CommentByte {
     #[inline]
     fn has(byte: u8) -> bool {
-        (byte != 0) & (byte != b'\n')
+        byte != 0 && byte != b'\n'
     }
 }
 
@@ -65,8 +66,12 @@ struct VersionChar;
 impl Class for VersionChar {
     #[inline]
     fn has(byte: u8) -> bool {
-        (byte >= 33) & (byte <= 126) & (byte != b'-')
+        version_character(byte)
     }
+}
+
+pub(super) const fn version_character(byte: u8) -> bool {
+    matches!(byte, b'!'..=b',' | b'.'..=b'~')
 }
 
 /// The count of leading bytes of `bytes` in `C`: looked at one at a time
@@ -80,13 +85,17 @@ fn run<C: Class>(bytes: &[u8]) -> usize {
     }
 }
 
-/// Whether a receiver requires CR before LF. The line MUST end in CR LF,
+/// Whether a receiver requires CR before LF.
+///
+/// The line MUST end in CR LF,
 /// and implementers "may want to process the identification string without
 /// expecting the presence of the carriage return character" (RFC 4253
 /// section 4.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdentMode {
+    /// Requires a CR before the LF.
     Strict,
+    /// Accepts LF alone as well as CR LF.
     Lenient,
 }
 
@@ -115,13 +124,16 @@ pub enum IdentError {
 /// comments in the input.
 #[derive(Clone, Copy, Debug)]
 pub struct Ident {
+    /// Span of the protocol version number.
     pub proto: Span,
+    /// Span of the implementation's software version string.
     pub software: Span,
+    /// Optional text after the software version and separating space.
     pub comments: Option<Span>,
 }
 
 /// Whether `bytes` from `at` start with "SSH-".
-fn starts_ssh(bytes: &[u8], at: usize, end: usize) -> bool {
+const fn starts_ssh(bytes: &[u8], at: usize, end: usize) -> bool {
     if end - at < 4 {
         return false;
     }
@@ -129,13 +141,13 @@ fn starts_ssh(bytes: &[u8], at: usize, end: usize) -> bool {
 }
 
 /// Whether `bytes[span]` is "2.0".
-fn is_two(bytes: &[u8], at: usize, end: usize) -> bool {
+const fn is_two(bytes: &[u8], at: usize, end: usize) -> bool {
     end - at == 3 && bytes[at] == b'2' && bytes[at + 1] == b'.' && bytes[at + 2] == b'0'
 }
 
 /// Whether `bytes[span]` is "1.99", which "Clients using protocol 2.0 MUST
 /// be able to identify ... as identical to '2.0'" (RFC 4253 section 5.1).
-fn is_one_99(bytes: &[u8], at: usize, end: usize) -> bool {
+const fn is_one_99(bytes: &[u8], at: usize, end: usize) -> bool {
     end - at == 4
         && bytes[at] == b'1'
         && bytes[at + 1] == b'.'
@@ -145,7 +157,7 @@ fn is_one_99(bytes: &[u8], at: usize, end: usize) -> bool {
 
 /// Whether the protoversion `bytes[span]` is one this side accepts: "2.0",
 /// and for a client (`client`) also "1.99".
-fn accepts(bytes: &[u8], at: usize, end: usize, client: bool) -> bool {
+const fn accepts(bytes: &[u8], at: usize, end: usize, client: bool) -> bool {
     if is_two(bytes, at, end) {
         return true;
     }
@@ -155,7 +167,7 @@ fn accepts(bytes: &[u8], at: usize, end: usize, client: bool) -> bool {
 /// The line's body: where the line before its LF at `lf` ends once the CR
 /// before the LF is stripped. Without that CR, a strict receiver refuses
 /// the line and a lenient one keeps all of it.
-fn strip_cr(mode: IdentMode, bytes: &[u8], lf: usize) -> Result<usize, IdentError> {
+const fn strip_cr(mode: IdentMode, bytes: &[u8], lf: usize) -> Result<usize, IdentError> {
     if lf > 0 && bytes[lf - 1] == b'\r' {
         return Ok(lf - 1);
     }
@@ -261,10 +273,7 @@ fn read_line(
     lf: usize,
     client: bool,
 ) -> Result<(Ident, usize), IdentError> {
-    let end = match strip_cr(mode, bytes, lf) {
-        Ok(end) => end,
-        Err(error) => return Err(error),
-    };
+    let end = strip_cr(mode, bytes, lf)?;
     if !starts_ssh(bytes, 0, end) {
         return Err(IdentError::NotIdent);
     }
@@ -280,7 +289,7 @@ fn read_line(
 /// Where the first LF in `bytes[from..end]` is, or `end` when there is none.
 /// One new byte that is not LF, as when bytes arrive one at a time, needs no
 /// scan.
-#[inline(always)]
+#[inline]
 fn find_lf(bytes: &[u8], from: usize, end: usize) -> usize {
     if end - from == 1 && bytes[from] != b'\n' {
         end
@@ -293,7 +302,7 @@ fn find_lf(bytes: &[u8], from: usize, end: usize) -> usize {
 /// and where the bytes after its LF start. Only the first 255 bytes are
 /// looked at, and of those only the ones from `scanned` on, which the
 /// caller knows hold no LF.
-#[inline(always)]
+#[inline]
 fn recv_line(
     mode: IdentMode,
     bytes: &[u8],
@@ -316,12 +325,16 @@ fn recv_line(
     read_line(mode, bytes, lf, client)
 }
 
-/// Server side: read the client's identification line from the front of
-/// `bytes`, giving the identification and where the bytes after its LF
-/// start. Only the first 255 bytes are looked at, and of those only the
-/// ones from `scanned` on: a caller that got `Incomplete` passes the length
-/// it had then, since those bytes hold no LF.
-#[inline(always)]
+/// Reads the client's identification and the offset after its line.
+///
+/// Checks at most the first 255 bytes. After `Incomplete`, resume scanning
+/// by passing the previous input length as `scanned`.
+///
+/// # Errors
+///
+/// Returns an error if the line is incomplete, malformed, too long,
+/// incompatible, or terminated incorrectly for `mode`.
+#[inline]
 pub fn recv_client_ident(
     mode: IdentMode,
     bytes: &[u8],
@@ -340,12 +353,19 @@ pub enum ServerLine {
     Ident(Ident, usize),
 }
 
-/// Client side: read the line at the front of `bytes`. "The server MAY
+/// Reads the next server identification or banner line.
+///
+/// "The server MAY
 /// send other lines of data before sending the version string ... Clients
 /// MUST be able to process such lines" (RFC 4253 section 4.2): they end at
 /// their LF and have no length limit, so a client that drops each one as it
 /// ends keeps no more of it than the bytes not yet ended. `scanned` is as
 /// for `recv_client_ident`.
+///
+/// # Errors
+///
+/// Returns [`IdentError::Incomplete`] until a line ends. Identification
+/// lines can also fail the length, syntax, version, or line-ending checks.
 #[inline]
 pub fn recv_server_line(
     mode: IdentMode,
@@ -368,7 +388,7 @@ pub fn recv_server_line(
 }
 
 /// A span `at` bytes further on.
-fn shift(span: Span, at: usize) -> Span {
+const fn shift(span: Span, at: usize) -> Span {
     Span {
         start: span.start + at,
         end: span.end + at,
@@ -378,6 +398,11 @@ fn shift(span: Span, at: usize) -> Span {
 /// Client side: read the server's other lines and its identification from
 /// the front of `bytes`: where the other lines end, the identification and
 /// where the bytes after its line start.
+///
+/// # Errors
+///
+/// Returns an error if the identification is incomplete or fails
+/// the line, syntax, or version checks.
 pub fn recv_server_ident(
     mode: IdentMode,
     bytes: &[u8],
@@ -387,10 +412,7 @@ pub fn recv_server_ident(
         match recv_server_line(mode, &bytes[at..], 0) {
             Ok(ServerLine::Other(next)) => at += next,
             Ok(ServerLine::Ident(found, next)) => {
-                let comments = match found.comments {
-                    Some(span) => Some(shift(span, at)),
-                    None => None,
-                };
+                let comments = found.comments.map(|span| shift(span, at));
                 let found = Ident {
                     proto: shift(found.proto, at),
                     software: shift(found.software, at),
@@ -422,10 +444,9 @@ fn comments_len(comments: Option<&[u8]>) -> Option<usize> {
     }
 }
 
-/// Write the identification line `SSH-protoversion-softwareversion SP
-/// comments CR LF` (no space without comments) into the front of `out`,
-/// giving its length. `None` when it breaks a sender rule (RFC 4253 section
-/// 4.2): protoversion "2.0", a softwareversion of version characters, no
+/// Writes an identification line into `out` and returns its length.
+///
+/// Returns `None` if the inputs break a sender rule (RFC 4253 section 4.2): protoversion "2.0", a softwareversion of version characters, no
 /// null character or LF in the comments, at most 255 bytes with CR LF; or
 /// when `out` is shorter than the line, which a room of 255 bytes never is.
 pub fn ident_line(
@@ -440,9 +461,8 @@ pub fn ident_line(
     if software.len() >= MAX_LINE || run::<VersionChar>(software) != software.len() {
         return None;
     }
-    let tail = match comments_len(comments) {
-        Some(tail) => tail,
-        None => return None,
+    let Some(tail) = comments_len(comments) else {
+        return None;
     };
     let total = 10 + software.len() + tail;
     if total > MAX_LINE || out.len() < total {
@@ -479,7 +499,7 @@ mod tests {
                 let got = recv_client_ident(mode, &line[..end], scanned);
                 if end == line.len() {
                     assert_eq!(format!("{got:?}"), format!("{whole:?}"));
-                } else if let Err(IdentError::Incomplete) = got {
+                } else if matches!(got, Err(IdentError::Incomplete)) {
                     scanned = end;
                 }
             }

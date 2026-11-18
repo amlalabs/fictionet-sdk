@@ -23,29 +23,29 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{closure#1}]
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure#1}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.Lines.advance_byte.closure_1 := Std.Usize
+def ssh.Lines.finish_line.closure_1 := Std.Usize
 
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{closure#1}<'_0>}::call_once]:
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure#1}<'_0>}::call_once]:
     Source: 'protocols/ssh/src/ssh.rs' -/
 def
-  ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
-  (c : ssh.Lines.advance_byte.closure_1)
+  ssh.Lines.finish_line.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
+  (c : ssh.Lines.finish_line.closure_1)
   (tupled_args : fictionet_codec.parse.Span) :
   Result fictionet_codec.parse.Span
   := do
   ok { tupled_args with «end» := c }
 
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{closure#1}<'_0>}]
+/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure#1}<'_0>}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan :
-  core.ops.function.FnOnce ssh.Lines.advance_byte.closure_1
+def ssh.Lines.finish_line.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan :
+  core.ops.function.FnOnce ssh.Lines.finish_line.closure_1
   fictionet_codec.parse.Span fictionet_codec.parse.Span := {
   call_once :=
-    ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
+    ssh.Lines.finish_line.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
 }
 
 end fictionet_proto_ssh

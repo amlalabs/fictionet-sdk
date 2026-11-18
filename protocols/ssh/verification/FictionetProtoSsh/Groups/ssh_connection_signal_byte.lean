@@ -5,12 +5,9 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetProtoSsh.Groups.core_num_U64_checked_shl
-public import FictionetProtoSsh.Groups.core_option_Option_map_or
 public import FictionetProtoSsh.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_connection_BytewiseReadSignalName_byte_closure_1_closure
-public import FictionetProtoSsh.Groups.ssh_connection_BytewiseReadSignalName_byte_closure_1
+public import FictionetProtoSsh.Groups.ssh_connection_BytewiseReadSignalName_byte_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -129,11 +126,11 @@ def ssh_connection.signal_byte
     core.option.OptionShared0T.copied core.marker.CopyU8 o
   | _ => ok none
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_codec::parse::Span>,), core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_proto_ssh::ssh::Error>> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure#1}<'_0, '_1, '_2>}::call_once]: loop 0:
+/-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_codec::parse::Span>,), core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_proto_ssh::ssh::Error>> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure}<'_0, '_1, '_2>}::call_once]: loop 0:
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
 @[rust_loop]
 def
-  ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once_loop
+  ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once_loop
   (i : Std.U64) (span : fictionet_codec.parse.Span) (standard : Bool)
   (index : Std.U32) :
   Result Bool
@@ -152,26 +149,22 @@ def
         let b2 := core.option.Option.is_some o1
         if b2
         then
-          let o2 ← core.num.U64.checked_shl 1#u64 index
-          let i3 ←
-            core.option.Option.map_or
-              ssh_connection.BytewiseReadSignalName.byte.closure_1.closure.Insts.CoreOpsFunctionFnOnceTupleU64U64
-              o2 0#u64 ()
+          let i3 ← 1#u64 <<< index
           let i4 ← lift (i &&& i3)
           ok (i4 != 0#u64)
         else ok false
       else ok false
     let index1 ← index + 1#u32
-    ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once_loop
+    ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once_loop
       i span (standard || b1) index1
   else ok standard
 partial_fixpoint
 
-/-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_codec::parse::Span>,), core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_proto_ssh::ssh::Error>> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure#1}<'_0, '_1, '_2>}::call_once]:
+/-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_codec::parse::Span>,), core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_proto_ssh::ssh::Error>> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure}<'_0, '_1, '_2>}::call_once]:
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
 def
-  ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once
-  (c : ssh_connection.BytewiseReadSignalName.byte.closure_1)
+  ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once
+  (c : ssh_connection.BytewiseReadSignalName.byte.closure)
   (tupled_args : fictionet_codec.parse.Fed fictionet_codec.parse.Span) :
   Result (core.result.Result (fictionet_codec.parse.Fed
     fictionet_codec.parse.Span) ssh.Error)
@@ -179,7 +172,7 @@ def
   let (i, i1, b) := c
   let span ← fictionet_codec.parse.Fed.found tupled_args
   let standard ←
-    ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once_loop
+    ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once_loop
       i span false 0#u32
   if i1 = 1#u8
   then
@@ -194,17 +187,16 @@ def
     then ok (core.result.Result.Ok (fictionet_codec.parse.Fed.Last span))
     else ok (core.result.Result.Err ssh.Error.Name)
 
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_codec::parse::Span>,), core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_proto_ssh::ssh::Error>> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure#1}<'_0, '_1, '_2>}]
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_codec::parse::Span>,), core::result::Result<fictionet_codec::parse::Fed<fictionet_codec::parse::Span>, fictionet_proto_ssh::ssh::Error>> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure}<'_0, '_1, '_2>}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 def
-  ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError
-  : core.ops.function.FnOnce
-  ssh_connection.BytewiseReadSignalName.byte.closure_1
+  ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError
+  : core.ops.function.FnOnce ssh_connection.BytewiseReadSignalName.byte.closure
   (fictionet_codec.parse.Fed fictionet_codec.parse.Span) (core.result.Result
   (fictionet_codec.parse.Fed fictionet_codec.parse.Span) ssh.Error) := {
   call_once :=
-    ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once
+    ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError.call_once
 }
 
 end fictionet_proto_ssh

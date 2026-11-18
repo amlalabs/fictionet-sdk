@@ -9,9 +9,9 @@ public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_trai
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Put
-public import FictionetProtoX509.Groups.x509_Put_new_loop0
+public import FictionetProtoX509.Groups.x509_check_ids_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

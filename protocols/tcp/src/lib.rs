@@ -1,4 +1,8 @@
 #![no_std]
+#![allow(
+    clippy::option_if_let_else,
+    reason = "Aeneas emits an axiom for Option::map_or when the header view reads the reserved bits."
+)]
 
 //! TCP on the wire: the messages, with their parsers and
 //! encoders, and no I/O.

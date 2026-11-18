@@ -1,7 +1,9 @@
-//! GLOBAL_REQUEST, REQUEST_SUCCESS, REQUEST_FAILURE, CHANNEL_OPEN,
-//! CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE, CHANNEL_WINDOW_ADJUST,
-//! CHANNEL_DATA, CHANNEL_EXTENDED_DATA, CHANNEL_EOF, CHANNEL_CLOSE,
-//! CHANNEL_REQUEST, CHANNEL_SUCCESS and CHANNEL_FAILURE; RFC 4254 sections
+//! SSH connection messages from RFC 4254.
+//!
+//! `GLOBAL_REQUEST`, `REQUEST_SUCCESS`, `REQUEST_FAILURE`, `CHANNEL_OPEN`,
+//! `CHANNEL_OPEN_CONFIRMATION`, `CHANNEL_OPEN_FAILURE`, `CHANNEL_WINDOW_ADJUST`,
+//! `CHANNEL_DATA`, `CHANNEL_EXTENDED_DATA`, `CHANNEL_EOF`, `CHANNEL_CLOSE`,
+//! `CHANNEL_REQUEST`, `CHANNEL_SUCCESS` and `CHANNEL_FAILURE`; RFC 4254 sections
 //! 4 through 8. Named requests cover forwarding, X11, terminal allocation,
 //! environment, shell, command, subsystem, window changes, flow control,
 //! signals and exits.
@@ -20,37 +22,152 @@ use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
+/// Extended data type for channel standard error.
 pub const STDERR: u32 = 1;
 /// For extras: OpenSSH host key announcements, outside RFC 4254.
 pub const HOSTKEYS: &str = "hostkeys-00@openssh.com";
 /// For extras: OpenSSH host key proofs, outside RFC 4254.
 pub const HOSTKEYS_PROVE: &str = "hostkeys-prove-00@openssh.com";
 
-layout! { pub struct Dimensions {
-    columns: u32 be, rows: u32 be, pixel_width: u32 be, pixel_height: u32 be,
-} }
-layout! { pub struct TcpIp else Error {
-    host: Octets, port: u32 be, originator: Octets, originator_port: u32 be,
-} }
-layout! { pub struct Forward else Error { address: Octets, port: u32 be, } }
-layout! { pub struct X11 else Error { originator: Octets, originator_port: u32 be, } }
-layout! { pub struct X11Request else Error {
-    single: Boolean, protocol: Octets, cookie: Octets, screen: u32 be,
-} }
-layout! { pub struct GlobalHead else Error { want_reply: Boolean, } }
-layout! { pub struct OpenHead {
-    sender: u32 be, window: u32 be, max_packet: u32 be,
-} }
-layout! { pub struct RequestHead else Error { want_reply: Boolean, } }
-layout! { pub struct Env else Error { name: Octets, value: Octets, } }
-layout! { pub struct Exec else Error { command: Octets, } }
-layout! { pub struct Subsystem else Error { name: ServiceName, } }
-layout! { pub struct Signal else Error { name: SignalName, } }
-layout! { pub struct XonXoff else Error { client: Boolean, } }
-layout! { pub struct ExitStatus { status: u32 be, } }
-layout! { pub struct ExitSignal else Error {
-    signal: SignalName, core_dumped: Boolean, message: Utf8, language: Language,
-} }
+layout! {
+    /// Terminal size in character cells and pixels.
+    pub struct Dimensions {
+        /// Width in character columns.
+        columns: u32 be,
+        /// Height in character rows.
+        rows: u32 be,
+        /// Width in pixels.
+        pixel_width: u32 be,
+        /// Height in pixels.
+        pixel_height: u32 be,
+    }
+}
+layout! {
+    /// Addresses carried when opening a TCP forwarding channel.
+    pub struct TcpIp else Error {
+        /// Target host name or address.
+        host: Octets,
+        /// Target TCP port.
+        port: u32 be,
+        /// Originator host address.
+        originator: Octets,
+        /// Originator TCP port.
+        originator_port: u32 be,
+    }
+}
+layout! {
+    /// Address on which the peer should listen for forwarding.
+    pub struct Forward else Error {
+        /// Bind address.
+        address: Octets,
+        /// Bind port, with zero requesting an allocated port.
+        port: u32 be,
+    }
+}
+layout! {
+    /// Originator of a forwarded X11 channel.
+    pub struct X11 else Error {
+        /// Originator host address.
+        originator: Octets,
+        /// Originator TCP port.
+        originator_port: u32 be,
+    }
+}
+layout! {
+    /// Request to forward X11 connections.
+    pub struct X11Request else Error {
+        /// Whether to forward a single connection only.
+        single: Boolean,
+        /// Authentication protocol name.
+        protocol: Octets,
+        /// Hexadecimal authentication cookie.
+        cookie: Octets,
+        /// X11 screen number.
+        screen: u32 be,
+    }
+}
+layout! {
+    /// Common fields of a global request.
+    pub struct GlobalHead else Error {
+        /// Whether the sender requests a reply.
+        want_reply: Boolean,
+    }
+}
+layout! {
+    /// Common fields of a channel open request.
+    pub struct OpenHead {
+        /// Channel identifier allocated by the sender.
+        sender: u32 be,
+        /// Initial receive window in bytes.
+        window: u32 be,
+        /// Largest data packet the sender accepts in bytes.
+        max_packet: u32 be,
+    }
+}
+layout! {
+    /// Common fields of a channel request.
+    pub struct RequestHead else Error {
+        /// Whether the sender requests a reply.
+        want_reply: Boolean,
+    }
+}
+layout! {
+    /// Request to set an environment variable for a session.
+    pub struct Env else Error {
+        /// Environment variable name.
+        name: Octets,
+        /// Value of the variable.
+        value: Octets,
+    }
+}
+layout! {
+    /// Request to run a command in a session.
+    pub struct Exec else Error {
+        /// Command bytes supplied by the client.
+        command: Octets,
+    }
+}
+layout! {
+    /// Request to start a named subsystem.
+    pub struct Subsystem else Error {
+        /// Subsystem name.
+        name: ServiceName,
+    }
+}
+layout! {
+    /// Request to deliver a signal to the remote process.
+    pub struct Signal else Error {
+        /// Signal name without the SIG prefix.
+        name: SignalName,
+    }
+}
+layout! {
+    /// Notification of the peer responsible for terminal flow control.
+    pub struct XonXoff else Error {
+        /// Whether the client may perform flow control.
+        client: Boolean,
+    }
+}
+layout! {
+    /// Exit status of the remote process.
+    pub struct ExitStatus {
+        /// Process exit status.
+        status: u32 be,
+    }
+}
+layout! {
+    /// Reports that a signal terminated the remote process.
+    pub struct ExitSignal else Error {
+        /// Signal that terminated the process.
+        signal: SignalName,
+        /// Whether the process dumped core.
+        core_dumped: Boolean,
+        /// Diagnostic message.
+        message: Utf8,
+        /// Language tag for the message.
+        language: Language,
+    }
+}
 
 fn signal_byte(index: u32, offset: usize) -> Option<u8> {
     match index {
@@ -110,7 +227,9 @@ fn signal_name(bytes: &[u8]) -> bool {
     found
 }
 
+/// Layout of a standard or extension signal name.
 pub struct SignalName;
+/// Incremental reader that validates a signal name.
 pub struct ReadSignalName {
     name: <ServiceName as Layout<'static>>::Parser,
     used: usize,
@@ -142,7 +261,7 @@ impl Bytewise for ReadSignalName {
             let mut index = 0;
             while index < 13 {
                 if signal_byte(index, offset) != Some(byte) {
-                    self.candidates &= !1u64.checked_shl(index).map_or(0, |bit| bit);
+                    self.candidates &= !(1u64 << index);
                 }
                 index += 1;
             }
@@ -158,7 +277,7 @@ impl Bytewise for ReadSignalName {
                 while index < 13 {
                     standard |= signal_byte(index, span.len()).is_none()
                         && signal_byte(index, span.len().saturating_sub(1)).is_some()
-                        && self.candidates & 1u64.checked_shl(index).map_or(0, |bit| bit) != 0;
+                        && self.candidates & (1u64 << index) != 0;
                     index += 1;
                 }
                 if self.extension == 1 && self.domain || standard {
@@ -228,14 +347,21 @@ impl<'a> Layout<'a> for SignalName {
     }
 }
 
-layout! { pub struct TerminalMode else Error {
-    opcode: u8 where (1..=159, else Error::Name), value: u32 be,
-} }
+layout! {
+    /// One encoded terminal mode with an argument.
+    pub struct TerminalMode else Error {
+        /// Mode opcode from 1 through 159.
+        opcode: u8 where (1..=159, else Error::Name),
+        /// Argument interpreted according to the opcode.
+        value: u32 be,
+    }
+}
 
 /// Terminal settings stop at zero or an unknown encoding, as section 8
 /// requires. Bytes after that opcode remain available to packet views.
 pub struct Modes;
 
+/// Incrementally reads a length-prefixed terminal mode list.
 pub struct ReadModes {
     octets: <Octets as Layout<'static>>::Parser,
     used: usize,
@@ -246,7 +372,7 @@ pub struct ReadModes {
 }
 
 impl ReadModes {
-    fn check(&mut self, byte: u8) {
+    const fn check(&mut self, byte: u8) {
         if self.stopped {
             return;
         }
@@ -310,7 +436,7 @@ impl Parse for ReadModes {
             found,
             Name::Is("modes"),
             place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
+            rest(place.input, place.fed),
             view,
         );
     }
@@ -368,17 +494,14 @@ impl Modes {
             Value::Number(value.len() as u128),
         );
         let mut offset = 0usize;
-        let data = match value.of(bytes) {
-            Some(data) => data,
-            None => {
-                view.field(
-                    Name::Is("modes"),
-                    span_at(at.saturating_add(4), value.len()),
-                    Value::Missing,
-                );
-                view.close();
-                return;
-            }
+        let Some(data) = value.of(bytes) else {
+            view.field(
+                Name::Is("modes"),
+                span_at(at.saturating_add(4), value.len()),
+                Value::Missing,
+            );
+            view.close();
+            return;
         };
         while let Some(&opcode) = data.get(offset) {
             let here = at.saturating_add(4).saturating_add(offset);
@@ -416,21 +539,47 @@ impl Modes {
     }
 }
 
-layout! { pub struct Pty else Error {
-    terminal: Octets, dimensions: Dimensions, modes: Modes,
-} }
+layout! {
+    /// Request to allocate a pseudo-terminal.
+    pub struct Pty else Error {
+        /// Value of the terminal type environment variable.
+        terminal: Octets,
+        /// Initial terminal dimensions.
+        dimensions: Dimensions,
+        /// Length-prefixed terminal modes.
+        modes: Modes,
+    }
+}
 
 // SSH places common fields between a string discriminator and its body.
 // A bit per known name is kept while cut; bodies use their declared layouts.
 macro_rules! named {
-    ($message:ident, $choice:ident, $prefix:ident; $( $variant:ident($body:ty) = $name:literal ),+ $(,)?) => {
+    (
+        $(#[$message_doc:meta])* $message:ident,
+        $(#[$choice_doc:meta])* $choice:ident, $prefix:ident;
+        $( $(#[$variant_doc:meta])* $variant:ident($body:ty) = $name:literal ),+ $(,)?
+    ) => {
+        $(#[$choice_doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum $choice {
-            $( $variant(<$body as Layout<'static>>::Value), )+
-            Other { name: Span, data: Span },
+            $( $(#[$variant_doc])* $variant(<$body as Layout<'static>>::Value), )+
+            /// Name and opaque payload of an unrecognized request.
+            Other {
+                /// Span of the request's name.
+                name: Span,
+                /// Span of the remaining request body.
+                data: Span,
+            },
         }
+
+        $(#[$message_doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub struct $message { pub head: $prefix, pub request: $choice }
+        pub struct $message {
+            /// Fields present for all request names.
+            pub head: $prefix,
+            /// Request selected by the name and its body.
+            pub request: $choice,
+        }
 
         #[allow(non_local_definitions)]
         impl $message { #[allow(dead_code)] const CODEC: () = {
@@ -491,7 +640,7 @@ macro_rules! named {
                 out: Option<Result<Fed<$message>, Error>>,
             }
             impl Reader {
-                fn matches_name(&self, bit: u64, length: usize) -> bool {
+                const fn matches_name(&self, bit: u64, length: usize) -> bool {
                     self.candidates & bit != 0 && length == self.name_used.saturating_sub(4)
                 }
                 fn choose(&self) -> ReadBody {
@@ -698,28 +847,66 @@ fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view:
     };
 }
 
-named! { Global, GlobalRequest, GlobalHead;
+named! {
+    /// Global request with its common fields.
+    Global,
+    /// Operation named by a global request.
+    GlobalRequest, GlobalHead;
+    /// Starts listening for forwarded TCP connections.
     TcpIpForward(Forward) = b"tcpip-forward",
+    /// Stops listening for forwarded TCP connections.
     CancelTcpIpForward(Forward) = b"cancel-tcpip-forward",
 }
-named! { ChannelOpen, OpenKind, OpenHead;
+named! {
+    /// Request to open a channel with its common fields.
+    ChannelOpen,
+    /// The transport or session carried by a new channel.
+    OpenKind, OpenHead;
+    /// Interactive session or command channel.
     Session([u8; 0]) = b"session",
+    /// Opens a direct connection to a TCP destination.
     DirectTcpIp(TcpIp) = b"direct-tcpip",
+    /// Carries a connection accepted on a forwarded TCP port.
     ForwardedTcpIp(TcpIp) = b"forwarded-tcpip",
+    /// Carries forwarded X11 traffic.
     X11(X11) = b"x11",
 }
-named! { Request, SessionRequest, RequestHead;
-    Pty(Pty) = b"pty-req", Shell([u8; 0]) = b"shell", Exec(Exec) = b"exec",
-    Env(Env) = b"env", Subsystem(Subsystem) = b"subsystem",
+named! {
+    /// Channel request with its common reply flag.
+    Request,
+    /// Operation named by a session request.
+    SessionRequest, RequestHead;
+    /// Allocates a pseudo-terminal.
+    Pty(Pty) = b"pty-req",
+    /// Starts an interactive shell.
+    Shell([u8; 0]) = b"shell",
+    /// Runs a command.
+    Exec(Exec) = b"exec",
+    /// Sets an environment variable.
+    Env(Env) = b"env",
+    /// Starts a named subsystem.
+    Subsystem(Subsystem) = b"subsystem",
+    /// Requests X11 forwarding.
     X11(X11Request) = b"x11-req",
-    WindowChange(Dimensions) = b"window-change", Signal(Signal) = b"signal",
+    /// Reports a terminal resize.
+    WindowChange(Dimensions) = b"window-change",
+    /// Delivers a signal to a process.
+    Signal(Signal) = b"signal",
+    /// Reports terminal flow-control capability.
     XonXoff(XonXoff) = b"xon-xoff",
-    ExitStatus(ExitStatus) = b"exit-status", ExitSignal(ExitSignal) = b"exit-signal",
+    /// Reports a process exit status.
+    ExitStatus(ExitStatus) = b"exit-status",
+    /// Reports termination by a signal.
+    ExitSignal(ExitSignal) = b"exit-signal",
 }
 
-layout! { pub struct ChannelRequest else Error {
-    recipient: u32 be,
-    request: Request
+layout! {
+    /// Named request directed to an existing channel.
+    pub struct ChannelRequest else Error {
+        /// Channel number allocated by the receiver.
+        recipient: u32 be,
+        /// Request name, common fields, and operation-specific body.
+        request: Request
         where { Request::size(&request).saturating_add(5) <= MAX_PAYLOAD, else Error::Length }
         where {
             request.head.want_reply.value == 0 || !matches!(request.request,
@@ -728,41 +915,122 @@ layout! { pub struct ChannelRequest else Error {
                 | SessionRequest::ExitStatus(_) | SessionRequest::ExitSignal(_)),
             else Error::Reserved
         },
-} }
-layout! { pub struct ChannelOpenConfirmation else Error {
-    recipient: u32 be, sender: u32 be, window: u32 be, max_packet: u32 be,
-    data: bytes where { data.len().saturating_add(17) <= MAX_PAYLOAD, else Error::Length },
-} }
-layout! { pub struct ChannelOpenFailure else Error {
-    recipient: u32 be, reason: u32 be, description: Utf8,
-    language: Language where {
+    }
+}
+layout! {
+    /// Accepts a request to open a channel.
+    pub struct ChannelOpenConfirmation else Error {
+        /// Channel number allocated by the requester.
+        recipient: u32 be,
+        /// Channel number allocated by the receiver.
+        sender: u32 be,
+        /// Initial receive window in bytes.
+        window: u32 be,
+        /// Maximum data packet size in bytes.
+        max_packet: u32 be,
+        /// Additional channel-type data.
+        data: bytes where { data.len().saturating_add(17) <= MAX_PAYLOAD, else Error::Length },
+    }
+}
+layout! {
+    /// Refuses a request to open a channel.
+    pub struct ChannelOpenFailure else Error {
+        /// Channel number allocated by the requester.
+        recipient: u32 be,
+        /// Reason code for refusing the channel.
+        reason: u32 be,
+        /// Human-readable diagnostic text.
+        description: Utf8,
+        /// Language tag for the description.
+        language: Language where {
         description.len().saturating_add(language.len()).saturating_add(17) <= MAX_PAYLOAD,
         else Error::Length
     },
-} }
-layout! { pub struct WindowAdjust { recipient: u32 be, bytes: u32 be, } }
-layout! { pub struct Data else Error {
-    recipient: u32 be,
-    data: Octets where { data.len().saturating_add(9) <= MAX_PAYLOAD, else Error::Length },
-} }
-layout! { pub struct ExtendedData else Error {
-    recipient: u32 be, kind: u32 be,
-    data: Octets where { data.len().saturating_add(13) <= MAX_PAYLOAD, else Error::Length },
-} }
-layout! { pub struct Channel { recipient: u32 be, } }
-layout! { pub struct Success else Error {
-    data: bytes where { data.len() < MAX_PAYLOAD, else Error::Length },
-} }
-layout! { pub struct ForwardingSuccess { port: u32 be, } }
-layout! { pub enum Message: u8 else Error {
-    GlobalRequest(Global) = 80, RequestSuccess(Success) = 81,
-    RequestFailure([u8; 0]) = 82, ChannelOpen(ChannelOpen) = 90,
-    ChannelOpenConfirmation(ChannelOpenConfirmation) = 91,
-    ChannelOpenFailure(ChannelOpenFailure) = 92,
-    WindowAdjust(WindowAdjust) = 93, Data(Data) = 94, ExtendedData(ExtendedData) = 95,
-    Eof(Channel) = 96, Close(Channel) = 97, ChannelRequest(ChannelRequest) = 98,
-    ChannelSuccess(Channel) = 99, ChannelFailure(Channel) = 100,
-} }
+    }
+}
+layout! {
+    /// Grants more sending credit on a channel.
+    pub struct WindowAdjust {
+        /// Channel number allocated by the receiver.
+        recipient: u32 be,
+        /// Number of bytes to add to the send window.
+        bytes: u32 be,
+    }
+}
+layout! {
+    /// Payload carried on a channel.
+    pub struct Data else Error {
+        /// Channel number allocated by the receiver.
+        recipient: u32 be,
+        /// Length-prefixed payload bytes.
+        data: Octets where { data.len().saturating_add(9) <= MAX_PAYLOAD, else Error::Length },
+    }
+}
+layout! {
+    /// Typed supplemental payload carried on a channel.
+    pub struct ExtendedData else Error {
+        /// Channel number allocated by the receiver.
+        recipient: u32 be,
+        /// Type of extended data, such as standard error.
+        kind: u32 be,
+        /// Length-prefixed supplemental bytes.
+        data: Octets where { data.len().saturating_add(13) <= MAX_PAYLOAD, else Error::Length },
+    }
+}
+layout! {
+    /// Body shared by messages naming an existing channel.
+    pub struct Channel {
+        /// Channel number allocated by the receiver.
+        recipient: u32 be,
+    }
+}
+layout! {
+    /// Successful response to a global request.
+    pub struct Success else Error {
+        /// Opaque data whose format depends on the request.
+        data: bytes where { data.len() < MAX_PAYLOAD, else Error::Length },
+    }
+}
+layout! {
+    /// Successful response allocating a forwarding port.
+    pub struct ForwardingSuccess {
+        /// Port on which forwarding is listening.
+        port: u32 be,
+    }
+}
+layout! {
+    /// Message bodies for the SSH connection protocol.
+    pub enum Message: u8 else Error {
+        /// Asks the peer for an operation outside any channel.
+        GlobalRequest(Global) = 80,
+        /// Reports success of a global request.
+        RequestSuccess(Success) = 81,
+        /// Reports failure of a global request.
+        RequestFailure([u8; 0]) = 82,
+        /// Requests a new channel.
+        ChannelOpen(ChannelOpen) = 90,
+        /// Confirms that a channel was opened.
+        ChannelOpenConfirmation(ChannelOpenConfirmation) = 91,
+        /// Declines to open a channel.
+        ChannelOpenFailure(ChannelOpenFailure) = 92,
+        /// Increases the peer's send window.
+        WindowAdjust(WindowAdjust) = 93,
+        /// Carries ordinary channel data.
+        Data(Data) = 94,
+        /// Carries typed supplemental channel data.
+        ExtendedData(ExtendedData) = 95,
+        /// Ends transmission from the sender on a channel.
+        Eof(Channel) = 96,
+        /// Closes a channel.
+        Close(Channel) = 97,
+        /// Asks for a channel-specific operation.
+        ChannelRequest(ChannelRequest) = 98,
+        /// Reports success of a channel request.
+        ChannelSuccess(Channel) = 99,
+        /// Reports failure of a channel request.
+        ChannelFailure(Channel) = 100,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -784,7 +1052,10 @@ mod tests {
             ($ty:ty, $wire:expr, $message:expr) => {{
                 let mut input = Cursor::new(&$wire);
                 let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
-                assert_eq!(input.position() as usize, $wire.len());
+                assert_eq!(
+                    usize::try_from(input.position()).expect("test offset fits usize"),
+                    $wire.len()
+                );
                 let mut output = Cursor::new(Vec::new());
                 other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
                 assert_eq!(read(Message::parser(), &output.into_inner())?, $message);
@@ -795,26 +1066,26 @@ mod tests {
             match message {
                 Message::GlobalRequest(_) => agreement!(connect::GlobalRequest<'_>, wire, message),
                 Message::RequestSuccess(value) if value.data.is_empty() => {
-                    agreement!(connect::RequestSuccess, wire, message)
+                    agreement!(connect::RequestSuccess, wire, message);
                 }
                 Message::RequestSuccess(_) => agreement!(connect::ForwardingSuccess, wire, message),
                 Message::RequestFailure(_) => agreement!(connect::RequestFailure, wire, message),
                 Message::ChannelOpen(_) => agreement!(connect::ChannelOpen<'_>, wire, message),
                 Message::ChannelOpenConfirmation(_) => {
-                    agreement!(connect::ChannelOpenConfirmation, wire, message)
+                    agreement!(connect::ChannelOpenConfirmation, wire, message);
                 }
                 Message::ChannelOpenFailure(_) => {
-                    agreement!(connect::ChannelOpenFailure<'_>, wire, message)
+                    agreement!(connect::ChannelOpenFailure<'_>, wire, message);
                 }
                 Message::WindowAdjust(_) => agreement!(connect::ChannelWindowAdjust, wire, message),
                 Message::Data(_) => agreement!(connect::ChannelData<'_>, wire, message),
                 Message::ExtendedData(_) => {
-                    agreement!(connect::ChannelExtendedData<'_>, wire, message)
+                    agreement!(connect::ChannelExtendedData<'_>, wire, message);
                 }
                 Message::Eof(_) => agreement!(connect::ChannelEof, wire, message),
                 Message::Close(_) => agreement!(connect::ChannelClose, wire, message),
                 Message::ChannelRequest(_) => {
-                    agreement!(connect::ChannelRequest<'_>, wire, message)
+                    agreement!(connect::ChannelRequest<'_>, wire, message);
                 }
                 Message::ChannelSuccess(_) => agreement!(connect::ChannelSuccess, wire, message),
                 Message::ChannelFailure(_) => agreement!(connect::ChannelFailure, wire, message),
@@ -840,225 +1111,251 @@ mod tests {
             (17, &b"hello\0\xff"[..], 1),
             (u32::MAX, &b"longer"[..], 0),
         ] {
-            for name in ["tcpip-forward", "cancel-tcpip-forward"] {
-                let mut source = vec![0; 6 + name.len()];
-                let address = field(&mut source, text);
-                let body = Forward { address, port: id };
-                let request = if name == "tcpip-forward" {
-                    GlobalRequest::TcpIpForward(body)
-                } else {
-                    GlobalRequest::CancelTcpIpForward(body)
-                };
-                messages.push((
-                    Message::GlobalRequest(Global {
-                        head: GlobalHead {
-                            want_reply: Boolean { value: flag },
-                        },
-                        request,
-                    }),
-                    source,
-                ));
-            }
-            messages.push((
-                Message::RequestSuccess(Success {
-                    data: Span { start: 1, end: 1 },
-                }),
-                vec![0],
-            ));
-            let mut source = vec![0];
-            source.extend_from_slice(&id.to_be_bytes());
-            messages.push((
-                Message::RequestSuccess(Success {
-                    data: Span { start: 1, end: 5 },
-                }),
-                source,
-            ));
-            messages.push((Message::RequestFailure([]), vec![]));
-            for name in ["session", "direct-tcpip", "forwarded-tcpip", "x11"] {
-                let mut source = vec![0; 17 + name.len()];
-                let kind = if name == "session" {
-                    OpenKind::Session([])
-                } else if name == "x11" {
-                    OpenKind::X11(X11 {
-                        originator: field(&mut source, b"192.0.2.9"),
-                        originator_port: id,
-                    })
-                } else {
-                    let host = field(&mut source, b"localhost");
-                    source.extend_from_slice(&[0; 4]);
-                    let originator = field(&mut source, b"127.0.0.1");
-                    let tcp = TcpIp {
-                        host,
-                        port: id,
-                        originator,
-                        originator_port: id,
-                    };
-                    if name == "direct-tcpip" {
-                        OpenKind::DirectTcpIp(tcp)
-                    } else {
-                        OpenKind::ForwardedTcpIp(tcp)
-                    }
-                };
-                messages.push((
-                    Message::ChannelOpen(ChannelOpen {
-                        head: OpenHead {
-                            sender: id,
-                            window: id,
-                            max_packet: id,
-                        },
-                        request: kind,
-                    }),
-                    source,
-                ));
-            }
-            messages.push((
-                Message::ChannelOpenConfirmation(ChannelOpenConfirmation {
-                    recipient: id,
-                    sender: id,
-                    window: id,
-                    max_packet: id,
-                    data: Span { start: 17, end: 17 },
-                }),
-                vec![0; 17],
-            ));
-            let mut source = vec![0; 9];
-            let description = field(&mut source, "π description".as_bytes());
-            let language = field(&mut source, b"en-US");
-            messages.push((
-                Message::ChannelOpenFailure(ChannelOpenFailure {
-                    recipient: id,
-                    reason: id,
-                    description,
-                    language,
-                }),
-                source,
-            ));
-            messages.push((
-                Message::WindowAdjust(WindowAdjust {
-                    recipient: id,
-                    bytes: id,
-                }),
-                vec![],
-            ));
-            let mut source = vec![0; 5];
-            let data = field(&mut source, text);
-            messages.push((
-                Message::Data(Data {
-                    recipient: id,
-                    data,
-                }),
-                source,
-            ));
-            let mut source = vec![0; 9];
-            let data = field(&mut source, text);
-            messages.push((
-                Message::ExtendedData(ExtendedData {
-                    recipient: id,
-                    kind: STDERR,
-                    data,
-                }),
-                source,
-            ));
-            messages.extend([
-                (Message::Eof(Channel { recipient: id }), vec![]),
-                (Message::Close(Channel { recipient: id }), vec![]),
-                (Message::ChannelSuccess(Channel { recipient: id }), vec![]),
-                (Message::ChannelFailure(Channel { recipient: id }), vec![]),
-            ]);
-            for name in [
-                "pty-req",
-                "x11-req",
-                "shell",
-                "exec",
-                "env",
-                "subsystem",
-                "window-change",
-                "signal",
-                "xon-xoff",
-                "exit-status",
-                "exit-signal",
-            ] {
-                let mut source = vec![0; 10 + name.len()];
-                let dimensions = Dimensions {
-                    columns: id,
-                    rows: id,
-                    pixel_width: id,
-                    pixel_height: id,
-                };
-                let request = match name {
-                    "pty-req" => {
-                        let terminal = field(&mut source, b"vt100");
-                        source.extend_from_slice(&[0; 16]);
-                        let mut settings = vec![53];
-                        settings.extend_from_slice(&id.to_be_bytes());
-                        settings.push(0);
-                        let modes = field(&mut source, &settings);
-                        SessionRequest::Pty(Pty {
-                            terminal,
-                            dimensions,
-                            modes,
-                        })
-                    }
-                    "x11-req" => {
-                        source.push(flag);
-                        let protocol = field(&mut source, b"MIT-MAGIC-COOKIE-1");
-                        let cookie = field(&mut source, b"0123456789abcdef");
-                        source.extend_from_slice(&id.to_be_bytes());
-                        SessionRequest::X11(X11Request {
-                            single: Boolean { value: flag },
-                            protocol,
-                            cookie,
-                            screen: id,
-                        })
-                    }
-                    "shell" => SessionRequest::Shell([]),
-                    "exec" => SessionRequest::Exec(Exec {
-                        command: field(&mut source, text),
-                    }),
-                    "env" => SessionRequest::Env(Env {
-                        name: field(&mut source, b"LANG"),
-                        value: field(&mut source, text),
-                    }),
-                    "subsystem" => SessionRequest::Subsystem(Subsystem {
-                        name: field(&mut source, b"sftp"),
-                    }),
-                    "window-change" => SessionRequest::WindowChange(dimensions),
-                    "signal" => SessionRequest::Signal(Signal {
-                        name: field(&mut source, b"TERM"),
-                    }),
-                    "xon-xoff" => {
-                        source.push(flag);
-                        SessionRequest::XonXoff(XonXoff {
-                            client: Boolean { value: flag },
-                        })
-                    }
-                    "exit-status" => SessionRequest::ExitStatus(ExitStatus { status: id }),
-                    _ => {
-                        let signal = field(&mut source, b"ABRT");
-                        source.push(0);
-                        let message = field(&mut source, "π exited".as_bytes());
-                        let language = field(&mut source, b"en");
-                        SessionRequest::ExitSignal(ExitSignal {
-                            signal,
-                            core_dumped: Boolean { value: flag },
-                            message,
-                            language,
-                        })
-                    }
-                };
-                let value = Message::ChannelRequest(ChannelRequest {
-                    recipient: id,
-                    request: Request {
-                        head: RequestHead {
-                            want_reply: Boolean { value: 0 },
-                        },
-                        request,
-                    },
-                });
-                messages.push((value, source));
-            }
+            global_messages(&mut messages, id, text, flag);
+            open_messages(&mut messages, id);
+            data_messages(&mut messages, id, text);
+            session_messages(&mut messages, id, text, flag);
         }
         messages
+    }
+
+    fn global_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32, text: &[u8], flag: u8) {
+        for name in ["tcpip-forward", "cancel-tcpip-forward"] {
+            let mut source = vec![0; 6 + name.len()];
+            let address = field(&mut source, text);
+            let body = Forward { address, port: id };
+            let request = if name == "tcpip-forward" {
+                GlobalRequest::TcpIpForward(body)
+            } else {
+                GlobalRequest::CancelTcpIpForward(body)
+            };
+            messages.push((
+                Message::GlobalRequest(Global {
+                    head: GlobalHead {
+                        want_reply: Boolean { value: flag },
+                    },
+                    request,
+                }),
+                source,
+            ));
+        }
+        messages.push((
+            Message::RequestSuccess(Success {
+                data: Span { start: 1, end: 1 },
+            }),
+            vec![0],
+        ));
+        let mut source = vec![0];
+        source.extend_from_slice(&id.to_be_bytes());
+        messages.push((
+            Message::RequestSuccess(Success {
+                data: Span { start: 1, end: 5 },
+            }),
+            source,
+        ));
+        messages.push((Message::RequestFailure([]), vec![]));
+    }
+
+    fn open_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32) {
+        for name in ["session", "direct-tcpip", "forwarded-tcpip", "x11"] {
+            let mut source = vec![0; 17 + name.len()];
+            let kind = if name == "session" {
+                OpenKind::Session([])
+            } else if name == "x11" {
+                OpenKind::X11(X11 {
+                    originator: field(&mut source, b"192.0.2.9"),
+                    originator_port: id,
+                })
+            } else {
+                let host = field(&mut source, b"localhost");
+                source.extend_from_slice(&[0; 4]);
+                let originator = field(&mut source, b"127.0.0.1");
+                let tcp = TcpIp {
+                    host,
+                    port: id,
+                    originator,
+                    originator_port: id,
+                };
+                if name == "direct-tcpip" {
+                    OpenKind::DirectTcpIp(tcp)
+                } else {
+                    OpenKind::ForwardedTcpIp(tcp)
+                }
+            };
+            messages.push((
+                Message::ChannelOpen(ChannelOpen {
+                    head: OpenHead {
+                        sender: id,
+                        window: id,
+                        max_packet: id,
+                    },
+                    request: kind,
+                }),
+                source,
+            ));
+        }
+        messages.push((
+            Message::ChannelOpenConfirmation(ChannelOpenConfirmation {
+                recipient: id,
+                sender: id,
+                window: id,
+                max_packet: id,
+                data: Span { start: 17, end: 17 },
+            }),
+            vec![0; 17],
+        ));
+        let mut source = vec![0; 9];
+        let description = field(&mut source, "π description".as_bytes());
+        let language = field(&mut source, b"en-US");
+        messages.push((
+            Message::ChannelOpenFailure(ChannelOpenFailure {
+                recipient: id,
+                reason: id,
+                description,
+                language,
+            }),
+            source,
+        ));
+    }
+
+    fn data_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32, text: &[u8]) {
+        messages.push((
+            Message::WindowAdjust(WindowAdjust {
+                recipient: id,
+                bytes: id,
+            }),
+            vec![],
+        ));
+        let mut source = vec![0; 5];
+        let data = field(&mut source, text);
+        messages.push((
+            Message::Data(Data {
+                recipient: id,
+                data,
+            }),
+            source,
+        ));
+        let mut source = vec![0; 9];
+        let data = field(&mut source, text);
+        messages.push((
+            Message::ExtendedData(ExtendedData {
+                recipient: id,
+                kind: STDERR,
+                data,
+            }),
+            source,
+        ));
+        messages.extend([
+            (Message::Eof(Channel { recipient: id }), vec![]),
+            (Message::Close(Channel { recipient: id }), vec![]),
+            (Message::ChannelSuccess(Channel { recipient: id }), vec![]),
+            (Message::ChannelFailure(Channel { recipient: id }), vec![]),
+        ]);
+    }
+
+    fn session_request(
+        name: &str,
+        id: u32,
+        text: &[u8],
+        flag: u8,
+        source: &mut Vec<u8>,
+    ) -> SessionRequest {
+        let dimensions = Dimensions {
+            columns: id,
+            rows: id,
+            pixel_width: id,
+            pixel_height: id,
+        };
+        match name {
+            "pty-req" => {
+                let terminal = field(source, b"vt100");
+                source.extend_from_slice(&[0; 16]);
+                let mut settings = vec![53];
+                settings.extend_from_slice(&id.to_be_bytes());
+                settings.push(0);
+                let modes = field(source, &settings);
+                SessionRequest::Pty(Pty {
+                    terminal,
+                    dimensions,
+                    modes,
+                })
+            }
+            "x11-req" => {
+                source.push(flag);
+                let protocol = field(source, b"MIT-MAGIC-COOKIE-1");
+                let cookie = field(source, b"0123456789abcdef");
+                source.extend_from_slice(&id.to_be_bytes());
+                SessionRequest::X11(X11Request {
+                    single: Boolean { value: flag },
+                    protocol,
+                    cookie,
+                    screen: id,
+                })
+            }
+            "shell" => SessionRequest::Shell([]),
+            "exec" => SessionRequest::Exec(Exec {
+                command: field(source, text),
+            }),
+            "env" => SessionRequest::Env(Env {
+                name: field(source, b"LANG"),
+                value: field(source, text),
+            }),
+            "subsystem" => SessionRequest::Subsystem(Subsystem {
+                name: field(source, b"sftp"),
+            }),
+            "window-change" => SessionRequest::WindowChange(dimensions),
+            "signal" => SessionRequest::Signal(Signal {
+                name: field(source, b"TERM"),
+            }),
+            "xon-xoff" => {
+                source.push(flag);
+                SessionRequest::XonXoff(XonXoff {
+                    client: Boolean { value: flag },
+                })
+            }
+            "exit-status" => SessionRequest::ExitStatus(ExitStatus { status: id }),
+            _ => {
+                let signal = field(source, b"ABRT");
+                source.push(0);
+                let message = field(source, "π exited".as_bytes());
+                let language = field(source, b"en");
+                SessionRequest::ExitSignal(ExitSignal {
+                    signal,
+                    core_dumped: Boolean { value: flag },
+                    message,
+                    language,
+                })
+            }
+        }
+    }
+
+    fn session_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32, text: &[u8], flag: u8) {
+        for name in [
+            "pty-req",
+            "x11-req",
+            "shell",
+            "exec",
+            "env",
+            "subsystem",
+            "window-change",
+            "signal",
+            "xon-xoff",
+            "exit-status",
+            "exit-signal",
+        ] {
+            let mut source = vec![0; 10 + name.len()];
+            let request = session_request(name, id, text, flag, &mut source);
+            let value = Message::ChannelRequest(ChannelRequest {
+                recipient: id,
+                request: Request {
+                    head: RequestHead {
+                        want_reply: Boolean { value: 0 },
+                    },
+                    request,
+                },
+            });
+            messages.push((value, source));
+        }
     }
 
     #[test]
@@ -1085,8 +1382,8 @@ mod tests {
             let body_at = wire.len();
             wire.extend_from_slice(b"opaque\0\xff");
             for cut in 0..=wire.len() {
-                let (first, second) = wire.split_at(cut);
-                let values = drive::run(Request::parser(), &[first, second])?;
+                let chunks: [&[u8]; 2] = wire.split_at(cut).into();
+                let values = drive::run(Request::parser(), &chunks)?;
                 assert_eq!(values.len(), 1, "one named request per boundary");
                 if let Some(Fed::Last(Request {
                     request: SessionRequest::Other { name: span, data },
@@ -1108,7 +1405,7 @@ mod tests {
                         "the unknown body runs to the boundary"
                     );
                 } else {
-                    assert!(false, "an extended name remains unknown");
+                    panic!("an extended name remains unknown");
                 }
             }
         }
@@ -1139,7 +1436,7 @@ mod tests {
     }
 
     #[test]
-    fn signal_validation_requires_one_complete_domain_on_both_paths() -> Result<(), Error> {
+    fn signal_validation_requires_one_complete_domain_on_both_paths() {
         for local in [b"custom".as_slice(), b"TERM"] {
             for domain in [b"host".as_slice(), b"a.example"] {
                 let mut name = local.to_vec();
@@ -1168,7 +1465,6 @@ mod tests {
             missing.push(b'@');
             assert!(!signal_name(&missing));
         }
-        Ok(())
     }
 
     #[test]
@@ -1189,28 +1485,28 @@ mod tests {
     #[test]
     fn notification_requests_refuse_reply_flags() -> Result<(), Error> {
         for (message, source) in messages() {
-            if let Message::ChannelRequest(mut request) = message {
-                if matches!(
+            if let Message::ChannelRequest(mut request) = message
+                && matches!(
                     request.request.request,
                     SessionRequest::WindowChange(_)
                         | SessionRequest::Signal(_)
                         | SessionRequest::XonXoff(_)
                         | SessionRequest::ExitStatus(_)
                         | SessionRequest::ExitSignal(_)
-                ) {
-                    let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-                    let flag_at = 9usize.saturating_add(match request.request.request {
-                        SessionRequest::WindowChange(_) => b"window-change".len(),
-                        SessionRequest::Signal(_) => b"signal".len(),
-                        SessionRequest::XonXoff(_) => b"xon-xoff".len(),
-                        SessionRequest::ExitStatus(_) => b"exit-status".len(),
-                        _ => b"exit-signal".len(),
-                    });
-                    *wire.get_mut(flag_at).ok_or(Flaw::Span)? = 1;
-                    assert!(read(Message::parser(), &wire).is_err());
-                    request.request.head.want_reply.value = 1;
-                    assert!(Message::emitter(&Message::ChannelRequest(request), &source).is_err());
-                }
+                )
+            {
+                let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+                let flag_at = 9usize.saturating_add(match request.request.request {
+                    SessionRequest::WindowChange(_) => b"window-change".len(),
+                    SessionRequest::Signal(_) => b"signal".len(),
+                    SessionRequest::XonXoff(_) => b"xon-xoff".len(),
+                    SessionRequest::ExitStatus(_) => b"exit-status".len(),
+                    _ => b"exit-signal".len(),
+                });
+                *wire.get_mut(flag_at).ok_or(Flaw::Span)? = 1;
+                assert!(read(Message::parser(), &wire).is_err());
+                request.request.head.want_reply.value = 1;
+                assert!(Message::emitter(&Message::ChannelRequest(request), &source).is_err());
             }
         }
         Ok(())
@@ -1236,7 +1532,7 @@ mod tests {
                 );
                 assert_eq!(found.data.of(&wire), Some(source.as_slice()));
             } else {
-                assert!(false, "extended data remains extended data");
+                panic!("extended data remains extended data");
             }
             data.data.end = data.data.end.saturating_add(1);
             let larger = vec![0; source.len().saturating_add(1)];
@@ -1256,7 +1552,9 @@ mod tests {
                 let overhead = if prefix == b"exec" { 4 } else { 0 };
                 let len = size.saturating_sub(overhead).saturating_add(extra);
                 if overhead > 0 {
-                    wire.extend_from_slice(&(len as u32).to_be_bytes());
+                    wire.extend_from_slice(
+                        &(u32::try_from(len).expect("test packet length fits u32")).to_be_bytes(),
+                    );
                 }
                 wire.resize(wire.len().saturating_add(len), 0);
                 assert_eq!(

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,7 +48,13 @@ def x509.Get.keep_extension_id
       let s1 := get_mut_back (some body)
       let a := to_slice_mut_back s1
       ok (core.result.Result.Ok (),
-        { self with ids := a, id_count := val, compare_ids := true })
+        {
+          self
+            with
+            ids := a,
+            id_count := val,
+            pending_checks := { self.pending_checks with ids := true }
+        })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

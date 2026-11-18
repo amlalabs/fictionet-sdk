@@ -1,4 +1,20 @@
 #![no_std]
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Aeneas emits axioms for integer TryFrom. Packet sizes are bounded before narrowing and byte extraction keeps one octet."
+)]
+#![allow(
+    clippy::needless_bitwise_bool,
+    reason = "Aeneas cannot join the signal name loop states when lazy boolean operators branch on the flags carried across iterations."
+)]
+#![allow(
+    clippy::option_if_let_else,
+    reason = "Aeneas emits axioms for Option::map_or and Option::map_or_else."
+)]
+#![allow(
+    clippy::question_mark,
+    reason = "The Try implementation for Option becomes axioms in Aeneas."
+)]
 
 //! SSH on the wire: the messages, with their parsers and
 //! encoders, and no I/O.

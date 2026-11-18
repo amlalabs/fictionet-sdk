@@ -12,8 +12,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoSsh.Groups.core_num_U64_checked_shl
-public import FictionetProtoSsh.Groups.core_option_Option_map_or
 public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoSsh.Groups.core_result_Result_and_then
 public import FictionetProtoSsh.Groups.ssh_Error
@@ -25,7 +23,6 @@ public import FictionetProtoSsh.Groups.ssh_connection_SignalName_Insts_Fictionet
 public import FictionetProtoSsh.Groups.ssh_connection_ReadSignalName_Insts_Fictionet_codecParseParseSpanError_end
 public import FictionetProtoSsh.Groups.ssh_connection_ReadSignalName_Insts_Fictionet_coreSourceResultFedSpanError_next
 public import FictionetProtoSsh.Groups.ssh_connection_signal_byte
-public import FictionetProtoSsh.Groups.ssh_connection_BytewiseReadSignalName_byte_closure
 public import FictionetProtoSsh.Groups.ssh_connection_ReadSignalName_Insts_Fictionet_codecParseBytewise_full
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -64,15 +61,10 @@ def ssh_connection.ReadSignalName.Insts.Fictionet_codecParseBytewise.byte_loop
         o (some byte)
     let i1 ←
       if b
-      then
-        do
-        let o1 ← core.num.U64.checked_shl 1#u64 index
-        let i2 ←
-          core.option.Option.map_or
-            ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU64U64
-            o1 0#u64 ()
-        let i3 ← lift (~~~ i2)
-        ok (i &&& i3)
+      then do
+           let i2 ← 1#u64 <<< index
+           let i3 ← lift (~~~ i2)
+           ok (i &&& i3)
       else ok i
     let index1 ← index + 1#u32
     ssh_connection.ReadSignalName.Insts.Fictionet_codecParseBytewise.byte_loop
@@ -105,7 +97,7 @@ def ssh_connection.ReadSignalName.Insts.Fictionet_codecParseBytewise.byte
       | some found =>
         let r ←
           core.result.Result.and_then
-            ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError
+            ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError
             found (self.candidates, self.extension, self.domain)
         ok
           { self with «name» := ro1, used := i, done := true, out := (some r)
@@ -149,7 +141,7 @@ def ssh_connection.ReadSignalName.Insts.Fictionet_codecParseBytewise.byte
       | some found =>
         let r ←
           core.result.Result.and_then
-            ssh_connection.BytewiseReadSignalName.byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError
+            ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleFedSpanResultFedSpanError
             found (i1, i, b1)
         ok
           {
