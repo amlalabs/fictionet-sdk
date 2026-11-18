@@ -22,12 +22,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
-/-- [fictionet_proto_json::lex::scan_string]: loop 0:
-    Source: 'protocols/json/src/lex.rs'
-    Visibility: public -/
+/-- [fictionet_proto_json::lex::scan_string_reference_body]: loop 0:
+    Source: 'protocols/json/src/lex.rs' -/
 @[rust_loop]
-def lex.scan_string_loop
-  (bytes : Slice Std.U8) (string_bytes_max : Std.Usize) («at» : Std.Usize)
+def lex.scan_string_reference_body_loop
+  (bytes : Slice Std.U8) («at» : Std.Usize) (string_bytes_max : Std.Usize)
   (decoded_bytes : Std.Usize) (spelling : Spelling) :
   Result (core.result.Result (Std.Usize × Spelling) Error)
   := do
@@ -55,11 +54,11 @@ def lex.scan_string_loop
             | Spelling.Alternate => ok true
           if b
           then
-            lex.scan_string_loop bytes string_bytes_max «end» decoded_bytes1
-              Spelling.Alternate
+            lex.scan_string_reference_body_loop bytes «end» string_bytes_max
+              decoded_bytes1 Spelling.Alternate
           else
-            lex.scan_string_loop bytes string_bytes_max «end» decoded_bytes1
-              spelling
+            lex.scan_string_reference_body_loop bytes «end» string_bytes_max
+              decoded_bytes1 spelling
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Std.Usize × Spelling) (core.convert.FromSame Error) residual
@@ -68,25 +67,15 @@ def lex.scan_string_loop
       (Std.Usize × Spelling) (core.convert.FromSame Error) residual
 partial_fixpoint
 
-/-- [fictionet_proto_json::lex::scan_string]:
-    Source: 'protocols/json/src/lex.rs'
-    Visibility: public -/
-def lex.scan_string
-  (bytes : Slice Std.U8) (start : Std.Usize) (string_bytes_max : Std.Usize) :
+/-- [fictionet_proto_json::lex::scan_string_reference_body]:
+    Source: 'protocols/json/src/lex.rs' -/
+@[reducible]
+def lex.scan_string_reference_body
+  (bytes : Slice Std.U8) («at» : Std.Usize) (string_bytes_max : Std.Usize)
+  (decoded_bytes : Std.Usize) (spelling : Spelling) :
   Result (core.result.Result (Std.Usize × Spelling) Error)
   := do
-  let r ← lex.byte bytes start
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    if val != 34#u8
-    then ok (core.result.Result.Err Error.Syntax)
-    else
-      let «at» ← start + 1#usize
-      lex.scan_string_loop bytes string_bytes_max «at» 0#usize
-        Spelling.Canonical
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Std.Usize × Spelling) (core.convert.FromSame Error) residual
+  lex.scan_string_reference_body_loop bytes «at» string_bytes_max
+    decoded_bytes spelling
 
 end fictionet_proto_json

@@ -12,6 +12,30 @@ const fn is_digit(value: u8) -> bool {
     (value >= b'0') & (value <= b'9')
 }
 
+const fn plain_string_byte(value: u8) -> bool {
+    matches!(value, 0x20..=0x7f) && value != b'"' && value != b'\\'
+}
+
+#[inline]
+const fn scan_plain_run(
+    bytes: &[u8],
+    mut at: usize,
+    string_bytes_max: usize,
+    mut decoded_bytes: usize,
+) -> Result<(usize, usize), Error> {
+    while at < bytes.len() {
+        if !plain_string_byte(bytes[at]) {
+            break;
+        }
+        decoded_bytes += 1;
+        if decoded_bytes > string_bytes_max {
+            return Err(Error::StringLimit);
+        }
+        at += 1;
+    }
+    Ok((at, decoded_bytes))
+}
+
 pub fn scan_string(
     bytes: &[u8],
     start: usize,
@@ -23,6 +47,39 @@ pub fn scan_string(
     let mut at = start + 1;
     let mut decoded_bytes = 0;
     let mut spelling = Spelling::Canonical;
+    loop {
+        let (end, count) = scan_plain_run(bytes, at, string_bytes_max, decoded_bytes)?;
+        at = end;
+        decoded_bytes = count;
+        if byte(bytes, at)? == b'"' {
+            return Ok((at + 1, spelling));
+        }
+        let (end, scalar, scalar_spelling) = scalar_at(bytes, at)?;
+        decoded_bytes += utf8_width(scalar);
+        if decoded_bytes > string_bytes_max {
+            return Err(Error::StringLimit);
+        }
+        if matches!(scalar_spelling, Spelling::Alternate) {
+            spelling = Spelling::Alternate;
+        }
+        at = end;
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "translated reference for the string scanner proof"
+    )
+)]
+fn scan_string_reference_body(
+    bytes: &[u8],
+    mut at: usize,
+    string_bytes_max: usize,
+    mut decoded_bytes: usize,
+    mut spelling: Spelling,
+) -> Result<(usize, Spelling), Error> {
     loop {
         if byte(bytes, at)? == b'"' {
             return Ok((at + 1, spelling));
@@ -583,5 +640,38 @@ fn emit_exponent(exponent: i16, writer: &mut Writer<'_>) -> Result<(), Error> {
         writer.put(b'0' + (magnitude / divisor) as u8)?;
         magnitude %= divisor;
         divisor /= 10;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Spelling, byte, scan_string, scan_string_reference_body};
+
+    fn compare(bytes: &[u8], start: usize, limit: usize) {
+        let reference = match byte(bytes, start) {
+            Ok(b'"') => scan_string_reference_body(bytes, start + 1, limit, 0, Spelling::Canonical),
+            _ => Err(Error::Syntax),
+        };
+        let visible = |(end, spelling)| (end, matches!(spelling, Spelling::Canonical));
+        assert_eq!(
+            scan_string(bytes, start, limit).map(visible),
+            reference.map(visible)
+        );
+    }
+
+    #[test]
+    fn plain_runs_preserve_reference_errors_and_spelling() {
+        for byte in u8::MIN..=u8::MAX {
+            let input = [b'"', b'a', byte, b'\\', b'n', b'"'];
+            for limit in 0..=6 {
+                compare(&input, 0, limit);
+            }
+        }
+        let input = br#""a long plain run at the beginning\u0062 and after an escape""#;
+        for end in 0..=input.len() {
+            for limit in [0, 1, 15, 16, 17, input.len()] {
+                compare(&input[..end], 0, limit);
+            }
+        }
     }
 }

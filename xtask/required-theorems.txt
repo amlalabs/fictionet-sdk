@@ -30,6 +30,10 @@ protocols/json/verification/spec JsonProtoSpec.Base64.decode_buffer_refines
 protocols/json/verification/spec JsonProtoSpec.Base64.encode_block_refines
 protocols/json/verification/spec JsonProtoSpec.Base64.encode_buffer_refines
 protocols/json/verification/spec JsonProtoSpec.Base64.encode_decode_roundtrip
+protocols/json/verification/spec JsonProtoSpec.scan_string_loop_eq_reference
+protocols/json/verification/spec JsonProtoSpec.scan_string_spec
+protocols/json/verification/spec JsonProtoSpec.scan_string_iff
+protocols/json/verification/spec JsonProtoSpec.Runtime.child_stages
 codec/verification CodecInputProofs.pull_refines
 codec/verification/meaning CodecMeaning.Work.chunk_refines
 codec/verification/prelude Wire.beNat_append
