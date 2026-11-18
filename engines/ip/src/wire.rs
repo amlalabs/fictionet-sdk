@@ -54,18 +54,3 @@ pub(crate) fn put128(out: &mut [u8; 72], at: usize, value: u128) {
     put32(out, at + 8, (value >> 32) as u32);
     put32(out, at + 12, value as u32);
 }
-
-/// Whether two byte strings are equal, compared octet by octet.
-pub(crate) fn same_bytes(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}

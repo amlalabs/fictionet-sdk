@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
@@ -9,17 +10,18 @@ public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
 public import FictionetEngineIp.Groups.engine_Route
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_Fragment
+public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.engine_Delivered
+public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_octets
-public import FictionetEngineIp.Groups.types_Rows_get
-public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
+public import FictionetEngineIp.Groups.types_Rows_impl_len
+public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Rows_remove_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,9 +43,9 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::failed_at_is]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.failed_at_is
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (i : Std.Usize) (g : types.Address) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (i : Std.Usize) (g : types.Address) :
   Result Bool
   := do
   let o ← types.Rows.get self.failed i
@@ -55,53 +57,53 @@ def engine.Ip.failed_at_is
     Source: 'engines/ip/src/engine.rs' -/
 @[rust_loop]
 def engine.Ip.unfail_loop
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (g : types.Address) (i : Std.Usize) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (g : types.Address) (i : Std.Usize) :
   Result (Std.U64 × Std.U64 × Std.U8 × Std.U8 × Std.U16 × Std.U64 ×
-    Std.U64 × Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
+    Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
     (fictionet_core.queue.Queue (engine.Frame B) Q) × (types.Fifo
-    (engine.IcmpOutgoing B) Q) × (types.Rows (engine.Delivered B) Q) ×
-    (types.Rows (engine.Reassembly B F) S) × (types.Fifo engine.Recent H) ×
+    (engine.IcmpOutgoing B) Q) × (types.Links (engine.Delivery B) Q) ×
+    types.Chain × (types.Links (engine.Reassembly B) S) × types.Chain ×
+    (types.Links (engine.Fragment B) F) × (types.Fifo engine.Recent H) ×
     (types.Fifo (engine.Sent B) H) × (types.Rows engine.PathMtu H) ×
     (types.Rows engine.Route H) × (types.Rows types.Address H) ×
-    config.Config × (alloc.vec.Vec Std.U8))
+    config.Config)
   := do
   let i1 ← types.Rows.impl.len self.failed
   if i < i1
   then
-    let b ← engine.Ip.failed_at_is reassemblyBufferInst self i g
+    let b ← engine.Ip.failed_at_is bufferBufferInst self i g
     if b
     then
       let (_, r) ← types.Rows.remove self.failed i
       let i2 ← types.Address.octets g
       let i3 ← 1#u64 + i2
       let self1 ←
-        engine.Ip.release_storage reassemblyBufferInst
-          { self with failed := r } i3
-      engine.Ip.unfail_loop reassemblyBufferInst self1 g i
+        engine.Ip.release_storage bufferBufferInst { self with failed := r } i3
+      engine.Ip.unfail_loop bufferBufferInst self1 g i
     else
       let i2 ← i + 1#usize
-      engine.Ip.unfail_loop reassemblyBufferInst self g i2
+      engine.Ip.unfail_loop bufferBufferInst self g i2
   else
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.next_id4,
-      self.next_handle, self.error_credit, self.error_send_credit,
-      self.received, self.transmitted, self.icmp, self.delivered, self.slots,
-      self.recent, self.sent, self.paths, self.routes, self.failed,
-      self.config, self.scratch)
+      self.error_credit, self.error_send_credit, self.received,
+      self.transmitted, self.icmp, self.delivered, self.delivered_chain,
+      self.slots, self.slot_chain, self.fragments, self.recent, self.sent,
+      self.paths, self.routes, self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::unfail]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.unfail
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (g : types.Address) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (g : types.Address) :
   Result (engine.Ip B Q S F H)
   := do
-  let (i, i1, i2, i3, i4, i5, i6, i7, q, q1, f, r, r1, f1, f2, r2, r3, r4, c,
-    v) ←
-    engine.Ip.unfail_loop reassemblyBufferInst self g 0#usize
+  let (i, i1, i2, i3, i4, i5, i6, q, q1, f, l, c, l1, c1, l2, f1, f2, r, r1,
+    r2, c2) ←
+    engine.Ip.unfail_loop bufferBufferInst self g 0#usize
   ok
     {
       now := i,
@@ -109,21 +111,22 @@ def engine.Ip.unfail
       ttl := i2,
       hop_limit := i3,
       next_id4 := i4,
-      next_handle := i5,
-      error_credit := i6,
-      error_send_credit := i7,
+      error_credit := i5,
+      error_send_credit := i6,
       received := q,
       transmitted := q1,
       icmp := f,
-      delivered := r,
-      slots := r1,
+      delivered := l,
+      delivered_chain := c,
+      slots := l1,
+      slot_chain := c1,
+      fragments := l2,
       recent := f1,
       sent := f2,
-      paths := r2,
-      routes := r3,
-      failed := r4,
-      config := c,
-      scratch := v
+      paths := r,
+      routes := r1,
+      failed := r2,
+      config := c2
     }
 
 end fictionet_engine_ip

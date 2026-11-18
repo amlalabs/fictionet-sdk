@@ -224,11 +224,51 @@ theorem time_limit : engine.TIME_LIMIT = 4611686018427387904#u64 := by
   unfold engine.TIME_LIMIT
   rfl
 
-/-- With a configuration the check accepts and a clock below 2^62, the
-translated constructor gives an engine related to the spec's start state. -/
-theorem new_related {B : Type} (bytes : B → List U8) (inst : reassembly.Buffer B)
+theorem chain_empty_len : types.Chain.EMPTY.len.val = 0 := by
+  unfold types.Chain.EMPTY
+  rfl
+
+theorem chain_empty_head : types.Chain.EMPTY.head = types.END := by
+  unfold types.Chain.EMPTY
+  rfl
+
+theorem chain_empty_tail : types.Chain.EMPTY.tail = types.END := by
+  unfold types.Chain.EMPTY
+  rfl
+
+/-- A new linked table holds nothing: it is well formed for no chains or for
+one empty chain, and that chain holds nothing. -/
+theorem links_new (T : Type) (N : Usize) (small : N.val ≤ endRow) :
+    ∃ l, types.Links.new T N = ok l ∧ LinksOk l [] ∧ LinksOk l [types.Chain.EMPTY] ∧
+      ChainHolds l types.Chain.EMPTY [] := by
+  unfold types.Links.new
+  have hs := core.array.from_fn.spec N
+    (types.Links.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption T N) ()
+    (fun _ _ => True) (fun _ (o : Option T) => o = none) trivial
+    (fun i g _ _ => by
+      simp [types.Links.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut])
+  obtain ⟨a, ha, empty⟩ := ok_of_spec hs
+  simp only [ha, bind_ok]
+  have hnone : ∀ r, r < N.val → a.val[r]? = some none := by
+    intro r hr
+    have inside : r < a.val.length := by simpa only [a.property] using hr
+    rw [List.getElem?_eq_getElem inside, empty r inside]
+  refine ⟨_, rfl, ?_, ?_, ?_⟩
+  all_goals
+    constructor <;>
+      simp [rowsOf, freeRows, chainRows, chainEnd, chain_empty_len, chain_empty_head,
+        chain_empty_tail, end_val] <;> (try omega)
+  all_goals
+    intro r hr
+    simp [hnone r hr]
+
+/-- With a configuration the check accepts, a clock below 2^62 and tables of
+at most `END` rows, the translated constructor gives an engine related to the
+spec's start state. -/
+theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffer B Draft)
     (Q S F H : Usize) (c : config.Config) (now : U64)
-    (checked : config.valid c S = ok true) (early : now.val < 2 ^ 62) :
+    (checked : config.valid c S = ok true) (early : now.val < 2 ^ 62)
+    (small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow) :
     ∃ s, engine.Ip.new Q S F H inst c now = ok (some s) ∧ s.config = c ∧
       Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val) := by
   unfold engine.Ip.new
@@ -236,7 +276,13 @@ theorem new_related {B : Type} (bytes : B → List U8) (inst : reassembly.Buffer
   simp only [↓reduceIte, time_limit]
   have late : ¬ now ≥ 4611686018427387904#u64 := by
     intro h; have := (UScalar.le_equiv _ _).mp h; simp at this; omega
-  simp only [late, ↓reduceIte]
+  have q_ok : ¬ Q > types.END := fun h => by
+    have := (UScalar.lt_equiv _ _).mp h; rw [end_val] at this; omega
+  have s_ok : ¬ S > types.END := fun h => by
+    have := (UScalar.lt_equiv _ _).mp h; rw [end_val] at this; omega
+  have f_ok : ¬ F > types.END := fun h => by
+    have := (UScalar.lt_equiv _ _).mp h; rw [end_val] at this; omega
+  simp only [late, q_ok, s_ok, f_ok, ↓reduceIte]
   obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U64 c.error_burst (by scalar_tac))
   rw [hb, bind_ok]
   have bound := c.error_burst.hBounds
@@ -246,24 +292,26 @@ theorem new_related {B : Type} (bytes : B → List U8) (inst : reassembly.Buffer
   obtain ⟨q, hq, qh⟩ := QueueProofs.new_spec (engine.Output B) Q
   obtain ⟨q1, hq1, q1h⟩ := QueueProofs.new_spec (engine.Frame B) Q
   obtain ⟨f, hf, fh⟩ := fifo_new (engine.IcmpOutgoing B) Q
-  obtain ⟨r, hr, rh⟩ := rows_new (engine.Delivered B) Q
-  obtain ⟨r1, hr1, r1h⟩ := rows_new (engine.Reassembly B F) S
+  obtain ⟨l, hl, -, lok, lh⟩ := links_new (engine.Delivery B) Q small.1
+  obtain ⟨l1, hl1, -, l1ok, l1h⟩ := links_new (engine.Reassembly B) S small.2.1
+  obtain ⟨l2, hl2, l2ok, -, -⟩ := links_new (engine.Fragment B) F small.2.2
   obtain ⟨f1, hf1, f1h⟩ := fifo_new engine.Recent H
   obtain ⟨f2, hf2, f2h⟩ := fifo_new (engine.Sent B) H
   obtain ⟨r2, hr2, r2h⟩ := rows_new engine.PathMtu H
   obtain ⟨r3, hr3, r3h⟩ := rows_new engine.Route H
   obtain ⟨r4, hr4, r4h⟩ := rows_new types.Address H
-  obtain ⟨v, hv, -⟩ := ok_of_spec
-    (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 65535#usize (by rfl))
-  simp only [hq, hq1, hf, hr, hr1, hf1, hf2, hr2, hr3, hr4, hv, bind_ok]
+  simp only [hq, hq1, hf, hl, hl1, hl2, hf1, hf2, hr2, hr3, hr4, bind_ok]
   refine ⟨_, rfl, rfl, ?_⟩
   have cv : credit.val = c.error_burst.val * 1000 := by simpa [hbv] using hcv
   exact
     { now := rfl, ttl := rfl, hopLimit := rfl
       errorCredit := by simp [IpSpec.Interface.start, conf, cv]
       errorSendCredit := by simp [IpSpec.Interface.start, conf, cv]
+      sizes := small
       received := ⟨[], qh, rfl⟩, transmitted := ⟨[], q1h, rfl⟩, icmp := ⟨[], fh, rfl⟩
-      delivered := ⟨[], rh, rfl⟩, slots := ⟨[], r1h, .nil⟩, recent := ⟨[], f1h, rfl⟩
+      delivered := ⟨lok, [], lh, rfl⟩
+      slots := ⟨l1ok, [], l1h, l2ok, .nil⟩
+      recent := ⟨[], f1h, rfl⟩
       sent := ⟨[], f2h, rfl⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
       failed := ⟨[], r4h, rfl⟩, controls := rfl, errors := rfl
       storage := IpSpec.Interface.start_storage _ _

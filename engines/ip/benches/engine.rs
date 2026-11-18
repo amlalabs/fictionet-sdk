@@ -15,11 +15,12 @@
 //! - `receive6`: the same over IPv6.
 //! - `echo4`: an ICMP Echo Request of 56 data octets is received, answered,
 //!   encoded and the reply frame taken.
-//! - `send4`: a 1400-octet send to an on-link host, the frame taken. Every
-//!   1024 sends the clock moves past the sent-packet lifetime, so the kept
-//!   history is released; that tick is counted, spread over the sends.
+//! - `send4`: a 1400-octet send to an on-link host, the frame taken, at a
+//!   fixed clock.
+//! - `receive4held`: `receive4` with Q - 1 deliveries held outstanding.
 //! - `reassemble4`: a 2800-octet datagram in two fragments is reassembled,
 //!   delivered, taken and released; counted per datagram.
+//! - `reassemble8`: the same datagram in eight fragments, last first.
 
 use std::hint::black_box;
 use std::rc::Rc;
@@ -41,8 +42,21 @@ impl AsRef<[u8]> for Buf {
 }
 
 impl Buffer for Buf {
-    fn copy_of(bytes: &[u8]) -> Self {
-        Buf(Rc::from(bytes))
+    type Draft = Vec<u8>;
+
+    fn draft(len: usize) -> Vec<u8> {
+        vec![0; len]
+    }
+
+    fn write(draft: &mut Vec<u8>, at: usize, bytes: &[u8]) {
+        let end = (at + bytes.len()).min(draft.len());
+        if at < end {
+            draft[at..end].copy_from_slice(&bytes[..end - at]);
+        }
+    }
+
+    fn seal(draft: Vec<u8>) -> Self {
+        Buf(Rc::from(draft))
     }
 }
 
@@ -205,13 +219,10 @@ fn main() {
             }
         }
         "send4" => {
+            // At a fixed clock: the sent history keeps the newest H, so sending
+            // never waits for time to pass.
             let payload = Buf(Rc::from(&data[..1400]));
-            let mut now = 0u64;
-            for n in 0..iterations {
-                if n % 1024 == 1023 {
-                    now += 130_000;
-                    assert!(e.step(Message::Tick(now)));
-                }
+            for _ in 0..iterations {
                 let request = Send {
                     source: Address::V4(u32::from_be_bytes(HOST4)),
                     destination: Address::V4(u32::from_be_bytes(PEER4)),
@@ -219,6 +230,10 @@ fn main() {
                     tos: 0,
                     hop_limit: None,
                     dont_fragment: true,
+                    options: Held {
+                        buf: payload.clone(),
+                        span: Span { start: 0, end: 0 },
+                    },
                     payload: Held {
                         buf: payload.clone(),
                         span: Span {
@@ -231,6 +246,43 @@ fn main() {
                 };
                 assert!(e.step(Message::Send(request)));
                 black_box(e.take_transmitted().expect("a frame"));
+            }
+        }
+        "receive4held" => {
+            // The same as `receive4` with Q - 1 deliveries outstanding: the
+            // per-packet cost does not grow with the table's fill.
+            let packet = Buf(Rc::from(ipv4(17, 1, 0x4000, &data[..1400])));
+            for _ in 0..63 {
+                assert!(e.step(Message::Packet4(packet.clone(), LinkCast::Unicast)));
+                black_box(e.take_received().expect("a delivery"));
+            }
+            for _ in 0..iterations {
+                assert!(e.step(Message::Packet4(packet.clone(), LinkCast::Unicast)));
+                take_delivery(&mut e);
+            }
+        }
+        "reassemble8" => {
+            // A 2800-octet datagram in eight fragments of 352 octets (the
+            // last 336), arriving last first.
+            let pieces: Vec<Buf> = (0..8)
+                .rev()
+                .map(|k| {
+                    let start = k * 352;
+                    let end = if k == 7 { 2800 } else { start + 352 };
+                    let more = if k == 7 { 0 } else { 0x2000 };
+                    Buf(Rc::from(ipv4(
+                        17,
+                        11,
+                        more | (start / 8) as u16,
+                        &data[start..end],
+                    )))
+                })
+                .collect();
+            for _ in 0..iterations {
+                for p in &pieces {
+                    assert!(e.step(Message::Packet4(p.clone(), LinkCast::Unicast)));
+                }
+                take_delivery(&mut e);
             }
         }
         "reassemble4" => {
@@ -253,5 +305,17 @@ fn main() {
         std::mem::size_of::<Message<Buf>>(),
         std::mem::size_of::<Output<Buf>>(),
         std::mem::size_of::<fictionet_engine_ip::Frame<Buf>>(),
+    );
+    println!(
+        "items: delivery {}, fragment {}, reassembly {}, sent {}, icmp {}, path {}, route {}, recent {}, address {}",
+        std::mem::size_of::<fictionet_engine_ip::Delivery<Buf>>(),
+        std::mem::size_of::<fictionet_engine_ip::Fragment<Buf>>(),
+        std::mem::size_of::<fictionet_engine_ip::Reassembly<Buf>>(),
+        std::mem::size_of::<fictionet_engine_ip::Sent<Buf>>(),
+        std::mem::size_of::<fictionet_engine_ip::IcmpOutgoing<Buf>>(),
+        std::mem::size_of::<fictionet_engine_ip::PathMtu>(),
+        std::mem::size_of::<fictionet_engine_ip::Route>(),
+        std::mem::size_of::<fictionet_engine_ip::Recent>(),
+        std::mem::size_of::<Address>(),
     );
 }

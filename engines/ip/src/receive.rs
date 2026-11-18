@@ -4,12 +4,12 @@
 use fictionet_codec::checksum;
 use fictionet_codec::parse::{Bytewise, Span};
 
+use crate::buffer::Buffer;
 use crate::engine::{
-    Control, Delivered, Delivery, IcmpOut, IcmpOutgoing, Ip, Output, Report, TransportError,
+    Control, Delivery, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
     delivery_storage, multicast4, multicast6, outgoing_storage,
 };
-use crate::reassembly::Buffer;
-use crate::types::{Address, Held, LinkCast};
+use crate::types::{Address, END, Held, LinkCast};
 use crate::wire::{be16, be32, be128, byte_at};
 
 /// The checks after which an IPv4 datagram is silently discarded
@@ -241,7 +241,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         !(multicast6(destination) & ((destination >> 112) & 0xf == 0))
     }
 
-    /// One received IPv4 datagram (`Message.packet4`).
+    /// One received IPv4 datagram (`Message.packet4`). Taken whatever it
+    /// holds; when its result does not fit, the engine is left as it was
+    /// (`Admitted.congested`). Not taken yet: options, and a Too Big report
+    /// with discovery on.
     pub(crate) fn packet4(&mut self, packet: B, link: LinkCast) -> bool {
         let lengths = match well_formed4(packet.as_ref()) {
             Some(lengths) => lengths,
@@ -265,7 +268,51 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if flags & 0x3fff != 0 {
             return self.fragment4(packet, total, link);
         }
+        if p[9] == 1 {
+            if self.too_big_missing4(&p[ihl..total]) {
+                return false;
+            }
+        }
+        if self.whole4(packet.clone(), ihl, total, link, END) {
+            return true;
+        }
+        // `Receive4.whole` may release a reassembly with the same identity
+        // when Don't Fragment is clear: that frees what the result needs.
+        if flags & 0x4000 == 0 {
+            let key = Key::V4 {
+                source,
+                destination,
+                protocol: p[9],
+                id: be16(p, 4),
+            };
+            let found = self.slot_of(&key);
+            if found < S {
+                let _ = self.whole4(packet, ihl, total, link, found);
+            }
+        }
+        true
+    }
+
+    /// Whether `icmp` is a Too Big report the engine does not take yet.
+    pub(crate) fn too_big_missing4(&self, icmp: &[u8]) -> bool {
+        (byte_at(icmp, 0) == 3) & (byte_at(icmp, 1) == 4) & self.config.discover4
+    }
+
+    /// `Receive4.whole`: an unfragmented datagram goes to its protocol, the
+    /// reassembly in row `release` (if any) going too. Returns whether its
+    /// result fit; when it did not, nothing changed.
+    fn whole4(
+        &mut self,
+        packet: B,
+        ihl: usize,
+        total: usize,
+        link: LinkCast,
+        release: usize,
+    ) -> bool {
+        let p = packet.as_ref();
         let reportable = self.may_report4(&p[..total], ihl, link);
+        let source = be32(p, 12);
+        let destination = be32(p, 16);
         let protocol = p[9];
         let header = Held {
             buf: packet.clone(),
@@ -294,10 +341,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             invoking,
             reportable,
             false,
+            release,
         )
     }
 
-    /// A whole IPv4 datagram goes to its protocol (`IpSpec.Dispatch4`).
+    /// A whole IPv4 datagram goes to its protocol (`IpSpec.Dispatch4`), the
+    /// reassembly in row `release` (if any) going too. Returns whether the
+    /// result fit; when it did not, nothing changed.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn dispatch4(
         &mut self,
@@ -309,6 +359,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         invoking: Held<B>,
         reportable: bool,
         fragmented: bool,
+        release: usize,
     ) -> bool {
         let spec = self.spec_dest4(destination);
         if (protocol == 50) | (protocol == 51) {
@@ -322,12 +373,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 payload,
                 invoking,
             };
-            return self.emit(Output::Ipsec(d));
+            return self.emit_freeing(Output::Ipsec(d), release);
         }
         if protocol == 1 {
             let group = self.config.broadcast_to4(destination) | multicast4(destination);
             if group & (byte_at(payload.bytes(), 0) == 8) {
                 // `Dispatch4.echoBroadcast`.
+                self.free_slot(release);
                 return true;
             }
             let c = Control {
@@ -340,9 +392,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 bytes: payload,
             };
             if !valid_icmp4(c.bytes.bytes()) {
+                // `Dispatch4.icmpBad`.
+                self.free_slot(release);
                 return true;
             }
-            return self.icmp4(c);
+            return self.icmp4(c, release);
         }
         if self.config.upper4.has(protocol) {
             let d = Delivery {
@@ -355,10 +409,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 payload,
                 invoking,
             };
-            return self.deliver(d);
+            return self.deliver(d, release);
         }
         // `Dispatch4.unknown`: Protocol Unreachable (RFC 1122 3.2.2.1).
         if !reportable {
+            self.free_slot(release);
             return true;
         }
         let r = Report {
@@ -368,12 +423,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             pointer: 0,
             invoking,
         };
-        self.report(r)
+        self.report(r, release)
     }
 
     /// Hands a datagram up and keeps its context until the transport is
-    /// done with it (`IpSpec.Machine.deliver`).
-    fn deliver(&mut self, d: Delivery<B>) -> bool {
+    /// done with it (`IpSpec.Machine.deliver`), the reassembly in row
+    /// `release` (if any) going first. Returns whether it fit.
+    fn deliver(&mut self, d: Delivery<B>, release: usize) -> bool {
         let one = 1 + delivery_storage(&d);
         if self.received.len() >= Q {
             return false;
@@ -381,67 +437,93 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if self.delivered.is_full() {
             return false;
         }
-        if !self.fits(2 * one) {
+        if !self.fits_after(2 * one, self.slot_charge(release)) {
             return false;
         }
-        let handle = self.next_handle;
-        if handle == u64::MAX {
-            return false;
-        }
-        self.next_handle = handle + 1;
+        self.free_slot(release);
         let kept = d.clone();
-        let _ = self.delivered.push(Delivered {
-            delivery: kept,
-            handle,
-        });
+        let mut chain = self.delivered_chain;
+        let pushed = self.delivered.push_back(&mut chain, kept);
+        self.delivered_chain = chain;
+        let row = match pushed {
+            Ok(row) => row,
+            Err(_) => return false,
+        };
+        let handle = self.handle_of(row);
         let _ = self.received.push(Output::Deliver(d, handle));
         self.storage += 2 * one;
         true
     }
 
-    /// Sends the error about `r` when it fits, else refuses the step.
-    pub(crate) fn report(&mut self, r: Report<B>) -> bool {
+    /// Sends the error about `r` when it fits, the reassembly in row
+    /// `release` (if any) going first: with the longest quote, else the
+    /// shortest. Returns whether one fit; when none did, nothing changed.
+    pub(crate) fn report(&mut self, r: Report<B>, release: usize) -> bool {
         let credit = self.error_credit;
-        match self.error_goes(&r, credit) {
-            Some(octets) => {
-                if self.icmp.len() >= Q {
-                    return false;
-                }
-                if !self.fits(octets) {
-                    return false;
-                }
-                self.error_action(r);
-                true
+        let freed = self.slot_charge(release);
+        let long = match self.error_goes(&r, credit, false) {
+            Some(octets) => octets,
+            None => {
+                // `ErrorAction.limited`, `disabled` or `noSource`.
+                self.free_slot(release);
+                return true;
             }
-            None => true,
+        };
+        if self.icmp.len() >= Q {
+            return false;
         }
+        if self.fits_after(long, freed) {
+            self.free_slot(release);
+            self.error_action(r, false);
+            return true;
+        }
+        let short = match self.error_goes(&r, credit, true) {
+            Some(octets) => octets,
+            None => return false,
+        };
+        if self.fits_after(short, freed) {
+            self.free_slot(release);
+            self.error_action(r, true);
+            return true;
+        }
+        false
     }
 
     /// A checked ICMP message (`IpSpec.IcmpAction`, IPv4).
-    fn icmp4(&mut self, c: Control<B>) -> bool {
+    fn icmp4(&mut self, c: Control<B>, release: usize) -> bool {
         let bytes = c.bytes.bytes();
         let kind = byte_at(bytes, 0);
         match kind {
-            8 => self.echo4(c),
-            0 | 14 => self.emit(Output::IcmpUser(c)),
-            3 | 11 | 12 => self.error4(c),
-            5 => self.redirect4(c),
+            8 => self.echo4(c, release),
+            0 | 14 => self.emit_freeing(Output::IcmpUser(c), release),
+            3 | 11 | 12 => self.transport_error(c, false, release),
+            5 => self.redirect4(c, release),
             // Address Mask and Timestamp services are not offered.
-            _ => true,
+            _ => {
+                self.free_slot(release);
+                true
+            }
         }
     }
 
     /// RFC 1122 3.2.2.6: Echo Reply to the sender (`IpSpec.echoReply4`).
-    fn echo4(&mut self, c: Control<B>) -> bool {
+    fn echo4(&mut self, c: Control<B>, release: usize) -> bool {
         let source = match c.spec_dest {
             Some(Address::V4(a)) => a,
-            _ => return true,
+            _ => {
+                self.free_slot(release);
+                return true;
+            }
         };
         let sender = match c.source {
             Address::V4(a) => a,
-            Address::V6(_) => return true,
+            Address::V6(_) => {
+                self.free_slot(release);
+                return true;
+            }
         };
         if !self.config.single_host4(sender) {
+            self.free_slot(release);
             return true;
         }
         let fits = self.emtu_s4(source, sender, 0);
@@ -473,15 +555,20 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             },
             fragment: false,
         };
-        self.outgoing(o)
+        self.outgoing(o, release)
     }
 
-    /// Queues an outgoing ICMP message when it fits.
-    fn outgoing(&mut self, o: IcmpOutgoing<B>) -> bool {
+    /// Queues an outgoing ICMP message when it fits, the reassembly in row
+    /// `release` (if any) going first.
+    fn outgoing(&mut self, o: IcmpOutgoing<B>, release: usize) -> bool {
         let charge = 1 + outgoing_storage(&o);
-        if !self.fits(charge) {
+        if self.icmp.len() >= Q {
             return false;
         }
+        if !self.fits_after(charge, self.slot_charge(release)) {
+            return false;
+        }
+        self.free_slot(release);
         match self.icmp.push(o) {
             Ok(()) => {
                 self.storage += charge;
@@ -492,19 +579,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// RFC 1122 3.2.2.1, 3.2.2.4, 3.2.2.5: a received error goes to the
-    /// transport its quote names (`IpSpec.reportReceived`). A Too Big
-    /// report that would change a Path MTU is not taken yet.
-    fn error4(&mut self, c: Control<B>) -> bool {
-        let bytes = c.bytes.bytes();
-        if (byte_at(bytes, 0) == 3) & (byte_at(bytes, 1) == 4) & self.config.discover4 {
-            return false;
-        }
-        self.transport_error(c, false)
-    }
-
-    /// The transport error for a quote whose protocol can be found
-    /// (`IpSpec.quotedProtocol4`, `quotedProtocol6`).
-    fn transport_error(&mut self, c: Control<B>, ipv6: bool) -> bool {
+    /// transport its quote names (`IpSpec.quotedProtocol4`, `quotedProtocol6`,
+    /// `IpSpec.reportReceived`).
+    fn transport_error(&mut self, c: Control<B>, ipv6: bool, release: usize) -> bool {
         let bytes = c.bytes.bytes();
         let quote_start = 8usize;
         let parsed = if bytes.len() < quote_start {
@@ -526,7 +603,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let found = match parsed {
             Some(found) => found,
-            None => return true,
+            None => {
+                self.free_slot(release);
+                return true;
+            }
         };
         let protocol = found.0;
         let position = found.1;
@@ -552,15 +632,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             original_header,
             quoted,
         };
-        self.emit(Output::TransportError(e))
+        self.emit_freeing(Output::TransportError(e), release)
     }
 
     /// RFC 1122 3.2.2.2: a Redirect from the current first hop updates the
     /// route cache (`IpSpec.IcmpAction.redirect4`).
-    fn redirect4(&mut self, c: Control<B>) -> bool {
+    fn redirect4(&mut self, c: Control<B>, release: usize) -> bool {
         let bytes = c.bytes.bytes();
         let code = byte_at(bytes, 1);
         if code > 3 {
+            self.free_slot(release);
             return true;
         }
         let gateway = be32(bytes, 4);
@@ -572,15 +653,19 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let ihl = (byte_at(q, 0) & 15) as usize * 4;
         let complete = (q.len() >= 20) & (byte_at(q, 0) >> 4 == 4) & (ihl >= 20) & (ihl <= q.len());
         if !complete {
+            self.free_slot(release);
             return true;
         }
         let sender = c.source;
         let destination = Address::V4(be32(q, 16));
         let tos = if code >= 2 { Some(byte_at(q, 1)) } else { None };
-        self.redirect(sender, destination, tos, Address::V4(gateway))
+        self.redirect_freeing(sender, destination, tos, Address::V4(gateway), release)
     }
 
-    /// One received IPv6 packet (`Message.packet6`).
+    /// One received IPv6 packet (`Message.packet6`). Taken whatever it
+    /// holds; when its result does not fit, the engine is left as it was.
+    /// Not taken yet: extension headers, Jumbo Payloads, and a Packet Too
+    /// Big with discovery on.
     pub(crate) fn packet6(&mut self, packet: B, group: bool) -> bool {
         let p = packet.as_ref();
         // `IpSpec.WellFormed6`.
@@ -612,6 +697,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if extension {
             return false;
         }
+        if nh == 58 {
+            if (byte_at(p, 40) == 2) & self.config.discover6 {
+                // A Packet Too Big that may change a Path MTU is not taken yet.
+                return false;
+            }
+        }
         let known = (nh == 50) | (nh == 51) | (nh == 58) | self.config.upper6.has(nh);
         if !known {
             // RFC 8200 4: an unrecognized Next Header, Parameter Problem
@@ -633,12 +724,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     },
                 },
             };
-            return self.report(r);
+            let _ = self.report(r, END);
+            return true;
         }
-        self.dispatch6(packet, limit, nh, 40, group, source, destination)
+        let _ = self.dispatch6(packet, limit, nh, 40, group, source, destination);
+        true
     }
 
     /// An upper-layer header reached by the walk (`IpSpec.Dispatch6`).
+    /// Returns whether the result fit; when it did not, nothing changed.
     #[allow(clippy::too_many_arguments)]
     fn dispatch6(
         &mut self,
@@ -719,7 +813,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if (protocol == 50) | (protocol == 51) {
             return self.emit(Output::Ipsec(d));
         }
-        self.deliver(d)
+        self.deliver(d, END)
     }
 
     /// A checked ICMPv6 message (`IpSpec.IcmpAction`, IPv6).
@@ -732,11 +826,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return self.emit(Output::IcmpUser(c));
         }
         if kind < 128 {
-            if (kind == 2) & self.config.discover6 {
-                // A Packet Too Big that may change a Path MTU is not taken yet.
-                return false;
-            }
-            return self.transport_error(c, true);
+            return self.transport_error(c, true, END);
         }
         // Multicast Listener messages go to their service.
         self.emit(Output::Icmp(c))
@@ -786,28 +876,70 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             },
             fragment: true,
         };
-        self.outgoing(o)
+        self.outgoing(o, END)
     }
 
-    /// The transport reports no listener for a datagram it was handed
-    /// (`Message.portUnreachable4`).
-    pub(crate) fn port_unreachable4(&mut self, packet: Held<B>, link: LinkCast) -> bool {
-        let p = packet.bytes();
+    /// The transport has no listener for the IPv4 delivery `handle` names
+    /// (`Message.portUnreachable4`, with that delivery's datagram as the
+    /// packet). Not taken when the handle names no outstanding IPv4
+    /// delivery whose datagram is well formed and addressed for `link`: the
+    /// spec then has no step.
+    pub(crate) fn port_unreachable4(&mut self, handle: u64, link: LinkCast) -> bool {
+        let row = self.delivered_at(handle);
+        if !self.row_unreachable_ok4(row, link) {
+            return false;
+        }
+        self.port_unreachable(row, false)
+    }
+
+    /// `unreachable_ok4` of the held delivery in row `row`; false when none.
+    fn row_unreachable_ok4(&self, row: usize, link: LinkCast) -> bool {
+        match self.delivered.get(row) {
+            Some(d) => self.unreachable_ok4(d, link),
+            None => false,
+        }
+    }
+
+    /// `unreachable_ok6` of the held delivery in row `row`; false when none.
+    fn row_unreachable_ok6(&self, row: usize) -> bool {
+        match self.delivered.get(row) {
+            Some(d) => self.unreachable_ok6(d),
+            None => false,
+        }
+    }
+
+    /// The checks of `Transition.portUnreachable4` on a held delivery.
+    fn unreachable_ok4(&self, d: &Delivery<B>, link: LinkCast) -> bool {
+        if d.source.is_v6() {
+            return false;
+        }
+        let p = d.invoking.bytes();
         let lengths = match well_formed4(p) {
             Some(lengths) => lengths,
             None => return false,
         };
-        let total = lengths.1;
-        if !self.addressed4(be32(p, 12), be32(p, 16), link) {
+        if lengths.1 != p.len() {
             return false;
         }
-        let invoking = &p[..total];
-        self.port_unreachable(invoking, false)
+        self.addressed4(be32(p, 12), be32(p, 16), link)
     }
 
-    pub(crate) fn port_unreachable6(&mut self, packet: Held<B>, group: bool) -> bool {
+    /// The same for IPv6 (`Message.portUnreachable6`).
+    pub(crate) fn port_unreachable6(&mut self, handle: u64, group: bool) -> bool {
         let _ = group;
-        let p = packet.bytes();
+        let row = self.delivered_at(handle);
+        if !self.row_unreachable_ok6(row) {
+            return false;
+        }
+        self.port_unreachable(row, true)
+    }
+
+    /// The checks of `Transition.portUnreachable6` on a held delivery.
+    fn unreachable_ok6(&self, d: &Delivery<B>) -> bool {
+        if !d.source.is_v6() {
+            return false;
+        }
+        let p = d.invoking.bytes();
         if p.len() < 40 {
             return false;
         }
@@ -817,98 +949,73 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if (be16(p, 4) == 0) & (p[6] == 0) {
             return false;
         }
-        let limit = 40 + payload_length6(p);
-        if limit > p.len() {
+        if 40 + payload_length6(p) != p.len() {
             return false;
         }
-        if !self.addressed6(be128(p, 8), be128(p, 24)) {
-            return false;
-        }
-        self.port_unreachable(&p[..limit], true)
+        self.addressed6(be128(p, 8), be128(p, 24))
     }
 
-    /// The first held delivery of the family whose invoking packet is
-    /// `invoking`.
-    fn find_invoking(&self, invoking: &[u8], ipv6: bool) -> Option<usize> {
-        let mut i = 0;
-        while i < self.delivered.len() {
-            let hit = match self.delivered.get(i) {
-                Some(d) => invokes(d, invoking, ipv6),
-                None => false,
-            };
-            if hit {
-                return Some(i);
-            }
-            i += 1;
-        }
-        None
-    }
-
-    /// The error verdict and the invoking packet of the held delivery at `at`.
-    fn context_at(&self, at: usize) -> Option<(bool, Held<B>)> {
-        match self.delivered.get(at) {
+    /// The error verdict and the invoking packet of the held delivery in row `row`.
+    fn context_at(&self, row: usize) -> Option<(bool, Held<B>)> {
+        match self.delivered.get(row) {
             Some(d) => Some(context_of(d)),
             None => None,
         }
     }
 
-    /// Finds the held delivery whose invoking packet is `invoking`, forgets
-    /// it, and reports Port Unreachable when its verdict allows.
-    fn port_unreachable(&mut self, invoking: &[u8], ipv6: bool) -> bool {
-        let at = match self.find_invoking(invoking, ipv6) {
-            Some(at) => at,
-            None => return false,
-        };
-        let context = match self.context_at(at) {
+    /// Forgets the held delivery in row `row` and reports Port Unreachable
+    /// when its verdict allows: with the longest quote, else the shortest.
+    /// When neither fits, nothing changes and the message is not taken.
+    fn port_unreachable(&mut self, row: usize, ipv6: bool) -> bool {
+        let context = match self.context_at(row) {
             Some(context) => context,
             None => return false,
         };
         let reportable = context.0;
-        let held = context.1;
         let r = Report {
             ipv6,
             kind: if ipv6 { 1 } else { 3 },
             code: if ipv6 { 4 } else { 3 },
             pointer: 0,
-            invoking: held,
+            invoking: context.1,
         };
-        if reportable {
-            let credit = self.error_credit;
-            if let Some(octets) = self.error_goes(&r, credit) {
-                if self.icmp.len() >= Q {
-                    return false;
-                }
-                // The context's storage is freed first.
-                let freed = self.delivered_charge(at);
-                let after = if self.storage >= freed {
-                    self.storage - freed
-                } else {
-                    0
-                };
-                if after > self.config.state_budget {
-                    return false;
-                }
-                if octets > self.config.state_budget - after {
-                    return false;
-                }
-                self.forget(at);
-                self.error_action(r);
+        if !reportable {
+            self.forget(row);
+            return true;
+        }
+        let credit = self.error_credit;
+        let long = match self.error_goes(&r, credit, false) {
+            Some(octets) => octets,
+            None => {
+                self.forget(row);
                 return true;
             }
+        };
+        if self.icmp.len() >= Q {
+            return false;
         }
-        self.forget(at);
-        true
+        // The context's storage is freed first.
+        let freed = self.delivered_charge(row);
+        if self.fits_after(long, freed) {
+            self.forget(row);
+            self.error_action(r, false);
+            return true;
+        }
+        let short = match self.error_goes(&r, credit, true) {
+            Some(octets) => octets,
+            None => return false,
+        };
+        if self.fits_after(short, freed) {
+            self.forget(row);
+            self.error_action(r, true);
+            return true;
+        }
+        false
     }
 }
 
-/// Whether a held delivery of the family was invoked by `invoking`.
-fn invokes<B: AsRef<[u8]>>(d: &Delivered<B>, invoking: &[u8], ipv6: bool) -> bool {
-    let family = d.delivery.source.is_v6() == ipv6;
-    family & crate::wire::same_bytes(d.delivery.invoking.bytes(), invoking)
-}
-
-fn context_of<B: Clone>(d: &Delivered<B>) -> (bool, Held<B>) {
-    (d.delivery.reportable, d.delivery.invoking.clone())
+fn context_of<B: Clone>(d: &Delivery<B>) -> (bool, Held<B>) {
+    (d.reportable, d.invoking.clone())
 }
 
 /// The ICMP checks for IPv4 (`IpSpec.ValidIcmp`): checksum, length and a

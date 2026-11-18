@@ -78,8 +78,10 @@ def engine.output_storage
     let i ← types.Address.octets r.source
     let i1 ← types.Address.octets r.destination
     let i2 ← i + i1
-    let i3 ← types.Held.len coreconvertAsRefBSliceU8Inst r.payload
-    i2 + i3
+    let i3 ← types.Held.len coreconvertAsRefBSliceU8Inst r.options
+    let i4 ← i2 + i3
+    let i5 ← types.Held.len coreconvertAsRefBSliceU8Inst r.payload
+    i4 + i5
   | engine.Output.RefusedSetting _ => ok 0#u64
   | engine.Output.Sizes _ _ => ok 0#u64
   | engine.Output.Source a => engine.spec_storage a
