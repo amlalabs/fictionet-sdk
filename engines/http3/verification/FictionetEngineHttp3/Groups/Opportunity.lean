@@ -28,8 +28,6 @@ inductive Opportunity where
 | Lower : Std.U64 → Opportunity
 | Upper : Std.U64 → Opportunity
 | Service : Opportunity
-| Resume : Std.U64 → Bool → Bool → Bool → Opportunity
-| Expire : Std.U64 → Opportunity
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Opportunity}::clone]:
     Source: 'engines/http3/src/lib.rs'

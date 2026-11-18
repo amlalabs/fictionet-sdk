@@ -97,7 +97,6 @@ def Http3.prepare_live
     else ok none
   | Event.Keepalive => Http3.prepare_keepalive self
   | Event.IdleClose => Http3.prepare_idle self
-  | Event.GracefulClose => ok none
   | Event.AbortConnection =>
     let p ← Http3.error self Error.NoError
     ok (some p)

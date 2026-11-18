@@ -79,8 +79,6 @@ def Http3.schedule
     then ok (some (Event.Drain 0#u64 count))
     else ok none
   | Opportunity.Service => Http3.service self
-  | Opportunity.Resume _ _ _ _ => ok none
-  | Opportunity.Expire _ => ok none
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::drive]:
     Source: 'engines/http3/src/lib.rs'

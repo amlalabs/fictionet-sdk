@@ -43,7 +43,6 @@ def peer_input (event : Event) : Result Bool := do
   | Event.Excessive => ok false
   | Event.Keepalive => ok false
   | Event.IdleClose => ok false
-  | Event.GracefulClose => ok false
   | Event.AbortConnection => ok false
   | Event.TransportClosed _ => ok false
   | Event.OriginInvalid => ok false

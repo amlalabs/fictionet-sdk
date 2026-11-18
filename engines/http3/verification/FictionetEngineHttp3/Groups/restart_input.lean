@@ -43,7 +43,6 @@ def restart_input (event : Event) : Result Bool := do
   | Event.Excessive => ok false
   | Event.Keepalive => ok false
   | Event.IdleClose => ok false
-  | Event.GracefulClose => ok false
   | Event.AbortConnection => ok true
   | Event.TransportClosed _ => ok true
   | Event.OriginInvalid => ok false

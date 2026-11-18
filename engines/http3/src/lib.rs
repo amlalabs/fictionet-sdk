@@ -322,7 +322,6 @@ pub enum Event {
     Excessive,
     Keepalive,
     IdleClose,
-    GracefulClose,
     AbortConnection,
     TransportClosed(CloseCause),
     OriginInvalid,
@@ -336,20 +335,14 @@ pub enum Event {
 }
 
 /// A chance the driver offers the engine (`Opportunity` in the spec): room
-/// in the provider's or the application's outlet, a service turn, or a
-/// chance to resume one stream or expire one push.
+/// in the provider's or the application's outlet, or a service turn. The
+/// spec's `resume` and `expire` opportunities wait for retained sections
+/// and pushes, which this engine does not hold yet.
 #[derive(Clone, Copy, Debug)]
 pub enum Opportunity {
     Lower(u64),
     Upper(u64),
     Service,
-    Resume {
-        stream: u64,
-        duplicates: bool,
-        excess: bool,
-        repair: bool,
-    },
-    Expire(u64),
 }
 
 /// Why `handle` refused an event (`Output.Refusal`): an application call
@@ -767,7 +760,6 @@ fn world(event: &Event) -> bool {
         Event::OpenQpack(_) => true,
         Event::Allocate(_) => true,
         Event::AbandonAllocation { .. } => true,
-        Event::GracefulClose => true,
         Event::AbortConnection => true,
         _ => false,
     }
@@ -1036,8 +1028,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
-    /// `dispatch`. Nothing is ever retained for resumption and no push is
-    /// remembered, so those opportunities choose nothing.
+    /// `dispatch`.
     fn schedule(&self, opportunity: Opportunity) -> Option<Event> {
         match opportunity {
             Opportunity::Lower(room) => {
@@ -1063,8 +1054,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 }
             }
             Opportunity::Service => self.service(),
-            Opportunity::Resume { .. } => None,
-            Opportunity::Expire(_) => None,
         }
     }
 
@@ -1273,8 +1262,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             }
             Event::Keepalive => self.prepare_keepalive(),
             Event::IdleClose => self.prepare_idle(),
-            // No GOAWAY has been sent (`gracefulClose` needs one).
-            Event::GracefulClose => None,
             Event::AbortConnection => Some(self.error(Error::NoError)),
             Event::TransportClosed(cause) => self.prepare_closed(*cause),
             Event::OriginInvalid => Some((Transition::OriginInvalid, self.plus_upper(1))),

@@ -333,7 +333,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(26) {
+        match self.below(25) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -397,8 +397,7 @@ impl Events {
             21 => Event::IdleClose,
             22 => Event::Excessive,
             23 => Event::OriginInvalid,
-            24 => Event::ServiceUnavailable,
-            _ => Event::GracefulClose,
+            _ => Event::ServiceUnavailable,
         }
     }
 }

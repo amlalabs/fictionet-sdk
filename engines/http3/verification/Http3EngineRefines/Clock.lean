@@ -4,7 +4,7 @@ import Http3EngineRefines.Steps
 
 Both sides of `prepare_live` for `tick`, `transportActivity`, `excessive`,
 `abortConnection`, `transportClosed`, `originInvalid`,
-`serviceUnavailable`, `gracefulClose`, `keepalive` and `idleClose` (RFC 9114
+`serviceUnavailable`, `keepalive` and `idleClose` (RFC 9114
 sections 3.2, 5 and 8). -/
 
 open Aeneas Aeneas.Std Result
@@ -237,12 +237,6 @@ theorem live_excessive (h : Rel c s a) (closed : a.closed = false)
       · rw [h.unfilled.pushIds] at hp; simp at hp
       · rw [h.config.unknownBytes, h.unknownBytes] at hv
         exact hx ((u64_lt _ _).mpr hv)
-
-theorem live_graceful (h : Rel c s a) :
-    ∃ o, Http3.prepare_live s .GracefulClose = ok o ∧ Prepared c s a .gracefulClose o := by
-  refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
-  cases hc with
-  | gracefulClose sent _ => exact sent h.unfilled.sentGoaway
 
 theorem live_fallback (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .serviceUnavailable) :
