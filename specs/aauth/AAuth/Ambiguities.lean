@@ -67,7 +67,7 @@ def eligibleAfterRevocation (now : Nat) (token : Token) (recordUntil : Option Na
     | some untilTime => untilTime < now
 
 def conservativeRevocationEnd (claimedExpiry receipt maxLifetime tolerance : Nat) : Nat :=
-  max claimedExpiry (receipt + maxLifetime + tolerance)
+  max claimedExpiry (receipt + maxLifetime) + tolerance
 
 theorem missing_revocation_endpoint :
     eligibleAfterRevocation 150 firstToken none ∧
@@ -254,5 +254,52 @@ def pollDeferred (now deadline : Nat) (forgetAfter : Option Nat) : PollResponse 
 theorem deferred_terminal_expiry_retires_url :
     let first := pollDeferred 115 110 (some 130)
     first.1 = .expired ∧ (pollDeferred 116 110 first.2).1 = .gone := by decide
+
+/-! Related drafting issues in the pinned revisions. These predicates describe
+  alternatives for the draft, independently of the configured machine. -/
+
+structure ServedDocument where
+  uri : String
+  digest : String
+  bytes : String
+
+def stableByUri (first next : ServedDocument) : Prop :=
+  first.uri = next.uri → first.bytes = next.bytes
+
+def stableByVersion (first next : ServedDocument) : Prop :=
+  first.uri = next.uri ∧ first.digest = next.digest → first.bytes = next.bytes
+
+/-- R3 §7.2 describes both URI-wide byte stability and updates at the same URI.
+    The two different digest values stand for the old and new versions. -/
+theorem r3_same_uri_new_version :
+    let first : ServedDocument := ⟨"https://resource.example/r3", "old", "{\"version\":1}"⟩
+    let next : ServedDocument := ⟨"https://resource.example/r3", "new", "{\"version\":2}"⟩
+    stableByVersion first next ∧ ¬ stableByUri first next := by
+  unfold stableByVersion stableByUri
+  decide
+
+inductive OperationDisposition where
+  | serve | challenge | reject
+  deriving DecidableEq
+
+def grantFirst (granted perCall : List String) (operation : String) : OperationDisposition :=
+  if operation ∈ granted then .serve else if operation ∈ perCall then .challenge else .reject
+
+def challengeFirst (granted perCall : List String) (operation : String) : OperationDisposition :=
+  if operation ∈ perCall then .challenge else if operation ∈ granted then .serve else .reject
+
+/-- R3 §9.1 lists immediate grant first. R3 §11.6 requires a per-call challenge. -/
+theorem r3_grant_overlap_precedence :
+    grantFirst ["send"] ["send"] "send" = .serve ∧
+      challengeFirst ["send"] ["send"] "send" = .challenge := by decide
+
+def retryAfterCredentialCheck (now expiry retainUntil : Nat) (body : String) : RetryResponse :=
+  if now < expiry then retryFromResult now retainUntil body else .refused
+
+/-- Strict JWT expiry in AAuth §11.5.2 can precede the end of retention in
+    AAuth §§6.5.1 and 13.2. The poll carries the same previously accepted token. -/
+theorem deferred_cache_at_token_expiry :
+    retryAfterCredentialCheck 120 120 130 "saved" = .refused ∧
+      retryFromResult 120 130 "saved" = .retained "saved" := by decide
 
 end AAuth.Ambiguities
