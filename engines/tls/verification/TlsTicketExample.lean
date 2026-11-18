@@ -28,10 +28,13 @@ namespace HandshakeExample
 
 noncomputable section
 
-/-- The PSK codec, also decoding the ServerHello's pre_shared_key. -/
+/-- The PSK codec, also decoding the ServerHello's pre_shared_key and a
+NewSessionTicket's early_data with QUIC's sentinel size 0xffffffff (RFC 9001
+section 4.6.1). -/
 def ticketExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtValue :=
   match place, kind with
   | .sh, 41 => if bytes = [0, 0] then some (.selectedPsk 0) else none
+  | .ticket, 42 => if bytes = [0xff, 0xff, 0xff, 0xff] then some (.earlyLimit 0xffffffff) else none
   | _, _ => pskExtension place kind bytes
 
 /-- The PSK codec's message decoder, also decoding `pskHello`. -/
@@ -43,30 +46,43 @@ def ticketCodec : Codec := { pskCodec with decode := ticketMessage, extension :=
 
 theorem ticketExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (h : ticketExtension p t b = some v) :
-    (p = .sh ∧ t = 41 ∧ b = [0, 0] ∧ v = .selectedPsk 0) ∨ pskExtension p t b = some v := by
+    (p = .sh ∧ t = 41 ∧ b = [0, 0] ∧ v = .selectedPsk 0) ∨
+      (p = .ticket ∧ t = 42 ∧ b = [0xff, 0xff, 0xff, 0xff] ∧ v = .earlyLimit 0xffffffff) ∨
+      pskExtension p t b = some v := by
   unfold ticketExtension at h
   split at h
   · split at h
     · cases h; exact Or.inl ⟨rfl, rfl, by assumption, rfl⟩
     · cases h
-  · exact Or.inr h
+  · split at h
+    · cases h; exact Or.inr (Or.inl ⟨rfl, rfl, by assumption, rfl⟩)
+    · cases h
+  · exact Or.inr (Or.inr h)
 
 theorem ticketExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (h : pskExtension p t b = some v) : ticketExtension p t b = some v := by
   unfold ticketExtension
   split
   · simp [pskExtension, retryExtension, extension] at h
+  · simp [pskExtension, retryExtension, extension] at h
   · exact h
+
+/-- RFC 8446 section 4.2.10: the NewSessionTicket early_data body is the
+four-octet max_early_data_size. -/
+theorem sentinelParses : Tls.earlyDataNST.Parses [0xff, 0xff, 0xff, 0xff] 0xffffffff := by
+  simp +decide [Tls.earlyDataNST, Tls.Grammar.Parses, Tls.u32G]
 
 theorem ticketCodec_extensions : CodecExtensions ticketCodec := by
   have old := pskCodec_extensions
   constructor
   · intro p t b v inter dec
-    rcases ticketExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | h
+    rcases ticketExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ | h
     · exact ⟨rfl, rfl, selectedParses⟩
+    · exact ⟨rfl, rfl, sentinelParses⟩
     · exact old.sound p t b v inter h
   · intro p t b v inter dec
-    rcases ticketExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | h
+    rcases ticketExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ | h
+    · rfl
     · rfl
     · exact ticketExtension_old (old.context p t b v inter h)
 
@@ -243,7 +259,7 @@ theorem pskReplyStep :
         (SendChunks.done pskHeard)
   exact Step.send pskHeard pskHeard (.serverHello pskReply) .encryptedExtensions _
     failed closed canceled (by simp +decide)
-    pskReplyChecks.1 pskReplyChecks.2 pskReply_encodable chunk
+    pskReplyChecks.1 pskReplyChecks.2 pskReply_encodable chunk (by simp only [pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- What the EncryptedExtensions and Finished are checked against: the
 state after the ServerHello holds PSK 0 for suite 0x1301 and writes under
@@ -291,7 +307,7 @@ theorem pskExtensionsStep :
     (by simp +decide [hello, serverConfig, config])
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.Bound.Holds, Tls.vec])
-    chunk
+    chunk (by simp only [pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem pskExtendedIs : pskExtended.failed = false ∧ pskExtended.writeClosed = false ∧
     pskExtended.writeCanceled = false ∧ pskExtended.phase = .serverAuth ∧
@@ -337,7 +353,7 @@ theorem pskFinishedStep :
     (by simp +decide [phase, psk, hash, finished, finishedBytes, serverConfig, config])
     trivial
     (by simp +decide)
-    chunk
+    chunk (by simp only [pskExtended, bumpWrite_outgoing, pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem pskFinishedIs : pskFinished.failed = false ∧ pskFinished.writeClosed = false ∧
     pskFinished.writeCanceled = false ∧ pskFinished.phase = .clientStart ∧
@@ -383,7 +399,7 @@ theorem ticketStep :
     (by simp +decide [nonces, serverConfig, config])
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.newSessionTicketG, Tls.extsG,
       Tls.listVec, Tls.Bound.Holds, Tls.vec])
-    chunk
+    chunk (by simp only [pskFinished, bumpWrite_outgoing, pskExtended, pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem ticketedTickets : pskTicketed.tickets = [] := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nonces, tickets⟩ := pskFinishedIs
