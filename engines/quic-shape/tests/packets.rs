@@ -1295,11 +1295,27 @@ fn spent_keys_refuse_to_send() {
             .send_stream(&mut packet, row, &data(5), false, Time(1))
             .is_ok()
     );
+    packet.fill(0xab);
+    let flight = client.application.in_flight;
     assert!(matches!(
         client.send_stream(&mut packet, row, &data(5), false, Time(1)),
         Err(SendRefusal::KeysSpent)
     ));
+    assert!(packet.iter().all(|&byte| byte == 0xab));
     assert_eq!(client.application.len, 2);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.streams.send_next[row], 10);
+    assert_eq!(client.application_write.as_ref().unwrap().packets, 2);
+
+    client.application_write = None;
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &data(5), false, Time(1)),
+        Err(SendRefusal::NoKeys)
+    ));
+    assert!(packet.iter().all(|&byte| byte == 0xab));
+    assert_eq!(client.application.len, 2);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.streams.send_next[row], 10);
 }
 
 #[test]
