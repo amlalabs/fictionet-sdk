@@ -3815,6 +3815,12 @@ def canonicalHost (host : String) : String :=
     | none => host
   else host
 
+/-- RFC 3986 section 3.2.3: port = *DIGIT, read as a decimal number. Only
+    digits: `String.toNat?` alone also reads `_` as a digit separator, which
+    would make "4_43" the port 443. -/
+def portNumber (port : String) : Option Nat :=
+  if port.toList.all Char.isDigit then port.toNat? else none
+
 /-- RFC 3986 sections 3.2 and 6.2.3: only the host is folded. Default
     HTTP/HTTPS ports disappear; an explicit nondefault port is retained.
     Bracketed IP literals are not split at their internal colons. -/
@@ -3825,12 +3831,12 @@ def originKey (scheme authority : Bytes) : Bytes × Bytes :=
   let parts := if text.startsWith "[" then text.splitOn "]:" else text.splitOn ":"
   let normalized := match parts with
     | [host, port] =>
-      let defaultPort := port.isEmpty || (scheme == ascii "http" && port.toNat? == some 80) ||
-        (scheme == ascii "https" && port.toNat? == some 443)
+      let defaultPort := port.isEmpty || (scheme == ascii "http" && portNumber port == some 80) ||
+        (scheme == ascii "https" && portNumber port == some 443)
       let host := if text.startsWith "[" then host ++ "]" else host
       let host := canonicalHost host
       if defaultPort then ascii host else
-        match port.toNat? with
+        match portNumber port with
         | some n => ascii (host ++ ":" ++ toString n)
         | none => normalized
     | _ => ascii (canonicalHost text)
@@ -3862,7 +3868,7 @@ def connectAuthorityValid (authority : Bytes) : Bool :=
   let parts := if text.startsWith "[" then text.splitOn "]:" else text.splitOn ":"
   match parts with
   | [host, port] => !host.isEmpty && !(authority.any (fun b => (ascii "@/?#").contains b)) &&
-      !port.isEmpty && port.toNat?.any (· < 65536)
+      !port.isEmpty && (portNumber port).any (· < 65536)
   | _ => false
 
 /-- RFC 9113 section 8.3.1; RFC 3986 section 3.1: a scheme starts with
