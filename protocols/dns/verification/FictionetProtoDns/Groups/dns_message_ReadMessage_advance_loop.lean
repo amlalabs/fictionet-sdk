@@ -41,9 +41,10 @@ def dns_message.ReadMessage.advance_loop
   Result ((fictionet_codec.layout.Record dns_message.Header dns_message.Error
     dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts) × (Array
     Std.U8 16384#usize) × Std.Usize × (Array Std.U16 4#usize) × Std.Usize ×
-    dns_message.Name × (Array Std.U16 5#usize) × Std.Usize ×
-    dns_message.Record × dns_message.DataRule × (Option (core.result.Result
-    (fictionet_codec.parse.Fed dns_message.Event) dns_message.Error)))
+    dns_message.Name × (Array (Std.U16 × Std.U8) 128#usize) × (Array Std.U16
+    5#usize) × Std.Usize × dns_message.Record × dns_message.DataRule ×
+    (Option (core.result.Result (fictionet_codec.parse.Fed dns_message.Event)
+    dns_message.Error)))
   := do
   let s ← lift (Array.to_slice self.counts)
   let o ←
@@ -59,14 +60,15 @@ def dns_message.ReadMessage.advance_loop
     dns_message.ReadMessage.advance_loop { self with «section» := i }
   else
     ok (self.header, self.lengths, self.offset, self.counts, self.section,
-      self.name, self.fixed, self.have, self.record, self.data, self.out)
+      self.name, self.labels, self.fixed, self.have, self.record, self.data,
+      self.out)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::advance]:
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.ReadMessage.advance
   (self : dns_message.ReadMessage) : Result dns_message.ReadMessage := do
-  let (r, a, i, a1, i1, n, a2, i2, r1, dr, o) ←
+  let (r, a, i, a1, i1, n, a2, a3, i2, r1, dr, o) ←
     dns_message.ReadMessage.advance_loop self
   let s ←
     if i1 >= 4#usize
@@ -83,7 +85,8 @@ def dns_message.ReadMessage.advance
       «section» := i1,
       «name» := n,
       scan := ns,
-      fixed := a2,
+      labels := a2,
+      fixed := a3,
       «have» := i2,
       record := r1,
       data := dr,

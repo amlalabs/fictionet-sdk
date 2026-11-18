@@ -50,16 +50,17 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.byte
   then ok self
   else
     let o ← lift (Usize.checked_add self.offset 1#usize)
-    let (a, ns, i, result) ←
+    let (a, ns, a1, i, result) ←
       match o with
       | none =>
-        ok (self.lengths, self.scan, self.offset, core.result.Result.Err
-          dns_message.Error.Length)
+        ok (self.lengths, self.scan, self.labels, self.offset,
+          core.result.Result.Err dns_message.Error.Length)
       | some «end» =>
         do
-        let (ns1, a1) ←
+        let (ns1, a2, a3) ←
           dns_message.NameScan.byte self.scan byte self.offset self.lengths
-        ok (a1, ns1, «end», ns1.result)
+            self.labels
+        ok (a2, ns1, a3, «end», ns1.result)
     match result with
     | core.result.Result.Ok b1 =>
       if b1
@@ -68,6 +69,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.byte
           {
             lengths := a,
             scan := ns,
+            labels := a1,
             offset := i,
             done := true,
             out :=
@@ -76,12 +78,13 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.byte
                 (fictionet_codec.parse.Fed.Last
                 { wire := { start := ns.start, «end» := i } })))
           }
-      else ok { self with lengths := a, scan := ns, offset := i }
+      else ok { self with lengths := a, scan := ns, labels := a1, offset := i }
     | core.result.Result.Err error =>
       ok
         {
           lengths := a,
           scan := ns,
+          labels := a1,
           offset := i,
           done := true,
           out := (some (core.result.Result.Err error))
