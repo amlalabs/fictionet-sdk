@@ -102,25 +102,28 @@ def signed (negative : Bool) (magnitude : Nat) : Int :=
 def maxInteger : Nat := 999999999999999
 def maxDecimal : Nat := 999999999999999
 
-def number : Parser Bare := fun input => do
-  let (negative, core) := match input with
-    | '-' :: rest => (true, rest)
-    | _ => (false, input)
+def numberSign : List Char → Bool × List Char
+  | '-' :: rest => (true, rest)
+  | input => (false, input)
+
+def numberTail (negative : Bool) (whole : List Char) : Parser Bare
+  | '.' :: tail =>
+    let (fraction, rest) := takeWhile digits tail
+    let length := fraction.length
+    let magnitude := 1000 * numberValue whole + 10 ^ (3 - length) * numberValue fraction
+    if whole.length ≤ 12 && 1 ≤ length && length ≤ 3 && magnitude ≤ maxDecimal then
+      some (.decimal (signed negative magnitude), rest)
+    else none
+  | suffix =>
+    let magnitude := numberValue whole
+    if whole.length ≤ 15 && magnitude ≤ maxInteger then
+      some (.integer (signed negative magnitude), suffix)
+    else none
+
+def number : Parser Bare := fun input =>
+  let (negative, core) := numberSign input
   let (whole, suffix) := takeWhile digits core
-  if whole.isEmpty then none else
-    match suffix with
-    | '.' :: tail => do
-      let (fraction, rest) := takeWhile digits tail
-      let length := fraction.length
-      let magnitude := 1000 * numberValue whole + 10 ^ (3 - length) * numberValue fraction
-      if whole.length ≤ 12 && 1 ≤ length && length ≤ 3 && magnitude ≤ maxDecimal then
-        some (.decimal (signed negative magnitude), rest)
-      else none
-    | _ =>
-      let magnitude := numberValue whole
-      if whole.length ≤ 15 && magnitude ≤ maxInteger then
-        some (.integer (signed negative magnitude), suffix)
-      else none
+  if whole.isEmpty then none else numberTail negative whole suffix
 
 def parseString : Parser (List Char)
   | '"' :: rest => some ([], rest)
@@ -417,18 +420,18 @@ def serializeKey : Key → Option (List Char)
   | c :: rest => if keyStart c && rest.all keyChar then some (c :: rest) else none
 
 def uniqueKeys (entries : OrderedMap α) : Bool :=
-  (entries.map Prod.fst).eraseDups.length == entries.length
+  decide (entries.map Prod.fst).Nodup
+
+def serializeParameter (entry : Key × Bare) : Option (List Char) := do
+  let name ← serializeKey entry.1
+  match entry.2 with
+  | .boolean true => some (';' :: name)
+  | value => do
+    let value ← serializeBare value
+    some (';' :: name ++ '=' :: value)
 
 def serializeParameters (entries : Parameters) : Option (List Char) := do
-  if !uniqueKeys entries then none else
-    let parts ← entries.mapM fun (name, value) => do
-      let name ← serializeKey name
-      match value with
-      | .boolean true => some (';' :: name)
-      | _ => do
-        let value ← serializeBare value
-        some (';' :: name ++ '=' :: value)
-    some parts.flatten
+  if uniqueKeys entries then List.flatten <$> entries.mapM serializeParameter else none
 
 def serializeItem (value : Item) : Option (List Char) := do
   let bare ← serializeBare value.bare
@@ -518,19 +521,23 @@ theorem signed_magnitude (negative : Bool) (magnitude : Nat) :
 theorem integer_parse_bound (h : number input = some (.integer n, suffix)) :
     n.natAbs ≤ maxInteger := by
   unfold number at h
-  dsimp at h
-  split at h <;> dsimp at h <;> split at h
-  all_goals try contradiction
-  all_goals split at h <;> split at h <;> simp_all
+  split at h
+  split at h
+  split at h
+  · contradiction
+  unfold numberTail at h
+  all_goals split at h <;> dsimp at h <;> split at h <;> simp_all
   all_goals rw [← h.1, signed_magnitude]; exact And.right (by assumption)
 
 theorem decimal_parse_bound (h : number input = some (.decimal n, suffix)) :
     n.natAbs ≤ maxDecimal := by
   unfold number at h
-  dsimp at h
-  split at h <;> dsimp at h <;> split at h
-  all_goals try contradiction
-  all_goals split at h <;> split at h <;> simp_all
+  split at h
+  split at h
+  split at h
+  · contradiction
+  unfold numberTail at h
+  all_goals split at h <;> dsimp at h <;> split at h <;> simp_all
   all_goals rw [← h.1, signed_magnitude]; exact And.right (by assumption)
 
 theorem parseString_size (h : parseString input = some (value, suffix)) :
@@ -823,31 +830,42 @@ private theorem encode64_binChar (input : List UInt8) : (encode64 input).all bin
       base64Char_binChar _ (by omega : b.toNat % 16 * 4 + c.toNat / 64 < 64),
       base64Char_binChar _ (by omega : c.toNat % 64 < 64), ih]
 
-private theorem takeWhile_binary_close (body : List Char) (h : body.all binChar = true) :
-    takeWhile (· != ':') (body ++ [':']) = (body, [':']) := by
+private theorem takeWhile_binary_close (body tail : List Char) (h : body.all binChar = true) :
+    takeWhile (· != ':') (body ++ ':' :: tail) = (body, ':' :: tail) := by
   induction body with
   | nil => rfl
   | cons c rest ih =>
     simp only [List.all_cons, Bool.and_eq_true, binChar] at h
     simp [takeWhile, h.1.2, ih h.2]
 
+theorem bytes_prefix_roundTrip (value : List UInt8) (wire tail : List Char)
+    (encoded : serializeBare (.bytes value) = some wire) :
+    bare (wire ++ tail) = some (.bytes value, tail) := by
+  simp [serializeBare] at encoded
+  subst wire
+  have closed := takeWhile_binary_close (encode64 value) tail (encode64_binChar value)
+  simp [List.append_assoc, bare.eq_3, closed, decode64_encode64]
+
+theorem encode64_ascii (value : List UInt8) : (encode64 value).all (·.toNat < 128) = true := by
+  have valid := encode64_binChar value
+  rw [List.all_eq_true] at valid ⊢
+  intro c member
+  have hc := valid c member
+  simp only [binChar, Bool.and_eq_true] at hc
+  exact hc.1
+
 theorem bytesItem_roundTrip (value : List UInt8) :
     let field := Field.item ⟨.bytes value, []⟩
     (serializeBytes field >>= parseBytes .item) = some field := by
   have valid := encode64_binChar value
-  have payloadAscii : (encode64 value).all (·.toNat < 128) = true := by
-    rw [List.all_eq_true] at valid ⊢
-    intro c member
-    have hc := valid c member
-    simp only [binChar, Bool.and_eq_true] at hc
-    exact hc.1
   have ascii : (':' :: encode64 value ++ [':']).all (·.toNat < 128) = true := by
-    simp [List.all_append, payloadAscii]
+    simp [List.all_append, encode64_ascii]
   simp only [serializeBytes, serialize, serializeItem, serializeBare]
   change parseBytes .item (List.map (fun c : Char => UInt8.ofNat c.toNat)
     ((':' :: encode64 value ++ [':']) ++ [])) = some (.item ⟨.bytes value, []⟩)
   simp only [List.append_nil, parseBytes, ascii_octet_roundTrip _ ascii, parse, ascii]
-  simp [List.dropWhile, sp, item, bare, takeWhile_binary_close _ valid, decode64_encode64, parameters]
+  simp [List.dropWhile, sp, item, bare, takeWhile_binary_close _ [] valid,
+    decode64_encode64, parameters]
 
 theorem invalid_field_never_partially_accepted
     (h : parseBytes kind (combine location name lines) = none)
