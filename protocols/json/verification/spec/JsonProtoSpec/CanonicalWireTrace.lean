@@ -181,22 +181,22 @@ private theorem words_append {rel : Token → List Char → Prop} {tokens tail :
   | cons first _ ih => exact .cons first ih
 
 private theorem StepTokens.canonical_words {capacity : Usize} {input : Slice U8}
-    {limits : fictionet_proto_json.Limits} {index : parse.Index capacity} {cursor following : parse.Cursor}
-    {tokens : List Token} (step : StepTokens input limits .Canonical index cursor following tokens) :
+    {limits : fictionet_proto_json.Limits} {index next : parse.Index capacity} {cursor following : parse.Cursor}
+    {tokens : List Token} (step : StepTokens input limits .Canonical index next cursor following tokens) :
     ∃ words, List.Forall₂ CanonicalWord tokens words ∧
       sourceSuffix input cursor.position = wireBytes words.flatten ++ sourceSuffix input following.position := by
   cases step with
-  | @close position parent kind skipped _ _ byte advanced =>
+  | @close position parent kind skipped _ _ byte advanced _ _ _ _ _ =>
     have same := skip_canonical_position skipped
     subst position
     cases kind
     · exact ⟨_, .cons .arrayClose .nil, source_byte_split byte (by decide) advanced⟩
     · exact ⟨_, .cons .objectClose .nil, source_byte_split byte (by decide) advanced⟩
-  | comma skipped byte advanced =>
+  | comma skipped byte advanced _ _ _ _ =>
     have same := skip_canonical_position skipped
     subst_vars
     exact ⟨_, .cons .comma .nil, source_byte_split byte (by decide) advanced⟩
-  | child skipped _ named parsed opened advanced =>
+  | child skipped _ named parsed opened advanced _ _ _ _ _ _ _ _ _ _ _ =>
     have same := skip_canonical_position skipped
     subst_vars
     obtain ⟨headers, before, headerSource⟩ := prefix_source named
