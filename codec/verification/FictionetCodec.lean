@@ -64,6 +64,7 @@ public import FictionetCodec.Groups.checksum_BLOCK_BYTES
 public import FictionetCodec.Groups.checksum_total_blocks_loop
 public import FictionetCodec.Groups.checksum_span_at
 public import FictionetCodec.Groups.checksum_add_wide
+public import FictionetCodec.Groups.checksum_le_word_at
 public import FictionetCodec.Groups.checksum_SHORT_BYTES
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
