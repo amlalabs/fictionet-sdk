@@ -598,7 +598,8 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- The IPv4 Identification stream is the core ChaCha20 stream, well
   formed (`EntropyProofs.Inv`), seeded with the configuration's `id_seed`.
   Its spec view, `EntropyProofs.view s.ids`, is the stream `IpSpec.IdDrawn`
-  draws from (RFC 7739 5, `IpIdentification.lean`). -/
+  draws from (RFC 7739 5, `IpIdentification.lean`); `fresh_id_spec`
+  (`IpRustIds.lean`) proves `fresh_id` makes that choice. -/
   ids : EntropyProofs.Inv EntropySpec.Generator.chacha20 () s.ids ∧
     (EntropyProofs.view s.ids).seed = EntropyProofs.seedOf s.config.id_seed
 
