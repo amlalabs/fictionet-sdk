@@ -1,0 +1,1309 @@
+import QuicConnMemory
+
+/-!
+# QUIC connection: memory bound (spec done check 1)
+
+Every state reachable from a valid start, under any sequence of inputs from
+the peer and the network, keeps its peer-driven storage within limits computed
+from the connection's configuration (`Bounded`, `reachable_bounded`).
+
+The limits sit at the protocol's own refusal points:
+
+* RFC 9000 section 12.3: each packet number space tracks at most
+  `receiveWindow` numbers below the next expected one; the receive floor
+  follows the largest received number (`WindowFloor`), and a packet below it
+  is a duplicate. Numbers owed an acknowledgment stay tracked (section 13.2.1),
+  so a packet that would push the floor past one is dropped (`WindowBlocked`).
+* RFC 9000 section 7.5: at most `cryptoBuffer` (at least 4096) CRYPTO bytes per
+  level are held for TLS; beyond that the frame is CRYPTO_BUFFER_EXCEEDED, or
+  after the handshake it may be discarded (`CryptoFull`).
+* RFC 9000 section 21.9 ("MAY respond ... by dropping packets"), RFC 9368
+  section 2.3 and RFC 9001 section 4.3: Initial packets retained for version
+  conversion, packets awaiting the stream engine's verdict and queued
+  PATH_RESPONSE data each stay within their configured limits; a packet that
+  would exceed one is dropped before processing (`ReceiveFull`).
+* RFC 9000 sections 8, 9 and 21.9: the connection holds state for at most
+  `pathLimit` peer addresses (`Known`), plus the one a client probes as the
+  server's preferred address. A datagram from an address it holds nothing for
+  credits nothing (its first processed packet does, `creditNew`), a packet
+  from a further new address is dropped before processing, and ICMP reports
+  and route failures about such an address are ignored. Only the latest
+  connection ID that arrived from each address is kept (`recordReceive`).
+
+Not yet covered: the history of the peer's retired connection IDs
+(`peerIds`, `peerRetired`). Active peer IDs are limited by
+active_connection_id_limit and unacknowledged retirements by twice that
+(RFC 9000 sections 5.1.1 and 5.1.2), but a retired and acknowledged ID stays
+in `peerIds`, so a peer that keeps issuing and retiring IDs grows that history.
+Forgetting it needs `addPeerId` to treat a late copy of a forgotten
+NEW_CONNECTION_ID frame below Retire Prior To as one more retirement.
+-/
+
+namespace QuicConnSpec
+
+open QuicSpec
+
+/-! ## Counting -/
+
+theorem AtMost.mono {P Q : α → Prop} {n : Nat} (sub : ∀ x, Q x → P x) (h : AtMost P n) :
+    AtMost Q n :=
+  fun items distinct members => h items distinct (fun x member => sub x (members x member))
+
+theorem AtMost.le {P : α → Prop} {n m : Nat} (le : n ≤ m) (h : AtMost P n) : AtMost P m :=
+  fun items distinct members => Nat.le_trans (h items distinct members) le
+
+/-- Nothing satisfies `P`, so it has at most zero members. -/
+theorem AtMost.none {P : α → Prop} (empty : ∀ x, ¬ P x) : AtMost P 0 := by
+  intro items _ members
+  cases items with
+  | nil => exact Nat.le_refl _
+  | cons x _ => exact absurd (members x (by simp)) (empty x)
+
+/-! ## The bound -/
+
+/-- The receive part of the bound (see `Bounded`), each part within a limit of
+the configuration.
+
+* `window`, `owed`: the received packet numbers of a space that must be
+  remembered lie in `[receiveFloor, Expected)`, at most `receiveWindow` of them;
+  this is all the duplicate detection (`Fresh`), acknowledgment (`ackOwed`,
+  `receivedAt`) and gap detection (`ImmediateAck`) state an implementation
+  keeps per number. Numbers below the floor are dropped as duplicates.
+* `crypto`: CRYPTO bytes held for TLS, per level.
+* `firstFlight`, `pending`, `responses`: retained Initial packets, packets
+  awaiting the stream engine, and queued PATH_RESPONSE data. -/
+structure RecvBounded (s : Machine) : Prop where
+  window : ∀ sp, Expected s sp ≤ s.receiveFloor sp + s.config.receiveWindow
+  owed : ∀ sp n, s.ackOwed sp n ≠ none → s.receiveFloor sp ≤ n ∧ n < Expected s sp
+  crypto : ∀ sp, AtMost (CryptoHeld (s.crypto sp)) s.config.cryptoBuffer
+  firstFlight : s.firstFlight.length ≤ s.config.firstFlightLimit
+  pending : s.pendingStreamPackets.length ≤ s.config.pendingLimit
+  responses : s.pathResponses.length ≤ s.config.responseLimit
+  valid : LocalValid s.config
+
+/-! ## Facts frames keep -/
+
+/-- The fields a frame never changes that the bound reads. -/
+private def View (s : Machine) :=
+  (s.largestReceived, s.receiveFloor, s.firstFlight, s.pendingStreamPackets, s.role,
+    s.versionKnown, s.config)
+
+private theorem frame_view {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) : View t = View s := by
+  cases h <;> rfl
+
+private theorem frames_preserve (R : Machine → Machine → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ a b c, R a b → R b c → R a c) {p : Packet}
+    (step : ∀ {s t : Machine} {f : Frame} {out : List Effect}, FrameStep s p f out t → R s t)
+    {s t : Machine} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : R s t := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; exact refl _
+  | stop => cases result; exact refl _
+  | cons _ frame _ ih =>
+    cases result
+    exact trans _ _ _ (step frame) (ih @step rfl)
+  | later => cases result
+  | fail => cases result
+
+private theorem frames_view {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : View t = View s :=
+  frames_preserve (fun s t => View t = View s) (fun _ => rfl)
+    (fun _ _ _ ab bc => bc.trans ab) frame_view h
+
+/-- Acknowledgment obligations only disappear while frames are processed (a
+key discard on confirmation). -/
+private def OwedWithin (s t : Machine) : Prop :=
+  ∀ sp n, t.ackOwed sp n ≠ none → s.ackOwed sp n ≠ none
+
+private theorem discard_owed (s : Machine) (space : Space) : OwedWithin s (discard s space) := by
+  intro sp n h
+  simp only [discard, setAt] at h
+  split at h
+  · exact absurd rfl h
+  · exact h
+
+private theorem frame_owed {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) : OwedWithin s t := by
+  cases h <;> first
+    | exact fun _ _ h => h
+    | exact discard_owed _ _
+
+private theorem frames_owed {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : OwedWithin s t :=
+  frames_preserve OwedWithin (fun _ _ _ h => h) (fun _ _ _ ab bc sp n h => ab sp n (bc sp n h))
+    frame_owed h
+
+/-- CRYPTO storage stays within `limit` across a frame. -/
+private def CryptoWithin (limit : Nat) (s t : Machine) : Prop :=
+  (∀ sp, AtMost (CryptoHeld (s.crypto sp)) limit) → ∀ sp, AtMost (CryptoHeld (t.crypto sp)) limit
+
+private theorem frame_crypto {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) : CryptoWithin s.config.cryptoBuffer s t := by
+  intro bounded
+  cases h with
+  | crypto keep insert room oldLevel =>
+    intro sp
+    simp only [setAt]
+    split
+    · exact room
+    · exact bounded sp
+  | ackConfirms => exact bounded
+  | handshakeDone => exact bounded
+  | _ => exact bounded
+
+private theorem frames_crypto {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : CryptoWithin s.config.cryptoBuffer s t := by
+  have both := frames_preserve
+    (fun s t => t.config = s.config ∧ CryptoWithin s.config.cryptoBuffer s t)
+    (fun _ => ⟨rfl, fun h => h⟩)
+    (fun a b c ab bc => ⟨bc.1.trans ab.1, fun h => by
+      have middle := ab.2 h
+      rw [ab.1] at bc
+      exact bc.2 middle⟩)
+    (fun step => ⟨frame_config step, frame_crypto step⟩) h
+  exact both.2
+
+private theorem frame_responses {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) :
+    t.pathResponses.length ≤ s.pathResponses.length + ChallengeFrames [f] := by
+  cases h <;> simp [ChallengeFrames, discard, draining, addPeerId, validatePath]
+
+private theorem challenge_frames_cons (f : Frame) (fs : List Frame) :
+    ChallengeFrames (f :: fs) = ChallengeFrames [f] + ChallengeFrames fs := by
+  cases f <;> simp [ChallengeFrames] <;> omega
+
+private theorem frames_responses {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (h : Frames s p frames (.ok out t)) :
+    t.pathResponses.length ≤ s.pathResponses.length + ChallengeFrames frames := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; simp
+  | stop => cases result; omega
+  | cons _ frame _ ih =>
+    cases result
+    have first := frame_responses frame
+    have rest := ih rfl
+    rw [challenge_frames_cons]
+    omega
+  | later => cases result
+  | fail => cases result
+
+/-! ## Facts sends keep -/
+
+private def SendView (s : Machine) :=
+  (s.largestReceived, s.receiveFloor, s.crypto, s.firstFlight, s.pendingStreamPackets, s.config)
+
+private theorem send_frames_view (address : Address) (s : Machine) (frames : List Frame) :
+    SendView (frames.foldl (sendFrameState address) s) = SendView s ∧
+    (frames.foldl (sendFrameState address) s).ackOwed = s.ackOwed ∧
+    (frames.foldl (sendFrameState address) s).pathResponses.length ≤ s.pathResponses.length := by
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl, Nat.le_refl _⟩
+  | cons f frames ih =>
+    obtain ⟨view, owed, responses⟩ := ih (sendFrameState address s f)
+    have one : SendView (sendFrameState address s f) = SendView s ∧
+        (sendFrameState address s f).ackOwed = s.ackOwed ∧
+        (sendFrameState address s f).pathResponses.length ≤ s.pathResponses.length := by
+      cases f <;> simp [sendFrameState, SendView, List.length_erase] <;> split <;> omega
+    exact ⟨view.trans one.1, owed.trans one.2.1, Nat.le_trans responses one.2.2⟩
+
+private theorem record_send_view (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) :
+    SendView (recordSend s space number bytes header frames) = SendView s ∧
+    OwedWithin s (recordSend s space number bytes header frames) ∧
+    (recordSend s space number bytes header frames).pathResponses.length ≤
+      s.pathResponses.length := by
+  obtain ⟨view, owed, responses⟩ := send_frames_view header.address s frames
+  have base : OwedWithin s
+      { (frames.foldl (sendFrameState header.address) s) with
+        ackOwed := setAt s.ackOwed space (fun n =>
+          if frames.any (fun f => f.ackCovers n) then none else s.ackOwed space n) } := by
+    intro sp n h
+    simp only [setAt] at h
+    split at h
+    · subst sp
+      simp only at h
+      split at h
+      · exact absurd rfl h
+      · exact h
+    · exact h
+  simp only [recordSend]
+  split
+  · refine ⟨?_, fun sp n h => base sp n (discard_owed _ _ sp n h), ?_⟩
+    · simp only [SendView, discard] at view ⊢
+      simpa using view
+    · simpa [discard] using responses
+  · refine ⟨?_, base, ?_⟩
+    · simp only [SendView] at view ⊢
+      simpa using view
+    · simpa using responses
+
+/-! ## Facts receiving keeps -/
+
+private theorem apply_generation_view (s : Machine) (p : Packet) :
+    View (applyGeneration s p) = View s ∧ (applyGeneration s p).ackOwed = s.ackOwed ∧
+    (applyGeneration s p).crypto = s.crypto ∧
+    (applyGeneration s p).pathResponses = s.pathResponses := by
+  unfold applyGeneration
+  split
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem expected_record (s : Machine) (p : Packet) (v : Bool) (sp : Space) :
+    Expected (recordReceive s p v) sp =
+      if sp = p.space then max (Expected s sp) (p.number + 1) else Expected s sp := by
+  by_cases hs : sp = p.space
+  · subst hs
+    simp only [Expected, recordReceive, setAt, ite_true]
+    cases s.largestReceived p.space with
+    | none => simp
+    | some largest => simp only [Option.map_some, Option.getD_some]; omega
+  · simp [Expected, recordReceive, setAt, hs]
+
+private theorem record_owed (s : Machine) (p : Packet) (v : Bool) (sp : Space) (n : Nat)
+    (h : (recordReceive s p v).ackOwed sp n ≠ none) :
+    (sp = p.space ∧ n = p.number) ∨ s.ackOwed sp n ≠ none := by
+  by_cases hs : sp = p.space
+  · subst hs
+    by_cases hn : n = p.number
+    · exact .inl ⟨rfl, hn⟩
+    · right
+      intro gone
+      apply h
+      show setAt s.ackOwed p.space _ p.space n = none
+      unfold setAt
+      repeat' split
+      all_goals simp_all
+  · right
+    simpa [recordReceive, setAt, hs] using h
+
+/-- The bound survives the bookkeeping of a received packet. -/
+private theorem receive_bounded {s target : Machine} {p : Packet} {out : List Effect}
+    (bounded : RecvBounded s) (fresh : Fresh s p) (capacity : ¬ ReceiveFull s p)
+    (frames : Frames (applyGeneration s p) p p.frames (.ok out target)) (v : Bool) :
+    RecvBounded (recordReceive target p v) := by
+  obtain ⟨gview, gowed, gcrypto, gresponses⟩ := apply_generation_view s p
+  have view : View target = View s := (frames_view frames).trans gview
+  simp only [View, Prod.mk.injEq] at view
+  obtain ⟨largest, floor, flight, pending, role, known, config⟩ := view
+  have owedWithin : OwedWithin s target := by
+    intro sp n h
+    have := frames_owed frames sp n h
+    rwa [gowed] at this
+  have crypto : ∀ sp, AtMost (CryptoHeld (target.crypto sp)) s.config.cryptoBuffer := by
+    have within := frames_crypto frames
+    unfold CryptoWithin at within
+    rw [gcrypto, apply_generation_config] at within
+    exact within bounded.crypto
+  have responses := frames_responses frames
+  rw [gresponses] at responses
+  have expected : ∀ sp, Expected target sp = Expected s sp := by
+    intro sp
+    simp only [Expected, largest]
+  have windowFloor : WindowFloor target p = WindowFloor s p := by
+    simp only [WindowFloor, expected, floor, config]
+  have notBlocked : ¬ WindowBlocked s p := fun h => capacity (.inl h)
+  have notFlight : ¬ (s.role = .server ∧ s.versionKnown = false ∧
+      s.config.firstFlightLimit ≤ s.firstFlight.length) := fun h => capacity (.inr (.inl h))
+  have notPending : ¬ (CarriesStreamFrame p.frames = true ∧
+      s.config.pendingLimit ≤ s.pendingStreamPackets.length) :=
+    fun h => capacity (.inr (.inr (.inl h)))
+  have notResponses : ¬ s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames :=
+    fun h => capacity (.inr (.inr (.inr (.inl h))))
+  have window := bounded.window p.space
+  have positive : 1 ≤ s.config.receiveWindow := bounded.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have low := fresh.1
+  have floorR : ∀ sp, (recordReceive target p v).receiveFloor sp =
+      if sp = p.space then WindowFloor s p else s.receiveFloor sp := by
+    intro sp
+    show setAt target.receiveFloor p.space (WindowFloor target p) sp = _
+    rw [windowFloor, floor]
+    rfl
+  have configR : (recordReceive target p v).config = s.config := config
+  have expR : ∀ sp, Expected (recordReceive target p v) sp =
+      if sp = p.space then max (Expected s sp) (p.number + 1) else Expected s sp := by
+    intro sp
+    rw [expected_record, expected]
+  -- The new floor never passes the received number: a number at or above the
+  -- old expected one keeps itself in the window (the window is at least one),
+  -- and a lower one is at or above the old floor, which then stays.
+  have newFloor : WindowFloor s p ≤ p.number := by
+    unfold WindowFloor
+    refine Nat.max_le.mpr ⟨low, ?_⟩
+    rcases Nat.le_total (Expected s p.space) (p.number + 1) with order | order
+    · rw [Nat.max_eq_right order]; omega
+    · rw [Nat.max_eq_left order]; omega
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro sp
+    rw [expR, floorR, configR]
+    have other := bounded.window sp
+    split
+    · rename_i hs
+      subst hs
+      unfold WindowFloor
+      have := Nat.le_max_right (s.receiveFloor p.space)
+        (max (Expected s p.space) (p.number + 1) - s.config.receiveWindow)
+      omega
+    · exact other
+  · intro sp n h
+    rw [expR, floorR]
+    rcases record_owed target p v sp n h with ⟨hs, hn⟩ | old
+    · subst hs hn
+      simp only [ite_true]
+      exact ⟨newFloor, Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_right _ _)⟩
+    · obtain ⟨atLeast, below⟩ := bounded.owed sp n (owedWithin sp n old)
+      split
+      · rename_i hs
+        subst hs
+        exact ⟨Nat.le_of_not_lt (fun lt => notBlocked ⟨n, lt, owedWithin _ n old⟩),
+          Nat.lt_of_lt_of_le below (Nat.le_max_left _ _)⟩
+      · exact ⟨atLeast, below⟩
+  · intro sp
+    show AtMost (CryptoHeld (target.crypto sp)) target.config.cryptoBuffer
+    rw [config]
+    exact crypto sp
+  · show (if target.role = .server ∧ target.versionKnown = false
+        then target.firstFlight ++ [p] else target.firstFlight).length ≤ target.config.firstFlightLimit
+    rw [role, known, config, flight]
+    by_cases server : s.role = .server ∧ s.versionKnown = false
+    · simp only [server, and_self, ite_true]; rw [List.length_append, List.length_singleton]
+      have : ¬ s.config.firstFlightLimit ≤ s.firstFlight.length :=
+        fun full => notFlight ⟨server.1, server.2, full⟩
+      omega
+    · simp only [server, ite_false]
+      exact bounded.firstFlight
+  · show (if CarriesStreamFrame p.frames = true then (p.space, p.number) :: target.pendingStreamPackets
+        else target.pendingStreamPackets).length ≤ target.config.pendingLimit
+    rw [pending, config]
+    by_cases carries : CarriesStreamFrame p.frames = true
+    · simp only [carries, ite_true]; rw [List.length_cons]
+      have : ¬ s.config.pendingLimit ≤ s.pendingStreamPackets.length :=
+        fun full => notPending ⟨carries, full⟩
+      omega
+    · simp only [carries]
+      exact bounded.pending
+  · show target.pathResponses.length ≤ target.config.responseLimit
+    rw [config]
+    omega
+  · show LocalValid target.config
+    rw [config]
+    exact bounded.valid
+
+private theorem discard_bounded {s : Machine} (bounded : RecvBounded s) (space : Space) :
+    RecvBounded (discard s space) := by
+  refine ⟨bounded.window, fun sp n h => bounded.owed sp n (discard_owed s space sp n h),
+    bounded.crypto, bounded.firstFlight, bounded.pending, bounded.responses, bounded.valid⟩
+
+private theorem observe_bounded {s : Machine} (bounded : RecvBounded s) (p : Packet) (m : Bool) :
+    RecvBounded (observePath s p m) :=
+  ⟨bounded.window, bounded.owed, bounded.crypto, bounded.firstFlight, bounded.pending,
+    bounded.responses, bounded.valid⟩
+
+private theorem send_bounded {s : Machine} {space : Space} {number bytes : Nat} {header : Header}
+    {frames : List Frame} (bounded : RecvBounded s) :
+    RecvBounded (recordSend s space number bytes header frames) := by
+  obtain ⟨view, owed, responses⟩ := record_send_view s space number bytes header frames
+  simp only [SendView, Prod.mk.injEq] at view
+  obtain ⟨a, b, c, d, e, f⟩ := view
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro sp
+    have := bounded.window sp
+    unfold Expected at this ⊢
+    rw [a, b, f]
+    exact this
+  · intro sp n h
+    have := bounded.owed sp n (owed sp n h)
+    unfold Expected at this ⊢
+    rw [a, b]
+    exact this
+  · rw [c, f]; exact bounded.crypto
+  · rw [d, f]; exact bounded.firstFlight
+  · rw [e, f]; exact bounded.pending
+  · rw [f]; exact Nat.le_trans responses bounded.responses
+  · rw [f]; exact bounded.valid
+
+/-- Every field the bound reads. -/
+private def BView (s : Machine) :=
+  (s.largestReceived, s.receiveFloor, s.ackOwed, s.crypto, s.firstFlight, s.pendingStreamPackets,
+    s.pathResponses, s.config)
+
+private theorem bounded_of_view {s u : Machine} (view : BView u = BView s) (bounded : RecvBounded s) :
+    RecvBounded u := by
+  simp only [BView, Prod.mk.injEq] at view
+  obtain ⟨a, b, c, d, e, f, g, h⟩ := view
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro sp; simp only [Expected, a, b, h]; exact bounded.window sp
+  · intro sp n; simp only [Expected, a, b, c]; exact bounded.owed sp n
+  · rw [d, h]; exact bounded.crypto
+  · rw [e, h]; exact bounded.firstFlight
+  · rw [f, h]; exact bounded.pending
+  · rw [g, h]; exact bounded.responses
+  · rw [h]; exact bounded.valid
+
+private theorem acknowledge_bview (s : Machine) (space : Space) (frames : List Frame) :
+    BView (acknowledge s space frames) = BView s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    have next := ih (acknowledgeFrame s space f)
+    cases f <;> exact next
+
+private theorem lose_bview (s : Machine) (record : Sent) : BView (lose s record) = BView s := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    have next := ih (loseFrame s f)
+    cases f <;> exact next
+
+/-! ## Every step keeps the receive bound -/
+
+private theorem credit_recv {s t : Machine} (p : Packet) (bounded : RecvBounded t) :
+    RecvBounded (creditNew s p t) :=
+  ⟨bounded.window, bounded.owed, bounded.crypto, bounded.firstFlight, bounded.pending,
+    bounded.responses, bounded.valid⟩
+
+theorem step_recv_bounded {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) (bounded : RecvBounded s) : RecvBounded t := by
+  cases step
+  case receive =>
+    apply credit_recv
+    apply observe_bounded
+    split
+    · exact discard_bounded (receive_bounded bounded (by assumption) (by assumption)
+        (by assumption) _) _
+    · exact receive_bounded bounded (by assumption) (by assumption) (by assumption) _
+  case send => exact send_bounded bounded
+  case deliver space data target live credit level delivery =>
+    refine ⟨bounded.window, bounded.owed, ?_, bounded.firstFlight, bounded.pending,
+      bounded.responses, bounded.valid⟩
+    intro sp
+    simp only [setAt]
+    split
+    · rename_i hs
+      subst hs
+      apply AtMost.mono _ (bounded.crypto sp)
+      intro i held
+      obtain ⟨bytes, cursor, _⟩ := delivery
+      refine ⟨?_, ?_⟩
+      · have := held.1; omega
+      · rw [← bytes]; exact held.2
+    · exact bounded.crypto sp
+  case forget space floor live raise seen owed =>
+    refine ⟨?_, ?_, bounded.crypto, bounded.firstFlight, bounded.pending, bounded.responses,
+      bounded.valid⟩
+    · intro sp
+      have := bounded.window sp
+      simp only [Expected, setAt] at this ⊢
+      split
+      · rename_i hs; subst hs; omega
+      · exact this
+    · intro sp n h
+      obtain ⟨atLeast, below⟩ := bounded.owed sp n h
+      simp only [Expected, setAt] at below ⊢
+      refine ⟨?_, below⟩
+      split
+      · rename_i hs
+        subst hs
+        exact Nat.le_of_not_lt (fun lt => h (owed n lt))
+      · exact atLeast
+  case streamProcessed =>
+    refine ⟨bounded.window, bounded.owed, bounded.crypto, bounded.firstFlight, ?_,
+      bounded.responses, bounded.valid⟩
+    exact Nat.le_trans List.length_erase_le bounded.pending
+  case completeServer =>
+    apply discard_bounded
+    exact bounded_of_view (s := s) rfl bounded
+  case acked => exact bounded_of_view (s := s) ((acknowledge_bview _ _ _).trans rfl) bounded
+  case lost => exact bounded_of_view (s := s) ((lose_bview _ _).trans rfl) bounded
+  all_goals exact bounded_of_view (s := s) rfl bounded
+
+/-! ## Peer addresses -/
+
+/-- The addresses `t` holds state for are those of `s`, or satisfy `x`. -/
+def KnownWithin (s t : Machine) (x : Address → Prop) : Prop :=
+  ∀ a, Known t a → Known s a ∨ x a
+
+theorem KnownWithin.trans {s u t : Machine} {x : Address → Prop}
+    (first : KnownWithin s u x) (second : KnownWithin u t x) : KnownWithin s t x := by
+  intro a h
+  rcases second a h with known | new
+  · exact first a known
+  · exact .inr new
+
+theorem KnownWithin.weaken {s t : Machine} {x y : Address → Prop} (h : KnownWithin s t x)
+    (sub : ∀ a, x a → Known s a ∨ y a) : KnownWithin s t y := by
+  intro a known
+  rcases h a known with old | new
+  · exact .inl old
+  · exact sub a new
+
+/-- At most `n` addresses after a step that adds at most `x`, when `x` is
+already held or there was room for one more. -/
+theorem AtMost.add_one [DecidableEq α] {P Q : α → Prop} {n : Nat} {x : α}
+    (within : ∀ a, Q a → P a ∨ a = x) (room : P x ∨ AtMost P (n - 1)) (h : AtMost P n)
+    (positive : 1 ≤ n) : AtMost Q n := by
+  rcases room with held | room
+  · exact AtMost.mono (fun a q => by rcases within a q with p | e; exact p; exact e ▸ held) h
+  · intro items distinct members
+    have rest : (items.erase x).length ≤ n - 1 := by
+      apply room _ (distinct.erase x)
+      intro a member
+      have ne : a ≠ x := fun e => by
+        subst e
+        exact (List.Nodup.not_mem_erase distinct) member
+      rcases within a (members a (List.mem_of_mem_erase member)) with p | e
+      · exact p
+      · exact absurd e ne
+    have := List.length_erase_le (l := items) (a := x)
+    by_cases present : x ∈ items
+    · rw [List.length_erase_of_mem present] at rest
+      omega
+    · rw [List.erase_of_not_mem present] at rest
+      omega
+
+/-- Everything a machine keeps for address `a`, other than the addresses it
+names in its scalar fields. -/
+private def AV (s : Machine) (a : Address) :=
+  (s.receivedBytes a, s.sentBytes a, s.validated a, s.mtuValidated a, s.validating a,
+    s.challengeAt a, s.challengeCount a, s.validationDeadline a, s.routeMtuKnown a, s.pathMtu a,
+    s.pathTooSmall a, (∃ q ∈ s.datagram, q.address = a), (∃ data, (a, data) ∈ s.pathResponses),
+    (∃ data, (a, data) ∈ s.challenges), (∃ cid, (cid, a) ∈ s.receivedPaths),
+    (∃ cid, (cid, a) ∈ s.sentPaths))
+
+/-- The addresses `t` names in its scalar fields are held by `s`, or satisfy `x`. -/
+private def ScalarsKnown (s t : Machine) (x : Address → Prop) : Prop :=
+  ∀ b, (b = t.peerAddress ∨ b = t.lastValidated ∨ b = t.handshakePeer ∨
+      t.preferredTarget = some b ∨ ∃ bytes, t.closeDatagram = some (bytes, b)) →
+    Known s b ∨ x b
+
+private theorem scalars_self (s : Machine) (x : Address → Prop) : ScalarsKnown s s x := by
+  intro b h
+  left
+  rcases h with h | h | h | h | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr (.inl h))
+  · exact .inr (.inr (.inr (.inl h)))
+  · exact .inr (.inr (.inr (.inr (.inl h))))
+
+private theorem known_within_of {s t : Machine} {x : Address → Prop}
+    (same : ∀ a, ¬ x a → AV t a = AV s a) (scalars : ScalarsKnown s t x) : KnownWithin s t x := by
+  intro a h
+  by_cases xa : x a
+  · exact .inr xa
+  have e := same a xa
+  simp only [AV, Prod.mk.injEq] at e
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16⟩ := e
+  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+  · exact scalars a (.inl h)
+  · exact scalars a (.inr (.inl h))
+  · exact scalars a (.inr (.inr (.inl h)))
+  · exact scalars a (.inr (.inr (.inr (.inl h))))
+  · exact scalars a (.inr (.inr (.inr (.inr h))))
+  all_goals
+    left
+    first
+      | rw [e1] at h | rw [e2] at h | rw [e3] at h | rw [e4] at h | rw [e5] at h | rw [e6] at h
+      | rw [e7] at h | rw [e8] at h | rw [e9] at h | rw [e10] at h | rw [e11] at h | rw [e12] at h
+      | rw [e13] at h | rw [e14] at h | rw [e15] at h | rw [e16] at h
+    unfold Known
+    repeat (first | exact Or.inl h | exact h | apply Or.inr)
+
+/-- The form used below: the step changes nothing for an address `s` holds no
+state for, other than those satisfying `y`. -/
+private theorem known_within {s t : Machine} {y : Address → Prop}
+    (same : ∀ a, ¬ Known s a → ¬ y a → AV t a = AV s a)
+    (scalars : ∀ b, (b = t.peerAddress ∨ b = t.lastValidated ∨ b = t.handshakePeer ∨
+      t.preferredTarget = some b ∨ ∃ bytes, t.closeDatagram = some (bytes, b)) → Known s b ∨ y b) :
+    KnownWithin s t y := by
+  have h := known_within_of (x := fun a => Known s a ∨ y a)
+    (fun a hx => same a (fun k => hx (.inl k)) (fun k => hx (.inr k)))
+    (fun b hb => .inr (scalars b hb))
+  intro a known
+  rcases h a known with k | k | k
+  · exact .inl k
+  · exact .inl k
+  · exact .inr k
+
+private theorem ne_of_known {s : Machine} {a k : Address} (hk : Known s k) (ha : ¬ Known s a) :
+    a ≠ k := fun e => ha (e ▸ hk)
+
+/-- The scalar addresses of `s` are held by `s`. -/
+private theorem scalar_known {s : Machine} {b : Address}
+    (h : b = s.peerAddress ∨ b = s.lastValidated ∨ b = s.handshakePeer ∨
+      s.preferredTarget = some b ∨ ∃ bytes, s.closeDatagram = some (bytes, b)) : Known s b := by
+  rcases h with h | h | h | h | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr (.inl h))
+  · exact .inr (.inr (.inr (.inl h)))
+  · exact .inr (.inr (.inr (.inr (.inl h))))
+
+private theorem validate_known {s : Machine} {address : Address} {data : List UInt8}
+    {reset : Bool} (sent : (address, data) ∈ s.challenges) :
+    KnownWithin s (validatePath s address data reset) (fun _ => False) := by
+  have held : Known s address := .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨data, sent⟩)))))))
+  apply known_within
+  · intro a ha _
+    have ne := ne_of_known held ha
+    simp [AV, validatePath, setAt, ne]
+  · intro b hb
+    left
+    simp only [validatePath] at hb
+    rcases hb with h | h | h | h | h
+    · split at h
+      · exact h ▸ held
+      · exact scalar_known (.inl h)
+    · split at h
+      · exact h ▸ held
+      · exact scalar_known (.inr (.inl h))
+    · exact scalar_known (.inr (.inr (.inl h)))
+    · split at h
+      · cases h
+      · exact scalar_known (.inr (.inr (.inr (.inl h))))
+    · exact scalar_known (.inr (.inr (.inr (.inr h))))
+
+private theorem frame_known {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) : KnownWithin s t (· = p.source) := by
+  cases h
+  case pathChallenge data =>
+    apply known_within
+    · intro a _ hy
+      simp [AV, hy]
+    · intro b hb
+      exact .inl (scalar_known hb)
+  case pathValidated address data reset sent choice =>
+    exact (validate_known sent).weaken (fun a f => f.elim)
+  all_goals
+    apply known_within
+    · intro a _ _
+      rfl
+    · intro b hb
+      exact .inl (scalar_known hb)
+
+private theorem frames_known {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : KnownWithin s t (· = p.source) :=
+  frames_preserve (fun s t => KnownWithin s t (· = p.source)) (fun _ _ k => .inl k)
+    (fun _ _ _ ab bc => ab.trans bc) frame_known h
+
+private theorem apply_generation_known (s : Machine) (p : Packet) :
+    KnownWithin s (applyGeneration s p) (fun _ => False) := by
+  unfold applyGeneration
+  split
+  · exact fun _ k => .inl k
+  · split <;> exact fun _ k => .inl k
+
+private theorem discard_known (s : Machine) (space : Space) :
+    KnownWithin s (discard s space) (fun _ => False) := fun _ k => .inl k
+
+private theorem record_known (s : Machine) (p : Packet) (v : Bool) :
+    KnownWithin s (recordReceive s p v) (· = p.source) := by
+  apply known_within
+  · intro a _ hy
+    cases v <;> simp [AV, recordReceive, setAt, hy]
+  · intro b hb
+    exact .inl (scalar_known hb)
+
+private theorem observe_known (s : Machine) (p : Packet) (m : Bool) :
+    KnownWithin s (observePath s p m) (· = p.source) := by
+  apply known_within
+  · intro a ha hy
+    have ne : a ≠ s.peerAddress := ne_of_known (scalar_known (.inl rfl)) ha
+    simp [AV, observePath, hy, ne]
+  · intro b hb
+    simp only [observePath] at hb
+    rcases hb with h | h | h | h | h
+    · split at h
+      · exact .inr h
+      · exact .inl (scalar_known (.inl h))
+    · split at h
+      · exact .inr h
+      · exact .inl (scalar_known (.inr (.inl h)))
+    · exact .inl (scalar_known (.inr (.inr (.inl h))))
+    · exact .inl (scalar_known (.inr (.inr (.inr (.inl h)))))
+    · exact .inl (scalar_known (.inr (.inr (.inr (.inr h)))))
+
+private theorem credit_known (s : Machine) (p : Packet) (t : Machine) :
+    KnownWithin t (creditNew s p t) (· = p.source) := by
+  apply known_within
+  · intro a _ hy
+    simp only [AV, creditNew, creditBytes]
+    split <;> simp [setAt, hy]
+  · intro b hb
+    exact .inl (scalar_known hb)
+
+private theorem mem_erase_ne {a b : α} [BEq α] [LawfulBEq α] {l : List α} (ne : a ≠ b) :
+    a ∈ l.erase b ↔ a ∈ l :=
+  List.mem_erase_of_ne ne
+
+/-- The scalar addresses a machine names. -/
+private def SV (s : Machine) :=
+  (s.peerAddress, s.lastValidated, s.handshakePeer, s.preferredTarget, s.closeDatagram)
+
+private theorem send_frame_av (address : Address) (s : Machine) (f : Frame) {a : Address}
+    (ne : a ≠ address) :
+    AV (sendFrameState address s f) a = AV s a ∧ SV (sendFrameState address s f) = SV s := by
+  cases f
+  case pathResponse data =>
+    refine ⟨?_, rfl⟩
+    have key : (∃ d, (a, d) ∈ s.pathResponses.erase (address, data)) =
+        (∃ d, (a, d) ∈ s.pathResponses) := by
+      apply propext
+      constructor
+      · rintro ⟨d, m⟩
+        exact ⟨d, List.mem_of_mem_erase m⟩
+      · rintro ⟨d, m⟩
+        refine ⟨d, (mem_erase_ne ?_).mpr m⟩
+        intro e
+        exact ne (Prod.mk.inj e).1
+    simp only [AV, sendFrameState, key]
+  case pathChallenge data => exact ⟨by simp [AV, sendFrameState, setAt, ne], rfl⟩
+  all_goals exact ⟨rfl, rfl⟩
+
+private theorem send_frames_av (address : Address) (s : Machine) (frames : List Frame)
+    {a : Address} (ne : a ≠ address) :
+    AV (frames.foldl (sendFrameState address) s) a = AV s a ∧
+      SV (frames.foldl (sendFrameState address) s) = SV s := by
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    obtain ⟨av, sv⟩ := ih (sendFrameState address s f)
+    obtain ⟨av', sv'⟩ := send_frame_av address s f ne
+    exact ⟨av.trans av', sv.trans sv'⟩
+
+private theorem send_frames_sv (address : Address) (s : Machine) (frames : List Frame) :
+    SV (frames.foldl (sendFrameState address) s) = SV s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    refine (ih _).trans ?_
+    cases f <;> rfl
+
+private theorem record_send_known (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    KnownWithin s (recordSend s space number bytes header frames) (· = header.address) := by
+  have sv := send_frames_sv header.address s frames
+  simp only [SV, Prod.mk.injEq] at sv
+  obtain ⟨v1, v2, v3, v4, v5⟩ := sv
+  apply known_within
+  · intro a _ hy
+    obtain ⟨av, _⟩ := send_frames_av header.address s frames hy
+    simp only [AV, Prod.mk.injEq] at av
+    obtain ⟨b1, _, b3, b4, b5, b6, b7, b8, b9, b10, b11, _, b13, b14, b15, _⟩ := av
+    simp only [recordSend]
+    split
+    all_goals
+      simp only [AV, discard, Prod.mk.injEq]
+      refine ⟨b1, ?_, b3, b4, b5, b6, b7, b8, b9, b10, b11, ?_, b13, b14, b15, ?_⟩
+      · simp [setAt, hy]
+      · have hy' : ¬ header.address = a := fun e => hy e.symm
+        simp [hy']
+      · simp [hy]
+  · intro b hb
+    left
+    apply scalar_known
+    simp only [recordSend] at hb
+    split at hb
+    all_goals
+      simp only [discard] at hb
+      rw [v1, v2, v3, v4, v5] at hb
+      exact hb
+
+private theorem expire_known (s : Machine) (now : Nat) :
+    KnownWithin s (expirePaths s now) (fun _ => False) := by
+  apply known_within
+  · intro a ha _
+    have off : s.validating a = false := by
+      cases h : s.validating a
+      · rfl
+      · exact absurd (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr
+          (.inr (.inr (.inl h)))))))))))))) : Known s a) ha
+    simp [AV, expirePaths, off]
+  · intro b hb
+    left
+    simp only [expirePaths] at hb
+    rcases hb with h | h | h | h | h
+    · split at h
+      · exact scalar_known (.inr (.inl h))
+      · exact scalar_known (.inl h)
+    · exact scalar_known (.inr (.inl h))
+    · exact scalar_known (.inr (.inr (.inl h)))
+    · rw [Option.filter_eq_some_iff] at h
+      exact scalar_known (.inr (.inr (.inr (.inl h.1))))
+    · exact scalar_known (.inr (.inr (.inr (.inr h))))
+
+private theorem acknowledge_known (s : Machine) (space : Space) (frames : List Frame) :
+    KnownWithin s (acknowledge s space frames) (fun _ => False) := by
+  induction frames generalizing s with
+  | nil => exact fun _ k => .inl k
+  | cons f frames ih =>
+    have rest := ih (acknowledgeFrame s space f)
+    cases f <;> exact rest
+
+private theorem lose_known (s : Machine) (record : Sent) :
+    KnownWithin s (lose s record) (fun _ => False) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact fun _ k => .inl k
+  | cons f frames ih =>
+    have rest := ih (loseFrame s f)
+    cases f <;> exact rest
+
+/-- Writing one address's value keeps the addresses held, when that address is held. -/
+private theorem only_known {s t : Machine} {k : Address} (held : Known s k)
+    (same : ∀ a, a ≠ k → AV t a = AV s a) (sv : SV t = SV s) :
+    KnownWithin s t (fun _ => False) := by
+  apply known_within
+  · intro a ha _
+    exact same a (ne_of_known held ha)
+  · intro b hb
+    simp only [SV, Prod.mk.injEq] at sv
+    obtain ⟨v1, v2, v3, v4, v5⟩ := sv
+    rw [v1, v2, v3, v4, v5] at hb
+    exact .inl (scalar_known hb)
+
+private theorem known_validating {s : Machine} {a : Address} (h : s.validating a = true) :
+    Known s a := by
+  unfold Known
+  simp [h]
+
+private theorem known_response {s : Machine} {a : Address} {d : List UInt8}
+    (h : (a, d) ∈ s.pathResponses) : Known s a := by
+  unfold Known
+  right; right; right; right; right; right; left
+  exact ⟨d, h⟩
+
+private theorem known_datagram {s : Machine} {q : Outgoing} (h : q ∈ s.datagram) :
+    Known s q.address := by
+  unfold Known
+  right; right; right; right; right; left
+  exact ⟨q, h, rfl⟩
+
+private theorem known_cache {s : Machine} {a : Address} {bytes : Nat}
+    (h : s.closeDatagram = some (bytes, a)) : Known s a := by
+  unfold Known
+  right; right; right; right; left
+  exact ⟨bytes, h⟩
+
+private theorem receive_known {s target : Machine} {p : Packet} {out : List Effect} {v m : Bool}
+    (frames : Frames (applyGeneration s p) p p.frames (.ok out target)) :
+    KnownWithin s (creditNew s p (observePath
+      (if s.role = .server ∧ p.space = .handshake
+       then discard (recordReceive target p v) .initial
+       else recordReceive target p v) p m)) (· = p.source) := by
+  have recorded : KnownWithin target
+      (if s.role = .server ∧ p.space = .handshake
+       then discard (recordReceive target p v) .initial
+       else recordReceive target p v) (· = p.source) := by
+    split
+    · exact (record_known target p v).trans ((discard_known _ _).weaken (fun _ f => f.elim))
+    · exact record_known target p v
+  exact ((((apply_generation_known s p).weaken (fun _ f => f.elim)).trans
+    (frames_known frames)).trans recorded |>.trans (observe_known _ p m)).trans
+    (credit_known s p _)
+
+private theorem send_known {s : Machine} {space : Space} {number bytes : Nat} {header : Header}
+    {frames : List Frame}
+    (path : (¬ Probing frames → header.address = s.peerAddress) ∧
+      (header.address = s.peerAddress ∨ s.validating header.address = true ∨
+        ∃ data, (header.address, data) ∈ s.pathResponses) ∧
+      IdOnPath s header.destinationId header.address) :
+    KnownWithin s (recordSend s space number bytes header frames) (fun _ => False) := by
+  have held : Known s header.address := by
+    rcases path.2.1 with h | h | ⟨data, h⟩
+    · exact .inl h
+    · exact known_validating h
+    · exact known_response h
+  exact (record_send_known s space number bytes header frames).weaken
+    (fun a e => .inl (e ▸ held))
+
+/-- Every step keeps the addresses held, apart from the source of a received
+packet and the address a client probes as the server's preferred address. -/
+theorem step_known {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) :
+    KnownWithin s t (fun a => (∃ p, event = .packet p ∧ a = p.source ∧
+      (Known s a ∨ AtMost (Known s) (s.config.pathLimit - 1))) ∨ event = .preferred a) := by
+  cases step
+  case receive =>
+    rename_i _ _ _ _ _ _ _ _ _ _ _ _ capacity _ _ _
+    exact (receive_known (by assumption)).weaken (fun a e => .inr (.inl ⟨_, rfl, e, by
+      by_cases known : Known s a
+      · exact .inl known
+      · exact .inr (Classical.byContradiction fun full =>
+          capacity (.inr (.inr (.inr (.inr ⟨e ▸ known, full⟩)))))⟩))
+  case send => exact (send_known (by assumption)).weaken (fun _ f => f.elim)
+  case clock => exact (expire_known s _).weaken (fun _ f => f.elim)
+  case datagram =>
+    rename_i retained known
+    refine (only_known known ?_ ?_).weaken (fun _ f => f.elim)
+    · intro a ne
+      simp [AV, setAt, ne]
+    · rfl
+  case flush =>
+    rename_i sending built singleResponse size to clientInitial serverInitial pathFrames
+    obtain ⟨q, member⟩ := List.exists_mem_of_ne_nil s.datagram built
+    have held := known_datagram member
+    rw [to q member] at held
+    apply known_within
+    · intro a ha _
+      have none : ¬ ∃ q ∈ s.datagram, q.address = a :=
+        fun ⟨q, member, e⟩ => ha (e ▸ known_datagram member)
+      have key : (∃ q ∈ ([] : List Outgoing), q.address = a) = (∃ q ∈ s.datagram, q.address = a) :=
+        propext ⟨fun ⟨_, m, _⟩ => absurd m List.not_mem_nil, fun h => absurd h none⟩
+      simp only [AV, key]
+    · intro b hb
+      left
+      rcases hb with h | h | h | h | h
+      · exact scalar_known (.inl h)
+      · exact scalar_known (.inr (.inl h))
+      · exact scalar_known (.inr (.inr (.inl h)))
+      · exact scalar_known (.inr (.inr (.inr (.inl h))))
+      · obtain ⟨bytes', h⟩ := h
+        simp only at h
+        split at h
+        · cases h
+          exact held
+        · exact known_cache h
+  case completeServer =>
+    have held : Known s s.peerAddress := .inl rfl
+    apply known_within
+    · intro a ha _
+      have ne := ne_of_known held ha
+      simp [AV, discard, setAt, ne]
+    · intro b hb
+      left
+      simp only [discard] at hb
+      rcases hb with h | h | h | h | h
+      · exact scalar_known (.inl h)
+      · exact h ▸ held
+      · exact scalar_known (.inr (.inr (.inl h)))
+      · exact scalar_known (.inr (.inr (.inr (.inl h))))
+      · exact scalar_known (.inr (.inr (.inr (.inr h))))
+  case acked => exact (acknowledge_known _ _ _).weaken (fun _ f => f.elim)
+  case lost => exact (lose_known _ _).weaken (fun _ f => f.elim)
+  case abandon =>
+    rename_i live underway reason
+    have held := known_validating underway
+    apply known_within
+    · intro a ha _
+      have ne := ne_of_known held ha
+      simp [AV, setAt, ne]
+    · intro b hb
+      left
+      rcases hb with h | h | h | h | h
+      · simp only at h
+        split at h
+        · exact scalar_known (.inr (.inl h))
+        · exact scalar_known (.inl h)
+      · exact scalar_known (.inr (.inl h))
+      · exact scalar_known (.inr (.inr (.inl h)))
+      · simp only [Option.filter_eq_some_iff] at h
+        exact scalar_known (.inr (.inr (.inr (.inl h.1))))
+      · exact scalar_known (.inr (.inr (.inr (.inr h))))
+  case preferred =>
+    apply known_within
+    · intro a _ hy
+      have ne : a ≠ _ := fun e => hy (.inr (by rw [e]))
+      simp [AV, setAt, ne]
+    · intro b hb
+      rcases hb with h | h | h | h | h
+      · exact .inl (scalar_known (.inl h))
+      · exact .inl (scalar_known (.inr (.inl h)))
+      · exact .inl (scalar_known (.inr (.inr (.inl h))))
+      · simp only [Option.some.injEq] at h
+        exact .inr (.inr (by rw [h]))
+      · exact .inl (scalar_known (.inr (.inr (.inr (.inr h)))))
+  case routeMtu =>
+    rename_i live bound initial known
+    have held := (fun x (h : x = s.peerAddress ∨ s.validating x = true) =>
+      (h.elim (fun e => .inl e) known_validating : Known s x)) _ known
+    refine (only_known held ?_ ?_).weaken (fun _ f => f.elim)
+    · intro a ne
+      simp [AV, setAt, ne]
+    · rfl
+  case mtu =>
+    rename_i live sent path minimum decrease known
+    refine (only_known known ?_ ?_).weaken (fun _ f => f.elim)
+    · intro a ne
+      simp [AV, setAt, ne]
+    · rfl
+  case minimumMtuFailed =>
+    rename_i live known
+    refine (only_known known ?_ ?_).weaken (fun _ f => f.elim)
+    · intro a ne
+      simp [AV, setAt, ne]
+    · rfl
+  case replayClose =>
+    rename_i closing pending cache rate amplification
+    refine (only_known (known_cache cache) ?_ ?_).weaken (fun _ f => f.elim)
+    · intro a ne
+      simp [AV, setAt, ne]
+    · rfl
+  all_goals exact fun _ k => .inl k
+
+
+/-! ## Connection IDs per address and the preferred-address probe -/
+
+private def PV (s : Machine) := (s.receivedPaths, s.preferredAttempted)
+
+private theorem frame_pv {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) : PV t = PV s := by
+  cases h <;> rfl
+
+private theorem frames_pv {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : PV t = PV s :=
+  frames_preserve (fun s t => PV t = PV s) (fun _ => rfl) (fun _ _ _ ab bc => bc.trans ab)
+    frame_pv h
+
+private theorem apply_generation_pv (s : Machine) (p : Packet) : PV (applyGeneration s p) = PV s := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+private theorem send_frames_pv (address : Address) (s : Machine) (frames : List Frame) :
+    PV (frames.foldl (sendFrameState address) s) = PV s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    refine (ih _).trans ?_
+    cases f <;> rfl
+
+private theorem record_send_pv (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) : PV (recordSend s space number bytes header frames) = PV s := by
+  have base := send_frames_pv header.address s frames
+  simp only [PV, Prod.mk.injEq] at base
+  simp only [recordSend]
+  split
+  all_goals
+    simp only [PV, discard, Prod.mk.injEq]
+    exact base
+
+private theorem acknowledge_pv (s : Machine) (space : Space) (frames : List Frame) :
+    PV (acknowledge s space frames) = PV s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    have next := ih (acknowledgeFrame s space f)
+    cases f <;> exact next
+
+private theorem lose_pv (s : Machine) (record : Sent) : PV (lose s record) = PV s := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    have next := ih (loseFrame s f)
+    cases f <;> exact next
+
+/-- One connection ID per address: the receive step replaces the address's
+earlier pairing. -/
+private theorem paths_record {s : Machine} (p : Packet) (v : Bool)
+    (distinct : (s.receivedPaths.map Prod.snd).Nodup) :
+    ((recordReceive s p v).receivedPaths.map Prod.snd).Nodup := by
+  show (((p.destinationId, p.source) ::
+    s.receivedPaths.filter (fun entry => entry.2 != p.source)).map Prod.snd).Nodup
+  rw [List.map_cons, List.nodup_cons]
+  constructor
+  · intro member
+    obtain ⟨entry, kept, same⟩ := List.mem_map.mp member
+    have := (List.mem_filter.mp kept).2
+    rw [same] at this
+    simp at this
+  · exact distinct.sublist (List.Sublist.map _ List.filter_sublist)
+
+private theorem record_send_paths (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    (recordSend s space number bytes header frames).receivedPaths = s.receivedPaths ∧
+    (recordSend s space number bytes header frames).preferredAttempted = s.preferredAttempted := by
+  have same := record_send_pv s space number bytes header frames
+  simp only [PV, Prod.mk.injEq] at same
+  exact same
+
+private theorem acknowledge_paths (s : Machine) (space : Space) (frames : List Frame) :
+    (acknowledge s space frames).receivedPaths = s.receivedPaths ∧
+    (acknowledge s space frames).preferredAttempted = s.preferredAttempted := by
+  have same := acknowledge_pv s space frames
+  simp only [PV, Prod.mk.injEq] at same
+  exact same
+
+private theorem lose_paths (s : Machine) (record : Sent) :
+    (lose s record).receivedPaths = s.receivedPaths ∧
+    (lose s record).preferredAttempted = s.preferredAttempted := by
+  have same := lose_pv s record
+  simp only [PV, Prod.mk.injEq] at same
+  exact same
+
+theorem step_paths {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) (distinct : (s.receivedPaths.map Prod.snd).Nodup) :
+    (t.receivedPaths.map Prod.snd).Nodup := by
+  cases step
+  case receive =>
+    rename_i p _ target v m _ _ _ _ _ _ _ _ _ _ _ _ _ frames _ _
+    have same := (frames_pv frames).trans (apply_generation_pv _ _)
+    simp only [PV, Prod.mk.injEq] at same
+    have base : (target.receivedPaths.map Prod.snd).Nodup := by
+      rw [same.1]
+      exact distinct
+    show ((creditNew s p (observePath (if s.role = .server ∧ p.space = .handshake
+      then discard (recordReceive target p v) .initial else recordReceive target p v) p m)).receivedPaths.map
+      Prod.snd).Nodup
+    simp only [creditNew, observePath]
+    split
+    all_goals exact paths_record (s := target) p v base
+  case send =>
+    rw [(record_send_paths _ _ _ _ _ _).1]
+    exact distinct
+  case acked =>
+    rw [(acknowledge_paths _ _ _).1]
+    exact distinct
+  case lost =>
+    rw [(lose_paths _ _).1]
+    exact distinct
+  all_goals exact distinct
+
+theorem step_attempted {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) :
+    t.preferredAttempted = s.preferredAttempted ∨ ∃ a, event = .preferred a := by
+  cases step
+  case receive =>
+    rename_i target _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ frames _ _
+    have same := (frames_pv frames).trans (apply_generation_pv _ _)
+    simp only [PV, Prod.mk.injEq] at same
+    left
+    split
+    all_goals exact same.2
+  case send => exact .inl (record_send_paths _ _ _ _ _ _).2
+  case acked => exact .inl (acknowledge_paths _ _ _).2
+  case lost => exact .inl (lose_paths _ _).2
+  case preferred => exact .inr ⟨_, rfl⟩
+  all_goals exact .inl rfl
+
+/-! ## The whole bound -/
+
+/-- Spec done check 1: the peer-driven storage of a connection, each part within
+a limit of its configuration.
+
+* `receive` (`RecvBounded`): tracked packet numbers, CRYPTO bytes held for TLS,
+  first-flight packets, packets awaiting the stream engine and queued
+  PATH_RESPONSE data.
+* `addresses`: the peer addresses the connection holds any state for (`Known`):
+  every per-address count, flag, timer and path value, the PATH_CHALLENGE data
+  sent to it, the connection IDs used with it and the datagram and cached close
+  addressed to it. At most `pathLimit`, plus the one address a client probes
+  as the server's preferred address.
+* `paths`: the connection IDs that arrived from each address, one per address.
+
+The rest of the state is scalars, per-space values, or storage that only
+trusted inputs grow: TLS's handshake bytes (`sendData`), the application's
+stream frames (`streamQueue`), the endpoint's connection IDs and tokens
+(`localIds`, `tokenQueue`), packets this endpoint chose to send (`sent`,
+`peerAcked`, which ACK frames set only for sent numbers, `sentPaths`,
+`challenges`, `smallChallenges`, `controlAcked`), TLS's transport parameters
+and the configuration. The peer's connection IDs (`peerIds`, `peerRetired`,
+`retireQueue`, `retireInFlight`) are bounded while active (`ActivePeerCount`,
+`RetireBacklog`, RFC 9000 sections 5.1.1 and 5.1.2) but retired ones are not
+yet forgotten; see the module notes. -/
+structure Bounded (s : Machine) : Prop where
+  receive : RecvBounded s
+  addresses : AtMost (Known s) (s.config.pathLimit + if s.preferredAttempted then 1 else 0)
+  paths : (s.receivedPaths.map Prod.snd).Nodup
+/-- At most `n` after a step whose one possible new member came with room. -/
+theorem AtMost.extend [DecidableEq α] {P Q : α → Prop} {n : Nat} {x : α}
+    (within : ∀ a, Q a → P a ∨ (a = x ∧ (P x ∨ AtMost P (n - 1)))) (h : AtMost P n)
+    (positive : 1 ≤ n) : AtMost Q n := by
+  by_cases room : P x ∨ AtMost P (n - 1)
+  · refine AtMost.add_one (x := x) (fun a q => ?_) room h positive
+    rcases within a q with p | ⟨e, _⟩
+    · exact .inl p
+    · exact .inr e
+  · refine AtMost.mono (fun a q => ?_) h
+    rcases within a q with p | ⟨_, r⟩
+    · exact p
+    · exact absurd r room
+
+theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) (bounded : Bounded s) : Bounded t := by
+  have config := step_config step
+  have positive : 1 ≤ s.config.pathLimit := bounded.receive.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  refine ⟨step_recv_bounded step bounded.receive, ?_, step_paths step bounded.paths⟩
+  have within := step_known step
+  rw [config]
+  by_cases preferred : ∃ a, event = .preferred a
+  · obtain ⟨a, rfl⟩ := preferred
+    cases step
+    have once : s.preferredAttempted = false := by assumption
+    have before : AtMost (Known s) s.config.pathLimit := by
+      have := bounded.addresses
+      rw [once] at this
+      simpa using this
+    refine AtMost.le (n := s.config.pathLimit + 1) (by simp) ?_
+    refine AtMost.add_one (x := a) (fun b known => ?_) (.inr (by simpa using before))
+      (AtMost.le (by omega) before) (by omega)
+    rcases within b known with old | ⟨_, e, _⟩ | e
+    · exact .inl old
+    · cases e
+    · cases e; exact .inr rfl
+  · have same := (step_attempted step).resolve_right preferred
+    rw [same]
+    have room : 1 ≤ s.config.pathLimit + if s.preferredAttempted then 1 else 0 := by
+      split <;> omega
+    by_cases packet : ∃ p, event = .packet p
+    · obtain ⟨p, rfl⟩ := packet
+      refine AtMost.extend (x := p.source) (fun b known => ?_) bounded.addresses room
+      rcases within b known with old | ⟨p', e, source, fits⟩ | e
+      · exact .inl old
+      · cases e
+        refine .inr ⟨source, ?_⟩
+        rcases fits with k | k
+        · exact .inl (source ▸ k)
+        · exact .inr (AtMost.le (by split <;> omega) k)
+      · cases e
+    · refine AtMost.mono (fun b known => ?_) bounded.addresses
+      rcases within b known with old | ⟨p, e, _⟩ | e
+      · exact old
+      · exact absurd ⟨p, e⟩ packet
+      · exact absurd ⟨b, e⟩ preferred
+
+/-- Spec done check 1: every reachable state keeps its peer-driven storage
+within the limits of its configuration, whatever the peer and the network send. -/
+theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s := by
+  induction reachable with
+  | start valid choice =>
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_⟩
+    · intro sp; simp [Expected, initial]
+    · intro sp n h; simp [initial] at h
+    · intro sp; exact AtMost.le (Nat.zero_le _) (AtMost.none (fun i h => h.2 rfl))
+    · simp [initial]
+    · simp [initial]
+    · simp [initial]
+    · rename_i role aead config localId original peer token address validatedToken
+      have single : AtMost (fun a : Address => a = address) 1 := by
+        intro items distinct members
+        match items, distinct, members with
+        | [], _, _ => simp
+        | [_], _, _ => simp
+        | x :: y :: _, distinct, members =>
+          have hx := members x (by simp)
+          have hy := members y (by simp)
+          exact absurd (by rw [hx, hy]; simp) (List.nodup_cons.mp distinct).1
+      have positive : 1 ≤ config.pathLimit := valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      refine AtMost.le (by simp [initial]; omega) (AtMost.mono (fun a h => ?_) single)
+      simp only [Known, initial] at h
+      rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+      all_goals first
+        | exact h
+        | (simp at h; exact h.2)
+        | simp at h
+    · simp [initial]
+  | step _ step ih => exact step_bounded step ih
+
+#print axioms step_bounded
+#print axioms reachable_bounded
+
+end QuicConnSpec
