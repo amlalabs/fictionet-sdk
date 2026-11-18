@@ -1,50 +1,81 @@
 # TLS spec completion: handoff (round 16, 2026-11-18)
 
 Branch rebuild/tls-complete-history. The full history is in the CRM note
-crm/ideas/tls-complete-opus-20261117.md. Scripts, logs and commit messages
-are in `.fictionet-comp-work/tls-r16-scratch/` (`build.sh`, `gate.sh`).
-The gate is engines/tls/verification, protocols/tls/verification/spec,
-engines/quic-conn/verification, engines/quic-streams/verification and
-specs/agreement; add protocols/x509/verification/spec,
-protocols/x509/verification and protocols/keys/verification/spec for
-the S9 commit.
+crm/ideas/tls-complete-opus-20261117.md. The next-round brief is Fable's
+crm/ideas/lane-briefs-fable-20261118/tls.md, with the owner's decisions
+in crm/ideas/lane-decisions-20261118.md (decision 8 for TLS; decision 1
+applies to every top theorem). Scripts, logs and commit messages are in
+`.fictionet-comp-work/tls-r16-scratch/`:
+- `build.sh` runs lake for engines/tls with the worktree's private Aeneas
+  copy (it sources cand6j-env.sh from inside the worktree);
+- `gate.sh` runs the gate the same way;
+- `gate-shared.sh` runs the gate against the shared Aeneas checkout.
 
-## Done this round (built and gated)
+Gate note: `cargo xtask verify` rejects the private Aeneas copy. Its
+`.lake/packages` is a symlink into the shared checkout, and xtask/Lake.lean
+compares the realPath of the aeneas package with `$AENEAS_LEAN`, so the
+check fails ("expected the pinned Aeneas Lean library"). That is why
+`gate-shared.sh` exists. The coordinator should fix either the env script
+or the check.
+
+## Done this round
 - a215b54a49: the QUIC client walk through both Finished messages
   (`handshakeService`), `Tls.body_inj` and the body grammar injectivity
-  lemmas.
-- f8303b79e7: the trace-check items. RFC 8879 is out of scope (with
-  theorems), and EOF without close_notify is truncation
-  (`transport_end_truncated`).
+  lemmas. Built and gated.
+- f8303b79e7: the trace-check items. RFC 8879 is out of scope, with
+  theorems, and EOF without close_notify is truncation. Built and gated.
+- S4 and S9: the WIP commit f47c686133, finished and built in the commit
+  after it (see the log). Fixes needed to build: a keyword clash
+  (`matches`), the three-way failure in `certificateFailure_revoked_sound`,
+  a missing flight arm in `Step.encryptedExtensionsChecked`, and
+  `StepL.flight_events`. The last one gained the hypothesis
+  `notHello : ∀ sh, messages ≠ [.serverHello sh]`, because the new
+  `invalidSelectedBinderFlight` step logs no events. Its old statement was
+  false for that step; both callers discharge it with `simp`.
 
-## In progress: f47c686133 (WIP, NOT built or gated)
-S4 (`Step.invalidSelectedBinderFlight`) and S9 (`Failure.identity`, the
-three-category `ServiceOk.failure`, the new `x509Service`, and the fixture
-theorems). The shared Aeneas/Mathlib tree under
-`deepfix/gate-aeneas/backends/lean/.lake` was being rebuilt by other lanes,
-so the build failed on missing Mathlib oleans, not on this code. A
-background X.509 spec build was running (log
-`tls-r16-scratch/x1.log`). Next: build protocols/x509/verification/spec,
-then the whole engines/tls package, fix errors, run the gate (with the
-x509 packages), and amend the commit message to drop "WIP".
-Likely fix points: `checkCertificate_not_pathInput` (`repeat' split`),
-`walk_target_not_pathInput`, the `x509Service_ok` failure proof, and any
-`cases` on Step that the sed pass missed.
+## Review verdicts
+- S4: confirmed, fixed.
+- S9: confirmed, fixed. Alert 48 on the revoked fixture is narrowed to
+  `issuer` of a same-DER non-leaf target (`revoked_fixture_issuer`). Per
+  Fable, the DER injectivity that would close it fully is not to be
+  pursued.
+- S10: confirmed (`SendChunks` emits one effect per record and
+  `Transition.input` caps effects at `outputLimit`). Open; it is step 1
+  below.
+- Astra decisions review, TLS-D1: confirmed. `EventStep.took` and `.sent`
+  skip the handshake checks, and `.refused` is a premise-free self-loop.
+  `fresh` checks only the phase and the four secrets, so one state with
+  both Finished flags set and no events gives `completed = true`. Fix with
+  Fable's correction 1, and also require the fresh state's Finished flags
+  false (better: a reachable initial QUIC-mode state).
+- TLS-D2: confirmed. dd957ffaed lets a second hello equal the first when it
+  carries pre_shared_key, so a ClientHello-keyed `serverFor` is not
+  buildable. Fix with decision 8 (`serverFor : Bool → ServerPolicy` keyed
+  by retry). The §4.1.4 no-change rejection and the §4.2.11.2 recomputation
+  on the actual transcript still need theorems.
+- TLS-D3: confirmed. The `owed` branch of `reachable_no_deadlock`
+  (TlsProgress.lean:567) is `.internalFailure`. Fold its points into step 1
+  (per-flush progress, the 2^14 ceiling, no key-epoch crossing,
+  exactly-once transcript and sequence changes) and into
+  `client_flight_enabled` (many flushes and drains, not one input).
+
+## Next, in Fable's order with the decisions
+1. S10, the send cursor with `.flush` (decision 8), including the D3
+   points. Design note: seal the whole message's records at send time,
+   with the keys and sequence numbers then current, and queue the sealed
+   wire tail for `.flush`. A boundary message's commit then cannot put its
+   tail under the next epoch.
+2. Correction 1 (checked QUIC walk, `RefusedWith`, terminal refusal,
+   TLS-D1's fresh-state hole, alert codes) and correction 4 /
+   decision 8 (`serverFor : Bool → ServerPolicy`). Tell the coordinator
+   the shas; QUIC updates QuicTlsFit.
+3. Certificate and CertificateRequest sender events.
+4. `LabeledRun.sentEventsOk`.
+5. The receive half, then `LabeledRun.connectionRunOk`.
+6. Check 1 byte bound; 7. check 5 work bound; 8. `client_flight_enabled`;
+   9. `handshake_complete`. Decision 1 (a supported domain of machine
+   limits, failing closed) applies to each top theorem.
+Also: delete the stub `clientPolicy` and `ClientEarlyDataOk_of_offer`.
 
 ## Main not merged
-Main (3b1fbe3413) breaks quic-conn's QuicTlsFit, which main still builds
-against the pre-S11 QuicTlsService. The QUIC lane is adapting it on
-rebuild/quic-complete. Merge main once that lands.
-
-## Next, in order
-1. Finish the S4 and S9 commit, as above.
-2. S10: an incremental send cursor (re-confirmed: `Step.send` needs every
-   record in one step, and `Transition.input` needs all effects within
-   `outputLimit`, so a Certificate over 98,304 octets has no send with
-   outputLimit 6).
-3. Goal 3: the CertificateRequest and Certificate sender events.
-4. Goal 4: `AcceptedReceiveRunOk`, `EarlyTrafficBound`,
-   `Tls.ConnectionRunOk`, with the environment's transport matching the
-   config.
-5. Goal 5: the rest of the memory bound, the work bound, and parser
-   completeness (`Tls.body_inj` is the body part).
+Main breaks quic-conn's QuicTlsFit until the QUIC lane's fit lands.

@@ -269,6 +269,7 @@ theorem Step.encryptedExtensionsChecked {w : Codec} {k : Crypto} {cfg : Config} 
       | last _ _ _ order checked sent encodable => exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
       | more _ _ _ _ _ _ _ order checked sent encodable _ =>
         exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
+    | invalidSelectedBinderFlight => simp at mem
 
 /-! ## The EncryptedExtensions the engine sends -/
 

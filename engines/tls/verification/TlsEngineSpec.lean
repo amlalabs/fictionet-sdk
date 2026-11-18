@@ -2834,9 +2834,9 @@ theorem x509Service_ok (policy : X509Spec.Path.Config)
             | error e => exact absurd ⟨e, anchor, path, selected, valid⟩ noFailure
             | ok result =>
               refine Or.inr (Or.inr ⟨rfl, anchor, path, result, selected,
-                X509Spec.Path.validate_ok_iff.mp valid, fun ⟨matches, allowed⟩ => ?_⟩)
+                X509Spec.Path.validate_ok_iff.mp valid, fun ⟨ident, allowed⟩ => ?_⟩)
               exact notFound ⟨result, anchor, path, selected,
-                X509Spec.Path.validate_ok_iff.mp valid, matches, allowed⟩
+                X509Spec.Path.validate_ok_iff.mp valid, ident, allowed⟩
           · rename_i none_
             cases checked
             exact Or.inl ⟨rfl, none_⟩

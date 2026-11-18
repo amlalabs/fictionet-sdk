@@ -72,9 +72,10 @@ theorem certificateFailure_revoked_sound {k : Crypto} {cfg : Config} {c : State}
     have alert : x509Alert failure = 44 := by simpa using refused
     have revoked : failure = .revoked := by cases failure <;> first | rfl | (simp [x509Alert] at alert)
     subst revoked
-    rcases services.2.2.2.1.failure _ _ _ _ validated with h | found
+    rcases services.2.2.2.1.failure _ _ _ _ validated with ⟨h, _⟩ | found | ⟨h, _⟩
     · cases h
     · exact found
+    · cases h
 
 open X509Spec.Path in
 /-- A server whose X.509 service validates a client's path accepts that
