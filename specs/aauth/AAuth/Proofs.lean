@@ -128,7 +128,8 @@ def CompletionAllowed (api : Interface f) (a : AuthClaims f) (g : Grant)
     a.bound.key = job.signingKey ∧ a.account = job.account ∧
     a.common.exp.toNat ≤ job.parentExpiry.toNat ∧ approvedOperation g job.call.operation ∧
     acceptScope api a.scope job.call.operation = true ∧
-    (∀ actual ∈ retry, actual.operation = job.call.operation ∧ api.sameParameters actual job.call)
+    (∀ actual ∈ retry,
+      actual.operation = job.document.call.operation ∧ api.sameParameters actual job.document.call)
 
 theorem completion_check_sound (api : Interface f) (a : AuthClaims f) (g : Grant)
     (job : Job f) (retry : Option (Call f))
@@ -148,7 +149,7 @@ theorem completion_check_sound (api : Interface f) (a : AuthClaims f) (g : Grant
       cases retry with
       | none => simp
       | some call =>
-        haveI := api.parametersOK call job.call
+        haveI := api.parametersOK call job.document.call
         simp only at h
         simp only [Option.mem_def, Option.some.injEq]
         intro actual same
@@ -177,6 +178,34 @@ theorem complete_refines_approved_execution (p : Profile) (api : Interface f)
       exact ⟨completion_check_sound api a g job retry check, rfl,
         executed.1, executed.2.1, executed.2.2.1⟩
 
+/-- A completed invocation records its use in the same transition that executes it. -/
+theorem complete_execution_records (p : Profile) (api : Interface f)
+    (r : Resource f p) (s : Stamp) (a : AuthClaims f) (g : Grant) (job : Job f)
+    (retry : Option (Call f)) (next : Resource f p) (value : Name)
+    (present : job ∈ r.jobs.rows)
+    (h : complete p api r s a g job retry = .ok (next, .result (.executed value))) :
+    value = api.execute (retry.getD job.call) ∧ usedGrant next.jobs a.common.ref = true := by
+  obtain ⟨_, activeParent, _⟩ := complete_refines_approved_execution p api r s a g job retry next value h
+  have consumed : consume p api r s a job retry = .ok (next, .result (.executed value)) := by
+    cases check : checkCompletion api a g job retry with
+    | error error => simp [complete, check, bind, Except.bind] at h
+    | ok accepted =>
+      cases accepted
+      simpa [complete, check, checkRevoked, activeParent, bind, Except.bind] using h
+  exact ⟨(execution_is_atomic p api r s a job retry next value consumed).2.2.2.1,
+    execution_marks_grant_spent p api r s a job retry next value present consumed⟩
+
+theorem executed_resource_reply (p : Profile) (api : Interface f)
+    (r after : Resource f p) (s : Stamp) (req : Request f) (value : Name)
+    (executed : Resource.step p api r s req = (after, .result (.executed value))) :
+    resourceAction p api (r.tick s.now) s req = .ok (after, .result (.executed value)) := by
+  change (match resourceAction p api (r.tick s.now) s req with
+    | .ok reply => reply
+    | .error error => (r.tick s.now, .failed error)) = (after, .result (.executed value)) at executed
+  cases h : resourceAction p api (r.tick s.now) s req with
+  | error error => simp [h] at executed
+  | ok reply => exact congrArg Except.ok (by simpa only [h] using executed)
+
 /-- A fresh result at the held-resource poll entry point comes from a verified
     auth token and the matching live proposal. The result is for the held call,
     and the returned state records the grant as used. -/
@@ -194,14 +223,8 @@ theorem held_poll_execution_refines (p : Profile) (api : Interface f)
       job.status = .waiting ∧ isLive s.now job.deadline = true ∧
       value = api.execute job.call ∧ usedGrant after.jobs a.common.ref = true := by
   let live := r.tick s.now
-  have action : resourceAction p api live s req = .ok (after, .result (.executed value)) := by
-    change (match resourceAction p api live s req with
-      | .ok reply => reply
-      | .error error => (live, .failed error)) = (after, .result (.executed value)) at executed
-    cases h : resourceAction p api live s req with
-    | error error => simp [h] at executed
-    | ok reply =>
-      exact congrArg Except.ok (by simpa only [h] using executed)
+  have action := executed_resource_reply p api r after s req value executed
+  change resourceAction p api live s req = _ at action
   simp only [resourceAction, poll] at action
   split at action
   · contradiction
@@ -240,16 +263,52 @@ theorem held_poll_execution_refines (p : Profile) (api : Interface f)
                     simpa using selected
                   obtain ⟨allowed, activeParent, waiting, deadline, _⟩ :=
                     complete_refines_approved_execution p api ready s auth g job none after value completed
-                  have consumed : consume p api ready s auth job none =
-                      .ok (after, .result (.executed value)) := by
-                    cases c : checkCompletion api auth g job none with
-                    | error error => simp [complete, c, bind, Except.bind] at completed
-                    | ok u =>
-                      cases u
-                      simpa [complete, c, checkRevoked, activeParent, bind, Except.bind] using completed
+                  obtain ⟨result, spent⟩ :=
+                    complete_execution_records p api ready s auth g job none after value present completed
                   exact ⟨token, auth, g, ready, job, rfl, cred, grantEq, saved, present,
-                    hold, location, allowed, activeParent, waiting, deadline,
-                    (execution_is_atomic p api ready s auth job none after value consumed).2.2.2.1,
-                    execution_marks_grant_spent p api ready s auth job none after value present consumed⟩
+                    hold, location, allowed, activeParent, waiting, deadline, result, spent⟩
+
+/-- Sections 9.1 and 10.2 of R3 distinguish a class grant from a stored proposal.
+    Here a per-call token is one whose R3 reference differs from the class reference. -/
+theorem retried_call_execution_refines (p : Profile) (api : Interface f)
+    (r after : Resource f p) (s : Stamp) (req : Request f) (call : Call f)
+    (token : Jwt f) (a : AuthClaims f) (g : Grant) (value : Name)
+    (invoke : req.body = .invoke call) (presented : jwtKey req = .ok token)
+    (verified : validateResourceCredential p api (r.tick s.now) s.now req token = .ok (.auth a))
+    (grant : a.grant = some g) (perCall : p.classReference ≠ some g.reference)
+    (executed : Resource.step p api r s req = (after, .result (.executed value))) :
+    ∃ (ready : Resource f p) (job : Job f),
+      rememberSubject (r.tick s.now) a.bound.identity = .ok ready ∧
+      job ∈ ready.jobs.rows ∧ job.delivery = .retry401 ∧
+      CompletionAllowed api a g job (some call) ∧ isRevoked ready.revoked s.now job.base = false ∧
+      job.status = .waiting ∧ isLive s.now job.deadline = true ∧
+      value = api.execute call ∧ usedGrant after.jobs a.common.ref = true := by
+  have action := executed_resource_reply p api r after s req value executed
+  simp only [resourceAction, invoke] at action
+  split at action
+  · contradiction
+  · simp only [presented, verified, bind, Except.bind] at action
+    cases saved : rememberSubject (r.tick s.now) a.bound.identity with
+    | error error => simp [saved] at action
+    | ok ready =>
+      simp only [saved] at action
+      split at action
+      · contradiction
+      · simp only [grant] at action
+        split at action
+        · contradiction
+        · split at action
+          · rename_i job lookup
+            split at action
+            · contradiction
+            · rename_i delivery
+              have present := List.mem_of_find?_eq_some lookup
+              obtain ⟨allowed, activeParent, waiting, deadline, _⟩ :=
+                complete_refines_approved_execution p api ready s a g job (some call) after value action
+              obtain ⟨result, spent⟩ :=
+                complete_execution_records p api ready s a g job (some call) after value present action
+              exact ⟨ready, job, rfl, present, by simpa using delivery, allowed, activeParent,
+                waiting, deadline, result, spent⟩
+          · contradiction
 
 end AAuth

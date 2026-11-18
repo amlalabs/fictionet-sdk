@@ -216,7 +216,8 @@ def checkCompletion (api : Interface f) (a : AuthClaims f) (g : Grant) (job : Jo
   else match retry with
     | none => .ok ()
     | some actual =>
-      if actual.operation ≠ job.call.operation ∨ !(api.parametersOK actual job.call).decide then
+      if actual.operation ≠ job.document.call.operation ∨
+          !(api.parametersOK actual job.document.call).decide then
         .error .badParameters
       else .ok ()
 
