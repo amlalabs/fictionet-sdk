@@ -279,19 +279,24 @@ private theorem form_store (out : Slice U8) (pos : Usize) (value : U8)
 
 private theorem form_decode_loop (raw : Slice U8) (fuel : Nat) (input : List U8)
     (inputWidth : input.length ≤ fuel) :
-    ∀ (index pos : Usize) (out : Slice U8), index.val ≤ raw.val.length → raw.val.drop index.val = input →
+    ∀ (index pos : Usize) (out : Slice U8), raw.val.drop index.val = input →
+      pos.val ≤ out.val.length →
       let decoded := (SignatureBase.decodeFormOctets (input.map queryByte)).map queryOctet
-      pos.val + decoded.length ≤ out.val.length →
-      ∃ stop final, signature.query.decode_form_loop raw out pos index = .ok (.Ok stop, final) ∧
-        stop.val = pos.val + decoded.length ∧ OutputAt out final pos.val decoded := by
+      let room := out.val.length - pos.val
+      ∃ result final, signature.query.decode_form_loop raw out pos index = .ok (result, final) ∧
+        OutputAt out final pos.val (decoded.take room) ∧
+        (if decoded.length ≤ room then ∃ stop, result = .Ok stop ∧ stop.val = pos.val + decoded.length
+         else result = .Err .Capacity) := by
   induction fuel using Nat.strongRecOn generalizing input with
   | ind fuel ih =>
-    intro index pos out bounded tail decoded room
+    intro index pos out tail posBound decoded room
     cases input with
     | nil =>
       have empty := List.drop_eq_nil_iff.mp tail
       have stop : ¬ index < Slice.len raw := by simpa using Nat.not_lt_of_ge empty
-      exact ⟨pos, out, by rw [signature.query.decode_form_loop]; simp [stop], rfl, outputAt_empty out _⟩
+      refine ⟨.Ok pos, out, by rw [signature.query.decode_form_loop]; simp [stop], ?_, ?_⟩
+      · simpa [decoded, SignatureBase.decodeFormOctets] using outputAt_empty out pos.val
+      · exact ⟨pos, rfl, rfl⟩
     | cons byte rest =>
       obtain ⟨value, last, more, step, forward, lastBound, suffix, decreases, model⟩ :=
         form_classify raw index byte rest tail
@@ -299,35 +304,68 @@ private theorem form_decode_loop (raw : Slice U8) (fuel : Nat) (input : List U8)
       have form : decoded = value :: remainder := by
         change (SignatureBase.decodeFormOctets ((byte :: rest).map queryByte)).map queryOctet = _
         rw [model, List.map_cons, query_octet_byte]
-      have available : pos.val < out.val.length := by rw [form] at room; simp at room; omega
-      have rawMax := Slice.length_ineq raw
-      have outMax := Slice.length_ineq out
-      obtain ⟨nextIndex, advance, nextIndexVal⟩ := returns
-        (Usize.add_spec (x := last) (y := 1#usize) (by scalar_tac))
-      obtain ⟨nextPos, advancePos, nextPosVal⟩ := returns
-        (Usize.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
-      change nextPos.val = pos.val + 1 at nextPosVal
-      obtain ⟨mid, stored, written⟩ := form_store out pos value available
-      have nextRoom : nextPos.val + remainder.length ≤ mid.val.length := by
-        rw [written.1, nextPosVal]
-        rw [form, List.length_cons] at room
-        omega
-      obtain ⟨stop, final, run, stopVal, output⟩ :=
-        ih more.length (by omega) more (Nat.le_refl _) nextIndex nextPos mid
-          (by scalar_tac) (by rwa [nextIndexVal]) nextRoom
-      change stop.val = nextPos.val + remainder.length at stopVal
       have active : index < Slice.len raw := by simpa using (show index.val < raw.val.length by omega)
-      have notFull : pos ≠ Slice.len out := by
-        intro equal
-        simp [equal] at available
-      refine ⟨stop, final, ?_, ?_, ?_⟩
-      · rw [update_decoded_byte raw out pos index active notFull]
-        simp [step, stored, advancePos, advance, run, bind_ok]
-      · rw [stopVal, form, List.length_cons, nextPosVal]
-        omega
-      · rw [form]
-        rw [nextPosVal] at output
-        exact outputAt_prepend out mid final pos.val value remainder written output
+      by_cases full : pos = Slice.len out
+      · have noSpace : room = 0 := by simp [room, full]
+        rw [form, noSpace]
+        refine ⟨.Err .Capacity, out, ?_, outputAt_empty out _, ?_⟩
+        · rw [signature.query.decode_form_loop]
+          simp [active, full]
+        · simp
+      · have available : pos.val < out.val.length := by
+          by_contra! same
+          apply full
+          apply UScalar.eq_imp
+          simpa using Nat.le_antisymm posBound same
+        have rawMax := Slice.length_ineq raw
+        have outMax := Slice.length_ineq out
+        obtain ⟨nextIndex, advance, nextIndexVal⟩ := returns
+          (Usize.add_spec (x := last) (y := 1#usize) (by scalar_tac))
+        obtain ⟨nextPos, advancePos, nextPosVal⟩ := returns
+          (Usize.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
+        change nextIndex.val = last.val + 1 at nextIndexVal
+        change nextPos.val = pos.val + 1 at nextPosVal
+        obtain ⟨mid, stored, written⟩ := form_store out pos value available
+        have nextRoom : nextPos.val ≤ mid.val.length := by rw [written.1, nextPosVal]; omega
+        obtain ⟨result, final, run, output, status⟩ :=
+          ih more.length (by omega) more (Nat.le_refl _) nextIndex nextPos mid
+            (by rwa [nextIndexVal]) nextRoom
+        let left := mid.val.length - nextPos.val
+        have roomEq : room = left + 1 := by
+          dsimp only [room, left]
+          rw [written.1, nextPosVal]
+          omega
+        change OutputAt mid final nextPos.val (remainder.take left) at output
+        change (if remainder.length ≤ left then
+          ∃ stop : Usize, result = .Ok stop ∧ stop.val = nextPos.val + remainder.length
+          else result = .Err .Capacity) at status
+        refine ⟨result, final, ?_, ?_, ?_⟩
+        · rw [update_decoded_byte raw out pos index active full]
+          simp [step, stored, advancePos, advance, run, bind_ok]
+        · rw [form, roomEq, List.take_succ_cons]
+          rw [nextPosVal] at output
+          exact outputAt_prepend out mid final pos.val value (remainder.take left) written output
+        · simp only [form, roomEq, List.length_cons, Nat.add_le_add_iff_right]
+          by_cases fits : remainder.length ≤ left
+          · rw [ite_eq_left fits] at status ⊢
+            obtain ⟨stop, same, val⟩ := status
+            exact ⟨stop, same, by omega⟩
+          · rw [ite_eq_right fits] at status ⊢
+            exact status
+
+/-- The translated form decoder writes exactly the prefix that fits. It
+    returns Capacity on the first unwritable byte and preserves every slot
+    outside the written prefix. -/
+theorem query_decode_form_capacity (raw out : Slice U8) :
+    let decoded := (SignatureBase.decodeFormOctets (raw.val.map queryByte)).map queryOctet
+    ∃ result final, signature.query.decode_form raw out = .ok (result, final) ∧
+      OutputAt out final 0 (decoded.take out.val.length) ∧
+      (if decoded.length ≤ out.val.length then ∃ stop, result = .Ok stop ∧ stop.val = decoded.length
+       else result = .Err .Capacity) := by
+  obtain ⟨result, final, run, written, status⟩ :=
+    form_decode_loop raw raw.val.length raw.val (Nat.le_refl _) 0#usize 0#usize out
+      (by simp) (by simp)
+  exact ⟨result, final, run, written, by simpa using status⟩
 
 /-- The translated form decoder performs plus and percent decoding on the
     exact input octets, returning the written extent and preserving the rest
@@ -337,9 +375,11 @@ theorem query_decode_form_refines (raw out : Slice U8)
     let decoded := (SignatureBase.decodeFormOctets (raw.val.map queryByte)).map queryOctet
     ∃ stop final, signature.query.decode_form raw out = .ok (.Ok stop, final) ∧
       stop.val = decoded.length ∧ OutputAt out final 0 decoded := by
-  obtain ⟨stop, final, run, size, written⟩ :=
-    form_decode_loop raw raw.val.length raw.val (Nat.le_refl _) 0#usize 0#usize out
-      (by simp) (by simp) (by simpa using room)
-  exact ⟨stop, final, run, by simpa using size, written⟩
+  obtain ⟨result, final, run, written, status⟩ := query_decode_form_capacity raw out
+  have fits : ((SignatureBase.decodeFormOctets (raw.val.map queryByte)).map queryOctet).length ≤
+      out.val.length := by simpa using room
+  rw [ite_eq_left fits] at status
+  obtain ⟨stop, rfl, size⟩ := status
+  exact ⟨stop, final, run, size, by rwa [List.take_of_length_le fits] at written⟩
 
 end HttpsigInterface
