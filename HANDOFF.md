@@ -211,7 +211,14 @@ Astra (`reviews-62b/findings/rebuild-engine-dns.md`):
    `again_delay` turns `RetryDelay` into a range with `omega`. So the run
    can be written now in that style (A's state `afterDrain d`, B begun at
    0, `Service [pendingSent d, pB]`: A `early` because `0 < d`, B
-   `discardDraw`), with no wait for step 4.
+   `discardDraw`), with no wait for step 4. One more thing it needs:
+   `creditConfig` (257 credits) has room for one lookup only (A holds
+   255 after its send, B needs 257; `apiBusyRun` shows the refusal), so
+   the run needs its own configuration and engine sizes, for example
+   `maxRetained` 1024 with `C = Q = 1024`, with its `Admitted`,
+   `Agrees` and `Accepts` proofs. And `send_run` should also expose
+   `7500 ≤ d` (the `RetryDelay` lower bound with no history) so A is
+   `early` at time 0.
 2. Step 3 is done but for the Rust cleanup commit the brief lists before
    step 4 (engine built in place, names out of `Input::Lookup`, the
    320-byte `Output`, the `fresh` and `PortTaken` scans). Not started:
@@ -343,17 +350,21 @@ unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
 
-## Checks at the end of round 12
+## Checks at the end of round 13
 
-cargo test (23 pass), clippy `-D warnings` (`--no-deps`, all targets),
-fmt, `cargo xtask aeneas --check engine-dns` (unchanged; no Rust change
-this round), no `^axiom` in the translation, full `lake build --wfail` of
-the package (4758 jobs) and of `layers` (3784 jobs), `#print axioms` on
-every new theorem and run (only `propext`, `Classical.choice`,
-`Quot.sound`).
+cargo test (24 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4780 jobs) and of `layers` (3784 jobs), `#print axioms` on every new
+theorem and run (`lost_run`, `witness`, `witness_steps`, `octet_spec`,
+`truncated_spec`: only `propext`, `Classical.choice`, `Quot.sound`).
 
-Gate (`gate.sh`, record `verify-runs/1795035380155971087.json`, commit
-`1c0ebfd03f` of this worktree, translations passed): did not reach a
+Round 13 gate (`gate.sh`, record `verify-runs/1795037066783333024.json`,
+commit `b942ca285e` of this worktree, translations passed): the same
+pin-check refusal as round 12, below; no Lean error.
+
+Round 12 gate (`gate.sh`, record `verify-runs/1795035380155971087.json`,
+commit `1c0ebfd03f` of this worktree, translations passed): did not reach a
 proof. Lake startup in `engine-dns-target/lean-backend` still says it
 expects the pinned Aeneas Lean library at
 `aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`.
