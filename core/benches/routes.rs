@@ -81,6 +81,7 @@ fn lookups<const N: usize>(bencher: Bencher, hostile: bool) {
     let mut iteration = 0u64;
     let mut checksum = 0u64;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(if hostile { "hostile" } else { "normal" })
         .run(|| {
             let found = black_box(&router).lookup(black_box(destination(iteration)));

@@ -43,7 +43,7 @@ fn learn_known(bencher: Bencher, rows: u8) {
     let mut neighbors = table(rows);
     let mut now = 0u64;
     let mut found = 0u64;
-    let calls = Bench::new(bencher).case(rows).run(|| {
+    let calls = Bench::new(bencher).steady_state().case(rows).run(|| {
         let at = black_box(&mut *neighbors).learn(black_box(address(0)), MAC, None, now);
         if black_box(at).is_some() {
             found += 1;
@@ -59,7 +59,7 @@ fn learn_unknown_full(bencher: Bencher) {
     let mut neighbors = table(64);
     let mut now = 0u64;
     let mut refused = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let at = black_box(&mut *neighbors).learn(black_box(address(64)), MAC, None, now);
         if black_box(at).is_none() {
             refused += 1;
@@ -75,7 +75,7 @@ fn learn_changed(bencher: Bencher) {
     let mut neighbors = table(64);
     let mut now = 0u64;
     let mut found = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let mut mac = MAC;
         mac[5] = (now & 1) as u8;
         let at = black_box(&mut *neighbors).learn(black_box(address(0)), mac, None, now);
@@ -92,7 +92,7 @@ fn learn_changed(bencher: Bencher) {
 fn confirm(bencher: Bencher) {
     let mut neighbors = table(64);
     let mut now = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         black_box(&mut *neighbors).confirm(black_box(address(0)), now, 30_000);
         now += 1;
     });
@@ -111,7 +111,7 @@ fn retain_full(bencher: Bencher) {
             .expect("pending packet");
     }
     let mut returned = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         if black_box(black_box(&mut *neighbors).retain(at, black_box((4, 1500)))).is_err() {
             returned += 1;
         }
@@ -125,7 +125,7 @@ fn retain_release(bencher: Bencher) {
     let mut neighbors = table(64);
     let at = neighbors.learn(address(0), MAC, None, 0).expect("live row");
     let mut released = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let kept = black_box(&mut *neighbors).retain(at, black_box((0, 1500)));
         let back = black_box(black_box(&mut *neighbors).release(at));
         if kept.is_ok() && back == Some((0, 1500)) {

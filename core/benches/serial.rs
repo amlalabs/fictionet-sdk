@@ -44,7 +44,7 @@ fn run(bencher: Bencher, values: &str) {
     );
     assert_eq!(serial::wrap_add::<32>(u64::MAX, u64::MAX), None);
     let mut i = 0usize;
-    let calls = Bench::new(bencher).case(values).run(|| {
+    let calls = Bench::new(bencher).steady_state().case(values).run(|| {
         let (a, b, largest, octets, truncated) = black_box(cases[i & 3]);
         black_box(serial::wrap_add::<32>(a, b));
         black_box(serial::add::<32>(a, b));

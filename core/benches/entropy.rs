@@ -19,7 +19,7 @@ fn normal(bencher: Bencher) {
     let mut ports = 0u64;
     let mut changed = 0u64;
     let mut last = [0u8; 32];
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let mut connection = engine.fork();
         black_box(connection.random_u64());
         connection.fill(&mut random);
@@ -44,7 +44,7 @@ fn hostile(bencher: Bencher) {
     let mut stream = Stream::new([9; 32]);
     let bound = (1 << 63) + 1;
     let mut below = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         if black_box(stream.random_below(black_box(bound))) < bound {
             below += 1;
         }
@@ -60,7 +60,7 @@ fn bulk(bencher: Bencher) {
     let mut out = [0; 4096];
     let mut last = [0u8; 8];
     let mut changed = 0u64;
-    let calls = Bench::new(bencher).bytes(out.len()).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(out.len()).run(|| {
         stream.fill(&mut out);
         let head: [u8; 8] = black_box(&out)[..8].try_into().unwrap();
         if head != last {

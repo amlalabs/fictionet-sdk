@@ -348,9 +348,14 @@ fn ours(bencher: Bencher, size: usize) {
     );
     assert_eq!(&record[HEADER..HEADER + size], &data[..]);
     let mut delivered = 0u64;
-    let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
-        delivered += ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(size)
+        .bytes(size)
+        .run(|| {
+            delivered +=
+                ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
+        });
     assert_eq!(
         delivered,
         size as u64 * calls,
@@ -371,9 +376,14 @@ fn ours_null(bencher: Bencher, size: usize) {
     );
     assert_eq!(&record[HEADER..HEADER + size], &data[..]);
     let mut delivered = 0u64;
-    let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
-        delivered += ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(size)
+        .bytes(size)
+        .run(|| {
+            delivered +=
+                ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
+        });
     assert_eq!(
         delivered,
         size as u64 * calls,

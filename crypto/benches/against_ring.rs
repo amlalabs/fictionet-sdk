@@ -351,7 +351,7 @@ fn seal<T: RingAead, const N: usize>(bencher: Bencher) {
     let mut tag = [0; 16];
     key.seal(&[0; 12], b"header", &mut data, &mut tag).unwrap();
     assert!(data == expected && tag == expected_tag.as_ref());
-    Bench::new(bencher).bytes(N).run_with(
+    Bench::new(bencher).steady_state().bytes(N).run_with(
         || [0; N],
         |mut data| {
             let mut tag = [0; 16];
@@ -385,7 +385,7 @@ fn open<T: RingAead, const N: usize>(bencher: Bencher) {
     let (data, tag) = ring_sealed::<T, N>();
     let tag: [u8; 16] = tag.as_ref().try_into().unwrap();
     // Opening checks the tag, so every call does the whole work.
-    Bench::new(bencher).bytes(N).run_with(
+    Bench::new(bencher).steady_state().bytes(N).run_with(
         || data,
         |mut data| {
             key.open(&[0; 12], b"header", &mut data, &tag).unwrap();
@@ -442,6 +442,7 @@ fn hash<T: RingHash, const N: usize>(bencher: Bencher) {
         "the same digest as ring"
     );
     Bench::new(bencher)
+        .steady_state()
         .bytes(N)
         .run(|| our_hash::<T>(black_box(&[0; N])));
 }

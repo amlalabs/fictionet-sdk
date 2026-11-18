@@ -98,11 +98,15 @@ fn read_valid<const CHUNK: usize>(bencher: Bencher, name: &str) {
     let (wire, size) = valid_wire(prefix, value);
     let expected = (Some(Ok(value)), size, Ok(()));
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(size).run(|| {
-        if read(prefix, u64::MAX, MAX_BYTES, black_box(&wire[..size]), CHUNK) != expected {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(size)
+        .run(|| {
+            if read(prefix, u64::MAX, MAX_BYTES, black_box(&wire[..size]), CHUNK) != expected {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0, "every read gave the value");
 }
 
@@ -113,11 +117,15 @@ fn write_valid<const CHUNK: usize>(bencher: Bencher, name: &str) {
     let (wire, size) = valid_wire(prefix, value);
     let mut emitted = [0; MAX_BYTES];
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(size).run(|| {
-        if write(prefix, black_box(value), CHUNK, black_box(&mut emitted)) != size {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(size)
+        .run(|| {
+            if write(prefix, black_box(value), CHUNK, black_box(&mut emitted)) != size {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0, "every write gave the whole integer");
     assert_eq!(&emitted[..size], &wire[..size]);
 }
@@ -128,11 +136,15 @@ fn encoded_size(bencher: Bencher, name: &str) {
     let (prefix, value) = valid(name);
     let (_, size) = valid_wire(prefix, value);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(size).run(|| {
-        if PutInteger::size(prefix, black_box(value)) != size {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(size)
+        .run(|| {
+            if PutInteger::size(prefix, black_box(value)) != size {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -203,11 +215,15 @@ fn read_unusual(bencher: Bencher, name: &str, octets: bool) {
     let chunk = if octets { 1 } else { wire.len().max(1) };
     assert_eq!(read(5, max_value, limit, &wire, chunk), expected, "{name}");
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(wire.len()).run(|| {
-        if read(5, max_value, limit, black_box(&wire), chunk) != expected {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len())
+        .run(|| {
+            if read(5, max_value, limit, black_box(&wire), chunk) != expected {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0, "every read gave the same answer");
 }
 
@@ -252,11 +268,15 @@ fn many_small(bencher: Bencher, pieces: &str) {
     let chunk = if pieces == "octets" { 1 } else { small.len() };
     assert_eq!(many(&small, chunk), (small.len(), sum));
     let mut wrong = 0u64;
-    Bench::new(bencher).case(pieces).items(small.len()).run(|| {
-        if many(black_box(&small), chunk) != (small.len(), sum) {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(pieces)
+        .items(small.len())
+        .run(|| {
+            if many(black_box(&small), chunk) != (small.len(), sum) {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0, "every stream gave every integer");
 }
 
@@ -326,10 +346,13 @@ fn mixed_stream(bencher: Bencher) {
     let (wire, sizes, sum) = mixed_wire();
     assert_eq!(mixed(&wire, &sizes), Some(sum));
     let mut wrong = 0u64;
-    Bench::new(bencher).bytes(wire.len()).run(|| {
-        if mixed(black_box(&wire), &sizes) != Some(sum) {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .bytes(wire.len())
+        .run(|| {
+            if mixed(black_box(&wire), &sizes) != Some(sum) {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0, "every stream gave every value");
 }
