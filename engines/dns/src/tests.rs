@@ -16,7 +16,7 @@ fn config() -> Config<2, 2> {
         retry_limit: 4,
         tcp_wait: 10000,
         server_idle: 5000,
-        sources: [endpoint(1, 0), endpoint(2, 0)],
+        sources: [endpoint(1, 50000), endpoint(2, 50000)],
         source_count: 1,
         excluded: [5000, 0],
         excluded_count: 1,
@@ -117,6 +117,26 @@ fn max_lookups_bounds_the_table_and_admission() {
             why: Failure::Busy
         })
     ));
+}
+
+/// A source is a bound endpoint (`Config.Valid`): `new` refuses a source
+/// row with port 0, in either position, and ignores rows past the count.
+#[test]
+fn new_refuses_a_source_with_port_zero() {
+    for (first, second) in [(0, 50000), (50000, 0)] {
+        let config = Config {
+            sources: [endpoint(1, first), endpoint(2, second)],
+            source_count: 2,
+            ..config()
+        };
+        assert!(Engine::new(config).is_none());
+    }
+    let unused = Config {
+        sources: [endpoint(1, 50000), endpoint(2, 0)],
+        source_count: 1,
+        ..config()
+    };
+    assert!(Engine::new(unused).is_some());
 }
 
 /// Runs `body` on a thread with room on its stack for an engine at the
@@ -653,8 +673,8 @@ fn request6(handle: u64, tcp_first: bool) -> Lookup<2> {
 #[test]
 fn a_udp_query_goes_from_a_source_of_the_servers_family() {
     for (first, second) in [
-        (endpoint(1, 0), endpoint6(1, 0)),
-        (endpoint6(1, 0), endpoint(1, 0)),
+        (endpoint(1, 50000), endpoint6(1, 50000)),
+        (endpoint6(1, 50000), endpoint(1, 50000)),
     ] {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, false)));
@@ -668,7 +688,7 @@ fn a_udp_query_goes_from_a_source_of_the_servers_family() {
                 },
             ] => {
                 assert!(local.wide);
-                assert!(local.same_addr(&endpoint6(1, 0)));
+                assert!(local.same_addr(&endpoint6(1, 50000)));
                 assert_eq!(local.port, 40000);
                 assert!(remote.same(&endpoint6(53, 53)));
             }
@@ -682,15 +702,15 @@ fn a_udp_query_goes_from_a_source_of_the_servers_family() {
 #[test]
 fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
     for (first, second) in [
-        (endpoint(1, 0), endpoint6(1, 0)),
-        (endpoint6(1, 0), endpoint(1, 0)),
+        (endpoint(1, 50000), endpoint6(1, 50000)),
+        (endpoint6(1, 50000), endpoint(1, 50000)),
     ] {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, true)));
         engine.tick(0);
         match drain(&mut engine).as_slice() {
             [Output::Connect { local, remote }] => {
-                assert!(local.same(&endpoint6(1, 0)));
+                assert!(local.same(&endpoint6(1, 50000)));
                 assert!(remote.same(&endpoint6(53, 53)));
             }
             _ => panic!("one open"),
@@ -705,7 +725,7 @@ fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
 fn no_source_of_the_servers_family_exhausts_the_lookup() {
     for tcp_first in [false, true] {
         for draw in [false, true] {
-            let mut engine = two_sources(endpoint(1, 0), endpoint(2, 0));
+            let mut engine = two_sources(endpoint(1, 50000), endpoint(2, 50000));
             engine.step(Input::Lookup(request6(1, tcp_first)));
             if draw {
                 engine.step(Input::Entropy { id: 9, port: 40000 });

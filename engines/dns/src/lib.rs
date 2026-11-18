@@ -255,6 +255,21 @@ pub struct Config<const P: usize, const X: usize> {
 }
 
 impl<const P: usize, const X: usize> Config<P, X> {
+    /// Whether a source row has port 0. A source is a bound endpoint
+    /// (`Config.Valid`, `Endpoint.Valid`), and no endpoint has port 0.
+    fn portless_source(&self) -> bool {
+        let mut source = 0;
+        while source < self.source_count {
+            if source < P {
+                if self.sources[source].port == 0 {
+                    return true;
+                }
+            }
+            source += 1;
+        }
+        false
+    }
+
     /// RFC 5452 section 9.2 (`UsablePort`): 53 or 1024 and above, and not
     /// excluded.
     pub fn usable_port(&self, port: u16) -> bool {
@@ -501,7 +516,8 @@ impl<
     /// `A` rows hold its `work_limit` sends, and the excluded ports and
     /// the source ports of `max_lookups * work_limit` in-flight
     /// transmissions fit the ports from 1024 up, so a usable port is always
-    /// free for a UDP send.
+    /// free for a UDP send. Every source is a bound endpoint, so none has
+    /// port 0.
     pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
             return None;
@@ -532,6 +548,9 @@ impl<
         }
         let in_flight = config.max_lookups as u64 * config.work_limit as u64;
         if in_flight + config.excluded_count as u64 >= HIGH_PORTS {
+            return None;
+        }
+        if config.portless_source() {
             return None;
         }
         Some(Dns {
