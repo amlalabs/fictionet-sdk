@@ -16,6 +16,25 @@ def Side.spec : control.Side → TlsEngine.Side
 private def encodedHello (ch : Tls.ClientHello) : Tls.Bytes :=
   Tls.handshakeG.enc ⟨1, (Tls.Body.clientHello ch).enc⟩
 
+def exportHash : exporter.Hash → Tls.HashAlg
+  | .Sha256 => .sha256
+  | .Sha384 => .sha384
+
+def digestSlice : exporter.Digest → Slice U8
+  | .Sha256 v => v.to_slice
+  | .Sha384 v => v.to_slice
+
+def exportSecret (key : exporter.ExportKey) : Tls.Bytes :=
+  (key.secret.map (fun d => bytes (digestSlice d))).getD []
+
+def ExportKeys (keys : exporter.Exporters) (state : TlsEngine.State) : Prop :=
+  exportHash keys.normal.hash = state.hash ∧ exportSecret keys.normal = state.exporterMaster ∧
+  exportHash keys.early.hash = state.earlyHash ∧ exportSecret keys.early = state.earlyExporterMaster ∧
+  (state.clientFinished = true → state.exporterMaster.length = state.hash.length) ∧
+  (state.earlyExporterMaster ≠ [] → state.earlyExporterMaster.length = state.earlyHash.length)
+
+def vecBytes (v : alloc.vec.Vec U8) : Tls.Bytes := v.val.map byte
+
 def Live (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
     (rest : S → tickets.Tickets P T → TlsEngine.State → Prop) (cfg : TlsEngine.Config)
     (rust : Session (Connection B S) P T) (state : TlsEngine.State) : Prop :=
@@ -24,10 +43,12 @@ def Live (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
   rust.state.progress.client_finished = state.clientFinished ∧
   rust.state.progress.server_finished = state.serverFinished ∧
   rust.state.progress.write_closed = state.writeClosed ∧
+  ExportKeys rust.state.exporters state ∧
   rest rust.state.state rust.tickets state
 
 def output (other : E → TlsEngine.Effect) : Output E → TlsEngine.Effect
   | .ChangeCipherSpec => .wire (CCS_RECORD.val.map byte)
+  | .Exported bytes early => .exported (vecBytes bytes) early
   | .Protocol e => other e
 
 def Related (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
@@ -135,7 +156,7 @@ theorem output_room (rep : TransportProofs.Represents live view cfg tr spec) (co
   simp only [decide_eq_true_eq, UScalar.le_equiv]
   omega
 
-private theorem emit (rep : TransportProofs.Represents live view cfg tr spec)
+theorem emit (rep : TransportProofs.Represents live view cfg tr spec)
     (active : spec.connection.failed = false) (item : F) :
     (spec.output.length < cfg.outputLimit →
       ∃ next, Transport.emit tr item = ok (.Ok (), next) ∧

@@ -12,6 +12,7 @@
 extern crate alloc;
 
 pub mod control;
+pub mod exporter;
 pub mod handshake;
 pub mod input;
 pub mod record;

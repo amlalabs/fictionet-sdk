@@ -98,11 +98,4 @@ def control.Progress.reads_records
     ok ((¬ self.server_finished) || self.client_finished)
   | control.Side.Server => ok true
 
-/-- [fictionet_engine_tls::control::Connection]
-    Source: 'engines/tls-engine/src/control.rs'
-    Visibility: public -/
-structure control.Connection (B : Type _) (S : Type _) where
-  progress : control.Progress B
-  state : S
-
 end fictionet_engine_tls

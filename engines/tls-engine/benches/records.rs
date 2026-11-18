@@ -6,10 +6,13 @@ use std::time::Instant;
 use fictionet_core::{Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
+use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
 use fictionet_engine_tls::handshake::Reassembly;
 use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit};
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
+
+mod support;
 
 struct CountAllocations;
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
@@ -149,6 +152,7 @@ fn compatibility_ccs(iterations: u64) {
         Session {
             state: Connection {
                 progress,
+                exporters: Default::default(),
                 state: (),
             },
             tickets: Tickets::<[u8; 64], 4>::new(),
@@ -171,6 +175,48 @@ fn compatibility_ccs(iterations: u64) {
         tls.next(),
         Some(Effect::Protocol(Output::ChangeCipherSpec))
     ));
+}
+
+fn exporter(iterations: u64) {
+    let mut progress = Progress::<&[u8]>::new(Side::Client);
+    progress.client_finished = true;
+    let mut session = Transport::<_, Output<()>, 16>::new(
+        Session {
+            state: Connection {
+                progress,
+                exporters: Exporters {
+                    normal: ExportKey {
+                        hash: Hash::Sha384,
+                        secret: Some(Digest::Sha384([27; 48])),
+                    },
+                    ..Exporters::new()
+                },
+                state: (),
+            },
+            tickets: Tickets::<[u8; 64], 4>::new(),
+        },
+        0,
+    )
+    .unwrap();
+    let label = b"my-protocol";
+    let context = [0x75; 64];
+    for _ in 0..15 {
+        assert!(session.export_keying_material(&support::Crypto, false, label, Some(&context), 96));
+    }
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        assert!(black_box(&mut session).export_keying_material(
+            &support::Crypto,
+            false,
+            black_box(label),
+            Some(black_box(&context)),
+            96,
+        ));
+        black_box(black_box(&mut session).next());
+    }
+    print_measurement(started, before, iterations);
+    println!("{} bytes for the control endpoint", size_of_val(&session));
 }
 
 fn print_measurement(started: Instant, before: usize, iterations: u64) {
@@ -202,6 +248,7 @@ fn main() {
         "tickets" => tickets::<false>(iterations),
         "ticket-replace" => tickets::<true>(iterations),
         "ccs" => compatibility_ccs(iterations),
+        "exporter" => exporter(iterations),
         "driver" => {
             let started = Instant::now();
             let before = ALLOCATIONS.load(Ordering::Relaxed);
