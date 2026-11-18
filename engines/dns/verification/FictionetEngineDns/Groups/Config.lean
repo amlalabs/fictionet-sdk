@@ -25,6 +25,7 @@ namespace fictionet_engine_dns
 structure Config (P : Std.Usize) (X : Std.Usize) where
   work_limit : Std.U32
   max_retained : Std.U64
+  max_lookups : Std.U32
   udp_receive : Std.U16
   udp_minimum : Std.U32
   no_history : Std.U32

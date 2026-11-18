@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.table_KeyIs
@@ -48,7 +48,7 @@ def Dns.abort_connection
   if b
   then
     let self1 ← Dns.lose_connection self key
-    Dns.enqueue self1 (Output.Close key)
+    Dns.enqueue self1 (Queued.Close key)
   else ok self
 
 end fictionet_engine_dns

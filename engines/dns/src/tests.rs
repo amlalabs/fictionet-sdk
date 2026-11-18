@@ -9,6 +9,7 @@ fn config() -> Config<2, 2> {
     Config {
         work_limit: 1,
         max_retained: 8,
+        max_lookups: 6,
         udp_receive: 1232,
         udp_minimum: 2000,
         no_history: 5000,
@@ -85,14 +86,98 @@ fn names_are_valid_exactly_when_labels_fit() {
     assert!(!Name::from_wire(&[]).expect("fits").valid());
 }
 
-/// Each lookup holds at least one credit and needs `2 * work_limit + 1`
-/// free to start, so eight credits with one unit of work admit at most six
-/// lookups: a table of six fits, one of five does not.
+/// `max_lookups` bounds the outstanding lookups apart from the credits:
+/// the table must hold that many, and a lookup past it is busy while
+/// credit remains.
 #[test]
-fn the_lookup_table_holds_every_lookup_the_credits_admit() {
-    assert!(Dns::<6, 2, 4, 8, 8, 2, 2>::new(config()).is_some());
-    assert!(Dns::<5, 2, 4, 8, 8, 2, 2>::new(config()).is_none());
-    let mut engine = Dns::<6, 2, 4, 8, 8, 2, 2>::new(config()).expect("valid config");
+fn max_lookups_bounds_the_table_and_admission() {
+    let one = Config {
+        max_lookups: 1,
+        ..config()
+    };
+    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
+    let two = Config {
+        max_lookups: 2,
+        ..config()
+    };
+    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
+    let none = Config {
+        max_lookups: 0,
+        ..config()
+    };
+    assert!(Engine::new(none).is_none());
+    let mut engine = Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
+    assert!(engine.step(Input::Lookup(request(1, 1000))).is_none());
+    assert_eq!(engine.lookups(), 1);
+    assert!(engine.credit_room());
+    assert!(matches!(
+        engine.step(Input::Lookup(request(2, 1000))),
+        Some(Output::Failed {
+            handle: 2,
+            why: Failure::Busy
+        })
+    ));
+}
+
+/// Runs `body` on a thread with room on its stack for an engine at the
+/// spec's default sizes (about 14 MB, built by value by `Dns::new`).
+fn with_big_stack(body: fn()) {
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(body)
+        .expect("thread")
+        .join()
+        .expect("no panic");
+}
+
+type Defaults = Dns<256, 4, 128, 65536, 65536, 2, 2>;
+
+/// The spec's default budgets (`Config`: 128 units of work, 65536 retained
+/// credits, 256 lookups, a 4096-octet UDP offer) fit tables of 256 lookups
+/// with 128 transmissions each, and 65536 queued outputs, connections and
+/// opens; one more lookup than the table holds, or more in-flight
+/// transmissions than the ports from 1024 up, does not.
+#[test]
+fn the_spec_defaults_build_an_engine() {
+    with_big_stack(|| {
+        let defaults = Config {
+            work_limit: 128,
+            max_retained: 65536,
+            max_lookups: 256,
+            udp_receive: 4096,
+            udp_minimum: 2000,
+            no_history: 5000,
+            retry_limit: 4,
+            tcp_wait: 10000,
+            server_idle: 5000,
+            excluded: [0, 0],
+            excluded_count: 0,
+            ..config()
+        };
+        let engine = Defaults::new(defaults).expect("the defaults fit");
+        assert!(engine.lookup_room());
+        let more = Config {
+            max_lookups: 257,
+            ..defaults
+        };
+        assert!(Defaults::new(more).is_none());
+        // 504 lookups of 128 transmissions are 64512 ports: one too many.
+        let ports = Config {
+            max_lookups: 504,
+            ..defaults
+        };
+        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
+        let fits = Config {
+            max_lookups: 503,
+            ..defaults
+        };
+        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
+    });
+}
+
+#[test]
+fn admission_follows_the_room_test() {
+    let mut engine = Engine::new(config()).expect("valid config");
     for handle in 0..8 {
         let room = engine.lookup_room();
         let before = engine.lookups();
@@ -481,4 +566,160 @@ fn idle_client_connections_close_on_the_next_tick() {
         [Output::Close { key: 4 }]
     ));
     assert_eq!(engine.connections(), 0);
+}
+
+/// A drained query carries its question: it stays the question it was
+/// sent with after its lookup expires and a new lookup takes the slot.
+#[test]
+fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100)));
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Entropy { id: 7, port: 40000 });
+    engine.tick(0);
+    let held = match drain(&mut engine).as_slice() {
+        [query @ Output::Query { .. }] => *query,
+        _ => panic!("one query"),
+    };
+    engine.tick(100);
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Failed {
+            handle: 1,
+            why: Failure::Timeout
+        }]
+    ));
+    let mut other = request(2, 100_000);
+    other.question.name = name(&[b"other", b"test"]);
+    other.question.qtype = 28;
+    engine.step(Input::Lookup(other));
+    assert_eq!(engine.lookups.slot(0), slot);
+    engine.step(Input::Entropy { id: 8, port: 40001 });
+    engine.tick(0);
+    match drain(&mut engine).as_slice() {
+        [Output::Query { question, .. }] => {
+            assert_eq!(question.name.bytes(), other.question.name.bytes());
+            assert_eq!(question.qtype, 28);
+        }
+        _ => panic!("one query"),
+    }
+    match held {
+        Output::Query { id, question, .. } => {
+            assert_eq!(id, 7);
+            assert_eq!(question.name.bytes(), name(&[b"www", b"example"]).bytes());
+            assert_eq!(question.qtype, 1);
+        }
+        _ => panic!("a query"),
+    }
+}
+
+fn endpoint6(last: u8, port: u16) -> Endpoint {
+    let mut addr = [0; 16];
+    addr[0] = 0x20;
+    addr[1] = 0x01;
+    addr[2] = 0x0d;
+    addr[3] = 0xb8;
+    addr[15] = last;
+    Endpoint {
+        addr,
+        wide: true,
+        port,
+    }
+}
+
+/// An engine with sources `first` then `second`, two units of work.
+fn two_sources(first: Endpoint, second: Endpoint) -> Engine {
+    Engine::new(Config {
+        work_limit: 2,
+        sources: [first, second],
+        source_count: 2,
+        ..config()
+    })
+    .expect("valid config")
+}
+
+/// A lookup to one IPv6 server.
+fn request6(handle: u64, tcp_first: bool) -> Lookup<2> {
+    Lookup {
+        servers: [endpoint6(53, 53), endpoint6(54, 53)],
+        server_count: 1,
+        tcp_first,
+        ..request(handle, 100_000)
+    }
+}
+
+/// RFC 791 section 3.1 and RFC 8200 section 3 (`SameFamily`): a query to
+/// an IPv6 server goes from the IPv6 source, in either source order.
+#[test]
+fn a_udp_query_goes_from_a_source_of_the_servers_family() {
+    for (first, second) in [
+        (endpoint(1, 0), endpoint6(1, 0)),
+        (endpoint6(1, 0), endpoint(1, 0)),
+    ] {
+        let mut engine = two_sources(first, second);
+        engine.step(Input::Lookup(request6(1, false)));
+        engine.step(Input::Entropy { id: 9, port: 40000 });
+        engine.tick(0);
+        match drain(&mut engine).as_slice() {
+            [
+                Output::Query {
+                    route: Route::Udp { local, remote },
+                    ..
+                },
+            ] => {
+                assert!(local.wide);
+                assert!(local.same_addr(&endpoint6(1, 0)));
+                assert_eq!(local.port, 40000);
+                assert!(remote.same(&endpoint6(53, 53)));
+            }
+            _ => panic!("one UDP query"),
+        }
+    }
+}
+
+/// The TCP open to an IPv6 server goes from the IPv6 source, in either
+/// source order.
+#[test]
+fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
+    for (first, second) in [
+        (endpoint(1, 0), endpoint6(1, 0)),
+        (endpoint6(1, 0), endpoint(1, 0)),
+    ] {
+        let mut engine = two_sources(first, second);
+        engine.step(Input::Lookup(request6(1, true)));
+        engine.tick(0);
+        match drain(&mut engine).as_slice() {
+            [Output::Connect { local, remote }] => {
+                assert!(local.same(&endpoint6(1, 0)));
+                assert!(remote.same(&endpoint6(53, 53)));
+            }
+            _ => panic!("one open"),
+        }
+    }
+}
+
+/// With no source of the server's family nothing can be sent: the lookup
+/// fails as exhausted (`resourceFailure`) over UDP and over TCP, with a
+/// draw held or not.
+#[test]
+fn no_source_of_the_servers_family_exhausts_the_lookup() {
+    for tcp_first in [false, true] {
+        for draw in [false, true] {
+            let mut engine = two_sources(endpoint(1, 0), endpoint(2, 0));
+            engine.step(Input::Lookup(request6(1, tcp_first)));
+            if draw {
+                engine.step(Input::Entropy { id: 9, port: 40000 });
+            }
+            engine.tick(0);
+            assert!(matches!(
+                drain(&mut engine).as_slice(),
+                [Output::Failed {
+                    handle: 1,
+                    why: Failure::Exhausted
+                }]
+            ));
+            assert_eq!(engine.lookups(), 0);
+            assert_eq!(engine.retained(), 0);
+        }
+    }
 }

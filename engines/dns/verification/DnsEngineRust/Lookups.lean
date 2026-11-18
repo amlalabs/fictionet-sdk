@@ -80,8 +80,28 @@ theorem lookup_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
   obtain ⟨mul, res, hmul, hres, hresv⟩ := reserve_spec st.config
   have hw := h.agrees.work
   have hm := h.agrees.retained
+  have hl := h.agrees.lookups
+  have hcount := h.lookups_length
   unfold Dns.lookup_room
-  simp only [lift, bind_ok, hmul, hres]
+  simp only [lift, bind_ok]
+  by_cases full : UScalar.cast .U64 st.lookups.count >= UScalar.cast .U64 st.config.max_lookups
+  · have : ¬ DnsEngine.LookupRoom cfg s := by
+      unfold DnsEngine.LookupRoom
+      have h1 := cast_u64 st.lookups.count
+      have h2 : (UScalar.cast .U64 st.config.max_lookups).val = st.config.max_lookups.val :=
+        cast_u32 _
+      have : (UScalar.cast .U64 st.lookups.count).val ≥
+          (UScalar.cast .U64 st.config.max_lookups).val := by scalar_tac
+      omega
+    simp [full, this]
+  simp only [full, ↓reduceIte, hmul, hres, bind_ok]
+  have hlt : s.lookups.length < cfg.maxLookups := by
+    have h1 := cast_u64 st.lookups.count
+    have h2 : (UScalar.cast .U64 st.config.max_lookups).val = st.config.max_lookups.val :=
+      cast_u32 _
+    have : (UScalar.cast .U64 st.lookups.count).val <
+        (UScalar.cast .U64 st.config.max_lookups).val := by scalar_tac
+    omega
   by_cases big : res > st.config.max_retained
   · have : ¬ DnsEngine.LookupRoom cfg s := by
       unfold DnsEngine.LookupRoom
@@ -114,7 +134,7 @@ theorem credit_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
 
 /-! ## The output queue -/
 
-theorem enqueue_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (o : Output)
+theorem enqueue_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (o : Queued)
     (live : QueryLive st.lookups o)
     (room : ∀ xs, QueueProofs.Holds st.output xs → xs.length < Q.val) :
     ∃ q', Dns.enqueue st o = ok { st with output := q' } ∧

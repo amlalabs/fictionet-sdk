@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
@@ -14,7 +14,7 @@ public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.table_Expired
 public import FictionetEngineDns.Groups.table_queued_any_loop
 public import FictionetEngineDns.Groups.tick_Dns_finish
-public import FictionetEngineDns.Groups.tick_RttFor
+public import FictionetEngineDns.Groups.tick_Dns_has_route_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,7 +65,7 @@ def tick.Dns.advance_loop
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) :
   Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
-    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Output Q) ×
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) ×
     (Config P X) × (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize
     × (slots.Slots Rtt 1024#usize) × (Array Connection C) × (Array Open C))
   := do

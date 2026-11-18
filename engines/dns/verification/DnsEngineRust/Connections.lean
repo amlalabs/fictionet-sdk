@@ -230,27 +230,27 @@ theorem lose_all_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
   · simp [lookup.lose_all, run]
   · exact live_congr f rfl hin'
 
-/-- `Output::uses` is the spec's `Output.uses` of the output's view. -/
-theorem uses_spec (rows : Array (Pending S A) L) (o : Output) (key : U64) :
-    Output.uses o key = ok ((outView rows o).uses key.val) := by
+/-- `Queued::uses` is the spec's `Queued.uses` of the output's view. -/
+theorem uses_spec (rows : Array (Pending S A) L) (o : Queued) (key : U64) :
+    Queued.uses o key = ok ((outView rows o).uses key.val) := by
   cases o with
   | Query r id q opt =>
     cases r with
     | Udp l r => rfl
     | Tcp k =>
-      simp only [Output.uses, Route.is_tcp, outView, routeView, DnsEngine.Output.uses]
+      simp only [Queued.uses, Route.is_tcp, outView, routeView, DnsEngine.Output.uses]
       congr 1
       exact decide_eq_decide.mpr ⟨fun e => by rw [e], fun e => UScalar.eq_of_val_eq e⟩
   | Connect l r => rfl
   | Close k => rfl
   | Failed h w => rfl
 
-theorem uses_test (rows : Array (Pending S A) L) (key : U64) (o : Output) :
-    table.Uses.Insts.Fictionet_engine_dnsTableTestOutput.test key o =
+theorem uses_test (rows : Array (Pending S A) L) (key : U64) (o : Queued) :
+    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test key o =
       ok ((outView rows o).uses key.val) := uses_spec rows o key
 
 /-- The spec's filter of the queued outputs, read through `outView`. -/
-theorem filter_outView (rows : Array (Pending S A) L) (xs : List Output) (p : DnsEngine.Output → Bool) :
+theorem filter_outView (rows : Array (Pending S A) L) (xs : List Queued) (p : DnsEngine.Output → Bool) :
     (xs.map (outView rows)).filter p = (xs.filter (fun o => p (outView rows o))).map (outView rows) := by
   rw [List.filter_map]
   rfl
@@ -301,7 +301,7 @@ theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
     (fun row => decide (row.key = key)) (keyIs_test key) st.connections st.connection_count
     h.connectionCount
-  obtain ⟨q', rund, hq⟩ := drop_outputs_spec table.Uses.Insts.Fictionet_engine_dnsTableTestOutput key
+  obtain ⟨q', rund, hq⟩ := drop_outputs_spec table.Uses.Insts.Fictionet_engine_dnsTableTestQueued key
     st.output (fun o => (outView st.lookups.rows o).uses key.val) (uses_test st.lookups.rows key) xs hx
   obtain ⟨f, hf⟩ := lose_rows h key
   obtain ⟨sl', runl, hok', hls', hlive', hrows'⟩ := lose_all_spec h key f (fun p hp => (hf p hp).1)

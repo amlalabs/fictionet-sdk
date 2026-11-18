@@ -21,7 +21,7 @@ vacuous:
   slot 0 was released), its queued `Query` names slot 1, its RTT cache
   holds one row, and the lookup's UDP send counter for its server is 1.
 * `witness_steps`: `closed_step` and `drain_query` run from that state.
-  The drained query reads its question from slot 1 and is the spec's query
+  The drained query carries the question copied from slot 1 and is the spec's query
   of the second lookup. -/
 
 open Aeneas Aeneas.Std Result
@@ -174,10 +174,10 @@ def lookupSlots : slots.Slots (Pending 1#usize 128#usize) 2#usize :=
 
 def rttRow : Rtt := { «local» := clientEp 50001#u16, remote := upstreamEp, value := 0#u64 }
 
-def query : Output := .Query engineRoute 4660#u16 1#u16 none
+def query : Queued := .Query engineRoute 4660#u16 1#u16 none
 
 def config : Config 1#usize 1#usize :=
-  { work_limit := 128#u32, max_retained := 257#u64, udp_receive := 4096#u16,
+  { work_limit := 128#u32, max_retained := 257#u64, max_lookups := 2#u32, udp_receive := 4096#u16,
     udp_minimum := 2000#u32, no_history := 5000#u32, retry_limit := 4#u32, tcp_wait := 10000#u64,
     server_idle := 5000#u64, sources := Array.repeat 1#usize (clientEp 40000#u16),
     source_count := 1#usize, excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize }
@@ -239,7 +239,7 @@ theorem lookupSlots_ok : SlotsOk lookupSlots := ⟨by decide, by decide, by deci
 theorem lookupSlots_live : live lookupSlots = [row] := rfl
 
 theorem config_agrees : Agrees config creditConfig := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [config], ?_, by simp [config], ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [config], ?_, by simp [config], ?_⟩
   · simp [config, Array.repeat_val, clientEp_view]; rfl
   · simp [config, Array.repeat_val]; rfl
 
@@ -249,7 +249,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
     st.lookups = lookupSlots ∧ liveSlots lookupSlots = [1#u16] ∧ QueueProofs.Holds st.output [query] ∧
     live st.lookups = [row] ∧ row.sent_count.val = 1 ∧ (row.udp_sends.val.getD 0 0#u32).val = 1 ∧
     live st.rtts = [rttRow] ∧ sent.rtts = [rttView rttRow] := by
-  obtain ⟨q0, -, h0⟩ := QueueProofs.new_spec Output 257#usize
+  obtain ⟨q0, -, h0⟩ := QueueProofs.new_spec Queued 257#usize
   obtain ⟨r, q, -, hq⟩ := QueueProofs.push_spec q0 [] h0 query
   have hq' : QueueProofs.Holds q [query] := by
     rcases hq with ⟨_, _, h⟩ | ⟨h, _, _⟩
@@ -271,7 +271,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
     rfl, hq', rfl, rfl, rfl, hlive, hrtt⟩
   rw [sent_eq] at hrtt ⊢
   have hcfg : creditConfig.maxRetained = 257 ∧ creditConfig.workLimit = 128 ∧
-      creditConfig.excludedPorts = [] := ⟨rfl, rfl, rfl⟩
+      creditConfig.excludedPorts = [] ∧ creditConfig.maxLookups = 2 := ⟨rfl, rfl, rfl, rfl⟩
   refine
     { agrees := config_agrees
       capL := by simp [hcfg]
@@ -342,38 +342,30 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
     decide
 
 /-- `closed_step` and `drain_query` from the witness: a connection loss
-keeps the relation, and the drain returns the query naming slot 1, whose
-question `Dns::question` reads as the second lookup's, which is the spec's
+keeps the relation, and the drain returns the query of slot 1 with its
+question copied in, the second lookup's question, which is the spec's
 drained query. -/
 theorem witness_steps : ∃ st : WEngine, Rel creditConfig st sent ∧
     (∃ st', Dns.lose_connection st 5#u64 = ok st' ∧
       Rel creditConfig st' (DnsEngine.loseConnection sent 5)) ∧
-    ∃ st' q s', Dns.step st .Drain = ok (some query, st') ∧ Dns.question st' 1#u16 = ok q ∧
+    ∃ st' q s', Dns.step st .Drain = ok (some (.Query engineRoute 4660#u16 q none), st') ∧
       questionView q = wwwQuestion ∧
       DnsEngine.Transition creditConfig sent .drain (some queryOut) s' ∧
       Rel creditConfig st' s' ∧ Reach s' := by
   obtain ⟨st, h, hr, hsl, -, hq, -⟩ := witness
   refine ⟨st, h, closed_step h 5#u64, ?_⟩
-  obtain ⟨o, st', s', run, -, -, hlk, -⟩ := drain_step h
   obtain ⟨q', hpop0, _⟩ := QueueProofs.pop_spec st.output [query] hq
-  have hrun : Dns.step st .Drain = ok (some query, { st with output := q' }) := by
-    simp [Dns.step, hpop0]
-  rw [hrun] at run
-  simp only [ok.injEq, Prod.mk.injEq] at run
-  obtain ⟨-, hst⟩ := run
-  have hpop : Dns.step st .Drain = ok (some query, st') := by rw [hrun, hst]
-  obtain ⟨-, q, s'', hquest, ht', hrel', hr'⟩ := drain_query h hr (r := engineRoute) (id := 4660#u16)
-    (slot := 1#u16) (opt := none) hpop
-  obtain ⟨q2, hq2, hqv⟩ := question_spec st' 1#u16
-  rw [hquest] at hq2
-  simp only [ok.injEq] at hq2
-  subst hq2
+  obtain ⟨q, hquest, hqv⟩ := question_spec { st with output := q' } 1#u16
+  have hrun : Dns.step st .Drain =
+      ok (some (.Query engineRoute 4660#u16 q none), { st with output := q' }) := by
+    simp [Dns.step, hpop0, Dns.emit, query, hquest]
+  obtain ⟨s'', ht', hrel', hr'⟩ := drain_query h hr hrun
   have hqw : questionView q = wwwQuestion := by
     rw [hqv, slotQuestion]
-    have : st'.lookups.rows.val[(1#u16).val]? = some row := by
-      rw [hlk, hsl]; simp [lookupSlots, Array.from_val]
+    have : st.lookups.rows.val[(1#u16).val]? = some row := by
+      rw [hsl]; simp [lookupSlots, Array.from_val]
     simp only [this]; exact row_current
-  refine ⟨st', q, s'', hpop, hquest, hqw, ?_, hrel', hr'⟩
+  refine ⟨_, q, s'', hrun, hqw, ?_, hrel', hr'⟩
   rw [hqw, route_view] at ht'
   exact ht'
 

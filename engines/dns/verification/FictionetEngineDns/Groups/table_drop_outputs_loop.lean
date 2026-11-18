@@ -6,7 +6,7 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,10 +29,10 @@ namespace fictionet_engine_dns
     Visibility: public -/
 @[rust_loop]
 def table.drop_outputs_loop
-  {K : Type _} {Q : Std.Usize} (TestKOutputInst : table.Test K Output)
-  (output : fictionet_core.queue.Queue Output Q) (test : K) (left : Std.Usize)
+  {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K Queued)
+  (output : fictionet_core.queue.Queue Queued Q) (test : K) (left : Std.Usize)
   :
-  Result (fictionet_core.queue.Queue Output Q)
+  Result (fictionet_core.queue.Queue Queued Q)
   := do
   if left > 0#usize
   then
@@ -42,14 +42,14 @@ def table.drop_outputs_loop
       | none => ok output1
       | some item =>
         do
-        let b ← TestKOutputInst.test test item
+        let b ← TestKQueuedInst.test test item
         if b
         then ok output1
         else
           let (_, output3) ← fictionet_core.queue.Queue.push output1 item
           ok output3
     let left1 ← left - 1#usize
-    table.drop_outputs_loop TestKOutputInst output2 test left1
+    table.drop_outputs_loop TestKQueuedInst output2 test left1
   else ok output
 partial_fixpoint
 
@@ -57,11 +57,11 @@ partial_fixpoint
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 def table.drop_outputs
-  {K : Type _} {Q : Std.Usize} (TestKOutputInst : table.Test K Output)
-  (output : fictionet_core.queue.Queue Output Q) (test : K) :
-  Result (fictionet_core.queue.Queue Output Q)
+  {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K Queued)
+  (output : fictionet_core.queue.Queue Queued Q) (test : K) :
+  Result (fictionet_core.queue.Queue Queued Q)
   := do
   let left ← fictionet_core.queue.Queue.impl.len output
-  table.drop_outputs_loop TestKOutputInst output test left
+  table.drop_outputs_loop TestKQueuedInst output test left
 
 end fictionet_engine_dns

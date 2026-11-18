@@ -6,7 +6,7 @@ public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
@@ -93,82 +93,75 @@ def Dns.new
     (config.udp_receive < 512#u16)
   then ok none
   else
-    let i ← lift (UScalar.cast .U64 C)
-    let i1 ← lift (UScalar.cast .U64 Q)
-    if (config.max_retained > i) || (config.max_retained > i1)
+    let i ← lift (UScalar.cast .U64 config.max_lookups)
+    let i1 ← lift (UScalar.cast .U64 L)
+    if (config.max_lookups = 0#u32) || (i > i1)
     then ok none
     else
-      let i2 ← lift (UScalar.cast .U64 config.work_limit)
-      let i3 ← lift (UScalar.cast .U64 A)
-      if (S > 64#usize) || (i2 > i3)
+      let i2 ← lift (UScalar.cast .U64 C)
+      let i3 ← lift (UScalar.cast .U64 Q)
+      if (config.max_retained > i2) || (config.max_retained > i3)
       then ok none
       else
-        if (config.udp_minimum < 2000#u32) || (config.udp_minimum > 5000#u32)
+        let i4 ← lift (UScalar.cast .U64 config.work_limit)
+        let i5 ← lift (UScalar.cast .U64 A)
+        if (S > 64#usize) || (i4 > i5)
         then ok none
         else
-          if (config.no_history < 5000#u32) || (config.no_history > 10000#u32)
+          if (config.udp_minimum < 2000#u32) || (config.udp_minimum > 5000#u32)
           then ok none
           else
-            if ((config.retry_limit = 0#u32) || (config.tcp_wait = 0#u64)) ||
-              (config.tcp_wait >= CLOCK_LIMIT)
+            if (config.no_history < 5000#u32) || (config.no_history >
+              10000#u32)
             then ok none
             else
-              if (config.source_count > P) || (config.excluded_count > X)
+              if ((config.retry_limit = 0#u32) || (config.tcp_wait = 0#u64)) ||
+                (config.tcp_wait >= CLOCK_LIMIT)
               then ok none
               else
-                let i4 ← lift (UScalar.cast .U64 L)
-                let i5 ← lift (UScalar.cast .U64 A)
-                if (i4 >= HIGH_PORTS) || (i5 >= HIGH_PORTS)
+                if (config.source_count > P) || (config.excluded_count > X)
                 then ok none
                 else
-                  let i6 ← lift (UScalar.cast .U64 config.excluded_count)
-                  if i6 >= HIGH_PORTS
+                  let i6 ← lift (UScalar.cast .U64 L)
+                  let i7 ← lift (UScalar.cast .U64 config.excluded_count)
+                  if (i6 >= HIGH_PORTS) || (i7 >= HIGH_PORTS)
                   then ok none
                   else
-                    let i7 ← lift (UScalar.cast .U64 L)
-                    let i8 ← lift (UScalar.cast .U64 A)
-                    let i9 ← i7 * i8
+                    let i8 ← lift (UScalar.cast .U64 config.max_lookups)
+                    let i9 ← lift (UScalar.cast .U64 config.work_limit)
+                    let in_flight ← i8 * i9
                     let i10 ← lift (UScalar.cast .U64 config.excluded_count)
-                    let i11 ← i9 + i10
+                    let i11 ← in_flight + i10
                     if i11 >= HIGH_PORTS
                     then ok none
                     else
-                      let i12 ← lift (UScalar.cast .U64 L)
-                      let i13 ← lift (UScalar.cast .U64 config.work_limit)
-                      let i14 ← 2#u64 * i13
-                      let i15 ← i12 + i14
-                      if config.max_retained > i15
-                      then ok none
-                      else
-                        let q ← fictionet_core.queue.Queue.new Output Q
-                        let p ← lookup.empty S A
-                        let s ←
-                          slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A)
-                            p
-                        let s1 ←
-                          slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
-                            Rtt.ZERO
-                        let a := Array.repeat C Connection.ZERO
-                        let a1 := Array.repeat C Open.ZERO
-                        ok (some
-                          {
-                            now := 0#u64,
-                            connection_count := 0#usize,
-                            opening_count := 0#usize,
-                            client_credits := 0#u64,
-                            draw := none,
-                            server_idle := none,
-                            output := q,
-                            config,
-                            lookups := s,
-                            rtts := s1,
-                            connections := a,
-                            opening := a1
-                          })
+                      let q ← fictionet_core.queue.Queue.new Queued Q
+                      let p ← lookup.empty S A
+                      let s ←
+                        slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) p
+                      let s1 ←
+                        slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
+                          Rtt.ZERO
+                      let a := Array.repeat C Connection.ZERO
+                      let a1 := Array.repeat C Open.ZERO
+                      ok (some
+                        {
+                          now := 0#u64,
+                          connection_count := 0#usize,
+                          opening_count := 0#usize,
+                          client_credits := 0#u64,
+                          draw := none,
+                          server_idle := none,
+                          output := q,
+                          config,
+                          lookups := s,
+                          rtts := s1,
+                          connections := a,
+                          opening := a1
+                        })
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::question]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
+    Source: 'engines/dns/src/lib.rs' -/
 def Dns.question
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)

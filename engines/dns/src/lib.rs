@@ -228,6 +228,8 @@ pub struct Config<const P: usize, const X: usize> {
     pub work_limit: u32,
     /// Retained runtime credit (`maxRetained`, positive).
     pub max_retained: u64,
+    /// Outstanding lookups held at once (`maxLookups`, positive).
+    pub max_lookups: u32,
     /// The UDP payload size this endpoint offers (`udpReceive`, at least 512).
     pub udp_receive: u16,
     /// The least UDP retransmission wait in milliseconds (`udpMinimum`,
@@ -290,14 +292,37 @@ pub enum Input<const S: usize> {
     Drain,
 }
 
-/// One output (`Output`).
+/// One output (`Output`), as `Dns::step` hands it over: complete, with
+/// nothing left to read from the engine.
 #[derive(Clone, Copy)]
 pub enum Output {
-    /// A standard query (`queryMessage`): `id`, the current question of
-    /// the lookup in slot `slot` (`Dns::question`), and an OPT offering
-    /// `opt` octets when EDNS is on. A lookup's queued queries leave the
-    /// queue before it finishes or changes its question, so the slot
-    /// holds that lookup until the query is drained.
+    /// A standard query (`queryMessage`): `id`, `question`, and an OPT
+    /// offering `opt` octets when EDNS is on.
+    Query {
+        route: Route,
+        id: u16,
+        question: Question,
+        opt: Option<u16>,
+    },
+    Connect {
+        local: Endpoint,
+        remote: Endpoint,
+    },
+    Close {
+        key: u64,
+    },
+    Failed {
+        handle: u64,
+        why: Failure,
+    },
+}
+
+/// One output in the queue. A query names the slot of its lookup instead
+/// of holding the question: a lookup's queued queries leave the queue
+/// before it finishes or changes its question, so the slot holds that
+/// lookup until the drain copies the question into the `Output`.
+#[derive(Clone, Copy)]
+pub(crate) enum Queued {
     Query {
         route: Route,
         id: u16,
@@ -317,14 +342,14 @@ pub enum Output {
     },
 }
 
-impl Output {
+impl Queued {
     /// RFC 7766 section 6.2.4: a write on connection `key` (`Output.uses`).
-    pub fn uses(&self, key: u64) -> bool {
+    pub(crate) fn uses(&self, key: u64) -> bool {
         match self {
-            Output::Query { route, .. } => route.is_tcp(key),
-            Output::Connect { .. } => false,
-            Output::Close { .. } => false,
-            Output::Failed { .. } => false,
+            Queued::Query { route, .. } => route.is_tcp(key),
+            Queued::Connect { .. } => false,
+            Queued::Close { .. } => false,
+            Queued::Failed { .. } => false,
         }
     }
 }
@@ -441,7 +466,7 @@ pub struct Dns<
     /// The one entropy draw not yet used (`draws`).
     draw: Option<(u16, u16)>,
     server_idle: Option<u64>,
-    output: Queue<Output, Q>,
+    output: Queue<Queued, Q>,
     config: Config<P, X>,
     /// The outstanding lookups (`lookups`), in stable slots.
     lookups: Slots<Pending<S, A>, L>,
@@ -472,12 +497,16 @@ impl<
     /// The engine in the spec's `Initial` state. None when the
     /// configuration is out of range or does not fit the tables: the
     /// output queue and the connection and open tables hold `max_retained`
-    /// entries, the lookup table holds every lookup the credits admit, a
-    /// lookup's `A` rows
-    /// hold its `work_limit` sends, and the excluded ports and every
-    /// in-flight transmission's source port fit the ports from 1024 up.
+    /// entries, the lookup table holds `max_lookups` lookups, a lookup's
+    /// `A` rows hold its `work_limit` sends, and the excluded ports and
+    /// the source ports of `max_lookups * work_limit` in-flight
+    /// transmissions fit the ports from 1024 up, so a usable port is always
+    /// free for a UDP send.
     pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
+            return None;
+        }
+        if (config.max_lookups == 0) | (config.max_lookups as u64 > L as u64) {
             return None;
         }
         if (config.max_retained > C as u64) | (config.max_retained > Q as u64) {
@@ -498,21 +527,11 @@ impl<
         if (config.source_count > P) | (config.excluded_count > X) {
             return None;
         }
-        if (L as u64 >= HIGH_PORTS) | (A as u64 >= HIGH_PORTS) {
+        if (L as u64 >= HIGH_PORTS) | (config.excluded_count as u64 >= HIGH_PORTS) {
             return None;
         }
-        if config.excluded_count as u64 >= HIGH_PORTS {
-            return None;
-        }
-        if L as u64 * A as u64 + config.excluded_count as u64 >= HIGH_PORTS {
-            return None;
-        }
-        // A lookup holds at least one credit (`2 * remaining + 1`) and is
-        // admitted only with `2 * work_limit + 1` free, so at most
-        // `max_retained - 2 * work_limit` are outstanding at once. Fewer
-        // cannot be promised: sends, opens and server removals use work up
-        // and shrink a lookup's reservation to one credit.
-        if config.max_retained > L as u64 + 2 * config.work_limit as u64 {
+        let in_flight = config.max_lookups as u64 * config.work_limit as u64;
+        if in_flight + config.excluded_count as u64 >= HIGH_PORTS {
             return None;
         }
         Some(Dns {
@@ -532,8 +551,8 @@ impl<
     }
 
     /// The current question of the lookup in slot `slot`: what a queued
-    /// `Output::Query` with that slot asks.
-    pub fn question(&self, slot: u16) -> Question {
+    /// `Queued::Query` with that slot asks.
+    fn question(&self, slot: u16) -> Question {
         let at = slot as usize;
         if at >= L {
             return Question {
@@ -579,7 +598,31 @@ impl<
                 self.entropy(id, port);
                 None
             }
-            Input::Drain => self.output.pop(),
+            Input::Drain => match self.output.pop() {
+                None => None,
+                Some(queued) => Some(self.emit(queued)),
+            },
+        }
+    }
+
+    /// The output a queued one stands for: a query gets the question of
+    /// its lookup, copied now, while the slot still holds that lookup.
+    fn emit(&self, queued: Queued) -> Output {
+        match queued {
+            Queued::Query {
+                route,
+                id,
+                slot,
+                opt,
+            } => Output::Query {
+                route,
+                id,
+                question: self.question(slot),
+                opt,
+            },
+            Queued::Connect { local, remote } => Output::Connect { local, remote },
+            Queued::Close { key } => Output::Close { key },
+            Queued::Failed { handle, why } => Output::Failed { handle, why },
         }
     }
 
@@ -626,8 +669,12 @@ impl<
         self.retained() < self.config.max_retained
     }
 
-    /// `LookupRoom`: the credits a new lookup reserves are free.
+    /// `LookupRoom`: fewer than `max_lookups` lookups, and the credits a
+    /// new lookup reserves are free.
     pub fn lookup_room(&self) -> bool {
+        if self.lookups.count as u64 >= self.config.max_lookups as u64 {
+            return false;
+        }
         let reserve = 2 * self.config.work_limit as u64 + 1;
         if reserve > self.config.max_retained {
             return false;
@@ -646,7 +693,7 @@ impl<
 
     /// `enqueue`: a full queue cannot happen while credit is reserved, and
     /// then the output is dropped.
-    fn enqueue(&mut self, output: Output) {
+    fn enqueue(&mut self, output: Queued) {
         let _ = self.output.push(output);
     }
 
@@ -668,7 +715,7 @@ impl<
     fn abort_connection(&mut self, key: u64) {
         if self.has_connection(key) {
             self.lose_connection(key);
-            self.enqueue(Output::Close { key });
+            self.enqueue(Queued::Close { key });
         }
     }
 
@@ -713,12 +760,12 @@ impl<
     /// A lookup with a free handle and room for its credits.
     fn admit(&mut self, request: Lookup<S>) {
         if !lookup::valid(&request) {
-            self.enqueue(Output::Failed {
+            self.enqueue(Queued::Failed {
                 handle: request.handle,
                 why: Failure::BadRequest,
             });
         } else if request.deadline <= self.now {
-            self.enqueue(Output::Failed {
+            self.enqueue(Queued::Failed {
                 handle: request.handle,
                 why: Failure::Timeout,
             });
