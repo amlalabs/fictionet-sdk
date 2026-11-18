@@ -174,9 +174,13 @@ decoder and lexer read those exact source-order tokens from the input bytes.
 `Runtime.canonical_decode_wire_unambiguous` gives a unique independent wire
 value for a successful canonical input. `Runtime.indexed_root_within` proves
 the recursive depth, string, member and distinct-node budgets for the indexed
-value returned by either mode. `Runtime.DocumentTokens.scalar_value` identifies
-the wire-derived scalar with the returned root slot. Container agreement and
-completeness for the full bounded grammar remain open.
+value returned by either mode. `Runtime.DocumentTokens.indexed_value` connects
+the complete wire value to the returned index, up to recursive object
+permutations in general mode. `Runtime.canonical_decode_accepts` and
+`Runtime.general_decode_accepts` prove that successful public decodes satisfy
+the independent bounded profile. `Runtime.canonical_acceptance_unambiguous`
+proves agreement between independent acceptance and the returned indexed value.
+Decoder completeness for the full bounded grammar remains open.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
