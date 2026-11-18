@@ -62,7 +62,7 @@ move unit; this addition does not move them.
 | 4.2.8.2 | P-curve points are uncompressed, finite, in range and on-curve; Montgomery public values have their fixed widths. | `UncompressedPoint`, `OnCurve`, `ShareValid`, `SentShareValid` |
 | 4.2.9 | PSK offers include modes; servers select only offered modes and never send the modes extension; psk_ke forbids shares and psk_dhe_ke requires both shares. | `ClientHelloFault.pskWithoutModes`, `ClientHelloOk`, `KeyChoiceOk`, `ServerHelloOk`, `ServerHelloFault.pskNeedsShare`, `AllowedIn` |
 | 4.2.10 | Early-data clients offer early_data and PSK; early keys use the first PSK. | `ClientHelloOk`, `ClientEarlyDataOk`, `EarlyTrafficBound`, `EncryptedExtensionsFault.earlyDataIdentity` |
-| 4.2.10 | Validate ticket age before accepting early data; accepted early data uses the PSK's version, suite and ALPN. | `ServerTicketAgeOk`, `EncryptedExtensionsOk`, `PskOrigin.EarlyParameters`, `EarlyTrafficBound` |
+| 4.2.10 | Validate ticket age before accepting early data; accepted early data uses the PSK's version, suite and ALPN. | `ServerTicketAgeOk`, `ServerPolicy.Bound`, `EncryptedExtensionsOk`, `PskOrigin.EarlyParameters`, `EarlyTrafficBound` |
 | 4.2.10 | Accept with early_data, reject and skip the flight, or retry; ClientHello2 omits early_data. | `ServerReplyOk`, `RetryHelloOk`, `ReceiveContextBound`, `RecordCtx.afterRecord` |
 | 4.2.10 | Never acknowledge early data if PSK, identity zero or parameter checks fail; client rejects an inconsistent acknowledgement. | `EncryptedExtensionsOk`, `EncryptedExtensionsFault.earlyDataIdentity`, `EncryptedExtensionsFault.earlyDataWithoutPsk` |
 | 4.2.10 | Accepted early records use ordinary record error handling and no alert-level bypass. | `ReceiveRecord`, `AcceptedReceiveRunOk` |
@@ -4115,8 +4115,13 @@ structure ServerPolicy where
     earlyDataParamsMatch suite alpn ↔
       ∃ (p : PskOrigin) (limit : Option UInt32),
         earlyDataOrigin = some p ∧ p.EarlyParameters suite alpn limit
+  /-- §4.2.11.1, §8.3: the server's clock, in milliseconds, when it
+  received this ClientHello. A server that sent a HelloRetryRequest reads
+  it again for ClientHello2, whose ticket ages the client recomputed
+  (§4.1.2). -/
+  answeredAt : Nat
   /-- §4.2.10: ticket and elapsed time since issuance for an offered
-  resumption PSK; none denotes an external PSK. -/
+  resumption PSK, at `answeredAt`; none denotes an external PSK. -/
   pskTicket : Nat → Option (NewSessionTicket × Nat)
   /-- §4.2.10: the small tolerance chosen by the server, in milliseconds.
   It is a configured parameter, not chosen separately for each ticket. -/
@@ -5146,7 +5151,10 @@ structure HandshakeEnvironment where
   facts : CertFacts
   signaturePrimitives : SignaturePrimitives
   knownPskHash : Bytes → Option HashAlg
-  /-- §4.2.10: stored ticket and age since issuance, indexed by identity. -/
+  /-- §4.2.10, §8.3: the stored ticket and the server time it was issued
+  at, in milliseconds, indexed by identity. The age since issuance depends
+  on when each ClientHello is answered (`ServerPolicy.answeredAt`), so it is
+  not a connection constant. -/
   knownPskTicket : Bytes → Option (NewSessionTicket × Nat)
   clientPskHash : Bytes → HashAlg
   /-- §4.2.11.2: binder keys of the identified PSKs, supplied by §7.1. -/
@@ -5680,14 +5688,20 @@ def historyRetry (history : List HandshakeEvent) : Option ServerHello :=
   (historyServerHellos history).find? fun sh => sh.random == helloRetryRequestRandom
 
 /-- §4.2.11.2: a server's PSK indices and binder transcript name actual
-identities and actual preceding messages, with fixed connection primitives. -/
+identities and actual preceding messages, with fixed connection primitives.
+§4.2.10, §4.2.11.1, §8.3: a resumption PSK's elapsed time is measured from
+its stored issue time to when the server answers this ClientHello. After a
+HelloRetryRequest the server answers ClientHello2 later than ClientHello1,
+and the client recomputed its ticket ages for it (§4.1.2), so the elapsed
+time is per ClientHello, not fixed for the connection. -/
 def ServerPolicy.Bound (env : HandshakeEnvironment) (history : List HandshakeEvent)
     (ch : ClientHello) (pol : ServerPolicy) : Prop :=
   pol.fns = env.hashFns ∧
   (∀ o, OfferedPsksOf ch o → ∀ (i : Nat) (identity : PskIdentity),
     o.identities[i]? = some identity →
       pol.pskHash i = env.knownPskHash identity.identity ∧
-      pol.pskTicket i = env.knownPskTicket identity.identity ∧
+      pol.pskTicket i = (env.knownPskTicket identity.identity).map
+        (fun stored => (stored.1, pol.answeredAt - stored.2)) ∧
       pol.binderKey i = env.binderKey identity.identity) ∧
   (match historyRetry history with
    | none => pol.prior = none
