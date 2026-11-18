@@ -685,6 +685,49 @@ fn an_echo_request_is_answered_with_its_data() {
     }
 }
 
+/// A waiting message with no next hop goes back up refused, carrying the
+/// octets the engine would have sent (`Transition.emitIcmpNoRoute`): the
+/// same Echo Reply, sent where a gateway exists, has exactly that ICMP
+/// message, checksum included.
+#[test]
+fn an_unroutable_icmp_message_is_refused_with_its_encoding() {
+    let mut rng = Rng(0xec40_0000_0000_0011);
+    let mut lone = config();
+    lone.gateways4 = List::<u32>::EMPTY;
+    let mut lone = match Engine::new(lone, 0) {
+        Some(e) => e,
+        None => panic!("a valid configuration is refused"),
+    };
+    let mut routed = engine();
+    for _ in 0..100 {
+        let id = rng.next() as u16;
+        let seq = rng.next() as u16;
+        let data = rng.sized(0, 1000);
+        let source = [198, 51, 100, 1 + rng.below(250) as u8];
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source, HOST4, 64)
+            .icmpv4_echo_request(id, seq)
+            .write(&mut packet, &data)
+            .unwrap();
+        assert!(lone.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        assert!(routed.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert!(lone.emit_icmp());
+        assert!(routed.emit_icmp());
+        assert!(lone.take_transmitted().is_none());
+        let refused = match lone.take_received() {
+            Some(Output::Refused(r)) => r,
+            _ => panic!("no refusal"),
+        };
+        let frame = frame_bytes(&routed.take_transmitted().unwrap());
+        let ip = Ipv4Slice::from_slice(&frame).unwrap();
+        assert_eq!(refused.payload.bytes(), ip.payload().payload);
+        assert_eq!(refused.protocol, 1);
+        assert_eq!(refused.destination, Address::V4(u32::from_be_bytes(source)));
+        assert!(sums_to_ones(&[refused.payload.bytes()]));
+        assert_eq!(recount(&mut lone), lone.storage());
+    }
+}
+
 /// A UDP datagram from `source` with the options area `options` (a multiple
 /// of four octets, at most 40).
 fn with_options(rng: &mut Rng, source: [u8; 4], options: &[u8], payload: &[u8]) -> Vec<u8> {

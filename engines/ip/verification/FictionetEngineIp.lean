@@ -220,6 +220,7 @@ public import FictionetEngineIp.Groups.engine_Expiry_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.reassembly_Scan_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.reassembly_Piece_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.reassembly_Hold_Insts_CoreCloneClone_clone
+public import FictionetEngineIp.Groups.send_icmp_header
 public import FictionetEngineIp.Groups.send_Ip_goes_whole
 public import FictionetEngineIp.Groups.send_Ip_first_charge
 public import FictionetEngineIp.Groups.send_request_of

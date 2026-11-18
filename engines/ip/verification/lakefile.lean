@@ -4,6 +4,7 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
+require codecMeaning from "../../../codec/verification/meaning"
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
@@ -106,6 +107,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustLinks
 @[default_target] lean_lib IpRustStep
 @[default_target] lean_lib IpRustQueries
+@[default_target] lean_lib IpRustEncode
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing

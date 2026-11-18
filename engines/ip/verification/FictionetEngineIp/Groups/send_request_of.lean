@@ -9,11 +9,13 @@ public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Fifo_pop
 public import FictionetEngineIp.Groups.types_Fifo_slot
+public import FictionetEngineIp.Groups.send_icmp_header
 public import FictionetEngineIp.Groups.send_Ip_first_charge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,27 +37,39 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::send::request_of]:
     Source: 'engines/ip/src/send.rs' -/
 def send.request_of
-  {B : Type _} (corecloneCloneInst : core.clone.Clone B)
-  (o : engine.IcmpOutgoing B) :
+  {B : Type _} {Clause0_Draft : Type _} (bufferBufferInst : buffer.Buffer B
+  Clause0_Draft) (o : engine.IcmpOutgoing B) :
   Result (engine.Send B)
   := do
   let ipv6 ← types.Address.is_v6 o.destination
-  let i ← if ipv6
-            then ok 58#u8
-            else ok 1#u8
-  let h ← types.Held.Insts.CoreCloneClone.clone corecloneCloneInst o.options
-  let h1 ←
-    types.Held.Insts.CoreCloneClone.clone corecloneCloneInst o.message.data
+  let header ←
+    send.icmp_header bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
+  let data ←
+    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+      o.message.data
+  let i := Slice.len data
+  let size ← 8#usize + i
+  let draft ← bufferBufferInst.draft size
+  let s ← lift (Array.to_slice header)
+  let draft1 ← bufferBufferInst.write draft 0#usize s
+  let draft2 ← bufferBufferInst.write draft1 8#usize data
+  let t ← bufferBufferInst.«seal» draft2
+  let i1 ← if ipv6
+             then ok 58#u8
+             else ok 1#u8
+  let h ←
+    types.Held.Insts.CoreCloneClone.clone bufferBufferInst.corecloneCloneInst
+      o.options
   ok
     {
       source := o.source,
       destination := o.destination,
-      protocol := i,
+      protocol := i1,
       tos := o.tos,
       hop_limit := (some o.hop_limit),
       dont_fragment := false,
       options := h,
-      payload := h1,
+      payload := { buf := t, span := { start := 0#usize, «end» := size } },
       receiver_limit := (some 65535#u32),
       initializing := false
     }
@@ -71,9 +85,8 @@ def send.Ip.first_request
   let o ← types.Fifo.get self.icmp 0#usize
   match o with
   | none => ok none
-  | some o1 =>
-    let s ← send.request_of bufferBufferInst.corecloneCloneInst o1
-    ok (some s)
+  | some o1 => let s ← send.request_of bufferBufferInst o1
+               ok (some s)
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::refuse_first]:
     Source: 'engines/ip/src/send.rs' -/
