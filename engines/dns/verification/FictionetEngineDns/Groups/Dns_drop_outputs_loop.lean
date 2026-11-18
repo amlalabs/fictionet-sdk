@@ -5,6 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
+public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.Attempt
 @[expose] public section
@@ -24,12 +25,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::drop_writes]: loop 0:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::drop_outputs]: loop 0:
     Source: 'engines/dns/src/lib.rs' -/
 @[rust_loop]
-def Dns.drop_writes_loop
-  {Q : Std.Usize} (q : fictionet_core.queue.Queue Output Q) (key : Std.U64)
-  (left : Std.Usize) :
+def Dns.drop_outputs_loop
+  {K : Type _} {Q : Std.Usize} (tableTestKOutputInst : table.Test K Output)
+  (q : fictionet_core.queue.Queue Output Q) (test : K) (left : Std.Usize) :
   Result (fictionet_core.queue.Queue Output Q)
   := do
   if left > 0#usize
@@ -40,25 +41,26 @@ def Dns.drop_writes_loop
       | none => ok q1
       | some output =>
         do
-        let b ← Output.uses output key
+        let b ← tableTestKOutputInst.test test output
         if b
         then ok q1
         else let (_, q3) ← fictionet_core.queue.Queue.push q1 output
              ok q3
     let left1 ← left - 1#usize
-    Dns.drop_writes_loop q2 key left1
+    Dns.drop_outputs_loop tableTestKOutputInst q2 test left1
   else ok q
 partial_fixpoint
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::drop_writes]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::drop_outputs]:
     Source: 'engines/dns/src/lib.rs' -/
-def Dns.drop_writes
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (key : Std.U64) :
-  Result (Dns L S A C Q)
+def Dns.drop_outputs
+  {K : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (tableTestKOutputInst :
+  table.Test K Output) (self : Dns L S A C Q P X) (test : K) :
+  Result (Dns L S A C Q P X)
   := do
   let left ← fictionet_core.queue.Queue.impl.len self.output
-  let q ← Dns.drop_writes_loop self.output key left
+  let q ← Dns.drop_outputs_loop tableTestKOutputInst self.output test left
   ok { self with output := q }
 
 end fictionet_engine_dns

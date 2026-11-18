@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.table_Between
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -65,13 +65,13 @@ def table.remove
   := do
   table.remove_loop TestInst rows count test 0#usize 0#usize
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::remove_opening]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remove_opening]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.remove_opening
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) («local» : Endpoint) (remote : Endpoint)
-  :
-  Result (Dns L S A C Q)
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  («local» : Endpoint) (remote : Endpoint) :
+  Result (Dns L S A C Q P X)
   := do
   let (i, a) ←
     table.remove Open.Insts.CoreMarkerCopy

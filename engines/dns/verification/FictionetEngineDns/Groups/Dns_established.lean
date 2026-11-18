@@ -21,12 +21,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::established]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::established]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.established
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (connection : Connection) :
-  Result (Dns L S A C Q)
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (connection : Connection) :
+  Result (Dns L S A C Q P X)
   := do
   let (i, a) ←
     if self.connection_count < C

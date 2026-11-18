@@ -27,24 +27,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::entropy]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::entropy]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.entropy
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (id : Std.U16) (port : Std.U16) :
-  Result (Dns L S A C Q)
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (id : Std.U16) (port : Std.U16) :
+  Result (Dns L S A C Q P X)
   := do
   match self.draw with
   | none => ok { self with draw := (some (id, port)) }
   | some _ => ok self
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::step]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::step]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Dns.step
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (input : Input S) :
-  Result ((Option Output) × (Dns L S A C Q))
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (input : Input S) :
+  Result ((Option Output) × (Dns L S A C Q P X))
   := do
   match input with
   | Input.Lookup request => Dns.lookup self request

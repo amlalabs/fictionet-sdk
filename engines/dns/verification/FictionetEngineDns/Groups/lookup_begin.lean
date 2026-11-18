@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
+public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,6 +37,7 @@ def lookup.begin
     | EdnsMode.Required => ok (EdnsMode.Required, true)
   let a := Array.repeat A Attempt.ZERO
   let a1 := Array.repeat S 0#u8
+  let a2 := Array.repeat A Sent.ZERO
   ok
     {
       request := { request with edns := em },
@@ -45,6 +47,8 @@ def lookup.begin
       removed := 0#u64,
       round := a1,
       round_count := 0#usize,
+      sent := a2,
+      sent_count := 0#usize,
       next := now,
       remaining := work_limit,
       tcp := request.tcp_first,
@@ -54,12 +58,13 @@ def lookup.begin
       preferred := none
     }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::begin]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::begin]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.begin
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (request : Lookup S) :
-  Result (Dns L S A C Q)
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (request : Lookup S) :
+  Result (Dns L S A C Q P X)
   := do
   if self.lookup_count < L
   then

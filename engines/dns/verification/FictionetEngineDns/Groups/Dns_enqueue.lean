@@ -25,22 +25,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::enqueue]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::enqueue]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.enqueue
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (output : Output) :
-  Result (Dns L S A C Q)
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (output : Output) :
+  Result (Dns L S A C Q P X)
   := do
   let (_, q) ← fictionet_core.queue.Queue.push self.output output
   ok { self with output := q }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q>}::admit]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::admit]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.admit
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} (self : Dns L S A C Q) (request : Lookup S) :
-  Result (Dns L S A C Q)
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (request : Lookup S) :
+  Result (Dns L S A C Q P X)
   := do
   let b ← lookup.valid request
   if b

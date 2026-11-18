@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
+public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,6 +38,7 @@ def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
   let a := Array.repeat S Endpoint.ZERO
   let a1 := Array.repeat A Attempt.ZERO
   let a2 := Array.repeat S 0#u8
+  let a3 := Array.repeat A Sent.ZERO
   ok
     {
       request :=
@@ -56,6 +58,8 @@ def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
       removed := 0#u64,
       round := a2,
       round_count := 0#usize,
+      sent := a3,
+      sent_count := 0#usize,
       next := 0#u64,
       remaining := 0#u32,
       tcp := false,

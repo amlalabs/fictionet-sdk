@@ -3,13 +3,22 @@
 
 use crate::*;
 
-type Engine = Dns<8, 2, 4, 8, 8>;
+type Engine = Dns<8, 2, 4, 8, 8, 2, 2>;
 
-fn config() -> Config {
+fn config() -> Config<2, 2> {
     Config {
         work_limit: 1,
         max_retained: 8,
         udp_receive: 1232,
+        udp_minimum: 2000,
+        no_history: 5000,
+        retry_limit: 4,
+        tcp_wait: 10000,
+        server_idle: 5000,
+        sources: [endpoint(1, 0), endpoint(2, 0)],
+        source_count: 1,
+        excluded: [5000, 0],
+        excluded_count: 1,
     }
 }
 
@@ -236,4 +245,204 @@ fn a_lost_connection_reschedules_only_its_transmissions() {
     assert_eq!(engine.lookups[0].attempt_count, 1);
     assert!(engine.lookups[0].attempts[0].route.is_tcp(6));
     assert_eq!(engine.lookups[0].next, engine.now());
+}
+
+fn two_sends() -> Engine {
+    Engine::new(Config {
+        work_limit: 2,
+        max_retained: 8,
+        ..config()
+    })
+    .expect("valid config")
+}
+
+#[test]
+fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.tick(0);
+    assert_eq!(engine.queued(), 0);
+    assert_eq!(engine.lookups[0].remaining, 2);
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.tick(0);
+    assert!(engine.draw.is_none());
+    let out = drain(&mut engine);
+    let source = config().sources[0];
+    match out.as_slice() {
+        [Output::Query { route, id, opt, .. }] => {
+            assert_eq!(*id, 77);
+            assert_eq!(*opt, Some(1232));
+            match route {
+                Route::Udp { local, remote } => {
+                    assert_eq!(local.port, 40000);
+                    assert!(local.same_addr(&source));
+                    assert!(remote.same(&request(1, 0).servers[0]));
+                }
+                Route::Tcp { .. } => panic!("UDP first"),
+            }
+        }
+        _ => panic!("one query"),
+    }
+    let row = &engine.lookups[0];
+    assert_eq!(row.remaining, 1);
+    assert_eq!(row.attempt_count, 1);
+    assert_eq!(row.sent_count, 1);
+    // RFC 1035 section 7.2: no sooner than 1.5 times the assumed RTT.
+    assert!(row.next >= 7500);
+    // Not due yet: nothing more is sent, even with a draw.
+    engine.step(Input::Entropy {
+        id: 78,
+        port: 40001,
+    });
+    engine.tick(10);
+    assert_eq!(engine.queued(), 0);
+    // Due: the other server is next in the round.
+    engine.tick(7500);
+    match drain(&mut engine).as_slice() {
+        [Output::Query { route, id: 78, .. }] => match route {
+            Route::Udp { remote, .. } => assert!(remote.same(&request(1, 0).servers[1])),
+            Route::Tcp { .. } => panic!("UDP"),
+        },
+        _ => panic!("one query"),
+    }
+}
+
+#[test]
+fn an_unusable_or_taken_draw_is_used_up_unsent() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    // Port 5000 is excluded, port 80 is below 1024.
+    for port in [5000, 80] {
+        engine.step(Input::Entropy { id: 1, port });
+        engine.tick(0);
+        assert!(engine.draw.is_none());
+        assert_eq!(engine.queued(), 0);
+        assert_eq!(engine.lookups[0].remaining, 2);
+    }
+    // A port another lookup has in flight is taken.
+    engine.step(Input::Entropy { id: 1, port: 2000 });
+    engine.tick(0);
+    assert_eq!(drain(&mut engine).len(), 1);
+    engine.step(Input::Lookup(request(2, 100_000)));
+    engine.step(Input::Entropy { id: 2, port: 2000 });
+    engine.tick(0);
+    assert!(engine.draw.is_none());
+    assert_eq!(engine.queued(), 0);
+}
+
+#[test]
+fn deadlines_and_used_up_work_finish_lookups() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Lookup(request(2, 1000)));
+    engine.step(Input::Entropy { id: 5, port: 3000 });
+    // Lookup 1 sends its one unit of work; lookup 2 waits for a draw.
+    engine.tick(0);
+    assert_eq!(drain(&mut engine).len(), 1);
+    // Lookup 1 has no work left: the next tick finishes it.
+    engine.tick(200);
+    let out = drain(&mut engine);
+    assert!(matches!(
+        out.as_slice(),
+        [Output::Failed {
+            handle: 1,
+            why: Failure::Exhausted
+        }]
+    ));
+    engine.tick(200_000);
+    let out = drain(&mut engine);
+    assert!(matches!(
+        out.as_slice(),
+        [Output::Failed {
+            handle: 2,
+            why: Failure::Timeout
+        }]
+    ));
+    assert_eq!(engine.retained(), 0);
+}
+
+#[test]
+fn tcp_lookups_share_one_open_and_send_on_the_connection() {
+    let mut engine = two_sends();
+    let mut first = request(1, 100_000);
+    first.tcp_first = true;
+    first.server_count = 1;
+    let mut second = request(2, 100_000);
+    second.tcp_first = true;
+    second.server_count = 1;
+    engine.step(Input::Lookup(first));
+    engine.step(Input::Lookup(second));
+    engine.tick(0);
+    let out = drain(&mut engine);
+    assert!(matches!(out.as_slice(), [Output::Connect { .. }]));
+    assert_eq!(engine.opening(), 1);
+    let (local, remote) = match out[0] {
+        Output::Connect { local, remote } => (local, remote),
+        _ => panic!("connect"),
+    };
+    engine.step(Input::Established(Connection {
+        key: 9,
+        local,
+        remote,
+        client: true,
+        activity: engine.now(),
+    }));
+    assert_eq!(engine.opening(), 0);
+    engine.step(Input::Entropy { id: 3, port: 0 });
+    engine.tick(0);
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Query {
+            route: Route::Tcp { key: 9 },
+            id: 3,
+            ..
+        }]
+    ));
+    // Lookup 1 used its two units of work (the open and the send), so the
+    // next tick finishes it, and then its connection is idle.
+    engine.tick(1);
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [
+            Output::Failed {
+                handle: 1,
+                why: Failure::Exhausted
+            },
+            Output::Close { key: 9 }
+        ]
+    ));
+}
+
+#[test]
+fn idle_client_connections_close_on_the_next_tick() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    engine.step(Input::Established(Connection {
+        key: 4,
+        local: endpoint(1, 40000),
+        remote: endpoint(53, 53),
+        client: false,
+        activity: 0,
+    }));
+    engine.step(Input::Established(Connection {
+        key: 5,
+        local: endpoint(1, 40001),
+        remote: endpoint(53, 53),
+        client: true,
+        activity: 0,
+    }));
+    engine.tick(1);
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Close { key: 5 }]
+    ));
+    // The server connection waits out its idle time.
+    engine.tick(5000);
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Close { key: 4 }]
+    ));
+    assert_eq!(engine.connections(), 0);
 }

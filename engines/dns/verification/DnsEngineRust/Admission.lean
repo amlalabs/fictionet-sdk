@@ -14,7 +14,7 @@ set_option linter.unusedSimpArgs false
 
 namespace DnsEngineRust
 
-variable {L S A C Q : Usize} {cfg : DnsEngine.Config}
+variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Servers: valid and distinct -/
 
@@ -217,7 +217,7 @@ theorem lookup_valid_iff (s : DnsEngine.State) (l : DnsEngine.Lookup)
 
 /-! ## Handles -/
 
-theorem handle_in_use_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s) (k : U64) :
+theorem handle_in_use_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (k : U64) :
     Dns.handle_in_use st k = ok (decide (∃ p ∈ s.lookups, p.request.handle = k.val)) := by
   have hany := any_spec (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A) k
     (fun row => decide (row.request.handle = k)) (fun _ => rfl) st.lookups st.lookup_count
@@ -246,10 +246,12 @@ def fresh (l : DnsEngine.Lookup) (now w : Nat) (udp : Fin (2^16)) : DnsEngine.Pe
 
 theorem begin_spec (l : Lookup S) (now : U64) (w : U32) (udp : U16) :
     ∃ p, lookup.begin A l now w udp = ok p ∧ p.attempt_count.val = 0 ∧ p.remaining = w ∧
+      p.sent_count.val = 0 ∧ p.round_count.val = 0 ∧ p.preferred = none ∧ p.removed.val = 0 ∧
+      p.request = l ∧
       pendView p = fresh (lookupView l) now.val w.val (fin16 udp) := by
   unfold lookup.begin
   cases hm : l.edns <;>
-    refine ⟨_, by simp [hm]; rfl, rfl, rfl, ?_⟩ <;>
+    refine ⟨_, by simp [hm]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, by cases l; simp_all, ?_⟩ <;>
     simp [pendView, fresh, lookupView, removedView, ednsView, hm] <;>
     rfl
 

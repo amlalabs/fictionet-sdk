@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,6 +26,7 @@ namespace fictionet_engine_dns
     Visibility: public -/
 @[discriminant isize]
 inductive Output where
+| Query : Route → Std.U16 → Question → Option Std.U16 → Output
 | Connect : Endpoint → Endpoint → Output
 | Close : Std.U64 → Output
 | Failed : Std.U64 → Failure → Output
@@ -54,6 +56,7 @@ def Output.Insts.CoreMarkerCopy : core.marker.Copy Output := {
     Visibility: public -/
 def Output.uses (self : Output) (key : Std.U64) : Result Bool := do
   match self with
+  | Output.Query route _ _ _ => Route.is_tcp route key
   | Output.Connect _ _ => ok false
   | Output.Close _ => ok false
   | Output.Failed _ _ => ok false

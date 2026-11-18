@@ -5,7 +5,7 @@ import Queue
 
 `table.any` and `table.remove` are generic over the row test, so each is
 proved once here, for every test that returns a pure Boolean
-(`any_spec`, `remove_spec`). `drop_writes_spec` is the output queue's
+(`any_spec`, `remove_spec`). `drop_outputs_spec` is the output queue's
 filter. Every theorem is about the Aeneas translation of
 `engines/dns/src`, for every input. -/
 
@@ -162,11 +162,12 @@ theorem remove_spec {T K : Type} {N : Usize} (copy : core.marker.Copy T)
 
 /-! ## The output queue -/
 
-theorem drop_writes_loop_spec {Q : Usize} (key : U64) (p : Output → Bool)
-    (hp : ∀ o, Output.uses o key = ok (p o)) :
+theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Output) (test : K)
+    (p : Output → Bool)
+    (hp : ∀ o, inst.test test o = ok (p o)) :
     ∀ rest kept (q : fictionet_core.queue.Queue Output Q) (left : Usize),
       QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
-      ∃ q', Dns.drop_writes_loop q key left = ok q' ∧
+      ∃ q', Dns.drop_outputs_loop inst q test left = ok q' ∧
         QueueProofs.Holds q' (kept ++ rest.filter (fun o => !p o)) := by
   intro rest
   induction rest with
@@ -175,7 +176,7 @@ theorem drop_writes_loop_spec {Q : Usize} (key : U64) (p : Output → Bool)
     have zero : left = 0#usize := by scalar_tac
     subst zero
     refine ⟨q, ?_, by simpa using holds⟩
-    rw [Dns.drop_writes_loop]
+    rw [Dns.drop_outputs_loop]
     simp
   | cons item rest ih =>
     intro kept q left holds value
@@ -190,7 +191,7 @@ theorem drop_writes_loop_spec {Q : Usize} (key : U64) (p : Output → Bool)
       rw [one] at subValue
       simp at value
       omega
-    rw [Dns.drop_writes_loop]
+    rw [Dns.drop_outputs_loop]
     cases hit : p item with
     | true =>
       obtain ⟨q', run, held⟩ := ih kept q1 left1 q1holds leftValue
@@ -209,16 +210,74 @@ theorem drop_writes_loop_spec {Q : Usize} (key : U64) (p : Output → Bool)
         simp only [List.length_cons, List.length_append] at bound full
         omega
 
-theorem drop_writes_spec {L S A C Q : Usize} (st : Dns L S A C Q) (key : U64)
-    (p : Output → Bool) (hp : ∀ o, Output.uses o key = ok (p o)) (xs : List Output)
+theorem drop_outputs_spec {K : Type} {L S A C Q P X : Usize} (inst : table.Test K Output)
+    (test : K) (st : Dns L S A C Q P X)
+    (p : Output → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List Output)
     (holds : QueueProofs.Holds st.output xs) :
-    ∃ q', Dns.drop_writes st key = ok { st with output := q' } ∧
+    ∃ q', Dns.drop_outputs inst st test = ok { st with output := q' } ∧
       QueueProofs.Holds q' (xs.filter (fun o => !p o)) := by
   obtain ⟨n, hlen, hn⟩ := QueueProofs.len_spec st.output xs holds
-  obtain ⟨q', run, held⟩ := drop_writes_loop_spec key p hp xs [] st.output n
+  obtain ⟨q', run, held⟩ := drop_outputs_loop_spec inst test p hp xs [] st.output n
     (by simpa using holds) hn
   refine ⟨q', ?_, by simpa using held⟩
-  simp only [Dns.drop_writes]
+  simp only [Dns.drop_outputs]
+  rw [show fictionet_core.queue.Queue.impl.len st.output = ok n from hlen]
+  simp [run]
+
+theorem queued_any_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Output) (test : K)
+    (p : Output → Bool) (hp : ∀ o, inst.test test o = ok (p o)) :
+    ∀ rest kept (q : fictionet_core.queue.Queue Output Q) (found : Bool) (left : Usize),
+      QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
+      ∃ q', Dns.queued_any_loop inst q test found left = ok (q', found || rest.any p) ∧
+        QueueProofs.Holds q' (kept ++ rest) := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro kept q found left holds value
+    have zero : left = 0#usize := by scalar_tac
+    subst zero
+    refine ⟨q, ?_, by simpa using holds⟩
+    rw [Dns.queued_any_loop]
+    simp
+  | cons item rest ih =>
+    intro kept q found left holds value
+    have positive : left > 0#usize := by scalar_tac
+    obtain ⟨q1, pop, q1holds⟩ := QueueProofs.pop_spec q (item :: rest ++ kept) holds
+    change fictionet_core.queue.Queue.pop q = ok (some item, q1) at pop
+    change QueueProofs.Holds q1 (rest ++ kept) at q1holds
+    obtain ⟨left1, sub, subValue⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := left) (y := 1#usize) (by scalar_tac))
+    have leftValue : left1.val = rest.length := by
+      have one : (1#usize).val = 1 := rfl
+      rw [one] at subValue
+      simp at value
+      omega
+    obtain ⟨result, q2, push, pushed⟩ := QueueProofs.push_spec q1 (rest ++ kept) q1holds item
+    rcases pushed with success | full
+    · obtain ⟨_, _, q2holds⟩ := success
+      have arranged : rest ++ (kept ++ [item]) = (rest ++ kept) ++ [item] := by simp
+      rw [← arranged] at q2holds
+      obtain ⟨q', run, held⟩ := ih (kept ++ [item]) q2 (found || p item) left1 q2holds leftValue
+      refine ⟨q', ?_, by simpa using held⟩
+      rw [Dns.queued_any_loop]
+      simp [positive, pop, hp, push, sub, run, Bool.or_assoc]
+    · have bound := holds.2.1
+      simp only [List.length_cons, List.length_append] at bound full
+      omega
+
+/-- `queued_any` reports whether a queued output passes the test, and the
+queue holds the same outputs in the same order. -/
+theorem queued_any_spec {K : Type} {L S A C Q P X : Usize} (inst : table.Test K Output)
+    (test : K) (st : Dns L S A C Q P X)
+    (p : Output → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List Output)
+    (holds : QueueProofs.Holds st.output xs) :
+    ∃ q', Dns.queued_any inst st test = ok (xs.any p, { st with output := q' }) ∧
+      QueueProofs.Holds q' xs := by
+  obtain ⟨n, hlen, hn⟩ := QueueProofs.len_spec st.output xs holds
+  obtain ⟨q', run, held⟩ := queued_any_loop_spec inst test p hp xs [] st.output false n
+    (by simpa using holds) hn
+  refine ⟨q', ?_, by simpa using held⟩
+  simp only [Dns.queued_any]
   rw [show fictionet_core.queue.Queue.impl.len st.output = ok n from hlen]
   simp [run]
 

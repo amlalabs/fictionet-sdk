@@ -17,7 +17,7 @@ set_option linter.unusedSimpArgs false
 
 namespace DnsEngineRust
 
-variable {L S A C Q : Usize} {cfg : DnsEngine.Config}
+variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Retained credit -/
 
@@ -42,7 +42,7 @@ theorem u64_add (x y : U64) (h : x.val + y.val ≤ U64.max) :
   obtain ⟨z, hz, hv⟩ := TableProofs.ok_of_spec (U64.add_spec (x := x) (y := y) (by scalar_tac))
   exact ⟨z, hz, hv⟩
 
-theorem retained_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem retained_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     ∃ r : U64, Dns.retained st = ok r ∧ r.val = DnsEngine.retainedCredits s := by
   obtain ⟨xs, hx, _⟩ := h.output
@@ -62,7 +62,7 @@ theorem retained_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st
     simp [lift, ha, hb, hc]
   · rw [hcv, hbv, hav, cast_u64, cast_u64, cast_u64, hn, hr]
 
-theorem reserve_spec (c : Config) :
+theorem reserve_spec (c : Config P X) :
     ∃ m r : U64, 2#u64 * UScalar.cast .U64 c.work_limit = ok m ∧ m + 1#u64 = ok r ∧
       r.val = 2 * c.work_limit.val + 1 := by
   have hw : c.work_limit.val < 2 ^ 32 := by scalar_tac
@@ -73,7 +73,7 @@ theorem reserve_spec (c : Config) :
   rw [hrv, hmv, cast_u32]
   rfl
 
-theorem lookup_room_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem lookup_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     Dns.lookup_room st = ok (decide (DnsEngine.LookupRoom cfg s)) := by
   obtain ⟨r, hr, hrv⟩ := retained_spec h bound
@@ -99,7 +99,7 @@ theorem lookup_room_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg
     rw [this]
     omega
 
-theorem credit_room_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem credit_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     Dns.credit_room st = ok (decide (DnsEngine.CreditRoom cfg s)) := by
   obtain ⟨r, hr, hrv⟩ := retained_spec h bound
@@ -114,7 +114,7 @@ theorem credit_room_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg
 
 /-! ## The output queue -/
 
-theorem enqueue_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s) (o : Output)
+theorem enqueue_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (o : Output)
     (room : ∀ xs, QueueProofs.Holds st.output xs → xs.length < Q.val) :
     ∃ q', Dns.enqueue st o = ok { st with output := q' } ∧
       Rel cfg { st with output := q' } (DnsEngine.enqueue s (outView o)) := by
@@ -127,7 +127,7 @@ theorem enqueue_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st 
 
 /-! ## Abort -/
 
-theorem abort_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem abort_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (key : U64) :
     ∃ st' s', Dns.step st (.AbortConnection key) = ok (none, st') ∧
       DnsEngine.Transition cfg s (.abortConnection key.val) none s' ∧ Rel cfg st' s' := by

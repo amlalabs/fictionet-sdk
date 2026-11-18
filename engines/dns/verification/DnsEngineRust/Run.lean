@@ -16,25 +16,31 @@ open fictionet_engine_dns
 
 namespace DnsEngineRust
 
-def demoConfig : Config := { work_limit := 1#u32, max_retained := 3#u64, udp_receive := 512#u16 }
+def demoConfig : Config 1#usize 1#usize :=
+  { work_limit := 1#u32, max_retained := 3#u64, udp_receive := 512#u16, udp_minimum := 2000#u32,
+    no_history := 5000#u32, retry_limit := 1#u32, tcp_wait := 10000#u64, server_idle := 5000#u64,
+    sources := Array.repeat 1#usize Endpoint.ZERO, source_count := 0#usize,
+    excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize }
 
 def demoCfg : DnsEngine.Config :=
-  { workLimit := 1, maxRetained := 3, udpReceive := 512, listeners := [], sources := [],
+  { workLimit := 1, maxRetained := 3, udpReceive := 512, retryLimit := 1, listeners := [], sources := [],
     unicastAddresses := [] }
 
-theorem demo_agrees : Agrees demoConfig demoCfg := ⟨rfl, rfl, rfl⟩
+theorem demo_agrees : Agrees demoConfig demoCfg :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [demoConfig], by simp [demoConfig, demoCfg],
+    by simp [demoConfig], by simp [demoConfig, demoCfg]⟩
 
-abbrev DemoEngine := Dns 3#usize 1#usize 1#usize 3#usize 3#usize
+abbrev DemoEngine := Dns 3#usize 1#usize 1#usize 3#usize 3#usize 1#usize 1#usize
 
-theorem demo_accepts : Accepts 3#usize 1#usize 3#usize 3#usize demoConfig := by
+theorem demo_accepts : Accepts 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig := by
   unfold Accepts demoConfig
-  simp
+  simp [clockLimit]
 
 theorem demo_start : ∃ st : DemoEngine,
     Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st) ∧
       Rel demoCfg st {} := by
   obtain ⟨r, hr, hm⟩ := new_starts (L := 3#usize) (S := 1#usize) (A := 1#usize) (C := 3#usize)
-    (Q := 3#usize) demoConfig
+    (Q := 3#usize) (P := 1#usize) (X := 1#usize) demoConfig
   cases r with
   | none => exact absurd demo_accepts hm
   | some st => exact ⟨st, hr, hm.2 _ demo_agrees⟩
