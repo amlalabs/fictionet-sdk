@@ -1257,7 +1257,16 @@ def commonHelloChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : 
    (Has sh.exts 43, 70), (ExtIs w sh.exts 43 (.version 0x0304), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
 
-/-- RFC 8446 sections 4.1.3 and 4.1.4. -/
+/-- The sender's rules for a ServerHello or HelloRetryRequest. A
+HelloRetryRequest carries only supported_versions, cookie and key_share,
+and a ServerHello only supported_versions, key_share and pre_shared_key,
+each with a valid body for its message (section 4.1.3: "The ServerHello
+MUST only include extensions which are required to establish the
+cryptographic context and negotiate the protocol version"; section 4.1.4;
+the HRR and SH columns of the section 4.2 table). The receive checks let an
+unknown extension type the client sent pass (`placements` has no row for
+it), so without this clause the engine could echo one.
+RFC 8446 sections 4.1.3, 4.1.4 and 4.2. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
@@ -1266,7 +1275,10 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
    else sh.random = k.fresh c.randomCounter 32 ∧
     ∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
       ∃ secret, (entry.group, secret) ∈ c.localShares ∧
-        k.publicKey entry.group secret = entry.keyExchange)
+        k.publicKey entry.group secret = entry.keyExchange) ∧
+  (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
+    (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
+   else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
 
 /-- RFC 8446 sections 4.2.10. -/
 def earlyPsk (w : Codec) (cfg : Config) (ch : ClientHello) : Option Psk :=
