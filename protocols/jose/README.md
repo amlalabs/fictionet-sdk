@@ -1,0 +1,37 @@
+# Ed25519 JOSE
+
+This crate implements the Ed25519 compact JWS profile with a caller-selected
+protected JWT type. Header and payload bytes are decoded into caller-provided
+buffers. The JSON node capacity is a const generic and `JsonLimits` bounds
+bytes, nesting, members per object, and string bytes. An application supplies a
+trusted public key and an Ed25519 verifier. After verifying a JWT the codec
+returns source spans for the registered claims, including the original spelling
+of fractional and exponential NumericDates.
+
+## RFC requirements
+
+| Source | Requirement or profile choice | Specification |
+| --- | --- | --- |
+| [RFC 7515 §§2, 5.1, 5.2, 7.1](https://www.rfc-editor.org/rfc/rfc7515.html#section-7.1) | Compact serialization has three unpadded base64url segments. The signature covers the first two segments and their delimiter, using the received protected JSON bytes. | `signingInput`, `compact`, `Framing`, `ValidJws` |
+| [RFC 7515 §§4, 4.1.1, 4.1.11](https://www.rfc-editor.org/rfc/rfc7515.html#section-4.1) | The protected header is a UTF-8 JSON object with unique parameter names, an understood algorithm, and understood critical extensions. This profile implements no critical extensions. | `NamesUnique`, `HeaderGrammar` |
+| [RFC 7515 §4.1.9](https://www.rfc-editor.org/rfc/rfc7515.html#section-4.1.9), [RFC 7519 §5.1](https://www.rfc-editor.org/rfc/rfc7519.html#section-5.1), [RFC 8725 §§3.11–3.12](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.11) | The application checks the explicit type. This profile requires the protected type to match the expected registration's spelling. | `HeaderGrammar`, `translated_header_checks_typ` |
+| [RFC 7797 §7](https://www.rfc-editor.org/rfc/rfc7797.html#section-7) | JWTs always use the encoded payload form. This compact profile rejects the explicit `b64` extension. | `HeaderGrammar`, `signingInput` |
+| [RFC 7519 §§2, 4](https://www.rfc-editor.org/rfc/rfc7519.html#section-4) | Registered claims are optional. String values compare after JSON unescaping without URI normalization. Duplicate claim names are refused. | `NamesUnique`, `ClaimsGrammar`, `StringOrURI` |
+| [RFC 7519 §§4.1.1–4.1.3](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.1) | Issuer and subject are StringOrURIs. Audience is an array of StringOrURIs or a single StringOrURI. An applicable recipient must identify itself in a present audience claim. | `TextValue`, `AudienceValue`, `ClaimsValid` |
+| [RFC 7519 §§4.1.4–4.1.6](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.4) | NumericDates are JSON numbers, including fractions. Without leeway the current time must precede a present expiry and be at or after a present not-before time. | `NumberValue`, `ClaimsValid` |
+| [RFC 7519 §4.1.7](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.7) | The JWT identifier is a string. The issuer is responsible for avoiding collisions in its issuance domain. | `TextValue`, `ClaimsGrammar` |
+| [RFC 7517 §§4, 4.1, 4.4](https://www.rfc-editor.org/rfc/rfc7517.html#section-4), [RFC 8037 §2](https://www.rfc-editor.org/rfc/rfc8037.html#section-2) | An Ed25519 key uses `kty=OKP`, `crv=Ed25519`, and a 32-byte base64url public value `x`. A private JWK also contains the 32-byte seed `d`. | `JwkGrammar` |
+| [RFC 9864 §2.2](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2), [AAuth -11 §11.3.1](https://www.ietf.org/ietf-ftp/internet-drafts/draft-hardt-oauth-aauth-protocol-11.html#section-11.3.1) | AAuth requires an explicit fully specified key algorithm. This profile accepts only `Ed25519` and rejects `none`, HMAC and `EdDSA`. | `HeaderGrammar`, `JwkGrammar`, `VerifyContract` |
+| [RFC 7638 §§3–3.2.2](https://www.rfc-editor.org/rfc/rfc7638.html#section-3), [RFC 8037 §§2, A.3](https://www.rfc-editor.org/rfc/rfc8037.html#appendix-A.3) | Hash the UTF-8 JSON holding exactly `crv`, `kty`, and `x` in code point order with no whitespace. A private key has the thumbprint of its public part. | `thumbprintInput`, `thumbprintFromMembers`, `thumbprint` |
+
+The verifier contract uses core's RFC 8032 verification equation. The two
+equations allowed by §5.1.7 are named in Lean. The Rust API leaves their
+implementation to the caller and the model assumes no unforgeability property.
+The application performs issuer and subject checks, audience and time policy,
+URI syntax checks, replay policy, and optional JWK usage-metadata checks before
+using authenticated data for authorization.
+
+The bounds apply to the configured I-JSON profile of the shared JSON crate.
+The RFC grammar distinguishes the JSON projection from claim semantics. In
+particular, a successful claim parse preserves a NumericDate's spelling for
+the application's exact comparison.
