@@ -479,3 +479,22 @@ fn a_failed_server_resets_its_tunnels() {
     assert!(matches!(events[1], Event::TunnelReset(1)));
     assert!(matches!(events[2], Event::TunnelReset(5)));
 }
+
+/// The clock reaches 2^64 - 1 exactly; a tick past it is refused and
+/// changes nothing; a failed connection's clock stops, so every tick is
+/// taken there.
+#[test]
+fn a_tick_past_the_clock_limit_is_refused() {
+    let mut engine = engine(Role::Client);
+    assert!(engine.step(Input::Tick(1000)));
+    assert!(!engine.step(Input::Tick(u64::MAX - 999)));
+    assert_eq!(engine.now(), 1000);
+    assert!(engine.step(Input::Tick(u64::MAX - 1000)));
+    assert_eq!(engine.now(), u64::MAX);
+    assert!(!engine.step(Input::Tick(1)));
+    assert!(engine.step(Input::Tick(0)));
+    assert_eq!(engine.now(), u64::MAX);
+    assert!(engine.step(Input::DecoderError(ErrorCode::ProtocolError)));
+    assert!(engine.step(Input::Tick(u64::MAX)));
+    assert_eq!(engine.now(), u64::MAX);
+}

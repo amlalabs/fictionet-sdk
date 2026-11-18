@@ -724,13 +724,15 @@ the peer) whose result before the cleanup is `a1`, related to `x1`: the
 engine's sweep gives the spec's step. -/
 theorem finish (bytes : B → List UInt8) (x1 : Conn B) (a a1 : Interface.State)
     (i : Interface.Input) (hloc : i.localSubmission = false) (hpeer : i.peerDriven = false)
+    (hin : i.supported a = true)
     (hatt : attempted {} a i = a1) (hrep : Represents bytes x1 a1) :
     ∃ x2, fictionet_engine_http2.Http2.sweep x1 = ok x2 ∧ Taken a i (sweep a1) ∧
       Represents bytes x2 (sweep a1) := by
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
   refine ⟨x2, hsw, ⟨?_, ?_⟩, hrep2⟩
-  · simp [engineOptions, admitted, hloc]
-  · simp [engineOptions, advance, admitted, hloc, proposed, hpeer, hatt]
+  · simp only [engineOptions, admitted, hin, hloc, Bool.not_false, Bool.true_or, Bool.and_self]
+  · simp only [engineOptions, advance, admitted, hin, hloc, Bool.not_false, Bool.true_or,
+      Bool.and_self, ↓reduceIte, proposed, hpeer, Bool.false_and, Bool.false_eq_true, hatt]
 
 /-- The state before the batch is enqueued (`attempted`'s base). -/
 abbrev base (a : Interface.State) : Interface.State :=
@@ -777,7 +779,7 @@ theorem decoder_error_refines (bytes : B → List UInt8) (x : Conn B) (a : Inter
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input]
       · rw [← hfa]
       · refine Eq.symm (h.fragmentsClear ?_); simp [hfa]
-    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl hatt
+    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl rfl hatt
       (quiet_rep bytes h _ (by intro _ _ e; cases e) (by intro _ _ e; cases e))
     refine ⟨x2, _, ?_, hsub, hrep⟩
     simp [fictionet_engine_http2.Http2.step, fictionet_engine_http2.Http2.decoder_error, hf, hsw]
@@ -793,7 +795,7 @@ theorem decoder_error_refines (bytes : B → List UInt8) (x : Conn B) (a : Inter
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input, failed, c',
         sentCode_code, Fail, notice, replaceNoticeError, replaceError, Interface.transmission]
       all_goals (cases a.prefaceDrained <;> rfl)
-    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x1 a _ _ rfl rfl hatt hrep1
+    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x1 a _ _ rfl rfl rfl hatt hrep1
     refine ⟨x2, _, ?_, hsub, hrep⟩
     have hrun : fictionet_engine_http2.Http2.decoder_error x e = ok x1 := by
       unfold fictionet_engine_http2.Http2.decoder_error
@@ -816,7 +818,7 @@ theorem compression_failure_refines (bytes : B → List UInt8) (x : Conn B) (a :
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input]
       · rw [← hfa]
       · refine Eq.symm (h.fragmentsClear ?_); simp [hfa]
-    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl hatt
+    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl rfl hatt
       (quiet_rep bytes h _ (by intro _ _ e; cases e) (by intro _ _ e; cases e))
     refine ⟨x2, _, ?_, hsub, hrep⟩
     simp [fictionet_engine_http2.Http2.step, fictionet_engine_http2.Http2.decoder_error, hf, hsw]
@@ -832,7 +834,7 @@ theorem compression_failure_refines (bytes : B → List UInt8) (x : Conn B) (a :
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input, failed, c',
         Fail, notice, replaceNoticeError, replaceError, Interface.transmission]
       all_goals (cases a.prefaceDrained <;> rfl)
-    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x1 a _ _ rfl rfl hatt hrep1
+    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x1 a _ _ rfl rfl rfl hatt hrep1
     refine ⟨x2, _, ?_, hsub, hrep⟩
     have hrun : fictionet_engine_http2.Http2.decoder_error x .CompressionError = ok x1 := by
       unfold fictionet_engine_http2.Http2.decoder_error
@@ -891,7 +893,7 @@ theorem settings_timeout_refines (bytes : B → List UInt8) (x : Conn B) (a : In
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input, failed, c',
         Fail, notice, replaceNoticeError, replaceError, Interface.transmission, htc, hc, hv']
       all_goals (cases a.prefaceDrained <;> rfl)
-    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x1 a _ _ rfl rfl hatt hrep1
+    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x1 a _ _ rfl rfl rfl hatt hrep1
     refine ⟨x2, _, ?_, hsub, hrep⟩
     have hrun : fictionet_engine_http2.Http2.settings_timeout x = ok x1 := by
       unfold fictionet_engine_http2.Http2.settings_timeout
@@ -922,7 +924,7 @@ theorem settings_timeout_refines (bytes : B → List UInt8) (x : Conn B) (a : In
       all_goals first
         | (intro h1 h2; rw [h2] at h1; simp at h1)
         | exact fragments_same bytes h a.engine rfl rfl rfl _ _ Iff.rfl Iff.rfl
-    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl hatt
+    obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl rfl hatt
       (quiet_rep bytes h _ (by intro _ _ e; cases e) (by intro _ _ e; cases e))
     refine ⟨x2, _, ?_, hsub, hrep⟩
     have hrun : fictionet_engine_http2.Http2.settings_timeout x = ok x := by

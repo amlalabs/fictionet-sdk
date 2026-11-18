@@ -896,6 +896,22 @@ impl<B> Http2<B> {
         }
     }
 
+    /// `milliseconds` have passed (`tick`). A failed connection's clock
+    /// stops. The clock is a 64-bit count of milliseconds (about 584
+    /// million years): a tick that would carry it past 2^64 - 1 is outside
+    /// the supported domain (`Input.supported`) and is refused before
+    /// anything changes.
+    fn tick(&mut self, milliseconds: u64) -> bool {
+        if self.failure.is_some() {
+            return true;
+        }
+        if milliseconds > u64::MAX - self.now {
+            return false;
+        }
+        self.now += milliseconds;
+        true
+    }
+
     /// RFC 9113 section 6.7: a PING of ours (`AcceptFrame` on a sent PING):
     /// it is queued and remembered with the streams closed now, keeping
     /// the newest `PING_LIMIT`. False when the connection cannot send it or
@@ -1059,12 +1075,7 @@ impl<B> Http2<B> {
     /// refused and changes nothing (`admitted`).
     pub fn step(&mut self, input: Input) -> bool {
         let accepted = match input {
-            Input::Tick(milliseconds) => {
-                if self.failure.is_none() {
-                    self.now += milliseconds;
-                }
-                true
-            }
+            Input::Tick(milliseconds) => self.tick(milliseconds),
             Input::RttEstimate(milliseconds) => {
                 self.rtt = milliseconds;
                 true

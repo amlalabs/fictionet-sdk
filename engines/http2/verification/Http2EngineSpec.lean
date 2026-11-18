@@ -4662,6 +4662,24 @@ def Input.localSubmission : Input → Bool
   | .terminate | .tunnelConnected .. | .tunnelFailed .. => true
   | _ => false
 
+/-- Owner decision 1 (2026-11-18), the supported domain: the engine's clock
+    and its round-trip estimate are 64-bit counts of milliseconds, a real
+    machine limit (2^64 milliseconds is about 584 million years). RFC 9113
+    sets no clock; its timers (sections 5.4.2 and 6.5.3) compare durations
+    only. -/
+def clockMax : Nat := 2 ^ 64 - 1
+
+/-- Owner decision 1: whether an input stays inside the machine limits. A
+    tick that would carry the running clock past `clockMax`, or a round-trip
+    estimate above it, is outside the domain; the engine refuses it and
+    changes nothing (`admitted`: fail closed). A failed connection's clock
+    has stopped (`attempted`), so every tick is inside there. Every other
+    input is inside. -/
+@[simp] def Input.supported (s : State) : Input → Bool
+  | .tick ms => s.engine.failure.isSome || decide (s.engine.now + ms ≤ clockMax)
+  | .rttEstimate ms => decide (ms ≤ clockMax)
+  | _ => true
+
 /-- RFC 9113 sections 4.3 and 10.5: pending output descriptors, including
     notices and completed field blocks. This counts descriptors, not payload
     bytes; an empty frame still costs one descriptor. -/
@@ -4856,19 +4874,33 @@ noncomputable def localReady (options : Options) (s : State) (input : Input) : B
     Flow, stream and frame constraints also return busy when a frame cannot
     be queued. The refusal leaves input ownership unchanged. -/
 noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
-  !input.localSubmission || (localReady options s input && fits s (proposed options s input))
+  input.supported s &&
+    (!input.localSubmission || (localReady options s input && fits s (proposed options s input)))
 
 theorem admitted_fits (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
     fits s (proposed options s input) = true := by
   simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
-  exact accepted.2
+  exact accepted.2.2
 
 theorem admitted_ready (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
     localReady options s input = true := by
   simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
+  exact accepted.2.1
+
+/-- An admitted input is inside the supported domain. -/
+theorem admitted_supported (options : Options) (s : State) (input : Input)
+    (accepted : admitted options s input = true) : input.supported s = true := by
+  simp only [admitted, Bool.and_eq_true] at accepted
   exact accepted.1
+
+/-- Inside the supported domain, an input that is not a local submission is
+    admitted under every option set: only local calls wait for room. -/
+theorem admitted_of_not_local (options : Options) (s : State) (input : Input)
+    (inside : input.supported s = true) (notLocal : input.localSubmission = false) :
+    admitted options s input = true := by
+  simp only [admitted, inside, notLocal, Bool.not_false, Bool.true_or, Bool.and_self]
 
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
     All admitted calls retain the protocol transition and all its effects,
