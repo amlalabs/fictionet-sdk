@@ -1107,13 +1107,19 @@ inductive ClientRun (c : ClientConfig) (r : Entropy) :
 /-- RFC 2131 sections 4.1 and 4.4: a total implementation must take an
 allowed transition for every enabled action at every reachable state, for
 every entropy source. It cannot satisfy correctness by supplying an empty
-set of possible executions. Invalid commands need not be accepted. -/
+set of possible executions. An action with no allowed transition (an
+invalid command) is refused: it leaves the state unchanged. -/
 def ClientCorrect (c : ClientConfig)
     (step : Entropy → ClientState → ClientAction → ClientObservation × ClientState) : Prop :=
-  c.Sound ∧ ∀ r actions observations state,
+  c.Sound ∧
+  (∀ r actions observations state,
     ClientRun c r actions observations state →
     ∀ action, (∃ observation nextState, ClientTransition c r state action observation nextState) →
-      ClientTransition c r state action (step r state action).1 (step r state action).2
+      ClientTransition c r state action (step r state action).1 (step r state action).2) ∧
+  ∀ r actions observations state,
+    ClientRun c r actions observations state →
+    ∀ action, (¬ ∃ observation nextState, ClientTransition c r state action observation nextState) →
+      (step r state action).2 = state
 
 /-! ## Server allocation and persistent state -/
 
@@ -2558,9 +2564,11 @@ inductive Server.Reachable {σ : Type} (impl : Server σ) (c : ServerConfig) (r 
       (∃ o t, ServerTransition c r (impl.view st) a o t) →
       Server.Reachable impl c r now committed unavailable (impl.step r st a).2
 
-/-- An implementation over the spec state that meets `ClientCorrect`,
-reports each of its enabled steps and refuses the rest with the state
-unchanged, meets the `start`, `step` and `refuse` obligations. -/
+/-- An implementation over the spec state whose step meets
+`ClientCorrect`, reported with an observation when the action is enabled
+and as a refusal (`none`) otherwise, its state always the given step's,
+meets the `start`, `step` and `refuse` obligations. The state after a
+refusal is the given step's own, so `refuse` rests on `ClientCorrect`. -/
 theorem ClientObligations.of_correct {c : ClientConfig}
     {step : Entropy → ClientState → ClientAction → ClientObservation × ClientState}
     (receive : Bytes → Option Message) (send : Send → Option Dhcp.Interface.Outgoing)
@@ -2568,8 +2576,8 @@ theorem ClientObligations.of_correct {c : ClientConfig}
     let impl : Client ClientState :=
       { start := {}
         step := fun r s a => open Classical in
-          if ∃ o t, ClientTransition c r s a o t then (some (step r s a).1, (step r s a).2)
-          else (none, s)
+          (if ∃ o t, ClientTransition c r s a o t then some (step r s a).1 else none,
+            (step r s a).2)
         view := id, receive, send }
     impl.view impl.start = {} ∧
     (∀ r st a, impl.Reachable c r st →
@@ -2585,7 +2593,7 @@ theorem ClientObligations.of_correct {c : ClientConfig}
     intro r st a en
     simp only [impl, en, ↓reduceIte]
   have refused : ∀ r st a, (¬ ∃ o t, ClientTransition c r st a o t) →
-      impl.step r st a = (none, st) := by
+      impl.step r st a = (none, (step r st a).2) := by
     intro r st a dis
     simp only [impl, dis, ↓reduceIte]
   have run : ∀ r st, impl.Reachable c r st → ∃ acts obs, ClientRun c r acts obs st := by
@@ -2595,16 +2603,18 @@ theorem ClientObligations.of_correct {c : ClientConfig}
     | @step st a _ _ en ih =>
       obtain ⟨acts, obs, hrun⟩ := ih
       rw [taken r st a en]
-      exact ⟨_, _, .append hrun (h.2 r acts obs _ hrun _ en)⟩
+      exact ⟨_, _, .append hrun (h.2.1 r acts obs _ hrun _ en)⟩
     | @refused st a _ _ dis ih =>
-      rw [refused r st a dis]
-      exact ih
-  refine ⟨rfl, fun r st a hr en => ?_, fun r st a _ dis => ?_⟩
+      obtain ⟨acts, obs, hrun⟩ := ih
+      rw [refused r st a dis, h.2.2 r acts obs st hrun a dis]
+      exact ⟨acts, obs, hrun⟩
+  refine ⟨rfl, fun r st a hr en => ?_, fun r st a hr dis => ?_⟩
   · obtain ⟨acts, obs, hrun⟩ := run r st hr
     rw [taken r st a en]
-    exact ⟨_, rfl, h.2 r acts obs st hrun a en⟩
-  · rw [refused r st a dis]
-    exact ⟨rfl, rfl⟩
+    exact ⟨_, rfl, h.2.1 r acts obs st hrun a en⟩
+  · obtain ⟨acts, obs, hrun⟩ := run r st hr
+    rw [refused r st a dis]
+    exact ⟨rfl, h.2.2 r acts obs st hrun a dis⟩
 
 /-- An implementation over the spec state that meets `ServerCorrect`
 meets the `start` and `step` obligations for that restart. -/
