@@ -1306,7 +1306,7 @@ QUIC has a level that one of the connection's packet number spaces carries,
 so it is an `Event.write` of that space. -/
 theorem service_sent_space {w : Codec} (svc : QuicTlsService w) (mem : (l, bytes) ∈ svc.sent) :
     ∃ space, space? l = some space ∧ levelOf space = l := by
-  obtain ⟨connected, m, _, level⟩ := svc.sendLevel l bytes mem
+  obtain ⟨connected, m, _, level, _⟩ := svc.sendLevel l bytes mem
   cases l with
   | zeroRtt => exact (messageLevel_ne_zeroRtt connected m level).elim
   | initial => exact ⟨.initial, rfl, rfl⟩
@@ -1351,6 +1351,16 @@ theorem service_secret_space (c : TlsEngine.State) (fromClient : Bool) (secret :
   | zeroRtt => rw [service_secret_zeroRtt c fromClient noEarly] at h; cases h
   | handshake => exact ⟨.handshake, rfl, by decide⟩
   | oneRtt => exact ⟨.application, rfl, by decide⟩
+
+/-- Check 3, secrets: every secret a QUIC-mode TLS hands the connection
+(`QuicTlsService.secrets`) is for a Handshake or 1-RTT level, so it is an
+`Event.readSecret` or `Event.writeSecret` of a non-Initial space. The TLS
+side holds no early keys (`QuicTlsService.noEarlyKeys`). -/
+theorem service_secrets_space {w : Codec} (svc : QuicTlsService w)
+    (mem : (l, fromClient, secret) ∈ svc.secrets) :
+    ∃ space, space? l = some space ∧ space ≠ .initial := by
+  obtain ⟨c, held, agree⟩ := svc.secretsAgree l fromClient secret mem
+  exact service_secret_space c fromClient secret agree (svc.noEarlyKeys c held)
 
 /-- Check 3, secrets: while live, the connection takes every Handshake or
 1-RTT read secret TLS reports for a level it has not yet installed or
@@ -1437,13 +1447,6 @@ run is an entry of `QuicTlsService.sent` at the level of its space. -/
 def WritesFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
   ∀ n space data, run.event n = .write space data → (levelOf space, data) ∈ svc.sent
 
-/-- RFC 8446 section 4: each handshake message TLS hands QUIC fits the
-24-bit length field of its encoding. `QuicTlsService.sendLevel` says each
-entry is `w.encode m`, but not that `m` fits; without it the CRYPTO stream
-could frame messages TLS never sent. -/
-def SentFits {w : Codec} (svc : QuicTlsService w) : Prop :=
-  ∀ l bytes, (l, bytes) ∈ svc.sent → bytes.length < 2 ^ 24 + 4
-
 /-- A byte stream of whole handshake messages splits into exactly those
 messages, with nothing pending (RFC 8446 section 5.1, by the prefix-free
 handshake grammar). -/
@@ -1478,7 +1481,7 @@ theorem splits_whole :
 connection at each space are whole handshake messages, each one TLS sent at
 the level of that space. -/
 theorem sent_messages {w : Codec} (svc : QuicTlsService w) (run : Run) (fit : WritesFrom svc run)
-    (fits : SentFits svc) (space : Space) :
+    (space : Space) :
     ∀ n, ∃ xs : List Tls.Handshake,
       (∀ x ∈ xs, Tls.handshakeG.syn x ∧ ∃ m connected, x = ⟨m.msgType, m.enc⟩ ∧
         messageLevel connected m = some (levelOf space) ∧ (levelOf space, w.encode m) ∈ svc.sent) ∧
@@ -1493,15 +1496,13 @@ theorem sent_messages {w : Codec} (svc : QuicTlsService w) (run : Run) (fit : Wr
           by_cases same : level = space
           · subst same
             have entry := fit n level data hev
-            obtain ⟨connected, m, encoded, levelOk⟩ := svc.sendLevel _ data entry
-            have short := fits _ data entry
-            rw [encoded, TlsEngine.Codec.encode_length] at short
+            obtain ⟨connected, m, encoded, levelOk, short⟩ := svc.sendLevel _ data entry
             refine ⟨xs ++ [⟨m.msgType, m.enc⟩], fun x hx => ?_, ?_⟩
             · rcases List.mem_append.mp hx with old | new
               · exact good x old
               · simp only [List.mem_singleton] at new
                 subst new
-                exact ⟨by simp [Tls.handshakeG]; omega, m, connected, rfl, levelOk,
+                exact ⟨by simpa [Tls.handshakeG] using short, m, connected, rfl, levelOk,
                   encoded ▸ entry⟩
             · simp [TlsSent, hev, eq, encoded, TlsEngine.Codec.encode, List.flatMap_append]
           · exact ⟨xs, good, by simp [TlsSent, hev, same, eq]⟩
@@ -1512,10 +1513,10 @@ Under the fit, each level's sending stream splits into whole messages TLS
 sent at that level, with nothing left over: there is no TLS record layer,
 so no ChangeCipherSpec or other content type can be carried. -/
 theorem service_stream_splits {w : Codec} (svc : QuicTlsService w) (run : Run)
-    (fit : WritesFrom svc run) (fits : SentFits svc) (space : Space) (n : Nat) :
+    (fit : WritesFrom svc run) (space : Space) (n : Nat) :
     ∃ xs, Tls.StreamSplits (TlsSent run space n) xs [] ∧
       ∀ x ∈ xs, ∃ m connected, x = ⟨m.msgType, m.enc⟩ ∧ messageLevel connected m = some (levelOf space) := by
-  obtain ⟨xs, good, eq⟩ := sent_messages svc run fit fits space n
+  obtain ⟨xs, good, eq⟩ := sent_messages svc run fit space n
   refine ⟨xs, ⟨fun x hx => (good x hx).1, by simp [eq], ?_⟩, fun x hx => ?_⟩
   · rintro ⟨m, rest, _, bad⟩
     simp [Tls.handshakeG, Tls.u8] at bad
@@ -1526,10 +1527,10 @@ theorem service_stream_splits {w : Codec} (svc : QuicTlsService w) (run : Run)
 stream of the connection is one TLS sent, at the level of that stream's
 packet number space. -/
 theorem service_messages {w : Codec} (svc : QuicTlsService w) (run : Run) (fit : WritesFrom svc run)
-    (fits : SentFits svc) (msg : TlsMessageAt (TlsSent run space n) k m) :
+    (msg : TlsMessageAt (TlsSent run space n) k m) :
     ∃ b connected, m = ⟨b.msgType, b.enc⟩ ∧ messageLevel connected b = some (levelOf space) ∧
       (levelOf space, w.encode b) ∈ svc.sent := by
-  obtain ⟨xs, good, eq⟩ := sent_messages svc run fit fits space n
+  obtain ⟨xs, good, eq⟩ := sent_messages svc run fit space n
   obtain ⟨msgs, pending, splits, at_⟩ := msg
   rw [eq] at splits
   obtain ⟨rfl, -⟩ := splits_whole (fun x hx => (good x hx).1) splits
@@ -1542,35 +1543,28 @@ fit, no message the connection carries is a TLS KeyUpdate (RFC 9001 section
 the KeyUpdate and EndOfEarlyData clauses of `TlsSendOk`, which
 `TlsContract.sends` requires. -/
 theorem service_sends_ok {w : Codec} (svc : QuicTlsService w) (run : Run) (fit : WritesFrom svc run)
-    (fits : SentFits svc) (msg : TlsMessageAt (TlsSent run space n) k m) :
+    (msg : TlsMessageAt (TlsSent run space n) k m) :
     m.msgType ≠ Tls.HsType.keyUpdate ∧ m.msgType ≠ Tls.HsType.endOfEarlyData := by
-  obtain ⟨b, connected, rfl, level, _⟩ := service_messages svc run fit fits msg
+  obtain ⟨b, connected, rfl, level, _⟩ := service_messages svc run fit msg
   cases b <;> cases connected <;>
     simp_all [messageLevel, Tls.Body.msgType, Tls.HsType.keyUpdate, Tls.HsType.endOfEarlyData,
       Tls.HsType.clientHello, Tls.HsType.serverHello, Tls.HsType.encryptedExtensions,
       Tls.HsType.certificateRequest, Tls.HsType.certificate, Tls.HsType.certificateVerify,
       Tls.HsType.finished, Tls.HsType.newSessionTicket]
 
-/-- RFC 9001 section 8.4, the TLS-side statement this interface needs in
-place of the opaque `QuicTlsService.noCompatibility`: a client's TLS sends
-only well-formed ClientHellos with an empty legacy_session_id (RFC 8446
-Appendix D.4: compatibility mode is requested with a nonempty one). -/
-def NoCompatibilitySent {w : Codec} (svc : QuicTlsService w) : Prop :=
-  ∀ l bytes ch, (l, bytes) ∈ svc.sent → bytes = w.encode (.clientHello ch) →
-    Tls.clientHelloG.syn ch → ch.legacySessionId = []
-
 /-- RFC 9001 section 8.4: "A client MUST NOT request the use of the TLS 1.3
-compatibility mode." With `NoCompatibilitySent`, every ClientHello the
-connection carries, however it is parsed, has an empty legacy_session_id:
-the compatibility clause of `TlsSendOk`, which `TlsContract.sends` requires. -/
+compatibility mode." With TLS's `QuicTlsService.noCompatibility`, every
+ClientHello the connection carries, however it is parsed, has an empty
+legacy_session_id: the compatibility clause of `TlsSendOk`, which
+`TlsContract.sends` requires. -/
 theorem service_no_compatibility {w : Codec} (svc : QuicTlsService w) (run : Run)
-    (fit : WritesFrom svc run) (fits : SentFits svc) (none_ : NoCompatibilitySent svc)
+    (fit : WritesFrom svc run)
     (msg : TlsMessageAt (TlsSent run space n) k m) (hello : m.msgType = Tls.HsType.clientHello)
     (parsed : Tls.clientHelloG.Parses m.body ch) : ch.legacySessionId = [] := by
-  obtain ⟨b, connected, rfl, level, entry⟩ := service_messages svc run fit fits msg
+  obtain ⟨b, connected, rfl, level, entry⟩ := service_messages svc run fit msg
   cases b with
   | clientHello sent =>
-      apply none_ _ _ ch entry _ parsed.1
+      apply svc.noCompatibility _ _ ch entry _ parsed.1
       have body : Tls.clientHelloG.enc ch = Tls.clientHelloG.enc sent := parsed.2
       simp [TlsEngine.Codec.encode, Tls.Body.enc, Tls.Body.msgType, body]
   | _ => simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.serverHello,
@@ -1578,14 +1572,143 @@ theorem service_no_compatibility {w : Codec} (svc : QuicTlsService w) (run : Run
       Tls.HsType.certificate, Tls.HsType.certificateVerify, Tls.HsType.finished,
       Tls.HsType.newSessionTicket, Tls.HsType.keyUpdate] at hello
 
-/-- RFC 9001 section 4.1.3, the TLS-side statement this interface needs in
-place of the opaque `QuicTlsService.receiveLevel`: a handshake message the
+/-- RFC 9001 section 4.4: "A server MUST NOT use post-handshake client
+authentication". With TLS's `QuicTlsService.noPostHandshakeAuth`, no message
+the connection carries in its Application space is a CertificateRequest: the
+CertificateRequest clause of `TlsSendOk`, which `TlsContract.sends` requires. -/
+theorem service_no_post_handshake_auth {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (fit : WritesFrom svc run) (msg : TlsMessageAt (TlsSent run .application n) k m) :
+    m.msgType ≠ Tls.HsType.certificateRequest := by
+  obtain ⟨b, connected, rfl, level, entry⟩ := service_messages svc run fit msg
+  cases b with
+  | certificateRequest cr =>
+      exact fun _ => svc.noPostHandshakeAuth _ _ cr entry rfl rfl
+  | _ =>
+      cases connected <;> simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.serverHello,
+        Tls.HsType.endOfEarlyData, Tls.HsType.encryptedExtensions, Tls.HsType.certificateRequest,
+        Tls.HsType.certificate, Tls.HsType.certificateVerify, Tls.HsType.finished,
+        Tls.HsType.newSessionTicket, Tls.HsType.keyUpdate]
+
+/-- RFC 9001 section 4.1.3, on the connection's run: a handshake message the
 connection delivered at a level no handshake state allows it at ends the
 connection by a TLS alert at the same clock value. -/
 def ReceiveLevelOk (run : Run) : Prop :=
   ∀ space n k (b : TlsEngine.Body), TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
     (∀ connected, messageLevel connected b ≠ some (levelOf space)) →
     EndsNow run (n + 1) (fun e => ∃ alert, e = .alert alert)
+
+/-- The receive half of the fit: every handshake message the connection's
+deliveries complete at a space is an entry of `QuicTlsService.received` at
+the level of that space. -/
+def ReadsInto {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ space n k (b : TlsEngine.Body), TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
+    (levelOf space, w.encode b) ∈ svc.received
+
+/-- The stack's wiring of TLS rejections: when TLS rejects a message the
+connection's deliveries of step `n` completed with alert `a`
+(`QuicTlsService.rejects`), the stack hands the connection that alert
+before any further TLS progress and at the same clock value. RFC 9001
+section 4.8: every alert is fatal, and the connection error is the
+AlertDescription added to 0x0100, so the alert value must reach it. This is
+about the rejections TLS reports, not about levels. -/
+def AlertsOn {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ space n k (b : TlsEngine.Body) (a : UInt8), TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
+    svc.rejects (levelOf space) (w.encode b) = some a →
+    EndsNow run (n + 1) (fun e => e = .alert a.toNat)
+
+theorem EndsNow.weaken {run : Run} {n : Nat} {ends ends' : Event → Prop}
+    (h : EndsNow run n ends) (sub : ∀ e, ends e → ends' e) : EndsNow run n ends' := by
+  obtain ⟨k, order, now, ending, quiet⟩ := h
+  exact ⟨k, order, now, ending.imp_left (sub _), quiet⟩
+
+/-- RFC 9001 section 4.1.3: `ReceiveLevelOk` follows from TLS's
+`QuicTlsService.receiveLevel` (a message received at a level no handshake
+state allows is rejected), given that the connection's deliveries reach
+that TLS (`ReadsInto`) and that the stack turns its rejections into alerts
+(`AlertsOn`). -/
+theorem service_receive_level {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run) : ReceiveLevelOk run := by
+  intro space n k b delivered wrong
+  have rejected := svc.receiveLevel _ b (reads space n k b delivered) wrong
+  obtain ⟨a, some_⟩ := Option.isSome_iff_exists.mp rejected
+  exact EndsNow.weaken (alerts space n k b a delivered some_) (fun e same => ⟨_, same⟩)
+
+/-- RFC 9001 section 8.2: "endpoints that receive ClientHello or
+EncryptedExtensions messages without the quic_transport_parameters extension
+MUST close the connection with an error of type 0x016d (equivalent to a
+fatal TLS missing_extension alert". A delivered ClientHello without it ends
+the connection by alert 109 (missing_extension) at the clock value of its
+delivery, by TLS's `QuicTlsService.transportParameters`. -/
+theorem service_missing_parameters {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run)
+    (delivered : TlsDelivered run space n k
+      ⟨(Tls.Body.clientHello ch).msgType, (Tls.Body.clientHello ch).enc⟩)
+    (syn : Tls.clientHelloG.syn ch)
+    (missing : ¬ TlsEngine.Has ch.exts TlsEngine.transportParametersType) :
+    EndsNow run (n + 1) (fun e => e = .alert 109) :=
+  alerts space n k _ 109 delivered
+    (svc.transportParameters.2.2.1 _ ch (reads space n k _ delivered) syn missing)
+
+/-- The same for EncryptedExtensions (RFC 9001 section 8.2). -/
+theorem service_missing_parameters_ee {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run)
+    (delivered : TlsDelivered run space n k
+      ⟨(Tls.Body.encryptedExtensions ee).msgType, (Tls.Body.encryptedExtensions ee).enc⟩)
+    (syn : Tls.encryptedExtensionsG.syn ee)
+    (missing : ¬ TlsEngine.Has ee TlsEngine.transportParametersType) :
+    EndsNow run (n + 1) (fun e => e = .alert 109) :=
+  alerts space n k _ 109 delivered
+    (svc.transportParameters.2.2.2 _ ee (reads space n k _ delivered) syn missing)
+
+/-- The completion half of the fit: the connection takes a handshake
+completion only when TLS reported it (`QuicTlsService.completed`). -/
+def CompletesFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n protocol, run.event n = .complete true true protocol → svc.completed = true
+
+/-- RFC 9001 section 4.1.1: "the TLS handshake is considered complete when
+the TLS stack has reported that the handshake is complete. This happens when
+the TLS stack has both sent a Finished message and verified the peer's
+Finished message." Under the fit, every completion the connection takes is
+backed by a TLS state with both Finished flags. -/
+theorem service_completes {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol) :
+    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true :=
+  svc.complete.mp (completes n protocol event)
+
+/-- The secrets half of the fit: every read secret the connection installs is
+one TLS handed QUIC for that level in the direction from the peer, and every
+write secret one for that level from this endpoint (RFC 9001 section 4.1.4).
+`fromClient` is true for secrets protecting what the client sends. -/
+def SecretsFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n, (∀ space, run.event n = .readSecret space →
+      ∃ secret, (levelOf space, decide ((run.state n).role = .server), secret) ∈ svc.secrets) ∧
+    (∀ space, run.event n = .writeSecret space →
+      ∃ secret, (levelOf space, decide ((run.state n).role = .client), secret) ∈ svc.secrets)
+
+/-- RFC 9001 sections 4.1.4 and 5.2: under the fit, every secret event names
+a non-Initial space, and a state of TLS's QUIC mode holds the secret for
+that level and direction. -/
+theorem service_secret_events {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (secrets : SecretsFrom svc run) (n : Nat) :
+    (∀ space, run.event n = .readSecret space → space ≠ .initial ∧
+      ∃ secret, ∃ c ∈ svc.states,
+        levelSecret c (levelOf space) (decide ((run.state n).role = .server)) = some secret) ∧
+    (∀ space, run.event n = .writeSecret space → space ≠ .initial ∧
+      ∃ secret, ∃ c ∈ svc.states,
+        levelSecret c (levelOf space) (decide ((run.state n).role = .client)) = some secret) := by
+  constructor
+  · intro space event
+    obtain ⟨secret, mem⟩ := (secrets n).1 space event
+    obtain ⟨c, held, agree⟩ := svc.secretsAgree _ _ _ mem
+    refine ⟨fun initial_ => ?_, secret, c, held, agree⟩
+    subst initial_
+    exact absurd agree (by simp [levelOf, service_secret_initial])
+  · intro space event
+    obtain ⟨secret, mem⟩ := (secrets n).2 space event
+    obtain ⟨c, held, agree⟩ := svc.secretsAgree _ _ _ mem
+    refine ⟨fun initial_ => ?_, secret, c, held, agree⟩
+    subst initial_
+    exact absurd agree (by simp [levelOf, service_secret_initial])
 
 /-- RFC 9001 sections 4.1.3 and 4.8: under `ReceiveLevelOk`, a message
 delivered at the wrong level ends the connection at that clock value: the
@@ -1613,56 +1736,38 @@ end Agreement
 /-! ## The fit's hypotheses are met (satisfiability)
 
 A concrete client run whose TLS hands the connection one ClientHello at the
-Initial level, and a concrete `QuicTlsService` that sent it, meet
-`WritesFrom`, `SentFits` and `NoCompatibilitySent`, and the run carries that
-ClientHello as a message of its Initial sending stream, so
-`service_no_compatibility` and `service_sends_ok` apply to a real message. -/
+Initial level, and TLS's concrete `QuicTlsService` that sent it
+(`TlsEngine.QuicExample.service`, which meets every field), meet
+`WritesFrom`, and the run carries that ClientHello as a message of its
+Initial sending stream, so `service_no_compatibility` and
+`service_sends_ok` apply to a real message. -/
 
 section Example
 
 open TlsEngine (Codec QuicTlsService)
 
-/-- A codec value; the handshake encoding does not depend on its fields. -/
-def exampleCodec : Codec where
-  decode := fun _ => .incomplete
-  extension := fun _ _ _ => none
-  recordBytes := fun _ => []
-  header := fun _ _ _ => []
-  label := fun _ _ _ => []
-  retryRandom := []
+/-- TLS's example codec; the handshake encoding does not depend on its fields. -/
+abbrev exampleCodec : Codec := TlsEngine.HandshakeExample.codec
 
-/-- A well-formed TLS 1.3-style ClientHello with an empty legacy_session_id. -/
-def exampleHello : Tls.ClientHello where
-  legacyVersion := 0x0303
-  random := List.replicate 32 0
-  legacySessionId := []
-  cipherSuites := [0x1301]
-  legacyCompressionMethods := [0]
-  extensions := none
+/-- TLS's example ClientHello: TLS 1.3 style, an empty legacy_session_id and
+an empty quic_transport_parameters extension. -/
+abbrev exampleHello : Tls.ClientHello := TlsEngine.QuicExample.hello
 
-theorem exampleHello_syn : Tls.clientHelloG.syn exampleHello := by
-  simp [Tls.clientHelloG, exampleHello, Tls.Bound.Holds, Tls.u16, Tls.length_be]
+theorem exampleHello_syn : Tls.clientHelloG.syn exampleHello := TlsEngine.QuicExample.hello_syn
 
 /-- The bytes of that ClientHello. -/
 def exampleBytes : List UInt8 := exampleCodec.encode (.clientHello exampleHello)
 
+/-- TLS's example QUIC-mode service; it sent `exampleBytes` at the Initial
+level. -/
+abbrev exampleService : QuicTlsService exampleCodec := TlsEngine.QuicExample.service
+
+theorem exampleService_sent : (TlsEngine.Level.initial, exampleBytes) ∈ exampleService.sent :=
+  List.mem_singleton.mpr rfl
+
 /-- A TLS service that sent one ClientHello at the Initial level. The opaque
 `Prop` fields are the ones this file replaces by concrete statements; the
 example sets them to those statements' content for this service. -/
-def exampleService : QuicTlsService exampleCodec where
-  sent := [(.initial, exampleBytes)]
-  received := []
-  sendLevel := by
-    intro level bytes mem
-    simp only [List.mem_singleton, Prod.mk.injEq] at mem
-    obtain ⟨rfl, rfl⟩ := mem
-    exact ⟨false, .clientHello exampleHello, rfl, rfl⟩
-  receiveLevel := True
-  secretsAgree := fun _ => True
-  noCompatibility := exampleHello.legacySessionId = []
-  transportParameters := True
-  complete := True
-
 def exampleConfig : Local where
   maxIdleTimeout := 30000
   maxAckDelay := 25
@@ -1687,8 +1792,8 @@ def exampleWritten : Machine :=
       else exampleStart.sendData .initial n) }
 
 theorem exampleBytes_length : exampleBytes.length < 2 ^ 62 := by
-  simp [exampleBytes, TlsEngine.Codec.encode, Tls.handshakeG, Tls.Body.enc, Tls.clientHelloG,
-    exampleHello, Tls.u8, Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]
+  have := exampleService.sentFits _ _ exampleService_sent
+  omega
 
 /-- The client run: TLS writes the ClientHello, then nothing else happens. -/
 def exampleRun : Run where
@@ -1716,36 +1821,22 @@ theorem example_writes : WritesFrom exampleService exampleRun := by
   | zero =>
       simp only [exampleRun, ite_true, Event.write.injEq] at event
       obtain ⟨rfl, rfl⟩ := event
-      simp [exampleService, levelOf]
+      exact exampleService_sent
   | succ n => simp [exampleRun] at event
 
-theorem example_fits : SentFits exampleService := by
-  intro l bytes mem
-  simp only [exampleService, List.mem_singleton, Prod.mk.injEq] at mem
-  obtain ⟨rfl, rfl⟩ := mem
-  simp [exampleBytes, TlsEngine.Codec.encode, Tls.handshakeG, Tls.Body.enc, Tls.clientHelloG,
-    exampleHello, Tls.u8, Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]
+/-- The example service's entries fit the 24-bit length (TLS's
+`QuicTlsService.sentFits`). -/
+theorem example_fits :
+    ∀ l bytes, (l, bytes) ∈ exampleService.sent → bytes.length < 2 ^ 24 + 4 :=
+  exampleService.sentFits
 
-theorem exampleHello_short : (Tls.clientHelloG.enc exampleHello).length < 2 ^ 24 := by
-  simp [Tls.clientHelloG, exampleHello, Tls.u16, Tls.vec, Tls.be, Tls.lenWidth]
+theorem exampleHello_short : (Tls.clientHelloG.enc exampleHello).length < 2 ^ 24 :=
+  TlsEngine.QuicExample.hello_short
 
-theorem example_no_compatibility : NoCompatibilitySent exampleService := by
-  intro l bytes ch mem encoded syn
-  simp only [exampleService, List.mem_singleton, Prod.mk.injEq] at mem
-  obtain ⟨rfl, rfl⟩ := mem
-  have frame : Tls.handshakeG.enc ⟨Tls.HsType.clientHello, Tls.clientHelloG.enc exampleHello⟩ =
-      Tls.handshakeG.enc ⟨Tls.HsType.clientHello, Tls.clientHelloG.enc ch⟩ := encoded
-  have lengths := congrArg List.length frame
-  simp only [Tls.handshakeG, Tls.u8, List.length_append, List.length_singleton, Tls.length_be]
-    at lengths
-  have short : (Tls.clientHelloG.enc ch).length < 2 ^ 24 := by
-    have := exampleHello_short
-    omega
-  have body := (Tls.handshakeG_prefixFree ⟨Tls.HsType.clientHello, _⟩ ⟨Tls.HsType.clientHello, _⟩ [] [] exampleHello_short short
-    (by simpa using frame)).1
-  simp only [Tls.Handshake.mk.injEq, true_and] at body
-  rw [← Tls.clientHelloG_inj exampleHello_syn syn body]
-  rfl
+/-- The example service sends no compatibility-mode ClientHello (TLS's
+`QuicTlsService.noCompatibility`). -/
+theorem example_no_compatibility : TlsEngine.NoCompatibilitySent exampleCodec exampleService.sent :=
+  exampleService.noCompatibility
 
 /-- The run's Initial sending stream after the write holds exactly one
 message, the ClientHello: the fit theorems apply to a real message. -/
@@ -1756,7 +1847,7 @@ theorem example_message :
   · intro x hx
     simp only [List.mem_singleton] at hx
     subst hx
-    simp [Tls.handshakeG, Tls.clientHelloG, exampleHello, Tls.u16, Tls.vec, Tls.be, Tls.lenWidth]
+    exact exampleHello_short
   · simp [TlsSent, exampleRun, exampleBytes, TlsEngine.Codec.encode, Tls.Body.enc, Tls.Body.msgType]
   · rintro ⟨m, rest, _, bad⟩
     simp [Tls.handshakeG, Tls.u8] at bad
@@ -1765,9 +1856,9 @@ theorem example_message :
 ClientHello. -/
 example : exampleHello.legacySessionId = [] ∧
     Tls.HsType.clientHello ≠ Tls.HsType.keyUpdate ∧ Tls.HsType.clientHello ≠ Tls.HsType.endOfEarlyData :=
-  ⟨service_no_compatibility exampleService exampleRun example_writes example_fits
-      example_no_compatibility example_message rfl ⟨exampleHello_syn, rfl⟩,
-    service_sends_ok exampleService exampleRun example_writes example_fits example_message⟩
+  ⟨service_no_compatibility exampleService exampleRun example_writes example_message rfl
+      ⟨exampleHello_syn, rfl⟩,
+    service_sends_ok exampleService exampleRun example_writes example_message⟩
 
 /-- `ReceiveLevelOk` holds for the example run, which delivers nothing to
 TLS. A run that delivers a message needs a received packet; that example is
@@ -1861,6 +1952,13 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms service_messages
 #print axioms service_sends_ok
 #print axioms service_no_compatibility
+#print axioms service_no_post_handshake_auth
+#print axioms service_secrets_space
+#print axioms service_receive_level
+#print axioms service_missing_parameters
+#print axioms service_missing_parameters_ee
+#print axioms service_completes
+#print axioms service_secret_events
 #print axioms wrong_level_ends
 #print axioms example_writes
 #print axioms example_fits

@@ -16,6 +16,8 @@ fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 rmodbus = "0.13"
 
 [[bench]]
