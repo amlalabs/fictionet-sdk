@@ -178,16 +178,39 @@ fn protected_ack_settles_owned_bytes_before_repair_selection() {
     assert_eq!(repair.as_ptr(), bytes.as_ptr());
 
     let mut packet = [0_u8; 1452];
-    let Ok(written) = client.send_stream(&mut packet, row, repair, false, Time(1000)) else {
+    let loss = recovery.verdicts[0];
+    let Ok(sent) = client.send_stream_repair(&mut packet, &recovery.sends, &loss, 0, Time(1000))
+    else {
         panic!("repair send refused");
     };
-    let Ok(repaired) = server.receive(&mut packet[..written], Time(1001)) else {
+    assert_eq!(sent.next_offset_bytes, 2);
+    assert_eq!(client.streams.send_next[row], 4);
+    assert_eq!(client.streams.send_high[row], 4);
+    assert_eq!(client.streams.data_sent, 4);
+    let Ok(repaired) = server.receive(&mut packet[..sent.packet_bytes], Time(1001)) else {
         panic!("protected repair refused");
     };
     assert_eq!(repaired.summary.stream_bytes, 2);
     let slot = client.application.slot(2);
     assert_eq!(client.application.sent_offset[slot], 0);
     assert_eq!(client.application.sent_stream_bytes[slot], 2);
+
+    let mut ack = protected_frames(&mut server, 1, &ack_frame(2, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut ack, Time(1002), &mut recovery)
+            .is_ok()
+    );
+    let mut packet = [0_u8; 128];
+    assert!(matches!(
+        client.send_stream_repair(&mut packet, &recovery.sends, &loss, 0, Time(1003)),
+        Err(SendRefusal::Blocked)
+    ));
+    assert_eq!(packet, [0; 128]);
+
+    let _ = send(&mut client, row, b"new");
+    let slot = client.application.slot(3);
+    assert_eq!(client.application.sent_offset[slot], 4);
 }
 
 #[test]
@@ -208,6 +231,67 @@ fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
     assert!(recovery.verdicts.is_empty());
     assert_eq!(recovery.sends.repair(0, 4, 4), bytes);
     assert!(client.application.sent_outstanding[0]);
+}
+
+#[test]
+fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = b"abcdefghijkl";
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let mut packet = [0_u8; 1452];
+    assert!(
+        client
+            .send_stream(&mut packet, row, bytes, true, Time(1))
+            .is_ok()
+    );
+    client.application.record_sent(10, 30, NO_STREAM, 0);
+    client.streams.max_data_peer = client.streams.data_sent;
+
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut ack, Time(1000), &mut recovery)
+            .is_ok()
+    );
+    let loss = recovery.verdicts[0];
+    assert_eq!(loss.verdict, StreamVerdict::Lost);
+    let mut small = [0_u8; 1 + 8 + 1 + STREAM_OVERHEAD + TAG + 4];
+    let Ok(first) = client.send_stream_repair(&mut small, &recovery.sends, &loss, 0, Time(1000))
+    else {
+        panic!("first repair refused");
+    };
+    assert_eq!(first.next_offset_bytes, 4);
+    let slot = client.application.slot(2);
+    assert!(!client.application.sent_fin[slot]);
+    assert!(client.streams.send_fin_pending[row]);
+    assert!(
+        server
+            .receive(&mut small[..first.packet_bytes], Time(1001))
+            .is_ok()
+    );
+
+    let Ok(last) = client.send_stream_repair(
+        &mut packet,
+        &recovery.sends,
+        &loss,
+        first.next_offset_bytes,
+        Time(1000),
+    ) else {
+        panic!("remaining repair refused");
+    };
+    assert_eq!(last.next_offset_bytes, 12);
+    let slot = client.application.slot(3);
+    assert!(client.application.sent_fin[slot]);
+    assert!(!client.streams.send_fin_pending[row]);
+    assert!(
+        server
+            .receive(&mut packet[..last.packet_bytes], Time(1001))
+            .is_ok()
+    );
+    let peer_row = server.streams.find(0);
+    assert_eq!(server.streams.final_size[peer_row], 12);
+    assert_eq!(client.streams.data_sent, 12);
 }
 
 #[test]
@@ -628,8 +712,8 @@ fn an_ack_marks_ranges_declares_losses_and_retires() {
     assert_eq!(client.application.len, 0);
     assert_eq!(client.application.base, 10);
     assert_eq!(client.application.in_flight, 0);
-    // Packet 0 carried offset 0: the stream sends from there again.
-    assert_eq!(client.streams.send_next[row], 0);
+    // Recovery reports old ranges without moving the fresh send position.
+    assert_eq!(client.streams.send_next[row], 1000);
     assert_eq!(client.streams.send_high[row], 1000);
 }
 
