@@ -82,8 +82,9 @@ theorem handshakeChecks_codes (w : Codec) (k : Crypto) (cfg : Config) (c : State
   apply ErrorCodes.append (ErrorCodes.cons (by decide) ErrorCodes.nil)
   cases m with
   | clientHello ch =>
-    unfold messageChecks helloChecks
-    apply ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes))
+    unfold messageChecks helloChecks quicChecks
+    refine ErrorCodes.append (ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _)
+      (by codes)) ?_) (by codes)
     split <;> codes
   | serverHello sh =>
     unfold messageChecks commonHelloChecks
@@ -93,8 +94,8 @@ theorem handshakeChecks_codes (w : Codec) (k : Crypto) (cfg : Config) (c : State
       · unfold ServerChecks; exact ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)
     · split <;> codes
   | encryptedExtensions es =>
-    unfold messageChecks eeChecks
-    exact ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)
+    unfold messageChecks eeChecks quicChecks
+    exact ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)) (by codes)
   | certificateRequest cr =>
     unfold messageChecks requestChecks
     exact ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)) (by codes)

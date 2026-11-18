@@ -163,3 +163,6 @@ package tlsSpec where
 
 -- A client answers a post-handshake CertificateRequest with a certificate: LabeledRun.clientVerifyEventOk is met.
 @[default_target] lean_lib TlsClientVerifyExample
+
+-- RFC 9001 section 8.2: one ClientHello and one EncryptedExtensions with quic_transport_parameters meet the engine and protocol rules over QUIC and fail them over a stream.
+@[default_target] lean_lib TlsQuicHelloExample

@@ -324,7 +324,8 @@ theorem LabeledRun.serverHelloEventOk {w : Codec} {k : Crypto} {cfg : Config}
     obtain ⟨ch', last', reply⟩ := r.helloReplyOk pskLimits sends hr sb
     rw [last] at last'
     cases last'
-    refine Or.inr ⟨by rw [Tls.ServerHello.IsRetry, ← r.supported.retryRandom]; exact hr, [], ?_⟩
+    refine Or.inr ⟨by rw [Tls.ServerHello.IsRetry, ← r.supported.retryRandom]; exact hr,
+      minimalEncryptedExtensions cfg, ?_⟩
     rw [eq]
     simpa [answerSel, hr] using reply
 
