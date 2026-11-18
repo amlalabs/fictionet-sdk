@@ -7,11 +7,11 @@ public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Priority
 public import FictionetProtoHttp3.Groups.http3_DictAt
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp3.Groups.http3_Priority_Insts_Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError_EMPTY
+public import FictionetProtoHttp3.Groups.http3_Priority_Insts_Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError_EMPTY
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseParsePriorityError_end
 public import FictionetProtoHttp3.Groups.http3_PutPriority
-public import FictionetProtoHttp3.Groups.http3_Priority_Insts_Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError_size
-public import FictionetProtoHttp3.Groups.http3_Priority_Insts_Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError_shifted
+public import FictionetProtoHttp3.Groups.http3_Priority_Insts_Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError_size
+public import FictionetProtoHttp3.Groups.http3_Priority_Insts_Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError_shifted
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,11 +32,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}::emitter]:
+/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'_0, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}::emitter]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def
-  http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.emitter
+  http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.emitter
   (value : http3.Priority) (s : Slice Std.U8) :
   Result (core.result.Result http3.PutPriority http3.Error)
   := do
@@ -119,15 +119,15 @@ def
       else ok (core.result.Result.Err http3.Error.Priority)
     else ok (core.result.Result.Err http3.Error.Priority)
 
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}]
+/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'_0, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}]
     Source: 'protocols/http3/src/http3.rs' -/
 @[reducible]
 def
-  http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError
+  http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError
   : fictionet_codec.layout.Layout http3.Priority http3.Priority http3.Error
   http3.ReadPriority http3.PutPriority http3.Error := {
   EMPTY := ok
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.EMPTY
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.EMPTY
   coremarkerCopyInst := http3.Priority.Insts.CoreMarkerCopy
   coreconvertFromSelf_ErrorFlawInst := http3.Error.Insts.CoreConvertFromFlaw
   parseParseInst :=
@@ -137,16 +137,16 @@ def
   parseBytewiseInst := http3.ReadPriority.Insts.Fictionet_codecParseBytewise
   emitEmitInst := http3.PutPriority.Insts.Fictionet_codecEmitEmit
   parser :=
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.parser
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.parser
   emitter :=
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.emitter
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.emitter
   size :=
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.size
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.size
   shifted :=
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.shifted
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.shifted
   «show» := fun {V : Type} (fictionet_codecviewViewInst :
     fictionet_codec.view.View V) =>
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.show
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.show
     fictionet_codecviewViewInst
 }
 

@@ -8,7 +8,7 @@ public import FictionetCore.Groups.Time
 public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_DictAt
-public import FictionetProtoHttp3.Groups.http3_ReadPriority_transition_closure
+public import FictionetProtoHttp3.Groups.http3_ReadPriority_key_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
