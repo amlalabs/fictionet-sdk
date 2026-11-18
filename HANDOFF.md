@@ -44,6 +44,9 @@ Merge `26ab688010` brings the JSON branch through `7464074d26`, including
 general number scanner completeness, scalar round trips, member comparison
 work on refusals, and the source-order token grammar. The canonical
 decoder also refines the original UTF-8 wire grammar.
+Merge `5b305c3f88` brings JSON through `6d2d2136bf`, adding general UTF-8
+wire soundness, recursive bounds for the indexed value, and scalar root
+wire-to-index agreement.
 
 ## Done
 
@@ -281,6 +284,29 @@ decoder also refines the original UTF-8 wire grammar.
   The JOSE codec and both RFC specification packages pass with empty
   theorem and translation axiom lists. Cargo's generated lockfile delta
   was restored.
+- The JOSE object snapshot now gives a unique source-order object from
+  the independent lexer and grammar on the original bytes, plus recursive
+  bounds on the indexed semantic tree. The JWT verification result has
+  an exact span postcondition for all seven returned claim fields, with
+  no span for an absent member. The RFC direct recipient relation requires
+  compact validation, the `cty` dispatch rule, claims parsing and duplicate
+  resolution, and the StringOrURI, audience and clock checks.
+- The private JOSE and JSON `lake build --wfail` runs passed. Eight JOSE
+  and nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo doc, and
+  benchmark smoke tests passed. Forced JOSE Aeneas generation and its
+  generated-file check passed. Gate record
+  `proto-jose-target/verify-runs/1795041470974020175.json` names commit
+  `2ae5cbb318` in the assigned worktree, selects the private Aeneas
+  checkout, and passes the JOSE codec and both RFC packages with empty
+  theorem and translation axiom lists.
+
+## Continuation commits
+
+| Commit | Change |
+| --- | --- |
+| `5b305c3f88` | Merge the shared JSON wire grammar and indexed bounds. |
+| `73837b36fe` | Exercise signed duplicate claims, header spelling, and algorithm refusals. |
+| `2ae5cbb318` | Verify original JSON wire objects, exact JWT claim spans, and direct RFC validation. |
 
 ## Theorems
 
@@ -356,6 +382,10 @@ decoder also refines the original UTF-8 wire grammar.
 | `JoseCodec.translated_verify_jws_returns`, `translated_verify_jwt_returns` | Under the core verifier contract, all wire inputs and workspace configurations yield ordinary Rust results. Both caller buffers and JSON settings retain their bounds. Successful payload sizes fit the returned payload buffer. |
 | `JoseAsciiAgreement.Spelling.copy_returns`, `JoseCodec.translated_jwk_returns` | The copy preserves destination size and charges at most one loop entry per remaining output slot plus one terminal check, including capacity and non-ASCII errors. The public and private JWK entry points return a Rust result on all input bytes and configurations. |
 | `JoseCodec.translated_numeric_date_ready`, `snapshot_document_token_grammar` | At a number boundary, an independent general number lexeme yields the same translated endpoint and exact rational. Every successful JOSE object read supplies an independent structural derivation over the parser's complete source-order token trace. |
+| `JoseCodec.snapshot_document_wire_grammar`, `snapshot_rfc_json_text`, `document_tokens_object`, `general_wire_object`, `snapshot_wire_object` | The original bytes of a successful snapshot satisfy the independent UTF-8 lexer and RFC 8259 JSON grammar. The independent source-order derivation is unique and has an object root. |
+| `JoseCodec.snapshot_indexed_profile` | The indexed object retained by the snapshot meets the shared node, depth, object-member and decoded string limits recursively. |
+| `JoseCodec.translated_parse_claim_spans`, `translated_verify_jwt_claim_spans`, `shared_verified_claim_spans` | Every successful translated JWT returns exactly the corresponding ranges of the seven registered values in its returned payload prefix. An absent member returns no range. The concrete theorem derives its name and array witnesses from the snapshot. |
+| `JoseProtoSpec.claims_valid_zero_leeway`, `JoseCodec.typed_jwt_refines` | Zero leeway instantiates the general claim checks. With JSON boundary agreement, direct-content dispatch and those claim checks supplied by the caller, typed JWS and claims acceptance refines the RFC direct signed JWT recipient relation with duplicate refusal. |
 
 ## Examples
 
@@ -381,6 +411,14 @@ exactly `-125` and `-0.000E+999` as exactly zero.
 `openssl_compact_validation` also witnesses the RFC compact recipient
 relation using that signed token, the typed protected-header fixture, and
 core's Ed25519 verdict on its received signing prefix.
+`openssl_direct_signed_jwt_validation` adds the fixed claims object,
+audience, URI and clock checks to the same signed fixture. The two RFC
+witnesses use explicit byte-to-object fixture relations. The nested-type
+example checks a full mixed-case `Application/JwT` content type.
+Rust also checks a valid signature over duplicate `exp` names with one
+escaped spelling, exact type case and prefix, missing or unsupported JWK
+algorithms, and rejection of an unchanged signature over a rewritten
+semantically equivalent protected header.
 
 ## RFC choices
 
@@ -396,6 +434,8 @@ core's Ed25519 verdict on its received signing prefix.
 - RFC 7519 §§5.2 and 7.2 describe nested JWT dispatch via `cty`. The
   direct claims API ignores that declaration. A caller validating nested
   JWTs must dispatch before treating the payload as a claims object.
+  The RFC relation recognizes `JWT` and the expanded `application/jwt`
+  spelling case-insensitively, following RFC 7515 §4.1.10.
 - RFC 7519 §7.2 step 9 repeats a payload decoding step after step 7
   already describes the decoded JWS payload. The direct path decodes
   once, consistent with the example in §3.1 and RFC 7515 §§5.2 and 7.1.
@@ -406,6 +446,8 @@ core's Ed25519 verdict on its received signing prefix.
   semantics. Issuer, subject, audience, URI syntax, dates and replay
   policy are applied by the caller. `ClaimsValid` states the default
   time and audience rules, with RFC 3986 URI syntax as a parameter.
+  Sections 4.1.4–4.1.5 describe a small optional clock allowance without a
+  numeric limit. `ClaimsValidWithLeeway` takes the selected allowances.
 - RFC 4648 §3.5 allows strict checking of unused bits. The shared
   base64url parser selects that rule for the JOSE profile.
 - RFC 7515 §§5.2 and 7.1 leave verification with an appropriate key and
@@ -420,13 +462,13 @@ core's Ed25519 verdict on its received signing prefix.
 ## Open
 
 1. Connect arbitrary supported JSON wire bytes to the independent
-   shared JSON grammar in both directions. The source-order structural
-   derivation, the canonical wire soundness direction, and the general
-   number and string scanner converses are proved. General-mode
-   whole-document UTF-8 and tokenization, semantic equivalence of the
-   source-order and indexed values, and recursive document completeness
-   remain on the shared JSON lane. The emitted public JWK has a separate
-   byte-level round-trip theorem.
+   shared JSON grammar in both directions. General and canonical wire
+   soundness, unique source-order object parsing, scalar agreement and
+   recursive indexed bounds are proved. Recursive agreement between the
+   source-order and indexed container values and completeness of the
+   whole-document decoder against the bounded independent grammar remain
+   on the shared JSON lane. The emitted public JWK has a separate byte-level
+   round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. SDK main now carries the workspace lockfile entries for
@@ -466,6 +508,10 @@ and 68.68 ns and 3.217 GB/s for encode. Divan recorded the same
 The continuation measured 125 ns and 1.767 GB/s for decode and
 71.18 ns and 3.104 GB/s for encode over 50 samples. Divan reported
 4,418 and 2,748 instructions per call and no allocation rows.
+
+The latest 50-sample run measured 121.9 ns and 1.812 GB/s for decode, and
+68.74 ns and 3.214 GB/s for encode. Instruction counts stayed at 4,418 and
+2,748 per call, and Divan showed no allocation rows.
 
 ## Build incident
 
