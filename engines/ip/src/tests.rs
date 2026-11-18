@@ -970,11 +970,13 @@ fn sends_at_a_fixed_clock_keep_going_past_the_history() {
         assert!(e.step(Message::Send(request)));
         assert!(e.take_transmitted().is_some());
         // The history keeps the newest 16, each only the octets a quote
-        // can cover.
+        // can cover, in a buffer that holds nothing more: the 1000-octet
+        // payload is not kept alive by it.
         assert!(e.sent.len() <= 16);
         for i in 0..e.sent.len() {
             let p = e.sent.get(i).unwrap();
             assert!(p.head_len as u64 + p.body.len() <= 548);
+            assert_eq!(p.body.buf.as_ref().len() as u64, p.body.len());
         }
     }
     assert_eq!(e.sent.len(), 16);

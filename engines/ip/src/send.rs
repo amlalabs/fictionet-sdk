@@ -691,8 +691,11 @@ fn request_of<B: Clone>(o: &IcmpOutgoing<B>) -> Send<B> {
 }
 
 /// What the sent history keeps of `frame` (`IpSpec.Machine.record`): the
-/// octets a quote can cover, 548 for IPv4 and 1232 for IPv6.
-fn sent_prefix<B: Clone>(frame: &Frame<B>, ipv6: bool, expires: u64) -> Sent<B> {
+/// octets a quote can cover, 548 for IPv4 and 1232 for IPv6. The kept octets
+/// are the frame's own buffer only when that buffer holds nothing more;
+/// otherwise they are copied into a buffer of their own, so what the history
+/// keeps alive is exactly what it is charged for.
+fn sent_prefix<B: Buffer>(frame: &Frame<B>, ipv6: bool, expires: u64) -> Sent<B> {
     let room = if ipv6 { 1232usize } else { 548 };
     let head_len = frame.head_len as usize;
     let body_room = if room > head_len { room - head_len } else { 0 };
@@ -704,17 +707,31 @@ fn sent_prefix<B: Clone>(frame: &Frame<B>, ipv6: bool, expires: u64) -> Sent<B> 
     } else {
         body_room
     };
-    Sent {
-        ipv6,
-        head: frame.head,
-        head_len: frame.head_len,
-        body: Held {
+    let backing = frame.body.buf.as_ref();
+    let body = if backing.len() == kept {
+        Held {
             buf: frame.body.buf.clone(),
             span: Span {
                 start,
                 end: start + kept,
             },
-        },
+        }
+    } else {
+        let mut draft = B::draft(kept);
+        B::write(&mut draft, 0, &backing[start..start + kept]);
+        Held {
+            buf: B::seal(draft),
+            span: Span {
+                start: 0,
+                end: kept,
+            },
+        }
+    };
+    Sent {
+        ipv6,
+        head: frame.head,
+        head_len: frame.head_len,
+        body,
         expires,
     }
 }
