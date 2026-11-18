@@ -1,4 +1,5 @@
 import Http3EngineSpec.ResponseControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -40,7 +41,7 @@ theorem ResponseState.processFrame {state : Connection} (valid : ResponseState s
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
     | data bytes => exact valid.messageData c id row bytes declaration
     | headers sec =>
       apply valid.decodeFrameSection c id row (.headers sec) sec excess repair declaration context
@@ -79,7 +80,9 @@ theorem ResponseState.receiveFrame {state : Connection} (valid : ResponseState s
             · exact valid.oversizedHeaders c id row declaration
             · split
               · dsimp only
-                split <;> apply valid.putStream <;> exact declaration
+                split
+                · exact valid.connectionError _
+                apply valid.putStream; exact declaration
               · exact valid.processFrame c id row frame duplicates excess repair declaration context
 
 theorem ResponseState.receiveSectionRequired {state : Connection} (valid : ResponseState state)
@@ -98,7 +101,9 @@ theorem ResponseState.receiveSectionRequired {state : Connection} (valid : Respo
       · exact valid
       · split
         · exact valid
-        · split <;> apply valid.putStream <;> exact declaration
+        · split
+          · exact valid.connectionError _
+          apply valid.putStream; exact declaration
 
 theorem ResponseState.receiveSectionPrefix {state : Connection} (valid : ResponseState state)
     (c : Config) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) :

@@ -54,7 +54,9 @@ theorem PendingState.receiveSectionRequired {state : Connection} (valid : Pendin
         · rename_i required decoded
           have retained := PendingRow.install row [.required ⟨encoded, required, state.qpack.decoding.insertCount, push⟩]
             (.required _ wire) live message
-          split <;> exact valid.putStream id _ retained
+          split
+          · exact valid.connectionError _
+          exact valid.putStream id _ retained
 
 theorem PendingState.receiveSectionPrefix {state : Connection} (valid : PendingState state)
     (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix)

@@ -554,6 +554,15 @@ def Allowed (v : Verdict) : Outcome → Prop
       ∀ e, knownErrorCode n = some e →
         CanSendCode v.rejectRole v.rejectSite v.rejectProcessed v.rejectAsked e)
 
+/-- §10.5: "Implementations SHOULD track the use of these features and set
+limits on their use. An endpoint MAY treat activity that is suspicious as a
+connection error of type H3_EXCESSIVE_LOAD". The features named there include
+unknown frame and stream types (§9, §10.5). The resource-limit close is an
+alternative only for input the protocol otherwise accepts; it never replaces
+a required error, and its code is exactly H3_EXCESSIVE_LOAD. -/
+def ResourceLimitClose (v : Verdict) (e : H3Error) : Prop :=
+  Allowed v .ok ∧ e = .excessiveLoad
+
 /-- A push ID is beyond the current maximum: no MAX_PUSH_ID yet, or larger than it
 (§4.6, §7.2.3, §7.2.5, §7.2.7). -/
 def beyondMaxPushId (max : Option Nat) (v : Nat) : Bool :=

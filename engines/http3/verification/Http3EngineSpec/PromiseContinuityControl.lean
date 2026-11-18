@@ -25,7 +25,7 @@ theorem PromiseContinuity.rejectPush (c : Config) (state : Connection) (push : N
     split
     · exact .refl state
     · have updated := PromiseContinuity.putPush state push { previous with cancelled := true }
-        (by simp [found]) (by simp [found])
+        (by simp [found]) (by simp [found]) (by simp [found])
       have sent : PromiseContinuity state (if c.role = .server ∨ previous.stream = none then
           Http3Engine.emitControl (Http3Engine.putPush state push { previous with cancelled := true }) (.cancelPush push)
           else Http3Engine.putPush state push { previous with cancelled := true }) := by
@@ -79,11 +79,12 @@ theorem PromiseContinuity.controlFrame (c : Config) (state : Connection)
         · split
           · exact .keep rfl rfl rfl rfl
           · have updated := PromiseContinuity.putPush state push
-                { (state.pushes push).getD { firstSeen := state.now } with cancelled := true } rfl rfl
+                { (state.pushes push).getD { firstSeen := state.now } with cancelled := true } rfl rfl (fun proof => proof)
             split
             · exact updated
             · exact updated.trans (PromiseContinuity.cancelStream c _ _ .requestCancelled)
   case unknown kind bytes =>
+    simp only [receiveUnknown]
     repeat' split
     all_goals exact .keep rfl rfl rfl rfl
   all_goals repeat' split

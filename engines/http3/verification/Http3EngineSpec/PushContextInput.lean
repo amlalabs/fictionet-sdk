@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushContextControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -12,7 +13,7 @@ theorem PushContext.processFrame {c : Config} {state : Connection} (valid : Push
   case control => exact valid.controlFrame found frame duplicates
   case request | push =>
     cases frame with
-    | unknown kind bytes => dsimp only; split <;> exact valid
+    | unknown kind bytes => dsimp only; split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
     | data bytes => exact valid.messageData found bytes
     | headers sec => exact valid.decodeFrameSection found (.headers sec) sec excess repair
     | pushPromise pid sec =>
@@ -46,6 +47,7 @@ theorem PushContext.receiveFrame {c : Config} {state : Connection} (valid : Push
             · split
               · dsimp only
                 split
+                · exact valid
                 all_goals
                   apply PushContext.keep valid found
                   · rfl
@@ -69,6 +71,7 @@ theorem PushContext.receiveSectionRequired {c : Config} {state : Connection} (va
       · split
         · exact valid
         · split
+          · exact valid
           all_goals
             apply PushContext.keep valid found
             · rfl

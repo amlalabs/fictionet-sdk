@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushDeclarations
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -194,7 +195,7 @@ theorem PushDeclarations.controlFrame {c : Config} {state : Connection}
             · exact updated.cancelStream _ .requestCancelled
   case unknown kind bytes =>
     repeat' split
-    all_goals exact valid
+    all_goals first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   case data | headers | pushPromise => split <;> exact valid
 
 #print axioms PushDeclarations.promiseFields

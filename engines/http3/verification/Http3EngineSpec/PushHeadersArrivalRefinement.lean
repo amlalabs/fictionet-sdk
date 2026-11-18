@@ -17,7 +17,7 @@ theorem ready_push_headers_dispatch (c : Config) (state : Connection) (id push :
       else if state.qpack.decoding.insertCount < sec.required then
         if BlockedLimitExceeded (settingsValues c.localSettings).blocked
             (Blocked (putStream state id { row with pending := [.frame (.headers sec)] })) then
-          connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression
+          connectionError state .decompression
         else putStream state id { row with pending := [.frame (.headers sec)] }
       else decodeFrameSection c state id row (.headers sec) sec excess recover := by
   simp [receiveFrame, found, reading, pushed, empty, placed, Frame.sec, Frame.unknownType,

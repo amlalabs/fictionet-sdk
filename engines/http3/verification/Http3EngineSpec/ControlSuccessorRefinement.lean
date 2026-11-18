@@ -82,6 +82,7 @@ theorem control_success_registers (c : Config) (state : Connection) (id : Nat) (
     (alive : (controlFrame c state id row frame duplicates).closed = false) :
     controlRegisters (controlFrame c state id row frame duplicates) = expectedControlRegisters state frame := by
   cases frame <;> unfold controlFrame at alive ⊢ <;> simp only at alive ⊢
+  all_goals try simp only [receiveUnknown] at alive ⊢
   all_goals split_ifs at alive ⊢
   all_goals try simp only [connectionError, emit, Bool.true_eq_false] at alive
   all_goals try rfl

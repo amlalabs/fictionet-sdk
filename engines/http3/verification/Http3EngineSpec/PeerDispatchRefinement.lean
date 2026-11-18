@@ -1,4 +1,5 @@
 import Http3EngineSpec.FrameProtocolRefinement
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.CompletedProtocolRefinement
 import Http3EngineSpec.ResumeProtocolRefinement
 import Http3EngineSpec.RequiredProtocolRefinement
@@ -53,7 +54,8 @@ def PeerDispatchRefines (c : Config) (state : Connection) (event : Event) (next 
   | .finish id => FinishInputProtocolRefines c state id false next
   | .reset id error => ResetReceptionRefines c state id error next
   | .stop id error => StopInputProtocolRefines c state id error next
-  | .unknownData id _ => ∃ row, state.streams id = some row ∧ row.kind = .ignored ∧ next = state
+  | .unknownData id bytes => ∃ row, state.streams id = some row ∧ row.kind = .ignored ∧
+      UnknownDataOutcome c state next bytes.length
   | .resume id _ excess recover => ResumeProtocolRefines c state id excess recover false next
   | _ => True
 
@@ -64,7 +66,7 @@ theorem run_core_peer_dispatch_refines {c : Config} (configuration : ConfigValid
     (step : CoreStep c state event next) : PeerDispatchRefines c state event next := by
   classical
   cases step <;> try trivial
-  case peerOpen id provider fresh => exact peer_open_protocol_refines c state id provider fresh
+  case peerOpen id provider fresh credit => exact peer_open_protocol_refines c state id provider fresh
   case «prefix» id kind stop wire source => exact peer_prefix_protocol_refines c state id kind stop source
   case pushId id push wire source => exact run_push_id_protocol_refines configuration execution id push wire source
   case frame id raw limits row duplicates excess recover found source typeBound lengthBound decoded ready =>
@@ -116,7 +118,7 @@ theorem run_core_peer_dispatch_refines {c : Config} (configuration : ConfigValid
   case stop id error provider wire direction => exact run_stop_protocol_refines execution id error direction
   case ignored id bytes valid =>
     obtain ⟨row, found, ignored⟩ := valid
-    exact ⟨row, found, ignored, rfl⟩
+    exact ⟨row, found, ignored, receiveUnknown_outcome c state bytes.length⟩
   case resume id duplicates excess recover => exact run_resume_protocol_refines configuration execution id duplicates excess recover false
 
 #print axioms run_core_peer_dispatch_refines

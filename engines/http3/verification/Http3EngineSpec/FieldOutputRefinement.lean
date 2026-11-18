@@ -50,7 +50,7 @@ theorem core_field_output_refines {c : Config} (configuration : ConfigValid c)
     {state next : Connection} {event : Event} (step : CoreStep c state event next) :
     LocalFieldOutputRefines state event := by
   cases step <;> try trivial
-  case request id target fields sec overrideLimit accepted =>
+  case request id target fields sec overrideLimit accepted _ =>
     apply admitted_field_output_refines configuration
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, encoded, _⟩ := accepted
     exact encoded

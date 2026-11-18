@@ -64,7 +64,7 @@ theorem receive_unknown_effect (c : Config) (state : Connection) (id : Nat) (row
     (found : state.streams id = some row) (source : FramedSource row) (unknown : UnknownFrame kind) :
     receiveFrame c state id (.unknown kind bytes) duplicates excess recover =
       if row.kind = .control ∧ row.settingsSeen = false then connectionError state .missingSettings
-      else { state with unknownBytes := state.unknownBytes + bytes.length } := by
+      else receiveUnknown c state bytes.length := by
   classical
   obtain ⟨reading, control | request | ⟨push, pushed⟩⟩ := source
   · cases seen : row.settingsSeen <;>
