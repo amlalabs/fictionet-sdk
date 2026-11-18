@@ -89,7 +89,7 @@ def send.Ip.emit_icmp
       | some encoded =>
         let (head, data, header, charge, error6) := encoded
         let (b1, self1) ←
-          send.Ip.transmit bufferBufferInst self head data (some header)
+          send.Ip.transmit bufferBufferInst self head data (some header) charge
         if b1
         then
           let (_, f) ← types.Fifo.pop self1.icmp

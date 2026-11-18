@@ -595,6 +595,55 @@ fn an_echo_request_is_answered_with_its_data() {
     }
 }
 
+/// An Echo Request from an on-link host, `data` its data.
+fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
+    let mut packet = Vec::new();
+    PacketBuilder::ipv4([192, 0, 2, 9], HOST4, 64)
+        .icmpv4_echo_request(id, 1)
+        .write(&mut packet, data)
+        .unwrap();
+    packet
+}
+
+/// Room for an encoded ICMP message is room for the state after it: the
+/// message's own storage goes in the same step (`Transition.emitIcmp4` and
+/// `Admitted`). With the budget at the successor's storage it goes; one
+/// below, it stays, with the engine unchanged.
+#[test]
+fn an_encoded_icmp_message_needs_room_only_for_its_successor() {
+    let mut rng = Rng(0x1c40_0000_0000_0023);
+    for round in 0..50 {
+        let data = rng.sized(0, 200);
+        let packet = echo_request4(round, &data);
+        // The storage after the reply is encoded, with room to spare.
+        let mut wide = engine();
+        assert!(wide.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        let waiting = wide.storage();
+        assert!(wide.emit_icmp());
+        let after = wide.storage();
+        assert!(waiting < after);
+        for (budget, goes) in [(after, true), (after - 1, false)] {
+            let mut cfg = config();
+            cfg.state_budget = budget;
+            let mut e = Engine::new(cfg, 0).unwrap();
+            assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+            assert_eq!(e.storage(), waiting);
+            assert_eq!(e.emit_icmp(), goes);
+            if goes {
+                assert_eq!(e.storage(), after);
+                assert!(e.icmp.is_empty());
+                assert_eq!(e.transmitted.len(), 1);
+            } else {
+                assert_eq!(e.storage(), waiting);
+                assert_eq!(e.icmp.len(), 1);
+                assert!(e.transmitted.is_empty());
+                assert!(e.recent.is_empty());
+            }
+            assert_eq!(recount(&mut e), e.storage());
+        }
+    }
+}
+
 fn ipv6_packet(source: [u8; 16], next: IpNumber, payload: &[u8]) -> Vec<u8> {
     let header = Ipv6Header {
         traffic_class: 0,

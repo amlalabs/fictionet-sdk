@@ -9,8 +9,8 @@ public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.engine_Ip_fits
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
+public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Fifo_pop
 public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.send_Ip_first_charge
@@ -95,7 +95,7 @@ def send.Ip.refuse_first
     if i1 >= Q
     then ok (false, self)
     else
-      let b ← engine.Ip.fits bufferBufferInst self charge
+      let b ← reassembly.Ip.fits_after bufferBufferInst self charge freed
       if b
       then
         let (_, f) ← types.Fifo.pop self.icmp

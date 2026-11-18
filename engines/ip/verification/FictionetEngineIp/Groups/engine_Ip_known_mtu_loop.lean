@@ -394,7 +394,7 @@ def send.Ip.send
                 hop_limit := i,
                 dont_fragment := r.dont_fragment,
                 id := self.next_id4
-              } r.payload none
+              } r.payload none 0#u64
           else
             let o ← send.Ip.fresh_id bufferBufferInst self
             match o with
@@ -413,7 +413,7 @@ def send.Ip.send
                   hop_limit := i,
                   dont_fragment := r.dont_fragment,
                   id
-                } r.payload none
+                } r.payload none 0#u64
         else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
       | types.Address.V6 _ =>
         engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
@@ -444,7 +444,7 @@ def send.Ip.send
                 hop_limit := i1,
                 dont_fragment := true,
                 id := 0#u16
-              } r.payload none
+              } r.payload none 0#u64
           else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
   else ok (false, self)
 

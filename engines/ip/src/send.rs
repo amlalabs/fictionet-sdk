@@ -232,6 +232,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
+    /// Whether the identification history has no free row. It holds
+    /// `min(H, 65536)` rows (the spec's `recentRows`): with at most 65536
+    /// kept, the counter's value is always free (`fresh_id`), so every
+    /// non-atomic send that fits gets an identification.
+    fn recent_full(&self) -> bool {
+        let held = self.recent.len();
+        (held >= H) | (held >= 65536)
+    }
+
     /// A send from the transport (`Message.send`): out whole when it may,
     /// refused when it may not. Not taken yet: a send with options, and one
     /// that needs fragmenting.
@@ -262,7 +271,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         dont_fragment: r.dont_fragment,
                         id,
                     };
-                    return self.transmit(head, r.payload, None);
+                    return self.transmit(head, r.payload, None, 0);
                 }
             }
             (Address::V6(s), Address::V6(d)) => {
@@ -283,7 +292,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         dont_fragment: true,
                         id: 0,
                     };
-                    return self.transmit(head, r.payload, None);
+                    return self.transmit(head, r.payload, None, 0);
                 }
             }
             _ => {}
@@ -294,8 +303,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Writes the headers for `body` and queues the frame for its next hop,
     /// remembering the packet and, for a non-atomic IPv4 datagram, its
     /// identification. `icmp` is the ICMP header written after the IP header.
-    /// Changes nothing and refuses when there is no next hop or no room.
-    fn transmit(&mut self, head: Head, body: Held<B>, icmp: Option<[u8; 8]>) -> bool {
+    /// `freed` is the storage the caller releases in the same step when this
+    /// returns true (the ICMP message the frame replaces): room is checked
+    /// for the successor state. Changes nothing and refuses when there is no
+    /// next hop or no room.
+    fn transmit(&mut self, head: Head, body: Held<B>, icmp: Option<[u8; 8]>, freed: u64) -> bool {
         let hop = match self.next_hop(&head.source, &head.destination, head.tos) {
             Some(hop) => hop,
             None => return false,
@@ -351,13 +363,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 None => 0,
             }
             + if remember { 1 + 8 } else { 0 };
-        if !self.fits_after(charge, evicted) {
+        if !self.fits_after(charge, evicted + freed) {
             return false;
         }
         if self.transmitted.len() >= Q {
             return false;
         }
-        if remember & self.recent.is_full() {
+        if remember & self.recent_full() {
             return false;
         }
         if let Some(r) = hop.added {
@@ -416,7 +428,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let header = encoded.2;
         let charge = encoded.3;
         let error6 = encoded.4;
-        if !self.transmit(head, data, Some(header)) {
+        if !self.transmit(head, data, Some(header), charge) {
             return false;
         }
         let _ = self.icmp.pop();
@@ -475,7 +487,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if self.received.len() >= Q {
             return false;
         }
-        if !self.fits(charge) {
+        // The successor holds the refusal in place of the message.
+        if !self.fits_after(charge, freed) {
             return false;
         }
         let _ = self.icmp.pop();
