@@ -159,6 +159,20 @@ def DateValidWithLeeway (now expLeeway nbfLeeway : Rat) (claims : Claims) : Prop
   (∀ exp, claims.exp = some exp → now < exp + expLeeway) ∧
   (∀ nbf, claims.nbf = some nbf → nbf ≤ now + nbfLeeway)
 
+/-- The StringOrURI and audience requirements also apply when a recipient
+allows clock skew. Only the two time comparisons use the allowance. -/
+def ClaimsValidWithLeeway (uri3986 : Bytes → Prop) (recipient : Bytes)
+    (now expLeeway nbfLeeway : Rat) (claims : Claims) : Prop :=
+  (∀ iss, claims.iss = some iss → StringOrURI uri3986 iss) ∧
+  (∀ sub, claims.sub = some sub → StringOrURI uri3986 sub) ∧
+  (∀ aud, claims.aud = some aud → recipient ∈ aud ∧ ∀ s ∈ aud, StringOrURI uri3986 s) ∧
+  DateValidWithLeeway now expLeeway nbfLeeway claims
+
+theorem claims_valid_zero_leeway (valid : ClaimsValid uri3986 recipient now claims) :
+    ClaimsValidWithLeeway uri3986 recipient now 0 0 claims := by
+  obtain ⟨issuer, subject, audience, expiration, notBefore⟩ := valid
+  exact ⟨issuer, subject, audience, le_rfl, le_rfl, by simpa using expiration, by simpa using notBefore⟩
+
 /-- RFC 7515 §§2, 5.1 and 7.1. The base64url function encodes raw octets
 without padding. The protectedObject header holds the original UTF-8 bytes. -/
 def signingInput (base64url : Bytes → Bytes) (header payload : Bytes) : Bytes :=
@@ -186,6 +200,37 @@ def CompactValidation (decode64 : Bytes → Bytes → Prop)
     resolveMembers policy rawMembers = some members ∧ CompactHeader algorithm supports members ∧
     decode64 encodedPayload payload ∧ decode64 encodedSignature signature ∧
     validate members (encodedHeader ++ [dot] ++ encodedPayload) signature
+
+/-- RFC 7515 §4.1.10 treats the media type name as case-insensitive and
+expands the abbreviated spelling. RFC 7519 §10.3 registers `application/jwt`. -/
+def jwtMediaType (contentType : Bytes) : Prop :=
+  (mediaType contentType).map (fun (b : Wire.Byte) =>
+    if 65 ≤ b.val ∧ b.val ≤ 90 then Wire.byte (b.val + 32) else b) = utf8 "application/jwt"
+
+/-- RFC 7519 §§5.2 and 7.2 step 8. A `cty` identifying a nested JWT goes
+through another JOSE validation step instead of the direct claims path. -/
+def DirectJwtContent (members : Object) : Prop :=
+  match lookup (utf8 "cty") members with
+  | none => True
+  | some (.text contentType) => ¬ jwtMediaType contentType
+  | _ => False
+
+/-- RFC 7519 §7.2 direct signed compact JWT validation. `claimsObject`
+recognizes a complete UTF-8 claims object with its original name occurrences.
+The recipient chooses the two duplicate policies and clock allowances.
+`uri3986` represents the URI grammar used by `StringOrURI`. -/
+def DirectSignedJwtValidation (decode64 : Bytes → Bytes → Prop)
+    (protectedObject claimsObject : Bytes → Object → Prop)
+    (headerPolicy claimsPolicy : DuplicatePolicy)
+    (algorithm supports : Bytes → Prop) (validate : Object → Bytes → Bytes → Prop)
+    (uri3986 : Bytes → Prop) (recipient : Bytes) (now expLeeway nbfLeeway : Rat)
+    (wire : Bytes) (claims : Claims) : Prop :=
+  ∃ payload rawClaims members,
+    CompactValidation decode64 protectedObject headerPolicy algorithm supports
+      (fun header message signature =>
+        DirectJwtContent header ∧ validate header message signature) wire payload ∧
+    claimsObject payload rawClaims ∧ resolveMembers claimsPolicy rawClaims = some members ∧
+    ClaimsGrammar members claims ∧ ClaimsValidWithLeeway uri3986 recipient now expLeeway nbfLeeway claims
 
 /-- An admissible implementation of core's RFC 8032 §5.1.7 operation.
 The verifier chooses one of the two equations allowed in that section. -/

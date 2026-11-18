@@ -118,6 +118,70 @@ theorem openssl_compact_validation :
     rw [openssl_signing_input]
     exact openssl_signature
 
+set_option maxRecDepth 32768 in
+theorem openssl_direct_signed_jwt_validation :
+    DirectSignedJwtValidation (fun encoded bytes => encoded = base64url bytes)
+      (fun bytes members => bytes = rawHeader ∧ members = parsedHeader)
+      (fun bytes members => bytes = rawClaims ∧ members = values) .reject .reject
+      (· = utf8 "Ed25519") (fun _ => False)
+      (fun _ message sig => CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub message sig = true)
+      (fun _ => False) (utf8 "proxy") 1700 0 0
+      (compact base64url rawHeader rawClaims signature) projected := by
+  refine ⟨rawClaims, values, values, ?_, ⟨rfl, rfl⟩, by decide +kernel,
+    (readClaims_iff ..).mp all_registered_claims, ?_⟩
+  · refine ⟨base64url rawHeader, base64url rawClaims, base64url signature, rawHeader, signature,
+      parsedHeader, parsedHeader, base64url_no_dot _, base64url_no_dot _, base64url_no_dot _,
+      rfl, rfl, ⟨rfl, rfl⟩, by decide, ?_, rfl, rfl, ?_⟩
+    · exact header_refines ((readHeader_iff ..).mp protected_header_accepts).1
+    · have absent : lookup (utf8 "cty") parsedHeader = none := by decide
+      refine ⟨by simp [DirectJwtContent, absent], ?_⟩
+      change CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub
+        (signingInput base64url rawHeader rawClaims) signature = true
+      rw [openssl_signing_input]
+      exact openssl_signature
+  · apply claims_valid_zero_leeway
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro issuer found
+      have same : utf8 "issuer" = issuer := Option.some.inj found
+      subst issuer
+      unfold StringOrURI
+      have noColon : (58#u8 : Wire.Byte) ∉ utf8 "issuer" := by decide
+      exact fun colon => noColon colon
+    · intro subject found
+      have same : utf8 "guest" = subject := Option.some.inj found
+      subst subject
+      unfold StringOrURI
+      have noColon : (58#u8 : Wire.Byte) ∉ utf8 "guest" := by decide
+      exact fun colon => noColon colon
+    · intro audience found
+      have same : [utf8 "proxy"] = audience := Option.some.inj found
+      subst audience
+      refine ⟨by simp, ?_⟩
+      intro recipient present
+      have same : recipient = utf8 "proxy" := List.mem_singleton.mp present
+      subst recipient
+      unfold StringOrURI
+      have noColon : (58#u8 : Wire.Byte) ∉ utf8 "proxy" := by decide
+      exact fun colon => noColon colon
+    · intro expiration found
+      have same : (7201 / 4 : Rat) = expiration := Option.some.inj found
+      subst expiration
+      decide +kernel
+    · intro notBefore found
+      have same : (1700 : Rat) = notBefore := Option.some.inj found
+      subst notBefore
+      decide +kernel
+
+theorem rfc_nested_type_dispatches_before_claims :
+    ¬ DirectJwtContent ((utf8 "cty", .text (utf8 "Application/JwT")) :: parsedHeader) := by
+  have contentType : lookup (utf8 "cty")
+      ((utf8 "cty", .text (utf8 "Application/JwT")) :: parsedHeader) =
+      some (.text (utf8 "Application/JwT")) := by decide
+  have nested : jwtMediaType (utf8 "Application/JwT") := by
+    unfold jwtMediaType
+    decide
+  simp [DirectJwtContent, contentType, nested]
+
 private def rfcPublicJwk : Object :=
   [(utf8 "x", .text (utf8 "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo")),
     (utf8 "alg", .text (utf8 "Ed25519")), (utf8 "kty", .text (utf8 "OKP")),

@@ -21,6 +21,7 @@ of fractional and exponential NumericDates.
 | [RFC 7519 §§4.1.1–4.1.3](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.1) | Issuer and subject are StringOrURIs. Audience is an array of StringOrURIs or a single StringOrURI. An applicable recipient must identify itself in a present audience claim. | `TextValue`, `AudienceValue`, `ClaimsValid` |
 | [RFC 7519 §§4.1.4–4.1.6](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.4) | NumericDates are JSON numbers, including fractions. The current time must precede a present expiry and be at or after a present not-before time. The recipient may allow a small clock skew. | `NumberValue`, `ClaimsValid`, `DateValidWithLeeway` |
 | [RFC 7519 §4.1.7](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.7) | The JWT identifier is a string. Issuance must make accidental reuse negligibly likely and prevent collisions across issuers when the application uses multiple issuers. | `TextValue`, `ClaimsGrammar` cover the wire shape. Issuance and replay are application policy. |
+| [RFC 7519 §§5.2, 7.2](https://www.rfc-editor.org/rfc/rfc7519.html#section-7.2) | A nested JWT goes through another JOSE validation step. A direct signed JWT requires a validated JWS, a decoded claims object, and the recipient's claims checks. | `DirectJwtContent`, `DirectSignedJwtValidation`, `typed_jwt_refines` |
 | [RFC 7517 §§4, 4.1, 4.4](https://www.rfc-editor.org/rfc/rfc7517.html#section-4), [RFC 8037 §2](https://www.rfc-editor.org/rfc/rfc8037.html#section-2) | An Ed25519 key uses `kty=OKP`, `crv=Ed25519`, and a 32-byte base64url public value `x`. A private JWK also contains the 32-byte seed `d`. RFC 7517 makes `alg` optional. | `Ed25519Okp`, `JwkGrammar` |
 | [RFC 9864 §2.2](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2), [AAuth -11 §11.3.1](https://www.ietf.org/ietf-ftp/internet-drafts/draft-hardt-oauth-aauth-protocol-11.html#section-11.3.1) | AAuth requires an explicit fully specified key algorithm. This profile accepts only `Ed25519` and rejects `none`, HMAC and `EdDSA`. | `HeaderGrammar`, `JwkGrammar`, `VerifyContract` |
 | [RFC 7638 §§3–3.4](https://www.rfc-editor.org/rfc/rfc7638.html#section-3), [RFC 8037 §§2, A.3](https://www.rfc-editor.org/rfc/rfc8037.html#appendix-A.3) | Hash the UTF-8 JSON holding exactly `crv`, `kty`, and `x` in code point order with no whitespace. A private key has the thumbprint of its public part. The application selects the hash. The codec interface selects SHA-256 and outputs its base64url representation. | `thumbprintInput`, `thumbprintDigest`, `thumbprint` |
@@ -69,9 +70,12 @@ It yields the same unescaped UTF-8 used in JOSE field lookup and claims.
 An independently read quoted prefix within the configured string profile
 also produces that same translated span and leaves the same remaining bytes.
 An independent general JSON number at a delimiter or slice end reaches
-the same translated endpoint and exact NumericDate rational. A successful
-object snapshot supplies the source-order token trace and an independent
-JSON structural derivation over those tokens.
+the same translated endpoint and exact NumericDate rational. For every
+successful object snapshot, the original bytes satisfy the independent
+UTF-8 lexer and give a unique source-order object derivation. The returned
+index's semantic tree stays within the configured node, depth, string and
+member bounds. Recursive agreement between the source-order and indexed
+container values remains an open obligation in the shared JSON proofs.
 
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final
@@ -106,7 +110,11 @@ with adequate output room, a protected object accepted by the configured
 JSON layer, matching `alg` and `typ`, and a valid core Ed25519 verdict on
 the original signing prefix. It returns the exact payload bytes and byte
 count. The JWT entry point additionally requires a JSON object with the
-registered claim shapes. Its caller applies claims policy.
+registered claim shapes. Each returned span selects the value with the
+decoded claim name in that payload. An absent claim returns no span.
+`typed_jwt_refines` composes verification with the RFC's direct signed
+JWT relation when the caller supplies JSON boundary agreement, nested
+dispatch and claims policy.
 
 The translated JWS and JWT entry points return a Rust result for every
 wire input under the verifier contract. Success and refusal both preserve

@@ -4,8 +4,9 @@ public import JoseSnapshotChains
 public import JoseProtoFacts
 public import JoseNumericDateAgreement
 public import JsonProtoSpec.IndexedMeaning
+public import JsonProtoSpec.IndexedFits
+public import JsonProtoSpec.GeneralWireTrace
 public import JsonProtoSpec.Meaning
-public import JsonProtoSpec.ParserGrammarTrace
 
 @[expose] public section
 
@@ -29,6 +30,31 @@ theorem snapshot_document_token_grammar {capacity : Usize} {source : Slice U8}
   obtain ⟨tokens, value, trace, grammar⟩ := document_token_grammar
     (show decode_with capacity source limits .Alternate = ok (.Ok document) from decoded)
   exact ⟨document, tokens, value, decoded, trace, grammar⟩
+
+/-- The independent lexer accepts exactly the original UTF-8 source bytes
+of a successful object read, and its structural grammar has one result. -/
+theorem snapshot_document_wire_grammar {capacity : Usize} {source : Slice U8}
+    {limits : Limits} {doc : indexed.IndexedObject capacity}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc)) :
+    ∃ document : Document capacity, ∃ text tokens value,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      String.fromUTF8? (inputByteArray source) = some text ∧
+      JsonProtoSpec.generalTokens text.toList = some tokens ∧
+      DocumentTokens source limits .Alternate document.index tokens ∧
+      JsonProtoSpec.Document tokens value ∧
+      (∀ other, JsonProtoSpec.Document tokens other → value = other) := by
+  obtain ⟨document, _, decoded, _, _⟩ := (translated_object_acceptance capacity source limits).mp ⟨doc, parsed⟩
+  obtain ⟨text, tokens, value, utf8, lexed, grammar, trace⟩ := general_decode_wire_grammar decoded
+  exact ⟨document, text, tokens, value, decoded, utf8, lexed, trace, grammar,
+    fun _ other => JsonProtoSpec.document_unique grammar other⟩
+
+/-- The bytes of every successful JOSE object read form an RFC 8259 JSON text. -/
+theorem snapshot_rfc_json_text {capacity : Usize} {source : Slice U8}
+    {limits : Limits} {doc : indexed.IndexedObject capacity}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc)) :
+    ∃ value, JsonProtoSpec.Rfc.JsonText (inputByteArray source) value := by
+  obtain ⟨_, _, decoded, _, _⟩ := (translated_object_acceptance capacity source limits).mp ⟨doc, parsed⟩
+  exact general_decode_rfc_text decoded
 
 /-- JOSE header and JWK checks distinguish string values from all other JSON values. -/
 def headerJsonValue : JsonProtoSpec.Value → JoseProtoSpec.Value
@@ -167,6 +193,19 @@ theorem snapshot_json_meaning {capacity : Usize} {source : Slice U8} {limits : L
     refine ⟨document, _, decoded, .object read object chain owned names values, ?_, ?_, copied⟩
     · exact fun _ other => (IndexedValue.object read object chain owned names values).unique other
     · simpa only [names, sameKeys] using distinct
+
+/-- The unique indexed meaning of a successful JOSE object read stays
+within the shared depth, string, object-member and node limits recursively. -/
+theorem snapshot_indexed_profile {capacity : Usize} {source : Slice U8}
+    {limits : Limits} {doc : indexed.IndexedObject capacity}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc)) :
+    ∃ document : Document capacity, ∃ members,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      IndexedValue source document.index 0#usize (.object members) ∧
+      JsonProtoSpec.Within (profileLimits limits capacity) false (.object members) := by
+  obtain ⟨document, members, decoded, meaning, _, _, _⟩ := snapshot_json_meaning parsed
+  have general : decode_with capacity source limits .Alternate = ok (.Ok document) := decoded
+  exact ⟨document, members, decoded, meaning, indexed_root_within general meaning false⟩
 
 private theorem indexed_header_value {capacity : Usize} {source : Slice U8} {index : parse.Index capacity}
     {doc : indexed.IndexedObject capacity} {slot : Usize} {node : Node} {value : JsonProtoSpec.Value}

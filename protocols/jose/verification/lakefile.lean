@@ -52,6 +52,7 @@ package joseProto where
 @[default_target] lean_lib JoseJwkRoundtrip
 @[default_target] lean_lib JoseNumericDateAgreement
 @[default_target] lean_lib JoseJsonWire
+@[default_target] lean_lib JoseWireRoot
 @[default_target] lean_lib JoseTypedCompact
 @[default_target] lean_lib JoseJsonWorkLexemes
 @[default_target] lean_lib JoseJsonWorkPrefix
