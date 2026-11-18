@@ -30,7 +30,7 @@ theorem ScalarMeaning.unique {input : Slice U8} {node : Node}
       ok_injective (one.symm.trans two)
     grind [NameScalars.unique]
 
-private theorem ScalarMeaning.noncontainer {input : Slice U8} {node : Node}
+theorem ScalarMeaning.noncontainer {input : Slice U8} {node : Node}
     (meaning : ScalarMeaning input node value) : node.kind ≠ .Object ∧ node.kind ≠ .Array := by
   cases meaning <;> simp_all
 
@@ -152,7 +152,7 @@ theorem IndexedValue.exists_of_origins {capacity : Usize} {input : Slice U8} {in
         exact ih _ smaller child within found rfl
       obtain ⟨values, decoded⟩ := existsItems
       exact ⟨.array values, .array read array chain owned decoded⟩
-    · obtain ⟨value, meaning⟩ := (origins slot node occupied read).scalar_meaning object array
+    · obtain ⟨value, meaning⟩ := (origins slot node occupied read).1.scalar_meaning object array
       exact ⟨value, .scalar read meaning⟩
 
 theorem IndexedValue.unique {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
@@ -203,11 +203,11 @@ theorem IndexedValue.unique {capacity : Usize} {input : Slice U8} {index : parse
         have ⟨after, within, _⟩ := owned entry listed
         exact ih _ (by omega) pa pb rfl
 
-/-- Each successful canonical Rust decode determines exactly one semantic
-tree over its returned index, with exact decimals and decoded scalar names. -/
-theorem canonical_decoded_value_unique {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
-    {document : fictionet_proto_json.Document capacity}
-    (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
+/-- Each successful Rust decode determines exactly one semantic tree over
+its returned index, with exact decimals and decoded scalar names. -/
+theorem decoded_value_unique {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {mode : Spelling} {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
     ∃ value, IndexedValue input document.index 0#usize value ∧
       ∀ other, IndexedValue input document.index 0#usize other → value = other := by
   have members := document_members decoded
@@ -216,6 +216,13 @@ theorem canonical_decoded_value_unique {capacity : Usize} {input : Slice U8} {li
   obtain ⟨_, read⟩ := node_room (index := document.index) (occupied.trans_le members.1)
   obtain ⟨value, meaning⟩ := IndexedValue.exists_of_origins members origins 0#usize occupied read
   exact ⟨value, meaning, fun _ other => meaning.unique other⟩
+
+theorem canonical_decoded_value_unique {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
+    ∃ value, IndexedValue input document.index 0#usize value ∧
+      ∀ other, IndexedValue input document.index 0#usize other → value = other :=
+  decoded_value_unique decoded
 
 /-- Two successful interpretations of the same canonical input under the
 same configuration agree on the entire returned semantic value. -/

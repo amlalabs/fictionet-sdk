@@ -127,6 +127,9 @@ the translated binary64 range check to octet comparison against the
 boundary significands.
 `Runtime.document_step_bound` bounds the translated outer parser's successful
 continuations by the source length. Its rank is unread source bytes.
+`Runtime.decode_total` proves that either translated mode returns for every
+input and configuration. `Runtime.decode_loop_attempt_bound` includes the
+last finish or refusal attempt.
 
 `Runtime.link_refines` specifies the translated updates to the parent,
 child and predecessor rows when splicing an indexed child. Given an ordered
@@ -139,11 +142,32 @@ establishes the chain premises throughout a successful translated parse.
 `Runtime.document_object_names_distinct` proves that every occupied object
 in either decoder's result has a finite chain with distinct decoded names
 and a member count within the configured limit.
+`Runtime.document_array_children_ordered` establishes finite occupied array
+chains in allocation order. `Runtime.document_name_work_bound` charges the
+last-name check and the fallback comparisons along successful traces.
+
+`scan_canonical_number_span` and `scan_general_number_span` connect exact
+translated number spans to the independent lexical functions. For strings,
+the proof covers decoded UTF-8 byte budgets, raw scalar reads, full literal
+UTF-8 bodies, certified mixtures of literal UTF-8 and short escapes, and
+individually checked interoperable BMP and surrogate-pair escapes.
+
+`Runtime.decoded_value_unique` interprets each returned index as exactly
+one semantic tree. `Runtime.canonical_decoder_unambiguous` gives equality
+of semantic interpretations of the same accepted canonical wire and
+configuration. Agreement of whole translated decodes with the independent
+bounded wire grammar remains open.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
 recursively. `RenderExamples.lean` exercises both general-to-canonical
 serialization and canonical idempotence on concrete nested values.
+`Runtime.encoder_walk_of_document` certifies finite traversal for every
+decoded index. `Runtime.document_opening_origins` supplies the original
+source reads for its local opening contracts. `Runtime.encode_decoded_value`
+proves the encoder writes the exact recursive `renderValue` bytes of the
+indexed tree when the payload fits the configured limit and caller buffer.
+It also proves the returned length and preservation of the caller's suffix.
 
 `Base64.decode_alphabet_refines` proves each entry of the translated reverse
 alphabet. `Base64.decode_buffer_refines` gives the exact status and caller

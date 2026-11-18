@@ -27,12 +27,12 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
     (childParent : member.parent = owner) (parentBefore : owner.val < added.val)
     (addedOccupied : added.val < index.len.val) (count : container.members.val < added.val)
     (oldTail : container.last ≠ NO_NODE → container.last.val < added.val)
-    (different : container.kind ≠ .Object)
+    (different : container.kind ≠ .Object) (array : container.kind = .Array)
     (linked : parse.Index.link index owner added container.last = ok next) :
     IndexMembers input next membersMax ∧ MemberFrame index next owner := by
   have length := link_preserves_length linked
-  have array := (nonobject_members different).mp (before.2 owner container ownerOccupied ownerRead).2.2
-  have tail := array.terminal
+  have children := (nonobject_members different).mp (before.2 owner container ownerOccupied ownerRead).2.2
+  have tail := children.terminal
   have capacityBound : index.len.val ≤ Usize.max := by scalar_tac
   obtain ⟨newCount, increments, advanced⟩ := ok_value
     (Usize.add_spec (x := container.members) (y := 1#usize) (by change container.members.val + 1 ≤ Usize.max; omega))
@@ -83,7 +83,7 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
       exact result
   have updatedMembers : ContainerMembers input next membersMax owner updated := by
     apply (nonobject_members (node := updated) different).mpr
-    obtain ⟨_, slots, chain, last, countEq, ordered, owned⟩ := array
+    obtain ⟨_, slots, chain, last, countEq, ordered, owned⟩ := children
     have addedPresent := slot_not_sentinel_of_lt addedOccupied
     have fits : newCount.val < next.len.val := by
       change newCount.val = container.members.val + 1 at advanced
@@ -164,7 +164,7 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
         subst slot
         exact ⟨parentBefore, length.symm ▸ addedOccupied, _, inserted, childParent⟩
   exact before.after_link ownerOccupied length ownerRead updatedRead rfl rfl rfl
-    ⟨rfl, rfl, fun _ _ => rfl⟩ updatedMembers
+    ⟨rfl, rfl, fun _ _ => rfl, fun _ notArray => (notArray array).elim⟩ updatedMembers
     childRead childParent ⟨NO_NODE, inserted⟩ (fun present => ⟨(priorRead present).1, (priorRead present).2.1⟩) otherReads
 
 theorem value_empty_member_links {input : Slice U8} {start depth : Usize}
@@ -255,7 +255,8 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
         simp only [List.length_append, List.length_cons] at count space ⊢
         omega
       have opening : SameOpening parent updated :=
-        ⟨kind, congrArg Span.start span, fun _ _ => congrArg Span.end span⟩
+        ⟨kind, congrArg Span.start span, fun _ _ => congrArg Span.end span,
+          fun notObject _ => (notObject isObject).elim⟩
       exact staged.after_link insideIntermediate length loaded readOwner sameName sameParent sameNext opening
         updatedMembers memberRead rfl ⟨_, readMember⟩ prior others
     · have old := (nonobject_members isObject).mp (before.2 cursor.parent parent inside read).2.2
@@ -267,19 +268,20 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
         exact slotEq.symm ▸ tail.1.2.1
       have same := core.result.Result.Ok.inj (ok_injective
         (chosen.symm.trans (nonobject_predecessor_eval input intermediate parent memberName mode isObject)))
+      have array := (cursorValid.1.is_container (slot_not_sentinel_of_lt inside) read).resolve_left isObject
       exact link_nonobject staged insideIntermediate loaded memberRead rfl parentBefore occupied
-        count last isObject (same ▸ linked)
+        count last isObject array (same ▸ linked)
   obtain ⟨after, frame⟩ := result
   have pushFrame : MemberFrame index intermediate cursor.parent := ⟨by omega,
     fun current original used found => ⟨original, oldRead current original used found, rfl, rfl,
       fun _ => rfl, fun _ => .refl _, .refl _⟩⟩
   have changes := pushFrame.trans frame
-  obtain ⟨changed, found, sameName, parent, _, _, opening⟩ := frame.read slot _ occupied memberRead
+  obtain ⟨changed, found, sameName, sameOwner, _, _, opening⟩ := frame.read slot _ occupied memberRead
   refine ⟨after, enter_valid entered (length.symm ▸ occupied) (cursorValid.1.transport changes)
-    ⟨changed, found, parent, opening.kind⟩ cursorValid.2
+    ⟨changed, found, sameOwner, opening.kind⟩ cursorValid.2
       (fun container => value_depth_room valueRead cursorValid.2 container), ?_⟩
   intro prior
-  apply prior.after_frame before.1 changes
+  apply prior.after_frame before changes
   intro new row oldLimit occupiedRow rowRead
   have position : new = slot := by
     apply UScalar.eq_of_val_eq
@@ -289,7 +291,19 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
   subst new
   have same := ok_injective (found.symm.trans rowRead)
   subst row
-  exact (OpeningOrigin.child valueRead prefixRead).transport opening sameName
+  refine ⟨(OpeningOrigin.child valueRead prefixRead).transport opening sameName, ⟨?_, ?_⟩⟩
+  · intro root
+    have actual : changed.parent = cursor.parent := sameOwner
+    exact (slot_not_sentinel_of_lt inside (actual.symm.trans root)).elim
+  · intro storedParent loadedParent
+    have actual : changed.parent = cursor.parent := sameOwner
+    rw [actual] at loadedParent
+    obtain ⟨changedParent, foundParent, _, _, _, _, parentOpening⟩ :=
+      changes.read cursor.parent parent inside read
+    have equality := ok_injective (foundParent.symm.trans loadedParent)
+    subst storedParent
+    have actualName : changed.name = memberName := sameName
+    simpa only [actualName, parentOpening.kind] using child_prefix_has_name prefixRead
 
 private theorem close_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {position : Usize} {node : Node}
@@ -339,7 +353,7 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
       have same := ok_injective (read.symm.trans parentRead)
       subst original
       exact ⟨_, lookup_set_same parentRead _, rfl, rfl, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
-        ⟨rfl, rfl, fun other array => (container.elim other array).elim⟩⟩
+        ⟨rfl, rfl, fun other array => (container.elim other array).elim, fun _ _ => rfl⟩⟩
     · exact ⟨original, lookup_set_other read (Ne.symm atParent) _, rfl, rfl,
         fun _ => rfl, fun _ => .refl _, .refl _⟩
   refine ⟨?_, ?_, ?_⟩
@@ -352,7 +366,7 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
     rw [parentEq, depthEq]
     exact ⟨exits.transport frame, (Nat.sub_le _ _).trans cursorValid.2⟩
   · intro limits mode prior
-    apply prior.after_frame before.1 frame
+    apply prior.after_frame before frame
     intro slot row outside occupied found
     exact (Nat.not_lt_of_ge outside occupied).elim
 
