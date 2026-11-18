@@ -2311,7 +2311,10 @@ the connection silently, RFC 9000 section 12.3). The ACK covers the owed and the
 largest processed packet (`ackFor`). It goes as an ACK-only packet; in a
 client's Initial packet with PADDING to 1200 bytes (RFC 9000 section 14.1), which
 puts it in flight (RFC 9002 section 2), so it needs the window and a row
-(`initialRoom`); and when the client's next Initial is its first (RFC 9000
+(`initialRoom`). With no higher write key it also carries a PING and takes one
+row; with one, RFC 9001 section 4.9 allows only ACK and PADDING there, and an
+in-flight packet that is not ack-eliciting leaves a second row free
+(`Step.send`'s `room`). And when the client's next Initial is its first (RFC 9000
 sections 17.2.2 and 17.2.5.3), with the start of the ClientHello. The
 amplification room asked (`cid`) is the exact size of that packet (`AckBytes`).
 The remaining hypotheses are the peer's, the path's, recovery's and TLS's (see
@@ -2325,7 +2328,8 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
     (first : FirstOwed s space → HelloWritten s ∧ FirstRoom s)
     (initialRoom : s.role = .client → space = .initial → ¬ FirstOwed s space →
       (s.inFlight + 1200 ≤ s.window ∨ s.recoveryCredit = true) ∧
-      AtMost (SentHeld s) (s.config.sentLimit - 2)) :
+      AtMost (SentHeld s) (s.config.sentLimit -
+        (if s.writeKeys .handshake = true ∨ s.writeKeys .application = true then 2 else 1))) :
     Enabled s (.ack space number) ∨ Enabled s (.process space number) ∨
     (2^62 - 1 ≤ s.next space ∧ ∃ n bytes header frames out t,
       Step s (.send space n bytes header frames) out t ∧ ¬ Live t.phase) := by
@@ -2407,6 +2411,55 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
     obtain ⟨client, ini⟩ := ci
     subst ini
     obtain ⟨window, row⟩ := initialRoom client rfl fo
+    by_cases higher : s.writeKeys .handshake = true ∨ s.writeKeys .application = true
+    case neg =>
+      -- No higher write key: Initial is not a previous level (RFC 9001 section
+      -- 4.9), so the packet also carries a PING. Ack-eliciting, it takes one row.
+      simp only [higher, ↓reduceIte] at row
+      have pingOk : SendFrame s .initial s.peerAddress .ping ∧ WellFormedFrame .ping ∧
+          OldLevelFrame s .initial .ping ∧ ElicitShape .ping := by
+        refine ⟨⟨trivial, fun ret => absurd ret (live_not_retiring live), trivial⟩, trivial,
+          fun h rank hk => ?_, .inl rfl⟩
+        cases h with
+        | initial => exact absurd rank (Nat.lt_irrefl _)
+        | handshake => exact absurd (.inl hk) higher
+        | application => exact absurd (.inr hk) higher
+      have baseSmall : FramesBytes [ackFor s .initial number top, .ping] ≤ 70 := by
+        simp only [FramesBytes, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+          show FrameBytes Frame.ping = 1 from rfl]
+        omega
+      have size := pad_initial fit cidLen baseSmall
+      generalize hfr : [ackFor s .initial number top, .ping] ++
+        List.replicate (padCount s c [ackFor s .initial number top, .ping]) Frame.padding =
+          frames at size
+      have bytes : AckBytes s .initial c number top = 1200 := by simp [AckBytes, client]
+      rw [bytes, ← size] at cidPath
+      have el : frames.any Eliciting = true := by rw [← hfr]; simp [Eliciting]
+      have ackIn : ackFor s .initial number top ∈ frames := by rw [← hfr]; simp
+      obtain ⟨out, t, step, tx⟩ := duty_send (frames := frames) r live empty
+        keys cidPath path
+        ⟨fun ne => absurd rfl ne, fun server => by rw [client] at server; cases server⟩
+        encodable room (Nat.le_of_eq size) (fun _ _ => Nat.le_of_eq size.symm)
+        (fun _ => by rw [size]; rcases window with w | w; exact .inl w; exact .inr (.inr w))
+        (fun _ => by rw [el]; simpa using row)
+        (fun h => by cases h)
+        (fun f m => by
+          rw [← hfr] at m
+          rcases List.mem_append.mp m with m | m
+          · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+            rcases m with rfl | rfl
+            · exact ackFull
+            · exact pingOk
+          · exact padding_list_ok s .initial s.peerAddress _ f m)
+        (by rw [← hfr]; simp)
+        (fun e => by rw [el] at e; cases e)
+        (fun _ _ => ⟨_, _, _, _, _, ackIn⟩)
+        (fun _ _ app => by cases app)
+        (fun _ _ none => absurd ⟨client, rfl, none⟩ fo)
+      exact meets _ ackIn _ _ _ _ step tx
+    -- A higher write key is installed: only ACK and PADDING (RFC 9001 section
+    -- 4.9), in flight but not ack-eliciting, so one more row stays free.
+    simp only [higher, ↓reduceIte] at row
     have baseSmall : FramesBytes [ackFor s .initial number top] ≤ 70 := by
       simp only [FramesBytes, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
       omega

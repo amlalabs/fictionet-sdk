@@ -2661,9 +2661,13 @@ long and whose frames take `payload` bytes. A long header has its first byte,
 the Version (4 bytes), the Destination and Source Connection ID Lengths (one
 byte each) with the IDs, for Initial packets the Token Length and the Token,
 and the Length, which covers the Packet Number and the protected payload. A
-short header has its first byte and the Destination Connection ID. Engine
-choice (section 16): the Token Length and Length take their shortest
-encodings. -/
+short header has its first byte and the Destination Connection ID.
+Engine choice (section 16: "Values do not need to be encoded on the minimum
+number of bytes necessary"): the Token Length and the Length take their
+shortest encodings, like every other integer the engine writes. The engine
+knows a packet's size before it writes it (`Step.send` checks `bytes` against
+the path, the window and the anti-amplification limit), so it never has to
+reserve a Length of fixed width. -/
 def PacketBytes (space : Space) (destinationId sourceId token : List UInt8)
     (numberBytes payload : Nat) : Nat :=
   let body := numberBytes + payload + TagBytes
