@@ -18,6 +18,7 @@ members = [
     "engines/tcp",
     "engines/ip",
     "engines/http2",
+    "engines/http3",
     "engines/tcp-shape",
     "engines/tls-shape",
     "engines/tls-engine",

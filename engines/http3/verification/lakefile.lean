@@ -5,12 +5,20 @@ require protoHttp3Spec from "../../../protocols/http3/verification/spec"
 require protoQpackSpec from "../../../protocols/qpack/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
 
 package httpThreeSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http3EngineSpec
+-- The Aeneas translation of engines/http3/src and its refinement of the
+-- engine spec.
+@[default_target] lean_lib FictionetEngineHttp3
+
+@[default_target] lean_lib Http3EngineRefines where
+  globs := #[.andSubmodules `Http3EngineRefines]
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib Http3AdmissionEquivalence

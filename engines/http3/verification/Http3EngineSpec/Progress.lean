@@ -57,7 +57,7 @@ namespace Interface
 The proof uses the actual committed successor and the existing queue bound. -/
 theorem Obligations.reachable_ticks {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (ob : Obligations trust impl) {c : Config} {st : σ} (valid : ConfigValid c)
-    (reachable : impl.Reachable trust c st) (now : Nat)
+    (reachable : impl.Reachable trust c st) (now : Nat) (clock : now < 2 ^ 64)
     (live : (impl.view st).closed = false)
     (enabled : InputReady c (impl.view st) (.tick now))
     (monotone : (impl.view st).now ≤ now) :
@@ -66,7 +66,7 @@ theorem Obligations.reachable_ticks {σ : Type} {trust : SetupTrust} {impl : Eng
   have permitted : Step c (impl.view st) (.tick now) { impl.view st with now := now } := by
     refine Or.inl ⟨live, enabled, _, _, .core _ (.tick _ now monotone), Or.inl rfl, ?_⟩
     simp [closeNotifications, live]
-  have prepared := ob.prepareComplete c st _ _ valid reachable permitted
+  have prepared := ob.prepareComplete c st (.tick now) _ valid reachable clock permitted
   cases plan : impl.prepare st (.tick now) with
   | none => simp [plan] at prepared
   | some plan' =>
@@ -86,7 +86,7 @@ an existence claim witnessed solely by a zero-length drain. It does not claim
 that expiry or arbitrary peer input is accepted. -/
 theorem Obligations.reachable_drain_then_tick {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (ob : Obligations trust impl) {c : Config} {st : σ} (valid : ConfigValid c)
-    (reachable : impl.Reachable trust c st) (now : Nat)
+    (reachable : impl.Reachable trust c st) (now : Nat) (clock : now < 2 ^ 64)
     (live : (impl.view st).closed = false)
     (enabled : InputReady c (impl.view st) (.tick now))
     (later : (impl.view st).now < now) :
@@ -108,7 +108,7 @@ theorem Obligations.reachable_drain_then_tick {σ : Type} {trust : SetupTrust} {
     simpa [view, drained, InputReady] using enabled
   have monotone : (impl.view drainedState).now ≤ now := by
     simpa [view, drained] using Nat.le_of_lt later
-  obtain ⟨final, ticked, finalReachable, finalView⟩ := ob.reachable_ticks valid reached now live' enabled' monotone
+  obtain ⟨final, ticked, finalReachable, finalView⟩ := ob.reachable_ticks valid reached now clock live' enabled' monotone
   refine ⟨final, ?_, finalReachable, ?_, ?_⟩
   · simp [Engine.run, taken, ticked]
   · simp [finalView]
