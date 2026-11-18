@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_Exp
-public import FictionetProtoJson.Groups.lex_as_spelling
 public import FictionetProtoJson.Groups.lex_accumulate_exponent
 public import FictionetProtoJson.Groups.lex_is_digit
 public import FictionetProtoJson.Groups.lex_byte
@@ -80,8 +79,9 @@ def lex.exponent_digits
         let cap ← i1 + 400#i128
         let (at2, value) ← lex.exponent_digits_loop bytes at1 cap 0#i128
         let spelling ←
-          lex.as_spelling (((marker = 101#u8) && (val != 43#u8)) && (val1 !=
-            48#u8))
+          if ((marker = 101#u8) && (val != 43#u8)) && (val1 != 48#u8)
+          then ok Spelling.Canonical
+          else ok Spelling.Alternate
         if val = 45#u8
         then
           let value1 ← -. value

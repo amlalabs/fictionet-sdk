@@ -22,26 +22,20 @@ pub fn scan_string(
     }
     let mut at = start + 1;
     let mut decoded_bytes = 0;
-    let mut canonical = true;
+    let mut spelling = Spelling::Canonical;
     loop {
         if byte(bytes, at)? == b'"' {
-            return Ok((at + 1, as_spelling(canonical)));
+            return Ok((at + 1, spelling));
         }
-        let (end, scalar, spelling) = scalar_at(bytes, at)?;
+        let (end, scalar, scalar_spelling) = scalar_at(bytes, at)?;
         decoded_bytes += utf8_width(scalar);
         if decoded_bytes > string_bytes_max {
             return Err(Error::StringLimit);
         }
-        canonical &= matches!(spelling, Spelling::Canonical);
+        if matches!(scalar_spelling, Spelling::Alternate) {
+            spelling = Spelling::Alternate;
+        }
         at = end;
-    }
-}
-
-const fn as_spelling(canonical: bool) -> Spelling {
-    if canonical {
-        Spelling::Canonical
-    } else {
-        Spelling::Alternate
     }
 }
 
@@ -248,7 +242,11 @@ const fn unicode_escape_spelling(scalar: u32, last_hex: u8) -> Spelling {
     if matches!(scalar, 8..=10 | 12..=13) {
         return Spelling::Alternate;
     }
-    as_spelling((last_hex < b'A') | (last_hex > b'F'))
+    if (last_hex < b'A') | (last_hex > b'F') {
+        Spelling::Canonical
+    } else {
+        Spelling::Alternate
+    }
 }
 
 // The decimal significands of (2^53 - 1) * 2^971 and 2^-1074, respectively.
@@ -403,7 +401,11 @@ fn exponent_digits(bytes: &[u8], mut at: usize, marker: u8) -> Result<Exp, Error
         }
         at += 1;
     }
-    let spelling = as_spelling((marker == b'e') & (sign != b'+') & (first != b'0'));
+    let spelling = if (marker == b'e') & (sign != b'+') & (first != b'0') {
+        Spelling::Canonical
+    } else {
+        Spelling::Alternate
+    };
     if sign == b'-' {
         value = -value;
     }
@@ -435,7 +437,11 @@ pub fn scan_number(bytes: &[u8], start: usize) -> Result<Number, Error> {
             exponent: 0,
             sign,
             magnitude: Magnitude::Zero,
-            spelling: as_spelling(exp.end == start + 1),
+            spelling: if exp.end == start + 1 {
+                Spelling::Canonical
+            } else {
+                Spelling::Alternate
+            },
         });
     }
     finish_nonzero(bytes, integer, mantissa, exp, sign)
@@ -466,7 +472,11 @@ fn finish_nonzero(
         exponent: adjusted as i16,
         sign,
         magnitude: Magnitude::Nonzero,
-        spelling: as_spelling(canonical),
+        spelling: if canonical {
+            Spelling::Canonical
+        } else {
+            Spelling::Alternate
+        },
     })
 }
 

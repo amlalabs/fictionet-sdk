@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Spelling
-public import FictionetProtoJson.Groups.lex_as_spelling
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,6 +45,9 @@ def lex.unicode_escape_spelling
         else ok false
     if b
     then ok Spelling.Alternate
-    else lex.as_spelling ((last_hex < 65#u8) || (last_hex > 70#u8))
+    else
+      if (last_hex < 65#u8) || (last_hex > 70#u8)
+      then ok Spelling.Canonical
+      else ok Spelling.Alternate
 
 end fictionet_proto_json

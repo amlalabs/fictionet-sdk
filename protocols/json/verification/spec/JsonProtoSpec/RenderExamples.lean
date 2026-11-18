@@ -2,6 +2,7 @@ module
 
 import all JsonProtoSpec.Decision
 import all JsonProtoSpec.Lexical
+import all JsonProtoSpec.InterfaceLexical
 import all JsonProtoSpec.Render
 import all Init.Data.Repr
 
