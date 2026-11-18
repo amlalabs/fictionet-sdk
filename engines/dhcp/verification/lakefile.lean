@@ -103,6 +103,12 @@ DHCPRELEASE. -/
 /-- One firing of any due timer, or the pump's stop (`done`, `full`). -/
 @[default_target] lean_lib DhcpClientFire
 
+/-- At most two timer steps in a row (spec). -/
+@[default_target] lean_lib DhcpClientChain
+
+/-- The pump and the tick. -/
+@[default_target] lean_lib DhcpClientPump
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
