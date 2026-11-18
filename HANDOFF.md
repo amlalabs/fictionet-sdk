@@ -1,76 +1,103 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(769771ef41) is merged in (624c3d8ab3); the HTTP/3 spec did not change in
-that merge, so nothing here needed moving to core definitions.
+(4d4f8eb6c6) is merged in. The brief is the "HTTP/3" section of
+`crm/ideas/rust-engines-review-fable-20261118.md` (round 3), with its
+header rules and cross-engine findings.
 
-## What exists
+## Round 3: what changed
 
-- `engines/http3/src/lib.rs`: the engine core. One event at a time
-  (`Http3::handle(Event) -> bool`), commands and notifications pulled with
-  `pop_lower` / `pop_upper`. Rows in core's `Table`, commands in
-  `src/deque.rs`, notifications in core's `Queue`. Events it does not take
-  (frames, field sections, QPACK instructions, messages, push, GOAWAY,
-  application request/data/headers) have no `Event` variant. FIN/RESET/STOP
-  on a request row are refused.
-- Translation: `engines/http3/verification/FictionetEngineHttp3*`, no axioms.
-- Proofs: `Http3Deque.lean`, `Http3EngineRefines/*.lean`; concrete run in
-  `Http3EngineRun.lean`.
+The "Rust first" items of the brief are done in the Rust:
 
-## Proved (for every related state and every engine event)
+- **Per-event plan with `Output.reserve`.** `handle` is the spec's
+  `Engine.submit`: `prepare` (pure) returns `None` when the spec has no step,
+  else the `Transition` and the queue `Charge` after it; `reserve` checks the
+  charge against `Config.capacity` exactly as `Output.reserve`; `commit` makes
+  the transition. Refusals are `Output.refusal` (`Invalid`, `Busy`,
+  `Pending`). Charges are counters (application, mandatory, upper), so the
+  check is constant time. The old "two free slots each way" rule is gone.
+- `new` refuses a configuration whose rows and capacity the types cannot
+  hold, or whose capacity is below `Output.Floor` (`fits`): no push into a
+  queue or the rows ever fails.
+- **Engine-picked retirement.** `drive(Opportunity)` is the spec's
+  `Engine.dispatch`: drains, the control-stream start, and the first finished
+  row in spec order (`retireCandidate`).
+- **Lookup.** `src/rows.rs`: rows in fixed slots, spec order in an array of
+  slot numbers. `prepare` finds the row once and passes its position to
+  `commit` in the `Transition`.
+- `Deque` is in core (previous round). `Event::Drain` is the spec's `drain`;
+  `pop_lower`/`pop_upper` go through it.
 
-- `Http3EngineRefines.handle_refines` (Handle.lean): for `Rel c s a` and
-  `EventRel ev e`, `Http3.handle s ev = ok (b, s')` with `b = true →
-  ∃ a', Http3Engine.Step c a e a' ∧ Rel c s' a'` and `b = false → s' = s`.
-- `ready_spec`: the engine's readiness check is true exactly when the spec
-  connection is live, there is room for two commands and two notifications,
-  and `InputReady c a e` holds.
-- `starts` (constructor related to `Http3Engine.initial`, or refusal of a
-  config breaking `ConfigValid`), `pop_lower_refines`, `pop_upper_refines`
-  (the spec's drain steps).
-- `Http3EngineRun.run`: the built engine on the spec's example config is
-  related to the initial state, and `Http3.handle s .SendOpportunity`
-  returns `(true, s')` as a `Step` to a related state.
-- Only `propext`, `Classical.choice`, `Quot.sound`.
+Proofs, rebuilt for the new layout (`engines/http3/verification/Http3EngineRefines/`):
 
-## Not finished (in this order)
+- `Rows.lean`: every `rows.rs` function against a list of (id, row) pairs.
+- `Model.lean`: `Core` relates every spec `Connection` field. The fields no
+  event of this engine changes yet are related to their initial values in
+  `Unfilled` (pushes, push permissions, peer SETTINGS, settingsReceived,
+  GOAWAY both ways, goawayFloor, deferred control, push maxima, QPACK state,
+  pushCount). `Rel = Core + Output.Bounded`. `Prepared` is the two-sided step
+  statement: `none` means no spec `Step` (or one of the named gaps in
+  `RequestEnding`); `some (t, ch)` gives a `Step`, `ChargeOf ch`, and, when
+  the charge fits, `commit` to a related state.
+- `Ops.lean`, `Steps.lean`: queue operations with charges, `step_core`,
+  `no_step`, the connection error.
+- `Clock.lean`: `Prepared` for tick, transportActivity, excessive,
+  abortConnection, transportClosed, originInvalid, serviceUnavailable,
+  gracefulClose, keepalive, idleClose.
+- `Reads.lean`, `Startup.lean`: `Prepared` for sendOpportunity, openQpack.
 
-1. The SM-shape `Machines.Refines` lift (the brief's Holds and Room on the
-   translated state) over `starts`, `handle_refines` and the drains.
-2. A longer concrete run (critical stream opening, allocation) through
+## Not finished, in order
+
+1. `Prepared` for the remaining events of this Rust `Event` type:
+   allocate, abandonAllocation, opened (critical and application),
+   openFailed, peerOpen, prefix, unknownData, finish, reset, stop,
+   retireStream, earlyOutcome, earlyRestarted, drain. The old proofs of the
+   step side (commit `7822ab39ee`, `Http3EngineRefines/{Allocate,Opened,
+   Allocation,Peers,Prefix,Terminal,Retire,Early}.lean`) show the reasoning;
+   they were written against `handle = ready + dispatch` and core `Table`.
+   Startup of a critical stream adds a row: the room comes from
+   `Core.localRows` (`localRowSlots = 3`) and `Fits.rows`.
+2. The top theorems over these: `prepare` (closed → only drain; not
+   `InputReady` → none; else `prepare_live`), `reserve ↔ Output.Bounded`,
+   `handle` (taken → `Step` and `Rel`; refused → state unchanged, and
+   `Output.refusal` with no step or an unbounded successor), `drive` =
+   `Engine.dispatch`, and `starts` for `new`. The witness run
+   (`Http3EngineRun.lean`) was removed with the old proofs; redo it through
    `handle`.
-3. Everything outside this engine's event set (frames, QPACK, messages,
-   push, GOAWAY, application sends), and the byte adapter over the codec
-   (`protocols/http3` `ReadStreamHeader` / `ReadFrame`).
+3. Then the brief's list from item 1 (control stream: SETTINGS,
+   GOAWAY, MAX_PUSH_ID, CANCEL_PUSH, reserved and unknown types), which
+   needs the byte/field-carrying `Event` constructors and fills `Unfilled`.
+   The Rust `Event` has 28 of the spec's 58 constructors (rule 1); the
+   missing ones are frame, dataChunk, pushId, sectionPrefix,
+   sectionRequired, sectionComplete, sectionTooLarge, encoder, decoder,
+   malformed, resume, request, headers, data, finishSending, promise,
+   openPush, increasePush, cancelPush, cancelReceivedPush, cancelRequest,
+   stopReading, sendGoaway, encode, feedback, sendUnknown, openUnknown,
+   expirePush, retirePush, tunnelFailure.
+4. Brief items 2 to 9 as written.
+
+## Spec changes
+
+None this round. DNS decision 6 (draw slot) is not this engine's.
 
 ## Lean patterns that cost time here
 
-- A Rust `match` or `if` whose arms set different fields, followed by more
-  code, translates to a tuple `let (x, y) ← match …`. Put such a match in
-  its own `&mut self` helper (`set_pending`, `clear_pending`,
-  `complete_allocation`, `clear_available`, `spend_ticket`); the helper's
-  translation is a plain `match` returning `self`.
-- Nested `{ { s with … } with … }` and the state a helper returns differ in
-  elaboration (`__src` lets); name the state with a `def` (`ticketed`) or
-  `show` the expected `do` block before `rw`.
-- Never `rw`/`simp` with a lemma whose statement contains a `match`.
-- `fun e => by cases e, …` and `by tac, …` inside `⟨…⟩` swallow the comma;
-  parenthesise.
-- In a refusal branch, `exact ⟨false, s, rfl, took_refused⟩`; no need to
-  restate the failed condition.
-- The Lean lock is `lean-slot-c.lock`, shared with other lanes;
-  `engine-http3-target/lake.sh <log> <targets>` wraps the build and
-  `engine-http3-target/err.sh <log> <file:line>` prints one error.
-- Clippy: `cargo clippy -p fictionet-engine-http3 --all-targets --no-deps
-  -- -D warnings` (core has lints of its own on 1.99 that are not this
-  lane's).
+- `{ h with ... }` for a `Core` of a changed state: give `unfilled` by
+  `unfilled_of h.unfilled` (macro in `Ops.lean`); defeq on the substructure
+  fails otherwise.
+- Queue lemmas return `s'.config = s.config`; capacity bounds are stated on
+  `capacity s.config` and need that equation to move to the next state.
+- Give explicit `some (transition, charge)` witnesses; `⟨_, by simp ...⟩`
+  leaves the transition unresolved.
+- `cases hc` on a `CoreStep` with a fixed event: alternatives name only the
+  non-index fields.
+- `simp [Output.upper]` unfolds to a match; use the `upper_*` simp lemmas.
+- Translated `!x` is `decide ¬x = true`; state `by_cases` on that exact form.
+- Build with `engine-http3-target/lake.sh <log> <targets>`; read errors with
+  `engine-http3-target/errs.sh <log>`.
 
 ## Numbers
 
-`engine-http3-target/bench.sh` (perf stat difference of two iteration
-counts, `taskset -c 2`, 128 rows): unknown-stream data chunk 123
-instructions per event; whole peer unidirectional stream (open, type, two
-chunks, FIN, retire) 1592 per stream; connection startup through the three
-critical streams with every command and notification taken 3348 per
-connection; one local unidirectional allocation (request, answer,
-abandonment, with the three queue items taken) 1421 per allocation.
+Not measured this round. The bench (`benches/engine.rs`,
+`engine-http3-target/bench.sh`) builds against the new API; the divan move
+is another lane's.
