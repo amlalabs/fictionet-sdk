@@ -484,14 +484,21 @@ structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
   channelLimit : c.channelLimit = st.channel_limit.val
   bufferLimit : c.bufferLimit = st.buffer_limit.val
 
-/-- Machine bounds on the trusted settings: each queue limit leaves room
-below the largest `usize` for the entries the spec reserves past it (two
-for terminal failure, three for an exchange), so a queue never needs more
-entries than memory can index. -/
+/-- Machine bounds on the trusted settings: every table limit is at most
+`engine.LIMIT_MAX` (2^20), so each table the constructor allocates, one
+slot per entry, can be laid out in memory (`Settings::addressable`). The
+entries the spec reserves past a limit (two for terminal failure, three
+for an exchange) then stay far below the largest `usize`. -/
 structure Limits (st : engine.Settings) : Prop where
-  output : st.output_limit.val + 4 < Usize.max
-  notices : st.notice_limit.val + 4 < Usize.max
-  transport : st.transport_limit.val + 4 < Usize.max
+  inbox : st.inbox_limit.val ≤ 1048576
+  notices : st.notice_limit.val ≤ 1048576
+  transport : st.transport_limit.val ≤ 1048576
+  output : st.output_limit.val ≤ 1048576
+  ready : st.ready_limit.val ≤ 1048576
+  global : st.global_limit.val ≤ 1048576
+  request : st.request_limit.val ≤ 1048576
+  channel : st.channel_limit.val ≤ 1048576
+  buffer : st.buffer_limit.val ≤ 1048576
 
 end View
 

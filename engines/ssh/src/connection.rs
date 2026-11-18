@@ -122,6 +122,72 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
+    /// RFC 4254 sections 4, 5.4 (`SshSpec.requestFull`): the oldest packet
+    /// is a request the application would decide while its queue is full.
+    /// Processing waits for the application's answer, so no request it was
+    /// shown is replaced before it answers.
+    pub(crate) fn request_full(&self) -> bool {
+        let Some(p) = self.inbox.front() else {
+            return false;
+        };
+        match &p.message {
+            Msg::GlobalRequest { .. } => {
+                let limit = self.settings.global_limit;
+                (0 < limit) & (limit <= self.global_in.len())
+            }
+            Msg::ChannelRequest {
+                recipient, request, ..
+            } => self.channel_requests_full(*recipient, request),
+            _ => false,
+        }
+    }
+
+    /// Whether channel `id` is open, not closing, and holds `request_limit`
+    /// undecided requests, with `r` a request that waits for a decision.
+    fn channel_requests_full(&self, id: u32, r: &ChanReq<B>) -> bool {
+        let Some(key) = self.find_channel(id) else {
+            return false;
+        };
+        let Some(ch) = self.channels.get(key) else {
+            return false;
+        };
+        let limit = self.settings.request_limit;
+        !ch.closing & !is_notice(r) & (0 < limit) & (limit <= ch.requests_in.len())
+    }
+
+    /// `EngineStep.excessError`: the oldest packet is data, admitted for the
+    /// connection service while it is active, for a known channel, and
+    /// longer than that channel's receive window (RFC 4254 section 5.2).
+    pub(crate) fn excess_head(&self) -> bool {
+        let Some(p) = self.inbox.front() else {
+            return false;
+        };
+        if !p.service_allowed {
+            return false;
+        }
+        if !self.connection_active() {
+            return false;
+        }
+        match &p.message {
+            Msg::ChannelData { recipient, data } => self.past_window(*recipient, data),
+            Msg::ChannelExtendedData {
+                recipient, data, ..
+            } => self.past_window(*recipient, data),
+            _ => false,
+        }
+    }
+
+    /// Whether `data` is longer than the receive window of channel `id`.
+    fn past_window(&self, id: u32, data: &B) -> bool {
+        let Some(key) = self.find_channel(id) else {
+            return false;
+        };
+        let Some(ch) = self.channels.get(key) else {
+            return false;
+        };
+        (ch.receive_window as usize) < data.as_ref().len()
+    }
+
     fn number_used(&self, id: u32) -> bool {
         if self.find_channel(id).is_some() {
             return true;

@@ -140,9 +140,9 @@ theorem agrees : Agrees settings config := by
 
 theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by decide
 
-/-- The queue limits leave room below the largest `usize`. -/
+/-- Every table limit is at most `engine.LIMIT_MAX`. -/
 theorem limits : Limits settings := by
-  refine ⟨?_, ?_, ?_⟩ <;> simp only [settings] <;> scalar_tac
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp only [settings] <;> scalar_tac
 
 theorem laws : Laws bytesInst worldInst model config () := by
   have cookie : ∀ i, (config.crypto.cookie i).length = 16 := config_valid.2.2.2.2.1

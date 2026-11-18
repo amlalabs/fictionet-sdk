@@ -130,7 +130,7 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
       t.ready.length ≤ c.readyLimit := by unfold readyRoom at room; omega
   cases step
   case receive => exact (receive_ready c s _).trans bounded
-  case process room _ _ => exact (grow_process c s requests).ready.trans room
+  case process room _ _ _ => exact (grow_process c s requests).ready.trans room
   case flushTransport m tail _ _ _ _ head _ _ _ =>
     simp only [flushTransport, head]
     exact (sent_ready c _ m).trans bounded

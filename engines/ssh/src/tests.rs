@@ -12,8 +12,8 @@ use crate::engine::{CONNECTION_LOST, NO_MORE_AUTH_METHODS, Settings, Ssh, negoti
 use crate::ring::{Ordered, Ring, Slab};
 use crate::step::{Input, Observation, preamble_ok};
 use crate::types::{
-    AuthMethod, AuthRequest, ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated, Notice,
-    TransportOutput,
+    AuthMethod, AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated,
+    Notice, TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, Group, World};
 
@@ -374,21 +374,52 @@ fn new_refuses_a_zero_channel_or_buffer_limit() {
     }));
 }
 
+/// Every table is allocated by `new`; a limit no table could be laid out
+/// with is refused instead of panicking in `Vec::with_capacity`.
 #[test]
-fn new_refuses_queue_limits_without_room_for_reserved_entries() {
-    let near = usize::MAX - 4;
-    assert!(!builds(Settings {
-        output_limit: near,
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        notice_limit: near,
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        transport_limit: near,
-        ..settings()
-    }));
+fn new_refuses_limits_past_limit_max() {
+    let over: [fn(usize) -> Settings; 9] = [
+        |n| Settings {
+            inbox_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            notice_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            transport_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            output_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            ready_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            global_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            request_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            channel_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            buffer_limit: n,
+            ..settings()
+        },
+    ];
+    for with in over {
+        assert!(!builds(with(usize::MAX)));
+        assert!(!builds(with(crate::engine::LIMIT_MAX + 1)));
+    }
 }
 
 fn step(e: &mut Engine, i: Input<Buf, u64>) -> Obs {
@@ -1051,31 +1082,130 @@ fn a_lost_transport_keeps_nothing_to_write() {
 }
 
 #[test]
-fn queued_requests_are_refused_oldest_first_at_the_limit() {
+fn a_full_request_queue_waits_for_the_applications_answer() {
     let mut e = engine();
     let id = session(&mut e);
     let limit = settings().request_limit;
-    for _ in 0..limit + 2 {
+    let exec = |e: &mut Engine, command: &[u8]| {
         receive(
-            &mut e,
+            e,
             Msg::ChannelRequest {
                 recipient: id,
                 want_reply: true,
-                request: Box::new(ChanReq::Shell),
+                request: Box::new(ChanReq::Exec {
+                    command: b(command),
+                }),
+            },
+        );
+    };
+    notices(&mut e);
+    for k in 0..limit {
+        exec(&mut e, &[b'a' + k as u8]);
+        step(&mut e, Input::Process);
+    }
+    let shown = notices(&mut e).len();
+    assert_eq!(shown, limit);
+    // A request past the limit waits in the inbox: nothing the application
+    // was shown is replaced.
+    exec(&mut e, b"late");
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.inbox.len(), 1);
+    let held = |e: &Engine| {
+        let pos = e.find_channel(id).expect("channel");
+        e.channels.get(pos).expect("channel").requests_in.len()
+    };
+    assert_eq!(held(&e), limit);
+    // The answer decides the oldest request shown; then the late one is
+    // taken and shown.
+    let r = step(
+        &mut e,
+        Input::AnswerRequest {
+            id,
+            accepted: false,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.inbox.is_empty());
+    assert_eq!(held(&e), limit);
+    let late = notices(&mut e);
+    assert!(matches!(
+        late.as_slice(),
+        [Notice::Request { request, .. }]
+            if matches!(&**request, ChanReq::Exec { command } if command.as_ref() == b"late")
+    ));
+}
+
+#[test]
+fn a_full_global_queue_waits_for_the_applications_answer() {
+    let mut e = engine();
+    session(&mut e);
+    let limit = settings().global_limit;
+    let global = |e: &mut Engine| {
+        receive(
+            e,
+            Msg::GlobalRequest {
+                want_reply: true,
+                request: Box::new(GlobalReq::Other {
+                    label: b(b"x@example"),
+                    data: b(b""),
+                }),
+            },
+        );
+    };
+    for _ in 0..limit {
+        global(&mut e);
+        step(&mut e, Input::Process);
+    }
+    global(&mut e);
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.global_in.len(), limit);
+    let r = step(
+        &mut e,
+        Input::AnswerGlobal {
+            accepted: false,
+            allocated: 0,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert_eq!(e.global_in.len(), limit);
+    assert!(e.inbox.is_empty());
+}
+
+/// RFC 4254 section 5.2: data past the window is a peer error even while a
+/// full buffer makes `process` wait (`EngineStep.excessError`).
+#[test]
+fn data_past_the_window_disconnects_while_the_buffer_is_full() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    let window = settings().receive_window as usize;
+    // Fill every segment and spend the whole window, each packet within
+    // the advertised maximum.
+    let sizes = [32, window - 34, 1, 1];
+    assert_eq!(sizes.len(), limit);
+    for size in sizes {
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(&vec![b'x'; size]),
             },
         );
         step(&mut e, Input::Process);
     }
-    let pos = e.find_channel(id).expect("channel");
-    assert_eq!(
-        e.channels.get(pos).expect("channel").requests_in.len(),
-        limit
+    assert_eq!(buffered(&e, id), window);
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(b"y"),
+        },
     );
-    let failures = packets(&flush(&mut e))
-        .iter()
-        .filter(|p| p.3 == 100)
-        .count();
-    assert_eq!(failures, 2);
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.closed);
+    assert!(e.inbox.is_empty());
 }
 
 /// Every queued item stays under 128 bytes with a 32-byte buffer handle,

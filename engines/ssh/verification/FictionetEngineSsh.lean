@@ -115,6 +115,8 @@ public import FictionetEngineSsh.Groups.connection_RESOURCE_SHORTAGE
 public import FictionetEngineSsh.Groups.connection_UNKNOWN_CHANNEL_TYPE
 public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
 public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full
+public import FictionetEngineSsh.Groups.connection_Ssh_channel_requests_full
+public import FictionetEngineSsh.Groups.connection_Ssh_past_window
 public import FictionetEngineSsh.Groups.connection_Ssh_exit_reported_at
 public import FictionetEngineSsh.Groups.connection_Ssh_request_allowed_at
 public import FictionetEngineSsh.Groups.connection_Ssh_privileged
@@ -128,6 +130,7 @@ public import FictionetEngineSsh.Groups.engine_NO_MORE_AUTH_METHODS
 public import FictionetEngineSsh.Groups.engine_REKEY_BYTES
 public import FictionetEngineSsh.Groups.engine_REKEY_MILLISECONDS
 public import FictionetEngineSsh.Groups.engine_Settings_Insts_CoreCloneClone_clone
+public import FictionetEngineSsh.Groups.engine_LIMIT_MAX
 public import FictionetEngineSsh.Groups.engine_Sent
 public import FictionetEngineSsh.Groups.engine_cloned
 public import FictionetEngineSsh.Groups.engine_holds_u64

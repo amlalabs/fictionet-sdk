@@ -62,7 +62,7 @@ theorem local_global_reply_processed : impl.step (config, localGlobalReceived) .
     some (.none, (config, localGlobalAnswered)) :=
   process_plain_step localGlobalReceived ⟨incoming .requestFailure, 5, true⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl
-    (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 theorem local_global_result_delivered :
     impl.step (config, localGlobalAnswered) .drainNotice =
