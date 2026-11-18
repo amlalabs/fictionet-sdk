@@ -44,6 +44,15 @@
   `proto-json-target/verify-runs/1795025251124427395.json`. It names this
   worktree, verified code commit `2b4d453be0`, and the private Aeneas Lean
   library. It reports zero translation axioms and zero theorem axioms.
+- This continuation passed all nine Rust tests, all benchmark smoke cases,
+  strict Clippy, rustfmt, Cargo doc, pinned Aeneas generation and the forced
+  translation check. The specification and translated crate both passed
+  `lake build --wfail` with the private Aeneas library. The translated
+  crate reported a package-directory manifest warning and completed.
+- The latest gate record,
+  `proto-json-target/verify-runs/1795028092997000509.json`, names this worktree,
+  proof commit `0b027dfc3e` and the private Aeneas library. It reports zero
+  translation axioms and zero theorem axioms.
 
 ## Theorems
 
@@ -177,6 +186,25 @@ Both artifacts were generated on Linux. Logs and assembly are under
 The x86-64 artifact used the pinned Rust 1.99.0. The installed aarch64 Linux
 target used Rust 1.99.1.
 
+The rerun used the same release executable, CPU and Divan settings.
+Median results are below. Divan again reported zero allocations for the
+Fictionet workloads. The 1,024-byte Base64url decoder again took 17,851
+instructions. Canonical JSON encode of the 70-byte document took 104.9 ns.
+The raw log is `proto-json-target/bench-comparison-continuation.log`.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 310.4 ns | 305.4 ns | 283.6 ns | 210.7 ns |
+| 82 B | 330.4 ns | — | 292.5 ns | 224.3 ns |
+| 1,024 B | 3.917 µs | 3.786 µs | 4.424 µs | 2.340 µs |
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 27.43 ns | 20.71 ns | 31.35 ns | 28.21 ns |
+| 70 B | 48.57 ns | 34.79 ns | 59.19 ns | 47.63 ns |
+| 82 B | 52.94 ns | 35.74 ns | 64.85 ns | 45.13 ns |
+| 1,024 B | 591.2 ns | 330.4 ns | 725.7 ns | 407.9 ns |
+
 ## Continuation commits
 
 | Commit | Change |
@@ -190,6 +218,7 @@ target used Rust 1.99.1.
 | `2b4d453be0` | Put the RFC requirements in the Lean modules and check the RFC member-name recommendation. |
 | `4c7dd4917c` | Prove mantissa and exponent scanning, outer parser progress, and concrete translated number examples. |
 | `2af05d4de3` | Verify member splicing, duplicate refusal under the occupied-chain invariant, and local fallback search bounds. |
+| `0b027dfc3e` | Verify the binary64 endpoint comparison against the translated digit arrays and check upper-edge examples. |
 
 ## Open
 
