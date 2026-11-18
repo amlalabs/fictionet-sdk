@@ -258,7 +258,7 @@ theorem huffman_expansion {encoded decoded : Bytes} (wire : HuffDecodes encoded 
 theorem int_nonempty {n hi value : Nat} {bytes : Bytes}
     (wire : IntWire n hi value bytes) : 1 ≤ bytes.length := by
   cases bytes with
-  | nil => cases wire
+  | nil => exact absurd wire Hpack.intWire_nil
   | cons => simp
 
 theorem string_expansion {policy : IntPolicy} {decoded encoded : Bytes}

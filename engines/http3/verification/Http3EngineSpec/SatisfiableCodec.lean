@@ -29,50 +29,20 @@ def wide (n : Nat) : Limits where
 
 theorem toNat_small {k : Nat} (h : k < 256) : k.toUInt8.toNat = k := UInt8.toNat_ofNat_of_lt' h
 
-theorem go_ne_nil : ∀ {f : Nat} (v : Nat), 0 < f → base128.go f v ≠ []
-  | f + 1, v, _ => by
-    unfold base128.go
-    split <;> simp
-
-theorem contBytes_cons (d : Nat) {l : List Nat} (h : l ≠ []) :
-    contBytes (d :: l) = (d + 128).toUInt8 :: contBytes l := by
-  cases l with
-  | nil => exact absurd rfl h
-  | cons _ _ => rfl
-
 /-- RFC 7541 section 5.1: the continuation octets of `w` read back as `w`. -/
 theorem readIntCont_go (lim : Limits) (u : IntUse) :
     ∀ (f w acc m count : Nat) (rest : Bytes), w < f →
       acc + w * 2 ^ m ≤ lim.maxValue u → count + f ≤ lim.maxOctets u →
-      readIntCont lim u acc m count (contBytes (base128.go f w) ++ rest) =
-        .ok (acc + w * 2 ^ m, rest)
-  | 0, _, _, _, _, _, h, _, _ => absurd h (Nat.not_lt_zero _)
-  | f + 1, w, acc, m, count, rest, hw, hv, ho => by
-    unfold base128.go
-    by_cases small : w < 128
-    · simp only [small, ite_true, contBytes, List.cons_append, List.nil_append]
-      unfold readIntCont
-      have byte : (w.toUInt8).toNat = w := toNat_small (by omega)
-      have digit : w % 128 = w := Nat.mod_eq_of_lt small
-      simp only [byte, digit]
-      rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-    · simp only [small, ite_false]
-      have nonempty := go_ne_nil (f := f) (w / 128) (by omega)
-      rw [contBytes_cons _ nonempty, List.cons_append]
-      unfold readIntCont
-      have byte : ((w % 128 + 128).toUInt8).toNat = w % 128 + 128 :=
-        toNat_small (by have := Nat.mod_lt w (by decide : 128 > 0); omega)
-      have digit : (w % 128 + 128) % 128 = w % 128 := by simp
-      have split : w * 2 ^ m = w % 128 * 2 ^ m + w / 128 * 2 ^ (m + 7) := by
-        have h := Nat.mod_add_div w 128
-        rw [Nat.pow_add, show (2 : Nat) ^ 7 = 128 from rfl]
-        calc w * 2 ^ m = (w % 128 + 128 * (w / 128)) * 2 ^ m := by rw [h]
-          _ = w % 128 * 2 ^ m + w / 128 * (2 ^ m * 128) := by
-            rw [Nat.add_mul, Nat.mul_comm 128 (w / 128), Nat.mul_assoc, Nat.mul_comm 128 (2 ^ m)]
-      simp only [byte, digit]
-      rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-      rw [readIntCont_go lim u f (w / 128) _ (m + 7) (count + 1) rest (by omega) (by omega) (by omega)]
-      rw [Nat.add_assoc, ← split]
+      readIntCont lim u acc m count (PrefixInt.contEncode w ++ rest) =
+        .ok (acc + w * 2 ^ m, rest) := by
+  intro f w acc m count rest hw hv ho
+  have spec := PrefixInt.contEncode_spec w
+  have length := PrefixInt.contEncode_length_le w
+  have read := PrefixInt.readCont_complete (lim.forUse u) acc m (count + 1) (PrefixInt.contEncode w)
+    rest spec.1 (by simp only [Limits.forUse]; omega) (by simp only [Limits.forUse, spec.2]; omega)
+  rw [spec.2] at read
+  unfold readIntCont
+  rw [read]
 
 /-- RFC 7541 section 5.1: a prefixed integer reads back, and its first octet
 keeps the bits above the prefix. -/
@@ -98,8 +68,8 @@ theorem readInt_encode (n hi v : Nat) (aligned : hi % 2 ^ n = 0) (room : hi + 2 
     have low : (hi + (2 ^ n - 1)) % 2 ^ n = 2 ^ n - 1 := by
       rw [Nat.add_mod, aligned, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
     simp only [byte, low, Nat.lt_irrefl, ite_false]
-    unfold base128
-    rw [readIntCont_go lim u _ _ _ 0 0 rest (Nat.lt_succ_self _) (by simp; omega) (by omega)]
+    rw [readIntCont_go lim u (v - (2 ^ n - 1) + 1) (v - (2 ^ n - 1)) _ 0 0 rest (Nat.lt_succ_self _)
+      (by simp; omega) (by omega)]
     congr 2
     simp
     omega

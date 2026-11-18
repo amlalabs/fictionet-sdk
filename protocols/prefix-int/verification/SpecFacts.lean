@@ -270,37 +270,15 @@ theorem must_of_open {N : PrefixSize} {L : Limits} {used : List UInt8}
     exact absurd hw (hall ext v hr)
 
 theorem contEncodeFuel_fuel : ∀ (f g i : Nat), i ≤ f → i ≤ g →
-    contEncodeFuel f i = contEncodeFuel g i
-  | 0, 0, _, _, _ => rfl
-  | 0, g + 1, i, hf, _ => by
-    have : i = 0 := by omega
-    subst this
-    simp [contEncodeFuel]
-  | f + 1, 0, i, _, hg => by
-    have : i = 0 := by omega
-    subst this
-    simp [contEncodeFuel]
-  | f + 1, g + 1, i, hf, hg => by
-    simp only [contEncodeFuel]
-    split
-    · rfl
-    · rename_i h
-      rw [contEncodeFuel_fuel f g (i / 128) (by omega) (by omega)]
+    contEncodeFuel f i = contEncodeFuel g i :=
+  contEncodeFuel_congr
 
-theorem contEncode_small {r : Nat} (h : r < 128) : contEncode r = [UInt8.ofNat r] := by
-  unfold contEncode
-  cases r with
-  | zero => rfl
-  | succ r => simp [contEncodeFuel, h]
+theorem contEncode_small {r : Nat} (h : r < 128) : contEncode r = [UInt8.ofNat r] :=
+  contEncode_of_lt h
 
 theorem contEncode_big {r : Nat} (h : 128 ≤ r) :
-    contEncode r = UInt8.ofNat (r % 128 + 128) :: contEncode (r / 128) := by
-  unfold contEncode
-  obtain ⟨r', rfl⟩ : ∃ r', r = r' + 1 := ⟨r - 1, by omega⟩
-  simp only [contEncodeFuel]
-  have : ¬ r' + 1 < 128 := by omega
-  simp only [this, ↓reduceIte, List.cons.injEq, true_and]
-  exact contEncodeFuel_fuel _ _ _ (by omega) (Nat.le_refl _)
+    contEncode r = UInt8.ofNat (r % 128 + 128) :: contEncode (r / 128) :=
+  contEncode_of_ge h
 
 theorem contEncode_ne_nil (r : Nat) : contEncode r ≠ [] := by
   by_cases h : r < 128

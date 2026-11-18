@@ -5,35 +5,11 @@ namespace Http2Spec.Interface.Satisfiable.HpackWitness
 
 open Hpack
 
-theorem contShape (bs : Bytes) (h : ContShape bs) : PrefixInt.isContList bs = true := by
-  induction bs with
-  | nil => exact False.elim h
-  | cons b bs ih =>
-    cases bs with
-    | nil => simpa [ContShape, PrefixInt.isContList, PrefixInt.contFlag] using h
-    | cons c cs =>
-      simp only [ContShape] at h
-      simp only [PrefixInt.isContList, Bool.and_eq_true]
-      exact ⟨by simpa [PrefixInt.contFlag] using h.1, ih h.2⟩
+theorem contShape (bs : Bytes) (h : ContShape bs) : PrefixInt.isContList bs = true := h
 
 theorem intRep (N : PrefixInt.PrefixSize) (hi v : Nat) (bs : Bytes)
-    (h : IntWire N.n hi v bs) : PrefixInt.Represents N bs v := by
-  cases bs with
-  | nil => exact False.elim h
-  | cons b bs =>
-    simp only [IntWire] at h
-    split at h
-    · obtain ⟨_, hb, rfl⟩ := h
-      have hv : PrefixInt.prefixBits N b = v := hb
-      rw [← hv]
-      exact .inPrefix b (by simpa [PrefixInt.PrefixSize.maxPrefix, hv] using ‹v < _›)
-    · obtain ⟨_, hb, hc, hv⟩ := h
-      have he : N.maxPrefix + PrefixInt.contValue bs = v := by
-        dsimp [PrefixInt.PrefixSize.maxPrefix]
-        dsimp [contValue] at hv
-        omega
-      rw [← he]
-      exact .extended b bs hb (contShape bs hc)
+    (h : IntWire N.n hi v bs) : PrefixInt.Represents N bs v :=
+  ((PrefixInt.encoderMayAt_iff N hi v bs).mp h).1
 
 theorem int_unique (N : PrefixInt.PrefixSize) {hi hj v w : Nat} {a b x y : Bytes}
     (ha : IntWire N.n hi v a) (hb : IntWire N.n hj w b) (he : a ++ x = b ++ y) :
@@ -45,15 +21,16 @@ theorem int_unique (N : PrefixInt.PrefixSize) {hi hj v w : Nat} {a b x y : Bytes
 
 theorem int_head {n hi v : Nat} {bs : Bytes} (h : IntWire n hi v bs) :
     ∃ b rest, bs = b :: rest ∧ b.toNat / 2 ^ n = hi := by
-  cases bs with
-  | nil => exact False.elim h
-  | cons b rest => exact ⟨b, rest, rfl, h.1⟩
+  obtain ⟨_, _, b, rest, he, hf⟩ := h
+  exact ⟨b, rest, he, hf⟩
 
 theorem int_high {n hi hj v w : Nat} {bs : Bytes}
     (h : IntWire n hi v bs) (h' : IntWire n hj w bs) : hi = hj := by
-  cases bs with
-  | nil => exact False.elim h
-  | cons _ _ => exact h.1.symm.trans h'.1
+  obtain ⟨b, rest, rfl, hf⟩ := int_head h
+  obtain ⟨b', rest', he, hf'⟩ := int_head h'
+  simp only [List.cons.injEq] at he
+  rw [he.1] at hf
+  exact hf.symm.trans hf'
 
 theorem str_unique {P Q : IntPolicy} {s t a b x y : Bytes}
     (ha : StrWire P s a) (hb : StrWire Q t b) (he : a ++ x = b ++ y) :
