@@ -1,12 +1,16 @@
-import HuffmanProtoSpec
-import Admission
+module
+
+public import HuffmanProtoSpec
+public import Admission
+
+@[expose] public section
 
 /-!
 # HPACK (RFC 7541): the wire format and its rules
 
 ## MUST and MUST NOT coverage
-
-State and processing rules, including the RFC checks, live in the engine
+State and processing rules, including the RFC checks, live in
+`HpackDecodeSpec`; the table below names them.
 module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 
 | RFC section | Requirement | Definition |
@@ -72,8 +76,8 @@ allowed choices rather than one answer.
   value validity (lowercase names, no CR/LF): these are HTTP/2 rules
   (RFC 9113 §6.5.2, §8.2). HPACK treats names and values as opaque octets
   (§1.3), so this spec accepts any octets, including empty names.
-Appendix C worked examples are checked in the engine module
-`Http2EngineSpec.Hpack`.
+Appendix C worked examples are checked in `HpackDecodeSpec` and, on the
+translated decoder, in `HpackRefines.Witnesses`.
 
 ## One error
 

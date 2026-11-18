@@ -12,7 +12,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fiction
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_Literal
-public import FictionetProtoHpack.Groups.hpack_Indexing
+public import FictionetProtoHpack.Groups.hpack_Indexing_prefix
 public import FictionetProtoHpack.Groups.hpack_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
