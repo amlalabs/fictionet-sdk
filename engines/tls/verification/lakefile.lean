@@ -121,3 +121,9 @@ package tlsSpec where
 
 -- A concrete handshake environment that agrees with the example servers.
 @[default_target] lean_lib TlsEnvironmentExample
+
+-- Spec done check 2: one server policy per ClientHello, read off the run.
+@[default_target] lean_lib TlsServerFor
+
+-- The server events with one policy per ClientHello, on example runs.
+@[default_target] lean_lib TlsServerForExample

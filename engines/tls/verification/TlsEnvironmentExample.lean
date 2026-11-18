@@ -144,7 +144,7 @@ theorem helloRun_encryptedExtensionsBound_env :
         Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
           (r.states m) (selectedIndex retryCodec sh))
           (Tls.historyRetry (hist (r.trace 3))) ch (.hello sh serverExtensions) := by
-  obtain ⟨r, hr, input, m, sh, ch, lt, sends, last, _, _, bound, reply⟩ :=
+  obtain ⟨r, hr, input, m, sh, ch, lt, sends, _, _, last, _, _, bound, reply⟩ :=
     helloRun_encryptedExtensionsReplyOk
   exact ⟨r, hr, input, m, sh, ch, lt, sends, last, bound _ helloEnvironment_agrees, reply⟩
 

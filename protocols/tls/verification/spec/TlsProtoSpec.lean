@@ -4285,8 +4285,11 @@ def HelloRetryRequestOk (pol : ServerPolicy) (ch : ClientHello) (hrr : ServerHel
       e.etype = ExtType.keyShare) ∧
     (e.etype ∈ extTypes ch.exts ∨ e.etype = ExtType.cookie) ∧
     ExtBodyValid .hrr e.etype e.data) ∧
-  -- the HelloRetryRequest changes the ClientHello (§4.1.4)
-  (HasExt hrr.exts ExtType.keyShare ∨ HasExt hrr.exts ExtType.cookie ∨
+  -- the HelloRetryRequest changes the ClientHello (§4.1.4 "would not
+  -- result in any change"); a cookie the ClientHello already carried is
+  -- no change, and a server can receive one in a first ClientHello (§4.2.2)
+  (HasExt hrr.exts ExtType.keyShare ∨
+    (∃ e ∈ hrr.exts, e.etype = ExtType.cookie ∧ e ∉ ch.exts) ∨
     HasExt ch.exts ExtType.earlyData ∨ HasExt ch.exts ExtType.preSharedKey) ∧
   -- §4.2.8 selected_group: "The mutually supported group the server
   -- intends to negotiate", not one the client already sent a share for;

@@ -1213,10 +1213,17 @@ def SelectedBinder (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (p.external = true ∨ (p.issuedAt ≤ now ∧ now - p.issuedAt ≤ p.lifetime * 1000)) ∧
       o.binders[i]? = some (binder w k c ch p)
 
-/-- RFC 8446 sections 4.1.4 and 4.2.8. -/
+/-- RFC 8446 sections 4.1.4 and 4.2.8. The HelloRetryRequest changes the
+ClientHello (section 4.1.4: "Clients MUST abort the handshake with an
+"illegal_parameter" alert if the HelloRetryRequest would not result in any
+change in the ClientHello"): it requests a group, or carries a cookie the
+ClientHello did not already carry. A server can receive a first ClientHello
+with a cookie (section 4.2.2, stateless retry); echoing that same cookie
+alone would let the second ClientHello equal the first. -/
 def RetryChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : Checks :=
   extChecks w .hrr sh.exts (some (helloOf c).exts) true ++
-  [(c.retry = none, 10), ((Has sh.exts 44 ∨ Has sh.exts 51), 47),
+  [(c.retry = none, 10),
+   ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
    ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
       grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
