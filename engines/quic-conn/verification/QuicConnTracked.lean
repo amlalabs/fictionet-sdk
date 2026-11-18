@@ -261,11 +261,11 @@ theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : Lis
     (ready : FlushOk (recordSend { s with sent := table } sp n b hdr fr)) :
     ∃ out' t', Step { s with sent := table } (.send sp n b hdr fr) out' t' := by
   match h with
-  | .send sending keys reserve applicationReady fresh usable nonempty version negotiated
+  | .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
       framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
       ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
       _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit _ =>
-    exact ⟨_, _, .send sending keys reserve applicationReady fresh usable nonempty version
+    exact ⟨_, _, .send sending keys reserve skip applicationReady fresh usable nonempty version
       negotiated framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop
       ackOnly ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate
       challengeRoom (fun _ inFlight => absurd inFlight (by simp [InFlight, pure]))

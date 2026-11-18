@@ -301,7 +301,7 @@ theorem step_transmit (h : Step s event out t)
     event = .send space number bytes header frames ∧
       ∀ f ∈ frames, SendFrame s space header.address f := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ framesValid =>
+  | send _ _ _ _ _ _ _ _ _ _ framesValid =>
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at mem
       rcases mem with (eq | eq) | bad
       · cases eq; exact ⟨rfl, framesValid⟩
@@ -726,12 +726,12 @@ theorem setAt_true_cases {f : Space → Bool} {key x : Space} (h : setAt f key t
 theorem step_keys (h : Step s event out t) : KeyStep s event t := by
   have ofKept : KeysKept s t → KeyStep s event t := KeysKept.step
   cases h with
-  | readSecret _ _ fresh =>
+  | readSecret _ _ _ fresh =>
       refine ⟨fun _ hx => hx, fun _ hx => .inl hx, fun x hx => ?_, fun _ hx => .inl hx⟩
       rcases setAt_true_cases hx with old | rfl
       · exact .inl old
       · exact .inr (.inl ⟨rfl, fresh.1⟩)
-  | writeSecret _ _ fresh =>
+  | writeSecret _ _ _ fresh =>
       refine ⟨fun _ hx => hx, fun _ hx => .inl hx, fun _ hx => .inl hx, fun x hx => ?_⟩
       rcases setAt_true_cases hx with old | rfl
       · exact .inl old
@@ -1298,7 +1298,7 @@ theorem readSecret_unread_closes (h : Step s (.readSecret space) out t)
     (old : older.rank < space.rank) (unread : (s.crypto older).delivered < s.receiveHigh older) :
     t.phase = .closing ∧ out = [.closed .protocolViolation, .streamClosed] := by
   cases h with
-  | readSecret _ _ _ consumed => have := consumed older old; omega
+  | readSecret _ _ _ _ consumed => have := consumed older old; omega
   | unreadRead => exact ⟨rfl, rfl⟩
 
 /-- The same for write keys. -/
@@ -1306,7 +1306,7 @@ theorem writeSecret_unread_closes (h : Step s (.writeSecret space) out t)
     (old : older.rank < space.rank) (unread : (s.crypto older).delivered < s.receiveHigh older) :
     t.phase = .closing ∧ out = [.closed .protocolViolation, .streamClosed] := by
   cases h with
-  | writeSecret _ _ _ _ consumed => have := consumed older old; omega
+  | writeSecret _ _ _ _ _ consumed => have := consumed older old; omega
   | unreadWrite => exact ⟨rfl, rfl⟩
 
 /-- RFC 9001 section 4.1.3: TLS bytes join the current sending level only. -/
@@ -1425,13 +1425,14 @@ theorem service_secrets_space {w : Codec} (svc : QuicTlsService w) (off : svc.ze
 discarded: it installs the keys, or closes with PROTOCOL_VIOLATION if an
 older level still has unread data (RFC 9001 section 4.1.3). -/
 theorem read_secret_taken (live : Live s.phase) (later : space ≠ .initial)
+    (negotiated : s.role = .server → s.versionKnown = true)
     (fresh : s.discarded space = false ∧ s.readKeys space = false)
     (sane : ∀ older, (s.crypto older).delivered ≤ s.receiveHigh older) :
     ∃ out t, Step s (.readSecret space) out t := by
   classical
   by_cases consumed : ∀ older : Space, older.rank < space.rank →
       (s.crypto older).delivered = s.receiveHigh older
-  · exact ⟨_, _, .readSecret live later fresh consumed⟩
+  · exact ⟨_, _, .readSecret live later negotiated fresh consumed⟩
   · have unread : ∃ older : Space, older.rank < space.rank ∧
         (s.crypto older).delivered < s.receiveHigh older := by
       apply Classical.byContradiction
