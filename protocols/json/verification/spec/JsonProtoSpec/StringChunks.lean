@@ -277,7 +277,7 @@ private theorem ChunkedStringBody.translated
 
 private theorem ChunkedStringBody.tokenized (body : ChunkedStringBody wire chars spelling)
     (allowed : canonical = true → spelling = .Canonical) (fuel : wire.length < n) :
-    readStringBody canonical n (wire ++ ['"']) = some (chars, []) := by
+    readStringBody canonical n (wire ++ '"' :: rest) = some (chars, rest) := by
   induction body generalizing n with
   | empty => cases n <;> simp_all [readStringBody, quoted]
   | @prepend wire scalar spelling suffix chars later head _ ih =>
@@ -287,7 +287,7 @@ private theorem ChunkedStringBody.tokenized (body : ChunkedStringBody wire chars
       have combined := allowed mode
       cases spelling <;> cases later <;> simp_all [combineSpelling]
     rw [List.append_assoc]
-    exact head.tokenized canonical m (suffix ++ ['"']) chars [] (fun mode => (both mode).1)
+    exact head.tokenized canonical m (suffix ++ '"' :: rest) chars rest (fun mode => (both mode).1)
       (ih (fun mode => (both mode).2) (by simp at fuel; omega))
 
 /-- A quoted composition of certified scalar fragments agrees with both
@@ -322,7 +322,7 @@ theorem parse_chunked_string (canonical : Bool) (wire chars : List Char) (rest :
   obtain ⟨decoded, names, agrees, _⟩ := translated.name_scalars
   have same : decoded = chars := (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
     (agrees.trans codesAgree)
-  have tokenized := body.tokenized allowed (n := wire.length + 1) (by omega)
+  have tokenized := body.tokenized allowed (rest := []) (n := wire.length + 1) (by omega)
   change quoted canonical (wire.length + 1) (wire ++ ['"']) = _ at tokenized
   refine ⟨ending, ?_, by omega, ⟨first, advance, same ▸ names⟩, ?_⟩
   · cases canonical
