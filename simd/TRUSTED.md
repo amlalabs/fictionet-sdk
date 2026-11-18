@@ -1,0 +1,31 @@
+# SIMD trust boundary
+
+## Instruction bodies
+
+For every input, each row's instruction body must return the same result as
+the corresponding function in `plain`. This includes the little-endian
+mapping between the array and the register. All operands and results are
+values. The build's target feature enables the sole unsafe call for each
+body. The Aeneas translation sees the plain operations.
+
+| Operation | Target | Feature | Differential test | Instructions | Manual | Last hardware run |
+| --- | --- | --- | --- | --- | --- | --- |
+| `shuffle` | `x86_64` | `ssse3` | `shuffle_matches_plain` | PAND, PSHUFB | [Intel SDM Vol. 2B p. 4-413][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
+| `mask` | `x86_64` | `sse2` | `mask_matches_plain` | PMOVMSKB | [Intel SDM Vol. 2B p. 4-338][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
+| `shuffle` | `aarch64` | `neon` | `shuffle_matches_plain` | AND, TBL | [Arm ISA Guide D6.225][arm] | Pending Apple M4 run |
+| `mask` | `aarch64` | `neon` | `mask_matches_plain` | USHR, USHL, ADDV on each half | [Arm ISA Guide D6.273, D6.271, D6.6][arm] | Pending Apple M4 run |
+
+The tests run the public operation compiled for the target and compare it
+with the plain operation. For the SDK release level, run
+`RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test --release -p fictionet-simd --test instructions`.
+Use `-C target-cpu=native` for a second Ryzen run and the default target
+flags for the Apple M4.
+
+## Path choices
+
+| Constant | Selection | Translation |
+| --- | --- | --- |
+| `FAST` | Both sixteen-lane instruction bodies are enabled on little-endian x86-64 or AArch64. | True, so Aeneas translates the block path with plain lane operations. |
+
+[intel]: https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf
+[arm]: https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab

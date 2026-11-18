@@ -40,10 +40,29 @@ block rejection, exact-end load and out-of-range load, interior store and
 out-of-range store, independent word shifts, a full-width shift, packed
 high bits and first-set-bit selection.
 
+## Instruction bodies
+
+- `shuffle16_spec` and `mask16_spec` connect the translated sixteen-lane
+  entry points to the width-generic lane specifications.
+- `SimdSpec.Published.pshufb_shuffle` and `tbl_shuffle` show that masking the
+  indices before the vendor operation gives the same shuffle.
+  `pmovmskb_mask` and `armMask_mask` show that the vendor bit extraction
+  and the Arm shift-and-reduce composition give the same mask.
+- The [trust ledger](simd/TRUSTED.md) records four substitutions and the
+  compile-time `FAST` choice. The reference translation emits zero opaque
+  declarations.
+- The integrated registry and differential tests passed on Ryzen 9 9900X
+  with x86-64-v3, native and the plain model build. Baseline, hardware,
+  model and Arm cross-target Clippy passed. The Apple M4 hardware runs
+  are pending with the coordinator.
+- A split-crate code-generation probe using the implemented wrappers emitted
+  a seven-vector-instruction x86 string-scan loop. The Arm cross-build
+  emitted `TBL`, `USHR`, `USHL` and `ADDV`. The classifier with the shared
+  `shr32` still emits extra packing instructions.
+
 ## Open, in order
 
-1. Integrate the staged hardware bodies, trust ledger, comparisons and vendor
-   pseudocode proofs. Inspect assembly and gate the commit.
+1. Gate the SIMD commit and obtain Apple M4 test results.
 2. Merge the JSON lane tip and do base64url equivalence and benchmarks.
 3. Profile JSON, optimize parser and string paths, and redo the proofs.
 
