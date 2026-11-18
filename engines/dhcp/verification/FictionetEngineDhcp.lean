@@ -61,6 +61,7 @@ public import FictionetEngineDhcp.Groups.Client_choose
 public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_begin_renewal
 public import FictionetEngineDhcp.Groups.Client_retransmission_xid
+public import FictionetEngineDhcp.Groups.Client_retransmission_draws
 public import FictionetEngineDhcp.Groups.Client_prepare_discover
 public import FictionetEngineDhcp.Groups.Client_resend
 public import FictionetEngineDhcp.Groups.Client_retry_request_at

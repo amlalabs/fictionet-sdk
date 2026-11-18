@@ -5,6 +5,7 @@ public import FictionetEngineDhcp.Groups.XidPolicy
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_retransmission_xid
+public import FictionetEngineDhcp.Groups.Client_retransmission_draws
 public import FictionetEngineDhcp.Groups.Client_resend
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,9 +46,12 @@ def Client.retry
   (self : Client B OFFERS OUT) (entropy : E) :
   Result (Client B OFFERS OUT)
   := do
-  let (xid, used) ←
+  let xid ←
     Client.retransmission_xid coreconvertAsRefBSliceU8Inst corecloneCloneInst
       EntropyInst self entropy
+  let used ←
+    Client.retransmission_draws coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      self
   let i ← self.tries + 1#u64
   let i1 ←
     Client.retry_request_at coreconvertAsRefBSliceU8Inst corecloneCloneInst

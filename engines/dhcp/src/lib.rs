@@ -1156,18 +1156,28 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
     }
 
-    /// The new identifier and entropy use of a retransmission.
-    fn retransmission_xid<E: Entropy>(&self, entropy: &E) -> (u32, u64) {
+    /// The identifier of a retransmission.
+    fn retransmission_xid<E: Entropy>(&self, entropy: &E) -> u32 {
         match self.config.retransmission_identifiers {
-            XidPolicy::Reuse => (self.xid, 0),
-            XidPolicy::Random => (entropy.word(self.entropy_index), 1),
-            XidPolicy::Sequential => (self.xid.wrapping_add(1), 0),
+            XidPolicy::Reuse => self.xid,
+            XidPolicy::Random => entropy.word(self.entropy_index),
+            XidPolicy::Sequential => self.xid.wrapping_add(1),
+        }
+    }
+
+    /// The entropy draws a retransmission's identifier takes.
+    fn retransmission_draws(&self) -> u64 {
+        match self.config.retransmission_identifiers {
+            XidPolicy::Reuse => 0,
+            XidPolicy::Random => 1,
+            XidPolicy::Sequential => 0,
         }
     }
 
     /// `retryClient`.
     fn retry<E: Entropy>(&mut self, entropy: &E) {
-        let (xid, used) = self.retransmission_xid(entropy);
+        let xid = self.retransmission_xid(entropy);
+        let used = self.retransmission_draws();
         let old_xid = self.xid;
         self.xid = xid;
         self.last_xid = Some(xid);

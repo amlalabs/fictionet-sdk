@@ -28,15 +28,11 @@ def Client.retransmission_xid
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
   (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Std.U32 × Std.U64)
+  Result Std.U32
   := do
   match self.config.retransmission_identifiers with
-  | XidPolicy.Random =>
-    let i ← EntropyInst.word entropy self.entropy_index
-    ok (i, 1#u64)
-  | XidPolicy.Sequential =>
-    let i ← lift (core.num.U32.wrapping_add self.xid 1#u32)
-    ok (i, 0#u64)
-  | XidPolicy.Reuse => ok (self.xid, 0#u64)
+  | XidPolicy.Random => EntropyInst.word entropy self.entropy_index
+  | XidPolicy.Sequential => ok (core.num.U32.wrapping_add self.xid 1#u32)
+  | XidPolicy.Reuse => ok self.xid
 
 end fictionet_engine_dhcp
