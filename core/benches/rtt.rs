@@ -4,7 +4,9 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_core::Table;
-use fictionet_core::rtt::quic::{Ack, Choice, Config, Packet, Quic, Space};
+use fictionet_core::rtt::quic::{
+    Ack, Choice, Config, Confirmation, Keys, Packet, PeerValidation, Quic, Role, Space,
+};
 use fictionet_core::rtt::{Tcp, TcpConfig, TcpSample};
 use std::hint::black_box;
 
@@ -82,12 +84,12 @@ fn quic_normal(bencher: Bencher<'_, '_>) {
             newly: &newly,
             received_at,
             processed_at: received_at,
-            delayed_for_keys: false,
-            confirmed: true,
+            keys: Keys::Available,
+            confirmation: Confirmation::Confirmed,
             delay: 0,
             max_ack_delay: 25,
-            client: false,
-            peer_validated: true,
+            role: Role::Server,
+            peer_validation: PeerValidation::Complete,
         };
         let before = state.take().expect("an estimator");
         state = Some(Quic::receive(
@@ -135,12 +137,12 @@ fn quic_hostile<const N: usize>(bencher: Bencher<'_, '_>) {
             newly: &newly,
             received_at: u64::MAX,
             processed_at: u64::MAX,
-            delayed_for_keys: false,
-            confirmed: true,
+            keys: Keys::Available,
+            confirmation: Confirmation::Confirmed,
             delay: u128::MAX,
             max_ack_delay: u64::MAX,
-            client: false,
-            peer_validated: true,
+            role: Role::Server,
+            peer_validation: PeerValidation::Complete,
         };
         let before = Quic::expire(state.take().expect("an estimator"));
         let after = Quic::receive(black_box(before), black_box(&policies), black_box(&ack));

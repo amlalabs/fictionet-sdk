@@ -47,10 +47,19 @@ def encodingArg : DomainNames.SanEncoding → domain_names.SanEncoding
   | .rfc822Name => .Rfc822Name
   | .other => .Other
 
+/-- Each spec presence fact as the translated argument the caller passes. -/
+def presenceArg : Bool → domain_names.Presence
+  | false => .Absent
+  | true => .Present
+
 /-- The spec presence facts as the translated argument the caller passes. -/
 def identifiersArg (ids : DomainNames.PresentedIdentifiers) : domain_names.PresentedIdentifiers :=
-  { dns_id := ids.dnsId, srv_id := ids.srvId, uri_id := ids.uriId,
-    supported_application_id := ids.supportedApplicationId }
+  { dns_id := presenceArg ids.dnsId, srv_id := presenceArg ids.srvId,
+    uri_id := presenceArg ids.uriId,
+    supported_application_id := presenceArg ids.supportedApplicationId }
+
+theorem presence_round (b : Bool) : DomainNameMatch.presenceView (presenceArg b) = b := by
+  cases b <;> rfl
 
 theorem identity_round (i : DomainNames.DnsIdentity) : identityView (identityArg i) = i := by
   cases i <;> rfl
@@ -59,7 +68,9 @@ theorem encoding_round (e : DomainNames.SanEncoding) : encodingView (encodingArg
   cases e <;> rfl
 
 theorem identifiers_round (ids : DomainNames.PresentedIdentifiers) :
-    DomainNameMatch.identifiersView (identifiersArg ids) = ids := rfl
+    DomainNameMatch.identifiersView (identifiersArg ids) = ids := by
+  obtain ⟨dns, srv, uri, application⟩ := ids
+  simp only [DomainNameMatch.identifiersView, identifiersArg, presence_round]
 
 /-- The translated argument types, viewed only by projecting their stored octets,
 label slices and SNI entries. -/

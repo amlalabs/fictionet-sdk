@@ -6,9 +6,10 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_core::domain_names::{
-    Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
-    dns_id_match, host_name, http_host, http_uri_host, name_valid, preferred_name, reg_name,
-    same_name, same_reg_name, sni_host_name, sni_list_valid, uncompressed,
+    Label, Presence, PresentedIdentifiers, ServerName, absolute_host_name, case_equal,
+    common_name_match, dns_id_match, host_name, http_host, http_uri_host, name_valid,
+    preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
+    uncompressed,
 };
 use std::hint::black_box;
 
@@ -70,10 +71,10 @@ fn identity(bencher: Bencher<'_, '_>, case: &str) {
         assert!(dns_id_match(left, right));
     }
     let absent = PresentedIdentifiers {
-        dns_id: false,
-        srv_id: false,
-        uri_id: false,
-        supported_application_id: false,
+        dns_id: Presence::Absent,
+        srv_id: Presence::Absent,
+        uri_id: Presence::Absent,
+        supported_application_id: Presence::Absent,
     };
     Bench::new(bencher)
         .steady_state()

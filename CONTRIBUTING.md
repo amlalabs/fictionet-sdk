@@ -59,6 +59,13 @@ A quantity carries its unit in its name: `timeout_ms`, `size_bytes`,
 `retries_min`. Names then sort with the quantity they limit, and a mix of
 units shows at the call.
 
+A two-state field or argument whose meaning isn't obvious from its name
+is an enum with named cases, not a bool: `role: Role` with `Client` and
+`Server`, not `client: bool`. Where Aeneas refuses such an enum, the bool
+stays, with an allow that says why. In translated code, copy the field
+into a local before matching on it: a `matches!` on a field read through
+a borrow of a struct that holds a borrow stops Aeneas.
+
 Per-packet and per-record work allocates nothing: buffers come from the
 constructor. A benchmark of such an operation calls
 `Bench::steady_state`, which fails it when a call after the first allocates.
