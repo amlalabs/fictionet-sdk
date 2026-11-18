@@ -1,228 +1,262 @@
 # MPTCP Rust engine handoff
 
-Worktree `engine-mptcp`, branch `rebuild/engine-mptcp`. Main at
-`9be173b9e7` was merged as `74d45e1087`, and main at `0a52c6c621` was
-merged as `fd7bf3abbd`. `rebuild/deepfix-mptcp` at `ebdcb0ec0c` is
-already an ancestor and has no subsequent spec changes.
+Branch `rebuild/engine-mptcp`, worktree `engine-mptcp`. Main
+`017a3e635c` was merged as `77106773bc` and main `3b1fbe3413`
+as `c1b934cade`. The MPTCP spec branch `rebuild/deepfix-mptcp`
+is still at ancestor `ebdcb0ec0c`.
 
 ## Done
 
-- Added `fictionet-engine-mptcp` with allocation-free DSS sequence
-  lifting and checksums. It uses the MPTCP codec's sequence type and the
-  shared `Internet` checksum implementation. The lifted result uses
-  `u128` so the last representable reference can resolve beyond one
-  64-bit epoch. The input reference accepts a connection-relative
-  `u64`; a full connection must choose and prove its epoch representation.
-- Changed the MPTCP codec's length check and DSS parser to use comparisons
-  and matches. The translation formerly called opaque `RangeInclusive::contains`,
-  `Option::map_or`, and `bool::then_some` on the DSS witness path. The
-  parser now appends sequence octets directly and shares that operation
-  with its existing streaming entry point.
-- Main's `MptcpEngine.Interface.RefusalQueue.undrained_join_refusals_unbounded`
-  exhibits an unbounded queue in its spec implementation. The new
-  `MptcpRustProofs.Capacity.no_host_effect_bound` states the consequence for
-  every implementation meeting `Interface.Obligations`, with one passive
-  socket and an identical well-formed JOIN SYN per peer event.
-- `dss::check_mapping` combines lifting and checksum validation of a parsed
-  DSS mapping. The checksum uses the full wire residue even if promotion
-  crosses 64 bits. The caller provides the complete mapping payload in order
-  and applies checksum negotiation when the field is absent.
-- `MptcpRustProofs.Capacity.address_retries_unbounded` starts at `Initial`,
-  negotiates MPTCP, then repeats one valid ADD_ADDR command and drains after
-  each refresh. For every bound there is a finite run ending above that
-  bound in `addressPending` with an empty output queue. The run needs only
-  one live path and one advertised identity. `no_address_retry_bound`
-  transfers the result to the view of every implementation satisfying
-  `Interface.Obligations` at the witness configuration.
-- Added `dss::Declaration::compatible` for send and receive mapping
-  validation. The comparison uses the first shared subflow byte on one
-  path and subtracts ordered coordinates to avoid overflow at a range
-  endpoint. It excludes the DATA_FIN sequence octet from the subflow
-  range. The declaration view preserves all fields, including checksum
-  and wire width.
-- `MptcpRustProofs.Capacity.no_incarnation_slot_bound` reaches exactly
-  any specified number of incarnations with all three host output queues
-  empty. The construction repeats `start` with one seed belonging to the
-  entropy service and drains after each start.
-  `no_finite_host_state_set` shows that any finite enumeration of
-  implementation host states omits such a reachable host. This holds
-  even for an implementation that encodes its logical slots indirectly.
-- `MptcpRustProofs.Capacity.sent_history_unbounded` starts at `Initial`,
-  establishes one path and sends a byte. It repeats the same admitted
-  dispatch at the same time and drains immediately after each dispatch.
-  Both `sent` and `sentMappings` exceed any proposed bound while output
-  ends empty. `no_transmission_history_bound` transfers both counts to
-  every implementation satisfying `Interface.Obligations` for the
-  witness configuration.
+- The DSS crate provides allocation-free 32-bit and 64-bit sequence
+  lifting, checksum generation and validation, and immutable mapping
+  comparison. The comparison uses the first common subflow byte, avoids
+  overflow at either range endpoint, and excludes DATA_FIN from the
+  subflow range. The declaration view preserves checksum and wire width.
+- The codec parser used by the witnesses translates its DSS length and
+  optional-field checks and shares sequence-octet assembly with its
+  streaming entry point. The codec changes were necessary to avoid
+  opaque calls in Lean on this path.
+- The mapping checker now returns distinct pre-origin, checksum-presence
+  and checksum-value errors. It requires the MP_CAPABLE checksum decision.
+  An infinite mapping with a negotiated checksum requires literal zero
+  and skips the payload scan. For finite checks, the pseudo-header uses
+  the full sequence residue, including when the lift crosses a 64-bit
+  boundary. The caller supplies all covered finite-mapping data in order,
+  excluding the DATA_FIN sequence octet. The checked lift takes a
+  connection-relative `u64` reference and can output a `u128` offset.
+  The full connection still needs to choose and prove an epoch
+  representation. The original `resolve` retains the model's zero floor.
+- The spec-side counterexamples cover unbounded host reset effects,
+  address retries, incarnation slots and both outgoing transmission
+  histories. They also cover the empty ACK mapping fit, the blocked
+  empty-stream DATA_FIN dispatch and the malformed standalone DATA_FIN
+  accepted on receive.
+
+## Review verdicts
+
+- **Active close of an empty stream — confirmed, open in the spec.**
+  `Close.active_empty_close_blocks_dispatch` builds a run from
+  `Initial` through active open, SYN/ACK and close. The sole path
+  is functioning and both windows are positive. DSN 1 and count 0
+  follow from the empty send queue. `DispatchAllowed` simultaneously
+  demands mapping SSN 1 and 0. `Close.standalone_data_fin_body` shows
+  the transition body already emits the required option and arms its
+  retry when called on the standalone candidate. Spec proof commit
+  `c3abc7e2e8`. [RFC 8684 §3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.3)
+- **DSN promotion changes checksum input — confirmed and fixed in Rust
+  and the translated checker proof, `54dbe85316`.** IDSN 1, reference
+  zero and long wire DSN zero previously verified with DSN 1. The checker
+  now rejects pre-origin lifts and preserves all received bits of every
+  valid lift. The current receive model still uses the zero-clamped
+  `resolve` for declaration and fallback processing.
+  [RFC 8684 §3.3.1, Figure 10](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
+- **Infinite mapping uses the finite checksum — confirmed and fixed,
+  `54dbe85316`.** With DSN and SSN both 1 and zero length, the
+  finite algorithm returns `0xfffd`. The checker now requires the
+  negotiated field to be zero or the unnegotiated field to be absent.
+  [RFC 8684 §3.3.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1) ·
+  [RFC 8684 §3.7](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.7)
 
 ## Open in order
 
-1. Add room to host admission before `Parts.hostOf` steps an input. Size
-   `tcpEffects`, `toTcp` and `toApp` in the host configuration and reserve
-   space for the complete batch across all three queues before mutating
-   any socket or incarnation. In `Parts.tcpEvent` the unknown-token JOIN
-   branch needs exactly one `tcpEffects` slot and no other queue slot.
-   When room is unavailable, leave the arrival with its source, leave the
-   host unchanged, and let the driver drain and retry it. State
-   `Obligations.host` for admitted inputs and add an unchanged, no-enabled-
-   step result when admission fails. The admitted unknown-token JOIN still
-   produces the required RST with MP_TCPRST. Include ordinary TCP batches,
-   connection commands and ticks in the rule. Prove that one complete
-   batch fits an empty queue under a valid configuration and that the driver
-   can drain and retry at an admissible time.
+1. In `DispatchAllowed`, add `0 < d.count` to the antecedents of
+   the first-path, pre-Data-ACK SSN 1 rule. Keep the standalone DATA_FIN
+   requirements of wire SSN 0, Data-Level Length 1 and no payload.
+   Add a reachable active-open → close → allowed standalone dispatch
+   witness with the emitted DSS option and armed timer. Require
+   progress for an empty close on a functioning first path with send
+   window, so the conditional dispatch clause in `Progress` cannot
+   miss this case.
+   [RFC 8684 §3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.3)
+2. Specify host output room. Give `tcpEffects`, `toTcp` and
+   `toApp` configured capacities. Reserve the complete batch across
+   all three before mutating any socket or incarnation in
+   `Parts.hostOf`. Unknown-token JOIN needs one `tcpEffects` slot
+   and still emits the required RST with MP_TCPRST when admitted. When
+   the batch cannot fit, leave the arrival with its source and the host
+   unchanged. Extend admission and `Obligations.host` to ordinary TCP
+   arrivals, connection commands and ticks. Prove a complete batch
+   fits empty queues and the driver can drain and retry at an
+   admissible time.
    [RFC 8684 §§3.2, 3.6, 3.9](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.2) ·
    [RFC 9293 §3.10.7.1](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.10.7.1)
-2. Bound retained connection state. `Allowed.advertise` permits refreshing
-   an Address ID with the same address. `act` appends a retry row for every
-   call, while `drain` clears only output. Upsert the timer for a repeat of
-   the same `(Address ID, address, optional port)`. Specify whether a port
-   change supersedes the older retry or keeps it in separately bounded
-   storage. Keep the existing emission and duplicate-ACK rules, and cancel
-   only the matching advertisement on echo. The receive-side Address ID
-   and address rule still permits refreshing the same address with a new
-   port. Address removal also needs to retire the corresponding retry rows.
-   The one-byte retransmission trace proves that `dispatch` appends to
-   `sent` and `sentMappings` on every repeat with `includeMapping`. Make
-   those histories describe live transmissions and their immutable
-   coverage. Upsert exact repeats per path and range. Retain distinct
-   subflow copies until the Data ACK and the relevant live TCP ACKs allow
-   release. `release` currently drops the byte prefix but neither list.
-   `recordMapping` deduplicates identical receive declarations, while
-   `deliver` leaves `mappings` intact and `retire` leaves declarations of
-   retired paths in both lists. Keep live retransmission coverage separate
-   from any summary needed to anchor MP_FAIL or fallback. State a
-   retirement predicate that preserves immutable bindings for sequence
-   positions still eligible for input or retransmission. Bound the pending
-   signals and endpoint/tuple policy history as well as mappings and sent
-   data before sizing the Rust tables.
-   [RFC 8684 §3.4.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.4.1) ·
+3. Bound retained connection state. Upsert ADD_ADDR retries on repeat
+   `(Address ID, address, optional port)`, and decide whether a port
+   refresh replaces the prior timer or occupies separately bounded
+   storage. Keep the emission and duplicate-ACK rules, cancel only the
+   matching retry on echo, and retire retry rows on REMOVE_ADDR. Keep
+   live transmission coverage in `sent` and `sentMappings`. Upsert
+   exact repeats by path and range and release distinct subflow copies
+   after both the Data ACK and live TCP ACKs permit release. `release`
+   currently drops the byte prefix while retaining both lists. Retire
+   receive mappings on delivery and path retirement once their
+   immutable bindings can no longer affect accepted inputs. Preserve
+   the MP_FAIL and fallback anchor in a bounded summary. Bound pending
+   signaling and endpoint/tuple policy histories before sizing tables.
    [RFC 8684 §§3.3.1, 3.3.2, 3.3.6](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3) ·
+   [RFC 8684 §3.4.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.4.1) ·
    [RFC 8684 §3.7](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.7)
-3. Specify capacity or caller provision for host incarnations, TCP sockets
-   and key snapshots. A `HostReachable.start` currently needs only a
-   reachable host and a seed from the service, regardless of the number of
-   prior starts. Give `.start` and new-tuple `.socket` a slot reservation
-   premise and define release for terminal incarnations and TCP sockets
-   after their pending effects have been consumed. Refresh snapshots from
-   the admitted live incarnations outside the recipient slot. State which
-   snapshots the incarnation constructor and `.liveKeys` accept, and relate
-   the count to the host capacity. Preserve current-key and tuple ownership
-   invariants and the driver-visible identity of remaining slots.
+4. Specify capacity or caller provision for host incarnations, TCP
+   sockets and key snapshots. Reserve a slot for `.start` and
+   new-tuple `.socket` and name when a terminal incarnation and a TCP
+   socket can be released after consuming pending effects. Refresh
+   snapshots from admitted live incarnations outside the recipient
+   slot. Bound the snapshots the constructor and `.liveKeys` accept
+   by host capacity. Preserve key and tuple ownership and the identities
+   of the remaining slots.
    [RFC 8684 §§3.1–3.2](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.1) ·
    [RFC 9293 §3.4](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.4)
-4. Fix `mappingFits` for finite DSS on a segment with empty data. The
-   model currently accepts an empty ACK at SSN 2 with a finite non-FIN
-   declaration starting at SSN 1 and length 4. Require nonempty TCP data
-   in the ordinary overlap branch. Keep the standalone DATA_FIN case
-   with SSN 0 and Data-Level Length 1 and the separate infinite-mapping
-   path. Recheck mapping acceptance and the wire conformance proofs.
-   [RFC 8684 §§3.3.1, 3.3.3, 3.7](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
-5. Build the full incarnation and host state with stable physical slots,
-   separately represented spec list order and owned payload ranges. Keep TCP
-   generic and bind its validated arrival, signaling duplicate ACK, initial
-   socket, transmit and progress contracts. Use core `TimerTable` for
-   connection, subflow and address retries. Prove the full-state relation,
-   Starts, every two-sided step, Holds/Room/Wake and the top theorem.
-   Exercise handshake, JOIN, data/reinjection, fallback, timers and capacity
-   with translated witnesses. Benchmark full queues and populated slots.
+5. Fix receive-side mapping validity. Require nonempty TCP data in the
+   ordinary overlap branch of `mappingFits`. Keep the standalone
+   DATA_FIN exception with **wire** SSN 0 and Data-Level Length 1.
+   The branch in `declaration` for empty DATA_FIN currently assigns SSN
+   zero before `mappingFits` checks it. Pass the wire SSN through that
+   branch or validate it before normalization. Validate a lifted DSN
+   before committing either finite or infinite mappings and decide how
+   a pre-origin lift is handled on each path. Keep the separate
+   length-zero infinite mapping branch and the requirement to use the
+   received (or promoted) DSN in the finite pseudo-header. Recheck
+   receive, fallback, DATA_FIN and wire conformance proofs.
+   [RFC 8684 §§3.3.1, 3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1) ·
+   [RFC 8684 §3.7](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.7)
+6. Build and relate the whole Rust state. Use stable physical slots with
+   separately represented spec list order, owned payload ranges, and
+   core `TimerTable` for connection, subflow and address retries. Keep
+   TCP a static generic parameter and bind validated arrival, signaling
+   duplicate ACK, initial socket, transmit and progress. Prove Starts,
+   both sides of every step, Holds/Room/Wake and the top obligations.
+   Exercise handshake, JOIN, reinjection, fallback, timers and
+   capacity with translated witnesses, then measure full queues and
+   populated connection and subflow tables.
 
 ## Coverage
 
-The crate implements DSS primitives and checks parsed and overlapping
-mappings. Whole incarnation steps, the full-state relation, Starts,
-Holds/Room/Wake and the top refinement are open. The missing incarnation inputs are
-`liveKeys`, `listen`, `open`, `packet`, `send`, `dispatch`, `join`,
-`receive`, `close`, `fastClose`, `advertise`, `remove`, `priority`,
+The crate covers DSS primitives. Whole-step Rust proofs, translated
+connection and host state, Starts, the full-state relation,
+Holds/Room/Wake, the generic TCP binding and the top theorem remain open. The current spec forces reachable states beyond any fixed
+host-state representation, including under a nonempty entropy service
+with a single reusable seed. A Rust-only capacity refusal would violate
+the host obligations.
+
+Missing incarnation inputs are `liveKeys`, `listen`, `open`,
+`packet`, `send`, `dispatch`, `join`, `receive`, `close`,
+`fastClose`, `advertise`, `remove`, `priority`,
 `handshakeAckError`, `tcpRto`, `tcpProgress`, `recoverSingle`,
-`addressInvalid`, `failed`, `pathClosed`, `tick`, and `drain`.
-The missing host inputs are `start`, `socket`, `tcp`, `input`, and
-`drain`. The general host capacity theorem is a spec result. The DSS
-proofs concern the translated functions.
+`addressInvalid`, `failed`, `pathClosed`, `tick` and `drain`.
+Missing host inputs are `start`, `socket`, `tcp`, `input` and
+`drain`.
 
-## Proofs and checks
+## Proofs and witnesses
 
-- `MptcpRustProofs.resolve_spec` proves that translated `resolve` returns
-  the spec's relative offset for either wire width, given the key's IDSN
-  and any representable reference.
-- `MptcpRustProofs.checksum_spec` proves that translated `checksum`
-  returns the exact spec checksum for any pseudo-header and payload slice.
-  `MptcpRustProofs.checksum_valid_spec` proves that translated validation
-  returns the spec's verdict for every 16-bit field.
-- `MptcpRustProofs.check_mapping_spec` proves the combined function returns
-  the spec's lifted offset and optional checksum verdict at the key's full
-  wire residue for every parsed mapping and payload slice.
-- `MptcpRustProofs.Mapping.compatible_spec` proves translated `compatible`
-  always returns a Boolean and returns true exactly when the spec's
-  `Compatible` condition holds on the two declaration views. It applies to
-  all machine-representable declarations without an endpoint bound or an
-  assumption about the order of the two rows.
-- `MptcpRustProofs.Mapping.empty_segment_mapping_fits` evaluates the spec
-  fit check on the empty finite non-FIN ACK described above and proves the
-  result is true for any tuple.
-- `MptcpRustProofs.Witness.short_mapping_received` runs the translated
-  parser and `check_mapping` on a short mapping spanning a 32-bit wrap
-  with an odd payload and DATA_FIN. It returns offset 19 and accepts the
-  checksum. `corrupt_mapping_rejected` runs the same path with one altered
-  data octet and rejects the checksum. Both witnesses exercise the DSS
-  subroutine and the Aeneas translation. `decoded_mapping_immutable`
-  feeds the same wire option into the translated parser, DSN lift and
-  overlap check. The two common bytes agree with the long declaration
-  starting at DSN 20, and the check returns false if that declaration
-  starts at DSN 21. The capacity traces execute the Lean model.
-- The spec-facing proof files use legacy imports because Lean rejects a
-  `module` importing the existing legacy `MptcpEngineSpec`.
-  The translation and its arithmetic and checksum proof modules use
-  the module system.
-- Rust tests passed for the engine (seven) and codec (four). Formatting
-  and documentation passed. Engine Clippy on all targets and codec
-  library Clippy passed with `--no-deps -- -D warnings`. Dependency
-  linting fails on existing core lints, and codec test linting fails on
-  two closures in the shared `codec/tests/drive/mod.rs`. Aeneas generation
-  and the freshness check passed for both crates.
+Names below are under `MptcpRustProofs`.
 
-The default Lean build passed with `--wfail` after the final main merge.
-The verification gate passed for both packages and records this worktree
-at `fd7bf3abbd`. The engine translation has zero declarations without
-bodies. The codec has two existing declarations without bodies, and zero
-audited theorems depend on them.
-[Gate record](../engine-mptcp-target/verify-runs/1795008509861800766.json)
+- `resolve_spec` gives the model's relative offset for both widths and
+  any representable reference. `Dsn.resolve_checked_words` identifies
+  the checked lift including refusal before the IDSN.
+  `checked_offset_eq_resolve` shows every accepted offset agrees with
+  the existing model. `mapping_wire_residue` proves that the Rust
+  pseudo-header word from an accepted lift equals the original long
+  field or has the original low 32 bits for a short field.
+- `checksum_spec` returns the model's checksum for every pseudo-header
+  and slice. `checksum_valid_spec` returns the model's Boolean for all
+  16-bit fields. `check_mapping_spec` gives the complete four-case
+  checked verdict for every mapping, payload and negotiation flag.
+- `Mapping.compatible_spec` returns a Boolean for every pair of
+  representable declarations, with true exactly when the model's
+  `Compatible` holds. `Mapping.empty_segment_mapping_fits`
+  shows the model accepts a length-four non-FIN mapping starting at
+  SSN 1 on an empty ACK at SSN 2.
+- The witnesses `Witness.short_mapping_received` and
+  `Witness.corrupt_mapping_rejected` parse a wire DSS option with a
+  short DSN crossing wrap, an odd payload and DATA_FIN. The correct
+  octets return valid offset 19. One changed octet returns a checksum
+  error. `Witness.mapping_before_origin` parses a long field which
+  used to pass with a clamped checksum input and returns a pre-origin
+  error. `Witness.infinite_mapping_negotiation` parses and checks five
+  combinations of the zero field, no field and the nonzero finite
+  checksum against MP_CAPABLE negotiation.
+  `Witness.decoded_mapping_immutable` resolves a parsed short
+  declaration and compares it to two overlapping long declarations.
+  The matching DSN 20 is compatible and DSN 21 conflicts.
+- `Close.active_empty_close_blocks_dispatch` and
+  `Close.standalone_data_fin_body` give the spec send counterexample
+  and evaluate the disabled transmit body. In
+  `Close.nonzero_standalone_fin_ssn_accepted`, a reachable connection
+  receiving an empty DATA_FIN with wire SSN 7 records FIN at DSN 1
+  and advances `rcvNxt` from 1 to 2. These traces run the Lean
+  protocol model.
+- `Capacity.no_host_effect_bound` shows that every implementation of
+  `Interface.Obligations` can accumulate unbounded TCP reset effects
+  from repeated valid unknown-token JOINs arriving at one passive
+  socket before a drain. `Capacity.no_incarnation_slot_bound` reaches
+  exactly any requested number of incarnations with all output queues
+  empty. `Capacity.no_finite_host_state_set` shows every finite
+  enumeration of host states misses a reachable one.
+- `Capacity.address_retries_unbounded` starts at `Initial` and
+  refreshes one address after establishing a path, draining each time.
+  `Capacity.sent_history_unbounded` starts at `Initial`, establishes
+  a path and redispatches one admitted byte at the same time, draining
+  after every dispatch. The first trace grows the retry rows arbitrarily
+  and the second grows both sent histories arbitrarily.
+  `Capacity.no_address_retry_bound` and
+  `Capacity.no_transmission_history_bound` transfer the respective counts
+  to any implementation satisfying the incarnation obligations.
 
-The new workspace member causes Cargo to add a local package entry
-to its lockfile. The lockfile entry is outside the requested edit
-scope. A fresh checkout needs one unlocked Cargo invocation before
-running commands with `--locked`.
+## Checks
+
+Rust tests passed for the engine (nine) and codec (four). Formatting and
+documentation passed. Engine Clippy on all targets and codec library
+Clippy passed with `--no-deps -- -D warnings`. Dependency linting fails
+on existing core warnings. Codec test linting with `--no-deps` fails on
+two redundant closures in the shared `codec/tests/drive/mod.rs`.
+Aeneas generation and freshness passed for both crates. The default
+MPTCP Lean build passed with `--wfail`.
+
+The verification gate passed for the engine and codec. The record names
+this worktree at `c1b934cade`. The engine translation has zero
+declarations without bodies. The codec has two existing declarations
+without bodies, and zero audited theorems depend on them.
+[Gate record](../engine-mptcp-target/verify-runs/1795010817754383614.json)
+
+The workspace member makes Cargo add a local package entry to the lockfile.
+That entry is outside the requested edit scope. A fresh checkout needs an
+unlocked Cargo invocation before using `--locked`.
 
 ## DSS measurements
 
-`cargo bench -p fictionet-engine-mptcp --bench dss` on a Ryzen 9 9900X,
-pinned to logical CPU 22. These are primitive benchmarks. The checksum
-feeds the shared codec a 1,460-byte slice. The combined mapping check uses a
-32-bit DSN crossing a wrap and includes DATA_FIN in the wire length. The
-overlap benchmark cycles over 32 populated pairs of 1,460-byte
-declarations on the same path, with two conflicting pairs. Each operation
-compares one pair of rows. The codec sequence field is 16 bytes, the
-parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
+Ryzen 9 9900X, pinned to logical CPU 22. The checksum feeds the shared codec
+a 1,460-byte slice. The finite mapping uses a short DSN crossing wrap, a
+negotiated checksum and DATA_FIN. The infinite mapping has a negotiated
+zero field. The overlap benchmark cycles over 32 populated pairs of
+1,460-byte declarations on the same path, with two conflicting pairs.
+Each operation compares one pair. The codec sequence field is 16 bytes,
+the parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
 
 | Operation | ns/op | Instructions/op | Steady-state allocations/op |
 | --- | ---: | ---: | ---: |
-| Driver baseline | 0.46 | 6 | 0 |
-| Short DSN lift | 1.36 | 35 | 0 |
-| DSS checksum, 1,460 bytes | 372.85 | 6,628 | 0 |
-| DSS mapping check, 1,460 bytes and DATA_FIN | 367.71 | 6,671 | 0 |
-| Compare overlapping declarations | 2.97 | 65 | 0 |
+| Driver baseline | 0.33 | 6 | 0 |
+| Short DSN lift | 1.44 | 36 | 0 |
+| DSS checksum, 1,460 bytes | 370.39 | 6,630 | 0 |
+| DSS mapping check, 1,460 bytes and DATA_FIN | 377.40 | 7,040 | 0 |
+| Infinite DSS mapping and negotiated checksum | 2.35 | 52 | 0 |
+| Compare overlapping declarations | 2.64 | 66 | 0 |
 
-Times are medians of five runs of one million iterations. Instruction counts include
-the loop and use the difference between 100,000 and 2,000,000 iterations
-under `perf stat -e instructions:u`, three repeats per count.
-Separate glibc `libmemusage` runs reported the same 10 malloc, three
-realloc and one calloc calls at both iteration counts for every workload.
+Times are medians of five runs of one million iterations. Instruction
+counts include loop overhead and use the difference from 100,000 to
+2,000,000 iterations under `perf stat -e instructions:u` with three
+repeats per count. Separate glibc `libmemusage` runs reported the same
+10 malloc, three realloc and one calloc calls at both iteration counts
+for each workload. These measurements cover the DSS primitives.
 
 ## Implementation commits
 
-- `67df7ccc4d` makes the codec's DSS parser executable in translation.
-- `1fcb8149f2` adds the engine crate, DSS arithmetic, and the host queue counterexample.
-- `61c5d2dfa4` checks parsed mappings and runs the translated codec witnesses through the new function.
-- `a20318b79b` proves the unbounded retry rows with output drained.
-- `b9bf45508f` implements and verifies immutable DSS mapping comparisons.
-- `98750d89d7` proves host slot growth and drained retransmission history
-  growth, and demonstrates the empty-ACK fit issue in the spec.
+- `67df7ccc4d` translates the codec's DSS parser without opaque calls in
+  the witness path.
+- `1fcb8149f2` adds the Rust crate, DSS arithmetic and host queue proof.
+- `61c5d2dfa4` adds the mapping checker and translated codec witnesses.
+- `a20318b79b` proves unbounded retry rows with drained output.
+- `b9bf45508f` implements and verifies immutable mapping comparisons.
+- `98750d89d7` proves host slot and transmission history growth and
+  demonstrates the empty-ACK fit issue.
+- `54dbe85316` fixes checked DSN lifting and infinite DSS checksums.
+- `c3abc7e2e8` proves the standalone DATA_FIN send and receive defects.
