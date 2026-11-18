@@ -5,8 +5,8 @@ public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_shift_down_loop
-public import FictionetEngineHttp3.Groups.rows_Rows_get
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

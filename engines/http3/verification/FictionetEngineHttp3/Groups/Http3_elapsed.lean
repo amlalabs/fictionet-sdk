@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_plus_upper
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

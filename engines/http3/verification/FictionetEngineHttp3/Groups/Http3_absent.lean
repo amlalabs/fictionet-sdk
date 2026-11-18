@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Kind
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

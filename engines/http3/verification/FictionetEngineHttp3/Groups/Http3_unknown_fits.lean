@@ -7,7 +7,7 @@ public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.is_ignored
 public import FictionetEngineHttp3.Groups.rows_Rows
-public import FictionetEngineHttp3.Groups.rows_Rows_get
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 @[expose] public section

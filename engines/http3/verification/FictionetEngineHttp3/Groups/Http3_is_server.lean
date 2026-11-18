@@ -5,10 +5,9 @@ public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
-public import FictionetEngineHttp3.Groups.is_ignored
-public import FictionetEngineHttp3.Groups.critical_kind
+public import FictionetEngineHttp3.Groups.row_retirable
 public import FictionetEngineHttp3.Groups.rows_Rows
-public import FictionetEngineHttp3.Groups.rows_Rows_get
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,19 +36,6 @@ def Http3.is_server
   let b ← client self.config.role
   ok (¬ b)
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::retirable]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.retirable
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (row : Row) :
-  Result Bool
-  := do
-  let b ← critical_kind row.kind
-  let b1 ← Http3.is_server self
-  let b2 ← is_ignored row.kind
-  ok ((((¬ row.receiving_open) && (¬ row.sending_open)) && (¬ b)) && (b1 ||
-    b2))
-
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_retire]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.prepare_retire
@@ -62,8 +48,9 @@ def Http3.prepare_retire
   | none => ok none
   | some «at» =>
     let r ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
-    let b ← Http3.retirable self r
-    if b
+    let b ← Http3.is_server self
+    let b1 ← row_retirable r b
+    if b1
     then ok (some (Transition.Retire «at», self.charge))
     else ok none
 
