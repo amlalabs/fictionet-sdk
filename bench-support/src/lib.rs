@@ -4,10 +4,13 @@
 //!
 //! - divan's [`AllocProfiler`](divan::AllocProfiler) as the global
 //!   allocator, so divan reports allocations per call next to the time;
-//! - the user-space instructions per call, counted in process around a loop
-//!   of calls with Linux's `perf_event_open` and printed in a table after
-//!   divan's. Instruction counts change little from run to run and from
-//!   machine load, so they are the number to compare between two versions.
+//! - the instructions per call, counted in process around a loop of calls
+//!   and printed in a table after divan's. Instruction counts change little
+//!   from run to run and from machine load, so they are the number to
+//!   compare between two versions. On Linux the count is this thread's
+//!   user-space instructions, from `perf_event_open`. On Apple silicon it is
+//!   the whole process's instructions, user and kernel, from
+//!   `proc_pid_rusage`, which needs no rights; it reads a little higher.
 //!   Elsewhere, or where the kernel refuses the counter, the table says so
 //!   and the benchmarks still run;
 //! - throughput: [`Bench::bytes`] and [`Bench::items`] give divan a counter,
@@ -95,8 +98,8 @@ pub fn main() {
     }
     println!();
     match instructions::Counter::open() {
-        None => println!("Instructions per call: no counter here (Linux perf_event_open only)."),
-        Some(_) => println!("Instructions per call (user space, counted in process):"),
+        None => println!("Instructions per call: no counter here."),
+        Some(_) => println!("Instructions per call ({}):", instructions::Counter::WHAT),
     }
     let width = rows.iter().map(|row| row.name.len()).max().unwrap_or(0);
     for row in rows.iter() {
@@ -321,7 +324,10 @@ mod instructions {
     #[cfg(target_os = "linux")]
     pub use linux::Counter;
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    pub use macos::Counter;
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub use elsewhere::Counter;
 
     #[cfg(target_os = "linux")]
@@ -362,6 +368,9 @@ mod instructions {
         }
 
         impl Counter {
+            /// What the count covers.
+            pub const WHAT: &str = "user space, this thread, perf_event_open";
+
             /// A stopped counter, or `None` where the kernel refuses one.
             pub fn open() -> Option<Counter> {
                 let attributes = Attributes {
@@ -437,12 +446,90 @@ mod instructions {
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    #[allow(unsafe_code)]
+    mod macos {
+        use std::cell::Cell;
+
+        /// The instructions this process has retired, user and kernel, as
+        /// `proc_pid_rusage` reports them: no rights needed. Apple silicon
+        /// counts them; an Intel Mac reports zero, and then there is no
+        /// counter.
+        fn retired() -> Option<u64> {
+            // SAFETY: an all-zero rusage_info_v4 is a valid value of it.
+            let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+            // SAFETY: the buffer is a rusage_info_v4, the flavor asked for,
+            // and lives across the call.
+            let done = unsafe {
+                libc::proc_pid_rusage(
+                    libc::getpid(),
+                    libc::RUSAGE_INFO_V4,
+                    (&mut info as *mut libc::rusage_info_v4).cast(),
+                )
+            };
+            if done != 0 {
+                return None;
+            }
+            Some(info.ri_instructions)
+        }
+
+        /// The process's retired instructions between `enable` and
+        /// `disable`, added up. It counts every thread and the kernel's
+        /// work for the process, the call that reads it included, so it
+        /// reads a little above the Linux counter on the same work.
+        pub struct Counter {
+            started: Cell<u64>,
+            total: Cell<u64>,
+        }
+
+        impl Counter {
+            /// What the count covers.
+            pub const WHAT: &str = "user and kernel, whole process, proc_pid_rusage";
+
+            /// A stopped counter, or `None` where the machine counts none.
+            pub fn open() -> Option<Counter> {
+                match retired() {
+                    Some(0) | None => None,
+                    Some(_) => Some(Counter {
+                        started: Cell::new(0),
+                        total: Cell::new(0),
+                    }),
+                }
+            }
+
+            /// Starts counting.
+            pub fn enable(&self) {
+                self.started.set(retired().unwrap_or(0));
+            }
+
+            /// Stops counting; the count stays.
+            pub fn disable(&self) {
+                let now = retired().unwrap_or(0);
+                let counted = now.saturating_sub(self.started.get());
+                self.total.set(self.total.get() + counted);
+            }
+
+            /// Sets the count to zero.
+            pub fn reset(&self) {
+                self.total.set(0);
+            }
+
+            /// The count so far.
+            pub fn read(&self) -> u64 {
+                self.total.get()
+            }
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     mod elsewhere {
         /// No instruction counter off Linux: `open` gives `None`.
         pub enum Counter {}
 
         impl Counter {
+            /// What the count covers.
+            pub const WHAT: &str = "none";
+
             /// A stopped counter, or `None` where the kernel refuses one.
             pub fn open() -> Option<Counter> {
                 None
