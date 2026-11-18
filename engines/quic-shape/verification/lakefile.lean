@@ -16,3 +16,5 @@ package quicShapeProofs where
 @[default_target] lean_lib QuicStreamNamesFacts
 @[default_target] lean_lib QuicStreamAdmission
 @[default_target] lean_lib QuicStreamNamesWitness
+@[default_target] lean_lib QuicStreamControl
+@[default_target] lean_lib QuicStreamControlWitness

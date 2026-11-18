@@ -3,6 +3,8 @@
 
 use fictionet_core::{Holds, Piece, Source};
 
+pub mod control;
+
 const ID_LIMIT: u64 = 4611686018427387904;
 const COUNT_LIMIT: u64 = 1152921504606846976;
 
