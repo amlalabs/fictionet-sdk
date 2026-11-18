@@ -90,6 +90,10 @@ package dhcpEngineSpec where
 /-- The wake moment: the earliest clock reading with a due timer. -/
 @[default_target] lean_lib DhcpClientWake
 
+/-- The addresses the host may use, and the count that finds a queued
+DHCPRELEASE. -/
+@[default_target] lean_lib DhcpClientAddresses
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
