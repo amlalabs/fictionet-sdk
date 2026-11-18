@@ -51,17 +51,34 @@ structure Resource (f : Formats) (p : Profile) where
   revoked : Table Revoked p.limits.entries := .empty
   subjects : Table Subject p.limits.entries := .empty
 
+inductive Withdrawal where
+  | agentToken | resourceToken
+
+def Withdrawal.error : Withdrawal → Error
+  | .agentToken => .revokedAgentToken
+  | .resourceToken => .revokedResourceToken
+
 structure Approval (f : Formats) where
   challenge : ResourceClaims f
   presentedExpiry : Time
   proposal : Proposal f
   owner : Key
   ownerSubject : Name
+  ownerToken : TokenRef
   pending : Name
   deadline : Time
   status : Option Decision := none
+  withdrawal : Option Withdrawal := none
 
 def Approval.operation (approval : Approval f) : Operation := approval.proposal.call.operation
+
+/-- A signed withdrawal stays with the pending exchange until it is retired,
+    even if the token's entry in the revocation table can be discarded. -/
+def Approval.withdraw (row : Approval f) (cause : Withdrawal) (token : TokenRef) : Approval f :=
+  let dependency := match cause with
+    | .agentToken => row.ownerToken
+    | .resourceToken => row.challenge.common.ref
+  if dependency = token ∧ row.withdrawal.isNone then {row with withdrawal := some cause} else row
 
 structure PersonServer (f : Formats) (p : Profile) where
   approvals : Table (Approval f) p.limits.entries := .empty
@@ -457,12 +474,16 @@ def receivePersonServerRevocationScanning [Monad m] [MonadExceptOf Error m] [Sca
   let some endpoint := p.personRevokeEndpoint | throw .invalidInput
   let some input := req.signature | throw .invalidSignature
   let .server _ metadata _ := input.key | throw .unsupportedScheme
-  let issuer ← match metadata with
-    | .agent => pure p.agentProvider
-    | .resource => pure p.resource
+  let (issuer, cause) ← match metadata with
+    | .agent => pure (p.agentProvider, Withdrawal.agentToken)
+    | .resource => pure (p.resource, Withdrawal.resourceToken)
     | _ => throw .unsupportedIssuer
   let revoked ← recordRevocationScanning p api ps.revoked now req notice endpoint issuer metadata
-  return { ps with revoked }
+  Scan.visits fun _ => ps.approvals.rows.length
+  let approvals : Table (Approval f) p.limits.entries :=
+    ⟨ps.approvals.rows.map (fun row => row.withdraw cause ⟨issuer, notice.jti⟩),
+      by simpa using ps.approvals.bounded⟩
+  return { approvals, revoked }
 
 def receivePersonServerRevocation (p : Profile) (api : Interface f) (ps : PersonServer f p)
     (now : Time) (req : Request f) (notice : Revocation) : Except Error (PersonServer f p) :=
@@ -540,6 +561,8 @@ def pollApprovalScanning [Monad m] [MonadExceptOf Error m] [Scan m]
   if approval.owner ≠ agent.key ∨ approval.ownerSubject ≠ agent.sub then throw .wrongKey
   Scan.visits fun _ => ps.approvals.rows.length
   let remaining := {ps with approvals := ps.approvals.keep fun row => row.pending != pending}
+  if let some withdrawal := approval.withdrawal then
+    return (remaining, .failed withdrawal.error)
   Scan.visits fun _ => ps.revoked.rows.length
   if isRevoked ps.revoked s.now approval.challenge.common.ref then
     return (remaining, .failed .revokedResourceToken)
@@ -607,8 +630,10 @@ def personIssueScanning [Monad m] [MonadExceptOf Error m] [Scan m]
     let deadline := expiresAt s.now p.limits.pendingTTL
     Scan.visits fun _ => ps.approvals.rows.length
     let approvals ← fromExcept (ps.approvals.add
-      ⟨c, originalExpiry, ⟨doc.reference, doc.bytes, proposed⟩, agent.key, agent.sub, s.pending,
-        deadline, none⟩)
+      { challenge := c, presentedExpiry := originalExpiry
+        proposal := ⟨doc.reference, doc.bytes, proposed⟩
+        owner := agent.key, ownerSubject := agent.sub, ownerToken := agent.common.ref
+        pending := s.pending, deadline })
     return ({ps with approvals}, .pending ⟨p.personServer, s.pending, p.limits.retryAfter⟩)
   | .release .. => throw .invalidDocument
 

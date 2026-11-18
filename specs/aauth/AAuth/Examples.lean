@@ -13,6 +13,7 @@ public def sender : Key := ⟨40, .ed25519⟩
 public def otherSender : Key := ⟨41, .ed25519⟩
 private def serverKey : Key := ⟨42, .ed25519⟩
 private def providerKey : Key := ⟨43, .ed25519⟩
+private def resourceKey : Key := ⟨44, .ed25519⟩
 private def identity : Identity := ⟨personServer, 50, none, none⟩
 
 private def classRef : R3Ref := ⟨60, 61⟩
@@ -168,7 +169,7 @@ private def validDocument (d : Document fixture) : Prop :=
 private def interface : Interface fixture :=
   { validIssuer := fun i => i = provider ∨ i = personServer ∨ i = resource
     issuerOK := fun _ => inferInstance
-    jwkOK := fun k => k = sender ∨ k = otherSender ∨ k = serverKey ∨ k = providerKey
+    jwkOK := fun k => k = sender ∨ k = otherSender ∨ k = serverKey ∨ k = providerKey ∨ k = resourceKey
     keyOK := fun _ => inferInstance
     supports := fun a => a = .ed25519
     supportsAlgorithm := fun _ => inferInstance
@@ -181,6 +182,7 @@ private def interface : Interface fixture :=
     actorKey := fun id metadata kid =>
       if id = personServer ∧ metadata = .person ∧ kid = serverKey.id then some serverKey
       else if id = provider ∧ metadata = .agent ∧ kid = providerKey.id then some providerKey
+      else if id = resource ∧ metadata = .resource ∧ kid = resourceKey.id then some resourceKey
       else none
     thumbprint := Key.id
     signedResource := fun c => claimsFields (.resource c)
@@ -472,6 +474,42 @@ public def revokedAgentRequest : Except Error Unit := do
 
 set_option maxRecDepth 4096 in
 public theorem person_server_rejects_revoked_agent : revokedAgentRequest = .error .revokedJwt := by rfl
+
+public def withdrawnApproval (cause : Withdrawal) : Except Error (Error × Error) := do
+  let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
+  let .agent agent := agentToken.claims | throw .invalidJwt
+  let starting := {agent.common with jti := 201, exp := 23}
+  let shortLived := fixtureToken (.agent {agent with common := starting})
+  let issue ← signAgentRequest (config sender) 21 shortLived issue
+  let (queued, pending) := PersonServer.step profile (withResourceFetch resourceState 21) {}
+    ⟨21, 0, 110, 132⟩ issue
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 22 awaitPerson pending
+    | throw .invalidInput
+  let .issue request := issue.body | throw .invalidInput
+  let (id, metadata, key, revoked) := match cause with
+    | .agentToken => (provider, Metadata.agent, providerKey, starting)
+    | .resourceToken => (resource, Metadata.resource, resourceKey, request.challenge.claims.common)
+  let some target := profile.personRevokeEndpoint | throw .invalidInput
+  let body : Body fixture := .revoke ⟨revoked.jti, revoked.exp⟩
+  let unsigned : Request fixture := ⟨.post, target, none, some (bodyFields body), none, body⟩
+  let notice := { unsigned with signature := some (signed key 22 (.server id metadata key.id) unsigned) }
+  let approved := queued.decide 22 132 .approve
+  let (withdrawn, .revoked) := PersonServer.step profile interface approved {now := 22} notice
+    | throw .invalidInput
+  let (_, some (.person poll)) ← agentPoll (config sender) 24 waiting | throw .invalidInput
+  let (retired, .failed reason) := PersonServer.step profile interface withdrawn {now := 24} poll
+    | throw .invalidInput
+  let (_, .failed again) := PersonServer.step profile interface retired {now := 25} poll
+    | throw .invalidInput
+  return (reason, again)
+
+set_option maxRecDepth 4096 in
+public theorem renewed_agent_cannot_redeem_withdrawn_approval :
+    withdrawnApproval .agentToken = .ok (.revokedAgentToken, .gone) := by rfl
+
+set_option maxRecDepth 4096 in
+public theorem withdrawn_resource_challenge_retires_pending_approval :
+    withdrawnApproval .resourceToken = .ok (.revokedResourceToken, .gone) := by rfl
 
 public def expiredResourceChallenge : Except Error Error := do
   let (resourceState, _, issue) ← beginPerCall .hold202
