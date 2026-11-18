@@ -2,6 +2,8 @@
 
 ## Done
 
+- The AEAD adapter declares the installed expansion. The direction constructor checks the RFC ceiling, and sealing supplies the cipher with exactly the record extent. Tests cover eight-, sixteen- and 255-octet expansions and verify that unused backing octets remain untouched.
+- Ticket insertion discards a zero-lifetime offer before reserving a table slot or timer, and reports that outcome separately from retention. The one-slot test discards at the issuance time, retains a live ticket at the same time, and verifies that a later discard leaves the full cache unchanged.
 - The continuation merged main at `e186a5e884`, `9be173b9e7`, `0a52c6c621`, `017a3e635c` and `3b1fbe3413`. It merged the TLS spec at `f0b30e3162`, `c2078668f1`, `fc2fde7bed` and `dd957ffaed`. The last main and TLS spec merges are `dd914885cd` and `e76d6618a4`.
 - Continuation implementation commits are `94cfb21412` (compatibility CCS and record admission), `a41d9f4d53` (normal and early exporters), `7069bb72b8` (reassembly storage and retained ranges) and `3a88fffe79` (the full framing entry point and split-header witness).
 - TLS control now shares the live ticket session and FIFO with the transport. It retains the first ClientHello as owned octets, checks the role-specific Finished flag for outgoing compatibility CCS, and preserves a refused record owner across the client's 0.5-RTT window. The read-closed and erased cases discard the record without parsing.
@@ -40,6 +42,8 @@
 | `TlsRust.Sequence.write_available_agrees` | The translated write check accepts exactly within the spec's protected-record sequence budget, reserving the last permitted record for control. |
 | `TlsRust.Sequence.advance_agrees` | An unexhausted direction increments the mathematical sequence, including from the last `u64` nonce to exhaustion, and preserves the installed cipher, IV and limits. |
 | `TlsRust.Sequence.seal_limit_refuses` | Outside that write budget, `seal` reports `SequenceLimit` and returns the exact original traffic state and buffer. |
+| `TlsRust.Sequence.new_expansion` | A direction starts at sequence zero with exactly the cipher's declared expansion if it is at most 255 octets, and construction is refused otherwise. |
+| `TlsRust.TicketProofs.insert_discards_zero` | Insertion with zero lifetime returns the discard outcome and the exact original cache for any owner and cache state. |
 | `TlsRust.TicketProofs.deadline_agrees` | At every representable millisecond, the translated deadline is due exactly when the ticket validity predicate in `Step.tick` is false. |
 | `TlsRust.TransportProofs.tick_clock_refuses` | A clock overflow returns `false` and the exact original transport. The trusted clock contract excludes overflow. |
 | `TlsRust.TransportProofs.tick_erased_step` and `wake_erased` | An in-range tick on an erased endpoint gives a related spec transition. The erased endpoint has no ticket wake. |
@@ -95,3 +99,10 @@ The current control benchmark keeps 15 of 16 effect slots occupied and drains on
 - The merged spec now checks that a pending fragment was buffered under the current read epoch. The framer relates bytes only. The receive path must carry the epoch and enforce the check before advancing a fragmented handshake. RFC 8446 section 5.1.
 - The spec lane's review notes that `Step.invalidSelectedBinder` handles `Send` while a singleton `SendFlight` with the same invalid selection can have no transition. Use the direct transition for singleton flights in the spec or add the corresponding flight abort. RFC 8446 sections 4.2.11 and 4.2.11.2.
 - The spec lane's review also found that `SendChunks` and `Transition.input` require all wire effects of a handshake message to fit in one transition. At the supported minimum of six slots with a zero ticket limit, a Certificate spanning more than six maximal records can never be sent even with an empty FIFO. A spec send cursor with incremental record emission would let a finite queue handle the protocol's full message range. RFC 8446 sections 4.4.2 and 5.1.
+
+## Review verdicts
+
+- Handshake alert precedence. Confirmed on the reviewed tree. `7069bb72b8` moved the boundary decision out of the framer and returns complete bytes plus the exact record position. Direct and fragmented frame regressions pass. The receive path still needs to show the actual decode_error and unexpected_message outcomes. RFC 8446 sections 5.1 and 6.2.
+- AEAD expansion. Confirmed and fixed by binding the expansion to the cipher provider and passing only the record extent. RFC 8446 section 5.2.
+- Zero-lifetime tickets. Confirmed and fixed at table admission, before reserving a slot or timer. The endpoint ticket effect remains to be implemented. RFC 8446 section 4.6.1.
+- Workspace lockfile. Confirmed in the clean starting worktree with `cargo check --locked -p fictionet-engine-tls`. The single generated package entry restores locked verification locally. Committing it requires an exception to the workspace file scope.

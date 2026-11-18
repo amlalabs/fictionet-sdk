@@ -19,6 +19,18 @@ def permits {A : Type} (traffic : Traffic A) (kind : U8) : Prop :=
   count traffic < limit traffic.write_limit ∧
     (kind = 23#u8 → count traffic + 1 < limit traffic.write_limit)
 
+/-- The installed expansion comes from the keyed cipher. Installation
+rejects a width beyond the TLSCiphertext overhead limit. -/
+theorem new_expansion {A : Type} (inst : Aead A) (cipher : A) (iv : Array U8 12#usize)
+    (usage : UsageLimit) (width : Usize) (service : inst.EXPANSION = ok width) :
+    Traffic.new inst cipher iv usage = ok
+      (if width.val ≤ 255 then some ⟨cipher, iv, 0#u64, usage, width, false⟩ else none) := by
+  by_cases fits : width.val ≤ 255
+  · have large : ¬ 255 < width.val := by omega
+    simp [Traffic.new, service, EXPANSION_LIMIT, UScalar.lt_equiv, fits, large]
+  · have large : 255 < width.val := by omega
+    simp [Traffic.new, service, EXPANSION_LIMIT, UScalar.lt_equiv, fits, large]
+
 /-- The Rust write-budget check implements the two quantitative premises of
 `TlsEngine.SendRecord.encrypted`, including reserving a control record. -/
 theorem write_available_agrees {A : Type} (inst : Aead A) (traffic : Traffic A) (kind : U8) :
@@ -71,6 +83,7 @@ theorem seal_limit_refuses {A : Type} (inst : Aead A) (traffic : Traffic A)
   | div => simp_all
 
 private def sequenceFixture : Aead Unit where
+  EXPANSION := ok 16#usize
   «seal» _ _ wire _ := ok wire
   «open» _ _ wire _ := ok (false, wire)
 

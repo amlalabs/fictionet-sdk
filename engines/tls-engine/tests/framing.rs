@@ -22,26 +22,32 @@ fn framing_preserves_raw_type_and_version() {
 struct Tag<const N: usize>;
 
 impl<const N: usize> Aead for Tag<N> {
+    const EXPANSION: usize = N;
+
     fn seal(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) {
         let (clear, tag) = record.split_at_mut(HEADER + inner);
         let sum = clear.iter().fold(nonce[11], |sum, b| sum.wrapping_add(*b));
-        tag[..N].fill(sum);
+        assert_eq!(tag.len(), N);
+        tag.fill(sum);
     }
 
     fn open(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) -> bool {
         let (clear, tag) = record.split_at(HEADER + inner);
         let sum = clear.iter().fold(nonce[11], |sum, b| sum.wrapping_add(*b));
-        tag[..N].iter().all(|&b| b == sum)
+        assert_eq!(tag.len(), N);
+        tag.iter().all(|&b| b == sum)
     }
 }
 
 fn roundtrip<const N: usize>() {
-    let mut write = Traffic::new(Tag::<N>, [0; NONCE], N, UsageLimit::Records(2)).unwrap();
-    let mut read = Traffic::new(Tag::<N>, [0; NONCE], N, UsageLimit::Records(2)).unwrap();
+    let mut write = Traffic::new(Tag::<N>, [0; NONCE], UsageLimit::Records(2)).unwrap();
+    let mut read = Traffic::new(Tag::<N>, [0; NONCE], UsageLimit::Records(2)).unwrap();
     let mut wire = [0xFF; 512];
     wire[HEADER..HEADER + 3].copy_from_slice(&[1, 2, 0]);
     let total = write.seal(23, &mut wire, 3, 7).unwrap();
     assert_eq!(total, HEADER + N + 11);
+    assert_eq!(decode(&wire[..total]).unwrap().length, N + 11);
+    assert!(wire[total..].iter().all(|&b| b == 0xFF));
     let mut backing = Vec::from([0xCA, 0xFE]);
     backing.extend_from_slice(&wire[..total]);
     let original = backing.as_ptr();
@@ -72,11 +78,12 @@ fn preserving_backing_and_the_last_control_record() {
     roundtrip::<8>();
     roundtrip::<16>();
     roundtrip::<255>();
+    assert!(Traffic::new(Tag::<256>, [0; NONCE], UsageLimit::SequenceSpace).is_none());
 }
 
 #[test]
 fn tag_failure_leaves_record_and_sequence_for_fallback() {
-    let mut read = Traffic::new(Tag::<16>, [0; NONCE], 16, UsageLimit::SequenceSpace).unwrap();
+    let mut read = Traffic::new(Tag::<16>, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
     let mut wire = [
         23, 3, 3, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];

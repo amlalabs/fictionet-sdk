@@ -40,11 +40,13 @@ static ALLOCATOR: CountAllocations = CountAllocations;
 struct Aes(Aes128Gcm);
 
 impl Aead for Aes {
+    const EXPANSION: usize = 16;
+
     fn seal(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) {
         let (aad, body) = record.split_at_mut(HEADER);
         let (data, tag) = body.split_at_mut(inner);
         self.0
-            .seal(nonce, aad, data, tag[..16].as_mut_array().unwrap())
+            .seal(nonce, aad, data, tag.as_mut_array().unwrap())
             .unwrap();
     }
 
@@ -52,7 +54,7 @@ impl Aead for Aes {
         let (aad, body) = record.split_at_mut(HEADER);
         let (data, tag) = body.split_at_mut(inner);
         self.0
-            .open(nonce, aad, data, tag[..16].as_array().unwrap())
+            .open(nonce, aad, data, tag.as_array().unwrap())
             .is_ok()
     }
 }
@@ -60,6 +62,8 @@ impl Aead for Aes {
 struct NoCipher;
 
 impl Aead for NoCipher {
+    const EXPANSION: usize = 16;
+
     fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) {}
 
     fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) -> bool {
@@ -67,11 +71,10 @@ impl Aead for NoCipher {
     }
 }
 
-fn roundtrips<A: Aead>(cipher: A, peer: A, expansion: usize, content: usize, iterations: u64) {
-    let mut send =
-        Traffic::new(cipher, [9; NONCE], expansion, UsageLimit::Records(1 << 23)).unwrap();
-    let mut recv = Traffic::new(peer, [9; NONCE], expansion, UsageLimit::Records(1 << 23)).unwrap();
-    let mut record = vec![121; HEADER + content + 1 + expansion];
+fn roundtrips<A: Aead>(cipher: A, peer: A, content: usize, iterations: u64) {
+    let mut send = Traffic::new(cipher, [9; NONCE], UsageLimit::Records(1 << 23)).unwrap();
+    let mut recv = Traffic::new(peer, [9; NONCE], UsageLimit::Records(1 << 23)).unwrap();
+    let mut record = vec![121; HEADER + content + 1 + A::EXPANSION];
     let started = Instant::now();
     let before = ALLOCATIONS.load(Ordering::Relaxed);
     for _ in 0..iterations {
@@ -239,11 +242,10 @@ fn main() {
         "aes" => roundtrips(
             Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
             Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
-            16,
             size,
             iterations,
         ),
-        "record" => roundtrips(NoCipher, NoCipher, 16, size, iterations),
+        "record" => roundtrips(NoCipher, NoCipher, size, iterations),
         "reassembly" => reassemble(iterations),
         "tickets" => tickets::<false>(iterations),
         "ticket-replace" => tickets::<true>(iterations),

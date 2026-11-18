@@ -84,8 +84,13 @@ def record.Traffic.seal
             let i6 ← i5 + 1#usize
             let wire3 ← record.zero wire2 i6 i2
             let a ← record.nonce self.iv self.sequence
-            let wire4 ← AeadInst.«seal» self.aead a wire3 inner
+            let (s, index_mut_back) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) wire3
+                { «end» := total }
+            let s1 ← AeadInst.«seal» self.aead a s inner
             let self1 ← record.Traffic.advance AeadInst self
+            let wire4 := index_mut_back s1
             ok (core.result.Result.Ok total, self1, wire4)
     else ok (core.result.Result.Err record.ProtectError.RecordType, self, wire)
   else

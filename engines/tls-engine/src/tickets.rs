@@ -58,8 +58,12 @@ impl<T, const N: usize> Tickets<T, N> {
         self.rows.get(self.order[index])
     }
 
-    /// Stores a ticket as the newest, handing the owner back if full.
-    pub fn insert(&mut self, ticket: T, lifetime: &Lifetime) -> Result<(), T> {
+    /// Stores a ticket as the newest (`Ok(true)`) or discards a zero-lifetime
+    /// ticket (`Ok(false)`). A full cache returns the live ticket's owner.
+    pub fn insert(&mut self, ticket: T, lifetime: &Lifetime) -> Result<bool, T> {
+        if lifetime.ticket_lifetime_s == 0 {
+            return Ok(false);
+        }
         let row = match self.rows.insert((), ticket) {
             Ok(row) => row,
             Err(((), ticket)) => return Err(ticket),
@@ -75,7 +79,7 @@ impl<T, const N: usize> Tickets<T, N> {
         }
         self.order[self.len] = row;
         self.len += 1;
-        Ok(())
+        Ok(true)
     }
 
     pub fn next_expiry(&self) -> Option<Time> {
