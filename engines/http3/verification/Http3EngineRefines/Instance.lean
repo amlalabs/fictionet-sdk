@@ -14,12 +14,14 @@ translation of `engines/http3/src`:
   (`Http3Engine.Satisfiable.fullPlan`), so `Output.reserve` is the Rust `reserve`
   (`inst_ready`);
 - `commit` runs the Rust `commit`;
-- `drive` runs the Rust `drive` and returns the spec event it chose.
+- `drive` runs the Rust `drive` and returns the spec input of the event it
+  chose (`fromRust`).
 
 The spec's state, configuration and connection are ghosts tied to the
 engine by `Rel`. Two further states exist only because the spec's
 `start` and `commit` are total: `refused`, a configuration `new` refused
-(never reachable under `Supports`), and `beyond`, the spec successor of an
+(never reachable: a reachable start is `Supported`, the instance's
+`supports`), and `beyond`, the spec successor of an
 input whose successor breaks the capacity bound (never reachable: `Engine.step`
 reserves before it commits, `step_running`).
 
@@ -202,19 +204,74 @@ def rustOpportunity : Http3Engine.Opportunity → Option fictionet_engine_http3.
   | .resume .. => none
   | .expire _ => none
 
-open Classical in
-noncomputable def driveInst (config : Http3Engine.Config) :
+/-- The spec input a Rust event is. `UnknownData` names its octets only by
+count, so it has no single spec input; `drive` never offers it. -/
+def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
+  | .SendOpportunity => some .sendOpportunity
+  | .OpenQpack k => some (.openQpack (critical k))
+  | .Allocate d => some (.allocate (direction d))
+  | .AbandonAllocation d stream => some (.abandonAllocation (direction d) stream.val)
+  | .RetireStream stream => some (.retireStream stream.val)
+  | .Opened r stream => some (.opened (request r) stream.val)
+  | .OpenFailed r reason => some (.openFailed (request r) (failure reason))
+  | .PeerOpen stream => some (.peerOpen stream.val)
+  | .Prefix stream k stop => some (.prefix stream.val k.val stop)
+  | .UnknownData _ _ => none
+  | .Malformed stream f => some (.malformed stream.val (fault f))
+  | .Finish stream => some (.finish stream.val)
+  | .Reset stream err => some (.reset stream.val (error err))
+  | .Stop stream err => some (.stop stream.val (error err))
+  | .StopReading stream => some (.stopReading stream.val)
+  | .Tick now => some (.tick now.val)
+  | .TransportActivity => some .transportActivity
+  | .EarlyOutcome epoch accepted => some (.earlyOutcome epoch.val accepted)
+  | .EarlyRestarted old new => some (.earlyRestarted old.val new.val)
+  | .Excessive => some .excessive
+  | .Keepalive => some .keepalive
+  | .IdleClose => some .idleClose
+  | .AbortConnection => some .abortConnection
+  | .TransportClosed k => some (.transportClosed (cause k))
+  | .OriginInvalid => some .originInvalid
+  | .ServiceUnavailable => some .serviceUnavailable
+  | .Drain l u => some (.drain l.val u.val)
+
+/-- Every Rust event but `UnknownData` is exactly the spec input `fromRust`
+gives. -/
+theorem fromRust_of {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (h : EventRel ev e)
+    (known : ∀ stream length, ev ≠ .UnknownData stream length) : fromRust ev = some e := by
+  cases ev <;> simp only [EventRel] at h <;> (try subst h) <;> (try rfl)
+  rename_i stream length
+  exact absurd rfl (known stream length)
+
+/-- The spec's scheduler never chooses unknown stream octets. -/
+theorem dispatch_known (c : Http3Engine.Config) (a : Http3Engine.Connection) (o : Http3Engine.Opportunity)
+    (stream : Nat) (bytes : Http3Engine.Bytes) : Http3Engine.dispatch c a o ≠ some (.unknownData stream bytes) := by
+  classical
+  intro h
+  cases o <;> simp only [Http3Engine.dispatch] at h <;> (repeat' split at h) <;> simp_all
+
+/-- `drive` on a running engine: the spec input of the event the Rust
+`drive` returned (`fromRust`), so the event identity comes from the Rust. -/
+noncomputable def driveInst (_config : Http3Engine.Config) :
     Inst ROWS LOWER UPPER → Http3Engine.Opportunity → Option Http3Engine.Event
-  | .running st, o =>
-    match rustOpportunity o with
+  | .running st, o => by
+    classical
+    exact match rustOpportunity o with
     | none => none
     | some op =>
-      if ∃ ev, Http3.drive st.s op = ok (some ev) then Http3Engine.dispatch config st.a o else none
+      if h : ∃ ev, Http3.drive st.s op = ok (some ev) then fromRust (Classical.choose h) else none
   | _, _ => none
+
+/-- The configurations a build of this size starts: `new` accepts a Rust
+configuration related to it (`Small`, the capacity floor, and `Fits`, the
+row and queue sizes `ROWS`, `LOWER` and `UPPER`). Owner decision 1. -/
+def Supported (ROWS LOWER UPPER : Usize) (c : Http3Engine.Config) : Prop :=
+  ∃ cfg, ConfigRel cfg c ∧ Small cfg ∧ Output.Floor c (capacity cfg) ∧ Fits ROWS LOWER UPPER cfg
 
 /-- The translated engine as the spec's engine. -/
 noncomputable def rustEngine (ROWS LOWER UPPER : Usize) : Http3Engine.Interface.Engine (Inst ROWS LOWER UPPER) where
   start := startInst
+  supports := Supported ROWS LOWER UPPER
   capacity := Inst.capacity
   prepare
     | .running st, e => (rustPrepare st e).map fun _ => Http3Engine.Satisfiable.fullPlan st.a (commitRunning st e).view
@@ -294,11 +351,6 @@ theorem inst_ready (st : State ROWS LOWER UPPER) {e : Http3Engine.Event} {ev : f
 
 /-! ## Reachable states -/
 
-/-- The setup owner only starts configurations this build holds. -/
-def Supports (trust : Http3Engine.SetupTrust) (ROWS LOWER UPPER : Usize) : Prop :=
-  ∀ c n, Http3Engine.ConfigValid c → Http3Engine.SetupEvidence trust c n →
-    ∃ cfg, ConfigRel cfg c ∧ Small cfg ∧ Output.Floor c (capacity cfg) ∧ Fits ROWS LOWER UPPER cfg
-
 theorem step_running (st : State ROWS LOWER UPPER) {e : Http3Engine.Event} {next : Inst ROWS LOWER UPPER}
     (hs : (rustEngine ROWS LOWER UPPER).step (.running st) e = some next) :
     ∃ st', next = .running st' ∧ st'.c = st.c := by
@@ -325,16 +377,17 @@ theorem step_running (st : State ROWS LOWER UPPER) {e : Http3Engine.Event} {next
         exact ⟨st', h1, h2⟩
       · simp [hres] at hs
 
-/-- Every reachable state of a supported start is a running engine started
-with the configuration. -/
+/-- Every reachable state is a running engine started with the
+configuration: a reachable start is supported (`Supported`), and `new`
+accepts a supported configuration. -/
 theorem reachable_running {trust : Http3Engine.SetupTrust} {config : Http3Engine.Config}
-    (sup : Supports trust ROWS LOWER UPPER) {x : Inst ROWS LOWER UPPER}
+    {x : Inst ROWS LOWER UPPER}
     (h : (rustEngine ROWS LOWER UPPER).Reachable trust config x) :
     ∃ st, x = .running st ∧ st.c = config := by
   classical
   induction h with
-  | start n valid _ source =>
-    obtain ⟨cfg, hc, sm, fl, f⟩ := sup config n valid source
+  | start n valid _ _ sup =>
+    obtain ⟨cfg, hc, sm, fl, f⟩ := sup
     obtain ⟨o, ho, hst⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n
       ⟨n.earlyAttempted, n.earlyAccepted⟩ rfl rfl
     have hx : ∃ s : Engine ROWS LOWER UPPER, StartedBy config n s := by
@@ -350,13 +403,13 @@ theorem reachable_running {trust : Http3Engine.SetupTrust} {config : Http3Engine
     obtain ⟨st', h1, h2⟩ := step_running st hs
     exact ⟨st', h1, by rw [h2, hc]⟩
 
-/-- Without `Supports`: a reachable running engine keeps its configuration. -/
+/-- A reachable running engine keeps its configuration. -/
 theorem reachable_config {trust : Http3Engine.SetupTrust} {config : Http3Engine.Config}
     {x : Inst ROWS LOWER UPPER} (h : (rustEngine ROWS LOWER UPPER).Reachable trust config x) :
     ∀ st, x = .running st → st.c = config := by
   classical
   induction h with
-  | start n _ _ _ =>
+  | start n _ _ _ _ =>
     intro st hx
     change startInst config n = _ at hx
     unfold startInst at hx
@@ -443,13 +496,13 @@ theorem rust_prepareSound {trust : Http3Engine.SetupTrust} (config : Http3Engine
         · exact hcap
 
 /-- `Obligations.prepareComplete`, for every input the Rust `Event` can name. -/
-theorem rust_prepareComplete {trust : Http3Engine.SetupTrust} (sup : Supports trust ROWS LOWER UPPER)
+theorem rust_prepareComplete {trust : Http3Engine.SetupTrust}
     (config : Http3Engine.Config) (x : Inst ROWS LOWER UPPER) (e : Http3Engine.Event)
     (after : Http3Engine.Connection) (rep : Representable e)
     (reach : (rustEngine ROWS LOWER UPPER).Reachable trust config x)
     (step : Http3Engine.Step config ((rustEngine ROWS LOWER UPPER).view x) e after) :
     ((rustEngine ROWS LOWER UPPER).prepare x e).isSome = true := by
-  obtain ⟨st, rfl, hc⟩ := reachable_running sup reach
+  obtain ⟨st, rfl, hc⟩ := reachable_running reach
   obtain ⟨ev, hev⟩ := (representable_iff e).mp rep
   obtain ⟨o, _, hr, hp⟩ := rustPrepare_of st hev
   cases o with
@@ -513,8 +566,9 @@ theorem dispatch_expire_none (h : Rel c s a) (push : Nat) :
     cases hp
   · rfl
 
-/-- `Obligations.drive`: the Rust `drive` offers exactly what the spec's
-scheduler chooses and `Engine.ready` admits. -/
+/-- `Obligations.drive`: the Rust `drive` offers an event exactly when the
+spec's scheduler chooses one and `Engine.ready` admits it, and the event it
+offers is the one the spec chose (`fromRust` of the Rust result). -/
 theorem rust_drive {trust : Http3Engine.SetupTrust} (config : Http3Engine.Config)
     (x : Inst ROWS LOWER UPPER) (o : Http3Engine.Opportunity)
     (reach : (rustEngine ROWS LOWER UPPER).Reachable trust config x) :
@@ -557,6 +611,11 @@ theorem rust_drive {trust : Http3Engine.SetupTrust} (config : Http3Engine.Config
         | none => rw [hdo] at hsr; cases hsr
         | some e =>
           rw [hdo] at hsr
+          have known : ∀ stream length, ev ≠ .UnknownData stream length := by
+            rintro stream length rfl
+            obtain ⟨bytes, _, he⟩ := hsr
+            exact dispatch_known st.c st.a o' _ _ (he ▸ hdo)
+          have hfr := fromRust_of hsr known
           obtain ⟨o2, ho2, hready⟩ := inst_ready st hsr
           have key : ∃ b, Http3.ready st.s ev = ok b ∧
               (b = true ↔ (rustEngine ROWS LOWER UPPER).ready (.running st) e = true) := by
@@ -581,7 +640,12 @@ theorem rust_drive {trust : Http3Engine.SetupTrust} (config : Http3Engine.Config
             simp only [hdr, ok.injEq, reduceCtorEq, exists_false, Bool.false_eq_true, ↓reduceIte]
             rw [Option.filter_some, hf]; rfl
           · have ht : (rustEngine ROWS LOWER UPPER).ready (.running st) e = true := hbi.mp rfl
-            simp only [hdr, ok.injEq, Option.some.injEq, exists_eq', ↓reduceIte]
+            have hx : ∃ ev', Http3.drive st.s op = ok (some ev') := ⟨ev, hdr⟩
+            have hch : Classical.choose hx = ev := by
+              have hc := (Classical.choose_spec hx).symm.trans hdr
+              simp only [ok.injEq, ↓reduceIte, Option.some.injEq] at hc
+              exact hc
+            simp only [hx, ↓reduceDIte, hch, hfr]
             rw [Option.filter_some, ht]; rfl
     cases o with
     | lower room =>

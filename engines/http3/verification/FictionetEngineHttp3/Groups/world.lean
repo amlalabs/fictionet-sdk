@@ -37,6 +37,7 @@ def world (event : Event) : Result Bool := do
   | Event.Finish _ => ok false
   | Event.Reset _ _ => ok false
   | Event.Stop _ _ => ok false
+  | Event.StopReading _ => ok true
   | Event.Tick _ => ok false
   | Event.TransportActivity => ok false
   | Event.EarlyOutcome _ _ => ok false

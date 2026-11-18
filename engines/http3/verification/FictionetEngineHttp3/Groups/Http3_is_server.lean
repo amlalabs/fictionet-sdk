@@ -5,6 +5,9 @@ public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
+public import FictionetEngineHttp3.Groups.mandatory
+public import FictionetEngineHttp3.Groups.one_if
+public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.row_retirable
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
@@ -53,5 +56,48 @@ def Http3.prepare_retire
     if b1
     then ok (some (Transition.Retire «at», self.charge))
     else ok none
+
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_stop_reading]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.prepare_stop_reading
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) (stream : Std.U64) :
+  Result (Option (Transition × Charge))
+  := do
+  let b ← Http3.is_server self
+  if b
+  then
+    let o ← rows.Rows.find Row.Insts.CoreMarkerCopy self.rows stream
+    match o with
+    | none => ok none
+    | some «at» =>
+      let found ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
+      let b1 ← is_request found.kind
+      if b1
+      then
+        if found.receiving_open
+        then
+          let i ←
+            one_if (self.config.decoder_required && (¬
+              found.decoding_abandoned))
+          let i1 ← 1#u64 + i
+          let i2 ← self.charge.mandatory + i1
+          ok (some (Transition.StopReading «at» stream
+            {
+              found
+                with
+                receiving_open := false,
+                decoding_abandoned :=
+                  (found.decoding_abandoned
+                    ||
+                    (self.config.decoder_required
+                    &&
+                    (¬
+                    found.decoding_abandoned)))
+            } (self.config.decoder_required && (¬ found.decoding_abandoned)),
+            { self.charge with mandatory := i2 }))
+        else ok none
+      else ok none
+  else ok none
 
 end fictionet_engine_http3

@@ -107,6 +107,7 @@ def Http3.prepare_live
   | Event.Finish stream => Http3.prepare_finish self stream
   | Event.Reset stream error => Http3.prepare_reset self stream error
   | Event.Stop stream error => Http3.prepare_stop self stream error
+  | Event.StopReading stream => Http3.prepare_stop_reading self stream
   | Event.Tick now =>
     if now < self.now
     then ok none
