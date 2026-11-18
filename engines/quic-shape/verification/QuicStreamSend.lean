@@ -64,7 +64,7 @@ def Admits {B : Type} (view : B → Slice U8) (s : SendBuffer B) (p : Piece B) :
     f.Fits (sendLimits s.limits) ∧ s.charged.val + f.size ≤ s.limits.bytes.val ∧
     s.next.val + f.size < QuicStreamSpec.bound
 
-private theorem usize_u64 (size : Usize) : (UScalar.cast .U64 size).val = size.val := by
+theorem usize_u64 (size : Usize) : (UScalar.cast .U64 size).val = size.val := by
   rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
   have bits : size.val < 2 ^ UScalarTy.Usize.numBits := size.bv.isLt
   simp only [UScalarTy.Usize_numBits_eq] at bits

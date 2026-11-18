@@ -19,6 +19,21 @@ struct Slot<B> {
     acknowledged: Vec<u64>,
 }
 
+#[derive(Clone, Copy)]
+enum FirstByte {
+    Acknowledged,
+    Unacknowledged,
+}
+
+impl FirstByte {
+    fn bits(self, word: u64) -> u64 {
+        match self {
+            Self::Acknowledged => word,
+            Self::Unacknowledged => !word,
+        }
+    }
+}
+
 impl<B> Slot<B> {
     fn new(words: usize) -> Self {
         let mut acknowledged = Vec::with_capacity(words);
@@ -62,6 +77,22 @@ fn count_bits(mut word: u64) -> usize {
     (word.wrapping_mul(0x0101_0101_0101_0101) >> 56) as usize
 }
 
+/// Return the first acknowledged bit in the requested part of a word, or its
+/// upper bound when every requested bit is clear.
+fn clear_end(word: u64, start: usize, end: usize) -> usize {
+    if word & mask(start, end) == 0 {
+        return end;
+    }
+    let mut bit = start;
+    while bit < end {
+        if (word >> bit) & 1 != 0 {
+            return bit;
+        }
+        bit += 1;
+    }
+    end
+}
+
 impl<B: AsRef<[u8]>> Slot<B> {
     fn acknowledged(&mut self, lower: u64, upper: u64) -> usize {
         let entry = match &mut self.entry {
@@ -97,6 +128,67 @@ impl<B: AsRef<[u8]>> Slot<B> {
         }
         entry.remaining = remaining;
         0
+    }
+
+    fn first_byte(&self, start_bytes: usize, end_bytes: usize, find: FirstByte) -> usize {
+        let mut at = start_bytes;
+        while at < end_bytes {
+            let word = at / 64;
+            let bit = at % 64;
+            let limit = bit + (end_bytes - at).min(64 - bit);
+            let stop = clear_end(find.bits(self.acknowledged[word]), bit, limit);
+            let next = at + (stop - bit);
+            if stop < limit {
+                return next;
+            }
+            at = next;
+        }
+        end_bytes
+    }
+
+    fn first_unacknowledged(&self, offset: u64, sent_end: u64) -> Option<u64> {
+        let entry = match &self.entry {
+            Some(entry) => entry,
+            None => return None,
+        };
+        let size_bytes = entry.span.len() as u64;
+        let start_bytes = offset.saturating_sub(entry.offset);
+        let end_bytes = sent_end.saturating_sub(entry.offset).min(size_bytes);
+        if start_bytes >= end_bytes {
+            return None;
+        }
+        let first_bytes = self.first_byte(
+            start_bytes as usize,
+            end_bytes as usize,
+            FirstByte::Unacknowledged,
+        ) as u64;
+        if first_bytes == end_bytes {
+            return None;
+        }
+        Some(entry.offset + first_bytes)
+    }
+
+    fn repair(&self, offset: u64, sent_end: u64, budget_bytes: usize) -> &[u8] {
+        let entry = match &self.entry {
+            Some(entry) => entry,
+            None => return &[],
+        };
+        let size = entry.span.len();
+        if offset < entry.offset {
+            return &[];
+        }
+        let start = offset - entry.offset;
+        if (start >= size as u64) | (offset >= sent_end) {
+            return &[];
+        }
+        let start = start as usize;
+        let end = size.min(start.saturating_add(budget_bytes));
+        let end = (end as u64).min(sent_end - entry.offset) as usize;
+        let stop = self.first_byte(start, end, FirstByte::Acknowledged);
+        match entry.span.as_ref().get(start..stop) {
+            Some(bytes) => bytes,
+            None => &[],
+        }
     }
 }
 
@@ -220,6 +312,90 @@ impl<B: AsRef<[u8]>> SendBuffer<B> {
             at += 1;
         }
         self.live = kept;
+    }
+
+    // Partition the live order between writes starting at or below the
+    // requested offset and writes starting after it.
+    fn repair_partition(&self, offset: u64) -> usize {
+        let mut lower = 0;
+        let mut upper = self.live;
+        while lower < upper {
+            let mid = lower + (upper - lower) / 2;
+            let slot = self.order[mid];
+            let entry = match &self.slots[slot].entry {
+                Some(entry) => entry,
+                None => return 0,
+            };
+            if entry.offset <= offset {
+                lower = mid + 1;
+            } else {
+                upper = mid;
+            }
+        }
+        lower
+    }
+
+    fn repair_slot(&self, offset: u64) -> Option<usize> {
+        let partition = self.repair_partition(offset);
+        if partition == 0 {
+            return None;
+        }
+        Some(self.order[partition - 1])
+    }
+
+    /// Lend the unacknowledged prefix of a lost packet's STREAM range.
+    /// The range starts at `offset`, stops before `sent_end`, and stays
+    /// inside one write owner and the packet budget. An acknowledged
+    /// starting byte, a freed owner or an empty range gives an empty slice.
+    pub fn repair(&self, offset: u64, sent_end: u64, budget_bytes: usize) -> &[u8] {
+        let slot = match self.repair_slot(offset) {
+            Some(slot) => slot,
+            None => return &[],
+        };
+        self.slots[slot].repair(offset, sent_end, budget_bytes)
+    }
+
+    fn repair_position(&self, offset: u64, sent_end: u64) -> Option<(usize, u64)> {
+        let mut at = self.repair_partition(offset).saturating_sub(1);
+        while at < self.live {
+            let slot = self.order[at];
+            match self.slots[slot].first_unacknowledged(offset, sent_end) {
+                Some(first) => return Some((slot, first)),
+                None => {}
+            }
+            match &self.slots[slot].entry {
+                Some(entry) => {
+                    if entry.offset >= sent_end {
+                        return None;
+                    }
+                }
+                None => return None,
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// Lend the first nonempty unacknowledged run inside a lost STREAM range.
+    /// The returned absolute offset can skip acknowledged bytes and released
+    /// owners. The slice ends at the first acknowledged byte, the owner end,
+    /// the original sent end or the packet's byte budget.
+    pub fn repair_next(
+        &self,
+        offset: u64,
+        sent_end: u64,
+        budget_bytes: usize,
+    ) -> Option<(u64, &[u8])> {
+        if (offset >= sent_end) | (budget_bytes == 0) {
+            return None;
+        }
+        match self.repair_position(offset, sent_end) {
+            Some((slot, first)) => Some((
+                first,
+                self.slots[slot].repair(first, sent_end, budget_bytes),
+            )),
+            None => None,
+        }
     }
 
     /// Reset releases every retained owner. The logical write offset stays.

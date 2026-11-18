@@ -185,6 +185,10 @@ fn empty_fin_and_fin_after_data_use_no_flow_control_credit() {
             Ok(total) => total,
             Err(_) => panic!("FIN consumes no credit"),
         };
+        let fin_packet = client.application.slot(client.application.next - 1);
+        assert_eq!(client.application.sent_offset[fin_packet], final_size);
+        assert_eq!(client.application.sent_stream_bytes[fin_packet], 0);
+        assert!(client.application.sent_fin[fin_packet]);
         let received = server.receive(&mut packet[..total], Time(13));
         assert!(matches!(received, Ok(r) if r.summary.stream_bytes == 0));
         let peer_row = server.streams.find(0);
@@ -215,6 +219,10 @@ fn fin_carried_with_data_prevents_extension() {
         Ok(total) => total,
         Err(_) => panic!("data and FIN should fit"),
     };
+    let first = client.application.slot(0);
+    assert_eq!(client.application.sent_bytes[first], total as u64);
+    assert_eq!(client.application.sent_stream_bytes[first], 1);
+    assert!(client.application.sent_fin[first]);
     assert!(server.receive(&mut packet[..total], Time(2)).is_ok());
     let peer_row = server.streams.find(0);
     assert!(server.streams.fin_known[peer_row]);

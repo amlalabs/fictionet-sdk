@@ -21,6 +21,7 @@ package quicShapeProofs where
 @[default_target] lean_lib QuicStreamControlWitness
 
 @[default_target] lean_lib QuicStreamSend
+@[default_target] lean_lib QuicStreamRepair
 @[default_target] lean_lib QuicStreamWrite
 @[default_target] lean_lib QuicStreamSendWitness
 @[default_target] lean_lib QuicStreamWriteWitness

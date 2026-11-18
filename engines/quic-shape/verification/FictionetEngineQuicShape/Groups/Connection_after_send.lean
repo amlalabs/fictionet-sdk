@@ -8,6 +8,7 @@ public import FictionetEngineQuicShape.Groups.LOSS_TIMER
 public import FictionetEngineQuicShape.Groups.STREAM_OVERHEAD
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.fits_window
+public import FictionetEngineQuicShape.Groups.SentStream
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams_sendable
 public import FictionetEngineQuicShape.Groups.Streams_carries_fin
@@ -41,15 +42,15 @@ namespace fictionet_engine_quic_shape
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::after_send]:
     Source: 'engines/quic-shape/src/lib.rs' -/
 def Connection.after_send
-  {A : Type _} (AeadInst : Aead A) (self : Connection A) (row : Std.Usize)
-  (offset : Std.U64) (take : Std.U64) (total : Std.Usize)
-  (now : fictionet_core.Time) (fin : Bool) :
+  {A : Type _} (AeadInst : Aead A) (self : Connection A) (stream : SentStream)
+  (total : Std.Usize) (now : fictionet_core.Time) :
   Result (Std.Usize × (Connection A))
   := do
   let i ← lift (UScalar.cast .U64 total)
-  let ps ← PacketSpace.record_stream self.application now i row offset fin
-  let s ← Streams.advance self.streams row take
-  let s1 ← if fin
+  let (_, ps) ← PacketSpace.record_packet self.application now i stream
+  let row ← lift (UScalar.cast .Usize stream.row)
+  let s ← Streams.advance self.streams row stream.length_bytes
+  let s1 ← if stream.fin
              then Streams.sent_fin s row
              else ok s
   let i1 ←
@@ -132,13 +133,15 @@ def Connection.send_stream
               ok (packet5, r, some k1)
           match sealed with
           | core.result.Result.Ok _ =>
-            let i11 ← header + payload
-            let i12 ← i11 + TAG
-            let (i13, self1) ←
+            let i11 ← lift (UScalar.cast .U64 row)
+            let i12 ← header + payload
+            let i13 ← i12 + TAG
+            let (i14, self1) ←
               Connection.after_send AeadInst
-                { self with application_write := o1 } row offset take i12 now
-                ends
-            ok (core.result.Result.Ok i13, self1, packet4)
+                { self with application_write := o1 }
+                { row := i11, offset, length_bytes := take, fin := ends } i13
+                now
+            ok (core.result.Result.Ok i14, self1, packet4)
           | core.result.Result.Err r =>
             ok (core.result.Result.Err r,
               { self with application_write := o1 }, packet4)
