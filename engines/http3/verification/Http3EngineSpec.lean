@@ -4153,7 +4153,7 @@ def earlyTrust : SetupTrust where
 
 example : NegotiatedValid config earlyNegotiated ∧ SetupEvidence earlyTrust config earlyNegotiated := by
   simp [NegotiatedValid, config, earlyNegotiated, SetupEvidence, earlyTrust,
-    Http3Stream.counterBound, VarInt, Http3Spec.varintMax]
+    Http3Stream.counterBound, VarInt, Http3Spec.varintMax, Wire.Varint.max]
 
 /-- Acceptance cannot be invented by changing a boolean in an otherwise valid
 setup object. The provider evidence covers the actual verdict and settings. -/
@@ -4809,7 +4809,7 @@ theorem admitted_data_encodable {c : Config} {s next : Connection} {id : Nat} {b
     ∃ wire, StreamBytes maximum (.frame id (.data bytes)) (some (id, wire)) := by
   have bound := sendData_length accepted
   have lengthFits : bytes.length < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at bound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at bound
     omega
   let wire := Http3Spec.Writing.integer 0 ++ Http3Spec.Writing.integer bytes.length ++ bytes
   refine ⟨wire, .data bytes, wire, rfl, ?_, rfl⟩
@@ -4822,10 +4822,10 @@ theorem admitted_unknown_encodable {s : Connection} {id kind : Nat} {bytes : Byt
     ∃ wire, StreamBytes maximum (.frame id (.unknown kind bytes)) (some (id, wire)) := by
   obtain ⟨lengthBound, ⟨typeBound, undefined, unreserved⟩, _⟩ := accepted
   have lengthFits : bytes.length < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at lengthBound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at lengthBound
     omega
   have typeFits : kind < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at typeBound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at typeBound
     omega
   let wire := Http3Spec.Writing.integer kind ++ Http3Spec.Writing.integer bytes.length ++ bytes
   refine ⟨wire, .unknown kind bytes, wire, rfl, ?_, rfl⟩
@@ -4839,7 +4839,7 @@ theorem fitting_headers_encodable {maximum id : Nat} {sec : Section}
     ∃ wire, StreamBytes maximum (.frame id (.headers sec)) (some (id, wire)) := by
   obtain ⟨bytes, octets, bound⟩ := fits
   have lengthFits : bytes.length < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at bound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at bound
     omega
   let wire := Http3Spec.Writing.integer 1 ++ Http3Spec.Writing.integer bytes.length ++ bytes
   refine ⟨wire, .headers bytes, wire, ⟨bytes, octets, rfl⟩, ?_, rfl⟩
@@ -4865,11 +4865,11 @@ theorem admitted_promise_encodable {c : Config} {s : Connection} {parent push : 
       (some (parent, wire)) := by
   obtain ⟨_, _, _, _, _, pushBound, _, _, _, _, _, ⟨bytes, octets, bound⟩, _⟩ := accepted
   have pushFits : push < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at pushBound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at pushBound
     omega
   let payload := Http3Spec.Writing.integer push ++ bytes
   have payloadFits : payload.length < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at bound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at bound
     simp only [payload, List.length_append]
     omega
   let wire := Http3Spec.Writing.integer 5 ++ Http3Spec.Writing.integer payload.length ++ payload
@@ -4883,7 +4883,7 @@ theorem admitted_promise_encodable {c : Config} {s : Connection} {parent push : 
 example : SectionFits 0 (literalSection []) 0 := by
   refine ⟨[0x00, 0x00], ⟨[0x00, 0x00], [], ⟨Qpack.floorLimits, 0x00, [0x00], 0, [0x00], 0x00, [], 0,
     rfl, by decide, by decide, rfl, by decide, by decide⟩, Qpack.Interface.RepsOctets.nil, rfl⟩, ?_⟩
-  unfold VarInt Http3Spec.varintMax
+  unfold VarInt Http3Spec.varintMax Wire.Varint.max
   decide
 
 /-- With no room left in the frame length, no section fits, not even the
@@ -4912,8 +4912,8 @@ theorem dataExample_sender (bytes : Bytes) (fits : bytes.length ≤ Http3Spec.va
 
 example : ∃ next, sendData Examples.config dataExample 0 [1, 2] = some next := by
   have shared := dataExample_sender [1, 2] (by decide)
-  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
-  simp [sendData, dataExample, putStream, VarInt, Http3Spec.varintMax,
+  simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
+  simp [sendData, dataExample, putStream, VarInt, Http3Spec.varintMax, Wire.Varint.max,
     MaySendContent, SendingResponse, Examples.config, dataStream, shared]
 
 example : CanSendUnknown dataExample 0 0x21 [1, 2] := by
@@ -4939,7 +4939,7 @@ example : sendData Examples.config Examples.fresh 0 (List.replicate (2 ^ 62) 0) 
       sendData Examples.config Examples.fresh 0 bytes = none := by
     apply sendData_unencodable
     rw [size]
-    unfold Http3Spec.varintMax
+    unfold Http3Spec.varintMax Wire.Varint.max
     omega
   exact rejected _ (List.length_replicate ..)
 
@@ -4950,7 +4950,7 @@ example : ¬ CanSendUnknown Examples.fresh 0 0x21 (List.replicate (2 ^ 62) 0) :=
     have bound := admitted.1
     unfold VarInt at bound
     rw [size] at bound
-    unfold Http3Spec.varintMax at bound
+    unfold Http3Spec.varintMax Wire.Varint.max at bound
     omega
   exact rejected _ (List.length_replicate ..)
 
@@ -5006,7 +5006,7 @@ theorem oversized_type_refused (maximum id type : Nat) (large : 2 ^ 62 ≤ type)
   exact Http3Spec.varintEncoding_refuses large bytes encoded
 
 example : WriteAllowed 0 (.prefix 2 0) (.bytes 2 [0]) :=
-  ⟨[0], ⟨0, by decide, rfl, by decide, by decide⟩, rfl⟩
+  ⟨[0], ⟨0, rfl, by decide, by decide⟩, rfl⟩
 
 example : WriteAllowed 0 (.prefix 2 (2 ^ 62)) .unencodable :=
   oversized_type_refused 0 2 (2 ^ 62) (Nat.le_refl _)
@@ -5547,7 +5547,7 @@ example : finishInput controlOpen 3 [0x07] = .malformed 3 ⟨.frame, .connection
 
 /-- The control stream header the example client opens is the single octet 0x00. -/
 example : StreamBytes 0 (.prefix 2 0) (some (2, [0x00])) :=
-  ⟨[0x00], ⟨0, by decide, rfl, by decide, by decide⟩, rfl⟩
+  ⟨[0x00], ⟨0, rfl, by decide, by decide⟩, rfl⟩
 
 /-! ### Obligations -/
 
@@ -5574,19 +5574,19 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
 example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
   have shared := dataExample_sender [1] (by decide)
-  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
+  simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
   simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
-    Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
+    Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, Wire.Varint.max, emit, Output.reserve, Output.lower, Output.frame,
     Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory,
     Output.deferred, outstandingStorage]
 
 example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
   have shared := dataExample_sender [1] (by decide)
-  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
+  simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
   unfold Engine.step Engine.submit admissionExample
   simp [dataExample, sendData, Examples.fresh, initial, putStream, MaySendContent,
-    SendingResponse, Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve,
+    SendingResponse, Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, Wire.Varint.max, emit, Output.reserve,
     Output.lower, Output.frame, Output.deferred, outstandingStorage, Output.applicationCharge,
     Output.mandatoryCharge, Output.Mandatory]
 

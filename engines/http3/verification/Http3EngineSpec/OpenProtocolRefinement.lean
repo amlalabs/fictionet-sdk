@@ -55,7 +55,7 @@ theorem peer_open_protocol_refines (c : Config) (state : Connection) (id : Nat)
         simp [Http3Spec.refreshStream, Http3Spec.checkedStreamStep, Http3Spec.checkPushResult,
           Http3Spec.streamStep, promiseSnapshot, server, Http3Spec.isClientBidi, clientBidi,
           Http3Spec.Allowed, Error.code, Http3Spec.knownErrorCode, Http3Spec.CanSendCode,
-          Http3Spec.StreamState.kind, Http3Spec.H3Error.code, Http3Spec.varintMax]
+          Http3Spec.StreamState.kind, Http3Spec.H3Error.code, Http3Spec.varintMax, Wire.Varint.max]
       · rename_i uncovered
         apply OpenProtocolRefines.request clientBidi
         rw [Http3Spec.step_checked_stream _ _ (.newBidi id) trivial]

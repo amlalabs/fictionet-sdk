@@ -1,5 +1,6 @@
 import QpackProtoSpec
 import WirePrelude
+import WireVarint
 import HttpSemantics
 
 /-!
@@ -203,32 +204,22 @@ namespace Http3Spec
 /-- Bytes on the wire (§6.2, §7.1). -/
 abbrev Bytes := List UInt8
 
-/-! ## 1. Variable-length integers (RFC 9000 §16; used by RFC 9114 §6.2, §7.1, §7.2) -/
+/-! ## 1. Variable-length integers (RFC 9000 §16; used by RFC 9114 §6.2, §7.1, §7.2)
+
+The integer is the shared one in `WireVarint` (`Wire.Varint`), which the QUIC
+spec uses too. Its definitions there are the ones that were here;
+`Http3VarintEquivalence` proves each equal or equivalent to its earlier text. -/
 
 /-- The largest value a variable-length integer can carry, 2^62 - 1 (RFC 9000 §16,
 Table 4). -/
-def varintMax : Nat := 2 ^ 62 - 1
-
-/-- The big-endian (network byte order) value of a byte string (RFC 9000 §16,
-"network byte order"). -/
-def beValue (bs : Bytes) : Nat := Wire.beNat (bs.map fun b => ⟨b.toBitVec⟩)
-
-/-- The encoding length in bytes that the two most significant bits of the first byte
-select: 00 -> 1, 01 -> 2, 10 -> 4, 11 -> 8 (RFC 9000 §16, Table 4). -/
-def varintLength (first : UInt8) : Nat := 2 ^ (first.toNat / 64)
+abbrev varintMax : Nat := Wire.Varint.max
 
 /-- Decoding of a variable-length integer at the front of `bs` (RFC 9000 §16): the
 length comes from the two most significant bits, and the value is the remaining
 bits in network byte order. `none` means the bytes end before the integer does;
 every complete byte string decodes, since all values in 0 to 2^62 - 1 are valid and
 non-minimal encodings are permitted. Returns the value and the bytes after it. -/
-def decodeVarint (bs : Bytes) : Option (Nat × Bytes) :=
-  match bs with
-  | [] => none
-  | b :: _ =>
-    let n := varintLength b
-    if bs.length < n then none
-    else some (beValue (bs.take n) % 2 ^ (8 * n - 2), bs.drop n)
+abbrev decodeVarint (bs : Bytes) : Option (Nat × Bytes) := Wire.Varint.decode bs
 
 /-- `VarintEncoding v bs`: `bs` is an encoding of `v` that RFC 9000 §16 permits. It has
 length 2^k for some k < 4, the two most significant bits of its first byte are k,
@@ -236,23 +227,17 @@ and the other 8 * 2^k - 2 bits are `v` in network byte order. Any of the lengths
 that fit `v` is allowed: "Values do not need to be encoded on the minimum number of
 bytes necessary" (RFC 9000 §16; the one exception there, the QUIC frame type, is
 not an HTTP/3 field). -/
-def VarintEncoding (v : Nat) (bs : Bytes) : Prop :=
-  ∃ k : Nat, k < 4 ∧ bs.length = 2 ^ k ∧ v < 2 ^ (8 * 2 ^ k - 2) ∧
-    beValue bs = k * 2 ^ (8 * 2 ^ k - 2) + v
+abbrev VarintEncoding (v : Nat) (bs : Bytes) : Prop := Wire.Varint.Encodes v bs
 
 /-- RFC 9000 section 16: choosing a wider encoding never admits a value
 outside the sixty-two-bit domain. -/
 theorem varintEncoding_bound {v : Nat} {bs : Bytes} (h : VarintEncoding v bs) :
-    v < 2 ^ 62 := by
-  obtain ⟨k, hk, _, hv, _⟩ := h
-  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
-  rcases cases with rfl | rfl | rfl | rfl <;> norm_num at hv ⊢ <;> omega
+    v < 2 ^ 62 :=
+  Wire.Varint.encodes_bound h
 
 theorem varintEncoding_refuses {v : Nat} (large : 2 ^ 62 ≤ v) (bs : Bytes) :
-    ¬ VarintEncoding v bs := by
-  intro h
-  have := varintEncoding_bound h
-  omega
+    ¬ VarintEncoding v bs :=
+  Wire.Varint.encodes_refuses large bs
 
 /-- The sample decodings of RFC 9000 Appendix A.1. -/
 example : decodeVarint [0xc2, 0x19, 0x7c, 0x5e, 0xff, 0x14, 0xe8, 0x8c] =
@@ -1405,46 +1390,23 @@ that splits until `none` stops (§7.1). -/
 theorem splitFrame_shorter {bs rest : Bytes} {r : RawFrame}
     (h : splitFrame bs = some (r, rest)) : rest.length < bs.length := by
   unfold splitFrame at h
-  match hb : bs with
-  | [] => simp [decodeVarint] at h
-  | b :: bs' =>
-    rw [← hb] at h
-    cases h1 : decodeVarint bs with
-    | none => simp [h1] at h
-    | some p =>
-      obtain ⟨t, r1⟩ := p
-      have hr1 : r1.length < bs.length := by
-        rw [hb] at h1
-        simp only [decodeVarint] at h1
-        split at h1
-        · simp at h1
-        · simp only [Option.some.injEq, Prod.mk.injEq] at h1
-          rw [← h1.2, hb]
-          simp only [List.length_drop, List.length_cons]
-          have : 1 ≤ varintLength b := Nat.one_le_two_pow
-          omega
-      cases h2 : decodeVarint r1 with
-      | none => simp [h1, h2] at h
-      | some q =>
-        obtain ⟨len, r2⟩ := q
-        have hr2 : r2.length ≤ r1.length := by
-          cases r1 with
-          | nil => simp [decodeVarint] at h2
-          | cons c cs =>
-            simp only [decodeVarint] at h2
-            split at h2
-            · simp at h2
-            · simp only [Option.some.injEq, Prod.mk.injEq] at h2
-              rw [← h2.2]
-              simp
-        simp only [h1, h2] at h
-        split at h
-        · simp at h
-        · simp only [Option.some.injEq, Prod.mk.injEq] at h
-          rw [← h.2]
-          have hlen : bs.length = (b :: bs').length := by rw [hb]
-          simp only [List.length_drop]
-          omega
+  cases h1 : decodeVarint bs with
+  | none => simp [h1] at h
+  | some p =>
+    obtain ⟨t, r1⟩ := p
+    have hr1 : r1.length < bs.length := Wire.Varint.decode_shorter h1
+    cases h2 : decodeVarint r1 with
+    | none => simp [h1, h2] at h
+    | some q =>
+      obtain ⟨len, r2⟩ := q
+      have hr2 : r2.length ≤ r1.length := Nat.le_of_lt (Wire.Varint.decode_shorter h2)
+      simp only [h1, h2] at h
+      split at h
+      · simp at h
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
+        rw [← h.2]
+        simp only [List.length_drop]
+        omega
 
 /-! ### Checks -/
 
@@ -1496,133 +1458,27 @@ The existing whole-input functions remain the byte meanings.
 
 namespace Streaming
 
-inductive Varint where
-  | first
-  | tail (first : UInt8) (bytes : Bytes)
-  deriving DecidableEq, Repr
+/-- The incremental reader's state: the shared `Wire.Varint.Partial` over
+HTTP/3 octets (nothing read yet, or the first byte and the bytes after it). -/
+abbrev Varint := Wire.Varint.Partial UInt8
 
-def Varint.prefix : Varint → Bytes
-  | .first => []
-  | .tail byte bytes => byte :: bytes
+/-- One step's result: a new state, or the value and the bytes after it. -/
+abbrev VarintResult := Wire.Varint.Result UInt8
 
-def Varint.Valid : Varint → Prop
-  | .first => True
-  | .tail byte bytes => bytes.length + 1 < varintLength byte
-
-instance (state : Varint) : Decidable state.Valid := by
-  cases state <;> unfold Varint.Valid <;> infer_instance
-
-inductive VarintResult where
-  | more (state : Varint)
-  | value (value : Nat) (rest : Bytes)
-  deriving DecidableEq, Repr
-
-/-- Copy at most the missing header bytes. A large source suffix stays with
-the caller. The completed header is decoded exactly once; an incomplete header
-is not passed repeatedly to `decodeVarint`. -/
-def varintTail (first : UInt8) (stored input : Bytes) : VarintResult :=
-  let width := varintLength first
-  let needed := width - (stored.length + 1)
-  if input.length < needed then .more (.tail first (stored ++ input))
-  else
-    let header := first :: (stored ++ input.take needed)
-    .value (beValue header % 2 ^ (8 * width - 2)) (input.drop needed)
-
-def Varint.feed : Varint → Bytes → VarintResult
-  | .first, [] => .more .first
-  | .first, byte :: rest => varintTail byte [] rest
-  | .tail byte stored, input => varintTail byte stored input
-
-theorem varint_width (byte : UInt8) : 1 ≤ varintLength byte ∧ varintLength byte ≤ 8 := by
-  have bits := byte.toNat_lt
-  have high : byte.toNat / 64 ≤ 3 := by omega
-  exact ⟨Nat.one_le_two_pow, Nat.pow_le_pow_right (by decide) high⟩
-
-private theorem decode_with_prefix (first : UInt8) (stored input : Bytes)
-    (room : stored.length + 1 ≤ varintLength first) :
-    decodeVarint ((first :: stored) ++ input) =
-      if input.length < varintLength first - (stored.length + 1) then none
-      else some (beValue (first :: (stored ++ input.take (varintLength first - (stored.length + 1)))) %
-        2 ^ (8 * varintLength first - 2), input.drop (varintLength first - (stored.length + 1))) := by
-  have takeEq : ((first :: stored) ++ input).take (varintLength first) =
-      (first :: stored) ++ input.take (varintLength first - (stored.length + 1)) := by
-    rw [List.take_append, List.take_of_length_le (by simpa using room)]
-    rfl
-  have dropEq : ((first :: stored) ++ input).drop (varintLength first) =
-      input.drop (varintLength first - (stored.length + 1)) := by
-    rw [List.drop_append, List.drop_eq_nil_of_le (by simpa using room)]
-    rfl
-  change (if ((first :: stored) ++ input).length < varintLength first then none
-    else some (beValue (((first :: stored) ++ input).take (varintLength first)) %
-      2 ^ (8 * varintLength first - 2), ((first :: stored) ++ input).drop (varintLength first))) = _
-  rw [takeEq, dropEq]
-  have same : ((first :: stored) ++ input).length < varintLength first ↔
-      input.length < varintLength first - (stored.length + 1) := by
-    simp only [List.length_append, List.length_cons]
-    omega
-  by_cases short : input.length < varintLength first - (stored.length + 1)
-  · rw [ite_eq_left (same.mpr short), ite_eq_left short]
-  · rw [ite_eq_right (fun h => short (same.mp h)), ite_eq_right short]
-    rfl
+theorem varint_width (byte : UInt8) : 1 ≤ Wire.Varint.width byte ∧ Wire.Varint.width byte ≤ 8 :=
+  Wire.Varint.width_bounds byte
 
 theorem decodeVarint_append {bytes rest : Bytes} {value : Nat}
     (decoded : decodeVarint bytes = some (value, rest)) (future : Bytes) :
-    decodeVarint (bytes ++ future) = some (value, rest ++ future) := by
-  cases bytes with
-  | nil => cases decoded
-  | cons first stored =>
-      simp only [decodeVarint] at decoded
-      split at decoded
-      · cases decoded
-      · rename_i enough
-        have room : varintLength first ≤ (first :: stored).length := by omega
-        simp only [Option.some.injEq, Prod.mk.injEq] at decoded
-        rcases decoded with ⟨rfl, rfl⟩
-        have large : ¬ ((first :: stored) ++ future).length < varintLength first := by
-          simp only [List.length_append]
-          omega
-        change (if ((first :: stored) ++ future).length < varintLength first then none else _) = _
-        rw [ite_eq_right large, List.take_append_of_le_length room, List.drop_append_of_le_length room]
-
-/-- Exact whole-input meaning. On incomplete input, all accepted bytes are
-in the bounded header state. On completion, the source suffix is untouched. -/
-def VarintResult.Meaning (before : Varint) (input : Bytes) : VarintResult → Prop
-  | .more state => state.Valid ∧ state.prefix = before.prefix ++ input ∧
-      decodeVarint (before.prefix ++ input) = none
-  | .value number rest => decodeVarint (before.prefix ++ input) = some (number, rest)
-
-private theorem varintTail_meaning (first : UInt8) (stored input : Bytes)
-    (room : stored.length + 1 ≤ varintLength first) :
-    VarintResult.Meaning (.tail first stored) input (varintTail first stored input) := by
-  simp only [varintTail]
-  split
-  · rename_i short
-    refine ⟨?_, rfl, ?_⟩
-    · simp only [Varint.Valid, List.length_append]
-      omega
-    · exact (decode_with_prefix first stored input room).trans (ite_eq_left short)
-  · rename_i enough
-    exact (decode_with_prefix first stored input room).trans (ite_eq_right enough)
+    decodeVarint (bytes ++ future) = some (value, rest ++ future) :=
+  Wire.Varint.decode_append decoded future
 
 theorem Varint.feed_meaning (state : Varint) (input : Bytes) (valid : state.Valid) :
-    VarintResult.Meaning state input (state.feed input) := by
-  cases state with
-  | first =>
-      cases input with
-      | nil => exact ⟨trivial, rfl, rfl⟩
-      | cons first rest =>
-          have meaning := varintTail_meaning first [] rest (varint_width first).1
-          cases h : varintTail first [] rest <;> simpa [Varint.feed, h, VarintResult.Meaning, Varint.prefix] using meaning
-  | tail first stored => exact varintTail_meaning _ _ _ (Nat.le_of_lt valid)
+    Wire.Varint.Result.Meaning state input (state.feed input) :=
+  Wire.Varint.Partial.feed_meaning state input valid
 
-theorem Varint.retained (state : Varint) (valid : state.Valid) : state.prefix.length ≤ 7 := by
-  cases state with
-  | first => simp [Varint.prefix]
-  | tail first stored =>
-      have width := (varint_width first).2
-      simp only [Varint.Valid] at valid
-      simp only [Varint.prefix, List.length_cons]
-      omega
+theorem Varint.retained (state : Varint) (valid : state.Valid) : state.prefix.length ≤ 7 :=
+  Wire.Varint.Partial.retained state valid
 
 /-- The partial-header relation is a residual meaning for every future
 suffix. Completing an integer also preserves every following byte. -/
@@ -1630,14 +1486,8 @@ theorem Varint.feed_future (state : Varint) (input future : Bytes) (valid : stat
     match state.feed input with
     | .more next => decodeVarint (state.prefix ++ input ++ future) = decodeVarint (next.prefix ++ future)
     | .value value rest => decodeVarint (state.prefix ++ input ++ future) = some (value, rest ++ future) := by
-  have meaning := state.feed_meaning input valid
-  cases fed : state.feed input with
-  | more next =>
-      simp only [fed, VarintResult.Meaning] at meaning ⊢
-      rw [meaning.2.1]
-  | value value rest =>
-      simp only [fed, VarintResult.Meaning] at meaning ⊢
-      exact decodeVarint_append meaning future
+  have shared := Wire.Varint.Partial.feed_future state input future valid
+  cases fed : state.feed input <;> simp only [fed] at shared ⊢ <;> exact shared
 
 inductive VarintRead (σ : Type) where
   | more (state : σ)
@@ -1670,13 +1520,13 @@ theorem varintReference_meets : VarintObligations varintReference := by
     | .value number rest => .value number rest) = state.feed input
   cases state.feed input <;> rfl
 
-example : Varint.first.feed [0x40] = .more (.tail 0x40 []) := by decide
-example : (Varint.tail 0x40 []).feed [0x25, 0xff] = .value 37 [0xff] := by decide
-example : Varint.first.feed [0xc2, 0x19, 0x7c, 0x5e] =
+example : (.first : Varint).feed [0x40] = .more (.tail 0x40 []) := by decide
+example : (.tail 0x40 [] : Varint).feed [0x25, 0xff] = .value 37 [0xff] := by decide
+example : (.first : Varint).feed [0xc2, 0x19, 0x7c, 0x5e] =
     .more (.tail 0xc2 [0x19, 0x7c, 0x5e]) := by decide
-example : (Varint.tail 0xc2 [0x19, 0x7c, 0x5e]).feed [0xff, 0x14, 0xe8, 0x8c, 0] =
+example : (.tail 0xc2 [0x19, 0x7c, 0x5e] : Varint).feed [0xff, 0x14, 0xe8, 0x8c, 0] =
     .value 151288809941952652 [0] := by decide
-example : ¬ (Varint.tail 0x40 [0x25]).Valid := by decide
+example : ¬ (.tail 0x40 [0x25] : Varint).Valid := by decide
 
 #print axioms Varint.feed_meaning
 #print axioms Varint.feed_future

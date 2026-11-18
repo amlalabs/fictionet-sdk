@@ -38,7 +38,7 @@ theorem core_incremental_frame_parsed {c : Config} {before after : Connection} {
   case sectionPrefix id push pfx bounds ready =>
     exact fun value same => varint_input (bounds value same)
   case dataChunk id bytes bounded source ready =>
-    have size : bytes.length < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at bounded; omega
+    have size : bytes.length < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at bounded; omega
     exact ⟨_, by simpa only [List.append_nil] using
       (Http3Spec.raw_frame_reads ⟨Http3Spec.FrameType.data, bytes⟩
         (by change 0 < 2 ^ 62; decide) size [])⟩

@@ -148,9 +148,9 @@ theorem readNext_frame_admitted {adapter : Interface.Adapter} {c : Config} {stat
   obtain ⟨row, raw, found, source, parsed, input⟩ := readNext_frame_source delivered
   have bounds := Http3Spec.split_frame_bounds parsed
   apply frame_input_admitted found source _ _ input ready
-  · unfold VarInt Http3Spec.varintMax
+  · unfold VarInt Http3Spec.varintMax Wire.Varint.max
     omega
-  · unfold VarInt Http3Spec.varintMax
+  · unfold VarInt Http3Spec.varintMax Wire.Varint.max
     omega
 
 #print axioms frame_input_admitted

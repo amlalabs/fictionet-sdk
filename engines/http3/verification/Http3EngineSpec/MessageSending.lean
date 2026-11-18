@@ -168,10 +168,10 @@ noncomputable def second : Connection := (sendData Examples.config first 0 [2]).
 theorem first_ok : sendData Examples.config started 0 [1] = some first := by
   have shared : (advanceSender Examples.config row (.data [1])).1 = .emitted (.data [1]) := by
     decide +kernel
-  simp [row, Examples.config, Http3Spec.varintMax] at shared
+  simp [row, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
   have accepted : ∃ next, sendData Examples.config started 0 [1] = some next := by
     simp [sendData, started, putStream, row, Examples.config, MaySendContent, SendingResponse,
-      VarInt, Http3Spec.varintMax, shared]
+      VarInt, Http3Spec.varintMax, Wire.Varint.max, shared]
   obtain ⟨next, accepted⟩ := accepted
   simp only [first, accepted, Option.getD_some]
 
@@ -191,23 +191,23 @@ theorem first_row : first.streams 0 = some rowOne := by
 
 example : finishSending Examples.config first 0 false = none := by
   have incomplete : SenderComplete Examples.config rowOne = false := by decide +kernel
-  simp [rowOne, row, Examples.config, Http3Spec.varintMax] at incomplete
-  simp [finishSending, first_row, rowOne, row, Examples.config, Http3Spec.varintMax, incomplete]
+  simp [rowOne, row, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at incomplete
+  simp [finishSending, first_row, rowOne, row, Examples.config, Http3Spec.varintMax, Wire.Varint.max, incomplete]
 
 example : sendData Examples.config first 0 [2, 3] = none := by
   have refused : (advanceSender Examples.config rowOne (.data [2, 3])).1 ≠ .emitted (.data [2, 3]) := by
     decide +kernel
-  simp [rowOne, row, Examples.config, Http3Spec.varintMax] at refused
-  simp [sendData, first_row, rowOne, row, VarInt, Http3Spec.varintMax,
+  simp [rowOne, row, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at refused
+  simp [sendData, first_row, rowOne, row, VarInt, Http3Spec.varintMax, Wire.Varint.max,
     MaySendContent, SendingResponse, Examples.config, refused]
 
 theorem second_ok : sendData Examples.config first 0 [2] = some second := by
   have shared : (advanceSender Examples.config rowOne (.data [2])).1 = .emitted (.data [2]) := by
     decide +kernel
-  simp [rowOne, row, Examples.config, Http3Spec.varintMax] at shared
+  simp [rowOne, row, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
   have accepted : ∃ next, sendData Examples.config first 0 [2] = some next := by
     simp [sendData, first_row, rowOne, row, Examples.config, MaySendContent, SendingResponse,
-      VarInt, Http3Spec.varintMax, shared]
+      VarInt, Http3Spec.varintMax, Wire.Varint.max, shared]
   obtain ⟨next, accepted⟩ := accepted
   simp only [second, accepted, Option.getD_some]
 
@@ -230,9 +230,9 @@ theorem second_row : second.streams 0 = some rowTwo := by
 example : ∃ next, finishSending Examples.config second 0 false = some next := by
   have complete : SenderComplete Examples.config rowTwo = true := by decide +kernel
   have shared : (advanceSender Examples.config rowTwo .finish).1 = .emitted .finish := by decide +kernel
-  simp [rowTwo, row, Examples.config, Http3Spec.varintMax] at complete shared
+  simp [rowTwo, row, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at complete shared
   simp [finishSending, second_row, rowTwo, row,
-    Examples.config, Http3Spec.varintMax, complete, shared]
+    Examples.config, Http3Spec.varintMax, Wire.Varint.max, complete, shared]
 
 example : (requestSender Examples.config (emptyPathTarget "POST") (fields "POST")).1 =
     .emitted (.headers (fields "POST")) := by decide +kernel

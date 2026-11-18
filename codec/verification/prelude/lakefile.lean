@@ -11,3 +11,5 @@ package wirePrelude where
 
 @[default_target] lean_lib WirePrelude
 @[default_target] lean_lib WireWork
+-- The QUIC variable-length integer (RFC 9000 section 16), for QUIC and HTTP/3.
+@[default_target] lean_lib WireVarint
