@@ -60,18 +60,29 @@ Done:
   (`encoder_stream`, `decode_section`, `decode_lines`, `resume`, `abandon`,
   `read_feedback`), `Lines` (decoded lines with a size budget). Tests:
   `protocols/qpack/tests/decoder.rs` (Appendix B.1 to B.5, rejected inputs).
-- The decoder-state spec (`QpackTable`, `QpackState`, `QpackStreams`) moved
-  from `engines/http3/verification/Http3EngineSpec/` to
+  `table.rs` unchanged: an insert copies its entry into a scratch first.
+- The decoder-state spec moved to
   `protocols/qpack/verification/spec/QpackDecodeSpec/{Table,State,Streams}.lean`,
-  names and statements unchanged; the engine files only import them.
-  `QpackProtoSpec` is a Lean module (its helpers `se`, `bit`,
-  `smallStrings` are no longer private).
-- `QpackRefines/ReadInt.lean`: `readIntAt_of_must` (Qpack.readInt from the
-  prefix-int decoder rule, with one extra continuation octet);
-  `Integer.lean`: `read_int_spec`; `Budget.lean`: `Exceeds`,
-  `exceeds_size`, `fits_not_exceeds`; `TableView.lean`: DynTable as the
-  ring entry list; `HeldView.lean`: held rows as the held sections.
+  names and statements unchanged; the engine files only import them (the
+  HTTP/3 engine root and `Http3QpackEquivalence` build). `QpackProtoSpec`
+  is a Lean module.
+- `QpackRefines` (on the translation): `read_int_spec`, `read_str_spec`,
+  `read_representation_spec`, `read_instruction_spec`, `read_feedback_spec`,
+  `static_pair_spec`, `required_insert_count_spec`, `base_of_spec`,
+  `ring_pair_spec`, `fill_spec`, `put_spec`, `resolve_spec`,
+  `decode_lines_spec`, `decode_body_spec`, `decode_section_spec`,
+  `apply_spec`, `encoder_stream_spec`, `resume_spec`, `abandon_holds`,
+  `new_spec`; `Law.lean`: `decode_law`, `table_bounded`, `decoded_bounded`.
+  The relation is `DecoderHolds d st`.
+- `QpackWitnesses` (lib of its own): Appendix B.1 to B.5 from `Decoder::new`
+  with the table after each step, and five rejected inputs.
 
-Next: strings and readers, prefix arithmetic, static table, held loops
-(helpers), then the arena, the table relation (needs the table branch),
-sections, the encoder stream, bounds, witnesses and the decode law.
+Premises the statements carry: the insert count stays below 2^62; a
+slice handed to a reader is at most half of `usize` (Huffman counts up to
+8/5 of the data); the decoder holds at most `held_max` sections (`Full`
+otherwise, exactly when the spec would hold one more).
+
+Open: a cost theorem over the translated decoder (work linear in the input)
+is not written; each loop iteration consumes at least one octet (`here <
+next` in the reader specs) and the reader work bounds are the prefix-int
+and Huffman ones.
