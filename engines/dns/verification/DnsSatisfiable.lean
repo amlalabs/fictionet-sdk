@@ -2322,7 +2322,7 @@ end Readers
 SERVFAIL and NOTIMP answers carry the header and the question and nothing
 else (RFC 1035 section 4.1.1). -/
 
-theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val = 0)
+theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val < 4)
     (hr : hd.rcode.val ≤ Dns.Rcode.refused) (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
     Dns.SenderRules ⟨hd, qs, [], [], []⟩ := by
   have hlimit : Dns.Rcode.refused ≤ Dns.Rcode.baseLimit hd.qr := by cases hd.qr <;> decide
@@ -2331,7 +2331,7 @@ theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val = 0)
 
 theorem bare_responseTo {q : Message} (hq : q.opt? = none) (hd : Header) (qs : List Question)
     (hqr : hd.qr = true) (hid : hd.id = q.header.id) (hop : hd.opcode = q.header.opcode)
-    (hrd : hd.rd = q.header.rd) (hz : hd.z.val = 0) (hr : hd.rcode.val ≤ Dns.Rcode.refused)
+    (hrd : hd.rd = q.header.rd) (hz : hd.z.val < 4) (hr : hd.rcode.val ≤ Dns.Rcode.refused)
     (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
     Dns.ResponseTo q ⟨hd, qs, [], [], []⟩ := by
   refine ⟨hqr, hid, hop, hrd, fun _ => rfl, ?_, ?_, bare_sender hd qs hz hr hqs⟩
@@ -3298,7 +3298,7 @@ theorem manyFull_response : Dns.ResponseTo manyQuery manyFull := by
       rw [(fields a ha).2.2, (fields b hb).2.2]
     · rw [records]; exact manyAddresses_distinct
     all_goals simp [manyFull, Dns.Message.additionalRRs]
-  · refine ⟨rfl, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨(show (0 : Nat) < 4 by decide), by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro r hr; rw [records] at hr; rw [(fields r hr).2.2]; decide
     · intro r hr; rw [records] at hr; simp [Dns.RRType.isQueryOnly, (fields r hr).1]
     · intro r hr ht; rw [records] at hr; rw [(fields r hr).1] at ht; cases ht
