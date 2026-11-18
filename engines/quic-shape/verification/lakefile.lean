@@ -12,6 +12,7 @@ package quicShapeProofs where
 @[default_target] lean_lib FictionetEngineQuicShape
 
 @[default_target] lean_lib QuicShapeProofs
+@[default_target] lean_lib QuicPacketTransitions
 
 @[default_target] lean_lib QuicStreamNamesFacts
 @[default_target] lean_lib QuicStreamAdmission

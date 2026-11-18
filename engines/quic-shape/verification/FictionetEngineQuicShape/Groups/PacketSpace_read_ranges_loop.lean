@@ -7,6 +7,7 @@ public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.skip_ecn
+public import FictionetEngineQuicShape.Groups.validate_ack_ranges_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
 public import FictionetEngineQuicShape.Groups.PacketSpace_note_largest_acked
@@ -154,23 +155,30 @@ def PacketSpace.read_ack
                 streams, summary)
             else
               let i ← largest - first
-              let (r, self1, summary1) ←
-                PacketSpace.read_ranges self payload at4 i largest count
-                  summary
-              match r with
-              | core.result.Result.Ok at5 =>
-                let o4 ← skip_ecn payload at5 ecn
-                match o4 with
+              let o4 ← validate_ack_ranges payload at4 i count
+              match o4 with
+              | none =>
+                ok (core.result.Result.Err Error.FrameEncoding, self, streams,
+                  summary)
+              | some «end» =>
+                let o5 ← skip_ecn payload «end» ecn
+                match o5 with
                 | none =>
-                  ok (core.result.Result.Err Error.FrameEncoding, self1,
-                    streams, summary1)
-                | some at6 =>
-                  let self2 ← PacketSpace.note_largest_acked self1 largest
-                  let (self3, streams1, summary2) ←
-                    PacketSpace.detect_lost self2 streams now loss_delay
-                      summary1
-                  let self4 ← PacketSpace.retire self3
-                  ok (core.result.Result.Ok at6, self4, streams1, summary2)
-              | core.result.Result.Err _ => ok (r, self1, streams, summary1)
+                  ok (core.result.Result.Err Error.FrameEncoding, self,
+                    streams, summary)
+                | some end1 =>
+                  let (r, self1, summary1) ←
+                    PacketSpace.read_ranges self payload at4 i largest count
+                      summary
+                  match r with
+                  | core.result.Result.Ok _ =>
+                    let self2 ← PacketSpace.note_largest_acked self1 largest
+                    let (self3, streams1, summary2) ←
+                      PacketSpace.detect_lost self2 streams now loss_delay
+                        summary1
+                    let self4 ← PacketSpace.retire self3
+                    ok (core.result.Result.Ok end1, self4, streams1, summary2)
+                  | core.result.Result.Err _ =>
+                    ok (r, self1, streams, summary1)
 
 end fictionet_engine_quic_shape

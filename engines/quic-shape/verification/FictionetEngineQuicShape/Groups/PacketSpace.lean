@@ -45,6 +45,28 @@ structure PacketSpace where
   range_high : Array Std.U64 32#usize
   ranges : Std.Usize
   ack_owed : Bool
+  largest_eliciting : Std.U64
+
+/-- [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::PacketSpace}::clone]:
+    Source: 'engines/quic-shape/src/lib.rs'
+    Visibility: public -/
+def PacketSpace.Insts.CoreCloneClone.clone
+  (self : PacketSpace) : Result PacketSpace := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::PacketSpace}]
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def PacketSpace.Insts.CoreCloneClone : core.clone.Clone PacketSpace := {
+  clone := PacketSpace.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_quic_shape::{impl core::marker::Copy for fictionet_engine_quic_shape::PacketSpace}]
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def PacketSpace.Insts.CoreMarkerCopy : core.marker.Copy PacketSpace := {
+  cloneInst := PacketSpace.Insts.CoreCloneClone
+}
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::new]:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -79,7 +101,8 @@ def PacketSpace.new : Result PacketSpace := do
       range_low := a6,
       range_high := a7,
       ranges := 0#usize,
-      ack_owed := false
+      ack_owed := false,
+      largest_eliciting := PN_LIMIT
     }
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::largest]:

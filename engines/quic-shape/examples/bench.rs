@@ -59,6 +59,7 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         max_stream_data_local: 1 << 61,
         max_stream_data_peer: 1 << 61,
         key_limit: u64::MAX,
+        integrity_limit: u64::MAX,
     }
 }
 

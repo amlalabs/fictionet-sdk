@@ -671,7 +671,7 @@ theorem joins_below_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize) (numb
 theorem remove_range_loop_spec (s : PacketSpace) (hs : RangesOk s) (i : Usize)
     (hi : i.val ≤ 32) :
     s.remove_range_loop i ⦃ r => match r with
-      | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _⟩ =>
+      | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _, _⟩ =>
         Below62 rl ∧ Below62 rh ∧ rg = s.ranges ⦄ := by
   generalize hk : 32 - i.val = d
   induction d using Nat.strong_induction_on generalizing s i with
@@ -700,7 +700,7 @@ theorem remove_range_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize)
   have h32 := hs.1
   unfold PacketSpace.remove_range
   step with remove_range_loop_spec s hs at_ (by omega) as
-    ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, rl, rh, rg, c19, hr⟩
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _, _, hr⟩
   obtain ⟨h1, h2, h3⟩ := hr
   subst h3
   step*

@@ -38,5 +38,6 @@ structure Config where
   max_stream_data_local : Std.U64
   max_stream_data_peer : Std.U64
   key_limit : Std.U64
+  integrity_limit : Std.U64
 
 end fictionet_engine_quic_shape
