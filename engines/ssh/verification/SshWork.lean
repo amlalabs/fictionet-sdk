@@ -7,3 +7,4 @@ import SshWork.Local
 import SshWork.Reach
 import SshWork.Step
 import SshWork.Decode
+import SshWork.Offer
