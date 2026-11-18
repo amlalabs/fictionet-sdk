@@ -125,13 +125,13 @@ def connection.Ssh.receive_confirmation
         match o1 with
         | none => ok { self with openings := s1 }
         | some o2 =>
-          let ch ←
+          let (ch, self1) ←
             connection.Ssh.new_channel worldBytesInst worldWorldInst
               worldAccountsInst { self with openings := s1 } o2 peer window
               max_packet
-          let (_, s2) ← ring.Slab.insert self.channels key ch
-          let (_, r) ← ring.Ring.push self.notices (types.Notice.Opened id)
-          ok { self with notices := r, channels := s2, openings := s1 }
+          let (_, s2) ← ring.Slab.insert self1.channels key ch
+          let (_, r) ← ring.Ring.push self1.notices (types.Notice.Opened id)
+          ok { self1 with notices := r, channels := s2 }
       else
         engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
           self engine.PROTOCOL_ERROR

@@ -4,7 +4,7 @@
 use alloc::boxed::Box;
 
 use crate::engine::{
-    Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Ssh,
+    Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Spare, Ssh,
 };
 use crate::names;
 use crate::ring::Ring;
@@ -359,14 +359,45 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         });
     }
 
+    /// Empty storage for a new channel: a retired channel's, or new storage
+    /// while fewer channels have been retired than are open.
+    fn channel_storage(&mut self) -> Spare<B> {
+        match self.spare.pop() {
+            Some(storage) => storage,
+            None => Spare {
+                buffered: Ring::new(self.settings.buffer_limit),
+                requests_in: Ring::new(self.settings.request_limit),
+                requests_out: Ring::new(0),
+            },
+        }
+    }
+
+    /// Keeps a retired channel's storage, emptied, for the next channel.
+    /// The push fits: every `Spare` is here or in a live channel, at most
+    /// `channel_limit` in all, and `ch` was live.
+    pub(crate) fn recycle(&mut self, ch: Channel<B>) {
+        let mut buffered = ch.buffered;
+        let mut requests_in = ch.requests_in;
+        let mut requests_out = ch.requests_out;
+        buffered.clear();
+        requests_in.clear();
+        requests_out.clear();
+        let _ = self.spare.push(Spare {
+            buffered,
+            requests_in,
+            requests_out,
+        });
+    }
+
     /// RFC 4254 sections 5.1-5.2 (`SshSpec.newChannel`).
     pub(crate) fn new_channel(
-        &self,
+        &mut self,
         o: Opening<B>,
         peer: u32,
         window: u32,
         max_packet: u32,
     ) -> Channel<B> {
+        let storage = self.channel_storage();
         let local_session = o.peer.is_none();
         Channel {
             id: o.id,
@@ -388,10 +419,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             exit_reported: false,
             local_flow: false,
             x11: None,
-            buffered: Ring::new(self.settings.buffer_limit),
+            buffered: storage.buffered,
             kind: o.kind,
-            requests_in: Ring::new(self.settings.request_limit),
-            requests_out: Ring::new(0),
+            requests_in: storage.requests_in,
+            requests_out: storage.requests_out,
         }
     }
 

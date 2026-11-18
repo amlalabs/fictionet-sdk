@@ -93,19 +93,19 @@ def step.Ssh.on_answer_open
                     o2.kind
                 if b2
                 then
-                  let ch ←
+                  let (ch, self1) ←
                     connection.Ssh.new_channel worldBytesInst worldWorldInst
                       worldAccountsInst { self with openings := s } o2 peer
                       o2.window o2.max_packet
-                  let (_, s1) ← ring.Slab.insert self.channels key ch
+                  let (_, s1) ← ring.Slab.insert self1.channels key ch
                   let t ← worldBytesInst.empty
                   let (_, r) ←
-                    ring.Ring.push self.ready
+                    ring.Ring.push self1.ready
                       (types.Msg.ChannelOpenConfirmation peer id
-                      self.settings.receive_window
-                      self.settings.receive_max_packet t)
+                      self1.settings.receive_window
+                      self1.settings.receive_max_packet t)
                   ok (step.Observation.None,
-                    { self with ready := r, channels := s1, openings := s })
+                    { self1 with ready := r, channels := s1 })
                 else
                   let t ← worldBytesInst.empty
                   let (_, r) ←

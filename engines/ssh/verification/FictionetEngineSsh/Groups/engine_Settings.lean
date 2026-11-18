@@ -84,6 +84,7 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   remote_forwards : ring.Ordered (world.Forward B)
   global_in : ring.Ring (engine.PendingGlobal B)
   global_out : ring.Ring (engine.PendingGlobal B)
+  spare : ring.Ring (engine.Spare B)
   settings : engine.Settings
   world : W
   accounts : A

@@ -409,6 +409,16 @@ fn sizes() {
         "Segment: {}",
         size_of::<fictionet_engine_ssh::Segment<Buf>>()
     );
+    // The boxed message parts: inline, each would set the size of every
+    // message slot on the data path.
+    println!("ChanReq: {}", size_of::<ChanReq<Buf>>());
+    println!("ChanType: {}", size_of::<ChanType<Buf>>());
+    println!(
+        "GlobalReq: {}",
+        size_of::<fictionet_engine_ssh::GlobalReq<Buf>>()
+    );
+    println!("AuthRequest: {}", size_of::<AuthRequest<Buf>>());
+    println!("KexInit: {}", size_of::<KexInit<Buf>>());
     println!("Buf: {}", size_of::<Buf>());
 }
 

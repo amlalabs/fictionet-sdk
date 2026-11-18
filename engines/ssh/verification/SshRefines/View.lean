@@ -442,6 +442,14 @@ theorem Caps.keep {s s' : engine.Ssh B W A N M} (c : Caps s) (settings : s'.sett
     by rw [inbox, settings, c.inbox], by rw [globalIn, settings, c.globalIn],
     by rw [globalOut, settings, c.globalOut]⟩
 
+/-- A retired channel's storage, ready for the next channel: each ring holds
+nothing, and the segment and request rings have their setup sizes. -/
+def SpareReady (st : engine.Settings) (x : engine.Spare B) : Prop :=
+  RingWf x.buffered ∧ RingWf x.requests_in ∧ RingWf x.requests_out ∧
+    ringList x.buffered = [] ∧ ringList x.requests_in = [] ∧ ringList x.requests_out = [] ∧
+    x.buffered.slots.val.length = st.buffer_limit.val ∧
+    x.requests_in.slots.val.length = st.request_limit.val
+
 /-- Every ring, slab and ordered list of the state, the channels' own
 included, holds the list it is read as, in storage of its setup size. The
 channel and open slabs have one slot per channel number below
@@ -467,6 +475,9 @@ structure Wf (s : engine.Ssh B W A N M) : Prop where
       ch.buffered.slots.val.length = s.settings.buffer_limit.val ∧
       ch.requests_in.slots.val.length = s.settings.request_limit.val
   caps : Caps s
+  spare : RingWf s.spare
+  spareSlots : s.spare.slots.val.length = s.settings.channel_limit.val
+  spares : ∀ x ∈ ringList s.spare, SpareReady s.settings x
 
 /-- The engine's numeric settings are the configuration's numbers. -/
 structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
