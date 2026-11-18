@@ -240,6 +240,8 @@ end DnsEngineRust
 #print axioms DnsEngineRust.step_refines
 #print axioms DnsEngineRust.new_starts
 #print axioms DnsEngineRust.accepts_admitted
+#print axioms DnsEngineRust.new_initial_of_accepts
+#print axioms DnsEngineRust.accepts_admitted_exists
 #print axioms DnsEngineRust.demo_run
 #print axioms DnsEngineRust.lookup_room_spec
 #print axioms DnsEngineRust.credit_room_spec

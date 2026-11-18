@@ -155,18 +155,24 @@ pub fn eligible<const S: usize, const A: usize>(
     sends(pending, server, pending.tcp) < retry_limit
 }
 
-/// Whether server `server` was tried in this round.
-pub fn in_round<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> bool {
+/// The position of server `server` in this round, or the round's length
+/// when it was not tried in this round.
+fn round_place<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> usize {
     let mut at = 0;
     while at < pending.round_count {
         if at < S {
             if pending.round[at] as usize == server {
-                return true;
+                return at;
             }
         }
         at += 1;
     }
-    false
+    pending.round_count
+}
+
+/// Whether server `server` was tried in this round.
+pub fn in_round<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> bool {
+    round_place(pending, server) < pending.round_count
 }
 
 /// Whether every eligible server was tried in this round.
@@ -228,7 +234,8 @@ pub fn first_next<const S: usize, const A: usize>(
 }
 
 /// `nextRound`: start a new round when every eligible server was tried,
-/// put `server` first, and start again when that completes the round.
+/// move `server` to the front (a preferred server may already be in the
+/// round), and start again when that completes the round.
 fn rotate<const S: usize, const A: usize>(
     pending: &mut Pending<S, A>,
     server: usize,
@@ -239,14 +246,17 @@ fn rotate<const S: usize, const A: usize>(
         pending.round_count = 0;
     }
     let count = pending.round_count;
-    if count < S {
-        let mut at = count;
+    let place = round_place(pending, server);
+    if place < S {
+        let mut at = place;
         while at > 0 {
             pending.round[at] = pending.round[at - 1];
             at -= 1;
         }
         pending.round[0] = server as u8;
-        pending.round_count = count + 1;
+        if place == count {
+            pending.round_count = count + 1;
+        }
     }
     if all_in_round(pending, retry_limit) {
         pending.round_count = 0;

@@ -171,12 +171,9 @@ structure RowOk (cfg : DnsEngine.Config) (p : Pending S A) : Prop where
     sendsTo (p.sent.val.take p.sent_count.val) i false
   tcpSends : ∀ i < S.val, (p.tcp_sends.val.getD i 0#u32).val =
     sendsTo (p.sent.val.take p.sent_count.val) i true
-  /-- No server is preferred: only a truncated reply sets one (the
-  `message` input, step 4 of the brief), and a send clears it. When that
-  input lands this field goes, and `record_spec` must then handle a
-  preferred server that is already in the round (the spec's `nextRound`
-  puts it in front a second time). -/
-  noPreferred : p.preferred = none
+  /-- A preferred server (the one a truncated reply came from) is one of
+  the lookup's servers. -/
+  preferredIndex : ∀ j, p.preferred = some j → j.val < (lookupView p.request).servers.length
 
 /-- The milliseconds the clock stays below (`CLOCK_LIMIT`). -/
 abbrev clockLimit : Nat := 2^62

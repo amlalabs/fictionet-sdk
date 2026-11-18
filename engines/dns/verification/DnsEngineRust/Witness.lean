@@ -219,7 +219,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
         sentIndex := ?_
         udpSends := ?_
         tcpSends := ?_
-        noPreferred := rfl }
+        preferredIndex := by intro j hj; cases hj }
     · rw [request_view]; simp [DnsEngine.Satisfiable.lookupReq]
     · intro x hx
       simp [row, Array.from_val] at hx

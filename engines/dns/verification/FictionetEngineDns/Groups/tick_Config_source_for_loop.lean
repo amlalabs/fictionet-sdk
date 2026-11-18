@@ -8,7 +8,7 @@ public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.lookup_in_round_loop
+public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.table_OpeningTo
 public import FictionetEngineDns.Groups.tick_OpenChoice
 @[expose] public section

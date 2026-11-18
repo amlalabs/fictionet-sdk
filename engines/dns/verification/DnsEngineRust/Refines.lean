@@ -107,7 +107,7 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
               sentIndex := by rw [hps]; simp
               udpSends := by intro i hi; rw [hpu, hps]; simp [sendsTo, Array.repeat, hi]
               tcpSends := by intro i hi; rw [hpt, hps]; simp [sendsTo, Array.repeat, hi]
-              noPreferred := hpnp }
+              preferredIndex := by intro j hj; rw [hpnp] at hj; cases hj }
   · simp only [DnsEngine.beginLookup, List.map_append, List.map_cons, List.map_nil]
     refine List.nodup_append.mpr ⟨h.handles, List.nodup_singleton _, ?_⟩
     intro a ha b hb
@@ -521,11 +521,41 @@ theorem new_initial (c : Config P X) (cfg : DnsEngine.Config) (hag : Agrees c cf
   | none => exact absurd hacc hm
   | some st => exact ⟨st, hr, ⟨hadm.1, rfl⟩, hm.2 cfg hag⟩
 
-/-- Every configuration `Dns::new` accepts agrees with an admitted spec
-configuration: no listeners, the sources as the engine holds them, and
-their addresses as the unicast addresses IP offers. So `new_initial`
-applies to every accepted configuration. -/
-theorem accepts_admitted (c : Config P X) (hacc : Accepts L S A C Q c) :
+/-- Every spec configuration an accepted engine configuration agrees with
+is admitted, given what IP and the listener table supply and the engine
+does not hold: each source address is one of the host's unicast
+addresses, and the listeners (none of which the client side reads) meet
+the listener parts of `Config.Valid` and `ReplySources`. The source parts
+of `Config.Valid` come from `Accepts` (no source has port 0) and `Agrees`. -/
+theorem accepts_admitted (c : Config P X) (hacc : Accepts L S A C Q c) (cfg : DnsEngine.Config)
+    (hag : Agrees c cfg) (hsrc : ∀ e ∈ cfg.sources, e.addr ∈ cfg.unicastAddresses)
+    (h53 : cfg.listeners ≠ [] → ∃ e ∈ cfg.listeners, e.port.val = 53)
+    (hlv : ∀ e ∈ cfg.listeners, DnsEngine.Endpoint.Valid e)
+    (hrep : DnsEngine.Interface.ReplySources cfg) :
+    DnsEngine.Interface.Admitted cfg := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hport⟩ := hacc
+  refine ⟨⟨h53, fun e he => ⟨?_, hsrc e he⟩, hlv⟩, hrep⟩
+  rw [hag.sources] at he
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
+  exact (epView_valid x).mpr (hport x hx)
+
+/-- `new_initial` for every spec configuration an accepted engine
+configuration agrees with, under `accepts_admitted`'s conditions on what
+the engine does not hold. -/
+theorem new_initial_of_accepts (c : Config P X) (hacc : Accepts L S A C Q c)
+    (cfg : DnsEngine.Config) (hag : Agrees c cfg)
+    (hsrc : ∀ e ∈ cfg.sources, e.addr ∈ cfg.unicastAddresses)
+    (h53 : cfg.listeners ≠ [] → ∃ e ∈ cfg.listeners, e.port.val = 53)
+    (hlv : ∀ e ∈ cfg.listeners, DnsEngine.Endpoint.Valid e)
+    (hrep : DnsEngine.Interface.ReplySources cfg) :
+    ∃ st, Dns.new L S A C Q c = ok (some st) ∧ DnsEngine.Initial cfg {} ∧ Rel cfg st {} :=
+  new_initial c cfg hag (accepts_admitted c hacc cfg hag hsrc h53 hlv hrep) hacc
+
+/-- Corollary: every accepted configuration agrees with some admitted spec
+configuration (no listeners, the sources as the engine holds them, and
+their addresses as the unicast addresses IP offers), so the set of
+configurations `new_initial` applies to is not empty. -/
+theorem accepts_admitted_exists (c : Config P X) (hacc : Accepts L S A C Q c) :
     ∃ cfg, Agrees c cfg ∧ DnsEngine.Interface.Admitted cfg := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
     h19, h20, h21, h22⟩ := hacc

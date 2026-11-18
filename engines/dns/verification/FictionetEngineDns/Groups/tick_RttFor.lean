@@ -14,7 +14,7 @@ public import FictionetEngineDns.Groups.RTT_ROWS
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.slots_Slots_find_loop
 public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.lookup_in_round_loop
+public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
 public import FictionetEngineDns.Groups.tick_Dns_finish

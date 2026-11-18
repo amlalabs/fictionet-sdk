@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.lookup_in_round_loop
+public import FictionetEngineDns.Groups.lookup_round_place_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,12 +47,16 @@ def lookup.rotate
     if all_in
     then ok { pending with round_count := 0#usize }
     else ok pending
-  if pending1.round_count < S
+  let place ← lookup.round_place pending1 server
+  if place < S
   then
-    let a ← lookup.rotate_loop pending1.round pending1.round_count
+    let a ← lookup.rotate_loop pending1.round place
     let i ← lift (UScalar.cast .U8 server)
     let a1 ← Array.update a 0#usize i
-    let i1 ← pending1.round_count + 1#usize
+    let i1 ←
+      if place = pending1.round_count
+      then pending1.round_count + 1#usize
+      else ok pending1.round_count
     let b ←
       lookup.all_in_round { pending1 with round := a1, round_count := i1 }
         retry_limit

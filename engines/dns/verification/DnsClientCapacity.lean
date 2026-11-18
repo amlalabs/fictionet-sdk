@@ -856,7 +856,8 @@ private theorem nextRound_length (cfg : Config) (p : Pending) (e : Dns.Endpoint)
   have hold : old.length ≤ p.round.length := by
     unfold old
     split <;> simp
-  change (if live.all (fun r => r ∈ e :: old) then [] else e :: old).length ≤ _
+  have herase : (old.erase e).length ≤ old.length := List.length_erase_le
+  change (if live.all (fun r => r ∈ e :: old.erase e) then [] else e :: old.erase e).length ≤ _
   split <;> simp only [List.length_nil, List.length_cons] <;> omega
 
 private theorem traceBound_remaining {cfg : Config} {p : Pending} (hp : TraceBound cfg p)
