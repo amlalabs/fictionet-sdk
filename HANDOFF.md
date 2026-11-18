@@ -42,12 +42,53 @@ Scratch scripts (not in the repo):
 - `splice.py TARGET START END FILE`: replace lines [START, END) with a file.
 - `cargo bench -p fictionet-engine-ip --bench engine`: divan with `bench-support`.
 
-No Agent tool was available in rounds 7 to 14, so the brief's forks (A: IPv6
+No Agent tool was available in rounds 7 to 15, so the brief's forks (A: IPv6
 Rust, B: receive proofs, C: send proofs) have not started. `Rel` changed in
 round 11 (d4e170b67f: `Rel.issued`; step shapes conclude `HandlesStep`), and
 the `Ip` fields in a636f96342 (`ids` replaces `next_id4`), and `Rel` and
 `HandlesStep` again in round 12 (`Rel.ids`, `ChainStep`), and `Rel` again in
-round 14 (`Rel.pathFamily`); fork from the round-14 tip or later.
+round 14 (`Rel.pathFamily`), and round 15 (`Rel.pathTimes`); fork from
+the round-15 tip or later.
+
+## Round 15: what changed
+
+- **6d632149be, `Rel.pathTimes`** (`TimesBelow`: every last-error,
+  last-increase and last-probe time of a Path MTU row is below 2^62). The
+  engine reads each from its clock; `blocks_probe` adds 300000, 60000 and
+  the probe interval to them in 64 bits, which needs the bound. `new_related`
+  proves it (no paths), the six existing step constructions carry it,
+  `raise_rel` proves it for the rows it writes (the increase time is `now`,
+  `Rel.clock`). Every future step that writes a path time (Packet Too Big:
+  `lastError := now`; `probe`: `lastProbe := now`) must prove it, as for
+  `pathFamily`. Leaves: `Unblocked` (`ProbeAllowed`'s clause for one entry,
+  `probeAllowed_iff` is `Iff.rfl`), `clearOn`, `blocked`/`blocked_iff`,
+  `blocks_probe_spec`, `probe_allowed_loop_spec`, `probe_allowed_spec`.
+- **baed185a22.** `no_mixed_path`, `probe_confirms_spec` (`probe_confirms`
+  is `ProbeSucceeded` of the related state), `rows_set_spec`,
+  `path_at_spec`, `raised`/`raise`/`path_raised`, `raise_paths_loop_spec`,
+  `raise_paths_spec`.
+- **315a139e88, `probeSucceeded` two-sided.** `probe_succeeded_refines`
+  (`UpperStep`): confirmed and the notice fits gives
+  `Transition.probeSucceeded` to `m.probeSucceeded ..` with `Rel` after
+  (`probeSucceeded_eq`: the spec step is the notice, then the raised
+  table; `raise_rel`, `raise_fits`); a refusal fits gives
+  `probeSucceededRefused`; otherwise the engine is unchanged and
+  `probeSucceeded_none` shows no step is admitted. `step_probe_succeeded`,
+  `CallStep.of_probe_succeeded`. Witness: none yet for the taken
+  confirmation (Fable round-14 finding 2 below).
+
+## Fable check of round 14: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `release_issued` (and `CallStep.of_release`, `of_take_transmitted`, the `Deliver` case of `of_take_received`) assume `HandleIssued`/taken results no exhibited state meets | Confirmed (no theorem concludes `HandleIssued` for a `Deliver`; the run takes no packet). Open, a witness finding: it needs `packet4_refines` (next step 5) concluding `HandleIssued s' (.Deliver d h)`, then witness run (b): a `CallRun` from `new` with a UDP packet, `take_received` giving `some (.Deliver d h)`, `release h = ok (true, _)`, `release h = ok (false, _)`, `release_issued` instantiated in both branches. |
+| 2 | `Rel.pathFamily` witnessed only on the empty table; `probe_pending_spec` only where both sides are false | Confirmed. Part fixed (315a139e88): `raise_rel` proves `pathFamily` (and the new `pathTimes`) for every row it writes, from the rows before, with no hypothesis on the written row. Open: the Packet Too Big step (`receivedPmtu`/`putPath`, inside `packet4_refines`, step 5) must prove both for the row it inserts. The witness state with a pending-probe row cannot be reached today: `send::probe` is a stub that refuses, and no Rust path sets `probe_mtu` (`grep probe_mtu src`: only `None`). It is reached once fork A writes `probe4`/`probe6` (step 3 below) and `probe_refines` (step 7) concludes the pending row; then a `CallRun` from `new` with `probe` then `probeSucceeded` taken, through `CallStep.of_probe_succeeded`. |
+
+## Astra review findings: round 15
+
+Re-read `reviews-62b/findings/rebuild-engine-ip.md` (last changed 13:56):
+no section is newer than the hourly review 20261118-1318, whose findings
+all have verdicts below. No new verdicts.
 
 ## Round 14: what changed
 
@@ -421,17 +462,18 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
 
 ## Spec inputs (19 `Message` constructors)
 
-- Rust and a two-sided step theorem (6): `setTtl`, `setHopLimit`,
-  `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`.
-- Rust only (13): `packet4`, `packet6` (IPv6 extension headers, fragments,
+- Rust and a two-sided step theorem (7): `setTtl`, `setHopLimit`,
+  `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`,
+  `probeSucceeded` (round 15).
+- Rust only (12): `packet4`, `packet6` (IPv6 extension headers, fragments,
   Jumbo and Too Big with discovery refused), `linkFailure`, `tick`, `send`
   (IPv6 Jumbo and `sendFragments6` missing), `emitIcmp`
   (`emitIcmp6Fragments` missing), `probe` (stub: returns false),
-  `portUnreachable4`, `portUnreachable6`, `maxSizes`, `probeSucceeded`,
-  `redirect`, `advise`.
+  `portUnreachable4`, `portUnreachable6`, `maxSizes`, `redirect`, `advise`.
 - Neither: none.
 
-Rounds 10 to 14 added none to the first list. Round 14 went, in the order
+Rounds 10 to 14 added none to the first list. Round 15 added
+`probeSucceeded`. Round 14 went, in the order
 the round rules set, to the two Fable round-13 statement findings (the
 `fresh_id` refinement for finding 2 and the header for finding 1), then to
 the start of `probeSucceeded` (`Rel.pathFamily`, `path_on_spec`,
@@ -475,25 +517,19 @@ domain (step 8).
    `connected4` with `same_net4`/`broadcast_to4`, `on_link_to6`,
    `max_message6`, `limit4` against the spec; use `emit_spec` as
    `source_choice_refines` does, one theorem per Rust message `MaxSizes4`
-   and `MaxSizes6`), `advise`, `redirect`, `probeSucceeded`. For `advise`
+   and `MaxSizes6`), `advise` and `redirect`. For `advise`
    the lookup is done (`route_spec`, `IpRustRoutes.lean`): its no-route arm
    is `adviseDirect` with the state unchanged; still needed are `unfail`
    (a `Rows` filter against `failed.filter (· != (v, g))`) and
-   `gateway_failed` against `adviseNegative`/`Rerouted`. Each new step
-   theorem also gives a `CallStep` through the constructors in
-   `IpRustStep.lean` (add a dispatch lemma per message). `probeSucceeded`
-   is begun in `IpRustProbe.lean` (`path_on_spec`, `probe_pending_spec`);
-   still needed: `blocks_probe`/`probe_allowed_loop` against `ProbeAllowed`
-   on `{ m with pathMtu := map (lastProbe := none on the path) }` (the
-   `cleared = true` call), `probe_confirms` against `decide
-   (ProbeSucceeded ..)` (the family check is `isV6 src = isV6 dst`; with
-   `Rel.pathFamily` a mixed message has no entry `on` it), `raise_paths`
-   (a `Rows.set` loop) against the `pathMtu` map of
-   `Machine.probeSucceeded`, then `probe_succeeded_refines` as `UpperStep`
-   with `emit_spec` twice (notice, or `RefusedSetting`); its refusal sides:
-   the notice does not fit means `m.probeSucceeded` does not fit (same
-   storage and rows as `m.emit notice`), and `RefusedSetting` does not fit.
-   The `Links`
+   `gateway_failed` against `adviseNegative`/`Rerouted`. `gateway_failed`
+   is the large part: `routes_through`, `marks`, `replacement`
+   (`other_gateway`, `all_failed`), `reroute`/`move_route` (a `Rows.set`
+   and a queued `RouteChanged`), `clear_probes` (a `Rows.set` loop shaped
+   like `raise_paths_loop_spec`; reuse `rows_set_spec` and `path_at_spec`
+   from `IpRustProbe.lean`). The same proof serves `linkFailure`. Each new
+   step theorem also gives a `CallStep` (a dispatch lemma and
+   `CallStep.of_upper`, as `CallStep.of_probe_succeeded` does).
+   `probeSucceeded` is done (round 15). The `Links`
    lemmas `insert_after` and `move_to_back` keep `LinksOk`/`ChainHolds` and
    state the rows after (as `remove_chain` now does), so steps that touch
    the delivery chain can prove `ChainStep` (Astra IP-S1). Put them in
@@ -510,7 +546,10 @@ domain (step 8).
    `HandleIssued s' (.Deliver d h)` for every `Deliver` it queues: Fable
    round-10 finding 4, round-11 finding 1), with `stamp4_spec` (Fable 4) and
    `packet4_least`. Every ICMP message it queues (echo replies,
-   `report`/`error_action`) proves the `OutgoingIn` conjuncts. Then the
+   `report`/`error_action`) proves the `OutgoingIn` conjuncts. A Packet
+   Too Big that writes a path row (`receivedPmtu`/`putPath`) proves
+   `Rel.pathFamily` and `Rel.pathTimes` for it, with no hypothesis on the
+   row (Fable round-14 finding 2). Then the
    witness runs, each a `CallRun` from `new`: (a) an echo request in, `Rel`
    with a non-empty ICMP queue, `emit_icmp`, `take_transmitted` with the
    frame's octets against the spec's (Fable round-11 finding 3); (b) a UDP
@@ -562,6 +601,18 @@ domain (step 8).
 
 ## Open
 
+- Gate, round 15 (`engine-ip-scratch/gate-r15.log`, record
+  `engine-ip-target/verify-runs/1795043690183644420.json`, this worktree at
+  315a139e88): translation unchanged; `engines/ip/verification`,
+  `engines/link/ip-verification`, `engines/udp/verification`,
+  `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
+  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
+  `HttpPhysical.lean:68`, the same four as rounds 8 to 14, in the end-to-end
+  lane's files, not edited here. cargo test (31 passed), clippy `-D
+  warnings` and fmt clean.
+- Rule slip, round 15: one stray command ran `python3 -` and an empty
+  heredoc to `/dev/null` in the scratch folder; it waited on stdin and was
+  stopped at once. It wrote nothing.
 - Gate, round 14 (`engine-ip-scratch/gate-r14.log`, record
   `engine-ip-target/verify-runs/1795042253620158526.json`, this worktree at
   0a543eb95b): translation unchanged; `engines/ip/verification`,
@@ -587,7 +638,7 @@ domain (step 8).
   `HttpPhysical.lean:68`, the same four as in rounds 8 to 11 (`forgetDelivery`
   by value, `send4` shape, maximum recursion at `ip_send`). All four belong
   to the end-to-end lane and were not edited here.
-- No Agent tool in round 14 either, so forks A to C have not started.
+- No Agent tool in rounds 14 and 15 either, so forks A to C have not started.
 - Rule slip, round 14: one empty `cat > file <<EOF` heredoc in the scratch
   folder (it wrote an empty file, removed at once; no repository change).
 - Keyed table for routes, paths and `recent` (the ID check is an O(H) scan
