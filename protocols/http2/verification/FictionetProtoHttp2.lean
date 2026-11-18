@@ -34,4 +34,5 @@ public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codec
 public import FictionetProtoHttp2.Groups.http2_PutFrame
 public import FictionetProtoHttp2.Groups.http2_put_fields
 public import FictionetProtoHttp2.Groups.http2_Frame_finish_emitter_closure
-public import FictionetProtoHttp2.Groups.http2_Frame_emitter_loop
+public import FictionetProtoHttp2.Groups.http2_Frame_emit_payload
+public import FictionetProtoHttp2.Groups.http2_Frame_emit_padding_loop

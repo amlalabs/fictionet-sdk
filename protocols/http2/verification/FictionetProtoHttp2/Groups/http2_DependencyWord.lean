@@ -1063,20 +1063,6 @@ def
   fictionet_codec.layout.Record.new
     http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::show]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def
-  http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http2.Dependency) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  fictionet_codec.layout.record_show
-    http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple
-    fictionet_codecviewViewInst value «name» «at» bytes output
-
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
@@ -1098,6 +1084,20 @@ def
     (core.convert.FromSame fictionet_codec.error.Flaw)
     fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError)
     (node, (weight, ())) bytes
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::show]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def
+  http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (value : http2.Dependency) («name» : fictionet_codec.view.Name)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  fictionet_codec.layout.record_show
+    http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
