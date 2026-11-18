@@ -6,7 +6,7 @@ public import FictionetProtoX509.Groups.core_slice_Slice_first_mut
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Put
-public import FictionetProtoX509.Groups.x509_Put_new_loop0
+public import FictionetProtoX509.Groups.x509_check_ids_loop
 public import FictionetProtoX509.Groups.x509_Value
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

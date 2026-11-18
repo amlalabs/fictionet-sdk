@@ -34,12 +34,14 @@ def x509.PemBlocks.label
   (self : x509.PemBlocks) :
   Result (core.result.Result fictionet_codec.parse.Span x509.Error)
   := do
-  let o ← lift (Usize.checked_add self.label_start self.label_len)
+  let o ←
+    lift (Usize.checked_add self.boundary.label_start self.boundary.label_len)
   let r ← core.option.Option.ok_or o x509.Error.Limit
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { start := self.label_start, «end» := val })
+    ok (core.result.Result.Ok
+      { start := self.boundary.label_start, «end» := val })
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       fictionet_codec.parse.Span (core.convert.FromSame x509.Error) residual
@@ -51,7 +53,7 @@ def x509.PemBlocks.end_boundary
   Result ((core.result.Result (Option (fictionet_codec.parse.Fed
     x509.PemEvent)) x509.Error) × x509.PemBlocks)
   := do
-  let (r, self1) ← x509.PemBlocks.boundary self byte «at»
+  let (r, self1) ← x509.PemBlocks.impl.boundary self byte «at»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -108,7 +110,7 @@ def x509.PemBlocks.end_line
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      if (self.state = 0#u8) && self.suffix
+      if (self.state = 0#u8) && self.boundary.suffix
       then
         let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.labels)
         let (o, first_mut_back) ← core.slice.Slice.first_mut s
