@@ -14,10 +14,10 @@ the fields of `QuicTlsService`.
 | RFC 9001 | Requirement | Definition |
 | --- | --- | --- |
 | 4.1.3 | Handshake bytes are sent and received per encryption level, in order; a message at the wrong level is rejected. Each fits its 24-bit length. | `messageLevel`, `QuicTlsService.sendLevel`, `QuicTlsService.receiveLevel`, `QuicTlsService.sentFits` |
-| 4.1.4 | Keys become available per level and direction as the handshake advances, handshake before 1-RTT; no early keys while QUIC has no 0-RTT. | `levelSecret`, `QuicTlsService.secretsAgree`, `QuicTlsService.secretsOrdered`, `QuicTlsService.noEarlyKeys` |
+| 4.1.4 | Keys become available per level and direction as the handshake advances, handshake before 1-RTT; no early keys while the mode has no 0-RTT. | `levelSecret`, `QuicTlsService.secretsAgree`, `QuicTlsService.secretsOrdered`, `QuicTlsService.noEarlyKeys` |
 | 4.4 | A server MUST NOT use post-handshake client authentication. | `QuicTlsService.noPostHandshakeAuth` |
 | 5.2 | Initial keys come from the client's Destination Connection ID, not from TLS. | `levelSecret` (initial is none) |
-| 4.6.1, 8.3 | 0-RTT uses the early traffic secret; clients MUST NOT send EndOfEarlyData. | `messageLevel` (none), `levelSecret` |
+| 4.6.1, 8.3 | 0-RTT uses the early traffic secret; clients MUST NOT send EndOfEarlyData; a ticket omits early_data without 0-RTT and carries 0xffffffff with it. | `messageLevel` (none), `levelSecret`, `QuicTlsService.zeroRtt`, `QuicTlsService.ticketEarlyData` |
 | 6 | QUIC does its own key update; endpoints MUST NOT send a TLS KeyUpdate. | `messageLevel` (none) |
 | 8.4 | Middlebox compatibility mode (CCS, nonempty legacy_session_id) MUST NOT be used. | `NoCompatibilitySent`, `QuicTlsService.noCompatibility` |
 | 8.2 | quic_transport_parameters (0x39) is carried in ClientHello and EncryptedExtensions. | `QuicTlsService.transportParameters` |
@@ -111,9 +111,21 @@ structure QuicTlsService (w : Codec) where
   secretsOrdered : ∀ (i j : Nat) fromClient hs ap,
     secrets[i]? = some (.handshake, fromClient, hs) →
     secrets[j]? = some (.oneRtt, fromClient, ap) → i < j
-  /-- Sections 4.6.1 and 4.9.3: no early traffic keys while QUIC has no
-  0-RTT, so no 0-RTT secret is ever reported. -/
-  noEarlyKeys : ∀ c ∈ states, c.earlyWrite = none ∧ c.earlyRead = none
+  /-- Whether this mode offers QUIC 0-RTT. -/
+  zeroRtt : Bool
+  /-- Section 4.6.1: a NewSessionTicket handed to QUIC omits early_data when
+  the mode offers no 0-RTT ("Servers MUST NOT send the early_data extension
+  with a max_early_data_size field set to any value other than 0xffffffff"),
+  and otherwise carries the sentinel 0xffffffff, since QUIC 0-RTT is not
+  limited by a TLS byte count. -/
+  ticketEarlyData : ∀ l bytes t, (l, bytes) ∈ sent → bytes = w.encode (.newSessionTicket t) →
+    Tls.newSessionTicketG.syn t →
+    (zeroRtt = false → ¬ Has t.extensions 42) ∧
+    ∀ limit, Tls.ExtIs t.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit →
+      limit = 0xffffffff
+  /-- Sections 4.6.1 and 4.9.3: no early traffic keys while the mode offers
+  no 0-RTT, so no 0-RTT secret is reported. -/
+  noEarlyKeys : zeroRtt = false → ∀ c ∈ states, c.earlyWrite = none ∧ c.earlyRead = none
   /-- Section 8.4: no compatibility mode. -/
   noCompatibility : NoCompatibilitySent w sent
   /-- Section 4.4: "A server MUST NOT use post-handshake client
@@ -152,9 +164,9 @@ theorem QuicTlsService.sentFits {w : Codec} (svc : QuicTlsService w) :
   omega
 
 /-- RFC 9001 section 4.1.4: a QUIC-mode TLS reports no 0-RTT secret. -/
-theorem QuicTlsService.noZeroRtt {w : Codec} (svc : QuicTlsService w) (c : State)
-    (mem : c ∈ svc.states) (fromClient : Bool) : levelSecret c .zeroRtt fromClient = none := by
-  obtain ⟨write, read⟩ := svc.noEarlyKeys c mem
+theorem QuicTlsService.noZeroRtt {w : Codec} (svc : QuicTlsService w) (off : svc.zeroRtt = false)
+    (c : State) (mem : c ∈ svc.states) (fromClient : Bool) : levelSecret c .zeroRtt fromClient = none := by
+  obtain ⟨write, read⟩ := svc.noEarlyKeys off c mem
   simp [levelSecret, write, read]
 
 theorem messageLevel_endOfEarlyData (connected : Bool) :
@@ -260,8 +272,16 @@ def service : QuicTlsService HandshakeExample.codec where
     | 1, _ => simp at hi
     | _, j + 2 => simp at hj
     | i + 2, _ => simp at hi
+  zeroRtt := false
+  ticketEarlyData := by
+    intro l b t mem encoded _
+    simp only [List.mem_singleton, Prod.mk.injEq] at mem
+    obtain ⟨rfl, rfl⟩ := mem
+    have first := congrArg List.head? encoded
+    simp [bytes, Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
+      Tls.HsType.newSessionTicket] at first
   noEarlyKeys := by
-    intro c mem
+    intro _ c mem
     rw [List.mem_singleton.mp mem]
     exact ⟨rfl, rfl⟩
   noCompatibility := by
@@ -320,6 +340,174 @@ theorem service_secretsOrdered_nonvacuous :
     service.secrets[0]? = some (.handshake, true, [1]) ∧
       service.secrets[1]? = some (.oneRtt, true, [2]) := by
   simp [service]
+
+/-! ## early_data in a NewSessionTicket (RFC 9001 section 4.6.1) -/
+
+/-- Two well-formed tickets with the same handshake encoding are the same
+ticket. -/
+theorem ticket_unique {w : Codec} {t t' : NewSessionTicket} (syn : Tls.newSessionTicketG.syn t)
+    (syn' : Tls.newSessionTicketG.syn t') (short : (Tls.newSessionTicketG.enc t).length < 2 ^ 24)
+    (same : w.encode (.newSessionTicket t') = w.encode (.newSessionTicket t)) : t' = t := by
+  have frame : Tls.handshakeG.enc ⟨Tls.HsType.newSessionTicket, Tls.newSessionTicketG.enc t'⟩ =
+      Tls.handshakeG.enc ⟨Tls.HsType.newSessionTicket, Tls.newSessionTicketG.enc t⟩ := same
+  have lengths := congrArg List.length frame
+  simp only [Tls.handshakeG, Tls.u8, List.length_append, List.length_singleton, Tls.length_be]
+    at lengths
+  have short' : (Tls.newSessionTicketG.enc t').length < 2 ^ 24 := by omega
+  have body := (Tls.handshakeG_prefixFree ⟨Tls.HsType.newSessionTicket, _⟩
+    ⟨Tls.HsType.newSessionTicket, _⟩ [] [] short' short (by simpa using frame)).1
+  simp only [Tls.Handshake.mk.injEq, true_and] at body
+  exact Tls.newSessionTicketG_inj syn' syn body
+
+/-- RFC 9001 section 4.6.1: what a ticket's early_data must be for a mode
+with or without 0-RTT. -/
+def TicketEarlyDataOk (zero : Bool) (t : NewSessionTicket) : Prop :=
+  (zero = false → ¬ Has t.extensions 42) ∧
+    ∀ limit, Tls.ExtIs t.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit →
+      limit = 0xffffffff
+
+/-- A QUIC-mode TLS server that has handed QUIC one NewSessionTicket `t`
+at 1-RTT, for a mode with (`zero`) or without 0-RTT. -/
+def ticketService (zero : Bool) (t : NewSessionTicket) (syn : Tls.newSessionTicketG.syn t)
+    (short : (Tls.newSessionTicketG.enc t).length < 2 ^ 24) (ok : TicketEarlyDataOk zero t) :
+    QuicTlsService HandshakeExample.codec where
+  sent := [(.oneRtt, HandshakeExample.codec.encode (.newSessionTicket t))]
+  received := []
+  states := []
+  secrets := []
+  rejects _ _ := none
+  completed := false
+  sendLevel := by
+    intro level b mem
+    simp only [List.mem_singleton, Prod.mk.injEq] at mem
+    obtain ⟨rfl, rfl⟩ := mem
+    exact ⟨false, .newSessionTicket t, rfl, rfl, short⟩
+  receiveLevel := by
+    intro _ _ mem
+    cases mem
+  secretsAgree := by
+    intro _ _ _ mem
+    cases mem
+  secretsOrdered := by
+    intro i _ _ _ _ hi
+    simp at hi
+  zeroRtt := zero
+  ticketEarlyData := by
+    intro l b t' mem encoded syn'
+    simp only [List.mem_singleton, Prod.mk.injEq] at mem
+    obtain ⟨rfl, rfl⟩ := mem
+    rw [ticket_unique syn syn' short encoded.symm]
+    exact ok
+  noEarlyKeys := by
+    intro _ c mem
+    cases mem
+  noCompatibility := by
+    intro l b ch mem encoded _
+    simp only [List.mem_singleton, Prod.mk.injEq] at mem
+    obtain ⟨rfl, rfl⟩ := mem
+    have first := congrArg List.head? encoded
+    simp [Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
+      Tls.HsType.newSessionTicket] at first
+  noPostHandshakeAuth := by
+    intro level b cr mem encoded
+    simp only [List.mem_singleton, Prod.mk.injEq] at mem
+    obtain ⟨rfl, rfl⟩ := mem
+    have first := congrArg List.head? encoded
+    simp [Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.newSessionTicket,
+      Tls.HsType.certificateRequest] at first
+  transportParameters := by
+    refine ⟨?_, ?_, fun _ _ mem => (by cases mem), fun _ _ mem => (by cases mem)⟩
+    · intro l b ch mem encoded _
+      simp only [List.mem_singleton, Prod.mk.injEq] at mem
+      obtain ⟨rfl, rfl⟩ := mem
+      have first := congrArg List.head? encoded
+      simp [Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
+        Tls.HsType.newSessionTicket] at first
+    · intro l b ee mem encoded _
+      simp only [List.mem_singleton, Prod.mk.injEq] at mem
+      obtain ⟨rfl, rfl⟩ := mem
+      have first := congrArg List.head? encoded
+      simp [Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.newSessionTicket,
+        Tls.HsType.encryptedExtensions] at first
+  complete := by simp
+
+/-- A ticket with no extensions. -/
+def plainTicket : NewSessionTicket := ⟨7200, 0, [], [1], []⟩
+
+/-- A ticket offering 0-RTT with QUIC's sentinel early-data size. -/
+def sentinelTicket : NewSessionTicket := ⟨7200, 0, [], [1], [⟨42, [0xff, 0xff, 0xff, 0xff]⟩]⟩
+
+/-- A ticket advertising a TLS early-data size of one octet. -/
+def limitTicket : NewSessionTicket := ⟨7200, 0, [], [1], [⟨42, [0, 0, 0, 1]⟩]⟩
+
+theorem ticket_syn (t : NewSessionTicket) (h : t = plainTicket ∨ t = sentinelTicket) :
+    Tls.newSessionTicketG.syn t := by
+  rcases h with rfl | rfl <;>
+    simp [Tls.newSessionTicketG, plainTicket, sentinelTicket, Tls.Bound.Holds, Tls.extsG,
+      Tls.listVec, Tls.extensionG, Tls.vec, Tls.u16, Tls.be, Tls.lenWidth]
+
+theorem ticket_short (t : NewSessionTicket) (h : t = plainTicket ∨ t = sentinelTicket) :
+    (Tls.newSessionTicketG.enc t).length < 2 ^ 24 := by
+  rcases h with rfl | rfl <;>
+    simp [Tls.newSessionTicketG, plainTicket, sentinelTicket, Tls.u32, Tls.vec, Tls.be,
+      Tls.lenWidth, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.u16]
+
+/-- Witness 1: without 0-RTT, a ticket with no early_data. -/
+def plainService : QuicTlsService HandshakeExample.codec :=
+  ticketService false plainTicket (ticket_syn _ (Or.inl rfl)) (ticket_short _ (Or.inl rfl))
+    ⟨fun _ => by simp [plainTicket, Has, findExt],
+     fun _ ⟨_, found, _⟩ => by simp [plainTicket, Tls.findExt] at found⟩
+
+/-- The sentinel ticket's early_data reads 0xffffffff. -/
+theorem sentinel_limit {limit : UInt32}
+    (h : Tls.ExtIs sentinelTicket.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit) :
+    limit = 0xffffffff := by
+  obtain ⟨d, found, _, enc⟩ := h
+  simp [sentinelTicket, Tls.findExt, Tls.ExtType.earlyData] at found
+  subst found
+  have e : Tls.u32 limit ++ [] = Tls.u32 0xffffffff ++ [] := by
+    rw [List.append_nil, List.append_nil]
+    exact enc.trans (by decide)
+  exact (Tls.u32_prefix e).1
+
+/-- Witness 2: with 0-RTT, a ticket carrying early_data 0xffffffff. -/
+def sentinelService : QuicTlsService HandshakeExample.codec :=
+  ticketService true sentinelTicket (ticket_syn _ (Or.inr rfl)) (ticket_short _ (Or.inr rfl))
+    ⟨fun h => (by cases h), fun _ h => sentinel_limit h⟩
+
+theorem ticketServices_send :
+    (Level.oneRtt, HandshakeExample.codec.encode (.newSessionTicket plainTicket)) ∈
+        plainService.sent ∧ plainService.zeroRtt = false ∧
+      (Level.oneRtt, HandshakeExample.codec.encode (.newSessionTicket sentinelTicket)) ∈
+        sentinelService.sent ∧ sentinelService.zeroRtt = true := by
+  simp [plainService, sentinelService, ticketService]
+
+/-- Failure case: a ticket advertising an early-data size of 1 is in no
+service's sent messages (QUIC requires 0xffffffff). -/
+theorem limitTicket_never_sent (svc : QuicTlsService HandshakeExample.codec) (l : Level) :
+    (l, HandshakeExample.codec.encode (.newSessionTicket limitTicket)) ∉ svc.sent := by
+  intro mem
+  have syn : Tls.newSessionTicketG.syn limitTicket := by
+    simp [Tls.newSessionTicketG, limitTicket, Tls.Bound.Holds, Tls.extsG, Tls.listVec,
+      Tls.extensionG, Tls.vec, Tls.u16, Tls.be, Tls.lenWidth]
+  have bad := (svc.ticketEarlyData l _ limitTicket mem rfl syn).2 1
+    ⟨[0, 0, 0, 1], by simp [limitTicket, Tls.findExt, Tls.ExtType.earlyData],
+      trivial, by decide⟩
+  exact absurd bad (by decide)
+
+/-- Failure case: a service without 0-RTT cannot send the sentinel ticket. -/
+theorem sentinel_needs_zeroRtt (svc : QuicTlsService HandshakeExample.codec)
+    (off : svc.zeroRtt = false) (l : Level) :
+    (l, HandshakeExample.codec.encode (.newSessionTicket sentinelTicket)) ∉ svc.sent := by
+  intro mem
+  exact (svc.ticketEarlyData l _ sentinelTicket mem rfl (ticket_syn _ (Or.inr rfl))).1 off
+    (by simp [sentinelTicket, Has, findExt])
+
+#print axioms plainService
+#print axioms sentinelService
+#print axioms ticketServices_send
+#print axioms limitTicket_never_sent
+#print axioms sentinel_needs_zeroRtt
 
 end QuicExample
 

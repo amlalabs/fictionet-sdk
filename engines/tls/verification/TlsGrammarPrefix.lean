@@ -273,4 +273,22 @@ theorem handshake_stream_unique {ms ns : List Handshake}
     (h : ms.flatMap handshakeG.enc = ns.flatMap handshakeG.enc) : ms = ns :=
   flatMap_inj handshakeG_prefixFree (fun x _ h => by simp [handshakeG, u8] at h) hm hn h
 
+
+/-- RFC 8446 section 4.6.1: a NewSessionTicket encoding names one ticket. -/
+theorem newSessionTicketG_inj {x y : NewSessionTicket} (hx : newSessionTicketG.syn x)
+    (hy : newSessionTicketG.syn y) (h : newSessionTicketG.enc x = newSessionTicketG.enc y) :
+    x = y := by
+  obtain ⟨l1, a1, n1, t1, e1⟩ := x
+  obtain ⟨l2, a2, n2, t2, e2⟩ := y
+  simp only [newSessionTicketG, List.append_assoc] at h hx hy
+  obtain ⟨hl, r1⟩ := u32_prefix h
+  obtain ⟨ha, r2⟩ := u32_prefix r1
+  obtain ⟨hn, r3⟩ := vec_prefix (by decide) hx.1 hy.1 r2
+  obtain ⟨ht, r4⟩ := vec_prefix (by decide) hx.2.1 hy.2.1 r3
+  have he := (listVec_prefixFree (r := ⟨0, 2 ^ 16 - 2⟩) (by decide) extensionG_prefixFree
+    (fun x _ h => by simp [extensionG, u16, be] at h) e1 e2 [] [] hx.2.2 hy.2.2
+    (by simpa [extsG] using r4)).1
+  subst hl ha hn ht he
+  rfl
+
 end Tls
