@@ -17,6 +17,7 @@ proved; they are assumptions on the primitives.
 | 9001 5.3; RFC 5116 2 | Opening what was sealed returns the plaintext; what opens is a sealing; a 16-byte tag | `AeadContract` |
 | 9001 5.4.3, 5.4.4 | AES-ECB of one block is one block; ChaCha20 keeps the length; the mask is 5 bytes | `HpContract`, `mask_length` |
 | 9001 5.4.1, 5.4.2 | Header protection is removed by applying the same mask; the sample is unchanged by protection | `hp_roundtrip`, `hp_sample_same`, `unprotect_protect` |
+| 9001 5.4.2 | A packet too short for a complete sample is discarded; the sender pads so the sample is complete | `unprotect`, `incomplete_sample_discarded`, `protection_roundtrip` (`padded`) |
 | 9000 17.1, A.2, A.3 | A packet number sent under the encoding rule decodes to itself at a receiver within half a window | `pn_roundtrip`, `pn_roundtrip_appendix` |
 | 9000 17.1; 9001 5.3, 5.4 | Sealing, header protection, header protection removal, packet number decoding and opening give back the packet number and plaintext | `protection_roundtrip` |
 | 9000 17.1 (connection) | The connection's `NumberEncoding` and a receiver's `Expected` decode the sent number | `conn_number_roundtrip` |
@@ -322,10 +323,13 @@ def protect (sealer : AeadSeal) (P : HpPrims) (c : HpCipher) (hpKey : Bytes) (pt
 recovers from `wire`: header protection removed with its key, the packet
 number field length read from the unmasked first byte, the packet number
 decoded against the largest it received (core's checked decoder), and the
-payload opened with that number and the unprotected header. -/
+payload opened with that number and the unprotected header. A packet too
+short for a complete sample is discarded first (RFC 9001 section 5.4.2,
+the protocol spec's `SampleComplete`). -/
 def unprotect (open_ : AeadOpen) (P : HpPrims) (c : HpCipher) (hpKey : Bytes) (pt : PacketType)
     (v : Version) (g : Nat) (pnOff : Nat) (largest : Option Nat) (wire : Bytes) :
     Option (Nat × Bytes) :=
+  if ¬ pnOff + 4 + hpSampleLen ≤ wire.length then none else
   let image := hpUnprotect P c hpKey pnOff wire
   let octets := ((image.headD 0) &&& 0x03).toNat + 1
   match SerialArithmetic.Quic.decode largest octets (beNat ((image.drop pnOff).take octets)) with
@@ -340,11 +344,13 @@ contract, sealing, header protection, header protection removal, packet
 number decoding by core's serial decoder and opening give back the sender's
 packet number and plaintext, for a receiver within half a window. Header
 protection needs no property of its primitives here: the receiver
-recomputes the same mask from the unchanged sample. -/
+recomputes the same mask from the unchanged sample. The sender pads so that
+the sample is complete (RFC 9001 section 5.4.2: the packet number and the
+payload together are at least four bytes, `padded`). -/
 theorem protection_roundtrip (sealer : AeadSeal) (open_ : AeadOpen) (aead : AeadContract sealer open_)
     (P : HpPrims) (c : HpCipher) (hpKey : Bytes) (pt : PacketType) (v : Version) (g : Nat)
     (first : UInt8) (rest : Bytes) (full octets : Nat) (plain : Bytes)
-    (lengthBits : (first &&& 0x03).toNat + 1 = octets)
+    (lengthBits : (first &&& 0x03).toNat + 1 = octets) (padded : 4 ≤ octets + plain.length)
     (largestAcked largestReceived : Option Nat)
     (encoded : EncodingAllowed largestAcked full octets)
     (heard : ∀ a, largestAcked = some a → ∃ r, largestReceived = some r ∧ a ≤ r)
@@ -362,7 +368,14 @@ theorem protection_roundtrip (sealer : AeadSeal) (open_ : AeadOpen) (aead : Aead
       unfold window; rw [Nat.pow_mul]
     rw [this, Nat.mod_mod]
   have opened := aead.opens pt v g ((first :: rest) ++ beBytes octets (full % window octets)) full plain
-  simp only [unprotect, protect]
+  have complete : (first :: rest).length + 4 + hpSampleLen ≤
+      (protect sealer P c hpKey pt v g (first :: rest) full octets plain).length := by
+    simp only [protect, hpApply, xorAt_length, List.length_append, aead.expands, pnLength,
+      hpSampleLen]
+    omega
+  unfold unprotect
+  simp only [complete, not_true_eq_false, ↓reduceIte]
+  simp only [protect]
   rw [unprotect_protect P c hpKey _ _ pos]
   generalize sealer pt v g ((first :: rest) ++ beBytes octets (full % window octets)) full plain = sl
     at opened ⊢
@@ -482,7 +495,37 @@ example : unprotect standInOpen standInHp .aes128 (List.replicate 16 1) .oneRtt 
     (protect standInSeal standInHp .aes128 (List.replicate 16 1) .oneRtt Version.v1 0 [0x40, 7, 7]
       6 1 [1, 2, 3, 4]) = some (6, [1, 2, 3, 4]) :=
   protection_roundtrip standInSeal standInOpen standIn_contract standInHp .aes128 _ .oneRtt Version.v1 0
-    0x40 [7, 7] 6 1 [1, 2, 3, 4] (by decide) (some 5) (some 5)
+    0x40 [7, 7] 6 1 [1, 2, 3, 4] (by decide) (by decide) (some 5) (some 5)
+    (by decide) (fun a h => ⟨5, rfl, by cases h; exact Nat.le_refl 5⟩)
+    (fun r h => by cases h; decide) (by decide)
+
+/-- RFC 9001 section 5.4.2: a packet whose sample would run past its end is
+discarded before header protection is removed. -/
+theorem incomplete_sample_discarded (open_ : AeadOpen) (P : HpPrims) (c : HpCipher) (hpKey : Bytes)
+    (pt : PacketType) (v : Version) (g pnOff : Nat) (largest : Option Nat) (wire : Bytes)
+    (short : ¬ SampleComplete pnOff wire) :
+    unprotect open_ P c hpKey pt v g pnOff largest wire = none := by
+  unfold unprotect
+  simp only [show ¬ pnOff + 4 + hpSampleLen ≤ wire.length from short, not_false_eq_true, ↓reduceIte]
+
+/-- The review's packet (RFC 9001 section 5.4.2): a one-byte packet number and
+a one-byte PING sealed with a 16-byte tag leave 18 bytes from the packet
+number, 14 of them after the sample offset. It is discarded; the same packet
+with three more payload bytes (the sender's padding) opens. -/
+example : unprotect standInOpen standInHp .aes128 (List.replicate 16 1) .oneRtt Version.v1 0
+    [0x40, 7, 7].length (some 5)
+    (protect standInSeal standInHp .aes128 (List.replicate 16 1) .oneRtt Version.v1 0 [0x40, 7, 7]
+      6 1 [1]) = none :=
+  incomplete_sample_discarded _ _ _ _ _ _ _ _ _ _ (by
+    simp [SampleComplete, protect, hpApply, xorAt_length, standIn_contract.expands, hpSampleLen,
+      QuicConnSpec.WireEncoding.bytes_length])
+
+example : unprotect standInOpen standInHp .aes128 (List.replicate 16 1) .oneRtt Version.v1 0
+    [0x40, 7, 7].length (some 5)
+    (protect standInSeal standInHp .aes128 (List.replicate 16 1) .oneRtt Version.v1 0 [0x40, 7, 7]
+      6 1 [1, 0, 0, 0]) = some (6, [1, 0, 0, 0]) :=
+  protection_roundtrip standInSeal standInOpen standIn_contract standInHp .aes128 _ .oneRtt Version.v1 0
+    0x40 [7, 7] 6 1 [1, 0, 0, 0] (by decide) (by decide) (some 5) (some 5)
     (by decide) (fun a h => ⟨5, rfl, by cases h; exact Nat.le_refl 5⟩)
     (fun r h => by cases h; decide) (by decide)
 
@@ -520,6 +563,7 @@ example :
 #print axioms pn_roundtrip
 #print axioms pn_roundtrip_appendix
 #print axioms protection_roundtrip
+#print axioms incomplete_sample_discarded
 #print axioms conn_number_roundtrip
 #print axioms standIn_contract
 #print axioms standIn_hp

@@ -28,8 +28,16 @@ package quicConnectionProofs where
 -- packet number encoding and core's serial decoder.
 @[default_target] lean_lib QuicProtection
 
--- RFC 9002: loss recovery liveness under network fairness (spec done check 6).
+-- RFC 9002: the sent history the timed recovery theorems build on.
 @[default_target] lean_lib QuicRecoveryLiveness
+
+-- Spec done check 6: the duties, the urgency contract over finite traces, and
+-- the first timed theorems.
+@[default_target] lean_lib QuicConnDuties
+
+-- The duties on real traces: an engine that does nothing breaks `Urgent`, an
+-- answering server meets it, and a client Initial datagram `Step.flush` refuses.
+@[default_target] lean_lib QuicConnDutiesWitness
 
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
@@ -38,6 +46,13 @@ package quicConnectionProofs where
 
 -- Spec done check 1: the whole-connection memory bound.
 @[default_target] lean_lib QuicConnBound
+
+-- RFC 9002 sections 2 and 7: which sent packets get a row.
+@[default_target] lean_lib QuicConnTracked
+
+-- RFC 9002 sections 2, 6.2.4 and 7; RFC 9000 section 10.2.1: runs with a full
+-- table, a close at the limit, and ACK-only packets that take no row.
+@[default_target] lean_lib QuicConnTrackedWitness
 
 -- Spec done check 5: the work bound.
 @[default_target] lean_lib QuicConnWork
