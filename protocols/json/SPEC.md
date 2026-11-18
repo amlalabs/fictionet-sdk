@@ -118,6 +118,22 @@ ordered prefix of the object. `Runtime.document_node_bound` bounds the node
 count of each successful translated decode. `Runtime.copy_exact` proves the
 translated writer's bounded span copy.
 
+`scan_mantissa_spec` gives the exact integer and fraction boundaries and
+the first and last nonzero digit offsets. `scan_exponent_spec` reads the
+optional exponent and gives its capped signed magnitude and spelling.
+`Runtime.document_step_bound` bounds the translated outer parser's successful
+continuations by the source length. Its rank is unread source bytes.
+
+`Runtime.link_refines` specifies the translated updates to the parent,
+child and predecessor rows when splicing an indexed child. Given an ordered
+chain of occupied member slots, `Runtime.child_cannot_add_duplicate` rules out
+a successful insertion of a name equal after unescaping. For a finite
+member chain, `Runtime.insert_before_scan_work_bound` bounds the logical
+comparison rounds of the translated fallback search by the node capacity
+times the decoded string byte limit plus one round per node. These results
+use local chain premises. The document-level result still needs a proof
+that the parser establishes them at each object.
+
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
 recursively. `RenderExamples.lean` exercises both general-to-canonical
