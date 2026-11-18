@@ -11,7 +11,7 @@ import QuicTlsFitReceive
   discharged by the loss alternative of RFC 9002 section 6.2.4: Initial 0 is
   declared lost, and the ClientHello goes out again in Initial 2.
 * `closeAtLimit`: the same client, table full, closes. The CONNECTION_CLOSE
-  packet is sent (it takes no row), which is `CloseDuty`'s conclusion. The
+  packet is sent (it takes no row), which is what `Duty.close` (QuicConnDuties) asks. The
   same full state has no step at all for a live in-flight send.
 * `ackOnlyThree`: a server with `sentLimit := 2` receives three ack-eliciting
   client Initial packets and answers each with an ACK-only Initial packet. No
@@ -270,7 +270,7 @@ theorem flush7 : Step k7 (.flush 1200) [.datagram 1200 addr] k8 := by
 theorem k8_reachable : Reachable k8 :=
   .step (.step (.step c5_reachable close5) send6) flush7
 
-/-- `CloseDuty`'s conclusion at the closing state: at the same clock value a
+/-- `Duty.close` met at the closing state: at the same clock value a
 packet carrying the CONNECTION_CLOSE frame is transmitted. -/
 theorem close_sent : k7.now = k6.now ∧
     Effect.transmit .initial 2 1200 (hdr 2) closeFrames ∈ sendOut k6 .initial 2 1200 (hdr 2) closeFrames ∧
