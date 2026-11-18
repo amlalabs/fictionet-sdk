@@ -2366,6 +2366,33 @@ impl<A: Aead> Connection<A> {
         if !self.stream_fits_flight(layout, stream, packet.len()) {
             return Err(SendRefusal::Tracking);
         }
+        if let Some(reason) = self.write_key_refusal() {
+            return Err(reason);
+        }
+        self.seal_stream(packet, layout, stream, data, now)
+    }
+
+    fn write_key_refusal(&self) -> Option<SendRefusal> {
+        match &self.application_write {
+            Some(keys) => {
+                if keys.packets >= keys.limit {
+                    Some(SendRefusal::KeysSpent)
+                } else {
+                    None
+                }
+            }
+            None => Some(SendRefusal::NoKeys),
+        }
+    }
+
+    fn seal_stream(
+        &mut self,
+        packet: &mut [u8],
+        layout: &ShortPacket,
+        stream: &SentStream,
+        data: &[u8],
+        now: Time,
+    ) -> Result<usize, SendRefusal> {
         let at = self.write_header(packet, layout.pn_bytes, layout.number);
         let end = self.write_stream_frame(packet, at, stream, data);
         let payload = padded_payload(packet, layout.header_bytes, end, layout.pn_bytes);

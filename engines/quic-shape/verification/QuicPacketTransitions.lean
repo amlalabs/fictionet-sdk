@@ -103,6 +103,32 @@ theorem carries_fin_spec (s : Streams) (row : Usize) (take supplied : U64) (fini
   unfold Streams.carries_fin
   step*
 
+def writeKeyRefusal {A : Type} (s : Connection A) : Option SendRefusal :=
+  match s.application_write with
+  | none => some .NoKeys
+  | some keys => if keys.limit.val ≤ keys.packets.val then some .KeysSpent else none
+
+/-- The translated guard distinguishes missing keys, exhausted keys, and
+a usable key with confidentiality allowance for the next packet. -/
+theorem write_key_refusal_spec {A : Type} (crypto : Aead A) (s : Connection A) :
+    s.write_key_refusal crypto = ok (writeKeyRefusal s) := by
+  unfold Connection.write_key_refusal writeKeyRefusal
+  cases installed : s.application_write with
+  | none => rfl
+  | some keys =>
+    simp only [UScalar.le_equiv]
+    split <;> rfl
+
+/-- A key refusal takes place before writing any octet, on both the fresh
+and repair paths that use this writer. -/
+theorem protected_write_key_refuses {A : Type} (crypto : Aead A) (s : Connection A)
+    (packet data : Slice U8) (layout : ShortPacket) (stream : SentStream)
+    (now : fictionet_core.Time) (reason : SendRefusal)
+    (flight : s.stream_fits_flight crypto layout stream packet.len = ok true)
+    (keys : writeKeyRefusal s = some reason) :
+    s.transmit_stream crypto packet layout stream data now = ok (.Err reason, s, packet) := by
+  simp [Connection.transmit_stream, flight, write_key_refusal_spec, keys]
+
 def crypto := testing.Mask.Insts.Fictionet_engine_quic_shapeAead
 def key : testing.Mask := ⟨Array.repeat 16#usize 3#u8⟩
 def iv : Array U8 12#usize := Array.repeat 12#usize 7#u8
@@ -194,4 +220,6 @@ end QuicPacketTransitions
 #print axioms QuicPacketTransitions.closing_receive_spec
 #print axioms QuicPacketTransitions.frame_error_rollback
 #print axioms QuicPacketTransitions.carries_fin_spec
+#print axioms QuicPacketTransitions.write_key_refusal_spec
+#print axioms QuicPacketTransitions.protected_write_key_refuses
 #print axioms QuicPacketTransitions.authentication_failure_run
