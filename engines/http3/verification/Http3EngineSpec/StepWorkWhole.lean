@@ -174,13 +174,6 @@ theorem sendGoawayW_work (c : Config) (s : Connection) (bound : Nat) :
   dsimp only
   split_ifs <;> simp only <;> omega
 
-/-! ## Close notifications -/
-
-/-- RFC 9114 sections 4.1.1 and 5.4: at connection closure each live row
-gets at most two notices; one walk of the rows. -/
-def closeNotificationsW (c : Config) (before after : Connection) : Connection × Nat :=
-  (closeNotifications c before after, 4 * after.streamIds.length + 2)
-
 /-! ## The core step -/
 
 /-- The counted transitions an event can select. Most events determine one;
@@ -565,14 +558,6 @@ theorem counted_bound {c : Config} {s : Connection} (reach : Reach c s) (e : Eve
   | serviceUnavailable => bound_single (by simp [eventBound])
   | drain => bound_single (by simp [eventBound])
 
-/-- Closure notices walk the rows once (RFC 9114 sections 4.1.1 and 5.4). -/
-theorem closeNotifications_work {c : Config} {n : Negotiated} {events : List Event}
-    {s : Connection} (valid : ConfigValid c) (run : Run c (initial c n) events s) (before : Connection) :
-    (closeNotificationsW c before s).1 = closeNotifications c before s ∧
-      (closeNotificationsW c before s).2 ≤ 4 * rowLimit c + 2 := by
-  have := RowCount.run_rows_bound valid run
-  exact ⟨rfl, by simp only [closeNotificationsW]; omega⟩
-
 end Http3Engine.Work
 
 end
@@ -580,4 +565,3 @@ end
 #print axioms Http3Engine.Work.core_counted
 #print axioms Http3Engine.Work.counted_bound
 #print axioms Http3Engine.Work.sendGoawayW_work
-#print axioms Http3Engine.Work.closeNotifications_work
