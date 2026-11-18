@@ -17,25 +17,29 @@ pub struct SeqNumber(pub(crate) i32);
 
 impl SeqNumber {
     /// Reads the unsigned bits of a sequence number from a TCP header.
+    #[must_use]
     pub const fn new(bits: u32) -> Self {
-        Self(bits as i32)
+        Self(bits.cast_signed())
     }
 
     /// The unsigned bits to write to a TCP header.
+    #[must_use]
     pub const fn to_bits(self) -> u32 {
-        self.0 as u32
+        self.0.cast_unsigned()
     }
 
     /// The modulo-2^32 offset from an origin, such as the subflow's SYN.
     /// This is a wire offset, not a serial-number ordering comparison.
+    #[must_use]
     pub const fn relative_to(self, origin: Self) -> u32 {
-        self.0.wrapping_sub(origin.0) as u32
+        self.0.wrapping_sub(origin.0).cast_unsigned()
     }
 
     /// Resolves a modulo-2^32 wire offset from this origin. Unlike advancing
     /// within a receive window, a subflow offset may span the whole space.
+    #[must_use]
     pub const fn at_offset(self, offset: u32) -> Self {
-        Self(self.0.wrapping_add(offset as i32))
+        Self(self.0.wrapping_add(offset.cast_signed()))
     }
 
     pub(crate) fn max(self, rhs: Self) -> Self {
@@ -48,24 +52,24 @@ impl SeqNumber {
 }
 
 impl ops::Add<usize> for SeqNumber {
-    type Output = SeqNumber;
+    type Output = Self;
 
-    fn add(self, rhs: usize) -> SeqNumber {
-        if rhs > i32::MAX as usize {
-            panic!("attempt to add to sequence number with unsigned overflow")
-        }
-        SeqNumber(self.0.wrapping_add(rhs as i32))
+    fn add(self, rhs: usize) -> Self {
+        let Ok(rhs) = i32::try_from(rhs) else {
+            panic!("attempt to add to sequence number with unsigned overflow");
+        };
+        Self(self.0.wrapping_add(rhs))
     }
 }
 
 impl ops::Sub<usize> for SeqNumber {
-    type Output = SeqNumber;
+    type Output = Self;
 
-    fn sub(self, rhs: usize) -> SeqNumber {
-        if rhs > i32::MAX as usize {
-            panic!("attempt to subtract to sequence number with unsigned overflow")
-        }
-        SeqNumber(self.0.wrapping_sub(rhs as i32))
+    fn sub(self, rhs: usize) -> Self {
+        let Ok(rhs) = i32::try_from(rhs) else {
+            panic!("attempt to subtract to sequence number with unsigned overflow");
+        };
+        Self(self.0.wrapping_sub(rhs))
     }
 }
 
@@ -78,17 +82,16 @@ impl ops::AddAssign<usize> for SeqNumber {
 impl ops::Sub for SeqNumber {
     type Output = usize;
 
-    fn sub(self, rhs: SeqNumber) -> usize {
-        let result = self.0.wrapping_sub(rhs.0);
-        if result < 0 {
-            panic!("attempt to subtract sequence numbers with underflow")
-        }
-        result as usize
+    fn sub(self, rhs: Self) -> usize {
+        let Ok(result) = usize::try_from(self.0.wrapping_sub(rhs.0)) else {
+            panic!("attempt to subtract sequence numbers with underflow");
+        };
+        result
     }
 }
 
-impl cmp::PartialOrd for SeqNumber {
-    fn partial_cmp(&self, other: &SeqNumber) -> Option<cmp::Ordering> {
+impl PartialOrd for SeqNumber {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> {
         let distance = self.0.wrapping_sub(other.0);
         (distance != i32::MIN).then(|| distance.cmp(&0))
     }
@@ -103,7 +106,7 @@ pub struct Packet<T: AsRef<[u8]>> {
 mod field {
     #![allow(non_snake_case)]
 
-    use crate::wire::field::*;
+    use crate::wire::field::Field;
 
     pub(super) const SRC_PORT: Field = 0..2;
     pub(super) const DST_PORT: Field = 2..4;
@@ -114,7 +117,7 @@ mod field {
     pub(super) const CHECKSUM: Field = 16..18;
     pub(super) const URGENT: Field = 18..20;
 
-    pub(crate) const fn OPTIONS(length: u8) -> Field {
+    pub const fn OPTIONS(length: u8) -> Field {
         URGENT.end..(length as usize)
     }
 
@@ -136,7 +139,7 @@ mod field {
     pub(super) const OPT_TSTAMP: u8 = 0x08;
 }
 
-pub(crate) const HEADER_LEN: usize = field::URGENT.end;
+pub const HEADER_LEN: usize = field::URGENT.end;
 
 /// The most option bytes a header holds. The data offset counts 32-bit
 /// words in four bits, so a header is at most 60 bytes (RFC 9293 section
@@ -145,15 +148,20 @@ pub const OPTIONS_MAX_LEN: usize = 40;
 
 impl<T: AsRef<[u8]>> Packet<T> {
     /// Imbue a raw octet buffer with TCP packet structure.
-    pub const fn new_unchecked(buffer: T) -> Packet<T> {
-        Packet { buffer }
+    pub const fn new_unchecked(buffer: T) -> Self {
+        Self { buffer }
     }
 
-    /// Shorthand for a combination of [new_unchecked] and [check_len].
+    /// Shorthand for a combination of [`new_unchecked`] and [`check_len`].
     ///
     /// [new_unchecked]: #method.new_unchecked
     /// [check_len]: #method.check_len
-    pub fn new_checked(buffer: T) -> Result<Packet<T>> {
+    ///
+    /// # Errors
+    ///
+    /// Fails if the buffer is shorter than the fixed header or the header
+    /// length field says, or that field is under 20.
+    pub fn new_checked(buffer: T) -> Result<Self> {
         let packet = Self::new_unchecked(buffer);
         packet.check_len()?;
         Ok(packet)
@@ -164,7 +172,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
     /// Returns `Err(Error)` if the header length field has a value smaller
     /// than the minimal header length.
     ///
-    /// The result of this check is invalidated by calling [set_header_len].
+    /// The result of this check is invalidated by calling [`set_header_len`].
     ///
     /// [set_header_len]: #method.set_header_len
     pub(crate) fn check_len(&self) -> Result<()> {
@@ -277,8 +285,8 @@ impl<T: AsRef<[u8]>> Packet<T> {
     #[inline]
     pub fn header_len(&self) -> u8 {
         let data = self.buffer.as_ref();
-        let raw = NetworkEndian::read_u16(&data[field::FLAGS]);
-        ((raw >> 12) * 4) as u8
+        // The data offset: the high four bits, in 32-bit words.
+        (data[field::FLAGS.start] >> 4) * 4
     }
 
     /// Return the window size field.
@@ -289,6 +297,11 @@ impl<T: AsRef<[u8]>> Packet<T> {
     }
 
     /// Parse and summarize all TCP options in a single pass.
+    ///
+    /// # Errors
+    ///
+    /// Fails if an option's length is missing, under two, or past the end of
+    /// the options.
     pub fn options_summary(&self) -> Result<TcpOptionSummary> {
         let data = self.buffer.as_ref();
         let mut options = &data[field::OPTIONS(self.header_len())];
@@ -297,15 +310,14 @@ impl<T: AsRef<[u8]>> Packet<T> {
             let (next_options, option) = TcpOption::parse(options)?;
             match option {
                 TcpOption::EndOfList => break,
-                TcpOption::NoOperation => {}
                 TcpOption::MaxSegmentSize(mss) => summary.max_segment_size = Some(mss),
                 TcpOption::WindowScale(ws) => summary.window_scale = Some(ws),
                 TcpOption::SackPermitted => summary.sack_permitted = true,
                 TcpOption::SackRange([first, second, third, _]) => {
-                    summary.sack_ranges = [first, second, third]
+                    summary.sack_ranges = [first, second, third];
                 }
                 TcpOption::TimeStamp { tsval, tsecr } => summary.timestamp = Some((tsval, tsecr)),
-                TcpOption::Unknown { .. } => {}
+                TcpOption::NoOperation | TcpOption::Unknown { .. } => {}
             }
             options = next_options;
         }
@@ -320,7 +332,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
     pub(crate) fn verify_checksum(&self, src_addr: &IpAddress, dst_addr: &IpAddress) -> bool {
         let data = self.buffer.as_ref();
         checksum::combine(&[
-            checksum::pseudo_header(src_addr, dst_addr, IpProtocol::Tcp, data.len() as u32),
+            checksum::pseudo_header(src_addr, dst_addr, IpProtocol::Tcp, data.len()),
             checksum::data(data),
         ]) == !0
     }
@@ -329,6 +341,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
 impl<'a, T: AsRef<[u8]> + ?Sized> Packet<&'a T> {
     /// Return a pointer to the options.
     #[inline]
+    #[must_use]
     pub fn options(&self) -> &'a [u8] {
         let header_len = self.header_len();
         let data = self.buffer.as_ref();
@@ -336,8 +349,12 @@ impl<'a, T: AsRef<[u8]> + ?Sized> Packet<&'a T> {
     }
 
     /// Return the options, in the order they appear, unknown kinds
-    /// included. Fails if the buffer is shorter than the fixed header or
-    /// the header length field says, or that field is under 20.
+    /// included.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the buffer is shorter than the fixed header or the header
+    /// length field says, or that field is under 20.
     pub fn options_iter(&self) -> Result<TcpOptions<'a>> {
         self.check_len()?;
         Ok(TcpOptions::new(self.options()))
@@ -357,28 +374,28 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
     #[inline]
     pub(crate) fn set_src_port(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::SRC_PORT], value)
+        NetworkEndian::write_u16(&mut data[field::SRC_PORT], value);
     }
 
     /// Set the destination port field.
     #[inline]
     pub(crate) fn set_dst_port(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::DST_PORT], value)
+        NetworkEndian::write_u16(&mut data[field::DST_PORT], value);
     }
 
     /// Set the sequence number field.
     #[inline]
     pub(crate) fn set_seq_number(&mut self, value: SeqNumber) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_i32(&mut data[field::SEQ_NUM], value.0)
+        NetworkEndian::write_i32(&mut data[field::SEQ_NUM], value.0);
     }
 
     /// Set the acknowledgement number field.
     #[inline]
     pub(crate) fn set_ack_number(&mut self, value: SeqNumber) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_i32(&mut data[field::ACK_NUM], value.0)
+        NetworkEndian::write_i32(&mut data[field::ACK_NUM], value.0);
     }
 
     /// Clear the entire flags field.
@@ -387,7 +404,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         let data = self.buffer.as_mut();
         let raw = NetworkEndian::read_u16(&data[field::FLAGS]);
         let raw = raw & !0x0fff;
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the FIN flag.
@@ -400,7 +417,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_FIN
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the SYN flag.
@@ -413,7 +430,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_SYN
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the RST flag.
@@ -426,7 +443,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_RST
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the PSH flag.
@@ -439,7 +456,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_PSH
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the ACK flag.
@@ -452,7 +469,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_ACK
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the ECE flag.
@@ -465,7 +482,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_ECE
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the CWR flag.
@@ -478,7 +495,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_CWR
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the NS flag.
@@ -491,7 +508,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         } else {
             raw & !field::FLG_NS
         };
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the header length, in octets.
@@ -499,29 +516,29 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
     pub(crate) fn set_header_len(&mut self, value: u8) {
         let data = self.buffer.as_mut();
         let raw = NetworkEndian::read_u16(&data[field::FLAGS]);
-        let raw = (raw & !0xf000) | ((value as u16) / 4) << 12;
-        NetworkEndian::write_u16(&mut data[field::FLAGS], raw)
+        let raw = (raw & !0xf000) | (u16::from(value) / 4) << 12;
+        NetworkEndian::write_u16(&mut data[field::FLAGS], raw);
     }
 
     /// Set the window size field.
     #[inline]
     pub(crate) fn set_window_len(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::WIN_SIZE], value)
+        NetworkEndian::write_u16(&mut data[field::WIN_SIZE], value);
     }
 
     /// Set the checksum field.
     #[inline]
     pub(crate) fn set_checksum(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::CHECKSUM], value)
+        NetworkEndian::write_u16(&mut data[field::CHECKSUM], value);
     }
 
     /// Set the urgent pointer field.
     #[inline]
     pub(crate) fn set_urgent_at(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::URGENT], value)
+        NetworkEndian::write_u16(&mut data[field::URGENT], value);
     }
 
     /// Compute and fill in the header checksum.
@@ -534,11 +551,11 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
         let checksum = {
             let data = self.buffer.as_ref();
             !checksum::combine(&[
-                checksum::pseudo_header(src_addr, dst_addr, IpProtocol::Tcp, data.len() as u32),
+                checksum::pseudo_header(src_addr, dst_addr, IpProtocol::Tcp, data.len()),
                 checksum::data(data),
             ])
         };
-        self.set_checksum(checksum)
+        self.set_checksum(checksum);
     }
 
     /// Return a pointer to the options.
@@ -591,18 +608,31 @@ pub enum TcpOption<'a> {
     /// SACK: kind 5 (RFC 2018). The 40 option bytes hold at most four blocks.
     SackRange([Option<(u32, u32)>; 4]),
     /// Timestamps: kind 8 (RFC 7323).
-    TimeStamp { tsval: u32, tsecr: u32 },
+    TimeStamp {
+        /// The sender's timestamp value.
+        tsval: u32,
+        /// The timestamp echo reply: the last timestamp value received.
+        tsecr: u32,
+    },
     /// Any other kind, or a known kind with a Length its RFC does not
     /// define: the bytes after Kind and Length. Linux ignores those
-    /// (tcp_parse_options), and so does [`Repr::parse`].
-    Unknown { kind: u8, data: &'a [u8] },
+    /// (`tcp_parse_options`), and so does [`Repr::parse`].
+    Unknown {
+        /// The Kind byte.
+        kind: u8,
+        /// The bytes after Kind and Length.
+        data: &'a [u8],
+    },
 }
 
 impl<'a> TcpOption<'a> {
     /// Reads the first option, returning the remaining bytes and its value.
     /// End of Option List consumes one byte; the remainder is padding.
+    ///
+    /// # Errors
+    ///
     /// Fails if the option's length is missing, under two, or exceeds the buffer.
-    pub fn parse(buffer: &'a [u8]) -> Result<(&'a [u8], TcpOption<'a>)> {
+    pub fn parse(buffer: &'a [u8]) -> Result<(&'a [u8], Self)> {
         let (length, option);
         match *buffer.first().ok_or(Error)? {
             field::OPT_END => {
@@ -617,9 +647,9 @@ impl<'a> TcpOption<'a> {
                 length = *buffer.get(1).ok_or(Error)? as usize;
                 let data = buffer.get(2..length).ok_or(Error)?;
                 match (kind, length) {
-                    (field::OPT_END, _) | (field::OPT_NOP, _) => unreachable!(),
+                    (field::OPT_END | field::OPT_NOP, _) => unreachable!(),
                     (field::OPT_MSS, 4) => {
-                        option = TcpOption::MaxSegmentSize(NetworkEndian::read_u16(data))
+                        option = TcpOption::MaxSegmentSize(NetworkEndian::read_u16(data));
                     }
                     (field::OPT_WS, 3) => option = TcpOption::WindowScale(data[0]),
                     (field::OPT_SACKPERM, 2) => option = TcpOption::SackPermitted,
@@ -655,8 +685,7 @@ impl<'a> TcpOption<'a> {
 
     pub(crate) fn buffer_len(&self) -> usize {
         match *self {
-            TcpOption::EndOfList => 1,
-            TcpOption::NoOperation => 1,
+            TcpOption::EndOfList | TcpOption::NoOperation => 1,
             TcpOption::MaxSegmentSize(_) => 4,
             TcpOption::WindowScale(_) => 3,
             TcpOption::SackPermitted => 2,
@@ -682,12 +711,12 @@ impl<'a> TcpOption<'a> {
             }
             _ => {
                 length = self.buffer_len();
-                buffer[1] = length as u8;
+                buffer[1] = u8::try_from(length).expect("an option fits its length octet");
                 match self {
                     &TcpOption::EndOfList | &TcpOption::NoOperation => unreachable!(),
                     &TcpOption::MaxSegmentSize(value) => {
                         buffer[0] = field::OPT_MSS;
-                        NetworkEndian::write_u16(&mut buffer[2..], value)
+                        NetworkEndian::write_u16(&mut buffer[2..], value);
                     }
                     &TcpOption::WindowScale(value) => {
                         buffer[0] = field::OPT_WS;
@@ -719,7 +748,7 @@ impl<'a> TcpOption<'a> {
                         data: provided,
                     } => {
                         buffer[0] = kind;
-                        buffer[2..length].copy_from_slice(provided)
+                        buffer[2..length].copy_from_slice(provided);
                     }
                 }
             }
@@ -738,7 +767,8 @@ pub struct TcpOptions<'a> {
 
 impl<'a> TcpOptions<'a> {
     /// The options in `area`, a TCP header's option space.
-    pub fn new(area: &'a [u8]) -> TcpOptions<'a> {
+    #[must_use]
+    pub const fn new(area: &'a [u8]) -> Self {
         TcpOptions { rest: area }
     }
 }
@@ -769,7 +799,7 @@ impl<'a> Iterator for TcpOptions<'a> {
 
 /// The possible control flags of a Transmission Control Protocol packet.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub(crate) enum Control {
+pub enum Control {
     None,
     Psh,
     Syn,
@@ -782,15 +812,15 @@ impl Control {
     /// Return the length of a control flag, in terms of sequence space.
     pub(crate) const fn len(self) -> usize {
         match self {
-            Control::Syn | Control::Fin => 1,
+            Self::Syn | Self::Fin => 1,
             _ => 0,
         }
     }
 
     /// Turn the PSH flag into no flag, and keep the rest as-is.
-    pub(crate) const fn quash_psh(self) -> Control {
+    pub(crate) const fn quash_psh(self) -> Self {
         match self {
-            Control::Psh => Control::None,
+            Self::Psh => Self::None,
             _ => self,
         }
     }
@@ -844,6 +874,7 @@ pub struct Repr<'a> {
     /// empty; [`Packet::options_iter`] reads every option of a segment.
     pub(crate) extra: &'a [u8],
     pub(crate) layout: OptionLayout,
+    /// The segment's data.
     pub payload: &'a [u8],
 }
 
@@ -851,13 +882,13 @@ pub struct Repr<'a> {
 pub type TcpTimestampGenerator = fn(crate::time::Instant) -> u32;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub(crate) struct TcpTimestampRepr {
+pub struct TcpTimestampRepr {
     pub(crate) tsval: u32,
     pub(crate) tsecr: u32,
 }
 
 impl TcpTimestampRepr {
-    pub(crate) fn new(tsval: u32, tsecr: u32) -> Self {
+    pub(crate) const fn new(tsval: u32, tsecr: u32) -> Self {
         Self { tsval, tsecr }
     }
 
@@ -872,6 +903,7 @@ impl TcpTimestampRepr {
 
 impl<'a> Repr<'a> {
     /// Whether the segment is a reset.
+    #[must_use]
     pub fn is_reset(&self) -> bool {
         self.control == Control::Rst
     }
@@ -879,7 +911,7 @@ impl<'a> Repr<'a> {
     /// Forgets the window scale option, the SACK-permitted option and SACK
     /// blocks where a stack does not implement them, as a host ignores an
     /// option it does not know (RFC 9293 section 3.1).
-    pub fn ignore_extensions(&mut self, window_scale: bool, sack: bool) {
+    pub const fn ignore_extensions(&mut self, window_scale: bool, sack: bool) {
         if !window_scale {
             self.window_scale = None;
         }
@@ -891,7 +923,8 @@ impl<'a> Repr<'a> {
 
     /// This segment with `extra` options and `payload` in place of its own,
     /// borrowing nothing of it.
-    pub fn with_parts<'b>(&self, extra: &'b [u8], payload: &'b [u8]) -> Repr<'b> {
+    #[must_use]
+    pub const fn with_parts<'b>(&self, extra: &'b [u8], payload: &'b [u8]) -> Repr<'b> {
         Repr {
             src_port: self.src_port,
             dst_port: self.dst_port,
@@ -911,11 +944,15 @@ impl<'a> Repr<'a> {
     }
 
     /// Parse a Transmission Control Protocol packet and return a high-level representation.
+    ///
+    /// # Errors
+    ///
+    /// As [`parse_with`](Self::parse_with) fails.
     pub fn parse<T>(
         packet: &Packet<&'a T>,
         src_addr: &IpAddress,
         dst_addr: &IpAddress,
-    ) -> Result<Repr<'a>>
+    ) -> Result<Self>
     where
         T: AsRef<[u8]> + ?Sized,
     {
@@ -925,13 +962,20 @@ impl<'a> Repr<'a> {
     /// Parses a segment, optionally keeping the valid prefix of a malformed
     /// list. Its checksum is checked unless `sum` says a stack in this
     /// process verified it and nothing changed the bytes since.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the buffer is shorter than the header, the header length field
+    /// is under 20 or past the buffer, the checksum is checked and wrong, the
+    /// flags combine SYN and FIN without RST, or an option is malformed and
+    /// `ignore_malformed` is false.
     pub fn parse_with<T>(
         packet: &Packet<&'a T>,
         src_addr: &IpAddress,
         dst_addr: &IpAddress,
         ignore_malformed: bool,
         sum: Sum,
-    ) -> Result<Repr<'a>>
+    ) -> Result<Self>
     where
         T: AsRef<[u8]> + ?Sized,
     {
@@ -951,9 +995,10 @@ impl<'a> Repr<'a> {
             (_, _, true, _) => Control::Rst,
             _ => return Err(Error),
         };
-        let ack_number = match packet.ack() {
-            true => Some(packet.ack_number()),
-            false => None,
+        let ack_number = if packet.ack() {
+            Some(packet.ack_number())
+        } else {
+            None
         };
         // Urgent data stays in the byte stream.
 
@@ -971,7 +1016,6 @@ impl<'a> Repr<'a> {
             };
             match option {
                 TcpOption::EndOfList => break,
-                TcpOption::NoOperation => (),
                 TcpOption::MaxSegmentSize(value) => max_seg_size = Some(value),
                 TcpOption::WindowScale(value) => {
                     // RFC 7323 limits the window scale to 14.
@@ -979,13 +1023,13 @@ impl<'a> Repr<'a> {
                 }
                 TcpOption::SackPermitted => sack_permitted = true,
                 TcpOption::SackRange([first, second, third, _]) => {
-                    sack_ranges = [first, second, third]
+                    sack_ranges = [first, second, third];
                 }
                 TcpOption::TimeStamp { tsval, tsecr } => {
                     timestamp = Some(TcpTimestampRepr::new(tsval, tsecr));
                 }
-                // The socket has no use for them; `Packet::options_iter` has them.
-                TcpOption::Unknown { .. } => (),
+                // The socket has no use for unknown options; `Packet::options_iter` has them.
+                TcpOption::NoOperation | TcpOption::Unknown { .. } => (),
             }
             options = next_options;
         }
@@ -1003,8 +1047,8 @@ impl<'a> Repr<'a> {
             sack_ranges,
             timestamp,
             extra: &[],
-            layout: crate::wire::OptionLayout {
-                order: crate::wire::OptionOrder::WindowBeforeSack,
+            layout: OptionLayout {
+                order: OptionOrder::WindowBeforeSack,
                 align: false,
             },
             payload: packet.payload(),
@@ -1031,7 +1075,7 @@ impl<'a> Repr<'a> {
 
     fn emit_options(&self, bytes: &mut [u8; OPTIONS_MAX_LEN]) -> usize {
         let mut rest = &mut bytes[..];
-        let mut put = |option: TcpOption, align: bool| {
+        let mut put = |option: TcpOption<'_>, align: bool| {
             if align {
                 for _ in 0..(4 - option.buffer_len() % 4) % 4 {
                     let tmp = core::mem::take(&mut rest);
@@ -1087,6 +1131,11 @@ impl<'a> Repr<'a> {
     }
 
     /// Emit a high-level representation into a Transmission Control Protocol packet.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `packet` is shorter than the header and payload. The header
+    /// is at most 60 bytes, so its length always fits the data offset field.
     pub fn emit<T>(&self, packet: &mut Packet<&mut T>, src_addr: &IpAddress, dst_addr: &IpAddress)
     where
         T: AsRef<[u8]> + AsMut<[u8]> + ?Sized,
@@ -1098,7 +1147,7 @@ impl<'a> Repr<'a> {
         packet.set_window_len(self.window_len);
         // The data offset holds no more; sockets keep their options within it.
         debug_assert!(self.header_len() <= HEADER_LEN + OPTIONS_MAX_LEN);
-        packet.set_header_len(self.header_len() as u8);
+        packet.set_header_len(u8::try_from(self.header_len()).expect("at most 60 header bytes"));
         packet.clear_flags();
         match self.control {
             Control::None => (),
@@ -1117,7 +1166,7 @@ impl<'a> Repr<'a> {
         packet.set_urgent_at(0);
         packet.payload_mut()[..self.payload.len()].copy_from_slice(self.payload);
 
-        packet.fill_checksum(src_addr, dst_addr)
+        packet.fill_checksum(src_addr, dst_addr);
     }
 
     /// Return the length of the segment, in terms of sequence space.
