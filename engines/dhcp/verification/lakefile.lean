@@ -189,6 +189,9 @@ client, under the supported domain of decision 1. -/
 /-- A full output queue: Busy and Blocked, through the Interface. -/
 @[default_target] lean_lib DhcpClientWitnessFull
 
+/-- Reboot with a saved lease, no answer, fallback, through the Interface. -/
+@[default_target] lean_lib DhcpClientWitnessReboot
+
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch
 
