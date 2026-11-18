@@ -161,6 +161,8 @@
 | `Runtime.child_refusal_name_work`, `Runtime.step_refusal_name_work`, `Runtime.document_refusal_name_work_bound` | Terminal comparison work follows the actual predecessor lookup. Including continuations, a refused input requires at most `(input bytes + 1) * (min(node slots, member limit) + 1) * (string-byte limit + 1)` scalar comparison rounds. |
 | `Runtime.document_index_depth`, `Runtime.indexed_root_fits`, `Runtime.indexed_root_within` | Each returned container's actual ancestry stays inside the configured depth. Every indexed value satisfies the bounded profile, including decoded name and string budgets, member count and sorted names. Disjoint sibling footprints bound the recursive node count by the fixed capacity. |
 | `Runtime.DocumentTokens.scalar_value` | For either mode, a scalar meaning of the actual input token trace equals the value in the returned root slot. |
+| `Runtime.ChildInsertion.lists`, `Runtime.ChildList.agrees`, `Runtime.DocumentTokens.indexed_value` | A translated insertion appends in wire order for arrays and canonical objects. A general object insertion may permute children. The complete trace recovers the wire value from the returned index with exactly those recursive order rules. |
+| `Runtime.canonical_decode_accepts`, `Runtime.general_decode_accepts`, `Runtime.canonical_acceptance_unambiguous` | Successful public decodes satisfy the full independent bounded profile. Any acceptance of the same canonical bytes under the profile gives the same value as any interpretation of the returned canonical index. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -193,7 +195,8 @@ consumes `-1.25e-3` as `-125 × 10⁻⁵` before a closing bracket.
 decoder accepts `[]` with exactly one occupied row and full root span,
 that its indexed value is the empty array and the exact encoder payload is
 `[]`, and that the same decoder refuses `[` with `Syntax`. Its source trace
-contains exactly the opening and closing bracket tokens.
+contains exactly the opening and closing bracket tokens. The independent
+bounded profile and the translated index both give the empty array value.
 `GeneralNumberRootExamples.lean` proves that the public general decoder reads
 `-12.50E+01` as exact −125 and `-0.000E+999` as zero, each in one occupied slot.
 
@@ -387,18 +390,12 @@ repeat logs, both Linux assembly targets and LLVM remarks are under
 
 ## Open
 
-1. Connect wire-derived container values to the same values in the returned
-   index. For general mode, prove recursive agreement up to `Equivalent`
-   object permutations per RFC 7493 §2.3. The original-wire lexer and
-   structural grammar soundness in both modes, wire-to-index agreement for
-   scalar roots, decoded-name distinctness and recursive indexed-value bounds
-   are proved.
-2. Prove public decoder completeness for all accepted inputs in the
+1. Prove public decoder completeness for all accepted inputs in the
    independent bounded grammar. Then compose with exact recursive encoder
    emission to prove nested canonical redecoding when the bytes fit. The
    scalar round trip and concrete empty-array round trip are proved.
-3. Complete end-to-end scanner operation accounting. Outer attempt counts and
+2. Complete end-to-end scanner operation accounting. Outer attempt counts and
    member-name comparison work, including terminal refusals, are proved.
-4. The workspace glob includes the crate without a members edit. Cargo
+3. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.

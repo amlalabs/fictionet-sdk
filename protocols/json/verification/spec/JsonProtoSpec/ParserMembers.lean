@@ -20,6 +20,23 @@ theorem nonobject_predecessor_eval {capacity : Usize} (input : Slice U8) (index 
   cases kind : node.kind <;> try contradiction
   all_goals by_cases noTail : node.last = NO_NODE <;> simp [parse.child_predecessor, kind, noTail]
 
+/-- The exact change to the parsed parent's child chain. Array children
+append in wire order. Object children splice by decoded name, with canonical
+input admitting only the end position. -/
+inductive ChildInsertion {capacity : Usize} (input : Slice U8) (index next : parse.Index capacity)
+    (mode : Spelling) (owner slot : Usize) (nameSpan : Span) : Prop where
+  | array (oldRead : readNode index owner = ok old) (newRead : readNode next owner = ok updated)
+      (kind : old.kind = .Array) (newKind : updated.kind = .Array) (before : SiblingChain index old.first children)
+      (after : SiblingChain next updated.first (children ++ [slot])) :
+      ChildInsertion input index next mode owner slot nameSpan
+  | object (oldRead : readNode index owner = ok old) (newRead : readNode next owner = ok updated)
+      (kind : old.kind = .Object) (newKind : updated.kind = .Object)
+      (before : MemberChain input index old.first (front ++ back))
+      (after : MemberChain input next updated.first (front ++ (slot, key) :: back))
+      (advance : nameSpan.start + 1#usize = ok first) (decoded : NameScalars input first key)
+      (canonical : mode = .Canonical → back = []) :
+      ChildInsertion input index next mode owner slot nameSpan
+
 private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {owner added : Usize} {container member : Node}
     (before : IndexMembers input index membersMax) (ownerOccupied : owner.val < index.len.val)
@@ -29,7 +46,8 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
     (oldTail : container.last ≠ NO_NODE → container.last.val < added.val)
     (different : container.kind ≠ .Object) (array : container.kind = .Array)
     (linked : parse.Index.link index owner added container.last = ok next) :
-    IndexMembers input next membersMax ∧ MemberFrame index next owner := by
+    IndexMembers input next membersMax ∧ MemberFrame index next owner ∧
+      ChildInsertion input index next mode owner added nameSpan := by
   have length := link_preserves_length linked
   have children := (nonobject_members different).mp (before.2 owner container ownerOccupied ownerRead).2.2
   have tail := children.terminal
@@ -81,8 +99,8 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
       rwa [ite_eq_left updatedSibling]
     · rw [ite_eq_right updatedSibling] at result ⊢
       exact result
-  have updatedMembers : ContainerMembers input next membersMax owner updated := by
-    apply (nonobject_members (node := updated) different).mpr
+  have updatedMembers : ContainerMembers input next membersMax owner updated ∧
+      ChildInsertion input index next mode owner added nameSpan := by
     obtain ⟨_, slots, chain, last, countEq, ordered, owned⟩ := children
     have addedPresent := slot_not_sentinel_of_lt addedOccupied
     have fits : newCount.val < next.len.val := by
@@ -146,7 +164,9 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
         change (if container.last = NO_NODE then added else container.first) = firstSiblingSlot slots
         rw [ite_eq_right present]
         exact chain.first_eq
-    refine ⟨fits, slots ++ [added], first ▸ nextChain, by simp [updated, lastSiblingSlot], ?_, ?_, ?_⟩
+    refine ⟨(nonobject_members (node := updated) different).mpr
+      ⟨fits, slots ++ [added], first ▸ nextChain, by simp [updated, lastSiblingSlot], ?_, ?_, ?_⟩,
+      .array ownerRead updatedRead array array chain (first ▸ nextChain)⟩
     · change newCount.val = container.members.val + 1 at advanced
       simp [updated, advanced, countEq]
     · apply List.pairwise_append.mpr
@@ -163,9 +183,11 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
       · have same : slot = added := by simpa using new
         subst slot
         exact ⟨parentBefore, length.symm ▸ addedOccupied, _, inserted, childParent⟩
-  exact before.after_link ownerOccupied length ownerRead updatedRead rfl rfl rfl
-    ⟨rfl, rfl, fun _ _ => rfl, fun _ notArray => (notArray array).elim⟩ updatedMembers
+  obtain ⟨members, insertion⟩ := updatedMembers
+  obtain ⟨after, frame⟩ := before.after_link ownerOccupied length ownerRead updatedRead rfl rfl rfl
+    ⟨rfl, rfl, fun _ _ => rfl, fun _ notArray => (notArray array).elim⟩ members
     childRead childParent ⟨NO_NODE, inserted⟩ (fun present => ⟨(priorRead present).1, (priorRead present).2.1⟩) otherReads
+  exact ⟨after, frame, insertion⟩
 
 theorem value_empty_member_links {input : Slice U8} {start depth : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
@@ -220,7 +242,8 @@ theorem child_refines {capacity : Usize} {input : Slice U8} {index next : parse.
         parse.enter slot {parsed with «name» := memberName, parent := cursor.parent} cursor.depth =
           ok following ∧
         slot.val < next.len.val ∧ readNode next slot = ok row ∧ row.parent = cursor.parent ∧
-        row.kind = parsed.kind := by
+        SameOpening parsed row ∧ ChildInsertion input index next mode cursor.parent slot memberName ∧
+        slot = index.len ∧ row.first = NO_NODE := by
   obtain ⟨parent, start, memberName, node, slot, intermediate, previous,
     read, prefixRead, valueRead, pushed, chosen, linked, entered⟩ := child_stages added
   obtain ⟨emptyFirst, emptyLast, emptyCount, emptyNext, _⟩ := value_empty_member_links valueRead
@@ -231,7 +254,9 @@ theorem child_refines {capacity : Usize} {input : Slice U8} {index next : parse.
   have insideIntermediate : cursor.parent.val < intermediate.len.val := by omega
   have loaded := oldRead cursor.parent parent inside read
   have staged := before.after_push pushed emptyFirst emptyLast emptyCount emptyNext (.inr inside)
-  have result : IndexMembers input next limits.object_members_max.val ∧ MemberFrame intermediate next cursor.parent := by
+  have result : IndexMembers input next limits.object_members_max.val ∧
+      MemberFrame intermediate next cursor.parent ∧
+      ChildInsertion input index next mode cursor.parent slot memberName := by
     by_cases isObject : parent.kind = .Object
     · have spec := (staged.2 cursor.parent parent insideIntermediate loaded).2.2
       simp only [ContainerMembers, isObject] at spec
@@ -251,7 +276,7 @@ theorem child_refines {capacity : Usize} {input : Slice U8} {index next : parse.
       obtain ⟨spelling, body, _⟩ := (string_progress nameRead).2.2
       obtain ⟨bodyStart, key, advance, decoded, _⟩ := body.name_budget
       rw [← nameStart] at advance
-      obtain ⟨front, back, split, atSplit, low, high, _⟩ :=
+      obtain ⟨front, back, split, atSplit, low, high, canonical⟩ :=
         child_predecessor_split isObject object.chain object.last object.ordered advance decoded chosen
       subst members
       obtain ⟨updated, predecessor, readOwner, newMembers, readMember, kind, span, sameName, sameParent,
@@ -268,8 +293,10 @@ theorem child_refines {capacity : Usize} {input : Slice U8} {index next : parse.
       have opening : SameOpening parent updated :=
         ⟨kind, congrArg Span.start span, fun _ _ => congrArg Span.end span,
           fun notObject _ => (notObject isObject).elim⟩
-      exact staged.after_link insideIntermediate length loaded readOwner sameName sameParent sameNext opening
+      obtain ⟨after, frame⟩ := staged.after_link insideIntermediate length loaded readOwner sameName sameParent sameNext opening
         updatedMembers memberRead rfl ⟨_, readMember⟩ prior others
+      exact ⟨after, frame, .object read readOwner isObject (kind.trans isObject)
+        oldObject.chain newMembers.chain advance decoded canonical⟩
     · have old := (nonobject_members isObject).mp (before.2 cursor.parent parent inside read).2.2
       have count : parent.members.val < slot.val := slotEq.symm ▸ old.1
       have last : parent.last ≠ NO_NODE → parent.last.val < slot.val := by
@@ -280,19 +307,38 @@ theorem child_refines {capacity : Usize} {input : Slice U8} {index next : parse.
       have same := core.result.Result.Ok.inj (ok_injective
         (chosen.symm.trans (nonobject_predecessor_eval input intermediate parent memberName mode isObject)))
       have array := (cursorValid.1.is_container (slot_not_sentinel_of_lt inside) read).resolve_left isObject
-      exact link_nonobject staged insideIntermediate loaded memberRead rfl parentBefore occupied
-        count last isObject array (same ▸ linked)
-  obtain ⟨after, frame⟩ := result
+      obtain ⟨after, frame, insertion⟩ :=
+        link_nonobject (nameSpan := memberName) (mode := mode) staged insideIntermediate loaded memberRead
+          rfl parentBefore occupied count last isObject array (same ▸ linked)
+      cases insertion with
+      | array parentRead updated _ newKind oldChain newChain =>
+        have sameNode := ok_injective (loaded.symm.trans parentRead)
+        cases sameNode
+        obtain ⟨_, slots, chain, _, _, _, owned⟩ := old
+        have lifted := chain.transport (next := intermediate) (by
+          intro child listed original found
+          exact ⟨original, oldRead child original (owned child listed).2.1 found, rfl⟩)
+        have sameSlots := lifted.unique oldChain
+        exact ⟨after, frame, .array read updated array newKind chain (sameSlots.symm ▸ newChain)⟩
+      | object parentRead _ objectKind _ _ _ _ _ _ =>
+        have sameNode := ok_injective (loaded.symm.trans parentRead)
+        exact (isObject (sameNode.symm ▸ objectKind)).elim
+  obtain ⟨after, frame, insertion⟩ := result
   have pushFrame : MemberFrame index intermediate cursor.parent := ⟨by omega,
     fun current original used found => ⟨original, oldRead current original used found, rfl, rfl,
       fun _ => rfl, fun _ => .refl _, .refl _⟩⟩
   have changes := pushFrame.trans frame
-  obtain ⟨changed, found, sameName, sameOwner, _, _, opening⟩ := frame.read slot _ occupied memberRead
+  obtain ⟨changed, found, sameName, sameOwner, _, container, opening⟩ := frame.read slot _ occupied memberRead
+  have different : slot ≠ cursor.parent := fun same => by
+    rw [same] at parentBefore
+    exact (Nat.lt_irrefl _ parentBefore)
   refine ⟨after, enter_valid entered (length.symm ▸ occupied) (cursorValid.1.transport changes)
     ⟨changed, found, sameOwner, opening.kind⟩ cursorValid.2
       (fun container => value_depth_room valueRead cursorValid.2 container), ?_, changes,
     parent, start, memberName, node, slot, changed, read, prefixRead, valueRead, entered,
-    length.symm ▸ occupied, found, sameOwner, opening.kind⟩
+    length.symm ▸ occupied, found, sameOwner,
+    ⟨opening.kind, opening.start, opening.ending, opening.first⟩, insertion, slotEq,
+    (container different).first.trans emptyFirst⟩
   intro prior
   apply prior.after_frame before changes
   intro new row oldLimit occupiedRow rowRead
