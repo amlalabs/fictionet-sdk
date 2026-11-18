@@ -87,7 +87,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     (hroom : n.outputs.length < c.outputCapacity)
     (hch : ∀ o, s.chosen = some o → OfferFact msg c o) (old : U32) :
     ∃ s', Client.retry_send inst cl einst s e old = ok s' ∧
-      Related msg c s' (retryTail c r (w32 s.xid == w32 old) n) := by
+      Related msg c s' (retryTail c r (w32 s.xid == w32 old) n) ∧ Keeps s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   unfold Client.retry_send
   cases hp : s.phase
@@ -97,7 +97,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         Related msg c s1 { view msg s xs with
           discoverSecs := if (w32 s.xid == w32 old) then (view msg s xs).discoverSecs
             else DhcpEngineSpec.elapsedSeconds (view msg s xs)
-          discoverDestination := 0xffffffff } ∧ s1.phase = s.phase := by
+          discoverDestination := 0xffffffff } ∧ s1.phase = s.phase ∧ Keeps s s1 := by
       unfold Client.prepare_discover
       have hel : DhcpEngineSpec.elapsedSeconds (view msg s xs) = w16 t := by
         rw [elapsedSeconds_eq, htv]; rfl
@@ -105,7 +105,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       · have hb : (s.xid != old) = false := by rw [e]; exact bne_self_eq_false old
         have hw' : (w32 s.xid == w32 old) = true := by rw [e]; exact beq_self_eq_true _
         refine ⟨{ s with discover_destination := BROADCAST }, by simp only [hb]; rfl,
-          ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl⟩
+          ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl, ⟨rfl, rfl, rfl⟩⟩
         simp only [hw', ↓reduceIte]
         simp only [view, w32_broadcast]
         rfl
@@ -113,15 +113,16 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         have hb : (s.xid != old) = true := by simp [e]
         have hw' : (w32 s.xid == w32 old) = false := by simp [hne]
         refine ⟨{ s with discover_secs := t, discover_destination := BROADCAST },
-          by simp only [hb, ↓reduceIte, ht, bind_ok], ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl⟩
+          by simp only [hb, ↓reduceIte, ht, bind_ok], ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl,
+          ⟨rfl, rfl, rfl⟩⟩
         simp only [hw', Bool.false_eq_true, ↓reduceIte, hel]
         simp only [view, w32_broadcast]
         rfl
-    obtain ⟨s1, hs1, h1, hp1⟩ := hprep
-    obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom
+    obtain ⟨s1, hs1, h1, hp1, ks1⟩ := hprep
+    obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom
       (k := Kind.Discover) (ks := .discover) trivial
-    obtain ⟨s3, hs3, h3, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
-    refine ⟨s3, ?_, ?_⟩
+    obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
+    refine ⟨s3, ?_, ?_, ks1.trans (ks2.trans ks3)⟩
     · simp only [hs1, bind_ok, Client.resend, hp1, hp, hs2, hs3]
     · simpa [retryTail, view, hp, phase] using h3
   case Requesting =>
@@ -131,70 +132,70 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       have hk : KindRel (Kind.Select o.message.reading.header.xid o.server
           o.message.reading.header.yiaddr) (.select (msg o.message)) :=
         ⟨hf.xid, hf.server, hf.yiaddr⟩
-      obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h hroom hk
-      obtain ⟨s3, hs3, h3, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
-      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3⟩
+      obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom hk
+      obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
+      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Rebooting =>
     cases hc : s.remembered with
     | some L =>
-      obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
+      obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Reboot L.configuration.address)
         (ks := .reboot (lease msg (s.config.fallback.val.map parameter) L).configuration.address)
         (lease_address msg _ L)
-      obtain ⟨s3, hs3, h3, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
-      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3⟩
+      obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
+      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Renewing =>
     cases hc : s.lease with
     | some L =>
-      obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
+      obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Renew L.configuration.address L.server)
         (ks := .renew (lease msg (s.config.fallback.val.map parameter) L))
         ⟨lease_address msg _ L, rfl⟩
-      obtain ⟨s3, hs3, h3, -⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw L.t2
-      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3⟩
+      obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw L.t2
+      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Rebinding =>
     cases hc : s.lease with
     | some L =>
-      obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
+      obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Rebind L.configuration.address)
         (ks := .rebind (lease msg (s.config.fallback.val.map parameter) L))
         (lease_address msg _ L)
-      obtain ⟨s3, hs3, h3, -⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw L.expires
-      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3⟩
+      obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw L.expires
+      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Informing =>
     cases hc : s.inform_address with
     | some A =>
-      obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
+      obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Inform A) (ks := .inform (w32 A)) rfl
-      obtain ⟨s3, hs3, h3, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
-      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3⟩
+      obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
+      refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   all_goals
-    refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩⟩
+    refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
     · simp only [bind_ok, Client.resend, hp]
     · simp [retryTail, view, hp, phase, offers]
 
@@ -205,7 +206,7 @@ theorem retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     (hroom : a.outputs.length < c.outputCapacity)
     (hch : ∀ o, s.chosen = some o → OfferFact msg c o) :
     ∃ s', Client.retry inst cl einst s e = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.retryClient c r a) := by
+      Related msg c s' (DhcpEngineSpec.retryClient c r a) ∧ Keeps s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   rw [retryClient_eq]
   obtain ⟨hnow, hidx0, htr0⟩ := within_view hw
@@ -254,8 +255,8 @@ theorem retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     refine ⟨hnow, ?_, ?_⟩
     · simp only [retryHead]; simp only [view] at hidx ⊢; omega
     · simp only [retryHead]; simp only [view] at htries ⊢; omega
-  obtain ⟨s', hs', h'⟩ := retry_send_spec (inst := inst) (cl := cl) he h1 hw1 hroom hch s.xid
-  refine ⟨s', ?_, ?_⟩
+  obtain ⟨s', hs', h', ks'⟩ := retry_send_spec (inst := inst) (cl := cl) he h1 hw1 hroom hch s.xid
+  refine ⟨s', ?_, ?_, ⟨ks'.chosen, ks'.offers, ks'.count⟩⟩
   · unfold Client.retry
     simp only [hrx, hru, bind_ok, hi, hra, hi2]
     exact hs'

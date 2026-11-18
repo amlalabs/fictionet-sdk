@@ -137,6 +137,19 @@ def KindRel : Kind → DhcpEngineSpec.ClientSend → Prop
   | .Release a srv, .release l => l.configuration.address = w32 a ∧ l.server = w32 srv
   | _, _ => False
 
+/-- `s'` keeps the collected offers and the chosen offer of `s`. -/
+structure Keeps {B : Type} {OFFERS OUT : Usize} (s s' : Client B OFFERS OUT) : Prop where
+  chosen : s'.chosen = s.chosen
+  offers : s'.offers = s.offers
+  count : s'.offer_count = s.offer_count
+
+theorem Keeps.refl {B : Type} {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : Keeps s s :=
+  ⟨rfl, rfl, rfl⟩
+
+theorem Keeps.trans {B : Type} {OFFERS OUT : Usize} {s1 s2 s3 : Client B OFFERS OUT}
+    (h1 : Keeps s1 s2) (h2 : Keeps s2 s3) : Keeps s1 s3 :=
+  ⟨h2.chosen.trans h1.chosen, h2.offers.trans h1.offers, h2.count.trans h1.count⟩
+
 section Client
 
 variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)}
@@ -191,7 +204,7 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hroom : a.outputs.length < c.outputCapacity)
     {k : Kind} {ks : DhcpEngineSpec.ClientSend} (hk : KindRel k ks) :
     ∃ s', Client.emit inst cl s k = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.emitClient c a ks) := by
+      Related msg c s' (DhcpEngineSpec.emitClient c a ks) ∧ Keeps s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
     simpa [view, h.fixed.config.outputCapacity] using hroom
@@ -201,7 +214,8 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
   case Discover.discover =>
     obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl)
       { s with discover_sent := true } xs hq hlen (Output.Send snd)
-    refine ⟨{ s with discover_sent := true, outputs := q }, ?_, h.fixed, h.rows, _, hq', ?_⟩
+    refine ⟨{ s with discover_sent := true, outputs := q }, ?_, ⟨h.fixed, h.rows, _, hq', ?_⟩,
+      ⟨rfl, rfl, rfl⟩⟩
     · simp only [Client.emit, hm, bind_ok]
       exact hpush
     · simp only [view, output, hsv, DhcpEngineSpec.emitClient, List.map_append, List.map_cons,
@@ -209,7 +223,7 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
       simp
   all_goals
     obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl) s xs hq hlen (Output.Send snd)
-    refine ⟨{ s with outputs := q }, ?_, h.fixed, h.rows, _, hq', ?_⟩
+    refine ⟨{ s with outputs := q }, ?_, ⟨h.fixed, h.rows, _, hq', ?_⟩, ⟨rfl, rfl, rfl⟩⟩
     · simp only [Client.emit, hm, bind_ok]
       exact hpush
     · simp only [view, output, hsv, DhcpEngineSpec.emitClient, List.map_append, List.map_cons,
@@ -220,6 +234,10 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
 index, the try count and the request time differ. -/
 def Fresh (s s' : Client B OFFERS OUT) : Prop :=
   ∃ x lx i ra, s' = { s with xid := x, last_xid := lx, entropy_index := i, tries := 1#u64, request_at := ra }
+
+theorem Fresh.keeps {s s' : Client B OFFERS OUT} (h : Fresh s s') : Keeps s s' := by
+  obtain ⟨_, _, _, _, rfl⟩ := h
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- `newTransaction`: a fresh identifier, from the entropy source or the
 previous one plus one (RFC 2131 section 4.1). -/
@@ -273,7 +291,8 @@ seconds with a second of uniform jitter either way (RFC 2131 section 4.1). -/
 theorem schedule_retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related msg c s a) (hw : Within a) :
     ∃ s', Client.schedule_retry inst cl einst s e = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.scheduleRetry c r a) ∧ s'.outputs = s.outputs := by
+      Related msg c s' (DhcpEngineSpec.scheduleRetry c r a) ∧ s'.outputs = s.outputs ∧
+        Keeps s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨hnow, hidx, -⟩ := within_view hw
   unfold limit at hnow hidx
@@ -307,7 +326,7 @@ theorem schedule_retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT
   obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (U64.add_spec (x := s.entropy_index) (y := 1#u64)
     (by scalar_tac))
   refine ⟨{ s with next_at := some i3, entropy_index := i4 }, ?_,
-    ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl⟩
+    ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl, ⟨rfl, rfl, rfl⟩⟩
   · unfold Client.schedule_retry
     simp only [hat, hj, hcen, hi1, hi2, hi3, hi4, bind_ok]
   · have hn : i3.val = s.now.val + (DhcpEngineSpec.retryCenter (s.tries.val - 1) - 1000 +
@@ -328,14 +347,14 @@ theorem schedule_renewal_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.Clie
     (h : Related msg c s a) (hw : Within a) (target : Option U64) :
     ∃ s', Client.schedule_renewal inst cl s target = ok s' ∧
       Related msg c s' (DhcpEngineSpec.scheduleRenewal a (target.map (·.val))) ∧
-      s'.outputs = s.outputs := by
+      s'.outputs = s.outputs ∧ Keeps s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨hnow, -, -⟩ := within_view hw
   unfold limit at hnow
   unfold Client.schedule_renewal
   cases target with
   | none =>
-    refine ⟨_, rfl, ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl⟩
+    refine ⟨_, rfl, ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl, ⟨rfl, rfl, rfl⟩⟩
     simp [view, DhcpEngineSpec.scheduleRenewal, offers]
   | some t =>
     obtain ⟨hf, hh, hhv⟩ : ∃ half, (if t >= s.now then (do let i ← t - s.now; i / 2#u64)
@@ -357,7 +376,7 @@ theorem schedule_renewal_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.Clie
         exact ⟨60000#u64, by simp [this], by simp; omega⟩
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.now) (y := w) (by scalar_tac))
     refine ⟨{ s with next_at := some i }, by simp only [hh, hw', hi, bind_ok], ⟨h.fixed, h.rows,
-      xs, hq, ?_⟩, rfl⟩
+      xs, hq, ?_⟩, rfl, ⟨rfl, rfl, rfl⟩⟩
     simp [view, DhcpEngineSpec.scheduleRenewal, offers, hiv, hwv, hhv]
 
 end Client

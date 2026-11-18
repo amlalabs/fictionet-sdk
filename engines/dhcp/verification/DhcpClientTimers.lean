@@ -64,7 +64,7 @@ theorem begin_renewal_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     (rebinding : Bool) :
     ∃ s', Client.begin_renewal inst cl einst s e rebinding = ok s' ∧
       Related msg c s' (DhcpEngineSpec.beginRenewal c r a
-        (lease msg (s.config.fallback.val.map parameter) L) rebinding) := by
+        (lease msg (s.config.fallback.val.map parameter) L) rebinding) ∧ Keeps s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   rw [begin_renewal_eq hL]
   let a0 : DhcpEngineSpec.ClientState :=
@@ -87,23 +87,23 @@ theorem begin_renewal_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
   have hl := lease_address msg (s.config.fallback.val.map parameter) L
   cases rebinding with
   | true =>
-    obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom1
+    obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom1
       (k := Kind.Rebind L.configuration.address)
       (ks := .rebind (lease msg (s.config.fallback.val.map parameter) L)) hl
     have hw2 : Within (DhcpEngineSpec.emitClient c (DhcpEngineSpec.newTransaction c r a0)
         (.rebind (lease msg (s.config.fallback.val.map parameter) L))) := hw1
-    obtain ⟨s3, hs3, h3, -⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw2 L.expires
-    refine ⟨s3, by simp only [hs1, hs2, hs3, bind_ok, ↓reduceIte], ?_⟩
-    exact h3
+    obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw2 L.expires
+    refine ⟨s3, by simp only [hs1, hs2, hs3, bind_ok, ↓reduceIte], h3, ?_⟩
+    exact ((⟨rfl, rfl, rfl⟩ : Keeps s (renewalStart s _)).trans ho1.keeps).trans (ks2.trans ks3)
   | false =>
-    obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom1
+    obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom1
       (k := Kind.Renew L.configuration.address L.server)
       (ks := .renew (lease msg (s.config.fallback.val.map parameter) L)) ⟨hl, rfl⟩
     have hw2 : Within (DhcpEngineSpec.emitClient c (DhcpEngineSpec.newTransaction c r a0)
         (.renew (lease msg (s.config.fallback.val.map parameter) L))) := hw1
-    obtain ⟨s3, hs3, h3, -⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw2 L.t2
-    refine ⟨s3, by simp only [hs1, hs2, hs3, bind_ok, Bool.false_eq_true, ↓reduceIte], ?_⟩
-    exact h3
+    obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw2 L.t2
+    refine ⟨s3, by simp only [hs1, hs2, hs3, bind_ok, Bool.false_eq_true, ↓reduceIte], h3, ?_⟩
+    exact ((⟨rfl, rfl, rfl⟩ : Keeps s (renewalStart s _)).trans ho1.keeps).trans (ks2.trans ks3)
 
 end Client
 
