@@ -42,12 +42,55 @@ Scratch scripts (not in the repo):
 - `splice.py TARGET START END FILE`: replace lines [START, END) with a file.
 - `cargo bench -p fictionet-engine-ip --bench engine`: divan with `bench-support`.
 
-No Agent tool was available in rounds 7 to 13, so the brief's forks (A: IPv6
+No Agent tool was available in rounds 7 to 14, so the brief's forks (A: IPv6
 Rust, B: receive proofs, C: send proofs) have not started. `Rel` changed in
 round 11 (d4e170b67f: `Rel.issued`; step shapes conclude `HandlesStep`), and
 the `Ip` fields in a636f96342 (`ids` replaces `next_id4`), and `Rel` and
-`HandlesStep` again in round 12 (`Rel.ids`, `ChainStep`); fork from
-4001df2e9e or later.
+`HandlesStep` again in round 12 (`Rel.ids`, `ChainStep`), and `Rel` again in
+round 14 (`Rel.pathFamily`); fork from the round-14 tip or later.
+
+## Round 14: what changed
+
+- **9d68899d0a, Fable round-13 finding 2** (new `IpRustIds.lean`).
+  `fresh_id_spec`: under `Rel`, with 32 octets left in the 2^64-block
+  keystream (decision-1 machine limit), `send.Ip.fresh_id inst s src dst
+  proto = ok o` with `o.map (id, n) = idChoice .chacha20 (view s.ids)
+  (IdTaken m req)` for any `req` with those source, destination and
+  protocol. Leaves: `fifo_get_spec`, `idTaken_eq`/`id_taken_loop_spec`,
+  `bit_spec`/`bitAt`/`taken_ids_loop_spec` (the 65536-bit map is exactly the
+  live IDs of the tuple), `draw_spec`/`draw16_spec`, `redraw_loop_spec`
+  (`drawFrom`), `first_free_after_loop_spec` (`freeAfter`). For the send
+  proofs: `fresh_id_drawn` (a non-atomic datagram carrying the chosen ID
+  meets `IdDrawn .chacha20 (view s.ids) m req pkt draws`), `fresh_id_none`
+  (none only when all 65536 are live), `skip_ids_spec` (stream after is
+  `(view s.ids).skip (4 * draws)`, `Inv` kept).
+- **9d68899d0a, Fable round-13 finding 1.** `IpRustRun.lean` header no
+  longer claims `release_issued` is exercised; it states that
+  `HandleIssued`, `CallStep.of_release`, `of_take_transmitted` and the
+  `Deliver` case of `of_take_received` have no witness until step 5.
+- **Step 1, `probeSucceeded` begun** (`IpRustProbe.lean`). `Rel.pathFamily`
+  (every Path MTU entry's two addresses have one length): the Rust
+  `path_on` refuses an entry whose source family differs from the
+  destination's, the spec's `PathMtu.on` does not, so without it a mixed
+  entry would make the Rust refuse a confirmation the spec admits.
+  `new_related` proves it (no paths); the six existing step constructions
+  carry it (paths unchanged). Every future step that writes a path must
+  prove it. `path_on_spec`, `paths_family`, `probe_pending_loop_spec`,
+  `probe_pending_spec` (the pending-probe conjunct of `ProbeSucceeded`).
+
+## Fable check of round 13: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | Witness run never holds a delivery; `HandleIssued` unmet | Confirmed. Header fixed (9d68899d0a) as Fable asked for the interim. Open at step 5: `packet4_refines` concluding `HandleIssued`, then witness (b) on `host`: one UDP packet through `step`, `HandleIssued s0 (.Deliver d h)`, a `CallRun` from `s0` with at least one call, `release = ok (true, _)` through `release_issued`, and a second release refused with its `ForgetsDelivery`. |
+| 2 | `seedless_fails`, `modelWeight_le`, `idChoice_model` say nothing about the translated engine | Confirmed, fixed (9d68899d0a): `fresh_id_spec` relates `send.Ip.fresh_id` to `idChoice` under `Rel`; `fresh_id_drawn`, `fresh_id_none`, `skip_ids_spec` give the send step theorem its `IdDrawn` conclusion and the stream after. The send step theorem itself (step 6) must still conclude `IdDrawn` for the datagram sent, through `fresh_id_drawn`. |
+| 2, lesser | `seedless_fails` only at `Stream.new seed` | Confirmed, open, with a reason in `IpIdentification.lean`: at a later position the statement needs the ChaCha20 keystream to depend on the key at every block counter, a property of the cipher no finite kernel computation checks. Not weakened; the header now says where it applies. |
+
+## Astra review findings: round 14
+
+Re-read `reviews-62b/findings/rebuild-engine-ip.md`: no section is newer than
+the hourly review 20261118-1318, and every finding there has a verdict
+below. No new verdicts.
 
 ## Round 13: what changed
 
@@ -388,7 +431,11 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
   `redirect`, `advise`.
 - Neither: none.
 
-Rounds 10 to 13 added none to the first list. Round 13 went, in the order
+Rounds 10 to 14 added none to the first list. Round 14 went, in the order
+the round rules set, to the two Fable round-13 statement findings (the
+`fresh_id` refinement for finding 2 and the header for finding 1), then to
+the start of `probeSucceeded` (`Rel.pathFamily`, `path_on_spec`,
+`probe_pending_spec`). Round 13 went, in the order
 the round rules set, to the four Fable round-12 statement findings (1 to 3
 fixed, 4 open at step 6), the Astra hourly findings IP-H1 to IP-H3, and
 then the route lookup (`route_spec`) that `advise`, `linkFailure` and every
@@ -405,12 +452,15 @@ reused for its (source, destination, protocol) within one MDL (RFC 6864 4.3,
 a MUST: the spec's `FreshId` and `remember`); IDs SHOULD be unpredictable
 (RFC 7739 5; decision 2: the engine's choice, in the engine spec, a counter
 must not satisfy it). Atomic datagrams may carry any ID (RFC 6864 4.1).
-Rust: a636f96342. Spec: `IpIdentification.lean` (dd4cfce0cc), above. What
-remains is in step 7: `send_refines` (and `emit_icmp_refines` for
-`emitIcmp4Fragments`) conclude `IdDrawn chacha20 (EntropyProofs.view s.ids)
-m req bytes draws`, with `EntropyProofs.view s'.ids = (view s.ids).skip (4 *
-draws)` (core `random_u32_spec` with `chacha20_computes`), and use
-`idChoice_none` for the refusal for want of an ID.
+Rust: a636f96342. Spec: `IpIdentification.lean` (dd4cfce0cc), above. Rust
+link: `IpRustIds.lean` (round 14, `fresh_id_spec`, `fresh_id_drawn`,
+`fresh_id_none`, `skip_ids_spec`). What remains is in step 6: `send_refines`
+(and `emit_icmp_refines` for `emitIcmp4Fragments`) conclude `IdDrawn
+chacha20 (EntropyProofs.view s.ids) m req bytes draws` through
+`fresh_id_drawn`, the stream after through `skip_ids_spec`, and the refusal
+for want of an ID through `fresh_id_none`. Their hypothesis
+`(view s.ids).pos + 32 ≤ keystreamLength` goes into the decision-1 input
+domain (step 8).
 
 ## Next, in order
 
@@ -431,7 +481,19 @@ draws)` (core `random_u32_spec` with `chacha20_computes`), and use
    (a `Rows` filter against `failed.filter (· != (v, g))`) and
    `gateway_failed` against `adviseNegative`/`Rerouted`. Each new step
    theorem also gives a `CallStep` through the constructors in
-   `IpRustStep.lean` (add a dispatch lemma per message). The `Links`
+   `IpRustStep.lean` (add a dispatch lemma per message). `probeSucceeded`
+   is begun in `IpRustProbe.lean` (`path_on_spec`, `probe_pending_spec`);
+   still needed: `blocks_probe`/`probe_allowed_loop` against `ProbeAllowed`
+   on `{ m with pathMtu := map (lastProbe := none on the path) }` (the
+   `cleared = true` call), `probe_confirms` against `decide
+   (ProbeSucceeded ..)` (the family check is `isV6 src = isV6 dst`; with
+   `Rel.pathFamily` a mixed message has no entry `on` it), `raise_paths`
+   (a `Rows.set` loop) against the `pathMtu` map of
+   `Machine.probeSucceeded`, then `probe_succeeded_refines` as `UpperStep`
+   with `emit_spec` twice (notice, or `RefusedSetting`); its refusal sides:
+   the notice does not fit means `m.probeSucceeded` does not fit (same
+   storage and rows as `m.emit notice`), and `RefusedSetting` does not fit.
+   The `Links`
    lemmas `insert_after` and `move_to_back` keep `LinksOk`/`ChainHolds` and
    state the rows after (as `remove_chain` now does), so steps that touch
    the delivery chain can prove `ChainStep` (Astra IP-S1). Put them in
@@ -456,7 +518,8 @@ draws)` (core `random_u32_spec` with `chacha20_computes`), and use
    (`m.delivered` from `[d]` to `[]`), then `release_issued` refused, its
    emptying call being the first release (Fable round-11 finding 1).
 6. Step 5: `send_refines` with `put_options4_spec` (Fable 4; WIP in
-   `engine-ip-scratch/wip/IpRustPutOptions.lean`) and `IdDrawn` (IP-D2),
+   `engine-ip-scratch/wip/IpRustPutOptions.lean`) and `IdDrawn` (IP-D2,
+   Fable round-12 finding 4, through `fresh_id_drawn`/`skip_ids_spec`),
    `emit_icmp_refines` (IP-D1 rest; encoding `icmp_header_spec`, refusal
    `request_of_spec` and `ready_no_route_refused` with `Rel.icmpReady`).
    Then restate `echo4_refused` over a reached state (Fable round-11

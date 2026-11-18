@@ -324,6 +324,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       distinct := by simp [IpSpec.SlotsDistinct, IpSpec.Interface.start]
       oneRoute := by simp [IpSpec.Interface.start]
       onePath := by simp [IpSpec.Interface.start]
+      pathFamily := by simp [IpSpec.Interface.start]
       clock := by simpa [IpSpec.Interface.start] using early, valid := valid
       ids := ⟨sinv, by rw [sview]; rfl⟩
       issued := fun row mem => by
