@@ -241,6 +241,18 @@ theorem decodeWith_length {opq : Bool} {msg : Dns.Bytes} {dm : Dns.Message}
   · cases hd
   · omega
 
+/-- `name_is` at any position where the octets read a name within the
+message length in steps (a decoded record's owner name, `RowsAt`, or a
+name in its RDATA, `RDataReads`) compares that name with the engine's. -/
+theorem name_is_reads {B : Type} {R : Usize} (inst : message.Octets B)
+    (msg : message.Message B R) {bytes : Slice U8} (hb : inst.octets msg.octets = ok bytes)
+    (hlen : bytes.length < 2 ^ 16) (at' : Usize) (hat : at'.val ≤ bytes.length) {n : Dns.Name}
+    {k : Nat} (hk : Reads (octetsView bytes) at'.val n k) (hkl : k ≤ bytes.length)
+    (nm : names.Name) {m : Dns.Name} (hs : SuffixAt nm.wire.val nm.len.val 0 m) :
+    message.Message.name_is inst msg at' nm =
+      ok (decide (Dns.Name.canon n = Dns.Name.canon m)) := by
+  rw [name_is_spec inst msg hb hlen at' (by omega) nm, walk_reads hk bytes.length hkl 0 m hs]
+
 /-- `name_is` at offset 12 of a decoded message (the first question's
 name, RFC 1035 section 4.1.2) is `Dns.Name.Equiv` of that name and the
 engine's name: equal labels without ASCII case. The message is at most
@@ -264,5 +276,6 @@ theorem name_is_question {B : Type} {R : Usize} (inst : message.Octets B)
 end DnsEngineRust
 
 #print axioms DnsEngineRust.walk_reads
+#print axioms DnsEngineRust.name_is_reads
 #print axioms DnsEngineRust.name_is_question
 #print axioms DnsEngineRust.suffixAt_encodeName
