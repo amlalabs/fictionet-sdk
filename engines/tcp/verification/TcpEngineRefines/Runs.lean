@@ -12,8 +12,8 @@ so the position before the window's first is its last.
 These operations that change held bits are proved to return normally and
 keep `RunsExact` with the shape facts they need (`Shape`): `retain`
 (Retain.lean, the only one that sets bits), `drain` (Drain.lean),
-`clear_held` and `reset` (WindowOps.lean). `drop_from` is not proved yet:
-DropFrom.lean is outside the build. `report_count_spec` says the number of
+`clear_held` and `reset` (WindowOps.lean), `drop_from` (DropFrom.lean).
+`report_count_spec` says the number of
 SACK blocks is the least of the budget and the held runs.
 `retain_retain_drain` (WindowWitness.lean) builds a window with two held
 runs through `new` and `retain` and drains one.
