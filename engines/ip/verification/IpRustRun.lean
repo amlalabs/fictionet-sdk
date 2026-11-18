@@ -4,6 +4,7 @@ import IpRustQueries
 import IpRustEncode
 import IpIcmpEncodable
 import IpRustProbe
+import IpRustSizes
 
 /-! # The refinement's hypotheses are met by a run of the translated engine
 
@@ -43,7 +44,12 @@ of a probe for 1400 octets, taken through `CallStep.of_probe_succeeded` as
 the spec's `probeSucceededRefused` (no probe is pending, since the engine
 holds no Path MTU entry), the upper queue growing by the `RefusedSetting`
 notice. The taken confirmation needs a pending probe, which only `probe`
-writes; the spec's own witness of it is `IpSatisfiable.ProbeRuns`.
+writes; the spec's own witness of it, on a run from the spec's start state,
+is `IpProbeRuns`.
+
+`run_max_sizes` extends `run` by GET_MAXSIZES for 192.0.2.1 to 8.8.8.8,
+taken through `CallStep.of_max_sizes4` as the spec's `maxSizes`
+(`Sizes 1480 1480`), and `take_received` handing that answer up.
 
 Still open: runs that put a delivery, a frame, a reassembly or a history row
 into a table, or an ICMP message into the queue, which need the packet and
@@ -687,5 +693,112 @@ theorem run_probe_refused : ∃ (s s7 s8 : engine.Ip (Slice U8) 4#usize 2#usize 
     subst me
     exact ⟨s, s7, s8, m3, hs, runA, m3e, by rw [step_probe_succeeded]; exact go, bad, adm, rfl,
       cs.after, runA.trans Slice.val (.step _ _ cs (.refl _ _ cs.after))⟩
+
+/-- GET_MAXSIZES from 192.0.2.1 to 8.8.8.8 on the host at the end of `run`:
+1480 octets either way (discovery is on, so EMTU_S is the 1500-octet MTU, and
+EMTU_R is 1500). -/
+theorem sizes_host : IpSpec.maxSizes cfg0 { start0 with ttl := 7 } (a4 3221225985#u32)
+    (a4 134744072#u32) 0 false = .sizes 1480 1480 := by
+  unfold IpSpec.maxSizes
+  simp only [Bool.false_eq_true, ↓reduceIte, IpSpec.Output.sizes.injEq]
+  constructor <;> decide +kernel
+
+/-- The engine output a spec `sizes` output comes from. -/
+theorem output_sizes {o : engine.Output (Slice U8)} {r t : Nat}
+    (h : output Slice.val o = .sizes r t) : ∃ r' t' : U64, o = .Sizes r' t' ∧ r'.val = r ∧ t'.val = t := by
+  cases o <;> simp only [output, reduceCtorEq, IpSpec.Output.sizes.injEq] at h
+  exact ⟨_, _, rfl, h.1, h.2⟩
+
+set_option maxHeartbeats 400000 in
+/-- The run of `run`, then GET_MAXSIZES (HANDOFF round-16 leftover): the
+translated `step` on `MaxSizes4 192.0.2.1 8.8.8.8 0`, taken through
+`CallStep.of_max_sizes4` as the spec's `maxSizes`, queues `Sizes 1480 1480`;
+`take_received` hands it up as the spec queue's head, back to the state `run`
+ended in. The whole is one `CallRun` from the constructor. -/
+theorem run_max_sizes : ∃ (s s7 s8 s9 : engine.Ip (Slice U8) 4#usize 2#usize 70#usize 4#usize)
+      (m3 : IpSpec.Machine),
+      engine.Ip.new 4#usize 2#usize 70#usize 4#usize sliceBuffer host 0#u64 = ok (some s) ∧
+      CallRun Slice.val sliceBuffer s start0 s7 m3 ∧ m3 = { start0 with ttl := 7 } ∧
+      engine.Ip.step sliceBuffer s7 (.MaxSizes4 3221225985#u32 134744072#u32 0#u8) =
+        ok (true, s8) ∧
+      IpSpec.Admitted cfg0 m3 (.maxSizes (a4 3221225985#u32) (a4 134744072#u32) 0 false)
+        (m3.emit (.sizes 1480 1480)) ∧
+      Rel Slice.val s8 (m3.emit (.sizes 1480 1480)) ∧
+      engine.Ip.take_received sliceBuffer s8 = ok (some (.Sizes 1480#u64 1480#u64), s9) ∧
+      IpSpec.Admitted cfg0 (m3.emit (.sizes 1480 1480)) .takeReceived m3 ∧
+      Rel Slice.val s9 m3 ∧
+      CallRun Slice.val sliceBuffer s start0 s9 m3 := by
+  obtain ⟨s, _s1, _s2, _s3, _s4, _s5, _s6, s7, _m1, _m2, m3, _o, hs, _rel, _step1, _adm1, _rel1,
+    _ttl1, _step2, _adm2, _rel2, _recv2, _step3, _oe, _hd, _adm3, _rel3, m3e, empty3, _c3, _for4,
+    _adm4, _rel4, _take4, _adm5, _rel5, _for6, _adm6, _rel6, _take6, _adm7, rel7, runA⟩ := run
+  obtain ⟨s0, hs0, hcfg, -, -⟩ := started
+  have e : s = s0 := by rw [hs] at hs0; simpa using hs0
+  have c7 : s7.config = host := by rw [runA.config, e, hcfg]
+  have sizes : IpSpec.maxSizes cfg0 m3 (a4 3221225985#u32) (a4 134744072#u32) 0 false =
+      .sizes 1480 1480 := by rw [m3e]; exact sizes_host
+  have fit : (m3.emit (.sizes 1480 1480)).Fits cfg0 := by
+    rw [m3e]
+    simp [IpSpec.Machine.Fits, IpSpec.Machine.emit, IpSpec.Interface.start,
+      IpSpec.Machine.storage, IpSpec.storageList, Admission.charge, IpSpec.Output.storage, conf,
+      host]
+  have adm : IpSpec.Admitted cfg0 m3 (.maxSizes (a4 3221225985#u32) (a4 134744072#u32) 0 false)
+      (m3.emit (.sizes 1480 1480)) := by
+    have t := IpSpec.Transition.maxSizes (cfg := cfg0) m3 (a4 3221225985#u32) (a4 134744072#u32) 0
+      false
+    rw [sizes] at t
+    exact .accept t fit
+  obtain ⟨r, s8, go, _, _, out⟩ :=
+    max_sizes4_refines sliceBuffer Slice.val s7 m3 rel7 3221225985#u32 134744072#u32 0#u8
+  rw [c7] at out
+  cases r with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at out
+    exact absurd ⟨_, adm⟩ out.2
+  | true =>
+    obtain ⟨m', cs⟩ := CallStep.of_max_sizes4 rel7 go
+    have cadm := cs.admitted
+    rw [c7] at cadm
+    have me : m' = m3.emit (.sizes 1480 1480) := by
+      cases cadm with
+      | accept t _ =>
+        cases t with
+        | maxSizes => exact congrArg m3.emit sizes
+      | congested lower => exact lower.elim
+    subst me
+    have rel8 := cs.after
+    have c8 : s8.config = host := by rw [cs.config, c7]
+    -- `take_received` hands up the sizes.
+    have recv8 : (m3.emit (.sizes 1480 1480)).received = [.sizes 1480 1480] := by
+      simp [IpSpec.Machine.emit, empty3]
+    have back : ({ m3.emit (.sizes 1480 1480) with received := [] } : IpSpec.Machine) = m3 := by
+      simp only [IpSpec.Machine.emit]; rw [← empty3]
+    obtain ⟨r2, s9, step9, ⟨cfg9, hs9, out9⟩, head9⟩ :=
+      take_received_refines Slice.val slice_laws s8 _ rel8
+    rw [c8] at out9
+    cases r2 with
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at out9
+      have fit3 : m3.Fits cfg0 := by
+        rw [m3e]
+        simp [IpSpec.Machine.Fits, IpSpec.Interface.start, IpSpec.Machine.storage,
+          IpSpec.storageList, Admission.charge, conf, host]
+      exact absurd ⟨_, .accept (.receive _ _ [] recv8) (by rw [back]; exact fit3)⟩ out9.2
+    | some o =>
+      simp only [Option.isSome_some, ↓reduceIte] at out9
+      obtain ⟨m9, adm9, rel9⟩ := out9
+      obtain ⟨hd, -⟩ := head9 o rfl
+      rw [recv8] at hd
+      simp only [List.head?_cons, Option.some.injEq] at hd
+      obtain ⟨r', t', oe, hr, ht⟩ := output_sizes hd.symm
+      have hr' : r' = 1480#u64 := by scalar_tac
+      have ht' : t' = 1480#u64 := by scalar_tac
+      subst oe hr' ht'
+      have m9e : m9 = m3 := (admitted_take recv8 adm9).trans back
+      rw [m9e] at adm9 rel9
+      have cs9 : CallStep Slice.val sliceBuffer .takeReceived .takeReceived s8 _ s9 m3 :=
+        ⟨by simp [Call.next, step9], by rw [cfg9], rel8, rel9, by rw [c8]; exact adm9, hs9⟩
+      exact ⟨s, s7, s8, s9, m3, hs, runA, m3e, by rw [step_max_sizes4]; exact go, adm, rel8,
+        step9, adm9, rel9,
+        runA.trans Slice.val (.step _ _ cs (.step _ _ cs9 (.refl _ _ rel9)))⟩
 
 end IpRust
