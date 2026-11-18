@@ -149,6 +149,33 @@ theorem shared_typed_jws_acceptance {V : Type} (impl : jwt.VerifyEd25519 V) (equ
     change outPayload.val.take decoded.payload_bytes.val = payload
     rw [pBytes, List.take_left' pLen.symm]
 
+private theorem typed_compact_refines_with_check {capacity : Usize} {workspace : jwt.Workspace}
+    {equation : Equation}
+    {expected key wire payload : Bytes} {protectedObject : Bytes → JoseProtoSpec.Object → Prop}
+    {validate : JoseProtoSpec.Object → Bytes → Bytes → Prop}
+    (jsonRefines : ∀ header (document : Document capacity) members,
+      fictionet_proto_json.decode capacity header workspace.json_limits = ok (.Ok document) →
+      IndexedValue header document.index 0#usize (.object members) →
+      protectedObject header.val (headerJsonMembers members))
+    (checked : ∀ (header : Slice U8) (signature : Bytes) (document : Document capacity) members,
+      wire = compact base64url header.val payload signature →
+      fictionet_proto_json.decode capacity header workspace.json_limits = ok (.Ok document) →
+      IndexedValue header document.index 0#usize (.object members) →
+      CryptoSpec.ed25519Verify equation.usesCofactor key
+        (signingInput base64url header.val payload) signature = true →
+      validate (headerJsonMembers members) (signingInput base64url header.val payload) signature)
+    (accepted : TypedCompactJws capacity workspace equation expected key wire payload) :
+    JoseProtoSpec.CompactValidation (fun encoded bytes => encoded = base64url bytes) protectedObject
+      .reject (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False) validate wire payload := by
+  obtain ⟨header, signature, shape, _, _, _, ⟨document, indexedMembers, parsed, meaning, grammar⟩,
+    verified⟩ := accepted
+  let members := headerJsonMembers indexedMembers
+  refine ⟨base64url header.val, base64url payload, base64url signature, header.val, signature,
+    members, members, JoseProtoSpec.base64url_no_dot _, JoseProtoSpec.base64url_no_dot _,
+    JoseProtoSpec.base64url_no_dot _, shape, rfl, jsonRefines _ document _ parsed meaning,
+    JoseProtoSpec.profile_resolves_unique grammar.1, JoseProtoSpec.header_refines grammar, rfl, rfl,
+    checked _ _ _ _ shape parsed meaning verified⟩
+
 /-- Agreement at the JSON boundary supplies the protected object in RFC
 7515 compact recipient validation. The signing prefix comes from the
 canonical envelope and core's selected verification equation. -/
@@ -162,15 +189,8 @@ theorem typed_compact_refines {capacity : Usize} {workspace : jwt.Workspace} {eq
     JoseProtoSpec.CompactValidation (fun encoded bytes => encoded = base64url bytes) protectedObject
       .reject (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False)
       (fun _ message signature =>
-        CryptoSpec.ed25519Verify equation.usesCofactor key message signature = true) wire payload := by
-  obtain ⟨header, signature, shape, _, _, _, ⟨document, indexedMembers, parsed, meaning, grammar⟩,
-    verified⟩ := accepted
-  let members := headerJsonMembers indexedMembers
-  refine ⟨base64url header.val, base64url payload, base64url signature, header.val, signature,
-    members, members, JoseProtoSpec.base64url_no_dot _, JoseProtoSpec.base64url_no_dot _,
-    JoseProtoSpec.base64url_no_dot _, shape, rfl, jsonRefines _ document _ parsed meaning,
-    JoseProtoSpec.profile_resolves_unique grammar.1, JoseProtoSpec.header_refines grammar, rfl, rfl,
-    verified⟩
+        CryptoSpec.ed25519Verify equation.usesCofactor key message signature = true) wire payload :=
+  typed_compact_refines_with_check jsonRefines (fun _ _ _ _ _ _ _ verified => verified) accepted
 
 private theorem successful_jwt_stages {V : Type} {impl : jwt.VerifyEd25519 V} {capacity : Usize}
     {wire expected : Slice U8} {key : Array U8 32#usize} {workspace final : jwt.Workspace}
@@ -270,5 +290,75 @@ theorem shared_typed_jwt_acceptance {V : Type} (impl : jwt.VerifyEd25519 V) (equ
       (ok_injective (sameJws.symm.trans jwsRun))
     rw [sameWorkspace] at finalShape
     exact ⟨spans, final, restore, verified, finalShape.symm ▸ output⟩
+
+/-- Each span returned by the translated JWT entry point refers to the
+value with that decoded name in the actual returned payload prefix. -/
+theorem shared_verified_claim_spans {V : Type} (impl : jwt.VerifyEd25519 V) {capacity : Usize}
+    {wire expected : Slice U8} {key : Array U8 32#usize} {workspace final : jwt.Workspace}
+    {restore : jwt.Workspace → jwt.Workspace} {n : Usize} {spans : jwt.RegisteredClaims}
+    (verified : jwt.verify_jwt capacity impl wire expected key workspace = ok (.Ok ⟨n, spans⟩, final, restore)) :
+    ∃ (payload : Slice U8) (doc : indexed.IndexedObject capacity),
+      core.slice.index.SliceIndexRangeToUsizeSlice.index ⟨n⟩ final.payload = ok payload ∧
+      indexed.object capacity payload workspace.json_limits = ok (.Ok doc) ∧
+      ClaimSpans (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+        doc payload (indexedClaimRange doc) spans := by
+  obtain ⟨returned, back, payload, doc, jwsRun, prefixRead, parsed, finalShape⟩ := successful_jwt_stages verified
+  have parsedClaims := translated_verify_jwt_claim_spans impl jwsRun prefixRead parsed verified
+  rw [finalShape]
+  refine ⟨payload, doc, prefixRead, returned_limits jwsRun ▸ parsed, ?_⟩
+  obtain ⟨children, arrays, ⟨_, _, found, object, first, chain, parents, unique⟩, arrayChildren⟩ := snapshot_chains parsed
+  have names := snapshot_member_spans parsed found object parents
+  have countFits := (snapshot_lexemes parsed).1
+  let value := claimValue doc payload arrays
+  apply translated_parse_claim_spans _ doc payload
+    (children.map fun entry => (spanText payload entry.2.name, value entry.1)) value (indexedClaimRange doc)
+  · simpa [JoseProtoSpec.NamesUnique, List.map_map, Function.comp_def] using unique
+  · intro fieldName ascii
+    exact JoseIndexedAgreement.member_lookup doc countFits payload fieldName
+      (fun node => spanText payload node.name) value found first chain
+      (JoseIndexedAgreement.MemberNames.of_decoded ascii
+        (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
+        (fun entry present => (names entry present).2.2))
+  · exact indexed_claim_shapes doc countFits value (snapshot_claim_values parsed arrayChildren)
+  · exact parsedClaims
+
+/-- The typed compact envelope and the projected claims refine the RFC's
+direct signed JWT recipient path once both JSON boundaries agree and the
+recipient has applied nested dispatch and its claims policy. -/
+theorem typed_jwt_refines {capacity : Usize} {workspace : jwt.Workspace} {equation : Equation}
+    {expected key wire : Bytes} {payload : Slice U8}
+    {protectedObject claimsObject : Bytes → JoseProtoSpec.Object → Prop}
+    {uri3986 : Bytes → Prop} {recipient : Bytes} {now expLeeway nbfLeeway : Rat}
+    (headerRefines : ∀ header (document : Document capacity) members,
+      fictionet_proto_json.decode capacity header workspace.json_limits = ok (.Ok document) →
+      IndexedValue header document.index 0#usize (.object members) →
+      protectedObject header.val (headerJsonMembers members))
+    (claimsRefine : ∀ (document : Document capacity) members,
+      fictionet_proto_json.decode capacity payload workspace.json_limits = ok (.Ok document) →
+      IndexedValue payload document.index 0#usize (.object members) →
+      claimsObject payload.val (claimJsonMembers members))
+    (direct : ∀ (header : Slice U8) (signature : Bytes) (document : Document capacity) members,
+      wire = compact base64url header.val payload.val signature →
+      fictionet_proto_json.decode capacity header workspace.json_limits = ok (.Ok document) →
+      IndexedValue header document.index 0#usize (.object members) →
+      JoseProtoSpec.DirectJwtContent (headerJsonMembers members))
+    (policy : ∀ members claims, claimsObject payload.val members →
+      JoseProtoSpec.ClaimsGrammar members claims →
+      JoseProtoSpec.ClaimsValidWithLeeway uri3986 recipient now expLeeway nbfLeeway claims)
+    (accepted : TypedCompactJws capacity workspace equation expected key wire payload.val)
+    (projected : TypedClaims capacity workspace.json_limits payload) :
+    ∃ claims, JoseProtoSpec.DirectSignedJwtValidation
+      (fun encoded bytes => encoded = base64url bytes) protectedObject claimsObject
+      .reject .reject (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False)
+      (fun _ message signature =>
+        CryptoSpec.ed25519Verify equation.usesCofactor key message signature = true)
+      uri3986 recipient now expLeeway nbfLeeway wire claims := by
+  obtain ⟨document, members, parsed, meaning, claims, grammar⟩ := projected
+  have jsonClaims := claimsRefine document members parsed meaning
+  refine ⟨claims, payload.val, claimJsonMembers members, claimJsonMembers members, ?_, jsonClaims,
+    JoseProtoSpec.profile_resolves_unique grammar.1, grammar, policy _ _ jsonClaims grammar⟩
+  exact typed_compact_refines_with_check headerRefines
+    (fun header signature doc fields shape decoded indexed verified =>
+      ⟨direct header signature doc fields shape decoded indexed, verified⟩) accepted
 
 end JoseCodec

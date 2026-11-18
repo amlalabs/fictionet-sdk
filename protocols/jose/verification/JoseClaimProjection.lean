@@ -32,18 +32,41 @@ private theorem all_claims_iff (members : Object) (unique : NamesUnique members)
     exact ⟨⟨iss, sub, aud, exp, nbf, iat, jti⟩, unique, issuer, subject, audience, expires,
       notBefore, issued, identifier⟩
 
-/-- The entire translated registered-claim reader succeeds exactly when
-each present registered claim has its RFC 7519 shape. Only ASCII names
-are looked up. -/
-theorem translated_parse_claims_result {J : Type} (impl : json.JsonObject J) (doc : J)
+private def ClaimSpan {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source fieldName : Slice U8) (range : Usize → json.Span) (span : Option json.Span) : Prop :=
+  ∃ found, impl.member doc source fieldName = ok found ∧ span = found.map range
+
+/-- Each registered claim span is the range of the indexed value with its
+decoded name. An absent member produces no span. -/
+def ClaimSpans {J : Type} (impl : json.JsonObject J) (doc : J) (source : Slice U8)
+    (range : Usize → json.Span) (spans : jwt.RegisteredClaims) : Prop :=
+  ClaimSpan impl doc source (claimName 105#u8 115#u8 115#u8) range spans.iss ∧
+  ClaimSpan impl doc source (claimName 115#u8 117#u8 98#u8) range spans.sub ∧
+  ClaimSpan impl doc source audienceName range spans.aud ∧
+  ClaimSpan impl doc source (claimName 101#u8 120#u8 112#u8) range spans.exp ∧
+  ClaimSpan impl doc source (claimName 110#u8 98#u8 102#u8) range spans.nbf ∧
+  ClaimSpan impl doc source (claimName 105#u8 97#u8 116#u8) range spans.iat ∧
+  ClaimSpan impl doc source (claimName 106#u8 116#u8 105#u8) range spans.jti
+
+private theorem span_of_projectSpan {α : Type} {get : Value → Option α} {value : Usize → Value}
+    {range : Usize → json.Span} {found : Option Usize} {span : Option json.Span}
+    (projected : projectSpan get value range found = .Ok span) : span = found.map range := by
+  cases found with
+  | none => simpa [projectSpan, eq_comm] using projected
+  | some i =>
+    cases h : get (value i) <;> simp_all [projectSpan, eq_comm]
+
+private theorem translated_parse_claims_contract {J : Type} (impl : json.JsonObject J) (doc : J)
     (source : Slice U8) (members : Object) (value : Usize → Value)
     (range : Usize → json.Span) (unique : NamesUnique members)
     (member : ∀ fieldName : Slice U8, IsAscii fieldName.val → ∃ found : Option Usize,
       impl.member doc source fieldName = ok found ∧ found.map value = lookup fieldName.val members)
     (agrees : ClaimShapeAgreement impl doc value range) :
-    (∃ outcome, jwt.parse_claims impl doc source = ok outcome) ∧
+    ((∃ outcome, jwt.parse_claims impl doc source = ok outcome) ∧
       ((∃ spans, jwt.parse_claims impl doc source = ok (.Ok spans)) ↔
-        ∃ claims, ClaimsGrammar members claims) := by
+        ∃ claims, ClaimsGrammar members claims)) ∧
+      (∀ spans, jwt.parse_claims impl doc source = ok (.Ok spans) →
+        ClaimSpans impl doc source range spans) := by
   let issName := claimName 105#u8 115#u8 115#u8
   let subName := claimName 115#u8 117#u8 98#u8
   let expName := claimName 101#u8 120#u8 112#u8
@@ -77,13 +100,13 @@ theorem translated_parse_claims_result {J : Type} (impl : json.JsonObject J) (do
   dsimp only [issName, subName, expName, claimName] at readIss readSub readExp
   dsimp only [nbfName, iatName, jtiName, claimName] at readNbf readIat readJti
   simp only [jwt.parse_claims, lift, bind_ok, readIss, readSub, readAud, readExp, readNbf, readIat, readJti]
-  generalize projectSpan TextValue value range iss = readIssuer
-  generalize projectSpan TextValue value range sub = readSubject
-  generalize projectSpan AudienceValue value range aud = readAudience
-  generalize projectSpan NumberValue value range exp = readExpiration
-  generalize projectSpan NumberValue value range nbf = readNotBefore
-  generalize projectSpan NumberValue value range iat = readIssued
-  generalize projectSpan TextValue value range jti = readIdentifier
+  generalize spanIss : projectSpan TextValue value range iss = readIssuer
+  generalize spanSub : projectSpan TextValue value range sub = readSubject
+  generalize spanAud : projectSpan AudienceValue value range aud = readAudience
+  generalize spanExp : projectSpan NumberValue value range exp = readExpiration
+  generalize spanNbf : projectSpan NumberValue value range nbf = readNotBefore
+  generalize spanIat : projectSpan NumberValue value range iat = readIssued
+  generalize spanJti : projectSpan TextValue value range jti = readIdentifier
   simp only [core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   cases readIssuer <;> simp
@@ -93,6 +116,34 @@ theorem translated_parse_claims_result {J : Type} (impl : json.JsonObject J) (do
   cases readNotBefore <;> simp
   cases readIssued <;> simp
   cases readIdentifier <;> simp
+  exact ⟨⟨iss, findIss, span_of_projectSpan spanIss⟩, ⟨sub, findSub, span_of_projectSpan spanSub⟩,
+    ⟨aud, findAud, span_of_projectSpan spanAud⟩, ⟨exp, findExp, span_of_projectSpan spanExp⟩,
+    ⟨nbf, findNbf, span_of_projectSpan spanNbf⟩, ⟨iat, findIat, span_of_projectSpan spanIat⟩,
+    ⟨jti, findJti, span_of_projectSpan spanJti⟩⟩
+
+/-- The entire translated registered-claim reader succeeds exactly when
+each present registered claim has its RFC 7519 shape. Only ASCII names
+are looked up. -/
+theorem translated_parse_claims_result {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) (unique : NamesUnique members)
+    (member : ∀ fieldName : Slice U8, IsAscii fieldName.val → ∃ found : Option Usize,
+      impl.member doc source fieldName = ok found ∧ found.map value = lookup fieldName.val members)
+    (agrees : ClaimShapeAgreement impl doc value range) :
+    (∃ outcome, jwt.parse_claims impl doc source = ok outcome) ∧
+      ((∃ spans, jwt.parse_claims impl doc source = ok (.Ok spans)) ↔
+        ∃ claims, ClaimsGrammar members claims) :=
+  (translated_parse_claims_contract impl doc source members value range unique member agrees).1
+
+theorem translated_parse_claim_spans {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) (unique : NamesUnique members)
+    (member : ∀ fieldName : Slice U8, IsAscii fieldName.val → ∃ found : Option Usize,
+      impl.member doc source fieldName = ok found ∧ found.map value = lookup fieldName.val members)
+    (agrees : ClaimShapeAgreement impl doc value range) {spans : jwt.RegisteredClaims}
+    (parsed : jwt.parse_claims impl doc source = ok (.Ok spans)) :
+    ClaimSpans impl doc source range spans :=
+  (translated_parse_claims_contract impl doc source members value range unique member agrees).2 spans parsed
 
 theorem translated_parse_claims_of_ascii_names {J : Type} (impl : json.JsonObject J) (doc : J)
     (source : Slice U8) (members : Object) (value : Usize → Value)
@@ -156,5 +207,39 @@ theorem translated_verify_jwt_claims {V : Type} (verifier : jwt.VerifyEd25519 V)
   translated_verify_jwt_claims_of_projection verifier capacity wire expected key workspace decoded restore
     payloadBytes payload doc members verified prefixRead readObject
     (translated_parse_claims_iff _ doc payload members value range agrees)
+
+/-- The successful JWT result returns exactly the spans parsed from the
+verified payload object. -/
+theorem translated_verify_jwt_claim_spans {V : Type} (verifier : jwt.VerifyEd25519 V)
+    {capacity : Usize} {wire expected : Slice U8} {key : Array U8 32#usize}
+    {workspace decoded final : jwt.Workspace} {restore back : jwt.Workspace → jwt.Workspace}
+    {payloadBytes : Usize} {payload : Slice U8} {doc : indexed.IndexedObject capacity}
+    {spans : jwt.RegisteredClaims}
+    (verified : jwt.verify_jws capacity verifier wire expected key workspace =
+      ok (.Ok payloadBytes, decoded, restore))
+    (prefixRead : core.slice.index.SliceIndexRangeToUsizeSlice.index ⟨payloadBytes⟩ decoded.payload =
+      ok payload)
+    (readObject : indexed.object capacity payload decoded.json_limits = ok (.Ok doc))
+    (accepted : jwt.verify_jwt capacity verifier wire expected key workspace =
+      ok (.Ok ⟨payloadBytes, spans⟩, final, back)) :
+    jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+      doc payload = ok (.Ok spans) := by
+  simp [jwt.verify_jwt, verified, prefixRead, readObject,
+    core.result.Result.Insts.CoreOpsTry.branch] at accepted
+  generalize jwt.parse_claims
+    (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity) doc payload = parsed at accepted ⊢
+  cases parsed with
+  | ret result =>
+    cases result with
+    | Ok actual =>
+      simp only [bind_ok] at accepted
+      have same := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective accepted))
+      have sameClaims : actual = spans := congrArg jwt.VerifiedJwt.claims same
+      cases sameClaims
+      rfl
+    | Err =>
+      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+  | vis => simp at accepted
+  | div => simp at accepted
 
 end JoseCodec
