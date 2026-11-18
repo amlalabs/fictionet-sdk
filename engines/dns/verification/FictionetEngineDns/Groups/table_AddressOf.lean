@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
-public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.table_Test
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,23 +32,5 @@ def table.AddressOf := Endpoint
 def table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress.test
   (self : table.AddressOf) (row : Address) : Result Bool := do
   Address.is_of row self
-
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Address> for fictionet_engine_dns::table::AddressOf}]
-    Source: 'engines/dns/src/table.rs' -/
-@[reducible]
-def table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress : table.Test
-  table.AddressOf Address := {
-  test := table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress.test
-}
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::is_unicast]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Config.is_unicast
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) (endpoint : Endpoint) :
-  Result Bool
-  := do
-  table.any table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress
-    self.unicast self.unicast_count endpoint
 
 end fictionet_engine_dns

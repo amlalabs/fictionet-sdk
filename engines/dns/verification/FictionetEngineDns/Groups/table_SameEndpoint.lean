@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Config
+public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.table_any_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +34,23 @@ def table.SameEndpoint := Endpoint
 def table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint.test
   (self : table.SameEndpoint) (row : Endpoint) : Result Bool := do
   Endpoint.same row self
+
+/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::SameEndpoint}]
+    Source: 'engines/dns/src/table.rs' -/
+@[reducible]
+def table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint : table.Test
+  table.SameEndpoint Endpoint := {
+  test := table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint.test
+}
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::listens]:
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+def Config.listens
+  {P : Std.Usize} {X : Std.Usize} (self : Config P X) («local» : Endpoint) :
+  Result Bool
+  := do
+  table.any table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint
+    self.listeners self.listener_count «local»
 
 end fictionet_engine_dns

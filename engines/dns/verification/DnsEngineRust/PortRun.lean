@@ -53,8 +53,10 @@ theorem port_agrees : Agrees portEngineConfig portConfig := by
 
 theorem port_accepts :
     Accepts 2#usize 1#usize 128#usize 1024#usize 1024#usize portEngineConfig := by
-  unfold Accepts portEngineConfig config
-  simp [clockLimit, Array.repeat_val, clientEp]
+  unfold Accepts TablesValid portEngineConfig config
+  simp [clockLimit, Array.repeat_val, clientEp, serverEp]
+  right
+  rfl
 
 /-- Lookup 8: `www.ex.` A IN at `192.0.2.99:53` over UDP, within 30 seconds. -/
 def requestB : Lookup 1#usize := { request with handle := 8#u64 }

@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.names_Name
-public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.table_any_loop
+public import FictionetEngineDns.Groups.table_SameEndpoint
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.names_valid_from_loop
 @[expose] public section

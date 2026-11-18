@@ -5,6 +5,8 @@ public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.table_any_loop
+public import FictionetEngineDns.Groups.table_SameEndpoint
 public import FictionetEngineDns.Groups.slots_Slots
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

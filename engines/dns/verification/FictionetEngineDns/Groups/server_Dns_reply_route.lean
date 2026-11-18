@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.table_AddressOf
+public import FictionetEngineDns.Groups.Config_is_unicast
 public import FictionetEngineDns.Groups.Config_reply_address_loop
 public import FictionetEngineDns.Groups.slots_Slots
 @[expose] public section

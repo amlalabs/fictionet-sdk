@@ -91,6 +91,27 @@ impl Test<Endpoint> for SameEndpoint {
     }
 }
 
+/// An endpoint on this port.
+pub struct OnPort(pub u16);
+
+impl Test<Endpoint> for OnPort {
+    fn test(&self, row: &Endpoint) -> bool {
+        row.port == self.0
+    }
+}
+
+/// An endpoint whose address is none of the first `count` of `unicast`.
+pub struct Foreign<const P: usize> {
+    pub unicast: [Address; P],
+    pub count: usize,
+}
+
+impl<const P: usize> Test<Endpoint> for Foreign<P> {
+    fn test(&self, row: &Endpoint) -> bool {
+        !any(&self.unicast, self.count, &AddressOf(*row))
+    }
+}
+
 /// The address of this endpoint.
 pub struct AddressOf(pub Endpoint);
 
