@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-
 /-- [fictionet_engine_ip::config::ADDRESSES]
     Source: 'engines/ip/src/config.rs'
     Visibility: public -/

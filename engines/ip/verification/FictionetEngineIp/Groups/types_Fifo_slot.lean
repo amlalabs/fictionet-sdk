@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Fifo_pop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,5 +54,27 @@ def types.Fifo.push
         let a1 ← Array.update a «at» (some item)
         let i ← self.len + 1#usize
         ok (core.result.Result.Ok (), { self with slots := a1, len := i })
+
+/-- [fictionet_engine_ip::types::{fictionet_engine_ip::types::Fifo<T, N>}::push_over]:
+    Source: 'engines/ip/src/types.rs'
+    Visibility: public -/
+def types.Fifo.push_over
+  {T : Type _} {N : Std.Usize} (self : types.Fifo T N) (item : T) :
+  Result ((Option T) × (types.Fifo T N))
+  := do
+  if N = 0#usize
+  then ok (some item, self)
+  else
+    let (self1, evicted) ←
+      if self.len >= N
+      then
+        do
+        let (evicted1, self2) ← types.Fifo.pop self
+        ok (self2, evicted1)
+      else ok (self, none)
+    let (r, self2) ← types.Fifo.push self1 item
+    match r with
+    | core.result.Result.Ok _ => ok (evicted, self2)
+    | core.result.Result.Err item1 => ok (some item1, self2)
 
 end fictionet_engine_ip

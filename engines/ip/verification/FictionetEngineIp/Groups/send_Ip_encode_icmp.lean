@@ -4,22 +4,22 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_run_loop0
 public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetCodec.Groups.checksum_add
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_IcmpOut
-public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.reassembly_Buffer
+public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Head
-public import FictionetEngineIp.Groups.types_Fifo_impl_len
+public import FictionetEngineIp.Groups.send_Ip_fresh_id
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
-public import FictionetEngineIp.Groups.types_Fifo_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,14 +40,14 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_icmp]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.encode_icmp
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (o : engine.IcmpOutgoing B) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (o : engine.IcmpOutgoing B) :
   Result (Option (send.Head × (types.Held B) × (Array Std.U8 8#usize) ×
     Std.U64 × Bool))
   := do
   let i ←
-    types.Held.len reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
+    types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       o.message.data
   let size ← 8#u64 + i
   let ipv6 ← types.Address.is_v6 o.destination
@@ -61,11 +61,11 @@ def send.Ip.encode_icmp
       then ok none
       else
         let i2 ← 20#u64 + size
-        let i3 ← engine.Ip.emtu_s4 reassemblyBufferInst self s d o.tos
+        let i3 ← engine.Ip.emtu_s4 bufferBufferInst self s d o.tos
         if i2 > i3
         then ok none
         else
-          let o1 ← send.Ip.fresh_id reassemblyBufferInst self
+          let o1 ← send.Ip.fresh_id bufferBufferInst self
           match o1 with
           | none => ok none
           | some id =>
@@ -111,8 +111,7 @@ def send.Ip.encode_icmp
               fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                 sum1 s1
             let s2 ←
-              types.Held.bytes
-                reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
+              types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 o.message.data
             let (_, sum3) ←
               fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
@@ -128,10 +127,10 @@ def send.Ip.encode_icmp
                         else ok 1#u8
             let h ←
               types.Held.Insts.CoreCloneClone.clone
-                reassemblyBufferInst.corecloneCloneInst o.message.data
+                bufferBufferInst.corecloneCloneInst o.message.data
             let i15 ←
               engine.outgoing_storage
-                reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst o
+                bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
             let i16 ← 1#u64 + i15
             ok (some
               ({
@@ -150,7 +149,7 @@ def send.Ip.encode_icmp
     | types.Address.V4 _ => ok none
     | types.Address.V6 d =>
       let i1 ← 40#u64 + size
-      let i2 ← engine.Ip.emtu_s6 reassemblyBufferInst self s d
+      let i2 ← engine.Ip.emtu_s6 bufferBufferInst self s d
       if i1 > i2
       then ok none
       else
@@ -200,8 +199,7 @@ def send.Ip.encode_icmp
             fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
               sum1 s1
           let s2 ←
-            types.Held.bytes
-              reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
+            types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
               o.message.data
           let (_, sum3) ←
             fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
@@ -217,10 +215,10 @@ def send.Ip.encode_icmp
                       else ok 1#u8
           let h ←
             types.Held.Insts.CoreCloneClone.clone
-              reassemblyBufferInst.corecloneCloneInst o.message.data
+              bufferBufferInst.corecloneCloneInst o.message.data
           let i14 ←
             engine.outgoing_storage
-              reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst o
+              bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
           let i15 ← 1#u64 + i14
           ok (some
             ({
@@ -237,14 +235,15 @@ def send.Ip.encode_icmp
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_first]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.encode_first
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) :
   Result (Option (send.Head × (types.Held B) × (Array Std.U8 8#usize) ×
     Std.U64 × Bool))
   := do
   let o ← types.Fifo.get self.icmp 0#usize
   match o with
   | none => ok none
-  | some o1 => send.Ip.encode_icmp reassemblyBufferInst self o1
+  | some o1 => send.Ip.encode_icmp bufferBufferInst self o1
 
 end fictionet_engine_ip

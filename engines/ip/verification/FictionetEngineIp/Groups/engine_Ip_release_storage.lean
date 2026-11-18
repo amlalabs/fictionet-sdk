@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_pop
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Frame
-public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_frame_storage
-public import FictionetEngineIp.Groups.reassembly_Buffer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,9 +28,9 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::release_storage]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.release_storage
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (charge : Std.U64) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (charge : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
   if self.storage >= charge
@@ -42,8 +42,9 @@ def engine.Ip.release_storage
     Source: 'engines/ip/src/engine.rs'
     Visibility: public -/
 def engine.Ip.take_received
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) :
   Result ((Option (engine.Output B)) × (engine.Ip B Q S F H))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.received
@@ -51,20 +52,20 @@ def engine.Ip.take_received
   | none => ok (none, { self with received := q })
   | some o1 =>
     let i ←
-      engine.output_storage
-        reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst o1
+      engine.output_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o1
     let charge ← 1#u64 + i
     let self1 ←
-      engine.Ip.release_storage reassemblyBufferInst
-        { self with received := q } charge
+      engine.Ip.release_storage bufferBufferInst { self with received := q }
+        charge
     ok (o, self1)
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::take_transmitted]:
     Source: 'engines/ip/src/engine.rs'
     Visibility: public -/
 def engine.Ip.take_transmitted
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) :
   Result ((Option (engine.Frame B)) × (engine.Ip B Q S F H))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.transmitted
@@ -72,12 +73,11 @@ def engine.Ip.take_transmitted
   | none => ok (none, { self with transmitted := q })
   | some f =>
     let i ←
-      engine.frame_storage reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
-        f
+      engine.frame_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst f
     let charge ← 1#u64 + i
     let self1 ←
-      engine.Ip.release_storage reassemblyBufferInst
-        { self with transmitted := q } charge
+      engine.Ip.release_storage bufferBufferInst { self with transmitted := q }
+        charge
     ok (o, self1)
 
 end fictionet_engine_ip

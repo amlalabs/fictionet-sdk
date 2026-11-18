@@ -289,7 +289,268 @@ impl<T, const N: usize> Fifo<T, N> {
     }
 }
 
+impl<T, const N: usize> Fifo<T, N> {
+    /// Adds `item` after the newest; when the ring is full the oldest item
+    /// goes first and is handed back. Nothing is ever refused (unless the
+    /// ring has no slot at all, `N` zero, when `item` itself comes back).
+    pub fn push_over(&mut self, item: T) -> Option<T> {
+        if N == 0 {
+            return Some(item);
+        }
+        let evicted = if self.len >= N { self.pop() } else { None };
+        match self.push(item) {
+            Ok(()) => evicted,
+            Err(item) => Some(item),
+        }
+    }
+}
+
 impl<T, const N: usize> Default for Fifo<T, N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// No row: the end of a chain. Every row number at or past a table's `N`
+/// reads as no row.
+pub const END: usize = 0xFFFF_FFFF;
+
+/// One chain of rows in a `Links` table, first to last: where it starts and
+/// ends and how many rows it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chain {
+    pub head: usize,
+    pub tail: usize,
+    pub len: usize,
+}
+
+impl Chain {
+    pub const EMPTY: Chain = Chain {
+        head: END,
+        tail: END,
+        len: 0,
+    };
+}
+
+/// At most `N` items, each in a row that never moves while the item is held,
+/// so a row number names the item. Rows are linked into chains (`Chain`),
+/// each an order over its rows: adding, removing or moving a row relinks it
+/// and moves no item. Several chains may share one table. A freed row goes
+/// first on the free list; rows never used come after `fresh`. Each row
+/// counts how many items it has held (`uses`), so a name made of the row and
+/// that count goes stale once the item leaves.
+pub struct Links<T, const N: usize> {
+    items: [Option<T>; N],
+    next: [usize; N],
+    prev: [usize; N],
+    uses: [u32; N],
+    free: usize,
+    fresh: usize,
+    len: usize,
+}
+
+impl<T, const N: usize> Links<T, N> {
+    pub fn new() -> Self {
+        Self {
+            items: core::array::from_fn(|_| None),
+            next: [END; N],
+            prev: [END; N],
+            uses: [0; N],
+            free: END,
+            fresh: 0,
+            len: 0,
+        }
+    }
+
+    /// Rows held, over every chain.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.len >= N
+    }
+
+    /// The item in row `row`.
+    pub fn get(&self, row: usize) -> Option<&T> {
+        if row >= N {
+            return None;
+        }
+        match &self.items[row] {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    pub fn get_mut(&mut self, row: usize) -> Option<&mut T> {
+        if row >= N {
+            return None;
+        }
+        match &mut self.items[row] {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    /// How many items row `row` has held, the one there now included.
+    pub fn uses(&self, row: usize) -> u32 {
+        if row >= N {
+            return 0;
+        }
+        self.uses[row]
+    }
+
+    /// The row after `row` in its chain, or `END`.
+    pub fn next(&self, row: usize) -> usize {
+        if row >= N {
+            return END;
+        }
+        self.next[row]
+    }
+
+    /// The row before `row` in its chain, or `END`.
+    pub fn prev(&self, row: usize) -> usize {
+        if row >= N {
+            return END;
+        }
+        self.prev[row]
+    }
+
+    /// Takes a free row off the free list, else the first never used; `END`
+    /// when every row is held.
+    fn take_free(&mut self) -> usize {
+        if self.free < N {
+            let row = self.free;
+            self.free = self.next[row];
+            return row;
+        }
+        if self.fresh < N {
+            let row = self.fresh;
+            self.fresh += 1;
+            return row;
+        }
+        END
+    }
+
+    /// Puts `item` in a free row linked into `chain` right after `after`
+    /// (first in the chain when `after` is no row), and gives the row. Hands
+    /// `item` back when every row is held. `after` must be in `chain`.
+    pub fn insert_after(&mut self, chain: &mut Chain, after: usize, item: T) -> Result<usize, T> {
+        let row = self.take_free();
+        if row >= N {
+            return Err(item);
+        }
+        let follower = if after >= N {
+            chain.head
+        } else {
+            self.next[after]
+        };
+        self.items[row] = Some(item);
+        self.uses[row] = if self.uses[row] < 0xFFFF_FFFF {
+            self.uses[row] + 1
+        } else {
+            0
+        };
+        self.next[row] = follower;
+        if after >= N {
+            self.prev[row] = END;
+            chain.head = row;
+        } else {
+            self.prev[row] = after;
+            self.next[after] = row;
+        }
+        if follower >= N {
+            chain.tail = row;
+        } else {
+            self.prev[follower] = row;
+        }
+        chain.len += 1;
+        self.len += 1;
+        Ok(row)
+    }
+
+    /// Adds `item` last in `chain`.
+    pub fn push_back(&mut self, chain: &mut Chain, item: T) -> Result<usize, T> {
+        let tail = chain.tail;
+        self.insert_after(chain, tail, item)
+    }
+
+    /// Takes row `row` out of `chain`, which its neighbors close over.
+    fn unlink(&mut self, chain: &mut Chain, row: usize) {
+        if row >= N {
+            return;
+        }
+        let before = self.prev[row];
+        let after = self.next[row];
+        if before >= N {
+            chain.head = after;
+        } else {
+            self.next[before] = after;
+        }
+        if after >= N {
+            chain.tail = before;
+        } else {
+            self.prev[after] = before;
+        }
+        self.prev[row] = END;
+        self.next[row] = END;
+        if chain.len > 0 {
+            chain.len -= 1;
+        }
+    }
+
+    /// Takes the item in row `row` out of `chain` and frees the row.
+    pub fn remove(&mut self, chain: &mut Chain, row: usize) -> Option<T> {
+        if row >= N {
+            return None;
+        }
+        let item = self.items[row].take();
+        match item {
+            Some(item) => {
+                self.unlink(chain, row);
+                self.next[row] = self.free;
+                self.free = row;
+                if self.len > 0 {
+                    self.len -= 1;
+                }
+                Some(item)
+            }
+            None => None,
+        }
+    }
+
+    /// Moves row `row` of `chain` after all the others.
+    pub fn move_to_back(&mut self, chain: &mut Chain, row: usize) -> bool {
+        if row >= N {
+            return false;
+        }
+        let held = self.items[row].is_some();
+        if !held {
+            return false;
+        }
+        if chain.tail == row {
+            return true;
+        }
+        self.unlink(chain, row);
+        let last = chain.tail;
+        self.prev[row] = last;
+        self.next[row] = END;
+        if last >= N {
+            chain.head = row;
+        } else {
+            self.next[last] = row;
+        }
+        chain.tail = row;
+        chain.len += 1;
+        true
+    }
+}
+
+impl<T, const N: usize> Default for Links<T, N> {
     fn default() -> Self {
         Self::new()
     }

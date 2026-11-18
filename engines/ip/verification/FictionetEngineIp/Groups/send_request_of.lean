@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_IcmpOut
-public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.engine_Ip_fits
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.types_Fifo_pop
@@ -42,6 +42,7 @@ def send.request_of
   let i ← if ipv6
             then ok 58#u8
             else ok 1#u8
+  let t ← corecloneCloneInst.clone o.message.data.buf
   let h ←
     types.Held.Insts.CoreCloneClone.clone corecloneCloneInst o.message.data
   ok
@@ -52,6 +53,7 @@ def send.request_of
       tos := o.tos,
       hop_limit := (some o.hop_limit),
       dont_fragment := false,
+      options := { buf := t, span := { start := 0#usize, «end» := 0#usize } },
       payload := h,
       receiver_limit := (some 65535#u32),
       initializing := false
@@ -60,45 +62,46 @@ def send.request_of
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::first_request]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.first_request
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) :
   Result (Option (engine.Send B))
   := do
   let o ← types.Fifo.get self.icmp 0#usize
   match o with
   | none => ok none
   | some o1 =>
-    let s ← send.request_of reassemblyBufferInst.corecloneCloneInst o1
+    let s ← send.request_of bufferBufferInst.corecloneCloneInst o1
     ok (some s)
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::refuse_first]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.refuse_first
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let o ← send.Ip.first_request reassemblyBufferInst self
+  let o ← send.Ip.first_request bufferBufferInst self
   match o with
   | none => ok (false, self)
   | some request =>
-    let freed ← send.Ip.first_charge reassemblyBufferInst self
+    let freed ← send.Ip.first_charge bufferBufferInst self
     let i ←
-      engine.output_storage
-        reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
+      engine.output_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         (engine.Output.Refused request)
     let charge ← 1#u64 + i
     let i1 ← fictionet_core.queue.Queue.impl.len self.received
     if i1 >= Q
     then ok (false, self)
     else
-      let b ← engine.Ip.fits reassemblyBufferInst self charge
+      let b ← engine.Ip.fits bufferBufferInst self charge
       if b
       then
         let (_, f) ← types.Fifo.pop self.icmp
         let self1 ←
-          engine.Ip.release_storage reassemblyBufferInst
-            { self with icmp := f } freed
+          engine.Ip.release_storage bufferBufferInst { self with icmp := f }
+            freed
         let (_, q) ←
           fictionet_core.queue.Queue.push self1.received (engine.Output.Refused
             request)

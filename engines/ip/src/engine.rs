@@ -4,9 +4,10 @@
 
 use fictionet_core::Queue;
 
+use crate::buffer::Buffer;
 use crate::config::{self, Config, LOOPBACK6};
-use crate::reassembly::Buffer;
-use crate::types::{Address, Fifo, Held, LinkCast, Rows};
+use crate::send::sent_storage;
+use crate::types::{Address, Chain, END, Fifo, Held, LinkCast, Links, Rows};
 use crate::wire::{be32, be128, byte_at};
 
 /// A datagram for an upper layer (`StackBoundary.IpDelivery`). `header` is
@@ -94,7 +95,7 @@ pub struct PathNotice {
     pub mtu: u32,
 }
 
-/// A send (`StackBoundary.IpSend`), without IP options.
+/// A send (`StackBoundary.IpSend`).
 pub struct Send<B> {
     pub source: Address,
     pub destination: Address,
@@ -102,6 +103,8 @@ pub struct Send<B> {
     pub tos: u8,
     pub hop_limit: Option<u8>,
     pub dont_fragment: bool,
+    /// The IPv4 options to send (RFC 791 3.1), as they go on the wire.
+    pub options: Held<B>,
     pub payload: Held<B>,
     pub receiver_limit: Option<u32>,
     pub initializing: bool,
@@ -252,11 +255,13 @@ pub struct Route {
     pub gateway: Address,
 }
 
-/// One received fragment, kept as a range of its packet.
+/// One received fragment, kept as a range of its packet. `arrival` counts
+/// the fragments of its reassembly that came before it.
 pub struct Fragment<B> {
     pub start: u32,
     pub more: bool,
     pub ecn: u8,
+    pub arrival: u32,
     pub data: Held<B>,
 }
 
@@ -271,11 +276,14 @@ pub struct Zero<B> {
     pub link_group: bool,
 }
 
-/// One datagram in reassembly (`IpSpec.Reassembly`).
-pub struct Reassembly<B, const F: usize> {
+/// One datagram in reassembly (`IpSpec.Reassembly`). Its fragments are the
+/// chain `fragments` in the engine's fragment table, sorted by where they
+/// start; `held` is their storage (a record and its octets each).
+pub struct Reassembly<B> {
     pub key: Key,
     pub first: u64,
-    pub fragments: Rows<Fragment<B>, F>,
+    pub fragments: Chain,
+    pub held: u64,
     pub last: Option<u32>,
     pub zero: Option<Zero<B>>,
     pub abandoned: bool,
@@ -284,7 +292,9 @@ pub struct Reassembly<B, const F: usize> {
 /// A packet sent, kept for checking later Path MTU reports (`IpSpec.SentPacket`).
 pub struct Sent<B> {
     pub ipv6: bool,
-    pub frame: Frame<B>,
+    pub head: [u8; 72],
+    pub head_len: u8,
+    pub body: Held<B>,
     pub expires: u64,
 }
 
@@ -293,12 +303,6 @@ pub struct Sent<B> {
 pub struct Recent {
     pub key: Key,
     pub expires: u64,
-}
-
-/// A delivery kept until the transport releases it or reports an absent port.
-pub struct Delivered<B> {
-    pub delivery: Delivery<B>,
-    pub handle: u64,
 }
 
 /// What the engine takes (`IpSpec.Message`), less the queue drains, which are
@@ -311,10 +315,21 @@ pub enum Message<B> {
     LinkFailure(LinkFailure),
     Tick(u64),
     Send(Send<B>),
-    PortUnreachable4(Held<B>, LinkCast),
-    PortUnreachable6(Held<B>, bool),
+    /// A Path MTU probe of `mtu` octets (`Message.probe`).
+    Probe(Send<B>, u32),
+    /// The transport has no listener for the delivery with this handle; the
+    /// link metadata is that of the packet it came in (`Message.portUnreachable4`).
+    PortUnreachable4(u64, LinkCast),
+    PortUnreachable6(u64, bool),
     /// The transport consumed the delivery with this handle.
     ReleaseDelivery(u64),
+    /// A Redirect from a trusted protocol service (`Message.redirect`).
+    Redirect {
+        sender: Address,
+        destination: Address,
+        tos: Option<u8>,
+        gateway: Address,
+    },
     SetTtl(u32),
     SetHopLimit(u32),
     MaxSizes4 {
@@ -356,23 +371,26 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) ttl: u8,
     pub(crate) hop_limit: u8,
     pub(crate) next_id4: u16,
-    pub(crate) next_handle: u64,
     pub(crate) error_credit: u64,
     pub(crate) error_send_credit: u64,
     pub(crate) received: Queue<Output<B>, Q>,
     pub(crate) transmitted: Queue<Frame<B>, Q>,
     pub(crate) icmp: Fifo<IcmpOutgoing<B>, Q>,
-    pub(crate) delivered: Rows<Delivered<B>, Q>,
-    pub(crate) slots: Rows<Reassembly<B, F>, S>,
+    /// Outstanding deliveries, oldest first along `delivered_chain`. A
+    /// delivery's handle is its row and the row's use count.
+    pub(crate) delivered: Links<Delivery<B>, Q>,
+    pub(crate) delivered_chain: Chain,
+    /// Reassemblies, in the spec's order along `slot_chain`.
+    pub(crate) slots: Links<Reassembly<B>, S>,
+    pub(crate) slot_chain: Chain,
+    /// The fragments of every reassembly.
+    pub(crate) fragments: Links<Fragment<B>, F>,
     pub(crate) recent: Fifo<Recent, H>,
     pub(crate) sent: Fifo<Sent<B>, H>,
     pub(crate) paths: Rows<PathMtu, H>,
     pub(crate) routes: Rows<Route, H>,
     pub(crate) failed: Rows<Address, H>,
     pub(crate) config: Config,
-    /// Where a reassembled datagram is put together before it is copied
-    /// into a buffer of its own: the largest IPv4 datagram.
-    pub(crate) scratch: alloc::vec::Vec<u8>,
 }
 
 /// Times stay below this, so adding a lifetime never overflows.
@@ -453,7 +471,9 @@ pub(crate) fn output_storage<B: AsRef<[u8]>>(o: &Output<B>) -> u64 {
             gateway,
             ..
         } => destination.octets() + gateway.octets(),
-        Output::Refused(r) => r.source.octets() + r.destination.octets() + r.payload.len(),
+        Output::Refused(r) => {
+            r.source.octets() + r.destination.octets() + r.options.len() + r.payload.len()
+        }
         Output::RefusedSetting(_) => 0,
         Output::Sizes { .. } => 0,
         Output::Source(a) => spec_storage(a),
@@ -469,18 +489,10 @@ pub(crate) fn outgoing_storage<B: AsRef<[u8]>>(o: &IcmpOutgoing<B>) -> u64 {
     o.source.octets() + o.destination.octets() + o.message.data.len()
 }
 
-pub(crate) fn reassembly_storage<B: AsRef<[u8]>, const F: usize>(r: &Reassembly<B, F>) -> u64 {
-    let mut total = 0u64;
-    let mut i = 0;
-    while i < r.fragments.len() {
-        if let Some(f) = r.fragments.get(i) {
-            total += 1 + f.data.len();
-        }
-        i += 1;
-    }
+pub(crate) fn reassembly_storage<B: AsRef<[u8]>>(r: &Reassembly<B>) -> u64 {
     match &r.zero {
-        Some(z) => total + z.header.len() + z.invoking.len(),
-        None => total,
+        Some(z) => r.held + z.header.len() + z.invoking.len(),
+        None => r.held,
     }
 }
 
@@ -737,12 +749,23 @@ pub(crate) fn route_on(r: &Route, destination: &Address, tos: u8) -> bool {
 
 impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
     /// An engine for `host` at time `now`, or none when the configuration
-    /// breaks a limit of the RFCs (`IpSpec.Config.Valid`).
+    /// breaks a limit of the RFCs (`IpSpec.Config.Valid`), the clock is at or
+    /// past `TIME_LIMIT`, or a table has more than `END` rows.
     pub fn new(host: Config, now: u64) -> Option<Self> {
         if !config::valid(&host, S) {
             return None;
         }
         if now >= TIME_LIMIT {
+            return None;
+        }
+        // Row numbers fit in 32 bits, below `END`: a delivery handle carries one.
+        if Q > END {
+            return None;
+        }
+        if S > END {
+            return None;
+        }
+        if F > END {
             return None;
         }
         let credit = host.error_burst as u64 * 1000;
@@ -752,21 +775,22 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             ttl: host.default_ttl,
             hop_limit: host.default_hop_limit,
             next_id4: 0,
-            next_handle: 0,
             error_credit: credit,
             error_send_credit: credit,
             received: Queue::new(),
             transmitted: Queue::new(),
             icmp: Fifo::new(),
-            delivered: Rows::new(),
-            slots: Rows::new(),
+            delivered: Links::new(),
+            delivered_chain: Chain::EMPTY,
+            slots: Links::new(),
+            slot_chain: Chain::EMPTY,
+            fragments: Links::new(),
             recent: Fifo::new(),
             sent: Fifo::new(),
             paths: Rows::new(),
             routes: Rows::new(),
             failed: Rows::new(),
             config: host,
-            scratch: alloc::vec![0u8; 65535],
         })
     }
 
@@ -830,10 +854,21 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Queues one output for the upper layer, when it fits. Changes nothing
     /// otherwise.
     pub(crate) fn emit(&mut self, o: Output<B>) -> bool {
+        self.emit_freeing(o, END)
+    }
+
+    /// Queues one output for the upper layer once the reassembly in row
+    /// `release` (if any) is removed, when that fits. Changes nothing
+    /// otherwise.
+    pub(crate) fn emit_freeing(&mut self, o: Output<B>, release: usize) -> bool {
         let charge = 1 + output_storage(&o);
-        if !self.fits(charge) {
+        if self.received.len() >= Q {
             return false;
         }
+        if !self.fits_after(charge, self.slot_charge(release)) {
+            return false;
+        }
+        self.free_slot(release);
         match self.received.push(o) {
             Ok(()) => {
                 self.storage += charge;
@@ -852,9 +887,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Message::LinkFailure(failure) => self.link_failure(failure),
             Message::Tick(now) => self.tick(now),
             Message::Send(request) => self.send(request),
-            Message::PortUnreachable4(packet, link) => self.port_unreachable4(packet, link),
-            Message::PortUnreachable6(packet, group) => self.port_unreachable6(packet, group),
+            Message::Probe(request, mtu) => self.probe(request, mtu),
+            Message::PortUnreachable4(handle, link) => self.port_unreachable4(handle, link),
+            Message::PortUnreachable6(handle, group) => self.port_unreachable6(handle, group),
             Message::ReleaseDelivery(handle) => self.release(handle),
+            Message::Redirect {
+                sender,
+                destination,
+                tos,
+                gateway,
+            } => self.redirect(sender, destination, tos, gateway),
             Message::SetTtl(value) => self.set_ttl(value),
             Message::SetHopLimit(value) => self.set_hop_limit(value),
             Message::MaxSizes4 {
@@ -951,41 +993,92 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// RFC 1122 3.3.3 and 3.4 GET_MAXSIZES for IPv4.
-    pub(crate) fn max_sizes4(&mut self, source: u32, destination: u32, tos: u8) -> bool {
+    /// RFC 1122 3.3.3 and 3.4 GET_MAXSIZES(local, remote, TOS)
+    /// (`IpSpec.maxSizes`): MMS_R and MMS_S for the pair, read without a
+    /// step, as a transport asks (UDP's `Ip::max_sizes`). Addresses of
+    /// different families have no sizes.
+    pub fn max_sizes(&self, local: &Address, remote: &Address, tos: u8) -> (u64, u64) {
+        match (local, remote) {
+            (Address::V4(l), Address::V4(r)) => self.sizes4(*l, *r, tos),
+            (Address::V6(l), Address::V6(r)) => self.sizes6(*l, *r),
+            (Address::V4(_), Address::V6(_)) => (0, 0),
+            (Address::V6(_), Address::V4(_)) => (0, 0),
+        }
+    }
+
+    /// RFC 1122 3.3.4.2 and 3.4 GET_SRCADDR(remote, TOS)
+    /// (`IpSpec.SourceChoice`): a local address of the remote's family, read
+    /// without a step (UDP's `Ip::source`).
+    pub fn source(&self, remote: &Address, tos: u8) -> Option<Address> {
+        let _ = tos;
+        match remote {
+            Address::V4(_) => match self.config.first_local4() {
+                Some(a) => Some(Address::V4(a)),
+                None => None,
+            },
+            Address::V6(_) => match first_assignable6(&self.config) {
+                Some(a) => Some(Address::V6(a)),
+                None => None,
+            },
+        }
+    }
+
+    /// Whether `address` is one of this host's unicast addresses (UDP's
+    /// `Ip::is_local`).
+    pub fn is_local(&self, address: &Address) -> bool {
+        match address {
+            Address::V4(a) => self.config.local4(*a),
+            Address::V6(a) => self.config.own6(*a) & !self.config.anycast6(*a),
+        }
+    }
+
+    /// MMS_R and MMS_S for IPv4 (`IpSpec.maxSizes`, `ipv6` false).
+    fn sizes4(&self, source: u32, destination: u32, tos: u8) -> (u64, u64) {
         let limit = self.config.limit4();
         let emtu = self.emtu_s4(source, destination, tos);
         let send = if emtu < 65535 { emtu } else { 65535 };
         let receive = if limit > 20 { limit - 20 } else { 0 };
         let send = if send > 20 { send - 20 } else { 0 };
-        self.emit(Output::Sizes { receive, send })
+        (receive, send)
     }
 
-    /// GET_MAXSIZES for IPv6.
-    pub(crate) fn max_sizes6(&mut self, source: u128, destination: u128, tos: u8) -> bool {
-        let _ = tos;
+    /// MMS_R and MMS_S for IPv6 (`IpSpec.maxSizes`, `ipv6` true).
+    fn sizes6(&self, source: u128, destination: u128) -> (u64, u64) {
         let receive = max_message6(self.config.emtu6 as u64);
         let send = max_message6(self.emtu_s6(source, destination));
-        self.emit(Output::Sizes { receive, send })
+        (receive, send)
     }
 
-    /// RFC 1122 3.3.4.2 and 3.4 GET_SRCADDR for IPv4: the first host address.
+    /// RFC 1122 3.3.3 and 3.4 GET_MAXSIZES for IPv4, as a message.
+    pub(crate) fn max_sizes4(&mut self, source: u32, destination: u32, tos: u8) -> bool {
+        let sizes = self.sizes4(source, destination, tos);
+        self.emit(Output::Sizes {
+            receive: sizes.0,
+            send: sizes.1,
+        })
+    }
+
+    /// GET_MAXSIZES for IPv6, as a message.
+    pub(crate) fn max_sizes6(&mut self, source: u128, destination: u128, tos: u8) -> bool {
+        let _ = tos;
+        let sizes = self.sizes6(source, destination);
+        self.emit(Output::Sizes {
+            receive: sizes.0,
+            send: sizes.1,
+        })
+    }
+
+    /// RFC 1122 3.3.4.2 and 3.4 GET_SRCADDR for IPv4, as a message: the
+    /// first host address.
     pub(crate) fn source_for4(&mut self, remote: u32, tos: u8) -> bool {
-        let _ = (remote, tos);
-        let choice = match self.config.first_local4() {
-            Some(a) => Some(Address::V4(a)),
-            None => None,
-        };
+        let choice = self.source(&Address::V4(remote), tos);
         self.emit(Output::Source(choice))
     }
 
-    /// GET_SRCADDR for IPv6: the first own address that is not loopback.
+    /// GET_SRCADDR for IPv6, as a message: the first own address that is
+    /// not loopback.
     pub(crate) fn source_for6(&mut self, remote: u128, tos: u8) -> bool {
-        let _ = (remote, tos);
-        let choice = match first_assignable6(&self.config) {
-            Some(a) => Some(Address::V6(a)),
-            None => None,
-        };
+        let choice = self.source(&Address::V6(remote), tos);
         self.emit(Output::Source(choice))
     }
 
@@ -998,56 +1091,43 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
     }
 
-    /// The transport consumed a delivery (`releaseDelivery`). The first held
-    /// delivery equal to it goes.
+    /// The handle of the delivery in row `row`: the row, and how many
+    /// deliveries the row has held, so a handle goes stale once its delivery
+    /// is gone.
+    pub(crate) fn handle_of(&self, row: usize) -> u64 {
+        ((self.delivered.uses(row) as u64) << 32) | (row as u64 & 0xFFFF_FFFF)
+    }
+
+    /// The row of the outstanding delivery `handle` names, or `END`.
+    pub(crate) fn delivered_at(&self, handle: u64) -> usize {
+        let row = (handle & 0xFFFF_FFFF) as usize;
+        if row >= Q {
+            return END;
+        }
+        let held = self.delivered.get(row).is_some();
+        if !held {
+            return END;
+        }
+        if self.delivered.uses(row) as u64 != handle >> 32 {
+            return END;
+        }
+        row
+    }
+
+    /// The transport consumed a delivery (`releaseDelivery`): the one its
+    /// handle names goes.
     pub(crate) fn release(&mut self, handle: u64) -> bool {
-        let at = match self.delivered_at(handle) {
-            Some(at) => at,
-            None => return false,
-        };
-        let first = self.first_equal(at);
-        self.forget(first);
+        let row = self.delivered_at(handle);
+        if row >= Q {
+            return false;
+        }
+        self.forget(row);
         true
     }
 
-    pub(crate) fn delivered_at(&self, handle: u64) -> Option<usize> {
-        let mut i = 0;
-        while i < self.delivered.len() {
-            let hit = match self.delivered.get(i) {
-                Some(d) => d.handle == handle,
-                None => false,
-            };
-            if hit {
-                return Some(i);
-            }
-            i += 1;
-        }
-        None
-    }
-
-    /// Whether the held deliveries at `i` and `at` are equal.
-    fn equal_at(&self, i: usize, at: usize) -> bool {
-        match (self.delivered.get(i), self.delivered.get(at)) {
-            (Some(d), Some(target)) => same_delivered(d, target),
-            _ => false,
-        }
-    }
-
-    /// The first held delivery equal to the one at `at`.
-    fn first_equal(&self, at: usize) -> usize {
-        let mut i = 0;
-        while i < at {
-            if self.equal_at(i, at) {
-                return i;
-            }
-            i += 1;
-        }
-        at
-    }
-
-    /// The storage of the held delivery at `at`.
-    pub(crate) fn delivered_charge(&self, at: usize) -> u64 {
-        match self.delivered.get(at) {
+    /// The storage of the held delivery in row `row`.
+    pub(crate) fn delivered_charge(&self, row: usize) -> u64 {
+        match self.delivered.get(row) {
             Some(d) => delivered_storage(d),
             None => 0,
         }
@@ -1069,17 +1149,20 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// The storage of the reassembly at `at`.
-    pub(crate) fn slot_charge(&self, at: usize) -> u64 {
-        match self.slots.get(at) {
+    /// The storage of the reassembly in row `row` (none: zero).
+    pub(crate) fn slot_charge(&self, row: usize) -> u64 {
+        match self.slots.get(row) {
             Some(r) => slot_storage(r),
             None => 0,
         }
     }
 
-    pub(crate) fn forget(&mut self, at: usize) {
-        let charge = self.delivered_charge(at);
-        let _ = self.delivered.remove(at);
+    /// Forgets the held delivery in row `row` and frees its storage.
+    pub(crate) fn forget(&mut self, row: usize) {
+        let charge = self.delivered_charge(row);
+        let mut chain = self.delivered_chain;
+        let _ = self.delivered.remove(&mut chain, row);
+        self.delivered_chain = chain;
         self.release_storage(charge);
     }
 
@@ -1521,7 +1604,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The clock moves to `now` (`IpSpec.Machine.tick`, then the drain of
-    /// the reports it makes).
+    /// the reports it makes). Never refused for a clock that moves forward
+    /// below `TIME_LIMIT`: when the reports and notices do not fit even with
+    /// the shortest quotes, the clock still moves and everything due is
+    /// released, with nothing queued (`Transition.tickFull`,
+    /// `IpSpec.Machine.expire`).
     pub(crate) fn tick(&mut self, now: u64) -> bool {
         if now < self.now {
             return false;
@@ -1529,27 +1616,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if now >= TIME_LIMIT {
             return false;
         }
-        let (notices, notice_octets) = self.aging_due(now);
-        let (reports, report_octets, freed) = self.due_reports(now);
-        if notices > Q - self.received.len() {
-            return false;
-        }
-        if reports > Q - self.icmp.len() {
-            return false;
-        }
-        let added = notice_octets + report_octets;
-        let after = if self.storage >= freed {
-            self.storage - freed
-        } else {
-            0
-        };
-        if after > self.config.state_budget {
-            return false;
-        }
-        if added > self.config.state_budget - after {
-            return false;
-        }
-        // Commit. Credits refill first: the drain of the reports reads them.
+        let aging = self.aging_due(now);
+        let long = self.due_reports(now, false);
+        let shortest = self.due_reports(now, true);
+        let notice_rows = aging.0 <= Q - self.received.len();
+        let report_rows = long.0 <= Q - self.icmp.len();
+        let rows = notice_rows & report_rows;
+        let fits_long = rows & self.fits_after(aging.1 + long.1, long.2);
+        let fits_short = rows & self.fits_after(aging.1 + shortest.1, shortest.2);
+        // Credits refill first: the drain of the reports reads them.
         let elapsed = now - self.now;
         self.error_credit = self.refill(self.error_credit, elapsed);
         self.error_send_credit = self.refill(self.error_send_credit, elapsed);
@@ -1557,8 +1632,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.now = now;
         self.expire_recent(now);
         self.expire_sent(now);
-        self.announce_aging(old, now);
-        self.expire_slots(now);
+        if fits_long {
+            self.announce_aging(old, now);
+            self.expire_slots(now, true, false);
+        } else if fits_short {
+            self.announce_aging(old, now);
+            self.expire_slots(now, true, true);
+        } else {
+            self.expire_slots(now, false, false);
+        }
         true
     }
 
@@ -1670,41 +1752,44 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// For the reassemblies due at `now`: how many reports go out, the
-    /// octets they add, and the octets their removal frees.
-    fn due_reports(&self, now: u64) -> (usize, u64, u64) {
+    /// octets they add with the longest quotes (`short` false) or the
+    /// shortest (`short` true), and the octets their removal frees.
+    fn due_reports(&self, now: u64, short: bool) -> (usize, u64, u64) {
         let mut reports = 0usize;
         let mut added = 0u64;
         let mut freed = 0u64;
         let mut credit = self.refill(self.error_credit, now - self.now);
-        let mut i = 0;
-        while i < self.slots.len() {
-            let (due, size, goes, octets, ipv6) = self.expiry_at(i, now, credit);
-            if due {
-                freed += size;
-                if goes {
+        let mut row = self.slot_chain.head;
+        let mut k = 0;
+        while k < self.slot_chain.len {
+            let e = self.expiry_at(row, now, credit, short);
+            if e.due {
+                freed += e.size;
+                if e.goes {
                     reports += 1;
-                    added += octets;
-                    if ipv6 {
+                    added += e.octets;
+                    if e.ipv6 {
                         credit -= 1000;
                     }
                 }
             }
-            i += 1;
+            row = self.slots.next(row);
+            k += 1;
         }
         (reports, added, freed)
     }
 
-    /// `expiry` of the reassembly at `i`.
-    fn expiry_at(&self, i: usize, now: u64, credit: u64) -> (bool, u64, bool, u64, bool) {
-        match self.slots.get(i) {
-            Some(r) => self.expiry(r, now, credit),
-            None => (false, 0, false, 0, false),
+    /// `expiry` of the reassembly in row `row`.
+    fn expiry_at(&self, row: usize, now: u64, credit: u64, short: bool) -> Expiry {
+        match self.slots.get(row) {
+            Some(r) => self.expiry(r, now, credit, short),
+            None => NO_EXPIRY,
         }
     }
 
-    /// The Time Exceeded report of the reassembly at `at`, if it makes one.
-    fn slot_report(&self, at: usize) -> Option<Report<B>> {
-        match self.slots.get(at) {
+    /// The Time Exceeded report of the reassembly in row `row`, if it makes one.
+    fn slot_report(&self, row: usize) -> Option<Report<B>> {
+        match self.slots.get(row) {
             Some(r) => expiry_report(r),
             None => None,
         }
@@ -1713,23 +1798,36 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// For a reassembly: whether it is due, its storage, whether its report
     /// goes out with error credit `credit`, the octets that report takes,
     /// and whether it is IPv6.
-    fn expiry(&self, r: &Reassembly<B, F>, now: u64, credit: u64) -> (bool, u64, bool, u64, bool) {
+    fn expiry(&self, r: &Reassembly<B>, now: u64, credit: u64, short: bool) -> Expiry {
         let due = self.slot_due(r, now);
         let size = slot_storage(r);
         let ipv6 = match r.key {
             Key::V4 { .. } => false,
             Key::V6 { .. } => true,
         };
-        match expiry_report(r) {
-            Some(report) => match self.error_goes(&report, credit) {
-                Some(octets) => (due, size, true, octets, ipv6),
-                None => (due, size, false, 0, ipv6),
+        let octets = match expiry_report(r) {
+            Some(report) => self.error_goes(&report, credit, short),
+            None => None,
+        };
+        match octets {
+            Some(octets) => Expiry {
+                due,
+                size,
+                goes: true,
+                octets,
+                ipv6,
             },
-            None => (due, size, false, 0, ipv6),
+            None => Expiry {
+                due,
+                size,
+                goes: false,
+                octets: 0,
+                ipv6,
+            },
         }
     }
 
-    fn slot_due(&self, r: &Reassembly<B, F>, now: u64) -> bool {
+    fn slot_due(&self, r: &Reassembly<B>, now: u64) -> bool {
         let timeout = match r.key {
             Key::V4 { .. } => self.config.timeout4 as u64,
             Key::V6 { .. } => 60000,
@@ -1737,33 +1835,38 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         r.first + timeout <= now
     }
 
-    fn slot_due_at(&self, i: usize, now: u64) -> bool {
-        match self.slots.get(i) {
+    fn slot_due_at(&self, row: usize, now: u64) -> bool {
+        match self.slots.get(row) {
             Some(r) => self.slot_due(r, now),
             None => false,
         }
     }
 
-    /// Removes the reassemblies due at `now` in order, and sends their reports.
-    fn expire_slots(&mut self, now: u64) {
-        let mut i = 0;
-        while i < self.slots.len() {
-            if self.slot_due_at(i, now) {
-                self.expire_slot(i);
-            } else {
-                i += 1;
+    /// Removes the reassemblies due at `now` in order. With `reports`, each
+    /// sends its Time Exceeded report, quoting as `short` says.
+    fn expire_slots(&mut self, now: u64, reports: bool, short: bool) {
+        let mut row = self.slot_chain.head;
+        let mut k = 0;
+        let n = self.slot_chain.len;
+        while k < n {
+            let next = self.slots.next(row);
+            if self.slot_due_at(row, now) {
+                self.expire_slot(row, reports, short);
             }
+            row = next;
+            k += 1;
         }
     }
 
-    /// Removes the reassembly at `at` and sends its Time Exceeded report.
-    fn expire_slot(&mut self, at: usize) {
-        let charge = self.slot_charge(at);
-        let report = self.slot_report(at);
-        let _ = self.slots.remove(at);
-        self.release_storage(charge);
-        if let Some(report) = report {
-            self.error_action(report);
+    /// Removes the reassembly in row `row`; with `reports`, sends its Time
+    /// Exceeded report.
+    fn expire_slot(&mut self, row: usize, reports: bool, short: bool) {
+        let report = self.slot_report(row);
+        self.free_slot(row);
+        if reports {
+            if let Some(report) = report {
+                self.error_action(report, short);
+            }
         }
     }
 
@@ -1790,7 +1893,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// When the report about `r` goes out with error credit `credit`, the
     /// octets its outgoing message takes (`IpSpec.ErrorAction.send`).
-    pub(crate) fn error_goes(&self, r: &Report<B>, credit: u64) -> Option<u64> {
+    pub(crate) fn error_goes(&self, r: &Report<B>, credit: u64, short: bool) -> Option<u64> {
         if r.ipv6 {
             if (r.kind == 1) & !self.config.unreachable6 {
                 return None;
@@ -1800,7 +1903,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
         }
         match self.error_source(r) {
-            Some(source) => Some(1 + 2 * source.octets() + quote_length(r)),
+            Some(source) => Some(1 + 2 * source.octets() + quote_length(r, short)),
             None => None,
         }
     }
@@ -1808,7 +1911,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// RFC 1122 3.2.2 and RFC 4443 2.4: send an error about `r` when the rate
     /// limit, the configuration and the host's addresses allow
     /// (`IpSpec.ErrorAction`). The caller has checked it fits.
-    pub(crate) fn error_action(&mut self, r: Report<B>) {
+    pub(crate) fn error_action(&mut self, r: Report<B>, short: bool) {
         if r.ipv6 {
             if (r.kind == 1) & !self.config.unreachable6 {
                 return;
@@ -1827,7 +1930,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             Address::V4(be32(invoking, 12))
         };
-        let length = quote_length(&r) as usize;
+        let length = quote_length(&r, short) as usize;
         let rest = if r.ipv6 {
             if r.kind == 4 { r.pointer } else { 0 }
         } else if r.kind == 12 {
@@ -1867,23 +1970,18 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 }
 
 /// The storage of a held delivery: its record and its octets.
-pub(crate) fn delivered_storage<B: AsRef<[u8]>>(d: &Delivered<B>) -> u64 {
-    1 + delivery_storage(&d.delivery)
+pub(crate) fn delivered_storage<B: AsRef<[u8]>>(d: &Delivery<B>) -> u64 {
+    1 + delivery_storage(d)
 }
 
 /// The storage of a reassembly: its record, key and fragments.
-pub(crate) fn slot_storage<B: AsRef<[u8]>, const F: usize>(r: &Reassembly<B, F>) -> u64 {
+pub(crate) fn slot_storage<B: AsRef<[u8]>>(r: &Reassembly<B>) -> u64 {
     1 + r.key.storage() + reassembly_storage(r)
 }
 
 fn recent_storage(e: &Recent) -> u64 {
     1 + e.key.storage()
 }
-
-fn sent_storage<B: AsRef<[u8]>>(p: &Sent<B>) -> u64 {
-    1 + frame_storage(&p.frame)
-}
-
 fn copy_route(r: &Route) -> Route {
     *r
 }
@@ -1934,17 +2032,42 @@ pub(crate) const NO_PATH: PathMtu = PathMtu {
     probe_mtu: None,
 };
 
-/// The quote an error carries: IPv4, the invoking datagram up to 548 octets
-/// (576 in all, which holds the header and eight data octets); IPv6, as much
-/// as fits the minimum MTU (RFC 4443 2.4(c)).
-pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>) -> u64 {
+/// The quote an error carries (`IpSpec.ErrorAction.send`). IPv6: as much as
+/// fits the minimum MTU (RFC 4443 2.4(c)). IPv4: the invoking datagram up to
+/// 548 octets (576 in all), or with `short` only its header and eight data
+/// octets (RFC 792; RFC 1122 3.2.2), the least the spec permits.
+pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>, short: bool) -> u64 {
     let length = r.invoking.len();
-    let cap = if r.ipv6 { 1232 } else { 548 };
+    let cap = if r.ipv6 {
+        1232
+    } else if short {
+        (byte_at(r.invoking.bytes(), 0) & 15) as u64 * 4 + 8
+    } else {
+        548
+    };
     if length < cap { length } else { cap }
 }
 
+/// What a due reassembly frees and sends (`IpSpec.Machine.tick`).
+#[derive(Clone, Copy)]
+pub(crate) struct Expiry {
+    pub(crate) due: bool,
+    pub(crate) size: u64,
+    pub(crate) goes: bool,
+    pub(crate) octets: u64,
+    pub(crate) ipv6: bool,
+}
+
+pub(crate) const NO_EXPIRY: Expiry = Expiry {
+    due: false,
+    size: 0,
+    goes: false,
+    octets: 0,
+    ipv6: false,
+};
+
 /// The Time Exceeded report a due reassembly makes (`IpSpec.expiryReport`).
-fn expiry_report<B: Clone, const F: usize>(r: &Reassembly<B, F>) -> Option<Report<B>> {
+fn expiry_report<B: Clone>(r: &Reassembly<B>) -> Option<Report<B>> {
     if r.abandoned {
         return None;
     }
@@ -1967,43 +2090,4 @@ fn expiry_report<B: Clone, const F: usize>(r: &Reassembly<B, F>) -> Option<Repor
         }
         None => None,
     }
-}
-
-fn same_option_address(a: &Option<Address>, b: &Option<Address>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => a.same(b),
-        (None, None) => true,
-        (Some(_), None) => false,
-        (None, Some(_)) => false,
-    }
-}
-
-fn same_delivered<B: AsRef<[u8]>>(a: &Delivered<B>, b: &Delivered<B>) -> bool {
-    same_delivery(&a.delivery, &b.delivery)
-}
-
-/// Two deliveries the spec cannot tell apart.
-fn same_delivery<B: AsRef<[u8]>>(a: &Delivery<B>, b: &Delivery<B>) -> bool {
-    if !a.source.same(&b.source) {
-        return false;
-    }
-    if !a.destination.same(&b.destination) {
-        return false;
-    }
-    if a.protocol != b.protocol {
-        return false;
-    }
-    if a.reportable != b.reportable {
-        return false;
-    }
-    if !same_option_address(&a.spec_dest, &b.spec_dest) {
-        return false;
-    }
-    if !crate::wire::same_bytes(a.header.bytes(), b.header.bytes()) {
-        return false;
-    }
-    if !crate::wire::same_bytes(a.payload.bytes(), b.payload.bytes()) {
-        return false;
-    }
-    crate::wire::same_bytes(a.invoking.bytes(), b.invoking.bytes())
 }

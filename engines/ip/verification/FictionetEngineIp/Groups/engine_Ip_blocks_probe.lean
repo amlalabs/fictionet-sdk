@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.config_Prefix6
 public import FictionetEngineIp.Groups.config_List
@@ -12,16 +13,17 @@ public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
 public import FictionetEngineIp.Groups.engine_Route
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_Fragment
+public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.engine_Delivered
+public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.types_Rows_get
-public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.reassembly_Buffer
+public import FictionetEngineIp.Groups.types_Rows_impl_len
+public import FictionetEngineIp.Groups.types_Rows_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,10 +44,10 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::blocks_probe]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.blocks_probe
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (e : engine.PathMtu) (source : types.Address) (destination : types.Address)
-  (tos : Std.U8) (cleared : Bool) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (e : engine.PathMtu) (source : types.Address)
+  (destination : types.Address) (tos : Std.U8) (cleared : Bool) :
   Result Bool
   := do
   let ipv6 ← types.Address.is_v6 destination
@@ -87,110 +89,112 @@ def engine.Ip.blocks_probe
     Source: 'engines/ip/src/engine.rs' -/
 @[rust_loop]
 def engine.Ip.probe_allowed_loop
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U8) (i3 : Std.U8) (i4 : Std.U16) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U64) (q : fictionet_core.queue.Queue (engine.Output B) Q)
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8) (i4 : Std.U16)
+  (i5 : Std.U64) (i6 : Std.U64)
+  (q : fictionet_core.queue.Queue (engine.Output B) Q)
   (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (f : types.Fifo (engine.IcmpOutgoing B) Q)
-  (r : types.Rows (engine.Delivered B) Q)
-  (r1 : types.Rows (engine.Reassembly B F) S) (f1 : types.Fifo engine.Recent H)
-  (f2 : types.Fifo (engine.Sent B) H) (r2 : types.Rows engine.PathMtu H)
-  (r3 : types.Rows engine.Route H) (r4 : types.Rows types.Address H)
-  (l : config.List config.Local4) (l1 : config.List Std.U32)
-  (l2 : config.List Std.U32) (l3 : config.List Std.U128)
-  (l4 : config.List Std.U128) (l5 : config.List Std.U128)
-  (l6 : config.List config.Prefix6) (l7 : config.List Std.U32)
-  (l8 : config.List Std.U128) (s : config.Set256) (s1 : config.Set256)
-  (s2 : config.Set256) (i8 : Std.U32) (i9 : Std.U32) (i10 : Std.U32)
-  (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32) (i14 : Std.U32)
-  (i15 : Std.U8) (i16 : Std.U8) (i17 : Std.U32) (i18 : Std.U32) (i19 : Std.U32)
-  (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i20 : Std.U64)
-  (v : alloc.vec.Vec Std.U8) (source : types.Address)
-  (destination : types.Address) (tos : Std.U8) (cleared : Bool)
-  (i21 : Std.Usize) :
+  (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+  (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
+  (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
+  (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
+  (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
+  (l3 : config.List config.Local4) (l4 : config.List Std.U32)
+  (l5 : config.List Std.U32) (l6 : config.List Std.U128)
+  (l7 : config.List Std.U128) (l8 : config.List Std.U128)
+  (l9 : config.List config.Prefix6) (l10 : config.List Std.U32)
+  (l11 : config.List Std.U128) (s : config.Set256) (s1 : config.Set256)
+  (s2 : config.Set256) (i7 : Std.U32) (i8 : Std.U32) (i9 : Std.U32)
+  (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32)
+  (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U32) (i17 : Std.U32) (i18 : Std.U32)
+  (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i19 : Std.U64)
+  (source : types.Address) (destination : types.Address) (tos : Std.U8)
+  (cleared : Bool) (i20 : Std.Usize) :
   Result Bool
   := do
-  let i22 ← types.Rows.impl.len r2
-  if i21 < i22
+  let i21 ← types.Rows.impl.len r
+  if i20 < i21
   then
-    let o1 ← types.Rows.get r2 i21
+    let o1 ← types.Rows.get r i20
     let blocked ←
       match o1 with
       | none => ok false
       | some e =>
-        engine.Ip.blocks_probe reassemblyBufferInst
+        engine.Ip.blocks_probe bufferBufferInst
           {
             now := i,
             storage := i1,
             ttl := i2,
             hop_limit := i3,
             next_id4 := i4,
-            next_handle := i5,
-            error_credit := i6,
-            error_send_credit := i7,
+            error_credit := i5,
+            error_send_credit := i6,
             received := q,
             transmitted := q1,
             icmp := f,
-            delivered := r,
-            slots := r1,
+            delivered := l,
+            delivered_chain := c,
+            slots := l1,
+            slot_chain := c1,
+            fragments := l2,
             recent := f1,
             sent := f2,
-            paths := r2,
-            routes := r3,
-            failed := r4,
+            paths := r,
+            routes := r1,
+            failed := r2,
             config :=
               {
-                local4 := l,
-                broadcast4 := l1,
-                groups4 := l2,
-                own6 := l3,
-                anycast6 := l4,
-                groups6 := l5,
-                on_link6 := l6,
-                gateways4 := l7,
-                gateways6 := l8,
+                local4 := l3,
+                broadcast4 := l4,
+                groups4 := l5,
+                own6 := l6,
+                anycast6 := l7,
+                groups6 := l8,
+                on_link6 := l9,
+                gateways4 := l10,
+                gateways6 := l11,
                 upper4 := s,
                 upper6 := s1,
                 known_option6 := s2,
-                mtu4 := i8,
-                mtu6 := i9,
-                emtu4 := i10,
-                emtu6 := i11,
-                timeout4 := i12,
-                slots := i13,
-                mdl_beyond_minute := i14,
-                default_ttl := i15,
-                default_hop_limit := i16,
-                error_rate := i17,
-                error_burst := i18,
-                probe_interval := i19,
+                mtu4 := i7,
+                mtu6 := i8,
+                emtu4 := i9,
+                emtu6 := i10,
+                timeout4 := i11,
+                slots := i12,
+                mdl_beyond_minute := i13,
+                default_ttl := i14,
+                default_hop_limit := i15,
+                error_rate := i16,
+                error_burst := i17,
+                probe_interval := i18,
                 unreachable6 := b,
                 discover4 := b1,
                 discover6 := b2,
                 pmtu_age := o,
-                state_budget := i20
-              },
-            scratch := v
+                state_budget := i19
+              }
           } e source destination tos cleared
     if blocked
     then ok false
     else
-      let i23 ← i21 + 1#usize
-      engine.Ip.probe_allowed_loop reassemblyBufferInst i i1 i2 i3 i4 i5 i6 i7
-        q q1 f r r1 f1 f2 r2 r3 r4 l l1 l2 l3 l4 l5 l6 l7 l8 s s1 s2 i8 i9 i10
-        i11 i12 i13 i14 i15 i16 i17 i18 i19 b b1 b2 o i20 v source destination
-        tos cleared i23
+      let i22 ← i20 + 1#usize
+      engine.Ip.probe_allowed_loop bufferBufferInst i i1 i2 i3 i4 i5 i6 q q1 f
+        l c l1 c1 l2 f1 f2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s s1 s2 i7 i8
+        i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 b b1 b2 o i19 source destination
+        tos cleared i22
   else ok true
 partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::probe_allowed]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.probe_allowed
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (source : types.Address) (destination : types.Address) (tos : Std.U8)
-  (cleared : Bool) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (source : types.Address)
+  (destination : types.Address) (tos : Std.U8) (cleared : Bool) :
   Result Bool
   := do
   let b ← types.Address.is_v6 destination
@@ -200,11 +204,12 @@ def engine.Ip.probe_allowed
     else ok self.config.discover4
   if enabled
   then
-    engine.Ip.probe_allowed_loop reassemblyBufferInst self.now self.storage
-      self.ttl self.hop_limit self.next_id4 self.next_handle self.error_credit
+    engine.Ip.probe_allowed_loop bufferBufferInst self.now self.storage
+      self.ttl self.hop_limit self.next_id4 self.error_credit
       self.error_send_credit self.received self.transmitted self.icmp
-      self.delivered self.slots self.recent self.sent self.paths self.routes
-      self.failed self.config.local4 self.config.broadcast4 self.config.groups4
+      self.delivered self.delivered_chain self.slots self.slot_chain
+      self.fragments self.recent self.sent self.paths self.routes self.failed
+      self.config.local4 self.config.broadcast4 self.config.groups4
       self.config.own6 self.config.anycast6 self.config.groups6
       self.config.on_link6 self.config.gateways4 self.config.gateways6
       self.config.upper4 self.config.upper6 self.config.known_option6
@@ -213,8 +218,8 @@ def engine.Ip.probe_allowed
       self.config.default_ttl self.config.default_hop_limit
       self.config.error_rate self.config.error_burst self.config.probe_interval
       self.config.unreachable6 self.config.discover4 self.config.discover6
-      self.config.pmtu_age self.config.state_budget self.scratch source
-      destination tos cleared 0#usize
+      self.config.pmtu_age self.config.state_budget source destination tos
+      cleared 0#usize
   else ok false
 
 end fictionet_engine_ip

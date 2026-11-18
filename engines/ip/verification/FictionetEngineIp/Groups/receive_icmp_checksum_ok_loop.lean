@@ -5,16 +5,17 @@ public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParse
 public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetCodec.Groups.checksum_add
 public import FictionetCodec.Groups.parse_Borrowed
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
-public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.reassembly_Buffer
-public import FictionetEngineIp.Groups.engine_Ip_emit
+public import FictionetEngineIp.Groups.types_END
+public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.receive_quoted_upper_loop
-public import FictionetEngineIp.Groups.receive_Ip_deliver
+public import FictionetEngineIp.Groups.engine_Ip_handle_of
 public import FictionetEngineIp.Groups.receive_Ip_may_report6
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
 @[expose] public section
@@ -100,26 +101,26 @@ def receive.icmp_checksum_ok
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::dispatch6]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.dispatch6
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (packet : B) (limit : Std.Usize) (protocol : Std.U8) (position : Std.Usize)
-  (group : Bool) (source : Std.U128) (destination : Std.U128) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) (limit : Std.Usize)
+  (protocol : Std.U8) (position : Std.Usize) (group : Bool) (source : Std.U128)
+  (destination : Std.U128) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let spec ← receive.Ip.spec_dest6 reassemblyBufferInst self destination
-  let t ← reassemblyBufferInst.corecloneCloneInst.clone packet
+  let spec ← receive.Ip.spec_dest6 bufferBufferInst self destination
+  let t ← bufferBufferInst.corecloneCloneInst.clone packet
   if protocol = 58#u8
   then
     let s ←
-      types.Held.bytes reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
+      types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         { buf := t, span := { start := position, «end» := limit } }
     let kind ← wire.byte_at s 0#usize
-    let s1 ←
-      reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+    let s1 ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
     let i ← wire.byte_at s1 7#usize
     if (kind >= 133#u8) && (kind <= 137#u8)
     then
-      engine.Ip.emit reassemblyBufferInst self (engine.Output.Neighbor
+      engine.Ip.emit bufferBufferInst self (engine.Output.Neighbor
         {
           source := (types.Address.V6 source),
           destination := (types.Address.V6 destination),
@@ -136,7 +137,7 @@ def receive.Ip.dispatch6
       if checked
       then
         let i1 ←
-          types.Held.len reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst
+          types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
             { buf := t, span := { start := position, «end» := limit } }
         if i1 < 8#u64
         then ok (true, self)
@@ -145,7 +146,7 @@ def receive.Ip.dispatch6
             (kind = 130#u8)) || (kind = 131#u8)) || (kind = 132#u8)) || (kind =
             143#u8)
           then
-            receive.Ip.icmp6 reassemblyBufferInst self
+            receive.Ip.icmp6 bufferBufferInst self
               {
                 source := (types.Address.V6 source),
                 destination := (types.Address.V6 destination),
@@ -161,13 +162,12 @@ def receive.Ip.dispatch6
           else ok (true, self)
       else ok (true, self)
   else
-    let s ←
-      reassemblyBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+    let s ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
     let reportable ←
-      receive.Ip.may_report6 reassemblyBufferInst self s limit group false
+      receive.Ip.may_report6 bufferBufferInst self s limit group false
     if (protocol = 50#u8) || (protocol = 51#u8)
     then
-      engine.Ip.emit reassemblyBufferInst self (engine.Output.Ipsec
+      engine.Ip.emit bufferBufferInst self (engine.Output.Ipsec
         {
           source := (types.Address.V6 source),
           destination := (types.Address.V6 destination),
@@ -182,7 +182,7 @@ def receive.Ip.dispatch6
             { buf := packet, span := { start := 0#usize, «end» := limit } }
         })
     else
-      receive.Ip.deliver reassemblyBufferInst self
+      receive.Ip.deliver bufferBufferInst self
         {
           source := (types.Address.V6 source),
           destination := (types.Address.V6 destination),
@@ -195,6 +195,6 @@ def receive.Ip.dispatch6
             { buf := t, span := { start := position, «end» := limit } },
           invoking :=
             { buf := packet, span := { start := 0#usize, «end» := limit } }
-        }
+        } types.END
 
 end fictionet_engine_ip

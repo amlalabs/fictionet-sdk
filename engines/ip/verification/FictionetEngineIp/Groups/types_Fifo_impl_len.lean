@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.types_Fifo
-public import FictionetEngineIp.Groups.reassembly_Buffer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,17 +25,5 @@ namespace fictionet_engine_ip
 def types.Fifo.impl.len
   {T : Type _} {N : Std.Usize} (self : types.Fifo T N) : Result Std.Usize := do
   ok self.len
-
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fresh_id]:
-    Source: 'engines/ip/src/send.rs' -/
-def send.Ip.fresh_id
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H) :
-  Result (Option Std.U16)
-  := do
-  let i ← types.Fifo.impl.len self.recent
-  if i < 65536#usize
-  then ok (some self.next_id4)
-  else ok none
 
 end fictionet_engine_ip

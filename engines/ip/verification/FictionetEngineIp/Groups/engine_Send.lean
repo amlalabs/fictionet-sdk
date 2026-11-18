@@ -32,6 +32,7 @@ structure engine.Send (B : Type _) where
   tos : Std.U8
   hop_limit : Option Std.U8
   dont_fragment : Bool
+  options : types.Held B
   payload : types.Held B
   receiver_limit : Option Std.U32
   initializing : Bool

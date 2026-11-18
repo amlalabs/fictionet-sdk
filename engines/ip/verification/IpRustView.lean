@@ -6,14 +6,15 @@ import Queue
 
 `conf c Q S F H` is the spec's `IpSpec.Config` that the Rust configuration `c`
 describes, for an engine of `Q` queue rows, `S` reassembly rows, `F` fragment
-rows per reassembly and `H` history rows; the table capacities are those rows.
+rows in all and `H` history rows; the table capacities are those rows.
 The address sets are the listed rows; IPv6 groups add all-nodes and every own address's
 solicited-node group (RFC 4291 2.8), which every host joins.
 
 `Rel bytes s m` relates a translated state `s` to a spec `Machine` `m`: the
 clock, settings and error credits are the same numbers, each queue and table
 holds exactly the spec list's items in order (each item read through its
-view), nothing is left in the spec's internal ICMP work lists, and the
+view; a linked table through its chain, reassembly fragments in arrival
+order), every linked table is well formed, nothing is left in the spec's internal ICMP work lists, and the
 storage count is the spec's `Machine.storage`, and the spec state fits the
 budget and the tables (`Machine.Fits`).
 
@@ -112,7 +113,7 @@ def conf (c : config.Config) (Q S F H : Usize) : IpSpec.Config where
   transmittedRows := Q.val
   outgoingRows := Q.val
   deliveredRows := Q.val
-  fragmentRows := S.val * F.val
+  fragmentRows := F.val
   recentRows := H.val
   pathRows := H.val
   routeRows := H.val
@@ -212,6 +213,73 @@ def FifoHolds {T : Type} {N : Usize} (f : types.Fifo T N) (xs : List T) : Prop :
     ∀ k (hk : k < xs.length),
       f.slots.val[QueueProofs.pos N.val f.head.val k]? = some (some xs[k])
 
+/-! ### Linked rows
+
+A `Links` table keeps each item in a row that never moves; chains of rows
+give the order. `chainRows l n row` is the `n` rows from `row` along `next`,
+and `chainEnd l n row` the row number after them (at or past `N`: no row). -/
+
+/-- The row number every chain ends at, and every unlinked row points to. -/
+def endRow : Nat := 4294967295
+
+theorem end_val : types.END.val = endRow := by
+  unfold types.END endRow
+  rfl
+
+def nextOf {T : Type} {N : Usize} (l : types.Links T N) (row : Nat) : Nat :=
+  (l.next.val.getD row types.END).val
+
+def prevOf {T : Type} {N : Usize} (l : types.Links T N) (row : Nat) : Nat :=
+  (l.prev.val.getD row types.END).val
+
+def chainRows {T : Type} {N : Usize} (l : types.Links T N) : Nat → Nat → List Nat
+  | 0, _ => []
+  | n + 1, row => row :: chainRows l n (nextOf l row)
+
+def chainEnd {T : Type} {N : Usize} (l : types.Links T N) : Nat → Nat → Nat
+  | 0, row => row
+  | n + 1, row => chainEnd l n (nextOf l row)
+
+/-- The rows of chain `c`, first to last. -/
+def rowsOf {T : Type} {N : Usize} (l : types.Links T N) (c : types.Chain) : List Nat :=
+  chainRows l c.len.val c.head.val
+
+/-- The free rows, most recently freed first. -/
+def freeRows {T : Type} {N : Usize} (l : types.Links T N) : List Nat :=
+  chainRows l (l.fresh.val - l.len.val) l.free.val
+
+/-- Chain `c` of `l` holds `xs`, first to last: its rows hold the items, the
+row after the last is no row, the tail is the last row (no row when empty),
+and each row's `prev` is the row before it (no row for the first). -/
+structure ChainHolds {T : Type} {N : Usize} (l : types.Links T N) (c : types.Chain)
+    (xs : List T) : Prop where
+  length : c.len.val = xs.length
+  items : ∀ k (hk : k < xs.length), ∃ r, (rowsOf l c)[k]? = some r ∧
+    l.items.val[r]? = some (some xs[k])
+  ends : N.val ≤ chainEnd l c.len.val c.head.val
+  tail : (rowsOf l c).getLast? = some c.tail.val ∨ (rowsOf l c = [] ∧ N.val ≤ c.tail.val)
+  first : ∀ r ∈ (rowsOf l c).head?, N.val ≤ prevOf l r
+  prev : ∀ k (hk : k + 1 < (rowsOf l c).length),
+    prevOf l ((rowsOf l c)[k + 1]) = (rowsOf l c)[k]
+
+/-- The whole table is well formed for the chains `cs`: the chains are
+disjoint, the held rows are exactly their rows, the count is theirs, rows at
+or past `fresh` were never used, and the free list runs through the other
+used rows and then ends. -/
+structure LinksOk {T : Type} {N : Usize} (l : types.Links T N) (cs : List types.Chain) :
+    Prop where
+  fresh : l.fresh.val ≤ N.val
+  disjoint : (cs.flatMap (rowsOf l)).Nodup
+  count : l.len.val = (cs.map (fun c => c.len.val)).sum
+  held : ∀ r, r < N.val →
+    ((∃ x, l.items.val[r]? = some (some x)) ↔ r ∈ cs.flatMap (rowsOf l))
+  below : ∀ r ∈ cs.flatMap (rowsOf l), r < l.fresh.val
+  unused : ∀ r, l.fresh.val ≤ r → r < N.val → l.items.val[r]? = some none
+  freeDistinct : (freeRows l).Nodup
+  freeUsed : ∀ r ∈ freeRows l, r < l.fresh.val ∧ l.items.val[r]? = some none
+  freeEnds : N.val ≤ chainEnd l (l.fresh.val - l.len.val) l.free.val
+  lenFresh : l.len.val ≤ l.fresh.val
+
 section State
 
 variable {B : Type} (bytes : B → List U8)
@@ -226,11 +294,27 @@ def path (e : engine.PathMtu) : IpSpec.PathMtu :=
 def route (r : engine.Route) : IpSpec.Route :=
   ⟨isV6 r.destination, addr r.destination, r.tos.val, addr r.gateway⟩
 
-def slot {F : Usize} (r : engine.Reassembly B F) (fs : List (engine.Fragment B)) :
+/-- A reassembly whose fragments, in arrival order, are `gs`. -/
+def slot (r : engine.Reassembly B) (gs : List (engine.Fragment B)) :
     IpSpec.Key × IpSpec.Reassembly :=
-  (key r.key, { first := r.first.val, fragments := fs.map (fragment bytes)
+  (key r.key, { first := r.first.val, fragments := gs.map (fragment bytes)
                 last := r.last.map (fun n => n.val), zero := r.zero.map (zero bytes)
                 abandoned := r.abandoned })
+
+/-- A reassembly's fragments `fs`, held along its chain, are sorted by where
+they start; numbered by `arrival` they are `gs`, the spec's list, whose
+storage the reassembly's `held` counts; and the reassembly is `e`. -/
+def Arranged (r : engine.Reassembly B) (fs : List (engine.Fragment B))
+    (e : IpSpec.Key × IpSpec.Reassembly) : Prop :=
+  fs.Pairwise (fun a b => a.start.val ≤ b.start.val) ∧
+    ∃ gs : List (engine.Fragment B), gs.Perm fs ∧
+      (∀ k (hk : k < gs.length), (gs[k]).arrival.val = k) ∧
+      r.held.val = IpSpec.storageList (fun f => f.bytes.length) (gs.map (fragment bytes)) ∧
+      e = slot bytes r gs
+
+/-- The octets a kept sent packet holds. -/
+def sentBytes (p : engine.Sent B) : List UInt8 :=
+  octets (p.head.val.take p.head_len.val) ++ held bytes p.body
 
 /-- The translated state `s` is the spec state `m`. -/
 structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
@@ -239,17 +323,22 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   hopLimit : m.hopLimit = s.hop_limit.val
   errorCredit : m.errorCredit = s.error_credit.val
   errorSendCredit : m.errorSendCredit = s.error_send_credit.val
+  /-- Every row number fits a handle and lies below `END`. -/
+  sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
   received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes)
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧ m.transmitted = xs.map (frame bytes)
   icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes)
-  delivered : ∃ xs, RowsHolds s.delivered xs ∧
-    m.delivered = xs.map (fun d => delivery bytes d.delivery)
-  slots : ∃ xs, RowsHolds s.slots xs ∧
-    List.Forall₂ (fun r e => ∃ fs, RowsHolds r.fragments fs ∧ e = slot bytes r fs) xs m.slots
+  delivered : LinksOk s.delivered [s.delivered_chain] ∧
+    ∃ xs, ChainHolds s.delivered s.delivered_chain xs ∧ m.delivered = xs.map (delivery bytes)
+  slots : LinksOk s.slots [s.slot_chain] ∧
+    ∃ xs, ChainHolds s.slots s.slot_chain xs ∧
+      LinksOk s.fragments (xs.map (fun r => r.fragments)) ∧
+      List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
+        Arranged bytes r fs e) xs m.slots
   recent : ∃ xs, FifoHolds s.recent xs ∧
     m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val))
   sent : ∃ xs, FifoHolds s.sent xs ∧
-    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, frameBytes bytes p.frame, p.expires.val⟩)
+    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, sentBytes bytes p, p.expires.val⟩)
   paths : ∃ xs, RowsHolds s.paths xs ∧ m.pathMtu = xs.map path
   routes : ∃ xs, RowsHolds s.routes xs ∧ m.routes = xs.map route
   failed : ∃ xs, RowsHolds s.failed xs ∧ m.failed = xs.map (fun g => (isV6 g, addr g))

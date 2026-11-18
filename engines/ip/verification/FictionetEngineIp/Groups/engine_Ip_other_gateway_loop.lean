@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
+public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
@@ -11,23 +12,24 @@ public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_LinkFailure
 public import FictionetEngineIp.Groups.engine_PathMtu
 public import FictionetEngineIp.Groups.engine_Route
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_Fragment
+public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.engine_Delivered
+public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
+public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Config_gateway_count
 public import FictionetEngineIp.Groups.engine_Config_gateway
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.engine_Ip_fits
+public import FictionetEngineIp.Groups.engine_Ip_failed_at_is
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.engine_Ip_failed_gateway_loop
-public import FictionetEngineIp.Groups.engine_copy_route
-public import FictionetEngineIp.Groups.engine_Ip_failed_at_is
+public import FictionetEngineIp.Groups.engine_Ip_route_loop
 public import FictionetEngineIp.Groups.engine_Ip_reroute_loop
 public import FictionetEngineIp.Groups.engine_Ip_routes_through_loop
 public import FictionetEngineIp.Groups.engine_Ip_marks_loop
@@ -53,106 +55,111 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/engine.rs' -/
 @[rust_loop]
 def engine.Ip.other_gateway_loop
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U8) (i3 : Std.U8) (i4 : Std.U16) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U64) (q : fictionet_core.queue.Queue (engine.Output B) Q)
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8) (i4 : Std.U16)
+  (i5 : Std.U64) (i6 : Std.U64)
+  (q : fictionet_core.queue.Queue (engine.Output B) Q)
   (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (f : types.Fifo (engine.IcmpOutgoing B) Q)
-  (r : types.Rows (engine.Delivered B) Q)
-  (r1 : types.Rows (engine.Reassembly B F) S) (f1 : types.Fifo engine.Recent H)
-  (f2 : types.Fifo (engine.Sent B) H) (r2 : types.Rows engine.PathMtu H)
-  (r3 : types.Rows engine.Route H) (r4 : types.Rows types.Address H)
-  (c : config.Config) (v : alloc.vec.Vec Std.U8) (ipv6 : Bool)
-  (g : types.Address) (working : Bool) (n : Std.Usize) (i8 : Std.Usize) :
+  (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+  (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
+  (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
+  (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
+  (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
+  (c2 : config.Config) (ipv6 : Bool) (g : types.Address) (working : Bool)
+  (n : Std.Usize) (i7 : Std.Usize) :
   Result (Option types.Address)
   := do
-  if i8 < n
+  if i7 < n
   then
-    let c1 ← engine.Config.gateway c ipv6 i8
-    let b ← types.Address.same c1 g
+    let c3 ← engine.Config.gateway c2 ipv6 i7
+    let b ← types.Address.same c3 g
     let b1 ←
-      engine.Ip.failed_gateway reassemblyBufferInst
+      engine.Ip.failed_gateway bufferBufferInst
         {
           now := i,
           storage := i1,
           ttl := i2,
           hop_limit := i3,
           next_id4 := i4,
-          next_handle := i5,
-          error_credit := i6,
-          error_send_credit := i7,
+          error_credit := i5,
+          error_send_credit := i6,
           received := q,
           transmitted := q1,
           icmp := f,
-          delivered := r,
-          slots := r1,
+          delivered := l,
+          delivered_chain := c,
+          slots := l1,
+          slot_chain := c1,
+          fragments := l2,
           recent := f1,
           sent := f2,
-          paths := r2,
-          routes := r3,
-          failed := r4,
-          config := c,
-          scratch := v
-        } c1
+          paths := r,
+          routes := r1,
+          failed := r2,
+          config := c2
+        } c3
     if (¬ b) && ((¬ working) || (¬ b1))
-    then ok (some c1)
+    then ok (some c3)
     else
-      let i9 ← i8 + 1#usize
-      engine.Ip.other_gateway_loop reassemblyBufferInst i i1 i2 i3 i4 i5 i6 i7
-        q q1 f r r1 f1 f2 r2 r3 r4 c v ipv6 g working n i9
+      let i8 ← i7 + 1#usize
+      engine.Ip.other_gateway_loop bufferBufferInst i i1 i2 i3 i4 i5 i6 q q1 f
+        l c l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 g working n i8
   else ok none
 partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::other_gateway]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.other_gateway
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (ipv6 : Bool) (g : types.Address) (working : Bool) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (ipv6 : Bool) (g : types.Address)
+  (working : Bool) :
   Result (Option types.Address)
   := do
   let n ← engine.Config.gateway_count self.config ipv6
-  engine.Ip.other_gateway_loop reassemblyBufferInst self.now self.storage
-    self.ttl self.hop_limit self.next_id4 self.next_handle self.error_credit
+  engine.Ip.other_gateway_loop bufferBufferInst self.now self.storage 
+    self.ttl self.hop_limit self.next_id4 self.error_credit
     self.error_send_credit self.received self.transmitted self.icmp
-    self.delivered self.slots self.recent self.sent self.paths self.routes
-    self.failed self.config self.scratch ipv6 g working n 0#usize
+    self.delivered self.delivered_chain self.slots self.slot_chain
+    self.fragments self.recent self.sent self.paths self.routes self.failed
+    self.config ipv6 g working n 0#usize
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::replacement]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.replacement
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (ipv6 : Bool) (g : types.Address) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (ipv6 : Bool) (g : types.Address) :
   Result (Option types.Address)
   := do
-  let o ← engine.Ip.other_gateway reassemblyBufferInst self ipv6 g true
+  let o ← engine.Ip.other_gateway bufferBufferInst self ipv6 g true
   match o with
   | none =>
-    let b ← engine.Ip.all_failed reassemblyBufferInst self ipv6
+    let b ← engine.Ip.all_failed bufferBufferInst self ipv6
     if b
-    then engine.Ip.other_gateway reassemblyBufferInst self ipv6 g false
+    then engine.Ip.other_gateway bufferBufferInst self ipv6 g false
     else ok none
   | some _ => ok o
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::gateway_failed]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.gateway_failed
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (g : types.Address) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (g : types.Address) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let ipv6 ← types.Address.is_v6 g
-  let (moved, octets) ← engine.Ip.routes_through reassemblyBufferInst self g
+  let (moved, octets) ← engine.Ip.routes_through bufferBufferInst self g
   let i ← lift (UScalar.cast .Usize moved)
   let i1 ← fictionet_core.queue.Queue.impl.len self.received
   let i2 ← Q - i1
   if i > i2
   then ok (false, self)
   else
-    let i3 ← engine.Ip.marks reassemblyBufferInst self g
+    let i3 ← engine.Ip.marks bufferBufferInst self g
     let mark ←
       if i3 = 0#usize
       then do
@@ -164,22 +171,22 @@ def engine.Ip.gateway_failed
     then ok (false, self)
     else
       let i4 ← mark + octets
-      let b1 ← engine.Ip.fits reassemblyBufferInst self i4
+      let b1 ← engine.Ip.fits bufferBufferInst self i4
       if b1
       then
-        let self1 ← engine.Ip.unfail reassemblyBufferInst self g
+        let self1 ← engine.Ip.unfail bufferBufferInst self g
         let (_, r) ← types.Rows.push self1.failed g
         let i5 ← types.Address.octets g
         let i6 ← 1#u64 + i5
         let i7 ← self1.storage + i6
         let next ←
-          engine.Ip.replacement reassemblyBufferInst
+          engine.Ip.replacement bufferBufferInst
             { self1 with storage := i7, failed := r } ipv6 g
         match next with
         | none => ok (true, { self1 with storage := i7, failed := r })
         | some n =>
           let self2 ←
-            engine.Ip.reroute reassemblyBufferInst
+            engine.Ip.reroute bufferBufferInst
               { self1 with storage := i7, failed := r } g n
           ok (true, self2)
       else ok (false, self)
@@ -187,38 +194,38 @@ def engine.Ip.gateway_failed
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::link_failure]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.link_failure
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (failure : engine.LinkFailure) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (failure : engine.LinkFailure) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let o ←
-    engine.Ip.route reassemblyBufferInst self failure.destination failure.tos
+    engine.Ip.route bufferBufferInst self failure.destination failure.tos
   match o with
   | none => ok (true, self)
   | some g =>
     let b ← types.Address.same g failure.next_hop
     if b
-    then engine.Ip.gateway_failed reassemblyBufferInst self g
+    then engine.Ip.gateway_failed bufferBufferInst self g
     else ok (true, self)
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::advise]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.advise
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (reassemblyBufferInst : reassembly.Buffer B) (self : engine.Ip B Q S F H)
-  (positive : Bool) («local» : types.Address) (remote : types.Address)
-  (tos : Std.U8) :
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (positive : Bool) («local» : types.Address)
+  (remote : types.Address) (tos : Std.U8) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let o ← engine.Ip.route reassemblyBufferInst self remote tos
+  let o ← engine.Ip.route bufferBufferInst self remote tos
   match o with
   | none => ok (true, self)
   | some g =>
     if positive
     then
-      let self1 ← engine.Ip.unfail reassemblyBufferInst self g
+      let self1 ← engine.Ip.unfail bufferBufferInst self g
       ok (true, self1)
-    else engine.Ip.gateway_failed reassemblyBufferInst self g
+    else engine.Ip.gateway_failed bufferBufferInst self g
 
 end fictionet_engine_ip

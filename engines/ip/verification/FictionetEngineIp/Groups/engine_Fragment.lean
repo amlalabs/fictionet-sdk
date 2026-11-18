@@ -26,6 +26,7 @@ structure engine.Fragment (B : Type _) where
   start : Std.U32
   more : Bool
   ecn : Std.U8
+  arrival : Std.U32
   data : types.Held B
 
 end fictionet_engine_ip

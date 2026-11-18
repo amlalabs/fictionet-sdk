@@ -35,6 +35,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod buffer;
 mod config;
 mod engine;
 mod reassembly;
@@ -43,14 +44,14 @@ mod send;
 mod types;
 mod wire;
 
+pub use buffer::Buffer;
 pub use config::{ADDRESSES, Config, List, Local4, Prefix6, Set256, valid};
 pub use engine::{
-    Control, Delivered, Delivery, Fragment, Frame, IcmpOut, IcmpOutgoing, Ip, Key, LinkFailure,
-    Message, Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent,
-    TransportError, Zero,
+    Control, Delivery, Fragment, Frame, IcmpOut, IcmpOutgoing, Ip, Key, LinkFailure, Message,
+    Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent, TransportError,
+    Zero,
 };
-pub use reassembly::Buffer;
-pub use types::{Address, Fifo, Held, LinkCast, Rows};
+pub use types::{Address, Chain, END, Fifo, Held, LinkCast, Links, Rows};
 
 #[cfg(test)]
 mod tests;

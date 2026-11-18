@@ -3,15 +3,15 @@
 //! and Redirects (`IpSpec.Machine.redirect`).
 
 use fictionet_codec::checksum;
-use fictionet_codec::parse::Bytewise;
+use fictionet_codec::parse::{Bytewise, Span};
 
+use crate::buffer::Buffer;
 use crate::config::LOOPBACK6;
 use crate::engine::{
     Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, loopback4,
     multicast4, multicast6, outgoing_storage, output_storage, route_on, route_tos,
 };
-use crate::reassembly::Buffer;
-use crate::types::{Address, Held};
+use crate::types::{Address, END, Held};
 use crate::wire::{byte_at, put16, put32, put128};
 
 /// Where a datagram goes next, and the route the choice adds, if any.
@@ -233,8 +233,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// A send from the transport (`Message.send`): out whole when it may,
-    /// refused when it may not.
+    /// refused when it may not. Not taken yet: a send with options, and one
+    /// that needs fragmenting.
     pub(crate) fn send(&mut self, r: Send<B>) -> bool {
+        if !r.options.is_empty() {
+            return false;
+        }
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 if self.sendable4(&r, s, d) {
@@ -317,19 +321,40 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         frame.head_len = (length + extra) as u8;
         let remember = !ipv6 & !head.dont_fragment;
-        let charge = 2 * (1 + frame_storage(&frame))
+        // `IpSpec.Machine.record`: with discovery on for the family, the
+        // prefix of the packet a quote can cover, the oldest entry going
+        // when the history is full.
+        let history = if ipv6 {
+            self.config.discover6
+        } else {
+            self.config.discover4
+        };
+        let kept = if history {
+            Some(sent_prefix(&frame, ipv6, self.now + 2 * self.config.mdl()))
+        } else {
+            None
+        };
+        let kept_charge = match &kept {
+            Some(p) => sent_storage(p),
+            None => 0,
+        };
+        let evicted = if history & (self.sent.len() >= H) {
+            self.oldest_sent_charge()
+        } else {
+            0
+        };
+        let charge = 1
+            + frame_storage(&frame)
+            + kept_charge
             + match hop.added {
                 Some(r) => 1 + r.destination.octets() + r.gateway.octets(),
                 None => 0,
             }
             + if remember { 1 + 8 } else { 0 };
-        if !self.fits(charge) {
+        if !self.fits_after(charge, evicted) {
             return false;
         }
         if self.transmitted.len() >= Q {
-            return false;
-        }
-        if self.sent.is_full() {
             return false;
         }
         if remember & self.recent.is_full() {
@@ -355,15 +380,21 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 self.next_id4 = head.id.wrapping_add(1);
             }
         }
-        let kept = frame.clone();
-        let _ = self.sent.push(Sent {
-            ipv6,
-            frame: kept,
-            expires: self.now + 2 * self.config.mdl(),
-        });
+        if let Some(p) = kept {
+            let _ = self.sent.push_over(p);
+            self.release_storage(evicted);
+        }
         let _ = self.transmitted.push(frame);
         self.storage += charge;
         true
+    }
+
+    /// The storage of the oldest sent packet kept.
+    fn oldest_sent_charge(&self) -> u64 {
+        match self.sent.get(0) {
+            Some(p) => sent_storage(p),
+            None => 0,
+        }
     }
 
     /// Encodes the oldest waiting ICMP message and queues it for the link
@@ -543,21 +574,37 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         tos: Option<u8>,
         gateway: Address,
     ) -> bool {
+        self.redirect_freeing(sender, destination, tos, gateway, END)
+    }
+
+    /// `redirect`, the reassembly in row `release` (if any) going first.
+    /// Returns whether the result fit; when it did not, nothing changed.
+    pub(crate) fn redirect_freeing(
+        &mut self,
+        sender: Address,
+        destination: Address,
+        tos: Option<u8>,
+        gateway: Address,
+        release: usize,
+    ) -> bool {
         let (named, changes, octets) = self.redirected_routes(&sender, &destination, tos, &gateway);
         if named == 0 {
+            self.free_slot(release);
             return true;
         }
         if let Address::V4(g) = gateway {
             if !self.config.on_local_net4(g) {
+                self.free_slot(release);
                 return true;
             }
         }
         if changes as usize > Q - self.received.len() {
             return false;
         }
-        if !self.fits(octets) {
+        if !self.fits_after(octets, self.slot_charge(release)) {
             return false;
         }
+        self.free_slot(release);
         let mut i = 0;
         while i < self.routes.len() {
             let (present, r) = self.route_at(i);
@@ -620,8 +667,54 @@ fn request_of<B: Clone>(o: &IcmpOutgoing<B>) -> Send<B> {
         tos: o.tos,
         hop_limit: Some(o.hop_limit),
         dont_fragment: false,
+        options: Held {
+            buf: o.message.data.buf.clone(),
+            span: Span { start: 0, end: 0 },
+        },
         payload: o.message.data.clone(),
         receiver_limit: Some(65535),
         initializing: false,
+    }
+}
+
+/// What the sent history keeps of `frame` (`IpSpec.Machine.record`): the
+/// octets a quote can cover, 548 for IPv4 and 1232 for IPv6.
+fn sent_prefix<B: Clone>(frame: &Frame<B>, ipv6: bool, expires: u64) -> Sent<B> {
+    let room = if ipv6 { 1232usize } else { 548 };
+    let head_len = frame.head_len as usize;
+    let body_room = if room > head_len { room - head_len } else { 0 };
+    let start = frame.body.span.start;
+    let end = frame.body.span.end;
+    let length = if end > start { end - start } else { 0 };
+    let kept = if length < body_room {
+        length
+    } else {
+        body_room
+    };
+    Sent {
+        ipv6,
+        head: frame.head,
+        head_len: frame.head_len,
+        body: Held {
+            buf: frame.body.buf.clone(),
+            span: Span {
+                start,
+                end: start + kept,
+            },
+        },
+        expires,
+    }
+}
+
+/// The storage of a kept sent packet: its record and its octets.
+pub(crate) fn sent_storage<B: AsRef<[u8]>>(p: &Sent<B>) -> u64 {
+    1 + p.head_len as u64 + p.body.len()
+}
+
+impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
+    /// A Path MTU probe (`Message.probe`). Not taken yet.
+    pub(crate) fn probe(&mut self, request: Send<B>, mtu: u32) -> bool {
+        let _ = (request, mtu);
+        false
     }
 }

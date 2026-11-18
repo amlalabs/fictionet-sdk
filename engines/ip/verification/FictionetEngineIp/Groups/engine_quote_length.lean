@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.engine_Report
 public import FictionetEngineIp.Groups.types_Held_len
+public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.types_Held_bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,13 +26,24 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/engine.rs' -/
 def engine.quote_length
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (r : engine.Report B) :
+  Std.U8)) (r : engine.Report B) (short : Bool) :
   Result Std.U64
   := do
   let length ← types.Held.len coreconvertAsRefBSliceU8Inst r.invoking
-  let cap ← if r.ipv6
-              then ok 1232#u64
-              else ok 548#u64
+  let cap ←
+    if r.ipv6
+    then ok 1232#u64
+    else
+      if short
+      then
+        do
+        let s ← types.Held.bytes coreconvertAsRefBSliceU8Inst r.invoking
+        let i ← wire.byte_at s 0#usize
+        let i1 ← lift (i &&& 15#u8)
+        let i2 ← lift (UScalar.cast .U64 i1)
+        let i3 ← i2 * 4#u64
+        i3 + 8#u64
+      else ok 548#u64
   if length < cap
   then ok length
   else ok cap
