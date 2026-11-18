@@ -95,8 +95,14 @@ inductive Clause where
   | udpTooLong
   /-- TCP: octets after the last complete frame. -/
   | tcpIncomplete
-  /-- TCP: a query on the connection does not decode. -/
-  | tcpQueryUndecodable
+  /-- TCP: a query reuses an ID still in flight (RFC 7766 6.2.1). -/
+  | tcpIdInFlight
+  /-- UDP: the reply does not match the query by ID and question (RFC 7766 7). -/
+  | replyNotMatching
+  /-- UDP: the reply carries no question (engine `Matches`, RFC 5452 9.1). -/
+  | replyNoQuestion
+  /-- UDP: the reply is not addressed back along the query's path (RFC 2181 4). -/
+  | replyAddressing
   /-- TCP: a reply matching no query in flight (RFC 7766 7). -/
   | tcpUnmatched
 deriving DecidableEq, Repr
@@ -144,27 +150,57 @@ def udpAnswerFailures (qb rb : Bytes) : List Clause :=
     responseFailures q r rb ++
       (if rb.length ≤ udpResponseLimit q then [] else [.udpTooLong])
 
-def tcpQueryFailures (cs : Bytes) : List Clause :=
-  (if (deframe cs).2 = [] then [] else [.tcpIncomplete]) ++
-    ((deframe cs).1.map queryFailures).flatten
+def udpMatchFailures (qb rb : Bytes) (qSrc qDst rSrc rDst : Endpoint) : List Clause :=
+  match decode qb, decode rb with
+  | .error e, _ => [.queryDecode e]
+  | _, .error e => [.replyDecode e]
+  | .ok q, .ok r =>
+    (if decide (ResponseMatches q r) then [] else [.replyNotMatching]) ++
+    (if r.question = [] then [.replyNoQuestion] else []) ++
+    (if decide (ReplyAddressed qSrc qDst rSrc rDst) then [] else [.replyAddressing])
 
-/-- Replies matched greedily to the first in-flight query they match; the
-relation itself tries every match. -/
-def answersFailures : List Message → List Bytes → List Clause
-  | _, [] => []
-  | inflight, rb :: rest =>
-    match decode rb with
-    | .error e => [.replyDecode e]
+/-- The client's side of a TCP connection, message by message: the index of
+each failing message and its clauses. Replies move the in-flight list as
+`check` would with the first match. -/
+def clientFailures : List Message → List TcpMsg → Nat → List (Nat × Clause)
+  | _, [], _ => []
+  | inflight, .query b :: rest, i =>
+    match decode b with
+    | .error e => [(i, .queryDecode e)]
+    | .ok q =>
+      (queryFailures b).map (i, ·) ++
+        (if decide (MayIssueOnConnection inflight q) then [] else [(i, .tcpIdInFlight)]) ++
+        clientFailures (inflight ++ [q]) rest (i + 1)
+  | inflight, .reply b :: rest, i =>
+    match decode b with
+    | .error _ => clientFailures inflight rest (i + 1)
     | .ok r =>
       match inflight.find? (fun q => decide (ResponseMatches q r)) with
-      | none => [.tcpUnmatched]
-      | some q => responseFailures q r rb ++ answersFailures (inflight.erase q) rest
+      | some q => clientFailures (inflight.erase q) rest (i + 1)
+      | none => clientFailures inflight rest (i + 1)
 
-def tcpAnswerFailures (cs ss : Bytes) : List Clause :=
-  (if (deframe ss).2 = [] then [] else [.tcpIncomplete]) ++
-    match decodeAll (deframe cs).1 with
-    | none => [.tcpQueryUndecodable]
-    | some qs => answersFailures qs (deframe ss).1
+/-- The server's side, message by message. -/
+def serverFailures : List Message → List TcpMsg → Nat → List (Nat × Clause)
+  | _, [], _ => []
+  | inflight, .query b :: rest, i =>
+    match decode b with
+    | .ok q => serverFailures (inflight ++ [q]) rest (i + 1)
+    | .error _ => serverFailures inflight rest (i + 1)
+  | inflight, .reply b :: rest, i =>
+    match decode b with
+    | .error e => [(i, .replyDecode e)]
+    | .ok r =>
+      match inflight.find? (fun q => decide (ResponseMatches q r)) with
+      | none => [(i, .tcpUnmatched)]
+      | some q => (responseFailures q r b).map (i, ·) ++ serverFailures (inflight.erase q) rest (i + 1)
+
+def tcpClientFailures (chunks : List (Dir × Bytes)) : List (Nat × Clause) :=
+  (if (messagesOf [] [] chunks).2.1 = [] then [] else [((messagesOf [] [] chunks).1.length, .tcpIncomplete)]) ++
+    clientFailures [] (messagesOf [] [] chunks).1 0
+
+def tcpServerFailures (chunks : List (Dir × Bytes)) : List (Nat × Clause) :=
+  (if (messagesOf [] [] chunks).2.2 = [] then [] else [((messagesOf [] [] chunks).1.length, .tcpIncomplete)]) ++
+    serverFailures [] (messagesOf [] [] chunks).1 0
 
 /-- The clause report of `SenderRules` is exact: no clause is listed exactly
 when the spec's `SenderRules` holds. So a message whose only listed clause
@@ -197,9 +233,5 @@ unchanged relations shows what the capture's verdict would be if
 
 /-- The message with AD and CD cleared (octet 3, bits 0x20 and 0x10). -/
 def clearAdCd (b : Bytes) : Bytes := b.set 3 ((b.getD 3 0) &&& 0xCF)
-
-/-- Every complete TCP frame of a stream with AD and CD cleared. -/
-def clearAdCdTcp (s : Bytes) : Bytes :=
-  ((deframe s).1.map clearAdCd).flatMap tcpFrame ++ (deframe s).2
 
 end DnsTrace

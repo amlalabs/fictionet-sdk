@@ -1,11 +1,11 @@
 #!/bin/bash
-# Regenerate the DNS trace modules from the captures in $DATA/dns: evaluate
+# Regenerate the DNS trace modules from the captures in $DATA/dns3: evaluate
 # each verdict, then write DnsTrace/Traces/*.lean stating them as theorems.
 set -eu
 DATA=/home/souvik/Projects/amlalabs/.fictionet-comp-work/tracecheck-data
 PKG=/home/souvik/Projects/amlalabs/.fictionet-comp-work/tracecheck/specs/tracecheck
 source /home/souvik/Projects/amlalabs/.fictionet-comp-work/cand6j-env.sh
-C=$DATA/dns
+C=$DATA/dns3
 mkdir -p $PKG/DnsTrace/Traces
 
 gen() {
@@ -23,4 +23,5 @@ gen Google "$C/google.jsonl:1:21:gg:dig 9.20.29:Google 8.8.8.8" \
   "$C/google.jsonl:22:29:ggGo:the Go 1.27.1 resolver:Google 8.8.8.8"
 gen Quad9 "$C/quad9.jsonl:1:21:q9:dig 9.20.29:Quad9 9.9.9.9"
 gen Bind "$C/bind.jsonl:1:23:bind:dig 9.20.29:BIND 9.20.29 (local, authoritative)" \
-  "$C/bind.jsonl:24:35:bindGo:the Go 1.27.1 resolver:BIND 9.20.29 (local, authoritative)"
+  "$C/bind.jsonl:24:35:bindGo:the Go 1.27.1 resolver:BIND 9.20.29 (local, authoritative)" \
+  "$C/bind.jsonl:36:40:bindCrafted:tools/dns_crafted.py:BIND 9.20.29 (local, authoritative)"
