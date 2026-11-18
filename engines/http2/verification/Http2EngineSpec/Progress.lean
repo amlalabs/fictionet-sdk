@@ -20,7 +20,7 @@ def clock (s : State) : Option ErrorCode × Nat := (s.engine.failure, s.engine.n
 def settled (s : State) : State :=
   { s with
     fragments := if s.engine.block.isNone || s.engine.failure.isSome ||
-      s.engine.transportClosed then [] else s.fragments
+      s.engine.transportClosed then {} else s.fragments
     content := s.content.change (fun id bytes => if (Lookup s.engine id).failed then [] else bytes) }
 
 @[simp] theorem settled_content (s : State) (id : Nat) :
@@ -32,7 +32,8 @@ def settled (s : State) : State :=
 theorem drainWire_step (o : Options) (s : State) :
     admitted o s .drainWire = true ∧
     advance o s .drainWire =
-      sweep { settled s with wire := s.wire.drop 1, prefaceDrained := true } := by
+      sweep { settled s with
+        engine := stampWritten s s.engine, wire := s.wire.drop 1, prefaceDrained := true } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
     baseAdvance, contentAfter, enqueue, settled]
@@ -40,6 +41,7 @@ theorem drainWire_step (o : Options) (s : State) :
     rintro ⟨failed, unfailed⟩
     simp [unfailed] at failed
   simp [live]
+  rfl
 
 theorem drainEvent_step (o : Options) (s : State) :
     admitted o s .drainEvent = true ∧
@@ -324,7 +326,7 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
         engine := (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2
         wire := [.frame (.ping false bytes)]
         fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
-          false || false then [] else s.fragments
+          false || false then {} else s.fragments
         content := s.content.change (fun id data =>
           if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
           then [] else data) } := by
@@ -356,7 +358,7 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
             engine := (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2
             wire := [.frame (.ping false bytes)]
             fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
-              false || false then [] else s.fragments
+              false || false then {} else s.fragments
             content := s.content.change (fun id data =>
               if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
               then [] else data) }

@@ -125,8 +125,8 @@ theorem credit_le (s : State) : credit s ≤ 2 * slack s := by
 structure Bounded (s : State) : Prop where
   streams : stored s.engine ≤ s.streamLimit
   output : outputWork s + credit s ≤ s.outputLimit + 2 * slack s
-  fragments : s.fragments.length ≤ s.outputLimit
-  octets : (s.fragments.map fragmentSize).sum ≤ s.blockLimit
+  fragments : s.fragments.frames ≤ s.outputLimit
+  octets : s.fragments.bytes.length ≤ s.blockLimit
 
 /-- A result that passed the budget test is bounded. -/
 theorem bounded_of_fits (s t : State) (fit : fits s t = true)
@@ -241,7 +241,7 @@ theorem assembled (o : Options) (s : State) (i : Input) (r : Output × Connectio
     (attempted o s i).events.length = s.events.length + r.1.events.length ∧
     (attempted o s i).processFields.length =
       s.processFields.length + (if r.1.processFields then 1 else 0) ∧
-    ((attempted o s i).fragments = [] ∨ (attempted o s i).fragments = s.fragments) := by
+    ((attempted o s i).fragments = {} ∨ (attempted o s i).fragments = s.fragments) := by
   obtain ⟨out, c'⟩ := r
   cases i <;> simp only [kernel, Option.some.injEq, reduceCtorEq] at h
   case rttEstimate =>
@@ -291,8 +291,8 @@ theorem bounded_ungated (o : Options) (s : State) (i : Input) (r : Output × Con
   have same : stored (attempted o s i).engine = stored r.2 := stored_eq _ _ lh rh streams
   have before := b.output
   have kept := b.streams
-  have frag : (attempted o s i).fragments.length ≤ s.outputLimit ∧
-      ((attempted o s i).fragments.map fragmentSize).sum ≤ s.blockLimit := by
+  have frag : (attempted o s i).fragments.frames ≤ s.outputLimit ∧
+      (attempted o s i).fragments.bytes.length ≤ s.blockLimit := by
     rcases fragments with e | e
     · simp [e]
     · rw [e]; exact ⟨b.fragments, b.octets⟩
@@ -353,12 +353,12 @@ theorem proposed_blockLimit (o : Options) (s : State) (i : Input) :
 theorem bounded_drained (s t : State) (b : Bounded s) (engine : t.engine = s.engine)
     (wire : t.wire.length ≤ s.wire.length) (events : t.events.length ≤ s.events.length)
     (fields : t.processFields.length ≤ s.processFields.length)
-    (fragments : t.fragments = [] ∨ t.fragments = s.fragments)
+    (fragments : t.fragments = {} ∨ t.fragments = s.fragments)
     (ol : t.outputLimit = s.outputLimit) (sl : t.streamLimit = s.streamLimit)
     (bl : t.blockLimit = s.blockLimit) : Bounded t := by
   have before := b.output
-  have frag : t.fragments.length ≤ s.outputLimit ∧
-      (t.fragments.map fragmentSize).sum ≤ s.blockLimit := by
+  have frag : t.fragments.frames ≤ s.outputLimit ∧
+      t.fragments.bytes.length ≤ s.blockLimit := by
     rcases fragments with e | e
     · simp [e]
     · rw [e]; exact ⟨b.fragments, b.octets⟩
@@ -368,7 +368,7 @@ theorem bounded_drained (s t : State) (b : Bounded s) (engine : t.engine = s.eng
   omega
 
 private theorem settled_fragments (s : State) :
-    (settled s).fragments = [] ∨ (settled s).fragments = s.fragments := by
+    (settled s).fragments = {} ∨ (settled s).fragments = s.fragments := by
   simp only [settled]
   split
   · exact .inl rfl
@@ -407,8 +407,11 @@ theorem step_bounded (o : Options) (s : State) (i : Input) (b : Bounded s) :
   case drainWire =>
     rw [(drainWire_step o s).2]
     apply bounded_sweep
-    exact bounded_drained s _ b rfl (by simp) (Nat.le_refl _) (Nat.le_refl _)
-      (settled_fragments s) rfl rfl rfl
+    -- The SETTINGS stamps are not part of the bound.
+    have drained := bounded_drained s
+      { settled s with wire := s.wire.drop 1, prefaceDrained := true } b rfl (by simp)
+      (Nat.le_refl _) (Nat.le_refl _) (settled_fragments s) rfl rfl rfl
+    exact ⟨drained.streams, drained.output, drained.fragments, drained.octets⟩
   case drainEvent =>
     rw [(drainEvent_step o s).2]
     apply bounded_sweep
@@ -503,8 +506,8 @@ theorem run_output_bound (cfg : Config) (s : State) (started : cfg.start = some 
     of an unfinished field block are within the configured count and octets. -/
 theorem run_fragment_bound (cfg : Config) (s : State) (started : cfg.start = some s)
     (calls : List (Options × Input)) :
-    (localRun s calls).fragments.length ≤ cfg.queuedOutputLimit ∧
-    ((localRun s calls).fragments.map fragmentSize).sum ≤ cfg.fieldBlockLimit := by
+    (localRun s calls).fragments.frames ≤ cfg.queuedOutputLimit ∧
+    (localRun s calls).fragments.bytes.length ≤ cfg.fieldBlockLimit := by
   obtain ⟨b, ol, -, bl⟩ := start_bounded cfg s started
   have r := run_bounded s calls b
   have limits := run_limits s calls
@@ -537,8 +540,8 @@ theorem memory_bound {σ : Type} (e : Engine σ) (h : Obligations e) (cfg : Conf
     (reachable : e.Reachable cfg s) :
     stored (e.view s).engine ≤ cfg.storedStreamLimit ∧
     outputWork (e.view s) ≤ cfg.queuedOutputLimit + 2 * (cfg.storedStreamLimit + 4) ∧
-    (e.view s).fragments.length ≤ cfg.queuedOutputLimit ∧
-    ((e.view s).fragments.map fragmentSize).sum ≤ cfg.fieldBlockLimit := by
+    (e.view s).fragments.frames ≤ cfg.queuedOutputLimit ∧
+    (e.view s).fragments.bytes.length ≤ cfg.fieldBlockLimit := by
   obtain ⟨b, ol, sl, bl⟩ := reachable_bounded e h cfg s reachable
   refine ⟨by rw [← sl]; exact b.streams, ?_, by rw [← ol]; exact b.fragments,
     by rw [← bl]; exact b.octets⟩

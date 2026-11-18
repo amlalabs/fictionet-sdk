@@ -176,9 +176,9 @@ theorem notice_consumed {σ : Type} {e : Engine σ} (h : Obligations e)
 /-- Consuming completed HPACK work likewise removes exactly the original
     field-block queue head through the engine relation. -/
 theorem fields_consumed {σ : Type} {e : Engine σ} (h : Obligations e)
-    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) (frames : List Frame)
-    (reported : e.fields s = some frames) :
-    (e.view s).processFields.head? = some frames ∧
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) (octets : Nat)
+    (reported : e.fields s = some octets) :
+    (e.view s).processFields.head? = some octets ∧
     Submission (e.view s) .drainFields true (e.view (e.step s .drainFields).2) ∧
     Step (e.view s) .drainFields (e.view (e.step s .drainFields).2) ∧
     (e.view (e.step s .drainFields).2).processFields = (e.view s).processFields.drop 1 ∧
