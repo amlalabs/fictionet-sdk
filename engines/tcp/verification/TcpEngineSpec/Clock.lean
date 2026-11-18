@@ -62,6 +62,25 @@ theorem backoff_refines (r : Rtt) (exact : RttSpec.Tcp.State) (syn : Bool)
   rw [cast, ← boundRto_shared]
   exact boundRto_monotone r (Nat.mul_le_mul_left 2 before.2)
 
+/-- RFC 6298 section 5.7: `finishHandshake` raises the RTO to three seconds
+whenever a SYN was retransmitted. The shared `RttSpec.Tcp.beginData` raises
+it only after a SYN expiry while the RTO was below three seconds. The
+engine's rule is never earlier: whenever the shared rule raises, so does the
+engine (`covers`), and raising more often only lengthens the timer. -/
+theorem beginData_refines (r : Rtt) (exact : RttSpec.Tcp.State) (raise : Bool)
+    (before : r.Refines exact) (covers : exact.shortSynTimeout = true → raise = true) :
+    ({ r with rto := if raise then max 3000 r.rto else r.rto } : Rtt).Refines
+      (RttSpec.Tcp.beginData exact) := by
+  refine ⟨before.1, ?_⟩
+  have below := before.2
+  change (if exact.shortSynTimeout then max 3000 exact.rto else exact.rto) ≤
+    (if raise then max 3000 r.rto else r.rto)
+  cases short : exact.shortSynTimeout
+  · cases raise <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+  · rw [covers short]
+    simp only [↓reduceIte]
+    omega
+
 theorem sampleRtt_bounded (r : Rtt) (sample : Tick)
     (bounded : ∀ e, r.estimate = some e → e.Bounded)
     (fits : sample < 2 ^ 64) :
@@ -101,6 +120,7 @@ example : (step { state := .established, keepAlive := true, keepAt := some 72000
 
 #print axioms sampleRtt_refines
 #print axioms backoff_refines
+#print axioms beginData_refines
 #print axioms sampleRtt_bounded
 #print axioms sampleRtt_tight
 #print axioms rto_floor
