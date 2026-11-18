@@ -57,7 +57,7 @@ private theorem rejected (h : Host State TcpSpec.Tcb (Seed 0))
   change (impl 0).tcpEvent h 0 0 {} incoming false = _
   unfold Parts.tcpEvent
   rw [ite_eq_right he]
-  simp only [sockets, List.getElem?_cons_zero, Nat.cast_zero, zero_div,
+  simp only [sockets, List.getElem?_cons_zero,
     show (impl 0).tcpView = id from rfl, id_eq, accepted_join, Parts.joinRefused,
     Parts.unknownJoin, show (impl 0).receive = receiveWith decode from rfl]
   unfold receiveWith

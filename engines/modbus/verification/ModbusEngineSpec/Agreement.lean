@@ -43,12 +43,12 @@ def fromTcp (bs : List UInt8) : Bytes := bs.map (fun b => Wire.byte b.toNat)
 
 /-- TCP accepts a complete Modbus write whenever it is writable and the
 bytes fit. No byte is split or changed by the boundary [TCP 3.1.2, 4.3.2]. -/
-theorem tcp_write_accepts (t : TcpSpec.Tcb) (choice : TcpSpec.Choice) (bs : Bytes)
+theorem tcp_write_accepts (t : TcpSpec.Tcb) (choice : TcpSpec.Choice) (bs : Bytes) (backing : Nat)
     (nonempty : bs ≠ []) (writable : TcpSpec.writable t.state)
     (notClosing : t.closeQueued = false)
     (fits : t.unsent.length + (t.sndNext - t.sndUna).toNat + bs.length ≤ t.sendCapacity) :
-    (TcpSpec.stepCore t choice (.write (toTcp bs) false)).1.unsent = t.unsent ++ toTcp bs ∧
-    (TcpSpec.stepCore t choice (.write (toTcp bs) false)).2.1 = [.queued] := by
+    (TcpSpec.stepCore t choice (.write ⟨toTcp bs, backing⟩ false)).1.unsent = t.unsent ++ toTcp bs ∧
+    (TcpSpec.stepCore t choice (.write ⟨toTcp bs, backing⟩ false)).2.1 = [] := by
   have ne : toTcp bs ≠ [] := by
     intro h
     apply nonempty

@@ -375,7 +375,6 @@ theorem first_conns : first.conns = [(seed, acceptedState), (seed, listening)] :
   unfold Parts.tcpEvent
   rw [ite_eq_right (syn_not_ignored 100)]
   simp only [List.getElem?_cons_zero]
-  simp only [Nat.cast_zero, zero_div]
   simp only [show (impl 2).tcpView = id from rfl, id_eq, accepted_syn,
     show irsAfter listenerTcp none (some syn) = some 1000 from rfl,
     Option.any_some, show opensReceive listenerTcp syn = true from rfl, syn_handshake]
@@ -407,7 +406,7 @@ theorem first_other_socket : first.sockets[1]? = some ⟨tuple 8443, listenerTcp
     0 0 {} (.segment { segment := syn } 100) true).sockets)[1]? = _
   unfold Parts.tcpEvent
   rw [ite_eq_right (syn_not_ignored 100)]
-  simp only [List.getElem?_cons_zero, Nat.cast_zero, zero_div,
+  simp only [List.getElem?_cons_zero,
     show (impl 2).tcpView = id from rfl, id_eq, accepted_syn,
     show irsAfter listenerTcp none (some syn) = some 1000 from rfl,
     Option.any_some, show opensReceive listenerTcp syn = true from rfl,
@@ -529,7 +528,7 @@ theorem collided_conns : collided.conns = [(seed, acceptedState), (seed, collisi
   change ((impl 2).tcpEvent first 0 1 {} (.segment { segment := syn } 200) true).conns = _
   unfold Parts.tcpEvent
   rw [ite_eq_right (syn_not_ignored 200), first_other_socket]
-  simp only [Nat.cast_zero, zero_div, show (impl 2).tcpView = id from rfl,
+  simp only [show (impl 2).tcpView = id from rfl,
     id_eq, accepted_syn, show irsAfter listenerTcp none (some syn) = some 1000 from rfl,
     Option.any_some, show opensReceive listenerTcp syn = true from rfl,
     syn_handshake, syn_joinRefused, tcpResult_syn]
