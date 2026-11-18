@@ -79,23 +79,16 @@ theorem peerOpen_credited_count (c : Config) (s : Connection) (id : Nat)
         · exact (grow _).trans admitted
       · exact (grow _).trans admitted
 
-private theorem count_filter_le (ids : List Nat) (p q : Nat → Bool) :
-    (ids.filter q).countP p ≤ ids.countP p := by
-  induction ids with
-  | nil => simp
-  | cons id rest ih =>
-    cases hp : p id <;> cases hq : q id <;> simp [hp, hq] <;> omega
-
 /-- Closing alone does not release a peer slot. Only row retirement removes
 the identity from the credit accounting. -/
 theorem retireStream_peer_count (c : Config) (s : Connection) (id : Nat) (bidi : Bool) :
     peerRowCount c (retireStream s id) bidi ≤ peerRowCount c s bidi :=
-  count_filter_le _ _ _
+  Admission.countP_eraseKey_le _ _ _ _
 
 theorem retireStream_local_slots (c : Config) (s : Connection) (id : Nat) :
     localRowSlots c (retireStream s id) ≤ localRowSlots c s := by
   unfold localRowSlots retireStream
-  exact Nat.add_le_add_right (count_filter_le _ _ _) _
+  exact Nat.add_le_add_right (Admission.countP_eraseKey_le _ _ _ _) _
 
 theorem initial_local_slots (c : Config) (n : Negotiated) :
     localRowSlots c (initial c n) = 3 := by

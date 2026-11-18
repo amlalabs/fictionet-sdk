@@ -44,7 +44,7 @@ theorem retirePush_preserves_discarded {s : Connection} {push other : Nat}
     (discarded : DiscardedPush s other) : DiscardedPush (retirePush s push) other := by
   refine ⟨discarded.1, ?_⟩
   intro member
-  exact discarded.2 (List.mem_of_mem_filter member)
+  exact discarded.2 (Admission.eraseKey_subset id push s.pushPermissions member)
 
 /-- A delayed duplicate promise for a consumed push is ignored even after
 its row has left. Its original queued application values remain available. -/
