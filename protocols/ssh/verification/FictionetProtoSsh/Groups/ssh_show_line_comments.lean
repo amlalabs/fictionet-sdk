@@ -27,6 +27,24 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
+/-- [fictionet_proto_ssh::ssh::show_line_comments]:
+    Source: 'protocols/ssh/src/ssh.rs' -/
+def ssh.show_line_comments
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (comments : Option fictionet_codec.parse.Span)
+  (place : fictionet_codec.view.Place) (view : V) :
+  Result V
+  := do
+  match comments with
+  | none => ok view
+  | some span =>
+    let i ← lift (core.num.Usize.saturating_add place.at.start span.start)
+    let i1 ← fictionet_codec.parse.Span.len span
+    let «at» ← fictionet_codec.layout.span_at i i1
+    let v ← fictionet_codec.view.Place.bytes place «at»
+    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
+      "comments")) «at» v
+
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Line, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Lines}::show]:
     Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -58,33 +76,17 @@ def ssh.Lines.Insts.Fictionet_codecParseParseLineError.show
       lift (core.num.Usize.saturating_add place.at.start id.software.start)
     let i3 ← fictionet_codec.parse.Span.len id.software
     let software ← fictionet_codec.layout.span_at i2 i3
-    match id.comments with
-    | none =>
-      let v ← fictionet_codec.view.Place.bytes place protocol
-      let view2 ←
-        fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-          (toStr "protocol")) protocol v
-      let v1 ← fictionet_codec.view.Place.bytes place software
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "software")) software v1
-      fictionet_codecviewViewInst.close view3
-    | some span =>
-      let i4 ← lift (core.num.Usize.saturating_add place.at.start span.start)
-      let i5 ← fictionet_codec.parse.Span.len span
-      let comments ← fictionet_codec.layout.span_at i4 i5
-      let v ← fictionet_codec.view.Place.bytes place protocol
-      let view2 ←
-        fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-          (toStr "protocol")) protocol v
-      let v1 ← fictionet_codec.view.Place.bytes place software
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "software")) software v1
-      let v2 ← fictionet_codec.view.Place.bytes place comments
-      let view4 ←
-        fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "comments")) comments v2
-      fictionet_codecviewViewInst.close view4
+    let v ← fictionet_codec.view.Place.bytes place protocol
+    let view2 ←
+      fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
+        (toStr "protocol")) protocol v
+    let v1 ← fictionet_codec.view.Place.bytes place software
+    let view3 ←
+      fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
+        (toStr "software")) software v1
+    let view4 ←
+      ssh.show_line_comments fictionet_codecviewViewInst id.comments place
+        view3
+    fictionet_codecviewViewInst.close view4
 
 end fictionet_proto_ssh

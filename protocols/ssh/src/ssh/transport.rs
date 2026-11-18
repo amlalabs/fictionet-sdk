@@ -1,4 +1,5 @@
-//! SSH_MSG_KEXDH_INIT and SSH_MSG_KEXDH_REPLY, RFC 4253 section 8.
+//! Finite-field Diffie–Hellman messages from RFC 4253 section 8.
+//!
 //! Shares are minimal positive mpints greater than one. Checking them
 //! against the negotiated group's prime, verifying the signature, and
 //! computing the exchange hash belong to the key exchange engine.
@@ -12,10 +13,14 @@ use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
 use fictionet_core::{SM, Source, Time};
 
+/// Message number of the client's key exchange share.
 pub const KEX_INIT: u8 = 30;
+/// Message number of the server's key exchange reply.
 pub const KEX_REPLY: u8 = 31;
 
+/// Layout for a minimally encoded positive Diffie–Hellman share greater than one.
 pub struct Share;
+/// Incremental reader for one Diffie–Hellman share.
 pub struct ReadShare {
     mpint: <Mpint as Layout<'static>>::Parser,
     used: usize,
@@ -46,10 +51,10 @@ impl Bytewise for ReadShare {
             self.done = true;
             self.out = Some(found.and_then(|found| {
                 let value = found.found();
-                if !share(self.first, value.len()) {
-                    Err(Error::Mpint)
-                } else {
+                if share(self.first, value.len()) {
                     Ok(Fed::Last(value))
+                } else {
+                    Err(Error::Mpint)
                 }
             }));
         }
@@ -114,20 +119,37 @@ impl<'a> Layout<'a> for Share {
     }
 }
 
-layout! { pub struct DhInit else Error {
-    e: Share where { e.len().saturating_add(5) <= MAX_PAYLOAD, else Error::Length },
-} }
-layout! { pub struct DhReply else Error {
-    host_key: Octets, f: Share,
-    signature: Octets where {
+layout! {
+    /// Client's finite-field Diffie–Hellman key exchange message.
+    pub struct DhInit else Error {
+        /// Client's public share.
+        e: Share where { e.len().saturating_add(5) <= MAX_PAYLOAD, else Error::Length },
+    }
+}
+layout! {
+    /// Server's finite-field Diffie–Hellman key exchange reply.
+    pub struct DhReply else Error {
+        /// Encoded server host key.
+        host_key: Octets,
+        /// Server's public share.
+        f: Share,
+        /// Signature over the exchange hash.
+        signature: Octets where {
         host_key.len().saturating_add(f.len()).saturating_add(signature.len())
             .saturating_add(13) <= MAX_PAYLOAD,
         else Error::Length
     },
-} }
-layout! { pub enum Message: u8 else Error {
-    Init(DhInit) = 30, Reply(DhReply) = 31,
-} }
+    }
+}
+layout! {
+    /// Finite-field Diffie–Hellman transport messages.
+    pub enum Message: u8 else Error {
+        /// Carries the client's public share.
+        Init(DhInit) = 30,
+        /// Carries the server's public share, host key, and signature.
+        Reply(DhReply) = 31,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -144,7 +166,10 @@ mod tests {
             ($ty:ty, $wire:expr, $message:expr) => {{
                 let mut input = Cursor::new(&$wire);
                 let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
-                assert_eq!(input.position() as usize, $wire.len());
+                assert_eq!(
+                    usize::try_from(input.position()).expect("test offset fits usize"),
+                    $wire.len()
+                );
                 let mut output = Cursor::new(Vec::new());
                 other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
                 assert_eq!(read(Message::parser(), &output.into_inner())?, $message);

@@ -39,18 +39,18 @@ def packet.open
   then ok none
   else
     let i ← Slice.index_usize bytes 0#usize
-    let i1 ← lift (UScalar.cast .U64 i)
+    let i1 ← lift (core.convert.num.FromU64U8.from i)
     let i2 ← i1 * 16777216#u64
     let i3 ← Slice.index_usize bytes 1#usize
-    let i4 ← lift (UScalar.cast .U64 i3)
+    let i4 ← lift (core.convert.num.FromU64U8.from i3)
     let i5 ← i4 * 65536#u64
     let i6 ← i2 + i5
     let i7 ← Slice.index_usize bytes 2#usize
-    let i8 ← lift (UScalar.cast .U64 i7)
+    let i8 ← lift (core.convert.num.FromU64U8.from i7)
     let i9 ← i8 * 256#u64
     let i10 ← i6 + i9
     let i11 ← Slice.index_usize bytes 3#usize
-    let i12 ← lift (UScalar.cast .U64 i11)
+    let i12 ← lift (core.convert.num.FromU64U8.from i11)
     let length ← i10 + i12
     let i13 ← length + 4#u64
     let i14 ← lift (UScalar.cast .U64 total)
@@ -65,27 +65,27 @@ def packet.open
       else
         let i17 ← lift (UScalar.cast .U64 total)
         let i18 ← packet.align framing
-        let i19 ← i17 % i18
-        if i19 != 0#u64
-        then ok none
-        else
-          let i20 := Slice.len tag
-          if i20 != framing.mac_len
+        let b ← core.num.U64.is_multiple_of i17 i18
+        if b
+        then
+          let i19 := Slice.len tag
+          if i19 != framing.mac_len
           then ok none
           else
             if total > limit
             then ok none
             else
-              let i21 := Slice.len tag
-              let i22 ← limit - total
-              if i21 > i22
+              let i20 := Slice.len tag
+              let i21 ← limit - total
+              if i20 > i21
               then ok none
               else
-                let b ← PacketMacInst.check mac sequence bytes tag
-                if b
+                let b1 ← PacketMacInst.check mac sequence bytes tag
+                if b1
                 then
-                  let i23 ← total - padding
-                  ok (some { start := packet.HEADER_LEN, «end» := i23 })
+                  let i22 ← total - padding
+                  ok (some { start := packet.HEADER_LEN, «end» := i22 })
                 else ok none
+        else ok none
 
 end fictionet_proto_ssh

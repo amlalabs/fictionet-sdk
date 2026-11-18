@@ -20,9 +20,10 @@ fn main() {
 
 fn frame(payload: &[u8]) -> Vec<u8> {
     let padding = 8 - ((payload.len() + 5) % 8) + 8;
-    let length = (payload.len() + padding + 1) as u32;
+    let length =
+        u32::try_from(payload.len() + padding + 1).expect("benchmark packet length fits u32");
     let mut bytes = length.to_be_bytes().to_vec();
-    bytes.push(padding as u8);
+    bytes.push(u8::try_from(padding).expect("benchmark padding fits u8"));
     bytes.extend_from_slice(payload);
     bytes.resize(bytes.len() + padding, 0);
     bytes
@@ -112,7 +113,7 @@ fn line(name: &str) -> (Vec<u8>, bool) {
 }
 
 #[divan::bench(args = LINES)]
-fn ident(bencher: Bencher, name: &str) {
+fn ident(bencher: Bencher<'_, '_>, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(ident_whole(&bytes), valid);
     let mut wrong = 0u64;
@@ -129,7 +130,7 @@ fn ident(bencher: Bencher, name: &str) {
 }
 
 #[divan::bench(args = LINES)]
-fn ident_bytewise(bencher: Bencher, name: &str) {
+fn ident_bytewise(bencher: Bencher<'_, '_>, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(ident_bytes(&bytes), valid);
     let mut wrong = 0u64;
@@ -146,12 +147,12 @@ fn ident_bytewise(bencher: Bencher, name: &str) {
 }
 
 /// Whether the old line reader gave a whole line.
-fn whole_line(read: Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>>) -> bool {
+const fn whole_line(read: Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>>) -> bool {
     matches!(read, Some(Ok(Fed::Last(_))))
 }
 
 #[divan::bench(args = LINES)]
-fn current_line(bencher: Bencher, name: &str) {
+fn current_line(bencher: Bencher<'_, '_>, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(whole_line(old_line(&bytes)), valid);
     let mut wrong = 0u64;
@@ -168,7 +169,7 @@ fn current_line(bencher: Bencher, name: &str) {
 }
 
 #[divan::bench(args = LINES)]
-fn current_line_bytewise(bencher: Bencher, name: &str) {
+fn current_line_bytewise(bencher: Bencher<'_, '_>, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(whole_line(old_line_bytes(&bytes)), valid);
     let mut wrong = 0u64;
@@ -217,7 +218,9 @@ fn payload(name: &str) -> Vec<u8> {
             let mut kex = vec![20];
             kex.extend_from_slice(&[0; 16]);
             for _ in 0..8 {
-                kex.extend_from_slice(&(names.len() as u32).to_be_bytes());
+                kex.extend_from_slice(
+                    &(u32::try_from(names.len()).expect("benchmark names fit u32")).to_be_bytes(),
+                );
                 kex.extend_from_slice(&names);
             }
             kex.extend_from_slice(&[0; 13]);
@@ -242,7 +245,7 @@ fn reference(name: &str) -> fn(&[u8]) -> bool {
 
 /// This crate's message decoder.
 #[divan::bench(args = MESSAGES)]
-fn current_decode(bencher: Bencher, name: &str) {
+fn current_decode(bencher: Bencher<'_, '_>, name: &str) {
     let payload = payload(name);
     let mut wrong = 0u64;
     Bench::new(bencher)
@@ -258,7 +261,7 @@ fn current_decode(bencher: Bencher, name: &str) {
 }
 
 #[divan::bench(args = MESSAGES)]
-fn ssh_packet_decode(bencher: Bencher, name: &str) {
+fn ssh_packet_decode(bencher: Bencher<'_, '_>, name: &str) {
     let payload = payload(name);
     let decode = reference(name);
     let mut wrong = 0u64;
@@ -274,11 +277,11 @@ fn ssh_packet_decode(bencher: Bencher, name: &str) {
 const PACKETS: [&str; 3] = ["tiny", "huge opaque", "text"];
 
 #[divan::bench(args = PACKETS)]
-fn open(bencher: Bencher, name: &str) {
+fn open(bencher: Bencher<'_, '_>, name: &str) {
     let payload = payload(name);
     let wire = frame(&payload);
     let span = packet(&wire).expect("the packet opens");
-    assert!(wire[span.start..span.end] == payload);
+    assert_eq!(wire[span.start..span.end], payload);
     let mut wrong = 0u64;
     Bench::new(bencher)
         .steady_state()
@@ -293,7 +296,7 @@ fn open(bencher: Bencher, name: &str) {
 }
 
 #[divan::bench(args = PACKETS)]
-fn seal_packet(bencher: Bencher, name: &str) {
+fn seal_packet(bencher: Bencher<'_, '_>, name: &str) {
     let payload = payload(name);
     let mut room = vec![0u8; 5 + payload.len() + 255];
     room[5..5 + payload.len()].copy_from_slice(&payload);
@@ -316,7 +319,7 @@ fn seal_packet(bencher: Bencher, name: &str) {
 
 /// Packets refused before any payload is read.
 #[divan::bench(args = ["short header", "maximum length", "misaligned"])]
-fn open_refused(bencher: Bencher, name: &str) {
+fn open_refused(bencher: Bencher<'_, '_>, name: &str) {
     let bytes: &[u8] = match name {
         "short header" => &[0, 0, 0],
         "maximum length" => &[255, 255, 255, 255, 4],
