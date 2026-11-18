@@ -716,7 +716,8 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       eventRoom := by simp [hevl, hqv, queueCapacity]
       blockRoom := by simp [hbll, hqv, queueCapacity]
       noticeRoom := by rw [hbrl, hobc]; exact hob
-      limitsRoom := ⟨hq, hst⟩ }
+      limitsRoom := ⟨hq, hst⟩
+      outputBytesRoom := hob }
   · refine ⟨none, ?_, ?_, fun x hx => by cases hx⟩
     · unfold fictionet_engine_http2.Http2.new
       simp only [settings_valid_spec, bind_ok]

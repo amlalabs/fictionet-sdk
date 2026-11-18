@@ -492,6 +492,10 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   /- The documented maxima `new` checks (`MAX_RECORDS`): counts of
      descriptors and records stay far inside `usize`. -/
   limitsRoom : x.limits.output.val ≤ 2 ^ 20 ∧ x.limits.streams.val ≤ 2 ^ 20
+  /- The documented octet maximum `new` checks (`MAX_OCTETS`): the queued
+     octet count, which `fits` keeps within this budget, stays far inside
+     `u64` (`queuedRoom`). -/
+  outputBytesRoom : x.limits.output_bytes.val ≤ 2 ^ 28
 
 /-- The receiver choices and error options this engine makes: the spec's
 defaults. One constant, used by every step theorem. -/

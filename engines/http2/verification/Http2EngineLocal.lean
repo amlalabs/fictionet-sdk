@@ -690,27 +690,4 @@ theorem closed_steps (bytes : B → List UInt8) (id : U32) : StepRefines bytes (
 #print axioms closed_steps
 
 
-/-! ## Every input proved so far -/
-
-/-- Every input the Rust engine takes except `Ping`, both sides, with no
-hypothesis on the input. `Ping` is the one Rust input still without a
-two-sided theorem. -/
-theorem step_refines_but_ping (bytes : B → List UInt8) (i : fictionet_engine_http2.Input)
-    (hi : ∀ d, i ≠ .Ping d) : StepRefines bytes i := by
-  cases i with
-  | Tick ms => exact tick_steps bytes ms
-  | RttEstimate ms => exact rtt_steps bytes ms
-  | SettingsTimeout => exact settings_timeout_steps bytes
-  | DrainWire => exact drain_wire_steps bytes
-  | DrainEvent => exact drain_event_steps bytes
-  | DrainFields => exact drain_fields_steps bytes
-  | DecoderError e => exact decoder_error_steps bytes e
-  | CompressionFailure => exact compression_failure_steps bytes
-  | Ping d => exact absurd rfl (hi d)
-  | EndStream id => exact end_steps bytes id
-  | Closed id => exact closed_steps bytes id
-  | TunnelConnected id => exact tunnel_steps bytes id
-
-#print axioms step_refines_but_ping
-
 end Http2EngineLocal
