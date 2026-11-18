@@ -257,20 +257,8 @@ with 2,923 ns for `serde_json` and 1,800 ns for `simd-json` in the same run.
 | `b0c1fa9248` | Plain JSON parser and string scanning |
 | `448683e758` | SIMD JSON string scan and refinement |
 | `b38c401469` | Base64url decode mask optimization |
-| Branch tip | Final verification and benchmark record |
-
-## Open, in order
-
-1. The Mac gate for `736a8a8e97` exited 2 before compilation because the
-   reused checkout had a stale `protocols/httpsig` directory without a
-   manifest. A retry of `88f8b851d5` ended with status 143 and an empty
-   log while waiting for a Mac slot. The integrated gates for `448683e758` and
-   `b38c401469` returned 75 because the Mac is reserved for a main
-   candidate. The branch still needs a gate over both SIMD and JSON
-   translations and specs.
-2. The coordinator owns the Apple M4 hardware tests and benchmark runs.
-   Both Arm instruction ledger rows await an M4 result. The Arm Linux
-   cross-build verified compilation and instruction selection only.
+| `8f22c64315` | SIMD, base64url and JSON verification and benchmarks |
+| `a94c7c9582` | Shared-layer Internet checksum and refinement |
 
 ## Plain checksum measurements
 
@@ -295,3 +283,112 @@ its remainder path. Extending the scalar carry chain from 32 to 72 bytes
 in the scratch snapshot increased the 64-byte median from 3.72 to 4.15 ns.
 The checkout retained its 32-byte threshold. These runs leave the checksum
 lane's active source and proof changes to its owner.
+
+## Shared-layer checksum
+
+Commit `a94c7c9582` adds `fictionet_codec::checksum::internet_simd`.
+Its kernel is in `codec/src/checksum/vector.rs` and its refinement is in
+`CodecMeaning/ChecksumSimd.lean`. The parent module re-exports the new
+entry point. The default and incremental checksum functions are owned by
+the checksum lane. Its per-architecture build at `165e46bfdd` has the same
+benchmark sources and kernel as `b6ce787ca8` after the lane consolidated
+its commits.
+
+The SIMD checksum shuffles each 16-byte vector to put its 16-bit words
+in little-endian registers and accumulates their values along four
+independent 32-bit chains. Each full batch contains 65,536 bytes. The
+largest batch sum is 2,147,450,880. It folds once per batch and uses the
+existing checksum state for the last 0–15 bytes. Storage is fixed
+and the kernel allocates no memory. The only hardware substitution is
+the existing shuffle in [the trust ledger](simd/TRUSTED.md).
+
+| Lean theorem in `CodecMeaning.ChecksumSimd` | Statement |
+| --- | --- |
+| `internet_simd_spec` | The translated entry point returns `Wire.internetChecksum bytes.val` for every machine slice. |
+| `batch_spec` | A batch of at most 65,536 bytes returns the exact 16-bit word sum of its complete vectors and a suffix shorter than 16 bytes. |
+| `chunk_work` | The number of complete chunks times the chunk width, plus the shorter remainder length, equals the input length. |
+| `work_partition` | Across all batches, the kernel has one iteration per complete 16-byte vector, one fold per full batch, and at most fifteen scalar tail bytes. |
+
+The vector path implements the pairing and odd-byte padding in
+[RFC 1071 §1](https://www.rfc-editor.org/rfc/rfc1071.html#section-1)
+and the parallel summation and deferred carries in
+[§2](https://www.rfc-editor.org/rfc/rfc1071.html#section-2). There were
+no ambiguities that required a change to the reference. The first
+[RFC 1071 §3 example](https://www.rfc-editor.org/rfc/rfc1071.html#section-3)
+returns `0x220d`. The Rust example repeats it into a full vector and
+gets `0x441a`. The Lean example appends an odd byte of value 1 and proves
+that the translated entry point returns `0x431a`. Rust compares the
+vector entry point with the bytewise state across vector and batch
+boundaries, including empty, all-zero and all-ones inputs, odd starts and
+messages spanning two full batches.
+
+The codec meaning, JSON spec and SIMD spec builds passed `lake build --wfail`
+with 4,332, 3,962 and 3,665 jobs respectively. The four checksum theorems depend only
+on `propext`, `Classical.choice` and `Quot.sound`. The software proof uses
+the translated plain shuffle. The trust ledger describes how the published
+instruction semantics and hardware tests support the substitution.
+`cargo xtask aeneas --check codec simd proto-json`, Cargo tests, fmt,
+rustdoc and an Arm cross-target test build passed. Strict Clippy passed
+on the combined checksum-lane benchmark snapshot. Strict Clippy on this
+branch reports existing lints in the older core and codec sources.
+The in-tree Divan benchmark uses `Bench::run` on the pinned branch.
+The checksum lane snapshot also has `Bench::steady_state`.
+
+### Checksum comparison
+
+Ryzen 9 9900X on CPU 23. Both paths ran in the same `against` executable
+using the checksum lane's fixture and publication method. Each cell gives
+the median of 10 Divan medians, with the least and greatest in parentheses,
+all in ns. Each timed result was checked against the RFC reference.
+The snapshot is in `../simd-layer-checksum-bench` and the raw runs are
+in its `results-v3-final` and `results-native` directories.
+
+| Bytes | Start | Plain x86-64-v3 | Shared layer x86-64-v3 | Plain native | Shared layer native |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 20 | aligned | 2.88 (2.81–3.07) | 3.47 (3.45–5.75) | 4.01 (2.88–19.80) | 3.52 (3.44–20.80) |
+| 40 | aligned | 3.92 (3.84–4.07) | 3.52 (3.46–3.80) | 5.03 (4.03–19.80) | 3.90 (3.85–7.26) |
+| 64 | aligned | 3.51 (3.48–5.73) | 3.84 (3.80–7.48) | 3.66 (3.59–7.13) | 4.07 (4.00–29.80) |
+| 576 | aligned | 7.13 (7.08–29.73) | 27.83 (27.59–33.93) | 6.63 (6.54–29.80) | 24.54 (24.31–49.73) |
+| 1,460 | aligned | 11.93 (11.86–12.40) | 78.74 (77.49–99.37) | 10.38 (10.10–29.73) | 68.05 (67.36–94.73) |
+| 9,000 | aligned | 48.65 (48.64–49.27) | 635.8 (625.8–656.3) | 27.19 (26.65–49.73) | 535.8 (530.8–550.8) |
+| 65,536 | aligned | 340.5 (340.4–350.5) | 4658 (4608–4929) | 296.6 (240.2–327.8) | 3892 (3866–11270) |
+| 20 | odd | 2.90 (2.88–4.87) | 3.46 (3.40–3.70) | 2.91 (2.81–5.25) | 3.53 (3.50–6.99) |
+| 40 | odd | 3.97 (3.84–6.82) | 3.53 (3.40–3.84) | 4.13 (3.96–19.73) | 3.90 (3.81–19.80) |
+| 64 | odd | 3.65 (3.54–3.88) | 3.84 (3.77–8.57) | 3.76 (3.61–29.73) | 4.07 (4.04–8.35) |
+| 576 | odd | 7.34 (7.28–11.62) | 27.80 (27.66–35.80) | 9.47 (6.89–29.80) | 24.50 (24.38–49.80) |
+| 1,460 | odd | 12.95 (12.64–20.72) | 78.74 (77.49–81.24) | 12.09 (11.70–18.68) | 68.97 (67.36–109.8) |
+| 9,000 | odd | 49.12 (48.64–79.73) | 630.8 (626.3–660.8) | 35.34 (34.48–59.80) | 535.8 (530.7–550.8) |
+| 65,536 | odd | 356.8 (355.3–485.7) | 4648 (4608–4789) | 281.6 (255.3–339.0) | 3922 (3877–12140) |
+
+At x86-64-v3, the shared-layer median leads at 40 bytes. The plain median
+leads at every other measured size at both alignments. With native flags,
+the shared-layer median leads at 20 bytes aligned and 40 bytes at both
+alignments, with overlap across the ten runs. At 576 bytes and above the
+plain median leads across both builds.
+The shared-layer loop uses two byte shuffles, masks and shifts per
+16-byte vector on x86-64-v3. The plain path uses wider loads and defers
+byte swapping to the final fold.
+
+The coordinator's source bundle is
+`../simd-layer-checksum-bench.tar.gz`. It includes the benchmark, the
+checksum differential test and the shared instruction tests. The same
+comparison runs on the M4 with `cargo bench -p fictionet-codec --bench
+against -- fictionet_`, repeated ten times with the default target flags.
+
+## Open, in order
+
+1. The Mac gate for `a94c7c9582` returned 75 because the coordinator's
+   pause is active. Gate `codec`, `codec/verification/meaning`, `simd`,
+   `simd/verification/spec`, `proto-json` and
+   `protocols/json/verification/spec` when it reopens. The checked 8q tip
+   `34e024c98b` lacks this SIMD branch and its SIMD verification targets.
+2. The coordinator owns Apple M4 hardware tests and the timing runs for
+   base64url, JSON and both checksum paths. The two Arm instruction rows
+   still await hardware results. The cross-builds checked compilation
+   and the earlier assembly check verified instruction selection.
+3. A dry merge with checksum lane commit `b6ce787ca8` merges the Rust
+   source cleanly. The shared conflicts are in `Cargo.lock`,
+   `xtask/src/main.rs` and generated codec groups. Keep both manifests'
+   dependencies and regenerate the codec translation after reconciling
+   xtask. The JSON lane tip `bb93587720` still overlaps
+   `ParserMembers.lean` and `ValueProgress.lean` as described above.
