@@ -27,7 +27,10 @@ against `IpSpec.ProbeSucceeded` (`probe_confirms`), queues the
 No reachable state yet holds a pending probe: `send::probe` is a stub that
 refuses, so no Path MTU row has `probe_mtu` set. The taken branch of
 `probe_succeeded_refines` gets its witness once the Rust `probe4`/`probe6`
-exist (brief step 2) and `probe_refines` concludes a pending row. -/
+exist (brief step 2) and `probe_refines` concludes a pending row. The refused
+branch is reached from the constructor (`IpRustRun.run_probe_refused`); the
+spec's taken and refused confirmations on a concrete probed path are
+`IpSatisfiable.ProbeRuns`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip

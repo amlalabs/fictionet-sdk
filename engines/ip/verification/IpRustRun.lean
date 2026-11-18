@@ -3,6 +3,7 @@ import IpRustStep
 import IpRustQueries
 import IpRustEncode
 import IpIcmpEncodable
+import IpRustProbe
 
 /-! # The refinement's hypotheses are met by a run of the translated engine
 
@@ -36,6 +37,13 @@ Closed messages of every kind the engine queues meet `OutgoingIn`
 (`waiting_in`), and for one of them, an IPv4 Echo Reply, `request_of` hands
 up the spec's refused request with the message's one encoding, given as
 octets (`echo4_refused`).
+
+`run_probe_refused` extends `run` by one call: a transport's confirmation
+of a probe for 1400 octets, taken through `CallStep.of_probe_succeeded` as
+the spec's `probeSucceededRefused` (no probe is pending, since the engine
+holds no Path MTU entry), the upper queue growing by the `RefusedSetting`
+notice. The taken confirmation needs a pending probe, which only `probe`
+writes; the spec's own witness of it is `IpSatisfiable.ProbeRuns`.
 
 Still open: runs that put a delivery, a frame, a reassembly or a history row
 into a table, or an ICMP message into the queue, which need the packet and
@@ -592,5 +600,92 @@ theorem echo4_refused : ∃ r, send.request_of sliceBuffer echo4 = ok r ∧
   have same := IpSpec.Interface.icmpEncoded_unique queued enc echo4_encoded
   subst same
   exact ⟨r, hr, hs, hin⟩
+
+
+/-- A run keeps the configuration. -/
+theorem CallRun.config {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {bytes : B → List U8} {s s' : engine.Ip B Q S F H} {m m' : IpSpec.Machine}
+    (run : CallRun bytes inst s m s' m') : s'.config = s.config := by
+  induction run with
+  | refl _ _ _ => rfl
+  | step _ _ now _ ih => exact ih.trans now.config
+
+/-- With no Path MTU entry no confirmation holds: it needs a pending probe. -/
+theorem no_paths_not_succeeded {cfg : IpSpec.Config} {m : IpSpec.Machine} {v : Bool}
+    {src dst : List UInt8} {t mtu : Nat} (empty : m.pathMtu = []) :
+    ¬ IpSpec.ProbeSucceeded cfg m v src dst t mtu := by
+  rintro ⟨-, e, he, -⟩
+  rw [empty] at he
+  simp at he
+
+/-- When the confirmation does not hold, the only admitted step queues the
+refusal. -/
+theorem admitted_probe_refused {cfg : IpSpec.Config} {m m' : IpSpec.Machine} {v : Bool}
+    {src dst : List UInt8} {t mtu : Nat} (bad : ¬ IpSpec.ProbeSucceeded cfg m v src dst t mtu)
+    (adm : IpSpec.Admitted cfg m (.probeSucceeded v src dst t mtu) m') :
+    m' = m.emit (.refusedSetting mtu) := by
+  cases adm with
+  | accept t _ =>
+    cases t with
+    | probeSucceeded _ _ _ _ _ ok => exact absurd ok bad
+    | probeSucceededRefused _ _ _ _ _ _ => rfl
+  | congested lower => exact lower.elim
+
+set_option maxHeartbeats 400000 in
+/-- The run of `run`, then one more call (Fable round-15 finding 3): a
+transport's confirmation of a probe for 1400 octets on the path 192.0.2.1 →
+198.51.100.7. No probe is pending (the engine holds no Path MTU entry), so
+the confirmation does not hold; the translated `step` takes it, the spec's
+`probeSucceededRefused`, and the upper queue grows by the `RefusedSetting`
+notice. The whole is one `CallRun` from the constructor, the last call
+through `CallStep.of_probe_succeeded`. -/
+theorem run_probe_refused : ∃ (s s7 s8 : engine.Ip (Slice U8) 4#usize 2#usize 70#usize 4#usize)
+      (m3 : IpSpec.Machine),
+      engine.Ip.new 4#usize 2#usize 70#usize 4#usize sliceBuffer host 0#u64 = ok (some s) ∧
+      CallRun Slice.val sliceBuffer s start0 s7 m3 ∧ m3 = { start0 with ttl := 7 } ∧
+      engine.Ip.step sliceBuffer s7 (.ProbeSucceeded (.V4 3221225985#u32) peer4 0#u8 1400#u32) =
+        ok (true, s8) ∧
+      ¬ IpSpec.ProbeSucceeded cfg0 m3 false (a4 3221225985#u32) (a4 3325256711#u32) 0 1400 ∧
+      IpSpec.Admitted cfg0 m3 (.probeSucceeded false (a4 3221225985#u32) (a4 3325256711#u32) 0 1400)
+        (m3.emit (.refusedSetting 1400)) ∧
+      (m3.emit (.refusedSetting 1400)).received = m3.received ++ [.refusedSetting 1400] ∧
+      Rel Slice.val s8 (m3.emit (.refusedSetting 1400)) ∧
+      CallRun Slice.val sliceBuffer s start0 s8 (m3.emit (.refusedSetting 1400)) := by
+  obtain ⟨s, _s1, _s2, _s3, _s4, _s5, _s6, s7, _m1, _m2, m3, _o, hs, _rel, _step1, _adm1, _rel1,
+    _ttl1, _step2, _adm2, _rel2, _recv2, _step3, _oe, _hd, _adm3, _rel3, m3e, _empty3, _c3, _for4,
+    _adm4, _rel4, _take4, _adm5, _rel5, _for6, _adm6, _rel6, _take6, _adm7, rel7, runA⟩ := run
+  obtain ⟨s0, hs0, hcfg, -, -⟩ := started
+  have e : s = s0 := by rw [hs] at hs0; simpa using hs0
+  have c7 : s7.config = host := by rw [runA.config, e, hcfg]
+  have bad : ¬ IpSpec.ProbeSucceeded cfg0 m3 false (a4 3221225985#u32) (a4 3325256711#u32) 0 1400 :=
+    no_paths_not_succeeded (by rw [m3e]; rfl)
+  have fit : (m3.emit (.refusedSetting 1400)).Fits cfg0 := by
+    rw [m3e]
+    simp [IpSpec.Machine.Fits, IpSpec.Machine.emit, IpSpec.Interface.start,
+      IpSpec.Machine.storage, IpSpec.storageList, Admission.charge, IpSpec.Output.storage, conf,
+      host]
+  have adm : IpSpec.Admitted cfg0 m3
+      (.probeSucceeded false (a4 3221225985#u32) (a4 3325256711#u32) 0 1400)
+      (m3.emit (.refusedSetting 1400)) :=
+    .accept (.probeSucceededRefused _ _ _ _ _ _ bad) fit
+  obtain ⟨r, s8, go, cfg8, -, out⟩ :=
+    probe_succeeded_refines sliceBuffer Slice.val s7 m3 rel7 (.V4 3221225985#u32) peer4 0#u8 1400#u32
+  have hmsg : IpSpec.Message.probeSucceeded (isV6 peer4) (addr (.V4 3221225985#u32)) (addr peer4)
+      (0#u8).val (1400#u32).val =
+      .probeSucceeded false (a4 3221225985#u32) (a4 3325256711#u32) 0 1400 := by
+    simp [isV6, peer4, addr]
+  rw [c7, hmsg] at out
+  cases r with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at out
+    exact absurd ⟨_, adm⟩ out.2
+  | true =>
+    obtain ⟨m', cs⟩ := CallStep.of_probe_succeeded rel7 go
+    have cadm := cs.admitted
+    rw [c7, hmsg] at cadm
+    have me : m' = m3.emit (.refusedSetting 1400) := admitted_probe_refused bad cadm
+    subst me
+    exact ⟨s, s7, s8, m3, hs, runA, m3e, by rw [step_probe_succeeded]; exact go, bad, adm, rfl,
+      cs.after, runA.trans Slice.val (.step _ _ cs (.refl _ _ cs.after))⟩
 
 end IpRust
