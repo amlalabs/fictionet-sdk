@@ -225,7 +225,7 @@ theorem indexed_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
       RepResult (limitsOf d.limits) (decide (cursor.at.val = 0)) s0 cursor.met (ctxOf d)
         (octs (block.val.drop cursor.at.val)) out.budget.val done (ctxOf d)
         (octs (block.val.drop cursor'.at.val)) cursor'.started cursor'.met out' r ∧
-      (r = .Ok () → cursor.at.val < cursor'.at.val ∧ cursor'.at.val ≤ block.length) := by
+      (r = .Ok () → cursor.at.val < cursor'.at.val ∧ cursor'.at.val ≤ block.length ∧ cursor'.met = cursor.met) := by
   have hcons := here_cons block cursor.at hat
   have hrep := readRep_indexed (limitsOf d.limits) s0 block.val[cursor.at.val]
     (octs (block.val.drop (cursor.at.val + 1))) hb
@@ -276,7 +276,7 @@ theorem indexed_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
         simp only [Hpack.step]; show (Hpack.lookup (tableOf d.table) i.val).map _ = _; rw [hl]; rfl
       rcases hcase with ⟨hfit, rfl, ha2⟩ | ⟨hov, rfl, rfl⟩
       · refine ⟨_, _, _, rfl, ?_⟩; refine ⟨hb2.trans hb1, ha2.holds, ⟨_, some ⟨e, false⟩, hrd hi0, hstep, ?_,
-          by simp [hst, Hpack.Rep.isSizeUpdate], by simp [metAfter]⟩, fun _ => ⟨hlt1, hle1⟩⟩
+          by simp [hst, Hpack.Rep.isSizeUpdate], by simp [metAfter]⟩, fun _ => ⟨hlt1, hle1, rfl⟩⟩
         rw [hn, pending_split] at ha2
         simpa using ha2
       · refine ⟨_, _, _, rfl, ?_⟩; refine ⟨hb1, ha1'.holds,
@@ -513,7 +513,7 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
         (octs (block.val.drop cursor'.at.val)) cursor'.started cursor'.met out' r ∧
       (r = .Ok () → BlockHolds d' ∧ d'.limit = d.limit ∧ d'.pending_min = d.pending_min ∧
         d'.limits = d.limits ∧ d'.max_size = d.max_size ∧
-        cursor.at.val < cursor'.at.val ∧ cursor'.at.val ≤ block.length) := by
+        cursor.at.val < cursor'.at.val ∧ cursor'.at.val ≤ block.length ∧ cursor'.met = cursor.met) := by
   set L := limitsOf d.limits with hL
   set here := octs (block.val.drop cursor.at.val) with hhere
   have hu := ha.used
@@ -595,7 +595,7 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
             have hte := hth.tableOf_eq
             refine ⟨_, _, _, _, rfl, ?_⟩
             refine ⟨hb3.trans hbt, ha3.holds, ⟨rep, some ⟨⟨nm, v⟩, false⟩, hrd, ?_, by simpa using ha3, ?_, ?_⟩,
-              fun _ => ⟨⟨hth.self, ?_, ?_, ?_, hd.pending_le, hd.one⟩, rfl, rfl, rfl, rfl, ?_, hel⟩⟩
+              fun _ => ⟨⟨hth.self, ?_, ?_, ?_, hd.pending_le, hd.one⟩, rfl, rfl, rfl, rfl, ?_, hel, rfl⟩⟩
             · rw [hstep]
               simp [litStep, ctxOf, hte]
             · simp [hst, hsz]
@@ -619,7 +619,7 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
           · rw [hpend] at ha3
             refine ⟨_, _, _, _, rfl, ?_⟩
             refine ⟨hb3.trans hbt, ha3.holds, ⟨rep, some ⟨⟨nm, v⟩, false⟩, hrd, ?_, by simpa using ha3, ?_, ?_⟩,
-              fun _ => ⟨hd, rfl, rfl, rfl, rfl, by show cursor.at.val < e.val; omega, hel⟩⟩
+              fun _ => ⟨hd, rfl, rfl, rfl, rfl, by show cursor.at.val < e.val; omega, hel, rfl⟩⟩
             · rw [hstep]; simp [litStep]
             · simp [hst, hsz]
             · simp [metAfter]
@@ -635,7 +635,7 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
           · rw [hpend] at ha3
             refine ⟨_, _, _, _, rfl, ?_⟩
             refine ⟨hb3.trans hbt, ha3.holds, ⟨rep, some ⟨⟨nm, v⟩, true⟩, hrd, ?_, by simpa using ha3, ?_, ?_⟩,
-              fun _ => ⟨hd, rfl, rfl, rfl, rfl, by show cursor.at.val < e.val; omega, hel⟩⟩
+              fun _ => ⟨hd, rfl, rfl, rfl, rfl, by show cursor.at.val < e.val; omega, hel, rfl⟩⟩
             · rw [hstep]; simp [litStep]
             · simp [hst, hsz]
             · simp [metAfter]
@@ -692,7 +692,8 @@ theorem literal_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8
 
 theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : Slice U8)
     (cursor : decoder.Cursor) (out : decoder.Fields) {done : List Hpack.Decoded}
-    (ha : Arena out done []) (hat : cursor.at.val < block.length) :
+    (ha : Arena out done []) (hat : cursor.at.val < block.length)
+    (hmet : cursor.met = true → d.max_size.val ≤ d.limit.val) :
     ∃ r d' cursor' out', decoder.Decoder.representation d block cursor out =
         ok (r, d', cursor', out') ∧
       out'.budget = out.budget ∧ FieldsHolds out' ∧
@@ -700,7 +701,8 @@ theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : S
         (octs (block.val.drop cursor.at.val)) out.budget.val done (ctxOf d')
         (octs (block.val.drop cursor'.at.val)) cursor'.started cursor'.met out' r ∧
       (r = .Ok () → BlockHolds d' ∧ d'.limit = d.limit ∧ d'.pending_min = d.pending_min ∧
-        d'.limits = d.limits ∧ cursor.at.val < cursor'.at.val ∧ cursor'.at.val ≤ block.length) := by
+        d'.limits = d.limits ∧ cursor.at.val < cursor'.at.val ∧ cursor'.at.val ≤ block.length ∧
+        (cursor'.met = true → d'.max_size.val ≤ d'.limit.val)) := by
   have hlb : cursor.at.val < block.val.length := by simpa using hat
   obtain ⟨b, hb, hbv⟩ := ok_of_spec (Slice.index_usize_spec block cursor.at hlb)
   have hbl := u8_lt b
@@ -718,7 +720,7 @@ theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : S
           (octs (block.val.drop cursor'.at.val)) cursor'.started cursor'.met out' r ∧
         (r = .Ok () → BlockHolds d' ∧ d'.limit = d.limit ∧ d'.pending_min = d.pending_min ∧
           d'.limits = d.limits ∧ cursor.at.val < cursor'.at.val ∧
-          cursor'.at.val ≤ block.length) := by
+          cursor'.at.val ≤ block.length ∧ (cursor'.met = true → d'.max_size.val ≤ d'.limit.val)) := by
     intro k p hp h1 h2 hk
     have hrep : Hpack.Reference.readRep (limitsOf d.limits) cursor.started
         (octs (block.val.drop cursor.at.val)) =
@@ -727,7 +729,8 @@ theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : S
     obtain ⟨r, d', c', o', hl, hb1, hh, hres, hok⟩ := literal_spec d hd block
       { cursor with started := true } p k hp out ha hat cursor.started rfl hrep
     exact ⟨r, d', c', o', hl, hb1, hh, hres, fun h => by
-      obtain ⟨h1, h2, h3, h4, -, h6, h7⟩ := hok h; exact ⟨h1, h2, h3, h4, h6, h7⟩⟩
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hok h
+      exact ⟨h1, h2, h3, h4, h6, h7, fun hm => by rw [h5, h2]; rw [h8] at hm; exact hmet hm⟩⟩
   rw [and_flag]
   by_cases c7 : 128 ≤ b.val
   · simp only [show (b.val &&& (128#u8).val ≠ 0) = True from eq_true (hbits.1.mpr c7),
@@ -735,7 +738,9 @@ theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : S
     obtain ⟨r, c', o', hi, hb1, hh, hres, hok⟩ := indexed_spec d hd block
       { cursor with started := true } out ha hat (by rw [hb']; exact c7) cursor.started rfl
     simp only [hi, bind_ok]
-    exact ⟨_, _, _, _, rfl, hb1, hh, hres, fun h => ⟨hd, rfl, rfl, rfl, hok h⟩⟩
+    exact ⟨_, _, _, _, rfl, hb1, hh, hres, fun h => by
+      obtain ⟨h1, h2, h3⟩ := hok h
+      exact ⟨hd, rfl, rfl, rfl, h1, h2, fun hm => by rw [h3] at hm; exact hmet hm⟩⟩
   have n7 : ¬ (b.val &&& (128#u8).val ≠ 0) := fun h => c7 (hbits.1.mp h)
   simp only [n7, decide_false, Bool.false_eq_true, ↓reduceIte, and_flag]
   by_cases c6 : 64 ≤ b.val
@@ -751,7 +756,7 @@ theorem representation_spec (d : decoder.Decoder) (hd : BlockHolds d) (block : S
       (by rw [hb']; exact c5) (by rw [hb']; omega)
     simp only [hs, bind_ok]
     exact ⟨_, _, _, _, rfl, rfl, ha.holds, hres, fun h => by
-      obtain ⟨h1, h2, h3, h4, -, h6, h7⟩ := hok h; exact ⟨h1, h2, h3, h4, h6, h7⟩⟩
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hok h; exact ⟨h1, h2, h3, h4, h6, h7, h5⟩⟩
   have n5 : ¬ (b.val &&& (32#u8).val ≠ 0) := fun h => c5 ((hbits.2.2.1 (by omega)).mp h)
   simp only [n5, decide_false, Bool.false_eq_true, ↓reduceIte]
   by_cases c4 : 16 ≤ b.val
