@@ -77,21 +77,21 @@ variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)
   {cl : core.clone.Clone B} {bytes : B → Slice U8} {c : DhcpEngineSpec.ClientConfig}
   {E : Type} {einst : Entropy E} {e : E} {r : DhcpEngineSpec.Entropy}
 
-/-- An input step at a call that `within` admitted keeps the invariant and
+/-- A step inside a call that `within` admitted, which moves the counters
+no further than a timer step (`TimerEffects`), keeps the invariant and
 leaves the pump's three rounds of budget. -/
-theorem Inv.input {msg : Received B → DhcpEngineSpec.Message} {s s' : Client B OFFERS OUT}
-    {a a' : DhcpEngineSpec.ClientState} {m : DhcpEngineSpec.Message} (hi : Inv msg c s a)
+theorem Inv.effects {msg : Received B → DhcpEngineSpec.Message} {s s' : Client B OFFERS OUT}
+    {a a' : DhcpEngineSpec.ClientState} (hi : Inv msg c s a)
     (hn : a.now ≤ limit) (hix : a.entropyIndex ≤ limit) (ht : a.tries ≤ limit)
-    (hstep : DhcpEngineSpec.ClientInputStep c r a m a') (hf : Frame msg c s s')
-    (hc : DhcpEngineSpec.ClientOutputBound.charge a' ≤ c.outputCapacity) :
+    (e : TimerEffects a a') (hf : Frame msg c s s')
+    (hc : DhcpEngineSpec.ClientOutputBound.charge a' ≤ c.outputCapacity)
+    (hcp : CandidatePhase a') :
     Inv msg c s' a' ∧ Budget 3 a' := by
-  have e := input_effects hstep
   have hb' : Budget 3 a' := by
     refine ⟨e.now ▸ hn, ?_, ?_⟩
     · have := e.entropy; unfold limit at *; omega
     · have := e.tries; unfold limit at *; omega
-  refine ⟨⟨hb'.within, ?_, ?_, hc, hf.facts hi.facts, hf.chosen hi.chosen, ?_,
-    candidatePhase_input hi.candidate hstep⟩, hb'⟩
+  refine ⟨⟨hb'.within, ?_, ?_, hc, hf.facts hi.facts, hf.chosen hi.chosen, ?_, hcp⟩, hb'⟩
   · rcases e.started with h | h <;> rw [h, e.now]
     exact hi.started
   · rcases e.requestAt with h | h <;> rw [h, e.now]
@@ -99,6 +99,16 @@ theorem Inv.input {msg : Received B → DhcpEngineSpec.Message} {s s' : Client B
   · obtain ⟨ys, hys, hplain⟩ := e.outputs
     rw [hf.ahead, e.releasing, hys]
     exact hi.ahead.append_plain hplain
+
+/-- An input step at a call that `within` admitted keeps the invariant and
+leaves the pump's three rounds of budget. -/
+theorem Inv.input {msg : Received B → DhcpEngineSpec.Message} {s s' : Client B OFFERS OUT}
+    {a a' : DhcpEngineSpec.ClientState} {m : DhcpEngineSpec.Message} (hi : Inv msg c s a)
+    (hn : a.now ≤ limit) (hix : a.entropyIndex ≤ limit) (ht : a.tries ≤ limit)
+    (hstep : DhcpEngineSpec.ClientInputStep c r a m a') (hf : Frame msg c s s')
+    (hc : DhcpEngineSpec.ClientOutputBound.charge a' ≤ c.outputCapacity) :
+    Inv msg c s' a' ∧ Budget 3 a' :=
+  Inv.effects hi hn hix ht (input_effects hstep) hf hc (candidatePhase_input hi.candidate hstep)
 
 /-- `receive`, two-sided: the message is taken (`none`) exactly when the
 client has room, and then the call is the spec's `receive` operation and

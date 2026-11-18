@@ -154,6 +154,9 @@ DHCPRELEASE. -/
 /-- Receiving a message: `receive` and `fullReceive`, then the pump. -/
 @[default_target] lean_lib DhcpClientReceive
 
+/-- The address check: `clear`, `conflict`, `fullProbe`, `staleProbe`. -/
+@[default_target] lean_lib DhcpClientProbe
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
