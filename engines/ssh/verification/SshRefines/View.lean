@@ -1,5 +1,5 @@
 import FictionetEngineSsh
-import SshEngineSpec
+import SshCapacity
 import SshRefines.Ring
 
 /-! # The translated state as the spec's state
@@ -400,15 +400,28 @@ structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
   channelLimit : c.channelLimit = st.channel_limit.val
   bufferLimit : c.bufferLimit = st.buffer_limit.val
 
+/-- Machine bounds on the trusted settings: each queue limit leaves room
+below the largest `usize` for the entries the spec reserves past it (two
+for terminal failure, three for an exchange), so a queue never needs more
+entries than memory can index. -/
+structure Limits (st : engine.Settings) : Prop where
+  output : st.output_limit.val + 4 < Usize.max
+  notices : st.notice_limit.val + 4 < Usize.max
+  transport : st.transport_limit.val + 4 < Usize.max
+
 end View
 
 open View
 
-/-- The translated state `s` stands for the spec state `a`. -/
+/-- The translated state `s` stands for the spec state `a`, a state the
+spec reaches from its start. Reachability carries every bound the spec
+proves of its reachable states (`SshSpec.Memory`). -/
 structure Rel {B N M A W : Type} (m : Model B N M A) (c : SshSpec.Config)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) : Prop where
   wf : Wf s
   agrees : Agrees s.settings c
+  limits : Limits s.settings
+  reach : SshSpec.Capacity.Steps c (SshSpec.initial c) a
   view : view m c s = a
 
 end SshRefines

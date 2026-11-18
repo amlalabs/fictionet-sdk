@@ -46,6 +46,15 @@ structure KexFits (a : SshSpec.State) : Prop where
   transport : a.transportReady.length < Usize.max
   draw : a.randomIndex + 1 < 2 ^ 64
 
+/-- The draw counter stays below 2^64: one draw per key exchange. The spec
+counts draws without bound, so this is a named hypothesis of the steps that
+begin an exchange. -/
+def DrawFits (a : SshSpec.State) : Prop := a.randomIndex + 1 < 2 ^ 64
+
+theorem Rel.kexFits {m : Model B N M A} {c : SshSpec.Config} {s : engine.Ssh B W A N M}
+    {a : SshSpec.State} (r : Rel m c s a) (draw : DrawFits a) : KexFits a :=
+  ⟨r.transportFits, draw⟩
+
 theorem begin_exchange_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
     (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi m c s.world)
@@ -72,24 +81,35 @@ theorem begin_exchange_spec (bi : world.Bytes B) (wi : world.World W B N M)
 theorem rekey_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (fits : KexFits a) :
+    (laws : Laws bi wi m c s.world) (draw : DrawFits a) :
     StepRefines bi wi ai m c .Rekey .rekey s a := by
-  obtain ⟨wf, ag, rfl⟩ := r
+  have fits := r.kexFits draw
+  have hv := r.view
+  subst hv
+  have wf := r.wf
   by_cases hc : s.closed
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_rekey, hc], rfl⟩
+  · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_rekey, hc]) ?_
+    rintro ⟨t, st⟩
+    cases st
+    simp_all [view]
   by_cases hi : s.identification_sent
   · by_cases hx : s.exchange.isSome
-    · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_rekey, hc, hi, hx,
-        core.option.Option.is_some], rfl⟩
+    · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_rekey, hc, hi, hx,
+        core.option.Option.is_some]) ?_
+      rintro ⟨t, st⟩
+      cases st
+      simp_all [view]
     obtain ⟨s', hb, wf', k, v⟩ := begin_exchange_spec bi wi ai m c s wf laws fits
-    refine ⟨some .None, s', by simp [step.Ssh.step, step.Ssh.on_rekey, hc, hi, hx,
-      core.option.Option.is_some, hb], ?_⟩
-    refine ⟨_, ?_, rel_after ag wf' k, k.world⟩
+    refine taken (s' := s') (obs := .None) r (by simp [step.Ssh.step, step.Ssh.on_rekey, hc, hi,
+      hx, core.option.Option.is_some, hb]) wf' k.settings k.world ?_
     rw [v]
     have idle : (view m c s).exchange = none := by
       simp [view]; simpa using hx
     simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ .rekey _ valid
       (SshSpec.EngineStep.rekey _ (live_of hc) (by simpa [view] using hi) idle)
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_rekey, hc, hi], rfl⟩
+  · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_rekey, hc, hi]) ?_
+    rintro ⟨t, st⟩
+    cases st
+    simp_all [view]
 
 end SshRefines

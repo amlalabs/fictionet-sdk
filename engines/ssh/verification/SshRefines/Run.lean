@@ -43,18 +43,22 @@ def kexOf (k : Ssh.KexInit) : types.KexInit Bt :=
 def bytesInst : world.Bytes Bt where
   corecloneCloneInst := { clone := fun b => ok b }
   coreconvertAsRefSelfSliceU8Inst :=
-    { as_ref := fun b => if h : b.length ≤ Usize.max then
-        ok (Slice.from (b.map (fun x => ({ bv := x.toBitVec } : Std.U8))) (by simpa using h))
-      else fail .panic }
+    { as_ref := fun b =>
+        ok (Slice.from ((b.take Usize.max).map (fun x => ({ bv := x.toBitVec } : Std.U8)))
+          (by simp only [List.length_map, List.length_take]; omega)) }
   empty := ok []
   part := fun b start stop => ok ((b.drop start.val).take (stop.val - start.val))
 
 def emptyMaterial : SshSpec.Material :=
   ⟨⟨[], [], [], [], [], [], [], []⟩, ⟨[], [], []⟩, ⟨[], [], []⟩⟩
 
-/-- Bytes are themselves; numbers and materials are the spec's. -/
+/-- Bytes are themselves, up to the most memory can hold (every value the
+run uses is far shorter); numbers and materials are the spec's. -/
 noncomputable def model : Model Bt Int SshSpec.Material Unit :=
-  ⟨id, id, id, fun _ => config.accounts⟩
+  ⟨fun b => b.take Usize.max, id, id, fun _ => config.accounts⟩
+
+theorem take_max {l : Bt} (h : l.length ≤ 4294967295) : l.take Usize.max = l :=
+  List.take_of_length_le (by scalar_tac)
 
 /-- A size as a u64, saturated at the largest one. -/
 def saturate (n : Nat) : Std.U64 := { bv := BitVec.ofNat 64 (min n (2 ^ 64 - 1)) }
@@ -69,8 +73,8 @@ theorem saturate_val (n : Nat) : (saturate n).val = min n (2 ^ 64 - 1) := by
 noncomputable def worldInst : world.World Unit Bt Int SshSpec.Material where
   identification := fun _ => ok ⟨config.identification.proto, config.identification.software,
     config.identification.comments⟩
-  ident_valid := fun _ v => ok (config.codec.identificationValid ⟨v.proto, v.software, v.comments⟩)
-  ident_body := fun _ v => ok (config.codec.identificationBody ⟨v.proto, v.software, v.comments⟩)
+  ident_valid := fun _ v => ok (config.codec.identificationValid (ident model v))
+  ident_body := fun _ v => ok (config.codec.identificationBody (ident model v))
   offer := fun _ e => ok (kexOf (config.offer e.val))
   cookie := fun _ i => ok (config.crypto.cookie i.val)
   kex_payload := fun _ _ => ok []
@@ -136,18 +140,24 @@ theorem agrees : Agrees settings config := by
 
 theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by decide
 
+/-- The queue limits leave room below the largest `usize`. -/
+theorem limits : Limits settings := by
+  refine ⟨?_, ?_, ?_⟩ <;> simp only [settings] <;> scalar_tac
+
 theorem laws : Laws bytesInst worldInst model config () := by
-  refine ⟨⟨[], rfl, rfl⟩, ⟨_, rfl, by simp [ident, model]⟩, fun v => by simp [worldInst, ident, model],
-    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => rfl, fun b => rfl, fun b h => ?_,
-    fun x => rfl, fun x => ⟨_, rfl, saturate_val _⟩,
+  have cookie : ∀ i, (config.crypto.cookie i).length = 16 := config_valid.2.2.2.2.1
+  refine ⟨⟨[], rfl, by simp [model]⟩, ⟨_, rfl, ?_⟩, fun v => by simp [worldInst],
+    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, take_max (by rw [cookie]; decide)⟩, fun x => rfl,
+    fun b => rfl, fun b => ?_, fun x => rfl, fun x => ⟨_, rfl, saturate_val _⟩,
     fun k => ⟨32768#u64, rfl, by simp [config, SshSpec.Satisfiable.codec], by decide⟩⟩
+  · simp only [ident, model, config, Option.map_none]
+    rw [take_max (by decide), take_max (by decide)]
   · simp only [kexOf, kex, model]
-    simp [config, SshSpec.Satisfiable.offer, vecOf_val, u32]
-  have h' : b.length ≤ Usize.max := h
-  refine ⟨_, by simp only [bytesInst]; rw [dite_eq_left h'], ?_⟩
+    simp (disch := decide) [config, SshSpec.Satisfiable.offer, vecOf_val, u32, take_max]
+  refine ⟨_, rfl, ?_⟩
   rw [Slice.from_val]
-  simp only [List.map_map]
-  conv => rhs; rw [← List.map_id b]
+  simp only [List.map_map, model]
+  conv => rhs; rw [← List.map_id (b.take Usize.max)]
   rfl
 
 /-- Identify is taken in a live, unidentified state with room. -/
@@ -162,24 +172,6 @@ theorem identify_enabled {B N M A W : Type} (bi : world.Bytes B) (wi : world.Wor
     (types.TransportOutput.Identification v) (below_setting (by rw [← ag.outputLimit]; exact room))
   exact ⟨{ s with identification_sent := true, output := r' }, by simp [step.Ssh.step, step.Ssh.on_identify, live, once,
     output_room_spec bi wi ai c s wf ag, room, hv, hpush]⟩
-
-theorem identify_result {a t : SshSpec.State} {o : SshSpec.Observation} {c : SshSpec.Config}
-    (h : SshSpec.Transition c a .identify o t) :
-    t = { a with identificationSent := true, output := a.output ++ [.identification c.identification] } := by
-  cases h with
-  | step _ _ _ st => cases st; rfl
-  | refused _ _ app _ => simp [SshSpec.applicationCommand] at app
-  | silentFailure _ _ _ _ _ _ _ _ input _ _ _ _ => simp at input
-
-theorem drainTransport_result {a t : SshSpec.State} {o : SshSpec.Observation} {c : SshSpec.Config}
-    (h : SshSpec.Transition c a .drainTransport o t) :
-    t.output = a.output.tail ∧ t.notices = a.notices := by
-  cases h with
-  | step _ _ _ st => cases st with | drainTransport _ _ head => simp [head]
-  | refused _ _ app _ => simp [SshSpec.applicationCommand] at app
-  | emptyTransport _ empty => simp [empty]
-  | silentFailure _ _ _ _ _ _ _ _ input _ _ _ _ => simp at input
-
 
 /-- A step that refines its spec input and returns an observation is a
 transition between the views. -/
@@ -236,12 +228,8 @@ theorem disconnect_returns (s : engine.Ssh Bt Unit Unit Int SshSpec.Material) (r
   simp at h
   rw [← h.1]; rfl
 
-theorem fits_empty {α : Type} : ([] : List α).length + 2 < Usize.max := by
-  simp only [List.length_nil]
-  scalar_tac
-
 /-- A concrete run of the translated engine. Every step's hypotheses hold
-(valid configuration, world laws, relation, `Fits`), every step returns an
+(valid configuration, world laws, relation), every step returns an
 observation, and the views of the translated states form a spec run from
 `SshSpec.initial config`. -/
 theorem run_example :
@@ -264,7 +252,7 @@ theorem run_example :
       SshSpec.Transition config (view model config s₄) .drainNotice
         (SshRefines.observation model config o₅) (view model config s₅) := by
   obtain ⟨s₀, hnew, r₀, _⟩ := new_builds bytesInst worldInst accountsInst model config config_valid
-    settings () () laws agrees rfl
+    settings () () laws agrees limits rfl
   have init := r₀.view
   -- identify
   obtain ⟨s₁', hid⟩ := identify_enabled bytesInst worldInst accountsInst model config s₀ r₀.wf
@@ -285,16 +273,9 @@ theorem run_example :
   obtain ⟨o₂, s₂, h₂, tr₂, r₂⟩ := advance
     (drainTransport_refines bytesInst worldInst accountsInst model config config_valid s₁' _ r₁)
     (drainTransport_returns s₁')
-  have a₁ := identify_result tr₁
-  obtain ⟨out₂, not₂⟩ := drainTransport_result tr₂
-  have empty₂ : (view model config s₂).output = [] := by
-    rw [out₂, a₁]; rfl
-  have quiet₂ : (view model config s₂).notices = [] := by
-    rw [not₂, a₁]; rfl
   -- the application disconnects
   obtain ⟨o₃, s₃, h₃, tr₃, r₃⟩ := advance
-    (disconnect_refines bytesInst worldInst accountsInst model config config_valid s₂ _ r₂ laws
-      ⟨by rw [empty₂]; exact fits_empty, by rw [quiet₂]; exact fits_empty⟩ 11#u32)
+    (disconnect_refines bytesInst worldInst accountsInst model config config_valid s₂ _ r₂ laws 11#u32)
     (disconnect_returns s₂ 11#u32)
   -- drain the farewell, then the notice
   obtain ⟨o₄, s₄, h₄, tr₄, r₄⟩ := advance

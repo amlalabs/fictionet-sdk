@@ -26,12 +26,19 @@ theorem no_more_auth_methods : u32 engine.NO_MORE_AUTH_METHODS = 14 := by
 theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (fits : Fits a) (kf : KexFits a) (names : NamesFit a)
+    (laws : Laws bi wi m c s.world) (draw : DrawFits a)
     (elapsed : Std.U64) (time : TickFits a elapsed.val) :
     StepRefines bi wi ai m c (.Tick elapsed) (.tick elapsed.val) s a := by
-  obtain ⟨wf, ag, rfl⟩ := r
+  have fits := r.fits
+  have kf := r.kexFits draw
+  have hv := r.view
+  subst hv
+  have wf := r.wf
   by_cases hc : s.closed
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_tick, hc], rfl⟩
+  · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_tick, hc]) ?_
+    rintro ⟨t, st⟩
+    cases st
+    simp_all [view]
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.now) (y := elapsed)
     (by unfold TickFits at time; simp [view] at time; scalar_tac))
   let s1 := { s with now := i }
@@ -39,8 +46,6 @@ theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
     simp [s1, view, hiv]
   have wf1 : Wf s1 := { wf with }
   have an := active_is_none_spec bi wi ai m c s1 laws
-    ⟨fun x hx => names.service x (by simpa [s1, view] using hx),
-     by simpa [s1, view] using names.authService⟩
   have due := rekey_due_spec bi wi ai m c s1
   have kf1 : KexFits (view m c s1) :=
     ⟨by have := kf.transport; simpa [s1, view] using this,
@@ -60,12 +65,11 @@ theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
       Keeps s s' → view m c s' = SshSpec.tick c (view m c s) elapsed.val →
       StepRefines bi wi ai m c (.Tick elapsed) (.tick elapsed.val) s (view m c s) := by
     intro s' h w k v
-    refine ⟨some .None, s', by simp [step.Ssh.step, step.Ssh.on_tick, hc, h], _, ?_,
-      rel_after ag w k, k.world⟩
+    refine taken (obs := .None) r (by simp [step.Ssh.step, step.Ssh.on_tick, hc, h]) w k.settings k.world ?_
     rw [v]
     simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ _ _ valid spec_step
   have timeout : (s.settings.auth_timeout ≤ i) ↔ c.authTimeout ≤ i.val := by
-    rw [ag.authTimeout]; exact UScalar.le_equiv _ _
+    rw [r.agrees.authTimeout]; exact UScalar.le_equiv _ _
   -- The rekey branch, shared by both outcomes of the authentication test.
   have rest : ∃ s', (do
         let b1 ← engine.Ssh.rekey_due bi wi ai s1

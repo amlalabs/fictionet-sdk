@@ -57,15 +57,27 @@ def ReportFits (a : SshSpec.State) (bytes : Nat) : Prop := a.transmitted + bytes
 theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (fits : KexFits a) (epoch bytes : Std.U64)
+    (laws : Laws bi wi m c s.world) (draw : DrawFits a) (epoch bytes : Std.U64)
     (report : ReportFits a bytes.val) :
     StepRefines bi wi ai m c (.Transmitted epoch bytes) (.transmitted epoch.val bytes.val) s a := by
-  obtain ⟨wf, ag, rfl⟩ := r
+  have fits := r.kexFits draw
+  have hv := r.view
+  subst hv
+  have wf := r.wf
   by_cases hc : s.closed
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_transmitted, hc], rfl⟩
+  · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_transmitted, hc]) ?_
+    rintro ⟨t, st⟩
+    cases st
+    simp_all [view]
   by_cases hu : s.unaccounted = some epoch
   swap
-  · refine ⟨none, s, ?_, rfl⟩
+  · refine not_taken ?_ ?_
+    rotate_left
+    · rintro ⟨t, st⟩
+      cases st
+      rename_i pending
+      apply hu
+      cases h : s.unaccounted <;> simp_all [view]
     cases h : s.unaccounted with
     | none => simp [step.Ssh.step, step.Ssh.on_transmitted, hc, h, engine.holds_u64]
     | some x =>
@@ -103,7 +115,7 @@ theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
       StepRefines bi wi ai m c (.Transmitted epoch bytes) (.transmitted epoch.val bytes.val) s
         (view m c s) := by
     intro s' h w k v
-    refine ⟨some .None, s', step_eq s' h, _, ?_, rel_after ag w k, k.world⟩
+    refine taken (obs := .None) r (step_eq s' h) w k.settings k.world ?_
     rw [v]
     simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ _ _ valid spec_step
   have teq : SshSpec.transmitted c (view m c s) epoch.val bytes.val =

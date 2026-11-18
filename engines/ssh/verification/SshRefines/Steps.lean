@@ -29,8 +29,9 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (m : Model B N M 
   -- A clone is a second handle to the same value.
   cloneMaterial : ∀ x, wi.clone_material w x = ok x
   cloneBytes : ∀ b, bi.corecloneCloneInst.clone b = ok b
-  -- A byte value that fits in memory is read as a slice of its bytes.
-  asRef : ∀ b, (m.bytes b).length ≤ Usize.max →
+  -- A byte value is read as a slice of its bytes: a buffer's length fits in
+  -- memory (`bytes_fit`).
+  asRef : ∀ b,
     ∃ sl, bi.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val.map u8 = m.bytes b
   -- The codec's measurements (`Codec.messageSendValid`, `encodedSize`,
   -- `sendPayloadLimit`). A size reads as itself, saturated at the largest
@@ -49,9 +50,18 @@ def observation (m : Model B N M A) (c : SshSpec.Config) :
   | .Notice n => .notice (n.map (notice m c))
   | .Refused => .refused
 
+/-- A buffer's length fits in memory. -/
+theorem bytes_fit {bi : world.Bytes B} {wi : world.World W B N M} {m : Model B N M A}
+    {c : SshSpec.Config} {w : W} (laws : Laws bi wi m c w) (b : B) :
+    (m.bytes b).length ≤ Usize.max := by
+  obtain ⟨sl, _, hv⟩ := laws.asRef b
+  rw [← hv, List.length_map]
+  exact sl.property
+
 /-- The step of input `i` refines the spec's input `si` from every related
-state: it returns normally; an observation is a spec transition to a related
-state; no observation leaves the state as it was. -/
+state: it returns normally. An observation is a spec transition to a
+related state. No observation leaves the state as it was, and then the spec
+has no step for `si` either: the engine waits only when the spec does. -/
 def StepRefines (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (i : step.Input B N) (si : SshSpec.Input)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) : Prop :=
@@ -59,7 +69,45 @@ def StepRefines (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Acco
     match o with
     | some obs => ∃ a', SshSpec.Transition c a si (observation m c obs) a' ∧ Rel m c s' a' ∧
         s'.world = s.world
-    | none => s' = s
+    | none => s' = s ∧ ¬ ∃ t, SshSpec.EngineStep c a si t
+
+/-- A spec transition from a related state keeps the relation: the settings
+are unchanged and the new spec state is reached in one more step. -/
+theorem Rel.next {m : Model B N M A} {c : SshSpec.Config} {s s' : engine.Ssh B W A N M}
+    {a : SshSpec.State} {si : SshSpec.Input} {o : SshSpec.Observation} (r : Rel m c s a)
+    (wf : Wf s') (settings : s'.settings = s.settings)
+    (tr : SshSpec.Transition c a si o (View.view m c s')) : Rel m c s' (View.view m c s') :=
+  ⟨wf, by rw [settings]; exact r.agrees, by rw [settings]; exact r.limits,
+    Relation.ReflTransGen.tail r.reach ⟨si, o, tr⟩, rfl⟩
+
+/-- A taken step: the translated step's observation is a spec transition. -/
+theorem taken {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Accounts A B}
+    {m : Model B N M A} {c : SshSpec.Config} {i : step.Input B N} {si : SshSpec.Input}
+    {s s' : engine.Ssh B W A N M} {a : SshSpec.State} {obs : step.Observation B N M}
+    (r : Rel m c s a) (h : step.Ssh.step bi wi ai s i = ok (some obs, s')) (wf : Wf s')
+    (settings : s'.settings = s.settings) (world : s'.world = s.world)
+    (tr : SshSpec.Transition c a si (observation m c obs) (view m c s')) :
+    StepRefines bi wi ai m c i si s a :=
+  ⟨some obs, s', h, _, tr, r.next wf settings tr, world⟩
+
+/-- A step not taken: the state is unchanged and the spec has no step. -/
+theorem not_taken {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Accounts A B}
+    {m : Model B N M A} {c : SshSpec.Config} {i : step.Input B N} {si : SshSpec.Input}
+    {s : engine.Ssh B W A N M} {a : SshSpec.State}
+    (h : step.Ssh.step bi wi ai s i = ok (none, s)) (no : ¬ ∃ t, SshSpec.EngineStep c a si t) :
+    StepRefines bi wi ai m c i si s a :=
+  ⟨none, s, h, rfl, no⟩
+
+/-- A refused application command: the spec has no step, so its
+transition is the refusal, and the state is unchanged. -/
+theorem refused {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Accounts A B}
+    {m : Model B N M A} {c : SshSpec.Config} {i : step.Input B N} {si : SshSpec.Input}
+    {s : engine.Ssh B W A N M} {a : SshSpec.State} (valid : c.Valid) (r : Rel m c s a)
+    (h : step.Ssh.step bi wi ai s i = ok (some .Refused, s))
+    (application : SshSpec.applicationCommand si = true)
+    (no : ¬ ∃ t, SshSpec.EngineStep c a si t) :
+    StepRefines bi wi ai m c i si s a :=
+  ⟨some .Refused, s, h, a, SshSpec.Transition.refused _ _ valid application no, r, rfl⟩
 
 
 /-! ## Draining -/
@@ -68,11 +116,12 @@ theorem drainTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a) :
     StepRefines bi wi ai m c .DrainTransport .drainTransport s a := by
-  obtain ⟨wf, ag, rfl⟩ := r
+  have hv := r.view
+  subst hv
+  have wf := r.wf
   obtain ⟨r', hpop, hheld, _⟩ := pop_spec s.output (ringList s.output) wf.output
-  refine ⟨some (.Transport (ringList s.output).head?), { s with output := r' },
-    by simp [step.Ssh.step, hpop], ?_⟩
-  refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds hheld }, ag, rfl⟩, rfl⟩
+  refine taken (s' := { s with output := r' }) (obs := .Transport (ringList s.output).head?) r
+    (by simp [step.Ssh.step, hpop]) { wf with output := ringWf_of_holds hheld } rfl rfl ?_
   have tail : view m c { s with output := r' } =
       { view m c s with output := (view m c s).output.tail } := by
     simp [view, ringList_of_holds hheld, List.map_tail]
@@ -95,11 +144,12 @@ theorem drainNotice_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a) :
     StepRefines bi wi ai m c .DrainNotice .drainNotice s a := by
-  obtain ⟨wf, ag, rfl⟩ := r
+  have hv := r.view
+  subst hv
+  have wf := r.wf
   obtain ⟨r', hpop, hheld, _⟩ := pop_spec s.notices (ringList s.notices) wf.notices
-  refine ⟨some (.Notice (ringList s.notices).head?), { s with notices := r' },
-    by simp [step.Ssh.step, hpop], ?_⟩
-  refine ⟨_, ?_, ⟨{ wf with notices := ringWf_of_holds hheld }, ag, rfl⟩, rfl⟩
+  refine taken (s' := { s with notices := r' }) (obs := .Notice (ringList s.notices).head?) r
+    (by simp [step.Ssh.step, hpop]) { wf with notices := ringWf_of_holds hheld } rfl rfl ?_
   have tail : view m c { s with notices := r' } =
       { view m c s with notices := (view m c s).notices.tail } := by
     simp [view, ringList_of_holds hheld, List.map_tail]
@@ -142,11 +192,24 @@ theorem identify_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
     (laws : Laws bi wi m c s.world) :
     StepRefines bi wi ai m c .Identify .identify s a := by
-  obtain ⟨wf, ag, rfl⟩ := r
+  have hv := r.view
+  subst hv
+  have wf := r.wf
+  have ag := r.agrees
+  have no : (s.closed = true ∨ s.identification_sent = true ∨
+      ¬ (ringList s.output).length < c.outputLimit) →
+      ¬ ∃ t, SshSpec.EngineStep c (view m c s) .identify t := by
+    rintro h ⟨t, st⟩
+    cases st with
+    | identify live once room =>
+      simp only [view] at live once
+      simp only [SshSpec.outputRoom, view, List.length_map] at room
+      rcases h with h | h | h <;> simp_all
   by_cases hc : s.closed
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_identify, hc], rfl⟩
+  · exact not_taken (by simp [step.Ssh.step, step.Ssh.on_identify, hc]) (no (Or.inl hc))
   by_cases hi : s.identification_sent
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi], rfl⟩
+  · exact not_taken (by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi])
+      (no (Or.inr (Or.inl hi)))
   have room_eq := output_room_spec bi wi ai c s wf ag
   by_cases room : (ringList s.output).length < c.outputLimit
   · obtain ⟨v, hv, hvv⟩ := laws.identification
@@ -154,9 +217,9 @@ theorem identify_refines (bi : world.Bytes B) (wi : world.World W B N M)
       below_setting (by rw [← ag.outputLimit]; exact room)
     obtain ⟨r', hpush, hheld⟩ := push_spec s.output (ringList s.output) wf.output
       (types.TransportOutput.Identification v) fits
-    refine ⟨some .None, { s with identification_sent := true, output := r' },
-      by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi, room_eq, room, hv, hpush], ?_⟩
-    refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds hheld }, ag, rfl⟩, rfl⟩
+    refine taken (s' := { s with identification_sent := true, output := r' }) (obs := .None) r
+      (by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi, room_eq, room, hv, hpush])
+      { wf with output := ringWf_of_holds hheld } rfl rfl ?_
     have live : (view m c s).closed = false := by simpa [view] using hc
     have once : (view m c s).identificationSent = false := by simpa [view] using hi
     have room' : SshSpec.outputRoom c (view m c s) := by
@@ -168,6 +231,7 @@ theorem identify_refines (bi : world.Bytes B) (wi : world.World W B N M)
       simp [view, ringList_of_holds hheld, output, hvv]
     rw [after]
     simpa [observation, SshSpec.observe] using st
-  · exact ⟨none, s, by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi, room_eq, room], rfl⟩
+  · exact not_taken (by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi, room_eq, room])
+      (no (Or.inr (Or.inr room)))
 
 end SshRefines
