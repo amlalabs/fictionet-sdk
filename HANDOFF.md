@@ -19,7 +19,15 @@ Built with `lake build --wfail`: QuicProtoSpec; quic-conn (whole package, at `b0
 
 ## Liveness task 2
 
-Not started, on the coordinator's instruction: Fable is writing the exact constructors, premises, invariants, re-proof order and witnesses to `crm/ideas/quic-liveness-task2-fable-20261118.md`. It had not appeared by the end of this round. Re-confirmed against the code at the tip before stopping (brief claims 3, 4, 8, 9): `Step.probe` and `Step.lost` have no timer or threshold premise (only `RecoveryContract.probe`/`.loss`); `Step.recovery` takes any `deadline` and `pto` (Q2-4); `SendPermit` has no burst term (`paced` is a run property); `Rtt.shared` is core's `RttSpec.Quic.State`. Also: `Rtt` and `initialRtt` are defined after `Machine` (QuicConnEngineSpec ~1950), so they must move above it for the new `rtt` field; quic-endpoint keeps its own `pto` per binding from `ConnectionPort.currentPto` and does not import the connection; QuicStreamsConnInterface reads `s.pto` once (a `Machine.pto` function keeps it). Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, the window half of `FirstRoom` and QUIC-H2's higher-key case wait on it.
+Started late in the round on the side branch `rebuild/quic-complete-task2` (WIP commit `026d234e98`, does not build yet). The lane branch stays clean until the whole package builds; then the change lands here as one commit. Fable's note `crm/ideas/quic-liveness-task2-fable-20261118.md` arrived late in the round.
+
+Re-confirmed against the code: the patch applies to `10234b063a`; with it and the two new files, QuicConnEngineSpec, QuicConnProgress, QuicConnFlight (`reachable_flight`) and QuicConnTimer build with `--wfail`. A whole-package build then fails only in QuicConnTracked, QuicConnRttEquivalence and QuicConnDuties, at the sites Fable lists (Duties 988 probe case, 1668 `coalescable_step`, 2170 `duty_send`, 3029 `VersionNegotiatedExecution`). Nothing in the note found false so far. The anti-deadlock period (`PtoPeriod … false 0 ptoCount`, no max_ack_delay) and the `PeerValidated s ∨ space = .handshake` reset match RFC 9002 A.7 and A.8.
+
+Done on the side branch: RttEquivalence (the ResetDeadline half deleted, header bullet restated), Tracked (both proofs repaired; builds), Duties started (`import QuicConnTimer`, the probe case from `PtoDue`, `coalescable_step`, `duty_send` with the new `row` and a `burst` hypothesis passed as `paced`).
+
+Next, in order: `FirstRoom`, `SendableTo`, `ack_enabled`, `ping_send`, `probe_enabled`, `elicit_enabled` (errors from Duties line 2394 on; each is a restated hypothesis for Changed statements); `VersionNegotiatedExecution.congestion`; `Duty.pto`/`.loss`, `loss_enabled`, `pto_enabled`; `reachable_probe_room` (in Duties, where the `ProbeMono` lemmas track `probeOwed`); `first_room_window`; then QuicConnTrackedWitness (`ptoRun` at 1001, 3003, 5005), QuicConnDutiesWitness (`clockOut` gone, `r4` Retry fields, `later_owed_no_row`), QuicTlsQuiet (`helloSend` needs `paced`), and the gate with engine-quic-shape.
+
+Before Fable's note, re-confirmed against the code at the tip (brief claims 3, 4, 8, 9): `Step.probe` and `Step.lost` have no timer or threshold premise (only `RecoveryContract.probe`/`.loss`); `Step.recovery` takes any `deadline` and `pto` (Q2-4); `SendPermit` has no burst term (`paced` is a run property); `Rtt.shared` is core's `RttSpec.Quic.State`. Also: `Rtt` and `initialRtt` are defined after `Machine` (QuicConnEngineSpec ~1950), so they must move above it for the new `rtt` field; quic-endpoint keeps its own `pto` per binding from `ConnectionPort.currentPto` and does not import the connection; QuicStreamsConnInterface reads `s.pto` once (a `Machine.pto` function keeps it). Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, the window half of `FirstRoom` and QUIC-H2's higher-key case wait on it.
 
 ## Q2-2, transport-parameters half: fixed
 
@@ -60,7 +68,7 @@ Re-confirmed first: QUIC mode has no record endpoint (`EventStep` only), so `Pat
 
 ## Not done (order for round 16)
 
-1. Liveness task 2 from Fable's `quic-liveness-task2-fable-20261118.md`, as one `Step` commit at the start of a round; include an event for a malformed extension 57 if Fable agrees.
+1. Finish liveness task 2 on `rebuild/quic-complete-task2` from `026d234e98` (order above), then land it on this branch as one commit. Ask Fable about an event for a malformed extension 57.
 2. Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, window half of `FirstRoom`, QUIC-H2's higher-key case.
 3. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; on the same run, S6/S4 witnesses 3 and 4.
 4. The S8 liveness brief; the seal at the protection boundary (1441 QUIC-H1).
