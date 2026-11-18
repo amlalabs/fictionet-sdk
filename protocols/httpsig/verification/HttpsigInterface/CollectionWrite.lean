@@ -198,7 +198,7 @@ theorem write_list_refines (input out : Slice U8) (used : Usize) (nodes : Slice 
     (represented : ListRepresents input used nodes index values)
     (serialized : StructuredFields.serialize (.list values) = some wire) (room : wire.length ≤ out.val.length) :
     FieldWritten input nodes index out wire := by
-  obtain ⟨chain, root, represented⟩ := represented
+  obtain ⟨_, chain, root, represented⟩ := represented
   let rootNode : sf.Node := ⟨.List, sf.Span.EMPTY, chain.first, sf.NONE, sf.NONE⟩
   have read := serialize_node_at nodes index rootNode root
   obtain ⟨parts, encoded, rfl⟩ := Option.map_eq_some_iff.mp serialized
@@ -220,7 +220,7 @@ theorem write_dictionary_refines (input out : Slice U8) (used : Usize) (nodes : 
     (represented : DictionaryRepresents input used nodes index values)
     (serialized : StructuredFields.serialize (.dictionary values) = some wire) (room : wire.length ≤ out.val.length) :
     FieldWritten input nodes index out wire := by
-  obtain ⟨chain, root, indices, represented, _⟩ := represented
+  obtain ⟨_, chain, root, indices, represented, _⟩ := represented
   let rootNode : sf.Node := ⟨.Dictionary, sf.Span.EMPTY, chain.first, sf.NONE, sf.NONE⟩
   have read := serialize_node_at nodes index rootNode root
   change (if StructuredFields.uniqueKeys values then
