@@ -391,6 +391,129 @@ theorem pseudo_first_spec (o : Slice U8) (l : Slice fictionet_engine_http2.Field
   rw [sems_eq]
   exact pseudo_first_loop_spec o l _ false 0#usize 0#usize le_rfl (by simp)
 
+/-! ## `pseudo_unique` -/
+
+theorem named_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    ∀ (n : Nat) (count start i : Usize), l.val.length - i.val ≤ n → start.val ≤ o.val.length →
+      count.val ≤ i.val →
+      ∃ c : Usize, fictionet_engine_http2.fields.named_loop o l a b count start i = ok c ∧
+        c.val = count.val + ((semFrom o l start.val i.val).filter
+          (fun f => f.name == seg o a.val b.val)).length := by
+  intro n
+  induction n with
+  | zero =>
+    intro count start i hn hs hc
+    rw [fictionet_engine_http2.fields.named_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+    simp only [hlt, ↓reduceIte, semFrom_end o l _ _ (by omega : l.val.length ≤ i.val)]
+    exact ⟨count, rfl, by simp⟩
+  | succ n ih =>
+    intro count start i hn hs hc
+    rw [fictionet_engine_http2.fields.named_loop]
+    by_cases hi : i.val < l.val.length
+    · have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+      obtain ⟨f, hf, hfs, hfn, hfv⟩ := bounds_spec o l start i hs hi
+      obtain ⟨i1, hi1, hi1v⟩ := usize_add i 1#usize (by have := l.property; scalar_tac)
+      have hi1v' : i1.val = i.val + 1 := by rw [hi1v]; simp
+      have h1 : f.start.val ≤ f.name_end.val := by rw [hfn, hfs]; omega
+      have h3 : f.value_end.val ≤ o.val.length := by rw [hfv]; omega
+      rw [semFrom_cons o l start.val i.val f.name_end.val f.value_end.val hi hfn hfv,
+        List.filter_cons]
+      have h1s : start.val ≤ f.name_end.val := by rw [← hfs]; exact h1
+      simp only [hlt, ↓reduceIte, hf, bind_ok]
+      simp only [hfs, same_octets_spec o start f.name_end a b h1s (by omega) hab hb, bind_ok]
+      by_cases he : seg o start.val f.name_end.val = seg o a.val b.val
+      · obtain ⟨c1, hc1, hc1v⟩ := usize_add count 1#usize (by have := l.property; scalar_tac)
+        have hc1v' : c1.val = count.val + 1 := by rw [hc1v]; simp
+        simp only [he, decide_true, ↓reduceIte, hc1, bind_ok, hi1, beq_self_eq_true,
+          List.length_cons]
+        obtain ⟨c, hcl, hcv⟩ := ih c1 f.value_end i1 (by omega) h3 (by omega)
+        refine ⟨c, hcl, ?_⟩
+        rw [hcv, hc1v', hi1v']; omega
+      · have hne : (seg o start.val f.name_end.val == seg o a.val b.val) = false := by
+          simpa using he
+        simp only [he, decide_false, Bool.false_eq_true, ↓reduceIte, hi1, bind_ok, hne]
+        obtain ⟨c, hcl, hcv⟩ := ih count f.value_end i1 (by omega) h3 (by omega)
+        refine ⟨c, hcl, ?_⟩
+        rw [hcv, hi1v']
+    · have hlt : ¬ i < Slice.len l := by
+        intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+      simp only [hlt, ↓reduceIte, semFrom_end o l _ _ (by omega : l.val.length ≤ i.val)]
+      exact ⟨count, rfl, by simp⟩
+
+/-- `named` counts the fields named exactly `o[a..b]`. -/
+theorem named_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    ∃ c : Usize, fictionet_engine_http2.fields.named o l a b = ok c ∧
+      c.val = ((sems o l).filter (fun f => f.name == seg o a.val b.val)).length := by
+  unfold fictionet_engine_http2.fields.named
+  obtain ⟨c, hc, hcv⟩ := named_loop_spec o l a b hab hb _ 0#usize 0#usize 0#usize le_rfl (by simp)
+    (by simp)
+  exact ⟨c, hc, by rw [hcv, sems_eq]; simp⟩
+
+/-- `pseudoUnique` as a test of each field. -/
+theorem pseudoUnique_eq (fs : List HttpSemantics.Field) :
+    HttpSemantics.pseudoUnique fs = fs.all (fun f => !HttpSemantics.pseudo f.name ||
+      ((fs.filter (fun g => g.name == f.name)).length == 1)) := by
+  unfold HttpSemantics.pseudoUnique
+  generalize hg : (fun n => (fs.filter (fun f => f.name == n)).length == 1) = g
+  have : ∀ ks : List HttpSemantics.Field,
+      ((ks.filter (fun f => HttpSemantics.pseudo f.name)).map (·.name)).all g =
+        ks.all (fun f => !HttpSemantics.pseudo f.name || g f.name) := by
+    intro ks
+    induction ks with
+    | nil => rfl
+    | cons k ks ih =>
+      rw [List.filter_cons, List.all_cons]
+      by_cases hp : HttpSemantics.pseudo k.name = true
+      · simp only [hp, ↓reduceIte, List.map_cons, List.all_cons, ih, Bool.not_true,
+          Bool.false_or]
+      · simp only [Bool.not_eq_true] at hp
+        simp only [hp, Bool.false_eq_true, ↓reduceIte, ih, Bool.not_false, Bool.true_or,
+          Bool.true_and]
+  rw [this, ← hg]
+
+/-- RFC 9113 section 8.3: `pseudo_unique` is the shared `pseudoUnique`. -/
+theorem pseudo_unique_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths) :
+    fictionet_engine_http2.fields.pseudo_unique o l =
+      ok (HttpSemantics.pseudoUnique (sems o l)) := by
+  unfold fictionet_engine_http2.fields.pseudo_unique
+  rw [pseudoUnique_eq]
+  conv => rhs; arg 1; arg 1; rw [sems_eq]
+  refine all_fields_spec o l _ (fun start i =>
+    fictionet_engine_http2.fields.pseudo_unique_loop o l start i) ?_ ?_ _ 0#usize 0#usize
+    le_rfl (by simp)
+  · intro start i h
+    rw [fictionet_engine_http2.fields.pseudo_unique_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+    simp only [hlt, ↓reduceIte]
+  · intro start i f i1 hs hi hf hfs h1 h2 h3 hi1
+    rw [fictionet_engine_http2.fields.pseudo_unique_loop]
+    have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+    have h1' : f.start.val ≤ f.name_end.val := by rw [hfs]; exact h1
+    simp only [hlt, ↓reduceIte, hf, bind_ok, pseudo_sem o f h1' (by omega)]
+    simp only [hfs]
+    by_cases hp : HttpSemantics.pseudo (seg o start.val f.name_end.val) = true
+    · obtain ⟨c, hc, hcv⟩ := named_spec o l start f.name_end h1 (by omega)
+      simp only [hp, ↓reduceIte, hc, bind_ok, Bool.not_true, Bool.false_or]
+      by_cases h1c : c.val = 1
+      · have hc1 : c = 1#usize := UScalar.eq_of_val_eq (by rw [h1c]; rfl)
+        have : ((sems o l).filter (fun g => g.name == seg o start.val f.name_end.val)).length = 1 :=
+          by rw [← hcv, h1c]
+        simp only [hc1, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hi1, bind_ok, this,
+          beq_self_eq_true]
+      · have hne : (c != 1#usize) = true := by
+          simp only [bne_iff_ne, ne_eq]; intro hh; apply h1c; rw [hh]; rfl
+        have : (((sems o l).filter (fun g => g.name == seg o start.val f.name_end.val)).length
+            == 1) = false := by rw [← hcv]; simpa using h1c
+        simp only [hne, ↓reduceIte, this, Bool.false_eq_true]
+    · simp only [Bool.not_eq_true] at hp
+      simp only [hp, Bool.false_eq_true, ↓reduceIte, hi1, bind_ok, Bool.not_false, Bool.true_or]
+
+#print axioms pseudo_unique_spec
 #print axioms lower_spec
 #print axioms same_spec
 #print axioms names_allowed_spec
