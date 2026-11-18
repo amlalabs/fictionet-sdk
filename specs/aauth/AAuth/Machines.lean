@@ -567,13 +567,13 @@ def pollApprovalScanning [Monad m] [MonadExceptOf Error m] [Scan m]
   Scan.visits fun _ => ps.revoked.rows.length
   if isRevoked ps.revoked s.now approval.challenge.common.ref then
     return (remaining, .failed .revokedResourceToken)
+  if !isLive s.now approval.presentedExpiry then
+    return (remaining, .failed .expiredPresentedToken)
   let some decision := approval.status |
     return (ps, .pending ⟨p.personServer, pending, p.limits.retryAfter⟩)
   match decision with
   | .deny => return (remaining, .failed .denied)
   | .approve =>
-    if !isLive s.now approval.presentedExpiry then
-      return (remaining, .failed .expiredPresentedToken)
     let challenge := approval.challenge
     if !isLive s.now challenge.common.exp then
       return (remaining, .failed .expiredResourceToken)

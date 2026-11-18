@@ -196,6 +196,9 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
       split at accepted
       · exact filtered ((congrArg PersonServer.approvals
           (congrArg Prod.fst (Except.ok.inj accepted))).symm)
+      split at accepted
+      · exact filtered ((congrArg PersonServer.approvals
+          (congrArg Prod.fst (Except.ok.inj accepted))).symm)
       cases decided : approval.status with
       | none =>
         simp only [decided, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at accepted
@@ -208,9 +211,6 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
           exact filtered ((congrArg PersonServer.approvals accepted.1).symm)
         | approve =>
           simp only [decided] at accepted
-          split at accepted
-          · exact filtered ((congrArg PersonServer.approvals
-              (congrArg Prod.fst (Except.ok.inj accepted))).symm)
           split at accepted
           · exact filtered ((congrArg PersonServer.approvals
               (congrArg Prod.fst (Except.ok.inj accepted))).symm)
