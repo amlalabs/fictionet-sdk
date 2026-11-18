@@ -12,6 +12,7 @@ members = [
     "engines/link",
     "engines/modbus",
     "engines/http1",
+    "engines/http3",
     "engines/tcp-shape",
     "engines/tls-shape",
 ]
