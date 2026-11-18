@@ -1,6 +1,8 @@
 import IpRustValid
 import IpRustStep
 import IpRustQueries
+import IpRustEncode
+import IpIcmpEncodable
 
 /-! # The refinement's hypotheses are met by a run of the translated engine
 
@@ -16,10 +18,16 @@ that refusal, the spec queue's head, as the spec's `takeReceived`. Then
 `source_for4` for 8.8.8.8 queues the host's IPv4 address as the spec's
 `sourceFor`, and `take_received` hands it up; `source_for6` does the same
 with the host's IPv6 address. Each call goes through its step theorem, and
-`Rel` holds at every state reached.
+`Rel` holds at every state reached; `run` states the whole chain.
+
+Closed messages of every kind the engine queues meet `OutgoingIn`
+(`waiting_in`), and for one of them, an IPv4 Echo Reply, `request_of` hands
+up the spec's refused request with the message's one encoding, given as
+octets (`echo4_refused`).
 
 Still open: runs that put a delivery, a frame, a reassembly or a history row
-into a table, which need the packet and send step theorems. -/
+into a table, or an ICMP message into the queue, which need the packet and
+send step theorems. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -388,15 +396,34 @@ theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
     rw [cfg1] at adm2
     exact adm2
 
-/-- The run, then GET_SRCADDR for each family (Fable round 9, finding 4):
-from `s3`, `source_for4` for 8.8.8.8 is the spec's `sourceFor`, and
-`take_received` hands up `Source 192.0.2.1`, the host's one IPv4 address;
-then `source_for6` for 2001:db8::2 and `take_received` hand up
-`Source 2001:db8::1`, the host's IPv6 address. `Rel` holds at every state. -/
-theorem run : ∃ (s s3 s4 s5 s6 s7 : engine.Ip (Slice U8) 4#usize 2#usize 70#usize 4#usize)
-      (m3 : IpSpec.Machine),
+set_option maxHeartbeats 400000 in
+/-- One run of the translated engine from its constructor through eight
+calls, each through its step theorem, with `Rel` at every state: `set_ttl 7`
+(the spec's `setTtl 7`); `set_ttl 0`, out of range, queued as the spec's
+refusal; `take_received`, handing up that refusal (the spec's head) and
+ending at the start state with TTL 7; then (Fable round 9, finding 4)
+`source_for4` for 8.8.8.8, the spec's `sourceFor`, and `take_received`
+handing up `Source 192.0.2.1`, the host's one IPv4 address; then
+`source_for6` for 2001:db8::2 and `take_received` handing up
+`Source 2001:db8::1`, the host's IPv6 address. Each state is reached from the
+one before it by the named engine call. -/
+theorem run : ∃ (s s1 s2 s3 s4 s5 s6 s7 : engine.Ip (Slice U8) 4#usize 2#usize 70#usize 4#usize)
+      (m1 m2 m3 : IpSpec.Machine) (o : engine.Output (Slice U8)),
       engine.Ip.new 4#usize 2#usize 70#usize 4#usize sliceBuffer host 0#u64 = ok (some s) ∧
-      Rel Slice.val s start0 ∧ Rel Slice.val s3 m3 ∧ m3.ttl = 7 ∧ m3.received = [] ∧
+      Rel Slice.val s start0 ∧
+      -- `set_ttl 7`.
+      engine.Ip.set_ttl sliceBuffer s 7#u32 = ok (true, s1) ∧
+      IpSpec.Admitted cfg0 start0 (.setTtl 7) m1 ∧ Rel Slice.val s1 m1 ∧ m1.ttl = 7 ∧
+      -- `set_ttl 0`, refused and the refusal queued.
+      engine.Ip.set_ttl sliceBuffer s1 0#u32 = ok (true, s2) ∧
+      IpSpec.Admitted cfg0 m1 (.setTtl 0) m2 ∧ Rel Slice.val s2 m2 ∧
+      m2.received = [.refusedSetting 0] ∧
+      -- `take_received` hands up the refusal.
+      engine.Ip.take_received sliceBuffer s2 = ok (some o, s3) ∧
+      output Slice.val o = .refusedSetting 0 ∧ m2.received.head? = some (output Slice.val o) ∧
+      IpSpec.Admitted cfg0 m2 .takeReceived m3 ∧ Rel Slice.val s3 m3 ∧
+      m3 = { start0 with ttl := 7 } ∧ m3.received = [] ∧ s3.config = host ∧
+      -- GET_SRCADDR for 8.8.8.8, then the answer taken.
       engine.Ip.source_for4 sliceBuffer s3 134744072#u32 0#u8 = ok (true, s4) ∧
       IpSpec.Admitted cfg0 m3 (.sourceFor (a4 134744072#u32) 0 false)
         (m3.emit (.source (some (a4 3221225985#u32)))) ∧
@@ -405,15 +432,17 @@ theorem run : ∃ (s s3 s4 s5 s6 s7 : engine.Ip (Slice U8) 4#usize 2#usize 70#us
         ok (some (.Source (some (.V4 3221225985#u32))), s5) ∧
       IpSpec.Admitted cfg0 (m3.emit (.source (some (a4 3221225985#u32)))) .takeReceived m3 ∧
       Rel Slice.val s5 m3 ∧
-      engine.Ip.source_for6 sliceBuffer s5 42540766411282592856903984951653826562#u128 0#u8 = ok (true, s6) ∧
+      -- GET_SRCADDR for 2001:db8::2, then the answer taken.
+      engine.Ip.source_for6 sliceBuffer s5 42540766411282592856903984951653826562#u128 0#u8 =
+        ok (true, s6) ∧
       IpSpec.Admitted cfg0 m3 (.sourceFor (a16 42540766411282592856903984951653826562#u128) 0 true)
         (m3.emit (.source (some (a16 own)))) ∧
       Rel Slice.val s6 (m3.emit (.source (some (a16 own)))) ∧
       engine.Ip.take_received sliceBuffer s6 = ok (some (.Source (some (.V6 own))), s7) ∧
       IpSpec.Admitted cfg0 (m3.emit (.source (some (a16 own)))) .takeReceived m3 ∧
       Rel Slice.val s7 m3 := by
-  obtain ⟨s, s1, s2, s3, m1, m2, m3, o, hs, rel, -, -, -, -, -, -, -, -, -, -, -, -, rel3,
-    empty3, m3e, c3⟩ := run_settings
+  obtain ⟨s, s1, s2, s3, m1, m2, m3, o, hs, rel, step1, adm1, rel1, ttl1, step2, adm2, rel2,
+    recv2, step3, oe, hd, adm3, rel3, empty3, m3e, c3⟩ := run_settings
   have room : ∀ x : List UInt8, x.length ≤ 16 →
       (m3.emit (.source (some x))).Fits (conf s3.config 4#usize 2#usize 70#usize 4#usize) := by
     intro x hx
@@ -430,9 +459,99 @@ theorem run : ∃ (s s3 s4 s5 s6 s7 : engine.Ip (Slice U8) 4#usize 2#usize 70#us
       (source_host6 s5 (by rw [c5, c3]) _ _) (by rw [c5]; exact room _ (by simp [addr, length_a16]))
   rw [c3] at adm4 adm5
   rw [c5, c3] at adm6 adm7
-  refine ⟨s, s3, s4, s5, s6, s7, m3, hs, rel, rel3, by rw [m3e], empty3, ?_, adm4, rel4, take4,
+  refine ⟨s, s1, s2, s3, s4, s5, s6, s7, m1, m2, m3, o, hs, rel, step1, adm1, rel1, ttl1,
+    step2, adm2, rel2, recv2, step3, oe, hd, adm3, rel3, m3e, empty3, c3, ?_, adm4, rel4, take4,
     adm5, rel5, ?_, adm6, rel6, take6, adm7, rel7⟩
   · unfold engine.Ip.source_for4; exact run4
   · unfold engine.Ip.source_for6; exact run6
+
+/-! ## Waiting ICMP messages of every kind the engine queues
+
+`Rel.icmp` states `OutgoingIn` of every waiting message, and so far every run
+has an empty ICMP queue. These closed messages, one of each kind the engine
+queues (IPv4 types 0, 3, 11, 12; IPv6 types 1, 3, 4, 129), meet it, so the
+predicate is met by real messages. For the IPv4 Echo Reply, `request_of`
+hands up exactly the spec's refused request, whose payload is the one
+encoding of the message (`icmpEncoded_unique`), given here as octets. -/
+
+/-- A slice of the octets `xs`, held whole. -/
+def wholeHeld (xs : List U8) (small : xs.length ≤ 8) (n : Usize) : types.Held (Slice U8) :=
+  { buf := Slice.from xs (by scalar_tac), span := { start := 0#usize, «end» := n } }
+
+/-- A waiting message with no options: type `kind`, code `code`, second word
+`rest`, data `data` (`n` octets). -/
+def waiting (src dst : types.Address) (kind code : U8) (rest : U32) (data : List U8)
+    (small : data.length ≤ 8) (n : Usize) :
+    engine.IcmpOutgoing (Slice U8) :=
+  { source := src, destination := dst, tos := 0#u8, hop_limit := 64#u8
+    options := wholeHeld [] (by simp) 0#usize
+    message := { kind := kind, code := code, rest := rest, data := wholeHeld data small n }
+    fragment := false }
+
+/-- 198.51.100.7 and 2001:db8::7. -/
+def peer4 : types.Address := .V4 3325256711#u32
+def peer6 : types.Address := .V6 42540766411282592856903984951653826567#u128
+
+/-- Echo Reply, identifier 0x1234, sequence 1, data 1 2 3 4 (RFC 792). -/
+def echo4 : engine.IcmpOutgoing (Slice U8) :=
+  waiting (.V4 3221225985#u32) peer4 0#u8 0#u8 305397761#u32 [1#u8, 2#u8, 3#u8, 4#u8] (by simp) 4#usize
+
+/-- One message of each kind the engine queues, with a 4-octet quote:
+Fragmentation Needed with next-hop MTU 1400 (RFC 1191 4), Port Unreachable,
+reassembly Time Exceeded, Parameter Problem with pointer 20 (RFC 792), and
+the ICMPv6 Destination Unreachable (port), Time Exceeded, Parameter Problem
+with pointer 6, and Echo Reply (RFC 4443). -/
+def quote4 : List U8 := [69#u8, 0#u8, 0#u8, 28#u8]
+
+def fragNeeded4 := waiting (.V4 3221225985#u32) peer4 3#u8 4#u8 1400#u32 quote4 (by simp [quote4]) 4#usize
+def portUnreachable4 := waiting (.V4 3221225985#u32) peer4 3#u8 3#u8 0#u32 quote4 (by simp [quote4]) 4#usize
+def timeExceeded4 := waiting (.V4 3221225985#u32) peer4 11#u8 1#u8 0#u32 quote4 (by simp [quote4]) 4#usize
+def problem4 := waiting (.V4 3221225985#u32) peer4 12#u8 0#u8 335544320#u32 quote4 (by simp [quote4]) 4#usize
+def unreachable6 := waiting (.V6 own) peer6 1#u8 4#u8 0#u32 quote4 (by simp [quote4]) 4#usize
+def timeExceeded6 := waiting (.V6 own) peer6 3#u8 1#u8 0#u32 quote4 (by simp [quote4]) 4#usize
+def problem6 := waiting (.V6 own) peer6 4#u8 0#u8 6#u32 quote4 (by simp [quote4]) 4#usize
+def echo6 := waiting (.V6 own) peer6 129#u8 0#u8 305397761#u32 [1#u8, 2#u8, 3#u8, 4#u8] (by simp) 4#usize
+
+/-- `OutgoingIn` holds of a real message of every queued kind. -/
+theorem waiting_in : OutgoingIn Slice.val echo4 ∧ OutgoingIn Slice.val fragNeeded4 ∧
+    OutgoingIn Slice.val portUnreachable4 ∧ OutgoingIn Slice.val timeExceeded4 ∧
+    OutgoingIn Slice.val problem4 ∧ OutgoingIn Slice.val unreachable6 ∧
+    OutgoingIn Slice.val timeExceeded6 ∧ OutgoingIn Slice.val problem6 ∧
+    OutgoingIn Slice.val echo6 := by
+  simp [OutgoingIn, HeldIn, QueuedKind, RestOk, isV6, held, octets, maxDraft, waiting, wholeHeld,
+    echo4, fragNeeded4, portUnreachable4, timeExceeded4, problem4, unreachable6, timeExceeded6,
+    problem6, echo6, peer4, peer6, quote4, Slice.from_val]
+
+/-- The Echo Reply's one encoding: type 0, code 0, checksum 0xE9C4, the
+second word 0x1234 0x0001, and the data. -/
+def echo4Payload : List UInt8 := [0, 0, 233, 196, 18, 52, 0, 1, 1, 2, 3, 4]
+
+theorem echo4_encoded : IpSpec.IcmpEncoded (outgoing Slice.val echo4) echo4Payload := by
+  have hm : (outgoing Slice.val echo4).message =
+      .v4 (.echoReply 0 (BitVec.ofNat 16 4660) 1 [1, 2, 3, 4]) := by decide +kernel
+  have h6 : (outgoing Slice.val echo4).ipv6 = false := by
+    simp only [IpSpec.IcmpOutgoing.ipv6, hm]
+  rw [IpSpec.Interface.icmpEncoded_iff]
+  refine ⟨by decide, ?_, ?_, ?_⟩
+  · unfold IpSpec.Interface.Decodes
+    rw [hm]
+    decide +kernel
+  · unfold IpSpec.Interface.control IpSpec.Control.checksumBytes
+    rw [h6]
+    decide +kernel
+  · rw [h6]
+    unfold IpSpec.Interface.Reserved
+    decide +kernel
+
+/-- With no route for it, the Echo Reply goes back up refused
+(`Transition.emitIcmpNoRoute`): `request_of` gives the spec's refused
+request, whose payload is the message's one encoding, these octets. -/
+theorem echo4_refused : ∃ r, send.request_of sliceBuffer echo4 = ok r ∧
+    send Slice.val r = (outgoing Slice.val echo4).request echo4Payload ∧ SendIn Slice.val r := by
+  obtain ⟨r, hr, payload, enc, hs, hin⟩ := request_of_spec Slice.val slice_laws echo4 waiting_in.1
+  have queued : IpSpec.Interface.Queued (outgoing Slice.val echo4).message := trivial
+  have same := IpSpec.Interface.icmpEncoded_unique queued enc echo4_encoded
+  subst same
+  exact ⟨r, hr, hs, hin⟩
 
 end IpRust

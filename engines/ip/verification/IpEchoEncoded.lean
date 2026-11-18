@@ -1,4 +1,5 @@
 import IpIcmpResponder
+import IpIcmpEncodable
 import IpReassembly4
 
 /-!
@@ -583,15 +584,18 @@ theorem zero_return_gateway_received :
 
 /-- A reflected unusable IPv4 hop fails through the ordinary observable
 send refusal, releasing the pending response instead of sending an illegal
-destination or leaving the queue stuck. -/
-theorem invalid_icmp4_route_refused (cfg : Config) (s : Machine) (o : IcmpOutgoing)
-    (rest : List IcmpOutgoing) (payload : List UInt8)
+destination or leaving the queue stuck. In every state the engine reaches,
+the refusal is enabled and its payload is the message's one encoding
+(`no_route_refused`, `IpIcmpEncodable.lean`). -/
+theorem invalid_icmp4_route_refused (cfg : Config) (now : Nat) (s : Machine)
+    (run : Run cfg (start cfg now) s) (o : IcmpOutgoing) (rest : List IcmpOutgoing)
     (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
-    (encoded : IcmpEncoded o payload)
     (invalid : thisNetwork4 o.destination = true ∨ loopback4 o.destination = true) :
-    Transition cfg s .emitIcmp
-      ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) := by
-  apply Transition.emitIcmpNoRoute s o rest payload head encoded
+    ∃ payload, IcmpEncoded o payload ∧
+      Transition cfg s .emitIcmp
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) ∧
+      ∀ other, IcmpEncoded o other → other = payload := by
+  apply no_route_refused run o rest head
   rintro ⟨hop, routes, route⟩
   obtain ⟨specified, notLoopback⟩ := route.2.2 family
   rcases invalid with invalid | invalid
