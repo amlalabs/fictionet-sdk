@@ -4036,8 +4036,13 @@ def SecondClientHelloOk (pol : ClientPolicy) (ages : Nat → Nat)
   ClientHelloOk pol ch1 ∧ hrr.IsRetry ∧
   clientHelloG.syn ch2 ∧ RetryHelloOk droppable ch1 hrr ch2 ∧
   -- §4.1.4: the retry must actually change the ClientHello, including
-  -- the mandatory early-data removal or recomputed PSK values.
-  clientHelloG.enc ch2 ≠ clientHelloG.enc ch1 ∧
+  -- the mandatory early-data removal or recomputed PSK values. §4.1.2
+  -- counts "recomputing the "obfuscated_ticket_age" and binder values" as
+  -- the change to "pre_shared_key", and the clause below fixes the new
+  -- binders over Transcript-Hash(ClientHello1, HelloRetryRequest, ...); an
+  -- external PSK keeps age 0, and the binder contract does not make the new
+  -- value differ from the old, so the encoding may repeat in that case.
+  (clientHelloG.enc ch2 ≠ clientHelloG.enc ch1 ∨ HasExt ch2.exts ExtType.preSharedKey) ∧
   -- §4.1.2, §4.2.11: the kept PSKs, with recomputed ages and binders of
   -- their hash's length; the age and lifetime limits as for any ticket.
   (∀ o1 o2, OfferedPsksOf ch1 o1 → OfferedPsksOf ch2 o2 →
