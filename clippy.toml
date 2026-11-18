@@ -1,0 +1,5 @@
+# TigerStyle's limits: a function fits on one screen, 70 lines, and takes at
+# most seven arguments. More than seven means the arguments belong in a
+# struct.
+too-many-lines-threshold = 70
+too-many-arguments-threshold = 7

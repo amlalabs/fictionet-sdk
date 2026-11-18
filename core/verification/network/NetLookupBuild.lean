@@ -502,7 +502,7 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
     intro nodes node at' hk hle inv hwalk hsize
     have he : at'.val = length.val := by omega
     rw [grow_loop_unfold]
-    simp only [net.lookup.grow_loop.body, lift, bind_ok]
+    simp only [net.lookup.grow_loop.body, lift, from_u8, bind_ok]
     have hc : ¬ at' < UScalar.cast UScalarTy.U32 length := by
       intro h; have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte, bind_ok, spec_ok]
@@ -511,7 +511,7 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
   | succ k ih =>
     intro nodes node at' hk hle inv hwalk hsize
     rw [grow_loop_unfold]
-    simp only [net.lookup.grow_loop.body, lift, bind_ok]
+    simp only [net.lookup.grow_loop.body, lift, from_u8, bind_ok]
     have hc : at' < UScalar.cast UScalarTy.U32 length := by
       have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte]
@@ -645,7 +645,7 @@ theorem add_spec (r : net.lookup.Routing) (h : Answers r) (p : net.header.Prefix
   obtain ⟨_, hplen⟩ := hp
   cases hpa : p.address with
   | V4 network =>
-    simp only
+    simp only [from_u32]
     simp only [specRoute, hpa, NetHeader.specAddress, NetworkSpec.Address.width] at hplen
     step as ⟨i, hi⟩
     step as ⟨i1, hi1, _⟩

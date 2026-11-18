@@ -10,8 +10,8 @@ license = "0BSD"
 publish = false
 autoexamples = false
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [dependencies]
 managed = { version = "0.8", default-features = false, features = ["alloc"] }

@@ -11,7 +11,9 @@ pub enum TimerArmError {
     OutOfRange(usize),
 }
 
-/// At most one deadline for each of the rows `0..N`. An engine keys it by
+/// At most one deadline for each of the rows `0..N`.
+///
+/// An engine keys it by
 /// the row `Table` gives each entry, so a row's timer is found by indexing,
 /// never by search. At most `CAPACITY` timers may be pending; by default
 /// this is `N`. Rearming a pending timer always succeeds. Nothing grows.
@@ -43,7 +45,8 @@ impl<const N: usize, const CAPACITY: usize> Default for TimerTable<N, CAPACITY> 
 
 impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     /// A table with no pending timers.
-    pub fn new() -> Self {
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
             heap: [0; N],
             slot_of: [N; N],
@@ -53,17 +56,20 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     }
 
     /// The count of pending timers.
-    pub fn len(&self) -> usize {
+    #[must_use]
+    pub const fn len(&self) -> usize {
         self.len
     }
 
     /// Whether no timer is pending.
-    pub fn is_empty(&self) -> bool {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     /// The earliest pending deadline.
-    pub fn next_deadline(&self) -> Option<Time> {
+    #[must_use]
+    pub const fn next_deadline(&self) -> Option<Time> {
         if self.len == 0 {
             return None;
         }
@@ -71,7 +77,8 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     }
 
     /// The deadline of `row`.
-    pub fn deadline(&self, row: usize) -> Option<Time> {
+    #[must_use]
+    pub const fn deadline(&self, row: usize) -> Option<Time> {
         if !self.holds(row) {
             return None;
         }
@@ -80,7 +87,13 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
 
     /// Sets the deadline of `row`, replacing the one it had. Refuses rows
     /// outside `0..N`, or a new timer when capacity is exhausted.
-    pub fn arm(&mut self, row: usize, deadline: Time) -> Result<(), TimerArmError> {
+    ///
+    /// # Errors
+    ///
+    /// `TimerArmError::OutOfRange(row)` when `row` is not below `N`.
+    /// `TimerArmError::Full(row)` when `row` has no pending timer and
+    /// `CAPACITY` timers are already pending. The table is then unchanged.
+    pub const fn arm(&mut self, row: usize, deadline: Time) -> Result<(), TimerArmError> {
         if row >= N {
             return Err(TimerArmError::OutOfRange(row));
         }
@@ -108,7 +121,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     }
 
     /// Removes the deadline of `row`, if it has one.
-    pub fn cancel(&mut self, row: usize) {
+    pub const fn cancel(&mut self, row: usize) {
         if self.holds(row) {
             let at = self.slot_of[row];
             self.remove(at);
@@ -117,7 +130,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
 
     /// Takes out the next timer to fire, with its deadline, when that
     /// deadline is at or before `now`.
-    pub fn pop_due(&mut self, now: Time) -> Option<(usize, Time)> {
+    pub const fn pop_due(&mut self, now: Time) -> Option<(usize, Time)> {
         if self.len == 0 {
             return None;
         }
@@ -131,13 +144,13 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     }
 
     /// Whether `row` has a timer.
-    fn holds(&self, row: usize) -> bool {
+    const fn holds(&self, row: usize) -> bool {
         row < N && self.slot_of[row] < self.len
     }
 
     /// Removes the timer in slot `at`, which is below `len`: the last slot's
     /// row takes its place and moves up or down to where it fires.
-    fn remove(&mut self, at: usize) {
+    const fn remove(&mut self, at: usize) {
         let row = self.heap[at];
         let last = self.len - 1;
         if at == last {
@@ -160,7 +173,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
 
     /// Moves the row in slot `at` toward slot 0 while it fires before the
     /// row in the slot above it.
-    fn sift_up(&mut self, at: usize) {
+    const fn sift_up(&mut self, at: usize) {
         let mut child = at;
         while child > 0 {
             let parent = (child - 1) / 2;
@@ -176,15 +189,17 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     /// Moves the row in slot `at` away from slot 0 while one of the rows in
     /// the slots below it fires before it, trading places with the one of
     /// them that fires first.
-    fn sift_down(&mut self, at: usize) {
+    const fn sift_down(&mut self, at: usize) {
         let mut parent = at;
         while parent < self.len / 2 {
             let left = 2 * parent + 1;
             let right = left + 1;
-            let mut child = left;
-            if right < self.len && self.fires_before(self.heap[right], self.heap[left]) {
-                child = right;
-            }
+            let child = if right < self.len && self.fires_before(self.heap[right], self.heap[left])
+            {
+                right
+            } else {
+                left
+            };
             let first = self.fires_before(self.heap[child], self.heap[parent]);
             if !first {
                 break;
@@ -195,7 +210,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     }
 
     /// Trades the rows in slots `i` and `j`, both below `len`.
-    fn swap(&mut self, i: usize, j: usize) {
+    const fn swap(&mut self, i: usize, j: usize) {
         let a = self.heap[i];
         let b = self.heap[j];
         self.heap[i] = b;
@@ -206,7 +221,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
 
     /// Whether the timer of row `a` fires before the timer of row `b`: the
     /// earlier deadline first, then the smaller row.
-    fn fires_before(&self, a: usize, b: usize) -> bool {
+    const fn fires_before(&self, a: usize, b: usize) -> bool {
         let first = self.deadlines[a].0;
         let second = self.deadlines[b].0;
         if first != second {

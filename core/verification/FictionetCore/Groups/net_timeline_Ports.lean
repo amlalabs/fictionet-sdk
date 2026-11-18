@@ -30,7 +30,8 @@ structure net.timeline.Ports where
   «to» : Std.Usize
 
 /-- [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Key> for fictionet_core::net::timeline::Ports}::below]:
-    Source: 'core/src/net/timeline.rs' -/
+    Source: 'core/src/net/timeline.rs'
+    Visibility: public -/
 def net.timeline.Ports.Insts.Fictionet_coreSortedBelowKey.below
   (self : net.timeline.Ports) (key : net.timeline.Key) : Result Bool := do
   if key.from < self.from

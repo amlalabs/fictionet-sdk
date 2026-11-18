@@ -20,6 +20,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
+/-- [fictionet_codec::layout::FieldPlace]
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+structure layout.FieldPlace where
+  names : Slice Str
+  nth : Std.Usize
+  opens : Std.U64
+  covered : Std.U64
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::FieldPlace<'_0>}::next]:
+    Source: 'codec/src/layout.rs' -/
+def layout.FieldPlace.next
+  (self : layout.FieldPlace) : Result layout.FieldPlace := do
+  let i ← lift (core.num.Usize.saturating_add self.nth 1#usize)
+  let i1 ← self.opens >>> 1#i32
+  let i2 ← self.covered >>> 1#i32
+  ok { self with nth := i, opens := i1, covered := i2 }
+
 /-- Trait declaration: [fictionet_codec::layout::Wires]
     Source: 'codec/src/layout.rs'
     Visibility: public -/
@@ -32,7 +50,16 @@ structure layout.Wires (Self : Type _) (Self_Values : Type _) where
   shifted : Self_Values → Std.Usize → Result (core.result.Result
     Self_Values error.Flaw)
   «show» : forall {V : Type} (viewViewInst : view.View V), Self_Values →
-    Slice Str → Std.Usize → Std.U64 → Std.U64 → Std.Usize → Slice
-    Std.U8 → V → Result V
+    layout.FieldPlace → Std.Usize → Slice Std.U8 → V → Result V
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Wires<()> for ()}::show]:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+def Tuple.Insts.Fictionet_codecLayoutWiresTuple.show
+  {V : Type _} (viewViewInst : view.View V) (_ : Unit) (fp : layout.FieldPlace)
+  (i : Std.Usize) (s : Slice Std.U8) (t : V) :
+  Result V
+  := do
+  ok t
 
 end fictionet_codec

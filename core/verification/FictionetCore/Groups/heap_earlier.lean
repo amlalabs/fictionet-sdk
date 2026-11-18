@@ -34,14 +34,15 @@ def heap.earlier
   let o ← Slice.index_usize rows a
   match o with
   | none => ok false
-  | some item =>
+  | some first =>
     let o1 ← Slice.index_usize rows b
     match o1 with
     | none => ok true
-    | some second => BeforeInst.before item second
+    | some second => BeforeInst.before first second
 
 /-- [fictionet_core::heap::push]: loop body 0:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 @[rust_loop_body]
 def heap.push_loop.body
   {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
@@ -65,7 +66,8 @@ def heap.push_loop.body
   else ok (done rows)
 
 /-- [fictionet_core::heap::push]: loop 0:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 @[rust_loop]
 def heap.push_loop
   {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
@@ -77,7 +79,8 @@ def heap.push_loop
     (rows, «at»)
 
 /-- [fictionet_core::heap::push]:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 def heap.push
   {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
   (len : Std.Usize) (item : T) :
@@ -103,7 +106,8 @@ def heap.smaller
     else ok left
 
 /-- [fictionet_core::heap::pop]: loop body 0:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 @[rust_loop_body]
 def heap.pop_loop.body
   {T : Type _} (BeforeInst : heap.Before T) (rest : Std.Usize)
@@ -124,7 +128,8 @@ def heap.pop_loop.body
   else ok (done rows)
 
 /-- [fictionet_core::heap::pop]: loop 0:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 @[rust_loop]
 def heap.pop_loop
   {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
@@ -136,7 +141,8 @@ def heap.pop_loop
     (rows, «at»)
 
 /-- [fictionet_core::heap::pop]:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 def heap.pop
   {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
   (len : Std.Usize) :
@@ -148,9 +154,9 @@ def heap.pop
     let last ← len - 1#usize
     let rows1 ← heap.swap rows 0#usize last
     let (o, index_mut_back) ← Slice.index_mut_usize rows1 last
-    let (least, o1) := core.option.Option.take o
+    let (taken, o1) := core.option.Option.take o
     let s := index_mut_back o1
     let rows2 ← heap.pop_loop BeforeInst s last 0#usize
-    ok (least, rows2)
+    ok (taken, rows2)
 
 end fictionet_core

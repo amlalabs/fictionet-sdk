@@ -14,7 +14,7 @@ pub(super) struct Evens {
 }
 
 impl Evens {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             up: None,
             down: None,
@@ -58,10 +58,7 @@ impl Source<Up<u8>> for Evens {
     fn next(&mut self) -> Option<Up<u8>> {
         let held = self.up;
         self.up = None;
-        match held {
-            Some(byte) => Some(Up(byte)),
-            None => None,
-        }
+        held.map(Up)
     }
 }
 
@@ -69,10 +66,7 @@ impl Source<Down<u8>> for Evens {
     fn next(&mut self) -> Option<Down<u8>> {
         let held = self.down;
         self.down = None;
-        match held {
-            Some(byte) => Some(Down(byte)),
-            None => None,
-        }
+        held.map(Down)
     }
 }
 
@@ -114,7 +108,7 @@ pub(super) struct Slot {
 }
 
 impl Slot {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             up: None,
             down: None,
@@ -156,10 +150,7 @@ impl Source<Up<u8>> for Slot {
     fn next(&mut self) -> Option<Up<u8>> {
         let held = self.up;
         self.up = None;
-        match held {
-            Some(byte) => Some(Up(byte)),
-            None => None,
-        }
+        held.map(Up)
     }
 }
 
@@ -167,10 +158,7 @@ impl Source<Down<u8>> for Slot {
     fn next(&mut self) -> Option<Down<u8>> {
         let held = self.down;
         self.down = None;
-        match held {
-            Some(byte) => Some(Down(byte)),
-            None => None,
-        }
+        held.map(Down)
     }
 }
 
@@ -230,8 +218,8 @@ pub(super) type Two = Stack<Evens, Slot, Convert<u8, u8, u8, u8>>;
 /// `Two` under another `Slot`, joined by `Clear`.
 pub(super) type Three = Stack<Two, Slot, Clear>;
 
-fn three() -> Three {
-    Stack::with_adapter(Stack::new(Evens::new(), Slot::new()), Slot::new(), Clear)
+const fn three() -> Three {
+    Stack::with_adapter(Stack::new(Evens::new(), Slot::new()), Slot::new(), &Clear)
 }
 
 /// The four ways a world uses the stack, so the translation holds each

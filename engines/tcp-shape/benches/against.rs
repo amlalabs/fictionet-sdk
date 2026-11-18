@@ -122,12 +122,16 @@ fn shape_receive(bencher: Bencher, size: usize) {
     let mut out = vec![0u8; size];
     let mut good = 0u64;
     let mut turn = 0usize;
-    let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
-        let payload = &sent[turn & 1];
-        let count = shape_receive_one(&mut row, &mut offset, payload, &mut out);
-        good += delivered(payload, &out, count) as u64;
-        turn += 1;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(size)
+        .bytes(size)
+        .run(|| {
+            let payload = &sent[turn & 1];
+            let count = shape_receive_one(&mut row, &mut offset, payload, &mut out);
+            good += delivered(payload, &out, count) as u64;
+            turn += 1;
+        });
     assert_eq!(good, calls, "every segment was read back whole");
 }
 
@@ -172,13 +176,17 @@ fn shape_segments(bencher: Bencher, size: usize) {
     let mut out = vec![0u8; size];
     let mut good = 0u64;
     let mut turn = 0usize;
-    let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
-        let i = turn & 1;
-        let count =
-            shape_segments_one(&mut sender, &mut receiver, &mut offset, &owned[i], &mut out);
-        good += delivered(&sent[i], &out, count) as u64;
-        turn += 1;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(size)
+        .bytes(size)
+        .run(|| {
+            let i = turn & 1;
+            let count =
+                shape_segments_one(&mut sender, &mut receiver, &mut offset, &owned[i], &mut out);
+            good += delivered(&sent[i], &out, count) as u64;
+            turn += 1;
+        });
     assert_eq!(good, calls, "every write was read back whole");
 }
 

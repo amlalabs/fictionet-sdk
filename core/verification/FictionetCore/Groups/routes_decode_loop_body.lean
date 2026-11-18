@@ -49,7 +49,7 @@ def routes.decode_loop.body
     then ok (done (none, bytes1))
     else
       let i ← value * 256#u128
-      let i1 ← lift (UScalar.cast .U128 byte)
+      let i1 ← lift (core.convert.num.FromU128U8.from byte)
       let value1 ← i + i1
       let count1 ← count + 1#u32
       ok (cont (bytes1, value1, count1))

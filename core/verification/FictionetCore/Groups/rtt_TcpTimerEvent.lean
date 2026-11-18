@@ -30,4 +30,27 @@ inductive rtt.TcpTimerEvent where
 | Acknowledgment : Bool → Bool → rtt.TcpTimerEvent
 | RestartedAfterExpiry : rtt.TcpTimerEvent
 
+/-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpTimerEvent}::clone]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.TcpTimerEvent.Insts.CoreCloneClone.clone
+  (self : rtt.TcpTimerEvent) : Result rtt.TcpTimerEvent := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpTimerEvent}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.TcpTimerEvent.Insts.CoreCloneClone : core.clone.Clone rtt.TcpTimerEvent
+  := {
+  clone := rtt.TcpTimerEvent.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::TcpTimerEvent}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.TcpTimerEvent.Insts.CoreMarkerCopy : core.marker.Copy rtt.TcpTimerEvent
+  := {
+  cloneInst := rtt.TcpTimerEvent.Insts.CoreCloneClone
+}
+
 end fictionet_core

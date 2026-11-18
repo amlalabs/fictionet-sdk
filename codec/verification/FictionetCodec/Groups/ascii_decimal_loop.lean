@@ -60,20 +60,16 @@ def ascii.decimal
   Result (Option Std.U64)
   := do
   let b ← core.slice.Slice.is_empty digits
-  let valid ←
-    if b
-    then ok false
-    else
-      let i := Slice.len digits
-      if i > most_digits
-      then ok false
-      else ok true
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      digits
-  let (valid1, number) ← ascii.decimal_loop iter most valid 0#u64
-  if valid1
-  then ok (some number)
-  else ok none
+  let i := Slice.len digits
+  if b || (i > most_digits)
+  then ok none
+  else
+    let iter ←
+      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+        digits
+    let (valid, number) ← ascii.decimal_loop iter most true 0#u64
+    if valid
+    then ok (some number)
+    else ok none
 
 end fictionet_codec

@@ -116,11 +116,15 @@ fn ident(bencher: Bencher, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(ident_whole(&bytes), valid);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(bytes.len()).run(|| {
-        if ident_whole(black_box(&bytes)) != valid {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if ident_whole(black_box(&bytes)) != valid {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -129,11 +133,15 @@ fn ident_bytewise(bencher: Bencher, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(ident_bytes(&bytes), valid);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(bytes.len()).run(|| {
-        if ident_bytes(black_box(&bytes)) != valid {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if ident_bytes(black_box(&bytes)) != valid {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -147,11 +155,15 @@ fn current_line(bencher: Bencher, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(whole_line(old_line(&bytes)), valid);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(bytes.len()).run(|| {
-        if whole_line(old_line(black_box(&bytes))) != valid {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if whole_line(old_line(black_box(&bytes))) != valid {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -160,11 +172,15 @@ fn current_line_bytewise(bencher: Bencher, name: &str) {
     let (bytes, valid) = line(name);
     assert_eq!(whole_line(old_line_bytes(&bytes)), valid);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(bytes.len()).run(|| {
-        if whole_line(old_line_bytes(black_box(&bytes))) != valid {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if whole_line(old_line_bytes(black_box(&bytes))) != valid {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -229,11 +245,15 @@ fn reference(name: &str) -> fn(&[u8]) -> bool {
 fn current_decode(bencher: Bencher, name: &str) {
     let payload = payload(name);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(payload.len()).run(|| {
-        if !matches!(message(black_box(&payload)), Some(Ok(Fed::Last(_)))) {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(payload.len())
+        .run(|| {
+            if !matches!(message(black_box(&payload)), Some(Ok(Fed::Last(_)))) {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -260,11 +280,15 @@ fn open(bencher: Bencher, name: &str) {
     let span = packet(&wire).expect("the packet opens");
     assert!(wire[span.start..span.end] == payload);
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(wire.len()).run(|| {
-        if packet(black_box(&wire)) != Some(span) {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len())
+        .run(|| {
+            if packet(black_box(&wire)) != Some(span) {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }
 
@@ -277,11 +301,15 @@ fn seal_packet(bencher: Bencher, name: &str) {
     assert!(packet(&room[..total]).is_some());
     let mut buffer = room.clone();
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(room.len()).run(|| {
-        if seal(black_box(&mut buffer), black_box(payload.len())) != Some(total) {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(room.len())
+        .run(|| {
+            if seal(black_box(&mut buffer), black_box(payload.len())) != Some(total) {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
     assert!(packet(&buffer[..total]).is_some(), "the last seal opens");
 }
@@ -296,10 +324,14 @@ fn open_refused(bencher: Bencher, name: &str) {
     };
     assert!(packet(bytes).is_none());
     let mut wrong = 0u64;
-    Bench::new(bencher).case(name).bytes(bytes.len()).run(|| {
-        if packet(black_box(bytes)).is_some() {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if packet(black_box(bytes)).is_some() {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0);
 }

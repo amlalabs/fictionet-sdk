@@ -1,3 +1,6 @@
+//! Machines stacked with adapters: items cross every layer in one step,
+//! and a machine is stepped only when it has work or a timer is due.
+
 use fictionet_core::{Adapter, Down, FromIter, Holds, Room, SM, Source, Stack, Time, Up, Wake};
 
 /// Passes one item each way. Counts what it passed and how often it was
@@ -148,14 +151,20 @@ impl Delay {
 impl SM<Up<u32>> for Delay {
     fn step<I: Source<Up<u32>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.steps += 1;
-        let mut did = self.release(now);
-        if self.waiting.is_none()
+        let released = self.release(now);
+        let took = if self.waiting.is_none()
             && let Some(Up(item)) = inputs.next()
         {
             self.waiting = Some((item, Time(now.0 + Self::WAIT)));
-            did = true;
+            true
+        } else {
+            false
+        };
+        if released | took {
+            Some(now)
+        } else {
+            self.wake()
         }
-        if did { Some(now) } else { self.wake() }
     }
 }
 
@@ -234,7 +243,7 @@ impl Adapter for AddOne {
     }
 }
 
-fn nothing() -> FromIter<core::iter::Empty<Up<u32>>> {
+const fn nothing() -> FromIter<core::iter::Empty<Up<u32>>> {
     FromIter(core::iter::empty())
 }
 
@@ -242,7 +251,7 @@ fn nothing() -> FromIter<core::iter::Empty<Up<u32>>> {
 fn items_cross_three_layers_both_ways_in_one_step() {
     // No annotation: `new` finds the item types from the machines.
     let relays = Stack::new(Relay::default(), Relay::default());
-    let mut stack = Stack::with_adapter(relays, Echo::default(), AddOne);
+    let mut stack = Stack::with_adapter(relays, Echo::default(), &AddOne);
     let mut wire = FromIter([Up(7u32)].into_iter());
 
     let now = Time(3);

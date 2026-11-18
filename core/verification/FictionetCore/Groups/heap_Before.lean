@@ -22,7 +22,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::heap::Before]
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 structure heap.Before (Self : Type _) where
   before : Self → Self → Result Bool
 

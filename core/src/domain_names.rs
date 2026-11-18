@@ -1,7 +1,8 @@
 //! DNS and URI name syntax and ASCII comparison without allocation.
 
 /// Fold ASCII uppercase letters for comparison, preserving all other octets.
-pub fn fold_case(byte: u8) -> u8 {
+#[must_use]
+pub const fn fold_case(byte: u8) -> u8 {
     if byte < b'A' {
         return byte;
     }
@@ -12,7 +13,8 @@ pub fn fold_case(byte: u8) -> u8 {
 }
 
 /// Compare octet strings without ASCII case, without changing stored spelling.
-pub fn case_equal(left: &[u8], right: &[u8]) -> bool {
+#[must_use]
+pub const fn case_equal(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }
@@ -27,7 +29,8 @@ pub fn case_equal(left: &[u8], right: &[u8]) -> bool {
 }
 
 /// Check an ordinary non-root DNS label's octet length; content is unrestricted.
-pub fn label_valid(label: &[u8]) -> bool {
+#[must_use]
+pub const fn label_valid(label: &[u8]) -> bool {
     if label.is_empty() {
         return false;
     }
@@ -36,6 +39,7 @@ pub fn label_valid(label: &[u8]) -> bool {
 
 /// An ordinary DNS label borrowed from its owner's bytes, before validation.
 pub struct Label<'a> {
+    /// The label's octets, without its length octet.
     pub octets: &'a [u8],
 }
 
@@ -109,7 +113,7 @@ pub fn uncompressed<L: LabelBytes>(labels: &[L]) -> Option<([u8; 255], usize)> {
     Some((output, used + 1))
 }
 
-fn letter(byte: u8) -> bool {
+const fn letter(byte: u8) -> bool {
     if byte < b'A' {
         return false;
     }
@@ -122,18 +126,18 @@ fn letter(byte: u8) -> bool {
     byte <= b'z'
 }
 
-fn digit(byte: u8) -> bool {
+const fn digit(byte: u8) -> bool {
     if byte < b'0' {
         return false;
     }
     byte <= b'9'
 }
 
-fn alnum(byte: u8) -> bool {
+const fn alnum(byte: u8) -> bool {
     letter(byte) | digit(byte)
 }
 
-fn label_characters(bytes: &[u8]) -> bool {
+const fn label_characters(bytes: &[u8]) -> bool {
     let mut position = 0;
     while position < bytes.len() {
         let byte = bytes[position];
@@ -146,7 +150,8 @@ fn label_characters(bytes: &[u8]) -> bool {
 }
 
 /// Check an ASCII host label, allowing a digit first and hyphens inside.
-pub fn host_label(label: &[u8]) -> bool {
+#[must_use]
+pub const fn host_label(label: &[u8]) -> bool {
     if !label_valid(label) {
         return false;
     }
@@ -160,14 +165,15 @@ pub fn host_label(label: &[u8]) -> bool {
 }
 
 /// Check the original preferred label syntax, which requires a letter first.
-pub fn preferred_label(label: &[u8]) -> bool {
+#[must_use]
+pub const fn preferred_label(label: &[u8]) -> bool {
     if !host_label(label) {
         return false;
     }
     letter(label[0])
 }
 
-fn boundary(bytes: &[u8], start: usize, separator: u8) -> usize {
+const fn boundary(bytes: &[u8], start: usize, separator: u8) -> usize {
     let mut position = start;
     while position < bytes.len() {
         if bytes[position] == separator {
@@ -203,11 +209,13 @@ fn text_name(bytes: &[u8], preferred: bool) -> bool {
 }
 
 /// Check an ASCII dotted hostname without a final root dot.
+#[must_use]
 pub fn host_name(bytes: &[u8]) -> bool {
     text_name(bytes, false)
 }
 
 /// Check the original preferred name syntax, including its single space form.
+#[must_use]
 pub fn preferred_name(bytes: &[u8]) -> bool {
     if bytes.len() != 1 {
         return text_name(bytes, true);
@@ -219,6 +227,7 @@ pub fn preferred_name(bytes: &[u8]) -> bool {
 }
 
 /// Check a hostname with one optional final root dot.
+#[must_use]
 pub fn absolute_host_name(bytes: &[u8]) -> bool {
     if bytes.is_empty() {
         return false;
@@ -241,7 +250,7 @@ fn decimal_label(bytes: &[u8]) -> bool {
         if !digit(byte) {
             return false;
         }
-        value = value * 10 + (byte - b'0') as u16;
+        value = value * 10 + u16::from(byte - b'0');
         if value > 255 {
             return false;
         }
@@ -257,10 +266,8 @@ fn quad_part(bytes: &[u8], uri: bool) -> bool {
         if bytes.len() > 3 {
             return false;
         }
-        if bytes.len() > 1 {
-            if bytes[0] == b'0' {
-                return false;
-            }
+        if bytes.len() > 1 && bytes[0] == b'0' {
+            return false;
         }
     }
     decimal_label(bytes)
@@ -286,6 +293,7 @@ fn dotted_quad(bytes: &[u8], uri: bool) -> bool {
 }
 
 /// Check an SNI hostname, excluding root dots and decimal address literals.
+#[must_use]
 pub fn sni_host_name(bytes: &[u8]) -> bool {
     if !host_name(bytes) {
         return false;
@@ -295,7 +303,9 @@ pub fn sni_host_name(bytes: &[u8]) -> bool {
 
 /// An SNI entry borrowed before validation, including unknown name types.
 pub struct ServerName<'a> {
+    /// The wire name type; 0 is `host_name` (RFC 6066 section 3).
     pub name_type: u8,
+    /// The entry's name, without its two-octet length.
     pub payload: &'a [u8],
 }
 
@@ -354,7 +364,7 @@ pub fn sni_list_valid<N: ServerNameView>(names: &[N]) -> bool {
     true
 }
 
-fn hex(byte: u8) -> bool {
+const fn hex(byte: u8) -> bool {
     if digit(byte) {
         return true;
     }
@@ -365,7 +375,7 @@ fn hex(byte: u8) -> bool {
     folded <= b'f'
 }
 
-fn reg_name_character(byte: u8) -> bool {
+const fn reg_name_character(byte: u8) -> bool {
     if alnum(byte) {
         return true;
     }
@@ -389,7 +399,8 @@ fn reg_name_character(byte: u8) -> bool {
 }
 
 /// Check a URI registered name, including complete percent-encoded octets.
-pub fn reg_name(bytes: &[u8]) -> bool {
+#[must_use]
+pub const fn reg_name(bytes: &[u8]) -> bool {
     let mut position = 0;
     while position < bytes.len() {
         let byte = bytes[position];
@@ -415,7 +426,8 @@ pub fn reg_name(bytes: &[u8]) -> bool {
 }
 
 /// Compare valid registered names without case, preserving percent escapes.
-pub fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
+#[must_use]
+pub const fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
     if !reg_name(left) {
         return false;
     }
@@ -432,11 +444,11 @@ enum Class {
     Hex,
     /// DIGIT, for the port.
     Digit,
-    /// The tail of an IPvFuture: unreserved, sub-delims and colon.
+    /// The tail of an `IPvFuture`: unreserved, sub-delims and colon.
     Future,
 }
 
-fn member(byte: u8, class: Class) -> bool {
+const fn member(byte: u8, class: Class) -> bool {
     match class {
         Class::Hex => hex(byte),
         Class::Digit => digit(byte),
@@ -444,7 +456,7 @@ fn member(byte: u8, class: Class) -> bool {
     }
 }
 
-fn all_in(bytes: &[u8], class: Class) -> bool {
+const fn all_in(bytes: &[u8], class: Class) -> bool {
     let mut position = 0;
     while position < bytes.len() {
         if !member(bytes[position], class) {
@@ -455,7 +467,7 @@ fn all_in(bytes: &[u8], class: Class) -> bool {
     true
 }
 
-fn h16(bytes: &[u8]) -> bool {
+const fn h16(bytes: &[u8]) -> bool {
     if bytes.is_empty() {
         return false;
     }
@@ -472,10 +484,8 @@ fn group_pieces(bytes: &[u8], start: usize, end: usize, allow_v4: bool) -> usize
     if h16(group) {
         return 1;
     }
-    if allow_v4 {
-        if dotted_quad(group, true) {
-            return 2;
-        }
+    if allow_v4 && dotted_quad(group, true) {
+        return 2;
     }
     0
 }
@@ -505,13 +515,11 @@ fn ipv6_pieces(bytes: &[u8], allow_v4: bool) -> Option<usize> {
     }
 }
 
-fn double_colon(bytes: &[u8]) -> usize {
+const fn double_colon(bytes: &[u8]) -> usize {
     let mut position = 0;
     while position + 1 < bytes.len() {
-        if bytes[position] == b':' {
-            if bytes[position + 1] == b':' {
-                return position;
-            }
+        if bytes[position] == b':' && bytes[position + 1] == b':' {
+            return position;
         }
         position += 1;
     }
@@ -526,13 +534,11 @@ fn ipv6(bytes: &[u8]) -> bool {
             None => false,
         };
     }
-    let left = match ipv6_pieces(&bytes[..split], false) {
-        Some(pieces) => pieces,
-        None => return false,
+    let Some(left) = ipv6_pieces(&bytes[..split], false) else {
+        return false;
     };
-    let right = match ipv6_pieces(&bytes[split + 2..], true) {
-        Some(pieces) => pieces,
-        None => return false,
+    let Some(right) = ipv6_pieces(&bytes[split + 2..], true) else {
+        return false;
     };
     if left > 7 {
         return false;
@@ -578,7 +584,8 @@ fn ip_literal(bytes: &[u8]) -> bool {
     ipv_future(inner)
 }
 
-/// Check a URI host: a registered name or a bracketed IPv6 or IPvFuture literal.
+/// Check a URI host: a registered name or a bracketed IPv6 or `IPvFuture` literal.
+#[must_use]
 pub fn uri_host(bytes: &[u8]) -> bool {
     if reg_name(bytes) {
         return true;
@@ -587,7 +594,7 @@ pub fn uri_host(bytes: &[u8]) -> bool {
 }
 
 // Where the uri-host of a Host value ends; None for an unclosed literal.
-fn host_end(bytes: &[u8]) -> Option<usize> {
+const fn host_end(bytes: &[u8]) -> Option<usize> {
     if bytes.is_empty() {
         return Some(0);
     }
@@ -603,10 +610,10 @@ fn host_end(bytes: &[u8]) -> Option<usize> {
 
 /// Check an HTTP Host field value, after field whitespace is removed:
 /// a URI host and an optional colon with a decimal port, possibly empty.
+#[must_use]
 pub fn http_host(bytes: &[u8]) -> bool {
-    let end = match host_end(bytes) {
-        Some(end) => end,
-        None => return false,
+    let Some(end) = host_end(bytes) else {
+        return false;
     };
     if !uri_host(&bytes[..end]) {
         return false;
@@ -621,6 +628,7 @@ pub fn http_host(bytes: &[u8]) -> bool {
 }
 
 /// Check the host of an http or https URI, which cannot be empty.
+#[must_use]
 pub fn http_uri_host(bytes: &[u8]) -> bool {
     if bytes.is_empty() {
         return false;
@@ -642,18 +650,18 @@ pub enum SanEncoding {
     DnsName,
     /// rfc822Name.
     Rfc822Name,
-    /// Any other GeneralName choice.
+    /// Any other `GeneralName` choice.
     Other,
 }
 
 /// Check a certificate DNS identity: a host stored as dNSName in preferred
 /// name syntax as updated for hosts; wildcard patterns are left undefined.
-pub fn certificate_dns_name(identity: DnsIdentity, encoding: SanEncoding, bytes: &[u8]) -> bool {
+#[must_use]
+pub fn certificate_dns_name(identity: &DnsIdentity, encoding: &SanEncoding, bytes: &[u8]) -> bool {
     match identity {
         DnsIdentity::Host => match encoding {
             SanEncoding::DnsName => host_name(bytes),
-            SanEncoding::Rfc822Name => false,
-            SanEncoding::Other => false,
+            SanEncoding::Rfc822Name | SanEncoding::Other => false,
         },
         DnsIdentity::Mailbox => false,
     }
@@ -667,10 +675,8 @@ fn certificate_label_match(
     reference_start: usize,
     reference_end: usize,
 ) -> bool {
-    if pattern_end - pattern_start == 1 {
-        if presented[pattern_start] == b'*' {
-            return pattern_start == 0;
-        }
+    if pattern_end - pattern_start == 1 && presented[pattern_start] == b'*' {
+        return pattern_start == 0;
     }
     case_equal(
         &presented[pattern_start..pattern_end],
@@ -706,6 +712,7 @@ fn certificate_name_match(presented: &[u8], reference: &[u8]) -> bool {
 }
 
 /// Match a certificate DNS identity; a whole first-label wildcard covers one label.
+#[must_use]
 pub fn dns_id_match(presented: &[u8], reference: &[u8]) -> bool {
     if !host_name(reference) {
         return false;
@@ -716,19 +723,31 @@ pub fn dns_id_match(presented: &[u8], reference: &[u8]) -> bool {
     certificate_name_match(presented, reference)
 }
 
+/// Whether a certificate presents an identifier of one type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// The certificate presents no identifier of the type.
+    Absent,
+    /// The certificate presents one, regardless of client support or a
+    /// successful match.
+    Present,
+}
+
 /// Identifier presence controls whether Common Name fallback is permitted.
 pub struct PresentedIdentifiers {
-    /// A DNS-ID is present, regardless of client support or a successful match.
-    pub dns_id: bool,
-    /// An SRV-ID is present, regardless of client support or a successful match.
-    pub srv_id: bool,
-    /// A URI-ID is present, regardless of client support or a successful match.
-    pub uri_id: bool,
-    /// An application-specific identifier of a type this client supports is present.
-    pub supported_application_id: bool,
+    /// Whether a DNS-ID is present.
+    pub dns_id: Presence,
+    /// Whether an SRV-ID is present.
+    pub srv_id: Presence,
+    /// Whether a URI-ID is present.
+    pub uri_id: Presence,
+    /// Whether an application-specific identifier of a type this client
+    /// supports is present.
+    pub supported_application_id: Presence,
 }
 
 /// Apply optional Common Name fallback with the same DNS matching policy.
+#[must_use]
 pub fn common_name_match(
     allow_fallback: bool,
     identifiers: &PresentedIdentifiers,
@@ -738,10 +757,10 @@ pub fn common_name_match(
     if !allow_fallback {
         return false;
     }
-    if identifiers.dns_id
-        | identifiers.srv_id
-        | identifiers.uri_id
-        | identifiers.supported_application_id
+    if matches!(identifiers.dns_id, Presence::Present)
+        | matches!(identifiers.srv_id, Presence::Present)
+        | matches!(identifiers.uri_id, Presence::Present)
+        | matches!(identifiers.supported_application_id, Presence::Present)
     {
         return false;
     }
@@ -751,20 +770,20 @@ pub fn common_name_match(
 #[cfg(test)]
 mod tests {
     use super::{
-        DnsIdentity, Label, PresentedIdentifiers, SanEncoding, ServerName, absolute_host_name,
-        case_equal, certificate_dns_name, common_name_match, dns_id_match, fold_case, host_label,
-        host_name, http_host, http_uri_host, label_valid, name_valid, preferred_label,
-        preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
-        uncompressed, uri_host,
+        DnsIdentity, Label, Presence, PresentedIdentifiers, SanEncoding, ServerName,
+        absolute_host_name, case_equal, certificate_dns_name, common_name_match, dns_id_match,
+        fold_case, host_label, host_name, http_host, http_uri_host, label_valid, name_valid,
+        preferred_label, preferred_name, reg_name, same_name, same_reg_name, sni_host_name,
+        sni_list_valid, uncompressed, uri_host,
     };
 
     #[test]
     fn common_name_fallback_obeys_presence_and_uses_the_dns_matcher() {
         let absent = PresentedIdentifiers {
-            dns_id: false,
-            srv_id: false,
-            uri_id: false,
-            supported_application_id: false,
+            dns_id: Presence::Absent,
+            srv_id: Presence::Absent,
+            uri_id: Presence::Absent,
+            supported_application_id: Presence::Absent,
         };
         assert!(common_name_match(
             true,
@@ -792,10 +811,26 @@ mod tests {
         ));
         for index in 0..4 {
             let present = PresentedIdentifiers {
-                dns_id: index == 0,
-                srv_id: index == 1,
-                uri_id: index == 2,
-                supported_application_id: index == 3,
+                dns_id: if index == 0 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
+                srv_id: if index == 1 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
+                uri_id: if index == 2 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
+                supported_application_id: if index == 3 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
             };
             assert!(!common_name_match(
                 true,
@@ -809,13 +844,13 @@ mod tests {
     #[test]
     fn certificate_names_are_hosts_in_dns_names() {
         assert!(certificate_dns_name(
-            DnsIdentity::Host,
-            SanEncoding::DnsName,
+            &DnsIdentity::Host,
+            &SanEncoding::DnsName,
             b"www.Example.com"
         ));
         assert!(certificate_dns_name(
-            DnsIdentity::Host,
-            SanEncoding::DnsName,
+            &DnsIdentity::Host,
+            &SanEncoding::DnsName,
             b"3com.example"
         ));
         for name in [
@@ -827,21 +862,21 @@ mod tests {
             b"user@example.com",
         ] {
             assert!(!certificate_dns_name(
-                DnsIdentity::Host,
-                SanEncoding::DnsName,
+                &DnsIdentity::Host,
+                &SanEncoding::DnsName,
                 name
             ));
         }
         for encoding in [SanEncoding::Rfc822Name, SanEncoding::Other] {
             assert!(!certificate_dns_name(
-                DnsIdentity::Host,
-                encoding,
+                &DnsIdentity::Host,
+                &encoding,
                 b"example.com"
             ));
         }
         assert!(!certificate_dns_name(
-            DnsIdentity::Mailbox,
-            SanEncoding::DnsName,
+            &DnsIdentity::Mailbox,
+            &SanEncoding::DnsName,
             b"example.com"
         ));
     }
@@ -1022,7 +1057,7 @@ mod tests {
 
     #[test]
     fn sni_lists_enforce_the_encoded_total_including_headers() {
-        let payload = [0; 65533];
+        let payload = alloc::vec![0; 65533];
         assert!(sni_list_valid(&[ServerName {
             name_type: 1,
             payload: &payload[..65532]

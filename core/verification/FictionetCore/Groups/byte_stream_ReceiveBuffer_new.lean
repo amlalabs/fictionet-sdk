@@ -30,7 +30,8 @@ def byte_stream.ReceiveBuffer.new
   (N : Std.Usize) (WORDS : Std.Usize) (base : Std.U64) :
   Result (byte_stream.ReceiveBuffer N WORDS)
   := do
-  let i ← WORDS * byte_stream.WORD_BITS
+  let _ ← WORDS * byte_stream.WORD_BITS
+  let i ← lift (Std.Usize.wrapping_mul WORDS byte_stream.WORD_BITS)
   massert (N = i)
   let a := Array.repeat N 0#u8
   let a1 := Array.repeat WORDS 0#u64

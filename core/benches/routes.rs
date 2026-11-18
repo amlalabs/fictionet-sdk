@@ -28,29 +28,33 @@ const ADDRESS6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
 /// IPv4 subnets 10.0.n.0/24, one per row, under one 10.0.0.0/8 aggregate;
 /// each lookup goes to the next subnet.
 #[divan::bench(consts = [64, 256, 1024])]
-fn normal<const N: usize>(bencher: Bencher) {
+fn normal<const N: usize>(bencher: Bencher<'_, '_>) {
     lookups::<N>(bencher, false);
 }
 
 /// Every row the same IPv6 /128, under 64 aggregates of every length
 /// covering it; every lookup is for that address.
 #[divan::bench(consts = [64, 256, 1024])]
-fn hostile<const N: usize>(bencher: Bencher) {
+fn hostile<const N: usize>(bencher: Bencher<'_, '_>) {
     lookups::<N>(bencher, true);
 }
 
-fn lookups<const N: usize>(bencher: Bencher, hostile: bool) {
+fn lookups<const N: usize>(bencher: Bencher<'_, '_>, hostile: bool) {
     let rows: [Route<usize>; N] = std::array::from_fn(|index| Route {
         prefix: if hostile {
             Prefix::new(Address::V6(ADDRESS6), 128).unwrap()
         } else {
-            Prefix::new(Address::V4(0x0a00_0000 + (index as u32) * 256), 24).unwrap()
+            Prefix::new(
+                Address::V4(0x0a00_0000 + u32::try_from(index).unwrap() * 256),
+                24,
+            )
+            .unwrap()
         },
         action: Action::Forward(index),
     });
     let generated: [Prefix; 64] = std::array::from_fn(|index| {
         if hostile {
-            Prefix::new(Address::V6(ADDRESS6), index as u8).unwrap()
+            Prefix::new(Address::V6(ADDRESS6), u8::try_from(index).unwrap()).unwrap()
         } else {
             Prefix::new(Address::V4(0x0a00_0000), 8).unwrap()
         }
@@ -66,7 +70,7 @@ fn lookups<const N: usize>(bencher: Bencher, hostile: bool) {
         if hostile {
             Address::V6(ADDRESS6)
         } else {
-            Address::V4(0x0a00_0001 + ((iteration % N as u64) as u32) * 256)
+            Address::V4(0x0a00_0001 + u32::try_from(iteration % N as u64).unwrap() * 256)
         }
     };
     // The hop each lookup should find: subnet n for normal, the first of
@@ -75,12 +79,13 @@ fn lookups<const N: usize>(bencher: Bencher, hostile: bool) {
         if hostile {
             0
         } else {
-            (iteration % N as u64) as usize
+            usize::try_from(iteration % N as u64).unwrap()
         }
     };
     let mut iteration = 0u64;
     let mut checksum = 0u64;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(if hostile { "hostile" } else { "normal" })
         .run(|| {
             let found = black_box(&router).lookup(black_box(destination(iteration)));

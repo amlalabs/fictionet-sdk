@@ -1,3 +1,6 @@
+//! A token-bucket rate limit built from core machines: bursts are bounded,
+//! refills keep order, and idle credit is capped.
+
 use core::num::NonZeroU32;
 use fictionet_core::{FromIter, SM, Source, Time};
 
@@ -116,7 +119,7 @@ fn burst_is_bounded_and_blocked_traffic_stays_at_the_host() -> Result<(), &'stat
             if let Some(frame) = bucket.next() {
                 sent = sent.checked_add(frame.len()).ok_or("byte count overflow")?;
             }
-            if !at.is_some_and(|at| at <= Time(0)) {
+            if at.is_none_or(|at| at > Time(0)) {
                 break at.ok_or("missing deadline")?;
             }
         };

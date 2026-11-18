@@ -6,16 +6,19 @@
 //! parent's next 32 bytes, so every draw is a function of the root seed and
 //! the fork path, and two forks never share a byte.
 
-/// A block function: the 64 keystream bytes of block `counter` under `seed`.
+/// A block function that makes keystream bytes from a seed.
+///
 /// A stream is generic over it, so its proofs hold for every generator.
 /// A generator value may carry parameters of its own, such as a key; two
 /// streams are equal only when their generators are.
 pub trait Generator: Copy + Eq {
+    /// The 64 keystream bytes of block `counter` under `seed`.
     fn block(&self, seed: &[u8; 32], counter: u64) -> [u8; 64];
 }
 
-/// ChaCha20 keyed with the seed, in D. J. Bernstein's original layout: the
-/// 64-bit block counter in state words 12 (low half) and 13 (high half), and
+/// `ChaCha20` keyed with the seed, in D. J. Bernstein's original layout.
+///
+/// The 64-bit block counter in state words 12 (low half) and 13 (high half), and
 /// zero in words 14 and 15. The block function is RFC 8439 2.3's, but RFC
 /// 8439 puts a 32-bit counter in word 12 and a 96-bit nonce in words 13 to
 /// 15, so the two agree only for counters below 2^32 with an all-zero nonce.
@@ -23,8 +26,12 @@ pub trait Generator: Copy + Eq {
 pub struct ChaCha20;
 
 /// RFC 8439 2.1: the quarter round on words `a`, `b`, `c`, `d`.
-#[inline(always)]
-fn quarter_round(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
+#[allow(
+    clippy::many_single_char_names,
+    reason = "the names RFC 8439 2.1 gives"
+)]
+#[inline]
+const fn quarter_round(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
     s[a] = s[a].wrapping_add(s[b]);
     s[d] = (s[d] ^ s[a]).rotate_left(16);
     s[c] = s[c].wrapping_add(s[d]);
@@ -36,8 +43,8 @@ fn quarter_round(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
 }
 
 /// RFC 8439 2.3: a column round, then a diagonal round.
-#[inline(always)]
-fn double_round(s: &mut [u32; 16]) {
+#[inline]
+const fn double_round(s: &mut [u32; 16]) {
     quarter_round(s, 0, 4, 8, 12);
     quarter_round(s, 1, 5, 9, 13);
     quarter_round(s, 2, 6, 10, 14);
@@ -58,10 +65,10 @@ impl Generator for ChaCha20 {
         let mut i = 0;
         while i < 8 {
             let at = 4 * i;
-            init[4 + i] = seed[at] as u32
-                + seed[at + 1] as u32 * 0x100
-                + seed[at + 2] as u32 * 0x1_0000
-                + seed[at + 3] as u32 * 0x100_0000;
+            init[4 + i] = u32::from(seed[at])
+                + u32::from(seed[at + 1]) * 0x100
+                + u32::from(seed[at + 2]) * 0x1_0000
+                + u32::from(seed[at + 3]) * 0x100_0000;
             i += 1;
         }
         init[12] = counter as u32;
@@ -87,8 +94,9 @@ impl Generator for ChaCha20 {
     }
 }
 
-/// An owned random stream: a seed and a position in its keystream. Cloning
-/// it keeps the next bytes drawn. The keystream ends after 2^64 blocks; a
+/// An owned random stream: a seed and a position in its keystream.
+///
+/// Cloning it keeps the next bytes drawn. The keystream ends after 2^64 blocks; a
 /// draw past the end panics, since a wrapped counter would repeat bytes.
 pub struct Stream<G = ChaCha20> {
     generator: G,
@@ -101,9 +109,10 @@ pub struct Stream<G = ChaCha20> {
 }
 
 impl Stream {
-    /// The ChaCha20 stream of `seed`, at position zero.
-    pub fn new(seed: [u8; 32]) -> Stream {
-        Stream::with_generator(ChaCha20, seed)
+    /// The `ChaCha20` stream of `seed`, at position zero.
+    #[must_use]
+    pub fn new(seed: [u8; 32]) -> Self {
+        Self::with_generator(ChaCha20, seed)
     }
 }
 
@@ -111,7 +120,7 @@ impl<G: Generator> Stream<G> {
     /// The keystream of `seed` under `generator`, at position zero.
     pub fn with_generator(generator: G, seed: [u8; 32]) -> Self {
         let block = generator.block(&seed, 0);
-        Stream {
+        Self {
             generator,
             seed,
             counter: 0,
@@ -158,17 +167,17 @@ impl<G: Generator> Stream<G> {
 
     /// Reads four bytes as a little-endian integer.
     pub fn random_u32(&mut self) -> u32 {
-        let b0 = self.next_byte() as u32;
-        let b1 = self.next_byte() as u32;
-        let b2 = self.next_byte() as u32;
-        let b3 = self.next_byte() as u32;
+        let b0 = u32::from(self.next_byte());
+        let b1 = u32::from(self.next_byte());
+        let b2 = u32::from(self.next_byte());
+        let b3 = u32::from(self.next_byte());
         b0 + b1 * 0x100 + b2 * 0x1_0000 + b3 * 0x100_0000
     }
 
     /// Reads eight bytes as a little-endian integer.
     pub fn random_u64(&mut self) -> u64 {
-        let low = self.random_u32() as u64;
-        let high = self.random_u32() as u64;
+        let low = u64::from(self.random_u32());
+        let high = u64::from(self.random_u32());
         low + high * 0x1_0000_0000
     }
 
@@ -197,21 +206,22 @@ impl<G: Generator> Stream<G> {
     /// Starts a new stream from this one: draws 32 bytes from this stream
     /// and seeds the new one with them. This stream advances by exactly 32
     /// bytes, so the same forks in the same order give the same streams.
+    #[must_use]
     pub fn fork(&mut self) -> Self {
         let mut seed = [0; 32];
         self.fill(&mut seed);
-        Stream::with_generator(self.generator, seed)
+        Self::with_generator(self.generator, seed)
     }
 
     /// The keystream position: 64 bytes per block before `block`, then the
     /// bytes drawn from it.
-    fn position(&self) -> u128 {
+    const fn position(&self) -> u128 {
         self.counter as u128 * 64 + self.used as u128
     }
 }
 
 /// The IEEE 754 binary64 bits of the high 53 bits of `word` divided by 2^53.
-fn unit_bits(word: u64) -> u64 {
+const fn unit_bits(word: u64) -> u64 {
     let value = word >> 11;
     if value == 0 {
         return 0;
@@ -226,7 +236,7 @@ fn unit_bits(word: u64) -> u64 {
 
 impl<G: Generator> Clone for Stream<G> {
     fn clone(&self) -> Self {
-        Stream {
+        Self {
             generator: self.generator,
             seed: self.seed,
             counter: self.counter,
@@ -292,8 +302,8 @@ mod tests {
             let fraction = f64::from_bits(stream.random_f64_bits());
             let word = words.random_u64();
             assert!((0.0..1.0).contains(&fraction));
-            assert_eq!((fraction * (1u64 << 53) as f64) as u64, word >> 11);
-            assert!(stream == words);
+            assert_eq!((fraction * 2f64.powi(53)) as u64, word >> 11);
+            assert_eq!(stream, words);
         }
     }
 
@@ -339,7 +349,7 @@ mod tests {
         assert_eq!(forked, expected[7..]);
     }
 
-    /// A generator with a key of its own: ChaCha20 with the key added to
+    /// A generator with a key of its own: `ChaCha20` with the key added to
     /// the counter.
     #[derive(Clone, Copy, PartialEq, Eq)]
     struct Keyed(u64);
@@ -354,8 +364,8 @@ mod tests {
     fn streams_with_different_generators_are_not_equal() {
         let mut a = Stream::with_generator(Keyed(0), [1; 32]);
         let mut b = Stream::with_generator(Keyed(1), [1; 32]);
-        assert!(a == a.clone());
-        assert!(a != b);
+        assert_eq!(a, a.clone());
+        assert_ne!(a, b);
         assert_ne!(a.random_u64(), b.random_u64());
     }
 }

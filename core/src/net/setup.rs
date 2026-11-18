@@ -12,7 +12,10 @@ use alloc::vec::Vec;
 /// holds on the way to its host, due or not, until the host pulls them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
+    /// The time a packet spends on the link, in ticks of the world's clock.
     pub delay: u64,
+    /// The most packets it holds at once; a packet past that is dropped as
+    /// `Full`.
     pub holds: usize,
 }
 
@@ -31,15 +34,22 @@ pub enum Condition {
 /// `stop`, or for good when `stop` is `None`.
 #[derive(Clone, Copy, Debug)]
 pub struct Window {
+    /// The sending port.
     pub from: usize,
+    /// The destination port.
     pub to: usize,
+    /// The first moment the condition applies.
     pub start: Time,
+    /// The first moment it no longer applies; `None` for never.
     pub stop: Option<Time>,
+    /// What it does to the packets.
     pub effect: Condition,
 }
 
 /// Links, routes, gateways and windows, each kept in the order it was
-/// added. A port is the position of its link. Routes, gateways and windows
+/// added.
+///
+/// A port is the position of its link. Routes, gateways and windows
 /// name only ports already attached, so every configuration is valid.
 pub struct Config {
     links: Vec<Link>,
@@ -57,6 +67,7 @@ impl Default for Config {
 
 impl Config {
     /// No links, routes, gateways or windows.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             links: Vec::new(),
@@ -117,11 +128,13 @@ impl Config {
     }
 
     /// Whether a link is attached at `port`.
-    pub fn attached(&self, port: usize) -> bool {
+    #[must_use]
+    pub const fn attached(&self, port: usize) -> bool {
         port < self.links.len()
     }
 
     /// The link at `port`.
+    #[must_use]
     pub fn link(&self, port: usize) -> Option<Link> {
         if port < self.links.len() {
             Some(self.links[port])
@@ -131,6 +144,7 @@ impl Config {
     }
 
     /// Whether `port` is marked as leading outside.
+    #[must_use]
     pub fn is_gateway(&self, port: usize) -> bool {
         if port < self.gateways.len() {
             self.gateways[port]
@@ -140,7 +154,7 @@ impl Config {
     }
 
     /// How many links are attached.
-    pub(super) fn ports(&self) -> usize {
+    pub(super) const fn ports(&self) -> usize {
         self.links.len()
     }
 
@@ -150,7 +164,7 @@ impl Config {
     }
 
     /// How many pairs of ports have windows between them.
-    pub(super) fn pairs(&self) -> usize {
+    pub(super) const fn pairs(&self) -> usize {
         self.windows.pairs()
     }
 

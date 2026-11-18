@@ -29,7 +29,8 @@ structure net.timeline.Starting where
   «at» : Std.U64
 
 /-- [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Segment> for fictionet_core::net::timeline::Starting}::below]:
-    Source: 'core/src/net/timeline.rs' -/
+    Source: 'core/src/net/timeline.rs'
+    Visibility: public -/
 def net.timeline.Starting.Insts.Fictionet_coreSortedBelowSegment.below
   (self : net.timeline.Starting) (segment : net.timeline.Segment) :
   Result Bool

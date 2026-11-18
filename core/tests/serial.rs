@@ -1,8 +1,11 @@
+//! Serial number arithmetic: the DNS, transport and QUIC boundaries, round
+//! trips in small spaces, and refused widths and values.
+
 use fictionet_core::serial::{self, Comparison};
 
 #[test]
 fn dns_and_transport_boundaries() {
-    assert_eq!(serial::add::<32>(u32::MAX as u64, 1), Some(0));
+    assert_eq!(serial::add::<32>(u64::from(u32::MAX), 1), Some(0));
     assert_eq!(serial::add::<32>(0, (1 << 31) - 1), Some((1 << 31) - 1));
     assert_eq!(serial::add::<32>(0, 1 << 31), None);
     assert_eq!(
@@ -10,23 +13,23 @@ fn dns_and_transport_boundaries() {
         Some(u64::MAX - 1)
     );
     assert_eq!(
-        serial::wrap_add::<32>(u32::MAX as u64, u64::MAX),
-        Some(u32::MAX as u64 - 1)
+        serial::wrap_add::<32>(u64::from(u32::MAX), u64::MAX),
+        Some(u64::from(u32::MAX) - 1)
     );
     assert_eq!(serial::distance::<64>(u64::MAX, 1), Some(2));
     assert_eq!(serial::signed_distance::<64>(0, u64::MAX), Some(-1));
     assert_eq!(serial::signed_distance::<64>(u64::MAX, 0), Some(1));
     assert_eq!(serial::signed_distance::<64>(0, 1 << 63), None);
     assert!(matches!(
-        serial::compare::<32>(u32::MAX as u64, 0),
+        serial::compare::<32>(u64::from(u32::MAX), 0),
         Some(Comparison::Less)
     ));
     assert!(matches!(
         serial::compare::<64>(0, 1 << 63),
         Some(Comparison::Undefined)
     ));
-    assert!(serial::in_window::<32>(u32::MAX as u64, 3, 1));
-    assert!(!serial::in_window::<32>(u32::MAX as u64, 2, 1));
+    assert!(serial::in_window::<32>(u64::from(u32::MAX), 3, 1));
+    assert!(!serial::in_window::<32>(u64::from(u32::MAX), 2, 1));
     assert!(!serial::in_window::<32>(1, 0, 1));
     assert!(serial::in_window::<32>(1, 1 << 32, 0));
     assert!(!serial::in_window::<32>(1, (1 << 32) + 1, 0));
@@ -78,10 +81,10 @@ fn malformed_serial_representations() {
 #[test]
 fn quic_examples_ties_and_edges() {
     assert_eq!(
-        serial::quic_decode(Some(0xa82f30ea), 2, 0x9b32),
-        Some(0xa82f9b32)
+        serial::quic_decode(Some(0xa82f_30ea), 2, 0x9b32),
+        Some(0xa82f_9b32)
     );
-    assert_eq!(serial::quic_truncate(0xac5c02, 2), Some(0x5c02));
+    assert_eq!(serial::quic_truncate(0x00ac_5c02, 2), Some(0x5c02));
     assert_eq!(serial::quic_decode(None, 1, 0), Some(0));
     assert_eq!(serial::quic_decode(None, 1, 255), Some(255));
     assert_eq!(serial::quic_decode(Some(127), 1, 0), Some(256));

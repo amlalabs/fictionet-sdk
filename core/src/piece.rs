@@ -22,27 +22,27 @@ impl<B: AsRef<[u8]>> Piece<B> {
     }
 
     /// The count of bytes left in the range.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.end.saturating_sub(self.start)
     }
 
     /// Whether the range is empty.
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.start >= self.end
     }
 
     /// Where the range starts in the buffer.
-    pub fn start(&self) -> usize {
+    pub const fn start(&self) -> usize {
         self.start
     }
 
     /// The whole buffer, for reading positions counted in it.
-    pub fn buffer(&self) -> &B {
+    pub const fn buffer(&self) -> &B {
         &self.bytes
     }
 
     /// Keeps at most the first `len` bytes of the range.
-    pub fn truncate(&mut self, len: usize) {
+    pub const fn truncate(&mut self, len: usize) {
         if len < self.len() {
             self.end = self.start.saturating_add(len);
         }
@@ -100,9 +100,8 @@ impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
 /// gets a second owner of the buffer.
 pub fn take<B: AsRef<[u8]> + Clone>(held: &mut Option<Piece<B>>, n: usize) -> Option<Piece<B>> {
     // Not named `piece`: a binding named like its module breaks Aeneas's Lean.
-    let mut whole = match held.take() {
-        Some(whole) => whole,
-        None => return None,
+    let Some(mut whole) = held.take() else {
+        return None;
     };
     if n >= whole.len() {
         return Some(whole);
@@ -214,8 +213,7 @@ mod tests {
                 let left = piece.len();
                 let mut held = Some(piece);
                 let Some(front) = take(&mut held, n) else {
-                    assert!(false, "a held piece is returned");
-                    return;
+                    panic!("a held piece is returned");
                 };
                 assert_eq!(front.len(), n.min(left));
                 assert_eq!(front.buffer().generation, usize::from(n < left));

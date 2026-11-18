@@ -22,7 +22,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::table::Fold]
-    Source: 'core/src/table.rs' -/
+    Source: 'core/src/table.rs'
+    Visibility: public -/
 structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
   where
   row : Self → A → K → V → Result A

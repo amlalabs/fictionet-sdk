@@ -112,7 +112,7 @@ theorem inv_due {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSp
         [dueModel h]))
     (hfirsts : RInv u128Lt m'.firsts c.links.length)
     (hkeys : ∀ j, keyOf m'.firsts j =
-      if j = target then (get l'.rows.val 0).map (fun d => d.due) else keyOf m.firsts j)
+      if j = target then (get l'.rows.val 0).map (fun d => d.deadline) else keyOf m.firsts j)
     (hcfg : m'.config = m.config) (hholds : m'.holds = m.holds) (hedges : m'.edges = m.edges)
     (hdd : m'.drops_due = m.drops_due) (hdr : m'.dropping = m.dropping) (hnow : m'.now = m.now)
     (hmheld : m'.held.val = m.held.val + 1) (hmtaken : m'.taken.val = m.taken.val + 1)
@@ -385,7 +385,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : net.Network Packet)
       { m with
         lanes := m.lanes.set target { m.lanes.val[target.val] with held := i1 },
         held := i2, taken := i }
-      target { packet := packet, source := m.«at», ordinal := m.taken, due := due } c.links.length
+      target { packet := packet, source := m.«at», ordinal := m.taken, deadline := due } c.links.length
       (by simp only [alloc.vec.Vec.set_val_eq, List.length_set]; exact htl) htc
       (by simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self]; exact old.heap)
       (by simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self]; exact hsched) inv.firsts
@@ -397,7 +397,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : net.Network Packet)
       rw [hlen', hroomOf]
       omega
     rw [arrive_keep s _ _ _ hf]
-    have hrow : dueRow ({ packet := packet, source := m.«at», ordinal := m.taken, due := due } : net.Due Packet) =
+    have hrow : dueRow ({ packet := packet, source := m.«at», ordinal := m.taken, deadline := due } : net.Due Packet) =
         dueModel ⟨arriving s m.«at».val (bytesOf packet), target.val, base, some due.val⟩ := by
       simp only [dueRow, dueModel, arriving, htaken]
       rfl

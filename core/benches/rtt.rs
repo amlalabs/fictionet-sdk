@@ -4,7 +4,9 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_core::Table;
-use fictionet_core::rtt::quic::{Ack, Choice, Config, Packet, Quic, Space};
+use fictionet_core::rtt::quic::{
+    Ack, Choice, Config, Confirmation, Keys, Packet, PeerValidation, Quic, Role, Space,
+};
 use fictionet_core::rtt::{Tcp, TcpConfig, TcpSample};
 use std::hint::black_box;
 
@@ -15,13 +17,13 @@ fn main() {
 /// TCP samples: normal ones near 1000, or hostile ones alternating between
 /// zero and the largest time.
 #[divan::bench(args = ["normal", "hostile"])]
-fn tcp(bencher: Bencher, samples: &str) {
+fn tcp(bencher: Bencher<'_, '_>, samples: &str) {
     let hostile = samples == "hostile";
     let cfg = TcpConfig::new(1, 1000, 1000, None).unwrap();
     // The estimators move through each call; the Option holds one between.
     let mut current = Some(Tcp::new(&cfg));
     let mut position = 0u64;
-    Bench::new(bencher).case(samples).run(|| {
+    Bench::new(bencher).steady_state().case(samples).run(|| {
         let value = if hostile {
             if position & 1 == 0 { 0 } else { u64::MAX }
         } else {
@@ -51,7 +53,7 @@ fn tcp(bencher: Bencher, samples: &str) {
 /// QUIC: one ACK of one packet a call, its one-row record built in the
 /// call.
 #[divan::bench]
-fn quic_normal(bencher: Bencher) {
+fn quic_normal(bencher: Bencher<'_, '_>) {
     let cfg = Config::default();
     let policies = Choice {
         ignore_initial_delay: false,
@@ -59,7 +61,7 @@ fn quic_normal(bencher: Bencher) {
     };
     let mut state = Some(Quic::new(&cfg));
     let mut number = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let sent_at = number * 10000;
         let mut newly = Table::<u64, Packet, 1>::new();
         assert!(
@@ -82,12 +84,12 @@ fn quic_normal(bencher: Bencher) {
             newly: &newly,
             received_at,
             processed_at: received_at,
-            delayed_for_keys: false,
-            confirmed: true,
+            keys: Keys::Available,
+            confirmation: Confirmation::Confirmed,
             delay: 0,
             max_ack_delay: 25,
-            client: false,
-            peer_validated: true,
+            role: Role::Server,
+            peer_validation: PeerValidation::Complete,
         };
         let before = state.take().expect("an estimator");
         state = Some(Quic::receive(
@@ -108,7 +110,7 @@ fn quic_normal(bencher: Bencher) {
 /// largest last, so every row takes the full sample path. Each call builds
 /// the ACK's fixed record, expires, receives and asks a saturated PTO.
 #[divan::bench(consts = [64, 256, 1024])]
-fn quic_hostile<const N: usize>(bencher: Bencher) {
+fn quic_hostile<const N: usize>(bencher: Bencher<'_, '_>) {
     let cfg = Config::new(u64::MAX, u64::MAX).unwrap();
     let policies = Choice {
         ignore_initial_delay: false,
@@ -116,7 +118,7 @@ fn quic_hostile<const N: usize>(bencher: Bencher) {
     };
     let mut state = Some(Quic::new(&cfg));
     let mut round = 0u64;
-    Bench::new(bencher).items(N).run(|| {
+    Bench::new(bencher).steady_state().items(N).run(|| {
         let first = round * N as u64;
         let newly = Table::from_rows(std::array::from_fn::<_, N, _>(|at| {
             Some((
@@ -135,12 +137,12 @@ fn quic_hostile<const N: usize>(bencher: Bencher) {
             newly: &newly,
             received_at: u64::MAX,
             processed_at: u64::MAX,
-            delayed_for_keys: false,
-            confirmed: true,
+            keys: Keys::Available,
+            confirmation: Confirmation::Confirmed,
             delay: u128::MAX,
             max_ack_delay: u64::MAX,
-            client: false,
-            peer_validated: true,
+            role: Role::Server,
+            peer_validation: PeerValidation::Complete,
         };
         let before = Quic::expire(state.take().expect("an estimator"));
         let after = Quic::receive(black_box(before), black_box(&policies), black_box(&ack));

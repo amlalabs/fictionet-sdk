@@ -88,7 +88,7 @@ def net.lookup.Routing.port_for
   match wanted with
   | net.header.Address.V4 value =>
     let s := alloc.vec.Vec.deref self.v4
-    let i ← lift (UScalar.cast .U128 value)
+    let i ← lift (core.convert.num.FromU128U32.from value)
     let i1 ← i <<< 96#i32
     net.lookup.find s i1 32#u32
   | net.header.Address.V6 value =>

@@ -19,6 +19,9 @@ open fictionet_core
 
 namespace SerialProofs
 
+/-- `u128::from` on a `u64` is the zero-extending cast `as u128`. -/
+theorem from_u64 (x : U64) : core.convert.num.FromU128U64.from x = UScalar.cast .U128 x := rfl
+
 /-- Convert the translated enum without interpreting its arithmetic. -/
 def comparison : serial.Comparison → SerialArithmetic.Comparison
   | .Less => .less
@@ -56,7 +59,7 @@ theorem wrap_add_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
   obtain ⟨size, hs, hsv⟩ := (ite_eq_left hb ▸ modulus_spec bits)
   obtain ⟨hp, hmax⟩ := SerialFacts.modulus_bounds bits.val hb.2
   unfold serial.wrap_add
-  simp only [hs, bind_ok, lift]
+  simp only [hs, bind_ok, lift, from_u64]
   split
   · rename_i h
     have invalid : ¬ value.val < SerialArithmetic.modulus bits.val := by scalar_tac
@@ -84,7 +87,7 @@ theorem add_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
   obtain ⟨size, hs, hsv⟩ := (ite_eq_left hb ▸ modulus_spec bits)
   obtain ⟨half, hh, hhv⟩ := TableProofs.ok_of_spec (U128.div_spec size (y := 2#u128) (by decide))
   unfold serial.add
-  simp only [hs, bind_ok, lift, hh]
+  simp only [hs, bind_ok, lift, from_u64, hh]
   split
   · rename_i h
     have bad : ¬ increment.val < SerialArithmetic.half bits.val := by
@@ -105,7 +108,7 @@ theorem distance_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
   obtain ⟨size, hs, hsv⟩ := (ite_eq_left hb ▸ modulus_spec bits)
   obtain ⟨hp, hmax⟩ := SerialFacts.modulus_bounds bits.val hb.2
   unfold serial.distance
-  simp only [hs, bind_ok, lift]
+  simp only [hs, bind_ok, lift, from_u64]
   split
   · rename_i h
     have invalid : ¬ first.val < SerialArithmetic.modulus bits.val := by scalar_tac
@@ -139,7 +142,7 @@ theorem compare_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
       r.map comparison = SerialArithmetic.classify bits.val first.val last.val := by
   obtain ⟨size, hs, hsv⟩ := (ite_eq_left hb ▸ modulus_spec bits)
   unfold serial.compare
-  simp only [hs, bind_ok, lift]
+  simp only [hs, bind_ok, lift, from_u64]
   split
   · rename_i h
     have invalid : ¬ first.val < SerialArithmetic.modulus bits.val := by scalar_tac
@@ -220,7 +223,7 @@ theorem signed_distance_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64
     obtain ⟨cycle, hcycle, hcv⟩ := TableProofs.ok_of_spec
       (UScalar.hcast_inBounds_spec .I128 size (by scalar_tac))
     simp only [lift, Result.ok.injEq] at hpositive hcycle
-    simp only [lift, hh, bind_ok]
+    simp only [lift, from_u64, hh, bind_ok]
     split
     · rename_i h
       have below : d.val < SerialArithmetic.half bits.val := by scalar_tac
@@ -253,7 +256,7 @@ theorem in_window_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
   obtain ⟨size, hs, hsv⟩ := (ite_eq_left hb ▸ modulus_spec bits)
   obtain ⟨offset, ho, hov⟩ := distance_spec bits hb start value
   unfold serial.in_window
-  simp only [hs, bind_ok, lift]
+  simp only [hs, bind_ok, lift, from_u64]
   split
   · rename_i h
     have tooLarge : ¬ length.val ≤ SerialArithmetic.modulus bits.val := by scalar_tac

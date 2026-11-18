@@ -71,10 +71,10 @@ def net.Network.fate
         | none => ok (net.Fate.Drop net.Reason.Unrouted)
         | some far =>
           let i := self.now
-          let i1 ← lift (UScalar.cast .U128 i)
-          let i2 ← lift (UScalar.cast .U128 near.delay)
+          let i1 ← lift (core.convert.num.FromU128U64.from i)
+          let i2 ← lift (core.convert.num.FromU128U64.from near.delay)
           let i3 ← i1 + i2
-          let i4 ← lift (UScalar.cast .U128 far.delay)
+          let i4 ← lift (core.convert.num.FromU128U64.from far.delay)
           let base ← i3 + i4
           let o4 ← net.setup.Config.pair self.config source target
           match o4 with
@@ -83,7 +83,7 @@ def net.Network.fate
             let phase ← net.setup.Config.phase self.config pair self.now
             match phase.effect with
             | net.setup.Condition.Open extra =>
-              let i5 ← lift (UScalar.cast .U128 extra)
+              let i5 ← lift (core.convert.num.FromU128U64.from extra)
               let i6 ← base + i5
               net.Network.room self target far (net.Fate.Due target i6)
             | net.setup.Condition.Drop =>

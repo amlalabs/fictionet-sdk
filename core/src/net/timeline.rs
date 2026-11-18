@@ -89,7 +89,7 @@ impl Below<Segment> for After {
 }
 
 impl Windows {
-    pub(super) fn new() -> Self {
+    pub(super) const fn new() -> Self {
         Self {
             added: Vec::new(),
             pairs: Vec::new(),
@@ -98,7 +98,7 @@ impl Windows {
     }
 
     /// How many pairs of ports have windows.
-    pub(super) fn pairs(&self) -> usize {
+    pub(super) const fn pairs(&self) -> usize {
         self.pairs.len()
     }
 

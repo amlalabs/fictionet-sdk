@@ -8,3 +8,64 @@ Run tests with `cargo test -p <package> --all-features` and lint with
 `cargo clippy -p <package> --all-features --all-targets -- -D warnings`.
 Format with `cargo fmt -p <package>`.
 Build a package's documentation with `cargo doc -p <package> --no-deps`.
+
+## Lints
+
+Every crate takes the workspace lints with `[lints] workspace = true` in its
+`Cargo.toml`: clippy's `all`, `pedantic` and `nursery` groups, documentation
+on every public item, and no unsafe code. `clippy.toml` limits a function to
+70 lines and seven arguments. A function that needs more is split into named
+steps, or its arguments become a struct.
+
+The exception is a crate under `engines/` whose refinement proof is in
+progress. It keeps its own `[lints.rust]` table until its top theorem is
+proved, because splitting a function changes its translation and breaks
+the proofs about it.
+
+A crate that Aeneas translates may allow, in one block at the top of its
+`lib.rs`, a lint whose fix Aeneas cannot translate (`?` on an `Option`, say,
+which becomes an axiom). Each one says which Aeneas limit it works around.
+Allow only the ones the crate needs. Its tests and benchmarks are not
+translated, so they fix every lint. These were each checked by translating
+the fix with the pinned Charon and Aeneas:
+
+| Lint | The fix it asks for | What Aeneas does with it |
+|---|---|---|
+| `question_mark` | `?` on an `Option` | the `Try` axioms (`?` on a `Result` translates: fix those) |
+| `option_if_let_else`, `map_unwrap_or` | `Option::map_or`, `map_or_else` | axioms |
+| `manual_unwrap_or_default` | `Option::unwrap_or_default` | an axiom |
+| `manual_ok_err` | `Result::ok` | an axiom |
+| `manual_range_contains` | `RangeInclusive::contains` | an axiom |
+| `manual_abs_diff` | `abs_diff` | an axiom |
+| `manual_bit_width` | `bit_width` | an axiom |
+| `checked_conversions`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss` | `TryFrom` between integers | an axiom |
+| `tuple_array_conversions` | `<[T; 2]>::from((a, b))` | an axiom |
+| `cast_lossless` (only `u64` to `i128`) | `From<u64> for i128` | an axiom: allow it on the function that needs it, with this reason; the other integer `From`s that core and codec use translate |
+| `equatable_if_let` (only where it asks for `==` on an `Option`) | `==` on an `Option` | an axiom; where it asks for `==` on an enum, write `matches!` |
+| `redundant_closure`, `redundant_closure_for_method_calls` | a function path in place of a closure | fails: a function item as `FnOnce` is unimplemented |
+| `manual_map` (only where the closure returns a borrow, or maps a borrowed item to its copy or clone) | `Option::map` returning a borrow; then `Option::copied` or `Option::clone` | fails, or axioms; with an owned result it translates: fix those |
+| `needless_bitwise_bool` | `&&` and `\|\|` | before an early return, the rest of the function is copied once per operand |
+
+These fixes translate, so fix them: `const fn`, `#[must_use]`, `Self`,
+`From` between integers (`cast_lossless`; in a `const fn` keep `as`, which
+the lint allows there), `let ... else`, `matches!`, `assert_eq!`,
+`div_ceil`, `is_multiple_of`, `saturating_sub`, let chains, and taking an
+argument by `&` (a shared borrow translates to the value itself).
+
+## Style
+
+A quantity carries its unit in its name: `timeout_ms`, `size_bytes`,
+`capacity_segments`. A limit puts its qualifier last: `window_bytes_max`,
+`retries_min`. Names then sort with the quantity they limit, and a mix of
+units shows at the call.
+
+A two-state field or argument whose meaning isn't obvious from its name
+is an enum with named cases, not a bool: `role: Role` with `Client` and
+`Server`, not `client: bool`. Where Aeneas refuses such an enum, the bool
+stays, with an allow that says why. In translated code, copy the field
+into a local before matching on it: a `matches!` on a field read through
+a borrow of a struct that holds a borrow stops Aeneas.
+
+Per-packet and per-record work allocates nothing: buffers come from the
+constructor. A benchmark of such an operation calls
+`Bench::steady_state`, which fails it when a call after the first allocates.

@@ -137,7 +137,7 @@ theorem compress_loop0_spec (block : Std.Array U8 64#usize) (w : Std.Array U32 8
       (p.1.val.take p.2.val).map uint32Of = (List.range p.2.val).map (blockWord block.val))
   · rintro ⟨w, t⟩ ⟨ht, hw⟩
     dsimp only at ht hw
-    simp only [crypto.sha1.compress_loop0.body]
+    simp only [crypto.sha1.compress_loop0.body, EntropyProofs.from_u8]
     split
     · rename_i hlt
       have hlt' : t.val < 16 := (UScalar.lt_equiv _ _).mp hlt
