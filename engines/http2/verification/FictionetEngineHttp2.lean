@@ -54,6 +54,7 @@ public import FictionetEngineHttp2.Groups.ring_Ring_place
 public import FictionetEngineHttp2.Groups.ring_Ring_with_capacity_loop
 public import FictionetEngineHttp2.Groups.octets_Arena_with_chunks_loop
 public import FictionetEngineHttp2.Groups.octets_ByteRing_with_capacity
+public import FictionetEngineHttp2.Groups.Http2_new_loop
 public import FictionetEngineHttp2.Groups.Http2_local_id
 public import FictionetEngineHttp2.Groups.streams_Place
 public import FictionetEngineHttp2.Groups.streams_State_idle
@@ -125,5 +126,4 @@ public import FictionetEngineHttp2.Groups.streams_Stream_impl_declared
 public import FictionetEngineHttp2.Groups.streams_Stream_impl_send_declared
 public import FictionetEngineHttp2.Groups.streams_Stream_impl_reset_at
 public import FictionetEngineHttp2.Groups.streams_Stream_Insts_CoreDefaultDefault_default
-public import FictionetEngineHttp2.Groups.streams_Streams_impl_content
 public import FictionetEngineHttp2.Groups.streams_Streams_open_loop

@@ -25,24 +25,24 @@ namespace fictionet_engine_http2
     Source: 'engines/http2/src/lib.rs' -/
 @[rust_loop]
 def Notices.release_fields_loop
-  (self : Notices) (count : Std.U32) (octets : Std.U64) («at» : Std.U32) :
+  (self : Notices) (count : Std.U32) (total : Std.U64) («at» : Std.U32) :
   Result (Notices × Std.U64)
   := do
   if «at» < count
   then
     let (o, r) ← ring.Ring.pop self.fields
-    let octets1 ←
+    let total1 ←
       match o with
-      | none => ok octets
+      | none => ok total
       | some field =>
         do
         let i ← lift (UScalar.cast .U64 field.name)
         let i1 ← lift (UScalar.cast .U64 field.value)
         let i2 ← i + i1
-        octets + i2
+        total + i2
     let at1 ← «at» + 1#u32
-    Notices.release_fields_loop { self with fields := r } count octets1 at1
-  else ok (self, octets)
+    Notices.release_fields_loop { self with fields := r } count total1 at1
+  else ok (self, total)
 partial_fixpoint
 
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Notices}::release_fields]:
@@ -54,12 +54,12 @@ def Notices.release_fields
   let count ← match fields with
                 | none => ok 0#u32
                 | some count1 => ok count1
-  let (self1, octets) ← Notices.release_fields_loop self count 0#u64 0#u32
-  let i ← lift (UScalar.cast .Usize octets)
+  let (self1, total) ← Notices.release_fields_loop self count 0#u64 0#u32
+  let i ← lift (UScalar.cast .Usize total)
   let br ← octets.ByteRing.pop self1.octets i
   let i1 ← lift (UScalar.cast .U64 count)
   let i2 ← 32#u64 * i1
-  let i3 ← octets + i2
+  let i3 ← total + i2
   ok (i3, { self1 with octets := br })
 
 end fictionet_engine_http2

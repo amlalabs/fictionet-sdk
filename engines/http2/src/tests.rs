@@ -241,6 +241,116 @@ fn stream_table_keeps_ascending_identifiers_and_erases_defaults() {
 }
 
 #[test]
+fn the_table_counts_follow_every_change() {
+    let mut table = Streams::with_capacity(8, false);
+    let states = [
+        State::Opened,
+        State::ReservedRemote,
+        State::HalfClosedLocal,
+        State::Closed,
+        State::Refused,
+        State::Idle,
+    ];
+    let mut seed = 7u32;
+    for _ in 0..400 {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let id = 1 + (seed >> 8) % 12;
+        let mut stream = Stream::new();
+        stream.state = states[((seed >> 16) % 6) as usize];
+        stream.closed_delivered = (seed >> 20).is_multiple_of(2);
+        stream.failed = (seed >> 21).is_multiple_of(3);
+        let _ = table.put(id, stream);
+        assert!(table.counts_hold());
+    }
+}
+
+/// The arena against a plain list per stream: appends, front drops and
+/// clears in any order, with chunks shared between streams.
+#[test]
+fn arena_content_matches_a_list_per_stream() {
+    use octets::{Arena, Octets};
+    let mut arena = Arena::with_chunks(12);
+    let mut held = [Octets::empty(); 3];
+    let mut model: [std::vec::Vec<u8>; 3] = Default::default();
+    let mut seed = 11u32;
+    for round in 0..2000u32 {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let which = (seed >> 8) as usize % 3;
+        match (seed >> 12) % 4 {
+            0 | 1 => {
+                let size = (seed >> 16) as usize % 700;
+                let data: std::vec::Vec<u8> =
+                    (0..size).map(|i| (round as usize + i) as u8).collect();
+                let used: usize = model.iter().map(|m| m.len()).sum();
+                let fitted = arena.append(&mut held[which], &data);
+                if fitted {
+                    model[which].extend_from_slice(&data);
+                } else {
+                    assert!(used + size > 12 * CHUNK - 3 * 2 * CHUNK);
+                }
+            }
+            2 => {
+                let count = (seed >> 16) as usize % 600;
+                arena.drop_front(&mut held[which], count);
+                let gone = count.min(model[which].len());
+                model[which].drain(..gone);
+            }
+            _ => {
+                arena.clear(&mut held[which]);
+                model[which].clear();
+            }
+        }
+        for at in 0..3 {
+            assert_eq!(held[at].len(), model[at].len());
+            for (index, octet) in model[at].iter().enumerate() {
+                assert_eq!(arena.get(&held[at], index), Some(*octet));
+            }
+        }
+        let empty = model.iter().all(|m| m.is_empty());
+        assert!(!empty || arena.free() == 12);
+    }
+}
+
+/// The notice octet ring against a queue.
+#[test]
+fn byte_ring_is_first_in_first_out() {
+    use octets::ByteRing;
+    let mut ring = ByteRing::with_capacity(37);
+    let mut model = std::collections::VecDeque::new();
+    let mut seed = 3u32;
+    for round in 0..3000u32 {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        if (seed >> 9).is_multiple_of(2) {
+            let size = (seed >> 16) as usize % 20;
+            let data: std::vec::Vec<u8> =
+                (0..size).map(|i| (round as usize * 3 + i) as u8).collect();
+            let fitted = ring.push(&data);
+            assert_eq!(fitted, model.len() + size <= 37);
+            if fitted {
+                model.extend(data);
+            }
+        } else {
+            let count = (seed >> 16) as usize % 20;
+            ring.pop(count);
+            for _ in 0..count.min(model.len()) {
+                model.pop_front();
+            }
+        }
+        assert_eq!(ring.len(), model.len());
+        let mut index = 0;
+        while index < model.len() {
+            let run = ring.run(index);
+            assert!(!run.is_empty());
+            for octet in run {
+                assert_eq!(*octet, model[index]);
+                assert_eq!(ring.get(index), Some(*octet));
+                index += 1;
+            }
+        }
+    }
+}
+
+#[test]
 fn stream_notices_follow_their_conditions() {
     let mut engine = engine(Role::Server);
     let mut stream = Stream::new();
