@@ -1,6 +1,7 @@
 module
 
 public import JsonProtoSpec.NameComparison
+import all JsonProtoSpec.Interface
 public import FictionetProtoJson.Groups.parse_insert_before_loop
 
 @[expose] public section
@@ -75,5 +76,69 @@ theorem insert_before_rejects_duplicate {capacity : Usize} {input : Slice U8}
   change parse.insert_before_loop input index nameStart NO_NODE first = _
   rw [insert_before_loop_refines chain NO_NODE nameStart bodyStart advance candidate,
     member_search_duplicate key NO_NODE ordered duplicate]
+
+/-- A child reachable by following sibling links has the stored name used
+by the comparator, with an in-bounds index distinct from the sentinel. -/
+theorem MemberChain.lookup {capacity : Usize} {input : Slice U8}
+    {index : parse.Index capacity} (chain : MemberChain input index first members)
+    (member : (slot, key) ∈ members) :
+    slot ≠ NO_NODE ∧ ∃ node start,
+      Aeneas.Std.Array.index_usize index.nodes slot = ok node ∧
+      node.name.start + 1#usize = ok start ∧ NameScalars input start key := by
+  induction chain with
+  | empty => simp at member
+  | child present located advance decoded _ ih =>
+    rcases List.mem_cons.mp member with equal | later
+    · cases equal
+      exact ⟨present, _, _, located, advance, decoded⟩
+    · exact ih later
+
+/-- The predecessor check refuses every duplicate in an already ordered
+object. In general mode it identifies the duplicate even when insertion
+falls back to a sibling search. In canonical mode an earlier duplicate
+fails the ordering check before the search would be needed. -/
+theorem child_predecessor_rejects_duplicate {capacity : Usize} {input : Slice U8}
+    {index : parse.Index capacity} {parent : Node} {memberName : Span} {bodyStart : Usize}
+    (object : parent.kind = .Object)
+    (chain : MemberChain input index parent.first (earlier ++ [(parent.last, last)]))
+    (ordered : ((earlier ++ [(parent.last, last)]).map Prod.snd).Pairwise NameBefore)
+    (advance : memberName.start + 1#usize = ok bodyStart)
+    (candidate : NameScalars input bodyStart key)
+    (duplicate : key ∈ (earlier ++ [(parent.last, last)]).map Prod.snd)
+    (mode : Spelling) :
+    parse.child_predecessor input index parent memberName mode =
+      ok (.Err (if key = last then .DuplicateName else
+        match mode with | .Canonical => .NonCanonical | .Alternate => .DuplicateName)) := by
+  obtain ⟨present, previous, previousBody, found, previousAdvance, previousName⟩ :=
+    chain.lookup (slot := parent.last) (key := last) (by simp)
+  have comparison : lex.compare_strings input previous.name.start memberName.start =
+      ok (.Ok (scalarNameOrder last key)) := by
+    simp [lex.compare_strings, previousAdvance, advance, compareNames previousName candidate]
+  by_cases same : key = last
+  · subst key
+    have equal := (scalarNameOrder_equal last last).mpr rfl
+    simp [parse.child_predecessor, present, object, found, comparison, equal,
+      core.result.Result.Insts.CoreOpsTry.branch]
+  · have earlierMember : key ∈ earlier.map Prod.snd := by
+      simpa [same] using duplicate
+    have before : NameBefore key last := by
+      rw [List.map_append] at ordered
+      exact (List.pairwise_append.mp ordered).2.2 key earlierMember last (by simp)
+    have after : scalarNameOrder last key = .After := by
+      cases order : scalarNameOrder last key
+      · exact ((List.lex_asymm (r := fun (a b : Char) => a.toNat < b.toNat)
+          (fun h opposite => Nat.lt_asymm h opposite) before)
+          ((scalarNameOrder_before last key).mp order)).elim
+      · exact (same ((scalarNameOrder_equal last key).mp order).symm).elim
+      · rfl
+    cases mode with
+    | Canonical =>
+      simp [parse.child_predecessor, present, object, found, comparison, after, same,
+        core.result.Result.Insts.CoreOpsTry.branch]
+    | Alternate =>
+      have refused := insert_before_rejects_duplicate chain memberName.start bodyStart advance candidate
+        ordered duplicate
+      simp [parse.child_predecessor, present, object, found, comparison, after, refused, same,
+        core.result.Result.Insts.CoreOpsTry.branch]
 
 end JsonProtoSpec.Runtime
