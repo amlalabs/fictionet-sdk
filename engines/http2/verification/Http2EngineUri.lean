@@ -867,6 +867,179 @@ theorem ipv_future_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
     · simp only [Bool.not_eq_true] at hv
       simp only [hv, Bool.not_false, ↓reduceIte, Bool.false_and]
 
+/-! ## host, host and port, authority (RFC 3986 sections 3.2 and 3.2.2) -/
+
+theorem byte91 : Wire.byte 91 = 91#u8 := rfl
+theorem byte93 : Wire.byte 93 = 93#u8 := rfl
+theorem byte63 : Wire.byte 63 = 63#u8 := rfl
+theorem byte64 : Wire.byte 64 = 64#u8 := rfl
+theorem byte47 : Wire.byte 47 = 47#u8 := rfl
+
+theorem seg_dropLast (o : Slice U8) (a b : Nat) (h : a < b) (hb : b ≤ o.val.length) :
+    (seg o a b).dropLast = seg o a (b - 1) := by
+  rw [seg_snoc o a b h hb, List.dropLast_concat]
+
+/-- RFC 3986 section 3.2.2: `host` is the shared `host` (reg-name,
+IPv4address, or a bracketed IPv6address or IPvFuture). -/
+theorem host_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.host o a b = ok (HttpSemantics.host (seg o a.val b.val)) := by
+  have hmax : o.val.length < Usize.max := by omega
+  unfold fictionet_engine_http2.fields.host
+  by_cases hab' : a = b
+  · have hv : a.val = b.val := by rw [hab']
+    simp only [hab', ↓reduceIte]
+    rw [← hv, seg_nil o _ _ le_rfl]; rfl
+  · have hlt : a.val < b.val := by
+      have : a.val ≠ b.val := fun h => hab' (UScalar.eq_of_val_eq h)
+      omega
+    have hcons := seg_cons o _ _ hlt hb
+    simp only [hab', ↓reduceIte, sindex_ok o a (by omega), bind_ok]
+    by_cases h91 : o.val[a.val]'(by omega) = 91#u8
+    · have hv91 : ((o.val[a.val]'(by omega)).val == 91) = true := by rw [h91]; rfl
+      rw [hcons]
+      simp only [HttpSemantics.host, ↓reduceIte, h91]
+      obtain ⟨i1, hi1, hi1v⟩ := usize_sub b a hab
+      simp only [hi1, bind_ok]
+      by_cases h2 : i1 < 2#usize
+      · have h2v : b.val - a.val < 2 := by
+          have := (UScalar.lt_equiv _ _).mp h2; rw [hi1v] at this; simpa using this
+        rw [seg_nil o (a.val + 1) b.val (by omega)]
+        simp [h2]
+      · have h2v : 2 ≤ b.val - a.val := by
+          have := (UScalar.lt_equiv i1 2#usize).not.mp h2; rw [hi1v] at this; simp at this; omega
+        obtain ⟨i2, hi2, hi2v⟩ := usize_sub b 1#usize (by simp; omega)
+        have hi2v' : i2.val = b.val - 1 := by rw [hi2v]; simp
+        have hx : o.val[i2.val]'(by omega) = o.val[b.val - 1]'(by omega) := by simp only [hi2v']
+        rw [seg_getLast o _ _ (by omega) hb, seg_dropLast o _ _ (by omega) hb, byte93]
+        simp only [h2, ↓reduceIte, hi2, bind_ok, sindex_ok o i2 (by omega), hx]
+        by_cases h93 : o.val[b.val - 1]'(by omega) = 93#u8
+        · obtain ⟨i4, hi4, hi4v⟩ := usize_add a 1#usize (by scalar_tac)
+          have hi4v' : i4.val = a.val + 1 := by rw [hi4v]; simp
+          simp only [h93, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hi4, bind_ok,
+            ipv6_spec o i4 i2 (by omega) (by omega) hroom,
+            ipv_future_spec o i4 i2 (by omega) (by omega) hmax, hi4v', hi2v']
+          simp
+        · have hne : (o.val[b.val - 1]'(by omega) != 93#u8) = true := by simpa using h93
+          simp only [hne, ↓reduceIte]
+          simp [h93]
+    · have hv91 : ((o.val[a.val]'(by omega)).val == 91) = false := by
+        rw [nat_beq]; simp only [decide_eq_false_iff_not]
+        intro h; exact h91 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      simp only [h91, ↓reduceIte, uri_chars_spec o a b .Name hab hb]
+      rw [hcons]
+      simp only [HttpSemantics.host, hv91, Bool.false_eq_true, ↓reduceIte]
+      rfl
+
+/-- What `host_port` returns, against the shared `hostPort`: the host is
+`o[a..h]`; the port is `o[p..e]` when `p ≤ e` and absent when `p = e + 1`. -/
+def HostPortIs (o : Slice U8) (a e : Nat) :
+    Option (Usize × Usize) → Option (List U8 × Option (List U8)) → Prop
+  | none, none => True
+  | some (h, p), some (hs, ps) => a ≤ h.val ∧ h.val ≤ e ∧ hs = seg o a h.val ∧
+      ((h.val < p.val ∧ p.val ≤ e ∧ ps = some (seg o p.val e)) ∨ (p.val = e + 1 ∧ ps = none))
+  | _, _ => False
+
+theorem host_port_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hmax : o.val.length < Usize.max) :
+    ∃ r, fictionet_engine_http2.fields.host_port o a b = ok r ∧
+      HostPortIs o a.val b.val r (HttpSemantics.hostPort (seg o a.val b.val)) := by
+  unfold fictionet_engine_http2.fields.host_port
+  obtain ⟨b1, hb1, hb1v⟩ := usize_add b 1#usize (by scalar_tac)
+  have hb1v' : b1.val = b.val + 1 := by rw [hb1v]; simp
+  by_cases hab' : a = b
+  · have hv : a.val = b.val := by rw [hab']
+    simp only [hab', ↓reduceIte, hb1, bind_ok]
+    rw [← hv, seg_nil o _ _ le_rfl]
+    refine ⟨_, rfl, ?_⟩
+    unfold HttpSemantics.hostPort HostPortIs
+    exact ⟨hab, by omega, by rw [seg_nil o _ _ (by omega)], Or.inr ⟨by rw [hb1v', hv], rfl⟩⟩
+  · have hlt : a.val < b.val := by
+      have : a.val ≠ b.val := fun h => hab' (UScalar.eq_of_val_eq h)
+      omega
+    have hcons := seg_cons o _ _ hlt hb
+    simp only [hab', ↓reduceIte, sindex_ok o a (by omega), bind_ok]
+    by_cases h91 : o.val[a.val]'(by omega) = 91#u8
+    · have hv91 : ((o.val[a.val]'(by omega)).val == 91) = true := by rw [h91]; rfl
+      obtain ⟨i1, hi1, hi1v⟩ := usize_add a 1#usize (by scalar_tac)
+      have hi1v' : i1.val = a.val + 1 := by rw [hi1v]; simp
+      obtain ⟨c, hc, hfc⟩ := find_spec o i1 b 93#u8 (by omega) hb
+      have hfc' := hfc
+      obtain ⟨hic, hcb, _, hsep⟩ := hfc
+      rw [hi1v'] at hfc'
+      rw [hcons]
+      simp only [HttpSemantics.hostPort, hv91, ↓reduceIte, byte93,
+        splitFirst_seg o 93#u8 b.val hb _ (a.val + 1) c.val le_rfl hfc']
+      simp only [h91, ↓reduceIte, hi1, bind_ok, hc]
+      by_cases hce : c = b
+      · have hcv : c.val = b.val := by rw [hce]
+        simp only [hce, ↓reduceIte, lt_irrefl]
+        exact ⟨_, rfl, trivial⟩
+      · have hclt : c.val < b.val := by
+          have : c.val ≠ b.val := fun h => hce (UScalar.eq_of_val_eq h)
+          omega
+        have hc93 : o.val[c.val]'(by omega) = 93#u8 := hsep hclt (by omega)
+        have hhost : (91#u8 : U8) :: (seg o (a.val + 1) c.val ++ [93#u8]) =
+            seg o a.val (c.val + 1) := by
+          rw [seg_cons o a.val (c.val + 1) (by omega) (by omega),
+            seg_succ o (a.val + 1) c.val (by omega) (by omega), hc93, h91]
+        obtain ⟨c1, hc1, hc1v⟩ := usize_add c 1#usize (by scalar_tac)
+        have hc1v' : c1.val = c.val + 1 := by rw [hc1v]; simp
+        simp only [hce, ↓reduceIte, hclt, hc1, bind_ok]
+        by_cases hce1 : c1 = b
+        · have hcv1 : c.val + 1 = b.val := by rw [← hc1v', hce1]
+          simp only [hce1, ↓reduceIte, hb1, bind_ok, hcv1, seg_nil o b.val b.val le_rfl]
+          refine ⟨_, rfl, ?_⟩
+          unfold HostPortIs
+          exact ⟨by omega, le_rfl, hhost.trans (congrArg (seg o a.val) hcv1), Or.inr ⟨hb1v', rfl⟩⟩
+        · have hc1lt : c.val + 1 < b.val := by
+            have : c1.val ≠ b.val := fun h => hce1 (UScalar.eq_of_val_eq h)
+            omega
+          have hx : o.val[c1.val]'(by omega) = o.val[c.val + 1]'(by omega) := by
+            simp only [hc1v']
+          rw [seg_cons o (c.val + 1) b.val hc1lt hb]
+          simp only [hce1, ↓reduceIte, sindex_ok o c1 (by omega), bind_ok, hx]
+          by_cases h58 : o.val[c.val + 1]'(by omega) = 58#u8
+          · have hv58 : ((o.val[c.val + 1]'(by omega)).val == 58) = true := by rw [h58]; rfl
+            obtain ⟨c2, hc2, hc2v⟩ := usize_add c 2#usize (by scalar_tac)
+            have hc2v' : c2.val = c.val + 2 := by rw [hc2v]; simp
+            simp only [h58, ↓reduceIte, hc2, bind_ok]
+            refine ⟨_, rfl, ?_⟩
+            unfold HostPortIs
+            exact ⟨by omega, by omega, hhost.trans (by rw [hc1v']), Or.inl ⟨by omega, by omega, by rw [hc2v']⟩⟩
+          · have hv58 : ((o.val[c.val + 1]'(by omega)).val == 58) = false := by
+              rw [nat_beq]; simp only [decide_eq_false_iff_not]
+              intro h; exact h58 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+            simp only [h58, ↓reduceIte, hv58, Bool.false_eq_true]
+            exact ⟨_, rfl, trivial⟩
+    · have hv91 : ((o.val[a.val]'(by omega)).val == 91) = false := by
+        rw [nat_beq]; simp only [decide_eq_false_iff_not]
+        intro h; exact h91 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      obtain ⟨c, hc, hfc⟩ := find_spec o a b 58#u8 hab hb
+      have hfc' := hfc
+      obtain ⟨hac, hcb, _, _⟩ := hfc
+      have hsplit := splitFirst_seg o 58#u8 b.val hb _ a.val c.val le_rfl hfc'
+      have hspec : HttpSemantics.hostPort (seg o a.val b.val) =
+          some (HttpSemantics.splitFirst (Wire.byte 58) (seg o a.val b.val)) := by
+        rw [hcons]; simp only [HttpSemantics.hostPort, hv91, Bool.false_eq_true, ↓reduceIte]
+      rw [hspec, byte58, hsplit]
+      simp only [h91, ↓reduceIte, hc, bind_ok]
+      by_cases hce : c = b
+      · have hcv : c.val = b.val := by rw [hce]
+        simp only [hce, ↓reduceIte, hb1, bind_ok, lt_irrefl]
+        refine ⟨_, rfl, ?_⟩
+        unfold HostPortIs
+        exact ⟨hab, le_rfl, rfl, Or.inr ⟨hb1v', rfl⟩⟩
+      · have hclt : c.val < b.val := by
+          have : c.val ≠ b.val := fun h => hce (UScalar.eq_of_val_eq h)
+          omega
+        obtain ⟨c1, hc1, hc1v⟩ := usize_add c 1#usize (by scalar_tac)
+        have hc1v' : c1.val = c.val + 1 := by rw [hc1v]; simp
+        simp only [hce, ↓reduceIte, hc1, bind_ok, hclt]
+        refine ⟨_, rfl, ?_⟩
+        unfold HostPortIs
+        exact ⟨hac, by omega, rfl, Or.inl ⟨by omega, by omega, by rw [hc1v']⟩⟩
+
 #print axioms allowed_spec
 #print axioms uri_chars_spec
 #print axioms all_in_spec
@@ -878,5 +1051,7 @@ theorem ipv_future_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
 #print axioms ipv6_pieces_spec
 #print axioms ipv6_spec
 #print axioms ipv_future_spec
+#print axioms host_spec
+#print axioms host_port_spec
 
 end Http2EngineUri
