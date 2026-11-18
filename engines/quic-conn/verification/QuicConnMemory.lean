@@ -111,7 +111,7 @@ theorem step_control_nodup {s t : Machine} {event : Event} {out : List Effect}
   cases step <;> try exact h
   case receive frames _ _ =>
     have same := (frames_control_same frames).trans (apply_generation_control_same _ _)
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simpa only [recordReceive, discard, same] using h
   case send =>
     rw [record_send_control_same]
@@ -208,7 +208,7 @@ theorem step_token_bound {s t : Machine} {event : Event} {out : List Effect}
   cases step <;> try exact Nat.le_max_left _ _
   case receive frames _ _ =>
     have same := (frames_token_same frames).trans (apply_generation_token_same _ _)
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simpa only [recordReceive, discard, same] using
       (Nat.le_max_left s.token.length s.config.maxUdpPayload)
   case send =>
