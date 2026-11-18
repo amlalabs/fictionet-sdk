@@ -1215,17 +1215,37 @@ def SelectedBinder (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (p.external = true ∨ (p.issuedAt ≤ now ∧ now - p.issuedAt ≤ p.lifetime * 1000)) ∧
       o.binders[i]? = some (binder w k c ch p)
 
-/-- RFC 8446 sections 4.1.4 and 4.2.8. The HelloRetryRequest changes the
-ClientHello (section 4.1.4: "Clients MUST abort the handshake with an
-"illegal_parameter" alert if the HelloRetryRequest would not result in any
-change in the ClientHello"): it requests a group, or carries a cookie the
-ClientHello did not already carry. A server can receive a first ClientHello
-with a cookie (section 4.2.2, stateless retry); echoing that same cookie
-alone would let the second ClientHello equal the first. -/
+/-- RFC 8446 sections 4.1.2, 4.1.4 and 4.2.2. The HelloRetryRequest `hrr`
+itself asks for a change to the ClientHello `ch`: it requests a group, or
+carries a cookie `ch` did not already carry. A server can receive a first
+ClientHello with a cookie (section 4.2.2, stateless retry); echoing that
+same cookie alone would ask for nothing. -/
+abbrev RetryAsks (hrr : ServerHello) (ch : ClientHello) : Prop :=
+  Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ ch.exts
+
+/-- RFC 8446 sections 4.1.2 and 4.1.4: the HelloRetryRequest `hrr` results
+in a change to the ClientHello `ch` (section 4.1.4: "Clients MUST abort the
+handshake with an "illegal_parameter" alert if the HelloRetryRequest would
+not result in any change in the ClientHello"). Besides what `hrr` asks for
+(`RetryAsks`), section 4.1.2 makes the client remove "early_data" ("Early
+data is not permitted after a HelloRetryRequest") and update
+"pre_shared_key" ("recomputing the "obfuscated_ticket_age" and binder
+values"), so a ClientHello carrying either changes in reply to any
+HelloRetryRequest. This is the protocol's criterion
+(`Tls.RetryFault.noChange`, `Tls.HelloRetryRequestOk`). -/
+abbrev RetryChanges (hrr : ServerHello) (ch : ClientHello) : Prop :=
+  RetryAsks hrr ch ∨ Has ch.exts 42 ∨ Has ch.exts 41
+
+/-- RFC 8446 sections 4.1.4 and 4.2.8: the checks on a HelloRetryRequest,
+for the ClientHello it answers. These hold on both sides: a client
+receiving one aborts with illegal_parameter only when it results in no
+change (`RetryChanges`). The server's own, stricter rule for the
+HelloRetryRequests it sends (`RetryAsks`) is a sender rule, in
+`SentServerHello`. -/
 def RetryChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : Checks :=
   extChecks w .hrr sh.exts (some (helloOf c).exts) true ++
   [(c.retry = none, 10),
-   ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
+   (RetryChanges sh (helloOf c), 47),
    ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
       grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
@@ -1309,7 +1329,12 @@ cryptographic context and negotiate the protocol version"; section 4.1.4;
 the HRR and SH columns of the section 4.2 table). The receive checks let an
 unknown extension type the client sent pass (`placements` has no row for
 it), so without this clause the engine could echo one. A HelloRetryRequest
-is sent only when the handshake stays open after it (`RetryOpen`). A
+is sent only when the handshake stays open after it (`RetryOpen`), and it
+asks for a change itself (`RetryAsks`: a group or a new cookie), so the
+second ClientHello always differs from the first. That is the server's
+policy, stricter than the receive check `RetryChanges`: section 4.1.4 has
+the client accept any HelloRetryRequest that results in a change, which
+includes removing early_data. A
 ServerHello's group has every client share for it valid: sections 4.2.8.1
 and 4.2.8.2 ("Peers MUST validate each other's public key"), and section
 4.2.8 lets a server proceed without checking that the client sent one share
@@ -1333,7 +1358,8 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
   (if sh.random = w.retryRandom then
-    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c
+    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c ∧
+      RetryAsks sh (helloOf c)
    else sh.random = k.fresh c.randomCounter 32 ∧
     (∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
       (∃ secret, (entry.group, secret) ∈ c.localShares ∧

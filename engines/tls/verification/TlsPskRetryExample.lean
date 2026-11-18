@@ -139,7 +139,7 @@ theorem pskRetryChecks :
     Good (handshakeChecks pskCodec crypto pskConfig pskAnswering .server
       (.serverHello retryRequest)) ∧
     SentServerHello pskCodec crypto pskConfig pskAnswering retryRequest := by
-  simp +decide [serverConfig, SentServerHello]
+  simp +decide [serverConfig, SentServerHello, RetryChanges, RetryAsks]
   exact ⟨Or.inr ⟨0, pskBinder⟩, retryRequest_bodies⟩
 
 /-- The hypotheses of `SentServerHello.retryReplyOk` are met through its PSK
