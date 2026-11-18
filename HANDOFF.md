@@ -60,6 +60,14 @@ Round 2:
   - `Refines`: `begin_step` proves the new row's `RowOk` and handle
     freshness; `Accepts` mirrors every check of `Dns::new`; `new_starts`.
   - `Run`: demo config with the new fields.
+- Checks at commit 5d1ffba586: cargo test (13), clippy `--no-deps -D
+  warnings`, fmt, `cargo xtask aeneas` and `--check`, `lake build --wfail`
+  (no sorry), and `cargo xtask verify engines/dns/verification`
+  (`engine-dns-target/verify-runs/1795000015729855852.json`, sdk path =
+  this worktree, no theorem or translation axioms).
+- Bench (release, `perf stat` instructions:u, difference of 1.1M and 0.1M
+  iterations): reject 349, busy 232, churn 343 instructions per operation.
+  Add a `tick` workload once Tick is an input.
 
 ## Open, in the order to do them
 
