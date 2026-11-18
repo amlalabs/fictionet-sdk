@@ -574,6 +574,65 @@ theorem put_length_le (key : Key) (value : α) (entries : OrderedMap α) :
   have h := congrArg List.length (put_keys key value entries)
   split at h <;> simp_all
 
+/-- Count one step for each comparison or end check in the key walk. -/
+def compareKey : Key → Key → Bool × Nat
+  | [], [] => (true, 1)
+  | a :: as, b :: bs =>
+    if a = b then
+      let compared := compareKey as bs
+      (compared.1, compared.2 + 1)
+    else (false, 1)
+  | _, _ => (false, 1)
+
+theorem compareKey_cost (key candidate : Key) :
+    (compareKey key candidate).1 = decide (key = candidate) ∧
+      (compareKey key candidate).2 ≤ key.length + 1 := by
+  induction key generalizing candidate with
+  | nil => cases candidate <;> simp [compareKey]
+  | cons c rest ih =>
+    cases candidate with
+    | nil => simp [compareKey]
+    | cons d more =>
+      by_cases same : c = d
+      · subst d
+        obtain ⟨agrees, bounded⟩ := ih more
+        simpa [compareKey, agrees] using bounded
+      · simp [compareKey, same]
+
+/-- Count ordered-map insertion using measured key comparisons and one step per
+entry visit or append. -/
+def putWithWork (key : Key) (value : α) : OrderedMap α → OrderedMap α × Nat
+  | [] => ([(key, value)], 1)
+  | entry :: more =>
+    let compared := compareKey key entry.1
+    if compared.1 then ((key, value) :: more, compared.2 + 1)
+    else
+      let updated := putWithWork key value more
+      (entry :: updated.1, compared.2 + 1 + updated.2)
+
+theorem putWithWork_bound (key : Key) (value : α) (entries : OrderedMap α) :
+    (putWithWork key value entries).1 = put key value entries ∧
+      (putWithWork key value entries).2 ≤ (key.length + 2) * (entries.length + 1) := by
+  induction entries with
+  | nil => simp [putWithWork, put]
+  | cons entry more ih =>
+    obtain ⟨compares, compareBound⟩ := compareKey_cost key entry.1
+    obtain ⟨refines, workBound⟩ := ih
+    by_cases same : key = entry.1
+    · have back : entry.1 = key := same.symm
+      simp only [same, decide_true] at compares
+      have selfCompare : (compareKey key key).1 = true := by simpa only [back] using compares
+      have selfBound : (compareKey key key).2 ≤ key.length + 1 := by
+        simpa only [back] using compareBound
+      simp [putWithWork, selfCompare, put, back]
+      rw [Nat.mul_succ]
+      omega
+    · have back : entry.1 ≠ key := Ne.symm same
+      simp only [same, decide_false] at compares
+      simp [putWithWork, compares, put, back, refines]
+      rw [Nat.mul_succ]
+      omega
+
 theorem parameters_count (h : parameters fuel entries input = some (value, suffix)) :
     value.length ≤ entries.length + fuel := by
   induction fuel generalizing entries input with
@@ -724,6 +783,61 @@ theorem decode64_encode64 (input : List UInt8) : decode64 (encode64 input) = som
       simp only [← UInt8.toNat_inj, byte3, UInt8.toNat_ofNat']
       omega
     simp [decode64, first, second, third, last, fourthNotPad, ih, recovered1, recovered2, recovered3]
+
+private def binChar (c : Char) : Bool := c.toNat < 128 && c != ':'
+
+private theorem base64Char_binChar (n : Nat) (bound : n < 64) :
+    binChar (base64Char n) = true := by
+  have checked : ∀ i : Fin 64, binChar (base64Char i.val) = true := by decide +kernel
+  exact checked ⟨n, bound⟩
+
+private theorem encode64_binChar (input : List UInt8) : (encode64 input).all binChar = true := by
+  fun_induction encode64 input
+  case case1 => rfl
+  case case2 a =>
+    have aBound := UInt8.toNat_lt a
+    simp [base64Char_binChar _ (by omega : a.toNat / 4 < 64),
+      base64Char_binChar _ (by omega : a.toNat % 4 * 16 < 64), show binChar '=' = true from rfl]
+  case case3 a b =>
+    have aBound := UInt8.toNat_lt a
+    have bBound := UInt8.toNat_lt b
+    simp [base64Char_binChar _ (by omega : a.toNat / 4 < 64),
+      base64Char_binChar _ (by omega : a.toNat % 4 * 16 + b.toNat / 16 < 64),
+      base64Char_binChar _ (by omega : b.toNat % 16 * 4 < 64), show binChar '=' = true from rfl]
+  case case4 a b c rest ih =>
+    have aBound := UInt8.toNat_lt a
+    have bBound := UInt8.toNat_lt b
+    have cBound := UInt8.toNat_lt c
+    simp [base64Char_binChar _ (by omega : a.toNat / 4 < 64),
+      base64Char_binChar _ (by omega : a.toNat % 4 * 16 + b.toNat / 16 < 64),
+      base64Char_binChar _ (by omega : b.toNat % 16 * 4 + c.toNat / 64 < 64),
+      base64Char_binChar _ (by omega : c.toNat % 64 < 64), ih]
+
+private theorem takeWhile_binary_close (body : List Char) (h : body.all binChar = true) :
+    takeWhile (· != ':') (body ++ [':']) = (body, [':']) := by
+  induction body with
+  | nil => rfl
+  | cons c rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true, binChar] at h
+    simp [takeWhile, h.1.2, ih h.2]
+
+theorem bytesItem_roundTrip (value : List UInt8) :
+    let field := Field.item ⟨.bytes value, []⟩
+    (serializeBytes field >>= parseBytes .item) = some field := by
+  have valid := encode64_binChar value
+  have payloadAscii : (encode64 value).all (·.toNat < 128) = true := by
+    rw [List.all_eq_true] at valid ⊢
+    intro c member
+    have hc := valid c member
+    simp only [binChar, Bool.and_eq_true] at hc
+    exact hc.1
+  have ascii : (':' :: encode64 value ++ [':']).all (·.toNat < 128) = true := by
+    simp [List.all_append, payloadAscii]
+  simp only [serializeBytes, serialize, serializeItem, serializeBare]
+  change parseBytes .item (List.map (fun c : Char => UInt8.ofNat c.toNat)
+    ((':' :: encode64 value ++ [':']) ++ [])) = some (.item ⟨.bytes value, []⟩)
+  simp only [List.append_nil, parseBytes, ascii_octet_roundTrip _ ascii, parse, ascii]
+  simp [List.dropWhile, sp, item, bare, takeWhile_binary_close _ valid, decode64_encode64, parameters]
 
 theorem invalid_field_never_partially_accepted
     (h : parseBytes kind (combine location name lines) = none)
