@@ -4,7 +4,7 @@ import all JsonProtoSpec.ParserTotal
 import all JsonProtoSpec.ParserWhitespace
 import all JsonProtoSpec.EncoderValue
 import all JsonProtoSpec.Render
-import JsonProtoSpec.IndexedAcceptance
+import JsonProtoSpec.ScalarAcceptance
 import all JsonProtoSpec.Grammar
 import all JsonProtoSpec.InterfaceLexical
 import all JsonProtoSpec.Lexical
@@ -16,6 +16,9 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 private def emptyArray : Slice U8 := Slice.from [91#u8, 93#u8] (by simp; scalar_tac)
 
 private def unclosedArray : Slice U8 := Slice.from [91#u8] (by simp; scalar_tac)
+
+private def spacedNull : Slice U8 :=
+  Slice.from [9#u8, 110#u8, 117#u8, 108#u8, 108#u8, 13#u8] (by simp; scalar_tac)
 
 private def limits : fictionet_proto_json.Limits := ⟨2#usize, 1#usize, 0#usize, 0#usize⟩
 
@@ -158,6 +161,18 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
     (⟨2, .array .emptyItems⟩ : JsonProtoSpec.Document [.leftBracket, .rightBracket] (.array []))
   subst value
   exact ⟨document, decoded, accepted, indexed⟩
+
+/-- The complete general decoder accepts a scalar with independent leading
+and trailing whitespace, using the same one-node budget as canonical null. -/
+example : ∃ document : fictionet_proto_json.Document 1#usize,
+    fictionet_proto_json.decode 1#usize spacedNull ⟨6#usize, 0#usize, 0#usize, 0#usize⟩ = ok (.Ok document) ∧
+    document.index.len.val = 1 ∧ IndexedValue spacedNull document.index 0#usize .null := by
+  let caps : fictionet_proto_json.Limits := ⟨6#usize, 0#usize, 0#usize, 0#usize⟩
+  have wire : sourceSuffix spacedNull 0#usize = wireBytes "\tnull\r".toList := rfl
+  have accepted : General (profileLimits caps 1#usize) (inputByteArray spacedNull) .null :=
+    ⟨by decide, String.ofList "\tnull\r".toList, [.null], source_utf8 wire,
+      rfl, ⟨1, .null⟩, 1, by decide, .null⟩
+  exact scalar_acceptance_complete accepted trivial
 
 /-- The same two-byte array is the exact payload of the translated encoder
 for its decoded semantic tree. -/
