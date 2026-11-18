@@ -1,4 +1,4 @@
-import TcpEngineRefines.WorldWitness
+import TcpEngineRefines.StartWitness
 import TcpEngineRefines.WindowWitness
 import TcpEngineRefines.View.TcbOf
 
@@ -25,6 +25,17 @@ The spec state is `tcbOf` of the engine TCB (`View/TcbOf.lean`), so
 `TcbRel` comes from `tcbRel_tcbOf`, every line of it. The conclusion says
 the state is ESTABLISHED with ready text, held text, one outstanding entry,
 a live timestamp record and a current SACK range.
+
+Fable's round-12 findings 1 and 2. The engine has sizes `valid` accepts
+(two write ranges, 32 deferred segments for 32 IP places), and the
+conclusion says so: `StorageOk` holds for its sizes with its send buffer,
+receive buffer and batch reserve. The spec state meets the machine's
+invariant `Inv` (`Wf`, `Fits`, `Sized engineReserve`, `Allowed`, the clock
+below the horizon). The state is still built by hand, not reached by a run:
+the timer table is empty while an entry is outstanding, and the window's
+positions start at 0, not at `2^32`. The reachable witness is `start_rel`
+(`StartWitness.lean`); a live connection reached by a run comes with the
+event cores (HANDOFF.md, the witness runs).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -40,8 +51,8 @@ def ring8 : alloc.vec.Vec U8 :=
     (by simp only [List.length_cons, List.length_nil]; scalar_tac)
 
 /-- No write range; the four octets `[100, 104)` in the gather ring. -/
-def ranges8 : send.Ranges (Slice U8) 1#usize :=
-  { slots := Array.repeat 1#usize none, head := 0#usize, len := 0#usize, skip := 0#usize,
+def ranges8 : send.Ranges (Slice U8) 2#usize :=
+  { slots := Array.repeat 2#usize none, head := 0#usize, len := 0#usize, skip := 0#usize,
     base := 100#u64, bytes := 4#u64, gather := ring8, gather_head := 0#usize,
     gathered := 4#usize }
 
@@ -86,7 +97,8 @@ def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
     rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
     rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
                     maximum := none },
-    ceiling := none, ts_recent := none, last_peer_timestamp := none, ts_last_sent := 77#u32,
+    ceiling := none, ts_recent := some (55#u32, 9#u64), last_peer_timestamp := some 55#u32,
+    ts_last_sent := 77#u32,
     ts_clock_start := 0#u64, echo_ce := false, cwr_pending := false,
     congestion_end := 100#u64, ecn_blocked_until := none, sack_trigger := none,
     sack_history := Array.repeat 4#usize (0#u64, 0#u64), sack_history_len := 0#usize,
@@ -115,14 +127,15 @@ def base {B S : Type} (W : World B S) (w : receive.Window 64#usize 1#usize) : Tc
     tsHistory := [(seq 77#u32, 5, 104)], peerSacks := [(102, 104)], sentCapacity := 1,
     ipOptionOctets := W.optionOctets, deferredSegments := [], retainedSyn := none }
 
-abbrev Engine := Tcp (Slice U8) Unit 1#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 1#usize
+abbrev Engine :=
+  Tcp (Slice U8) Unit 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize
 
 def engine (tab : timers.TimerTable 8#usize 8#usize) (w : receive.Window 64#usize 1#usize)
     (ip : queue.Queue (types.IpOutput (Slice U8)) 32#usize)
     (user : queue.Queue (types.Notice (Slice U8)) 32#usize) : Engine :=
   { tcb := tcb tab, unsent := 0#u64, sent := ring1, ranges := ranges8, window := w,
     peer := board1, ip := ip, user := user, fx := Array.repeat 24#usize none, fx_len := 0#usize,
-    deferred := Array.repeat 1#usize none, deferred_len := 0#usize, releasing := 0#usize,
+    deferred := Array.repeat 32#usize none, deferred_len := 0#usize, releasing := 0#usize,
     retained_syn := none, services := (), choice := choice0, batch_reserve := 0#usize,
     owed := false }
 
@@ -217,6 +230,29 @@ theorem heldFrom_hit {n : Nat} {l : List U64} {bytes : List U8} {base k : Nat}
     (h : bitOf l (base % n) = true) : heldFrom n l bytes base (k + 1) ≠ [] := by
   simp [heldFrom, h]
 
+/-- The default settings with the witness's eight-octet send buffer and
+64-octet receive buffer. -/
+def config0 : Config :=
+  { defaultConfig with send_capacity := 8#u64, receive_capacity := 64#u64 }
+
+/-- Settings with the witness's send buffer, receive buffer and batch
+reserve (what `valid_storage` reads). -/
+def config : Config :=
+  { config0 with batch_reserve := 0#usize }
+
+/-- The held positions do not depend on the octets. -/
+theorem heldFrom_fst (n : Nat) (l : List U64) (bytes : List U8) :
+    ∀ k base, (heldFrom n l bytes base k).map Prod.fst = (heldFrom n l [] base k).map Prod.fst
+  | 0, _ => rfl
+  | k + 1, base => by
+    by_cases h : bitOf l (base % n) = true <;>
+      simp [heldFrom, h, heldFrom_fst n l bytes k (base + 1)]
+
+set_option maxRecDepth 100000 in
+/-- The window holds positions 4 and 5 out of order. -/
+theorem held_keys : (heldFrom 64 [48#u64] [] 2 62).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
+  decide
+
 end Witness
 
 open Witness
@@ -229,7 +265,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     ∃ (s : Witness.Engine) (a : TcpSpec.Shell),
       Rel (plainWorld src pair) s a ∧ a.engine.tcb.state = .established ∧
       a.engine.tcb.ready ≠ [] ∧ a.engine.tcb.held ≠ [] ∧ a.engine.tcb.outstanding.length = 1 ∧
-      liveStamps a.engine.tcb ≠ [] ∧ TcpSpec.currentBoard a.engine.tcb ≠ [] := by
+      liveStamps a.engine.tcb ≠ [] ∧ TcpSpec.currentBoard a.engine.tcb ≠ [] ∧
+      (∃ c : Config, c.send_capacity = s.tcb.send_capacity ∧
+        c.receive_capacity = s.tcb.receive_capacity ∧ c.batch_reserve = s.batch_reserve ∧
+        StorageOk c (sizes 0#u64 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize
+          32#usize)) ∧
+      ∃ start, (TcpSpec.shell src TcpSpec.engineReserve start).Inv a := by
   obtain ⟨tab, -, len0, slots⟩ := TimersProofs.new_spec 8#usize 8#usize
   have table := (TimersProofs.inv_of_empty len0 slots).1
   have rows : ∀ r, TimersProofs.specDeadline tab r = none := by
@@ -284,7 +325,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             subst hh
             simp [shell, tcbOf, tcb] at le
           board := board_view _ rfl rfl rfl
-          deferredLen := by show (0#usize : Usize).val ≤ (1#usize : Usize).val; decide
+          deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
           deferredFull := by intro o ho; simp [engine] at ho
           deferred := rfl
           retained := rfl
@@ -294,7 +335,59 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
       idle := ⟨rfl, rfl⟩
       owed := rfl }
-  refine ⟨engine tab w3 ipq userq, shell W tab w3, rel, rfl, ?_, ?_, rfl, ?_, ?_⟩
+  have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
+    simp only [heldList, start3, ready3, held3]
+    show (heldFrom 64 [48#u64] w3.bytes.val 2 62).map Prod.fst = _
+    rw [heldFrom_fst]
+    exact held_keys
+  have readyLen : (readyList w3).length = 2 := by simp [readyList, ready3]
+  have storage : StorageOk Witness.config
+      (sizes 0#u64 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize) := by
+    simp only [StorageOk, sizes, Witness.config, Witness.config0, defaultConfig]
+    refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_, by decide,
+      by decide, by decide, by decide, by decide, by decide, by decide⟩
+    show (8 : Nat) ≤ Usize.max
+    scalar_tac
+  have inv : (TcpSpec.shell src TcpSpec.engineReserve (shell W tab w3)).Inv (shell W tab w3) := by
+    have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
+    refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
+      rfl, rfl, (by simp [shell]), (by simp [shell])⟩
+    case fits => simp [TcpSpec.Engine.Fits, shell, tcbOf, base, tcb]
+    case sized => simp [TcpSpec.Engine.Sized, TcpSpec.engineReserve, shell]
+    case allowed =>
+      intro d h
+      simp [shell, choice, choice0] at h
+    case now => simp [tcbEq, tcbOf, tcb, TcpSpec.horizon]
+    case wf =>
+      rw [tcbEq]
+      refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,
+        ⟨(by simp [tcbOf, tcb]), ?seq, (fun _ => by simp [tcbOf, tcb])⟩,
+        ⟨(by simp [tcbOf, tcb]), ?honored, ?fitsW, ?held⟩,
+        (fun h => by simp [tcbOf, tcb, state, TcpSpec.beforeEstablished] at h),
+        (fun h => by simp [tcbOf, tcb, state] at h)⟩
+      case seq =>
+        intro e he
+        simp only [tcbOf, base, List.mem_singleton] at he
+        subst he
+        simp [tcbOf, tcb, sentSpec, TcpSpec.Sent.length]
+      case honored =>
+        simp [TcpSpec.honoredWindow, tcbOf, tcb, rposOf, TcpSpec.largestWindow]
+      case fitsW =>
+        simp only [TcpSpec.Tcb.WindowFits, TcpSpec.honoredWindow, tcbOf, base, tcb, rposOf]
+        rw [readyLen]
+        simp
+      case held =>
+        refine ⟨?_, (fun e he => ?_), (fun f h => by simp [tcbOf, tcb] at h)⟩
+        · show ((heldList w3).map Prod.fst).Nodup
+          rw [keys]
+          decide
+        · have hk : e.1 ∈ (heldList w3).map Prod.fst := List.mem_map_of_mem he
+          rw [keys] at hk
+          simp only [TcpSpec.honoredWindow, tcbOf, base, tcb, rposOf]
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
+          rcases hk with h | h <;> rw [h] <;> simp
+  refine ⟨engine tab w3 ipq userq, shell W tab w3, rel, rfl, ?_, ?_, rfl, ?_, ?_,
+    ⟨_, rfl, rfl, rfl, storage⟩, ⟨_, inv⟩⟩
   · show readyList w3 ≠ []
     simp [readyList, ready3]
   · show heldList w3 ≠ []
