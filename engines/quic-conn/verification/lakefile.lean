@@ -4,6 +4,7 @@ open Lake DSL
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require protoTlsSpec from "../../../protocols/tls/verification/spec"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
+require tlsSpec from "../../tls/verification"
 
 package quicConnectionProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -16,6 +17,17 @@ package quicConnectionProofs where
 @[default_target] lean_lib QuicConnMemory
 @[default_target] lean_lib QuicConnProtocol
 
+-- RFC 9001: the connection's side of the TLS interface
+-- (engines/tls/verification/TlsQuicInterface.lean) and their agreement.
+@[default_target] lean_lib QuicTlsFit
+
+-- RFC 9001 section 5: packet protection as named contracts, composed with
+-- packet number encoding and core's serial decoder.
+@[default_target] lean_lib QuicProtection
+
+-- RFC 9002: loss recovery liveness under network fairness (spec done check 6).
+@[default_target] lean_lib QuicRecoveryLiveness
+
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
@@ -26,3 +38,12 @@ package quicConnectionProofs where
 -- shared estimator update and key-discard reset to the engine's own relations.
 -- Nothing imports it.
 @[default_target] lean_lib QuicConnRttEquivalence
+
+-- Spec done check 1: the whole-connection memory bound.
+@[default_target] lean_lib QuicConnBound
+
+-- Spec done check 5: the work bound.
+@[default_target] lean_lib QuicConnWork
+
+-- The bound admits ordinary traffic.
+@[default_target] lean_lib QuicConnBoundExample
