@@ -121,6 +121,7 @@ pub struct Signatures<'a> {
 }
 
 /// `AAuth` request coverage required by the endpoint.
+#[derive(Clone, Copy)]
 pub enum AAuthProfile {
     /// The common required coverage.
     Common,
@@ -230,7 +231,7 @@ pub fn parse_signature<'a>(
     Ok(Signatures { input, nodes })
 }
 
-fn validate_signatures(nodes: &[Node], mut member: usize) -> Result<(), Error> {
+const fn validate_signatures(nodes: &[Node], mut member: usize) -> Result<(), Error> {
     loop {
         if member == NONE {
             return Ok(());
@@ -345,7 +346,7 @@ pub fn write_signature(label: &[u8], bytes: &[u8], out: &mut [u8]) -> Result<usi
     Ok(pos + sf::write_bytes(bytes, &mut out[pos..])?)
 }
 
-fn valid_key(key: &[u8]) -> bool {
+const fn valid_key(key: &[u8]) -> bool {
     let first = key[0];
     if !matches!(first, b'a'..=b'z' | b'*') {
         return false;
@@ -382,7 +383,7 @@ fn validate_metadata(input: &[u8], nodes: &[Node], mut param: usize) -> Result<(
     Ok(())
 }
 
-fn validate_metadata_value(key: &[u8], value: Value) -> Result<(), Error> {
+const fn validate_metadata_value(key: &[u8], value: Value) -> Result<(), Error> {
     let valid = if equal(key, b"created") | equal(key, b"expires") {
         matches!(value, Value::Item(Bare::Integer(_)))
     } else if equal(key, b"nonce") | equal(key, b"alg") | equal(key, b"keyid") | equal(key, b"tag")
@@ -487,7 +488,7 @@ fn read_component_param(input: &[u8], node: &Node, component: &mut Component) ->
     Ok(())
 }
 
-fn component_flag(key: &[u8]) -> u8 {
+const fn component_flag(key: &[u8]) -> u8 {
     if equal(key, b"req") {
         REQ
     } else if equal(key, b"tr") {
@@ -505,7 +506,7 @@ fn component_flag(key: &[u8]) -> u8 {
     }
 }
 
-fn validate_component(name: &[u8], flags: u8) -> Result<(), Error> {
+const fn validate_component(name: &[u8], flags: u8) -> Result<(), Error> {
     match derived(name) {
         Derived::Method
         | Derived::Uri
@@ -534,7 +535,7 @@ fn validate_component(name: &[u8], flags: u8) -> Result<(), Error> {
     }
 }
 
-fn derived(name: &[u8]) -> Derived {
+const fn derived(name: &[u8]) -> Derived {
     if name.is_empty() {
         return Derived::Field;
     }
@@ -564,14 +565,14 @@ fn derived(name: &[u8]) -> Derived {
     }
 }
 
-fn require_flags(flags: u8, allowed: u8) -> Result<(), Error> {
+const fn require_flags(flags: u8, allowed: u8) -> Result<(), Error> {
     if flags & !allowed != 0 {
         return Err(Error::Invalid);
     }
     Ok(())
 }
 
-fn valid_field_name(name: &[u8]) -> bool {
+const fn valid_field_name(name: &[u8]) -> bool {
     if name.is_empty() {
         return false;
     }
@@ -711,7 +712,7 @@ fn span(input: &[u8], span: Span) -> &[u8] {
     &input[span.start..span.end]
 }
 
-fn equal(left: &[u8], right: &[u8]) -> bool {
+const fn equal(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }

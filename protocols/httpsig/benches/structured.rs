@@ -1,3 +1,5 @@
+//! Steady-state Structured Field and HTTP Message Signature throughput.
+
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_proto_httpsig::sf::{FieldKind, Node, Span, parse, write_node};
