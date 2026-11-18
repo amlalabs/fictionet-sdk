@@ -99,6 +99,23 @@ round-trip proofs and local parser work lemmas.
   empty theorem and translation axiom lists. Its record
   `proto-jose-target/verify-runs/1795027398125645329.json` identifies the
   assigned worktree and private Aeneas checkout.
+- Merge `d9bdc8dfde` brings the JSON number scanner and parser progress
+  through `4c7dd4917c`. Merge `4df42a1183` brings the JSON member splice
+  and fallback-search work proofs through `2af05d4de3`.
+- The successful JSON trace now proves disjoint member-name spans in
+  source order. JOSE lookup over a complete chain uses the resulting
+  linear source-byte bound. The shared ordered-name witness also implies
+  distinct names after the UTF-8 projection. The numeric proof recovers
+  the exact rational with the sign, digits and exponent from each occupied
+  number span. The registered-claim theorem combines that result and the
+  string witnesses with complete object and array chains. The JWK decoder
+  uses the same snapshot witnesses for names and key strings.
+- The standalone JSON and full JOSE Lake builds passed with `--wfail`.
+  All six JOSE and nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo
+  doc, Aeneas generation and its check passed. The gate selected both JOSE
+  packages and recorded empty theorem and translation axiom lists in
+  `proto-jose-target/verify-runs/1795028600541641715.json`. The record names
+  the assigned worktree and its private Aeneas checkout.
 
 ## Theorems
 
@@ -143,6 +160,10 @@ round-trip proofs and local parser work lemmas.
 | `JoseCodec.snapshot_member_chain` | The translated snapshot preserves the occupied chain supplied by the shared index, including its positions and decoded names. |
 | `JoseJsonLexemes.value_read`, `child_name_read`, `link_origins`, `close_origins`, `decoded_origins` | Successful reads record the original scalar and name spans. Child links and container closes retain those origins. In every successfully decoded document, each nonroot node has an earlier occupied container parent that determines whether it has a name. |
 | `JoseCodec.ScalarText.unique`, `parsed_quoted_span`, `parsed_span_text`, `snapshot_lexemes`, `snapshot_string_values`, `snapshot_member_name`, `snapshot_header` | A validated quoted span has one UTF-8 text derived from the shared scalar read. Successful JOSE snapshots supply the lexer witnesses, including source bounds, for string values and object member names. Given a complete root chain and its distinct names, the translated header checker accepts exactly the profile header grammar for the expected ASCII type. |
+| `JoseJsonNames.nameBytes_injective`, `JoseCodec.span_text_of_scalars`, `snapshot_ordered_names` | A decoded scalar name maps injectively to its UTF-8 bytes. Given the shared chain with names in scalar order, the snapshot's decoded names are distinct. |
+| `JoseCodec.snapshot_member_loop_work`, `snapshot_parse_step_bound` | The actual source spans of a complete object member chain are disjoint, so member visits and ASCII comparator entries cost at most the source length plus one. A successful JSON parse makes fewer outer continuations than source bytes. |
+| `JoseCodec.translated_numeric_date_source`, `snapshot_numeric_date`, `snapshot_claim_values`, `snapshot_claims` | A successfully scanned number has an exact rational interpretation with the same end offset. A JOSE number handle retains that interpretation. The concrete claim reader accepts exactly the RFC claim shapes over the projected values given complete root and array chains and distinct root names. |
+| `JoseCodec.snapshot_member_spans`, `snapshot_jwk_complete` | Given the occupied root chain, the member-name spans and key strings agree with the actual source. A JWK in the interface grammar decodes to the public key bytes and optional seed through the shared base64url decoder. |
 
 ## Examples
 
@@ -159,6 +180,8 @@ and refusal of a non-ASCII key value or explicit JWT type.
 The RFC examples cover a header without `typ`, a key without `alg`,
 equivalent short and full media type spellings, and last-occurrence
 resolution of a duplicate. The AAuth examples exercise its stricter rules.
+The NumericDate examples evaluate `-10.020e-03` to `-501/50000` exactly
+and reject both a bare decimal point and a missing exponent digit.
 
 ## RFC choices
 
@@ -180,15 +203,19 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
 
 ## Open
 
-1. Derive complete bounded sibling chains, disjoint member spans and
-   distinct decoded names from arbitrary successful general-mode JSON
-   decoding. Prove exact decimal semantics for the preserved number reads
-   so the claim grammar has the decoded value for each `NumericDate`.
-2. Prove whole-pipeline termination and work. The shared JSON reader still
-   needs a translated bound for arbitrary input, including general-mode key
-   insertion. JOSE already bounds delimiter scans, both base64url
-   directions, snapshot initialization and copying, ASCII comparison,
-   member lookup and the string-array traversal.
+1. Derive complete occupied sibling chains and sorted object names from
+   arbitrary successful general-mode JSON decoding. That shared index
+   invariant still supplies the root and array premises of the protected
+   header, claims and lookup work proofs. The numeric span interpretation
+   uses the exact wire digits. Its agreement with the independent JSON
+   normalization and binary64 profile remains open in the shared proofs.
+2. Prove whole-pipeline termination and work across all inputs. The shared
+   reader bounds the number of successful outer transitions and bounds
+   fallback insertion over a supplied finite chain. It still needs the
+   reachable index invariant and composition with all nested scanner and
+   insertion work. JOSE bounds framing, both base64url directions, snapshot
+   initialization and copying, ASCII comparison, member lookup and the
+   string-array traversal.
 3. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. The tracked workspace lockfile entries for JSON and JOSE
@@ -231,7 +258,14 @@ The main gate resolves proof modules relative to their package roots.
 The RFC model uses its own package under `verification/spec` so that
 the gate checks it from the same root as Lake.
 
-On the current continuation the workstation's user manager was killed at
+In the preceding continuation the workstation's user manager was killed at
 10:16 local, interrupting scoped Lean jobs. After restarting the failed user
 manager, the interrupted checks were rerun with the same private checkout
 and memory scopes.
+
+This continuation's standalone JSON probe initially used Lake's `-d`
+flag from the repository root. Elan selected global Lean 4.36.0 before
+Lake changed directory, and Lake received permission errors on read-only
+dependency artifacts. The probe was terminated by its process IDs. From
+inside the JSON package, Elan selected the pinned 4.36.0-rc2 toolchain, and
+the scoped JSON build passed using the sourced private Aeneas checkout.
