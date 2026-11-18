@@ -275,6 +275,13 @@ fn tables_valid(rows: usize, fragments: usize, history: usize) -> bool {
 /// fragments, ceil(556 / 8) of them (`IpSpec.Config.Valid.fragments`).
 pub const MIN_FRAGMENT_ROWS: usize = 70;
 
+/// RFC 791 3.2 and RFC 1122 3.3.2: the state budget holds one 576-octet
+/// datagram from its first fragment to its delivery, which is kept twice
+/// (handed up and outstanding): 2 * (1 + 4 + 4 + 4 + 576 + 576), for the
+/// row, the two addresses, the specific destination, header and payload,
+/// and the invoking datagram (`IpSpec.datagramBudget`).
+pub const MIN_STATE_BUDGET: u64 = 2330;
+
 /// `IpSpec.Config.Valid` for the configuration this value describes, with
 /// `capacity` reassemblies at most (the engine holds `min(slots, capacity)`),
 /// queues of `rows` rows, `fragments` fragment rows and `history` rows in
@@ -300,7 +307,8 @@ pub fn valid(
         & (host.default_ttl != 0)
         & (host.error_rate != 0)
         & (host.error_burst != 0)
-        & (host.probe_interval >= 60000);
+        & (host.probe_interval >= 60000)
+        & (host.state_budget >= MIN_STATE_BUDGET);
     let age = age_valid(host.pmtu_age);
     let locals = locals4_valid(host);
     let owns = own6_valid(host);

@@ -12,6 +12,7 @@ public import FictionetEngineIp.Groups.config_own6_valid_loop
 public import FictionetEngineIp.Groups.config_usable_source6
 public import FictionetEngineIp.Groups.config_age_valid
 public import FictionetEngineIp.Groups.config_MIN_FRAGMENT_ROWS
+public import FictionetEngineIp.Groups.config_MIN_STATE_BUDGET
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone

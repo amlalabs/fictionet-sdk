@@ -366,6 +366,15 @@ structure Config where
   the node cannot check. -/
   historyRows : Nat := 1024
 
+/-- The state budget that holds one 576-octet IPv4 datagram (RFC 791 3.2,
+RFC 1122 3.3.2), whole or in fragments, from an empty engine. The most such a
+datagram leaves is its delivery, kept twice (`Machine.deliver`: the upper
+queue and the outstanding deliveries), each a row plus the two 4-octet
+addresses, the 4-octet specific destination, header and payload (576
+together) and the invoking datagram (at most 576): 2 * (1 + 4 + 4 + 4 + 576 +
+576). Its reassembly before completion leaves less (`slot_576_storage`). -/
+def datagramBudget : Nat := 2 * (1 + 4 + 4 + 4 + 576 + 576)
+
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
   /-- RFC 791 3.2: every internet module must forward 68 octets unfragmented. -/
@@ -406,6 +415,10 @@ structure Config.Valid (cfg : Config) : Prop where
   arrive in 8-octet fragments, so the host keeps at least ceil(556 / 8) = 70
   fragment rows. -/
   fragments : 70 ≤ cfg.fragmentRows
+  /-- RFC 791 3.2 and RFC 1122 3.3.2, as for `fragments`: the retained state
+  holds such a datagram, from its first fragment to its delivery
+  (`datagramBudget`; `deliver_576_storage`, `slot_576_storage`). -/
+  budget : datagramBudget ≤ cfg.stateBudget
   /-- RFC 791 3.2 and RFC 6864 4.3: a datagram sent with DF clear takes an
   Identification that is not reused for its tuple within one MDL
   (`remember`). With no row for it, every such send is refused. -/
@@ -1394,6 +1407,48 @@ def Machine.emit (s : Machine) (o : Output) : Machine :=
 transport either reports an absent listener or releases the delivery. -/
 def Machine.deliver (s : Machine) (d : Delivery) : Machine :=
   { s with received := s.received ++ [.deliver d], delivered := s.delivered ++ [d] }
+
+/-- A delivery is charged twice: in the upper queue and among the
+outstanding deliveries. -/
+theorem storage_deliver (s : Machine) (d : Delivery) :
+    (s.deliver d).storage = s.storage + 2 * (1 + d.storage) := by
+  simp only [Machine.storage, Machine.deliver, storageList, Admission.charge_append,
+    Admission.charge_singleton, Output.storage]
+  omega
+
+/-- The delivery of an IPv4 datagram of at most 576 octets, whose invoking
+datagram is at most 576 octets, fits `datagramBudget` from an empty engine. -/
+theorem deliver_576_storage (s : Machine) (empty : s.storage = 0) (d : Delivery)
+    (src : d.source.length = 4) (dst : d.destination.length = 4)
+    (whole : d.header.length + d.payload.length ≤ 576) (spec : storageAddress d.specDest ≤ 4)
+    (inv : d.invoking.length ≤ 576) : (s.deliver d).storage ≤ datagramBudget := by
+  rw [storage_deliver, empty]
+  simp only [Delivery.storage, datagramBudget]
+  omega
+
+/-- A reassembly slot of an IPv4 datagram of at most 576 octets before it
+completes: at most 70 fragments (`Config.Valid.fragments`) of at most 556
+data octets in all, a first header of at most 60 octets and an invoking first
+fragment of at most 576. It is charged less than `datagramBudget`. -/
+theorem slot_576_storage (k : Key) (r : Reassembly) (key : k.storage ≤ 8)
+    (rows : r.fragments.length ≤ 70) (data : (r.fragments.map (·.bytes.length)).sum ≤ 556)
+    (zero : ∀ z, r.zero = some z → z.header.length ≤ 60 ∧ z.invoking.length ≤ 576) :
+    storageList (fun e : Key × Reassembly => e.1.storage + e.2.storage) [(k, r)] <
+      datagramBudget := by
+  have frags : storageList (fun f : Fragment => f.bytes.length) r.fragments =
+      r.fragments.length + (r.fragments.map (·.bytes.length)).sum := by
+    simp only [storageList, Admission.charge]
+    induction r.fragments with
+    | nil => rfl
+    | cons f fs ih => simp only [List.map_cons, List.sum_cons, List.length_cons] at ih ⊢; omega
+  have z : (match r.zero with | none => 0 | some z => z.header.length + z.invoking.length) ≤
+      636 := by
+    cases hz : r.zero with
+    | none => simp
+    | some z => have := zero z hz; simp only; omega
+  simp only [storageList, Admission.charge_singleton, Reassembly.storage, datagramBudget]
+  simp only [storageList] at frags
+  omega
 
 /-- Forget the delivery at position `i`. A release or a Port Unreachable names
 one outstanding delivery; when several are equal, any one of them may go. -/
@@ -4348,7 +4403,7 @@ theorem config_valid : config.Valid := by
       emtu4 := by decide, emtu6 := by decide
       timeout4 := by decide, slots := by decide, mdl := by decide
       rows := by decide, history := fun _ => by decide, paths := fun _ => by decide
-      fragments := by decide, recent := by decide, routes := by decide
+      fragments := by decide, budget := by decide, recent := by decide, routes := by decide
       ttl := by decide, hopLimit := by decide
       errorRate := by decide, errorBurst := by decide
       probeInterval := by decide, pmtuAge := ?_

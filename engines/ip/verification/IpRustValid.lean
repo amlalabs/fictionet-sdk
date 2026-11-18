@@ -211,6 +211,9 @@ def Tables (Q F H : Usize) : Prop :=
 instance (Q F H : Usize) : Decidable (Tables Q F H) := by
   unfold Tables; infer_instance
 
+theorem min_state_budget_val : config.MIN_STATE_BUDGET.val = 2330 := by
+  unfold config.MIN_STATE_BUDGET; rfl
+
 theorem min_fragment_rows_val : config.MIN_FRAGMENT_ROWS.val = 70 := by
   unfold config.MIN_FRAGMENT_ROWS; rfl
 
@@ -228,6 +231,7 @@ def Checks (c : config.Config) (Q S F H : Usize) : Prop :=
   1500 ≤ c.emtu6.val ∧ c.mtu6.val ≤ c.emtu6.val ∧ c.timeout4.val ≠ 0 ∧ c.slots.val ≠ 0 ∧
   S.val ≠ 0 ∧ c.timeout4.val ≤ 60000 + c.mdl_beyond_minute.val ∧ c.default_ttl.val ≠ 0 ∧
   c.error_rate.val ≠ 0 ∧ c.error_burst.val ≠ 0 ∧ 60000 ≤ c.probe_interval.val ∧
+  2330 ≤ c.state_budget.val ∧
   (∀ age, c.pmtu_age = some age → 300000 ≤ age.val) ∧
   (∀ l ∈ listed c.local4, LocalOk c.broadcast4 l.address) ∧
   (∀ x ∈ listed c.own6, x.val / 1329227995784915872903807060280344576 ≠ 255 ∧ x.val ≠ 0) ∧
@@ -278,15 +282,17 @@ theorem valid_checks (c : config.Config) (Q S F H : Usize) :
   unfold Checks
   rw [← sv']
   have ge32 : ∀ x y : U32, (x ≥ y) = (y.val ≤ x.val) := fun x y => propext (UScalar.le_equiv _ _)
-  have le64 : ∀ x y : U64, (x ≤ y) = (x.val ≤ y.val) := fun x y => propext (UScalar.le_equiv _ _)
-  simp only [Bool.and_eq_true, decide_eq_true_eq, ge32, le64, bne_iff_ne, ne_eq, u_eq, htv,
-    hmdlv', core.option.Option.is_some, and_assoc]
+  have ge64 : ∀ x y : U64, (x ≥ y) = (y.val ≤ x.val) := fun x y => propext (UScalar.le_equiv _ _)
+  simp only [Bool.and_eq_true, decide_eq_true_eq, ge32, ge64, bne_iff_ne, ne_eq, u_eq, htv,
+    hmdlv', min_state_budget_val, core.option.Option.is_some, and_assoc]
   constructor
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h0, h15, h16, h17, h18,
+      h19⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
       scalar_tac
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h0, h15, h16, h17, h18,
+      h19⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
       scalar_tac
 
 /-! ## The checks are the RFC limits -/
@@ -344,7 +350,7 @@ theorem anycast_conf (c : config.Config) (Q S F H : Usize) (x : U128) :
 theorem checks_valid (c : config.Config) (Q S F H : Usize) :
     Checks c Q S F H ↔ (conf c Q S F H).Valid := by
   constructor
-  · rintro ⟨m4, m6, e4, e4', e6, e6', t, sl, cap, md, ttl, rate, burst, probe, age, locs, owns,
+  · rintro ⟨m4, m6, e4, e4', e6, e6', t, sl, cap, md, ttl, rate, burst, probe, bud, age, locs, owns,
       src, rows, frags, hist⟩
     have ttlb := c.default_ttl.hBounds
     have hopb := c.default_hop_limit.hBounds
@@ -368,6 +374,7 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
         history := fun _ => by simp only [conf]; omega
         paths := fun _ => by simp only [conf]; omega
         fragments := by simp only [conf]; omega
+        budget := by simp only [conf, IpSpec.datagramBudget]; omega
         recent := by simp only [conf]; omega
         routes := by simp only [conf]; omega }
     · intro interval hi
@@ -411,7 +418,8 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
     have burst := v.errorBurst
     simp only [conf] at t sl md ttl rate burst
     refine ⟨v.mtu4, v.mtu6, v.emtu4.1, v.emtu4.2, v.emtu6.1, v.emtu6.2, by omega,
-      by omega, by omega, md.2, by omega, by omega, by omega, v.probeInterval, ?_, ?_, ?_, ?_,
+      by omega, by omega, md.2, by omega, by omega, by omega, v.probeInterval,
+      by have b := v.budget; simp only [conf, IpSpec.datagramBudget] at b; omega, ?_, ?_, ?_, ?_,
       ?_⟩
     rotate_right
     · have rows := v.rows.1
