@@ -31,7 +31,8 @@ theorem lift_seq_spec (base : U64) (s : U32) (low : 2 ^ 32 ≤ base.val) (high :
     have hseq : (seq s).toNat = s.val := by
       simp only [seq, UInt32.toNat_ofNat']
       exact Nat.mod_eq_of_lt hs
-    simp only [TcpSpec.liftSeq, TcpSpec.modulus, TcpSpec.halfSpace, hseq]
+    rw [← TcpSpec.SerialEquivalence.liftSeq_eq]
+    simp only [TcpSpec.Before.liftSeq, TcpSpec.Before.modulus, TcpSpec.Before.halfSpace, hseq]
     have h1 : i1.val = 4294967296 := by rw [i1_post]; simp [U64.size, U64.numBits]
     have h5 : i5.val = 2147483648 := by rw [i5_post]; simp [U64.size, U64.numBits]
     split_ifs <;> scalar_tac
@@ -41,7 +42,8 @@ receiving side's positions, held at the spec's plus `2^32`, lift to the
 spec's lifted positions plus `2^32`. -/
 theorem liftSeq_shift (base : Int) (s : TcpSpec.Seq) :
     TcpSpec.liftSeq (base + 4294967296) s = TcpSpec.liftSeq base s + 4294967296 := by
-  simp only [TcpSpec.liftSeq, TcpSpec.modulus, TcpSpec.halfSpace]
+  rw [← TcpSpec.SerialEquivalence.liftSeq_eq]
+  simp only [TcpSpec.Before.liftSeq, TcpSpec.Before.modulus, TcpSpec.Before.halfSpace]
   have : ((s.toNat : Int) - (base + 4294967296)) % 4294967296 = ((s.toNat : Int) - base) % 4294967296 := by
     omega
   norm_num at this ⊢

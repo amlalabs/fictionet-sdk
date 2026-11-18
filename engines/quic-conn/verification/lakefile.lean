@@ -14,3 +14,8 @@ package quicConnectionProofs where
 @[default_target] lean_lib QuicConnProgress
 @[default_target] lean_lib QuicConnMemory
 @[default_target] lean_lib QuicConnProtocol
+
+-- The packet-number decoder as it was before it used the shared
+-- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
+-- bridge to the shared checked decoder. Nothing imports it.
+@[default_target] lean_lib QuicConnSerialEquivalence

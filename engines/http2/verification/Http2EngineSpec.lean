@@ -10,6 +10,7 @@ import Http2EngineSpec.Framing
 import Http2EngineSpec.Hpack
 import Http2EngineSpec.HpackSender
 import ByteStream.Credit
+import Admission.Ids
 
 namespace Http2Spec
 
@@ -596,12 +597,15 @@ def ActiveCount (c : Connection) (localSide : Bool) : Nat :=
 def Room (count : Nat) (limit : Option Nat) : Bool :=
   match limit with | none => true | some n => count < n
 
-/- RFC 9113 section 5.1.1. There is no reuse and no wrap at exhaustion. -/
+/- RFC 9113 section 5.1.1. There is no reuse and no wrap at exhaustion. Each
+   initiator's high-water mark is the largest identifier it used, so core's
+   identifier mark (`Admission.Unused`, the first identifier never used) is
+   that plus one. -/
 def Fresh (c : Connection) (d : Direction) (id : Nat) : Bool :=
   0 < id && id ≤ MaxWindow &&
     (match d with
-    | .send => Local c id && c.localHigh < id
-    | .receive => !Local c id && c.remoteHigh < id)
+    | .send => Local c id && decide (Admission.Unused (c.localHigh + 1) id)
+    | .receive => !Local c id && decide (Admission.Unused (c.remoteHigh + 1) id))
 
 /- Flow-control windows (RFC 9113 section 6.9) are the shared credit
    account `ByteStream.Credit` (core/verification/byte-stream-spec), with an
@@ -2105,7 +2109,7 @@ theorem limit_blocks (count limit : Nat) (h : limit ≤ count) :
 theorem fresh_bounds (c : Connection) (d : Direction) (id : Nat)
     (h : Fresh c d id = true) : ValidId id ∧
       (if d = .send then c.localHigh else c.remoteHigh) < id := by
-  cases d <;> simp_all [Fresh, ValidId, Bool.and_eq_true]
+  cases d <;> simp_all [Fresh, ValidId, Bool.and_eq_true, Admission.Unused]
 
 /- RFC 9113 section 5.1.1. Neither opening nor reservation can decrease
    either initiator's largest used identifier, including after reset. -/
@@ -2878,7 +2882,7 @@ theorem out_of_order_open_fails (c : Connection) (id : Nat) (e : Bool) (valid : 
   have nz : id ≠ 0 := by omega
   have below : ¬ c.remoteHigh < id := by omega
   simp [FrameError, big, nz, Lookup, peer, never, skipped, Transition, HeadersTransition, RfcState,
-    Fresh, below, Scope]
+    Fresh, Admission.Unused, below, Scope]
 
 /- RFC 9113 section 5.1. Trailers on a stream that really was closed are
    still minimally processed and discarded. -/
