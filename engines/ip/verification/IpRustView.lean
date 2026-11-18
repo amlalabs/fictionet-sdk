@@ -587,6 +587,9 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   oneRoute : (m.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup
   /-- At most one Path MTU estimate per path. -/
   onePath : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup
+  /-- Every Path MTU estimate is for a path whose two addresses are of one
+  family (the engine's `path_on` reads the family from either). -/
+  pathFamily : ∀ e ∈ m.pathMtu, e.source.length = e.destination.length
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
   /-- The configuration is valid: the constructor checks it
