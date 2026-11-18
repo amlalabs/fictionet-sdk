@@ -12,11 +12,14 @@ hand (run 6 does, `saved_fits`); the admission comes from run 1 itself:
 
 * `bound_fits`, `bound_realistic`: run 1's actions all fit (two received
   messages decoded from concrete payloads) and the run is realistic;
-* `reached_boot_rust` takes the boot on the new client, its admission
-  from `run_boot_fits` on run 1;
+* `reached_boot_rust` takes the host's call, the translated `Client.step`
+  on `Boot (Some L)`, on the new client;
 * the boot is consumed: INIT-REBOOT, the start timer runs at once, so the
   new client is REBOOTING with the DHCPREQUEST for run 1's address queued
-  (`sv1`, RFC 2131 sections 3.2 and 4.3.2), and it is `Reachable`. -/
+  (`sv1`, RFC 2131 sections 3.2 and 4.3.2);
+* as an `Interface.Client`, the same boot, admitted through
+  `run_boot_fits` on run 1, is consumed to a `Reachable` client with the
+  same view. -/
 
 set_option maxRecDepth 8192
 
@@ -100,24 +103,31 @@ theorem saved_boot_only {o : ClientObservation} {t : ClientState}
     exact absurd start_room hnr
 
 /-- Witness run 11: run 1 reaches BOUND by `boundActs`, its Rust lease
-slot holding `L`, which stands for `x7.lease`. A new client from the
-start, booted with that saved lease, takes the boot (`reached_boot_rust`,
-admission from `run_boot_fits` on run 1): consumed, REBOOTING with the
-DHCPREQUEST for run 1's address queued, reachable, and reached by the
-one-action run. -/
+slot holding `L`, which stands for `x7.lease`. A host saves `L`. A new
+client from the start is booted with it: the translated `Client.step`
+on `Boot (Some L)` (`reached_boot_rust`) is consumed, the new client
+REBOOTING with the DHCPREQUEST for run 1's address queued and reached by
+the one-action run. As an `Interface.Client`, the same boot (admission
+from `run_boot_fits` on run 1) is consumed to a reachable client with the
+same view. -/
 theorem saved_reboot (enc : Dhcp.Interface.Encoder) :
     ∃ (s10 : Client (Slice U8) (usizeOf exampleClient.offerCapacity)
-        (usizeOf exampleClient.outputCapacity)), ∃ os L s0 s1,
+        (usizeOf exampleClient.outputCapacity)), ∃ os L s0 s1 s1r,
       Reached Examples.readSlice exampleClient exampleEntropy s10 w10 boundActs os ∧
       s10.lease = some L ∧ leaseOf Examples.readSlice s10 L = x7.lease ∧
       (impl enc).start = some s0 ∧
-      (impl enc).step exampleEntropy (some s0)
-        (.command (.boot (some (leaseOf Examples.readSlice s10 L)))) = (some .consumed, some s1) ∧
-      (impl enc).Reachable exampleClient exampleEntropy (some s1) ∧
-      (impl enc).view (some s1) = sv1 ∧ sv1.phase = .rebooting ∧
+      fictionet_engine_dhcp.Client.step Examples.sliceRef Examples.sliceClone
+        (specEntropy exampleEntropy) s0 () (.Command (.Boot (some L))) = ok (.Consumed, s1) ∧
+      Reached Examples.readSlice exampleClient exampleEntropy s1 sv1
+        [.command (.boot (some x7.lease))] [.consumed] ∧
+      sv1.phase = .rebooting ∧
       (∃ d, sv1.outputs = [.send d] ∧ d.message.msgType = .request ∧
         d.message.requestedIp = some offered) ∧
-      Reached Examples.readSlice exampleClient exampleEntropy s1 sv1
+      (impl enc).step exampleEntropy (some s0)
+        (.command (.boot (some (leaseOf Examples.readSlice s10 L)))) = (some .consumed, some s1r) ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s1r) ∧
+      (impl enc).view (some s1r) = sv1 ∧
+      Reached Examples.readSlice exampleClient exampleEntropy s1r sv1
         [.command (.boot (some x7.lease))] [.consumed] := by
   obtain ⟨-, -, -, -, -, -, st10, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, hv10, -, -, -, s10, os10, rfl, hr10⟩ := lease_bound enc
@@ -139,22 +149,33 @@ theorem saved_reboot (enc : Dhcp.Interface.Encoder) :
   replace hst0 : (impl enc).start = some s0 := hst0
   rw [hst0] at h0
   have hw : SpecWithin {} (.command (.boot (some x7.lease))) := within_of (by decide)
-  -- The boot, admitted by run 1.
-  obtain ⟨ob, s1, he, ht, hr1⟩ := reached_boot_rust hr10 bound_fits bound_realistic (Or.inl hL)
-    hr0 (by rw [hLx]; exact hw) (by rw [hLx]; exact ⟨_, _, saved_boot_enabled⟩)
-  rw [hLx] at he ht hr1
+  -- The host's call: `Client.step` on `Boot (Some L)`.
+  have hcw : ClientWithin ({} : ClientState)
+      (fictionet_engine_dhcp.Action.Command (.Boot (some L)) : Action (Slice U8)) := by
+    simp only [ClientWithin]
+    exact ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
+  obtain ⟨o, s1, hcall, ob, hob, ht, hr1⟩ := reached_boot_rust hr10 L hr0 hcw
+    (by rw [hLx]; exact ⟨_, _, saved_boot_enabled⟩)
+  rw [hLx] at ht hr1
   obtain ⟨rfl, hv1⟩ := saved_boot_only ht.spec
+  have ho : o = .Consumed := by
+    cases o <;> first | rfl | simp [obs] at hob
+  subst ho
+  rw [hv1] at hr1
+  -- The same boot through the Interface, admitted by run 1.
   have hfit : (ClientAction.command (.boot (some x7.lease))).Fits exampleClient :=
     run_boot_fits hr10.run bound_fits bound_realistic (Or.inl w10_lease)
+  obtain ⟨obr, s1r, her, htr, hr1r⟩ := step_taken_fits hr0 hw hfit ⟨_, _, saved_boot_enabled⟩
+  obtain ⟨rfl, hv1r⟩ := saved_boot_only htr
   have hstep : (impl enc).step exampleEntropy (some s0) (.command (.boot (some x7.lease))) =
-      (some .consumed, some s1) := he
+      (some .consumed, some s1r) := her
   have hv0 : (impl enc).view (some s0) = {} := viewOf_related hr0.related
   have hreach := DhcpEngineSpec.Interface.Client.Reachable.step h0
     (a := .command (.boot (some x7.lease))) (hv0 ▸ ⟨hw, hfit⟩) (hv0 ▸ ⟨_, _, saved_boot_enabled⟩)
   rw [hstep] at hreach
-  rw [hv1] at hr1
-  refine ⟨s10, os10, L, s0, s1, hr10, hL, hLx, hst0, hLx ▸ hstep, hreach, hv1, sv1_phase,
-    sv1_request, hr1⟩
+  rw [hv1r] at hr1r
+  refine ⟨s10, os10, L, s0, s1, s1r, hr10, hL, hLx, hst0, hcall, hr1, sv1_phase, sv1_request,
+    hLx ▸ hstep, hreach, hv1r, hr1r⟩
 
 end Witness
 
