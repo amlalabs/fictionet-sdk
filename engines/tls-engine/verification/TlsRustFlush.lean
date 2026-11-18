@@ -224,3 +224,6 @@ theorem flush_drain_witness :
   exact ⟨start, next, mid, last, finished, left, right, ran, popped, seen, ran', popped', seen', rejected⟩
 
 end TlsRust.Flush.Witness
+
+#print axioms TlsRust.Flush.flush_step
+#print axioms TlsRust.Flush.Witness.flush_drain_witness
