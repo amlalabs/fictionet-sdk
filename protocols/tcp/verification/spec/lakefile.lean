@@ -10,6 +10,10 @@ package protoTcpSpec where
 
 @[default_target] lean_lib TcpProtoSpec
 
+-- The work of option parsing, bounded for every option area.
+@[default_target] lean_lib TcpOptionWork where
+  roots := #[`TcpProtoSpec.OptionWork]
+
 -- The modular comparisons as they were before they used the shared serial
 -- arithmetic, and their equivalence with it. Nothing imports it.
 @[default_target] lean_lib TcpSerialEquivalence
