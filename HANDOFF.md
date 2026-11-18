@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 17, unchanged since
+Input count against the spec's 15 (end of round 18, unchanged since
 round 11): 11 with Rust and a two-sided step theorem (`lookup`,
 `partialRead`, `established`, `closed`, `connectFailed`,
 `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
@@ -36,6 +36,40 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 18 (main had not moved, `64c137f81d`):
+
+- `28a7bbc98c`, Fable round-17 findings 1 and 2 (verdicts below):
+  `messageFits_of_count` (the general lemma: the message's own record
+  count at most `R`), `messageFits_of_below` derived from it;
+  `Witness.send_run_reply` (on `send_run`'s end state and the spec
+  trace's reply, `reply_lookup` returns 0).
+- `f51b7c92ee`, step 4, `recordRtt` both sides. Rust `src/rtt.rs`:
+  `Dns::record_rtt` (TCP: nothing; UDP: `sole_send` counts the lookup's
+  transmissions on the route across IDs, exactly one gives `now - sent`;
+  `remembered` is the newest row for the local address and server, key
+  without the local port; mean `(old + sample) / 2`; `remember` =
+  `Slots::remove_all` by key, drop row 1023 when still full,
+  `Slots::push_front`). `predicted` reads through `remembered`; `RttFor`
+  moved to `rtt.rs`. `src/slots.rs`: `find_from` (and `find` through it),
+  `remove_all`, `push_front`/`shift_down`. Lean: `Slots.lean`
+  `find_from_spec`, `remove_all_spec`, `push_front_spec`; `Delay.lean`
+  `rttOld`, `remembered_spec`, `predicted_spec` through it; `Rtt.lean`
+  `recordRtt_udp`, `sole_send_spec` (`soleSent` of the row's view),
+  `rtt_mean_spec`, `Rel.with_rtts`, `remember_spec`, `record_rtt_spec`
+  (any live lookup, any route: `Rel cfg st' (recordRtt s (pendView p)
+  (routeView route))`). Rust tests: a sample and its mean, two
+  transmissions on one route give none, the key is the address without
+  the port, a full cache drops its oldest row.
+- `79ff781b33`, step 4, `classify` up to the answer section, both sides:
+  `reply::classify_header` (`HeaderAction`: `Truncated`, `Tcp`,
+  `EdnsFailure`, `ServerFault`, `Answer`); `Classify.lean`
+  `classify_header_spec`: each result but `Answer` is the spec's
+  `classify` of the row's view, and `Answer` iff `AnswerGuards` (not TC,
+  RCODE not 16, `ednsRefused` false, RCODE 0 or 3). Rust test
+  `the_reply_header_decides_truncation_extension_failures_and_server_faults`.
+  `record_rtt` and `classify_header` have no caller until the reply step
+  (`#[allow(dead_code)]` with that reason).
 
 Round 17 (main had not moved, `64c137f81d`):
 
@@ -238,6 +272,32 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-17 check, both fixed in `28a7bbc98c`:
+1. `messageFits_of_below` lost the case of a table smaller than 5,956
+   rows: confirmed. The general lemma is back as `messageFits_of_count`
+   (`hR : answer + authority + additional ≤ R`), and
+   `messageFits_of_below` (`maxRecords ≤ R`) is derived from it through
+   `records_le_of_below`. Nothing was weakened.
+2. No run shows `reply_lookup_spec`'s matching branch: confirmed.
+   `Witness.send_run_reply`: `Dns.new` and `send_run`'s four steps, the
+   spec trace's reply in a Rust message with `message::RECORDS` rows
+   (`replyMsg_fits`), and `reply_lookup sliceOctets st4 r m = ok 0`
+   (`queryMatches` rules out the count, the state has one lookup).
+
+Astra hourly review 20261118-1441 (rechecked against the code this round):
+- DNS-H1 (quality): confirmed as a direction, and the implementation
+  follows it. `ReplyMatches` (any attempt with the route, ID and size)
+  and `recordRtt` (exactly one attempt on the route, across IDs) are
+  different questions, and the cache key leaves out the local port while
+  the route does not. `sole_send` counts by route only and `RttFor`
+  compares the local address only (`record_rtt_spec` proves both against
+  the spec). The two cases are Rust tests now
+  (`two_transmissions_on_one_route_give_no_rtt_sample`,
+  `the_rtt_key_is_the_local_address_without_its_port`). As Lean runs from
+  `Dns.new` they need `Input::Message`: open, brief Checks 3, with the
+  run that replaces the hand-built `witness`.
+- CROSS-H1 (HTTP/3 and MPTCP admission): not DNS; nothing to do here.
 
 Fable round-16 check (`MessageFits.lean`):
 1. `messageFits_of_below` held only under `hR` (record count ≤ `R`), so a
@@ -457,17 +517,19 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    `authority_row`), AA, and a CNAME target (`name_is_cname`).
    Since round 17 `ReplyMatches` is done, both sides (`reply_lookup_spec`,
    `Reply.lean`); `message_step` uses its position for the spec's `p`.
-   What is left of step 4 before the design commit, independent of the
-   cleanup: `recordRtt` into the `Rtt` slots. Plan: `Dns::record_rtt(at,
-   route)` on UDP counts the lookup's attempts on the route (the spec's
-   `filter`, exactly one gives the sample `now - sent`), then erases every
-   row with the key (`eraseKey` is a filter; a Slots `remove_where` that
-   compacts `order` keeps it exact without a key-uniqueness invariant),
-   drops the 1024th row if the table is still full, and puts the new row
-   first (a Slots `push_front`: first free slot, order shifted down one).
-   Mean `(old + sample) / 2` stays below `clockLimit` (`Rel.rttValues`). `classify` itself needs
-   `chase` over the answer rows with the lookup's `aliases`/`seen`,
-   which are the per-lookup alias area of the design commit.
+   Since round 18 `recordRtt` is done (`record_rtt_spec`, `Rtt.lean`) and
+   `classify` up to the answer section (`classify_header_spec`,
+   `Classify.lean`): every piece of step 4 that does not need the alias
+   area or the design commit is in place. What is left of `classify` is
+   its `Answer` branch: `normalize` (TTL cap) of the answer records,
+   `chase` over them with the lookup's `seen` and aged `aliases`, then
+   `referral` (the authority rows' types and AA, `authority_row`) and the
+   NXDOMAIN/NODATA/canonical choice. `chase` needs the per-lookup alias
+   area (owned CNAME rows: owner name, TTL, target; sized from
+   `workLimit`, `DnsAliasCapacity.lean`), which is part of the design
+   commit. The reads it makes are proved: an answer row's name, type,
+   class and TTL (`answer_row`) and a CNAME target through `name_is` at
+   `data_start` (`name_is_cname`).
    Then the design commit (`Output::Respond`, the `Asked` row, real
    `Rel.asked`/`Rel.nextHandle`, the engine type gains `B` and `R`) after
    the cleanup. The closing shape is in place: when `message`
@@ -562,6 +624,28 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 18
+
+cargo test (31 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4830 jobs), `#print axioms` on every new theorem
+(`messageFits_of_count`, `send_run_reply`, `find_from_spec`,
+`remove_all_spec`, `push_front_spec`, `remembered_spec`,
+`predicted_spec`, `saturating_sub_val`, `recordRtt_udp`,
+`sole_send_spec`, `rtt_mean_spec`, `remember_spec`, `record_rtt_spec`,
+`classify_header_spec`): at most `propext`, `Classical.choice`,
+`Quot.sound`. Gate (`gate.sh`, once, record
+`verify-runs/1795043152399067071.json`, path of this worktree, commit
+`79ff781b33`): the same pin-check refusal as rounds 12 to 17 (`expected
+the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: at the start of this round one command again used an empty
+heredoc by mistake; it created and at once deleted an empty file under
+the target directory. Nothing in the repository was affected.
 
 ## Checks at the end of round 17
 
