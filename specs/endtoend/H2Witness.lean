@@ -83,9 +83,9 @@ theorem streamPath : StreamRun history := by
 /-! ## The HTTP/2 endpoints -/
 
 theorem start_socket (ep : Side) :
-    socketOf model (start ep) = Socket.start (config ep) (start ep).view := by
+    socketAt model (start ep) none = Socket.start (config ep) (start ep).view := by
   obtain ⟨dec, enc⟩ := model_obligations.contexts (config ep) (start ep) (start_made ep)
-  unfold socketOf Socket.start
+  unfold socketAt Socket.start
   rw [dec, enc]
   rfl
 
@@ -94,17 +94,18 @@ theorem start_view (ep : Side) : (config ep).start = some (start ep).view := by
   rw [start_made] at this
   exact this.symm
 
-theorem endpoints (ep : Side) :
+/-- The control's lower-layer paths at one endpoint, with the endpoint's
+HTTP/2 spec moves (which `Fifo.coupled` supplies, under the codec laws). -/
+theorem endpoints_of (ep : Side)
+    (moves : ∃ s₀, (config ep).start = some s₀ ∧ ∀ id, ∃ t,
+      Path (H2Move (config ep)) (Socket.start (config ep) s₀) (project history (h2Obs ep id)) t) :
     EndpointRun ep (Http.ipCfg ep) (iss ep) (config ep) history := by
   obtain ⟨l, link⟩ := linkPath ep
   obtain ⟨i, ip⟩ := ipPath ep
   refine ⟨⟨_, l, link_initial ep, link⟩, ⟨_, i, ip_initial ep, ip⟩,
-    ⟨host ep, run.2.hosts ep, ⟨rfl,rfl,rfl,rfl,rfl,source_sound ep,.inl rfl⟩, ?_⟩,
-    ⟨_, start_view ep, fun id => ⟨socketOf model (run.2.apps ep id), ?_⟩⟩⟩
-  · rw [← project_lowered, ← tcpView_lower]
-    exact run.2.valid ep
-  · rw [← start_socket]
-    exact engine_path model_obligations (.start _ (start_made ep)) (run.2.engines ep id)
+    ⟨host ep, run.2.hosts ep, ⟨rfl,rfl,rfl,rfl,rfl,source_sound ep,.inl rfl⟩, ?_⟩, moves⟩
+  rw [← project_lowered, ← tcpView_lower]
+  exact run.2.valid ep
 
 /-! ## The medium -/
 
