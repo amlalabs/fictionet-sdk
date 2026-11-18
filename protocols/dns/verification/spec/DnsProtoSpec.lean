@@ -19,8 +19,8 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 1035 4.1.1; 6895 2 | Send the Z bit (header bit 9) zero and defined response codes | `Header.zBit`, `SenderRules`, `QuerySenderRules` |
 | 2535 6.1 | Bits 10 and 11, once Z, are AD and CD; Z's must-be-zero rule no longer covers them | `Header.ad`, `Header.cd`, `SenderRules` |
 | 4035 4.6; 6840 5.7 | A query may carry AD (6840 5.7 replaces 4035 4.6's MUST to clear it) and CD | `SenderRules` |
-| 4035 3.1.6, 3.2.3 | A security-aware name server sets AD only if it considers every Answer and Authority RRset authentic; a recursive server may also count CNAMEs synthesizable from an authentic DNAME | `AdResponseRule`, `CnameSynthesizable` |
-| 4035 3.1.6, 3.2.3 | Authentic means validated by section 5, or authoritative zone data obtained by secure means with that policy explicitly configured | `AuthenticByPolicy` |
+| 4035 3.1.6, 3.2.3 | A security-aware name server sets AD only if it considers every Answer and Authority RRset authentic; a recursive server may also count CNAMEs synthesizable from an authentic DNAME | `AdResponseRule`, `CnameSynthesizable`, `ServerResponseRules` |
+| 4035 3.1.6, 3.2.3 | Authentic means validated by section 5, or authoritative zone data obtained by secure means with that policy explicitly configured; a server that validates nothing and has no such policy considers nothing authentic | `AuthenticByPolicy`, `authentic_none_of_policy` |
 | 4035 3.1.6, 3.2.2 | The name server side of a security-aware recursive name server copies CD from the query to the response | `CdCopied` |
 | 4035 4.6 | A resolver disregards AD and CD in a response without a secure channel or explicit configuration | `AdCdDisregarded`, `Message.withoutAdCd` |
 | 9619 4 | Standard messages carry at most one question; malformed multiple-question requests receive FORMERR before version negotiation | `SenderRules`, `StandardQuestionError`, `ResponseTo` |
@@ -1299,6 +1299,39 @@ theorem adResponseRule_of_ad_false (authentic : RR → Prop) {r : Message}
   rw [h] at had
   cases had
 
+/-- A name server that validates nothing (RFC 4035 5 is not run) and has no
+explicitly configured local policy for zone data considers nothing
+authentic: `AuthenticByPolicy` then leaves no RR authentic, whatever its zone
+data is and however it was obtained. -/
+theorem authentic_none_of_policy {zoneData authentic : RR → Prop} {securelyObtained : Prop}
+    (h : AuthenticByPolicy (fun _ => False) zoneData securelyObtained False authentic) :
+    ∀ x, ¬ authentic x := by
+  intro x hx
+  rcases h x hx with hv | ⟨_, _, hc⟩
+  · exact hv
+  · exact hc
+
+/-- The AD rule for a server that considers nothing authentic: a response
+with AD set has empty Answer and Authority sections. -/
+theorem adResponseRule_none_iff (r : Message) :
+    AdResponseRule (fun _ => False) r ↔
+      (r.header.qr = true → r.header.ad = true → r.answer ++ r.authority = []) := by
+  unfold AdResponseRule
+  constructor
+  · intro h hqr had
+    cases hl : r.answer ++ r.authority with
+    | nil => rfl
+    | cons x xs =>
+      rcases h hqr had x (by rw [hl]; exact List.mem_cons_self) with hx | ⟨_, _, hd, _⟩
+      · exact hx.elim
+      · exact hd.elim
+  · intro h hqr had x hx
+    rw [h hqr had] at hx
+    cases hx
+
+instance (r : Message) : Decidable (AdResponseRule (fun _ => False) r) :=
+  decidable_of_iff _ (adResponseRule_none_iff r).symm
+
 /-- RDATA with every domain name case-folded, for comparisons
 (RFC 1035 2.3.3). -/
 def RData.canon : RData → RData
@@ -1918,6 +1951,15 @@ def ResponseTo (q r : Message) : Prop :=
   -- RFC 2181 5, 5.2, 5.5 and 7.1.
   ResponseRRSetRules r ∧
   SenderRules r
+
+/-- RFC 1035 4.1.1, RFC 6891 6.1.1, 6.1.3, section 7, and RFC 4035 3.1.6 and
+3.2.3: a response `r` to a decoded query `q` from a name server that
+considers `authentic` the RRs it may vouch for (`AuthenticByPolicy`). A
+server that validates nothing and has no configured policy is checked with
+`authentic := fun _ => False` (`authentic_none_of_policy`): it may set AD
+only on a response with empty Answer and Authority sections. -/
+def ServerResponseRules (authentic : RR → Prop) (q r : Message) : Prop :=
+  ResponseTo q r ∧ AdResponseRule authentic r
 
 /-- RFC 1035 4.1.1: RA reports the server's actual recursion capability.
 For an accepted standard query with RD set, an available recursive service
@@ -3670,6 +3712,13 @@ example : AdResponseRule (fun _ => False) (sampleFull [sampleAlias] []) ∧
   intro h
   have := h rfl (by decide) sampleAlias (by simp [sampleFull])
   simp [CnameSynthesizable, sampleAlias] at this
+
+/-- The same two responses, decided: a server that considers nothing
+authentic may not set AD on an answer. -/
+example : AdResponseRule (fun _ => False) (sampleFull [sampleAlias] []) ∧
+    ¬ AdResponseRule (fun _ => False)
+      { sampleFull [sampleAlias] [] with header := { sampleHeader with qr := true, z := 2 } } := by
+  decide
 
 /-- RFC 2308 section 2: both ordinary and CNAME-preceded referrals need
 their NS, including the mixed authoritative-CNAME case with AA set. -/

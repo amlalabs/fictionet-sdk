@@ -432,8 +432,53 @@ theorem reachable_response_allowed {cfg : Config} {s t : State} (hs : Reachable 
     {i : Input} {route : Route} {origin : Origin} {m : Message} {budget : Nat}
     {held : List Dns.RR}
     (h : Transition cfg s i (some (.respond route origin m budget held)) t) :
-    ∃ out, Writes (.respond route origin m budget held) out :=
+    (∃ out, Writes (.respond route origin m budget held) out) ∧ m.header.z = 0 :=
   (reachable_wireReady hs).responses _ (transition_emitted_response_mem h)
+
+/-- The packetized message a response write sends keeps the engine's
+header but TC, so its Z field is the engine's. With Z zero it meets the
+server rules of RFC 4035 3.1.6 and 3.2.3 for every notion of authentic. -/
+theorem responseWire_serverRules {q m : Message} {budget : Nat} {held : List Dns.RR}
+    {rb : Dns.Bytes} (h : ResponseWire (.query q) m budget held rb) (hz : m.header.z = 0)
+    (authentic : Dns.RR → Prop) :
+    ∃ full fb sent, Packetized held m full ∧ Dns.Truncation budget q full fb sent rb ∧
+      Dns.ServerResponseRules authentic q sent ∧ sent.header.z = 0 := by
+  obtain ⟨full, fb, sent, hp, ht⟩ := h
+  have hsz : sent.header.z = 0 := by
+    have hs := congrArg Dns.Header.z ht.2.2.2.2.2.2.2.2.1.1
+    have hf := congrArg Dns.Header.z hp.1
+    exact hs.trans (hf.trans hz)
+  exact ⟨full, fb, sent, hp, ht, ⟨ht.2.2.2.1, adResponseRule_of_z authentic hsz⟩, hsz⟩
+
+/-- RFC 1035 4.1.1 and RFC 4035 3.1.6, 3.2.3: every response the engine
+emits from a reachable state sends Z, AD and CD clear. A response to a
+decoded query is, on the wire, a `Dns.ServerResponseRules` response for every
+notion of authentic (this endpoint validates nothing, `authentic := fun _ =>
+False` among them); a FORMERR reply to a malformed message is the engine's
+message itself, which meets the AD rule the same way. -/
+theorem reachable_response_serverRules {cfg : Config} {s t : State} (hs : Reachable cfg s)
+    {i : Input} {route : Route} {origin : Origin} {m : Message} {budget : Nat}
+    {held : List Dns.RR}
+    (h : Transition cfg s i (some (.respond route origin m budget held)) t)
+    (authentic : Dns.RR → Prop) :
+    m.header.ad = false ∧ m.header.cd = false ∧ Dns.AdResponseRule authentic m ∧
+      ∀ q, origin = .query q → ∀ rb, ResponseWire (.query q) m budget held rb →
+        ∃ full fb sent, Packetized held m full ∧ Dns.Truncation budget q full fb sent rb ∧
+          Dns.ServerResponseRules authentic q sent ∧ sent.header.z = 0 := by
+  have hz := (reachable_response_allowed hs h).2
+  exact ⟨(ad_cd_of_z hz).1, (ad_cd_of_z hz).2, adResponseRule_of_z authentic hz,
+    fun q _ rb hw => responseWire_serverRules hw hz authentic⟩
+
+/-- Every query the engine emits from a reachable state sends Z, AD and CD
+clear: it is `queryMessage` of a queued attempt. -/
+theorem reachable_query_z {cfg : Config} {s t : State} (hs : Reachable cfg s)
+    {i : Input} {route : Route} {m : Message}
+    (h : Transition cfg s i (some (.query route m)) t) : m.header.z = 0 := by
+  have hw := reachable_wireReady hs
+  have hmem := transition_emitted_query_mem h
+  obtain ⟨a, hm, _⟩ := hw.shape _ hmem
+  rw [hm]
+  rfl
 
 /-- The transport a route uses. -/
 def _root_.DnsEngine.Route.transport : Route → Dns.Transport
@@ -735,6 +780,14 @@ frame limit, or on UDP the stage's offer (`queryOpt`), 512 without OPT
 attempt this transport and this offer when it is sent. -/
 def stageLimit (p : Pending) : Nat :=
   if p.tcp then 65535 else ((queryOpt p.udpSize p.edns).map Dns.Opt.payloadSize).getD 512
+
+/-- RFC 4035 4.6: the engine has no secure channel and is not configured to
+regard AD and CD, so it disregards them: the action it takes on a reply is
+the same with AD and CD cleared (`Dns.AdCdDisregarded false`). -/
+theorem classify_adCdDisregarded (cfg : Config) (now : Nat) (p : Pending) :
+    Dns.AdCdDisregarded false (classify cfg now p) := by
+  intro _ m
+  rfl
 
 /-- RFC 2181 section 9: a reply with TC set is never used as an answer. The
 engine queries again over TCP, or, when the reply's channel already had
@@ -1052,6 +1105,10 @@ theorem response_transportOk {cfg : Config} {s : State} {query reply : Route}
 #print axioms send_server
 #print axioms reachable_query_allowed
 #print axioms reachable_response_allowed
+#print axioms responseWire_serverRules
+#print axioms reachable_response_serverRules
+#print axioms reachable_query_z
+#print axioms classify_adCdDisregarded
 #print axioms serverRoute_reply
 #print axioms receive_reply_route
 #print axioms reachable_reply_step

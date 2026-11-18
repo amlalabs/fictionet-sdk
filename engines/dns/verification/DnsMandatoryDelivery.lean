@@ -9,7 +9,7 @@ theorem Obligations.queued_wire_writes {σ : Type} {impl : Engine σ} {host : Ho
     (hw : o.wire?.isSome = true) : ∃ out, Writes o out := by
   cases o with
   | query => exact h.queued_query_writes_exists hc hr hm
-  | respond => exact h.queued_response_writes hc hr hm
+  | respond => exact (h.queued_response_writes hc hr hm).1
   | _ => cases hw
 
 theorem Obligations.emitted_wire_writes {σ : Type} {impl : Engine σ} {host : Host}
@@ -19,7 +19,7 @@ theorem Obligations.emitted_wire_writes {σ : Type} {impl : Engine σ} {host : H
     ∃ out, Writes o out := by
   cases o with
   | query => exact h.emitted_query_writes_exists hc hr hi ho
-  | respond => exact h.emitted_response_writes hc hr hi ho
+  | respond => exact (h.emitted_response_writes hc hr hi ho).1
   | _ => cases hw
 
 theorem Obligations.queued_wire_written {σ : Type} {impl : Engine σ} {host : Host}
