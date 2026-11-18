@@ -1,6 +1,7 @@
 module
 
 import all JsonProtoSpec.Literal
+import all JsonProtoSpec.StringScan
 
 namespace JsonProtoSpec.Runtime
 
@@ -46,3 +47,50 @@ example : parse.literal shortToken 0#usize nullToken = ok (.Err Error.Syntax) :=
   | div => simp [result] at checked
 
 end JsonProtoSpec.Runtime
+
+namespace JsonProtoSpec
+
+open Aeneas Aeneas.Std Result fictionet_proto_json
+
+private def escapedNewline : Slice U8 :=
+  Slice.from [34#u8, 92#u8, 110#u8, 34#u8] (by simp; scalar_tac)
+
+private theorem advances (position next : Usize) (index : next.val = position.val + 1)
+    (room : position.val + (1#usize).val ≤ Usize.max) : position + 1#usize = ok next := by
+  have checked := Usize.add_spec (x := position) (y := 1#usize) room
+  cases result : position + 1#usize with
+  | ret ending =>
+    rw [result, WP.spec_ok] at checked
+    have same : ending = next := UScalar.eq_of_val_eq (checked.trans index.symm)
+    rw [same]
+  | vis _ _ => simp [result] at checked
+  | div => simp [result] at checked
+
+/-- The translated scanner accepts the short escape as one decoded UTF-8
+byte with the canonical spelling. -/
+example : lex.scan_string escapedNewline 0#usize 1#usize = ok (.Ok (4#usize, .Canonical)) := by
+  apply (scan_string_iff ..).mpr
+  refine ⟨1#usize, [10#u32], 1, ?_, ?_, ?_, by decide⟩
+  · rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+    rfl
+  · exact advances 0#usize 1#usize rfl (by scalar_tac)
+  · have head : lex.byte escapedNewline 1#usize = ok (.Ok 92#u8) := by
+      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+      rfl
+    have escape : lex.byte escapedNewline 2#usize = ok (.Ok 110#u8) := by
+      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+      rfl
+    have closing : lex.byte escapedNewline 3#usize = ok (.Ok 34#u8) := by
+      rw [lexerByteInBounds _ _ (by simp [escapedNewline])]
+      rfl
+    have afterSlash := advances 1#usize 2#usize rfl (by scalar_tac)
+    have afterEscape := advances 2#usize 3#usize rfl (by scalar_tac)
+    have decoded : lex.scalar_at escapedNewline 1#usize =
+        ok (.Ok (3#usize, 10#u32, .Canonical)) := by
+      simp [lex.scalar_at, lex.escape_at, head, afterSlash, escape, afterEscape,
+        core.result.Result.Insts.CoreOpsTry.branch]
+      rfl
+    have width : lex.utf8_width 10#u32 = ok 1#usize := by simp [lex.utf8_width]
+    exact .scalar head (by decide) decoded width (.close closing (advances 3#usize 4#usize rfl (by scalar_tac)))
+
+end JsonProtoSpec
