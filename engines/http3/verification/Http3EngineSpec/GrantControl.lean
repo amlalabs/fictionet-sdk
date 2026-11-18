@@ -2,6 +2,12 @@ import Http3EngineSpec.GrantProjection
 
 namespace Http3Engine.Refinement
 
+/-- Unknown-input accounting changes no stream grant (RFC 9114 section 10.5). -/
+@[simp] theorem grants_receive_unknown (c : Config) (state : Connection) (count : Nat) :
+    grantView (receiveUnknown c state count) = grantView state := by
+  unfold receiveUnknown
+  split <;> rfl
+
 @[simp] theorem grants_goaway_stream (c : Config) (state : Connection) (bound id : Nat) :
     grantView (Http3Engine.goawayStream c state bound id) = grantView state := by
   unfold Http3Engine.goawayStream
@@ -43,7 +49,7 @@ theorem grants_reject_fold (c : Config) (state : Connection) (ids : List Nat) (b
   case cancelPush push =>
     generalize (if c.role = .server then state.peerMaximumPush else state.sentMaximumPush) = maximum
     repeat' first | rfl | simp only [grants_cancel_stream] | split
-  all_goals repeat' first | rfl | split
+  all_goals repeat' first | rfl | simp only [grants_receive_unknown] | split
 
 @[simp] theorem grants_send_goaway (c : Config) (state : Connection) (bound : Nat) :
     grantView (Http3Engine.sendGoaway c state bound) = grantView { state with sentGoaway := some bound } := by

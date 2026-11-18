@@ -21,9 +21,11 @@ theorem control_settings_context {c : Config} {state after : Connection} {seen :
     {raw : Http3Spec.RawFrame} (notSettings : raw.type ≠ Http3Spec.FrameType.settings)
     (refined : ControlRefines state after (Http3Spec.controlFrame (controlMeaning c state) seen raw)) :
     ControlRefines state after (Http3Spec.controlFrame (settingsMeaning c state) seen raw) := by
-  rcases refined with ⟨allowed, unchanged⟩ | ⟨error, code, allowed, same, actual⟩
+  rcases refined with ⟨allowed, unchanged⟩ | ⟨error, code, allowed, same, actual⟩ |
+    ⟨⟨allowed, excessive⟩, actual⟩
   · exact Or.inl ⟨(control_early_context _ _ _ _ _ notSettings).mpr allowed, unchanged⟩
-  · exact Or.inr ⟨error, code, (control_early_context _ _ _ _ _ notSettings).mpr allowed, same, actual⟩
+  · exact Or.inr (Or.inl ⟨error, code, (control_early_context _ _ _ _ _ notSettings).mpr allowed, same, actual⟩)
+  · exact Or.inr (Or.inr ⟨⟨(control_early_context _ _ _ _ _ notSettings).mpr allowed, excessive⟩, actual⟩)
 
 theorem single_varint_bound {bytes : Bytes} {value : Nat}
     (parsed : Http3Spec.exactlyOneVarint bytes = some value) : VarInt value := by
@@ -89,11 +91,11 @@ theorem control_message_refines (c : Config) (state : Connection) (id : Nat) (ro
       simp only [frameType] at type <;> simp [← type]
   cases seen : row.settingsSeen with
   | false =>
-    refine Or.inr ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩
+    refine Or.inr (Or.inl ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩)
     · exact Or.inl (List.mem_append_left _ (control_missing_settings _ raw notSettings))
     · rcases shape with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [controlFrame, seen]
   | true =>
-    refine Or.inr ⟨.frameUnexpected, .frameUnexpected, ?_, rfl, ?_⟩
+    refine Or.inr (Or.inl ⟨.frameUnexpected, .frameUnexpected, ?_, rfl, ?_⟩)
     · exact Or.inl (List.mem_append_left _ (control_message_frame _ true raw message))
     · rcases shape with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [controlFrame, seen]
 
@@ -111,17 +113,24 @@ theorem control_unknown_refines (c : Config) (state : Connection) (id : Nat) (ro
       simp [Http3Spec.isDefinedFrameType, Http3Spec.FrameType.settings] at this
   cases seen : row.settingsSeen with
   | false =>
-    refine Or.inr ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩
+    refine Or.inr (Or.inl ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩)
     · exact Or.inl (List.mem_append_left _ (control_missing_settings _ _ notSettings))
     · simp [controlFrame, seen]
   | true =>
     rcases classified with reserved | unknown
     · have forbidden : ¬ UnknownFrame kind := fun valid => Bool.noConfusion (reserved.symm.trans valid.2.2)
-      refine Or.inr ⟨.frameUnexpected, .frameUnexpected, ?_, rfl, ?_⟩
+      refine Or.inr (Or.inl ⟨.frameUnexpected, .frameUnexpected, ?_, rfl, ?_⟩)
       · exact Or.inl (List.mem_append_left _ (control_reserved_frame _ true _ reserved))
       · simp [controlFrame, seen, forbidden]
-    · exact Or.inl ⟨(unknown_control_allowed _ kind bytes unknown).1,
-        by simp [controlFrame, seen, unknown]⟩
+    · have allowed := (unknown_control_allowed (settingsMeaning c state) kind bytes unknown).1
+      have effect : controlFrame c state id row (.unknown kind bytes) duplicates =
+          receiveUnknown c state bytes.length := by
+        simp [controlFrame, seen, unknown]
+      rw [effect]
+      unfold receiveUnknown
+      split
+      · exact Or.inl ⟨allowed, rfl⟩
+      · exact Or.inr (Or.inr ⟨⟨allowed, rfl⟩, rfl⟩)
 
 /-- All control input uses one HTTP connection view. The separate QPACK
 SETTINGS failure is the error named by its capacity rule. -/

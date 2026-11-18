@@ -122,7 +122,7 @@ theorem core_local_message_refines {c : Config} {before after : Connection} {eve
     (step : CoreStep c before event after) : LocalMessageRefines c before event after := by
   have allowed := core_message_allowed step
   cases step <;> try trivial
-  case request id target fields sec overrideLimit valid =>
+  case request id target fields sec overrideLimit valid _ =>
     refine ⟨allowed, {
       kind := .request, isLocal := true, sending := { phase := .body }
       sender := (requestSender c target fields).2, requestFields := fields, requestTarget := some target }, ?_, ?_⟩

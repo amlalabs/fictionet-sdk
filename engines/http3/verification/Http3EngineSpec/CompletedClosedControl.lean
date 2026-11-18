@@ -1,4 +1,5 @@
 import Http3EngineSpec.CompletedClosedFields
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -85,7 +86,7 @@ theorem CompletedClosed.controlFrame {c : Config} {state : Connection} (valid : 
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   all_goals repeat' split
   all_goals exact valid
 

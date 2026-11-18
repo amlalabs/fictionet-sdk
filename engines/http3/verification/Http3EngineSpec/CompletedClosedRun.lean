@@ -1,4 +1,5 @@
 import Http3EngineSpec.CompletedClosedSending
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -38,7 +39,7 @@ theorem CompletedClosed.core {c : Config} {before after : Connection} {event : E
   | finish id _ => exact valid.receiveFinish context id
   | reset id error _ _ => exact valid.receiveReset id error
   | stop id error _ _ => exact valid.receiveStop id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves _ _ _ valid valid
   | resume id duplicates excess repair => exact valid.resume context id duplicates excess repair
   | request id target fields sec _ allowed =>
       exact valid.sendRequest context id target fields sec allowed.2.2.2.2.2.1

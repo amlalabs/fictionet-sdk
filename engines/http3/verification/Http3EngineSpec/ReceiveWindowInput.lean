@@ -1,4 +1,5 @@
 import Http3EngineSpec.ReceiveWindowLifecycle
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -15,7 +16,7 @@ theorem ReceiveWindow.processFrame {c : Config} {state : Connection}
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
     | data bytes => exact valid.messageData context found bytes
     | headers sec => exact valid.decodeFrameSection context found (.headers sec) sec excess repair
     | pushPromise pid sec =>
@@ -50,9 +51,7 @@ theorem ReceiveWindow.receiveFrame {c : Config} {state : Connection}
             · split
               · dsimp only
                 split
-                · apply ReceiveWindow.keep valid found
-                  · rfl
-                  · exact fun opened => opened
+                · exact valid
                 · apply ReceiveWindow.keep valid found
                   · rfl
                   · exact fun opened => opened
@@ -74,9 +73,7 @@ theorem ReceiveWindow.receiveSectionRequired {c : Config} {state : Connection}
       · split
         · exact valid
         · split
-          · apply ReceiveWindow.keep valid found
-            · rfl
-            · exact fun opened => opened
+          · exact valid
           · apply ReceiveWindow.keep valid found
             · rfl
             · exact fun opened => opened

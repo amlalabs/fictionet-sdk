@@ -25,7 +25,7 @@ def IncrementalFrameParsed : Event → Prop
 theorem core_transport_input_parsed {c : Config} {before after : Connection} {event : Event}
     (step : CoreStep c before event after) : TransportInputParsed event := by
   cases step <;> try trivial
-  case peerOpen id provider fresh => exact varint_input provider.1
+  case peerOpen id provider fresh credit => exact varint_input provider.1
   case finish => exact varint_input (by assumption)
   case reset => exact ⟨varint_input (by assumption), varint_input (by assumption)⟩
   case stop => exact ⟨varint_input (by assumption), varint_input (by assumption)⟩

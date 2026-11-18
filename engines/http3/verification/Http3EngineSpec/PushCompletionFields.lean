@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushCompletion
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -158,7 +159,7 @@ theorem DeliveredBy.controlFrame {known : Nat → Nat → Prop} {state : Connect
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   case data | headers | pushPromise => split <;> exact valid
 
 #print axioms DeliveredBy.promiseFields

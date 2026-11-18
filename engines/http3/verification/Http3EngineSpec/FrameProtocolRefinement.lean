@@ -42,6 +42,15 @@ inductive FrameProtocolRefines (limits : Qpack.Limits) (c : Config) (state : Con
         (receivingStream c id row (receivingMeaning row interim)) (.decodedFrame raw [] false)) .ok) :
       FrameProtocolRefines limits c state id row raw excess recover interim (.unknown kind bytes)
         { state with unknownBytes := state.unknownBytes + bytes.length }
+  /-- RFC 9114 sections 9 and 10.5: the protocol accepts the unknown frame,
+  and the endpoint's unknown-input limit closes with H3_EXCESSIVE_LOAD from
+  the prior state. -/
+  | unknownExcess (kind : Nat) (bytes : Bytes) (wire : raw = ⟨kind, bytes⟩)
+      (unassigned : UnknownFrame kind)
+      (limit : Http3Spec.ResourceLimitClose (Http3Spec.step (promiseSnapshot c state)
+        (receivingStream c id row (receivingMeaning row interim)) (.decodedFrame raw [] false)) .excessiveLoad) :
+      FrameProtocolRefines limits c state id row raw excess recover interim (.unknown kind bytes)
+        (connectionError state .excessiveLoad)
 
 theorem run_frame_protocol_refines {c : Config} (configuration : ConfigValid c)
     {negotiated : Negotiated} (negotiation : NegotiatedValid c negotiated)
@@ -97,7 +106,10 @@ theorem run_frame_protocol_refines {c : Config} (configuration : ConfigValid c)
           have joined := run_unknown_message_refines configuration execution found source.1 message
             kind bytes interim duplicates excess recover unknown
           rw [joined.1]
-          exact .unknown kind bytes wire unknown (wire ▸ joined.2)
+          unfold receiveUnknown
+          split
+          · exact .unknown kind bytes wire unknown (wire ▸ joined.2)
+          · exact .unknownExcess kind bytes wire unknown ⟨wire ▸ joined.2, rfl⟩
 
 /-- Step admission supplies the parser source and backpressure facts.
 This theorem covers its core frame dispatch; Result alternatives and wire

@@ -84,6 +84,7 @@ theorem PromiseContinuity.controlFrame (c : Config) (state : Connection)
             · exact updated
             · exact updated.trans (PromiseContinuity.cancelStream c _ _ .requestCancelled)
   case unknown kind bytes =>
+    simp only [receiveUnknown]
     repeat' split
     all_goals exact .keep rfl rfl rfl rfl
   all_goals repeat' split

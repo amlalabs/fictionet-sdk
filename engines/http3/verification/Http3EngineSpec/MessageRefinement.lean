@@ -84,7 +84,7 @@ def MessageAllowed (c : Config) (s : Connection) : Event → Prop
 theorem core_message_allowed {c : Config} {s next : Connection} {event : Event}
     (step : CoreStep c s event next) : MessageAllowed c s event := by
   cases step <;> try trivial
-  case request valid => exact valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  case request valid _ => exact valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   case headers valid => exact headers_allowed valid
   case data valid =>
     obtain ⟨row, found, emitted, _⟩ := sendData_summary valid

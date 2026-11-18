@@ -1,4 +1,5 @@
 import Http3EngineSpec.PromiseContinuityPeers
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.PromiseContinuitySending
 
 namespace Http3Engine.Refinement
@@ -35,7 +36,7 @@ theorem PromiseContinuity.core {c : Config} {before after : Connection} {event :
   | finish id _ => exact .receiveFinish c before id
   | reset id error _ _ => exact .receiveReset c before id error
   | stop id error _ _ => exact .receiveStop c before id error
-  | ignored => exact .keep rfl rfl rfl rfl
+  | ignored => exact receiveUnknown_preserves (P := PromiseContinuity before) _ _ _ (.keep rfl rfl rfl rfl) (.keep rfl rfl rfl rfl)
   | resume id duplicates excess repair => exact .resume c before id duplicates excess repair
   | request id target fields sec _ _ => exact .sendRequest c before id target fields sec
   | headers _ _ _ _ _ allowed => exact .sendHeaders c allowed

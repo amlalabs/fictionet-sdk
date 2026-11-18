@@ -1,4 +1,5 @@
 import Http3EngineSpec.HistoryFrameProtocols
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.HistoryCompletedProtocols
 import Http3EngineSpec.HistoryResumeProtocols
 import Http3EngineSpec.HistoryRequiredProtocols
@@ -50,7 +51,8 @@ def PeerDispatchAt (c : Config) (state : Connection) (history : List Http3Spec.P
   | .finish id => FinishInputProtocolAt c state history id false next
   | .reset id error => ResetReceptionAt c state history id error next
   | .stop id error => StopInputProtocolAt c state history id error next
-  | .unknownData id _ => ∃ row, state.streams id = some row ∧ row.kind = .ignored ∧ next = state
+  | .unknownData id bytes => ∃ row, state.streams id = some row ∧ row.kind = .ignored ∧
+      UnknownDataOutcome c state next bytes.length
   | .resume id _ excess recover => ResumeProtocolAt c state history id excess recover false next
   | _ => True
 
@@ -62,7 +64,7 @@ theorem run_core_peer_dispatch_with_history {c : Config} (configuration : Config
     (step : CoreStep c state event next) : PeerDispatchAt c state history event next := by
   classical
   cases step <;> try trivial
-  case peerOpen id provider fresh => exact peer_open_protocol_refines c state id provider fresh
+  case peerOpen id provider fresh credit => exact peer_open_protocol_refines c state id provider fresh
   case «prefix» id kind stop wire source => exact peer_prefix_protocol_refines c state id kind stop source
   case pushId id push wire source => exact run_push_id_protocol_refines configuration execution id push wire source
   case frame id raw limits row duplicates excess recover found source typeBound lengthBound decoded ready =>
@@ -114,7 +116,7 @@ theorem run_core_peer_dispatch_with_history {c : Config} (configuration : Config
   case stop id error provider wire direction => exact run_stop_protocol_with_history execution history id error direction
   case ignored id bytes valid =>
     obtain ⟨row, found, ignored⟩ := valid
-    exact ⟨row, found, ignored, rfl⟩
+    exact ⟨row, found, ignored, receiveUnknown_outcome c state bytes.length⟩
   case resume id duplicates excess recover => exact run_resume_protocol_with_history configuration execution historyValid id duplicates excess recover false
 
 #print axioms run_core_peer_dispatch_with_history

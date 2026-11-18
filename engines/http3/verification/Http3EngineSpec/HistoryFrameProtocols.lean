@@ -35,6 +35,14 @@ inductive FrameProtocolAt (limits : Qpack.Limits) (c : Config) (state : Connecti
         (receivingStream c id row (receivingMeaning row interim)) (.decodedFrame raw [] false)) .ok) :
       FrameProtocolAt limits c state history id row raw excess recover interim (.unknown kind bytes)
         { state with unknownBytes := state.unknownBytes + bytes.length }
+  /-- RFC 9114 sections 9 and 10.5: an accepted unknown frame crossing the
+  unknown-input limit closes with H3_EXCESSIVE_LOAD from the prior state. -/
+  | unknownExcess (kind : Nat) (bytes : Bytes) (wire : raw = ⟨kind, bytes⟩)
+      (unassigned : UnknownFrame kind)
+      (limit : Http3Spec.ResourceLimitClose (Http3Spec.step { promiseSnapshot c state with receivedPushes := history }
+        (receivingStream c id row (receivingMeaning row interim)) (.decodedFrame raw [] false)) .excessiveLoad) :
+      FrameProtocolAt limits c state history id row raw excess recover interim (.unknown kind bytes)
+        (connectionError state .excessiveLoad)
 
 theorem run_frame_protocol_with_history {c : Config} (configuration : ConfigValid c)
     {negotiated : Negotiated} (negotiation : NegotiatedValid c negotiated)
@@ -102,11 +110,16 @@ theorem run_frame_protocol_with_history {c : Config} (configuration : ConfigVali
           have joined := run_unknown_message_refines configuration execution found source.1 message
             kind bytes interim duplicates excess recover unknown
           rw [joined.1]
-          apply FrameProtocolAt.unknown kind bytes wire unknown
-          subst raw
-          exact ReceivingHistory.message_allowed historyValid facts interim
-            (.decodedFrame ⟨kind, bytes⟩ [] false) (by trivial)
-            (unknown_not_promise kind bytes unknown) .ok (Or.inl rfl) joined.2
+          have allowed : Http3Spec.Allowed (Http3Spec.step { promiseSnapshot c state with receivedPushes := history }
+              (receivingStream c id row (receivingMeaning row interim)) (.decodedFrame raw [] false)) .ok := by
+            subst raw
+            exact ReceivingHistory.message_allowed historyValid facts interim
+              (.decodedFrame ⟨kind, bytes⟩ [] false) (by trivial)
+              (unknown_not_promise kind bytes unknown) .ok (Or.inl rfl) joined.2
+          unfold receiveUnknown
+          split
+          · exact FrameProtocolAt.unknown kind bytes wire unknown allowed
+          · exact FrameProtocolAt.unknownExcess kind bytes wire unknown ⟨allowed, rfl⟩
 
 #print axioms run_frame_protocol_with_history
 

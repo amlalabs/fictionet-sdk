@@ -1,4 +1,5 @@
 import Http3EngineSpec.AcceptanceMessages
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -90,7 +91,7 @@ theorem AcceptanceState.controlFrame {floor : Nat} {state : Connection} (valid :
   case unknown kind bytes =>
     split
     · exact valid.connectionError _
-    · split <;> first | exact valid | exact valid.connectionError _
+    · split <;> first | exact valid.connectionError _ | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   case data | headers | pushPromise => split <;> exact valid.connectionError _
 
 theorem AcceptanceState.attachPushFields {floor : Nat} {state : Connection} (valid : AcceptanceState floor state)

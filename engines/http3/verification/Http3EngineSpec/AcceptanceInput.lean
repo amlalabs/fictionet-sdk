@@ -1,4 +1,5 @@
 import Http3EngineSpec.AcceptanceControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -35,7 +36,7 @@ theorem AcceptanceState.processFrame {floor : Nat} {state : Connection} (valid :
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> first | exact valid | exact valid.connectionError _
+      split <;> first | exact valid.connectionError _ | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
     | data bytes => exact valid.messageData c id row bytes
     | headers sec => exact valid.decodeFrameSection c id row (.headers sec) sec excess repair
     | pushPromise pid sec =>

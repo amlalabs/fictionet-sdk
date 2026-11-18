@@ -37,7 +37,7 @@ inductive HeadersArrivalProtocolAt (limits : Qpack.Limits) (c : Config) (state :
       HeadersArrivalProtocolAt limits c state history id row raw sec excess recover interim
         (if BlockedLimitExceeded (settingsValues c.localSettings).blocked
           (Blocked (putStream state id { row with pending := [.frame (.headers sec)] })) then
-          connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression
+          connectionError state .decompression
          else putStream state id { row with pending := [.frame (.headers sec)] })
   | interpreted (bytes rest : Bytes) (pfx : Qpack.Interface.Prefix)
       (payload : FieldPayload raw (.headers sec) bytes)
@@ -74,7 +74,7 @@ inductive PromiseArrivalProtocolAt (limits : Qpack.Limits) (c : Config) (state :
       PromiseArrivalProtocolAt limits c state history id push row raw sec excess recover
         (if BlockedLimitExceeded (settingsValues c.localSettings).blocked
           (Blocked (putStream state id { row with pending := [.frame (.pushPromise push sec)] })) then
-          connectionError (putStream state id { row with pending := [.frame (.pushPromise push sec)] }) .decompression
+          connectionError state .decompression
          else putStream state id { row with pending := [.frame (.pushPromise push sec)] })
   | interpreted (bytes rest : Bytes) (pfx : Qpack.Interface.Prefix)
       (payload : FieldPayload raw (.pushPromise push sec) bytes)

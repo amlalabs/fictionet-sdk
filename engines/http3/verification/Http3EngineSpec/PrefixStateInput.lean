@@ -1,4 +1,5 @@
 import Http3EngineSpec.PrefixStateControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -39,7 +40,7 @@ theorem PrefixState.processFrame {state : Connection} (valid : PrefixState c sta
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
     | data bytes => exact valid.messageData id row bytes routing
     | headers sec => exact valid.decodeFrameSection id row (.headers sec) sec excess repair routing
     | pushPromise pid sec =>
@@ -74,7 +75,9 @@ theorem PrefixState.receiveFrame {state : Connection} (valid : PrefixState c sta
             · exact valid.oversizedHeaders id row
             · split
               · dsimp only
-                split <;> apply valid.putStream
+                split
+                · exact valid.connectionError _
+                apply valid.putStream
                 all_goals
                   intro live pending member
                   rcases List.mem_append.mp member with old | fresh
@@ -103,7 +106,9 @@ theorem PrefixState.receiveSectionRequired {state : Connection} (valid : PrefixS
       · split
         · exact valid
         · rename_i required decoded
-          split <;> apply valid.putStream
+          split
+          · exact valid.connectionError _
+          apply valid.putStream
           all_goals
             intro _ pending member
             simp only [List.mem_singleton] at member

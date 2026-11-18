@@ -66,7 +66,7 @@ theorem run_unknown_message_refines {c : Config} (configuration : ConfigValid c)
     (message : row.kind = .request ∨ ∃ push, row.kind = .push push)
     (kind : Nat) (bytes : Bytes) (interim duplicates excess recover : Bool) (unknown : UnknownFrame kind) :
     receiveFrame c state id (.unknown kind bytes) duplicates excess recover =
-      { state with unknownBytes := state.unknownBytes + bytes.length } ∧
+      receiveUnknown c state bytes.length ∧
     Http3Spec.Allowed (Http3Spec.step (promiseSnapshot c state)
       (receivingStream c id row (receivingMeaning row interim)) (.decodedFrame ⟨kind, bytes⟩ [] false)) .ok := by
   constructor
