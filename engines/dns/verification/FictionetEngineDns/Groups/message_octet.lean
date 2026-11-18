@@ -27,4 +27,16 @@ def message.octet
   then Slice.index_usize bytes «at»
   else ok 0#u8
 
+/-- [fictionet_engine_dns::message::be16]:
+    Source: 'engines/dns/src/message.rs' -/
+def message.be16
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
+  let i ← message.octet bytes «at»
+  let i1 ← lift (UScalar.cast .U16 i)
+  let i2 ← i1 <<< 8#i32
+  let i3 ← «at» + 1#usize
+  let i4 ← message.octet bytes i3
+  let i5 ← lift (UScalar.cast .U16 i4)
+  ok (i2 ||| i5)
+
 end fictionet_engine_dns

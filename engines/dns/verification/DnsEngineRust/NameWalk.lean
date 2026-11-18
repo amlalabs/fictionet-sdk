@@ -85,11 +85,11 @@ theorem pointer_val (tag next : U8) (htag : 192 ≤ tag.val) :
 /-- `name_is`'s loop computes `walk`, from any position at most 16,384
 octets past the end of a message of at most 65,535 octets. -/
 theorem name_is_loop_spec {B : Type} {R : Usize} (inst : message.Octets B) (t : B)
-    (qa : U16) (rows : Array message.Record R) (na ns nr : U16) (nm : names.Name)
+    (qa qe : U16) (rows : Array message.Record R) (na ns nr : U16) (nm : names.Name)
     {bytes : Slice U8} (hb : inst.octets t = ok bytes) (hlen : bytes.length < 2 ^ 16) :
     ∀ n (fuel here mine : Usize), fuel.val = n → here.val ≤ bytes.length + 2 ^ 14 →
       mine.val ≤ 512 →
-      message.Message.name_is_loop inst t qa rows na ns nr nm bytes here mine fuel =
+      message.Message.name_is_loop inst t qa qe rows na ns nr nm bytes here mine fuel =
         ok (walk (octetsView bytes) nm.wire.val nm.len.val n here.val mine.val) := by
   have hmax : 2 ^ 17 + 1024 ≤ Usize.max := by scalar_tac
   intro n
@@ -137,7 +137,7 @@ theorem name_is_loop_spec {B : Type} {R : Usize} (inst : message.Octets B) (t : 
     · have hp' : ¬ 192 ≤ Dns.octet (octetsView bytes) here.val := by rw [← htagv]; scalar_tac
       simp only [hp, ite_false, hp']
       obtain ⟨b, hbq, hbiff⟩ := label_is_spec inst
-        { octets := t, question_at := qa, records := rows, answers := na, authorities := ns,
+        { octets := t, question_at := qa, question_end := qe, records := rows, answers := na, authorities := ns,
           additionals := nr } hb here mine nm (by scalar_tac) (by scalar_tac)
       simp only [hbq, bind_ok]
       by_cases hmatch : LabelMatch (octetsView bytes) nm.wire.val nm.len.val here.val mine.val
@@ -185,7 +185,7 @@ theorem name_is_spec {B : Type} {R : Usize} (inst : message.Octets B) (m : messa
       ok (walk (octetsView bytes) nm.wire.val nm.len.val bytes.length at'.val 0) := by
   unfold message.Message.name_is
   simp only [hb, bind_ok]
-  exact name_is_loop_spec inst m.octets m.question_at m.records m.answers m.authorities
+  exact name_is_loop_spec inst m.octets m.question_at m.question_end m.records m.answers m.authorities
     m.additionals nm hb hlen _ (Slice.len bytes) at' 0#usize (by simp) hat (by simp)
 
 end DnsEngineRust

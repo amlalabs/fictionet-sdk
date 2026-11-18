@@ -7,8 +7,8 @@ The `InputFits` clause for `message` (owner decision 1), on the spike's
 message type (`src/message.rs`). `MessageFits inst m dm size`: the handle
 hands over its octets, `size` of them, at most 65,535 (RFC 1035 section
 4.2.2); they decode with the receiver profile to `dm`, the message the spec
-input carries; the question starts at offset 12; the section counts are the
-decoded ones; and the first rows of the record table are the decoded
+input carries; the question section runs from offset 12 to
+`question_end`; the section counts are the decoded ones; and the first rows of the record table are the decoded
 records' rows, in order (`RowsAt`): where each owner name starts, where its
 RDATA starts and ends, and its TYPE, CLASS and TTL as the octets hold them.
 Every position is pinned by the octets (`DnsNameReads`), so the clause
@@ -177,7 +177,7 @@ def MessageFits {B : Type} {R : Usize} (inst : message.Octets B) (m : message.Me
     m.question_at.val = 12 ∧ m.answers.val = dm.answer.length ∧
     m.authorities.val = dm.authority.length ∧ m.additionals.val = dm.additional.length ∧
     ∃ (p1 p2 p3 : Nat) (an ns ar : List Row),
-      QuestionsAt (octetsView bytes) 12 dm.question p1 ∧
+      QuestionsAt (octetsView bytes) 12 dm.question p1 ∧ m.question_end.val = p1 ∧
       RowsAt (octetsView bytes) p1 an (dm.answer.map .rr) p2 ∧
       RowsAt (octetsView bytes) p2 ns (dm.authority.map .rr) p3 ∧
       RowsAt (octetsView bytes) p3 ar dm.additional bytes.length ∧
@@ -275,15 +275,17 @@ theorem messageFits_of_below {dm : Dns.Message} {size : Nat} (R : Usize)
     omega
   refine ⟨{ octets := sliceOf b hb
             question_at := natU16 12
+            question_end := natU16 p1
             records := Array.from recs hrecs
             answers := natU16 dm.answer.length
             authorities := natU16 dm.authority.length
             additionals := natU16 dm.additional.length }, sliceOf b hb, rfl, ?_, hmax, ?_, ?_,
-    ?_, ?_, ?_, p1, p2, p3, an, ns, ar, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, p1, p2, p3, an, ns, ar, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try first
     | (simp only [Slice.length, sliceOf, Slice.from_val, List.length_map]; omega)
     | (rw [octetsView_sliceOf]; assumption)
   · exact natU16_val_of_lt (by decide)
+  · exact natU16_val_of_lt (by omega)
   · exact natU16_val_of_lt (by omega)
   · exact natU16_val_of_lt (by omega)
   · exact natU16_val_of_lt (by omega)
@@ -394,7 +396,7 @@ theorem fits_parts {B : Type} {R : Usize} {inst : message.Octets B} {m : message
         RowsAt (octetsView bytes) p2 ns (dm.authority.map .rr) p3 ∧
         RowsAt (octetsView bytes) p3 ar dm.additional bytes.length ∧
         RowsFit (octetsView bytes) m.records.val (an ++ ns ++ ar) := by
-  obtain ⟨bytes, hb, hlen, hmax, -, -, -, -, -, p1, p2, p3, an, ns, ar, -, han, hns, har, hfit⟩ := h
+  obtain ⟨bytes, hb, hlen, hmax, -, -, -, -, -, p1, p2, p3, an, ns, ar, -, -, han, hns, har, hfit⟩ := h
   exact ⟨bytes, hb, by omega, p1, p2, p3, an, ns, ar, han, hns, har, hfit⟩
 
 /-- Answer `i` of a fitting message is Rust row `i`. -/

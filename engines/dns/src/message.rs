@@ -58,6 +58,9 @@ pub struct Message<B, const R: usize> {
     /// Where the question's name starts; the question count is in the
     /// header.
     pub question_at: u16,
+    /// Where the question section ends. With one question, its QTYPE and
+    /// QCLASS are the four octets before this (RFC 1035 section 4.1.2).
+    pub question_end: u16,
     pub records: [Record; R],
     pub answers: u16,
     pub authorities: u16,
@@ -67,6 +70,11 @@ pub struct Message<B, const R: usize> {
 /// The octet at `at`, or 0 past the end.
 fn octet(bytes: &[u8], at: usize) -> u8 {
     if at < bytes.len() { bytes[at] } else { 0 }
+}
+
+/// The two octets at `at` as a big-endian number, 0 past the end.
+fn be16(bytes: &[u8], at: usize) -> u16 {
+    ((octet(bytes, at) as u16) << 8) | (octet(bytes, at + 1) as u16)
 }
 
 /// RFC 1035 section 2.3.3: ASCII letters compare without case.
@@ -107,6 +115,40 @@ impl<B: Octets, const R: usize> Message<B, R> {
     pub fn rcode(&self) -> u8 {
         let bytes = self.octets.octets();
         octet(bytes, 3) & 15
+    }
+
+    /// OPCODE, the header's four bits after QR.
+    pub fn opcode(&self) -> u8 {
+        let bytes = self.octets.octets();
+        (octet(bytes, 2) >> 3) & 15
+    }
+
+    /// QDCOUNT: the number of questions.
+    pub fn question_count(&self) -> u16 {
+        be16(self.octets.octets(), 4)
+    }
+
+    /// The message's length in octets.
+    pub fn size(&self) -> usize {
+        self.octets.octets().len()
+    }
+
+    /// The one question is `name`, `qtype` and `qclass`: the name without
+    /// regard to ASCII case, QTYPE and QCLASS exactly (RFC 1035 sections
+    /// 2.3.3 and 4.1.2).
+    pub fn question_is(&self, name: &Name, qtype: u16, qclass: u16) -> bool {
+        let end = self.question_end as usize;
+        if end < 4 {
+            return false;
+        }
+        let bytes = self.octets.octets();
+        if be16(bytes, end - 4) != qtype {
+            return false;
+        }
+        if be16(bytes, end - 2) != qclass {
+            return false;
+        }
+        self.name_is(self.question_at as usize, name)
     }
 
     /// The TTL field of the first OPT row among the additional rows, if
