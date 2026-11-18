@@ -250,6 +250,21 @@ RFC 7919 Appendix A.
   retain the RFC 8446 ignore rules. Future or private algorithm semantics
   are supplied by their own cryptographic primitives; this file makes no
   additional RFC 8701 conformance claim about those implementations.
+* RFC 8879 certificate compression (compress_certificate, extension 27,
+  and CompressedCertificate, handshake type 25). Compression is optional
+  on both sides ("server and client MAY compress"), and a peer may use it
+  only with an algorithm "listed in the peer's compress_certificate
+  extension" (RFC 8879 §4). An endpoint following this spec never sends
+  extension 27: it is outside `InScope` and the §4.2 table, so `ExtSendOk`
+  and the CertificateRequest rule exclude it
+  (`compressCertificate_notSent`, `clientHelloOk_noCompressCertificate`).
+  So no conforming peer of such an endpoint sends type 25, and a received
+  type 25 is an unknown handshake type, rejected under §4 with
+  unexpected_message (`compressedCertificate_rejected`). Adding it would
+  mean stating Brotli, zlib and zstd decompression as primitives and a
+  second Certificate path through every authentication rule, for a
+  feature the endpoint does not need. A trace in which the client
+  advertises extension 27 is outside this relation from its ClientHello on.
 * SHOULD and RECOMMENDED statements: not requirements. They are noted where
   they sit next to a MUST.
 -/
@@ -6287,5 +6302,50 @@ def RuntimeTerminatedOk (fromServer transportContinues : Bool) (client : ClientP
   (∃ last : RuntimeStep, tr.getLast? = some last ∧ last.event = .closeWrite) ∧
   ∀ (i : Nat) (step : RuntimeStep), tr[i]? = some step → step.event.Fails →
     ∃ (j : Nat) (later : RuntimeStep), i < j ∧ tr[j]? = some later ∧ later.event = .closeWrite
+
+
+/-! ## RFC 8879 certificate compression is left out (see "Left out, with reasons") -/
+
+/-- compress_certificate (27) is neither in scope nor in the §4.2 table. -/
+theorem compressCertificate_unknown : ¬ InScope 27 ∧ ¬ InTable 27 := by
+  constructor
+  · unfold InScope
+    decide
+  · unfold InTable
+    decide
+
+/-- No conforming sender puts compress_certificate (27) in any message. -/
+theorem compressCertificate_notSent (mode : Transport) (k : MsgKind) (e : Extension)
+    (h : e.etype = 27) : ¬ ExtSendOk mode k e := by
+  rintro (⟨_, q, _⟩ | ⟨s, _, _⟩)
+  · rw [h] at q
+    exact absurd q (by decide)
+  · rw [h] at s
+    exact compressCertificate_unknown.1 s
+
+/-- A first ClientHello under this spec never advertises certificate
+compression, so a peer may never answer it with a CompressedCertificate
+(RFC 8879 §4: "The algorithm MUST be one of the algorithms listed in the
+peer's compress_certificate extension"). -/
+theorem clientHelloOk_noCompressCertificate {pol : ClientPolicy} {ch : ClientHello}
+    (ok : ClientHelloOk pol ch) : ¬ HasExt ch.exts 27 := by
+  rintro ⟨e, mem, h⟩
+  exact compressCertificate_notSent _ _ e h (ok.2.2.2.2.2.2.2.2.1 e mem)
+
+/-- A received CompressedCertificate (type 25) is an unknown handshake type:
+the receiver MUST reject it with unexpected_message (§4), and never accepts
+it. -/
+theorem compressedCertificate_rejected (expects : UInt8 → Prop)
+    (bodyOutcome : UInt8 → Bytes → Outcome Body → Prop) (m : Handshake) (b : Body)
+    (ty : m.msgType = 25) :
+    ¬ KnownHsType 25 ∧ HeaderFault expects 25 .must Alert.unexpectedMessage ∧
+      ¬ ReceiveHandshake expects bodyOutcome m (.accept b) := by
+  have unknown : ¬ KnownHsType 25 := by
+    unfold KnownHsType
+    decide
+  refine ⟨unknown, .unknownType _ unknown (Or.inl rfl), ?_⟩
+  rintro ⟨_, _, _, known, _⟩
+  rw [ty] at known
+  exact unknown known
 
 end Tls
