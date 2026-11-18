@@ -143,6 +143,9 @@ examples include `9.007199254740993e15`, whose exact value is proven in Lean.
 `TranslatedExamples.lean` proves that the translated literal reader consumes
 `null` and returns position four, refuses truncated `nul`, and consumes a
 canonical short escape within a one-byte decoded budget.
+It also checks a mixed string that decodes to `é`, newline, `A` and `😀`
+from raw UTF-8, a short escape, a BMP escape and a surrogate pair. The
+translated parser leaves the following comma unread.
 `Base64TranslatedExamples.lean` proves that the translated decoder returns
 the five expected bytes for `A-z_4ME` and preserves the extra output byte.
 `NumberTranslatedExamples.lean` checks the mantissa bounds and significant
@@ -297,8 +300,9 @@ of the 70-byte object took 109.7 ns. The raw log is
    `StringBody.source_chunks` recovers those fragments from every successful
    translated body. `parse_string_source_tokens` proves that the independent
    string reader consumes the same prefix and produces the same characters.
-   Open lexical obligations include completeness for canonical nonzero
-   numbers and deriving the string fragments from independent lexical reads.
+   `string_read_chunks` and `parse_string_ready` establish the converse for
+   strings with interoperable scalars within the configured decoded-byte
+   budget. Canonical nonzero number completeness remains open.
 2. Prove that canonical redecoding of the recursive encoder payload succeeds
    and recovers the same semantic value for every successful input when the
    bytes fit. The recursive encoder payload and the concrete empty-array

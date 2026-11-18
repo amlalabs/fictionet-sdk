@@ -147,10 +147,12 @@ chains in allocation order. `Runtime.document_name_work_bound` charges the
 last-name check and the fallback comparisons along successful traces.
 
 `scan_canonical_number_span` and `scan_general_number_span` connect exact
-translated number spans to the independent lexical functions. For strings,
-the proof covers decoded UTF-8 byte budgets, raw scalar reads, full literal
-UTF-8 bodies, certified mixtures of literal UTF-8 and short escapes, and
-individually checked interoperable BMP and surrogate-pair escapes.
+translated number spans to the independent lexical functions.
+`parse_string_source_tokens` proves that a translated string scan consumes
+the same UTF-8 prefix and gives the same scalar sequence as the independent
+string reader. `parse_string_ready` proves the converse under the configured
+decoded-byte budget and the I-JSON scalar rules. The proofs cover arbitrary
+mixtures of literal UTF-8, short escapes, BMP escapes and surrogate pairs.
 
 `Runtime.decoded_value_unique` interprets each returned index as exactly
 one semantic tree. `Runtime.canonical_decoder_unambiguous` gives equality
