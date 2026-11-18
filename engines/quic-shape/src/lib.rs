@@ -45,7 +45,7 @@ use fictionet_core::{Time, TimerTable, serial};
 mod recovery;
 pub mod stream;
 
-pub use recovery::{StreamRecovery, StreamRecoverySink, StreamVerdict};
+pub use recovery::{RepairSent, StreamRecovery, StreamRecoverySink, StreamVerdict};
 
 /// RFC 9001 section 5.3: the tag of AES-GCM and ChaCha20-Poly1305.
 pub const TAG: usize = 16;
@@ -334,6 +334,14 @@ struct SentStream {
     offset: u64,
     length_bytes: u64,
     fin: bool,
+}
+
+struct ShortPacket {
+    number: u64,
+    pn_offset: usize,
+    pn_bytes: usize,
+    header_bytes: usize,
+    stream_budget_bytes: usize,
 }
 
 struct AckTiming {
@@ -702,9 +710,6 @@ impl PacketSpace {
         self.release(bytes);
         let stream = self.sent_stream[row];
         if stream < STREAMS as u64 {
-            if self.sent_stream_bytes[row] != 0 {
-                streams.resend_from(stream as usize, self.sent_offset[row]);
-            }
             if self.sent_fin[row] {
                 streams.lose_fin(stream as usize);
             }
@@ -960,7 +965,7 @@ pub enum ReceiveError {
 pub struct Streams {
     pub id: [u64; STREAMS],
     pub open: [bool; STREAMS],
-    /// The next offset to send, lowered when sent data is lost.
+    /// The next fresh byte offset. Recovery leaves it in place.
     pub send_next: [u64; STREAMS],
     /// The highest offset ever sent; data below it is a retransmission.
     pub send_high: [u64; STREAMS],
@@ -1127,13 +1132,6 @@ impl Streams {
             self.final_size[row] = end;
         }
         Ok(fresh)
-    }
-
-    /// RFC 9000 section 13.3: lost stream data is sent again.
-    pub fn resend_from(&mut self, row: usize, offset: u64) {
-        if offset < self.send_next[row] {
-            self.send_next[row] = offset;
-        }
     }
 
     /// RFC 9000 section 4.1: how many of `available` octets at `send_next`
@@ -1919,7 +1917,8 @@ impl<A: Aead> Connection<A> {
         self.rtt.smoothed_rtt() + spread + self.max_ack_delay
     }
 
-    /// Receives one 1-RTT packet, in place.
+    /// Receives one 1-RTT packet, in place. Use
+    /// `Self::receive_with_recovery` to deliver STREAM verdicts to send owners.
     pub fn receive(&mut self, packet: &mut [u8], now: Time) -> Result<Received, ReceiveError> {
         self.receive_with_ecn(packet, now, false)
     }
@@ -2121,26 +2120,25 @@ impl<A: Aead> Connection<A> {
         &self,
         packet: &mut [u8],
         at: usize,
-        row: usize,
+        stream: &SentStream,
         data: &[u8],
-        take: u64,
-        fin: bool,
     ) -> usize {
-        packet[at] = if fin { 0x0f } else { 0x0e };
-        let at = write_varint(packet, at + 1, self.streams.id[row]);
-        let at = write_varint(packet, at, self.streams.send_next[row]);
-        let at = write_varint(packet, at, take);
+        packet[at] = if stream.fin { 0x0f } else { 0x0e };
+        let at = write_varint(packet, at + 1, self.streams.id[stream.row as usize]);
+        let at = write_varint(packet, at, stream.offset);
+        let at = write_varint(packet, at, stream.length_bytes);
+        let take = stream.length_bytes as usize;
         let mut i = 0;
-        while i < take as usize {
+        while i < take {
             packet[at + i] = data[i];
             i += 1;
         }
-        at + take as usize
+        at + take
     }
 
-    /// Sends a 1-RTT STREAM frame from the row's `send_next` offset. A
-    /// FIN may follow the last data or be sent on its own at the same
-    /// offset. The packet slice sets the maximum datagram size.
+    /// Sends fresh 1-RTT STREAM bytes or a standalone FIN at the next
+    /// unsent offset. Send lost bytes with `Self::send_stream_repair`.
+    /// The packet slice sets the maximum datagram size.
     pub fn send_stream(
         &mut self,
         packet: &mut [u8],
@@ -2149,38 +2147,85 @@ impl<A: Aead> Connection<A> {
         fin: bool,
         now: Time,
     ) -> Result<usize, SendRefusal> {
-        match self.send_check(row) {
-            Some(r) => return Err(r),
-            None => {}
+        let layout = match self.short_packet(row, packet.len()) {
+            Ok(layout) => layout,
+            Err(reason) => return Err(reason),
+        };
+        let offset = self.streams.send_next[row];
+        if offset != self.streams.send_high[row] {
+            return Err(SendRefusal::Blocked);
         }
-        let number = self.application.next;
-        let octets = packet_number_octets(
-            self.application.acked_any,
-            self.application.largest_acked,
-            number,
-        );
-        if octets == 0 {
-            return Err(SendRefusal::Unencodable);
-        }
-        let pn_offset = 1 + self.peer_ids.length[self.peer_ids.selected] as usize;
-        let header = pn_offset + octets;
-        if packet.len() < header + STREAM_OVERHEAD + TAG + 4 {
-            return Err(SendRefusal::NoRoom);
-        }
-        let room = (packet.len() - header - STREAM_OVERHEAD - TAG) as u64;
         let available = data.len() as u64;
-        let take = self.streams.sendable(row, available, room);
+        let take = self
+            .streams
+            .sendable(row, available, layout.stream_budget_bytes as u64);
         let ends = self.streams.carries_fin(row, take, available, fin);
         if (take == 0) & !ends {
             return Err(SendRefusal::Blocked);
         }
-        let offset = self.streams.send_next[row];
-        let at = self.write_header(packet, octets, number);
-        let end = self.write_stream_frame(packet, at, row, data, take, ends);
-        let payload = padded_payload(packet, header, end, octets);
+        let stream = SentStream {
+            row: row as u64,
+            offset,
+            length_bytes: take,
+            fin: ends,
+        };
+        match self.transmit_stream(packet, &layout, &stream, data, now) {
+            Ok(total) => {
+                self.streams.advance(row, take);
+                Ok(total)
+            }
+            Err(reason) => Err(reason),
+        }
+    }
+
+    fn short_packet(&self, row: usize, capacity_bytes: usize) -> Result<ShortPacket, SendRefusal> {
+        if let Some(reason) = self.send_check(row) {
+            return Err(reason);
+        }
+        let number = self.application.next;
+        let pn_bytes = packet_number_octets(
+            self.application.acked_any,
+            self.application.largest_acked,
+            number,
+        );
+        if pn_bytes == 0 {
+            return Err(SendRefusal::Unencodable);
+        }
+        let pn_offset = 1 + self.peer_ids.length[self.peer_ids.selected] as usize;
+        let header_bytes = pn_offset + pn_bytes;
+        if capacity_bytes < header_bytes + STREAM_OVERHEAD + TAG + 4 {
+            return Err(SendRefusal::NoRoom);
+        }
+        Ok(ShortPacket {
+            number,
+            pn_offset,
+            pn_bytes,
+            header_bytes,
+            stream_budget_bytes: capacity_bytes - header_bytes - STREAM_OVERHEAD - TAG,
+        })
+    }
+
+    fn transmit_stream(
+        &mut self,
+        packet: &mut [u8],
+        layout: &ShortPacket,
+        stream: &SentStream,
+        data: &[u8],
+        now: Time,
+    ) -> Result<usize, SendRefusal> {
+        let at = self.write_header(packet, layout.pn_bytes, layout.number);
+        let end = self.write_stream_frame(packet, at, stream, data);
+        let payload = padded_payload(packet, layout.header_bytes, end, layout.pn_bytes);
         let sealed = match &mut self.application_write {
             Some(k) => {
-                if seal_packet(k, packet, pn_offset, octets, payload, number) {
+                if seal_packet(
+                    k,
+                    packet,
+                    layout.pn_offset,
+                    layout.pn_bytes,
+                    payload,
+                    layout.number,
+                ) {
                     Ok(())
                 } else {
                     Err(SendRefusal::KeysSpent)
@@ -2189,15 +2234,7 @@ impl<A: Aead> Connection<A> {
             None => Err(SendRefusal::NoKeys),
         };
         match sealed {
-            Ok(()) => {
-                let stream = SentStream {
-                    row: row as u64,
-                    offset,
-                    length_bytes: take,
-                    fin: ends,
-                };
-                Ok(self.after_send(&stream, header + payload + TAG, now))
-            }
+            Ok(()) => Ok(self.after_send(stream, layout.header_bytes + payload + TAG, now)),
             Err(r) => Err(r),
         }
     }
@@ -2205,7 +2242,6 @@ impl<A: Aead> Connection<A> {
     fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
         self.application.record_packet(now.0, total as u64, stream);
         let row = stream.row as usize;
-        self.streams.advance(row, stream.length_bytes);
         if stream.fin {
             self.streams.sent_fin(row);
         }

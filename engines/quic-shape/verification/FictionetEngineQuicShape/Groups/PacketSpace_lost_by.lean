@@ -5,7 +5,7 @@ public import FictionetEngineQuicShape.Groups.SENT_SLOTS
 public import FictionetEngineQuicShape.Groups.Summary
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
-public import FictionetEngineQuicShape.Groups.Streams_resend_from
+public import FictionetEngineQuicShape.Groups.Streams_lose_fin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

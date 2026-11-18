@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.write_varint_loop
+public import FictionetEngineQuicShape.Groups.SentStream
 public import FictionetEngineQuicShape.Groups.Connection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,18 +26,17 @@ namespace fictionet_engine_quic_shape
     Source: 'engines/quic-shape/src/lib.rs' -/
 @[rust_loop]
 def Connection.write_stream_frame_loop
-  (packet : Slice Std.U8) (data : Slice Std.U8) (take : Std.U64)
-  («at» : Std.Usize) (i : Std.Usize) :
+  (packet : Slice Std.U8) (data : Slice Std.U8) («at» : Std.Usize)
+  (take : Std.Usize) (i : Std.Usize) :
   Result (Slice Std.U8)
   := do
-  let i1 ← lift (UScalar.cast .Usize take)
-  if i < i1
+  if i < take
   then
-    let i2 ← Slice.index_usize data i
-    let i3 ← «at» + i
-    let s ← Slice.update packet i3 i2
-    let i4 ← i + 1#usize
-    Connection.write_stream_frame_loop s data take «at» i4
+    let i1 ← Slice.index_usize data i
+    let i2 ← «at» + i
+    let s ← Slice.update packet i2 i1
+    let i3 ← i + 1#usize
+    Connection.write_stream_frame_loop s data «at» take i3
   else ok packet
 partial_fixpoint
 
@@ -44,24 +44,24 @@ partial_fixpoint
     Source: 'engines/quic-shape/src/lib.rs' -/
 def Connection.write_stream_frame
   {A : Type _} (AeadInst : Aead A) (self : Connection A)
-  (packet : Slice Std.U8) («at» : Std.Usize) (row : Std.Usize)
-  (data : Slice Std.U8) (take : Std.U64) (fin : Bool) :
+  (packet : Slice Std.U8) («at» : Std.Usize) (stream : SentStream)
+  (data : Slice Std.U8) :
   Result (Std.Usize × (Slice Std.U8))
   := do
-  let i ← if fin
+  let i ← if stream.fin
             then ok 15#u8
             else ok 14#u8
   let packet1 ← Slice.update packet «at» i
   let i1 ← «at» + 1#usize
-  let i2 ← Array.index_usize self.streams.id row
-  let (at1, packet2) ← write_varint packet1 i1 i2
-  let i3 ← Array.index_usize self.streams.send_next row
-  let (at2, packet3) ← write_varint packet2 at1 i3
-  let (at3, packet4) ← write_varint packet3 at2 take
+  let i2 ← lift (UScalar.cast .Usize stream.row)
+  let i3 ← Array.index_usize self.streams.id i2
+  let (at1, packet2) ← write_varint packet1 i1 i3
+  let (at2, packet3) ← write_varint packet2 at1 stream.offset
+  let (at3, packet4) ← write_varint packet3 at2 stream.length_bytes
+  let take ← lift (UScalar.cast .Usize stream.length_bytes)
   let packet5 ←
-    Connection.write_stream_frame_loop packet4 data take at3 0#usize
-  let i4 ← lift (UScalar.cast .Usize take)
-  let i5 ← at3 + i4
-  ok (i5, packet5)
+    Connection.write_stream_frame_loop packet4 data at3 take 0#usize
+  let i4 ← at3 + take
+  ok (i4, packet5)
 
 end fictionet_engine_quic_shape
