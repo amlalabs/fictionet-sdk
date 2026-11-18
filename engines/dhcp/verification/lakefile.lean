@@ -169,6 +169,9 @@ DHCPRELEASE. -/
 /-- A network change, and the NetworkChanged command. -/
 @[default_target] lean_lib DhcpClientChanged
 
+/-- Every command: the five command theorems as one. -/
+@[default_target] lean_lib DhcpClientCommand
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
