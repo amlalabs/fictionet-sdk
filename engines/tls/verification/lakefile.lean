@@ -44,3 +44,41 @@ package tlsSpec where
 @[default_target] lean_lib TlsEgress
 
 @[default_target] lean_lib TlsHandshakeFraming
+
+-- Spec done check 2: the protocol connection rules one event at a time.
+@[default_target] lean_lib TlsTraceSnoc
+
+-- Spec done check 2: every run satisfies the protocol connection rules.
+@[default_target] lean_lib TlsRuntime
+
+@[default_target] lean_lib TlsAlertCodes
+
+-- Spec done check 2: every engine run satisfies Tls.RuntimeTraceOk.
+@[default_target] lean_lib TlsRuntimeRun
+
+-- Parser completeness for the record and alert decoders.
+@[default_target] lean_lib TlsCompleteness
+
+-- The interface TLS provides to QUIC (RFC 9001).
+@[default_target] lean_lib TlsQuicInterface
+
+-- Spec done check 2: the message log replays through the protocol message order.
+@[default_target] lean_lib TlsHistory
+
+-- The X.509 wiring accepts a valid type-0 path.
+@[default_target] lean_lib TlsX509Example
+
+-- X.509 certificates are accepted only through path validation (RFC 8446 section 4.4.2.4).
+@[default_target] lean_lib TlsCertificateX509
+
+-- Spec done check 1: the transcripts are bounded by handshake rank.
+@[default_target] lean_lib TlsTranscript
+
+-- RFC 8446 section 3: the presentation-language grammars are prefix-free.
+@[default_target] lean_lib TlsGrammarPrefix
+
+-- RFC 8446 section 4.2.8: every local key share comes from a generated private value.
+@[default_target] lean_lib TlsSharesGenerated
+
+-- Spec done check 2: the engine's first ClientHello meets Tls.ClientHelloOk.
+@[default_target] lean_lib TlsClientHello

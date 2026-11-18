@@ -171,10 +171,11 @@ the existing effect reserve is free. The unread range owner is unchanged. -/
 theorem ingress_record_taken {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e)
     {s next : Ingress} {wire : Bytes} (emitted : s.emit = some (wire, next))
+    (reads : Reading cfg e.connection)
     (reserve : e.output.length + (cfg.ticketLimit + 6) ≤ cfg.outputLimit) :
     ∃ nextEndpoint, Transition w k cfg e (.input (.record wire)) .silent nextEndpoint ∧
       s.pending = wire ++ next.pending := by
-  obtain ⟨endpoint, step⟩ := reachable_takes_arrival supported reach (.record wire) reserve
+  obtain ⟨endpoint, step⟩ := reachable_takes_arrival supported reach (.record wire) reads reserve
   exact ⟨endpoint, step, ingress_emit_conserves emitted⟩
 
 /-- A framed overflow takes the same real abort path as other fatal record
