@@ -17,6 +17,7 @@ package httpThreeSpec where
 -- engine spec.
 @[default_target] lean_lib FictionetEngineHttp3
 @[default_target] lean_lib Http3Deque
+@[default_target] lean_lib Http3EngineRun
 @[default_target] lean_lib Http3EngineRefines where
   globs := #[.andSubmodules `Http3EngineRefines]
 -- The definitions the shared admission algebra replaced, kept as they were,
