@@ -157,7 +157,7 @@ theorem step_send_stream (h : Step s event out t) (notWrite : ∀ space data, ev
     obtain ⟨a, b⟩ := frames_send_stream frames
     rw [(apply_generation_send_stream _ _).1] at a
     rw [(apply_generation_send_stream _ _).2] at b
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [discard, recordReceive, a, b]
   case send => exact record_send_send_stream
   case acked => exact acknowledge_send_stream _ _ _
@@ -306,7 +306,7 @@ theorem step_transmit (h : Step s event out t)
       · cases eq; exact ⟨rfl, framesValid⟩
       · cases eq
       · split at bad <;> simp at bad
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       have quiet := frames_effects frames
       simp only [List.mem_append, authenticationEffect] at mem
       rcases mem with ((first | middle) | reset) | discardEffect
@@ -327,7 +327,7 @@ theorem step_crypto_effect (h : Step s event out t)
       simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
       cases mem
       exact ⟨rfl, level, rfl⟩
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       have quiet := frames_effects frames
       simp only [List.mem_append, authenticationEffect] at mem
       rcases mem with ((first | middle) | reset) | discardEffect
@@ -483,10 +483,10 @@ theorem step_crypto (h : Step s event out t) (notDeliver : ∀ space data, event
       ∃ p, event = .packet p ∧ Routable s p ∧ p.authenticated = true ∧ Fresh s p ∧
         CarriedBy p sp i b := by
   cases h with
-  | receive _ routable authentic fresh _ _ _ _ _ _ _ _ frames =>
+  | receive _ routable authentic fresh _ _ _ _ _ _ _ _ _ frames =>
       obtain ⟨d, k, b⟩ := frames_crypto frames sp
       rw [apply_generation_crypto] at d k b
-      simp only [observePath]
+      simp only [creditNew, observePath]
       split
       all_goals
         refine ⟨d, k, fun i c hc => ?_⟩
@@ -743,10 +743,10 @@ theorem step_keys (h : Step s event out t) : KeyStep s event t := by
       · rcases setAt_true_cases hx with old | rfl
         · exact .inl old
         · exact .inr (.inr ⟨rfl, kept, _, _, rfl⟩)
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       apply ofKept
       have inner := KeysKept.trans (apply_generation_keys _ _) (frames_keys frames)
-      simp only [observePath]
+      simp only [creditNew, observePath]
       split
       · exact KeysKept.trans (KeysKept.trans inner (KeysKept.same rfl rfl rfl))
           (KeysKept.trans (discard_kept _ _) (KeysKept.same rfl rfl rfl))
@@ -852,7 +852,7 @@ theorem server_handshake_receive_discards_initial (h : Step s (.packet p) out t)
     (before : s.received .handshake p.number = false) (now : t.received .handshake p.number = true) :
     t.discarded .initial = true ∧ t.readKeys .initial = false ∧ t.writeKeys .initial = false := by
   cases h with
-  | receive => simp [observePath, server, level, discard]
+  | receive => simp [creditNew, observePath, server, level, discard]
   | integrityLimit => simp [closing, recordFailure, before] at now
   | badPacket => simp [closing, before] at now
   | closingPeer => simp [draining, before] at now
@@ -983,9 +983,9 @@ theorem step_localParameters (h : Step s event out t) (set : s.localParameters =
     t.localParameters = some q := by
   cases h with
   | configure _ once => rw [set] at once; cases once
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       have inner := (apply_generation_parameters _ _).trans (frames_parameters frames)
-      simp only [observePath]
+      simp only [creditNew, observePath]
       split
       · exact inner.1.trans set
       · exact inner.1.trans set
@@ -1018,7 +1018,7 @@ theorem established_has_parameters (h : Step s event out t) (mem : Effect.establ
   | completeServer _ phase _ parameters alpn =>
       obtain ⟨alpn, rfl, offered⟩ := alpn
       exact ⟨parameters, phase, _, alpn, rfl, rfl, offered⟩
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       have quiet := frames_outputs frames
       simp only [List.mem_append, authenticationEffect] at mem
       rcases mem with ((first | middle) | reset) | discardEffect
@@ -1088,11 +1088,11 @@ the handshake complete (`Effect.established`). -/
 theorem step_completed_from (h : Step s event out t) (now : Completed t.phase) :
     Completed s.phase ∨ Effect.established ∈ out := by
   cases h with
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       left
       have inner := frames_completed_from frames
       rw [(apply_generation_stable _ _).2.1] at inner
-      simp only [observePath] at now
+      simp only [creditNew, observePath] at now
       split at now
       · exact inner now
       · exact inner now
@@ -1156,11 +1156,11 @@ theorem step_confirms (h : Step s event out t) (before : s.phase ≠ .confirmed)
         ∃ f ∈ p.frames, f = .handshakeDone ∨
           ∃ largest delay first ranges ecn, f = .ack largest delay first ranges ecn)) := by
   cases h with
-  | @receive _ p _ _ _ _ _ _ _ _ _ _ allowed _ _ _ _ _ frames =>
+  | @receive _ p _ _ _ _ _ _ _ _ _ _ allowed _ _ _ _ _ _ frames =>
       have result := frames_confirms frames
         (by rw [(apply_generation_stable s p).2.1]; exact before)
       have role := (apply_generation_parameters s p).2.2.1
-      simp only [observePath] at now ⊢
+      simp only [creditNew, observePath] at now ⊢
       split at now
       · rename_i which
         obtain ⟨client, _, _⟩ := result now
@@ -1278,7 +1278,7 @@ theorem old_level_extension_rejected (h : FrameStep s p (.crypto offset data) ou
     (old : p.space.rank < s.tlsReadLevel.rank)
     (extension : s.receiveHigh p.space < offset + data.length) : False := by
   cases h with
-  | crypto _ _ oldLevel => have := oldLevel old; omega
+  | crypto _ _ _ oldLevel => have := oldLevel old; omega
   | cryptoDiscard _ _ oldLevel => have := oldLevel old; omega
   | stream kind => exact kind.elim
 
