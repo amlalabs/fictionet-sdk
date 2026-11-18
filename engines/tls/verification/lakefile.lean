@@ -190,3 +190,24 @@ package tlsSpec where
 
 -- certRun meets LabeledRun.serverCertificateEventOk.
 @[default_target] lean_lib TlsCertificateEventExample
+
+-- RFC 8701 GREASE in a CertificateRequest.
+@[default_target] lean_lib TlsGreaseExample
+
+-- Spec done check 2: the client Certificate sender event.
+@[default_target] lean_lib TlsClientCertificateEvent
+
+-- The client Certificate event on real runs.
+@[default_target] lean_lib TlsClientCertificateExample
+
+-- Spec done check 2: sender events by log index, the client policy and the ticket ages of a run.
+@[default_target] lean_lib TlsEventIndex
+
+-- Spec done check 2: every own message of a run meets Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsSentEventsRun
+
+-- LabeledRun.sentEventsOk on cvRun, retryRun, ticketRun and certRun.
+@[default_target] lean_lib TlsSentEventsExample
+
+-- A client Certificate in the main handshake: mainAuthRun.
+@[default_target] lean_lib TlsMainAuthExample

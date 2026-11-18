@@ -17,66 +17,6 @@ noncomputable section
 
 local instance (p : Prop) : Decidable p := Classical.propDecidable p
 
-/-! ## The first offered PSK alone, as a client policy
-
-`clientPolicy` lists only the first offered PSK's origin and offers no
-parameters. The refinement no longer uses it (it uses `senderPolicy`); it
-stays with its early-data theorem `ClientEarlyDataOk_of_offer`. -/
-
-/-- The mandatory-to-implement floor of RFC 8446 section 9.1. -/
-def mtiImplementation : Tls.Implementation where
-  suites := [Tls.Suite.aes128GcmSha256]
-  groups := [Tls.Group.secp256r1]
-  cvSchemes := [Tls.Sig.rsaPssRsaeSha256, Tls.Sig.ecdsaSecp256r1Sha256]
-  certSchemes := [Tls.Sig.rsaPkcs1Sha256, Tls.Sig.rsaPssRsaeSha256, Tls.Sig.ecdsaSecp256r1Sha256]
-  mtiSuite := by simp
-  mtiGroup := by simp
-  mtiCv := by simp
-  mtiCert := by simp
-
-/-- The origins the policy lists: the first offered PSK, when its origin has
-TLS 1.3 hash information. -/
-def originsFor (w : Codec) (cfg : Config) (head : Option ClientHello) : List Tls.PskOrigin :=
-  match head.bind (earlyPsk w cfg) with
-  | some p => if ((originOf p).info).isSome then [originOf p] else []
-  | none => []
-
-/-- The protocol's client policy for the client whose first ClientHello is
-`head`. Only `pskOrigins` is read by `RuntimeTraceOk`: its head is the PSK
-whose keys protect early data (RFC 8446 section 4.2.10). The remaining
-fields describe no offer and are not read by the runtime relation. -/
-def clientPolicy (w : Codec) (cfg : Config) (head : Option ClientHello) : Tls.ClientPolicy where
-  impl := mtiImplementation
-  suites := []
-  groups := []
-  sigSchemes := []
-  suitesSupported := fun _ h => by cases h
-  groupsSupported := fun _ h => by cases h
-  sigSchemesSupported := fun _ h => by cases h
-  cachedSessionId := none
-  wantsCertAuth := true
-  psks := (originsFor w cfg head).filterMap Tls.PskOrigin.info
-  pskOrigins := originsFor w cfg head
-  pskOriginsMatch := by
-    unfold originsFor
-    split
-    · split
-      · rename_i isSome
-        obtain ⟨info, h⟩ := Option.isSome_iff_exists.mp isSome
-        refine ⟨by simp [h], ?_⟩
-        intro i p hp
-        cases i with
-        | zero => simp at hp; subst hp; simp [h]
-        | succ i => simp at hp
-      · exact ⟨rfl, fun i p hp => by simp at hp⟩
-    · exact ⟨rfl, fun i p hp => by simp at hp⟩
-  certificateValidForName := fun _ _ => True
-  binderKey := fun _ => []
-  fns := fun h => ⟨fun _ => List.replicate h.length 0, fun _ _ => List.replicate h.length 0,
-    fun _ _ _ n => List.replicate n 0⟩
-  fnsValid := fun h => ⟨fun _ => by simp, fun _ _ => by simp, fun _ _ _ _ _ => by simp⟩
-  transport := cfg.transport
-
 /-! ## The first ClientHello's offer survives failure -/
 
 /-- What the protocol's early-data clause needs of a client's first hello. -/
@@ -268,64 +208,6 @@ theorem earlyPsk_of_offer {w : Codec} {cfg : Config} {ch : ClientHello} {o : Tls
     rw [idEq]
     exact byId
 
-theorem ClientEarlyDataOk_of_offer {w : Codec} {k : Crypto} {cfg : Config} {ch : ClientHello}
-    (supported : Supported w k cfg) (offer : EarlyOffer w k cfg ch)
-    (has : Tls.HasExt ch.exts 42) :
-    ∃ identity suite alpn, Tls.ClientEarlyDataOk (clientPolicy w cfg (some ch)) ch identity suite
-      alpn ((earlyPsk w cfg ch).bind limitOf) := by
-  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have services : RecordServicesOk w k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨o, p, extIs, first, byId, positive, member, hash⟩ := offer.2.1 ((has_iff _ _).mpr has)
-  have pskIs := earlyPsk_of_offer extIs first byId
-  obtain ⟨info, suiteInfo, hashEq⟩ : ∃ info, k.suite p.suite = some info ∧ info.hash = p.hash := by
-    cases h : k.suite p.suite with
-    | none => rw [h] at hash; cases hash
-    | some info => rw [h] at hash; exact ⟨info, rfl, by simpa using hash⟩
-  have suiteHash := services.suiteHash _ _ suiteInfo
-  have offeredPsks : Tls.OfferedPsksOf ch o := by
-    obtain ⟨bytes, found, decoded⟩ := extIs
-    have parses := ext.sound .ch 41 bytes (.offeredPsks o) rfl decoded
-    exact ⟨bytes, found, parses.2.2⟩
-  obtain ⟨identity, head, idEq⟩ := Option.map_eq_some_iff.mp first
-  cases hx : p.external with
-  | true =>
-    have origin : originOf p =
-        .external p.identity (some p.hash) p.suite p.alpn (decide (0 < p.earlyLimit)) := by
-      simp [originOf, hx]
-    have infoSome : ((originOf p).info).isSome := by rw [origin]; simp [Tls.PskOrigin.info]
-    have limitNone : (earlyPsk w cfg ch).bind limitOf = none := by rw [pskIs]; simp [limitOf, hx]
-    rw [limitNone]
-    refine ⟨p.identity, p.suite, p.alpn, has, originOf p, o, identity, ?_, offeredPsks, head,
-      ?_, ?_, ?_, ?_⟩
-    · simp [clientPolicy, originsFor, pskIs, infoSome]
-    · rw [origin, idEq]; rfl
-    · rw [origin]; rfl
-    · rw [origin]; simp [Tls.PskOrigin.EarlyParameters, positive]
-    · rw [origin]
-      exact ⟨(p.hash, none), by simp [Tls.PskOrigin.info], by rw [suiteHash, hashEq]⟩
-  | false =>
-    have origin : originOf p = .ticket ⟨UInt32.ofNat p.lifetime, p.ageAdd, [], p.identity,
-        [⟨42, Tls.u32 (UInt32.ofNat p.earlyLimit)⟩]⟩ 0 p.suite p.alpn
-        ((p.certificateChain.head?).getD []) := by
-      simp [originOf, hx]
-    have infoSome : ((originOf p).info).isSome := by
-      rw [origin]; simp [Tls.PskOrigin.info, suiteHash]
-    have limitSome : (earlyPsk w cfg ch).bind limitOf = some (UInt32.ofNat p.earlyLimit) := by
-      rw [pskIs]; simp [limitOf, hx]
-    rw [limitSome]
-    refine ⟨p.identity, p.suite, p.alpn, has, originOf p, o, identity, ?_, offeredPsks, head,
-      ?_, ?_, ?_, ?_⟩
-    · simp [clientPolicy, originsFor, pskIs, infoSome]
-    · rw [origin, idEq]; rfl
-    · rw [origin]; rfl
-    · rw [origin]
-      refine ⟨rfl, rfl, UInt32.ofNat p.earlyLimit, ⟨Tls.u32 (UInt32.ofNat p.earlyLimit), ?_, trivial, ?_⟩, rfl⟩
-      · simp [Tls.findExt, Tls.ExtType.earlyData]
-      · simp [Tls.earlyDataNST, Tls.u32G]
-    · rw [origin]
-      exact ⟨(info.hash, some (0, p.ageAdd, UInt32.ofNat p.lifetime)),
-        by simp [Tls.PskOrigin.info, suiteHash], by simp [suiteHash]⟩
-
 /-- RFC 8446 section 4.2.10, for the client policy of the configuration: a
 client whose first ClientHello offers early data uses its first PSK's
 stored suite, ALPN and limit. This holds for the policy at every time
@@ -336,7 +218,7 @@ theorem EarlyOffer.earlyData {w : Codec} {k : Crypto} {cfg : Config} {ch : Clien
     ∃ identity suite alpn, Tls.ClientEarlyDataOk
       (senderPolicy w k cfg supported.records now (some ch)) ch identity suite alpn
       ((earlyPsk w cfg ch).bind limitOf) := by
-  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have services := supported.records
   obtain ⟨o, p, eo, firstId, byId, positive, _, hashS⟩ := offer.2.1 ((has_iff _ _).mpr has)
   obtain ⟨_, pat⟩ := offeredPsks_of now services eo (offer.2.2 o eo)

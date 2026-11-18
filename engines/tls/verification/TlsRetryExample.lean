@@ -166,9 +166,9 @@ theorem retryFraming : CodecFraming retryCodec := by
 meets `Supported`. -/
 theorem retrySupported : Supported retryCodec crypto config := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
-    a20, a21, _⟩ := supported
+    a20, a21, _, a23⟩ := supported
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-    retryFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, retryCodec_extensions⟩
+    retryFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, retryCodec_extensions, a23⟩
 
 /-! ## The retried run's states -/
 
@@ -407,7 +407,7 @@ theorem retryRun_secondClientHelloOk :
       r.toRun = retryRun ∧
       SendsHello (r.inputs 3) secondHello ∧
       Tls.historyRetry (hist (r.trace 3)) = some retryRequest ∧
-      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧
+      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧ Tls.headHello (r.trace m) = none ∧
         (Tls.historyClientHellos (hist (r.trace 3))).head? = some ch1 ∧
         Tls.SecondClientHelloOk
           (senderPolicy retryCodec crypto config r.supported.records (r.states m).nowMs (some ch1))
