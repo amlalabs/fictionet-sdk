@@ -172,3 +172,9 @@ package tlsSpec where
 
 -- RFC 9001 sections 4.1.3 to 4.1.5, 4.6.1 and 8.2: QUIC services that are walks of the engine.
 @[default_target] lean_lib TlsQuicServiceExample
+
+-- Review finding S10: a 100,048-octet Certificate goes out through an output queue of six.
+@[default_target] lean_lib TlsLargeCertificateExample
+
+-- RFC 8446 sections 4.3.2 and 4.4.2: request contexts and certificate types follow the log.
+@[default_target] lean_lib TlsNegotiationHistory
