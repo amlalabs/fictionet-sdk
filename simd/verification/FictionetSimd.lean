@@ -8,6 +8,10 @@ public import FictionetSimd.Groups.plain_shuffle_loop
 public import FictionetSimd.Groups.dispatch_shuffle
 public import FictionetSimd.Groups.plain_mask_loop
 public import FictionetSimd.Groups.dispatch_mask
+public import FictionetSimd.Groups.plain_shl32_loop
+public import FictionetSimd.Groups.dispatch_shl32_16
+public import FictionetSimd.Groups.plain_shr32_loop
+public import FictionetSimd.Groups.dispatch_shr32_16
 public import FictionetSimd.Groups.plain_Bytes_Insts_CoreCloneClone_clone
 public import FictionetSimd.Groups.plain_Bytes_Insts_CoreCloneClone
 public import FictionetSimd.Groups.plain_Bytes_Insts_CoreMarkerCopy
@@ -19,8 +23,6 @@ public import FictionetSimd.Groups.plain_and_loop
 public import FictionetSimd.Groups.plain_or_loop
 public import FictionetSimd.Groups.plain_eq_loop
 public import FictionetSimd.Groups.plain_lt_loop
-public import FictionetSimd.Groups.plain_shl32_loop
-public import FictionetSimd.Groups.plain_shr32_loop
 public import FictionetSimd.Groups.plain_load
 public import FictionetSimd.Groups.plain_store
 public import FictionetSimd.Groups.plain_lowest

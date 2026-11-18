@@ -1,6 +1,7 @@
 module
 
 public import SimdSpec.Mask
+public import SimdSpec.Words
 
 @[expose] public section
 
@@ -37,6 +38,42 @@ Copy the high bit of source byte `i` to destination bit `i`, leaving bits
 16 through 31 zero. -/
 def pmovmskb (bytes : Lanes 16) : BitVec 32 :=
   BitVec.ofNat 32 (copyHighBits bytes 16)
+
+/-- Intel SDM Vol. 2B pp. 4-436–4-443, PSLLD, 128-bit operation.
+The low 64 bits of the count operand select a logical left shift in each
+dword. Counts above 31 clear the destination. -/
+def pslld (bytes : Lanes 16) (count : BitVec 64) : Lanes 16 :=
+  Lanes.mapWords bytes fun word => if 31 < count.toNat then 0#32 else word <<< count.toNat
+
+/-- Intel SDM Vol. 2B pp. 4-460–4-466, PSRLD, 128-bit operation.
+The low 64 bits of the count operand select a logical right shift in each
+dword. Counts above 31 clear the destination. -/
+def psrld (bytes : Lanes 16) (count : BitVec 64) : Lanes 16 :=
+  Lanes.mapWords bytes fun word => if 31 < count.toNat then 0#32 else word >>> count.toNat
+
+/-- PSLLD with the wrapper's zero-extended count agrees with the lane
+shift, including counts at least 32. -/
+theorem pslld_shl32 (bytes : Lanes 16) (count : BitVec 32) :
+    pslld bytes (count.setWidth 64) = Lanes.shl32 bytes count.toNat := by
+  simp only [pslld, Lanes.shl32, BitVec.toNat_setWidth_of_le (by decide : 32 ≤ 64)]
+  congr 1
+  funext word
+  by_cases beyond : 31 < count.toNat
+  · have outside : 32 ≤ count.toNat := by omega
+    rw [ite_eq_left beyond, BitVec.shiftLeft_eq_zero outside]
+  · rw [ite_eq_right beyond]
+
+/-- PSRLD with the wrapper's zero-extended count agrees with the lane
+shift, including counts at least 32. -/
+theorem psrld_shr32 (bytes : Lanes 16) (count : BitVec 32) :
+    psrld bytes (count.setWidth 64) = Lanes.shr32 bytes count.toNat := by
+  simp only [psrld, Lanes.shr32, BitVec.toNat_setWidth_of_le (by decide : 32 ≤ 64)]
+  congr 1
+  funext word
+  by_cases beyond : 31 < count.toNat
+  · have outside : 32 ≤ count.toNat := by omega
+    rw [ite_eq_left beyond, BitVec.ushiftRight_eq_zero outside]
+  · rw [ite_eq_right beyond]
 
 /-- Arm Instruction Set Reference Guide D6.225, TBL, single-register table and 16-byte result.
 An unsigned out-of-range index selects zero. -/

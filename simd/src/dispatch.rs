@@ -16,7 +16,7 @@ macro_rules! target_instructions {
     (
         $architecture:literal;
         $(
-            fn $name:ident($($arg:ident: $arg_ty:ty),+) -> $result:ty
+            fn $name:ident $(<const $count:ident : $count_ty:ty>)?($($arg:ident: $arg_ty:ty),+) -> $result:ty
             => [ $feature:literal, $test:ident ] $body:block
         )+
     ) => {
@@ -28,15 +28,15 @@ macro_rules! target_instructions {
                 target_feature = $feature
             ))]
             #[inline]
-            pub(super) fn $name($($arg: $arg_ty),+) -> $result {
+            pub(super) fn $name $(<const $count : $count_ty>)?($($arg: $arg_ty),+) -> $result {
                 #[target_feature(enable = $feature)]
                 #[inline]
-                fn instruction($($arg: $arg_ty),+) -> $result $body
+                fn instruction $(<const $count : $count_ty>)?($($arg: $arg_ty),+) -> $result $body
 
                 #[allow(unsafe_code, reason = "the build enables the named instruction feature")]
                 // SAFETY: the enclosing cfg requires the same feature named in
                 // the target_feature attribute. Arguments and results are values.
-                unsafe { instruction($($arg),+) }
+                unsafe { instruction $(::<$count>)?($($arg),+) }
             }
 
             #[cfg(all(
@@ -46,8 +46,8 @@ macro_rules! target_instructions {
                 not(target_feature = $feature)
             ))]
             #[inline]
-            pub(super) const fn $name($($arg: $arg_ty),+) -> $result {
-                crate::plain::$name($($arg),+)
+            pub(super) const fn $name $(<const $count : $count_ty>)?($($arg: $arg_ty),+) -> $result {
+                crate::plain::$name $(::<$count, 16>)?($($arg),+)
             }
         )+
 
@@ -131,6 +131,46 @@ pub fn mask(value: Bytes<16>) -> u64 {
     selected::mask(value)
 }
 
+/// Shift each little-endian 32-bit word left by `K` in a sixteen-byte block.
+///
+/// A shift of 32 bits or more clears every word.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn shl32_16<const K: u32>(value: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
+    {
+        x86::shl32::<K>(value)
+    }
+    #[cfg(not(all(not(fictionet_model), target_arch = "x86_64")))]
+    {
+        crate::plain::shl32::<K, 16>(value)
+    }
+}
+
+/// Shift each little-endian 32-bit word right by `K` in a sixteen-byte block.
+///
+/// A shift of 32 bits or more clears every word.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn shr32_16<const K: u32>(value: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
+    {
+        x86::shr32::<K>(value)
+    }
+    #[cfg(not(all(not(fictionet_model), target_arch = "x86_64")))]
+    {
+        crate::plain::shr32::<K, 16>(value)
+    }
+}
+
 #[cfg(all(
     not(fictionet_model),
     any(
@@ -162,7 +202,7 @@ const fn halves(value: Bytes<16>) -> (u64, u64) {
 #[cfg(all(
     not(fictionet_model),
     any(
-        all(target_arch = "x86_64", target_feature = "ssse3"),
+        all(target_arch = "x86_64", target_feature = "sse2"),
         all(
             target_arch = "aarch64",
             target_endian = "little",

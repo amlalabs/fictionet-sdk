@@ -1,6 +1,6 @@
 //! The selected instruction bodies agree with their scalar definitions.
 
-use fictionet_simd::{Bytes, mask, plain, shuffle};
+use fictionet_simd::{Bytes, mask, plain, shl32_16, shr32_16, shuffle};
 use std::hint::black_box;
 
 const RANDOM_VECTORS: usize = 1_000_000;
@@ -79,4 +79,87 @@ fn mask_matches_plain() {
     for _ in 0..RANDOM_VECTORS {
         check_mask(random.vector());
     }
+}
+
+fn check_word_shift(
+    selected: impl Fn(Bytes<16>) -> Bytes<16>,
+    reference: impl Fn(Bytes<16>) -> Bytes<16>,
+) {
+    let mut random = SplitMix64(3);
+    for position in 0..4 {
+        for bit in 0..32 {
+            let mut value = random.vector();
+            let offset = position * 4;
+            value.0[offset..offset + 4].copy_from_slice(&(1_u32 << bit).to_le_bytes());
+            assert_eq!(selected(black_box(value)).0, reference(value).0);
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        let value = random.vector();
+        assert_eq!(selected(black_box(value)).0, reference(value).0);
+    }
+}
+
+fn check_all_words(
+    selected: impl Fn(Bytes<16>) -> Bytes<16>,
+    reference: impl Fn(Bytes<16>) -> Bytes<16>,
+) {
+    let mut random = SplitMix64(4);
+    for position in 0..4 {
+        let mut value = random.vector();
+        let offset = position * 4;
+        for word in u32::MIN..=u32::MAX {
+            value.0[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
+            assert_eq!(selected(black_box(value)).0, reference(value).0);
+        }
+    }
+}
+
+macro_rules! for_each_shift_count {
+    ($check:ident, $selected:ident, $reference:ident, $($count:expr),+ $(,)?) => {
+        $($check($selected::<{ $count }>, plain::$reference::<{ $count }, 16>);)+
+    };
+}
+
+#[test]
+fn shl32_matches_plain() {
+    for_each_shift_count!(
+        check_word_shift,
+        shl32_16,
+        shl32,
+        0,
+        4,
+        10,
+        18,
+        24,
+        31,
+        32,
+        33,
+        u32::MAX
+    );
+}
+
+#[test]
+fn shr32_matches_plain() {
+    for_each_shift_count!(
+        check_word_shift,
+        shr32_16,
+        shr32,
+        0,
+        4,
+        10,
+        18,
+        24,
+        31,
+        32,
+        33,
+        u32::MAX
+    );
+}
+
+#[test]
+#[ignore = "exhausts every 32-bit word in each word position for the codec's hardware shift counts"]
+fn shifts_match_plain_for_every_word() {
+    for_each_shift_count!(check_all_words, shl32_16, shl32, 10, 24);
+    for_each_shift_count!(check_all_words, shr32_16, shr32, 4, 18);
 }
