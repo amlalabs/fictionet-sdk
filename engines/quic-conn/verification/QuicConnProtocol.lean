@@ -535,26 +535,43 @@ theorem frames_image (frames : List Frame) (valid : ∀ f ∈ frames, WellFormed
     simp only [FramesBytes, List.map_cons, List.sum_cons, List.length_append] at plen ⊢
     omega
 
+/-- RFC 9000 sections 17.2, 17.2.2, 17.2.4 and 17.3.1: the protocol packet a
+send of `space` carries, from its header fields: the version (long headers),
+the connection IDs, the token (Initial), the Packet Number length and
+truncated number, the Key Phase (1-RTT) and the spin bit (1-RTT; section
+17.4 leaves its value to the wire sender). The Reserved Bits are 0 ("MUST be
+set to 0", sections 17.2 and 17.3.1, before header protection). -/
+def ImagePacket (space : Space) (v : QuicSpec.Version) (dcid scid token : List UInt8)
+    (pnLen pn : Nat) (keyPhase spin : Bool) (payload : QuicSpec.Bytes) : QuicSpec.Packet :=
+  match space with
+  | .initial => .initial v 0 dcid scid token pnLen pn payload
+  | .handshake => .handshake v 0 dcid scid pnLen pn payload
+  | .application => .oneRtt spin 0 keyPhase dcid pnLen pn payload
+
 open WireEncoding in
 /-- RFC 9000 sections 12.4, 17.2, 17.2.2, 17.2.4 and 17.3.1; RFC 9001 section
 5.3: the sizing lemma. The frames have a protocol encoding of `FramesBytes`
 bytes; once protected (any payload 16 bytes longer, the AEAD tag), the packet
-has a protocol image (QuicSpec `PacketImage`, header protection removed) whose
-length is exactly the `PacketBytes` that `Step.send` charges. -/
+with these header fields (`ImagePacket`) has a protocol image (QuicSpec
+`PacketImage`, header protection removed) whose length is exactly the
+`PacketBytes` that `Step.send` charges. -/
 theorem packet_bytes_image (space : Space) (v : QuicSpec.Version) (dcid scid token : List UInt8)
-    (pnLen pn : Nat) (frames : List Frame)
+    (pnLen pn : Nat) (keyPhase : Bool) (frames : List Frame)
     (ids : dcid.length ≤ 20 ∧ scid.length ≤ 20) (number : 1 ≤ pnLen ∧ pnLen ≤ 4 ∧ pn < 2 ^ (8 * pnLen))
     (valid : ∀ f ∈ frames, WellFormedFrame f)
     (tokenSmall : space = .initial → token.length < 2 ^ 62)
     (bodySmall : pnLen + FramesBytes frames + TagBytes < 2 ^ 62) :
     ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) frames wires ∧
       QuicSpec.FramesEnc wires plain ∧ plain.length = FramesBytes frames ∧
-      ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
-        ∃ packet image pnOff, QuicSpec.PacketImage dcid.length packet image pnOff ∧
-          packet.payload = sealed ∧ packet.packetType? = some (protocolPacketType space) ∧
+      ∀ (spin : Bool) (sealed : QuicSpec.Bytes), sealed.length = plain.length + TagBytes →
+        ∃ image pnOff,
+          QuicSpec.PacketImage dcid.length
+            (ImagePacket space v dcid scid token pnLen pn keyPhase spin sealed) image pnOff ∧
+          (ImagePacket space v dcid scid token pnLen pn keyPhase spin sealed).packetType? =
+            some (protocolPacketType space) ∧
           image.length = PacketBytes space dcid scid token pnLen (FramesBytes frames) := by
   obtain ⟨wires, plain, all, encs, plen⟩ := frames_image frames valid
-  refine ⟨wires, plain, all, encs, plen, fun sealed sealedLen => ?_⟩
+  refine ⟨wires, plain, all, encs, plen, fun spin sealed sealedLen => ?_⟩
   have nonempty : 1 ≤ sealed.length := by rw [sealedLen]; simp [TagBytes]
   have body : pnLen + sealed.length = pnLen + FramesBytes frames + TagBytes := by
     rw [sealedLen, plen]; omega
@@ -562,43 +579,60 @@ theorem packet_bytes_image (space : Space) (v : QuicSpec.Version) (dcid scid tok
   replace lenLen := lenLen.trans (congrArg VarintBytes body)
   cases space with
   | application =>
-    refine ⟨.oneRtt false 0 false dcid pnLen pn sealed, _, _,
-      ⟨by decide, number.1, number.2.1, number.2.2, rfl, ids.1, nonempty, rfl, rfl⟩, rfl, rfl, ?_⟩
+    refine ⟨_, _,
+      ⟨by decide, number.1, number.2.1, number.2.2, rfl, ids.1, nonempty, rfl, rfl⟩, rfl, ?_⟩
     simp only [List.length_append, List.length_singleton, bytes_length, PacketBytes]
     omega
   | handshake =>
-    refine ⟨.handshake v 0 dcid scid pnLen pn sealed, _, _,
+    refine ⟨_, _,
       ⟨by decide, number.1, number.2.1, number.2.2, ids.1, ids.2, nonempty, _, lenEnc, rfl, rfl⟩,
-      rfl, rfl, ?_⟩
+      rfl, ?_⟩
     simp only [List.length_append, List.length_singleton, bytes_length, PacketBytes, lenLen,
       List.append_nil]
     omega
   | initial =>
     obtain ⟨tokEnc, tokLen⟩ := varint_write token.length (tokenSmall rfl)
-    refine ⟨.initial v 0 dcid scid token pnLen pn sealed, _, _,
+    refine ⟨_, _,
       ⟨_, tokEnc, by decide, number.1, number.2.1, number.2.2, ids.1, ids.2, nonempty, _, lenEnc,
-        rfl, rfl⟩, rfl, rfl, ?_⟩
+        rfl, rfl⟩, rfl, ?_⟩
     simp only [List.length_append, List.length_singleton, bytes_length, PacketBytes, lenLen,
       tokLen]
     omega
 
-/-- The sizing lemma at a send: the packet `Step.send` transmits has a protocol
-image of exactly the `bytes` it is charged (and the datagram, the path and the
-amplification limit are checked against). -/
+/-- The packet a send transmits, as a protocol packet: `ImagePacket` of its
+header, with the version the header names (RFC 9000 section 15, RFC 9369
+section 3.1: `v` is the version whose wire identifier is `header.version`). -/
+def SendPacket (space : Space) (v : QuicSpec.Version) (header : Header) (spin : Bool)
+    (payload : QuicSpec.Bytes) : QuicSpec.Packet :=
+  ImagePacket space v header.destinationId header.sourceId header.token (header.bits / 8)
+    header.truncated header.keyPhase spin payload
+
+/-- The sizing lemma at a send: the packet `Step.send` transmits, with its own
+header (`SendPacket`: connection IDs, token, packet number and width, Key
+Phase, and the version `header.version` names), has a protocol image of
+exactly the `bytes` it is charged (and the datagram, the path and the
+amplification limit are checked against), for either spin bit value. The
+header carries the connection's version, and a 1-RTT packet the Key Phase of
+the current key generation (RFC 9001 section 6). -/
 theorem send_image {s t : Machine} {space : Space} {number bytes : Nat} {header : Header}
     {frames : List Frame} {out : List Effect}
     (step : Step s (.send space number bytes header frames) out t)
     (sent : Effect.transmit space number bytes header frames ∈ out) (v : QuicSpec.Version)
+    (named : QuicSpec.Version.ofWire? s.version = some v)
     (ids : header.destinationId.length ≤ 20 ∧ header.sourceId.length ≤ 20)
     (small : bytes < 2 ^ 62) :
+    QuicSpec.Version.ofWire? header.version = some v ∧
+    (space = .application → header.keyPhase = decide (s.generation % 2 = 1)) ∧
     ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) frames wires ∧
       QuicSpec.FramesEnc wires plain ∧ plain.length = FramesBytes frames ∧
-      ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
-        ∃ packet image pnOff, QuicSpec.PacketImage header.destinationId.length packet image pnOff ∧
-          packet.payload = sealed ∧ packet.packetType? = some (protocolPacketType space) ∧
+      ∀ (spin : Bool) (sealed : QuicSpec.Bytes), sealed.length = plain.length + TagBytes →
+        ∃ image pnOff,
+          QuicSpec.PacketImage header.destinationId.length (SendPacket space v header spin sealed)
+            image pnOff ∧
+          (SendPacket space v header spin sealed).packetType? = some (protocolPacketType space) ∧
           image.length = bytes := by
   cases step with
-  | send _ _ _ _ _ _ _ _ _ _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send _ _ _ _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
     have size : bytes = PacketBytes space header.destinationId header.sourceId header.token
         (header.bits / 8) (FramesBytes frames) := by
       exact packetSize.2.2.1.1
@@ -609,12 +643,13 @@ theorem send_image {s t : Machine} {space : Space} {number bytes : Nat} {header 
       simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
       rcases bits with e | e | e | e <;> rw [e] <;> refine ⟨by decide, by decide, Nat.mod_lt _ (by decide)⟩
     obtain ⟨wires, plain, all, encs, plen, image⟩ := packet_bytes_image space v header.destinationId
-      header.sourceId header.token (header.bits / 8) header.truncated frames ids number encoded
+      header.sourceId header.token (header.bits / 8) header.truncated header.keyPhase frames ids
+      number encoded
       (fun ini => by subst ini; simp only [PacketBytes] at size; omega)
       (by cases space <;> simp only [PacketBytes] at size <;> omega)
-    refine ⟨wires, plain, all, encs, plen, fun sealed len => ?_⟩
-    obtain ⟨packet, img, pnOff, ok, payload, kind, imgLen⟩ := image sealed len
-    exact ⟨packet, img, pnOff, ok, payload, kind, imgLen.trans size.symm⟩
+    refine ⟨version ▸ named, headerOk.2.2.2.1, wires, plain, all, encs, plen, fun spin sealed len => ?_⟩
+    obtain ⟨img, pnOff, ok, kind, imgLen⟩ := image spin sealed len
+    exact ⟨img, pnOff, ok, kind, imgLen.trans size.symm⟩
   | _ => simp at sent
 
 #print axioms frame_permitted

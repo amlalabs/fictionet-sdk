@@ -608,17 +608,17 @@ theorem edge_initial_image :
     ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) InitialDutyFrames wires ∧
       QuicSpec.FramesEnc wires plain ∧ plain.length = 70 ∧
       ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
-        ∃ packet image pnOff, QuicSpec.PacketImage 20 packet image pnOff ∧
-          packet.payload = sealed ∧ image.length = 1200 := by
+        ∃ image pnOff, QuicSpec.PacketImage 20 (.initial .v1 0 wideId own edgeToken 4 0 sealed) image pnOff ∧
+          image.length = 1200 := by
   obtain ⟨wires, plain, all, encs, plen, image⟩ := packet_bytes_image .initial .v1 wideId own
-    edgeToken 4 0 InitialDutyFrames ⟨by simp [wideId], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
+    edgeToken 4 0 false InitialDutyFrames ⟨by simp [wideId], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
     initial_duty_frames_valid (fun _ => by simp [-List.reduceReplicate, edgeToken])
     (by rw [initial_duty_frames_bytes]; decide)
   refine ⟨wires, plain, all, encs, plen.trans initial_duty_frames_bytes, fun sealed len => ?_⟩
-  obtain ⟨packet, img, pnOff, ok, payload, -, imgLen⟩ := image sealed len
+  obtain ⟨img, pnOff, ok, -, imgLen⟩ := image false sealed len
   have width : wideId.length = 20 := by simp [wideId]
   rw [width] at ok
-  exact ⟨packet, img, pnOff, ok, payload, imgLen.trans edge_sizes.1⟩
+  exact ⟨img, pnOff, ok, imgLen.trans edge_sizes.1⟩
 
 /-- The first rejection: with the 1072-byte token the same packet's image is
 1201 bytes, which no 1200-byte path carries. -/
@@ -626,17 +626,64 @@ theorem over_initial_image :
     ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) InitialDutyFrames wires ∧
       QuicSpec.FramesEnc wires plain ∧
       ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
-        ∃ packet image pnOff, QuicSpec.PacketImage 20 packet image pnOff ∧
-          packet.payload = sealed ∧ image.length = 1201 := by
+        ∃ image pnOff, QuicSpec.PacketImage 20 (.initial .v1 0 wideId own overToken 4 0 sealed) image pnOff ∧
+          image.length = 1201 := by
   obtain ⟨wires, plain, all, encs, -, image⟩ := packet_bytes_image .initial .v1 wideId own
-    overToken 4 0 InitialDutyFrames ⟨by simp [wideId], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
+    overToken 4 0 false InitialDutyFrames ⟨by simp [wideId], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
     initial_duty_frames_valid (fun _ => by simp [-List.reduceReplicate, overToken])
     (by rw [initial_duty_frames_bytes]; decide)
   refine ⟨wires, plain, all, encs, fun sealed len => ?_⟩
-  obtain ⟨packet, img, pnOff, ok, payload, -, imgLen⟩ := image sealed len
+  obtain ⟨img, pnOff, ok, -, imgLen⟩ := image false sealed len
   have width : wideId.length = 20 := by simp [wideId]
   rw [width] at ok
-  exact ⟨packet, img, pnOff, ok, payload, imgLen.trans edge_sizes.2⟩
+  exact ⟨img, pnOff, ok, imgLen.trans edge_sizes.2⟩
+
+/-- Hourly review 20261118-1441, QUIC-H1: the image carries the header's Key
+Phase. A 1-RTT PING sent after an odd number of key updates (`Step.send`:
+`keyPhase = decide (generation % 2 = 1)`) is the protocol packet with Key
+Phase 1, and its first byte, before header protection, is 0x44 (Fixed Bit
+and Key Phase, RFC 9000 section 17.3.1). The old lemma built Key Phase 0
+whatever the header said. -/
+theorem odd_phase_image :
+    ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) [Frame.ping] wires ∧
+      QuicSpec.FramesEnc wires plain ∧
+      ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
+        ∃ image pnOff, QuicSpec.PacketImage 8 (.oneRtt false 0 true own 1 0 sealed) image pnOff ∧
+          image.headD 0 = 0x44 ∧
+          image.length = PacketBytes .application own [] [] 1 (FramesBytes [Frame.ping]) := by
+  obtain ⟨wires, plain, all, encs, -, image⟩ := packet_bytes_image .application .v1 own []
+    [] 1 0 true [Frame.ping] ⟨by simp [own], by simp⟩ ⟨by decide, by decide, by decide⟩
+    (fun f m => by simp only [List.mem_singleton] at m; subst m; simp [WellFormedFrame])
+    (fun h => by cases h) (by simp [FramesBytes, FrameBytes, TagBytes])
+  refine ⟨wires, plain, all, encs, fun sealed len => ?_⟩
+  obtain ⟨img, pnOff, ok, -, imgLen⟩ := image false sealed len
+  have width : own.length = 8 := by simp [own]
+  rw [width] at ok
+  refine ⟨img, pnOff, ok, ?_, imgLen⟩
+  obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := ok
+  rfl
+
+/-- Hourly review 20261118-1441, QUIC-H1: the image carries the version. A
+Handshake PING sent with version 2 (RFC 9369 section 3.1) is the protocol
+packet of version 2, and its Version field holds 0x6b3343cf. -/
+theorem v2_handshake_image :
+    ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) [Frame.ping] wires ∧
+      QuicSpec.FramesEnc wires plain ∧
+      ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
+        ∃ image pnOff, QuicSpec.PacketImage 8 (.handshake .v2 0 own own 1 0 sealed) image pnOff ∧
+          (∃ first rest, image = first :: (QuicSpec.beBytes 4 0x6b3343cf ++ rest)) ∧
+          image.length = PacketBytes .handshake own own [] 1 (FramesBytes [Frame.ping]) := by
+  obtain ⟨wires, plain, all, encs, -, image⟩ := packet_bytes_image .handshake .v2 own own
+    [] 1 0 false [Frame.ping] ⟨by simp [own], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
+    (fun f m => by simp only [List.mem_singleton] at m; subst m; simp [WellFormedFrame])
+    (fun h => by cases h) (by simp [FramesBytes, FrameBytes, TagBytes])
+  refine ⟨wires, plain, all, encs, fun sealed len => ?_⟩
+  obtain ⟨img, pnOff, ok, -, imgLen⟩ := image false sealed len
+  have width : own.length = 8 := by simp [own]
+  rw [width] at ok
+  refine ⟨img, pnOff, ok, ?_, imgLen⟩
+  obtain ⟨-, -, -, -, -, -, -, lenEnc, -, -, rfl⟩ := ok
+  exact ⟨_, _, by simp only [List.append_assoc, List.singleton_append, QuicSpec.Version.wire]; rfl⟩
 
 #print axioms ack_to_zero_bytes
 #print axioms amp_exact_taken
@@ -646,6 +693,8 @@ theorem over_initial_image :
 #print axioms initial_duty_frames_valid
 #print axioms edge_initial_image
 #print axioms over_initial_image
+#print axioms odd_phase_image
+#print axioms v2_handshake_image
 
 /-! ## `firstRun`: after a Retry, the owed Initial ACK rides with the ClientHello
 
