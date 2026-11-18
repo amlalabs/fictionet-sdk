@@ -15,3 +15,6 @@ package quicEndpointSpec where
 @[default_target] lean_lib QuicEndpointProgress
 
 @[default_target] lean_lib QuicEndpointProtocol
+
+-- Spec done check 5: queue growth per step.
+@[default_target] lean_lib QuicEndpointWork
