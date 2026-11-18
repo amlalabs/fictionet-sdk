@@ -14,6 +14,9 @@ package httpThreeSpec where
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib Http3AdmissionEquivalence
+-- The QPACK table definitions the one shared table replaced, kept as they
+-- were, their equivalence with it, and the representation bijection.
+@[default_target] lean_lib Http3QpackEquivalence
 @[default_target] lean_lib Http3EngineStreaming where
   roots := #[`Http3EngineSpec.Streaming]
 @[default_target] lean_lib Http3EngineSatisfiable where

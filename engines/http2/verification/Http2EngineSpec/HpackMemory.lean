@@ -133,7 +133,7 @@ def tableLimit : Nat := 2^32 - 1
 theorem encoderInitial_bounded (cap : Nat) : Hpack.Memory.Bounded cap (Layers.encoderInitial cap) := by
   have fits := Nat.min_le_left cap Http2.defaultHeaderTableSize
   simp only [Layers.encoderInitial, Hpack.Memory.Bounded, Hpack.Ctx.initial, Hpack.tableSize,
-    List.map_nil, List.sum_nil, Nat.zero_le, true_and]
+    Admission.charge_nil, Nat.zero_le, true_and]
   refine ⟨fits, fits, ?_⟩
   intro size member
   split at member

@@ -1,4 +1,5 @@
 import HuffmanProtoSpec
+import Admission
 
 /-!
 # HPACK (RFC 7541): the wire format and its rules
@@ -173,7 +174,7 @@ octets, plus 32, measured without Huffman encoding. -/
 def entrySize (f : Field) : Nat := f.name.length + f.value.length + 32
 
 /-- §4.1: the size of the dynamic table is the sum of its entries' sizes. -/
-def tableSize (t : List Field) : Nat := (t.map entrySize).sum
+def tableSize (t : List Field) : Nat := Admission.charge entrySize t
 
 /-! ## §5.1 Integer representation
 

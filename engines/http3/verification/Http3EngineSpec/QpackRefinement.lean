@@ -9,14 +9,6 @@ does not acknowledge a section. RFC 9204 sections 2.1.4, 2.2.2 and 4.4.
 
 namespace Http3Engine.Refinement
 
-def entryView (entry : Entry) : Qpack.Entry := ⟨entry.field.name, entry.field.value⟩
-
-def fieldView (field : FieldLine) : Qpack.Entry := ⟨field.name, field.value⟩
-
-def tableView (table : Table) : Qpack.DynTable :=
-  { capacity := table.capacity, insertCount := table.insertCount,
-    entries := table.entries.reverse.map entryView }
-
 def encoderView (settings : Settings) (state : QpackState) : Qpack.EncoderState :=
   { maxTableCapacity := settings.table, blockedStreams := settings.blocked,
     table := tableView state.encoding, knownReceived := state.knownReceived,
@@ -33,71 +25,30 @@ theorem zero_capacity_encoder_rejected (staticTable : List FieldLine) (table : T
 
 private theorem entries_size (entries : List Entry) :
     ((entries.reverse.map entryView).map Qpack.Entry.size).sum =
-      (entries.map Entry.size).sum := by
-  simp only [List.map_reverse, List.sum_reverse, List.map_map]
-  rfl
+      (entries.map Entry.size).sum :=
+  view_size ⟨0, 0, entries⟩
 
 /-- Opposite list orders implement the same oldest-entry eviction rule. -/
 theorem evict_entries (capacity : Nat) (entries : List Entry) :
     Qpack.evictUntil capacity (entries.reverse.map entryView) =
-      (fitEntries capacity entries).reverse.map entryView := by
-  have go : ∀ fuel entries, entries.length ≤ fuel →
-      Qpack.evictUntil.go capacity fuel (entries.reverse.map entryView) =
-        (fitEntries capacity entries).reverse.map entryView := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro entries enough
-      have empty : entries = [] := List.eq_nil_of_length_eq_zero (by omega)
-      subst entries
-      rfl
-    | succ fuel ih =>
-      intro entries enough
-      cases entries with
-      | nil => simp [Qpack.evictUntil.go, fitEntries]
-      | cons first rest =>
-        rw [Qpack.evictUntil.go, entries_size]
-        unfold fitEntries
-        split
-        · rfl
-        · simp only [List.reverse_cons, List.map_append, List.map_cons, List.map_nil,
-            List.dropLast_append_cons, List.dropLast_singleton, List.append_nil]
-          exact ih rest (by simp only [List.length_cons] at enough; omega)
-  unfold Qpack.evictUntil
-  apply go
-  simp
+      (fitEntries capacity entries).reverse.map entryView :=
+  view_fit capacity entries
 
 theorem resize_table (table : Table) (capacity : Nat) :
     tableView (table.resize capacity) = (tableView table).setCapacity capacity := by
-  simp only [Table.resize, tableView, Qpack.DynTable.setCapacity]
-  rw [evict_entries]
+  rw [Qpack.DynTable.setCapacity, view_resize, view_resize, view_tableOf]
 
 private theorem fit_append (entries : List Entry) (entry : Entry) (capacity : Nat)
     (fits : entry.size ≤ capacity) :
     fitEntries capacity (entries ++ [entry]) =
-      fitEntries (capacity - entry.size) entries ++ [entry] := by
-  induction entries with
-  | nil => simp [fitEntries, fits]
-  | cons first rest ih =>
-    have same : ((first :: (rest ++ [entry])).map Entry.size).sum ≤ capacity ↔
-        ((first :: rest).map Entry.size).sum ≤ capacity - entry.size := by
-      simp only [List.map_cons, List.map_append, List.map_nil, List.sum_cons,
-        List.sum_append, List.sum_nil, Nat.add_zero]
-      omega
-    simp only [List.cons_append, fitEntries]
-    by_cases within : ((first :: rest).map Entry.size).sum ≤ capacity - entry.size
-    · rw [ite_eq_left (same.mpr within), ite_eq_left within]
-      rfl
-    · rw [ite_eq_right (fun h => within (same.mp h)), ite_eq_right within, ih]
+      fitEntries (capacity - entry.size) entries ++ [entry] :=
+  Admission.trimOldest_append_of_le Entry.size entries fits
 
 theorem insert_table (table : Table) (field : FieldLine)
     (fits : field.name.length + field.value.length + 32 ≤ table.capacity) :
     tableView (table.insert field) =
       (tableView table).insert ⟨field.name, field.value⟩ := by
-  simp only [Table.insert, tableView, Qpack.DynTable.insert]
-  rw [fit_append _ _ _ fits]
-  simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
-    List.map_cons, evict_entries]
+  rw [Qpack.DynTable.insert, view_insert _ _ fits, view_insert (tableOf (tableView table)) ⟨field.name, field.value, false⟩ fits, view_tableOf]
   rfl
 
 /-- Capacity updates, including evictions, have the protocol's exact effect. -/
@@ -136,7 +87,8 @@ theorem static_reference (table : Table) (index : Nat) :
 theorem dynamic_reference (table : Table) (index : Nat) :
     (nameReference normativeStaticTable table (.dynamic index)).map fieldView =
       (tableView table).getRel index := by
-  simp only [nameReference, tableView, Qpack.DynTable.getRel, List.getElem?_map,
+  rw [Qpack.DynTable.getRel_eq_entry]
+  simp only [nameReference, tableView, List.getElem?_map,
     Option.map_map]
   rfl
 

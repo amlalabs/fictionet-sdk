@@ -33,6 +33,20 @@ def evictPrefix (max : Nat) : List Field → List Field × Nat
 def evictTo (max : Nat) (t : List Field) : List Field :=
   (evictPrefix max t).1
 
+/-- §4.3, §4.4: the prefix pass keeps exactly what core's weighted FIFO
+keeps, newest first, with the entry size as the weight. The FIFO facts
+(order, fit, maximality, removal while over the limit) are core's
+`Admission.keepNewest` lemmas. What an oversized insertion does stays here:
+HPACK empties the table (`insertEntry`). -/
+theorem evictTo_eq_keepNewest (max : Nat) (t : List Field) :
+    evictTo max t = Admission.keepNewest entrySize max t := by
+  induction t generalizing max with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [Admission.keepNewest_cons, ← ih]
+    simp only [evictTo, evictPrefix]
+    split <;> rfl
+
 /-- §4.4: adding a new entry. First evict from the end until the table size is
 at most `max - entrySize e`, or until the table is empty. Then, if the entry's
 size is at most `max`, add it at the beginning; otherwise the table ends up

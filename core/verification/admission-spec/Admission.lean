@@ -1,6 +1,7 @@
 module
 
 public import Admission.Charge
+public import Admission.Fifo
 public import Admission.Gate
 public import Admission.Run
 
@@ -11,7 +12,9 @@ public import Admission.Run
 
 The algebra several engine specifications share for their memory bounds and
 no-deadlock arguments: what retained items are charged (`Admission.charge`),
-reserving a successor's charge before a step commits (`Admission.reserved`),
+trimming a charged queue to a budget oldest first (`Admission.keepNewest`,
+`Admission.trimOldest`), reserving a successor's charge before a step commits
+(`Admission.reserved`),
 admission that keeps a refused input's state (`Admission.admit`), and finite
 runs with invariant lifting and draining (`Admission.Run`,
 `Admission.Steps`).
