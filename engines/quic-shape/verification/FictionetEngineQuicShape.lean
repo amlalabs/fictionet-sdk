@@ -92,6 +92,8 @@ public import FictionetEngineQuicShape.Groups.Connection_write_stream_frame_loop
 public import FictionetEngineQuicShape.Groups.padded_payload_loop
 public import FictionetEngineQuicShape.Groups.Connection_after_send
 public import FictionetEngineQuicShape.Groups.testing_Mask
+public import FictionetEngineQuicShape.Groups.recovery_StreamVerdict
+public import FictionetEngineQuicShape.Groups.recovery_SentStatuses
 public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.stream_COUNT_LIMIT
 public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
