@@ -203,16 +203,12 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
   | ping => exact .inl ⟨_, _, .ping⟩
   | ack largest delay first ranges ecn =>
     obtain ⟨-, -, valid, -⟩ := encoded
-    by_cases sent : ∀ n, Covers (AckIntervals largest first ranges) n →
-        (s.sent p.space n).isSome = true
+    by_cases sent : ∀ n, Covers (AckIntervals largest first ranges) n → n < s.next p.space
     · exact .inl ⟨_, _, .ack rfl valid sent⟩
     · refine .inr ⟨_, .ackUnsent rfl valid ?_⟩
       obtain ⟨n, missing⟩ := Classical.not_forall.mp sent
       obtain ⟨covered, absent⟩ := Classical.not_imp.mp missing
-      refine ⟨n, covered, ?_⟩
-      cases record : s.sent p.space n with
-      | none => rfl
-      | some _ => simp [record] at absent
+      exact ⟨n, covered, Nat.le_of_not_lt absent⟩
   | crypto offset data =>
     by_cases old : p.space.rank < s.tlsReadLevel.rank ∧ s.receiveHigh p.space < offset + data.length
     · exact .inr ⟨_, .oldLevel old.1 old.2⟩

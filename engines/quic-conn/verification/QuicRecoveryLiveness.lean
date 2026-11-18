@@ -136,7 +136,7 @@ theorem record_send_sent (s : Machine) (sp : Space) (number bytes : Nat) (header
       (recordSend s sp number bytes header frames).sent space k = none ∨ (space = sp ∧ k = number) := by
   by_cases here : space = sp ∧ k = number
   · exact .inr (.inr here)
-  · have inner : (if Live s.phase then setAt s.sent sp (setAt (s.sent sp) number
+  · have inner : (if Tracked s frames = true then setAt s.sent sp (setAt (s.sent sp) number
         (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
         else s.sent) space k = s.sent space k := by
       split
