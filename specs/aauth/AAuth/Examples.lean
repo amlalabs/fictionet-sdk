@@ -1,6 +1,6 @@
 module
 
-public import AAuth.Agent
+public import AAuth.Trace
 
 namespace AAuth.Examples
 
@@ -360,6 +360,27 @@ public theorem held_grant_replay_returns_result : retainedReplay .hold202 = .ok 
 
 set_option maxRecDepth 4096 in
 public theorem retried_grant_replay_returns_result : retainedReplay .retry401 = .ok (.retained 72) := by rfl
+
+public def replayAfterRetention : Except Error Unit := do
+  let prepared ← prepare .retry401
+  let draft := {profile with retry := .retainedResult}
+  let state : Resource fixture draft :=
+    ⟨prepared.resourceState.jobs, prepared.resourceState.revoked, prepared.resourceState.subjects⟩
+  let (completed, .result (.executed _)) :=
+    state.step draft interface ⟨27, 0, 0, 0⟩ prepared.request | throw .invalidInput
+  let unrelated := {prepared.request with signature := none}
+  let later ← Servers.run draft interface {now := 27, resource := completed}
+    [(⟨88, 0, 0, 0⟩, .tick), (⟨89, 0, 0, 0⟩, .deliver (.resource unrelated))]
+  let fresh ← signAgentRequest (config sender) 90 prepared.grant prepared.request
+  let token ← jwtKey fresh
+  let .auth _ ← validateResourceCredential draft interface later.resource 90 fresh token
+    | throw .invalidJwt
+  match (later.resource.step draft interface ⟨90, 0, 0, 0⟩ fresh).2 with
+  | .failed error => throw error
+  | _ => pure ()
+
+set_option maxRecDepth 4096 in
+public theorem replay_stays_consumed_after_result_retention : replayAfterRetention = .error .gone := by rfl
 
 public def latePoll : Except Error Unit := do
   let p ← prepare .hold202
