@@ -8,7 +8,9 @@ a settled state with the invariant (`Related ∧ Inv ∧ Settled`). Either
 the observation is the view (`obs`) of a spec observation and the call
 is a `ClientTransition` of the spec action the Rust action stands for
 (`act`) with that observation, ending in a state with `Related`, `Inv`
-and `Settled` again; or the call is `Refused`, the state unchanged, and
+and `Settled` again; the transition is a `ClientTransitionFirst`, so a
+choice of offer made in any of its pumps, after any action, is the first
+acceptable collected offer. Or the call is `Refused`, the state unchanged, and
 either the counters are past the machine domain (`ClientWithin`) or the
 spec has no transition for the action. A `Blocked` observation comes
 only from a Receive, carrying the message itself, or from a Probe,
@@ -72,11 +74,11 @@ theorem receive_step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf byt
     {a : DhcpEngineSpec.ClientState} (h : Related (msgOf bytes) c s a)
     (hi : Inv (msgOf bytes) c s a) (hset : Settled c a) (m : Received B) (hd : Decoded bytes m) :
     ∃ o s', Client.receive_step inst cl einst s e m = ok (o, s') ∧
-      ((o = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a (.receive (msgOf bytes m))
+      ((o = .Consumed ∧ ∃ a', ClientTransitionFirst c r a (.receive (msgOf bytes m))
           .consumed a' ∧ Related (msgOf bytes) c s' a' ∧ Inv (msgOf bytes) c s' a' ∧
           Settled c a') ∨
         (o = .Blocked (some m) ∧ s' = s ∧ ¬ DhcpEngineSpec.ClientRoom c a ∧
-          DhcpEngineSpec.ClientTransition c r a (.receive (msgOf bytes m)) .blocked a) ∨
+          ClientTransitionFirst c r a (.receive (msgOf bytes m)) .blocked a) ∨
         (o = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
   have hv : a.now = s.now.val ∧ a.entropyIndex = s.entropy_index.val ∧ a.tries = s.tries.val := by
     obtain ⟨xs, -, rfl⟩ := h.queue; exact ⟨rfl, rfl, rfl⟩
@@ -115,7 +117,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       (∀ back, o = .Blocked back →
         (∃ m, x = .Receive m ∧ back = some m) ∨ (∃ ad res, x = .Probe ad res ∧ back = none)) ∧
       ((∃ ob a', obs (msgOf bytes) s o = some ob ∧
-          DhcpEngineSpec.ClientTransition c r a (act (msgOf bytes) s x) ob a' ∧
+          ClientTransitionFirst c r a (act (msgOf bytes) s x) ob a' ∧
           Related (msgOf bytes) c s' a' ∧ Inv (msgOf bytes) c s' a' ∧ Settled c a') ∨
         (o = .Refused ∧ s' = s ∧
           (¬ ClientWithin a x ∨
@@ -129,7 +131,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       simp only [hs, bind_ok]
       cases b <;> rfl
     rw [hstep]
-    rcases hres with ⟨rfl, a', -, ht, h', hi', hs', -⟩ | ⟨rfl, rfl, hl⟩
+    rcases hres with ⟨rfl, a', -, ht, h', hi', hs'⟩ | ⟨rfl, rfl, hl⟩
     · exact ⟨_, _, rfl, fun _ hm => (by cases hm), fun _ hb => (by cases hb),
         Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
     · refine ⟨_, _, rfl, fun _ hm => (by cases hm), fun _ hb => (by cases hb),

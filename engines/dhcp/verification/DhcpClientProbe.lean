@@ -204,13 +204,13 @@ theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (address : U32) (result : fictionet_engine_dhcp.ProbeResult) :
     ∃ ans s', Client.probe inst cl einst s e address result = ok (ans, s') ∧
       ((ans = .Consumed ∧ Checks a (w32 address) ∧ DhcpEngineSpec.ClientOutputRoom c a ∧
-          ∃ a', DhcpEngineSpec.ClientTransition c r a (.probe (w32 address) (probeResult result))
+          ∃ a', ClientTransitionFirst c r a (.probe (w32 address) (probeResult result))
             .consumed a' ∧ Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (ans = .Consumed ∧ s' = s ∧ ¬ Checks a (w32 address) ∧
-          DhcpEngineSpec.ClientTransition c r a (.probe (w32 address) (probeResult result))
+          ClientTransitionFirst c r a (.probe (w32 address) (probeResult result))
             .consumed a) ∨
         (ans = .Busy ∧ s' = s ∧ Checks a (w32 address) ∧ ¬ DhcpEngineSpec.ClientOutputRoom c a ∧
-          DhcpEngineSpec.ClientTransition c r a (.probe (w32 address) (probeResult result))
+          ClientTransitionFirst c r a (.probe (w32 address) (probeResult result))
             .blocked a) ∨
         (ans = .Refused ∧ s' = s ∧
           (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
@@ -229,8 +229,8 @@ theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       have hc : ¬ Checks a (w32 address) := by
         rintro ⟨x, hx, -⟩; rw [hca, hL] at hx; cases hx
       refine ⟨.Consumed, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, hc, ?_⟩)⟩
-      exact .step (.staleProbe (hset.pump r) fun x hx => by rw [hca, hL] at hx; cases hx)
-        (hset.pump r)
+      exact .step (.staleProbe (hset.pumpFirst r) fun x hx => by rw [hca, hL] at hx; cases hx)
+        (hset.pumpFirst r)
     | some L =>
       have hchk : Checks a (w32 address) ↔ L.configuration.address = address := by
         unfold Checks; rw [hca, hL]
@@ -259,35 +259,35 @@ theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
           | Clear =>
             obtain ⟨s1, hs1, h1, hfr⟩ := bind_spec (inst := inst) (cl := cl) hf h
               (by unfold DhcpEngineSpec.ClientOutputRoom at hroom; omega) hL
-            have hop : DhcpEngineSpec.ClientOperation c r a (.probe (w32 address) .clear) .consumed
+            have hop : ClientOperationFirst c r a (.probe (w32 address) .clear) .consumed
                 (DhcpEngineSpec.bindClient c a (lease msg c.fallback L)) :=
-              .clear (x := ⟨lease msg c.fallback L⟩) (hset.pump r) hcand haddr hroom
+              .clear (x := ⟨lease msg c.fallback L⟩) (hset.pumpFirst r) hcand haddr hroom
             obtain ⟨hi1, hb1⟩ := Inv.effects hi hn' hix' ht' (bind_effects c a _) hfr
-              (DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge)
+              (DhcpEngineSpec.ClientOutputBound.operation_charge hop.op hi.charge)
               (candidatePhase_none rfl)
             obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
             exact ⟨.Consumed, s2, by simp [hs1, hs2], Or.inl ⟨rfl, hc, hroom, a2, .step hop hp,
-              h2, hi2, settled_of_pump hp⟩⟩
+              h2, hi2, settled_of_pumpFirst hp⟩⟩
           | InUse =>
             obtain ⟨s1, hs1, h1, hfr⟩ := decline_spec (inst := inst) (cl := cl) he h hi.within
               (by unfold DhcpEngineSpec.ClientOutputRoom at hroom; omega) hL
-            have hop : DhcpEngineSpec.ClientOperation c r a (.probe (w32 address) .inUse) .consumed
+            have hop : ClientOperationFirst c r a (.probe (w32 address) .inUse) .consumed
                 (DhcpEngineSpec.declineClient c r a (lease msg c.fallback L)) :=
-              .conflict (x := ⟨lease msg c.fallback L⟩) (hset.pump r) hcand haddr hroom
+              .conflict (x := ⟨lease msg c.fallback L⟩) (hset.pumpFirst r) hcand haddr hroom
             obtain ⟨hi1, hb1⟩ := Inv.effects hi hn' hix' ht' (decline_effects c r a _) hfr
-              (DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge)
+              (DhcpEngineSpec.ClientOutputBound.operation_charge hop.op hi.charge)
               (candidatePhase_restart r _ _)
             obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
             exact ⟨.Consumed, s2, by simp [hs1, hs2], Or.inl ⟨rfl, hc, hroom, a2, .step hop hp,
-              h2, hi2, settled_of_pump hp⟩⟩
+              h2, hi2, settled_of_pumpFirst hp⟩⟩
         · rw [decide_eq_false hroom]; simp only [Bool.false_eq_true, ↓reduceIte]
           exact ⟨.Busy, s, rfl, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, hc, hroom,
-            .step (.fullProbe (x := ⟨lease msg c.fallback L⟩) (hset.pump r) hcand haddr hroom)
-              (hset.pump r)⟩))⟩
+            .step (.fullProbe (x := ⟨lease msg c.fallback L⟩) (hset.pumpFirst r) hcand haddr hroom)
+              (hset.pumpFirst r)⟩))⟩
       · simp only [eq_false hadr, ↓reduceIte]
         have hc : ¬ Checks a (w32 address) := fun h => hadr (hchk.mp h)
         refine ⟨.Consumed, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, hc, ?_⟩)⟩
-        exact .step (.staleProbe (hset.pump r) fun x hx hxa => hc ⟨x, hx, hxa⟩) (hset.pump r)
+        exact .step (.staleProbe (hset.pumpFirst r) fun x hx hxa => hc ⟨x, hx, hxa⟩) (hset.pumpFirst r)
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]

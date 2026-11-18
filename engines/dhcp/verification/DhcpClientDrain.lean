@@ -53,9 +53,9 @@ theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ o s', Client.drain inst cl einst s e = ok (o, s') ∧
       ((o = none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧ Settled c a ∧
-          DhcpEngineSpec.ClientTransition c r a .drain (.output none) a) ∨
+          ClientTransitionFirst c r a .drain (.output none) a) ∨
         (∃ x, o = some x ∧ a.outputs.head? = some (output msg s.config s.fallback s.prl_filtered x) ∧
-          ∃ a', DhcpEngineSpec.ClientTransition c r a .drain
+          ∃ a', ClientTransitionFirst c r a .drain
               (.output (some (output msg s.config s.fallback s.prl_filtered x))) a' ∧
             Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (o = none ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
@@ -84,7 +84,7 @@ theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     refine ⟨none, { s with outputs := q }, rfl, Or.inl ⟨rfl, by simp [view], ?_, ?_, hset, ?_⟩⟩
     · exact ⟨h.fixed, h.rows, [], hq', by simp [view, offers]⟩
     · exact ⟨hi.within, hi.started, hi.requested, hi.charge, hi.facts, hi.chosen, hi.ahead, hi.candidate⟩
-    · exact .step (.drainEmpty _ (by simp [view])) (hset.pump r)
+    · exact .step (.drainEmpty _ (by simp [view])) (hset.pumpFirst r)
   | cons x rest =>
     simp only [List.head?_cons]
     obtain ⟨i, hi1, hiv⟩ : ∃ i, (if s.release_ahead > 0#usize then s.release_ahead - 1#usize
@@ -110,7 +110,7 @@ theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         (by simpa [view] using ht)
     obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf h1 hi1' hb
     refine ⟨some x, s', by simp [hs'], Or.inr (Or.inl ⟨x, rfl, by simp [view], a', ?_, h', hi',
-      settled_of_pump hp⟩)⟩
+      settled_of_pumpFirst hp⟩)⟩
     refine .step (.drain _ (output msg s.config s.fallback s.prl_filtered x)
       (rest.map (output msg s.config s.fallback s.prl_filtered)) (by simp [view])) ?_
     simpa [view] using hp
@@ -124,10 +124,10 @@ theorem drain_step_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ obs s', Client.drain_step inst cl einst s e = ok (obs, s') ∧
       ((obs = .Output none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧
-          Settled c a ∧ DhcpEngineSpec.ClientTransition c r a .drain (.output none) a) ∨
+          Settled c a ∧ ClientTransitionFirst c r a .drain (.output none) a) ∨
         (∃ x a', obs = .Output (some x) ∧
           a.outputs.head? = some (output msg s.config s.fallback s.prl_filtered x) ∧
-          DhcpEngineSpec.ClientTransition c r a .drain
+          ClientTransitionFirst c r a .drain
             (.output (some (output msg s.config s.fallback s.prl_filtered x))) a' ∧
           Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (obs = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
@@ -172,10 +172,10 @@ theorem step_drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ obs s', Client.step inst cl einst s e .Drain = ok (obs, s') ∧
       ((obs = .Output none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧
-          Settled c a ∧ DhcpEngineSpec.ClientTransition c r a .drain (.output none) a) ∨
+          Settled c a ∧ ClientTransitionFirst c r a .drain (.output none) a) ∨
         (∃ x a', obs = .Output (some x) ∧
           a.outputs.head? = some (output msg s.config s.fallback s.prl_filtered x) ∧
-          DhcpEngineSpec.ClientTransition c r a .drain
+          ClientTransitionFirst c r a .drain
             (.output (some (output msg s.config s.fallback s.prl_filtered x))) a' ∧
           Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (obs = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by

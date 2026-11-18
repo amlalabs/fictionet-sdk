@@ -22,7 +22,7 @@ From the client's start, through the Interface:
 
 Steps 1 to 3 go through `advance` with an `_only` inversion; step 4 goes
 through `advance` for the spec transition and `rust_tick_chooses` (the
-translated `tick`, through `tick_spec` and `pump_chooses`) for the
+translated `tick`, through `step_first`) for the
 successor the Rust takes. -/
 
 set_option maxRecDepth 8192
@@ -38,12 +38,12 @@ open DhcpEngineSpec (ClientState ClientAction ClientObservation ClientTransition
   ClientTimer ClientOperation)
 open DhcpEngineSpec.Satisfiable (exampleClient exampleEntropy ethernetPayload)
 
-/-! ## The Rust's choice at a tick -/
+/-! ## The Rust's choice -/
 
 /-- A tick the Interface takes, from a reached client whose choice timer
 falls due at the new time with room: the client after it stands for a
-state the spec's pump reaches from the choice of the first acceptable
-collected offer. -/
+state the pump reaches from the choice of the first acceptable collected
+offer, each later choice the first acceptable one too (`step_first`). -/
 theorem rust_tick_chooses {OFFERS OUT : Usize} {c : DhcpEngineSpec.ClientConfig}
     {r : DhcpEngineSpec.Entropy} {s s' : Client (Slice U8) OFFERS OUT} {a : ClientState}
     {acts : List ClientAction} {os : List ClientObservation}
@@ -53,30 +53,38 @@ theorem rust_tick_chooses {OFFERS OUT : Usize} {c : DhcpEngineSpec.ClientConfig}
     (hroom : DhcpEngineSpec.ClientOutputRoom c { a with now := a.now + ms })
     {m : DhcpEngineSpec.Message}
     (hm : a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m) :
-    ∃ a', ClientPump c r (DhcpEngineSpec.chooseOffer c r { a with now := a.now + ms } m) a' ∧
+    ∃ a', ClientPumpFirst c r (DhcpEngineSpec.chooseOffer c r { a with now := a.now + ms } m) a' ∧
       viewOf OFFERS OUT c (some s') = a' := by
-  cases hra : rustAction OFFERS OUT s (.tick ms) with
-  | none => simp [rustStep, hra] at he
-  | some y =>
-    obtain ⟨hy, -⟩ := rustAction_some hra
-    cases y with
-    | Tick t =>
-      simp only [act, DhcpEngineSpec.ClientAction.tick.injEq] at hy
-      subst hy
-      obtain ⟨b, s'', hs, hres⟩ := tick_spec (inst := Examples.sliceRef)
-        (cl := Examples.sliceClone) (specEntropy_rel r) Examples.slice_faithful hr.related
-        hr.inv t
-      have hcall : Client.step Examples.sliceRef Examples.sliceClone (specEntropy r) s ()
-          (.Tick t) = ok (if b then Observation.Consumed else Observation.Refused, s'') := by
-        unfold Client.step
-        simp only [hs, bind_ok]
-        cases b <;> rfl
-      simp only [rustStep, hra, valueOf_ok hcall, Prod.mk.injEq, Option.some.injEq] at he
-      obtain ⟨hob, rfl⟩ := he
-      rcases hres with ⟨rfl, a', -, -, h', -, -, hch⟩ | ⟨rfl, -, -⟩
-      · exact ⟨a', hch m hk hroom hm, viewOf_related h'⟩
-      · simp [obs] at hob
-    | _ => simp [act] at hy
+  obtain ⟨op, hp⟩ := step_first hr he
+  cases op with
+  | tick hp0 =>
+    exact ⟨_, hp0.chooses hk hroom hm, Settled.pump_eq (settled_of_pumpFirst hp0) hp.pump⟩
+
+/-- A drain the Interface takes, from a reached client with `o` at the
+head of its queue, after which the choice timer is due with room: the
+drain returns `o`, and the client after it stands for a state the pump
+reaches from the choice of the first acceptable collected offer. -/
+theorem rust_drain_chooses {OFFERS OUT : Usize} {c : DhcpEngineSpec.ClientConfig}
+    {r : DhcpEngineSpec.Entropy} {s s' : Client (Slice U8) OFFERS OUT} {a : ClientState}
+    {acts : List ClientAction} {os : List ClientObservation}
+    (hr : Reached Examples.readSlice c r s a acts os) {o : DhcpEngineSpec.ClientOutput}
+    {rest : List DhcpEngineSpec.ClientOutput} (ho : a.outputs = o :: rest)
+    {ob : ClientObservation} (he : rustStep OFFERS OUT r (some s) .drain = (some ob, some s'))
+    (hk : DhcpEngineSpec.timerKind c { a with outputs := rest } = some .choose)
+    (hroom : DhcpEngineSpec.ClientOutputRoom c { a with outputs := rest })
+    {m : DhcpEngineSpec.Message}
+    (hm : a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m) :
+    ob = .output (some o) ∧
+      ClientPumpFirst c r (DhcpEngineSpec.chooseOffer c r { a with outputs := rest } m)
+        (viewOf OFFERS OUT c (some s')) := by
+  obtain ⟨op, hp⟩ := step_first hr he
+  cases op with
+  | drainEmpty hnil => rw [ho] at hnil; cases hnil
+  | drain o' rest' hout =>
+    rw [ho] at hout
+    simp only [List.cons.injEq] at hout
+    obtain ⟨rfl, rfl⟩ := hout
+    exact ⟨rfl, hp.chooses hk hroom hm⟩
 
 /-! ## The configuration -/
 
@@ -233,26 +241,27 @@ theorem two_tick_only {o : ClientObservation} {t : ClientState}
 
 /-- Receiving an offer in SELECTING from a quiet state with room, into a
 quiet state: it is collected, and nothing else. -/
-theorem collect_only {s : ClientState} {m : DhcpEngineSpec.Message}
-    (hq : DhcpEngineSpec.timerKind twoClient s = none)
-    (hroom : DhcpEngineSpec.ClientRoom twoClient s)
-    (hsel : s.phase = .selecting) (hact : DhcpEngineSpec.actionable twoClient s m = true)
-    (hq' : DhcpEngineSpec.timerKind twoClient (DhcpEngineSpec.collectOffer twoClient s m) = none)
+theorem collect_only {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy}
+    {s : ClientState} {m : DhcpEngineSpec.Message}
+    (hq : DhcpEngineSpec.timerKind c s = none)
+    (hroom : DhcpEngineSpec.ClientRoom c s)
+    (hsel : s.phase = .selecting) (hact : DhcpEngineSpec.actionable c s m = true)
+    (hq' : DhcpEngineSpec.timerKind c (DhcpEngineSpec.collectOffer c s m) = none)
     {o : ClientObservation} {t : ClientState}
-    (h : ClientTransition twoClient exampleEntropy s (.receive m) o t) :
-    o = .consumed ∧ t = DhcpEngineSpec.collectOffer twoClient s m := by
+    (h : ClientTransition c r s (.receive m) o t) :
+    o = .consumed ∧ t = DhcpEngineSpec.collectOffer c s m := by
   obtain ⟨op, hp⟩ := h
   cases op with
   | receive hp0 _ hin =>
-    rw [two_pump hq hp0] at hin
+    rw [Settled.pump_eq (Or.inl hq) hp0] at hin
     cases hin with
     | discard ha => rw [hact] at ha; cases ha
-    | offer => exact ⟨rfl, two_pump hq' hp⟩
+    | offer => exact ⟨rfl, Settled.pump_eq (Or.inl hq') hp⟩
     | inform _ hph => rw [hsel] at hph; cases hph
     | nak hty hph => exact absurd hsel hph
     | ack hty _ hph => exact absurd hsel hph
   | fullReceive hp0 hnr =>
-    rw [two_pump hq hp0] at hnr
+    rw [Settled.pump_eq (Or.inl hq) hp0] at hnr
     exact absurd hroom hnr
 
 theorem recvA_enabled : ClientTransition twoClient exampleEntropy t3
@@ -362,7 +371,7 @@ theorem two_offers (enc : Dhcp.Interface.Encoder) :
   obtain ⟨o6, s6, he6, ht6, -, hreach6⟩ := advance hr5 hreach5 (x := .tick 1000)
     (within_of (by decide)) trivial ⟨_, _, tick_first⟩
   obtain ⟨a6, hp6, hv6⟩ := rust_tick_chooses hr5 he6 t5'_due t5'_room t5_first
-  rw [two_pump t6_quiet hp6] at hv6
+  rw [two_pump t6_quiet hp6.pump] at hv6
   obtain rfl : o6 = .consumed := by
     obtain ⟨op, -⟩ := ht6
     cases op with
@@ -377,4 +386,5 @@ end Witness
 end DhcpClient
 
 #print axioms DhcpClient.Witness.rust_tick_chooses
+#print axioms DhcpClient.Witness.rust_drain_chooses
 #print axioms DhcpClient.Witness.two_offers

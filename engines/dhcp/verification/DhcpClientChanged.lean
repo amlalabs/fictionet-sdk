@@ -35,10 +35,10 @@ theorem changed_inv {s s' : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState
     (hi : Inv msg c s a) (hset : Settled c a) (hroom : DhcpEngineSpec.ClientOutputRoom c a)
     (hix : a.entropyIndex ≤ limit)
     (hfr : Frame msg c s s') : Inv msg c s' (changedState r a) := by
-  have hop : DhcpEngineSpec.ClientOperation c r a (.command .networkChanged) .consumed
-      (changedState r a) := .changed (hset.pump r) hroom
-  refine ⟨?_, ?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge,
-    hfr.facts hi.facts, hfr.chosen hi.chosen, ?_, candidatePhase_operation hi.candidate hop⟩
+  have hop : ClientOperationFirst c r a (.command .networkChanged) .consumed
+      (changedState r a) := .changed (hset.pumpFirst r) hroom
+  refine ⟨?_, ?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop.op hi.charge,
+    hfr.facts hi.facts, hfr.chosen hi.chosen, ?_, candidatePhase_operation hi.candidate hop.op⟩
   · obtain ⟨-, -, fn, fi, ft, -⟩ := boot_fields r { a with lease := none, outputs := a.outputs ++
       (a.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) } a.lease
     obtain ⟨h1, h2, h3⟩ := hi.within
@@ -150,11 +150,11 @@ theorem command_changed_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ ans s', Client.command inst cl einst s e Command.NetworkChanged = ok (ans, s') ∧
-      ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a
+      ((ans = .Consumed ∧ ∃ a', ClientTransitionFirst c r a
           (.command (command msg s .NetworkChanged)) .consumed a' ∧
           Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (ans = .Busy ∧ s' = s ∧
-          DhcpEngineSpec.ClientTransition c r a (.command (command msg s .NetworkChanged))
+          ClientTransitionFirst c r a (.command (command msg s .NetworkChanged))
             .busy a) ∨
         (ans = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
   unfold Client.command
@@ -181,11 +181,11 @@ theorem command_changed_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         · rw [fi]; simp only; rw [hv.2.1]; unfold limit at *; omega
         · rw [ft]; unfold limit; omega
       obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb
-      refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pump hp⟩⟩
-      exact .step (.changed (hset.pump r) hroom) hp
+      refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pumpFirst hp⟩⟩
+      exact .step (.changed (hset.pumpFirst r) hroom) hp
     · simp only [hroom, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pump r) hroom)
-        (hset.pump r)⟩)⟩
+      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pumpFirst r) hroom)
+        (hset.pumpFirst r)⟩)⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]

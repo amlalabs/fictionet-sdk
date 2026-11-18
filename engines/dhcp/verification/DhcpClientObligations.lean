@@ -318,7 +318,7 @@ theorem step_taken {r : DhcpEngineSpec.Entropy}
   rw [hyx] at hres
   rcases hres with ⟨ob, a', hob, ht, h', hi', hs'⟩ | ⟨-, -, hn | hn⟩
   · have hv := viewOf_related (OFFERS := OFFERS) h'
-    refine ⟨ob, s', ?_, hv ▸ ht, hv ▸ ⟨.append hr.run ht, h', hi', hs'⟩⟩
+    refine ⟨ob, s', ?_, hv ▸ ht.spec, hv ▸ ⟨.append hr.run ht.spec, h', hi', hs'⟩⟩
     simp only [rustStep, hra, valueOf_ok hs, hob]
   · exact absurd hyw hn
   · obtain ⟨o', t, ht⟩ := hen
@@ -334,6 +334,30 @@ theorem step_taken_fits {r : DhcpEngineSpec.Entropy}
       ClientTransition c r a x ob (viewOf OFFERS OUT c (some s')) ∧
       Reached readSlice c r s' (viewOf OFFERS OUT c (some s')) (acts ++ [x]) (os ++ [ob]) :=
   step_taken hr hw (convert hr.related x hw hf) hen
+
+/-- Every step the translated client takes from a reached client, after
+any action, is the transition the Rust takes (`ClientTransitionFirst`): a
+choice of offer in any of its pumps is the first acceptable collected
+offer. -/
+theorem step_first {r : DhcpEngineSpec.Entropy}
+    {s s' : Client (Slice U8) OFFERS OUT} {a : ClientState} {acts : List ClientAction}
+    {os : List ClientObservation} (hr : Reached readSlice c r s a acts os) {x : ClientAction}
+    {ob : ClientObservation} (he : rustStep OFFERS OUT r (some s) x = (some ob, some s')) :
+    ClientTransitionFirst c r a x ob (viewOf OFFERS OUT c (some s')) := by
+  cases hra : rustAction OFFERS OUT s x with
+  | none => simp [rustStep, hra] at he
+  | some y =>
+    obtain ⟨hy, hyd⟩ := rustAction_some hra
+    obtain ⟨o, s'', hs, -, -, hres⟩ := step_spec (inst := sliceRef) (cl := sliceClone)
+      slice_bytes slice_faithful (specEntropy_rel r) hr.related hr.inv hr.settled y hyd
+    simp only [rustStep, hra, valueOf_ok hs, Prod.mk.injEq, Option.some.injEq] at he
+    obtain ⟨hob, rfl⟩ := he
+    rcases hres with ⟨ob', a', hob', ht, h', -, -⟩ | ⟨rfl, -, -⟩
+    · rw [hob'] at hob
+      cases hob
+      rw [viewOf_related h', ← hy]
+      exact ht
+    · simp [obs] at hob
 
 /-- A step outside the domain, with no Rust action standing for it, or
 with no spec transition, is refused: no observation, and the client is
@@ -362,7 +386,7 @@ theorem step_refused {r : DhcpEngineSpec.Entropy}
           rcases hn with hn | hn | hn
           · exact hn (hy ▸ within_act_iff.mp hw)
           · exact hn ⟨y, hy, hyd⟩
-          · exact hn _ _ ht
+          · exact hn _ _ ht.spec
         · exact hs
       · exact step_outside (inst := sliceRef) (cl := sliceClone) (einst := specEntropy r)
           (e := ()) hr.related y hw
@@ -658,6 +682,7 @@ end DhcpClient
 
 #print axioms DhcpClient.rust_laws
 #print axioms DhcpClient.client_obligations
+#print axioms DhcpClient.step_first
 #print axioms DhcpClient.step_refused
 #print axioms DhcpClient.refused_iff
 #print axioms DhcpClient.rust_refused

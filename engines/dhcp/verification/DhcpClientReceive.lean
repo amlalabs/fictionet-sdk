@@ -120,11 +120,11 @@ theorem receive_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     {a : DhcpEngineSpec.ClientState} (h : Related (msgOf bytes) c s a)
     (hi : Inv (msgOf bytes) c s a) (hset : Settled c a) (m : Received B) (hd : Decoded bytes m) :
     ∃ ret s', Client.receive inst cl einst s e m = ok (ret, s') ∧
-      ((ret = none ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a (.receive (msgOf bytes m))
+      ((ret = none ∧ ∃ a', ClientTransitionFirst c r a (.receive (msgOf bytes m))
           .consumed a' ∧ Related (msgOf bytes) c s' a' ∧ Inv (msgOf bytes) c s' a' ∧
           Settled c a') ∨
         (ret = some m ∧ s' = s ∧ ¬ DhcpEngineSpec.ClientRoom c a ∧
-          DhcpEngineSpec.ClientTransition c r a (.receive (msgOf bytes m)) .blocked a) ∨
+          ClientTransitionFirst c r a (.receive (msgOf bytes m)) .blocked a) ∨
         (ret = some m ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
   unfold Client.receive
   rw [within_spec]
@@ -140,17 +140,17 @@ theorem receive_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       simp only [bind_ok, ↓reduceIte]
       obtain ⟨s1, hs1, a1, hstep, h1, hfr⟩ := input_spec (inst := inst) (cl := cl) hb hf he h hi
         hroom m hd
-      have hop : DhcpEngineSpec.ClientOperation c r a (.receive (msgOf bytes m)) .consumed a1 :=
-        .receive (hset.pump r) hroom hstep
+      have hop : ClientOperationFirst c r a (.receive (msgOf bytes m)) .consumed a1 :=
+        .receive (hset.pumpFirst r) hroom hstep
       obtain ⟨hi1, hb1⟩ := Inv.input hi (hv.1 ▸ hn) (hv.2.1 ▸ hix) (hv.2.2 ▸ ht) hstep hfr
-        (DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge)
+        (DhcpEngineSpec.ClientOutputBound.operation_charge hop.op hi.charge)
       obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
       exact ⟨none, s2, by simp [hs1, hs2], Or.inl ⟨rfl, a2, .step hop hp, h2, hi2,
-        settled_of_pump hp⟩⟩
+        settled_of_pumpFirst hp⟩⟩
     · rw [decide_eq_false hroom]
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
       exact ⟨some m, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, hroom,
-        .step (.fullReceive (hset.pump r) hroom) (hset.pump r)⟩)⟩
+        .step (.fullReceive (hset.pumpFirst r) hroom) (hset.pumpFirst r)⟩)⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]

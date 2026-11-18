@@ -24,6 +24,17 @@ open TableProofs (ok_of_spec)
 
 namespace DhcpClient
 
+/-- No timer step is enabled: none is due, or the due one waits for room.
+Then `ClientPump c r a a` for every entropy source. Every call that ends
+with the pump leaves a settled state (`settled_of_pump`), and a call that
+does not pump first starts the spec's transition from there. -/
+def Settled (c : DhcpEngineSpec.ClientConfig) (a : DhcpEngineSpec.ClientState) : Prop :=
+  DhcpEngineSpec.timerKind c a = none ∨
+    (¬ DhcpEngineSpec.ClientOutputRoom c a ∧
+      DhcpEngineSpec.timerKind c a ≠ some .expire ∧
+      DhcpEngineSpec.timerKind c a ≠ some .candidateExpire ∧
+      DhcpEngineSpec.timerKind c a ≠ some .renew ∧ DhcpEngineSpec.timerKind c a ≠ some .rebind)
+
 section Client
 
 variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)}
@@ -236,7 +247,7 @@ theorem lease_of_kind {a : DhcpEngineSpec.ClientState} {k : DhcpEngineSpec.Timer
     rcases hkk with rfl | rfl <;> split_ifs at hk <;> simp_all
 
 /-- `fire`: one `ClientTimer` step to a related state, or no step with the
-state unchanged and `ClientPump` ending there (`done` with no timer due,
+state unchanged and `Settled` (the pump ends there: `done` with no timer due,
 `full` when the due timer waits for room). -/
 theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
@@ -245,7 +256,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (hcharge : DhcpEngineSpec.ClientOutputBound.charge a ≤ c.outputCapacity)
     (hfacts : OfferFacts msg c s) (hch : ∀ o, s.chosen = some o → OfferFact msg c o) :
     ∃ b s', Client.fire inst cl einst s e = ok (b, s') ∧
-      ((b = false ∧ s' = s ∧ DhcpEngineSpec.ClientPump c r a a ∧
+      ((b = false ∧ s' = s ∧ Settled c a ∧
           (DhcpEngineSpec.timerKind c a = none ∨ ¬ DhcpEngineSpec.ClientOutputRoom c a)) ∨
         (b = true ∧ Frame msg c s s' ∧
             ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ FirstChoice c r a a' ∧ Related msg c s' a')) := by
@@ -257,7 +268,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
       DhcpEngineSpec.timerKind c a = some .expire ∨
       DhcpEngineSpec.timerKind c a = some .candidateExpire →
       ∃ b s', Client.fire inst cl einst s e = ok (b, s') ∧
-        ((b = false ∧ s' = s ∧ DhcpEngineSpec.ClientPump c r a a ∧
+        ((b = false ∧ s' = s ∧ Settled c a ∧
           (DhcpEngineSpec.timerKind c a = none ∨ ¬ DhcpEngineSpec.ClientOutputRoom c a)) ∨
           (b = true ∧ Frame msg c s s' ∧
             ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ FirstChoice c r a a' ∧ Related msg c s' a')) := by
@@ -265,7 +276,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
     obtain ⟨b, s', hs', hr⟩ := fire_expiry (inst := inst) (cl := cl) he h hw hstart hcharge hk
     refine ⟨b, s', hs', ?_⟩
     rcases hr with ⟨hb, hs, hnone⟩ | hstep
-    · exact Or.inl ⟨hb, hs, DhcpEngineSpec.ClientPump.done _ hnone, Or.inl hnone⟩
+    · exact Or.inl ⟨hb, hs, Or.inl hnone, Or.inl hnone⟩
     · obtain ⟨hb, hfr, a', hstep, hr'⟩ := hstep
       refine Or.inr ⟨hb, hfr, a', hstep, fun hc => ?_, hr'⟩
       rcases hk with hk | hk | hk <;> rw [hk] at hc <;> cases hc
@@ -277,7 +288,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
     have hord : ∀ k', (k' = .Choose ∨ k' = .Start ∨ k' = .Retry ∨ k' = .GiveUp) →
         DhcpEngineSpec.timerKind c a = some (timerKind k') →
         ∃ b s', Client.fire_ordinary inst cl einst s e k' = ok (b, s') ∧
-          ((b = false ∧ s' = s ∧ DhcpEngineSpec.ClientPump c r a a ∧
+          ((b = false ∧ s' = s ∧ Settled c a ∧
             (DhcpEngineSpec.timerKind c a = none ∨ ¬ DhcpEngineSpec.ClientOutputRoom c a)) ∨
             (b = true ∧ Frame msg c s s' ∧
             ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ FirstChoice c r a a' ∧ Related msg c s' a')) := by
@@ -286,7 +297,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
         htries hfacts hch k' hk' hkk
       refine ⟨b, s', hs', ?_⟩
       rcases hr with ⟨hb, hs, hnr⟩ | hstep
-      · refine Or.inl ⟨hb, hs, DhcpEngineSpec.ClientPump.full _ hnr ?_ ?_ ?_ ?_, Or.inr hnr⟩ <;>
+      · refine Or.inl ⟨hb, hs, Or.inr ⟨hnr, ?_, ?_, ?_, ?_⟩, Or.inr hnr⟩ <;>
           rw [hkk] <;> rcases hk' with rfl | rfl | rfl | rfl <;> simp [timerKind]
       · exact Or.inr hstep
     -- T1 and T2.
@@ -382,7 +393,7 @@ theorem fire_ordinary_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
 
 /-- `fire` under the client invariant: one `ClientTimer` step to a
 related state that again has `Inv`, with one step of the budget used; or
-no step, with the state unchanged and `ClientPump` ending there (`done`
+no step, with the state unchanged and `Settled` (the pump ends there: `done`
 with no timer due, `full` when the due timer waits for room). So `fire`
 applies again to its own output while the budget lasts. A choice is of
 the first acceptable offer (`FirstChoice`). -/
@@ -390,7 +401,7 @@ theorem fire_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
     (hi : Inv msg c s a) {n : Nat} (hb : Budget (n + 1) a) :
     ∃ b s', Client.fire inst cl einst s e = ok (b, s') ∧
-      ((b = false ∧ s' = s ∧ DhcpEngineSpec.ClientPump c r a a ∧
+      ((b = false ∧ s' = s ∧ Settled c a ∧
           (DhcpEngineSpec.timerKind c a = none ∨ ¬ DhcpEngineSpec.ClientOutputRoom c a)) ∨
         (b = true ∧ ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ FirstChoice c r a a' ∧ Related msg c s' a' ∧
           Inv msg c s' a' ∧ Budget n a')) := by
