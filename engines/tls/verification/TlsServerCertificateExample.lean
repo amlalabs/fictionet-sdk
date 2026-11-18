@@ -300,7 +300,9 @@ theorem certCertificateStep :
         exact ⟨fun h => (by cases h), fun _ => ⟨certLeaf, [], [0x0807], 0x0807, rfl, helloSigs,
           List.mem_singleton_self _, List.mem_singleton_self _, rfl⟩, fun _ => fits,
           fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim⟩
-      · intro leaf rest _ _ fs _ f _ recognized
+      · intro leaf rest _
+        refine ⟨fun _ => rfl, fun h => by simp [certConfig, serverConfig] at h, ?_⟩
+        intro _ fs _ f _ recognized
         simp at recognized)
     (by
       refine ⟨?_, by decide +kernel⟩
