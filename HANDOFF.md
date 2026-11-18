@@ -34,19 +34,66 @@ Scratch scripts (not in the repo):
 - `cargo.sh`: cargo test, clippy `--no-deps -D warnings`, fmt `--check`.
 - `aeneas.sh [--check]`: `cargo xtask aeneas engine-ip` with the pinned translators.
 - `lake.sh [targets]`: `lake build --wfail` of `engines/ip/verification`
-  against the private library (points the tracked manifest at it for the
-  build and restores it after; never commit it changed).
+  against the private library. `lake-manifest.json` is generated and
+  git-ignored (`cand6j-env.sh` moves stale copies aside); Lake regenerates
+  it, including the `codecMeaning` path dependency added in round 10.
 - `gate.sh`: `cargo xtask verify engines/ip/verification`. Do not run
   `lake.sh` while it runs (same `.lake`).
 - `splice.py TARGET START END FILE`: replace lines [START, END) with a file.
 - `cargo bench -p fictionet-engine-ip --bench engine`: divan with `bench-support`.
 
-No Agent tool was available in rounds 7 to 9, so the brief's forks (A: IPv6
+No Agent tool was available in rounds 7 to 10, so the brief's forks (A: IPv6
 Rust, B: receive proofs, C: send proofs) have not started. `Rel` changed in
-round 9 (f0e1020878: `valid`; 1843f5ef1f: `OutgoingIn` body); fork from
-f0e1020878 or later.
+round 10 (d3dc2052f1: `OutgoingIn` states type, reserved octets, family and
+draft bound); fork from d3dc2052f1 or later.
 
-## Round 9: what changed
+## Round 10: what changed
+
+- **afcf57a15d, Fable round-9 findings 1 and 2.** `HandlesKept`'s forward
+  clause is `h.serial < s.next_serial → Names s h row → Names s' h row ∨
+  ∀ row', ¬ Names s' h row'`, which composes; `HandlesKept.trans` is back.
+  New `HandleIssued s (.Deliver d h)`: `HandleFresh` and `Names s h
+  h.row.val` (the state right after the step that queues the delivery).
+  `HandlesKept.issued`: from issue, over any kept run, the handle names its
+  row holding `d`, or names nothing. `release_refines`'s refusal side drops
+  the conjunct that restated "names no row" (`names_none_rows` is gone).
+  `release_issued`: for a handle issued with `d`, a taken release removes
+  exactly `d`; a refusal means the handle that named `d`'s row at issue
+  names nothing now. `HandleIssued` is not in `Rel` (Fable asked for
+  `∃ row, Names` inside `HandleFresh`): a caller may release a queued
+  delivery by a guessed handle before taking its `Deliver`, and `Rel` must
+  survive that. So the step that queues a `Deliver` concludes `HandleIssued`.
+- **08604e9b5e and d3dc2052f1, finding 3.** `OutgoingIn` no longer assumes
+  `data = body`. It states `QueuedKind` (v4 0, 3, 11, 12; v6 1, 3, 4, 129),
+  `RestOk` (reserved octets zero: v4 type 3 code 4 only the low 16 bits,
+  other type 3 and type 11 all zero, type 12 the low 24 bits zero; v6 types
+  1 and 3 zero), `isV6 source = isV6 destination`, and
+  `8 + data ≤ maxDraft`. Spec: `emitIcmpNoRoute` takes `IcmpEncoded o
+  payload` and refuses with `o.request payload`, the octets the sending
+  transitions would send; `IcmpMessage.body` is gone. Rust: `icmp_header`
+  (split out of `encode_icmp`); `request_of` builds header and data in a
+  draft. New `IpRustEncode.lean`: `put16/32/128_spec` (`Put`),
+  `pseudo_octets`, `icmp_header_ok`, `icmp_header_spec` (header ++ data is
+  `IcmpEncoded` for the waiting message), `request_of_spec`. The package
+  now requires `codecMeaning` (Internet checksum meaning). Test
+  `an_unroutable_icmp_message_is_refused_with_its_encoding`.
+- **ca676c12f7, finding 4.** `IpRustRun.run` (the settings run is now
+  `run_settings`, which also states its end state) goes on: `source_for4`
+  for 8.8.8.8 returns true, the spec admits `sourceFor`, and `take_received`
+  hands up `Source (some (V4 192.0.2.1))`; then `source_for6` and
+  `take_received` hand up `Source (some (V6 2001:db8::1))`. `Rel` at every
+  state.
+
+## Fable check of round 9: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `HandlesKept.trans` deleted; forward clause not transitive | Confirmed, fixed (afcf57a15d) as Fable proposed: transitive forward clause, `trans` restored. Release proves it from `names_kept_remove` (the emptied row is the handle's row) and `names_after_remove`. |
+| 2 | `release_refines` refusal conjunct restates "names no row"; at-issue fact unstated | Confirmed. Restated conjunct dropped; `HandleIssued`, `HandlesKept.issued`, `release_issued` added (afcf57a15d). Deviation: the at-issue fact is a separate predicate, not part of `HandleFresh` in `Rel`, for the reason above. Open: the step that queues a `Deliver` (`packet4_refines`, `packet6_refines`, step 6) must conclude `HandleIssued s' (.Deliver d h)`. |
+| 3 | `request_of_spec` assumes `data = body`; refusal fitted to the engine | Confirmed, fixed (08604e9b5e, d3dc2052f1): the equation is gone from `OutgoingIn`; the refusal carries the encoded message (`IcmpEncoded`), proved for the Rust by `icmp_header_spec`. Open: every step that queues an ICMP message (`report`/`error_action`, echo replies, `port_unreachable4/6`; steps 4, 5, 6) must prove the new `OutgoingIn` conjuncts. |
+| 4 | Witness does not run `source_for4/6` | Confirmed, fixed (ca676c12f7). |
+
+## Round 9: what changed (for reference)
 
 - **c4a334bedd, Fable round-8 findings 1 and 3.** `HandlesKept` has the
   forward direction: a row a handle names before a step it still names
@@ -130,7 +177,7 @@ f0e1020878 or later.
 
 ## Review findings (GPT-6.2-Astra, `reviews-62b/findings/rebuild-engine-ip.md`)
 
-Re-read in round 9: no new findings since round 8.
+Re-read in round 10: no new findings since round 8.
 
 | Finding | Verdict | Commit |
 |---|---|---|
@@ -139,8 +186,8 @@ Re-read in round 9: no new findings since round 8.
 | IP-3 Identification exhaustion tested globally | Confirmed, fixed | 14a8026df2 |
 | IP-4 settings theorems allow refuse-everything | Confirmed, fixed | 6d334c788d |
 | IP-5 history keeps the whole backing buffer | Confirmed, fixed | f7a25bc90d |
-| IP-D1 `emitIcmp` arguments; no-route payload free | Confirmed. Spec part fixed: `emitIcmp` has no arguments, the refusal's payload is `IcmpMessage.body`, `request_of_spec` | 1843f5ef1f |
-| IP-D1 (rest) refusal implies no admissible choice; failed attempt keeps the message | Open: that is `emit_icmp_refines` (step 7). | |
+| IP-D1 `emitIcmp` arguments; no-route payload free | Confirmed. Spec fixed: `emitIcmp` has no arguments (1843f5ef1f); the refusal's payload is the encoded message, `IcmpEncoded o payload`, proved for the Rust by `request_of_spec` (d3dc2052f1, Fable round-9 finding 3) | 1843f5ef1f, d3dc2052f1 |
+| IP-D1 (rest) refusal implies no admissible choice; failed attempt keeps the message | Open: `emit_icmp_refines` (step 7). Its encoding leaf, `icmp_header_spec`, is proved (d3dc2052f1). | |
 | IP-D2 Identification from a global counter; atomic path exposes `next_id4` | Confirmed, open. Design below (next item 1); not implemented. | |
 | IP-D3 IPv6 branches refused | Confirmed, open: step 4 (fork A). | |
 | IP-D4 `BufferLaws.fresh` for every usize; spans; Jumbo bound | `fresh`: confirmed, fixed (6a96621ae6). Backing accounting: rejected for received buffers (see round 8). Jumbo bound: under decision 1, step 10. | |
@@ -156,6 +203,10 @@ Re-read in round 9: no new findings since round 8.
   `portUnreachable4`, `portUnreachable6`, `maxSizes`, `probeSucceeded`,
   `redirect`, `advise`.
 - Neither: none.
+
+Round 10 added none to the first list: the round went to the four Fable
+round-9 findings, and finding 3 needed the encoding proof
+(`IpRustEncode.lean`), which is also the encoding step of `emitIcmp`.
 
 ## IP-D2 design (decision 2, second half): proposal, not implemented
 
@@ -222,12 +273,18 @@ the layers package. Fable or the owner may prefer one shape for both.
 5. Step 3: `tick_refines` with `tick_least`.
 6. Step 4: `packet4_refines` as `LowerStep` (hypothesis
    `s.next_serial.val < 2^64 - 1`; prove `HandlesKept`, the new delivery's
-   `HandleFresh`, and Fable round-8 finding 1 part 2's at-issue conjunct),
-   with `stamp4_spec` (Fable 4) and `packet4_least`. Then witness run 1
-   (Fable round-8 finding 2).
+   `HandleFresh`, and `HandleIssued s' (.Deliver d h)` for every `Deliver`
+   it queues: Fable round-8 finding 1 part 2 and round-9 finding 2), with
+   `stamp4_spec` (Fable 4) and `packet4_least`. Every ICMP message it
+   queues (echo replies, `report`/`error_action`) proves the `OutgoingIn`
+   conjuncts (`QueuedKind`, `RestOk`, one family, `8 + data ≤ maxDraft`).
+   Then witness run 1 (Fable round-8 finding 2): delivery, `take_received`,
+   `release_issued` taken, then refused.
 7. Step 5: `send_refines` with `put_options4_spec` (Fable 4; WIP in
    `engine-ip-scratch/wip/IpRustPutOptions.lean`), `emit_icmp_refines`
-   (IP-D1 rest).
+   (IP-D1 rest; its encoding is `icmp_header_spec`, its refusal
+   `request_of_spec`, both in `IpRustEncode.lean`). `port_unreachable4/6`
+   prove the `OutgoingIn` conjuncts of the message they queue.
 8. Step 6: IPv6 proofs.
 9. Step 7 under decision 1: `supports`, input domain (usize lengths, clock
    and serial below 2^64), `Obligations`, `Machines.Refines`, `Starts`, the
@@ -251,14 +308,16 @@ the layers package. Fable or the owner may prefer one shape for both.
 
 ## Open
 
-- Gate, round 9 (`engine-ip-scratch/gate-r9.log`, record
-  `engine-ip-target/verify-runs/1795033225809724401.json`, this worktree at
-  f0e1020878): the IP package and the packages that use it build;
-  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
-  `HttpPhysical.lean:68` (maximum recursion at `ip_send`; the same error is
-  in the round-8 log `gate-r8b.log`, unlisted then). All four are the
-  end-to-end lane's; not edited here. `Connections.lean` (the one-token
-  `emitIcmp` edit) builds.
+- Gate, round 10 (`engine-ip-scratch/gate-r10.log`, record
+  `engine-ip-target/verify-runs/1795035672680648701.json`, this worktree at
+  d3dc2052f1): `engines/ip/verification`, `engines/link/ip-verification`,
+  `engines/udp/verification`, `engines/dhcp/udp-verification` and
+  `engines/dns/verification/layers` build. `specs/endtoend` fails in
+  `ControlRun.lean:36`, `:55`, `:69` and `HttpPhysical.lean:68`, the same
+  four as in rounds 8 and 9 (`forgetDelivery` by value, `send4` shape,
+  maximum recursion at `ip_send`). All four belong to the end-to-end lane
+  and were not edited here.
+- No Agent tool in round 10 either, so forks A to C have not started.
 - Keyed table for routes, paths and `recent`, item sizes, engine in place,
   benchmarks: after step 9.
 - Strict lints: `rebuild/lints` not in main as of 64c137f81d.
