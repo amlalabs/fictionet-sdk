@@ -28,6 +28,9 @@ package http2Spec where
 -- The earlier local window arithmetic, proved equal to the shared credit
 -- account it now uses. Nothing imports it.
 @[default_target] lean_lib Http2CreditEquivalence
+-- The earlier local identifier freshness test, proved equal to the shared mark
+-- it now uses. Nothing imports it.
+@[default_target] lean_lib Http2IdsEquivalence
 @[default_target] lean_lib Http2Agreement where
   roots := #[`Http2EngineSpec.Agreement]
 @[default_target] lean_lib Http2Refines where

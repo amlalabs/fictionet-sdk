@@ -19,3 +19,8 @@ package tcpSpec
 -- it now uses, and drain's stop proved to be the shared run scan. Nothing
 -- imports it.
 @[default_target] lean_lib TcpHeldEquivalence
+
+-- The sequence arithmetic as it was before it used the shared serial
+-- arithmetic (modulus, half cycle, liftSeq, olderTimestamp), its equivalence
+-- with it, and the bridges at the antipode. Nothing imports it.
+@[default_target] lean_lib TcpEngineSerialEquivalence
