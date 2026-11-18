@@ -138,11 +138,15 @@ fn baseline_read(bytes: &[u8]) -> baseline::Message {
 fn message_fictionet(bencher: Bencher, case: &str) {
     let bytes = message(case);
     let mut read = 0u64;
-    let calls = Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        if black_box(dhcp::decode(black_box(&bytes))).is_ok() {
-            read += 1;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            if black_box(dhcp::decode(black_box(&bytes))).is_ok() {
+                read += 1;
+            }
+        });
     assert_eq!(read, calls, "every message was read");
 }
 
@@ -191,11 +195,15 @@ fn option_fictionet(bencher: Bencher, length: u8) {
     assert_eq!(scan(&bytes).stop(), Stop::Ended);
     assert!(scan(&bytes).full());
     let mut ended = 0u64;
-    let calls = Bench::new(bencher).case(length).bytes(bytes.len()).run(|| {
-        if black_box(scan(black_box(&bytes))).stop() == Stop::Ended {
-            ended += 1;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(length)
+        .bytes(bytes.len())
+        .run(|| {
+            if black_box(scan(black_box(&bytes))).stop() == Stop::Ended {
+                ended += 1;
+            }
+        });
     assert_eq!(ended, calls, "every scan reached 'end'");
 }
 

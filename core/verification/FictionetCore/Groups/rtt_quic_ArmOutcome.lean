@@ -38,7 +38,8 @@ inductive rtt.quic.ArmOutcome where
 | Lifetime : Std.U64 → rtt.quic.ArmOutcome
 
 /-- [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<fictionet_core::rtt::quic::Space, u64, core::option::Option<fictionet_core::rtt::quic::ArmOutcome>> for fictionet_core::rtt::quic::Arm<'_0>}::row]:
-    Source: 'core/src/rtt/quic.rs' -/
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
 def rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
   (self : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome)
   (space : rtt.quic.Space) (last : Std.U64) :

@@ -170,6 +170,14 @@ theorem zero_val : (0#usize).val = 0 := rfl
 
 theorem word_bits_val : byte_stream.WORD_BITS.val = 64 := by simp [byte_stream.WORD_BITS]
 
+/-- A product that did not overflow is also what `wrapping_mul` returns. -/
+theorem wrapping_mul_of_mul {x y z : Usize} (h : x * y = ok z) : Usize.wrapping_mul x y = z := by
+  have hm := UScalar.mul_equiv x y
+  rw [show UScalar.mul x y = x * y from rfl, h] at hm
+  simp only [Result.match.ok] at hm
+  apply UScalar.eq_of_val_eq
+  simp only [UScalar.val, Usize.wrapping_mul_bv_eq, hm.2.2]
+
 theorem lt_of_val_lt {M : Usize} {k : Usize} (h : k.val < M.val) : k < M := (UScalar.lt_equiv _ _).mpr h
 
 theorem not_lt_of_val_le {M : Usize} {k : Usize} (h : M.val ≤ k.val) : ¬ k < M := by
@@ -482,7 +490,7 @@ theorem new_spec (N W : Usize) (base : U64) :
     have hNm : N = m := UScalar.eq_of_val_eq (by rw [hmv]; omega)
     have hma : massert (N = m) = ok () := by simp [massert, hNm]
     obtain ⟨e, he, hev⟩ := ok_of_spec (U64.add_spec (x := base) (y := UScalar.cast .U64 N) (by rw [wide]; exact h))
-    simp only [hm, bind_ok, hma, lift, he]
+    simp only [hm, bind_ok, lift, wrapping_mul_of_mul hm, hma, he]
     refine ⟨_, rfl, ?_⟩
     exact empty_valid _ hw (by simp) rfl (by rw [hev, wide]) rfl
   have bounds : ∀ b, byte_stream.ReceiveBuffer.new N W base = ok b →
@@ -490,6 +498,7 @@ theorem new_spec (N W : Usize) (base : U64) :
     intro b h
     unfold byte_stream.ReceiveBuffer.new at h
     obtain ⟨i, hi, h1⟩ := bind_ok_inv h
+    simp only [lift, bind_ok, wrapping_mul_of_mul hi] at h1
     obtain ⟨u, hu, h2⟩ := bind_ok_inv h1
     have hNi : N = i := by
       unfold massert at hu
@@ -499,7 +508,6 @@ theorem new_spec (N W : Usize) (base : U64) :
     have hm := UScalar.mul_equiv W byte_stream.WORD_BITS
     rw [show UScalar.mul W byte_stream.WORD_BITS = W * byte_stream.WORD_BITS from rfl, hi] at hm
     simp only [Result.match.ok] at hm
-    simp only [lift, bind_ok] at h2
     obtain ⟨e, he, _⟩ := bind_ok_inv h2
     have hb := add_ok_bound he
     rw [wide] at hb

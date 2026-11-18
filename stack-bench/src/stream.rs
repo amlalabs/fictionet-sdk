@@ -1,6 +1,8 @@
-//! HTTP/1 over the owned byte stream: a client host and a server host,
-//! each `Stack<StreamEnd, Http1>`, their two ends one core byte-stream
-//! pipe. The pipe stands where TCP, IP, the link and the network will be.
+//! HTTP/1 over the owned byte stream.
+//!
+//! A client host and a server host, each `Stack<StreamEnd, Http1>`, their
+//! two ends one core byte-stream pipe. The pipe stands where TCP, IP, the
+//! link and the network will be.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -15,15 +17,17 @@ use fictionet_engine_http1::{
 };
 use fictionet_proto_http1::http1 as proto;
 
-use crate::{Counted, Queued};
+use crate::{Boxed, Counted, Queued};
 
 /// Owned bytes: a body, a head's room, or a piece of the stream.
 #[derive(Clone)]
 pub struct Buf(Rc<[u8]>);
 
 impl Buf {
+    /// Takes `bytes` as shared, owned bytes.
+    #[must_use]
     pub fn new(bytes: Vec<u8>) -> Self {
-        Buf(Rc::from(bytes))
+        Self(Rc::from(bytes))
     }
 }
 
@@ -46,6 +50,8 @@ impl AsMut<[u8]> for Buf {
 #[derive(Clone)]
 pub struct Shared(Rc<Parts>);
 
+/// What a [`Shared`] head holds: its octets, and the spans of its fields
+/// and start-line words in them.
 pub struct Parts {
     octets: Vec<u8>,
     fields: Vec<Field>,
@@ -53,6 +59,9 @@ pub struct Parts {
 }
 
 impl Shared {
+    /// A head with these start-line `words` and `fields` (name, value),
+    /// their octets laid end to end.
+    #[must_use]
     pub fn new(words: &[&[u8]], fields: &[(&str, &str)]) -> Self {
         let mut octets = Vec::new();
         let mut spans = Vec::new();
@@ -78,7 +87,7 @@ impl Shared {
                 },
             });
         }
-        Shared(Rc::new(Parts {
+        Self(Rc::new(Parts {
             octets,
             fields: lines,
             words: spans,
@@ -105,10 +114,11 @@ const SEGMENTS: usize = 64;
 /// The largest piece the stream carries at once.
 pub const PIECE: usize = 16384;
 
+/// The HTTP/1 engine each host runs.
 pub type Engine = Http1<Buf, Shared, 32768, 5500, 16, 32, 16, proto::Known, NoClock>;
 type SharedPipe = Rc<RefCell<Pipe<Buf, SEGMENTS>>>;
 
-fn config() -> Config {
+const fn config() -> Config {
     Config {
         decoder: proto::Config {
             limits: Limits {
@@ -132,9 +142,21 @@ fn config() -> Config {
     }
 }
 
-/// One end of the shared pipe, as the layer below HTTP/1: it takes the
-/// engine's stream commands and gives it the stream's events. Nothing
-/// comes to it from below; the other end's writes arrive through the pipe.
+/// A client's or, with `server`, a server's HTTP/1 engine, on the heap.
+#[allow(
+    clippy::large_stack_frames,
+    reason = "the engine's constructor returns it by value, so it passes through this \
+              frame once on its way into the box; the engine has no in-place constructor"
+)]
+fn engine(server: bool) -> Box<Engine> {
+    Box::new(Engine::new(config(), server, proto::Known, NoClock).expect("an engine"))
+}
+
+/// One end of the shared pipe, as the layer below HTTP/1.
+///
+/// It takes the engine's stream commands and gives it the stream's events.
+/// Nothing comes to it from below; the other end's writes arrive through
+/// the pipe.
 pub struct StreamEnd {
     pipe: SharedPipe,
     second: bool,
@@ -226,7 +248,7 @@ impl Wake for StreamEnd {
 /// One host: HTTP/1 on its end of the stream, each layer counted or not.
 pub type Host = Stack<
     Counted<StreamEnd>,
-    Counted<Engine>,
+    Counted<Boxed<Engine>>,
     fictionet_core::Convert<
         StreamEvent<Buf>,
         StreamEvent<Buf>,
@@ -239,13 +261,17 @@ pub type Host = Stack<
 /// the response (a download).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Way {
+    /// The client sends the message in its request.
     Upload,
+    /// The server sends the message in its response.
     Download,
 }
 
 /// A client and a server host and their applications.
 pub struct World {
+    /// The client's host.
     pub client: Host,
+    /// The server's host.
     pub server: Host,
     to_client: VecDeque<Down<Command<Buf, Shared>>>,
     to_server: VecDeque<Down<Command<Buf, Shared>>>,
@@ -269,13 +295,17 @@ pub struct World {
 impl World {
     /// Hosts that exchange `size`-octet bodies the `way` given. With
     /// `counting`, each layer counts its instructions.
+    ///
+    /// # Panics
+    ///
+    /// If the fixed settings here do not make a pipe and engines.
+    #[must_use]
     pub fn new(size: usize, way: Way, counting: bool) -> Self {
-        let config = config();
         let pipe = Rc::new(RefCell::new(
             Pipe::new(1 << 20, PIECE, 1 << 20).expect("a pipe"),
         ));
         let layer = |end: StreamEnd, server: bool| {
-            let engine = Engine::new(config, server, proto::Known, NoClock).expect("an engine");
+            let engine = Boxed(engine(server));
             let wrap_end = if counting {
                 Counted::counting(end)
             } else {
@@ -319,7 +349,7 @@ impl World {
                 Shared::new(&[b"OK"], &[("Content-Length", &length)]),
             ),
         };
-        World {
+        Self {
             client,
             server,
             to_client: VecDeque::new(),
@@ -328,8 +358,9 @@ impl World {
             way,
             request,
             response,
-            body: (0..size)
-                .map(|i| (i % 251) as u8)
+            body: (0..=250)
+                .cycle()
+                .take(size)
                 .collect::<Vec<_>>()
                 .chunks(PIECE)
                 .map(|piece| Buf::new(piece.to_vec()))
@@ -416,8 +447,9 @@ impl World {
     /// check does not add a loop over the body to the cost measured.
     fn read(&mut self, bytes: &[u8]) {
         let size = self.size;
-        let offset = self.delivered as usize % size;
-        let expected = |index: usize| ((offset + index) % size % 251) as u8;
+        let offset = usize::try_from(self.delivered % size as u64).expect("below size, a usize");
+        let expected =
+            |index: usize| u8::try_from((offset + index) % size % 251).expect("below 251");
         if self.verify {
             for (index, byte) in bytes.iter().enumerate() {
                 self.intact &= *byte == expected(index);
@@ -491,7 +523,12 @@ impl World {
         Some((http1, stream))
     }
 
-    /// Neither engine overran and the pipe saw only valid commands.
+    /// Checks that neither engine overran and the pipe saw only valid
+    /// commands.
+    ///
+    /// # Panics
+    ///
+    /// If either did.
     pub fn check(&self) {
         assert!(!self.client.upper().layer.overrun() & !self.server.upper().layer.overrun());
         assert!(!self.pipe.borrow().invalid_input());

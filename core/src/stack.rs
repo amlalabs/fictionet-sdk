@@ -10,16 +10,24 @@ pub struct Up<T>(pub T);
 /// An item on its way down a stack.
 pub struct Down<T>(pub T);
 
-/// How two adjacent machines are joined: what the lower gives up becomes
-/// what the upper takes, and what the upper gives down becomes what the
-/// lower takes. Implemented by a type with no data.
+/// How two adjacent machines are joined.
+///
+/// What the lower gives up becomes what the upper takes, and what the upper
+/// gives down becomes what the lower takes. Implemented by a type with no
+/// data.
 pub trait Adapter {
+    /// What the lower machine gives up.
     type LowerGives;
+    /// What the upper machine takes from below.
     type UpperTakes;
+    /// What the upper machine gives down.
     type UpperGives;
+    /// What the lower machine takes from above.
     type LowerTakes;
 
+    /// Turns an item the lower gives into one the upper takes.
     fn up(item: Self::LowerGives) -> Self::UpperTakes;
+    /// Turns an item the upper gives into one the lower takes.
     fn down(item: Self::UpperGives) -> Self::LowerTakes;
 }
 
@@ -59,10 +67,7 @@ where
     M: Source<Up<A::LowerGives>>,
 {
     fn next(&mut self) -> Option<Up<A::UpperTakes>> {
-        match self.machine.next() {
-            Some(Up(item)) => Some(Up(A::up(item))),
-            None => None,
-        }
+        self.machine.next().map(|Up(item)| Up(A::up(item)))
     }
 }
 
@@ -72,10 +77,7 @@ where
     M: Source<Down<A::UpperGives>>,
 {
     fn next(&mut self) -> Option<Down<A::LowerTakes>> {
-        match self.machine.next() {
-            Some(Down(item)) => Some(Down(A::down(item))),
-            None => None,
-        }
+        self.machine.next().map(|Down(item)| Down(A::down(item)))
     }
 }
 
@@ -116,15 +118,14 @@ pub struct Stack<L, U, A> {
 
 impl<L, U, LG, UT, UG, LT> Stack<L, U, Convert<LG, UT, UG, LT>> {
     /// Joins two machines whose items convert with `From`.
-    pub fn new(lower: L, upper: U) -> Self {
-        Self::with_adapter(lower, upper, Convert(PhantomData))
+    pub const fn new(lower: L, upper: U) -> Self {
+        Self::with_adapter(lower, upper, &Convert(PhantomData))
     }
 }
 
 impl<L, U, A> Stack<L, U, A> {
     /// Joins two machines with an adapter of the caller's own.
-    pub fn with_adapter(lower: L, upper: U, adapter: A) -> Self {
-        let _ = adapter;
+    pub const fn with_adapter(lower: L, upper: U, _adapter: &A) -> Self {
         Self {
             lower: Side {
                 machine: lower,
@@ -137,11 +138,13 @@ impl<L, U, A> Stack<L, U, A> {
         }
     }
 
-    pub fn lower(&self) -> &L {
+    /// The lower machine.
+    pub const fn lower(&self) -> &L {
         &self.lower.machine
     }
 
-    pub fn upper(&self) -> &U {
+    /// The upper machine.
+    pub const fn upper(&self) -> &U {
         &self.upper.machine
     }
 }
@@ -378,7 +381,7 @@ where
 }
 
 /// Whether a step's answer says it did something.
-fn busy(answer: Option<Time>, now: Time) -> bool {
+const fn busy(answer: Option<Time>, now: Time) -> bool {
     match answer {
         Some(at) => at.0 == now.0,
         None => false,
@@ -386,7 +389,7 @@ fn busy(answer: Option<Time>, now: Time) -> bool {
 }
 
 /// Whether a wake has come.
-fn due(wake: Option<Time>, now: Time) -> bool {
+const fn due(wake: Option<Time>, now: Time) -> bool {
     match wake {
         Some(at) => at.0 <= now.0,
         None => false,
@@ -394,7 +397,7 @@ fn due(wake: Option<Time>, now: Time) -> bool {
 }
 
 /// The earlier of two wakes; `None` is never.
-fn earliest(a: Option<Time>, b: Option<Time>) -> Option<Time> {
+const fn earliest(a: Option<Time>, b: Option<Time>) -> Option<Time> {
     let Some(x) = a else {
         return b;
     };

@@ -233,7 +233,9 @@ theorem side_up_refines {src : Source M (stack.Up X)} {O : Outlet B X} {f : X �
       by simp [stack.Side.Insts.Fictionet_coreSourceUp.next, e], ⟨none, g, rfl⟩, r'⟩
   | some x =>
     exact ⟨some (f x), { s with machine := m' }, b',
-      by simp [stack.Side.Insts.Fictionet_coreSourceUp.next, e, hu x], ⟨some x, g, rfl⟩, r'⟩
+      by simp [stack.Side.Insts.Fictionet_coreSourceUp.next, e, hu x,
+        stack.SourceSideUp.next.closure.Insts.CoreOpsFunctionFnOnceTupleUpUp.call_once],
+      ⟨some x, g, rfl⟩, r'⟩
 
 /-- One machine of a stack, pulled from downward: what it gives down,
 through the adapter's `down`. -/
@@ -250,7 +252,9 @@ theorem side_down_refines {src : Source M (stack.Down Y')} {O : Outlet B Y'} {g 
       by simp [stack.Side.Insts.Fictionet_coreSourceDown.next, e], ⟨none, k, rfl⟩, r'⟩
   | some y =>
     exact ⟨some (g y), { s with machine := m' }, b',
-      by simp [stack.Side.Insts.Fictionet_coreSourceDown.next, e, hd y], ⟨some y, k, rfl⟩, r'⟩
+      by simp [stack.Side.Insts.Fictionet_coreSourceDown.next, e, hd y,
+        stack.SourceSideDown.next.closure.Insts.CoreOpsFunctionFnOnceTupleDownDown.call_once],
+      ⟨some y, k, rfl⟩, r'⟩
 
 /-- What one machine of a stack holds to give up is what the machine holds. -/
 theorem side_holds_up {hd : Holds M (stack.Up X)} {O : Outlet B X} {f : X → X'}

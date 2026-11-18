@@ -1,3 +1,6 @@
+//! The TLS 1.3 key schedule against the traces printed in RFC 8448, and its
+//! label, expansion and nonce bounds.
+
 use fictionet_crypto::{Aead, Aes128Gcm, Error, Hash, KeyExchange, P256, Sha256, X25519, tls13};
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
@@ -46,26 +49,117 @@ fn opens(
     Ok(())
 }
 
+/// Asserts that `value` is the bytes the RFC prints as `expected`.
+#[track_caller]
+fn same(value: &[u8], expected: &str) -> Result<(), Error> {
+    assert_eq!(value, hex(expected)?);
+    Ok(())
+}
+
+/// Asserts that HKDF-Expand of `prk` with the printed `info` gives the
+/// printed 32-byte `expected` output.
+#[track_caller]
+fn expands_to(prk: &[u8], info: &str, expected: &str) -> Result<(), Error> {
+    let mut expanded = [0; 32];
+    Sha256::hkdf_expand(prk, &[&hex(info)?], &mut expanded)?;
+    same(&expanded, expected)
+}
+
+/// A random source that hands out the printed private key `bytes`.
+fn printed(bytes: &[u8]) -> impl FnMut(&mut [u8]) + '_ {
+    move |out: &mut [u8]| {
+        for (byte, value) in out.iter_mut().zip(bytes) {
+            *byte = *value;
+        }
+    }
+}
+
+/// The client's private key share, the server's share and the shared
+/// secret from one key exchange.
+struct Exchange<K: KeyExchange> {
+    client_private: K::Secret,
+    server_public: K::Answer,
+    shared: K::Shared,
+}
+
+/// The early secret, computed by hand and as the schedule holds it.
+struct EarlySecrets {
+    early_secret: [u8; 32],
+    early: tls13::Early<Sha256>,
+}
+
+/// The handshake secret, computed by hand and as the schedule holds it, and
+/// the client and server handshake traffic secrets derived from it.
+struct HandshakeSecrets {
+    handshake_secret: [u8; 32],
+    handshake: tls13::Handshake<Sha256>,
+    client_handshake: [u8; 32],
+    server_handshake: [u8; 32],
+}
+
 // RFC 8448 section 3: printed extraction, derivation, key, and Finished outputs.
 #[test]
 fn simple_handshake() -> Result<(), Error> {
     let mut transcript = Sha256::new();
+    let (
+        exchange,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ) = simple_hellos(&mut transcript)?;
+    let handshake_salt = simple_derived_salt(&exchange, early_secret)?;
+    let secrets = simple_handshake_secrets(&transcript, early, handshake_salt, exchange.shared)?;
+    let (master_secret, master) = simple_master_secret(
+        secrets.handshake,
+        secrets.handshake_secret,
+        secrets.server_handshake,
+    )?;
+    let (server_handshake_key, server_handshake_iv) =
+        simple_server_handshake_keys(secrets.server_handshake)?;
+    simple_server_flight(&mut transcript, secrets.server_handshake)?;
+    simple_server_flight_record(server_handshake_key, server_handshake_iv)?;
+    let client_application = simple_client_application_secret(&transcript, &master, master_secret)?;
+    let server_application =
+        simple_server_application_secrets(&transcript, &master, master_secret)?;
+    let (server_application_key, server_application_iv) =
+        simple_server_application_keys(server_application)?;
+    let (client_handshake_key, client_handshake_iv) =
+        simple_client_handshake_keys(early_secret, secrets.client_handshake)?;
+    simple_client_finished(
+        &mut transcript,
+        secrets.client_handshake,
+        client_handshake_key,
+        client_handshake_iv,
+    )?;
+    let (client_application_key, client_application_iv) =
+        simple_client_application_keys(client_application)?;
+    simple_resumption(&transcript, &master, master_secret)?;
+    simple_new_session_ticket(
+        &mut transcript,
+        server_application_key,
+        server_application_iv,
+    )?;
+    simple_application_data(
+        client_application_key,
+        client_application_iv,
+        server_application_key,
+        server_application_iv,
+    )
+}
+
+/// Section 3: the X25519 shares, `ClientHello`, `ServerHello` and the early secret.
+fn simple_hellos(transcript: &mut Sha256) -> Result<(Exchange<X25519>, EarlySecrets), Error> {
     let private = hex(
         "49 af 42 ba 7f 79 94 85 2d 71 3e f2 78 4b cb ca a7 91 1d e2 6a dc 56 42
         cb 63 45 40 e7 ea 50 05",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(&private) {
-            *byte = *value;
-        }
-    });
-    assert_eq!(
+    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    same(
         client_public.as_ref(),
-        hex(
-            "99 38 1d e5 60 e4 bd 43 d2 3d 8e 43 5a 7d ba fe b3 c0 6e 51 c1 3c ae 4d
-        54 13 69 1e 52 9a af 2c"
-        )?
-    );
+        "99 38 1d e5 60 e4 bd 43 d2 3d 8e 43 5a 7d ba fe b3 c0 6e 51 c1 3c ae 4d
+        54 13 69 1e 52 9a af 2c",
+    )?;
     let client_hello = hex(
         "01 00 00 c0 03 03 cb 34 ec b1 e7 81 63 ba 1c 38 c6 da cb 19 6a 6d ff a2
         1a 8d 99 12 ec 18 a2 ef 62 83 02 4d ec e7 00 00 06 13 01 13 03 13 02 01
@@ -86,32 +180,21 @@ fn simple_handshake() -> Result<(), Error> {
         )?,
     );
     let early = tls13::Early::<Sha256>::new(None);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
     let private = hex(
         "b1 58 0e ea df 6d d5 89 b8 ef 4f 2d 56 52 57 8c c8 10 e9 98 01 91 ec 8d
         05 83 08 ce a2 16 a2 1e",
     )?;
-    let (server_public, shared) = X25519::answer(
-        &mut |out: &mut [u8]| {
-            for (byte, value) in out.iter_mut().zip(&private) {
-                *byte = *value;
-            }
-        },
-        &client_public,
-    )?;
-    assert_eq!(
+    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    same(
         server_public.as_ref(),
-        hex(
-            "c9 82 88 76 11 20 95 fe 66 76 2b db f7 c6 72 e1 56 d6 cc 25 3b 83 3d f1
-        dd 69 b1 b0 4e 75 1f 0f"
-        )?
-    );
+        "c9 82 88 76 11 20 95 fe 66 76 2b db f7 c6 72 e1 56 d6 cc 25 3b 83 3d f1
+        dd 69 b1 b0 4e 75 1f 0f",
+    )?;
     let server_hello = hex(
         "02 00 00 56 03 03 a6 af 06 a4 12 18 60 dc 5e 6e 60 24 9c d3 4c 95 93 0c
         8a c5 cb 14 34 da c1 55 77 2e d3 e2 69 28 00 13 01 00 00 2e 00 33 00 24
@@ -119,228 +202,212 @@ fn simple_handshake() -> Result<(), Error> {
         3b 83 3d f1 dd 69 b1 b0 4e 75 1f 0f 00 2b 00 02 03 04",
     )?;
     transcript.update(&server_hello);
-    assert_eq!(
+    let exchange = Exchange {
+        client_private,
+        server_public,
+        shared,
+    };
+    Ok((
+        exchange,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ))
+}
+
+/// Section 3: both sides' shared secret and the salt for the handshake secret.
+fn simple_derived_salt(
+    exchange: &Exchange<X25519>,
+    early_secret: [u8; 32],
+) -> Result<[u8; 32], Error> {
+    let Exchange {
+        client_private,
+        server_public,
+        shared,
+    } = exchange;
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         shared.as_ref(),
-        hex(
-            "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d 35 e6 d6 3f 53 75 63 ef
-        d4 62 72 90 0f 89 49 2d"
-        )?
-    );
-    let peer_shared = X25519::finish(&client_private, &server_public)?;
-    assert_eq!(
+        "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d 35 e6 d6 3f 53 75 63 ef
+        d4 62 72 90 0f 89 49 2d",
+    )?;
+    let peer_shared = X25519::finish(client_private, server_public)?;
+    same(
         peer_shared.as_ref(),
-        hex(
-            "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d 35 e6 d6 3f 53 75 63 ef
-        d4 62 72 90 0f 89 49 2d"
-        )?
-    );
-    assert_eq!(
+        "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d 35 e6 d6 3f 53 75 63 ef
+        d4 62 72 90 0f 89 49 2d",
+    )?;
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    Ok(handshake_salt)
+}
+
+/// Section 3: the handshake secret and the handshake traffic secrets.
+fn simple_handshake_secrets(
+    transcript: &Sha256,
+    early: tls13::Early<Sha256>,
+    handshake_salt: [u8; 32],
+    shared: [u8; 32],
+) -> Result<HandshakeSecrets, Error> {
     let handshake_secret = Sha256::hkdf_extract(&handshake_salt, &shared);
-    let handshake = early.clone().handshake(&shared)?;
-    assert_eq!(
+    let handshake = early.handshake(&shared)?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
-        21 a9 f0 ca 04 3f be ac"
-        )?
-    );
-    assert_eq!(
+        "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
+        21 a9 f0 ca 04 3f be ac",
+    )?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
-        21 a9 f0 ca 04 3f be ac"
-        )?
-    );
-    assert_eq!(
+        "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
+        21 a9 f0 ca 04 3f be ac",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "86 0c 06 ed c0 78 58 ee 8e 78 f0 e7 42 8c 58 ed d6 b4 3f 2c a3 e6 e9 5f
-        02 ed 06 3c f0 e1 ca d8"
-        )?
-    );
+        "86 0c 06 ed c0 78 58 ee 8e 78 f0 e7 42 8c 58 ed d6 b4 3f 2c a3 e6 e9 5f
+        02 ed 06 3c f0 e1 ca d8",
+    )?;
     let client_handshake = handshake.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
-        00 74 6a 0e 27 a5 5a 21"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
+        00 74 6a 0e 27 a5 5a 21",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 86 0c
+        "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 86 0c
         06 ed c0 78 58 ee 8e 78 f0 e7 42 8c 58 ed d6 b4 3f 2c a3 e6 e9 5f 02 ed
         06 3c f0 e1 ca d8",
-        )?],
-        &mut expanded,
+        "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
+        00 74 6a 0e 27 a5 5a 21",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
-        00 74 6a 0e 27 a5 5a 21"
-        )?
-    );
-    assert_eq!(
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
-        21 a9 f0 ca 04 3f be ac"
-        )?
-    );
-    assert_eq!(
+        "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
+        21 a9 f0 ca 04 3f be ac",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "86 0c 06 ed c0 78 58 ee 8e 78 f0 e7 42 8c 58 ed d6 b4 3f 2c a3 e6 e9 5f
-        02 ed 06 3c f0 e1 ca d8"
-        )?
-    );
+        "86 0c 06 ed c0 78 58 ee 8e 78 f0 e7 42 8c 58 ed d6 b4 3f 2c a3 e6 e9 5f
+        02 ed 06 3c f0 e1 ca d8",
+    )?;
     let server_handshake = handshake.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
-        42 be fd 59 d3 91 ad 38"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
+        42 be fd 59 d3 91 ad 38",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 86 0c
+        "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 86 0c
         06 ed c0 78 58 ee 8e 78 f0 e7 42 8c 58 ed d6 b4 3f 2c a3 e6 e9 5f 02 ed
         06 3c f0 e1 ca d8",
-        )?],
-        &mut expanded,
+        "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
+        42 be fd 59 d3 91 ad 38",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
-        42 be fd 59 d3 91 ad 38"
-        )?
-    );
-    assert_eq!(
+    Ok(HandshakeSecrets {
+        handshake_secret,
+        handshake,
+        client_handshake,
+        server_handshake,
+    })
+}
+
+/// Section 3: the master secret.
+fn simple_master_secret(
+    handshake: tls13::Handshake<Sha256>,
+    handshake_secret: [u8; 32],
+    server_handshake: [u8; 32],
+) -> Result<([u8; 32], tls13::Master<Sha256>), Error> {
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
-        21 a9 f0 ca 04 3f be ac"
-        )?
-    );
-    assert_eq!(
+        "1d c8 26 e9 36 06 aa 6f dc 0a ad c1 2f 74 1b 01 04 6a a6 b9 9f 69 1e d2
+        21 a9 f0 ca 04 3f be ac",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let master_salt =
         tls13::derive_secret::<Sha256>(&handshake_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "43 de 77 e0 c7 77 13 85 9a 94 4d b9 db 25 90 b5 31 90 a6 5b 3e e2 e4 f1
-        2d d7 a0 bb 7c e2 54 b4"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "43 de 77 e0 c7 77 13 85 9a 94 4d b9 db 25 90 b5 31 90 a6 5b 3e e2 e4 f1
+        2d d7 a0 bb 7c e2 54 b4",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "43 de 77 e0 c7 77 13 85 9a 94 4d b9 db 25 90 b5 31 90 a6 5b 3e e2 e4 f1
+        2d d7 a0 bb 7c e2 54 b4",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "43 de 77 e0 c7 77 13 85 9a 94 4d b9 db 25 90 b5 31 90 a6 5b 3e e2 e4 f1
-        2d d7 a0 bb 7c e2 54 b4"
-        )?
-    );
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "43 de 77 e0 c7 77 13 85 9a 94 4d b9 db 25 90 b5 31 90 a6 5b 3e e2 e4 f1
-        2d d7 a0 bb 7c e2 54 b4"
-        )?
-    );
+        "43 de 77 e0 c7 77 13 85 9a 94 4d b9 db 25 90 b5 31 90 a6 5b 3e e2 e4 f1
+        2d d7 a0 bb 7c e2 54 b4",
+    )?;
     let master_secret = Sha256::hkdf_extract(&master_salt, &[0; 32]);
-    let master = handshake.clone().master()?;
-    assert_eq!(
+    let master = handshake.master()?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
-        d5 a4 1d a8 d0 40 29 19"
-        )?
-    );
-    assert_eq!(
+        "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
+        d5 a4 1d a8 d0 40 29 19",
+    )?;
+    same(
         server_handshake.as_ref(),
-        hex(
-            "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
-        42 be fd 59 d3 91 ad 38"
-        )?
-    );
+        "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
+        42 be fd 59 d3 91 ad 38",
+    )?;
+    Ok((master_secret, master))
+}
+
+/// Section 3: the server's handshake traffic keys.
+fn simple_server_handshake_keys(server_handshake: [u8; 32]) -> Result<([u8; 16], [u8; 12]), Error> {
     let (server_handshake_key, server_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_handshake)?;
-    assert_eq!(
+    same(
         server_handshake_key.as_ref(),
-        hex("3f ce 51 60 09 c2 17 27 d0 f2 e4 e8 6e e4 03 bc")?
-    );
-    assert_eq!(
+        "3f ce 51 60 09 c2 17 27 d0 f2 e4 e8 6e e4 03 bc",
+    )?;
+    same(
         server_handshake_iv.as_ref(),
-        hex("5d 31 3e b2 67 12 76 ee 13 00 0b 30")?
-    );
+        "5d 31 3e b2 67 12 76 ee 13 00 0b 30",
+    )?;
+    Ok((server_handshake_key, server_handshake_iv))
+}
+
+/// Section 3: the server's encrypted flight and its Finished.
+fn simple_server_flight(transcript: &mut Sha256, server_handshake: [u8; 32]) -> Result<(), Error> {
     let message = hex(
         "08 00 00 24 00 22 00 0a 00 14 00 12 00 1d 00 17 00 18 00 19 01 00 01 01
         01 02 01 03 01 04 00 1c 00 02 40 01 00 00 00 00",
@@ -377,34 +444,36 @@ fn simple_handshake() -> Result<(), Error> {
         06 3d da 65 cd f5 ae a2 0d 53 df ac d4 2f 74 f3",
     )?;
     transcript.update(&message);
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
-        42 be fd 59 d3 91 ad 38"
-        )?
-    );
+        "b6 7b 7d 69 0c c1 6c 4e 75 e5 42 13 cb 2d 37 b4 e9 c9 12 bc de d9 10 5d
+        42 be fd 59 d3 91 ad 38",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&server_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "00 8d 3b 66 f8 16 ea 55 9f 96 b5 37 e8 85 c3 1f c0 68 bf 49 2c 65 2f 01
-        f2 88 a1 d8 cd c1 9f c8"
-        )?
-    );
+        "00 8d 3b 66 f8 16 ea 55 9f 96 b5 37 e8 85 c3 1f c0 68 bf 49 2c 65 2f 01
+        f2 88 a1 d8 cd c1 9f c8",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&server_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "9b 9b 14 1d 90 63 37 fb d2 cb dc e7 1d f4 de da 4a b4 2c 30 95 72 cb 7f
-        ff ee 54 54 b7 8f 07 18"
-        )?
-    );
+        "9b 9b 14 1d 90 63 37 fb d2 cb dc e7 1d f4 de da 4a b4 2c 30 95 72 cb 7f
+        ff ee 54 54 b7 8f 07 18",
+    )?;
     let message = hex(
         "14 00 00 20 9b 9b 14 1d 90 63 37 fb d2 cb dc e7 1d f4 de da 4a b4 2c 30
         95 72 cb 7f ff ee 54 54 b7 8f 07 18",
     )?;
     transcript.update(&message);
+    Ok(())
+}
+
+/// Section 3: the record carrying the server's encrypted flight.
+fn simple_server_flight_record(
+    server_handshake_key: [u8; 16],
+    server_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &server_handshake_key,
         &server_handshake_iv,
@@ -472,220 +541,193 @@ fn simple_handshake() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 3: the client application traffic secret.
+fn simple_client_application_secret(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<[u8; 32], Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
-        d5 a4 1d a8 d0 40 29 19"
-        )?
-    );
-    assert_eq!(
+        "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
+        d5 a4 1d a8 d0 40 29 19",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "96 08 10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77
-        7a 76 86 c9 ff 83 df 13"
-        )?
-    );
+        "96 08 10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77
+        7a 76 86 c9 ff 83 df 13",
+    )?;
     let client_application = master.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_application.as_ref(),
-        hex(
-            "9e 40 64 6c e7 9a 7f 9d c0 5a f8 88 9b ce 65 52 87 5a fa 0b 06 df 00 87
-        f7 92 eb b7 c1 75 04 a5"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "9e 40 64 6c e7 9a 7f 9d c0 5a f8 88 9b ce 65 52 87 5a fa 0b 06 df 00 87
+        f7 92 eb b7 c1 75 04 a5",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 96 08
+        "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 96 08
         10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77 7a 76
         86 c9 ff 83 df 13",
-        )?],
-        &mut expanded,
+        "9e 40 64 6c e7 9a 7f 9d c0 5a f8 88 9b ce 65 52 87 5a fa 0b 06 df 00 87
+        f7 92 eb b7 c1 75 04 a5",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "9e 40 64 6c e7 9a 7f 9d c0 5a f8 88 9b ce 65 52 87 5a fa 0b 06 df 00 87
-        f7 92 eb b7 c1 75 04 a5"
-        )?
-    );
-    assert_eq!(
+    Ok(client_application)
+}
+
+/// Section 3: the server application traffic secret and the exporter master secret.
+fn simple_server_application_secrets(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<[u8; 32], Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
-        d5 a4 1d a8 d0 40 29 19"
-        )?
-    );
-    assert_eq!(
+        "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
+        d5 a4 1d a8 d0 40 29 19",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "96 08 10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77
-        7a 76 86 c9 ff 83 df 13"
-        )?
-    );
+        "96 08 10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77
+        7a 76 86 c9 ff 83 df 13",
+    )?;
     let server_application = master.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a
-        4b 4f 1f 3f cb 63 16 43"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a
+        4b 4f 1f 3f cb 63 16 43",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 96 08
+        "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 96 08
         10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77 7a 76
         86 c9 ff 83 df 13",
-        )?],
-        &mut expanded,
+        "a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a
+        4b 4f 1f 3f cb 63 16 43",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a
-        4b 4f 1f 3f cb 63 16 43"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
-        d5 a4 1d a8 d0 40 29 19"
-        )?
-    );
-    assert_eq!(
+        "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
+        d5 a4 1d a8 d0 40 29 19",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "96 08 10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77
-        7a 76 86 c9 ff 83 df 13"
-        )?
-    );
+        "96 08 10 2a 0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77
+        7a 76 86 c9 ff 83 df 13",
+    )?;
     let exporter = master.exporter(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         exporter.as_ref(),
-        hex(
-            "fe 22 f8 81 17 6e da 18 eb 8f 44 52 9e 67 92 c5 0c 9a 3f 89 45 2f 68 d8
-        ae 31 1b 43 09 d3 cf 50"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "fe 22 f8 81 17 6e da 18 eb 8f 44 52 9e 67 92 c5 0c 9a 3f 89 45 2f 68 d8
+        ae 31 1b 43 09 d3 cf 50",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 96 08 10 2a
+        "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 96 08 10 2a
         0f 1c cc 6d b6 25 0b 7b 7e 41 7b 1a 00 0e aa da 3d aa e4 77 7a 76 86 c9
         ff 83 df 13",
-        )?],
-        &mut expanded,
+        "fe 22 f8 81 17 6e da 18 eb 8f 44 52 9e 67 92 c5 0c 9a 3f 89 45 2f 68 d8
+        ae 31 1b 43 09 d3 cf 50",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "fe 22 f8 81 17 6e da 18 eb 8f 44 52 9e 67 92 c5 0c 9a 3f 89 45 2f 68 d8
-        ae 31 1b 43 09 d3 cf 50"
-        )?
-    );
-    assert_eq!(
+    Ok(server_application)
+}
+
+/// Section 3: the server's application traffic keys.
+fn simple_server_application_keys(
+    server_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         server_application.as_ref(),
-        hex(
-            "a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a
-        4b 4f 1f 3f cb 63 16 43"
-        )?
-    );
+        "a1 1a f9 f0 55 31 f8 56 ad 47 11 6b 45 a9 50 32 82 04 b4 f4 4b fb 6b 3a
+        4b 4f 1f 3f cb 63 16 43",
+    )?;
     let (server_application_key, server_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_application)?;
-    assert_eq!(
+    same(
         server_application_key.as_ref(),
-        hex("9f 02 28 3b 6c 9c 07 ef c2 6b b9 f2 ac 92 e3 56")?
-    );
-    assert_eq!(
+        "9f 02 28 3b 6c 9c 07 ef c2 6b b9 f2 ac 92 e3 56",
+    )?;
+    same(
         server_application_iv.as_ref(),
-        hex("cf 78 2b 88 dd 83 54 9a ad f1 e9 84")?
-    );
-    assert_eq!(
+        "cf 78 2b 88 dd 83 54 9a ad f1 e9 84",
+    )?;
+    Ok((server_application_key, server_application_iv))
+}
+
+/// Section 3: the client's handshake traffic keys, after the salt is derived again.
+fn simple_client_handshake_keys(
+    early_secret: [u8; 32],
+    client_handshake: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_handshake.as_ref(),
-        hex(
-            "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
-        00 74 6a 0e 27 a5 5a 21"
-        )?
-    );
+        "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
+        00 74 6a 0e 27 a5 5a 21",
+    )?;
     let (client_handshake_key, client_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_handshake)?;
-    assert_eq!(
+    same(
         client_handshake_key.as_ref(),
-        hex("db fa a6 93 d1 76 2c 5b 66 6a f5 d9 50 25 8d 01")?
-    );
-    assert_eq!(
+        "db fa a6 93 d1 76 2c 5b 66 6a f5 d9 50 25 8d 01",
+    )?;
+    same(
         client_handshake_iv.as_ref(),
-        hex("5b d3 c7 1b 83 6e 0b 76 bb 73 26 5f")?
-    );
-    assert_eq!(
+        "5b d3 c7 1b 83 6e 0b 76 bb 73 26 5f",
+    )?;
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
-        00 74 6a 0e 27 a5 5a 21"
-        )?
-    );
+        "b3 ed db 12 6e 06 7f 35 a7 80 b3 ab f4 5e 2d 8f 3b 1a 95 07 38 f5 2e 96
+        00 74 6a 0e 27 a5 5a 21",
+    )?;
+    Ok((client_handshake_key, client_handshake_iv))
+}
+
+/// Section 3: the client's Finished and the record carrying it.
+fn simple_client_finished(
+    transcript: &mut Sha256,
+    client_handshake: [u8; 32],
+    client_handshake_key: [u8; 16],
+    client_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     let finished_key = tls13::finished_key::<Sha256>(&client_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "b8 0a d0 10 15 fb 2f 0b d6 5f f7 d4 da 5d 6b f8 3f 84 82 1d 1f 87 fd c7
-        d3 c7 5b 5a 7b 42 d9 c4"
-        )?
-    );
+        "b8 0a d0 10 15 fb 2f 0b d6 5f f7 d4 da 5d 6b f8 3f 84 82 1d 1f 87 fd c7
+        d3 c7 5b 5a 7b 42 d9 c4",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&client_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "a8 ec 43 6d 67 76 34 ae 52 5a c1 fc eb e1 1a 03 9e c1 76 94 fa c6 e9 85
-        27 b6 42 f2 ed d5 ce 61"
-        )?
-    );
+        "a8 ec 43 6d 67 76 34 ae 52 5a c1 fc eb e1 1a 03 9e c1 76 94 fa c6 e9 85
+        27 b6 42 f2 ed d5 ce 61",
+    )?;
     let message = hex(
         "14 00 00 20 a8 ec 43 6d 67 76 34 ae 52 5a c1 fc eb e1 1a 03 9e c1 76 94
         fa c6 e9 85 27 b6 42 f2 ed d5 ce 61",
@@ -706,92 +748,87 @@ fn simple_handshake() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 3: the client's application traffic keys.
+fn simple_client_application_keys(
+    client_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_application.as_ref(),
-        hex(
-            "9e 40 64 6c e7 9a 7f 9d c0 5a f8 88 9b ce 65 52 87 5a fa 0b 06 df 00 87
-        f7 92 eb b7 c1 75 04 a5"
-        )?
-    );
+        "9e 40 64 6c e7 9a 7f 9d c0 5a f8 88 9b ce 65 52 87 5a fa 0b 06 df 00 87
+        f7 92 eb b7 c1 75 04 a5",
+    )?;
     let (client_application_key, client_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_application)?;
-    assert_eq!(
+    same(
         client_application_key.as_ref(),
-        hex("17 42 2d da 59 6e d5 d9 ac d8 90 e3 c6 3f 50 51")?
-    );
-    assert_eq!(
+        "17 42 2d da 59 6e d5 d9 ac d8 90 e3 c6 3f 50 51",
+    )?;
+    same(
         client_application_iv.as_ref(),
-        hex("5b 78 92 3d ee 08 57 90 33 e5 23 d9")?
-    );
-    assert_eq!(
+        "5b 78 92 3d ee 08 57 90 33 e5 23 d9",
+    )?;
+    Ok((client_application_key, client_application_iv))
+}
+
+/// Section 3: the resumption master secret and the ticket PSK.
+fn simple_resumption(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<(), Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
-        d5 a4 1d a8 d0 40 29 19"
-        )?
-    );
-    assert_eq!(
+        "18 df 06 84 3d 13 a0 8b f2 a4 49 84 4c 5f 8a 47 80 01 bc 4d 4c 62 79 84
+        d5 a4 1d a8 d0 40 29 19",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "20 91 45 a9 6e e8 e2 a1 22 ff 81 00 47 cc 95 26 84 65 8d 60 49 e8 64 29
-        42 6d b8 7c 54 ad 14 3d"
-        )?
-    );
+        "20 91 45 a9 6e e8 e2 a1 22 ff 81 00 47 cc 95 26 84 65 8d 60 49 e8 64 29
+        42 6d b8 7c 54 ad 14 3d",
+    )?;
     let resumption = master.resumption(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         resumption.as_ref(),
-        hex(
-            "7d f2 35 f2 03 1d 2a 05 12 87 d0 2b 02 41 b0 bf da f8 6c c8 56 23 1f 2d
-        5a ba 46 c4 34 ec 19 6c"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "7d f2 35 f2 03 1d 2a 05 12 87 d0 2b 02 41 b0 bf da f8 6c c8 56 23 1f 2d
+        5a ba 46 c4 34 ec 19 6c",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 20 91 45 a9
+        "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 20 91 45 a9
         6e e8 e2 a1 22 ff 81 00 47 cc 95 26 84 65 8d 60 49 e8 64 29 42 6d b8 7c
         54 ad 14 3d",
-        )?],
-        &mut expanded,
+        "7d f2 35 f2 03 1d 2a 05 12 87 d0 2b 02 41 b0 bf da f8 6c c8 56 23 1f 2d
+        5a ba 46 c4 34 ec 19 6c",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "7d f2 35 f2 03 1d 2a 05 12 87 d0 2b 02 41 b0 bf da f8 6c c8 56 23 1f 2d
-        5a ba 46 c4 34 ec 19 6c"
-        )?
-    );
-    assert_eq!(
+    same(
         resumption.as_ref(),
-        hex(
-            "7d f2 35 f2 03 1d 2a 05 12 87 d0 2b 02 41 b0 bf da f8 6c c8 56 23 1f 2d
-        5a ba 46 c4 34 ec 19 6c"
-        )?
-    );
-    let ticket = tls13::ticket_psk::<Sha256>(&resumption, &hex("00 00")?)?;
-    assert_eq!(
-        ticket.as_ref(),
-        hex(
-            "4e cd 0e b6 ec 3b 4d 87 f5 d6 02 8f 92 2c a4 c5 85 1a 27 7f d4 13 11 c9
-        e6 2d 2c 94 92 e1 c4 f3"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
-        &resumption,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 72 65 73 75 6d 70 74 69 6f 6e 02 00 00",
-        )?],
-        &mut expanded,
+        "7d f2 35 f2 03 1d 2a 05 12 87 d0 2b 02 41 b0 bf da f8 6c c8 56 23 1f 2d
+        5a ba 46 c4 34 ec 19 6c",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "4e cd 0e b6 ec 3b 4d 87 f5 d6 02 8f 92 2c a4 c5 85 1a 27 7f d4 13 11 c9
-        e6 2d 2c 94 92 e1 c4 f3"
-        )?
-    );
+    let ticket = tls13::ticket_psk::<Sha256>(&resumption, &hex("00 00")?)?;
+    same(
+        ticket.as_ref(),
+        "4e cd 0e b6 ec 3b 4d 87 f5 d6 02 8f 92 2c a4 c5 85 1a 27 7f d4 13 11 c9
+        e6 2d 2c 94 92 e1 c4 f3",
+    )?;
+    expands_to(
+        &resumption,
+        "00 20 10 74 6c 73 31 33 20 72 65 73 75 6d 70 74 69 6f 6e 02 00 00",
+        "4e cd 0e b6 ec 3b 4d 87 f5 d6 02 8f 92 2c a4 c5 85 1a 27 7f d4 13 11 c9
+        e6 2d 2c 94 92 e1 c4 f3",
+    )?;
+    Ok(())
+}
+
+/// Section 3: the `NewSessionTicket` and the record carrying it.
+fn simple_new_session_ticket(
+    transcript: &mut Sha256,
+    server_application_key: [u8; 16],
+    server_application_iv: [u8; 12],
+) -> Result<(), Error> {
     let message = hex(
         "04 00 00 c9 00 00 00 1e fa d6 aa c5 02 00 00 00 b2 2c 03 5d 82 93 59 ee
         5f f7 af 4e c9 00 00 00 00 26 2a 64 94 dc 48 6d 2c 8a 34 cb 33 fa 90 bf
@@ -833,6 +870,16 @@ fn simple_handshake() -> Result<(), Error> {
         )?,
         22,
     )?;
+    Ok(())
+}
+
+/// Section 3: the application data and alert records in both directions.
+fn simple_application_data(
+    client_application_key: [u8; 16],
+    client_application_iv: [u8; 12],
+    server_application_key: [u8; 16],
+    server_application_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &client_application_key,
         &client_application_iv,
@@ -888,22 +935,68 @@ fn simple_handshake() -> Result<(), Error> {
 #[test]
 fn resumed_handshake() -> Result<(), Error> {
     let mut transcript = Sha256::new();
+    let (
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ) = resumed_client_share()?;
+    resumed_binder(&early)?;
+    resumed_client_hello(&mut transcript, early_secret)?;
+    let client_early = resumed_early_secrets(&transcript, &early, early_secret)?;
+    let (client_early_key, client_early_iv) = resumed_early_data(client_early)?;
+    let (shared, handshake_salt) = resumed_server_hello(
+        &mut transcript,
+        &client_private,
+        client_public,
+        early_secret,
+    )?;
+    let secrets = resumed_handshake_secrets(&transcript, early, shared, handshake_salt)?;
+    let (master_secret, master) = resumed_master_secret(
+        secrets.handshake,
+        secrets.handshake_secret,
+        secrets.server_handshake,
+    )?;
+    let (server_handshake_key, server_handshake_iv) =
+        resumed_server_flight(&mut transcript, secrets.server_handshake)?;
+    resumed_server_flight_record(server_handshake_key, server_handshake_iv)?;
+    let (client_application, server_application) =
+        resumed_application_secrets(&transcript, &master, master_secret)?;
+    let (server_application_key, server_application_iv) = resumed_server_application_keys(
+        &transcript,
+        &master,
+        master_secret,
+        server_application,
+        early_secret,
+    )?;
+    resumed_end_of_early_data(&mut transcript, client_early_key, client_early_iv)?;
+    resumed_client_finished(&mut transcript, secrets.client_handshake)?;
+    let (client_application_key, client_application_iv) =
+        resumed_resumption(&transcript, &master, master_secret, client_application)?;
+    resumed_application_data(
+        client_application_key,
+        client_application_iv,
+        server_application_key,
+        server_application_iv,
+    )
+}
+
+/// Section 4: the client's X25519 share, the early secret from the PSK and
+/// the `ClientHello`.
+fn resumed_client_share() -> Result<(<X25519 as KeyExchange>::Secret, [u8; 32], EarlySecrets), Error>
+{
     let private = hex(
         "bf f9 11 88 28 38 46 dd 6a 21 34 ef 71 80 ca 2b 0b 14 fb 10 dc e7 07 b5
         09 8c 0d dd c8 13 b2 df",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(&private) {
-            *byte = *value;
-        }
-    });
-    assert_eq!(
+    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    same(
         client_public.as_ref(),
-        hex(
-            "e4 ff b6 8a c0 5f 8d 96 c9 9d a2 66 98 34 6c 6b e1 64 82 ba dd da fe 05
-        1a 66 b4 f1 8d 66 8f 0b"
-        )?
-    );
+        "e4 ff b6 8a c0 5f 8d 96 c9 9d a2 66 98 34 6c 6b e1 64 82 ba dd da fe 05
+        1a 66 b4 f1 8d 66 8f 0b",
+    )?;
     let early_secret = Sha256::hkdf_extract(
         &[0; 32],
         &hex(
@@ -915,13 +1008,11 @@ fn resumed_handshake() -> Result<(), Error> {
         "4e cd 0e b6 ec 3b 4d 87 f5 d6 02 8f 92 2c a4 c5 85 1a 27 7f d4 13 11 c9
         e6 2d 2c 94 92 e1 c4 f3",
     )?));
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
-        9c bb 79 7c b7 d8 33 2c"
-        )?
-    );
+        "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
+        9c bb 79 7c b7 d8 33 2c",
+    )?;
     let client_hello = hex(
         "01 00 01 fc 03 03 1b c3 ce b6 bb e3 9c ff 93 83 55 b5 a5 0a db 6d b2 1b
         7a 6a f6 49 d7 b4 bc 41 9d 78 76 48 7d 95 00 00 06 13 01 13 03 13 02 01
@@ -945,6 +1036,18 @@ fn resumed_handshake() -> Result<(), Error> {
         50 5e 5b fb c3 88 e9 33 43 69 40 93 93 4a e4 d3 57 fa d6 aa cb",
     )?;
     let _ = client_hello;
+    Ok((
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ))
+}
+
+/// Section 4: the PSK binder over the truncated `ClientHello`.
+fn resumed_binder(early: &tls13::Early<Sha256>) -> Result<(), Error> {
     let mut prefix_hash = Sha256::new();
     prefix_hash.update(&hex(
         "01 00 01 fc 03 03 1b c3 ce b6 bb e3 9c ff 93 83 55 b5 a5 0a db 6d b2 1b
@@ -969,37 +1072,34 @@ fn resumed_handshake() -> Result<(), Error> {
         50 5e 5b fb c3 88 e9 33 43 69 40 93 93 4a e4 d3 57 fa d6 aa cb",
     )?);
     let binder_hash = prefix_hash.finish();
-    assert_eq!(
+    same(
         binder_hash.as_ref(),
-        hex(
-            "63 22 4b 2e 45 73 f2 d3 45 4c a8 4b 9d 00 9a 04 f6 be 9e 05 71 1a 83 96
-        47 3a ef a0 1e 92 4a 14"
-        )?
-    );
+        "63 22 4b 2e 45 73 f2 d3 45 4c a8 4b 9d 00 9a 04 f6 be 9e 05 71 1a 83 96
+        47 3a ef a0 1e 92 4a 14",
+    )?;
     let binder = early.binder_key(false)?;
-    assert_eq!(
+    same(
         binder.as_ref(),
-        hex(
-            "69 fe 13 1a 3b ba d5 d6 3c 64 ee bc c3 0e 39 5b 9d 81 07 72 6a 13 d0 74
-        e3 89 db c8 a4 e4 72 56"
-        )?
-    );
+        "69 fe 13 1a 3b ba d5 d6 3c 64 ee bc c3 0e 39 5b 9d 81 07 72 6a 13 d0 74
+        e3 89 db c8 a4 e4 72 56",
+    )?;
     let binder_finished_key = tls13::finished_key::<Sha256>(&binder)?;
-    assert_eq!(
+    same(
         binder_finished_key.as_ref(),
-        hex(
-            "55 88 67 3e 72 cb 59 c8 7d 22 0c af fe 94 f2 de a9 a3 b1 60 9f 7d 50 e9
-        0a 48 22 7d b9 ed 7e aa"
-        )?
-    );
+        "55 88 67 3e 72 cb 59 c8 7d 22 0c af fe 94 f2 de a9 a3 b1 60 9f 7d 50 e9
+        0a 48 22 7d b9 ed 7e aa",
+    )?;
     let binder_finished = tls13::verify_data::<Sha256>(&binder, &binder_hash)?;
-    assert_eq!(
+    same(
         binder_finished.as_ref(),
-        hex(
-            "3a dd 4f b2 d8 fd f8 22 a0 ca 3c f7 67 8e f5 e8 8d ae 99 01 41 c5 92 4d
-        57 bb 6f a3 1b 9e 5f 9d"
-        )?
-    );
+        "3a dd 4f b2 d8 fd f8 22 a0 ca 3c f7 67 8e f5 e8 8d ae 99 01 41 c5 92 4d
+        57 bb 6f a3 1b 9e 5f 9d",
+    )?;
+    Ok(())
+}
+
+/// Section 4: the whole `ClientHello` in the transcript.
+fn resumed_client_hello(transcript: &mut Sha256, early_secret: [u8; 32]) -> Result<(), Error> {
     transcript.update(&hex(
         "01 00 01 fc 03 03 1b c3 ce b6 bb e3 9c ff 93 83 55 b5 a5 0a db 6d b2 1b
         7a 6a f6 49 d7 b4 bc 41 9d 78 76 48 7d 95 00 00 06 13 01 13 03 13 02 01
@@ -1024,100 +1124,82 @@ fn resumed_handshake() -> Result<(), Error> {
         3a dd 4f b2 d8 fd f8 22 a0 ca 3c f7 67 8e f5 e8 8d ae 99 01 41 c5 92 4d
         57 bb 6f a3 1b 9e 5f 9d",
     )?);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
-        9c bb 79 7c b7 d8 33 2c"
-        )?
-    );
-    assert_eq!(
+        "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
+        9c bb 79 7c b7 d8 33 2c",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "08 ad 0f a0 5d 7c 72 33 b1 77 5b a2 ff 9f 4c 5b 8b 59 27 6b 7f 22 7f 13
-        a9 76 24 5f 5d 96 09 13"
-        )?
-    );
+        "08 ad 0f a0 5d 7c 72 33 b1 77 5b a2 ff 9f 4c 5b 8b 59 27 6b 7f 22 7f 13
+        a9 76 24 5f 5d 96 09 13",
+    )?;
+    Ok(())
+}
+
+/// Section 4: the client early traffic secret and the early exporter master secret.
+fn resumed_early_secrets(
+    transcript: &Sha256,
+    early: &tls13::Early<Sha256>,
+    early_secret: [u8; 32],
+) -> Result<[u8; 32], Error> {
     let client_early = early.client_early_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_early.as_ref(),
-        hex(
-            "3f bb e6 a6 0d eb 66 c3 0a 32 79 5a ba 0e ff 7e aa 10 10 55 86 e7 be 5c
-        09 67 8d 63 b6 ca ab 62"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "3f bb e6 a6 0d eb 66 c3 0a 32 79 5a ba 0e ff 7e aa 10 10 55 86 e7 be 5c
+        09 67 8d 63 b6 ca ab 62",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 11 74 6c 73 31 33 20 63 20 65 20 74 72 61 66 66 69 63 20 08 ad 0f
+        "00 20 11 74 6c 73 31 33 20 63 20 65 20 74 72 61 66 66 69 63 20 08 ad 0f
         a0 5d 7c 72 33 b1 77 5b a2 ff 9f 4c 5b 8b 59 27 6b 7f 22 7f 13 a9 76 24
         5f 5d 96 09 13",
-        )?],
-        &mut expanded,
+        "3f bb e6 a6 0d eb 66 c3 0a 32 79 5a ba 0e ff 7e aa 10 10 55 86 e7 be 5c
+        09 67 8d 63 b6 ca ab 62",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "3f bb e6 a6 0d eb 66 c3 0a 32 79 5a ba 0e ff 7e aa 10 10 55 86 e7 be 5c
-        09 67 8d 63 b6 ca ab 62"
-        )?
-    );
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
-        9c bb 79 7c b7 d8 33 2c"
-        )?
-    );
-    assert_eq!(
+        "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
+        9c bb 79 7c b7 d8 33 2c",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "08 ad 0f a0 5d 7c 72 33 b1 77 5b a2 ff 9f 4c 5b 8b 59 27 6b 7f 22 7f 13
-        a9 76 24 5f 5d 96 09 13"
-        )?
-    );
+        "08 ad 0f a0 5d 7c 72 33 b1 77 5b a2 ff 9f 4c 5b 8b 59 27 6b 7f 22 7f 13
+        a9 76 24 5f 5d 96 09 13",
+    )?;
     let early_exporter = early.early_exporter(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         early_exporter.as_ref(),
-        hex(
-            "b2 02 68 66 61 09 37 d7 42 3e 5b e9 08 62 cc f2 4c 0e 60 91 18 6d 34 f8
-        12 08 9f f5 be 2e f7 df"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "b2 02 68 66 61 09 37 d7 42 3e 5b e9 08 62 cc f2 4c 0e 60 91 18 6d 34 f8
+        12 08 9f f5 be 2e f7 df",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 65 20 65 78 70 20 6d 61 73 74 65 72 20 08 ad
+        "00 20 12 74 6c 73 31 33 20 65 20 65 78 70 20 6d 61 73 74 65 72 20 08 ad
         0f a0 5d 7c 72 33 b1 77 5b a2 ff 9f 4c 5b 8b 59 27 6b 7f 22 7f 13 a9 76
         24 5f 5d 96 09 13",
-        )?],
-        &mut expanded,
+        "b2 02 68 66 61 09 37 d7 42 3e 5b e9 08 62 cc f2 4c 0e 60 91 18 6d 34 f8
+        12 08 9f f5 be 2e f7 df",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "b2 02 68 66 61 09 37 d7 42 3e 5b e9 08 62 cc f2 4c 0e 60 91 18 6d 34 f8
-        12 08 9f f5 be 2e f7 df"
-        )?
-    );
-    assert_eq!(
+    same(
         client_early.as_ref(),
-        hex(
-            "3f bb e6 a6 0d eb 66 c3 0a 32 79 5a ba 0e ff 7e aa 10 10 55 86 e7 be 5c
-        09 67 8d 63 b6 ca ab 62"
-        )?
-    );
+        "3f bb e6 a6 0d eb 66 c3 0a 32 79 5a ba 0e ff 7e aa 10 10 55 86 e7 be 5c
+        09 67 8d 63 b6 ca ab 62",
+    )?;
+    Ok(client_early)
+}
+
+/// Section 4: the early traffic keys and the 0-RTT application data record.
+fn resumed_early_data(client_early: [u8; 32]) -> Result<([u8; 16], [u8; 12]), Error> {
     let (client_early_key, client_early_iv) = tls13::traffic_keys::<Sha256, 16>(&client_early)?;
-    assert_eq!(
+    same(
         client_early_key.as_ref(),
-        hex("92 02 05 a5 b7 bf 21 15 e6 fc 5c 29 42 83 4f 54")?
-    );
-    assert_eq!(
+        "92 02 05 a5 b7 bf 21 15 e6 fc 5c 29 42 83 4f 54",
+    )?;
+    same(
         client_early_iv.as_ref(),
-        hex("6d 47 5f 09 93 c8 e5 64 61 0d b2 b9")?
-    );
+        "6d 47 5f 09 93 c8 e5 64 61 0d b2 b9",
+    )?;
     opens(
         &client_early_key,
         &client_early_iv,
@@ -1129,25 +1211,26 @@ fn resumed_handshake() -> Result<(), Error> {
         &hex("41 42 43 44 45 46")?,
         23,
     )?;
+    Ok((client_early_key, client_early_iv))
+}
+
+/// Section 4: the server's X25519 share, the `ServerHello` and the salt for the handshake secret.
+fn resumed_server_hello(
+    transcript: &mut Sha256,
+    client_private: &<X25519 as KeyExchange>::Secret,
+    client_public: [u8; 32],
+    early_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
     let private = hex(
         "de 5b 44 76 e7 b4 90 b2 65 2d 33 8a cb f2 94 80 66 f2 55 f9 44 0e 23 b9
         8f c6 98 35 29 8d c1 07",
     )?;
-    let (server_public, shared) = X25519::answer(
-        &mut |out: &mut [u8]| {
-            for (byte, value) in out.iter_mut().zip(&private) {
-                *byte = *value;
-            }
-        },
-        &client_public,
-    )?;
-    assert_eq!(
+    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    same(
         server_public.as_ref(),
-        hex(
-            "12 17 61 ee 42 c3 33 e1 b9 e7 7b 60 dd 57 c2 05 3c d9 45 12 ab 47 f1 15
-        e8 6e ff 50 94 2c ea 31"
-        )?
-    );
+        "12 17 61 ee 42 c3 33 e1 b9 e7 7b 60 dd 57 c2 05 3c d9 45 12 ab 47 f1 15
+        e8 6e ff 50 94 2c ea 31",
+    )?;
     let server_hello = hex(
         "02 00 00 5c 03 03 3c cf d2 de c8 90 22 27 63 47 2a e8 13 67 77 c9 d7 35
         87 77 bb 66 e9 1e a5 12 24 95 f5 59 ea 2d 00 13 01 00 00 34 00 29 00 02
@@ -1155,261 +1238,221 @@ fn resumed_handshake() -> Result<(), Error> {
         c2 05 3c d9 45 12 ab 47 f1 15 e8 6e ff 50 94 2c ea 31 00 2b 00 02 03 04",
     )?;
     transcript.update(&server_hello);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
-        9c bb 79 7c b7 d8 33 2c"
-        )?
-    );
-    assert_eq!(
+        "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
+        9c bb 79 7c b7 d8 33 2c",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
-        9a 52 f7 7e f3 99 8e 80"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
+        9a 52 f7 7e f3 99 8e 80",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
+        9a 52 f7 7e f3 99 8e 80",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
-        9a 52 f7 7e f3 99 8e 80"
-        )?
-    );
-    assert_eq!(
+    same(
         shared.as_ref(),
-        hex(
-            "f4 41 94 75 6f f9 ec 9d 25 18 06 35 d6 6e a6 82 4c 6a b3 bf 17 99 77 be
-        37 f7 23 57 0e 7c cb 2e"
-        )?
-    );
-    let peer_shared = X25519::finish(&client_private, &server_public)?;
-    assert_eq!(
+        "f4 41 94 75 6f f9 ec 9d 25 18 06 35 d6 6e a6 82 4c 6a b3 bf 17 99 77 be
+        37 f7 23 57 0e 7c cb 2e",
+    )?;
+    let peer_shared = X25519::finish(client_private, &server_public)?;
+    same(
         peer_shared.as_ref(),
-        hex(
-            "f4 41 94 75 6f f9 ec 9d 25 18 06 35 d6 6e a6 82 4c 6a b3 bf 17 99 77 be
-        37 f7 23 57 0e 7c cb 2e"
-        )?
-    );
-    assert_eq!(
+        "f4 41 94 75 6f f9 ec 9d 25 18 06 35 d6 6e a6 82 4c 6a b3 bf 17 99 77 be
+        37 f7 23 57 0e 7c cb 2e",
+    )?;
+    Ok((shared, handshake_salt))
+}
+
+/// Section 4: the handshake secret and the handshake traffic secrets.
+fn resumed_handshake_secrets(
+    transcript: &Sha256,
+    early: tls13::Early<Sha256>,
+    shared: [u8; 32],
+    handshake_salt: [u8; 32],
+) -> Result<HandshakeSecrets, Error> {
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
-        9a 52 f7 7e f3 99 8e 80"
-        )?
-    );
+        "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
+        9a 52 f7 7e f3 99 8e 80",
+    )?;
     let handshake_secret = Sha256::hkdf_extract(&handshake_salt, &shared);
-    let handshake = early.clone().handshake(&shared)?;
-    assert_eq!(
+    let handshake = early.handshake(&shared)?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
-        f8 c7 ce 4f f0 fb 4a e6"
-        )?
-    );
-    assert_eq!(
+        "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
+        f8 c7 ce 4f f0 fb 4a e6",
+    )?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
-        f8 c7 ce 4f f0 fb 4a e6"
-        )?
-    );
-    assert_eq!(
+        "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
+        f8 c7 ce 4f f0 fb 4a e6",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "f7 36 cb 34 fe 25 e7 01 55 1b ee 6f d2 4c 1c c7 10 2a 7d af 94 05 cb 15
-        d9 7a af e1 6f 75 7d 03"
-        )?
-    );
+        "f7 36 cb 34 fe 25 e7 01 55 1b ee 6f d2 4c 1c c7 10 2a 7d af 94 05 cb 15
+        d9 7a af e1 6f 75 7d 03",
+    )?;
     let client_handshake = handshake.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
-        62 e2 7f 1a b2 78 70 0f"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
+        62 e2 7f 1a b2 78 70 0f",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 f7 36
+        "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 f7 36
         cb 34 fe 25 e7 01 55 1b ee 6f d2 4c 1c c7 10 2a 7d af 94 05 cb 15 d9 7a
         af e1 6f 75 7d 03",
-        )?],
-        &mut expanded,
+        "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
+        62 e2 7f 1a b2 78 70 0f",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
-        62 e2 7f 1a b2 78 70 0f"
-        )?
-    );
-    assert_eq!(
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
-        f8 c7 ce 4f f0 fb 4a e6"
-        )?
-    );
-    assert_eq!(
+        "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
+        f8 c7 ce 4f f0 fb 4a e6",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "f7 36 cb 34 fe 25 e7 01 55 1b ee 6f d2 4c 1c c7 10 2a 7d af 94 05 cb 15
-        d9 7a af e1 6f 75 7d 03"
-        )?
-    );
+        "f7 36 cb 34 fe 25 e7 01 55 1b ee 6f d2 4c 1c c7 10 2a 7d af 94 05 cb 15
+        d9 7a af e1 6f 75 7d 03",
+    )?;
     let server_handshake = handshake.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
-        a1 a3 5d 27 51 8e 78 03"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
+        a1 a3 5d 27 51 8e 78 03",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 f7 36
+        "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 f7 36
         cb 34 fe 25 e7 01 55 1b ee 6f d2 4c 1c c7 10 2a 7d af 94 05 cb 15 d9 7a
         af e1 6f 75 7d 03",
-        )?],
-        &mut expanded,
+        "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
+        a1 a3 5d 27 51 8e 78 03",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
-        a1 a3 5d 27 51 8e 78 03"
-        )?
-    );
-    assert_eq!(
+    Ok(HandshakeSecrets {
+        handshake_secret,
+        handshake,
+        client_handshake,
+        server_handshake,
+    })
+}
+
+/// Section 4: the master secret.
+fn resumed_master_secret(
+    handshake: tls13::Handshake<Sha256>,
+    handshake_secret: [u8; 32],
+    server_handshake: [u8; 32],
+) -> Result<([u8; 32], tls13::Master<Sha256>), Error> {
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
-        f8 c7 ce 4f f0 fb 4a e6"
-        )?
-    );
-    assert_eq!(
+        "00 5c b1 12 fd 8e b4 cc c6 23 bb 88 a0 7c 64 b3 ed e1 60 53 63 fc 7d 0d
+        f8 c7 ce 4f f0 fb 4a e6",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let master_salt =
         tls13::derive_secret::<Sha256>(&handshake_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "e2 f1 60 30 25 1d f0 87 4b a1 9b 9a ba 25 76 10 bc 6d 53 1c 1d d2 06 df
-        0c a6 e8 4a e2 a2 67 42"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "e2 f1 60 30 25 1d f0 87 4b a1 9b 9a ba 25 76 10 bc 6d 53 1c 1d d2 06 df
+        0c a6 e8 4a e2 a2 67 42",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "e2 f1 60 30 25 1d f0 87 4b a1 9b 9a ba 25 76 10 bc 6d 53 1c 1d d2 06 df
+        0c a6 e8 4a e2 a2 67 42",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "e2 f1 60 30 25 1d f0 87 4b a1 9b 9a ba 25 76 10 bc 6d 53 1c 1d d2 06 df
-        0c a6 e8 4a e2 a2 67 42"
-        )?
-    );
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "e2 f1 60 30 25 1d f0 87 4b a1 9b 9a ba 25 76 10 bc 6d 53 1c 1d d2 06 df
-        0c a6 e8 4a e2 a2 67 42"
-        )?
-    );
+        "e2 f1 60 30 25 1d f0 87 4b a1 9b 9a ba 25 76 10 bc 6d 53 1c 1d d2 06 df
+        0c a6 e8 4a e2 a2 67 42",
+    )?;
     let master_secret = Sha256::hkdf_extract(&master_salt, &[0; 32]);
-    let master = handshake.clone().master()?;
-    assert_eq!(
+    let master = handshake.master()?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
-        50 02 d7 7e cb 89 0e ce"
-        )?
-    );
-    assert_eq!(
+        "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
+        50 02 d7 7e cb 89 0e ce",
+    )?;
+    same(
         server_handshake.as_ref(),
-        hex(
-            "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
-        a1 a3 5d 27 51 8e 78 03"
-        )?
-    );
+        "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
+        a1 a3 5d 27 51 8e 78 03",
+    )?;
+    Ok((master_secret, master))
+}
+
+/// Section 4: the server's handshake keys, its encrypted flight and its Finished.
+fn resumed_server_flight(
+    transcript: &mut Sha256,
+    server_handshake: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
     let (server_handshake_key, server_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_handshake)?;
-    assert_eq!(
+    same(
         server_handshake_key.as_ref(),
-        hex("27 c6 bd c0 a3 dc ea 39 a4 73 26 d7 9b c9 e4 ee")?
-    );
-    assert_eq!(
+        "27 c6 bd c0 a3 dc ea 39 a4 73 26 d7 9b c9 e4 ee",
+    )?;
+    same(
         server_handshake_iv.as_ref(),
-        hex("95 69 ec dd 4d 05 36 70 5e 9e f7 25")?
-    );
+        "95 69 ec dd 4d 05 36 70 5e 9e f7 25",
+    )?;
     let message = hex(
         "08 00 00 28 00 26 00 0a 00 14 00 12 00 1d 00 17 00 18 00 19 01 00 01 01
         01 02 01 03 01 04 00 1c 00 02 40 01 00 00 00 00 00 2a 00 00",
     )?;
     transcript.update(&message);
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
-        a1 a3 5d 27 51 8e 78 03"
-        )?
-    );
+        "fe 92 7a e2 71 31 2e 8b f0 27 5b 58 1c 54 ee f0 20 45 0d c4 ec ff aa 05
+        a1 a3 5d 27 51 8e 78 03",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&server_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "4b b7 4c ae 7a 5d c8 91 46 04 c0 bf be 2f 0c 06 23 96 88 39 22 be c8 a1
-        5e 2a 9b 53 2a 5d 39 2c"
-        )?
-    );
+        "4b b7 4c ae 7a 5d c8 91 46 04 c0 bf be 2f 0c 06 23 96 88 39 22 be c8 a1
+        5e 2a 9b 53 2a 5d 39 2c",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&server_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "48 d3 e0 e1 b3 d9 07 c6 ac ff 14 5e 16 09 03 88 c7 7b 05 c0 50 b6 34 ab
-        1a 88 bb d0 dd 1a 34 b2"
-        )?
-    );
+        "48 d3 e0 e1 b3 d9 07 c6 ac ff 14 5e 16 09 03 88 c7 7b 05 c0 50 b6 34 ab
+        1a 88 bb d0 dd 1a 34 b2",
+    )?;
     let message = hex(
         "14 00 00 20 48 d3 e0 e1 b3 d9 07 c6 ac ff 14 5e 16 09 03 88 c7 7b 05 c0
         50 b6 34 ab 1a 88 bb d0 dd 1a 34 b2",
     )?;
     transcript.update(&message);
+    Ok((server_handshake_key, server_handshake_iv))
+}
+
+/// Section 4: the record carrying the server's encrypted flight.
+fn resumed_server_flight_record(
+    server_handshake_key: [u8; 16],
+    server_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &server_handshake_key,
         &server_handshake_iv,
@@ -1429,180 +1472,147 @@ fn resumed_handshake() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 4: the client and server application traffic secrets.
+fn resumed_application_secrets(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
-        50 02 d7 7e cb 89 0e ce"
-        )?
-    );
-    assert_eq!(
+        "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
+        50 02 d7 7e cb 89 0e ce",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "b0 ae ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93
-        4a 77 4a 9d 9a d7 db f3"
-        )?
-    );
+        "b0 ae ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93
+        4a 77 4a 9d 9a d7 db f3",
+    )?;
     let client_application = master.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_application.as_ref(),
-        hex(
-            "2a bb f2 b8 e3 81 d2 3d be be 1d d2 a7 d1 6a 8b f4 84 cb 49 50 d2 3f b7
-        fb 7f a8 54 70 62 d9 a1"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "2a bb f2 b8 e3 81 d2 3d be be 1d d2 a7 d1 6a 8b f4 84 cb 49 50 d2 3f b7
+        fb 7f a8 54 70 62 d9 a1",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 b0 ae
+        "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 b0 ae
         ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93 4a 77
         4a 9d 9a d7 db f3",
-        )?],
-        &mut expanded,
+        "2a bb f2 b8 e3 81 d2 3d be be 1d d2 a7 d1 6a 8b f4 84 cb 49 50 d2 3f b7
+        fb 7f a8 54 70 62 d9 a1",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "2a bb f2 b8 e3 81 d2 3d be be 1d d2 a7 d1 6a 8b f4 84 cb 49 50 d2 3f b7
-        fb 7f a8 54 70 62 d9 a1"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
-        50 02 d7 7e cb 89 0e ce"
-        )?
-    );
-    assert_eq!(
+        "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
+        50 02 d7 7e cb 89 0e ce",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "b0 ae ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93
-        4a 77 4a 9d 9a d7 db f3"
-        )?
-    );
+        "b0 ae ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93
+        4a 77 4a 9d 9a d7 db f3",
+    )?;
     let server_application = master.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "cc 21 f1 bf 8f eb 7d d5 fa 50 5b d9 c4 b4 68 a9 98 4d 55 4a 99 3d c4 9e
-        6d 28 55 98 fb 67 26 91"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "cc 21 f1 bf 8f eb 7d d5 fa 50 5b d9 c4 b4 68 a9 98 4d 55 4a 99 3d c4 9e
+        6d 28 55 98 fb 67 26 91",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 b0 ae
+        "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 b0 ae
         ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93 4a 77
         4a 9d 9a d7 db f3",
-        )?],
-        &mut expanded,
+        "cc 21 f1 bf 8f eb 7d d5 fa 50 5b d9 c4 b4 68 a9 98 4d 55 4a 99 3d c4 9e
+        6d 28 55 98 fb 67 26 91",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "cc 21 f1 bf 8f eb 7d d5 fa 50 5b d9 c4 b4 68 a9 98 4d 55 4a 99 3d c4 9e
-        6d 28 55 98 fb 67 26 91"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
-        50 02 d7 7e cb 89 0e ce"
-        )?
-    );
-    assert_eq!(
+        "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
+        50 02 d7 7e cb 89 0e ce",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "b0 ae ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93
-        4a 77 4a 9d 9a d7 db f3"
-        )?
-    );
+        "b0 ae ff c4 6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93
+        4a 77 4a 9d 9a d7 db f3",
+    )?;
+    Ok((client_application, server_application))
+}
+
+/// Section 4: the exporter master secret, the server's application traffic keys and the salt derived again.
+fn resumed_server_application_keys(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    server_application: [u8; 32],
+    early_secret: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
     let exporter = master.exporter(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         exporter.as_ref(),
-        hex(
-            "3f d9 3d 4f fd dc 98 e6 4b 14 dd 10 7a ed f8 ee 4a dd 23 f4 51 0f 58 a4
-        59 2d 0b 20 1b ee 56 b4"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "3f d9 3d 4f fd dc 98 e6 4b 14 dd 10 7a ed f8 ee 4a dd 23 f4 51 0f 58 a4
+        59 2d 0b 20 1b ee 56 b4",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 b0 ae ff c4
+        "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 b0 ae ff c4
         6a 2c fe 33 11 4e 6f d7 d5 1f 9f 04 b1 ca 3c 49 7d ab 08 93 4a 77 4a 9d
         9a d7 db f3",
-        )?],
-        &mut expanded,
+        "3f d9 3d 4f fd dc 98 e6 4b 14 dd 10 7a ed f8 ee 4a dd 23 f4 51 0f 58 a4
+        59 2d 0b 20 1b ee 56 b4",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "3f d9 3d 4f fd dc 98 e6 4b 14 dd 10 7a ed f8 ee 4a dd 23 f4 51 0f 58 a4
-        59 2d 0b 20 1b ee 56 b4"
-        )?
-    );
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "cc 21 f1 bf 8f eb 7d d5 fa 50 5b d9 c4 b4 68 a9 98 4d 55 4a 99 3d c4 9e
-        6d 28 55 98 fb 67 26 91"
-        )?
-    );
+        "cc 21 f1 bf 8f eb 7d d5 fa 50 5b d9 c4 b4 68 a9 98 4d 55 4a 99 3d c4 9e
+        6d 28 55 98 fb 67 26 91",
+    )?;
     let (server_application_key, server_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_application)?;
-    assert_eq!(
+    same(
         server_application_key.as_ref(),
-        hex("e8 57 c6 90 a3 4c 5a 91 29 d8 33 61 96 84 f9 5e")?
-    );
-    assert_eq!(
+        "e8 57 c6 90 a3 4c 5a 91 29 d8 33 61 96 84 f9 5e",
+    )?;
+    same(
         server_application_iv.as_ref(),
-        hex("06 85 d6 b5 61 aa b9 ef 10 13 fa f9")?
-    );
-    assert_eq!(
+        "06 85 d6 b5 61 aa b9 ef 10 13 fa f9",
+    )?;
+    same(
         early_secret.as_ref(),
-        hex(
-            "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
-        9c bb 79 7c b7 d8 33 2c"
-        )?
-    );
-    assert_eq!(
+        "9b 21 88 e9 b2 fc 6d 64 d7 1d c3 29 90 0e 20 bb 41 91 50 00 f6 78 aa 83
+        9c bb 79 7c b7 d8 33 2c",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
-        9a 52 f7 7e f3 99 8e 80"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
+        9a 52 f7 7e f3 99 8e 80",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
+        9a 52 f7 7e f3 99 8e 80",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "5f 17 90 bb d8 2c 5e 7d 37 6e d2 e1 e5 2f 8e 60 38 c9 34 6d b6 1b 43 be
-        9a 52 f7 7e f3 99 8e 80"
-        )?
-    );
+    Ok((server_application_key, server_application_iv))
+}
+
+/// Section 4: the `EndOfEarlyData` record, under the early traffic keys.
+fn resumed_end_of_early_data(
+    transcript: &mut Sha256,
+    client_early_key: [u8; 16],
+    client_early_iv: [u8; 12],
+) -> Result<(), Error> {
     let message = hex("05 00 00 00")?;
     transcript.update(&message);
     opens(
@@ -1616,46 +1626,46 @@ fn resumed_handshake() -> Result<(), Error> {
         &hex("05 00 00 00")?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 4: the client's handshake keys, its Finished and the record carrying it.
+fn resumed_client_finished(
+    transcript: &mut Sha256,
+    client_handshake: [u8; 32],
+) -> Result<(), Error> {
+    same(
         client_handshake.as_ref(),
-        hex(
-            "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
-        62 e2 7f 1a b2 78 70 0f"
-        )?
-    );
+        "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
+        62 e2 7f 1a b2 78 70 0f",
+    )?;
     let (client_handshake_key, client_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_handshake)?;
-    assert_eq!(
+    same(
         client_handshake_key.as_ref(),
-        hex("b1 53 08 06 f4 ad fe ac 83 f1 41 30 32 bb fa 82")?
-    );
-    assert_eq!(
+        "b1 53 08 06 f4 ad fe ac 83 f1 41 30 32 bb fa 82",
+    )?;
+    same(
         client_handshake_iv.as_ref(),
-        hex("eb 50 c1 6b e7 65 4a bf 99 dd 06 d9")?
-    );
-    assert_eq!(
+        "eb 50 c1 6b e7 65 4a bf 99 dd 06 d9",
+    )?;
+    same(
         client_handshake.as_ref(),
-        hex(
-            "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
-        62 e2 7f 1a b2 78 70 0f"
-        )?
-    );
+        "2f aa c0 8f 85 1d 35 fe a3 60 4f cb 4d e8 2d c6 2c 9b 16 4a 70 97 4d 04
+        62 e2 7f 1a b2 78 70 0f",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&client_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "5a ce 39 4c 26 98 0d 58 12 43 f6 27 d1 15 0a e2 7e 37 fa 52 36 4e 0a 7f
-        20 ac 68 6d 09 cd 0e 8e"
-        )?
-    );
+        "5a ce 39 4c 26 98 0d 58 12 43 f6 27 d1 15 0a e2 7e 37 fa 52 36 4e 0a 7f
+        20 ac 68 6d 09 cd 0e 8e",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&client_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "72 30 a9 c9 52 c2 5c d6 13 8f c5 e6 62 83 08 c4 1c 53 35 dd 81 b9 f9 6b
-        ce a5 0f d3 2b da 41 6d"
-        )?
-    );
+        "72 30 a9 c9 52 c2 5c d6 13 8f c5 e6 62 83 08 c4 1c 53 35 dd 81 b9 f9 6b
+        ce a5 0f d3 2b da 41 6d",
+    )?;
     let message = hex(
         "14 00 00 20 72 30 a9 c9 52 c2 5c d6 13 8f c5 e6 62 83 08 c4 1c 53 35 dd
         81 b9 f9 6b ce a5 0f d3 2b da 41 6d",
@@ -1676,62 +1686,65 @@ fn resumed_handshake() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 4: the client's application traffic keys and the resumption master secret.
+fn resumed_resumption(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    client_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_application.as_ref(),
-        hex(
-            "2a bb f2 b8 e3 81 d2 3d be be 1d d2 a7 d1 6a 8b f4 84 cb 49 50 d2 3f b7
-        fb 7f a8 54 70 62 d9 a1"
-        )?
-    );
+        "2a bb f2 b8 e3 81 d2 3d be be 1d d2 a7 d1 6a 8b f4 84 cb 49 50 d2 3f b7
+        fb 7f a8 54 70 62 d9 a1",
+    )?;
     let (client_application_key, client_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_application)?;
-    assert_eq!(
+    same(
         client_application_key.as_ref(),
-        hex("3c f1 22 f3 01 c6 35 8c a7 98 95 53 25 0e fd 72")?
-    );
-    assert_eq!(
+        "3c f1 22 f3 01 c6 35 8c a7 98 95 53 25 0e fd 72",
+    )?;
+    same(
         client_application_iv.as_ref(),
-        hex("ab 1a ec 26 aa 78 b8 fc 11 76 b9 ac")?
-    );
-    assert_eq!(
+        "ab 1a ec 26 aa 78 b8 fc 11 76 b9 ac",
+    )?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
-        50 02 d7 7e cb 89 0e ce"
-        )?
-    );
-    assert_eq!(
+        "e2 d3 2d 4e d6 6d d3 78 97 a0 e8 0c 84 10 75 03 ce 58 bf 8a ad 4c b5 5a
+        50 02 d7 7e cb 89 0e ce",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "c3 c1 22 e0 bd 90 7a 4a 3f f6 11 2d 8f d5 3d bf 89 c7 73 d9 55 2e 8b 6b
-        9d 56 d3 61 b3 a9 7b f6"
-        )?
-    );
+        "c3 c1 22 e0 bd 90 7a 4a 3f f6 11 2d 8f d5 3d bf 89 c7 73 d9 55 2e 8b 6b
+        9d 56 d3 61 b3 a9 7b f6",
+    )?;
     let resumption = master.resumption(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         resumption.as_ref(),
-        hex(
-            "5e 95 bd f1 f8 90 05 ea 2e 9a a0 ba 85 e7 28 e3 c1 9c 5f e0 c6 99 e3 f5
-        be e5 9f ae bd 0b 54 06"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "5e 95 bd f1 f8 90 05 ea 2e 9a a0 ba 85 e7 28 e3 c1 9c 5f e0 c6 99 e3 f5
+        be e5 9f ae bd 0b 54 06",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 c3 c1 22 e0
+        "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 c3 c1 22 e0
         bd 90 7a 4a 3f f6 11 2d 8f d5 3d bf 89 c7 73 d9 55 2e 8b 6b 9d 56 d3 61
         b3 a9 7b f6",
-        )?],
-        &mut expanded,
+        "5e 95 bd f1 f8 90 05 ea 2e 9a a0 ba 85 e7 28 e3 c1 9c 5f e0 c6 99 e3 f5
+        be e5 9f ae bd 0b 54 06",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "5e 95 bd f1 f8 90 05 ea 2e 9a a0 ba 85 e7 28 e3 c1 9c 5f e0 c6 99 e3 f5
-        be e5 9f ae bd 0b 54 06"
-        )?
-    );
+    Ok((client_application_key, client_application_iv))
+}
+
+/// Section 4: the application data and alert records in both directions.
+fn resumed_application_data(
+    client_application_key: [u8; 16],
+    client_application_iv: [u8; 12],
+    server_application_key: [u8; 16],
+    server_application_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &client_application_key,
         &client_application_iv,
@@ -1786,23 +1799,67 @@ fn resumed_handshake() -> Result<(), Error> {
 // RFC 8448 section 5: printed extraction, derivation, key, and Finished outputs.
 #[test]
 fn hello_retry_request() -> Result<(), Error> {
+    let mut transcript = hrr_retry()?;
+    let (
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ) = hrr_second_client_hello(&mut transcript)?;
+    let (shared, handshake_salt) = hrr_server_hello(
+        &mut transcript,
+        &client_private,
+        client_public,
+        early_secret,
+    )?;
+    let secrets = hrr_handshake_secrets(&transcript, early, shared, handshake_salt)?;
+    let (master_secret, master) = hrr_master_secret(
+        secrets.handshake,
+        secrets.handshake_secret,
+        secrets.server_handshake,
+    )?;
+    let (server_handshake_key, server_handshake_iv) =
+        hrr_server_handshake_keys(secrets.server_handshake)?;
+    hrr_server_flight(&mut transcript, secrets.server_handshake)?;
+    hrr_server_flight_record(server_handshake_key, server_handshake_iv)?;
+    let (client_application, server_application) =
+        hrr_application_secrets(&transcript, &master, master_secret)?;
+    let (server_application_key, server_application_iv) =
+        hrr_server_application_keys(&transcript, &master, master_secret, server_application)?;
+    let (client_handshake_key, client_handshake_iv) =
+        hrr_client_handshake_keys(early_secret, secrets.client_handshake)?;
+    hrr_client_finished(
+        &mut transcript,
+        secrets.client_handshake,
+        client_handshake_key,
+        client_handshake_iv,
+    )?;
+    let (client_application_key, client_application_iv) =
+        hrr_resumption(&transcript, &master, master_secret, client_application)?;
+    hrr_application_data(
+        client_application_key,
+        client_application_iv,
+        server_application_key,
+        server_application_iv,
+    )
+}
+
+/// Section 5: the first `ClientHello` and the `HelloRetryRequest`, with the
+/// first `ClientHello` replaced by its `message_hash` in the transcript.
+fn hrr_retry() -> Result<Sha256, Error> {
     let mut transcript = Sha256::new();
     let private = hex(
         "0e d0 2f 8e 81 17 ef c7 5c a7 ac 32 aa 7e 34 ed a6 4c dc 0d da d1 54 a5
         e8 52 89 f9 59 f6 32 04",
     )?;
-    let (_, client_public) = X25519::offer(&mut |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(&private) {
-            *byte = *value;
-        }
-    });
-    assert_eq!(
+    let (_, client_public) = X25519::offer(&mut printed(&private));
+    same(
         client_public.as_ref(),
-        hex(
-            "e8 e8 e3 f3 b9 3a 25 ed 97 a1 4a 7d ca cb 8a 27 2c 62 88 e5 85 c6 48 4d
-        05 26 2f ca d0 62 ad 1f"
-        )?
-    );
+        "e8 e8 e3 f3 b9 3a 25 ed 97 a1 4a 7d ca cb 8a 27 2c 62 88 e5 85 c6 48 4d
+        05 26 2f ca d0 62 ad 1f",
+    )?;
     let client_hello = hex(
         "01 00 00 b0 03 03 b0 b1 c5 a5 aa 37 c5 91 9f 2e d1 d5 c6 ff f7 fc b7 84
         97 16 94 5a 2b 8c ee 92 58 a3 46 67 7b 6f 00 00 06 13 01 13 03 13 02 01
@@ -1830,23 +1887,31 @@ fn hello_retry_request() -> Result<(), Error> {
     transcript.update(&[254, 0, 0, 32]);
     transcript.update(&first_hash);
     transcript.update(&server_hello);
+    Ok(transcript)
+}
+
+/// Section 5: the second `ClientHello` with a P-256 share, and the early secret.
+fn hrr_second_client_hello(
+    transcript: &mut Sha256,
+) -> Result<
+    (
+        <P256 as KeyExchange>::Secret,
+        <P256 as KeyExchange>::Offer,
+        EarlySecrets,
+    ),
+    Error,
+> {
     let private = hex(
         "ab 54 73 46 7e 19 34 6c eb 0a 04 14 e4 1d a2 1d 4d 24 45 bc 30 25 af e9
         7c 4e 8d c8 d5 13 da 39",
     )?;
-    let (client_private, client_public) = P256::offer(&mut |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(&private) {
-            *byte = *value;
-        }
-    });
-    assert_eq!(
+    let (client_private, client_public) = P256::offer(&mut printed(&private));
+    same(
         client_public.as_ref(),
-        hex(
-            "04 a6 da 73 92 ec 59 1e 17 ab fd 53 59 64 b9 98 94 d1 3b ef b2 21 b3 de
+        "04 a6 da 73 92 ec 59 1e 17 ab fd 53 59 64 b9 98 94 d1 3b ef b2 21 b3 de
         f2 eb e3 83 0e ac 8f 01 51 81 26 77 c4 d6 d2 23 7e 85 cf 01 d6 91 0c fb
-        83 95 4e 76 ba 73 52 83 05 34 15 98 97 e8 06 57 80"
-        )?
-    );
+        83 95 4e 76 ba 73 52 83 05 34 15 98 97 e8 06 57 80",
+    )?;
     let client_hello = hex(
         "01 00 01 fc 03 03 b0 b1 c5 a5 aa 37 c5 91 9f 2e d1 d5 c6 ff f7 fc b7 84
         97 16 94 5a 2b 8c ee 92 58 a3 46 67 7b 6f 00 00 06 13 01 13 03 13 02 01
@@ -1880,33 +1945,39 @@ fn hello_retry_request() -> Result<(), Error> {
         )?,
     );
     let early = tls13::Early::<Sha256>::new(None);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    Ok((
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ))
+}
+
+/// Section 5: the server's P-256 share, the `ServerHello`, the salt for the handshake secret and both sides' shared secret.
+fn hrr_server_hello(
+    transcript: &mut Sha256,
+    client_private: &<P256 as KeyExchange>::Secret,
+    client_public: <P256 as KeyExchange>::Offer,
+    early_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
     let private = hex(
         "8c 51 06 01 f9 76 5b fb 8e d6 93 44 9a 48 98 98 59 b5 cf a8 79 cb 9f 54
         43 c4 1c 5f f1 06 34 ed",
     )?;
-    let (server_public, shared) = P256::answer(
-        &mut |out: &mut [u8]| {
-            for (byte, value) in out.iter_mut().zip(&private) {
-                *byte = *value;
-            }
-        },
-        &client_public,
-    )?;
-    assert_eq!(
+    let (server_public, shared) = P256::answer(&mut printed(&private), &client_public)?;
+    same(
         server_public.as_ref(),
-        hex(
-            "04 58 3e 05 4b 7a 66 67 2a e0 20 ad 9d 26 86 fc c8 5b 5a d4 1a 13 4a 0f
+        "04 58 3e 05 4b 7a 66 67 2a e0 20 ad 9d 26 86 fc c8 5b 5a d4 1a 13 4a 0f
         03 ee 72 b8 93 05 2b d8 5b 4c 8d e6 77 6f 5b 04 ac 07 d8 35 40 ea b3 e3
-        d9 c5 47 bc 65 28 c4 31 7d 29 46 86 09 3a 6c ad 7d"
-        )?
-    );
+        d9 c5 47 bc 65 28 c4 31 7d 29 46 86 09 3a 6c ad 7d",
+    )?;
     let server_hello = hex(
         "02 00 00 77 03 03 bb 34 1d 84 7f d7 89 c4 7c 38 71 72 dc 0c 9b f1 47 fc
         ca cb 50 43 d8 6c a4 c5 98 d3 ff 57 1b 98 00 13 01 00 00 4f 00 33 00 45
@@ -1916,228 +1987,188 @@ fn hello_retry_request() -> Result<(), Error> {
         02 03 04",
     )?;
     transcript.update(&server_hello);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         shared.as_ref(),
-        hex(
-            "c1 42 ce 13 ca 11 b5 c2 23 36 52 e6 3a d3 d9 78 44 f1 62 1f bf b9 de 69
-        d5 47 dc 8f ed ea be b4"
-        )?
-    );
-    let peer_shared = P256::finish(&client_private, &server_public)?;
-    assert_eq!(
+        "c1 42 ce 13 ca 11 b5 c2 23 36 52 e6 3a d3 d9 78 44 f1 62 1f bf b9 de 69
+        d5 47 dc 8f ed ea be b4",
+    )?;
+    let peer_shared = P256::finish(client_private, &server_public)?;
+    same(
         peer_shared.as_ref(),
-        hex(
-            "c1 42 ce 13 ca 11 b5 c2 23 36 52 e6 3a d3 d9 78 44 f1 62 1f bf b9 de 69
-        d5 47 dc 8f ed ea be b4"
-        )?
-    );
-    assert_eq!(
+        "c1 42 ce 13 ca 11 b5 c2 23 36 52 e6 3a d3 d9 78 44 f1 62 1f bf b9 de 69
+        d5 47 dc 8f ed ea be b4",
+    )?;
+    Ok((shared, handshake_salt))
+}
+
+/// Section 5: the handshake secret and the handshake traffic secrets.
+fn hrr_handshake_secrets(
+    transcript: &Sha256,
+    early: tls13::Early<Sha256>,
+    shared: [u8; 32],
+    handshake_salt: [u8; 32],
+) -> Result<HandshakeSecrets, Error> {
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
     let handshake_secret = Sha256::hkdf_extract(&handshake_salt, &shared);
-    let handshake = early.clone().handshake(&shared)?;
-    assert_eq!(
+    let handshake = early.handshake(&shared)?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
-        fa c9 27 ef 42 43 b1 48"
-        )?
-    );
-    assert_eq!(
+        "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
+        fa c9 27 ef 42 43 b1 48",
+    )?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
-        fa c9 27 ef 42 43 b1 48"
-        )?
-    );
-    assert_eq!(
+        "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
+        fa c9 27 ef 42 43 b1 48",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "8a a8 e8 28 ec 2f 8a 88 4f ec 95 a3 13 9d e0 1c 15 a3 da a7 ff 5b fc 3f
-        4b fc c2 1b 43 8d 7b f8"
-        )?
-    );
+        "8a a8 e8 28 ec 2f 8a 88 4f ec 95 a3 13 9d e0 1c 15 a3 da a7 ff 5b fc 3f
+        4b fc c2 1b 43 8d 7b f8",
+    )?;
     let client_handshake = handshake.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
-        86 1b 4e 08 e2 01 15 66"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
+        86 1b 4e 08 e2 01 15 66",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 8a a8
+        "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 8a a8
         e8 28 ec 2f 8a 88 4f ec 95 a3 13 9d e0 1c 15 a3 da a7 ff 5b fc 3f 4b fc
         c2 1b 43 8d 7b f8",
-        )?],
-        &mut expanded,
+        "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
+        86 1b 4e 08 e2 01 15 66",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
-        86 1b 4e 08 e2 01 15 66"
-        )?
-    );
-    assert_eq!(
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
-        fa c9 27 ef 42 43 b1 48"
-        )?
-    );
-    assert_eq!(
+        "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
+        fa c9 27 ef 42 43 b1 48",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "8a a8 e8 28 ec 2f 8a 88 4f ec 95 a3 13 9d e0 1c 15 a3 da a7 ff 5b fc 3f
-        4b fc c2 1b 43 8d 7b f8"
-        )?
-    );
+        "8a a8 e8 28 ec 2f 8a 88 4f ec 95 a3 13 9d e0 1c 15 a3 da a7 ff 5b fc 3f
+        4b fc c2 1b 43 8d 7b f8",
+    )?;
     let server_handshake = handshake.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
-        c3 76 72 a4 a0 ce f8 a1"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
+        c3 76 72 a4 a0 ce f8 a1",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 8a a8
+        "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 8a a8
         e8 28 ec 2f 8a 88 4f ec 95 a3 13 9d e0 1c 15 a3 da a7 ff 5b fc 3f 4b fc
         c2 1b 43 8d 7b f8",
-        )?],
-        &mut expanded,
+        "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
+        c3 76 72 a4 a0 ce f8 a1",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
-        c3 76 72 a4 a0 ce f8 a1"
-        )?
-    );
-    assert_eq!(
+    Ok(HandshakeSecrets {
+        handshake_secret,
+        handshake,
+        client_handshake,
+        server_handshake,
+    })
+}
+
+/// Section 5: the master secret.
+fn hrr_master_secret(
+    handshake: tls13::Handshake<Sha256>,
+    handshake_secret: [u8; 32],
+    server_handshake: [u8; 32],
+) -> Result<([u8; 32], tls13::Master<Sha256>), Error> {
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
-        fa c9 27 ef 42 43 b1 48"
-        )?
-    );
-    assert_eq!(
+        "ce 02 2e 5e 6e 81 e5 07 36 d7 73 f2 d3 ad fc e8 22 0d 04 9b f5 10 f0 db
+        fa c9 27 ef 42 43 b1 48",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let master_salt =
         tls13::derive_secret::<Sha256>(&handshake_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "ad 1c bc d3 a0 dc 70 53 ee b3 ed 3a 47 90 1d 16 a9 fc 63 a7 3c 64 be b5
-        67 48 1a 7d fb 3a 2c b3"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "ad 1c bc d3 a0 dc 70 53 ee b3 ed 3a 47 90 1d 16 a9 fc 63 a7 3c 64 be b5
+        67 48 1a 7d fb 3a 2c b3",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "ad 1c bc d3 a0 dc 70 53 ee b3 ed 3a 47 90 1d 16 a9 fc 63 a7 3c 64 be b5
+        67 48 1a 7d fb 3a 2c b3",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "ad 1c bc d3 a0 dc 70 53 ee b3 ed 3a 47 90 1d 16 a9 fc 63 a7 3c 64 be b5
-        67 48 1a 7d fb 3a 2c b3"
-        )?
-    );
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "ad 1c bc d3 a0 dc 70 53 ee b3 ed 3a 47 90 1d 16 a9 fc 63 a7 3c 64 be b5
-        67 48 1a 7d fb 3a 2c b3"
-        )?
-    );
+        "ad 1c bc d3 a0 dc 70 53 ee b3 ed 3a 47 90 1d 16 a9 fc 63 a7 3c 64 be b5
+        67 48 1a 7d fb 3a 2c b3",
+    )?;
     let master_secret = Sha256::hkdf_extract(&master_salt, &[0; 32]);
-    let master = handshake.clone().master()?;
-    assert_eq!(
+    let master = handshake.master()?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
-        60 f8 f9 a5 69 02 7e d8"
-        )?
-    );
-    assert_eq!(
+        "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
+        60 f8 f9 a5 69 02 7e d8",
+    )?;
+    same(
         server_handshake.as_ref(),
-        hex(
-            "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
-        c3 76 72 a4 a0 ce f8 a1"
-        )?
-    );
+        "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
+        c3 76 72 a4 a0 ce f8 a1",
+    )?;
+    Ok((master_secret, master))
+}
+
+/// Section 5: the server's handshake traffic keys.
+fn hrr_server_handshake_keys(server_handshake: [u8; 32]) -> Result<([u8; 16], [u8; 12]), Error> {
     let (server_handshake_key, server_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_handshake)?;
-    assert_eq!(
+    same(
         server_handshake_key.as_ref(),
-        hex("46 46 bf ac 17 12 c4 26 cd 78 d8 a2 4a 8a 6f 6b")?
-    );
-    assert_eq!(
+        "46 46 bf ac 17 12 c4 26 cd 78 d8 a2 4a 8a 6f 6b",
+    )?;
+    same(
         server_handshake_iv.as_ref(),
-        hex("c7 d3 95 c0 8d 62 f2 97 d1 37 68 ea")?
-    );
+        "c7 d3 95 c0 8d 62 f2 97 d1 37 68 ea",
+    )?;
+    Ok((server_handshake_key, server_handshake_iv))
+}
+
+/// Section 5: the server's encrypted flight and its Finished.
+fn hrr_server_flight(transcript: &mut Sha256, server_handshake: [u8; 32]) -> Result<(), Error> {
     let message = hex(
         "08 00 00 18 00 16 00 0a 00 08 00 06 00 17 00 18 00 1d 00 1c 00 02 40 01
         00 00 00 00",
@@ -2174,34 +2205,36 @@ fn hello_retry_request() -> Result<(), Error> {
         dc dd 6b 5a 48 ba af ff bc b2 90 12 84 15 bd 38",
     )?;
     transcript.update(&message);
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
-        c3 76 72 a4 a0 ce f8 a1"
-        )?
-    );
+        "34 03 e7 81 e2 af 7b 65 08 da 28 57 4f 6e 95 a1 ab f1 62 de 83 a9 79 27
+        c3 76 72 a4 a0 ce f8 a1",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&server_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "e7 f8 bb 3e a4 b6 c3 0c 47 10 b3 d0 9c 33 13 65 81 17 e7 0b 09 7e 85 03
-        68 e2 51 0c a5 63 1f 74"
-        )?
-    );
+        "e7 f8 bb 3e a4 b6 c3 0c 47 10 b3 d0 9c 33 13 65 81 17 e7 0b 09 7e 85 03
+        68 e2 51 0c a5 63 1f 74",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&server_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "88 63 e6 bf b0 42 0a 92 7f a2 7f 34 33 6a 70 ae 42 6e 96 8e 3e b8 84 94
-        5b 96 85 6d ba 39 76 d1"
-        )?
-    );
+        "88 63 e6 bf b0 42 0a 92 7f a2 7f 34 33 6a 70 ae 42 6e 96 8e 3e b8 84 94
+        5b 96 85 6d ba 39 76 d1",
+    )?;
     let message = hex(
         "14 00 00 20 88 63 e6 bf b0 42 0a 92 7f a2 7f 34 33 6a 70 ae 42 6e 96 8e
         3e b8 84 94 5b 96 85 6d ba 39 76 d1",
     )?;
     transcript.update(&message);
+    Ok(())
+}
+
+/// Section 5: the record carrying the server's encrypted flight.
+fn hrr_server_flight_record(
+    server_handshake_key: [u8; 16],
+    server_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &server_handshake_key,
         &server_handshake_iv,
@@ -2267,220 +2300,187 @@ fn hello_retry_request() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 5: the client and server application traffic secrets.
+fn hrr_application_secrets(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
-        60 f8 f9 a5 69 02 7e d8"
-        )?
-    );
-    assert_eq!(
+        "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
+        60 f8 f9 a5 69 02 7e d8",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "50 f6 3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f
-        99 50 b2 b7 ce 95 09 da"
-        )?
-    );
+        "50 f6 3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f
+        99 50 b2 b7 ce 95 09 da",
+    )?;
     let client_application = master.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_application.as_ref(),
-        hex(
-            "75 ec f4 b9 72 52 5a a0 dc d0 57 c9 94 4d 4c d5 d8 26 71 d8 84 31 41 d7
-        dc 2a 4f f1 5a 21 dc 51"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "75 ec f4 b9 72 52 5a a0 dc d0 57 c9 94 4d 4c d5 d8 26 71 d8 84 31 41 d7
+        dc 2a 4f f1 5a 21 dc 51",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 50 f6
+        "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 50 f6
         3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f 99 50
         b2 b7 ce 95 09 da",
-        )?],
-        &mut expanded,
+        "75 ec f4 b9 72 52 5a a0 dc d0 57 c9 94 4d 4c d5 d8 26 71 d8 84 31 41 d7
+        dc 2a 4f f1 5a 21 dc 51",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "75 ec f4 b9 72 52 5a a0 dc d0 57 c9 94 4d 4c d5 d8 26 71 d8 84 31 41 d7
-        dc 2a 4f f1 5a 21 dc 51"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
-        60 f8 f9 a5 69 02 7e d8"
-        )?
-    );
-    assert_eq!(
+        "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
+        60 f8 f9 a5 69 02 7e d8",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "50 f6 3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f
-        99 50 b2 b7 ce 95 09 da"
-        )?
-    );
+        "50 f6 3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f
+        99 50 b2 b7 ce 95 09 da",
+    )?;
     let server_application = master.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "5c 74 f8 7d f0 42 25 db 0f 82 09 c9 de 64 29 e4 94 35 fd ef a7 ca d6 18
-        64 87 4d 12 f3 1c fc 8d"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "5c 74 f8 7d f0 42 25 db 0f 82 09 c9 de 64 29 e4 94 35 fd ef a7 ca d6 18
+        64 87 4d 12 f3 1c fc 8d",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 50 f6
+        "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 50 f6
         3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f 99 50
         b2 b7 ce 95 09 da",
-        )?],
-        &mut expanded,
+        "5c 74 f8 7d f0 42 25 db 0f 82 09 c9 de 64 29 e4 94 35 fd ef a7 ca d6 18
+        64 87 4d 12 f3 1c fc 8d",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "5c 74 f8 7d f0 42 25 db 0f 82 09 c9 de 64 29 e4 94 35 fd ef a7 ca d6 18
-        64 87 4d 12 f3 1c fc 8d"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
-        60 f8 f9 a5 69 02 7e d8"
-        )?
-    );
-    assert_eq!(
+        "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
+        60 f8 f9 a5 69 02 7e d8",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "50 f6 3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f
-        99 50 b2 b7 ce 95 09 da"
-        )?
-    );
+        "50 f6 3c bf 36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f
+        99 50 b2 b7 ce 95 09 da",
+    )?;
+    Ok((client_application, server_application))
+}
+
+/// Section 5: the exporter master secret and the server's application traffic keys.
+fn hrr_server_application_keys(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    server_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
     let exporter = master.exporter(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         exporter.as_ref(),
-        hex(
-            "7c 06 d3 ae 10 6a 3a 37 4a ce 48 37 b3 98 5c ac 67 78 0a 6e 2c 5c 04 b5
-        83 19 d5 84 df 09 d2 23"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "7c 06 d3 ae 10 6a 3a 37 4a ce 48 37 b3 98 5c ac 67 78 0a 6e 2c 5c 04 b5
+        83 19 d5 84 df 09 d2 23",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 50 f6 3c bf
+        "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 50 f6 3c bf
         36 b0 dd 04 9e 7a 0b a2 7d 64 55 74 5e a2 aa ac 54 bb 16 7f 99 50 b2 b7
         ce 95 09 da",
-        )?],
-        &mut expanded,
+        "7c 06 d3 ae 10 6a 3a 37 4a ce 48 37 b3 98 5c ac 67 78 0a 6e 2c 5c 04 b5
+        83 19 d5 84 df 09 d2 23",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "7c 06 d3 ae 10 6a 3a 37 4a ce 48 37 b3 98 5c ac 67 78 0a 6e 2c 5c 04 b5
-        83 19 d5 84 df 09 d2 23"
-        )?
-    );
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "5c 74 f8 7d f0 42 25 db 0f 82 09 c9 de 64 29 e4 94 35 fd ef a7 ca d6 18
-        64 87 4d 12 f3 1c fc 8d"
-        )?
-    );
+        "5c 74 f8 7d f0 42 25 db 0f 82 09 c9 de 64 29 e4 94 35 fd ef a7 ca d6 18
+        64 87 4d 12 f3 1c fc 8d",
+    )?;
     let (server_application_key, server_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_application)?;
-    assert_eq!(
+    same(
         server_application_key.as_ref(),
-        hex("f2 7a 5d 97 bd 25 55 0c 48 23 b0 f3 e5 d2 93 88")?
-    );
-    assert_eq!(
+        "f2 7a 5d 97 bd 25 55 0c 48 23 b0 f3 e5 d2 93 88",
+    )?;
+    same(
         server_application_iv.as_ref(),
-        hex("0d d6 31 f7 b7 1c bb c7 97 c3 5f e7")?
-    );
-    assert_eq!(
+        "0d d6 31 f7 b7 1c bb c7 97 c3 5f e7",
+    )?;
+    Ok((server_application_key, server_application_iv))
+}
+
+/// Section 5: the client's handshake traffic keys, after the salt is derived again.
+fn hrr_client_handshake_keys(
+    early_secret: [u8; 32],
+    client_handshake: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_handshake.as_ref(),
-        hex(
-            "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
-        86 1b 4e 08 e2 01 15 66"
-        )?
-    );
+        "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
+        86 1b 4e 08 e2 01 15 66",
+    )?;
     let (client_handshake_key, client_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_handshake)?;
-    assert_eq!(
+    same(
         client_handshake_key.as_ref(),
-        hex("2f 1f 91 86 63 d5 90 e7 42 11 49 a2 9d 94 b0 b6")?
-    );
-    assert_eq!(
+        "2f 1f 91 86 63 d5 90 e7 42 11 49 a2 9d 94 b0 b6",
+    )?;
+    same(
         client_handshake_iv.as_ref(),
-        hex("41 4d 54 85 23 5e 1a 68 87 93 bd 74")?
-    );
-    assert_eq!(
+        "41 4d 54 85 23 5e 1a 68 87 93 bd 74",
+    )?;
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
-        86 1b 4e 08 e2 01 15 66"
-        )?
-    );
+        "15 8a a7 ab 88 55 07 35 82 b4 1d 67 4b 40 55 ca bc c5 34 72 8f 65 93 14
+        86 1b 4e 08 e2 01 15 66",
+    )?;
+    Ok((client_handshake_key, client_handshake_iv))
+}
+
+/// Section 5: the client's Finished and the record carrying it.
+fn hrr_client_finished(
+    transcript: &mut Sha256,
+    client_handshake: [u8; 32],
+    client_handshake_key: [u8; 16],
+    client_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     let finished_key = tls13::finished_key::<Sha256>(&client_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "81 be 41 31 fb b9 b6 f4 47 14 50 84 6f 74 fd 1e 68 c5 22 4b a7 c2 a8 67
-        7f 5c 53 ad 22 6f dc 13"
-        )?
-    );
+        "81 be 41 31 fb b9 b6 f4 47 14 50 84 6f 74 fd 1e 68 c5 22 4b a7 c2 a8 67
+        7f 5c 53 ad 22 6f dc 13",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&client_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "23 f5 2f db 07 09 a5 5b d7 f7 9b 99 1f 25 48 40 87 bc fd 4d 43 80 b1 23
-        26 a5 2a 28 b2 e3 68 e1"
-        )?
-    );
+        "23 f5 2f db 07 09 a5 5b d7 f7 9b 99 1f 25 48 40 87 bc fd 4d 43 80 b1 23
+        26 a5 2a 28 b2 e3 68 e1",
+    )?;
     let message = hex(
         "14 00 00 20 23 f5 2f db 07 09 a5 5b d7 f7 9b 99 1f 25 48 40 87 bc fd 4d
         43 80 b1 23 26 a5 2a 28 b2 e3 68 e1",
@@ -2501,62 +2501,65 @@ fn hello_retry_request() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 5: the client's application traffic keys and the resumption master secret.
+fn hrr_resumption(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    client_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_application.as_ref(),
-        hex(
-            "75 ec f4 b9 72 52 5a a0 dc d0 57 c9 94 4d 4c d5 d8 26 71 d8 84 31 41 d7
-        dc 2a 4f f1 5a 21 dc 51"
-        )?
-    );
+        "75 ec f4 b9 72 52 5a a0 dc d0 57 c9 94 4d 4c d5 d8 26 71 d8 84 31 41 d7
+        dc 2a 4f f1 5a 21 dc 51",
+    )?;
     let (client_application_key, client_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_application)?;
-    assert_eq!(
+    same(
         client_application_key.as_ref(),
-        hex("a7 eb 2a 05 25 eb 43 31 d5 8f cb f9 f7 ca 2e 9c")?
-    );
-    assert_eq!(
+        "a7 eb 2a 05 25 eb 43 31 d5 8f cb f9 f7 ca 2e 9c",
+    )?;
+    same(
         client_application_iv.as_ref(),
-        hex("86 e8 be 22 7c 1b d2 b3 e3 9c b4 44")?
-    );
-    assert_eq!(
+        "86 e8 be 22 7c 1b d2 b3 e3 9c b4 44",
+    )?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
-        60 f8 f9 a5 69 02 7e d8"
-        )?
-    );
-    assert_eq!(
+        "11 31 54 5d 0b af 79 dd ce 9b 87 f0 69 45 78 1a 57 dd 18 ef 37 8d cd 20
+        60 f8 f9 a5 69 02 7e d8",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "0e 8b 34 91 58 b8 55 fd cd 0c 11 db bc 4e 83 e4 3c aa 6e 48 3c 6c 65 df
-        53 15 18 88 e5 01 65 f4"
-        )?
-    );
+        "0e 8b 34 91 58 b8 55 fd cd 0c 11 db bc 4e 83 e4 3c aa 6e 48 3c 6c 65 df
+        53 15 18 88 e5 01 65 f4",
+    )?;
     let resumption = master.resumption(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         resumption.as_ref(),
-        hex(
-            "09 17 0c 6d 47 27 21 56 6f 9c f9 9b 08 69 9d af f5 61 ec 8f b2 2d 5a 32
-        c3 f9 4c e0 09 b6 99 75"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "09 17 0c 6d 47 27 21 56 6f 9c f9 9b 08 69 9d af f5 61 ec 8f b2 2d 5a 32
+        c3 f9 4c e0 09 b6 99 75",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 0e 8b 34 91
+        "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 0e 8b 34 91
         58 b8 55 fd cd 0c 11 db bc 4e 83 e4 3c aa 6e 48 3c 6c 65 df 53 15 18 88
         e5 01 65 f4",
-        )?],
-        &mut expanded,
+        "09 17 0c 6d 47 27 21 56 6f 9c f9 9b 08 69 9d af f5 61 ec 8f b2 2d 5a 32
+        c3 f9 4c e0 09 b6 99 75",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "09 17 0c 6d 47 27 21 56 6f 9c f9 9b 08 69 9d af f5 61 ec 8f b2 2d 5a 32
-        c3 f9 4c e0 09 b6 99 75"
-        )?
-    );
+    Ok((client_application_key, client_application_iv))
+}
+
+/// Section 5: the application data records in both directions.
+fn hrr_application_data(
+    client_application_key: [u8; 16],
+    client_application_iv: [u8; 12],
+    server_application_key: [u8; 16],
+    server_application_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &client_application_key,
         &client_application_iv,
@@ -2580,22 +2583,66 @@ fn hello_retry_request() -> Result<(), Error> {
 #[test]
 fn client_authentication() -> Result<(), Error> {
     let mut transcript = Sha256::new();
+    let (
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ) = client_auth_client_hello(&mut transcript)?;
+    let (shared, handshake_salt) = client_auth_server_hello(
+        &mut transcript,
+        &client_private,
+        client_public,
+        early_secret,
+    )?;
+    let secrets = client_auth_handshake_secrets(&transcript, early, shared, handshake_salt)?;
+    let (master_secret, master) = client_auth_master_secret(
+        secrets.handshake,
+        secrets.handshake_secret,
+        secrets.server_handshake,
+    )?;
+    let (server_handshake_key, server_handshake_iv) =
+        client_auth_server_handshake_keys(secrets.server_handshake)?;
+    client_auth_server_flight(&mut transcript, secrets.server_handshake)?;
+    client_auth_server_flight_record(server_handshake_key, server_handshake_iv)?;
+    let (client_application, server_application) =
+        client_auth_application_secrets(&transcript, &master, master_secret)?;
+    let (server_application_key, server_application_iv) = client_auth_server_application_keys(
+        &transcript,
+        &master,
+        master_secret,
+        server_application,
+    )?;
+    let (client_handshake_key, client_handshake_iv) =
+        client_auth_client_handshake_keys(early_secret, secrets.client_handshake)?;
+    client_auth_client_flight(&mut transcript, secrets.client_handshake)?;
+    client_auth_client_flight_record(client_handshake_key, client_handshake_iv)?;
+    let (client_application_key, client_application_iv) =
+        client_auth_resumption(&transcript, &master, master_secret, client_application)?;
+    client_auth_application_data(
+        client_application_key,
+        client_application_iv,
+        server_application_key,
+        server_application_iv,
+    )
+}
+
+/// Section 6: the client's X25519 share, the `ClientHello` and the early secret.
+fn client_auth_client_hello(
+    transcript: &mut Sha256,
+) -> Result<(<X25519 as KeyExchange>::Secret, [u8; 32], EarlySecrets), Error> {
     let private = hex(
         "c0 40 b2 bb 8f 3a dd d2 0f d4 05 8c 54 70 03 a3 c6 f9 c1 cd 91 5d 5e 53
         5c 87 d8 d1 91 aa f0 71",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(&private) {
-            *byte = *value;
-        }
-    });
-    assert_eq!(
+    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    same(
         client_public.as_ref(),
-        hex(
-            "08 9c c2 67 1f 73 8d 9a 67 1e 5b 2e 46 49 81 d0 5b 76 e3 61 aa 22 ae a9
-        1f 1d 49 ca 10 a7 a3 62"
-        )?
-    );
+        "08 9c c2 67 1f 73 8d 9a 67 1e 5b 2e 46 49 81 d0 5b 76 e3 61 aa 22 ae a9
+        1f 1d 49 ca 10 a7 a3 62",
+    )?;
     let client_hello = hex(
         "01 00 00 bc 03 03 6a 47 22 36 32 8b 83 af 40 38 6d 3a 3e 1f 1c e6 24 fa
         4e d8 9a b8 65 a4 ff 0f 41 44 ce 3a e2 33 00 00 06 13 01 13 03 13 02 01
@@ -2615,32 +2662,38 @@ fn client_authentication() -> Result<(), Error> {
         )?,
     );
     let early = tls13::Early::<Sha256>::new(None);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    Ok((
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ))
+}
+
+/// Section 6: the server's X25519 share, the `ServerHello`, the salt for the handshake secret and both sides' shared secret.
+fn client_auth_server_hello(
+    transcript: &mut Sha256,
+    client_private: &<X25519 as KeyExchange>::Secret,
+    client_public: [u8; 32],
+    early_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
     let private = hex(
         "73 82 a5 ad 1c dd 20 56 ae 18 cc 70 8b d0 07 d9 81 30 db e2 cd 4d 9e ad
         9b 96 95 2b ec bb 08 88",
     )?;
-    let (server_public, shared) = X25519::answer(
-        &mut |out: &mut [u8]| {
-            for (byte, value) in out.iter_mut().zip(&private) {
-                *byte = *value;
-            }
-        },
-        &client_public,
-    )?;
-    assert_eq!(
+    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    same(
         server_public.as_ref(),
-        hex(
-            "6c 2e 50 e8 65 91 9a 6b 5a 12 df af 91 8f 92 b4 42 56 7b 0f 89 bc 54 47
-        8c 69 21 36 66 58 f0 62"
-        )?
-    );
+        "6c 2e 50 e8 65 91 9a 6b 5a 12 df af 91 8f 92 b4 42 56 7b 0f 89 bc 54 47
+        8c 69 21 36 66 58 f0 62",
+    )?;
     let server_hello = hex(
         "02 00 00 56 03 03 3b 50 fd f1 c3 d5 72 e4 0e 68 95 3e 7f ff 4e 27 58 45
         9c 59 af a0 58 2c 0e a0 32 87 42 55 fe 6e 00 13 01 00 00 2e 00 33 00 24
@@ -2648,228 +2701,193 @@ fn client_authentication() -> Result<(), Error> {
         89 bc 54 47 8c 69 21 36 66 58 f0 62 00 2b 00 02 03 04",
     )?;
     transcript.update(&server_hello);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         shared.as_ref(),
-        hex(
-            "7d c1 14 f6 47 5d fa 79 77 be 73 6e f7 cb eb c4 8c 70 32 9e 8e 9a 74 b4
-        d7 03 3c 43 f9 59 7d 4f"
-        )?
-    );
-    let peer_shared = X25519::finish(&client_private, &server_public)?;
-    assert_eq!(
+        "7d c1 14 f6 47 5d fa 79 77 be 73 6e f7 cb eb c4 8c 70 32 9e 8e 9a 74 b4
+        d7 03 3c 43 f9 59 7d 4f",
+    )?;
+    let peer_shared = X25519::finish(client_private, &server_public)?;
+    same(
         peer_shared.as_ref(),
-        hex(
-            "7d c1 14 f6 47 5d fa 79 77 be 73 6e f7 cb eb c4 8c 70 32 9e 8e 9a 74 b4
-        d7 03 3c 43 f9 59 7d 4f"
-        )?
-    );
-    assert_eq!(
+        "7d c1 14 f6 47 5d fa 79 77 be 73 6e f7 cb eb c4 8c 70 32 9e 8e 9a 74 b4
+        d7 03 3c 43 f9 59 7d 4f",
+    )?;
+    Ok((shared, handshake_salt))
+}
+
+/// Section 6: the handshake secret and the handshake traffic secrets.
+fn client_auth_handshake_secrets(
+    transcript: &Sha256,
+    early: tls13::Early<Sha256>,
+    shared: [u8; 32],
+    handshake_salt: [u8; 32],
+) -> Result<HandshakeSecrets, Error> {
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
     let handshake_secret = Sha256::hkdf_extract(&handshake_salt, &shared);
-    let handshake = early.clone().handshake(&shared)?;
-    assert_eq!(
+    let handshake = early.handshake(&shared)?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
-        48 74 f2 80 3d e2 2e 39"
-        )?
-    );
-    assert_eq!(
+        "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
+        48 74 f2 80 3d e2 2e 39",
+    )?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
-        48 74 f2 80 3d e2 2e 39"
-        )?
-    );
-    assert_eq!(
+        "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
+        48 74 f2 80 3d e2 2e 39",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "88 eb c0 42 bd 0d 5a 64 3b 22 fc a7 a4 7d ef d4 00 7d fe 18 49 49 a6 26
-        1c 59 6c 4e 00 2a 74 a2"
-        )?
-    );
+        "88 eb c0 42 bd 0d 5a 64 3b 22 fc a7 a4 7d ef d4 00 7d fe 18 49 49 a6 26
+        1c 59 6c 4e 00 2a 74 a2",
+    )?;
     let client_handshake = handshake.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
-        08 ce 6d c6 6f 59 11 de"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
+        08 ce 6d c6 6f 59 11 de",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 88 eb
+        "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 88 eb
         c0 42 bd 0d 5a 64 3b 22 fc a7 a4 7d ef d4 00 7d fe 18 49 49 a6 26 1c 59
         6c 4e 00 2a 74 a2",
-        )?],
-        &mut expanded,
+        "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
+        08 ce 6d c6 6f 59 11 de",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
-        08 ce 6d c6 6f 59 11 de"
-        )?
-    );
-    assert_eq!(
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
-        48 74 f2 80 3d e2 2e 39"
-        )?
-    );
-    assert_eq!(
+        "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
+        48 74 f2 80 3d e2 2e 39",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "88 eb c0 42 bd 0d 5a 64 3b 22 fc a7 a4 7d ef d4 00 7d fe 18 49 49 a6 26
-        1c 59 6c 4e 00 2a 74 a2"
-        )?
-    );
+        "88 eb c0 42 bd 0d 5a 64 3b 22 fc a7 a4 7d ef d4 00 7d fe 18 49 49 a6 26
+        1c 59 6c 4e 00 2a 74 a2",
+    )?;
     let server_handshake = handshake.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
-        d8 eb 0b 8f 42 a1 9a 5e"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
+        d8 eb 0b 8f 42 a1 9a 5e",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 88 eb
+        "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 88 eb
         c0 42 bd 0d 5a 64 3b 22 fc a7 a4 7d ef d4 00 7d fe 18 49 49 a6 26 1c 59
         6c 4e 00 2a 74 a2",
-        )?],
-        &mut expanded,
+        "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
+        d8 eb 0b 8f 42 a1 9a 5e",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
-        d8 eb 0b 8f 42 a1 9a 5e"
-        )?
-    );
-    assert_eq!(
+    Ok(HandshakeSecrets {
+        handshake_secret,
+        handshake,
+        client_handshake,
+        server_handshake,
+    })
+}
+
+/// Section 6: the master secret.
+fn client_auth_master_secret(
+    handshake: tls13::Handshake<Sha256>,
+    handshake_secret: [u8; 32],
+    server_handshake: [u8; 32],
+) -> Result<([u8; 32], tls13::Master<Sha256>), Error> {
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
-        48 74 f2 80 3d e2 2e 39"
-        )?
-    );
-    assert_eq!(
+        "d9 95 24 36 74 fb 64 00 d7 d3 7b c0 e9 86 1b db d9 ed 09 56 01 dc f2 99
+        48 74 f2 80 3d e2 2e 39",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let master_salt =
         tls13::derive_secret::<Sha256>(&handshake_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "74 57 55 26 b0 7c 81 a9 c1 b1 7e 6b 34 e0 e6 d0 84 74 7a 61 f3 96 f5 97
-        eb b9 2c 07 36 ec 60 e8"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "74 57 55 26 b0 7c 81 a9 c1 b1 7e 6b 34 e0 e6 d0 84 74 7a 61 f3 96 f5 97
+        eb b9 2c 07 36 ec 60 e8",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "74 57 55 26 b0 7c 81 a9 c1 b1 7e 6b 34 e0 e6 d0 84 74 7a 61 f3 96 f5 97
+        eb b9 2c 07 36 ec 60 e8",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "74 57 55 26 b0 7c 81 a9 c1 b1 7e 6b 34 e0 e6 d0 84 74 7a 61 f3 96 f5 97
-        eb b9 2c 07 36 ec 60 e8"
-        )?
-    );
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "74 57 55 26 b0 7c 81 a9 c1 b1 7e 6b 34 e0 e6 d0 84 74 7a 61 f3 96 f5 97
-        eb b9 2c 07 36 ec 60 e8"
-        )?
-    );
+        "74 57 55 26 b0 7c 81 a9 c1 b1 7e 6b 34 e0 e6 d0 84 74 7a 61 f3 96 f5 97
+        eb b9 2c 07 36 ec 60 e8",
+    )?;
     let master_secret = Sha256::hkdf_extract(&master_salt, &[0; 32]);
-    let master = handshake.clone().master()?;
-    assert_eq!(
+    let master = handshake.master()?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
-        70 70 b9 a7 4a 3f 4f 28"
-        )?
-    );
-    assert_eq!(
+        "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
+        70 70 b9 a7 4a 3f 4f 28",
+    )?;
+    same(
         server_handshake.as_ref(),
-        hex(
-            "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
-        d8 eb 0b 8f 42 a1 9a 5e"
-        )?
-    );
+        "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
+        d8 eb 0b 8f 42 a1 9a 5e",
+    )?;
+    Ok((master_secret, master))
+}
+
+/// Section 6: the server's handshake traffic keys.
+fn client_auth_server_handshake_keys(
+    server_handshake: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
     let (server_handshake_key, server_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_handshake)?;
-    assert_eq!(
+    same(
         server_handshake_key.as_ref(),
-        hex("6c b6 e6 06 19 d8 c7 35 5c 5d 4c 4b c2 be 90 d5")?
-    );
-    assert_eq!(
+        "6c b6 e6 06 19 d8 c7 35 5c 5d 4c 4b c2 be 90 d5",
+    )?;
+    same(
         server_handshake_iv.as_ref(),
-        hex("64 f2 39 53 0c 3b 88 8f de 85 e0 be")?
-    );
+        "64 f2 39 53 0c 3b 88 8f de 85 e0 be",
+    )?;
+    Ok((server_handshake_key, server_handshake_iv))
+}
+
+/// Section 6: the server's encrypted flight, with its `CertificateRequest`, and its Finished.
+fn client_auth_server_flight(
+    transcript: &mut Sha256,
+    server_handshake: [u8; 32],
+) -> Result<(), Error> {
     let message = hex(
         "08 00 00 24 00 22 00 0a 00 14 00 12 00 1d 00 17 00 18 00 19 01 00 01 01
         01 02 01 03 01 04 00 1c 00 02 40 01 00 00 00 00",
@@ -2904,34 +2922,36 @@ fn client_authentication() -> Result<(), Error> {
         6a 1f 38 26 93 53 e8",
     )?;
     transcript.update(&message);
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
-        d8 eb 0b 8f 42 a1 9a 5e"
-        )?
-    );
+        "8b 02 d3 c0 04 42 a2 72 2c 40 98 eb e8 67 5b 23 e8 01 51 0f 0d 7e d7 78
+        d8 eb 0b 8f 42 a1 9a 5e",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&server_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "4e 79 5c de 23 9d 5e 19 0e ae 44 1b 9e 71 6e eb 13 85 49 05 8c db 76 fa
-        9a ee af 54 8a ef 56 3e"
-        )?
-    );
+        "4e 79 5c de 23 9d 5e 19 0e ae 44 1b 9e 71 6e eb 13 85 49 05 8c db 76 fa
+        9a ee af 54 8a ef 56 3e",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&server_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "93 b7 0c df 47 81 98 5b 96 34 5c aa c7 01 b4 e7 50 d3 04 2d f1 a6 89 d8
-        fa ca 81 22 51 11 3c 11"
-        )?
-    );
+        "93 b7 0c df 47 81 98 5b 96 34 5c aa c7 01 b4 e7 50 d3 04 2d f1 a6 89 d8
+        fa ca 81 22 51 11 3c 11",
+    )?;
     let message = hex(
         "14 00 00 20 93 b7 0c df 47 81 98 5b 96 34 5c aa c7 01 b4 e7 50 d3 04 2d
         f1 a6 89 d8 fa ca 81 22 51 11 3c 11",
     )?;
     transcript.update(&message);
+    Ok(())
+}
+
+/// Section 6: the record carrying the server's encrypted flight.
+fn client_auth_server_flight_record(
+    server_handshake_key: [u8; 16],
+    server_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &server_handshake_key,
         &server_handshake_iv,
@@ -2987,197 +3007,168 @@ fn client_authentication() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 6: the client and server application traffic secrets.
+fn client_auth_application_secrets(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
-        70 70 b9 a7 4a 3f 4f 28"
-        )?
-    );
-    assert_eq!(
+        "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
+        70 70 b9 a7 4a 3f 4f 28",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "51 77 a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f
-        04 65 ee ea e6 74 03 72"
-        )?
-    );
+        "51 77 a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f
+        04 65 ee ea e6 74 03 72",
+    )?;
     let client_application = master.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_application.as_ref(),
-        hex(
-            "73 c2 e8 90 fa 8d 06 72 58 d6 d5 0f a9 2f e4 56 b0 98 cf 00 d9 72 7e ed
-        91 e8 89 2e f4 e6 f8 60"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "73 c2 e8 90 fa 8d 06 72 58 d6 d5 0f a9 2f e4 56 b0 98 cf 00 d9 72 7e ed
+        91 e8 89 2e f4 e6 f8 60",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 51 77
+        "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 51 77
         a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f 04 65
         ee ea e6 74 03 72",
-        )?],
-        &mut expanded,
+        "73 c2 e8 90 fa 8d 06 72 58 d6 d5 0f a9 2f e4 56 b0 98 cf 00 d9 72 7e ed
+        91 e8 89 2e f4 e6 f8 60",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "73 c2 e8 90 fa 8d 06 72 58 d6 d5 0f a9 2f e4 56 b0 98 cf 00 d9 72 7e ed
-        91 e8 89 2e f4 e6 f8 60"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
-        70 70 b9 a7 4a 3f 4f 28"
-        )?
-    );
-    assert_eq!(
+        "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
+        70 70 b9 a7 4a 3f 4f 28",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "51 77 a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f
-        04 65 ee ea e6 74 03 72"
-        )?
-    );
+        "51 77 a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f
+        04 65 ee ea e6 74 03 72",
+    )?;
     let server_application = master.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "c4 9a 91 fa f5 7f 8c 54 5d 50 48 a0 15 bf 84 9f f6 39 42 e4 a7 ed cd 31
-        9f 8b 43 8a 97 c5 2e 21"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "c4 9a 91 fa f5 7f 8c 54 5d 50 48 a0 15 bf 84 9f f6 39 42 e4 a7 ed cd 31
+        9f 8b 43 8a 97 c5 2e 21",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 51 77
+        "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 51 77
         a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f 04 65
         ee ea e6 74 03 72",
-        )?],
-        &mut expanded,
+        "c4 9a 91 fa f5 7f 8c 54 5d 50 48 a0 15 bf 84 9f f6 39 42 e4 a7 ed cd 31
+        9f 8b 43 8a 97 c5 2e 21",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "c4 9a 91 fa f5 7f 8c 54 5d 50 48 a0 15 bf 84 9f f6 39 42 e4 a7 ed cd 31
-        9f 8b 43 8a 97 c5 2e 21"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
-        70 70 b9 a7 4a 3f 4f 28"
-        )?
-    );
-    assert_eq!(
+        "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
+        70 70 b9 a7 4a 3f 4f 28",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "51 77 a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f
-        04 65 ee ea e6 74 03 72"
-        )?
-    );
+        "51 77 a2 9a f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f
+        04 65 ee ea e6 74 03 72",
+    )?;
+    Ok((client_application, server_application))
+}
+
+/// Section 6: the exporter master secret and the server's application traffic keys.
+fn client_auth_server_application_keys(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    server_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
     let exporter = master.exporter(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         exporter.as_ref(),
-        hex(
-            "05 2e 39 79 5e 5f 2b e6 e4 e0 97 4c fd d8 6c 6a 7a fe 3e 57 e5 58 98 10
-        a3 cc cf 64 29 58 be b2"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "05 2e 39 79 5e 5f 2b e6 e4 e0 97 4c fd d8 6c 6a 7a fe 3e 57 e5 58 98 10
+        a3 cc cf 64 29 58 be b2",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 51 77 a2 9a
+        "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 51 77 a2 9a
         f5 a1 7f 9b 49 33 e4 31 85 1d 12 83 45 36 6c 17 20 d3 8f 8f 04 65 ee ea
         e6 74 03 72",
-        )?],
-        &mut expanded,
+        "05 2e 39 79 5e 5f 2b e6 e4 e0 97 4c fd d8 6c 6a 7a fe 3e 57 e5 58 98 10
+        a3 cc cf 64 29 58 be b2",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "05 2e 39 79 5e 5f 2b e6 e4 e0 97 4c fd d8 6c 6a 7a fe 3e 57 e5 58 98 10
-        a3 cc cf 64 29 58 be b2"
-        )?
-    );
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "c4 9a 91 fa f5 7f 8c 54 5d 50 48 a0 15 bf 84 9f f6 39 42 e4 a7 ed cd 31
-        9f 8b 43 8a 97 c5 2e 21"
-        )?
-    );
+        "c4 9a 91 fa f5 7f 8c 54 5d 50 48 a0 15 bf 84 9f f6 39 42 e4 a7 ed cd 31
+        9f 8b 43 8a 97 c5 2e 21",
+    )?;
     let (server_application_key, server_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_application)?;
-    assert_eq!(
+    same(
         server_application_key.as_ref(),
-        hex("88 b3 12 3d de ca df 8c 1b a2 98 e2 c1 81 76 b0")?
-    );
-    assert_eq!(
+        "88 b3 12 3d de ca df 8c 1b a2 98 e2 c1 81 76 b0",
+    )?;
+    same(
         server_application_iv.as_ref(),
-        hex("4e 09 78 51 3f 9d e8 32 7c 08 e4 f3")?
-    );
-    assert_eq!(
+        "4e 09 78 51 3f 9d e8 32 7c 08 e4 f3",
+    )?;
+    Ok((server_application_key, server_application_iv))
+}
+
+/// Section 6: the client's handshake traffic keys, after the salt is derived again.
+fn client_auth_client_handshake_keys(
+    early_secret: [u8; 32],
+    client_handshake: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_handshake.as_ref(),
-        hex(
-            "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
-        08 ce 6d c6 6f 59 11 de"
-        )?
-    );
+        "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
+        08 ce 6d c6 6f 59 11 de",
+    )?;
     let (client_handshake_key, client_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_handshake)?;
-    assert_eq!(
+    same(
         client_handshake_key.as_ref(),
-        hex("91 69 48 f7 28 d9 82 3f a4 1a 00 4d 08 3f 21 7f")?
-    );
-    assert_eq!(
+        "91 69 48 f7 28 d9 82 3f a4 1a 00 4d 08 3f 21 7f",
+    )?;
+    same(
         client_handshake_iv.as_ref(),
-        hex("64 15 3d 79 ba c9 ea 10 ca 5a 0a 88")?
-    );
-    assert_eq!(
+        "64 15 3d 79 ba c9 ea 10 ca 5a 0a 88",
+    )?;
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
+    Ok((client_handshake_key, client_handshake_iv))
+}
+
+/// Section 6: the client's `Certificate`, `CertificateVerify` and Finished.
+fn client_auth_client_flight(
+    transcript: &mut Sha256,
+    client_handshake: [u8; 32],
+) -> Result<(), Error> {
     let message = hex(
         "0b 00 01 bf 00 00 01 bb 00 01 b6 30 82 01 b2 30 82 01 1b a0 03 02 01 02
         02 01 01 30 0d 06 09 2a 86 48 86 f7 0d 01 01 0b 05 00 30 11 31 0f 30 0d
@@ -3209,34 +3200,36 @@ fn client_authentication() -> Result<(), Error> {
         8f 75 ec 2f f3 58 1e 2f 09 8a d4 15 7f d6 d6 ad",
     )?;
     transcript.update(&message);
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
-        08 ce 6d c6 6f 59 11 de"
-        )?
-    );
+        "ce c7 a3 0c 68 72 07 0f 22 a7 ee b0 65 76 8d b6 7c 45 e2 95 33 db 87 99
+        08 ce 6d c6 6f 59 11 de",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&client_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "4f dd d7 6b bc b8 e3 0c 72 61 b1 db 40 1b b1 36 ed 39 bc e6 a4 81 5a 21
-        24 47 6e 27 e6 cb cb f6"
-        )?
-    );
+        "4f dd d7 6b bc b8 e3 0c 72 61 b1 db 40 1b b1 36 ed 39 bc e6 a4 81 5a 21
+        24 47 6e 27 e6 cb cb f6",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&client_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "9a fe 2b a2 f6 3a 09 d2 29 d8 a4 29 e5 b3 7f fd 9f cc 73 bd b5 91 1b 82
-        42 59 72 aa 28 92 44 0f"
-        )?
-    );
+        "9a fe 2b a2 f6 3a 09 d2 29 d8 a4 29 e5 b3 7f fd 9f cc 73 bd b5 91 1b 82
+        42 59 72 aa 28 92 44 0f",
+    )?;
     let message = hex(
         "14 00 00 20 9a fe 2b a2 f6 3a 09 d2 29 d8 a4 29 e5 b3 7f fd 9f cc 73 bd
         b5 91 1b 82 42 59 72 aa 28 92 44 0f",
     )?;
     transcript.update(&message);
+    Ok(())
+}
+
+/// Section 6: the record carrying the client's encrypted flight.
+fn client_auth_client_flight_record(
+    client_handshake_key: [u8; 16],
+    client_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &client_handshake_key,
         &client_handshake_iv,
@@ -3300,62 +3293,65 @@ fn client_authentication() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 6: the client's application traffic keys and the resumption master secret.
+fn client_auth_resumption(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    client_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_application.as_ref(),
-        hex(
-            "73 c2 e8 90 fa 8d 06 72 58 d6 d5 0f a9 2f e4 56 b0 98 cf 00 d9 72 7e ed
-        91 e8 89 2e f4 e6 f8 60"
-        )?
-    );
+        "73 c2 e8 90 fa 8d 06 72 58 d6 d5 0f a9 2f e4 56 b0 98 cf 00 d9 72 7e ed
+        91 e8 89 2e f4 e6 f8 60",
+    )?;
     let (client_application_key, client_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_application)?;
-    assert_eq!(
+    same(
         client_application_key.as_ref(),
-        hex("cd c0 9c 80 6a a8 f8 6d fc d5 1e fc 44 a0 c0 39")?
-    );
-    assert_eq!(
+        "cd c0 9c 80 6a a8 f8 6d fc d5 1e fc 44 a0 c0 39",
+    )?;
+    same(
         client_application_iv.as_ref(),
-        hex("6e f8 52 e7 8b 46 d9 13 66 8e 53 e7")?
-    );
-    assert_eq!(
+        "6e f8 52 e7 8b 46 d9 13 66 8e 53 e7",
+    )?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
-        70 70 b9 a7 4a 3f 4f 28"
-        )?
-    );
-    assert_eq!(
+        "57 c1 5d 7b 9d 44 1b 3d 40 a9 c6 ea 8a 3d 73 0e 07 b3 a1 ea 7a 33 39 ed
+        70 70 b9 a7 4a 3f 4f 28",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "39 1d 00 4b d8 4c 83 1b 15 82 44 44 14 b4 dc 80 64 01 0e cc 76 f3 7f 88
-        bf eb 1e 88 fe 13 5c 25"
-        )?
-    );
+        "39 1d 00 4b d8 4c 83 1b 15 82 44 44 14 b4 dc 80 64 01 0e cc 76 f3 7f 88
+        bf eb 1e 88 fe 13 5c 25",
+    )?;
     let resumption = master.resumption(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         resumption.as_ref(),
-        hex(
-            "10 06 dc cb f4 0e b4 eb 97 8b ff 03 92 a9 e4 52 a4 fb ad 58 aa 14 78 4d
-        5a 24 1c 6b 49 da cc fb"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "10 06 dc cb f4 0e b4 eb 97 8b ff 03 92 a9 e4 52 a4 fb ad 58 aa 14 78 4d
+        5a 24 1c 6b 49 da cc fb",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 39 1d 00 4b
+        "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 39 1d 00 4b
         d8 4c 83 1b 15 82 44 44 14 b4 dc 80 64 01 0e cc 76 f3 7f 88 bf eb 1e 88
         fe 13 5c 25",
-        )?],
-        &mut expanded,
+        "10 06 dc cb f4 0e b4 eb 97 8b ff 03 92 a9 e4 52 a4 fb ad 58 aa 14 78 4d
+        5a 24 1c 6b 49 da cc fb",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "10 06 dc cb f4 0e b4 eb 97 8b ff 03 92 a9 e4 52 a4 fb ad 58 aa 14 78 4d
-        5a 24 1c 6b 49 da cc fb"
-        )?
-    );
+    Ok((client_application_key, client_application_iv))
+}
+
+/// Section 6: the application data records in both directions.
+fn client_auth_application_data(
+    client_application_key: [u8; 16],
+    client_application_iv: [u8; 12],
+    server_application_key: [u8; 16],
+    server_application_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &client_application_key,
         &client_application_iv,
@@ -3379,22 +3375,66 @@ fn client_authentication() -> Result<(), Error> {
 #[test]
 fn compatibility_mode() -> Result<(), Error> {
     let mut transcript = Sha256::new();
+    let (
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ) = compat_client_hello(&mut transcript)?;
+    let (shared, handshake_salt) = compat_server_hello(
+        &mut transcript,
+        &client_private,
+        client_public,
+        early_secret,
+    )?;
+    let secrets = compat_handshake_secrets(&transcript, early, shared, handshake_salt)?;
+    let (master_secret, master) = compat_master_secret(
+        secrets.handshake,
+        secrets.handshake_secret,
+        secrets.server_handshake,
+    )?;
+    let (server_handshake_key, server_handshake_iv) =
+        compat_server_handshake_keys(secrets.server_handshake)?;
+    compat_server_flight(&mut transcript, secrets.server_handshake)?;
+    compat_server_flight_record(server_handshake_key, server_handshake_iv)?;
+    let (client_application, server_application) =
+        compat_application_secrets(&transcript, &master, master_secret)?;
+    let (server_application_key, server_application_iv) =
+        compat_server_application_keys(&transcript, &master, master_secret, server_application)?;
+    let (client_handshake_key, client_handshake_iv) =
+        compat_client_handshake_keys(early_secret, secrets.client_handshake)?;
+    compat_client_finished(
+        &mut transcript,
+        secrets.client_handshake,
+        client_handshake_key,
+        client_handshake_iv,
+    )?;
+    let (client_application_key, client_application_iv) =
+        compat_resumption(&transcript, &master, master_secret, client_application)?;
+    compat_application_data(
+        client_application_key,
+        client_application_iv,
+        server_application_key,
+        server_application_iv,
+    )
+}
+
+/// Section 7: the client's X25519 share, the `ClientHello` and the early secret.
+fn compat_client_hello(
+    transcript: &mut Sha256,
+) -> Result<(<X25519 as KeyExchange>::Secret, [u8; 32], EarlySecrets), Error> {
     let private = hex(
         "de a0 0b 45 69 5d c7 81 f1 9d 34 a6 2c 1a fd 31 ab 43 69 af 1e 85 5a 3b
         bb 25 8d 84 42 cd e6 d7",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(&private) {
-            *byte = *value;
-        }
-    });
-    assert_eq!(
+    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    same(
         client_public.as_ref(),
-        hex(
-            "8e 72 92 cf 30 56 db b0 d2 5f cb e5 5c 10 7d c9 bb f8 3d d9 70 8f 39 20
-        3b a3 41 24 9a 7d 9b 63"
-        )?
-    );
+        "8e 72 92 cf 30 56 db b0 d2 5f cb e5 5c 10 7d c9 bb f8 3d d9 70 8f 39 20
+        3b a3 41 24 9a 7d 9b 63",
+    )?;
     let client_hello = hex(
         "01 00 00 dc 03 03 4e 64 0a 3f 2c 27 38 f0 9c 94 18 bd 78 ed cc d7 55 9d
         05 31 19 92 76 d4 d9 2a 0e 9e e9 d7 7d 09 20 a8 0c 16 55 81 a8 e0 d0 6c
@@ -3416,32 +3456,38 @@ fn compatibility_mode() -> Result<(), Error> {
         )?,
     );
     let early = tls13::Early::<Sha256>::new(None);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    Ok((
+        client_private,
+        client_public,
+        EarlySecrets {
+            early_secret,
+            early,
+        },
+    ))
+}
+
+/// Section 7: the server's X25519 share, the `ServerHello`, the salt for the handshake secret and both sides' shared secret.
+fn compat_server_hello(
+    transcript: &mut Sha256,
+    client_private: &<X25519 as KeyExchange>::Secret,
+    client_public: [u8; 32],
+    early_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
     let private = hex(
         "01 7c 38 a3 64 79 21 ca 2d 9e d6 bd 7a e7 13 2b 94 21 1b 13 31 bb 20 8c
         8c cd d5 15 56 40 99 95",
     )?;
-    let (server_public, shared) = X25519::answer(
-        &mut |out: &mut [u8]| {
-            for (byte, value) in out.iter_mut().zip(&private) {
-                *byte = *value;
-            }
-        },
-        &client_public,
-    )?;
-    assert_eq!(
+    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    same(
         server_public.as_ref(),
-        hex(
-            "3e 30 f0 f4 ba 55 1a fd 62 76 83 41 17 5f 52 65 e4 da f0 c8 84 16 17 aa
-        4f af dd 21 42 32 0c 22"
-        )?
-    );
+        "3e 30 f0 f4 ba 55 1a fd 62 76 83 41 17 5f 52 65 e4 da f0 c8 84 16 17 aa
+        4f af dd 21 42 32 0c 22",
+    )?;
     let server_hello = hex(
         "02 00 00 76 03 03 e5 dd 59 48 c4 35 f7 a3 8f 0f 01 30 70 8d c3 22 d9 df
         09 ab d4 83 81 17 c1 83 a7 bb 6d 99 4f 2c 20 a8 0c 16 55 81 a8 e0 d0 6c
@@ -3451,228 +3497,188 @@ fn compatibility_mode() -> Result<(), Error> {
         03 04",
     )?;
     transcript.update(&server_hello);
-    assert_eq!(
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         shared.as_ref(),
-        hex(
-            "ee f7 90 55 90 77 db 5b b6 3b 66 84 e4 16 9f 05 1e 8f b3 4c e5 9b af ce
-        2f 9c 8e e6 8c c4 eb 79"
-        )?
-    );
-    let peer_shared = X25519::finish(&client_private, &server_public)?;
-    assert_eq!(
+        "ee f7 90 55 90 77 db 5b b6 3b 66 84 e4 16 9f 05 1e 8f b3 4c e5 9b af ce
+        2f 9c 8e e6 8c c4 eb 79",
+    )?;
+    let peer_shared = X25519::finish(client_private, &server_public)?;
+    same(
         peer_shared.as_ref(),
-        hex(
-            "ee f7 90 55 90 77 db 5b b6 3b 66 84 e4 16 9f 05 1e 8f b3 4c e5 9b af ce
-        2f 9c 8e e6 8c c4 eb 79"
-        )?
-    );
-    assert_eq!(
+        "ee f7 90 55 90 77 db 5b b6 3b 66 84 e4 16 9f 05 1e 8f b3 4c e5 9b af ce
+        2f 9c 8e e6 8c c4 eb 79",
+    )?;
+    Ok((shared, handshake_salt))
+}
+
+/// Section 7: the handshake secret and the handshake traffic secrets.
+fn compat_handshake_secrets(
+    transcript: &Sha256,
+    early: tls13::Early<Sha256>,
+    shared: [u8; 32],
+    handshake_salt: [u8; 32],
+) -> Result<HandshakeSecrets, Error> {
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
     let handshake_secret = Sha256::hkdf_extract(&handshake_salt, &shared);
-    let handshake = early.clone().handshake(&shared)?;
-    assert_eq!(
+    let handshake = early.handshake(&shared)?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
-        15 12 1e 0d f6 9a fa 4a"
-        )?
-    );
-    assert_eq!(
+        "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
+        15 12 1e 0d f6 9a fa 4a",
+    )?;
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
-        15 12 1e 0d f6 9a fa 4a"
-        )?
-    );
-    assert_eq!(
+        "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
+        15 12 1e 0d f6 9a fa 4a",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "74 5c 55 ba c3 99 31 0b 7b 5a 7c 81 a2 c1 30 b4 d5 6d ff 6f 68 c3 ab 47
-        78 57 60 1e 01 f1 f8 d1"
-        )?
-    );
+        "74 5c 55 ba c3 99 31 0b 7b 5a 7c 81 a2 c1 30 b4 d5 6d ff 6f 68 c3 ab 47
+        78 57 60 1e 01 f1 f8 d1",
+    )?;
     let client_handshake = handshake.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
-        cb bc 21 c0 79 5b f8 31"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
+        cb bc 21 c0 79 5b f8 31",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 74 5c
+        "00 20 12 74 6c 73 31 33 20 63 20 68 73 20 74 72 61 66 66 69 63 20 74 5c
         55 ba c3 99 31 0b 7b 5a 7c 81 a2 c1 30 b4 d5 6d ff 6f 68 c3 ab 47 78 57
         60 1e 01 f1 f8 d1",
-        )?],
-        &mut expanded,
+        "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
+        cb bc 21 c0 79 5b f8 31",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
-        cb bc 21 c0 79 5b f8 31"
-        )?
-    );
-    assert_eq!(
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
-        15 12 1e 0d f6 9a fa 4a"
-        )?
-    );
-    assert_eq!(
+        "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
+        15 12 1e 0d f6 9a fa 4a",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "74 5c 55 ba c3 99 31 0b 7b 5a 7c 81 a2 c1 30 b4 d5 6d ff 6f 68 c3 ab 47
-        78 57 60 1e 01 f1 f8 d1"
-        )?
-    );
+        "74 5c 55 ba c3 99 31 0b 7b 5a 7c 81 a2 c1 30 b4 d5 6d ff 6f 68 c3 ab 47
+        78 57 60 1e 01 f1 f8 d1",
+    )?;
     let server_handshake = handshake.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
-        69 5b 50 f3 15 1d 18 c8"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
+        69 5b 50 f3 15 1d 18 c8",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 74 5c
+        "00 20 12 74 6c 73 31 33 20 73 20 68 73 20 74 72 61 66 66 69 63 20 74 5c
         55 ba c3 99 31 0b 7b 5a 7c 81 a2 c1 30 b4 d5 6d ff 6f 68 c3 ab 47 78 57
         60 1e 01 f1 f8 d1",
-        )?],
-        &mut expanded,
+        "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
+        69 5b 50 f3 15 1d 18 c8",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
-        69 5b 50 f3 15 1d 18 c8"
-        )?
-    );
-    assert_eq!(
+    Ok(HandshakeSecrets {
+        handshake_secret,
+        handshake,
+        client_handshake,
+        server_handshake,
+    })
+}
+
+/// Section 7: the master secret.
+fn compat_master_secret(
+    handshake: tls13::Handshake<Sha256>,
+    handshake_secret: [u8; 32],
+    server_handshake: [u8; 32],
+) -> Result<([u8; 32], tls13::Master<Sha256>), Error> {
+    same(
         handshake_secret.as_ref(),
-        hex(
-            "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
-        15 12 1e 0d f6 9a fa 4a"
-        )?
-    );
-    assert_eq!(
+        "f9 17 61 35 4a 67 e9 b0 7c 6d cc 3a 55 70 7e fa 69 c4 51 9d 80 40 e5 f2
+        15 12 1e 0d f6 9a fa 4a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let master_salt =
         tls13::derive_secret::<Sha256>(&handshake_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "5d a1 2d c4 78 35 ba 73 fd d9 94 b1 4a b7 e6 3c c6 3f 0d 79 16 2f 67 56
-        e9 a4 67 56 c8 b2 b6 42"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "5d a1 2d c4 78 35 ba 73 fd d9 94 b1 4a b7 e6 3c c6 3f 0d 79 16 2f 67 56
+        e9 a4 67 56 c8 b2 b6 42",
+    )?;
+    expands_to(
         &handshake_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "5d a1 2d c4 78 35 ba 73 fd d9 94 b1 4a b7 e6 3c c6 3f 0d 79 16 2f 67 56
+        e9 a4 67 56 c8 b2 b6 42",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "5d a1 2d c4 78 35 ba 73 fd d9 94 b1 4a b7 e6 3c c6 3f 0d 79 16 2f 67 56
-        e9 a4 67 56 c8 b2 b6 42"
-        )?
-    );
-    assert_eq!(
+    same(
         master_salt.as_ref(),
-        hex(
-            "5d a1 2d c4 78 35 ba 73 fd d9 94 b1 4a b7 e6 3c c6 3f 0d 79 16 2f 67 56
-        e9 a4 67 56 c8 b2 b6 42"
-        )?
-    );
+        "5d a1 2d c4 78 35 ba 73 fd d9 94 b1 4a b7 e6 3c c6 3f 0d 79 16 2f 67 56
+        e9 a4 67 56 c8 b2 b6 42",
+    )?;
     let master_secret = Sha256::hkdf_extract(&master_salt, &[0; 32]);
-    let master = handshake.clone().master()?;
-    assert_eq!(
+    let master = handshake.master()?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
-        c3 18 75 da 03 d4 bc 5b"
-        )?
-    );
-    assert_eq!(
+        "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
+        c3 18 75 da 03 d4 bc 5b",
+    )?;
+    same(
         server_handshake.as_ref(),
-        hex(
-            "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
-        69 5b 50 f3 15 1d 18 c8"
-        )?
-    );
+        "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
+        69 5b 50 f3 15 1d 18 c8",
+    )?;
+    Ok((master_secret, master))
+}
+
+/// Section 7: the server's handshake traffic keys.
+fn compat_server_handshake_keys(server_handshake: [u8; 32]) -> Result<([u8; 16], [u8; 12]), Error> {
     let (server_handshake_key, server_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_handshake)?;
-    assert_eq!(
+    same(
         server_handshake_key.as_ref(),
-        hex("04 10 91 fd ab 29 f2 c8 ab fb 15 6d c5 fc 8d 54")?
-    );
-    assert_eq!(
+        "04 10 91 fd ab 29 f2 c8 ab fb 15 6d c5 fc 8d 54",
+    )?;
+    same(
         server_handshake_iv.as_ref(),
-        hex("74 64 d7 91 68 5d e0 59 98 fc ba db")?
-    );
+        "74 64 d7 91 68 5d e0 59 98 fc ba db",
+    )?;
+    Ok((server_handshake_key, server_handshake_iv))
+}
+
+/// Section 7: the server's encrypted flight and its Finished.
+fn compat_server_flight(transcript: &mut Sha256, server_handshake: [u8; 32]) -> Result<(), Error> {
     let message = hex(
         "08 00 00 24 00 22 00 0a 00 14 00 12 00 1d 00 17 00 18 00 19 01 00 01 01
         01 02 01 03 01 04 00 1c 00 02 40 01 00 00 00 00",
@@ -3709,34 +3715,36 @@ fn compatibility_mode() -> Result<(), Error> {
         c8 66 c2 ed 30 bb a5 0a 0d 45 7f 19 dc 6e b9 f3",
     )?;
     transcript.update(&message);
-    assert_eq!(
+    same(
         server_handshake.as_ref(),
-        hex(
-            "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
-        69 5b 50 f3 15 1d 18 c8"
-        )?
-    );
+        "ca ce 3d 55 5c c1 c5 77 cf 97 0c ff 28 cf 97 8d 6a 98 00 08 54 42 e1 8d
+        69 5b 50 f3 15 1d 18 c8",
+    )?;
     let finished_key = tls13::finished_key::<Sha256>(&server_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "2c 9f 72 f2 7b 81 e7 df 66 8c ac cd 49 37 1f 12 86 d4 11 e1 6c 8c cc 1c
-        0d 9a ed 72 cb bd c0 80"
-        )?
-    );
+        "2c 9f 72 f2 7b 81 e7 df 66 8c ac cd 49 37 1f 12 86 d4 11 e1 6c 8c cc 1c
+        0d 9a ed 72 cb bd c0 80",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&server_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "c8 c3 a8 f1 bf f5 27 40 61 f4 bc 3a 7c af fb dc 96 16 09 4c a6 25 ca a6
-        5f 8e 76 ed 46 db 74 d3"
-        )?
-    );
+        "c8 c3 a8 f1 bf f5 27 40 61 f4 bc 3a 7c af fb dc 96 16 09 4c a6 25 ca a6
+        5f 8e 76 ed 46 db 74 d3",
+    )?;
     let message = hex(
         "14 00 00 20 c8 c3 a8 f1 bf f5 27 40 61 f4 bc 3a 7c af fb dc 96 16 09 4c
         a6 25 ca a6 5f 8e 76 ed 46 db 74 d3",
     )?;
     transcript.update(&message);
+    Ok(())
+}
+
+/// Section 7: the record carrying the server's encrypted flight.
+fn compat_server_flight_record(
+    server_handshake_key: [u8; 16],
+    server_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &server_handshake_key,
         &server_handshake_iv,
@@ -3804,220 +3812,187 @@ fn compatibility_mode() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 7: the client and server application traffic secrets.
+fn compat_application_secrets(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+) -> Result<([u8; 32], [u8; 32]), Error> {
+    same(
         master_secret.as_ref(),
-        hex(
-            "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
-        c3 18 75 da 03 d4 bc 5b"
-        )?
-    );
-    assert_eq!(
+        "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
+        c3 18 75 da 03 d4 bc 5b",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "07 07 dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e
-        d5 38 50 12 e7 f9 6c d4"
-        )?
-    );
+        "07 07 dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e
+        d5 38 50 12 e7 f9 6c d4",
+    )?;
     let client_application = master.client_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         client_application.as_ref(),
-        hex(
-            "74 3e 4c 6b 56 cf 39 09 d1 b0 6d 01 95 6c cd 2c 4b 37 75 84 49 ae c4 1d
-        98 da e4 49 24 ea a2 99"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "74 3e 4c 6b 56 cf 39 09 d1 b0 6d 01 95 6c cd 2c 4b 37 75 84 49 ae c4 1d
+        98 da e4 49 24 ea a2 99",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 07 07
+        "00 20 12 74 6c 73 31 33 20 63 20 61 70 20 74 72 61 66 66 69 63 20 07 07
         dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e d5 38
         50 12 e7 f9 6c d4",
-        )?],
-        &mut expanded,
+        "74 3e 4c 6b 56 cf 39 09 d1 b0 6d 01 95 6c cd 2c 4b 37 75 84 49 ae c4 1d
+        98 da e4 49 24 ea a2 99",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "74 3e 4c 6b 56 cf 39 09 d1 b0 6d 01 95 6c cd 2c 4b 37 75 84 49 ae c4 1d
-        98 da e4 49 24 ea a2 99"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
-        c3 18 75 da 03 d4 bc 5b"
-        )?
-    );
-    assert_eq!(
+        "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
+        c3 18 75 da 03 d4 bc 5b",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "07 07 dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e
-        d5 38 50 12 e7 f9 6c d4"
-        )?
-    );
+        "07 07 dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e
+        d5 38 50 12 e7 f9 6c d4",
+    )?;
     let server_application = master.server_traffic(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "b6 b8 14 4a a3 35 ed 30 59 c0 c9 c8 f0 ec ab f7 af c9 4a f6 64 3b de cd
-        fd 92 10 18 8f ab 74 51"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "b6 b8 14 4a a3 35 ed 30 59 c0 c9 c8 f0 ec ab f7 af c9 4a f6 64 3b de cd
+        fd 92 10 18 8f ab 74 51",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 07 07
+        "00 20 12 74 6c 73 31 33 20 73 20 61 70 20 74 72 61 66 66 69 63 20 07 07
         dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e d5 38
         50 12 e7 f9 6c d4",
-        )?],
-        &mut expanded,
+        "b6 b8 14 4a a3 35 ed 30 59 c0 c9 c8 f0 ec ab f7 af c9 4a f6 64 3b de cd
+        fd 92 10 18 8f ab 74 51",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "b6 b8 14 4a a3 35 ed 30 59 c0 c9 c8 f0 ec ab f7 af c9 4a f6 64 3b de cd
-        fd 92 10 18 8f ab 74 51"
-        )?
-    );
-    assert_eq!(
+    same(
         master_secret.as_ref(),
-        hex(
-            "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
-        c3 18 75 da 03 d4 bc 5b"
-        )?
-    );
-    assert_eq!(
+        "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
+        c3 18 75 da 03 d4 bc 5b",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "07 07 dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e
-        d5 38 50 12 e7 f9 6c d4"
-        )?
-    );
+        "07 07 dc ac 7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e
+        d5 38 50 12 e7 f9 6c d4",
+    )?;
+    Ok((client_application, server_application))
+}
+
+/// Section 7: the exporter master secret and the server's application traffic keys.
+fn compat_server_application_keys(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    server_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
     let exporter = master.exporter(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         exporter.as_ref(),
-        hex(
-            "fb 69 12 1c ea 33 4d b4 59 e1 22 72 d1 79 ba ca 23 69 b6 43 d1 1a 6a c7
-        2b 8b 27 a5 c9 64 fe b1"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "fb 69 12 1c ea 33 4d b4 59 e1 22 72 d1 79 ba ca 23 69 b6 43 d1 1a 6a c7
+        2b 8b 27 a5 c9 64 fe b1",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 07 07 dc ac
+        "00 20 10 74 6c 73 31 33 20 65 78 70 20 6d 61 73 74 65 72 20 07 07 dc ac
         7b 2f a4 28 cc 7f 69 16 94 a2 59 0c 80 6a aa 5c 0c f5 08 7e d5 38 50 12
         e7 f9 6c d4",
-        )?],
-        &mut expanded,
+        "fb 69 12 1c ea 33 4d b4 59 e1 22 72 d1 79 ba ca 23 69 b6 43 d1 1a 6a c7
+        2b 8b 27 a5 c9 64 fe b1",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "fb 69 12 1c ea 33 4d b4 59 e1 22 72 d1 79 ba ca 23 69 b6 43 d1 1a 6a c7
-        2b 8b 27 a5 c9 64 fe b1"
-        )?
-    );
-    assert_eq!(
+    same(
         server_application.as_ref(),
-        hex(
-            "b6 b8 14 4a a3 35 ed 30 59 c0 c9 c8 f0 ec ab f7 af c9 4a f6 64 3b de cd
-        fd 92 10 18 8f ab 74 51"
-        )?
-    );
+        "b6 b8 14 4a a3 35 ed 30 59 c0 c9 c8 f0 ec ab f7 af c9 4a f6 64 3b de cd
+        fd 92 10 18 8f ab 74 51",
+    )?;
     let (server_application_key, server_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&server_application)?;
-    assert_eq!(
+    same(
         server_application_key.as_ref(),
-        hex("ed c4 cb d0 04 1c 28 cc 71 67 44 1d 7c a5 3e 6a")?
-    );
-    assert_eq!(
+        "ed c4 cb d0 04 1c 28 cc 71 67 44 1d 7c a5 3e 6a",
+    )?;
+    same(
         server_application_iv.as_ref(),
-        hex("bf 6c 7d 8e 0a 95 45 b4 27 dc f1 39")?
-    );
-    assert_eq!(
+        "bf 6c 7d 8e 0a 95 45 b4 27 dc f1 39",
+    )?;
+    Ok((server_application_key, server_application_iv))
+}
+
+/// Section 7: the client's handshake traffic keys, after the salt is derived again.
+fn compat_client_handshake_keys(
+    early_secret: [u8; 32],
+    client_handshake: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_handshake.as_ref(),
-        hex(
-            "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
-        cb bc 21 c0 79 5b f8 31"
-        )?
-    );
+        "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
+        cb bc 21 c0 79 5b f8 31",
+    )?;
     let (client_handshake_key, client_handshake_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_handshake)?;
-    assert_eq!(
+    same(
         client_handshake_key.as_ref(),
-        hex("62 d1 3c 13 ff d7 40 2f c1 c0 9e 3d 16 36 65 cb")?
-    );
-    assert_eq!(
+        "62 d1 3c 13 ff d7 40 2f c1 c0 9e 3d 16 36 65 cb",
+    )?;
+    same(
         client_handshake_iv.as_ref(),
-        hex("71 66 f2 00 28 bf 14 6d cf bd 5a 40")?
-    );
-    assert_eq!(
+        "71 66 f2 00 28 bf 14 6d cf bd 5a 40",
+    )?;
+    same(
         early_secret.as_ref(),
-        hex(
-            "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
-        e1 b2 2e 10 f1 70 f9 2a"
-        )?
-    );
-    assert_eq!(
+        "33 ad 0a 1c 60 7e c0 3b 09 e6 cd 98 93 68 0c e2 10 ad f3 00 aa 1f 26 60
+        e1 b2 2e 10 f1 70 f9 2a",
+    )?;
+    same(
         Sha256::new().finish().as_ref(),
-        hex(
-            "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
-        a4 95 99 1b 78 52 b8 55"
-        )?
-    );
+        "e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c
+        a4 95 99 1b 78 52 b8 55",
+    )?;
     let handshake_salt =
         tls13::derive_secret::<Sha256>(&early_secret, b"derived", &Sha256::new().finish())?;
-    assert_eq!(
+    same(
         handshake_salt.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
+    )?;
+    expands_to(
         &early_secret,
-        &[&hex(
-            "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
+        "00 20 0d 74 6c 73 31 33 20 64 65 72 69 76 65 64 20 e3 b0 c4 42 98 fc 1c
         14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
         55",
-        )?],
-        &mut expanded,
+        "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
+        eb ea c3 57 6c 36 11 ba",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "6f 26 15 a1 08 c7 02 c5 67 8f 54 fc 9d ba b6 97 16 c0 76 18 9c 48 25 0c
-        eb ea c3 57 6c 36 11 ba"
-        )?
-    );
-    assert_eq!(
+    same(
         client_handshake.as_ref(),
-        hex(
-            "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
-        cb bc 21 c0 79 5b f8 31"
-        )?
-    );
+        "2c 3c b2 4a 10 81 ed b5 95 18 ee 68 61 e8 9a 6b 72 b3 80 1a fe 77 13 e4
+        cb bc 21 c0 79 5b f8 31",
+    )?;
+    Ok((client_handshake_key, client_handshake_iv))
+}
+
+/// Section 7: the client's Finished and the record carrying it.
+fn compat_client_finished(
+    transcript: &mut Sha256,
+    client_handshake: [u8; 32],
+    client_handshake_key: [u8; 16],
+    client_handshake_iv: [u8; 12],
+) -> Result<(), Error> {
     let finished_key = tls13::finished_key::<Sha256>(&client_handshake)?;
-    assert_eq!(
+    same(
         finished_key.as_ref(),
-        hex(
-            "77 34 1a bc 8c 0f fa b5 18 07 36 71 3e 41 d2 f6 65 c4 10 a4 04 c8 c2 1e
-        dc d9 48 a4 44 0f d8 0c"
-        )?
-    );
+        "77 34 1a bc 8c 0f fa b5 18 07 36 71 3e 41 d2 f6 65 c4 10 a4 04 c8 c2 1e
+        dc d9 48 a4 44 0f d8 0c",
+    )?;
     let finished = tls13::verify_data::<Sha256>(&client_handshake, &transcript.clone().finish())?;
-    assert_eq!(
+    same(
         finished.as_ref(),
-        hex(
-            "69 2c ab 15 5c c6 c1 00 ea d6 07 33 d0 61 7f 6f b0 9b 71 aa 1e 8c 9a cc
-        bb bc 9e 8e d3 36 c1 dd"
-        )?
-    );
+        "69 2c ab 15 5c c6 c1 00 ea d6 07 33 d0 61 7f 6f b0 9b 71 aa 1e 8c 9a cc
+        bb bc 9e 8e d3 36 c1 dd",
+    )?;
     let message = hex(
         "14 00 00 20 69 2c ab 15 5c c6 c1 00 ea d6 07 33 d0 61 7f 6f b0 9b 71 aa
         1e 8c 9a cc bb bc 9e 8e d3 36 c1 dd",
@@ -4038,62 +4013,65 @@ fn compatibility_mode() -> Result<(), Error> {
         )?,
         22,
     )?;
-    assert_eq!(
+    Ok(())
+}
+
+/// Section 7: the client's application traffic keys and the resumption master secret.
+fn compat_resumption(
+    transcript: &Sha256,
+    master: &tls13::Master<Sha256>,
+    master_secret: [u8; 32],
+    client_application: [u8; 32],
+) -> Result<([u8; 16], [u8; 12]), Error> {
+    same(
         client_application.as_ref(),
-        hex(
-            "74 3e 4c 6b 56 cf 39 09 d1 b0 6d 01 95 6c cd 2c 4b 37 75 84 49 ae c4 1d
-        98 da e4 49 24 ea a2 99"
-        )?
-    );
+        "74 3e 4c 6b 56 cf 39 09 d1 b0 6d 01 95 6c cd 2c 4b 37 75 84 49 ae c4 1d
+        98 da e4 49 24 ea a2 99",
+    )?;
     let (client_application_key, client_application_iv) =
         tls13::traffic_keys::<Sha256, 16>(&client_application)?;
-    assert_eq!(
+    same(
         client_application_key.as_ref(),
-        hex("33 d7 f9 70 97 56 c9 66 48 8a d4 43 84 37 e6 73")?
-    );
-    assert_eq!(
+        "33 d7 f9 70 97 56 c9 66 48 8a d4 43 84 37 e6 73",
+    )?;
+    same(
         client_application_iv.as_ref(),
-        hex("c5 f3 0d 34 b0 e9 1b 7d 6c 8e ea 65")?
-    );
-    assert_eq!(
+        "c5 f3 0d 34 b0 e9 1b 7d 6c 8e ea 65",
+    )?;
+    same(
         master_secret.as_ref(),
-        hex(
-            "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
-        c3 18 75 da 03 d4 bc 5b"
-        )?
-    );
-    assert_eq!(
+        "62 81 12 da e2 f7 02 48 80 63 e4 2d e6 c8 50 a5 c0 82 0b 90 90 3e 00 ab
+        c3 18 75 da 03 d4 bc 5b",
+    )?;
+    same(
         transcript.clone().finish().as_ref(),
-        hex(
-            "a0 21 d3 a0 5b d4 18 a7 72 81 38 75 ef 79 b0 af 68 c5 12 32 15 42 7a b7
-        33 3f 8c 27 72 2a 9f d5"
-        )?
-    );
+        "a0 21 d3 a0 5b d4 18 a7 72 81 38 75 ef 79 b0 af 68 c5 12 32 15 42 7a b7
+        33 3f 8c 27 72 2a 9f d5",
+    )?;
     let resumption = master.resumption(&transcript.clone().finish())?;
-    assert_eq!(
+    same(
         resumption.as_ref(),
-        hex(
-            "0b 5d 44 07 ce a0 a4 2a 3a 81 dd 47 76 47 b7 fe 91 80 db 29 7e 51 14 f1
-        ad 87 96 b4 dc 47 50 04"
-        )?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+        "0b 5d 44 07 ce a0 a4 2a 3a 81 dd 47 76 47 b7 fe 91 80 db 29 7e 51 14 f1
+        ad 87 96 b4 dc 47 50 04",
+    )?;
+    expands_to(
         &master_secret,
-        &[&hex(
-            "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 a0 21 d3 a0
+        "00 20 10 74 6c 73 31 33 20 72 65 73 20 6d 61 73 74 65 72 20 a0 21 d3 a0
         5b d4 18 a7 72 81 38 75 ef 79 b0 af 68 c5 12 32 15 42 7a b7 33 3f 8c 27
         72 2a 9f d5",
-        )?],
-        &mut expanded,
+        "0b 5d 44 07 ce a0 a4 2a 3a 81 dd 47 76 47 b7 fe 91 80 db 29 7e 51 14 f1
+        ad 87 96 b4 dc 47 50 04",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex(
-            "0b 5d 44 07 ce a0 a4 2a 3a 81 dd 47 76 47 b7 fe 91 80 db 29 7e 51 14 f1
-        ad 87 96 b4 dc 47 50 04"
-        )?
-    );
+    Ok((client_application_key, client_application_iv))
+}
+
+/// Section 7: the application data records in both directions.
+fn compat_application_data(
+    client_application_key: [u8; 16],
+    client_application_iv: [u8; 12],
+    server_application_key: [u8; 16],
+    server_application_iv: [u8; 12],
+) -> Result<(), Error> {
     opens(
         &client_application_key,
         &client_application_iv,
@@ -4249,10 +4227,10 @@ fn schedule_clones_and_domains_preserve_key_separation() -> Result<(), Error> {
 }
 
 #[test]
-fn record_nonces_preserve_the_prefix_and_recover_the_iv() -> Result<(), Error> {
+fn record_nonces_preserve_the_prefix_and_recover_the_iv() {
     for seed in 0..=u8::MAX {
         let iv = [seed; 12];
-        for sequence in [0, 1, 255, 256, u32::MAX as u64, u64::MAX] {
+        for sequence in [0, 1, 255, 256, u64::from(u32::MAX), u64::MAX] {
             let nonce = tls13::nonce(&iv, sequence);
             assert_eq!(nonce.get(..4), iv.get(..4));
             assert_eq!(tls13::nonce(&nonce, sequence), iv);
@@ -4261,5 +4239,4 @@ fn record_nonces_preserve_the_prefix_and_recover_the_iv() -> Result<(), Error> {
             }
         }
     }
-    Ok(())
 }

@@ -1,7 +1,13 @@
+//! This crate's primitives against ring, and the key schedule constructions
+//! core took over against the code here, each checked to agree first.
+
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_core::crypto::{self as core_crypto, IncrementalHash};
-use fictionet_crypto::*;
+use fictionet_crypto::{
+    Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, Hash, KeyExchange,
+    P256, P384, RsaPssSha256, Sha256, Sha384, Sign, Signature, X25519, X25519MlKem768, tls13,
+};
 use ring::{aead, agreement, digest, hkdf, rand, signature};
 use signature::KeyPair;
 use std::hint::black_box;
@@ -96,7 +102,7 @@ struct Work {
 
 impl Work {
     fn new(hostile: bool) -> Self {
-        Work {
+        Self {
             key: vec![7; if hostile { 4096 } else { 32 }],
             text: vec![3; if hostile { 16384 } else { 64 }],
             info: vec![5; if hostile { 1024 } else { 32 }],
@@ -113,89 +119,105 @@ impl Work {
     /// work's outputs.
     fn run(&mut self, core: bool, operation: Operation) {
         match operation {
-            Operation::Hmac => {
-                if core {
-                    core_crypto::hmac::<CoreSha256>(
-                        black_box(&self.key),
-                        black_box(&self.text),
-                        &mut self.digest,
-                    );
-                } else {
-                    self.digest = Sha256::hmac(black_box(&self.key), &[black_box(&self.text)]);
-                }
-                black_box(&self.digest);
-            }
-            Operation::Extract => {
-                if core {
-                    core_crypto::hkdf_extract::<CoreSha256>(
-                        Some(black_box(&self.key)),
-                        black_box(&self.text),
-                        &mut self.digest,
-                    );
-                } else {
-                    self.digest = Sha256::hkdf_extract(black_box(&self.key), black_box(&self.text));
-                }
-                black_box(&self.digest);
-            }
-            Operation::Expand => {
-                if core {
-                    core_crypto::hkdf_expand::<CoreSha256>(
-                        black_box(&self.key),
-                        black_box(&self.info),
-                        &mut self.expanded,
-                    )
-                    .unwrap();
-                } else {
-                    Sha256::hkdf_expand(
-                        black_box(&self.key),
-                        &[black_box(&self.info)],
-                        &mut self.expanded,
-                    )
-                    .unwrap();
-                }
-                black_box(&self.expanded);
-            }
-            Operation::Label => {
-                if core {
-                    core_crypto::expand_label::<CoreSha256>(
-                        black_box(&self.key),
-                        black_box(&self.label),
-                        black_box(&self.context),
-                        &mut self.expanded,
-                    )
-                    .unwrap();
-                } else {
-                    tls13::expand_label::<Sha256>(
-                        black_box(&self.key),
-                        black_box(&self.label),
-                        black_box(&self.context),
-                        &mut self.expanded,
-                    )
-                    .unwrap();
-                }
-                black_box(&self.expanded);
-            }
-            Operation::Schedule => {
-                self.schedule = if core {
-                    core_schedule(black_box(&self.key), black_box(&self.digest))
-                } else {
-                    old_schedule(black_box(&self.key), black_box(&self.digest))
-                };
-                black_box(&self.schedule);
-            }
-            Operation::Nonce => {
-                if core {
-                    core_crypto::xor_nonce(
-                        black_box(&[3; 12]),
-                        black_box(u64::MAX),
-                        &mut self.nonce,
-                    );
-                } else {
-                    self.nonce = tls13::nonce(black_box(&[3; 12]), black_box(u64::MAX));
-                }
-                black_box(&self.nonce);
-            }
+            Operation::Hmac => self.hmac(core),
+            Operation::Extract => self.extract(core),
+            Operation::Expand => self.expand(core),
+            Operation::Label => self.label(core),
+            Operation::Schedule => self.schedule(core),
+            Operation::Nonce => self.nonce(core),
         }
+    }
+
+    /// HMAC of the text under the key, into the digest.
+    fn hmac(&mut self, core: bool) {
+        if core {
+            core_crypto::hmac::<CoreSha256>(
+                black_box(&self.key),
+                black_box(&self.text),
+                &mut self.digest,
+            );
+        } else {
+            self.digest = Sha256::hmac(black_box(&self.key), &[black_box(&self.text)]);
+        }
+        black_box(&self.digest);
+    }
+
+    /// HKDF-Extract of the text with the key as salt, into the digest.
+    fn extract(&mut self, core: bool) {
+        if core {
+            core_crypto::hkdf_extract::<CoreSha256>(
+                Some(black_box(&self.key)),
+                black_box(&self.text),
+                &mut self.digest,
+            );
+        } else {
+            self.digest = Sha256::hkdf_extract(black_box(&self.key), black_box(&self.text));
+        }
+        black_box(&self.digest);
+    }
+
+    /// HKDF-Expand of the key with the info, into the expanded output.
+    fn expand(&mut self, core: bool) {
+        if core {
+            core_crypto::hkdf_expand::<CoreSha256>(
+                black_box(&self.key),
+                black_box(&self.info),
+                &mut self.expanded,
+            )
+            .unwrap();
+        } else {
+            Sha256::hkdf_expand(
+                black_box(&self.key),
+                &[black_box(&self.info)],
+                &mut self.expanded,
+            )
+            .unwrap();
+        }
+        black_box(&self.expanded);
+    }
+
+    /// HKDF-Expand-Label of the key with the label and context, into the
+    /// expanded output.
+    fn label(&mut self, core: bool) {
+        if core {
+            core_crypto::expand_label::<CoreSha256>(
+                black_box(&self.key),
+                black_box(&self.label),
+                black_box(&self.context),
+                &mut self.expanded,
+            )
+            .unwrap();
+        } else {
+            tls13::expand_label::<Sha256>(
+                black_box(&self.key),
+                black_box(&self.label),
+                black_box(&self.context),
+                &mut self.expanded,
+            )
+            .unwrap();
+        }
+        black_box(&self.expanded);
+    }
+
+    /// The key schedule from the key as shared secret and the digest as
+    /// transcript, into the schedule output.
+    fn schedule(&mut self, core: bool) {
+        self.schedule = if core {
+            core_schedule(black_box(&self.key), black_box(&self.digest))
+        } else {
+            old_schedule(black_box(&self.key), black_box(&self.digest))
+        };
+        black_box(&self.schedule);
+    }
+
+    /// The record nonce for the largest sequence number, into the nonce.
+    fn nonce(&mut self, core: bool) {
+        if core {
+            core_crypto::xor_nonce(black_box(&[3; 12]), black_box(u64::MAX), &mut self.nonce);
+        } else {
+            self.nonce = tls13::nonce(black_box(&[3; 12]), black_box(u64::MAX));
+        }
+        black_box(&self.nonce);
     }
 
     /// Every output, to compare two runs.
@@ -212,7 +234,7 @@ impl Work {
 /// The constructions core took over from this crate, by both codes. One
 /// call is one construction.
 #[divan::bench(args = constructions())]
-fn construction(bencher: Bencher, case: Construction) {
+fn construction(bencher: Bencher<'_, '_>, case: Construction) {
     let mut old = Work::new(case.hostile);
     let mut new = Work::new(case.hostile);
     old.run(false, case.operation);
@@ -298,14 +320,14 @@ fn main() {
 }
 
 #[divan::bench]
-fn rsa_pss_verify(bencher: Bencher) {
+fn rsa_pss_verify(bencher: Bencher<'_, '_>) {
     let (public, message, signature) = rsa_pss_vector();
     Bench::new(bencher)
         .run(|| RsaPssSha256::verify(&public, black_box(&message), &signature).unwrap());
 }
 
 #[divan::bench]
-fn ring_rsa_pss_verify(bencher: Bencher) {
+fn ring_rsa_pss_verify(bencher: Bencher<'_, '_>) {
     let (public, message, signature) = rsa_pss_vector();
     let key = signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, &public);
     Bench::new(bencher).run(|| key.verify(black_box(&message), &signature).unwrap());
@@ -343,7 +365,7 @@ fn ring_sealed<T: RingAead, const N: usize>() -> ([u8; N], aead::Tag) {
 }
 
 #[divan::bench(types = [Aes128Gcm, Aes256Gcm, ChaCha20Poly1305], consts = [64, 1350, 16384])]
-fn seal<T: RingAead, const N: usize>(bencher: Bencher) {
+fn seal<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
     let key = T::new(&vec![1; T::KEY]).unwrap();
     // The same key, nonce and data give ring's bytes.
     let (expected, expected_tag) = ring_sealed::<T, N>();
@@ -351,7 +373,7 @@ fn seal<T: RingAead, const N: usize>(bencher: Bencher) {
     let mut tag = [0; 16];
     key.seal(&[0; 12], b"header", &mut data, &mut tag).unwrap();
     assert!(data == expected && tag == expected_tag.as_ref());
-    Bench::new(bencher).bytes(N).run_with(
+    Bench::new(bencher).steady_state().bytes(N).run_with(
         || [0; N],
         |mut data| {
             let mut tag = [0; 16];
@@ -362,7 +384,7 @@ fn seal<T: RingAead, const N: usize>(bencher: Bencher) {
 }
 
 #[divan::bench(types = [Aes128Gcm, Aes256Gcm, ChaCha20Poly1305], consts = [64, 1350, 16384])]
-fn ring_seal<T: RingAead, const N: usize>(bencher: Bencher) {
+fn ring_seal<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
     let key = aead::LessSafeKey::new(aead::UnboundKey::new(T::ring(), &vec![1; T::KEY]).unwrap());
     Bench::new(bencher).bytes(N).run_with(
         || [0; N],
@@ -380,12 +402,12 @@ fn ring_seal<T: RingAead, const N: usize>(bencher: Bencher) {
 }
 
 #[divan::bench(types = [Aes128Gcm, Aes256Gcm, ChaCha20Poly1305], consts = [64, 1350, 16384])]
-fn open<T: RingAead, const N: usize>(bencher: Bencher) {
+fn open<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
     let key = T::new(&vec![1; T::KEY]).unwrap();
     let (data, tag) = ring_sealed::<T, N>();
     let tag: [u8; 16] = tag.as_ref().try_into().unwrap();
     // Opening checks the tag, so every call does the whole work.
-    Bench::new(bencher).bytes(N).run_with(
+    Bench::new(bencher).steady_state().bytes(N).run_with(
         || data,
         |mut data| {
             key.open(&[0; 12], b"header", &mut data, &tag).unwrap();
@@ -395,7 +417,7 @@ fn open<T: RingAead, const N: usize>(bencher: Bencher) {
 }
 
 #[divan::bench(types = [Aes128Gcm, Aes256Gcm, ChaCha20Poly1305], consts = [64, 1350, 16384])]
-fn ring_open<T: RingAead, const N: usize>(bencher: Bencher) {
+fn ring_open<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
     let key = aead::LessSafeKey::new(aead::UnboundKey::new(T::ring(), &vec![1; T::KEY]).unwrap());
     let (data, tag) = ring_sealed::<T, N>();
     Bench::new(bencher).bytes(N).run_with(
@@ -435,19 +457,20 @@ fn our_hash<T: Hash>(data: &[u8]) -> T::Out {
 }
 
 #[divan::bench(types = [Sha256, Sha384], consts = [64, 16384])]
-fn hash<T: RingHash, const N: usize>(bencher: Bencher) {
+fn hash<T: RingHash, const N: usize>(bencher: Bencher<'_, '_>) {
     assert_eq!(
         our_hash::<T>(&[0; N]).as_ref(),
         digest::digest(T::ring(), &[0; N]).as_ref(),
         "the same digest as ring"
     );
     Bench::new(bencher)
+        .steady_state()
         .bytes(N)
         .run(|| our_hash::<T>(black_box(&[0; N])));
 }
 
 #[divan::bench(types = [Sha256, Sha384], consts = [64, 16384])]
-fn ring_hash<T: RingHash, const N: usize>(bencher: Bencher) {
+fn ring_hash<T: RingHash, const N: usize>(bencher: Bencher<'_, '_>) {
     Bench::new(bencher)
         .bytes(N)
         .run(|| digest::digest(T::ring(), black_box(&[0; N])));
@@ -470,18 +493,18 @@ fn ring_expand() -> [u8; 32] {
 }
 
 #[divan::bench]
-fn hkdf_expand(bencher: Bencher) {
+fn hkdf_expand(bencher: Bencher<'_, '_>) {
     assert_eq!(our_hkdf_expand(), ring_expand(), "the same keys as ring");
     Bench::new(bencher).run(our_hkdf_expand);
 }
 
 #[divan::bench]
-fn ring_hkdf_expand(bencher: Bencher) {
+fn ring_hkdf_expand(bencher: Bencher<'_, '_>) {
     Bench::new(bencher).run(ring_expand);
 }
 
 #[divan::bench(types = [X25519, P256, P384, X25519MlKem768])]
-fn exchange<T: KeyExchange>(bencher: Bencher) {
+fn exchange<T: KeyExchange>(bencher: Bencher<'_, '_>) {
     Bench::new(bencher).run(|| {
         let mut random = |out: &mut [u8]| out.fill(42);
         let (secret, offer) = T::offer(&mut random);
@@ -492,7 +515,7 @@ fn exchange<T: KeyExchange>(bencher: Bencher) {
 }
 
 #[divan::bench(args = [&agreement::X25519, &agreement::ECDH_P256, &agreement::ECDH_P384])]
-fn ring_exchange(bencher: Bencher, algorithm: &'static agreement::Algorithm) {
+fn ring_exchange(bencher: Bencher<'_, '_>, algorithm: &'static agreement::Algorithm) {
     let random = rand::SystemRandom::new();
     Bench::new(bencher).case(format!("{algorithm:?}")).run(|| {
         let a = agreement::EphemeralPrivateKey::generate(algorithm, &random).unwrap();
@@ -518,7 +541,7 @@ fn ring_exchange(bencher: Bencher, algorithm: &'static agreement::Algorithm) {
 }
 
 #[divan::bench]
-fn ecdsa_sign(bencher: Bencher) {
+fn ecdsa_sign(bencher: Bencher<'_, '_>) {
     let key = EcdsaP256Sha256::private(&[1; 32]).unwrap();
     let public = key.verifying_key().to_sec1_point(false);
     Bench::new(bencher).run(|| {
@@ -539,7 +562,7 @@ fn ecdsa_sign(bencher: Bencher) {
 }
 
 #[divan::bench]
-fn ring_ecdsa_sign(bencher: Bencher) {
+fn ring_ecdsa_sign(bencher: Bencher<'_, '_>) {
     let public = EcdsaP256Sha256::private(&[1; 32])
         .unwrap()
         .verifying_key()
@@ -556,18 +579,18 @@ fn ring_ecdsa_sign(bencher: Bencher) {
 }
 
 #[divan::bench]
-fn ecdsa_verify(bencher: Bencher) {
+fn ecdsa_verify(bencher: Bencher<'_, '_>) {
     let key = EcdsaP256Sha256::private(&[1; 32]).unwrap();
     let public = key.verifying_key().to_sec1_point(false);
     let mut out = [0; 72];
     let len = EcdsaP256Sha256::sign(&key, &mut |_: &mut [u8]| {}, b"message", &mut out).unwrap();
     Bench::new(bencher).run(|| {
-        EcdsaP256Sha256::verify(public.as_bytes(), black_box(b"message"), &out[..len]).unwrap()
+        EcdsaP256Sha256::verify(public.as_bytes(), black_box(b"message"), &out[..len]).unwrap();
     });
 }
 
 #[divan::bench]
-fn ring_ecdsa_verify(bencher: Bencher) {
+fn ring_ecdsa_verify(bencher: Bencher<'_, '_>) {
     let key = EcdsaP256Sha256::private(&[1; 32]).unwrap();
     let public = key.verifying_key().to_sec1_point(false);
     let mut out = [0; 72];
@@ -578,7 +601,7 @@ fn ring_ecdsa_verify(bencher: Bencher) {
 }
 
 #[divan::bench]
-fn ed25519_verify(bencher: Bencher) {
+fn ed25519_verify(bencher: Bencher<'_, '_>) {
     let key = signature::Ed25519KeyPair::from_seed_unchecked(&[1; 32]).unwrap();
     let signed = key.sign(b"message");
     Bench::new(bencher).run(|| {
@@ -587,12 +610,12 @@ fn ed25519_verify(bencher: Bencher) {
             black_box(b"message"),
             signed.as_ref(),
         )
-        .unwrap()
+        .unwrap();
     });
 }
 
 #[divan::bench]
-fn ring_ed25519_verify(bencher: Bencher) {
+fn ring_ed25519_verify(bencher: Bencher<'_, '_>) {
     let key = signature::Ed25519KeyPair::from_seed_unchecked(&[1; 32]).unwrap();
     let signed = key.sign(b"message");
     let key = signature::UnparsedPublicKey::new(&signature::ED25519, key.public_key());

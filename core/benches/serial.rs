@@ -13,7 +13,7 @@ fn main() {
 type Case = (u64, u64, Option<u64>, u64, u64);
 
 const NORMAL: [Case; 4] = [
-    (1234, 100, Some(0xa82f30ea), 2, 0x9b32),
+    (1234, 100, Some(0xa82f_30ea), 2, 0x9b32),
     (4567, 500, Some(1000), 1, 240),
     (7890, 1400, Some(64000), 2, 65000),
     (8192, 10, None, 1, 0),
@@ -33,18 +33,18 @@ const HOSTILE: [Case; 4] = [
 ];
 
 #[divan::bench(args = ["normal", "hostile"])]
-fn run(bencher: Bencher, values: &str) {
+fn run(bencher: Bencher<'_, '_>, values: &str) {
     let cases = if values == "hostile" { HOSTILE } else { NORMAL };
     // A few answers known from the RFCs, so the work is the real work.
     assert_eq!(serial::wrap_add::<32>(1234, 100), Some(1334));
     assert_eq!(
-        serial::quic_decode(Some(0xa82f30ea), 2, 0x9b32),
-        Some(0xa82f9b32),
+        serial::quic_decode(Some(0xa82f_30ea), 2, 0x9b32),
+        Some(0xa82f_9b32),
         "RFC 9000 appendix A.3"
     );
     assert_eq!(serial::wrap_add::<32>(u64::MAX, u64::MAX), None);
     let mut i = 0usize;
-    let calls = Bench::new(bencher).case(values).run(|| {
+    let calls = Bench::new(bencher).steady_state().case(values).run(|| {
         let (a, b, largest, octets, truncated) = black_box(cases[i & 3]);
         black_box(serial::wrap_add::<32>(a, b));
         black_box(serial::add::<32>(a, b));

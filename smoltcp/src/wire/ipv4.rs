@@ -10,7 +10,7 @@ use crate::wire::ip::checksum;
 use super::IpProtocol as Protocol;
 
 /// Minimum IHL length 5x32 bit words or 20 bytes
-/// [RFC 791 § 3.1]: https://tools.ietf.org/html/rfc791#section-3.1
+/// [RFC 791 § 3.1]: <https://tools.ietf.org/html/rfc791#section-3.1>
 const MINIMUM_IHL_BYTES: u8 = 20;
 
 pub use core::net::Ipv4Addr as Address;
@@ -23,22 +23,49 @@ pub enum Ipv4Option {
     /// Single byte padding.
     NoOperation,
     /// Addresses recorded along the path. The pointer is one based.
-    RecordRoute { pointer: u8, routes: Vec<Address> },
+    RecordRoute {
+        /// The octet, counted from 1 at the option's type, where the next
+        /// address goes. At least 4.
+        pointer: u8,
+        /// The address slots, filled or not.
+        routes: Vec<Address>,
+    },
     /// A loose source route. The pointer is one based.
-    LooseSourceRoute { pointer: u8, routes: Vec<Address> },
+    LooseSourceRoute {
+        /// The octet, counted from 1 at the option's type, of the next
+        /// address to route through. At least 4.
+        pointer: u8,
+        /// The route's addresses.
+        routes: Vec<Address>,
+    },
     /// A strict source route. The pointer is one based.
-    StrictSourceRoute { pointer: u8, routes: Vec<Address> },
+    StrictSourceRoute {
+        /// The octet, counted from 1 at the option's type, of the next
+        /// address to route through. At least 4.
+        pointer: u8,
+        /// The route's addresses.
+        routes: Vec<Address>,
+    },
     /// Internet timestamps and their overflow count.
     Timestamp {
+        /// The octet, counted from 1 at the option's type, where the next
+        /// entry goes. At least 5.
         pointer: u8,
+        /// How many modules could not add an entry for lack of room, at
+        /// most 15.
         overflow: u8,
+        /// The entries, in the form the flags name.
         timestamps: Ipv4Timestamp,
     },
     /// The original security option.
     Security {
+        /// The security level.
         security: u16,
+        /// The compartments.
         compartments: u16,
+        /// The handling restrictions.
         handling_restrictions: u16,
+        /// The transmission control code.
         transmission_control_code: [u8; 3],
     },
     /// The obsolete stream identifier.
@@ -46,9 +73,19 @@ pub enum Ipv4Option {
     /// Router Alert value.
     RouterAlert(u16),
     /// Unrecognized full type octet and bytes after type and length.
-    Unknown { kind: u8, data: Vec<u8> },
+    Unknown {
+        /// The type octet.
+        kind: u8,
+        /// The bytes after the type and length octets.
+        data: Vec<u8>,
+    },
     /// Invalid option, with every byte after its type, including length.
-    Malformed { kind: u8, data: Vec<u8> },
+    Malformed {
+        /// The type octet.
+        kind: u8,
+        /// Every byte after the type octet, the length octet included.
+        data: Vec<u8>,
+    },
 }
 
 /// Timestamp data selected by the option's low flag nibble.
@@ -61,7 +98,12 @@ pub enum Ipv4Timestamp {
     /// Flag three: timestamps for prespecified addresses.
     Prespecified(Vec<(Address, u32)>),
     /// An unrecognized flag nibble and its uninterpreted data.
-    Unknown { flags: u8, data: Vec<u8> },
+    Unknown {
+        /// The flag nibble.
+        flags: u8,
+        /// The bytes after the overflow and flags octet.
+        data: Vec<u8>,
+    },
 }
 
 /// Why an IPv4 option list cannot be encoded or its header cannot be read.
@@ -93,224 +135,148 @@ pub struct Ipv4Options<'a> {
 }
 impl<'a> Ipv4Options<'a> {
     /// Walk an IPv4 header's option area, stopping at End of List.
-    pub fn new(area: &'a [u8]) -> Self {
+    #[must_use]
+    pub const fn new(area: &'a [u8]) -> Self {
         Self { rest: area }
     }
 }
 impl Iterator for Ipv4Options<'_> {
     type Item = Ipv4Option;
     fn next(&mut self) -> Option<Self::Item> {
-        use Ipv4Option::*;
         let (&kind, suffix) = self.rest.split_first()?;
         if kind == 0 {
             self.rest = &[];
-            return Some(EndOfList);
+            return Some(Ipv4Option::EndOfList);
         }
         if kind == 1 {
             self.rest = suffix;
-            return Some(NoOperation);
+            return Some(Ipv4Option::NoOperation);
         }
-        let len = suffix.first().copied().unwrap_or(0) as usize;
+        let len = usize::from(suffix.first().copied().unwrap_or(0));
         if len < 2 || len > self.rest.len() {
             self.rest = &[];
-            return Some(Malformed {
+            return Some(Ipv4Option::Malformed {
                 kind,
                 data: suffix.to_vec(),
             });
         }
-        let bytes = &self.rest[..len];
-        self.rest = &self.rest[len..];
-        let data = &bytes[2..];
-        let malformed = || Malformed {
-            kind,
-            data: bytes[1..].to_vec(),
-        };
-        Some(match kind {
-            7 | 131 | 137 if len >= 3 && (len - 3).is_multiple_of(4) && data[0] >= 4 => {
-                let pointer = data[0];
-                let routes = data[1..]
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|b| Address::from_octets(*b))
-                    .collect();
-                match kind {
-                    7 => RecordRoute { pointer, routes },
-                    131 => LooseSourceRoute { pointer, routes },
-                    _ => StrictSourceRoute { pointer, routes },
-                }
-            }
-            68 if len >= 4 && data[0] >= 5 => {
-                let flags = data[1] & 15;
-                let body = &data[2..];
-                let timestamps = match flags {
-                    0 if body.len().is_multiple_of(4) => Ipv4Timestamp::Timestamps(
-                        body.as_chunks::<4>()
-                            .0
-                            .iter()
-                            .map(|b| NetworkEndian::read_u32(b))
-                            .collect(),
-                    ),
-                    1 | 3 if body.len().is_multiple_of(8) => {
-                        let entries = body
-                            .as_chunks::<8>()
-                            .0
-                            .iter()
-                            .map(|b| {
-                                (
-                                    Address::from_octets(b[..4].try_into().unwrap()),
-                                    NetworkEndian::read_u32(&b[4..]),
-                                )
-                            })
-                            .collect();
-                        if flags == 1 {
-                            Ipv4Timestamp::Addresses(entries)
-                        } else {
-                            Ipv4Timestamp::Prespecified(entries)
-                        }
-                    }
-                    0 | 1 | 3 => return Some(malformed()),
-                    _ => Ipv4Timestamp::Unknown {
-                        flags,
-                        data: body.to_vec(),
-                    },
-                };
-                Timestamp {
-                    pointer: data[0],
-                    overflow: data[1] >> 4,
-                    timestamps,
-                }
-            }
-            130 if len == 11 => Security {
-                security: NetworkEndian::read_u16(data),
-                compartments: NetworkEndian::read_u16(&data[2..]),
-                handling_restrictions: NetworkEndian::read_u16(&data[4..]),
-                transmission_control_code: data[6..9].try_into().unwrap(),
-            },
-            136 if len == 4 => StreamId(NetworkEndian::read_u16(data)),
-            148 if len == 4 => RouterAlert(NetworkEndian::read_u16(data)),
-            7 | 131 | 137 | 68 | 130 | 136 | 148 => malformed(),
-            _ => Unknown {
-                kind,
-                data: data.to_vec(),
-            },
-        })
+        let (bytes, rest) = self.rest.split_at(len);
+        self.rest = rest;
+        Some(parse_framed(kind, bytes))
     }
 }
 
-/// Encode the exact option bytes without header padding. Malformed values,
-/// values with incompatible kinds, and options after End of List are refused.
+/// Reads one option whose length octet fits the area: `bytes` is the whole
+/// option, type and length octets included. A known kind whose contents do
+/// not fit its format is malformed.
+fn parse_framed(kind: u8, bytes: &[u8]) -> Ipv4Option {
+    let data = &bytes[2..];
+    let parsed = match kind {
+        7 | 131 | 137 => parse_route(kind, data),
+        68 => parse_timestamp(data),
+        130 if bytes.len() == 11 => Some(Ipv4Option::Security {
+            security: NetworkEndian::read_u16(data),
+            compartments: NetworkEndian::read_u16(&data[2..]),
+            handling_restrictions: NetworkEndian::read_u16(&data[4..]),
+            transmission_control_code: [data[6], data[7], data[8]],
+        }),
+        136 if bytes.len() == 4 => Some(Ipv4Option::StreamId(NetworkEndian::read_u16(data))),
+        148 if bytes.len() == 4 => Some(Ipv4Option::RouterAlert(NetworkEndian::read_u16(data))),
+        130 | 136 | 148 => None,
+        _ => {
+            return Ipv4Option::Unknown {
+                kind,
+                data: data.to_vec(),
+            };
+        }
+    };
+    parsed.unwrap_or_else(|| Ipv4Option::Malformed {
+        kind,
+        data: bytes[1..].to_vec(),
+    })
+}
+
+/// Reads the contents of a Record Route (7), Loose Source Route (131) or
+/// Strict Source Route (137) option: a pointer of at least 4, then whole
+/// addresses.
+fn parse_route(kind: u8, data: &[u8]) -> Option<Ipv4Option> {
+    let (&pointer, addresses) = data.split_first()?;
+    if pointer < 4 || !addresses.len().is_multiple_of(4) {
+        return None;
+    }
+    let routes = addresses
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| Address::from_octets(*b))
+        .collect();
+    Some(match kind {
+        7 => Ipv4Option::RecordRoute { pointer, routes },
+        131 => Ipv4Option::LooseSourceRoute { pointer, routes },
+        _ => Ipv4Option::StrictSourceRoute { pointer, routes },
+    })
+}
+
+/// Reads the contents of a Timestamp option: a pointer of at least 5, the
+/// overflow and flags octet, then entries in the form the flags name.
+fn parse_timestamp(data: &[u8]) -> Option<Ipv4Option> {
+    let (&[pointer, overflow_flags], body) = data.split_first_chunk::<2>()?;
+    if pointer < 5 {
+        return None;
+    }
+    let flags = overflow_flags & 15;
+    let timestamps = match flags {
+        0 => {
+            let (values, []) = body.as_chunks::<4>() else {
+                return None;
+            };
+            Ipv4Timestamp::Timestamps(values.iter().map(|b| u32::from_be_bytes(*b)).collect())
+        }
+        1 | 3 => {
+            let (values, []) = body.as_chunks::<8>() else {
+                return None;
+            };
+            let entries = values
+                .iter()
+                .map(|&[a, b, c, d, ref stamp @ ..]| {
+                    (Address::new(a, b, c, d), u32::from_be_bytes(*stamp))
+                })
+                .collect();
+            if flags == 1 {
+                Ipv4Timestamp::Addresses(entries)
+            } else {
+                Ipv4Timestamp::Prespecified(entries)
+            }
+        }
+        _ => Ipv4Timestamp::Unknown {
+            flags,
+            data: body.to_vec(),
+        },
+    };
+    Some(Ipv4Option::Timestamp {
+        pointer,
+        overflow: overflow_flags >> 4,
+        timestamps,
+    })
+}
+
+/// Encode the exact option bytes without header padding.
+///
+/// # Errors
+///
+/// [`Ipv4OptionsError::TooLong`] if the options take more than 40 bytes,
+/// and [`Ipv4OptionsError::Unreadable`] for a malformed option, a value
+/// its kind cannot carry, or an option after End of List.
 pub fn encode_ipv4_options(
     options: &[Ipv4Option],
 ) -> core::result::Result<Vec<u8>, Ipv4OptionsError> {
-    use Ipv4Option::*;
     let mut bytes = Vec::new();
     for (index, option) in options.iter().enumerate() {
         if bytes.len() >= 40 {
             return Err(Ipv4OptionsError::TooLong);
         }
         let start = bytes.len();
-        match option {
-            EndOfList => {
-                if index + 1 != options.len() {
-                    return Err(Ipv4OptionsError::Unreadable);
-                }
-                bytes.push(0);
-            }
-            NoOperation => bytes.push(1),
-            RecordRoute { pointer, routes }
-            | LooseSourceRoute { pointer, routes }
-            | StrictSourceRoute { pointer, routes } => {
-                if routes.len() > 9 {
-                    return Err(Ipv4OptionsError::TooLong);
-                }
-                let kind = match option {
-                    RecordRoute { .. } => 7,
-                    LooseSourceRoute { .. } => 131,
-                    _ => 137,
-                };
-                bytes.extend([kind, (3 + routes.len() * 4) as u8, *pointer]);
-                for address in routes {
-                    bytes.extend(address.octets());
-                }
-            }
-            Timestamp {
-                pointer,
-                overflow,
-                timestamps,
-            } => {
-                if *overflow > 15 {
-                    return Err(Ipv4OptionsError::Unreadable);
-                }
-                bytes.extend([68, 0, *pointer, overflow << 4]);
-                match timestamps {
-                    Ipv4Timestamp::Timestamps(entries) => {
-                        if entries.len() > 9 {
-                            return Err(Ipv4OptionsError::TooLong);
-                        }
-                        for value in entries {
-                            bytes.extend(value.to_be_bytes());
-                        }
-                    }
-                    Ipv4Timestamp::Addresses(entries) | Ipv4Timestamp::Prespecified(entries) => {
-                        if entries.len() > 4 {
-                            return Err(Ipv4OptionsError::TooLong);
-                        }
-                        bytes[start + 3] |= if matches!(timestamps, Ipv4Timestamp::Addresses(_)) {
-                            1
-                        } else {
-                            3
-                        };
-                        for (address, value) in entries {
-                            bytes.extend(address.octets());
-                            bytes.extend(value.to_be_bytes());
-                        }
-                    }
-                    Ipv4Timestamp::Unknown { flags, data } => {
-                        if *flags > 15 {
-                            return Err(Ipv4OptionsError::Unreadable);
-                        }
-                        if data.len() > 36 {
-                            return Err(Ipv4OptionsError::TooLong);
-                        }
-                        bytes[start + 3] |= flags;
-                        bytes.extend(data);
-                    }
-                }
-                bytes[start + 1] = (bytes.len() - start) as u8;
-            }
-            Security {
-                security,
-                compartments,
-                handling_restrictions,
-                transmission_control_code,
-            } => {
-                bytes.extend([130, 11]);
-                bytes.extend(security.to_be_bytes());
-                bytes.extend(compartments.to_be_bytes());
-                bytes.extend(handling_restrictions.to_be_bytes());
-                bytes.extend(transmission_control_code);
-            }
-            StreamId(value) | RouterAlert(value) => {
-                bytes.extend([
-                    if matches!(option, StreamId(_)) {
-                        136
-                    } else {
-                        148
-                    },
-                    4,
-                ]);
-                bytes.extend(value.to_be_bytes());
-            }
-            Unknown { kind, data } => {
-                if data.len() > 38 {
-                    return Err(Ipv4OptionsError::TooLong);
-                }
-                bytes.extend([*kind, (data.len() + 2) as u8]);
-                bytes.extend(data);
-            }
-            Malformed { .. } => return Err(Ipv4OptionsError::Unreadable),
-        }
+        encode_option(option, index + 1 == options.len(), &mut bytes)?;
         if bytes.len() > 40 {
             return Err(Ipv4OptionsError::TooLong);
         }
@@ -321,9 +287,140 @@ pub fn encode_ipv4_options(
     Ok(bytes)
 }
 
+/// Appends one option to `bytes`. Only the `last` option may be End of
+/// List.
+fn encode_option(
+    option: &Ipv4Option,
+    last: bool,
+    bytes: &mut Vec<u8>,
+) -> core::result::Result<(), Ipv4OptionsError> {
+    use Ipv4Option::{
+        EndOfList, LooseSourceRoute, Malformed, NoOperation, RecordRoute, RouterAlert, Security,
+        StreamId, StrictSourceRoute, Timestamp, Unknown,
+    };
+    match option {
+        EndOfList => {
+            if !last {
+                return Err(Ipv4OptionsError::Unreadable);
+            }
+            bytes.push(0);
+        }
+        NoOperation => bytes.push(1),
+        RecordRoute { pointer, routes }
+        | LooseSourceRoute { pointer, routes }
+        | StrictSourceRoute { pointer, routes } => {
+            if routes.len() > 9 {
+                return Err(Ipv4OptionsError::TooLong);
+            }
+            let kind = match option {
+                RecordRoute { .. } => 7,
+                LooseSourceRoute { .. } => 131,
+                _ => 137,
+            };
+            bytes.extend([kind, length_octet(3 + routes.len() * 4)?, *pointer]);
+            for address in routes {
+                bytes.extend(address.octets());
+            }
+        }
+        Timestamp {
+            pointer,
+            overflow,
+            timestamps,
+        } => encode_timestamp(*pointer, *overflow, timestamps, bytes)?,
+        Security {
+            security,
+            compartments,
+            handling_restrictions,
+            transmission_control_code,
+        } => {
+            bytes.extend([130, 11]);
+            bytes.extend(security.to_be_bytes());
+            bytes.extend(compartments.to_be_bytes());
+            bytes.extend(handling_restrictions.to_be_bytes());
+            bytes.extend(transmission_control_code);
+        }
+        StreamId(value) | RouterAlert(value) => {
+            bytes.extend([
+                if matches!(option, StreamId(_)) {
+                    136
+                } else {
+                    148
+                },
+                4,
+            ]);
+            bytes.extend(value.to_be_bytes());
+        }
+        Unknown { kind, data } => {
+            if data.len() > 38 {
+                return Err(Ipv4OptionsError::TooLong);
+            }
+            bytes.extend([*kind, length_octet(data.len() + 2)?]);
+            bytes.extend(data);
+        }
+        Malformed { .. } => return Err(Ipv4OptionsError::Unreadable),
+    }
+    Ok(())
+}
+
+/// Appends a Timestamp option to `bytes`.
+fn encode_timestamp(
+    pointer: u8,
+    overflow: u8,
+    timestamps: &Ipv4Timestamp,
+    bytes: &mut Vec<u8>,
+) -> core::result::Result<(), Ipv4OptionsError> {
+    if overflow > 15 {
+        return Err(Ipv4OptionsError::Unreadable);
+    }
+    let start = bytes.len();
+    bytes.extend([68, 0, pointer, overflow << 4]);
+    match timestamps {
+        Ipv4Timestamp::Timestamps(entries) => {
+            if entries.len() > 9 {
+                return Err(Ipv4OptionsError::TooLong);
+            }
+            for value in entries {
+                bytes.extend(value.to_be_bytes());
+            }
+        }
+        Ipv4Timestamp::Addresses(entries) | Ipv4Timestamp::Prespecified(entries) => {
+            if entries.len() > 4 {
+                return Err(Ipv4OptionsError::TooLong);
+            }
+            bytes[start + 3] |= if matches!(timestamps, Ipv4Timestamp::Addresses(_)) {
+                1
+            } else {
+                3
+            };
+            for (address, value) in entries {
+                bytes.extend(address.octets());
+                bytes.extend(value.to_be_bytes());
+            }
+        }
+        Ipv4Timestamp::Unknown { flags, data } => {
+            if *flags > 15 {
+                return Err(Ipv4OptionsError::Unreadable);
+            }
+            if data.len() > 36 {
+                return Err(Ipv4OptionsError::TooLong);
+            }
+            bytes[start + 3] |= flags;
+            bytes.extend(data);
+        }
+    }
+    bytes[start + 1] = length_octet(bytes.len() - start)?;
+    Ok(())
+}
+
+/// The length octet of an option `len` bytes long. Every caller has
+/// checked that the option fits the 40 bytes of a header, so it fits.
+fn length_octet(len: usize) -> core::result::Result<u8, Ipv4OptionsError> {
+    u8::try_from(len).map_err(|_| Ipv4OptionsError::TooLong)
+}
+
 /// Bounded storage imposed by IPv4's header length field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct OptionBytes {
+pub struct OptionBytes {
     bytes: [u8; 40],
     len: u8,
 }
@@ -332,18 +429,20 @@ impl OptionBytes {
         bytes: [0; 40],
         len: 0,
     };
+    /// Holds `bytes`, padded with zeros to whole 32-bit words. Panics if
+    /// there are more than the 40 a header has room for.
     pub(crate) fn new(bytes: &[u8]) -> Self {
         let mut out = Self::EMPTY;
         out.bytes[..bytes.len()].copy_from_slice(bytes);
-        out.len = (bytes.len().div_ceil(4) * 4) as u8;
+        out.len = u8::try_from(bytes.len().div_ceil(4) * 4).expect("at most 40 option bytes");
         out
     }
     pub(crate) fn as_slice(&self) -> &[u8] {
-        &self.bytes[..self.len as usize]
+        &self.bytes[..usize::from(self.len)]
     }
 }
 
-pub(crate) trait AddressExt {
+pub trait AddressExt {
     /// Query whether the address is an unicast address.
     ///
     /// `x_` prefix is to avoid a collision with the still-unstable method in `core::ip`.
@@ -364,7 +463,7 @@ pub struct Packet<T: AsRef<[u8]>> {
 }
 
 mod field {
-    use crate::wire::field::*;
+    use crate::wire::field::Field;
 
     pub(super) const VER_IHL: usize = 0;
     pub(super) const DSCP_ECN: usize = 1;
@@ -378,19 +477,19 @@ mod field {
     pub(super) const DST_ADDR: Field = 16..20;
 }
 
-pub(crate) const HEADER_LEN: usize = field::DST_ADDR.end;
+pub const HEADER_LEN: usize = field::DST_ADDR.end;
 
 impl<T: AsRef<[u8]>> Packet<T> {
     /// Imbue a raw octet buffer with IPv4 packet structure.
-    pub const fn new_unchecked(buffer: T) -> Packet<T> {
-        Packet { buffer }
+    pub const fn new_unchecked(buffer: T) -> Self {
+        Self { buffer }
     }
 
-    /// Shorthand for a combination of [new_unchecked] and [check_len].
+    /// Shorthand for a combination of [`new_unchecked`] and [`check_len`].
     ///
     /// [new_unchecked]: #method.new_unchecked
     /// [check_len]: #method.check_len
-    pub(crate) fn new_checked(buffer: T) -> Result<Packet<T>> {
+    pub(crate) fn new_checked(buffer: T) -> Result<Self> {
         let packet = Self::new_unchecked(buffer);
         packet.check_len()?;
         Ok(packet)
@@ -402,8 +501,8 @@ impl<T: AsRef<[u8]>> Packet<T> {
     /// than total length.
     /// Returns `Err(Error)` if the header length is less than minimum allowed IHL
     ///
-    /// The result of this check is invalidated by calling [set_header_len]
-    /// and [set_total_len].
+    /// The result of this check is invalidated by calling [`set_header_len`]
+    /// and [`set_total_len`].
     ///
     /// [set_header_len]: #method.set_header_len
     /// [set_total_len]: #method.set_total_len
@@ -414,7 +513,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
             Err(Error)
         } else if len < self.header_len() as usize {
             Err(Error)
-        } else if self.header_len() as u16 > self.total_len() {
+        } else if u16::from(self.header_len()) > self.total_len() {
             Err(Error)
         } else if len < self.total_len() as usize {
             Err(Error)
@@ -467,7 +566,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
         data[field::TTL]
     }
 
-    /// Return the next_header (protocol) field.
+    /// Return the `next_header` (protocol) field.
     #[inline]
     pub(crate) fn next_header(&self) -> Protocol {
         let data = self.buffer.as_ref();
@@ -496,7 +595,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
 }
 
 #[cfg(test)]
-pub(crate) mod test {
+pub mod test {
     use super::*;
 
     #[test]
@@ -573,11 +672,11 @@ pub(crate) mod test {
     #[test]
     fn every_framed_option_is_preserved_or_explicitly_malformed() {
         for kind in 2..=255 {
-            for len in 2..=40 {
+            for len in 2u8..=40 {
                 for value in [0, 1, 3, 4, 5, 15, 255] {
-                    let mut bytes = vec![value; len];
+                    let mut bytes = vec![value; usize::from(len)];
                     bytes[0] = kind;
-                    bytes[1] = len as u8;
+                    bytes[1] = len;
                     let mut options = Ipv4Options::new(&bytes);
                     let option = options.next().unwrap();
                     assert_eq!(options.next(), None);
@@ -722,6 +821,11 @@ pub(crate) mod test {
 
 impl<'a, T: AsRef<[u8]> + ?Sized> Packet<&'a T> {
     /// Read the option area after validating the complete IPv4 header.
+    ///
+    /// # Errors
+    ///
+    /// [`Ipv4OptionsError::Header`] if the header's lengths are inconsistent
+    /// with the buffer or the version is not 4.
     pub fn options_iter(&self) -> core::result::Result<Ipv4Options<'a>, Ipv4OptionsError> {
         self.check_len().map_err(|_| Ipv4OptionsError::Header)?;
         if self.version() != 4 {
@@ -734,6 +838,7 @@ impl<'a, T: AsRef<[u8]> + ?Sized> Packet<&'a T> {
 
     /// Return a pointer to the payload.
     #[inline]
+    #[must_use]
     pub fn payload(&self) -> &'a [u8] {
         let range = self.header_len() as usize..self.total_len() as usize;
         let data = self.buffer.as_ref();
@@ -759,27 +864,27 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
     /// Set the Differential Services Code Point field.
     pub(crate) fn set_dscp(&mut self, value: u8) {
         let data = self.buffer.as_mut();
-        data[field::DSCP_ECN] = (data[field::DSCP_ECN] & !0xfc) | (value << 2)
+        data[field::DSCP_ECN] = (data[field::DSCP_ECN] & !0xfc) | (value << 2);
     }
 
     /// Set the Explicit Congestion Notification field.
     pub(crate) fn set_ecn(&mut self, value: u8) {
         let data = self.buffer.as_mut();
-        data[field::DSCP_ECN] = (data[field::DSCP_ECN] & !0x03) | (value & 0x03)
+        data[field::DSCP_ECN] = (data[field::DSCP_ECN] & !0x03) | (value & 0x03);
     }
 
     /// Set the total length field.
     #[inline]
     pub(crate) fn set_total_len(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::LENGTH], value)
+        NetworkEndian::write_u16(&mut data[field::LENGTH], value);
     }
 
     /// Set the fragment identification field.
     #[inline]
     pub fn set_ident(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::IDENT], value)
+        NetworkEndian::write_u16(&mut data[field::IDENT], value);
     }
 
     /// Clear the entire flags field.
@@ -822,35 +927,35 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
     #[inline]
     pub fn set_hop_limit(&mut self, value: u8) {
         let data = self.buffer.as_mut();
-        data[field::TTL] = value
+        data[field::TTL] = value;
     }
 
     /// Set the next header (protocol) field.
     #[inline]
     pub(crate) fn set_next_header(&mut self, value: Protocol) {
         let data = self.buffer.as_mut();
-        data[field::PROTOCOL] = value.into()
+        data[field::PROTOCOL] = value.into();
     }
 
     /// Set the header checksum field.
     #[inline]
     pub(crate) fn set_checksum(&mut self, value: u16) {
         let data = self.buffer.as_mut();
-        NetworkEndian::write_u16(&mut data[field::CHECKSUM], value)
+        NetworkEndian::write_u16(&mut data[field::CHECKSUM], value);
     }
 
     /// Set the source address field.
     #[inline]
     pub(crate) fn set_src_addr(&mut self, value: Address) {
         let data = self.buffer.as_mut();
-        data[field::SRC_ADDR].copy_from_slice(&value.octets())
+        data[field::SRC_ADDR].copy_from_slice(&value.octets());
     }
 
     /// Set the destination address field.
     #[inline]
     pub(crate) fn set_dst_addr(&mut self, value: Address) {
         let data = self.buffer.as_mut();
-        data[field::DST_ADDR].copy_from_slice(&value.octets())
+        data[field::DST_ADDR].copy_from_slice(&value.octets());
     }
 
     /// Compute and fill in the header checksum.
@@ -860,7 +965,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
             let data = self.buffer.as_ref();
             !checksum::data(&data[..self.header_len() as usize])
         };
-        self.set_checksum(checksum)
+        self.set_checksum(checksum);
     }
 }
 
@@ -885,7 +990,7 @@ pub struct Repr {
 
 impl Repr {
     /// Parse an Internet Protocol version 4 packet and return a high-level representation.
-    pub(crate) fn parse<T: AsRef<[u8]> + ?Sized>(packet: &Packet<&T>) -> Result<Repr> {
+    pub(crate) fn parse<T: AsRef<[u8]> + ?Sized>(packet: &Packet<&T>) -> Result<Self> {
         packet.check_len()?;
         // Version 4 is expected.
         if packet.version() != 4 {
@@ -906,7 +1011,7 @@ impl Repr {
         // All DSCP values are acceptable, since they are of no concern to receiving endpoint.
         // All ECN values are acceptable, since ECN requires opt-in from both endpoints.
         // All TTL values are acceptable, since we do not perform routing.
-        Ok(Repr {
+        Ok(Self {
             identification: NetworkEndian::read_u16(&packet.buffer.as_ref()[field::IDENT]),
             src_addr: packet.src_addr(),
             dst_addr: packet.dst_addr(),
@@ -928,11 +1033,12 @@ impl Repr {
     /// Emit a high-level representation into an Internet Protocol version 4 packet.
     pub(crate) fn emit<T: AsRef<[u8]> + AsMut<[u8]>>(&self, packet: &mut Packet<T>) {
         packet.set_version(4);
-        packet.set_header_len(self.buffer_len() as u8);
+        packet.set_header_len(MINIMUM_IHL_BYTES + self.options.len);
         packet.set_dscp(0);
         packet.set_ecn(0);
 
-        let total_len = packet.header_len() as u16 + self.payload_len as u16;
+        let total_len = u16::try_from(self.buffer_len() + self.payload_len)
+            .expect("an IPv4 packet fits its 16-bit total length field");
 
         packet.set_total_len(total_len);
         packet.set_ident(self.identification);

@@ -16,12 +16,15 @@ pub struct Internet {
 }
 
 impl Internet {
+    /// A checksum over no bytes yet.
+    #[must_use]
     pub const fn new() -> Self {
         Self { sum: 0, odd: None }
     }
 
     /// Reading the checksum leaves a pending high byte available for pairing.
     #[inline]
+    #[must_use]
     pub fn value(&self) -> u16 {
         match self.odd {
             Some(high) => !add(self.sum, u16::from(high) << 8),
@@ -96,6 +99,7 @@ impl SM<u8> for Internet {
 
 /// The checksum of a complete message; a correctly checksummed message gives zero.
 #[inline]
+#[must_use]
 pub fn internet(bytes: &[u8]) -> u16 {
     let mut state = Internet::new();
     state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
@@ -121,21 +125,21 @@ fn wide_word(word: &[u8]) -> u64 {
 /// The one's-complement sum of two 64-bit words: their sum with the carry
 /// added back.
 #[inline]
-fn add_wide(sum: u64, word: u64) -> u64 {
+const fn add_wide(sum: u64, word: u64) -> u64 {
     let (total, carry) = sum.overflowing_add(word);
     if carry { total + 1 } else { total }
 }
 
 /// The one's-complement sum of two words: their sum with the carry added back.
 #[inline]
-fn add(sum: u16, word: u16) -> u16 {
+const fn add(sum: u16, word: u16) -> u16 {
     let (total, carry) = sum.overflowing_add(word);
     if carry { total + 1 } else { total }
 }
 
 /// Folds every carry above 16 bits back in, as RFC 1071 section 4.1 does.
 #[inline]
-fn fold_to_16(mut sum: u64) -> u16 {
+const fn fold_to_16(mut sum: u64) -> u16 {
     while sum >> 16 != 0 {
         sum = (sum & 0xffff) + (sum >> 16);
     }
@@ -184,10 +188,14 @@ impl<const POLY: u32> Crc<POLY> {
         tables
     };
 
+    /// A CRC over no bytes yet, its register all ones.
+    #[must_use]
     pub const fn new() -> Self {
         Self { state: !0 }
     }
 
+    /// The CRC of the bytes so far: the register, complemented.
+    #[must_use]
     pub const fn value(&self) -> u32 {
         !self.state
     }
@@ -264,6 +272,7 @@ fn entry(table: &[u32; 256], index: u32) -> u32 {
 
 /// The IEEE checksum of a complete message.
 #[inline]
+#[must_use]
 pub fn crc32(bytes: &[u8]) -> u32 {
     let mut state = Crc32::new();
     state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
@@ -272,6 +281,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 
 /// The Castagnoli checksum of a complete message.
 #[inline]
+#[must_use]
 pub fn crc32c(bytes: &[u8]) -> u32 {
     let mut state = Crc32c::new();
     state.step(Time(0), &mut Piece::new(Borrowed(bytes)));

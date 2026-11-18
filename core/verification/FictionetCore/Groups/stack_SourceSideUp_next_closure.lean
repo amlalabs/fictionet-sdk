@@ -14,7 +14,7 @@ public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_holds
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_due
-public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceDown_next
+public import FictionetCore.Groups.stack_SourceSideDown_next_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,6 +35,48 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next::{closure}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.SourceSideUp.next.closure (M : Type _) (A : Type _)
+  (Clause0_LowerGives : Type _) (Clause0_UpperTakes : Type _)
+  (Clause0_UpperGives : Type _) (Clause0_LowerTakes : Type _) :=
+Unit
+
+/-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next::{impl core::ops::function::FnOnce<(fictionet_core::stack::Up<Clause0_LowerGives>,), fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next::{closure}<M, A, Clause0_LowerGives, Clause0_UpperTakes, Clause0_UpperGives, Clause0_LowerTakes>}::call_once]:
+    Source: 'core/src/stack.rs' -/
+def
+  stack.SourceSideUp.next.closure.Insts.CoreOpsFunctionFnOnceTupleUpUp.call_once
+  {M : Type _} {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes :
+  Type _} {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _}
+  (AdapterInst : stack.Adapter A Clause0_LowerGives Clause0_UpperTakes
+  Clause0_UpperGives Clause0_LowerTakes) (SourceMUpInst : Source M (stack.Up
+  Clause0_LowerGives))
+  (c : stack.SourceSideUp.next.closure M A Clause0_LowerGives
+  Clause0_UpperTakes Clause0_UpperGives Clause0_LowerTakes)
+  (tupled_args : stack.Up Clause0_LowerGives) :
+  Result (stack.Up Clause0_UpperTakes)
+  := do
+  let t ← AdapterInst.up tupled_args
+  ok t
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next::{impl core::ops::function::FnOnce<(fictionet_core::stack::Up<Clause0_LowerGives>,), fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next::{closure}<M, A, Clause0_LowerGives, Clause0_UpperTakes, Clause0_UpperGives, Clause0_LowerTakes>}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.SourceSideUp.next.closure.Insts.CoreOpsFunctionFnOnceTupleUpUp {M :
+  Type _} {A : Type _} {Clause0_LowerGives : Type _} {Clause0_UpperTakes :
+  Type _} {Clause0_UpperGives : Type _} {Clause0_LowerTakes : Type _}
+  (AdapterInst : stack.Adapter A Clause0_LowerGives Clause0_UpperTakes
+  Clause0_UpperGives Clause0_LowerTakes) (SourceMUpInst : Source M (stack.Up
+  Clause0_LowerGives)) : core.ops.function.FnOnce
+  (stack.SourceSideUp.next.closure M A Clause0_LowerGives Clause0_UpperTakes
+  Clause0_UpperGives Clause0_LowerTakes) (stack.Up Clause0_LowerGives)
+  (stack.Up Clause0_UpperTakes) := {
+  call_once :=
+    stack.SourceSideUp.next.closure.Insts.CoreOpsFunctionFnOnceTupleUpUp.call_once
+    AdapterInst SourceMUpInst
+}
+
 /-- [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}::next]:
     Source: 'core/src/stack.rs'
     Visibility: public -/
@@ -47,11 +89,11 @@ def stack.Side.Insts.Fictionet_coreSourceUp.next
   Result ((Option (stack.Up Clause0_UpperTakes)) × (stack.Side M A))
   := do
   let (o, t) ← SourceMUpInst.next self.machine
-  match o with
-  | none => ok (none, { self with machine := t })
-  | some u =>
-    let t1 ← AdapterInst.up u
-    ok (some t1, { self with machine := t })
+  let o1 ←
+    core.option.Option.map
+      (stack.SourceSideUp.next.closure.Insts.CoreOpsFunctionFnOnceTupleUpUp
+      AdapterInst SourceMUpInst) o ()
+  ok (o1, { self with machine := t })
 
 /-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Source<fictionet_core::stack::Up<Clause0_UpperTakes>> for fictionet_core::stack::Side<M, A>}]
     Source: 'core/src/stack.rs' -/

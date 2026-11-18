@@ -23,7 +23,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::heap::{impl fictionet_core::heap::Before for u128}::before]:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 def U128.Insts.Fictionet_coreHeapBefore.before
   (self : Std.U128) (other : Std.U128) : Result Bool := do
   ok (self < other)

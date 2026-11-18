@@ -20,7 +20,7 @@ fn main() {
     fictionet_bench_support::main();
     let rows = LAYERS
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if rows.is_empty() {
         return;
     }
@@ -37,8 +37,8 @@ fn main() {
 static LAYERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Messages the per-layer run sends: enough that setup is lost in them.
-fn messages(size: usize) -> u64 {
-    (4_000_000 / (size as u64 + 1000)).clamp(20, 2000)
+fn messages(size: usize) -> u32 {
+    u32::try_from((4_000_000 / (size + 1000)).clamp(20, 2000)).expect("at most 2000")
 }
 
 fn testing() -> bool {
@@ -48,11 +48,11 @@ fn testing() -> bool {
 fn record(row: String) {
     LAYERS
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .push(row);
 }
 
-fn http1(bencher: Bencher, size: usize, way: stream::Way, name: &str) {
+fn http1(bencher: Bencher<'_, '_>, size: usize, way: stream::Way, name: &str) {
     // Every octet checked, before timing.
     let mut verified = stream::World::new(size, way, false);
     verified.verify = true;
@@ -70,12 +70,12 @@ fn http1(bencher: Bencher, size: usize, way: stream::Way, name: &str) {
         for _ in 0..n {
             counted.exchange();
         }
-        assert!(counted.intact && counted.delivered == n * size as u64);
+        assert!(counted.intact && counted.delivered == u64::from(n) * size as u64);
         if let Some((http1, end)) = counted.shares(toggle) {
             record(format!(
                 "http1 {name} {size:>6}: HTTP/1 engines {:>10.0}, stream ends and pipe {:>10.0}",
-                http1 / n as f64,
-                end / n as f64
+                http1 / f64::from(n),
+                end / f64::from(n)
             ));
         }
     }
@@ -96,13 +96,13 @@ fn http1(bencher: Bencher, size: usize, way: stream::Way, name: &str) {
 
 /// An HTTP/1 request carrying the message to the server's application.
 #[divan::bench(args = [1, 64, 1460, 16384, 65536])]
-fn http1_upload(bencher: Bencher, size: usize) {
+fn http1_upload(bencher: Bencher<'_, '_>, size: usize) {
     http1(bencher, size, stream::Way::Upload, "upload");
 }
 
 /// An HTTP/1 response carrying the message to the client's application.
 #[divan::bench(args = [1, 64, 1460, 16384, 65536])]
-fn http1_download(bencher: Bencher, size: usize) {
+fn http1_download(bencher: Bencher<'_, '_>, size: usize) {
     http1(bencher, size, stream::Way::Download, "download");
 }
 
@@ -124,7 +124,7 @@ fn send(world: &mut datagram::World, route: Route, frame: &[u8]) {
     }
 }
 
-fn udp(bencher: Bencher, size: usize, route: Route, name: &str) {
+fn udp(bencher: Bencher<'_, '_>, size: usize, route: Route, name: &str) {
     // The whole path checked, before timing.
     let mut verified = datagram::World::new(size, false);
     // Only the guest sends frames; a host-to-host datagram may not fit one.
@@ -156,7 +156,7 @@ fn udp(bencher: Bencher, size: usize, route: Route, name: &str) {
         }
         assert!(counted.intact && counted.dropped == 0);
         if let Some(shares) = counted.shares(toggle) {
-            let per = |work: f64| work / n as f64;
+            let per = |work: f64| work / f64::from(n);
             record(format!(
                 "udp {name} {size:>6}: UDP {:>8.0}, IPv4 stand-in {:>8.0}, network {:>8.0}, link {:>8.0}",
                 per(shares.udp),
@@ -183,20 +183,20 @@ fn udp(bencher: Bencher, size: usize, route: Route, name: &str) {
 /// IPv4 carries up to 65515 octets of UDP data in one packet, and nothing
 /// here fragments, so the largest size goes as one packet.
 #[divan::bench(args = [1, 64, 1460, 16384])]
-fn udp_host_to_host(bencher: Bencher, size: usize) {
+fn udp_host_to_host(bencher: Bencher<'_, '_>, size: usize) {
     udp(bencher, size, Route::HostToHost, "host to host");
 }
 
 /// A datagram from host A's application to the guest, in one Ethernet
 /// frame: at most 1472 octets of UDP data.
 #[divan::bench(args = [1, 64, 1460])]
-fn udp_host_to_guest(bencher: Bencher, size: usize) {
+fn udp_host_to_guest(bencher: Bencher<'_, '_>, size: usize) {
     udp(bencher, size, Route::HostToGuest, "host to guest");
 }
 
 /// A datagram the guest sends in one Ethernet frame, to host A's
 /// application.
 #[divan::bench(args = [1, 64, 1460])]
-fn udp_guest_to_host(bencher: Bencher, size: usize) {
+fn udp_guest_to_host(bencher: Bencher<'_, '_>, size: usize) {
     udp(bencher, size, Route::GuestToHost, "guest to host");
 }

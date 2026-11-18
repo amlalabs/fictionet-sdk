@@ -482,35 +482,35 @@ theorem show_total {V : Type} (vv : view.View V) (htotal : ViewTotal vv)
     (v : modbus.FileReadSub) (nm : view.Name) (pos : Usize)
     (bytes : Slice U8) (output : V) :
     ∃ shown, (FL).«show» vv v nm pos bytes output = ok shown := by
-  have h1 : ∀ names nth opens covered pos bytes output, ∃ shown,
-      (W1).«show» vv (v.quantity, ()) names nth opens covered pos bytes output = ok shown := by
-    intro names nth opens covered pos bytes output
+  have h1 : ∀ fields pos bytes output, ∃ shown,
+      (W1).«show» vv (v.quantity, ()) fields pos bytes output = ok shown := by
+    intro fields pos bytes output
     exact wires_pair_show_total W16 _ vv htotal v.quantity ()
       ⟨2#usize, int16_size _ v.quantity⟩
       (fun c => let ⟨n, hn, _⟩ := wires_unit.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => int16_show_total _ vv htotal v.quantity nm pos bytes output)
-      (fun names nth opens covered pos bytes output =>
-        ⟨output, wires_unit_show_total vv names nth opens covered pos bytes output⟩)
-      names nth opens covered pos bytes output
+      (fun fields pos bytes output =>
+        ⟨output, wires_unit_show_total vv fields pos bytes output⟩)
+      fields pos bytes output
   have hs1 := wires_pair W16 _ v.quantity () 2#usize [] (int16_size _ v.quantity) wires_unit
-  have h2 : ∀ names nth opens covered pos bytes output, ∃ shown,
-      (W2).«show» vv (v.record, v.quantity, ()) names nth opens covered pos bytes output = ok shown := by
-    intro names nth opens covered pos bytes output
+  have h2 : ∀ fields pos bytes output, ∃ shown,
+      (W2).«show» vv (v.record, v.quantity, ()) fields pos bytes output = ok shown := by
+    intro fields pos bytes output
     exact wires_pair_show_total W16 _ vv htotal v.record (v.quantity, ())
       ⟨2#usize, int16_size _ v.record⟩
       (fun c => let ⟨n, hn, _⟩ := hs1.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => int16_show_total _ vv htotal v.record nm pos bytes output)
-      h1 names nth opens covered pos bytes output
+      h1 fields pos bytes output
   have hs2 := wires_pair W16 _ v.record (v.quantity, ()) 2#usize [2]
     (int16_size _ v.record) hs1
-  have h3 : ∀ names nth opens covered pos bytes output, ∃ shown,
-      (W3).«show» vv (v.file, v.record, v.quantity, ()) names nth opens covered pos bytes output = ok shown := by
-    intro names nth opens covered pos bytes output
+  have h3 : ∀ fields pos bytes output, ∃ shown,
+      (W3).«show» vv (v.file, v.record, v.quantity, ()) fields pos bytes output = ok shown := by
+    intro fields pos bytes output
     exact wires_pair_show_total W16 _ vv htotal v.file (v.record, v.quantity, ())
       ⟨2#usize, int16_size _ v.file⟩
       (fun c => let ⟨n, hn, _⟩ := hs2.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => int16_show_total _ vv htotal v.file nm pos bytes output)
-      h2 names nth opens covered pos bytes output
+      h2 fields pos bytes output
   have hs3 := wires_pair W16 _ v.file (v.record, v.quantity, ()) 2#usize [2, 2]
     (int16_size _ v.file) hs2
   exact record_show_total FW vv htotal v nm pos bytes output
@@ -522,7 +522,7 @@ theorem show_total {V : Type} (vv : view.View V) (htotal : ViewTotal vv)
       ⟨1#usize, (u8_size v.reference).1⟩
       (fun c => let ⟨n, hn, _⟩ := hs3.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => u8_show_total vv htotal v.reference nm pos bytes output)
-      h3 _ _ _ _ _ _ opened)
+      h3 _ _ _ opened)
 
 theorem clone_spec (v : modbus.FileReadSub) :
     modbus.FileReadSub.Insts.CoreCloneClone.clone v = ok v := rfl

@@ -13,9 +13,10 @@ pub mod tls13;
 
 pub use sha1::{Sha1, Sha1State};
 
-/// A hash function H fed in pieces (RFC 2104 section 2): `update` absorbs
-/// octets, and `finish` writes the digest of everything absorbed. The
-/// constructions here need `OUT <= BLOCK <= MAX_BLOCK`; every hash the
+/// A hash function H fed in pieces (RFC 2104 section 2).
+///
+/// `update` absorbs octets, and `finish` writes the digest of everything
+/// absorbed. The constructions here need `OUT <= BLOCK <= MAX_BLOCK`; every hash the
 /// protocols name meets it (SHA-1 and SHA-256: 20 or 32 of 64; SHA-384 and
 /// SHA-512: 48 or 64 of 128).
 pub trait IncrementalHash {
@@ -23,8 +24,11 @@ pub trait IncrementalHash {
     const OUT: usize;
     /// B, the block length in octets.
     const BLOCK: usize;
+    /// A hash in progress: what it has absorbed so far.
     type State;
+    /// A state that has absorbed nothing.
     fn start() -> Self::State;
+    /// Absorbs `data` after what `state` has absorbed.
     fn update(state: &mut Self::State, data: &[u8]);
     /// Writes the digest into `out`, which has `OUT` octets.
     fn finish(state: Self::State, out: &mut [u8]);
@@ -39,7 +43,7 @@ pub const MAX_BLOCK: usize = 128;
 pub struct Refused;
 
 /// Writes `src` into `dst` from position `at`.
-fn put(dst: &mut [u8], at: usize, src: &[u8]) {
+const fn put(dst: &mut [u8], at: usize, src: &[u8]) {
     let mut i = 0;
     while i < src.len() {
         dst[at + i] = src[i];
@@ -48,7 +52,7 @@ fn put(dst: &mut [u8], at: usize, src: &[u8]) {
 }
 
 /// XORs the first `n` octets of `pad` with `byte`.
-fn xor_pad(pad: &mut [u8; MAX_BLOCK], n: usize, byte: u8) {
+const fn xor_pad(pad: &mut [u8; MAX_BLOCK], n: usize, byte: u8) {
     let mut i = 0;
     while i < n {
         pad[i] ^= byte;
@@ -104,18 +108,22 @@ pub fn hmac<H: IncrementalHash>(key: &[u8], text: &[u8], out: &mut [u8]) {
 /// RFC 5869 2.2: PRK = HMAC(salt, IKM) into `out` (`OUT` octets). An absent
 /// salt is `OUT` zero octets.
 pub fn hkdf_extract<H: IncrementalHash>(salt: Option<&[u8]>, ikm: &[u8], out: &mut [u8]) {
-    match salt {
-        Some(salt) => hmac::<H>(salt, ikm, out),
-        None => {
-            let zeros = [0u8; MAX_BLOCK];
-            hmac::<H>(&zeros[..H::OUT], ikm, out);
-        }
+    if let Some(salt) = salt {
+        hmac::<H>(salt, ikm, out);
+    } else {
+        let zeros = [0u8; MAX_BLOCK];
+        hmac::<H>(&zeros[..H::OUT], ikm, out);
     }
 }
 
 /// RFC 5869 2.3: the first `out.len()` octets of T(1) | T(2) | ..., with
 /// T(i) = HMAC(PRK, T(i-1) | info | i). Refused when more than 255 blocks
 /// would be needed.
+///
+/// # Errors
+///
+/// `Refused` when `out` is longer than 255 * `H::OUT` octets. `out` is then
+/// unchanged.
 pub fn hkdf_expand<H: IncrementalHash>(
     prk: &[u8],
     info: &[u8],
@@ -147,17 +155,25 @@ pub fn hkdf_expand<H: IncrementalHash>(
     Ok(())
 }
 
-/// RFC 8446 7.1: "tls13 ", the prefix of every HkdfLabel label.
+/// RFC 8446 7.1: "tls13 ", the prefix of every `HkdfLabel` label.
 const TLS13_PREFIX: [u8; 6] = *b"tls13 ";
 
-/// The longest HkdfLabel: a two-octet length, a label of 6 + 249 octets and a
+/// The longest `HkdfLabel`: a two-octet length, a label of 6 + 249 octets and a
 /// context of 255, each after its one-octet length (RFC 8446 7.1).
 const MAX_HKDF_LABEL: usize = 2 + 1 + 6 + 249 + 1 + 255;
 
-/// RFC 8446 7.1: HKDF-Expand-Label(Secret, Label, Context, Length) =
-/// HKDF-Expand(Secret, HkdfLabel, Length), with Length = `out.len()`.
-/// Refused outside HkdfLabel's bounds (Label of 1 to 249 octets, Context of
+/// RFC 8446 7.1: HKDF-Expand-Label into `out`.
+///
+/// HKDF-Expand-Label(Secret, Label, Context, Length) =
+/// HKDF-Expand(Secret, `HkdfLabel`, Length), with Length = `out.len()`.
+/// Refused outside `HkdfLabel`'s bounds (Label of 1 to 249 octets, Context of
 /// at most 255, Length a uint16) and HKDF-Expand's.
+///
+/// # Errors
+///
+/// `Refused` when `label` is empty or longer than 249 octets, when `context`
+/// is longer than 255 octets, when `out` is longer than 65535 octets, or when
+/// `hkdf_expand` refuses `out` (longer than 255 * `H::OUT` octets).
 pub fn expand_label<H: IncrementalHash>(
     secret: &[u8],
     label: &[u8],
@@ -191,7 +207,7 @@ pub fn expand_label<H: IncrementalHash>(
 /// RFC 8446 5.3, RFC 9001 5.3: the nonce of record or packet number `n`, which
 /// is `n` big-endian, left-padded with zeros to the length of `iv`, XOR `iv`.
 /// `out` has the length of `iv`.
-pub fn xor_nonce(iv: &[u8], n: u64, out: &mut [u8]) {
+pub const fn xor_nonce(iv: &[u8], n: u64, out: &mut [u8]) {
     let mut i = 0;
     while i < iv.len() {
         out[i] = iv[i] ^ octet(n, iv.len() - 1 - i);
@@ -201,7 +217,7 @@ pub fn xor_nonce(iv: &[u8], n: u64, out: &mut [u8]) {
 
 /// The octet of `n` written big-endian that is `from_right` octets from the
 /// right: zero past the eighth.
-fn octet(n: u64, from_right: usize) -> u8 {
+const fn octet(n: u64, from_right: usize) -> u8 {
     if from_right < 8 {
         (n >> (8 * from_right)) as u8
     } else {
@@ -228,20 +244,22 @@ pub enum SshKeyUse {
 
 impl SshKeyUse {
     /// RFC 4253 7.2: "the single character A, ASCII 65", and so on to "F".
-    fn letter(self) -> u8 {
+    const fn letter(self) -> u8 {
         match self {
-            SshKeyUse::IvClientToServer => 65,
-            SshKeyUse::IvServerToClient => 66,
-            SshKeyUse::EncClientToServer => 67,
-            SshKeyUse::EncServerToClient => 68,
-            SshKeyUse::MacClientToServer => 69,
-            SshKeyUse::MacServerToClient => 70,
+            Self::IvClientToServer => 65,
+            Self::IvServerToClient => 66,
+            Self::EncClientToServer => 67,
+            Self::EncServerToClient => 68,
+            Self::MacClientToServer => 69,
+            Self::MacServerToClient => 70,
         }
     }
 }
 
-/// RFC 4253 7.2: the key for `key_use` into `out`, taken from the start of
-/// K1 | K2 | ..., with K1 = HASH(K | H | X | session_id) and
+/// RFC 4253 7.2: the SSH key for `key_use` into `out`.
+///
+/// The key is taken from the start of K1 | K2 | ..., with
+/// K1 = HASH(K | H | X | `session_id`) and
 /// Kj = HASH(K | H | K1 | ... | K(j-1)). `k` is the shared secret K already
 /// encoded as an mpint, `h` the exchange hash H.
 pub fn ssh_key<H: IncrementalHash>(

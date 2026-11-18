@@ -130,7 +130,7 @@ theorem failure_notice_first {B : Type} {N : Usize}
     (closed : pipe.closed = pair false otherClosed) :
     Pipe.give inst pipe false =
       ok (some (.Failed cause), { pipe with failures := pair none other }) := by
-  simp [Pipe.give, cast_false, lift, subtract_zero, notices, closed,
+  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, notices, closed,
     pair_index_first, pair_mut_first, core.option.Option.take]
 
 /-- After failure and notice consumption, an endpoint which has not asked
@@ -146,7 +146,7 @@ theorem failed_idle_first {B : Type} {N : Usize}
     (failed : pipe.failed = true)
     (ownEmpty : Buffers.is_empty inst first.writes = ok empty) :
     Pipe.give inst pipe false = ok (none, pipe) := by
-  simp [Pipe.give, cast_false, lift, subtract_zero, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
     closing, failed, pair_index_first, pair_mut_first, core.option.Option.take, ownEmpty]
   rw [← ways, ← failed, ← notices, ← closing, ← closed]
 
@@ -159,7 +159,7 @@ theorem failure_notice_second {B : Type} {N : Usize}
     (closed : pipe.closed = pair otherClosed false) :
     Pipe.give inst pipe true =
       ok (some (.Failed cause), { pipe with failures := pair other none }) := by
-  simp [Pipe.give, cast_true, lift, subtract_one, notices, closed,
+  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, notices, closed,
     pair_index_second, pair_mut_second, core.option.Option.take]
 
 /-- After failure and notice consumption, an endpoint which has not asked
@@ -175,7 +175,7 @@ theorem failed_idle_second {B : Type} {N : Usize}
     (failed : pipe.failed = true)
     (ownEmpty : Buffers.is_empty inst second.writes = ok empty) :
     Pipe.give inst pipe true = ok (none, pipe) := by
-  simp [Pipe.give, cast_true, lift, subtract_one, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
     closing, failed, pair_index_second, pair_mut_second, core.option.Option.take, ownEmpty]
   rw [← ways, ← failed, ← notices, ← closing, ← closed]
 
@@ -200,7 +200,7 @@ theorem failed_close_first {B : Type} {N : Usize}
     Pipe.give inst pipe false =
       ok (some .Closed, { pipe with closed := pair true otherClosed }) := by
   cases otherEmpty <;>
-    simp [Pipe.give, Pipe.fail, cast_false, lift, subtract_zero, ways, notices, closed,
+    simp [Pipe.give, Pipe.fail, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
       closing, failed, pair_index_first, pair_index_second, pair_mut_first,
       core.option.Option.take, ownEmpty, peerEmpty]
 
@@ -209,7 +209,7 @@ theorem disposed_idle_first {B : Type} {N : Usize}
     (otherClosed : Bool)
     (closed : pipe.closed = pair true otherClosed) :
     Pipe.give inst pipe false = ok (none, pipe) := by
-  simp [Pipe.give, cast_false, lift, subtract_zero, closed, pair_index_first]
+  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, closed, pair_index_first]
 
 
 /-- Closing after failure yields closure rather than a clean receive end. -/
@@ -227,7 +227,7 @@ theorem failed_close_second {B : Type} {N : Usize}
     Pipe.give inst pipe true =
       ok (some .Closed, { pipe with closed := pair otherClosed true }) := by
   cases otherEmpty <;>
-    simp [Pipe.give, Pipe.fail, cast_true, lift, subtract_one, ways, notices, closed,
+    simp [Pipe.give, Pipe.fail, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
       closing, failed, pair_index_first, pair_index_second, pair_mut_second,
       core.option.Option.take, ownEmpty, peerEmpty]
 
@@ -236,7 +236,7 @@ theorem disposed_idle_second {B : Type} {N : Usize}
     (otherClosed : Bool)
     (closed : pipe.closed = pair otherClosed true) :
     Pipe.give inst pipe true = ok (none, pipe) := by
-  simp [Pipe.give, cast_true, lift, subtract_one, closed, pair_index_second]
+  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, closed, pair_index_second]
 
 
 #print axioms failed_close_first

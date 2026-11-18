@@ -154,13 +154,13 @@ def entropy.Stream.random_u32
   Result (Std.U32 × (entropy.Stream G))
   := do
   let (i, self1) ← entropy.Stream.next_byte GeneratorInst self
-  let b0 ← lift (UScalar.cast .U32 i)
+  let b0 ← lift (core.convert.num.FromU32U8.from i)
   let (i1, self2) ← entropy.Stream.next_byte GeneratorInst self1
-  let b1 ← lift (UScalar.cast .U32 i1)
+  let b1 ← lift (core.convert.num.FromU32U8.from i1)
   let (i2, self3) ← entropy.Stream.next_byte GeneratorInst self2
-  let b2 ← lift (UScalar.cast .U32 i2)
+  let b2 ← lift (core.convert.num.FromU32U8.from i2)
   let (i3, self4) ← entropy.Stream.next_byte GeneratorInst self3
-  let b3 ← lift (UScalar.cast .U32 i3)
+  let b3 ← lift (core.convert.num.FromU32U8.from i3)
   let i4 ← b1 * 256#u32
   let i5 ← b0 + i4
   let i6 ← b2 * 65536#u32
@@ -178,9 +178,9 @@ def entropy.Stream.random_u64
   Result (Std.U64 × (entropy.Stream G))
   := do
   let (i, self1) ← entropy.Stream.random_u32 GeneratorInst self
-  let low ← lift (UScalar.cast .U64 i)
+  let low ← lift (core.convert.num.FromU64U32.from i)
   let (i1, self2) ← entropy.Stream.random_u32 GeneratorInst self1
-  let high ← lift (UScalar.cast .U64 i1)
+  let high ← lift (core.convert.num.FromU64U32.from i1)
   let i2 ← high * 4294967296#u64
   let i3 ← low + i2
   ok (i3, self2)

@@ -22,12 +22,14 @@ noncomputable section
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::sorted::Below]
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 structure sorted.Below (Self : Type _) (K : Type _) where
   below : Self → K → Result Bool
 
 /-- [fictionet_core::sorted::place_of]: loop body 0:
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 @[rust_loop_body]
 def sorted.place_of_loop.body
   {K : Type _} {B : Type _} (BelowInst : sorted.Below B K) (rows : Slice K)
@@ -48,7 +50,8 @@ def sorted.place_of_loop.body
   else ok (done low)
 
 /-- [fictionet_core::sorted::place_of]: loop 0:
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 @[rust_loop]
 def sorted.place_of_loop
   {K : Type _} {B : Type _} (BelowInst : sorted.Below B K) (rows : Slice K)
@@ -61,7 +64,8 @@ def sorted.place_of_loop
     (low, high)
 
 /-- [fictionet_core::sorted::place_of]:
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 def sorted.place_of
   {K : Type _} {B : Type _} (BelowInst : sorted.Below B K) (rows : Slice K)
   (wanted : B) :

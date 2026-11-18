@@ -349,6 +349,9 @@ theorem absolute_host_name_spec (s : Slice U8) :
 #print axioms preferred_name_spec
 #print axioms absolute_host_name_spec
 
+/-- `u16::from` on a `u8` is the zero-extending cast `as u16`. -/
+theorem from_u8 (x : U8) : core.convert.num.FromU16U8.from x = UScalar.cast .U16 x := rfl
+
 theorem decimal_label_loop_body_spec (s : Slice U8) (value : U16) (i : Usize) :
     domain_names.decimal_label_loop.body s value i =
       if h : i.val < s.val.length then
@@ -366,7 +369,7 @@ theorem decimal_label_loop_body_spec (s : Slice U8) (value : U16) (i : Usize) :
     have hx : Slice.index_usize s i = ok s.val[i.val] := by
       have hs := Slice.index_usize_spec s i h
       cases he : Slice.index_usize s i <;> simp_all
-    simp only [hi, h, ↓reduceIte, ↓reduceDIte, hx, bind_ok, digit_spec, lift]
+    simp only [hi, h, ↓reduceIte, ↓reduceDIte, hx, bind_ok, digit_spec, lift, from_u8]
   · have hi : ¬ i < Slice.len s := by scalar_tac
     simp only [hi, h, ↓reduceIte, ↓reduceDIte]
 

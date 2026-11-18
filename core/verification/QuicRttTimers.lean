@@ -30,7 +30,8 @@ theorem base_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config)
     (numberSpace : rtt.quic.Space) (confirmed : Bool) (cap : U64) :
     rtt.quic.Quic.base_pto before cfg numberSpace confirmed cap ⦃ result =>
       result.val = QuicRttFacts.base (config cfg) (state before) (space numberSpace) confirmed cap.val ⦄ := by
-  cases numberSpace <;> unfold rtt.quic.Quic.base_pto <;> step* by scalar_tac
+  cases numberSpace <;> unfold rtt.quic.Quic.base_pto <;> simp only [RttProofs.from_u64] <;>
+    step* by scalar_tac
   all_goals simp_all [QuicRttFacts.base, config, state, space]
 
 theorem pto_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config)
@@ -54,6 +55,7 @@ theorem pto_spec (before : rtt.quic.Quic) (cfg : rtt.quic.Config)
     RttProofs.outcome result = if start.val + expected * 2^before.count.val < idle.val then
       .deadline (start.val + expected * 2^before.count.val) else .lifetime idle.val ⦄
   unfold rtt.quic.Quic.pto
+  simp only [RttProofs.from_u64]
   split
   · have late : ¬start.val + expected * 2^before.count.val < idle.val := by scalar_tac
     simp only [spec_ok, RttProofs.outcome, ite_eq_right late]

@@ -20,9 +20,9 @@ theorem command_room_total {B : Type} {N : Usize}
   obtain ⟨⟨xs, firstRep, _⟩, ⟨ys, secondRep, _⟩⟩ := (storage_pair ways).mp storage
   cases endpoint
   · obtain ⟨room, call, _⟩ := BuffersProofs.room_spec inst firstRep
-    simp [Pipe.command_room, Pipe.room, cast_false, lift, ways, pair_index_first, call]
+    simp [Pipe.command_room, Pipe.room, from_bool, cast_false, lift, ways, pair_index_first, call]
   · obtain ⟨room, call, _⟩ := BuffersProofs.room_spec inst secondRep
-    simp [Pipe.command_room, Pipe.room, cast_true, lift, ways, pair_index_second, call]
+    simp [Pipe.command_room, Pipe.room, from_bool, cast_true, lift, ways, pair_index_second, call]
 
 /-- Select one of the two translated loops. First and Second are erased
 newtypes in the translation; the endpoint still chooses its actual body. -/

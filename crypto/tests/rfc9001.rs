@@ -1,3 +1,6 @@
+//! The QUIC version 1 key schedule and packet protection against the RFC 9001
+//! appendix A examples, with header protection bounds and key updates.
+
 use fictionet_crypto::{
     Aead, Aes128Gcm, ChaCha20Poly1305, Error, Hash, Sha256, Sha384,
     quic::{self, Version},
@@ -38,7 +41,7 @@ fn check_packet<A: Aead>(
     key: &[u8],
     iv: &[u8; 12],
     hp: &[u8],
-    vector: Packet<'_>,
+    vector: &Packet<'_>,
 ) -> Result<(), Error> {
     let header = hex(vector.header)?;
     let mut plaintext = hex(vector.payload)?;
@@ -183,7 +186,7 @@ fn published_client_initial_seals_protects_unprotects_and_opens() -> Result<(), 
         &key,
         &iv,
         &hp,
-        Packet {
+        &Packet {
             header: "c300000001088394c8f03e5157080000449e00000002",
             payload: "060040f1010000ed0303ebf8fa56f12939b9584a3896472ec40bb863cfd3e868
         04fe3a47f06a2b69484c00000413011302010000c000000010000e00000b6578
@@ -254,7 +257,7 @@ fn published_server_initial_seals_protects_unprotects_and_opens() -> Result<(), 
         &key,
         &iv,
         &hp,
-        Packet {
+        &Packet {
             header: "c1000000010008f067a5502a4262b50040750001",
             payload: "02000000000600405a020000560303eefce7f7b37ba1d1632e96677825ddf739
         88cfc79825df566dc5430b9a045a1200130100002e00330024001d00209d3c94
@@ -291,7 +294,10 @@ fn published_retry_authenticates_the_original_destination() -> Result<(), Error>
         .map_err(|_| Error::Length)?;
     let id = hex("8394c8f03e515708")?;
     let mut storage = [0; 29];
-    for (byte, value) in storage.iter_mut().zip([8].iter().chain(&id).chain(body)) {
+    for (byte, value) in storage
+        .iter_mut()
+        .zip(std::iter::once(&8).chain(&id).chain(body))
+    {
         *byte = *value;
     }
     assert_eq!(&quic::retry_tag(Version::V1, &storage)?, tag);
@@ -340,11 +346,11 @@ fn published_short_header_packet_and_key_update() -> Result<(), Error> {
         &key,
         &iv,
         &hp,
-        Packet {
+        &Packet {
             header: "4200bff4",
             payload: "01",
             padded_length: None,
-            number: 654360564,
+            number: 654_360_564,
             number_offset: 1,
             number_length: 3,
             protected: "4cfe4189655e5cd55c41f69080575d7999c25a5bfb",
@@ -463,10 +469,18 @@ fn versions_and_key_generations_are_separated() -> Result<(), Error> {
 }
 
 #[test]
-fn packet_nonces_preserve_the_prefix_and_recover_the_iv() -> Result<(), Error> {
+fn packet_nonces_preserve_the_prefix_and_recover_the_iv() {
     for seed in 0..=u8::MAX {
         let iv = [seed; 12];
-        for number in [0, 1, 255, 256, u32::MAX as u64, (1_u64 << 62) - 1, u64::MAX] {
+        for number in [
+            0,
+            1,
+            255,
+            256,
+            u64::from(u32::MAX),
+            (1_u64 << 62) - 1,
+            u64::MAX,
+        ] {
             let nonce = quic::nonce(&iv, number);
             assert_eq!(nonce.get(..4), iv.get(..4));
             assert_eq!(quic::nonce(&nonce, number), iv);
@@ -475,5 +489,4 @@ fn packet_nonces_preserve_the_prefix_and_recover_the_iv() -> Result<(), Error> {
             }
         }
     }
-    Ok(())
 }
