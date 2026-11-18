@@ -103,7 +103,7 @@ def send.Ip.transmit
           let i6 ← 2#u64 * i5
           let i7 ← self.now + i6
           let s ←
-            send.sent_prefix bufferBufferInst.corecloneCloneInst
+            send.sent_prefix bufferBufferInst
               { next_hop := hop.next, head := a1, head_len := i4, body } ipv6
               i7
           ok (some s)
@@ -261,7 +261,7 @@ def send.Ip.transmit
           let i6 ← 2#u64 * i5
           let i7 ← self.now + i6
           let s ←
-            send.sent_prefix bufferBufferInst.corecloneCloneInst
+            send.sent_prefix bufferBufferInst
               { next_hop := hop.next, head := a2, head_len := i4, body } ipv6
               i7
           ok (some s)
