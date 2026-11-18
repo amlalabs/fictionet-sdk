@@ -31,6 +31,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.7.1 | Advertise only the actual receive capability | `ValidConfig`, `render`, `Host.configured` |
 | 9293 §3.7.4 | Allow applications to disable Nagle per connection | `Tcb.nagle`, `stepCore`, `mayDispatch` |
 | 9293 §3.8.1 | Compute retransmission timeouts and use Karn sampling | `sampleRtt`, `takeSample`, `takeTimestampSample` |
+| 9293 §§3.8.1, 3.10.7.4 | Keep sent segments in a bounded retransmission queue; acknowledgments are always taken | `Tcb.sentCapacity`, `mayDispatch`, `finReady`, `retransmitHead`, `run_wf`, `full_queue_takes_ack` |
 | 9293 §3.8.2 | Implement congestion control | `Congestion`, `newAck`, `duplicateAck`, `congestionTimeout`, `dispatch` |
 | 9293 §3.8.3 | Advise IP after repeated losses and close at the later threshold | `poll`, `failureReady`, `finalize` |
 | 9293 §3.8.3 | Allow the application to set the failure threshold | `stepCore`, `Tcb.r2` |
@@ -621,8 +622,17 @@ structure Timed where
     MMS_R from the IP layer (section 3.7.1), `sendFraction` is Fs (section
     3.8.6.2.1), `receiveFraction` is Fr (section 3.8.6.2.2), `byteCounting`
     picks the RECOMMENDED byte counting over equation (3) (RFC 5681 section
-    3.1), and `timerSlack` is how late after its deadline the engine services
-    a timer (`TimersOnTime`). -/
+    3.1), `timerSlack` is how late after its deadline the engine services
+    a timer (`TimersOnTime`), and `sentCapacity` is how many entries the
+    retransmission queue holds (section 3.8.1 retransmits from it, and
+    section 3.10.7.4 keeps each segment there until it is acknowledged). A
+    send that needs a new entry waits while the queue is full (`mayDispatch`,
+    `finReady`); a zero-window probe always has a place, since the persist
+    timer runs only with nothing outstanding (`persisting_empty`); and a
+    retransmission that cannot split its entry resends part of it and keeps
+    the entry whole (`retransmitHead`). So the queue never holds more than
+    `sentCapacity` entries (`run_wf`), and a full queue still takes an
+    acknowledgment (`full_queue_takes_ack`). -/
 structure Tcb where
   state : State := .closed
   passive : Bool := false
@@ -683,6 +693,7 @@ structure Tcb where
   challengeInterval : Tick := 5000
   offeredScale : Nat := 7
   sendCapacity : Nat := 65535
+  sentCapacity : Nat := 1024
   receiveCapacity : Nat := 65535
   deliveryLimit : UInt64 := 16384
   localMss : Nat := 1460
@@ -849,6 +860,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
   ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
+  ∧ 0 < t.sentCapacity
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
 def synchronized : State → Bool
@@ -1354,7 +1366,10 @@ def Sent.after (s : Sent) (ack : Int) : Sent :=
 
 /-- RFC 9293 section 3.8.6 and RFC 7323 section 2.4: respect retraction on
     later retransmissions, except for sub-scale rounding. A zero window
-    always permits a one-octet probe. New path limits also bound retransmits. -/
+    always permits a one-octet probe. New path limits also bound retransmits.
+    A part shorter than its entry splits the entry in two when the queue has
+    room for one more (`sentCapacity`); otherwise the entry stays whole and
+    counts as retransmitted, so RFC 6298 section 3 takes no sample from it. -/
 def retransmitHead (t : Tcb) : Tcb × List Effect :=
   match t.outstanding with
   | [] => (t, [])
@@ -1371,9 +1386,12 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
       fin := s.fin && decide (s.length ≤ budget),
       psh := s.psh && decide (s.data.length ≤ budget) }
     if part.length = 0 then (t, []) else
-    let tail := if part.length < s.length then [s.after (s.start + part.length)] else []
+    let short := decide (part.length < s.length)
+    let spare := decide (t.outstanding.length < t.sentCapacity)
+    let kept := if short && !spare then { s with probeMtu := none } else part
+    let tail := if short && spare then [s.after (s.start + part.length)] else []
     let u := { t with
-      outstanding := { part with transmissions := s.transmissions + 1, sentAt := t.now } :: tail ++ rest,
+      outstanding := { kept with transmissions := s.transmissions + 1, sentAt := t.now } :: tail ++ rest,
       timing := t.timing.filter (fun m => decide
         (part.start + part.length ≤ m.start ∨ m.stop ≤ part.start)),
       lastSentAt := t.now }
@@ -1493,7 +1511,8 @@ def due (now : Tick) (deadline : Option Tick) : Bool := deadline.any (fun time =
     (1) a full segment, (2) all queued data, (3) at least a fraction Fs of the
     largest window seen, or (4) the override timeout. The Nagle algorithm, when
     on, adds SND.NXT = SND.UNA to rules (2) and (3); MUST-17 lets the
-    application turn it off. -/
+    application turn it off. The segment also needs a place in the
+    retransmission queue (sections 3.8.1 and 3.10.7.4, `sentCapacity`). -/
 abbrev mayDispatch (t : Tcb) (count : Nat) : Prop :=
   count > 0 ∧ count ≤ t.unsent.length ∧ count ≤ payloadLimit t ∧
   t.ecnBlockedUntil.all (fun d => decide (d ≤ t.now)) = true ∧
@@ -1508,7 +1527,8 @@ abbrev mayDispatch (t : Tcb) (count : Nat) : Prop :=
   (count = payloadLimit t ∨
     ((t.nagle = false ∨ t.sndNext = t.sndUna) ∧
       (count = t.unsent.length ∨ (count : Rat) ≥ t.sendFraction * t.maxWindow)) ∨
-    due t.now t.overrideAt = true)
+    due t.now t.overrideAt = true) ∧
+  t.outstanding.length < t.sentCapacity
 
 /-- RFC 9293 sections 3.10.2 and 3.10.4: states that send queued text before the FIN. -/
 def sending (t : Tcb) : Bool :=
@@ -1517,12 +1537,14 @@ def sending (t : Tcb) : Bool :=
 
 /-- RFC 9293 section 3.10.4: a CLOSE is queued, every preceding SEND has been
     segmentized, and the FIN has not been sent. In SYN-RECEIVED this is "no
-    SENDs have been issued and there is no pending data to send". -/
+    SENDs have been issued and there is no pending data to send". The FIN
+    also needs a place in the retransmission queue (`sentCapacity`). -/
 def finReady (t : Tcb) : Bool :=
   t.closeQueued && t.unsent.isEmpty && t.finSeq.isNone &&
     decide (t.sndNext < t.sndUna + (t.sndWindow : Int)) &&
     (t.state == .established || t.state == .closeWait || t.state == .synReceived ||
-      t.state == .finWaitOne || t.state == .lastAck || t.state == .closing)
+      t.state == .finWaitOne || t.state == .lastAck || t.state == .closing) &&
+    decide (t.outstanding.length < t.sentCapacity)
 
 /-- RFC 9293 sections 3.6 and 3.10.4: FIN follows all queued text and is emitted once. -/
 def sendFin (t : Tcb) : Tcb × List Effect :=
@@ -1850,7 +1872,9 @@ def deliver (t : Tcb) : Tcb × List Effect :=
     (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if window > t.rcvWindow then [acknowledgment u] else [])
 
 /-- RFC 9293 section 3.8.6.1: a probe carries one new octet even when the
-    window is zero (MUST-36). It is then outstanding, so RFC 6298 backoff
+    window is zero (MUST-36). The persist timer runs only while nothing is
+    outstanding (`persisting`), so the queue has a place for it (`sentCapacity`,
+    `persisting_empty`). It is then outstanding, so RFC 6298 backoff
     retransmits it at doubling intervals (SHLD-30). -/
 def zeroWindowProbe (t : Tcb) : Tcb × List Effect :=
   if t.unsent.isEmpty || payloadLimit t = 0 then
@@ -2196,19 +2220,19 @@ def decorate (before t : Tcb) (p : Segment) : Segment :=
     urgent := UInt16.ofNat (up.getD 0),
     flags := { p.header.flags with ece, cwr, urg := up.isSome } } }
 
+/-- RFC 7323 section 4 and RFC 6298 section 3: the end of the
+    retransmission-queue entry a segment ending at `e` was sent from. The
+    timestamp of a transmission is kept under its entry and forgotten once
+    the entry is acknowledged in full; a retransmission the queue had no
+    place to split shares its entry's record (RFC 9293 section 3.10.7.4). -/
+def entryEnd (t : Tcb) (e : Int) : Option Int :=
+  (t.outstanding.find? (fun s => decide (s.start < e ∧ e ≤ s.start + s.length))).map
+    (fun s => s.start + s.length)
+
 /-- RFC 7323 sections 2.4, 4.3 and 5.4: outgoing ACKs record the maximum
     right edge actually announced and Last.ACK.sent. Timestamp send history
     belongs to the engine, not an unconstrained RTT-sample input. RFC 2018
-    section 4 records blocks actually reported for repetition.
-
-    The history keeps an entry only while its end lies in sent sequence
-    space not yet acknowledged, SND.UNA < end =< SND.NXT (RFC 9293 section
-    3.4; RFC 7323 section 4 matches echoes to transmissions of sent data).
-    So it holds at most one entry per octet in flight. Without the upper
-    edge, a segment deferred at the start of a reception batch and released
-    after SND.NXT moved more than half the sequence space (possible only
-    with a send buffer above 2^31 octets, which configuration allows) would
-    lift to an end above SND.NXT that no acceptable ACK removes. -/
+    section 4 records blocks actually reported for repetition. -/
 def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect :=
   let piggyback := effects.any (fun
     | .segment p => p.ack.isSome && !p.rst && !bareAck (.segment p)
@@ -2229,11 +2253,12 @@ def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect 
         maxRcvRight := if p.rst then acc.1.maxRcvRight else
           max acc.1.maxRcvRight (right.getD acc.1.maxRcvRight),
         tsHistory := if p.rst || segmentLength p = 0 then acc.1.tsHistory else
-          (ts.toList.map (fun v => (v.1, acc.1.now,
-            liftSeq acc.1.sndNext p.seq + segmentLength p)) ++
-              acc.1.tsHistory.filter (fun h =>
-                h.2.2 != liftSeq acc.1.sndNext p.seq + segmentLength p)).filter
-              (fun h => decide (acc.1.sndUna < h.2.2 ∧ h.2.2 ≤ acc.1.sndNext)),
+          match entryEnd acc.1 (liftSeq acc.1.sndNext p.seq + segmentLength p) with
+          | none => acc.1.tsHistory
+          | some key =>
+            (ts.toList.map (fun v => (v.1, acc.1.now, key)) ++
+              acc.1.tsHistory.filter (fun h => h.2.2 != key)).filter
+              (fun h => decide (acc.1.sndUna < h.2.2)),
         tsLastSent := if ts.isSome then timestamp acc.1 else acc.1.tsLastSent,
         tsClockStart := if ts.isSome && timestamp acc.1 != acc.1.tsLastSent then
           liftSeq acc.1.sndNext p.seq else acc.1.tsClockStart,
@@ -2345,8 +2370,8 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
   { nagle := c.nagle, overrideTimeout := c.overrideTimeout, r1 := c.r1, r2 := c.r2,
     r2Syn := c.r2Syn, reportDelivery := c.reportDelivery, challengeLimit := c.challengeLimit,
     challengeInterval := c.challengeInterval, offeredScale := c.offeredScale,
-    sendCapacity := c.sendCapacity, receiveCapacity := c.receiveCapacity,
-    deliveryLimit := c.deliveryLimit,
+    sendCapacity := c.sendCapacity, sentCapacity := c.sentCapacity,
+    receiveCapacity := c.receiveCapacity, deliveryLimit := c.deliveryLimit,
     rcvWindow := if c.holdWindow then 0 else min 65535 c.receiveCapacity,
     localMss := c.localMss, mmsR := c.mmsR, byteCounting := c.byteCounting,
     sendFraction := c.sendFraction, receiveFraction := c.receiveFraction, timerSlack := c.timerSlack,
@@ -2651,12 +2676,10 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
       EngineStep src s .drainUser (.user s.userQueue.head?) { s with userQueue := s.userQueue.drop 1 }
 
 /-- RFC 9293 section 3.10: a public execution begins with fresh protocol
-    state and empty output queues. Every later state is produced by the
-    public transition relation, including all intermediate timer work.
-    Fresh state includes the saved TIME-WAIT TCB of `enqueue`: none is
-    saved. A reset or duplicate SYN in SYN-RECEIVED restores a saved TCB
-    (RFC 9293 section 3.6), so one supplied at the start would be protocol
-    state that no transition produced. -/
+    state, empty output queues and no TIME-WAIT incarnation held for reuse
+    (section 3.6 restores one only from an actual earlier connection). Every
+    later state is produced by the public transition relation, including all
+    intermediate timer work. -/
 structure Run (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Engine

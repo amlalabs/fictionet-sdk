@@ -278,10 +278,24 @@ def Validates (cfg : Config) (anchor : TrustAnchor) (time : DateTime)
   InputsOk anchor time path ∧
     Processes cfg time (initialState cfg anchor path) path result
 
+/-- Why a path failed. Section 6.1.3(a)(3) has two outcomes for a status
+that is not good: `revoked` when the status source reports the certificate
+revoked, and `revocation` when its status is not established (unknown).
+A TLS endpoint reports them with different alerts (RFC 8446 section 6.2:
+certificate_revoked and certificate_unknown). -/
 inductive Failure where
-  | pathInput | certificate | issuer | signature | validity | revocation
+  | pathInput | certificate | issuer | signature | validity | revoked | revocation
   | nameConstraints | policy | mapping | ca | pathLength | keyUsage
   deriving DecidableEq, Repr
+
+/-- Section 6.1.3(a)(3): the failure for a status that is not good. -/
+def revocationFailure (profile : RevocationProfile) (time : DateTime)
+    (state : State) (cert : Parsed) : Failure :=
+  match profile with
+  | .requireGood status =>
+      if status time state.issuer state.publicKey cert.cert = .revoked then .revoked
+      else .revocation
+  | .unchecked => .revocation
 
 noncomputable def checkCertificate (cfg : Config) (time : DateTime) (state : State)
     (cert : Parsed) (final : Bool) (policies : PolicyLevel) : Except Failure Unit :=
@@ -289,7 +303,8 @@ noncomputable def checkCertificate (cfg : Config) (time : DateTime) (state : Sta
   else if ¬ issuedBy cfg state cert then .error .issuer
   else if ¬ signatureValid cfg state cert then .error .signature
   else if ¬ validAt time cert then .error .validity
-  else if ¬ revocationOk cfg.revocation time state cert then .error .revocation
+  else if ¬ revocationOk cfg.revocation time state cert then
+    .error (revocationFailure cfg.revocation time state cert)
   else if ¬ namesAllowed cfg state cert final then .error .nameConstraints
   else if ¬ (state.counters.explicit > 0 ∨ policies ≠ []) then .error .policy
   else .ok ()

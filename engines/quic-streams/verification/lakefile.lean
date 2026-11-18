@@ -20,6 +20,9 @@ package quicStreamProofs where
 
 @[default_target] lean_lib QuicStreamsOwned
 
+-- RFC 9000 sections 4.1 and 21.7: send owners and receive capacity.
+@[default_target] lean_lib QuicStreamsCapacity
+
 @[default_target] lean_lib QuicStreamsStorage
 
 @[default_target] lean_lib QuicStreamsStorageRefinement
@@ -29,6 +32,12 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsScheduling
 
 @[default_target] lean_lib QuicStreamsReceive
+
+-- Spec done check 5: work per step and per run.
+@[default_target] lean_lib QuicStreamsWork
+
+-- What HTTP/3 needs from the stream provider (RFC 9114 over RFC 9000).
+@[default_target] lean_lib QuicStreamsHttp3Fit
 
 -- The earlier local storage definitions, proved equal to the shared sparse
 -- store they now use. Nothing imports it.

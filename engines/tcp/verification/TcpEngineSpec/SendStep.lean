@@ -54,7 +54,7 @@ theorem clearSacks_side {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
   unfold Side
   rw [e]
   exact ⟨o.cap, o.room, o.chain, o.idle, o.syns, o.fins, o.finNone,
-    fun s => ⟨(o.synSent s).1, rfl⟩, o.order, o.flight, o.tsNodup, o.tsLen, by simp,
+    fun s => ⟨(o.synSent s).1, rfl⟩, o.order, o.flight, o.tsNodup, o.tsLen, o.tsUpper, by simp,
     o.sackHist, o.deferred, o.deferredLen, o.retained⟩
 
 /-- Marking the head entry as sent by the timeout. -/
@@ -139,7 +139,7 @@ theorem Side.widen {S Y D D' : Nat} {t : Tcb} (h : Side S Y D t) (len : t.deferr
     Side S Y D' t := by
   have o : Ok S Y D (view t) := h
   exact ⟨o.cap, o.room, o.chain, o.idle, o.syns, o.fins, o.finNone, o.synSent, o.order,
-    o.flight, o.tsNodup, o.tsLen, o.sackRange, o.sackHist, o.deferred, len, o.retained⟩
+    o.flight, o.tsNodup, o.tsLen, o.tsUpper, o.sackRange, o.sackHist, o.deferred, len, o.retained⟩
 
 /-- New deferred segments of a reception batch. -/
 theorem deferred_side {S Y D D' : Nat} (t u : Tcb) (d : List Segment) (h : Side S Y D t)
@@ -149,7 +149,7 @@ theorem deferred_side {S Y D D' : Nat} (t u : Tcb) (d : List Segment) (h : Side 
   unfold Side
   rw [e]
   exact ⟨o.cap, o.room, o.chain, o.idle, o.syns, o.fins, o.finNone, o.synSent, o.order,
-    o.flight, o.tsNodup, o.tsLen, o.sackRange, o.sackHist, plain, len, o.retained⟩
+    o.flight, o.tsNodup, o.tsLen, o.tsUpper, o.sackRange, o.sackHist, plain, len, o.retained⟩
 
 theorem filterMap_plain {B : Nat} (es : List Effect) (o : ∀ e ∈ es, PlainEffect B e)
     (f : Effect → Option Segment) (hf : ∀ e p, f e = some p → e = .segment p) :
@@ -284,16 +284,19 @@ theorem nodup_window (l : List Int) (a b : Int) (nd : l.Nodup) (hin : ∀ x ∈ 
     | nil => simp
     | cons x rest => have := hin x List.mem_cons_self; omega
 
-/-- The timestamp history after `finishEffects` records one more segment:
-    its ends are distinct and lie in the flight, so they number at most
-    the flight. -/
+/-- The timestamp history after `finishEffects` records one more segment
+    under the end `E` of its queue entry: its ends are distinct, after
+    SND.UNA and at most SND.NXT, so they number at most the flight. -/
 theorem history_insert {S : Nat} (hist new : List (UInt32 × Tick × Int)) (E una nxt : Int)
     (nd : (hist.map (fun h => h.2.2)).Nodup) (hnew : ∀ x ∈ new, x.2.2 = E)
-    (one : new.length ≤ 1) (fl : (nxt - una).toNat ≤ S + 2) :
+    (one : new.length ≤ 1) (hE : E ≤ nxt) (up : ∀ x ∈ hist, x.2.2 ≤ nxt)
+    (fl : (nxt - una).toNat ≤ S + 2) :
     (((new ++ hist.filter (fun h => h.2.2 != E)).filter
-        (fun h => decide (una < h.2.2 ∧ h.2.2 ≤ nxt))).map (fun h => h.2.2)).Nodup ∧
+        (fun h => decide (una < h.2.2))).map (fun h => h.2.2)).Nodup ∧
       ((new ++ hist.filter (fun h => h.2.2 != E)).filter
-        (fun h => decide (una < h.2.2 ∧ h.2.2 ≤ nxt))).length ≤ S + 2 := by
+        (fun h => decide (una < h.2.2))).length ≤ S + 2 ∧
+      ∀ x ∈ (new ++ hist.filter (fun h => h.2.2 != E)).filter
+        (fun h => decide (una < h.2.2)), x.2.2 ≤ nxt := by
   have ndAll : ((new ++ hist.filter (fun h => h.2.2 != E)).map (fun h => h.2.2)).Nodup := by
     rw [List.map_append, List.nodup_append]
     refine ⟨?_, nodup_filter_map _ _ _ nd, ?_⟩
@@ -309,15 +312,21 @@ theorem history_insert {S : Nat} (hist new : List (UInt32 × Tick × Int)) (E un
       intro eq
       subst ex ey
       exact e2 (eq.symm.trans e1)
+  have upAll : ∀ x ∈ (new ++ hist.filter (fun h => h.2.2 != E)).filter
+      (fun h => decide (una < h.2.2)), x.2.2 ≤ nxt := by
+    intro x hx
+    rcases List.mem_append.mp (List.mem_of_mem_filter hx) with h1 | h1
+    · rw [hnew x h1]; exact hE
+    · exact up x (List.mem_of_mem_filter h1)
   have nd' := nodup_filter_map (fun h : UInt32 × Tick × Int => h.2.2)
-    (fun h => decide (una < h.2.2 ∧ h.2.2 ≤ nxt)) _ ndAll
-  refine ⟨nd', ?_⟩
+    (fun h => decide (una < h.2.2)) _ ndAll
+  refine ⟨nd', ?_, upAll⟩
   have := nodup_window _ una nxt nd' (by
     intro x hx
     obtain ⟨y, hy, ey⟩ := List.mem_map.mp hx
-    have := (List.mem_filter.mp hy).2
-    simp only [decide_eq_true_eq] at this
-    rw [← ey]; exact this)
+    have lo := (List.mem_filter.mp hy).2
+    simp only [decide_eq_true_eq] at lo
+    rw [← ey]; exact ⟨lo, upAll y hy⟩)
   rw [List.length_map] at this
   omega
 
@@ -325,13 +334,14 @@ theorem history_insert {S : Nat} (hist new : List (UInt32 × Tick × Int)) (E un
 theorem hist_side {S Y D : Nat} (t u : Tcb) (T : List (UInt32 × Tick × Int))
     (K : List (Int × Int)) (h : Side S Y D t)
     (e : view u = { view t with ts := T, sackHist := K })
-    (nd : (T.map (fun h => h.2.2)).Nodup) (len : T.length ≤ S + 2) (k : K.length ≤ 4) :
+    (nd : (T.map (fun h => h.2.2)).Nodup) (len : T.length ≤ S + 2)
+    (up : ∀ x ∈ T, x.2.2 ≤ t.sndNext) (k : K.length ≤ 4) :
     Side S Y D u := by
   have o : Ok S Y D (view t) := h
   unfold Side
   rw [e]
   exact ⟨o.cap, o.room, o.chain, o.idle, o.syns, o.fins, o.finNone, o.synSent, o.order,
-    o.flight, nd, len, o.sackRange, k, o.deferred, o.deferredLen, o.retained⟩
+    o.flight, nd, len, up, o.sackRange, k, o.deferred, o.deferredLen, o.retained⟩
 
 theorem foldl_mem_keeps {α β : Type} (P : β → Prop) (f : β → α → β) (l : List α)
     (step : ∀ b a, a ∈ l → P b → P (f b a)) (init : β) (start : P init) :
@@ -342,19 +352,22 @@ theorem foldl_mem_keeps {α β : Type} (P : β → Prop) (f : β → α → β) 
     exact ih (fun b x hx => step b x (List.mem_cons_of_mem a hx)) (f init a)
       (step init a (List.mem_cons_self) start)
 
-
 /-- The state `finishEffects` decorates a segment against. -/
 def wire (before a : Tcb) (raw : Segment) : Tcb :=
   if raw.rst && !holdsSequence a.state then
     { a with timestampsActive := before.timestampsActive, tsRecent := before.tsRecent }
   else a
 
-/-- The timestamp send history after `finishEffects` records `p`. -/
+/-- The timestamp send history after `finishEffects` records `p`, under the
+    end of the queue entry it was sent from (`entryEnd`). -/
 def histAfter (a : Tcb) (p : Segment) : List (UInt32 × Tick × Int) :=
   if p.rst || segmentLength p = 0 then a.tsHistory else
-    (p.timestamps.toList.map (fun v => (v.1, a.now, liftSeq a.sndNext p.seq + segmentLength p)) ++
-      a.tsHistory.filter (fun h => h.2.2 != liftSeq a.sndNext p.seq + segmentLength p)).filter
-      (fun h => decide (a.sndUna < h.2.2 ∧ h.2.2 ≤ a.sndNext))
+    match entryEnd a (liftSeq a.sndNext p.seq + segmentLength p) with
+    | none => a.tsHistory
+    | some key =>
+      (p.timestamps.toList.map (fun v => (v.1, a.now, key)) ++
+        a.tsHistory.filter (fun h => h.2.2 != key)).filter
+        (fun h => decide (a.sndUna < h.2.2))
 
 /-- The reported-block record after `finishEffects` sends `p`. -/
 def sacksAfter (a : Tcb) (p : Segment) : List (Int × Int) :=
@@ -364,15 +377,30 @@ def sacksAfter (a : Tcb) (p : Segment) : List (Int × Int) :=
       | _ => [])
   else a.sackHistory
 
+/-- The key of a timestamp record is the end of a queue entry, so it is sent
+    sequence space: at most SND.NXT. -/
+theorem entryEnd_le_next {S Y D : Nat} (t : Tcb) (h : Side S Y D t) (e key : Int)
+    (found : entryEnd t e = some key) : key ≤ t.sndNext := by
+  unfold entryEnd at found
+  obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.mp found
+  have mem := List.mem_of_find?_eq_some hs
+  have holds := h.nonempty_holds (List.ne_nil_of_mem mem)
+  exact chain_stop _ _ _ (h.chain holds) s mem
+
 theorem histAfter_ok {S Y D : Nat} (a : Tcb) (p : Segment) (h : Side S Y D a) :
-    ((histAfter a p).map (fun h => h.2.2)).Nodup ∧ (histAfter a p).length ≤ S + 2 := by
+    ((histAfter a p).map (fun h => h.2.2)).Nodup ∧ (histAfter a p).length ≤ S + 2 ∧
+      ∀ x ∈ histAfter a p, x.2.2 ≤ a.sndNext := by
   unfold histAfter
   split
-  · exact ⟨h.tsNodup, h.tsLen⟩
-  · refine history_insert _ _ _ _ _ h.tsNodup ?_ (by cases p.timestamps <;> simp) h.flight
-    intro x hx
-    obtain ⟨v, _, e⟩ := List.mem_map.mp hx
-    rw [← e]
+  · exact ⟨h.tsNodup, h.tsLen, h.tsUpper⟩
+  · split
+    · exact ⟨h.tsNodup, h.tsLen, h.tsUpper⟩
+    · rename_i key found
+      refine history_insert _ _ _ _ _ h.tsNodup ?_ (by cases p.timestamps <;> simp)
+        (entryEnd_le_next a h _ key found) h.tsUpper h.flight
+      intro x hx
+      obtain ⟨v, _, e⟩ := List.mem_map.mp hx
+      rw [← e]
 
 theorem sacksAfter_ok {S Y D : Nat} (before a : Tcb) (raw : Segment) (h : Side S Y D a)
     (plain : PlainSeg (S + 1) raw) :
@@ -405,10 +433,9 @@ theorem finishEffects_side {S Y D : Nat} (before t : Tcb) (effects : List Effect
     have hraw : PlainSeg (S + 1) raw := plain' _ mem
     have ha := histAfter_ok acc.1 (decorate before (wire before acc.1 raw) raw) hacc
     exact hist_side acc.1 _ (histAfter acc.1 (decorate before (wire before acc.1 raw) raw))
-      (sacksAfter acc.1 (decorate before (wire before acc.1 raw) raw)) hacc rfl ha.1 ha.2
-      (sacksAfter_ok before acc.1 raw hacc hraw)
+      (sacksAfter acc.1 (decorate before (wire before acc.1 raw) raw)) hacc rfl ha.1 ha.2.1
+      ha.2.2 (sacksAfter_ok before acc.1 raw hacc hraw)
   | _ => exact hacc
-
 
 theorem finalize_side {S Y D : Nat} (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
     (effects : List Effect) (h : Side S Y D after) (plain : ∀ e ∈ effects, PlainEffect (S + 1) e) :
@@ -505,7 +532,7 @@ theorem write_side {S Y D : Nat} (t : Tcb) (bytes : List UInt8) (up : Option Int
   have dl := dataCells_le_flight t h holds
   have cap := h.capacity
   refine Side.make h.capacity ?_ (fun _ => h.chain holds) (fun e => by rw [holds] at e; cases e)
-    h.syns h.fins h.finNone h.synSent h.order h.flight h.tsNodup h.tsLen h.sackRange h.sackHist
+    h.syns h.fins h.finNone h.synSent h.order h.flight h.tsNodup h.tsLen h.tsUpper h.sackRange h.sackHist
     h.deferred h.deferredLen h.retained
   dsimp only
   rw [List.length_append]

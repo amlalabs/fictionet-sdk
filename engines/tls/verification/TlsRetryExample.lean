@@ -33,13 +33,17 @@ def secondHello : ClientHello :=
   ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some (clientHello.exts ++ [⟨44, cookieBytes⟩])⟩
 
 /-- The example's extension decoder, extended with the cookie (in a
-ClientHello and a HelloRetryRequest) and supported_versions in a
-HelloRetryRequest. -/
+ClientHello and a HelloRetryRequest), supported_versions in a
+HelloRetryRequest, and the server's supported_groups list (groups 23 and
+29, which an EncryptedExtensions carries, section 4.2.7). -/
 def retryExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtValue :=
   match place, kind with
   | .ch, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
   | .hrr, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
   | .hrr, 43 => if bytes = [3, 4] then some (.version 0x0304) else none
+  | .ee, 10 => if bytes = [0, 4, 0, 23, 0, 29] then some (.groups [23, 29]) else none
+  | .ch, 10 => if bytes = [0, 4, 0, 23, 0, 29] then some (.groups [23, 29])
+      else extension place kind bytes
   | _, _ => extension place kind bytes
 
 /-- The example's message decoder, extended with the HelloRetryRequest and,
@@ -56,6 +60,7 @@ theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (p = .ch ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
     (p = .hrr ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
     (p = .hrr ∧ t = 43 ∧ b = [3, 4] ∧ v = .version 0x0304) ∨
+    ((p = .ee ∨ p = .ch) ∧ t = 10 ∧ b = [0, 4, 0, 23, 0, 29] ∧ v = .groups [23, 29]) ∨
     extension p t b = some v := by
   unfold retryExtension at h
   split at h
@@ -68,7 +73,13 @@ theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
   · split at h
     · cases h; exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption, rfl⟩))
     · cases h
-  · exact Or.inr (Or.inr (Or.inr h))
+  · split at h
+    · cases h; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inl rfl, rfl, by assumption, rfl⟩)))
+    · cases h
+  · split at h
+    · cases h; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inr rfl, rfl, by assumption, rfl⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
 
 theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (h : extension p t b = some v) : retryExtension p t b = some v := by
@@ -77,27 +88,39 @@ theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
   · simp [extension] at h
   · simp [extension] at h
   · simp [extension] at h
+  · simp [extension] at h
+  · split
+    · rename_i same
+      subst same
+      simp [extension] at h
+    · exact h
   · exact h
 
 theorem cookieParses : Tls.cookieG.Parses cookieBytes [7] := by
   simp +decide [Tls.cookieG, Tls.opaqueVec, Tls.Grammar.Parses, Tls.Bound.Holds]
+
+theorem serverGroupsParses : Tls.namedGroupListG.Parses [0, 4, 0, 23, 0, 29] [23, 29] := by
+  simp +decide [Tls.namedGroupListG, Tls.u16Vec, Tls.vec,
+    Tls.Grammar.Parses, Tls.Bound.Holds, Tls.u16, Tls.be]
 
 theorem retryCodec_extensions : CodecExtensions retryCodec := by
   have old := codec_extensions
   constructor
   · intro p t b v inter dec
     rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
-      ⟨rfl, rfl, rfl, rfl⟩ | h
+      ⟨rfl, rfl, rfl, rfl⟩ | ⟨place, rfl, rfl, rfl⟩ | h
     · refine ⟨rfl, Or.inl rfl, ?_⟩
       exact cookieParses
     · refine ⟨rfl, Or.inr rfl, ?_⟩
       exact cookieParses
     · refine ⟨rfl, Or.inr rfl, ?_⟩
       simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]
+    · exact ⟨rfl, place.symm, serverGroupsParses⟩
     · exact old.sound p t b v inter h
   · intro p t b v inter dec
     rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
-      ⟨rfl, rfl, rfl, rfl⟩ | h
+      ⟨rfl, rfl, rfl, rfl⟩ | ⟨_, rfl, rfl, rfl⟩ | h
+    · rfl
     · rfl
     · rfl
     · rfl
@@ -438,6 +461,7 @@ def serverPolicy : Tls.ServerPolicy where
   earlyDataParamsMatch := fun _ _ => False
   earlyDataOrigin := none
   earlyDataParameters := fun _ _ => by simp
+  answeredAt := 0
   pskTicket := fun _ => none
   ticketAgeToleranceMs := 0
   ticketAgeChecks := []
@@ -457,12 +481,19 @@ theorem retryRequest_bodies :
   · unfold Tls.ExtBodyValid
     repeat (first | exact Or.inl ⟨rfl, Or.inr rfl, [7], cookieParses⟩ | apply Or.inr)
 
+/-- RFC 8446 sections 4.1.1 and 4.2.3: after the cookie HelloRetryRequest
+the example's handshake stays open: group 29 is common and the hello has
+signature_algorithms. -/
+theorem retryOpen_of {c : State} (hc : c.hello = some clientHello) :
+    RetryOpen retryCodec crypto serverConfig c := by
+  refine Or.inl ⟨⟨29, by simp [serverConfig], ?_⟩, ?_⟩ <;> simp +decide [hc]
+
 theorem serverRetryChecks :
     Good (handshakeChecks retryCodec crypto serverConfig serverAnswering .server
       (.serverHello retryRequest)) ∧
     SentServerHello retryCodec crypto serverConfig serverAnswering retryRequest := by
   simp +decide [serverConfig, serverAnswering, SentServerHello]
-  exact retryRequest_bodies
+  exact ⟨retryOpen_of rfl, retryRequest_bodies⟩
 
 /-- The hypotheses of `SentServerHello.helloRetryRequestOk` are met: a
 server holding the example's first ClientHello sends the cookie
@@ -543,7 +574,7 @@ theorem serverReceiveStep :
     helloWhole helloDecoded accept (Consume.empty _)
   have deliver := Deliver.handshake (w := retryCodec) (k := crypto) (cfg := serverConfig)
     serverStart _ (encode (.clientHello clientHello)) _ _ (by rfl)
-    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8]) consume
+    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8, serverStart]) consume
   have record := ReceiveRecord.plain (w := retryCodec) (k := crypto) (cfg := serverConfig)
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
@@ -564,7 +595,7 @@ theorem serverRetryStep :
         (.serverHello retryRequest) := by
     simp +decide [serverConfig, serverHeard, serverStart, commitMessage, applyMessage, append,
       installEarly, earlyPsk, selectedIdentity, SentServerHello]
-    exact retryRequest_bodies
+    exact ⟨retryOpen_of rfl, retryRequest_bodies⟩
   have chunk : SendChunks retryCodec crypto serverConfig serverHeard
       (encode (.serverHello retryRequest)) serverHeard
       [.wire (recordBytes ⟨22, 0x0303, encode (.serverHello retryRequest)⟩)] := by
@@ -616,6 +647,35 @@ theorem serverRun_helloRetryRequestOk :
     (Or.inl input) rfl⟩
 
 #print axioms serverRun_helloRetryRequestOk
+
+/-- The hypotheses of `SentServerHello.retryReplyOk` are met: a server
+holding the example's first ClientHello sends the cookie HelloRetryRequest,
+and no MUST-abort applies (group 29 is common and the hello has
+signature_algorithms). -/
+theorem serverRetryReplyOk :
+    Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
+      serverAnswering none) serverAnswering.retry clientHello (.retry retryRequest) :=
+  SentServerHello.retryReplyOk (c := serverAnswering) serverSupported (by simp +decide) rfl
+    serverRetryChecks.1 ⟨serverRetryChecks.2, fun h => absurd (by simp [serverConfig]) h⟩
+    retryRequest_encodable
+
+#print axioms serverRetryReplyOk
+
+/-- The hypotheses of `LabeledRun.retryReplyOk` are met: in a labeling of
+the server run, step 1 sends the HelloRetryRequest, a reply
+`Tls.ServerReplyOk` allows under the engine's server policy. -/
+theorem serverRun_retryReplyOk :
+    ∃ r : LabeledRun retryCodec crypto serverConfig,
+      r.toRun = serverRun ∧ r.inputs 1 = .send (.serverHello retryRequest) ∧
+      ∃ ch, (Tls.historyClientHellos (hist (r.trace 1))).getLast? = some ch ∧
+        Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
+          (r.states 1) none) (Tls.historyRetry (hist (r.trace 1))) ch (.retry retryRequest) := by
+  obtain ⟨r, hr⟩ := serverRun.labeled
+  have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
+  have input : r.inputs 1 = .send (.serverHello retryRequest) := congrArg (fun x => x.inputs 1) hr
+  exact ⟨r, hr, input, r.retryReplyOk limits (Or.inl input) rfl⟩
+
+#print axioms serverRun_retryReplyOk
 
 end
 

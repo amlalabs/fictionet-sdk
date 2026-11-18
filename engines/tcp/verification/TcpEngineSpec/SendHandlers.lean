@@ -155,6 +155,7 @@ theorem samestate_side {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
     (fun e => by rw [una, nxt, sacks]; exact h.synSent (sent e))
     (by rw [una, nxt]; exact h.order) (by rw [una, nxt]; exact h.flight)
     (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen)
+    (by rw [ts, nxt]; exact h.tsUpper)
     (by rw [sacks, una, nxt]; exact h.sackRange) (by rw [hist]; exact h.sackHist)
     (by rw [deferred]; exact h.deferred) (by rw [deferred]; exact h.deferredLen) (by rw [retained]; exact h.retained)
 
@@ -234,7 +235,7 @@ theorem retainedData_side {S Y D : Nat} (t : Tcb) (ack : Int) (u : Tcb) (h : Sid
     · exact ⟨h, Out.nil _ _⟩
     · refine receiveData_side _ _ ?_
       refine Side.make h.capacity h.room h.chain h.idle h.syns h.fins h.finNone h.synSent
-        h.order h.flight h.tsNodup h.tsLen h.sackRange h.sackHist h.deferred h.deferredLen ?_
+        h.order h.flight h.tsNodup h.tsLen h.tsUpper h.sackRange h.sackHist h.deferred h.deferredLen ?_
       intro q e; cases e
   · exact ⟨h, Out.nil _ _⟩
 
@@ -316,7 +317,8 @@ theorem ackAdvance_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack 
       (fun e => by rw [out]; have := h.finNone (fs ▸ e); omega) (fun e => absurd (st ▸ e) notSent)
       (by rw [una, nxt]; exact fl.1) (by rw [una, nxt]; exact fl.2)
       (by rw [ts]; exact nodup_filter_map _ _ _ h.tsNodup)
-      (by rw [ts]; exact (List.length_filter_le _ _).trans h.tsLen) range
+      (by rw [ts]; exact (List.length_filter_le _ _).trans h.tsLen)
+      (by rw [ts, nxt]; exact fun x hx => h.tsUpper x (List.mem_of_mem_filter hx)) range
       (by rw [hist]; exact h.sackHist) (by rw [df]; exact h.deferred) (by rw [df]; exact h.deferredLen) (by rw [rt]; exact h.retained)
   · have una := ackAdvance_una' (c := c) (p := p) adv
     have out := ackAdvance_out' (c := c) (p := p) adv
@@ -326,7 +328,8 @@ theorem ackAdvance_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack 
       (by rw [out]; exact h.syns) (by rw [out]; exact h.fins)
       (fun e => by rw [out]; exact h.finNone (fs ▸ e)) (fun e => absurd (st ▸ e) notSent)
       (by rw [una, nxt]; exact h.order) (by rw [una, nxt]; exact h.flight)
-      (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen) range
+      (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen)
+      (by rw [ts, nxt]; exact h.tsUpper) range
       (by rw [hist]; exact h.sackHist) (by rw [df]; exact h.deferred) (by rw [df]; exact h.deferredLen) (by rw [rt]; exact h.retained)
 
 theorem ackFin_side {S Y D : Nat} (t : Tcb) (ack : Int) (u : Tcb) (h : Side S Y D u)
@@ -493,7 +496,7 @@ theorem retained_side {S Y D : Nat} (t u : Tcb) (p : Segment) (h : Side S Y D t)
   unfold Side
   rw [e]
   exact ⟨o.cap, o.room, o.chain, o.idle, o.syns, o.fins, o.finNone, o.synSent, o.order,
-    o.flight, o.tsNodup, o.tsLen, o.sackRange, o.sackHist, o.deferred, o.deferredLen,
+    o.flight, o.tsNodup, o.tsLen, o.tsUpper, o.sackRange, o.sackHist, o.deferred, o.deferredLen,
     fun q hq => by cases hq; exact small⟩
 
 /-- Every entry of a chain ends at or before its end. -/
@@ -538,6 +541,7 @@ theorem established_side {S Y D : Nat} (t u : Tcb) (a : Int) (h : Side S Y D t)
     (by rw [out, none]; simp [synCount]) (by rw [out, none]; simp [finCount])
     (fun _ => by rw [out, none]; rfl) (fun e => absurd e ns) (by omega) (by omega)
     (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen)
+    (by rw [ts, nxt]; exact h.tsUpper)
     (by rw [ps, empty]; simp) (by rw [hist]; exact h.sackHist) (by rw [df]; exact h.deferred) (by rw [df]; exact h.deferredLen)
     (by rw [rt]; intro q hq; cases hq)
 

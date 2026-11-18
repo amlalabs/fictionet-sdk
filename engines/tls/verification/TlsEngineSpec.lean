@@ -23,6 +23,7 @@ required by this existing endpoint profile remain so.
 | 2, 4, 4.4.1 | Send and receive the prescribed flights in order; unexpected messages fail. | `nextPhase`, `handshakeChecks`, `Consume`, `ReceiveHandshake`, `LocalFlight` |
 | 2, 4.4.4 | No application send before local Finished except explicit early data; do not deliver ordinary data before peer authentication. | `appAllowed`, `earlyAllowed`, `contentChecks`, `Step.application`, `Step.earlyApplication` |
 | 2.1, 4.1.1 | Abort when no compatible suite, key exchange or credential exists; retry a selected group lacking a share. | `LocalAbortAllowed`, `CommonSuite`, `KnownPsk`, `UsableCredential`, `RetryChecks`, `ServerChecks` |
+| 4.1.1, 4.1.2, 4.2.3 | Send a HelloRetryRequest only when a key exchange stays open after it: a common group with signature_algorithms, or a PSK with a valid binder. | `RetryOpen`, `BinderPsk`, `SentServerHello` |
 | 2.2, 4.2.11 | Each PSK has its fixed hash and early-data parameters. | `Psk`, `SentHello`, `selectedPsk`, `EarlyParameters` |
 | 3, 4, 6 | Lengths, vectors, handshake types and bodies have their exact wire grammar; malformed peer encodings produce decode_error. | `Tls.Grammar.Parses`, `Tls.Body.syn`, `Consume.malformed`, `Step.malformedRecord`, `recordChecks` |
 | 4.1.2 | Initial/retry ClientHello positions are enforced; legacy_version and compression are fixed; unknown offers are ignored. | `nextPhase`, `SentHello`, `helloChecks`, `extChecks` |
@@ -47,7 +48,7 @@ required by this existing endpoint profile remain so.
 | 4.2.10 | Accepted early records use normal errors; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `contentChecks`, `Input`, `Step.application` |
 | 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `SentHello`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
 | 4.2.11 | Client checks selected index, compatible PSK hash, required shares and early-data index zero; ignore external ticket ages. | `ServerChecks`, `selectedPsk`, `SelectedBinder`, `eeChecks` |
-| 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `Psk`, `State.nowMs` |
+| 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `SentServerHello`, `Psk`, `State.nowMs` |
 | 4.2.11.2 | Binder input omits only the binder list with full length fields and reinjects ClientHello1 as message_hash after HRR. | `binderTranscript`, `binder`, `commitMessage`, `Tls.truncateClientHello`, `Tls.transcriptBytes` |
 | 4.2.11.3 | Send the server flight before waiting for EndOfEarlyData. | `nextPhase`, `LocalTurn`, `Obligation` |
 | 4.3.1 | EncryptedExtensions immediately follows ServerHello under handshake keys; forbidden/unsolicited extensions fail. | `nextPhase`, `installHandshake`, `eeChecks`, `extChecks` |
@@ -58,7 +59,7 @@ required by this existing endpoint profile remain so.
 | 4.4.2.1 | Certificate status bodies have the protocol grammar; status_request_v2 is ignored in ClientHello and prohibited in server messages; verify stapled OCSP freshness. | `placements`, `interpreted`, `certificateChecks`, `Tls.certificateStatusG`, `Tls.OcspRequestExtensions`, `Crypto.ocsp` |
 | 4.4.2.2, 4.4.2.3 | Use X.509v3 unless negotiated otherwise, keys permit signing and fit peer schemes, chains use offered signatures when available, SHA-1 needs the permitted fallback, filters match. | `SentCertificate`, `ChainFits`, `NoSha1`, `UsableCredential`, `CertificateServicesOk`, `Tls.DerX509v3`, `X509Spec.KeyUsageAllows`, `Keys.KeyMaterial.Permits` |
 | 4.4.2.4 | Reject empty server certificates, paths requiring MD5 and unacceptable certificate validation; use the corresponding certificate alert. | `certificateFailure`, `certificateChecks`, `Abort` |
-| 4.4.3 | CertificateVerify immediately follows a nonempty certificate, uses a compatible nonlegacy signature offered by the peer unless a server cannot produce a valid chain without unsupported algorithms, and verifies the exact side-specific content. | `nextPhase`, `cvContent`, `cvChecks`, `SentVerify`, `Tls.TlsSignatureVerifies` |
+| 4.4.3 | CertificateVerify immediately follows a nonempty certificate, uses a compatible nonlegacy signature offered by the peer unless a server cannot produce a valid chain without unsupported algorithms, and verifies the exact side-specific content. | `nextPhase`, `cvContent`, `cvChecks`, `SentVerify`, `ChainSigned`, `Tls.TlsSignatureVerifies` |
 | 4.4.4 | Verify Finished over the correct side's traffic secret and transcript; failure is decrypt_error; following traffic uses application keys. | `finishedBase`, `finished`, `messageChecks`, `installApplication`, `readTraffic`, `writeTraffic` |
 | 4.5 | Only the client sends EndOfEarlyData, after accepted early data and verified server Finished, under early keys. | `nextPhase`, `messageChecks`, `recordTraffic`, `commitMessage` |
 | 4.6.1 | Resume with the same hash and valid new SNI; application sees the new SNI; ticket lifetime/cache use does not exceed seven days. | `SentHello`, `ServerChecks`, `messageEffects`, `ticketPsk`, `SenderChecks` |
@@ -1134,7 +1135,9 @@ def helloChecks (w : Codec) (ch : ClientHello) : Checks :=
    ((Has ch.exts 41 → Has ch.exts 45), 109),
    ((Has ch.exts 41 → ch.exts.getLast?.map Tls.Extension.etype = some 41), 47),
    ((∀ o, ExtIs w ch.exts 41 (.offeredPsks o) →
-      o.identities.length = o.binders.length), 47)]
+      o.identities.length = o.binders.length), 47),
+   (ch.legacyVersion ≠ 0x0300, 70),
+   ((∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup), 47)]
 
 /-- All fields not explicitly permitted to change remain identical, including
 extension order. Only incompatible PSKs may be removed; ages and binders are
@@ -1212,10 +1215,17 @@ def SelectedBinder (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (p.external = true ∨ (p.issuedAt ≤ now ∧ now - p.issuedAt ≤ p.lifetime * 1000)) ∧
       o.binders[i]? = some (binder w k c ch p)
 
-/-- RFC 8446 sections 4.1.4 and 4.2.8. -/
+/-- RFC 8446 sections 4.1.4 and 4.2.8. The HelloRetryRequest changes the
+ClientHello (section 4.1.4: "Clients MUST abort the handshake with an
+"illegal_parameter" alert if the HelloRetryRequest would not result in any
+change in the ClientHello"): it requests a group, or carries a cookie the
+ClientHello did not already carry. A server can receive a first ClientHello
+with a cookie (section 4.2.2, stateless retry); echoing that same cookie
+alone would let the second ClientHello equal the first. -/
 def RetryChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : Checks :=
   extChecks w .hrr sh.exts (some (helloOf c).exts) true ++
-  [(c.retry = none, 10), ((Has sh.exts 44 ∨ Has sh.exts 51), 47),
+  [(c.retry = none, 10),
+   ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
    ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
       grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
@@ -1251,11 +1261,44 @@ def commonHelloChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : 
   [(sh.legacySessionIdEcho = (helloOf c).legacySessionId, 47),
    (sh.cipherSuite ∈ (helloOf c).cipherSuites, 47),
    (sh.legacyCompressionMethod = 0, 47),
+   (sh.legacyVersion ≠ 0x0300, 70),
    ((Has sh.exts 43 ∨
       (sh.random.drop 24 ≠ [68,79,87,78,71,82,68,1] ∧
        sh.random.drop 24 ≠ [68,79,87,78,71,82,68,0])), 47),
    (Has sh.exts 43, 70), (ExtIs w sh.exts 43 (.version 0x0304), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
+
+/-- A configured, unexpired PSK the held ClientHello offers at index `i`,
+whose hash is that of a suite both sides support, with an offered key
+exchange mode the server can complete, and whose binder validates against
+the ClientHello as it stands. RFC 8446 sections 4.1.1, 4.2.9, 4.2.11 and
+4.2.11.2. -/
+def BinderPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State) (i : Nat) : Prop :=
+  ∃ o identity p suite info, ExtIs w (helloOf c).exts 41 (.offeredPsks o) ∧
+    o.identities[i]? = some identity ∧ pskByIdentity cfg identity.identity = some p ∧
+    (p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
+    o.binders[i]? = some (binder w k c (helloOf c) p) ∧
+    suite ∈ cfg.suites ∧ suite ∈ (helloOf c).cipherSuites ∧ k.suite suite = some info ∧
+    info.hash = p.hash ∧
+    (modes w (helloOf c) 0 ∨
+      (modes w (helloOf c) 1 ∧ ∃ group ∈ cfg.groups, grouped w (helloOf c) group))
+
+/-- A HelloRetryRequest leaves a handshake the server can complete: an
+(EC)DHE group both sides support with the client's "signature_algorithms"
+for certificate authentication, or a PSK with a valid binder. Section 4.1.2
+lets the second ClientHello change only key_share, early_data, cookie,
+pre_shared_key and padding, so a missing overlap or a missing
+"signature_algorithms" carries over to it, and the abort is owed to the
+first ClientHello: section 4.1.1 "If the server is unable to negotiate a
+supported set of parameters (i.e., there is no overlap between the client
+and server parameters), it MUST abort the handshake"; section 4.2.3 "If a
+server is authenticating via a certificate and the client has not sent a
+"signature_algorithms" extension, then the server MUST abort the handshake
+with a "missing_extension" alert". RFC 8446 sections 4.1.1, 4.1.2, 4.1.4
+and 4.2.3. -/
+def RetryOpen (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
+  ((∃ g ∈ cfg.groups, grouped w (helloOf c) g) ∧ Has (helloOf c).exts 13) ∨
+    ∃ i, BinderPsk w k cfg c i
 
 /-- The sender's rules for a ServerHello or HelloRetryRequest. A
 HelloRetryRequest carries only supported_versions, cookie and key_share,
@@ -1265,17 +1308,40 @@ MUST only include extensions which are required to establish the
 cryptographic context and negotiate the protocol version"; section 4.1.4;
 the HRR and SH columns of the section 4.2 table). The receive checks let an
 unknown extension type the client sent pass (`placements` has no row for
-it), so without this clause the engine could echo one.
-RFC 8446 sections 4.1.3, 4.1.4 and 4.2. -/
+it), so without this clause the engine could echo one. A HelloRetryRequest
+is sent only when the handshake stays open after it (`RetryOpen`). A
+ServerHello's group has every client share for it valid: sections 4.2.8.1
+and 4.2.8.2 ("Peers MUST validate each other's public key"), and section
+4.2.8 lets a server proceed without checking that the client sent one share
+per group, so the share the client agrees with is not fixed by the
+ServerHello; the agreement check in `ServerChecks` reads only the first.
+RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2, 4.2.3, 4.2.8, 4.2.8.1 and
+4.2.8.2.
+
+A ServerHello selects only an unexpired PSK. Section 4.2.11 lets a server
+abort over a selected PSK only when its binder "is not present or does not
+validate"; an expired ticket is not an acceptable PSK (section 4.6.1: the
+server "MAY treat a ticket as valid for a shorter period of time than what
+is stated in the ticket_lifetime"; section 4.2.11: "If no acceptable PSKs
+are found, the server SHOULD perform a non-PSK handshake if possible"), so
+the server does not select it. Without this clause the engine could select
+an expired ticket whose binder validates and then abort with decrypt_error
+(`Step.invalidSelectedBinder`, whose `SelectedBinder` includes freshness),
+an abort `Tls.ServerAbort` does not allow. RFC 8446 sections 4.2.11 and
+4.6.1. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
   (if sh.random = w.retryRandom then
-    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups)
+    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c
    else sh.random = k.fresh c.randomCounter 32 ∧
-    ∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
-      ∃ secret, (entry.group, secret) ∈ c.localShares ∧
+    (∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
+      (∃ secret, (entry.group, secret) ∈ c.localShares ∧
         k.publicKey entry.group secret = entry.keyExchange) ∧
+      ∀ ks, ExtIs w (helloOf c).exts 51 (.shares ks) → ∀ e ∈ ks, e.group = entry.group →
+        k.validPublic e.group e.keyExchange = true) ∧
+    ∀ p, selectedPsk w cfg (helloOf c) sh = some p →
+      p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
   (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
     (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
    else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
@@ -1352,11 +1418,13 @@ def x509Validation (k : Crypto) (cfg : Config) (c : State) (sender : Side) (cert
 
 /-- RFC 8446 section 6.2: the most specific alert for a failed X.509 path.
 An expired certificate is certificate_expired, a path to no configured
-anchor is unknown_ca, a certificate whose status is not established is
-certificate_unknown, and any other defect is bad_certificate. -/
+anchor is unknown_ca, a revoked certificate is certificate_revoked, a
+certificate whose status is not established is certificate_unknown, and any
+other defect is bad_certificate. -/
 def x509Alert : X509Spec.Path.Failure → UInt8
   | .validity => 45
   | .pathInput | .issuer => 48
+  | .revoked => 44
   | .revocation => 46
   | _ => 42
 
@@ -1437,7 +1505,20 @@ def NoSha1 (k : Crypto) (cred : Credential) : Prop :=
   ∀ cert ∈ cred.chain, k.beginsPath cert = false →
     ∀ scheme, k.certScheme cert = some scheme → sha1 scheme = false
 
-/-- RFC 8446 sections 4.4.2.2 and 4.4.2.3. -/
+/-- RFC 8446 sections 4.2.3, 4.4.2.2 and 4.4.3: an X.509 credential whose
+certificates, apart from those that begin a path, are signed with schemes
+the peer advertised for certificates. When no credential is, "no valid
+certificate chain can be produced without unsupported algorithms", and a
+server's CertificateVerify may use a scheme the client did not offer. -/
+def ChainSigned (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
+  cred.certificateType = 0 ∧ cred.chain ≠ [] ∧
+  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss
+
+/-- RFC 8446 sections 4.4.2.2 and 4.4.2.3. A server's end-entity key must
+sign with a scheme from the client's "signature_algorithms" (section 4.4.2.2:
+"MUST be compatible with the selected authentication algorithm from the
+client's "signature_algorithms" extension"). -/
 def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sender : Side) (cert : Certificate) : Prop :=
   cert.certificateList = [] ∧ sender = .client ∨
@@ -1447,6 +1528,8 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
     (cred.certificateType = 0 → ∀ i a b, cred.chain[i]? = some a → cred.chain[i + 1]? = some b → k.issuerOf b a = true) ∧
     (let es := certificateExtensions c sender cert
      (sender = .client → ChainFits w k es cred) ∧
+     (sender = .server → ∃ leaf rest ss scheme, cred.chain = leaf :: rest ∧ sigs w es ss ∧
+       scheme ∈ ss ∧ scheme ∈ cred.schemes ∧ k.keyCompatible leaf scheme = true) ∧
      ((∃ available ∈ cfg.credentials, available.certificateType = cred.certificateType ∧
         ChainFits w k es available) → ChainFits w k es cred) ∧
      (cred.certificateType = 0 → ∀ certificate ∈ cred.chain,
@@ -1459,9 +1542,9 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
       (sender = .client → cred.certificateType = 0 → ∀ names,
         ExtIs w (certificateExtensions c sender cert) 47 (.authorities names) →
         ∃ certificate ∈ cred.chain, ∃ authority ∈ names, k.issuedBy certificate authority = true) ∧
-      cred.certificateType = 0 →
-      ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
-        ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true)
+      (cred.certificateType = 0 →
+        ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
+          ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true))
 
 /-- RFC 8446 sections 4.4.1 and 4.6.2. -/
 def authenticationTranscript (c : State) : Bytes :=
@@ -1497,7 +1580,11 @@ def cvChecks (w : Codec) (k : Crypto) (cfg : Config)
    ((∃ key, authenticationKey k cfg c sender = some key ∧
       k.verify cv.algorithm key (cvContent k c sender) cv.signature = true), 51)]
 
-/-- RFC 8446 sections 4.4.3. -/
+/-- RFC 8446 section 4.4.3: "If sent by a server, the signature algorithm
+MUST be one offered in the client's "signature_algorithms" extension unless
+no valid certificate chain can be produced without unsupported algorithms".
+The exception is about the chain's signatures (`ChainSigned`); the leaf key
+always has an offered scheme (section 4.4.2.2, `SentCertificate`). -/
 def SentVerify (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sender : Side) (cv : CertificateVerify) : Prop :=
   ∃ cred ∈ cfg.credentials, ∃ cert,
@@ -1506,7 +1593,7 @@ def SentVerify (w : Codec) (k : Crypto) (cfg : Config)
     cv.signature = k.sign cv.algorithm cred.signingKey (cvContent k c sender) ∧
     (sender = .server →
       ((∃ ss, sigs w (helloOf c).exts ss ∧ cv.algorithm ∈ ss) ∨
-       ¬ ∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available))
+       ¬ ∃ available ∈ cfg.credentials, ChainSigned w k (helloOf c).exts available))
 
 /-- RFC 8446 sections 4.4 and 4.4.4. -/
 def finishedBase (c : State) (sender : Side) : Bytes :=
@@ -1588,7 +1675,11 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   | .serverHello sh => SentServerHello w k cfg c sh ∧
       (cfg.alpn ≠ [] → ∀ names, ExtIs w (helloOf c).exts 16 (.protocols names) →
         ∃ protocol ∈ names, protocol ∈ cfg.alpn)
+  /- RFC 8446 sections 4.2 and 4.3.1: only extensions with a valid
+  EncryptedExtensions body (the EE column of the section 4.2 table). The
+  receive checks let an unknown type the client sent pass. -/
   | .encryptedExtensions es =>
+      (∀ e ∈ es, Tls.ExtBodyValid .ee e.etype e.data) ∧
       (∀ ns, ExtIs w es 16 (.protocols ns) → ∀ n ∈ ns, n ∈ cfg.alpn) ∧
       (Has (helloOf c).exts 10 → ∀ group, cfg.groups.head? = some group →
         ¬ offered w (helloOf c) group → ExtIs w es 10 (.groups cfg.groups)) ∧
@@ -1612,7 +1703,12 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       c.ticketNonces.length < cfg.ticketLimit ∧
       t.ticketLifetime.toNat * 1000 ≤ cfg.ticketMaterialLifetime - (c.nowMs - c.authenticationAt) ∧
       t.ticketAgeAdd.toNat = (k.fresh c.randomCounter 4).foldl
-        (fun n b => 256 * n + b.toNat) 0
+        (fun n b => 256 * n + b.toNat) 0 ∧
+      /- RFC 8446 sections 4.2 and 4.6.1: only extensions with a valid
+      NewSessionTicket body (the NST column of the section 4.2 table). The
+      receive checks pass a type with no `placements` row, so without this
+      clause the engine could send one. -/
+      (∀ e ∈ t.extensions, Tls.ExtBodyValid .nst e.etype e.data)
   | _ => True
 
 /-- Section 7.4's group-specific agreement, always from the saved local
@@ -1953,10 +2049,14 @@ def OptionalPeerFault (w : Codec) (k : Crypto) (cfg : Config)
 def CommonSuite (k : Crypto) (cfg : Config) (c : State) (suite : UInt16) : Prop :=
   suite ∈ cfg.suites ∧ suite ∈ (helloOf c).cipherSuites ∧ (k.suite suite).isSome
 
-/-- Sections 4.1.1 and 4.2.11: a known compatible PSK before binder checking. -/
+/-- Sections 4.1.1, 4.2.11 and 4.6.1: a known compatible PSK before binder
+checking. An expired ticket is not one the server may select (`BinderPsk`,
+`SentServerHello`), so it does not count here either: an offer whose only
+known PSK has expired leaves the server the negotiation aborts. -/
 def KnownPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
   ∃ o identity p suite info, ExtIs w (helloOf c).exts 41 (.offeredPsks o) ∧
     identity ∈ o.identities ∧ pskByIdentity cfg identity.identity = some p ∧
+    (p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
     CommonSuite k cfg c suite ∧ k.suite suite = some info ∧ info.hash = p.hash ∧
     (modes w (helloOf c) 0 ∨ (modes w (helloOf c) 1 ∧
       ∃ group ∈ cfg.groups, grouped w (helloOf c) group))
@@ -1982,8 +2082,7 @@ def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop 
         sha1 scheme = true → ∃ ss, certSigs w (helloOf c).exts ss ∧ scheme ∈ ss) ∧
     ((∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available ∧ NoSha1 k available) →
       NoSha1 k cred) ∧
-    ((∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes) ∨
-      ¬ ∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available)
+    ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
 
 /-- Sections 4.1.1 and 6.2: refusal is tied to an actual negotiation failure. -/
 def LocalAbortAllowed (w : Codec) (k : Crypto) (cfg : Config)
@@ -2068,7 +2167,8 @@ def contentChecks (w : Codec) (cfg : Config) (c : State)
    ((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
    ((kind = 23 → earlyAllowed cfg c false →
       c.earlyReceived + bytes.length ≤ earlyLimit w cfg c), 10),
-   ((kind = 21 → (decodeAlert bytes).isSome), 50)]
+   ((kind = 21 → (decodeAlert bytes).isSome), 50),
+   ((kind = 22 → c.incomingFragment ≠ [] → c.incomingEpoch = (readTraffic cfg c).epoch), 10)]
 
 /-- Section 6.1 closure is directional. user_canceled suppresses further
 application input, but processing continues far enough to distinguish the
@@ -2235,11 +2335,15 @@ inductive LocalFlight (w : Codec) (k : Crypto) (cfg : Config) :
       LocalFlight w k cfg c (m :: rest) d (messageEffects w k cfg c cfg.side m ++ effects)
 
 /-- Preserve the actual record counters unless the final message changed
-the corresponding key, in which case the new key starts at zero. RFC 8446 sections 5.1 and 5.3. -/
+the corresponding key, in which case the new key starts at zero. An early
+write key the flight installs (a first ClientHello offering early data) is
+kept as installed, as a direct send keeps it. RFC 8446 sections 4.2.10, 5.1,
+5.3 and 7.1. -/
 def sentFlight (c planned sent : State) : State :=
   { planned with
     write := if planned.write.epoch = c.write.epoch then sent.write else planned.write
-    earlyWrite := if planned.earlyWrite.isSome then sent.earlyWrite else none }
+    earlyWrite := if planned.earlyWrite.isSome then
+      (if c.earlyWrite.isSome then sent.earlyWrite else planned.earlyWrite) else none }
 
 inductive Input where
   | record (wire : Bytes)
@@ -2628,6 +2732,12 @@ theorem x509Service_ok (policy : X509Spec.Path.Config)
     split
     · exact ⟨_, rfl⟩
     · contradiction
+  failure time peer entries f checked := by
+    unfold x509Service at checked
+    split at checked
+    · cases checked
+    · cases checked
+      exact Or.inl rfl
 
 open scoped Classical in
 noncomputable def crypto : Crypto where
@@ -3105,7 +3215,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
   · simp [inner, splitInner]
   · apply Deliver.handshake
     · simpa [bumpRead] using ready.2.2.1
-    · simp [contentChecks, framed.2.2.2.2.2]
+    · simp [contentChecks, framed.2.2.2.2.2, bumpRead, ready.2.2.2.1]
     · rw [show (bumpRead config { c with earlySkipEnded := true }).incomingFragment ++ encode m =
           encode m by simp [bumpRead, ready.2.2.2.1]]
       convert Consume.message _ _ _ (encode m) (encode m) [] m _ [] 0 (whole m framed.2.1) framed.2.1
