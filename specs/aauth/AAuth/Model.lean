@@ -232,7 +232,8 @@ inductive Error where
   | invalidSignature | invalidInput | unsupportedScheme | invalidKey
   | unsupportedAlgorithm | invalidJwt | expiredJwt | clockSkew | revokedJwt
   | wrongAudience | wrongKey | invalidResourceToken | expiredResourceToken | invalidPresentedToken
-  | expiredPresentedToken | revokedResourceToken | invalidDocument | missingGrant | badParameters
+  | expiredPresentedToken | revokedResourceToken | revokedAgentToken
+  | invalidDocument | missingGrant | badParameters
   | personTokenRequired | denied | gone | pendingExpired | capacity | unsupportedIssuer
   deriving DecidableEq, Repr
 

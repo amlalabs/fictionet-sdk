@@ -205,7 +205,8 @@ private theorem person_issue_visits (api : Interface f) (ps : PersonServer f p) 
 private theorem person_revocation_visits (api : Interface f) (ps : PersonServer f p) (now : Time)
     (req : Request f) (notice : Revocation) :
     (receivePersonServerRevocationScanning p api ps now req notice : Charged _).visits ≤
-      httpRequestVisitBound p.limits.components + 2 * p.limits.entries := by
+      httpRequestVisitBound p.limits.components + 3 * p.limits.entries := by
+  have approvals := ps.approvals.bounded
   simp [receivePersonServerRevocationScanning]
   repeat' first
     | omega
