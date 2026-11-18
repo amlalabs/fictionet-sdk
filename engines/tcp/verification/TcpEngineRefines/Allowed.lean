@@ -26,7 +26,8 @@ the initial RTO inside the ceiling (E7). -/
 structure Sized (c : Config) (st : Storage) : Prop where
   slots : 2 ≤ st.slots.val
   window : 0 < st.recv_words.val ∧ st.recv.val = 64 * st.recv_words.val ∧ st.recv.val < 2 ^ 32
-  send : c.send_capacity.val < 2 ^ 40 ∧ c.send_capacity.val + 2 ≤ 64 * st.sack_words.val
+  send : c.send_capacity.val < 2 ^ 40 ∧ c.send_capacity.val ≤ Usize.max ∧
+    c.send_capacity.val + 2 ≤ 64 * st.sack_words.val
   receive : c.receive_capacity.val ≤ st.recv.val ∧ c.receive_capacity.val < 2 ^ 32
   path : c.path_mtu.val < 2 ^ 32
   defer : st.ipq.val ≤ st.defer.val
@@ -67,11 +68,11 @@ theorem config_iff (W : World B S) (IPQ USERQ SENT : Usize) (c : Config) (st : S
     configChoice, TcpSpec.Tcb.ipOptionBytes, rttOfConfig, ← options] at fs fr dl ⊢
   constructor
   · rintro ⟨⟨r1, rto, r2, r2syn, r2synr, gran, ceil⟩, ⟨o1, o2, cl, ci, os, ts, dlp, ki, kv, kl,
-      ad, fs1, fs2, fr1, fr2⟩, ⟨m1, m2, m3, p1, p2⟩, ⟨s1, s2, s3, s4, s4b, s5, s6, s7, s8, b1, b2, u1, d1⟩⟩
+      ad, fs1, fs2, fr1, fr2⟩, ⟨m1, m2, m3, p1, p2⟩, ⟨s1, s2, s3, s4, s4b, s5, s5b, s6, s7, s8, b1, b2, u1, d1⟩⟩
     refine ⟨⟨r1, ?_, r2syn, r2synr, o1, o2, cl, ci, os, m1, m2, m3, (fs.mpr ⟨fs1, fs2⟩).1,
       (fs.mpr ⟨fs1, fs2⟩).2, (fr.mpr ⟨fr1, fr2⟩).1, (fr.mpr ⟨fr1, fr2⟩).2, Nat.zero_le _, ts, p2,
       gran, rto, rto, ?_, ki, kv, kl, by rw [dl]; exact dlp, s2⟩, ?_, ⟨by omega, by omega⟩,
-      ⟨s1, ⟨s3, s4, s4b⟩, ⟨s5, s6⟩, ⟨s7, s8⟩, p1, d1, fun x h => (ceil x h).2⟩⟩
+      ⟨s1, ⟨s3, s4, s4b⟩, ⟨s5, s5b, s6⟩, ⟨s7, s8⟩, p1, d1, fun x h => (ceil x h).2⟩⟩
     · intro x hx
       obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hx
       exact r2 y hy
@@ -88,7 +89,7 @@ theorem config_iff (W : World B S) (IPQ USERQ SENT : Usize) (c : Config) (st : S
         fun d hd => ad _ (by simp [hd]), (fs.mp ⟨fsa, fsb⟩).1, (fs.mp ⟨fsa, fsb⟩).2,
         (fr.mp ⟨fra, frb⟩).1, (fr.mp ⟨fra, frb⟩).2⟩,
       ⟨m1, m2, m3, sz.path, p2⟩,
-      ⟨sz.slots, s2, sz.window.1, sz.window.2.1, sz.window.2.2, sz.send.1, sz.send.2, sz.receive.1, sz.receive.2,
+      ⟨sz.slots, s2, sz.window.1, sz.window.2.1, sz.window.2.2, sz.send.1, sz.send.2.1, sz.send.2.2, sz.receive.1, sz.receive.2,
         by omega, by omega, by omega, sz.defer⟩⟩
     simpa [hc] using ceilall
 

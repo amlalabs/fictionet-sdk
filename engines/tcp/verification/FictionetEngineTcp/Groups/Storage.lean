@@ -53,26 +53,30 @@ def valid_storage (c : Config) (s : Storage) : Result Bool := do
         if c.send_capacity >= i2
         then ok false
         else
-          let i3 ← c.send_capacity + 2#u64
-          let i4 ← core.num.U64.div_ceil i3 64#u64
-          let i5 ← lift (UScalar.cast .U64 s.sack_words)
-          if i4 > i5
+          let i3 ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+          if c.send_capacity > i3
           then ok false
           else
-            let i6 ← lift (UScalar.cast .U64 s.recv)
-            let i7 ← control.CYCLE
-            if (c.receive_capacity > i6) || (c.receive_capacity >= i7)
+            let i4 ← c.send_capacity + 2#u64
+            let i5 ← core.num.U64.div_ceil i4 64#u64
+            let i6 ← lift (UScalar.cast .U64 s.sack_words)
+            if i5 > i6
             then ok false
             else
-              if c.batch_reserve >= s.ipq
+              let i7 ← lift (UScalar.cast .U64 s.recv)
+              let i8 ← control.CYCLE
+              if (c.receive_capacity > i7) || (c.receive_capacity >= i8)
               then ok false
               else
-                let i8 ← s.ipq - c.batch_reserve
-                let i9 ← IP_ROOM
-                if i8 < i9
+                if c.batch_reserve >= s.ipq
                 then ok false
                 else
-                  let i10 ← USER_ROOM
-                  ok ((i10 <= s.userq) && (s.ipq <= s.defer))
+                  let i9 ← s.ipq - c.batch_reserve
+                  let i10 ← IP_ROOM
+                  if i9 < i10
+                  then ok false
+                  else
+                    let i11 ← USER_ROOM
+                    ok ((i11 <= s.userq) && (s.ipq <= s.defer))
 
 end fictionet_engine_tcp

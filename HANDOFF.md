@@ -773,6 +773,52 @@ Round 13 (the chain's round 11; Fable check of round 12, 1e49b3f744..abcff93569)
    passing the guard fits on the copy path) is a fact the write core needs:
    it goes with the Send fork's `Ranges::push` proof. Astra hourly 14:41
    CROSS-H1 is about HTTP/3 and MPTCP: not this lane.
+74. The refusal half of `starts` (373f05d6b6, 606b203c0f), over the
+   translation, both sides, no premise: `Valid.lean` (`RetriesOk`,
+   `SettingsOk`, `SegmentsOk`, `StorageOk`; `valid_retries_spec` through
+   `retry_below_spec`, `valid_settings_spec`, `valid_segments_spec`,
+   `valid_storage_spec`, `valid_spec`: `valid c st ⦃ b => b = true ↔ the
+   four ⦄`) and `Allowed.lean` (`Sized`, the plan's machine sizes;
+   `config_iff`: the four hold exactly when `startOf`'s TCB meets
+   `TcpSpec.ValidConfig`, its choice `TcpSpec.Allowed`, its engine
+   `Engine.Sized engineReserve`, and `Sized c st`; `valid_allowed`: `∃ b,
+   valid c st = ok b ∧ (b = true ↔ all of that)`). So a refusal by `new`
+   is exactly the negation of the spec's and the storage's conditions.
+75. Two Rust findings from stating the start, confirmed and fixed in
+   606b203c0f (lib.rs `valid_storage`, test in
+   `invalid_settings_are_refused`):
+   - `Tcp::new` computed `64 * SACK_WORDS as u64` before `valid`: the
+     translation fails (overflow) for SACK_WORDS ≥ 2^58, so `new` did not
+     return for every configuration, which `Machines.Starts` requires. Now
+     `(send_capacity + 2).div_ceil(64) > sack_words` (same condition, no
+     overflow; `ceil64`).
+   - Nothing bounded RECV, but `Shape.room` (2^32 + 2 RECV < 2^64 at the
+     start) is needed by `WindowOps.reset_spec` and by `Rel`. Now RECV ≥
+     2^32 is refused (decision 1, a machine size; receive_capacity is
+     already below 2^32). Test: a 2^32-octet window type is refused before
+     anything is allocated; send_capacity at the scoreboard's limit is
+     taken and one more is refused.
+   Translation regenerated with no axiom; cargo fmt, clippy -D warnings
+   (--no-deps, all targets), cargo test (23 pass), `aeneas --check` clean;
+   the whole Lean package builds.
+76. A third Rust finding, confirmed and fixed (round 13's last commit):
+   `Tcp::new` allocates the gather ring with `c.send_capacity as usize`. On
+   a 32-bit target (Aeneas's Usize is abstract: 32 or 64 bits) a
+   send_capacity of 2^32 or more (valid allowed up to 2^40) truncated, the
+   ring was shorter than the send buffer, `Body.gather` could not hold, and
+   Ranges::push would refuse writes the spec takes. `valid_storage` now
+   refuses `c.send_capacity > usize::MAX as u64`; `StorageOk` and `Sized`
+   carry `send_capacity ≤ Usize.max`. Not testable on the 64-bit host (the
+   guard is always false there); the proofs cover both widths.
+   Translation regenerated with no axiom; clippy, test, fmt, aeneas
+   --check clean; the whole package builds (5180 jobs).
+77. Local gate on 606b203c0f (record verify-runs/1795044885328876233.json,
+   naming this worktree and commit): the translations passed and Lake
+   startup failed ("Lake did not complete its protocol", during mathlib's
+   post-update hooks), with the kernel OOM killer in the build slice at
+   15:35:33: the same infrastructure failure as rounds 5 to 12, before any
+   TCP file was checked. `lake build --wfail` of the whole package passes
+   at every commit of this round. The coordinator needs to gate this tip.
 
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
@@ -913,58 +959,74 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 
 ## What remains, in the brief's order
 
-Round 1B (the machine spec): finished. Round 2 (the relation): written and
-in the build (items 58 to 60). Open, first thing next round (Fable round-10
-finding 1, statement level: `Rel` must be shown inhabited before any core):
-1. The two `Rel` witnesses. The World is done (item 67, `plainWorld`).
-   a. The non-empty state: one closed `Rel plainWorld s a` for an
-      established connection with held text, one outstanding entry with a
-      timestamp record, and one SACK range. Plan (not built): define
-      `specOf : control.Tcb → TcpSpec.Tcb` reading each field the way
-      TcbRel relates it (positions: spos the value, rpos the value minus
-      2^32; deadlines none with an empty timer table, which
-      TimersProofs.inv_of_empty covers: len 0, every slot_of = 8), so
-      `TcbRel e (specOf e)` is rfl/decide field by field; the rtt fields:
-      rtt.Tcp {estimate none, rto 1000, backoffs 0, short false},
-      rtt.TcpConfig {granularity 1, initial 1000, minimum 1000, maximum
-      none}, RttRel by decide on Valid/Bounded. Send side: una 100, nxt
-      104, one SentRing entry [100, 104) with ts some (v, sent), the four
-      octets in the gather ring (ranges len 0), spec outstanding one Sent
-      with data the four octets, tsHistory [(seq v, sent, 104)]. Board:
-      peerSacks [(102, 104)], SACK_WORDS 1, bits 38 and 39 set, count 2.
-      Window: WindowWitness's retain_retain_drain window (64 slots, one
-      held run after the drain) with rcvNext and ready set to match
-      WindowView. Queues: QueueProofs.new_spec (empty). fx and deferred
-      all none, releasing 0, owed false.
-   b. The start: for plainWorld, `Tcp.new c services = ok (some s) →
-      Rel plainWorld s (startOf ...) ∧ (shell ...).init (startOf ...)`.
-      This is `starts` (round 3) instantiated; it needs Sized.
-2. Fable finding 3, frozen-file half: waiting on the coordinator (item 65).
+Round 1B (the machine spec): finished. Round 2 (the relation): written,
+in the build, and inhabited (item 72, `established_rel`). Open, first
+thing next round (Fable round-11 finding 3, second half; statement level,
+before any core):
+1. The start: for `plainWorld src pair`, `Tcp.new ... c services = ok
+   (some s) → Rel W s (startOf W IPQ USERQ SENT c) ∧ (shell ...).init
+   (startOf ...)`, then `starts` in `Machines.Starts` form.
+   a. The three storage fixes the start needs are in (items 75, 76).
+   b. The refusal half is done (items 74, 75: `valid_allowed`). `init`'s
+      ValidConfig, Allowed and Engine.Sized come from it; the rest of
+      `init` is rfl on `startOf` (empty queues, no saved TCB, owed false,
+      empty trace, `initial` of `specConfig`).
+   c. The construction, one piece per part of `Rel`:
+      - `initial_tcb c rc` (both `recovery` branches are one literal each):
+        `TcbRel` against `TcpSpec.initial (specConfig W SENT c) c.recovery`,
+        through `tcbRel_tcbOf` with base := that `initial` (show `tcbOf
+        base t = base` field by field) or a direct `TcbRel.mk`. Needs:
+        `RttProofs.tcp_new_spec` (estimate none, rto initial_rto, short
+        false), `RttProofs.config_new_spec` (TcpConfig.new with floor 1000
+        returns some, minimum 1000, maximum = ceiling: Valid from
+        `valid_allowed`), `TimersProofs.new_spec` + `inv_of_empty` (rows
+        none), `control.Congestion.new` against `TcpSpec.Congestion`'s
+        defaults (cwnd 2 * 536, ssthresh LARGEST_WINDOW: check the spec's
+        defaults agree), quiet_until some 120000 = `seconds 120`,
+        rcv_next = RECEIVE_BASE (rpos of 0).
+      - window: `WindowOps.new_spec` then `reset_spec` at RECEIVE_BASE
+        (room from the new RECV < 2^32); `heldList` empty from
+        `clear_of_count` (held_count 0); readyList [] (ready 0); nextPos 0.
+      - send: `SentRing::new` (len 0, entries Array.repeat EMPTY),
+        `Ranges::new` (from_fn closure for the slots; gather vec of
+        send_capacity octets: Body.gather), text [] from base 0,
+        liveStamps [] (empty history).
+      - board: `Scoreboard::new` (from_elem 0): no bit, count 0.
+      - queues: `QueueProofs.new_spec`; fx and deferred: `core.array.from_fn`
+        of `none` (the guide's row on from_fn: no axiom).
+      - frame: pair, capacities, `choice_new`, Serves.
+   d. `Tcp.new` itself: option_octets through `World.options` (Serves),
+      cast to U64 (U32 fits).
+2. Fable finding 3 of round 10 (retryBelow in the frozen file): waiting
+   on the coordinator (item 65). `valid_retries_spec` already uses
+   `retry_below_spec`, so nothing on this side changes when it lands.
 3. The byte-stream promise (the text given up is the peer's in-order
    stream): needs the receive-stream invariant; not stated.
-4. E10 is now a spec theorem (item 64, run_stamps). The cores use it
-   through the top theorem's Inv (`EngineStamped` of every reachable
-   state); nothing more to prove for it.
+4. E10 for the machine is `shell_stamps` (item 70): every core gets
+   `Body.stale`'s spec half and `SentView.stamps`' left-to-right half for
+   a reachable state from it.
 Witness runs ("the witness run does nothing" findings): none open. The
 step-8 witness runs over the translation need the event cores.
-Round 3: CROSS-H2's drains are done (item 63: up_rel, down_rel); fit
-them into Machines.Refines' SourceRefines field when the assembly is
-written. Starts (with `Sized`, the storage conditions of `valid`, stated to match
-`valid` exactly), Reads (RoomRefines, HoldsRefines, WakeRefines,
+Round 3 after the start: Reads (RoomRefines, HoldsRefines, WakeRefines,
 next_deadline_spec, the time loop against Clock: TCP-S2), Domain.lean
 (default_sized, horizon_years); then the three forks (Receive, Send,
-Board and RTT), each against the views of round 2. The RTT fork's three
-RttRel cases are already proved (item 60), and retry_below_spec is done
-(item 65).
+Board and RTT), each against the views of round 2. CROSS-H2's drains are
+done (up_rel, down_rel); fit them into SourceRefines when the assembly is
+written. The Send fork also proves the rest of Astra 14:41 TCP-H1 (item
+73: the gather ring's length framed through push/release/reset, and a
+write that passes the guard fits). The RTT fork's three RttRel cases and
+retry_below_spec are done.
 After that: the trunk (one finalize/enqueue lifting theorem over `Mid`:
 TCP-S3), the handshake, the shell loops and refines_of_cores, the cores,
 the top theorem and the witness runs.
 
-Count at the end of round 12: parts of Machines.Refines proved 0 of 9
+Count at the end of round 13: parts of Machines.Refines proved 0 of 9
 (SourceRefines' two drains are proved against Rel, up_rel and down_rel,
-but not yet assembled into the Refines field); event cores proved 0 of 30;
-witness runs built 0. The relation is written: Rel, Mid, machine,
-RelOver, startOf; RttRel's three cases proved; World inhabited.
+and the refusal half of Starts, valid_allowed; none assembled into a
+Refines field yet); event cores proved 0 of 30; witness runs built 0.
+The relation is written and inhabited (established_rel); World exists
+for every source and pair (world_for); E10 holds for every machine state
+(shell_stamps).
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
