@@ -3,7 +3,9 @@ import Http3EngineRefines.Live
 /-! # `handle`: the spec's `Engine.submit`
 
 `handle` is `prepare`, then `Output.reserve` on the charge, then `commit`.
-Both sides, for every event of the Rust `Event` type:
+Both sides, for every Rust event that names a spec event (`EventRel`; every
+Rust event but a `Frame` whose values name no spec frame, which
+`handle_unfit` and `handle_frame` cover):
 
 * taken: the spec steps to a connection the new engine state is related to;
 * refused: nothing changed, and the refusal is the spec's
@@ -48,7 +50,8 @@ def Handled {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS
        (∃ a', Http3Engine.Step c a e a' ∧ ¬ Output.Bounded (capacity s.config) a') ∧
          ∀ plan, refusal r = Output.refusal e (some plan))
 
-/-- `handle` against `Engine.submit`, for every event of the Rust type. -/
+/-- `handle` against `Engine.submit`, for every Rust event that names a
+spec event. -/
 theorem handle_refines (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event}
     (he : EventRel ev e) : ∃ out, Http3.handle s ev = ok out ∧ Handled c s a e out := by
   obtain ⟨o, ho, hp⟩ := prepare_prepared h he
@@ -76,5 +79,71 @@ theorem handle_refines (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : 
           fun plan => by simp [refusal, Output.refusal, hw]⟩⟩
     · obtain ⟨s', hs', -, rel⟩ := commit (hbi.mp rfl)
       exact ⟨(.Ok (), s'), by simp [hb, hs'], a', st, rel⟩
+
+/-! ## A Rust frame that names no spec frame
+
+`Frame` is the one Rust event some of whose values name no spec event: a
+SETTINGS value, GOAWAY ID or push ID above the variable-length-integer
+maximum, or an `Unknown` frame of a defined, non-reserved type
+(`frame_fits_iff`). For those, `handle_refines` has no `EventRel` to start
+from; `prepare_unfit` and `handle_unfit` say what happens: no transition,
+and `handle` refuses with the state unchanged. `handle_frame` is the case
+split over every Rust `Frame` event. -/
+
+theorem input_ready_frame (s : Engine ROWS LOWER UPPER) (w : U64) (f : fictionet_engine_http3.PeerFrame)
+    (d : Bool) : ∃ b, Http3.input_ready s (.Frame w f d) = ok b := by
+  unfold Http3.input_ready
+  cases s.restart_pending with
+  | some _ => exact ⟨_, rfl⟩
+  | none => exact ⟨_, by simp only [fictionet_engine_http3.peer_input, Http3.is_server, client_spec, bind_ok]; rfl⟩
+
+/-- `prepare` gives no transition for a Rust frame that names no spec
+frame, on every state. -/
+theorem prepare_unfit (h : Core c s a) (w : U64) {f : fictionet_engine_http3.PeerFrame} (d : Bool)
+    (hn : fictionet_engine_http3.frame_fits f = ok false) :
+    Http3.prepare s (.Frame w f d) = ok none := by
+  simp only [Http3.prepare]
+  by_cases hc : s.closed = true
+  · simp only [hc, ↓reduceIte]
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨b, hb⟩ := input_ready_frame s w f d
+    rw [hb, bind_ok]
+    cases b
+    · rfl
+    · simp only [↓reduceIte]; exact frame_unfit_none h w d hn
+
+/-- `handle` refuses a Rust frame that names no spec frame: `Pending`, as
+for every peer input with no transition, and the state is unchanged. -/
+theorem handle_unfit (h : Core c s a) (w : U64) {f : fictionet_engine_http3.PeerFrame} (d : Bool)
+    (hn : fictionet_engine_http3.frame_fits f = ok false) :
+    Http3.handle s (.Frame w f d) = ok (.Err .Pending, s) := by
+  unfold Http3.handle
+  rw [prepare_unfit h w d hn, bind_ok]
+  simp only [fictionet_engine_http3.world, bind_ok, Bool.false_eq_true, ↓reduceIte]
+
+/-- The refusal side is reached: a GOAWAY ID of 2^62, one past the
+variable-length-integer maximum (RFC 9000 section 16), names no spec frame,
+and `handle` refuses it on every state. -/
+theorem goaway_unfit (h : Core c s a) (w : U64) (d : Bool) :
+    Http3.handle s (.Frame w (.Goaway 4611686018427387904#u64) d) = ok (.Err .Pending, s) :=
+  handle_unfit h w d (by simp [fictionet_engine_http3.frame_fits, fictionet_engine_http3.VARINT_MAX])
+
+/-- Every Rust `Frame` event, on both sides: either it names a spec frame,
+and `handle` is `Engine.submit` for every spec event it names, or it names
+none, and `prepare` gives no transition and `handle` refuses with the state
+unchanged. -/
+theorem handle_frame (h : Rel c s a) (w : U64) (f : fictionet_engine_http3.PeerFrame) (d : Bool) :
+    (∃ v, FrameRel f v ∧ ∀ x rp, ∃ out, Http3.handle s (.Frame w f d) = ok out ∧
+        Handled c s a (.frame w.val v d x rp) out) ∨
+      ((¬ ∃ v, FrameRel f v) ∧ Http3.prepare s (.Frame w f d) = ok none ∧
+        Http3.handle s (.Frame w f d) = ok (.Err .Pending, s)) := by
+  obtain ⟨b, hb, hbi⟩ := frame_fits_spec f
+  cases b with
+  | true =>
+    obtain ⟨v, hv⟩ := hbi.mp rfl
+    exact Or.inl ⟨v, hv, fun x rp => handle_refines h ⟨v, x, rp, hv, rfl⟩⟩
+  | false =>
+    exact Or.inr ⟨fun hv => by simpa using hbi.mpr hv, prepare_unfit h.toCore w d hb,
+      handle_unfit h.toCore w d hb⟩
 
 end Http3EngineRefines

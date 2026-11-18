@@ -5,7 +5,8 @@ import Http3EngineRefines.Frame
 `frame_fits` is exactly "some spec frame is this Rust frame" (`FrameRel`):
 `frame_fits_iff`. Every Rust frame either names a spec frame, and the step
 theorems of `FrameStep.lean` and `LiveFrame.lean` cover it, or names none,
-and `prepare` refuses it (`frame_unfit_none`). A SETTINGS frame names a
+and `prepare_live` gives no transition for it (`frame_unfit_none`); `handle`
+then refuses it with the state unchanged (`handle_unfit` in `Handle.lean`). A SETTINGS frame names a
 spec frame exactly when every value it keeps is a variable-length integer
 (RFC 9114 section 7.2.4, RFC 9000 section 16): the witness entries are the
 kept values, a reserved identifier when the reader saw one, and a repeated
