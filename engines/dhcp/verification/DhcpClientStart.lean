@@ -385,6 +385,12 @@ def initial {B : Type} {OFFERS OUT : Usize} (cfg : ClientConfig)
     outputs := q, config := { cfg with prl := pr }, prl_filtered := fl,
     fallback_broadcast := fb, fallback_mask := fm, index := ix, scratch := v }
 
+/-- The Rust-only bookkeeping of a new client: no DHCPRELEASE counted,
+no chosen offer, every offer row empty. -/
+def Blank {B : Type} {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : Prop :=
+  s.release_ahead = 0#usize ∧ s.chosen = none ∧
+    ∀ j (hj : j < OFFERS.val), s.offers.val[j]'(by simp [s.offers.property, hj]) = none
+
 theorem initial_related {B : Type} {OFFERS OUT : Usize}
     (msg : Received B → DhcpEngineSpec.Message) {cfg : ClientConfig}
     {c : DhcpEngineSpec.ClientConfig} (hc : Corresponds OFFERS OUT cfg c)
@@ -416,7 +422,7 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
     (hc : Corresponds OFFERS OUT cfg c) :
     ∃ r, Client.new OFFERS OUT inst cl cfg = ok r ∧
       match r with
-      | some s => Related msg c s {}
+      | some s => Related msg c s {} ∧ Blank s
       | none => ¬ (c.Sound ∧ cfg.collect_milliseconds.val ≤ 4611686018427387904) := by
   unfold Client.new
   by_cases h0 : OFFERS = 0#usize
@@ -460,7 +466,9 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
             (Array.repeat 256#usize 0#u16) (Array.repeat 256#usize 0#u8))), ?_, ?_⟩
         · simp only [hb, ↓reduceIte, bind_ok, ha, hq, hv, hr, hm, fictionet_proto_dhcp.dhcp.Index.new]
           rfl
-        · exact initial_related msg hc hp.symm (by rw [hc.prl, hp]; rfl) hnone hqh hmax hfb (by simpa [alloc.vec.Vec.deref] using hmv) _
+        · exact ⟨initial_related msg hc hp.symm (by rw [hc.prl, hp]; rfl) hnone hqh hmax hfb
+            (by simpa [alloc.vec.Vec.deref] using hmv) _, rfl, rfl,
+            fun j hj => hnone j (by simpa [a.property] using hj)⟩
       | some list =>
         obtain ⟨w, hw, hwv⟩ := without_lease_codes_spec (alloc.vec.Vec.deref list)
         refine ⟨some (initial cfg (some list) (some w) a q v
@@ -469,7 +477,9 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
             (Array.repeat 256#usize 0#u16) (Array.repeat 256#usize 0#u8))), ?_, ?_⟩
         · simp only [hb, ↓reduceIte, bind_ok, hw, ha, hq, hv, hr, hm, fictionet_proto_dhcp.dhcp.Index.new]
           rfl
-        · refine initial_related msg hc hp.symm ?_ hnone hqh hmax hfb (by simpa [alloc.vec.Vec.deref] using hmv) _
+        · refine ⟨initial_related msg hc hp.symm ?_ hnone hqh hmax hfb
+            (by simpa [alloc.vec.Vec.deref] using hmv) _, rfl, rfl,
+            fun j hj => hnone j (by simpa [a.property] using hj)⟩
           rw [hc.prl, hp]
           simp only [Option.map_some, octs, Option.some.injEq]
           rw [hwv]

@@ -94,7 +94,7 @@ theorem begin_renewal_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         (.rebind (lease msg (s.config.fallback.val.map parameter) L))) := hw1
     obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw2 L.expires
     refine ⟨s3, by simp only [hs1, hs2, hs3, bind_ok, ↓reduceIte], h3, ?_⟩
-    exact ((⟨rfl, rfl, rfl⟩ : Keeps s (renewalStart s _)).trans ho1.keeps).trans (ks2.trans ks3)
+    exact ((⟨rfl, rfl, rfl, rfl⟩ : Keeps s (renewalStart s _)).trans ho1.keeps).trans (ks2.trans ks3)
   | false =>
     obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom1
       (k := Kind.Renew L.configuration.address L.server)
@@ -103,7 +103,7 @@ theorem begin_renewal_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         (.renew (lease msg (s.config.fallback.val.map parameter) L))) := hw1
     obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw2 L.t2
     refine ⟨s3, by simp only [hs1, hs2, hs3, bind_ok, Bool.false_eq_true, ↓reduceIte], h3, ?_⟩
-    exact ((⟨rfl, rfl, rfl⟩ : Keeps s (renewalStart s _)).trans ho1.keeps).trans (ks2.trans ks3)
+    exact ((⟨rfl, rfl, rfl, rfl⟩ : Keeps s (renewalStart s _)).trans ho1.keeps).trans (ks2.trans ks3)
 
 end Client
 

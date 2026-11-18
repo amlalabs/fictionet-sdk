@@ -122,7 +122,7 @@ theorem new_related {B : Type} (inst : core.convert.AsRef B (Slice U8))
   obtain ⟨r, hr, hm⟩ := new_starts 4#usize 16#usize inst cl msg config spec corresponds
   cases r with
   | none => exact absurd ⟨spec_sound, by decide⟩ hm
-  | some s => exact ⟨s, hr, hm⟩
+  | some s => exact ⟨s, hr, hm.1⟩
 
 /-- The new client meets every hypothesis of `fire_expiry`, and its
 translated `fire` takes the spec's `ClientPump.done`: no timer is due in
@@ -142,7 +142,7 @@ theorem new_fire {B : Type} (inst : core.convert.AsRef B (Slice U8))
   obtain ⟨b, s', hf, hres⟩ := fire_expiry entropy_rel hr
     (by simp [Within, limit]) hstart (by simp [DhcpEngineSpec.ClientOutputBound.charge,
       DhcpEngineSpec.ClientOutputBound.reserved, spec]) (Or.inl hk)
-  rcases hres with ⟨hb, hss, -⟩ | ⟨-, a', ht, -⟩
+  rcases hres with ⟨hb, hss, -⟩ | ⟨-, -, a', ht, -⟩
   · rw [hb, hss] at hf
     exact ⟨s, hs, hf, .done _ hk⟩
   · cases ht <;> simp_all

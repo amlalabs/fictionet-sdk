@@ -30,20 +30,6 @@ def Faithful {B : Type} (cl : core.clone.Clone B) (msg : Received B → DhcpEngi
     Prop :=
   ∀ m : Received B, ∃ b, cl.clone m.payload = ok b ∧ msg ⟨b, m.reading⟩ = msg m
 
-/-- What a collected offer's own fields say about its message. -/
-structure OfferFact {B : Type} (msg : Received B → DhcpEngineSpec.Message)
-    (c : DhcpEngineSpec.ClientConfig) (o : Offer B) : Prop where
-  server : (msg o.message).serverId = some (w32 o.server)
-  acceptable : o.acceptable = DhcpEngineSpec.acceptableOffer c (msg o.message)
-  xid : (msg o.message).xid = w32 o.message.reading.header.xid
-  yiaddr : (msg o.message).yiaddr = w32 o.message.reading.header.yiaddr
-
-/-- Every collected offer's fields agree with its message. -/
-def OfferFacts {B : Type} {OFFERS OUT : Usize} (msg : Received B → DhcpEngineSpec.Message)
-    (c : DhcpEngineSpec.ClientConfig) (s : Client B OFFERS OUT) : Prop :=
-  ∀ i (hi : i < OFFERS.val) o,
-    s.offers.val[i]'(by simp [s.offers.property, hi]) = some o → OfferFact msg c o
-
 section Client
 
 variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)}
@@ -159,7 +145,8 @@ theorem choose_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     ∃ s', Client.choose inst cl einst s e row = ok s' ∧
       Related msg c s' (DhcpEngineSpec.chooseOffer c r a (msg o.message)) ∧
       (∀ o', s'.chosen = some o' → OfferFact msg c o') ∧
-      s'.offers = s.offers ∧ s'.offer_count = s.offer_count := by
+      s'.offers = s.offers ∧ s'.offer_count = s.offer_count ∧
+      s'.release_ahead = s.release_ahead := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨o', hc, hm, hrd, hsv, hacc⟩ := offer_clone hf o
   have hfact' : OfferFact msg c o' :=
@@ -197,7 +184,7 @@ theorem choose_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2
     (by obtain ⟨hn, hi, -⟩ := hw; exact ⟨hn, hi, by simp [DhcpEngineSpec.emitClient, limit]⟩)
   have k23 := ks2.trans ks3
-  refine ⟨s3, ?_, h3, ?_, k23.offers, k23.count⟩
+  refine ⟨s3, ?_, h3, ?_, k23.offers, k23.count, k23.ahead⟩
   rotate_left
   · intro o2 ho2
     have : s1.chosen = some o2 := k23.chosen ▸ ho2

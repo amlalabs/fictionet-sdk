@@ -33,7 +33,8 @@ theorem restart_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related msg c s a) (hw : Within a) (d : U64)
     (hd : d.val ≤ 10000) :
     ∃ s', Client.restart inst cl einst s e d = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.restartClient r a d.val) ∧ s'.outputs = s.outputs := by
+      Related msg c s' (DhcpEngineSpec.restartClient r a d.val) ∧ s'.outputs = s.outputs ∧
+      Frame msg c s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨hnow, hidx, -⟩ := within_view hw
   obtain ⟨j, hj, hjv⟩ := draw_spec he s.entropy_index 9000#u64
@@ -56,7 +57,8 @@ theorem restart_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       next_at := some i2, phase := Phase.Init, entropy_index := i3, lease := none,
       candidate := none, chosen := none, remembered := none, offers := a',
       offer_count := 0#usize, choose_at := none, tries := 0#u64, started_at := s.now,
-      known_tried := false, inform_address := none }, ?_, ?_, rfl⟩
+      known_tried := false, inform_address := none }, ?_, ?_, rfl,
+    Frame.of_empty rfl hnone (Or.inr rfl)⟩
   · unfold Client.restart
     simp only [hj, hi, hi1, hi2, hi3, bind_ok, hclear]
   · refine ⟨h.fixed, ⟨by simp, fun k hk => ⟨fun h => by simp at h,
@@ -74,7 +76,8 @@ theorem expire_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     ∃ s', Client.expire inst cl einst s e address = ok s' ∧
       Related msg c s' (DhcpEngineSpec.restartClient r
         { a with previousAddress := some (w32 address),
-                 outputs := a.outputs ++ [.notice (.stopAddress (w32 address))] } 0) := by
+                 outputs := a.outputs ++ [.notice (.stopAddress (w32 address))] } 0) ∧
+      Frame msg c s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
     simpa [view, h.fixed.config.outputCapacity] using hroom
@@ -94,8 +97,8 @@ theorem expire_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       { view msg s xs with
         previousAddress := some (w32 address)
         outputs := (view msg s xs).outputs ++ [.notice (.stopAddress (w32 address))] } := hw
-  obtain ⟨s', hs', hr', -⟩ := restart_spec (inst := inst) (cl := cl) he h1 hw1 0#u64 (by simp)
-  refine ⟨s', ?_, by simpa using hr'⟩
+  obtain ⟨s', hs', hr', -, hfr⟩ := restart_spec (inst := inst) (cl := cl) he h1 hw1 0#u64 (by simp)
+  refine ⟨s', ?_, by simpa using hr', (Frame.of_eq rfl rfl (Or.inl rfl) : Frame msg c s s1).trans hfr⟩
   unfold Client.expire Client.notice
   simp only [hpush, bind_ok]
   exact hs'
@@ -140,7 +143,8 @@ theorem fire_expiry (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       DhcpEngineSpec.timerKind c a = some .candidateExpire) :
     ∃ b s', Client.fire inst cl einst s e = ok (b, s') ∧
       ((b = false ∧ s' = s ∧ DhcpEngineSpec.timerKind c a = none) ∨
-        (b = true ∧ ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a')) := by
+        (b = true ∧ Frame msg c s s' ∧
+          ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a')) := by
   obtain ⟨t, ht, htk⟩ := timer_spec (inst := inst) (cl := cl) h hstart
   unfold Client.fire
   rw [ht]
@@ -163,9 +167,9 @@ theorem fire_expiry (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         cases hsl : s.lease with
         | none => simp [view, hsl] at hl
         | some L => exact ⟨L, rfl, by simpa [view, hsl] using hl.symm⟩
-      obtain ⟨s', hs', hr'⟩ := expire_spec (inst := inst) (cl := cl) he h hw
+      obtain ⟨s', hs', hr', hfr⟩ := expire_spec (inst := inst) (cl := cl) he h hw
         (room_of_charge hl hcharge) L.configuration.address
-      refine ⟨true, s', ?_, Or.inr ⟨rfl, _, DhcpEngineSpec.ClientTimer.expire _ _ hke hl, ?_⟩⟩
+      refine ⟨true, s', ?_, Or.inr ⟨rfl, hfr, _, DhcpEngineSpec.ClientTimer.expire _ _ hke hl, ?_⟩⟩
       · simp only [hL, bind_ok]
         have hs : ({ s with lease := some L } : Client B OFFERS OUT) = s := by rw [← hL]
         simp only [uncurry_apply_pair]
@@ -175,8 +179,8 @@ theorem fire_expiry (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     | CandidateExpire =>
       have hkc : DhcpEngineSpec.timerKind c a = some .candidateExpire := by
         simpa [timerKind] using htk.symm
-      obtain ⟨s', hs', hr', -⟩ := restart_spec (inst := inst) (cl := cl) he h hw 0#u64 (by simp)
-      refine ⟨true, s', ?_, Or.inr ⟨rfl, _, DhcpEngineSpec.ClientTimer.candidateExpire _ hkc,
+      obtain ⟨s', hs', hr', -, hfr⟩ := restart_spec (inst := inst) (cl := cl) he h hw 0#u64 (by simp)
+      refine ⟨true, s', ?_, Or.inr ⟨rfl, hfr, _, DhcpEngineSpec.ClientTimer.candidateExpire _ hkc,
         by simpa using hr'⟩⟩
       cases hsl : s.lease with
       | none =>
