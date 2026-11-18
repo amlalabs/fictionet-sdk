@@ -2583,39 +2583,139 @@ anti-amplification limit for its address. -/
 def ExpansionBlocked (s : Machine) (address : Address) (bytes : Nat) : Prop :=
   s.validated address = false ∧ 3 * s.receivedBytes address < s.sentBytes address + (1200 - bytes)
 
-/-- RFC 9000 sections 17.2 and 17.3.1; RFC 9001 section 5.4.2: a lower bound
-on the size of a protected packet with this header. A long header has a first
-byte, a 4-byte version, two connection ID lengths with the IDs, a Length field
-of at least one byte and, for Initial packets, a Token Length of at least one
-byte with the token; a short header has a first byte and the Destination
-Connection ID. "packets are padded so that the combined lengths of the encoded
-packet number and protected payload is at least 4 bytes longer than the
-sample" of 16 bytes, so 20 bytes follow the header. -/
-def MinPacketBytes (space : Space) (destinationId sourceId token : List UInt8) : Nat :=
-  20 + match space with
-    | .application => 1 + destinationId.length
-    | .handshake => 8 + destinationId.length + sourceId.length
-    | .initial => 9 + destinationId.length + sourceId.length + token.length
+/-! ### Packet sizes, from the encoding (RFC 9000 sections 12.4, 16, 17 and 19)
 
-/-- Engine choice (RFC 9000 sections 8.1.2, 14.1 and 17.2.5.2): the token
-leaves room for an Initial packet in a datagram of 1200 bytes, the size every
-QUIC path carries (section 14), whatever connection ID the server picks (at
-most 20 bytes, section 17.2). The token "MUST be repeated by the client in all
-Initial packets it sends" (section 8.1.2) and the RFC sets no limit on it, so a
-client that took a longer one could send no Initial packet at all. -/
+`Step.send` charges a packet exactly the bytes its encoding takes:
+`PacketBytes` of the header and `FramesBytes` of the frames. PADDING is a
+frame of one byte (section 19.1), so a padded packet lists its PADDING frames.
+QuicConnProtocol `packet_bytes_image` builds the protocol spec's packet image
+(QuicSpec `PacketImage`, `FramesEnc`) of exactly that length. -/
+
+/-- RFC 9000 section 16, Table 4: the shortest length of a variable-length
+integer. -/
+def VarintBytes (v : Nat) : Nat :=
+  if v < 2^6 then 1 else if v < 2^14 then 2 else if v < 2^30 then 4 else 8
+
+theorem varint_bytes_pos (v : Nat) : 1 ≤ VarintBytes v := by
+  unfold VarintBytes; split <;> try omega
+  split <;> try omega
+  split <;> omega
+
+theorem varint_bytes_le (v : Nat) : VarintBytes v ≤ 8 := by
+  unfold VarintBytes; split <;> try omega
+  split <;> try omega
+  split <;> omega
+
+/-- RFC 9000 sections 12.4, 16 and 19: the bytes a frame takes as this engine
+writes it. The Frame Type is one byte (section 12.4: a frame type "MUST use the
+shortest possible encoding", and every type of RFC 9000 is below 64). Engine
+choice (section 16: "Values do not need to be encoded on the minimum number of
+bytes"): every other integer takes its shortest length, and a STREAM frame
+always has a Length field and has an Offset field exactly when the offset is
+not zero (section 19.8). -/
+def FrameBytes : Frame → Nat
+  | .padding | .ping | .handshakeDone => 1
+  | .ack largest delay first ranges ecn =>
+      1 + VarintBytes largest + VarintBytes delay + VarintBytes ranges.length + VarintBytes first +
+        (ranges.map (fun r => VarintBytes r.gap + VarintBytes r.len)).sum +
+        (match ecn with
+          | some e => VarintBytes e.ect0 + VarintBytes e.ect1 + VarintBytes e.ce
+          | none => 0)
+  | .crypto offset data => 1 + VarintBytes offset + VarintBytes data.length + data.length
+  | .newToken token => 1 + VarintBytes token.length + token.length
+  | .newConnectionId sequence retire cid token =>
+      1 + VarintBytes sequence + VarintBytes retire + 1 + cid.length + token.length
+  | .retireConnectionId sequence => 1 + VarintBytes sequence
+  | .pathChallenge data | .pathResponse data => 1 + data.length
+  | .connectionCloseQuic error frameType reason =>
+      1 + VarintBytes error + VarintBytes frameType + VarintBytes reason.length + reason.length
+  | .connectionCloseApp code reason => 1 + VarintBytes code + VarintBytes reason.length + reason.length
+  | .resetStream id error size => 1 + VarintBytes id + VarintBytes error + VarintBytes size
+  | .stopSending id error => 1 + VarintBytes id + VarintBytes error
+  | .stream id offset data _ =>
+      1 + VarintBytes id + (if offset = 0 then 0 else VarintBytes offset) +
+        VarintBytes data.length + data.length
+  | .maxData maximum | .dataBlocked maximum => 1 + VarintBytes maximum
+  | .maxStreamData id maximum | .streamDataBlocked id maximum =>
+      1 + VarintBytes id + VarintBytes maximum
+  | .maxStreams _ maximum | .streamsBlocked _ maximum => 1 + VarintBytes maximum
+  | .unknown _ => 1
+
+/-- RFC 9000 section 12.4: a payload is its frames, one after another. -/
+def FramesBytes (frames : List Frame) : Nat := (frames.map FrameBytes).sum
+
+theorem frames_bytes_append (a b : List Frame) :
+    FramesBytes (a ++ b) = FramesBytes a + FramesBytes b := by
+  simp [FramesBytes]
+
+theorem frames_bytes_padding (k : Nat) : FramesBytes (List.replicate k .padding) = k := by
+  simp [FramesBytes, FrameBytes]
+
+/-- RFC 9001 section 5.3: each AEAD of QUIC versions 1 and 2 (AES-128-GCM,
+AES-256-GCM, ChaCha20-Poly1305 and AES-128-CCM) adds a 16-byte tag. -/
+def TagBytes : Nat := 16
+
+/-- RFC 9000 sections 17.2, 17.2.2, 17.2.4 and 17.3.1; RFC 9001 section 5.3:
+the bytes of a protected packet whose Packet Number field is `numberBytes`
+long and whose frames take `payload` bytes. A long header has its first byte,
+the Version (4 bytes), the Destination and Source Connection ID Lengths (one
+byte each) with the IDs, for Initial packets the Token Length and the Token,
+and the Length, which covers the Packet Number and the protected payload. A
+short header has its first byte and the Destination Connection ID. Engine
+choice (section 16): the Token Length and Length take their shortest
+encodings. -/
+def PacketBytes (space : Space) (destinationId sourceId token : List UInt8)
+    (numberBytes payload : Nat) : Nat :=
+  let body := numberBytes + payload + TagBytes
+  match space with
+  | .application => 1 + destinationId.length + body
+  | .handshake => 7 + destinationId.length + sourceId.length + VarintBytes body + body
+  | .initial =>
+      7 + destinationId.length + sourceId.length + VarintBytes token.length + token.length +
+        VarintBytes body + body
+
+/-- RFC 9001 section 5.4.2: "packets are padded so that the combined lengths of
+the encoded packet number and protected payload is at least 4 bytes longer than
+the sample" of 16 bytes; the AEAD tag is 16 of them. -/
+def SampleRoom (numberBytes payload : Nat) : Prop := 4 ≤ numberBytes + payload
+
+/-- The largest frames the duties put in a client's Initial packet, besides
+PADDING: an ACK frame with one gap and ECN counts, every integer taking eight
+bytes (the most QuicConnDuties `ackFor` takes), and a CRYPTO frame with one
+byte at offset 0, the start of the ClientHello (RFC 9000 section 17.2.2).
+They take 70 bytes, and they are well formed (`WellFormedFrame`). -/
+def InitialDutyFrames : List Frame :=
+  [.ack (2^62 - 1) (2^62 - 1) (2^30) [⟨2^30, 2^30⟩] (some ⟨2^62 - 1, 2^62 - 1, 2^62 - 1⟩),
+    .crypto 0 [0]]
+
+theorem initial_duty_frames_bytes : FramesBytes InitialDutyFrames = 70 := by
+  simp [FramesBytes, InitialDutyFrames, FrameBytes, VarintBytes]
+
+/-- Engine choice (RFC 9000 sections 8.1.2, 14.1, 17.2.2 and 17.2.5.2): the
+token leaves room, in a datagram of 1200 bytes (the size every QUIC path
+carries, section 14), for the client's first Initial packet with its duty
+frames (`InitialDutyFrames`) and a four-byte packet number, whatever
+connection ID the server picks (at most 20 bytes, section 17.2). The token
+"MUST be repeated by the client in all Initial packets it sends" (section
+8.1.2) and the RFC sets no limit on it, so a client that took a longer one
+could not send its first Initial packet. -/
 def InitialTokenFits (localId token : List UInt8) : Prop :=
-  ∀ cid : List UInt8, cid.length ≤ 20 → MinPacketBytes .initial cid localId token ≤ 1200
+  ∀ cid : List UInt8, cid.length ≤ 20 →
+    PacketBytes .initial cid localId token 4 (FramesBytes InitialDutyFrames) ≤ 1200
 
-/-- `InitialTokenFits` is a bound on the two lengths alone. -/
+/-- `InitialTokenFits` is a bound on the two lengths alone: 119 bytes of the
+packet are not the client's ID, the Token Length or the token. -/
 theorem initial_token_fits_iff (localId token : List UInt8) :
-    InitialTokenFits localId token ↔ 49 + localId.length + token.length ≤ 1200 := by
+    InitialTokenFits localId token ↔
+      119 + localId.length + VarintBytes token.length + token.length ≤ 1200 := by
+  have body : VarintBytes 90 = 2 := by decide
   constructor
   · intro h
     have := h (List.replicate 20 0) (by simp)
-    simp [MinPacketBytes] at this
+    simp only [PacketBytes, initial_duty_frames_bytes, TagBytes, Nat.reduceAdd, body, List.length_replicate] at this
     omega
   · intro h cid len
-    simp [MinPacketBytes]
+    simp only [PacketBytes, initial_duty_frames_bytes, TagBytes, Nat.reduceAdd, body]
     omega
 
 instance (localId token : List UInt8) : Decidable (InitialTokenFits localId token) :=
@@ -2714,7 +2814,8 @@ def Coalescable (s : Machine) : Prop :=
     (∀ q ∈ s.datagram, q.destinationId = header.destinationId ∧ q.address = header.address) ∧
     (0 < bytes ∧
       (s.config.largeConfidentiality = true → bytes ≤ 2^11) ∧
-      MinPacketBytes space header.destinationId header.sourceId header.token ≤ bytes ∧
+      (bytes = PacketBytes space header.destinationId header.sourceId header.token (header.bits / 8)
+          (FramesBytes frames) ∧ SampleRoom (header.bits / 8) (FramesBytes frames)) ∧
       (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
       (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527) ∧
     SendPermit s header.address bytes frames ∧
@@ -3088,9 +3189,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (lastShort : ∀ q ∈ s.datagram, q.space ≠ .application)
       (onePerLevel : ∀ q ∈ s.datagram, q.space ≠ space)
       (sameId : ∀ q ∈ s.datagram, q.destinationId = header.destinationId ∧ q.address = header.address)
+      -- RFC 9000 sections 12.4, 14, 16, 17 and 19; RFC 9001 sections 5.3 and
+      -- 5.4.2: the packet is charged the bytes of its encoding (`PacketBytes`,
+      -- PADDING frames included) and leaves room for the header protection
+      -- sample; the datagram fits the path and the peer's limit.
       (packetSize : 0 < bytes ∧
         (s.config.largeConfidentiality = true → bytes ≤ 2^11) ∧
-        MinPacketBytes space header.destinationId header.sourceId header.token ≤ bytes ∧
+        (bytes = PacketBytes space header.destinationId header.sourceId header.token (header.bits / 8)
+          (FramesBytes frames) ∧ SampleRoom (header.bits / 8) (FramesBytes frames)) ∧
         (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
         (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527)
       (permit : SendPermit s header.address bytes frames)

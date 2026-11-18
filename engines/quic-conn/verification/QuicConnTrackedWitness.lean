@@ -84,12 +84,63 @@ def hdr (n : Nat) : Header :=
   { address := addr, destinationId := cid, sourceId := own, token := [], bits := 8,
     truncated := n, keyPhase := false }
 
-def chFrames : List Frame := [.crypto 0 hello]
+/-- `k` PADDING frames (RFC 9000 section 19.1), one byte each. Irreducible, so
+that evaluation never spells out a thousand of them; the lemmas below are what
+the proofs use. -/
+@[irreducible] def pad (k : Nat) : List Frame := List.replicate k .padding
 
-/-- A padded PING: ack-eliciting and in flight. -/
-def pingFrames : List Frame := [.ping, .padding]
+theorem pad_eq (k : Nat) : pad k = List.replicate k .padding := by unfold pad; rfl
 
-def closeFrames : List Frame := [.connectionCloseQuic 0 0 []]
+@[simp] theorem mem_pad : f ∈ pad k ↔ k ≠ 0 ∧ f = .padding := by
+  rw [pad_eq]; exact List.mem_replicate
+
+@[simp] theorem pad_any (p : Frame → Bool) : (pad k).any p = if k = 0 then false else p .padding := by
+  rw [pad_eq]; simp [List.any_replicate]
+
+@[simp] theorem pad_all (p : Frame → Bool) : (pad k).all p = if k = 0 then true else p .padding := by
+  rw [pad_eq]; simp [List.all_replicate]
+
+@[simp] theorem pad_filter (p : Frame → Bool) : (pad k).filter p = if p .padding then pad k else [] := by
+  rw [pad_eq]; simp [List.filter_replicate]
+
+@[simp] theorem pad_filterMap {α : Type} (f : Frame → Option α) (h : f .padding = none) :
+    (pad k).filterMap f = [] := by
+  rw [pad_eq]; simp [h]
+
+@[simp] theorem pad_bytes : FramesBytes (pad k) = k := by rw [pad_eq]; exact frames_bytes_padding k
+
+@[simp] theorem frames_bytes_cons (f : Frame) (fs : List Frame) :
+    FramesBytes (f :: fs) = FrameBytes f + FramesBytes fs := by simp [FramesBytes]
+
+@[simp] theorem frames_bytes_nil : FramesBytes [] = 0 := rfl
+
+/-- PADDING changes no connection state (`sendFrameState`). -/
+theorem pad_foldl (g : Machine → Frame → Machine) (s : Machine) (h : ∀ x, g x .padding = x) :
+    (pad k).foldl g s = s := by
+  rw [pad_eq]
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [List.replicate_succ, List.foldl_cons, h]; exact ih
+
+@[simp] theorem pad_foldl_send (a : Address) (s : Machine) : (pad k).foldl (sendFrameState a) s = s :=
+  pad_foldl _ s (fun _ => rfl)
+
+@[simp] theorem pad_foldl_lose (s : Machine) : (pad k).foldl loseFrame s = s :=
+  pad_foldl _ s (fun _ => rfl)
+
+/-- The ClientHello's CRYPTO frame alone (7 bytes). -/
+def chCore : List Frame := [.crypto 0 hello]
+
+/-- RFC 9000 section 14.1: the ClientHello padded to a 1200-byte Initial packet.
+With this header (8-byte IDs, no token, one-byte packet number) the frames
+take 1157 bytes (`PacketBytes`). -/
+def chFrames : List Frame := chCore ++ pad 1150
+
+/-- A padded PING, 1200 bytes: ack-eliciting and in flight. -/
+def pingFrames : List Frame := [.ping] ++ pad 1156
+
+/-- A CONNECTION_CLOSE, padded to 1200 bytes. -/
+def closeFrames : List Frame := [.connectionCloseQuic 0 0 []] ++ pad 1153
 
 def c0 : Machine := initial .client .aes128Gcm cfg own cid cid [] addr false
 
@@ -126,12 +177,14 @@ def k8 : Machine := flushed k7 1200 addr
 
 set_option linter.unusedSimpArgs false in
 /-- Evaluates the premises of a step on this file's concrete states. -/
-macro "wsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [c9, c8, c7, c6, c5, c4, c3, c2, c1, c0, k6, k7, k8,
-  rec0, rec1, initial, hdr, chFrames, pingFrames, closeFrames, hello, cfg, addr, cid, own,
+macro "wsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, c9, c8, c7, c6, c5, c4, c3, c2, c1, c0, k6, k7, k8,
+  rec0, rec1, initial, hdr, chFrames, chCore, pingFrames, closeFrames, hello, cfg, addr, cid, own,
+  List.foldl_append, frames_bytes_append, FrameBytes,
+  PacketBytes, TagBytes, SampleRoom, VarintBytes,
   recordSend, flushed, closing, lose, loseFrame, expirePaths, CurrentBytes, OutstandingBytes,
   FlightBytes, SpaceFlight, Live, Retiring, KeysSpent, Unusable, SendFrame, FrameAllowed,
   WellFormedFrame, OldLevelFrame, UsableDestination, ActivePeer, PeerCid, NumberEncoding,
-  IdOnPath, Probing, ProbingFrame, MinPacketBytes, SendPermit, InFlight, CountsInFlight,
+  IdOnPath, Probing, ProbingFrame, SendPermit, InFlight, CountsInFlight,
   Eliciting, CloseFrame, ExceedsConfidentiality, SpaceAead, InitialWindow, Error.code,
   Error.Transport, SentHeld, setAt, usableCid, IdleDue, EffectiveIdle, sendFrameState, Tracked, Space.rank,
   List.range_succ, List.range_zero] $[$loc]?)
@@ -310,7 +363,7 @@ def cpkt (n : Nat) (frames : List Frame) : Packet :=
     token := [], generation := 0, fixedBit := true, reservedZero := true, authenticated := true,
     frames }
 
-def p0 : Packet := cpkt 0 chFrames
+def p0 : Packet := cpkt 0 chCore
 def p1 : Packet := cpkt 1 [.ping]
 def p2 : Packet := cpkt 2 [.ping]
 
@@ -338,32 +391,33 @@ noncomputable def received (s : Machine) (p : Packet) (target : Machine) : Machi
      else recordReceive target p false) p false)
 
 noncomputable def s1 : Machine := received s0 p0 s0f
-noncomputable def s2 : Machine := recordSend s1 .initial 0 100 (shdr 0) (ackTo 0)
-noncomputable def s3 : Machine := flushed s2 100 addr
+noncomputable def s2 : Machine := recordSend s1 .initial 0 39 (shdr 0) (ackTo 0)
+noncomputable def s3 : Machine := flushed s2 39 addr
 noncomputable def s4 : Machine := received s3 p1 s3
-noncomputable def s5 : Machine := recordSend s4 .initial 1 100 (shdr 1) (ackTo 1)
-noncomputable def s6 : Machine := flushed s5 100 addr
+noncomputable def s5 : Machine := recordSend s4 .initial 1 39 (shdr 1) (ackTo 1)
+noncomputable def s6 : Machine := flushed s5 39 addr
 noncomputable def s7 : Machine := received s6 p2 s6
-noncomputable def s8 : Machine := recordSend s7 .initial 2 100 (shdr 2) (ackTo 2)
-noncomputable def s9 : Machine := flushed s8 100 addr
+noncomputable def s8 : Machine := recordSend s7 .initial 2 39 (shdr 2) (ackTo 2)
+noncomputable def s9 : Machine := flushed s8 39 addr
 
 /-- The table the old rule (a row for every live send) would hold before the
 third ACK: the first two ACK packets, outstanding, since nothing acknowledges
 an ACK-only packet. -/
 def oldTable : Space → Nat → Option Sent :=
   setAt (fun _ _ => none) .initial (fun k =>
-    if k = 0 then some ⟨100, 0, 0, 0, ackTo 0, false, false, addr⟩
-    else if k = 1 then some ⟨100, 0, 0, 0, ackTo 1, false, false, addr⟩ else none)
+    if k = 0 then some ⟨39, 0, 0, 0, ackTo 0, false, false, addr⟩
+    else if k = 1 then some ⟨39, 0, 0, 0, ackTo 1, false, false, addr⟩ else none)
 
 noncomputable def old7 : Machine := { s7 with sent := oldTable }
 
 /-- Evaluates the premises of a step on the server's concrete states. -/
-macro "ssimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [s9, s8, s7, s6, s5,
+macro "ssimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, s9, s8, s7, s6, s5,
   s4, s3, s2, s1, s0f, s0, old7, oldTable, received, p0, p1, p2, cpkt, shdr, ackTo, initial,
-  chFrames, hello, cfg, addr, cid, own, TlsFit.rxCrypto, creditNew, creditBytes, Known,
+  chCore, hello, cfg, addr, cid, own, TlsFit.rxCrypto, creditNew, creditBytes, Known,
   observePath, recordReceive, applyGeneration, discard, recordSend, flushed, Live, Retiring,
   KeysSpent, Unusable, SendFrame, FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination,
-  ActivePeer, PeerCid, NumberEncoding, IdOnPath, Probing, ProbingFrame, MinPacketBytes,
+  ActivePeer, PeerCid, NumberEncoding, IdOnPath, Probing, ProbingFrame, FrameBytes,
+  PacketBytes, TagBytes, SampleRoom, VarintBytes,
   SendPermit, InFlight, CountsInFlight, Eliciting, CloseFrame, ExceedsConfidentiality, SpaceAead,
   InitialWindow, SentHeld, setAt, usableCid, sendFrameState, Tracked, Space.rank, TruthfulAck, Processed, AckCurrent,
   AckDelay, AckRanges, AckIntervals, AckTail, AckTailValid, Covers, Frame.ackCovers,
@@ -398,14 +452,14 @@ theorem recv0 : ∃ out, Step s0 (.packet p0) out s1 := by
     rfl (by ssimp) (by ssimp) (by ssimp) (by ssimp) (by ssimp) (by ssimp) rfl
     (by intro full; ssimp at full) frames (fun h => by cases h) (by ssimp)⟩
 
-theorem sendA0 : Step s1 (.send .initial 0 100 (shdr 0) (ackTo 0))
-    (sendOut s1 .initial 0 100 (shdr 0) (ackTo 0)) s2 := by
+theorem sendA0 : Step s1 (.send .initial 0 39 (shdr 0) (ackTo 0))
+    (sendOut s1 .initial 0 39 (shdr 0) (ackTo 0)) s2 := by
   apply Step.send (after := 1) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> ssimp))
     (reserve := .next (by ssimp) (by decide) (fun _ => rfl))
     (room := fun _ inFlight => absurd inFlight (by ssimp))
   all_goals first | (ssimp; done) | (ssimp; intro higher; (cases higher <;> simp); done) | (ssimp; omega) | (ssimp; exact ⟨1, by simp⟩) | (ssimp; exact ⟨2, by simp⟩)
 
-theorem sflush0 : Step s2 (.flush 100) [.datagram 100 addr] s3 := by
+theorem sflush0 : Step s2 (.flush 39) [.datagram 39 addr] s3 := by
   refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals ssimp
 
@@ -419,14 +473,14 @@ theorem recv1 : ∃ out, Step s3 (.packet p1) out s4 := by
     (by intro full; ssimp at full) frames (fun h => by cases h) (by ssimp)⟩
 
 set_option maxHeartbeats 2000000 in
-theorem sendA1 : Step s4 (.send .initial 1 100 (shdr 1) (ackTo 1))
-    (sendOut s4 .initial 1 100 (shdr 1) (ackTo 1)) s5 := by
+theorem sendA1 : Step s4 (.send .initial 1 39 (shdr 1) (ackTo 1))
+    (sendOut s4 .initial 1 39 (shdr 1) (ackTo 1)) s5 := by
   apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> ssimp))
     (reserve := .next (by ssimp) (by decide) (fun h => by ssimp at h))
     (room := fun _ inFlight => absurd inFlight (by ssimp))
   all_goals first | (ssimp; done) | (ssimp; intro higher; (cases higher <;> simp); done) | (ssimp; omega) | (ssimp; exact ⟨1, by simp⟩) | (ssimp; exact ⟨2, by simp⟩)
 
-theorem sflush1 : Step s5 (.flush 100) [.datagram 100 addr] s6 := by
+theorem sflush1 : Step s5 (.flush 39) [.datagram 39 addr] s6 := by
   refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals ssimp
 
@@ -440,8 +494,8 @@ theorem recv2 : ∃ out, Step s6 (.packet p2) out s7 := by
     (by intro full; ssimp at full) frames (fun h => by cases h) (by ssimp)⟩
 
 set_option maxHeartbeats 2000000 in
-theorem sendA2 : Step s7 (.send .initial 2 100 (shdr 2) (ackTo 2))
-    (sendOut s7 .initial 2 100 (shdr 2) (ackTo 2)) s8 := by
+theorem sendA2 : Step s7 (.send .initial 2 39 (shdr 2) (ackTo 2))
+    (sendOut s7 .initial 2 39 (shdr 2) (ackTo 2)) s8 := by
   apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> ssimp))
     (reserve := .next (by ssimp) (by decide) (fun h => by ssimp at h))
     (room := fun _ inFlight => absurd inFlight (by ssimp))
@@ -449,7 +503,7 @@ theorem sendA2 : Step s7 (.send .initial 2 100 (shdr 2) (ackTo 2))
       by simp [Frame.ackCovers, Frame.ackRanges, AckIntervals, AckTail]⟩)
   all_goals first | (ssimp; done) | (ssimp; intro higher; (cases higher <;> simp); done) | (ssimp; omega) | ssimp
 
-theorem sflush2 : Step s8 (.flush 100) [.datagram 100 addr] s9 := by
+theorem sflush2 : Step s8 (.flush 39) [.datagram 39 addr] s9 := by
   refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals ssimp
 
@@ -478,12 +532,12 @@ theorem old_rule_full : ¬ AtMost (SentHeld old7) (old7.config.sentLimit - 1) :=
   have e : old7.config.sentLimit - 1 = 1 := by ssimp
   rw [e]
   exact not_atMost_one (a := (Space.initial, 0)) (b := (Space.initial, 1)) (by simp)
-    ⟨⟨100, 0, 0, 0, ackTo 0, false, false, addr⟩, by ssimp, rfl, rfl⟩
-    ⟨⟨100, 0, 0, 0, ackTo 1, false, false, addr⟩, by ssimp, rfl, rfl⟩
+    ⟨⟨39, 0, 0, 0, ackTo 0, false, false, addr⟩, by ssimp, rfl, rfl⟩
+    ⟨⟨39, 0, 0, 0, ackTo 1, false, false, addr⟩, by ssimp, rfl, rfl⟩
 
 /-- The current rule sends that third ACK from the same state:
 `ack_send_ignores_table` carries `sendA2` to the old table. -/
-theorem old_table_still_sends : ∃ out t, Step old7 (.send .initial 2 100 (shdr 2) (ackTo 2)) out t :=
+theorem old_table_still_sends : ∃ out t, Step old7 (.send .initial 2 39 (shdr 2) (ackTo 2)) out t :=
   ack_send_ignores_table sendA2 (by ssimp) oldTable (fun client => by ssimp at client)
     (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> ssimp)
 
@@ -499,19 +553,51 @@ theorem old_table_still_sends : ∃ out t, Step old7 (.send .initial 2 100 (shdr
 #print axioms old_table_still_sends
 
 
-/-! ## A Retry token an Initial can carry (Fable decision 5; RFC 9000 sections 8.1.2, 14.1, 17.2.5.2) -/
+/-! ## A Retry token an Initial can carry (Fable decision 5; RFC 9000 sections 8.1.2, 14.1, 17.2.5.2)
+
+The sizes are `PacketBytes`, the encoded length (QuicConnProtocol
+`packet_bytes_image`). With an 8-byte client ID and a 20-byte server ID, the
+first Initial with its duty frames (`InitialDutyFrames`, 70 bytes) and a
+four-byte packet number takes 119 + 8 bytes, the Token Length and the token:
+a token of 1071 bytes (two-byte Token Length) makes it exactly 1200 bytes, and
+one of 1072 bytes makes it 1201. -/
 
 def retryPeer : List UInt8 := List.replicate 8 3
 
 def shortToken : List UInt8 := List.replicate 16 9
 
-/-- 49 + 8 + 1144 = 1201: with a 20-byte connection ID the Initial packet
-cannot fit 1200 bytes. -/
+/-- The longest token `InitialTokenFits` takes for an 8-byte client ID. -/
+def edgeToken : List UInt8 := List.replicate 1071 9
+
+/-- One byte longer: refused. -/
+def overToken : List UInt8 := List.replicate 1072 9
+
+/-- Taken by the old rule (`token.length ≤ maxUdpPayload`), and too long for
+any first Initial once the server picks a 20-byte connection ID. -/
 def longToken : List UInt8 := List.replicate 1144 9
 
 theorem long_length : longToken.length = 1144 := List.length_replicate ..
 
 theorem own_length : own.length = 8 := List.length_replicate ..
+
+/-- A 20-byte connection ID, the most RFC 9000 section 17.2 allows. -/
+def wideId : List UInt8 := List.replicate 20 7
+
+/-- The first Initial with its duty frames is exactly 1200 bytes with the
+1071-byte token, and 1201 bytes with the 1072-byte one. -/
+theorem edge_sizes :
+    PacketBytes .initial wideId own edgeToken 4 (FramesBytes InitialDutyFrames) = 1200 ∧
+      PacketBytes .initial wideId own overToken 4 (FramesBytes InitialDutyFrames) = 1201 := by
+  simp [-List.reduceReplicate, List.length_replicate, PacketBytes, initial_duty_frames_bytes, TagBytes, VarintBytes, wideId, own, edgeToken,
+    overToken]
+
+/-- `InitialTokenFits` takes the 1071-byte token and refuses the 1072-byte one. -/
+theorem edge_token_fits : InitialTokenFits own edgeToken ∧ ¬ InitialTokenFits own overToken := by
+  constructor
+  · exact (initial_token_fits_iff _ _).2 (by simp [-List.reduceReplicate, List.length_replicate, own, edgeToken, VarintBytes])
+  · intro h
+    have := (initial_token_fits_iff _ _).1 h
+    simp [-List.reduceReplicate, List.length_replicate, own, overToken, VarintBytes] at this
 
 /-- The fresh client takes a Retry with a 16-byte token. -/
 theorem retry_short_taken :
@@ -519,8 +605,20 @@ theorem retry_short_taken :
   ⟨_, .retry rfl rfl rfl rfl (by simp [shortToken]) (by simp [retryPeer])
     (by simp [c0, initial, retryPeer, cid]) (by decide) rfl, rfl⟩
 
-/-- It ignores one whose token leaves no room for an Initial packet: every
-step for that Retry is `Step.noRetry`, which changes nothing. -/
+/-- It takes the Retry with the 1071-byte token. -/
+theorem retry_edge_taken :
+    ∃ t, Step c0 (.retry retryPeer edgeToken) [.recoveryDiscard .initial] t ∧ t.token = edgeToken :=
+  ⟨_, .retry rfl rfl rfl rfl (by simp [-List.reduceReplicate, edgeToken]) (by simp [retryPeer])
+    (by simp [c0, initial, retryPeer, cid]) edge_token_fits.1 rfl, rfl⟩
+
+/-- It ignores the one with the 1072-byte token: every step for that Retry is
+`Step.noRetry`, which changes nothing. -/
+theorem retry_over_ignored (h : Step c0 (.retry retryPeer overToken) out t) : t = c0 ∧ out = [] := by
+  cases h with
+  | retry _ _ _ _ _ _ _ fits _ => exact absurd fits edge_token_fits.2
+  | noRetry => exact ⟨rfl, rfl⟩
+
+/-- It ignores one whose token leaves no room for an Initial packet. -/
 theorem retry_long_ignored (h : Step c0 (.retry retryPeer longToken) out t) : t = c0 ∧ out = [] := by
   cases h with
   | retry _ _ _ _ _ _ _ fits _ =>
@@ -531,16 +629,29 @@ theorem retry_long_ignored (h : Step c0 (.retry retryPeer longToken) out t) : t 
 
 /-- The rule it replaces (`token.length ≤ maxUdpPayload`) took that token, and
 afterwards, once the server uses a 20-byte connection ID (RFC 9000 section 17.2
-allows it), no Initial packet fits the 1200 bytes every QUIC path carries. -/
+allows it), no first Initial fits the 1200 bytes every QUIC path carries:
+whatever its packet number length, a packet with even a one-byte CRYPTO frame
+(RFC 9000 section 17.2.2) is longer. -/
 theorem long_token_old_rule :
     longToken.length ≤ c0.config.maxUdpPayload ∧
-      ∀ peer : List UInt8, peer.length = 20 →
-        1200 < MinPacketBytes .initial peer c0.localId longToken := by
-  refine ⟨by rw [long_length]; decide, fun peer len => ?_⟩
-  simp only [MinPacketBytes, show c0.localId = own from rfl, long_length, own_length, len]
+      ∀ peer : List UInt8, peer.length = 20 → ∀ numberBytes, 1 ≤ numberBytes →
+        1200 < PacketBytes .initial peer c0.localId longToken numberBytes
+          (FrameBytes (.crypto 0 [0])) := by
+  refine ⟨by rw [long_length]; decide, fun peer len numberBytes one => ?_⟩
+  have pos := varint_bytes_pos (numberBytes + FrameBytes (.crypto 0 [0]) + TagBytes)
+  have tok : VarintBytes longToken.length = 2 := by rw [long_length]; decide
+  simp only [PacketBytes, show c0.localId = own from rfl, own_length, len, tok]
+  simp only [long_length] at pos ⊢
+  have crypto : FrameBytes (.crypto 0 [0]) = 4 := by decide
+  rw [crypto] at pos ⊢
+  simp only [TagBytes] at pos ⊢
   omega
 
+#print axioms edge_sizes
+#print axioms edge_token_fits
 #print axioms retry_short_taken
+#print axioms retry_edge_taken
+#print axioms retry_over_ignored
 #print axioms retry_long_ignored
 #print axioms long_token_old_rule
 end QuicConnSpec.TrackedWitness
