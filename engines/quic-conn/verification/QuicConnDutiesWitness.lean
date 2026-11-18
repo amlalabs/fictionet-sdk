@@ -933,4 +933,156 @@ theorem later_owed_enabled : Enabled laterOwed (.ack .initial 0) := by
 #print axioms first_ack_only_refused
 #print axioms no_hello_reachable
 #print axioms no_hello_stuck
+
+/-! ## `elicitRun`: the ACK-only server owes an ack-eliciting packet
+
+Decision 1 part C, witness. The server run of QuicConnTrackedWitness
+(`ackOnlyThree`) replayed with `elicitGap := 2` (`ecfg`; `Step` never reads
+`elicitGap`, so the run is the same). After two ACK-only Initial packets
+(numbers 0 and 1) nothing is acknowledged and nothing ack-eliciting is
+outstanding, so `.elicit .initial` is due at `e6` (RFC 9000 section 13.2.4),
+and `elicit_enabled` gives the PING. With the default gap (`cfg`, 2^14) the
+same state owes nothing. -/
+
+def ecfg : Local := { cfg with elicitGap := 2 }
+
+theorem ecfg_valid : LocalValid ecfg := by
+  simp [LocalValid, KnownVersion, ecfg, cfg]
+
+def e0 : Machine := initial .server .aes128Gcm ecfg own cid [] [] addr true
+
+/-- After the CRYPTO frame of Initial 0. -/
+def e0f : Machine :=
+  { e0 with crypto := setAt e0.crypto .initial (TlsFit.rxCrypto hello 0),
+            receiveHigh := setAt e0.receiveHigh .initial (max (e0.receiveHigh .initial) (0 + hello.length)) }
+
+noncomputable def e1 : Machine := received e0 p0 e0f
+noncomputable def e2 : Machine := recordSend e1 .initial 0 39 (shdr 0) (ackTo 0)
+noncomputable def e3 : Machine := flushed e2 39 addr
+noncomputable def e4 : Machine := received e3 p1 e3
+noncomputable def e5 : Machine := recordSend e4 .initial 1 39 (shdr 1) (ackTo 1)
+noncomputable def e6 : Machine := flushed e5 39 addr
+
+/-- `ssimp` on the states of `elicitRun`. -/
+macro "esimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, e6, e5,
+  e4, e3, e2, e1, e0f, e0, ecfg, s6, received, p0, p1, cpkt, shdr, ackTo, initial,
+  chCore, hello, cfg, addr, cid, own, TlsFit.rxCrypto, creditNew, creditBytes, Known,
+  observePath, recordReceive, applyGeneration, discard, recordSend, flushed, Live, Retiring,
+  KeysSpent, Unusable, SendFrame, FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination,
+  ActivePeer, PeerCid, NumberEncoding, IdOnPath, Probing, ProbingFrame, FrameBytes,
+  PacketBytes, TagBytes, SampleRoom, VarintBytes,
+  SendPermit, InFlight, CountsInFlight, Eliciting, CloseFrame, ExceedsConfidentiality, SpaceAead,
+  InitialWindow, SentHeld, setAt, usableCid, sendFrameState, Tracked, Space.rank, TruthfulAck, Processed, AckCurrent,
+  AckDelay, AckRanges, AckIntervals, AckTail, AckTailValid, Covers, Frame.ackCovers,
+  Frame.ackRanges, ImmediateAck, Expected, WindowFloor, ackDue, countEcn, Routable,
+  PacketVersionAllowed, AcceptsDestination, DecodeNumber, SerialArithmetic.Quic.appendixCandidate,
+  SerialArithmetic.Quic.window, SerialArithmetic.Quic.quicLimit, FrameCost, Fresh, ClientToken,
+  SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked, CarriesStreamFrame,
+  ChallengeFrames, ChosenId, List.range_succ, List.range_zero] $[$loc]?)
+
+theorem e0_reachable : Reachable e0 :=
+  .start ecfg_valid (by simp [InitialChoice, cid, own]) (fun h => by cases h)
+
+theorem erecv0 : ∃ out, Step e0 (.packet p0) out e1 := by
+  have frames : Frames (applyGeneration e0 p0) p0 p0.frames (.ok [] e0f) := by
+    have gen : applyGeneration e0 p0 = e0 := by esimp
+    rw [gen]
+    have insert : Insert (e0.crypto p0.space) 0 hello (TlsFit.rxCrypto hello 0) :=
+      ⟨by esimp, rfl, fun i => by simp [e0, initial, TlsFit.rxCrypto, p0, cpkt]⟩
+    refine .cons (by esimp) (.crypto (by esimp) insert ⟨?_, ?_⟩
+      (by esimp)) .nil
+    · exact AtMost.le (Nat.zero_le _) (AtMost.none fun i ⟨_, present, notFront⟩ => notFront
+        ⟨Nat.zero_le _, fun j _ hj => by
+          have : i < hello.length := by
+            apply Classical.byContradiction
+            intro ge
+            exact present (by simp [TlsFit.rxCrypto]; omega)
+          simp [TlsFit.rxCrypto]; omega⟩)
+    · exact fun items d m => Nat.le_trans
+        (TlsFit.rx_held hello items d fun i mem => ⟨(m i mem).1, (m i mem).2.2 i (m i mem).1 (by omega)⟩)
+        (by esimp)
+  exact ⟨_, .receive (validates := false) (migrate := false) (by esimp) (by esimp) rfl (by esimp)
+    rfl (by esimp) (by esimp) (by esimp) (by esimp) (by esimp) (by esimp) rfl
+    (by intro full; esimp at full) frames (fun h => by cases h) (by esimp)⟩
+
+theorem esendA0 : Step e1 (.send .initial 0 39 (shdr 0) (ackTo 0))
+    (sendOut e1 .initial 0 39 (shdr 0) (ackTo 0)) e2 := by
+  apply Step.send (after := 1) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
+    (reserve := .next (by esimp) (by decide) (fun _ => rfl))
+    (room := fun _ inFlight => absurd inFlight (by esimp))
+  all_goals first | (esimp; done) | (esimp; intro higher; (cases higher <;> simp); done) | (esimp; omega) | (esimp; exact ⟨1, by simp⟩) | (esimp; exact ⟨2, by simp⟩)
+
+theorem esflush0 : Step e2 (.flush 39) [.datagram 39 addr] e3 := by
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  all_goals esimp
+
+theorem erecv1 : ∃ out, Step e3 (.packet p1) out e4 := by
+  have frames : Frames (applyGeneration e3 p1) p1 p1.frames (.ok [] e3) := by
+    have gen : applyGeneration e3 p1 = e3 := by esimp
+    rw [gen]
+    exact .cons (by esimp) .ping .nil
+  exact ⟨_, .receive (validates := false) (migrate := false) (by esimp) (by esimp) rfl (by esimp)
+    rfl (by esimp) (by esimp) (by esimp) (by esimp) (by esimp) (by esimp) rfl
+    (by intro full; esimp at full) frames (fun h => by cases h) (by esimp)⟩
+
+set_option maxHeartbeats 2000000 in
+theorem esendA1 : Step e4 (.send .initial 1 39 (shdr 1) (ackTo 1))
+    (sendOut e4 .initial 1 39 (shdr 1) (ackTo 1)) e5 := by
+  apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
+    (reserve := .next (by esimp) (by decide) (fun h => by esimp at h))
+    (room := fun _ inFlight => absurd inFlight (by esimp))
+  all_goals first | (esimp; done) | (esimp; intro higher; (cases higher <;> simp); done) | (esimp; omega) | (esimp; exact ⟨1, by simp⟩) | (esimp; exact ⟨2, by simp⟩)
+
+theorem esflush1 : Step e5 (.flush 39) [.datagram 39 addr] e6 := by
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  all_goals esimp
+
+theorem e6_reachable : Reachable e6 := by
+  obtain ⟨_, r0⟩ := erecv0
+  obtain ⟨_, r1⟩ := erecv1
+  exact .step (.step (.step (.step (.step (.step e0_reachable r0) esendA0) esflush0) r1) esendA1)
+    esflush1
+
+/-- Two numbers used, none acknowledged, nothing ack-eliciting outstanding:
+the PING is due (RFC 9000 section 13.2.4, `elicitGap` 2). -/
+theorem elicit_due : Due e6 (.elicit .initial) := by
+  refine ⟨by esimp, by esimp, by esimp, ⟨2, .inl ⟨fun k => by esimp, by esimp⟩, by esimp⟩, ?_,
+    fun higher rank => by cases higher <;> esimp at rank ⊢, fun h => by cases h⟩
+  rintro ⟨n, record, at_, -⟩
+  esimp at at_
+
+/-- With the default gap the same run owes no PING: `s6` is `e6` under `cfg`
+(`elicitGap` 2^14). -/
+theorem default_gap_not_due : ¬ Due s6 (.elicit .initial) := by
+  rintro ⟨-, -, -, ⟨g, gap, le⟩, -⟩
+  have conf : s6.config.elicitGap = 2^14 := by ssimp
+  have nx : s6.next .initial = 2 := by ssimp
+  rcases gap with ⟨-, rfl⟩ | ⟨largest, acked, -⟩
+  · rw [conf, nx] at le
+    omega
+  · ssimp at acked
+
+set_option maxHeartbeats 2000000 in
+/-- The PING is enabled at `e6`, by `elicit_enabled` with every hypothesis
+discharged on the reached state. The server's Initial packet is ack-eliciting,
+so it is padded to 1200 bytes (RFC 9000 section 14.1). -/
+theorem elicit_run_enabled : Enabled e6 (.elicit .initial) := by
+  rcases elicit_enabled e6_reachable elicit_due (by esimp)
+      ⟨by esimp, by esimp, by esimp, by esimp, by esimp, .inl (by esimp),
+        ⟨[], by esimp, by esimp⟩, atMost_empty _ (fun sp k => by cases sp <;> esimp)⟩
+      ⟨[], fun _ _ => by simp only [AckPath, ProbeBytes]; esimp⟩ (by esimp)
+      (fun h => by esimp at h)
+      ⟨fun _ => by esimp, fun _ acked _ => by esimp at acked⟩
+      (fun ⟨client, _⟩ => by esimp at client) with e | spent
+  · exact e
+  · exfalso
+    obtain ⟨spent, -⟩ := spent
+    have nx : e6.next .initial = 2 := by esimp
+    omega
+
+#print axioms ecfg_valid
+#print axioms e6_reachable
+#print axioms elicit_due
+#print axioms default_gap_not_due
+#print axioms elicit_run_enabled
 end QuicConnSpec.DutiesWitness
