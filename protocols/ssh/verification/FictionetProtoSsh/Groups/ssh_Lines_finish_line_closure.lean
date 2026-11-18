@@ -7,10 +7,11 @@ public import FictionetCodec.Groups.parse_Span_is_empty
 public import FictionetProtoSsh.Groups.core_option_Option_map_or
 public import FictionetProtoSsh.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
+public import FictionetProtoSsh.Groups.ident_version_character
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Identification
 public import FictionetProtoSsh.Groups.ssh_Lines_check_length
-public import FictionetProtoSsh.Groups.ssh_Lines_advance_byte_closure_1
+public import FictionetProtoSsh.Groups.ssh_Lines_finish_line_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,30 +32,113 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{closure}]
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.Lines.advance_byte.closure := Unit
+def ssh.Lines.finish_line.closure := Unit
 
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{closure}}::call_once]:
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}}::call_once]:
     Source: 'protocols/ssh/src/ssh.rs' -/
 def
-  ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
-  (c : ssh.Lines.advance_byte.closure)
+  ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
+  (c : ssh.Lines.finish_line.closure)
   (tupled_args : fictionet_codec.parse.Span) :
   Result Std.Usize
   := do
   ok (core.num.Usize.saturating_sub tupled_args.start 1#usize)
 
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte::{closure}}]
+/-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}}]
     Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
-def ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize :
-  core.ops.function.FnOnce ssh.Lines.advance_byte.closure
+def ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize :
+  core.ops.function.FnOnce ssh.Lines.finish_line.closure
   fictionet_codec.parse.Span Std.Usize := {
   call_once :=
-    ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
+    ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
 }
+
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line]:
+    Source: 'protocols/ssh/src/ssh.rs' -/
+def ssh.Lines.finish_line
+  (self : ssh.Lines) («at» : Std.Usize) :
+  Result ((core.result.Result Unit ssh.Error) × ssh.Lines)
+  := do
+  let i ← lift (core.convert.num.FromUsizeBool.from self.carriage)
+  let o ← lift (Usize.checked_sub «at» i)
+  let r ← core.option.Option.ok_or o ssh.Error.Line
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    if self.identification
+    then
+      if «at» >= 4#usize
+      then
+        let b ← fictionet_codec.parse.Span.is_empty self.protocol
+        if b
+        then ok (core.result.Result.Err ssh.Error.Version, self)
+        else
+          if self.software.start >= val
+          then ok (core.result.Result.Err ssh.Error.Version, self)
+          else
+            let software_end ←
+              core.option.Option.map_or
+                ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
+                self.comments val ()
+            if software_end <= self.software.start
+            then ok (core.result.Result.Err ssh.Error.Version, self)
+            else
+              let o1 ←
+                core.option.Option.map
+                  ssh.Lines.finish_line.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
+                  self.comments val
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    done := true,
+                    out :=
+                      (some
+                        (core.result.Result.Ok
+                        (fictionet_codec.parse.Fed.Last
+                        (ssh.Line.Version
+                        {
+                          protocol := self.protocol,
+                          software :=
+                            { self.software with «end» := software_end },
+                          comments := o1
+                        }))))
+                })
+      else
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              done := true,
+              out :=
+                (some
+                  (core.result.Result.Ok
+                  (fictionet_codec.parse.Fed.Last
+                  (ssh.Line.Banner
+                  { start := 0#usize, «end» := val }))))
+          })
+    else
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            done := true,
+            out :=
+              (some
+                (core.result.Result.Ok
+                (fictionet_codec.parse.Fed.Last
+                (ssh.Line.Banner
+                { start := 0#usize, «end» := val }))))
+        })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ssh.Error) residual
+    ok (r1, self)
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte]:
     Source: 'protocols/ssh/src/ssh.rs' -/
@@ -72,93 +156,7 @@ def ssh.Lines.advance_byte
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
       if byte = 10#u8
-      then
-        let i ← lift (core.convert.num.FromUsizeBool.from self.carriage)
-        let o1 ← lift (Usize.checked_sub self.used i)
-        let r2 ← core.option.Option.ok_or o1 ssh.Error.Line
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if self.identification
-          then
-            if self.used >= 4#usize
-            then
-              let b ← fictionet_codec.parse.Span.is_empty self.protocol
-              if b
-              then
-                ok (core.result.Result.Err ssh.Error.Version,
-                  { self with used := val })
-              else
-                if self.software.start >= val1
-                then
-                  ok (core.result.Result.Err ssh.Error.Version,
-                    { self with used := val })
-                else
-                  let software_end ←
-                    core.option.Option.map_or
-                      ssh.Lines.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize
-                      self.comments val1 ()
-                  if software_end <= self.software.start
-                  then
-                    ok (core.result.Result.Err ssh.Error.Version,
-                      { self with used := val })
-                  else
-                    let o2 ←
-                      core.option.Option.map
-                        ssh.Lines.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleSpanSpan
-                        self.comments val1
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          used := val,
-                          done := true,
-                          out :=
-                            (some
-                              (core.result.Result.Ok
-                              (fictionet_codec.parse.Fed.Last
-                              (ssh.Line.Version
-                              {
-                                protocol := self.protocol,
-                                software :=
-                                  { self.software with «end» := software_end
-                                  },
-                                comments := o2
-                              }))))
-                      })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    used := val,
-                    done := true,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.Last
-                        (ssh.Line.Banner
-                        { start := 0#usize, «end» := val1 }))))
-                })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  used := val,
-                  done := true,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.Last
-                      (ssh.Line.Banner
-                      { start := 0#usize, «end» := val1 }))))
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ssh.Error) residual
-          ok (r3, { self with used := val })
+      then ssh.Lines.finish_line { self with used := val } self.used
       else
         if self.carriage
         then
@@ -319,23 +317,14 @@ def ssh.Lines.advance_byte
                                   (some { start := val, «end» := val })
                             })
                       else
-                        if byte < 33#u8
+                        let b2 ← ident.version_character byte
+                        if b2
                         then
-                          ok (core.result.Result.Err ssh.Error.Version,
+                          ok (core.result.Result.Ok (),
                             { self with used := val })
                         else
-                          if byte > 126#u8
-                          then
-                            ok (core.result.Result.Err ssh.Error.Version,
-                              { self with used := val })
-                          else
-                            if byte = 45#u8
-                            then
-                              ok (core.result.Result.Err ssh.Error.Version,
-                                { self with used := val })
-                            else
-                              ok (core.result.Result.Ok (),
-                                { self with used := val })
+                          ok (core.result.Result.Err ssh.Error.Version,
+                            { self with used := val })
                     else
                       ok (core.result.Result.Ok (), { self with used := val })
                 else ok (core.result.Result.Ok (), { self with used := val })

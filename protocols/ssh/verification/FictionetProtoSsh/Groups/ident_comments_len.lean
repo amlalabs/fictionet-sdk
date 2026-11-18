@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ident_MAX_LINE
 public import FictionetProtoSsh.Groups.ident_CommentByte
-public import FictionetProtoSsh.Groups.ident_VersionChar
+public import FictionetProtoSsh.Groups.ident_version_character
 public import FictionetProtoSsh.Groups.ident_run
 public import FictionetProtoSsh.Groups.ident_is_two
 @[expose] public section

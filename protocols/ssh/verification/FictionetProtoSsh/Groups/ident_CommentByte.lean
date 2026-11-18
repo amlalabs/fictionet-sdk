@@ -32,7 +32,9 @@ def ident.CommentByte := Unit
     Visibility: public -/
 def ident.CommentByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
-  ok ((byte != 0#u8) && (byte != 10#u8))
+  if byte != 0#u8
+  then ok (byte != 10#u8)
+  else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::CommentByte}]
     Source: 'protocols/ssh/src/ident.rs' -/
