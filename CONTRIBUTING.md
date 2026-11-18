@@ -17,6 +17,11 @@ on every public item, and no unsafe code. `clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 
+The exception is a crate under `engines/` whose refinement proof is in
+progress. It keeps its own `[lints.rust]` table until its top theorem is
+proved, because splitting a function changes its translation and breaks
+the proofs about it.
+
 A crate that Aeneas translates may allow, in one block at the top of its
 `lib.rs`, a lint whose fix Aeneas cannot translate (`?` on an `Option`, say,
 which becomes an axiom). Each one says which Aeneas limit it works around.
