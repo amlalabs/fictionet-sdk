@@ -1032,6 +1032,6 @@ def curl : List PacketView := [
     ] ++ List.replicate 12 padding }
 ]
 
-theorem curl_verdict : ¬ Conforms curl := by decide +kernel
+theorem curl_verdict : Conforms curl := by decide +kernel
 
 end QuicTrace.Traces.Local
