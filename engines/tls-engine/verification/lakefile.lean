@@ -24,3 +24,5 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustControlWitness
 
 @[default_target] lean_lib TlsRustExporter
+
+@[default_target] lean_lib TlsRustReassembly

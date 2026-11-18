@@ -21,44 +21,30 @@ namespace fictionet_engine_tls
 /-- [fictionet_engine_tls::handshake::Reassembly]
     Source: 'engines/tls-engine/src/handshake.rs'
     Visibility: public -/
-structure handshake.Reassembly (B : Type _) where
-  buffer : B
-  held : Std.Usize
+structure handshake.Reassembly where
+  buffer : alloc.vec.Vec Std.U8
   target : Std.Usize
 
-/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly<B>}::new]:
-    Source: 'engines/tls-engine/src/handshake.rs'
-    Visibility: public -/
-def handshake.Reassembly.new
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (buffer : B) :
-  Result (handshake.Reassembly B)
-  := do
-  ok { buffer, held := 0#usize, target := 0#usize }
-
-/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly<B>}::pending]:
-    Source: 'engines/tls-engine/src/handshake.rs'
-    Visibility: public -/
-def handshake.Reassembly.pending
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : handshake.Reassembly B) :
-  Result (Slice Std.U8)
-  := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.buffer
-  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-    Std.U8) s { «end» := self.held }
-
-/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly<B>}::clear]:
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly}::clear]:
     Source: 'engines/tls-engine/src/handshake.rs'
     Visibility: public -/
 def handshake.Reassembly.clear
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : handshake.Reassembly B) :
-  Result (handshake.Reassembly B)
-  := do
-  ok { self with held := 0#usize, target := 0#usize }
+  (self : handshake.Reassembly) : Result handshake.Reassembly := do
+  let v ← alloc.vec.Vec.resize core.clone.CloneU8 self.buffer 0#usize 0#u8
+  ok { buffer := v, target := 0#usize }
+
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly}::new]:
+    Source: 'engines/tls-engine/src/handshake.rs'
+    Visibility: public -/
+def handshake.Reassembly.new
+  (buffer : alloc.vec.Vec Std.U8) : Result handshake.Reassembly := do
+  handshake.Reassembly.clear { buffer, target := 0#usize }
+
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly}::pending]:
+    Source: 'engines/tls-engine/src/handshake.rs'
+    Visibility: public -/
+def handshake.Reassembly.pending
+  (self : handshake.Reassembly) : Result (Slice Std.U8) := do
+  ok (alloc.vec.Vec.deref self.buffer)
 
 end fictionet_engine_tls

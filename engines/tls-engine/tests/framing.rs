@@ -1,5 +1,5 @@
 use fictionet_core::{Piece, Source};
-use fictionet_engine_tls::handshake::{Error, Fragment, Reassembly};
+use fictionet_engine_tls::handshake::{Error, Fragment, Reassembly, ends_record};
 use fictionet_engine_tls::record::{
     Aead, FrameError, HEADER, Header, NONCE, ProtectError, Traffic, UsageLimit, decode, nonce,
 };
@@ -97,7 +97,7 @@ fn tag_failure_leaves_record_and_sequence_for_fallback() {
 fn whole_and_fragmented_messages_have_the_same_bytes() {
     let data = [11, 0, 0, 4, 1, 2, 3, 4];
     for split in 1..data.len() {
-        let mut input = Reassembly::new([0; 8]);
+        let mut input = Reassembly::new(Vec::with_capacity(8));
         assert_eq!(input.next(&data[..split], 0), Ok(Fragment::Pending));
         assert_eq!(input.pending(), &data[..split]);
         assert_eq!(
@@ -116,15 +116,33 @@ fn whole_and_fragmented_messages_have_the_same_bytes() {
 }
 
 #[test]
-fn header_precedes_body_storage_and_boundary_is_checked_before_delivery() {
-    let mut input = Reassembly::new([0; 8]);
-    assert_eq!(input.next(&[11, 0, 1], 0), Ok(Fragment::Pending));
-    assert_eq!(input.next(&[0, 1, 2, 3], 0), Err(Error::Room));
-    assert_eq!(input.pending(), &[11, 0, 1, 0]);
+fn header_precedes_body_storage_and_boundary_follows_decoding() {
+    let mut input = Reassembly::new(Vec::new());
+    let mut large = vec![7; 70_004];
+    large[..4].copy_from_slice(&[11, 1, 17, 112]);
+    assert_eq!(input.next(&large[..3], 0), Ok(Fragment::Pending));
+    assert_eq!(input.next(&large[3..4], 0), Ok(Fragment::Pending));
+    assert_eq!(input.pending(), &large[..4]);
+    let (fragments, tail) = large[4..].as_chunks::<1460>();
+    for record in fragments {
+        assert_eq!(input.next(record, 0), Ok(Fragment::Pending));
+    }
+    assert_eq!(
+        input.next(tail, 0),
+        Ok(Fragment::Assembled { end: tail.len() })
+    );
+    assert_eq!(input.pending(), large);
     input.clear();
-    assert_eq!(input.next(&[20, 0, 0, 1, 7, 8], 0), Err(Error::Boundary));
+    assert!(ends_record(20));
+    assert_eq!(
+        input.next(&[20, 0, 0, 1, 7, 8], 0),
+        Ok(Fragment::Direct { end: 5 })
+    );
     assert!(input.pending().is_empty());
     assert_eq!(input.next(&[20, 0], 0), Ok(Fragment::Pending));
-    assert_eq!(input.next(&[0, 1, 7, 8], 0), Err(Error::Boundary));
-    assert_eq!(input.pending(), &[20, 0, 0, 1]);
+    assert_eq!(
+        input.next(&[0, 1, 7, 8], 0),
+        Ok(Fragment::Assembled { end: 3 })
+    );
+    assert_eq!(input.pending(), &[20, 0, 0, 1, 7]);
 }

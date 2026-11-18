@@ -22,9 +22,9 @@ public import FictionetEngineTls.Groups.handshake_MESSAGE_LIMIT
 public import FictionetEngineTls.Groups.handshake_Fragment
 public import FictionetEngineTls.Groups.handshake_Error
 public import FictionetEngineTls.Groups.handshake_Reassembly
-public import FictionetEngineTls.Groups.handshake_ends_record
 public import FictionetEngineTls.Groups.handshake_wire_length
-public import FictionetEngineTls.Groups.handshake_Reassembly_copy
+public import FictionetEngineTls.Groups.handshake_Reassembly_collect_body
+public import FictionetEngineTls.Groups.handshake_ends_record
 public import FictionetEngineTls.Groups.input_Message
 public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_NONCE
