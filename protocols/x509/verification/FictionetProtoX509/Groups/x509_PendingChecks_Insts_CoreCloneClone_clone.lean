@@ -10,6 +10,8 @@ public import FictionetProtoX509.Groups.core_result_Result_Insts_CoreCloneClone_
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
+public import FictionetProtoX509.Groups.x509_BitStringContents_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,6 +32,13 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_x509
+/-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PendingChecks}::clone]:
+    Source: 'protocols/x509/src/x509.rs'
+    Visibility: public -/
+def x509.PendingChecks.Insts.CoreCloneClone.clone
+  (self : x509.PendingChecks) : Result x509.PendingChecks := do
+  ok self
+
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Get}::clone]:
     Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
@@ -56,8 +65,7 @@ def x509.Get.Insts.CoreCloneClone.clone
     core.array.CloneArray.clone fictionet_codec.parse.Span.Insts.CoreCloneClone
       self.ids
   let i1 ← lift (core.clone.impls.CloneUsize.clone self.id_count)
-  let b1 ← lift (core.clone.impls.CloneBool.clone self.compare_ids)
-  let b2 ← lift (core.clone.impls.CloneBool.clone self.compare_algorithms)
+  let pc ← x509.PendingChecks.Insts.CoreCloneClone.clone self.pending_checks
   let i2 ← lift (core.clone.impls.CloneUsize.clone self.length)
   let i3 ← lift (core.clone.impls.CloneU8.clone self.first)
   let i4 ← lift (core.clone.impls.CloneU8.clone self.second)
@@ -66,10 +74,9 @@ def x509.Get.Insts.CoreCloneClone.clone
     core.option.Option.Insts.CoreCloneClone.clone core.clone.CloneU128
       self.number
   let i6 ← lift (core.clone.impls.CloneU128.clone self.oid_arc)
-  let b3 ← lift (core.clone.impls.CloneBool.clone self.oid_continued)
-  let b4 ← lift (core.clone.impls.CloneBool.clone self.nonzero)
-  let b5 ← lift (core.clone.impls.CloneBool.clone self.bits_past_limit)
-  let b6 ← lift (core.clone.impls.CloneBool.clone self.ascii)
+  let b1 ← lift (core.clone.impls.CloneBool.clone self.oid_continued)
+  let bsc ← x509.BitStringContents.Insts.CoreCloneClone.clone self.bit_string
+  let b2 ← lift (core.clone.impls.CloneBool.clone self.ascii)
   let i7 ← lift (core.clone.impls.CloneU8.clone self.uri)
   let i8 ← lift (core.clone.impls.CloneU32.clone self.year)
   ok
@@ -84,18 +91,16 @@ def x509.Get.Insts.CoreCloneClone.clone
       algorithms := a1,
       ids := a2,
       id_count := i1,
-      compare_ids := b1,
-      compare_algorithms := b2,
+      pending_checks := pc,
       length := i2,
       first := i3,
       second := i4,
       last := i5,
       number := o2,
       oid_arc := i6,
-      oid_continued := b3,
-      nonzero := b4,
-      bits_past_limit := b5,
-      ascii := b6,
+      oid_continued := b1,
+      bit_string := bsc,
+      ascii := b2,
       uri := i7,
       year := i8
     }
@@ -105,6 +110,22 @@ def x509.Get.Insts.CoreCloneClone.clone
 @[reducible]
 def x509.Get.Insts.CoreCloneClone : core.clone.Clone x509.Get := {
   clone := x509.Get.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PendingChecks}]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[reducible]
+def x509.PendingChecks.Insts.CoreCloneClone : core.clone.Clone
+  x509.PendingChecks := {
+  clone := x509.PendingChecks.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::PendingChecks}]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[reducible]
+def x509.PendingChecks.Insts.CoreMarkerCopy : core.marker.Copy
+  x509.PendingChecks := {
+  cloneInst := x509.PendingChecks.Insts.CoreCloneClone
 }
 
 end fictionet_proto_x509

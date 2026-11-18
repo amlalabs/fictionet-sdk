@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_PemBlock
+public import FictionetProtoX509.Groups.x509_BoundaryLine
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,13 +43,7 @@ structure x509.PemBlocks where
   state : Std.U8
   position : Std.Usize
   line_len : Std.Usize
-  «prefix» : Std.Usize
-  discard : Bool
-  label_start : Std.Usize
-  label_len : Std.Usize
-  dashes : Std.Usize
-  separator : Bool
-  suffix : Bool
+  boundary : x509.BoundaryLine
   labels : Array fictionet_codec.parse.Span 2#usize
   bits : Std.U32
   «have» : Std.U8
@@ -69,13 +64,7 @@ def x509.PemBlocks.new : Result x509.PemBlocks := do
       state := 0#u8,
       position := 0#usize,
       line_len := 0#usize,
-      «prefix» := 0#usize,
-      discard := false,
-      label_start := 0#usize,
-      label_len := 0#usize,
-      dashes := 0#usize,
-      separator := false,
-      suffix := false,
+      boundary := x509.BoundaryLine.EMPTY,
       labels := a,
       bits := 0#u32,
       «have» := 0#u8,

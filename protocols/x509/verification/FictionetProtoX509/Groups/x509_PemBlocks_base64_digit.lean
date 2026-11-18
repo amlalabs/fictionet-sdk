@@ -107,18 +107,17 @@ def x509.PemBlocks.data_byte
               let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
               match cf3 with
               | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let i1 ← val1 >>> 16#i32
-                let i2 ← lift (UScalar.cast .U8 i1)
-                let i3 ← val1 >>> 8#i32
-                let i4 ← lift (UScalar.cast .U8 i3)
-                let i5 ← lift (UScalar.cast .U8 val1)
+                let a ← lift (core.num.U32.to_be_bytes val1)
+                let high ← Array.index_usize a 1#usize
+                let middle ← Array.index_usize a 2#usize
+                let low ← Array.index_usize a 3#usize
                 let o4 ← lift (Usize.checked_add self1.count val3)
                 let r4 ← core.option.Option.ok_or o4 x509.Error.Limit
                 let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
                 match cf4 with
                 | core.ops.control_flow.ControlFlow.Continue val4 =>
-                  let i6 ← x509.MAX_PEM_DATA
-                  if val4 > i6
+                  let i1 ← x509.MAX_PEM_DATA
+                  if val4 > i1
                   then
                     ok (core.result.Result.Err x509.Error.Limit,
                       {
@@ -129,7 +128,7 @@ def x509.PemBlocks.data_byte
                   else
                     ok (core.result.Result.Ok (some
                       (fictionet_codec.parse.Fed.More (x509.PemEvent.Data
-                      (Array.make 3#usize [ i2, i4, i5 ]) val3))),
+                      (Array.make 3#usize [ high, middle, low ]) val3))),
                       {
                         self1
                           with
