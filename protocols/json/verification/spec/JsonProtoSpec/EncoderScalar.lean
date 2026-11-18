@@ -29,6 +29,14 @@ def escapedBytes (scalar : Nat) : List U8 :=
   | some byte => [92#u8, byte]
   | none => if scalar < 32 then controlEscapeBytes scalar else utf8Bytes scalar
 
+/-- A scalar permitted literally in a string renders as its UTF-8 bytes. -/
+theorem escapedBytes_of_literal (scalar : Nat) (lower : 32 ≤ scalar)
+    (notQuote : scalar ≠ 34) (notSlash : scalar ≠ 92) : escapedBytes scalar = utf8Bytes scalar := by
+  have ordinary : shortEscapeByte scalar = none := by
+    unfold shortEscapeByte
+    split <;> first | rfl | omega
+  simp [escapedBytes, ordinary, Nat.not_lt_of_ge lower]
+
 theorem escaped_emission (scalar : U32) (bound : scalar.val < 0x110000) :
     Emits (encode.escaped scalar) (escapedBytes scalar.val) := by
   by_cases short : ∃ byte, (scalar, byte) ∈ [(8#u32, 98#u8), (9#u32, 116#u8),
