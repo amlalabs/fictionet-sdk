@@ -144,6 +144,21 @@ def Route.is_tcp (self : Route) (key : Std.U64) : Result Bool := do
   | Route.Udp _ _ => ok false
   | Route.Tcp own => ok (own = key)
 
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Route}::same]:
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+def Route.same (self : Route) (other : Route) : Result Bool := do
+  match self with
+  | Route.Udp «local» remote =>
+    match other with
+    | Route.Udp other_local other_remote =>
+      let b ← Endpoint.same «local» other_local
+      if b
+      then Endpoint.same remote other_remote
+      else ok false
+    | Route.Tcp _ => ok false
+  | Route.Tcp key => Route.is_tcp other key
+
 /-- [fictionet_engine_dns::Connection]
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/

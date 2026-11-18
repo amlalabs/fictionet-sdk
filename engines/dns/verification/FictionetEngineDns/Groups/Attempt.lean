@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,6 +71,8 @@ structure Pending (S : Std.Usize) (A : Std.Usize) where
   removed : Std.U64
   round : Array Std.U8 S
   round_count : Std.Usize
+  sent : Array Sent A
+  sent_count : Std.Usize
   next : Std.U64
   remaining : Std.U32
   tcp : Bool
@@ -107,7 +110,7 @@ def Pending.Insts.CoreMarkerCopy (S : Std.Usize) (A : Std.Usize) :
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 structure Dns (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize)
-  (Q : Std.Usize) where
+  (Q : Std.Usize) (P : Std.Usize) (X : Std.Usize) where
   now : Std.U64
   lookup_count : Std.Usize
   connection_count : Std.Usize
@@ -116,7 +119,7 @@ structure Dns (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize)
   draw : Option (Std.U16 × Std.U16)
   server_idle : Option Std.U64
   output : fictionet_core.queue.Queue Output Q
-  config : Config
+  config : Config P X
   lookups : Array (Pending S A) L
   connections : Array Connection C
   opening : Array Open C

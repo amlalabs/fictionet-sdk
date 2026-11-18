@@ -16,23 +16,23 @@ set_option linter.unusedSimpArgs false
 
 namespace DnsEngineRust
 
-variable {L S A C Q : Usize} {cfg : DnsEngine.Config}
+variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Inputs that change one field -/
 
-theorem partialRead_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
+theorem partialRead_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
     Dns.step st (.PartialRead key) = ok (none, st) ∧
       DnsEngine.Transition cfg s (.partialRead key.val) none s ∧ Rel cfg st s :=
   ⟨rfl, .partialRead s _, h⟩
 
-theorem serverIdle_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s) (ms : U64) :
+theorem serverIdle_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (ms : U64) :
     Dns.step st (.ServerIdlePolicy ms) = ok (none, { st with server_idle := some ms }) ∧
       DnsEngine.Transition cfg s (.serverIdlePolicy ms.val) none
         { s with serverIdleOverride := some ms.val } ∧
       Rel cfg { st with server_idle := some ms } { s with serverIdleOverride := some ms.val } :=
   ⟨rfl, .serverIdlePolicy s _, { h with idle := rfl }⟩
 
-theorem entropy_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem entropy_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (below : s.draws = []) (id port : U16) :
     Dns.step st (.Entropy id port) = ok (none, { st with draw := some (id, port) }) ∧
       DnsEngine.Transition cfg s (.entropy (fin16 id) (fin16 port)) none
@@ -49,7 +49,7 @@ theorem entropy_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st 
   · simp [Dns.step, Dns.entropy, hnone]
   · simp [below, drawView]
 
-theorem drain_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s) :
+theorem drain_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∃ o st' s', Dns.step st .Drain = ok (o, st') ∧
       DnsEngine.Transition cfg s .drain (o.map outView) s' ∧ Rel cfg st' s' := by
   obtain ⟨xs, hx, hs⟩ := h.output
@@ -77,7 +77,7 @@ theorem between_test (l r : Endpoint) (row : Open) :
   · simp [h1]
 
 /-- The opens kept by `remove_opening`, as the spec's filter. -/
-theorem remove_opening_spec (st : Dns L S A C Q) (l r : Endpoint)
+theorem remove_opening_spec (st : Dns L S A C Q P X) (l r : Endpoint)
     (hc : st.opening_count.val ≤ C.val) :
     ∃ (i : Usize) (a : Array Open C),
       Dns.remove_opening st l r = ok { st with opening_count := i, opening := a } ∧
@@ -99,7 +99,7 @@ theorem remove_opening_spec (st : Dns L S A C Q) (l r : Endpoint)
     by_cases h1 : epView row.local = epView l <;> by_cases h2 : epView row.remote = epView r <;>
       simp [h1, h2]
 
-theorem connectFailed_step {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem connectFailed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (l r : Endpoint) :
     ∃ st' s', Dns.step st (.ConnectFailed l r) = ok (none, st') ∧
       DnsEngine.Transition cfg s (.connectFailed (epView l) (epView r)) none s' ∧

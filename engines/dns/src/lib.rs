@@ -26,7 +26,9 @@
     clippy::bool_comparison,
     clippy::large_enum_variant,
     clippy::collapsible_match,
-    clippy::single_match
+    clippy::single_match,
+    clippy::manual_div_ceil,
+    clippy::assign_op_pattern
 )]
 
 #[cfg(test)]
@@ -38,6 +40,7 @@ mod tests;
 mod lookup;
 mod names;
 mod table;
+mod tick;
 
 pub use names::Name;
 
@@ -109,6 +112,25 @@ impl Route {
         match self {
             Route::Tcp { key: own } => *own == key,
             Route::Udp { .. } => false,
+        }
+    }
+
+    /// The same route: the same endpoint pair, or the same connection.
+    pub fn same(&self, other: &Route) -> bool {
+        match self {
+            Route::Udp { local, remote } => match other {
+                Route::Udp {
+                    local: other_local,
+                    remote: other_remote,
+                } => {
+                    if !local.same(other_local) {
+                        return false;
+                    }
+                    remote.same(other_remote)
+                }
+                Route::Tcp { .. } => false,
+            },
+            Route::Tcp { key } => other.is_tcp(*key),
         }
     }
 }
@@ -196,15 +218,58 @@ pub enum Failure {
     Busy,
 }
 
-/// The engine's configuration: the spec's `Config` fields the engine reads.
+/// The engine's configuration: the spec's `Config` fields the engine
+/// reads, with at most `P` source endpoints and `X` excluded ports.
 #[derive(Clone, Copy)]
-pub struct Config {
+pub struct Config<const P: usize, const X: usize> {
     /// Units of resolver work per lookup (`workLimit`, positive).
     pub work_limit: u32,
     /// Retained runtime credit (`maxRetained`, positive).
     pub max_retained: u64,
     /// The UDP payload size this endpoint offers (`udpReceive`, at least 512).
     pub udp_receive: u16,
+    /// The least UDP retransmission wait in milliseconds (`udpMinimum`,
+    /// 2000 to 5000).
+    pub udp_minimum: u32,
+    /// The RTT assumed for a server with no sample (`noHistory`, 5000 to
+    /// 10000).
+    pub no_history: u32,
+    /// Sends per server and transport (`retryLimit`, positive).
+    pub retry_limit: u32,
+    /// The TCP establishment and reply wait (`tcpWait`, positive, below
+    /// 2^63).
+    pub tcp_wait: u64,
+    /// The server idle timeout without an override (`serverIdle`).
+    pub server_idle: u64,
+    /// Bound local endpoints (`sources`): the first `source_count`.
+    pub sources: [Endpoint; P],
+    pub source_count: usize,
+    /// Ports the platform cannot use for queries (`excludedPorts`): the
+    /// first `excluded_count`.
+    pub excluded: [u16; X],
+    pub excluded_count: usize,
+}
+
+impl<const P: usize, const X: usize> Config<P, X> {
+    /// RFC 5452 section 9.2 (`UsablePort`): 53 or 1024 and above, and not
+    /// excluded.
+    pub fn usable_port(&self, port: u16) -> bool {
+        if (port != 53) & (port < 1024) {
+            return false;
+        }
+        !table::any(&self.excluded, self.excluded_count, &table::PortIs(port))
+    }
+
+    /// RFC 1035 section 7.2 (`RetryDelay` with no RTT sample): 50% above
+    /// the assumed RTT, rounded up, and no less than `udp_minimum`.
+    pub fn udp_delay(&self) -> u64 {
+        let wait = (3 * self.no_history as u64 + 1) / 2;
+        if wait < self.udp_minimum as u64 {
+            self.udp_minimum as u64
+        } else {
+            wait
+        }
+    }
 }
 
 /// One input (`Input`), as the layers below and the caller hand it over.
@@ -224,21 +289,52 @@ pub enum Input<const S: usize> {
 /// One output (`Output`).
 #[derive(Clone, Copy)]
 pub enum Output {
-    Connect { local: Endpoint, remote: Endpoint },
-    Close { key: u64 },
-    Failed { handle: u64, why: Failure },
+    /// A standard query (`queryMessage`): `id`, the question, and an OPT
+    /// offering `opt` octets when EDNS is on.
+    Query {
+        route: Route,
+        id: u16,
+        question: Question,
+        opt: Option<u16>,
+    },
+    Connect {
+        local: Endpoint,
+        remote: Endpoint,
+    },
+    Close {
+        key: u64,
+    },
+    Failed {
+        handle: u64,
+        why: Failure,
+    },
 }
 
 impl Output {
     /// RFC 7766 section 6.2.4: a write on connection `key` (`Output.uses`).
     pub fn uses(&self, key: u64) -> bool {
-        let _ = key;
         match self {
+            Output::Query { route, .. } => route.is_tcp(key),
             Output::Connect { .. } => false,
             Output::Close { .. } => false,
             Output::Failed { .. } => false,
         }
     }
+}
+
+/// One send in a lookup's log (`sentTo`): the server's index and the
+/// transport.
+#[derive(Clone, Copy)]
+pub struct Sent {
+    pub server: u8,
+    pub tcp: bool,
+}
+
+impl Sent {
+    pub const ZERO: Sent = Sent {
+        server: 0,
+        tcp: false,
+    };
 }
 
 /// One in-flight transmission (`Attempt`). Its question is the lookup's
@@ -273,6 +369,10 @@ pub struct Pending<const S: usize, const A: usize> {
     /// The servers tried in this round, latest first, as server indexes.
     pub round: [u8; S],
     pub round_count: usize,
+    /// Every send of this lookup, oldest first (`sentTo`). At most
+    /// `work_limit`, which is at most `A`.
+    pub sent: [Sent; A],
+    pub sent_count: usize,
     pub next: u64,
     pub remaining: u32,
     pub tcp: bool,
@@ -284,7 +384,15 @@ pub struct Pending<const S: usize, const A: usize> {
 }
 
 /// The engine. Hot fields first: the clock, the counts and the queues.
-pub struct Dns<const L: usize, const S: usize, const A: usize, const C: usize, const Q: usize> {
+pub struct Dns<
+    const L: usize,
+    const S: usize,
+    const A: usize,
+    const C: usize,
+    const Q: usize,
+    const P: usize,
+    const X: usize,
+> {
     now: u64,
     lookup_count: usize,
     connection_count: usize,
@@ -295,26 +403,63 @@ pub struct Dns<const L: usize, const S: usize, const A: usize, const C: usize, c
     draw: Option<(u16, u16)>,
     server_idle: Option<u64>,
     output: Queue<Output, Q>,
-    config: Config,
+    config: Config<P, X>,
     lookups: [Pending<S, A>; L],
     connections: [Connection; C],
     opening: [Open; C],
 }
 
-impl<const L: usize, const S: usize, const A: usize, const C: usize, const Q: usize>
-    Dns<L, S, A, C, Q>
+/// The clock and every wait stay below this, so no sum of two overflows:
+/// 2^63 milliseconds is 292 million years.
+pub const CLOCK_LIMIT: u64 = 9_223_372_036_854_775_808;
+
+/// Usable query ports from 1024 up (RFC 5452 section 9.2).
+const HIGH_PORTS: u64 = 64512;
+
+impl<
+    const L: usize,
+    const S: usize,
+    const A: usize,
+    const C: usize,
+    const Q: usize,
+    const P: usize,
+    const X: usize,
+> Dns<L, S, A, C, Q, P, X>
 {
     /// The engine in the spec's `Initial` state. None when the
-    /// configuration is out of range or retained credit could exceed a
-    /// table: every queue and table holds `max_retained` entries.
-    pub fn new(config: Config) -> Option<Self> {
+    /// configuration is out of range or does not fit the tables: every
+    /// queue and table holds `max_retained` entries, a lookup's `A` rows
+    /// hold its `work_limit` sends, and the excluded ports and every
+    /// in-flight transmission's source port fit the ports from 1024 up.
+    pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
             return None;
         }
         if (config.max_retained > C as u64) | (config.max_retained > Q as u64) {
             return None;
         }
-        if (config.max_retained > L as u64) | (S > 64) {
+        if (config.max_retained > L as u64) | (S > 64) | (config.work_limit as u64 > A as u64) {
+            return None;
+        }
+        if (config.udp_minimum < 2000) | (config.udp_minimum > 5000) {
+            return None;
+        }
+        if (config.no_history < 5000) | (config.no_history > 10000) {
+            return None;
+        }
+        if (config.retry_limit == 0) | (config.tcp_wait == 0) | (config.tcp_wait >= CLOCK_LIMIT) {
+            return None;
+        }
+        if (config.source_count > P) | (config.excluded_count > X) {
+            return None;
+        }
+        if (L as u64 >= HIGH_PORTS) | (A as u64 >= HIGH_PORTS) {
+            return None;
+        }
+        if config.excluded_count as u64 >= HIGH_PORTS {
+            return None;
+        }
+        if L as u64 * A as u64 + config.excluded_count as u64 >= HIGH_PORTS {
             return None;
         }
         Some(Dns {
@@ -463,7 +608,7 @@ impl<const L: usize, const S: usize, const A: usize, const C: usize, const Q: us
             self.connection_count,
             &table::KeyIs(key),
         );
-        self.drop_writes(key);
+        self.drop_outputs(&table::Uses(key));
         let mut at = 0;
         while at < self.lookup_count {
             if at < L {
@@ -473,13 +618,13 @@ impl<const L: usize, const S: usize, const A: usize, const C: usize, const Q: us
         }
     }
 
-    /// The outputs that do not write on connection `key`, in order.
-    fn drop_writes(&mut self, key: u64) {
+    /// Keep the queued outputs `test` does not pick, in order.
+    fn drop_outputs<K: table::Test<Output>>(&mut self, test: &K) {
         let mut left = self.output.len();
         while left > 0 {
             match self.output.pop() {
                 Some(output) => {
-                    if !output.uses(key) {
+                    if !test.test(&output) {
                         let _ = self.output.push(output);
                     }
                 }
@@ -487,6 +632,24 @@ impl<const L: usize, const S: usize, const A: usize, const C: usize, const Q: us
             }
             left -= 1;
         }
+    }
+
+    /// Whether a queued output is one `test` picks. The queue goes round
+    /// once and keeps its order.
+    fn queued_any<K: table::Test<Output>>(&mut self, test: &K) -> bool {
+        let mut found = false;
+        let mut left = self.output.len();
+        while left > 0 {
+            match self.output.pop() {
+                Some(output) => {
+                    found = found | test.test(&output);
+                    let _ = self.output.push(output);
+                }
+                None => {}
+            }
+            left -= 1;
+        }
+        found
     }
 
     /// Drop the pending opens from `local` to `remote`.

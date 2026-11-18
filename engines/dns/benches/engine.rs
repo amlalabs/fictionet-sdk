@@ -23,7 +23,7 @@ use fictionet_engine_dns::{
 
 const SERVERS: usize = 4;
 
-type Engine = Dns<64, SERVERS, 8, 64, 64>;
+type Engine = Dns<64, SERVERS, 8, 64, 64, 1, 1>;
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
     let mut addr = [0; 16];
@@ -71,6 +71,15 @@ fn engine(work_limit: u32) -> Box<Engine> {
         work_limit,
         max_retained: 64,
         udp_receive: 1232,
+        udp_minimum: 2000,
+        no_history: 5000,
+        retry_limit: 4,
+        tcp_wait: 10000,
+        server_idle: 5000,
+        sources: [endpoint(1, 0)],
+        source_count: 1,
+        excluded: [0],
+        excluded_count: 0,
     };
     match Engine::new(config) {
         Some(engine) => Box::new(engine),

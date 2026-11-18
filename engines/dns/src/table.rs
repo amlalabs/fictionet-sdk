@@ -3,7 +3,7 @@
 //! search reads rows in order (the spec's `List.any`). Each is written once,
 //! generic over the row test, so it is translated and proved once.
 
-use crate::{Attempt, Connection, Endpoint, Open, Pending};
+use crate::{Attempt, Connection, Endpoint, Open, Output, Pending, Route};
 
 /// A test on rows of type `T`.
 pub trait Test<T> {
@@ -94,5 +94,133 @@ pub struct HandleIs(pub u64);
 impl<const S: usize, const A: usize> Test<Pending<S, A>> for HandleIs {
     fn test(&self, row: &Pending<S, A>) -> bool {
         row.request.handle == self.0
+    }
+}
+
+/// An output that writes on connection `key` (`Output.uses`).
+pub struct Uses(pub u64);
+
+impl Test<Output> for Uses {
+    fn test(&self, row: &Output) -> bool {
+        row.uses(self.0)
+    }
+}
+
+/// This port.
+pub struct PortIs(pub u16);
+
+impl Test<u16> for PortIs {
+    fn test(&self, row: &u16) -> bool {
+        *row == self.0
+    }
+}
+
+/// An open whose deadline has passed at this clock.
+pub struct Expired(pub u64);
+
+impl Test<Open> for Expired {
+    fn test(&self, row: &Open) -> bool {
+        row.deadline <= self.0
+    }
+}
+
+/// An open to this server.
+pub struct OpeningTo(pub Endpoint);
+
+impl Test<Open> for OpeningTo {
+    fn test(&self, row: &Open) -> bool {
+        row.remote.same(&self.0)
+    }
+}
+
+/// A connection this endpoint opened to this server.
+pub struct ClientTo(pub Endpoint);
+
+impl Test<Connection> for ClientTo {
+    fn test(&self, row: &Connection) -> bool {
+        if !row.client {
+            return false;
+        }
+        row.remote.same(&self.0)
+    }
+}
+
+/// A transmission on this route with this ID.
+pub struct Transmission {
+    pub route: Route,
+    pub id: u16,
+}
+
+impl Test<Attempt> for Transmission {
+    fn test(&self, row: &Attempt) -> bool {
+        if row.id != self.id {
+            return false;
+        }
+        row.route.same(&self.route)
+    }
+}
+
+/// A lookup with a transmission on this route with this ID.
+impl<const S: usize, const A: usize> Test<Pending<S, A>> for Transmission {
+    fn test(&self, row: &Pending<S, A>) -> bool {
+        any(&row.attempts, row.attempt_count, self)
+    }
+}
+
+/// A UDP transmission from this local port.
+pub struct FromPort(pub u16);
+
+impl Test<Attempt> for FromPort {
+    fn test(&self, row: &Attempt) -> bool {
+        match row.route {
+            Route::Udp { local, .. } => local.port == self.0,
+            Route::Tcp { .. } => false,
+        }
+    }
+}
+
+/// Another lookup than `handle` with a UDP transmission from `port`.
+pub struct PortTaken {
+    pub handle: u64,
+    pub port: u16,
+}
+
+impl<const S: usize, const A: usize> Test<Pending<S, A>> for PortTaken {
+    fn test(&self, row: &Pending<S, A>) -> bool {
+        if row.request.handle == self.handle {
+            return false;
+        }
+        any(&row.attempts, row.attempt_count, &FromPort(self.port))
+    }
+}
+
+/// A lookup with a transmission on connection `key`.
+impl<const S: usize, const A: usize> Test<Pending<S, A>> for OnTcp {
+    fn test(&self, row: &Pending<S, A>) -> bool {
+        any(&row.attempts, row.attempt_count, self)
+    }
+}
+
+/// A queued query a lookup's transmissions sent (`clearQueries`).
+pub struct QueriesOf<const A: usize> {
+    pub attempts: [Attempt; A],
+    pub count: usize,
+}
+
+impl<const A: usize> Test<Output> for QueriesOf<A> {
+    fn test(&self, row: &Output) -> bool {
+        match row {
+            Output::Query { route, id, .. } => any(
+                &self.attempts,
+                self.count,
+                &Transmission {
+                    route: *route,
+                    id: *id,
+                },
+            ),
+            Output::Connect { .. } => false,
+            Output::Close { .. } => false,
+            Output::Failed { .. } => false,
+        }
     }
 }
