@@ -3,8 +3,9 @@ import Http2EngineSweep
 /-! # The translated steps refine the spec's
 
 For each input the translated `Http2::step` takes (engines/http2/src), from
-every state the relation `Represents` holds in: the step returns, it is a
-spec step (`Interface.Submission`, with the accepted result), and the
+every state the relation `Represents` holds in: the step returns, it is the
+spec's `advance` with the default options (`Taken`, an accepted
+`Interface.Submission`), and the
 relation holds after it. The inputs here are not local submissions, so the
 spec accepts each of them in every state (`admitted`); the engine accepts
 each of them too, so the refusal side is empty. Reached states also keep the
@@ -167,7 +168,7 @@ theorem fragments_same (bytes : B → List UInt8) (h : Represents bytes x a) (c'
     (ht : c'.transportClosed = a.engine.transportClosed) (p q : Prop) [Decidable p] [Decidable q]
     (hp : p ↔ (c'.failure.isSome = true ∨ c'.transportClosed = true))
     (hq : q ↔ ((c'.block = none ∨ c'.failure.isSome = true) ∨ c'.transportClosed = true)) :
-    (if p then [] else if q then [] else a.fragments) = a.fragments := by
+    (if p then {} else if q then {} else a.fragments) = a.fragments := by
   split
   · rename_i e; rw [hp, hf, ht] at e
     exact (h.fragmentsClear (Or.inr e)).symm
@@ -192,7 +193,7 @@ theorem quiet_failedEmpty (bytes : B → List UInt8) (h : Represents bytes x a) 
 theorem rtt_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) (ms : U64) :
     ∃ x' a', fictionet_engine_http2.Http2.step x (.RttEstimate ms) = ok (true, x') ∧
-      Submission a (input (.RttEstimate ms)) true a' ∧ Represents bytes x' a' := by
+      Taken a (input (.RttEstimate ms)) a' ∧ Represents bytes x' a' := by
   let c' : Connection := { a.engine with rtt := ms.val }
   let s0 : Interface.State := { a with wire := [], events := [], processFields := [] }
   have hl : ∀ k, Lookup c' k = Lookup a.engine k := lookup_same a c' rfl rfl rfl rfl
@@ -210,10 +211,10 @@ theorem rtt_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State
       content := hcont
       failedEmpty := quiet_failedEmpty bytes h c' _ hl hget }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
-  refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
+  refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
   · simp [fictionet_engine_http2.Http2.step, hsw]
-  · simp [admitted, Input.localSubmission, input]
-  · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+  · simp [engineOptions, admitted, Input.localSubmission, input]
+  · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
 
 
 /-- RFC 9113 sections 5.4.2, 6.5.3 and 6.8: milliseconds pass on the
@@ -223,7 +224,7 @@ stays below 2^64 (about 584 million years). -/
 theorem tick_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) (ms : U64) (fits : x.now.val + ms.val ≤ U64.max) :
     ∃ x' a', fictionet_engine_http2.Http2.step x (.Tick ms) = ok (true, x') ∧
-      Submission a (input (.Tick ms)) true a' ∧ Represents bytes x' a' := by
+      Taken a (input (.Tick ms)) a' ∧ Represents bytes x' a' := by
   let s0 : Interface.State := { a with wire := [], events := [], processFields := [] }
   cases hf : x.failure with
   | some e =>
@@ -235,18 +236,18 @@ theorem tick_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
     have hatt : attempted {} a (.tick ms.val) = a1 := by
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, a1, s0]
       · rw [← hfa]
-      · apply h.fragmentsClear; simp [hfa]
+      · refine Eq.symm (h.fragmentsClear ?_); simp [hfa]
     have hrep : Represents bytes x a1 :=
       { h with content := hcont, failedEmpty := quiet_failedEmpty bytes h a.engine _ hl hget }
     obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
-    refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
+    refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
     · have hn : x.failure.isNone = false := by simp [hf]
       simp only [fictionet_engine_http2.Http2.step, core.option.Option.is_none, hn,
         Bool.false_eq_true, ↓reduceIte, bind_ok]
       show (do let x' ← fictionet_engine_http2.Http2.sweep x; ok (true, x')) = ok (true, x2)
       rw [hsw, bind_ok]
-    · simp [admitted, Input.localSubmission, input]
-    · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+    · simp [engineOptions, admitted, Input.localSubmission, input]
+    · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
   | none =>
     have hfa : a.engine.failure = none := by rw [h.failure, hf]; rfl
     obtain ⟨n, hn, hnv⟩ := ok_of_spec (U64.add_spec (x := x.now) (y := ms) fits)
@@ -264,23 +265,20 @@ theorem tick_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
         content := hcont
         failedEmpty := quiet_failedEmpty bytes h c' _ hl hget }
     obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
-    refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
+    refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
     · simp only [hf] at hsw
       simp [fictionet_engine_http2.Http2.step, hf, hn, hsw]
-    · simp [admitted, Input.localSubmission, input]
-    · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+    · simp [engineOptions, admitted, Input.localSubmission, input]
+    · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
 
-
-/-- The payload octets of a completed field block. -/
-def blockOctets (fs : List Frame) : Nat := (fs.map fun f => f.payload.length).sum
 
 /-- Dropping the oldest completed block drops its payload from the queued
 octets (`queuedBytes`). -/
 theorem queued_drop_block (a : Interface.State) :
     queuedBytes a = queuedBytes { a with processFields := a.processFields.drop 1 } +
-      ((a.processFields.head?).map blockOctets).getD 0 := by
+      a.processFields.head?.getD 0 := by
   simp only [queuedBytes]
-  cases hp : a.processFields <;> simp [blockOctets]
+  cases hp : a.processFields <;> simp
   omega
 
 /-- RFC 9113 section 4.3: the driver took the oldest completed field block,
@@ -288,7 +286,7 @@ already decoded; its payload leaves the queued octets. -/
 theorem drain_fields_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) :
     ∃ x' a', fictionet_engine_http2.Http2.step x .DrainFields = ok (true, x') ∧
-      Submission a (input .DrainFields) true a' ∧ Represents bytes x' a' := by
+      Taken a (input .DrainFields) a' ∧ Represents bytes x' a' := by
   obtain ⟨bs, hbs, hab⟩ := h.processFields
   obtain ⟨r', hpop, hr', hlen⟩ := pop_spec x.blocks bs hbs
   have hl : ∀ k, Lookup a.engine k = Lookup a.engine k := fun _ => rfl
@@ -298,15 +296,13 @@ theorem drain_fields_refines (bytes : B → List UInt8) (x : Conn B) (a : Interf
   have hatt : attempted {} a .drainFields = a1 := by
     apply state_ext <;> simp [attempted, baseAdvance, enqueue, a1]
     · intro h1 h2; rw [h2] at h1; simp at h1
-    · intro hc; apply h.fragmentsClear; rcases hc with (e | e) | e <;> simp [e]
-  have hpf : a1.processFields.map blockOctets = bs.tail.map (·.val) := by
-    simp only [a1, List.map_drop]; rw [show blockOctets = (fun fs => (fs.map fun f => f.payload.length).sum) from rfl, hab]
+    · intro hc; refine Eq.symm (h.fragmentsClear ?_); rcases hc with (e | e) | e <;> simp [e]
+  have hpf : a1.processFields = bs.tail.map (·.val) := by
+    simp only [a1, hab]
     cases bs <;> rfl
   have hq := queued_drop_block a
-  have hhead : ((a.processFields.head?).map blockOctets).getD 0 = ((bs.head?).map (·.val)).getD 0 := by
-    have := congrArg List.head? hab
-    rw [List.head?_map, List.head?_map] at this
-    rw [show blockOctets = (fun fs => (fs.map fun f => f.payload.length).sum) from rfl, this]
+  have hhead : a.processFields.head?.getD 0 = ((bs.head?).map (·.val)).getD 0 := by
+    rw [hab, List.head?_map]
   have hqa1 : queuedBytes a1 = queuedBytes { a with processFields := a.processFields.drop 1 } := rfl
   obtain ⟨q, hdrain, hqv⟩ : ∃ q : U64, fictionet_engine_http2.Http2.drain_fields x =
       ok { x with queued_bytes := q, blocks := r' } ∧ q.val = queuedBytes a1 := by
@@ -334,9 +330,9 @@ theorem drain_fields_refines (bytes : B → List UInt8) (x : Conn B) (a : Interf
         omega
       blockRoom := by rw [hlen]; exact h.blockRoom }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ a1 hrep
-  refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
+  refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
   · simp [fictionet_engine_http2.Http2.step, hdrain, hsw]
-  · simp [admitted, Input.localSubmission, input]
-  · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+  · simp [engineOptions, admitted, Input.localSubmission, input]
+  · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
 
 end Http2EngineSteps

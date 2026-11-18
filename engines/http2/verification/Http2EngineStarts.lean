@@ -700,7 +700,7 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       wire := ⟨_, hw1h, rfl, by simp [lengthsAgree]⟩
       events := ⟨[], [], [], [], hevh, hbrh, hflh, hidsh, rfl, rfl⟩
       processFields := ⟨[], hblh, rfl⟩
-      fragments := ⟨rfl, rfl, by simp, by simp⟩
+      fragments := ⟨by simp [fragmentsOf], by simp⟩
       failedEmpty := fun k _ => by simp [Records.get]; rfl
       fragmentsClear := fun _ => rfl
       prefaceDrained := rfl
@@ -715,7 +715,8 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       wireRoom := by simp [hw1l, hwl, hqv, queueCapacity]
       eventRoom := by simp [hevl, hqv, queueCapacity]
       blockRoom := by simp [hbll, hqv, queueCapacity]
-      noticeRoom := by rw [hbrl, hobc]; exact hob }
+      noticeRoom := by rw [hbrl, hobc]; exact hob
+      limitsRoom := ⟨hq, hst⟩ }
   · refine ⟨none, ?_, ?_, fun x hx => by cases hx⟩
     · unfold fictionet_engine_http2.Http2.new
       simp only [settings_valid_spec, bind_ok]

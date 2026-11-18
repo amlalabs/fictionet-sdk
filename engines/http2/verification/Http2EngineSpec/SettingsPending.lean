@@ -771,8 +771,8 @@ theorem batch_ite {s : State} {input : Input} {p : Prop} [Decidable p] {a b : St
   split <;> first | apply ha; assumption | apply hb; assumption
 
 theorem timed_final (s b : State) (input : Input) (g : ErrorCode → ErrorCode)
-    (W : List Transmission) (events : List Notice) (fields : List (List Frame))
-    (fragments : List Frame) (h : Timed s) (batch : Batch s input b)
+    (W : List Transmission) (events : List Notice) (fields : List Nat)
+    (fragments : Fragments) (h : Timed s) (batch : Batch s input b)
     (more : own b.wire ≤ own W) (notDrain : input ≠ .drainWire) :
     Timed { b with
       engine := { b.engine with failure := b.engine.failure.map g }

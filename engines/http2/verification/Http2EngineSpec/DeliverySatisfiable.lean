@@ -217,7 +217,7 @@ def formerClosedReady (s : State) (id : Nat) : Bool :=
   0 < id && id ≤ (if Local s.engine id then s.engine.localHigh else s.engine.remoteHigh) &&
     (s.engine.streams id).state != .idle && s.engine.transportClosed &&
     s.wire.isEmpty && s.events.isEmpty && s.processFields.isEmpty &&
-    s.fragments.isEmpty && s.engine.block.isNone
+    s.fragments.frames == 0 && s.engine.block.isNone
 
 noncomputable def formerClosedBodyState : State :=
   { closedBodyAwaiting.view with
@@ -284,7 +284,7 @@ noncomputable def formerClosedBlockState : State :=
       transportClosed := true
       goawaySent := some (LastProcessed closedBlockStarted.view.engine) }
     wire := []
-    fragments := [] }
+    fragments := {} }
 
 theorem former_finish_retains_block :
     closedBlockStarted.view.engine.transportClosed = false ∧
@@ -326,7 +326,7 @@ def TerminalRetirementRun : Prop :=
     model.poll (drainWire closedBlockFinishing) = .close ∧
     closedBlockQuiet.view.engine.transportClosed = true ∧
     closedBlockQuiet.view.engine.block = none ∧
-    closedBlockQuiet.view.fragments = [] ∧
+    closedBlockQuiet.view.fragments = {} ∧
     retirable closedBlockQuiet.view 1 = false ∧
     closedBlockQuiet.view.engine.streams 1 = ({} : Stream) ∧
     closedBlockQuiet.view.content 1 = []

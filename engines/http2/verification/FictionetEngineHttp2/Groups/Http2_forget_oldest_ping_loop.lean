@@ -5,8 +5,8 @@ public import FictionetEngineHttp2.Groups.PING_LIMIT
 public import FictionetEngineHttp2.Groups.Settings
 public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.octets_Arena
-public import FictionetEngineHttp2.Groups.Http2_output_work
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
+public import FictionetEngineHttp2.Groups.Http2_fits
 public import FictionetEngineHttp2.Groups.Http2_queue
 public import FictionetEngineHttp2.Groups.streams_Streams_closed_ids_loop
 @[expose] public section
@@ -95,15 +95,15 @@ def Http2.ping
   let b := core.option.Option.is_none self.failure
   if b && (¬ self.transport_closed)
   then
-    let i ← Http2.output_work self
-    let i1 ← i + 1#usize
-    let i2 ← self.queued_bytes + 8#u64
-    let b1 ← Http2.fits self i1 i2
+    let candidate ← Http2.current self
+    let i ← candidate.work + 1#usize
+    let i1 ← candidate.queued_bytes + 8#u64
+    let b1 ← Http2.fits self { candidate with work := i, queued_bytes := i1 }
     if b1
     then
       let self1 ← Http2.queue self (Transmission.Ping false data)
-      let i3 ← lift (core.num.U64.from_be_bytes data)
-      let self2 ← Http2.remember_ping self1 i3
+      let i2 ← lift (core.num.U64.from_be_bytes data)
+      let self2 ← Http2.remember_ping self1 i2
       ok (true, self2)
     else ok (false, self)
   else ok (false, self)

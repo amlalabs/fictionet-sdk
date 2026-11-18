@@ -13,16 +13,10 @@ is the spec state `a`, with the bookkeeping the engine keeps for speed
 (queued octet counts, ring positions, slot order, kept counts, arena chains)
 consistent.
 
-Every field of the spec state is related. Two are related through what the
-spec ever reads of them, so many spec states stand for one engine state:
-- `processFields`, the completed field blocks: the spec reads only how many
-  there are and the payload octets of each (`outputWork`, `queuedBytes`);
-  the engine keeps those numbers. The blocks were already decoded when they
-  completed (`Interface.received`).
-- `fragments`, the frames of the open field block: the spec reads their
-  count, their fragment octets in order (`fragmentSize`, `blockBytes`) and
-  their payload octets (`headerRange`); the engine keeps the count, a copy
-  of the fragment octets, and the payload octet sum.
+Every field of the spec state is related. `processFields` (the payload
+octets of each completed field block) and `fragments` (the open block's
+frame count, payload octets and fragment octets) are the numbers and octets
+the engine keeps, related by equality.
 
 Bytes the caller owns (`B`) are read through `bytes : B → List UInt8`, the
 meaning of the caller's buffers.
@@ -127,6 +121,13 @@ def block : fictionet_engine_http2.Block → Http2Spec.Block
   | .Promise id p => .promise id.val p.val
 
 def octet (b : U8) : UInt8 := UInt8.ofNat b.val
+
+/-- The open field block (`Interface.Fragments`): the frame count, their
+payload octets, and the fragment octets in `bytes[..len]`. -/
+def fragmentsOf (f : fictionet_engine_http2.Fragments) : Interface.Fragments where
+  frames := f.frames.val
+  payload := f.payload.val
+  bytes := (f.bytes.val.take f.len.val).map octet
 
 /-- A queued transmission (`Interface.Transmission`). DATA padding is that
 many zero octets (RFC 9113 section 6.1: "Padding octets MUST be set to zero
@@ -462,19 +463,15 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   events : ∃ es os fs is, RingHolds x.events es ∧ OctetsHold x.notices.octets os ∧
     RingHolds x.notices.fields fs ∧ RingHolds x.notices.ids is ∧
     a.events = noticesOf es os fs is ∧ carriedAll es fs = (os.length, fs.length, is.length)
-  processFields : ∃ bs, RingHolds x.blocks bs ∧
-    a.processFields.map (fun fs => (fs.map (fun f => f.payload.length)).sum) = bs.map (·.val)
-  fragments : a.fragments.length = x.fragments.frames.val ∧
-    (a.fragments.map (fun f => f.payload.length)).sum = x.fragments.payload.val ∧
-    a.fragments.flatMap Layers.fragmentBytes =
-      (x.fragments.bytes.val.take x.fragments.len.val).map octet ∧
+  processFields : ∃ bs, RingHolds x.blocks bs ∧ a.processFields = bs.map (·.val)
+  fragments : a.fragments = fragmentsOf x.fragments ∧
     x.fragments.len.val ≤ x.fragments.bytes.val.length
   /- Facts every spec step restores (`contentAfter`, `baseAdvance`): a
      failed stream holds no content, and no fragments are kept outside an
      open field block on a live connection. -/
   failedEmpty : ∀ k, (Lookup a.engine k).failed = true → a.content k = []
   fragmentsClear : (a.engine.block = none ∨ a.engine.failure.isSome = true ∨
-    a.engine.transportClosed = true) → a.fragments = []
+    a.engine.transportClosed = true) → a.fragments = {}
   prefaceDrained : a.prefaceDrained = x.preface_drained
   /- The budgets. -/
   outputLimit : a.outputLimit = x.limits.output.val
@@ -492,5 +489,27 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   eventRoom : x.events.slots.val.length = queueCapacity x
   blockRoom : x.blocks.slots.val.length = queueCapacity x
   noticeRoom : x.notices.octets.bytes.val.length ≤ 2 ^ 28
+  /- The documented maxima `new` checks (`MAX_RECORDS`): counts of
+     descriptors and records stay far inside `usize`. -/
+  limitsRoom : x.limits.output.val ≤ 2 ^ 20 ∧ x.limits.streams.val ≤ 2 ^ 20
+
+/-- The receiver choices and error options this engine makes: the spec's
+defaults. One constant, used by every step theorem. -/
+def engineOptions : Interface.Options := {}
+
+/-- The engine's `step` is the spec's `advance` with the engine's options:
+`i` is admitted from `a` and leads to `a'`. -/
+def Taken (a : Interface.State) (i : Interface.Input) (a' : Interface.State) : Prop :=
+  admitted engineOptions a i = true ∧ advance engineOptions a i = a'
+
+/-- A taken input is an accepted `Submission`. -/
+theorem Taken.submission {a a' : Interface.State} {i : Interface.Input} (h : Taken a i a') :
+    Submission a i true a' :=
+  ⟨engineOptions, h.1, h.2⟩
+
+/-- A taken input keeps the spec's memory bound (`Memory.step_bounded`). -/
+theorem bounded_taken {a a' : Interface.State} {i : Interface.Input} (h : Taken a i a')
+    (b : Memory.Bounded a) : Memory.Bounded a' :=
+  h.2 ▸ Memory.step_bounded engineOptions a i b
 
 end Http2EngineView

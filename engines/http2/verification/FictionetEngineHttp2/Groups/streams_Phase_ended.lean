@@ -8,8 +8,8 @@ public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.streams_Place
 public import FictionetEngineHttp2.Groups.streams_Streams_record_mut
 public import FictionetEngineHttp2.Groups.streams_Streams_slot
-public import FictionetEngineHttp2.Groups.Http2_output_work
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
+public import FictionetEngineHttp2.Groups.Http2_fits
 public import FictionetEngineHttp2.Groups.Http2_notify
 public import FictionetEngineHttp2.Groups.streams_Phase_initial
 public import FictionetEngineHttp2.Groups.streams_Streams_record
@@ -55,9 +55,7 @@ def Http2.end_stream
     if (((b && (¬ stream.failed)) && (¬ stream.end_delivered)) && b1) &&
       (stream.delivered = stream.received)
     then
-      let i1 ← Http2.output_work self
-      let i2 ← i1 + 1#usize
-      let b2 ← Http2.fits self i2 self.queued_bytes
+      let b2 ← Http2.fits_notice self
       if b2
       then
         let b3 ← Role.server self.role
@@ -74,12 +72,12 @@ def Http2.end_stream
         ok (true, { self2 with streams := s2 })
       else ok (false, self)
     else
-      let i1 ← Http2.output_work self
-      let b2 ← Http2.fits self i1 self.queued_bytes
+      let c ← Http2.current self
+      let b2 ← Http2.fits self c
       ok (b2, self)
   | streams.Place.Before _ =>
-    let i ← Http2.output_work self
-    let b ← Http2.fits self i self.queued_bytes
+    let c ← Http2.current self
+    let b ← Http2.fits self c
     ok (b, self)
 
 end fictionet_engine_http2

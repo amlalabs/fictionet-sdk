@@ -8,7 +8,7 @@ The translated `Http2::step` on `SettingsTimeout`, `DecoderError` and
 `Advance` and `Fail`, RFC 9113 sections 5.4.1, 6.5.3 and 6.8). From every
 state the relation `Represents` holds in, and the spec's memory bound
 (`Memory.Bounded`, which every reachable spec state meets), the step
-returns, is a spec `Submission` with the accepted result, and keeps the
+returns, is the spec's default-option `advance` (`Taken`), and keeps the
 relation. These inputs are not local submissions: the spec accepts them in
 every state and so does the engine.
 
@@ -521,7 +521,7 @@ def failed (a : Interface.State) (e : Http2.ErrorCode) (r : Records Bytes) : Int
     wire := (if a.prefaceDrained then [] else a.wire.take 1) ++
       [.frame (.goaway (LastProcessed a.engine) e []), .closeTransport]
     events := a.events ++ (Fail a.engine e).1.events.map (fun ev => ⟨ev, none, []⟩)
-    fragments := []
+    fragments := {}
     content := r }
 
 def serverB : fictionet_engine_http2.Role → Bool
@@ -573,7 +573,7 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
   obtain ⟨l, hl, hlv⟩ := last_processed_spec bytes h
   -- The queued octets: the wire's, then the notices' and the blocks'.
   have hqa : queuedBytes a = wireOctets bytes x.role ws + (a.events.map noticeBytes).sum +
-      (a.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum := by
+      a.processFields.sum := by
     simp only [queuedBytes, haw, wireOctets, List.map_map]; rfl
   have hq := h.queuedBytes
   have hroom := h.queuedRoom
@@ -701,7 +701,7 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
       · trivial⟩
     events := ⟨_, os, fs, is, he5h, hos, hfs, his, hevents, by
       rw [List.append_assoc, carriedAll_append _ hplain]; exact hca⟩
-    fragments := ⟨by simp [failed, x'], by simp [failed, x'], by simp [failed, x'], by simp [x']⟩
+    fragments := ⟨by simp [failed, x', fragmentsOf], by simp [x']⟩
     failedEmpty := quiet_failedEmpty bytes h _ r hlk hget
     fragmentsClear := fun _ => rfl
     queuedBytes := by
@@ -725,12 +725,12 @@ engine's sweep gives the spec's step. -/
 theorem finish (bytes : B → List UInt8) (x1 : Conn B) (a a1 : Interface.State)
     (i : Interface.Input) (hloc : i.localSubmission = false) (hpeer : i.peerDriven = false)
     (hatt : attempted {} a i = a1) (hrep : Represents bytes x1 a1) :
-    ∃ x2, fictionet_engine_http2.Http2.sweep x1 = ok x2 ∧ Submission a i true (sweep a1) ∧
+    ∃ x2, fictionet_engine_http2.Http2.sweep x1 = ok x2 ∧ Taken a i (sweep a1) ∧
       Represents bytes x2 (sweep a1) := by
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
-  refine ⟨x2, hsw, ⟨{}, ?_, ?_⟩, hrep2⟩
-  · simp [admitted, hloc]
-  · simp [advance, admitted, hloc, proposed, hpeer, hatt]
+  refine ⟨x2, hsw, ⟨?_, ?_⟩, hrep2⟩
+  · simp [engineOptions, admitted, hloc]
+  · simp [engineOptions, advance, admitted, hloc, proposed, hpeer, hatt]
 
 /-- The state before the batch is enqueued (`attempted`'s base). -/
 abbrev base (a : Interface.State) : Interface.State :=
@@ -768,7 +768,7 @@ theorem sentCode_code (e : fictionet_engine_http2.ErrorCode) :
 theorem decoder_error_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) (hb : Memory.Bounded a) (e : fictionet_engine_http2.ErrorCode) :
     ∃ x' a', fictionet_engine_http2.Http2.step x (.DecoderError e) = ok (true, x') ∧
-      Submission a (input (.DecoderError e)) true a' ∧ Represents bytes x' a' := by
+      Taken a (input (.DecoderError e)) a' ∧ Represents bytes x' a' := by
   cases hf : x.failure with
   | some f =>
     have hfa : a.engine.failure = some (code f) := by rw [h.failure, hf]; rfl
@@ -776,7 +776,7 @@ theorem decoder_error_refines (bytes : B → List UInt8) (x : Conn B) (a : Inter
         { a with content := contentAfter (base a) (input (.DecoderError e)) a.engine } := by
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input]
       · rw [← hfa]
-      · apply h.fragmentsClear; simp [hfa]
+      · refine Eq.symm (h.fragmentsClear ?_); simp [hfa]
     obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl hatt
       (quiet_rep bytes h _ (by intro _ _ e; cases e) (by intro _ _ e; cases e))
     refine ⟨x2, _, ?_, hsub, hrep⟩
@@ -807,7 +807,7 @@ error is COMPRESSION_ERROR. -/
 theorem compression_failure_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) (hb : Memory.Bounded a) :
     ∃ x' a', fictionet_engine_http2.Http2.step x .CompressionFailure = ok (true, x') ∧
-      Submission a (input .CompressionFailure) true a' ∧ Represents bytes x' a' := by
+      Taken a (input .CompressionFailure) a' ∧ Represents bytes x' a' := by
   cases hf : x.failure with
   | some f =>
     have hfa : a.engine.failure = some (code f) := by rw [h.failure, hf]; rfl
@@ -815,7 +815,7 @@ theorem compression_failure_refines (bytes : B → List UInt8) (x : Conn B) (a :
         { a with content := contentAfter (base a) (input .CompressionFailure) a.engine } := by
       apply state_ext <;> simp [attempted, baseAdvance, enqueue, Advance, hfa, input]
       · rw [← hfa]
-      · apply h.fragmentsClear; simp [hfa]
+      · refine Eq.symm (h.fragmentsClear ?_); simp [hfa]
     obtain ⟨x2, hsw, hsub, hrep⟩ := finish bytes x a _ _ rfl rfl hatt
       (quiet_rep bytes h _ (by intro _ _ e; cases e) (by intro _ _ e; cases e))
     refine ⟨x2, _, ?_, hsub, hrep⟩
@@ -871,7 +871,7 @@ write. -/
 theorem settings_timeout_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) (hb : Memory.Bounded a) :
     ∃ x' a', fictionet_engine_http2.Http2.step x .SettingsTimeout = ok (true, x') ∧
-      Submission a (input .SettingsTimeout) true a' ∧ Represents bytes x' a' := by
+      Taken a (input .SettingsTimeout) a' ∧ Represents bytes x' a' := by
   have hov := settings_overdue_spec bytes h
   let ov := a.engine.settingsSentAt.head?.any
     (fun sent => sent + a.engine.rtt + a.engine.settingsDelay ≤ a.engine.now)

@@ -485,6 +485,20 @@ struct Limits {
     output_bytes: u64,
 }
 
+/// What `fits` measures on a candidate result (`Interface.fits`): pending
+/// output descriptors (`outputWork`), stored stream records (`stored`), the
+/// open field block's frames and fragment octets, the queued octets
+/// (`queuedBytes`) and the receive reservation (`receiveReservation`).
+#[derive(Clone, Copy)]
+struct Candidate {
+    work: usize,
+    stored: usize,
+    frames: usize,
+    fragment_octets: usize,
+    queued_bytes: u64,
+    reservation: u64,
+}
+
 /// What a record's retirement depends on beyond the record itself
 /// (`retirable`).
 pub(crate) struct Sweep {
@@ -732,15 +746,35 @@ impl<B> Http2<B> {
         self.content_bytes + window
     }
 
-    /// `fits` for a state with `work` descriptors and `bytes` queued
-    /// octets and this state's streams, fragments and content.
-    fn fits(&self, work: usize, bytes: u64) -> bool {
-        (work <= self.limits.output)
-            & (self.streams.count() <= self.limits.streams)
-            & (self.fragments.frames <= self.limits.output)
-            & (self.fragments.len as u64 <= self.limits.block)
-            & (bytes <= self.limits.output_bytes)
-            & (self.receive_reservation() <= self.limits.receive)
+    /// The quantities `fits` measures, read on this state.
+    fn current(&self) -> Candidate {
+        Candidate {
+            work: self.output_work(),
+            stored: self.streams.count(),
+            frames: self.fragments.frames,
+            fragment_octets: self.fragments.len,
+            queued_bytes: self.queued_bytes,
+            reservation: self.receive_reservation(),
+        }
+    }
+
+    /// RFC 9113 sections 4.3 and 10.5 (`fits`): a candidate result is
+    /// within every budget the configuration gave.
+    fn fits(&self, candidate: Candidate) -> bool {
+        let descriptors = (candidate.work <= self.limits.output)
+            & (candidate.stored <= self.limits.streams)
+            & (candidate.frames <= self.limits.output)
+            & (candidate.fragment_octets as u64 <= self.limits.block);
+        let resources = (candidate.queued_bytes <= self.limits.output_bytes)
+            & (candidate.reservation <= self.limits.receive);
+        descriptors & resources
+    }
+
+    /// `fits` for this state with one more notice (`endStream`, `closed`).
+    fn fits_notice(&self) -> bool {
+        let mut candidate = self.current();
+        candidate.work += 1;
+        self.fits(candidate)
     }
 
     fn queue(&mut self, transmission: Transmission<B>) {
@@ -871,7 +905,10 @@ impl<B> Http2<B> {
         if !ready {
             return false;
         }
-        if !self.fits(self.output_work() + 1, self.queued_bytes + 8) {
+        let mut candidate = self.current();
+        candidate.work += 1;
+        candidate.queued_bytes += 8;
+        if !self.fits(candidate) {
             return false;
         }
         self.queue(Transmission::Ping { ack: false, data });
@@ -910,7 +947,7 @@ impl<B> Http2<B> {
     fn end_stream(&mut self, id: u32) -> bool {
         let at = match self.streams.find(id) {
             Place::At(at) => at,
-            Place::Before(_) => return self.fits(self.output_work(), self.queued_bytes),
+            Place::Before(_) => return self.fits(self.current()),
         };
         let stream = self.streams.record(self.streams.slot(at));
         let due = self.failure.is_none()
@@ -920,9 +957,9 @@ impl<B> Http2<B> {
             & (stream.delivered == stream.received);
         let tunnel = stream.tunnel;
         if !due {
-            return self.fits(self.output_work(), self.queued_bytes);
+            return self.fits(self.current());
         }
-        if !self.fits(self.output_work() + 1, self.queued_bytes) {
+        if !self.fits_notice() {
             return false;
         }
         let event = if self.role.server() & tunnel {
@@ -942,7 +979,7 @@ impl<B> Http2<B> {
     fn closed(&mut self, id: u32) -> bool {
         let at = match self.streams.find(id) {
             Place::At(at) => at,
-            Place::Before(_) => return self.fits(self.output_work(), self.queued_bytes),
+            Place::Before(_) => return self.fits(self.current()),
         };
         let high = self.high(id);
         let stream = self.streams.record(self.streams.slot(at));
@@ -954,9 +991,9 @@ impl<B> Http2<B> {
             & closed
             & stream.end_delivered;
         if !due {
-            return self.fits(self.output_work(), self.queued_bytes);
+            return self.fits(self.current());
         }
-        if !self.fits(self.output_work() + 1, self.queued_bytes) {
+        if !self.fits_notice() {
             return false;
         }
         self.notify(Event::Closed(id));
@@ -971,7 +1008,7 @@ impl<B> Http2<B> {
     /// The change adds no work and keeps the record stored, so it fits
     /// exactly when the state before it does; a refusal changes nothing.
     fn tunnel_connected(&mut self, id: u32) -> bool {
-        if !self.fits(self.output_work(), self.queued_bytes) {
+        if !self.fits(self.current()) {
             return false;
         }
         self.mark_connected(id);

@@ -40,6 +40,7 @@ public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.Block
 public import FictionetEngineHttp2.Groups.Input
 public import FictionetEngineHttp2.Groups.Limits
+public import FictionetEngineHttp2.Groups.Candidate
 public import FictionetEngineHttp2.Groups.Sweep
 public import FictionetEngineHttp2.Groups.streams_Phase
 public import FictionetEngineHttp2.Groups.streams_State
@@ -68,6 +69,7 @@ public import FictionetEngineHttp2.Groups.Http2_last_processed
 public import FictionetEngineHttp2.Groups.Http2_output_work
 public import FictionetEngineHttp2.Groups.Http2_receive_reservation
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
+public import FictionetEngineHttp2.Groups.Http2_fits
 public import FictionetEngineHttp2.Groups.Http2_queue
 public import FictionetEngineHttp2.Groups.Http2_notify
 public import FictionetEngineHttp2.Groups.streams_Streams_tunnel_active

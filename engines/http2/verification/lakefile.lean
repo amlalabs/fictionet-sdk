@@ -28,6 +28,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineRun
 @[default_target] lean_lib Http2EngineDrains
 @[default_target] lean_lib Http2EngineFail
+-- The budget test `fits` reads the spec quantities.
+@[default_target] lean_lib Http2EngineFits
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where

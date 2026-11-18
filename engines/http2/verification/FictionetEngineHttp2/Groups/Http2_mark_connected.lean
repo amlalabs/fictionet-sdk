@@ -6,8 +6,8 @@ public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.streams_Place
 public import FictionetEngineHttp2.Groups.streams_Streams_record_mut
 public import FictionetEngineHttp2.Groups.streams_Streams_slot
-public import FictionetEngineHttp2.Groups.Http2_output_work
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
+public import FictionetEngineHttp2.Groups.Http2_fits
 public import FictionetEngineHttp2.Groups.streams_Phase_initial
 public import FictionetEngineHttp2.Groups.streams_Streams_record
 @[expose] public section
@@ -55,8 +55,8 @@ def Http2.tunnel_connected
   {B : Type _} (self : Http2 B) (id : Std.U32) :
   Result (Bool × (Http2 B))
   := do
-  let i ← Http2.output_work self
-  let b ← Http2.fits self i self.queued_bytes
+  let c ← Http2.current self
+  let b ← Http2.fits self c
   if b
   then let self1 ← Http2.mark_connected self id
        ok (true, self1)

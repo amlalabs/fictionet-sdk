@@ -27,16 +27,6 @@ theorem reachable_hpack_work {σ : Type} (engine : Engine σ)
   exact ⟨Hpack.Work.runWork_result _ _, Hpack.Work.wire_work_bound decoder wire,
     Hpack.Work.runWork_result _ _, Hpack.Work.wire_work_bound encoderWord wire⟩
 
-theorem fragment_lengths (frames : List Frame) :
-    (frames.flatMap Layers.fragmentBytes).length = (frames.map fragmentSize).sum := by
-  induction frames with
-  | nil => rfl
-  | cons frame frames ih =>
-    simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons, ih]
-    have same : (Layers.fragmentBytes frame).length = fragmentSize frame := by
-      cases frame <;> rfl
-    rw [same]
-
 /-- Completing a field block visits the configured saved fragments and this
     frame's fragment. Earlier fragments are not charged to an unbounded
     connection history or repeatedly decompressed at intermediate frames. -/
@@ -46,9 +36,7 @@ theorem block_bytes_bound {σ : Type} (engine : Engine σ) (obligations : Obliga
       cfg.fieldBlockLimit + fragmentSize frame := by
   have stored := (Http2Spec.Interface.Memory.memory_bound engine obligations cfg state reachable).2.2.2
   cases frame <;>
-    simp only [Layers.blockBytes, Layers.fragmentBytes, fragmentSize, List.flatMap_append,
-      List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append,
-      List.length_nil, fragment_lengths]
+    simp only [Layers.blockBytes, fragmentBytes, fragmentSize, List.length_append, List.length_nil]
   all_goals omega
 
 /-- The real completed-block boundary has a work bound in configuration and
