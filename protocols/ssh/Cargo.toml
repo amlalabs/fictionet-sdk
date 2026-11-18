@@ -16,6 +16,8 @@ fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 octets = "0.3.7"
 ssh-packet = { version = "0.12", default-features = false }
 
