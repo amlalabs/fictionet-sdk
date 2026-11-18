@@ -85,37 +85,29 @@ private theorem split_at_kind (wire : Slice U8) (endPos kindAt : Usize)
     rw [span, push_segment wire (by omega) bound]
   simp [TlsEngine.splitInner, trimmed, extend, List.reverse_append]
 
-/-- Given a decoded ciphertext envelope, the translated in-place open uses
-the received header as AAD and the current sequence as the nonce input. Its
-result matches authentication, inner-size and padding checks. Only a
-successfully opened inner record advances the sequence. -/
-theorem open_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
+/-- Exact result of authenticating a framed ciphertext before committing
+its sequence. A failed authentication preserves the ciphertext for a trial
+with a different key. -/
+theorem inspect_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
     (decrypt : Tls.Bytes → Tls.Bytes → Tls.Bytes → Option Tls.Bytes)
     (crypto : Opens inst traffic.aead traffic.expansion.val decrypt)
-    (wire : Slice U8) (header : Header)
-    (parsed : record.decode wire = ok (.Ok header)) (kind : header.kind = 23#u8)
-    (extent : header.length.val + 5 = wire.length) :
+    (wire : Slice U8) (fragmentBytes : Usize) (extent : fragmentBytes.val + 5 = wire.length) :
     let cleartext := decrypt (Tls.recordNonce (traffic.iv.val.map byte) traffic.sequence.val)
       ((bytes wire).take 5) ((bytes wire).drop 5)
-    Traffic.open inst traffic wire ⦃ result =>
-      if traffic.exhausted then result = (.Err .SequenceLimit, traffic, wire) else
+    Traffic.inspect_ciphertext inst traffic wire fragmentBytes ⦃ result =>
+      if traffic.exhausted then result = (.Err .SequenceLimit, wire) else
       match cleartext with
-      | none => result = (.Err .BadMac, traffic, wire)
+      | none => result = (.Err .BadMac, wire)
       | some clear =>
-        result.2.2.length = wire.length ∧ segment result.2.2 5 (5 + clear.length) = clear ∧
-        if 16385 < clear.length then result.1 = .Err .Overflow ∧ result.2.1 = traffic else
+        result.2.length = wire.length ∧ segment result.2 5 (5 + clear.length) = clear ∧
+        if 16385 < clear.length then result.1 = .Err .Overflow else
         match TlsEngine.splitInner clear with
-        | none => result.1 = .Err .AllZero ∧ result.2.1 = traffic
+        | none => result.1 = .Err .AllZero
         | some (kind, content) => ∃ opened, result.1 = .Ok opened ∧
           byte opened.kind = kind ∧ opened.content.val = content.length ∧
-          segment result.2.2 5 (5 + opened.content.val) = content ∧
-          Sequence.count result.2.1 = Sequence.count traffic + 1 ∧
-          result.2.1.aead = traffic.aead ∧ result.2.1.iv = traffic.iv ∧
-          result.2.1.write_limit = traffic.write_limit ∧ result.2.1.expansion = traffic.expansion ⦄ := by
+          segment result.2 5 (5 + opened.content.val) = content ⦄ := by
   dsimp only
-  unfold Traffic.open
-  rw [parsed]
-  simp only [bind_ok, kind, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  unfold Traffic.inspect_ciphertext
   cases exhausted : traffic.exhausted
   case true => simp
   case false =>
@@ -126,10 +118,10 @@ theorem open_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
     change _ ⦃ result => match decrypt staticNonce aad cipher with
       | none => result = _
       | some clear => _ ⦄
-    have cipherLength : cipher.length = header.length.val := by
+    have cipherLength : cipher.length = fragmentBytes.val := by
       simp [cipher, bytes, Slice.length] at extent ⊢
       omega
-    by_cases short : header.length.val < traffic.expansion.val
+    by_cases short : fragmentBytes.val < traffic.expansion.val
     · have missing : decrypt staticNonce aad cipher = none := by
         cases fetched : decrypt staticNonce aad cipher with
         | none => rfl
@@ -183,8 +175,6 @@ theorem open_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
             step as ⟨kindAt, kindPos⟩
             step as ⟨tag, tagByte⟩
             step as ⟨length, lengthVal⟩
-            step with Sequence.advance_agrees inst traffic exhausted
-              as ⟨next, advance, sameKey, sameIv, sameLimit, sameWidth⟩
             have present := split_at_kind openedWire endPos kindAt clear (by scalar_tac)
               (by scalar_tac) (by scalar_tac) trimmed
             rw [← tagByte] at present
@@ -192,7 +182,75 @@ theorem open_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
             have sizeContent : (segment openedWire 5 kindAt.val).length = length.val := by
               simp [segment, bytes] at dataBound ⊢
               omega
-            simp [sameLength, openedBytes, present, segmentEnd, sizeContent, advance,
-              sameKey, sameIv, sameLimit, sameWidth]
+            simp [sameLength, openedBytes, present, segmentEnd, sizeContent]
+
+/-- Given a decoded ciphertext envelope, the translated in-place open uses
+the received header as AAD and the current sequence as the nonce input. Its
+result matches authentication, inner-size and padding checks. Only a
+successfully opened inner record advances the sequence. -/
+theorem open_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
+    (decrypt : Tls.Bytes → Tls.Bytes → Tls.Bytes → Option Tls.Bytes)
+    (crypto : Opens inst traffic.aead traffic.expansion.val decrypt)
+    (wire : Slice U8) (header : Header)
+    (parsed : record.decode wire = ok (.Ok header)) (kind : header.kind = 23#u8)
+    (extent : header.length.val + 5 = wire.length) :
+    let cleartext := decrypt (Tls.recordNonce (traffic.iv.val.map byte) traffic.sequence.val)
+      ((bytes wire).take 5) ((bytes wire).drop 5)
+    Traffic.open inst traffic wire ⦃ result =>
+      if traffic.exhausted then result = (.Err .SequenceLimit, traffic, wire) else
+      match cleartext with
+      | none => result = (.Err .BadMac, traffic, wire)
+      | some clear =>
+        result.2.2.length = wire.length ∧ segment result.2.2 5 (5 + clear.length) = clear ∧
+        if 16385 < clear.length then result.1 = .Err .Overflow ∧ result.2.1 = traffic else
+        match TlsEngine.splitInner clear with
+        | none => result.1 = .Err .AllZero ∧ result.2.1 = traffic
+        | some (kind, content) => ∃ opened, result.1 = .Ok opened ∧
+          byte opened.kind = kind ∧ opened.content.val = content.length ∧
+          segment result.2.2 5 (5 + opened.content.val) = content ∧
+          Sequence.count result.2.1 = Sequence.count traffic + 1 ∧
+          result.2.1.aead = traffic.aead ∧ result.2.1.iv = traffic.iv ∧
+          result.2.1.write_limit = traffic.write_limit ∧ result.2.1.expansion = traffic.expansion ⦄ := by
+  dsimp only
+  unfold Traffic.open
+  rw [parsed]
+  simp only [bind_ok, kind, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨⟨verdict, edited⟩, inspected, agrees⟩ :=
+    TableProofs.ok_of_spec (inspect_ciphertext inst traffic decrypt crypto wire header.length extent)
+  rw [inspected, bind_ok]
+  cases exhausted : traffic.exhausted
+  case true =>
+    simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at agrees ⊢
+    obtain ⟨rfl, rfl⟩ := agrees
+    simp
+  case false =>
+    simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at agrees ⊢
+    cases openedBy : decrypt (Tls.recordNonce (traffic.iv.val.map byte) traffic.sequence.val)
+        ((bytes wire).take 5) ((bytes wire).drop 5) with
+    | none =>
+      simp only [openedBy, Prod.mk.injEq] at agrees
+      obtain ⟨rfl, rfl⟩ := agrees
+      simp
+    | some clear =>
+      simp only [openedBy] at agrees
+      obtain ⟨size, body, meaning⟩ := agrees
+      by_cases long : 16385 < clear.length
+      · simp only [long, ↓reduceIte] at meaning ⊢
+        subst verdict
+        simp [size, body]
+      · simp only [long, ↓reduceIte] at meaning ⊢
+        cases inner : TlsEngine.splitInner clear with
+        | none =>
+          rw [inner] at meaning
+          subst verdict
+          simp [size, body]
+        | some content =>
+          rcases content with ⟨tag, octets⟩
+          rw [inner] at meaning
+          obtain ⟨opened, rfl, kindEq, lengthEq, payload⟩ := meaning
+          step with Sequence.advance_agrees inst traffic exhausted
+            as ⟨next, advance, sameKey, sameIv, sameLimit, sameWidth⟩
+          rw [lengthEq] at payload
+          simp [size, body, kindEq, lengthEq, payload, advance, sameKey, sameIv, sameLimit, sameWidth]
 
 end TlsRust.Open

@@ -1,10 +1,12 @@
-//! Record header validation after framing and compatibility CCS handling.
+//! Record validation and authenticated content staging.
 
-use fictionet_core::Piece;
+use fictionet_core::{Piece, Source};
 
 use crate::control::{Connection, Output};
 use crate::handshake::Epoch;
-use crate::record::{Aead, CIPHERTEXT_LIMIT, Header, PLAINTEXT_LIMIT, Traffic};
+use crate::record::{
+    Aead, CIPHERTEXT_LIMIT, HEADER, Header, PLAINTEXT_LIMIT, ProtectError, Traffic,
+};
 use crate::transport::{ReadState, Session, Transport};
 use crate::write::{RecordIntake, Write};
 
@@ -61,6 +63,71 @@ enum EarlyRecord {
     LimitExceeded,
 }
 
+/// The direction whose sequence number delivery must commit.
+pub enum OpenedWith {
+    /// The record was unprotected.
+    Plaintext,
+    /// The record authenticated with the current regular key.
+    Regular,
+    /// The record authenticated with the accepted early key.
+    Early,
+    /// An alert authenticated with the regular handshake fallback key.
+    HandshakeAlert,
+}
+
+/// A checked record's content and protection.
+pub struct RecordContent {
+    /// The content type, after stripping any protected padding.
+    pub kind: u8,
+    /// The number of content octets immediately after the outer header.
+    pub content_bytes: usize,
+    /// The record's decryption epoch.
+    pub epoch: Epoch,
+    /// The direction that must be committed if the record is delivered.
+    pub opened_with: OpenedWith,
+}
+
+/// A ready record kept over its complete original buffer range until delivery.
+pub struct ReadyRecord<B> {
+    /// Content and epoch of the authenticated or unprotected record.
+    pub content: RecordContent,
+    wire: Piece<B>,
+}
+
+impl<B> ReadyRecord<B> {
+    /// Recover the complete range for restoring the authenticated wire bytes
+    /// when delivery must wait for output room.
+    pub fn into_wire(self) -> Piece<B> {
+        self.wire
+    }
+}
+
+impl<B: AsRef<[u8]>> ReadyRecord<B> {
+    /// Give the content to its consumer in the original backing buffer.
+    pub fn into_content(self) -> (RecordContent, Piece<B>) {
+        let mut wire = self.wire;
+        Source::<u8>::skip(&mut wire, HEADER);
+        wire.truncate(self.content.content_bytes);
+        (self.content, wire)
+    }
+}
+
+/// Disposition of an incoming record before content delivery.
+pub enum RecordDelivery<B> {
+    /// Intake consumed or discarded the record, or issued a fatal alert.
+    Taken,
+    /// The untouched record is held by the caller pending local Finished.
+    Blocked(Piece<B>),
+    /// The record is ready for application, alert or handshake processing.
+    Ready(ReadyRecord<B>),
+}
+
+enum BodyCheck {
+    Ready(RecordContent),
+    RejectedEarly,
+    Fatal(u8),
+}
+
 impl<A, S> Read<A, S> {
     fn protection(&self) -> Protection {
         let early = self.early;
@@ -91,17 +158,112 @@ impl<A, S> Read<A, S> {
     fn skip_before_server_hello(&mut self, header: Header) -> EarlyRecord {
         let early = self.early;
         if matches!(early, EarlyReception::SkipBeforeServerHello) & (header.kind == 23) {
-            let skipped = match self.early_skipped_bytes.checked_add(header.length as u64) {
-                Some(skipped) => skipped,
-                None => return EarlyRecord::LimitExceeded,
-            };
-            if skipped > self.early_skip_limit_bytes {
-                return EarlyRecord::LimitExceeded;
-            }
-            self.early_skipped_bytes = skipped;
-            return EarlyRecord::Skipped;
+            return self.spend_skip_budget(header.length);
         }
         EarlyRecord::ForDelivery
+    }
+
+    fn spend_skip_budget(&mut self, ciphertext_bytes: usize) -> EarlyRecord {
+        let skipped = match self
+            .early_skipped_bytes
+            .checked_add(ciphertext_bytes as u64)
+        {
+            Some(skipped) => skipped,
+            None => return EarlyRecord::LimitExceeded,
+        };
+        if skipped > self.early_skip_limit_bytes {
+            return EarlyRecord::LimitExceeded;
+        }
+        self.early_skipped_bytes = skipped;
+        EarlyRecord::Skipped
+    }
+}
+
+impl<A: Aead, S> Read<A, S> {
+    fn inspect_body(&self, header: Header, wire: &mut [u8]) -> BodyCheck {
+        match self.early {
+            EarlyReception::Accepted => match &self.early_key {
+                Some(key) => self.inspect_early(key, header.length, wire),
+                None => self.inspect_regular(header, wire),
+            },
+            _ => self.inspect_regular(header, wire),
+        }
+    }
+
+    fn inspect_regular(&self, header: Header, wire: &mut [u8]) -> BodyCheck {
+        match &self.key {
+            ReadKey::Plaintext => BodyCheck::Ready(RecordContent {
+                kind: header.kind,
+                content_bytes: header.length,
+                epoch: Epoch::Plaintext,
+                opened_with: OpenedWith::Plaintext,
+            }),
+            ReadKey::Protected { epoch, traffic } => {
+                match traffic.inspect_ciphertext(wire, header.length) {
+                    Ok(opened) => BodyCheck::Ready(RecordContent {
+                        kind: opened.kind,
+                        content_bytes: opened.content,
+                        epoch: *epoch,
+                        opened_with: OpenedWith::Regular,
+                    }),
+                    Err(ProtectError::BadMac) => {
+                        if matches!(self.early, EarlyReception::TrialAfterServerHello) {
+                            BodyCheck::RejectedEarly
+                        } else {
+                            BodyCheck::Fatal(20)
+                        }
+                    }
+                    Err(error) => BodyCheck::Fatal(inner_alert(error)),
+                }
+            }
+        }
+    }
+
+    fn inspect_early(
+        &self,
+        key: &Traffic<A>,
+        ciphertext_bytes: usize,
+        wire: &mut [u8],
+    ) -> BodyCheck {
+        match key.inspect_ciphertext(wire, ciphertext_bytes) {
+            Ok(opened) => BodyCheck::Ready(RecordContent {
+                kind: opened.kind,
+                content_bytes: opened.content,
+                epoch: Epoch::Early,
+                opened_with: OpenedWith::Early,
+            }),
+            Err(ProtectError::BadMac) => self.inspect_handshake_alert(ciphertext_bytes, wire),
+            Err(error) => BodyCheck::Fatal(inner_alert(error)),
+        }
+    }
+
+    fn inspect_handshake_alert(&self, ciphertext_bytes: usize, wire: &mut [u8]) -> BodyCheck {
+        let ReadKey::Protected {
+            epoch: Epoch::Handshake,
+            traffic,
+        } = &self.key
+        else {
+            return BodyCheck::Fatal(20);
+        };
+        match traffic.inspect_ciphertext(wire, ciphertext_bytes) {
+            Ok(opened) if opened.kind == 21 => BodyCheck::Ready(RecordContent {
+                kind: opened.kind,
+                content_bytes: opened.content,
+                epoch: Epoch::Handshake,
+                opened_with: OpenedWith::HandshakeAlert,
+            }),
+            Ok(_) | Err(ProtectError::AllZero) => BodyCheck::Fatal(10),
+            Err(ProtectError::Overflow) => BodyCheck::Fatal(22),
+            Err(_) => BodyCheck::Fatal(20),
+        }
+    }
+}
+
+fn inner_alert(error: ProtectError) -> u8 {
+    match error {
+        ProtectError::Overflow => 22,
+        ProtectError::SequenceLimit => 80,
+        _ => 10,
     }
 }
 
@@ -189,6 +351,62 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
                     unreachable!("a checked header belongs to a live endpoint")
                 }
             }
+        }
+    }
+
+    /// Stage checked plaintext or authenticate and open a protected record in
+    /// place. Successful opening leaves the sequence unchanged for delivery.
+    pub fn receive_record_for_delivery(&mut self, wire: Piece<B>) -> RecordDelivery<B>
+    where
+        B: AsRef<[u8]> + AsMut<[u8]>,
+    {
+        match self.receive_record_before_open(wire) {
+            RecordIntake::Taken => RecordDelivery::Taken,
+            RecordIntake::Blocked(wire) => RecordDelivery::Blocked(wire),
+            RecordIntake::Body { header, wire } => self.receive_checked_body(header, wire),
+        }
+    }
+
+    fn receive_checked_body(&mut self, header: Header, mut wire: Piece<B>) -> RecordDelivery<B>
+    where
+        B: AsRef<[u8]> + AsMut<[u8]>,
+    {
+        let verdict = match self.read_state() {
+            ReadState::Open(session) => session
+                .state
+                .state
+                .state
+                .inspect_body(header, wire.as_mut()),
+            _ => unreachable!("only an open read direction can admit a checked body"),
+        };
+        match verdict {
+            BodyCheck::Ready(content) => RecordDelivery::Ready(ReadyRecord { content, wire }),
+            BodyCheck::RejectedEarly => self.skip_after_server_hello(header.length),
+            BodyCheck::Fatal(alert) => self.reject_checked_body(alert),
+        }
+    }
+
+    fn skip_after_server_hello(&mut self, ciphertext_bytes: usize) -> RecordDelivery<B> {
+        let result = match self.live_mut() {
+            Some(session) => session
+                .state
+                .state
+                .state
+                .spend_skip_budget(ciphertext_bytes),
+            None => unreachable!("a checked body belongs to a live endpoint"),
+        };
+        match result {
+            EarlyRecord::Skipped => RecordDelivery::Taken,
+            EarlyRecord::LimitExceeded => self.reject_checked_body(10),
+            EarlyRecord::ForDelivery => unreachable!("trial decryption rejected the record"),
+        }
+    }
+
+    fn reject_checked_body(&mut self, alert: u8) -> RecordDelivery<B> {
+        if self.abort(alert) {
+            RecordDelivery::Taken
+        } else {
+            unreachable!("a checked body belongs to a live endpoint")
         }
     }
 }
