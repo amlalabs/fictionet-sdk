@@ -30,12 +30,12 @@ private theorem canonical_number_value_scan {input : Slice U8} {start depth endi
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at checked ⊢
 
-private theorem number_source_octets {input : Slice U8} {start ending : Nat}
-    (read : canonicalNumber (numberSpanChars input start ending) = some decimal) :
+theorem number_source_octets {input : Slice U8} {start ending : Nat}
+    (ascii : ∀ c ∈ numberSpanChars input start ending, c.toNat < 128) :
     numberSpanOctets input start ending = stringSourceOctets (numberSpanChars input start ending) := by
   have chars : ∀ byte ∈ numberSpanOctets input start ending, byte.val ≤ 127 := by
     intro byte member
-    have bounded := (canonical_number_char_properties read _ (List.mem_map.mpr ⟨byte, member, rfl⟩)).1
+    have bounded := ascii _ (List.mem_map.mpr ⟨byte, member, rfl⟩)
     rw [byte_char_value] at bounded
     omega
   unfold numberSpanChars stringSourceOctets
@@ -79,7 +79,8 @@ theorem canonical_number_value_wire {input : Slice U8} {start depth : Usize}
       rw [significant_digits_unique run otherRun] at actual
       have same := Option.some.inj (actual.symm.trans meaning)
       exact same ▸ valid
-  exact ⟨lexeme, canonical, number_source_octets canonical⟩
+  exact ⟨lexeme, canonical, number_source_octets (fun c member =>
+    (canonical_number_char_properties canonical c member).1)⟩
 
 end JsonProtoSpec.Runtime
 

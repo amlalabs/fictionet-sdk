@@ -107,44 +107,19 @@ private theorem prefix_source {input : Slice U8} {limits : fictionet_proto_json.
       position = start ∧ parse.NO_NAME = nameSpan).1
     exact ⟨[], .nil, by simp [same, wireBytes]⟩
   | object kind parsed keyStart key =>
-    obtain ⟨spanStart, stringRead, room⟩ := child_prefix_name kind parsed
+    obtain ⟨spanStart, stringRead, _, separator, after, beforeColon, colon, advance, afterColon⟩ :=
+      child_prefix_stages kind parsed
     obtain ⟨word, value, first, wordProof, advanced, valueRead, source⟩ := quoted_word stringRead
     have sameFirst := ok_injective (advanced.symm.trans (spanStart ▸ keyStart))
     subst first
     have sameValue := valueRead.unique key
     subst value
-    have colon : parse.byte input nameSpan.end = ok 58#u8 ∧ start.val = nameSpan.end.val + 1 := by
-      simp only [parse.child_prefix, kind, bind_ok, ↓reduceIte, room] at parsed
-      rw [stringRead, bind_ok] at parsed
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at parsed
-      obtain ⟨beforeColon, skipped, parsed⟩ := (bind_returns _ _ _).mp parsed
-      cases beforeColon with
-      | Err _ =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at parsed
-      | Ok atColon =>
-        simp only [bind_ok] at parsed
-        have same := skip_canonical_position skipped
-        subst atColon
-        obtain ⟨byte, read, parsed⟩ := (bind_returns _ _ _).mp parsed
-        by_cases correct : byte = 58#u8
-        · subst byte
-          simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at parsed
-          obtain ⟨next, advanced, parsed⟩ := (bind_returns _ _ _).mp parsed
-          obtain ⟨afterColon, skipped, parsed⟩ := (bind_returns _ _ _).mp parsed
-          cases afterColon with
-          | Err _ =>
-            simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at parsed
-          | Ok readNext =>
-            simp only [bind_ok] at parsed
-            have same := skip_canonical_position skipped
-            subst readNext
-            have offset : next = start :=
-              congrArg Prod.fst (core.result.Result.Ok.inj (ok_injective parsed))
-            exact ⟨read, offset ▸ advance_value advanced⟩
-        · rw [ite_eq_left (bne_iff_ne.mpr correct)] at parsed
-          cases ok_injective parsed
+    have separatorEq := skip_canonical_position beforeColon
+    have afterEq := skip_canonical_position afterColon
+    subst separator
+    subst after
     refine ⟨[word, [':']], .cons wordProof (.cons .colon .nil), ?_⟩
-    rw [source, source_byte_split colon.1 (by decide) colon.2]
+    rw [source, source_byte_split colon (by decide) advance]
     simp [wireBytes, List.flatMap_append]
     rfl
 
@@ -198,9 +173,9 @@ private theorem opening_source {input : Slice U8} {limits : fictionet_proto_json
       simp only [kind, parse.value_end, lift, bind_ok] at valueEnd
       exact ⟨_, .true, value_literal_source within valueEnd⟩
 
-private theorem words_append {tokens tail : List Token} {words rest : List (List Char)}
-    (head : List.Forall₂ CanonicalWord tokens words) (next : List.Forall₂ CanonicalWord tail rest) :
-    List.Forall₂ CanonicalWord (tokens ++ tail) (words ++ rest) := by
+private theorem words_append {rel : Token → List Char → Prop} {tokens tail : List Token}
+    {words rest : List (List Char)} (head : List.Forall₂ rel tokens words)
+    (next : List.Forall₂ rel tail rest) : List.Forall₂ rel (tokens ++ tail) (words ++ rest) := by
   induction head with
   | nil => exact next
   | cons first _ ih => exact .cons first ih
