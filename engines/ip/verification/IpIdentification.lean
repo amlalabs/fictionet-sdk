@@ -45,7 +45,19 @@ What this gives:
   chooses one value with certainty. The ideal model is the assumption on the
   source: the seed is secret and ChaCha20 is a pseudorandom function, so an
   observer who does not hold the seed cannot tell the eight draws from
-  independent uniform ones. -/
+  independent uniform ones.
+
+These are facts about the choice `idChoice`. The translated engine makes
+that choice: `IpRust.fresh_id_spec` (`IpRustIds.lean`) proves, under the
+state relation, that `fresh_id` returns `idChoice .chacha20` at the engine's
+own stream and the spec state's live Identifications, and
+`IpRust.skip_ids_spec` that the stream then moves on by four octets per
+draw. The send step theorems will conclude `IdDrawn` through
+`IpRust.fresh_id_drawn`. `seedless_fails` is stated at the start of a
+stream (the first non-atomic send after the constructor); at later positions
+it would need the ChaCha20 keystream to depend on the key at every block
+counter, which is a property of the cipher that no finite computation
+checks. -/
 
 namespace IpSpec
 

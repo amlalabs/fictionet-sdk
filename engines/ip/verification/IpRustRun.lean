@@ -21,8 +21,16 @@ with the host's IPv6 address. Each call goes through its step theorem, and
 `Rel` holds at every state reached; `run` states the whole chain, and states
 it again as a `CallRun` from the constructor: seven `CallStep`s, each the
 translated `step` (through its dispatch lemma, `step_set_ttl`,
-`step_source_for4/6`) or `take_received`, so the run hypothesis of
-`release_issued` is met by a run that is not `refl`.
+`step_source_for4/6`) or `take_received`. That run takes no packet and
+puts no row in the delivery table, so it does not exercise `release_issued`:
+its other hypothesis, `HandleIssued s0 (.Deliver d h)`, has no witness yet.
+No exhibited state meets it (at the constructor the delivery chain is empty,
+and no theorem concludes `HandleIssued`), and neither do the premises of
+`CallStep.of_release`, of `CallStep.of_take_transmitted`, or the `Deliver`
+case of `CallStep.of_take_received`. They wait for `packet4_refines`, which
+concludes `HandleIssued` for each delivery it queues, and the witness run
+(b) of `HANDOFF.md` (a UDP packet in, `take_received`, a taken release,
+then a refused one).
 
 Closed messages of every kind the engine queues meet `OutgoingIn`
 (`waiting_in`), and for one of them, an IPv4 Echo Reply, `request_of` hands
