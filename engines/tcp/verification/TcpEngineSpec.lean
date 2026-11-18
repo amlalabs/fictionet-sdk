@@ -2186,6 +2186,15 @@ def decorate (before t : Tcb) (p : Segment) : Segment :=
     urgent := UInt16.ofNat (up.getD 0),
     flags := { p.header.flags with ece, cwr, urg := up.isSome } } }
 
+/-- RFC 7323 section 4 and RFC 6298 section 3: the end of the
+    retransmission-queue entry a segment ending at `e` was sent from. The
+    timestamp of a transmission is kept under its entry and forgotten once
+    the entry is acknowledged in full; a retransmission the queue had no
+    place to split shares its entry's record (RFC 9293 section 3.10.7.4). -/
+def entryEnd (t : Tcb) (e : Int) : Option Int :=
+  (t.outstanding.find? (fun s => decide (s.start < e ∧ e ≤ s.start + s.length))).map
+    (fun s => s.start + s.length)
+
 /-- RFC 7323 sections 2.4, 4.3 and 5.4: outgoing ACKs record the maximum
     right edge actually announced and Last.ACK.sent. Timestamp send history
     belongs to the engine, not an unconstrained RTT-sample input. RFC 2018
@@ -2210,10 +2219,11 @@ def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect 
         maxRcvRight := if p.rst then acc.1.maxRcvRight else
           max acc.1.maxRcvRight (right.getD acc.1.maxRcvRight),
         tsHistory := if p.rst || segmentLength p = 0 then acc.1.tsHistory else
-          (ts.toList.map (fun v => (v.1, acc.1.now,
-            liftSeq acc.1.sndNext p.seq + segmentLength p)) ++
-              acc.1.tsHistory.filter (fun h =>
-                h.2.2 != liftSeq acc.1.sndNext p.seq + segmentLength p)).filter
+          match entryEnd acc.1 (liftSeq acc.1.sndNext p.seq + segmentLength p) with
+          | none => acc.1.tsHistory
+          | some key =>
+            (ts.toList.map (fun v => (v.1, acc.1.now, key)) ++
+              acc.1.tsHistory.filter (fun h => h.2.2 != key)).filter
               (fun h => decide (acc.1.sndUna < h.2.2)),
         tsLastSent := if ts.isSome then timestamp acc.1 else acc.1.tsLastSent,
         tsClockStart := if ts.isSome && timestamp acc.1 != acc.1.tsLastSent then

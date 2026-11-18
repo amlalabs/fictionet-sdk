@@ -717,6 +717,19 @@ fn invalid_settings_are_refused() {
             delivery_limit: 0,
             ..plain()
         },
+        // The guards that protect arithmetic refuse rather than overflow.
+        Config {
+            mms_r: 19,
+            ..plain()
+        },
+        Config {
+            send_capacity: u64::MAX,
+            ..plain()
+        },
+        Config {
+            batch_reserve: 65,
+            ..plain()
+        },
     ];
     for config in bad {
         assert!(Engine::new(config, World { iss: 1 }).is_none());
@@ -826,6 +839,68 @@ fn a_full_retransmission_queue_recovers_from_loss() {
     }
     assert_eq!(run.b.read, run.a.written);
     assert_eq!(run.b.read.len(), 5_000);
+}
+
+/// RFC 7323 section 4 and RFC 6298 section 3: a shortened retransmission
+/// that a full queue cannot split keeps its timestamp under its entry, so
+/// the ACK that echoes it gives an RTT sample.
+#[test]
+fn an_unsplit_retransmission_keeps_its_timestamp() {
+    let config = Config {
+        nagle: false,
+        timestamps_enabled: true,
+        ..plain()
+    };
+    let mut run = Run::<1>::new(config, config, CLEAN, 31);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(37);
+    run.a.to_write = data(&mut rng, 100);
+    let now = run.now;
+    run.a.write_some(now, 100);
+    // The first transmission is lost.
+    let first = run.a.outputs();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].payload.len(), 100);
+    // The path shrinks, so the retransmission carries less than the entry.
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
+    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty());
+    let mut resent = Vec::new();
+    for _ in 0..100 {
+        run.now += 100;
+        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut empty);
+        resent = run.a.outputs();
+        if !resent.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(resent.len(), 1);
+    let part = resent[0].payload.len();
+    assert!(0 < part && part < 100, "the retransmission is shorter");
+    assert_eq!(run.a.tcp.sent.len(), 1, "the entry stays whole");
+    // The peer acknowledges the part, echoing its timestamp, 300 ms later.
+    deliver_to(&mut run.b, run.now, resent);
+    let mut acks = Vec::new();
+    for _ in 0..10 {
+        acks = run.b.outputs();
+        if !acks.is_empty() {
+            break;
+        }
+        run.now += 10;
+        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<Below<Buf>>>::step(&mut *run.b.tcp, Time(run.now), &mut empty);
+    }
+    assert!(!acks.is_empty(), "the peer acknowledges the part");
+    let before = run.a.tcp.tcb.rtt.smoothed_rtt();
+    run.now += 300;
+    deliver_to(&mut run.a, run.now, acks);
+    assert_ne!(
+        run.a.tcp.tcb.rtt.smoothed_rtt(),
+        before,
+        "the echo is sampled"
+    );
 }
 
 /// The retransmission queue's text count is the number of entries with

@@ -2749,7 +2749,7 @@ impl<
         if !rst & (length > 0) {
             let end = lift_seq(t.snd_next, p.seq) + length;
             if t.snd_una < end {
-                if let Some(j) = self.sent.find_end(end) {
+                if let Some(j) = self.sent.find_holding(end) {
                     let mut entry = self.sent.get(j);
                     entry.ts = match p.options.timestamps {
                         Some(ts) => Some((ts.value, t.now)),
