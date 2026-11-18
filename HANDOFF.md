@@ -5,109 +5,116 @@ Branch `rebuild/engine-ip` in this worktree. The brief is
 addendum, the round-3 header and the cross-engine findings). Scratch scripts
 (not in the repo): `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-ip-scratch/`.
 
+- `cargo.sh`: cargo test, clippy `--no-deps -D warnings` (core's own clippy
+  warnings are not this lane's), fmt `--check`.
 - `aeneas.sh [--check]`: `cargo xtask aeneas engine-ip` with the pinned translators.
 - `aeneas-all.sh`: one Aeneas run without `-abort-on-error`, every failure listed.
 - `lake.sh [targets]`: `lake build --wfail` of `engines/ip/verification`, 20 GB cap.
 - `bench.sh`: instructions per operation, (I(2R) - I(R)) / R under `perf stat`.
   Its workload list predates round 3; add `receive4held` and `reassemble8`.
 - `gate.sh` (run with `bash gate.sh`): `cargo xtask verify engines/ip/verification`.
-  It builds an aggregate of every package that shares dependencies (HTTP/2,
-  end-to-end, ...), about 20 to 30 minutes.
+  About 20 to 30 minutes.
+
+## Review findings (GPT-6.2-Astra, `reviews-62b/findings/rebuild-engine-ip.md`)
+
+Each re-confirmed against the code, the spec and the RFC.
+
+| Finding | Verdict | Commit |
+|---|---|---|
+| IP-1 ICMP head blocks an exactly fitting successor | Confirmed, fixed: `transmit` and `refuse_first` check room for the successor with the head's storage freed; test at exact fit and one below | 14a8026df2 |
+| IP-2 zero-row history charges discarded rows | Confirmed, fixed: `Config.Valid.history` (spec) and `config::valid` refuse H = 0 with discovery on | 6d334c788d |
+| IP-3 Identification exhaustion tested globally | Confirmed, fixed: the history holds min(H, 65536) rows (`recentRows`), so the counter's value is always free for every tuple (RFC 6864 4.3) and a send is refused only when the table is full | 14a8026df2 |
+| IP-4 settings theorems allow refuse-everything | Confirmed, fixed: the false arm states no admitted successor exists (`setTtl_none`, `setHopLimit_none`) | 6d334c788d |
+| IP-5 history keeps the whole backing buffer | Confirmed, fixed: `sent_prefix` copies the kept prefix into its own buffer unless the frame's buffer is exactly that; test checks every row's buffer | f7a25bc90d |
 
 ## Done
 
-Step 1 (round 3, commit 0437cac95b): the three approved spec changes (table
-capacities in `Config` and `Machine.Fits`, the bounded sent history, release by
-position), with every affected spec theorem re-proved.
+Steps 1 and 2 (earlier in round 3): spec changes 1 to 3 (table capacities,
+bounded sent history, release by position) with every spec theorem re-proved;
+`Config.Valid` gained `rows` and `history` (RFC 1122 3.2.2.3; RFC 1191 3,
+RFC 8201 4) and `SlotsDistinct` is kept by every transition; linked tables,
+one-pass reassembly, drafts, handles, refusal rules, tick, API, history ring.
 
-Step 2, Rust first (round 3), done:
-- `Links<T, N>` (`types.rs`): stable rows linked into chains, free list, use
-  counts. Deliveries, reassemblies, and one fragment table shared by every
-  reassembly (`F` is now the total fragment rows, the spec's `fragmentRows`).
-- Reassembly: each reassembly's fragments are a chain sorted by start with an
-  `arrival` number (the spec's list order); one pass (`scan`) gives the reach,
-  the end check, the ECN codepoints and the insertion point. Room is checked for
-  the one result, with the reassembly's storage freed (`release` row threaded
-  through `dispatch4` and every handler under it). CE with Not-ECT abandons at
-  once (`Receive4.ecnConflict`).
-- `Buffer` (`buffer.rs`): `draft`/`write`/`seal`, law stated once; the scratch
-  vector is gone. Reassembled datagrams are written once into a draft.
-- Handles: a delivery's handle is its row and use count. Release and Port
-  Unreachable go by handle, with no byte comparison (`PortUnreachable4/6` now
-  carry the handle and the link metadata).
-- Sent history: `Fifo::push_over`, only with discovery on for the family, only
-  the quote prefix (548 / 1232), storage without the next hop (it was counted
-  before, which disagreed with the spec).
-- Refusal rules: `Packet4`/`Packet6` return taken for every implemented path;
-  a result that does not fit leaves the state unchanged (`Admitted.congested`).
-  Errors try the longest quote, then the shortest (header + 8). A whole non-DF
-  datagram whose delivery does not fit retries with the same-identity
-  reassembly released (`Receive4.whole` flush).
-- Tick: never refused below `TIME_LIMIT`; long quotes, else short quotes, else
-  `Machine.expire` (clock, releases, credits, nothing queued).
-- API: `Send.options`, `Message::Probe`, `Message::Redirect`; read-only
-  queries `max_sizes`, `source`, `is_local` (UDP's `Ip` trait).
-- `Ip::new` refuses tables of more than `END` (2^32 - 1) rows.
-- Tests: 16 property tests, including equal deliveries released by their own
-  handles, Port Unreachable by handle, sustained sends at a fixed clock past
-  the history, a full engine taking packets unchanged, and a tick whose reports
-  do not fit.
+Step 3, IPv4 rows, Rust (this session), each with tests, translated, `lake
+build` clean:
 
-Lean (round 3): `IpRustView.Rel` covers the new layout: `ChainHolds` (a chain
-holds a list, links, tail, prev), `LinksOk` (table well formed for its chains:
-disjoint, held rows are chain rows, count, free list), `Arranged` (fragments
-sorted by start, arrival order is the spec list, `held` is their storage),
-`sentBytes`, and `sizes`. `IpRustSettings` (setTtl, setHopLimit both sides,
-through `emit_freeing`) and `IpRustStarts` (`links_new`, `new_related`) are
-re-proved. `IpRustValid` (`valid_spec`, `new_starts`) and `IpRustRun` (the
-witness run: constructor on a concrete host, then `set_ttl 7` as `setTtl 7`)
-are back in the package. `config::valid` is now one `&` of every check (and
-`age_valid`), so `valid_checks` needs no case split; the round-1 `split_ifs`
-proof timed out. The run's buffers are `Slice U8` (`sliceBuffer`).
+- `badOption` and `sourceRouteFailed` (`options.rs`: `options_fault4` follows
+  `frameIpv4Options` then `ipv4OptionErrors` in order; `route_open4`).
+  Commit 332b6697a2.
+- Clean options delivered with every Timestamp stamped (`stampHeader4`,
+  `reflectOption4`), in whole and reassembled datagrams. 332b6697a2.
+- Fragments with options: a fragment's data follows its own header; the
+  offset-zero header is kept whole (`zero4of`, `reassembled4`,
+  `finishOversize`). 3a56af03ac.
+- Sends with options (`Sendable4`, `SendOptions4` in sender mode,
+  `wireOptions4`/`originOptions4` stamping, padding to IHL, strict route only
+  to a connected destination; IPv6 with options refused). Echo with options
+  (`echoReply4`, `echoOptions4`, `returnRoute4`; data cut beside the options;
+  `IcmpRoute` strict-route rule). `IcmpOutgoing.options` added and charged;
+  the view maps `Send.options` and `IcmpOutgoing.options` (no longer pinned
+  to `[]`). b18ddd87c0.
+- Too Big with discovery on (`pmtu.rs`: `quoteMatches`, `receivedPmtu`,
+  `legacyMtu`, `putPath`, `pathMtuChanged` then the transport error).
+  e319bec2fb.
+- Source fragmentation (`sendFragments4`) and ICMP fragments
+  (`emitIcmp4Fragments`), including history eviction across fragments. This
+  removes the addendum's stall (576-octet errors with `mtu4` < 576).
+  914ded252a.
 
-Gate (round 3): engines/ip, link/ip, udp, dhcp/udp and dns layers build.
-`specs/endtoend` fails in `ControlRun.lean` (lines 36, 55, 69): line 36 passes a delivery to
-`forgetDelivery`, which since the approved step-1 change takes a position.
-That package belongs to the end-to-end lane; it needs
-`forgetDelivery ((received s t).delivered.length - 1)` or an index lemma, and
-line 69 (`Transition.send4`) to state `sent` as `Machine.record`.
+Translation notes for this code (add to the Aeneas guide): a local named like
+a module (`options` in a crate with `mod options`) shadows the Lean namespace
+and breaks every call into that module; a borrow of a field slice kept
+across an `if` join fails "Could not match the contexts" (move the work into
+a helper taking the slice); an `Option` local built by `if .. Some(..) else
+None` then matched fails to elaborate (`none` pattern with metavariables): use
+a flag.
 
-Instructions per operation (round 3, `perf stat`, R = 100000, Q 64, S 8,
-F 16, H 2048): receive4 1276, receive4held (63 deliveries outstanding) 1278,
-receive6 1485, echo4 2664, send4 913 (fixed clock), reassemble4 3673 per
-datagram, reassemble8 9226 per datagram.
+Proofs: none of the step 3 paths is proved yet. Existing proofs still build:
+`IpRustView.Rel`, `IpRustSettings` (both sides), `IpRustStarts`,
+`IpRustValid`, `IpRustRun` (constructor and `set_ttl` on a concrete host).
 
-## Not taken yet (return false, state unchanged; theorems are partial here)
+## Not taken yet (return false, state unchanged)
 
-IPv4 options (receive and `Send.options`), ICMP Too Big with discovery on
-(both families), IPv6 extension headers, fragments and Jumbo, source
-fragmentation, probes (`Message::Probe`), ICMP fragments. `emit_icmp` still
-stalls when the head message exceeds `emtuS4` (needs `emitIcmp4Fragments`).
-
-## Open from step 2
-
-- Keyed table for routes and paths: the per-send scans still run over the
-  current fill (up to H). Not started; core has no constant-time keyed table.
-- Item sizes (bench prints them): delivery 208, reassembly 176, output 256,
-  frame 144, message 160, path 128, sent 120, icmp 112, route 80, recent 64,
-  fragment 48, address 32. Most of the excess is `Address` (a `u128` aligns it
-  to 32 bytes); `V6([u32; 4])` would make it 20 but touches every address
-  function. Engine 919,872 bytes at the bench's sizes; `new` returns it by
-  value (cross-engine finding 10).
-- Slot lookup by key is a walk of the slot chain (S rows).
+IPv6: extension headers (`walk`, `options`), fragments and reassembly,
+Jumbo receive and send, Packet Too Big with discovery on (`receive.rs`
+`packet6`), IPv6 source fragmentation and `emitIcmp6Fragments` (a too large
+IPv6 message still stalls `emit_icmp`). Probes (`Message::Probe`,
+`send.rs` `probe`). Redirect from a service is wired (`Message::Redirect`).
 
 ## Next, in the brief's order
 
-1. Step 3 rows, IPv4 first: bad option, incomplete source route, clean options
-   with stamping, fragments with options, Echo with options, sends with
-   options, Too Big, source fragmentation; then IPv6; then sends and probes.
-2. Step 4: invariants in `Rel` still to add: every `Held` range inside its
-   buffer; `recent`/`sent` expiries non-decreasing; distinct slot keys; one
-   route per family, destination and TOS. Then per-function theorems and
-   `<message>_refines` with both sides; `Links` lemmas (insert_after, remove,
-   move_to_back preserve `LinksOk`/`ChainHolds`) come first, since every
-   delivery and reassembly proof uses them.
-3. Main (merged at 9be173b9e7) has every benchmark on divan with `bench-support`;
-   move `benches/engine.rs` to that pattern before step 6.
-4. Step 5 witness runs, step 6 measurements (`bench.sh` with the new
-   workloads; populate routes and paths).
+1. Step 3, IPv6 rows: header chain walk with Parameter Problem codes, options
+   by action bits, Router Alert, fragment checks, atomic fragments,
+   reassembly (overlap abandons and keeps its marker until timeout), timeout
+   only with offset zero, fragmented ND dropped, Jumbo receive and send,
+   Packet Too Big, source fragmentation, `emitIcmp6Fragments`. Then probes
+   (`ProbeSendable`).
+2. Step 4: `Rel` invariants still to add: every `Held` range inside its
+   buffer (the new `sent_prefix` and `fragment_frame` index on it); `recent`
+   and `sent` expiries non-decreasing; one route per family, destination and
+   TOS (distinct slot keys are in the spec, `SlotsDistinct`). `Links` lemmas
+   first (insert_after, remove, move_to_back keep `LinksOk`/`ChainHolds`).
+   Then one theorem per translated function and `<message>_refines` with both
+   sides; for the "no result fits" side each message needs the spec lemma
+   giving its least storage (addendum correction 1). Then `Obligations`, then
+   `Machines.Refines` and `Starts` (Holds, Room, Wake on core's
+   `TimerTable`). The option code in `options.rs` is small pure functions over
+   the header: prove each equal to its spec function (`optionsFault4`,
+   `routeOpen4`, `stampHeader4`, `wireOptions4`, `SendOptions4`,
+   `echoOptions4`) first; they are the leaves of the packet proofs.
+3. Main has every benchmark on divan with `bench-support`; move
+   `benches/engine.rs` to that pattern, then step 6 (add receive with
+   options, fragmented sends, Too Big against a full history).
+4. Step 5 witness runs.
+
+## Open
+
+- Keyed table for routes and paths: per-send scans run over the current fill
+  (up to H); `too_big4` scans the history (H) and the paths. Core has no
+  constant-time keyed table yet (cross-engine finding 6).
+- Item sizes: `IcmpOutgoing` grew by one `Held` (options); `Head` carries a
+  40-octet options array on the stack only. Engine returned by value from
+  `new` (cross-engine finding 10).
+- `specs/endtoend` `ControlRun.lean` still needs `forgetDelivery` by position
+  (end-to-end lane).
+- DNS decision 6 (draw slot) is not this lane's; no change made.
