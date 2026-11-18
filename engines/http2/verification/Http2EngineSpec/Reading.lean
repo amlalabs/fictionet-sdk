@@ -83,7 +83,8 @@ theorem read_admitted {σ : Type} {e : Engine σ} (h : Obligations e)
     (bytes : Bytes) (input : Input) (used : Nat)
     (read : e.read s bytes = some (input, used)) :
     0 < used ∧ (e.step s input).1 = true := by
-  have shape : 0 < used ∧ input.localSubmission = false := by
+  have shape : 0 < used ∧
+      (input.localSubmission = false ∧ input.supported (e.view s) = true) := by
     cases rejected : MagicRejected (e.view s) bytes with
     | true =>
       rw [h.magic cfg s bytes reachable rejected] at read
@@ -93,20 +94,20 @@ theorem read_admitted {σ : Type} {e : Engine σ} (h : Obligations e)
         simp [MagicRejected, empty] at rejected
       have size := List.length_pos_iff.mpr nonempty
       have magic : Http2.clientMagic.length = 24 := by decide
-      exact ⟨by omega, rfl⟩
+      exact ⟨by omega, rfl, rfl⟩
     | false =>
       obtain ⟨header, decoded, _, wire, report, _⟩ :=
         h.read cfg s bytes input used reachable rejected read
       refine ⟨?_, ?_⟩
       · rcases wire.2 with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> omega
       · cases decoded with
-        | ok frame => rcases report with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl
+        | ok frame => rcases report with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> exact ⟨rfl, rfl⟩
         | error violation =>
           obtain ⟨rfl, _⟩ := report
           unfold violationInput
-          split <;> rfl
+          split <;> exact ⟨rfl, rfl⟩
   obtain ⟨options, accepted, _⟩ := h.step cfg s input reachable
-  exact ⟨shape.1, accepted.symm.trans (by simp [admitted, shape.2])⟩
+  exact ⟨shape.1, accepted.symm.trans (by simp only [admitted, shape.2.2, shape.2.1, Bool.not_false, Bool.true_or, Bool.and_self])⟩
 
 /-- The wire log identifies a single consumed range. A header rejected
     by the codec still supplies its stream ID; a bad client magic has none. -/

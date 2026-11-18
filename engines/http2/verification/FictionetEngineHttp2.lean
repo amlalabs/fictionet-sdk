@@ -79,6 +79,7 @@ public import FictionetEngineHttp2.Groups.Http2_decoder_error
 public import FictionetEngineHttp2.Groups.Http2_stamp_written
 public import FictionetEngineHttp2.Groups.Http2_drain_event
 public import FictionetEngineHttp2.Groups.Http2_drain_fields
+public import FictionetEngineHttp2.Groups.Http2_tick
 public import FictionetEngineHttp2.Groups.streams_Streams_closed_ids_loop
 public import FictionetEngineHttp2.Groups.Http2_forget_oldest_ping_loop
 public import FictionetEngineHttp2.Groups.streams_Streams_remove_loop

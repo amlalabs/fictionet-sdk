@@ -12,6 +12,7 @@ public import FictionetEngineHttp2.Groups.Http2_decoder_error
 public import FictionetEngineHttp2.Groups.Http2_stamp_written
 public import FictionetEngineHttp2.Groups.Http2_drain_event
 public import FictionetEngineHttp2.Groups.Http2_drain_fields
+public import FictionetEngineHttp2.Groups.Http2_tick
 public import FictionetEngineHttp2.Groups.Http2_forget_oldest_ping_loop
 public import FictionetEngineHttp2.Groups.streams_Phase_ended
 public import FictionetEngineHttp2.Groups.streams_State_same_as_closed
@@ -89,11 +90,8 @@ def Http2.step
     match input with
     | Input.Tick milliseconds =>
       do
-      let b := core.option.Option.is_none self.failure
-      let i ← if b
-                then self.now + milliseconds
-                else ok self.now
-      ok ({ self with now := i }, true)
+      let (accepted1, self2) ← Http2.tick self milliseconds
+      ok (self2, accepted1)
     | Input.RttEstimate milliseconds =>
       ok ({ self with rtt := milliseconds }, true)
     | Input.SettingsTimeout =>

@@ -4,15 +4,15 @@ import Http2EngineFits
 
 `StepRefines bytes i`: from every state the relation `Represents` holds in,
 within the spec's memory bound (`Memory.Bounded`, which every reachable spec
-state meets) and with the input's trusted facts (`Trusted`), the translated
-`Http2::step` returns; it takes the input exactly when the spec admits it
-with the engine's options (`engineOptions`); the relation holds after it
-with the spec's `advance`; and a refused input leaves the engine state
-unchanged and is refused under every option set.
+state meets), the translated `Http2::step` returns; it takes the input
+exactly when the spec admits it with the engine's options
+(`engineOptions`); the relation holds after it with the spec's `advance`;
+and a refused input leaves the engine state unchanged and is refused under
+every option set.
 
-The eight inputs proved so far are never refused by the spec: they are not
-local submissions (`Input.localSubmission`), so `admitted` is `true` for
-every option set and the engine takes them in every state.
+No hypothesis on the input: a tick past the 64-bit clock is outside the
+spec's supported domain (`Input.supported`, owner decision 1), and both the
+engine and the spec refuse it (`tick_steps`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -23,16 +23,9 @@ namespace Http2EngineStep
 
 variable {B : Type}
 
-/-- The facts the engine trusts its driver for. Only the clock: a tick
-keeps the millisecond count below 2^64 (about 584 million years). -/
-def Trusted (x : Conn B) : fictionet_engine_http2.Input → Prop
-  | .Tick ms => x.now.val + ms.val ≤ U64.max
-  | _ => True
-
 /-- One Rust input, both sides, over the whole-state relation. -/
 def StepRefines (bytes : B → List UInt8) (i : fictionet_engine_http2.Input) : Prop :=
   ∀ (x : Conn B) (a : Interface.State), Represents bytes x a → Memory.Bounded a →
-    Trusted x i →
     ∃ taken x', fictionet_engine_http2.Http2.step x i = ok (taken, x') ∧
       admitted engineOptions a (input i) = taken ∧
       Represents bytes x' (advance engineOptions a (input i)) ∧
@@ -41,41 +34,53 @@ def StepRefines (bytes : B → List UInt8) (i : fictionet_engine_http2.Input) : 
 /-- An input the spec always admits, taken by the engine, is a `StepRefines`
 step: the refusal side cannot occur. -/
 theorem of_taken (bytes : B → List UInt8) (i : fictionet_engine_http2.Input)
-    (h : ∀ (x : Conn B) a, Represents bytes x a → Memory.Bounded a → Trusted x i →
+    (h : ∀ (x : Conn B) a, Represents bytes x a → Memory.Bounded a →
       ∃ x' a', fictionet_engine_http2.Http2.step x i = ok (true, x') ∧
         Taken a (input i) a' ∧ Represents bytes x' a') :
     StepRefines bytes i := by
-  intro x a hr hb ht
-  obtain ⟨x', a', hs, ⟨ad, adv⟩, hr'⟩ := h x a hr hb ht
+  intro x a hr hb
+  obtain ⟨x', a', hs, ⟨ad, adv⟩, hr'⟩ := h x a hr hb
   exact ⟨true, x', hs, ad, adv ▸ hr', fun e => absurd e (by simp)⟩
 
-theorem tick_steps (bytes : B → List UInt8) (ms : U64) : StepRefines bytes (.Tick ms) :=
-  of_taken bytes _ fun x a h _ t => tick_refines bytes x a h ms t
+/-- The clock, both sides: taken inside the 64-bit clock or on a failed
+connection; refused past it, by the engine with its state unchanged and by
+the spec under every option set. -/
+theorem tick_steps (bytes : B → List UInt8) (ms : U64) : StepRefines bytes (.Tick ms) := by
+  intro x a hr _
+  by_cases out : x.failure = none ∧ U64.max < x.now.val + ms.val
+  · obtain ⟨hs, no⟩ := tick_refused bytes x a hr ms out.1 out.2
+    refine ⟨false, x, hs, no engineOptions, ?_, fun _ => ⟨rfl, no⟩⟩
+    simp only [advance, no engineOptions, Bool.false_eq_true, ↓reduceIte]
+    exact hr
+  · obtain ⟨x', a', hs, ⟨ad, adv⟩, hr'⟩ := tick_refines bytes x a hr ms (by
+      intro hf
+      exact Nat.le_of_not_lt fun past => out ⟨hf, past⟩)
+    exact ⟨true, x', hs, ad, adv ▸ hr', fun e => absurd e (by simp)⟩
 
 theorem rtt_steps (bytes : B → List UInt8) (ms : U64) :
     StepRefines bytes (.RttEstimate ms) :=
-  of_taken bytes _ fun x a h _ _ => rtt_refines bytes x a h ms
+  of_taken bytes _ fun x a h _ => rtt_refines bytes x a h ms
 
 theorem drain_fields_steps (bytes : B → List UInt8) : StepRefines bytes .DrainFields :=
-  of_taken bytes _ fun x a h _ _ => drain_fields_refines bytes x a h
+  of_taken bytes _ fun x a h _ => drain_fields_refines bytes x a h
 
 theorem drain_wire_steps (bytes : B → List UInt8) : StepRefines bytes .DrainWire :=
-  of_taken bytes _ fun x a h _ _ => drain_wire_refines bytes x a h
+  of_taken bytes _ fun x a h _ => drain_wire_refines bytes x a h
 
 theorem drain_event_steps (bytes : B → List UInt8) : StepRefines bytes .DrainEvent :=
-  of_taken bytes _ fun x a h _ _ => drain_event_refines bytes x a h
+  of_taken bytes _ fun x a h _ => drain_event_refines bytes x a h
 
 theorem decoder_error_steps (bytes : B → List UInt8) (e : fictionet_engine_http2.ErrorCode) :
     StepRefines bytes (.DecoderError e) :=
-  of_taken bytes _ fun x a h b _ => decoder_error_refines bytes x a h b e
+  of_taken bytes _ fun x a h b => decoder_error_refines bytes x a h b e
 
 theorem compression_failure_steps (bytes : B → List UInt8) :
     StepRefines bytes .CompressionFailure :=
-  of_taken bytes _ fun x a h b _ => compression_failure_refines bytes x a h b
+  of_taken bytes _ fun x a h b => compression_failure_refines bytes x a h b
 
 theorem settings_timeout_steps (bytes : B → List UInt8) :
     StepRefines bytes .SettingsTimeout :=
-  of_taken bytes _ fun x a h b _ => settings_timeout_refines bytes x a h b
+  of_taken bytes _ fun x a h b => settings_timeout_refines bytes x a h b
 
 #print axioms tick_steps
 #print axioms rtt_steps

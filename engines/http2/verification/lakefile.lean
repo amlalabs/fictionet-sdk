@@ -34,6 +34,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineStep
 -- The stream table's binary search (`find`).
 @[default_target] lean_lib Http2EngineFind
+-- Changing one stored record in place (`edit`, `finish`) as the spec's `Put`.
+@[default_target] lean_lib Http2EngineEdit
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where
