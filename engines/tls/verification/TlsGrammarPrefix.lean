@@ -206,4 +206,26 @@ theorem preSharedKeySH_prefixFree : preSharedKeySH.PrefixFree := u16G_prefixFree
 
 theorem keyShareHRR_prefixFree : keyShareHRR.PrefixFree := u16G_prefixFree
 
+/-! ## Handshake framing -/
+
+/-- RFC 8446 section 4: the handshake framing is prefix-free. A message's
+type and 24-bit length fix where it ends in the byte stream. -/
+theorem handshakeG_prefixFree : handshakeG.PrefixFree := by
+  intro x y s t hx hy h
+  simp only [handshakeG, List.append_assoc] at h
+  obtain ⟨ht, rest⟩ := u8_prefix h
+  obtain ⟨hl, rest'⟩ := List.append_inj rest (by simp [length_be])
+  have len : x.body.length = y.body.length :=
+    be_inj (w := 3) (by simpa [handshakeG] using hx) (by simpa [handshakeG] using hy) hl
+  obtain ⟨hb, st⟩ := List.append_inj rest' len
+  cases x; cases y
+  simp_all
+
+/-- RFC 8446 sections 4 and 5.1: a handshake byte stream splits into
+messages in exactly one way. -/
+theorem handshake_stream_unique {ms ns : List Handshake}
+    (hm : ∀ m ∈ ms, handshakeG.syn m) (hn : ∀ n ∈ ns, handshakeG.syn n)
+    (h : ms.flatMap handshakeG.enc = ns.flatMap handshakeG.enc) : ms = ns :=
+  flatMap_inj handshakeG_prefixFree (fun x _ h => by simp [handshakeG, u8] at h) hm hn h
+
 end Tls
