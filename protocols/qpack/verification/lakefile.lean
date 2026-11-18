@@ -17,3 +17,7 @@ package protoQpack where
 @[default_target] lean_lib FictionetProtoQpack
 -- The translated decoder refines the QPACK decoding spec.
 @[default_target] lean_lib QpackRefines
+
+-- RFC 9204 Appendix B and rejected inputs on the translated decoder; nothing
+-- imports it, so its kernel evaluations run once.
+@[default_target] lean_lib QpackWitnesses
