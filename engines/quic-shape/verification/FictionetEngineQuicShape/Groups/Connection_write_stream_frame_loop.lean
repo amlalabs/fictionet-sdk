@@ -5,6 +5,8 @@ public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.write_varint_loop
 public import FictionetEngineQuicShape.Groups.SentStream
 public import FictionetEngineQuicShape.Groups.Connection
+public import FictionetEngineQuicShape.Groups.write_stream_offset
+public import FictionetEngineQuicShape.Groups.stream_frame_type
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,20 +50,18 @@ def Connection.write_stream_frame
   (data : Slice Std.U8) :
   Result (Std.Usize × (Slice Std.U8))
   := do
-  let i ← if stream.fin
-            then ok 15#u8
-            else ok 14#u8
-  let packet1 ← Slice.update packet «at» i
-  let i1 ← «at» + 1#usize
-  let i2 ← lift (UScalar.cast .Usize stream.row)
-  let i3 ← Array.index_usize self.streams.id i2
-  let (at1, packet2) ← write_varint packet1 i1 i3
-  let (at2, packet3) ← write_varint packet2 at1 stream.offset
+  let kind ← stream_frame_type stream.offset stream.fin
+  let packet1 ← Slice.update packet «at» kind
+  let i ← «at» + 1#usize
+  let i1 ← lift (UScalar.cast .Usize stream.row)
+  let i2 ← Array.index_usize self.streams.id i1
+  let (at1, packet2) ← write_varint packet1 i i2
+  let (at2, packet3) ← write_stream_offset packet2 at1 stream.offset
   let (at3, packet4) ← write_varint packet3 at2 stream.length_bytes
   let take ← lift (UScalar.cast .Usize stream.length_bytes)
   let packet5 ←
     Connection.write_stream_frame_loop packet4 data at3 take 0#usize
-  let i4 ← at3 + take
-  ok (i4, packet5)
+  let i3 ← at3 + take
+  ok (i3, packet5)
 
 end fictionet_engine_quic_shape
