@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineHttp3.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.Role
 public import FictionetEngineHttp3.Groups.Event
+public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_request_critical
 @[expose] public section
@@ -75,11 +75,8 @@ def Http3.ready
               | Event.TransportClosed _ => ok false
               | Event.OriginInvalid => ok false
               | Event.ServiceUnavailable => ok false
-            let server ←
-              match self.config.role with
-              | Role.Client => ok false
-              | Role.Server => ok true
-            ok (((¬ peer_input) || server) || (¬ self.early_pending))
+            let b ← client self.config.role
+            ok (((¬ peer_input) || (¬ b)) || (¬ self.early_pending))
           | some _ =>
             match event with
             | Event.SendOpportunity => ok false

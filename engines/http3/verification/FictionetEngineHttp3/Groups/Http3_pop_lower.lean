@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.startup_output
+public import FictionetEngineHttp3.Groups.queued
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.holds_some
 @[expose] public section
@@ -31,7 +32,7 @@ def Http3.pop_lower
   (self : Http3 ROWS LOWER UPPER) :
   Result ((Option Lower) × (Http3 ROWS LOWER UPPER))
   := do
-  let o ← Http3.queued self 0#usize
+  let o ← queued self.lower 0#usize
   match o with
   | none => ok (none, self)
   | some out =>

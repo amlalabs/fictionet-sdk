@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
-public import FictionetEngineHttp3.Groups.Role
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.Http3_pending
-public import FictionetEngineHttp3.Groups.Http3_dispatched_loop
+public import FictionetEngineHttp3.Groups.Http3_dispatched
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,37 +45,30 @@ def Http3.application_opened
   (self : Http3 ROWS LOWER UPPER) (request : OpenRequest) (stream : Std.U64) :
   Result (Bool × (Http3 ROWS LOWER UPPER))
   := do
-  let (r, base) ←
-    match self.config.role with
-    | Role.Client => ok (Role.Client, 0#u64)
-    | Role.Server => ok (Role.Server, 1#u64)
+  let b ← client self.config.role
+  let base ← if b
+               then ok 0#u64
+               else ok 1#u64
   let (direction, offset) ←
     match request.direction with
     | Direction.Bidi => ok (Direction.Bidi, 0#u64)
     | Direction.Uni => ok (Direction.Uni, 2#u64)
-  let o ←
-    Http3.find { self with config := { self.config with role := r } } stream
+  let o ← Http3.find self stream
   let absent ← match o with
                  | none => ok true
                  | some _ => ok false
-  let o1 ←
-    Http3.pending { self with config := { self.config with role := r } }
-      direction
-  let b ← holds_request o1 request
-  let o2 ←
-    Http3.available { self with config := { self.config with role := r } }
-      direction
-  let b1 ← holds_some o2
+  let o1 ← Http3.pending self direction
+  let b1 ← holds_request o1 request
+  let o2 ← Http3.available self direction
+  let b2 ← holds_some o2
   let i ← VARINT_MAX
   let i1 ← stream % 4#u64
   let i2 ← base + offset
-  if (((((b && (request.epoch = self.epoch)) && (request.ticket >= 3#u64)) &&
-    (¬ b1)) && (stream <= i)) && absent) && (i1 = i2)
+  if (((((b1 && (request.epoch = self.epoch)) && (request.ticket >= 3#u64)) &&
+    (¬ b2)) && (stream <= i)) && absent) && (i1 = i2)
   then
-    let b2 ←
-      Http3.dispatched { self with config := { self.config with role := r } }
-        request
-    if b2
+    let b3 ← Http3.dispatched self request
+    if b3
     then
       let (o3, o4, o5, o6) ←
         match direction with
@@ -88,14 +81,13 @@ def Http3.application_opened
           {
             self
               with
-              config := { self.config with role := r },
               application_bidi := o3,
               application_uni := o4,
               available_bidi := o5,
               available_uni := o6
           } (Upper.Allocated request stream)
       ok (true, self1)
-    else ok (false, { self with config := { self.config with role := r } })
-  else ok (false, { self with config := { self.config with role := r } })
+    else ok (false, self)
+  else ok (false, self)
 
 end fictionet_engine_http3

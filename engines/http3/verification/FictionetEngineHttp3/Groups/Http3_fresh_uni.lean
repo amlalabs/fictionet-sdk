@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
-public import FictionetEngineHttp3.Groups.Role
+public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_stream
 public import FictionetEngineHttp3.Groups.Http3
 @[expose] public section
@@ -29,18 +29,17 @@ def Http3.fresh_uni
   (self : Http3 ROWS LOWER UPPER) (stream : Std.U64) :
   Result Bool
   := do
-  let (r, parity) ←
-    match self.config.role with
-    | Role.Client => ok (Role.Client, 2#u64)
-    | Role.Server => ok (Role.Server, 3#u64)
-  let o ←
-    Http3.find { self with config := { self.config with role := r } } stream
+  let b ← client self.config.role
+  let parity ← if b
+                 then ok 2#u64
+                 else ok 3#u64
+  let o ← Http3.find self stream
   let absent ← match o with
                  | none => ok true
                  | some _ => ok false
   let i ← VARINT_MAX
-  let b ← holds_stream self.available_uni stream
+  let b1 ← holds_stream self.available_uni stream
   let i1 ← stream % 4#u64
-  ok ((((stream <= i) && absent) && (¬ b)) && (i1 = parity))
+  ok ((((stream <= i) && absent) && (¬ b1)) && (i1 = parity))
 
 end fictionet_engine_http3
