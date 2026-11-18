@@ -34,6 +34,9 @@ fragment proofs and exact string source reconstruction through `d72badfdcb`.
 The translated string source module passed its private Lake build.
 Merge `6aedf58076` brings in the bounded string converse through `6eb947f797`.
 The full private JSON Lake build passed, including the mixed-string fixture.
+Merge `4c6e4d85ed` brings in canonical number completeness through
+`b4cbdfddb9`. The private JSON build passed, including the new exact
+decimal and delimiter examples.
 
 ## Done
 
@@ -230,6 +233,13 @@ The full private JSON Lake build passed, including the mixed-string fixture.
   the shared JSON object and key bytes. The public-only decoder coincides
   with the typed decoder on its absent-seed branch. A successful general
   JSON decode determines one semantic object across both entry points.
+- The final private JOSE and JSON `lake build --wfail` runs passed. Six
+  JOSE and nine shared JSON Rust tests passed, with strict JOSE Clippy,
+  rustfmt, Cargo doc, benchmark smoke tests, and Aeneas generation and
+  check. Gate record `proto-jose-target/verify-runs/1795036947287025554.json`
+  passed at `4c6e4d85ed`, identifies the assigned worktree and its private
+  Aeneas library, and reports empty theorem and translation axiom lists.
+  Cargo's generated workspace lockfile delta was restored.
 
 ## Theorems
 
@@ -369,9 +379,9 @@ core's Ed25519 verdict on its received signing prefix.
    quoted span in both directions within the string profile.
    Whole-document tokenization and the source-ordered
    grammar derivation from the translated parser trace remain, as does
-   the converse for arbitrary supported documents. These are open on the
-   shared JSON lane. The emitted public JWK has a separate byte-level
-   round-trip theorem.
+   the converse for arbitrary supported documents, including general
+   number completeness. These are open on the shared JSON lane. The
+   emitted public JWK has a separate byte-level round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. SDK main now carries the workspace lockfile entries for
