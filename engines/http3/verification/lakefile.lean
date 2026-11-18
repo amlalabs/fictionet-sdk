@@ -4,12 +4,16 @@ open Lake DSL
 require protoHttp3Spec from "../../../protocols/http3/verification/spec"
 require protoQpackSpec from "../../../protocols/qpack/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 
 package httpThreeSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http3EngineSpec
+-- The definitions the shared admission algebra replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib Http3AdmissionEquivalence
 @[default_target] lean_lib Http3EngineStreaming where
   roots := #[`Http3EngineSpec.Streaming]
 @[default_target] lean_lib Http3EngineSatisfiable where

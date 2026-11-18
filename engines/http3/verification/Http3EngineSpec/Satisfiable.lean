@@ -254,7 +254,7 @@ theorem reachable_config {capacity : Output.Capacity} {trust : SetupTrust} {conf
 theorem initial_bounded (capacity : Output.Capacity) (c : Config) (n : Negotiated) :
     Output.Bounded capacity (initial c n) := by
   simp [Output.Bounded, initial, Output.deferred, outstandingStorage, Output.applicationCharge,
-    Output.mandatoryCharge]
+    Output.mandatoryCharge, Admission.charge]
 
 /-- The model meets every field of the engine's obligation structure, for
 every setup authority and every storage capacity raised to the configuration's floor. -/

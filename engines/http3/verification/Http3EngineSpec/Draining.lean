@@ -87,19 +87,16 @@ theorem drain_successor {c : Config} {s after : Connection} {lowerCount upperCou
 namespace Interface
 
 theorem Output.mandatoryCharge_drop (outs : List Lower) (count : Nat) :
-    Output.mandatoryCharge (outs.drop count) ≤ Output.mandatoryCharge outs := by
-  conv => rhs; rw [← List.take_append_drop count outs, Output.mandatoryCharge_append]
-  omega
+    Output.mandatoryCharge (outs.drop count) ≤ Output.mandatoryCharge outs :=
+  Admission.charge_sublist_le _ ((List.drop_sublist count outs).filter _)
 
 theorem Output.applicationCharge_drop (outs : List Lower) (count : Nat) :
-    Output.applicationCharge (outs.drop count) ≤ Output.applicationCharge outs := by
-  conv => rhs; rw [← List.take_append_drop count outs, Output.applicationCharge_append]
-  omega
+    Output.applicationCharge (outs.drop count) ≤ Output.applicationCharge outs :=
+  Admission.charge_sublist_le _ ((List.drop_sublist count outs).filter _)
 
 theorem Output.upper_drop (outs : List Upper) (count : Nat) :
-    ((outs.drop count).map Output.upper).sum ≤ (outs.map Output.upper).sum := by
-  conv => rhs; rw [← List.take_append_drop count outs, List.map_append, List.sum_append]
-  omega
+    ((outs.drop count).map Output.upper).sum ≤ (outs.map Output.upper).sum :=
+  Admission.charge_drop_le Output.upper count outs
 
 /-- Draining never needs room. -/
 theorem Output.drained_bounded {capacity : Output.Capacity} {state : Connection}
