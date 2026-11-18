@@ -1,22 +1,7 @@
 import Http3EngineSpec.PushCompletionRun
+import Http3EngineSpec.CompletedPushHistory
 
 namespace Http3Engine.Refinement
-
-theorem CompletedDuring.source {c : Config} {origin final : Connection}
-    {events : List Event} {epoch push : Nat}
-    (history : CompletedDuring c origin events final epoch push) :
-    ∃ before next prior event rest,
-      events = prior ++ event :: rest ∧ Run c origin prior before ∧
-      Step c before event next ∧ Run c next rest final ∧
-      epoch = before.epoch ∧ PushFinishEvent before event push := by
-  induction history with
-  | here transition tail finished =>
-    exact ⟨_, _, [], _, _, rfl, .nil _, transition, tail, rfl, finished⟩
-  | @later before next after event rest epoch push transition history ih =>
-    obtain ⟨source, target, prior, finalEvent, suffix, events, prefixRun, lastStep, tailRun,
-      sameEpoch, finished⟩ := ih
-    exact ⟨source, target, event :: prior, finalEvent, suffix,
-      by simp [events], .cons _ _ _ _ _ transition prefixRun, lastStep, tailRun, sameEpoch, finished⟩
 
 theorem PushFinishEvent.source {state : Connection} {event : Event} {push : Nat}
     (finished : PushFinishEvent state event push) :
@@ -82,15 +67,14 @@ theorem run_discarded_protocol_completion {c : Config} {negotiated : Negotiated}
         processFinish c before id row = finishMessageOutput before id row ∧
         (Http3Spec.streamStep connection (.push push (receivingMeaning row interim)) (.finish [])).must = [] ∧
         (Http3Spec.streamStep connection (.push push (receivingMeaning row interim)) (.finish [])).may = [] := by
-  obtain ⟨before, next, prior, event, rest, eventsEq, prefixRun, transition, tail, epoch, finished⟩ :=
+  obtain ⟨prior, before, event, next, rest, eventsEq, prefixRun, transition, tail, finished, epoch⟩ :=
     (run_discarded_completion execution client discarded).source
   obtain ⟨id, row, found, finishable⟩ := finished.source
   refine ⟨before, next, prior, event, rest, id, row, eventsEq, prefixRun, transition, tail,
-    epoch.symm, finished, found, finishable, ?_⟩
+    epoch, finished, found, finishable, ?_⟩
   intro interim connection
   exact finishable.protocol (run_received_declaration prefixRun id row found) c before id interim connection
 
-#print axioms CompletedDuring.source
 #print axioms FinishablePush.protocol
 #print axioms protocol_push_finish_discard
 #print axioms run_discarded_protocol_completion
