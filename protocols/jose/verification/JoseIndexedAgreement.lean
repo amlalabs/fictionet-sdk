@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject
+public import JoseAsciiAgreement
 public import JoseBuffers
 public import JoseProtoSpec
 
@@ -112,7 +113,8 @@ theorem translated_strings {capacity : Usize} (doc : indexed.IndexedObject capac
 def quotedInterior (source : Slice U8) (span : fictionet_proto_json.Span) : List U8 :=
   source.val.slice (span.start.val + 1) (span.end.val - 1)
 
-private theorem read_quoted_interior (source : Slice U8) (span : fictionet_proto_json.Span)
+/-- Read an in-bounds quoted string without its delimiters. -/
+theorem read_quoted_interior (source : Slice U8) (span : fictionet_proto_json.Span)
     (quoted : span.start.val + 2 ≤ span.end.val)
     (inSource : span.end.val ≤ source.val.length) :
     ∃ start finish interior,
@@ -146,6 +148,20 @@ structure MemberNames (source query : Slice U8) (decoded : Node → List U8)
   compares : ∀ entry ∈ children, ∀ interior : Slice U8,
     interior.val = quotedInterior source entry.2.name →
       indexed.ascii_eq interior query = ok (decide (decoded entry.2 = query.val))
+
+theorem MemberNames.of_decoded {source query : Slice U8} {decoded : Node → List U8}
+    {children : List (Usize × Node)} (ascii : JoseAsciiAgreement.IsAscii query.val)
+    (spans : ∀ entry ∈ children,
+      entry.2.name.start.val + 2 ≤ entry.2.name.end.val ∧
+        entry.2.name.end.val ≤ source.val.length)
+    (spellings : ∀ entry ∈ children,
+      JoseAsciiAgreement.DecodedSpelling (quotedInterior source entry.2.name) (decoded entry.2)) :
+    MemberNames source query decoded children := by
+  refine ⟨spans, ?_⟩
+  intro entry present interior view
+  have spelled : JoseAsciiAgreement.DecodedSpelling interior.val (decoded entry.2) := by
+    simpa only [view] using spellings entry present
+  exact spelled.compares ascii
 
 theorem translated_member_loop {capacity : Usize} (doc : indexed.IndexedObject capacity)
     (countFits : doc.count.val ≤ capacity.val) (source query : Slice U8)
@@ -219,5 +235,25 @@ theorem translated_string_eq {capacity : Usize} (doc : indexed.IndexedObject cap
   simp [string_eq, translated_node doc countFits, found, Node.impl.kind, kindString,
     Node.impl.span, add, sub, Slice.index_SliceIndexRangeUsizeSliceInst, read,
     compares interior view]
+
+/-- Copy a valid JSON string into the JWK workspace using its unescaped
+ASCII bytes. The caller retains the part of the output beyond the text. -/
+theorem translated_copy_string {capacity : Usize} (doc : indexed.IndexedObject capacity)
+    (countFits : doc.count.val ≤ capacity.val) (source : Slice U8) (index : Usize)
+    {node} (found : nodeAt doc index = some node) (kindString : node.kind = .String)
+    (quoted : node.span.start.val + 2 ≤ node.span.end.val)
+    (inSource : node.span.end.val ≤ source.val.length) (text : List U8)
+    (spelling : JoseAsciiAgreement.AsciiSpelling (quotedInterior source node.span) 0 text)
+    (output : Slice U8) (room : text.length ≤ output.val.length) :
+    ∃ ending result, copy_string doc source index output = ok (.Ok ending, result) ∧
+      ending.val = text.length ∧ result.val = text ++ output.val.drop ending.val := by
+  obtain ⟨start, finish, interior, add, sub, read, view⟩ :=
+    read_quoted_interior source node.span quoted inSource
+  obtain ⟨ending, result, copied, length, suffix⟩ :=
+    JoseAsciiAgreement.translated_copy_ascii (input := interior) (by simpa [view] using spelling)
+      output room
+  refine ⟨ending, result, ?_, length, suffix⟩
+  simp [copy_string, translated_node doc countFits, found, Node.impl.kind, kindString,
+    Node.impl.span, add, sub, Slice.index_SliceIndexRangeUsizeSliceInst, read, copied]
 
 end JoseIndexedAgreement

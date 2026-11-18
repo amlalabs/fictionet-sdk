@@ -1,6 +1,7 @@
 module
 
 public import JoseClaimsCodec
+public import FictionetProtoJose.Groups.jwt_verify_jwt
 
 public section
 
@@ -85,5 +86,31 @@ theorem translated_parse_claims_iff {J : Type} (impl : json.JsonObject J) (doc :
   cases readNotBefore <;> simp
   cases readIssued <;> simp
   cases readIdentifier <;> simp
+
+/-- After JWS verification and a successful object read, the JWT entry point
+accepts exactly the registered claim shapes allowed by RFC 7519. -/
+theorem translated_verify_jwt_claims {V : Type} (verifier : jwt.VerifyEd25519 V)
+    (capacity : Usize) (wire expected : Slice U8) (key : Array U8 32#usize)
+    (workspace decoded : jwt.Workspace) (restore : jwt.Workspace → jwt.Workspace)
+    (payloadBytes : Usize) (payload : Slice U8) (doc : indexed.IndexedObject capacity)
+    (members : Object) (value : Usize → Value) (range : Usize → json.Span)
+    (verified : jwt.verify_jws capacity verifier wire expected key workspace =
+      ok (.Ok payloadBytes, decoded, restore))
+    (prefixRead : core.slice.index.SliceIndexRangeToUsizeSlice.index ⟨payloadBytes⟩ decoded.payload =
+      ok payload)
+    (readObject : indexed.object capacity payload decoded.json_limits = ok (.Ok doc))
+    (agrees : ClaimAgreement (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+      doc payload members value range) :
+    (∃ claims final back, jwt.verify_jwt capacity verifier wire expected key workspace =
+      ok (.Ok ⟨payloadBytes, claims⟩, final, back)) ↔ ∃ claims, ClaimsGrammar members claims := by
+  rw [← translated_parse_claims_iff _ doc payload members value range agrees]
+  simp [jwt.verify_jwt, verified, prefixRead, readObject, core.result.Result.Insts.CoreOpsTry.branch]
+  generalize jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+    doc payload = projected
+  cases projected with
+  | ret result =>
+    cases result <;> simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  | vis => simp
+  | div => simp
 
 end JoseCodec

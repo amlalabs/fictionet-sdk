@@ -1,6 +1,7 @@
 module
 
 public import FictionetProtoJose.Groups.indexed_ascii_eq_loop
+public import FictionetProtoJose.Groups.indexed_copy_ascii_loop
 public import WirePrelude
 @[expose] public section
 
@@ -183,6 +184,63 @@ theorem translated_unicode_escape (input : Slice U8) (cursor : Usize)
     secondZero firstDigit secondDigit (translated_hex highDigit) (translated_hex lowDigit)
     highFits lowFits
 
+private theorem translated_non_ascii_escape (input : Slice U8) (cursor : Usize)
+    {first second third final nibble : U8}
+    (slash : input.val[cursor.val]? = some 92#u8)
+    (letter : input.val[cursor.val + 1]? = some 117#u8)
+    (firstDigit : input.val[cursor.val + 2]? = some first)
+    (secondDigit : input.val[cursor.val + 3]? = some second)
+    (thirdDigit : input.val[cursor.val + 4]? = some third)
+    (fourthDigit : input.val[cursor.val + 5]? = some final)
+    (nonAscii : first ≠ 48#u8 ∨ second ≠ 48#u8 ∨ (HexDigit third nibble ∧ 7#u8 < nibble)) :
+    indexed.ascii_byte input cursor = ok (.Err Error.Json) := by
+  obtain ⟨bound, _⟩ := List.getElem?_eq_some_iff.mp fourthDigit
+  obtain ⟨atLetter, letterStep, readLetter⟩ := load_advance input cursor 1#usize 117#u8 letter
+  obtain ⟨atFirst, firstStep, readFirst⟩ := load_advance input cursor 2#usize first firstDigit
+  obtain ⟨atSecond, secondStep, readSecond⟩ := load_advance input cursor 3#usize second secondDigit
+  obtain ⟨atThird, thirdStep, readThird⟩ := load_advance input cursor 4#usize third thirdDigit
+  obtain ⟨remaining, remainingRun, remainingVal, _⟩ := ok_of_spec
+    (Usize.sub_spec (x := input.len) (y := cursor) (by scalar_tac))
+  have roomTwo : ¬ remaining.val ≤ 1 := by scalar_tac
+  have roomSix : ¬ remaining.val < 6 := by scalar_tac
+  have readSlash : input.index_usize cursor = ok 92#u8 := by simp [Slice.index_usize, slash]
+  simp [indexed.ascii_byte, readSlash, remainingRun, roomTwo, letterStep, readLetter]
+  change indexed.unicode_ascii input cursor = ok (.Err Error.Json)
+  by_cases firstZero : first = 48#u8
+  · by_cases secondZero : second = 48#u8
+    · obtain ⟨hex, high⟩ := nonAscii.resolve_left (not_not_intro firstZero)
+        |>.resolve_left (not_not_intro secondZero)
+      have highVal : 7 < nibble.val := by scalar_tac
+      simp [indexed.unicode_ascii, remainingRun, firstStep, readFirst, firstZero,
+        secondStep, readSecond, secondZero, thirdStep, readThird, translated_hex hex,
+        core.result.Result.Insts.CoreOpsTry.branch, highVal]
+    · have different : second.val ≠ 48 := by scalar_tac
+      simp [indexed.unicode_ascii, remainingRun, firstStep, readFirst, firstZero,
+        secondStep, readSecond, different]
+  · have different : first.val ≠ 48 := by scalar_tac
+    simp [indexed.unicode_ascii, remainingRun, firstStep, readFirst, different]
+
+/-- A raw string prefix whose next character cannot be represented as ASCII.
+For a surrogate pair, the first escape already suffices for refusal. -/
+inductive NonAsciiHead (bytes : List U8) (start : Nat) : Prop where
+  | literal {octet} (read : bytes[start]? = some octet) (high : 127#u8 < octet)
+  | unicode {first second third final nibble}
+      (slash : bytes[start]? = some 92#u8) (letter : bytes[start + 1]? = some 117#u8)
+      (firstDigit : bytes[start + 2]? = some first) (secondDigit : bytes[start + 3]? = some second)
+      (thirdDigit : bytes[start + 4]? = some third) (fourthDigit : bytes[start + 5]? = some final)
+      (high : first ≠ 48#u8 ∨ second ≠ 48#u8 ∨ (HexDigit third nibble ∧ 7#u8 < nibble))
+
+theorem NonAsciiHead.realizes {input : Slice U8} {cursor : Usize}
+    (head : NonAsciiHead input.val cursor.val) :
+    cursor.val < input.val.length ∧ indexed.ascii_byte input cursor = ok (.Err Error.Json) := by
+  cases head with
+  | literal read high =>
+    exact ⟨(List.getElem?_eq_some_iff.mp read).1, translated_non_ascii_literal input cursor _ read high⟩
+  | unicode slash letter firstDigit secondDigit thirdDigit fourthDigit high =>
+    exact ⟨(List.getElem?_eq_some_iff.mp slash).1,
+      translated_non_ascii_escape input cursor slash letter firstDigit secondDigit thirdDigit
+        fourthDigit high⟩
+
 /-- A complete sequence of translated byte decoder steps, or the successful
 prefix up to the first rejected byte. The decoded list is absent on rejection. -/
 inductive Spelling (input : Slice U8) : Usize → Option (List U8) → Nat → Prop where
@@ -324,5 +382,116 @@ theorem translated_ascii_spelling {input expected : Slice U8} {decoded : List U8
       decoded.length + 1 ≤ input.val.length + 1 := by
   simpa using translated_ascii_eq (expected := expected)
     (spelling.realizes (cursor := 0#usize))
+
+private theorem copy_ascii_loop {input : Slice U8} {cursor : Usize} {decoded : List U8} {checks}
+    (spelling : Spelling input cursor (some decoded) checks) (output : Slice U8) (pos : Usize)
+    (room : pos.val + decoded.length ≤ output.val.length) :
+    ∃ ending result, indexed.copy_ascii_loop input output cursor pos = ok (.Ok ending, result) ∧
+      ending.val = pos.val + decoded.length ∧
+      result.val = output.val.take pos.val ++ decoded ++ output.val.drop ending.val := by
+  generalize decodedEq : (some decoded : Option (List U8)) = text at spelling
+  induction spelling generalizing decoded output pos with
+  | @endOfInput cursor atEnd =>
+    have done : ¬ cursor < input.len := by scalar_tac
+    simp only [Option.some.injEq] at decodedEq
+    subst decoded
+    exact ⟨pos, output, by simp [indexed.copy_ascii_loop, done], by simp, by simp⟩
+  | rejected => contradiction
+  | @byte cursor next octet tail checks forward fits run rest ih =>
+    cases tail with
+    | none => contradiction
+    | some tail =>
+      simp only [Option.map_some, Option.some.injEq] at decodedEq
+      subst decoded
+      have beforeEnd : cursor < input.len := by scalar_tac
+      have slot : pos.val < output.val.length := by simp at room; omega
+      have notFull : pos ≠ output.len := by scalar_tac
+      obtain ⟨updated, write, rfl⟩ := ok_of_spec (Slice.update_spec output pos octet slot)
+      obtain ⟨posNext, step, posVal⟩ := advance output pos 1#usize (by simp; omega)
+      change posNext.val = pos.val + 1 at posVal
+      have nextRoom : posNext.val + tail.length ≤ (output.set pos octet).val.length := by
+        rw [Slice.set_val_eq, List.length_set]
+        simp only [List.length_cons] at room
+        omega
+      obtain ⟨ending, result, runs, endVal, resultVal⟩ := ih (output.set pos octet) posNext nextRoom rfl
+      refine ⟨ending, result, ?_, ?_, ?_⟩
+      · rw [indexed.copy_ascii_loop]
+        simp [beforeEnd, notFull, run, core.result.Result.Insts.CoreOpsTry.branch, write, step, runs]
+      · simp only [List.length_cons]
+        omega
+      · let written := output.val.take pos.val ++ [octet]
+        have setShape : (output.set pos octet).val = written ++ output.val.drop posNext.val := by
+          rw [Slice.set_val_eq, List.set_eq_take_append_cons_drop]
+          simp [written, posVal, List.append_assoc, Nat.not_le_of_lt slot]
+        have prefixLength : written.length = posNext.val := by
+          simp [written, posVal, Nat.min_eq_left (Nat.le_of_lt slot)]
+        have takeUpdated : (output.set pos octet).val.take posNext.val = written := by
+          rw [setShape, ← prefixLength]
+          exact List.take_left
+        have dropUpdated : (output.set pos octet).val.drop ending.val = output.val.drop ending.val := by
+          rw [setShape, List.drop_append, List.drop_of_length_le (by omega : written.length ≤ ending.val),
+            List.nil_append, List.drop_drop, prefixLength,
+            show posNext.val + (ending.val - posNext.val) = ending.val by omega]
+        rw [resultVal, takeUpdated, dropUpdated]
+        simp [written, List.append_assoc]
+
+/-- The translated ASCII copier initializes precisely the unescaped string
+prefix and leaves the caller's remaining output buffer intact. -/
+theorem translated_copy_ascii {input : Slice U8} {decoded : List U8}
+    (spelling : AsciiSpelling input.val 0 decoded) (output : Slice U8)
+    (room : decoded.length ≤ output.val.length) :
+    ∃ ending result, indexed.copy_ascii input output = ok (.Ok ending, result) ∧
+      ending.val = decoded.length ∧ result.val = decoded ++ output.val.drop ending.val := by
+  simpa [indexed.copy_ascii] using copy_ascii_loop
+    (spelling.realizes (cursor := 0#usize)) output 0#usize (by simpa)
+
+/-- An ASCII prefix followed by a raw non-ASCII character. The remaining
+characters are irrelevant to an ASCII-only comparison or copy. -/
+inductive NonAsciiSpelling (bytes : List U8) : Nat → Nat → Prop where
+  | nonAscii {start} (head : NonAsciiHead bytes start) : NonAsciiSpelling bytes start 1
+  | scalar {start stop octet checks} (head : AsciiScalar bytes start stop octet)
+      (rest : NonAsciiSpelling bytes stop checks) : NonAsciiSpelling bytes start (checks + 1)
+
+theorem NonAsciiSpelling.realizes {input : Slice U8} {cursor : Usize} {checks}
+    (spelling : NonAsciiSpelling input.val cursor.val checks) :
+    Spelling input cursor none checks := by
+  generalize cursorVal : cursor.val = start at spelling
+  induction spelling generalizing cursor with
+  | nonAscii head =>
+    rw [← cursorVal] at head
+    obtain ⟨room, run⟩ := head.realizes
+    exact .rejected room run
+  | scalar head _ ih =>
+    rw [← cursorVal] at head
+    obtain ⟨next, nextVal, forward, fits, run⟩ := head.realizes
+    exact .byte forward fits run (ih nextVal)
+
+/-- Any non-ASCII character after the ASCII prefix prevents a comparison
+match, including when the non-ASCII character is written as a JSON escape. -/
+theorem translated_non_ascii_spelling {input expected : Slice U8} {checks}
+    (spelling : NonAsciiSpelling input.val 0 checks) :
+    indexed.ascii_eq input expected = ok false ∧ checks ≤ input.val.length + 1 := by
+  simpa using translated_ascii_eq (expected := expected)
+    (spelling.realizes (cursor := 0#usize))
+
+def IsAscii (bytes : List U8) : Prop := ∀ octet ∈ bytes, octet ≤ 127#u8
+
+/-- What the ASCII comparator needs from a UTF-8 string decoder. A string
+containing a non-ASCII scalar has a non-ASCII octet in its decoded UTF-8. -/
+inductive DecodedSpelling (bytes : List U8) : List U8 → Prop where
+  | ascii (spelling : AsciiSpelling bytes 0 decoded) : DecodedSpelling bytes decoded
+  | nonAscii (spelling : NonAsciiSpelling bytes 0 checks) (nonAscii : ¬ IsAscii decoded) :
+      DecodedSpelling bytes decoded
+
+theorem DecodedSpelling.compares {input expected : Slice U8} {decoded : List U8}
+    (spelling : DecodedSpelling input.val decoded) (query : IsAscii expected.val) :
+    indexed.ascii_eq input expected = ok (decide (decoded = expected.val)) := by
+  cases spelling with
+  | ascii spelling => exact (translated_ascii_spelling (expected := expected) spelling).1
+  | nonAscii spelling nonAscii =>
+    have different : decoded ≠ expected.val := by
+      intro equal
+      exact nonAscii (by simpa only [equal] using query)
+    simpa [different] using (translated_non_ascii_spelling (expected := expected) spelling).1
 
 end JoseAsciiAgreement

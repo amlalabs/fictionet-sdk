@@ -136,6 +136,10 @@ fn protected_header_and_compact_refusals() {
         (br#"{"alg":"HS256","typ":"aa-agent+jwt"}"#, Error::Algorithm),
         (br#"{"alg":"Ed25519"}"#, Error::Type),
         (
+            br#"{"alg":"Ed25519","typ":"aa-ag\u00e9nt+jwt"}"#,
+            Error::Type,
+        ),
+        (
             br#"{"alg":"Ed25519","typ":"aa-agent+jwt","crit":["test"],"test":1}"#,
             Error::Critical,
         ),
@@ -180,6 +184,20 @@ fn rfc_okp_thumbprint_and_public_exports() {
     let mut emitted = [0; PUBLIC_JWK_BYTES];
     encode_public_jwk::<JsonBase64>(&key, &mut emitted).unwrap();
     assert_eq!(decode_public_jwk::<16>(&emitted, LIMITS).unwrap(), key);
+}
+
+#[test]
+fn jwk_decodes_ascii_escapes_and_skips_unicode_extension_names() {
+    let escaped = br#"{"kty":"OKP","crv":"Ed25519","alg":"Ed25519","\u0080":null,"x":"\u00311qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}"#;
+    assert_eq!(
+        decode_public_jwk::<16>(escaped, LIMITS).unwrap().x,
+        PUBLIC_KEY
+    );
+    let non_ascii = br#"{"kty":"OKP","crv":"Ed25519","alg":"Ed25519","x":"\u00801qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}"#;
+    assert_eq!(
+        decode_public_jwk::<16>(non_ascii, LIMITS).unwrap_err(),
+        Error::Json
+    );
 }
 
 #[test]

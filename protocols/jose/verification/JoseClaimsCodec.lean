@@ -11,7 +11,8 @@ open Aeneas Aeneas.Std Result Wire fictionet_proto_jose JoseProtoSpec
 namespace JoseCodec
 
 /-- Further agreement for a document that hands JOSE a source range
-for each projected claim. A mixed array projects to `.other`. -/
+for each projected claim. A mixed array projects to `.other`. The
+array traversal is used only on an array handle. -/
 structure ClaimAgreement {J : Type} (impl : json.JsonObject J) (doc : J)
     (source : Slice U8) (members : Object) (value : Usize → Value)
     (range : Usize → json.Span) : Prop extends JsonAgreement impl doc source members value where
@@ -21,7 +22,8 @@ structure ClaimAgreement {J : Type} (impl : json.JsonObject J) (doc : J)
     | .number _ => k = .Number
     | .texts _ => k = .Array
     | .other => k ≠ .String ∧ k ≠ .Number
-  strings : ∀ i, impl.strings doc i = ok (match value i with | .texts _ => true | _ => false)
+  strings : ∀ i, impl.kind doc i = ok .Array →
+    impl.strings doc i = ok (match value i with | .texts _ => true | _ => false)
   span : ∀ i, impl.span doc i = ok (range i)
 
 abbrev SpanResult := core.result.Result (Option json.Span) fictionet_proto_jose.Error

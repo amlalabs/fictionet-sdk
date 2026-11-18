@@ -383,6 +383,98 @@ theorem shared_decode_groups (input output : Slice U8) (groups group : Usize)
     simp [equal, WP.spec_ok]
 termination_by groups.val - group.val
 
+/-- One check for every entry to the translated complete-group loop. An
+invalid group stops at its own check, while successful groups continue. -/
+inductive DecodeGroupsRun (input : Slice U8) (groups : Usize) :
+    Slice U8 → Usize → core.result.Result Unit base64.Error × Slice U8 → Nat → Prop where
+  | done {group : Usize} {output : Slice U8} (stop : ¬ group < groups) :
+      DecodeGroupsRun input groups output group (.Ok (), output) 1
+  | invalid {group read write : Usize} {output updated : Slice U8} (more : group < groups)
+      (readIndex : group * 4#usize = ok read) (writeIndex : group * 3#usize = ok write)
+      (decoded : base64.decode_group input output read write = ok (.Err error, updated)) :
+      DecodeGroupsRun input groups output group (.Err error, updated) 1
+  | advance {group read write next : Usize} {output updated : Slice U8} (more : group < groups)
+      (readIndex : group * 4#usize = ok read) (writeIndex : group * 3#usize = ok write)
+      (decoded : base64.decode_group input output read write = ok (.Ok (), updated))
+      (increment : group + 1#usize = ok next) (nextVal : next.val = group.val + 1)
+      (rest : DecodeGroupsRun input groups updated next result checks) :
+      DecodeGroupsRun input groups output group result (checks + 1)
+
+theorem DecodeGroupsRun.realizes {input : Slice U8} {groups group : Usize}
+    {output : Slice U8} {result : core.result.Result Unit base64.Error × Slice U8} {checks : Nat}
+    (run : DecodeGroupsRun input groups output group result checks) :
+    base64.decode_groups_loop input output groups group = ok result := by
+  induction run with
+  | done stop => rw [base64.decode_groups_loop]; simp [stop]
+  | invalid more readIndex writeIndex decoded =>
+    rw [base64.decode_groups_loop]
+    simp [more, readIndex, writeIndex, decoded, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  | advance more readIndex writeIndex decoded increment _ _ ih =>
+    rw [base64.decode_groups_loop]
+    simp [more, readIndex, writeIndex, decoded, core.result.Result.Insts.CoreOpsTry.branch,
+      increment, ih]
+
+theorem DecodeGroupsRun.checks_le {input : Slice U8} {groups group : Usize}
+    {output : Slice U8} {result : core.result.Result Unit base64.Error × Slice U8} {checks : Nat}
+    (run : DecodeGroupsRun input groups output group result checks) :
+    checks ≤ groups.val - group.val + 1 := by
+  induction run with
+  | done => omega
+  | invalid => omega
+  | advance more _ _ _ _ nextVal _ bound =>
+    rw [UScalar.lt_equiv] at more
+    omega
+
+/-- Every in-bounds invocation of the translated group loop has a finite
+trace. It performs at most one check per remaining group and one stop check. -/
+theorem shared_decode_groups_work (input output : Slice U8) (groups group : Usize)
+    (readRoom : groups.val * 4 ≤ input.val.length)
+    (writeRoom : groups.val * 3 ≤ output.val.length) :
+    base64.decode_groups_loop input output groups group ⦃ result =>
+      result.2.val.length = output.val.length ∧
+        ∃ checks, DecodeGroupsRun input groups output group result checks ∧
+          checks ≤ input.val.length / 4 + 1 ⦄ := by
+  by_cases more : group < groups
+  · have moreVal : group.val < groups.val := by simpa [UScalar.lt_equiv] using more
+    have inBound := input.length_ineq
+    have outBound := output.length_ineq
+    obtain ⟨read, readIndex, readVal⟩ := ok_of_spec
+      (Usize.mul_spec (x := group) (y := 4#usize) (by scalar_tac))
+    obtain ⟨write, writeIndex, writeVal⟩ := ok_of_spec
+      (Usize.mul_spec (x := group) (y := 3#usize) (by scalar_tac))
+    have readFits : read.val + 4 ≤ input.val.length := by scalar_tac
+    have writeFits : write.val + 3 ≤ output.val.length := by scalar_tac
+    obtain ⟨⟨status, updated⟩, decoded, post⟩ := ok_of_spec
+      (shared_decode_group input output read write readFits writeFits)
+    cases groupDigitsEq : groupDigits input read.val readFits with
+    | none =>
+      rw [groupDigitsEq] at post
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj post
+      have run := DecodeGroupsRun.invalid more readIndex writeIndex decoded
+      rw [run.realizes, WP.spec_ok]
+      exact ⟨rfl, 1, run, by omega⟩
+    | some raw =>
+      rw [groupDigitsEq] at post
+      obtain ⟨rfl, spliced⟩ := post
+      have updatedLength : updated.val.length = output.val.length := by
+        have rawLength := groupDigits_length _ _ _ groupDigitsEq
+        simp [spliced, rawLength, Nat.min_eq_left (by omega : write.val ≤ output.val.length)]
+        omega
+      obtain ⟨next, increment, nextVal⟩ := ok_of_spec
+        (Usize.add_spec (x := group) (y := 1#usize) (by scalar_tac))
+      have nextVal : next.val = group.val + 1 := by simpa using nextVal
+      have smaller : groups.val - next.val < groups.val - group.val := by omega
+      obtain ⟨result, _, resultLength, checks, rest, _⟩ := ok_of_spec
+        (shared_decode_groups_work input updated groups next readRoom (by omega))
+      have run := DecodeGroupsRun.advance more readIndex writeIndex decoded increment nextVal rest
+      rw [run.realizes, WP.spec_ok]
+      exact ⟨resultLength.trans updatedLength, checks + 1, run, by have := run.checks_le; omega⟩
+  · have run := DecodeGroupsRun.done (input := input) (output := output) more
+    rw [run.realizes, WP.spec_ok]
+    exact ⟨rfl, 1, run, by omega⟩
+termination_by groups.val - group.val
+
 private theorem fullGroupDigits_length (input : Slice U8) (read count : Nat)
     (room : read + count * 4 ≤ input.val.length) {raw : List U8}
     (decoded : fullGroupDigits input read count room = some raw) : raw.length = count * 3 := by
@@ -607,6 +699,91 @@ theorem shared_decode (input output : Slice U8) :
               List.drop_append, List.drop_of_length_le (by simp), List.nil_append]
             rw [Nat.add_sub_cancel_left, List.drop_drop, writtenLength, List.append_assoc]
 
+/-- Work in the shared decoder, counted as complete-group loop checks plus
+one unit for an executed tail. The length and capacity checks precede both. -/
+inductive DecodeWork (input output : Slice U8) : Nat → Prop where
+  | invalidLength (invalid : input.val.length % 4 = 1) : DecodeWork input output 0
+  | smallOutput (tooSmall : output.val.length < input.val.length * 3 / 4) :
+      DecodeWork input output 0
+  | groupsOnly {groups : Usize} (groupCount : groups.val = input.val.length / 4)
+      (run : DecodeGroupsRun input groups output 0#usize result checks)
+      (stops : (∃ e, result.1 = .Err e) ∨ input.val.length % 4 = 0) :
+      DecodeWork input output checks
+  | withTail {groups read write : Usize} (groupCount : groups.val = input.val.length / 4)
+      (run : DecodeGroupsRun input groups output 0#usize (.Ok (), updated) checks)
+      (readVal : read.val = groups.val * 4) (writeVal : write.val = groups.val * 3)
+      (tail : base64.decode_tail input updated read write = ok result) :
+      DecodeWork input output (checks + 1)
+
+/-- The translated shared decoder executes at most one group check per
+complete quartet, one loop stop check and at most one tail. -/
+theorem shared_decode_work (input output : Slice U8) :
+    base64.decode input output ⦃ _ =>
+      ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
+  unfold base64.decode
+  have inBound := input.length_ineq
+  have outBound := output.length_ineq
+  step as ⟨groups, hGroups⟩
+  step as ⟨remainder, hRemainder⟩
+  have groupCount : groups.val = input.val.length / 4 := by simpa using hGroups
+  have tailCount : remainder.val = input.val.length % 4 := by simpa using hRemainder
+  by_cases one : remainder = 1#usize
+  · simp only [one, ↓reduceIte, WP.spec_ok]
+    exact ⟨0, .invalidLength (by scalar_tac), by omega⟩
+  · simp only [ite_eq_right one]
+    have remainderNotOne : input.val.length % 4 ≠ 1 := by
+      intro h
+      exact one (UScalar.eq_of_val_eq (by scalar_tac))
+    step as ⟨full, hFull⟩
+    apply WP.spec_bind (Pₘ := fun tail => tail.val = remainder.val - 1)
+    · split
+      next zero => simp [zero, WP.spec_ok]
+      next nonzero =>
+        have positive : 1 ≤ remainder.val := by scalar_tac
+        apply WP.spec_mono (Usize.sub_spec (x := remainder) (y := 1#usize) (by scalar_tac))
+        intro tail rounded
+        exact rounded.1
+    · intro tail hTail
+      have decodedSize : full.val + tail.val = input.val.length * 3 / 4 := by omega
+      step as ⟨written, hWritten⟩
+      have writtenSize : written.val = input.val.length * 3 / 4 := hWritten.trans decodedSize
+      by_cases fits : written.val ≤ output.val.length
+      swap
+      · have tooSmall : written > Slice.len output := by scalar_tac
+        simp only [ite_eq_left tooSmall, WP.spec_ok]
+        exact ⟨0, .smallOutput (by omega), by omega⟩
+      have enough : ¬written > Slice.len output := by scalar_tac
+      simp only [ite_eq_right enough, base64.decode_groups]
+      have readRoom : groups.val * 4 ≤ input.val.length := by omega
+      have writeRoom : groups.val * 3 ≤ output.val.length := by omega
+      apply WP.spec_bind (shared_decode_groups_work input output groups 0#usize readRoom writeRoom)
+      rintro ⟨status, updated⟩ ⟨updatedLength, checks, run, bound⟩
+      cases status with
+      | Err error =>
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        exact ⟨checks, .groupsOnly groupCount run (.inl ⟨error, rfl⟩), by omega⟩
+      | Ok succeeded =>
+        cases succeeded
+        change updated.val.length = output.val.length at updatedLength
+        simp only [core.result.Result.Insts.CoreOpsTry.branch]
+        by_cases zero : remainder = 0#usize
+        · simp [zero]
+          exact ⟨checks, .groupsOnly groupCount run (.inr (by scalar_tac)), by omega⟩
+        · have zeroVal : input.val.length % 4 ≠ 0 := by scalar_tac
+          have nonzero : (remainder != 0#usize) = true := by simpa using zero
+          simp only [nonzero, ↓reduceIte]
+          step as ⟨read, hRead⟩
+          have restSize : read.val + 2 = input.val.length ∨ read.val + 3 = input.val.length := by omega
+          have tailFits : full.val + (input.val.length - read.val - 1) ≤ updated.val.length := by omega
+          obtain ⟨⟨tailStatus, final⟩, decoded, _⟩ := ok_of_spec
+            (shared_decode_tail input updated read full restSize tailFits)
+          have execution := DecodeWork.withTail groupCount run hRead hFull decoded
+          cases tailStatus <;>
+            simp [decoded,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
+            exact ⟨checks + 1, execution, by omega⟩
+
 private def grammarDecode (text : List U8) : Option (List U8) :=
   (JsonProtoSpec.Base64.decode (text.map UScalar.val)).map (List.map byte)
 
@@ -779,6 +956,18 @@ private theorem grammarDecode_sound {text raw : Bytes}
     simp [List.map_map, Function.comp_def, byte_val_self]
 
 open fictionet_proto_jose
+
+/-- The JOSE adapter forwards decoding to the shared implementation and
+retains its group and tail work bound when it maps the result. -/
+theorem shared_jose_decode_work (input output : Slice U8) :
+    indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode input output ⦃ _ =>
+      ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
+  unfold indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode
+  apply WP.spec_bind (shared_decode_work input output)
+  rintro ⟨status, _⟩ work
+  cases status with
+  | Ok _ => simpa using work
+  | Err error => cases error <;> simpa using work
 
 /-- The shared decoder accepts every canonical JOSE segment with enough
 output capacity, and its result preserves the untouched suffix. -/
