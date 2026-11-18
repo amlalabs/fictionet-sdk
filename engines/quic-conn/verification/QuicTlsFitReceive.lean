@@ -229,7 +229,7 @@ noncomputable def rxRun (bytes : List UInt8) (alert : Option UInt8) (short : byt
         left
         cases alert with
         | some a =>
-            exact .alert (by simp [Live, rxDelivered_phase]) (UInt8.toNat_lt a) (UInt8.toNat_lt a)
+            exact .alert (by simp [Live, rxDelivered_phase]) (UInt8.toNat_lt a) (.inl rfl)
               (Nat.le_refl _)
         | none => exact .buffer (by simp [rxDelivered_phase])
     | _ + 4 => by
@@ -680,8 +680,57 @@ theorem bare_ends : EndsNow bareRun 3 (fun e => e = .alert 109) :=
   service_missing_parameters bareService bareRun bare_reads bare_alerts bare_delivered
     bareHello_syn bareHello_missing
 
+/-! ### Alert substitution (RFC 9001 sections 4.8 and 8.2) -/
+
+/-- The bare run's alert step: TLS's missing_extension closes with
+CRYPTO_ERROR 109 (`missing_extension_close`). -/
+theorem bare_alert_step : Step (rxDelivered (Tls.handshakeG.enc bareMsg)) (.alert 109)
+    [.closed (.crypto 109), .streamClosed] (rxAlerted (Tls.handshakeG.enc bareMsg) 109) :=
+  .alert (by simp [Live, rxDelivered_phase]) (by decide) (.inl rfl) (Nat.le_refl _)
+
+theorem bare_alert_close :
+    (rxAlerted (Tls.handshakeG.enc bareMsg) 109).closeError = .crypto 109 :=
+  (missing_extension_close bare_alert_step).2
+
+/-- The close that follows carries 0x016d: a CONNECTION_CLOSE with that code
+is a close frame for it, and every close frame for it has that code. -/
+theorem bare_close_frame :
+    CloseFrame .initial (rxAlerted (Tls.handshakeG.enc bareMsg) 109).closeError
+      (rxAlerted (Tls.handshakeG.enc bareMsg) 109).closeReason (.connectionCloseQuic 0x016d 0 []) ∧
+    ∀ space frame, CloseFrame space (rxAlerted (Tls.handshakeG.enc bareMsg) 109).closeError
+      (rxAlerted (Tls.handshakeG.enc bareMsg) 109).closeReason frame →
+      ∃ ft phrase, frame = .connectionCloseQuic 0x016d ft phrase := by
+  refine ⟨?_, fun space frame f => missing_extension_frame (bare_alert_close ▸ f)⟩
+  rw [bare_alert_close]
+  refine .inl ⟨trivial, .inl rfl, [], ?_⟩
+  simp [rxAlerted, closing]
+
+/-- Failure cases: no other code replaces missing_extension, in particular
+neither unknown_ca (48) nor handshake_failure (40). -/
+theorem bare_no_substitute (other : Nat) (ne : other ≠ 109) :
+    ¬ ∃ t, Step (rxDelivered (Tls.handshakeG.enc bareMsg)) (.alert 109)
+      [.closed (.crypto other), .streamClosed] t := by
+  rintro ⟨t, h⟩
+  have := (missing_extension_close h).1
+  simp at this
+  exact ne this
+
+/-- A positive substitution: on the Finished run's state, TLS's unknown_ca
+(48) may go out as handshake_failure (40). -/
+theorem finished_substitute :
+    Step (rxDelivered (Tls.handshakeG.enc finishedMsg)) (.alert 48)
+      [.closed (.crypto 40), .streamClosed]
+      (closing (rxDelivered (Tls.handshakeG.enc finishedMsg)) (.crypto 40) []
+        (3 * (rxDelivered (Tls.handshakeG.enc finishedMsg)).pto)) :=
+  .alert (by simp [Live, rxDelivered_phase]) (by decide) (.inr ⟨rfl, by decide, by decide⟩)
+    (Nat.le_refl _)
+
 #print axioms bareService
 #print axioms bare_ends
+#print axioms bare_alert_close
+#print axioms bare_close_frame
+#print axioms bare_no_substitute
+#print axioms finished_substitute
 
 end Receive
 

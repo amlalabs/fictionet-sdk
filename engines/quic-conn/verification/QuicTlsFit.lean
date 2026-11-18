@@ -1250,7 +1250,45 @@ theorem alert_closes (h : Step s (.alert alert) out t) :
     t.phase = .closing ∧ t.now = s.now ∧ ∃ sent, sent < 256 ∧ out = [.closed (.crypto sent), .streamClosed] ∧
       (Error.crypto sent).code = 0x100 + sent := by
   cases h with
-  | alert _ _ generic => exact ⟨rfl, rfl, _, generic, rfl, rfl⟩
+  | alert _ valid generic =>
+    refine ⟨rfl, rfl, _, ?_, rfl, rfl⟩
+    rcases generic with rfl | ⟨rfl, _⟩
+    · exact valid
+    · decide
+
+/-- RFC 9001 section 4.8: the close carries the alert TLS raised or the
+generic handshake_failure (40), the one generic alert the RFC names. -/
+theorem alert_code (h : Step s (.alert a) out t) :
+    ∃ sent, (sent = a ∨ sent = 40) ∧ out = [.closed (.crypto sent), .streamClosed] ∧
+      t.closeError = .crypto sent := by
+  cases h with
+  | alert _ _ generic =>
+    exact ⟨_, generic.imp id (fun g => g.1), rfl, rfl⟩
+
+/-- RFC 9001 section 8.2: missing_extension is never replaced; the
+connection closes with CRYPTO_ERROR 0x016d. -/
+theorem missing_extension_close (h : Step s (.alert 109) out t) :
+    out = [.closed (.crypto 109), .streamClosed] ∧ t.closeError = .crypto 109 := by
+  cases h with
+  | alert _ _ generic =>
+    rcases generic with rfl | ⟨_, ne, _⟩
+    · exact ⟨rfl, rfl⟩
+    · exact absurd rfl ne
+
+/-- RFC 9001 section 8.2: every CONNECTION_CLOSE frame that carries that
+close has error code 0x016d. -/
+theorem missing_extension_frame (f : CloseFrame space (.crypto 109) reason frame) :
+    ∃ ft phrase, frame = .connectionCloseQuic 0x016d ft phrase := by
+  cases frame with
+  | connectionCloseQuic code ft phrase =>
+    refine ⟨ft, phrase, ?_⟩
+    rcases f with ⟨_, codeOk, _⟩ | ⟨app, e, _⟩
+    · rcases codeOk with e | ⟨_, ne, _⟩
+      · rw [e]; rfl
+      · exact absurd rfl ne
+    · cases e
+  | connectionCloseApp code phrase => exact absurd f.2.1 (by simp)
+  | _ => exact f.elim
 
 /-- RFC 9001 section 4.1.3: "When TLS provides keys for a higher encryption
 level, if there is data from a previous encryption level that TLS has not
@@ -1270,6 +1308,24 @@ theorem writeSecret_unread_closes (h : Step s (.writeSecret space) out t)
   cases h with
   | writeSecret _ _ _ _ consumed => have := consumed older old; omega
   | unreadWrite => exact ⟨rfl, rfl⟩
+
+/-- RFC 9001 section 4.1.3: TLS bytes join the current sending level only. -/
+theorem write_level (h : Step s (.write space data) out t) : space = s.tlsWriteLevel := by
+  cases h with
+  | write _ level => exact level
+
+/-- RFC 9001 sections 4.1.3 and 4.1.4 (review S10): once the 1-RTT write
+secret is installed, no handshake bytes can be written. A client's Finished
+must be written at the Handshake level before `.writeSecret .application`. -/
+theorem handshake_write_after_application (h : Step s (.writeSecret .application) out t) :
+    ¬ ∃ out' u, Step t (.write .handshake data) out' u := by
+  rintro ⟨out', u, w⟩
+  have level := write_level w
+  cases w with
+  | write live =>
+    cases h with
+    | writeSecret => cases level
+    | unreadWrite => simp [closing, Live] at live
 
 /-- RFC 9001 section 4.1.3: "If the packet is from a previously installed
 encryption level, it MUST NOT contain data that extends past the end of
@@ -2003,6 +2059,11 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms confirmed_after_established
 #print axioms step_confirms
 #print axioms alert_closes
+#print axioms alert_code
+#print axioms write_level
+#print axioms handshake_write_after_application
+#print axioms missing_extension_close
+#print axioms missing_extension_frame
 #print axioms readSecret_unread_closes
 #print axioms writeSecret_unread_closes
 #print axioms old_level_extension_rejected
