@@ -283,17 +283,46 @@ theorem answerPolicy_ticketAgeOk {w : Codec} {k : Crypto} {cfg : Config}
 
 /-! ## The ServerHello -/
 
+/-- RFC 8446 section 4.3.1, RFC 6066 section 3, RFC 7301 section 3: an
+empty EncryptedExtensions, selecting no application protocol and declining
+early data, meets `Tls.EncryptedExtensionsOk` for any ServerHello choice
+under the engine's server policy (it does not use the server name). -/
+theorem emptyEncryptedExtensionsOk {w : Codec} {k : Crypto} {cfg : Config}
+    {services : RecordServicesOk w k} {c : State} {sel : Option Nat} (suite : UInt16)
+    (kc : Tls.KeyChoice) :
+    Tls.EncryptedExtensionsOk (answerPolicy w k cfg services c sel) (helloOf c) suite kc none false
+      [] := by
+  refine ⟨?_, List.nodup_nil, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Tls.encryptedExtensionsG, Tls.extsG, Tls.listVec, Tls.Bound.Holds, Tls.vec]
+  · intro _ _ _ h
+    obtain ⟨_, h, _⟩ := h
+    simp [Tls.findExt] at h
+  · intro h
+    simp [answerPolicy] at h
+  · intro _ h
+    cases h
+  · rintro ⟨_, h, _⟩
+    cases h
+  · constructor
+    · intro h
+      cases h
+    · rintro ⟨_, h, _⟩
+      cases h
+  · intro h
+    cases h
+
 /-- Spec done check 2, sender side: RFC 8446 sections 4.1.1, 4.1.3, 4.1.4,
 4.2, 4.2.1, 4.2.3, 4.2.8, 4.2.8.1, 4.2.8.2, 4.2.9, 4.2.10, 4.2.11 and
 4.2.11.2, RFC 7301 section 3.2. A ServerHello the engine sends answering
 the ClientHello it holds (not a HelloRetryRequest; its message checks and
-sender checks hold, and it is encodable) is a reply `Tls.ServerReplyOk`
-allows under the engine's server policy selecting the ServerHello's PSK,
-with the EncryptedExtensions not yet sent taken as empty. Its key exchange
-is the one the ServerHello names (`keyChoiceOf`). The hypotheses are what a
-running engine keeps: the held ClientHello and the saved
-HelloRetryRequest decode, and the local key shares were generated. -/
-theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+sender checks hold, and it is encodable), together with any
+EncryptedExtensions that meets `Tls.EncryptedExtensionsOk` for the
+ServerHello's suite and key exchange (`keyChoiceOf`), is a reply
+`Tls.ServerReplyOk` allows under the engine's server policy selecting the
+ServerHello's PSK. The hypotheses are what a running engine keeps: the held
+ClientHello and the saved HelloRetryRequest decode, and the local key
+shares were generated. -/
+theorem SentServerHello.helloReplyWith {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     {sh : ServerHello} (supported : Supported w k cfg) (server : cfg.side = .server)
     (decodes : ∀ e ∈ (helloOf c).exts, interpreted e.etype = true →
       (w.extension .ch e.etype e.data).isSome)
@@ -303,9 +332,12 @@ theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
     (notRetry : sh.random ≠ w.retryRandom)
     (checked : Good (handshakeChecks w k cfg c .server (.serverHello sh)))
     (sent : SenderChecks w k cfg c.nowMs c .server (.serverHello sh))
-    (encodable : w.encodable (.serverHello sh)) :
+    (encodable : w.encodable (.serverHello sh)) (alpn : Option Bytes) (early : Bool)
+    (ee : List Extension)
+    (eeOk : Tls.EncryptedExtensionsOk (answerPolicy w k cfg supported.records c (selectedIndex w sh))
+      (helloOf c) sh.cipherSuite (keyChoiceOf w sh) alpn early ee) :
     Tls.ServerReplyOk (answerPolicy w k cfg supported.records c (selectedIndex w sh)) c.retry
-      (helloOf c) (.hello sh []) := by
+      (helloOf c) (.hello sh ee) := by
   have ext := supported.codecExtensions
   have groupServices : GroupServicesOk k cfg.groups := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   simp only [handshakeChecks, messageChecks, notRetry, server, ↓reduceIte, ne_eq,
@@ -474,8 +506,8 @@ theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
       rw [groupIs, hs] at hsel
       simp only [Option.map_some, Option.some.injEq] at hsel
       rw [← hsel, isG]
-  refine ⟨answerPolicy_ticketAgeOk ext, sh.cipherSuite, keyChoiceOf w sh, none, false, suiteCfg,
-    choice, ?_, ?_, ?_, helloOk, ?_, ?_⟩
+  refine ⟨answerPolicy_ticketAgeOk ext, sh.cipherSuite, keyChoiceOf w sh, alpn, early, suiteCfg,
+    choice, ?_, ?_, ?_, helloOk, eeOk, ?_⟩
   · -- the client sent a share for the chosen group
     rintro ⟨g, hg, notShared⟩
     rw [groupIs] at hg
@@ -491,25 +523,6 @@ theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
     rw [pskIs] at none_
     exact (has_iff _ _).mp (certSigs (fun h => selectedIndex_none ext decSh none_
       ((has_iff _ _).mp h)))
-  · -- no EncryptedExtensions yet: the empty list
-    refine ⟨?_, List.nodup_nil, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [Tls.encryptedExtensionsG, Tls.extsG, Tls.listVec, Tls.Bound.Holds, Tls.vec]
-    · intro _ _ _ h
-      obtain ⟨_, h, _⟩ := h
-      simp [Tls.findExt] at h
-    · intro h
-      simp [hpol, answerPolicy] at h
-    · intro _ h
-      cases h
-    · rintro ⟨_, h, _⟩
-      cases h
-    · constructor
-      · intro h
-        cases h
-      · rintro ⟨_, h, _⟩
-        cases h
-    · intro h
-      cases h
   · -- a common application protocol, and the selected binder validates
     intro abort
     generalize ha : Tls.Alert.noApplicationProtocol = a at abort
@@ -529,6 +542,26 @@ theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
         exact (Option.filter_eq_some_iff.mp selected).1
       exact notValid (pskFacts i selIdx).2.2.2.1
     | noSigAlgsNoPsk _ _ => revert ha; decide
+
+#print axioms SentServerHello.helloReplyWith
+
+/-- Spec done check 2, sender side: `SentServerHello.helloReplyWith` with
+the EncryptedExtensions not yet sent taken as empty. -/
+theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {sh : ServerHello} (supported : Supported w k cfg) (server : cfg.side = .server)
+    (decodes : ∀ e ∈ (helloOf c).exts, interpreted e.etype = true →
+      (w.extension .ch e.etype e.data).isSome)
+    (retryDecodes : ∀ hrr, c.retry = some hrr → ∀ e ∈ hrr.exts, interpreted e.etype = true →
+      (w.extension .hrr e.etype e.data).isSome)
+    (generated : Generated k c)
+    (notRetry : sh.random ≠ w.retryRandom)
+    (checked : Good (handshakeChecks w k cfg c .server (.serverHello sh)))
+    (sent : SenderChecks w k cfg c.nowMs c .server (.serverHello sh))
+    (encodable : w.encodable (.serverHello sh)) :
+    Tls.ServerReplyOk (answerPolicy w k cfg supported.records c (selectedIndex w sh)) c.retry
+      (helloOf c) (.hello sh []) :=
+  SentServerHello.helloReplyWith supported server decodes retryDecodes generated notRetry checked
+    sent encodable none false [] (emptyEncryptedExtensionsOk _ _)
 
 #print axioms SentServerHello.helloReplyOk
 
