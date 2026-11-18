@@ -8,8 +8,6 @@ public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.Dns_enqueue
-public import FictionetEngineDns.Groups.lookup_count_send
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -89,37 +87,5 @@ def tick.Dns.touch
         connections := a,
         opening := a1
       }
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::send]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.send
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) (server : Std.Usize) (route : Route) (id : Std.U16)
-  (delay : Std.U64) (all_in : Bool) :
-  Result (Dns L S A C Q P X)
-  := do
-  if slot < L
-  then
-    let p ← Array.index_usize self.lookups.rows slot
-    let opt ← if p.edns
-                then ok (some p.udp_size)
-                else ok none
-    let (p1, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
-    let p2 ←
-      lookup.record p1 server { route, id, opt, sent := self.now } delay
-        self.config.retry_limit all_in
-    let i ← self.client_credits - 2#u64
-    let a := index_mut_back p2
-    let self1 ←
-      tick.Dns.touch
-        {
-          self
-            with
-            client_credits := i, lookups := { self.lookups with rows := a }
-        } route
-    let i1 ← lift (UScalar.cast .U16 slot)
-    Dns.enqueue { self1 with draw := none } (Queued.Query route id i1 opt)
-  else ok self
 
 end fictionet_engine_dns

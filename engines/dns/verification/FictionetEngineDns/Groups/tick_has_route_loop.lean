@@ -6,9 +6,9 @@ public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.tick_Config_source_for_loop
+public import FictionetEngineDns.Groups.lookup_sends
+public import FictionetEngineDns.Groups.lookup_server_count
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

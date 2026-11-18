@@ -230,6 +230,7 @@ def inputView : Input S → DnsEngine.Input
   | .ServerIdlePolicy ms => .serverIdlePolicy ms.val
   | .Entropy id port => .entropy (fin16 id) (fin16 port)
   | .Drain => .drain
+  | .Tick elapsed => .tick elapsed.val
 
 /-- The bound inside an `attemptsBound`: every transmission row a live
 lookup holds is in its table. -/

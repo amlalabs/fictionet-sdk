@@ -297,14 +297,34 @@ impl<const P: usize, const X: usize> Config<P, X> {
 #[derive(Clone, Copy)]
 pub enum Input<const S: usize> {
     Lookup(Lookup<S>),
-    PartialRead { key: u64 },
+    PartialRead {
+        key: u64,
+    },
     Established(Connection),
-    Closed { key: u64 },
-    ConnectFailed { local: Endpoint, remote: Endpoint },
-    AbortConnection { key: u64 },
-    ServerIdlePolicy { milliseconds: u64 },
-    Entropy { id: u16, port: u16 },
+    Closed {
+        key: u64,
+    },
+    ConnectFailed {
+        local: Endpoint,
+        remote: Endpoint,
+    },
+    AbortConnection {
+        key: u64,
+    },
+    ServerIdlePolicy {
+        milliseconds: u64,
+    },
+    Entropy {
+        id: u16,
+        port: u16,
+    },
     Drain,
+    /// Time moves on by `elapsed_ms` milliseconds (`Transition.tick`). The
+    /// engine refuses, with no effect, a tick that would carry its clock to
+    /// `CLOCK_LIMIT` (owner decision 1: fail closed past the machine limit).
+    Tick {
+        elapsed_ms: u64,
+    },
 }
 
 /// One output (`Output`), as `Dns::step` hands it over: complete, with
@@ -615,6 +635,12 @@ impl<
             }
             Input::Entropy { id, port } => {
                 self.entropy(id, port);
+                None
+            }
+            Input::Tick { elapsed_ms } => {
+                if elapsed_ms < CLOCK_LIMIT - self.now {
+                    self.tick(elapsed_ms);
+                }
                 None
             }
             Input::Drain => match self.output.pop() {

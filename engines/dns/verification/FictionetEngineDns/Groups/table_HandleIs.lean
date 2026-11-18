@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.slots_Slots_find_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,5 +44,17 @@ def table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize)
   (A : Std.Usize) : table.Test table.HandleIs (Pending S A) := {
   test := table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending.test
 }
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::handle_in_use]:
+    Source: 'engines/dns/src/lib.rs' -/
+def Dns.handle_in_use
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (handle : Std.U64) :
+  Result Bool
+  := do
+  slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
+    (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A)
+    self.lookups handle
 
 end fictionet_engine_dns

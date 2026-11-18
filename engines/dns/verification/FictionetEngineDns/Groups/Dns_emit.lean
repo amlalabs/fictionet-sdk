@@ -6,10 +6,12 @@ public import FictionetEngineDns.Groups.Input
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.names_Name_ROOT
+public import FictionetEngineDns.Groups.tick_Dns_advance_loop
 public import FictionetEngineDns.Groups.Dns_retained
-public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.table_OnTcp
+public import FictionetEngineDns.Groups.table_Between
+public import FictionetEngineDns.Groups.lookup_lose
 public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.Dns_established
 public import FictionetEngineDns.Groups.Dns_entropy
@@ -82,5 +84,11 @@ def Dns.step
     | some queued =>
       let o1 ← Dns.emit { self with output := q } queued
       ok (some o1, { self with output := q })
+  | Input.Tick elapsed_ms =>
+    let i ← CLOCK_LIMIT - self.now
+    if elapsed_ms < i
+    then let self1 ← tick.Dns.tick self elapsed_ms
+         ok (none, self1)
+    else ok (none, self)
 
 end fictionet_engine_dns

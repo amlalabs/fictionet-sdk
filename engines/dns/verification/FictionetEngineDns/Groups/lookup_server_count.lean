@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.names_Name
-public import FictionetEngineDns.Groups.names_valid_from_loop
-public import FictionetEngineDns.Groups.table_SameEndpoint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,21 +27,5 @@ def lookup.server_count
   if request.server_count < S
   then ok request.server_count
   else ok S
-
-/-- [fictionet_engine_dns::lookup::valid]:
-    Source: 'engines/dns/src/lookup.rs'
-    Visibility: public -/
-def lookup.valid {S : Std.Usize} (request : Lookup S) : Result Bool := do
-  let b ← names.Name.valid request.question.name
-  if b
-  then
-    if (request.question.qtype = 251#u16) || (request.question.qtype = 252#u16)
-    then ok false
-    else
-      let count ← lookup.server_count request
-      if count = 0#usize
-      then ok false
-      else lookup.servers_valid request.servers count
-  else ok false
 
 end fictionet_engine_dns

@@ -1,28 +1,15 @@
 import DnsEngineRust.Admission
 
-/-! # The translated engine refines the DNS engine spec: client side, no responses
-
-What is proved so far is partial. `step_refines` covers 9 of the spec's 15
-inputs (no `tick`, `message`, `malformed`, `answer`, `replaceZones` or
-`reduceUdp`), so no run through it sends a query yet. `Rel` reads the
-server side (`zones`, `asked`, `nextHandle`) and a lookup's alias chain
-(`aliases`, `aliasesAt`, `seen`) as the spec's empty values, since no Rust
-input can change them yet. This is not yet `Interface.Obligations.refines`.
+/-! # Construction, the lookup step and held outputs
 
 * `new_starts`: `Dns::new` returns an engine related to the spec's initial
   state `{}` for every configuration within the tables' capacity, and
   refuses exactly the others; `new_initial`: under an admitted spec
   configuration that state is the spec's `Initial`.
-* `step_refines`: from a state related to a reachable spec state, for every
-  input the engine takes that the layers below can supply
-  (`InputBelow`), `Dns.step` returns normally, and there is a spec
-  `Transition` with the same output to a reachable state related to the
-  new engine state. This is the spec's own `Interface.Obligations.refines`
-  shape, with the engine's values read as the spec's (`inputView`,
-  `emitView`). A drained query carries its question, copied from its
-  lookup's slot at the drain (`emit_spec`).
-* `credit_room_spec`, `lookup_room_spec` (in `Lookups`): the engine's room
-  tests are the spec's `CreditRoom` and `LookupRoom`. -/
+* `lookup_step`, `holds_spec`, and the room tests `credit_room_spec`,
+  `lookup_room_spec` (in `Lookups`).
+
+The whole-step theorem `step_refines` is in `Step`, after `tick`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -178,65 +165,6 @@ theorem lookup_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
           simp [Dns.admit, hb, hdead, hrun]
     · refine ⟨some (.Failed l.handle .Busy), st, s, ?_, .busyLookup s _ hfresh hroom, h⟩
       simp [Dns.step, Dns.lookup, handle_in_use_spec h, hdup, lookup_room_spec h bound, hroom]
-
-/-- Every translated step is a spec step, for every input the engine takes.
-Each output is read on its own (`emitView`): a query carries its question. -/
-theorem step_refines {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
-    (hr : DnsEngine.Interface.Reachable cfg s) (i : Input S)
-    (hb : DnsEngine.Interface.InputBelow cfg s (inputView i)) :
-    ∃ o st' s', Dns.step st i = ok (o, st') ∧
-      DnsEngine.Transition cfg s (inputView i) (o.map emitView) s' ∧
-      Rel cfg st' s' ∧ DnsEngine.Interface.Reachable cfg s' := by
-  have bound := (DnsEngine.Interface.reachable_memory hr).retained
-  suffices ∃ o st' s', Dns.step st i = ok (o, st') ∧
-      DnsEngine.Transition cfg s (inputView i) (o.map emitView) s' ∧
-      Rel cfg st' s' by
-    obtain ⟨o, st', s', run, ht, hrel⟩ := this
-    exact ⟨o, st', s', run, ht, hrel, .step hr hb ht⟩
-  cases i with
-  | Lookup l => exact lookup_step h bound l
-  | PartialRead key =>
-    obtain ⟨run, ht, hrel⟩ := partialRead_step h key
-    exact ⟨none, st, s, run, ht, hrel⟩
-  | Established c =>
-    obtain ⟨hest, room⟩ := hb
-    obtain ⟨st', run, hrel⟩ := established_step h c room
-    exact ⟨none, st', _, run, .established s _ hest, hrel⟩
-  | Closed key =>
-    obtain ⟨st', run, hrel⟩ := closed_step h key
-    exact ⟨none, st', _, by simp [Dns.step, run], .closed s _, hrel⟩
-  | ConnectFailed l r =>
-    obtain ⟨st', s', run, ht, hrel⟩ := connectFailed_step h l r
-    exact ⟨none, st', s', run, ht, hrel⟩
-  | AbortConnection key =>
-    obtain ⟨st', s', run, ht, hrel⟩ := abort_step h bound key
-    exact ⟨none, st', s', run, ht, hrel⟩
-  | ServerIdlePolicy ms =>
-    obtain ⟨run, ht, hrel⟩ := serverIdle_step h ms
-    exact ⟨none, _, _, run, ht, hrel⟩
-  | Entropy id port =>
-    obtain ⟨run, ht, hrel⟩ := entropy_step h hb id port
-    exact ⟨none, _, _, run, ht, hrel⟩
-  | Drain =>
-    obtain ⟨o, st', s', run, ht, hrel, _⟩ := drain_step h
-    exact ⟨o, st', s', run, ht, hrel⟩
-
-/-- A drained query is complete: for a drain that returns
-`Query { route, id, question, opt }`, the spec drains exactly the standard
-query of that route, ID, question and OPT. Nothing about it is read from
-the engine afterwards. -/
-theorem drain_query {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
-    (hr : DnsEngine.Interface.Reachable cfg s) {r : Route} {id : U16} {q : Question}
-    {opt : Option U16} {st' : Dns L S A C Q P X}
-    (run : Dns.step st .Drain = ok (some (.Query r id q opt), st')) :
-    ∃ s', DnsEngine.Transition cfg s .drain (some (.query (routeView r)
-        (DnsEngine.queryMessage ⟨routeView r, fin16 id, questionView q, optView opt, 0⟩))) s' ∧
-      Rel cfg st' s' ∧ DnsEngine.Interface.Reachable cfg s' := by
-  obtain ⟨o, st'', s', run', ht, hrel, _⟩ := drain_step h
-  rw [run] at run'
-  simp only [ok.injEq, Prod.mk.injEq] at run'
-  obtain ⟨rfl, rfl⟩ := run'
-  exact ⟨s', ht, hrel, .step (i := .drain) hr trivial ht⟩
 
 /-! ## Held outputs -/
 
