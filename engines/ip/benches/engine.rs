@@ -86,7 +86,7 @@ impl Buffer for Buf {
 
 const Q: usize = 64;
 
-type Engine = Ip<Buf, Q, 8, 16, 2048>;
+type Engine = Ip<Buf, Q, 8, 128, 2048>;
 
 const HOST4: [u8; 4] = [192, 0, 2, 1];
 const PEER4: [u8; 4] = [192, 0, 2, 7];

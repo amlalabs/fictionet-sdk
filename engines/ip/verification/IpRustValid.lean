@@ -201,14 +201,18 @@ theorem source6_loop (l a : config.List U128) (n : Usize) (hn : n.val ≤ 8) :
         · exact absurd hu good
         · exact ⟨y, hy, hu⟩
 
-/-- The table checks: every queue has a row, the fragment table has one, and
-so does each table of `H` rows (recent Identifications, paths, routes,
-failed gateways and the sent history). -/
+/-- The table checks: every queue has a row, the fragment table has the 70
+rows a 576-octet datagram in 8-octet fragments needs, and each table of `H`
+rows (recent Identifications, paths, routes, failed gateways and the sent
+history) has a row. -/
 def Tables (Q F H : Usize) : Prop :=
-  Q.val ≠ 0 ∧ F.val ≠ 0 ∧ H.val ≠ 0
+  Q.val ≠ 0 ∧ 70 ≤ F.val ∧ H.val ≠ 0
 
 instance (Q F H : Usize) : Decidable (Tables Q F H) := by
   unfold Tables; infer_instance
+
+theorem min_fragment_rows_val : config.MIN_FRAGMENT_ROWS.val = 70 := by
+  unfold config.MIN_FRAGMENT_ROWS; rfl
 
 theorem tables_spec (Q F H : Usize) :
     config.tables_valid Q F H = ok (decide (Tables Q F H)) := by
@@ -216,7 +220,7 @@ theorem tables_spec (Q F H : Usize) :
   congr 1
   rw [Bool.eq_iff_iff, decide_eq_true_iff]
   unfold Tables
-  simp [u_eq, and_assoc]
+  simp [u_eq, and_assoc, min_fragment_rows_val]
 
 /-- The checks of `config.valid`, read as numbers. -/
 def Checks (c : config.Config) (Q S F H : Usize) : Prop :=

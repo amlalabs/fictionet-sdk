@@ -23,13 +23,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::config::MIN_FRAGMENT_ROWS]
+    Source: 'engines/ip/src/config.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def config.MIN_FRAGMENT_ROWS : Std.Usize := 70#usize
+
 /-- [fictionet_engine_ip::config::tables_valid]:
     Source: 'engines/ip/src/config.rs' -/
 def config.tables_valid
   (rows : Std.Usize) (fragments : Std.Usize) (history : Std.Usize) :
   Result Bool
   := do
-  ok (((rows != 0#usize) && (fragments != 0#usize)) && (history != 0#usize))
+  ok (((rows != 0#usize) && (fragments >= config.MIN_FRAGMENT_ROWS)) &&
+    (history != 0#usize))
 
 /-- [fictionet_engine_ip::config::valid]:
     Source: 'engines/ip/src/config.rs'

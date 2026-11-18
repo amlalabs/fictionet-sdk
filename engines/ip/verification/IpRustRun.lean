@@ -95,7 +95,7 @@ macro "num" : term => `(by simp [host, own])
 
 -- `num` names both definitions for every check; each check reads only one.
 set_option linter.unusedSimpArgs false in
-theorem host_checks : Checks host 4#usize 2#usize 2#usize 4#usize := by
+theorem host_checks : Checks host 4#usize 2#usize 70#usize 4#usize := by
   refine ⟨num, num, num, num, num, num, num, num, num, num, num, num, num, num, ?_, ?_, ?_, ?_,
     by simp [Tables]⟩
   · intro age h; simp [host] at h
@@ -111,23 +111,23 @@ theorem host_checks : Checks host 4#usize 2#usize 2#usize 4#usize := by
   · refine ⟨own, by simp [listed, host, Array.make_val], num, num, num, ?_⟩
     simp [listed, host, none128, Array.make_val]
 
-theorem host_valid : (conf host 4#usize 2#usize 2#usize 4#usize).Valid :=
-  (checks_valid host 4#usize 2#usize 2#usize 4#usize).mp host_checks
+theorem host_valid : (conf host 4#usize 2#usize 70#usize 4#usize).Valid :=
+  (checks_valid host 4#usize 2#usize 70#usize 4#usize).mp host_checks
 
 /-- The translated constructor, run on the concrete host at time 0, gives an
 engine related to the spec's start state. -/
-theorem started : ∃ s, engine.Ip.new 4#usize 2#usize 2#usize 4#usize sliceBuffer host 0#u64 =
+theorem started : ∃ s, engine.Ip.new 4#usize 2#usize 70#usize 4#usize sliceBuffer host 0#u64 =
     ok (some s) ∧ s.config = host ∧
-    IpSpec.Initial (conf host 4#usize 2#usize 2#usize 4#usize) (IpSpec.Interface.start (conf host 4#usize 2#usize 2#usize 4#usize) 0) ∧
-    Rel Slice.val s (IpSpec.Interface.start (conf host 4#usize 2#usize 2#usize 4#usize) 0) := by
-  obtain ⟨r, hr, out⟩ := new_starts Slice.val sliceBuffer 4#usize 2#usize 2#usize 4#usize host 0#u64
+    IpSpec.Initial (conf host 4#usize 2#usize 70#usize 4#usize) (IpSpec.Interface.start (conf host 4#usize 2#usize 70#usize 4#usize) 0) ∧
+    Rel Slice.val s (IpSpec.Interface.start (conf host 4#usize 2#usize 70#usize 4#usize) 0) := by
+  obtain ⟨r, hr, out⟩ := new_starts Slice.val sliceBuffer 4#usize 2#usize 70#usize 4#usize host 0#u64
   cases r with
   | none =>
     exact absurd ⟨host_valid, by decide, by simp [endRow], by simp [endRow], by simp [endRow]⟩ out
   | some s => exact ⟨s, hr, out⟩
 
 /-- The engine host at time 0, the spec's start state. -/
-abbrev cfg0 : IpSpec.Config := conf host 4#usize 2#usize 2#usize 4#usize
+abbrev cfg0 : IpSpec.Config := conf host 4#usize 2#usize 70#usize 4#usize
 
 abbrev start0 : IpSpec.Machine := IpSpec.Interface.start cfg0 0
 
@@ -169,9 +169,9 @@ out of range, taken as `setTtl 0` with the refusal queued, so the related
 spec state holds one output; `take_received`, which hands up that refusal,
 the spec queue's head, and is the spec's `takeReceived`, emptying it again.
 `Rel` holds at every state, including one whose upper queue is not empty. -/
-theorem run : ∃ (s s1 s2 s3 : engine.Ip (Slice U8) 4#usize 2#usize 2#usize 4#usize)
+theorem run : ∃ (s s1 s2 s3 : engine.Ip (Slice U8) 4#usize 2#usize 70#usize 4#usize)
       (m1 m2 m3 : IpSpec.Machine) (o : engine.Output (Slice U8)),
-      engine.Ip.new 4#usize 2#usize 2#usize 4#usize sliceBuffer host 0#u64 = ok (some s) ∧
+      engine.Ip.new 4#usize 2#usize 70#usize 4#usize sliceBuffer host 0#u64 = ok (some s) ∧
       Rel Slice.val s start0 ∧
       engine.Ip.set_ttl sliceBuffer s 7#u32 = ok (true, s1) ∧
       IpSpec.Admitted cfg0 start0 (.setTtl 7) m1 ∧ Rel Slice.val s1 m1 ∧ m1.ttl = 7 ∧
