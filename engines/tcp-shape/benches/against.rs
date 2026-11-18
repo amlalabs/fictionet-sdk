@@ -65,8 +65,12 @@ const SIZES: [usize; 3] = [64, 1460, 16384];
 /// Two payloads of `size` octets that differ in every octet.
 fn payloads(size: usize) -> [Vec<u8>; 2] {
     [
-        (0..size).map(|i| (i % 251) as u8).collect(),
-        (0..size).map(|i| (i % 251) as u8 ^ 0xff).collect(),
+        (0_u8..251).cycle().take(size).collect(),
+        (0_u8..251)
+            .cycle()
+            .take(size)
+            .map(|byte| byte ^ 0xff)
+            .collect(),
     ]
 }
 
@@ -115,7 +119,7 @@ fn shape_receive_one(row: &mut Row, offset: &mut u64, payload: &[u8], out: &mut 
 }
 
 #[divan::bench(args = SIZES)]
-fn shape_receive(bencher: Bencher, size: usize) {
+fn shape_receive(bencher: Bencher<'_, '_>, size: usize) {
     let sent = payloads(size);
     let mut row = row();
     let mut offset = 0u64;
@@ -129,7 +133,7 @@ fn shape_receive(bencher: Bencher, size: usize) {
         .run(|| {
             let payload = &sent[turn & 1];
             let count = shape_receive_one(&mut row, &mut offset, payload, &mut out);
-            good += delivered(payload, &out, count) as u64;
+            good += u64::from(delivered(payload, &out, count));
             turn += 1;
         });
     assert_eq!(good, calls, "every segment was read back whole");
@@ -149,23 +153,25 @@ fn shape_segments_one(
     let mut at = 0;
     while at < size {
         let end = (at + SEGMENT).min(size);
-        if sender.write(payload.part(at, end)).is_err() {
-            panic!("the send queue refused a range");
-        }
+        assert!(
+            sender.write(payload.part(at, end)).is_ok(),
+            "the send queue refused a range"
+        );
         at = end;
     }
     while let Some(segment) = sender.take_write() {
         let bytes = black_box(segment.bytes());
-        if receiver.receive_bytes(TRIM, *offset, bytes).is_err() {
-            panic!("the receive buffer refused a segment");
-        }
+        assert!(
+            receiver.receive_bytes(TRIM, *offset, bytes).is_ok(),
+            "the receive buffer refused a segment"
+        );
         *offset += bytes.len() as u64;
     }
     read_out(receiver, out)
 }
 
 #[divan::bench(args = SIZES)]
-fn shape_segments(bencher: Bencher, size: usize) {
+fn shape_segments(bencher: Bencher<'_, '_>, size: usize) {
     let sent = payloads(size);
     let owned: [Octets<Buffer>; 2] = [
         Octets::new(Arc::from(sent[0].as_slice())),
@@ -184,7 +190,7 @@ fn shape_segments(bencher: Bencher, size: usize) {
             let i = turn & 1;
             let count =
                 shape_segments_one(&mut sender, &mut receiver, &mut offset, &owned[i], &mut out);
-            good += delivered(&sent[i], &out, count) as u64;
+            good += u64::from(delivered(&sent[i], &out, count));
             turn += 1;
         });
     assert_eq!(good, calls, "every write was read back whole");
@@ -198,7 +204,7 @@ fn ring_one(ring: &mut RingBuffer<'_, u8>, payload: &[u8], out: &mut [u8]) -> us
 }
 
 #[divan::bench(args = SIZES)]
-fn smoltcp_ring(bencher: Bencher, size: usize) {
+fn smoltcp_ring(bencher: Bencher<'_, '_>, size: usize) {
     let sent = payloads(size);
     // The size of tcp-shape's receive buffer.
     let mut ring = RingBuffer::new(vec![0u8; 65536]);
@@ -208,7 +214,7 @@ fn smoltcp_ring(bencher: Bencher, size: usize) {
     let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
         let payload = &sent[turn & 1];
         let count = ring_one(&mut ring, payload, &mut out);
-        good += delivered(payload, &out, count) as u64;
+        good += u64::from(delivered(payload, &out, count));
         turn += 1;
     });
     assert_eq!(good, calls, "every segment was read back whole");
@@ -254,12 +260,15 @@ impl Loop {
         let mut sockets = SocketSet::new(Vec::new());
         let server = sockets.add(socket());
         let client = sockets.add(socket());
-        sockets.get_mut::<tcp::Socket>(server).listen(PORT).unwrap();
         sockets
-            .get_mut::<tcp::Socket>(client)
+            .get_mut::<tcp::Socket<'_>>(server)
+            .listen(PORT)
+            .unwrap();
+        sockets
+            .get_mut::<tcp::Socket<'_>>(client)
             .connect(iface.context(), (ADDRESS, PORT), 49152)
             .unwrap();
-        let mut world = Loop {
+        let mut world = Self {
             iface,
             device,
             sockets,
@@ -270,7 +279,7 @@ impl Loop {
         for _ in 0..POLLS {
             world.poll();
         }
-        let state = |handle| world.sockets.get::<tcp::Socket>(handle).state();
+        let state = |handle| world.sockets.get::<tcp::Socket<'_>>(handle).state();
         assert_eq!(state(world.client), tcp::State::Established);
         assert_eq!(state(world.server), tcp::State::Established);
         world
@@ -290,21 +299,26 @@ impl Loop {
 /// server's acknowledgments back, so the next call starts from the same
 /// state.
 fn loopback_one(world: &mut Loop, payload: &[u8], out: &mut [u8]) -> usize {
-    let client = world.sockets.get_mut::<tcp::Socket>(world.client);
+    let client = world.sockets.get_mut::<tcp::Socket<'_>>(world.client);
     let queued = client.send_slice(black_box(payload)).unwrap();
     assert_eq!(queued, payload.len(), "the send buffer had room");
     let mut count = 0;
     let mut polls = 0;
     while count < payload.len() {
         world.poll();
-        let server = world.sockets.get_mut::<tcp::Socket>(world.server);
+        let server = world.sockets.get_mut::<tcp::Socket<'_>>(world.server);
         if server.can_recv() {
             count += server.recv_slice(&mut out[count..]).unwrap();
         }
         polls += 1;
         assert!(polls < POLLS, "the bytes did not arrive");
     }
-    while world.sockets.get::<tcp::Socket>(world.client).send_queue() > 0 {
+    while world
+        .sockets
+        .get::<tcp::Socket<'_>>(world.client)
+        .send_queue()
+        > 0
+    {
         world.poll();
         polls += 1;
         assert!(polls < POLLS, "the bytes were not acknowledged");
@@ -313,7 +327,7 @@ fn loopback_one(world: &mut Loop, payload: &[u8], out: &mut [u8]) -> usize {
 }
 
 #[divan::bench(args = SIZES)]
-fn smoltcp_loopback(bencher: Bencher, size: usize) {
+fn smoltcp_loopback(bencher: Bencher<'_, '_>, size: usize) {
     let sent = payloads(size);
     let mut world = Loop::new();
     let mut out = vec![0u8; size];
@@ -322,7 +336,7 @@ fn smoltcp_loopback(bencher: Bencher, size: usize) {
     let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
         let payload = &sent[turn & 1];
         let count = loopback_one(&mut world, payload, &mut out);
-        good += delivered(payload, &out, count) as u64;
+        good += u64::from(delivered(payload, &out, count));
         turn += 1;
     });
     assert_eq!(good, calls, "every write was read back whole");

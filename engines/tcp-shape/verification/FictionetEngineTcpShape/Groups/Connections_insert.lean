@@ -27,11 +27,18 @@ namespace fictionet_engine_tcp_shape
     Visibility: public -/
 def Connections.insert
   {M : Type _} {B : Type _} {N : Std.Usize} (self : Connections M B N)
-  (key : FourTuple) (value : Connection M B) :
-  Result ((core.result.Result Std.Usize (FourTuple × (Connection M B))) ×
-    (Connections M B N))
+  (candidate : Option (FourTuple × (Connection M B))) :
+  Result ((Option Std.Usize) × (Connections M B N) × (Option (FourTuple ×
+    (Connection M B))))
   := do
-  let (r, t) ← fictionet_core.table.Table.insert self.rows key value
-  ok (r, { rows := t })
+  let (o, candidate1) := core.option.Option.take candidate
+  match o with
+  | none => ok (none, self, candidate1)
+  | some p =>
+    let (key, connection) := p
+    let (r, t) ← fictionet_core.table.Table.insert self.rows key connection
+    match r with
+    | core.result.Result.Ok index => ok (some index, { rows := t }, candidate1)
+    | core.result.Result.Err refused => ok (none, { rows := t }, some refused)
 
 end fictionet_engine_tcp_shape
