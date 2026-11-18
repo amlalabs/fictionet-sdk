@@ -105,7 +105,6 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Excessive => subst he; exact live_excessive h closed ready
   | Keepalive => subst he; exact live_keepalive h closed ready
   | IdleClose => subst he; exact live_idle h closed ready
-  | GracefulClose => subst he; exact live_graceful h
   | AbortConnection => subst he; exact live_abort h closed ready
   | TransportClosed k => subst he; exact live_closed h closed k ready
   | OriginInvalid => subst he; exact live_origin h closed ready

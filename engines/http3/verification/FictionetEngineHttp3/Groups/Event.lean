@@ -48,7 +48,6 @@ inductive Event where
 | Excessive : Event
 | Keepalive : Event
 | IdleClose : Event
-| GracefulClose : Event
 | AbortConnection : Event
 | TransportClosed : CloseCause → Event
 | OriginInvalid : Event

@@ -140,7 +140,6 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Excessive, e => e = .excessive
   | .Keepalive, e => e = .keepalive
   | .IdleClose, e => e = .idleClose
-  | .GracefulClose, e => e = .gracefulClose
   | .AbortConnection, e => e = .abortConnection
   | .TransportClosed k, e => e = .transportClosed (cause k)
   | .OriginInvalid, e => e = .originInvalid

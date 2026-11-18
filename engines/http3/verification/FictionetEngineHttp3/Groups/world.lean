@@ -43,7 +43,6 @@ def world (event : Event) : Result Bool := do
   | Event.Excessive => ok false
   | Event.Keepalive => ok false
   | Event.IdleClose => ok false
-  | Event.GracefulClose => ok true
   | Event.AbortConnection => ok true
   | Event.TransportClosed _ => ok false
   | Event.OriginInvalid => ok false

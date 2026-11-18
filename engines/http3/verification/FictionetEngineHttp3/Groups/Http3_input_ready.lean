@@ -209,14 +209,6 @@ def Http3.prepare
       if b
       then Http3.prepare_live self Event.IdleClose
       else ok none
-  | Event.GracefulClose =>
-    if self.closed
-    then ok none
-    else
-      let b ← Http3.input_ready self Event.GracefulClose
-      if b
-      then Http3.prepare_live self Event.GracefulClose
-      else ok none
   | Event.AbortConnection =>
     if self.closed
     then ok none
