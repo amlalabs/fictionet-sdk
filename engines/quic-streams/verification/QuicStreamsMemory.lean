@@ -637,7 +637,7 @@ theorem lose_bounded {m : Machine} (f : Frame) (b : Bounded m) : Bounded (lose m
     | streamsBlocked dir maximum => exact b
 
 theorem initial_machine_bounded {m : Machine} (h : Initial m) : Bounded m := by
-  obtain ⟨server, lp, pp, period, window, lpv, ppv, -, rfl⟩ := h
+  obtain ⟨server, lp, pp, period, window, cw, sl, lpv, ppv, -, -, rfl⟩ := h
   refine ⟨⟨lpv, ppv⟩, ⟨?_, ?_, ?_⟩, ?_, ?_, lpv.maxData⟩
   · intro id s hs
     simp [init] at hs
@@ -655,7 +655,7 @@ theorem initial_machine_bounded {m : Machine} (h : Initial m) : Bounded m := by
     simp [init] at hn
   · intro id s hs
     simp [init] at hs
-  · have zero : received (init server lp pp period window) = 0 := by
+  · have zero : received (init server lp pp period window cw sl) = 0 := by
       unfold received total
       apply Finset.sum_eq_zero
       intro i _
