@@ -42,3 +42,8 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
     `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange,
     `DhcpEngineSpec.AddressWithdrawal]
+
+-- The recommended retransmission delay as it was before it used the shared
+-- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
+-- the shared randomized exponential backoff. Nothing imports it.
+@[default_target] lean_lib DhcpTimerEquivalence

@@ -33,13 +33,17 @@ def secondHello : ClientHello :=
   ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some (clientHello.exts ++ [⟨44, cookieBytes⟩])⟩
 
 /-- The example's extension decoder, extended with the cookie (in a
-ClientHello and a HelloRetryRequest) and supported_versions in a
-HelloRetryRequest. -/
+ClientHello and a HelloRetryRequest), supported_versions in a
+HelloRetryRequest, and the server's supported_groups list (groups 23 and
+29, which an EncryptedExtensions carries, section 4.2.7). -/
 def retryExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtValue :=
   match place, kind with
   | .ch, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
   | .hrr, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
   | .hrr, 43 => if bytes = [3, 4] then some (.version 0x0304) else none
+  | .ee, 10 => if bytes = [0, 4, 0, 23, 0, 29] then some (.groups [23, 29]) else none
+  | .ch, 10 => if bytes = [0, 4, 0, 23, 0, 29] then some (.groups [23, 29])
+      else extension place kind bytes
   | _, _ => extension place kind bytes
 
 /-- The example's message decoder, extended with the HelloRetryRequest and,
@@ -56,6 +60,7 @@ theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (p = .ch ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
     (p = .hrr ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
     (p = .hrr ∧ t = 43 ∧ b = [3, 4] ∧ v = .version 0x0304) ∨
+    ((p = .ee ∨ p = .ch) ∧ t = 10 ∧ b = [0, 4, 0, 23, 0, 29] ∧ v = .groups [23, 29]) ∨
     extension p t b = some v := by
   unfold retryExtension at h
   split at h
@@ -68,7 +73,13 @@ theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
   · split at h
     · cases h; exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption, rfl⟩))
     · cases h
-  · exact Or.inr (Or.inr (Or.inr h))
+  · split at h
+    · cases h; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inl rfl, rfl, by assumption, rfl⟩)))
+    · cases h
+  · split at h
+    · cases h; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inr rfl, rfl, by assumption, rfl⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
 
 theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (h : extension p t b = some v) : retryExtension p t b = some v := by
@@ -77,27 +88,39 @@ theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
   · simp [extension] at h
   · simp [extension] at h
   · simp [extension] at h
+  · simp [extension] at h
+  · split
+    · rename_i same
+      subst same
+      simp [extension] at h
+    · exact h
   · exact h
 
 theorem cookieParses : Tls.cookieG.Parses cookieBytes [7] := by
   simp +decide [Tls.cookieG, Tls.opaqueVec, Tls.Grammar.Parses, Tls.Bound.Holds]
+
+theorem serverGroupsParses : Tls.namedGroupListG.Parses [0, 4, 0, 23, 0, 29] [23, 29] := by
+  simp +decide [Tls.namedGroupListG, Tls.u16Vec, Tls.vec,
+    Tls.Grammar.Parses, Tls.Bound.Holds, Tls.u16, Tls.be]
 
 theorem retryCodec_extensions : CodecExtensions retryCodec := by
   have old := codec_extensions
   constructor
   · intro p t b v inter dec
     rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
-      ⟨rfl, rfl, rfl, rfl⟩ | h
+      ⟨rfl, rfl, rfl, rfl⟩ | ⟨place, rfl, rfl, rfl⟩ | h
     · refine ⟨rfl, Or.inl rfl, ?_⟩
       exact cookieParses
     · refine ⟨rfl, Or.inr rfl, ?_⟩
       exact cookieParses
     · refine ⟨rfl, Or.inr rfl, ?_⟩
       simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]
+    · exact ⟨rfl, place.symm, serverGroupsParses⟩
     · exact old.sound p t b v inter h
   · intro p t b v inter dec
     rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
-      ⟨rfl, rfl, rfl, rfl⟩ | h
+      ⟨rfl, rfl, rfl, rfl⟩ | ⟨_, rfl, rfl, rfl⟩ | h
+    · rfl
     · rfl
     · rfl
     · rfl
