@@ -307,7 +307,9 @@ theorem leaf_selected {anchor' : TrustAnchor} {path : Candidate}
     simp only [Candidate.certificates, List.nil_append, List.mem_singleton] at mem'
     subst mem'
     have leafOk := candidateInputs.2.2 leaf (by simp [Candidate.certificates, candidate])
-    rwa [← same] at leafOk
+    simp only at same ⊢
+    rw [← same]
+    exact leafOk
 
 /-- The last step of a walk never reports `pathInput`: that failure is only
 the input check's. -/
@@ -345,7 +347,7 @@ theorem revoked_fixture_not_pathInput
     exact none ⟨anchor, path, selected⟩
   · obtain ⟨_, inter, _, inputs⟩ := leaf_selected selected
     unfold validate at failed
-    rw [if_pos inputs] at failed
+    rw [ite_eq_left inputs] at failed
     obtain ⟨intermediates, target⟩ := path
     simp only at inter
     subst inter
