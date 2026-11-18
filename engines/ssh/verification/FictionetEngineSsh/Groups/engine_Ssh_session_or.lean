@@ -66,10 +66,10 @@ def engine.Ssh.dh_reply
       | some n =>
         let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref n.kex
         let group ← engine.group_of s
-        let f ← worldWorldInst.dh_public self.world group self.random_index
         let b ← worldWorldInst.dh_in_range self.world group e
         if b
         then
+          let f ← worldWorldInst.dh_public self.world group self.random_index
           let b1 ← worldWorldInst.dh_in_range self.world group f
           if b1
           then

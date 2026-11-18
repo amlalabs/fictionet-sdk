@@ -68,15 +68,16 @@ pub trait World<B> {
 
     /// `Config.offer`: the algorithm lists offered in an epoch.
     fn offer(&self, epoch: u64) -> KexInit<B>;
-    /// `Crypto.cookie`: a fresh 16-byte cookie for draw `draw`.
+    /// `Crypto.cookie`: a fresh 16-byte cookie for draw `draw` of this
+    /// connection (`Config.connection`).
     fn cookie(&self, draw: u64) -> B;
     /// `Codec.kexPayload`: the encoded KEXINIT payload.
     fn kex_payload(&self, k: &KexInit<B>) -> B;
     /// `Config.hostKey`: the host key blob for an algorithm in an epoch.
     fn host_key(&self, epoch: u64, alg: &B) -> B;
-    /// `2 ^ y mod p`, with `y = Crypto.exponent draw q`.
+    /// `Crypto.modPow 2 y p`, with `y = Crypto.exponent connection draw q`.
     fn dh_public(&self, group: Group, draw: u64) -> Self::Num;
-    /// `e ^ y mod p`, with the same `y`.
+    /// `Crypto.modPow e y p`, with the same `y`.
     fn dh_shared(&self, group: Group, draw: u64, e: &Self::Num) -> Self::Num;
     /// Whether `1 <= x < p`.
     fn dh_in_range(&self, group: Group, x: &Self::Num) -> bool;

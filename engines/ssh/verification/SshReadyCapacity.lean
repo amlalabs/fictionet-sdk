@@ -13,7 +13,9 @@ theorem dh_ready (c : Config) (s : State) (e : Int) :
   dsimp only
   split
   · simp
-  · exact Nat.le_refl _
+  · split
+    · simp
+    · exact Nat.le_refl _
 
 theorem kexinit_ready (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).ready.length ≤ s.ready.length := by

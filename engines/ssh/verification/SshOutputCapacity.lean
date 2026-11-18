@@ -39,7 +39,9 @@ theorem quiet_dh (c : Config) (s : State) (e : Int) : Quiet s (receiveDh c s e) 
   dsimp only
   split
   · exact quiet_disconnect _ _
-  · exact Or.inl rfl
+  · split
+    · exact quiet_disconnect _ _
+    · exact Or.inl rfl
 
 theorem quiet_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     Quiet s (receiveKexinit c s k payload) := by

@@ -31,7 +31,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7, 7.1 | Process the correct optimistic guess; silently discard exactly the next packet for a wrong guess | `wrongGuess`, `receiveKexinit`, `receive` |
 | 4253 7, 7.1 | Run the correct exchange after a discarded guess | `receiveDh`, `EngineStep.flushTransport`, `ConformingRun` |
 | 4253 7.1 | Nonempty algorithm lists contain valid names in preference order; first is the guess | `offerValid`, `Codec.messageSendValid`, `Ssh.KexInit.SendValid`, `negotiate` |
-| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.Valid`, `freshOffer` |
+| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.connection`, `draw_indices_distinct`, `Config.Valid`, `freshOffer` |
 | 4253 7.1 | Choose the first suitable common client key exchange and host key; disconnect on failure | `negotiate`, `receiveKexinit`, `offerValid` |
 | 4253 7.1 | Choose first common client cipher, MAC and compression separately for both directions; disconnect on failure | `firstCommon`, `negotiate`, `receiveKexinit` |
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
@@ -41,7 +41,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.sha1`, `deriveKey`, `deriveMaterial` |
 | 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
 | 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
-| 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Config.Valid` |
+| 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Crypto.modPow`, `Config.Valid` |
 | 4253 8 | Apply the signature to H, not its unhashed input | `receiveDh`, `exchangeFields`, `Crypto.sign` |
 | 4253 9 | Respond to a new KEXINIT, preserve the server role | `receiveKexinit`, `beginExchange`, `ConformingRun` |
 | 4253 10 | Reject unsupported/forbidden services by disconnecting; otherwise send SERVICE_ACCEPT | `process`, `flushService`, `ConformingRun` |
@@ -283,10 +283,18 @@ structure Crypto where
   sha1 : List Field → Bytes
   sign : Bytes → Bytes → Bytes → Bytes
   verify : Bytes → Bytes → List Field → Bytes → Bool
-  cookie : Nat → Bytes
+  /-- RFC 4253 section 7.1: the cookie of draw `index` of connection `connection`.
+  Draws of different connections have different indices (`Config.connection`). -/
+  cookie : Nat → Nat → Bytes
   /-- RFC 4254 section 6.3.1: fresh random fake cookie, already hex encoded. -/
-  fakeX11Cookie : Nat → Bytes
-  exponent : Nat → Nat → Nat
+  fakeX11Cookie : Nat → Nat → Bytes
+  /-- RFC 4253 section 8: the exponent y of draw `index` of connection `connection`,
+  for the group order q. -/
+  exponent : Nat → Nat → Nat → Nat
+  /-- RFC 4253 section 8: `base ^ exponent mod modulus`, one call to the crypto
+  service. Both DH exponentiations are made through it. -/
+  modPow : Nat → Nat → Nat → Nat
+  modPow_eq : ∀ base exponent modulus, modPow base exponent modulus = base ^ exponent % modulus
 
 /-- RFC 4253 sections 4.2, 7.1, 8; RFC 4254 sections 5.2, 7.1, 8. Canonical protocol
 operations. Size predicates use actual adapter limits/algorithms, not a free packet
@@ -358,6 +366,11 @@ structure Config where
   algorithms : Algorithms
   offer : Nat → KexInit
   crypto : Crypto
+  /-- RFC 4253 sections 7.1 and 8: this connection's index among the server's
+  connections. Every random draw is indexed by the connection and by the
+  connection's own draw counter (`State.randomIndex`), so two connections never
+  use the same index (`draw_indices_distinct`). -/
+  connection : Nat
   codec : Codec
   hostKey : Nat → Bytes → Bytes
   accounts : Bytes → Option Account
@@ -468,12 +481,12 @@ one received segment, so a local open and a data packet can each be taken. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
-  (∀ i, (c.crypto.cookie i).length = 16) ∧
-  (∀ i q, 1 < q → 0 < c.crypto.exponent i q ∧ c.crypto.exponent i q < q) ∧
+  (∀ i, (c.crypto.cookie c.connection i).length = 16) ∧
+  (∀ i q, 1 < q → 0 < c.crypto.exponent c.connection i q ∧ c.crypto.exponent c.connection i q < q) ∧
   (∀ fields, (c.crypto.sha1 fields).length = 20) ∧
   (∀ material, 32768 ≤ c.codec.sendPayloadLimit material) ∧
   (∀ epoch i, c.codec.messageSendValid (.kexinit
-    { c.offer epoch with cookie := c.crypto.cookie i, firstKexFollows := false, reserved := 0 }) = true) ∧
+    { c.offer epoch with cookie := c.crypto.cookie c.connection i, firstKexFollows := false, reserved := 0 }) = true) ∧
   c.codec.messageSendValid (.userauthPasswdChangereq c.changePrompt []) = true ∧
   c.codec.encodedSize (.userauthPasswdChangereq c.changePrompt []) ≤ 32768 ∧
   c.codec.channelAdvertisementFits c.receiveMaxPacket = true ∧
@@ -668,7 +681,7 @@ def initial (c : Config) : State := { accounts := c.accounts }
 /-- RFC 4253 section 7.1: fresh cookie, configured preference lists, zero reserved, no
 guessed server DH packet (the server needs the client's e). -/
 def freshOffer (c : Config) (s : State) : KexInit :=
-  { c.offer s.sendEpoch with cookie := c.crypto.cookie s.randomIndex, firstKexFollows := false, reserved := 0 }
+  { c.offer s.sendEpoch with cookie := c.crypto.cookie c.connection s.randomIndex, firstKexFollows := false, reserved := 0 }
 
 /-- RFC 4253 sections 7.1, 9: either initial exchange or local rekey. -/
 def beginExchange (c : Config) (s : State) : State :=
@@ -751,7 +764,8 @@ def exchangeFields (c : Config) (s : State) (x : Exchange) (host : Bytes)
     (e f k : Int) : List Field :=
   [.string (s.peerIdentification.map c.codec.identificationBody |>.getD []), .string (c.codec.identificationBody c.identification), .string x.peerPayload, .string (c.codec.kexPayload x.own), .string host, .mpint e, .mpint f, .mpint k]
 
-/-- RFC 4253 section 8: reject out-of-range e; compute f and K, sign H, keep the first H as
+/-- RFC 4253 section 8: reject out-of-range e before any exponentiation; compute f and K
+with the crypto service (`Crypto.modPow`), sign H, keep the first H as
 session identifier, derive all six keys, and queue NEWKEYS. The exchange hash and
 private exponent are not delivered to applications. -/
 def receiveDh (c : Config) (s : State) (e : Int) : State :=
@@ -765,17 +779,28 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
       else if s.peerIdentification.isNone then disconnect s 2
       else
         let p := groupPrime n.kex
-        let q := (p - 1) / 2
-        let y := c.crypto.exponent s.randomIndex q
-        let f := (2 ^ y % p : Nat)
-        let k := (e.toNat ^ y % p : Nat)
-        if e < 1 || (p : Int) ≤ e || f < 1 || p ≤ f then disconnect s 3
+        -- The peer's e is checked before any exponentiation.
+        if e < 1 || (p : Int) ≤ e then disconnect s 3
         else
-          let host := c.hostKey s.sendEpoch n.hostKey
-          let h := c.crypto.sha1 (exchangeFields c s x host e f k)
-          let sid := s.sessionId.getD h
-          { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
-              [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
+          let q := (p - 1) / 2
+          let y := c.crypto.exponent c.connection s.randomIndex q
+          let f := c.crypto.modPow 2 y p
+          if f < 1 || p ≤ f then disconnect s 3
+          else
+            let k := c.crypto.modPow e.toNat y p
+            let host := c.hostKey s.sendEpoch n.hostKey
+            let h := c.crypto.sha1 (exchangeFields c s x host e f k)
+            let sid := s.sessionId.getD h
+            { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
+                [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
+
+/-- RFC 4253 sections 7.1 and 8: every draw (`freshOffer`'s cookie, `receiveDh`'s
+exponent, an X11 fake cookie) is indexed by `(c.connection, s.randomIndex)`, so the
+draws of two connections never share an index. Freshness comes from distinct
+indices, not from distinct values. -/
+theorem draw_indices_distinct {c₁ c₂ : Config} (h : c₁.connection ≠ c₂.connection)
+    (i j : Nat) : (c₁.connection, i) ≠ (c₂.connection, j) :=
+  fun eq => h (Prod.mk.inj eq).1
 
 /-- RFC 4253 sections 7.3, 9: end bookkeeping only after both independent switches.
 Authentication and higher protocol state survive unchanged. -/
@@ -1581,7 +1606,7 @@ cookie. The real cookie from the local command stays at the X11 service, which r
 the mapping through its notification queue. -/
 def localRequestValue (c : Config) (s : State) : ChanReq → ChanReq
   | .x11Req single protocol _ screen =>
-      .x11Req single protocol (c.crypto.fakeX11Cookie s.randomIndex) screen
+      .x11Req single protocol (c.crypto.fakeX11Cookie c.connection s.randomIndex) screen
   | r => r
 
 /-- RFC 4254 sections 5.4, 6.3.1: commit an application request in order; cookie replacement
@@ -1593,7 +1618,7 @@ def localRequest (c : Config) (s : State) (ch : Channel) (reply : Bool) (r : Cha
   | .x11Req _ protocol real _ =>
       { s with
         randomIndex := s.randomIndex + 1,
-        notices := s.notices ++ [.x11Cookie ch.localId protocol (c.crypto.fakeX11Cookie s.randomIndex) real]
+        notices := s.notices ++ [.x11Cookie ch.localId protocol (c.crypto.fakeX11Cookie c.connection s.randomIndex) real]
       }
   | _ => s
 

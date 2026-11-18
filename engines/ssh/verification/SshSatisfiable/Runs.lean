@@ -219,8 +219,9 @@ noncomputable def kexBytes : Nat :=
   (encode (epochAt toyPrims .s2c []) [encodeMsg (.kexinit (freshOffer config st2))]).length
 noncomputable def st5 : State := SshSpec.transmitted config st4 0 kexBytes
 noncomputable def st6 : State := SshSpec.receive config st5 ⟨.kexinit clientKex, clientKexPayload⟩
-/-- The client's DH value e (a fixture in [1, p-1]). -/
-def clientE : Int := 2
+/-- The client's DH value e = g^x mod p with x = 2 (RFC 4253 section 8: 1 < x < q,
+`Ssh.ClientDhOk`). -/
+def clientE : Int := 4
 noncomputable def st7 : State :=
   SshSpec.receive config st6 ⟨.kexdhInit clientE, encodeMsg (.kexdhInit clientE)⟩
 
