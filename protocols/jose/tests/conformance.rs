@@ -194,6 +194,10 @@ fn rfc_okp_thumbprint_and_public_exports() {
     let mut output = [0; ENCODED_KEY_BYTES];
     thumbprint::<JsonBase64, Digest>(&key, &mut output).unwrap();
     assert_eq!(&output, b"kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k");
+    let mut from_private = [0; ENCODED_KEY_BYTES];
+    thumbprint::<JsonBase64, Digest>(&pair.public, &mut from_private).unwrap();
+    assert_eq!(from_private, output);
+
     let mut emitted = [0; PUBLIC_JWK_BYTES];
     encode_public_jwk::<JsonBase64>(&key, &mut emitted).unwrap();
     assert_eq!(decode_public_jwk::<16>(&emitted, LIMITS).unwrap(), key);

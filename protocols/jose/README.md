@@ -133,3 +133,9 @@ uses at most 44 loop checks for its 43-byte output array.
 With adequate JSON limits, the translated public JWK decoder recovers
 every key from the writer's initialized 95-byte prefix. The proof uses
 the actual general-mode JSON parser and the shared base64url codec.
+
+For a successfully decoded public or private JWK,
+`shared_decoded_jwk_thumbprint` relates the original object's required
+public members to the exact 79 bytes sent to SHA-256 and the 43 encoded
+digest bytes. Member order, optional metadata and the private seed
+do not enter the canonical hash input.
