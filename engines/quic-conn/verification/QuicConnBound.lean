@@ -14,9 +14,12 @@ The limits sit at the protocol's own refusal points:
   follows the largest received number (`WindowFloor`), and a packet below it
   is a duplicate. Numbers owed an acknowledgment stay tracked (section 13.2.1),
   so a packet that would push the floor past one is dropped (`WindowBlocked`).
-* RFC 9000 section 7.5: at most `cryptoBuffer` (at least 4096) CRYPTO bytes per
-  level are held for TLS; beyond that the frame is CRYPTO_BUFFER_EXCEEDED, or
-  after the handshake it may be discarded (`CryptoFull`).
+* RFC 9000 section 7.5: per level, at most `cryptoBuffer` (at least 4096)
+  out-of-order CRYPTO bytes and at most `cryptoBuffer` in-order ones waiting
+  for TLS are held (`CryptoRoom`, so `reachable_crypto_total` bounds the
+  whole by twice that); beyond that the frame is CRYPTO_BUFFER_EXCEEDED, or
+  after the handshake it may be discarded (`CryptoFull`). A frame within the
+  section's 4096-byte minimum is always accepted (`crypto_minimum`).
 * RFC 9000 section 21.9 ("MAY respond ... by dropping packets"), RFC 9368
   section 2.3 and RFC 9001 section 4.3: Initial packets retained for version
   conversion, packets awaiting the stream engine's verdict and queued
@@ -77,7 +80,7 @@ the configuration.
 structure RecvBounded (s : Machine) : Prop where
   window : ∀ sp, Expected s sp ≤ s.receiveFloor sp + s.config.receiveWindow
   owed : ∀ sp n, s.ackOwed sp n ≠ none → s.receiveFloor sp ≤ n ∧ n < Expected s sp
-  crypto : ∀ sp, AtMost (CryptoHeld (s.crypto sp)) s.config.cryptoBuffer
+  crypto : ∀ sp, CryptoRoom s.config.cryptoBuffer (s.crypto sp)
   firstFlight : s.firstFlight.length ≤ s.config.firstFlightLimit
   pending : s.pendingStreamPackets.length ≤ s.config.pendingLimit
   responses : s.pathResponses.length ≤ s.config.responseLimit
@@ -137,9 +140,71 @@ private theorem frames_owed {s t : Machine} {p : Packet} {frames : List Frame} {
   frames_preserve OwedWithin (fun _ _ _ h => h) (fun _ _ _ ab bc sp n h => ab sp n (bc sp n h))
     frame_owed h
 
+/-! ## CRYPTO bytes: in order and out of order (RFC 9000 section 7.5) -/
+
+/-- A held CRYPTO byte is either in order (waiting for TLS) or out of order. -/
+theorem held_split {c : Crypto} {i : Nat} : CryptoHeld c i ↔ CryptoPending c i ∨ CryptoAhead c i := by
+  constructor
+  · intro ⟨lo, present⟩
+    by_cases front : Frontier c (i + 1)
+    · exact .inl ⟨lo, front⟩
+    · exact .inr ⟨lo, present, front⟩
+  · rintro (⟨lo, front⟩ | ⟨lo, present, _⟩)
+    · exact ⟨lo, front.2 i lo (by omega)⟩
+    · exact ⟨lo, present⟩
+
+/-- At most `a + b` things satisfy `P ∨ Q` when at most `a` satisfy `P` and
+at most `b` satisfy `Q`. -/
+theorem AtMost.or {P Q : α → Prop} {a b : Nat} (hp : AtMost P a) (hq : AtMost Q b) :
+    AtMost (fun x => P x ∨ Q x) (a + b) := by
+  classical
+  intro items distinct members
+  have split : ∀ l : List α, l.length =
+      (l.filter (fun x => decide (P x))).length + (l.filter (fun x => !decide (P x))).length := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons x xs ih =>
+        by_cases p : P x
+        · simp [p, ih]; omega
+        · simp [p, ih]; omega
+  have split := split items
+  have first := hp (items.filter (fun x => decide (P x))) (distinct.filter _)
+    (fun x mem => by simpa using (List.mem_filter.mp mem).2)
+  have second := hq (items.filter (fun x => !decide (P x))) (distinct.filter _)
+    (fun x mem => by
+      obtain ⟨inside, notP⟩ := List.mem_filter.mp mem
+      rcases members x inside with p | q
+      · simp [p] at notP
+      · exact q)
+  omega
+
+/-- Delivering to TLS neither adds out-of-order bytes nor in-order ones. -/
+theorem deliver_room {limit : Nat} {c target : Crypto} {data : List UInt8}
+    (delivery : Deliver c data target) (room : CryptoRoom limit c) : CryptoRoom limit target := by
+  obtain ⟨bytes, cursor, held⟩ := delivery
+  have contiguous : ∀ j, c.delivered ≤ j → j < c.delivered + data.length → c.bytes j ≠ none := by
+    intro j lo hi
+    obtain ⟨b, hb⟩ : ∃ b, data[j - c.delivered]? = some b :=
+      ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    have at_ := held _ _ hb
+    rw [show c.delivered + (j - c.delivered) = j by omega] at at_
+    rw [at_]; simp
+  refine ⟨AtMost.mono (fun i ahead => ?_) room.1, AtMost.mono (fun i pending => ?_) room.2⟩
+  · obtain ⟨lo, present, notFront⟩ := ahead
+    refine ⟨by omega, by rwa [bytes] at present, fun front => notFront ⟨by omega, fun j lo' hi => ?_⟩⟩
+    rw [bytes]
+    exact front.2 j (by omega) hi
+  · obtain ⟨lo, _, front⟩ := pending
+    refine ⟨by omega, by omega, fun j lo' hi => ?_⟩
+    by_cases before : j < target.delivered
+    · exact contiguous j lo' (by omega)
+    · have := front j (by omega) hi
+      rwa [bytes] at this
+
 /-- CRYPTO storage stays within `limit` across a frame. -/
 private def CryptoWithin (limit : Nat) (s t : Machine) : Prop :=
-  (∀ sp, AtMost (CryptoHeld (s.crypto sp)) limit) → ∀ sp, AtMost (CryptoHeld (t.crypto sp)) limit
+  (∀ sp, CryptoRoom limit (s.crypto sp)) → ∀ sp, CryptoRoom limit (t.crypto sp)
 
 private theorem frame_crypto {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
     (h : FrameStep s p f out t) : CryptoWithin s.config.cryptoBuffer s t := by
@@ -294,7 +359,7 @@ private theorem receive_bounded {s target : Machine} {p : Packet} {out : List Ef
     intro sp n h
     have := frames_owed frames sp n h
     rwa [gowed] at this
-  have crypto : ∀ sp, AtMost (CryptoHeld (target.crypto sp)) s.config.cryptoBuffer := by
+  have crypto : ∀ sp, CryptoRoom s.config.cryptoBuffer (target.crypto sp) := by
     have within := frames_crypto frames
     unfold CryptoWithin at within
     rw [gcrypto, apply_generation_config] at within
@@ -363,7 +428,7 @@ private theorem receive_bounded {s target : Machine} {p : Packet} {out : List Ef
           Nat.lt_of_lt_of_le below (Nat.le_max_left _ _)⟩
       · exact ⟨atLeast, below⟩
   · intro sp
-    show AtMost (CryptoHeld (target.crypto sp)) target.config.cryptoBuffer
+    show CryptoRoom target.config.cryptoBuffer (target.crypto sp)
     rw [config]
     exact crypto sp
   · show (if target.role = .server ∧ target.versionKnown = false
@@ -487,12 +552,7 @@ theorem step_recv_bounded {s t : Machine} {event : Event} {out : List Effect}
     split
     · rename_i hs
       subst hs
-      apply AtMost.mono _ (bounded.crypto sp)
-      intro i held
-      obtain ⟨bytes, cursor, _⟩ := delivery
-      refine ⟨?_, ?_⟩
-      · have := held.1; omega
-      · rw [← bytes]; exact held.2
+      exact deliver_room delivery (bounded.crypto sp)
     · exact bounded.crypto sp
   case forget space floor live raise seen owed =>
     refine ⟨?_, ?_, bounded.crypto, bounded.firstFlight, bounded.pending, bounded.responses,
@@ -1305,7 +1365,9 @@ theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s :=
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_⟩
     · intro sp; simp [Expected, initial]
     · intro sp n h; simp [initial] at h
-    · intro sp; exact AtMost.le (Nat.zero_le _) (AtMost.none (fun i h => h.2 rfl))
+    · intro sp
+      exact ⟨AtMost.le (Nat.zero_le _) (AtMost.none (fun i h => h.2.1 rfl)),
+        AtMost.le (Nat.zero_le _) (AtMost.none (fun i h => h.2.2 i h.1 (by omega) rfl))⟩
     · simp [initial]
     · simp [initial]
     · simp [initial]
@@ -1332,6 +1394,134 @@ theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s :=
 
 #print axioms step_bounded
 #print axioms reachable_bounded
+
+/-! ## The CRYPTO minimum (RFC 9000 section 7.5) -/
+
+/-- In every reachable state each level holds at most twice the configured
+buffer in CRYPTO bytes: the in-order ones and the out-of-order ones. -/
+theorem reachable_crypto_total (r : Reachable s) (sp : Space) :
+    AtMost (CryptoHeld (s.crypto sp)) (2 * s.config.cryptoBuffer) := by
+  have room := (reachable_bounded r).receive.crypto sp
+  rw [Nat.two_mul]
+  exact AtMost.mono (fun i h => held_split.mp h) (AtMost.or room.2 room.1)
+
+/-- With finitely many in-order bytes, the gap-free run from the delivery
+cursor ends: some frontier is followed by a missing byte. -/
+theorem frontier_ends {c : Crypto} {limit : Nat} (pending : AtMost (CryptoPending c) limit) :
+    ∃ k, Frontier c k ∧ c.bytes k = none := by
+  apply Classical.byContradiction
+  intro never
+  have extend : ∀ m, Frontier c (c.delivered + m) := by
+    intro m
+    induction m with
+    | zero => exact ⟨by omega, fun _ lo hi => absurd hi (by omega)⟩
+    | succ m ih =>
+        have present : c.bytes (c.delivered + m) ≠ none := fun missing => never ⟨_, ih, missing⟩
+        refine ⟨by omega, fun i lo hi => ?_⟩
+        by_cases last : i = c.delivered + m
+        · rw [last]; exact present
+        · exact ih.2 i lo (by omega)
+  have bound := pending (List.range' c.delivered (limit + 1)) List.nodup_range'
+    (fun i mem => by
+      obtain ⟨lo, hi⟩ := List.mem_range'_1.mp mem
+      have := extend (i - c.delivered + 1)
+      rw [show c.delivered + (i - c.delivered + 1) = i + 1 by omega] at this
+      exact ⟨lo, this⟩)
+  simp at bound
+  omega
+
+/-- RFC 9000 section 7.5: "Implementations MUST support buffering at least
+4096 bytes of data received in out-of-order CRYPTO frames." In a reachable
+state that keeps CRYPTO data, a CRYPTO frame that leaves at most 4096
+out-of-order bytes, and no more in-order bytes than the buffer, is accepted,
+and it is never a CRYPTO_BUFFER_EXCEEDED error. -/
+theorem crypto_minimum (r : Reachable s) (keep : s.cryptoDiscarding = false)
+    (insert : Insert (s.crypto p.space) offset data target)
+    (ahead : AtMost (CryptoAhead target) 4096)
+    (pending : AtMost (CryptoPending target) s.config.cryptoBuffer)
+    (level : p.space.rank < s.tlsReadLevel.rank → offset + data.length ≤ s.receiveHigh p.space) :
+    (∃ out t, FrameStep s p (.crypto offset data) out t) ∧
+    ¬ FrameFail s p (.crypto offset data) .cryptoBuffer := by
+  have minimum : 4096 ≤ s.config.cryptoBuffer :=
+    (reachable_bounded r).receive.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have room : CryptoRoom s.config.cryptoBuffer target := ⟨ahead.le minimum, pending⟩
+  refine ⟨⟨_, _, .crypto keep insert room level⟩, fun fail => ?_⟩
+  cases fail with
+  | crypto beyond _ =>
+      rcases beyond with beyond | full
+      · obtain ⟨k, front, missing⟩ := frontier_ends pending
+        obtain ⟨buffered, distinct, over, held⟩ := beyond target k insert front
+        have within := ahead buffered distinct (fun i mem => by
+          obtain ⟨above, present⟩ := held i mem
+          refine ⟨by have := front.1; omega, present, fun next => ?_⟩
+          have : i ≠ k := fun same => present (same ▸ missing)
+          exact absurd (next.2 k (by have := front.1; omega) (by omega)) (by rw [missing]; simp))
+        omega
+      · exact full target insert room
+  | cryptoLimit large => have := insert.1; omega
+
+/-- The case RFC 9000 section 7.5 rules on: at a level TLS reads, with 100
+in-order bytes TLS has not taken yet and a frame bringing 4096 bytes after a
+gap, the connection holds 4196 bytes, but only 4096 are out of order. With
+the minimum buffer the frame is accepted, and it is no CRYPTO_BUFFER_EXCEEDED
+error, even during the handshake. Before the split the spec counted all 4196
+against a 4096-byte buffer, and during the handshake only that error applied.
+`QuicTlsFitReceive.crypto_counterexample_reached` meets every premise on a
+reachable server state. -/
+theorem crypto_counterexample (r : Reachable s) (keep : s.cryptoDiscarding = false)
+    (limit : s.config.cryptoBuffer = 4096) (space : p.space = sp)
+    (start : (s.crypto sp).delivered = 0)
+    (inOrder : ∀ i, (s.crypto sp).bytes i = if i < 100 then some 0 else none)
+    (level : ¬ sp.rank < s.tlsReadLevel.rank) (data : List UInt8) (size : data.length = 4096) :
+    (∃ out t, FrameStep s p (.crypto 200 data) out t) ∧
+    ¬ FrameFail s p (.crypto 200 data) .cryptoBuffer := by
+  let target : Crypto :=
+    ⟨fun i => if i < 100 then some 0 else if 200 ≤ i then data[i - 200]? else none, 0⟩
+  have insert : Insert (s.crypto p.space) 200 data target := by
+    rw [space]
+    refine ⟨by omega, by simp [target, start], fun i => ?_⟩
+    rw [inOrder i]
+    by_cases low : i < 100
+    · simp [target, low]
+    · simp only [target, low, ite_false]
+  have frontier : ∀ i, Frontier target (i + 1) → i < 100 := by
+    intro i front
+    apply Classical.byContradiction
+    intro ge
+    exact front.2 100 (by simp [target]) (by omega) (by simp [target])
+  have ahead : AtMost (CryptoAhead target) 4096 := by
+    intro items distinct members
+    have sub : items ⊆ List.range' 200 4096 := by
+      intro i mem
+      obtain ⟨_, present, notFront⟩ := members i mem
+      by_cases low : i < 100
+      · refine absurd ⟨by simp [target], fun j _ hj => ?_⟩ notFront
+        have : j < 100 := by omega
+        simp [target, this]
+      · by_cases ge : 200 ≤ i
+        · have : i - 200 < 4096 := by
+            apply Classical.byContradiction
+            intro big
+            apply present
+            simp only [target, low, ge, ite_false, ite_true]
+            exact List.getElem?_eq_none (by omega)
+          exact List.mem_range'_1.mpr ⟨ge, by omega⟩
+        · exact absurd (by simp [target, low, ge]) present
+    simpa using List.Nodup.length_le_of_subset distinct sub
+  have pending : AtMost (CryptoPending target) s.config.cryptoBuffer := by
+    rw [limit]
+    intro items distinct members
+    have sub : items ⊆ List.range 100 := fun i mem =>
+      List.mem_range.mpr (frontier i (members i mem).2)
+    have := List.Nodup.length_le_of_subset distinct sub
+    simp at this
+    omega
+  exact crypto_minimum r keep insert ahead pending
+    (fun lower => absurd (space ▸ lower) level)
+
+#print axioms reachable_crypto_total
+#print axioms crypto_minimum
+#print axioms crypto_counterexample
 
 /-! ## A client's addresses
 
