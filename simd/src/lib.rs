@@ -1,10 +1,13 @@
 //! Fixed byte-lane operations with plain Rust definitions.
+//!
+//! The sixteen-lane shuffle and mask use instructions when enabled for
+//! the build. The width-generic definitions are in [`plain`].
 #![no_std]
 // Aeneas models leading_zeros and wrapping_neg, but not ilog2 or isolate_lowest_one.
 #![allow(clippy::manual_ilog2, clippy::manual_isolate_lowest_one)]
 
+mod dispatch;
 pub mod plain;
 
-pub use plain::{
-    Bytes, add, and, eq, load, lowest, lt, mask, or, shl32, shr32, shuffle, splat, store, sub, subs,
-};
+pub use dispatch::{FAST, mask, shuffle};
+pub use plain::{Bytes, add, and, eq, load, lowest, lt, or, shl32, shr32, splat, store, sub, subs};
