@@ -88,3 +88,6 @@ package tlsSpec where
 
 -- Spec done check 2: every ClientHello a run sends meets the protocol sender rules.
 @[default_target] lean_lib TlsSentHellos
+
+-- Spec done check 2: the engine's second ClientHello meets Tls.SecondClientHelloOk.
+@[default_target] lean_lib TlsSecondHello
