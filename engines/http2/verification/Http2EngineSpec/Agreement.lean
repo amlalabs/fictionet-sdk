@@ -1,7 +1,6 @@
 import Http2EngineSpec
 import ByteStream
 import HttpSemantics
-import Http1ByteStream
 
 /-!
 # The HTTP/2 engine agrees with its neighbors
@@ -13,22 +12,26 @@ Below the engine:
 * `ByteStream.Credit` (core/verification/byte-stream-spec) is the shared
   flow-control account. The engine's window arithmetic is shown to be that
   account's (`flow_control_agrees`), including the sender's window history.
-* `HttpSpec.ByteStream` (engines/http1/verification/Http1ByteStream.lean) is
-  the transport service contract in this tree: grants, writes, receive
-  leases, clean end and failure. `agrees_with_byte_stream` maps every
-  `Outgoing` to service actions the contract accepts, and every service
-  result to an engine input the engine accepts.
+* `ByteStream.Service` (core/verification/byte-stream-spec) is the shared
+  owned byte-stream service below HTTP: owned ranges in both directions,
+  item-independent room, finish and close without a data descriptor, clean
+  versus truncated end, and failures. `agrees_with_byte_stream` maps every
+  `Outgoing` to service calls the contract accepts, with the accepted
+  history growing by exactly the polled octets, and every service event to
+  an engine input the engine accepts.
 
 Above the engine: `HttpSemantics` (specs/http-semantics).
 `agrees_with_http_semantics` shows the engine's field rules are that
 package's rules on the same octets, and maps every notice to its message
 alphabet. The request regressions exercise TE casing and URI paths.
-CONNECT tunnel notices instead map to the byte-stream service. The current
+CONNECT tunnel notices instead map to arrivals of the tunnel's own
+byte-stream service, which accepts them. The current
 shared HTTP endpoint consumes complete messages, not incremental notices;
 `streamed_data_endpoint_rejects` states this remaining interface gap.
 
-The octet types differ: the engine and HPACK use `UInt8`, the two neighbors
-use the wire prelude's `Wire.Byte` (Aeneas `U8`). `sem` is the conversion,
+The byte-stream service carries `UInt8` octets, as the engine does. The
+octet types differ above: the engine and HPACK use `UInt8`, `HttpSemantics`
+uses the wire prelude's `Wire.Byte` (Aeneas `U8`). `sem` is the conversion,
 with its inverse `eng`; the frame codec already converts the same way
 (`Http2.beBytes`).
 -/
@@ -291,42 +294,280 @@ theorem flow_control_agrees :
 
 /-! ## The transport service below (RFC 9113 sections 3.4, 5.4.1 and 9.1)
 
-`HttpSpec.ByteStream` is one direction of an established byte stream: a
-write needs a grant, received octets come under a lease, a direction ends
-cleanly or fails. The engine's driver uses the send direction for what
-`poll` gives and the receive direction for `read`. -/
+`ByteStream.Service` is the established duplex byte stream: the driver
+submits owned ranges for what `poll` gives, a range is accepted only when
+it fits the configured segment and the send storage, `close` finishes the
+send direction after every accepted range without a data descriptor, and
+the service reports received ranges, a clean or truncated end, and
+failures as events. The driver feeds received ranges to `read`. -/
 
-/-- The service calls the driver makes on the send direction for what `poll`
-    gave, with the results the service gives when it has room. Octets take a
-    grant of exactly their length, then one write. Closing the transport
-    finishes the direction, so the GOAWAY written before it is delivered
+/-- The owned ranges the driver submits for octets held in one allocation
+    of `backing` octets: cut in order to the service's segment limit, each
+    keeping the allocation's full charge (`ByteStream.Transfer.cut`). -/
+def sendRanges (limit : Nat) (span : ByteStream.Service.Range) :
+    List ByteStream.Service.Range :=
+  match _taken : ByteStream.Transfer.cut limit span with
+  | none => []
+  | some (front, none) => [front]
+  | some (front, some rest) => front :: sendRanges limit rest
+termination_by span.bytes.length
+decreasing_by
+  have := ByteStream.Transfer.cut_shortens _taken
+  simpa [ByteStream.Transfer.remainingBytes] using this
+
+/-- The service calls the driver makes for what `poll` gave, with the
+    results the service gives when it has room. Octets are cut into
+    segments, each submitted as one owned write. Closing the transport is
+    the service's `close`, which finishes the send direction after every
+    write already accepted, so the GOAWAY written before it is delivered
     first (RFC 9113 section 5.4.1). Nothing to send is no call. -/
-def sendCalls (d : HttpSpec.ByteStream.Direction) :
-    Outgoing → List (HttpSpec.ByteStream.Action × HttpSpec.ByteStream.Result)
+def sendCalls (limit backing : Nat) :
+    Outgoing → List (ByteStream.Service.Input × ByteStream.Service.Output)
   | .idle => []
   | .octets bs =>
-    [(.grant bs.length, .granted (HttpSpec.ByteStream.fresh d) bs.length),
-     (.write (HttpSpec.ByteStream.fresh d) (semBytes bs), .written)]
-  | .close => [(.finish, .finished)]
+    (sendRanges limit ⟨bs, backing⟩).map fun r => (.submit (.write r), .submitted true)
+  | .close => [(.submit .close, .submitted true)]
 
 /-- The octets `poll` hands to the service. -/
-def sentOctets : Outgoing → Wire.Bytes
-  | .octets bs => semBytes bs
+def sentOctets : Outgoing → Bytes
+  | .octets bs => bs
   | _ => []
 
-/-- The engine input that reports a service result, by the call it answers.
-    A write that was taken, and a finish, drain the head of the wire queue.
-    A write refused after shutdown or failure, the end of the receive
-    direction (clean or failed) and a failure all tell the engine the
-    transport is gone. A grant, a returned grant and a release change
-    nothing in the engine. Received octets go to `read`, not to `step`. -/
-def resultInput : HttpSpec.ByteStream.Action → HttpSpec.ByteStream.Result → Option Input
-  | .write _ _, .written => some .drainWire
-  | .finish, .finished => some .drainWire
-  | .write _ _, .returned => some .transportLost
-  | .pollEnd, .ended _ => some .transportLost
-  | .fail _, .failed => some .transportLost
-  | _, _ => none
+/-- The service can take the polled octets: the service is open, its send
+    direction is neither finished nor failed, the segment limit is
+    positive, the allocation fits the per-range backing limit, and the send
+    storage has a descriptor for every segment and room for every octet. -/
+def SendReady (c : ByteStream.Service.Config) (st : ByteStream.Service.State)
+    (backing : Nat) (bs : Bytes) : Prop :=
+  st.notices.closed = false ∧ st.send.ending = none ∧ st.send.failed = false ∧
+    0 < c.send.segment ∧ backing ≤ c.send.backing ∧
+    st.send.queue.length + (sendRanges c.send.segment ⟨bs, backing⟩).length ≤ c.send.slots ∧
+    ByteStream.Ownership.visible (ByteStream.Transfer.footprints st.send.queue) + bs.length ≤
+      c.send.bytes
+
+/-- After `close` the service is closed, or it is closing with its send
+    direction finished or failed: nothing more is written. -/
+def Closing (st : ByteStream.Service.State) : Prop :=
+  st.notices.closed = true ∨
+    (st.notices.closing = true ∧ (st.send.ending.isSome = true ∨ st.send.failed = true))
+
+/-- The engine input reporting that the calls for a polled transmission
+    were all taken: the head of the wire queue is drained. -/
+def sentInput : Outgoing → Option Input
+  | .idle => none
+  | .octets _ | .close => some .drainWire
+
+/-- The engine input that reports a service event. The end of the receive
+    direction (clean or truncated), a failure of either direction or of
+    both, and the closed service all tell the engine the transport is gone.
+    Write completion changes nothing in the engine. Received ranges go to
+    `read`, not to `step`. -/
+def eventInput : ByteStream.Service.Event → Option Input
+  | .ended _ | .readFailed _ | .writeFailed _ | .failed _ | .closed => some .transportLost
+  | .data _ | .writeFinished => none
+
+/-- The segments are the octets, in order. -/
+theorem sendRanges_contents {limit : Nat} (positive : 0 < limit) :
+    ∀ span : ByteStream.Service.Range,
+      ByteStream.Transfer.contents (sendRanges limit span) = span.bytes := by
+  intro span
+  induction hn : span.bytes.length using Nat.strong_induction_on generalizing span with
+  | _ n ih =>
+    rw [sendRanges]
+    split
+    · rename_i none
+      unfold ByteStream.Transfer.cut at none
+      split at none
+      · cases none
+      · rename_i blocked
+        have empty : span.bytes = [] := by
+          by_contra nonempty
+          exact blocked ⟨positive, nonempty⟩
+        simp [ByteStream.Transfer.contents, empty]
+    · rename_i front taken
+      have := ByteStream.Transfer.cut_conserves taken
+      simpa [ByteStream.Transfer.contents, ByteStream.Transfer.remainingBytes] using this
+    · rename_i front rest taken
+      have conserved := ByteStream.Transfer.cut_conserves taken
+      have shorter := ByteStream.Transfer.cut_shortens taken
+      simp only [ByteStream.Transfer.remainingBytes, Option.map_some, Option.getD_some]
+        at conserved shorter
+      have tail := ih rest.bytes.length (hn ▸ shorter) rest rfl
+      simp only [ByteStream.Transfer.contents, List.flatMap_cons] at tail ⊢
+      rw [tail, conserved]
+
+/-- Every segment fits the service's per-range limits. -/
+theorem sendRanges_fit {limits : ByteStream.Ownership.Limits} :
+    ∀ span : ByteStream.Service.Range, span.backing ≤ limits.backing →
+      ∀ r ∈ sendRanges limits.segment span, r.footprint.Fits limits := by
+  intro span
+  induction hn : span.bytes.length using Nat.strong_induction_on generalizing span with
+  | _ n ih =>
+    intro backing r member
+    rw [sendRanges] at member
+    split at member
+    · cases member
+    · rename_i front taken
+      simp only [List.mem_singleton] at member
+      subst member
+      exact ByteStream.Transfer.cut_fits backing taken
+    · rename_i front rest taken
+      rcases List.mem_cons.mp member with same | member
+      · subst same
+        exact ByteStream.Transfer.cut_fits backing taken
+      · have shorter := ByteStream.Transfer.cut_shortens taken
+        simp only [ByteStream.Transfer.remainingBytes, Option.map_some, Option.getD_some]
+          at shorter
+        have same := (ByteStream.Transfer.cut_bounds taken).2.2.2.2 rest rfl
+        exact ih rest.bytes.length (hn ▸ shorter) rest rfl (same ▸ backing) r member
+
+/-- There are no more segments than octets. -/
+theorem sendRanges_length {limit : Nat} :
+    ∀ span : ByteStream.Service.Range, (sendRanges limit span).length ≤ span.bytes.length := by
+  intro span
+  induction hn : span.bytes.length using Nat.strong_induction_on generalizing span with
+  | _ n ih =>
+    rw [sendRanges]
+    split
+    · exact Nat.zero_le _
+    · rename_i front taken
+      have := (ByteStream.Transfer.cut_bounds taken).1
+      have conserved := congrArg List.length (ByteStream.Transfer.cut_conserves taken)
+      simp only [List.length_append] at conserved
+      simp only [List.length_singleton]
+      omega
+    · rename_i front rest taken
+      have positive := (ByteStream.Transfer.cut_bounds taken).1
+      have conserved := congrArg List.length (ByteStream.Transfer.cut_conserves taken)
+      simp only [ByteStream.Transfer.remainingBytes, Option.map_some, Option.getD_some,
+        List.length_append] at conserved
+      have tail := ih rest.bytes.length (by omega) rest rfl
+      simp only [List.length_cons]
+      omega
+
+/-- The readiness condition is satisfiable: a fresh service whose storage
+    has a descriptor and a byte for every polled octet is ready. -/
+theorem sendReady_initial (c : ByteStream.Service.Config) (backing : Nat) (bs : Bytes)
+    (segment : 0 < c.send.segment) (allocation : backing ≤ c.send.backing)
+    (slots : bs.length ≤ c.send.slots) (bytes : bs.length ≤ c.send.bytes) :
+    SendReady c {} backing bs := by
+  have := sendRanges_length (limit := c.send.segment) ⟨bs, backing⟩
+  refine ⟨rfl, rfl, rfl, segment, allocation, ?_, ?_⟩
+  · simp only [List.length_nil, Nat.zero_add]
+    exact Nat.le_trans this slots
+  · simpa [ByteStream.Transfer.footprints, ByteStream.Ownership.visible] using bytes
+
+/-- An open service with room takes owned writes one after the other, and
+    its accepted history grows by exactly their octets. -/
+theorem writes_run (c : ByteStream.Service.Config) :
+    ∀ (ranges : List ByteStream.Service.Range) (st : ByteStream.Service.State),
+      st.notices.closed = false → st.send.ending = none → st.send.failed = false →
+      (∀ r ∈ ranges, r.footprint.Fits c.send) →
+      st.send.queue.length + ranges.length ≤ c.send.slots →
+      ByteStream.Ownership.visible (ByteStream.Transfer.footprints st.send.queue) +
+          (ByteStream.Transfer.contents ranges).length ≤ c.send.bytes →
+      ByteStream.Service.Run c st
+          (ranges.map fun r => (.submit (.write r), .submitted true))
+          { st with send := { st.send with queue := st.send.queue ++ ranges } } ∧
+        ∀ h, ByteStream.Service.Traced c st h → ∃ h',
+          ByteStream.Service.Traced c
+            { st with send := { st.send with queue := st.send.queue ++ ranges } } h' ∧
+          h'.send.accepted = h.send.accepted ++ ByteStream.Transfer.contents ranges := by
+  intro ranges
+  induction ranges with
+  | nil =>
+    intro st _ _ _ _ _ _
+    refine ⟨?_, fun h traced => ⟨h, ?_, by simp [ByteStream.Transfer.contents]⟩⟩
+    · simpa using (ByteStream.Service.Run.nil : ByteStream.Service.Run c st [] st)
+    · simpa using traced
+  | cons r rest ih =>
+    intro st closed ending failed fit slots bytes
+    have fitR := fit r List.mem_cons_self
+    have fitRest : ∀ x ∈ rest, x.footprint.Fits c.send :=
+      fun x member => fit x (List.mem_cons_of_mem _ member)
+    have below : st.send.queue.length < c.send.slots := by
+      simp only [List.length_cons] at slots
+      omega
+    have within : ByteStream.Ownership.visible (ByteStream.Transfer.footprints st.send.queue) +
+        r.bytes.length ≤ c.send.bytes := by
+      simp only [ByteStream.Transfer.contents, List.flatMap_cons, List.length_append] at bytes
+      omega
+    have offered : ByteStream.Transfer.call c.send st.send (.offer r) =
+        (.accepted, { st.send with queue := st.send.queue ++ [r] }) := by
+      simp only [ByteStream.Transfer.call]
+      rw [ite_eq_left ⟨by simp [ending], failed, fitR, below, within⟩]
+    let next : ByteStream.Service.State :=
+      { st with send := { st.send with queue := st.send.queue ++ [r] } }
+    have stepped : ByteStream.Service.call c st (.submit (.write r)) =
+        (.submitted true, next) := by
+      simp [ByteStream.Service.call, ByteStream.Service.plan, closed, offered,
+        ByteStream.Service.accepted, ByteStream.Service.Plan.apply,
+        ByteStream.Service.optionalCall, next]
+    have nextVisible : ByteStream.Ownership.visible (ByteStream.Transfer.footprints
+        next.send.queue) = ByteStream.Ownership.visible
+          (ByteStream.Transfer.footprints st.send.queue) + r.bytes.length := by
+      simp [next, ByteStream.Transfer.footprints,
+        ByteStream.Ownership.visible, ByteStream.Transfer.Range.footprint]
+    obtain ⟨run, history⟩ := ih next closed ending failed fitRest
+      (by simp only [next, List.length_append, List.length_cons, List.length_nil] at slots ⊢
+          omega)
+      (by rw [nextVisible]
+          simp only [ByteStream.Transfer.contents, List.flatMap_cons, List.length_append] at bytes ⊢
+          omega)
+    have same : ({ next with send := { next.send with queue := next.send.queue ++ rest } } :
+        ByteStream.Service.State) =
+        { st with send := { st.send with queue := st.send.queue ++ r :: rest } } := by
+      simp [next]
+    rw [same] at run history
+    refine ⟨.cons stepped run, fun h traced => ?_⟩
+    have tracedNext := ByteStream.Service.Traced.step (.submit (.write r)) traced
+    have taken : (ByteStream.Service.call c st (.submit (.write r))).1 = .submitted true := by
+      rw [stepped]
+    have grown := ByteStream.Service.accepted_write_history c st h r taken
+    rw [stepped] at tracedNext
+    obtain ⟨h', tracedLast, accepted⟩ := history _ tracedNext
+    refine ⟨h', tracedLast, ?_⟩
+    rw [accepted, grown]
+    simp [ByteStream.Transfer.contents, List.append_assoc]
+
+/-- `close` is taken in every state, leaves the accepted history alone, and
+    leaves the service closing with its send direction finished. -/
+theorem close_run (c : ByteStream.Service.Config) (st : ByteStream.Service.State) :
+    ByteStream.Service.Run c st [(.submit .close, .submitted true)]
+        (ByteStream.Service.call c st (.submit .close)).2 ∧
+      (ByteStream.Service.call c st (.submit .close)).2.send.queue = st.send.queue ∧
+      (∀ h, ByteStream.Service.Traced c st h → ∃ h',
+        ByteStream.Service.Traced c (ByteStream.Service.call c st (.submit .close)).2 h' ∧
+        h'.send.accepted = h.send.accepted) ∧
+      Closing (ByteStream.Service.call c st (.submit .close)).2 := by
+  have taken := (ByteStream.Service.control_total c st).2.1
+  refine ⟨.cons (Prod.ext taken rfl) .nil, ?_, fun h traced =>
+    ⟨_, ByteStream.Service.Traced.step (.submit .close) traced, ?_⟩, ?_⟩
+  · simp only [ByteStream.Service.call, ByteStream.Service.plan]
+    cases closed : st.notices.closed
+    · simp only [Bool.false_eq_true, ↓reduceIte, ByteStream.Service.Plan.apply,
+        ByteStream.Service.optionalCall, ByteStream.Transfer.call]
+      split <;> rfl
+    · simp [ByteStream.Service.Plan.apply, ByteStream.Service.optionalCall]
+  · simp only [ByteStream.Service.History.advance, ByteStream.Service.plan]
+    cases st.notices.closed
+    · simp [ByteStream.Service.optionalHistory, ByteStream.Transfer.History.advance]
+    · simp [ByteStream.Service.optionalHistory]
+  · simp only [Closing, ByteStream.Service.call, ByteStream.Service.plan]
+    cases closed : st.notices.closed
+    · right
+      simp only [Bool.false_eq_true, ↓reduceIte, ByteStream.Service.Plan.apply,
+        ByteStream.Service.optionalCall, ByteStream.Transfer.call, true_and]
+      split
+      · simp
+      · rename_i blocked
+        cases ending : st.send.ending
+        · cases failed : st.send.failed
+          · exact absurd ⟨by simp [ending], failed⟩ blocked
+          · simp
+        · simp
+    · left
+      simp [ByteStream.Service.Plan.apply, closed]
 
 /-- RFC 9113 section 4.1: a frame is at least its nine header octets. -/
 theorem encode_ne_nil (f : Frame) : Http2.encode f ≠ [] := by
@@ -364,40 +605,50 @@ theorem poll_octets_nonempty {σ : Type} {e : Engine σ} (h : Obligations e) (cf
       simp only [List.flatMap_cons] at written
       exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
 
-/-- The service accepts what `poll` gives. On a send direction that is open
-    with no grant outstanding and room for the octets, the calls of
-    `sendCalls` are a run of the service, and the octets the service has
-    accepted grow by exactly the octets polled, in order. Closing needs no
-    room and seals the direction. -/
-theorem outgoing_accepted (d : HttpSpec.ByteStream.Direction) (o : Outgoing)
-    (nonempty : ∀ bs, o = .octets bs → bs ≠ [])
-    (ready : ∀ bs, o = .octets bs →
-      d.sealed = false ∧ d.failure = none ∧ d.grant = none ∧
-      HttpSpec.ByteStream.charged d + bs.length ≤ d.capacity ∧
-      d.nextLease < HttpSpec.ByteStream.leaseLimit) :
-    ∃ d', HttpSpec.ByteStream.Run d (sendCalls d o) d' ∧
-      d'.accepted = d.accepted ++ sentOctets o ∧
-      (o = .close → d'.sealed = true) ∧ (o = .idle → d' = d) := by
+/-- The service accepts what `poll` gives. On a service ready for the
+    octets, the calls of `sendCalls` are a run of the service, the octets
+    it holds and the octets it has accepted grow by exactly the octets
+    polled, in order. Closing needs no room and leaves the service closing
+    with its send direction finished. Nothing to send changes nothing. -/
+theorem outgoing_accepted (c : ByteStream.Service.Config) (st : ByteStream.Service.State)
+    (backing : Nat) (o : Outgoing)
+    (ready : ∀ bs, o = .octets bs → SendReady c st backing bs) :
+    ∃ st', ByteStream.Service.Run c st (sendCalls c.send.segment backing o) st' ∧
+      ByteStream.Transfer.contents st'.send.queue =
+        ByteStream.Transfer.contents st.send.queue ++ sentOctets o ∧
+      (∀ h, ByteStream.Service.Traced c st h → ∃ h', ByteStream.Service.Traced c st' h' ∧
+        h'.send.accepted = h.send.accepted ++ sentOctets o) ∧
+      (o = .close → Closing st') ∧ (o = .idle → st' = st) := by
   cases o with
-  | idle => exact ⟨d, .nil d, by simp [sentOctets], nofun, fun _ => rfl⟩
+  | idle =>
+    exact ⟨st, .nil, by simp [sentOctets], fun h traced => ⟨h, traced, by simp [sentOctets]⟩,
+      nofun, fun _ => rfl⟩
   | close =>
-    exact ⟨{ d with sealed := true }, .cons (.finish d) (.nil _), by simp [sentOctets],
-      fun _ => rfl, nofun⟩
+    obtain ⟨run, queue, history, closing⟩ := close_run c st
+    exact ⟨_, run, by rw [queue]; simp [sentOctets],
+      fun h traced => by simpa [sentOctets] using history h traced, fun _ => closing, nofun⟩
   | octets bs =>
-    obtain ⟨unsealed, live, free, room, leases⟩ := ready bs rfl
-    have some : 0 < bs.length := List.length_pos_iff.mpr (nonempty bs rfl)
-    refine ⟨_, .cons (.grant d bs.length unsealed live free some room leases)
-      (.cons (.write _ (HttpSpec.ByteStream.fresh d) bs.length (semBytes bs) rfl unsealed live
-        (by simpa using some) (by simp)) (.nil _)), rfl, nofun, nofun⟩
+    obtain ⟨closed, ending, failed, segment, allocation, slots, bytes⟩ := ready bs rfl
+    have contents := sendRanges_contents segment ⟨bs, backing⟩
+    obtain ⟨run, history⟩ := writes_run c (sendRanges c.send.segment ⟨bs, backing⟩) st
+      closed ending failed (sendRanges_fit _ allocation) slots (by rw [contents]; exact bytes)
+    refine ⟨_, run, ?_, fun h traced => ?_, nofun, nofun⟩
+    · simp only [ByteStream.Transfer.contents, List.flatMap_append] at contents ⊢
+      rw [contents]
+      rfl
+    · obtain ⟨h', traced', accepted⟩ := history h traced
+      exact ⟨h', traced', by rw [accepted, contents]; rfl⟩
 
-/-- The engine accepts every input that reports a service result, in every
-    state: none of them is a local submission that can be refused as busy. -/
-theorem result_admitted (options : Options) (s : State) (a : HttpSpec.ByteStream.Action)
-    (r : HttpSpec.ByteStream.Result) (input : Input) (reported : resultInput a r = some input) :
+/-- The engine accepts every input that reports a service event or a
+    completed transmission, in every state: none of them is a local
+    submission that can be refused as busy. -/
+theorem result_admitted (options : Options) (s : State) (input : Input)
+    (reported : (∃ event, eventInput event = some input) ∨ (∃ o, sentInput o = some input)) :
     admitted options s input = true := by
   have cases : input = .drainWire ∨ input = .transportLost := by
-    unfold resultInput at reported
-    split at reported <;> simp_all
+    rcases reported with ⟨event, reported⟩ | ⟨o, reported⟩
+    · cases event <;> simp_all [eventInput]
+    · cases o <;> simp_all [sentInput]
   rcases cases with rfl | rfl <;> rfl
 
 /-- RFC 9113 section 5.4.1 and 9.1: the end of the transport, clean or
@@ -412,7 +663,7 @@ theorem transport_end_handled (options : Options) (s : State) :
       baseAdvance, Advance, TransportLost, closed, failure]
 
 /-- A read consumes at least one octet and never more than the service
-    delivered, so the receive lease can be released and the next call makes
+    delivered, so the driver keeps only the unread suffix and the next call makes
     progress (RFC 9113 sections 3.4 and 4.1). -/
 theorem read_consumes {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
     (s : σ) (reachable : e.Reachable cfg s) (bs : Bytes) (input : Input) (n : Nat)
@@ -436,38 +687,47 @@ theorem read_consumes {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Con
     meets the obligations, at every reachable state.
 
     Down: what `poll` gives is service calls the contract accepts, on any
-    send direction with room, and the service's accepted octets grow by
-    exactly the polled octets. Up: every service result that concerns the
-    engine is an input the engine accepts; the end of the transport closes
-    the connection; received octets go through `read`, which consumes
-    between one octet and all that were delivered. -/
+    service ready for the octets, and the service's accepted octets grow by
+    exactly the polled octets; closing leaves the service closing. Up:
+    every service event that concerns the engine, and the completion of
+    every polled transmission, is an input the engine accepts; the end of
+    the transport, clean or truncated, closes the connection; received
+    octets go through `read`, which consumes between one octet and all that
+    were delivered. -/
 theorem agrees_with_byte_stream {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
     (s : σ) (reachable : e.Reachable cfg s) :
-    (∀ d : HttpSpec.ByteStream.Direction,
-      (∀ bs, e.poll s = .octets bs →
-        d.sealed = false ∧ d.failure = none ∧ d.grant = none ∧
-        HttpSpec.ByteStream.charged d + bs.length ≤ d.capacity ∧
-        d.nextLease < HttpSpec.ByteStream.leaseLimit) →
-      ∃ d', HttpSpec.ByteStream.Run d (sendCalls d (e.poll s)) d' ∧
-        d'.accepted = d.accepted ++ sentOctets (e.poll s) ∧
-        (e.poll s = .close → d'.sealed = true) ∧ (e.poll s = .idle → d' = d)) ∧
-    (∀ a r input, resultInput a r = some input → (e.step s input).1 = true) ∧
-    (∀ why, resultInput .pollEnd (.ended why) = some .transportLost) ∧
+    (∀ (c : ByteStream.Service.Config) (st : ByteStream.Service.State) (backing : Nat),
+      (∀ bs, e.poll s = .octets bs → SendReady c st backing bs) →
+      ∃ st', ByteStream.Service.Run c st (sendCalls c.send.segment backing (e.poll s)) st' ∧
+        ByteStream.Transfer.contents st'.send.queue =
+          ByteStream.Transfer.contents st.send.queue ++ sentOctets (e.poll s) ∧
+        (∀ hist, ByteStream.Service.Traced c st hist → ∃ hist',
+          ByteStream.Service.Traced c st' hist' ∧
+          hist'.send.accepted = hist.send.accepted ++ sentOctets (e.poll s)) ∧
+        (e.poll s = .close → Closing st') ∧ (e.poll s = .idle → st' = st)) ∧
+    (∀ event input, eventInput event = some input → (e.step s input).1 = true) ∧
+    (∀ o input, sentInput o = some input → (e.step s input).1 = true) ∧
+    (∀ why, eventInput (.ended why) = some .transportLost) ∧
     ((e.view (e.step s .transportLost).2).engine.transportClosed = true ∨
       (e.view (e.step s .transportLost).2).engine.failure.isSome = true) ∧
     (∀ bs input n, e.read s bs = some (input, n) → 0 < n ∧ n ≤ bs.length) := by
-  refine ⟨fun d ready => outgoing_accepted d (e.poll s)
-      (fun bs polled => poll_octets_nonempty h cfg s reachable bs polled) ready,
-    ?_, fun _ => rfl, ?_, fun bs input n => read_consumes h cfg s reachable bs input n⟩
-  · intro a r input reported
+  refine ⟨fun c st backing ready => outgoing_accepted c st backing (e.poll s) ready,
+    ?_, ?_, fun _ => rfl, ?_, fun bs input n => read_consumes h cfg s reachable bs input n⟩
+  · intro event input reported
     obtain ⟨options, accepted, _⟩ := h.step cfg s input reachable
     rw [← accepted]
-    exact result_admitted options (e.view s) a r input reported
+    exact result_admitted options (e.view s) input (.inl ⟨event, reported⟩)
+  · intro o input reported
+    obtain ⟨options, accepted, _⟩ := h.step cfg s input reachable
+    rw [← accepted]
+    exact result_admitted options (e.view s) input (.inr ⟨o, reported⟩)
   · obtain ⟨options, _, advanced⟩ := h.step cfg s .transportLost reachable
     rw [← advanced]
     exact transport_end_handled options (e.view s)
 
 #print axioms agrees_with_byte_stream
+#print axioms outgoing_accepted
+#print axioms sendReady_initial
 
 /-! ## HTTP semantics above (RFC 9113 section 8, RFC 9110)
 
@@ -735,14 +995,19 @@ def messageError (n : Notice) : Option HttpSemantics.MessageError :=
   | _ => none
 
 /-- CONNECT tunnel traffic belongs to the established byte-stream service,
-    not to the HTTP message body. Its octets and terminal failure remain
-    distinct; the tunnel driver supplies the receive lease. -/
-def tunnelResult (lease : HttpSpec.ByteStream.Lease) (n : Notice) :
-    Option HttpSpec.ByteStream.Result :=
+    not to the HTTP message body (RFC 9113 section 8.5). The engine is the
+    transport below the tunnel's service, so each tunnel notice is an
+    arrival of that service. Its octets, clean end and reset remain
+    distinct. The tunnel driver supplies the backing allocation of the
+    received octets, and the failure a reset reports. RST_STREAM ends the
+    stream in both directions (RFC 9113 sections 5.1 and 6.4), so a reset
+    fails both directions of the tunnel, never a clean end. -/
+def tunnelResult (backing : Nat) (reset : ByteStream.Service.Failure) (n : Notice) :
+    Option ByteStream.Service.Arrival :=
   match n.event with
-  | .tunnelData _ _ => some (.data lease (semBytes n.content))
+  | .tunnelData _ _ => some (.data ⟨n.content, backing⟩)
   | .tunnelFin _ => some (.ended .normal)
-  | .tunnelReset _ => some (.ended (.failed .reset))
+  | .tunnelReset _ => some (.failed reset)
   | _ => none
 
 /-- The connection manager takes lifecycle, settings and audit notices
@@ -762,7 +1027,7 @@ def rejection (n : Notice) : Option (Nat × Nat × FieldRejection) :=
     completion, an error, an audit entry, or the connection manager. -/
 theorem notice_covered (n : Notice) :
     (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
-      (messageError n).isSome = true ∨ (tunnelResult ⟨0, 0⟩ n).isSome = true ∨
+      (messageError n).isSome = true ∨ (tunnelResult 0 ⟨0⟩ n).isSome = true ∨
       connectionNotice n = true := by
   unfold messagePart completion messageError tunnelResult connectionNotice
   cases n.event <;> simp
@@ -801,13 +1066,34 @@ theorem data_notice_payload (s : State) (input : Input) (id n : Nat) :
 
 /-- Tunnel data, clean FIN and reset are delivered to the tunnel byte
     stream with distinct service results and unchanged octets. -/
-theorem tunnel_notices_payload (lease : HttpSpec.ByteStream.Lease) (s : State)
+theorem tunnel_notices_payload (backing : Nat) (reset : ByteStream.Service.Failure) (s : State)
     (input : Input) (id n : Nat) :
-    tunnelResult lease (notice s input (.tunnelData id n)) =
-      some (.data lease (semBytes ((s.content id).take n))) ∧
-    tunnelResult lease (notice s input (.tunnelFin id)) = some (.ended .normal) ∧
-    tunnelResult lease (notice s input (.tunnelReset id)) = some (.ended (.failed .reset)) := by
+    tunnelResult backing reset (notice s input (.tunnelData id n)) =
+      some (.data ⟨(s.content id).take n, backing⟩) ∧
+    tunnelResult backing reset (notice s input (.tunnelFin id)) = some (.ended .normal) ∧
+    tunnelResult backing reset (notice s input (.tunnelReset id)) = some (.failed reset) := by
   exact ⟨rfl, rfl, rfl⟩
+
+/-- The tunnel's service accepts every tunnel notice while it is open: the
+    clean end and the reset always, and the octets whenever the service has
+    receive room and the range fits its per-range limits. -/
+theorem tunnel_arrival_received (c : ByteStream.Service.Config) (t : ByteStream.Service.State)
+    (backing : Nat) (reset : ByteStream.Service.Failure) (n : Notice)
+    (arrival : ByteStream.Service.Arrival) (live : t.notices.closed = false)
+    (mapped : tunnelResult backing reset n = some arrival)
+    (room : ∀ r, arrival = .data r →
+      ByteStream.Service.roomReceive c t ∧ r.footprint.Fits c.recv) :
+    (ByteStream.Service.call c t (.receive arrival)).1 = .received true := by
+  unfold tunnelResult at mapped
+  split at mapped
+  · cases mapped
+    obtain ⟨ready, fits⟩ := room _ rfl
+    exact ByteStream.Service.roomReceive_accepts ready fits
+  · cases mapped
+    simp [ByteStream.Service.call, ByteStream.Service.plan, live]
+  · cases mapped
+    simp [ByteStream.Service.call, ByteStream.Service.plan, live]
+  · cases mapped
 
 /-- END_STREAM is complete multiplexed framing; transport loss by itself
     is not. Reset codes retain their protocol value and stream scope. -/
@@ -1038,7 +1324,7 @@ theorem agrees_with_http_semantics :
         ∃ site, classifiedSite r = some site ∧
           HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ => false) (fields fs) = true) ∧
     (∀ n : Notice, (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
-      (messageError n).isSome = true ∨ (tunnelResult ⟨0, 0⟩ n).isSome = true ∨
+      (messageError n).isSome = true ∨ (tunnelResult 0 ⟨0⟩ n).isSome = true ∨
       connectionNotice n = true) ∧
     (∀ (ctx : HttpSemantics.SendContext) (kind : HttpSemantics.MessageKind)
         (representation : Option Nat) (out : HttpSemantics.SentMessage),
@@ -1055,6 +1341,7 @@ theorem agrees_with_http_semantics :
 #print axioms trailer_notice_payload
 #print axioms data_notice_payload
 #print axioms tunnel_notices_payload
+#print axioms tunnel_arrival_received
 #print axioms terminal_notices
 #print axioms send_response_keeps_stream
 #print axioms send_inputs_parts
