@@ -3,6 +3,8 @@
 Branch `rebuild/engine-mptcp`, worktree `engine-mptcp`. Main
 `017a3e635c` was merged as `77106773bc` and main `3b1fbe3413`
 as `c1b934cade`. Main `efc79a8126` was merged as `50f3fd3e05`.
+The current base includes main `5d3e2f1069` and its shared checksum
+optimization.
 The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
 `ebdcb0ec0c`.
 
@@ -307,18 +309,18 @@ the parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
 
 | Operation | ns/op | Instructions/op | Steady-state allocations/op |
 | --- | ---: | ---: | ---: |
-| Driver baseline | 0.33 | 6 | 0 |
-| Short DSN lift | 1.44 | 36 | 0 |
-| DSS checksum, 1,460 bytes | 370.39 | 6,630 | 0 |
-| DSS mapping check, 1,460 bytes and DATA_FIN | 377.40 | 7,040 | 0 |
-| Infinite DSS mapping and negotiated checksum | 2.35 | 52 | 0 |
-| Compare overlapping declarations | 2.64 | 66 | 0 |
-| TCP ingress prefilter, non-SYN | 0.81 | 19 | 0 |
-| TCP ingress prefilter, mixed SYN | 3.52 | 84 | 0 |
-| TCP arrival coordinates | 3.61 | 85 | 0 |
-| TCP progress projection | 1.00 | 21 | 0 |
+| Driver baseline | 0.36 | 6 | 0 |
+| Short DSN lift | 1.50 | 34 | 0 |
+| DSS checksum, 1,460 bytes | 75.79 | 1,074 | 0 |
+| DSS mapping check, 1,460 bytes and DATA_FIN | 79.58 | 1,251 | 0 |
+| Infinite DSS mapping and negotiated checksum | 4.91 | 67 | 0 |
+| Compare overlapping declarations | 3.06 | 65 | 0 |
+| TCP ingress prefilter, non-SYN | 0.74 | 19 | 0 |
+| TCP ingress prefilter, mixed SYN | 5.35 | 83 | 0 |
+| TCP arrival coordinates | 3.68 | 85 | 0 |
+| TCP progress projection | 1.02 | 21 | 0 |
 
-Times are medians of five runs of one million iterations. Instruction
+Times are medians of five runs of two million iterations. Instruction
 counts include loop overhead and use the difference from 100,000 to
 2,000,000 iterations under `perf stat -e instructions:u` with three
 repeats per count. Separate glibc `libmemusage` runs reported the same
@@ -326,16 +328,12 @@ repeats per count. Separate glibc `libmemusage` runs reported the same
 for each workload. Ingress uses 24-byte TCP option descriptors and a
 16-octet option area with MSS, padding and two MPTCP options. The SYN
 workload alternates a whole-segment ignore at the second MPTCP option
-with a full pass through the option list. These times cover the filter
-over parsed options and the DSS primitives.
-
-The two projection rows are medians of five runs of two million
-iterations on CPU 22, with the same instruction and allocation method.
-The driver for that measurement was 0.44 ns and six instructions. Each
-projection cycles through 32 populated records. Arrival headers include
+with a full pass through the option list. Each projection cycles through
+32 populated records. Arrival headers include
 wrapped sequence fields and two URG cases. The decoded header and frame
 are 40 bytes each, and the coordinate result is 80 bytes. The progress
 counters and result are 32 and 24 bytes, respectively.
+[Measurement log](../engine-mptcp-target/tmp/subflow-final-measurements.log)
 
 ## Implementation commits
 
@@ -349,3 +347,6 @@ counters and result are 32 and 24 bytes, respectively.
   demonstrates the empty-ACK fit issue.
 - `54dbe85316` fixes checked DSN lifting and infinite DSS checksums.
 - `c3abc7e2e8` proves the standalone DATA_FIN send and receive defects.
+- `8b6c808e83` verifies the legacy ingress filter against the TCP event.
+- `28372d0984` verifies the arrival and progress projections and runs
+  the translated TCP fixed-header witness.
