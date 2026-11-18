@@ -14,7 +14,7 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 /// The TCP option kind every MPTCP option has.
 pub const KIND: u8 = 30;
@@ -146,6 +146,20 @@ impl Sequence {
         match self {
             Self::Short(_) => 4,
             Self::Long(_) => 8,
+        }
+    }
+
+    fn acknowledgment_width(field: Option<Self>) -> u8 {
+        match field {
+            Some(sequence) => sequence.width(),
+            None => 0,
+        }
+    }
+
+    fn push_byte(&mut self, byte: u8) {
+        match self {
+            Self::Short(value) => *value = (*value << 8) | u32::from(byte),
+            Self::Long(value) => *value = (*value << 8) | u64::from(byte),
         }
     }
 }
@@ -418,8 +432,12 @@ impl Parser {
                 _ => return Err(Error::Length),
             }),
             subtype::DSS => {
-                let data_ack = (flags & DSS_ACK != 0).then(|| seq(flags & DSS_LONG_ACK != 0));
-                let ack_len = data_ack.map_or(0, Sequence::width);
+                let data_ack = if flags & DSS_ACK != 0 {
+                    Some(seq(flags & DSS_LONG_ACK != 0))
+                } else {
+                    None
+                };
+                let ack_len = Sequence::acknowledgment_width(data_ack);
                 let has_mapping = flags & DSS_MAPPING != 0;
                 let dsn = seq(flags & DSS_LONG_DSN != 0);
                 let base = 4u8.saturating_add(ack_len);
@@ -434,15 +452,20 @@ impl Parser {
                 if data_fin && !has_mapping {
                     return Err(Error::Value);
                 }
-                MptcpOption::Dss(Dss {
-                    data_ack,
-                    data_fin,
-                    mapping: has_mapping.then_some(Mapping {
+                let mapping = if has_mapping {
+                    Some(Mapping {
                         data_sequence_number: dsn,
                         subflow_sequence_number: 0,
                         data_level_length: 0,
                         checksum,
-                    }),
+                    })
+                } else {
+                    None
+                };
+                MptcpOption::Dss(Dss {
+                    data_ack,
+                    data_fin,
+                    mapping,
                 })
             }
             subtype::ADD_ADDR => {
@@ -550,12 +573,12 @@ impl Parser {
                 *slot = byte;
             }
             MptcpOption::Dss(d) => {
-                let ack_len = d.data_ack.map_or(0, Sequence::width);
+                let ack_len = Sequence::acknowledgment_width(d.data_ack);
                 if pos < ack_len {
                     let Some(ack) = &mut d.data_ack else {
                         return Err(Error::Length);
                     };
-                    ack.step(Time(0), &mut Piece::new([byte]));
+                    ack.push_byte(byte);
                 } else {
                     let Some(m) = &mut d.mapping else {
                         return Err(Error::Length);
@@ -563,8 +586,7 @@ impl Parser {
                     let pos = pos.saturating_sub(ack_len);
                     let width = m.data_sequence_number.width();
                     if pos < width {
-                        m.data_sequence_number
-                            .step(Time(0), &mut Piece::new([byte]));
+                        m.data_sequence_number.push_byte(byte);
                     } else if pos < width.saturating_add(4) {
                         m.subflow_sequence_number =
                             (m.subflow_sequence_number << 8) | u32::from(byte);
@@ -639,7 +661,7 @@ impl Parser {
             0 if byte != KIND => return Err(Error::Kind),
             0 => {}
             1 => {
-                if !(3..=40).contains(&byte) {
+                if (byte < 3) | (byte > MAX_LEN as u8) {
                     return Err(Error::Length);
                 }
                 self.length = byte;
@@ -1023,11 +1045,7 @@ impl SM<u8> for Sequence {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = false;
         while let Some(byte) = inputs.next() {
-            match self {
-                Self::Short(value) => *value = (*value << 8) | u32::from(byte),
-                Self::Long(value) => *value = (*value << 8) | u64::from(byte),
-            }
-
+            self.push_byte(byte);
             did = true;
         }
         if did { Some(now) } else { None }

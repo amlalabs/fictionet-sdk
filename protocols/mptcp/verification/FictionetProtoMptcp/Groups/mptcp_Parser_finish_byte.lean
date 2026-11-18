@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoMptcp.Groups.core_ops_range_RangeInclusive_contains
 public import FictionetProtoMptcp.Groups.mptcp_KIND
+public import FictionetProtoMptcp.Groups.mptcp_MAX_LEN
 public import FictionetProtoMptcp.Groups.mptcp_Error
 public import FictionetProtoMptcp.Groups.mptcp_Address
 public import FictionetProtoMptcp.Groups.mptcp_Parser_start_closure
-public import FictionetProtoMptcp.Groups.mptcp_Sequence_Insts_Fictionet_coreSMU8_step_loop
+public import FictionetProtoMptcp.Groups.mptcp_Parser_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,13 +72,10 @@ def mptcp.Parser.advance_byte
     then ok (core.result.Result.Err mptcp.Error.Kind, self)
     else mptcp.Parser.finish_byte self
   | 1#uscalar =>
-    let ri ← core.ops.range.RangeInclusive.new 3#u8 40#u8
-    let b ←
-      core.ops.range.RangeInclusive.contains core.cmp.PartialOrdU8
-        core.cmp.PartialOrdU8 core.cmp.PartialOrdU8 ri byte
-    if b
-    then mptcp.Parser.finish_byte { self with length := byte }
-    else ok (core.result.Result.Err mptcp.Error.Length, self)
+    let i ← lift (UScalar.cast .U8 mptcp.MAX_LEN)
+    if (byte < 3#u8) || (byte > i)
+    then ok (core.result.Result.Err mptcp.Error.Length, self)
+    else mptcp.Parser.finish_byte { self with length := byte }
   | 2#uscalar =>
     if self.length = 3#u8
     then
