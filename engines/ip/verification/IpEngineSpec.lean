@@ -385,6 +385,16 @@ structure Config.Valid (cfg : Config) : Prop where
   timeout4 : 0 < cfg.timeout4
   /-- RFC 1122 3.2.1.4: every host supports reassembly. -/
   slots : 0 < cfg.slots
+  /-- RFC 1122 3.2.1 and 3.2.2: the IP layer passes datagrams up to the
+  transport, takes the transport's datagrams down and sends ICMP messages.
+  A table with no row would refuse every one of them as a shortage of
+  resources (3.2.2.3), so each of the four queues has a row. -/
+  rows : 0 < cfg.receivedRows ∧ 0 < cfg.transmittedRows ∧ 0 < cfg.outgoingRows ∧
+    0 < cfg.deliveredRows
+  /-- RFC 1191 3 and RFC 8201 4: with discovery on, a node lowers its
+  estimate on a Packet Too Big it can match to a packet it sent. A history of
+  no rows matches nothing, so discovery keeps at least one row. -/
+  history : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.historyRows
   /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
   6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
   reassembly timeout as a lower bound". The configured positive MDL is at
@@ -1389,6 +1399,24 @@ def Machine.record (cfg : Config) (s : Machine) (ipv6 : Bool) (packets : List (L
     keepNewest cfg.historyRows
       (s.sent ++ packets.map (fun p => ⟨ipv6, p.take (quoteRoom ipv6), s.now + 2 * cfg.mdl⟩))
   else s.sent
+
+/-- What `record` keeps: with discovery on for the family, a send of at most
+`historyRows` packets has every one of them in the history, cut to the
+quote room, until two datagram lifetimes from now. -/
+theorem Machine.record_keeps {cfg : Config} {s : Machine} {ipv6 : Bool}
+    {packets : List (List UInt8)}
+    (on : (if ipv6 then cfg.discover6 else cfg.discover4) = true)
+    (few : packets.length ≤ cfg.historyRows) {p : List UInt8} (mem : p ∈ packets) :
+    (⟨ipv6, p.take (quoteRoom ipv6), s.now + 2 * cfg.mdl⟩ : SentPacket) ∈
+      s.record cfg ipv6 packets := by
+  unfold Machine.record keepNewest
+  have short : (s.sent ++ packets.map (fun p => (⟨ipv6, p.take (quoteRoom ipv6),
+      s.now + 2 * cfg.mdl⟩ : SentPacket))).length - cfg.historyRows ≤ s.sent.length := by
+    simp only [List.length_append, List.length_map]
+    omega
+  simp only [on, ↓reduceIte]
+  rw [List.drop_append_of_le_length short]
+  exact List.mem_append_right _ (List.mem_map.mpr ⟨p, mem, rfl⟩)
 
 /-- Room for a result: the storage budget and every table's rows. -/
 def Machine.Fits (cfg : Config) (s : Machine) : Prop :=
@@ -3870,6 +3898,127 @@ theorem reassembly_ends (cfg : Config) (valid : cfg.Valid) (σ : Nat → Machine
   apply expired_absent (fresh k) e
   exact Nat.le_trans hi0 (mono i0 k (Nat.le_trans (Nat.le_max_right _ _) hk))
 
+/-! ## One reassembly per key (RFC 791 3.2; RFC 8200 4.5)
+
+RFC 791 3.2 keeps one reassembly buffer per buffer identifier, and RFC 8200
+4.5 one per (Source, Destination, Fragment Identification). Slots change only
+by `Machine.put` (erase the key, then append at most one entry under it) and
+by the filters of `Machine.tick` and `Machine.expire`, so no step makes two
+slots with one key. -/
+
+/-- The slot keys are distinct. -/
+def SlotsDistinct (s : Machine) : Prop := (s.slots.map Prod.fst).Nodup
+
+theorem distinct_of_slots {s s' : Machine} (hs : s'.slots = s.slots)
+    (d : SlotsDistinct s) : SlotsDistinct s' := by
+  unfold SlotsDistinct; rw [hs]; exact d
+
+theorem distinct_filter {s s' : Machine} (p : Key × Reassembly → Bool)
+    (hs : s'.slots = s.slots.filter p) (d : SlotsDistinct s) : SlotsDistinct s' := by
+  unfold SlotsDistinct at d ⊢
+  rw [hs]
+  exact d.sublist ((List.filter_sublist).map _)
+
+theorem distinct_put (s : Machine) (k : Key) (v : Option Reassembly)
+    (d : SlotsDistinct s) : SlotsDistinct (s.put k v) := by
+  unfold SlotsDistinct at d ⊢
+  have rest : ((s.slots.filter (fun e => e.1 != k)).map Prod.fst).Nodup :=
+    d.sublist ((List.filter_sublist).map _)
+  rw [Machine.put_eq]
+  cases v with
+  | none => simpa using rest
+  | some r =>
+    simp only [List.map_append, List.map_cons, List.map_nil]
+    refine List.nodup_append.mpr ⟨rest, List.nodup_singleton _, ?_⟩
+    intro a ha b hb
+    simp only [List.mem_map, List.mem_filter, bne_iff_ne, ne_eq] at ha
+    simp only [List.mem_singleton] at hb
+    obtain ⟨e, ⟨_, hk⟩, rfl⟩ := ha
+    rw [hb]; exact hk
+
+theorem icmpDrain_slots {cfg : Config} {s s' : Machine} (h : IcmpDrain cfg s s') :
+    s'.slots = s.slots := by
+  induction h with
+  | done => rfl
+  | control => rename_i ih; exact ih
+  | error => rename_i ih; exact ih
+
+theorem dispatch4_slots {cfg h payload fr rp inv} {s s' : Machine}
+    (d : Dispatch4 cfg h payload fr rp inv s s') : s'.slots = s.slots := by
+  cases d <;> first | rfl | (simp only [Machine.report, Machine.drop]; split <;> rfl)
+
+theorem dispatch6_slots {cfg p limit protocol position fragmented linkGroup} {s s' : Machine}
+    (d : Dispatch6 cfg p limit protocol position fragmented linkGroup s s') :
+    s'.slots = s.slots := by
+  cases d <;> rfl
+
+theorem receive4_distinct {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
+    (h : Receive4 cfg s p b s') (d : SlotsDistinct s) : SlotsDistinct s' := by
+  cases h with
+  | whole =>
+      rename_i dispatch
+      rcases ‹_ = _ ∨ (_ ∧ _ = _)› with h1 | ⟨_, h1⟩
+      · subst h1; exact distinct_of_slots (dispatch4_slots dispatch) d
+      · subst h1
+        exact distinct_of_slots (dispatch4_slots dispatch) (distinct_put _ _ _ d)
+  | finish =>
+      rename_i dispatch
+      exact distinct_of_slots (dispatch4_slots dispatch) (distinct_put _ _ _ d)
+  | keep => exact distinct_put _ _ _ d
+  | irregularAbandon | ecnConflict | finishOversize =>
+      exact distinct_of_slots rfl (distinct_put _ _ _ d)
+  | badOption | sourceRouteFailed =>
+      exact distinct_of_slots (by simp only [Machine.report, Machine.drop]; split <;> rfl) d
+  | _ => exact distinct_of_slots rfl d
+
+theorem receive6_distinct {cfg : Config} {s s' : Machine} {p : List UInt8}
+    {limit nh position field : Nat} {first lm fragmented : Bool}
+    (h : Receive6 cfg s p limit nh position field first lm fragmented s')
+    (d : SlotsDistinct s) : SlotsDistinct s' := by
+  induction h with
+  | upper => rename_i dispatch; exact distinct_of_slots (dispatch6_slots dispatch) d
+  | atomic => rename_i ih; exact ih d
+  | finish => rename_i ih; exact ih (distinct_put _ _ _ d)
+  | keep => exact distinct_put _ _ _ d
+  | overlap | oversizeRemove | inconsistentRemove | ecnConflict | finishTooLong =>
+      exact distinct_of_slots rfl (distinct_put _ _ _ d)
+  | problem | unaligned | tooLong | headless =>
+      exact distinct_of_slots (by simp only [Machine.report, Machine.drop]; split <;> rfl) d
+  | _ => exact d
+
+/-- Every step keeps the slot keys distinct. -/
+theorem transition_distinct {cfg : Config} {s s' : Machine} {m : Message}
+    (h : Transition cfg s m s') (d : SlotsDistinct s) : SlotsDistinct s' := by
+  cases h with
+  | packet4 =>
+      rename_i r handled
+      exact distinct_of_slots (icmpDrain_slots handled) (receive4_distinct r d)
+  | packet6 =>
+      rename_i r handled
+      exact distinct_of_slots (icmpDrain_slots handled) (receive6_distinct r d)
+  | tick =>
+      rename_i handled
+      rw [SlotsDistinct, icmpDrain_slots handled]
+      exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | tickFull => exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | portUnreachable4 =>
+      rename_i handled
+      exact distinct_of_slots ((icmpDrain_slots handled).trans
+        (by simp [Machine.forgetDelivery])) d
+  | portUnreachable6 =>
+      rename_i handled
+      exact distinct_of_slots ((icmpDrain_slots handled).trans
+        (by simp [Machine.forgetDelivery])) d
+  | _ => exact distinct_of_slots rfl d
+
+/-- An admitted step keeps the slot keys distinct; a congested one changes
+nothing. -/
+theorem admitted_distinct {cfg : Config} {s s' : Machine} {m : Message}
+    (h : Admitted cfg s m s') (d : SlotsDistinct s) : SlotsDistinct s' := by
+  cases h with
+  | accept action => exact transition_distinct action d
+  | congested => exact d
+
 /-! ## Identification over a run (RFC 6864 4.3; RFC 8200 4.5)
 
 `recent` holds each Identification this host used for a fragmentable datagram
@@ -4164,6 +4313,7 @@ theorem config_valid : config.Valid := by
     { mtu4 := by decide, mtu6 := by decide
       emtu4 := by decide, emtu6 := by decide
       timeout4 := by decide, slots := by decide, mdl := by decide
+      rows := by decide, history := fun _ => by decide
       ttl := by decide, hopLimit := by decide
       errorRate := by decide, errorBurst := by decide
       probeInterval := by decide, pmtuAge := ?_

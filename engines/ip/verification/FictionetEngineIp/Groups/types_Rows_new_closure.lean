@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.config_age_valid
+public import FictionetEngineIp.Groups.config_tables_valid
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_IcmpOut
@@ -104,7 +104,7 @@ def engine.Ip.new
   (host : config.Config) (now : Std.U64) :
   Result (Option (engine.Ip B Q S F H))
   := do
-  let b ← config.valid host S
+  let b ← config.valid host S Q H
   if b
   then
     if now >= engine.TIME_LIMIT

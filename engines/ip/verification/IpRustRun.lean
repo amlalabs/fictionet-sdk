@@ -72,8 +72,9 @@ macro "num" : term => `(by simp [host, own])
 
 -- `num` names both definitions for every check; each check reads only one.
 set_option linter.unusedSimpArgs false in
-theorem host_checks : Checks host 2#usize := by
-  refine ⟨num, num, num, num, num, num, num, num, num, num, num, num, num, num, ?_, ?_, ?_, ?_⟩
+theorem host_checks : Checks host 4#usize 2#usize 4#usize := by
+  refine ⟨num, num, num, num, num, num, num, num, num, num, num, num, num, num, ?_, ?_, ?_, ?_,
+    by simp, fun on => by simp [host] at on⟩
   · intro age h; simp [host] at h
   · intro l hl
     simp [listed, host, Array.make_val] at hl

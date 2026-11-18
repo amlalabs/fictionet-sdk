@@ -52,7 +52,8 @@ theorem free_slot_end {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
   simp [end_ge rel]
 
 /-- Queueing the refusal of a setting: on success the spec emits the refusal
-from the related state; otherwise nothing changed. -/
+from the related state and the result fits; otherwise nothing changed and the
+result does not fit (the upper queue is full or the budget is spent). -/
 theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (v : U32) :
@@ -60,7 +61,7 @@ theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
       if r = true then
         (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) ∧
           Rel bytes s' (m.emit (.refusedSetting v.val))
-      else s' = s := by
+      else s' = s ∧ ¬ (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) := by
   obtain ⟨xs, held, hm⟩ := rel.received
   have room := rel.room
   unfold engine.Ip.emit engine.Ip.emit_freeing
@@ -73,7 +74,14 @@ theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
   rw [hn, bind_ok]
   by_cases full : n ≥ Q
   · simp only [full, ↓reduceIte]
-    exact ⟨false, s, rfl, rfl, by simp⟩
+    refine ⟨false, s, rfl, rfl, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine ⟨by trivial, fun fit => ?_⟩
+    have row := fit.2.1
+    have nq : Q.val ≤ n.val := (UScalar.le_equiv _ _).mp full
+    simp only [IpSpec.Machine.emit, List.length_append, List.length_singleton, hm,
+      List.length_map, conf] at row
+    omega
   have open_row : n.val < Q.val := by
     have : ¬ Q.val ≤ n.val := fun h => full ((UScalar.le_equiv _ _).mpr h)
     omega
@@ -127,7 +135,37 @@ theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     · exfalso
       omega
   · simp only [fits, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨false, s, rfl, rfl, by simp⟩
+    refine ⟨false, s, rfl, rfl, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine ⟨by trivial, fun fit => fits ((UScalar.le_equiv _ _).mpr ?_)⟩
+    have budget := fit.1
+    rw [storage_emit, rel.storage] at budget
+    simp only [IpSpec.Output.storage, conf] at budget
+    omega
+
+/-- A setting out of range has one spec result, the queued refusal. It is
+not a lower input, so when that result does not fit no step is admitted. -/
+theorem setTtl_none {cfg : IpSpec.Config} {m : IpSpec.Machine} {v : Nat}
+    (bad : ¬ (0 < v ∧ v ≤ 255)) (full : ¬ (m.emit (.refusedSetting v)).Fits cfg) :
+    ¬ ∃ m', IpSpec.Admitted cfg m (.setTtl v) m' := by
+  rintro ⟨m', h⟩
+  cases h with
+  | accept t room =>
+    cases t with
+    | setTtl _ ok => exact bad ok
+    | setTtlRefused => exact full room
+  | congested lower => exact (lower : False)
+
+theorem setHopLimit_none {cfg : IpSpec.Config} {m : IpSpec.Machine} {v : Nat}
+    (bad : 255 < v) (full : ¬ (m.emit (.refusedSetting v)).Fits cfg) :
+    ¬ ∃ m', IpSpec.Admitted cfg m (.setHopLimit v) m' := by
+  rintro ⟨m', h⟩
+  cases h with
+  | accept t room =>
+    cases t with
+    | setHopLimit _ ok => omega
+    | setHopLimitRefused => exact full room
+  | congested lower => exact (lower : False)
 
 /-- RFC 1122 3.2.1.7: the translated `set_ttl` refines `Message.setTtl`. -/
 theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
@@ -136,7 +174,7 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
     ∃ r s', engine.Ip.set_ttl inst s v = ok (r, s') ∧ s'.config = s.config ∧
       if r = true then ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setTtl v.val) m' ∧
         Rel bytes s' m'
-      else s' = s := by
+      else s' = s ∧ ¬ ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setTtl v.val) m' := by
   unfold engine.Ip.set_ttl
   by_cases inRange : 0 < v.val ∧ v.val ≤ 255
   · have pos : v > 0#u32 := (UScalar.lt_equiv _ _).mpr (by simpa using inRange.1)
@@ -164,10 +202,12 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
         s'.config = s.config ∧
         if r = true then ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setTtl v.val) m' ∧
           Rel bytes s' m'
-        else s' = s := by
+        else s' = s ∧ ¬ ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setTtl v.val) m' := by
       refine ⟨r, s', e, cfg, ?_⟩
       cases r with
-      | false => simpa using out
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+        exact ⟨out.1, setTtl_none inRange out.2⟩
       | true =>
         simp only [↓reduceIte] at out ⊢
         exact ⟨_, .accept (.setTtlRefused m v.val inRange) out.1, out.2⟩
@@ -186,7 +226,8 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
     ∃ r s', engine.Ip.set_hop_limit inst s v = ok (r, s') ∧ s'.config = s.config ∧
       if r = true then ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setHopLimit v.val) m' ∧
         Rel bytes s' m'
-      else s' = s := by
+      else s' = s ∧
+        ¬ ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setHopLimit v.val) m' := by
   unfold engine.Ip.set_hop_limit
   by_cases inRange : v.val ≤ 255
   · have small : v ≤ 255#u32 := (UScalar.le_equiv _ _).mpr (by simpa using inRange)
@@ -210,7 +251,9 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
     obtain ⟨r, s', e, cfg, out⟩ := emit_refused bytes inst s m rel v
     refine ⟨r, s', e, cfg, ?_⟩
     cases r with
-    | false => simpa using out
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      exact ⟨out.1, setHopLimit_none (by omega) out.2⟩
     | true =>
       simp only [↓reduceIte] at out ⊢
       exact ⟨_, .accept (.setHopLimitRefused m v.val (by omega)) out.1, out.2⟩
