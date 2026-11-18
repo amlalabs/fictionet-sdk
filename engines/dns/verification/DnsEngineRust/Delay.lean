@@ -145,6 +145,20 @@ theorem route_delay_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
   rw [← hvv, ← h.agrees.udpMinimum]
   exact hdok
 
+/-- Every lookup holds at most `workLimit` transmissions: they are sends
+(`RowOk.attempts`) and the sends are at most `workLimit` (`RowOk.work`). -/
+theorem Rel.attemptsWork {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+    ∀ q ∈ s.lookups, q.attempts.length ≤ cfg.workLimit := by
+  intro q hq
+  rw [h.lookups] at hq
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+  have hok := h.rows p hp
+  have h1 := hok.attempts
+  have h2 := hok.work
+  rw [pendView_attempts, List.length_map, rowAttempts, List.length_take]
+  omega
+
+#print axioms Rel.attemptsWork
 #print axioms predicted_spec
 #print axioms udp_delay_spec
 #print axioms route_delay_spec
