@@ -187,6 +187,9 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.S
   capS : S.val ≤ 64
   ports : cfg.maxLookups * cfg.workLimit + cfg.excludedPorts.length < 64512
   clock : st.now.val < clockLimit
+  /-- The TCP wait is below the clock limit (`Dns::new` refuses a longer
+  one), so an open's deadline and a TCP send's retry time fit a `u64`. -/
+  tcpWait : st.config.tcp_wait.val < clockLimit
   now : s.now = st.now.val
   zones : s.zones = []
   asked : s.asked = []
