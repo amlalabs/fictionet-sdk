@@ -211,12 +211,13 @@ public def personToken (aud : Name := resource) : Jwt fixture :=
 public def config (key : Key := sender) : AgentConfig fixture :=
   ⟨key, agentToken, fun now token req => some (signed key now (.jwt token) req), issueFields⟩
 
-private def withResourceFetch (state : Resource fixture profile) (now : Time) : Interface fixture :=
-  { interface with loadDocument := fun reference =>
+private def withResourceFetch (state : Resource fixture profile) (now : Time)
+    (api : Interface fixture := interface) : Interface fixture :=
+  { api with loadDocument := fun reference =>
     let request : Request fixture :=
       ⟨.get, ⟨resource, reference.uri⟩, none, none, none, .fetch reference.uri⟩
     let signature := signed serverKey now (.server personServer .person serverKey.id) request
-    match (Resource.step profile interface state ⟨now, 0, 0, 0⟩
+    match (Resource.step profile api state ⟨now, 0, 0, 0⟩
       {request with signature := some signature}).2 with
     | .document document => some document
     | _ => none }
@@ -261,13 +262,13 @@ private structure Prepared where
   request : Request fixture
   agentState : AgentState fixture
 
-private def beginPerCall (delivery : Delivery) :
+private def beginPerCall (delivery : Delivery) (api : Interface fixture := interface) :
     Except Error (Resource fixture profile × AgentState fixture × Request fixture) := do
   let (authorized, classToken) ← classAuthorization
   let (awaitResource, .resource invoke) ←
     agentStart profile interface (config sender) 20 authorized invokeEndpoint classToken
       (.invoke call) | throw .invalidInput
-  let resourceApi := {interface with chooseDelivery := fun _ => delivery}
+  let resourceApi := {api with chooseDelivery := fun _ => delivery}
   let (resourceState, challenge) :=
     Resource.step profile resourceApi {} ⟨20, 130, 121, 131⟩ invoke
   let (awaitPerson, some (.person issue)) ←
@@ -275,16 +276,17 @@ private def beginPerCall (delivery : Delivery) :
       | throw .invalidInput
   return (resourceState, awaitPerson, issue)
 
-private def prepare (delivery : Delivery) : Except Error Prepared := do
-  let (resourceState, awaitPerson, issue) ← beginPerCall delivery
+private def prepare (delivery : Delivery) (api : Interface fixture := interface) :
+    Except Error Prepared := do
+  let (resourceState, awaitPerson, issue) ← beginPerCall delivery api
   let (personState, pending) :=
-    PersonServer.step profile (withResourceFetch resourceState 21) {} ⟨21, 0, 110, 132⟩ issue
+    PersonServer.step profile (withResourceFetch resourceState 21 api) {} ⟨21, 0, 110, 132⟩ issue
   let (waitPerson, none) ← agentPersonReply profile interface (config sender) 22 awaitPerson pending
     | throw .invalidInput
   let (afterPoll, some (.person poll)) ← agentPoll (config sender) 24 waitPerson
     | throw .invalidInput
   let approved := personState.decide 23 132 .approve
-  let (_, issued) := PersonServer.step profile interface approved ⟨24, 133, 110, 0⟩ poll
+  let (_, issued) := PersonServer.step profile api approved ⟨24, 133, 110, 0⟩ poll
   let .issued grant _ (some audit) := issued | throw .missingGrant
   if audit.reference ≠ callRef then throw .invalidDocument
   let (next, outbound) ← agentPersonReply profile interface (config sender) 25 afterPoll issued
@@ -309,9 +311,9 @@ public theorem held_call_executes : execute .hold202 = .ok (.executed 72) := by 
 set_option maxRecDepth 4096 in
 public theorem retried_call_executes : execute .retry401 = .ok (.executed 72) := by rfl
 
-private def requestError (r : Resource fixture profile) (now : Time) (request : Request fixture) :
-    Except Error Unit :=
-  match (Resource.step profile interface r ⟨now, 0, 0, 0⟩ request).2 with
+private def requestError (r : Resource fixture profile) (now : Time) (request : Request fixture)
+    (api : Interface fixture := interface) : Except Error Unit :=
+  match (Resource.step profile api r ⟨now, 0, 0, 0⟩ request).2 with
   | .failed error => .error error
   | _ => .ok ()
 
@@ -392,6 +394,38 @@ public def wrongParameters : Except Error Unit := do
 
 set_option maxRecDepth 4096 in
 public theorem retry_rejects_different_parameters : wrongParameters = .error .badParameters := by rfl
+
+-- The marker stands for a digest-valued parameter in the approved proposal.
+-- The fixture's inline equality deliberately identifies 72 and 73, but the
+-- digest marker for 72 accepts only the original representation.
+private def digestProposal : Document fixture :=
+  let proposed := {call with parameters := 74}
+  ⟨callRef, callFields proposed, .proposal proposed⟩
+
+private def digestParameters (actual proposed : Call fixture) : Prop :=
+  if proposed.parameters = 74 then actual.parameters = 72
+  else actual.parameters = proposed.parameters ∨
+    (actual.parameters = 73 ∧ proposed.parameters = 72)
+
+private def digestFixture : Interface fixture :=
+  { interface with
+    createProposal := fun _ => some digestProposal
+    validDocument := fun d => d.reference = digestProposal.reference ∧ d.bytes = digestProposal.bytes
+    documentOK := fun _ => inferInstance
+    sameParameters := digestParameters
+    parametersOK := fun _ _ => by unfold digestParameters; infer_instance }
+
+public def retryAgainstDigestProposal (parameters : Name) : Except Error Unit := do
+  let prepared ← prepare .retry401 digestFixture
+  let changed := {prepared.request with body := .invoke {call with parameters}}
+  let request ← signAgentRequest (config sender) 27 prepared.grant changed
+  requestError prepared.resourceState 27 request digestFixture
+
+set_option maxRecDepth 4096 in
+public theorem retry_checks_the_approved_proposal :
+    retryAgainstDigestProposal 72 = .ok () ∧
+      retryAgainstDigestProposal 73 = .error .badParameters := by
+  exact ⟨rfl, rfl⟩
 
 public def checkExpiredGrant : Except Error Unit := do
   let p ← prepare .hold202
