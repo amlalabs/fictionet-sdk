@@ -1,5 +1,15 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 17 in one paragraph: the Fable round-16 finding fixed.
+`reached_lease_rust` (its conclusion was what the view already gave) is
+replaced by `reached_boot_rust`, which states the boot itself: a Rust
+lease in any slot of a client reached by a realistic run of fitting
+actions, saved by the host, is booted with by any reached client of the
+same configuration, and the Rust step is the `ClientTransitionFirst` the
+spec allows. Witness run 11 (`DhcpClientWitnessSaved`, `saved_reboot`)
+takes the admission from run 1 itself. No Astra finding is new. The
+client side stays closed; what remains is under "Remaining".
+
 Round 16 in one paragraph: the Fable round-15 finding fixed (the Rust's
 choice of offer is now named after every action, not only a tick:
 `ClientPumpFirst`, `ClientOperationFirst`, `ClientTransitionFirst`, carried
@@ -118,6 +128,40 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 17 verdicts (Fable check of round 16, Astra findings)
+
+Fable check of round 16, one finding: `reached_lease_rust` concluded
+`∃ rl, leaseOf readSlice s rl = l`, which the view gives for each of the
+four slots without `hf` or `hreal`. Re-confirmed against `view`
+(`DhcpClientView.lean`: `lease`, `remembered`, `candidate` and
+`releasing` are maps of the Rust slots). Fixed as Fable said, statement
+stronger (bde7ac9cbd):
+- `reached_boot_rust` (`DhcpClientLeaseFits`): for `Reached readSlice c r
+  s a acts os` with fitting, realistic `acts` and a Rust lease `L` in
+  `s.lease`, `s.remembered`, `s.candidate` or `s.releasing` (the value a
+  host saves from the translated client), and any `Reached readSlice c r2
+  s2 a2 acts2 os2` (any capacities, any entropy) with `SpecWithin` and a
+  spec transition for `boot (some (leaseOf s L))`: the Rust step is `(some
+  ob, some s')`, a `ClientTransitionFirst` to the view of `s'`, and `s'`
+  is reached by `acts2 ++ [boot]`. `hf` and `hreal` give `Fits` through
+  `run_boot_fits`, which `step_taken_fits` needs; `step_first` names the
+  transition.
+- `start_reached` (`DhcpClientObligations`): the start of `rustClient`
+  is reached with the empty run; `reachable_reached` uses it.
+  `discover_offer` and `lease_bound` now name their runs (`offerActs`,
+  `boundActs`) in place of an existential list (stronger).
+- Witness run 11 (`DhcpClientWitnessSaved`, `saved_reboot`): run 1's
+  BOUND client holds a Rust lease `L` with `leaseOf s10 L = x7.lease`;
+  `bound_fits` (its ten actions fit, two messages read from concrete
+  payloads) and `bound_realistic`; a new client from the start is booted
+  with the saved lease through `reached_boot_rust`: consumed, REBOOTING
+  with the DHCPREQUEST for run 1's address queued (`sv1`), `Reachable`
+  (its admission from `run_boot_fits` on run 1), reached by the
+  one-action run. No `LeaseFits` is proved by hand.
+
+Astra file re-read: no section after the hourly 20261118-1441 one, which
+round 16 verdicted. Nothing new.
 
 ## Round 16 verdicts (Fable check of round 15, Astra findings)
 
@@ -984,6 +1028,18 @@ change):
   `DhcpClientWitnessTwo`); `collect_only` generic over the configuration.
 - Astra DHCP-H1 of 1441 (a83c1656c6): `DhcpClientLeaseFits`.
 
+Round 17, over the translation, standard axioms only (no Rust change):
+- Fable fix (bde7ac9cbd): `reached_boot_rust`, `start_reached`,
+  `offerActs`, `boundActs`, witness run 11 (`DhcpClientWitnessSaved`).
+
+Round 17 checks on bde7ac9cbd: fmt, clippy -D warnings, tests (13 pass),
+`xtask aeneas` and `--check` (every crate unchanged), `lake build
+--wfail` of every target, and the gate (`engines/dhcp/verification` and
+`udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795044325105772590.json` names this
+worktree and its private Aeneas library). Main had not moved
+(64c137f81d); `rebuild/lints` and `rebuild/benches` are not in main.
+
 Round 16 checks on 5119f69aef: fmt, clippy -D warnings, tests (13 pass),
 `xtask aeneas` and `--check` (every crate unchanged), `lake build
 --wfail` of every target, and the gate (`engines/dhcp/verification` and
@@ -995,7 +1051,8 @@ worktree and its private Aeneas library). Main had not moved
 ## Remaining, in the brief's order
 
 Every step of the brief is done: steps 1 to 7, corrections 1 to 6, and
-witness runs 1 to 10, plus the optional saved-lease closure (round 16).
+witness runs 1 to 11, plus the optional saved-lease closure (round 16)
+and its Rust boot (round 17).
 The client side is closed: every spec input has Rust and a two-sided step
 theorem over `Related ∧ Inv ∧ Settled`, `client_obligations` holds, and
 the theorems name the successor the Rust takes where the spec allows
@@ -1009,8 +1066,9 @@ several. What remains is outside the client:
 2. `sendSound` and `sendComplete` rest on the encoder parameter
    (`Dhcp.Interface.CodecObligations dec enc`) until the encoder lane's
    Rust encoder exists (decision 9).
-3. Benchmarks: not touched; move to divan with the shared bench-support
-   crate once `rebuild/benches` is in main. Strict lints once
+3. Benchmarks: `benches/client.rs` already runs on divan and main's
+   `bench-support` (289a8b206a); pick up any later change of the pattern
+   once `rebuild/benches` is in main. Strict lints once
    `rebuild/lints` is in main (decision 12: after the top theorem, which
    the client now has).
 
