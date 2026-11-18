@@ -13,7 +13,7 @@ public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 public import FictionetEngineDhcp.Groups.Client_expire
-public import FictionetEngineDhcp.Groups.Client_locate
+public import FictionetEngineDhcp.Groups.Client_configure_loop
 public import FictionetEngineDhcp.Groups.Client_vendor_notices
 public import FictionetEngineDhcp.Groups.Client_fuzz
 @[expose] public section
@@ -76,7 +76,7 @@ def Client.accept_ack
         self entropy facts times
     let (configuration, self1) ←
       Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-        (some message) message.reading.header.yiaddr
+        message message.reading.header.yiaddr
     let i ← self1.entropy_index + 1#u64
     let self2 ←
       Client.vendor_notices coreconvertAsRefBSliceU8Inst corecloneCloneInst
