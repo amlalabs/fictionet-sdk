@@ -272,6 +272,12 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   clientRequests : ∀ id r, a.streams id = some r → r.kind = .request → c.role = .server
   requestsOpen : ∀ id r, a.streams id = some r → r.kind = .request →
     r.receivingOpen = true ∧ id % 4 < 2 ∧ Http3Engine.localStreamId c id = false
+  /-- Peer rows stay within the stream credit granted (`PeerOpenCredit`). -/
+  peerBound : Http3Engine.peerRowCount c a true ≤ c.maxBidirectional ∧
+    Http3Engine.peerRowCount c a false ≤ c.maxUnidirectional
+  /-- Every local row is a critical stream's. -/
+  localCritical : ∀ id r, a.streams id = some r → Http3Engine.localStreamId c id = true →
+    r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder
 
 /-- `Core` and the capacity bound: a reachable state. -/
 structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
