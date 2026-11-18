@@ -20,6 +20,27 @@ members = [
 ]
 resolver = "3"
 
+# Every crate takes these with `[lints] workspace = true`. Function size limits
+# are in clippy.toml. A translated crate allows, at the top of its lib.rs, the
+# lints whose fix Aeneas cannot translate, each with the Aeneas limit named.
+[workspace.lints.rust]
+# Deny, not forbid: bench-support reads the CPU's instruction counter through
+# libc, and allows unsafe code at those two calls only.
+unsafe_code = "deny"
+missing_docs = "deny"
+unused_qualifications = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+# The nursery lints left out. This one fires on comparisons whose operands
+# differ on purpose (`a.end <= b.start || a == b`): it guesses at bugs from
+# the names alone.
+suspicious_operation_groupings = "allow"
+
 [workspace.package]
 version = "0.1.0"
 # The pinned toolchain in rust-toolchain.toml: the only Rust the SDK is
