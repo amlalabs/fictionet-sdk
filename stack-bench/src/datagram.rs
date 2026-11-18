@@ -1,10 +1,11 @@
-//! UDP datagrams across core's network medium. Each host is
-//! `Stack<Ipv4, UdpLayer>`: the UDP engine, wrapped with the layer
-//! contract, over a stand-in for the IP engine. The network takes whole IP
-//! packets from each host's port and delivers them to the port its routes
-//! name. A guest sits behind the gateway port: what the network delivers
-//! there goes onto an Ethernet link as a frame, and the guest's frames come
-//! off it into the network.
+//! UDP datagrams across core's network medium.
+//!
+//! Each host is `Stack<Ipv4, UdpLayer>`: the UDP engine, wrapped with the
+//! layer contract, over a stand-in for the IP engine. The network takes
+//! whole IP packets from each host's port and delivers them to the port its
+//! routes name. A guest sits behind the gateway port: what the network
+//! delivers there goes onto an Ethernet link as a frame, and the guest's
+//! frames come off it into the network.
 
 use std::collections::VecDeque;
 
@@ -22,13 +23,17 @@ use crate::{Counted, Queued};
 /// A packet's octets from `start` on: a datagram as IP hands it up keeps
 /// the whole packet and skips the IP header, so nothing is copied.
 pub struct Packet {
+    /// The whole packet.
     pub bytes: Vec<u8>,
+    /// Where the octets this packet stands for begin.
     pub start: usize,
 }
 
 impl Packet {
-    pub fn new(bytes: Vec<u8>) -> Self {
-        Packet { bytes, start: 0 }
+    /// All of `bytes`.
+    #[must_use]
+    pub const fn new(bytes: Vec<u8>) -> Self {
+        Self { bytes, start: 0 }
     }
 }
 
@@ -70,14 +75,18 @@ type Engine = Udp<HostIp, Packet, 2, ROWS>;
 /// What UDP gives its applications: the answer to a command, or a
 /// datagram for the one bound port.
 pub enum ToApplication {
+    /// The engine's answer to a command.
     Answer(Answer),
+    /// A datagram, or an ICMP error report, for the bound port.
     Delivery(Delivery<Packet>),
 }
 
-/// The UDP engine with the layer contract: what it gives each way waits in
-/// a queue until the stack pulls it. The engine gives one output at a time
-/// and hands deliveries out by binding, so the wrapper moves them out after
-/// each step. It reads deliveries for the one port its application binds.
+/// The UDP engine with the layer contract.
+///
+/// What it gives each way waits in a queue until the stack pulls it. The
+/// engine gives one output at a time and hands deliveries out by binding,
+/// so the wrapper moves them out after each step. It reads deliveries for
+/// the one port its application binds.
 pub struct UdpLayer {
     udp: Box<Engine>,
     bound: Option<Binding>,
@@ -85,18 +94,38 @@ pub struct UdpLayer {
     down: VecDeque<Down<IpOutput<Packet>>>,
 }
 
+/// A UDP engine for the host at `address`, on the heap.
+///
+/// # Panics
+///
+/// If the fixed settings here are not valid for the engine.
+#[allow(
+    clippy::large_stack_frames,
+    reason = "the engine's constructor returns it by value, so it passes through this \
+              frame once on its way into the box; the engine has no in-place constructor"
+)]
+fn engine(address: u32) -> Box<Engine> {
+    let config = Config {
+        receive_buffer: (ROWS - 1) * 8,
+        report_capacity: 1,
+        ephemeral_low: 49152,
+        ephemeral_high: 65535,
+        report_unreachable: false,
+        require_checksum: true,
+    };
+    Box::new(Udp::new(config, HostIp(address)).expect("valid settings"))
+}
+
 impl UdpLayer {
+    /// The layer for the host at IPv4 `address`, with nothing bound.
+    ///
+    /// # Panics
+    ///
+    /// If the fixed settings here are not valid for the engine.
+    #[must_use]
     pub fn new(address: u32) -> Self {
-        let config = Config {
-            receive_buffer: (ROWS - 1) * 8,
-            report_capacity: 1,
-            ephemeral_low: 49152,
-            ephemeral_high: 65535,
-            report_unreachable: false,
-            require_checksum: true,
-        };
-        UdpLayer {
-            udp: Box::new(Udp::new(config, HostIp(address)).expect("valid settings")),
+        Self {
+            udp: engine(address),
             bound: None,
             up: VecDeque::new(),
             down: VecDeque::new(),
@@ -207,10 +236,11 @@ impl Wake for UdpLayer {
     }
 }
 
-/// The stand-in for the IP engine: it writes an IPv4 header in front of
-/// each datagram UDP sends, and reads the header off each packet the
-/// network delivers, with the IP codec. It does no routing, fragmenting,
-/// reassembly, options or ICMP.
+/// The stand-in for the IP engine.
+///
+/// It writes an IPv4 header in front of each datagram UDP sends, and reads
+/// the header off each packet the network delivers, with the IP codec. It
+/// does no routing, fragmenting, reassembly, options or ICMP.
 #[derive(Default)]
 pub struct Ipv4 {
     up: VecDeque<Up<IpInput<Packet>>>,
@@ -227,6 +257,11 @@ fn v4(address: &Address) -> [u8; 4] {
 }
 
 /// An IPv4 packet carrying `header` and `payload`, the UDP datagram.
+///
+/// # Panics
+///
+/// If the datagram is longer than an IPv4 packet holds.
+#[must_use]
 pub fn ipv4_packet(
     source: [u8; 4],
     destination: [u8; 4],
@@ -236,7 +271,7 @@ pub fn ipv4_packet(
     let length = header.len() + payload.len();
     let ip = Ipv4Header {
         traffic_class: 0,
-        payload_length: length as u16,
+        payload_length: u16::try_from(length).expect("a datagram one IPv4 packet holds"),
         identification: 0,
         dont_fragment: true,
         more_fragments: false,
@@ -365,9 +400,11 @@ pub type Host = Stack<
     Convert<IpInput<Packet>, IpInput<Packet>, IpOutput<Packet>, IpOutput<Packet>>,
 >;
 
-/// The addresses: host A, host B, and the guest behind the gateway.
+/// Host A's IPv4 address.
 pub const A: u32 = 0x0a00_0001;
+/// Host B's IPv4 address.
 pub const B: u32 = 0x0a00_0002;
+/// The IPv4 address of the guest behind the gateway.
 pub const GUEST: u32 = 0x0a00_0003;
 const PORT: u16 = 5000;
 const GUEST_MAC: [u8; 6] = [2, 0, 0, 0, 0, 3];
@@ -378,15 +415,21 @@ pub const MTU: usize = 1500;
 /// Where each kind of work went, in instructions, when counting.
 #[derive(Default, Debug, Clone, Copy)]
 pub struct Shares {
+    /// The two hosts' UDP layers.
     pub udp: f64,
+    /// The two hosts' IPv4 stand-ins.
     pub ip: f64,
+    /// The network's steps.
     pub network: f64,
+    /// The Ethernet link to the guest, both ways.
     pub link: f64,
 }
 
 /// Two hosts and a guest on one network.
 pub struct World {
+    /// Host A, which sends.
     pub a: Host,
+    /// Host B, which host A sends to.
     pub b: Host,
     network: Network<Vec<u8>>,
     ports: [usize; 3],
@@ -398,8 +441,9 @@ pub struct World {
     /// The work of the network and the link, counted when the world is.
     network_work: Counted<()>,
     link_work: Counted<()>,
-    /// Datagrams each application read, and their data octets.
+    /// Datagrams the applications read.
     pub received: u64,
+    /// The data octets of those datagrams.
     pub octets: u64,
     /// Whether every datagram read held the data sent.
     pub intact: bool,
@@ -427,6 +471,12 @@ impl World {
     /// Hosts and a guest that exchange `size`-octet datagrams. With
     /// `counting`, each layer, the network and the link count their
     /// instructions.
+    ///
+    /// # Panics
+    ///
+    /// If the fixed settings here do not make engines, bindings and
+    /// routes.
+    #[must_use]
     pub fn new(size: usize, counting: bool) -> Self {
         let wrap_ip = |ip: Ipv4| {
             if counting {
@@ -468,7 +518,7 @@ impl World {
                 Counted::plain(())
             }
         };
-        World {
+        Self {
             a,
             b,
             network: Network::new(config),
@@ -483,7 +533,7 @@ impl World {
             octets: 0,
             intact: true,
             dropped: 0,
-            payload: (0..size).map(|i| (i % 251) as u8).collect(),
+            payload: (0..=250).cycle().take(size).collect(),
         }
     }
 
@@ -505,6 +555,11 @@ impl World {
 
     /// Host A's application sends one datagram to host B's, and the world
     /// steps until B's application has read it.
+    ///
+    /// # Panics
+    ///
+    /// If UDP refuses the send, or the world stops moving before the
+    /// datagram arrives.
     pub fn a_to_b(&mut self) {
         self.send(B);
         let target = self.received + 1;
@@ -515,6 +570,11 @@ impl World {
 
     /// Host A's application sends one datagram to the guest, and the world
     /// steps until its frame leaves the gateway.
+    ///
+    /// # Panics
+    ///
+    /// If UDP refuses the send, or the world stops moving before the frame
+    /// leaves.
     pub fn a_to_guest(&mut self) {
         self.send(GUEST);
         let target = self.frames.len() + 1;
@@ -525,10 +585,15 @@ impl World {
 
     /// The guest sends one frame, carrying a datagram to host A's port, and
     /// the world steps until A's application has read it.
+    ///
+    /// # Panics
+    ///
+    /// If the network refuses the packet, or the world stops moving before
+    /// the datagram arrives.
     pub fn guest_to_a(&mut self, frame: &[u8]) {
         let packet = self.link_in(frame);
         let mut dropped = 0u64;
-        let mut one = Some(packet).into_iter();
+        let mut one = std::iter::once(packet);
         let mut source = fictionet_core::FromIter(&mut one);
         let gateway = self.ports[2];
         self.network_work.measure(|| {
@@ -565,10 +630,10 @@ impl World {
 
     /// The link from the guest: the IP packet in a frame, read with the
     /// Ethernet codec.
-    fn link_in(&mut self, frame: &[u8]) -> Vec<u8> {
+    fn link_in(&self, frame: &[u8]) -> Vec<u8> {
         self.link_work.measure(|| {
             let found = ethernet::decode(frame).expect("a frame");
-            assert!(found.destination == GATEWAY_MAC);
+            assert_eq!(found.destination, GATEWAY_MAC);
             match found.payload {
                 ethernet::Payload::Typed(0x0800, span) => {
                     let data = &frame[span.start..span.end];
@@ -639,7 +704,7 @@ impl World {
     }
 
     fn up(host: &mut Host, delivery: net::Delivery<Vec<u8>>) {
-        let mut one = Some(Up(delivery)).into_iter();
+        let mut one = std::iter::once(Up(delivery));
         SM::<Up<net::Delivery<Vec<u8>>>>::step(
             host,
             Time(0),
@@ -681,6 +746,11 @@ impl World {
 
     /// A frame the guest sends: a datagram from the guest's port to host
     /// A's, written by a UDP engine of the guest's own and the IPv4 header.
+    ///
+    /// # Panics
+    ///
+    /// If the guest's engine does not bind its port or send the datagram.
+    #[must_use]
     pub fn guest_frame(&self) -> Vec<u8> {
         let mut guest = UdpLayer::new(GUEST);
         let mut commands = VecDeque::from([Down(Command::Bind {
@@ -729,9 +799,13 @@ impl World {
 
     /// Checks a frame that left for the guest: Ethernet to the guest, IPv4
     /// from A to the guest, UDP to the guest's port, and the data sent.
+    ///
+    /// # Panics
+    ///
+    /// If any of them is not as sent.
     pub fn check_frame(&self, frame: &[u8]) {
         let found = ethernet::decode(frame).expect("a frame");
-        assert!(found.destination == GUEST_MAC);
+        assert_eq!(found.destination, GUEST_MAC);
         let ethernet::Payload::Typed(0x0800, span) = found.payload else {
             panic!("an IPv4 frame");
         };

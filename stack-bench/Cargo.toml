@@ -7,8 +7,8 @@ description = "The whole-stack benchmark: an application's message down through 
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [dependencies]
 fictionet-bench-support = { path = "../bench-support" }
