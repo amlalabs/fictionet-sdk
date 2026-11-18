@@ -3,6 +3,8 @@ module
 public import JoseSnapshotChains
 public import JoseProtoFacts
 public import JoseNumericDateAgreement
+public import JoseSharedBase64Encode
+public import JoseThumbprintCodec
 public import JsonProtoSpec.IndexedMeaning
 public import JsonProtoSpec.IndexedFits
 public import JsonProtoSpec.GeneralWireTrace
@@ -388,6 +390,32 @@ theorem shared_typed_jwk_acceptance {capacity : Usize} {source : Slice U8} {limi
     have sameMembers := decoded_object_members_unique decoded' decoded meaning' meaning
     subst members'
     exact agreement.mpr grammar
+
+/-- A JWK decoded by the Rust entry point has the public members required
+by RFC 7638. The Rust thumbprint hashes exactly their canonical UTF-8 and
+writes the unpadded base64url SHA-256 digest. The optional seed is irrelevant
+to both the hash input and the digest. -/
+theorem shared_decoded_jwk_thumbprint {H : Type} (hash : jwk.Sha256 H)
+    (hashes : Sha256Agreement hash) {capacity : Usize} {source : Slice U8}
+    {limits : Limits} {key : jwk.Jwk} (decoded : jwk.decode_jwk capacity source limits = ok (.Ok key))
+    (output : Array U8 43#usize) :
+    ∃ document : Document capacity, ∃ members, ∃ input : Array U8 79#usize, ∃ digest final,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      IndexedValue source document.index 0#usize (.object members) ∧
+      jwk.thumbprint_input sharedBase64 key.public (Array.repeat 79#usize 0#u8) = ok (.Ok (), input) ∧
+      JoseProtoSpec.thumbprintInputFromMembers (headerJsonMembers members) = some input.val ∧
+      hash.digest (Array.to_slice input) = ok digest ∧
+      digest.val = CryptoSpec.sha256Digest input.val ∧
+      jwk.thumbprint sharedBase64 hash key.public output = ok (.Ok (), final) ∧
+      JoseProtoSpec.thumbprintFromMembers base64url (headerJsonMembers members) = some final.val := by
+  obtain ⟨document, members, read, meaning, grammar⟩ :=
+    shared_typed_jwk_acceptance.mp ⟨key, decoded, rfl, rfl⟩
+  obtain ⟨input, digest, final, canonicalizes, canonical, hashesInput, digestMeaning, writes, written⟩ :=
+    translated_thumbprint sharedBase64 hash json_base64_encodes hashes key.public output
+  exact ⟨document, members, input, digest, final, read, meaning, canonicalizes,
+    canonical ▸ JoseProtoSpec.thumbprint_input_uses_public_members _ _ _ _ grammar,
+    hashesInput, digestMeaning, writes,
+    written ▸ JoseProtoSpec.thumbprint_uses_public_members _ _ _ _ grammar⟩
 
 private theorem public_jwk_agrees (capacity : Usize) (source : Slice U8) (limits : Limits) (raw : Bytes) :
     (∃ key, jwk.decode_public_jwk capacity source limits = ok (.Ok key) ∧ key.x.val = raw) ↔
