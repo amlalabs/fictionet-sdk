@@ -23,6 +23,7 @@ required by this existing endpoint profile remain so.
 | 2, 4, 4.4.1 | Send and receive the prescribed flights in order; unexpected messages fail. | `nextPhase`, `handshakeChecks`, `Consume`, `ReceiveHandshake`, `LocalFlight` |
 | 2, 4.4.4 | No application send before local Finished except explicit early data; do not deliver ordinary data before peer authentication. | `appAllowed`, `earlyAllowed`, `contentChecks`, `Step.application`, `Step.earlyApplication` |
 | 2.1, 4.1.1 | Abort when no compatible suite, key exchange or credential exists; retry a selected group lacking a share. | `LocalAbortAllowed`, `CommonSuite`, `KnownPsk`, `UsableCredential`, `RetryChecks`, `ServerChecks` |
+| 4.1.1, 4.1.2, 4.2.3 | Send a HelloRetryRequest only when a key exchange stays open after it: a common group with signature_algorithms, or a PSK with a valid binder. | `RetryOpen`, `BinderPsk`, `SentServerHello` |
 | 2.2, 4.2.11 | Each PSK has its fixed hash and early-data parameters. | `Psk`, `SentHello`, `selectedPsk`, `EarlyParameters` |
 | 3, 4, 6 | Lengths, vectors, handshake types and bodies have their exact wire grammar; malformed peer encodings produce decode_error. | `Tls.Grammar.Parses`, `Tls.Body.syn`, `Consume.malformed`, `Step.malformedRecord`, `recordChecks` |
 | 4.1.2 | Initial/retry ClientHello positions are enforced; legacy_version and compression are fixed; unknown offers are ignored. | `nextPhase`, `SentHello`, `helloChecks`, `extChecks` |
@@ -1257,6 +1258,38 @@ def commonHelloChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : 
    (Has sh.exts 43, 70), (ExtIs w sh.exts 43 (.version 0x0304), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
 
+/-- A configured, unexpired PSK the held ClientHello offers at index `i`,
+whose hash is that of a suite both sides support, with an offered key
+exchange mode the server can complete, and whose binder validates against
+the ClientHello as it stands. RFC 8446 sections 4.1.1, 4.2.9, 4.2.11 and
+4.2.11.2. -/
+def BinderPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State) (i : Nat) : Prop :=
+  ∃ o identity p suite info, ExtIs w (helloOf c).exts 41 (.offeredPsks o) ∧
+    o.identities[i]? = some identity ∧ pskByIdentity cfg identity.identity = some p ∧
+    (p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
+    o.binders[i]? = some (binder w k c (helloOf c) p) ∧
+    suite ∈ cfg.suites ∧ suite ∈ (helloOf c).cipherSuites ∧ k.suite suite = some info ∧
+    info.hash = p.hash ∧
+    (modes w (helloOf c) 0 ∨
+      (modes w (helloOf c) 1 ∧ ∃ group ∈ cfg.groups, grouped w (helloOf c) group))
+
+/-- A HelloRetryRequest leaves a handshake the server can complete: an
+(EC)DHE group both sides support with the client's "signature_algorithms"
+for certificate authentication, or a PSK with a valid binder. Section 4.1.2
+lets the second ClientHello change only key_share, early_data, cookie,
+pre_shared_key and padding, so a missing overlap or a missing
+"signature_algorithms" carries over to it, and the abort is owed to the
+first ClientHello: section 4.1.1 "If the server is unable to negotiate a
+supported set of parameters (i.e., there is no overlap between the client
+and server parameters), it MUST abort the handshake"; section 4.2.3 "If a
+server is authenticating via a certificate and the client has not sent a
+"signature_algorithms" extension, then the server MUST abort the handshake
+with a "missing_extension" alert". RFC 8446 sections 4.1.1, 4.1.2, 4.1.4
+and 4.2.3. -/
+def RetryOpen (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
+  ((∃ g ∈ cfg.groups, grouped w (helloOf c) g) ∧ Has (helloOf c).exts 13) ∨
+    ∃ i, BinderPsk w k cfg c i
+
 /-- The sender's rules for a ServerHello or HelloRetryRequest. A
 HelloRetryRequest carries only supported_versions, cookie and key_share,
 and a ServerHello only supported_versions, key_share and pre_shared_key,
@@ -1265,13 +1298,14 @@ MUST only include extensions which are required to establish the
 cryptographic context and negotiate the protocol version"; section 4.1.4;
 the HRR and SH columns of the section 4.2 table). The receive checks let an
 unknown extension type the client sent pass (`placements` has no row for
-it), so without this clause the engine could echo one.
-RFC 8446 sections 4.1.3, 4.1.4 and 4.2. -/
+it), so without this clause the engine could echo one. A HelloRetryRequest
+is sent only when the handshake stays open after it (`RetryOpen`).
+RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2 and 4.2.3. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
   (if sh.random = w.retryRandom then
-    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups)
+    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c
    else sh.random = k.fresh c.randomCounter 32 ∧
     ∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
       ∃ secret, (entry.group, secret) ∈ c.localShares ∧

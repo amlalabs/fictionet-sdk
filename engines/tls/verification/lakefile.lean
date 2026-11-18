@@ -95,8 +95,14 @@ package tlsSpec where
 -- Spec done check 2: a run's second ClientHello meets Tls.SecondClientHelloOk.
 @[default_target] lean_lib TlsHelloRun
 
--- Spec done check 2: the engine's HelloRetryRequest meets Tls.HelloRetryRequestOk.
+-- Spec done check 2: the server policy an engine server stands for.
+@[default_target] lean_lib TlsServerPolicy
+
+-- Spec done check 2: the engine's HelloRetryRequest meets Tls.ServerReplyOk.
 @[default_target] lean_lib TlsServerRetry
 
 -- A retried handshake meets the hypotheses of the second-hello bridge.
 @[default_target] lean_lib TlsRetryExample
+
+-- A PSK-only ClientHello answered with a HelloRetryRequest meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsPskRetryExample
