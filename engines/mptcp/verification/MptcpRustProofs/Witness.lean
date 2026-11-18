@@ -44,6 +44,17 @@ noncomputable def decodeOption (bytes : List U8) := do
   let (out, _) ← mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next parser
   ok out
 
+def capableSynAck : List U8 :=
+  [30#u8, 12#u8, 1#u8, 0x81#u8, 0x01#u8, 0x23#u8, 0x45#u8, 0x67#u8,
+    0x89#u8, 0xab#u8, 0xcd#u8, 0xef#u8]
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1000000 in
+theorem decode_capable_syn_ack :
+    decodeOption capableSynAck = ok (some (.Ok (.Last
+      (.Capable ⟨1#u8, true, false, false, 1#u8, .Sender 0x0123456789abcdef#u64⟩)))) := by
+  cbv
+
 private noncomputable def decode := decodeOption optionBytes
 
 set_option maxRecDepth 16384 in
