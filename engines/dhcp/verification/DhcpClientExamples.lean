@@ -119,12 +119,21 @@ it stands for the spec start state. -/
 theorem new_related {B : Type} (inst : core.convert.AsRef B (Slice U8))
     (cl : core.clone.Clone B) (msg : Received B → DhcpEngineSpec.Message) :
     ∃ s, Client.new 4#usize 16#usize inst cl config = ok (some s) ∧ Related msg spec s {} := by
-  obtain ⟨r, hr, hm⟩ := new_starts 4#usize 16#usize inst cl msg config spec corresponds
+  obtain ⟨r, hr, hm⟩ := new_configured 4#usize 16#usize inst cl msg config spec corresponds
   cases r with
   | none => exact absurd spec_supported hm
   | some s => exact ⟨s, hr, hm.1⟩
 
+/-- The same interface with a one-hour keepalive interval, under RFC 1122
+section 4.2.3.6's two hours: `new` refuses it. -/
+theorem new_short {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (cl : core.clone.Clone B) :
+    Client.new 4#usize 16#usize inst cl
+      { config with host := HostContext.mk true true true true 3600#u32 } = ok none :=
+  new_short_keepalive 4#usize 16#usize inst cl _ (by simp)
+
 #print axioms new_related
+#print axioms new_short
 
 end Examples
 

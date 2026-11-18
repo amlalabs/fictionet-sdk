@@ -171,19 +171,38 @@ theorem Inv.blank {s : Client B OFFERS OUT} (h : Blank s) : Inv msg c s {} where
   ahead := by rw [h.1]; exact ReleaseAhead.empty _
   candidate := candidatePhase_start
 
-/-- `Machines.Starts` with the invariant: a client `new` makes stands for
-the start state `{}` and has `Inv`. -/
-theorem new_inv (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
+/-- `new_configured` with the invariant: on a configuration that is `c`,
+a client `new` makes stands for the start state `{}` and has `Inv`. -/
+theorem new_inv_configured (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
     (cl : core.clone.Clone B) (cfg : ClientConfig) (hc : Configures OFFERS OUT cfg c) :
     ∃ r, Client.new OFFERS OUT inst cl cfg = ok r ∧
       match r with
       | some s => Related msg c s {} ∧ Inv msg c s {} ∧ Supported c
       | none => ¬ Supported c := by
-  obtain ⟨r, hr, hm⟩ := new_starts OFFERS OUT inst cl msg cfg c hc
+  obtain ⟨r, hr, hm⟩ := new_configured OFFERS OUT inst cl msg cfg c hc
   refine ⟨r, hr, ?_⟩
   cases r with
   | none => exact hm
   | some s => exact ⟨hm.1, Inv.blank hm.2.1, hm.2.2⟩
+
+/-- `Machines.Starts` with the invariant, over every Rust configuration:
+a client `new` makes stands for the start state `{}` of a `Supported`
+spec configuration that `cfg` is, and has `Inv`; `new` refuses exactly
+the configurations that are no `Supported` spec configuration. -/
+theorem new_inv (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
+    (cl : core.clone.Clone B) (cfg : ClientConfig) :
+    ∃ r, Client.new OFFERS OUT inst cl cfg = ok r ∧
+      match r with
+      | some s => ∃ c, Configures OFFERS OUT cfg c ∧ Related msg c s {} ∧ Inv msg c s {} ∧
+          Supported c
+      | none => ∀ c, Configures OFFERS OUT cfg c → ¬ Supported c := by
+  obtain ⟨r, hr, hm⟩ := new_starts OFFERS OUT inst cl msg cfg
+  refine ⟨r, hr, ?_⟩
+  cases r with
+  | none => exact hm
+  | some s =>
+    obtain ⟨c, hc, h, hb, hs⟩ := hm
+    exact ⟨c, hc, h, Inv.blank hb, hs⟩
 
 /-- A timer step keeps the invariant and uses one step of the budget. -/
 theorem Inv.timer {r : DhcpEngineSpec.Entropy} {n : Nat} {s s' : Client B OFFERS OUT}

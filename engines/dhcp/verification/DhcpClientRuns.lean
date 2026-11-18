@@ -78,7 +78,7 @@ theorem boot_discover :
       Related readSlice spec s2 started ∧
       (∃ d, output readSlice s2.config s2.fallback s2.prl_filtered x = .send d ∧
         d.message.msgType = .discover) := by
-  obtain ⟨r0, hr0, hm0⟩ := new_inv (msg := readSlice) (c := spec) 4#usize 16#usize sliceRef
+  obtain ⟨r0, hr0, hm0⟩ := new_inv_configured (msg := readSlice) (c := spec) 4#usize 16#usize sliceRef
     sliceClone config
     corresponds
   cases r0 with
@@ -215,7 +215,7 @@ theorem release_run :
       (∃ d, output readSlice s1.config s1.fallback s1.prl_filtered x = .send d ∧
         d.message.msgType = .release) ∧
       s2.release_ahead.val = 0 := by
-  obtain ⟨r0, hr0, hm0⟩ := new_inv (msg := readSlice) (c := spec) 4#usize 16#usize sliceRef
+  obtain ⟨r0, hr0, hm0⟩ := new_inv_configured (msg := readSlice) (c := spec) 4#usize 16#usize sliceRef
     sliceClone config
     corresponds
   cases r0 with
