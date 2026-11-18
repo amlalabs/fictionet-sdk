@@ -188,7 +188,7 @@ theorem pskReceiveStep :
     pskHelloWhole pskHelloDecoded accept (Consume.empty _)
   have deliver := Deliver.handshake (w := ticketCodec) (k := crypto) (cfg := pskConfig)
     serverStart _ (encode (.clientHello pskHello)) _ _ (by rfl)
-    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8]) consume
+    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8, serverStart]) consume
   have record := ReceiveRecord.plain (w := ticketCodec) (k := crypto) (cfg := pskConfig)
     serverStart _ pskRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [pskRecord] using deliver)
