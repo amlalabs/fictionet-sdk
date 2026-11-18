@@ -59,3 +59,5 @@ package endToEnd where
 @[default_target] lean_lib H2Coupled
 @[default_target] lean_lib H2Codec
 @[default_target] lean_lib H2EndToEnd
+@[default_target] lean_lib H2Recorder
+@[default_target] lean_lib EndToEndAll
