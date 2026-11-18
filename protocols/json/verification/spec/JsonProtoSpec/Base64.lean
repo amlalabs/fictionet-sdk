@@ -2,6 +2,17 @@ module
 
 public import Lean.Elab.Tactic.Omega
 
+/-!
+# Unpadded base64url wire requirements
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| 4648 §5 | Use the URL-safe alphabet in the specified order. | `symbol`, `digit` |
+| 7515 §2 and Appendix C | JWS omits padding, line breaks and whitespace. The last group has zero, two or three symbols. | `encode`, `decode`, `unpack` |
+| 4648 §3.3 | Reject bytes outside the alphabet when the referring specification grants no exception. | `decode`, `digit` |
+| 4648 §3.5 | Set unused encoded bits to zero. A decoder may refuse nonzero unused bits. | `encode`, `unpack` |
+-/
+
 public section
 
 namespace JsonProtoSpec.Base64

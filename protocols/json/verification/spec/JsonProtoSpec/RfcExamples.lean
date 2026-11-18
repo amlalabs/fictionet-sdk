@@ -21,6 +21,10 @@ example : generalTokens wideAndUnpaired.toList = none := by rfl
 
 example : decodeAtoms [.codeUnit 0xd800, .codeUnit 0xdead] = some [Char.ofNat 0x102ad] := by rfl
 
+example : ¬ RecommendedUniqueNames [([.scalar 'a'], .null), ([.codeUnit 97], .null)] := by
+  unfold RecommendedUniqueNames
+  decide +kernel
+
 example : ¬ IJsonValue .element (.string [.codeUnit 0xdead]) := by
   intro allowed
   cases allowed with
