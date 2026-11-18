@@ -164,14 +164,19 @@ theorem configuration_address (fb : List DhcpEngineSpec.Parameter) (x : Configur
   unfold configuration
   cases x.source <;> rfl
 
-/-- `Client::addresses` is `ClientState.addresses`: the bound address,
-then the releasing one. -/
+/-- `Client::addresses`, slot by slot: `bound` is the bound lease's
+address, and `releasing` is the releasing lease's address exactly while
+its DHCPRELEASE is queued and the lease has not expired (the two parts of
+`ClientState.addresses`, RFC 2131 sections 4.4.5 and 4.4.6). -/
 theorem addresses_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hk : ReleaseAhead s.release_ahead.val a.releasing a.outputs) :
     ∃ x, Client.addresses inst cl s = ok x ∧
-      (x.bound.toList ++ x.releasing.toList).map w32 = a.addresses := by
+      x.bound.map w32 = a.lease.map (·.configuration.address) ∧
+      x.releasing.map w32 = (a.releasing.filter fun l =>
+        DhcpEngineSpec.releaseQueued a l.configuration.address &&
+          !DhcpEngineSpec.reached a.now l.expires).map (·.configuration.address) := by
   obtain ⟨xs, -, rfl⟩ := h.queue
-  unfold Client.addresses Client.address DhcpEngineSpec.ClientState.addresses
+  unfold Client.addresses Client.address
   cases hr : s.releasing with
   | none =>
     cases hl : s.lease <;> simp [view, hl, hr, lease, configuration_address]
@@ -186,6 +191,19 @@ theorem addresses_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState
       simp [view, hl, hr, lease, configuration_address, reached_spec, hgt, hre, Option.filter,
         releaseQueued_eq, hq, hk0]
 
+/-- `Client::addresses` is `ClientState.addresses`: the bound address,
+then the releasing one (a corollary of `addresses_spec`). -/
+theorem addresses_list_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related msg c s a) (hk : ReleaseAhead s.release_ahead.val a.releasing a.outputs) :
+    ∃ x, Client.addresses inst cl s = ok x ∧
+      (x.bound.toList ++ x.releasing.toList).map w32 = a.addresses := by
+  obtain ⟨x, hx, hb, hr⟩ := addresses_spec (inst := inst) (cl := cl) h hk
+  refine ⟨x, hx, ?_⟩
+  unfold DhcpEngineSpec.ClientState.addresses
+  have ht : ∀ {α β : Type} (f : α → β) (o : Option α), o.toList.map f = (o.map f).toList := by
+    intro α β f o; cases o <;> rfl
+  rw [List.map_append, List.map_append, ht, ht, hb, hr, ht, ht]
+
 end Client
 
 end DhcpClient
@@ -195,3 +213,4 @@ end DhcpClient
 #print axioms DhcpClient.ReleaseAhead.pop
 #print axioms DhcpClient.ReleaseAhead.release
 #print axioms DhcpClient.addresses_spec
+#print axioms DhcpClient.addresses_list_spec
