@@ -1,3 +1,59 @@
+# QUIC complete: handoff (round 8, 2026-11-18)
+
+Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Work list: Fable's liveness design and brief (`crm/ideas/quic-liveness-design-fable-20261118.md`, `quic-liveness-brief-fable-20261118.md`); its table places every remaining `quic.md` item. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r8-scratch/` (`lean.sh` takes an absolute log path).
+
+## Commits (round 8)
+
+- `b7a49b9628` the two Mac gate failures of `d4952f6f8e`: `QuicStreamsStorage.acknowledged_restores_room` gains `ceiling` (S11 added the offset ceiling to `room`); `specs/tracecheck`'s decision for `ClientFirstInitialOk` is now `zeroCrypto_iff` alone (the spec relaxed it in `d3a36b559f`), and curl's capture now conforms (`curl_verdict`, `curl_first_initial`, `curl_first_crypto_offset` restated; `Traces/Local.lean` verdict flipped by hand, the generator's verdict file is external).
+- `8999fad95f` liveness brief task 1.
+- `fa0348048a` review Q2-15. `b1de6feed5` review Q2-6. `f96546af51` review Q2-7.
+
+## Gate
+
+- `d4952f6f8e` (contains `7f38c84f99` and `e3e4825842`): failed on the Mac with the two errors fixed in `b7a49b9628`.
+- `b7a49b9628`: first Mac run exit 2 in 21 s, infrastructure: the Mac workspace lists `protocols/httpsig` with no `Cargo.toml`. Rerun queued on slot 1.
+- Tip `f96546af51` gate started (four packages: quic-conn, quic-endpoint, quic-streams, specs/tracecheck). Logs: `force-all/mac-gate-logs/<commit>.log`.
+- Local `lake build --wfail`: quic-conn (whole package), quic-endpoint, quic-streams, specs/tracecheck all pass at their commits. New theorems print only `propext`, `Classical.choice`, `Quot.sound`.
+
+## Liveness brief claims
+
+1 to 10 confirmed in round 7. Claim 5 also holds for `QuicStreamsEngineSpec.lean`'s own `EngineDuties` (a separate definition, task 6). Claim 11: half true. End-to-end `History` is a finite `List TimedCall` with `Timely` (confirmed). HTTP/3's `Progress` is step-local (each opportunity's event is `dispatch`'s), but `Conforms` (`Http3EngineSpec.lean:3766` on `rebuild/engine-http3`) takes `Nat → Connection` with `∀ n, Step`, so HTTP/3's conformance is over infinite sequences, not finite ones. It has no "at some later step" clause, so it does not block task 2.
+
+## Task 1 (`QuicConnDuties.lean`, `QuicConnDutiesWitness.lean`)
+
+- Definitions: `Trace`, `Trace.run`, `Trace.run_state`, `Trace.reachable`, `Trace.step`, `Trace.Within`; `Duty` (no `pto`, `loss` yet), `Duty.Timed`, `InFlightByte`, `Due`, `Sends`, `Meets`, `Enabled`, `SettledOn`, `Settled`, `Advances`, `Urgent`, `Eager`, `Stuck`, `AckPunctual` (the brief's local hypothesis: the `WakeAt.ack` part of `Punctual`), `ResponseCarried`, `OwedReceived`, `OwedFacts`.
+- Theorems: `step_now`, `reachable_owed_received`, `step_owed`, `step_not_live`, `ack_by_deadline`, `probe_sent`, `verdict_enabled`, `flush_enabled`.
+- Witnesses: `stalledRun`, `stalled_not_urgent`; `ackTrace` (three-ACK server trace plus `.clock 1`), `ack_urgent`, `ack_punctual`, `ack_applied` (`ack_by_deadline` from step 1 to 10), `ack_step_named` (step 1 sends `ACK 0`); `small_reachable`, `small_initial_stuck`.
+- Moved to `QuicConnDuties.lean`: `VersionNegotiatedExecution` (`duties : ∀ tr, tr.Within run → Urgent tr ∧ Eager tr ∧ ResponseCarried tr`; `negotiation`, `challenges`, `endpoint` keep `NegotiationDuty`, `ChallengeDuty`, `EndpointDuty` over runs until task 7), `EndpointExecution`.
+- Deleted as the brief lists, plus the run-based `PacketResolved` of `QuicRecoveryLiveness.lean` (only the deleted theorems used it; task 3 restates it over traces).
+- Not done: `ack_enabled`, `probe_enabled` (they need a generic `Step.send` built from `Sendable`; expect escapes the design does not list: `2^62 - 1 ≤ next` leads to `Step.exhaust`, `onePerLevel` with a built datagram).
+
+### Hole in `Step` found by `flush_enabled`
+
+`small_initial_stuck`: a reachable client (`c0`, write, `.send .initial 0 100 …`) holds a 100-byte Initial datagram. `Due small .flush` and `¬ Enabled small .flush`: `Step.flush.clientInitial` needs 1200 bytes, `Step.send` never requires a client's Initial packet or datagram to reach it, and `onePerLevel` stops a second Initial packet. RFC 9000 14.1. Reported, not patched; `flush_enabled` takes the flush size rules as hypotheses.
+
+### Changed statements
+
+- `probe_sent`: adds the disjunct `¬ Live (tr.state (j + 1)).phase` (weaker; RFC 9000 10.2, a closing connection sends only CONNECTION_CLOSE). Without it the statement is false: `closing` keeps `probeOwed`, then the clock moves with nothing due.
+- `flush_enabled`: hypotheses `retained`, `single`, `to`, `clientInitial`, `serverInitial`, `pathFrames` (the design's two-hypothesis form is false, see above).
+- `ack_by_deadline`: local hypothesis `AckPunctual` (as the brief asks); to become `Punctual` in task 3.
+- `VersionNegotiatedExecution.duties`, `PathResponseDuty` → `ResponseCarried` (first conjunct, over traces).
+- `QuicStreamsStorage.acknowledged_restores_room` gains `ceiling` (weaker, RFC 9000 19.8).
+- `protection_roundtrip` gains `padded : 4 ≤ octets + plain.length` (weaker, RFC 9001 5.4.2).
+
+## Review verdicts (round 8)
+
+- Q2-15 confirmed, fixed (`unprotect` checks the sample; `incomplete_sample_discarded`; the review's packet is discarded, the padded one opens). The link to the packet decoder (`PacketImage`/`PnOffsetOf`) is still open.
+- Q2-6 confirmed, fixed (`InitialRequest` bounds both IDs; `oversized_not_request`).
+- Q2-7 confirmed, fixed (`ContainsClose` substitutes exclude 109 and 120; `mandatory_close_exact`).
+- Q2-3, Q2-4 confirmed (`LossAllowed` has no `peerAcked` conjunct; `Step.recovery` takes any deadline): task 2 closes both.
+- Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14: not re-confirmed this round.
+
+## Not done
+
+- S6/S4 witnesses 2 to 4 (task 0): unchanged from round 7.
+- Brief order from here: S8, task 2 (one commit, name `Machine`, `Event.recovery`, `Step.probe`, `Step.lost`, `Step.send` in this file), task 3, item A, task 4, item B and S2, S7, S5 and item D, S13 and correction 6 and item E, task 5, task 6, item F, item G, task 7.
+
 # QUIC complete: handoff (round 7, 2026-11-18)
 
 Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Full notes: `crm/ideas/quic-complete-opus-20261118.md` (Round 7 section). Scripts, logs, commit messages: `.fictionet-comp-work/quic-r7-scratch/` (`lean.sh`, `gate.sh`, `sgate.sh`, `eplean.sh`, `errs.sh`). The order of work is Fable's brief `crm/ideas/lane-briefs-fable-20261118/quic.md`, with the owner's decisions in `crm/ideas/lane-decisions-20261118.md` (decision 10: row capacity tied to advertised credit, close effect with its source; decision 1 for the top theorems).
