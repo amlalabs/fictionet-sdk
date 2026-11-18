@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-
 /-- [fictionet_engine_http2::MAX_WINDOW]
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/

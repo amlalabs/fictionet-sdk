@@ -851,6 +851,12 @@ dependencies = [
 [[package]]
 name = "fictionet-engine-http2"
 version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-proto-hpack",
+ "fictionet-proto-huffman",
+]
 
 [[package]]
 name = "fictionet-engine-link"

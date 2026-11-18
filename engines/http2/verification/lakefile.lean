@@ -2,6 +2,10 @@ import Lake
 open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require protoHuffman from "../../../protocols/huffman/verification"
+require protoHpack from "../../../protocols/hpack/verification"
 require protoHttp2Spec from "../../../protocols/http2/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
