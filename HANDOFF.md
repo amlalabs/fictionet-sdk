@@ -69,6 +69,13 @@ The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
   translated encoder path. The ordinary infinite mapping
   without DATA_FIN still encodes.
   [RFC 8684 §§3.3.1 and 3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
+- `capability::key_identity` derives the MP_CAPABLE token and initial
+  data sequence number with one SHA-256 compression. It uses a 64-word
+  stack schedule and returns a 16-byte identity. The key is hashed in
+  network byte order. A connection can cache the result for a reserved key
+  and reuse it for JOIN demultiplexing and DSS coordinates.
+  [RFC 8684 §§3.1–3.2](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.1) ·
+  [RFC 6234 §§4.1 and 6.2](https://www.rfc-editor.org/rfc/rfc6234.html#section-6.2)
 
 ## Review verdicts
 
@@ -177,7 +184,7 @@ The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
    Exercise handshake, JOIN, reinjection, fallback, timers and
    capacity with translated witnesses, then measure full queues and
    populated connection and subflow tables.
-   At TCP branch tip `5aed3f981c`, `types::Options` projects MSS,
+   At TCP branch tip `f1fed97a5f`, `types::Options` projects MSS,
    window scale, timestamps and SACK, while `Outgoing` uses that same
    type. Retain the full ordered option spans at the MPTCP ingress
    boundary, before the TCP projection. The generic TCP service still
@@ -194,7 +201,8 @@ The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
 ## Coverage
 
 The crate covers DSS primitives, the legacy TCP ingress predicate, the
-arrival coordinate projection and the full TCP progress adapter result.
+arrival coordinate projection, the full TCP progress adapter result and
+the MP_CAPABLE token and IDSN derivation.
 Whole-step Rust proofs, translated connection and host state, Starts,
 the full-state relation, Holds/Room/Wake, the generic TCP service
 integration and the top theorem remain open. The current spec forces
@@ -218,6 +226,16 @@ Missing host inputs are `start`, `socket`, `tcp`, `input` and
 
 Names below are under `MptcpRustProofs`.
 
+- `Capability.round_spec` and `Capability.extend_word_spec` relate a
+  translated SHA-256 round and schedule update to the spec's arithmetic.
+  `Capability.key_identity_spec` proves normal completion for every
+  64-bit key and returns exactly `MptcpSpec.token` and `MptcpSpec.idsn`.
+  `Witness.decode_capable_syn_ack` parses a 12-byte v1 MP_CAPABLE
+  option carrying key `0123456789abcdef` through the translated codec.
+  `Capability.capable_syn_ack_identity` feeds that parsed key to the
+  translated derivation and proves the result carries both spec values.
+  The Rust known-answer test checks token `55c53f5d` and IDSN
+  `570762cd38be9818` for that key and exercises a zero key as well.
 - `resolve_spec` gives the model's relative offset for both widths and
   any representable reference. `Dsn.resolve_checked_words` identifies
   the checked lift including refusal before the IDSN.
@@ -326,6 +344,17 @@ Names below are under `MptcpRustProofs`.
 
 ## Checks
 
+For MP_CAPABLE key derivation, 17 engine tests and four codec tests passed.
+Formatting, crate documentation, engine Clippy with `--no-deps -- -D
+warnings` and the engine/MPTCP/TCP translation freshness check passed.
+Clippy including dependencies reports 34 existing warnings in
+`fictionet-core` as errors. The full MPTCP Lean package passed with
+`--wfail` in 5,205 jobs through the private Aeneas checkout. Both the
+key derivation proof and the translated wire witness use only Lean's
+foundational axioms. Gate status for this round is pending.
+[Rust checks](../engine-mptcp-target/tmp/capability-rust-checks.log) ·
+[Full Lean build](../engine-mptcp-target/tmp/capability-lean-full.log)
+
 For the DATA_FIN changes, 16 engine and 4 codec tests passed, as did
 formatting, documentation, engine Clippy on all targets and codec library
 Clippy with `--no-deps -- -D warnings`. Full dependency linting fails on
@@ -408,6 +437,7 @@ the parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
 | TCP progress projection | 1.02 | 21 | 0 |
 | Standalone DATA_FIN option, negotiated checksum | 4.70 | 50 | 0 |
 | Finite mapping fit, 32 TCP segments | 2.08 | 45 | 0 |
+| MP_CAPABLE token and initial DSN, x86-64-v3 | 151.98 | 3,363 | 0 |
 
 Times are medians of five runs of two million iterations. Instruction
 counts include loop overhead and use the difference from 100,000 to
@@ -433,6 +463,16 @@ of five runs of 50 million calls. This round's driver baseline was
 counts held at both instruction-sampling iteration counts.
 [Timing log](../engine-mptcp-target/tmp/data-fin-timings-final.log) ·
 [Instruction and allocation log](../engine-mptcp-target/tmp/data-fin-measurements-final.log)
+
+The MP_CAPABLE benchmark hashes a different 64-bit key per call and
+computes both outputs in one operation. Run it with `cargo bench -p
+fictionet-engine-mptcp --bench dss -- key-identity 2000000` and
+`-C target-cpu=x86-64-v3` for the measured target. The driver median
+was 0.48 ns with 6 instructions per call. The five key measurements
+ranged from 147.87 to 199.44 ns under concurrent builds. Profiling
+100,000 and 2,000,000 calls gave 10 malloc, three realloc and one
+calloc calls for each process.
+[MP_CAPABLE measurement log](../engine-mptcp-target/tmp/capability-v3-bench.log)
 
 ## Implementation commits
 

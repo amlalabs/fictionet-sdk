@@ -2,6 +2,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use fictionet_codec::parse::Span;
+use fictionet_engine_mptcp::capability::{KeyIdentity, key_identity};
 use fictionet_engine_mptcp::dss::{
     ChecksumMode, Declaration, SegmentRange, check_mapping, checksum, resolve, standalone_fin,
 };
@@ -38,6 +39,7 @@ fn main() {
             | "ingress-syn"
             | "subflow-project"
             | "subflow-progress"
+            | "key-identity"
     ));
     assert!(iterations > 0);
     let mut payload = [0; 1460];
@@ -172,6 +174,16 @@ fn main() {
     if matches!(workload.as_str(), "all" | "subflow-progress") {
         measure_progress(iterations);
     }
+    if matches!(workload.as_str(), "all" | "key-identity") {
+        measure("MP_CAPABLE token and IDSN", iterations, |index| {
+            let key = u64::from(index).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            black_box(key_identity(black_box(key)));
+        });
+    }
+    println!(
+        "MP_CAPABLE key identity: {} bytes",
+        size_of::<KeyIdentity>()
+    );
     println!("wire sequence: {} bytes", size_of::<Sequence>());
     println!("wire mapping: {} bytes", size_of::<Mapping>());
     println!("wire DSS value: {} bytes", size_of::<Dss>());
