@@ -1,6 +1,7 @@
 module
 
 import all JsonProtoSpec.NumberExponent
+import all JsonProtoSpec.NumberSignificand
 import all JsonProtoSpec.MantissaScan
 import all JsonProtoSpec.ExponentScan
 import JsonProtoSpec.ParserBounds
@@ -79,5 +80,30 @@ example : ∃ exponent, lex.scan_exponent decimal 6#usize = ok (.Ok exponent) �
     · rw [sign]
       decide +kernel
     · simp
+
+private def singleDigit (digit : U8) : Slice U8 :=
+  Slice.from [digit] (by simp; scalar_tac)
+
+private def singleMantissa : lex.Mantissa :=
+  ⟨0#usize, 0#usize, 1#usize, 1#usize⟩
+
+private theorem singleDigitRun (digit : U8) :
+    SignificandDigits (singleDigit digit) singleMantissa.point singleMantissa.last
+      singleMantissa.first [digit] := by
+  refine .digit (slot := 0#usize) (following := 1#usize) (by decide +kernel)
+    (by decide +kernel) ?_ rfl (.exhausted (by decide +kernel))
+  simp [singleDigit]
+
+/-- At the upper adjusted exponent, the first endpoint digit accepts
+1e308 and rejects 2e308. -/
+example : lex.check_range (singleDigit 49#u8) singleMantissa 308#i128 = ok (.Ok ()) := by
+  have range : binary64RangeOctets [49#u8] (308#i128).val = true := by decide +kernel
+  simpa only [range, ↓reduceIte] using check_range_refines (singleDigitRun 49#u8) 308#i128
+
+example : lex.check_range (singleDigit 50#u8) singleMantissa 308#i128 =
+    ok (.Err fictionet_proto_json.Error.NumberRange) := by
+  have range : binary64RangeOctets [50#u8] (308#i128).val = false := by decide +kernel
+  simpa only [range, Bool.false_eq_true, ↓reduceIte] using
+    check_range_refines (singleDigitRun 50#u8) 308#i128
 
 end JsonProtoSpec
