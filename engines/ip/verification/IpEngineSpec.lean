@@ -1321,9 +1321,19 @@ def Machine.storage (s : Machine) : Nat :=
 def Machine.lookup (s : Machine) (k : Key) : Option Reassembly :=
   (s.slots.find? (fun e => e.1 == k)).map (·.2)
 
+/-- Replace or erase the reassembly under `k`: core's `Admission.eraseKey`,
+then the new slot, if any, as the newest (`put_some_replaceKey`). -/
 def Machine.put (s : Machine) (k : Key) (v : Option Reassembly) : Machine :=
-  { s with slots := s.slots.filter (fun e => e.1 != k) ++
+  { s with slots := Admission.eraseKey Prod.fst k s.slots ++
       (match v with | some r => [(k, r)] | none => []) }
+
+theorem Machine.put_eq (s : Machine) (k : Key) (v : Option Reassembly) :
+    s.put k v = { s with slots := s.slots.filter (fun e => e.1 != k) ++
+      (match v with | some r => [(k, r)] | none => []) } := rfl
+
+/-- Storing a reassembly is core's keyed replacement. -/
+theorem Machine.put_some_replaceKey (s : Machine) (k : Key) (r : Reassembly) :
+    (s.put k (some r)).slots = Admission.replaceKey Prod.fst (k, r) s.slots := rfl
 
 def Machine.emit (s : Machine) (o : Output) : Machine :=
   { s with received := s.received ++ [o] }
@@ -1966,8 +1976,8 @@ budget every later send and every Echo Reply (RFC 1122 3.2.2.6; RFC 4443 4.2)
 is refused for good. -/
 def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
   { s with now := now,
-           recent := s.recent.filter (fun e => decide (now < e.2)),
-           sent := s.sent.filter (fun p => decide (now < p.expires)),
+           recent := Admission.keepLive Prod.snd now s.recent,
+           sent := Admission.keepLive SentPacket.expires now s.sent,
            received := s.received ++ (s.pathMtu.filter (pmtuAgeDue cfg s now)).map (fun e =>
              .pathMtuProbeDue e.ipv6 e.source e.destination e.tos e.mtu),
            slots := s.slots.filter (fun e => !due cfg now e),
@@ -1983,13 +1993,40 @@ and sent packets whose lifetime is over; the error buckets are refilled. No
 Path MTU aging notice and no Time Exceeded report is queued. -/
 def Machine.expire (cfg : Config) (s : Machine) (now : Nat) : Machine :=
   { s with now := now,
+           recent := Admission.keepLive Prod.snd now s.recent,
+           sent := Admission.keepLive SentPacket.expires now s.sent,
+           slots := s.slots.filter (fun e => !due cfg now e),
+           errorCredit := min (cfg.errorBurst * 1000)
+             (s.errorCredit + (now - s.now) * cfg.errorRate),
+           errorSendCredit := min (cfg.errorBurst * 1000)
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
+
+theorem Machine.tick_eq (cfg : Config) (s : Machine) (now : Nat) :
+    s.tick cfg now =
+      { s with
+           now := now,
+           recent := s.recent.filter (fun e => decide (now < e.2)),
+           sent := s.sent.filter (fun p => decide (now < p.expires)),
+           received := s.received ++ (s.pathMtu.filter (pmtuAgeDue cfg s now)).map (fun e =>
+             .pathMtuProbeDue e.ipv6 e.source e.destination e.tos e.mtu),
+           slots := s.slots.filter (fun e => !due cfg now e),
+           errors := s.errors ++ (s.slots.filter (due cfg now)).filterMap expiryReport,
+           errorCredit := min (cfg.errorBurst * 1000)
+             (s.errorCredit + (now - s.now) * cfg.errorRate),
+           errorSendCredit := min (cfg.errorBurst * 1000)
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) } := rfl
+
+theorem Machine.expire_eq (cfg : Config) (s : Machine) (now : Nat) :
+    s.expire cfg now =
+      { s with
+           now := now,
            recent := s.recent.filter (fun e => decide (now < e.2)),
            sent := s.sent.filter (fun p => decide (now < p.expires)),
            slots := s.slots.filter (fun e => !due cfg now e),
            errorCredit := min (cfg.errorBurst * 1000)
              (s.errorCredit + (now - s.now) * cfg.errorRate),
            errorSendCredit := min (cfg.errorBurst * 1000)
-             (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) } := rfl
 
 theorem storageList_filter {α : Type} (size : α → Nat) (keep : α → Bool) (xs : List α) :
     storageList size (xs.filter keep) ≤ storageList size xs :=
@@ -2004,7 +2041,7 @@ theorem expire_storage (cfg : Config) (s : Machine) (now : Nat) :
     (fun e => decide (now < e.2)) s.recent
   have sent := storageList_filter (fun p : SentPacket => p.bytes.length)
     (fun p => decide (now < p.expires)) s.sent
-  simp only [Machine.storage, Machine.expire]
+  simp only [Machine.storage, Machine.expire_eq]
   omega
 
 /-! ## Sending -/
@@ -3523,7 +3560,7 @@ theorem keeps_put (s : Machine) (k : Key) (v : Option Reassembly)
     (h : ∀ r, v = some r → (∃ e0 ∈ s.slots, e0.1 = k ∧ e0.2.first = r.first) ∨ r.first = s.now) :
     Keeps s (s.put k v) := by
   refine ⟨rfl, fun e he => ?_⟩
-  simp only [Machine.put, List.mem_append, List.mem_filter] at he
+  simp only [Machine.put_eq, List.mem_append, List.mem_filter] at he
   rcases he with ⟨he, _⟩ | he
   · exact Or.inl ⟨e, he, rfl, rfl⟩
   · cases v with
@@ -3647,19 +3684,19 @@ theorem fresh_of_keeps {cfg : Config} (valid : cfg.Valid) {s s' : Machine}
 theorem fresh_tick {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s)
     (later : s.now ≤ now) : Fresh cfg (s.tick cfg now) := by
   intro e he
-  simp only [Machine.tick, List.mem_filter, due, Bool.not_eq_true', decide_eq_false_iff_not] at he
+  simp only [Machine.tick_eq, List.mem_filter, due, Bool.not_eq_true', decide_eq_false_iff_not] at he
   obtain ⟨he, hnot⟩ := he
   have := fresh e he
-  simp only [Machine.tick]
+  simp only [Machine.tick_eq]
   exact ⟨by omega, by omega⟩
 
 theorem fresh_expire {cfg : Config} {s : Machine} {now : Nat} (fresh : Fresh cfg s)
     (later : s.now ≤ now) : Fresh cfg (s.expire cfg now) := by
   intro e he
-  simp only [Machine.expire, List.mem_filter, due, Bool.not_eq_true', decide_eq_false_iff_not] at he
+  simp only [Machine.expire_eq, List.mem_filter, due, Bool.not_eq_true', decide_eq_false_iff_not] at he
   obtain ⟨he, hnot⟩ := he
   have := fresh e he
-  simp only [Machine.expire]
+  simp only [Machine.expire_eq]
   exact ⟨by omega, by omega⟩
 
 /-- The clock never runs backwards. -/
@@ -3674,7 +3711,7 @@ theorem transition_now {cfg : Config} {s s' : Machine} {m : Message}
       exact Nat.le_of_eq (keeps_trans (receive6_keeps r) (icmpDrain_keeps handled)).1.symm
   | tick =>
       rename_i later handled
-      simpa only [(icmpDrain_keeps handled).1, Machine.tick] using later
+      simpa only [(icmpDrain_keeps handled).1, Machine.tick_eq] using later
   | tickFull =>
       rename_i later _
       exact later
@@ -3823,13 +3860,13 @@ theorem transition_recent {cfg : Config} {s s' : Machine} {m : Message}
   | tick =>
       rename_i later handled
       have hn := (icmpDrain_keeps handled).1
-      simp only [Machine.tick] at hn
+      simp only [Machine.tick_eq] at hn
       rw [hn] at live
       rw [icmpDrain_recent handled]
-      simp only [Machine.tick, List.mem_filter, decide_eq_true_eq]
+      simp only [Machine.tick_eq, List.mem_filter, decide_eq_true_eq]
       exact ⟨he, live⟩
   | tickFull =>
-      simp only [Machine.expire, List.mem_filter, decide_eq_true_eq]
+      simp only [Machine.expire_eq, List.mem_filter, decide_eq_true_eq]
       exact ⟨he, live⟩
   | portUnreachable4 =>
       rename_i handled
@@ -4159,8 +4196,8 @@ example : (holding.tick config 59999).slots = [(fragmentKey, pending)] ∧
   have before : due config 59999 (fragmentKey, pending) = false := by decide
   have after : due config 60000 (fragmentKey, pending) = true := by decide
   constructor
-  · simp [Machine.tick, holding, before]
-  · simp [Machine.tick, holding, after]
+  · simp [Machine.tick_eq, holding, before]
+  · simp [Machine.tick_eq, holding, after]
 
 /-- An Identification and a sent packet are held to the last millisecond of
 their lifetime and released on the tick that reaches it. -/
@@ -4177,7 +4214,7 @@ example : Transition config holding (.tick 60000) (holding.tick config 60000) :=
   apply Transition.tick holding (holding.tick config 60000) 60000 (by decide)
   apply IcmpDrain.done
   · rfl
-  · simp [Machine.tick, holding, start, expiryReport, pending]
+  · simp [Machine.tick_eq, holding, start, expiryReport, pending]
 
 /-- RFC 4291 2.7: a packet to a multicast address with scop 0 is dropped even
 when that group is configured as joined, and is never sent. -/

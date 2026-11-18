@@ -48,7 +48,7 @@ theorem step_open (c : Config) (data : Spec.DataModel)
       (opened data) := by
   simpa [opened, initial] using
     (Transition.opened (c := c) (initial data) 0 0 502 1025 .server
-      (by simp [initial]) listen
+      (by simp [initial, Admission.Unused]) listen
       (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive))
 
 theorem step_serial (c : Config) (data : Spec.DataModel)

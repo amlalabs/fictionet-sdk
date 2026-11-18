@@ -28,6 +28,9 @@ package http2Spec where
 -- The earlier local window arithmetic, proved equal to the shared credit
 -- account it now uses. Nothing imports it.
 @[default_target] lean_lib Http2CreditEquivalence
+-- The earlier local identifier freshness test, proved equal to the shared mark
+-- it now uses. Nothing imports it.
+@[default_target] lean_lib Http2IdsEquivalence
 @[default_target] lean_lib Http2Agreement where
   roots := #[`Http2EngineSpec.Agreement]
 @[default_target] lean_lib Http2Refines where
@@ -82,3 +85,7 @@ package http2Spec where
   roots := #[`Http2EngineSpec.PingMemory]
 @[default_target] lean_lib Http2HighWaterEngine where
   roots := #[`Http2EngineSpec.HighWaterEngine]
+
+-- Recent as it was before it used the shared Admission.keepRecent, and its
+-- equivalence with it. Nothing imports it.
+@[default_target] lean_lib Http2RecentEquivalence

@@ -337,7 +337,7 @@ def Inv (s : Machine) (hist : Key → List (Nat × List UInt8)) : Prop :=
 
 theorem mem_put {s : Machine} {k : Key} {v : Option Reassembly} {e : Key × Reassembly}
     (h : e ∈ (s.put k v).slots) : (e ∈ s.slots ∧ e.1 ≠ k) ∨ (e.1 = k ∧ v = some e.2) := by
-  simp only [Machine.put, List.mem_append, List.mem_filter] at h
+  simp only [Machine.put_eq, List.mem_append, List.mem_filter] at h
   rcases h with ⟨old, other⟩ | new
   · exact Or.inl ⟨old, by simpa using other⟩
   · cases v with
@@ -513,12 +513,12 @@ theorem transition_held {cfg : Config} {s s' : Machine} {m : Message}
       obtain ⟨slots, clock⟩ := icmpDrain_slots handled
       refine unchanged (fun e mem _ => ?_) (by rw [clock]; exact later)
       rw [slots] at mem
-      simp only [Machine.tick, List.mem_filter] at mem
+      simp only [Machine.tick_eq, List.mem_filter] at mem
       exact mem.1
   | tickFull =>
       rename_i later _
       refine unchanged (fun e mem _ => ?_) later
-      simp only [Machine.expire, List.mem_filter] at mem
+      simp only [Machine.expire_eq, List.mem_filter] at mem
       exact mem.1
   | portUnreachable4 =>
       rename_i handled
