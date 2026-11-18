@@ -32,8 +32,40 @@ limits only and fail-closed refusals, is approved; encoder after the
 engines finish; server after the client closes).
 
 Spec changes: `operation_charge` in `DhcpEngineSpec/ClientOutputBound.lean`
-is public (was private), as `timer_charge` before it. No statement
-changed.
+is public (was private), as `timer_charge` before it. Round 11, decision
+1 option A (approved), client side only, in `DhcpEngineSpec.lean`
+(Interface): `Interface.Client` has `supports` and `admits` (defaults:
+everything); `Client.Reachable` steps only by admitted actions;
+`ClientObligations.step` holds under `supports c` and `admits`; new field
+`ClientObligations.admitsRealistic` (every action of a realistic run,
+`ClientRealistic` = at most 2^58 actions and a clock within 2^61 ms, whose
+data fits, `ClientAction.Fits` = a received message is `ofWire` of a
+deliverable payload and a saved lease has `LeaseFits`, is admitted);
+`tickOf`/`ticks` moved here from `DhcpClientCounters`. `receiveConforming`
+unchanged (a decoded payload is at most 65507 octets). Users updated:
+`of_correct`, `Satisfiable`, `TranslatedCodec`, `ClientUniversal`,
+`AdapterPreservation` (client theorems take `supports` and `admits`
+premises). `ServerObligations` is unchanged; the same change belongs to
+the server lane.
+
+## Round 11 verdicts (Fable check of round 10, Astra findings)
+
+Fable check of round 10, one finding (minor weakening): the payload of a
+`Blocked` observation was pinned only for `Receive`. Confirmed and fixed
+in faca491ff3: `step_spec` and `client_step` have the new conjunct `∀
+back, o = .Blocked back → (∃ m, x = .Receive m ∧ back = some m) ∨ (∃ ad
+res, x = .Probe ad res ∧ back = none)`, each case closed by `cases`. The
+old Receive clause is kept. Nothing weakened.
+
+Astra file `reviews-62b/findings/rebuild-engine-dhcp.md`, re-read in
+full: no finding without a verdict. DHCP-1 to 3 stay fixed (`wake_spec`,
+`addresses_spec`, `received_new_spec` build at cd81367871). D1: unchanged
+(closed). D2: the saved-lease part is now settled by `LeaseFits` (a lease
+from an earlier boot, not "emitted in this run", so reboot is a starting
+case, as D2 asks) and `lease_of_fits`; the full-run witnesses stay open
+(witness runs 1 to 8). D3: receive domain from actual payloads proved;
+encoder half with the encoder lane. S1 to S3 and the speed review:
+unchanged (S3's chained run from `new` is the witness runs).
 
 ## Round 10 verdicts (Fable check of round 9, Astra findings)
 
@@ -406,33 +438,69 @@ build; record `engine-dhcp-target/verify-runs/1795035771370869830.json`
 names this worktree and its private Aeneas library). Main had not moved
 (64c137f81d).
 
+Round 11, each over the translation, standard axioms only:
+- Fable fix (above): `step_spec`, `client_step` pin the `Blocked` payload
+  for Probe too.
+- `DhcpClientObligations` (the top theorem): `rustClient OFFERS OUT enc
+  c`, the translated client as an `Interface.Client` (state `Option
+  (Client (Slice U8) OFFERS OUT)`: the client `new` makes for a Rust
+  configuration that is `c`; `view` by choice from `related_unique`;
+  `step` = translated `Client.step` on the Rust action `act` maps to the
+  spec action, with `specEntropy r`, observation through `obs`;
+  `receive` = the adapter over `Received::new`; `send` =
+  `Satisfiable.clientSend enc`; `supports` = `OUT + 6 ≤ Usize.max` and a
+  `Configures` Rust configuration with `Supported c`; `admits` =
+  `SpecWithin` (clock after the action, entropy index, tries within
+  `LIMIT`) and `ClientAction.Fits c`). `client_obligations`: every field
+  of `Interface.ClientObligations c (rustClient OFFERS OUT enc c)` for
+  every `c`, given `Dhcp.Interface.CodecObligations dec enc`. Pieces:
+  `valueOf_ok`, `received_of_deliverable`, `lease_of_fits` (a `LeaseFits`
+  lease is the view of a Rust lease built by `Index::build` and
+  `configure`), `convert` (every admitted spec action is `act` of a Rust
+  action, received messages decoded), `within_of_act`, `viewOf_related`,
+  `step_taken`, `reachable_reached`. Non-vacuity: `example_supported`
+  (`Satisfiable.exampleClient` with its default 64/64 capacities;
+  `exampleConfig`, `example_configures`) and `admitsRealistic` through
+  `realistic_within` (`DhcpClientCounters`: a realistic run keeps every
+  action in `SpecWithin`).
+- `DhcpClientMismatch` (nothing imports it): the spec's example DISCOVER
+  with message type OFFER (request `op`, reply type) has an `opMismatch`
+  reading, and `Received::new` returns `none` (`mismatched_refused`);
+  the unchanged DISCOVER is received (`discover_received`).
+
+Round 11 checks at cd81367871: fmt, clippy -D warnings, tests (13
+pass), `xtask aeneas` and `--check` (engine-dhcp unchanged; no Rust
+change this round), `lake build --wfail` of every target, and the gate
+(`engines/dhcp/verification` and `udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795037011613725985.json` names this
+worktree and its private Aeneas library). `DhcpClientMismatch` built
+with `--wfail` at 7b56dd2a3b. Main had not moved (64c137f81d).
+
 ## Remaining, in the brief's order
 
-1. Step 6, the rest, for `ClientObligations` itself:
-   - Done (`DhcpClientClose`): `specEntropy` with `specEntropy_rel`
-     (`EntropyRel (specEntropy r) () r` for every spec source) and
-     `related_unique` (`Related msg c s a → Related msg c s a' → a = a'`).
-     Left: the view function itself (by choice from `related_unique`, on
-     reached states) when the instance is built.
-   - Instantiating `Interface.ClientObligations` needs decision 1's spec
-     change (option A, approved): `supports` and the input domain in
-     `Interface.Client`, `Reachable` and `step` (the counters within
-     `LIMIT` through `run_within`, messages that are `ofWire` of a
-     deliverable payload, saved leases the Rust type holds). It changes
-     `DhcpEngineSpec.lean` (Interface) and its users
-     (`AdapterPreservation.lean`, `DhcpUdpAgreement.lean`, one premise
-     each). Until then `client_start`/`client_step` is the result
-     (option B shape).
-2. Witness runs 1 to 8 of the brief, each from `new` through
-   `client_start` and `client_step` with `B := Slice U8` and concrete
-   payload bytes; `Decoded` from `received_new_spec`; the decoder through
+1. Witness runs 1 to 8 of the brief, each from `new`, with `B := Slice
+   U8` and concrete payload bytes; `Decoded` from `received_new_spec`
+   (or `received_of_deliverable`); the decoder through
    `DhcpDecode.decode_spec` and `decide +kernel`. Run 7 replaces
-   `release_run` (Fable round-5 finding 2). Also the payload with a
-   request `op` and a reply type for which `Received.new` returns `none`.
-   These close Astra D2's run part and S3's chained run.
-3. `sendSound` and `sendComplete` stay conditional on the encoder lane
-   (decision 9): any encoder with `Dhcp.Interface.CodecObligations`
-   through `clientDatagram_of_codec`.
+   `release_run` (Fable round-5 finding 2, still open). They close Astra
+   D2's run part and S3's chained run. Suggested shape, cheaper than
+   `boot_discover`'s per-call inversions: first prove on the spec side
+   (no translation import) that `ClientTransition c r a x` is functional
+   (`transition_unique`: two transitions from the same state and action
+   agree on observation and state; the pump takes the one `timerKind`,
+   the operation cases are told apart by room, `actionable`, phase,
+   message type and `leaseFrom`). Then each run is: the spec run built
+   from constructors with each state named and computed by `decide`, and
+   the Rust run by `step_taken` (`DhcpClientObligations`), whose spec
+   state equals the named one by `transition_unique`. If the spec is not
+   functional somewhere, report where. Use `Examples.config`/`spec`
+   (collect 0, entropy word 0x12345678, so the OFFER and ACK carry xid
+   0x12345678 and chaddr 02:00:00:00:00:01).
+2. `ServerObligations` gets the same decision-1 change when the server
+   lane starts (decision 9: after the client closes).
+3. `sendSound` and `sendComplete` rest on the encoder parameter
+   (`Dhcp.Interface.CodecObligations dec enc`) until the encoder lane's
+   Rust encoder exists (decision 9).
 
 Proof-writing notes (round 10): Aeneas `Result` here is a coinductive
 tree, so `match … with | .ok x => …` is not a pattern; name the value by
