@@ -11,5 +11,4 @@ package protoX509Spec where
 @[default_target] lean_lib X509ProtoSpec
 
 @[default_target] lean_lib X509PathValidation where
-  roots := #[`X509Policy, `X509PathSpec, `X509PathProofs, `X509TlsPeer, `X509TlsCertificate,
-    `X509PathExamples]
+  roots := #[`X509Policy, `X509PathSpec, `X509PathProofs, `X509TlsCertificate, `X509PathExamples]

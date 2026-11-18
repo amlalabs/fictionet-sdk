@@ -135,13 +135,13 @@ theorem commit_requestContexts : (commitMessage w k cfg c s m phase).requestCont
 theorem commit_requests : (commitMessage w k cfg c s m phase).requests =
     match m with
     | .certificateRequest cr => if c.phase = .connected then c.requests ++ [cr] else c.requests
-    | .certificate cert => if c.phase = .connected then (startResponse w c cert).requests
+    | .certificate cert => if c.phase = .connected then (startResponse w k cfg c s cert).requests
         else c.requests
     | _ => c.requests := by field (State.requests)
 
 theorem commit_response : (commitMessage w k cfg c s m phase).response =
     match m with
-    | .certificate cert => if c.phase = .connected then (startResponse w c cert).response
+    | .certificate cert => if c.phase = .connected then (startResponse w k cfg c s cert).response
         else c.response
     | .certificateVerify cv => if c.phase = .connected then
         c.response.map fun r =>
@@ -155,14 +155,15 @@ theorem commit_response : (commitMessage w k cfg c s m phase).response =
 
 end Fields
 
-theorem startResponse_found {w : Codec} {c : State} {cert : Certificate} {req : CertificateRequest}
+theorem startResponse_found {w : Codec} {k : Crypto} {cfg : Config} {s : Side} {c : State} {cert : Certificate} {req : CertificateRequest}
     (found : c.requests.find? (fun r => r.context == cert.context) = some req) :
-    (startResponse w c cert).requests = c.requests.filter (fun r => r.context != cert.context) ∧
-    (startResponse w c cert).response = some
+    (startResponse w k cfg c s cert).requests = c.requests.filter (fun r => r.context != cert.context) ∧
+    (startResponse w k cfg c s cert).response = some
       { request := req
         transcript := c.initialTranscript ++ w.encode (.certificateRequest req) ++
           w.encode (.certificate cert)
         certificate := some cert
+        key := certificateKey k cfg c s cert
         awaitingVerify := cert.certificateList != []
         awaitingFinished := cert.certificateList == [] } := by
   unfold startResponse
@@ -582,7 +583,7 @@ theorem commit_certificate (shape : Shape c) {cert : Certificate}
     unfold requestFor at requested
     simp only [reduceCtorEq, ite_false, hp, ite_true] at requested
     obtain ⟨req, found⟩ := Option.isSome_iff_exists.mp requested
-    obtain ⟨requests', response'⟩ := startResponse_found (w := w) found
+    obtain ⟨requests', response'⟩ := startResponse_found (w := w) (k := k) (cfg := cfg) (s := .client) found
     have member : cert.context ∈ c.requests.map (·.context) := by
       have := List.find?_some found
       simp only [beq_iff_eq] at this
@@ -942,24 +943,24 @@ section Steps
 variable {w : Codec} {k : Crypto} {cfg : Config}
 
 theorem ConsumeL.replays {c d : State} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (consumed : ConsumeL w k cfg c bytes d effects obs) {tr : List Tls.RuntimeStep}
+    (consumed : ConsumeL w k cfg c bytes d effects obs work) {tr : List Tls.RuntimeStep}
     (ext : CodecExtensions w) (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
     (rep : Replays c tr) (running : c.failed = false) (snap : List Bytes) :
     Replays d (pushAll snap tr obs) := by
   induction consumed generalizing tr with
   | empty c => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | «prefix» c bytes _ _ => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | message c d e bytes rest m first tail obs _ received _ ih =>
+  | message c d e bytes frame rest m first tail obs work _ _ received _ ih =>
     cases received with
     | accept phase order checked _ =>
       rw [pushAll_append]
       exact ih (rep.commit ext retryRandom running order checked snap)
         (by rw [commit_failed]; exact running)
-  | malformed _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | unknown _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | rejected _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | boundary _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | optional _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | malformed _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | unknown _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
 
 theorem DeliverL.replays {c d : State} {kind : UInt8} {bytes : Bytes} {effects : List Effect}
     {obs : List Obs} (delivered : DeliverL w k cfg c kind bytes d effects obs)
@@ -968,7 +969,7 @@ theorem DeliverL.replays {c d : State} {kind : UInt8} {bytes : Bytes} {effects :
     (rep : Replays c tr) (running : c.failed = false) (snap : List Bytes) :
     Replays d (pushAll snap tr obs) := by
   cases delivered with
-  | handshake _ _ _ _ _ _ consumed => exact consumed.replays ext retryRandom rep running snap
+  | handshake _ _ _ _ _ _ _ consumed => exact consumed.replays ext retryRandom rep running snap
   | application => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | canceledData => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | closure => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
