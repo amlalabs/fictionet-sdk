@@ -107,15 +107,20 @@ theorem call_returns {s : Runtime} {a : UdpSpec.State} (g : Good s a) (act : Udp
     (size : act.Carries Usize.max) (nonempty : act ≠ .ipStep none) :
     ∃ s' o a', UdpMachine.run1 bytesOf ipI asRef s (callOf act) = .ok (s', [o]) ∧
       UdpSpec.Transition a act o a' ∧ Good s' a' := by
-  obtain ⟨s', os, a', called, rel, same, steps⟩ :=
-    UdpMachine.run1_refines bytesOf ipI asRef asRef_law s a g.rel g.law (callOf act)
+  have lawful : (callOf act).Lawful ipI := by
+    cases act with
+    | setHost v => exact ip_law ⟨v.addresses, v.services⟩ size
+    | _ => trivial
+  obtain ⟨s', os, a', called, -, -, -, steps⟩ :=
+    UdpMachine.run1_refines bytesOf ipI asRef asRef_law s a g.rel g.law (callOf act) lawful
   rw [actionsOf_callOf act size nonempty] at steps
   cases steps with
-  | cons t rest =>
+  | @cons _ _ _ _ o _ _ _ rest =>
     cases rest
-    obtain ⟨ha, hi⟩ := UdpMachine.Transition.env t
-    exact ⟨_, _, _, called, t, rel, by rw [ha, same]; exact g.addresses,
-      by rw [hi, same]; exact g.services, t.ordered g.ordered, by rw [same]; exact g.within⟩
+    have stepped : UdpClosed.step s act = (o, s') := by simp [UdpClosed.step, called]
+    obtain ⟨a'', t', good⟩ := step_good g act size
+    rw [stepped] at t' good
+    exact ⟨_, _, _, called, t', good⟩
 
 theorem rust_start :
     ∃ s : Runtime, UdpClosed.start udpConfig [serverAddress] services = some s ∧ Good s initial := by
@@ -313,7 +318,7 @@ theorem listener_handoff {p} (h : ListenerPacket p) :
     · exact Nat.zero_le _
 
 /-- Before polling the socket the evaluator checks DNS receive credit. -/
-def readCalls (dns : State) : List (UdpMachine.Call Buf) :=
+def readCalls (dns : State) : List (UdpMachine.Call UdpClosed.Host Buf) :=
   if ServerRoom modelConfig dns then [callOf (.drainUser socket)] else []
 
 theorem held_when_full (s : Runtime) (dns : State) (full : ¬ ServerRoom modelConfig dns) :
