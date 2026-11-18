@@ -87,6 +87,12 @@ def scope : fictionet_engine_http3.Scope → Http3Engine.Scope
 /-- A fault the byte reader found. -/
 def fault (f : fictionet_engine_http3.Fault) : Http3Engine.Fault := ⟨error f.error, scope f.scope⟩
 
+/-- A decoder-stream instruction the QPACK reader read (RFC 9204 section 4.4). -/
+def decoderInstr : fictionet_engine_http3.DecoderInstruction → Http3Engine.DecoderInstr
+  | .SectionAck w => .sectionAck w.val
+  | .StreamCancel w => .streamCancel w.val
+  | .InsertCountIncrement n => .insertCountIncrement n.val
+
 def critical : fictionet_engine_http3.Critical → Http3Engine.Critical
   | .Control => .control
   | .Encoder => .encoder
@@ -195,6 +201,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Malformed stream f, e => e = .malformed stream.val (fault f)
   | .Frame stream f duplicates, e =>
       ∃ v excess repair, FrameRel f v ∧ e = .frame stream.val v duplicates excess repair
+  | .Decoder stream i, e => e = .decoder stream.val (decoderInstr i)
   | .Finish stream, e => e = .finish stream.val
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)

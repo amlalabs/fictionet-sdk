@@ -9,7 +9,7 @@ Rust event, for the constructors `Covered` lists. A frame is covered when
 it carries no field section and no content (SETTINGS, GOAWAY, MAX_PUSH_ID,
 CANCEL_PUSH, unknown and reserved types: `frame_named`). The other spec
 constructors and frames have no Rust event yet (DATA and field-section
-frames, field sections, DATA chunks, QPACK instructions, application sends
+frames, field sections, DATA chunks, QPACK encoder instructions, application sends
 other than GOAWAY and graceful closure, and push). -/
 
 open Aeneas Aeneas.Std Result
@@ -27,7 +27,8 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
-  | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
+  | .peerOpen _ | .prefix _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _
+  | .unknownData _ _
   | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .gracefulClose | .tick _ | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
@@ -267,6 +268,21 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       | frame _ raw limits r _ _ _ found source tb lb dec ready =>
         obtain ⟨f, hf⟩ := frame_named tb lb dec hsec hdata
         exact ⟨.Frame (u64Of id (stream_lt h.toCore found)) f d, _, x, rp, hf, by simp [u64Of_val]⟩
+    · rename_i id i
+      cases cs with
+      | decoder _ _ source =>
+        obtain ⟨r, hs, _⟩ := source
+        have hid := stream_lt h.toCore hs
+        cases i with
+        | sectionAck x =>
+          exact ⟨.Decoder (u64Of id hid) (.SectionAck (u64Of x (by simpa [InDomain] using dom))),
+            by simp [EventRel, decoderInstr, u64Of_val]⟩
+        | streamCancel x =>
+          exact ⟨.Decoder (u64Of id hid) (.StreamCancel (u64Of x (by simpa [InDomain] using dom))),
+            by simp [EventRel, decoderInstr, u64Of_val]⟩
+        | insertCountIncrement x =>
+          exact ⟨.Decoder (u64Of id hid) (.InsertCountIncrement (u64Of x (by simpa [InDomain] using dom))),
+            by simp [EventRel, decoderInstr, u64Of_val]⟩
     · rename_i id flt
       cases cs with
       | malformed _ _ valid _ _ =>
