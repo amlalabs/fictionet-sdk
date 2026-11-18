@@ -107,9 +107,19 @@ def outView (rows : Array (Pending S A) L) : Output → DnsEngine.Output
   | .Close k => .close k.val
   | .Failed h w => .result h.val (.failed (failureView w))
 
-/-- A queued query names a live lookup's slot. -/
+/-- The (route, ID) of each transmission. -/
+def attemptKey (a : DnsEngine.Attempt) : DnsEngine.Route × Fin (2^16) := (a.route, a.id)
+
+/-- The (route, ID) of every transmission of every lookup, in order. -/
+def attemptKeys (ps : List DnsEngine.Pending) : List (DnsEngine.Route × Fin (2^16)) :=
+  ps.flatMap fun p => p.attempts.map attemptKey
+
+/-- A queued query names a live lookup's slot, and that lookup holds a
+transmission with the query's route and ID: the query is the message of
+one of its in-flight transmissions. -/
 def QueryLive (sl : slots.Slots (Pending S A) L) : Output → Prop
-  | .Query _ _ slot _ => slot ∈ liveSlots sl
+  | .Query r id slot _ => slot ∈ liveSlots sl ∧ ∃ p, sl.rows.val[slot.val]? = some p ∧
+      (routeView r, fin16 id) ∈ (pendView p).attempts.map attemptKey
   | _ => True
 
 def drawView (d : U16 × U16) : Fin (2^16) × Fin (2^16) := (fin16 d.1, fin16 d.2)
@@ -182,6 +192,10 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.S
   opening : s.opening = (st.opening.val.take st.opening_count.val).map openView
   output : ∃ xs, QueueProofs.Holds st.output xs ∧ s.output = xs.map (outView st.lookups.rows) ∧
     ∀ o ∈ xs, QueryLive st.lookups o
+  /-- Every in-flight transmission has its own (route, ID) (`FreshAttempt`).
+  With the queries' attempts, a lookup's queued queries are exactly the
+  queries `clearQueries` drops for it. -/
+  keys : (attemptKeys s.lookups).Nodup
 
 def inputView : Input S → DnsEngine.Input
   | .Lookup l => .lookup (lookupView l)
@@ -226,7 +240,7 @@ theorem outView_congr {sl : slots.Slots (Pending S A) L} {rows : Array (Pending 
   intro o ho
   cases o with
   | Query r id slot opt =>
-    have hs := same slot (live _ ho)
+    have hs := same slot (live _ ho).1
     simp only [outView, slotQuestion]
     cases h1 : rows.val[slot.val]? <;> cases h2 : sl.rows.val[slot.val]? <;>
       simp_all

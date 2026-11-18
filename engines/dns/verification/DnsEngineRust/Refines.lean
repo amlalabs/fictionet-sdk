@@ -102,7 +102,8 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
     rows := ?_
     handles := ?_
     credits := ?_
-    output := ⟨xs, hx, ?_, ?_⟩ }⟩
+    output := ⟨xs, hx, ?_, ?_⟩
+    keys := ?_ }⟩
   · simp [Dns.begin, hfree, hjL', Array.index_mut_usize, index_ok _ _ hjL,
       hp, htake, lift, hmul, hres, hcr]
     intro hle; omega
@@ -141,8 +142,15 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
     rw [hs]
     refine (outView_congr (sl := st.lookups) (fun i hi => by rw [hsame i hi]) xs hlive).symm
   · intro o ho
-    have := hlive o ho
-    cases o <;> simp_all [QueryLive]
+    have hl := hlive o ho
+    cases o with
+    | Query r id slot opt =>
+      obtain ⟨hi, p, hp, ha⟩ := hl
+      exact ⟨by rw [hls']; exact List.mem_append_left _ hi, p, by rw [hsame slot hi]; exact hp, ha⟩
+    | _ => trivial
+  · simp only [DnsEngine.beginLookup, attemptKeys, List.flatMap_append, List.flatMap_cons,
+      List.flatMap_nil, List.map_nil, List.append_nil]
+    exact h.keys
 
 theorem lookup_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (l : Lookup S) :
@@ -249,7 +257,7 @@ theorem drain_query {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
   simp only [ok.injEq, Prod.mk.injEq] at run'
   obtain ⟨rfl, rfl⟩ := run'
   obtain ⟨q, hq, hqv⟩ := question_spec st' slot
-  refine ⟨hlive _ rfl, q, s', hq, ?_, hrel, .step (i := .drain) hr trivial ht⟩
+  refine ⟨(hlive _ rfl).1, q, s', hq, ?_, hrel, .step (i := .drain) hr trivial ht⟩
   simpa [outView, hqv] using ht
 
 /-! ## Held outputs -/
@@ -383,7 +391,7 @@ theorem new_starts (c : Config P X) :
         (by rw [hex]; exact h21), (by simp), rfl, rfl, rfl, rfl, hrtok, (by simp [hrtl]), rfl, rfl,
         hslok, (by simp [hsll]), (by intro p hp; simp [hsll] at hp), (by simp),
         (by simp [DnsEngine.clientCredits]), (by simp), (by simp), (by simp), (by simp),
-        ⟨[], hqh, rfl, by simp⟩⟩
+        ⟨[], hqh, rfl, by simp⟩, by simp [attemptKeys]⟩
   · refine ⟨none, ?_, hacc⟩
     unfold Accepts at hacc
     by_cases e1 : c.work_limit.val = 0
