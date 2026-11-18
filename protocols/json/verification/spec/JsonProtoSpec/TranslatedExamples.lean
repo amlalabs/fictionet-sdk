@@ -3,6 +3,7 @@ module
 import all JsonProtoSpec.Literal
 import all JsonProtoSpec.StringScan
 import all JsonProtoSpec.StringChunkReadiness
+import JsonProtoSpec.CanonicalScalarRoot
 
 namespace JsonProtoSpec.Runtime
 
@@ -55,6 +56,16 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 
 private def escapedNewline : Slice U8 :=
   Slice.from [34#u8, 92#u8, 110#u8, 34#u8] (by simp; scalar_tac)
+
+/-- The public canonical decoder returns one string row for a complete
+short-escape token and gives it the independently read newline value. -/
+example : ∃ document : fictionet_proto_json.Document 1#usize,
+    decode_canonical 1#usize escapedNewline ⟨4#usize, 0#usize, 0#usize, 1#usize⟩ = ok (.Ok document) ∧
+    document.index.len.val = 1 ∧ Runtime.IndexedValue escapedNewline document.index 0#usize (.string ['\n']) := by
+  exact Runtime.decode_canonical_string_root (input := escapedNewline)
+    (fuel := 3) (source := "\\n\"".toList)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by simp [Rfc.InteroperableScalar]) (by decide +kernel) (by decide +kernel)
 
 private def mixedString : Slice U8 :=
   Slice.from [34#u8, 195#u8, 169#u8, 92#u8, 110#u8, 92#u8, 117#u8, 48#u8, 48#u8, 52#u8, 49#u8,

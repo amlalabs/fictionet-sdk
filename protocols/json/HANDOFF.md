@@ -65,6 +65,17 @@
   axioms and zero theorem axioms. The record includes Cargo's generated
   root lockfile change, which was cleaned from the worktree after verification.
 
+- The lexical and scalar-root continuation passed Cargo tests and benchmark
+  smoke cases, strict Clippy, formatting, Cargo doc, forced Aeneas generation
+  and the forced translation check. Both private `lake build --wfail` builds
+  completed. The translated package retained the packages-directory manifest
+  warning. The gate record
+  `proto-json-target/verify-runs/1795037180706156288.json` names this worktree,
+  verified revision `004086219a`, and the private Aeneas Lean library at
+  `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. Cargo's generated root lockfile change in
+  the gate record was cleaned after the run.
+
 ## Theorems
 
 | Theorem | Statement |
@@ -119,6 +130,7 @@
 | `scan_canonical_number_span`, `scan_general_number_span` | On the exact consumed interval, a successful translated number scan agrees with the independent general number lexer. A scan marked canonical also agrees with the canonical lexer. Both preserve exact zero or the normalized signed coefficient and scale. |
 | `scan_scientific_number_ready`, `scan_canonical_number_ready` | Any complete canonical lexeme accepted by the independent number lexer is accepted by the translated scanner at a number boundary. The translated endpoint and normalized decimal agree with the independent read. |
 | `StringBody.source_chunks`, `parse_string_source_tokens`, `string_read_chunks`, `parse_string_ready` | The translated and independent readers agree on the wire prefix, decoded scalars and ending in either mode. The converse assumes interoperable scalars and the configured decoded-byte budget. |
+| `Runtime.decode_scalar_root`, `Runtime.decode_canonical_number_root`, `Runtime.decode_canonical_string_root` | A complete scalar scan occupies one public decoder slot. A complete canonical number or string, accepted by the independent reader and within the configured limits, decodes to the same scalar value through the public canonical decoder. |
 | `StringBody.decoded_bytes`, `parse_general_string_iff`, `parse_string_fits`, `parse_ascii_string_with_escapes_iff` | The two translated parser modes enforce the same decoded UTF-8 byte budget as the interface. Arbitrary mixtures of literal ASCII and short escapes agree with the independent tokenizer and its mode and budget rules. |
 | `hex_quad_refines`, `parse_unicode_unit_string`, `canonical_unicode_unit_refuses` | A translated hexadecimal quad returns the independent lexical code unit or a syntax error. A quoted interoperable BMP escape consumes eight bytes and agrees with the independent token in the allowed mode. The canonical tokenizer rejects alternate escape spellings. |
 | `Runtime.scalar_at_utf8_literal`, `Runtime.scalar_at_utf8_decoded`, `Runtime.scalar_at_raw_source`, `Runtime.scalar_at_raw_decodes` | Independent multibyte UTF-8 decoding determines the translated read and its exact endpoint. Each successful raw translated scalar read consumes its exact independent UTF-8 encoding and yields the same character. |
@@ -148,6 +160,8 @@ canonical short escape within a one-byte decoded budget.
 It also checks a mixed string that decodes to `é`, newline, `A` and `😀`
 from raw UTF-8, a short escape, a BMP escape and a surrogate pair. The
 translated parser leaves the following comma unread.
+The public canonical decoder accepts the complete short-escape newline
+token as one indexed string row.
 `Base64TranslatedExamples.lean` proves that the translated decoder returns
 the five expected bytes for `A-z_4ME` and preserves the extra output byte.
 `NumberTranslatedExamples.lean` checks the mantissa bounds and significant
@@ -311,6 +325,8 @@ Divan reported zero allocations for the Fictionet cases. The raw log is
 | `37ced8afc0`, `ea8f8eb75d` | Prove that each returned row retains its source reads and supplies its local encoder opening. |
 | `8368ec14a2`, `9ce4751e51` | Prove uniqueness of the decoded indexed value and exact recursive canonical emission. Check complete translated document examples. |
 | `adfbccd496`, `d72badfdcb`, `6eb947f797` | Prove string-source agreement and completeness for both modes. Check a mixed string that contains all supported escape families. |
+| `b4cbdfddb9` | Prove completeness of the translated canonical number scanner against the independent grammar. |
+| `004086219a` | Verify one-slot public decoding of canonical number and string roots. |
 
 ## Open
 
@@ -319,7 +335,9 @@ Divan reported zero allocations for the Fictionet cases. The raw log is
    The string scanner and canonical number scanner now agree in both
    directions. General number span soundness is proved. General-mode number
    completeness and the recursive bridge from parser transitions to the
-   structural grammar remain open. General parsing sorts object members in
+   structural grammar remain open. Canonical number and string roots already
+   reach the public decoder with the exact value and a one-slot index.
+   General parsing sorts object members in
    the index. Its source-order grammar bridge uses `Equivalent` for object
    permutations per RFC 7493 §2.3. Canonical parsing uses the same member order
    on the wire and in the index.

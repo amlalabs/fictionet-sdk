@@ -156,6 +156,10 @@ the same UTF-8 prefix and gives the same scalar sequence as the independent
 string reader. `parse_string_ready` proves the converse under the configured
 decoded-byte budget and the I-JSON scalar rules. The proofs cover arbitrary
 mixtures of literal UTF-8, short escapes, BMP escapes and surrogate pairs.
+`Runtime.decode_canonical_number_root` and
+`Runtime.decode_canonical_string_root` lift the independent lexical
+reads to the public canonical decoder for complete, bounded scalar inputs.
+Each returns a one-slot document with the same semantic value.
 
 `Runtime.decoded_value_unique` interprets each returned index as exactly
 one semantic tree. `Runtime.canonical_decoder_unambiguous` gives equality
