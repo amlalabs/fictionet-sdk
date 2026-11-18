@@ -97,4 +97,15 @@ def control.Progress.reads_records
     ok ((¬ self.server_finished) || self.client_finished)
   | control.Side.Server => ok true
 
+/-- [fictionet_engine_tls::control::{fictionet_engine_tls::control::Progress<B>}::peer_ccs_window]:
+    Source: 'engines/tls-engine/src/control.rs' -/
+def control.Progress.peer_ccs_window
+  {B : Type _} (self : control.Progress B) : Result Bool := do
+  let peer_finished ←
+    match self.side with
+    | control.Side.Client => ok self.server_finished
+    | control.Side.Server => ok self.client_finished
+  let b := core.option.Option.is_some self.first_hello
+  ok (b && (¬ peer_finished))
+
 end fictionet_engine_tls

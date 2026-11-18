@@ -51,6 +51,15 @@ impl<B> Progress<B> {
             Side::Server => true,
         }
     }
+
+    /// Only the peer's Finished closes the inbound CCS window.
+    pub(crate) fn peer_ccs_window(&self) -> bool {
+        let peer_finished = match self.side {
+            Side::Client => self.server_finished,
+            Side::Server => self.client_finished,
+        };
+        self.first_hello.is_some() & !peer_finished
+    }
 }
 
 /// The handshake and record state owned by the live endpoint. `S` owns

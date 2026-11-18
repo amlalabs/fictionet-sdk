@@ -268,19 +268,21 @@ private theorem fatal_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
 
 private def AbortAgreement (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (cfg : TlsEngine.Config) (inst : Aead A) (other : E → TlsEngine.Effect)
-    (s : Connection B (Write A S)) (c : TlsEngine.State) : Prop :=
-  ∃ alert next, ConnectionBWrite.fatal_alert inst s 80#u8 = ok (alert, next) ∧
-    TlsEngine.Abort w k cfg c 80 (TlsEngine.erase c)
-      ((fatalEffects (E := E) 80#u8 alert).map (TransportProofs.effect (Control.output other)))
+    (s : Connection B (Write A S)) (c : TlsEngine.State) (code : U8) : Prop :=
+  ∃ alert next, ConnectionBWrite.fatal_alert inst s code = ok (alert, next) ∧
+    TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
+      ((fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other)))
 
-private theorem internal_failure_from_alert (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
-    (inst : Aead A)
+private theorem abort_running (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (inst : Aead A) (code : U8)
     (rep : Control.Related octets rest other cfg rust spec)
+    (active : spec.connection.failed = false)
     (abortAgreement : match rust.read with
-      | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection
+      | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection code
       | .Failed => True) :
-    Control.InputResult (Control.Related octets rest other cfg) w k cfg rust spec .internalFailure
-      (TransportSessionConnectionBWritePTOutputN.internal_failure inst rust) := by
+    ∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
+      TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects ∧
+      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
   obtain ⟨cap, space, read, queue⟩ := rep
   obtain ⟨clock, live⟩ := read
   rcases spec with ⟨c, pending⟩
@@ -288,38 +290,78 @@ private theorem internal_failure_from_alert (w : TlsEngine.Codec) (k : TlsEngine
   | Failed =>
     have erased : c = TlsEngine.erase c := by simpa [h] using live
     have failed : c.failed = true := congrArg TlsEngine.State.failed erased
-    refine Or.inr ⟨?_, ?_⟩
-    · simp [TransportSessionConnectionBWritePTOutputN.internal_failure,
-        TransportSessionConnectionBWritePTOutputN.abort, Transport.live_mut, h]
-    · intro target move
-      cases move with
-      | input c d _ _ _ step _ => cases step with
-        | internalFailure _ _ running _ => simp [failed] at running
+    change c.failed = false at active
+    rw [failed] at active
+    contradiction
   | Open s | Closed s =>
     all_goals
       simp only [h] at live
-      have agrees : AbortAgreement w k cfg inst other s.state c := by
+      have agrees : AbortAgreement w k cfg inst other s.state c code := by
         simpa only [h] using abortAgreement
       obtain ⟨alert, changed, selected, aborting⟩ := agrees
-      obtain ⟨next, terminated, dead, time, held⟩ := finish_abort inst rust space 80#u8 alert
-      have fits : ((fatalEffects (E := E) 80#u8 alert).map
-          (TransportProofs.effect (Control.output other))).length ≤ cfg.outputLimit := by
-        cases alert <;> simp [fatalEffects, first, closeAfter, cap] <;> omega
-      refine Or.inl ⟨next, ⟨TlsEngine.erase c,
-        (fatalEffects 80#u8 alert).map (TransportProofs.effect (Control.output other))⟩, ?_, ?_, ?_⟩
-      · simp only [TransportSessionConnectionBWritePTOutputN.internal_failure,
-          TransportSessionConnectionBWritePTOutputN.abort, Transport.live_mut, h, bind_ok]
+      obtain ⟨next, terminated, dead, time, held⟩ := finish_abort inst rust space code alert
+      refine ⟨next, _, ?_, aborting, ?_⟩
+      · simp only [TransportSessionConnectionBWritePTOutputN.abort, Transport.live_mut, h, bind_ok]
         have same (status : ReadState (Session (Connection B (Write A S)) P T)) :
             TransportSessionConnectionBWritePTOutputN.finish_abort inst { rust with read := status }
-              80#u8 alert = TransportSessionConnectionBWritePTOutputN.finish_abort inst rust 80#u8 alert := by
+              code alert = TransportSessionConnectionBWritePTOutputN.finish_abort inst rust code alert := by
           cases rust
           rfl
         simp [selected, same, terminated]
-      · simpa [TlsEngine.erase, live.1] using TlsEngine.Transition.input c (TlsEngine.erase c)
-          pending _ .internalFailure (.internalFailure c _ _ live.1 aborting)
-          (by simpa [TlsEngine.erase, live.1] using fits)
       · exact ⟨cap, space, ⟨by simpa [TlsEngine.erase, time] using clock, by simp [dead, TlsEngine.erase]⟩,
-          fatalEffects 80#u8 alert, held, rfl⟩
+          fatalEffects code alert, held, rfl⟩
+
+/-- Termination with any protocol alert agrees with the spec's abort, including
+its effect order and exact erasure. The endpoint was live when it selected the alert. -/
+theorem abort_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (inst : Aead A) (code : U8) (rep : Control.Related octets rest other cfg rust spec)
+    (active : spec.connection.failed = false)
+    (keys : match rust.read with
+      | .Open s | .Closed s => WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Failed => True) :
+    ∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
+      TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects ∧
+      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+  apply abort_running w k inst code rep active
+  have held := rep.2.2.1.2
+  cases h : rust.read with
+  | Failed => trivial
+  | Open s | Closed s =>
+    all_goals
+      simp only [h] at held keys
+      exact fatal_agrees w k services aead inst code s.state spec.connection held.2.2.2.2.2.2.1 keys
+
+private theorem internal_failure_from_alert (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (inst : Aead A)
+    (rep : Control.Related octets rest other cfg rust spec)
+    (abortAgreement : match rust.read with
+      | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection 80#u8
+      | .Failed => True) :
+    Control.InputResult (Control.Related octets rest other cfg) w k cfg rust spec .internalFailure
+      (TransportSessionConnectionBWritePTOutputN.internal_failure inst rust) := by
+  rcases spec with ⟨c, pending⟩
+  cases active : c.failed with
+  | true =>
+    have read : rust.read = .Failed := by
+      have live := rep.2.2.1.2
+      cases h : rust.read <;> simp_all
+    refine Or.inr ⟨?_, ?_⟩
+    · simp [TransportSessionConnectionBWritePTOutputN.internal_failure,
+        TransportSessionConnectionBWritePTOutputN.abort, Transport.live_mut, read]
+    · intro target move
+      cases move with
+      | input c d _ _ _ step _ => cases step with
+        | internalFailure _ _ running _ => simp [active] at running
+  | false =>
+    obtain ⟨next, effects, ran, aborting, related⟩ :=
+      abort_running w k inst 80#u8 rep active abortAgreement
+    have fits := Control.pending_bound related
+    refine Or.inl ⟨next, ⟨TlsEngine.erase c, effects⟩, ran, ?_, related⟩
+    simpa [TlsEngine.erase, active] using (TlsEngine.Transition.input c (TlsEngine.erase c)
+        pending effects .internalFailure (.internalFailure c _ _ active aborting)
+        (by simpa [TlsEngine.erase, active] using fits) :
+      TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input .internalFailure) .silent _)
 
 /-- Fatal termination is two-sided in closed or plaintext-write states.
 An erased connection refuses with the exact state and FIFO unchanged. -/
@@ -597,5 +639,52 @@ theorem cancel_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     Control.InputResult (Control.Related octets (WriteRep w k inst others) other cfg)
       w k cfg rust spec .cancel (TransportSessionConnectionBWritePTOutputN.cancel inst rust) :=
   warning_step w k services aead inst .cancel rep
+
+/-- Envelope admission preserves the owner on refusal. Taken results
+perform the complete ignored-record or malformed-record transition. A
+framed body still needs record protection and content processing. -/
+theorem receive_envelope_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (inst : Aead A) (rep : Control.Related octets rest other cfg rust spec)
+    (keys : match rust.read with
+      | .Open s | .Closed s => WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Failed => True)
+    (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
+    (visible : Slice U8)
+    (view : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref buffer wire = ok visible) :
+    ∃ result next,
+      TransportSessionConnectionBWritePTOutputN.receive_envelope inst buffer rust wire = ok (result, next) ∧
+      match result with
+      | .Taken => ∃ target, TlsEngine.Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+          Control.Related octets rest other cfg next target
+      | .Blocked returned => returned = wire ∧ next = rust ∧ ∀ target,
+          ¬ TlsEngine.Transition w k cfg spec (.input (.record (bytes visible))) .silent target
+      | .Body header returned => returned = wire ∧ next = rust ∧ spec.connection.failed = false ∧
+          spec.connection.readClosed = false ∧ TlsEngine.ReadsRecords cfg spec.connection ∧
+          header.length.val = (bytes visible).length - 5 ∧ TlsEngine.decodeRecord (bytes visible) =
+            .ok ⟨byte header.kind, UInt16.ofNat header.version.val, (bytes visible).drop 5⟩ := by
+  obtain ⟨frame, ran, checked⟩ := Control.frame_record_agrees w k rep buffer wire visible view
+  cases frame with
+  | Ignored =>
+    exact ⟨.Taken, rust, by simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran],
+      spec, checked, rep⟩
+  | Blocked returned =>
+    exact ⟨.Blocked returned, rust, by simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran],
+      checked.1, rfl, checked.2⟩
+  | Complete header returned =>
+    exact ⟨.Body header returned, rust, by simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran],
+      checked.1, rfl, checked.2⟩
+  | Malformed code =>
+    obtain ⟨running, readOpen, reads, error⟩ := checked
+    obtain ⟨next, effects, abort, aborted, related⟩ := abort_agrees w k services aead inst code rep running keys
+    have fits := Control.pending_bound related
+    refine ⟨.Taken, next, ?_, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, related⟩
+    · simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran, abort]
+    · rcases spec with ⟨c, pending⟩
+      change c.failed = false at running
+      simpa [TlsEngine.erase, running] using (TlsEngine.Transition.input c (TlsEngine.erase c)
+          pending effects (.record (bytes visible)) (.malformedRecord c _ _ _ _ running readOpen reads error aborted)
+          (by simpa [TlsEngine.erase, running] using fits) :
+        TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input (.record (bytes visible))) .silent _)
 
 end TlsRust.Alerts
