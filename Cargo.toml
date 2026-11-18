@@ -14,6 +14,7 @@ members = [
     "engines/http1",
     "engines/tcp-shape",
     "engines/tls-shape",
+    "engines/tls-engine",
 ]
 resolver = "3"
 

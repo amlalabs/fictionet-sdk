@@ -1,0 +1,57 @@
+# TLS Rust engine handoff
+
+## Done
+
+- Fast-forwarded `rebuild/engine-tls` to main `46552cffa1`. Merged TLS history `dd43e28e6e` in `ba4ad33472`, `8bf53422c4` in `ab8a13d87d`, `38c3ccde71` in `f5480d7fe2`, and `971748a8bb` in `9fd59aa465`.
+- Started the Rust crate in `engines/tls-engine` so its Aeneas output and Lake manifest can be built without touching the concurrently edited spec package in `engines/tls/verification`.
+- Ported the spike's nonce and in-place record protection, added the raw record envelope decoder and generalized the AEAD expansion and sequence budget. Handshake framing exposes direct or assembled bytes for validation prior to transcript updates.
+- The Rust input type lists all 16 spec constructors. Handshake commands carry typed message tags and owned presentation bytes. Validation of those bodies against the protocol codec is pending.
+- Added a bounded transport effect queue with authenticated read end, truncation, transport failure, FIFO drain, and output availability. The cold owner of live protocol state is generic and is dropped on fatal transport failure.
+- Seven Rust tests, package formatting, docs, Aeneas generation and check, and `lake build --wfail` passed. The unfiltered Clippy invocation reported existing `fictionet-core` warnings. `cargo clippy -p fictionet-engine-tls --all-targets --no-deps -- -D warnings` passed for the TLS crate.
+- `cargo xtask verify engine-tls` passed. The record `../engine-tls-target/verify-runs/1795004030332048203.json` names this worktree. The package's axiom report is empty.
+- Cargo generated an entry in the workspace lockfile when adding the crate. The tracked workspace edit is limited to the allowed members line, so the generated lockfile entry is left out of the commit.
+
+## Proved over Aeneas output
+
+| Theorem | Statement |
+| --- | --- |
+| `TlsRust.decode_agrees` | On every input slice, the decoded envelope or alert agrees with `TlsEngine.decodeRecord`, and the successful length equals the payload length. |
+| `TlsRust.TransportProofs.transport_starts` | The translated transport constructor relates to `TlsEngine.initial` given the initial live-state representation, the clock origin and a matching queue capacity of at least six. |
+| `TlsRust.TransportProofs.transport_end_step` | Every related state takes a transport read end and gives a related result of `TlsEngine.Transition`. A clean end keeps the queue and live state. Truncation erases the live state and replaces the pending effects. |
+| `TlsRust.TransportProofs.transport_failure_step` | Every related state takes transport failure and gives a related result of `TlsEngine.Transition`. An authenticated read end suppresses truncation. Repeated failure preserves the remaining queue. |
+| `TlsRust.TransportProofs.drain_step` | Every related state takes a drain with the same optional head and related tail. |
+| `TlsRust.TransportProofs.holds_agrees` | The translated output port holds an effect exactly when the spec output queue is nonempty. |
+
+The two terminal methods and drain are total on the stated relation. `ReadRep` delegates the running connection fields to a live-state relation, and fixes the full post-erasure state. A concrete full-state relation for a running client or server is open.
+
+Witnesses `TlsRust.application_witness` and `TlsRust.overflow_witness` execute the translated raw decoder on a one-byte record and an oversized header. `TlsRust.TransportProofs.truncation_witness` uses the translated constructor, transport-end method and FIFO pop at the spec's supported client fixture and observes `TruncatedEnd`. No complete translated handshake run exists yet.
+
+## Open, in order
+
+1. Connect full endpoint state, transport and input dispatch. Implement and prove `Record`, `Application`, `EarlyApplication`, `Close`, `Cancel`, `ChangeCipherSpec`, `InternalFailure`, `Exporter` and `EarlyExporter`.
+2. Implement and prove `Send`, `SendFlight`, `AbortNegotiation`, `PrepareShare` and `Tick` with stable ticket slots and core `TimerTable`. Supply the concrete live-state relation and checked crypto and codec contracts.
+3. Prove full Starts, Holds, Room, Wake and the machine-level theorem. Exercise it with translated client and server runs.
+4. Benchmark the resulting endpoint with populated tables and real handshake and record paths.
+
+## Benchmark
+
+Release build on AMD Ryzen 9 9900X, one pinned CPU. Two `perf stat` runs at 300,000 and 600,000 operations. Instructions are the count increase divided by 300,000. Time and allocation columns use the 600,000-operation run. The AES rows use `fictionet-crypto` AES-128-GCM and include seal plus open in place. The record rows isolate framing and counter work with a no-op cipher. Reassembly uses one 16,384-byte message across twelve 1,460-byte fragments or shorter tails. Buffers and ciphers are created before measurement.
+
+| Operation | Instructions/op | ns/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Driver | 5 | 0.37 | 0 |
+| Record round trip, 1,460 bytes | 95 | 3.99 | 0 |
+| Record round trip, 16,384 bytes | 95 | 3.37 | 0 |
+| AES-128-GCM round trip, 1,460 bytes | 10,802 | 994.35 | 0 |
+| AES-128-GCM round trip, 16,384 bytes | 94,086 | 7,893.14 | 0 |
+| Fragmented handshake message | 1,764 | 127.83 | 0 |
+
+`Traffic` is 48 bytes with the no-op cipher and 896 bytes with AES-128-GCM. `Reassembly<Vec<u8>>` is 40 bytes plus its scratch backing. Raw logs are in `../engine-tls-bench.log`.
+
+## Spec integration findings
+
+- The TLS protocol codec's general `RecordHeader` and `PlaintextRecord` apply legacy-version and content-type checks before delivery. The engine's `decodeRecord` preserves those fields and chooses alerts after framing. Keep the raw decoder or expose an equivalent unchecked envelope in the codec. RFC 8446 sections 5.1, 5.2 and Appendix D.1.
+- `AeadServicesOk` constrains the seal length. A full in-place open bridge also needs a service law that successful decryption removes exactly `SuiteInfo.expansion` bytes, and hence no ciphertext shorter than that expansion can authenticate. This can be a crypto implementation hypothesis or an additional service clause. Keep existing failure and alert rules. RFC 8446 sections 5.2–5.4.
+- `LocalTurn` and `Obligation` require local progress across an infinite run. `Step.tick` permits a tick in the initial client state indefinitely. A two-sided input proof alone cannot establish `Obligation`. A local scheduler must eventually submit a legal flight or terminate, with a stated assumption about downstream effect draining. RFC 8446 sections 4.1.2 and 4.3–4.6.
+- The primitive nonce implementation covers the 12-byte nonce used by the benchmarked cipher. The spec's `Supported` contract admits other widths. The connection bridge needs either a suite-indexed nonce width implementation or an explicit supported-profile hypothesis. RFC 8446 section 5.3.
+- The supplied reassembly scratch buffer introduces an explicit `Room` error. The current spec permits all fragmented bodies through the 24-bit handshake length, so an engine claiming that spec must supply sufficient backing or use a bounded growing buffer. RFC 8446 sections 4 and 5.1.
