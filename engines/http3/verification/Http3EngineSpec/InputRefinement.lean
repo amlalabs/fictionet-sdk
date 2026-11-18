@@ -23,7 +23,7 @@ def ScalarInstructionParsed : Event → Prop
 
 theorem varint_input {value : Nat} (wire : VarInt value) :
     ∃ bytes, Http3Spec.decodeVarint bytes = some (value, []) := by
-  have fits : value < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at wire; omega
+  have fits : value < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at wire; omega
   exact ⟨Http3Spec.Writing.integer value, by
     simpa using Http3Spec.varint_encoding_reads (Http3Spec.Writing.integer_encoding value fits) []⟩
 
@@ -56,7 +56,7 @@ is a consequence of decoding, not an additional restriction on peer bytes. -/
 theorem parsed_varint_admitted {bytes rest : Bytes} {value : Nat}
     (parsed : Http3Spec.decodeVarint bytes = some (value, rest)) : VarInt value := by
   have bounded := Http3Spec.Streaming.decodeVarint_bound parsed
-  unfold VarInt Http3Spec.varintMax
+  unfold VarInt Http3Spec.varintMax Wire.Varint.max
   omega
 
 def rawPrefixBytes (pfx : Qpack.Interface.Prefix) : Bytes :=
@@ -184,8 +184,8 @@ theorem core_frame_parsed {c : Config} {before after : Connection} {event : Even
       Http3Spec.Writing.integer raw.type ++ Http3Spec.Writing.integer raw.payload.length ++ raw.payload,
       found, ?_, parsed⟩
     simpa using Http3Spec.raw_frame_reads raw
-      (by unfold VarInt Http3Spec.varintMax at typeBound; omega)
-      (by unfold VarInt Http3Spec.varintMax at lengthBound; omega) []
+      (by unfold VarInt Http3Spec.varintMax Wire.Varint.max at typeBound; omega)
+      (by unfold VarInt Http3Spec.varintMax Wire.Varint.max at lengthBound; omega) []
 
 theorem step_frame_parsed {c : Config} {before after : Connection} {event : Event}
     (step : Step c before event after) : FrameParsed c before event := by

@@ -24,7 +24,7 @@ theorem streamed_frame_read {chunk : Nat} {bytes : Bytes} {raw : Http3Spec.RawFr
     readNext a c s id (bytes ++ future) = .input (frameInput a c s id r raw) future := by
   have split := run.meaning future
   cases source : bytes ++ future with
-  | nil => simp [source, Http3Spec.splitFrame, Http3Spec.decodeVarint] at split
+  | nil => simp [source, Http3Spec.splitFrame, Http3Spec.decodeVarint, Wire.Varint.decode] at split
   | cons first rest =>
     cases kind : r.kind <;> simp_all [Kind.framed, readNext]
 

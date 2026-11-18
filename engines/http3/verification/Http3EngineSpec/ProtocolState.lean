@@ -1745,7 +1745,7 @@ example : EncodesUniHeader (.unknown 0x10) [0x10] ∧
     CanOpenUnknownStream 0x10 false false := by
   constructor
   · refine ⟨by decide, by decide, by decide, by decide, ?_⟩
-    exact ⟨0, by decide, by decide, by decide, by decide⟩
+    exact ⟨0, by decide, by decide, by decide⟩
   · unfold CanOpenUnknownStream
     decide
 
@@ -1835,8 +1835,8 @@ example : SendTransitions fresh startupRun started := by
     · refine ⟨rfl, ?_, rfl⟩
       have encoding : ∃ bytes, EncodesFrame (.settings []) bytes := by
         refine ⟨[4, 0], [4], [0], [], ?_, SettingsEncoding.nil, ?_, rfl⟩
-        · exact ⟨0, by decide, rfl, by decide, by decide⟩
-        · exact ⟨0, by decide, rfl, by decide, by decide⟩
+        · exact ⟨0, rfl, by decide, by decide⟩
+        · exact ⟨0, rfl, by decide, by decide⟩
       simpa [CanSendControlFrame, SendableFrame, opened, fresh, Frame.type,
         FrameType.settings, FrameType.data, FrameType.headers, FrameType.pushPromise,
         hasDup, SettingsValues.ofParams, lookupSetting] using encoding
