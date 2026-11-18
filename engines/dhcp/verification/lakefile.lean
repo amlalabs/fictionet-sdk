@@ -112,6 +112,9 @@ DHCPRELEASE. -/
 /-- Settled states and the drain. -/
 @[default_target] lean_lib DhcpClientDrain
 
+/-- Releasing the lease, and the Release command. -/
+@[default_target] lean_lib DhcpClientRelease
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
