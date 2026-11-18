@@ -522,15 +522,11 @@ theorem initial_unique (config : Config) (c : Choices) : Unique (initial config 
   exact ⟨by simp, by simp, by simp⟩
 
 theorem run_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
-    (run : Run s actions outputs t) (old : Unique s) : Unique t := by
-  induction run with
-  | nil => exact old
-  | @cons s0 s1 s2 a acts o os head _ ih =>
-    obtain ⟨c, h⟩ := head
-    apply ih
-    have safe := step_unique s0 a c old
-    rw [h] at safe
-    exact safe
+    (run : Run s actions outputs t) (old : Unique s) : Unique t :=
+  Admission.Run.invariant Unique (fun s a _ _ old ⟨c, h⟩ => by
+    have next := step_unique s a c old
+    rw [h] at next
+    exact next) run old
 
 theorem reachable_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
     (initial : Initial s) (run : Run s actions outputs t) : Unique t := by
