@@ -9,8 +9,10 @@ supply (`Reachable`): a lookup, its draw and a tick send a UDP query
 (`reach_send`), the drain hands it to UDP (`reach_drain`), the answer
 finishes the lookup and writes its RTT row (`reach_answer`), and a second
 lookup for the same name is sent with the RTT-based retry delay
-(`reach_sent`). The engine witness (`DnsEngineRust.Witness`) and the layer
-witness (`DnsLayers`) start from these states. -/
+(`reach_sent`). The engine's run from `Dns::new`
+(`DnsEngineRust.Witness.send_run`) passes through `afterSend d` and
+`afterDrain d`, and the layer witness (`DnsLayers`) starts from these
+states. -/
 
 open DnsEngine.Satisfiable (creditConfig creditConfig_admitted lookupReq lookupReq_valid pending0
   afterEntropy drawId drawPort sentAttempt sentAttempt_allowed afterSend afterSend_output afterDrain
