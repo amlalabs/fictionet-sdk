@@ -1,0 +1,341 @@
+//! Record framing and protection (RFC 8446, sections 5.1–5.5).
+
+use alloc::{vec, vec::Vec};
+use fictionet_core::Piece;
+
+pub const HEADER: usize = 5;
+pub const NONCE: usize = 12;
+pub const PLAINTEXT_LIMIT: usize = 16384;
+pub const INNER_LIMIT: usize = 16385;
+pub const CIPHERTEXT_LIMIT: usize = 16640;
+pub const EXPANSION_LIMIT: usize = 255;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Header {
+    pub kind: u8,
+    pub version: u16,
+    pub length: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameError {
+    Overflow,
+    Length,
+}
+
+/// Decodes the outer envelope of one complete record. The receiver checks
+/// content type, plaintext size and handshake state after framing.
+pub fn decode(wire: &[u8]) -> Result<Header, FrameError> {
+    if wire.len() < HEADER {
+        return Err(FrameError::Length);
+    }
+    let length = (wire[3] as usize) * 256 + wire[4] as usize;
+    if length > CIPHERTEXT_LIMIT {
+        return Err(FrameError::Overflow);
+    }
+    if wire.len() - HEADER != length {
+        return Err(FrameError::Length);
+    }
+    Ok(Header {
+        kind: wire[0],
+        version: (wire[1] as u16) * 256 + wire[2] as u16,
+        length,
+    })
+}
+
+/// A keyed in-place record cipher. The first five octets are additional
+/// data. `seal` encrypts the next `inner` octets and writes the configured
+/// expansion immediately after them. `open` authenticates the same extent
+/// and decrypts those octets on success. Authentication failure leaves the
+/// buffer intact, so the receiver can try a different traffic key when the
+/// early-data rules permit it.
+pub trait Aead {
+    /// Length added by this installed cipher and suite.
+    fn expansion(&self) -> usize;
+
+    fn seal(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize);
+    fn open(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool;
+}
+
+/// A key's write budget. A full sequence space allows the last u64 nonce
+/// and records exhaustion separately, so the next call cannot wrap it.
+pub enum UsageLimit {
+    Records(u64),
+    SequenceSpace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtectError {
+    Frame(FrameError),
+    SequenceLimit,
+    RecordType,
+    Room,
+    Overflow,
+    BadMac,
+    AllZero,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Opened {
+    pub kind: u8,
+    pub content: usize,
+}
+
+pub enum AlertRecord {
+    Plaintext([u8; 7]),
+    Protected(Vec<u8>),
+}
+
+/// The regular write direction. Alerts always use this direction, even
+/// while a separate early-data write key is installed.
+pub enum WriteKey<A> {
+    Plaintext,
+    Protected(Traffic<A>),
+}
+
+impl<A: Aead> WriteKey<A> {
+    pub fn alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
+        match self {
+            Self::Plaintext => Some(AlertRecord::Plaintext([21, 3, 3, 0, 2, level, description])),
+            Self::Protected(direction) => direction.protect_alert(level, description),
+        }
+    }
+}
+
+/// One direction's installed key. All checks preceding an encryption
+/// refusal leave the caller's record buffer and the sequence unchanged.
+pub struct Traffic<A> {
+    aead: A,
+    iv: [u8; NONCE],
+    sequence: u64,
+    write_limit: UsageLimit,
+    expansion: usize,
+    exhausted: bool,
+}
+
+impl<A: Aead> Traffic<A> {
+    pub fn new(aead: A, iv: [u8; NONCE], write_limit: UsageLimit) -> Option<Self> {
+        let expansion = aead.expansion();
+        if expansion > EXPANSION_LIMIT {
+            return None;
+        }
+        Some(Self {
+            aead,
+            iv,
+            sequence: 0,
+            write_limit,
+            expansion,
+            exhausted: false,
+        })
+    }
+
+    pub fn next_sequence(&self) -> Option<u64> {
+        if self.exhausted {
+            None
+        } else {
+            Some(self.sequence)
+        }
+    }
+
+    fn protect_alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
+        if !self.write_available(21) {
+            return None;
+        }
+        let mut wire = vec![0; HEADER + 3 + self.expansion];
+        wire[HEADER] = level;
+        wire[HEADER + 1] = description;
+        match self.seal(21, &mut wire, 2, 0) {
+            Ok(_) => Some(AlertRecord::Protected(wire)),
+            Err(_) => unreachable!("the alert fits an available traffic key"),
+        }
+    }
+
+    fn advance(&mut self) {
+        if self.sequence == u64::MAX {
+            self.exhausted = true;
+        } else {
+            self.sequence += 1;
+        }
+    }
+
+    pub fn write_available(&self, kind: u8) -> bool {
+        if self.exhausted {
+            return false;
+        }
+        match self.write_limit {
+            UsageLimit::Records(limit) => {
+                if self.sequence >= limit {
+                    return false;
+                }
+                kind != 23 || self.sequence + 1 < limit
+            }
+            UsageLimit::SequenceSpace => kind != 23 || self.sequence < u64::MAX,
+        }
+    }
+
+    /// Seals the content already at `record[HEADER..HEADER + content]`.
+    pub fn seal(
+        &mut self,
+        kind: u8,
+        wire: &mut [u8],
+        content: usize,
+        padding: usize,
+    ) -> Result<usize, ProtectError> {
+        if !self.write_available(kind) {
+            return Err(ProtectError::SequenceLimit);
+        }
+        if !content_ok(kind, content) {
+            return Err(ProtectError::RecordType);
+        }
+        if content > PLAINTEXT_LIMIT {
+            return Err(ProtectError::Overflow);
+        }
+        if padding > PLAINTEXT_LIMIT - content {
+            return Err(ProtectError::Overflow);
+        }
+        let inner = content + 1 + padding;
+        let total = HEADER + inner + self.expansion;
+        if wire.len() < total {
+            return Err(ProtectError::Room);
+        }
+        write_header(wire, 23, 0x0303, inner + self.expansion);
+        wire[HEADER + content] = kind;
+        zero(wire, HEADER + content + 1, HEADER + inner);
+        self.aead
+            .seal(&nonce(&self.iv, self.sequence), &mut wire[..total], inner);
+        self.advance();
+        Ok(total)
+    }
+
+    /// Opens one protected outer record, authenticating its received header.
+    /// The content at `record[HEADER..HEADER + opened.content]` can be kept
+    /// as a range of the same buffer.
+    pub fn open(&mut self, wire: &mut [u8]) -> Result<Opened, ProtectError> {
+        let header = match decode(wire) {
+            Ok(header) => header,
+            Err(error) => return Err(ProtectError::Frame(error)),
+        };
+        if header.kind != 23 {
+            return Err(ProtectError::RecordType);
+        }
+        if self.exhausted {
+            return Err(ProtectError::SequenceLimit);
+        }
+        if header.length < self.expansion {
+            return Err(ProtectError::BadMac);
+        }
+        let inner = header.length - self.expansion;
+        if !self.aead.open(&nonce(&self.iv, self.sequence), wire, inner) {
+            return Err(ProtectError::BadMac);
+        }
+        if inner > INNER_LIMIT {
+            return Err(ProtectError::Overflow);
+        }
+        let end = content_end(wire, HEADER, HEADER + inner);
+        if end == HEADER {
+            return Err(ProtectError::AllZero);
+        }
+        let opened = Opened {
+            kind: wire[end - 1],
+            content: end - 1 - HEADER,
+        };
+        self.advance();
+        Ok(opened)
+    }
+
+    /// Same operation on an owned range. Successful opening narrows the
+    /// range to the plaintext content with no copy or clone of its owner.
+    pub fn open_owned<B: AsRef<[u8]> + AsMut<[u8]>>(
+        &mut self,
+        mut wire: Piece<B>,
+    ) -> Result<(u8, Piece<B>), (ProtectError, Piece<B>)> {
+        let opened = match self.open(wire.as_mut()) {
+            Ok(opened) => opened,
+            Err(error) => return Err((error, wire)),
+        };
+        fictionet_core::Source::<u8>::skip(&mut wire, HEADER);
+        wire.truncate(opened.content);
+        Ok((opened.kind, wire))
+    }
+}
+
+fn write_header(wire: &mut [u8], kind: u8, version: u16, length: usize) {
+    wire[0] = kind;
+    wire[1] = (version >> 8) as u8;
+    wire[2] = version as u8;
+    wire[3] = (length >> 8) as u8;
+    wire[4] = length as u8;
+}
+
+fn content_ok(kind: u8, content: usize) -> bool {
+    match kind {
+        21 => content == 2,
+        22 => content != 0,
+        23 => true,
+        _ => false,
+    }
+}
+
+fn plaintext_content_ok(kind: u8, content: usize) -> bool {
+    match kind {
+        20 => content == 1,
+        21 => content == 2,
+        22 => content != 0,
+        _ => false,
+    }
+}
+
+/// Places a plaintext header in front of content already in `record`.
+/// The caller selects the version from the connection's sending rules.
+pub fn seal_plaintext(
+    kind: u8,
+    version: u16,
+    wire: &mut [u8],
+    content: usize,
+) -> Result<usize, ProtectError> {
+    if !plaintext_content_ok(kind, content) {
+        return Err(ProtectError::RecordType);
+    }
+    if content > PLAINTEXT_LIMIT {
+        return Err(ProtectError::Overflow);
+    }
+    let total = HEADER + content;
+    if wire.len() < total {
+        return Err(ProtectError::Room);
+    }
+    write_header(wire, kind, version, content);
+    Ok(total)
+}
+
+/// Left-pad the sequence with zeros and XOR it into the static IV.
+pub fn nonce(iv: &[u8; NONCE], sequence: u64) -> [u8; NONCE] {
+    let mut out = *iv;
+    out[4] ^= (sequence >> 56) as u8;
+    out[5] ^= (sequence >> 48) as u8;
+    out[6] ^= (sequence >> 40) as u8;
+    out[7] ^= (sequence >> 32) as u8;
+    out[8] ^= (sequence >> 24) as u8;
+    out[9] ^= (sequence >> 16) as u8;
+    out[10] ^= (sequence >> 8) as u8;
+    out[11] ^= sequence as u8;
+    out
+}
+
+fn zero(wire: &mut [u8], from: usize, to: usize) {
+    let mut at = from;
+    while at < to {
+        wire[at] = 0;
+        at += 1;
+    }
+}
+
+fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
+    let mut at = end;
+    while at > low {
+        if wire[at - 1] != 0 {
+            return at;
+        }
+        at -= 1;
+    }
+    at
+}
