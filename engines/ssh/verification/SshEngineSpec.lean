@@ -395,6 +395,10 @@ structure Config where
   (`SshSpec.Capacity.debug_notices_unbounded`). Stop pulling the byte
   stream while this queue is full; the application drains it. -/
   noticeLimit : Nat := 32
+  /-- Pending transport replies and local generic messages. Key exchange
+  has its own three reserved entries. Stop processing the inbox while this
+  queue is full; receiving and sending exchange packets remain available. -/
+  transportLimit : Nat := 32
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
   At capacity the oldest
@@ -443,7 +447,7 @@ def Config.Valid (c : Config) : Prop :=
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
-  0 < c.inboxLimit ∧ 0 < c.noticeLimit
+  0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1549,6 +1553,11 @@ draining remain available. Other retained resources need their own admission rul
 def receiveRoom (c : Config) (s : State) : Prop :=
   s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
 
+/-- Reserve one transport reply before processing a packet or accepting a
+local generic message. Exchange packets do not need this reservation. -/
+def transportRoom (c : Config) (s : State) : Prop :=
+  s.transportReady.length < c.transportLimit
+
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
   messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
@@ -1594,7 +1603,8 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
         (stop { s with output := [], unaccounted := none } Ssh.SSH_DISCONNECT_CONNECTION_LOST)
   | transportLostClosed (s) (closed : s.closed = true) :
       EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
-  | process (s) (live : s.closed = false) (enabled : processEnabled s = true) :
+  | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
+      (room : transportRoom c s) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :
@@ -1624,6 +1634,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.banner text language)
         { s with ready := s.ready ++ [.userauthBanner text language] }
   | sendGeneric (s m) (live : s.closed = false) (identified : s.identificationSent = true)
+      (room : transportRoom c s)
       (kind : genericSend m = true) (valid : c.codec.messageSendValid m = true)
       (fits : c.codec.sendFits s.sendMaterial m = true) :
       EngineStep c s (.sendGeneric m) { s with transportReady := s.transportReady ++ [m] }

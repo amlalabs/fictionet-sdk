@@ -364,7 +364,7 @@ theorem step_bound (c : Config) (s : State) (i : Input) (t : State)
     exact (stop_le _ _).trans bounded
   case globalRequest reply request live service replyRoom valid fits =>
     exact enqueue_global_bound c s reply request replyRoom
-  case sendGeneric m live identified kind valid fits =>
+  case sendGeneric m live identified room kind valid fits =>
     simpa only [sendGeneric_count s m kind] using bounded
   all_goals try first
     | exact (receive_le c _ _).trans bounded

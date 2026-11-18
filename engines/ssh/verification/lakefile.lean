@@ -36,3 +36,5 @@ package sshProofs where
 @[default_target] lean_lib SshPacketContinuity
 
 @[default_target] lean_lib SshPacketStart
+
+@[default_target] lean_lib SshTransportCapacity
