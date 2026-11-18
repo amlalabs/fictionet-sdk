@@ -31,6 +31,7 @@ theorem certEnvironment_certificates : CertificateEnvironment crypto certConfig 
     simp only [certConfig, serverConfig, List.mem_singleton] at mem
     subst mem
     simp [certEnvironment, engineEnvironment, certFacts, certCredential]
+  validChain _ _ _ := by simp [certEnvironment, engineEnvironment, certFacts, crypto]
   signerKeyParameters _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts, crypto]
   usesSha1 _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts, crypto]
   signingAllowed _ _ _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts]

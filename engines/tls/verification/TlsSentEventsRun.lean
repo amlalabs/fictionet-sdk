@@ -370,7 +370,8 @@ theorem SigningEnvironment.withKeys {env : Tls.HandshakeEnvironment}
 theorem CertificateEnvironment.withKeys {env : Tls.HandshakeEnvironment}
     (h : CertificateEnvironment k cfg env) (keys : Tls.BaseKeys) :
     CertificateEnvironment k cfg { env with keys } :=
-  ⟨h.owns, h.available, h.signerKeyParameters, h.usesSha1, h.signingAllowed, h.oidRecognized,
+  ⟨h.owns, h.available, h.validChain, h.signerKeyParameters, h.usesSha1, h.signingAllowed,
+    h.oidRecognized,
     h.matchesFilter⟩
 
 /-- A step that sends a message other than a ServerHello logs it alone. -/

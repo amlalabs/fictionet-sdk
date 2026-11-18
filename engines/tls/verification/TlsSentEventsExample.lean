@@ -45,6 +45,7 @@ theorem exampleFacts_certificates {cfg : Config} (none_ : cfg.credentials = [])
     CertificateEnvironment crypto cfg env where
   owns cred mem := by rw [none_] at mem; cases mem
   available cred mem := by rw [none_] at mem; cases mem
+  validChain cred mem := by rw [none_] at mem; cases mem
   signerKeyParameters _ := by simp [facts, exampleFacts, crypto]
   usesSha1 _ := by simp [facts, exampleFacts, crypto]
   signingAllowed _ _ _ := by simp [facts, exampleFacts]
