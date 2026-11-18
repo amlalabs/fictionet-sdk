@@ -84,7 +84,8 @@ theorem byte_at (input : Slice U8) (pos : Usize) :
       h ((UScalar.lt_equiv _ _).mpr (by simpa))
     simp [List.getElem?_eq_none bound]
 
-private theorem byte_from_drop (input : Slice U8) (pos : Usize) :
+/-- A read at the cursor sees the first byte of the remaining input. -/
+theorem byte_from_drop (input : Slice U8) (pos : Usize) :
     sf.byte input pos = .ok ((input.val.drop pos.val).head?.getD 0#u8) := by
   rw [byte_at, List.head?_eq_getElem?, List.getElem?_drop, Nat.add_zero]
 
