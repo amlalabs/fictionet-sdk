@@ -181,17 +181,16 @@ section Client
 
 variable {B : Type} {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy}
 
-/-- The machine domain after a run: the run is shorter than `LIMIT / 10`
-actions, and the clock, the sum of the run's ticks and the action's own,
-stays within `LIMIT`. -/
+/-- The machine domain after a run shorter than `LIMIT / 10` actions: an
+action is in it exactly when the clock, the sum of the run's ticks and
+the action's own, stays within `LIMIT`. -/
 theorem run_within {acts : List ClientAction} {os : List ClientObservation} {a : ClientState}
     (h : ClientRun c r acts os a) (hn : 10 * acts.length ≤ limit)
-    (x : fictionet_engine_dhcp.Action B)
-    (hclock : ticks acts + (match x with | .Tick ms => ms.val | _ => 0) ≤ limit) :
-    ClientWithin a x := by
+    (x : fictionet_engine_dhcp.Action B) :
+    ClientWithin a x ↔ ticks acts + (match x with | .Tick ms => ms.val | _ => 0) ≤ limit := by
   have hc := run_clock h
   obtain ⟨he, ht⟩ := run_counters h
-  cases x <;> simp only [ClientWithin] at hclock ⊢ <;> omega
+  cases x <;> simp only [ClientWithin] <;> omega
 
 end Client
 
