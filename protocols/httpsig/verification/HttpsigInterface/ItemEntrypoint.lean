@@ -38,10 +38,10 @@ private theorem residual_error (error : sf.Error) :
 theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .Item nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
-      (result = .Err .Capacity ∨
+      (result = .Err .Capacity ∧ nodes.val.length ≤ input.val.length ∨
         match StructuredFields.parse .item (input.val.map charOf) with
         | some (.item item) =>
-          ∃ used, result = .Ok used ∧ used.val ≤ out.val.length ∧
+          ∃ used, result = .Ok used ∧ used.val ≤ out.val.length ∧ used.val ≤ input.val.length ∧
             ItemRepresents input used out 0#usize item
         | _ => result = .Err .Syntax) := by
   let initial : sf.Reader := ⟨0#usize, 0#usize⟩
@@ -54,13 +54,18 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
     have trim : (input.val.drop start.at.val).map charOf =
         (input.val.map charOf).dropWhile StructuredFields.sp := by simpa [initial] using leadingRest
     rw [StructuredFields.parse_item_grammar, ← trim]
-  obtain ⟨result, next, out, itemRun, _, bound, _, arena, sameSize, agrees⟩ :=
+  obtain ⟨result, next, out, itemRun, _, bound, _, arena, sameSize, credit, agrees⟩ :=
     item_refines input start nodes position (by simp [startUsed])
+  have budget : next.used.val ≤ input.val.length := by
+    rw [startUsed] at credit
+    simp only [UScalar.ofNatCore_val_eq] at credit
+    omega
   change sf.Reader.spaces ⟨0#usize, 0#usize⟩ input = .ok start at leading
   rw [rfc]
-  rcases agrees with ⟨rfl, _⟩ | agrees
-  · refine ⟨.Err .Capacity, out, ?_, sameSize, .inl rfl⟩
-    simp [sf.parse, sf.parse_field, leading, itemRun, branch_error, residual_error]
+  rcases agrees with ⟨rfl, full⟩ | agrees
+  · refine ⟨.Err .Capacity, out, ?_, sameSize, .inl ⟨rfl, ?_⟩⟩
+    · simp [sf.parse, sf.parse_field, leading, itemRun, branch_error, residual_error]
+    · exact full ▸ budget
   · cases parsed : StructuredFields.item ((input.val.drop start.at.val).map charOf) with
     | none =>
       rw [parsed] at agrees
@@ -92,10 +97,10 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
         · simp [sf.parse, sf.parse_field, leading, itemRun, branch_ok, trailing, atEnd]
         · change (match (if (tail.dropWhile StructuredFields.sp).isEmpty then
                 some (StructuredFields.Field.item item) else none) with
-            | some (.item item) => ∃ used, _ ∧ _ ∧ ItemRepresents input used out 0#usize item
+            | some (.item item) => ∃ used, _ ∧ _ ∧ _ ∧ ItemRepresents input used out 0#usize item
             | _ => _)
           rw [ite_eq_left done]
-          refine ⟨stop.used, rfl, by rwa [kept], ?_⟩
+          refine ⟨stop.used, rfl, by rwa [kept], by rwa [kept], ?_⟩
           simpa only [kept, startUsed] using model
       · have notDone : (tail.dropWhile StructuredFields.sp).isEmpty ≠ true :=
           fun done => atEnd (reachedEnd.mpr done)
@@ -108,7 +113,7 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
         · simp [sf.parse, sf.parse_field, leading, itemRun, branch_ok, trailing, different]
         · change (match (if (tail.dropWhile StructuredFields.sp).isEmpty then
                 some (StructuredFields.Field.item item) else none) with
-            | some (.item item) => ∃ used, _ ∧ _ ∧ ItemRepresents input used out 0#usize item
+            | some (.item item) => ∃ used, _ ∧ _ ∧ _ ∧ ItemRepresents input used out 0#usize item
             | _ => _)
           rw [ite_eq_right notDone]
 

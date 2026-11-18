@@ -126,15 +126,18 @@ private theorem explicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
     ∃ result next out, readExplicitEntry reader input nodes span = .ok (result, next, out) ∧
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧ out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       DictionaryEntryOutcome input result reader next nodes out (do
         let (member, tail) ← StructuredFields.member (rest.map charOf)
         some ((key, member), tail)) := by
   obtain ⟨pos, inc, advanced, posBound, atPos⟩ := advance_input input reader.at 61#u8 rest equals
   let afterEquals := { reader with «at» := pos }
-  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, outcome⟩ :=
+  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, parsedCredit, outcome⟩ :=
     member_refines input afterEquals nodes posBound arena
   change pos.val ≤ next.at.val at forward
   change reader.used.val ≤ next.used.val at grows
+  change next.used.val + pos.val ≤ reader.used.val + next.at.val at parsedCredit
+  have credit : next.used.val + reader.at.val ≤ reader.used.val + next.at.val := by omega
   have step : reader.at.val ≤ next.at.val := by omega
   change _ ∨ (match StructuredFields.member ((input.val.drop pos.val).map charOf) with
     | none => result = .Err .Syntax
@@ -144,14 +147,14 @@ private theorem explicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
       out.val.take reader.used.val = nodes.val.take reader.used.val) at outcome
   rw [atPos] at outcome
   rcases outcome with ⟨rfl, full⟩ | outcome
-  · refine ⟨.Err .Capacity, next, out, ?_, step, bounded, grows, usage, size, .inl ⟨rfl, full⟩⟩
+  · refine ⟨.Err .Capacity, next, out, ?_, step, bounded, grows, usage, size, credit, .inl ⟨rfl, full⟩⟩
     simp [readExplicitEntry, inc, ← show afterEquals = { reader with «at» := pos } by rfl,
       run, branch_error, residual_error]
   · cases parsed : StructuredFields.member (rest.map charOf) with
     | none =>
       rw [parsed] at outcome
       subst result
-      refine ⟨.Err .Syntax, next, out, ?_, step, bounded, grows, usage, size, .inr rfl⟩
+      refine ⟨.Err .Syntax, next, out, ?_, step, bounded, grows, usage, size, credit, .inr rfl⟩
       simp [readExplicitEntry, inc, ← show afterEquals = { reader with «at» := pos } by rfl,
         run, branch_error, residual_error]
     | some pair =>
@@ -161,7 +164,7 @@ private theorem explicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
       obtain ⟨final, attached, finalSize, represented, preserved⟩ :=
         attach_key_refines input next out reader.used span key member valid keyEq rep
       refine ⟨.Ok reader.used, next, final, ?_, step, bounded, grows, by rwa [finalSize],
-        finalSize.trans size, .inr ⟨rfl, represented, tailEq, preserved.trans frame⟩⟩
+        finalSize.trans size, credit, .inr ⟨rfl, represented, tailEq, preserved.trans frame⟩⟩
       simp [readExplicitEntry, inc, ← show afterEquals = { reader with «at» := pos } by rfl,
         run, branch_ok, attached]
 
@@ -173,6 +176,7 @@ private theorem implicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
     ∃ result next out, readImplicitEntry reader input nodes span = .ok (result, next, out) ∧
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧ out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val + 1 ∧
       DictionaryEntryOutcome input result reader next nodes out (do
         let (params, tail) ← StructuredFields.parameters (chars.length + 1) [] chars
         some ((key, .item ⟨.boolean true, params⟩), tail)) := by
@@ -187,21 +191,23 @@ private theorem implicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
     let model := ConcreteParameterArena (BareRepresents input) input floor (pushed.val.take floor)
     have empty : model start.used pushed ⟨sf.NONE, sf.NONE⟩ [] :=
       concrete_parameter_empty _ _ _ _ _ pushUsed.ge
-    obtain ⟨result, next, out, read, forward, bounded, grows, usage, size, outcome⟩ :=
+    obtain ⟨result, next, out, read, forward, bounded, grows, usage, size, parsedCredit, outcome⟩ :=
       params_refines _ model input (bare_refines input) trivial
         (concrete_parameter_insertion _ _ _ _) start pushed position (by rwa [pushedSize]) empty
-    rw [pushAt] at forward outcome
+    rw [pushAt] at forward outcome parsedCredit
+    rw [pushUsed] at parsedCredit
+    have credit : next.used.val + reader.at.val ≤ reader.used.val + next.at.val + 1 := by omega
     have sameSize := size.trans pushedSize
     have monotone : reader.used.val ≤ next.used.val := by omega
     rcases outcome with ⟨rfl, full⟩ | outcome
-    · refine ⟨.Err .Capacity, next, out, ?_, forward, bounded, monotone, usage, sameSize,
+    · refine ⟨.Err .Capacity, next, out, ?_, forward, bounded, monotone, usage, sameSize, credit,
         .inl ⟨rfl, full.trans pushedSize⟩⟩
       simp [readImplicitEntry, emptyNode, pushRun, branch_ok, read, branch_error, residual_error]
     · cases parsed : StructuredFields.parameters (chars.length + 1) [] chars with
       | none =>
         rw [show (input.val.drop reader.at.val).map charOf = chars by rfl, parsed] at outcome
         subst result
-        refine ⟨.Err .Syntax, next, out, ?_, forward, bounded, monotone, usage, sameSize, ?_⟩
+        refine ⟨.Err .Syntax, next, out, ?_, forward, bounded, monotone, usage, sameSize, credit, ?_⟩
         · simp [readImplicitEntry, emptyNode, pushRun, branch_ok, read, branch_error, residual_error]
         · rw [show (input.val.drop reader.at.val).map charOf = chars by rfl, parsed]
           exact .inr rfl
@@ -233,12 +239,12 @@ private theorem implicit_entry_refines (input : Slice U8) (reader : sf.Reader) (
           attach_key_refines input next withParams reader.used span key member valid keyEq rep
         have outSize : final.val.length = out.val.length := by simpa [withParams] using finalSize
         refine ⟨.Ok reader.used, next, final, ?_, forward, bounded, monotone, by rwa [outSize],
-          outSize.trans sameSize, ?_⟩
+          outSize.trans sameSize, credit, ?_⟩
         · simp [readImplicitEntry, emptyNode, pushRun, branch_ok, read, found, updated, attach]
         · rw [show (input.val.drop reader.at.val).map charOf = chars by rfl, parsed]
           exact .inr ⟨rfl, rep, tailEq, preserved.trans prefixEq⟩
   · rw [ite_eq_right room] at push
-    refine ⟨.Err .Capacity, reader, nodes, ?_, by rfl, cursor, by rfl, arena, rfl,
+    refine ⟨.Err .Capacity, reader, nodes, ?_, by rfl, cursor, by rfl, arena, rfl, by omega,
       .inl ⟨rfl, by omega⟩⟩
     simp [readImplicitEntry, emptyNode, push, branch_error, residual_error]
 
@@ -268,6 +274,7 @@ theorem dictionary_member_refines (input : Slice U8) (reader : sf.Reader) (nodes
     ∃ result next out, sf.Reader.dictionary_member reader input nodes = .ok (result, next, out) ∧
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧ out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       (∀ index, result = .Ok index → reader.at.val < next.at.val) ∧
       DictionaryEntryOutcome input result reader next nodes out
         (StructuredFields.entry ((input.val.drop reader.at.val).map charOf)) := by
@@ -283,7 +290,7 @@ theorem dictionary_member_refines (input : Slice U8) (reader : sf.Reader) (nodes
   cases parsed : StructuredFields.key chars with
   | none =>
     rw [parsed] at refines
-    refine ⟨.Err .Syntax, reader, nodes, ?_, by rfl, cursor, by rfl, arena, rfl,
+    refine ⟨.Err .Syntax, reader, nodes, ?_, by rfl, cursor, by rfl, arena, rfl, by omega,
       fun _ mismatch => by contradiction, .inr ?_⟩
     · simp [sf.Reader.dictionary_member, refines, branch_error, residual_error]
     · rw [StructuredFields.entry, show (input.val.drop reader.at.val).map charOf = chars by rfl, parsed]
@@ -331,12 +338,14 @@ theorem dictionary_member_refines (input : Slice U8) (reader : sf.Reader) (nodes
           some ((key, member), suffix)) := by
         rw [StructuredFields.entry, parsed, tailEq]
         rfl
-      obtain ⟨result, next, out, run, forward, nextBound, grows, usage, size, outcome⟩ :=
+      obtain ⟨result, next, out, run, forward, nextBound, grows, usage, size, parsedCredit, outcome⟩ :=
         explicit_entry_refines input keyed nodes span key rest valid keyEq equals arena
       change pos.val ≤ next.at.val at forward
       change reader.at.val < pos.val at nonempty
       refine ⟨result, next, out, by rwa [exec, ite_eq_left explicit], by omega,
-        nextBound, grows, usage, size, fun _ _ => by omega, ?_⟩
+        nextBound, grows, usage, size, by
+          change next.used.val + pos.val ≤ reader.used.val + next.at.val at parsedCredit
+          omega, fun _ _ => by omega, ?_⟩
       rw [show (input.val.drop reader.at.val).map charOf = chars by rfl, entry]
       exact outcome
     · have notEqual : tail.head? ≠ some '=' := by
@@ -351,12 +360,14 @@ theorem dictionary_member_refines (input : Slice U8) (reader : sf.Reader) (nodes
               show charOf 61#u8 = '=' by rfl] using head
           exact explicit (by simp [octet, shape, byte_char_injective eq])
       have entry := dictionary_entry_without_equals chars key tail parsed notEqual
-      obtain ⟨result, next, out, run, forward, nextBound, grows, usage, size, outcome⟩ :=
+      obtain ⟨result, next, out, run, forward, nextBound, grows, usage, size, parsedCredit, outcome⟩ :=
         implicit_entry_refines input keyed nodes span key valid keyEq bounded arena
       change pos.val ≤ next.at.val at forward
       change reader.at.val < pos.val at nonempty
       refine ⟨result, next, out, by rwa [exec, ite_eq_right explicit], by omega,
-        nextBound, grows, usage, size, fun _ _ => by omega, ?_⟩
+        nextBound, grows, usage, size, by
+          change next.used.val + pos.val ≤ reader.used.val + next.at.val + 1 at parsedCredit
+          omega, fun _ _ => by omega, ?_⟩
       rw [show (input.val.drop reader.at.val).map charOf = chars by rfl, entry]
       rw [keyTail] at outcome
       exact outcome

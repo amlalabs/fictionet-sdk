@@ -1,0 +1,116 @@
+module
+
+public import HttpsigInterface.CollectionWrite
+public import HttpsigInterface.ItemEntrypoint
+
+@[expose] public section
+
+namespace HttpsigInterface
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_httpsig
+
+def FieldRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Node)
+    (index : Usize) : StructuredFields.Field → Prop
+  | .item item => ItemRepresents input used nodes index item
+  | .list values => ListRepresents input used nodes index values
+  | .dictionary entries => DictionaryRepresents input used nodes index entries
+
+def fieldKind : StructuredFields.Field → sf.FieldKind
+  | .item _ => .Item
+  | .list _ => .List
+  | .dictionary _ => .Dictionary
+
+/-- With room for one node per input octet, the translated parser can also
+    allocate the collection root. One spare slot rules out Capacity at any
+    attempted allocation, even on inputs with duplicate keys or parameters. -/
+theorem parse_field_complete (input : Slice U8) (nodes : Slice sf.Node)
+    (value : StructuredFields.Field)
+    (grammar : StructuredFields.parse (StructuredFields.Kind.ofField value) (input.val.map charOf) =
+      some value)
+    (room : input.val.length + 1 < nodes.val.length) :
+    ∃ used out, sf.parse input (fieldKind value) nodes = .ok (.Ok used, out) ∧
+      out.val.length = nodes.val.length ∧ used.val ≤ out.val.length ∧ used.val ≤ input.val.length + 1 ∧
+      FieldRepresents input used out 0#usize value := by
+  cases value with
+  | item item =>
+    obtain ⟨_, out, run, size, agrees⟩ := parse_item_refines input nodes
+    simp only [StructuredFields.Kind.ofField] at grammar
+    rw [grammar] at agrees
+    rcases agrees with ⟨_, exhausted⟩ | ⟨used, rfl, bound, budget, model⟩
+    · omega
+    · exact ⟨used, out, run, size, bound, by omega, model⟩
+  | list values =>
+    obtain ⟨_, out, run, size, agrees⟩ := parse_list_refines input nodes
+    simp only [StructuredFields.Kind.ofField] at grammar
+    rw [grammar] at agrees
+    rcases agrees with ⟨_, exhausted⟩ | ⟨used, rfl, bound, budget, model⟩
+    · omega
+    · exact ⟨used, out, run, size, bound, by omega, model⟩
+  | dictionary entries =>
+    obtain ⟨_, out, run, size, agrees⟩ := parse_dictionary_refines input nodes
+    simp only [StructuredFields.Kind.ofField] at grammar
+    rw [grammar] at agrees
+    rcases agrees with ⟨_, exhausted⟩ | ⟨used, rfl, bound, budget, model⟩
+    · omega
+    · exact ⟨used, out, run, size, bound, by omega, model⟩
+
+private theorem octet_encoding (octet : U8) :
+    Char.ofNat (UInt8.ofNat (charOf octet).toNat).toNat = charOf octet := by
+  have byte : octet.val < 256 := by scalar_tac
+  have valid : octet.val.isValidChar := Or.inl (by omega)
+  have value : (charOf octet).toNat = octet.val := by
+    simp [charOf, Char.ofNat, valid, Char.ofNatAux, Char.toNat]
+  rw [value, UInt8.toNat_ofNat_of_lt' byte]
+  rfl
+
+/-- The public translated Structured Fields codec round-trips each represented
+    RFC field. The reader consumes only the prefix produced by the writer and
+    reconstructs the same RFC value in a fresh caller-supplied arena. -/
+theorem field_codec_roundTrip (input out : Slice U8) (used : Usize) (nodes fresh : Slice sf.Node)
+    (index : Usize) (value : StructuredFields.Field) (wire : List Char)
+    (represented : FieldRepresents input used nodes index value)
+    (serialized : StructuredFields.serialize value = some wire)
+    (outputRoom : wire.length ≤ out.val.length)
+    (arenaRoom : wire.length + 1 < fresh.val.length) :
+    ∃ (written : Usize) (encoded body : Slice U8) (newUsed : Usize) (decoded : Slice sf.Node),
+      sf.serialize.write_node input nodes index out = .ok (.Ok written, encoded) ∧
+      written.val = wire.length ∧ encoded.val.length = out.val.length ∧
+      body.val = encoded.val.take written.val ∧ body.val.map charOf = wire ∧
+      encoded.val.drop written.val = out.val.drop written.val ∧
+      sf.parse body (fieldKind value) fresh = .ok (.Ok newUsed, decoded) ∧
+      decoded.val.length = fresh.val.length ∧ newUsed.val ≤ decoded.val.length ∧ newUsed.val ≤ written.val + 1 ∧
+      FieldRepresents body newUsed decoded 0#usize value := by
+  have write : FieldWritten input nodes index out wire := by
+    cases value with
+    | item item => exact write_item_refines input out used nodes index item wire represented serialized outputRoom
+    | list values => exact write_list_refines input out used nodes index values wire represented serialized outputRoom
+    | dictionary entries =>
+      exact write_dictionary_refines input out used nodes index entries wire represented serialized outputRoom
+  obtain ⟨written, encoded, octets, run, count, chars, layout⟩ := write
+  have length : octets.length = wire.length := by simpa only [List.length_map] using congrArg List.length chars
+  let body := Slice.from octets (by scalar_tac)
+  have encodedBytes : StructuredFields.serializeBytes value =
+      some (wire.map (fun c => UInt8.ofNat c.toNat)) := by
+    simp [StructuredFields.serializeBytes, serialized]
+  have grammar := StructuredFields.field_roundTrip value _ encodedBytes
+  unfold StructuredFields.parseBytes at grammar
+  rw [← chars, List.map_map, List.map_map] at grammar
+  have bodyOctets : body.val = octets := by simp [body]
+  have agreement : (octets.map (((fun b : UInt8 => Char.ofNat b.toNat) ∘
+      fun c : Char => UInt8.ofNat c.toNat) ∘ charOf)) =
+      body.val.map charOf := by
+    rw [bodyOctets]
+    exact List.map_congr_left (fun c _ => octet_encoding c)
+  rw [agreement] at grammar
+  obtain ⟨newUsed, decoded, read, size, bound, budget, model⟩ :=
+    parse_field_complete body fresh value grammar (by simpa [body, length] using arenaRoom)
+  refine ⟨written, encoded, body, newUsed, decoded, run, count, ?_, ?_, ?_, ?_, read, size, bound, ?_, model⟩
+  · rw [layout, List.length_append, List.length_drop, length]
+    omega
+  · rw [bodyOctets, layout, count, ← length, List.take_left]
+  · rwa [bodyOctets]
+  · rw [layout, count, ← length, List.drop_left]
+  · simpa only [bodyOctets, length, count] using budget
+
+end HttpsigInterface
