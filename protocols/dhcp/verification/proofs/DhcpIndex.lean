@@ -324,7 +324,7 @@ theorem locate_spec (sl : Slice U8) (ov : dhcp.Overload) (idx : dhcp.Index) (cod
       | .At pos n => pos.val + n.val ≤ sl.val.length ∧
           Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
             some (area sl.val pos.val (pos.val + n.val))
-      | .Held n => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
+      | .Held n => n.val ≤ out'.val.length ∧ Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
           some ((out'.val.take n.val).map ofW)
       | .NoRoom => False := by
   have hc := u8_lt code

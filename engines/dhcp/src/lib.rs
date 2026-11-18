@@ -2301,8 +2301,18 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 Answer::Busy => Observation::Busy,
                 Answer::Refused => Observation::Refused,
             },
-            Action::Drain => Observation::Output(self.drain(entropy)),
+            Action::Drain => self.drain_step(entropy),
         }
+    }
+
+    /// [`Action::Drain`]: past [`LIMIT`] the drain is `Refused`, not an
+    /// empty `Output`, so an observation of no output means an empty
+    /// queue.
+    fn drain_step<E: Entropy>(&mut self, entropy: &E) -> Observation<B> {
+        if !self.within() {
+            return Observation::Refused;
+        }
+        Observation::Output(self.drain(entropy))
     }
 
     // Every call ends by running the timers that are due until none is or
