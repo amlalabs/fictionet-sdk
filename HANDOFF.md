@@ -61,7 +61,16 @@ sorted by start, arrival order is the spec list, `held` is their storage),
 through `emit_freeing`) and `IpRustStarts` (`links_new`, `new_related`) are
 re-proved. `IpRustValid` (`valid_spec`, `new_starts`) and `IpRustRun` (the
 witness run: constructor on a concrete host, then `set_ttl 7` as `setTtl 7`)
-are back in the package.
+are back in the package. `config::valid` is now one `&` of every check (and
+`age_valid`), so `valid_checks` needs no case split; the round-1 `split_ifs`
+proof timed out. The run's buffers are `Slice U8` (`sliceBuffer`).
+
+Gate (round 3): engines/ip, link/ip, udp, dhcp/udp and dns layers build.
+`specs/endtoend` fails in `ControlRun.lean`: line 36 passes a delivery to
+`forgetDelivery`, which since the approved step-1 change takes a position.
+That package belongs to the end-to-end lane; it needs
+`forgetDelivery ((received s t).delivered.length - 1)` or an index lemma, and
+line 69 (`Transition.send4`) to state `sent` as `Machine.record`.
 
 Instructions per operation (round 3, `perf stat`, R = 100000, Q 64, S 8,
 F 16, H 2048): receive4 1276, receive4held (63 deliveries outstanding) 1278,

@@ -246,62 +246,37 @@ pub(crate) fn first_source6(host: &Config) -> Option<u128> {
     None
 }
 
+/// RFC 1191 6.3: an aging interval, when there is one, is at least five
+/// minutes.
+fn age_valid(age: Option<u32>) -> bool {
+    match age {
+        Some(age) => age >= 300000,
+        None => true,
+    }
+}
+
 /// `IpSpec.Config.Valid` for the configuration this value describes, with
-/// `capacity` reassemblies at most.
+/// `capacity` reassemblies at most (the engine holds `min(slots, capacity)`).
+/// Every check is made, and they are joined with `&`: one test with no early
+/// return.
 pub fn valid(host: &Config, capacity: usize) -> bool {
-    if host.mtu4 < 68 {
-        return false;
-    }
-    if host.mtu6 < 1280 {
-        return false;
-    }
-    if host.emtu4 < 576 {
-        return false;
-    }
-    if host.emtu4 < host.mtu4 {
-        return false;
-    }
-    if host.emtu6 < 1500 {
-        return false;
-    }
-    if host.emtu6 < host.mtu6 {
-        return false;
-    }
-    if host.timeout4 == 0 {
-        return false;
-    }
-    // The engine holds `min(slots, capacity)` reassemblies.
-    if host.slots == 0 {
-        return false;
-    }
-    if capacity == 0 {
-        return false;
-    }
-    if host.timeout4 as u64 > host.mdl() {
-        return false;
-    }
-    if host.default_ttl == 0 {
-        return false;
-    }
-    if host.error_rate == 0 {
-        return false;
-    }
-    if host.error_burst == 0 {
-        return false;
-    }
-    if host.probe_interval < 60000 {
-        return false;
-    }
-    if let Some(age) = host.pmtu_age {
-        if age < 300000 {
-            return false;
-        }
-    }
-    if !locals4_valid(host) {
-        return false;
-    }
-    if !own6_valid(host) {
-        return false;
-    }
-    first_source6(host).is_some()
+    let sizes = (host.mtu4 >= 68)
+        & (host.mtu6 >= 1280)
+        & (host.emtu4 >= 576)
+        & (host.emtu4 >= host.mtu4)
+        & (host.emtu6 >= 1500)
+        & (host.emtu6 >= host.mtu6);
+    let times = (host.timeout4 != 0)
+        & (host.slots != 0)
+        & (capacity != 0)
+        & (host.timeout4 as u64 <= host.mdl())
+        & (host.default_ttl != 0)
+        & (host.error_rate != 0)
+        & (host.error_burst != 0)
+        & (host.probe_interval >= 60000);
+    let age = age_valid(host.pmtu_age);
+    let locals = locals4_valid(host);
+    let owns = own6_valid(host);
+    let source = first_source6(host).is_some();
+    sizes & times & age & locals & owns & source
 }
