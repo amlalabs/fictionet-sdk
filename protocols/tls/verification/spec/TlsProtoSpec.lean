@@ -3903,9 +3903,14 @@ def PskOfferOk (psks : List PskInfo) (o : OfferedPsks) : Prop :=
       (∀ i, o.identities[k]? = some i → i.obfuscatedTicketAge = obfuscatedAge ageMs add) ∧
       ageMs ≤ life.toNat * 1000 ∧ ageMs ≤ 604800 * 1000
 
-/-- §4.2.11 and §4.6.1: the host name in the current ClientHello. -/
+/-- §4.2.11 and §4.6.1: the host name in the current ClientHello. RFC 6066
+§3 lets a ServerNameList carry entries of other name types, delimited by
+their 16-bit length (`serverNameG`); a list with no host_name entry names no
+host, the same as an absent extension. -/
 def ClientHello.ServerName (ch : ClientHello) (name : Option Bytes) : Prop :=
-  (name = none ∧ ¬ HasExt ch.exts ExtType.serverName) ∨
+  (name = none ∧ (¬ HasExt ch.exts ExtType.serverName ∨
+    ∃ ns, ExtIs ch.exts ExtType.serverName serverNameListG ns ∧
+      ∀ n ∈ ns, n.nameType ≠ hostNameType)) ∨
   ∃ ns n, ExtIs ch.exts ExtType.serverName serverNameListG ns ∧
     n ∈ ns ∧ n.nameType = hostNameType ∧ name = some n.name
 

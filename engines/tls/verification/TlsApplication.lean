@@ -41,7 +41,7 @@ theorem ReceiveHandshake.noApplication {w : Codec} {k : Crypto} {cfg : Config}
 
 theorem Consume.noApplication {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {bytes : Bytes} {effects : List Effect}
-    (consumed : Consume w k cfg c bytes d effects) : NoApplication effects := by
+    (consumed : Consume w k cfg c bytes d effects work) : NoApplication effects := by
   induction consumed
   all_goals first
     | exact NoApplication.append (ReceiveHandshake.noApplication (by assumption)) (by assumption)
@@ -224,11 +224,11 @@ theorem ApplicationBound.bytes {effects : List Effect} (bounded : ApplicationBou
 /-- Only application payload in the real output queue is counted here.
 The backing allocation and the other variants have separate obligations. -/
 theorem reachable_application_bytes {w : Codec} {k : Crypto} {cfg : Config}
-    (supported : Supported w k cfg) {endpoint : Endpoint}
+    {endpoint : Endpoint}
     (reach : Reachable w k cfg endpoint) :
     applicationBytes endpoint.output ≤ cfg.outputLimit * 16384 := by
   exact (reachable_applicationBound reach).bytes.trans
-    (Nat.mul_le_mul_right 16384 (reach.inv supported).2)
+    (Nat.mul_le_mul_right 16384 (reach.inv).2)
 
 #print axioms Deliver.application_origin
 #print axioms ReceiveRecord.application_bound
