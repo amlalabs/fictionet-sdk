@@ -85,6 +85,9 @@
 | `Runtime.MemberChain.lookup`, `Runtime.child_predecessor_rejects_duplicate` | In an ordered linked member chain with a recorded last member, any candidate equal after unescaping to a stored name is refused. General mode returns `DuplicateName`. Canonical mode returns `DuplicateName` for a repeat of the last name and `NonCanonical` for a repeat of an earlier name. |
 | `Runtime.child_stages`, `Runtime.decode_initial_stages`, `Runtime.document_parse_result` | A successful child step exposes its prefix and value reads, reservation, predecessor search, link and cursor transition. The decoder exposes the root installation before starting the loop and returns the original source, configuration and parsed index. |
 | `Runtime.step_position_progress`, `Runtime.ParserSteps.bounded`, `Runtime.step_well_founded`, `Runtime.decode_loop_trace`, `Runtime.document_step_bound` | Each successful outer step consumes input. The number of consecutive successful steps is bounded by unread bytes, so there is no infinite chain of such steps. A returning loop has a finite trace ending in a finish or refusal. A successfully decoded document has strictly fewer outer steps than input bytes. |
+| `NameScalars.unique`, `Runtime.MemberChain.unique`, `Runtime.MemberChain.distinct_slots`, `Runtime.MemberChain.capacity_bound` | A name body has one decoded scalar sequence and an indexed member link has one finite name chain. A finite chain never repeats a slot and has length at most the configured node capacity. |
+| `Runtime.link_refines`, `Runtime.MemberChain.after_push`, `Runtime.child_cannot_add_duplicate` | The translated splice changes the specified first, last, next and count fields. Reserving a slot preserves the chain of occupied names. A successful translated child step cannot commit a duplicate under those chain premises. |
+| `nameComparisonRounds_bound`, `Runtime.insert_before_loop_work_bound`, `Runtime.insert_before_scan_work_bound` | The logical scalar comparison cost follows the translated search order. A scan of a candidate with a configured byte budget gives a total fallback comparison bound of node capacity times one plus that budget. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -182,17 +185,20 @@ target used Rust 1.99.1.
 | `9822e97019` | Prove translated base64url encoding and the end-to-end round trip. |
 | `7952a28288` | Prove translated whitespace, exponent and member search behavior. |
 | `2b4d453be0` | Put the RFC requirements in the Lean modules and check the RFC member-name recommendation. |
+| `4c7dd4917c` | Prove mantissa and exponent scanning, outer parser progress, and concrete translated number examples. |
 
 ## Open
 
-1. Prove the translated token reader and index traversal refine the bounded
-   interface in both directions. Maintain the member-order invariant at every
-   container and lift `canonical_unique` to Rust document results.
+1. Connect number normalization and endpoint acceptance to the interface's
+   exact decimal value. Prove the translated token reader and index traversal
+   refine the bounded interface in both directions. Establish the ordered,
+   occupied member-chain invariant at every reachable container and lift
+   `canonical_unique` to Rust document results.
 2. Prove the translated encoder preserves the independent value semantics and
    that canonically encoded bytes read back to the same semantic value.
-3. Prove totality and the whole-document work bound including the cost of
-   member comparisons. The number of successful outer steps is bounded
-   by the unread bytes and the key scanners have individual bounds.
+3. Prove totality and the whole-document work bound by composing the outer
+   step bound with local scanner and member-search bounds under the reachable
+   index invariant.
 4. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.
