@@ -51,6 +51,7 @@ structure PacketSpace where
   sent_fin : Array Bool 128#usize
   sent_acknowledged : Array Bool 128#usize
   fin_packets : Std.Usize
+  loss_time_ms : Option Std.U64
 
 /-- [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::PacketSpace}::clone]:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -114,7 +115,8 @@ def PacketSpace.new : Result PacketSpace := do
       largest_eliciting := PN_LIMIT,
       sent_fin := a9,
       sent_acknowledged := a10,
-      fin_packets := 0#usize
+      fin_packets := 0#usize,
+      loss_time_ms := none
     }
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::largest]:

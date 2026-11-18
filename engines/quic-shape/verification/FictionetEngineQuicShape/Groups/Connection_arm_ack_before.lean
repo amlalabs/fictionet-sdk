@@ -9,7 +9,7 @@ public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.Summary
 public import FictionetEngineQuicShape.Groups.PacketSpace_range_below_loop
 public import FictionetEngineQuicShape.Groups.Connection
-public import FictionetEngineQuicShape.Groups.Connection_pto
+public import FictionetEngineQuicShape.Groups.Connection_confirmed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,8 +88,8 @@ def Connection.after_receive
   let self2 ←
     Connection.restart_idle AeadInst { self1 with idle_armed_by_send := false }
       now1
-  if summary.acked > 0#u64
-  then Connection.rearm_loss AeadInst self2 now1
+  if (summary.acked > 0#u64) || (summary.lost > 0#u64)
+  then Connection.rearm_loss AeadInst self2
   else ok self2
 
 end fictionet_engine_quic_shape

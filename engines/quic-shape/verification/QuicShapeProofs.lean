@@ -808,7 +808,7 @@ theorem remove_range_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize)
   have h32 := hs.1
   unfold PacketSpace.remove_range
   step with remove_range_loop_spec s hs at_ (by omega) as
-    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _, _, _, _, _, hr⟩
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _, _, _, _, _, _, hr⟩
   obtain ⟨h1, h2, h3⟩ := hr
   subst h3
   step*
