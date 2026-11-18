@@ -239,6 +239,7 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   availableBidi : a.availableBidi = s.available_bidi.map (·.val)
   availableUni : a.availableUni = s.available_uni.map (·.val)
   ticket : a.nextOpenTicket = if s.tickets_spent then Http3Stream.counterBound else s.next_ticket.val
+  ticketFloor : 3 ≤ a.nextOpenTicket
   localControl : a.localControl = s.local_control.map (·.val)
   localEncoder : a.localEncoder = s.local_encoder.map (·.val)
   localDecoder : a.localDecoder = s.local_decoder.map (·.val)
