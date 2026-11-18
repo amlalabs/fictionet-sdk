@@ -180,29 +180,29 @@ theorem show_total {V : Type} (vv : view.View V) (htotal : ViewTotal vv)
     U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
     Tuple.Insts.Fictionet_codecLayoutWiresTuple
     v.code () 1#usize [] (u8_size v.code).1 wires_unit
-  have htail : ∀ names nth opens covered pos bytes output, ∃ shown,
+  have htail : ∀ fields pos bytes output, ∃ shown,
       (Pair.Insts.Fictionet_codecLayoutWiresPair
         U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         Tuple.Insts.Fictionet_codecLayoutWiresTuple).«show» vv
-        (v.code, ()) names nth opens covered pos bytes output = ok shown := by
-    intro names nth opens covered pos bytes output
+        (v.code, ()) fields pos bytes output = ok shown := by
+    intro fields pos bytes output
     exact wires_pair_show_total _ _ vv htotal v.code ()
       ⟨1#usize, (u8_size v.code).1⟩
       (fun c => let ⟨n, hn, _⟩ := wires_unit.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => u8_show_total vv htotal v.code nm pos bytes output)
-      (fun names nth opens covered pos bytes output =>
-        ⟨output, wires_unit_show_total vv names nth opens covered pos bytes output⟩)
-      names nth opens covered pos bytes output
+      (fun fields pos bytes output =>
+        ⟨output, wires_unit_show_total vv fields pos bytes output⟩)
+      fields pos bytes output
   have hshow : ∀ opened, ∃ shown,
       (EW).WiresInst.«show» vv (v.function, v.code, ())
-        (Array.to_slice (Array.make 2#usize [toStr "function", toStr "code"]))
-        0#usize 0#u64 0#u64 pos bytes opened = ok shown := by
+        { names := Array.to_slice (Array.make 2#usize [toStr "function", toStr "code"]),
+          nth := 0#usize, opens := 0#u64, covered := 0#u64 } pos bytes opened = ok shown := by
     intro opened
     exact wires_pair_show_total _ _ vv htotal v.function (v.code, ())
       ⟨1#usize, (u8_size v.function).1⟩
       (fun c => let ⟨n, hn, _⟩ := htailSizes.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => u8_show_total vv htotal v.function nm pos bytes output)
-      htail _ _ _ _ _ _ opened
+      htail _ _ _ opened
   rw [show_delegates]
   exact record_show_total EW vv htotal v nm pos bytes output
     (v.function, v.code, ()) 2#usize

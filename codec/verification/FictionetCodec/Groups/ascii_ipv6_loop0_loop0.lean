@@ -107,32 +107,30 @@ partial_fixpoint
 /-- [fictionet_codec::ascii::ipv6]:
     Source: 'codec/src/ascii.rs' -/
 def ascii.ipv6 (bytes : Slice Std.U8) : Result Bool := do
-  let b ← core.slice.Slice.is_empty bytes
   let o ← parse.byte_at bytes 0#usize
-  let b1 ←
+  let b ←
     match o with
     | none => ok false
     | some i => match i with
                 | 58#uscalar => ok true
                 | _ => ok false
-  let (compressed, «at») ←
-    if b1
+  let compressed ←
+    if b
     then
       do
       let o1 ← parse.byte_at bytes 1#usize
-      let b2 ←
-        match o1 with
-        | none => ok false
-        | some i => match i with
-                    | 58#uscalar => ok true
-                    | _ => ok false
-      let i ← if b2
-                then ok 2#usize
-                else ok 0#usize
-      ok (b2, i)
-    else ok (false, 0#usize)
+      match o1 with
+      | none => ok false
+      | some i => match i with
+                  | 58#uscalar => ok true
+                  | _ => ok false
+    else ok false
+  let b1 ← core.slice.Slice.is_empty bytes
+  let «at» ← if compressed
+                 then ok 2#usize
+                 else ok 0#usize
   let (compressed1, groups, valid) ←
-    ascii.ipv6_loop0 bytes compressed 0#usize (¬ b) «at»
+    ascii.ipv6_loop0 bytes compressed 0#usize (¬ b1) «at»
   if valid
   then if compressed1
        then ok (groups < 8#usize)
