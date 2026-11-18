@@ -13,6 +13,10 @@ unsafe_code = "forbid"
 [dependencies]
 fictionet-core = { path = "../../core" }
 
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
 [[bench]]
 name = "state"
 harness = false
