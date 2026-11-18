@@ -136,6 +136,14 @@ Witness runs (brief "Checks"): 1 (UDP in, take, release, again,
 
 ## Open
 
+- Gate, round 7: `cargo xtask verify engines/ip/verification` at 2af00f02b5 was
+  killed by the 20 GB cap (exit 137) after about 75 minutes, while building
+  the whole combined workspace (HTTP/1, HTTP/2, `specs/endtoend`) against
+  the fresh private Aeneas library. `lake build --wfail` of
+  `engines/ip/verification` passed. Rerun the gate first next round (the
+  private library is now built, so it should fit), and check the record
+  names this worktree.
+
 - Gate: `specs/endtoend/ControlRun.lean:36` still calls `forgetDelivery`
   with a delivery (approved decision 3 made it positional). End-to-end
   lane; not edited here.
