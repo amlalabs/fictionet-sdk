@@ -1,5 +1,5 @@
 import DnsEngineRust.Closing
-import DnsEngineRust.Witness
+import DnsEngineRust.MalformedRun
 
 /-! # A run of the closing engine that sends
 
@@ -104,6 +104,40 @@ theorem engine_send_run : ∃ (st1 st2 st3 st4 : Option (DnsEngine.Config × WEn
   obtain ⟨ho4, hs4⟩ := drain_inv (afterSend_output d) t4
   exact ⟨st1, st2, st3, _, d, rfl, ho1, hs1, rfl, ho2, hs2, rfl, ho3, hs3, hd, rfl, ho4, hs4, r4⟩
 
+theorem malformed_fits :
+    InputFits (1#usize).val {} (.malformed DnsEngine.Satisfiable.serverRoute
+      DnsEngine.Satisfiable.duplicateOptFailure) :=
+  ⟨⟨Or.inl (by decide), Or.inl (by decide)⟩, DnsEngine.Satisfiable.duplicate_opt_below⟩
+
+/-- The malformed query of `malformed_run` through the closing engine from
+its start: `malformed` (covered, within `InputFits`) returns nothing and
+shows the spec state holding the one FORMERR output, and `drain` returns
+that output and shows the empty state. Both states are in `Runs`, so
+`rust_refines` meets the FORMERR branch. -/
+theorem engine_malformed_run : ∃ (st1 st2 : Option (DnsEngine.Config × WEngine)),
+    st1 = (E.step (E.start creditConfig) (.malformed DnsEngine.Satisfiable.serverRoute
+      DnsEngine.Satisfiable.duplicateOptFailure)).2 ∧
+      (E.step (E.start creditConfig) (.malformed DnsEngine.Satisfiable.serverRoute
+        DnsEngine.Satisfiable.duplicateOptFailure)).1 = none ∧
+      E.view st1 = { output := [formErrOut] } ∧
+    st2 = (E.step st1 .drain).2 ∧ (E.step st1 .drain).1 = some formErrOut ∧ E.view st2 = {} ∧
+    Runs 2#usize 1#usize 128#usize 257#usize 257#usize c0 creditConfig st2 := by
+  have r0 := Runs.start (L := 2#usize) (S := 1#usize) (A := 128#usize) (C := 257#usize)
+    (Q := 257#usize) (c := c0) (cfg := creditConfig)
+  have hv0 : E.view (E.start creditConfig) = {} := (rust_start creditConfig_admitted fits0).2.2
+  obtain ⟨r1, t1⟩ := engine_step r0 (.malformed DnsEngine.Satisfiable.serverRoute
+    DnsEngine.Satisfiable.duplicateOptFailure) (by rw [hv0]; exact malformed_below) trivial
+    (by rw [hv0]; exact malformed_fits)
+  rw [hv0] at t1
+  obtain ⟨ho1, hs1⟩ := malformed_inv t1
+  set st1 := (E.step (E.start creditConfig) (.malformed DnsEngine.Satisfiable.serverRoute
+    DnsEngine.Satisfiable.duplicateOptFailure)).2
+  obtain ⟨r2, t2⟩ := engine_step r1 .drain trivial trivial trivial
+  rw [hs1] at t2
+  obtain ⟨ho2, hs2⟩ := drain_inv (x := formErrOut) (rest := []) rfl t2
+  exact ⟨st1, _, rfl, ho1, hs1, rfl, ho2, by rw [hs2], r2⟩
+
 end DnsEngineRust.Witness
 
 #print axioms DnsEngineRust.Witness.engine_send_run
+#print axioms DnsEngineRust.Witness.engine_malformed_run
