@@ -15,9 +15,6 @@ pub struct Internet {
     pub(crate) odd: Option<u8>,
 }
 
-/// Bounds each word loop's accumulator below the width of a machine word.
-const BLOCK: usize = 1 << 20;
-
 impl Internet {
     pub const fn new() -> Self {
         Self { sum: 0, odd: None }
@@ -53,8 +50,15 @@ impl Bytewise for Internet {
     }
 
     // `first` translates to an axiom, and a joined `&& let` copies the rest of
-    // the function into each branch of the translation.
-    #[allow(clippy::collapsible_if, clippy::get_first)]
+    // the function into each branch of the translation. Aeneas's library
+    // models `chunks_exact` but not `as_chunks`, and the `while let` keeps
+    // the chunks, whose remainder is read after the loop.
+    #[allow(
+        clippy::collapsible_if,
+        clippy::get_first,
+        clippy::chunks_exact_to_as_chunks,
+        clippy::while_let_on_iterator
+    )]
     #[inline]
     fn run(&mut self, bytes: &[u8]) -> usize {
         let mut at = 0usize;
@@ -64,21 +68,20 @@ impl Bytewise for Internet {
                 at = 1;
             }
         }
-        let mut block = 0usize;
+        // Eight bytes at a time, as one 64-bit word with its carry added
+        // back: 2^64 is 1 more than a multiple of 2^16 - 1, so this sum
+        // folds to the sum of the 16-bit words (RFC 1071 section 2(C)).
+        let mut words = bytes[at..].chunks_exact(8);
         let mut sum = u64::from(self.sum);
-        while let Some(word) = word_at(bytes, at) {
-            sum = sum.saturating_add(u64::from(u32::from_be_bytes(word)));
-            at = at.saturating_add(4);
-            block = block.saturating_add(4);
-            if block >= BLOCK {
-                sum = fold_to_33(sum);
-                block = 0;
-            }
+        while let Some(word) = words.next() {
+            sum = add_wide(sum, wide_word(word));
         }
         self.sum = fold_to_16(sum);
-        while let Some(&byte) = bytes.get(at) {
+        let rest = words.remainder();
+        let mut i = 0usize;
+        while let Some(&byte) = rest.get(i) {
             self.byte(byte);
-            at = at.saturating_add(1);
+            i = i.saturating_add(1);
         }
         bytes.len()
     }
@@ -99,9 +102,28 @@ pub fn internet(bytes: &[u8]) -> u16 {
     state.value()
 }
 
+/// Eight bytes as one big-endian 64-bit word: the bytes of a chunk from
+/// `chunks_exact(8)`.
 #[inline]
-fn fold_to_33(sum: u64) -> u64 {
-    (sum & 0xffff_ffff).saturating_add(sum >> 32)
+fn wide_word(word: &[u8]) -> u64 {
+    u64::from_be_bytes([
+        byte_in(word, 0),
+        byte_in(word, 1),
+        byte_in(word, 2),
+        byte_in(word, 3),
+        byte_in(word, 4),
+        byte_in(word, 5),
+        byte_in(word, 6),
+        byte_in(word, 7),
+    ])
+}
+
+/// The one's-complement sum of two 64-bit words: their sum with the carry
+/// added back.
+#[inline]
+fn add_wide(sum: u64, word: u64) -> u64 {
+    let (total, carry) = sum.overflowing_add(word);
+    if carry { total + 1 } else { total }
 }
 
 /// The one's-complement sum of two words: their sum with the carry added back.
@@ -271,18 +293,5 @@ fn byte_in(span: &[u8], at: usize) -> u8 {
     match span.get(at) {
         Some(&byte) => byte,
         None => 0,
-    }
-}
-
-/// The four bytes from `at`, if there are that many.
-#[inline]
-fn word_at(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
-    match span_at(bytes, at, 4) {
-        Some(part) => {
-            let mut word = [0u8; 4];
-            word.copy_from_slice(part);
-            Some(word)
-        }
-        None => None,
     }
 }
