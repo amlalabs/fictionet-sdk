@@ -34,9 +34,9 @@ theorem findSome?_first {β γ : Type} (p : β → Bool) (f : β → Option γ) 
       · simp [hlt]
 
 theorem rttFor_test (lo re : Endpoint) (row : Rtt) :
-    tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test { «local» := lo, remote := re } row =
+    rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test { «local» := lo, remote := re } row =
       ok (decide (addrView row.local = addrView lo ∧ epView row.remote = epView re)) := by
-  unfold tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test Rtt.is_for
+  unfold rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test Rtt.is_for
   rw [same_addr_spec]
   by_cases ha : addrView row.local = addrView lo
   · simp [ha, same_spec]
@@ -44,31 +44,37 @@ theorem rttFor_test (lo re : Endpoint) (row : Rtt) :
 
 theorem cast_u32_u64 (x : U32) : (UScalar.cast .U64 x).val = x.val := cast_u32 x
 
-/-- The prediction for a local address and a server: the newest RTT row
-for them, or `noHistory`, as `RetryDelay` reads it. -/
-theorem predicted_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+/-- The value the RTT cache remembers for local address `lo` and server
+`re`: the first (newest) row with that key, as `RetryDelay` and
+`recordRtt` read it. -/
+def rttOld (rtts : List (Dns.Endpoint × Dns.Endpoint × Nat)) (lo re : Dns.Endpoint) : Option Nat :=
+  rtts.findSome? fun (l, r, value) => if l.addr = lo.addr ∧ r = re then some value else none
+
+/-- The test `RttFor` makes of a row, on the row's view. -/
+def rttPick (lo re : Endpoint) (row : Rtt) : Bool :=
+  decide (addrView row.local = addrView lo ∧ epView row.remote = epView re)
+
+/-- The newest remembered RTT for a local address and a server, as the
+spec's cache holds it, below the clock limit. -/
+theorem remembered_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (lo re : Endpoint) :
-    ∃ v : U64, tick.Dns.predicted st lo re = ok v ∧
-      v.val = (s.rtts.findSome? fun (l, r, value) =>
-        if l.addr = (epView lo).addr ∧ r = epView re then some value else none).getD
-          cfg.noHistory ∧
-      v.val < clockLimit := by
+    ∃ o : Option U64, rtt.Dns.remembered st lo re = ok o ∧
+      o.map (·.val) = rttOld s.rtts (epView lo) (epView re) ∧
+      ∀ v, o = some v → v.val < clockLimit := by
   have hok := h.rttsOk
-  let p : Rtt → Bool := fun row => decide (addrView row.local = addrView lo ∧
-    epView row.remote = epView re)
-  have hfs : (s.rtts.findSome? fun (l, r, value) =>
-      if l.addr = (epView lo).addr ∧ r = epView re then some value else none) =
+  let p : Rtt → Bool := rttPick lo re
+  have hfs : rttOld s.rtts (epView lo) (epView re) =
       if hx : (live st.rtts).findIdx p < (live st.rtts).length then
         some ((live st.rtts)[(live st.rtts).findIdx p]'hx).value.val else none := by
-    rw [h.rtts, List.findSome?_map]
+    rw [rttOld, h.rtts, List.findSome?_map]
     exact findSome?_first p _ (fun x => x.value.val) (fun x => by
-      simp only [Function.comp, rttView, p]
+      simp only [Function.comp, rttView, p, rttPick]
       simp only [decide_eq_true_eq]; rfl) _
-  obtain ⟨r, hr, hrv⟩ := find_spec Rtt.Insts.CoreMarkerCopy tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
-    ({ «local» := lo, remote := re } : tick.RttFor) p
+  obtain ⟨r, hr, hrv⟩ := find_spec Rtt.Insts.CoreMarkerCopy rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
+    ({ «local» := lo, remote := re } : rtt.RttFor) p
     (rttFor_test lo re) st.rtts hok
   have hlen := hok.live_length
-  unfold tick.Dns.predicted
+  unfold rtt.Dns.remembered
   rw [hr, bind_ok]
   by_cases hlt : r.val < st.rtts.count.val
   · have hlt' : r < st.rtts.count := by scalar_tac
@@ -93,15 +99,39 @@ theorem predicted_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel c
     have heq : (live st.rtts)[(live st.rtts).findIdx p]'hidx =
         st.rtts.rows.val[i.val]'(by rw [array_length]; exact hiR) :=
       (List.getElem?_eq_some_iff.mp hrow').2
-    refine ⟨(st.rtts.rows.val[i.val]'(by rw [array_length]; exact hiR)).value, ?_, ?_, ?_⟩
+    refine ⟨some (st.rtts.rows.val[i.val]'(by rw [array_length]; exact hiR)).value, ?_, ?_, ?_⟩
     · simp only [hlt', ↓reduceIte, hi, bind_ok, hiR', index_ok _ _ hiR]
-    · rw [hfs]; simp only [hidx, ↓reduceDIte, Option.getD_some, heq]
-    · rw [← heq]; exact h.rttValues _ (List.getElem_mem _)
+    · rw [hfs]; simp only [hidx, ↓reduceDIte, Option.map_some, heq]
+    · intro v hv
+      cases hv
+      rw [← heq]; exact h.rttValues _ (List.getElem_mem _)
   · have hnot : ¬ r < st.rtts.count := by scalar_tac
     have hidx : ¬ (live st.rtts).findIdx p < (live st.rtts).length := by
       rw [← hrv, hlen]; exact hlt
-    refine ⟨UScalar.cast .U64 st.config.no_history, by simp [hnot], ?_, ?_⟩
-    · rw [hfs]; simp only [hidx, ↓reduceDIte, Option.getD_none, cast_u32_u64, h.agrees.noHistory]
+    refine ⟨none, by simp [hnot], ?_, by simp⟩
+    rw [hfs]; simp only [hidx, ↓reduceDIte, Option.map_none]
+
+/-- The prediction for a local address and a server: the newest RTT row
+for them, or `noHistory`, as `RetryDelay` reads it. -/
+theorem predicted_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (lo re : Endpoint) :
+    ∃ v : U64, rtt.Dns.predicted st lo re = ok v ∧
+      v.val = (s.rtts.findSome? fun (l, r, value) =>
+        if l.addr = (epView lo).addr ∧ r = epView re then some value else none).getD
+          cfg.noHistory ∧
+      v.val < clockLimit := by
+  obtain ⟨o, ho, hov, hob⟩ := remembered_spec h lo re
+  have hold : (s.rtts.findSome? fun (l, r, value) =>
+      if l.addr = (epView lo).addr ∧ r = epView re then some value else none) =
+      o.map (·.val) := by rw [hov]; rfl
+  rw [hold]
+  unfold rtt.Dns.predicted
+  rw [ho, bind_ok]
+  cases o with
+  | some v => exact ⟨v, rfl, rfl, hob v rfl⟩
+  | none =>
+    refine ⟨UScalar.cast .U64 st.config.no_history, rfl, ?_, ?_⟩
+    · simp only [Option.map_none, Option.getD_none, cast_u32_u64, h.agrees.noHistory]
     · rw [cast_u32_u64]
       have : st.config.no_history.val < 2^32 := by scalar_tac
       unfold clockLimit; omega
@@ -159,6 +189,7 @@ theorem Rel.attemptsWork {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
   omega
 
 #print axioms Rel.attemptsWork
+#print axioms remembered_spec
 #print axioms predicted_spec
 #print axioms udp_delay_spec
 #print axioms route_delay_spec

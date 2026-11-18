@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_find_loop
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.lookup_reduce_allowed

@@ -8,7 +8,7 @@ public import FictionetEngineDns.Groups.Config_udp_delay
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.RTT_ROWS
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_find_loop
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.lookup_rotate_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.tick_has_route_loop
@@ -30,47 +30,60 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::tick::RttFor]
-    Source: 'engines/dns/src/tick.rs' -/
-structure tick.RttFor where
+/-- [fictionet_engine_dns::rtt::RttFor]
+    Source: 'engines/dns/src/rtt.rs' -/
+structure rtt.RttFor where
   «local» : Endpoint
   remote : Endpoint
 
-/-- [fictionet_engine_dns::tick::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::tick::RttFor}::test]:
-    Source: 'engines/dns/src/tick.rs'
+/-- [fictionet_engine_dns::rtt::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::rtt::RttFor}::test]:
+    Source: 'engines/dns/src/rtt.rs'
     Visibility: public -/
-def tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
-  (self : tick.RttFor) (row : Rtt) : Result Bool := do
+def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
+  (self : rtt.RttFor) (row : Rtt) : Result Bool := do
   Rtt.is_for row self.local self.remote
 
-/-- Trait implementation: [fictionet_engine_dns::tick::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::tick::RttFor}]
-    Source: 'engines/dns/src/tick.rs' -/
+/-- Trait implementation: [fictionet_engine_dns::rtt::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::rtt::RttFor}]
+    Source: 'engines/dns/src/rtt.rs' -/
 @[reducible]
-def tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt : table.Test tick.RttFor
+def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt : table.Test rtt.RttFor
   Rtt := {
-  test := tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
+  test := rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
 }
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::predicted]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.predicted
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remembered]:
+    Source: 'engines/dns/src/rtt.rs' -/
+def rtt.Dns.remembered
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («local» : Endpoint) (remote : Endpoint) :
-  Result Std.U64
+  Result (Option Std.U64)
   := do
   let «at» ←
     slots.Slots.find Rtt.Insts.CoreMarkerCopy
-      tick.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts
+      rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts
       { «local», remote }
   if «at» < self.rtts.count
   then
     let slot ← slots.Slots.slot Rtt.Insts.CoreMarkerCopy self.rtts «at»
     if slot < RTT_ROWS
     then let r ← Array.index_usize self.rtts.rows slot
-         ok r.value
-    else ok (UScalar.cast .U64 self.config.no_history)
-  else ok (UScalar.cast .U64 self.config.no_history)
+         ok (some r.value)
+    else ok none
+  else ok none
+
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::predicted]:
+    Source: 'engines/dns/src/rtt.rs' -/
+def rtt.Dns.predicted
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  («local» : Endpoint) (remote : Endpoint) :
+  Result Std.U64
+  := do
+  let o ← rtt.Dns.remembered self «local» remote
+  match o with
+  | none => ok (UScalar.cast .U64 self.config.no_history)
+  | some value => ok value
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::route_delay]:
     Source: 'engines/dns/src/tick.rs' -/
@@ -82,7 +95,7 @@ def tick.Dns.route_delay
   := do
   match route with
   | Route.Udp «local» remote =>
-    let predicted ← tick.Dns.predicted self «local» remote
+    let predicted ← rtt.Dns.predicted self «local» remote
     Config.udp_delay self.config predicted
   | Route.Tcp _ => ok self.config.tcp_wait
 

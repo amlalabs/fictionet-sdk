@@ -944,3 +944,191 @@ fn a_reply_matches_its_route_id_question_and_offered_size() {
     let tcp = Route::Tcp { key: 9 };
     assert_eq!(engine.reply_lookup(&tcp, &reply(77, 0x80, 1, 0)), none);
 }
+
+/// The RTT cache row for `local`'s address and `remote`, if any.
+fn rtt_rows(engine: &Engine, local: &Endpoint, remote: &Endpoint) -> std::vec::Vec<(usize, u64)> {
+    let mut rows = std::vec::Vec::new();
+    for at in 0..engine.rtts.count {
+        let row = &engine.rtts.rows[engine.rtts.slot(at)];
+        if row.is_for(local, remote) {
+            rows.push((at, row.value));
+        }
+    }
+    rows
+}
+
+#[test]
+fn a_reply_to_the_one_transmission_on_its_route_updates_the_rtt_cache() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    let route = Route::Udp {
+        local,
+        remote: server,
+    };
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Tick { elapsed_ms: 3000 });
+    // RFC 1035 section 7.2: TCP and a route with no transmission give no
+    // sample.
+    engine.record_rtt(slot, &Route::Tcp { key: 1 });
+    let other = Route::Udp {
+        local,
+        remote: request(1, 0).servers[1],
+    };
+    engine.record_rtt(slot, &other);
+    assert_eq!(engine.rtts.count, 0);
+    // The sample is the time since the send.
+    engine.record_rtt(slot, &route);
+    assert_eq!(rtt_rows(&engine, &local, &server), [(0, 3000)]);
+    assert_eq!(engine.predicted(&local, &server), 3000);
+    // A second sample is averaged with the remembered value, and the row
+    // for the pair is replaced, not added.
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    engine.record_rtt(slot, &route);
+    assert_eq!(rtt_rows(&engine, &local, &server), [(0, (3000 + 4000) / 2)]);
+    assert_eq!(engine.rtts.count, 1);
+}
+
+/// A lookup of `request(handle, ..)` with only its first server.
+fn one_server(handle: u64) -> Lookup<2> {
+    Lookup {
+        server_count: 1,
+        ..request(handle, 100_000)
+    }
+}
+
+#[test]
+fn two_transmissions_on_one_route_give_no_rtt_sample() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(one_server(1)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    // The retry goes to the same server from the same port, with another ID.
+    engine.step(Input::Tick { elapsed_ms: 7500 });
+    engine.step(Input::Entropy {
+        id: 78,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let slot = engine.lookups.slot(0);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 2);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    // RFC 1035 section 7.2: the reply could answer either, so no sample.
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local,
+            remote: server,
+        },
+    );
+    assert_eq!(engine.rtts.count, 0);
+}
+
+#[test]
+fn the_rtt_key_is_the_local_address_without_its_port() {
+    let mut engine = two_sends();
+    let server = request(1, 0).servers[0];
+    let mut first = config().sources[0];
+    first.port = 40000;
+    let mut second = first;
+    second.port = 40001;
+    engine.step(Input::Lookup(one_server(1)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Tick { elapsed_ms: 2000 });
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local: first,
+            remote: server,
+        },
+    );
+    // The retry at 7500 ms goes from another port: each route has one
+    // transmission, so each gives a sample.
+    engine.step(Input::Tick { elapsed_ms: 5500 });
+    engine.step(Input::Entropy {
+        id: 78,
+        port: 40001,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 2);
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local: second,
+            remote: server,
+        },
+    );
+    // One row for the address and server: the mean of 2000 and 1000,
+    // remembered with the second port.
+    assert_eq!(rtt_rows(&engine, &first, &server), [(0, 1500)]);
+    assert_eq!(engine.rtts.rows[engine.rtts.slot(0)].local.port, 40001);
+    assert_eq!(engine.rtts.count, 1);
+}
+
+#[test]
+fn a_full_rtt_cache_drops_its_oldest_row_for_a_new_pair() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    // Fill the cache with other pairs; the first one pushed is the oldest.
+    for at in 0..RTT_ROWS {
+        let remote = Endpoint {
+            port: 1000 + at as u16,
+            ..endpoint(99, 0)
+        };
+        engine.rtts.push_front(Rtt {
+            local,
+            remote,
+            value: at as u64,
+        });
+    }
+    assert_eq!(engine.rtts.count, RTT_ROWS);
+    let oldest = Endpoint {
+        port: 1000,
+        ..endpoint(99, 0)
+    };
+    assert_eq!(rtt_rows(&engine, &local, &oldest).len(), 1);
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Tick { elapsed_ms: 2500 });
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local,
+            remote: server,
+        },
+    );
+    assert_eq!(engine.rtts.count, RTT_ROWS);
+    assert_eq!(rtt_rows(&engine, &local, &server), [(0, 2500)]);
+    assert!(rtt_rows(&engine, &local, &oldest).is_empty());
+}

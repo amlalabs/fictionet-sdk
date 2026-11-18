@@ -41,6 +41,7 @@ mod lookup;
 pub mod message;
 mod names;
 mod reply;
+mod rtt;
 mod slots;
 mod table;
 mod tick;
