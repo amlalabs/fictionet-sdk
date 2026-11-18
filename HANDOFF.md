@@ -353,9 +353,12 @@ Clippy including dependencies reports 34 existing warnings in
 `fictionet-core` as errors. The full MPTCP Lean package passed with
 `--wfail` in 5,205 jobs through the private Aeneas checkout. Both the
 key derivation proof and the translated wire witness use only Lean's
-foundational axioms. Gate status for this round is pending.
+foundational axioms. The Rust and Lean checks also passed after merging
+main at `983de565f0`. That commit's Mac gate is waiting for slot 1
+with both verifier slots occupied.
 [Rust checks](../engine-mptcp-target/tmp/capability-rust-checks.log) ·
-[Full Lean build](../engine-mptcp-target/tmp/capability-lean-full.log)
+[Full Lean build after merge](../engine-mptcp-target/tmp/capability-lean-merged.log) ·
+[Mac gate log](../force-all/mac-gate-logs/983de565f0371c78d19f2e3ec6f987d973c7d225.log)
 
 For the DATA_FIN changes, 16 engine and 4 codec tests passed, as did
 formatting, documentation, engine Clippy on all targets and codec library
