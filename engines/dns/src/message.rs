@@ -1,0 +1,158 @@
+//! A received message, as the engine will hold it (brief step 4). Nothing
+//! calls this yet: it fixes the shape before `Input::Message` lands.
+//!
+//! The octets stay where the driver put them, behind the owned handle `B`;
+//! the engine keeps positions into them. The codec has already decoded the
+//! message (`Dns.decodeWith`), so every position here is one the decoder
+//! visited, and every name field is well formed (RFC 1035 sections 3.1 and
+//! 4.1.4). Reading a field is reading the octets at its position, which is
+//! how the spec's decoder reads it, so the view of a `Message` is the
+//! decoded message and needs no law about the codec.
+
+use crate::names::Name;
+
+/// The octets of a received message. The handle is moved into the engine
+/// with the message and handed back with any result that names parts of it.
+pub trait Octets {
+    /// The whole message.
+    fn octets(&self) -> &[u8];
+}
+
+/// One resource record as the decoder found it (RFC 1035 section 4.1.3):
+/// where its owner name starts, the fixed fields after the name, and where
+/// its RDATA starts and ends.
+#[derive(Clone, Copy)]
+pub struct Record {
+    pub name_at: u16,
+    pub kind: u16,
+    pub class: u16,
+    pub ttl: u32,
+    pub data_start: u16,
+    pub data_end: u16,
+}
+
+impl Record {
+    pub const ZERO: Record = Record {
+        name_at: 0,
+        kind: 0,
+        class: 0,
+        ttl: 0,
+        data_start: 0,
+        data_end: 0,
+    };
+}
+
+/// A decoded message with at most `R` records in its three sections:
+/// the answers first, then the authority records, then the additional
+/// records, as RFC 1035 section 4.1 orders them.
+pub struct Message<B, const R: usize> {
+    pub octets: B,
+    /// Where the question's name starts; the question count is in the
+    /// header.
+    pub question_at: u16,
+    pub records: [Record; R],
+    pub answers: u16,
+    pub authorities: u16,
+    pub additionals: u16,
+}
+
+/// The octet at `at`, or 0 past the end.
+fn octet(bytes: &[u8], at: usize) -> u8 {
+    if at < bytes.len() { bytes[at] } else { 0 }
+}
+
+/// RFC 1035 section 2.3.3: ASCII letters compare without case.
+fn fold(byte: u8) -> u8 {
+    if (byte >= 65) & (byte <= 90) {
+        byte + 32
+    } else {
+        byte
+    }
+}
+
+impl<B: Octets, const R: usize> Message<B, R> {
+    /// RFC 1035 section 4.1.1: the ID.
+    pub fn id(&self) -> u16 {
+        let bytes = self.octets.octets();
+        ((octet(bytes, 0) as u16) << 8) | (octet(bytes, 1) as u16)
+    }
+
+    /// QR: a response.
+    pub fn response(&self) -> bool {
+        let bytes = self.octets.octets();
+        octet(bytes, 2) >= 128
+    }
+
+    /// AA: an authoritative answer.
+    pub fn authoritative(&self) -> bool {
+        let bytes = self.octets.octets();
+        (octet(bytes, 2) >> 2) & 1 == 1
+    }
+
+    /// TC: truncated.
+    pub fn truncated(&self) -> bool {
+        let bytes = self.octets.octets();
+        (octet(bytes, 2) >> 1) & 1 == 1
+    }
+
+    /// RCODE, the header's four bits.
+    pub fn rcode(&self) -> u8 {
+        let bytes = self.octets.octets();
+        octet(bytes, 3) & 15
+    }
+
+    /// The name at `at` is `name` without regard to ASCII case (RFC 1035
+    /// sections 2.3.3 and 4.1.4). A pointer goes to an earlier name field
+    /// (the decoder's table holds only prior occurrences), so the walk
+    /// takes at most as many steps as the message has octets.
+    pub fn name_is(&self, at: usize, name: &Name) -> bool {
+        let bytes = self.octets.octets();
+        let mut here = at;
+        let mut mine = 0;
+        let mut fuel = bytes.len();
+        while fuel > 0 {
+            fuel -= 1;
+            let tag = octet(bytes, here);
+            if tag >= 192 {
+                here = (((tag & 63) as usize) << 8) | (octet(bytes, here + 1) as usize);
+            } else {
+                if !self.label_is(here, name, mine) {
+                    return false;
+                }
+                if tag == 0 {
+                    return true;
+                }
+                here += tag as usize + 1;
+                mine += tag as usize + 1;
+            }
+        }
+        false
+    }
+
+    /// The label at `here` is the label at `mine` in `name`: the same
+    /// length octet and the same octets without regard to ASCII case.
+    fn label_is(&self, here: usize, name: &Name, mine: usize) -> bool {
+        let bytes = self.octets.octets();
+        if mine >= name.len as usize {
+            return false;
+        }
+        let tag = octet(bytes, here);
+        if name.wire[mine] != tag {
+            return false;
+        }
+        let mut k = 1;
+        while k <= tag as usize {
+            let theirs = fold(octet(bytes, here + k));
+            let ours = if mine + k < 255 {
+                fold(name.wire[mine + k])
+            } else {
+                0
+            };
+            if theirs != ours {
+                return false;
+            }
+            k += 1;
+        }
+        true
+    }
+}

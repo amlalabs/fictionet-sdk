@@ -38,6 +38,7 @@ extern crate std;
 mod tests;
 
 mod lookup;
+pub mod message;
 mod names;
 mod slots;
 mod table;

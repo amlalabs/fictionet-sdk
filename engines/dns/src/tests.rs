@@ -812,3 +812,38 @@ fn a_size_fallback_applies_only_where_the_spec_allows_it() {
     assert_eq!(row.remaining, 0);
     assert_eq!(engine.retained(), retained - 2);
 }
+
+/// The octets of a received message, held in a `Vec`.
+struct Received(std::vec::Vec<u8>);
+
+impl message::Octets for Received {
+    fn octets(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+#[test]
+fn a_received_name_matches_through_pointers_and_without_case() {
+    // A header, then `WWW.Example.` at 12, then a name at 25 that is the
+    // label `www` and a pointer to `Example.` at 16 (RFC 1035 4.1.4).
+    let mut octets = std::vec![0u8; 12];
+    octets[2] = 0x86;
+    octets.extend_from_slice(b"\x03WWW\x07Example\x00");
+    octets.extend_from_slice(b"\x03www\xc0\x10");
+    let held = message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        records: [message::Record::ZERO; 1],
+        answers: 0,
+        authorities: 0,
+        additionals: 0,
+    };
+    assert!(held.response() & held.authoritative() & held.truncated());
+    let www = name(&[b"www", b"example"]);
+    assert!(held.name_is(12, &www));
+    assert!(held.name_is(25, &www));
+    assert!(held.name_is(16, &name(&[b"example"])));
+    assert!(!held.name_is(25, &name(&[b"www", b"example", b"com"])));
+    assert!(!held.name_is(25, &name(&[b"web", b"example"])));
+    assert!(!held.name_is(12, &name(&[b"www"])));
+}

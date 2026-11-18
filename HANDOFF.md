@@ -20,12 +20,14 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 12): 11 with Rust and a
-two-sided step theorem (`lookup`, `partialRead`, `established`, `closed`,
-`connectFailed`, `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`,
-`tick`, `reduceUdp`). Missing (no Rust, no theorem): `message`,
-`malformed`, `answer`, `replaceZones`. The closing theorems
-(`rust_start`, `rust_refines`) cover exactly the 11, named by `Covered`.
+Input count against the spec's 15 (end of round 13, unchanged since
+round 11): 11 with Rust and a two-sided step theorem (`lookup`,
+`partialRead`, `established`, `closed`, `connectFailed`,
+`abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
+`reduceUdp`). Missing (no Rust, no theorem): `message`, `malformed`,
+`answer`, `replaceZones`. The closing theorems (`rust_start`,
+`rust_refines`) cover exactly the 11, named by `Covered`: the
+query-sending side only, no run with a reply.
 
 ## Done
 
@@ -33,6 +35,17 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 13 (main had not moved, `64c137f81d`):
+
+- `cf6a253f38`, Fable round-12 findings 1-3 (verdicts below): `lost_run`
+  (`TickRuns.lean`), the spec trace with a 3000 ms RTT row
+  (`DnsSpecTrace.lean`: `reach_waited`, `reach_answer`, `reach_again`,
+  `again_delay`, `again_forced`, `reach_sent d`), `witness` one step
+  earlier and `witness_steps` running `Tick 0` and `Drain`.
+- Step 4 design and translation spike (next commit): `src/message.rs`
+  and `DnsEngineRust/Message.lean`, design below. Rust test
+  `a_received_name_matches_through_pointers_and_without_case`.
 
 Round 12 (main had not moved, `64c137f81d`):
 
@@ -193,6 +206,12 @@ Astra (`reviews-62b/findings/rebuild-engine-dns.md`):
    5000 × 1.5, but the refinement does not expose it), so every
    `by decide` on those states needs a hand proof. Or do it after step 4,
    when a reply writes an RTT row of 0 and the delay is exactly 2000.
+   Round 13 showed the hand proofs are cheap: `DnsSpecTrace` proves
+   `sent_eq` and `reach_sent` for symbolic `d` with `simp`, and
+   `again_delay` turns `RetryDelay` into a range with `omega`. So the run
+   can be written now in that style (A's state `afterDrain d`, B begun at
+   0, `Service [pendingSent d, pB]`: A `early` because `0 < d`, B
+   `discardDraw`), with no wait for step 4.
 2. Step 3 is done but for the Rust cleanup commit the brief lists before
    step 4 (engine built in place, names out of `Input::Lookup`, the
    320-byte `Output`, the `fresh` and `PortTaken` scans). Not started:
@@ -215,6 +234,21 @@ Astra (`reviews-62b/findings/rebuild-engine-dns.md`):
    Measure `size_of` for `Pending`, `Output`, `Input` and `Dns`, and the
    send, tick and expiry costs at `L = 255`, `A = 128`, `S = 4`, before
    and after.
+   Measured in round 13 (before): `Pending<4, 128>` 8,136 octets,
+   `Attempt` 56, `Queued` 48, `Output` 312, `Input<4>` 368,
+   `Dns<255, 4, 128, 256, 256, 4, 4>` 2,167,592 (2.07 MiB). `Dns::new`
+   returns that by value: it does not fit the 2 MiB stack of a Rust
+   spawned thread, so building in place is a correctness fix at these
+   sizes, not only speed. Safe Rust (`unsafe_code = "forbid"`) has no way
+   to allocate the first engine without building it once; the options are
+   an `init(&mut self, config)` that resets an engine the caller already
+   holds (which still has to be built once somewhere), or tables the
+   caller owns, passed in by generic storage parameters (FV
+   over generic parts). That choice needs Fable.
+   On `Output`: the 255-octet name in `Output::Query` is one copy per sent
+   query, and the caller encodes the name into the datagram anyway. My
+   recommendation is to keep it (Astra DNS-3), and take names out of
+   `Input::Lookup` only if the caller-owned-storage design is chosen.
 3. Step 4: messages and Malformed (design in this file and a translation
    spike first; DNS-S3). The closing shape is in place: when `message`
    lands, add its Rust input, its `encode` case and `InputFits` clause
@@ -223,6 +257,59 @@ Astra (`reviews-62b/findings/rebuild-engine-dns.md`):
    `reachable_attemptsCurrent` is ready for the reply side. Step 5: zones
    and Answer (DNS-S2, correction 6). Step 6: full `Obligations` over 15
    inputs (`Covered` removed), `wake`, Holds/Room.
+
+## Step 4 design (round 13), with its translation spike
+
+Spike: `src/message.rs` (no caller yet) translates with no axioms (494
+generated lines), and `DnsEngineRust/Message.lean` proves `octet_spec`
+and `truncated_spec` (TC is `Dns.decodeHeader`'s `tc` of the handle's
+octets).
+
+- The received message is `message::Message<B, R>`: the octets behind an
+  owned handle `B: Octets` (one method, `octets(&self) -> &[u8]`; Aeneas
+  makes it a structure with one function, no law), the question's
+  position, and at most `R` record rows (owner-name position, type, class,
+  TTL, RDATA start and end), answers first, then authority, then
+  additional, with the three counts. `Input::Message { route, message,
+  size_bytes }` moves the handle into the engine.
+- Its view is the decoded message: `msgView m = the ok value of
+  Dns.decodeWith receiverProfile (octetsView (octets m))`. The spec's
+  `InputBelow` for `.message` already says the bytes decode to `m`. The
+  engine never decodes: the rows are the decoder's positions. What the
+  engine needs of a message, `MessageFits` (an `InputFits` clause, owner
+  decision 1): the handle returns its octets, the octets decode, the
+  rows are the positions `decodeRecords` visits, at most `R` rows. The
+  codec adapter in the layers builds it (brief step 6 gives the adapter to
+  the layers), so no codec law stands in the engine proof.
+- Each read is the decoder's read of the same octets, proved once:
+  header fields (`truncated_spec` done; ID, QR, AA, RCODE the same
+  shape), a row's fixed fields (`be16`/`be32` at the decoder's position),
+  and names through `name_is`: it follows pointers (each goes to an
+  earlier name field, so fuel = message length suffices) and compares
+  labels without ASCII case (`foldCase`, `Dns.Name.canon`). Its theorem:
+  for a position where `readLabels` succeeds with the decoder's table,
+  `name_is` is `sameName` of the decoded name and the engine's name.
+- `classify` (`DnsEngineSpec.lean:1193`) needs exactly: TC, RCODE, OPT
+  present (a row of type 41 among the additional rows), the answer rows'
+  name (`name_is` against `current`), type, class and TTL, the authority
+  rows' types, AA, and for `chase` a CNAME row's target, which is a name
+  field at `data_start` (`name_is` there). Design the reply code around
+  that list (`src/reply.rs`).
+- `Result.data` hands rows back: `Output::Result { handle, message, rows
+  }` carries the handle `B` back with the indexes of the data rows; its
+  view is the decoded records at those rows. Open point for the design
+  commit: `Output` and the queue then hold `B` (no longer `Copy`), and a
+  queued result holds its message until drained, so the engine holds at
+  most `Q` messages. The alternative is one held message, with the result
+  drained before the next message is taken (the spec queues results, so
+  that needs an Interface room rule, not an engine shortcut).
+- `aliases` and `seen` are the only copies: owned CNAME rows (owner name,
+  TTL, target) in a per-lookup area sized from `workLimit`
+  (`DnsAliasCapacity.lean`).
+- The engine type gains `B` and `R`: every `Dns L S A C Q P X` in the
+  proofs gains them, mechanically. Do it in the design commit with
+  `Output::Respond`, the Rust `Asked` row, and `Rel.asked`,
+  `Rel.nextHandle` (and `zones`, step 5) as real views (correction 6).
 
 ## For the layers owner
 
