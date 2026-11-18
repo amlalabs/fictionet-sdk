@@ -40,6 +40,9 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+pub mod hpack;
+#[cfg(test)]
+mod hpack_tests;
 mod ring;
 mod streams;
 #[cfg(test)]

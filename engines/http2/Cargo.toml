@@ -11,6 +11,10 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+fictionet-codec = { path = "../../codec" }
+fictionet-core = { path = "../../core" }
+fictionet-proto-hpack = { path = "../../protocols/hpack" }
+fictionet-proto-huffman = { path = "../../protocols/huffman" }
 
 [[bench]]
 name = "engine"

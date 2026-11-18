@@ -58,7 +58,8 @@ def hpack.STATIC_ROWS
     ]
 
 /-- [fictionet_proto_hpack::hpack::static_entry]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'protocols/hpack/src/hpack.rs'
+    Visibility: public -/
 def hpack.static_entry
   (index : Std.U64) : Result (Option ((Slice Std.U8) × (Slice Std.U8))) := do
   if index = 0#u64
