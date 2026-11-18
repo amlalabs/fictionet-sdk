@@ -85,47 +85,80 @@ separator, so Host "ex.com:4_43" was the origin of `:authority` "ex.com"
 under https (evaluated before and after). No theorem statement changed;
 `specs/endtoend` H2 libraries build.
 
-Lean, `engines/http2/verification` (`lake build --wfail` passes, 4497
+Lean, `engines/http2/verification` (`lake build --wfail` passes, 4506
 jobs; no sorry/axiom/native_decide; every `#print axioms` is propext,
-Classical.choice, Quot.sound):
-- `Http2EngineClassify`: lemmas toward `classify_spec` (the header says
-  so; it is not proved yet). Proved against the spec's own definitions
-  (round 9):
-  - `all_valid_spec`: `fields.all_valid o l = ok ((fieldsOf o l).all
-    fieldValid)`, the first test of `classify` (RFC 9113 section 8.2.1).
-    Below it `tchar_spec` (= `tokenByte`), `upper_spec`, `wsp_spec`,
-    `lower_token_spec`, `value_octets_spec`, `pseudo_spec` (= spec
-    `pseudo`), `field_valid_spec` (= `fieldValid (fieldAt …)`),
-    `bounds_spec` and `decode_at` (each field cut as `decode` cuts it),
-    `all_inline_spec` (range loops with the test written inline).
-  - `is_spec`: `fields.is` = the spec's name equality with `ascii
-    (wordText w)`; `row_spec` checks every `WORDS` row against its text.
-  - `one_spec`/`one_some`: `fields.one` gives `FoundIs` of the spec's
-    `values fs name`, hence the spec's `one` (`foundValue`).
-  - `status_spec`: `fields.status` = `statusOf`, the spec response arm's
-    `decimal`/length/range test (RFC 9110 section 15), 0 for malformed.
-  - Bridges so local predicates cannot drift (Fable finding 2):
-    `isDigit_octet` (the digit test of `decimal`), `isHex_octet` (where
-    `hexValue` is defined), `digits_decimal`.
-  - Earlier: `decode`, `fieldsOf`, `seg`, `FindsAt`/`find_spec`,
-    `all_loop_spec`, `digits_spec`, `all_hex_spec`.
-  - Technique: a byte test over all 256 octets is `octet_all` with
-    `decide +kernel` on the spec side only (the translated side does not
-    reduce in the kernel; prove it with `split`/`simp`/`omega`). Do not
-    `decide` anything that unfolds `ascii` per octet (it does not finish);
-    rewrite the `ascii` constant to a literal list once (`marks_eq`).
-  - `check.sh` on this file takes about 20 s.
-- `Http2EngineRun.run_room` now also states
-  `a1.engine.pingClosed = [(pingKey data, [])]`.
-- Everything else as in round 7: `Http2EngineView` (`Represents`, with
+Classical.choice, Quot.sound). The classify law, bottom up:
+- `Http2EngineClassify` (rounds 8 and 9, plus `classify_response` in
+  round 10): field cutting (`decode`, `fieldsOf`, `seg`, `bounds_spec`,
+  `decode_at`), `find_spec`, `digits_spec`, `all_hex_spec`,
+  `all_valid_spec` (`fields.all_valid o l = ok ((fieldsOf o l).all
+  fieldValid)`, classify's first test), `tchar_spec`, `upper_spec`,
+  `wsp_spec`, `lower_token_spec`, `value_octets_spec`, `pseudo_spec`,
+  `field_valid_spec`, `is_spec`/`row_spec`, `one_spec`/`one_some`
+  (`FoundIs` of the spec's `values`), `status_spec` (= `statusOf`),
+  `response_spec` (the engine's `response`), and `classify_response`: the
+  spec's `classify` on a response site, past the field and section tests
+  with `contentLength fs = some length`, is `if responseStatus fs = 0 then
+  .malformed else .response (responseStatus fs) length`. So
+  `responseStatus`/`statusOf` are tied to `classify` itself.
+  Technique: a byte test over all 256 octets is `octet_all` with
+  `decide +kernel` on the spec side only; never `decide` through `ascii`
+  per octet (rewrite the constant once, `marks_eq`).
+- `Http2EngineLength` (round 10): `content_length_spec`: `∃ r,
+  fields.content_length o l = ok r ∧ LengthIs r (contentLength (fieldsOf o
+  l))`, with `DeclaredIs : Declared → Option Nat → Prop` (`Absent` ↔
+  `none`, `Exactly v` ↔ `some v.val`, `Beyond` ↔ `some n` with `2^64 ≤ n`).
+  Below it: `num` (the spec's `decimal` fold on engine octets),
+  `num_inj` (digit strings without leading zeros are equal exactly when
+  their numbers are), `significant_spec`, `same_octets_spec`,
+  `same_number_spec`, `declared_spec` (overflow test included),
+  `decimal_octets`, `contentLength_eq`.
+- `Http2EngineSection` (round 10), against `HttpSemantics` itself on
+  `sems o l = (fieldsOf o l).map semanticField` (`semanticField_fieldAt`:
+  a field is its two octet ranges): `lower_spec`, `same_spec`
+  (`sameName`), `connection_specific_spec`, `pseudo_allowed_spec`,
+  `pseudo_sem`, `is_sem`; `all_fields_spec` (a loop over the fields that
+  stops at the first failing one decides `all`); `names_allowed_spec`,
+  `pseudo_first_spec` (`pseudoOrder false`), `named_spec`,
+  `pseudo_unique_spec`, `trim_spec`, `evaluated_spec`,
+  `evaluated_one_spec` (`FoundSem` of `evaluatedValues`), `sem_decimal`
+  (the shared `decimal` = the H2 spec's), `statusOf_parse`,
+  `response_pseudo_spec`, `te_members_spec`/`membersOk` (`List.splitOn`
+  at commas), `te_valid_spec`, `fieldValid_received` (`fieldValid` implies
+  `receivedField .http2`), `sectionFields_eq`, `section_valid_response`,
+  `section_valid_trailers`, and `section_valid_request` (reduces the
+  request site to `request_pseudo`, not yet proved).
+  `te_*` and `section_valid_*` take `hmax : o.val.length < Usize.max`:
+  `te_members` computes `stop + 1`; every Rust slice of octets is at most
+  `isize::MAX` long, and the engine's field storage is far below that, so
+  `sendHeaders` discharges it from its budgets.
+- `Http2EngineClassifySpec` (round 10): `ClassifiedIs : Classified →
+  Fields → Prop` (same constructor and status, content-length by
+  `DeclaredIs`); `classify_response_spec` and `classify_trailers_spec`:
+  for `sectionSite c sending id promise = .response` (resp. `.trailers`),
+  `fields.classify o l .Response scratch = ok (r, scratch)` with
+  `ClassifiedIs r (Interface.classify c sending id promise (fieldsOf o
+  l))`. The request site is what remains of the classify law.
+- `check.sh` on `Http2EngineSection` takes about 40 s.
+- Everything else as in round 9: `Http2EngineView` (`Represents`, with
   `FiniteNormal` and `outputBytesRoom`), `Http2EngineStep`
   (`StepRefines`, `of_taken`, the always-taken steps), `Edit`, `Local`
   (`of_local`, `tunnel_steps`, `end_steps`, `closed_steps`), `Ping`
   (`ping_steps`, `step_refines : ∀ i, StepRefines bytes i`), `Run`
-  (`run0`, `run_refused`, `run_room`), `Unique` (`Represents.unique`,
-  `view`, `view_eq`), `Steps`/`Drains`/`Fail`/`Fits`/`Find`/`Sweep`/
-  `Table`/`Arena`/`Starts`/`Codec`.
+  (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
+  (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
+  `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
 
+## Fable check of round 9 (handled in round 10)
+
+Finding 1 (`response_spec` stated against `responseStatus`, a local copy
+of the spec's response arm, with no lemma tying it to `classify`):
+confirmed and fixed in `053583f733`. `classify_response` (the lemma the
+check asked for, with the same hypotheses) unfolds `Interface.classify` on
+a response site to `responseStatus`; the docstrings of `statusOf`,
+`responseStatus` and `response_spec` now point at it, and the file header
+names it. `classify_response_spec` (`8b4e0f656a`) then uses it to state
+the whole response site against `classify` itself.
 ## Fable check of round 8 (handled in round 9)
 
 Finding 1 (`run_room`'s `pingClosed = [(pingKey …, [])]` is shown only
@@ -173,6 +206,15 @@ Round 6's findings: as recorded before (1 open with the same run, 2 to 4
 fixed).
 
 ## Review findings (GPT-6.2-Astra)
+
+Round 10 re-read `reviews-62b/findings/README.md` and
+`rebuild-engine-http2.md`: the file has not changed since round 9 (last
+written 13:56, before round 9's commits), and every finding in it (H2-1
+to H2-5, HTTP2-D1 to D4, HTTP2-S1 to S3, HTTP2-H1, HTTP2-H2, CROSS-H1,
+CROSS-H2, the speed review) has a verdict below. No Rust changed this
+round, so the code-level verdicts stand. One update: HTTP2-D3's
+"malformed field on the wire" check now has `classify_response_spec` and
+`classify_trailers_spec` for received responses and trailers.
 
 Round 9 re-read `reviews-62b/findings/rebuild-engine-http2.md`: every
 finding there already has a verdict below. Spot re-check against the
@@ -237,7 +279,7 @@ the Mac (`force-all/mac-gate.sh`) when the coordinator routes it.
 ## What remains, in the brief's order
 
 Corrections:
-- 3 and Fable finding 1: with step 3's run.
+- 3 and Fable round-8 finding 1: with step 3's run (3.5 below).
 - 4 (owner decision 1, `starts`): the spec starts every `Config`; the Rust
   refuses budgets above `MAX_RECORDS` (2^20) and `MAX_OCTETS` (2^28) and
   any `hpack` but `codecLimits`. Owner's form: the top theorem takes the
@@ -246,75 +288,79 @@ Corrections:
   coordinate with that lane.
 
 Step 3 (`sendHeaders`, client side first), in this order:
-1. The classify law, `Http2EngineClassify`: `classify_spec`: for scratch
-   of at least `3 * octets + 128`, `fields.classify o l site s` returns
-   the encoding of `classify`'s result on `fieldsOf o l` at `site`
-   (state it through a spec-side `classifyAt site fs` and
-   `classify c sending id promise fs = classifyAt (sectionSite …) fs`,
-   by unfolding). Done (round 9): `all_valid` (classify's first test),
-   `tchar`, `upper`, `wsp`, `lower_token`, `value_octets`, `pseudo`,
-   `field_valid`, `bounds`, `is`, `one`, `status`, and `response_spec`
-   (the response arm past the section checks: malformed exactly where
-   `responseStatus fs = 0`, else that status with the given length).
-   Next, bottom up:
-   - a spec-side lemma that `classify`'s response branch is
-     `if responseStatus fs = 0 then .malformed else .response
-     (responseStatus fs) length` (pure unfolding of the `Id.run do`);
-   - `content_length` against `contentLength`: a relation
-     `DeclaredIs : Declared → Option Nat → Prop` (`Exactly v` ↔ `some v`
-     with `v < 2^64`, `Beyond` ↔ `some n` with `2^64 ≤ n`, `Absent` ↔
-     `none`); `significant`, `same_number`, `declared`;
-   - `same`/`evaluated_one`/`absent` (case-folded names, trimmed values:
-     `HttpSemantics.evaluated`), `te_valid`, `names_allowed`,
-     `pseudo_first`, `pseudo_unique`, `connection_specific`,
-     `pseudo_allowed`, then `section_valid` against
-     `HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ =>
-     false) (fs.map semanticField)`; `fieldValid` implies
-     `receivedField .http2`, which `fields.rs` relies on to skip it;
-   - URI grammar: `unreserved`, `subdelim`, `pchar`, `allowed`,
-     `uri_chars`, `all_in`, `trim`, `decimal_below`, `dec_octet`/`ipv4`,
-     `h16`, `ipv6_pieces`/`ipv6`, `ipv_future`, `host`, `host_port`,
-     `authority`, `connect_authority`, `scheme`, `request_path`;
-   - `origin_key` against `originKey` (the hard part:
+1. The classify law. Done: everything up to the response and trailers
+   sites (`classify_response_spec`, `classify_trailers_spec`). What is
+   left is the request site, bottom up:
+   - URI grammar against `HttpSemantics` (`Control.lean`), in
+     `Http2EngineSection` style (`sems`, `seg`, `semFrom`): `unreserved`,
+     `subdelim`, `pchar`, `allowed`, `uri_chars` (`uriChars`, with
+     pct-encoding), `all_in`, `decimal_below`, `dec_octet`/`ipv4`
+     (`decOctet`, `splitOn` at "."), `h16`, `ipv6_pieces`/`ipv6`
+     (`doubleColon`, `ipv6Pieces`), `ipv_future`, `host`, `host_port`
+     (`splitFirst`), `authority`, `connect_authority`, `scheme`,
+     `request_path`, `http_authority`, `authorities_connect`,
+     `authorities_valid`, then `request_pseudo_spec` (`requestPseudo
+     .http2 (fun _ => false)`). With it `section_valid_request` gives
+     `section_valid o l .Request = ok (sectionValid .http2 .request …)`.
+     `te_members_loop_spec` and `members_split` show how a
+     `find`-driven loop meets `List.splitOn`
+     (`List.splitOnP_append_cons_of_forall_mem`,
+     `List.splitOnP_eq_singleton`).
+   - `origin_key` against the spec's `originKey` (the hard part:
      `uriString`/`String.splitOn "]:"`/`"::"`/`":"`/`"."` on Latin-1
-     strings, `toNat?`, `toString`; prove `String.splitOn` on such
-     strings equals a byte-list split first), `authority_differs`, the
-     request arm, and `classify_spec`.
+     strings, `toNat?`, `toString`; prove `String.splitOn` on such strings
+     equals a byte-list split first), `authority_differs`, then the
+     request arm (`request`, with `one` for `:method`/`:scheme`, `is` for
+     CONNECT and HEAD) and `classify_request_spec` in
+     `Http2EngineClassifySpec`. Its scratch hypothesis: at least `3 *
+     octets + 128` (the bound `fields.rs` documents).
 2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
    (shared slices; `Input` gains a lifetime), the wire's field storage
    (a `Notices`-like pair of rings, octets and lengths, for
    `Transmission::Headers`, released on `DrainWire`, dropped with the
    transmissions `fail` drops), scratch at `new`, and `SendHeaders`
-   (`Http2EngineSpec.lean:1610`): `classify`, `FrameError` and
-   `AcceptFrame` for `.send (.headers last)` (Fresh, `Room` over
-   `ActiveCount`, GOAWAY received, `Establish`, the two `Put`s), the
-   server's response and interim paths, trailers, and `localReady`'s
-   `fieldBytes ≤ outputByteLimit`. Decide content-length `Beyond` first.
+   (`Http2EngineSpec.lean:1610`): `classify` (site from `sectionSite`),
+   `FrameError` and `AcceptFrame` for `.send (.headers last)` (Fresh,
+   `Room` over `ActiveCount`, GOAWAY received, `Establish`, the two
+   `Put`s), the server's response and interim paths, trailers, and
+   `localReady`'s `fieldBytes ≤ outputByteLimit`. `hmax` of the
+   classify theorems follows from the field bytes being at most the
+   output budget (2^28). Waits on a decision: what `sendHeaders` does
+   with content-length `Beyond` (the spec stores the unbounded number in
+   `sendDeclared`): a representation that keeps "at least 2^64" exact
+   for counters below 2^64, or a fail-closed refusal under decision 1.
+   `lane-decisions-20261118.md` decision 1 lets counters move to machine
+   integers where a spec lane finds that cheaper (HTTP/2 named), which
+   the refusal fits; settle it with the spec owner before the step
+   theorem.
 3. `Represents.wire` over the new storage; re-prove `drain_wire`, `fail`,
    `ping`, `starts`, `unique` for it.
 4. `send_headers_steps`, two-sided through `of_local`.
 5. The run: client `new`, `SendHeaders 1`, `DrainWire` twice; a stored
-   record (Fable finding 1), `.EndStream`/`.Closed` on it and the sweep,
-   an `end_steps` room refusal, and a `.Ping` while it is closed and not
-   swept (HTTP2-H2's repeated key there too).
+   record (Fable round-8 finding 1), `.EndStream`/`.Closed` on it and the
+   sweep, an `end_steps` room refusal, and a `.Ping` while it is closed
+   and not swept (HTTP2-H2's repeated key there too).
+
+The client's first `sendHeaders` is a request site, so 3.2 to 3.5 need
+the request arm of 3.1 first. A server's response `sendHeaders` (and a
+received response HEADERS, step 4) can use `classify_response_spec`
+now.
 
 Steps 4 to 8 as the brief orders them: receive (split `lib.rs` into
 `receive.rs`, `send.rs`, `control.rs` first; `receive` classifies
-decoded fields with the same `fields::classify`), local sends, controls,
-reader/writer/HPACK (decoder law, HTTP2-D1/D3), the top theorem.
+decoded fields with the same `fields::classify`, so
+`classify_response_spec`/`classify_trailers_spec` already cover received
+responses and trailers), local sends, controls, reader/writer/HPACK
+(decoder law, HTTP2-D1/D3), the top theorem.
 
-A cost note for whoever plans the next rounds: `classify` carries all of
-RFC 9110/9113/3986 field-section validation, and its proof (step 3.1) is
-larger than the rest of step 3. It is shared with every HEADERS and
-PUSH_PROMISE input, sent and received, so it is paid once.
-
-Coverage now (spec input constructors; unchanged in round 9, which spent
-the round on the classify law that `sendHeaders` needs first):
+Coverage now (spec input constructors; unchanged in round 10, which spent
+the round on the classify law that `sendHeaders` and every HEADERS
+receive need first):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
-- Rust only: none as an input. `sendHeaders`'s field classification is
-  in Rust (`fields::classify`), not yet reachable from `step`.
+- Rust only: none as an input. `fields::classify` is in Rust and proved
+  for response and trailers sites; `step` does not reach it yet.
 - Neither: receive (all frame types), sendHeaders, sendData, pushPromise,
   priority, windowUpdate, reset, extension, settings, deliver, shutdown,
   finish, terminate, transportLost, tunnelFailed, frameSizeError.
