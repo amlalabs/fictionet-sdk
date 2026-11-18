@@ -369,4 +369,84 @@ theorem early_exporter_witness : ExportWitness ticketCodec pskConfig pskHeard tr
   · exact .earlyExporter pskHeard _ _ _ active (by rw [earlySecret]; decide) (by decide)
       (by decide) (by decide) (by rw [earlyHash]; decide)
 
+private def fixtureAead : record.Aead Unit where
+  expansion _ := ok 0#usize
+  «seal» _ _ wire _ := ok wire
+  «open» _ _ wire _ := ok (true, wire)
+
+private theorem fixture_seals : Seal.Seals fixtureAead () 0 (fun _ _ bytes => bytes) := by
+  intro nonce wire inner extent
+  have size : ((bytes wire).drop 5).length = inner.val := by
+    simp [bytes, Slice.length] at extent ⊢
+    omega
+  simp [fixtureAead, List.take_of_length_le size.le]
+
+/-- Stage the spec's connected client fixture with a regular write
+direction constructed by the translation. Close through the two-sided
+theorem and drain its authenticated record before the close marker. -/
+theorem protected_close_witness :
+    let iv := Array.repeat 12#usize 0#u8
+    ∃ (dir : record.Traffic Unit)
+      (initial next drained : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize)
+      (out : transport.Effect (Output Unit)) (wire : Tls.Bytes) (final : TlsEngine.Endpoint),
+      record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) ∧
+      write.TransportSessionConnectionBWritePTOutputN.close fixtureAead initial = ok (true, next) ∧
+      TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input .close) .silent final ∧
+      final.connection.writeClosed = true ∧ final.connection.readClosed = false ∧
+      final.output = [.wire wire, .closeWrite] ∧
+      Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
+      TransportProofs.effect (output fixtureEffect) out = .wire wire := by
+  let iv := Array.repeat 12#usize 0#u8
+  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
+  have built : record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) := by
+    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records 1024#u64) 0#usize rfl
+  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let progress : Progress Own := ⟨.Client, some heldHello, true, true, false⟩
+  let otherState : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun _ cache c => cache.len.val = c.tickets.length
+  let rel := Alerts.WriteRep codec crypto fixtureAead otherState
+  have fits : Alerts.WriteKeyRep codec crypto fixtureAead (.Protected dir) connected := by
+    refine ⟨TlsEngine.HandshakeExample.info, by decide, rfl, rfl, rfl, rfl, rfl, fixture_seals⟩
+  obtain ⟨cache, _, size⟩ := setupTickets
+  let sess : Session (Connection Own (write.Write Unit Unit)) Unit 4#usize :=
+    ⟨⟨progress, keys, ⟨.Protected dir, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+  have live : Live view rel config sess connected := by
+    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩, fits, rfl, rfl, size⟩
+  obtain ⟨queue, _, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let initial : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize := ⟨.Open sess, 0#u64, queue⟩
+  have rep : Related view rel fixtureEffect config initial ⟨connected, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], empty, rfl⟩
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  let d := TlsEngine.bumpWrite config connected 21
+  let wire : Tls.Bytes := [23, 3, 3, 0, 3, 1, 0, 21]
+  have legalRecord : TlsEngine.SendRecord codec crypto config connected 21 [1, 0] d wire := by
+    apply TlsEngine.SendRecord.encrypted connected 21 [1, 0] 0 TlsEngine.HandshakeExample.info [1, 0, 21]
+    all_goals first | rfl | decide +kernel | simp [TlsEngine.SendContentOk]
+  have legal : TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input .close) .silent
+      ⟨{ d with writeClosed := true, outgoingFragment := [] }, [.wire wire, .closeWrite]⟩ := by
+    exact .input _ _ _ _ .close (.close connected d wire rfl rfl legalRecord) (by decide)
+  rcases Alerts.close_step codec crypto services aead fixtureAead rep with
+    ⟨next, final, ran, step, relation⟩ | ⟨_, blocked⟩
+  · have result : final.connection.writeClosed = true ∧ final.connection.readClosed = false ∧
+        ∃ wire, final.output = [.wire wire, .closeWrite] := by
+      cases step with
+      | input _ _ _ _ _ moved _ =>
+        cases moved with
+        | close sent frame _ _ protected_ =>
+          cases protected_ <;> exact ⟨rfl, rfl, _, rfl⟩
+    obtain ⟨closed, readOpen, recordBytes, fifo⟩ := result
+    obtain ⟨value, drained, _, pop, move, _⟩ := TransportProofs.drain_step
+      (Live view rel config) (output fixtureEffect) codec crypto config next final relation
+    obtain ⟨connection, pending⟩ := final
+    simp only at fifo
+    subst pending
+    have observed := TlsEngine.Observation.output.inj (drain_head move)
+    cases value with
+    | none => cases observed
+    | some out => exact ⟨dir, initial, next, drained, out, recordBytes, _, built, ran, step,
+        closed, readOpen, rfl, pop, Option.some.inj observed⟩
+  · exact (blocked _ legal).elim
+
 end TlsRust.Control
