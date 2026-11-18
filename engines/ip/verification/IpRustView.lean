@@ -1,0 +1,531 @@
+import IpEngineSpec
+import FictionetEngineIp
+import Queue
+
+/-! # What the translated engine's state means in the spec
+
+`conf c Q S F H` is the spec's `IpSpec.Config` that the Rust configuration `c`
+describes, for an engine of `Q` queue rows, `S` reassembly rows, `F` fragment
+rows in all and `H` history rows; the table capacities are those rows.
+The address sets are the listed rows; IPv6 groups add all-nodes and every own address's
+solicited-node group (RFC 4291 2.8), which every host joins.
+
+`Rel bytes s m` relates a translated state `s` to a spec `Machine` `m`: the
+clock, settings and error credits are the same numbers, each queue and table
+holds exactly the spec list's items in order (each item read through its
+view; a linked table through its chain, reassembly fragments in arrival
+order), every linked table is well formed, nothing is left in the spec's internal ICMP work lists, and the
+storage count is the spec's `Machine.storage`, and the spec state fits the
+budget and the tables (`Machine.Fits`).
+
+`bytes : B → List U8` reads the caller's buffers; nothing here assumes how
+they are stored. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_ip
+
+namespace IpRust
+
+/-! ## Octets and addresses -/
+
+def octet (b : U8) : UInt8 := UInt8.ofBitVec b.bv
+
+def octets (xs : List U8) : List UInt8 := xs.map octet
+
+def a4 (x : U32) : List UInt8 := FictionetSpec.Ip.natBytes 4 x.val
+
+def a16 (x : U128) : List UInt8 := FictionetSpec.Ip.natBytes 16 x.val
+
+def addr : types.Address → List UInt8
+  | .V4 x => a4 x
+  | .V6 x => a16 x
+
+def isV6 : types.Address → Bool
+  | .V4 _ => false
+  | .V6 _ => true
+
+def optAddr : Option types.Address → Option (List UInt8)
+  | some a => some (addr a)
+  | none => none
+
+/-- The octets of a range of a buffer. -/
+def held {B : Type} (bytes : B → List U8) (h : types.Held B) : List UInt8 :=
+  octets (((bytes h.buf).drop h.span.start.val).take (h.span.end.val - h.span.start.val))
+
+/-! ## The configuration -/
+
+/-- The listed items of a configuration list: its first `len`, at most eight. -/
+def listed {T : Type} (l : config.List T) : List T := l.items.val.take l.len.val
+
+/-- The 13 octets of the solicited-node prefix ff02::1:ff00:0/104. -/
+def solicitedPrefix : List UInt8 := [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255]
+
+/-- Whether bit `p` of a 256-bit set is on. -/
+def bit (s : config.Set256) (p : Nat) : Bool :=
+  decide (p < 256) && (s.words.val.getD (p / 64) 0#u64).val / 2 ^ (p % 64) % 2 == 1
+
+/-- Whether `a` is in an on-link prefix (a prefix of `bits` leading bits). -/
+def inPrefix (a : List UInt8) (p : config.Prefix6) : Bool :=
+  a.length == 16 &&
+    (p.bits.val == 0 ||
+      (decide (p.bits.val ≤ 128) &&
+        FictionetSpec.Ip.beNat a 0 16 / 2 ^ (128 - p.bits.val) ==
+          p.«prefix».val / 2 ^ (128 - p.bits.val)))
+
+def conf (c : config.Config) (Q S F H : Usize) : IpSpec.Config where
+  local4 a := (listed c.local4).any (fun l => a == a4 l.address)
+  broadcast4 a := (listed c.broadcast4).any (fun x => a == a4 x)
+  groups4 a := (listed c.groups4).any (fun x => a == a4 x)
+  own6 a := (listed c.own6).any (fun x => a == a16 x)
+  anycast6 a := (listed c.anycast6).any (fun x => a == a16 x)
+  groups6 a :=
+    a == [255, 1] ++ List.replicate 13 0 ++ [1] ||
+    a == [255, 2] ++ List.replicate 13 0 ++ [1] ||
+    (listed c.own6).any (fun x => a == solicitedPrefix ++ (a16 x).drop 13) ||
+    (listed c.groups6).any (fun x => a == a16 x)
+  upper4 p := bit c.upper4 p
+  upper6 p := bit c.upper6 p
+  upperHeader p := if p = 6 then 20 else if p = 17 ∨ p = 58 then 8 else 0
+  knownOption6 p := bit c.known_option6 p
+  mask4 a := BitVec.ofNat 32
+    ((((listed c.local4).find? (fun l => a == a4 l.address)).map (fun l => l.mask.val)).getD 0)
+  onLink6 a := (listed c.on_link6).any (inPrefix a)
+  gateways4 := (listed c.gateways4).map a4
+  gateways6 := (listed c.gateways6).map a16
+  mtu4 := c.mtu4.val
+  mtu6 := c.mtu6.val
+  emtu4 := c.emtu4.val
+  emtu6 := c.emtu6.val
+  timeout4 := c.timeout4.val
+  slots := min c.slots.val S.val
+  mdl := 60000 + c.mdl_beyond_minute.val
+  defaultTtl := c.default_ttl.val
+  defaultHopLimit := c.default_hop_limit.val
+  errorRate := c.error_rate.val
+  errorBurst := c.error_burst.val
+  probeInterval := c.probe_interval.val
+  unreachable6 := c.unreachable6
+  discover4 := c.discover4
+  discover6 := c.discover6
+  pmtuAge := c.pmtu_age.map (fun x => x.val)
+  stateBudget := c.state_budget.val
+  receivedRows := Q.val
+  transmittedRows := Q.val
+  outgoingRows := Q.val
+  deliveredRows := Q.val
+  fragmentRows := F.val
+  -- RFC 6864 4.3: at most 65536 identifications are in use for one tuple, and
+  -- the engine keeps that many at most (`recent_full`).
+  recentRows := min H.val 65536
+  pathRows := H.val
+  routeRows := H.val
+  failedRows := H.val
+  historyRows := H.val
+
+/-! ## Values -/
+
+section Values
+
+variable {B : Type} (bytes : B → List U8)
+
+def delivery (d : engine.Delivery B) : IpSpec.Delivery :=
+  { ipv6 := isV6 d.source, source := addr d.source, destination := addr d.destination
+    protocol := d.protocol.val, header := held bytes d.header, specDest := optAddr d.spec_dest
+    payload := held bytes d.payload, invoking := held bytes d.invoking
+    reportable := d.reportable }
+
+def control (c : engine.Control B) : IpSpec.Control :=
+  { ipv6 := isV6 c.source, source := addr c.source, destination := addr c.destination
+    hopLimit := c.hop_limit.val, fragmentHeader := c.fragment_header
+    header := held bytes c.header, specDest := optAddr c.spec_dest
+    bytes := held bytes c.bytes }
+
+/-- The semantic message of a received ICMP or ICMPv6 message's octets. -/
+def message (ipv6 : Bool) (b : List UInt8) : IpSpec.IcmpMessage :=
+  if ipv6 then .v6 (IpSpec.icmp6Message b) else .v4 (IpSpec.icmp4Message b)
+
+def send (r : engine.Send B) : IpSpec.Send :=
+  { ipv6 := isV6 r.destination, source := addr r.source, destination := addr r.destination
+    protocol := r.protocol.val, tos := r.tos.val, hopLimit := r.hop_limit.map (fun v => v.val)
+    dontFragment := r.dont_fragment, options := held bytes r.options, payload := held bytes r.payload
+    receiverLimit := r.receiver_limit.map (fun v => v.val), initializing := r.initializing }
+
+def output : engine.Output B → IpSpec.Output
+  | .Ipsec d => .ipsec (delivery bytes d)
+  | .Deliver d _ => .deliver (delivery bytes d)
+  | .Icmp c => .icmp (control bytes c)
+  | .IcmpUser c => .icmpUser (control bytes c) (message (isV6 c.source) (held bytes c.bytes))
+  | .Neighbor c => .neighbor (control bytes c)
+  | .TransportError e =>
+      .transportError ⟨control bytes e.control, e.protocol.val, held bytes e.original_header,
+        held bytes e.quoted, message (isV6 e.control.source) (held bytes e.control.bytes)⟩
+  | .PathMtuChanged n =>
+      .pathMtuChanged (isV6 n.destination) (addr n.source) (addr n.destination) n.tos.val n.mtu.val
+  | .PathMtuProbeDue n =>
+      .pathMtuProbeDue (isV6 n.destination) (addr n.source) (addr n.destination) n.tos.val n.mtu.val
+  | .RouteChanged d t g => .routeChanged (isV6 d) (addr d) t.val (addr g)
+  | .Refused r => .refused (send bytes r)
+  | .RefusedSetting v => .refusedSetting v.val
+  | .Sizes r s => .sizes r.val s.val
+  | .Source a => .source (optAddr a)
+
+/-- The octets of a frame: the headers the engine wrote, then its body. -/
+def frameBytes (f : engine.Frame B) : List UInt8 :=
+  octets (f.head.val.take f.head_len.val) ++ held bytes f.body
+
+def frame (f : engine.Frame B) : IpSpec.Frame := ⟨addr f.next_hop, frameBytes bytes f⟩
+
+/-- An outgoing message's semantic value: its octets as the protocol reads
+them (type, code, a zero checksum, the four octets after it, the data). -/
+def outgoing (o : engine.IcmpOutgoing B) : IpSpec.IcmpOutgoing :=
+  { source := addr o.source, destination := addr o.destination, tos := o.tos.val
+    hopLimit := o.hop_limit.val, options := held bytes o.options
+    message := message (isV6 o.destination)
+      ([octet o.message.kind, octet o.message.code, 0, 0] ++
+        FictionetSpec.Ip.natBytes 4 o.message.rest.val ++ held bytes o.message.data)
+    fragment := o.fragment }
+
+def key : engine.Key → IpSpec.Key
+  | .V4 s d p i => .v4 (a4 s) (a4 d) p.val i.val
+  | .V6 s d i => .v6 (a16 s) (a16 d) i.val
+
+def fragment (f : engine.Fragment B) : IpSpec.Fragment :=
+  { start := f.start.val, bytes := held bytes f.data, more := f.more, ecn := f.ecn.val }
+
+def zero (z : engine.Zero B) : IpSpec.Zero :=
+  { header := (held bytes z.header).set z.next_header_field.val (octet z.next_header)
+    nextHeaderField := z.next_header_field.val, nextHeader := z.next_header.val
+    invoking := held bytes z.invoking, reportable := z.reportable, linkGroup := z.link_group }
+
+end Values
+
+/-! ## Tables -/
+
+/-- A row table holds `xs`, oldest first: `len` rows taken, then empty rows. -/
+def RowsHolds {T : Type} {N : Usize} (r : types.Rows T N) (xs : List T) : Prop :=
+  r.len.val = xs.length ∧ xs.length ≤ N.val ∧
+    ∀ k, k < N.val → r.rows.val[k]? = some (xs[k]?)
+
+/-- A ring holds `xs`, oldest first, laid out as core's `Queue`. -/
+def FifoHolds {T : Type} {N : Usize} (f : types.Fifo T N) (xs : List T) : Prop :=
+  f.len.val = xs.length ∧ xs.length ≤ N.val ∧
+    ((0 < N.val → f.head.val < N.val) ∧
+      ∀ k, xs.length ≤ k → k < N.val →
+        f.slots.val[QueueProofs.pos N.val f.head.val k]? = some none) ∧
+    ∀ k (hk : k < xs.length),
+      f.slots.val[QueueProofs.pos N.val f.head.val k]? = some (some xs[k])
+
+/-! ### Linked rows
+
+A `Links` table keeps each item in a row that never moves; chains of rows
+give the order. `chainRows l n row` is the `n` rows from `row` along `next`,
+and `chainEnd l n row` the row number after them (at or past `N`: no row). -/
+
+/-- The row number every chain ends at, and every unlinked row points to. -/
+def endRow : Nat := 4294967295
+
+theorem end_val : types.END.val = endRow := by
+  unfold types.END endRow
+  rfl
+
+def nextOf {T : Type} {N : Usize} (l : types.Links T N) (row : Nat) : Nat :=
+  (l.next.val.getD row types.END).val
+
+def prevOf {T : Type} {N : Usize} (l : types.Links T N) (row : Nat) : Nat :=
+  (l.prev.val.getD row types.END).val
+
+def chainRows {T : Type} {N : Usize} (l : types.Links T N) : Nat → Nat → List Nat
+  | 0, _ => []
+  | n + 1, row => row :: chainRows l n (nextOf l row)
+
+def chainEnd {T : Type} {N : Usize} (l : types.Links T N) : Nat → Nat → Nat
+  | 0, row => row
+  | n + 1, row => chainEnd l n (nextOf l row)
+
+/-- The rows of chain `c`, first to last. -/
+def rowsOf {T : Type} {N : Usize} (l : types.Links T N) (c : types.Chain) : List Nat :=
+  chainRows l c.len.val c.head.val
+
+/-- The free rows, most recently freed first. -/
+def freeRows {T : Type} {N : Usize} (l : types.Links T N) : List Nat :=
+  chainRows l (l.fresh.val - l.len.val) l.free.val
+
+/-- Chain `c` of `l` holds `xs`, first to last: its rows hold the items, the
+row after the last is no row, the tail is the last row (no row when empty),
+and each row's `prev` is the row before it (no row for the first). -/
+structure ChainHolds {T : Type} {N : Usize} (l : types.Links T N) (c : types.Chain)
+    (xs : List T) : Prop where
+  length : c.len.val = xs.length
+  items : ∀ k (hk : k < xs.length), ∃ r, (rowsOf l c)[k]? = some r ∧
+    l.items.val[r]? = some (some xs[k])
+  ends : N.val ≤ chainEnd l c.len.val c.head.val
+  tail : (rowsOf l c).getLast? = some c.tail.val ∨ (rowsOf l c = [] ∧ N.val ≤ c.tail.val)
+  first : ∀ r ∈ (rowsOf l c).head?, N.val ≤ prevOf l r
+  prev : ∀ k (hk : k + 1 < (rowsOf l c).length),
+    prevOf l ((rowsOf l c)[k + 1]) = (rowsOf l c)[k]
+
+/-- The whole table is well formed for the chains `cs`: the chains are
+disjoint, the held rows are exactly their rows, the count is theirs, rows at
+or past `fresh` were never used, and the free list runs through the other
+used rows and then ends. -/
+structure LinksOk {T : Type} {N : Usize} (l : types.Links T N) (cs : List types.Chain) :
+    Prop where
+  fresh : l.fresh.val ≤ N.val
+  disjoint : (cs.flatMap (rowsOf l)).Nodup
+  count : l.len.val = (cs.map (fun c => c.len.val)).sum
+  held : ∀ r, r < N.val →
+    ((∃ x, l.items.val[r]? = some (some x)) ↔ r ∈ cs.flatMap (rowsOf l))
+  below : ∀ r ∈ cs.flatMap (rowsOf l), r < l.fresh.val
+  unused : ∀ r, l.fresh.val ≤ r → r < N.val → l.items.val[r]? = some none
+  freeDistinct : (freeRows l).Nodup
+  freeUsed : ∀ r ∈ freeRows l, r < l.fresh.val ∧ l.items.val[r]? = some none
+  freeEnds : N.val ≤ chainEnd l (l.fresh.val - l.len.val) l.free.val
+  lenFresh : l.len.val ≤ l.fresh.val
+
+section State
+
+variable {B : Type} (bytes : B → List U8)
+
+def path (e : engine.PathMtu) : IpSpec.PathMtu :=
+  { ipv6 := isV6 e.destination, source := addr e.source, destination := addr e.destination
+    tos := e.tos.val, mtu := e.mtu.val, lastError := e.last_error.map (fun t => t.val)
+    lastIncrease := e.last_increase.map (fun t => t.val)
+    lastProbe := e.last_probe.map (fun t => t.val)
+    probeMtu := e.probe_mtu.map (fun t => t.val) }
+
+def route (r : engine.Route) : IpSpec.Route :=
+  ⟨isV6 r.destination, addr r.destination, r.tos.val, addr r.gateway⟩
+
+/-- A reassembly whose fragments, in arrival order, are `gs`. -/
+def slot (r : engine.Reassembly B) (gs : List (engine.Fragment B)) :
+    IpSpec.Key × IpSpec.Reassembly :=
+  (key r.key, { first := r.first.val, fragments := gs.map (fragment bytes)
+                last := r.last.map (fun n => n.val), zero := r.zero.map (zero bytes)
+                abandoned := r.abandoned })
+
+/-- A reassembly's fragments `fs`, held along its chain, are sorted by where
+they start; numbered by `arrival` they are `gs`, the spec's list, whose
+storage the reassembly's `held` counts; and the reassembly is `e`. -/
+def Arranged (r : engine.Reassembly B) (fs : List (engine.Fragment B))
+    (e : IpSpec.Key × IpSpec.Reassembly) : Prop :=
+  fs.Pairwise (fun a b => a.start.val ≤ b.start.val) ∧
+    ∃ gs : List (engine.Fragment B), gs.Perm fs ∧
+      (∀ k (hk : k < gs.length), (gs[k]).arrival.val = k) ∧
+      r.held.val = IpSpec.storageList (fun f => f.bytes.length) (gs.map (fragment bytes)) ∧
+      e = slot bytes r gs
+
+/-- The octets a kept sent packet holds. -/
+def sentBytes (p : engine.Sent B) : List UInt8 :=
+  octets (p.head.val.take p.head_len.val) ++ held bytes p.body
+
+/-! ### Ranges inside their buffers
+
+Every range the engine keeps lies inside its buffer, so its length
+(`Held::len`, what the engine charges) is the count of octets it holds. -/
+
+/-- A range lies inside its buffer. -/
+def HeldIn (h : types.Held B) : Prop :=
+  h.span.start.val ≤ h.span.end.val ∧ h.span.end.val ≤ (bytes h.buf).length
+
+def DeliveryIn (d : engine.Delivery B) : Prop :=
+  HeldIn bytes d.header ∧ HeldIn bytes d.payload ∧ HeldIn bytes d.invoking
+
+def ControlIn (c : engine.Control B) : Prop := HeldIn bytes c.header ∧ HeldIn bytes c.bytes
+
+def SendIn (r : engine.Send B) : Prop := HeldIn bytes r.options ∧ HeldIn bytes r.payload
+
+def OutputIn : engine.Output B → Prop
+  | .Ipsec d => DeliveryIn bytes d
+  | .Deliver d _ => DeliveryIn bytes d
+  | .Icmp c => ControlIn bytes c
+  | .IcmpUser c => ControlIn bytes c
+  | .Neighbor c => ControlIn bytes c
+  | .TransportError e =>
+      ControlIn bytes e.control ∧ HeldIn bytes e.original_header ∧ HeldIn bytes e.quoted
+  | .Refused r => SendIn bytes r
+  | _ => True
+
+def FrameIn (f : engine.Frame B) : Prop := f.head_len.val ≤ 72 ∧ HeldIn bytes f.body
+
+def OutgoingIn (o : engine.IcmpOutgoing B) : Prop :=
+  HeldIn bytes o.options ∧ HeldIn bytes o.message.data
+
+def FragmentIn (f : engine.Fragment B) : Prop := HeldIn bytes f.data
+
+def ReassemblyIn (r : engine.Reassembly B) : Prop :=
+  ∀ z, r.zero = some z → HeldIn bytes z.header ∧ HeldIn bytes z.invoking
+
+def SentIn (p : engine.Sent B) : Prop := p.head_len.val ≤ 72 ∧ HeldIn bytes p.body
+
+/-! ### Delivery handles
+
+A delivery is handed up with a handle: its row in the delivery table and its
+serial. The engine gives each delivery the next serial and counts on, so no
+two deliveries share one. -/
+
+/-- The serial row `row` of the delivery table carries. -/
+def serialOf {Q S F H : Usize} (s : engine.Ip B Q S F H) (row : Nat) : Nat :=
+  (s.serials.val.getD row 0#u64).val
+
+/-- The row a handle names: the handle's row, when it holds a delivery of the
+delivery chain and carries the handle's serial. -/
+def Names {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle) (row : Nat) : Prop :=
+  row ∈ rowsOf s.delivered s.delivered_chain ∧ row = h.row.val ∧ serialOf s row = h.serial.val
+
+/-- A handle in the upper queue is fresh: its serial is below the next one,
+so no later delivery gets it, and the row it names, if any, holds the
+delivery it came with (it names none once that delivery is released). -/
+def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
+  | .Deliver d h => h.serial.val < s.next_serial.val ∧
+      ∀ row, Names s h row → s.delivered.items.val[row]? = some (some d)
+  | _ => True
+
+/-- A step from `s` to `s'` keeps every handle issued before it, in both
+directions. The next serial never goes down. A handle with an earlier serial
+names after the step only a row it named before, holding the same delivery.
+And a row a handle names before the step it still names after, unless the
+step emptied that row (the only way a delivery leaves the table). So a
+handle, from the step that hands it up on, names its own delivery until the
+step that removes that delivery, and never a later delivery in the same row.
+This is a statement about one step: a later step may reuse the emptied row
+for a new delivery, which the handle does not name (its serial is earlier). -/
+def HandlesKept {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
+  s.next_serial.val ≤ s'.next_serial.val ∧
+    (∀ h row, h.serial.val < s.next_serial.val → Names s' h row →
+      Names s h row ∧ s'.delivered.items.val[row]? = s.delivered.items.val[row]?) ∧
+    ∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none
+
+theorem HandlesKept.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesKept s s :=
+  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩, fun _ _ n => .inl n⟩
+
+/-- A step that leaves the delivery table, its chain, the serials and the
+next serial as they were keeps every handle. -/
+theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
+    (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesKept s s' := by
+  refine ⟨by rw [n], fun h row _ nm => ?_, fun h row nm => .inl ?_⟩
+  · unfold Names serialOf at nm ⊢
+    rw [d, c, r] at nm
+    exact ⟨nm, by rw [d]⟩
+  · unfold Names serialOf at nm ⊢
+    rw [d, c, r]
+    exact nm
+
+/-- A handle handed up with delivery `d` names, after any run of steps that
+keep handles, a row holding `d` or no row at all. -/
+theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : engine.Delivery B}
+    {h : engine.Handle} (fresh : HandleFresh s (.Deliver d h)) (kept : HandlesKept s s')
+    (row : Nat) (n : Names s' h row) : s'.delivered.items.val[row]? = some (some d) := by
+  obtain ⟨lt, holds⟩ := fresh
+  obtain ⟨n0, e⟩ := kept.2.1 h row lt n
+  rw [e]
+  exact holds row n0
+
+/-- The translated state `s` is the spec state `m`. Besides the values, it
+carries what every step proof reads: each kept range lies inside its buffer;
+the recent Identifications and the sent history expire in the order they
+are held (the engine expires from the front only); reassemblies have
+distinct keys; every delivery handle in the upper queue is fresh
+(`HandleFresh`); the route cache has at most one entry per family,
+destination and TOS, and the Path MTU table one per path; and the clock is
+below `engine.TIME_LIMIT`. -/
+structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
+  now : m.now = s.now.val
+  ttl : m.ttl = s.ttl.val
+  hopLimit : m.hopLimit = s.hop_limit.val
+  errorCredit : m.errorCredit = s.error_credit.val
+  errorSendCredit : m.errorSendCredit = s.error_send_credit.val
+  /-- Every row number fits a handle and lies below `END`. -/
+  sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
+  received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
+    (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh s o
+  transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
+    m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
+  icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
+    ∀ o ∈ xs, OutgoingIn bytes o
+  delivered : LinksOk s.delivered [s.delivered_chain] ∧
+    ∃ xs, ChainHolds s.delivered s.delivered_chain xs ∧ m.delivered = xs.map (delivery bytes) ∧
+      ∀ d ∈ xs, DeliveryIn bytes d
+  slots : LinksOk s.slots [s.slot_chain] ∧
+    ∃ xs, ChainHolds s.slots s.slot_chain xs ∧
+      LinksOk s.fragments (xs.map (fun r => r.fragments)) ∧
+      List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
+        Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots ∧
+      ∀ r ∈ xs, ReassemblyIn bytes r
+  recent : ∃ xs, FifoHolds s.recent xs ∧
+    m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val)) ∧
+    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val)
+  sent : ∃ xs, FifoHolds s.sent xs ∧
+    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, sentBytes bytes p, p.expires.val⟩) ∧
+    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) ∧ ∀ p ∈ xs, SentIn bytes p
+  paths : ∃ xs, RowsHolds s.paths xs ∧ m.pathMtu = xs.map path
+  routes : ∃ xs, RowsHolds s.routes xs ∧ m.routes = xs.map route
+  failed : ∃ xs, RowsHolds s.failed xs ∧ m.failed = xs.map (fun g => (isV6 g, addr g))
+  controls : m.controls = []
+  errors : m.errors = []
+  storage : m.storage = s.storage.val
+  fits : m.Fits (conf s.config Q S F H)
+  /-- Reassemblies have distinct keys (the spec proves every step keeps it). -/
+  distinct : IpSpec.SlotsDistinct m
+  /-- At most one route cache entry per family, destination and TOS. -/
+  oneRoute : (m.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup
+  /-- At most one Path MTU estimate per path. -/
+  onePath : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup
+  /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
+  clock : m.now < 2 ^ 62
+
+/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
+40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
+other draft is smaller: a reassembled IPv4 datagram (at most 65535), a kept
+sent prefix (at most 1232), a stamped header (at most 60). -/
+def maxDraft : Nat := 40 + 65535
+
+/-- The one hypothesis on the trusted world: the caller's buffer type
+(`src/buffer.rs`). `bytes` reads a buffer and `draft` a buffer being
+filled. Reading gives the buffer's octets; a clone holds the same octets; a
+new draft of `n` octets, for `n` up to `maxDraft`, is `n` zeros (the
+allocator is asked for nothing larger, so it need provide nothing larger);
+a write inside a draft sets exactly the octets written; sealing (`finish`)
+gives a buffer of the draft's octets. -/
+structure BufferLaws {Draft : Type} (inst : buffer.Buffer B Draft)
+    (draft : Draft → List U8) : Prop where
+  read : ∀ b, ∃ sl, inst.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val = bytes b
+  clone : ∀ b, ∃ b', inst.corecloneCloneInst.clone b = ok b' ∧ bytes b' = bytes b
+  fresh : ∀ n : Usize, n.val ≤ maxDraft → ∃ d, inst.draft n = ok d ∧
+    draft d = List.replicate n.val 0#u8
+  write : ∀ d (at_ : Usize) (xs : Slice U8), at_.val + xs.length ≤ (draft d).length →
+    ∃ d', inst.write d at_ xs = ok d' ∧
+      draft d' = (draft d).take at_.val ++ xs.val ++ (draft d).drop (at_.val + xs.length)
+  finish : ∀ d, ∃ b, inst.«seal» d = ok b ∧ bytes b = draft d
+
+/-! ## The two step shapes
+
+Every step theorem has one of these shapes (`IpRustStep.lean`). -/
+
+/-- The two sides of an upper message: taken gives an admitted spec step to
+a related state; not taken leaves the engine as it was, and the spec admits
+no step from the related state. Either way every handle is kept. -/
+def UpperStep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (message : IpSpec.Message) (r : Bool) (s' : engine.Ip B Q S F H) : Prop :=
+  s'.config = s.config ∧ HandlesKept s s' ∧
+    if r = true then
+      ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m' ∧ Rel bytes s' m'
+    else s' = s ∧ ¬ ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m'
+
+/-- A lower message is always taken: the spec admits it (as an accepted
+transition, or as a congestion drop when no result fits) to a related
+state, and every handle is kept. -/
+def LowerStep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (message : IpSpec.Message) (s' : engine.Ip B Q S F H) : Prop :=
+  s'.config = s.config ∧ HandlesKept s s' ∧
+    ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m' ∧ Rel bytes s' m'
+
+theorem Rel.room {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) : s.storage.val ≤ s.config.state_budget.val := by
+  have h := rel.fits.1
+  rw [rel.storage] at h
+  exact h
+
+end State
+
+end IpRust
