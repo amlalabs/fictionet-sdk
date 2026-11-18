@@ -26,81 +26,79 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
 def send.Scoreboard.walk_loop
-  {W : Std.Usize} (self : send.Scoreboard W) (right : Std.U64) (op : Std.U8)
-  (bits : Std.U64) (all : Bool) («at» : Std.U64) :
-  Result (Bool × (send.Scoreboard W))
+  {W : Std.Usize} (a : Array Std.U64 W) (i : Std.U64) (right : Std.U64)
+  (op : Std.U8) (bits : Std.U64) (all : Bool) («at» : Std.U64) :
+  Result (Bool × (Array Std.U64 W) × Std.U64)
   := do
   if «at» < right
   then
     let bit ← «at» % bits
-    let i ← bit / 64#u64
-    let word ← lift (UScalar.cast .Usize i)
+    let i1 ← bit / 64#u64
+    let word ← lift (UScalar.cast .Usize i1)
     let offset ← bit % 64#u64
     let room ← 64#u64 - offset
-    let i1 ← right - «at»
-    let n ← control.min64 room i1
+    let i2 ← right - «at»
+    let n ← control.min64 room i2
     let m ← send.mask offset n
-    let old ← Array.index_usize self.words word
-    let i2 ← lift (old &&& m)
-    if i2 != m
+    let old ← Array.index_usize a word
+    let i3 ← lift (old &&& m)
+    if i3 != m
     then
       if op = 0#u8
-      then ok (false, self)
+      then ok (false, a, i)
       else
-        let (a, i3) ←
+        let (a1, i4) ←
           if op = 1#u8
           then
             do
-            let i4 ← lift (old &&& m)
-            let i5 ← send.ones i4
-            let i6 ← n - i5
-            let i7 ← self.count + i6
-            let i8 ← lift (old ||| m)
-            let a1 ← Array.update self.words word i8
-            ok (a1, i7)
+            let i5 ← lift (old &&& m)
+            let i6 ← send.ones i5
+            let i7 ← n - i6
+            let i8 ← i + i7
+            let i9 ← lift (old ||| m)
+            let a2 ← Array.update a word i9
+            ok (a2, i8)
           else
             if op = 2#u8
             then
               do
-              let i4 ← lift (old &&& m)
-              let i5 ← send.ones i4
-              let i6 ← self.count - i5
-              let i7 ← lift (~~~ m)
-              let i8 ← lift (old &&& i7)
-              let a1 ← Array.update self.words word i8
-              ok (a1, i6)
-            else ok (self.words, self.count)
+              let i5 ← lift (old &&& m)
+              let i6 ← send.ones i5
+              let i7 ← i - i6
+              let i8 ← lift (~~~ m)
+              let i9 ← lift (old &&& i8)
+              let a2 ← Array.update a word i9
+              ok (a2, i7)
+            else ok (a, i)
         let at1 ← «at» + n
-        send.Scoreboard.walk_loop { words := a, count := i3 } right op bits
-          false at1
+        send.Scoreboard.walk_loop a1 i4 right op bits false at1
     else
-      let (a, i3) ←
+      let (a1, i4) ←
         if op = 1#u8
         then
           do
-          let i4 ← lift (old &&& m)
-          let i5 ← send.ones i4
-          let i6 ← n - i5
-          let i7 ← self.count + i6
-          let i8 ← lift (old ||| m)
-          let a1 ← Array.update self.words word i8
-          ok (a1, i7)
+          let i5 ← lift (old &&& m)
+          let i6 ← send.ones i5
+          let i7 ← n - i6
+          let i8 ← i + i7
+          let i9 ← lift (old ||| m)
+          let a2 ← Array.update a word i9
+          ok (a2, i8)
         else
           if op = 2#u8
           then
             do
-            let i4 ← lift (old &&& m)
-            let i5 ← send.ones i4
-            let i6 ← self.count - i5
-            let i7 ← lift (~~~ m)
-            let i8 ← lift (old &&& i7)
-            let a1 ← Array.update self.words word i8
-            ok (a1, i6)
-          else ok (self.words, self.count)
+            let i5 ← lift (old &&& m)
+            let i6 ← send.ones i5
+            let i7 ← i - i6
+            let i8 ← lift (~~~ m)
+            let i9 ← lift (old &&& i8)
+            let a2 ← Array.update a word i9
+            ok (a2, i7)
+          else ok (a, i)
       let at1 ← «at» + n
-      send.Scoreboard.walk_loop { words := a, count := i3 } right op bits all
-        at1
-  else ok (all, self)
+      send.Scoreboard.walk_loop a1 i4 right op bits all at1
+  else ok (all, a, i)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::walk]:
@@ -110,9 +108,14 @@ def send.Scoreboard.walk
   (op : Std.U8) :
   Result (Bool × (send.Scoreboard W))
   := do
-  let i ← lift (UScalar.cast .U64 W)
-  let bits ← 64#u64 * i
-  send.Scoreboard.walk_loop self right op bits true left
+  if (self.count = 0#u64) && (op != 1#u8)
+  then ok (left >= right, self)
+  else
+    let i ← lift (UScalar.cast .U64 W)
+    let bits ← 64#u64 * i
+    let (b, a, i1) ←
+      send.Scoreboard.walk_loop self.words self.count right op bits true left
+    ok (b, { words := a, count := i1 })
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
     Source: 'engines/tcp/src/send.rs'

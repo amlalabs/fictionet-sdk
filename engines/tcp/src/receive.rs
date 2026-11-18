@@ -108,6 +108,22 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
         }
     }
 
+    /// `retain` followed by `drain` when nothing is held and the text
+    /// starts at the next position: the first `count` octets of `data`
+    /// from `from` are kept and taken at once, in at most two copies.
+    pub fn append(&mut self, data: &[u8], from: usize, count: u64) {
+        let slot = (self.next() % (N as u64)) as usize;
+        let total = count as usize;
+        let room = N - slot;
+        let first = if total < room { total } else { room };
+        self.bytes[slot..slot + first].copy_from_slice(&data[from..from + first]);
+        if first < total {
+            let rest = total - first;
+            self.bytes[0..rest].copy_from_slice(&data[from + first..from + total]);
+        }
+        self.ready += count;
+    }
+
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.drain`): takes the held octets in
     /// order from the next position, at most `fuel` of them. Returns how
     /// many.

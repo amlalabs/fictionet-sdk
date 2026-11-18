@@ -16,6 +16,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -178,6 +179,7 @@ def rules.Tcp.take_syn
   let i5 ← lift (UScalar.cast .U64 p.seq)
   let i6 ← i1 + i5
   let w ← receive.Window.reset self1.window next
+  let s ← types.Segment.Insts.CoreCloneClone.clone corecloneCloneInst p
   ok
     {
       self1
@@ -192,7 +194,7 @@ def rules.Tcp.take_syn
               max_window := i4
           },
         window := w,
-        retained_syn := (some p)
+        retained_syn := (some s)
     }
 
 end fictionet_engine_tcp

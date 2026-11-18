@@ -101,8 +101,8 @@ def valid
                                     else
                                       let i3 ← 2#usize * SENT_RESERVE
                                       let i4 ← 64#usize * recv_words
-                                      if ((slots < 2#usize) || (sent < i3)) ||
-                                        (recv != i4)
+                                      if (((slots < 2#usize) || (sent < i3)) ||
+                                        (recv_words = 0#usize)) || (recv != i4)
                                       then ok false
                                       else
                                         let i5 ← 1#u64 <<< 40#i32
@@ -157,8 +157,9 @@ def valid
                                       else
                                         let i4 ← 2#usize * SENT_RESERVE
                                         let i5 ← 64#usize * recv_words
-                                        if ((slots < 2#usize) || (sent < i4))
-                                          || (recv != i5)
+                                        if (((slots < 2#usize) || (sent < i4))
+                                          || (recv_words = 0#usize)) || (recv
+                                          != i5)
                                         then ok false
                                         else
                                           let i6 ← 1#u64 <<< 40#i32
@@ -235,8 +236,9 @@ def valid
                                       else
                                         let i3 ← 2#usize * SENT_RESERVE
                                         let i4 ← 64#usize * recv_words
-                                        if ((slots < 2#usize) || (sent < i3))
-                                          || (recv != i4)
+                                        if (((slots < 2#usize) || (sent < i3))
+                                          || (recv_words = 0#usize)) || (recv
+                                          != i4)
                                         then ok false
                                         else
                                           let i5 ← 1#u64 <<< 40#i32
@@ -293,8 +295,9 @@ def valid
                                         else
                                           let i4 ← 2#usize * SENT_RESERVE
                                           let i5 ← 64#usize * recv_words
-                                          if ((slots < 2#usize) || (sent < i4))
-                                            || (recv != i5)
+                                          if (((slots < 2#usize) || (sent <
+                                            i4)) || (recv_words = 0#usize)) ||
+                                            (recv != i5)
                                           then ok false
                                           else
                                             let i6 ← 1#u64 <<< 40#i32
@@ -390,8 +393,9 @@ def valid
                                         else
                                           let i3 ← 2#usize * SENT_RESERVE
                                           let i4 ← 64#usize * recv_words
-                                          if ((slots < 2#usize) || (sent < i3))
-                                            || (recv != i4)
+                                          if (((slots < 2#usize) || (sent <
+                                            i3)) || (recv_words = 0#usize)) ||
+                                            (recv != i4)
                                           then ok false
                                           else
                                             let i5 ← 1#u64 <<< 40#i32
@@ -449,8 +453,9 @@ def valid
                                           else
                                             let i4 ← 2#usize * SENT_RESERVE
                                             let i5 ← 64#usize * recv_words
-                                            if ((slots < 2#usize) || (sent <
-                                              i4)) || (recv != i5)
+                                            if (((slots < 2#usize) || (sent <
+                                              i4)) || (recv_words = 0#usize))
+                                              || (recv != i5)
                                             then ok false
                                             else
                                               let i6 ← 1#u64 <<< 40#i32
@@ -529,8 +534,9 @@ def valid
                                           else
                                             let i3 ← 2#usize * SENT_RESERVE
                                             let i4 ← 64#usize * recv_words
-                                            if ((slots < 2#usize) || (sent <
-                                              i3)) || (recv != i4)
+                                            if (((slots < 2#usize) || (sent <
+                                              i3)) || (recv_words = 0#usize))
+                                              || (recv != i4)
                                             then ok false
                                             else
                                               let i5 ← 1#u64 <<< 40#i32
@@ -589,8 +595,9 @@ def valid
                                             else
                                               let i4 ← 2#usize * SENT_RESERVE
                                               let i5 ← 64#usize * recv_words
-                                              if ((slots < 2#usize) || (sent <
-                                                i4)) || (recv != i5)
+                                              if (((slots < 2#usize) || (sent <
+                                                i4)) || (recv_words = 0#usize))
+                                                || (recv != i5)
                                               then ok false
                                               else
                                                 let i6 ← 1#u64 <<< 40#i32

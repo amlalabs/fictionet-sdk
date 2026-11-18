@@ -20,7 +20,8 @@
     clippy::type_complexity,
     clippy::new_without_default,
     clippy::large_enum_variant,
-    clippy::single_match
+    clippy::single_match,
+    clippy::manual_checked_ops
 )]
 //! One TCP connection between IP and an application, with no I/O
 //! (RFC 9293, RFC 6298, RFC 5681, RFC 7323, RFC 2018, RFC 3168 and RFC
@@ -301,7 +302,7 @@ fn valid(
         return false;
     }
     // The engine's storage.
-    if (slots < 2) | (sent < 2 * SENT_RESERVE) | (recv != 64 * recv_words) {
+    if (slots < 2) | (sent < 2 * SENT_RESERVE) | (recv_words == 0) | (recv != 64 * recv_words) {
         return false;
     }
     if (c.send_capacity >= (1 << 40)) | (c.send_capacity + 2 > sack_bits) {
@@ -595,7 +596,7 @@ impl<
             self.finish_batch_event();
         }
         let before = self.before();
-        let refresh = self.below_core(below);
+        let refresh = self.below_core(&below);
         self.finalize(&before, refresh);
     }
 

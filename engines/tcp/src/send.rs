@@ -595,6 +595,11 @@ impl<const W: usize> Scoreboard<W> {
     /// Applies `op` to `[left, right)`: 0 tests that every bit is set, 1
     /// sets them, 2 clears them. Returns whether every bit was set before.
     fn walk(&mut self, left: u64, right: u64, op: u8) -> bool {
+        if (self.count == 0) & (op != 1) {
+            // Nothing is covered: nothing to clear, and a nonempty range is
+            // not covered.
+            return left >= right;
+        }
         let bits = 64 * W as u64;
         let mut all = true;
         let mut at = left;

@@ -26,18 +26,4 @@ def types.Options.Insts.CoreCloneClone.clone
   (self : types.Options) : Result types.Options := do
   ok self
 
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Options}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-def types.Options.Insts.CoreCloneClone : core.clone.Clone types.Options := {
-  clone := types.Options.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::marker::Copy for fictionet_engine_tcp::types::Options}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-def types.Options.Insts.CoreMarkerCopy : core.marker.Copy types.Options := {
-  cloneInst := types.Options.Insts.CoreCloneClone
-}
-
 end fictionet_engine_tcp
