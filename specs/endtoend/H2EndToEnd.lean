@@ -1,5 +1,6 @@
 import H2Coupled
 import H2Codec
+import H2Recorder
 
 /-! # HTTP/2 end to end
 
@@ -69,7 +70,7 @@ theorem verified_control :
     (∀ ep, EndpointRun ep (Http.ipCfg ep) (iss ep) (config ep) history) ∧ StreamRun history ∧
     (∃ m, NetworkSpec.Execution NetRefines.translated medium m (networkCalls (edgeHistory history))) ∧
     Coupled iss config history ∧ Timely {} history ∧ (history.map Event.time).Pairwise (· ≤ ·) ∧
-    records = history.flatMap capture ∧ Controls history ∧
+    records = history.flatMap capture ∧ records.map recordSummary = expectedLog ∧ Controls history ∧
     (∀ id ∈ [0, 1], (run.2.apps .agent id).enc = (run.2.apps .server id).dec ∧
       (run.2.apps .server id).enc = (run.2.apps .agent id).dec) ∧
     allFlights run.1 = prefaceFlights ++ getFlights 1 true ++ getFlights 3 false ++
@@ -84,7 +85,7 @@ theorem verified_control :
       blocks.map (fun b => (readReps b.length b).map Translated.writeBlock) =
         blocks.map (fun b => some (.ok (some b)))) :=
   ⟨run_eq, model_obligations, run.2.engines, endpoints, streamPath, routed, Fifo.coupled, clocked,
-    clocked.ordered.1, exact_log, controls, hpack_agree, flights_exact, translated_writes,
+    clocked.ordered.1, exact_log, recorder_order, controls, hpack_agree, flights_exact, translated_writes,
     translated_reads, translated_refuses, translated_blocks⟩
 
 end Control
