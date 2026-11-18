@@ -586,7 +586,7 @@ theorem step_payload_bound (o : Options) (s : State) (i : Input)
       · have smaller := weight_drop_le transmissionBytes s.wire 1
         simpa only [queuedBytes, settled] using Nat.add_le_add_right
           (Nat.add_le_add_right smaller (s.events.map noticeBytes).sum)
-          ((s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum)
+          s.processFields.sum
       · rfl
       · rfl
       · rfl
@@ -598,7 +598,7 @@ theorem step_payload_bound (o : Options) (s : State) (i : Input)
     · have smaller := weight_drop_le noticeBytes s.events 1
       simpa only [queuedBytes, settled] using Nat.add_le_add_right
         (Nat.add_le_add_left smaller (s.wire.map transmissionBytes).sum)
-        ((s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum)
+        s.processFields.sum
     · rfl
     · rfl
     · rfl
@@ -606,8 +606,8 @@ theorem step_payload_bound (o : Options) (s : State) (i : Input)
     rw [(drainFields_step o s).2]
     apply payload_sweep
     apply payload_drained s _ bound
-    · have smaller := weight_drop_le (fun fs : List Frame => (fs.map fun f => f.payload.length).sum)
-        s.processFields 1
+    · have smaller := weight_drop_le (fun n : Nat => n) s.processFields 1
+      simp only [List.map_id'] at smaller
       exact Nat.add_le_add_left smaller
         ((s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum)
     · rfl

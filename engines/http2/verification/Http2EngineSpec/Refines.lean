@@ -1779,8 +1779,8 @@ theorem attempted_inv (options : Options) (s : State) (input : Input) (hc : Inv 
     | _ => false)
   let overloaded : Bool := match input with
     | .receive f decoded =>
-      s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
-      (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+      s.wire.length + s.events.length + s.processFields.length + s.fragments.frames ≥ s.outputLimit ||
+      s.fragments.bytes.length + fragmentSize f > s.blockLimit ||
       decoded.any (fun (fs : List Field) =>
         (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
     | _ => false

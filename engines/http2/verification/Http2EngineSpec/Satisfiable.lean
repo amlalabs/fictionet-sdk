@@ -1963,7 +1963,7 @@ theorem server_reads_request :
     have := decodeBlock_of_candidate limits (Ctx.initial 4096) requestBlock
       (requestFields.map (fun f => ⟨f, false⟩), Ctx.initial 4096)
       (by decide +kernel) request_decodes
-    simpa [requestFrame, Layers.completesBlock, Layers.blockBytes, Layers.fragmentBytes,
+    simpa [requestFrame, Layers.completesBlock, Layers.blockBytes, fragmentBytes,
       Function.comp_def] using this
   have hl : server1.limits = limits := rfl
   unfold Model.receiveInput
@@ -1978,11 +1978,12 @@ noncomputable def drainEvent (mo : Model) : Model := (model.step mo .drainEvent)
 noncomputable def drainWire (mo : Model) : Model := (model.step mo .drainWire).2
 
 /-- `step`, `fields` and `event`: the request is accepted, its completed field
-block is handed over for HPACK processing, and after the two SETTINGS notices
-the application receives the request with its fields (RFC 9113 §4.3, §8.1). -/
+block is reported as processed by HPACK with its payload octets, and after the
+two SETTINGS notices the application receives the request with its fields
+(RFC 9113 §4.3, §8.1). -/
 theorem server_delivers_request :
     (model.step server1 (.receive requestFrame (some requestFields))).1 = true ∧
-      model.fields server2 = some [requestFrame] ∧
+      model.fields server2 = some requestFrame.payload.length ∧
       model.event (drainEvent (drainEvent server2)) = some ⟨.request 1, some requestFields, []⟩ := by
   decide +kernel
 

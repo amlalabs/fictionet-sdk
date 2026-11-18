@@ -5,7 +5,7 @@ import Http2EngineStarts
 The translated `Http2::step` on `DrainWire` and `DrainEvent`
 (engines/http2/src) against the spec's `drainWire` and `drainEvent`
 (`Interface.attempted`): from every state the relation `Represents` holds in,
-the step returns, is a spec `Submission` with the accepted result, and keeps
+the step returns, is the spec's `advance` with the default options (`Taken`), and keeps
 the relation. The engine's queued octet count drops by the octets of what
 was taken: a transmission's (`transmissionBytes`), or a notice's with the
 fields, content, SETTINGS entries or streams it carries (`noticeBytes`).
@@ -143,7 +143,7 @@ SETTINGS frame of ours starts its acknowledgment timer. -/
 theorem drain_wire_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) :
     ∃ x' a', fictionet_engine_http2.Http2.step x .DrainWire = ok (true, x') ∧
-      Submission a (input .DrainWire) true a' ∧ Represents bytes x' a' := by
+      Taken a (input .DrainWire) a' ∧ Represents bytes x' a' := by
   obtain ⟨ws, hws, haw, hagree⟩ := h.wire
   obtain ⟨us, hus, hau, haue⟩ := h.unacked
   obtain ⟨ts, hts, hat⟩ := h.stamps
@@ -158,7 +158,7 @@ theorem drain_wire_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfac
   have hatt : attempted {} a .drainWire = a1 := by
     apply state_ext <;> simp [attempted, baseAdvance, enqueue, a1, c']
     · intro h1 h2; rw [h2] at h1; simp at h1
-    · intro hc; apply h.fragmentsClear; rcases hc with (e | e) | e <;> simp [e]
+    · intro hc; refine Eq.symm (h.fragmentsClear ?_); rcases hc with (e | e) | e <;> simp [e]
   have hq := queued_drop_wire a
   have hqa1 : queuedBytes a1 = queuedBytes { a with wire := a.wire.drop 1 } := rfl
   obtain ⟨q, st, tsn, hdrain, hqv, hst, hstl, htsn⟩ : ∃ (q : U64) (st : Fifo U64) (tsn : List U64),
@@ -204,10 +204,10 @@ theorem drain_wire_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfac
         omega
       wireRoom := by rw [hlen]; exact h.wireRoom }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ a1 hrep
-  refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
+  refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
   · simp [fictionet_engine_http2.Http2.step, hdrain, hsw]
-  · simp [admitted, Input.localSubmission, input]
-  · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+  · simp [engineOptions, admitted, Input.localSubmission, input]
+  · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
 
 
 /-! ## The notice rings -/
@@ -533,7 +533,7 @@ fields, content, entries or streams it carries. -/
 theorem drain_event_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) :
     ∃ x' a', fictionet_engine_http2.Http2.step x .DrainEvent = ok (true, x') ∧
-      Submission a (input .DrainEvent) true a' ∧ Represents bytes x' a' := by
+      Taken a (input .DrainEvent) a' ∧ Represents bytes x' a' := by
   obtain ⟨es, os, fs, is, hes, ho, hf, hi, hae, hca⟩ := h.events
   obtain ⟨r', hpop, hr', hlen⟩ := pop_spec x.events es hes
   have hl : ∀ k, Lookup a.engine k = Lookup a.engine k := fun _ => rfl
@@ -543,7 +543,7 @@ theorem drain_event_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfa
   have hatt : attempted {} a .drainEvent = a1 := by
     apply state_ext <;> simp [attempted, baseAdvance, enqueue, a1]
     · intro h1 h2; rw [h2] at h1; simp at h1
-    · intro hc; apply h.fragmentsClear; rcases hc with (e | e) | e <;> simp [e]
+    · intro hc; refine Eq.symm (h.fragmentsClear ?_); rcases hc with (e | e) | e <;> simp [e]
   have hq := queued_drop_event a
   have hqa1 : queuedBytes a1 = queuedBytes { a with events := a.events.drop 1 } := rfl
   obtain ⟨xn, hdrain, hrep⟩ : ∃ xn : Conn B, fictionet_engine_http2.Http2.drain_event x = ok xn ∧
@@ -584,9 +584,9 @@ theorem drain_event_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfa
         eventRoom := by rw [hlen]; exact h.eventRoom
         noticeRoom := by rw [hb']; exact h.noticeRoom }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ a1 hrep
-  refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
+  refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
   · simp [fictionet_engine_http2.Http2.step, hdrain, hsw]
-  · simp [admitted, Input.localSubmission, input]
-  · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+  · simp [engineOptions, admitted, Input.localSubmission, input]
+  · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
 
 end Http2EngineDrains

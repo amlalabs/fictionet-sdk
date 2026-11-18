@@ -114,8 +114,8 @@ theorem retirable_eq (bytes : B → List UInt8) (h : Represents bytes x a) (k : 
       have := congrArg List.isEmpty hab
       simp only [List.isEmpty_map] at this
       rw [this, hb.len]; cases bs <;> simp
-    have hfr : a.fragments.isEmpty = decide (x.fragments.frames.val = 0) := by
-      rw [← h.fragments.1]; cases a.fragments <;> simp
+    have hfr : (a.fragments.frames == 0) = decide (x.fragments.frames.val = 0) := by
+      rw [h.fragments.1]; by_cases e : x.fragments.frames.val = 0 <;> simp [fragmentsOf, e]
     have hblock : a.engine.block.isNone = x.block.isNone := by
       rw [h.block]; cases x.block <;> rfl
     have hloc := local_eq h k

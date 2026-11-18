@@ -20,7 +20,7 @@ def clock (s : State) : Option ErrorCode × Nat := (s.engine.failure, s.engine.n
 def settled (s : State) : State :=
   { s with
     fragments := if s.engine.block.isNone || s.engine.failure.isSome ||
-      s.engine.transportClosed then [] else s.fragments
+      s.engine.transportClosed then {} else s.fragments
     content := s.content.change (fun id bytes => if (Lookup s.engine id).failed then [] else bytes) }
 
 @[simp] theorem settled_content (s : State) (id : Nat) :
@@ -326,7 +326,7 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
         engine := (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2
         wire := [.frame (.ping false bytes)]
         fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
-          false || false then [] else s.fragments
+          false || false then {} else s.fragments
         content := s.content.change (fun id data =>
           if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
           then [] else data) } := by
@@ -358,7 +358,7 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
             engine := (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2
             wire := [.frame (.ping false bytes)]
             fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
-              false || false then [] else s.fragments
+              false || false then {} else s.fragments
             content := s.content.change (fun id data =>
               if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
               then [] else data) }

@@ -3693,7 +3693,7 @@ TCP RST for `tunnelReset`; its successful connection and failure are inputs.
 Outputs are queues: an admitted `advance` appends each batch, and drain inputs
 remove only its head. A busy local submission keeps its complete input with
 the caller and leaves all state unchanged (section 10.5). `processFields`
-reports complete blocks already processed by
+reports the payload octets of complete blocks already processed by
 HPACK; it cannot defer the required decompression until an application read.
 The codec also retains `Hpack.Decoded.neverIndexed` for the forwarding layer;
 the engine receives that decoded list's `field` projection. DATA positions in the kernel refer to the retained original
@@ -3970,6 +3970,29 @@ def received (c : Connection) (f : Frame) (decoded : Option (List Field)) : Http
   | .windowUpdate id more => .frame .receive id (.windowUpdate more)
   | .unknown t _ id _ => .frame .receive id (.unknown t)
 
+/-- RFC 9113 sections 6.2, 6.6 and 6.10: the field block fragment a frame
+    carries; no other frame carries one. -/
+def fragmentBytes : Frame → Bytes
+  | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes
+  | _ => []
+
+/-- RFC 9113 sections 4.3 and 10.5: the open field block, as the engine
+    keeps it until END_HEADERS. Section 4.3 has the receiver concatenate the
+    fragments and decompress the result, so their order is kept and their
+    frame boundaries are not; section 10.5 lets the engine charge the frames
+    and their whole payloads (padding and priority fields included) to its
+    budgets, so the frame count and the payload octets are kept. -/
+structure Fragments where
+  frames : Nat := 0
+  payload : Nat := 0
+  bytes : Bytes := []
+  deriving DecidableEq
+
+/-- The open block with one more frame of it received. -/
+def Fragments.push (b : Fragments) (f : Frame) : Fragments :=
+  { frames := b.frames + 1, payload := b.payload + f.payload.length,
+    bytes := b.bytes ++ fragmentBytes f }
+
 /-- RFC 9113 sections 4.3, 6.5, 8.4 and 10.1: a single connection, its
     verified authority set, and FIFO output queues. -/
 structure State where
@@ -3977,8 +4000,12 @@ structure State where
   authorities : List (Bytes × Bytes) := []
   wire : List Transmission := []
   events : List Notice := []
-  processFields : List (List Frame) := []
-  fragments : List Frame := []
+  /- RFC 9113 sections 4.3 and 10.5: one entry per complete field block
+     HPACK has already processed, its frames' payload octets. The receive
+     that completed the block decompressed it (`decoderReceive`); the entry
+     is what the block still charges to the output budgets until it drains. -/
+  processFields : List Nat := []
+  fragments : Fragments := {}
   content : Records Bytes := .finite ∅
   prefaceDrained : Bool := false
   /- RFC 9113 section 10.5: pending output work is measured and bounded;
@@ -4051,7 +4078,7 @@ def retirable (s : State) (id : Nat) : Bool :=
       (stream.failed || stream.closedDelivered) &&
       stream.resetAt.all (fun sent => sent + c.rtt < c.now))) &&
     s.wire.isEmpty && s.events.isEmpty && s.processFields.isEmpty &&
-    s.fragments.isEmpty && c.block.isNone &&
+    s.fragments.frames == 0 && c.block.isNone &&
     ((c.transportClosed && (c.failure.isSome || stream.failed)) || (s.content id).isEmpty)
 
 /-- Local reclamation creates no output, keeps connection credit and identifier
@@ -4290,6 +4317,9 @@ def fragmentSize : Frame → Nat
   | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes.length
   | _ => 0
 
+theorem fragmentSize_eq (f : Frame) : fragmentSize f = (fragmentBytes f).length := by
+  cases f <;> rfl
+
 /-- RFC 9113 sections 4.1, 4.2 and 6: a direct typed input obeys the same
     frame layout and receive size rules as the codec. Prefer a mandatory
     connection violation over a stream violation, as DecodeAllowed requires.
@@ -4407,9 +4437,9 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | _ => []
   let fragments := match input with
     | .receive (.headers ..) _ | .receive (.pushPromise ..) _ =>
-      match input with | .receive f _ => [f] | _ => []
+      match input with | .receive f _ => ({} : Fragments).push f | _ => {}
     | .receive (.continuation ..) _ =>
-      match input with | .receive f _ => s.fragments ++ [f] | _ => s.fragments
+      match input with | .receive f _ => s.fragments.push f | _ => s.fragments
     | _ => s.fragments
   { s with
     engine := c'
@@ -4417,8 +4447,8 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     events := (if input == .drainEvent then s.events.drop 1 else s.events) ++
       o.events.map (notice s input) ++ trailers
     processFields := (if input == .drainFields then s.processFields.drop 1 else s.processFields) ++
-      (if o.processFields then [fragments] else [])
-    fragments := if c'.block.isNone || c'.failure.isSome || c'.transportClosed then [] else fragments
+      (if o.processFields then [fragments.payload] else [])
+    fragments := if c'.block.isNone || c'.failure.isSome || c'.transportClosed then {} else fragments
     content := contentAfter s input c'
     prefaceDrained := s.prefaceDrained || input == .drainWire }
 
@@ -4508,7 +4538,8 @@ def headerRange (s : State) (input : Input) : Option (Nat × Bool × Bool × Nat
   | .receive (f@(.continuation id complete _)) _ =>
     match s.engine.block with
     | some (.headers parent last) =>
-      if id == parent then some (id, last, complete, (s.fragments.map wireSize).sum + wireSize f)
+      if id == parent then
+        some (id, last, complete, 9 * s.fragments.frames + s.fragments.payload + wireSize f)
       else none
     | _ => none
   | _ => none
@@ -4559,8 +4590,8 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
         | _ => false)
       let overloaded := match input with
         | .receive f decoded =>
-          s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
-          (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+          s.wire.length + s.events.length + s.processFields.length + s.fragments.frames ≥ s.outputLimit ||
+          s.fragments.bytes.length + fragmentSize f > s.blockLimit ||
           decoded.any (fun fs => (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
         | _ => false
       let base := if (paddingError || overloaded) && c.failure.isNone && !c.transportClosed then
@@ -4618,7 +4649,7 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
         events := s.events ++ base.events.map (replaceNoticeError selected) ++
           (rejectedHead s base input).toList
         processFields := s.processFields ++ base.processFields
-        fragments := if engine.failure.isSome || engine.transportClosed then [] else base.fragments }
+        fragments := if engine.failure.isSome || engine.transportClosed then {} else base.fragments }
 
 /-- RFC 9113 sections 5.2.2 and 10.5: ordinary local submissions may wait
     for the application or transport to drain pending work. This is local
@@ -4668,8 +4699,7 @@ def noticeBytes (n : Notice) : Nat :=
 /-- Every variable-size object in the three output queues, including
     padding in completed blocks and original SETTINGS entries. -/
 def queuedBytes (s : State) : Nat :=
-  (s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum +
-    (s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum
+  (s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum + s.processFields.sum
 
 /-- Content stored on identifiers established by this connection. The
     corresponding support theorem accounts for all other identifiers. -/
@@ -4740,8 +4770,8 @@ def resourceFits (s t : State) : Bool :=
     their existing proofs do not depend on the additional reservations. -/
 def descriptorsFit (s t : State) : Bool :=
   decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit) &&
-    decide (t.fragments.length ≤ s.outputLimit) &&
-    decide ((t.fragments.map fragmentSize).sum ≤ s.blockLimit)
+    decide (t.fragments.frames ≤ s.outputLimit) &&
+    decide (t.fragments.bytes.length ≤ s.blockLimit)
 
 /-- Inputs whose content the peer chose: a received frame, and a frame the
     reader rejected for its size (RFC 9113 section 4.2). -/
@@ -4786,7 +4816,7 @@ def overflowed (s : State) (rejected : Option (Nat × Nat) := none) : State :=
       match e, rejected with
       | .error _, some (id, octets) => ⟨.malformed id octets .resourceLimit, none, []⟩
       | _, _ => ⟨e, none, []⟩)
-    fragments := [] }
+    fragments := {} }
 
 /-- RFC 9113 section 10.5: `attempted` with the budgets applied to what the
     peer sends. `attempted` alone let rejected-size frames queue a RST_STREAM
@@ -4948,10 +4978,10 @@ theorem goaway_blocks_informational_push_open :
 theorem unfinished_field_block_obeys_output_limit :
     let s : State := {
       engine := { role := .server, prefaceReceived := true, block := some (.headers 1 false) }
-      fragments := [.headers 1 false false none none [1]]
+      fragments := ({} : Fragments).push (.headers 1 false false none none [1])
       outputLimit := 1 }
     let next := advance {} s (.receive (.continuation 1 false [2]) none)
-    next.engine.failure = some .enhanceYourCalm ∧ next.fragments = [] := by
+    next.engine.failure = some .enhanceYourCalm ∧ next.fragments = {} := by
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 5.4.1: failed connections discard retained
@@ -4959,9 +4989,9 @@ theorem unfinished_field_block_obeys_output_limit :
 theorem failed_connection_retains_no_field_fragments :
     let s : State := {
       engine := { role := .server, failure := some .compressionError, transportClosed := true }
-      fragments := [.headers 1 false false none none [1]] }
+      fragments := ({} : Fragments).push (.headers 1 false false none none [1]) }
     let next := advance {} s (.receive (.continuation 1 false [2]) none)
-    next.engine.failure = some .compressionError ∧ next.fragments = [] := by
+    next.engine.failure = some .compressionError ∧ next.fragments = {} := by
   exact ⟨rfl, rfl⟩
 
 /-! ## RFC 9113 sections 8.2.3 and 8.8 examples
@@ -5634,10 +5664,6 @@ def DebugDataProtected (authorized : Nat → Bool) (readers : List Nat) : Prop :
 
 /-! ### The HPACK coder (sections 4.3, 4.3.1, 10.5.1) -/
 
-def fragmentBytes : Frame → Bytes
-  | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes
-  | _ => []
-
 def completesBlock : Frame → Bool
   | .headers _ _ complete _ _ _ | .pushPromise _ complete _ _ _ | .continuation _ complete _ => complete
   | _ => false
@@ -5646,14 +5672,14 @@ def completesBlock : Frame → Bool
     the fragments the engine saved. -/
 def blockBytes (s : State) (f : Frame) : Bytes :=
   match f with
-  | .continuation .. => (s.fragments ++ [f]).flatMap fragmentBytes
+  | .continuation .. => s.fragments.bytes ++ fragmentBytes f
   | _ => fragmentBytes f
 
 /-- RFC 9113 section 10.5.1. The receiver can close on compressed growth
     or at the first decoded representation that spends the remaining budget. -/
 def ReceiveOverBudget (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Frame) : Prop :=
   s.engine.failure = none ∧ s.engine.transportClosed = false ∧
-    ((s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ∨
+    (s.fragments.bytes.length + fragmentSize f > s.blockLimit ∨
       completesBlock f = true ∧ Hpack.Exceeds L s.blockLimit ctx (blockBytes s f))
 
 /-- §4.3, §10.5.1: the decoder decompresses every completed block in its
@@ -6244,8 +6270,8 @@ def Pending (s : State) (ctx : Hpack.Ctx) (o : Outgoing) (ctx' : Hpack.Ctx) : Pr
   close the transport (`close`).
 * `event s`: the next notice for the application (the event with its fields
   or content octets, §8.1, §8.2.3), `none` when there is none.
-* `fields s`: the frames of the next completed field block the engine has
-  processed (§4.3), `none` when there is none.
+* `fields s`: the payload octets of the next completed field block the
+  engine has processed (§4.3), `none` when there is none.
 * `timer s`: the milliseconds until `settingsTimeout` is due (§6.5.3), `none`
   when no timer runs. -/
 structure Engine (σ : Type) where
@@ -6257,7 +6283,7 @@ structure Engine (σ : Type) where
   read : σ → Bytes → Option (Input × Nat)
   poll : σ → Outgoing
   event : σ → Option Notice
-  fields : σ → Option (List Frame)
+  fields : σ → Option Nat
   timer : σ → Option Nat
 
 /-- The states an engine reaches from a configuration. -/
