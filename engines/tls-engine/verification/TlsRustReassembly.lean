@@ -461,6 +461,58 @@ private def headerPrefix : Slice U8 := Slice.from [11#u8, 0#u8] (by scalar_tac)
 
 private def completion : Slice U8 := Slice.from [0#u8, 1#u8, 7#u8, 8#u8] (by scalar_tac)
 
+private theorem split_frames (initial : handshake.Reassembly) (empty : Held initial [])
+    (headPart tailPart : Slice U8) (shortHeader : (bytes headPart).length < 4)
+    (hasPrefix : bytes headPart ≠ []) (n : Nat)
+    (measured : TlsEngine.frameLength (bytes headPart ++ bytes tailPart) = some n)
+    (enough : n ≤ (bytes headPart ++ bytes tailPart).length) :
+    ∃ (staging assembled : handshake.Reassembly) (end_ : Usize),
+      handshake.Reassembly.next initial headPart 0#usize = ok (.Ok .Pending, staging) ∧
+      Held staging (bytes headPart) ∧
+      handshake.Reassembly.next staging tailPart 0#usize = ok (.Ok (.Assembled end_), assembled) ∧
+      Control.vecBytes assembled.buffer = (bytes headPart ++ bytes tailPart).take n ∧
+      end_.val + (bytes headPart).length = n := by
+  obtain ⟨⟨status, staging⟩, first, proof⟩ :=
+    ok_of_spec (next initial headPart 0#usize (by scalar_tac) empty)
+  have tooShort (frame tail : Tls.Bytes) (framed : TlsEngine.Frame (bytes headPart) frame tail) :
+      False := by
+    have := (TlsEngine.Frame.four framed).2
+    omega
+  have firstRun : handshake.Reassembly.next initial headPart 0#usize =
+      ok (.Ok .Pending, staging) ∧ Held staging (bytes headPart) := by
+    cases status with
+    | Err _ => exact proof.elim
+    | Ok fragment =>
+      cases fragment with
+      | Direct _ => exact (tooShort _ _ proof.2.2.2.2).elim
+      | Assembled _ => exact (tooShort _ _ proof.2.2).elim
+      | Pending => exact ⟨first, proof.1⟩
+  obtain ⟨⟨status, assembled⟩, second, proof⟩ :=
+    ok_of_spec (next staging tailPart 0#usize (by scalar_tac) firstRun.2)
+  cases status with
+  | Err _ => exact proof.elim
+  | Ok fragment =>
+    cases fragment with
+    | Direct _ => exact (hasPrefix proof.2.1).elim
+    | Pending =>
+      have short : (bytes headPart ++ bytes tailPart).length < n := proof.2 n measured
+      omega
+    | Assembled end_ =>
+      have framed : TlsEngine.Frame (bytes headPart ++ bytes tailPart)
+          (Control.vecBytes assembled.buffer) ((bytes tailPart).drop end_.val) := proof.2.2
+      obtain ⟨joined, frameMeasure⟩ := framed
+      have cover := keep_header (Control.vecBytes assembled.buffer) ((bytes tailPart).drop end_.val)
+        (TlsEngine.frameLength_four frameMeasure).1
+      rw [← joined, measured, frameMeasure] at cover
+      have size := Option.some.inj cover
+      have endBound : end_.val ≤ (bytes tailPart).length := by simpa [bytes] using proof.2.1
+      have lengths := congrArg List.length joined
+      simp only [List.length_append, List.length_drop] at lengths
+      have extracted := congrArg (List.take n) joined
+      have fits : n ≤ (Control.vecBytes assembled.buffer).length := Nat.le_of_eq size
+      rw [List.take_append_of_le_length fits, size, List.take_length, ← size] at extracted
+      exact ⟨staging, assembled, end_, firstRun.1, firstRun.2, second, extracted.symm, by omega⟩
+
 /-- Pass a partial header, then the remaining header and body bytes through
 the translated framer. The final byte stays outside the assembled frame. -/
 theorem split_header_witness :
@@ -470,56 +522,188 @@ theorem split_header_witness :
       handshake.Reassembly.next staging completion 0#usize = ok (.Ok (.Assembled end_), assembled) ∧
       Control.vecBytes assembled.buffer = [11, 0, 0, 1, 7] ∧ end_.val = 3 := by
   obtain ⟨initial, created, empty⟩ := ok_of_spec (starts (alloc.vec.Vec.new U8))
-  obtain ⟨⟨status, staging⟩, first, proof⟩ :=
-    ok_of_spec (next initial headerPrefix 0#usize (by scalar_tac) empty)
-  have tooShort (frame tail : Tls.Bytes) (framed : TlsEngine.Frame (bytes headerPrefix) frame tail) :
-      False := by
-    have := (TlsEngine.Frame.four framed).2
-    have size : (bytes headerPrefix).length = 2 := by decide +kernel
-    omega
-  have firstRun : handshake.Reassembly.next initial headerPrefix 0#usize =
-      ok (.Ok .Pending, staging) ∧ Held staging (bytes headerPrefix) := by
-    cases status with
-    | Err _ => exact proof.elim
-    | Ok fragment =>
-      cases fragment with
-      | Direct _ => exact (tooShort _ _ proof.2.2.2.2).elim
-      | Assembled _ => exact (tooShort _ _ proof.2.2).elim
-      | Pending => exact ⟨first, proof.1⟩
-  obtain ⟨⟨status, assembled⟩, second, proof⟩ :=
-    ok_of_spec (next staging completion 0#usize (by scalar_tac) firstRun.2)
-  have headerSize : TlsEngine.frameLength (bytes headerPrefix ++ bytes completion) = some 5 := by
-    decide +kernel
-  have wholeSize : (bytes headerPrefix ++ bytes completion).length = 6 := by decide +kernel
-  cases status with
-  | Err _ => exact proof.elim
-  | Ok fragment =>
-    cases fragment with
-    | Direct _ =>
-      have nonempty : bytes headerPrefix ≠ [] := by decide +kernel
-      exact (nonempty proof.2.1).elim
-    | Pending =>
-      have short : (bytes headerPrefix ++ bytes completion).length < 5 := proof.2 5 headerSize
-      omega
-    | Assembled end_ =>
-      have framed : TlsEngine.Frame (bytes headerPrefix ++ bytes completion)
-          (Control.vecBytes assembled.buffer) ((bytes completion).drop end_.val) := proof.2.2
-      obtain ⟨joined, measured⟩ := framed
-      have cover := keep_header (Control.vecBytes assembled.buffer) ((bytes completion).drop end_.val)
-        (TlsEngine.frameLength_four measured).1
-      rw [← joined, headerSize, measured] at cover
-      have size := Option.some.inj cover
-      have endBound : end_.val ≤ (bytes completion).length := proof.2.1
-      have width : (bytes completion).length = 4 := by decide +kernel
-      have lengths := congrArg List.length joined
-      simp only [List.length_append, List.length_drop] at lengths
-      rw [← List.length_append, wholeSize] at lengths
-      have position : end_.val = 3 := by omega
-      have extracted := congrArg (List.take 5) joined
-      have reduced : (bytes headerPrefix ++ bytes completion).take 5 = [11, 0, 0, 1, 7] := by
-        decide +kernel
-      have fits : 5 ≤ (Control.vecBytes assembled.buffer).length := Nat.le_of_eq size
-      rw [reduced, List.take_append_of_le_length fits, size, List.take_length] at extracted
-      exact ⟨initial, staging, assembled, end_, created, firstRun.1, second, extracted.symm, position⟩
+  obtain ⟨staging, assembled, end_, first, _, second, contents, position⟩ :=
+    split_frames initial empty headerPrefix completion (by decide +kernel) (by decide +kernel)
+      5 (by decide +kernel) (by decide +kernel)
+  have width : (bytes headerPrefix).length = 2 := by decide +kernel
+  exact ⟨initial, staging, assembled, end_, created, first, second, contents, by omega⟩
+
+def Epoch.spec : handshake.Epoch → TlsEngine.Epoch
+  | .Plaintext => .plaintext
+  | .Early => .early
+  | .Handshake => .handshake
+  | .Application tag => .application tag
+
+theorem epoch_agrees (a b : handshake.Epoch) :
+    handshake.Epoch.same a b = ok (decide (Epoch.spec a = Epoch.spec b)) := by
+  cases a <;> cases b <;> simp [handshake.Epoch.same, Epoch.spec]
+
+/-- A nonempty continuation under a different read key is rejected before
+the framer sees or copies any of the new record's octets. -/
+theorem epoch_rejects (rx : handshake.Receiver) (record : Slice U8) (start : Usize)
+    (staged : Tls.Bytes) (held : Held rx.fragments staged) (nonempty : staged ≠ [])
+    (epoch : handshake.Epoch) (different : Epoch.spec rx.epoch ≠ Epoch.spec epoch) :
+    handshake.Receiver.next_message rx record start epoch =
+      ok (.Ok (.Alert 10#u8), rx) := by
+  obtain ⟨visible, value⟩ := pending rx.fragments held
+  have notEmpty : (alloc.vec.Vec.deref rx.fragments.buffer).val ≠ [] := by
+    intro empty
+    apply nonempty
+    rw [← value]
+    simp [bytes, empty]
+  simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
+    core.slice.Slice.is_empty, notEmpty, epoch_agrees, different]
+
+private def receiveSlice (l : List U8) (fits : l.length ≤ Usize.max) : Slice U8 := Slice.from l fits
+
+private def recv : Result handshake.Receiver :=
+  handshake.Receiver.new (alloc.vec.Vec.new U8)
+
+private theorem recv_starts : ∃ rx, recv = ok rx ∧ Held rx.fragments [] := by
+  obtain ⟨fragments, ran, held⟩ := ok_of_spec (starts (alloc.vec.Vec.new U8))
+  exact ⟨⟨fragments, .Plaintext⟩, by simp [recv, handshake.Receiver.new, ran], held⟩
+
+/-- For any complete frame, report syntax errors before making the
+record-boundary decision for a decoded body. -/
+theorem alignment_after_body_decode (frame : Slice U8) (kind : U8) (aligned required : Bool)
+    (hasHeader : handshake.HEADER.val ≤ frame.length)
+    (tag : frame.val[0]? = some kind)
+    (decoded : core.result.Result fictionet_proto_tls.body.Body fictionet_proto_tls.body.ErrorKind)
+    (decode : fictionet_proto_tls.body.decode kind (frame.drop handshake.HEADER) = ok decoded)
+    (requiresBoundary : handshake.ends_record kind = ok required) :
+    handshake.decode_aligned frame aligned = ok (match decoded with
+      | .Ok body => if !aligned && required then .Err 10#u8 else .Ok body
+      | .Err .Malformed => .Err 50#u8
+      | .Err .Unknown => .Err 10#u8) := by
+  have first : frame.index_usize 0#usize = ok kind := by simp [Slice.index_usize, tag]
+  cases decoded with
+  | Ok body =>
+    simp [handshake.decode_aligned, first, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+      core.slice.index.SliceIndexRangeFromUsizeSlice.index, hasHeader, decode, requiresBoundary]
+    split <;> rfl
+  | Err error =>
+    cases error <;>
+      simp [handshake.decode_aligned, first, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+        core.slice.index.SliceIndexRangeFromUsizeSlice.index, hasHeader, decode]
+
+private theorem eoed_alert (frame : Slice U8) (length : U8) (body : List U8)
+    (shape : frame.val = [5#u8, 0#u8, 0#u8, length] ++ body) :
+    handshake.decode_aligned frame false = ok (.Err (if body = [] then 10#u8 else 50#u8)) := by
+  have tag : frame.index_usize 0#usize = ok 5#u8 := by
+    simp [Slice.index_usize, shape]
+  have h : handshake.HEADER.val ≤ frame.length := by simp [handshake.HEADER, Slice.length, shape]
+  have bodyBytes : (frame.drop handshake.HEADER).val = body := by simp [handshake.HEADER, shape]
+  have readBody : fictionet_proto_tls.body.decode 5#u8 (frame.drop handshake.HEADER) =
+      (do
+        let empty ← core.slice.Slice.is_empty (frame.drop handshake.HEADER)
+        if empty then ok (.Ok .EndOfEarlyData) else ok (.Err .Malformed)) := rfl
+  have aligned : handshake.ends_record 5#u8 = ok true := rfl
+  by_cases empty : body = [] <;>
+    simp [handshake.decode_aligned, tag, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+      core.slice.index.SliceIndexRangeFromUsizeSlice.index, h, readBody, aligned,
+      Slice.length, bodyBytes, empty]
+
+private noncomputable def alertCode (out : core.result.Result MessageFragment handshake.Error) : U8 :=
+  match out with | .Ok (.Alert code) => code | _ => 0#u8
+
+private theorem receiver_on_empty (rx : handshake.Receiver) (held : Held rx.fragments [])
+    (record : Slice U8) : handshake.Receiver.next_message rx record 0#usize .Early =
+      handshake.Receiver.frame_message rx record 0#usize .Early := by
+  have empty := List.map_eq_nil_iff.mp held.1
+  simp [handshake.Receiver.next_message, handshake.Receiver.pending, handshake.Reassembly.pending,
+    alloc.vec.Vec.deref, empty]
+
+private noncomputable def run_direct_alert (record : Slice U8) : Result U8 := do
+  let rx ← recv
+  let (result, _) ← handshake.Receiver.next_message rx record 0#usize .Early
+  ok (alertCode result)
+
+private theorem run_direct_eoed (record : Slice U8) (length : U8) (content : List U8) (n : Nat)
+    (measured : TlsEngine.frameLength (bytes record) = some n) (hasTail : n < record.length)
+    (known : record.val.take n = [5#u8, 0#u8, 0#u8, length] ++ content) :
+    run_direct_alert record = ok (if content = [] then 10#u8 else 50#u8) := by
+  obtain ⟨rx, built, held⟩ := recv_starts
+  obtain ⟨end_, located, pos, _⟩ := direct rx.fragments record 0#usize held n
+    (by simpa using measured) (by simpa [bytes, Slice.length] using Nat.le_of_lt hasTail)
+  have stop : end_.val = n := by simpa using pos
+  have slice : 0#usize ≤ end_ ∧ end_.val ≤ record.length := by
+    exact ⟨by scalar_tac, by omega⟩
+  let frame := Slice.from (record.val.slice 0 end_.val) (by scalar_tac)
+  have selected : core.slice.index.SliceIndexRangeUsizeSlice.index ⟨0#usize, end_⟩ record =
+      ok frame := by simp [core.slice.index.SliceIndexRangeUsizeSlice.index, slice, frame]
+  have body := eoed_alert frame length content (by simpa [frame, List.slice, stop] using known)
+  have unaligned : end_ ≠ record.len := by scalar_tac
+  simp [run_direct_alert, built, receiver_on_empty _ held, handshake.Receiver.frame_message,
+    located, Slice.index_SliceIndexRangeUsizeSliceInst, selected, unaligned, body, alertCode]
+
+/-- Whole malformed and misaligned EndOfEarlyData messages take different
+alert paths through the same translated handshake receiver. -/
+theorem alert_precedence_direct_witness :
+    run_direct_alert (receiveSlice [5#u8, 0#u8, 0#u8, 1#u8, 7#u8, 8#u8] (by scalar_tac)) =
+      ok 50#u8 ∧
+    run_direct_alert (receiveSlice [5#u8, 0#u8, 0#u8, 0#u8, 8#u8] (by scalar_tac)) =
+      ok 10#u8 := by
+  constructor
+  · exact run_direct_eoed _ 1#u8 [7#u8] 5 (by decide +kernel) (by decide +kernel) rfl
+  · exact run_direct_eoed _ 0#u8 [] 4 (by decide +kernel) (by decide +kernel) rfl
+
+private def earlyPrefix : Slice U8 := receiveSlice [5#u8, 0#u8] (by scalar_tac)
+
+private noncomputable def run_split (tail : Slice U8) : Result U8 := do
+  let rx ← recv
+  let (first, waiting) ← handshake.Receiver.next_message rx earlyPrefix 0#usize .Early
+  match first with
+  | .Ok .Pending =>
+    let (second, _) ← handshake.Receiver.next_message waiting tail 0#usize .Early
+    ok (alertCode second)
+  | _ => ok 0#u8
+
+private theorem run_split_eoed (tail : Slice U8) (length : U8) (content : List U8) (n : Nat)
+    (measured : TlsEngine.frameLength (bytes earlyPrefix ++ bytes tail) = some n)
+    (hasTail : n < (bytes earlyPrefix ++ bytes tail).length)
+    (known : (bytes earlyPrefix ++ bytes tail).take n =
+      ([5#u8, 0#u8, 0#u8, length] ++ content).map byte) :
+    run_split tail = ok (if content = [] then 10#u8 else 50#u8) := by
+  obtain ⟨rx, built, held⟩ := recv_starts
+  obtain ⟨stage, done_, end_, first, _, second, assembled, pos⟩ :=
+    split_frames rx.fragments held earlyPrefix tail (by decide +kernel) (by decide +kernel)
+      n measured (Nat.le_of_lt hasTail)
+  have raw : done_.buffer.val = [5#u8, 0#u8, 0#u8, length] ++ content := by
+    apply (List.map_inj_right (f := byte) (fun a b same => (UScalar.eq_equiv a b).mpr (by
+      simpa using congrArg UInt8.toNat same))).mp
+    exact assembled.trans known
+  have body := eoed_alert (alloc.vec.Vec.deref done_.buffer) length content
+    (by simpa [alloc.vec.Vec.deref] using raw)
+  have unaligned : end_ ≠ tail.len := by
+    have available : (bytes earlyPrefix).length + tail.length = (bytes earlyPrefix ++ bytes tail).length := by
+      simp [bytes, Slice.length]
+    scalar_tac
+  let waiting : handshake.Receiver := ⟨stage, .Early⟩
+  have firstStep : handshake.Receiver.next_message rx earlyPrefix 0#usize .Early =
+      ok (.Ok .Pending, waiting) := by
+    simp [receiver_on_empty _ held, handshake.Receiver.frame_message, first, waiting]
+  have ready : handshake.Receiver.next_message waiting tail 0#usize .Early =
+      handshake.Receiver.frame_message waiting tail 0#usize .Early := by
+    simp [handshake.Receiver.next_message, handshake.Receiver.pending, handshake.Reassembly.pending,
+      alloc.vec.Vec.deref, waiting, List.length_eq_zero_iff, handshake.Epoch.same]
+  have visible : handshake.Receiver.pending { waiting with fragments := done_ } =
+      ok (alloc.vec.Vec.deref done_.buffer) := rfl
+  rw [run_split, built, bind_ok, firstStep, bind_ok]
+  change (do
+    let (result, _) ← handshake.Receiver.next_message waiting tail 0#usize .Early
+    ok (alertCode result)) = _
+  rw [ready]
+  have next : handshake.Reassembly.next waiting.fragments tail 0#usize =
+      ok (.Ok (.Assembled end_), done_) := second
+  simp [handshake.Receiver.frame_message, next, visible, unaligned, body, alertCode]
+
+/-- The same wire messages give the same alert codes with the header split
+over two records. Both runs pass through the translated body decoder. -/
+theorem alert_precedence_fragmented_witness :
+    run_split (receiveSlice [0#u8, 1#u8, 7#u8, 8#u8] (by scalar_tac)) = ok 50#u8 ∧
+    run_split (receiveSlice [0#u8, 0#u8, 8#u8] (by scalar_tac)) = ok 10#u8 := by
+  constructor
+  · exact run_split_eoed _ 1#u8 [7#u8] 5 (by decide +kernel) (by decide +kernel) rfl
+  · exact run_split_eoed _ 0#u8 [] 4 (by decide +kernel) (by decide +kernel) rfl
 
 end TlsRust.Reassembly

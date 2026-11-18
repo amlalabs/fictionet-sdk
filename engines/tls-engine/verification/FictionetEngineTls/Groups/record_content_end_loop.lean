@@ -7,12 +7,12 @@ public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
 public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_INNER_LIMIT
-public import FictionetEngineTls.Groups.record_FrameError
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_ProtectError
 public import FictionetEngineTls.Groups.record_Opened
 public import FictionetEngineTls.Groups.record_Traffic
 public import FictionetEngineTls.Groups.record_nonce
+public import FictionetEngineTls.Groups.record_Traffic_advance
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

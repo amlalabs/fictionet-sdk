@@ -22,7 +22,7 @@ def permits {A : Type} (traffic : Traffic A) (kind : U8) : Prop :=
 /-- The installed expansion comes from the keyed cipher. Installation
 rejects a width beyond the TLSCiphertext overhead limit. -/
 theorem new_expansion {A : Type} (inst : Aead A) (cipher : A) (iv : Array U8 12#usize)
-    (usage : UsageLimit) (width : Usize) (service : inst.EXPANSION = ok width) :
+    (usage : UsageLimit) (width : Usize) (service : inst.expansion cipher = ok width) :
     Traffic.new inst cipher iv usage = ok
       (if width.val ≤ 255 then some ⟨cipher, iv, 0#u64, usage, width, false⟩ else none) := by
   by_cases fits : width.val ≤ 255
@@ -82,8 +82,21 @@ theorem seal_limit_refuses {A : Type} (inst : Aead A) (traffic : Traffic A)
   | vis _ _ => simp_all
   | div => simp_all
 
+/-- An exhausted alert key returns before allocating an output buffer or
+modifying its traffic state. -/
+theorem protect_alert_limit_refuses {A : Type} (inst : Aead A) (traffic : Traffic A)
+    (level code : U8) (blocked : ¬ permits traffic 21#u8) :
+    Traffic.protect_alert inst traffic level code = ok (none, traffic) := by
+  have checked := write_available_agrees inst traffic 21#u8
+  cases check : Traffic.write_available inst traffic 21#u8 with
+  | ret available =>
+    have unavailable : available = false := by cases available <;> simp_all
+    simp [Traffic.protect_alert, check, unavailable]
+  | vis _ _ => simp_all
+  | div => simp_all
+
 private def sequenceFixture : Aead Unit where
-  EXPANSION := ok 16#usize
+  expansion _ := ok 16#usize
   «seal» _ _ wire _ := ok wire
   «open» _ _ wire _ := ok (false, wire)
 

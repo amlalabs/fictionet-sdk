@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 use fictionet_core::{Piece, byte_stream::octets::Octets};
 
 use crate::exporter::Exporters;
+use crate::record::{self, AlertRecord, FrameError, Header};
 use crate::transport::{ReadState, Session, Transport};
 
 #[derive(Clone, Copy)]
@@ -67,6 +68,8 @@ pub enum Output<E> {
         bytes: Vec<u8>,
         early: bool,
     },
+    Alert(AlertRecord),
+    Log(u8),
     Protocol(E),
 }
 
@@ -77,6 +80,14 @@ pub enum RecordAdmission<B> {
     Ignored,
     Blocked(Piece<B>),
     Read(Piece<B>),
+}
+
+/// Result of admission and outer framing, before record checks or opening.
+pub enum FramedRecord<B> {
+    Ignored,
+    Blocked(Piece<B>),
+    Malformed(u8),
+    Complete { header: Header, wire: Piece<B> },
 }
 
 impl<B, S, P, E, const T: usize, const N: usize>
@@ -111,6 +122,22 @@ impl<B, S, P, E, const T: usize, const N: usize>
                 }
             }
             ReadState::Closed(_) | ReadState::Failed => RecordAdmission::Ignored,
+        }
+    }
+
+    pub fn frame_record(&self, wire: Piece<B>) -> FramedRecord<B>
+    where
+        B: AsRef<[u8]>,
+    {
+        let wire = match self.admit_record(wire) {
+            RecordAdmission::Ignored => return FramedRecord::Ignored,
+            RecordAdmission::Blocked(wire) => return FramedRecord::Blocked(wire),
+            RecordAdmission::Read(wire) => wire,
+        };
+        match record::decode(wire.as_ref()) {
+            Ok(header) => FramedRecord::Complete { header, wire },
+            Err(FrameError::Overflow) => FramedRecord::Malformed(22),
+            Err(FrameError::Length) => FramedRecord::Malformed(50),
         }
     }
 }

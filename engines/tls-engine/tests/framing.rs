@@ -1,8 +1,11 @@
 use fictionet_core::{Piece, Source};
-use fictionet_engine_tls::handshake::{Error, Fragment, Reassembly, ends_record};
+use fictionet_engine_tls::handshake::{
+    Epoch, Error, Fragment, MessageFragment, Reassembly, Receiver, ends_record,
+};
 use fictionet_engine_tls::record::{
     Aead, FrameError, HEADER, Header, NONCE, ProtectError, Traffic, UsageLimit, decode, nonce,
 };
+use fictionet_proto_tls::body::Body;
 
 #[test]
 fn framing_preserves_raw_type_and_version() {
@@ -19,34 +22,36 @@ fn framing_preserves_raw_type_and_version() {
     assert_eq!(decode(&[23, 3, 3, 0]), Err(FrameError::Length));
 }
 
-struct Tag<const N: usize>;
+struct Tag(usize);
 
-impl<const N: usize> Aead for Tag<N> {
-    const EXPANSION: usize = N;
+impl Aead for Tag {
+    fn expansion(&self) -> usize {
+        self.0
+    }
 
     fn seal(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) {
         let (clear, tag) = record.split_at_mut(HEADER + inner);
         let sum = clear.iter().fold(nonce[11], |sum, b| sum.wrapping_add(*b));
-        assert_eq!(tag.len(), N);
+        assert_eq!(tag.len(), self.0);
         tag.fill(sum);
     }
 
     fn open(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) -> bool {
         let (clear, tag) = record.split_at(HEADER + inner);
         let sum = clear.iter().fold(nonce[11], |sum, b| sum.wrapping_add(*b));
-        assert_eq!(tag.len(), N);
+        assert_eq!(tag.len(), self.0);
         tag.iter().all(|&b| b == sum)
     }
 }
 
-fn roundtrip<const N: usize>() {
-    let mut write = Traffic::new(Tag::<N>, [0; NONCE], UsageLimit::Records(2)).unwrap();
-    let mut read = Traffic::new(Tag::<N>, [0; NONCE], UsageLimit::Records(2)).unwrap();
+fn roundtrip(expansion: usize) {
+    let mut write = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(2)).unwrap();
+    let mut read = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(2)).unwrap();
     let mut wire = [0xFF; 512];
     wire[HEADER..HEADER + 3].copy_from_slice(&[1, 2, 0]);
     let total = write.seal(23, &mut wire, 3, 7).unwrap();
-    assert_eq!(total, HEADER + N + 11);
-    assert_eq!(decode(&wire[..total]).unwrap().length, N + 11);
+    assert_eq!(total, HEADER + expansion + 11);
+    assert_eq!(decode(&wire[..total]).unwrap().length, expansion + 11);
     assert!(wire[total..].iter().all(|&b| b == 0xFF));
     let mut backing = Vec::from([0xCA, 0xFE]);
     backing.extend_from_slice(&wire[..total]);
@@ -75,15 +80,15 @@ fn roundtrip<const N: usize>() {
 
 #[test]
 fn preserving_backing_and_the_last_control_record() {
-    roundtrip::<8>();
-    roundtrip::<16>();
-    roundtrip::<255>();
-    assert!(Traffic::new(Tag::<256>, [0; NONCE], UsageLimit::SequenceSpace).is_none());
+    roundtrip(8);
+    roundtrip(16);
+    roundtrip(255);
+    assert!(Traffic::new(Tag(256), [0; NONCE], UsageLimit::SequenceSpace).is_none());
 }
 
 #[test]
 fn tag_failure_leaves_record_and_sequence_for_fallback() {
-    let mut read = Traffic::new(Tag::<16>, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+    let mut read = Traffic::new(Tag(16), [0; NONCE], UsageLimit::SequenceSpace).unwrap();
     let mut wire = [
         23, 3, 3, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
@@ -152,4 +157,61 @@ fn header_precedes_body_storage_and_boundary_follows_decoding() {
         Ok(Fragment::Assembled { end: 3 })
     );
     assert_eq!(input.pending(), &[20, 0, 0, 1, 7]);
+}
+
+#[test]
+fn handshake_alert_precedence_uses_the_complete_body_in_both_storage_paths() {
+    let mut hello = vec![1, 0, 0, 54, 3, 3];
+    hello.extend_from_slice(&[0; 32]);
+    hello.extend_from_slice(&[0, 0, 2, 0x13, 1, 1, 0]);
+    hello.extend_from_slice(&[0, 11, 0, 43, 0, 3, 2, 3, 4, 0, 23, 0, 0]);
+    assert_eq!(hello.len(), 58);
+    let mut receiver = Receiver::new(Vec::new());
+    assert!(matches!(
+        receiver.next_message(&hello, 0, Epoch::Plaintext),
+        Ok(MessageFragment::Direct {
+            body: Body::ClientHello(_),
+            end: 58
+        })
+    ));
+
+    let malformed = [1, 0, 0, 1, 0, 20];
+    hello.push(20);
+    for (record, expected_alert) in [(&hello[..], 10), (&malformed[..], 50)] {
+        assert!(matches!(
+            receiver.next_message(record, 0, Epoch::Plaintext),
+            Ok(MessageFragment::Alert(code)) if code == expected_alert
+        ));
+        assert!(matches!(
+            receiver.next_message(&record[..2], 0, Epoch::Plaintext),
+            Ok(MessageFragment::Pending)
+        ));
+        assert!(matches!(
+            receiver.next_message(&record[2..], 0, Epoch::Plaintext),
+            Ok(MessageFragment::Alert(code)) if code == expected_alert
+        ));
+        assert_eq!(receiver.pending(), &record[..record.len() - 1]);
+        receiver.clear();
+    }
+}
+
+#[test]
+fn a_partial_handshake_cannot_cross_read_epochs() {
+    let mut receiver = Receiver::new(Vec::new());
+    assert!(matches!(
+        receiver.next_message(&[24, 0, 0, 1], 0, Epoch::Application(false)),
+        Ok(MessageFragment::Pending)
+    ));
+    assert!(matches!(
+        receiver.next_message(&[0], 0, Epoch::Application(true)),
+        Ok(MessageFragment::Alert(10))
+    ));
+    assert_eq!(receiver.pending(), &[24, 0, 0, 1]);
+    assert!(matches!(
+        receiver.next_message(&[0], 0, Epoch::Application(false)),
+        Ok(MessageFragment::Assembled {
+            end: 1,
+            body: Body::KeyUpdate(0)
+        })
+    ));
 }

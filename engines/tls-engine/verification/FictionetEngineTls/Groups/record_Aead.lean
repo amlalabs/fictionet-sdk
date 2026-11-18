@@ -22,7 +22,7 @@ namespace fictionet_engine_tls
     Source: 'engines/tls-engine/src/record.rs'
     Visibility: public -/
 structure record.Aead (Self : Type _) where
-  EXPANSION : Result Std.Usize
+  expansion : Self → Result Std.Usize
   «seal» : Self → Array Std.U8 12#usize → Slice Std.U8 → Std.Usize →
     Result (Slice Std.U8)
   «open» : Self → Array Std.U8 12#usize → Slice Std.U8 → Std.Usize →

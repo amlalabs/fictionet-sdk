@@ -1,6 +1,7 @@
 //! Header-first handshake reassembly (RFC 8446, sections 4 and 5.1).
 
 use alloc::vec::Vec;
+use fictionet_proto_tls::body::{self, Body, ErrorKind};
 
 pub const HEADER: usize = 4;
 pub const MESSAGE_LIMIT: usize = 0x00ff_ffff;
@@ -112,4 +113,112 @@ fn wire_length(bytes: &[u8], start: usize) -> usize {
 /// their record.
 pub fn ends_record(kind: u8) -> bool {
     matches!(kind, 1 | 2 | 5 | 20 | 24)
+}
+
+/// Adjacent application keys alternate the tag. A partial message may
+/// continue only under the epoch in which its first byte arrived.
+#[derive(Clone, Copy)]
+pub enum Epoch {
+    Plaintext,
+    Early,
+    Handshake,
+    Application(bool),
+}
+
+impl Epoch {
+    fn same(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Plaintext, Self::Plaintext)
+            | (Self::Early, Self::Early)
+            | (Self::Handshake, Self::Handshake) => true,
+            (Self::Application(a), Self::Application(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+pub enum MessageFragment {
+    Direct { end: usize, body: Body },
+    Assembled { end: usize, body: Body },
+    Pending,
+    Alert(u8),
+}
+
+/// Receive staging for the handshake content of a record. The decoded spans
+/// count from the body after the four-octet header, in the record or scratch.
+pub struct Receiver {
+    fragments: Reassembly,
+    epoch: Epoch,
+}
+
+impl Receiver {
+    pub fn new(buffer: Vec<u8>) -> Self {
+        Self {
+            fragments: Reassembly::new(buffer),
+            epoch: Epoch::Plaintext,
+        }
+    }
+
+    pub fn pending(&self) -> &[u8] {
+        self.fragments.pending()
+    }
+
+    /// Consume the assembled message after using its body and transcript bytes.
+    pub fn clear(&mut self) {
+        self.fragments.clear();
+    }
+
+    pub fn next_message(
+        &mut self,
+        record: &[u8],
+        start: usize,
+        epoch: Epoch,
+    ) -> Result<MessageFragment, Error> {
+        if !self.pending().is_empty() {
+            if !self.epoch.same(epoch) {
+                return Ok(MessageFragment::Alert(10));
+            }
+        }
+        self.frame_message(record, start, epoch)
+    }
+
+    fn frame_message(
+        &mut self,
+        record: &[u8],
+        start: usize,
+        epoch: Epoch,
+    ) -> Result<MessageFragment, Error> {
+        match self.fragments.next(record, start) {
+            Ok(Fragment::Pending) => {
+                self.epoch = epoch;
+                Ok(MessageFragment::Pending)
+            }
+            Ok(Fragment::Direct { end }) => {
+                match decode_aligned(&record[start..end], end == record.len()) {
+                    Ok(body) => Ok(MessageFragment::Direct { end, body }),
+                    Err(alert) => Ok(MessageFragment::Alert(alert)),
+                }
+            }
+            Ok(Fragment::Assembled { end }) => {
+                match decode_aligned(self.pending(), end == record.len()) {
+                    Ok(body) => Ok(MessageFragment::Assembled { end, body }),
+                    Err(alert) => Ok(MessageFragment::Alert(alert)),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn decode_aligned(frame: &[u8], aligned: bool) -> Result<Body, u8> {
+    let kind = frame[0];
+    let body = match body::decode(kind, &frame[HEADER..]) {
+        Ok(body) => body,
+        Err(ErrorKind::Malformed) => return Err(50),
+        Err(ErrorKind::Unknown) => return Err(10),
+    };
+    if !aligned & ends_record(kind) {
+        return Err(10);
+    }
+    Ok(body)
 }

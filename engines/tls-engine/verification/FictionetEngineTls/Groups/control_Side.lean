@@ -19,7 +19,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
-
 /-- [fictionet_engine_tls::control::Side]
     Source: 'engines/tls-engine/src/control.rs'
     Visibility: public -/
