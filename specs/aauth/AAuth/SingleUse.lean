@@ -20,7 +20,7 @@ private inductive JobUpdate {f : Formats} {n : Nat} :
     next.rows = job :: old.rows →
     (∀ row : Job f, row ∈ old.rows → row.document.reference ≠ job.document.reference) →
     JobUpdate old next
-  | settle (old : Table (Job f) n) (job : Job f) (status : WorkState) :
+  | settle (old : Table (Job f) n) (job : Job f) (status : WorkState f) :
     job ∈ old.rows → job.status = .waiting →
     JobUpdate old (old.change (fun row => row.document.reference == job.document.reference)
       {job with status})
@@ -52,7 +52,7 @@ private theorem JobUpdate.distinct {old next : Table (Job f) n}
 
 private theorem JobUpdate.keeps_completed {old next : Table (Job f) n} (change : JobUpdate old next)
     (distinct : DistinctProposals old) (row : Job f) (member : row ∈ old.rows)
-    (status : row.status = .completed key exp retention value) : row ∈ next.rows := by
+    (status : row.status = .completed key original exp retention value) : row ∈ next.rows := by
   cases change with
   | same => exact member
   | insert _ _ rows _ => rw [rows]; exact List.mem_cons_of_mem _ member
@@ -118,9 +118,10 @@ private theorem added_jobs (api : Interface f) (r next : Resource f p) (s : Stam
   exact fresh found
 
 private theorem completed_jobs (api : Interface f) (r next : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) (reply : ResourceReply f)
+    (a : AuthClaims f) (envelope : f.Jose) (g : Grant) (job : Job f) (retry : Option (Call f))
+    (reply : ResourceReply f)
     (member : job ∈ r.jobs.rows)
-    (h : complete p api r s a g job retry = .ok (next, reply)) : JobUpdate r.jobs next.jobs := by
+    (h : complete p api r s a envelope g job retry = .ok (next, reply)) : JobUpdate r.jobs next.jobs := by
   cases checked : checkCompletion api a g job retry <;>
     simp [complete, completeScanning, checked, bind, Except.bind] at h
   cases parent : checkRevoked r s.now job.base <;> simp [parent] at h
@@ -183,13 +184,13 @@ private theorem action_jobs (api : Interface f) (r next : Resource f p) (s : Sta
       | exact subject_reply saved h
       | exact after_subject saved (added_jobs api _ next s _ _ _ reply h)
       | rename (Table.find _ _ = some (_ : Job f)) => selected
-        exact after_subject saved (completed_jobs api _ next s _ _ _ (some call) reply
+        exact after_subject saved (completed_jobs api _ next s _ _ _ _ (some call) reply
           (List.mem_of_find?_eq_some selected) h)
   case resourcePoll pending =>
     repeat' first | contradiction | split at h
     rename (rememberSubject r _ = .ok _) => saved
     rename (Table.find _ _ = some (_ : Job f)) => selected
-    exact after_subject saved (completed_jobs api _ next s _ _ _ none reply
+    exact after_subject saved (completed_jobs api _ next s _ _ _ _ none reply
       (List.mem_of_find?_eq_some selected) h)
   all_goals contradiction
 
@@ -250,20 +251,22 @@ theorem ServerHistory.keeps_live_grant (history : ServerHistory api initial entr
   | deliver entry rest last step tail ih =>
     obtain ⟨time, update⟩ := scheduled_jobs api _ _ _ _ _ step
     have distinctTick := tick_distinct entry.before.resource entry.stamp.now distinct
-    obtain ⟨job, retention, value, member, completed, parent⟩ := spent
+    obtain ⟨job, envelope, retention, value, member, completed, parent⟩ := spent
     have beforeExpiry : future entry.stamp.now expiry := by
       rw [← time]
       exact Nat.lt_of_le_of_lt tail.monotone live
     have kept := live_grant_record_survives_tick entry.before.resource entry.stamp.now
-      job key expiry retention value member completed beforeExpiry parent
+      job key envelope expiry retention value member completed beforeExpiry parent
     exact ih (update.distinct distinctTick)
-      ⟨job, retention, value, update.keeps_completed distinctTick job kept completed, completed, parent⟩ live
+      ⟨job, envelope, retention, value, update.keeps_completed distinctTick job kept completed,
+        completed, parent⟩ live
 
 private theorem recorded_is_used (r : Resource f p) (now expiry : Time) (key : TokenRef)
     (spent : RecordedGrant r.jobs key expiry) (live : future now expiry) :
     usedGrant (r.tick now).jobs key = true := by
-  obtain ⟨job, retention, value, member, completed, parent⟩ := spent
-  have kept := live_grant_record_survives_tick r now job key expiry retention value member completed live parent
+  obtain ⟨job, envelope, retention, value, member, completed, parent⟩ := spent
+  have kept := live_grant_record_survives_tick r now
+    job key envelope expiry retention value member completed live parent
   exact List.find?_isSome.mpr ⟨job, kept, by simp [completed]⟩
 
 private theorem validated_token_live (api : Interface f) (now : Time) (aud : Name) (key : Key)

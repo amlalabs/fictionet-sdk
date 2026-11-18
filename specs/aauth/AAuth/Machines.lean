@@ -27,11 +27,10 @@ structure Revoked where
   token : TokenRef
   untilTime : Nat
 
-inductive WorkState where
+inductive WorkState (f : Formats) where
   | waiting
   | expired
-  | completed (token : TokenRef) (exp : Time) (retainThrough : Time) (result : Name)
-  deriving Repr
+  | completed (token : TokenRef) (envelope : f.Jose) (exp : Time) (retainThrough : Time) (result : Name)
 
 structure Job (f : Formats) where
   document : Proposal f
@@ -44,7 +43,7 @@ structure Job (f : Formats) where
   identity : Identity
   signingKey : Key
   account : Option Name
-  status : WorkState := .waiting
+  status : WorkState f := .waiting
 
 structure Resource (f : Formats) (p : Profile) where
   jobs : Table (Job f) p.limits.entries := .empty
@@ -122,7 +121,7 @@ def isLive (now exp : Time) : Bool := decide (now.toNat < exp.toNat)
 def Job.retainedAt (now : Time) (job : Job f) : Bool :=
   match job.status with
   | .waiting | .expired => isLive now job.parentExpiry
-  | .completed _ _ retention _ =>
+  | .completed _ _ _ retention _ =>
     isLive now job.parentExpiry || decide (now.toNat ≤ retention.toNat)
 
 def Revoked.retainedAt (now : Time) (row : Revoked) : Bool := decide (now.toNat ≤ row.untilTime)
@@ -282,11 +281,11 @@ def usedGrant (rows : Table (Job f) n) (key : TokenRef) : Bool :=
   (rows.find fun row =>
     match row.status with
     | .waiting | .expired => false
-    | .completed token _ _ _ => token == key).isSome
+    | .completed token _ _ _ _ => token == key).isSome
 
 def consumeScanning [Monad m] [MonadExceptOf Error m] [Scan m]
     (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
+    (a : AuthClaims f) (envelope : f.Jose) (job : Job f) (retry : Option (Call f)) :
     m (Resource f p × ResourceReply f) := do
   let key := a.common.ref
   match job.status with
@@ -304,35 +303,37 @@ def consumeScanning [Monad m] [MonadExceptOf Error m] [Scan m]
       let hold := match job.delivery with
         | .retry401 => configured
         | .hold202 => max a.common.exp configured
-      let completed := { job with status := .completed key a.common.exp hold result }
+      let completed := { job with status := .completed key envelope a.common.exp hold result }
       Scan.visits fun _ => r.jobs.rows.length
       let jobs := r.jobs.change (fun row => row.document.reference == job.document.reference) completed
       return ({r with jobs}, .result (.executed result))
   | .expired => throw .gone
-  | .completed used _ retention result =>
-    if p.retry ≠ .retainedResult ∨ key ≠ used ∨ retention.toNat < s.now.toNat then
+  | .completed used original _ retention result =>
+    letI := api.joseEq
+    if p.retry ≠ .retainedResult ∨ key ≠ used ∨ envelope ≠ original ∨
+        retention.toNat < s.now.toNat then
       throw .gone
     else return (r, .result (.retained result))
 
 def consume (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
+    (a : AuthClaims f) (envelope : f.Jose) (job : Job f) (retry : Option (Call f)) :
     Except Error (Resource f p × ResourceReply f) :=
-  consumeScanning p api r s a job retry
+  consumeScanning p api r s a envelope job retry
 
 def completeScanning [Monad m] [MonadExceptOf Error m] [Scan m]
     (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
+    (a : AuthClaims f) (envelope : f.Jose) (g : Grant) (job : Job f) (retry : Option (Call f)) :
     m (Resource f p × ResourceReply f) := do
   Scan.visits fun _ => g.granted.operations.length
   fromExcept (checkCompletion api a g job retry)
   Scan.visits fun _ => r.revoked.rows.length
   fromExcept (checkRevoked r s.now job.base)
-  consumeScanning p api r s a job retry
+  consumeScanning p api r s a envelope job retry
 
 def complete (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
+    (a : AuthClaims f) (envelope : f.Jose) (g : Grant) (job : Job f) (retry : Option (Call f)) :
     Except Error (Resource f p × ResourceReply f) :=
-  completeScanning p api r s a g job retry
+  completeScanning p api r s a envelope g job retry
 
 def checkRequestedOperationsScanning [Monad m] [MonadExceptOf Error m] [Scan m]
     (p : Profile) (api : Interface f) (ops : OperationSet) : m Unit := do
@@ -418,7 +419,7 @@ def resourceActionScanning [Monad m] [MonadExceptOf Error m] [Scan m]
         let some job := r.jobs.find fun row => row.document.reference.digest == g.reference.digest
           | throw .gone
         if job.delivery ≠ .retry401 then throw .gone
-        completeScanning p api r s a g job (some call)
+        completeScanning p api r s a token.jose g job (some call)
   | .resourcePoll pending =>
     if req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending then throw .invalidInput
     let token ← fromExcept (jwtKey req)
@@ -430,7 +431,7 @@ def resourceActionScanning [Monad m] [MonadExceptOf Error m] [Scan m]
     Scan.visits fun _ => r.jobs.rows.length
     let some job := r.jobs.find fun row => row.delivery == .hold202 && row.pending == pending
       | throw .gone
-    completeScanning p api r s a g job none
+    completeScanning p api r s a token.jose g job none
   | _ => throw .invalidInput
 
 def resourceAction (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
@@ -685,12 +686,12 @@ theorem subject_unmetered (r : Resource f p) (identity : Identity) :
     rememberSubjectScanning r identity = rememberSubject r identity := rfl
 
 theorem consume_unmetered (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
-    consumeScanning p api r s a job retry = consume p api r s a job retry := rfl
+    (a : AuthClaims f) (envelope : f.Jose) (job : Job f) (retry : Option (Call f)) :
+    consumeScanning p api r s a envelope job retry = consume p api r s a envelope job retry := rfl
 
 theorem complete_unmetered (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
-    completeScanning p api r s a g job retry = complete p api r s a g job retry := rfl
+    (a : AuthClaims f) (envelope : f.Jose) (g : Grant) (job : Job f) (retry : Option (Call f)) :
+    completeScanning p api r s a envelope g job retry = complete p api r s a envelope g job retry := rfl
 
 theorem agent_credential_unmetered (p : Profile) (api : Interface f) (ps : PersonServer f p)
     (now : Time) (req : Request f) (bodyCoverage : BodyCoverage) :
