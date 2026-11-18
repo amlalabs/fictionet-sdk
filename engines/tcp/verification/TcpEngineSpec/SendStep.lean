@@ -1,5 +1,5 @@
 import TcpEngineSpec.SendHandlers
-import Mathlib.Data.Int.Interval
+import TcpEngineSpec.Timers
 
 /-!
 # The send-side invariant through `step`
@@ -253,14 +253,36 @@ theorem decorate_sack (before t : Tcb) (p : Segment) :
 
 
 /-- Distinct positions in `(a, b]` number at most `b - a`. -/
+theorem nodup_window_nat : ∀ (k : Nat) (l : List Int) (a : Int), l.Nodup →
+    (∀ x ∈ l, a < x ∧ x ≤ a + k) → l.length ≤ k
+  | 0, l, a, _, hin => by
+    cases l with
+    | nil => simp
+    | cons x rest => have := hin x List.mem_cons_self; omega
+  | k + 1, l, a, nd, hin => by
+    by_cases m : a + ((k + 1 : Nat) : Int) ∈ l
+    · have nd' := nd.erase (a + ((k + 1 : Nat) : Int))
+      have ih := nodup_window_nat k _ a nd' (by
+        intro x hx
+        rw [nd.mem_erase_iff] at hx
+        have := hin x hx.2
+        omega)
+      rw [List.length_erase_of_mem m] at ih
+      omega
+    · have ih := nodup_window_nat k l a nd (by
+        intro x hx
+        have := hin x hx
+        have ne : x ≠ a + ((k + 1 : Nat) : Int) := fun e => m (e ▸ hx)
+        omega)
+      omega
+
 theorem nodup_window (l : List Int) (a b : Int) (nd : l.Nodup) (hin : ∀ x ∈ l, a < x ∧ x ≤ b) :
     l.length ≤ (b - a).toNat := by
-  rw [← List.toFinset_card_of_nodup nd, ← Int.card_Ioc]
-  apply Finset.card_le_card
-  intro x hx
-  simp only [List.mem_toFinset] at hx
-  simp only [Finset.mem_Ioc]
-  exact hin x hx
+  by_cases le : a ≤ b
+  · exact nodup_window_nat _ l a nd (fun x hx => by have := hin x hx; omega)
+  · cases l with
+    | nil => simp
+    | cons x rest => have := hin x List.mem_cons_self; omega
 
 /-- The timestamp history after `finishEffects` records one more segment:
     its ends are distinct and lie in the flight, so they number at most
@@ -386,5 +408,267 @@ theorem finishEffects_side {S Y D : Nat} (before t : Tcb) (effects : List Effect
       (sacksAfter acc.1 (decorate before (wire before acc.1 raw) raw)) hacc rfl ha.1 ha.2
       (sacksAfter_ok before acc.1 raw hacc hraw)
   | _ => exact hacc
+
+
+theorem finalize_side {S Y D : Nat} (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
+    (effects : List Effect) (h : Side S Y D after) (plain : ∀ e ∈ effects, PlainEffect (S + 1) e) :
+    Side S Y D (finalize before c refresh after effects).1 := by
+  unfold finalize
+  dsimp only
+  refine Side.of_view (finishEffects_side before _ _ ?hu ?_) rfl
+  case hu => exact h.of_view rfl
+  intro e he
+  simp only [List.mem_append] at he
+  rcases he with (he | he) | he
+  · exact plain e he
+  · split at he <;> simp_all [PlainEffect]
+  · split at he <;> simp_all [PlainEffect]
+
+/-- An event whose arrival the engine may retain is at most `Y` in size. -/
+def EventFits (Y : Nat) : Event → Prop
+  | .segment a _ => a.segment.data.length + optionCells a.segment ≤ Y
+  | .request syn _ => syn.segment.data.length + optionCells syn.segment ≤ Y
+  | _ => True
+
+/-- Text in the retransmission queue is at most the octets in flight. -/
+theorem dataCells_le_flight {S Y D : Nat} (t : Tcb) (h : Side S Y D t)
+    (holds : holdsSequence t.state = true) : dataCells t.outstanding ≤ (t.sndNext - t.sndUna).toNat := by
+  have sum := chain_sum _ _ _ (h.chain holds)
+  have := dataCells_le_seqCells t.outstanding
+  omega
+
+theorem writable_holds {st : State} (h : writable st = true) : holdsSequence st = true := by
+  cases st <;> simp_all [writable, holdsSequence]
+
+/-- A change between states that hold no sequence space. -/
+theorem idleState_side {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
+    (idle : holdsSequence t.state = false) (idle' : holdsSequence u.state = false)
+    (cap : u.sendCapacity = t.sendCapacity) (unsent : u.unsent = t.unsent)
+    (out : u.outstanding = t.outstanding) (una : u.sndUna = t.sndUna) (nxt : u.sndNext = t.sndNext)
+    (finSeq : u.finSeq = t.finSeq) (ts : u.tsHistory = t.tsHistory)
+    (sacks : u.peerSacks = t.peerSacks) (hist : u.sackHistory = t.sackHistory)
+    (deferred : u.deferredSegments = t.deferredSegments) (retained : u.retainedSyn = t.retainedSyn) :
+    Side S Y D u := by
+  refine samestate_side t u h (by rw [idle, idle']) ?_ cap unsent out una nxt finSeq ts sacks hist
+    deferred retained
+  intro e
+  rw [e] at idle'
+  cases idle'
+
+theorem probeMark_side {S Y D : Nat} (t u : Tcb) (f : Sent → Sent)
+    (keep : ∀ s, (f s).start = s.start ∧ (f s).length = s.length ∧ (f s).data = s.data ∧
+      (f s).syn = s.syn ∧ (f s).fin = s.fin)
+    (h : Side S Y D t) (st : u.state = t.state) (cap : u.sendCapacity = t.sendCapacity)
+    (uns : u.unsent = t.unsent) (una : u.sndUna = t.sndUna) (nxt : u.sndNext = t.sndNext)
+    (fs : u.finSeq = t.finSeq) (ts : u.tsHistory = t.tsHistory) (ps : u.peerSacks = t.peerSacks)
+    (hist : u.sackHistory = t.sackHistory) (df : u.deferredSegments = t.deferredSegments)
+    (rt : u.retainedSyn = t.retainedSyn) (out : u.outstanding = t.outstanding.map f) :
+    Side S Y D u := by
+  have dc : dataCells (t.outstanding.map f) = dataCells t.outstanding := by
+    induction t.outstanding with
+    | nil => rfl
+    | cons s rest ih => simp only [List.map_cons, dataCells, ih, (keep s).2.2.1]
+  have sc : synCount (t.outstanding.map f) = synCount t.outstanding := by
+    induction t.outstanding with
+    | nil => rfl
+    | cons s rest ih => simp only [List.map_cons, synCount_cons, ih, (keep s).2.2.2.1]
+  have fc : finCount (t.outstanding.map f) = finCount t.outstanding := by
+    induction t.outstanding with
+    | nil => rfl
+    | cons s rest ih => simp only [List.map_cons, finCount_cons, ih, (keep s).2.2.2.2]
+  refine side_out t u h st cap uns una nxt fs ts ps hist df rt ?_ ?_ ?_ ?_ ?_ ?_
+  · rw [out, dc]; exact h.room
+  · intro holds; rw [out]
+    exact chain_map f (fun s => ⟨(keep s).1, (keep s).2.1⟩) _ _ _ (h.chain holds)
+  · intro idle; rw [out, h.idle idle]; rfl
+  · rw [out, sc]; exact h.syns
+  · rw [out, fc]; exact h.fins
+  · intro fn; rw [out, fc]; exact h.finNone fn
+
+
+/-! ## Every event -/
+
+theorem lift12 {S Y D : Nat} {u : Tcb} {es : List Effect} (h : Side S Y D u)
+    (o : Out (S + 1) 12 es) : Side S Y (D + 12) u ∧ Out (S + 1) (12 + D) es :=
+  ⟨h.widen (by have := h.deferredLen; omega), o.mono (by omega)⟩
+
+/-- Close an event branch that updates fields the invariant does not read and
+    answers the application with a literal list of results. -/
+macro "lit12" : tactic => `(tactic|
+  exact lift12 (Side.of_view (by assumption) rfl) (Out.others _ (by simp) (by simp)))
+
+theorem write_side {S Y D : Nat} (t : Tcb) (bytes : List UInt8) (up : Option Int) (h : Side S Y D t)
+    (live : writable t.state = true)
+    (fits : t.unsent.length + (t.sndNext - t.sndUna).toNat + bytes.length ≤ t.sendCapacity) :
+    Side S Y D { t with unsent := t.unsent ++ bytes, sndUp := up } := by
+  have holds := writable_holds live
+  have dl := dataCells_le_flight t h holds
+  have cap := h.capacity
+  refine Side.make h.capacity ?_ (fun _ => h.chain holds) (fun e => by rw [holds] at e; cases e)
+    h.syns h.fins h.finNone h.synSent h.order h.flight h.tsNodup h.tsLen h.sackRange h.sackHist
+    h.deferred h.deferredLen h.retained
+  dsimp only
+  rw [List.length_append]
+  omega
+
+theorem stepCore_side {S Y D : Nat} (t : Tcb) (c : Choice) (e : Event) (h : Side S Y D t)
+    (fits : EventFits Y e) :
+    Side S Y (D + 12) (stepCore t c e).1 ∧ Out (S + 1) (12 + D) (stepCore t c e).2.1 := by
+  cases e with
+  | activeOpen iss broadcastRemote =>
+    simp only [stepCore, quiet]
+    split
+    · lit12
+    split
+    · exact lift12 (startSyn_side t iss false h).1 ((startSyn_side t iss false h).2.mono (by omega))
+    · lit12
+  | passiveOpen =>
+    simp only [stepCore]
+    split
+    · rename_i hc
+      exact lift12 (idleState_side t _ h (by rw [hc]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl) (Out.others _ (by simp) (by simp))
+    · lit12
+  | request syn wait =>
+    simp only [stepCore]
+    split
+    · rename_i hc
+      have hp : Side S Y D { t with state := .pending } :=
+        idleState_side t _ h (by rw [hc.1]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      exact lift12 (retained_side _ _ syn.segment hp fits rfl) (Out.others _ (by simp) (by simp))
+    · lit12
+  | accept iss =>
+    simp only [stepCore]
+    split
+    · rename_i hc
+      split
+      · rename_i syn hs
+        have hl : Side S Y D { t with state := .listen, passive := true, pendingUntil := none } :=
+          idleState_side t _ h (by rw [hc]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        have r := receiveSegment_side _ c syn iss false hl (h.retained syn hs)
+        exact lift12 r.1 (r.2.mono (by omega))
+      · exact lift12 (flush_side t _ rfl h) (Out.others _ (by simp) (by simp))
+    · lit12
+  | reject =>
+    simp only [stepCore, quiet]
+    split
+    · exact lift12 (reject_side t h).1 ((reject_side t h).2.mono (by omega))
+    · lit12
+  | write span urgent =>
+    simp only [stepCore]
+    split
+    · lit12
+    split
+    · rename_i _ live
+      split
+      · lit12
+      split
+      · lit12
+      split
+      · rename_i room
+        exact lift12 (write_side t _ _ h live.1 room) (Out.nil _ _)
+      · lit12
+    · lit12
+  | deliver =>
+    simp only [stepCore, quiet]
+    exact lift12 (deliver_side t h).1 ((deliver_side t h).2.mono (by omega))
+  | close =>
+    simp only [stepCore, quiet]
+    split
+    · lit12
+    · exact lift12 (reject_side t h).1 ((reject_side t h).2.mono (by omega))
+    · exact lift12 (flush_side t _ rfl h) (Out.others _ (by simp) (by simp))
+    · exact lift12 (flush_side t _ rfl h) (Out.others _ (by simp) (by simp))
+    · have f := sendFin_side _ (h.of_view (u := { t with closeQueued := true }) rfl)
+      exact lift12 f.1 (f.2.mono (by omega))
+    · rename_i hs
+      have hf : Side S Y D { t with closeQueued := true, state := .finWaitOne } :=
+        state_side t _ h (by rw [hs]; rfl) rfl (by simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have f := sendFin_side _ hf
+      exact lift12 f.1 (f.2.mono (by omega))
+    · split
+      · lit12
+      · have f := sendFin_side _ (h.of_view (u := { t with closeQueued := true }) rfl)
+        exact lift12 f.1 (f.2.mono (by omega))
+    all_goals (try split) <;> lit12
+  | reset =>
+    simp only [stepCore, quiet]
+    exact lift12 (abort_side t h).1 ((abort_side t h).2.mono (by omega))
+  | segment a iss =>
+    simp only [stepCore]
+    split
+    · refine holdAcks_side (k := 12) a.more _ ?_ ?_
+      · refine Side.of_view (receiveSegment_side _ c _ iss a.ce ?hx fits).1 rfl
+        case hx => split <;> exact h.of_view rfl
+      · refine Out.mono (Out.append (m := 1) (n := 11) ?_
+          (receiveSegment_side (D := D) _ c _ iss a.ce ?hy fits).2) (by omega)
+        · split <;> exact Out.others _ (by simp) (by simp)
+        case hy => split <;> exact h.of_view rfl
+    · have r := holdAcks_side (k := 0) a.more (t, [], false) h (Out.nil _ _)
+      exact ⟨r.1.widen (by have := r.1.deferredLen; omega), r.2.mono (by omega)⟩
+  | finishBatch =>
+    simp only [stepCore]
+    have r := holdAcks_side (k := 0) false (t, [], false) h (Out.nil _ _)
+    exact ⟨r.1.widen (by have := r.1.deferredLen; omega), r.2.mono (by omega)⟩
+  | dispatch count =>
+    simp only [stepCore, quiet]
+    exact lift12 (dispatch_side t c count h).1 ((dispatch_side t c count h).2.mono (by omega))
+  | poll =>
+    simp only [stepCore, quiet]
+    exact lift12 (poll_side t c h).1 ((poll_side t c h).2.mono (by omega))
+  | icmp err =>
+    simp only [stepCore, quiet]
+    exact lift12 (receiveIcmp_side t err h).1 ((receiveIcmp_side t err h).2.mono (by omega))
+  | holdWindow on =>
+    simp only [stepCore]
+    refine lift12 (h.of_view rfl) ⟨by split <;> simp, ?_⟩
+    split <;> simp [PlainEffect, PlainSeg, acknowledgment, message]
+  | probePath mtu =>
+    simp only [stepCore]
+    by_cases range : (if t.ipv6 then 1280 else 68) ≤ mtu ∧
+      mtu ≤ (if t.ipv6 then 65575 else 65535)
+    · simp only [range, and_self, ↓reduceIte]
+      have d := dispatch_side _ c (payloadLimit (updatePath t mtu))
+        (h.of_view (u := updatePath t mtu) rfl)
+      refine lift12 ?_ (d.2.mono (by omega))
+      refine probeMark_side _ _ _ ?_ d.1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      intro s
+      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · simp only [range, ↓reduceIte]
+      lit12
+  | illegalOptions =>
+    simp only [stepCore, quiet]
+    split
+    · exact lift12 (abort_side t h).1 ((abort_side t h).2.mono (by omega))
+    · lit12
+  | recover =>
+    simp only [stepCore]
+    exact lift12 ((flush_side t _ rfl h).of_view rfl) (Out.others _ (by simp) (by simp))
+  | _ =>
+    simp only [stepCore]
+    repeat' split
+    all_goals lit12
+
+theorem advance_side {S Y D : Nat} (t : Tcb) (time : Tick) (h : Side S Y D t) :
+    Side S Y D (advance t time) := h.of_view rfl
+
+/-- `step` keeps the send-side invariant; its output, including the
+    segments a finished reception batch releases, has at most `14 + D`
+    effects. -/
+theorem step_side {S Y D : Nat} (t : Tcb) (c : Choice) (time : Tick) (e : Event)
+    (h : Side S Y D t) (fits : EventFits Y e) :
+    Side S Y (D + 12) (step t c time e).1 ∧ (step t c time e).2.length ≤ 14 + D := by
+  have h0 := advance_side t time h
+  have core : Side S Y (D + 12) (if quietBlocked (advance t time) e then
+      (advance t time, [], false) else stepCore (advance t time) c e).1 ∧
+      Out (S + 1) (12 + D) (if quietBlocked (advance t time) e then
+        (advance t time, [], false) else stepCore (advance t time) c e).2.1 := by
+    split
+    · exact lift12 h0 (Out.nil _ _)
+    · exact stepCore_side _ c e h0 fits
+  unfold step
+  dsimp only
+  refine ⟨finalize_side _ c _ _ _ core.1 core.2.2, ?_⟩
+  exact (finalize_effects _ _ _ _ _).trans (by have := core.2.1; omega)
 
 end TcpSpec.SendReach
