@@ -19,7 +19,7 @@ fn main() {
     let iterations = args.next().map_or(1_000_000, |n| n.parse().unwrap());
     assert!(matches!(
         workload.as_str(),
-        "all" | "driver" | "resolve" | "checksum" | "mapping" | "compatible"
+        "all" | "driver" | "resolve" | "checksum" | "mapping" | "infinite" | "compatible"
     ));
     assert!(iterations > 0);
     let mut payload = [0; 1460];
@@ -57,8 +57,24 @@ fn main() {
         };
         measure("DSS mapped DATA_FIN over 1460 octets", iterations, |_| {
             let (idsn, reference, mapping, payload) = black_box((idsn, 15, &mapping, &payload));
-            black_box(check_mapping(idsn, reference, mapping, payload));
+            black_box(check_mapping(idsn, reference, mapping, payload, true));
         });
+    }
+    if matches!(workload.as_str(), "all" | "infinite") {
+        let mapping = Mapping {
+            data_sequence_number: Sequence::Long(idsn + 1),
+            subflow_sequence_number: 1,
+            data_level_length: 0,
+            checksum: Some(0),
+        };
+        measure(
+            "DSS infinite mapping with negotiated checksum",
+            iterations,
+            |_| {
+                let (idsn, reference, mapping) = black_box((idsn, 15, &mapping));
+                black_box(check_mapping(idsn, reference, mapping, &[], true));
+            },
+        );
     }
     if matches!(workload.as_str(), "all" | "compatible") {
         let declared: [Declaration; 32] = std::array::from_fn(|index| {

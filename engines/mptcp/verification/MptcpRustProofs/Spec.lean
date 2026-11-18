@@ -69,38 +69,113 @@ theorem checksum_valid_spec (dsn : U64) (ssn : U32) (length : U16)
   rw [checksum_bridge]
   exact Checksum.checksum_valid_words dsn ssn length payload value
 
-/-- Checking a parsed mapping returns its offset from the key's IDSN and
-the spec checksum verdict for the corresponding full wire residue. An absent
-field stays absent so the caller can enforce checksum negotiation. -/
+/-- Offset supplied by checked lifting, when a mapping is at or after the IDSN. -/
+theorem checked_offset_eq_resolve (key : UInt64) (reference : U64)
+    {field : fictionet_proto_mptcp.mptcp.Sequence} {offset : Nat}
+    (found : Dsn.offset (MptcpSpec.idsn key).toNat reference.val field = some offset) :
+    offset = MptcpEngine.resolve key reference.val (seqField field) := by
+  have same := Dsn.offset_floor (MptcpSpec.idsn key).toNat reference.val field
+  rw [found] at same
+  cases field <;> exact same
+
+private theorem residue_eq (key : UInt64) (offset : U128) :
+    core.num.U64.wrapping_add ⟨(MptcpSpec.idsn key).toBitVec⟩ (UScalar.cast .U64 offset) =
+      ⟨(MptcpEngine.wire key offset.val).toBitVec⟩ := by
+  apply UScalar.eq_of_val_eq
+  rw [core.num.U64.wrapping_add_val_eq, UScalar.cast_val_eq, UScalar.size_def]
+  change ((MptcpSpec.idsn key).toNat + offset.val % 2 ^ 64) % 2 ^ 64 =
+    (MptcpEngine.wire key offset.val).toNat
+  rw [MptcpEngine.wire, UInt64.toNat_add, UInt64.toNat_ofNat']
+
+/-- The pseudo-header word computed by Rust retains the received DSN bits. -/
+theorem mapping_wire_residue (idsn : U64) (reference : U64)
+    (field : fictionet_proto_mptcp.mptcp.Sequence) (offset : U128)
+    (resolved : dss.resolve_checked idsn reference field = ok (some offset)) :
+    let wire := core.num.U64.wrapping_add idsn (UScalar.cast .U64 offset)
+    match field with
+    | .Short raw => wire.val % 2 ^ 32 = raw.val
+    | .Long raw => wire = raw := by
+  have result := Dsn.resolve_checked_words idsn reference field
+  rw [resolved, WP.spec_ok] at result
+  have bits := Dsn.offset_residue (result.symm : _ = some offset.val)
+  have residue : (core.num.U64.wrapping_add idsn (UScalar.cast .U64 offset)).val =
+      (idsn.val + offset.val) % 2 ^ 64 := by
+    rw [core.num.U64.wrapping_add_val_eq, UScalar.cast_val_eq, UScalar.size_def]
+    exact Nat.add_mod_mod _ _ _
+  cases field with
+  | Short raw =>
+    dsimp only at bits ⊢
+    rw [residue, Nat.mod_mod_of_dvd _ (by decide : 2 ^ 32 ∣ 2 ^ 64)]
+    exact bits
+  | Long raw =>
+    apply UScalar.eq_of_val_eq
+    rw [residue]
+    exact bits
+
+inductive MappingVerdict where
+  | beforeOrigin
+  | checksumPresence
+  | checksumInvalid
+  | valid (offset : Nat)
+  deriving DecidableEq
+
+def mappingView : dss.CheckedMapping → MappingVerdict
+  | .BeforeOrigin => .beforeOrigin
+  | .ChecksumPresence => .checksumPresence
+  | .ChecksumInvalid => .checksumInvalid
+  | .Valid offset => .valid offset.val
+
+def mappingVerdict (key : UInt64) (reference : Nat)
+    (mapping : fictionet_proto_mptcp.mptcp.Mapping) (payload : Slice U8)
+    (negotiated : Bool) : MappingVerdict :=
+  if mapping.checksum.isSome != negotiated then .checksumPresence else
+    match Dsn.offset (MptcpSpec.idsn key).toNat reference mapping.data_sequence_number with
+    | none => .beforeOrigin
+    | some offset =>
+      match mapping.checksum with
+      | none => .valid offset
+      | some field =>
+        if mapping.data_level_length = 0#u16 then
+          if field = 0#u16 then .valid offset else .checksumInvalid
+        else if MptcpEngine.checksumValid (MptcpEngine.wire key offset)
+            ⟨mapping.subflow_sequence_number.bv⟩ ⟨mapping.data_level_length.bv⟩
+            (payload.val.map fun b => ⟨b.bv⟩) ⟨field.bv⟩
+          then .valid offset else .checksumInvalid
+
+/-- Translated checking returns exactly the verdict for all wire fields,
+including pre-origin lifts and all negotiated infinite checksum cases. -/
 theorem check_mapping_spec (key : UInt64) (reference : U64)
-    (mapping : fictionet_proto_mptcp.mptcp.Mapping) (payload : Slice U8) :
-    let offset := MptcpEngine.resolve key reference.val (seqField mapping.data_sequence_number)
-    dss.check_mapping ⟨(MptcpSpec.idsn key).toBitVec⟩ reference mapping payload ⦃ out =>
-      out.1.val = offset ∧ out.2 = mapping.checksum.map (fun field =>
-        MptcpEngine.checksumValid (MptcpEngine.wire key offset)
-          ⟨mapping.subflow_sequence_number.bv⟩ ⟨mapping.data_level_length.bv⟩
-          (payload.val.map fun b => ⟨b.bv⟩) ⟨field.bv⟩) ⦄ := by
-  dsimp only
-  unfold dss.check_mapping
-  obtain ⟨offset, resolved, position⟩ := TableProofs.ok_of_spec
-    (resolve_spec key reference mapping.data_sequence_number)
-  rw [resolved, bind_ok, ← position]
-  cases field : mapping.checksum with
-  | none => simp only [WP.spec_ok, Option.map_none, true_and]
-  | some fieldValue =>
-    have residue :
-        core.num.U64.wrapping_add ⟨(MptcpSpec.idsn key).toBitVec⟩ (UScalar.cast .U64 offset) =
-          ⟨(MptcpEngine.wire key offset.val).toBitVec⟩ := by
-      apply UScalar.eq_of_val_eq
-      rw [core.num.U64.wrapping_add_val_eq, UScalar.cast_val_eq, UScalar.size_def]
-      change ((MptcpSpec.idsn key).toNat + offset.val % 2 ^ 64) % 2 ^ 64 =
-        (MptcpEngine.wire key offset.val).toNat
-      rw [MptcpEngine.wire, UInt64.toNat_add, UInt64.toNat_ofNat']
-    simp only [lift, bind_ok, residue, checksum_valid_spec, Option.map_some, WP.spec_ok, true_and]
+    (mapping : fictionet_proto_mptcp.mptcp.Mapping) (payload : Slice U8) (negotiated : Bool) :
+    dss.check_mapping ⟨(MptcpSpec.idsn key).toBitVec⟩ reference mapping payload negotiated ⦃ out =>
+      mappingView out = mappingVerdict key reference.val mapping payload negotiated ⦄ := by
+  unfold dss.check_mapping mappingVerdict
+  change (if mapping.checksum.isSome != negotiated then _ else _) ⦃ _ => _ ⦄
+  by_cases presence : (mapping.checksum.isSome != negotiated) = true
+  · rw [ite_eq_left presence, ite_eq_left presence, WP.spec_ok]
+    rfl
+  · rw [ite_eq_right presence, ite_eq_right presence]
+    obtain ⟨out, resolved, position⟩ := TableProofs.ok_of_spec
+      (Dsn.resolve_checked_words (⟨(MptcpSpec.idsn key).toBitVec⟩ : U64) reference
+        mapping.data_sequence_number)
+    change out.map (·.val) = Dsn.offset (MptcpSpec.idsn key).toNat reference.val
+      mapping.data_sequence_number at position
+    rw [resolved, bind_ok, ← position]
+    cases out with
+    | none => simp [WP.spec_ok, mappingView]
+    | some offset =>
+      cases field : mapping.checksum with
+      | none => simp [WP.spec_ok, mappingView]
+      | some value =>
+        by_cases empty : mapping.data_level_length = 0#u16
+        · by_cases zero : value = 0#u16 <;>
+            simp only [Option.map_some, empty, zero, ↓reduceIte, WP.spec_ok, mappingView]
+        · simp only [Option.map_some, empty, ↓reduceIte, lift, bind_ok, residue_eq, checksum_valid_spec]
+          split <;> simp_all [WP.spec_ok, mappingView]
 
 #print axioms resolve_spec
 #print axioms checksum_spec
 #print axioms checksum_valid_spec
+#print axioms mapping_wire_residue
 #print axioms check_mapping_spec
 
 end MptcpRustProofs

@@ -11,6 +11,7 @@ import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_coreSourceResultF
 import FictionetEngineMptcp.Groups.dss_check_mapping
 import FictionetEngineMptcp.Groups.dss_Declaration_compatible
 public import FictionetEngineMptcp.Groups.dss_Declaration
+public import FictionetEngineMptcp.Groups.dss_CheckedMapping
 public import MptcpRustProofs.Checksum
 public import MptcpRustProofs.Dsn
 
@@ -35,11 +36,13 @@ private def optionBytes : List U8 :=
   [30#u8, 16#u8, 0x20#u8, 0x14#u8, 0#u8, 0#u8, 0#u8, 3#u8,
     0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 4#u8, 0xd9#u8, 0x7c#u8]
 
-private noncomputable def decode := do
+private noncomputable def decodeOption (bytes : List U8) := do
   let parser ← mptcp.MptcpOption.parser
-  let parser ← optionBytes.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte parser
+  let parser ← bytes.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte parser
   let (out, _) ← mptcp.Parser.Insts.Fictionet_coreSourceResultFedMptcpOptionError.next parser
   ok out
+
+private noncomputable def decode := decodeOption optionBytes
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 1000000 in
@@ -51,40 +54,79 @@ private theorem decode_dss :
 def payload (last : U8) : Slice U8 :=
   Slice.from [0xcd#u8, 0xef#u8, last] (by change 3 ≤ Usize.max; scalar_tac)
 
-noncomputable def receiveMapping (bytes : Slice U8) : Result (Option (U128 × Option Bool)) := do
+noncomputable def receiveMapping (bytes : Slice U8) : Result (Option dss.CheckedMapping) := do
   let out ← decode
   match out with
   | some (.Ok (.Last (.Dss ⟨_, some mapping, _⟩))) =>
-    let checked ← dss.check_mapping 81985531201716208#u64 15#u64 mapping bytes
+    let checked ← dss.check_mapping 81985531201716208#u64 15#u64 mapping bytes true
     ok (some checked)
   | _ => ok none
 
 private theorem mapping_checked (bytes : Slice U8) :
     receiveMapping bytes = (do
-      let verified ← dss.checksum_valid 81985531201716227#u64 1#u32 4#u16 bytes 55676#u16
-      ok (some (19#u128, some verified))) := by
+      let checked ← do
+        let verified ← dss.checksum_valid 81985531201716227#u64 1#u32 4#u16 bytes 55676#u16
+        if verified then ok (dss.CheckedMapping.Valid 19#u128)
+        else ok dss.CheckedMapping.ChecksumInvalid
+      ok (some checked)) := by
   rw [receiveMapping, decode_dss]
   simp only [bind_ok]
   unfold dss.check_mapping
   obtain ⟨lifted, resolved, position⟩ := TableProofs.ok_of_spec
-    (Dsn.resolve_words 81985531201716208#u64 15#u64 (.Short 3#u32))
-  have offset : lifted = 19#u128 := UScalar.eq_of_val_eq (by rw [position]; decide +kernel)
-  rw [offset] at resolved
-  have dsn : core.num.U64.wrapping_add 81985531201716208#u64 (UScalar.cast .U64 19#u128) =
-      81985531201716227#u64 := UScalar.eq_of_val_eq (by decide +kernel)
-  simp only [bind_ok, resolved, lift, dsn, Aeneas.Std.bind_assoc]
+    (Dsn.resolve_checked_words 81985531201716208#u64 15#u64 (.Short 3#u32))
+  have offset : (lifted.map (·.val)) = some 19 := by rw [position]; decide +kernel
+  cases lifted with
+  | none => contradiction
+  | some n =>
+    have en : n = 19#u128 := UScalar.eq_of_val_eq (Option.some.inj offset)
+    rw [en] at resolved
+    have dsn : core.num.U64.wrapping_add 81985531201716208#u64 (UScalar.cast .U64 19#u128) =
+        81985531201716227#u64 := UScalar.eq_of_val_eq (by decide +kernel)
+    simp (config := { decide := true }) [resolved, lift, dsn]
 
 /-- A wire DSS mapping straddles the short DSN wrap and carries DATA_FIN. -/
-theorem short_mapping_received : receiveMapping (payload 0x12#u8) = ok (some (19#u128, some true)) := by
+theorem short_mapping_received : receiveMapping (payload 0x12#u8) = ok (some (.Valid 19#u128)) := by
   rw [mapping_checked, Checksum.checksum_valid_words]
-  simp only [bind_ok]
-  rfl
+  cbv
 
 /-- The same packet metadata with one altered byte fails the checksum. -/
-theorem corrupt_mapping_rejected : receiveMapping (payload 0x13#u8) = ok (some (19#u128, some false)) := by
+theorem corrupt_mapping_rejected :
+    receiveMapping (payload 0x13#u8) = ok (some .ChecksumInvalid) := by
   rw [mapping_checked, Checksum.checksum_valid_words]
-  simp only [bind_ok]
-  rfl
+  cbv
+
+noncomputable def checkOption (wire : List U8) (negotiated : Bool) :
+    Result (Option dss.CheckedMapping) := do
+  let out ← decodeOption wire
+  match out with
+  | some (.Ok (.Last (.Dss ⟨_, some mapping, _⟩))) =>
+    let checked ← dss.check_mapping 1#u64 0#u64 mapping (Slice.from [] (by simp)) negotiated
+    ok (some checked)
+  | _ => ok none
+
+def infiniteOption (checksum : List U8) : List U8 :=
+  [30#u8, (if checksum.isEmpty then 14#u8 else 16#u8), 0x20#u8, 0x04#u8, 0#u8, 0#u8, 0#u8, 1#u8,
+    0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8] ++ checksum
+
+set_option maxRecDepth 16384 in
+/-- The standalone DATA_FIN field uses DSN 0 before origin 1. Its checksum
+would validate against DSN 1 if the negative offset were silently floored. -/
+theorem mapping_before_origin :
+    checkOption [30#u8, 20#u8, 0x20#u8, 0x1c#u8,
+      0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+      0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0xff#u8, 0xfd#u8] true =
+      ok (some .BeforeOrigin) := by
+  cbv
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1500000 in
+theorem infinite_mapping_negotiation :
+    checkOption (infiniteOption [0#u8, 0#u8]) true = ok (some (.Valid 0#u128)) ∧
+    checkOption (infiniteOption [0#u8, 0#u8]) false = ok (some .ChecksumPresence) ∧
+    checkOption (infiniteOption [0xff#u8, 0xfd#u8]) true = ok (some .ChecksumInvalid) ∧
+    checkOption (infiniteOption []) true = ok (some .ChecksumPresence) ∧
+    checkOption (infiniteOption []) false = ok (some (.Valid 0#u128)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 noncomputable def compareMapping (previous : dss.Declaration) : Result (Option Bool) := do
   let out ← decode
@@ -125,6 +167,8 @@ theorem decoded_mapping_immutable :
 
 #print axioms short_mapping_received
 #print axioms corrupt_mapping_rejected
+#print axioms mapping_before_origin
+#print axioms infinite_mapping_negotiation
 #print axioms decoded_mapping_immutable
 
 end MptcpRustProofs.Witness

@@ -5,23 +5,26 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
 
 #[inline]
-fn promote(reference: u128, raw: u128, modulus: u128) -> u128 {
-    let half = modulus / 2;
-    let base = reference - (reference % modulus) + raw;
-    if base + half < reference {
-        return base + modulus;
+fn relative(origin: u128, candidate: u128) -> Option<u128> {
+    if candidate < origin {
+        return None;
     }
-    if reference + half < base {
-        return base.saturating_sub(modulus);
-    }
-    base
+    Some(candidate - origin)
 }
 
 #[inline]
-fn resolve_width(idsn: u64, reference: u64, raw: u64, modulus: u128) -> u128 {
+fn resolve_width(idsn: u64, reference: u64, raw: u64, modulus: u128) -> Option<u128> {
     let initial = idsn as u128;
     let reference = initial + reference as u128;
-    promote(reference, raw as u128, modulus).saturating_sub(initial)
+    let half = modulus / 2;
+    let base = reference - reference % modulus + raw as u128;
+    if base + half < reference {
+        return relative(initial, base + modulus);
+    }
+    if reference + half < base {
+        return relative(initial + modulus, base);
+    }
+    relative(initial, base)
 }
 
 /// Lifts a wire DSN to the nearest epoch at a connection-relative offset.
@@ -29,12 +32,21 @@ fn resolve_width(idsn: u64, reference: u64, raw: u64, modulus: u128) -> u128 {
 /// The reference is measured from the endpoint's key-derived IDSN. At
 /// exactly half a cycle, the candidate in the reference's epoch wins.
 /// The result can lie beyond the largest 64-bit offset after promotion.
+/// A candidate before the IDSN returns `None`.
 #[inline]
-pub fn resolve(idsn: u64, reference: u64, field: Sequence) -> u128 {
+pub fn resolve_checked(idsn: u64, reference: u64, field: Sequence) -> Option<u128> {
     match field {
         Sequence::Short(raw) => resolve_width(idsn, reference, raw as u64, 4294967296),
         Sequence::Long(raw) => resolve_width(idsn, reference, raw, 18446744073709551616),
     }
+}
+
+/// Lifts a DSN with the engine model's zero floor.
+///
+/// Use [`resolve_checked`] to distinguish a pre-origin field from the IDSN.
+#[inline]
+pub fn resolve(idsn: u64, reference: u64, field: Sequence) -> u128 {
+    resolve_checked(idsn, reference, field).unwrap_or(0)
 }
 
 #[inline]
@@ -78,32 +90,57 @@ pub fn checksum_valid(dsn: u64, ssn: u32, length: u16, payload: &[u8], value: u1
     expected == u16::MAX && value == 0
 }
 
-/// Lifts a decoded mapping and checks its optional checksum.
+/// Result of lifting a decoded mapping and checking its DSS checksum.
+pub enum CheckedMapping {
+    /// The lifted sequence precedes the connection's IDSN.
+    BeforeOrigin,
+    /// Checksum presence disagrees with MP_CAPABLE negotiation.
+    ChecksumPresence,
+    /// The checksum field is invalid for this mapping.
+    ChecksumInvalid,
+    /// The mapping has the indicated connection-relative DSN.
+    Valid(u128),
+}
+
+/// Lifts a decoded mapping and validates the negotiated checksum field.
 ///
-/// `payload` is the complete TCP data covered by the declaration, assembled
-/// in mapping order. The wire length includes DATA_FIN when present, while
-/// the data slice excludes it. The caller applies the negotiated policy to
-/// a missing checksum, represented by `None`.
+/// For a finite mapping, `payload` is all covered TCP data in mapping
+/// order, excluding DATA_FIN. An infinite mapping uses a literal zero
+/// checksum when negotiated and does not read `payload`.
 #[inline]
 pub fn check_mapping(
     idsn: u64,
     reference: u64,
     mapping: &Mapping,
     payload: &[u8],
-) -> (u128, Option<bool>) {
-    let offset = resolve(idsn, reference, mapping.data_sequence_number);
-    let field = match mapping.checksum {
-        Some(field) => field,
-        None => return (offset, None),
+    checksum_negotiated: bool,
+) -> CheckedMapping {
+    if mapping.checksum.is_some() != checksum_negotiated {
+        return CheckedMapping::ChecksumPresence;
+    }
+    let offset = match resolve_checked(idsn, reference, mapping.data_sequence_number) {
+        Some(offset) => offset,
+        None => return CheckedMapping::BeforeOrigin,
     };
-    let valid = checksum_valid(
+    let Some(field) = mapping.checksum else {
+        return CheckedMapping::Valid(offset);
+    };
+    if mapping.data_level_length == 0 {
+        if field == 0 {
+            return CheckedMapping::Valid(offset);
+        }
+        return CheckedMapping::ChecksumInvalid;
+    }
+    if checksum_valid(
         idsn.wrapping_add(offset as u64),
         mapping.subflow_sequence_number,
         mapping.data_level_length,
         payload,
         field,
-    );
-    (offset, Some(valid))
+    ) {
+        return CheckedMapping::Valid(offset);
+    }
+    CheckedMapping::ChecksumInvalid
 }
 
 /// A finite DSS declaration with lifted, connection-relative coordinates.
@@ -217,16 +254,72 @@ mod tests {
             data_level_length: 4,
             checksum: Some(checksum(3, 1, 4, &payload)),
         };
-        assert_eq!(
-            check_mapping(u64::MAX, 3, &mapping, &payload),
-            (4, Some(true))
-        );
-        assert_eq!(
-            check_mapping(u64::MAX, 3, &mapping, &[0xab, 0xcd, 0xf0]),
-            (4, Some(false))
-        );
+        assert!(matches!(
+            check_mapping(u64::MAX, 3, &mapping, &payload, true),
+            CheckedMapping::Valid(4)
+        ));
+        assert!(matches!(
+            check_mapping(u64::MAX, 3, &mapping, &[0xab, 0xcd, 0xf0], true),
+            CheckedMapping::ChecksumInvalid
+        ));
         mapping.checksum = None;
-        assert_eq!(check_mapping(u64::MAX, 3, &mapping, &payload), (4, None));
+        assert!(matches!(
+            check_mapping(u64::MAX, 3, &mapping, &payload, false),
+            CheckedMapping::Valid(4)
+        ));
+    }
+
+    #[test]
+    fn mapping_before_origin_is_distinct_from_the_origin() {
+        for field in [
+            Sequence::Long(0),
+            Sequence::Short(0),
+            Sequence::Short(u32::MAX),
+        ] {
+            let mapping = Mapping {
+                data_sequence_number: field,
+                subflow_sequence_number: 0,
+                data_level_length: 1,
+                checksum: Some(checksum(1, 0, 1, &[])),
+            };
+            assert!(matches!(
+                check_mapping(1, 0, &mapping, &[], true),
+                CheckedMapping::BeforeOrigin
+            ));
+        }
+        assert_eq!(resolve_checked(1, 0, Sequence::Long(1)), Some(0));
+    }
+
+    #[test]
+    fn infinite_mapping_requires_a_literal_zero_when_negotiated() {
+        let mut mapping = Mapping {
+            data_sequence_number: Sequence::Long(1),
+            subflow_sequence_number: 1,
+            data_level_length: 0,
+            checksum: Some(0),
+        };
+        assert!(matches!(
+            check_mapping(1, 0, &mapping, &[9, 8, 7], true),
+            CheckedMapping::Valid(0)
+        ));
+        assert!(matches!(
+            check_mapping(1, 0, &mapping, &[], false),
+            CheckedMapping::ChecksumPresence
+        ));
+        mapping.checksum = Some(checksum(1, 1, 0, &[]));
+        assert!(matches!(
+            check_mapping(1, 0, &mapping, &[], true),
+            CheckedMapping::ChecksumInvalid
+        ));
+        mapping.checksum = None;
+        assert!(matches!(
+            check_mapping(1, 0, &mapping, &[], true),
+            CheckedMapping::ChecksumPresence
+        ));
+        assert!(matches!(
+            check_mapping(1, 0, &mapping, &[], false),
+            CheckedMapping::Valid(0)
+        ));
     }
 
     #[test]
