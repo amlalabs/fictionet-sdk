@@ -1,14 +1,22 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 15 in one paragraph: the Fable round-14 finding fixed
+(`ClientCorrect` has the refusal side, so `of_correct`'s `refuse`
+conjunct rests on it; `client_of_correct` instantiates it), and Astra
+DHCP-H1's multi-offer run done: the proofs now name the Rust's choice of
+offer (`FirstChoice`, through `fire_spec`, `pump_loop_spec`, the new
+`pump_chooses` and `tick_spec`), and witness run 9 (`two_offers`) shows
+two acceptable offers, two different allowed tick successors, and the
+Rust taking the first. Every spec input still has Rust and a two-sided
+step theorem; what remains is under "Remaining".
+
 Round 14 in one paragraph: both Fable round-13 findings fixed (a receive
 and a drain are enabled at every reachable state, so the adapter
 theorems lost their enabled premise; `Reachable` goes on after a
 refusal, witnessed by `refused_then_inform`), Astra DHCP-H1 to H3 and
 CROSS-H1/H2 verdicted, H2's returned owner and retry witnessed
 (`blocked_owner`, `full_queue`), H3 fixed in Rust (`output_room` without
-an addition, the `OUT + 6 ≤ Usize.max` premise gone everywhere). Every
-spec input still has Rust and a two-sided step theorem; what remains is
-under "Remaining".
+an addition, the `OUT + 6 ≤ Usize.max` premise gone everywhere).
 
 Env: `source /home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-dhcp-env.sh`
 (it sources `cand6j-env.sh` from inside this worktree, so `AENEAS_LEAN` is
@@ -82,6 +90,13 @@ otherwise; `clientReport_enabled`, `_refused`, `_spec`, `_of_step`),
 step is now `some o`), `AdapterPreservation` (`clientReceive` and
 `clientEncode` over `Option`; new `client_receive_refused`).
 `ServerObligations` and `Interface.Server` are unchanged (server lane).
+Round 15 (Fable check of round 14): `ClientCorrect` has a third
+conjunct (after every spec run, an action with no transition leaves the
+state unchanged); `ClientObligations.of_correct`'s implementation is
+`clientReport`'s shape (`some` observation when enabled, `none` otherwise,
+the given step's state always), and its `refuse` conjunct is proved from
+`ClientCorrect`. `Satisfiable.client_correct` proves the new conjunct;
+new `Satisfiable.client_of_correct`.
 Round 14 (Fable check of round 13), Interface section:
 `Client.Reachable` has a third constructor `refused` (admitted, no spec
 transition); `ClientObligations.of_correct`'s implementation refuses with
@@ -93,6 +108,43 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 15 verdicts (Fable check of round 14, Astra findings)
+
+Fable check of round 14, one finding (low): `of_correct`'s refuse
+conjunct was true by construction (its wrapper returned `(none, s)` and
+never used `ClientCorrect`). Re-confirmed against the spec: `ClientCorrect`
+constrained the step only on enabled actions. Fixed as Fable said
+(f73ac1cd03): `ClientCorrect` gains the refusal side, `(step r state
+action).2 = state` after every `ClientRun` when no transition exists; the
+`of_correct` wrapper keeps the given step's state, `(if enabled then some
+(step r s a).1 else none, (step r s a).2)`, so both the run induction's
+refused case and the `refuse` conjunct use `h.2.2`. `client_correct`
+proves the new conjunct for the spec model (its `else (.consumed, s)`),
+and `client_of_correct` applies `of_correct` to it, so the theorem has a
+user and a real instance. Statements only got stronger.
+
+Astra file, re-read in full: every finding already has a verdict below
+(DHCP-1 to 3, D1 to D3, S1 to S3, H1 to H3, CROSS-H1/H2, the speed
+review, the dnsmasq/udhcpd OBSERVED note). DHCP-H1's optional part is now
+done (ecde524619 and 0aaf1da7ac): witness run 9, `two_offers`, two
+acceptable offers from different servers, the spec's two tick successors
+`t6` and `t6b` both shown (`tick_first`, `tick_second`, `t6 ≠ t6b`), and
+the translated client takes `t6`, the first acceptable (REQUESTING, the
+DHCPREQUEST to 192.0.2.1 for 192.0.2.10), through
+`rust_tick_chooses`. That needed the Rust's choice in the proofs:
+`first_acceptable_spec` keeps "no earlier row acceptable";
+`FirstChoice c r a a'` (a due choice goes to `chooseOffer` of
+`a.offers.find? (acceptableOffer c)`), proved in `fire_ordinary_frame`
+by `first_row_find` and carried by `fire_frame`, `fire_ordinary_spec`,
+`fire_spec` (whose no-step case also says why: no timer due, or no room);
+`pump_loop_spec` carries the first round, new `pump_chooses`; `tick_spec`'s
+taken case says a due choice with room goes through the first acceptable
+offer. `related_unique` moved from `DhcpClientClose` to `DhcpClientView`.
+
+Rule slip, round 15: one Bash call ran `python3 -` with empty input (a
+leftover no-op command); nothing was read or executed, and no file
+changed. Recorded here as a slip of the "no `python3 -`" rule.
 
 ## Round 14 verdicts (Fable check of round 13, Astra findings)
 
@@ -821,15 +873,32 @@ every target, and the gate (`engines/dhcp/verification` and
 worktree and its private Aeneas library). Main had not moved
 (64c137f81d).
 
+Round 15, each over the translation, standard axioms only (no Rust
+change):
+- Fable fix (f73ac1cd03): `ClientCorrect` refusal side, `of_correct`,
+  `client_correct`, `client_of_correct`.
+- The Rust's choice (0aaf1da7ac): `first_acceptable_spec` (first),
+  `find_first_row`, `FirstChoice`, `first_row_find`, `fire_*` with
+  `FirstChoice` and the no-step reason, `pump_loop_spec`, `pump_chooses`,
+  `tick_spec`.
+- Witness run 9 (ecde524619), `DhcpClientWitnessTwo`: `twoClient`
+  (collection window 1000 ms, sound, Fits, supported), `offerB_conforms`
+  (second payload from 192.0.2.2), `rust_tick_chooses`, `two_offers`.
+
+Round 15 checks on ecde524619: fmt, clippy -D warnings, tests (13 pass),
+`xtask aeneas` and `--check` (every crate unchanged), `lake build
+--wfail` of every target, and the gate (`engines/dhcp/verification` and
+`udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795042495086074757.json` names this
+worktree and its private Aeneas library). Main had not moved
+(64c137f81d); `rebuild/lints` and `rebuild/benches` are not in main.
+
 ## Remaining, in the brief's order
 
 Every step of the brief is done: steps 1 to 7, corrections 1 to 6, and
 witness runs 1 to 8 (run 8 now also runs through a refusal and retries
-a handed-back message). What remains:
+a handed-back message), plus run 9 (two offers, round 15). What remains:
 
-0. Optional (Astra DHCP-H1): a run with two acceptable offers, showing
-   the Rust `first_acceptable` choice as one allowed `choose` successor,
-   with the chosen server and REQUEST named.
 1. Fable round-11 finding 4, first option (optional; the docstring
    already says the domain leaves out saved leases made under another
    configuration): closure, for a run whose actions all have `Fits c`
