@@ -402,9 +402,10 @@ private theorem bare_bytes64 (reader : sf.Reader) (input : Slice U8)
 
 /-- The translated Byte Sequence parser agrees with the RFC model on acceptance
     and returns the encoded body span and the position after the closing colon. -/
-theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
+theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
     (opening : input.val.drop reader.at.val = 58#u8 :: body) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
       match StructuredFields.bare (':' :: body.map charOf) with
       | some (.bytes value, tail) =>
         ∃ start finish : Usize, result = .Ok (.Bytes ⟨start, finish⟩) ∧
@@ -440,6 +441,20 @@ theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : Li
   have check := translated_padding64 digitCount padCount
   rw [digitLen, padLen] at check
   have bareRun := bare_bytes64 reader input peek
+  have finishBound : finish.val ≤ input.val.length := by
+    have openLen := congrArg List.length opening
+    simp only [List.length_drop, List.length_cons] at openLen
+    have bodyLen := congrArg List.length startSuffix
+    simp only [List.length_map, List.length_drop] at bodyLen
+    have hd := scan64_facts (StructuredFields.takeWhile_sound digit64 (body.map charOf))
+    have hp := scan64_facts (StructuredFields.takeWhile_sound pad64 afterDigits)
+    rw [digitSplit] at hd
+    rw [padSplit] at hp
+    have allLen : body.length = digits.length + pads.length + afterPads.length := by
+      have combined : body.map charOf = digits ++ pads ++ afterPads := by
+        rw [hd.1, hp.1, List.append_assoc]
+      simpa only [List.length_map, List.length_append] using congrArg List.length combined
+    omega
   let last : sf.Reader := { reader with «at» := finish }
   have close := take64 last input
   change (if ((input.val.drop finish.val).map charOf).head? = some ':' then _ else _) at close
@@ -456,6 +471,7 @@ theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : Li
   have reject (invalid : ¬(padding64 digits.length pads.length ∧ afterPads.head? = some ':'))
       (failed : sf.payload.Reader.bytes reader input = .ok (.Err .Syntax, last)) :
       ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
         match StructuredFields.bare (':' :: body.map charOf) with
         | some (.bytes value, tail) =>
           ∃ start finish : Usize, result = .Ok (.Bytes ⟨start, finish⟩) ∧
@@ -464,8 +480,10 @@ theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : Li
             StructuredFields.decode64
               (((input.val.drop start.val).take (finish.val - start.val)).map charOf) = some value
         | _ => result = .Err .Syntax := by
-    refine ⟨.Err .Syntax, last, ?_, rfl, ?_⟩
+    refine ⟨.Err .Syntax, last, ?_, rfl, ?_, finishBound, ?_⟩
     · simp [bareRun, failed, bind_ok, branch_syntax, residual_syntax]
+    · change reader.at.val < finish.val
+      omega
     · cases parsed : StructuredFields.bare (':' :: body.map charOf) with
       | none => rfl
       | some pair =>
@@ -503,14 +521,16 @@ theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : Li
             .ok (.Ok ⟨start, finish⟩, { reader with «at» := stop }) := by
           simp [sf.payload.Reader.bytes, openRead, scanRun, digitSub, padSub, check, valid,
             closeRead, last, bind_ok, branch_ok]
-        refine ⟨.Ok (.Bytes ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, ?_⟩
+        change stop.val = finish.val + 1 at stopVal
+        have beforeEnd : stop.val ≤ input.val.length := by
+          have mappedLength := congrArg List.length finishSuffix
+          simp only [List.length_map, List.length_drop, List.length_cons] at mappedLength
+          omega
+        refine ⟨.Ok (.Bytes ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, ?_, beforeEnd, ?_⟩
         · simp [bareRun, read, bind_ok, branch_ok]
+        · change reader.at.val < stop.val
+          omega
         · rw [model]
-          change stop.val = finish.val + 1 at stopVal
-          have beforeEnd : stop.val ≤ input.val.length := by
-            have mappedLength := congrArg List.length finishSuffix
-            simp only [List.length_map, List.length_drop, List.length_cons] at mappedLength
-            omega
           refine ⟨start, finish, rfl, startVal, by omega, stopVal.symm, beforeEnd, stopSuffix, ?_⟩
           have size : finish.val - start.val = (digits ++ pads).length := by
             simp only [List.length_append]
@@ -526,6 +546,22 @@ theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : Li
       simp [sf.payload.Reader.bytes, openRead, scanRun, digitSub, padSub, check, valid,
         last, bind_ok, branch_ok, branch_syntax, residual_syntax]
     exact reject (fun h => valid h.1) failed
+
+/-- The translated Byte Sequence parser agrees with the RFC model on acceptance
+    and returns the encoded body span and the position after the closing colon. -/
+theorem byte_sequence_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
+    (opening : input.val.drop reader.at.val = 58#u8 :: body) :
+    ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      match StructuredFields.bare (':' :: body.map charOf) with
+      | some (.bytes value, tail) =>
+        ∃ start finish : Usize, result = .Ok (.Bytes ⟨start, finish⟩) ∧
+          start.val = reader.at.val + 1 ∧ start.val ≤ finish.val ∧ finish.val + 1 = next.at.val ∧
+          next.at.val ≤ input.val.length ∧ (input.val.drop next.at.val).map charOf = tail ∧
+          StructuredFields.decode64
+            (((input.val.drop start.val).take (finish.val - start.val)).map charOf) = some value
+      | _ => result = .Err .Syntax := by
+  obtain ⟨result, next, run, used, _, _, model⟩ := byte_sequence_refines_bounded reader input body opening
+  exact ⟨result, next, run, used, model⟩
 
 /-- The translated payload validator accepts exactly the RFC-decodable
     Base64 bodies and reports the number of unpadded digits. -/

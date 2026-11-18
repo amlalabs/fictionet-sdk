@@ -122,12 +122,14 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
     ∃ result stop,
       sf.Reader.digits_loop pos used input limit start value (remaining.head?.getD 0#u8) =
         .ok (result, stop) ∧
+      pos.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧ stop.val ≤ start.val + limit.val ∧
       DigitResult input start stop limit.val (scanned ++ read.1) read.2 result := by
   induction remaining generalizing pos scanned value with
   | nil =>
     obtain ⟨result, run, correct⟩ := digits_stop input start pos value limit.val scanned []
       cursor inside (by simp [drop]) limitBound mag magBound
-    exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [sf.digit, bind_ok, run], by
+    exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [sf.digit, bind_ok, run],
+      Nat.le_refl _, inside, by omega, by
       simpa [StructuredFields.takeWhile] using correct⟩
   | cons c rest ih =>
     cases digit : StructuredFields.digits (charOf c) with
@@ -135,7 +137,7 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
       obtain ⟨result, run, correct⟩ := digits_stop input start pos value limit.val scanned
         ((c :: rest).map charOf) cursor inside (by rw [drop]) limitBound mag magBound
       exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [digit_classifier, digit, bind_ok, run],
-        by simpa [StructuredFields.takeWhile, digit] using correct⟩
+        Nat.le_refl _, inside, by omega, by simpa [StructuredFields.takeWhile, digit] using correct⟩
     | true =>
       obtain ⟨count, sub, diff⟩ := returns (Usize.sub_spec (x := pos) (y := start) (by scalar_tac))
       have countVal : count.val = scanned.length := by
@@ -143,7 +145,7 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
         omega
       by_cases full : count = limit
       · have filled : scanned.length = limit.val := countVal.symm.trans (congrArg UScalar.val full)
-        refine ⟨.Err .Syntax, pos, ?_, ?_⟩
+        refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, by omega, ?_⟩
         · rw [sf.Reader.digits_loop]
           simp [digit_classifier, digit, bind_ok, sub, full]
         · rw [List.map_cons, StructuredFields.takeWhile]
@@ -172,9 +174,9 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
           clear acc
           have digitSmall : Int.ofNat (c.val - 48) ≤ 9 := by change ((c.val - 48 : Nat) : Int) ≤ 9; omega
           omega
-        obtain ⟨result, stop, run, correct⟩ := ih nextPos (scanned ++ [charOf c]) nextValue
+        obtain ⟨result, stop, run, progressed, bounded, scannedBounded, correct⟩ := ih nextPos (scanned ++ [charOf c]) nextValue
           (by simp; omega) nextInside nextDrop (by simp; omega) acc accBound
-        refine ⟨result, stop, ?_, ?_⟩
+        refine ⟨result, stop, ?_, by omega, bounded, scannedBounded, ?_⟩
         · rw [sf.Reader.digits_loop]
           simp only [List.head?_cons, Option.getD_some, digit_classifier, digit, bind_ok, ite_true,
             sub, full, ite_false]
@@ -192,12 +194,15 @@ theorem digits_refines (reader : sf.Reader) (input : Slice U8) (limit : Usize)
     (inside : reader.at.val ≤ input.val.length) (limitSmall : limit.val ≤ 15) :
     let read := StructuredFields.takeWhile StructuredFields.digits ((input.val.drop reader.at.val).map charOf)
     ∃ result next, sf.Reader.digits reader input limit = .ok (result, next) ∧
-      next.used = reader.used ∧ DigitResult input reader.at next.at limit.val read.1 read.2 result := by
-  obtain ⟨result, stop, run, correct⟩ := digits_loop_refines input reader.used reader.at limit limitSmall
+      next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      next.at.val ≤ reader.at.val + limit.val ∧
+      DigitResult input reader.at next.at limit.val read.1 read.2 result := by
+  obtain ⟨result, stop, run, forward, bounded, scannedBounded, correct⟩ := digits_loop_refines input reader.used reader.at limit limitSmall
     (input.val.drop reader.at.val) reader.at [] 0#i64 (by simp) inside rfl (by simp)
     (by simp [StructuredFields.numberValue]) (by decide)
   exact ⟨result, { reader with «at» := stop },
-    by simp only [sf.Reader.digits, sf.Reader.peek, byte_from_drop, run, bind_ok]; rfl, rfl, by simpa using correct⟩
+    by simp only [sf.Reader.digits, sf.Reader.peek, byte_from_drop, run, bind_ok]; rfl, rfl,
+    forward, bounded, scannedBounded, by simpa using correct⟩
 
 private theorem branch_success {α : Type} (x : α) :
     core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok x) =
@@ -323,7 +328,8 @@ private theorem read_sign (input : Slice U8) (reader : sf.Reader)
         let pos ← reader.at + 1#usize
         Result.ok ({ reader with «at» := pos }, (-1)#i64)
       else Result.ok (reader, 1#i64)) = .ok (unsignedReader, sign) ∧
-      unsignedReader.at.val ≤ input.val.length ∧ unsignedReader.used = reader.used ∧
+      reader.at.val ≤ unsignedReader.at.val ∧ unsignedReader.at.val ≤ input.val.length ∧
+      unsignedReader.used = reader.used ∧
       sign.val = (if negative then -1 else 1) ∧
       StructuredFields.numberSign ((input.val.drop reader.at.val).map charOf) =
         (negative, (input.val.drop unsignedReader.at.val).map charOf) := by
@@ -332,18 +338,18 @@ private theorem read_sign (input : Slice U8) (reader : sf.Reader)
   rw [read]
   generalize drop : input.val.drop reader.at.val = remaining
   cases remaining with
-  | nil => exact ⟨0#u8, reader, 1#i64, false, rfl, by simp, inside, rfl, rfl,
+  | nil => exact ⟨0#u8, reader, 1#i64, false, rfl, by simp, Nat.le_refl _, inside, rfl, rfl,
       by simp [drop, StructuredFields.numberSign]⟩
   | cons c rest =>
     by_cases negative : c = 45#u8
     · subst c
-      obtain ⟨pos, inc, _, restEq, bound⟩ := next_octet input reader.at 45#u8 rest drop
-      refine ⟨45#u8, { reader with «at» := pos }, (-1)#i64, true, rfl, ?_, bound, rfl, rfl, ?_⟩
+      obtain ⟨pos, inc, advanced, restEq, bound⟩ := next_octet input reader.at 45#u8 rest drop
+      refine ⟨45#u8, { reader with «at» := pos }, (-1)#i64, true, rfl, ?_, by change reader.at.val ≤ pos.val; omega, bound, rfl, rfl, ?_⟩
       · simp [inc]
       · simp only [List.map_cons, show charOf 45#u8 = '-' from rfl, StructuredFields.numberSign.eq_1,
           restEq]
     · have noMinus : charOf c ≠ '-' := fun eq => negative ((char_eq c 45#u8).mp eq)
-      refine ⟨c, reader, 1#i64, false, rfl, by simp [negative], inside, rfl, rfl, ?_⟩
+      refine ⟨c, reader, 1#i64, false, rfl, by simp [negative], Nat.le_refl _, inside, rfl, rfl, ?_⟩
       rw [drop, List.map_cons, StructuredFields.numberSign.eq_2]
       intro _ eq
       exact noMinus (List.cons.inj eq).1
@@ -367,11 +373,12 @@ private theorem numberTail_decimal (negative : Bool) (whole frac suffix afterDot
 theorem number_refines (reader : sf.Reader) (input : Slice U8)
     (inside : reader.at.val ≤ input.val.length) :
     ∃ result next, sf.Reader.number reader input = .ok (result, next) ∧
-      next.used = reader.used ∧ NumericResult input next
+      next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      NumericResult input next
         (StructuredFields.number ((input.val.drop reader.at.val).map charOf)) result := by
-  obtain ⟨octet, unsignedReader, sign, negative, signPeek, signRun, coreBound, coreUsed, signVal, signSpec⟩ :=
+  obtain ⟨octet, unsignedReader, sign, negative, signPeek, signRun, coreLow, coreBound, coreUsed, signVal, signSpec⟩ :=
     read_sign input reader inside
-  obtain ⟨wholeResult, afterWhole, wholeRun, wholeUsed, wholeCorrect⟩ :=
+  obtain ⟨wholeResult, afterWhole, wholeRun, wholeUsed, wholeLow, wholeHigh, _, wholeCorrect⟩ :=
     digits_refines unsignedReader input 15#usize coreBound (by decide)
   generalize scanEq : StructuredFields.takeWhile StructuredFields.digits
     ((input.val.drop unsignedReader.at.val).map charOf) = scan at wholeCorrect
@@ -420,20 +427,22 @@ theorem number_refines (reader : sf.Reader) (input : Slice U8)
         let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           sf.Bare (core.convert.FromSame sf.Error) residual
         Result.ok (error, after)) = Result.ok (result, next) ∧
-      next.used = reader.used ∧ NumericResult input next
+      next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      NumericResult input next
         (if whole.isEmpty then none else StructuredFields.numberTail negative whole tail) result
   rw [wholeRun]
   have kept := wholeUsed.trans coreUsed
+  have reached := coreLow.trans wholeLow
   change DigitResult input unsignedReader.at afterWhole.at 15 whole tail wholeResult at wholeCorrect
   by_cases empty : whole.isEmpty = true
   · have refusal : wholeResult = .Err .Syntax := by simpa [DigitResult, empty] using wholeCorrect
-    refine ⟨.Err .Syntax, afterWhole, ?_, kept, ?_⟩
+    refine ⟨.Err .Syntax, afterWhole, ?_, kept, reached, wholeHigh, ?_⟩
     · simp [bind_ok, refusal, branch_syntax, residual_syntax]
     · simp [empty, NumericResult]
   · by_cases tooLong : 15 < whole.length
     · have refusal : wholeResult = .Err .Syntax := by
         simpa [DigitResult, empty, tooLong] using wholeCorrect
-      refine ⟨.Err .Syntax, afterWhole, ?_, kept, ?_⟩
+      refine ⟨.Err .Syntax, afterWhole, ?_, kept, reached, wholeHigh, ?_⟩
       · simp [bind_ok, refusal, branch_syntax, residual_syntax]
       · simp [empty, numberTail_overlong negative whole tail tooLong, NumericResult]
     have short : whole.length ≤ 15 := by omega
@@ -465,18 +474,21 @@ theorem number_refines (reader : sf.Reader) (input : Slice U8)
             StructuredFields.numberTail negative whole tail = none := by
           simp [exactTail, StructuredFields.numberTail, not_le.mpr tooMany]
         have countTooLarge : 12 < count.val := by omega
-        refine ⟨.Err .Syntax, afterWhole, ?_, kept, ?_⟩
+        refine ⟨.Err .Syntax, afterWhole, ?_, kept, reached, wholeHigh, ?_⟩
         · simp [bind_ok, branch_success, peek, point, countTooLarge]
         · simp [empty, noDecimal, NumericResult]
       have wholeFits : whole.length ≤ 12 := by omega
       have countFits : count.val ≤ 12 := by omega
-      obtain ⟨pos, inc, _, remainder, nextBound⟩ :=
+      obtain ⟨pos, inc, dotStep, remainder, nextBound⟩ :=
         next_octet input afterWhole.at 46#u8 rest afterDot
       let fractionReader : sf.Reader := { afterWhole with «at» := pos }
-      obtain ⟨fractionResult, doneReader, fractionRun, fractionUsed, fractionCorrect⟩ :=
+      obtain ⟨fractionResult, doneReader, fractionRun, fractionUsed, fractionLow, fractionHigh, _, fractionCorrect⟩ :=
         digits_refines fractionReader input 3#usize nextBound (by decide)
       change sf.Reader.digits { afterWhole with «at» := pos } input 3#usize =
         .ok (fractionResult, doneReader) at fractionRun
+      have lower : reader.at.val ≤ doneReader.at.val := by
+        change pos.val ≤ doneReader.at.val at fractionLow
+        omega
       have doneUsed : doneReader.used = reader.used := fractionUsed.trans kept
       have predictFraction : input.val.drop fractionReader.at.val = rest := remainder
       simp only [predictFraction] at fractionCorrect
@@ -488,14 +500,14 @@ theorem number_refines (reader : sf.Reader) (input : Slice U8)
       · have refuse : fractionResult = .Err .Syntax := by
           simpa [DigitResult, fractionEmpty] using fractionCorrect
         have fracZero : frac.length = 0 := by simpa using fractionEmpty
-        refine ⟨.Err .Syntax, doneReader, ?_, doneUsed, ?_⟩
+        refine ⟨.Err .Syntax, doneReader, ?_, doneUsed, lower, fractionHigh, ?_⟩
         · simp [bind_ok, branch_success, peek, point, countFits, inc, fractionRun,
             refuse, branch_syntax, residual_syntax]
         · simp [empty, exactTail, StructuredFields.numberTail, fractionEq, fracZero, NumericResult]
       by_cases fractionLong : 3 < frac.length
       · have refuse : fractionResult = .Err .Syntax := by
           simpa [DigitResult, fractionEmpty, fractionLong] using fractionCorrect
-        refine ⟨.Err .Syntax, doneReader, ?_, doneUsed, ?_⟩
+        refine ⟨.Err .Syntax, doneReader, ?_, doneUsed, lower, fractionHigh, ?_⟩
         · simp [bind_ok, branch_success, peek, point, countFits, inc, fractionRun,
             refuse, branch_syntax, residual_syntax]
         · simp [empty, exactTail, StructuredFields.numberTail, fractionEq,
@@ -518,7 +530,7 @@ theorem number_refines (reader : sf.Reader) (input : Slice U8)
       obtain ⟨w', f', total, wRun, fRun, add, totalVal⟩ :=
         decimal_arithmetic w f scale _ _ _ wVal fVal scaleVal bounded
       obtain ⟨out, outRun, outVal⟩ := signed_mul negative sign total _ signVal totalVal bounded
-      refine ⟨.Ok (.Decimal out), doneReader, ?_, doneUsed, ?_⟩
+      refine ⟨.Ok (.Decimal out), doneReader, ?_, doneUsed, lower, fractionHigh, ?_⟩
       · simp [bind_ok, branch_success, peek, point, countFits, inc, fractionRun,
           scaleRun, wRun, fRun, add, outRun]
       · simp only [empty, exactTail,
@@ -541,7 +553,7 @@ theorem number_refines (reader : sf.Reader) (input : Slice U8)
         apply UScalar.eq_imp
         exact eq
       obtain ⟨out, outRun, outVal⟩ := signed_mul negative sign w _ signVal wVal wMax
-      refine ⟨.Ok (.Integer out), afterWhole, ?_, kept, ?_⟩
+      refine ⟨.Ok (.Integer out), afterWhole, ?_, kept, reached, wholeHigh, ?_⟩
       · simp [bind_ok, branch_success, peek, notDot, outRun]
       · simp only [empty,
           numberTail_integer negative whole tail short wMax nonDot]
@@ -552,16 +564,20 @@ theorem number_refines (reader : sf.Reader) (input : Slice U8)
 theorem date_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
     (opening : input.val.drop reader.at.val = 64#u8 :: body) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧
-      next.used = reader.used ∧ NumericResult input next
+      next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      NumericResult input next
         (StructuredFields.bare ((input.val.drop reader.at.val).map charOf)) result := by
-  obtain ⟨pos, inc, _, bodyEq, inside⟩ := next_octet input reader.at 64#u8 body opening
+  obtain ⟨pos, inc, step, bodyEq, inside⟩ := next_octet input reader.at 64#u8 body opening
   have peek : sf.Reader.peek reader input = .ok 64#u8 := by
     simp only [sf.Reader.peek, byte_from_drop, opening, List.head?_cons, Option.getD_some]
   let unsignedReader := { reader with «at» := pos }
-  obtain ⟨result, next, run, kept, correct⟩ := number_refines unsignedReader input inside
+  obtain ⟨result, next, run, kept, low, high, correct⟩ := number_refines unsignedReader input inside
   change NumericResult input next (StructuredFields.number ((input.val.drop pos.val).map charOf)) result
     at correct
   rw [bodyEq] at correct
+  have lower : reader.at.val ≤ next.at.val := by
+    change pos.val ≤ next.at.val at low
+    omega
   have start : sf.Reader.bare reader input = sf.Reader.date reader input := by
     simp only [sf.Reader.bare, peek, bind_ok]
     rfl
@@ -572,7 +588,7 @@ theorem date_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
   cases parsed : StructuredFields.number (body.map charOf) with
   | none =>
     simp only [parsed, NumericResult] at correct
-    refine ⟨.Err .Syntax, next, ?_, kept, ?_⟩
+    refine ⟨.Err .Syntax, next, ?_, kept, lower, high, ?_⟩
     · simp [bind_ok, correct, branch_syntax, residual_syntax]
     · simp [show charOf 64#u8 = '@' by rfl, StructuredFields.bare, parsed, NumericResult]
   | some value =>
@@ -582,13 +598,13 @@ theorem date_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
     cases value with
     | integer n =>
       obtain ⟨out, rfl, eq⟩ := numeric
-      refine ⟨.Ok (.Date out), next, by simp [bind_ok, branch_success], kept, ?_⟩
+      refine ⟨.Ok (.Date out), next, by simp [bind_ok, branch_success], kept, lower, high, ?_⟩
       simpa [show charOf 64#u8 = '@' by rfl, StructuredFields.bare, parsed, NumericResult] using
         (show _ ∧ _ ∧ ∃ o, (.Ok (.Date out) : core.result.Result sf.Bare sf.Error) = .Ok (.Date o) ∧
           o.val = n from ⟨suffix, bounded, out, rfl, eq⟩)
     | decimal n =>
       obtain ⟨_, rfl, _⟩ := numeric
-      exact ⟨.Err .Syntax, next, by simp [bind_ok, branch_success], kept, by
+      exact ⟨.Err .Syntax, next, by simp [bind_ok, branch_success], kept, lower, high, by
         simp [show charOf 64#u8 = '@' by rfl, StructuredFields.bare, parsed, NumericResult]⟩
     | date n =>
       exfalso
@@ -618,7 +634,8 @@ theorem number_bare_refines (reader : sf.Reader) (input : Slice U8) (c : U8) (bo
     (opening : input.val.drop reader.at.val = c :: body)
     (numeric : charOf c = '-' ∨ StructuredFields.digits (charOf c) = true) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧
-      next.used = reader.used ∧ NumericResult input next
+      next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      NumericResult input next
         (StructuredFields.bare ((input.val.drop reader.at.val).map charOf)) result := by
   have inside : reader.at.val ≤ input.val.length := by
     by_contra! past

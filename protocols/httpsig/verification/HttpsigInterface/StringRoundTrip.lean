@@ -415,6 +415,29 @@ theorem parsed_string_canonical (reader : sf.Reader) (input : Slice U8)
       rw [← List.drop_drop, List.drop_left]
       rfl
 
+/-- The RFC value obtained from a parsed String span agrees with the value
+    obtained from the original input, and the span consumes no suffix. -/
+theorem parsed_string_span_value (reader : sf.Reader) (input : Slice U8)
+    (span : sf.Span) (next : sf.Reader) (value tail : List Char)
+    (run : sf.Reader.bare reader input = .ok (.Ok (.String span), next))
+    (parsed : StructuredFields.parseString ((input.val.drop (reader.at.val + 1)).map charOf) =
+      some (value, tail)) :
+    StructuredFields.parseString
+      ((input.val.slice span.start.val span.end.val).map charOf ++ ['"']) = some (value, []) ∧
+    (input.val.drop next.at.val).map charOf = tail := by
+  obtain ⟨bytes, suffix, valid, _, _, slice, opening, remaining, _⟩ :=
+    parsed_string_canonical reader input span next run
+  have source : StructuredFields.parseString ((input.val.drop (reader.at.val + 1)).map charOf) =
+      some (bytes.map charOf, suffix.map charOf) := by
+    rw [← List.drop_drop, opening]
+    simpa only [List.cons_append, List.drop_one, List.tail_cons, List.map_append, List.map_cons,
+      escape_body, show charOf 34#u8 = '"' by rfl] using
+      StructuredFields.parseString_roundTrip (bytes.map charOf) (suffix.map charOf) valid
+  rw [source, Option.some.injEq, Prod.mk.injEq] at parsed
+  obtain ⟨rfl, rfl⟩ := parsed
+  rw [slice, escape_body, remaining]
+  exact ⟨StructuredFields.parseString_roundTrip (bytes.map charOf) [] valid, rfl⟩
+
 /-- A successful translated String Bare parse can be serialized and parsed
     again with the same RFC String value when the output has room. -/
 theorem parsed_string_roundTrip (reader : sf.Reader) (input out : Slice U8)
