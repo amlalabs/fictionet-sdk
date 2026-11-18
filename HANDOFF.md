@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 12)
+# TCP engine lane: handoff (2026-11-18, round 13)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -729,6 +729,50 @@ Round 12 (the chain's round 10; Fable check of round 11's statements):
    mathlib's post-update hooks), the kernel OOM killer in the build slice
    at 15:00:06: the same infrastructure failure as rounds 5 to 11, before
    any TCP file was checked. The coordinator needs to gate this tip.
+
+Round 13 (the chain's round 11; Fable check of round 12, 1e49b3f744..abcff93569):
+70. Fable finding 1 (run_stamps only for `Run` with decoded arrivals, while
+   Rel is over `shell`, whose AssumesBelow is True): fixed in dad8949ec4,
+   `TcpEngineSpec/ShellStamps.lean`. `shell_estamp`, `shell_stamped`,
+   `shell_stamps`: `(shell src engineReserve start).init start → Run start
+   s →` E10 (stale and keyed) for `s.engine.tcb`, with no premise on the
+   arrivals. Neither of Fable's two routes was needed: `step_stamped` keeps
+   its `Side S Y D` premise, and the shell invariant carries `Side` with an
+   arrival bound `Y` that each step widens to the size of the event it
+   takes (`eventSize`, `Side.widenY`; `Y` only bounds the retained SYN).
+   The lemmas mirror the `Mid` lemmas of ShellInv.lean part by part
+   (Clock, TakeBelow, TakeAbove, Takes, Sends, Delivers, Settle, StepWith)
+   and take each enqueue's `Fits` from them. Stated for `engineReserve`,
+   as `shell_laws` is (the reserve the Rust uses; Fits is not kept for a
+   smaller one, item 43). The claim in item 4 of the old "What remains"
+   (EngineStamped through the top theorem's Inv) is replaced: the cores
+   get `Body.stale`'s spec half from `shell_stamps` of the run.
+71. Fable finding 2 (plainWorld pinned to F() = 0 and 0.0.0.0:0): fixed in
+   dad8949ec4. `plainWorld src pair` for any ISS source and pair (the
+   services draw `wireSeq ((src.forPair pair).at now)`); `world_for src
+   pair : ∃ W, W.source = src ∧ W.pair = pair`, so every `Keyed` family and
+   every real pair has a World.
+72. Fable finding 3 (no `Rel` built), first half: fixed in b58ba9b12f.
+   `View/TcbOf.lean`: `tcbOf base t` (every TcbRel field read off the
+   engine TCB) and `tcbRel_tcbOf` (every line of TcbRel from `TcbOk`: the
+   engine's own invariants). `RelWitness.lean`: `established_rel src pair :
+   ∃ s a, Rel (plainWorld src pair) s a ∧ ESTABLISHED ∧ ready ≠ [] ∧ held ≠
+   [] ∧ one outstanding entry ∧ liveStamps ≠ [] ∧ currentBoard ≠ []`: the
+   window the translated code builds (retain_retain_drain, now also giving
+   its start and held word), one entry [100, 104) with a timestamp record
+   and its text in the gather ring, one SACK range [102, 104) marked on the
+   scoreboard, empty queues and timer table from the translated `new`s.
+   Second half (the start, `Tcp.new ... = ok (some s) → Rel ∧ init`): see
+   "What remains".
+73. Astra hourly 14:41 TCP-H1 (Rel never tied the gather ring's allocation
+   to the TCB): confirmed (`Ranges::new(send_capacity)` at lib.rs, never
+   resized; RangesView only bounded `gathered` by the vector length) and
+   fixed in dad8949ec4: `Body.gather : s.ranges.gather.val.length =
+   t.sendCapacity`. The rest of the finding (frame the length through
+   push/release/reset; gathered ≤ retained ≤ unsent + flight, so a write
+   passing the guard fits on the copy path) is a fact the write core needs:
+   it goes with the Send fork's `Ranges::push` proof. Astra hourly 14:41
+   CROSS-H1 is about HTTP/3 and MPTCP: not this lane.
 
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.

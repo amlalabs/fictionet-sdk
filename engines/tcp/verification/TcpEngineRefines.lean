@@ -24,3 +24,4 @@ import TcpEngineRefines.RetryBelow
 import TcpEngineRefines.Examples
 import TcpEngineRefines.View.TcbOf
 import TcpEngineRefines.RelWitness
+import TcpEngineRefines.Valid
