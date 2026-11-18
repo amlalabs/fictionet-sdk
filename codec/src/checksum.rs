@@ -84,11 +84,17 @@ impl Bytewise for Internet {
 /// The bytes `total_le` sums at once: 2^30, so under 2^27 words.
 const BLOCK_BYTES: usize = 1_073_741_824;
 
-/// Below this many bytes `total_le` takes `sum_short`, a carry chain of at
-/// most three 8-byte words and a 4- and a 2-byte one: the vectorized loop
-/// needs 32 bytes to run once. Up to 72 the chain costs fewer instructions
-/// on x86-64, but its latency makes 64 bytes slower on Apple M4.
-const SHORT_BYTES: usize = 32;
+/// Below this many bytes `total_le` takes `sum_short`, one carry chain of
+/// 8-byte words and a 4- and a 2-byte one. On x86-64 the vectorized loop
+/// takes over at 32 bytes, where it first runs. On aarch64 the widening
+/// loop has nothing to vectorize below 64 bytes and lost to smoltcp at 40
+/// on the M2 Max, so the chain runs up to 48 there; at 64 the chain's
+/// latency lost to the vector loop on the M4.
+const SHORT_BYTES: usize = if cfg!(target_arch = "aarch64") {
+    48
+} else {
+    32
+};
 
 /// The sum of the little-endian 16-bit words of `bytes`, an odd last byte
 /// left out, as a number that folds as that sum does.
