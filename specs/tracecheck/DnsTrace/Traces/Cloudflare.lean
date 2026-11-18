@@ -24,19 +24,9 @@ def cf01QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf01ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf01ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 36460⟩
 
-theorem cf01_query : ¬ QueryConforms cf01Query := by decide +kernel
+theorem cf01_query : QueryConforms cf01Query := by decide +kernel
 
-theorem cf01_query_clauses : queryFailures cf01Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf01_query_without_ad_cd : QueryConforms (clearAdCd cf01Query) := by decide +kernel
-
-theorem cf01_reply : ¬ UdpAnswerConforms cf01Query cf01Reply := by decide +kernel
-
-theorem cf01_reply_clauses : udpAnswerFailures cf01Query cf01Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf01_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf01Query) (clearAdCd cf01Reply) := by decide +kernel
+theorem cf01_reply : UdpAnswerConforms cf01Query cf01Reply := by decide +kernel
 
 theorem cf01_match : UdpReplyMatches cf01Query cf01Reply cf01QuerySrc cf01QueryDst cf01ReplySrc cf01ReplyDst := by decide +kernel
 
@@ -60,19 +50,9 @@ def cf02QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf02ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf02ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 47529⟩
 
-theorem cf02_query : ¬ QueryConforms cf02Query := by decide +kernel
+theorem cf02_query : QueryConforms cf02Query := by decide +kernel
 
-theorem cf02_query_clauses : queryFailures cf02Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf02_query_without_ad_cd : QueryConforms (clearAdCd cf02Query) := by decide +kernel
-
-theorem cf02_reply : ¬ UdpAnswerConforms cf02Query cf02Reply := by decide +kernel
-
-theorem cf02_reply_clauses : udpAnswerFailures cf02Query cf02Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf02_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf02Query) (clearAdCd cf02Reply) := by decide +kernel
+theorem cf02_reply : UdpAnswerConforms cf02Query cf02Reply := by decide +kernel
 
 theorem cf02_match : UdpReplyMatches cf02Query cf02Reply cf02QuerySrc cf02QueryDst cf02ReplySrc cf02ReplyDst := by decide +kernel
 
@@ -95,19 +75,9 @@ def cf03QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf03ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf03ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 46918⟩
 
-theorem cf03_query : ¬ QueryConforms cf03Query := by decide +kernel
+theorem cf03_query : QueryConforms cf03Query := by decide +kernel
 
-theorem cf03_query_clauses : queryFailures cf03Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf03_query_without_ad_cd : QueryConforms (clearAdCd cf03Query) := by decide +kernel
-
-theorem cf03_reply : ¬ UdpAnswerConforms cf03Query cf03Reply := by decide +kernel
-
-theorem cf03_reply_clauses : udpAnswerFailures cf03Query cf03Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf03_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf03Query) (clearAdCd cf03Reply) := by decide +kernel
+theorem cf03_reply : UdpAnswerConforms cf03Query cf03Reply := by decide +kernel
 
 theorem cf03_match : UdpReplyMatches cf03Query cf03Reply cf03QuerySrc cf03QueryDst cf03ReplySrc cf03ReplyDst := by decide +kernel
 
@@ -129,19 +99,9 @@ def cf04QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf04ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf04ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 38940⟩
 
-theorem cf04_query : ¬ QueryConforms cf04Query := by decide +kernel
+theorem cf04_query : QueryConforms cf04Query := by decide +kernel
 
-theorem cf04_query_clauses : queryFailures cf04Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf04_query_without_ad_cd : QueryConforms (clearAdCd cf04Query) := by decide +kernel
-
-theorem cf04_reply : ¬ UdpAnswerConforms cf04Query cf04Reply := by decide +kernel
-
-theorem cf04_reply_clauses : udpAnswerFailures cf04Query cf04Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf04_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf04Query) (clearAdCd cf04Reply) := by decide +kernel
+theorem cf04_reply : UdpAnswerConforms cf04Query cf04Reply := by decide +kernel
 
 theorem cf04_match : UdpReplyMatches cf04Query cf04Reply cf04QuerySrc cf04QueryDst cf04ReplySrc cf04ReplyDst := by decide +kernel
 
@@ -166,19 +126,9 @@ def cf05QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf05ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf05ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 57287⟩
 
-theorem cf05_query : ¬ QueryConforms cf05Query := by decide +kernel
+theorem cf05_query : QueryConforms cf05Query := by decide +kernel
 
-theorem cf05_query_clauses : queryFailures cf05Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf05_query_without_ad_cd : QueryConforms (clearAdCd cf05Query) := by decide +kernel
-
-theorem cf05_reply : ¬ UdpAnswerConforms cf05Query cf05Reply := by decide +kernel
-
-theorem cf05_reply_clauses : udpAnswerFailures cf05Query cf05Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf05_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf05Query) (clearAdCd cf05Reply) := by decide +kernel
+theorem cf05_reply : UdpAnswerConforms cf05Query cf05Reply := by decide +kernel
 
 theorem cf05_match : UdpReplyMatches cf05Query cf05Reply cf05QuerySrc cf05QueryDst cf05ReplySrc cf05ReplyDst := by decide +kernel
 
@@ -202,19 +152,9 @@ def cf06QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf06ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf06ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 49178⟩
 
-theorem cf06_query : ¬ QueryConforms cf06Query := by decide +kernel
+theorem cf06_query : QueryConforms cf06Query := by decide +kernel
 
-theorem cf06_query_clauses : queryFailures cf06Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf06_query_without_ad_cd : QueryConforms (clearAdCd cf06Query) := by decide +kernel
-
-theorem cf06_reply : ¬ UdpAnswerConforms cf06Query cf06Reply := by decide +kernel
-
-theorem cf06_reply_clauses : udpAnswerFailures cf06Query cf06Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf06_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf06Query) (clearAdCd cf06Reply) := by decide +kernel
+theorem cf06_reply : UdpAnswerConforms cf06Query cf06Reply := by decide +kernel
 
 theorem cf06_match : UdpReplyMatches cf06Query cf06Reply cf06QuerySrc cf06QueryDst cf06ReplySrc cf06ReplyDst := by decide +kernel
 
@@ -239,19 +179,9 @@ def cf07QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf07ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf07ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 33311⟩
 
-theorem cf07_query : ¬ QueryConforms cf07Query := by decide +kernel
+theorem cf07_query : QueryConforms cf07Query := by decide +kernel
 
-theorem cf07_query_clauses : queryFailures cf07Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf07_query_without_ad_cd : QueryConforms (clearAdCd cf07Query) := by decide +kernel
-
-theorem cf07_reply : ¬ UdpAnswerConforms cf07Query cf07Reply := by decide +kernel
-
-theorem cf07_reply_clauses : udpAnswerFailures cf07Query cf07Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf07_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf07Query) (clearAdCd cf07Reply) := by decide +kernel
+theorem cf07_reply : UdpAnswerConforms cf07Query cf07Reply := by decide +kernel
 
 theorem cf07_match : UdpReplyMatches cf07Query cf07Reply cf07QuerySrc cf07QueryDst cf07ReplySrc cf07ReplyDst := by decide +kernel
 
@@ -278,19 +208,9 @@ def cf08QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf08ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf08ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 35780⟩
 
-theorem cf08_query : ¬ QueryConforms cf08Query := by decide +kernel
+theorem cf08_query : QueryConforms cf08Query := by decide +kernel
 
-theorem cf08_query_clauses : queryFailures cf08Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf08_query_without_ad_cd : QueryConforms (clearAdCd cf08Query) := by decide +kernel
-
-theorem cf08_reply : ¬ UdpAnswerConforms cf08Query cf08Reply := by decide +kernel
-
-theorem cf08_reply_clauses : udpAnswerFailures cf08Query cf08Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf08_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf08Query) (clearAdCd cf08Reply) := by decide +kernel
+theorem cf08_reply : UdpAnswerConforms cf08Query cf08Reply := by decide +kernel
 
 theorem cf08_match : UdpReplyMatches cf08Query cf08Reply cf08QuerySrc cf08QueryDst cf08ReplySrc cf08ReplyDst := by decide +kernel
 
@@ -318,12 +238,7 @@ def cf09QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf09ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf09ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 48034⟩
 
-theorem cf09_query : ¬ QueryConforms cf09Query := by decide +kernel
-
-theorem cf09_query_clauses : queryFailures cf09Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf09_query_without_ad_cd : QueryConforms (clearAdCd cf09Query) := by decide +kernel
+theorem cf09_query : QueryConforms cf09Query := by decide +kernel
 
 theorem cf09_reply : UdpAnswerConforms cf09Query cf09Reply := by decide +kernel
 
@@ -351,19 +266,9 @@ def cf10QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf10ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf10ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 51465⟩
 
-theorem cf10_query : ¬ QueryConforms cf10Query := by decide +kernel
+theorem cf10_query : QueryConforms cf10Query := by decide +kernel
 
-theorem cf10_query_clauses : queryFailures cf10Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf10_query_without_ad_cd : QueryConforms (clearAdCd cf10Query) := by decide +kernel
-
-theorem cf10_reply : ¬ UdpAnswerConforms cf10Query cf10Reply := by decide +kernel
-
-theorem cf10_reply_clauses : udpAnswerFailures cf10Query cf10Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf10_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf10Query) (clearAdCd cf10Reply) := by decide +kernel
+theorem cf10_reply : UdpAnswerConforms cf10Query cf10Reply := by decide +kernel
 
 theorem cf10_match : UdpReplyMatches cf10Query cf10Reply cf10QuerySrc cf10QueryDst cf10ReplySrc cf10ReplyDst := by decide +kernel
 
@@ -386,12 +291,7 @@ def cf11QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf11ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf11ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 47047⟩
 
-theorem cf11_query : ¬ QueryConforms cf11Query := by decide +kernel
-
-theorem cf11_query_clauses : queryFailures cf11Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf11_query_without_ad_cd : QueryConforms (clearAdCd cf11Query) := by decide +kernel
+theorem cf11_query : QueryConforms cf11Query := by decide +kernel
 
 theorem cf11_reply : UdpAnswerConforms cf11Query cf11Reply := by decide +kernel
 
@@ -417,12 +317,7 @@ def cf12QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf12ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf12ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 49281⟩
 
-theorem cf12_query : ¬ QueryConforms cf12Query := by decide +kernel
-
-theorem cf12_query_clauses : queryFailures cf12Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf12_query_without_ad_cd : QueryConforms (clearAdCd cf12Query) := by decide +kernel
+theorem cf12_query : QueryConforms cf12Query := by decide +kernel
 
 theorem cf12_reply : UdpAnswerConforms cf12Query cf12Reply := by decide +kernel
 
@@ -447,12 +342,7 @@ def cf13QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf13ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf13ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 53421⟩
 
-theorem cf13_query : ¬ QueryConforms cf13Query := by decide +kernel
-
-theorem cf13_query_clauses : queryFailures cf13Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf13_query_without_ad_cd : QueryConforms (clearAdCd cf13Query) := by decide +kernel
+theorem cf13_query : QueryConforms cf13Query := by decide +kernel
 
 theorem cf13_reply : UdpAnswerConforms cf13Query cf13Reply := by decide +kernel
 
@@ -484,19 +374,9 @@ def cf14QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf14ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf14ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 33632⟩
 
-theorem cf14_query : ¬ QueryConforms cf14Query := by decide +kernel
+theorem cf14_query : QueryConforms cf14Query := by decide +kernel
 
-theorem cf14_query_clauses : queryFailures cf14Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf14_query_without_ad_cd : QueryConforms (clearAdCd cf14Query) := by decide +kernel
-
-theorem cf14_reply : ¬ UdpAnswerConforms cf14Query cf14Reply := by decide +kernel
-
-theorem cf14_reply_clauses : udpAnswerFailures cf14Query cf14Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf14_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf14Query) (clearAdCd cf14Reply) := by decide +kernel
+theorem cf14_reply : UdpAnswerConforms cf14Query cf14Reply := by decide +kernel
 
 theorem cf14_match : UdpReplyMatches cf14Query cf14Reply cf14QuerySrc cf14QueryDst cf14ReplySrc cf14ReplyDst := by decide +kernel
 
@@ -516,19 +396,9 @@ def cf15QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf15ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf15ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 55590⟩
 
-theorem cf15_query : ¬ QueryConforms cf15Query := by decide +kernel
+theorem cf15_query : QueryConforms cf15Query := by decide +kernel
 
-theorem cf15_query_clauses : queryFailures cf15Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf15_query_without_ad_cd : QueryConforms (clearAdCd cf15Query) := by decide +kernel
-
-theorem cf15_reply : ¬ UdpAnswerConforms cf15Query cf15Reply := by decide +kernel
-
-theorem cf15_reply_clauses : udpAnswerFailures cf15Query cf15Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf15_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf15Query) (clearAdCd cf15Reply) := by decide +kernel
+theorem cf15_reply : UdpAnswerConforms cf15Query cf15Reply := by decide +kernel
 
 theorem cf15_match : UdpReplyMatches cf15Query cf15Reply cf15QuerySrc cf15QueryDst cf15ReplySrc cf15ReplyDst := by decide +kernel
 
@@ -551,19 +421,9 @@ def cf16QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf16ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf16ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 52912⟩
 
-theorem cf16_query : ¬ QueryConforms cf16Query := by decide +kernel
+theorem cf16_query : QueryConforms cf16Query := by decide +kernel
 
-theorem cf16_query_clauses : queryFailures cf16Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf16_query_without_ad_cd : QueryConforms (clearAdCd cf16Query) := by decide +kernel
-
-theorem cf16_reply : ¬ UdpAnswerConforms cf16Query cf16Reply := by decide +kernel
-
-theorem cf16_reply_clauses : udpAnswerFailures cf16Query cf16Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf16_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cf16Query) (clearAdCd cf16Reply) := by decide +kernel
+theorem cf16_reply : UdpAnswerConforms cf16Query cf16Reply := by decide +kernel
 
 theorem cf16_match : UdpReplyMatches cf16Query cf16Reply cf16QuerySrc cf16QueryDst cf16ReplySrc cf16ReplyDst := by decide +kernel
 
@@ -589,16 +449,12 @@ def cf17ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 51243⟩
 theorem cf17_query : ¬ QueryConforms cf17Query := by decide +kernel
 
 theorem cf17_query_clauses : queryFailures cf17Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z), DnsTrace.Clause.queryVersion] := by decide +kernel
-
-theorem cf17_query_without_ad_cd : ¬ QueryConforms (clearAdCd cf17Query) := by decide +kernel
+    [DnsTrace.Clause.queryVersion] := by decide +kernel
 
 theorem cf17_reply : ¬ UdpAnswerConforms cf17Query cf17Reply := by decide +kernel
 
 theorem cf17_reply_clauses : udpAnswerFailures cf17Query cf17Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z), DnsTrace.Clause.replyVersionRcode] := by decide +kernel
-
-theorem cf17_reply_without_ad_cd : ¬ UdpAnswerConforms (clearAdCd cf17Query) (clearAdCd cf17Reply) := by decide +kernel
+    [DnsTrace.Clause.replyVersionRcode] := by decide +kernel
 
 theorem cf17_match : UdpReplyMatches cf17Query cf17Reply cf17QuerySrc cf17QueryDst cf17ReplySrc cf17ReplyDst := by decide +kernel
 
@@ -614,15 +470,9 @@ def cf18Chunks : List (Dir × Bytes) := [
   0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0xd5, 0x00, 0x04, 0x68, 0x14, 0x17, 0x9a, 0x00,
   0x00, 0x29, 0x04, 0xd0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])]
 
-theorem cf18_client : ¬ TcpClientConforms cf18Chunks := by decide +kernel
+theorem cf18_client : TcpClientConforms cf18Chunks := by decide +kernel
 
-theorem cf18_client_clauses : tcpClientFailures cf18Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
-
-theorem cf18_server : ¬ TcpServerConforms cf18Chunks := by decide +kernel
-
-theorem cf18_server_clauses : tcpServerFailures cf18Chunks =
-    [(1, DnsTrace.Clause.replySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem cf18_server : TcpServerConforms cf18Chunks := by decide +kernel
 
 /-- dig 9.20.29 to Cloudflare 1.1.1.1 over UDP (record 19 by arrival): query `google.com. TXT`, flags rd ad, header rcode 0; reply `google.com. TXT`, flags qr tc rd ra, header rcode 0. -/
 def cf19Query : Bytes :=
@@ -641,12 +491,7 @@ def cf19QueryDst : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf19ReplySrc : Endpoint := ⟨[0x01, 0x01, 0x01, 0x01], 53⟩
 def cf19ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 35585⟩
 
-theorem cf19_query : ¬ QueryConforms cf19Query := by decide +kernel
-
-theorem cf19_query_clauses : queryFailures cf19Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cf19_query_without_ad_cd : QueryConforms (clearAdCd cf19Query) := by decide +kernel
+theorem cf19_query : QueryConforms cf19Query := by decide +kernel
 
 theorem cf19_reply : UdpAnswerConforms cf19Query cf19Reply := by decide +kernel
 
@@ -734,10 +579,7 @@ def cf20Chunks : List (Dir × Bytes) := [
   0x37, 0x62, 0x61, 0x38, 0x61, 0x33, 0x62, 0x64, 0x30, 0x65, 0x00, 0x00, 0x29, 0x04, 0xd0, 0x00,
   0x00, 0x00, 0x00, 0x00, 0x00])]
 
-theorem cf20_client : ¬ TcpClientConforms cf20Chunks := by decide +kernel
-
-theorem cf20_client_clauses : tcpClientFailures cf20Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem cf20_client : TcpClientConforms cf20Chunks := by decide +kernel
 
 theorem cf20_server : TcpServerConforms cf20Chunks := by decide +kernel
 
@@ -769,12 +611,7 @@ def cfDelv21ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 41277⟩
 
 theorem cfDelv21_query : QueryConforms cfDelv21Query := by decide +kernel
 
-theorem cfDelv21_reply : ¬ UdpAnswerConforms cfDelv21Query cfDelv21Reply := by decide +kernel
-
-theorem cfDelv21_reply_clauses : udpAnswerFailures cfDelv21Query cfDelv21Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cfDelv21_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cfDelv21Query) (clearAdCd cfDelv21Reply) := by decide +kernel
+theorem cfDelv21_reply : UdpAnswerConforms cfDelv21Query cfDelv21Reply := by decide +kernel
 
 theorem cfDelv21_match : UdpReplyMatches cfDelv21Query cfDelv21Reply cfDelv21QuerySrc cfDelv21QueryDst cfDelv21ReplySrc cfDelv21ReplyDst := by decide +kernel
 
@@ -824,12 +661,7 @@ def cfDelv22ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 51309⟩
 
 theorem cfDelv22_query : QueryConforms cfDelv22Query := by decide +kernel
 
-theorem cfDelv22_reply : ¬ UdpAnswerConforms cfDelv22Query cfDelv22Reply := by decide +kernel
-
-theorem cfDelv22_reply_clauses : udpAnswerFailures cfDelv22Query cfDelv22Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cfDelv22_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cfDelv22Query) (clearAdCd cfDelv22Reply) := by decide +kernel
+theorem cfDelv22_reply : UdpAnswerConforms cfDelv22Query cfDelv22Reply := by decide +kernel
 
 theorem cfDelv22_match : UdpReplyMatches cfDelv22Query cfDelv22Reply cfDelv22QuerySrc cfDelv22QueryDst cfDelv22ReplySrc cfDelv22ReplyDst := by decide +kernel
 
@@ -861,12 +693,7 @@ def cfDelv23ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 42065⟩
 
 theorem cfDelv23_query : QueryConforms cfDelv23Query := by decide +kernel
 
-theorem cfDelv23_reply : ¬ UdpAnswerConforms cfDelv23Query cfDelv23Reply := by decide +kernel
-
-theorem cfDelv23_reply_clauses : udpAnswerFailures cfDelv23Query cfDelv23Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cfDelv23_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cfDelv23Query) (clearAdCd cfDelv23Reply) := by decide +kernel
+theorem cfDelv23_reply : UdpAnswerConforms cfDelv23Query cfDelv23Reply := by decide +kernel
 
 theorem cfDelv23_match : UdpReplyMatches cfDelv23Query cfDelv23Reply cfDelv23QuerySrc cfDelv23QueryDst cfDelv23ReplySrc cfDelv23ReplyDst := by decide +kernel
 
@@ -904,12 +731,7 @@ def cfDelv24ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 49641⟩
 
 theorem cfDelv24_query : QueryConforms cfDelv24Query := by decide +kernel
 
-theorem cfDelv24_reply : ¬ UdpAnswerConforms cfDelv24Query cfDelv24Reply := by decide +kernel
-
-theorem cfDelv24_reply_clauses : udpAnswerFailures cfDelv24Query cfDelv24Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cfDelv24_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cfDelv24Query) (clearAdCd cfDelv24Reply) := by decide +kernel
+theorem cfDelv24_reply : UdpAnswerConforms cfDelv24Query cfDelv24Reply := by decide +kernel
 
 theorem cfDelv24_match : UdpReplyMatches cfDelv24Query cfDelv24Reply cfDelv24QuerySrc cfDelv24QueryDst cfDelv24ReplySrc cfDelv24ReplyDst := by decide +kernel
 
@@ -951,12 +773,7 @@ def cfDelv25ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 51382⟩
 
 theorem cfDelv25_query : QueryConforms cfDelv25Query := by decide +kernel
 
-theorem cfDelv25_reply : ¬ UdpAnswerConforms cfDelv25Query cfDelv25Reply := by decide +kernel
-
-theorem cfDelv25_reply_clauses : udpAnswerFailures cfDelv25Query cfDelv25Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cfDelv25_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cfDelv25Query) (clearAdCd cfDelv25Reply) := by decide +kernel
+theorem cfDelv25_reply : UdpAnswerConforms cfDelv25Query cfDelv25Reply := by decide +kernel
 
 theorem cfDelv25_match : UdpReplyMatches cfDelv25Query cfDelv25Reply cfDelv25QuerySrc cfDelv25QueryDst cfDelv25ReplySrc cfDelv25ReplyDst := by decide +kernel
 
@@ -1047,12 +864,7 @@ def cfDelv26ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 43429⟩
 
 theorem cfDelv26_query : QueryConforms cfDelv26Query := by decide +kernel
 
-theorem cfDelv26_reply : ¬ UdpAnswerConforms cfDelv26Query cfDelv26Reply := by decide +kernel
-
-theorem cfDelv26_reply_clauses : udpAnswerFailures cfDelv26Query cfDelv26Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem cfDelv26_reply_without_ad_cd : UdpAnswerConforms (clearAdCd cfDelv26Query) (clearAdCd cfDelv26Reply) := by decide +kernel
+theorem cfDelv26_reply : UdpAnswerConforms cfDelv26Query cfDelv26Reply := by decide +kernel
 
 theorem cfDelv26_match : UdpReplyMatches cfDelv26Query cfDelv26Reply cfDelv26QuerySrc cfDelv26QueryDst cfDelv26ReplySrc cfDelv26ReplyDst := by decide +kernel
 
