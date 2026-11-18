@@ -1,5 +1,6 @@
 import IpRustCharge
 import IpRustLinks
+import IpDelivered
 
 /-! # Step theorems for the messages that read no packet
 
@@ -25,7 +26,8 @@ construction. Both take only `Rel` (and, where a buffer is read,
 Both also say the step keeps every delivery handle issued before it
 (`HandlesStep`: `HandlesKept`, and for every handle a row it named before
 the step it names still after, unless the step emptied that row). Runs of
-such steps compose (`HandlesRun`). The drains hand out the item they took; their theorems also
+such steps compose (`CallRun`, a run of engine calls each related to an
+admitted spec step). The drains hand out the item they took; their theorems also
 say it is the spec queue's head and, for a delivery, that its handle is fresh
 (`HandleFresh`). `releaseDelivery` names its delivery by a handle and the
 spec message by the delivery itself, so its theorem has its own shape: it
@@ -437,7 +439,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
   have llen : 0 < s.delivered.len.val := by have := okL.count; simp at this; omega
   obtain ⟨l', c', hrem, removed, hhead, htail, hclen⟩ :=
     remove_spec s.delivered s.delivered_chain row xs[k] rq item clen llen
-  obtain ⟨okL', holds'⟩ := remove_chain s.delivered l' s.delivered_chain c' xs k okL holds hk'
+  obtain ⟨okL', holds', rows'⟩ := remove_chain s.delivered l' s.delivered_chain c' xs k okL holds hk'
     row.val hrow' removed hhead htail hclen
   have le : charge.val ≤ s.storage.val := by rw [hchv, hcv]; simp; omega
   obtain ⟨v, hv, hvv⟩ := release_spec inst
@@ -461,10 +463,17 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
     · refine .inr fun r1 n1 => (after h r1 n1).1 ?_
       rw [n1.2.1, ← n.2.1, same]
   have step : HandlesStep s s' := by
-    refine ⟨kept, fun h r0 n => ?_⟩
-    rcases names_kept_remove (s := s) (s' := s') okL okL' removed rfl h r0 n with n' | ⟨-, e⟩
-    · exact .inl n'
-    · exact .inr e
+    refine ⟨kept, fun h r0 n => ?_, .inr ⟨k, hk, rows'⟩, fun y _ hy => ?_⟩
+    · rcases names_kept_remove (s := s) (s' := s') okL okL' removed rfl h r0 n with n' | ⟨-, e⟩
+      · exact .inl n'
+      · exact .inr e
+    · have nd : (rowsOf s.delivered s.delivered_chain).Nodup := by simpa using okL.disjoint
+      change y ∈ rowsOf l' c' at hy
+      rw [rows', List.mem_eraseIdx_iff_getElem?] at hy
+      obtain ⟨i, ne, hi⟩ := hy
+      have yr : y ≠ row.val := fun e => ne (nodup_get nd (e ▸ hi) hrow')
+      change l'.items.val[y]? = _
+      rw [removed.items y, ite_no yr]
   refine ⟨true, s', run, rfl, step, ?_⟩
   simp only [↓reduceIte]
   let m' := m.forgetDelivery k
@@ -508,17 +517,110 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
     obtain ⟨ne, -, -⟩ := after handle row' n
     exact ne (n.2.1.trans rowe.symm)
 
+/-- Two chains whose rows are the same but for position `k`, which the second
+lacks, and whose shared rows hold the same items, hold the same items but
+for position `k`. -/
+theorem holds_eraseIdx {T : Type} {N : Usize} {l l' : types.Links T N} {c c' : types.Chain}
+    {xs xs' : List T} {k : Nat} (h : ChainHolds l c xs) (h' : ChainHolds l' c' xs')
+    (hk : k < (rowsOf l c).length) (rows : rowsOf l' c' = (rowsOf l c).eraseIdx k)
+    (items : ∀ y ∈ rowsOf l c, y ∈ rowsOf l' c' → l'.items.val[y]? = l.items.val[y]?) :
+    xs' = xs.eraseIdx k := by
+  have hl : (rowsOf l c).length = xs.length := by rw [rowsOf, chainRows_length, h.length]
+  have hl' : (rowsOf l' c').length = xs'.length := by rw [rowsOf, chainRows_length, h'.length]
+  have len : xs'.length = xs.length - 1 := by
+    rw [← hl', rows, List.length_eraseIdx_of_lt hk, hl]
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i < xs'.length
+  · obtain ⟨y, hy, iy⟩ := h'.items i hi
+    have yR' : y ∈ rowsOf l' c' := List.mem_of_getElem? hy
+    rw [rows, List.getElem?_eraseIdx] at hy
+    rw [List.getElem?_eraseIdx, List.getElem?_eq_getElem hi]
+    have pick : ∀ p, p < xs.length → (rowsOf l c)[p]? = some y → some xs'[i] = xs[p]? := by
+      intro p hp hpy
+      obtain ⟨z, hz, iz⟩ := h.items p hp
+      rw [hpy] at hz
+      cases hz
+      rw [items y (List.mem_of_getElem? hpy) yR', iz] at iy
+      rw [List.getElem?_eq_getElem hp]
+      simpa using iy.symm
+    split at hy
+    · rename_i lt
+      rw [ite_yes lt]
+      exact pick i (by omega) hy
+    · rename_i lt
+      rw [ite_no lt]
+      exact pick (i + 1) (by omega) hy
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none]
+    rw [List.length_eraseIdx_of_lt (by rw [← hl]; exact hk)]
+    omega
+
+/-- The call that empties a delivery's row forgets that delivery in the
+spec: the spec message is the release of an outstanding delivery equal to
+it, or the Port Unreachable for the packet it came in, and the spec forgets
+exactly that one entry (`IpSpec.ForgetsDelivery`). -/
+theorem CallStep.forgets {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {call : Call B} {message : IpSpec.Message} {a b : engine.Ip B Q S F H}
+    {ma mb : IpSpec.Machine} (st : CallStep bytes inst call message a ma b mb) {row : Nat}
+    {d : engine.Delivery B} (mem : row ∈ rowsOf a.delivered a.delivered_chain)
+    (item : a.delivered.items.val[row]? = some (some d))
+    (empty : b.delivered.items.val[row]? = some none) :
+    ∃ j, IpSpec.ForgetsDelivery (conf a.config Q S F H) ma message mb j (delivery bytes d) := by
+  obtain ⟨okA, xa, holdsA, hmA, -⟩ := st.before.delivered
+  obtain ⟨okB, xb, holdsB, hmB, -⟩ := st.after.delivered
+  have rows1 : ∀ (t : engine.Ip B Q S F H), [t.delivered_chain].flatMap (rowsOf t.delivered) =
+      rowsOf t.delivered t.delivered_chain := fun t => by simp
+  have rowQ : row < Q.val := by
+    have := okA.below row (by rw [rows1]; exact mem)
+    have := okA.fresh
+    omega
+  have notB : row ∉ rowsOf b.delivered b.delivered_chain := by
+    intro hb
+    obtain ⟨x, hx⟩ := (okB.held row rowQ).mpr (by rw [rows1]; exact hb)
+    rw [empty] at hx
+    cases hx
+  obtain ⟨chain, keep⟩ := st.handles.2.2
+  rcases chain with ⟨new, e⟩ | ⟨k, hk, e⟩
+  · exact absurd (by rw [e]; exact List.mem_append_left _ mem) notB
+  obtain ⟨p, hp, hpv⟩ := List.getElem_of_mem mem
+  have pk : p = k := by
+    by_contra ne
+    apply notB
+    rw [e, List.mem_eraseIdx_iff_getElem?]
+    exact ⟨p, ne, by rw [List.getElem?_eq_getElem hp, hpv]⟩
+  subst pk
+  have hl : (rowsOf a.delivered a.delivered_chain).length = xa.length := by
+    rw [rowsOf, chainRows_length, holdsA.length]
+  have xs := holds_eraseIdx holdsA holdsB hk e keep
+  have erased : mb.delivered = ma.delivered.eraseIdx p := by
+    rw [hmB, hmA, xs, map_eraseIdx]
+  have hk' : p < ma.delivered.length := by rw [hmA, List.length_map, ← hl]; exact hk
+  obtain ⟨j, x, hx, f⟩ := IpSpec.admitted_erases st.admitted hk' erased
+  obtain ⟨y, hy, iy⟩ := holdsA.items p (by rw [← hl]; exact hk)
+  rw [List.getElem?_eq_getElem hk, hpv] at hy
+  cases hy
+  rw [item] at iy
+  cases iy
+  have : ma.delivered[p]? = some (delivery bytes xa[p]) := by
+    rw [hmA, List.getElem?_map, List.getElem?_eq_getElem (by rw [← hl]; exact hk)]
+    rfl
+  rw [this] at hx
+  cases hx
+  exact ⟨j, f⟩
+
 /-- `releaseDelivery` with a handle issued with delivery `d` (`HandleIssued`
-at `s0`, the state after the step that queued it), after any run of handle
-steps (`HandlesRun s0 s`; every step theorem concludes `HandlesStep`).
+at `s0`, the state after the step that queued it), after any run of calls
+the engine took (`CallRun`, each call related to an admitted spec step).
 Taken, the engine released exactly `d`, from the handle's row, and the spec
-forgets `d`'s view. Refused, the engine is as it was, and some step of the
-run emptied the handle's row while the handle named it and it held `d`:
-`d` was released earlier in the run. -/
+forgets `d`'s view. Refused, the engine is as it was, the handle names no
+row, and one call of the run emptied the handle's row while the handle named
+it and it held `d`; that call's spec step forgot an outstanding delivery
+equal to `d`'s view, by its release or by its Port Unreachable
+(`IpSpec.ForgetsDelivery`): `d` had already left. -/
 theorem release_issued {Draft : Type} {Q S F H : Usize}
-    {inst : buffer.Buffer B Draft} (s0 s : engine.Ip B Q S F H) (m : IpSpec.Machine)
-    (rel : Rel bytes s m) (d : engine.Delivery B) (handle : engine.Handle)
-    (issued : HandleIssued s0 (.Deliver d handle)) (runs : HandlesRun s0 s) :
+    {inst : buffer.Buffer B Draft} (s0 : engine.Ip B Q S F H) (m0 : IpSpec.Machine)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (d : engine.Delivery B) (handle : engine.Handle)
+    (issued : HandleIssued s0 (.Deliver d handle)) (run : CallRun bytes inst s0 m0 s m) :
     ∃ r s', engine.Ip.release inst s handle = ok (r, s') ∧ s'.config = s.config ∧
       HandlesStep s s' ∧
       if r = true then
@@ -528,25 +630,31 @@ theorem release_issued {Draft : Type} {Q S F H : Usize}
           IpSpec.Admitted (conf s.config Q S F H) m (.releaseDelivery (delivery bytes d))
             (m.forgetDelivery k) ∧
           Rel bytes s' (m.forgetDelivery k) ∧ ∀ row', ¬ Names s' handle row'
-      else s' = s ∧ ∃ a b, HandlesRun s0 a ∧ HandlesStep a b ∧ HandlesRun b s ∧
-        Names a handle handle.row.val ∧
-        a.delivered.items.val[handle.row.val]? = some (some d) ∧
-        b.delivered.items.val[handle.row.val]? = some none := by
-  obtain ⟨r, s', run, cfg, step, out⟩ := release_refines bytes (inst := inst) s m rel handle
-  refine ⟨r, s', run, cfg, step, ?_⟩
+      else s' = s ∧ (∀ row, ¬ Names s handle row) ∧
+        ∃ a ma b mb call message, CallRun bytes inst s0 m0 a ma ∧
+          CallStep bytes inst call message a ma b mb ∧ CallRun bytes inst b mb s m ∧
+          Names a handle handle.row.val ∧
+          a.delivered.items.val[handle.row.val]? = some (some d) ∧
+          b.delivered.items.val[handle.row.val]? = some none ∧
+          ∃ j, IpSpec.ForgetsDelivery (conf a.config Q S F H) ma message mb j (delivery bytes d) := by
+  obtain ⟨r, s', go, cfg, step, out⟩ := release_refines bytes (inst := inst) s m run.rel handle
+  refine ⟨r, s', go, cfg, step, ?_⟩
   by_cases taken : r = true
   · rw [ite_yes taken] at out ⊢
     obtain ⟨k, row, e, hk, n, item, mk, adm, rel', gone⟩ := out
     have rowe : row = handle.row.val := n.2.1
     subst rowe
-    rcases HandlesKept.issued issued runs.kept with ⟨-, itemd⟩ | none
+    rcases HandlesKept.issued issued run.kept with ⟨-, itemd⟩ | none
     · rw [item] at itemd
       cases itemd
       exact ⟨k, hk, item, mk, adm, rel', gone⟩
     · exact absurd n (none _)
   · rw [ite_no taken] at out ⊢
     obtain ⟨⟨lt, holds⟩, n0⟩ := issued
-    exact ⟨out.1, runs.emptied lt n0 (holds _ n0) out.2⟩
+    obtain ⟨a, ma, b, mb, call, message, ra, sab, rb, na, ia, ib⟩ :=
+      run.emptied bytes lt n0 (holds _ n0) out.2
+    exact ⟨out.1, out.2, a, ma, b, mb, call, message, ra, sab, rb, na, ia, ib,
+      sab.forgets bytes na.1 ia ib⟩
 
 end Step
 

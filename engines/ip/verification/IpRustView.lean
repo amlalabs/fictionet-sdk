@@ -494,73 +494,47 @@ theorem HandlesKept.issued {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
   · exact .inl ⟨n', kept.names fresh _ n'⟩
   · exact .inr gone
 
-/-- One step keeps handles (`HandlesKept`), and for every handle, whatever
-its serial, a row it names before the step it names still after, unless the
-step emptied that row (`items[row] = some none`, the only way a delivery
-leaves the table). Every step theorem concludes this of its own step. Unlike
-the last clause of `HandlesKept`, it does not compose (a later step may put
-a new delivery in the emptied row); runs compose through `HandlesRun`. -/
+/-- How one step changes the delivery chain: it keeps the chain and may add
+rows after it (a delivery is queued), or it takes out exactly one row (a
+release or a Port Unreachable); every row the chain keeps holds the same
+item after. -/
+def ChainStep {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
+  ((∃ new, rowsOf s'.delivered s'.delivered_chain = rowsOf s.delivered s.delivered_chain ++ new) ∨
+    ∃ k, k < (rowsOf s.delivered s.delivered_chain).length ∧
+      rowsOf s'.delivered s'.delivered_chain = (rowsOf s.delivered s.delivered_chain).eraseIdx k) ∧
+    ∀ y ∈ rowsOf s.delivered s.delivered_chain, y ∈ rowsOf s'.delivered s'.delivered_chain →
+      s'.delivered.items.val[y]? = s.delivered.items.val[y]?
+
+/-- One step keeps handles (`HandlesKept`); for every handle, whatever its
+serial, a row it names before the step it names still after, unless the step
+emptied that row (`items[row] = some none`, the only way a delivery leaves
+the table); and the delivery chain changes only as `ChainStep` allows. Every
+step theorem concludes this of its own step. Unlike the last clause of
+`HandlesKept`, the second clause does not compose (a later step may put a
+new delivery in the emptied row); runs compose through `CallRun`. -/
 def HandlesStep {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
   HandlesKept s s' ∧
-    ∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none
+    (∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none) ∧
+    ChainStep s s'
+
+theorem ChainStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain) :
+    ChainStep s s' := by
+  refine ⟨.inl ⟨[], ?_⟩, fun y _ _ => by rw [d]⟩
+  rw [d, c, List.append_nil]
 
 theorem HandlesStep.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesStep s s :=
-  ⟨HandlesKept.refl s, fun _ _ n => .inl n⟩
+  ⟨HandlesKept.refl s, fun _ _ n => .inl n, ChainStep.of_same rfl rfl⟩
 
 /-- A step that leaves the delivery table, its chain, the serials and the
 next serial as they were is a handle step. -/
 theorem HandlesStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
     (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
     (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesStep s s' := by
-  refine ⟨HandlesKept.of_same d c r n, fun h row nm => .inl ?_⟩
+  refine ⟨HandlesKept.of_same d c r n, fun h row nm => .inl ?_, ChainStep.of_same d c⟩
   unfold Names serialOf at nm ⊢
   rw [d, c, r]
   exact nm
-
-/-- A run of handle steps. -/
-inductive HandlesRun {Q S F H : Usize} : engine.Ip B Q S F H → engine.Ip B Q S F H → Prop
-  | refl (s : engine.Ip B Q S F H) : HandlesRun s s
-  | step {s s1 s2 : engine.Ip B Q S F H} : HandlesStep s s1 → HandlesRun s1 s2 → HandlesRun s s2
-
-/-- A run of handle steps keeps handles. -/
-theorem HandlesRun.kept {Q S F H : Usize} {s s' : engine.Ip B Q S F H} (run : HandlesRun s s') :
-    HandlesKept s s' := by
-  induction run with
-  | refl s => exact HandlesKept.refl s
-  | step st _ ih => exact st.1.trans ih
-
-/-- Runs compose. -/
-theorem HandlesRun.trans {Q S F H : Usize} {s s1 s2 : engine.Ip B Q S F H}
-    (r1 : HandlesRun s s1) (r2 : HandlesRun s1 s2) : HandlesRun s s2 := by
-  induction r1 with
-  | refl _ => exact r2
-  | step st _ ih => exact .step st (ih r2)
-
-/-- A run of one step. -/
-theorem HandlesRun.single {Q S F H : Usize} {s s' : engine.Ip B Q S F H} (st : HandlesStep s s') :
-    HandlesRun s s' :=
-  .step st (.refl s')
-
-/-- A handle with an earlier serial that names its row, which holds `d`, at
-the start of a run and names nothing at its end: some step of the run
-emptied that row while the handle named it and it held `d`. -/
-theorem HandlesRun.emptied {Q S F H : Usize} {s0 s : engine.Ip B Q S F H}
-    {d : engine.Delivery B} {h : engine.Handle} (run : HandlesRun s0 s)
-    (lt : h.serial.val < s0.next_serial.val) (n0 : Names s0 h h.row.val)
-    (item : s0.delivered.items.val[h.row.val]? = some (some d))
-    (gone : ∀ row, ¬ Names s h row) :
-    ∃ a b, HandlesRun s0 a ∧ HandlesStep a b ∧ HandlesRun b s ∧ Names a h h.row.val ∧
-      a.delivered.items.val[h.row.val]? = some (some d) ∧
-      b.delivered.items.val[h.row.val]? = some none := by
-  induction run with
-  | refl s1 => exact absurd n0 (gone _)
-  | @step s1 s2 s3 st rest ih =>
-    rcases st.2 h _ n0 with n2 | empty
-    · have back := st.1.2.1 h _ lt n2
-      obtain ⟨a, b, ra, sab, rb, na, ia, ib⟩ :=
-        ih (lt_of_lt_of_le lt st.1.1) n2 (by rw [back.2]; exact item) gone
-      exact ⟨a, b, .step st ra, sab, rb, na, ia, ib⟩
-    · exact ⟨s1, s2, .refl s1, st, rest, n0, item, empty⟩
 
 /-- The translated state `s` is the spec state `m`. Besides the values, it
 carries what every step proof reads: each kept range lies inside its buffer;
@@ -638,6 +612,98 @@ structure BufferLaws {Draft : Type} (inst : buffer.Buffer B Draft)
     ∃ d', inst.write d at_ xs = ok d' ∧
       draft d' = (draft d).take at_.val ++ xs.val ++ (draft d).drop (at_.val + xs.length)
   finish : ∀ d, ∃ b, inst.«seal» d = ok b ∧ bytes b = draft d
+
+/-! ## Runs of engine calls
+
+The caller drives the engine through four entry points: `step` with a
+message, the two drains and `emit_icmp`. A run is a chain of calls the
+engine took, each related to an admitted spec step. A call the engine
+refuses leaves it as it was (every step theorem says so), so a run need not
+list it. -/
+
+/-- A call into the engine. -/
+inductive Call (B : Type) where
+  | step (message : engine.Message B)
+  | takeReceived
+  | takeTransmitted
+  | emitIcmp
+
+/-- The engine state after a call. -/
+def Call.next {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) : Call B → Result (engine.Ip B Q S F H)
+  | .step message => do let r ← engine.Ip.step inst s message; ok r.2
+  | .takeReceived => do let r ← engine.Ip.take_received inst s; ok r.2
+  | .takeTransmitted => do let r ← engine.Ip.take_transmitted inst s; ok r.2
+  | .emitIcmp => do let r ← send.Ip.emit_icmp inst s; ok r.2
+
+/-- One call the engine took from `a`, to `b`, and the spec step it makes:
+the spec admits `message` from `ma`, related to `a`, to `mb`, related to `b`;
+the configuration is kept and so is every handle. -/
+structure CallStep {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) (call : Call B)
+    (message : IpSpec.Message) (a : engine.Ip B Q S F H) (ma : IpSpec.Machine)
+    (b : engine.Ip B Q S F H) (mb : IpSpec.Machine) : Prop where
+  runs : call.next inst a = ok b
+  config : b.config = a.config
+  before : Rel bytes a ma
+  after : Rel bytes b mb
+  admitted : IpSpec.Admitted (conf a.config Q S F H) ma message mb
+  handles : HandlesStep a b
+
+/-- A run of calls the engine took, each a `CallStep`. -/
+inductive CallRun {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) :
+    engine.Ip B Q S F H → IpSpec.Machine → engine.Ip B Q S F H → IpSpec.Machine → Prop
+  | refl (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) : CallRun inst s m s m
+  | step {a ma b mb c mc} (call : Call B) (message : IpSpec.Message)
+      (now : CallStep bytes inst call message a ma b mb) (rest : CallRun inst b mb c mc) :
+      CallRun inst a ma c mc
+
+/-- A run keeps handles. -/
+theorem CallRun.kept {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s : engine.Ip B Q S F H} {m : IpSpec.Machine} {s' : engine.Ip B Q S F H} {m' : IpSpec.Machine}
+    (run : CallRun bytes inst s m s' m') : HandlesKept s s' := by
+  induction run with
+  | refl s _ _ => exact HandlesKept.refl s
+  | step _ _ now _ ih => exact now.handles.1.trans ih
+
+/-- Runs compose. -/
+theorem CallRun.trans {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s1 s2 : engine.Ip B Q S F H} {m m1 m2 : IpSpec.Machine}
+    (r1 : CallRun bytes inst s m s1 m1) (r2 : CallRun bytes inst s1 m1 s2 m2) :
+    CallRun bytes inst s m s2 m2 := by
+  induction r1 with
+  | refl _ _ _ => exact r2
+  | step call message now _ ih => exact .step call message now (ih r2)
+
+/-- The state a run ends in is related to the spec state it ends in. -/
+theorem CallRun.rel {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m m' : IpSpec.Machine}
+    (run : CallRun bytes inst s m s' m') : Rel bytes s' m' := by
+  induction run with
+  | refl _ _ rel => exact rel
+  | step _ _ _ _ ih => exact ih
+
+/-- A handle with an earlier serial that names its row, which holds `d`, at
+the start of a run and names nothing at its end: some call of the run
+emptied that row while the handle named it and it held `d`. -/
+theorem CallRun.emptied {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s0 s : engine.Ip B Q S F H} {m0 m : IpSpec.Machine}
+    {d : engine.Delivery B} {h : engine.Handle} (run : CallRun bytes inst s0 m0 s m)
+    (lt : h.serial.val < s0.next_serial.val) (n0 : Names s0 h h.row.val)
+    (item : s0.delivered.items.val[h.row.val]? = some (some d))
+    (gone : ∀ row, ¬ Names s h row) :
+    ∃ a ma b mb call message, CallRun bytes inst s0 m0 a ma ∧
+      CallStep bytes inst call message a ma b mb ∧ CallRun bytes inst b mb s m ∧
+      Names a h h.row.val ∧ a.delivered.items.val[h.row.val]? = some (some d) ∧
+      b.delivered.items.val[h.row.val]? = some none := by
+  induction run with
+  | refl s1 m1 rel => exact absurd n0 (gone _)
+  | @step s1 m1 s2 m2 s3 m3 call message now rest ih =>
+    rcases now.handles.2.1 h _ n0 with n2 | empty
+    · have back := now.handles.1.2.1 h _ lt n2
+      obtain ⟨a, ma, b, mb, c, msg, ra, sab, rb, na, ia, ib⟩ :=
+        ih (lt_of_lt_of_le lt now.handles.1.1) n2 (by rw [back.2]; exact item) gone
+      exact ⟨a, ma, b, mb, c, msg, .step call message now ra, sab, rb, na, ia, ib⟩
+    · exact ⟨s1, m1, s2, m2, call, message, .refl s1 m1 now.before, now, rest, n0, item, empty⟩
 
 /-! ## The two step shapes
 
