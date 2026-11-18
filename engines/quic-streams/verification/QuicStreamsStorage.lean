@@ -28,8 +28,14 @@ deriving DecidableEq, Repr
 
 def footprints (s : State) : List Footprint := s.entries.map (·.span.footprint)
 
+/-- Whether a write now takes every range that fits (`Room::room`, "whether a
+step now takes an item when its inputs hold one"). RFC 9000 section 19.8:
+the offset plus the data length cannot exceed 2^62 - 1, so room also reserves
+a maximum segment of offset space. Exact-size admission (`write`) still takes
+a smaller range when this is false. -/
 def room (c : Limits) (s : State) : Prop :=
-  s.sealed = false ∧ s.exhausted = false ∧ ByteStream.Ownership.room c (footprints s)
+  s.sealed = false ∧ s.exhausted = false ∧ ByteStream.Ownership.room c (footprints s) ∧
+    s.next.toNat + c.segment < bound
 
 instance (c : Limits) (s : State) : Decidable (room c s) := by
   unfold room ByteStream.Ownership.room
@@ -89,15 +95,30 @@ theorem initial_valid (c : Limits) : Valid c {} := by
   · simp
   · simp
 
+/-- The whole transition: room and a fitting range give a taken write. -/
 theorem room_accepts {c : Limits} {s : State} {span : Range}
-    (available : room c s) (fits : span.footprint.Fits c)
-    (range : s.next.toNat + span.bytes.length < bound) :
+    (available : room c s) (fits : span.footprint.Fits c) :
     ∃ next, write c s span = some next := by
-  obtain ⟨unsealed, healthy, free⟩ := available
+  obtain ⟨unsealed, healthy, free, offsets⟩ := available
+  have range : s.next.toNat + span.bytes.length < bound := by
+    have := fits.2.1
+    simp only [ByteStream.Transfer.Range.footprint] at this
+    omega
   have offered := ByteStream.Ownership.room_accepts free fits
   simp only [write, unsealed, healthy, Bool.false_eq_true, or_self, ite_false, offered, range,
     ite_true]
   exact ⟨_, rfl⟩
+
+/-- RFC 9000 section 19.8: a range that would reach the offset ceiling is
+refused, and the store is unchanged (`write` returns nothing). -/
+theorem ceiling_refuses {c : Limits} {s : State} {span : Range}
+    (full : bound ≤ s.next.toNat + span.bytes.length) : write c s span = none := by
+  unfold write
+  split
+  · rfl
+  · split
+    · rfl
+    · simp only [show ¬ (s.next.toNat + span.bytes.length < bound) from by omega, ite_false]
 
 theorem mark_length (offset lower upper : Nat) (bits : List Bool) :
     (mark offset lower upper bits).length = bits.length := by
@@ -355,11 +376,16 @@ theorem acknowledge_all {c : Limits} {s : State} (valid : Valid c s) :
   rw [size] at inRange
   omega
 
+/-- Full acknowledgement frees every owner. It does not move the offset
+ceiling (RFC 9000 section 19.8: offsets stay below 2^62), so room also needs
+a segment of offset space left (`ceiling`; `ceiling_refuses` shows the room
+is gone without it). -/
 theorem acknowledged_restores_room {c : Limits} {s : State}
     (configured : c.Valid) (valid : Valid c s)
-    (unsealed : s.sealed = false) (healthy : s.exhausted = false) :
+    (unsealed : s.sealed = false) (healthy : s.exhausted = false)
+    (ceiling : s.next.toNat + c.segment < bound) :
     room c (acknowledge s 0 s.next) := by
-  refine ⟨unsealed, healthy, ?_⟩
+  refine ⟨unsealed, healthy, ?_, ceiling⟩
   have empty := acknowledge_all valid
   simpa only [footprints, empty, List.map_nil] using empty_room configured
 
@@ -569,6 +595,69 @@ theorem one_byte_credit (entry : Entry) (cursor budget streamLimit : UInt64)
 #print axioms write_valid
 #print axioms acknowledge_valid
 #print axioms memory
+#print axioms ceiling_refuses
+
+/-! ## Room near the offset ceiling (review S11)
+
+Limits with a 4-byte segment; every earlier owner acknowledged, so the store
+holds no entries and the ownership room is free. -/
+
+def ceilingLimits : Limits := ⟨4, 16, 4, 8⟩
+
+def ceilingStore (next : Nat) : State := { next := UInt64.ofNat next }
+
+def span (n : Nat) : Range := ⟨List.replicate n 0, 0⟩
+
+theorem span_fits (n : Nat) (pos : 0 < n) (le : n ≤ 4) : (span n).footprint.Fits ceilingLimits := by
+  simp [ByteStream.Transfer.Range.footprint, Footprint.Fits, span, ceilingLimits]
+  omega
+
+/-- One byte of offset space left: no room, a 1-byte write is taken and
+reaches 2^62 - 1, a 2-byte write is refused. -/
+theorem one_left :
+    ¬ room ceilingLimits (ceilingStore (2 ^ 62 - 2)) ∧
+      (write ceilingLimits (ceilingStore (2 ^ 62 - 2)) (span 1)).map (·.next.toNat) = some (2 ^ 62 - 1) ∧
+      write ceilingLimits (ceilingStore (2 ^ 62 - 2)) (span 2) = none := by
+  refine ⟨fun ⟨_, _, _, offsets⟩ => ?_, ?_, ?_⟩
+  · simp [ceilingStore, ceilingLimits, bound] at offsets
+  · simp [write, ceilingStore, footprints, offer, ByteStream.Transfer.Range.footprint, span,
+      Footprint.Fits, ceilingLimits, visible, bound]
+  · simp [write, ceilingStore, footprints, offer, ByteStream.Transfer.Range.footprint, span,
+      Footprint.Fits, ceilingLimits, visible, bound]
+
+/-- No offset space left: no room, and a 1-byte write is refused, leaving the
+store as it was. -/
+theorem none_left :
+    ¬ room ceilingLimits (ceilingStore (2 ^ 62 - 1)) ∧
+      write ceilingLimits (ceilingStore (2 ^ 62 - 1)) (span 1) = none := by
+  refine ⟨fun ⟨_, _, _, offsets⟩ => ?_, ?_⟩
+  · simp [ceilingStore, ceilingLimits, bound] at offsets
+  · simp [write, ceilingStore, footprints, offer, ByteStream.Transfer.Range.footprint, span,
+      Footprint.Fits, ceilingLimits, visible, bound]
+
+/-- A full segment of offset space left: room holds and a 4-byte write is
+taken (`room_accepts`). -/
+theorem segment_left :
+    room ceilingLimits (ceilingStore (2 ^ 62 - 5)) ∧
+      ∃ next, write ceilingLimits (ceilingStore (2 ^ 62 - 5)) (span 4) = some next := by
+  have r : room ceilingLimits (ceilingStore (2 ^ 62 - 5)) := by
+    simp [room, ceilingStore, ceilingLimits, footprints, ByteStream.Ownership.room, visible, bound]
+  exact ⟨r, room_accepts r (span_fits 4 (by decide) (by decide))⟩
+
+/-- The old definition's failure: without the offset reserve, room holds at
+2^62 - 1, yet the 1-byte write it promises to take is refused. -/
+theorem old_room_fails :
+    (let s := ceilingStore (2 ^ 62 - 1)
+     s.sealed = false ∧ s.exhausted = false ∧ ByteStream.Ownership.room ceilingLimits (footprints s)) ∧
+      (span 1).footprint.Fits ceilingLimits ∧
+      write ceilingLimits (ceilingStore (2 ^ 62 - 1)) (span 1) = none := by
+  refine ⟨?_, span_fits 1 (by decide) (by decide), none_left.2⟩
+  simp [ceilingStore, ceilingLimits, footprints, ByteStream.Ownership.room, visible]
+
+#print axioms one_left
+#print axioms none_left
+#print axioms segment_left
+#print axioms old_room_fails
 
 end QuicStreamSpec.Storage
 

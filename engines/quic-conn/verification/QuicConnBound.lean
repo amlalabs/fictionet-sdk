@@ -1009,6 +1009,21 @@ private theorem send_known {s : Machine} {space : Space} {number bytes : Nat} {h
   exact (record_send_known s space number bytes header frames).weaken
     (fun a e => .inl (e ▸ held))
 
+/-- `silence` drops the datagram, so it holds no address it did not hold. -/
+private theorem known_silence {s : Machine} {a : Address} (k : Known (silence s) a) : Known s a := by
+  unfold Known at k ⊢
+  rcases k with h | h | h | h | h | ⟨q, hq, _⟩ | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr (.inl h))
+  · exact .inr (.inr (.inr (.inl h)))
+  · exact .inr (.inr (.inr (.inr (.inl h))))
+  · simp [silence] at hq
+  · exact .inr (.inr (.inr (.inr (.inr (.inr h)))))
+
+private theorem known_silence_now {s : Machine} {a : Address} {n : Nat}
+    (k : Known { silence s with now := n } a) : Known s a := known_silence k
+
 /-- Every step keeps the addresses held, apart from the source of a received
 routable packet, the source of a datagram a server counts, and the address a
 client probes as the server's preferred address. -/
@@ -1152,7 +1167,10 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
       simp [AV, forgetAddress, setAt, ne]
     · intro b hb
       exact .inl (scalar_known hb)
-  all_goals exact fun _ k => .inl k
+  all_goals first
+    | exact fun _ k => .inl k
+    | exact fun _ k => .inl (known_silence k)
+    | exact fun _ k => .inl (known_silence_now k)
 
 
 /-! ## Connection IDs per address and the preferred-address probe -/
@@ -2034,7 +2052,7 @@ private theorem record_send_fields (s : Machine) (space : Space) (number bytes :
       t.controlAcked = b.controlAcked ∧ t.tokenQueue = b.tokenQueue ∧
       t.tokensInFlight = b.tokensInFlight ∧ t.localIds = b.localIds ∧
       t.localIssued = b.localIssued ∧ t.parameters = b.parameters ∧ t.config = b.config ∧
-      ∀ k, SentHeld t k → SentHeld s k ∨ (Live s.phase ∧ k = (space, number)) := by
+      ∀ k, SentHeld t k → SentHeld s k ∨ (Tracked s frames = true ∧ k = (space, number)) := by
   intro t b
   have fields : t.sentPaths = (header.destinationId, header.address) ::
         s.sentPaths.filter (fun e => usableCid s e.1 && e != (header.destinationId, header.address)) ∧
@@ -2048,7 +2066,7 @@ private theorem record_send_fields (s : Machine) (space : Space) (number bytes :
     fields.2.2.2.2.2.1, fields.2.2.2.2.2.2.1, fields.2.2.2.2.2.2.2.1, fields.2.2.2.2.2.2.2.2.1,
     fields.2.2.2.2.2.2.2.2.2, ?_⟩
   intro k ⟨r, at_, rest⟩
-  have inner : (if Live s.phase then setAt s.sent space (setAt (s.sent space) number
+  have inner : (if Tracked s frames = true then setAt s.sent space (setAt (s.sent space) number
       (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
       else s.sent) k.1 k.2 = some r := by
     simp only [t, recordSend] at at_
@@ -2106,16 +2124,18 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
     have oneMost : ChallengeFrames frames ≤ 1 := oneChallenge
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [config, a8]
-      by_cases live : Live s.phase
-      · have more := AtMost.insert (x := (space, number)) (fun k held => by
+      by_cases tracked : Tracked s frames = true
+      · have both := tracked
+        simp only [Tracked, Bool.and_eq_true, decide_eq_true_eq] at both
+        have more := AtMost.insert (x := (space, number)) (fun k held => by
           rcases sent k held with old | ⟨_, e⟩
           · exact .inl old
-          · exact .inr e) (room live)
-        rwa [Nat.sub_add_cancel (by omega)] at more
+          · exact .inr e) (room both.1 both.2)
+        exact AtMost.le (by split <;> omega) more
       · exact AtMost.mono (fun k held => by
           rcases sent k held with old | ⟨l, _⟩
           · exact old
-          · exact absurd l live) h.held
+          · exact absurd l tracked) h.held
     · rw [paths]
       refine List.nodup_cons.mpr ⟨fun mem => ?_, h.pathsNodup.filter _⟩
       obtain ⟨_, both⟩ := List.mem_filter.mp mem
