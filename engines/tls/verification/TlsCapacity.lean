@@ -5,9 +5,10 @@ import TlsInvariant
 For every sequence of inputs, from the peer or from the local user, the
 container counts and pending-fragment length listed below stay bounded.
 No hypothesis restricts the inputs: the statement is over every endpoint
-`Reachable` from the initial one. This theorem alone is not a bound on total
-retained bytes: payload lengths, transcript storage and primitive outputs
-need their own bounds before spec done check 1 is complete.
+`Reachable` from the initial one. The transcripts are bounded separately
+(`reachable_transcript_bound`, TlsTranscript). Payload lengths of stored
+messages, secrets and other primitive outputs still need their own bounds
+before spec done check 1 is complete.
 
 | State | Limit | Where the engine refuses |
 | --- | --- | --- |
