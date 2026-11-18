@@ -10,8 +10,9 @@ is a `ClientTransition` of the spec action the Rust action stands for
 (`act`) with that observation, ending in a state with `Related`, `Inv`
 and `Settled` again; or the call is `Refused`, the state unchanged, and
 either the counters are past the machine domain (`ClientWithin`) or the
-spec has no transition for the action. A received message that comes
-back (`Blocked`) is the message itself.
+spec has no transition for the action. A `Blocked` observation comes
+only from a Receive, carrying the message itself, or from a Probe,
+carrying nothing.
 
 `receive_step_spec`: the Receive case. Past `LIMIT` the receive is
 `Refused`; inside it, `receive_spec`. -/
@@ -111,6 +112,8 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     (hx : ∀ m, x = .Receive m → Decoded bytes m) :
     ∃ o s', Client.step inst cl einst s e x = ok (o, s') ∧
       (∀ m, x = .Receive m → ∀ back, o = .Blocked back → back = some m) ∧
+      (∀ back, o = .Blocked back →
+        (∃ m, x = .Receive m ∧ back = some m) ∨ (∃ ad res, x = .Probe ad res ∧ back = none)) ∧
       ((∃ ob a', obs (msgOf bytes) s o = some ob ∧
           DhcpEngineSpec.ClientTransition c r a (act (msgOf bytes) s x) ob a' ∧
           Related (msgOf bytes) c s' a' ∧ Inv (msgOf bytes) c s' a' ∧ Settled c a') ∨
@@ -127,8 +130,10 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       cases b <;> rfl
     rw [hstep]
     rcases hres with ⟨rfl, a', -, ht, h', hi', hs'⟩ | ⟨rfl, rfl, hl⟩
-    · exact ⟨_, _, rfl, fun _ hm => (by cases hm), Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
-    · refine ⟨_, _, rfl, fun _ hm => (by cases hm), Or.inr ⟨rfl, rfl, Or.inl ?_⟩⟩
+    · exact ⟨_, _, rfl, fun _ hm => (by cases hm), fun _ hb => (by cases hb),
+        Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
+    · refine ⟨_, _, rfl, fun _ hm => (by cases hm), fun _ hb => (by cases hb),
+        Or.inr ⟨rfl, rfl, Or.inl ?_⟩⟩
       simp only [ClientWithin]
       omega
   | Receive m =>
@@ -139,12 +144,17 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       rfl
     rw [hstep, hs]
     rcases hres with ⟨rfl, a', ht, h', hi', hs'⟩ | ⟨rfl, rfl, -, ht⟩ | ⟨rfl, rfl, hl⟩
-    · exact ⟨_, _, rfl, fun _ _ _ hb => (by cases hb), Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
-    · refine ⟨_, _, rfl, fun m' hm back hb => ?_, Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
-      cases hm
-      cases hb
-      rfl
-    · exact ⟨_, _, rfl, fun _ _ _ hb => (by cases hb), Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
+    · exact ⟨_, _, rfl, fun _ _ _ hb => (by cases hb), fun _ hb => (by cases hb),
+        Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
+    · refine ⟨_, _, rfl, fun m' hm back hb => ?_, fun back hb => Or.inl ⟨m, rfl, ?_⟩,
+        Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
+      · cases hm
+        cases hb
+        rfl
+      · cases hb
+        rfl
+    · exact ⟨_, _, rfl, fun _ _ _ hb => (by cases hb), fun _ hb => (by cases hb),
+        Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
   | Probe address result =>
     obtain ⟨ans, s', hs, hres⟩ := probe_spec (inst := inst) (cl := cl) he hf hOUT h hi hset
       address result
@@ -161,10 +171,16 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       cases h
     rcases hres with ⟨rfl, -, -, a', ht, h', hi', hs'⟩ | ⟨rfl, rfl, -, ht⟩ |
         ⟨rfl, rfl, -, -, ht⟩ | ⟨rfl, rfl, hl⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
+    · refine ⟨_, _, rfl, fun m h => (hm m h).elim,
+        fun back hb => Or.inr ⟨address, result, rfl, ?_⟩, Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
+      cases hb
+      rfl
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
   | Command k =>
     obtain ⟨ans, s', hs, hres⟩ := command_spec (inst := inst) (cl := cl) he hf hOUT h hi hset k
     have hstep : Client.step inst cl einst s e (.Command k) =
@@ -178,19 +194,26 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     rw [hstep]
     have hm : ∀ m, Action.Command k = Action.Receive m → False := fun _ h => by cases h
     rcases hres with ⟨rfl, a', ht, h', hi', hs'⟩ | ⟨rfl, rfl, ht⟩ | ⟨rfl, rfl, hl | hl⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inr ⟨rfl, rfl, Or.inr (no_transition hl)⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inl ⟨_, a, rfl, ht, h, hi, hset⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inr ⟨rfl, rfl, Or.inr (no_transition hl)⟩⟩
   | Drain =>
     obtain ⟨o, s', hs, hres⟩ := step_drain_spec (inst := inst) (cl := cl) he hf hOUT h hi hset
     rw [hs]
     have hm : ∀ m, (Action.Drain : Action B) = .Receive m → False := fun _ h => by cases h
     rcases hres with ⟨rfl, -, h', hi', hs', ht⟩ | ⟨y, a', rfl, -, ht, h', hi', hs'⟩ |
         ⟨rfl, rfl, hl⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a, rfl, ht, h', hi', hs'⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
-    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inl ⟨_, a, rfl, ht, h', hi', hs'⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
+    · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
+        Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
 
 end Client
 
