@@ -64,3 +64,8 @@ opt-level = 1
 overflow-checks = true
 lto = "fat"
 codegen-units = 1
+
+# The internet-checksum crate, in the codec's checksum comparison, as its
+# users build it: without overflow checks.
+[profile.bench.package.internet-checksum]
+overflow-checks = false
