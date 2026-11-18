@@ -3005,6 +3005,176 @@ theorem Agree.sendData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
   · exact (agree.running running).extendData v histSame bytes.length
       (by rw [wireSame]; rfl) early none_
 
+/-! ## Every step -/
+
+theorem AbortL.erased {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
+    d = TlsEngine.erase c := by
+  cases h <;> rfl
+
+theorem failed_secrets_of_abort {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
+    d.failed = true → secretsOf d = [] := fun _ => by rw [h.erased]; exact secretsOf_erase c
+
+theorem ConsumeL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {effects : List Effect} {obs : List Obs}
+    (h : ConsumeL w k cfg c bytes d effects obs) (running : c.failed = false) :
+    d.failed = true → secretsOf d = [] := by
+  induction h with
+  | empty c => intro f; simp [running] at f
+  | «prefix» c bytes _ _ => intro f; simp [running] at f
+  | message c d e bytes rest m first tail obs _ received _ ih =>
+    cases received with
+    | accept phase _ _ _ => exact ih (by rw [commit_failed]; exact running)
+  | malformed _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | unknown _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | rejected _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | boundary _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | optional _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+
+theorem DeliverL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {kind : UInt8} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
+    (h : DeliverL w k cfg c kind bytes d effects obs) (running : c.failed = false) :
+    d.failed = true → secretsOf d = [] := by
+  cases h with
+  | handshake _ _ _ _ _ _ consumed => exact consumed.failedSecrets running
+  | rejected _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | fatal => intro _; exact secretsOf_erase c
+  | _ => intro f; simp [running] at f
+
+theorem ReceiveRecordL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
+    (h : ReceiveRecordL w k cfg c r d effects obs) (running : c.failed = false) :
+    d.failed = true → secretsOf d = [] := by
+  cases h with
+  | plain _ _ _ _ _ _ _ delivered => exact delivered.failedSecrets running
+  | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
+    exact delivered.failedSecrets (by unfold bumpRead; split <;> exact running)
+  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.failedSecrets running
+  | badHeader _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | skipExceeded _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | exhausted _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | _ => intro f; simp [running] at f
+
+theorem LocalFlightL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} {effects : List Effect} {obs : List Obs}
+    (flight : LocalFlightL w k cfg c messages d effects obs)
+    {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
+    (running : c.failed = false) (open_ : c.writeClosed = false) (ext : CodecExtensions w) :
+    Agree w k cfg d (pushAll snap tr obs) := by
+  induction flight generalizing tr with
+  | last c m phase order checked sender _ =>
+    exact agree.commit running ext order checked (fun _ => ⟨sender, open_⟩)
+      (fun h => absurd rfl h) snap
+  | more c d m rest phase effects obs _ order checked sender _ _ ih =>
+    rw [pushAll_append]
+    exact ih (agree.commit running ext order checked (fun _ => ⟨sender, open_⟩)
+      (fun h => absurd rfl h) snap) (by rw [commit_failed]; exact running)
+      (by rw [commit_writeClosed]; exact open_)
+
+/-- A closure alert this endpoint sends: close_notify or user_canceled. -/
+theorem Agree.sendClosure {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (open_ : c.writeClosed = false) (a : Tls.AlertMsg) (closure : Tls.Alert.IsClosure a.description)
+    (ok : Tls.AlertSendOk a) (snap : List Bytes) (v : SameView c d)
+    (closes : a.description = 0 → d.writeClosed = true) (writeClosed : c.writeClosed = true → d.writeClosed = true) :
+    Agree w k cfg d (push snap tr (.sendAlert a)) := by
+  have clean := agree.cleanWire running
+  have noFail := no_fails_of_running agree running
+  have facts := agree.facts.pushPlain snap (.sendAlert a) (by intro h; cases h) (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inr (Or.inl ⟨a, rfl⟩))))
+      (fun h => absurd (fails_snoc_iff noFail h) (fun f => f closure)))
+    (by
+      intro early limit _ old ev h
+      cases h
+      exact wireAllowed_sendAlert old clean (agree.openWire running open_) ok)
+  have shape := push_single snap tr (.sendAlert a) (by intro h; cases h)
+  have wireSame := wireOfTrace_push agree.facts snap (.sendAlert a) (by intro h; cases h)
+    (by intro r h; cases h)
+  have histSame : hist (push snap tr (.sendAlert a)) = hist tr := by
+    rw [hist_push _ _ _ (by intro h; cases h)]; simp
+  refine ⟨facts, fun f => (by rw [v.failed, running] at f; cases f), ?_, ?_, ?_, fun _ => ?_⟩
+  · intro y mem f
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact absurd f (noFail y mem)
+    · exact absurd closure f
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact writeClosed (agree.closeNotify y mem b ev close)
+    · cases ev; exact closes close
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · rw [v.readClosed, v.readCanceled]; exact agree.closure y mem b ev close
+    · cases ev
+  · exact ((agree.running running).sameView v).extend histSame [.sendAlert a]
+      (by rw [wireSame]; rfl) (by intro ev mem; simp at mem; subst mem; simp)
+
+/-- A close after a sent close_notify. -/
+theorem Agree.closeAfterNotify {w : Codec} {k : Crypto} {cfg : Config} {d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg d tr) (snap : List Bytes)
+    (sent : ∃ x ∈ tr, ∃ a, x.event = .sendAlert a ∧ a.description = 0)
+    (clean : ∀ y ∈ tr, ¬ y.event.Fails) :
+    Agree w k cfg d (push snap tr .closeWrite) := by
+  obtain ⟨x, xmem, a, xev, zero⟩ := sent
+  have facts := agree.facts.pushPlain snap .closeWrite (by intro h; cases h) (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+      (fun h => absurd (fails_snoc_iff clean h) (by simp [Obs.event, Tls.RuntimeEvent.Fails])))
+    (by
+      intro early limit _ old ev h
+      cases h
+      obtain ⟨i, lt, hi⟩ := mem_wire_of_mem (cfg := cfg) xmem (by intro r h; rw [xev] at h; cases h)
+        (by rw [xev]; rfl)
+      exact wireAllowed_close old (Or.inr ⟨i, a, lt, Or.inl ⟨hi, Or.inl zero⟩⟩))
+  have shape := push_single snap tr .closeWrite (by intro h; cases h)
+  have wireSame := wireOfTrace_push agree.facts snap .closeWrite (by intro h; cases h)
+    (by intro r h; cases h)
+  have histSame : hist (push snap tr .closeWrite) = hist tr := by
+    rw [hist_push _ _ _ (by intro h; cases h)]; simp
+  refine ⟨facts, agree.erased, ?_, ?_, ?_, fun r => ?_⟩
+  · intro y mem f
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact agree.fails y mem f
+    · simp [Obs.event, Tls.RuntimeEvent.Fails] at f
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact agree.closeNotify y mem b ev close
+    · cases ev
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact agree.closure y mem b ev close
+    · cases ev
+  · exact (agree.running r).extend histSame [.closeWrite] (by rw [wireSame]; rfl)
+      (by intro ev mem; simp at mem; subst mem; simp)
+
+/-- Tickets still cached after a clock tick. -/
+theorem Agree.pushTickets {w : Codec} {k : Crypto} {cfg : Config} {d : State}
+    (snap : List Bytes) (now : Nat) :
+    ∀ (ps : List Psk) {tr : List Tls.RuntimeStep}, Agree w k cfg d tr →
+      (∀ y ∈ tr, ¬ y.event.Fails) → (∀ p ∈ ps, now - p.issuedAt ≤ 604800 * 1000) →
+      Agree w k cfg d (pushAll snap tr (ps.map fun p => .cacheTicket (ticketOf p) (now - p.issuedAt)))
+  | [], _, agree, _, _ => agree
+  | p :: rest, tr, agree, clean, ages => by
+    rw [List.map_cons, pushAll_cons]
+    have next := agree.pushQuiet snap (.cacheTicket (ticketOf p) (now - p.issuedAt)) trivial
+      fun _ _ => runtimeLocal_quiet trivial clean (by intro h; cases h) (by intro _ h; cases h)
+        (by intro h; cases h)
+        (fun _ _ h => by cases h; exact ages p List.mem_cons_self)
+    refine Agree.pushTickets snap now rest next ?_ (fun q m => ages q (List.mem_cons_of_mem _ m))
+    intro y mem
+    rw [push_single _ _ _ (by intro h; cases h)] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact clean y mem
+    · simp [Obs.event, Tls.RuntimeEvent.Fails]
+
 end
 
 end TlsEngine

@@ -1808,10 +1808,12 @@ def appAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
   else if cfg.side = .client then c.serverFinished = true else
     c.clientFinished = true ∧ c.response = none
 
-/-- RFC 8446 sections 4.2.10. -/
+/-- RFC 8446 sections 4.2.10 and 4.6.3. Early records are Application Data
+records, so an owed KeyUpdate response comes before them too ("prior to
+sending its next Application Data record"). -/
 def earlyAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
   if sending then cfg.side = .client ∧ c.earlyOffered = true ∧ c.retry = none ∧
-    c.earlyEnded = false ∧ c.earlyWrite.isSome
+    c.earlyEnded = false ∧ c.earlyWrite.isSome ∧ c.updatePending = false
   else cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false ∧ c.earlyRead.isSome
 
 /-- RFC 8446 sections 4.6.1. -/
