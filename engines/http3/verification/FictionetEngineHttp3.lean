@@ -59,6 +59,8 @@ public import FictionetEngineHttp3.Groups.early_compatible
 public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.row_retirable
 public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.rejection
+public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.move_feedback_loop
 public import FictionetEngineHttp3.Groups.least
 public import FictionetEngineHttp3.Groups.Http3
@@ -69,7 +71,6 @@ public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.rows_Rows_clear
 public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.rows_shift_down_loop
-public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.Http3_stop_receiving
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
@@ -91,6 +92,7 @@ public import FictionetEngineHttp3.Groups.Http3_add_local
 public import FictionetEngineHttp3.Groups.Http3_command_first
 public import FictionetEngineHttp3.Groups.Http3_drained_loop
 public import FictionetEngineHttp3.Groups.Http3_drain_loop0
+public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_prepare_drain
 public import FictionetEngineHttp3.Groups.Http3_discard_taken
 public import FictionetEngineHttp3.Groups.Http3_prepare_early
@@ -98,8 +100,11 @@ public import FictionetEngineHttp3.Groups.Http3_plus_upper
 public import FictionetEngineHttp3.Groups.Http3_elapsed
 public import FictionetEngineHttp3.Groups.Http3_plus_mandatory
 public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
-public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_plus_error
+public import FictionetEngineHttp3.Groups.Http3_prepare_send_goaway
+public import FictionetEngineHttp3.Groups.Http3_prepare_cancel_request
+public import FictionetEngineHttp3.Groups.Http3_prepare_stop_reading
+public import FictionetEngineHttp3.Groups.Http3_prepare_stop
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
 public import FictionetEngineHttp3.Groups.Http3_unknown_fits
@@ -111,6 +116,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_peer_credit
+public import FictionetEngineHttp3.Groups.Http3_goaway_excludes
 public import FictionetEngineHttp3.Groups.Http3_pending
 public import FictionetEngineHttp3.Groups.Http3_dispatched
 public import FictionetEngineHttp3.Groups.Http3_available

@@ -28,12 +28,6 @@ theorem scalar_of_valid {c : Http3Engine.Config} (v : Http3Engine.ConfigValid c)
   obtain ⟨_, _, u, uc, sv, _, pw, it, rp, ub, _⟩ := v
   exact ⟨u, uc, sv, pw, it, rp, ub⟩
 
-/-- The counts `new` keeps below 2^62 beyond those `Fits` names. -/
-structure Small (cfg : fictionet_engine_http3.Config) : Prop where
-  fieldMax : cfg.field_max.val < 2 ^ 62
-  maxBidirectional : cfg.max_bidirectional.val < 2 ^ 62
-  maxUnidirectional : cfg.max_unidirectional.val < 2 ^ 62
-  localStreams : cfg.maximum_local_streams.val < 2 ^ 62
 
 theorem config_ok_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (ROWS LOWER UPPER : Usize) :
@@ -181,7 +175,7 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   simp only [↓reduceIte, hb1, bind_ok]
   cases b1
   · refine ⟨none, by simp, fun ⟨_, sm, fl, f⟩ => by simpa using hb1i.mpr ⟨sm, fl, f⟩⟩
-  obtain ⟨_, fl, f⟩ := hb1i.mp rfl
+  obtain ⟨sm, fl, f⟩ := hb1i.mp rfl
   obtain ⟨r, hr, hrh⟩ := Http3Rows.new_spec ROWS fictionet_engine_http3.Row.Insts.CoreMarkerCopy
     { kind := .Ignored, «local» := false, receiving_open := false, sending_open := false,
       settings_seen := false, peer_asked_rejected := false, receiving_abandoned := false,
@@ -199,6 +193,7 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   exact {
     config := hc
     fits := f
+    small := sm
     floor := fl
     closed := rfl
     restart := rfl
@@ -233,6 +228,7 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
     settingsReceived := rfl
     peerGoaway := rfl
     peerMaximumPush := rfl
+    sentGoaway := rfl
     lowerHeld := ⟨[], hdh, rfl⟩
     application := by simp [Http3Engine.initial, Output.applicationCharge, Admission.charge]
     mandatory := by
@@ -248,7 +244,6 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
       pushIds := rfl
       pushPermissions := rfl
       pushes := fun _ => rfl
-      sentGoaway := rfl
       goawayFloor := rfl
       deferred := rfl
       sentMaximumPush := rfl

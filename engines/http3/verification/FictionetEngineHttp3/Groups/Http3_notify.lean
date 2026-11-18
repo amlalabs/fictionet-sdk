@@ -7,6 +7,10 @@ public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Rejection
+public import FictionetEngineHttp3.Groups.is_request
+public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.rejection
+public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
@@ -65,5 +69,41 @@ def Http3.reject
   if plan.notify
   then Http3.notify self3 (Upper.Cancelled stream Error.RequestRejected true)
   else ok self3
+
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::reject_from]: loop 0:
+    Source: 'engines/http3/src/lib.rs' -/
+@[rust_loop]
+def Http3.reject_from_loop
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) (bound : Std.U64) («at» : Std.Usize)
+  (count : Std.Usize) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  if «at» < count
+  then
+    let found ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
+    let stream ← rows.Rows.id Row.Insts.CoreMarkerCopy self.rows «at»
+    let b ← is_request found.kind
+    let self1 ←
+      if b && (bound <= stream)
+      then
+        do
+        let (row, plan) ← rejection found self.config.decoder_required
+        Http3.reject self «at» stream row plan
+      else ok self
+    let at1 ← «at» + 1#usize
+    Http3.reject_from_loop self1 bound at1 count
+  else ok self
+partial_fixpoint
+
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::reject_from]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.reject_from
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) (bound : Std.U64) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  let count ← rows.Rows.len Row.Insts.CoreMarkerCopy self.rows
+  Http3.reject_from_loop self bound 0#usize count
 
 end fictionet_engine_http3

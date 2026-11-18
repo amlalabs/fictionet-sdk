@@ -86,7 +86,8 @@ def Http3.restart
         peer_settings := { fields := none, table := 0#u64, blocked := 0#u64 },
         settings_received := false,
         peer_goaway := none,
-        peer_maximum_push := none
+        peer_maximum_push := none,
+        sent_goaway := none
     }
 
 end fictionet_engine_http3

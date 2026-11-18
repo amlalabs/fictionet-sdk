@@ -16,8 +16,8 @@ which the spec writes out in the command (`.frame id (.settings
 c.localSettings)`).
 
 `Rel` relates every field of the spec connection. The fields no event of
-this engine changes yet (pushes, GOAWAY, deferred control frames, the QPACK
-tables and counts, peer SETTINGS and the push maxima) are related to their
+this engine changes yet (pushes, the GOAWAY floor, deferred control frames,
+the QPACK tables and counts, and the local push maximum) are related to their
 initial values in `Unfilled`; the transitions that change them are not
 written. The owed QPACK feedback is the engine's `feedback` deque. `Rel`
 also carries the facts about reachable states the refinement uses: the
@@ -133,6 +133,7 @@ def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engin
   | .Keepalive => .keepalive
   | .DiscardEarly old new => .discardEarly old.val new.val
   | .StreamCancel decoder stream => .decoder decoder.val (.streamCancel stream.val)
+  | .Goaway stream bound => .frame stream.val (.goaway bound.val)
 
 def upper : fictionet_engine_http3.Upper → Http3Engine.Upper
   | .Allocated r stream => .allocated (request r) stream.val
@@ -199,6 +200,8 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Stop stream err, e => e = .stop stream.val (error err)
   | .StopReading stream, e => e = .stopReading stream.val
   | .CancelRequest stream err, e => e = .cancelRequest stream.val (error err)
+  | .SendGoaway bound, e => e = .sendGoaway bound.val
+  | .GracefulClose, e => e = .gracefulClose
   | .Tick now, e => e = .tick now.val
   | .TransportActivity, e => e = .transportActivity
   | .EarlyOutcome epoch accepted, e => e = .earlyOutcome epoch.val accepted
@@ -250,6 +253,13 @@ structure Fits (ROWS LOWER UPPER : Usize) (cfg : fictionet_engine_http3.Config) 
   capacityUpper : cfg.capacity.upper.val < 2 ^ 62
   settings : cfg.settings_count.val < 2 ^ 62
 
+/-- The counts `new` keeps below 2^62 beyond those `Fits` names. -/
+structure Small (cfg : fictionet_engine_http3.Config) : Prop where
+  fieldMax : cfg.field_max.val < 2 ^ 62
+  maxBidirectional : cfg.max_bidirectional.val < 2 ^ 62
+  maxUnidirectional : cfg.max_unidirectional.val < 2 ^ 62
+  localStreams : cfg.maximum_local_streams.val < 2 ^ 62
+
 /-! ## The rows -/
 
 abbrev Entries := List (U64 × fictionet_engine_http3.Row)
@@ -276,7 +286,6 @@ structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop 
   pushIds : a.pushIds = []
   pushPermissions : a.pushPermissions = []
   pushes : ∀ push, a.pushes push = none
-  sentGoaway : a.sentGoaway = none
   goawayFloor : a.goawayFloor = 0
   deferred : a.deferredControl = []
   sentMaximumPush : a.sentMaximumPush = none
@@ -290,6 +299,7 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
     (a : Http3Engine.Connection) : Prop where
   config : ConfigRel s.config c
   fits : Fits ROWS LOWER UPPER s.config
+  small : Small s.config
   /-- The capacity meets the spec's floor (`new` checked it; the
   configuration never changes). -/
   floor : Http3Engine.Interface.Output.Floor c (capacity s.config)
@@ -322,6 +332,8 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   settingsReceived : a.settingsReceived = s.settings_received
   peerGoaway : a.peerGoaway = s.peer_goaway.map (·.val)
   peerMaximumPush : a.peerMaximumPush = s.peer_maximum_push.map (·.val)
+  /-- The bound of the last GOAWAY sent. -/
+  sentGoaway : a.sentGoaway = s.sent_goaway.map (·.val)
   /-- The provider commands, front first, and their charges. -/
   lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
   application : s.charge.application.val = Http3Engine.Interface.Output.applicationCharge a.lower

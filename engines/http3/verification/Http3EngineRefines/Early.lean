@@ -174,12 +174,13 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       local_control := none, local_encoder := none, local_decoder := none
       peer_control := none, peer_encoder := none, peer_decoder := none
       peer_settings := ⟨none, 0#u64, 0#u64⟩, settings_received := false, peer_goaway := none
-      peer_maximum_push := none }, ?_, rfl, rfl, ?_⟩
+      peer_maximum_push := none, sent_goaway := none }, ?_, rfl, rfl, ?_⟩
   · simp only [Http3.restart, hr1, hf1, bind_ok, Http3.clear_lower, hd, hn, lift, hz]
   obtain ⟨ys, hys, hya⟩ := h.upperHeld
   exact {
     config := h.config
     fits := h.fits
+    small := h.small
     floor := h.floor
     closed := hcl.symm ▸ rfl
     restart := rfl
@@ -209,6 +210,7 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     settingsReceived := rfl
     peerGoaway := rfl
     peerMaximumPush := rfl
+    sentGoaway := rfl
     lowerHeld := ⟨[], hdh, rfl⟩
     application := rfl
     mandatory := by
@@ -225,7 +227,6 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       pushIds := rfl
       pushPermissions := rfl
       pushes := fun _ => rfl
-      sentGoaway := rfl
       goawayFloor := h.unfilled.goawayFloor
       deferred := rfl
       sentMaximumPush := rfl

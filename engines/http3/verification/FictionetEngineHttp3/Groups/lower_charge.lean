@@ -33,5 +33,6 @@ def lower_charge (out : Lower) (settings : Std.U64) : Result Std.U64 := do
   | Lower.Keepalive => ok 1#u64
   | Lower.DiscardEarly _ _ => ok 1#u64
   | Lower.StreamCancel _ _ => ok 1#u64
+  | Lower.Goaway _ _ => ok 2#u64
 
 end fictionet_engine_http3

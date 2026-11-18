@@ -9,8 +9,8 @@ Rust event, for the constructors `Covered` lists. A frame is covered when
 it carries no field section and no content (SETTINGS, GOAWAY, MAX_PUSH_ID,
 CANCEL_PUSH, unknown and reserved types: `frame_named`). The other spec
 constructors and frames have no Rust event yet (DATA and field-section
-frames, field sections, DATA chunks, QPACK instructions, application sends,
-local GOAWAY and push). -/
+frames, field sections, DATA chunks, QPACK instructions, application sends
+other than GOAWAY and graceful closure, and push). -/
 
 open Aeneas Aeneas.Std Result
 open Http3Engine.Interface
@@ -28,7 +28,7 @@ def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
   | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
-  | .cancelRequest _ _ | .stopReading _ | .tick _ | .transportActivity
+  | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .gracefulClose | .tick _ | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
   /- A frame with no field section and no content: SETTINGS, GOAWAY,
@@ -321,6 +321,10 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
           | some r => exact ⟨r, rfl⟩
         obtain ⟨r, hs⟩ := hs
         exact ⟨.StopReading (u64Of id (stream_lt h.toCore hs)), by simp [EventRel, u64Of_val]⟩
+    · rename_i bound
+      cases cs with
+      | goaway _ valid =>
+        exact ⟨.SendGoaway (u64Of bound (varint_lt valid.2.1)), by simp [EventRel, u64Of_val]⟩
     · rename_i ms
       exact ⟨.Tick (u64Of ms (by simpa [Http3Engine.Interface.InDomain] using dom)), by simp [EventRel, u64Of_val]⟩
     · exact ⟨.TransportActivity, rfl⟩
@@ -345,6 +349,7 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
     · exact ⟨.Excessive, rfl⟩
     · exact ⟨.Keepalive, rfl⟩
     · exact ⟨.IdleClose, rfl⟩
+    · exact ⟨.GracefulClose, rfl⟩
     · exact ⟨.AbortConnection, rfl⟩
     · rename_i k
       cases cs with

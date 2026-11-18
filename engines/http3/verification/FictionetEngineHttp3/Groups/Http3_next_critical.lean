@@ -15,15 +15,19 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_early
 public import FictionetEngineHttp3.Groups.Http3_plus_upper
 public import FictionetEngineHttp3.Groups.Http3_elapsed
 public import FictionetEngineHttp3.Groups.Http3_plus_mandatory
-public import FictionetEngineHttp3.Groups.Http3_is_server
+public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
 public import FictionetEngineHttp3.Groups.Http3_plus_error
+public import FictionetEngineHttp3.Groups.Http3_prepare_send_goaway
+public import FictionetEngineHttp3.Groups.Http3_prepare_cancel_request
+public import FictionetEngineHttp3.Groups.Http3_prepare_stop_reading
+public import FictionetEngineHttp3.Groups.Http3_prepare_stop
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
-public import FictionetEngineHttp3.Groups.Http3_peer_credit
+public import FictionetEngineHttp3.Groups.Http3_goaway_excludes
 public import FictionetEngineHttp3.Groups.Http3_dispatched
 public import FictionetEngineHttp3.Groups.Http3_missing
 public import FictionetEngineHttp3.Groups.Http3_prepare_abandon
@@ -113,6 +117,8 @@ def Http3.prepare_live
   | Event.StopReading stream => Http3.prepare_stop_reading self stream
   | Event.CancelRequest stream error =>
     Http3.prepare_cancel_request self stream error
+  | Event.SendGoaway bound => Http3.prepare_send_goaway self bound
+  | Event.GracefulClose => Http3.prepare_graceful self
   | Event.Tick now =>
     if now < self.now
     then ok none

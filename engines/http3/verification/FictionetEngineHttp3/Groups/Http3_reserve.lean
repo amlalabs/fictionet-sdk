@@ -6,7 +6,7 @@ public import FictionetEngineHttp3.Groups.Refusal
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.world
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_drain_loop0
+public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_input_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

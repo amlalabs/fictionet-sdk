@@ -2,8 +2,8 @@ import Http3EngineRefines.Terminal
 
 /-! # Peer streams opening, and rows retiring
 
-Both sides of `prepare_live` for `peerOpen` (RFC 9114 sections 6.1 and
-6.2; RFC 9000 sections 2.1 and 4.6) and `retireStream` (RFC 9114 sections
+The rows a peer stream adds (`peer_row_core`; both sides of `peerOpen` are
+in `Goaway.lean`) and `retireStream` (RFC 9114 sections
 4.1, 4.4 and 6). A new row is pushed after every live row; the room for it
 comes from the stream credit (`PeerOpenCredit`, kept as `Core.peerBound`)
 and the configuration's row bound (`Fits.rows`). -/
@@ -244,89 +244,5 @@ theorem peer_parity_spec (h : Core c s a) :
   unfold Http3.peer_parity
   rw [client_spec, bind_ok, h.config.role]
   cases s.config.role <;> simp [role]
-
-theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
-    (ready : Http3Engine.InputReady c a (.peerOpen w.val)) :
-    ∃ o, Http3.prepare_live s (.PeerOpen w) = ok o ∧ Prepared c s a (.peerOpen w.val) o := by
-  obtain ⟨p, hp, hpv⟩ := peer_parity_spec h.toCore
-  obtain ⟨m4, hm4, hm4v⟩ := u64_rem4 w
-  obtain ⟨m2, hm2, hm2v⟩ := u64_rem2 w
-  have hlt2 : (m4 < 2#u64) ↔ w.val % 4 < 2 := by rw [u64_lt, hm4v]; simp
-  simp only [Http3.prepare_live, Http3.prepare_peer_open, hp, absent_spec h.toCore, hm4, hm2,
-    peer_credit_spec h.toCore, bind_ok]
-  have hcredit : (Http3Engine.peerRowCount c a (decide (m4 < 2#u64)) <
-      if m4 < 2#u64 then c.maxBidirectional else c.maxUnidirectional) ↔
-      Http3Engine.PeerOpenCredit c a w.val := by
-    unfold Http3Engine.PeerOpenCredit
-    by_cases hd : w.val % 4 < 2 <;> simp [hlt2, hd]
-  have hpar : (m2 = p) ↔ w.val % 2 = if c.role = .client then 1 else 0 := by
-    rw [u64_eq, hm2v, hpv]
-  have hfresh : Http3Engine.ProviderNoRetainedAlias a w.val := by
-    intro push prev hpush; rw [h.unfilled.pushes] at hpush; cases hpush
-  by_cases hgo : Http3Engine.VarInt w.val ∧ (w.val % 2 = if c.role = .client then 1 else 0) ∧
-      a.streams w.val = none ∧ Http3Engine.PeerOpenCredit c a w.val
-  · obtain ⟨hvar, hparity, habs, credit⟩ := hgo
-    have hcond : (decide (w ≤ fictionet_engine_http3.VARINT_MAX) && decide (m2 = p) &&
-        decide (a.streams w.val = none) &&
-        decide (Http3Engine.peerRowCount c a (decide (m4 < 2#u64)) <
-          if decide (m4 < 2#u64) = true then c.maxBidirectional else c.maxUnidirectional)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨⟨⟨(varint_le w).mpr hvar, hpar.mpr hparity⟩, habs⟩, hcredit.mpr credit⟩
-    rw [hcond]
-    simp only [↓reduceIte]
-    have cstep := Http3Engine.CoreStep.peerOpen (c := c) a w.val ⟨hvar, hparity⟩ ⟨habs, hfresh⟩ credit
-    have hpeer : Http3Engine.localStreamId c w.val = false := by
-      unfold Http3Engine.localStreamId
-      rw [hparity]
-      cases c.role <;> simp
-    have hfirst : ¬ (a.streams w.val ≠ none ∨ ¬ Http3Engine.VarInt w.val ∨
-        w.val % 2 = if c.role = .client then 0 else 1) := by
-      rw [hparity]; cases c.role <;> simp [habs, hvar]
-    have hgoaway : ¬ ∃ n, a.sentGoaway = some n ∧ n ≤ w.val := by
-      rw [h.unfilled.sentGoaway]; simp
-    by_cases h1 : m4 = 1#u64
-    · have h1v : w.val % 4 = 1 := by rw [← hm4v, h1]; rfl
-      have e : Http3Engine.peerOpen c a w.val = Http3Engine.connectionError a (error .StreamCreation) := by
-        unfold Http3Engine.peerOpen
-        simp only [hfirst, ↓reduceIte, h1v]
-        rfl
-      rw [e] at cstep
-      obtain ⟨q, hq, hpre⟩ := error_prepared h closed ready .StreamCreation cstep
-      exact ⟨some q, by simp [h1, hq], hpre⟩
-    · have h1v : w.val % 4 ≠ 1 := by intro e; apply h1; rw [u64_eq, hm4v, e]; rfl
-      have server : w.val % 4 < 2 → c.role = .server := by
-        intro hd
-        have h0 : w.val % 4 = 0 := by omega
-        have h20 : w.val % 2 = 0 := by omega
-        rw [h20] at hparity
-        cases hr : c.role
-        · rw [hr] at hparity; simp at hparity
-        · rfl
-      have e : Http3Engine.peerOpen c a w.val = Http3Engine.putStream a w.val (peerRow (decide (w.val % 4 < 2))) := by
-        unfold Http3Engine.peerOpen
-        simp only [hfirst, ↓reduceIte, h1v]
-        by_cases h0 : w.val % 4 = 0
-        · have hd : w.val % 4 < 2 := by omega
-          simp [h0, hgoaway, peerRow, hd]
-        · have hd : ¬ w.val % 4 < 2 := by omega
-          simp [h0, peerRow, hd]
-      rw [e] at cstep
-      obtain ⟨s', hs', hc, hch, hr⟩ := peer_row_core h.toCore w hpeer habs credit server
-      have hb : decide (m4 < 2#u64) = decide (w.val % 4 < 2) := by simp [hlt2]
-      refine ⟨some (.PeerRow w (decide (m4 < 2#u64)), s.charge), by simp [h1], ?_⟩
-      rw [hb]
-      exact some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
-        fun _ => ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
-  · have hcond : (decide (w ≤ fictionet_engine_http3.VARINT_MAX) && decide (m2 = p) &&
-        decide (a.streams w.val = none) &&
-        decide (Http3Engine.peerRowCount c a (decide (m4 < 2#u64)) <
-          if decide (m4 < 2#u64) = true then c.maxBidirectional else c.maxUnidirectional)) = false := by
-      rw [Bool.eq_false_iff]; intro hc; apply hgo
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      exact ⟨(varint_le w).mp hc.1.1.1, hpar.mp hc.1.1.2, hc.1.2, hcredit.mp hc.2⟩
-    rw [hcond]
-    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
-    cases hc with
-    | peerOpen _ provider fresh credit => exact hgo ⟨provider.1, provider.2, fresh.1, credit⟩
 
 end Http3EngineRefines

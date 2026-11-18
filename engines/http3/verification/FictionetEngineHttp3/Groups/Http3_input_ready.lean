@@ -7,8 +7,8 @@ public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.peer_input
 public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_prepare_drain
 public import FictionetEngineHttp3.Groups.Http3_is_server
+public import FictionetEngineHttp3.Groups.Http3_prepare_drain
 public import FictionetEngineHttp3.Groups.Http3_next_critical
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -184,6 +184,22 @@ def Http3.prepare
       let b ← Http3.input_ready self event
       if b
       then Http3.prepare_live self event
+      else ok none
+  | Event.SendGoaway _ =>
+    if self.closed
+    then ok none
+    else
+      let b ← Http3.input_ready self event
+      if b
+      then Http3.prepare_live self event
+      else ok none
+  | Event.GracefulClose =>
+    if self.closed
+    then ok none
+    else
+      let b ← Http3.input_ready self Event.GracefulClose
+      if b
+      then Http3.prepare_live self Event.GracefulClose
       else ok none
   | Event.Tick _ =>
     if self.closed

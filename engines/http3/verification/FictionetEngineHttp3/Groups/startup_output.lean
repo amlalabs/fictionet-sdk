@@ -33,5 +33,6 @@ def startup_output (out : Lower) : Result Bool := do
   | Lower.Keepalive => ok false
   | Lower.DiscardEarly _ _ => ok true
   | Lower.StreamCancel _ _ => ok false
+  | Lower.Goaway _ _ => ok false
 
 end fictionet_engine_http3

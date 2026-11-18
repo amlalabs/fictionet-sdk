@@ -469,12 +469,6 @@ def serverStopped (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3E
 def serverRequest (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
   Http3Engine.putStream (serverOpened c n) 0 stoppedRow
 
-/-- The engine's row of a fresh peer request stream. -/
-def engineRequestRow : fictionet_engine_http3.Row :=
-  { kind := .Request, «local» := false, receiving_open := true, sending_open := true,
-    settings_seen := false, peer_asked_rejected := false, receiving_abandoned := false,
-    cancellation_notified := false, decoding_abandoned := false }
-
 theorem peer_cancelled {c : Http3Engine.Config} (server : c.role = .server) :
     Http3Engine.peerCode c requestRow .requestCancelled = .requestCancelled := by
   obtain ⟨e, he, hpc⟩ := peer_code_spec (c := c) server engineRequestRow rfl .RequestCancelled 268#u64 rfl
