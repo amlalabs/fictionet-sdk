@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 8)
+# TCP engine lane: handoff (2026-11-18, round 9)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -406,6 +406,75 @@ Round 8 (Fable's check of round 7 first, then round 1B of the brief):
    rounds 5 to 7, before any TCP file was checked. The coordinator needs to
    gate this tip.
 
+Round 9 (round 1B continued; the coordinator's "round 7" of the chain).
+Fable check of round 8: no findings. Astra findings: every finding in
+reviews-62b/findings/rebuild-engine-tcp.md already had a verdict below; no
+new one. Main is still 64c137f81d and check 5 (9235eaa006) is not on it,
+so L4 has not happened and Rel.lean still waits. Spec only, no
+translation imported, nothing in TcpEngineSpec.lean or the protocol spec
+edited, Rust unchanged.
+41. Promises.lean (e678b76a59): `Good L es` (every result keeps
+   Effect.Promised L) for every function stepCore, finalize and
+   finishEffects reach; deliver_good (the one `.data`: nonempty, at most
+   the TCB's deliveryLimit, backing = length); holdAcks_good,
+   finishEffects_mem, finalize_good, stepCore_good, step_good. This is the
+   "only deliver makes .data" family the handoff asked for.
+42. ShellInv.lean (e678b76a59): enqueue_queues (the pair is kept, each new
+   IP request names it and a send has dontFragment, each new application
+   result is one of the step's); Tcb.Clear / Tcb.Batched with
+   step_segment_batched, step_finishBatch_clear, step_other_clear; `Mid`
+   (what holds between the parts of a step: Wf, Fits, Sized, Allowed, no
+   saved TIME-WAIT TCB, pair, delivery limit, both queue promises,
+   Batched) kept by Clock.mid, TakeBelow.mid, TakeAbove.mid, Takes.midBelow,
+   Takes.midAbove, Sends.mid, Delivers.mid, Settle.mid (which ends any
+   batch). The existing Progress.finishBatch_fits is used for the end of a
+   batch.
+43. shell_laws (ShellLaws.lean, cad2144d11): `(shell src engineReserve
+   start).Laws`, every field: the trace laws by definition; inv_init
+   (initial_wf, empty queues, clock 0 < horizon); inv_takeBelow and
+   inv_takeAbove through StepWith.mid and shell_bounded; inv_giveUp and
+   inv_giveDown (mem_pull); guarantees. Stated for engineReserve, the Rust
+   constants: effects_bound and work_bound are proved for those numbers,
+   so Fits is not kept for a smaller reserve (the plan's generic `k` is
+   not provable as written; engineReserve is the one the engine uses).
+44. ShellSound.lean (71a9438df0): shell_sound and shell_sound_above, as
+   the plan states them (`∃ inputs observations, Steps src s.engine inputs
+   observations s'.engine`, premise Inv only): each poll is a `tick`
+   through TimerAdvance.service, a clock part past no deadline is a `tick`
+   through TimerAdvance.done, a stalled timer is no step, and each input,
+   finishBatch, send and delivery is an `event` whose result fits.
+   shell_clock and shell_clock_above for every reserve with polls > 0: for
+   a caller time below horizon the clock ends at max clock now, or a timer
+   was due by now with no work room (Clock.stays, Clock.reaches). This
+   closes TCP-D2's open item (rest, stall and service from the real
+   guards, with the step's clock stated).
+45. ShellEnabled.lean (71a9438df0): every part of a step exists
+   (clock_exists; sends_exists, ended because SND.NXT grows and stays below
+   the Spent limit while work has room; delivers_exists, ended by
+   deliverMeasure = 2 * ready + end-of-stream owed; settle_exists).
+   takeBelow_enabled / takeAbove_enabled: from any Inv state with room, a
+   step at any time takes an offered input. takeBelow_needs_room. The
+   brief's two examples: (1) capacities at Sized's least values
+   (batchReserve + 24, 24) take an input from the start; (2) a state with
+   no room and not Spent takes nothing, and after pull_up and pull_down
+   (Gives of every output, Inv kept by laws.givesUp/givesDown) a step takes
+   the input. Both examples are over any start satisfying `init`;
+   inhabiting init with a concrete ValidConfig is Domain.lean's
+   default_sized (round 3).
+46. #print axioms: shell_laws, shell_progress, shell_sound(_above),
+   shell_clock(_above), takeBelow_enabled, takeAbove_enabled, room_fits,
+   step_good: propext, Classical.choice, Quot.sound only.
+47. Checks at the end of round 9: `lake build --wfail` of TcpEngineSpec
+   (3710 jobs) passes, no sorry in any TcpEngineSpec file; Rust unchanged
+   since round 8 (its checks passed there). The local gate
+   (engine-tcp-target/xtask.sh verify engines/tcp/verification on
+   71a9438df0, record verify-runs/1795036810020087460.json naming this
+   worktree and commit) passed the translations and failed at Lake startup
+   ("Lake did not complete its protocol", during mathlib's post-update
+   hooks): the user journal shows the gate's 16G scope OOM-killed at
+   13:21:18, the same infrastructure failure as rounds 5 to 8, before any
+   TCP file was checked. The coordinator needs to gate this tip.
+
 Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 - TCP-S1 (speed review: prove the reserve per event, then the clock loop
   by induction): confirmed as guidance and done this round: effects_bound
@@ -413,7 +482,8 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
   "Push-by-push" space for push_fx and deferred writes is a Rust-side
   fact: it comes with R (each push is one effect of the counted list).
 - TCP-S2 (compose shell_progress with a translated clock/settle theorem):
-  confirmed as guidance; it is round 3 (Reads, the time loop against
+  confirmed as guidance (shell_laws, shell_sound and shell_clock are now
+  proved, round 9); the translated half is round 3 (Reads, the time loop against
   Clock) after Rel.
 - TCP-S3 (a middle-of-event relation and one finalize/enqueue lifting
   theorem): confirmed as guidance for round 2 and the trunk.
@@ -431,7 +501,8 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
   takes, settle in the same order; a blocked timer is no step (the clock
   stays, Clock.stall), which the spec's TimerAdvance.blocked does not
   match: the machine spec (Shell.lean) replaces it, as the plan's E2 says.
-  Open: Shell.lean's Clock with rest/stall/service from the real guards.
+  Closed in round 9: shell_sound maps rest, stall and service to ticks
+  or no step, and shell_clock states when the clock follows (item 44).
 - TCP-D3 (should-fix; ordering): confirmed as guidance; the plan's order
   (shell, relation, constructor, handshake) is followed.
 - Byte-stream audit, timers: rejected as stated (round 6). The Rust/spec
@@ -467,33 +538,21 @@ it when round 2 starts, merge the gated check 5 tip directly. As of round
 ## What remains, in the brief's order
 
 Round 1B (the machine spec), no translation. Done: Room.lean,
-Effects.lean, ShellClock.lean (with would_advances), ShellBounds.lean
-(shell_bounded, both sides), shell_progress. Left, in order:
-1. heldBlocks_runs (Shell.lean or its own file): heldBlocks t is the
-   increasing list of maximal runs of held positions (mergeBlocks of unit
-   intervals over distinct keys). The Receive fork's report_blocks uses
-   it; not on the shell laws' path.
-2. ShellLaws.lean, shell_laws: the trace laws and inv_giveUp/inv_giveDown
-   are by definition; inv_init needs initial_wf and Fits of the initial
-   engine; inv_takeBelow/inv_takeAbove need (a) Wf through every step
-   (stepCore_wf, enqueue_wf exist), (b) Fits (takeBelow_fits, room_fits,
-   work_fits, clock_free and clock_keeps_room give it; TakeAbove is
-   room_fits; later inputs of a step need Room again, which Takes checks),
-   (c) batchPending = false and deferred = [] after Settle (finishBatch
-   ends it; Sends/Delivers are calm, step_own_calm), (d) previousTimeWait
-   (enqueue_noReopen), (e) Allowed and the delivery limit (step_framed),
-   the pair (enqueue keeps it), now < horizon (shell_bounded), (f) "only
-   deliver makes .data" (a family like Effects.lean's fx lemmas, simpler:
-   every function but deliver has no .data) plus delivered_range_bound
-   for GuaranteesUp, and an enqueue lemma that every IP request names
-   before.pair with dontFragment = true for GuaranteesDown.
-   Then shell_sound (Steps chain: each Clock poll, take, finishBatch,
-   send and delivery is an EngineStep.event or tick; Allowed from Inv;
-   Fits from the lemmas above; the batch premise from Inv/TakeBelow) and
-   shell_clock (from StepWith.now_bounds and Clock.idle_cases: the clock
-   reaches the target unless a due timer stalled without WorkRoom), both
-   sides; #print axioms; the brief's two examples (capacities at Sized's
-   minimum with an input taken; Room false, pull, input taken).
+Effects.lean, ShellClock.lean (with would_advances), ShellBounds.lean,
+Promises.lean, ShellInv.lean, ShellLaws.lean (shell_progress and
+shell_laws), ShellSound.lean (shell_sound, shell_clock, both sides),
+ShellEnabled.lean (input enabled with room, the brief's two examples).
+Left:
+1. heldBlocks_runs (its own file, TcpEngineSpec/HeldBlocks.lean):
+   heldBlocks t is the increasing list of maximal runs of held positions
+   (mergeBlocks of unit intervals over distinct keys). State it as: every
+   block (lo, hi) has lo < hi; hi of a block < lo of the next; p is a held
+   key iff some block has lo <= p < hi. Proof: List.sorted_mergeSort, then
+   a fold invariant over the sorted keys. The Receive fork's report_blocks
+   uses it; it is not on the path to Rel.
+2. The stronger byte-stream promise (the text given up is the peer's
+   in-order stream) is still not stated: it needs the receive-stream
+   invariant; record for the relation rounds.
 Round 2 (after L4; shell_progress is proved): View/Items, View/Tcb
 (TcbRel, stored, RttRel with the sample case), View/Window (exists in
 part), View/Send, View/Board, Rel.lean (Rel carries owed); the field
@@ -507,10 +566,12 @@ After that: the trunk (one finalize/enqueue lifting theorem: TCP-S3), the
 handshake, the shell loops and refines_of_cores, the cores, the top
 theorem and the witness runs.
 
-Count at the end of round 8: parts of Machines.Refines proved 0 of 9
+Count at the end of round 9: parts of Machines.Refines proved 0 of 9
 (SourceRefines' two drains exist as Outlets.lean's drain theorems but are
 not yet stated against the machine); event cores proved 0 of 30; witness
-runs built 0. The machine spec's Progress is proved; its Laws are not.
+runs built 0 (step 8 of the plan; they need Rel and the event cores). The
+machine spec is complete: Laws and Progress proved, shell_sound and
+shell_clock proved, input enabled with room.
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
