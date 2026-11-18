@@ -149,6 +149,183 @@ theorem address_retries_unbounded (bound : Nat) :
   rw [ending]
   exact ⟨by omega, by simpa only [Nat.succ_ne_zero, ↓reduceIte] using empty⟩
 
+section SendHistory
+
+set_option maxHeartbeats 200000
+
+private noncomputable def history (sent : List Sent) (maps : List MptcpEngine.Declared)
+    (out : List Output) : State :=
+  { stateAfter 5 with sent := sent, sentMappings := maps, output := out }
+
+private def prependHistory (s : State) (sent : List Sent) (maps : List MptcpEngine.Declared)
+    (out : List Output) : State :=
+  { s with
+    sent := sent ++ s.sent
+    sentMappings := maps ++ s.sentMappings
+    output := out ++ s.output }
+
+private theorem emit_prepend (s : State) (p : Segment) (sent : List Sent)
+    (maps : List MptcpEngine.Declared) (out : List Output) :
+    emit (prependHistory s sent maps out) p = prependHistory (emit s p) sent maps out := by
+  simp only [emit, prependHistory, getPath]
+  split_ifs <;> simp_all only [List.append_assoc]
+
+private theorem dispatch_prepend (s : State) (d : Dispatch) (sent : List Sent)
+    (maps : List MptcpEngine.Declared) (out : List Output) :
+    dispatch (prependHistory s sent maps out) d = prependHistory (dispatch s d) sent maps out := by
+  have unchangedPath : getPath (prependHistory s sent maps out) d.path = getPath s d.path := rfl
+  unfold dispatch
+  rw [unchangedPath]
+  split
+  · rfl
+  · rw [← emit_prepend]
+    apply congrArg₂ emit
+    · by_cases including : d.includeMapping = true
+      all_goals simp [prependHistory, putPath, sendingDeclaration, dispatchData, including, List.append_assoc]
+      rfl
+    · rfl
+
+private noncomputable def byteOutput : List Output := (dispatch (history [] [] []) sendByte).output
+
+private theorem first_repeat : dispatch (history [] [] []) sendByte =
+    history [originalTransmission] [byteDeclaration] byteOutput := by
+  decide +kernel
+
+private theorem sends_again (sent : List Sent) (maps : List MptcpEngine.Declared) (out : List Output) :
+    finish (act random (history sent maps out) (.dispatch sendByte)) =
+      history (sent ++ [originalTransmission]) (maps ++ [byteDeclaration]) (out ++ byteOutput) := by
+  have replace : history sent maps out = prependHistory (history [] [] []) sent maps out := by
+    simp only [history, prependHistory, List.append_nil]
+  have advanced : dispatch (history sent maps out) sendByte =
+      history (sent ++ [originalTransmission]) (maps ++ [byteDeclaration]) (out ++ byteOutput) := by
+    rw [replace, dispatch_prepend, first_repeat]
+    rfl
+  have live : ∀ p ∈ (stateAfter 5).paths, p.ended = false := finish_live _
+  have noFin : (stateAfter 5).finAcknowledged = false := rfl
+  simp only [act, advanced, finish]
+  rw [retire_of_live (by exact live)]
+  simp only [closeConnection, show (history (sent ++ [originalTransmission]) (maps ++ [byteDeclaration])
+    (out ++ byteOutput)).finAcknowledged = false from noFin,
+    Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+private theorem dispatch_allowed (sent : List Sent) (maps : List MptcpEngine.Declared)
+    (copies : originalTransmission ∈ sent) (mapping : ∀ m ∈ maps, m = byteDeclaration) :
+    Allowed random (history sent maps []) (.dispatch sendByte) := by
+  have sentSame (i : Nat) (index : i < 1) : i = 0 := by omega
+  have covered : ∀ i < sendByte.count, ∃ old ∈ sent,
+      old.path = oldPath.id ∧ old.ssn ≤ sendByte.ssn + i ∧
+      sendByte.ssn + i < old.ssn + old.data.length ∧
+      old.dsn + (sendByte.ssn + i - old.ssn) = sendByte.dsn + i ∧
+      old.data[sendByte.ssn + i - old.ssn]? = (dispatchData (history sent maps []) sendByte)[i]? := by
+    intro i hi
+    rw [sentSame i hi]
+    exact ⟨originalTransmission, copies, rfl, by decide, by decide, rfl, rfl⟩
+  have immutable : ∀ m ∈ maps, Compatible m byteDeclaration := by
+    intro m hm
+    rw [mapping m hm]
+    intro _ _ _ _
+    rfl
+  have path : getPath (history sent maps []) sendByte.path = some oldPath := rfl
+  refine ⟨oldPath, path, rfl, rfl, Or.inl rfl, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro h; cases h
+  · intro h; cases h
+  · intro h; cases h
+  · intro h; cases h
+  · intro h; cases h
+  · exact Nat.le_refl 1
+  · exact (show 1 ≤ 2 by decide)
+  · exact Nat.le_refl 2
+  · decide
+  · decide
+  · intro _ _; exact (show 2 ≤ 101 by decide)
+  · intro _; exact covered
+  · rintro (h | h) <;> cases h
+  · intros; rfl
+  · intro h; cases h
+  · intro h; cases h
+  · intro h; cases h
+  · intro h; cases h
+  · exact Or.inl (by decide)
+  · intro _ _
+    refine ⟨fun _ => rfl, ?_, fun h => by cases h⟩
+    intro _
+    refine ⟨Nat.zero_lt_succ 0, (show 1 < 65536 by decide),
+      Nat.le_refl 1, Nat.le_refl 1, ?_, ?_, immutable⟩
+    · intro h; cases h
+    · intro h; cases h
+
+private theorem endState_cons (s : State) (e : Event) (tail : List Event) :
+    endState s (e :: tail) = endState e.state tail := rfl
+
+private theorem dispatch_run (sent : List Sent) (maps : List MptcpEngine.Declared)
+    (copies : originalTransmission ∈ sent) (mapping : ∀ m ∈ maps, m = byteDeclaration) (n : Nat) :
+    ∃ trace : List Event, Run random (history sent maps []) trace ∧
+      let last := endState (history sent maps []) trace
+      last.sent.length = sent.length + n ∧ last.sentMappings.length = maps.length + n ∧
+        last.output = [] := by
+  induction n generalizing sent maps with
+  | zero => exact ⟨[], trivial, by simp [endState, history]⟩
+  | succ n ih =>
+    let after := finish (act random (history sent maps []) (.dispatch sendByte))
+    let next := history (sent ++ [originalTransmission]) (maps ++ [byteDeclaration]) []
+    have nextEq : drained after = next := by
+      simp only [after, sends_again]
+      rfl
+    have taken : Step random (history sent maps []) 0 (.dispatch sendByte) after :=
+      same_time_step _ _ _ rfl (dispatch_allowed sent maps copies mapping)
+    have takenDrain := drains after (finish_idempotent _)
+    rw [nextEq] at takenDrain
+    have onlyMapping : ∀ m ∈ maps ++ [byteDeclaration], m = byteDeclaration := by
+      intro m hm
+      rcases List.mem_append.mp hm with old | added
+      · exact mapping m old
+      · exact List.mem_singleton.mp added
+    obtain ⟨tail, run, sentCount, mapCount, drainedOut⟩ := ih (sent ++ [originalTransmission])
+      (maps ++ [byteDeclaration]) (by simp) onlyMapping
+    let first : Event := ⟨0, .dispatch sendByte, after⟩
+    let second : Event := ⟨after.now, .drain, next⟩
+    have pairRun : Run random (history sent maps []) (first :: second :: tail) :=
+      ⟨taken, takenDrain, run⟩
+    refine ⟨first :: second :: tail, pairRun, ?_, ?_, ?_⟩
+    · simpa only [endState_cons, second, List.length_append, List.length_singleton, Nat.add_assoc,
+        Nat.add_comm 1 n] using sentCount
+    · simpa only [endState_cons, second, List.length_append, List.length_singleton, Nat.add_assoc,
+        Nat.add_comm 1 n] using mapCount
+    · simpa only [endState_cons, second] using drainedOut
+
+/-- One byte can be redispatched on one live path arbitrarily often, at
+the same time and with output drained, while both sent histories grow. -/
+theorem sent_history_unbounded (bound : Nat) :
+    ∃ trace : List Event, Run random (Initial config []) trace ∧
+      let last := endState (Initial config []) trace
+      bound < last.sent.length ∧ bound < last.sentMappings.length ∧ last.output = [] := by
+  let opening := (List.range 5).map events
+  have endOpening : endState (Initial config []) opening = stateAfter 5 := rfl
+  let start := history [originalTransmission] [byteDeclaration] []
+  have startEq : drained (stateAfter 5) = start := by rfl
+  have takenDrain := drains (stateAfter 5) (finish_idempotent _)
+  rw [startEq] at takenDrain
+  obtain ⟨tail, run, sentCount, mapCount, out⟩ :=
+    dispatch_run [originalTransmission] [byteDeclaration] (by simp) (by simp) bound
+  let drainedFirst : Event := ⟨(stateAfter 5).now, .drain, start⟩
+  have ending : endState (Initial config []) (opening ++ drainedFirst :: tail) =
+      endState start tail := by
+    unfold endState at endOpening ⊢
+    rw [List.foldl_append, endOpening]
+    rfl
+  refine ⟨opening ++ drainedFirst :: tail, ?_, ?_⟩
+  · apply (run_append _ _ _ _).2
+    rw [endOpening]
+    exact ⟨runs 5, takenDrain, run⟩
+  · rw [ending]
+    dsimp only [start]
+    rw [sentCount, mapCount]
+    simp only [List.length_singleton]
+    exact ⟨by omega, by omega, out⟩
+
+end SendHistory
+
 private theorem realize_run {σ τ ε η Seed : Type} {impl : Impl σ τ ε η Seed}
     {c : Config} {draws : Nat} (laws : Obligations c draws impl) (valid : ValidConfig c)
     (r : RandomSource) (keys : List UInt64) (trace : List Event) (st : σ)
@@ -178,7 +355,22 @@ theorem no_address_retry_bound {σ τ ε η Seed : Type} {impl : Impl σ τ ε �
     (impl.start config []) .start (by rwa [started])
   exact ⟨st, reached, by rwa [view, started]⟩
 
+/-- The retransmission count needs a bound in the specification, since every
+implementation satisfying the present obligations exposes the full history. -/
+theorem no_transmission_history_bound {σ τ ε η Seed : Type} {impl : Impl σ τ ε η Seed}
+    {draws : Nat} (laws : Obligations config draws impl) (bound : Nat) :
+    ∃ st, impl.Reachable config [] random st ∧ bound < (impl.view st).sent.length ∧
+      bound < (impl.view st).sentMappings.length ∧ (impl.view st).output = [] := by
+  obtain ⟨trace, run, fields⟩ := sent_history_unbounded bound
+  have started := laws.start []
+  have valid : ValidConfig config := by unfold ValidConfig; decide +kernel
+  obtain ⟨st, reached, view⟩ := realize_run laws valid random [] trace
+    (impl.start config []) .start (by rwa [started])
+  exact ⟨st, reached, by rwa [view, started]⟩
+
 #print axioms address_retries_unbounded
+#print axioms sent_history_unbounded
 #print axioms no_address_retry_bound
+#print axioms no_transmission_history_bound
 
 end MptcpRustProofs.Capacity

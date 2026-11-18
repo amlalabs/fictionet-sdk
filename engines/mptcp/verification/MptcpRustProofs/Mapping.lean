@@ -127,6 +127,14 @@ theorem compatible_spec (a b : dss.Declaration) :
           rw [compatible_symm (view a) (view b)]
           exact compatible_later_spec b a path.symm (by scalar_tac) (by rw [← firstLength]; exact pos _ hasFirst)
 
+/-- The current segment fit check accepts a finite non-FIN mapping on an
+empty ACK if its sequence number falls inside the declared range. -/
+theorem empty_segment_mapping_fits (tuple : Tuple) :
+    mappingFits { path := 0, tuple, seq := 2 }
+      { path := 0, dsn := 1, ssn := 1, dataLevelLength := 4,
+        dataFin := false, checksum := none, wide := true } = true := rfl
+
 #print axioms compatible_spec
+#print axioms empty_segment_mapping_fits
 
 end MptcpRustProofs.Mapping
