@@ -36,10 +36,6 @@ unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
-# The nursery lints left out. This one fires on comparisons whose operands
-# differ on purpose (`a.end <= b.start || a == b`): it guesses at bugs from
-# the names alone.
-suspicious_operation_groupings = "allow"
 
 [workspace.package]
 version = "0.1.0"
