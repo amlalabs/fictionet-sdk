@@ -42,7 +42,11 @@
     clippy::match_like_matches_macro,
     clippy::single_match,
     clippy::manual_div_ceil,
-    clippy::manual_memcpy
+    clippy::manual_memcpy,
+    clippy::len_zero,
+    clippy::manual_unwrap_or_default,
+    clippy::manual_unwrap_or,
+    clippy::ptr_arg
 )]
 
 extern crate alloc;
@@ -53,6 +57,9 @@ extern crate std;
 pub mod hpack;
 #[cfg(test)]
 mod hpack_tests;
+// Received DATA and field blocks are the first callers of the arena's
+// append, drop_front and get, and of the notice ring's push.
+#[allow(dead_code)]
 mod octets;
 mod ring;
 mod streams;
@@ -382,17 +389,17 @@ impl Notices {
             Some(count) => count,
             None => 0,
         };
-        let mut octets = 0;
+        let mut total = 0;
         let mut at = 0;
         while at < count {
             match self.fields.pop() {
-                Some(field) => octets += field.name as u64 + field.value as u64,
+                Some(field) => total += field.name as u64 + field.value as u64,
                 None => {}
             }
             at += 1;
         }
-        self.octets.pop(octets as usize);
-        octets + 32 * count as u64
+        self.octets.pop(total as usize);
+        total + 32 * count as u64
     }
 }
 
@@ -507,8 +514,9 @@ pub struct Http2<B> {
     reserved_limit: u64,
     settings_limit: usize,
     /// Outstanding PINGs, oldest first: `ping_order[..ping_count]` are
-    /// slots of `pings`; slot `k` lists its closed streams in
-    /// `ping_closed[k * limits.streams..]`.
+    /// slots of `pings`, and `ping_order` always holds every slot once, so
+    /// `ping_order[ping_count]` is a free one. Slot `k` lists its closed
+    /// streams in `ping_closed[k * limits.streams..]`.
     pings: [Ping; PING_LIMIT],
     ping_order: Vec<usize>,
     ping_count: usize,
@@ -569,6 +577,12 @@ impl<B> Http2<B> {
         let mut wire = Ring::with_capacity(queues);
         let _ = wire.push(Transmission::Settings(config.ours));
         let queued_bytes = 6 * entry_count(config.role, &config.ours);
+        let mut ping_order = Vec::with_capacity(PING_LIMIT);
+        let mut slot = 0;
+        while slot < PING_LIMIT {
+            ping_order.push(slot);
+            slot += 1;
+        }
         Some(Http2 {
             now: 0,
             send_window: INITIAL_WINDOW,
@@ -597,7 +611,7 @@ impl<B> Http2<B> {
             reserved_limit: config.reserved_stream_limit,
             settings_limit: config.outstanding_settings_limit,
             pings: [Ping { key: 0, closed: 0 }; PING_LIMIT],
-            ping_order: vec![0; PING_LIMIT],
+            ping_order,
             ping_count: 0,
             ping_closed: vec![0; PING_LIMIT * streams],
             streams: Streams::with_capacity(streams, config.role.server()),
@@ -848,8 +862,7 @@ impl<B> Http2<B> {
     /// `pings := Recent (pings ++ [x])` and the same for `pingClosed`.
     fn remember_ping(&mut self, key: u64) {
         let slot = if self.ping_count < PING_LIMIT {
-            let slot = self.ping_count;
-            self.ping_order[slot] = slot;
+            let slot = self.ping_order[self.ping_count];
             self.ping_count += 1;
             slot
         } else {

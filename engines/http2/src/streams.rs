@@ -271,7 +271,9 @@ pub(crate) struct Streams {
     ending: usize,
 }
 
-/// Where an identifier is in the order array, or would go.
+/// Where an identifier is in the order array, or would go. Opening a
+/// stream (HEADERS, PUSH_PROMISE) is the first reader of `Before`.
+#[allow(dead_code)]
 pub(crate) enum Place {
     At(usize),
     Before(usize),
@@ -334,11 +336,6 @@ impl Streams {
     /// `finish`.
     pub(crate) fn record_mut(&mut self, slot: usize) -> &mut Stream {
         &mut self.records[slot]
-    }
-
-    /// The received content in `slot`.
-    pub(crate) fn content(&self, slot: usize) -> &Octets {
-        &self.content[slot]
     }
 
     /// Active streams this endpoint opened (`local`) or the peer opened.
@@ -451,7 +448,9 @@ impl Streams {
 
     /// Stores the default record of `id` in position `at` of the order
     /// (`Place::Before(at)` of `find`), to change between this and
-    /// `finish`. None when every slot is taken.
+    /// `finish`. None when every slot is taken. Opening a stream is the
+    /// first caller outside the tests.
+    #[allow(dead_code)]
     pub(crate) fn open(&mut self, at: usize, id: u32) -> Option<usize> {
         if self.free_count == 0 {
             return None;

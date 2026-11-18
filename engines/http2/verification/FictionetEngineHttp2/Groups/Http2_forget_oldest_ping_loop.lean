@@ -71,12 +71,11 @@ def Http2.remember_ping
     if self.ping_count < PING_LIMIT
     then
       do
-      let (_, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-          Std.Usize) self.ping_order self.ping_count
+      let slot1 ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+          self.ping_order self.ping_count
       let i ← self.ping_count + 1#usize
-      let v := index_mut_back self.ping_count
-      ok ({ self with ping_order := v, ping_count := i }, self.ping_count)
+      ok ({ self with ping_count := i }, slot1)
     else
       do
       let (slot1, self2) ← Http2.forget_oldest_ping self
