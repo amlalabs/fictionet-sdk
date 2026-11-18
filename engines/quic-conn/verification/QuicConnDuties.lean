@@ -959,6 +959,152 @@ theorem no_stuck_datagram (r : Reachable s) (built : s.datagram ≠ []) :
       exact .inr (.inl ⟨space, number, bytes, header, frames, out, _, bytes', out', u, h, flush, empty⟩)
     · exact .inr (.inr ⟨_, .dropDatagram open_ built ok co, rfl⟩)
 
+/-! ## Sends the RFC forbids: the escapes of `ack_enabled` and `probe_enabled`
+
+Each theorem below names a state in which no event `.send` transmits a packet
+of the space, so an ACK or probe owed there cannot be met (`Meets` asks for a
+`.transmit` effect). Each cites the RFC rule that forbids the packet. They are
+the escapes the duty lemmas carry; which of them the RFC resolves, and how, is
+in the lane's HANDOFF.md (round 10). -/
+
+/-- RFC 9000 section 12.3: "A QUIC endpoint MUST NOT reuse a packet number
+within the same packet number space", and a number at 2^62-1 is never sent.
+With the space's numbers spent, no `.send` of the space transmits. -/
+theorem spent_no_transmit (spent : 2^62 - 1 ≤ s.next space)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ reserve =>
+      cases reserve with
+      | next above room _ => omega
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9000 section 12.3: "If the packet number for sending reaches 2^62-1,
+the sender MUST close the connection without sending a CONNECTION_CLOSE frame
+or any further packets". The RFC's own alternative: the send event closes the
+connection silently. -/
+theorem spent_closes (live : Live s.phase) (spent : 2^62 - 1 ≤ s.next space) :
+    Step s (.send space number bytes header frames) [.silent .numbers, .streamClosed] (silence s) ∧
+      ¬ Live (silence s).phase :=
+  ⟨.exhaust live spent, by simp [silence, Live]⟩
+
+/-- RFC 9000 section 17.1: "The sender MUST use a packet number size able to
+represent more than twice as large a range as the difference between the
+largest acknowledged packet number and the packet number being sent", and a
+packet number takes at most 4 bytes (section 17.1). With 2^31 or more numbers
+used since the largest acknowledged one, no `.send` of the space transmits. -/
+theorem unencodable_no_transmit (acked : s.peerAcked space largest = true)
+    (top : ∀ k, s.peerAcked space k = true → k ≤ largest)
+    (gap : largest + 2^31 ≤ s.next space)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ reserve _ _ _ _ _ _ _ _ _ headerOk =>
+      obtain ⟨bits, _, _, far⟩ := headerOk.2.2.2.2
+      have wide := far largest acked top
+      cases reserve with
+      | next above _ _ =>
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
+          rcases bits with b | b | b | b <;> rw [b] at wide <;> simp only [Nat.reducePow] at wide gap <;> omega
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9000 section 17.1: "Prior to receiving an acknowledgment for a packet
+number space, the full packet number MUST be included", in at most 4 bytes.
+With nothing acknowledged and 2^32 numbers used, no `.send` of the space
+transmits. -/
+theorem unacked_unencodable_no_transmit (none_ : ∀ k, s.peerAcked space k = false)
+    (gap : 2^32 ≤ s.next space)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ reserve _ _ _ _ _ _ _ _ _ headerOk =>
+      obtain ⟨bits, _, below, _⟩ := headerOk.2.2.2.2
+      have small := below none_
+      cases reserve with
+      | next above _ _ =>
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
+          rcases bits with b | b | b | b <;> rw [b] at small <;> simp only [Nat.reducePow] at small gap <;> omega
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9369 section 4.1: "The client learns the negotiated version by
+observing the first long header Version field that differs from the original
+version", or a CRYPTO frame from the server in the original version; RFC 9368
+section 2.3: "the handshake completes in the Negotiated Version". Until the
+version is known, no Handshake or 1-RTT packet is transmitted. -/
+theorem version_unknown_no_transmit (unknown : s.versionKnown = false) (higher : space ≠ .initial)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ _ _ _ _ _ _ negotiated =>
+      have := negotiated.1 higher
+      simp [unknown] at this
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9000 section 14.3: an endpoint that "determines that the PMTU ...
+cannot support the smallest allowed maximum datagram size of 1200 bytes ...
+MUST immediately cease sending QUIC packets, except for those in PMTU probes or
+those containing CONNECTION_CLOSE frames, on the affected path". A live
+connection transmits nothing on such a path. -/
+theorem too_small_no_transmit (live : Live s.phase) (small : s.pathTooSmall header.address = true)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ _ _ _ _ pathUsable =>
+      obtain ⟨f, mem, close⟩ := pathUsable small
+      have ok := framesValid f mem
+      have retiring : Retiring s.phase := by
+        cases f <;> simp only [CloseFrame] at close <;> simp only [SendFrame] at ok
+        · exact ok.2.2.1
+        · exact ok.2.2.1
+      rcases live with p | p | p <;> simp [Retiring, p] at retiring
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- RFC 9000 section 13.1: "A packet MUST NOT be acknowledged until ... all
+frames contained in the packet have been processed. For STREAM frames, this
+means the data has been enqueued". `TruthfulAck` also has every ACK cover the
+largest number received (section 19.3 says only that Largest Acknowledged "is
+usually the largest packet number that the peer has received"). So while the
+largest received packet of a space waits for the stream engine, no ACK frame of
+that space can be sent. -/
+theorem pending_largest_no_ack (largestAt : s.largestReceived space = some largest)
+    (pending : (space, largest) ∈ s.pendingStreamPackets) :
+    ¬ SendFrame s space address (.ack top delay first ranges ecn) := by
+  intro ok
+  obtain ⟨_, _, ⟨_, _, notPending, covers⟩, _⟩ := ok
+  exact notPending largest (covers largest largestAt) pending
+
+/-- The consequence: a live connection that owes any acknowledgment in a space
+transmits nothing in that space while the largest received packet there waits
+for the stream engine (`noAckLoop`, `ackOnly`, `ackPiggyback` put an ACK frame in
+every live packet of a space that owes one). -/
+theorem pending_largest_no_transmit (live : Live s.phase)
+    (largestAt : s.largestReceived space = some largest)
+    (pending : (space, largest) ∈ s.pendingStreamPackets)
+    (owed : s.ackOwed space n = some d)
+    (h : Step s (.send space number bytes header frames) out t) :
+    Effect.transmit space number bytes header frames ∉ out := by
+  intro tx
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ ackOnly ackPiggyback =>
+      have frame : ∃ top delay first ranges ecn, Frame.ack top delay first ranges ecn ∈ frames := by
+        cases e : frames.any Eliciting
+        · exact ackOnly live e
+        · exact ackPiggyback live e ⟨n, d, owed⟩
+      obtain ⟨top, delay, first, ranges, ecn, mem⟩ := frame
+      exact pending_largest_no_ack largestAt pending (framesValid _ mem)
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
 /-! ## Conformance entry points -/
 
 /-- RFC 9368 sections 2 to 4, 6 and 8; RFC 9369 section 4: complete
@@ -1020,3 +1166,11 @@ structure EndpointExecution where
 #print axioms no_stuck_datagram
 
 end QuicConnSpec
+#print axioms QuicConnSpec.spent_no_transmit
+#print axioms QuicConnSpec.spent_closes
+#print axioms QuicConnSpec.unencodable_no_transmit
+#print axioms QuicConnSpec.unacked_unencodable_no_transmit
+#print axioms QuicConnSpec.version_unknown_no_transmit
+#print axioms QuicConnSpec.too_small_no_transmit
+#print axioms QuicConnSpec.pending_largest_no_ack
+#print axioms QuicConnSpec.pending_largest_no_transmit
