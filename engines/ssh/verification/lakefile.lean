@@ -59,6 +59,12 @@ package sshProofs where
 -- is released by reading.
 @[default_target] lean_lib SshChannelCapacity
 
+-- A wait on a full buffer ends in every conforming run that drains notices.
+@[default_target] lean_lib SshReadRelease
+
+-- Random draws: each reads the current counter, and no index repeats.
+@[default_target] lean_lib SshDraws
+
 -- Check 5: counted engine functions and the whole-step work bound.
 @[default_target] lean_lib SshWork
 
