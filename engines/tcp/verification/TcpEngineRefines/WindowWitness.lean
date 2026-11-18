@@ -62,7 +62,8 @@ theorem retain_retain_drain :
       receive.Window.retain w1 text 0#u64 4#u64 6#u64 2#u64 = ok w2 ∧
       heldRuns w2 = 2 ∧ Shape w2 ∧ RunsExact w2 ∧
       receive.Window.drain w2 10#u64 = ok (t, w3) ∧
-      t.val = 2 ∧ w3.ready.val = 2 ∧ heldRuns w3 = 1 ∧ Shape w3 ∧ RunsExact w3 := by
+      t.val = 2 ∧ w3.ready.val = 2 ∧ heldRuns w3 = 1 ∧ Shape w3 ∧ RunsExact w3 ∧
+      w3.start.val = 0 ∧ w3.held.val = [48#u64] := by
   have N64 : (64#usize : Usize).val = 64 := rfl
   obtain ⟨w0, h0, sh0, re0, s0, r0, c0⟩ := new_spec 64#usize 1#usize rfl (by decide)
     (by simp [U64.max_eq])
@@ -136,10 +137,12 @@ theorem retain_retain_drain :
   have held3 : w3'.held.val = [48#u64] :=
     word_of_bits _ (by rw [tk.len, held2]; rfl) _ (fun s hs => by
       rw [bits3 s hs]; revert s; decide)
-  refine ⟨w0, w1, w2, { w3' with runs := r }, t, h0, h1, h2, runs2, sh2, re2, hd, t2, ?_, ?_, sh3, re3⟩
+  refine ⟨w0, w1, w2, { w3' with runs := r }, t, h0, h1, h2, runs2, sh2, re2, hd, t2, ?_, ?_, sh3, re3,
+    ?_, held3⟩
   · show w3'.ready.val = 2; rw [tk.ready, rd2, t2]
   · show startsIn 64 w3'.held.val 0 64 = 1
     rw [held3]; exact runs_48
+  · show w3'.start.val = 0; rw [tk.start, st2]
 
 #print axioms retain_retain_drain
 
