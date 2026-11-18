@@ -1635,8 +1635,12 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
       (sender = .client → cred.certificateType = 0 → ∀ names,
         ExtIs w (certificateExtensions c sender cert) 47 (.authorities names) →
         ∃ certificate ∈ cred.chain, ∃ authority ∈ names, k.issuedBy certificate authority = true) ∧
+      /- Section 4.2.5: the filters are those of the request's "oid_filters"
+      as the protocol grammar reads it, so the clause binds whatever the
+      codec decodes. -/
       (cred.certificateType = 0 →
-        ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
+        ∀ fs, Tls.ExtIs (certificateExtensions c sender cert) Tls.ExtType.oidFilters
+            Tls.oidFiltersG fs →
           ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true))
 
 /-- RFC 8446 sections 4.4.1 and 4.6.2. -/

@@ -193,3 +193,9 @@ package tlsSpec where
 
 -- RFC 8701 GREASE in a CertificateRequest.
 @[default_target] lean_lib TlsGreaseExample
+
+-- Spec done check 2: the client Certificate sender event.
+@[default_target] lean_lib TlsClientCertificateEvent
+
+-- The client Certificate event on real runs.
+@[default_target] lean_lib TlsClientCertificateExample
