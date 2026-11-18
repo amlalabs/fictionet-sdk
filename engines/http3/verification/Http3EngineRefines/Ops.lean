@@ -263,6 +263,16 @@ theorem find_none (s : Engine ROWS LOWER UPPER) (hd : Distinct s.rows.rows.val) 
   | none => exact hr
   | some i => cases hv
 
+/-- No row holds the key. -/
+theorem absent_spec (s : Engine ROWS LOWER UPPER) (hd : Distinct s.rows.rows.val) (w : U64) :
+    Http3.absent s w = ok (lookup s.rows.rows.val w.val).isNone := by
+  unfold Http3.absent
+  cases hl : lookup s.rows.rows.val w.val with
+  | none => rw [find_none s hd w hl]; simp
+  | some v =>
+    obtain ⟨i, hi, _⟩ := find_some s hd w v hl
+    rw [hi]; simp
+
 /-- Writing a held row's value. -/
 theorem set_row_ok (s : Engine ROWS LOWER UPPER) (hd : Distinct s.rows.rows.val) (w : U64)
     (old : fictionet_engine_http3.Row) (hl : lookup s.rows.rows.val w.val = some old)

@@ -352,6 +352,14 @@ impl Matches<u64> for Id {
     }
 }
 
+/// Whether a stream direction is unidirectional.
+fn is_uni(direction: &Direction) -> bool {
+    match direction {
+        Direction::Uni => true,
+        Direction::Bidi => false,
+    }
+}
+
 /// Whether this end is the client.
 fn client(role: &Role) -> bool {
     match role {
@@ -444,6 +452,23 @@ fn unqueued<const N: usize>(lower: &Deque<Lower, N>, target: &Lower) -> bool {
         k += 1;
     }
     true
+}
+
+/// The encoder or decoder stream (RFC 9204 section 4.2).
+fn is_qpack(kind: &Critical) -> bool {
+    match kind {
+        Critical::Control => false,
+        Critical::Encoder => true,
+        Critical::Decoder => true,
+    }
+}
+
+/// A row of a stream of unknown type.
+fn is_ignored(kind: &Kind) -> bool {
+    match kind {
+        Kind::Ignored => true,
+        _ => false,
+    }
 }
 
 /// A row kind of the three critical streams.
@@ -776,6 +801,14 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.rows.find(&Id(stream))
     }
 
+    /// No row holds `stream`.
+    fn absent(&self, stream: u64) -> bool {
+        match self.find(stream) {
+            Some(_) => false,
+            None => true,
+        }
+    }
+
     fn row(&self, stream: u64) -> Option<Row> {
         match self.find(stream) {
             Some(at) => match self.rows.get(at) {
@@ -841,12 +874,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     /// `CoreStep.openQpack`.
     fn open_qpack(&mut self, kind: Critical) -> bool {
-        let qpack = match kind {
-            Critical::Control => false,
-            Critical::Encoder => true,
-            Critical::Decoder => true,
-        };
-        let valid = qpack
+        let valid = is_qpack(&kind)
             & holds_some(&self.local_control)
             & self.missing(kind)
             & !holds_any_request(&self.opening)
@@ -881,10 +909,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// A fresh local unidirectional identity (`FreshUni`).
     fn fresh_uni(&self, stream: u64) -> bool {
         let parity = if client(&self.config.role) { 2 } else { 3 };
-        let absent = match self.find(stream) {
-            Some(_) => false,
-            None => true,
-        };
+        let absent = self.absent(stream);
         (stream <= VARINT_MAX)
             & absent
             & !holds_stream(&self.available_uni, stream)
@@ -1003,10 +1028,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     /// `CoreStep.abandonAllocation`.
     fn abandon_allocation(&mut self, direction: Direction, stream: u64) -> bool {
-        let absent = match self.find(stream) {
-            Some(_) => false,
-            None => true,
-        };
+        let absent = self.absent(stream);
         if !(holds_stream(&self.available(direction), stream) & absent) {
             return false;
         }
@@ -1031,13 +1053,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     fn critical_opened(&mut self, kind: Critical, request: OpenRequest, stream: u64) -> bool {
-        let uni = match request.direction {
-            Direction::Uni => true,
-            Direction::Bidi => false,
-        };
         let valid = holds_request(&self.opening, &request)
             & (request.epoch == self.epoch)
-            & uni
+            & is_uni(&request.direction)
             & self.missing(kind)
             & self.fresh_uni(stream)
             & self.has_vacancy();
@@ -1058,10 +1076,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Direction::Uni => 2,
             Direction::Bidi => 0,
         };
-        let absent = match self.find(stream) {
-            Some(_) => false,
-            None => true,
-        };
+        let absent = self.absent(stream);
         let valid = holds_request(&self.pending(direction), &request)
             & (request.epoch == self.epoch)
             & (request.ticket >= 3)
@@ -1129,10 +1144,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// `CoreStep.peerOpen`.
     fn peer_open(&mut self, stream: u64) -> bool {
         let peer_parity = self.peer_parity();
-        let absent = match self.find(stream) {
-            Some(_) => false,
-            None => true,
-        };
+        let absent = self.absent(stream);
         let bidi = stream % 4 < 2;
         let credit = self.peer_credit(bidi);
         let valid = (stream <= VARINT_MAX) & (stream % 2 == peer_parity) & absent & credit;
@@ -1390,10 +1402,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Some(row) => *row,
             None => return false,
         };
-        let ignored = match found.kind {
-            Kind::Ignored => true,
-            _ => false,
-        };
+        let ignored = is_ignored(&found.kind);
         let valid = !found.receiving_open
             & !found.sending_open
             & !critical_kind(found.kind)

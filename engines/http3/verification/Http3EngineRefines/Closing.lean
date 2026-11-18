@@ -71,6 +71,9 @@ theorem u64_div2 (x : U64) : ∃ z : U64, x / 2#u64 = ok z ∧ z.val = x.val / 2
   obtain ⟨z, hz, hv⟩ := UScalar.div_spec x (y := 2#u64) (by simp)
   exact ⟨z, hz, by rw [hv]; rfl⟩
 
+theorem max_val : (core.num.U64.MAX : U64).val = 2 ^ 64 - 1 := by
+  simp [core.num.U64.MAX, U64.rMax]
+
 theorem u64_val_lt (x : U64) : x.val < 2 ^ 64 := by have := x.hmax; scalar_tac
 
 /-- The notifications this engine queues never accept a request or push

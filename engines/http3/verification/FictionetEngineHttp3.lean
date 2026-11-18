@@ -17,6 +17,7 @@ public import FictionetEngineHttp3.Groups.Event
 public import FictionetEngineHttp3.Groups.Config
 public import FictionetEngineHttp3.Groups.Setup
 public import FictionetEngineHttp3.Groups.Id
+public import FictionetEngineHttp3.Groups.is_uni
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.holds_stream
@@ -24,6 +25,8 @@ public import FictionetEngineHttp3.Groups.startup_output
 public import FictionetEngineHttp3.Groups.names_request
 public import FictionetEngineHttp3.Groups.names_discard
 public import FictionetEngineHttp3.Groups.queued
+public import FictionetEngineHttp3.Groups.is_qpack
+public import FictionetEngineHttp3.Groups.is_ignored
 public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.critical_of_ticket
@@ -36,6 +39,7 @@ public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.Http3_peer_credit
 public import FictionetEngineHttp3.Groups.Http3_add_row
 public import FictionetEngineHttp3.Groups.Http3_has_vacancy
+public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_pending
 public import FictionetEngineHttp3.Groups.Http3_dispatched
 public import FictionetEngineHttp3.Groups.Http3_available
