@@ -665,4 +665,85 @@ theorem send_image {s t : Machine} {space : Space} {number bytes : Nat} {header 
 #print axioms packet_bytes_image
 #print axioms send_image
 
+/-! ## Transport parameters as the connection reads them (RFC 9000 section 18) -/
+
+section TransportParameters
+
+open QuicSpec
+
+/-- RFC 9000 section 18.2: integer parameter `id` of the sequence `ps` reads
+as `field`; absent, it is `default` ("Transport parameters have a default
+value of 0 if the transport parameter is absent, unless otherwise stated"). -/
+def IntegerParameter (ps : List (Nat × List UInt8)) (id field default : Nat) : Prop :=
+  match parameterValue ps id with
+  | none => field = default
+  | some value => IntegerValue field value
+
+/-- RFC 9000 sections 18 and 18.2, RFC 9368 section 3: `p` is the reading of
+the transport-parameter sequence `ps` that `sender` sent (the
+extension_data of quic_transport_parameters, `TransportParametersEnc`). The
+identifiers are those of the sequence in order, so a repeated one reaches
+`ParameterValues`'s `Nodup` (section 7.4). Each integer parameter is one
+varint, with the section's default when absent (3 for ack_delay_exponent,
+25 for max_ack_delay, 2 for active_connection_id_limit, 65527 for
+max_udp_payload_size, 0 otherwise). The connection ID and token parameters
+are their bytes. disable_active_migration "is a zero-length value".
+preferred_address has the Figure 22 layout, and its addresses are the
+families it offers. version_information is `.parsed` when its payload parses
+for the sender (RFC 9368 sections 3 and 4) and `.malformed` otherwise. A
+sequence with a value that has no reading here (an integer whose Length is
+not its varint's, a nonempty disable_active_migration, a preferred_address
+of the wrong size) decodes to no `Parameters`; section 7.4 makes it
+TRANSPORT_PARAMETER_ERROR ("receipt of a transport parameter with an invalid
+value"). Other identifiers are ignored (section 18.1). -/
+def ParametersDecode (sender : Role) (ps : List (Nat × List UInt8)) (p : Parameters) : Prop :=
+  p.identifiers = ps.map (·.1) ∧
+  p.originalId = parameterValue ps 0x00 ∧
+  IntegerParameter ps 0x01 p.maxIdleTimeout 0 ∧
+  p.resetToken = parameterValue ps 0x02 ∧
+  IntegerParameter ps 0x03 p.maxUdpPayload 65527 ∧
+  IntegerParameter ps 0x04 p.initialMaxData 0 ∧
+  IntegerParameter ps 0x05 p.initialMaxStreamDataBidiLocal 0 ∧
+  IntegerParameter ps 0x06 p.initialMaxStreamDataBidiRemote 0 ∧
+  IntegerParameter ps 0x07 p.initialMaxStreamDataUni 0 ∧
+  IntegerParameter ps 0x08 p.bidiStreams 0 ∧
+  IntegerParameter ps 0x09 p.uniStreams 0 ∧
+  IntegerParameter ps 0x0a p.ackDelayExponent 3 ∧
+  IntegerParameter ps 0x0b p.maxAckDelay 25 ∧
+  (p.disableActiveMigration = (parameterValue ps 0x0c).isSome ∧
+    ∀ value, parameterValue ps 0x0c = some value → value = []) ∧
+  (match parameterValue ps 0x0d with
+   | none => p.preferredAddress = none ∧ p.preferredAddresses = []
+   | some value => ∃ a, PreferredAddressEnc a value ∧
+       p.preferredAddress = some (a.connectionId, a.resetToken) ∧
+       p.preferredAddresses = a.offered.map (fun h => ⟨h.1, h.2⟩)) ∧
+  IntegerParameter ps 0x0e p.activeIdLimit 2 ∧
+  p.sourceId = parameterValue ps 0x0f ∧
+  p.retryId = parameterValue ps 0x10 ∧
+  (match parameterValue ps 0x11 with
+   | none => p.versionInformation = none
+   | some value =>
+       (∃ info, VersionInformationParsed sender info value ∧
+          p.versionInformation = some (.parsed info.chosen info.available)) ∨
+       ((¬ ∃ info, VersionInformationParsed sender info value) ∧
+          p.versionInformation = some .malformed))
+
+/-- RFC 9000 section 18.2: an integer parameter has one reading. -/
+theorem integer_parameter_unique {ps : List (Nat × List UInt8)} {id field field' default : Nat}
+    (h : IntegerParameter ps id field default)
+    (h' : IntegerParameter ps id field' default) : field = field' := by
+  unfold IntegerParameter at h h'
+  split at h
+  · rename_i none_
+    simp only [none_] at h'
+    exact h.trans h'.symm
+  · rename_i value some_
+    simp only [some_] at h'
+    exact integer_value_unique h h'
+
+
+#print axioms integer_parameter_unique
+
+end TransportParameters
+
 end QuicConnSpec
