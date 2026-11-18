@@ -1,6 +1,7 @@
 //! Directional TLS transport termination and the retained effect queue.
 
-use fictionet_core::{Holds, Queue, Source};
+use crate::tickets::Tickets;
+use fictionet_core::{Holds, Queue, Source, Time, Wake};
 
 pub enum ReadState<S> {
     Open(S),
@@ -54,7 +55,7 @@ impl<S, E, const N: usize> Transport<S, E, N> {
     }
 
     pub fn emit(&mut self, effect: E) -> Result<(), E> {
-        if self.output.len() >= N {
+        if self.failed() | (self.output.len() >= N) {
             return Err(effect);
         }
         match self.output.push(Effect::Protocol(effect)) {
@@ -103,6 +104,41 @@ impl<S, E, const N: usize> Transport<S, E, N> {
         match output.push(effect) {
             Ok(()) => (),
             Err(_) => unreachable!("terminal effects fit in a fresh queue"),
+        }
+    }
+}
+
+/// Live state with its locally retained resumption tickets. The TLS state
+/// and ticket storage have the same lifetime on fatal transport failure.
+pub struct Session<S, P, const T: usize> {
+    pub state: S,
+    pub tickets: Tickets<P, T>,
+}
+
+impl<S, P, E, const T: usize, const N: usize> Transport<Session<S, P, T>, E, N> {
+    /// Advances the millisecond clock and discards expired cached tickets.
+    /// A clock overflow returns false with the transport unchanged.
+    pub fn tick(&mut self, elapsed_ms: u64) -> bool {
+        let now = match self.now_ms.checked_add(elapsed_ms) {
+            Some(now) => now,
+            None => return false,
+        };
+        self.now_ms = now;
+        match &mut self.read {
+            ReadState::Open(session) => session.tickets.expire(Time(now)),
+            ReadState::Closed(session) => session.tickets.expire(Time(now)),
+            ReadState::Failed => (),
+        }
+        true
+    }
+}
+
+impl<S, P, E, const T: usize, const N: usize> Wake for Transport<Session<S, P, T>, E, N> {
+    fn wake(&self) -> Option<Time> {
+        match &self.read {
+            ReadState::Open(session) => session.tickets.next_expiry(),
+            ReadState::Closed(session) => session.tickets.next_expiry(),
+            ReadState::Failed => None,
         }
     }
 }

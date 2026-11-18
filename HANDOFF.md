@@ -2,13 +2,14 @@
 
 ## Done
 
-- Fast-forwarded `rebuild/engine-tls` to main `46552cffa1`. Merged TLS history `dd43e28e6e` in `ba4ad33472`, `8bf53422c4` in `ab8a13d87d`, `38c3ccde71` in `f5480d7fe2`, and `971748a8bb` in `9fd59aa465`.
+- Fast-forwarded `rebuild/engine-tls` to main `46552cffa1`. Merged TLS history `dd43e28e6e` in `ba4ad33472`, `8bf53422c4` in `ab8a13d87d`, `38c3ccde71` in `f5480d7fe2`, `971748a8bb` in `9fd59aa465`, and `ce08484815` in `a9133b783b`.
 - Started the Rust crate in `engines/tls-engine` so its Aeneas output and Lake manifest can be built without touching the concurrently edited spec package in `engines/tls/verification`.
 - Ported the spike's nonce and in-place record protection, added the raw record envelope decoder and generalized the AEAD expansion and sequence budget. Handshake framing exposes direct or assembled bytes for validation prior to transcript updates.
 - The Rust input type lists all 16 spec constructors. Handshake commands carry typed message tags and owned presentation bytes. Validation of those bodies against the protocol codec is pending.
 - Added a bounded transport effect queue with authenticated read end, truncation, transport failure, FIFO drain, and output availability. The cold owner of live protocol state is generic and is dropped on fatal transport failure.
-- Seven Rust tests, package formatting, docs, Aeneas generation and check, and `lake build --wfail` passed. The unfiltered Clippy invocation reported existing `fictionet-core` warnings. `cargo clippy -p fictionet-engine-tls --all-targets --no-deps -- -D warnings` passed for the TLS crate.
-- `cargo xtask verify engine-tls` passed. The record `../engine-tls-target/verify-runs/1795004030332048203.json` names this worktree. The package's axiom report is empty.
+- The session clock uses core `TimerTable` for resumption ticket deadlines. Tickets stay in stable slots, and one compaction of slot indices preserves the logical order after expiry. A tick with no due timer checks the heap head. `Wake` reads its next deadline.
+- Nine Rust tests, package formatting, docs, Aeneas generation and check, and `lake build --wfail` passed. The unfiltered Clippy invocation reported existing `fictionet-core` warnings. `cargo clippy -p fictionet-engine-tls --all-targets --no-deps -- -D warnings` passed for the TLS crate.
+- `cargo xtask verify engine-tls` passed after each implementation step. Records `../engine-tls-target/verify-runs/1795004030332048203.json` and `../engine-tls-target/verify-runs/1795005202802385230.json` name this worktree. The package's axiom report is empty.
 - Cargo generated an entry in the workspace lockfile when adding the crate. The tracked workspace edit is limited to the allowed members line, so the generated lockfile entry is left out of the commit.
 
 ## Proved over Aeneas output
@@ -21,15 +22,22 @@
 | `TlsRust.TransportProofs.transport_failure_step` | Every related state takes transport failure and gives a related result of `TlsEngine.Transition`. An authenticated read end suppresses truncation. Repeated failure preserves the remaining queue. |
 | `TlsRust.TransportProofs.drain_step` | Every related state takes a drain with the same optional head and related tail. |
 | `TlsRust.TransportProofs.holds_agrees` | The translated output port holds an effect exactly when the spec output queue is nonempty. |
+| `TlsRust.Sequence.write_available_agrees` | The translated write check accepts exactly within the spec's protected-record sequence budget, reserving the last permitted record for control. |
+| `TlsRust.Sequence.advance_agrees` | An unexhausted direction increments the mathematical sequence, including from the last `u64` nonce to exhaustion, and preserves the installed cipher, IV and limits. |
+| `TlsRust.Sequence.seal_limit_refuses` | Outside that write budget, `seal` reports `SequenceLimit` and returns the exact original traffic state and buffer. |
+| `TlsRust.TicketProofs.deadline_agrees` | At every representable millisecond, the translated deadline is due exactly when the ticket validity predicate in `Step.tick` is false. |
+| `TlsRust.TransportProofs.tick_clock_refuses` | A clock overflow returns `false` and the exact original transport. The trusted clock contract excludes overflow. |
+| `TlsRust.TransportProofs.tick_erased_step` and `wake_erased` | An in-range tick on an erased endpoint gives a related spec transition. The erased endpoint has no ticket wake. |
+| `TlsRust.TransportProofs.ticks_do_not_establish_obligation` | A supported initial client run with a one-millisecond tick at every index violates `TlsEngine.Obligation`. |
 
 The two terminal methods and drain are total on the stated relation. `ReadRep` delegates the running connection fields to a live-state relation, and fixes the full post-erasure state. A concrete full-state relation for a running client or server is open.
 
-Witnesses `TlsRust.application_witness` and `TlsRust.overflow_witness` execute the translated raw decoder on a one-byte record and an oversized header. `TlsRust.TransportProofs.truncation_witness` uses the translated constructor, transport-end method and FIFO pop at the spec's supported client fixture and observes `TruncatedEnd`. No complete translated handshake run exists yet.
+Witnesses `TlsRust.application_witness` and `TlsRust.overflow_witness` execute the translated raw decoder on a one-byte record and an oversized header. `TlsRust.TransportProofs.truncation_witness` uses the translated constructor, transport-end method and FIFO pop at the spec's supported client fixture and observes `TruncatedEnd`. `TlsRust.Sequence.last_nonce_witness` checks application refusal, control availability and exhaustion at the last nonce. `TlsRust.TicketProofs.deadline_witness` computes the first invalid millisecond of a concrete ticket. Complete translated client and server handshake runs remain open.
 
 ## Open, in order
 
 1. Connect full endpoint state, transport and input dispatch. Implement and prove `Record`, `Application`, `EarlyApplication`, `Close`, `Cancel`, `ChangeCipherSpec`, `InternalFailure`, `Exporter` and `EarlyExporter`.
-2. Implement and prove `Send`, `SendFlight`, `AbortNegotiation`, `PrepareShare` and `Tick` with stable ticket slots and core `TimerTable`. Supply the concrete live-state relation and checked crypto and codec contracts.
+2. Implement and prove `Send`, `SendFlight`, `AbortNegotiation` and `PrepareShare`. Prove `Tick` on live states by relating the stable ticket slots, expiry heap and logical order to the spec's filter. Supply the concrete live-state relation and checked crypto and codec contracts.
 3. Prove full Starts, Holds, Room, Wake and the machine-level theorem. Exercise it with translated client and server runs.
 4. Benchmark the resulting endpoint with populated tables and real handshake and record paths.
 
@@ -45,8 +53,10 @@ Release build on AMD Ryzen 9 9900X, one pinned CPU. Two `perf stat` runs at 300,
 | AES-128-GCM round trip, 1,460 bytes | 10,802 | 994.35 | 0 |
 | AES-128-GCM round trip, 16,384 bytes | 94,086 | 7,893.14 | 0 |
 | Fragmented handshake message | 1,764 | 127.83 | 0 |
+| Check expiry with 32 live tickets | 31 | 1.68 | 0 |
+| Expire and replace one of 32 live tickets | 1,020 | 52.10 | 0 |
 
-`Traffic` is 48 bytes with the no-op cipher and 896 bytes with AES-128-GCM. `Reassembly<Vec<u8>>` is 40 bytes plus its scratch backing. Raw logs are in `../engine-tls-bench.log`.
+`Traffic` is 48 bytes with the no-op cipher and 896 bytes with AES-128-GCM. `Reassembly<Vec<u8>>` is 40 bytes plus its scratch backing. The 32-slot ticket cache with 64-byte values is 3,120 bytes including the heap and order array. The replacement workload advances the clock by one millisecond each time and has a full cache after each replacement. Raw logs are in `../engine-tls-bench.log` and `../engine-tls-ticket-bench.log`.
 
 ## Spec integration findings
 

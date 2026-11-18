@@ -232,6 +232,66 @@ theorem holds_agrees {live : S → TlsEngine.State → Prop} {proto : E → TlsE
   rw [QueueProofs.is_empty_spec _ _ held, view]
   cases items <;> simp
 
+/-- A clock value outside the machine representation leaves the
+transport untouched. The endpoint clock contract excludes this input. -/
+theorem tick_clock_refuses {P : Type} {T : Usize} (rust : Transport (Session S P T) E N)
+    (elapsed : U64) (overflow : U64.max < rust.now_ms.val + elapsed.val) :
+    TransportSessionEN.tick rust elapsed = ok (false, rust) := by
+  have added := U64.checked_add_bv_spec rust.now_ms elapsed
+  cases bound : U64.checked_add rust.now_ms elapsed with
+  | none => simp [TransportSessionEN.tick, bound, lift]
+  | some now => simp only [bound] at added; omega
+
+/-- An erased endpoint has neither live state nor ticket deadlines. An
+in-range tick updates only the retained clock and is a spec transition. -/
+theorem tick_erased_step {P : Type} {T : Usize}
+    (live : Session S P T → TlsEngine.State → Prop) (proto : E → TlsEngine.Effect)
+    (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (rust : Transport (Session S P T) E N) (spec : TlsEngine.Endpoint)
+    (rep : Represents live proto cfg rust spec) (failed : rust.read = .Failed)
+    (elapsed : U64) (clock : rust.now_ms.val + elapsed.val ≤ U64.max) :
+    ∃ next s, TransportSessionEN.tick rust elapsed = ok (true, next) ∧
+      TlsEngine.Transition w k cfg spec (.input (.tick elapsed.val)) .silent s ∧
+      Represents live proto cfg next s := by
+  have added := U64.checked_add_bv_spec rust.now_ms elapsed
+  cases bound : U64.checked_add rust.now_ms elapsed with
+  | none => simp only [bound] at added; omega
+  | some now =>
+    simp only [bound] at added
+    rcases spec with ⟨state, pending⟩
+    obtain ⟨cap, space, read, queue, held, view⟩ := rep
+    unfold ReadRep at read
+    rw [failed] at read
+    obtain ⟨time, erasedState⟩ := read
+    change state.nowMs = _ at time
+    change state = TlsEngine.erase state at erasedState
+    have noTickets : state.tickets = [] := by rw [erasedState]; rfl
+    have hasFailed : state.failed = true := by rw [erasedState]; rfl
+    have count : pending.length ≤ cfg.outputLimit := by
+      change pending = _ at view
+      rw [cap, view]
+      simpa using held.2.1
+    let target := { state with nowMs := state.nowMs + elapsed.val }
+    have advance : TlsEngine.Step w k cfg state (.tick elapsed.val) target [] := by
+      simpa [target, noTickets] using (TlsEngine.Step.tick state elapsed.val :
+        TlsEngine.Step w k cfg state (.tick elapsed.val) _ [])
+    refine ⟨{ rust with now_ms := now }, ⟨target, pending⟩,
+      by simp [TransportSessionEN.tick, bound, failed, lift], ?_, cap, space, ?_, queue, held, view⟩
+    · simpa [target, hasFailed] using
+        (TlsEngine.Transition.input state target pending [] (.tick elapsed.val) advance
+          (by simpa [target, hasFailed] using count) :
+          TlsEngine.Transition w k cfg ⟨state, pending⟩ (.input (.tick elapsed.val)) .silent _)
+    · refine ⟨by simp [target, time, added.2.1], ?_⟩
+      simp only [failed]
+      show target = TlsEngine.erase target
+      dsimp [target]
+      conv_lhs => rw [erasedState]
+      rfl
+
+theorem wake_erased {P : Type} {T : Usize} (rust : Transport (Session S P T) E N)
+    (failed : rust.read = .Failed) : TransportSessionEN.Insts.Fictionet_coreWake.wake rust = ok none := by
+  simp [TransportSessionEN.Insts.Fictionet_coreWake.wake, failed]
+
 private def startLive (_ : Unit) (state : TlsEngine.State) : Prop :=
   state = (TlsEngine.initial TlsEngine.HandshakeExample.config).connection
 
@@ -263,5 +323,27 @@ theorem truncation_witness :
   refine ⟨rust, reset, spec, { reset with output := q }, started, ?_, move, ?_⟩
   · simp [Transport.transport_end, Transport.is_open, read, failure]
   · simp [Transport.Insts.Fictionet_coreSourceEffect.next, pop, terminal]
+
+private def tickRun (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (supported : TlsEngine.Supported w k cfg) : TlsEngine.Run w k cfg where
+  states n := { nowMs := cfg.startTimeMs + n }
+  inputs _ := .tick 1
+  effects _ := []
+  supported := supported
+  initial := by simp
+  step n := by
+    simpa [Nat.add_assoc] using (TlsEngine.Step.tick
+      { nowMs := cfg.startTimeMs + n } 1 : TlsEngine.Step w k cfg _ (.tick 1) _ [])
+
+/-- The local-turn obligation requires scheduling. A run that performs
+only enabled clock advances never leaves the first client flight. -/
+theorem ticks_do_not_establish_obligation (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (cfg : TlsEngine.Config) (supported : TlsEngine.Supported w k cfg) (client : cfg.side = .client) :
+    ¬ TlsEngine.Obligation w k cfg (tickRun w k cfg supported) := by
+  intro obligated
+  have turn : TlsEngine.LocalTurn cfg ((tickRun w k cfg supported).states 0) := by
+    simp [TlsEngine.LocalTurn, tickRun, client]
+  obtain ⟨_, _, progresses⟩ := obligated.1 0 rfl rfl turn (by simp [tickRun])
+  simp [tickRun] at progresses
 
 end TlsRust.TransportProofs

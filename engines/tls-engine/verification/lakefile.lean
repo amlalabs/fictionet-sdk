@@ -13,4 +13,8 @@ package tlsRustProofs where
 
 @[default_target] lean_lib TlsRustRecord
 
+@[default_target] lean_lib TlsRustSequence
+
+@[default_target] lean_lib TlsRustTickets
+
 @[default_target] lean_lib TlsRustTransport

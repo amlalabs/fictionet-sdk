@@ -32,4 +32,88 @@ inductive record.ProtectError where
 | BadMac : record.ProtectError
 | AllZero : record.ProtectError
 
+/-- [fictionet_engine_tls::record::{impl core::clone::Clone for fictionet_engine_tls::record::ProtectError}::clone]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.ProtectError.Insts.CoreCloneClone.clone
+  (self : record.ProtectError) : Result record.ProtectError := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::clone::Clone for fictionet_engine_tls::record::ProtectError}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.ProtectError.Insts.CoreCloneClone : core.clone.Clone
+  record.ProtectError := {
+  clone := record.ProtectError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::marker::Copy for fictionet_engine_tls::record::ProtectError}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.ProtectError.Insts.CoreMarkerCopy : core.marker.Copy
+  record.ProtectError := {
+  cloneInst := record.ProtectError.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::marker::StructuralPartialEq for fictionet_engine_tls::record::ProtectError}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.ProtectError.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq record.ProtectError := {
+}
+
+/-- [fictionet_engine_tls::record::{impl core::cmp::PartialEq<fictionet_engine_tls::record::ProtectError> for fictionet_engine_tls::record::ProtectError}::eq]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.ProtectError.Insts.CoreCmpPartialEqProtectError.eq
+  (self : record.ProtectError) (other : record.ProtectError) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | record.ProtectError.Frame __self_0 =>
+      match other with
+      | record.ProtectError.Frame __arg1_0 =>
+        record.FrameError.Insts.CoreCmpPartialEqFrameError.eq __self_0 __arg1_0
+      | record.ProtectError.SequenceLimit => ok true
+      | record.ProtectError.RecordType => ok true
+      | record.ProtectError.Room => ok true
+      | record.ProtectError.Overflow => ok true
+      | record.ProtectError.BadMac => ok true
+      | record.ProtectError.AllZero => ok true
+    | record.ProtectError.SequenceLimit => ok true
+    | record.ProtectError.RecordType => ok true
+    | record.ProtectError.Room => ok true
+    | record.ProtectError.Overflow => ok true
+    | record.ProtectError.BadMac => ok true
+    | record.ProtectError.AllZero => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::cmp::PartialEq<fictionet_engine_tls::record::ProtectError> for fictionet_engine_tls::record::ProtectError}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.ProtectError.Insts.CoreCmpPartialEqProtectError : core.cmp.PartialEq
+  record.ProtectError record.ProtectError := {
+  eq := record.ProtectError.Insts.CoreCmpPartialEqProtectError.eq
+}
+
+/-- [fictionet_engine_tls::record::{impl core::cmp::Eq for fictionet_engine_tls::record::ProtectError}::assert_fields_are_eq]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.ProtectError.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : record.ProtectError) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::cmp::Eq for fictionet_engine_tls::record::ProtectError}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.ProtectError.Insts.CoreCmpEq : core.cmp.Eq record.ProtectError := {
+  partialEqInst := record.ProtectError.Insts.CoreCmpPartialEqProtectError
+  assert_fields_are_eq :=
+    record.ProtectError.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_engine_tls
