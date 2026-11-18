@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 7)
+# TCP engine lane: handoff (2026-11-18, round 8)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -333,14 +333,75 @@ Round 7 (Fable's TCP completion brief, round 1A, plus the start of 1B):
    12:12:41, as in rounds 5 and 6. The lane may not use the Mac, so the
    coordinator needs to gate this tip.
 
+Round 8 (Fable's check of round 7 first, then round 1B of the brief):
+32. Fable finding 3 (deadlock past the work margin), confirmed and fixed in
+   ffb59abe17. In a state with WorkSpent and not Spent, empty queues and a
+   due timer, room held, wake was None and spent false: input was taken
+   while every timer stalled for good. Fix, one limit: Tcb::spent now uses
+   the work margin (HORIZON - CYCLE for positions and counts, HORIZON / 2
+   for probe_interval) and work_spent is gone; Engine.Spent follows,
+   Engine.WorkSpent is gone, WorkRoom = not Spent and Free, wake = none
+   without WorkRoom. Test work_stops_where_input_stops fails on the old code
+   (room_below was true at the margin) and passes now. New theorem
+   work_blocked (Room.lean): no WorkRoom, no batch, Sized, polls > 0 gives a
+   queue to pull or Spent. room_blocked and drained_room now hold for any
+   reserve.
+33. Fable finding 2 (init/Inv not inductive for previousTimeWait), confirmed
+   and fixed in ffb59abe17: init and Inv carry choice.reopenTimeWait =
+   false, what enqueue_noReopen needs.
+34. Fable finding 1 (Guarantees all True), fixed in ffb59abe17:
+   GuaranteesDown ds = every d in ds names start's pair and every send has
+   dontFragment = true (IpOutput.Promised); GuaranteesUp us = every .data
+   range is nonempty, at most start's deliveryLimit and owns exactly its
+   octets (Effect.Promised). Inv carries the pair, the delivery limit and
+   both promises over queue ++ trace. Open: proving that Inv is kept (part
+   of shell_laws) needs "only deliver makes .data" across stepCore and
+   "deliveryLimit and timerSlack never change" (a frame lemma family like
+   Effects.lean's calm lemmas). The stronger byte-stream promise (the text
+   given up is the peer's in-order stream) needs the receive-stream
+   invariant and is not stated; record for the relation rounds.
+35. ShellLaws.lean (64b3ef983a): shell_progress proved, for every reserve
+   with polls > 0, all seven parts on both sides (quiet, works, idle,
+   blocked, live), through wake_due (the wake has come at now exactly when
+   WorkRoom holds and a settle is owed or a timer is due by the step's
+   target). No design change was needed: the shell passes Progress.
+36. Room.lean (c5be195ad3): finalize_counts, deliver_counts, work_bound
+   (own work queues at most 4 and 4; the proof gives 3 and 3), Tcb.Calm
+   and step_own_calm, enqueue_tcb_clear, work_fits. ShellClock.lean:
+   clock_free (induction on polls left) and clock_keeps_room.
+37. Effects.lean (9d12d355b0, c7f9c3db1f): calm and count lemmas for every
+   function stepCore reaches; holdAcks_counts; core_bound; effects_bound
+   with no premise (ipCount + deferred' <= deferred + 8, userCount <= 8 for
+   every event at any time; the worst case is an acceptable ACK); room_fits;
+   finishBatch_bound (ending a batch adds nothing beyond the deferred
+   segments); finishBatch_free; takeBelow_fits. 8 and 8 are the Rust
+   IP_RESERVE and USER_RESERVE, so no Rust constant changes.
+   Statement differences from the plan, all stronger or needed: wf and
+   own premises dropped (unused); work_fits, room_fits, clock_keeps_room
+   and takeBelow_fits take previousTimeWait = none (and reopenTimeWait =
+   false where a step can run), which Inv carries: without it a restored
+   TIME-WAIT TCB's deferred segments are unbounded.
+
 Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
+- TCP-S1 (speed review: prove the reserve per event, then the clock loop
+  by induction): confirmed as guidance and done this round: effects_bound
+  per event (Effects.lean) and clock_free by induction on polls left.
+  "Push-by-push" space for push_fx and deferred writes is a Rust-side
+  fact: it comes with R (each push is one effect of the counted list).
+- TCP-S2 (compose shell_progress with a translated clock/settle theorem):
+  confirmed as guidance; it is round 3 (Reads, the time loop against
+  Clock) after Rel.
+- TCP-S3 (a middle-of-event relation and one finalize/enqueue lifting
+  theorem): confirmed as guidance for round 2 and the trunk.
 - TCP-1, TCP-2: confirmed and fixed in round 3 (c4a72d27be), item 5.
 - TCP-D1 (must-fix; reserves vs per-push maxima): confirmed. Round 7: the
   reserves are now two (IP_RESERVE/USER_RESERVE for an input,
   IP_WORK/USER_WORK for own work) with POLLS polls ahead of the input, and
-  Engine.Room/WorkRoom state them. Still open: effects_bound and
-  work_bound (the numbers), room_fits, work_fits, clock_keeps_room. The
-  finishBatch-then-event case of below_event is part of effects_bound.
+  Engine.Room/WorkRoom state them. Round 8: effects_bound, work_bound,
+  room_fits, work_fits, clock_keeps_room, and the finishBatch-then-event
+  case (finishBatch_bound, takeBelow_fits) are proved; the numbers are 8/8
+  and 4/4 as the Rust has them. Spec side closed; the Rust push-by-push
+  half comes with R.
 - TCP-D2 (must-fix; clock and scheduling): confirmed; the Rust half is
   fixed in round 7 (e5adbfb2fd). Both entry points now run room, clock,
   takes, settle in the same order; a blocked timer is no step (the clock
@@ -381,34 +442,44 @@ it when round 2 starts, merge the gated check 5 tip directly. As of round
 
 ## What remains, in the brief's order
 
-Round 1B (the machine spec), files TcpEngineSpec/Room.lean (started),
-Shell.lean, ShellLaws.lean, no translation:
-1. Room.lean: effects_bound and work_bound (count from stepCore,
-   finalize and finishEffects branches; the proved numbers are the
-   reserve; if one is above 8 or 4, change the Rust constant and add the
-   test), room_fits, work_fits, clock_keeps_room.
-2. Shell.lean (definitions written, item 30): check them against the
-   Rust once more while proving, then would_advances (ownWould gives a
-   dispatch that grows SND.NXT, or the FIN) and heldBlocks_runs.
-   Known points to settle while proving: Settle's `finishBatch` and
-   TakeBelow's use the shell's fixed choice; the Rust's quiet test is on
-   the clock after finishBatch (same clock); Spec.over will carry the
-   Rust items' trace.
-3. ShellLaws.lean: shell_laws, shell_progress (first), shell_sound,
-   shell_clock, shell_bounded, for both sides; #print axioms clean; the
-   two examples of the brief.
-Round 2 (after L4 and shell_progress): View/Items, View/Tcb (TcbRel,
-stored, RttRel with the sample case), View/Window (exists in part),
-View/Send, View/Board, Rel.lean; the field table; the inhabited example.
+Round 1B (the machine spec), no translation. Done: Room.lean,
+Effects.lean, ShellClock.lean, shell_progress. Left, in order:
+1. Shell.lean: would_advances (ownWould gives a dispatch that grows
+   SND.NXT, or the FIN) and heldBlocks_runs. Settle's loops (Sends,
+   Delivers) need would_advances and a WorkRoom measure to be shown to
+   terminate; shell_sound and the witness runs need that.
+2. ShellLaws.lean, shell_laws: the trace laws and inv_giveUp/inv_giveDown
+   are by definition; inv_init needs initial_wf and Fits of the initial
+   engine; inv_takeBelow/inv_takeAbove need (a) Wf through every step
+   (stepCore_wf, enqueue_wf exist), (b) Fits (takeBelow_fits, room_fits,
+   work_fits and clock_free give it; TakeAbove is room_fits), (c)
+   batchPending = false and deferred = [] after Settle (finishBatch ends
+   it; Sends/Delivers are calm), (d) previousTimeWait (enqueue_noReopen),
+   (e) a frame lemma family: timerSlack (for Allowed), deliveryLimit and
+   pair never change, (f) "only deliver makes .data" plus
+   delivered_range_bound for GuaranteesUp, and an enqueue lemma that every
+   IP request names before.pair with dontFragment for GuaranteesDown.
+   Then shell_sound, shell_clock, shell_bounded (each needs "a step at
+   t.now keeps now", a now-frame lemma over stepCore), both sides;
+   #print axioms; the brief's two examples (capacities at Sized's minimum
+   with an input taken; Room false, pull, input taken).
+Round 2 (after L4; shell_progress is proved): View/Items, View/Tcb
+(TcbRel, stored, RttRel with the sample case), View/Window (exists in
+part), View/Send, View/Board, Rel.lean (Rel carries owed); the field
+table; the inhabited example. If main still lacks check 5, the brief says
+to merge the gated check 5 tip directly; the coordinator's note says wait
+for it to land.
 Round 3: Starts, Reads (RoomRefines, HoldsRefines, SourceRefines,
-WakeRefines, next_deadline_spec), Domain.lean; then the three forks.
-After that: the trunk, the handshake, the shell loops and
-refines_of_cores, the cores, the top theorem and the witness runs.
+WakeRefines, next_deadline_spec, the time loop against Clock: TCP-S2),
+Domain.lean; then the three forks.
+After that: the trunk (one finalize/enqueue lifting theorem: TCP-S3), the
+handshake, the shell loops and refines_of_cores, the cores, the top
+theorem and the witness runs.
 
-Count at the end of round 7: parts of Machines.Refines proved 0 of 9
+Count at the end of round 8: parts of Machines.Refines proved 0 of 9
 (SourceRefines' two drains exist as Outlets.lean's drain theorems but are
 not yet stated against the machine); event cores proved 0 of 30; witness
-runs built 0.
+runs built 0. The machine spec's Progress is proved; its Laws are not.
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
@@ -416,7 +487,7 @@ performance rewrites, TcpHeldEquivalence, TcpEngineSerialEquivalence,
 host-level theorems, liveness under fairness.
 
 The strict lints (reviews-62b README) apply once main contains
-rebuild/lints; at round 7 it does not.
+rebuild/lints; at round 8 it does not.
 
 ## Not changed (report only)
 
