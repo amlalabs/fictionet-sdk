@@ -363,6 +363,21 @@ theorem reduce_udp_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
     have hnlt : ¬ r < st.lookups.count := by scalar_tac
     exact ⟨fun hb => absurd hb hnone, fun _ => by simp [Dns.reduce_udp, hfind, hnlt, hfound]⟩
 
+/-- The spec's only transition on a size fallback rewrites the row with
+the handle. -/
+theorem reduceUdp_inv {s : DnsEngine.State} {handle : Nat} {size : Fin (2^16)} :
+    ∀ {i o t}, DnsEngine.Transition cfg s i o t → i = .reduceUdp handle size →
+      o = none ∧ ∃ p ∈ s.lookups, p.request.handle = handle ∧
+        t = { s with lookups := s.lookups.map fun x =>
+          if x.request.handle = p.request.handle then
+            { p with udpSize := size, remaining := p.remaining - 1 }
+          else x } := by
+  intro i o t ht hi
+  cases ht <;> simp only [DnsEngine.Input.reduceUdp.injEq, reduceCtorEq] at hi
+  rename_i p size' hp _ _ _ _ _ _
+  obtain ⟨rfl, rfl⟩ := hi
+  exact ⟨rfl, p, hp, rfl, rfl⟩
+
 /-- `Input::ReduceUdp` under `ReduceAllowed` (what the layers below supply)
 is the spec's `reduceUdp`. -/
 theorem reduceUdp_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
@@ -387,3 +402,4 @@ end DnsEngineRust
 #print axioms DnsEngineRust.reduce_udp_spec
 #print axioms DnsEngineRust.reduceUdp_step
 #print axioms DnsEngineRust.reduceUdp_refused
+#print axioms DnsEngineRust.reduceUdp_inv
