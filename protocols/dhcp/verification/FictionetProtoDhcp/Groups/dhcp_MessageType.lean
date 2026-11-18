@@ -104,4 +104,18 @@ def dhcp.MessageType.of
   | 8#uscalar => ok (some dhcp.MessageType.Inform)
   | _ => ok none
 
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::MessageType}::from_client]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.MessageType.from_client (self : dhcp.MessageType) : Result Bool := do
+  match self with
+  | dhcp.MessageType.Discover => ok true
+  | dhcp.MessageType.Offer => ok false
+  | dhcp.MessageType.Request => ok true
+  | dhcp.MessageType.Decline => ok true
+  | dhcp.MessageType.Ack => ok false
+  | dhcp.MessageType.Nak => ok false
+  | dhcp.MessageType.Release => ok true
+  | dhcp.MessageType.Inform => ok true
+
 end fictionet_proto_dhcp

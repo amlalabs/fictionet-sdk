@@ -32,6 +32,8 @@ public import FictionetProtoDhcp.Groups.dhcp_kind
 public import FictionetProtoDhcp.Groups.dhcp_Next
 public import FictionetProtoDhcp.Groups.dhcp_Gathered
 public import FictionetProtoDhcp.Groups.dhcp_Value
+public import FictionetProtoDhcp.Groups.dhcp_Index
+public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetProtoDhcp.Groups.dhcp_Text
 public import FictionetProtoDhcp.Groups.dhcp_chaddr
 public import FictionetProtoDhcp.Groups.dhcp_sname

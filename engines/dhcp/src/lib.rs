@@ -1,0 +1,2548 @@
+#![no_std]
+// The shapes Aeneas translates to definitions (crm aeneas-rust-guide): an
+// explicit `match` per `Option` instead of `?`, `map` or `unwrap_or`; a
+// `match` instead of `==` on enums; plain arithmetic with an explicit
+// bound check instead of `saturating_sub`, `abs_diff` or `is_multiple_of`;
+// and one early-return check per condition.
+#![allow(
+    clippy::question_mark,
+    clippy::collapsible_if,
+    clippy::collapsible_else_if,
+    clippy::collapsible_match,
+    clippy::manual_map,
+    clippy::single_match,
+    clippy::len_zero,
+    clippy::manual_unwrap_or_default,
+    clippy::manual_is_multiple_of,
+    clippy::implicit_saturating_sub,
+    clippy::manual_abs_diff,
+    clippy::manual_div_ceil,
+    clippy::manual_unwrap_or,
+    clippy::redundant_pattern_matching
+)]
+//! The DHCP client of one interface (RFC 2131 sections 3 and 4, RFC 2132,
+//! RFC 6842 section 3), written from `ClientOperation`, `ClientPump` and
+//! `ClientTransition` in `engines/dhcp/verification/DhcpEngineSpec.lean`.
+//! No I/O: the caller hands in elapsed time, received messages, address
+//! probe results and commands, and drains outputs one at a time.
+//!
+//! State is fixed by the types: at most `OFFERS` collected offers and at
+//! most `OUT` queued outputs. A received message stays in the caller's
+//! buffer `B` (an owned range, such as a reference-counted slice): an
+//! offer, a lease and a configuration notice keep that buffer and its
+//! codec reading, and read option values from it when they are needed.
+//! Nothing is allocated after [`Client::new`].
+//!
+//! Each public call first runs the timers that are due (expiry first),
+//! then handles its input, then runs the timers its input made due, as
+//! `ClientTransition` does. Ordinary work stops when the output queue has
+//! no room for one more action and its three reserved deadline outputs;
+//! lease expiry, T1 and T2 never wait for room.
+
+#[cfg(test)]
+extern crate std;
+
+extern crate alloc;
+
+mod values;
+
+#[cfg(test)]
+mod tests;
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+use fictionet_core::Queue;
+use fictionet_proto_dhcp::dhcp;
+
+pub use values::{configuration_code, valid};
+
+/// The limited broadcast address 255.255.255.255.
+pub const BROADCAST: u32 = 0xffff_ffff;
+
+/// The largest clock reading, entropy index and try count the client
+/// takes. Every deadline is a reading plus at most `2^42` milliseconds, so
+/// no sum overflows. A call that would pass it is refused.
+pub const LIMIT: u64 = 1 << 62;
+
+/// A lease or timer duration (RFC 2131 section 3.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Duration {
+    Seconds(u32),
+    /// 0xffffffff on the wire.
+    Infinity,
+}
+
+/// `durLe`: the order of durations, infinity last.
+fn dur_le(a: Duration, b: Duration) -> bool {
+    match b {
+        Duration::Infinity => true,
+        Duration::Seconds(y) => match a {
+            Duration::Seconds(x) => x <= y,
+            Duration::Infinity => false,
+        },
+    }
+}
+
+/// RFC 2131 section 3.3: a duration option value.
+fn duration_of(word: u32) -> Duration {
+    if word == 0xffff_ffff {
+        Duration::Infinity
+    } else {
+        Duration::Seconds(word)
+    }
+}
+
+/// RFC 2131 section 4.4.5: a timer in milliseconds after the lease's
+/// origin, `None` for never (`relativeTimer`).
+fn relative_timer(
+    lease: Duration,
+    explicit: Option<Duration>,
+    numerator: u64,
+    denominator: u64,
+) -> Option<u64> {
+    match explicit {
+        Some(Duration::Seconds(n)) => Some(1000 * n as u64),
+        Some(Duration::Infinity) => None,
+        None => match lease {
+            Duration::Seconds(n) => Some(1000 * n as u64 * numerator / denominator),
+            Duration::Infinity => None,
+        },
+    }
+}
+
+/// `ltT`: strict order of moments, `None` being never.
+fn lt_t(a: Option<u64>, b: Option<u64>) -> bool {
+    match a {
+        None => false,
+        Some(x) => match b {
+            None => true,
+            Some(y) => x < y,
+        },
+    }
+}
+
+/// `reached`: the moment has come.
+fn reached(now: u64, target: Option<u64>) -> bool {
+    match target {
+        None => false,
+        Some(t) => t <= now,
+    }
+}
+
+/// `deadline`: milliseconds after `origin`, `None` for an infinite lease.
+fn deadline(origin: u64, d: Duration) -> Option<u64> {
+    match d {
+        Duration::Seconds(n) => Some(origin + 1000 * n as u64),
+        Duration::Infinity => None,
+    }
+}
+
+/// Plus `offset`, `None` staying never.
+fn after(origin: u64, offset: Option<u64>) -> Option<u64> {
+    match offset {
+        None => None,
+        Some(t) => Some(origin + t),
+    }
+}
+
+/// A set of option codes, one bit each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Codes(pub [u64; 4]);
+
+impl Codes {
+    pub const NONE: Self = Codes([0; 4]);
+
+    /// Whether `code` is in the set.
+    pub fn has(&self, code: u8) -> bool {
+        (self.0[(code / 64) as usize] >> (code % 64) as u32) & 1 == 1
+    }
+
+    fn add(&mut self, code: u8) {
+        let word = (code / 64) as usize;
+        self.0[word] |= 1u64 << (code % 64) as u32;
+    }
+}
+
+/// The addresses the host may use now ([`Client::addresses`]), in the
+/// order of `ClientState.addresses`.
+#[derive(Clone, Copy, Debug)]
+pub struct Addresses {
+    /// The bound lease's address.
+    pub bound: Option<u32>,
+    /// A released address whose DHCPRELEASE is still queued.
+    pub releasing: Option<u32>,
+}
+
+/// A received DHCP message: the caller's buffer and the codec's reading
+/// of it. Made only by [`Received::new`], so the reading is
+/// `dhcp::decode` of the payload and its 'op' agrees with its type.
+#[derive(Clone, Debug)]
+pub struct Received<B> {
+    payload: B,
+    reading: dhcp::Message,
+}
+
+impl<B: AsRef<[u8]>> Received<B> {
+    /// The payload as a message the engine may take (`Deliverable`): it
+    /// decodes, and its 'op' is BOOTREQUEST exactly when its type is one a
+    /// client sends (RFC 2131 section 3.1, `Dhcp.Deviation.opMismatch`).
+    /// `None` otherwise.
+    pub fn new(payload: B) -> Option<Self> {
+        let reading = match dhcp::decode(payload.as_ref()) {
+            Ok(m) => m,
+            Err(_) => return None,
+        };
+        if reading.direction_ok() {
+            Some(Received { payload, reading })
+        } else {
+            None
+        }
+    }
+}
+
+impl<B> Received<B> {
+    /// The caller's buffer.
+    pub fn payload(&self) -> &B {
+        &self.payload
+    }
+
+    /// The codec's reading of the payload.
+    pub fn reading(&self) -> &dhcp::Message {
+        &self.reading
+    }
+}
+
+/// RFC 2132 sections 3 to 9: a configured parameter value.
+#[derive(Debug)]
+pub enum Value {
+    Addr(u32),
+    Addrs(Vec<u32>),
+    AddrPairs(Vec<(u32, u32)>),
+    I32(i32),
+    U32(u32),
+    U16(u16),
+    U8(u8),
+    Flag(bool),
+    Text(Vec<u8>),
+    Opaque(Vec<u8>),
+    U16s(Vec<u16>),
+    /// RFC 2132 section 8.7: B, P, M and H node, as 1, 2, 4 and 8.
+    NodeType(u8),
+}
+
+/// A configured parameter: an option code and its value.
+#[derive(Debug)]
+pub struct Parameter {
+    pub code: u8,
+    pub value: Value,
+}
+
+/// RFC 2131 sections 3.5 and 4.4.1: configuration from a server message.
+/// Its parameters are the source message's configuration parameters
+/// (options with a configuration code and a valid value), leaving out
+/// vendor-specific information (option 43) unless `vendor`; then the
+/// client's fallback parameters whose codes are not in `covered`; then a
+/// subnet broadcast address (option 28) when one is derived (`configured`,
+/// `broadcastDefault`).
+#[derive(Debug)]
+pub struct Configuration<B> {
+    pub address: u32,
+    /// The message the parameters, 'siaddr', 'sname' and 'file' come from.
+    pub source: Option<Received<B>>,
+    /// The vendor class in effect is one the client recognizes, so the
+    /// source's vendor-specific information applies (RFC 2132 section 8.4).
+    pub vendor: bool,
+    pub covered: Codes,
+    pub broadcast: Option<u32>,
+}
+
+impl<B: Clone> Clone for Configuration<B> {
+    fn clone(&self) -> Self {
+        Configuration {
+            address: self.address,
+            source: match &self.source {
+                Some(m) => Some(m.clone()),
+                None => None,
+            },
+            vendor: self.vendor,
+            covered: self.covered,
+            broadcast: self.broadcast,
+        }
+    }
+}
+
+/// RFC 2131 sections 3.3 and 4.4.5: a lease, with absolute deadlines in
+/// milliseconds on the client's clock.
+#[derive(Debug)]
+pub struct Lease<B> {
+    pub configuration: Configuration<B>,
+    pub server: u32,
+    pub origin: u64,
+    pub t1: Option<u64>,
+    pub t2: Option<u64>,
+    pub expires: Option<u64>,
+}
+
+impl<B: Clone> Clone for Lease<B> {
+    fn clone(&self) -> Self {
+        Lease {
+            configuration: self.configuration.clone(),
+            server: self.server,
+            origin: self.origin,
+            t1: self.t1,
+            t2: self.t2,
+            expires: self.expires,
+        }
+    }
+}
+
+/// A collected offer: the message, its server identifier, and whether the
+/// client's preferences accept it (`acceptableOffer`).
+#[derive(Clone, Debug)]
+pub struct Offer<B> {
+    pub message: Received<B>,
+    pub server: u32,
+    pub acceptable: bool,
+}
+
+/// RFC 2131 Figure 5 and section 4.4.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Init,
+    InitReboot,
+    Selecting,
+    Requesting,
+    Bound,
+    Renewing,
+    Rebinding,
+    Rebooting,
+    Informing,
+    Informed,
+    Stopped,
+}
+
+/// RFC 2131 section 4.1: how transaction identifiers are chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum XidPolicy {
+    Random,
+    Sequential,
+    Reuse,
+}
+
+/// The message type of a client send (RFC 2131 Table 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendType {
+    Discover,
+    Request,
+    Decline,
+    Release,
+    Inform,
+}
+
+/// Which parameter request list a send carries (option 55).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prl {
+    /// None (DECLINE and RELEASE, RFC 2131 Table 5).
+    Omitted,
+    /// The configured list.
+    Configured,
+    /// The configured list without 51, 58 and 59 (INFORM before any
+    /// DISCOVER, RFC 2131 section 4.4.3).
+    Filtered,
+}
+
+/// The 'message' option (56) of a send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Diagnostic {
+    None,
+    /// "Address in use" on DHCPDECLINE.
+    InUse,
+    /// "Released" on DHCPRELEASE.
+    Released,
+}
+
+/// A message to send and where (RFC 2131 sections 4.1 and 4.4, Tables 4
+/// and 5). The fields constant for the interface (hardware type and
+/// address, client identifier, maximum message size, vendor class) are
+/// the configuration's; `extras` says whether maximum size and vendor class
+/// are included. Every send goes from port 68 to port 67.
+#[derive(Clone, Copy, Debug)]
+pub struct Send {
+    pub kind: SendType,
+    pub xid: u32,
+    pub secs: u16,
+    pub broadcast: bool,
+    pub ciaddr: u32,
+    pub server_id: Option<u32>,
+    pub requested_ip: Option<u32>,
+    pub lease_time: Option<Duration>,
+    pub prl: Prl,
+    pub extras: bool,
+    pub diagnostic: Diagnostic,
+    pub source: u32,
+    pub destination: u32,
+    pub link_broadcast: bool,
+}
+
+/// RFC 2131 sections 3.1, 3.2, 4.4.3, 4.4.5 and 4.4.6.
+#[derive(Debug)]
+pub enum Notice<B> {
+    Initialized(Configuration<B>),
+    StopAddress(u32),
+    FailedAndRestarting,
+    DefaultsForInform(Configuration<B>),
+    AddressChanged(u32, u32),
+    VendorUnavailable,
+}
+
+/// One output. Address checks use sender address 0 and the interface's
+/// hardware address (RFC 2131 sections 3.1 and 4.4.1).
+#[derive(Debug)]
+pub enum Output<B> {
+    Send(Send),
+    CheckAddress(u32),
+    AnnounceAddress(u32),
+    Notice(Notice<B>),
+}
+
+/// RFC 2131 sections 3.1 and 4.4.1: an address probe's outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProbeResult {
+    Clear,
+    InUse,
+}
+
+/// RFC 2131 sections 3.1, 3.2, 3.7, 4.4.3, 4.4.6: upper-layer commands.
+#[derive(Debug)]
+pub enum Command<B> {
+    Boot(Option<Lease<B>>),
+    NetworkChanged,
+    Inform(u32),
+    RenewEarly,
+    Release,
+}
+
+/// What a command or probe call did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Consumed,
+    /// No room for the call's output: try again after a drain.
+    Busy,
+    /// Not allowed in this state, or past [`LIMIT`]. Nothing changed.
+    Refused,
+}
+
+/// One input to the client (`ClientAction`).
+#[derive(Debug)]
+pub enum Action<B> {
+    /// Milliseconds that have passed.
+    Tick(u64),
+    /// A server message.
+    Receive(Received<B>),
+    /// The outcome of the check of an address.
+    Probe(u32, ProbeResult),
+    Command(Command<B>),
+    /// Take the oldest output.
+    Drain,
+}
+
+/// What [`Client::step`] did (`ClientObservation`).
+#[derive(Debug)]
+pub enum Observation<B> {
+    Consumed,
+    /// No room: a received message comes back to the caller, a probe
+    /// result waits. Try again after a drain.
+    Blocked(Option<Received<B>>),
+    /// No room for a command's output.
+    Busy,
+    /// Not allowed in this state, or past [`LIMIT`]. Nothing changed.
+    Refused,
+    /// The oldest output, if any.
+    Output(Option<Output<B>>),
+}
+
+/// Entropy by index (`Entropy` in the spec): independent uniform words,
+/// and exact uniform draws from `0..=upper`. Both kinds share one index,
+/// which the client advances for every draw.
+pub trait Entropy {
+    fn word(&self, index: u64) -> u32;
+    fn bounded(&self, index: u64, upper: u64) -> u64;
+}
+
+/// The host's and interface's actual capabilities
+/// (`DhcpHostDefaults.Context`). They decide which RFC 1122 and RFC 1256
+/// defaults the client falls back on (RFC 2131 Appendix A).
+#[derive(Clone, Copy, Debug)]
+pub struct HostContext {
+    /// The interface uses Ethernet encapsulation (option 36).
+    pub ethernet: bool,
+    /// The host implements TCP keepalives (options 38 and 39).
+    pub tcp_keepalive: bool,
+    /// The host performs router discovery (options 31 and 32).
+    pub router_discovery: bool,
+    /// The interface supports IP multicast (option 32).
+    pub multicast: bool,
+    /// The TCP keepalive interval, at least 7200 seconds (RFC 1122 section
+    /// 4.2.3.6).
+    pub keepalive_interval_seconds: u32,
+}
+
+impl HostContext {
+    /// Every capability present and the shortest keepalive interval, two
+    /// hours (the spec's default `Context`).
+    pub const STANDARD: Self = Self {
+        ethernet: true,
+        tcp_keepalive: true,
+        router_discovery: true,
+        multicast: true,
+        keepalive_interval_seconds: 7200,
+    };
+}
+
+/// The interface's fixed configuration (`ClientConfig`). The client's
+/// fallback parameters are `defaults` followed by the Host Requirements
+/// defaults for `host` whose codes `defaults` lacks
+/// (`ClientConfig.fallback`). Retransmission uses the recommended backoff:
+/// 4, 8, 16, 32 and then 64 seconds, each with up to a second of uniform
+/// jitter either way (RFC 2131 section 4.1).
+#[derive(Debug)]
+pub struct ClientConfig {
+    pub htype: u8,
+    /// At most 16 octets.
+    pub hw_addr: Vec<u8>,
+    pub client_id: Option<Vec<u8>>,
+    pub prl: Option<Vec<u8>>,
+    pub vendor_class: Option<Vec<u8>>,
+    pub requested_ip: Option<u32>,
+    pub requested_lease: Option<Duration>,
+    pub known_server: Option<u32>,
+    pub maximum_size: u16,
+    pub can_receive_unconfigured_unicast: bool,
+    /// Explicit local fallback settings, each with a configuration code
+    /// (RFC 2132 sections 3 to 8). [`Client::new`] moves them into the
+    /// client's fallback list ([`Client::fallback`]), so the stored
+    /// configuration's list is empty.
+    pub defaults: Vec<Parameter>,
+    /// The capabilities that decide the Host Requirements defaults.
+    pub host: HostContext,
+    pub recognized_vendors: Vec<Vec<u8>>,
+    pub acceptable_servers: Option<Vec<u32>>,
+    pub required_offer_parameters: Vec<u8>,
+    pub minimum_offer_lease: Duration,
+    pub collect_milliseconds: u64,
+    pub request_attempts: u64,
+    pub reboot_fallback: bool,
+    pub transaction_identifiers: XidPolicy,
+    pub retransmission_identifiers: XidPolicy,
+}
+
+/// What a due timer does (`TimerKind`), in priority order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Timer {
+    Expire,
+    CandidateExpire,
+    Rebind,
+    Renew,
+    Choose,
+    Start,
+    Retry,
+    GiveUp,
+}
+
+/// What a send is for (`ClientSend`), with the values it uses.
+#[derive(Clone, Copy)]
+enum Kind {
+    Discover,
+    /// The chosen offer's transaction identifier, server and address.
+    Select(u32, u32, u32),
+    Reboot(u32),
+    /// The lease's address and server.
+    Renew(u32, u32),
+    Rebind(u32),
+    Inform(u32),
+    Decline(u32, u32),
+    Release(u32, u32),
+}
+
+/// What a retransmission sends, and how the next one is timed: by the
+/// backoff (RFC 2131 section 4.1), or halfway to a target (section 4.4.5).
+#[derive(Clone, Copy)]
+enum Resend {
+    Backoff(Kind),
+    Renewal(Kind, Option<u64>),
+    Nothing,
+}
+
+/// The option values of a server message the client acts on.
+#[derive(Clone, Copy)]
+struct Facts {
+    server_id: Option<u32>,
+    lease_time: Option<Duration>,
+    renewal: Option<Duration>,
+    rebinding: Option<Duration>,
+}
+
+/// A lease's timers from a server message (`leaseFrom`), before its
+/// configuration is set.
+#[derive(Clone, Copy)]
+struct Times {
+    server: u32,
+    t1: Option<u64>,
+    t2: Option<u64>,
+    expires: Option<u64>,
+}
+
+/// The client of one interface. Hot fields first; the configuration, the
+/// index of the message in hand and the buffer split option values are
+/// joined in come last.
+pub struct Client<B, const OFFERS: usize, const OUT: usize> {
+    now: u64,
+    next_at: Option<u64>,
+    choose_at: Option<u64>,
+    phase: Phase,
+    xid: u32,
+    last_xid: Option<u32>,
+    entropy_index: u64,
+    tries: u64,
+    started_at: u64,
+    request_at: u64,
+    discover_secs: u16,
+    discover_destination: u32,
+    known_tried: bool,
+    discover_sent: bool,
+    reboot_rejected: bool,
+    inform_address: Option<u32>,
+    previous_address: Option<u32>,
+    offer_count: usize,
+    lease: Option<Lease<B>>,
+    candidate: Option<Lease<B>>,
+    chosen: Option<Offer<B>>,
+    remembered: Option<Lease<B>>,
+    releasing: Option<Lease<B>>,
+    /// The count of queued outputs up to and including the newest
+    /// DHCPRELEASE, 0 when none is queued. The newest is for the
+    /// `releasing` address and the queue is first in, first out, so a
+    /// DHCPRELEASE for that address is queued exactly when this is not 0
+    /// (`releaseQueued`, RFC 2131 section 4.4.6).
+    release_ahead: usize,
+    offers: [Option<Offer<B>>; OFFERS],
+    outputs: Queue<Output<B>, OUT>,
+    config: ClientConfig,
+    /// `ClientConfig.fallback`: the explicit defaults, then the Host
+    /// Requirements defaults whose codes they lack.
+    fallback: Vec<Parameter>,
+    prl_filtered: Option<Vec<u8>>,
+    /// A fallback parameter is a broadcast address (option 28).
+    fallback_broadcast: bool,
+    /// The first fallback parameter with code 1, when it is an address.
+    fallback_mask: Option<u32>,
+    index: dhcp::Index,
+    scratch: Vec<u8>,
+}
+
+/// Whether `a` and `b` hold the same octets.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut equal = true;
+    let mut i = 0;
+    while i < a.len() {
+        equal &= a[i] == b[i];
+        i += 1;
+    }
+    equal
+}
+
+/// `list.contains(x)` for addresses.
+fn contains(list: &[u32], x: u32) -> bool {
+    let mut found = false;
+    let mut i = 0;
+    while i < list.len() {
+        found |= list[i] == x;
+        i += 1;
+    }
+    found
+}
+
+/// Whether one of `list` holds the same octets as `x`.
+fn listed(list: &[Vec<u8>], x: &[u8]) -> bool {
+    let mut found = false;
+    let mut i = 0;
+    while i < list.len() {
+        found |= same(&list[i], x);
+        i += 1;
+    }
+    found
+}
+
+/// The configured request list without the lease time codes 51, 58 and 59.
+fn without_lease_codes(prl: &[u8]) -> Vec<u8> {
+    let mut kept = Vec::new();
+    let mut i = 0;
+    while i < prl.len() {
+        let code = prl[i];
+        if (code != 51) & (code != 58) & (code != 59) {
+            kept.push(code);
+        }
+        i += 1;
+    }
+    kept
+}
+
+/// The row of the first fallback parameter with code `code`, or the count
+/// of fallback parameters when none has it.
+fn fallback_row(fallback: &[Parameter], code: u8) -> usize {
+    let count = fallback.len();
+    let mut found = count;
+    let mut i = 0;
+    while i < count {
+        if fallback[i].code == code {
+            found = i;
+            i = count;
+        } else {
+            i += 1;
+        }
+    }
+    found
+}
+
+/// The first fallback parameter with code 1, when it is an address.
+fn first_mask(fallback: &[Parameter]) -> Option<u32> {
+    let row = fallback_row(fallback, 1);
+    if row >= fallback.len() {
+        return None;
+    }
+    match &fallback[row].value {
+        Value::Addr(mask) => Some(*mask),
+        _ => None,
+    }
+}
+
+/// The option codes `DhcpHostDefaults.clientDefault` can give a value,
+/// in increasing order.
+const CATALOG: [u8; 8] = [19, 20, 30, 31, 32, 36, 38, 39];
+
+/// `DhcpHostDefaults.hostRequirement` on the catalog's codes: RFC 1122
+/// sections 3.1, 3.3.5, 3.2.2.9, 2.3.3 and 4.2.3.6.
+fn host_requirement(host: &HostContext, code: u8) -> Option<Value> {
+    match code {
+        19 | 20 | 30 | 36 | 39 => Some(Value::Flag(false)),
+        38 => Some(Value::U32(host.keepalive_interval_seconds)),
+        _ => None,
+    }
+}
+
+/// `DhcpHostDefaults.clientDefault` on the catalog's codes, as an option
+/// value (`defaultParameter`): the RFC 1122 defaults the host's
+/// capabilities apply to, and router discovery (RFC 1256 section 5.1).
+fn client_default(host: &HostContext, code: u8) -> Option<Value> {
+    match code {
+        36 => {
+            if host.ethernet {
+                host_requirement(host, code)
+            } else {
+                None
+            }
+        }
+        38 | 39 => {
+            if host.tcp_keepalive {
+                host_requirement(host, code)
+            } else {
+                None
+            }
+        }
+        31 => {
+            if host.router_discovery {
+                Some(Value::Flag(true))
+            } else {
+                None
+            }
+        }
+        32 => {
+            if host.router_discovery {
+                if host.multicast {
+                    Some(Value::Addr(0xe000_0002))
+                } else {
+                    Some(Value::Addr(0xffff_ffff))
+                }
+            } else {
+                None
+            }
+        }
+        _ => host_requirement(host, code),
+    }
+}
+
+/// `ClientConfig.fallback`: `defaults`, then each Host Requirements
+/// default for `host`, by code, whose code `defaults` lacks.
+fn host_fallback(defaults: Vec<Parameter>, host: &HostContext) -> Vec<Parameter> {
+    let mut fallback = defaults;
+    let explicit = fallback.len();
+    let mut i = 0;
+    while i < CATALOG.len() {
+        let code = CATALOG[i];
+        // The first row with the code is not an explicit default.
+        if fallback_row(&fallback, code) >= explicit {
+            match client_default(host, code) {
+                Some(value) => fallback.push(Parameter { code, value }),
+                None => {}
+            }
+        }
+        i += 1;
+    }
+    fallback
+}
+
+/// Whether every parameter has a configuration code.
+fn configuration_codes(parameters: &[Parameter]) -> bool {
+    let mut all = true;
+    let mut i = 0;
+    while i < parameters.len() {
+        all &= configuration_code(parameters[i].code);
+        i += 1;
+    }
+    all
+}
+
+/// `retryCenter`: 4, 8, 16, 32 and then 64 seconds.
+fn retry_center(attempt: u64) -> u64 {
+    match attempt {
+        0 => 4000,
+        1 => 8000,
+        2 => 16000,
+        3 => 32000,
+        _ => 64000,
+    }
+}
+
+/// A uniform draw from `0..=upper`, kept in range whatever the source does.
+fn draw<E: Entropy>(entropy: &E, index: u64, upper: u64) -> u64 {
+    let x = entropy.bounded(index, upper);
+    if x > upper { upper } else { x }
+}
+
+/// The hardware address and client identifier of `ClientConfig.Sound`
+/// (RFC 2131 sections 2 and 4.2, RFC 2132 section 9.14): at most 16
+/// octets of hardware address; without one, a client identifier and no
+/// unicast before configuration; a client identifier of at least two
+/// octets.
+fn identity_sound(config: &ClientConfig) -> bool {
+    let hardware = config.hw_addr.len();
+    let identifier = match &config.client_id {
+        Some(id) => id.len() >= 2,
+        None => hardware != 0,
+    };
+    let unicast = config.can_receive_unconfigured_unicast;
+    (hardware <= 16) & identifier & ((hardware != 0) | !unicast)
+}
+
+/// Fresh transactions draw or count their identifiers; reusing one is
+/// only for retransmissions (RFC 2131 section 4.1).
+fn fresh_identifiers(policy: XidPolicy) -> bool {
+    match policy {
+        XidPolicy::Reuse => false,
+        XidPolicy::Random => true,
+        XidPolicy::Sequential => true,
+    }
+}
+
+/// A requested lease time fits the option: 0xffffffff means infinity
+/// (RFC 2132 section 9.2).
+fn lease_request_sound(lease: Option<Duration>) -> bool {
+    match lease {
+        Some(Duration::Seconds(n)) => n != 0xffff_ffff,
+        Some(Duration::Infinity) => true,
+        None => true,
+    }
+}
+
+/// The fallback part of `ClientConfig.Sound`: a keepalive interval of at
+/// least two hours (RFC 1122 section 4.2.3.6) and a configuration code for
+/// every explicit default (RFC 2132 sections 3 to 8). The machine limit:
+/// the defaults and the catalog's rows together fit a `usize` count.
+fn fallback_sound(config: &ClientConfig) -> bool {
+    let keepalive = config.host.keepalive_interval_seconds >= 7200;
+    let room = config.defaults.len() <= usize::MAX - CATALOG.len();
+    keepalive & room & configuration_codes(&config.defaults)
+}
+
+/// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
+/// on its own; room for six outputs; and a collection time within
+/// [`LIMIT`].
+fn sound(config: &ClientConfig, out: usize) -> bool {
+    identity_sound(config)
+        & (config.maximum_size >= 576)
+        & (config.request_attempts != 0)
+        & fresh_identifiers(config.transaction_identifiers)
+        & (config.collect_milliseconds <= LIMIT)
+        & lease_request_sound(config.requested_lease)
+        & fallback_sound(config)
+        & (out >= 6)
+}
+
+impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OFFERS, OUT> {
+    /// A stopped client, or `None` when the configuration is not sound or
+    /// there is no room for an offer or for six outputs.
+    pub fn new(config: ClientConfig) -> Option<Self> {
+        if OFFERS == 0 {
+            return None;
+        }
+        if !sound(&config, OUT) {
+            return None;
+        }
+        let fallback = host_fallback(config.defaults, &config.host);
+        let config = ClientConfig {
+            defaults: Vec::new(),
+            ..config
+        };
+        let prl_filtered = match &config.prl {
+            None => None,
+            Some(list) => Some(without_lease_codes(list)),
+        };
+        let fallback_broadcast = fallback_row(&fallback, 28) < fallback.len();
+        let fallback_mask = first_mask(&fallback);
+        Some(Self {
+            now: 0,
+            next_at: None,
+            choose_at: None,
+            phase: Phase::Stopped,
+            xid: 0,
+            last_xid: None,
+            entropy_index: 0,
+            tries: 0,
+            started_at: 0,
+            request_at: 0,
+            discover_secs: 0,
+            discover_destination: BROADCAST,
+            known_tried: false,
+            discover_sent: false,
+            reboot_rejected: false,
+            inform_address: None,
+            previous_address: None,
+            offer_count: 0,
+            lease: None,
+            candidate: None,
+            chosen: None,
+            remembered: None,
+            releasing: None,
+            release_ahead: 0,
+            offers: core::array::from_fn(|_| None),
+            outputs: Queue::new(),
+            config,
+            fallback,
+            prl_filtered,
+            fallback_broadcast,
+            fallback_mask,
+            index: dhcp::Index::new(),
+            scratch: vec![0; dhcp::MAX_MESSAGE],
+        })
+    }
+
+    /// The current phase.
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// The client's clock, in milliseconds since it was made.
+    pub fn now(&self) -> u64 {
+        self.now
+    }
+
+    /// The address of the lease in use, if any.
+    pub fn address(&self) -> Option<u32> {
+        match &self.lease {
+            Some(l) => Some(l.configuration.address),
+            None => None,
+        }
+    }
+
+    /// The addresses the host may use now (`ClientState.addresses`, RFC
+    /// 2131 sections 4.4.5 and 4.4.6): the bound lease's, and a released
+    /// address while its DHCPRELEASE is still queued and its lease has not
+    /// expired, so the host can still send that DHCPRELEASE from it.
+    pub fn addresses(&self) -> Addresses {
+        let releasing = match &self.releasing {
+            Some(l) => {
+                if (self.release_ahead > 0) & !reached(self.now, l.expires) {
+                    Some(l.configuration.address)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        };
+        Addresses {
+            bound: self.address(),
+            releasing,
+        }
+    }
+
+    /// The count of queued outputs.
+    pub fn queued(&self) -> usize {
+        self.outputs.len()
+    }
+
+    /// The earliest moment, on the client's clock, at which a timer is due
+    /// with no new input (`timerKind` has a value). `None` when no timer
+    /// can become due. Each deadline counts only under the guard `timerKind`
+    /// puts on it: T1 only while BOUND, T2 only while BOUND or RENEWING
+    /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
+    /// with no candidate lease being checked.
+    pub fn wake(&self) -> Option<u64> {
+        let w = earliest(self.lease_wake(), self.inform_wake());
+        match &self.candidate {
+            Some(l) => earliest(w, l.expires),
+            None => earliest(w, self.idle_wake()),
+        }
+    }
+
+    /// The lease's deadlines `timerKind` acts on in the current phase:
+    /// expiry always, T2 while BOUND or RENEWING, T1 while BOUND.
+    fn lease_wake(&self) -> Option<u64> {
+        match &self.lease {
+            Some(l) => match self.phase {
+                Phase::Bound => earliest(earliest(l.expires, l.t2), l.t1),
+                Phase::Renewing => earliest(l.expires, l.t2),
+                _ => l.expires,
+            },
+            None => None,
+        }
+    }
+
+    /// The moment an INFORM exchange gives up, while INFORMING.
+    fn inform_wake(&self) -> Option<u64> {
+        match self.phase {
+            Phase::Informing => Some(self.started_at + 60000),
+            _ => None,
+        }
+    }
+
+    /// The choice and retransmission moments `timerKind` acts on with no
+    /// candidate lease: the choice only while SELECTING with an offer, the
+    /// retransmission moment in every phase that has a timer for it.
+    fn idle_wake(&self) -> Option<u64> {
+        match self.phase {
+            Phase::Selecting => {
+                if self.offer_count > 0 {
+                    earliest(self.choose_at, self.next_at)
+                } else {
+                    self.next_at
+                }
+            }
+            Phase::Bound => None,
+            Phase::Informed => None,
+            Phase::Stopped => None,
+            _ => self.next_at,
+        }
+    }
+
+    /// The configuration in use.
+    pub fn config(&self) -> &ClientConfig {
+        &self.config
+    }
+
+    /// The fallback parameters: the configuration's explicit defaults,
+    /// then the Host Requirements defaults whose codes they lack. A
+    /// configuration lists the ones its source message does not cover.
+    pub fn fallback(&self) -> &[Parameter] {
+        &self.fallback
+    }
+
+    /// The request list a send with [`Prl::Filtered`] carries.
+    pub fn filtered_prl(&self) -> &Option<Vec<u8>> {
+        &self.prl_filtered
+    }
+
+    /// Whether every counter is below [`LIMIT`].
+    fn within(&self) -> bool {
+        (self.now <= LIMIT) & (self.entropy_index <= LIMIT) & (self.tries <= LIMIT)
+    }
+
+    /// `ClientOutputRoom`: room for one action and the reserved slots.
+    fn output_room(&self) -> bool {
+        self.outputs.len() + 6 <= OUT
+    }
+
+    /// `ClientRoom`: output room, and room for an offer while selecting.
+    fn room(&self) -> bool {
+        if !self.output_room() {
+            return false;
+        }
+        match self.phase {
+            Phase::Selecting => self.offer_count < OFFERS,
+            _ => true,
+        }
+    }
+
+    fn push(&mut self, output: Output<B>) {
+        // The output bound (`ClientOutputBound.output_bounded`) keeps the
+        // queue below `OUT`, so the push never refuses.
+        let _ = self.outputs.push(output);
+    }
+
+    fn notice(&mut self, notice: Notice<B>) {
+        self.push(Output::Notice(notice));
+    }
+
+    /// `elapsedSeconds`: seconds since the process started, zero when they
+    /// do not fit.
+    fn elapsed(&self) -> u16 {
+        let since = if self.now >= self.started_at {
+            self.now - self.started_at
+        } else {
+            0
+        };
+        let seconds = since / 1000;
+        if seconds <= 65535 { seconds as u16 } else { 0 }
+    }
+
+    /// `clientMessage` and `clientDestination`.
+    fn message(&self, kind: Kind) -> Send {
+        let base_broadcast =
+            !self.config.can_receive_unconfigured_unicast | (self.config.hw_addr.len() == 0);
+        let known = if self.known_tried {
+            BROADCAST
+        } else {
+            match self.config.known_server {
+                Some(s) => s,
+                None => BROADCAST,
+            }
+        };
+        let mut send = Send {
+            kind: SendType::Request,
+            xid: self.xid,
+            secs: self.elapsed(),
+            broadcast: base_broadcast,
+            ciaddr: 0,
+            server_id: None,
+            requested_ip: None,
+            lease_time: None,
+            prl: Prl::Configured,
+            extras: true,
+            diagnostic: Diagnostic::None,
+            source: 0,
+            destination: known,
+            link_broadcast: false,
+        };
+        match kind {
+            Kind::Discover => {
+                send.kind = SendType::Discover;
+                send.requested_ip = self.config.requested_ip;
+                send.lease_time = self.config.requested_lease;
+            }
+            Kind::Select(xid, server, address) => {
+                if self.tries == 1 {
+                    send.xid = xid;
+                }
+                send.secs = self.discover_secs;
+                send.server_id = Some(server);
+                send.requested_ip = Some(address);
+                send.lease_time = self.config.requested_lease;
+                send.destination = if (self.tries > 1) & self.known_tried {
+                    BROADCAST
+                } else {
+                    self.discover_destination
+                };
+            }
+            Kind::Reboot(address) => {
+                send.requested_ip = Some(address);
+                send.lease_time = self.config.requested_lease;
+            }
+            Kind::Renew(address, server) => {
+                send.ciaddr = address;
+                send.broadcast = false;
+                send.lease_time = self.config.requested_lease;
+                send.source = address;
+                send.destination = server;
+            }
+            Kind::Rebind(address) => {
+                send.ciaddr = address;
+                send.broadcast = false;
+                send.lease_time = self.config.requested_lease;
+                send.source = address;
+                send.destination = BROADCAST;
+            }
+            Kind::Inform(address) => {
+                send.kind = SendType::Inform;
+                send.ciaddr = address;
+                send.broadcast = false;
+                send.prl = if self.discover_sent {
+                    Prl::Configured
+                } else {
+                    Prl::Filtered
+                };
+                send.source = address;
+            }
+            Kind::Decline(address, server) => {
+                send.kind = SendType::Decline;
+                send.secs = 0;
+                send.broadcast = false;
+                send.server_id = Some(server);
+                send.requested_ip = Some(address);
+                send.prl = Prl::Omitted;
+                send.extras = false;
+                send.diagnostic = Diagnostic::InUse;
+                send.destination = BROADCAST;
+            }
+            Kind::Release(address, server) => {
+                send.kind = SendType::Release;
+                send.secs = 0;
+                send.broadcast = false;
+                send.ciaddr = address;
+                send.server_id = Some(server);
+                send.prl = Prl::Omitted;
+                send.extras = false;
+                send.diagnostic = Diagnostic::Released;
+                send.source = address;
+                send.destination = server;
+            }
+        }
+        send.link_broadcast = send.destination == BROADCAST;
+        send
+    }
+
+    /// `emitClient`.
+    fn emit(&mut self, kind: Kind) {
+        let send = self.message(kind);
+        match kind {
+            Kind::Discover => self.discover_sent = true,
+            _ => {}
+        }
+        self.push(Output::Send(send));
+    }
+
+    /// `scheduleRetry`: the recommended backoff, sampled now.
+    fn schedule_retry<E: Entropy>(&mut self, entropy: &E) {
+        let attempt = if self.tries == 0 { 0 } else { self.tries - 1 };
+        let jitter = draw(entropy, self.entropy_index, 2000);
+        self.next_at = Some(self.now + retry_center(attempt) - 1000 + jitter);
+        self.entropy_index += 1;
+    }
+
+    /// `scheduleRenewal`: halfway to `target`, at least a minute.
+    fn schedule_renewal(&mut self, target: Option<u64>) {
+        self.next_at = match target {
+            None => None,
+            Some(t) => {
+                let half = if t >= self.now { (t - self.now) / 2 } else { 0 };
+                let wait = if half >= 60000 { half } else { 60000 };
+                Some(self.now + wait)
+            }
+        };
+    }
+
+    /// Empties the offer table.
+    fn clear_offers(&mut self) {
+        let mut i = 0;
+        while i < OFFERS {
+            let _ = self.offers[i].take();
+            i += 1;
+        }
+        self.offer_count = 0;
+    }
+
+    /// `restartClient`: stop using the lease and start again after a
+    /// random delay.
+    fn restart<E: Entropy>(&mut self, entropy: &E, delay: u64) {
+        let jitter = draw(entropy, self.entropy_index, 9000);
+        self.phase = Phase::Init;
+        self.next_at = Some(self.now + delay + 1000 + jitter);
+        self.entropy_index += 1;
+        self.lease = None;
+        self.candidate = None;
+        self.remembered = None;
+        self.chosen = None;
+        self.clear_offers();
+        self.choose_at = None;
+        self.tries = 0;
+        self.known_tried = false;
+        self.started_at = self.now;
+        self.inform_address = None;
+    }
+
+    /// `newTransaction`.
+    fn new_transaction<E: Entropy>(&mut self, entropy: &E) {
+        let xid = match self.transaction_sequence() {
+            Some(previous) => previous.wrapping_add(1),
+            None => entropy.word(self.entropy_index),
+        };
+        self.xid = xid;
+        self.last_xid = Some(xid);
+        self.entropy_index += 1;
+        self.request_at = self.now;
+        self.tries = 1;
+    }
+
+    /// The previous identifier when identifiers are sequential.
+    fn transaction_sequence(&self) -> Option<u32> {
+        match self.config.transaction_identifiers {
+            XidPolicy::Sequential => self.last_xid,
+            XidPolicy::Random => None,
+            XidPolicy::Reuse => None,
+        }
+    }
+
+    /// `expireClient`.
+    fn expire<E: Entropy>(&mut self, entropy: &E, address: u32) {
+        self.previous_address = Some(address);
+        self.notice(Notice::StopAddress(address));
+        self.restart(entropy, 0);
+    }
+
+    /// `startClient`.
+    fn start<E: Entropy>(&mut self, entropy: &E) {
+        self.started_at = self.now;
+        self.clear_offers();
+        self.choose_at = None;
+        self.new_transaction(entropy);
+        match self.reboot_address() {
+            Some(address) => {
+                self.phase = Phase::Rebooting;
+                self.emit(Kind::Reboot(address));
+            }
+            None => {
+                self.phase = Phase::Selecting;
+                self.remembered = None;
+                self.discover_secs = 0;
+                self.discover_destination = self.known_or_broadcast();
+                self.emit(Kind::Discover);
+            }
+        }
+        self.schedule_retry(entropy);
+    }
+
+    /// The address a start from INIT-REBOOT asks for again: the remembered
+    /// lease's, if there is one.
+    fn reboot_address(&self) -> Option<u32> {
+        match self.phase {
+            Phase::InitReboot => match &self.remembered {
+                Some(l) => Some(l.configuration.address),
+                None => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The known server, else the limited broadcast address.
+    fn known_or_broadcast(&self) -> u32 {
+        match self.config.known_server {
+            Some(s) => s,
+            None => BROADCAST,
+        }
+    }
+
+    /// `chooseOffer` with the offer in row `row`.
+    fn choose<E: Entropy>(&mut self, entropy: &E, row: usize) {
+        let offer = match &self.offers[row] {
+            Some(o) => Some(o.clone()),
+            None => None,
+        };
+        let (xid, server, address) = match &offer {
+            Some(o) => (
+                o.message.reading.header.xid,
+                o.server,
+                o.message.reading.header.yiaddr,
+            ),
+            None => (self.xid, 0, 0),
+        };
+        self.phase = Phase::Requesting;
+        self.chosen = offer;
+        self.xid = xid;
+        self.tries = 1;
+        self.choose_at = None;
+        self.emit(Kind::Select(xid, server, address));
+        self.schedule_retry(entropy);
+    }
+
+    /// The row of the first collected offer the client's preferences
+    /// accept, or `OFFERS` when there is none.
+    fn first_acceptable(&self) -> usize {
+        let count = self.offer_count;
+        let mut found = OFFERS;
+        let mut i = 0;
+        while i < count {
+            let ok = match &self.offers[i] {
+                Some(o) => o.acceptable,
+                None => false,
+            };
+            if ok {
+                found = i;
+                i = count;
+            } else {
+                i += 1;
+            }
+        }
+        found
+    }
+
+    /// `beginRenewal`.
+    fn begin_renewal<E: Entropy>(&mut self, entropy: &E, rebinding: bool) {
+        let (address, server, t2, expires) = match &self.lease {
+            Some(l) => (l.configuration.address, l.server, l.t2, l.expires),
+            None => (0, 0, None, None),
+        };
+        let keep_start = match self.phase {
+            Phase::Renewing => rebinding,
+            _ => false,
+        };
+        if !keep_start {
+            self.started_at = self.now;
+        }
+        self.phase = if rebinding {
+            Phase::Rebinding
+        } else {
+            Phase::Renewing
+        };
+        self.new_transaction(entropy);
+        if rebinding {
+            self.emit(Kind::Rebind(address));
+            self.schedule_renewal(expires);
+        } else {
+            self.emit(Kind::Renew(address, server));
+            self.schedule_renewal(t2);
+        }
+    }
+
+    /// The identifier of a retransmission.
+    fn retransmission_xid<E: Entropy>(&self, entropy: &E) -> u32 {
+        match self.config.retransmission_identifiers {
+            XidPolicy::Reuse => self.xid,
+            XidPolicy::Random => entropy.word(self.entropy_index),
+            XidPolicy::Sequential => self.xid.wrapping_add(1),
+        }
+    }
+
+    /// The entropy draws a retransmission's identifier takes.
+    fn retransmission_draws(&self) -> u64 {
+        match self.config.retransmission_identifiers {
+            XidPolicy::Reuse => 0,
+            XidPolicy::Random => 1,
+            XidPolicy::Sequential => 0,
+        }
+    }
+
+    /// `retryClient`.
+    fn retry<E: Entropy>(&mut self, entropy: &E) {
+        let xid = self.retransmission_xid(entropy);
+        let used = self.retransmission_draws();
+        let old_xid = self.xid;
+        self.xid = xid;
+        self.last_xid = Some(xid);
+        self.tries += 1;
+        self.known_tried = true;
+        self.request_at = self.retry_request_at();
+        self.entropy_index += used;
+        self.retry_send(entropy, old_xid);
+    }
+
+    /// When a retransmission's request counts from: the original request
+    /// when the identifier is reused, else now.
+    fn retry_request_at(&self) -> u64 {
+        match self.config.retransmission_identifiers {
+            XidPolicy::Reuse => self.request_at,
+            XidPolicy::Random => self.now,
+            XidPolicy::Sequential => self.now,
+        }
+    }
+
+    /// What a retransmission sends in this phase, and how the next one is
+    /// timed.
+    fn resend(&self) -> Resend {
+        match self.phase {
+            Phase::Selecting => Resend::Backoff(Kind::Discover),
+            Phase::Requesting => match &self.chosen {
+                Some(o) => Resend::Backoff(Kind::Select(
+                    o.message.reading.header.xid,
+                    o.server,
+                    o.message.reading.header.yiaddr,
+                )),
+                None => Resend::Nothing,
+            },
+            Phase::Rebooting => match &self.remembered {
+                Some(l) => Resend::Backoff(Kind::Reboot(l.configuration.address)),
+                None => Resend::Nothing,
+            },
+            Phase::Renewing => match &self.lease {
+                Some(l) => Resend::Renewal(Kind::Renew(l.configuration.address, l.server), l.t2),
+                None => Resend::Nothing,
+            },
+            Phase::Rebinding => match &self.lease {
+                Some(l) => Resend::Renewal(Kind::Rebind(l.configuration.address), l.expires),
+                None => Resend::Nothing,
+            },
+            Phase::Informing => match self.inform_address {
+                Some(a) => Resend::Backoff(Kind::Inform(a)),
+                None => Resend::Nothing,
+            },
+            _ => Resend::Nothing,
+        }
+    }
+
+    /// A DISCOVER retransmission with a new identifier carries the seconds
+    /// since the start; every one goes to the limited broadcast address.
+    fn prepare_discover(&mut self, old_xid: u32) {
+        if self.xid != old_xid {
+            self.discover_secs = self.elapsed();
+        }
+        self.discover_destination = BROADCAST;
+    }
+
+    /// The send of `retryClient`, by phase.
+    fn retry_send<E: Entropy>(&mut self, entropy: &E, old_xid: u32) {
+        match self.phase {
+            Phase::Selecting => self.prepare_discover(old_xid),
+            _ => {}
+        }
+        match self.resend() {
+            Resend::Backoff(kind) => {
+                self.emit(kind);
+                self.schedule_retry(entropy);
+            }
+            Resend::Renewal(kind, target) => {
+                self.emit(kind);
+                self.schedule_renewal(target);
+            }
+            Resend::Nothing => self.next_at = None,
+        }
+    }
+
+    /// `giveUpClient`.
+    fn give_up<E: Entropy>(&mut self, entropy: &E) {
+        match self.phase {
+            Phase::Informing => self.give_up_inform(),
+            Phase::Rebooting => {
+                if self.may_fall_back() {
+                    self.fall_back();
+                } else {
+                    self.fail(entropy);
+                }
+            }
+            _ => self.fail(entropy),
+        }
+    }
+
+    /// The INFORM address, 0 when none is set.
+    fn inform_or_zero(&self) -> u32 {
+        match self.inform_address {
+            Some(a) => a,
+            None => 0,
+        }
+    }
+
+    /// An unanswered INFORM ends with the defaults (RFC 2131 section 4.4.3).
+    fn give_up_inform(&mut self) {
+        let address = self.inform_or_zero();
+        self.phase = Phase::Informed;
+        self.next_at = None;
+        let defaults = self.defaults_configuration(address);
+        self.notice(Notice::DefaultsForInform(defaults));
+    }
+
+    /// Whether an unanswered reboot may use the remembered lease: allowed
+    /// by the configuration, unexpired, and never refused by a DHCPNAK
+    /// (RFC 2131 section 3.2).
+    fn may_fall_back(&self) -> bool {
+        match &self.remembered {
+            Some(l) => {
+                self.config.reboot_fallback & !reached(self.now, l.expires) & !self.reboot_rejected
+            }
+            None => false,
+        }
+    }
+
+    /// A copy of the remembered lease.
+    fn remembered_copy(&self) -> Option<Lease<B>> {
+        match &self.remembered {
+            Some(l) => Some(l.clone()),
+            None => None,
+        }
+    }
+
+    /// Bind to the remembered lease.
+    fn fall_back(&mut self) {
+        match self.remembered_copy() {
+            Some(l) => {
+                let configuration = l.configuration.clone();
+                self.phase = Phase::Bound;
+                self.next_at = None;
+                self.notice(Notice::Initialized(configuration));
+                self.lease = Some(l);
+            }
+            None => {}
+        }
+    }
+
+    /// Give up and start again.
+    fn fail<E: Entropy>(&mut self, entropy: &E) {
+        self.notice(Notice::FailedAndRestarting);
+        self.restart(entropy, 0);
+    }
+
+    /// `timerKind`: the due timer, expiry first.
+    fn timer(&self) -> Option<Timer> {
+        let (expired, t2, t1) = match &self.lease {
+            Some(l) => (
+                reached(self.now, l.expires),
+                reached(self.now, l.t2),
+                reached(self.now, l.t1),
+            ),
+            None => (false, false, false),
+        };
+        if expired {
+            return Some(Timer::Expire);
+        }
+        let (candidate, candidate_expired) = match &self.candidate {
+            Some(l) => (true, reached(self.now, l.expires)),
+            None => (false, false),
+        };
+        if candidate_expired {
+            return Some(Timer::CandidateExpire);
+        }
+        self.timer_after_expiry(candidate, t2, t1)
+    }
+
+    /// `timerKind` once neither the lease nor the candidate has expired.
+    fn timer_after_expiry(&self, candidate: bool, t2: bool, t1: bool) -> Option<Timer> {
+        match self.phase {
+            Phase::Bound => {
+                if t2 {
+                    return Some(Timer::Rebind);
+                }
+                if t1 {
+                    return Some(Timer::Renew);
+                }
+            }
+            Phase::Renewing => {
+                if t2 {
+                    return Some(Timer::Rebind);
+                }
+            }
+            Phase::Informing => {
+                if self.started_at + 60000 <= self.now {
+                    return Some(Timer::GiveUp);
+                }
+            }
+            _ => {}
+        }
+        if candidate {
+            return None;
+        }
+        match self.phase {
+            Phase::Selecting => {
+                if (self.offer_count > 0) & reached(self.now, self.choose_at) {
+                    return Some(Timer::Choose);
+                }
+            }
+            _ => {}
+        }
+        if !reached(self.now, self.next_at) {
+            return None;
+        }
+        self.retry_timer()
+    }
+
+    /// `timerKind` when the retransmission moment has come.
+    fn retry_timer(&self) -> Option<Timer> {
+        match self.phase {
+            Phase::Init => Some(Timer::Start),
+            Phase::InitReboot => Some(Timer::Start),
+            Phase::Requesting => self.retry_or_give_up(),
+            Phase::Rebooting => self.retry_or_give_up(),
+            Phase::Informing => {
+                if self.tries >= 4 {
+                    Some(Timer::GiveUp)
+                } else {
+                    Some(Timer::Retry)
+                }
+            }
+            Phase::Selecting => Some(Timer::Retry),
+            Phase::Renewing => Some(Timer::Retry),
+            Phase::Rebinding => Some(Timer::Retry),
+            Phase::Bound => None,
+            Phase::Informed => None,
+            Phase::Stopped => None,
+        }
+    }
+
+    fn retry_or_give_up(&self) -> Option<Timer> {
+        if self.config.request_attempts <= self.tries {
+            Some(Timer::GiveUp)
+        } else {
+            Some(Timer::Retry)
+        }
+    }
+
+    /// One `ClientTimer` step, or `false` when no timer is due or the due
+    /// timer waits for room (`ClientPump.done`, `ClientPump.full`).
+    fn fire<E: Entropy>(&mut self, entropy: &E) -> bool {
+        let timer = match self.timer() {
+            None => return false,
+            Some(t) => t,
+        };
+        let address = match &self.lease {
+            Some(l) => l.configuration.address,
+            None => 0,
+        };
+        match timer {
+            Timer::Expire => self.expire(entropy, address),
+            Timer::CandidateExpire => self.restart(entropy, 0),
+            Timer::Rebind => self.begin_renewal(entropy, true),
+            Timer::Renew => self.begin_renewal(entropy, false),
+            _ => return self.fire_ordinary(entropy, timer),
+        }
+        true
+    }
+
+    /// A due timer that needs output room.
+    fn fire_ordinary<E: Entropy>(&mut self, entropy: &E, timer: Timer) -> bool {
+        if !self.output_room() {
+            return false;
+        }
+        match timer {
+            Timer::Choose => {
+                let row = self.first_acceptable();
+                if row < OFFERS {
+                    self.choose(entropy, row);
+                } else {
+                    self.clear_offers();
+                    self.choose_at = None;
+                    self.retry(entropy);
+                }
+            }
+            Timer::Start => self.start(entropy),
+            Timer::Retry => self.retry(entropy),
+            _ => self.give_up(entropy),
+        }
+        true
+    }
+
+    /// `ClientPump`: run due timers until none is due or the next waits
+    /// for room. A timer's effect leaves at most one more timer due (a
+    /// remembered lease taken on reboot can be at T1 or T2), so three
+    /// rounds always end the pump.
+    fn pump<E: Entropy>(&mut self, entropy: &E) {
+        let mut rounds = 3u8;
+        while rounds > 0 {
+            if self.fire(entropy) {
+                rounds -= 1;
+            } else {
+                rounds = 0;
+            }
+        }
+    }
+
+    /// Where option `code` of `message` is, `message` being the one the
+    /// index was built from. A value split over several instances is
+    /// joined into the scratch buffer.
+    fn locate(&mut self, message: &Received<B>, code: u8) -> dhcp::Located {
+        let bytes = message.payload.as_ref();
+        let overload = message.reading.overload;
+        dhcp::locate(bytes, overload, &self.index, code, &mut self.scratch)
+    }
+
+    /// A four-octet option as a number (`Message.addrOpt`).
+    fn word(&mut self, message: &Received<B>, code: u8) -> Option<u32> {
+        match self.locate(message, code) {
+            dhcp::Located::At(at, 4) => Some(values::be32(message.payload.as_ref(), at)),
+            dhcp::Located::Held(4) => Some(values::be32(&self.scratch, 0)),
+            _ => None,
+        }
+    }
+
+    /// A duration option (`Message.durationOpt`).
+    fn duration_option(&mut self, message: &Received<B>, code: u8) -> Option<Duration> {
+        match self.word(message, code) {
+            Some(w) => Some(duration_of(w)),
+            None => None,
+        }
+    }
+
+    /// Whether `code` is one of the message's configuration parameters:
+    /// a configuration code with a valid value (`parametersOfWire`).
+    fn parameter(&mut self, message: &Received<B>, code: u8) -> bool {
+        parameter_in(&self.index, &mut self.scratch, message, code)
+    }
+
+    /// The vendor class in effect (`m.vendorClass.orElse c.vendorClass`) is
+    /// one the client recognizes.
+    fn vendor_recognized(&mut self, message: &Received<B>) -> bool {
+        match self.locate(message, 60) {
+            dhcp::Located::At(at, n) => listed(
+                &self.config.recognized_vendors,
+                &message.payload.as_ref()[at..at + n],
+            ),
+            dhcp::Located::Held(n) => listed(&self.config.recognized_vendors, &self.scratch[..n]),
+            _ => match &self.config.vendor_class {
+                Some(v) => listed(&self.config.recognized_vendors, v),
+                None => false,
+            },
+        }
+    }
+
+    /// `replyMatches` after its transaction test: the client identifier
+    /// when the reply has one (RFC 6842 section 3), otherwise the hardware
+    /// address.
+    fn identified(&mut self, message: &Received<B>) -> bool {
+        match self.locate(message, 61) {
+            dhcp::Located::At(at, n) => match &self.config.client_id {
+                Some(id) => same(id, &message.payload.as_ref()[at..at + n]),
+                None => false,
+            },
+            dhcp::Located::Held(n) => match &self.config.client_id {
+                Some(id) => same(id, &self.scratch[..n]),
+                None => false,
+            },
+            _ => {
+                let header = message.reading.header;
+                if header.htype != self.config.htype {
+                    return false;
+                }
+                let bytes = message.payload.as_ref();
+                let hw = dhcp::chaddr(bytes);
+                same(&hw[..header.hlen as usize], &self.config.hw_addr)
+            }
+        }
+    }
+
+    /// The server test of `acceptableOffer`: any server, or a listed one.
+    fn server_acceptable(&self, server: u32) -> bool {
+        match &self.config.acceptable_servers {
+            None => true,
+            Some(servers) => contains(servers, server),
+        }
+    }
+
+    /// The lease test of `acceptableOffer`: an offered lease no shorter
+    /// than the minimum.
+    fn lease_acceptable(&self, lease: Option<Duration>) -> bool {
+        match lease {
+            Some(d) => dur_le(self.config.minimum_offer_lease, d),
+            None => false,
+        }
+    }
+
+    /// `acceptableOffer`.
+    fn acceptable(&mut self, message: &Received<B>, server: u32, lease: Option<Duration>) -> bool {
+        if !self.server_acceptable(server) {
+            return false;
+        }
+        if !self.lease_acceptable(lease) {
+            return false;
+        }
+        let count = self.config.required_offer_parameters.len();
+        let mut all = true;
+        let mut i = 0;
+        while i < count {
+            let code = self.config.required_offer_parameters[i];
+            if self.parameter(message, code) {
+                i += 1;
+            } else {
+                all = false;
+                i = count;
+            }
+        }
+        all
+    }
+
+    /// The option values the client acts on.
+    fn facts(&mut self, message: &Received<B>) -> Facts {
+        Facts {
+            server_id: self.word(message, 54),
+            lease_time: self.duration_option(message, 51),
+            renewal: self.duration_option(message, 58),
+            rebinding: self.duration_option(message, 59),
+        }
+    }
+
+    /// `leaseFrom`: a coherent lease's server and timers, its origin
+    /// being when the request was first sent.
+    fn times(&self, yiaddr: u32, facts: Facts) -> Option<Times> {
+        let duration = match facts.lease_time {
+            Some(d) => d,
+            None => return None,
+        };
+        let server = match facts.server_id {
+            Some(s) => s,
+            None => return None,
+        };
+        if yiaddr == 0 {
+            return None;
+        }
+        let rel1 = relative_timer(duration, facts.renewal, 1, 2);
+        let rel2 = relative_timer(duration, facts.rebinding, 7, 8);
+        let rel_end = deadline(0, duration);
+        let ordered = lt_t(rel1, rel2) & lt_t(rel2, rel_end);
+        let infinite = match duration {
+            Duration::Infinity => match rel1 {
+                None => match rel2 {
+                    None => true,
+                    Some(_) => false,
+                },
+                Some(_) => false,
+            },
+            Duration::Seconds(_) => false,
+        };
+        if !ordered {
+            if !infinite {
+                return None;
+            }
+        }
+        let origin = self.request_at;
+        Some(Times {
+            server,
+            t1: after(origin, rel1),
+            t2: after(origin, rel2),
+            expires: after(origin, rel_end),
+        })
+    }
+
+    /// `ackFor`, given the message is a DHCPACK.
+    fn ack_for(&self, yiaddr: u32, server_id: Option<u32>) -> bool {
+        match self.phase {
+            Phase::Requesting => match &self.chosen {
+                Some(o) => is(server_id, o.server) & (o.message.reading.header.yiaddr == yiaddr),
+                None => false,
+            },
+            Phase::Rebooting => match &self.remembered {
+                Some(l) => l.configuration.address == yiaddr,
+                None => false,
+            },
+            Phase::Renewing => match &self.lease {
+                Some(l) => is(server_id, l.server) & (l.configuration.address == yiaddr),
+                None => false,
+            },
+            Phase::Rebinding => match &self.lease {
+                Some(l) => l.configuration.address == yiaddr,
+                None => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// `configured` for message `m` with address `address`.
+    fn configure(&mut self, m: &Received<B>, address: u32) -> Configuration<B> {
+        let vendor = self.vendor_recognized(m);
+        let covered = covered_codes(&self.fallback, &self.index, &mut self.scratch, m, vendor);
+        let mut broadcast = None;
+        if !self.parameter(m, 28) {
+            if !self.fallback_broadcast {
+                broadcast = match self.mask(m) {
+                    Some(mask) => Some(address | !mask),
+                    None => None,
+                };
+            }
+        }
+        Configuration {
+            address,
+            source: Some(m.clone()),
+            vendor,
+            covered,
+            broadcast,
+        }
+    }
+
+    /// The subnet mask in effect: the message's option 1, else the first
+    /// fallback parameter with code 1 when it is an address.
+    fn mask(&mut self, message: &Received<B>) -> Option<u32> {
+        if self.parameter(message, 1) {
+            return self.word(message, 1);
+        }
+        self.fallback_mask
+    }
+
+    /// `informDefaults`: every fallback parameter, and a broadcast address
+    /// from the fallback mask when no fallback parameter gives one (RFC
+    /// 2131 section 4.4.3, RFC 1122 section 3.3.6).
+    fn defaults_configuration(&self, address: u32) -> Configuration<B> {
+        let broadcast = if self.fallback_broadcast {
+            None
+        } else {
+            match self.fallback_mask {
+                Some(mask) => Some(address | !mask),
+                None => None,
+            }
+        };
+        Configuration {
+            address,
+            source: None,
+            vendor: false,
+            covered: Codes::NONE,
+            broadcast,
+        }
+    }
+
+    /// `vendorNotices`.
+    fn vendor_notices(&mut self, message: &Received<B>) {
+        match &self.config.vendor_class {
+            None => {}
+            Some(_) => {
+                let ok = if self.parameter(message, 43) {
+                    self.vendor_recognized(message)
+                } else {
+                    false
+                };
+                if !ok {
+                    self.notice(Notice::VendorUnavailable);
+                }
+            }
+        }
+    }
+
+    /// `fuzzLease`: move default T1 and T2 by the same random amount, less
+    /// than a quarter of their smallest gap.
+    fn fuzz<E: Entropy>(&self, entropy: &E, facts: Facts, times: Times) -> Times {
+        let (t1, t2, ends) = match (times.t1, times.t2, times.expires) {
+            (Some(a), Some(b), Some(c)) => (a, b, c),
+            _ => return times,
+        };
+        let first = if t2 >= t1 { t2 - t1 } else { 0 };
+        let second = if ends >= t2 { ends - t2 } else { 0 };
+        let smaller = if first <= second { first } else { second };
+        let radius = smaller / 4;
+        let fuzz = if radius == 0 {
+            0
+        } else {
+            draw(entropy, self.entropy_index, radius - 1)
+        };
+        let new_t1 = match facts.renewal {
+            None => t1 + fuzz,
+            Some(_) => t1,
+        };
+        let new_t2 = match facts.rebinding {
+            None => t2 + fuzz,
+            Some(_) => t2,
+        };
+        Times {
+            server: times.server,
+            t1: Some(new_t1),
+            t2: Some(new_t2),
+            expires: times.expires,
+        }
+    }
+
+    /// `acceptAck`.
+    fn accept_ack<E: Entropy>(
+        &mut self,
+        entropy: &E,
+        message: Received<B>,
+        facts: Facts,
+        times: Times,
+    ) {
+        if reached(self.now, times.expires) {
+            let old = match &self.lease {
+                Some(l) => Some(l.configuration.address),
+                None => None,
+            };
+            match old {
+                Some(address) => self.expire(entropy, address),
+                None => self.restart(entropy, 0),
+            }
+            return;
+        }
+        let fuzzed = self.fuzz(entropy, facts, times);
+        let address = message.reading.header.yiaddr;
+        let configuration = self.configure(&message, address);
+        let lease = Lease {
+            configuration,
+            server: fuzzed.server,
+            origin: self.request_at,
+            t1: fuzzed.t1,
+            t2: fuzzed.t2,
+            expires: fuzzed.expires,
+        };
+        self.entropy_index += 1;
+        self.vendor_notices(&message);
+        match self.phase {
+            Phase::Requesting => self.hold_candidate(lease),
+            Phase::Rebooting => self.hold_candidate(lease),
+            _ => {
+                let configuration = lease.configuration.clone();
+                self.phase = Phase::Bound;
+                self.lease = Some(lease);
+                self.candidate = None;
+                self.next_at = None;
+                self.reboot_rejected = false;
+                self.notice(Notice::Initialized(configuration));
+            }
+        }
+    }
+
+    /// The candidate lease waits for its address check.
+    fn hold_candidate(&mut self, lease: Lease<B>) {
+        let address = lease.configuration.address;
+        self.candidate = Some(lease);
+        self.next_at = None;
+        self.push(Output::CheckAddress(address));
+    }
+
+    /// `informAck`.
+    fn inform_ack(&mut self, message: Received<B>) {
+        self.phase = Phase::Informed;
+        self.next_at = None;
+        self.vendor_notices(&message);
+        let address = match self.inform_address {
+            Some(a) => a,
+            None => 0,
+        };
+        let configuration = self.configure(&message, address);
+        self.notice(Notice::Initialized(configuration));
+    }
+
+    /// `nakClient`.
+    fn nak<E: Entropy>(&mut self, entropy: &E) {
+        match self.phase {
+            Phase::Rebooting => self.reboot_rejected = true,
+            _ => {}
+        }
+        let address = match &self.lease {
+            Some(l) => Some(l.configuration.address),
+            None => None,
+        };
+        self.previous_address = address;
+        match address {
+            Some(a) => self.notice(Notice::StopAddress(a)),
+            None => {}
+        }
+        self.restart(entropy, 0);
+    }
+
+    /// `collectOffer`.
+    fn collect(&mut self, message: Received<B>, server: u32, acceptable: bool) {
+        let row = self.offer_count;
+        if row < OFFERS {
+            self.offers[row] = Some(Offer {
+                message,
+                server,
+                acceptable,
+            });
+            self.offer_count = row + 1;
+        }
+        match self.choose_at {
+            Some(_) => {}
+            None => self.choose_at = Some(self.now + self.config.collect_milliseconds),
+        }
+    }
+
+    /// `ClientInputStep`, in a state with room.
+    fn input<E: Entropy>(&mut self, entropy: &E, message: Received<B>) {
+        // `replyMatches` begins with the transaction; only a message of
+        // this transaction is indexed and read.
+        if message.reading.header.xid != self.xid {
+            return;
+        }
+        self.index
+            .build(message.payload.as_ref(), message.reading.overload);
+        if !self.identified(&message) {
+            return;
+        }
+        let kind = message.reading.kind;
+        match self.phase {
+            Phase::Selecting => {
+                match kind {
+                    dhcp::MessageType::Offer => {}
+                    _ => return,
+                }
+                if message.reading.header.yiaddr == 0 {
+                    return;
+                }
+                let server = match self.word(&message, 54) {
+                    Some(s) => s,
+                    None => return,
+                };
+                let lease = self.duration_option(&message, 51);
+                let acceptable = self.acceptable(&message, server, lease);
+                self.collect(message, server, acceptable);
+            }
+            Phase::Informing => match kind {
+                dhcp::MessageType::Ack => self.inform_ack(message),
+                _ => {}
+            },
+            Phase::Requesting => self.answer(entropy, message),
+            Phase::Rebooting => self.answer(entropy, message),
+            Phase::Renewing => self.answer(entropy, message),
+            Phase::Rebinding => self.answer(entropy, message),
+            _ => {}
+        }
+    }
+
+    /// A DHCPNAK or DHCPACK for an outstanding request.
+    fn answer<E: Entropy>(&mut self, entropy: &E, message: Received<B>) {
+        match message.reading.kind {
+            dhcp::MessageType::Nak => self.nak(entropy),
+            dhcp::MessageType::Ack => {
+                let waiting = match &self.candidate {
+                    Some(_) => true,
+                    None => false,
+                };
+                if waiting {
+                    return;
+                }
+                let facts = self.facts(&message);
+                let yiaddr = message.reading.header.yiaddr;
+                if !self.ack_for(yiaddr, facts.server_id) {
+                    return;
+                }
+                match self.times(yiaddr, facts) {
+                    Some(times) => self.accept_ack(entropy, message, facts, times),
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `bindClient`.
+    fn bind(&mut self) {
+        let lease = self.candidate.take();
+        let lease = match lease {
+            Some(l) => l,
+            None => return,
+        };
+        let address = lease.configuration.address;
+        let configuration = lease.configuration.clone();
+        self.phase = Phase::Bound;
+        self.lease = Some(lease);
+        self.remembered = None;
+        self.next_at = None;
+        self.chosen = None;
+        self.clear_offers();
+        self.choose_at = None;
+        self.reboot_rejected = false;
+        self.notice(Notice::Initialized(configuration));
+        self.push(Output::AnnounceAddress(address));
+        match self.previous_address {
+            Some(old) => {
+                if old != address {
+                    self.notice(Notice::AddressChanged(old, address));
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// `declineClient`.
+    fn decline<E: Entropy>(&mut self, entropy: &E) {
+        let (address, server) = match &self.candidate {
+            Some(l) => (l.configuration.address, l.server),
+            None => (0, 0),
+        };
+        self.emit(Kind::Decline(address, server));
+        self.restart(entropy, 10000);
+    }
+
+    /// `bootClient`.
+    fn boot<E: Entropy>(&mut self, entropy: &E, saved: Option<Lease<B>>) {
+        self.last_xid = None;
+        self.restart(entropy, 0);
+        match saved {
+            Some(l) => {
+                if !self.reboot_rejected {
+                    self.phase = Phase::InitReboot;
+                    self.remembered = Some(l);
+                    self.next_at = Some(self.now);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// `startInform`.
+    fn start_inform<E: Entropy>(&mut self, entropy: &E, address: u32) {
+        self.phase = Phase::Informing;
+        self.inform_address = Some(address);
+        self.started_at = self.now;
+        self.known_tried = false;
+        self.new_transaction(entropy);
+        self.emit(Kind::Inform(address));
+        self.schedule_retry(entropy);
+    }
+
+    /// `releaseClient`.
+    fn release(&mut self) {
+        let lease = self.lease.take();
+        let lease = match lease {
+            Some(l) => l,
+            None => return,
+        };
+        let address = lease.configuration.address;
+        self.emit(Kind::Release(address, lease.server));
+        self.release_ahead = self.outputs.len();
+        self.phase = Phase::Stopped;
+        self.remembered = None;
+        self.candidate = None;
+        self.next_at = None;
+        self.releasing = Some(lease);
+        self.notice(Notice::StopAddress(address));
+    }
+
+    /// One input (`ClientTransition`): the call the action names.
+    pub fn step<E: Entropy>(&mut self, entropy: &E, action: Action<B>) -> Observation<B> {
+        match action {
+            Action::Tick(elapsed) => {
+                if self.tick(entropy, elapsed) {
+                    Observation::Consumed
+                } else {
+                    Observation::Refused
+                }
+            }
+            Action::Receive(message) => match self.receive(entropy, message) {
+                None => Observation::Consumed,
+                Some(back) => Observation::Blocked(Some(back)),
+            },
+            Action::Probe(address, result) => match self.probe(entropy, address, result) {
+                Answer::Consumed => Observation::Consumed,
+                Answer::Busy => Observation::Blocked(None),
+                Answer::Refused => Observation::Refused,
+            },
+            Action::Command(command) => match self.command(entropy, command) {
+                Answer::Consumed => Observation::Consumed,
+                Answer::Busy => Observation::Busy,
+                Answer::Refused => Observation::Refused,
+            },
+            Action::Drain => self.drain_step(entropy),
+        }
+    }
+
+    /// [`Action::Drain`]: past [`LIMIT`] the drain is `Refused`, not an
+    /// empty `Output`, so an observation of no output means an empty
+    /// queue.
+    fn drain_step<E: Entropy>(&mut self, entropy: &E) -> Observation<B> {
+        if !self.within() {
+            return Observation::Refused;
+        }
+        Observation::Output(self.drain(entropy))
+    }
+
+    // Every call ends by running the timers that are due until none is or
+    // the next waits for room, so between calls no timer step is enabled
+    // (`ClientPump` from the state is the state itself). A call therefore
+    // starts with the spec's leading `ClientPump` already done.
+
+    /// `ClientAdvance` then `ClientPump`: `elapsed` milliseconds pass.
+    /// Refused (`false`) only when the clock would pass [`LIMIT`].
+    pub fn tick<E: Entropy>(&mut self, entropy: &E, elapsed: u64) -> bool {
+        if !self.within() {
+            return false;
+        }
+        if elapsed > LIMIT - self.now {
+            return false;
+        }
+        self.now += elapsed;
+        self.pump(entropy);
+        true
+    }
+
+    /// A received server message (`ClientOperation.receive`). `None` when
+    /// it was taken; the message back when there is no room for it
+    /// (`fullReceive`), or past [`LIMIT`].
+    pub fn receive<E: Entropy>(
+        &mut self,
+        entropy: &E,
+        message: Received<B>,
+    ) -> Option<Received<B>> {
+        if !self.within() {
+            return Some(message);
+        }
+        if !self.room() {
+            return Some(message);
+        }
+        self.input(entropy, message);
+        self.pump(entropy);
+        None
+    }
+
+    /// The result of the address check of `address`
+    /// (`ClientOperation.clear`, `conflict`, `staleProbe`). Busy when there
+    /// is no room for its output (`fullProbe`); refused past [`LIMIT`].
+    pub fn probe<E: Entropy>(&mut self, entropy: &E, address: u32, result: ProbeResult) -> Answer {
+        if !self.within() {
+            return Answer::Refused;
+        }
+        let checking = match &self.candidate {
+            Some(l) => l.configuration.address == address,
+            None => false,
+        };
+        if !checking {
+            return Answer::Consumed;
+        }
+        if !self.output_room() {
+            return Answer::Busy;
+        }
+        match result {
+            ProbeResult::Clear => self.bind(),
+            ProbeResult::InUse => self.decline(entropy),
+        }
+        self.pump(entropy);
+        Answer::Consumed
+    }
+
+    /// An upper-layer command. Busy when there is no room for its output;
+    /// refused when the spec has no transition for it, or past [`LIMIT`].
+    pub fn command<E: Entropy>(&mut self, entropy: &E, command: Command<B>) -> Answer {
+        if !self.within() {
+            return Answer::Refused;
+        }
+        if !self.output_room() {
+            return Answer::Busy;
+        }
+        let answer = self.apply(entropy, command);
+        match answer {
+            Answer::Consumed => self.pump(entropy),
+            Answer::Busy => {}
+            Answer::Refused => {}
+        }
+        answer
+    }
+
+    /// BOUND with a lease: the state `ClientOperation.early` renews from
+    /// (RFC 2131 section 4.4.5).
+    fn renewable(&self) -> bool {
+        match self.phase {
+            Phase::Bound => match &self.lease {
+                Some(_) => true,
+                None => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn apply<E: Entropy>(&mut self, entropy: &E, command: Command<B>) -> Answer {
+        match command {
+            Command::Boot(saved) => match self.phase {
+                Phase::Stopped => {
+                    self.boot(entropy, saved);
+                    Answer::Consumed
+                }
+                _ => Answer::Refused,
+            },
+            Command::NetworkChanged => {
+                let saved = self.lease.take();
+                match &saved {
+                    Some(l) => {
+                        let address = l.configuration.address;
+                        self.notice(Notice::StopAddress(address));
+                    }
+                    None => {}
+                }
+                self.boot(entropy, saved);
+                Answer::Consumed
+            }
+            Command::Inform(address) => match self.phase {
+                Phase::Stopped => {
+                    if address == 0 {
+                        return Answer::Refused;
+                    }
+                    self.start_inform(entropy, address);
+                    Answer::Consumed
+                }
+                _ => Answer::Refused,
+            },
+            Command::RenewEarly => {
+                if !self.renewable() {
+                    return Answer::Refused;
+                }
+                self.begin_renewal(entropy, false);
+                Answer::Consumed
+            }
+            Command::Release => match &self.lease {
+                Some(_) => {
+                    self.release();
+                    Answer::Consumed
+                }
+                None => Answer::Refused,
+            },
+        }
+    }
+
+    /// The oldest output, then the timers its room lets run
+    /// (`ClientOperation.drain` then `ClientPump`). `None` when the queue is
+    /// empty, or past [`LIMIT`], where nothing changes: taking an output
+    /// there could enable a timer the pump may not run.
+    pub fn drain<E: Entropy>(&mut self, entropy: &E) -> Option<Output<B>> {
+        if !self.within() {
+            return None;
+        }
+        let output = self.outputs.pop();
+        match &output {
+            Some(_) => {
+                if self.release_ahead > 0 {
+                    self.release_ahead -= 1;
+                }
+                self.pump(entropy);
+            }
+            None => {}
+        }
+        output
+    }
+}
+
+/// Whether `code` is one of `message`'s configuration parameters: a
+/// configuration code with a valid value (`parametersOfWire`). `index` is
+/// the message's; a split value is joined into `scratch`.
+fn parameter_in<B: AsRef<[u8]>>(
+    index: &dhcp::Index,
+    scratch: &mut [u8],
+    message: &Received<B>,
+    code: u8,
+) -> bool {
+    if !configuration_code(code) {
+        return false;
+    }
+    let bytes = message.payload.as_ref();
+    match dhcp::locate(bytes, message.reading.overload, index, code, scratch) {
+        dhcp::Located::At(at, n) => values::valid(code, &bytes[at..at + n]),
+        dhcp::Located::Held(n) => values::valid(code, &scratch[..n]),
+        _ => false,
+    }
+}
+
+/// The fallback parameters `message` covers: those it carries as
+/// configuration parameters, vendor information (43) only when the
+/// vendor is recognized.
+fn covered_codes<B: AsRef<[u8]>>(
+    fallback: &[Parameter],
+    index: &dhcp::Index,
+    scratch: &mut [u8],
+    message: &Received<B>,
+    vendor: bool,
+) -> Codes {
+    let mut covered = Codes::NONE;
+    let mut i = 0;
+    while i < fallback.len() {
+        let code = fallback[i].code;
+        if (code != 43) | vendor {
+            if parameter_in(index, scratch, message, code) {
+                covered.add(code);
+            }
+        }
+        i += 1;
+    }
+    covered
+}
+
+/// Whether `a` is `Some(x)`.
+fn is(a: Option<u32>, x: u32) -> bool {
+    match a {
+        Some(y) => y == x,
+        None => false,
+    }
+}
+
+/// The earlier of two moments, `None` being never.
+fn earliest(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    match a {
+        None => b,
+        Some(x) => match b {
+            None => Some(x),
+            Some(y) => {
+                if y < x {
+                    Some(y)
+                } else {
+                    Some(x)
+                }
+            }
+        },
+    }
+}
