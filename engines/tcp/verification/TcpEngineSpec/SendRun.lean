@@ -37,7 +37,7 @@ theorem fromWire_size {p : Segment} (wire : p.FromWire) : p.data.length + option
   omega
 
 /-- The arrivals of a run are decoded segments. -/
-def Run.Decoded {src : IssSource} (r : Run src) : Prop :=
+def _root_.TcpSpec.Run.Decoded {src : IssSource} (r : Run src) : Prop :=
   (∀ n a iss, r.input n = .event (.segment a iss) → a.segment.FromWire) ∧
     (∀ n syn wait, r.input n = .event (.request syn wait) → syn.segment.FromWire)
 
@@ -119,14 +119,12 @@ theorem initial_side {S Y Q : Nat} (config : Tcb) (recovery : Bool)
     (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial])
     (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial])
     (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial])
-  intro p e
-  simp [TcpSpec.initial] at e
 
 /-- The run's send buffer, the parameter of `Side`. -/
-def Run.sendBuffer {src : IssSource} (r : Run src) : Nat := (r.state 0).tcb.sendCapacity
+def _root_.TcpSpec.Run.sendBuffer {src : IssSource} (r : Run src) : Nat := (r.state 0).tcb.sendCapacity
 
 /-- The run's IP queue capacity. -/
-def Run.ipCap {src : IssSource} (r : Run src) : Nat := (r.state 0).ipCapacity
+def _root_.TcpSpec.Run.ipCap {src : IssSource} (r : Run src) : Nat := (r.state 0).ipCapacity
 
 theorem decoded_fits {src : IssSource} {r : Run src} (decoded : r.Decoded) (n : Nat) :
     ∀ e, r.input n = .event e → EventFits wireSize e := by

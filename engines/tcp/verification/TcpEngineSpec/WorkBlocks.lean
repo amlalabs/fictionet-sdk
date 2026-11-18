@@ -121,10 +121,10 @@ theorem reportBlocksWork_le (t : Tcb) (w : Bool) :
 def payloadLimitWork (t : Tcb) : Nat := reportBlocksWork t true + 6
 
 theorem payloadLimitWork_le (t : Tcb) :
-    payloadLimitWork t ≤ 21 * ((t.held.length + t.sackHistory.length + 2) *
+    payloadLimitWork t ≤ 22 * ((t.held.length + t.sackHistory.length + 2) *
       (t.held.length + t.sackHistory.length + 2)) := by
   have := reportBlocksWork_le t true
-  have : 6 ≤ (t.held.length + t.sackHistory.length + 2) *
+  have : 4 ≤ (t.held.length + t.sackHistory.length + 2) *
       (t.held.length + t.sackHistory.length + 2) := by
     have := Nat.mul_le_mul (show 2 ≤ t.held.length + t.sackHistory.length + 2 by omega)
       (show 2 ≤ t.held.length + t.sackHistory.length + 2 by omega)
