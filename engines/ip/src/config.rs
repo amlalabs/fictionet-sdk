@@ -262,8 +262,13 @@ fn age_valid(age: Option<u32>) -> bool {
 /// gateways (RFC 1122 3.3.1.2, 3.3.1.4), paths and the sent history (RFC
 /// 1191 3, RFC 8201 4).
 fn tables_valid(rows: usize, fragments: usize, history: usize) -> bool {
-    (rows != 0) & (fragments != 0) & (history != 0)
+    (rows != 0) & (fragments >= MIN_FRAGMENT_ROWS) & (history != 0)
 }
+
+/// RFC 791 3.2 and RFC 1122 3.3.2: every host reassembles a 576-octet
+/// datagram; its 556 octets after a 20-octet header can come in 8-octet
+/// fragments, ceil(556 / 8) of them (`IpSpec.Config.Valid.fragments`).
+pub const MIN_FRAGMENT_ROWS: usize = 70;
 
 /// `IpSpec.Config.Valid` for the configuration this value describes, with
 /// `capacity` reassemblies at most (the engine holds `min(slots, capacity)`),

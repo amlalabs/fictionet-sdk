@@ -47,7 +47,7 @@ impl Buffer for Buf {
     }
 }
 
-type Engine = Ip<Buf, 64, 8, 64, 256>;
+type Engine = Ip<Buf, 64, 8, 128, 256>;
 
 /// xorshift64*: the tests' random source, seeded per test.
 struct Rng(u64);
@@ -620,7 +620,7 @@ fn non_atomic_sends_never_repeat_an_identification_within_its_lifetime() {
 
 fn fresh_identifications() {
     let mut rng = Rng(0x1d1d_0000_0000_0006);
-    let mut e: Ip<Buf, 64, 8, 64, 1024> = Ip::new(config(), 0).unwrap();
+    let mut e: Ip<Buf, 64, 8, 128, 1024> = Ip::new(config(), 0).unwrap();
     let mut seen = std::collections::HashSet::new();
     for _ in 0..800 {
         let payload = rng.sized(1, 100);
@@ -1174,7 +1174,7 @@ fn a_large_send_goes_in_fragments() {
     // the newest four and is charged for those alone.
     let mut cfg = config();
     cfg.discover4 = true;
-    let mut small: Ip<Buf, 64, 8, 64, 4> = Ip::new(cfg, 0).unwrap();
+    let mut small: Ip<Buf, 64, 8, 128, 4> = Ip::new(cfg, 0).unwrap();
     for _ in 0..20 {
         let payload = rng.sized(1500, 9000);
         let request = Send {
@@ -1527,7 +1527,7 @@ fn port_unreachable_names_its_delivery_by_handle() {
 fn sends_at_a_fixed_clock_keep_going_past_the_history() {
     let mut cfg = config();
     cfg.discover4 = true;
-    let mut e: Ip<Buf, 64, 8, 64, 16> = Ip::new(cfg, 0).unwrap();
+    let mut e: Ip<Buf, 64, 8, 128, 16> = Ip::new(cfg, 0).unwrap();
     let payload = buf(std::vec![7u8; 1000]);
     for _ in 0..200 {
         let request = Send {
@@ -1657,7 +1657,8 @@ fn the_queries_answer_as_the_messages_do() {
 }
 
 /// `IpSpec.Config.Valid` gives every table a row, discovery on or off: the
-/// queues (RFC 1122 3.2.2.3), the fragments (RFC 1122 3.2.1.4) and the tables
+/// queues (RFC 1122 3.2.2.3), the fragments (70 rows: RFC 791 3.2, RFC 1122
+/// 3.2.1.4 and 3.3.2, a 576-octet datagram in 8-octet fragments) and the tables
 /// sized by the history (RFC 6864 4.3; RFC 1122 3.3.1.2 and 3.3.1.4).
 #[test]
 fn every_table_has_a_row() {
@@ -1665,9 +1666,10 @@ fn every_table_has_a_row() {
         let mut cfg = config();
         cfg.discover4 = discover;
         cfg.discover6 = discover;
-        assert!(Ip::<Buf, 1, 8, 1, 1>::new(cfg, 0).is_some());
-        assert!(Ip::<Buf, 0, 8, 64, 4>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 1, 8, 70, 1>::new(cfg, 0).is_some());
+        assert!(Ip::<Buf, 1, 8, 69, 1>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 0, 8, 128, 4>::new(cfg, 0).is_none());
         assert!(Ip::<Buf, 64, 8, 0, 4>::new(cfg, 0).is_none());
-        assert!(Ip::<Buf, 64, 8, 64, 0>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 64, 8, 128, 0>::new(cfg, 0).is_none());
     }
 }

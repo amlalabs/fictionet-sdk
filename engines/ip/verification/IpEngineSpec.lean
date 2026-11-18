@@ -399,9 +399,13 @@ structure Config.Valid (cfg : Config) : Prop where
   kept for the path. A path table of no rows keeps none, and every validated
   Packet Too Big would be a congested drop. -/
   paths : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.pathRows
-  /-- RFC 1122 3.2.1.4 and RFC 8200 4.5: every host reassembles. With no
-  fragment row no fragment is kept, and nothing is reassembled. -/
-  fragments : 0 < cfg.fragmentRows
+  /-- RFC 1122 3.2.1.4 and RFC 8200 4.5: every host reassembles. RFC 791
+  3.2: "Every internet destination must be able to receive a datagram of 576
+  octets either in one piece or in fragments to be reassembled", and RFC 1122
+  3.3.2 repeats it for EMTU_R. Its 556 octets after a 20-octet header can
+  arrive in 8-octet fragments, so the host keeps at least ceil(556 / 8) = 70
+  fragment rows. -/
+  fragments : 70 ≤ cfg.fragmentRows
   /-- RFC 791 3.2 and RFC 6864 4.3: a datagram sent with DF clear takes an
   Identification that is not reused for its tuple within one MDL
   (`remember`). With no row for it, every such send is refused. -/
