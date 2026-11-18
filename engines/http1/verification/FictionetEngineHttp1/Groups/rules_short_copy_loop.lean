@@ -6,7 +6,6 @@ public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.byte_stream_octets_Short_keep
 public import FictionetCore.Groups.byte_stream_octets_Short_new
 public import FictionetCore.Groups.byte_stream_octets_Short_room
-public import FictionetEngineHttp1.Groups.fields_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,18 +37,24 @@ def rules.short_copy_loop
     let (o, get_mut_back) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8) s
         i
-    let out1 ←
-      match o with
-      | none => let s1 := get_mut_back none
+    match o with
+    | none =>
+      let i1 ← i + 1#usize
+      let s1 := get_mut_back none
+      let out1 := room_back s1
+      rules.short_copy_loop bytes out1 length i1
+    | some _ =>
+      let o1 ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes i
+      match o1 with
+      | none => let s1 := get_mut_back o
                 ok (room_back s1)
       | some _ =>
-        do
-        let i1 ← fields.at bytes i
-        let place ← lift (UScalar.cast .U8 i1)
-        let s1 := get_mut_back (some place)
-        ok (room_back s1)
-    let i1 ← i + 1#usize
-    rules.short_copy_loop bytes out1 length i1
+        let i1 ← i + 1#usize
+        let s1 := get_mut_back o1
+        let out1 := room_back s1
+        rules.short_copy_loop bytes out1 length i1
   else ok out
 partial_fixpoint
 

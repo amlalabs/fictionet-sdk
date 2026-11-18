@@ -5,9 +5,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Receiving
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Handoff
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
 @[expose] public section
@@ -41,21 +41,29 @@ def rules.Http1.hand_over
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   let self1 ←
-    if (¬ self.server) && (self.pending != 0#usize)
-    then
-      do
-      let i ← lift (UScalar.cast .U64 self.pending)
-      let i1 ← lift (core.num.U64.wrapping_add self.first i)
-      rules.Http1.emit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        (Event.Recovery self.first i1 self.pipelined false true)
-    else ok self
+    if self.server
+    then ok self
+    else
+      if self.pending != 0#usize
+      then
+        do
+        let i ← lift (UScalar.cast .U64 self.pending)
+        let i1 ← lift (core.num.U64.wrapping_add self.first i)
+        rules.Http1.emit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          (Event.Recovery self.first i1 self.history.pipelined false true)
+      else ok self
   rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst
-    { self1 with stop_requests := true, live := false, handed := true }
-    (Event.HandedOff hand.number hand.tunnel)
+    {
+      self1
+        with
+        handed := true,
+        connection := { self1.connection with live := false },
+        requests := { self1.requests with stop_requests := true }
+    } (Event.HandedOff hand.number hand.tunnel)
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::client_tunnel]:
     Source: 'engines/http1/src/rules.rs' -/

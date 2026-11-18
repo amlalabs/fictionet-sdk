@@ -7,7 +7,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Is
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,14 +44,23 @@ def rules.Http1.remove_oldest
   | some p =>
     let (_, exchange) := p
     let b := core.option.Option.is_some exchange.info.error
-    let i ←
-      if b && (self.errors != 0#usize)
-      then self.errors - 1#usize
-      else ok self.errors
+    let (t1, i) ←
+      if b
+      then
+        do
+        let i1 ←
+          if self.errors != 0#usize
+          then self.errors - 1#usize
+          else ok self.errors
+        ok (t, i1)
+      else ok (t, self.errors)
     let i1 ←
-      if (¬ exchange.info.idempotent) && (self.unrepeatable != 0#usize)
-      then self.unrepeatable - 1#usize
-      else ok self.unrepeatable
+      if exchange.info.traits.idempotent
+      then ok self.unrepeatable
+      else
+        if self.unrepeatable != 0#usize
+        then self.unrepeatable - 1#usize
+        else ok self.unrepeatable
     let i2 ←
       if self.pending != 0#usize
       then self.pending - 1#usize
@@ -61,14 +70,14 @@ def rules.Http1.remove_oldest
     then
       let o1 ←
         fictionet_core.table.Table.find Is.Insts.Fictionet_coreTableMatchesU64
-          t i3
+          t1 i3
       match o1 with
       | none =>
         ok
           {
             self
               with
-              exchanges := t,
+              exchanges := t1,
               pending := i2,
               oldest := 0#usize,
               first := i3,
@@ -80,7 +89,7 @@ def rules.Http1.remove_oldest
           {
             self
               with
-              exchanges := t,
+              exchanges := t1,
               pending := i2,
               oldest := row,
               first := i3,
@@ -92,7 +101,7 @@ def rules.Http1.remove_oldest
         {
           self
             with
-            exchanges := t,
+            exchanges := t1,
             pending := i2,
             oldest := 0#usize,
             first := i3,

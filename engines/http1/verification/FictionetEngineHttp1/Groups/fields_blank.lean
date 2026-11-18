@@ -23,8 +23,8 @@ namespace fictionet_engine_http1
     Source: 'engines/http1/src/fields.rs' -/
 def fields.blank (bytes : Slice Std.U8) (at_ : Std.Usize) : Result Bool := do
   let byte ← fields.at bytes at_
-  let i ← lift (UScalar.cast .U16 32#u8)
-  let i1 ← lift (UScalar.cast .U16 9#u8)
+  let i ← lift (core.convert.num.FromU16U8.from 32#u8)
+  let i1 ← lift (core.convert.num.FromU16U8.from 9#u8)
   ok ((byte = i) || (byte = i1))
 
 end fictionet_engine_http1

@@ -5,8 +5,8 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Admission
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
@@ -60,11 +60,17 @@ def rules.Http1.command_room
       then ok false
       else
         let b1 ←
-          match self.write with
-          | Write.Ready => ok true
-          | Write.Body _ => ok false
-          | Write.Ended => ok false
-        ok (¬ (((self.pending >= PENDING) && (¬ self.server)) && b1))
+          if self.pending >= PENDING
+          then
+            if self.server
+            then ok false
+            else
+              match self.write with
+              | Write.Ready => ok true
+              | Write.Body _ => ok false
+              | Write.Ended => ok false
+          else ok false
+        ok (¬ b1)
   else ok false
 
 /-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::admits]:
@@ -81,7 +87,7 @@ def Http1.admits
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Admission
   := do
-  if self.live
+  if self.connection.live
   then
     let b ←
       rules.Http1.command_room coreconvertAsRefBSliceU8Inst

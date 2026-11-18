@@ -5,9 +5,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 @[expose] public section

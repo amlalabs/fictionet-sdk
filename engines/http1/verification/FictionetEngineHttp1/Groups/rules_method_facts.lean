@@ -12,8 +12,8 @@ public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_exact_loop
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Work
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
 public import FictionetEngineHttp1.Groups.rules_error_status
 public import FictionetEngineHttp1.Groups.rules_error_for
@@ -98,20 +98,23 @@ def rules.Http1.server_rejected
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       {
         asked,
-        modern := true,
-        safe := false,
-        idempotent := true,
         close := true,
         received := true,
         work := Work.Waiting,
-        continue_due := false,
-        sent100 := false,
-        expects := false,
         upgrade := false,
-        error := (some (reason, status))
+        error := (some (reason, status)),
+        traits := { modern := true, safe := false, idempotent := true },
+        expect := { continue_due := false, sent100 := false, expects := false }
       } none
   match o with
-  | none => ok { self1 with read := Read.Discard, stop_requests := true }
+  | none =>
+    ok
+      {
+        self1
+          with
+          read := Read.Discard,
+          requests := { self1.requests with stop_requests := true }
+      }
   | some row =>
     let (o1, get_mut_back) ←
       fictionet_core.table.Table.get_mut self1.exchanges row
@@ -122,7 +125,9 @@ def rules.Http1.server_rejected
         {
           self1
             with
-            read := Read.Discard, exchanges := t, stop_requests := true
+            read := Read.Discard,
+            exchanges := t,
+            requests := { self1.requests with stop_requests := true }
         }
     | some exchange =>
       let t := get_mut_back (some { exchange with request })
@@ -130,7 +135,9 @@ def rules.Http1.server_rejected
         {
           self1
             with
-            read := Read.Discard, exchanges := t, stop_requests := true
+            read := Read.Discard,
+            exchanges := t,
+            requests := { self1.requests with stop_requests := true }
         }
 
 end fictionet_engine_http1

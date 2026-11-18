@@ -7,8 +7,8 @@ description = "The HTTP/1 connection engine for Fictionet: a client or a server 
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [dependencies]
 fictionet-codec = { path = "../../codec" }

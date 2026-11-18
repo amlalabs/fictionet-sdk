@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,7 +45,7 @@ def rules.Http1.resume_after_connect
     | Read.Ended => ok (Read.Ended, false)
   if connect && b
   then
-    if self.stop_requests
+    if self.requests.stop_requests
     then ok { self with read := Read.Discard }
     else ok { self with read := Read.Head }
   else ok { self with read := r }

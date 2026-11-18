@@ -6,10 +6,10 @@ public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
 public import FictionetEngineHttp1.Groups.rules_Http1_half_close
@@ -75,8 +75,13 @@ def rules.Http1.start_response
         self1
           with
           read := r,
-          stop_requests := (self1.stop_requests || cl),
-          stop_processing := (self1.stop_processing || cl)
+          requests :=
+            {
+              self1.requests
+                with
+                stop_requests := (self1.requests.stop_requests || cl),
+                stop_processing := (self1.requests.stop_processing || cl)
+            }
       } (Wire.Octets bytes false)
   let b ← rules.empty_body kind
   if b
@@ -113,12 +118,11 @@ def rules.Http1.start_response
                   number,
                   row := 0#usize,
                   left := o,
-                  to_close := false,
-                  closing := cl,
                   waiting := none,
                   content_allowed,
                   expects := false,
-                  sent := false
+                  sent := false,
+                  close := { to_close := false, closing := cl }
                 })
         }
     | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
@@ -132,12 +136,11 @@ def rules.Http1.start_response
                   number,
                   row := 0#usize,
                   left := o,
-                  to_close := false,
-                  closing := cl,
                   waiting := none,
                   content_allowed,
                   expects := false,
-                  sent := false
+                  sent := false,
+                  close := { to_close := false, closing := cl }
                 })
         }
     | fictionet_proto_http1.http1.head.BodyKind.Switched =>
@@ -151,12 +154,11 @@ def rules.Http1.start_response
                   number,
                   row := 0#usize,
                   left := o,
-                  to_close := false,
-                  closing := cl,
                   waiting := none,
                   content_allowed,
                   expects := false,
-                  sent := false
+                  sent := false,
+                  close := { to_close := false, closing := cl }
                 })
         }
     | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
@@ -170,12 +172,11 @@ def rules.Http1.start_response
                   number,
                   row := 0#usize,
                   left := o,
-                  to_close := false,
-                  closing := cl,
                   waiting := none,
                   content_allowed,
                   expects := false,
-                  sent := false
+                  sent := false,
+                  close := { to_close := false, closing := cl }
                 })
         }
     | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
@@ -189,12 +190,11 @@ def rules.Http1.start_response
                   number,
                   row := 0#usize,
                   left := o,
-                  to_close := true,
-                  closing := cl,
                   waiting := none,
                   content_allowed,
                   expects := false,
-                  sent := false
+                  sent := false,
+                  close := { to_close := true, closing := cl }
                 })
         }
     | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
@@ -208,12 +208,11 @@ def rules.Http1.start_response
                   number,
                   row := 0#usize,
                   left := o,
-                  to_close := false,
-                  closing := cl,
                   waiting := none,
                   content_allowed,
                   expects := false,
-                  sent := false
+                  sent := false,
+                  close := { to_close := false, closing := cl }
                 })
         }
 

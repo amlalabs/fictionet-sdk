@@ -23,30 +23,51 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::fields::member]: loop 0:
+/-- [fictionet_engine_http1::fields::Quoting]
     Source: 'engines/http1/src/fields.rs' -/
+@[discriminant isize]
+inductive fields.Quoting where
+| Outside : fields.Quoting
+| Inside : fields.Quoting
+| Escaped : fields.Quoting
+
+/-- [fictionet_engine_http1::fields::member]: loop 0:
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.member_loop0
-  (value : Slice Std.U8) (i : Std.Usize) (quoted : Bool) (escaped : Bool)
+  (value : Slice Std.U8) (i : Std.Usize) (quoting : fields.Quoting)
   (going : Bool) :
   Result (Std.Usize × Bool)
   := do
   let i1 := Slice.len value
   if going && (i < i1)
   then
-    let x ← fields.at value i
-    let i2 ← lift (UScalar.cast .U16 34#u8)
-    let i3 ← lift (UScalar.cast .U16 44#u8)
-    let i4 ← lift (UScalar.cast .U16 92#u8)
-    let i5 ← i + 1#usize
-    fields.member_loop0 value i5 (((¬ quoted) && (x = i2)) || (quoted &&
-      (escaped || (¬ (x = i2))))) ((quoted && (¬ escaped)) && (x = i4)) (¬
-      ((¬ quoted) && (x = i3)))
+    let i2 ← fields.at value i
+    let (going1, quoting1) ←
+      match quoting with
+      | fields.Quoting.Outside =>
+        match i2 with
+        | 44#uscalar => ok (false, fields.Quoting.Outside)
+        | 34#uscalar => ok (going, fields.Quoting.Inside)
+        | _ => ok (going, fields.Quoting.Outside)
+      | fields.Quoting.Inside =>
+        do
+        let q ←
+          match i2 with
+          | 34#uscalar => ok fields.Quoting.Outside
+          | 92#uscalar => ok fields.Quoting.Escaped
+          | _ => ok fields.Quoting.Inside
+        ok (going, q)
+      | fields.Quoting.Escaped => ok (going, fields.Quoting.Inside)
+    let i3 ← i + 1#usize
+    fields.member_loop0 value i3 quoting1 going1
   else ok (i, going)
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::member]: loop 1:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.member_loop1
   (value : Slice Std.U8) (stop : Std.Usize) (start : Std.Usize) :
@@ -60,7 +81,8 @@ def fields.member_loop1
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::member]: loop 2:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.member_loop2
   (value : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
@@ -74,10 +96,12 @@ def fields.member_loop2
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::member]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.member
   (value : Slice Std.U8) («from» : Std.Usize) : Result fields.Member := do
-  let (i, going) ← fields.member_loop0 value «from» false false true
+  let (i, going) ←
+    fields.member_loop0 value «from» fields.Quoting.Outside true
   let stop ← if going
                then ok i
                else i - 1#usize
@@ -86,8 +110,24 @@ def fields.member
   let i1 ← stop + 1#usize
   ok { start, «end», next := i1 }
 
-/-- [fictionet_engine_http1::fields::has_member]: loop 0:
+/-- [fictionet_engine_http1::fields::member::COMMA]
     Source: 'engines/http1/src/fields.rs' -/
+@[global_simps, irreducible]
+def fields.member.COMMA : Result Std.U16 := ok (UScalar.cast .U16 44#u8)
+
+/-- [fictionet_engine_http1::fields::member::QUOTE]
+    Source: 'engines/http1/src/fields.rs' -/
+@[global_simps, irreducible]
+def fields.member.QUOTE : Result Std.U16 := ok (UScalar.cast .U16 34#u8)
+
+/-- [fictionet_engine_http1::fields::member::BACKSLASH]
+    Source: 'engines/http1/src/fields.rs' -/
+@[global_simps, irreducible]
+def fields.member.BACKSLASH : Result Std.U16 := ok (UScalar.cast .U16 92#u8)
+
+/-- [fictionet_engine_http1::fields::has_member]: loop 0:
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.has_member_loop
   (value : Slice Std.U8) (wanted : Slice Std.U8) (found : Bool)
@@ -105,14 +145,16 @@ def fields.has_member_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::has_member]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[reducible]
 def fields.has_member
   (value : Slice Std.U8) (wanted : Slice Std.U8) : Result Bool := do
   fields.has_member_loop value wanted false 0#usize
 
 /-- [fictionet_engine_http1::fields::has_any]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.has_any_loop
   (value : Slice Std.U8) (found : Bool) («from» : Std.Usize) :
@@ -127,7 +169,8 @@ def fields.has_any_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::has_any]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[reducible]
 def fields.has_any (value : Slice Std.U8) : Result Bool := do
   fields.has_any_loop value false 0#usize

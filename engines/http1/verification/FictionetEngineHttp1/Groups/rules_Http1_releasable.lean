@@ -10,7 +10,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_tail
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_extra
@@ -51,9 +51,12 @@ def rules.Http1.releasable
     let i ←
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
         held.bytes
-    if (¬ whole) && ((held.at < i) || self.again)
+    if (¬ whole) && ((held.at < i) || self.reading.again)
     then ok false
-    else ok ((self.user_octets = 0#usize) && (self.parked = 0#usize))
+    else
+      if self.user_octets = 0#usize
+      then ok (self.parked = 0#usize)
+      else ok false
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::release_segment]:
     Source: 'engines/http1/src/rules.rs' -/
@@ -73,7 +76,15 @@ def rules.Http1.release_segment
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self whole
   if b
-  then ok (true, { self with segment := none, carry := none, again := false })
+  then
+    ok (true,
+      {
+        self
+          with
+          segment := none,
+          carry := none,
+          reading := { self.reading with again := false }
+      })
   else ok (false, self)
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::read_message]:
@@ -98,13 +109,243 @@ def rules.Http1.read_message
     let length ←
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
         held.bytes
-    if (held.at >= length) && (¬ self.again)
+    if held.at >= length
     then
-      rules.Http1.release_segment coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self false
+      if self.reading.again
+      then
+        if self.reading.started
+        then
+          let s ←
+            fictionet_core.byte_stream.octets.Octets.bytes
+              coreconvertAsRefBSliceU8Inst held.bytes
+          let s1 ← fields.tail s held.at
+          let (step, d) ←
+            fictionet_proto_http1.http1.decoder.Decoder.step self.decoder s1
+          let i ← held.at + step.consumed
+          let b := core.option.Option.is_some step.event
+          let b1 := core.option.Option.is_none step.stop
+          let b2 := core.option.Option.is_some step.stop
+          let b3 ← if b2
+                     then ok false
+                     else ok self.reading.started
+          match step.event with
+          | none =>
+            let b4 ←
+              match step.stop with
+              | none => ok false
+              | some a =>
+                match a with
+                | fictionet_proto_http1.http1.head.After.Next => ok false
+                | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+                | fictionet_proto_http1.http1.head.After.Switched => ok false
+                | fictionet_proto_http1.http1.head.After.Close => ok true
+            if b4
+            then
+              let self1 ←
+                rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst
+                  {
+                    self
+                      with
+                      decoder := d,
+                      segment := (some { held with «at» := i }),
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  }
+              ok (true, self1)
+            else
+              ok (true,
+                {
+                  self
+                    with
+                    decoder := d,
+                    segment := (some { held with «at» := i }),
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
+                })
+          | some event =>
+            let self1 ←
+              rules.Http1.decoded coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                {
+                  self
+                    with
+                    decoder := d,
+                    segment := (some { held with «at» := i }),
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
+                } event held.at
+            ok (true, self1)
+        else
+          if self.server
+          then
+            let d ←
+              fictionet_proto_http1.http1.decoder.Decoder.impl.request
+                self.decoder
+            let s ←
+              fictionet_core.byte_stream.octets.Octets.bytes
+                coreconvertAsRefBSliceU8Inst held.bytes
+            let s1 ← fields.tail s held.at
+            let (step, d1) ←
+              fictionet_proto_http1.http1.decoder.Decoder.step d s1
+            let i ← held.at + step.consumed
+            let b := core.option.Option.is_some step.event
+            let b1 := core.option.Option.is_none step.stop
+            let b2 := core.option.Option.is_some step.stop
+            let b3 ← if b2
+                       then ok false
+                       else ok true
+            match step.event with
+            | none =>
+              let b4 ←
+                match step.stop with
+                | none => ok false
+                | some a =>
+                  match a with
+                  | fictionet_proto_http1.http1.head.After.Next => ok false
+                  | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+                  | fictionet_proto_http1.http1.head.After.Switched => ok false
+                  | fictionet_proto_http1.http1.head.After.Close => ok true
+              if b4
+              then
+                let self1 ←
+                  rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    }
+                ok (true, self1)
+              else
+                ok (true,
+                  {
+                    self
+                      with
+                      decoder := d1,
+                      segment := (some { held with «at» := i }),
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  })
+            | some event =>
+              let self1 ←
+                rules.Http1.decoded coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst
+                  {
+                    self
+                      with
+                      decoder := d1,
+                      segment := (some { held with «at» := i }),
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  } event held.at
+              ok (true, self1)
+          else
+            let o ←
+              rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+            match o with
+            | none =>
+              let self1 ←
+                rules.Http1.extra coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst self
+              ok (true, self1)
+            | some exchange =>
+              let d ←
+                fictionet_proto_http1.http1.decoder.Decoder.impl.response
+                  self.decoder exchange.asked
+              let s ←
+                fictionet_core.byte_stream.octets.Octets.bytes
+                  coreconvertAsRefBSliceU8Inst held.bytes
+              let s1 ← fields.tail s held.at
+              let (step, d1) ←
+                fictionet_proto_http1.http1.decoder.Decoder.step d s1
+              let i ← held.at + step.consumed
+              let b := core.option.Option.is_some step.event
+              let b1 := core.option.Option.is_none step.stop
+              let b2 := core.option.Option.is_some step.stop
+              let b3 ← if b2
+                         then ok false
+                         else ok true
+              match step.event with
+              | none =>
+                let b4 ←
+                  match step.stop with
+                  | none => ok false
+                  | some a =>
+                    match a with
+                    | fictionet_proto_http1.http1.head.After.Next => ok false
+                    | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+                    | fictionet_proto_http1.http1.head.After.Switched =>
+                      ok false
+                    | fictionet_proto_http1.http1.head.After.Close => ok true
+                if b4
+                then
+                  let self1 ←
+                    rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      {
+                        self
+                          with
+                          decoder := d1,
+                          segment := (some { held with «at» := i }),
+                          reading :=
+                            {
+                              self.reading
+                                with
+                                started := b3, again := (b && b1)
+                            }
+                      }
+                  ok (true, self1)
+                else
+                  ok (true,
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    })
+              | some event =>
+                let self1 ←
+                  rules.Http1.decoded coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    } event held.at
+                ok (true, self1)
+      else
+        rules.Http1.release_segment coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self false
     else
-      if self.started
+      if self.reading.started
       then
         let s ←
           fictionet_core.byte_stream.octets.Octets.bytes
@@ -118,67 +359,43 @@ def rules.Http1.read_message
         let b2 := core.option.Option.is_some step.stop
         let b3 ← if b2
                    then ok false
-                   else ok self.started
+                   else ok self.reading.started
         match step.event with
         | none =>
-          match step.stop with
-          | none =>
+          let b4 ←
+            match step.stop with
+            | none => ok false
+            | some a =>
+              match a with
+              | fictionet_proto_http1.http1.head.After.Next => ok false
+              | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+              | fictionet_proto_http1.http1.head.After.Switched => ok false
+              | fictionet_proto_http1.http1.head.After.Close => ok true
+          if b4
+          then
+            let self1 ←
+              rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                {
+                  self
+                    with
+                    decoder := d,
+                    segment := (some { held with «at» := i }),
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
+                }
+            ok (true, self1)
+          else
             ok (true,
               {
                 self
                   with
                   decoder := d,
                   segment := (some { held with «at» := i }),
-                  started := b3,
-                  again := (b && b1)
+                  reading :=
+                    { self.reading with started := b3, again := (b && b1) }
               })
-          | some a =>
-            match a with
-            | fictionet_proto_http1.http1.head.After.Next =>
-              ok (true,
-                {
-                  self
-                    with
-                    decoder := d,
-                    segment := (some { held with «at» := i }),
-                    started := b3,
-                    again := (b && b1)
-                })
-            | fictionet_proto_http1.http1.head.After.Tunnel =>
-              ok (true,
-                {
-                  self
-                    with
-                    decoder := d,
-                    segment := (some { held with «at» := i }),
-                    started := b3,
-                    again := (b && b1)
-                })
-            | fictionet_proto_http1.http1.head.After.Switched =>
-              ok (true,
-                {
-                  self
-                    with
-                    decoder := d,
-                    segment := (some { held with «at» := i }),
-                    started := b3,
-                    again := (b && b1)
-                })
-            | fictionet_proto_http1.http1.head.After.Close =>
-              let self1 ←
-                rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst
-                  {
-                    self
-                      with
-                      decoder := d,
-                      segment := (some { held with «at» := i }),
-                      started := b3,
-                      again := (b && b1)
-                  }
-              ok (true, self1)
         | some event =>
           let self1 ←
             rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -189,8 +406,8 @@ def rules.Http1.read_message
                   with
                   decoder := d,
                   segment := (some { held with «at» := i }),
-                  started := b3,
-                  again := (b && b1)
+                  reading :=
+                    { self.reading with started := b3, again := (b && b1) }
               } event held.at
           ok (true, self1)
       else
@@ -214,64 +431,41 @@ def rules.Http1.read_message
                      else ok true
           match step.event with
           | none =>
-            match step.stop with
-            | none =>
+            let b4 ←
+              match step.stop with
+              | none => ok false
+              | some a =>
+                match a with
+                | fictionet_proto_http1.http1.head.After.Next => ok false
+                | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+                | fictionet_proto_http1.http1.head.After.Switched => ok false
+                | fictionet_proto_http1.http1.head.After.Close => ok true
+            if b4
+            then
+              let self1 ←
+                rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst
+                  {
+                    self
+                      with
+                      decoder := d1,
+                      segment := (some { held with «at» := i }),
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  }
+              ok (true, self1)
+            else
               ok (true,
                 {
                   self
                     with
                     decoder := d1,
                     segment := (some { held with «at» := i }),
-                    started := b3,
-                    again := (b && b1)
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
                 })
-            | some a =>
-              match a with
-              | fictionet_proto_http1.http1.head.After.Next =>
-                ok (true,
-                  {
-                    self
-                      with
-                      decoder := d1,
-                      segment := (some { held with «at» := i }),
-                      started := b3,
-                      again := (b && b1)
-                  })
-              | fictionet_proto_http1.http1.head.After.Tunnel =>
-                ok (true,
-                  {
-                    self
-                      with
-                      decoder := d1,
-                      segment := (some { held with «at» := i }),
-                      started := b3,
-                      again := (b && b1)
-                  })
-              | fictionet_proto_http1.http1.head.After.Switched =>
-                ok (true,
-                  {
-                    self
-                      with
-                      decoder := d1,
-                      segment := (some { held with «at» := i }),
-                      started := b3,
-                      again := (b && b1)
-                  })
-              | fictionet_proto_http1.http1.head.After.Close =>
-                let self1 ←
-                  rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                    ClockInst
-                    {
-                      self
-                        with
-                        decoder := d1,
-                        segment := (some { held with «at» := i }),
-                        started := b3,
-                        again := (b && b1)
-                    }
-                ok (true, self1)
           | some event =>
             let self1 ←
               rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -282,8 +476,8 @@ def rules.Http1.read_message
                     with
                     decoder := d1,
                     segment := (some { held with «at» := i }),
-                    started := b3,
-                    again := (b && b1)
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
                 } event held.at
             ok (true, self1)
         else
@@ -317,64 +511,42 @@ def rules.Http1.read_message
                        else ok true
             match step.event with
             | none =>
-              match step.stop with
-              | none =>
+              let b4 ←
+                match step.stop with
+                | none => ok false
+                | some a =>
+                  match a with
+                  | fictionet_proto_http1.http1.head.After.Next => ok false
+                  | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+                  | fictionet_proto_http1.http1.head.After.Switched => ok false
+                  | fictionet_proto_http1.http1.head.After.Close => ok true
+              if b4
+              then
+                let self1 ←
+                  rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    }
+                ok (true, self1)
+              else
                 ok (true,
                   {
                     self
                       with
                       decoder := d1,
                       segment := (some { held with «at» := i }),
-                      started := b3,
-                      again := (b && b1)
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
                   })
-              | some a =>
-                match a with
-                | fictionet_proto_http1.http1.head.After.Next =>
-                  ok (true,
-                    {
-                      self
-                        with
-                        decoder := d1,
-                        segment := (some { held with «at» := i }),
-                        started := b3,
-                        again := (b && b1)
-                    })
-                | fictionet_proto_http1.http1.head.After.Tunnel =>
-                  ok (true,
-                    {
-                      self
-                        with
-                        decoder := d1,
-                        segment := (some { held with «at» := i }),
-                        started := b3,
-                        again := (b && b1)
-                    })
-                | fictionet_proto_http1.http1.head.After.Switched =>
-                  ok (true,
-                    {
-                      self
-                        with
-                        decoder := d1,
-                        segment := (some { held with «at» := i }),
-                        started := b3,
-                        again := (b && b1)
-                    })
-                | fictionet_proto_http1.http1.head.After.Close =>
-                  let self1 ←
-                    rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      fieldsHeadInst
-                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                      {
-                        self
-                          with
-                          decoder := d1,
-                          segment := (some { held with «at» := i }),
-                          started := b3,
-                          again := (b && b1)
-                      }
-                  ok (true, self1)
             | some event =>
               let self1 ←
                 rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -386,8 +558,8 @@ def rules.Http1.read_message
                       with
                       decoder := d1,
                       segment := (some { held with «at» := i }),
-                      started := b3,
-                      again := (b && b1)
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
                   } event held.at
               ok (true, self1)
 

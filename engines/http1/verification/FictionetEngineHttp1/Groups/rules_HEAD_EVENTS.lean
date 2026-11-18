@@ -5,8 +5,8 @@ public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
@@ -89,7 +89,9 @@ def rules.Http1.readable
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       | some _ =>
-        ok (rd.discard || (self.user_octets < self.config.user_octets))
+        if rd.discard
+        then ok true
+        else ok (self.user_octets < self.config.user_octets)
     | Read.Paused =>
       rules.Http1.end_ready coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst

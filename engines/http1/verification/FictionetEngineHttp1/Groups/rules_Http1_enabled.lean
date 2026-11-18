@@ -5,9 +5,9 @@ public import FictionetCore.Groups.Time
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Below
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
@@ -46,7 +46,7 @@ def rules.Http1.enabled
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  if self.live
+  if self.connection.live
   then
     let (b, b1) ←
       match self.below with
@@ -105,7 +105,7 @@ def rules.Http1.wake
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst self
         rules.RULE_EVENTS rules.RULE_WRITES
-    if (¬ self.live) || (¬ b1)
+    if (¬ self.connection.live) || (¬ b1)
     then ok none
     else
       let (w, waiting) ←

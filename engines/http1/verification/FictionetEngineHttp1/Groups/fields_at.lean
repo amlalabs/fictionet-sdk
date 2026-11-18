@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::at]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.at
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let o ←
@@ -27,6 +28,6 @@ def fields.at
       «at»
   match o with
   | none => ok 256#u16
-  | some byte => ok (UScalar.cast .U16 byte)
+  | some byte => ok (core.convert.num.FromU16U8.from byte)
 
 end fictionet_engine_http1
