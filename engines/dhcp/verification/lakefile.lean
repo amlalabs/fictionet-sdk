@@ -127,6 +127,9 @@ DHCPRELEASE. -/
 /-- Collecting an offer, with the facts its row holds. -/
 @[default_target] lean_lib DhcpClientCollect
 
+/-- Whether an offer is acceptable (`acceptableOffer`). -/
+@[default_target] lean_lib DhcpClientAccept
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
