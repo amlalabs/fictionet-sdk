@@ -185,6 +185,36 @@ theorem sendShape_tcp_exists {cfg : Config} {s : State} {p : Pending} {e : Dns.E
   · intro other _ _ old _ l1 r1 l2 r2 h1
     cases h1
 
+/-- For a due UDP lookup, a send of the spec's shape exists exactly when
+some next server has a configured source of its family: the condition
+`ServiceOne.resourceFailure` negates. -/
+theorem udp_shape_iff {cfg : Config} {s : State} {p : Pending}
+    (hp : p ∈ s.lookups) (hdead : s.now < p.request.deadline) (hdue : p.next ≤ s.now)
+    (hwork : 0 < p.remaining) (hudp : p.tcp = false)
+    (hcount : s.lookups.length ≤ cfg.maxLookups)
+    (hatt : ∀ q ∈ s.lookups, q.attempts.length ≤ cfg.workLimit)
+    (hports : cfg.maxLookups * cfg.workLimit + cfg.excludedPorts.length < 64512) :
+    (∃ e a d, SendShape cfg s p e a d) ↔
+      ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e := by
+  constructor
+  · rintro ⟨e, a, d, _, _, _, _, hnext, _, _, _, _, hroute⟩
+    revert hroute
+    cases a.route with
+    | tcp key =>
+      intro hroute
+      rw [hudp] at hroute
+      cases hroute.1
+    | udp l r =>
+      intro hroute
+      obtain ⟨_, rfl, ⟨src, hsrc, haddr⟩, hfam, _, _⟩ := hroute
+      refine ⟨r, src, hnext, hsrc, ?_⟩
+      unfold SameFamily at hfam ⊢
+      rw [haddr]
+      exact hfam
+  · rintro ⟨e, l, hnext, hl, hfam⟩
+    exact ⟨e, sendShape_udp_exists hp hdead hdue hwork hudp hnext hl hfam hcount hatt hports⟩
+
+#print axioms udp_shape_iff
 #print axioms sendShape_udp_exists
 #print axioms sendShape_tcp_exists
 
