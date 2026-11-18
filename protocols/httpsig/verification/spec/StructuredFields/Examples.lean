@@ -84,6 +84,13 @@ theorem rejected :
     ["a,", "a, \t", "(a\tb)", "((a))", "\ta", "a, ,b"].all (fun w => (read .list w).isNone) = true ∧
     ["a =1", "A=1", "a= 1", "a,", "a==(1)"].all (fun w => (read .dictionary w).isNone) = true := by decide +kernel
 
+theorem nonAsciiWire :
+    read .item "\"é\"" = none ∧
+    read .list "token, %\"é\"" = none ∧
+    read .dictionary "key=%\"é\"" = none ∧
+    read .dictionary "key=%\"%c3%a9\"" =
+      some (.dictionary [entryItem "key" (.display "é")]) := by decide +kernel
+
 theorem combinesOneLocation :
     parseBytes .dictionary (combine .header "Example-Dict".toList [
       ⟨.header, "example-dict".toList, "foo=1".toUTF8.data.toList⟩,
