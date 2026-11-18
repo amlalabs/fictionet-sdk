@@ -272,7 +272,7 @@ theorem overfull_record_mem {r : Dns.RR} (h : r ∈ overfullAnswer.records) :
   exact ⟨i, List.mem_range.mp hi, rfl⟩
 
 theorem overfull_sender : Dns.SenderRules overfullAnswer := by
-  refine ⟨rfl, Or.inl (by decide), ?_, ?_, ?_, ?_, ?_, ?_, ?_, by decide⟩
+  refine ⟨(show (0 : Nat) < 4 by decide), Or.inl (by decide), ?_, ?_, ?_, ?_, ?_, ?_, ?_, by decide⟩
   · intro r hr
     obtain ⟨i, _, rfl⟩ := overfull_record_mem hr
     change (60 : Nat) < 2^31
