@@ -31,7 +31,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7, 7.1 | Process the correct optimistic guess; silently discard exactly the next packet for a wrong guess | `wrongGuess`, `receiveKexinit`, `receive` |
 | 4253 7, 7.1 | Run the correct exchange after a discarded guess | `receiveDh`, `EngineStep.flushTransport`, `ConformingRun` |
 | 4253 7.1 | Nonempty algorithm lists contain valid names in preference order; first is the guess | `offerValid`, `Codec.messageSendValid`, `Ssh.KexInit.SendValid`, `negotiate` |
-| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.connection`, `draw_indices_distinct`, `Config.Valid`, `freshOffer` |
+| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.connection`, `Config.Valid`, `freshOffer`; `SshDraws`: `freshOffer_cookie`, `step_randomIndex`, `run_draws_increase`, `draws_distinct` |
 | 4253 7.1 | Choose the first suitable common client key exchange and host key; disconnect on failure | `negotiate`, `receiveKexinit`, `offerValid` |
 | 4253 7.1 | Choose first common client cipher, MAC and compression separately for both directions; disconnect on failure | `firstCommon`, `negotiate`, `receiveKexinit` |
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
@@ -103,7 +103,8 @@ stream. Inputs are the peer identification, authenticated and decoded protocol m
 transport errors, application commands, and ticks measured in elapsed milliseconds.
 Outputs are FIFO queues of identification/messages for the transport adapter and
 notifications for the application. `Transition` is the complete engine relation;
-`ConformingRun` also requires internal work to progress. A disabled application command
+`ConformingRun` also requires internal work, the application's answers and its reads of
+buffered data to progress (`SshReadRelease.full_wait_ends`). A disabled application command
 returns `refused`, not a peer protocol error. Queue insertion commits a send; the
 adapter drains in order.
 
@@ -369,7 +370,7 @@ structure Config where
   /-- RFC 4253 sections 7.1 and 8: this connection's index among the server's
   connections. Every random draw is indexed by the connection and by the
   connection's own draw counter (`State.randomIndex`), so two connections never
-  use the same index (`draw_indices_distinct`). -/
+  use the same index (`SshDraws.draws_distinct`). -/
   connection : Nat
   codec : Codec
   hostKey : Nat → Bytes → Bytes
@@ -793,14 +794,6 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
             let sid := s.sessionId.getD h
             { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
                 [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
-
-/-- RFC 4253 sections 7.1 and 8: every draw (`freshOffer`'s cookie, `receiveDh`'s
-exponent, an X11 fake cookie) is indexed by `(c.connection, s.randomIndex)`, so the
-draws of two connections never share an index. Freshness comes from distinct
-indices, not from distinct values. -/
-theorem draw_indices_distinct {c₁ c₂ : Config} (h : c₁.connection ≠ c₂.connection)
-    (i j : Nat) : (c₁.connection, i) ≠ (c₂.connection, j) :=
-  fun eq => h (Prod.mk.inj eq).1
 
 /-- RFC 4253 sections 7.3, 9: end bookkeeping only after both independent switches.
 Authentication and higher protocol state survive unchanged. -/
@@ -2002,9 +1995,12 @@ omitted, never earlier output. -/
       Transition c s i (observe s i)
         { t with output := s.output ++ [.close], sendSequence := s.sendSequence }
 
-/-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4, 5.1, 5.3-5.4: classes of
+/-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4, 5.1-5.4: classes of
 mandatory local work. Application acceptance versus refusal is a choice within a class,
-not a fairness demand to make both decisions. -/
+not a fairness demand to make both decisions. Reading a channel's buffered data is
+mandatory too: `process` waits on a channel whose buffer is full (`bufferFull`,
+RFC 4254 section 5.2), and only a read of that channel ends the wait. How much is
+read is the application's choice. -/
 inductive Work where
   | identify | initialExchange | process | transport | service | global
   | openReply (id : UInt32)
@@ -2012,6 +2008,7 @@ inductive Work where
   | eof (id : UInt32)
   | exitClose (id : UInt32)
   | retire (id : UInt32)
+  | read (id : UInt32)
   deriving DecidableEq
 
 /-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4-6: each work class is discharged
@@ -2028,6 +2025,7 @@ def workOf : Input → Option Work
   | .deliverEof id => some (.eof id)
   | .closeAfterExit id => some (.exitClose id)
   | .retire id => some (.retire id)
+  | .read id _ => some (.read id)
   | _ => none
 
 /-- RFC 4253 sections 4.2, 7.1, 9: only initial exchange is compulsory without a time/byte
@@ -2046,13 +2044,15 @@ def Run (c : Config) (states : Nat → State) (inputs : Nat → Input)
 
 /-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4-6: mandatory work eventually runs
 whenever it remains or becomes repeatedly possible. This rules out endless discretionary
-sends/rekeys starving required replies. Waiting for a peer to finish an exchange is not
+sends/rekeys starving required replies. The work must actually run: an input of the
+class that is refused (an application command with no enabled step, such as a read of
+zero octets) does not discharge it. Waiting for a peer to finish an exchange is not
 a local enabled action; clock advancement and draining outputs are environment duties. -/
 def ConformingRun (c : Config) (states : Nat → State) (inputs : Nat → Input)
     (observations : Nat → Observation) : Prop :=
   Run c states inputs observations ∧
   ∀ w start, (∀ after, ∃ n, start ≤ n ∧ after ≤ n ∧ workEnabled c (states n) w) →
-    ∃ n, start ≤ n ∧ workOf (inputs n) = some w
+    ∃ n, start ≤ n ∧ workOf (inputs n) = some w ∧ observations n ≠ .refused
 
 /-- RFC 4254 section 5.3: what a retirement step erases and what it keeps. The
 channel's number no longer names a channel and its pending requests are gone;
