@@ -14,8 +14,6 @@ public import FictionetEngineIp.Groups.options_route_rule
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq
 public import FictionetEngineIp.Groups.receive_well_formed4
 public import FictionetEngineIp.Groups.receive_Ip_may_report4
-public import FictionetEngineIp.Groups.receive_Ip_too_big_missing4
-public import FictionetEngineIp.Groups.receive_Ip_refuse4
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_is
 public import FictionetEngineIp.Groups.reassembly_Piece
 public import FictionetEngineIp.Groups.options_open_route
@@ -112,62 +110,29 @@ def receive.Ip.packet4
               reassembly.Ip.fragment4 bufferBufferInst self packet ihl total
                 link
             else
-              let i1 ← Slice.index_usize s 9#usize
-              if i1 = 1#u8
-              then
-                let s1 ←
-                  core.slice.index.Slice.index
-                    (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-                    { start := ihl, «end» := total }
-                let b2 ← receive.Ip.too_big_missing4 bufferBufferInst self s1
-                if b2
-                then ok (false, self)
-                else
-                  let t ← bufferBufferInst.corecloneCloneInst.clone packet
-                  let (b3, self1) ←
-                    receive.Ip.whole4 bufferBufferInst self t ihl total link
-                      types.END
-                  if b3
-                  then ok (true, self1)
-                  else
-                    let i2 ← lift (flags &&& 16384#u16)
-                    if i2 = 0#u16
-                    then
-                      let i3 ← wire.be16 s 4#usize
-                      let found ←
-                        reassembly.Ip.slot_of bufferBufferInst self1
-                          (engine.Key.V4 source destination i1 i3)
-                      if found < S
-                      then
-                        let (_, self2) ←
-                          receive.Ip.whole4 bufferBufferInst self1 packet ihl
-                            total link found
-                        ok (true, self2)
-                      else ok (true, self1)
-                    else ok (true, self1)
+              let t ← bufferBufferInst.corecloneCloneInst.clone packet
+              let (b2, self1) ←
+                receive.Ip.whole4 bufferBufferInst self t ihl total link
+                  types.END
+              if b2
+              then ok (true, self1)
               else
-                let t ← bufferBufferInst.corecloneCloneInst.clone packet
-                let (b2, self1) ←
-                  receive.Ip.whole4 bufferBufferInst self t ihl total link
-                    types.END
-                if b2
-                then ok (true, self1)
-                else
-                  let i2 ← lift (flags &&& 16384#u16)
-                  if i2 = 0#u16
+                let i1 ← lift (flags &&& 16384#u16)
+                if i1 = 0#u16
+                then
+                  let i2 ← Slice.index_usize s 9#usize
+                  let i3 ← wire.be16 s 4#usize
+                  let found ←
+                    reassembly.Ip.slot_of bufferBufferInst self1 (engine.Key.V4
+                      source destination i2 i3)
+                  if found < S
                   then
-                    let i3 ← wire.be16 s 4#usize
-                    let found ←
-                      reassembly.Ip.slot_of bufferBufferInst self1
-                        (engine.Key.V4 source destination i1 i3)
-                    if found < S
-                    then
-                      let (_, self2) ←
-                        receive.Ip.whole4 bufferBufferInst self1 packet ihl
-                          total link found
-                      ok (true, self2)
-                    else ok (true, self1)
+                    let (_, self2) ←
+                      receive.Ip.whole4 bufferBufferInst self1 packet ihl total
+                        link found
+                    ok (true, self2)
                   else ok (true, self1)
+                else ok (true, self1)
         | some pointer =>
           receive.Ip.refuse4 bufferBufferInst self packet total ihl link 12#u8
             0#u8 pointer
@@ -177,62 +142,28 @@ def receive.Ip.packet4
         then
           reassembly.Ip.fragment4 bufferBufferInst self packet ihl total link
         else
-          let i1 ← Slice.index_usize s 9#usize
-          if i1 = 1#u8
-          then
-            let s1 ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-                { start := ihl, «end» := total }
-            let b1 ← receive.Ip.too_big_missing4 bufferBufferInst self s1
-            if b1
-            then ok (false, self)
-            else
-              let t ← bufferBufferInst.corecloneCloneInst.clone packet
-              let (b2, self1) ←
-                receive.Ip.whole4 bufferBufferInst self t ihl total link
-                  types.END
-              if b2
-              then ok (true, self1)
-              else
-                let i2 ← lift (flags &&& 16384#u16)
-                if i2 = 0#u16
-                then
-                  let i3 ← wire.be16 s 4#usize
-                  let found ←
-                    reassembly.Ip.slot_of bufferBufferInst self1 (engine.Key.V4
-                      source destination i1 i3)
-                  if found < S
-                  then
-                    let (_, self2) ←
-                      receive.Ip.whole4 bufferBufferInst self1 packet ihl total
-                        link found
-                    ok (true, self2)
-                  else ok (true, self1)
-                else ok (true, self1)
+          let t ← bufferBufferInst.corecloneCloneInst.clone packet
+          let (b1, self1) ←
+            receive.Ip.whole4 bufferBufferInst self t ihl total link types.END
+          if b1
+          then ok (true, self1)
           else
-            let t ← bufferBufferInst.corecloneCloneInst.clone packet
-            let (b1, self1) ←
-              receive.Ip.whole4 bufferBufferInst self t ihl total link
-                types.END
-            if b1
-            then ok (true, self1)
-            else
-              let i2 ← lift (flags &&& 16384#u16)
-              if i2 = 0#u16
+            let i1 ← lift (flags &&& 16384#u16)
+            if i1 = 0#u16
+            then
+              let i2 ← Slice.index_usize s 9#usize
+              let i3 ← wire.be16 s 4#usize
+              let found ←
+                reassembly.Ip.slot_of bufferBufferInst self1 (engine.Key.V4
+                  source destination i2 i3)
+              if found < S
               then
-                let i3 ← wire.be16 s 4#usize
-                let found ←
-                  reassembly.Ip.slot_of bufferBufferInst self1 (engine.Key.V4
-                    source destination i1 i3)
-                if found < S
-                then
-                  let (_, self2) ←
-                    receive.Ip.whole4 bufferBufferInst self1 packet ihl total
-                      link found
-                  ok (true, self2)
-                else ok (true, self1)
+                let (_, self2) ←
+                  receive.Ip.whole4 bufferBufferInst self1 packet ihl total
+                    link found
+                ok (true, self2)
               else ok (true, self1)
+            else ok (true, self1)
     else ok (true, self)
 
 end fictionet_engine_ip

@@ -554,14 +554,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let source = be32(head, 12);
         let destination = be32(head, 16);
         let protocol = header[9];
-        if protocol == 1 {
-            let quoted = first.invoking.bytes();
-            if ihl <= quoted.len() {
-                if self.too_big_missing4(&quoted[ihl..]) {
-                    return false;
-                }
-            }
-        }
         // `IpSpec.reassembledEcn4`: Total Length set, More Fragments and the
         // offset cleared, the combined ECN.
         header[1] = (header[1] & 0xfc) | code;

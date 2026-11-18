@@ -277,11 +277,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if flags & 0x3fff != 0 {
             return self.fragment4(packet, ihl, total, link);
         }
-        if p[9] == 1 {
-            if self.too_big_missing4(&p[ihl..total]) {
-                return false;
-            }
-        }
         if self.whole4(packet.clone(), ihl, total, link, END) {
             return true;
         }
@@ -360,11 +355,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             buf: B::seal(draft),
             span: Span { start: 0, end: ihl },
         }
-    }
-
-    /// Whether `icmp` is a Too Big report the engine does not take yet.
-    pub(crate) fn too_big_missing4(&self, icmp: &[u8]) -> bool {
-        (byte_at(icmp, 0) == 3) & (byte_at(icmp, 1) == 4) & self.config.discover4
     }
 
     /// `Receive4.whole`: an unfragmented datagram goes to its protocol, the
@@ -566,6 +556,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         match kind {
             8 => self.echo4(c, release),
             0 | 14 => self.emit_freeing(Output::IcmpUser(c), release),
+            // RFC 1191 3: Fragmentation Needed and DF Set with discovery on.
+            3 if (byte_at(bytes, 1) == 4) & self.config.discover4 => self.too_big4(c, release),
             3 | 11 | 12 => self.transport_error(c, false, release),
             5 => self.redirect4(c, release),
             // Address Mask and Timestamp services are not offered.
@@ -675,7 +667,19 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// RFC 1122 3.2.2.1, 3.2.2.4, 3.2.2.5: a received error goes to the
     /// transport its quote names (`IpSpec.quotedProtocol4`, `quotedProtocol6`,
     /// `IpSpec.reportReceived`).
-    fn transport_error(&mut self, c: Control<B>, ipv6: bool, release: usize) -> bool {
+    pub(crate) fn transport_error(&mut self, c: Control<B>, ipv6: bool, release: usize) -> bool {
+        match self.transport_error_of(c, ipv6) {
+            Some(e) => self.emit_freeing(e, release),
+            None => {
+                self.free_slot(release);
+                true
+            }
+        }
+    }
+
+    /// The transport error a received ICMP error `c` hands up, when its
+    /// quote names a protocol (`IpSpec.reportReceived`).
+    pub(crate) fn transport_error_of(&self, c: Control<B>, ipv6: bool) -> Option<Output<B>> {
         let bytes = c.bytes.bytes();
         let quote_start = 8usize;
         let parsed = if bytes.len() < quote_start {
@@ -697,10 +701,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let found = match parsed {
             Some(found) => found,
-            None => {
-                self.free_slot(release);
-                return true;
-            }
+            None => return None,
         };
         let protocol = found.0;
         let position = found.1;
@@ -720,13 +721,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 end,
             },
         };
-        let e = TransportError {
+        Some(Output::TransportError(TransportError {
             control: c,
             protocol,
             original_header,
             quoted,
-        };
-        self.emit_freeing(Output::TransportError(e), release)
+        }))
     }
 
     /// RFC 1122 3.2.2.2: a Redirect from the current first hop updates the

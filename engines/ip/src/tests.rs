@@ -961,6 +961,108 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
     }
 }
 
+/// A Fragmentation Needed and DF Set from `router` about `quote`, reporting
+/// `mtu` (RFC 1191 4).
+fn too_big4(router: [u8; 4], quote: &[u8], mtu: u16) -> Vec<u8> {
+    let mut packet = Vec::new();
+    PacketBuilder::ipv4(router, HOST4, 64)
+        .icmpv4(Icmpv4Type::DestinationUnreachable(
+            etherparse::icmpv4::DestUnreachableHeader::FragmentationNeeded { next_hop_mtu: mtu },
+        ))
+        .write(&mut packet, quote)
+        .unwrap();
+    packet
+}
+
+/// IPv4 Path MTU Discovery (RFC 1191 3, 5, 6.2-6.4; `IpSpec.receivedPmtu`,
+/// `reportReceived`): a Too Big whose quote names a sent packet lowers the
+/// path's estimate to max(68, min(estimate, reported)), to the plateau below
+/// it when the router reports 0, and never raises it; a lower estimate is
+/// noticed before the transport error. A quote of nothing sent changes no
+/// estimate; the transport error still goes up.
+#[test]
+fn too_big_lowers_the_estimate_of_a_sent_path() {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    let destination = [192, 0, 2, 9];
+    let payload = std::vec![5u8; 1000];
+    let request = Send {
+        source: Address::V4(u32::from_be_bytes(HOST4)),
+        destination: Address::V4(u32::from_be_bytes(destination)),
+        protocol: 17,
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: true,
+        options: empty(),
+        payload: Held {
+            buf: buf(payload.clone()),
+            span: fictionet_codec::parse::Span {
+                start: 0,
+                end: payload.len(),
+            },
+        },
+        receiver_limit: Some(1500),
+        initializing: false,
+    };
+    assert!(e.step(Message::Send(request)));
+    let sent = frame_bytes(&e.take_transmitted().unwrap());
+    let estimate = |e: &Engine| {
+        e.emtu_s4(
+            u32::from_be_bytes(HOST4),
+            u32::from_be_bytes(destination),
+            0,
+        )
+    };
+    assert_eq!(estimate(&e), 1500);
+    let router = [192, 0, 2, 254];
+    // In turn: reported, the estimate after it, whether it is noticed.
+    let steps: [(u16, u64, bool); 5] = [
+        (1200, 1200, true),
+        (1400, 1200, false),
+        // Reported 0: the quote's Total Length (1028) is below 1200, so
+        // the plateau below 1028.
+        (0, 1006, true),
+        (30, 68, true),
+        (68, 68, false),
+    ];
+    for (reported, after, noticed) in steps {
+        let packet = too_big4(router, &sent[..28], reported);
+        assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert_eq!(estimate(&e), after);
+        if noticed {
+            match e.take_received() {
+                Some(Output::PathMtuChanged(n)) => assert_eq!(n.mtu as u64, after),
+                _ => panic!("no notice"),
+            }
+        }
+        assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+    // A quote whose data differs from what was sent names nothing.
+    let mut foreign = sent[..28].to_vec();
+    foreign[27] ^= 1;
+    let mut fresh: Engine = Ip::new(cfg, 0).unwrap();
+    assert!(fresh.step(Message::Packet4(
+        buf(too_big4(router, &foreign, 600)),
+        LinkCast::Unicast
+    )));
+    assert_eq!(estimate(&fresh), 1500);
+    assert!(matches!(
+        fresh.take_received(),
+        Some(Output::TransportError(_))
+    ));
+    assert!(fresh.take_received().is_none());
+    assert!(e.step(Message::Packet4(
+        buf(too_big4(router, &foreign, 600)),
+        LinkCast::Unicast
+    )));
+    assert_eq!(estimate(&e), 68);
+    assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
+    assert!(e.take_received().is_none());
+}
+
 /// An Echo Request from an on-link host, `data` its data.
 fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
     let mut packet = Vec::new();

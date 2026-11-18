@@ -113,14 +113,13 @@ def receive.quoted_upper
   let fuel ← i + 1#usize
   receive.quoted_upper_loop p first start fuel
 
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transport_error]:
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transport_error_of]:
     Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.transport_error
+def receive.Ip.transport_error_of
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) (ipv6 : Bool)
-  (release : Std.Usize) :
-  Result (Bool × (engine.Ip B Q S F H))
+  (self : engine.Ip B Q S F H) (c : engine.Control B) (ipv6 : Bool) :
+  Result (Option (engine.Output B))
   := do
   let bytes ←
     types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
@@ -158,22 +157,36 @@ def receive.Ip.transport_error
              ok (some (i7, ihl))
         else ok none
   match parsed with
-  | none =>
-    let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-    ok (true, self1)
+  | none => ok none
   | some found =>
     let (protocol, position) := found
     let base ← c.bytes.span.start + 8#usize
     let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
     let i1 ← base + position
-    engine.Ip.emit_freeing bufferBufferInst self (engine.Output.TransportError
+    ok (some (engine.Output.TransportError
       {
         control := c,
         protocol,
         original_header :=
           { buf := t, span := { start := base, «end» := i1 } },
         quoted := { buf := t, span := { c.bytes.span with start := i1 } }
-      }) release
+      }))
+
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transport_error]:
+    Source: 'engines/ip/src/receive.rs' -/
+def receive.Ip.transport_error
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (c : engine.Control B) (ipv6 : Bool)
+  (release : Std.Usize) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let o ← receive.Ip.transport_error_of bufferBufferInst self c ipv6
+  match o with
+  | none =>
+    let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
+    ok (true, self1)
+  | some e => engine.Ip.emit_freeing bufferBufferInst self e release
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::icmp6]:
     Source: 'engines/ip/src/receive.rs' -/
