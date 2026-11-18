@@ -1,5 +1,6 @@
 import TlsInvariant
 import TlsTraceSnoc
+import TlsAlertCodes
 
 /-! # Engine runs refine the protocol's connection rules (spec done check 2)
 
@@ -2363,6 +2364,166 @@ theorem Agree.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State}
       · rw [ev]; exact id
     · exact agree1
   | _ => exact agree1
+
+
+
+/-! ## Receiving a record -/
+
+theorem sameView_refl (c : State) : SameView c c :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Fields outside the view may change freely. -/
+theorem Agree.otherFields {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (v : SameView c d)
+    (running : c.failed = false) : Agree w k cfg d tr :=
+  agree.sameView v (fun f => by rw [v.failed, running] at f; cases f)
+
+theorem members_snoc {tr : List Tls.RuntimeStep} {x y : Tls.RuntimeStep}
+    (mem : y ∈ tr ++ [x]) : y ∈ tr ∨ y = x := by
+  rcases List.mem_append.mp mem with mem | mem
+  · exact Or.inl mem
+  · simp at mem; exact Or.inr mem
+
+
+theorem length_filterMap_congr {α β γ : Type} {f : α → Option β} {g : α → Option γ} :
+    ∀ {l : List α}, (∀ a ∈ l, (f a).isSome = (g a).isSome) →
+      (l.filterMap f).length = (l.filterMap g).length
+  | [], _ => rfl
+  | a :: rest, same => by
+    have tail := length_filterMap_congr (l := rest) fun b m => same b (List.mem_cons_of_mem _ m)
+    have head := same a List.mem_cons_self
+    cases hf : f a <;> cases hg : g a <;> simp_all
+
+/-- RFC 8446 sections 4.4.4 and 6.1: application data received and handed
+over at once, when the application may already read. -/
+theorem Agree.receiveData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (reading : c.readClosed = false) (uncanceled : c.readCanceled = false)
+    (allowed : Tls.MainComplete (hist tr) ∨
+      (fromServerOf cfg = true ∧ Tls.HistoryEarlyAccepted (hist tr)))
+    (v : SameView c d) (snap : List Bytes) :
+    Agree w k cfg d (pushAll snap tr [.receiveData]) := by
+  have clean := agree.cleanWire running
+  have noFail := no_fails_of_running agree running
+  have noClosure : ∀ y ∈ tr, ∀ a, y.event = .receiveAlert a → ¬ Tls.Alert.IsClosure a.description := by
+    intro y mem a ev close
+    rcases agree.closure y mem a ev close with h | h <;> simp_all
+  let x1 : Tls.RuntimeStep := ⟨.receiveApplicationData, snap⟩
+  let x2 : Tls.RuntimeStep := ⟨.deliverApplicationData tr.length, snap⟩
+  have shape : pushAll snap tr [.receiveData] = tr ++ [x1] ++ [x2] := by
+    simp [pushAll, push, Obs.steps, x1, x2]
+  have facts1 : Tls.TraceFacts (fromServerOf cfg) (fixedBy w cfg) (tr ++ [x1]) := by
+    refine agree.facts.snoc (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inl rfl)))
+      (fun h => absurd (fails_snoc_iff noFail h) (by simp [x1, Tls.RuntimeEvent.Fails])))
+      (fun r h => by cases h) ?_
+    intro early limit compat ev h
+    rw [wireOf_plain (by intro r h; cases h)] at h
+    cases h
+    exact wireAllowed_passive (agree.facts.wire early limit compat.of_snoc) clean (fun h => h)
+      (by intro h; cases h) (by intro r h; cases h) (by intro n h; cases h)
+      (by intro t r h; cases h)
+  have wire1 := Tls.runtimeWireEvents_snoc (fromServerOf cfg) x1 agree.facts.ordered
+  have wire1' : wireOfTrace cfg (tr ++ [x1]) = wireOfTrace cfg tr ++ [.recvApplicationData] := by
+    unfold wireOfTrace; rw [wire1]; rfl
+  have countEq : (((tr ++ [x1] ++ [x2]).take tr.length).filterMap
+      fun prior => prior.event.wireEvent (fromServerOf cfg)).length = (wireOfTrace cfg tr).length := by
+    rw [List.append_assoc, List.take_left' rfl]
+    unfold wireOfTrace Tls.runtimeWireEvents
+    exact (length_filterMap_congr (fun step _ => by
+      split <;> simp_all [Tls.RuntimeEvent.wireEvent]))
+  have facts2 : Tls.TraceFacts (fromServerOf cfg) (fixedBy w cfg) (tr ++ [x1] ++ [x2]) := by
+    refine facts1.snoc ?_ (fun r h => by cases h; simp) ?_
+    · intro tc client
+      unfold Tls.RuntimeLocal
+      rw [take_snoc_length]
+      have clean1 : ∀ y ∈ tr ++ [x1], ¬ y.event.Fails := by
+        intro y m
+        rcases members_snoc m with m | rfl
+        · exact noFail y m
+        · simp [x1, Tls.RuntimeEvent.Fails]
+      refine ⟨fun h => absurd (fails_snoc_iff clean1 h) (by simp [Tls.RuntimeEvent.Fails]),
+        fun h => (by cases h), fun r h => ?_, fun _ _ _ _ _ e h => (by cases h),
+        fun h => (by cases h), fun _ h => (by cases h), fun h => (by cases h),
+        fun _ _ h => (by cases h), fun h => (by cases h), fun _ h => (by cases h),
+        fun _ h => (by cases h)⟩
+      · cases h
+        refine ⟨by simp, ⟨x1, by simp, rfl⟩, ?_⟩
+        rw [show Tls.runtimeHistory (tr ++ [x1]) = hist tr by
+          unfold hist; rw [Tls.runtimeHistory_snoc]; simp [x1]]
+        exact allowed
+    · intro early limit compat ev h
+      unfold Tls.wireOf at h
+      simp only [x2] at h
+      cases h
+      rw [show Tls.runtimeWireEvents (fromServerOf cfg) (tr ++ [x1]) =
+        wireOfTrace cfg tr ++ [.recvApplicationData] from wire1', countEq]
+      have old := facts1.wire early limit compat.of_snoc
+      rw [show Tls.runtimeWireEvents (fromServerOf cfg) (tr ++ [x1]) =
+        wireOfTrace cfg tr ++ [.recvApplicationData] from wire1'] at old
+      have get : ∀ (i : Nat) (e : Tls.Ev), (wireOfTrace cfg tr ++ [Tls.Ev.recvApplicationData])[i]? =
+          some e → (wireOfTrace cfg tr)[i]? = some e ∨ e = .recvApplicationData := by
+        intro i e h
+        rcases Tls.getElem?_snoc h with ⟨_, h⟩ | ⟨_, rfl⟩
+        · exact Or.inl h
+        · exact Or.inr rfl
+      refine ⟨?_, ?_, fun _ _ _ _ h => h, fun h => (by cases h), ?_, ?_, fun a h => (by cases h),
+        fun n h => (by cases h), limit_quiet old (by intro n h; cases h), fun r h => (by cases h),
+        fun n h => (by cases h), fun t r h => (by cases h), (by intro h; cases h)⟩
+      · intro i a h err
+        rcases get i _ h with h | h
+        · exact absurd err (clean.1 i a h)
+        · cases h
+      · intro i a h err
+        rcases get i _ h with h | h
+        · exact absurd err (clean.2.1 i a h)
+        · cases h
+      · intro i h
+        rcases get i _ h with h | h
+        · exact absurd h (clean.2.2 i)
+        · cases h
+      · intro r h
+        cases h
+        refine ⟨by simp, by simp, ?_⟩
+        intro i a h close
+        rcases get i _ h with h | h
+        · obtain ⟨y, mem, ev⟩ := wire_source h (by intro r h; cases h)
+          exact absurd close (noClosure y mem a (wireEvent_recvAlert ev))
+        · cases h
+  rw [shape]
+  have hist2 : hist (tr ++ [x1] ++ [x2]) = hist tr := by
+    unfold hist; rw [Tls.runtimeHistory_snoc, Tls.runtimeHistory_snoc]; simp [x1, x2]
+  have wire2 : wireOfTrace cfg (tr ++ [x1] ++ [x2]) =
+      wireOfTrace cfg tr ++ [.recvApplicationData, .deliver (wireOfTrace cfg tr).length] := by
+    unfold wireOfTrace
+    rw [Tls.runtimeWireEvents_snoc _ x2 facts1.ordered]
+    rw [show Tls.runtimeWireEvents (fromServerOf cfg) (tr ++ [x1]) =
+      wireOfTrace cfg tr ++ [.recvApplicationData] from wire1']
+    unfold Tls.wireOf
+    simp only [x2, countEq]
+    simp
+  refine ⟨facts2, fun f => (by rw [v.failed, running] at f; cases f), ?_, ?_, ?_, ?_⟩
+  · intro y mem f
+    rcases members_snoc mem with mem | rfl
+    · rcases members_snoc mem with mem | rfl
+      · exact absurd f (noFail y mem)
+      · simp [x1, Tls.RuntimeEvent.Fails] at f
+    · simp [x2, Tls.RuntimeEvent.Fails] at f
+  · intro y mem a ev close
+    rcases members_snoc mem with mem | rfl
+    · rcases members_snoc mem with mem | rfl
+      · rw [v.writeClosed]; exact agree.closeNotify y mem a ev close
+      · cases ev
+    · cases ev
+  · intro y mem a ev close
+    rcases members_snoc mem with mem | rfl
+    · rcases members_snoc mem with mem | rfl
+      · exact absurd close (noClosure y mem a ev)
+      · cases ev
+    · cases ev
+  · intro r
+    rw [v.failed] at r
+    exact ((agree.running r).sameView v).extend hist2 _ wire2 (by
+      intro ev mem; simp at mem; rcases mem with rfl | rfl <;> simp)
 
 end
 
