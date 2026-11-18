@@ -39,12 +39,16 @@ def Reassembly.deliver_loop
     let (r, self1, transcript1, handler1) ←
       Reassembly.one TranscriptHashInst HandshakeInst self transcript handler
         bytes «at» «end»
-    match r with
-    | core.result.Result.Ok next =>
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
       Reassembly.deliver_loop TranscriptHashInst HandshakeInst self1
-        transcript1 handler1 bytes «end» next
-    | core.result.Result.Err error =>
-      ok (core.result.Result.Err error, self1, transcript1, handler1)
+        transcript1 handler1 bytes «end» val
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame HandshakeError) residual
+      ok (r1, self1, transcript1, handler1)
   else ok (core.result.Result.Ok (), self, transcript, handler)
 partial_fixpoint
 

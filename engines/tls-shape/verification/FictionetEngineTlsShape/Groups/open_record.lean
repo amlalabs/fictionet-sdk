@@ -34,13 +34,14 @@ def open_record
   Result ((core.result.Result Opened RecordError) × (Slice Std.U8))
   := do
   let r ← check_header record len
-  match r with
-  | core.result.Result.Ok inner =>
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
     let n ← nonce iv sequence
-    let (b, record1) ← AeadInst.«open» aead n record inner
+    let (b, record1) ← AeadInst.«open» aead n record val
     if b
     then
-      let i ← HEADER + inner
+      let i ← HEADER + val
       let «end» ← content_end record1 HEADER i
       if «end» = HEADER
       then ok (core.result.Result.Err RecordError.AllZero, record1)
@@ -50,6 +51,10 @@ def open_record
         let i3 ← i1 - HEADER
         ok (core.result.Result.Ok { kind := i2, content := i3 }, record1)
     else ok (core.result.Result.Err RecordError.BadMac, record1)
-  | core.result.Result.Err error => ok (core.result.Result.Err error, record)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Opened (core.convert.FromSame RecordError) residual
+    ok (r1, record)
 
 end fictionet_engine_tls_shape

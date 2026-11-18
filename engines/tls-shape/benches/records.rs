@@ -11,7 +11,10 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_tls_shape::testing::Mask;
-use fictionet_engine_tls_shape::*;
+use fictionet_engine_tls_shape::{
+    Aead, Epoch, HEADER, Handshake, MESSAGE_LIMIT, NONCE, RECORD_LIMIT, Reassembly, SECRET_BYTES,
+    Secret, TAG, Traffic, TranscriptHash,
+};
 use std::hint::black_box;
 
 fn main() {
@@ -50,7 +53,7 @@ impl Handshake for Count {
     }
 }
 
-fn keyed<A: Aead>(aead: A) -> Traffic<A> {
+const fn keyed<A: Aead>(aead: A) -> Traffic<A> {
     Traffic::keyed(
         Epoch::Application(false),
         aead,
@@ -60,7 +63,7 @@ fn keyed<A: Aead>(aead: A) -> Traffic<A> {
     )
 }
 
-fn mask() -> Mask {
+const fn mask() -> Mask {
     Mask { key: [3; 16] }
 }
 
@@ -84,21 +87,18 @@ fn batch<A: Aead, const OPEN: bool>(
 ) -> (u64, u64) {
     let (mut sealed, mut opened) = (0, 0);
     for _ in 0..RECORDS {
-        let total = match writer.seal(23, black_box(&mut *record), size, 0) {
-            Ok(total) => total,
-            Err(_) => panic!("seal"),
+        let Ok(total) = writer.seal(23, black_box(&mut *record), size, 0) else {
+            panic!("seal");
         };
         if total == HEADER + size + 1 + TAG {
             sealed += 1;
         }
         if OPEN {
-            match reader.open(black_box(&mut *record), total) {
-                Ok(found) => {
-                    if black_box(found.content) == size {
-                        opened += 1;
-                    }
-                }
-                Err(_) => panic!("open"),
+            let Ok(found) = reader.open(black_box(&mut *record), total) else {
+                panic!("open");
+            };
+            if black_box(found.content) == size {
+                opened += 1;
             }
         }
     }
@@ -106,7 +106,12 @@ fn batch<A: Aead, const OPEN: bool>(
 }
 
 /// Seals records of `size` content octets, and opens each when `OPEN`.
-fn records<A: Aead, const OPEN: bool>(bencher: Bencher, name: &str, aead: (A, A), size: usize) {
+fn records<A: Aead, const OPEN: bool>(
+    bencher: Bencher<'_, '_>,
+    name: &str,
+    aead: (A, A),
+    size: usize,
+) {
     let (mut writer, mut reader) = (keyed(aead.0), keyed(aead.1));
     let mut record = vec![1u8; RECORD_LIMIT];
     let (mut sealed, mut opened) = (0u64, 0u64);
@@ -126,35 +131,39 @@ fn records<A: Aead, const OPEN: bool>(bencher: Bencher, name: &str, aead: (A, A)
 }
 
 #[divan::bench(args = [0, 1460, 16384])]
-fn seal_null(bencher: Bencher, size: usize) {
+fn seal_null(bencher: Bencher<'_, '_>, size: usize) {
     records::<_, false>(bencher, "seal null", (Null, Null), size);
 }
 
 #[divan::bench(args = [0, 1460, 16384])]
-fn roundtrip_null(bencher: Bencher, size: usize) {
+fn roundtrip_null(bencher: Bencher<'_, '_>, size: usize) {
     records::<_, true>(bencher, "roundtrip null", (Null, Null), size);
 }
 
 #[divan::bench(args = [0, 1460, 16384])]
-fn seal_mask(bencher: Bencher, size: usize) {
+fn seal_mask(bencher: Bencher<'_, '_>, size: usize) {
     records::<_, false>(bencher, "seal mask", (mask(), mask()), size);
 }
 
 #[divan::bench(args = [0, 1460, 16384])]
-fn roundtrip_mask(bencher: Bencher, size: usize) {
+fn roundtrip_mask(bencher: Bencher<'_, '_>, size: usize) {
     records::<_, true>(bencher, "roundtrip mask", (mask(), mask()), size);
 }
 
 fn message(kind: u8, n: usize) -> Vec<u8> {
-    let mut out = vec![kind, (n >> 16) as u8, (n >> 8) as u8, n as u8];
-    out.extend((0..n).map(|i| (i % 251) as u8));
+    let [top, high, middle, low] = u32::try_from(n)
+        .expect("fixture body length fits in u32")
+        .to_be_bytes();
+    assert_eq!(top, 0, "fixture body length fits in the handshake header");
+    let mut out = vec![kind, high, middle, low];
+    out.extend((0_u8..251).cycle().take(n));
     out
 }
 
 /// One 16384-octet handshake message delivered in fragments of `fragment`
 /// octets.
 #[divan::bench(args = [1, 100, 1460, 16384])]
-fn reassemble(bencher: Bencher, fragment: usize) {
+fn reassemble(bencher: Bencher<'_, '_>, fragment: usize) {
     let bytes = message(11, 16384);
     let mut reassembly = Reassembly::new(MESSAGE_LIMIT);
     let mut hash = NoHash;
@@ -185,7 +194,7 @@ fn reassemble(bencher: Bencher, fragment: usize) {
 /// One record holding `messages` whole 100-octet messages, handed over in
 /// place.
 #[divan::bench(args = [100])]
-fn whole(bencher: Bencher, messages: usize) {
+fn whole(bencher: Bencher<'_, '_>, messages: usize) {
     let mut record = Vec::new();
     for _ in 0..messages {
         record.extend(message(8, 100));

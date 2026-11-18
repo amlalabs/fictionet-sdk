@@ -206,10 +206,13 @@ theorem open_record_spec {A : Type} (inst : Aead A) (openOk : OpenKeepsLength in
   simp only [HEADER]
   step as ⟨checked, hc⟩
   cases checked with
-  | Err e => simp
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
   | Ok inner =>
     obtain ⟨h1, h2, h3, h4⟩ := hc inner rfl
-    simp only []
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     step as ⟨n⟩
     step with openOk aead n record inner (by omega) as ⟨b, record1, hres⟩
     cases b with
@@ -703,11 +706,18 @@ theorem Reassembly.deliver_loop_spec {T H : Type} (hashInst : TranscriptHash T)
         bytes pos stop hs hlt' hh as ⟨outcome, self1, t1, h1, e1, e2, e3⟩
       cases outcome with
       | Ok next =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
         obtain ⟨g1, g2, g3⟩ := e3 next rfl
         apply WP.spec_mono (ih (stop.val - next.val) (by omega) self1 t1 h1 next g1 rfl)
         intro r ⟨d1, d2, d3⟩
         exact ⟨by rw [d1, e1], d2, d3⟩
       | Err e =>
+        have residual :
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame HandshakeError) (.Err e) = ok (.Err e) := by
+          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from]
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, residual]
         rw [WP.spec_ok]
         exact ⟨e1, e2, fun hn => by simp at hn⟩
     · rw [WP.spec_ok]
@@ -902,8 +912,7 @@ theorem absorb_loop_spec (c : Checksum) (bytes : Slice U8) (i : Usize) :
       have hlt' : i.val < bytes.length := by scalar_tac
       step as ⟨x⟩
       step as ⟨y, _⟩
-      step as ⟨z⟩
-      step as ⟨w⟩
+      simp only [lift, bind_ok]
       step as ⟨i6, hi6⟩
       exact ih (bytes.length - i6.val) (by omega) _ i6 rfl
     · simp
