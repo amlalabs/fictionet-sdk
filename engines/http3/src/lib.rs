@@ -352,6 +352,14 @@ impl Matches<u64> for Id {
     }
 }
 
+/// Whether this end is the client.
+fn client(role: &Role) -> bool {
+    match role {
+        Role::Client => true,
+        Role::Server => false,
+    }
+}
+
 /// Whether two open requests are the same request.
 fn same_request(a: &OpenRequest, b: &OpenRequest) -> bool {
     let direction = match (a.direction, b.direction) {
@@ -405,6 +413,37 @@ fn names_discard(out: Option<Lower>, old: u64, new: u64) -> bool {
         Some(Lower::DiscardEarly { old: o, new: n }) => (o == old) & (n == new),
         _ => false,
     }
+}
+
+/// Whether a queued command is `target`, a stream request or an epoch
+/// barrier.
+fn names(out: Option<Lower>, target: &Lower) -> bool {
+    match target {
+        Lower::RequestOpen(request) => names_request(out, request),
+        Lower::DiscardEarly { old, new } => names_discard(out, *old, *new),
+        _ => false,
+    }
+}
+
+/// A copy of the command `k` places from the front of the queue.
+fn queued<const N: usize>(lower: &Deque<Lower, N>, k: usize) -> Option<Lower> {
+    match lower.get(k) {
+        Some(out) => Some(*out),
+        None => None,
+    }
+}
+
+/// Whether no queued command is `target`.
+fn unqueued<const N: usize>(lower: &Deque<Lower, N>, target: &Lower) -> bool {
+    let mut k = 0;
+    let count = lower.len();
+    while k < count {
+        if names(queued(lower, k), target) {
+            return false;
+        }
+        k += 1;
+    }
+    true
 }
 
 /// A row kind of the three critical streams.
@@ -533,10 +572,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !Self::config_ok(&config) {
             return None;
         }
-        let early_pending = match config.role {
-            Role::Client => setup.early_attempted & !setup.early_accepted,
-            Role::Server => false,
-        };
+        let early_pending = client(&config.role) & setup.early_attempted & !setup.early_accepted;
         Some(Self {
             closed: false,
             restart_pending: None,
@@ -569,12 +605,17 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         })
     }
 
+    /// A server keeps room for at least 100 peer requests (`ConfigValid`).
+    fn server_ok(config: &Config) -> bool {
+        if client(&config.role) {
+            return true;
+        }
+        (config.max_bidirectional >= 100) & (config.bidirectional_credit > 0)
+    }
+
     /// The scalar parts of `ConfigValid`.
     fn config_ok(config: &Config) -> bool {
-        let server = match config.role {
-            Role::Client => true,
-            Role::Server => (config.max_bidirectional >= 100) & (config.bidirectional_credit > 0),
-        };
+        let server = Self::server_ok(config);
         (config.max_unidirectional >= 3)
             & (config.unidirectional_credit >= 1024)
             & server
@@ -625,11 +666,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     Event::Stop { .. } => true,
                     _ => false,
                 };
-                let server = match self.config.role {
-                    Role::Client => false,
-                    Role::Server => true,
-                };
-                !peer_input | server | !self.early_pending
+                !peer_input | !client(&self.config.role) | !self.early_pending
             }
         }
     }
@@ -690,7 +727,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// the control stream exists only stream requests and closure leave a
     /// live connection (the spec's `drain` of one command).
     pub fn pop_lower(&mut self) -> Option<Lower> {
-        let startup = match self.queued(0) {
+        let startup = match queued(&self.lower, 0) {
             Some(out) => startup_output(&out),
             None => return None,
         };
@@ -698,14 +735,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return None;
         }
         self.lower.pop_front()
-    }
-
-    /// A copy of the command `k` places from the front of the queue.
-    fn queued(&self, k: usize) -> Option<Lower> {
-        match self.lower.get(k) {
-            Some(out) => Some(*out),
-            None => None,
-        }
     }
 
     /// The next notification (the spec's `drain` of one notification).
@@ -781,10 +810,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     fn is_server(&self) -> bool {
-        match self.config.role {
-            Role::Client => false,
-            Role::Server => true,
-        }
+        !client(&self.config.role)
     }
 
     // Startup (RFC 9114 sections 6.2.1 and 7.2.4.2, RFC 9204 section 4.2).
@@ -844,38 +870,17 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// Whether the provider has taken the request for this open: it is no
     /// longer queued (`.requestOpen request ∉ s.lower`).
     fn dispatched(&self, request: &OpenRequest) -> bool {
-        let mut k = 0;
-        let count = self.lower.len();
-        while k < count {
-            let queued = names_request(self.queued(k), request);
-            if queued {
-                return false;
-            }
-            k += 1;
-        }
-        true
+        unqueued(&self.lower, &Lower::RequestOpen(*request))
     }
 
     /// Whether `DiscardEarly { old, new }` is no longer queued.
     fn discard_taken(&self, old: u64, new: u64) -> bool {
-        let mut k = 0;
-        let count = self.lower.len();
-        while k < count {
-            let queued = names_discard(self.queued(k), old, new);
-            if queued {
-                return false;
-            }
-            k += 1;
-        }
-        true
+        unqueued(&self.lower, &Lower::DiscardEarly { old, new })
     }
 
     /// A fresh local unidirectional identity (`FreshUni`).
     fn fresh_uni(&self, stream: u64) -> bool {
-        let parity = match self.config.role {
-            Role::Client => 2,
-            Role::Server => 3,
-        };
+        let parity = if client(&self.config.role) { 2 } else { 3 };
         let absent = match self.find(stream) {
             Some(_) => false,
             None => true,
@@ -973,13 +978,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 !holds_any_request(&self.opening)
                     & (!self.config.decoder_required | holds_some(&self.local_decoder))
             }
-            Direction::Bidi => {
-                let client = match self.config.role {
-                    Role::Client => true,
-                    Role::Server => false,
-                };
-                client & self.origin_usable
-            }
+            Direction::Bidi => client(&self.config.role) & self.origin_usable,
         };
         if !(common & by_direction) {
             return false;
@@ -1054,10 +1053,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     fn application_opened(&mut self, request: OpenRequest, stream: u64) -> bool {
         let direction = request.direction;
-        let base = match self.config.role {
-            Role::Client => 0,
-            Role::Server => 1,
-        };
+        let base = if client(&self.config.role) { 0 } else { 1 };
         let offset = match direction {
             Direction::Uni => 2,
             Direction::Bidi => 0,
@@ -1427,10 +1423,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     /// The low bit of a peer-initiated stream identity.
     fn peer_parity(&self) -> u64 {
-        match self.config.role {
-            Role::Client => 1,
-            Role::Server => 0,
-        }
+        if client(&self.config.role) { 1 } else { 0 }
     }
 
     // Time and closure (RFC 9114 sections 5 and 8).
@@ -1463,11 +1456,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// `CoreStep.keepalive`: a client waiting for a response keeps the
     /// connection alive near half the idle timeout.
     fn keepalive(&mut self) -> bool {
-        let client = match self.config.role {
-            Role::Client => true,
-            Role::Server => false,
-        };
-        let valid = client & (self.messages > 0) & self.elapsed(self.config.idle_timeout / 2);
+        let valid = client(&self.config.role)
+            & (self.messages > 0)
+            & self.elapsed(self.config.idle_timeout / 2);
         if !valid {
             return false;
         }
@@ -1483,9 +1474,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
         self.closed = true;
         self.notify(Upper::Closed(CloseCause::IdleTimeout));
-        match self.config.role {
-            Role::Client => self.notify(Upper::NewConnection),
-            Role::Server => {}
+        if client(&self.config.role) {
+            self.notify(Upper::NewConnection);
         }
         true
     }
@@ -1508,11 +1498,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     /// `CoreStep.earlyOutcome`.
     fn early_outcome(&mut self, epoch: u64, accepted: bool) -> bool {
-        let client = match self.config.role {
-            Role::Client => true,
-            Role::Server => false,
-        };
-        if !(client & self.early_pending & (epoch == self.epoch)) {
+        if !(client(&self.config.role) & self.early_pending & (epoch == self.epoch)) {
             return false;
         }
         self.early_pending = false;

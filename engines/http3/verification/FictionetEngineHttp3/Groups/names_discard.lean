@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Lower
+public import FictionetEngineHttp3.Groups.names_request
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +37,19 @@ def names_discard
     | Lower.Shutdown _ => ok false
     | Lower.Keepalive => ok false
     | Lower.DiscardEarly o n => ok ((o = old) && (n = new))
+
+/-- [fictionet_engine_http3::names]:
+    Source: 'engines/http3/src/lib.rs' -/
+def names (out : Option Lower) (target : Lower) : Result Bool := do
+  match target with
+  | Lower.RequestOpen request => names_request out request
+  | Lower.Prefix _ _ => ok false
+  | Lower.Settings _ => ok false
+  | Lower.Reset _ _ => ok false
+  | Lower.Stop _ _ => ok false
+  | Lower.Close _ => ok false
+  | Lower.Shutdown _ => ok false
+  | Lower.Keepalive => ok false
+  | Lower.DiscardEarly old new => names_discard out old new
 
 end fictionet_engine_http3

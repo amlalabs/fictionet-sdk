@@ -8,7 +8,7 @@ public import FictionetEngineHttp3.Groups.critical_of_ticket
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.Http3_has_vacancy
-public import FictionetEngineHttp3.Groups.Http3_dispatched_loop
+public import FictionetEngineHttp3.Groups.Http3_dispatched
 public import FictionetEngineHttp3.Groups.Http3_available
 public import FictionetEngineHttp3.Groups.Http3_command_first
 public import FictionetEngineHttp3.Groups.Http3_fresh_uni

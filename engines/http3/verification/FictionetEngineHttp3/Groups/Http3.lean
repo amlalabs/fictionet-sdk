@@ -12,7 +12,6 @@ public import FictionetCore.Groups.table_Table_new_closure
 public import FictionetCore.Groups.table_Table_remove
 public import FictionetEngineHttp3.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.VARINT_MAX
-public import FictionetEngineHttp3.Groups.Role
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
@@ -22,8 +21,9 @@ public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Config
 public import FictionetEngineHttp3.Groups.Setup
 public import FictionetEngineHttp3.Groups.Id
+public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_stream
-public import FictionetEngineHttp3.Groups.names_discard
+public import FictionetEngineHttp3.Groups.queued
 public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.cause_valid
@@ -81,6 +81,20 @@ structure Http3 (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize)
   peer_decoder : Option Std.U64
   origin_usable : Bool
 
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::server_ok]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.server_ok
+  (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize) (config : Config)
+  :
+  Result Bool
+  := do
+  let b ← client config.role
+  if b
+  then ok true
+  else
+    ok ((config.max_bidirectional >= 100#u64) && (config.bidirectional_credit >
+      0#u64))
+
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::config_ok]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.config_ok
@@ -88,12 +102,7 @@ def Http3.config_ok
   :
   Result Bool
   := do
-  let server ←
-    match config.role with
-    | Role.Client => ok true
-    | Role.Server =>
-      ok ((config.max_bidirectional >= 100#u64) && (config.bidirectional_credit
-        > 0#u64))
+  let server ← Http3.server_ok ROWS LOWER UPPER config
   ok (((((((config.max_unidirectional >= 3#u64) &&
     (config.unidirectional_credit >= 1024#u64)) && server) && (config.push_wait
     > 0#u64)) && (config.idle_timeout > 0#u64)) &&
@@ -111,11 +120,7 @@ def Http3.new
   let b ← Http3.config_ok ROWS LOWER UPPER config
   if b
   then
-    let (r, early_pending) ←
-      match config.role with
-      | Role.Client =>
-        ok (Role.Client, setup.early_attempted && (¬ setup.early_accepted))
-      | Role.Server => ok (Role.Server, false)
+    let b1 ← client config.role
     let t ← fictionet_core.table.Table.new Std.U64 Row ROWS
     let d ← deque.Deque.new Lower LOWER
     let q ← fictionet_core.queue.Queue.new Upper UPPER
@@ -123,10 +128,11 @@ def Http3.new
       {
         closed := false,
         restart_pending := none,
-        early_pending,
+        early_pending :=
+          ((b1 && setup.early_attempted) && (¬ setup.early_accepted)),
         now := 0#u64,
         last_activity := 0#u64,
-        config := { config with role := r },
+        config,
         rows := t,
         lower := d,
         upper := q,
@@ -152,79 +158,6 @@ def Http3.new
       })
   else ok none
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::queued]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.queued
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (k : Std.Usize) :
-  Result (Option Lower)
-  := do
-  let o ← deque.Deque.get self.lower k
-  match o with
-  | none => ok none
-  | some _ => ok o
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::discard_taken]: loop 0:
-    Source: 'engines/http3/src/lib.rs' -/
-@[rust_loop]
-def Http3.discard_taken_loop
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize} (b : Bool)
-  (o : Option Std.U64) (b1 : Bool) (i : Std.U64) (i1 : Std.U64) (c : Config)
-  (t : fictionet_core.table.Table Std.U64 Row ROWS)
-  (d : deque.Deque Lower LOWER) (q : fictionet_core.queue.Queue Upper UPPER)
-  (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (o1 : Option OpenRequest) (o2 : Option OpenRequest) (o3 : Option OpenRequest)
-  (o4 : Option Std.U64) (o5 : Option Std.U64) (i7 : Std.U64) (b2 : Bool)
-  (o6 : Option Std.U64) (o7 : Option Std.U64) (o8 : Option Std.U64)
-  (o9 : Option Std.U64) (o10 : Option Std.U64) (o11 : Option Std.U64)
-  (b3 : Bool) (old : Std.U64) (new : Std.U64) (k : Std.Usize)
-  (count : Std.Usize) :
-  Result Bool
-  := do
-  if k < count
-  then
-    let o12 ←
-      Http3.queued
-        {
-          closed := b,
-          restart_pending := o,
-          early_pending := b1,
-          now := i,
-          last_activity := i1,
-          config := c,
-          rows := t,
-          lower := d,
-          upper := q,
-          peer_bidi := i2,
-          peer_uni := i3,
-          messages := i4,
-          unknown_bytes := i5,
-          epoch := i6,
-          opening := o1,
-          application_bidi := o2,
-          application_uni := o3,
-          available_bidi := o4,
-          available_uni := o5,
-          next_ticket := i7,
-          tickets_spent := b2,
-          local_control := o6,
-          local_encoder := o7,
-          local_decoder := o8,
-          peer_control := o9,
-          peer_encoder := o10,
-          peer_decoder := o11,
-          origin_usable := b3
-        } k
-    let queued ← names_discard o12 old new
-    if queued
-    then ok false
-    else
-      let k1 ← k + 1#usize
-      Http3.discard_taken_loop b o b1 i i1 c t d q i2 i3 i4 i5 i6 o1 o2 o3 o4
-        o5 i7 b2 o6 o7 o8 o9 o10 o11 b3 old new k1 count
-  else ok true
-partial_fixpoint
-
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::discard_taken]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.discard_taken
@@ -232,14 +165,7 @@ def Http3.discard_taken
   (self : Http3 ROWS LOWER UPPER) (old : Std.U64) (new : Std.U64) :
   Result Bool
   := do
-  let count ← deque.Deque.impl.len self.lower
-  Http3.discard_taken_loop self.closed self.restart_pending self.early_pending
-    self.now self.last_activity self.config self.rows self.lower self.upper
-    self.peer_bidi self.peer_uni self.messages self.unknown_bytes self.epoch
-    self.opening self.application_bidi self.application_uni self.available_bidi
-    self.available_uni self.next_ticket self.tickets_spent self.local_control
-    self.local_encoder self.local_decoder self.peer_control self.peer_encoder
-    self.peer_decoder self.origin_usable old new 0#usize count
+  unqueued self.lower (Lower.DiscardEarly old new)
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::early_restarted]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -318,34 +244,19 @@ def Http3.early_outcome
   (self : Http3 ROWS LOWER UPPER) (epoch : Std.U64) (accepted : Bool) :
   Result (Bool × (Http3 ROWS LOWER UPPER))
   := do
-  let (r, client) ←
-    match self.config.role with
-    | Role.Client => ok (Role.Client, true)
-    | Role.Server => ok (Role.Server, false)
-  if (client && self.early_pending) && (epoch = self.epoch)
+  let b ← client self.config.role
+  if (b && self.early_pending) && (epoch = self.epoch)
   then
     if accepted
-    then
-      ok (true,
-        {
-          self
-            with
-            early_pending := false, config := { self.config with role := r }
-        })
+    then ok (true, { self with early_pending := false })
     else
       if self.epoch = core.num.U64.MAX
       then
         let d ← deque.Deque.clear self.lower
         let self1 ←
           Http3.command
-            {
-              self
-                with
-                closed := true,
-                early_pending := false,
-                config := { self.config with role := r },
-                lower := d
-            } (Lower.Shutdown CloseCause.LocalExhaustion)
+            { self with closed := true, early_pending := false, lower := d }
+            (Lower.Shutdown CloseCause.LocalExhaustion)
         let self2 ←
           Http3.notify self1 (Upper.Closed CloseCause.LocalExhaustion)
         ok (true, self2)
@@ -359,11 +270,10 @@ def Http3.early_outcome
                 with
                 restart_pending := (some next),
                 early_pending := false,
-                config := { self.config with role := r },
                 lower := d
             } (Lower.DiscardEarly self.epoch next)
         ok (true, self1)
-  else ok (false, { self with config := { self.config with role := r } })
+  else ok (false, self)
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::transport_closed]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -409,11 +319,11 @@ def Http3.idle_close
     let self1 ←
       Http3.notify { self with closed := true } (Upper.Closed
         CloseCause.IdleTimeout)
-    match self1.config.role with
-    | Role.Client =>
-      let self2 ← Http3.notify self1 Upper.NewConnection
-      ok (true, self2)
-    | Role.Server => ok (true, self1)
+    let b1 ← client self1.config.role
+    if b1
+    then let self2 ← Http3.notify self1 Upper.NewConnection
+         ok (true, self2)
+    else ok (true, self1)
   else ok (false, self)
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::keepalive]:
@@ -423,20 +333,13 @@ def Http3.keepalive
   (self : Http3 ROWS LOWER UPPER) :
   Result (Bool × (Http3 ROWS LOWER UPPER))
   := do
-  let (r, client) ←
-    match self.config.role with
-    | Role.Client => ok (Role.Client, true)
-    | Role.Server => ok (Role.Server, false)
+  let b ← client self.config.role
   let i ← self.config.idle_timeout / 2#u64
-  let b ←
-    Http3.elapsed { self with config := { self.config with role := r } } i
-  if (client && (self.messages > 0#u64)) && b
-  then
-    let self1 ←
-      Http3.command { self with config := { self.config with role := r } }
-        Lower.Keepalive
-    ok (true, self1)
-  else ok (false, { self with config := { self.config with role := r } })
+  let b1 ← Http3.elapsed self i
+  if (b && (self.messages > 0#u64)) && b1
+  then let self1 ← Http3.command self Lower.Keepalive
+       ok (true, self1)
+  else ok (false, self)
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::connection_error]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -480,9 +383,10 @@ def Http3.peer_parity
   (self : Http3 ROWS LOWER UPPER) :
   Result Std.U64
   := do
-  match self.config.role with
-  | Role.Client => ok 1#u64
-  | Role.Server => ok 0#u64
+  let b ← client self.config.role
+  if b
+  then ok 1#u64
+  else ok 0#u64
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::forget_row]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -526,9 +430,8 @@ def Http3.is_server
   (self : Http3 ROWS LOWER UPPER) :
   Result Bool
   := do
-  match self.config.role with
-  | Role.Client => ok false
-  | Role.Server => ok true
+  let b ← client self.config.role
+  ok (¬ b)
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::find]:
     Source: 'engines/http3/src/lib.rs' -/
