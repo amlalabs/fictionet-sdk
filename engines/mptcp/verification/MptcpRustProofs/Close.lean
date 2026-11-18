@@ -146,8 +146,68 @@ theorem nonzero_standalone_fin_ssn_accepted :
   rw [after_invalid_fin_eq]
   decide +kernel
 
+private def infiniteFinMapping : Mapping :=
+  { dsn := .long (wire 11 1), ssn := 1, dataLevelLength := 0, checksum := none }
+
+def infiniteFinPacket : Segment :=
+  { path := 0, tuple, window := 100,
+    options := [.dss { dataFin := true, mapping := some infiniteFinMapping }] }
+
+noncomputable def afterInfiniteFin : State :=
+  finish (act random (stateAfter 3) (.packet infiniteFinPacket true))
+
+private theorem invalid_infinite_transition (s : State) (p : Path)
+    (established : s.phase = .established) (path : getPath s 0 = some p)
+    (pathPhase : p.phase = .established) (accepted : tcpAcceptable s p infiniteFinPacket = true) :
+    act random s (.packet infiniteFinPacket true) =
+      completeReceive (receiveInfinite
+        { bufferSubflow s p infiniteFinPacket with dssSeen := true }
+        infiniteFinPacket infiniteFinMapping) p infiniteFinPacket s.rcvNxt := by
+  have bufferPhase : (bufferSubflow s p infiniteFinPacket).phase = s.phase := rfl
+  simp only [infiniteFinPacket] at bufferPhase accepted
+  have noCapable : receiveCapable (bufferSubflow s p infiniteFinPacket) p infiniteFinPacket =
+      bufferSubflow s p infiniteFinPacket := by
+    simp [receiveCapable, bufferPhase, established, capable?, infiniteFinPacket]
+  simp only [infiniteFinPacket] at noCapable
+  have lengthZero : infiniteFinMapping.dataLevelLength = 0 := rfl
+  simp [act, receive, MptcpEngine.receivePath, established, pathPhase, path, accepted,
+    fastCloseKey?, joinOption?, bufferPhase, noCapable, receiveOption, receiveMapping,
+    lengthZero, infiniteFinPacket]
+
+private theorem after_infinite_fin_eq :
+    afterInfiniteFin = finish (completeReceive
+      (receiveInfinite invalidFinPrepared infiniteFinPacket infiniteFinMapping)
+      (bytePath false) infiniteFinPacket 1) := by
+  unfold afterInfiniteFin
+  rw [invalid_infinite_transition (stateAfter 3) (bytePath false)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)]
+  rw [show (stateAfter 3).rcvNxt = 1 from by decide +kernel]
+  rfl
+
+/-- A zero-length mapping with the FIN flag set triggers permanent fallback.
+The FIN flag requires one data-level sequence octet (RFC 8684 §§3.3.1 and 3.3.3). -/
+theorem zero_length_fin_enters_fallback :
+    Run random (Initial config [])
+      [events 0, events 1, events 2, ⟨0, .packet infiniteFinPacket true, afterInfiniteFin⟩] ∧
+    (stateAfter 3).receivedInfinite = false ∧ afterInfiniteFin.receivedInfinite = true ∧
+    afterInfiniteFin.phase = .infinite := by
+  have accepted := same_time_step (stateAfter 3) 0 (.packet infiniteFinPacket true)
+    handshake_now handshake_phase
+  refine ⟨⟨steps 0, steps 1, steps 2, accepted, trivial⟩, by decide +kernel, ?_⟩
+  rw [after_infinite_fin_eq]
+  decide +kernel
+
+/-- On a nonzero pseudo-header that sums to all ones, the engine and
+protocol checksum definitions emit different wire words. -/
+theorem standalone_fin_zero_checksum_words :
+    MptcpEngine.checksum 65534 0 1 [] = 65535 ∧
+    MptcpSpec.dssChecksum 65534 0 1 [] = 0 := by
+  decide +kernel
+
 #print axioms active_empty_close_blocks_dispatch
 #print axioms standalone_data_fin_body
 #print axioms nonzero_standalone_fin_ssn_accepted
+#print axioms zero_length_fin_enters_fallback
+#print axioms standalone_fin_zero_checksum_words
 
 end MptcpRustProofs.Close
