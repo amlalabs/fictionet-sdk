@@ -586,13 +586,15 @@ theorem retry_forced {e : Dns.Endpoint} {a : DnsEngine.Attempt} {d : Nat}
     subst hid hsent hq hopt hk
     exact ⟨rfl, rfl, hd⟩
 
-/-- The run continued from `tcp_run`: a draw that collides with the
-in-flight ID is used up unsent at the retry time; the size fallback to
-1280 is taken; the next draw is sent on the same connection with its ID
-and an OPT offering 1280. -/
-theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 st13 : WEngine) (k : U64) (id : U16)
-    (q : Question) (opt : Option U16),
-    Rel creditConfig st7 { lookups := [pS], connections := [clientConn] } ∧
+/-- From every engine state related to the state `tcp_run` ends in, which
+the spec reaches: a draw that collides with the in-flight ID is used up
+unsent at the retry time; the size fallback to 1280 is taken; the next
+draw is sent on the same connection with its ID and an OPT offering 1280.
+`discard_run` starts these steps from `Dns::new`. -/
+theorem discard_steps (st7 : WEngine)
+    (h7 : Rel creditConfig st7 { lookups := [pS], connections := [clientConn] })
+    (r7 : DnsEngine.Interface.Reachable creditConfig { lookups := [pS], connections := [clientConn] }) :
+    ∃ (st8 st9 st10 st11 st12 st13 : WEngine) (k : U64) (id : U16) (q : Question) (opt : Option U16),
     Dns.step st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
     Dns.step st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
     Dns.step st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
@@ -603,9 +605,6 @@ theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 st13 : WEngine) (k : U64) 
       Rel creditConfig st13 { retrySent with output := [] } ∧
     k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
     emitView (.Query (.Tcp k) id q opt) = retryQueryOut := by
-  obtain ⟨-, -, -, -, -, -, -, st7, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h7,
-    r7, -⟩ := tcp_run
-  rw [tcpWaiting_eq] at h7 r7
   -- Entropy: a draw with the in-flight ID.
   obtain ⟨o8, st8, s8, run8, t8, h8, r8⟩ :=
     step_refines h7 r7 (.Entropy 4662#u16 50004#u16) rfl trivial
@@ -710,14 +709,47 @@ theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 st13 : WEngine) (k : U64) 
             have := congrArg (fun o : Dns.Opt => o.udpPayloadSize.val) hadd
             simpa [fin16] using this
         simp only [List.cons.injEq, and_true] at hques
-        exact ⟨st7, st8, st9, st10, st11, st12, st13, k, id, q, opt, h7, run8, h8, run9, h9, run10,
+        exact ⟨st8, st9, st10, st11, st12, st13, k, id, q, opt, run8, h8, run9, h9, run10,
           h10, run11, h11, run12, h12, run13, h13, hroute, hid, hques, hopt, ho13⟩
     | Connect l r => simp [emitView, retryQueryOut] at ho13
     | Close k => simp [emitView, retryQueryOut] at ho13
     | Failed h w => simp [emitView, retryQueryOut] at ho13
 
+/-- The run from `Dns::new` through `tcp_run`'s seven steps and on through
+`discard_steps`: thirteen steps, each the engine's, ending in the retry on
+the TCP connection with the draw's ID and the reduced offer. -/
+theorem discard_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 st11 st12 st13 : WEngine)
+    (l r : Endpoint) (k0 : U64) (id0 : U16) (q0 : Question) (opt0 : Option U16)
+    (k : U64) (id : U16) (q : Question) (opt : Option U16),
+    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step st0 (.Lookup tcpRequest) = ok (none, st1) ∧
+    Dns.step st1 (.Tick 0#u64) = ok (none, st2) ∧
+    Dns.step st2 .Drain = ok (some (.Connect l r), st3) ∧
+    Dns.step st3 (.Established clientConnR) = ok (none, st4) ∧
+    Dns.step st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧
+    Dns.step st5 (.Tick 0#u64) = ok (none, st6) ∧
+    Dns.step st6 .Drain = ok (some (.Query (.Tcp k0) id0 q0 opt0), st7) ∧
+    Rel creditConfig st7 { lookups := [pS], connections := [clientConn] } ∧
+    Dns.step st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
+    Dns.step st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
+    Dns.step st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
+    Dns.step st10 (.Entropy 4663#u16 50005#u16) = ok (none, st11) ∧
+      Rel creditConfig st11 retryDrawn ∧
+    Dns.step st11 (.Tick 0#u64) = ok (none, st12) ∧ Rel creditConfig st12 retrySent ∧
+    Dns.step st12 .Drain = ok (some (.Query (.Tcp k) id q opt), st13) ∧
+      Rel creditConfig st13 { retrySent with output := [] } ∧
+    k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
+    emitView (.Query (.Tcp k) id q opt) = retryQueryOut := by
+  obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
+    run3, -, -, run4, -, run5, -, run6, -, run7, h7, r7, -⟩ := tcp_run
+  rw [tcpWaiting_eq] at h7 r7
+  obtain ⟨st8, st9, st10, st11, st12, st13, k, id, q, opt, rest⟩ := discard_steps st7 h7 r7
+  exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, st8, st9, st10, st11, st12, st13, l, r, k0, id0, q0,
+    opt0, k, id, q, opt, hnew, run1, run2, run3, run4, run5, run6, run7, h7, rest⟩
+
 end DnsEngineRust.Witness
 
 #print axioms DnsEngineRust.Witness.exhausted_run
 #print axioms DnsEngineRust.Witness.tcp_run
+#print axioms DnsEngineRust.Witness.discard_steps
 #print axioms DnsEngineRust.Witness.discard_run
