@@ -43,6 +43,51 @@ DHCP-2 (address during queued RELEASE): fixed, `addresses_spec` and
 `ReleaseAhead` in `Inv`. DHCP-3 (op/type mismatch): fixed,
 `Received::new`, `received_new_spec`.
 
+## Astra review of the decisions (DHCP-D1 to D3), verdicts (round 6)
+
+- DHCP-D1 (must-fix). Partly confirmed. (a) Confirmed and fixed in
+  fb02498a1f: `Client::step` mapped a drain refused past `LIMIT` to
+  `Output(None)`, the observation of an empty queue; `step` now calls
+  `drain_step`, which answers `Refused` past `LIMIT`. (b) Rejected: "a
+  check at the next entry is too late". Every admitted call is a full
+  spec step: `within` bounds the counters by 2^62 at entry, a call adds
+  at most a few (`Budget 3`), so the u64 values equal the spec's Nat
+  values through the call (`tick_spec`, `drain_spec`, the command
+  theorems). (c) Open, step 6: the cumulative-clock bound is the run
+  hypothesis of decision 1 ("assuming the clock does not overflow"),
+  separate from `run_counters`. (d) Rejected: past `LIMIT` a client
+  refuses Release, but the host still reads `addresses` and can drop the
+  address; DHCPRELEASE is a MAY (RFC 2131 section 4.4.6), and `LIMIT` is
+  about 146 million years of clock.
+- DHCP-D2 (must-fix). Confirmed in parts. Default encoding and fallback
+  rows: already proved (`host_fallback_spec`, `fallback_sound_val`,
+  `new_starts`). Offer facts from the decoder and index: open, step 2
+  (`input_spec`, Fable finding 3). Full run and the named cases
+  (mismatched xid, stale probe, expiry after renewal): open, witness runs
+  1 to 8. Saved leases: the Rust `Boot` takes any lease its type holds and
+  `command_boot_spec` covers each; the domain for spec leases the Rust
+  type cannot hold belongs to step 6 (decision 1).
+- DHCP-D3 (should-fix). Accepted as ordering: client step and receive
+  laws first (steps 2 to 7); the encoder and its exact datagram cases are
+  the separate encoder lane (decision 9), so `sendSound`/`sendComplete`
+  stay conditional on its `CodecObligations` until then.
+
+## Fable check of round 5, verdicts (round 6)
+
+1. `new_starts` one-sided on short keepalives: fixed in d4a35d8bf1.
+   `new_starts` and `new_inv` range over every `cfg` (`some s` gives a
+   `Supported` spec configuration that `cfg` is; `none` gives that none
+   is); `fallback_sound_val` keeps the keepalive conjunct;
+   `new_short_keepalive` proves the refusal; `Examples.new_short` is a
+   refusal witness. The `Configures` versions are `new_configured` and
+   `new_inv_configured`.
+2. `release_run` from a hand-built state: open, witness run 7 (from
+   `new`: Boot with a saved lease, reboot request attempts, fall back to
+   BOUND, Release, drain). It needs no receive; do it with the runs.
+3. `OfferFacts`/`ChosenFact` met only by empty rows: open, step 2.
+   `parameter_in_spec` and `acceptable_spec` (this round) are the first
+   half of the offer case; `identified` and `input_spec` remain.
+
 ## Fable 2026-11-18 brief: corrections, verdicts (round 5)
 
 1. Commit the live work: done. The earlier round's tree did not build
@@ -94,26 +139,42 @@ every `ClientTimer`, `ClientPump`, `ClientInputStep`, `ClientOperation`,
 `ClientTransition`, and true of every `ClientRun`. It is the `candidate`
 field of `Inv` (true at `new`, kept by `Inv.timer` and every proved call).
 
-Rust changes this round: `fallback_sound` machine limit; `renewable`
-accessor for RenewEarly (removes a tuple bind); `Client::new` moves the
-defaults out by a partial move instead of `mem::replace` (the
-`let (a, b) := ...` it produced blocks `simp`).
+Round 6 (Step 2, first part): `parametersOfWire_any` and
+`parameter_in_spec` (`DhcpClientParameter`: a code is a configuration
+parameter of the message exactly when it is a configuration code with a
+valid value; `configuration_kind` checks all 256 codes), and
+`acceptable_spec` (`DhcpClientAccept`: `acceptable` = `acceptableOffer`,
+with `contains_spec`, `dur_le_spec`, `server_acceptable_spec`,
+`lease_acceptable_spec`, `client_parameter_spec`,
+`acceptable_loop_spec`). The protocol proofs' `option_spec` and
+`locate_spec` now state, in the Held case, that the joined length fits
+the output (strengthened only; `client_locate_spec` carries it), which
+`scratch[..n]` needs.
+
+Rust changes: round 5 `fallback_sound` machine limit, `renewable`,
+partial move in `Client::new`; round 6 `drain_step` (Drain past `LIMIT`
+is `Refused`, not `Output(None)`).
 
 Witness: `boot_discover` (new, Boot, tick 1000, drain DISCOVER, `wake`
-1000) through the step theorems; `release_run` (hand-built Bound state).
+1000) through the step theorems; `Examples.new_short` (a one-hour
+keepalive is refused); `release_run` (hand-built Bound state, Fable
+finding 2, open).
 
-Checks at 39e40e9684 (main merged at 5d3e2f1069): fmt, clippy -D warnings,
-tests, `xtask aeneas` and `--check`, `lake build --wfail`, and the gate
-(`engines/dhcp/verification` and `udp-verification` build; record
-`engine-dhcp-target/verify-runs/1795025856475539004.json` names this
-worktree and its private Aeneas library). Strict lints are not on main.
+Checks at fb02498a1f: fmt, clippy -D warnings, tests, `xtask aeneas` and
+`--check`, `lake build --wfail` (engine and protocol proofs), and the
+gate (`engines/dhcp/verification` and `udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795029325521719524.json` names this
+worktree and its private Aeneas library). e67a587fed adds Lean only;
+`lake build --wfail` and the gate pass there too (record
+`1795029614228694145.json`). Strict lints are not on main.
 
 ## Remaining, in the brief's order
 
 1. Step 2, Receive: `identified` + xid = `replyMatches` (needs `Reads`
-   after `Index::build`); `server_acceptable`, `lease_acceptable`,
-   `acceptable` = `acceptableOffer`; `facts`/`times` = `leaseFrom`,
-   `ack_for` = `ackFor`; `parameter_in`, `covered_codes`, `mask`,
+   after `Index::build` via `DhcpIndex.build_spec`; `same_spec`; the
+   chaddr slice needs `hlen ≤ 16`, which the decoder enforces, see
+   `DhcpDecode.hlen_iff`); `facts`/`times` = `leaseFrom`,
+   `ack_for` = `ackFor`; `covered_codes` (over `parameter_in_spec`), `mask`,
    `vendor_recognized`, `configure_spec` (view = `configured`);
    `vendor_notices`, `fuzz`, `accept_ack`, `inform_ack`, `nak`,
    `hold_candidate`; `input_spec` (all five `ClientInputStep` cases, the
@@ -127,7 +188,16 @@ worktree and its private Aeneas library). Strict lints are not on main.
 4. Step 5 `step_spec`, step 6 `client_step` (closing, under decision 1:
    `ClientWithin` domain and `run_counters`), step 7 receive obligations.
 5. Witness runs 1 to 8 of the brief, each from `new`; then replace
-   `release_run`.
+   `release_run` (run 7; Fable's route needs no receive: Boot with a
+   saved lease, tick to the start timer, the four request attempts, the
+   give-up timer falling back to BOUND, Release, drain).
+
+Proof-writing note (round 6): after `rw [h, bind_ok]` on a call that
+returns a pair, the goal holds `let (a, b) := (x, y); ...`, which `simp`
+does not reduce. State the reduced call as an equation (`have e : f .. =
+(if .. then .. else ..) := by rw [f]; simp only [..]; rw [h, bind_ok];
+cases ..; simp`) or `show` the reduced `do` block, then rewrite inside
+it with `bind_tc_ok`.
 
 Proof-writing notes: Aeneas's `bind` does not unfold for `rfl`; after a
 rewrite use `simp only [bind_ok]`, or state the call's equation with the
