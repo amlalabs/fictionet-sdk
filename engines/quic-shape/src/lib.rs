@@ -40,6 +40,8 @@
 use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
 use fictionet_core::{Time, TimerTable, serial};
 
+pub mod stream;
+
 /// RFC 9001 section 5.3: the tag of AES-GCM and ChaCha20-Poly1305.
 pub const TAG: usize = 16;
 /// RFC 9001 section 5.3: the AEAD nonce.
