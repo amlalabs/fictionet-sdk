@@ -178,3 +178,9 @@ package tlsSpec where
 
 -- RFC 8446 sections 4.3.2 and 4.4.2: request contexts and certificate types follow the log.
 @[default_target] lean_lib TlsNegotiationHistory
+
+-- Spec done check 2: the CertificateRequest case of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsCertificateRequest
+
+-- A server run that sends a CertificateRequest meets LabeledRun.certificateRequestEventOk.
+@[default_target] lean_lib TlsCertificateRequestExample
