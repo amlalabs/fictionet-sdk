@@ -278,6 +278,24 @@ private def beginPerCall (delivery : Delivery) (api : Interface fixture := inter
       | throw .invalidInput
   return (resourceState, awaitPerson, issue)
 
+public def repeatResourceTokenRequest : Except Error (Name × Name) := do
+  let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
+  let (queued, .pending first) := PersonServer.step profile (withResourceFetch resourceState 21) {}
+    ⟨21, 0, 110, 132⟩ issue | throw .invalidInput
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 22 awaitPerson
+    (.pending first) | throw .invalidInput
+  let (_, some (.person poll)) ← agentPoll (config sender) 24 waiting | throw .invalidInput
+  let approved := queued.decide 23 first.location .approve
+  let (retired, .issued _ _ _) := PersonServer.step profile interface approved
+    ⟨24, 133, 110, 0⟩ poll | throw .missingGrant
+  let (_, .pending second) := PersonServer.step profile (withResourceFetch resourceState 25)
+    retired ⟨25, 0, 110, 134⟩ issue | throw .invalidInput
+  return (first.location, second.location)
+
+set_option maxRecDepth 4096 in
+public theorem redeemed_resource_token_can_queue_another_approval :
+    repeatResourceTokenRequest = .ok (132, 134) := by rfl
+
 private def prepare (delivery : Delivery) (api : Interface fixture := interface) :
     Except Error Prepared := do
   let (resourceState, awaitPerson, issue) ← beginPerCall delivery api
@@ -343,23 +361,40 @@ public def replay : Except Error Unit := do
 set_option maxRecDepth 4096 in
 public theorem replayed_grant_is_gone : replay = .error .gone := by rfl
 
-public def retainedReplay (delivery : Delivery) : Except Error Result := do
+private def retainedPresentation (delivery : Delivery)
+    (selectToken : Jwt fixture → Except Error (Jwt fixture)) : Except Error Result := do
   let p ← prepare delivery
   let draft := {profile with retry := .retainedResult}
   let state : Resource fixture draft :=
     ⟨p.resourceState.jobs, p.resourceState.revoked, p.resourceState.subjects⟩
   let (completed, first) := Resource.step draft interface state ⟨27, 0, 0, 0⟩ p.request
   let .result (.executed _) := first | throw .invalidInput
-  let fresh ← signAgentRequest (config sender) 28 p.grant p.request
+  let token ← selectToken p.grant
+  let fresh ← signAgentRequest (config sender) 28 token p.request
   let (_, reply) := Resource.step draft interface completed ⟨28, 0, 0, 0⟩ fresh
   let .result result := reply | throw .invalidInput
   return result
+
+public def retainedReplay (delivery : Delivery) : Except Error Result :=
+  retainedPresentation delivery pure
 
 set_option maxRecDepth 4096 in
 public theorem held_grant_replay_returns_result : retainedReplay .hold202 = .ok (.retained 72) := by rfl
 
 set_option maxRecDepth 4096 in
 public theorem retried_grant_replay_returns_result : retainedReplay .retry401 = .ok (.retained 72) := by rfl
+
+public def retainedWithReusedJti : Except Error Result :=
+  retainedPresentation .hold202 fun original => do
+    let .auth claims := original.claims | throw .invalidJwt
+    let changed := {claims with common := {claims.common with iat := 25}}
+    let second := fixtureToken (.auth changed)
+    if changed.common.ref ≠ claims.common.ref ∨ original.jose = second.jose then throw .invalidJwt
+    return second
+
+set_option maxRecDepth 4096 in
+public theorem distinct_token_with_same_jti_gets_retained_result :
+    retainedWithReusedJti = .ok (.retained 72) := by rfl
 
 public def replayAfterRetention : Except Error Unit := do
   let prepared ← prepare .retry401

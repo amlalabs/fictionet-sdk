@@ -60,6 +60,18 @@ theorem per_token_validation_and_first_token_pinning :
   unfold expiryInFuture acceptWithPinnedFirst
   decide
 
+def unusedResourceToken (now : Nat) (redeemed : List (String × String)) (token : Token) : Prop :=
+  expiryInFuture now token.expiry ∧ tokenKey token ∉ redeemed
+
+/-- Protocol §11.3.4.2 makes a resource-token replay cache optional. All
+    verification checks other than expiry and the previous use are fixed. -/
+theorem resource_token_redemption_with_and_without_consumption :
+    let token : Token := ⟨"resource.example", "challenge", 200, "challenge-token"⟩
+    unusedResourceToken 110 [] token ∧ expiryInFuture 120 token.expiry ∧
+      ¬ unusedResourceToken 120 [tokenKey token] token := by
+  unfold unusedResourceToken expiryInFuture
+  decide
+
 def eligibleAfterRevocation (now : Nat) (token : Token) (recordUntil : Option Nat) : Prop :=
   now < token.expiry ∧
     match recordUntil with
@@ -232,6 +244,18 @@ theorem r3_repeat_retention_and_refusal :
     retryFromResult 120 130 "saved" = .retained "saved" ∧
     retryFromResult 120 110 "saved" = .refused ∧
     retryFromResult 120 130 "saved" ≠ refuseConsumed := by decide
+
+def resultKeyMatches (original presented : Token) : Prop :=
+  tokenKey original = tokenKey presented
+
+def sameTokenForResult (original presented : Token) : Prop :=
+  resultKeyMatches original presented ∧ original.signedBytes = presented.signedBytes
+
+/-- R3 §10.2 describes both same-token retrieval and a lookup keyed by jti. -/
+theorem r3_result_key_and_token_identity :
+    resultKeyMatches firstToken secondToken ∧ ¬ sameTokenForResult firstToken secondToken := by
+  simp only [sameTokenForResult, resultKeyMatches]
+  decide
 
 def acceptIssuingPersonServer (verifiedPersonIssuer authIssuer : String) : Prop :=
   verifiedPersonIssuer = authIssuer
