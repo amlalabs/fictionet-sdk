@@ -2,8 +2,9 @@
 
 Branch `rebuild/engine-mptcp`, worktree `engine-mptcp`. Main
 `017a3e635c` was merged as `77106773bc` and main `3b1fbe3413`
-as `c1b934cade`. The MPTCP spec branch `rebuild/deepfix-mptcp`
-is still at ancestor `ebdcb0ec0c`.
+as `c1b934cade`. Main `efc79a8126` was merged as `50f3fd3e05`.
+The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
+`ebdcb0ec0c`.
 
 ## Done
 
@@ -39,6 +40,17 @@ is still at ancestor `ebdcb0ec0c`.
   depends on the TCP codec for the descriptor type.
   [RFC 6824 §3.1](https://datatracker.ietf.org/doc/html/rfc6824#section-3.1) ·
   [RFC 8684 §3.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.1)
+- `subflow::project` reads the TCP codec's decoded header directly. It
+  projects SSN, subflow ACK, scaled offered window and urgent position
+  using the TCP service's lifted positions. SYN uses the peer's initial
+  sequence frame and the unscaled window. A `u128` intermediate retains
+  a relative lift that wraps above `u64::MAX`. `subflow::progress`
+  projects the post-event TCP counters into MPTCP's frame. The proofs
+  accept common send and receive frame shifts independently and cover
+  every representable argument.
+  [RFC 9293 §§3.1, 3.4, 3.8.5](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.1) ·
+  [RFC 7323 §2.3](https://www.rfc-editor.org/rfc/rfc7323.html#section-2.3) ·
+  [RFC 8684 §3.3.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
 
 ## Review verdicts
 
@@ -136,7 +148,7 @@ is still at ancestor `ebdcb0ec0c`.
    Exercise handshake, JOIN, reinjection, fallback, timers and
    capacity with translated witnesses, then measure full queues and
    populated connection and subflow tables.
-   At TCP branch tip `2c0727ad99`, `types::Options` projects MSS,
+   At TCP branch tip `5aed3f981c`, `types::Options` projects MSS,
    window scale, timestamps and SACK, while `Outgoing` uses that same
    type. Retain the full ordered option spans at the MPTCP ingress
    boundary, before the TCP projection. The generic TCP service still
@@ -152,13 +164,14 @@ is still at ancestor `ebdcb0ec0c`.
 
 ## Coverage
 
-The crate covers DSS primitives and the legacy TCP ingress predicate.
-Whole-step Rust proofs, translated
-connection and host state, Starts, the full-state relation,
-Holds/Room/Wake, the generic TCP binding and the top theorem remain open. The current spec forces reachable states beyond any fixed
-host-state representation, including under a nonempty entropy service
-with a single reusable seed. A Rust-only capacity refusal would violate
-the host obligations.
+The crate covers DSS primitives, the legacy TCP ingress predicate, the
+arrival coordinate projection and the full TCP progress adapter result.
+Whole-step Rust proofs, translated connection and host state, Starts,
+the full-state relation, Holds/Room/Wake, the generic TCP service
+integration and the top theorem remain open. The current spec forces
+reachable states beyond any fixed host-state representation, including
+under a nonempty entropy service with a single reusable seed. A Rust-only
+capacity refusal would violate the host obligations.
 
 Missing incarnation inputs are `liveKeys`, `listen`, `open`,
 `packet`, `send`, `dispatch`, `join`, `receive`, `close`,
@@ -202,6 +215,23 @@ Names below are under `MptcpRustProofs`.
   calling the filter. The Lean SYN witnesses supply the codec's
   descriptors for the same layout. The current translated TCP option
   parser has an opaque `RangeInclusive::contains` in its length check.
+- `Subflow.relative_words` proves total relative lifting with the TCP
+  half-cycle tie and a result below `2 ^ 65`.
+  `Subflow.offered_window_spec` proves the exact scaled or SYN window.
+  `Subflow.project_words` and `Subflow.progress_words` prove totality
+  and exact machine results. `Subflow.project_spec` identifies the four
+  coordinate fields of `Interface.segmentOf` for a matching frame and
+  decoded header. `Subflow.progress_spec` identifies the entire
+  `Interface.progressOf` result for matching TCP counters.
+- `Subflow.wrapped_ack_urgent` consumes a wire header through the TCP
+  codec's translated fixed-header functions and applies `project_spec`.
+  A segment and ACK crossing the 32-bit wrap give offsets 17 and 36,
+  a scaled window of 1,048,576 bytes, and urgent position 81. The Rust
+  test feeds the same octets through the public TCP parser. The Lean
+  witness uses the fixed-header path, which avoids the opaque calls in
+  the translated TCP option parser. `Subflow.progress_after_wrap` uses
+  sample TCP counters in the same lifted frame and applies
+  `progress_spec`, giving ACK 36, receive-next 81 and window 1,048,576.
 - The witnesses `Witness.short_mapping_received` and
   `Witness.corrupt_mapping_rejected` parse a wire DSS option with a
   short DSN crossing wrap, an odd payload and DATA_FIN. The correct
@@ -240,7 +270,7 @@ Names below are under `MptcpRustProofs`.
 
 ## Checks
 
-Rust tests passed for the engine (eleven) and MPTCP codec (four). Formatting and
+Rust tests passed for the engine (thirteen) and MPTCP codec (four). Formatting and
 documentation passed. Engine Clippy on all targets and codec library
 Clippy passed with `--no-deps -- -D warnings`. Dependency linting fails
 on existing core warnings. Codec test linting with `--no-deps` fails on
@@ -285,6 +315,8 @@ the parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
 | Compare overlapping declarations | 2.64 | 66 | 0 |
 | TCP ingress prefilter, non-SYN | 0.81 | 19 | 0 |
 | TCP ingress prefilter, mixed SYN | 3.52 | 84 | 0 |
+| TCP arrival coordinates | 3.61 | 85 | 0 |
+| TCP progress projection | 1.00 | 21 | 0 |
 
 Times are medians of five runs of one million iterations. Instruction
 counts include loop overhead and use the difference from 100,000 to
@@ -296,6 +328,14 @@ for each workload. Ingress uses 24-byte TCP option descriptors and a
 workload alternates a whole-segment ignore at the second MPTCP option
 with a full pass through the option list. These times cover the filter
 over parsed options and the DSS primitives.
+
+The two projection rows are medians of five runs of two million
+iterations on CPU 22, with the same instruction and allocation method.
+The driver for that measurement was 0.44 ns and six instructions. Each
+projection cycles through 32 populated records. Arrival headers include
+wrapped sequence fields and two URG cases. The decoded header and frame
+are 40 bytes each, and the coordinate result is 80 bytes. The progress
+counters and result are 32 and 24 bytes, respectively.
 
 ## Implementation commits
 

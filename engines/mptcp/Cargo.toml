@@ -3,7 +3,7 @@ name = "fictionet-engine-mptcp"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "Multipath TCP mapping checks and TCP ingress filtering for Fictionet."
+description = "Multipath TCP mapping checks and subflow binding for Fictionet."
 license = "MIT OR Apache-2.0"
 publish = false
 
