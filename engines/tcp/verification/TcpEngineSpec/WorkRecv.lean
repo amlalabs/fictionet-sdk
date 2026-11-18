@@ -42,7 +42,7 @@ theorem Fine.cap {C S Y D : Nat} {t : Tcb} (h : Fine C S Y D t) :
 
 theorem Fine.next {C S Y D : Nat} {t u : Tcb} (h : Fine C S Y D t) (side : Side S Y D u)
     (k : ReceiveReach.Keeps t u) : Fine C S Y D u :=
-  ⟨side, k.1.trans h.2.1, k.fits h.2.2.1, k.2.2 h.2.2.2⟩
+  ⟨side, k.1.trans h.2.1, k.fits h.2.2.1, k.2.2.1 h.2.2.2⟩
 
 /-! ## Acknowledgment -/
 
@@ -209,7 +209,7 @@ theorem startedOf_fine {C S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack
   have k := ReceiveReach.ackStart_keeps t c ack
   unfold startedOf
   split
-  · exact ⟨h.next (hs.of_view rfl) (k.via rfl rfl rfl rfl), hs1, hs2⟩
+  · exact ⟨h.next (hs.of_view rfl) (k.via rfl rfl rfl rfl rfl), hs1, hs2⟩
   · exact ⟨h.next hs k, hs1, hs2⟩
 
 theorem completeAckWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
@@ -301,7 +301,7 @@ theorem receiveSynchronizedWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (p : S
   have hs : Fine C S Y D (syncStateOf t p ce) := by
     unfold syncStateOf
     split
-    · exact h.next (hr.of_view rfl) (k.via rfl rfl rfl rfl)
+    · exact h.next (hr.of_view rfl) (k.via rfl rfl rfl rfl rfl)
     · exact h.next hr k
   have st : (syncStateOf t p ce).state = t.state := by
     unfold syncStateOf; split <;> exact updateRecent_state t p
@@ -370,19 +370,19 @@ theorem receiveSegmentWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (p : Segmen
   have oc := outCells_le t
   have sz := h.size
   have kr : ReceiveReach.Keeps t (synReplyOf t c p) :=
-    (ReceiveReach.negotiate_keeps t c p).via rfl rfl rfl rfl
+    (ReceiveReach.negotiate_keeps t c p).via rfl rfl rfl rfl rfl
   have crossed : t.state = .synSent → retransmitHeadWork (crossedOf t c p) ≤ 60 * sq (bnd C S Y D) := by
     intro sent
     have hr : Side S Y D (synReplyOf t c p) := retained_side t _ p h.1 pfits rfl
     have hc : Side S Y D (crossedOf t c p) :=
       state_side _ _ hr (by show holdsSequence t.state = true; rw [sent]; rfl) rfl (by simp [crossedOf])
         rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    exact retransmitHeadWork_le _ (Fine.size (h.next hc (kr.via rfl rfl rfl rfl)))
+    exact retransmitHeadWork_le _ (Fine.size (h.next hc (kr.via rfl rfl rfl rfl rfl)))
   have est : ∀ a, (receiveDataW (establishedOf t c p a) p).2 ≤ 43 * sq (bnd C S Y D) := by
     intro a
     have k : ReceiveReach.Keeps t (establishedOf t c p a) := by
       refine (ReceiveReach.Keeps.trans ?_ (ReceiveReach.finishHandshake_keeps _ c))
-      refine ReceiveReach.Keeps.via (u := takeTimestampSample (synReplyOf t c p) p a) ?_ rfl rfl rfl rfl
+      refine ReceiveReach.Keeps.via (u := takeTimestampSample (synReplyOf t c p) p a) ?_ rfl rfl rfl rfl rfl
       exact kr.trans (ReceiveReach.takeTimestampSample_keeps _ p a)
     have fits := k.fits h.2.2.1
     have w := receiveDataW_work _ p fits
