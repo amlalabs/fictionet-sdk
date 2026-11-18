@@ -26,7 +26,9 @@ open DnsEngine.NameReads
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize}
+set_option linter.unusedSectionVars false
+
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize}
 
 /-! ## Header reads -/
 
@@ -473,7 +475,7 @@ theorem reachable_pendingNames {cfg : DnsEngine.Config} {s : DnsEngine.State}
 /-- On a lookup the engine holds, `ReplyMatches` is `AnsweredBy` once the
 message-wide parts hold: a response, OPCODE 0, the route connected and
 the ID read. -/
-theorem replyMatches_iff {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
+theorem replyMatches_iff {cfg : DnsEngine.Config} {st : Dns B L S A C Q P X}
     {s : DnsEngine.State} (h : Rel cfg st s) {r : DnsEngine.Route} {dm : Dns.Message}
     {size : Nat} {id : Fin (2^16)} (hqr : dm.header.qr = true) (hop : dm.header.opcode.val = 0)
     (hc : DnsEngine.connected s r = true) (hid : dm.header.id = id) {x : Pending S A}
@@ -510,11 +512,11 @@ def Picks (s : DnsEngine.State) (route : DnsEngine.Route) (dm : Dns.Message) (si
 /-- `reply_lookup` returns a position below the number of lookups only
 for a lookup the reply matches, and the number of lookups only when it
 matches none (`ReplyMatches`, RFC 5452 section 9.1, RFC 7766 section 7). -/
-theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
+theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns B L S A C Q P X}
     {s : DnsEngine.State} (h : Rel cfg st s) (hr : DnsEngine.Interface.Reachable cfg s)
-    {B : Type} {R : Usize} (inst : message.Octets B) (m : message.Message B R)
-    {dm : Dns.Message} {size : Nat} (hf : MessageFits inst m dm size) (route : Route) :
-    ∃ r : Usize, reply.Dns.reply_lookup inst st route m = ok r ∧
+    {R : Usize} (m : message.Message B R)
+    {dm : Dns.Message} {size : Nat} (hf : MessageFits ob m dm size) (route : Route) :
+    ∃ r : Usize, reply.Dns.reply_lookup ob st route m = ok r ∧
       Picks s (routeView route) dm size r.val := by
   classical
   obtain ⟨bytes, hb, hlen, hmax, hd, -⟩ := id hf
@@ -540,7 +542,7 @@ theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
       Picks s (routeView route) dm size st.lookups.count.val :=
     fun hno => ⟨by omega, fun hlt => absurd hlt (by omega), fun _ ⟨p, hp⟩ => hno p hp⟩
   -- The ID and the size.
-  obtain ⟨i1, hi1, hi1v⟩ := id_spec inst m hb (by omega)
+  obtain ⟨i1, hi1, hi1v⟩ := id_spec ob m hb (by omega)
   have hid : dm.header.id = fin16 i1 := by
     rw [hdh]
     exact Fin.ext hi1v.symm
@@ -548,13 +550,13 @@ theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
   -- The scan, once the message-wide parts hold.
   have main : dm.header.qr = true → dm.header.opcode.val = 0 →
       DnsEngine.connected s (routeView route) = true →
-      ∃ r : Usize, reply.first_answered inst st.lookups st.now route m
+      ∃ r : Usize, reply.first_answered ob st.lookups st.now route m
           { route, id := i1, size := i2 } = ok r ∧ Picks s (routeView route) dm size r.val := by
     intro hqr hop hc
     let pb : Pending S A → Bool := fun x =>
       decide (AnsweredBy st.now.val (routeView route) dm size (fin16 i1) (pendView x))
     have hp : ∀ x ∈ live st.lookups,
-        reply.answered inst x st.now route m { route, id := i1, size := i2 } = ok (pb x) := by
+        reply.answered ob x st.now route m { route, id := i1, size := i2 } = ok (pb x) := by
       intro x hx
       obtain ⟨b, hb', hiff⟩ := answered_spec hf x (hvalid x hx) st.now route i1 i2
       rw [hb']
@@ -566,7 +568,7 @@ theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
         refine (decide_eq_false ?_).symm
         intro hx'
         exact absurd (hiff.mpr hx') (by simp)
-    obtain ⟨r, run, hrv⟩ := first_answered_loop_spec inst m st.now route _ pb st.lookups
+    obtain ⟨r, run, hrv⟩ := first_answered_loop_spec ob m st.now route _ pb st.lookups
       h.lookupsOk hp (st.lookups.count.val - 0) 0#usize (by simp) (by simp)
     have hrv' : r.val = (live st.lookups).findIdx pb := by simpa using hrv
     have hlen' : (live st.lookups).length = s.lookups.length := by
@@ -589,7 +591,7 @@ theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
       simp only [pb, decide_eq_false_iff_not] at this
       exact this ((replyMatches_iff h hqr hop hc hid hx).mp hp')
   unfold reply.Dns.reply_lookup
-  rw [response_spec inst m hb, bind_ok]
+  rw [response_spec ob m hb, bind_ok]
   cases hqr : (Dns.decodeHeader (octetsView bytes)).qr with
   | false =>
     refine ⟨st.lookups.count, by simp, none_of ?_⟩
@@ -599,7 +601,7 @@ theorem reply_lookup_spec {cfg : DnsEngine.Config} {st : Dns L S A C Q P X}
     cases hq
   | true =>
     have hqr' : dm.header.qr = true := by rw [hdh]; exact hqr
-    obtain ⟨op, hop, hopv⟩ := opcode_spec inst m hb
+    obtain ⟨op, hop, hopv⟩ := opcode_spec ob m hb
     simp only [↓reduceIte, hop, bind_ok]
     by_cases hop0 : op = 0#u8
     · have hopz : dm.header.opcode.val = 0 := by rw [hdh, ← hopv, hop0]; rfl

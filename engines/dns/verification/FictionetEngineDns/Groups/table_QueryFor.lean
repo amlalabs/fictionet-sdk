@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,22 +26,23 @@ namespace fictionet_engine_dns
 @[reducible]
 def table.QueryFor := Std.U16
 
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::QueryFor}::test]:
+/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::table::QueryFor}::test]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 def table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued.test
-  (self : table.QueryFor) (row : Queued) : Result Bool := do
+  {B : Type _} (self : table.QueryFor) (row : Queued B) : Result Bool := do
   match row with
   | Queued.Query _ _ slot _ => ok (slot = self)
   | Queued.Connect _ _ => ok false
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
+  | Queued.Respond _ _ => ok false
 
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::QueryFor}]
+/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::table::QueryFor}]
     Source: 'engines/dns/src/table.rs' -/
 @[reducible]
-def table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued : table.Test
-  table.QueryFor Queued := {
+def table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued (B : Type _) :
+  table.Test table.QueryFor (Queued B) := {
   test := table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued.test
 }
 

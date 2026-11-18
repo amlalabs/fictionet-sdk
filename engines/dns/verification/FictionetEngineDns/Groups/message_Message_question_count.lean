@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_octet
+public import FictionetEngineDns.Groups.message_be16
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -3,8 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.Connection
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
@@ -26,16 +29,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::udp_source]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::udp_source]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.udp_source_loop
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (i : Std.U64) (i1 : Std.Usize)
-  (i2 : Std.Usize) (i3 : Std.U64) (o : Option (Std.U16 × Std.U16))
-  (o1 : Option Std.U64) (q : fictionet_core.queue.Queue Queued Q)
-  (c : Config P X) (a : Array (Pending S A) L) (a1 : Array Std.U16 L)
-  (i4 : Std.Usize) (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (i : Std.U64)
+  (i1 : Std.Usize) (i2 : Std.Usize) (i3 : Std.U64)
+  (o : Option (Std.U16 × Std.U16)) (o1 : Option Std.U64)
+  (q : fictionet_core.queue.Queue (Queued B) Q) (c : Config P X)
+  (a : Array (Pending S A) L) (a1 : Array Std.U16 L) (i4 : Std.Usize)
+  (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C)
   (a3 : Array Open C) (id : Std.U16) (port : Std.U16) (remote : Endpoint)
   (source : Std.Usize) :
   Result (Option Route)
@@ -80,11 +84,11 @@ def tick.Dns.udp_source_loop
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::udp_source]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::udp_source]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.udp_source
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (slot : Std.Usize) (server : Std.Usize) (id : Std.U16) (port : Std.U16) :
   Result (Option Route)
   := do

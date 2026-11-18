@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,18 +26,18 @@ namespace fictionet_engine_dns
 @[reducible]
 def table.Uses := Std.U64
 
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::Uses}::test]:
+/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::table::Uses}::test]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 def table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test
-  (self : table.Uses) (row : Queued) : Result Bool := do
+  {B : Type _} (self : table.Uses) (row : Queued B) : Result Bool := do
   Queued.uses row self
 
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::Uses}]
+/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::table::Uses}]
     Source: 'engines/dns/src/table.rs' -/
 @[reducible]
-def table.Uses.Insts.Fictionet_engine_dnsTableTestQueued : table.Test
-  table.Uses Queued := {
+def table.Uses.Insts.Fictionet_engine_dnsTableTestQueued (B : Type _) :
+  table.Test table.Uses (Queued B) := {
   test := table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test
 }
 

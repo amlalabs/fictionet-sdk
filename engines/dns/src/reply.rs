@@ -78,6 +78,7 @@ fn question_fits<B: Octets, const R: usize, const S: usize, const A: usize>(
 }
 
 impl<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -85,17 +86,16 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<L, S, A, C, Q, P, X>
+> Dns<B, L, S, A, C, Q, P, X>
 {
     /// `ReplyMatches`: the list position of the first lookup the reply on
     /// `route` answers, or the number of lookups when it answers none. A
     /// reply is a response (QR) to a standard query (OPCODE 0), and a TCP
     /// reply comes on a live connection.
-    pub fn reply_lookup<B: Octets, const R: usize>(
-        &self,
-        route: &Route,
-        msg: &Message<B, R>,
-    ) -> usize {
+    pub fn reply_lookup<const R: usize>(&self, route: &Route, msg: &Message<B, R>) -> usize
+    where
+        B: Octets,
+    {
         let count = self.lookups.count;
         if !msg.response() {
             return count;

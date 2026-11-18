@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Origin
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_handle_in_use
 public import FictionetEngineDns.Groups.lookup_begin
@@ -25,12 +25,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::retained]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::retained]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Dns.retained
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  :
   Result Std.U64
   := do
   let i ← fictionet_core.queue.Queue.impl.len self.output
@@ -41,12 +42,13 @@ def Dns.retained
   let fixed ← i3 + i4
   fixed + self.client_credits
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookup_room]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::lookup_room]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Dns.lookup_room
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  :
   Result Bool
   := do
   let i ← lift (UScalar.cast .U64 self.lookups.count)
@@ -64,13 +66,13 @@ def Dns.lookup_room
       let i5 ← self.config.max_retained - reserve
       ok (i4 <= i5)
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookup]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::lookup]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.lookup
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (request : Lookup S) :
-  Result ((Option Output) × (Dns L S A C Q P X))
+  Result ((Option (Output B)) × (Dns B L S A C Q P X))
   := do
   let b ← Dns.handle_in_use self request.handle
   if b

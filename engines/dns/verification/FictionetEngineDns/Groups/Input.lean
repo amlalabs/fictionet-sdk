@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.names_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,40 +26,18 @@ namespace fictionet_engine_dns
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Input (S : Std.Usize) where
-| Lookup : Lookup S → Input S
-| PartialRead : Std.U64 → Input S
-| Established : Connection → Input S
-| Closed : Std.U64 → Input S
-| ConnectFailed : Endpoint → Endpoint → Input S
-| AbortConnection : Std.U64 → Input S
-| ServerIdlePolicy : Std.U64 → Input S
-| Entropy : Std.U16 → Std.U16 → Input S
-| Drain : Input S
-| Tick : Std.U64 → Input S
-| ReduceUdp : Std.U64 → Std.U16 → Input S
-
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Input<S>}::clone]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Input.Insts.CoreCloneClone.clone
-  {S : Std.Usize} (self : Input S) : Result (Input S) := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Input<S>}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Input.Insts.CoreCloneClone (S : Std.Usize) : core.clone.Clone (Input S)
-  := {
-  clone := Input.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Input<S>}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Input.Insts.CoreMarkerCopy (S : Std.Usize) : core.marker.Copy (Input S)
-  := {
-  cloneInst := Input.Insts.CoreCloneClone S
-}
+inductive Input (B : Type _) (S : Std.Usize) where
+| Lookup : Lookup S → Input B S
+| PartialRead : Std.U64 → Input B S
+| Established : Connection → Input B S
+| Closed : Std.U64 → Input B S
+| ConnectFailed : Endpoint → Endpoint → Input B S
+| AbortConnection : Std.U64 → Input B S
+| ServerIdlePolicy : Std.U64 → Input B S
+| Entropy : Std.U16 → Std.U16 → Input B S
+| Drain : Input B S
+| Tick : Std.U64 → Input B S
+| ReduceUdp : Std.U64 → Std.U16 → Input B S
+| Malformed : Route → B → Bool → Input B S
 
 end fictionet_engine_dns

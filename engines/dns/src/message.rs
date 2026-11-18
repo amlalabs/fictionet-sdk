@@ -77,6 +77,12 @@ fn be16(bytes: &[u8], at: usize) -> u16 {
     ((octet(bytes, at) as u16) << 8) | (octet(bytes, at + 1) as u16)
 }
 
+/// The octets hold a whole header (RFC 1035 section 4.1.1, 12 octets) with
+/// QR clear: a query.
+pub fn query_header(bytes: &[u8]) -> bool {
+    (bytes.len() >= 12) & (octet(bytes, 2) < 128)
+}
+
 /// RFC 1035 section 2.3.3: ASCII letters compare without case.
 fn fold(byte: u8) -> u8 {
     if (byte >= 65) & (byte <= 90) {

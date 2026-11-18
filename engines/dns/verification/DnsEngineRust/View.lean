@@ -4,7 +4,7 @@ import DnsEngineRust.Rel
 
 `viewOf` reads the spec state off a translated engine as a function.
 `Rel` determines the spec state (`Rel.view_eq`), so the relation is an
-invariant of the engine state alone (`Inv`) together with `s = viewOf st`
+invariant of the engine state alone (`Inv`) together with `s = viewOf cfg st`
 (`rel_iff`). This is the `view` of the closing `Interface.Engine`.
 
 `zones`, `asked` and `nextHandle` are read as the spec's empty values,
@@ -16,7 +16,9 @@ open fictionet_engine_dns
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+set_option linter.unusedSectionVars false
+
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- The items of a queue, oldest first: the `len` slots from `head`,
 wrapping at `N`. -/
@@ -54,7 +56,7 @@ theorem queueContents_of_holds {T : Type} {N : Usize} {q : fictionet_core.queue.
   rw [hcongr, filterMap_range_getElem?]
 
 /-- The spec state the engine state shows. -/
-def viewOf (st : Dns L S A C Q P X) : DnsEngine.State :=
+noncomputable def viewOf (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) : DnsEngine.State :=
   { now := st.now.val
     zones := []
     lookups := (live st.lookups).map pendView
@@ -63,13 +65,13 @@ def viewOf (st : Dns L S A C Q P X) : DnsEngine.State :=
     rtts := (live st.rtts).map rttView
     draws := (st.draw.map drawView).toList
     opening := (st.opening.val.take st.opening_count.val).map openView
-    output := (queueContents st.output).map (outView st.lookups.rows)
+    output := (queueContents st.output).map (outView cfg st.lookups.rows)
     nextHandle := 0
     serverIdleOverride := st.server_idle.map (fun x => x.val) }
 
 /-- `Rel` is functional: the spec state is the one the engine shows. -/
-theorem Rel.view_eq {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
-    s = viewOf st := by
+theorem Rel.view_eq {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+    s = viewOf cfg st := by
   obtain ⟨xs, hx, hout, -⟩ := h.output
   cases s
   simp only [viewOf, DnsEngine.State.mk.injEq]
@@ -77,10 +79,10 @@ theorem Rel.view_eq {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     by rw [queueContents_of_holds hx]; exact hout, h.nextHandle, h.idle⟩
 
 /-- The relation's invariant on the engine state alone. -/
-def Inv (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) : Prop := Rel cfg st (viewOf st)
+def Inv (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) : Prop := Rel cfg st (viewOf cfg st)
 
-theorem rel_iff {st : Dns L S A C Q P X} {s : DnsEngine.State} :
-    Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st := by
+theorem rel_iff {st : Dns B L S A C Q P X} {s : DnsEngine.State} :
+    Rel cfg st s ↔ Inv cfg st ∧ s = viewOf cfg st := by
   constructor
   · intro h
     have he := h.view_eq
@@ -95,7 +97,7 @@ each one the row's current question. With
 `DnsEngine.Interface.reachable_attemptsCurrent` (every reachable spec state
 has this shape) the view stays right where the spec changes a question.
 `Rel` implies it, so it is not a separate field. -/
-theorem Rel.attemptsCurrent {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+theorem Rel.attemptsCurrent {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∀ p ∈ s.lookups, ∀ a ∈ p.attempts, a.question = p.current := by
   rw [h.lookups]
   intro p hp a ha

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.rtt_RttFor
@@ -62,11 +63,11 @@ def rtt.sole_send
   then ok (some sent)
   else ok none
 
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::rtt_mean]:
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::rtt_mean]:
     Source: 'engines/dns/src/rtt.rs' -/
 def rtt.Dns.rtt_mean
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (slot : Std.Usize) (route : Route) («local» : Endpoint) (remote : Endpoint)
   :
   Result (Option Std.U64)

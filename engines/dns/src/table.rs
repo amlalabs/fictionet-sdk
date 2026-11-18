@@ -5,7 +5,7 @@
 //! output queue gets the same two operations (`drop_outputs`,
 //! `queued_any`).
 
-use crate::{Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
+use crate::{Address, Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
 use fictionet_core::Queue;
 
 /// A test on rows of type `T`.
@@ -91,6 +91,15 @@ impl Test<Endpoint> for SameEndpoint {
     }
 }
 
+/// The address of this endpoint.
+pub struct AddressOf(pub Endpoint);
+
+impl Test<Address> for AddressOf {
+    fn test(&self, row: &Address) -> bool {
+        row.is_of(&self.0)
+    }
+}
+
 /// A lookup with this handle.
 pub struct HandleIs(pub u64);
 
@@ -103,8 +112,8 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for HandleIs {
 /// An output that writes on connection `key` (`Output.uses`).
 pub struct Uses(pub u64);
 
-impl Test<Queued> for Uses {
-    fn test(&self, row: &Queued) -> bool {
+impl<B> Test<Queued<B>> for Uses {
+    fn test(&self, row: &Queued<B>) -> bool {
         row.uses(self.0)
     }
 }
@@ -207,19 +216,23 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for OnTcp {
 /// A queued query of the lookup in slot `slot` (`clearQueries`).
 pub struct QueryFor(pub u16);
 
-impl Test<Queued> for QueryFor {
-    fn test(&self, row: &Queued) -> bool {
+impl<B> Test<Queued<B>> for QueryFor {
+    fn test(&self, row: &Queued<B>) -> bool {
         match row {
             Queued::Query { slot, .. } => *slot == self.0,
             Queued::Connect { .. } => false,
             Queued::Close { .. } => false,
             Queued::Failed { .. } => false,
+            Queued::Respond { .. } => false,
         }
     }
 }
 
 /// Keep the queued outputs `test` does not pick, in order.
-pub fn drop_outputs<K: Test<Queued>, const Q: usize>(output: &mut Queue<Queued, Q>, test: &K) {
+pub fn drop_outputs<B, K: Test<Queued<B>>, const Q: usize>(
+    output: &mut Queue<Queued<B>, Q>,
+    test: &K,
+) {
     let mut left = output.len();
     while left > 0 {
         match output.pop() {
@@ -236,8 +249,8 @@ pub fn drop_outputs<K: Test<Queued>, const Q: usize>(output: &mut Queue<Queued, 
 
 /// Whether a queued output is one `test` picks. The queue goes round once
 /// and keeps its order.
-pub fn queued_any<K: Test<Queued>, const Q: usize>(
-    output: &mut Queue<Queued, Q>,
+pub fn queued_any<B, K: Test<Queued<B>>, const Q: usize>(
+    output: &mut Queue<Queued<B>, Q>,
     test: &K,
 ) -> bool {
     let mut found = false;

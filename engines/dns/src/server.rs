@@ -1,0 +1,126 @@
+//! The server side (brief step 4): what the engine does with a message
+//! that arrives for one of its listeners. So far, a message the codec
+//! could not decode (`Transition.malformed`).
+
+use crate::message::{self, Octets};
+use crate::table::{self, Test};
+use crate::{Connection, Dns, Endpoint, Origin, Queued, Route};
+
+/// A connection with key `key` that a peer opened to one of these
+/// listeners (`listening` for TCP).
+struct ServedOn<const P: usize> {
+    key: u64,
+    listeners: [Endpoint; P],
+    count: usize,
+}
+
+impl<const P: usize> Test<Connection> for ServedOn<P> {
+    fn test(&self, row: &Connection) -> bool {
+        if row.key != self.key {
+            return false;
+        }
+        if row.client {
+            return false;
+        }
+        table::any(&self.listeners, self.count, &table::SameEndpoint(row.local))
+    }
+}
+
+impl<
+    B,
+    const L: usize,
+    const S: usize,
+    const A: usize,
+    const C: usize,
+    const Q: usize,
+    const P: usize,
+    const X: usize,
+> Dns<B, L, S, A, C, Q, P, X>
+{
+    /// `listening` (RFC 1035 section 4.2, RFC 7766 section 5): a datagram
+    /// to a listener, or a connection a peer opened to one.
+    fn listening(&self, route: &Route) -> bool {
+        match *route {
+            Route::Udp { local, .. } => self.config.listens(&local),
+            Route::Tcp { key } => table::any(
+                &self.connections,
+                self.connection_count,
+                &ServedOn {
+                    key,
+                    listeners: self.config.listeners,
+                    count: self.config.listener_count,
+                },
+            ),
+        }
+    }
+
+    /// `connected`: UDP always, TCP on a live connection.
+    fn connected(&self, route: &Route) -> bool {
+        match *route {
+            Route::Udp { .. } => true,
+            Route::Tcp { key } => self.has_connection(key),
+        }
+    }
+
+    /// The route a reply to a message on `route` goes back on
+    /// (`ServerRoute`, RFC 2181 section 4.1): the same connection, or the
+    /// reverse of the datagram's endpoints, from the listener's own address
+    /// when it is a unicast one and else from a unicast address of the
+    /// host with the listener's port. None only when the host has no
+    /// unicast address, which `Dns::new` rules out for a listener.
+    fn reply_route(&self, route: &Route) -> Option<Route> {
+        match *route {
+            Route::Tcp { key } => Some(Route::Tcp { key }),
+            Route::Udp { local, remote } => {
+                if self.config.is_unicast(&local) {
+                    return Some(Route::Udp { local, remote });
+                }
+                match self.config.reply_address(&remote) {
+                    None => None,
+                    Some(address) => Some(Route::Udp {
+                        local: Endpoint {
+                            addr: address.addr,
+                            wide: address.wide,
+                            port: local.port,
+                        },
+                        remote,
+                    }),
+                }
+            }
+        }
+    }
+
+    /// `Transition.malformed` and `malformedIgnored`: a message the codec
+    /// could not decode gets FORMERR when it came to a listener, on a live
+    /// route, with a whole header whose QR is clear (RFC 1035 section
+    /// 4.1.1, RFC 6891 section 7); anything else is dropped. The reply
+    /// carries the octets back for the codec to build it from. The driver
+    /// reserved room for it before reading the message (`ServerRoom`).
+    pub(crate) fn malformed(&mut self, route: Route, octets: B, opt_present: bool)
+    where
+        B: Octets,
+    {
+        if !self.listening(&route) {
+            return;
+        }
+        if !self.connected(&route) {
+            return;
+        }
+        if !message::query_header(octets.octets()) {
+            return;
+        }
+        match self.reply_route(&route) {
+            None => {}
+            Some(reply) => {
+                self.touch(route);
+                self.enqueue(Queued::Respond {
+                    route: reply,
+                    origin: Origin::Malformed {
+                        octets,
+                        opt_present,
+                    },
+                });
+            }
+        }
+    }
+}

@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,42 +22,43 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
+/-- [fictionet_engine_dns::Origin]
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive Origin (B : Type _) where
+| Malformed : B → Bool → Origin B
+
+/-- [fictionet_engine_dns::Output]
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive Output (B : Type _) where
+| Query : Route → Std.U16 → Question → Option Std.U16 → Output B
+| Connect : Endpoint → Endpoint → Output B
+| Close : Std.U64 → Output B
+| Failed : Std.U64 → Failure → Output B
+| Respond : Route → Origin B → Output B
+
 /-- [fictionet_engine_dns::Queued]
     Source: 'engines/dns/src/lib.rs' -/
 @[discriminant isize]
-inductive Queued where
-| Query : Route → Std.U16 → Std.U16 → Option Std.U16 → Queued
-| Connect : Endpoint → Endpoint → Queued
-| Close : Std.U64 → Queued
-| Failed : Std.U64 → Failure → Queued
+inductive Queued (B : Type _) where
+| Query : Route → Std.U16 → Std.U16 → Option Std.U16 → Queued B
+| Connect : Endpoint → Endpoint → Queued B
+| Close : Std.U64 → Queued B
+| Failed : Std.U64 → Failure → Queued B
+| Respond : Route → Origin B → Queued B
 
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Queued}::clone]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Queued.Insts.CoreCloneClone.clone (self : Queued) : Result Queued := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Queued}]
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Queued<B>}::uses]:
     Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Queued.Insts.CoreCloneClone : core.clone.Clone Queued := {
-  clone := Queued.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Queued}]
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Queued.Insts.CoreMarkerCopy : core.marker.Copy Queued := {
-  cloneInst := Queued.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::uses]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
+def Queued.uses
+  {B : Type _} (self : Queued B) (key : Std.U64) : Result Bool := do
   match self with
   | Queued.Query route _ _ _ => Route.is_tcp route key
   | Queued.Connect _ _ => ok false
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
+  | Queued.Respond route _ => Route.is_tcp route key
 
 end fictionet_engine_dns
