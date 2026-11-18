@@ -76,7 +76,7 @@ impl Aead for NoCipher {
     }
 }
 
-fn roundtrips<A: Aead>(cipher: A, peer: A, content: usize, iterations: u64) {
+fn roundtrips<A: Aead, const OWNED: bool>(cipher: A, peer: A, content: usize, iterations: u64) {
     let expansion = cipher.expansion();
     let mut send = Traffic::new(cipher, [9; NONCE], UsageLimit::Records(1 << 23)).unwrap();
     let mut recv = Traffic::new(peer, [9; NONCE], UsageLimit::Records(1 << 23)).unwrap();
@@ -88,9 +88,15 @@ fn roundtrips<A: Aead>(cipher: A, peer: A, content: usize, iterations: u64) {
         black_box(&mut send)
             .seal(23, wire, black_box(content), 0)
             .unwrap();
-        let opened = black_box(&mut recv).open(wire).unwrap();
-        black_box(opened);
+        if OWNED {
+            let (kind, plaintext) = black_box(&mut recv).open_owned(Piece::new(wire)).unwrap();
+            black_box((kind, plaintext));
+        } else {
+            let opened = black_box(&mut recv).open(wire).unwrap();
+            black_box(opened);
+        }
     }
+    assert_eq!(ALLOCATIONS.load(Ordering::Relaxed), before);
     print_measurement(started, before, iterations);
     println!("{} bytes per traffic direction", size_of::<Traffic<A>>());
 }
@@ -329,13 +335,19 @@ fn main() {
     let iterations = args.next().map_or(100_000, |arg| arg.parse().unwrap());
     let size = args.next().map_or(1460, |arg| arg.parse().unwrap());
     match mode {
-        "aes" => roundtrips(
+        "aes" => roundtrips::<_, false>(
             Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
             Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
             size,
             iterations,
         ),
-        "record" => roundtrips(NoCipher, NoCipher, size, iterations),
+        "aes-owned" => roundtrips::<_, true>(
+            Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
+            Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
+            size,
+            iterations,
+        ),
+        "record" => roundtrips::<_, false>(NoCipher, NoCipher, size, iterations),
         "reassembly" => reassemble(iterations),
         "hello" => parse_hello::<false>(iterations),
         "hello-split" => parse_hello::<true>(iterations),
