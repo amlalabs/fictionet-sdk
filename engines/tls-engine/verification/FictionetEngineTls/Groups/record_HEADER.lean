@@ -9,6 +9,7 @@ public import FictionetEngineTls.Groups.control_RecordAdmission
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.control_TransportSessionConnectionPTOutputN_admit_record
 public import FictionetEngineTls.Groups.record_FrameError
 public import FictionetEngineTls.Groups.record_CIPHERTEXT_LIMIT
 @[expose] public section

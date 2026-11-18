@@ -41,15 +41,12 @@ def write.ConnectionBWrite.warning_alert
     | some _ =>
       if description = 0#u8
       then
-        let v ←
-          alloc.vec.Vec.resize core.clone.CloneU8 self.state.fragment 0#usize
-            0#u8
         ok (o,
           {
             self
               with
               progress := { self.progress with write_closed := true },
-              state := { self.state with key := wk, fragment := v }
+              state := { self.state with key := wk }
           })
       else
         ok (o,

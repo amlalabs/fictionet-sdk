@@ -143,14 +143,14 @@ private theorem running (rep : TransportProofs.ReadRep live tr.now_ms tr.read st
 
 theorem pending_bound (rep : TransportProofs.Represents live view cfg tr spec) :
     spec.output.length ≤ cfg.outputLimit := by
-  obtain ⟨items, held, listed⟩ := rep.2.2.2
+  obtain ⟨items, held, listed, _⟩ := rep.2.2.2
   rw [rep.1, listed, List.length_map]
   exact held.2.1
 
 /-- Exact queue room for appending a known number of effects. -/
 theorem output_room (rep : TransportProofs.Represents live view cfg tr spec) (count : Usize) :
     Transport.output_room tr count = ok (decide (spec.output.length + count.val ≤ cfg.outputLimit)) := by
-  obtain ⟨items, held, listed⟩ := rep.2.2.2
+  obtain ⟨items, held, listed, _⟩ := rep.2.2.2
   have len := held.1
   have bound : tr.output.len.val ≤ N.val := held.1.trans_le held.2.1
   obtain ⟨free, sub, freeVal⟩ :=
@@ -170,7 +170,7 @@ theorem emit (rep : TransportProofs.Represents live view cfg tr spec)
           ⟨spec.connection, spec.output ++ [TransportProofs.effect view (.Protocol item)]⟩) ∧
     (cfg.outputLimit ≤ spec.output.length → Transport.emit tr item = ok (.Err item, tr)) := by
   have online := running rep.2.2.1 active
-  obtain ⟨cap, space, read, items, held, listed⟩ := rep
+  obtain ⟨cap, space, read, items, held, listed, outgoing⟩ := rep
   have size : tr.output.len.val = spec.output.length := by simpa [listed] using held.1
   refine ⟨?_, ?_⟩
   · intro room
@@ -178,7 +178,7 @@ theorem emit (rep : TransportProofs.Represents live view cfg tr spec)
     obtain ⟨r, q, run, good | full⟩ :=
       QueueProofs.push_spec _ _ held (transport.Effect.Protocol item)
     · obtain ⟨_, rfl, tail⟩ := good
-      refine ⟨{ tr with output := q }, ?_, cap, space, read, items ++ [.Protocol item], tail, ?_⟩
+      refine ⟨{ tr with output := q }, ?_, cap, space, read, items ++ [.Protocol item], tail, ?_, outgoing⟩
       · simp [Transport.emit, online, fictionet_core.queue.Queue.impl.len, below, run]
       · simp [listed]
     · rw [listed, List.length_map] at room
@@ -196,36 +196,45 @@ theorem change_cipher_spec_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     InputResult (Related octets rest other cfg) w k cfg rust spec .changeCipherSpec
       (TransportSessionConnectionPTOutputN.change_cipher_spec rust) := by
   have guard := ccs_allowed rep
+  obtain ⟨_, _, _, cursor⟩ := rep.2.2.2
+  have empty := TransportProofs.cursor_empty cursor
   have wire := ccs_wire w k services
   rcases spec with ⟨c, pending⟩
+  by_cases noOutgoing : c.outgoing = []
+  swap
+  · refine Or.inr ⟨by simp [TransportSessionConnectionPTOutputN.change_cipher_spec, empty, noOutgoing], ?_⟩
+    intro target step
+    cases step with
+    | input _ _ _ _ _ moved _ => cases moved with
+      | ccs _ _ _ outgoing => exact noOutgoing outgoing
   by_cases allowed : CcsAllowed cfg c
   · have safe := emit rep allowed.1 (Output.ChangeCipherSpec : Output E)
     by_cases room : pending.length < cfg.outputLimit
     · obtain ⟨next, ran, related⟩ := safe.1 room
       refine Or.inl ⟨next, ⟨c, pending ++ [.wire (w.recordBytes ⟨20, 0x0303, [1]⟩)]⟩, ?_, ?_, ?_⟩
-      · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, guard, allowed, ran,
+      · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, empty, noOutgoing, guard, allowed, ran,
           core.result.Result.is_ok]
       · simpa [allowed.1] using
           (TlsEngine.Transition.input c c pending _ .changeCipherSpec
-            (.ccs c allowed.1 allowed.2.1 allowed.2.2) (by simp [allowed.1]; omega) :
+            (.ccs c allowed.1 allowed.2.1 allowed.2.2 noOutgoing) (by simp [allowed.1]; omega) :
             TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input .changeCipherSpec) .silent _)
       · simpa [Related, TransportProofs.effect, output, wire] using related
     · have ran := safe.2 (Nat.le_of_not_lt room)
       refine Or.inr ⟨?_, ?_⟩
-      · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, guard, allowed, ran,
+      · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, empty, noOutgoing, guard, allowed, ran,
           core.result.Result.is_ok]
       · intro target step
         cases step with
         | input c d pending effects value move fits =>
           cases move with
-          | ccs active _ _ => simp [active] at fits; omega
+          | ccs active _ _ _ => simp [active] at fits; omega
   · refine Or.inr ⟨?_, ?_⟩
-    · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, guard, allowed]
+    · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, empty, noOutgoing, guard, allowed]
     · intro target step
       cases step with
       | input c d pending effects value move fits =>
         cases move with
-        | ccs active open_ window => exact allowed ⟨active, open_, window⟩
+        | ccs active open_ window _ => exact allowed ⟨active, open_, window⟩
 
 private instance (cfg : TlsEngine.Config) (c : TlsEngine.State) :
     Decidable (TlsEngine.ReadsRecords cfg c) := by

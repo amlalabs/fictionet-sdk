@@ -63,6 +63,7 @@ inductive input.Input (B : Type _) where
 | TransportFailure : input.Input B
 | InternalFailure : input.Input B
 | Tick : Std.U64 → input.Input B
+| Flush : input.Input B
 | Exporter :
   fictionet_core.byte_stream.octets.Octets B →
   Option (fictionet_core.byte_stream.octets.Octets B) →

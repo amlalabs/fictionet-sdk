@@ -181,7 +181,6 @@ fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [
                 state: Write {
                     key,
                     canceled: false,
-                    fragment: vec![1, 2],
                     state: (),
                 },
             },
@@ -272,7 +271,7 @@ fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
     assert!(matches!(t.next(), Some(Effect::CloseWrite)));
     assert!(!t.cancel());
     assert!(
-        matches!(t.read_state(), ReadState::Open(session) if session.state.progress.write_closed && session.state.state.canceled && session.state.state.fragment.is_empty())
+        matches!(t.read_state(), ReadState::Open(session) if session.state.progress.write_closed && session.state.state.canceled)
     );
     assert!(t.internal_failure());
     assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));

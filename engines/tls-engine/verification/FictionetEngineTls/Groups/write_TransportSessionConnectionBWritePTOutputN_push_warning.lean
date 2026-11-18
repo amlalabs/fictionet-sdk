@@ -7,6 +7,7 @@ public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.transport_SendCursor_is_empty
 public import FictionetEngineTls.Groups.transport_Transport_output_room
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
@@ -56,34 +57,38 @@ def write.TransportSessionConnectionBWritePTOutputN.warning_alert
   Result (Bool × (transport.Transport (transport.Session (control.Connection B
     (write.Write A S)) P T) (control.Output E) N))
   := do
-  let b ← transport.Transport.output_room self effects
+  let b ← transport.SendCursor.is_empty self.outgoing
   if b
   then
-    let (o, live_mut_back) ← transport.Transport.live_mut self
-    match o with
-    | none => let self1 := live_mut_back none
-              ok (false, self1)
-    | some session =>
-      let (alert, c) ←
-        write.ConnectionBWrite.warning_alert recordAeadInst session.state
-          description
-      match alert with
-      | none =>
-        let self1 := live_mut_back (some { session with state := c })
-        ok (false, self1)
-      | some alert1 =>
-        let self1 := live_mut_back (some { session with state := c })
-        let self2 ←
-          write.TransportSessionConnectionBWritePTOutputN.push_warning
-            recordAeadInst self1 (transport.Effect.Protocol
-            (control.Output.Alert alert1))
-        if description = 0#u8
-        then
-          let self3 ←
+    let b1 ← transport.Transport.output_room self effects
+    if b1
+    then
+      let (o, live_mut_back) ← transport.Transport.live_mut self
+      match o with
+      | none => let self1 := live_mut_back none
+                ok (false, self1)
+      | some session =>
+        let (alert, c) ←
+          write.ConnectionBWrite.warning_alert recordAeadInst session.state
+            description
+        match alert with
+        | none =>
+          let self1 := live_mut_back (some { session with state := c })
+          ok (false, self1)
+        | some alert1 =>
+          let self1 := live_mut_back (some { session with state := c })
+          let self2 ←
             write.TransportSessionConnectionBWritePTOutputN.push_warning
-              recordAeadInst self2 transport.Effect.CloseWrite
-          ok (true, self3)
-        else ok (true, self2)
+              recordAeadInst self1 (transport.Effect.Protocol
+              (control.Output.Alert alert1))
+          if description = 0#u8
+          then
+            let self3 ←
+              write.TransportSessionConnectionBWritePTOutputN.push_warning
+                recordAeadInst self2 transport.Effect.CloseWrite
+            ok (true, self3)
+          else ok (true, self2)
+    else ok (false, self)
   else ok (false, self)
 
 /-- [fictionet_engine_tls::write::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::close]:

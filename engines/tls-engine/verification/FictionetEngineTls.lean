@@ -11,6 +11,8 @@ public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.transport_SendCursor_is_empty
+public import FictionetEngineTls.Groups.control_TransportSessionConnectionPTOutputN_admit_record
 public import FictionetEngineTls.Groups.record_FrameError
 public import FictionetEngineTls.Groups.record_CIPHERTEXT_LIMIT
 public import FictionetEngineTls.Groups.record_HEADER
@@ -68,10 +70,11 @@ public import FictionetEngineTls.Groups.tickets_Tickets_insert
 public import FictionetEngineTls.Groups.tickets_Tickets_next_expiry
 public import FictionetEngineTls.Groups.tickets_Tickets_retained
 public import FictionetEngineTls.Groups.tickets_Tickets_remove_due
-public import FictionetEngineTls.Groups.transport_Transport_new
+public import FictionetEngineTls.Groups.transport_SendCursor_new
 public import FictionetEngineTls.Groups.transport_Transport_impl_now_ms
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
 public import FictionetEngineTls.Groups.transport_Transport_close_read
+public import FictionetEngineTls.Groups.transport_Transport_flush
 public import FictionetEngineTls.Groups.transport_Transport_push_terminal
 public import FictionetEngineTls.Groups.transport_Transport_is_open
 public import FictionetEngineTls.Groups.transport_TransportSessionEN_tick

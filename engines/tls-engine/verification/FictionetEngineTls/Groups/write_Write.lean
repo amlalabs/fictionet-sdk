@@ -25,7 +25,6 @@ namespace fictionet_engine_tls
 structure write.Write (A : Type _) (S : Type _) where
   key : record.WriteKey A
   canceled : Bool
-  fragment : alloc.vec.Vec Std.U8
   state : S
 
 end fictionet_engine_tls

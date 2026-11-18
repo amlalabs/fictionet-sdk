@@ -11,6 +11,7 @@ public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.transport_SendCursor_new
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
 public import FictionetEngineTls.Groups.transport_Transport_push_terminal
 public import FictionetEngineTls.Groups.write_Write
@@ -63,13 +64,19 @@ def write.TransportSessionConnectionBWritePTOutputN.finish_abort
   let output3 ←
     transport.Transport.push_terminal self output2 (transport.Effect.Failed
       description)
-  if close
-  then
-    let output4 ←
+  let output4 ←
+    if close
+    then
       transport.Transport.push_terminal self output3
         transport.Effect.CloseWrite
-    ok { self with read := transport.ReadState.Failed, output := output4 }
-  else ok { self with read := transport.ReadState.Failed, output := output3 }
+    else ok output3
+  let sc ← transport.SendCursor.new (control.Output E)
+  ok
+    {
+      self
+        with
+        read := transport.ReadState.Failed, output := output4, outgoing := sc
+    }
 
 /-- [fictionet_engine_tls::write::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::abort]:
     Source: 'engines/tls-engine/src/write.rs' -/
