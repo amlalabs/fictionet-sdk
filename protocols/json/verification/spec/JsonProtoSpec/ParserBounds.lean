@@ -144,6 +144,19 @@ theorem container_at_depth_limit (input : Slice U8) (position depth : Usize) (ki
     parse.value_end input position kind depth limits spelling = ok (.Err .DepthLimit) := by
   rcases container with rfl | rfl <;> simp [parse.value_end, full]
 
+private theorem push_parts_matches {capacity : Usize} (index : parse.Index capacity)
+    (kind : Kind) (span memberName : Span) (parent : Usize) :
+    parse.Index.push_parts index kind span memberName parent =
+      parse.Index.push index { Node.EMPTY with kind, span, «name» := memberName, parent } := by
+  simp only [parse.Index.push_parts, parse.Index.push, Node.EMPTY]
+
+private theorem predecessor_snapshot {capacity : Usize} (input : Slice U8)
+    (index : parse.Index capacity) (parent : Node) (memberName : Span) (spelling : Spelling) :
+    parse.child_predecessor input index
+        { Node.EMPTY with kind := parent.kind, first := parent.first, last := parent.last }
+        memberName spelling = parse.child_predecessor input index parent memberName spelling := by
+  simp only [parse.child_predecessor]
+
 /-- A successful child step reads the prefix and value, reserves a slot,
 finds the predecessor, links the node, and enters the new value. -/
 theorem child_stages {capacity : Usize} {index next : parse.Index capacity}
@@ -172,13 +185,19 @@ theorem child_stages {capacity : Usize} {index next : parse.Index capacity}
     obtain ⟨start, memberName⟩ := childStart
     dsimp only [uncurry] at parsed
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at parsed
-    obtain ⟨value, valueRead, rest⟩ := (bind_returns _ _ _).mp parsed
-    cases value with
+    obtain ⟨parts, partsRead, rest⟩ := (bind_returns _ _ _).mp parsed
+    cases parts with
     | Err e =>
         simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
-    | Ok node =>
+    | Ok parts =>
+      obtain ⟨kind, span⟩ := parts
+      let node : Node := { Node.EMPTY with kind, span }
+      have valueRead : parse.value input start cursor.depth limits spelling = ok (.Ok node) := by
+        simp only [parse.value, partsRead, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, node]
+        rfl
       simp only [bind_ok] at rest
       obtain ⟨⟨pushed, intermediate⟩, push, rest⟩ := (bind_returns _ _ _).mp rest
+      rw [push_parts_matches] at push
       dsimp only [uncurry] at rest
       cases pushed with
       | Err e =>
@@ -186,6 +205,7 @@ theorem child_stages {capacity : Usize} {index next : parse.Index capacity}
       | Ok child =>
         simp only [bind_ok] at rest
         obtain ⟨predecessor, found, rest⟩ := (bind_returns _ _ _).mp rest
+        rw [predecessor_snapshot] at found
         cases predecessor with
         | Err e =>
             simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
@@ -197,8 +217,13 @@ theorem child_stages {capacity : Usize} {index next : parse.Index capacity}
           have sameIndex : linked = next := congrArg Prod.snd pair
           have sameCursor : entered = following :=
             core.result.Result.Ok.inj (congrArg Prod.fst pair)
+          have enterValue :
+              parse.enter child { node with «name» := memberName, parent := cursor.parent }
+                cursor.depth = ok entered := by
+            rw [parse.enter]
+            exact enter
           exact ⟨parent, start, memberName, node, child, intermediate, previous, parentRead,
-            prefixRead, valueRead, push, found, sameIndex ▸ link, sameCursor ▸ enter⟩
+            prefixRead, valueRead, push, found, sameIndex ▸ link, sameCursor ▸ enterValue⟩
 
 /-- Each successful child insertion occupies one previously unused slot. -/
 theorem child_progress {capacity : Usize} {index next : parse.Index capacity}

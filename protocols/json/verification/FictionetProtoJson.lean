@@ -46,7 +46,8 @@ public import FictionetProtoJson.Groups.encode_utf8_form
 public import FictionetProtoJson.Groups.encode_utf8_loop
 public import FictionetProtoJson.Groups.encode_control_escape
 public import FictionetProtoJson.Groups.encode_short_escape
-public import FictionetProtoJson.Groups.lex_scan_string_loop
+public import FictionetProtoJson.Groups.lex_plain_string_byte
+public import FictionetProtoJson.Groups.lex_scan_string_reference_body_loop
 public import FictionetProtoJson.Groups.lex_NameOrder
 public import FictionetProtoJson.Groups.lex_Sign_Insts_CoreCloneClone_clone
 public import FictionetProtoJson.Groups.lex_Magnitude_Insts_CoreCloneClone_clone
@@ -79,8 +80,10 @@ public import FictionetProtoJson.Groups.parse_literal_loop
 public import FictionetProtoJson.Groups.parse_insert_before_loop
 public import FictionetProtoJson.Groups.parse_NO_NAME
 public import FictionetProtoJson.Groups.parse_Index_link
-public import FictionetProtoJson.Groups.parse_Index_push
+public import FictionetProtoJson.Groups.parse_Index_push_parts
 public import FictionetProtoJson.Groups.parse_Phase
+public import FictionetProtoJson.Groups.parse_Index_push
+public import FictionetProtoJson.Groups.parse_enter
 public import FictionetProtoJson.Groups.parse_finish
 public import FictionetProtoJson.Groups.parse_Cursor_Insts_CoreCloneClone_clone
 public import FictionetProtoJson.Groups.parse_Phase_Insts_CoreCloneClone_clone

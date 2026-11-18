@@ -103,18 +103,17 @@ private theorem value_end_progress {input : Slice U8} {start ending depth : Usiz
       have advances := advance_value addition
       exact ⟨by omega, by omega⟩
 
-private theorem value_row {input : Slice U8} {start depth : Usize} {kind : Kind}
-    {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
+private theorem value_parts_row {input : Slice U8} {start depth : Usize} {scannedKind kind : Kind}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
     (accepted : (do
-      let result ← parse.value_end input start kind depth limits mode
+      let result ← parse.value_end input start scannedKind depth limits mode
       let branch ← core.result.Result.Insts.CoreOpsTry.branch result
       match branch with
-      | .Continue ending => ok (core.result.Result.Ok { Node.EMPTY with kind, span := ⟨start, ending⟩ })
+      | .Continue ending => ok (core.result.Result.Ok (scannedKind, Span.mk start ending))
       | .Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Node
-          (core.convert.FromSame fictionet_proto_json.Error) residual) = ok (.Ok node)) :
-    node = { Node.EMPTY with kind, span := ⟨start, node.span.end⟩ } ∧
-      parse.value_end input start kind depth limits mode = ok (.Ok node.span.end) := by
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual (Kind × Span)
+          (core.convert.FromSame fictionet_proto_json.Error) residual) = ok (.Ok (kind, span))) :
+    span.start = start ∧ parse.value_end input start kind depth limits mode = ok (.Ok span.end) := by
   obtain ⟨result, computed, returned⟩ := (bind_returns _ _ _).mp accepted
   cases result with
   | Err _ =>
@@ -123,17 +122,18 @@ private theorem value_row {input : Slice U8} {start depth : Usize} {kind : Kind}
   | Ok last =>
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at returned
     have same := core.result.Result.Ok.inj (ok_injective returned)
-    subst node
+    have kinds : scannedKind = kind := congrArg Prod.fst same
+    have spans : Span.mk start last = span := congrArg Prod.snd same
+    subst kind
+    subst span
     exact ⟨rfl, computed⟩
 
-/-- Each accepted scalar or container opener yields a freshly initialized
-node with a nonempty span inside the source. -/
-theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
-    {node : Node} (accepted : parse.value input start depth limits mode = ok (.Ok node)) :
-    node = { Node.EMPTY with kind := node.kind, span := ⟨start, node.span.end⟩ } ∧
-      start.val < node.span.end.val ∧ node.span.end.val ≤ input.length := by
+private theorem value_parts_progress {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {kind : Kind} {span : Span}
+    (accepted : parse.value_parts input start depth limits mode = ok (.Ok (kind, span))) :
+    span.start = start ∧ start.val < span.end.val ∧ span.end.val ≤ input.length := by
   by_cases inside : start.val < input.length
-  · unfold parse.value at accepted
+  · unfold parse.value_parts at accepted
     obtain ⟨byte, _, accepted⟩ := (bind_returns _ _ _).mp accepted
     split at accepted
     case' h_8 =>
@@ -141,26 +141,48 @@ theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictio
       case' isTrue => split at accepted
     all_goals try (solve | simp at accepted)
     all_goals
-      obtain ⟨row, scanned⟩ := value_row accepted
-      have kind := congrArg Node.kind row
-      exact ⟨by rwa [kind], value_end_progress inside scanned⟩
+      obtain ⟨starts, scanned⟩ := value_parts_row accepted
+      exact ⟨starts, value_end_progress inside scanned⟩
   · have outside : input.val.length ≤ start.val := Nat.le_of_not_gt inside
     obtain ⟨byte, read, ⟨⟩⟩ := ok_value (parser_byte_spec input start)
     simp only [List.getElem?_eq_none outside, Option.getD_none] at read
-    unfold parse.value at accepted
+    unfold parse.value_parts at accepted
     rw [read, bind_ok] at accepted
     change ok (core.result.Result.Err fictionet_proto_json.Error.Syntax) =
-      ok (core.result.Result.Ok node) at accepted
+      ok (core.result.Result.Ok (kind, span)) at accepted
     have impossible : (core.result.Result.Err fictionet_proto_json.Error.Syntax :
-      core.result.Result Node fictionet_proto_json.Error) = .Ok node := ok_injective accepted
+      core.result.Result (Kind × Span) fictionet_proto_json.Error) = .Ok (kind, span) :=
+        ok_injective accepted
     cases impossible
+
+/-- Each accepted scalar or container opener yields a freshly initialized
+node with a nonempty span inside the source. -/
+theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    {node : Node} (accepted : parse.value input start depth limits mode = ok (.Ok node)) :
+    node = { Node.EMPTY with kind := node.kind, span := ⟨start, node.span.end⟩ } ∧
+      start.val < node.span.end.val ∧ node.span.end.val ≤ input.length := by
+  unfold parse.value at accepted
+  obtain ⟨parts, read, accepted⟩ := (bind_returns _ _ _).mp accepted
+  cases parts with
+  | Err _ =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+  | Ok parts =>
+    obtain ⟨kind, first, ending⟩ := parts
+    obtain ⟨sameStart, bounds⟩ := value_parts_progress read
+    have startEq : first = start := sameStart
+    subst first
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at accepted
+    have same := core.result.Result.Ok.inj (ok_injective accepted)
+    subst node
+    exact ⟨rfl, bounds⟩
 
 /-- Entering a freshly read value, including a container, puts the cursor
 immediately after the source bytes read for that value. -/
 theorem enter_position {slot depth : Usize} {node : Node} {cursor : parse.Cursor}
     (entered : parse.enter slot node depth = ok cursor) :
     cursor.position = node.span.end := by
-  simp only [parse.enter] at entered
+  simp only [parse.enter, parse.enter_parts] at entered
   cases kind : node.kind <;> simp only [kind] at entered
   all_goals
     first

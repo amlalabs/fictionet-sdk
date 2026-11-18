@@ -110,7 +110,7 @@ private theorem enter_in_index {capacity : Usize} {index : parse.Index capacity}
     {node : Node} {cursor : parse.Cursor} (entered : parse.enter slot node depth = ok cursor)
     (occupied : slot.val < index.len.val) (parent : node.parent = NO_NODE ∨ node.parent.val < index.len.val) :
     CursorInIndex index cursor := by
-  unfold parse.enter at entered
+  unfold parse.enter parse.enter_parts at entered
   unfold CursorInIndex
   cases kind : node.kind <;> simp only [kind] at entered
   all_goals

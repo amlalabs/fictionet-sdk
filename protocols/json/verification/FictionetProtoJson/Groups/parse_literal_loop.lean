@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
+public import FictionetProtoJson.Groups.Span
 public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_Mantissa_observe
@@ -117,12 +118,12 @@ def parse.value_end
         (Array.make 4#usize [ 116#u8, 114#u8, 117#u8, 101#u8 ]))
     parse.literal input start s
 
-/-- [fictionet_proto_json::parse::value]:
+/-- [fictionet_proto_json::parse::value_parts]:
     Source: 'protocols/json/src/parse.rs' -/
-def parse.value
+def parse.value_parts
   (input : Slice Std.U8) (start : Std.Usize) (depth : Std.Usize)
   (limits : Limits) (spelling : Spelling) :
-  Result (core.result.Result Node Error)
+  Result (core.result.Result (Kind × Span) Error)
   := do
   let i ← parse.byte input start
   match i with
@@ -131,87 +132,64 @@ def parse.value
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        {
-          Node.EMPTY
-            with
-            kind := Kind.Object, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.Object, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | 91#uscalar =>
     let r ← parse.value_end input start Kind.Array depth limits spelling
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        { Node.EMPTY with kind := Kind.Array, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.Array, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | 34#uscalar =>
     let r ← parse.value_end input start Kind.String depth limits spelling
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        {
-          Node.EMPTY
-            with
-            kind := Kind.String, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.String, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | 110#uscalar =>
     let r ← parse.value_end input start Kind.Null depth limits spelling
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        { Node.EMPTY with kind := Kind.Null, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.Null, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | 116#uscalar =>
     let r ← parse.value_end input start Kind.True depth limits spelling
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        { Node.EMPTY with kind := Kind.True, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.True, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | 102#uscalar =>
     let r ← parse.value_end input start Kind.False depth limits spelling
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        { Node.EMPTY with kind := Kind.False, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.False, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | 45#uscalar =>
     let r ← parse.value_end input start Kind.Number depth limits spelling
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        {
-          Node.EMPTY
-            with
-            kind := Kind.Number, span := { start, «end» := val }
-        })
+      ok (core.result.Result.Ok (Kind.Number, { start, «end» := val }))
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Node (core.convert.FromSame Error) residual
+        (Kind × Span) (core.convert.FromSame Error) residual
   | _ =>
     if 48#u8 <= i
     then
@@ -221,16 +199,28 @@ def parse.value
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
-          ok (core.result.Result.Ok
-            {
-              Node.EMPTY
-                with
-                kind := Kind.Number, span := { start, «end» := val }
-            })
+          ok (core.result.Result.Ok (Kind.Number, { start, «end» := val }))
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Node (core.convert.FromSame Error) residual
+            (Kind × Span) (core.convert.FromSame Error) residual
       else ok (core.result.Result.Err Error.Syntax)
     else ok (core.result.Result.Err Error.Syntax)
+
+/-- [fictionet_proto_json::parse::value]:
+    Source: 'protocols/json/src/parse.rs' -/
+def parse.value
+  (input : Slice Std.U8) (start : Std.Usize) (depth : Std.Usize)
+  (limits : Limits) (spelling : Spelling) :
+  Result (core.result.Result Node Error)
+  := do
+  let r ← parse.value_parts input start depth limits spelling
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (kind, span) := val
+    ok (core.result.Result.Ok { Node.EMPTY with kind, span })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Node (core.convert.FromSame Error) residual
 
 end fictionet_proto_json

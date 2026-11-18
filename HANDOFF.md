@@ -130,6 +130,42 @@ on Ryzen 9 9900X at x86-64-v3. It collected 21,970 samples for 70 bytes and
 The probe's slot count matches the large public benchmark. The small
 public benchmark uses 16 slots.
 
+## Plain JSON
+
+Merged `b1a78e6d67` at `a20b282345` for the protocol lane's added member,
+decimal and string proofs. The merge had no file conflicts. The open
+overlap is with the protocol lane's raw parser continuations and value
+progress work. This branch preserves the old result and state equations
+for callers of those proofs.
+
+The parser reads only the parent fields needed across a child insertion
+and writes parsed fields into the reserved slot. It uses a scalar inner
+loop for plain string bytes and retains a translated scalar reference.
+The owned `[Node; VALUES]` still requires full initialization in safe
+Rust. The initial-state theorem names that exact empty array. Removing
+the eager array fill requires a representation or caller-buffer change.
+
+Fastest Divan samples on Ryzen at x86-64-v3, in ns. The reference library
+columns are from the plain-candidate run.
+
+| Input | SDK baseline | SDK plain | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 199.7 | 129.7 | 215.4 | 159.7 |
+| 82 B | 207.5 | 137.4 | 193.4 | 148.4 |
+| 1,024 B | 2,423 | 1,401 | 3,621 | 1,785 |
+
+The 1,024-byte median was 2,313 ns for the candidate and 2,187 ns for
+`simd-json`. SDK instructions per 1,024-byte decode dropped from 71,598
+to 46,497. Baseline and release Rust tests and strict Clippy passed.
+
+`JsonProtoSpec.scan_string_loop_eq_reference` proves exact equality to the
+old scanner at every translated state, including its errors and spelling.
+`scan_plain_run_loop_prefix` proves the count and interval of a successful
+plain run. `JsonProtoSpec.Runtime.child_stages` still states the original
+sequence of operations. The slot-write and parent-field proofs discharge
+that statement, including aliased synthetic cursors. The full JSON
+`lake build --wfail` and selected parser and scanner axiom audits passed.
+
 ## Open, in order
 
 1. The Mac gate for `736a8a8e97` exited 2 before compilation. Its reused
@@ -138,7 +174,6 @@ public benchmark uses 16 slots.
    `88f8b851d5` is queued with the runner's stale-directory fix. The Apple
    M4 hardware tests are assigned to the coordinator.
 2. Verify the base64url commit on the Mac and collect the Apple M4 numbers.
-3. Optimize the JSON parser and string paths, rebuild their proofs, and
-   compare the new measurements to the baseline.
+3. Add the sixteen-byte string scan and measure it against the plain run.
 
 The existing checksum worktree owns its plain Rust optimization and proofs.
