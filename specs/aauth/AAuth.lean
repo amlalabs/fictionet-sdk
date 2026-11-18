@@ -1,4 +1,5 @@
-import AAuth.Ambiguities
-import AAuth.Examples
-import AAuth.Proofs
-import AAuth.Trace
+module
+
+public import AAuth.Ambiguities
+public import AAuth.Proofs
+public import AAuth.Work

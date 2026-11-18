@@ -1,4 +1,8 @@
-import Std
+module
+
+public import Std
+
+@[expose] public section
 
 namespace AAuth
 
@@ -209,7 +213,7 @@ structure Revocation where
 inductive Body (f : Formats) where
   | authorize (scope : Option f.Scope) (account : Option Name)
   | authorizeOperations (operations : OperationSet) (scope : Option f.Scope) (account : Option Name)
-  | invoke (call : Call f) (delivery : Delivery)
+  | invoke (call : Call f)
   | resourcePoll (pending : Name)
   | fetch (uri : Name)
   | issue (request : Issue f)
@@ -288,6 +292,7 @@ structure Interface (f : Formats) where
   signedAuth : AuthClaims f → f.Jose
   loadDocument : R3Ref → Option (Document f)
   createProposal : Call f → Option (Document f)
+  chooseDelivery : Call f → Delivery := fun _ => .hold202
   validDocument : Document f → Prop
   documentOK : ∀ d, Decidable (validDocument d)
   sameParameters : Call f → Call f → Prop

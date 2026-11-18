@@ -1,4 +1,8 @@
-import AAuth.Agent
+module
+
+public import AAuth.Agent
+
+@[expose] public section
 
 namespace AAuth
 
