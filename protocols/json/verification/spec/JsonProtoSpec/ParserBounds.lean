@@ -254,7 +254,7 @@ private theorem returns_admissible {α : Type} (value : α) (property : Prop) :
 
 end
 
-private theorem finish_preserves_index {capacity : Usize} {index final : parse.Index capacity}
+theorem finish_preserves_index {capacity : Usize} {index final : parse.Index capacity}
     {input : Slice U8} {position : Usize} {spelling : Spelling}
     (finished : parse.finish input index position spelling = ok (.Ok final)) : final = index := by
   unfold parse.finish at finished
