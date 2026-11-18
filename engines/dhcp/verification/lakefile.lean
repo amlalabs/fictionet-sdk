@@ -160,6 +160,9 @@ DHCPRELEASE. -/
 /-- The whole step: `step_spec`, every action. -/
 @[default_target] lean_lib DhcpClientStep
 
+/-- The closing theorem: `client_start` and `client_step`. -/
+@[default_target] lean_lib DhcpClientClose
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
