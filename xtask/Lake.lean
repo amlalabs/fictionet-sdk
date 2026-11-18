@@ -47,6 +47,51 @@ private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folde
     loaded := loaded.push (folder, pkg)
   return ws
 
+/-- The module a build output is for: its path below the output folder, up to
+the first dot of the file name (`A/B.olean.hash` is for `A.B`). -/
+private def outputModule (components : List String) : Name :=
+  match components.reverse with
+  | [] => .anonymous
+  | file :: folders =>
+    (folders.reverse ++ [(file.splitOn ".").headD file]).foldl Name.str .anonymous
+
+/-- Removes the outputs under `dir` of modules the package does not build from
+a source file it has, and says which. `pre` is the path of `dir` below the
+package's output folder. -/
+private partial def removeStaleOutputs (pkg : Package) (dir : FilePath) (pre : List String) :
+    IO Unit := do
+  unless ← dir.isDir do return
+  for entry in ← dir.readDir do
+    if ← entry.path.isDir then
+      removeStaleOutputs pkg entry.path (pre ++ [entry.fileName])
+    else
+      let mod := outputModule (pre ++ [entry.fileName])
+      let current ← match pkg.findTargetModule? mod with
+        | some module => module.leanFile.pathExists
+        | none => pure false
+      unless current do
+        IO.println s!"removing {entry.path}: no source of {pkg.baseName} builds module {mod}"
+        IO.FS.removeFile entry.path
+
+-- A module's outputs stay in a package's build folder after its source is
+-- renamed or deleted: Lake never removes them. The axiom check imports
+-- modules by search path, the first folder holding the name winning. After
+-- `Machine.lean` became `UdpMachine.lean`, the UDP package's old `Machine`
+-- outputs came before core's `Machine` on a dependent's path, so one source
+-- loaded under both names and its declarations twice.
+-- Each repository package's build folder is kept to the modules it builds
+-- from its own sources, so every module name has one source file. The Lake
+-- packages folder and the Aeneas library are outside the repository.
+private def keepCurrentOutputs (ws : Workspace) : IO Unit := do
+  let packagesDir ← if ← ws.root.pkgsDir.pathExists then IO.FS.realPath ws.root.pkgsDir
+    else pure ws.root.pkgsDir
+  for pkg in ws.packages do
+    let folder ← IO.FS.realPath pkg.dir
+    if pkg.baseName == `aeneas || folder.toString.startsWith (packagesDir.toString ++ "/") then
+      continue
+    removeStaleOutputs pkg pkg.leanLibDir []
+    removeStaleOutputs pkg pkg.irDir []
+
 private def requestLine (input : IO.FS.Stream) : IO String := do
   return (← input.getLine).dropSuffix "\n" |>.toString
 
@@ -287,6 +332,7 @@ script verify args do
       for pkg in ws.packages do
         if pkg.baseName == `aeneas && (← IO.FS.realPath pkg.dir).toString != library then
           throw <| IO.userError s!"{pkg.dir}: expected the pinned Aeneas Lean library at {library}"
+    keepCurrentOutputs ws
     pure ws
   catch error =>
     reply.putStrLn s!"\n{token}:configuration-error"

@@ -3,6 +3,7 @@ import DnsProgress
 import DnsReaderAdmission
 import UdpEngineSpec
 import TcpEngineSpec
+import ByteStream.Slicing
 
 /-!
 Interface agreement between the DNS engine spec and its neighbors: the UDP
@@ -34,12 +35,20 @@ are total on `UdpSpec.Delivery` and `TcpSpec.Effect`):
   each connection name, the octets TCP delivered and DNS has not read, the
   writes TCP has not accepted, the open it made and the admission it
   granted. `dns_accepts_tcp`: every input it hands DNS is one the engine
-  accepts. A SEND hands TCP the write as an owned range (`ownedRange`);
-  TCP accepts it by taking that range, with no answer
-  (`tcp_room_accepts`), or refuses it for lack of send-buffer room and
-  leaves it with the adapter (`tcp_full_refuses`). `refused_write_kept`,
-  `refused_write_retried`: a refused SEND keeps the connection and is
-  offered again when TCP has room for it, the same octets once.
+  accepts. The adapter cuts each write into segments of at most its
+  segment limit (`segments`, with the shared `ByteStream.Transfer.cut`),
+  and one SEND hands TCP one segment as a range of the write's own buffer
+  (`ownedRange`). TCP accepts a segment by taking that range, with no
+  answer (`tcp_room_accepts`), or refuses it for lack of send-buffer room
+  and leaves it with the adapter (`tcp_full_refuses`). `refused_write_kept`,
+  `refused_write_retried`, `refused_segment_retried`: a refused SEND keeps
+  the connection and is offered again when TCP has room for it, the same
+  octets once. `segments_contents`, `segments_fit`: the segments are the
+  write's octets, in order, and each fits. `write_completes`,
+  `dns_write_queued`: whenever TCP's send buffer drains after a refusal
+  (`Drained`), every write, up to the largest DNS-over-TCP message, is
+  queued in TCP whole and in order, and the adapter moves it to the
+  accepted writes.
   `pipelined_frames_after_backpressure`: two frames in
   one delivery wait through a zero-room poll and reach DNS in order.
   `admit_accepts`, `admit_refuses`, `reserved_established`,
@@ -187,8 +196,9 @@ theorem udpSend_some {l r : Endpoint} (hl : Endpoint.Valid l) (hr : Endpoint.Val
     by simp only [udpSend, hla, hra], bytes_octets out, rfl, rfl, ?_, hra'⟩
   simp only [Option.map_some, hla']
 
-/-- A DNS write as the owned range a SEND hands TCP. The adapter holds each
-write in its own buffer of exactly the write's size. -/
+/-- A DNS write as an owned range. The adapter holds each write in its own
+buffer of exactly the write's size; each segment a SEND hands TCP is a
+range of that buffer and keeps its full charge (`ByteStream.Transfer.cut`). -/
 def ownedRange (b : Bytes) : ByteStream.Service.Range := ⟨b, b.length⟩
 
 /-- TCP's send buffer has room for `b` beside the unsent and the
@@ -201,8 +211,8 @@ def SendRoom (t : TcpSpec.Tcb) (b : Bytes) : Prop :=
 inductive TcpCall where
   /-- Active OPEN from a local socket to a remote one. -/
   | connect (binding : TcpSpec.Binding)
-  /-- SEND on a named connection. -/
-  | write (connection : Nat) (octets : List UInt8)
+  /-- SEND of one owned range on a named connection. -/
+  | write (connection : Nat) (range : ByteStream.Service.Range)
   /-- CLOSE of a named connection. -/
   | close (connection : Nat)
   /-- Admit the incoming connection TCP holds pending under this name. -/
@@ -214,6 +224,9 @@ inductive TcpCall where
 inductive Destination where
   | udp (send : UdpSpec.Send)
   | tcp (call : TcpCall)
+  /-- A write on a TCP connection, which the adapter cuts into SENDs
+  (`LinkEvent.write`). -/
+  | tcpWrite (connection : Nat) (octets : Bytes)
   | caller (handle : Nat) (result : Result)
 
 /-- The neighbor that takes each output, with the octets `out` the host
@@ -222,8 +235,8 @@ name. -/
 def destination : Output → Bytes → Option Destination
   | .query (.udp l r) _, out => (udpSend l r out).map .udp
   | .respond (.udp l r) _ _ _ _, out => (udpSend l r out).map .udp
-  | .query (.tcp key) _, out => some (.tcp (.write key out))
-  | .respond (.tcp key) _ _ _ _, out => some (.tcp (.write key out))
+  | .query (.tcp key) _, out => some (.tcpWrite key out)
+  | .respond (.tcp key) _ _ _ _, out => some (.tcpWrite key out)
   | .connect l r, _ =>
     match tcpAddress l.addr, tcpSocket r with
     | some la, some rs => some (.tcp (.connect ⟨some la, UInt16.ofNat l.port.val, some rs⟩))
@@ -292,14 +305,14 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
     TcpSpec.HostStep src h
       (match call with
       | .connect binding => h.open fresh binding true config src choice
-      | .write key out => h.command key (.write (ownedRange out) false) src choice
+      | .write key range => h.command key (.write range false) src choice
       | .close key => h.command key .close src choice
       | .accept key => h.command key (.accept iss) src choice
       | .reject key => h.command key .reject src choice) := by
   cases call with
   | connect binding => exact .open h fresh binding true config choice settings allowed
-  | write key out =>
-    exact .command h key (.write (ownedRange out) false) choice rfl hchoice
+  | write key range =>
+    exact .command h key (.write range false) choice rfl hchoice
       (fun _ _ _ => True.intro)
       (fun c member => .inl (batch c member))
   | close key =>
@@ -312,31 +325,33 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
     exact .command h key .reject choice rfl hchoice (fun _ _ _ => True.intro)
       (fun c member => .inl (batch c member))
 
-/-- TCP accepts a DNS write by taking its owned range: on a connection that
-takes SENDs, a nonempty write with send-buffer room is queued exactly, and
-TCP answers nothing (RFC 9293 section 3.9.1.2, immediate local
-acceptance). -/
-theorem tcp_room_accepts (t : TcpSpec.Tcb) (choice : TcpSpec.Choice) (out : Bytes)
-    (nonempty : out ≠ []) (writable : TcpSpec.writable t.state)
-    (notClosing : t.closeQueued = false) (room : SendRoom t out) :
-    TcpSpec.stepCore t choice (.write (ownedRange out) false) =
-      ({ t with unsent := t.unsent ++ out }, [], false) := by
+/-- TCP accepts a segment of a DNS write by taking its owned range: on a
+connection that takes SENDs, a nonempty segment with send-buffer room is
+queued exactly, and TCP answers nothing (RFC 9293 section 3.9.1.2,
+immediate local acceptance). A whole write is the range `ownedRange out`. -/
+theorem tcp_room_accepts (t : TcpSpec.Tcb) (choice : TcpSpec.Choice)
+    (seg : ByteStream.Service.Range)
+    (nonempty : seg.bytes ≠ []) (writable : TcpSpec.writable t.state)
+    (notClosing : t.closeQueued = false) (room : SendRoom t seg.bytes) :
+    TcpSpec.stepCore t choice (.write seg false) =
+      ({ t with unsent := t.unsent ++ seg.bytes }, [], false) := by
   have state : ¬(t.state = .listen ∨ t.state = .pending) := by
     cases h : t.state <;> simp_all [TcpSpec.writable]
   unfold SendRoom at room
-  simp [TcpSpec.stepCore, ownedRange, state, writable, notClosing, nonempty, room]
+  simp [TcpSpec.stepCore, state, writable, notClosing, nonempty, room]
 
-/-- Without send-buffer room TCP refuses the write with `error resources`
+/-- Without send-buffer room TCP refuses the segment with `error resources`
 and changes nothing: the range stays with the adapter. -/
-theorem tcp_full_refuses (t : TcpSpec.Tcb) (choice : TcpSpec.Choice) (out : Bytes)
-    (nonempty : out ≠ []) (writable : TcpSpec.writable t.state)
-    (notClosing : t.closeQueued = false) (full : ¬ SendRoom t out) :
-    TcpSpec.stepCore t choice (.write (ownedRange out) false) =
+theorem tcp_full_refuses (t : TcpSpec.Tcb) (choice : TcpSpec.Choice)
+    (seg : ByteStream.Service.Range)
+    (nonempty : seg.bytes ≠ []) (writable : TcpSpec.writable t.state)
+    (notClosing : t.closeQueued = false) (full : ¬ SendRoom t seg.bytes) :
+    TcpSpec.stepCore t choice (.write seg false) =
       (t, [.error .resources], false) := by
   have state : ¬(t.state = .listen ∨ t.state = .pending) := by
     cases h : t.state <;> simp_all [TcpSpec.writable]
   unfold SendRoom at full
-  simp [TcpSpec.stepCore, ownedRange, state, writable, notClosing, nonempty, full]
+  simp [TcpSpec.stepCore, state, writable, notClosing, nonempty, full]
 
 /-! ## Up: what each output of the layers below becomes -/
 
@@ -408,16 +423,21 @@ effect becomes a DNS input.
   frame, and only while DNS has room (`linkSlots`). Complete pipelined
   frames wait here through a zero-room interval and are read on a later
   poll, also after the peer's end of stream (RFC 7766 section 6.2.1.1).
-* `writes`: DNS writes TCP has not accepted, oldest first, each an owned
-  range the adapter holds. A SEND transfers the head range to TCP. TCP
-  accepts it by taking it, with an empty answer, and refuses a SEND that
-  does not fit its send buffer with `error resources`, keeping the
-  connection (`TcpSpec.stepCore`, `.write`). TCP sends no notice when room
-  returns; the adapter is offered `sendRoom` when TCP's send buffer has
-  room for the head write (`SendRoom`), and then offers the same octets
-  again. At most one SEND is outstanding, so one range at a time crosses
-  to TCP. Only TCP's answer to the write decides the
-  write's outcome. Transport termination is TCP's `reset` or `closed`; TCP
+* `writes`: DNS writes TCP has not wholly accepted, oldest first, each an
+  owned range the adapter holds; `sent` counts the octets of the head
+  write TCP already took. A DNS-over-TCP message can be 2 + 65535 octets
+  (RFC 1035 section 4.2.2, RFC 7766 section 8), more than TCP's default
+  send capacity, so the adapter cuts the rest of the head write to its
+  `segment` limit (`headSegment`, `ByteStream.Transfer.cut`) and a SEND
+  transfers that one segment to TCP. TCP accepts it by taking it, with an
+  empty answer, and refuses a SEND that does not fit its send buffer with
+  `error resources`, keeping the connection (`TcpSpec.stepCore`,
+  `.write`). TCP sends no notice when room returns; the adapter is offered
+  `sendRoom` when TCP's send buffer has room for the head segment
+  (`SendRoom`), and then offers the same octets again. At most one SEND is
+  outstanding, so one range at a time crosses to TCP, and only one write
+  is in flight. Only TCP's answers to the segments decide the write's
+  outcome: the write is accepted when TCP took its last segment. Transport termination is TCP's `reset` or `closed`; TCP
   sends one of them with every asynchronous error.
 * `client`: the adapter made the open. A failed or ended open becomes
   `connectFailed` for exactly that open's endpoints.
@@ -451,7 +471,12 @@ structure Link where
   unread : Bytes := []
   eof : Bool := false
   writes : List Bytes := []
-  /-- TCP refused the head write for lack of room. -/
+  /-- The octets of the head write TCP has taken. -/
+  sent : Nat := 0
+  /-- The most octets one SEND hands TCP: trusted configuration, at most
+  TCP's send capacity (65535 by default). -/
+  segment : Nat := 16384
+  /-- TCP refused the head segment for lack of room. -/
   blocked : Bool := false
   /-- DNS closed; TCP's CLOSE follows the waiting writes. -/
   closing : Bool := false
@@ -462,10 +487,10 @@ structure Link where
 
 /-- What happens on one connection name. -/
 inductive LinkEvent where
-  /-- TCP's answer to the SEND of the head write: empty when TCP took the
+  /-- TCP's answer to the SEND of the head segment: empty when TCP took the
   range, or an error. -/
   | writeAnswer (answer : List TcpSpec.Effect)
-  /-- TCP's send buffer has room for the head write (`SendRoom`). -/
+  /-- TCP's send buffer has room for the head segment (`SendRoom`). -/
   | sendRoom
   /-- TCP's answer to the active OPEN. -/
   | openAnswer (effect : TcpSpec.Effect)
@@ -512,24 +537,42 @@ def Link.lost (k : Link) : List Input :=
 
 def Link.finish (k : Link) : Link := { k with ended := true, reserved := false }
 
-/-- TCP's answer to the SEND of the head write. An empty answer is TCP
-taking the range: the head write is accepted, and the next waiting write
-is sent, or the CLOSE that waited for the writes. `error resources` keeps
-the write for a retry; any other error ends the name. -/
+/-- The SEND the head write needs next: the next at most `segment` octets
+after the `sent` octets TCP took, cut from the write's own buffer (the
+range `ownedRange h` with its first `sent` octets gone). -/
+def Link.headSegment (k : Link) : Option ByteStream.Service.Range :=
+  match k.writes with
+  | h :: _ => (ByteStream.Transfer.cut k.segment ⟨h.drop k.sent, h.length⟩).map Prod.fst
+  | [] => none
+
+/-- The SEND of the head segment, if there is one. -/
+def Link.sendHead (k : Link) : List TcpCall :=
+  match k.headSegment with
+  | some r => [.write k.key r]
+  | none => []
+
+/-- TCP's answer to the SEND of the head segment. An empty answer is TCP
+taking the range. If octets of the head write remain, the next segment is
+sent. Otherwise the head write is accepted, and the first segment of the
+next waiting write is sent, or the CLOSE that waited for the writes.
+`error resources` keeps the segment for a retry; any other error ends the
+name. -/
 def Link.answer (k : Link) : List TcpSpec.Effect → Link × List Input × List TcpCall
   | [] =>
     match k.writes with
     | h :: t =>
       if k.ended = false then
-        match t with
-        | h' :: _ =>
-          ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [],
-            [.write k.key h'])
-        | [] =>
-          if k.closing = true then
-            (({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }).finish,
-              [], [.close k.key])
-          else ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [], [])
+        match ByteStream.Transfer.cut k.segment ⟨h.drop k.sent, h.length⟩ with
+        | some (front, some _) =>
+          let k' : Link := { k with sent := k.sent + front.bytes.length, blocked := false }
+          (k', [], k'.sendHead)
+        | some (_, none) =>
+          let k' : Link :=
+            { k with writes := t, sent := 0, blocked := false, accepted := k.accepted ++ [h] }
+          match t with
+          | _ :: _ => (k', [], k'.sendHead)
+          | [] => if k.closing = true then (k'.finish, [], [.close k.key]) else (k', [], [])
+        | none => (k, [], [])
       else (k, [], [])
     | [] => (k, [], [])
   | [.error .resources] =>
@@ -574,20 +617,18 @@ noncomputable def Link.step (cfg : Config) (host : Host) (s : State) (reserved :
     if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
   | .effect _ => (k, [], [])
   | .sendRoom =>
-    match k.writes with
-    | h :: _ =>
-      if k.ended = false ∧ k.blocked = true then
-        ({ k with blocked := false }, [], [.write k.key h])
-      else (k, [], [])
-    | [] => (k, [], [])
+    if k.ended = false ∧ k.blocked = true then ({ k with blocked := false }, [], k.sendHead)
+    else (k, [], [])
   | .writeAnswer answer => k.answer answer
   | .openAnswer (.error _) =>
     if k.ended = false ∧ k.up = false then (k.finish, k.lost, []) else (k, [], [])
   | .openAnswer _ => (k, [], [])
   | .write octets =>
     if k.ended = false then
-      ({ k with writes := k.writes ++ [octets], submitted := k.submitted ++ [octets] }, [],
-        if k.writes = [] then [.write k.key octets] else [])
+      if k.writes = [] then
+        let k' : Link := { k with writes := [octets], sent := 0, submitted := k.submitted ++ [octets] }
+        (k', [], k'.sendHead)
+      else ({ k with writes := k.writes ++ [octets], submitted := k.submitted ++ [octets] }, [], [])
     else (k, [], [])
   | .close =>
     if k.ended = false then
@@ -780,17 +821,42 @@ theorem refused_write_kept (cfg : Config) (host : Host) (s : State) (reserved : 
       ({ k with blocked := true }, [], []) := by
   simp [Link.step, Link.answer, hk, hw]
 
+/-- A write no longer than the segment limit is one segment: its whole
+owned range. -/
+theorem cut_whole {limit : Nat} {out : Bytes} (nonempty : out ≠ [])
+    (small : out.length ≤ limit) :
+    ByteStream.Transfer.cut limit ⟨out, out.length⟩ = some (ownedRange out, none) := by
+  have positive : 0 < limit := by
+    have := List.length_pos_iff.mpr nonempty
+    omega
+  simp [ByteStream.Transfer.cut, ByteStream.Transfer.remainder, ownedRange, positive, nonempty,
+    List.take_of_length_le small, List.drop_eq_nil_of_le small]
+
+/-- A refused segment is offered again, the same range, when TCP has room
+for it: the refusal and `sendRoom` change nothing but the SEND, which is
+the head segment again. -/
+theorem refused_segment_retried (cfg : Config) (host : Host) (k : Link)
+    (hk : k.ended = false) (hw : k.writes ≠ []) (s₀ s₁ : State) (r₀ r₁ : Nat) :
+    k.run cfg host [(s₀, r₀, .writeAnswer [.error .resources]), (s₁, r₁, .sendRoom)] =
+      ({ k with blocked := false }, [], k.sendHead) := by
+  simp [Link.run, Link.step, Link.answer, hk, hw]
+  rfl
+
 /-- The refused write is offered again, the same octets, when TCP has room
 for it, and it is accepted once: TCP taking the range (an empty answer)
-moves exactly those octets from the waiting writes to the accepted ones. -/
+moves exactly those octets from the waiting writes to the accepted ones.
+A write that fits one segment crosses as its whole owned range. -/
 theorem refused_write_retried (cfg : Config) (host : Host) (k : Link) (hk : k.ended = false)
     (hc : k.closing = false) (out : Bytes) (hw : k.writes = [out])
+    (hs : k.sent = 0) (nonempty : out ≠ []) (small : out.length ≤ k.segment)
     (s₀ s₁ s₂ : State) (r₀ r₁ r₂ : Nat) :
     k.run cfg host [(s₀, r₀, .writeAnswer [.error .resources]),
         (s₁, r₁, .sendRoom), (s₂, r₂, .writeAnswer [])] =
       ({ k with writes := [], blocked := false, accepted := k.accepted ++ [out] }, [],
-        [.write k.key out]) := by
-  simp [Link.run, Link.step, Link.answer, hk, hw, hc]
+        [.write k.key (ownedRange out)]) := by
+  have whole := cut_whole nonempty small
+  cases k
+  simp_all [Link.run, Link.step, Link.answer, Link.sendHead, Link.headSegment]
 
 /-- The same run against TCP itself: the adapter's SEND of `out` is refused
 by a TCP without send-buffer room and changes nothing there; once TCP has
@@ -798,6 +864,7 @@ room, the repeated SEND queues exactly `out` in TCP, and TCP's answers,
 fed back to the adapter, move `out` to the accepted writes, once. -/
 theorem refused_write_retried_tcp (cfg : Config) (host : Host) (k : Link)
     (hk : k.ended = false) (hc : k.closing = false) (out : Bytes) (hw : k.writes = [out])
+    (hs : k.sent = 0) (small : out.length ≤ k.segment)
     (nonempty : out ≠ []) (t₀ t₁ : TcpSpec.Tcb) (c₀ c₁ : TcpSpec.Choice)
     (w₀ : TcpSpec.writable t₀.state) (n₀ : t₀.closeQueued = false) (full : ¬ SendRoom t₀ out)
     (w₁ : TcpSpec.writable t₁.state) (n₁ : t₁.closeQueued = false) (room : SendRoom t₁ out)
@@ -808,9 +875,478 @@ theorem refused_write_retried_tcp (cfg : Config) (host : Host) (k : Link)
         (s₁, r₁, .sendRoom),
         (s₂, r₂, .writeAnswer (TcpSpec.stepCore t₁ c₁ (.write (ownedRange out) false)).2.1)] =
       ({ k with writes := [], blocked := false, accepted := k.accepted ++ [out] }, [],
-        [.write k.key out]) := by
-  rw [tcp_full_refuses t₀ c₀ out nonempty w₀ n₀ full, tcp_room_accepts t₁ c₁ out nonempty w₁ n₁ room]
-  exact ⟨rfl, rfl, refused_write_retried cfg host k hk hc out hw s₀ s₁ s₂ r₀ r₁ r₂⟩
+        [.write k.key (ownedRange out)]) := by
+  rw [tcp_full_refuses t₀ c₀ (ownedRange out) nonempty w₀ n₀ full,
+    tcp_room_accepts t₁ c₁ (ownedRange out) nonempty w₁ n₁ room]
+  exact ⟨rfl, rfl,
+    refused_write_retried cfg host k hk hc out hw hs nonempty small s₀ s₁ s₂ r₀ r₁ r₂⟩
+
+/-! ### Writes larger than a segment: cut, queued whole, completed -/
+
+/-- The SENDs a range of a write needs: cut in order to the segment limit
+with the shared `ByteStream.Transfer.cut`, each keeping the write's full
+buffer charge. -/
+def segments (limit : Nat) (span : ByteStream.Service.Range) : List ByteStream.Service.Range :=
+  match _taken : ByteStream.Transfer.cut limit span with
+  | none => []
+  | some (front, none) => [front]
+  | some (front, some rest) => front :: segments limit rest
+termination_by span.bytes.length
+decreasing_by
+  have := ByteStream.Transfer.cut_shortens _taken
+  simpa [ByteStream.Transfer.remainingBytes] using this
+
+/-- The segments are the octets, in order. -/
+theorem segments_contents {limit : Nat} (positive : 0 < limit) :
+    ∀ span : ByteStream.Service.Range,
+      ByteStream.Transfer.contents (segments limit span) = span.bytes := by
+  intro span
+  induction hn : span.bytes.length using Nat.strong_induction_on generalizing span with
+  | _ n ih =>
+    rw [segments]
+    split
+    · rename_i none
+      unfold ByteStream.Transfer.cut at none
+      split at none
+      · cases none
+      · rename_i blocked
+        have empty : span.bytes = [] := by
+          by_contra nonempty
+          exact blocked ⟨positive, nonempty⟩
+        simp [ByteStream.Transfer.contents, empty]
+    · rename_i front taken
+      have := ByteStream.Transfer.cut_conserves taken
+      simpa [ByteStream.Transfer.contents, ByteStream.Transfer.remainingBytes] using this
+    · rename_i front rest taken
+      have conserved := ByteStream.Transfer.cut_conserves taken
+      have shorter := ByteStream.Transfer.cut_shortens taken
+      simp only [ByteStream.Transfer.remainingBytes, Option.map_some, Option.getD_some]
+        at conserved shorter
+      have tail := ih rest.bytes.length (hn ▸ shorter) rest rfl
+      simp only [ByteStream.Transfer.contents, List.flatMap_cons] at tail ⊢
+      rw [tail, conserved]
+
+/-- The segments of what a cut left over. -/
+def restSegments (limit : Nat) :
+    Option ByteStream.Service.Range → List ByteStream.Service.Range
+  | none => []
+  | some tail => segments limit tail
+
+/-- Every segment fits the per-range limits: nonempty, at most the segment
+limit, and charged to a buffer within the backing limit. -/
+theorem segments_fit {limits : ByteStream.Ownership.Limits} :
+    ∀ span : ByteStream.Service.Range, span.backing ≤ limits.backing →
+      ∀ r ∈ segments limits.segment span, r.footprint.Fits limits := by
+  intro span
+  induction hn : span.bytes.length using Nat.strong_induction_on generalizing span with
+  | _ n ih =>
+    intro backing r member
+    rw [segments] at member
+    split at member
+    · cases member
+    · rename_i front taken
+      simp only [List.mem_singleton] at member
+      subst member
+      exact ByteStream.Transfer.cut_fits backing taken
+    · rename_i front rest taken
+      rcases List.mem_cons.mp member with same | member
+      · subst same
+        exact ByteStream.Transfer.cut_fits backing taken
+      · have shorter := ByteStream.Transfer.cut_shortens taken
+        simp only [ByteStream.Transfer.remainingBytes, Option.map_some, Option.getD_some]
+          at shorter
+        have same := (ByteStream.Transfer.cut_bounds taken).2.2.2.2 rest rfl
+        exact ih rest.bytes.length (hn ▸ shorter) rest rfl (same ▸ backing) r member
+
+/-- Every segment of a write fits TCP: nonempty, and, with the segment
+limit at most TCP's send capacity, it has room in a drained send buffer. -/
+theorem segments_fit_tcp {limit : Nat} {span : ByteStream.Service.Range}
+    {r : ByteStream.Service.Range} (member : r ∈ segments limit span) (t : TcpSpec.Tcb)
+    (fits : limit ≤ t.sendCapacity) (empty : t.unsent = []) (acked : t.sndNext = t.sndUna) :
+    r.bytes ≠ [] ∧ r.bytes.length ≤ limit ∧ SendRoom t r.bytes := by
+  have fit := segments_fit (limits := ⟨0, 0, limit, span.backing⟩) span (Nat.le_refl _) r member
+  obtain ⟨positive, size, _⟩ := fit
+  change 0 < r.bytes.length at positive
+  change r.bytes.length ≤ limit at size
+  refine ⟨List.length_pos_iff.mp positive, size, ?_⟩
+  unfold SendRoom
+  simp only [empty, acked, List.length_nil, Int.sub_self, Int.toNat_zero]
+  omega
+
+/-- TCP's send buffer drained from `t` to `t'`: everything queued was sent
+and acknowledged, the capacity is the same, and the connection still takes
+SENDs. -/
+def Drained (t t' : TcpSpec.Tcb) : Prop :=
+  t'.unsent = [] ∧ t'.sndNext = t'.sndUna ∧ t'.sendCapacity = t.sendCapacity ∧
+    TcpSpec.writable t'.state ∧ t'.closeQueued = false
+
+/-- One SEND of the adapter and TCP's step on it. -/
+structure Round where
+  before : TcpSpec.Tcb
+  range : ByteStream.Service.Range
+  after : TcpSpec.Tcb
+  answer : List TcpSpec.Effect
+
+/-- TCP took the range: its answer is empty. -/
+def Round.taken (r : Round) : Bool := r.answer.isEmpty
+
+/-- The adapter and TCP after a run of SENDs: the adapter's events, the
+inputs DNS got and the calls TCP got from them, and every SEND with TCP's
+step on it. -/
+structure Pumped where
+  link : Link
+  tcb : TcpSpec.Tcb
+  events : List LinkEvent
+  inputs : List Input
+  calls : List TcpCall
+  rounds : List Round
+
+/-- The adapter's SEND of the head segment against TCP, `n` times. TCP
+steps on the segment (`TcpSpec.stepCore`), and its answer goes back to the
+adapter. If TCP refused it, TCP's send buffer drains to `drain` of TCP's
+state, the adapter is offered `sendRoom`, and TCP steps on the repeated
+SEND. -/
+noncomputable def pump (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (choice : TcpSpec.Choice) (drain : TcpSpec.Tcb → TcpSpec.Tcb) :
+    Nat → Link → TcpSpec.Tcb → Pumped
+  | 0, k, t => ⟨k, t, [], [], [], []⟩
+  | n + 1, k, t =>
+    match k.headSegment with
+    | none => ⟨k, t, [], [], [], []⟩
+    | some seg =>
+      let r := TcpSpec.stepCore t choice (.write seg false)
+      let a := k.step cfg host s reserved (.writeAnswer r.2.1)
+      match r.2.1 with
+      | [] =>
+        let p := pump cfg host s reserved choice drain n a.1 r.1
+        ⟨p.link, p.tcb, .writeAnswer r.2.1 :: p.events, a.2.1 ++ p.inputs, a.2.2 ++ p.calls,
+          ⟨t, seg, r.1, r.2.1⟩ :: p.rounds⟩
+      | _ =>
+        let t' := drain r.1
+        let b := a.1.step cfg host s reserved .sendRoom
+        let r' := TcpSpec.stepCore t' choice (.write seg false)
+        let c := b.1.step cfg host s reserved (.writeAnswer r'.2.1)
+        let p := pump cfg host s reserved choice drain n c.1 r'.1
+        ⟨p.link, p.tcb, .writeAnswer r.2.1 :: .sendRoom :: .writeAnswer r'.2.1 :: p.events,
+          a.2.1 ++ b.2.1 ++ c.2.1 ++ p.inputs, a.2.2 ++ b.2.2 ++ c.2.2 ++ p.calls,
+          ⟨t, seg, r.1, r.2.1⟩ :: ⟨t', seg, r'.1, r'.2.1⟩ :: p.rounds⟩
+
+/-- The pumped run is the adapter's own run on its events. -/
+theorem pump_run (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (choice : TcpSpec.Choice) (drain : TcpSpec.Tcb → TcpSpec.Tcb) :
+    ∀ n k t, k.run cfg host ((pump cfg host s reserved choice drain n k t).events.map
+        fun e => (s, reserved, e)) =
+      ((pump cfg host s reserved choice drain n k t).link,
+        (pump cfg host s reserved choice drain n k t).inputs,
+        (pump cfg host s reserved choice drain n k t).calls)
+  | 0, k, t => by simp [pump, Link.run]
+  | n + 1, k, t => by
+    rw [pump]
+    split
+    · simp [Link.run]
+    · dsimp only
+      split
+      · simp only [List.map, Link.run, pump_run cfg host s reserved choice drain n]
+      · simp only [List.map, Link.run, pump_run cfg host s reserved choice drain n,
+          List.append_assoc]
+
+/-- Every round is TCP's own step on the range the adapter sent. -/
+theorem pump_rounds_tcp (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (choice : TcpSpec.Choice) (drain : TcpSpec.Tcb → TcpSpec.Tcb) :
+    ∀ n k t, ∀ rd ∈ (pump cfg host s reserved choice drain n k t).rounds,
+      rd.after = (TcpSpec.stepCore rd.before choice (.write rd.range false)).1 ∧
+        rd.answer = (TcpSpec.stepCore rd.before choice (.write rd.range false)).2.1
+  | 0, k, t => by simp [pump]
+  | n + 1, k, t => by
+    rw [pump]
+    split
+    · simp
+    · dsimp only
+      split
+      · intro rd member
+        rcases List.mem_cons.mp member with same | member
+        · subst same; exact ⟨rfl, rfl⟩
+        · exact pump_rounds_tcp cfg host s reserved choice drain n _ _ rd member
+      · intro rd member
+        rcases List.mem_cons.mp member with same | member
+        · subst same; exact ⟨rfl, rfl⟩
+        rcases List.mem_cons.mp member with same | member
+        · subst same; exact ⟨rfl, rfl⟩
+        · exact pump_rounds_tcp cfg host s reserved choice drain n _ _ rd member
+
+/-- After a cut that leaves octets, the rest is the head write without the
+octets TCP took. -/
+theorem cut_rest {limit sent : Nat} {out : Bytes} {front tail : ByteStream.Service.Range}
+    (taken : ByteStream.Transfer.cut limit ⟨out.drop sent, out.length⟩ = some (front, some tail)) :
+    tail = ⟨out.drop (sent + front.bytes.length), out.length⟩ ∧
+      sent + front.bytes.length < out.length := by
+  have conserved := ByteStream.Transfer.cut_conserves taken
+  simp only [ByteStream.Transfer.remainingBytes, Option.map_some, Option.getD_some] at conserved
+  have backing := (ByteStream.Transfer.cut_bounds taken).2.2.2.2 tail rfl
+  have nonempty : tail.bytes ≠ [] := by
+    unfold ByteStream.Transfer.cut ByteStream.Transfer.remainder at taken
+    split at taken
+    · split at taken
+      · cases taken
+      · cases taken
+        simp_all
+    · cases taken
+  have bytes : tail.bytes = out.drop (sent + front.bytes.length) := by
+    have := congrArg (List.drop front.bytes.length) conserved
+    rw [List.drop_left, List.drop_drop] at this
+    rw [this, Nat.add_comm]
+  have lengths := congrArg List.length conserved
+  simp only [List.length_append, List.length_drop] at lengths
+  have := List.length_pos_iff.mpr nonempty
+  refine ⟨?_, by omega⟩
+  cases tail
+  simp_all
+
+/-- TCP taking the head segment of a sole write: with octets left, `sent`
+grows by the segment and the next segment is sent; otherwise the write is
+accepted and nothing more is sent. -/
+theorem answer_taken {k : Link} {out : Bytes} (hk : k.ended = false) (hc : k.closing = false)
+    (hw : k.writes = [out]) {front : ByteStream.Service.Range}
+    {rest : Option ByteStream.Service.Range}
+    (taken : ByteStream.Transfer.cut k.segment ⟨out.drop k.sent, out.length⟩ =
+      some (front, rest)) :
+    k.answer [] =
+      match rest with
+      | some _ =>
+        ({ k with sent := k.sent + front.bytes.length, blocked := false }, [],
+          ({ k with sent := k.sent + front.bytes.length, blocked := false } : Link).sendHead)
+      | none =>
+        ({ k with writes := [], sent := 0, blocked := false, accepted := k.accepted ++ [out] },
+          [], []) := by
+  cases rest <;> simp [Link.answer, hw, hk, hc, taken]
+
+/-- Progress. A sole waiting write whose head segment is outstanding, on a
+TCP that takes SENDs with a segment limit at most its send capacity: if
+TCP's send buffer drains after every refusal (`Drained`), then within as
+many rounds as octets remain, TCP has taken every remaining octet. The
+ranges TCP took are exactly the write's remaining segments, in order, so
+TCP queued exactly the remaining octets; every SEND TCP got is one the
+adapter issued, in order; TCP appended each taken range to its unsent
+octets; DNS got no input; and the adapter holds the write as accepted. -/
+theorem write_completes (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (choice : TcpSpec.Choice) (drain : TcpSpec.Tcb → TcpSpec.Tcb)
+    (drains : ∀ t : TcpSpec.Tcb, TcpSpec.writable t.state → t.closeQueued = false →
+      Drained t (drain t))
+    (out : Bytes) :
+    ∀ (n : Nat) (k : Link) (t : TcpSpec.Tcb), k.ended = false → k.closing = false →
+      k.writes = [out] → k.sent < out.length → 0 < k.segment →
+      k.segment ≤ t.sendCapacity → TcpSpec.writable t.state → t.closeQueued = false →
+      out.length - k.sent ≤ n →
+      let p := pump cfg host s reserved choice drain n k t
+      p.link = { k with writes := [], sent := 0, blocked := false,
+                        accepted := k.accepted ++ [out] } ∧
+        p.inputs = [] ∧
+        (p.rounds.filter Round.taken).map Round.range =
+          segments k.segment ⟨out.drop k.sent, out.length⟩ ∧
+        p.rounds.map (fun rd => TcpCall.write k.key rd.range) = k.sendHead ++ p.calls ∧
+        ∀ rd ∈ p.rounds, rd.range ∈ segments k.segment ⟨out.drop k.sent, out.length⟩ ∧
+          (rd.taken = true → rd.after.unsent = rd.before.unsent ++ rd.range.bytes) := by
+  intro n
+  induction n with
+  | zero =>
+    intro k t _ _ _ hs _ _ _ _ fuel
+    omega
+  | succ n ih =>
+    intro k t hk hc hw hs positive fits w nc fuel
+    have nonempty : (out.drop k.sent) ≠ [] := by
+      intro empty
+      rw [List.drop_eq_nil_iff] at empty
+      omega
+    obtain ⟨seg, rest, taken⟩ := ByteStream.Transfer.cut_exists (span := ⟨out.drop k.sent, out.length⟩)
+      positive nonempty
+    have head : k.headSegment = some seg := by simp [Link.headSegment, hw, taken]
+    have send : k.sendHead = [.write k.key seg] := by simp [Link.sendHead, head]
+    have segs : segments k.segment ⟨out.drop k.sent, out.length⟩ =
+        seg :: restSegments k.segment rest := by
+      rw [segments]
+      split
+      · rename_i none
+        rw [taken] at none
+        cases none
+      · rename_i front same
+        rw [taken] at same
+        cases same
+        rfl
+      · rename_i front tail same
+        rw [taken] at same
+        cases same
+        rfl
+    have segFits := (ByteStream.Transfer.cut_bounds taken).1
+    have segBytes : seg.bytes ≠ [] := List.length_pos_iff.mp segFits
+    have segSmall := (ByteStream.Transfer.cut_bounds taken).2.1
+    have headIn : seg ∈ segments k.segment ⟨out.drop k.sent, out.length⟩ := by
+      rw [segs]; exact List.mem_cons_self
+    -- TCP took `seg` from TCB `tb`: the rest of the run on link `kb`.
+    have afterTake : ∀ (kb : Link) (tb : TcpSpec.Tcb), kb.ended = false →
+        kb.closing = false → kb.writes = [out] → kb.sent = k.sent → kb.segment = k.segment →
+        kb.key = k.key → k.segment ≤ tb.sendCapacity → TcpSpec.writable tb.state →
+        tb.closeQueued = false →
+        let a := kb.step cfg host s reserved (.writeAnswer [])
+        let p := pump cfg host s reserved choice drain n a.1
+          { tb with unsent := tb.unsent ++ seg.bytes }
+        p.link = { kb with writes := [], sent := 0, blocked := false,
+                           accepted := kb.accepted ++ [out] } ∧
+          a.2.1 ++ p.inputs = [] ∧
+          (p.rounds.filter Round.taken).map Round.range = restSegments k.segment rest ∧
+          p.rounds.map (fun rd => TcpCall.write k.key rd.range) = a.2.2 ++ p.calls ∧
+          ∀ rd ∈ p.rounds, rd.range ∈ segments k.segment ⟨out.drop k.sent, out.length⟩ ∧
+            (rd.taken = true → rd.after.unsent = rd.before.unsent ++ rd.range.bytes) := by
+      intro kb tb hkb hcb hwb hsb hgb hkey fitsb wb nb
+      have takenb : ByteStream.Transfer.cut kb.segment ⟨out.drop kb.sent, out.length⟩ =
+          some (seg, rest) := by rw [hsb, hgb]; exact taken
+      have ans := answer_taken hkb hcb hwb takenb
+      have stepAns : kb.step cfg host s reserved (.writeAnswer []) = kb.answer [] := by
+        simp only [Link.step]
+      dsimp only
+      rw [stepAns, ans]
+      cases rest with
+      | none =>
+        have done : ({ kb with writes := [], sent := 0, blocked := false,
+                               accepted := kb.accepted ++ [out] } : Link).headSegment = none :=
+          rfl
+        cases n with
+        | zero => simp [pump, restSegments]
+        | succ m => simp [pump, done, restSegments]
+      | some tail =>
+        obtain ⟨tailEq, more⟩ := cut_rest taken
+        have sub := ih { kb with sent := kb.sent + seg.bytes.length, blocked := false }
+          { tb with unsent := tb.unsent ++ seg.bytes } hkb hcb hwb
+          (by simp only [hsb]; exact more) (by simp only [hgb]; exact positive)
+          (by simp only [hgb]; exact fitsb) wb nb (by simp only [hsb]; omega)
+        dsimp only at sub
+        obtain ⟨l1, l2, l3, l4, l5⟩ := sub
+        have tailSegs : segments kb.segment ⟨out.drop (kb.sent + seg.bytes.length), out.length⟩ =
+            segments k.segment tail := by rw [tailEq, hsb, hgb]
+        refine ⟨l1, by simpa using l2, ?_, ?_, ?_⟩
+        · rw [l3, tailSegs]; rfl
+        · rw [← hkey, l4]
+        · intro rd member
+          obtain ⟨inSegs, app⟩ := l5 rd member
+          refine ⟨?_, app⟩
+          rw [segs]
+          apply List.mem_cons_of_mem
+          show rd.range ∈ segments k.segment tail
+          rw [← tailSegs]
+          exact inSegs
+    dsimp only
+    by_cases room : SendRoom t seg.bytes
+    · have step := tcp_room_accepts t choice seg segBytes w nc room
+      have after := afterTake k t hk hc hw rfl rfl rfl fits w nc
+      dsimp only at after
+      obtain ⟨l1, l2, l3, l4, l5⟩ := after
+      rw [pump]
+      simp only [head, step]
+      refine ⟨l1, l2, ?_, ?_, ?_⟩
+      · rw [List.filter_cons_of_pos (by rfl), List.map_cons, l3, segs]
+      · rw [List.map_cons, l4, send]
+        rfl
+      · intro rd member
+        rcases List.mem_cons.mp member with same | member
+        · subst same
+          exact ⟨headIn, fun _ => rfl⟩
+        · exact l5 rd member
+    · have refuse := tcp_full_refuses t choice seg segBytes w nc room
+      obtain ⟨d1, d2, d3, d4, d5⟩ := drains t w nc
+      have room' : SendRoom (drain t) seg.bytes := by
+        unfold SendRoom
+        simp only [d1, d2, d3, List.length_nil, Int.sub_self, Int.toNat_zero]
+        omega
+      have step' := tcp_room_accepts (drain t) choice seg segBytes d4 d5 room'
+      have hw' : k.writes ≠ [] := by simp [hw]
+      have blocked := refused_write_kept cfg host s reserved k hk hw'
+      have retried : ({ k with blocked := true } : Link).step cfg host s reserved .sendRoom =
+          ({ k with blocked := false }, [], k.sendHead) := by
+        simp [Link.step, hk]
+        rfl
+      have after := afterTake { k with blocked := false } (drain t) hk hc hw rfl rfl rfl
+        (by rw [d3]; exact fits) d4 d5
+      dsimp only at after
+      obtain ⟨l1, l2, l3, l4, l5⟩ := after
+      rw [pump]
+      simp only [head, refuse, blocked, retried, step']
+      refine ⟨l1, by simpa using l2, ?_, ?_, ?_⟩
+      · rw [List.filter_cons_of_neg (by simp [Round.taken]), List.filter_cons_of_pos (by rfl),
+          List.map_cons, l3, segs]
+      · rw [List.map_cons, List.map_cons, l4, send]
+        rfl
+      · intro rd member
+        rcases List.mem_cons.mp member with same | member
+        · subst same
+          exact ⟨headIn, fun h => by simp [Round.taken] at h⟩
+        rcases List.mem_cons.mp member with same | member
+        · subst same
+          exact ⟨headIn, fun _ => rfl⟩
+        · exact l5 rd member
+
+/-- Every message up to the largest DNS-over-TCP message is queued whole.
+DNS writes a frame (a 2-octet length and up to 65535 octets, RFC 1035
+section 4.2.2) on a link with no waiting write; the adapter SENDs its first
+segment at once. Against a TCP that takes SENDs, with a positive segment
+limit at most its send capacity, and whose send buffer drains after every
+refusal, the run of at most as many rounds as the frame has octets ends
+with the frame accepted and no write waiting. The ranges TCP took are the
+frame's segments, so TCP queued exactly the frame's octets, in order; each
+segment fits the limits and has room in a drained TCP; every SEND TCP got
+is one the adapter issued, in order; TCP appended each taken range to its
+unsent octets; and DNS got no input. -/
+theorem dns_write_queued (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (choice : TcpSpec.Choice) (drain : TcpSpec.Tcb → TcpSpec.Tcb)
+    (drains : ∀ t : TcpSpec.Tcb, TcpSpec.writable t.state → t.closeQueued = false →
+      Drained t (drain t))
+    (k : Link) (hk : k.ended = false) (hc : k.closing = false) (hw : k.writes = [])
+    (positive : 0 < k.segment) (b : Bytes) (size : b.length < 2 ^ 16)
+    (t : TcpSpec.Tcb) (fits : k.segment ≤ t.sendCapacity) (w : TcpSpec.writable t.state)
+    (nc : t.closeQueued = false) :
+    let out := Dns.tcpFrame b
+    let first := k.step cfg host s reserved (.write out)
+    let p := pump cfg host s reserved choice drain out.length first.1 t
+    first.2.1 ++ p.inputs = [] ∧
+      p.link.writes = [] ∧ p.link.accepted = k.accepted ++ [out] ∧ p.link.ended = false ∧
+      ByteStream.Transfer.contents ((p.rounds.filter Round.taken).map Round.range) = out ∧
+      (∀ rd ∈ p.rounds, rd.range.footprint.Fits ⟨0, 0, k.segment, out.length⟩ ∧
+        (∀ t' : TcpSpec.Tcb, k.segment ≤ t'.sendCapacity → t'.unsent = [] →
+          t'.sndNext = t'.sndUna → SendRoom t' rd.range.bytes)) ∧
+      p.rounds.map (fun rd => TcpCall.write k.key rd.range) = first.2.2 ++ p.calls ∧
+      (∀ rd ∈ p.rounds,
+        rd.after = (TcpSpec.stepCore rd.before choice (.write rd.range false)).1 ∧
+        rd.answer = (TcpSpec.stepCore rd.before choice (.write rd.range false)).2.1 ∧
+        (rd.taken = true → rd.after.unsent = rd.before.unsent ++ rd.range.bytes)) := by
+  dsimp only
+  have frameLength : (Dns.tcpFrame b).length = 2 + b.length := by
+    simp [Dns.tcpFrame, Dns.beBytes]
+    omega
+  let k' : Link :=
+    { k with writes := [Dns.tcpFrame b], sent := 0, submitted := k.submitted ++ [Dns.tcpFrame b] }
+  have firstEq : k.step cfg host s reserved (.write (Dns.tcpFrame b)) = (k', [], k'.sendHead) := by
+    simp [Link.step, hk, hw, k']
+  rw [firstEq]
+  dsimp only
+  have done := write_completes cfg host s reserved choice drain drains (Dns.tcpFrame b)
+    (Dns.tcpFrame b).length k' t hk hc rfl (by show 0 < _; omega) positive fits w nc
+    (by omega)
+  dsimp only at done
+  obtain ⟨l1, l2, l3, l4, l5⟩ := done
+  have l3' : ((pump cfg host s reserved choice drain (Dns.tcpFrame b).length k' t).rounds.filter
+      Round.taken).map Round.range = segments k.segment (ownedRange (Dns.tcpFrame b)) := l3
+  have l5' : ∀ rd ∈ (pump cfg host s reserved choice drain (Dns.tcpFrame b).length k' t).rounds,
+      rd.range ∈ segments k.segment (ownedRange (Dns.tcpFrame b)) ∧
+        (rd.taken = true → rd.after.unsent = rd.before.unsent ++ rd.range.bytes) := l5
+  refine ⟨by simpa using l2, by rw [l1], by rw [l1], by rw [l1]; exact hk, ?_, ?_, l4, ?_⟩
+  · rw [l3']; exact segments_contents positive _
+  · intro rd member
+    have inSegs := (l5' rd member).1
+    refine ⟨segments_fit (limits := ⟨0, 0, k.segment, (Dns.tcpFrame b).length⟩)
+      (ownedRange (Dns.tcpFrame b)) (Nat.le_refl _) rd.range inSegs, ?_⟩
+    intro t' fits' empty acked
+    exact (segments_fit_tcp inSegs t' fits' empty acked).2.2
+  · intro rd member
+    obtain ⟨r1, r2⟩ := pump_rounds_tcp cfg host s reserved choice drain _ _ _ rd member
+    exact ⟨r1, r2, (l5' rd member).2⟩
 
 /-- Every write the adapter has seen is accepted by TCP or still waiting,
 in the order DNS wrote it. -/
@@ -825,21 +1361,58 @@ theorem step_writesAgree (cfg : Config) (host : Host) (s : State) (reserved : Na
   link_cases ev
   all_goals simp_all [Link.finish]
 
-/-- A SEND the adapter issues carries the write now at the head of the
+theorem sendHead_mem {k : Link} {j : Nat} {x : ByteStream.Service.Range}
+    (hx : TcpCall.write j x ∈ k.sendHead) : j = k.key ∧ k.headSegment = some x := by
+  unfold Link.sendHead at hx
+  split at hx
+  · rename_i r hr
+    simp only [List.mem_singleton, TcpCall.write.injEq] at hx
+    obtain ⟨rfl, rfl⟩ := hx
+    exact ⟨rfl, hr⟩
+  · cases hx
+
+/-- A segment of a write: the octets from some offset inside it, at most
+`limit` of them, as a range of the write's own buffer. -/
+def SegmentOf (limit : Nat) (w : Bytes) (x : ByteStream.Service.Range) : Prop :=
+  ∃ n < w.length, x = ⟨(w.drop n).take limit, w.length⟩
+
+theorem headSegment_of {k : Link} {x : ByteStream.Service.Range}
+    (h : k.headSegment = some x) : ∃ w ∈ k.writes, SegmentOf k.segment w x := by
+  unfold Link.headSegment at h
+  split at h
+  · rename_i w _ hw
+    refine ⟨w, by simp [hw], ?_⟩
+    rw [Option.map_eq_some_iff] at h
+    obtain ⟨⟨front, rest⟩, taken, rfl⟩ := h
+    unfold ByteStream.Transfer.cut at taken
+    split at taken
+    · rename_i ready
+      cases taken
+      refine ⟨k.sent, ?_, rfl⟩
+      have nonempty := ready.2
+      simp only [ne_eq, List.drop_eq_nil_iff, Nat.not_le] at nonempty
+      exact nonempty
+    · cases taken
+  · cases h
+
+/-- A SEND the adapter issues carries the segment now at the head of the
 waiting writes, so the octets TCP sees are ones DNS wrote. -/
 theorem step_write_call (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
-    (ev : LinkEvent) {j : Nat} {x : Bytes}
+    (ev : LinkEvent) {j : Nat} {x : ByteStream.Service.Range}
     (hx : TcpCall.write j x ∈ (k.step cfg host s reserved ev).2.2) :
-    j = k.key ∧ (k.step cfg host s reserved ev).1.writes.head? = some x := by
+    j = k.key ∧ (k.step cfg host s reserved ev).1.headSegment = some x := by
   revert hx
   link_cases ev
   all_goals intro hx
   all_goals first
     | exact absurd hx List.not_mem_nil
     | (simp at hx; done)
-    | (simp only [List.mem_singleton, TcpCall.write.injEq] at hx
-       obtain ⟨rfl, rfl⟩ := hx
-       simp_all)
+    | exact sendHead_mem hx
+
+theorem step_segment (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) : (k.step cfg host s reserved ev).1.segment = k.segment := by
+  link_cases ev
+  all_goals rfl
 
 theorem step_submitted (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
     (ev : LinkEvent) : ∃ ys, (k.step cfg host s reserved ev).1.submitted = k.submitted ++ ys := by
@@ -985,25 +1558,26 @@ theorem run_writes (cfg : Config) (host : Host) :
       (k.run cfg host evs).1.WritesAgree ∧
       (∃ ys, (k.run cfg host evs).1.submitted = k.submitted ++ ys) ∧
       ∀ j x, TcpCall.write j x ∈ (k.run cfg host evs).2.2 →
-        j = k.key ∧ x ∈ (k.run cfg host evs).1.submitted
+        j = k.key ∧ ∃ w ∈ (k.run cfg host evs).1.submitted, SegmentOf k.segment w x
   | [], k, h => ⟨h, ⟨[], by simp [Link.run]⟩, fun _ _ hx => by simp [Link.run] at hx⟩
   | (s, reserved, ev) :: rest, k, h => by
     have hw := step_writesAgree cfg host s reserved k ev h
     obtain ⟨ys, hys⟩ := step_submitted cfg host s reserved k ev
     have hkey := (step_reads cfg host s reserved k ev).1
+    have hseg := step_segment cfg host s reserved k ev
     obtain ⟨ih1, ⟨zs, ih2⟩, ih3⟩ := run_writes cfg host rest (k.step cfg host s reserved ev).1 hw
     simp only [Link.run]
     refine ⟨ih1, ⟨ys ++ zs, by rw [ih2, hys, List.append_assoc]⟩, fun j x hx => ?_⟩
     rcases List.mem_append.mp hx with hx | hx
     · obtain ⟨hj, hhead⟩ := step_write_call cfg host s reserved k ev hx
-      refine ⟨hj, ?_⟩
+      obtain ⟨w, hmem, hof⟩ := headSegment_of hhead
+      refine ⟨hj, w, ?_, hseg ▸ hof⟩
       rw [ih2]
       apply List.mem_append_left
       rw [← hw]
-      apply List.mem_append_right
-      exact List.mem_of_mem_head? hhead
+      exact List.mem_append_right _ hmem
     · obtain ⟨hj, hmem⟩ := ih3 j x hx
-      exact ⟨hj.trans hkey, hmem⟩
+      exact ⟨hj.trans hkey, hseg ▸ hmem⟩
 
 /-- The DNS observations agree with the TCP events and octets they came
 from, over any run on a fresh name:
@@ -1013,17 +1587,18 @@ from, over any run on a fresh name:
 * the frame inputs DNS got are those frames, one input per frame, in order;
 * the writes TCP accepted, then the writes still waiting, are the writes
   DNS made, each once and in order;
-* every SEND carries octets DNS wrote on this name. -/
+* every SEND carries a segment of a write DNS made on this name. -/
 theorem observations_agree {host : Host} (hd : ∀ r b, Delivers r b (host.deliver r b))
-    (cfg : Config) (key : Nat) (l r : Endpoint) (client : Bool)
+    (cfg : Config) (key : Nat) (l r : Endpoint) (client : Bool) (segment : Nat)
     (evs : List (State × Nat × LinkEvent)) :
-    let k : Link := { key, localEndpoint := l, remote := r, client }
+    let k : Link := { key, localEndpoint := l, remote := r, client, segment }
     let run := k.run cfg host evs
     Dns.deframe run.1.received =
         (run.1.framed ++ (Dns.deframe run.1.unread).1, (Dns.deframe run.1.unread).2) ∧
       run.2.1.filter isRead = run.1.framed.map (host.deliver (.tcp key)) ∧
       run.1.accepted ++ run.1.writes = run.1.submitted ∧
-      ∀ j x, TcpCall.write j x ∈ run.2.2 → j = key ∧ x ∈ run.1.submitted := by
+      ∀ j x, TcpCall.write j x ∈ run.2.2 →
+        j = key ∧ ∃ w ∈ run.1.submitted, SegmentOf segment w x := by
   intro k run
   have hread : k.ReadAgrees := ⟨[], rfl, fun suf => by simp [k]⟩
   obtain ⟨h1, _, bs, h3, h4⟩ := run_reads hd cfg evs k hread
@@ -1106,6 +1681,14 @@ theorem reservation_returned (cfg : Config) (host : Host) (s : State) (reserved 
 #print axioms refused_write_kept
 #print axioms refused_write_retried
 #print axioms refused_write_retried_tcp
+#print axioms refused_segment_retried
+#print axioms segments_contents
+#print axioms segments_fit
+#print axioms segments_fit_tcp
+#print axioms pump_run
+#print axioms pump_rounds_tcp
+#print axioms write_completes
+#print axioms dns_write_queued
 #print axioms tcp_room_accepts
 #print axioms tcp_full_refuses
 #print axioms observations_agree
