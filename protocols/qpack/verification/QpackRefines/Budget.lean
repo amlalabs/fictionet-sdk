@@ -112,6 +112,11 @@ theorem parseRep_shorter {lim : Limits} {bytes rest : Bytes} {rep : Rep}
               · rename_i s r2 hs; cases h
                 have := readInt_le hi; have := readStr8_le hs; simp; omega
 
+/-- One more than a dynamic absolute index, or 0. -/
+def needOf : Option Nat → Nat
+  | some a => a + 1
+  | none => 0
+
 /-- `decodeLines.go` with fuel past the octets, stepping over one
 representation. -/
 theorem go_cons (lim : Limits) (t : DynTable) (ric base : Nat) (req : Bool) (fuel : Nat)
@@ -120,11 +125,11 @@ theorem go_cons (lim : Limits) (t : DynTable) (ric base : Nat) (req : Bool) (fue
     (hr : resolveRep t ric base rep = .ok (line, a)) :
     decodeLines.go lim t ric base req (fuel + 1) acc need bytes =
       decodeLines.go lim t ric base req fuel (line :: acc)
-        (match a with | some a => max need (a + 1) | none => need) rest := by
+        (max need (needOf a)) rest := by
   have he : bytes.isEmpty = false := by cases bytes <;> simp_all
   rw [decodeLines.go]
   simp only [he, Bool.false_eq_true, ↓reduceIte, hp, hr]
-  cases a <;> rfl
+  cases a <;> simp [needOf]
 
 
 theorem linesSize_cons (l : FieldLine) (ls : List FieldLine) :
