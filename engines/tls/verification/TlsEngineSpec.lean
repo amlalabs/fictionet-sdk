@@ -818,6 +818,10 @@ structure RecordServicesOk (w : Codec) (k : Crypto) : Prop where
   header : ∀ kind version length,
     w.header kind version length = [kind] ++ Tls.u16 version ++ Tls.be 2 length
   expandLength : ∀ h secret label length, (k.expand h secret label length).length = length
+  /-- Sections 4.4.1 and 7.1: a digest and an HKDF-Extract output are
+  `Hash.length` octets. -/
+  hashLength : ∀ h bytes, (k.hash h bytes).length = h.length
+  hmacLength : ∀ h key bytes, (k.hmac h key bytes).length = h.length
   nonceParameters : ∀ s info, k.suite s = some info →
     Tls.AeadNonceParametersOk info.nonceMin info.nonceMax
   /-- Appendix B.4: a suite identifies its handshake HKDF hash. The
@@ -2741,8 +2745,12 @@ theorem supported : Supported codec crypto config := by
       simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
       subst found
       exact ⟨by change 0 ≤ 255; decide, fun _ _ _ _ => rfl⟩
-  · refine ⟨fun _ => rfl, fun _ _ _ => rfl, ?_, ?_, ?_⟩
+  · refine ⟨fun _ => rfl, fun _ _ _ => rfl, ?_, ?_, ?_, ?_, ?_⟩
     · intro h secret label length
+      simp [crypto]
+    · intro h bytes
+      simp [crypto]
+    · intro h key bytes
       simp [crypto]
     · intro s found seen
       cases hash : Tls.suiteHash s with
