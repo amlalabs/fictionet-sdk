@@ -146,7 +146,7 @@ theorem cfg_valid : LocalValid cfg := by
   simp [LocalValid, KnownVersion, cfg]
 
 theorem c0_reachable : Reachable c0 :=
-  .start cfg_valid (by simp [InitialChoice, cid, own])
+  .start cfg_valid (by simp [InitialChoice, cid, own]) (fun _ => by decide)
 
 theorem write0 : Step c0 (.write .initial hello) [] c1 :=
   .write (by wsimp) (by wsimp) (by wsimp) (by wsimp) (by wsimp)
@@ -365,16 +365,16 @@ macro "ssimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [s9,
   KeysSpent, Unusable, SendFrame, FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination,
   ActivePeer, PeerCid, NumberEncoding, IdOnPath, Probing, ProbingFrame, MinPacketBytes,
   SendPermit, InFlight, CountsInFlight, Eliciting, CloseFrame, ExceedsConfidentiality, SpaceAead,
-  InitialWindow, SentHeld, setAt, usableCid, sendFrameState, Tracked, Space.rank, TruthfulAck,
+  InitialWindow, SentHeld, setAt, usableCid, sendFrameState, Tracked, Space.rank, TruthfulAck, Processed, AckCurrent,
   AckDelay, AckRanges, AckIntervals, AckTail, AckTailValid, Covers, Frame.ackCovers,
   Frame.ackRanges, ImmediateAck, Expected, WindowFloor, ackDue, countEcn, Routable,
   PacketVersionAllowed, AcceptsDestination, DecodeNumber, SerialArithmetic.Quic.appendixCandidate,
   SerialArithmetic.Quic.window, SerialArithmetic.Quic.quicLimit, FrameCost, Fresh, ClientToken,
-  SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, WindowBlocked, CarriesStreamFrame,
+  SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked, CarriesStreamFrame,
   ChallengeFrames, ChosenId, List.range_succ, List.range_zero] $[$loc]?)
 
 theorem s0_reachable : Reachable s0 :=
-  .start cfg_valid (by simp [InitialChoice, cid, own])
+  .start cfg_valid (by simp [InitialChoice, cid, own]) (fun h => by cases h)
 
 theorem recv0 : ∃ out, Step s0 (.packet p0) out s1 := by
   have frames : Frames (applyGeneration s0 p0) p0 p0.frames (.ok [] s0f) := by

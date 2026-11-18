@@ -38,7 +38,11 @@ any transitions, whatever the peer, TLS, the application and recovery do. -/
 inductive Reachable : Machine → Prop where
   | start {role : Role} {aead : Aead} {config : Local} {localId original peer token : List UInt8}
       {address : Address} {validatedToken : Bool}
-      (valid : LocalValid config) (choice : InitialChoice role localId original peer) :
+      (valid : LocalValid config) (choice : InitialChoice role localId original peer)
+      -- Engine choice (RFC 9000 sections 8.1.2, 8.1.3 and 14.1): a client starts with
+      -- a token an Initial packet can carry; section 8.1.3 lets it leave a stored
+      -- token unused.
+      (fits : role = .client → InitialTokenFits localId token) :
       Reachable (initial role aead config localId original peer token address validatedToken)
   | step {s t : Machine} {ev : Event} {out : List Effect}
       (r : Reachable s) (h : Step s ev out t) : Reachable t
@@ -426,7 +430,7 @@ theorem retry_total (s : Machine) (peer token : List UInt8) (retained : s.phase 
   classical
   by_cases taken : s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
       s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-      token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false
+      InitialTokenFits s.localId token ∧ s.discarded .initial = false
   · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits, kept⟩ := taken
     exact ⟨_, _, .retry client phase first before nonempty cid distinct fits kept⟩
   · exact ⟨_, _, .noRetry retained taken⟩
