@@ -1589,3 +1589,19 @@ fn the_queries_answer_as_the_messages_do() {
     assert_eq!(e.source(&local6, 0), Some(local6));
     assert_eq!(e.max_sizes(&local6, &Address::V4(1), 0), (0, 0));
 }
+
+/// `IpSpec.Config.Valid` gives every table a row, discovery on or off: the
+/// queues (RFC 1122 3.2.2.3), the fragments (RFC 1122 3.2.1.4) and the tables
+/// sized by the history (RFC 6864 4.3; RFC 1122 3.3.1.2 and 3.3.1.4).
+#[test]
+fn every_table_has_a_row() {
+    for discover in [false, true] {
+        let mut cfg = config();
+        cfg.discover4 = discover;
+        cfg.discover6 = discover;
+        assert!(Ip::<Buf, 1, 8, 1, 1>::new(cfg, 0).is_some());
+        assert!(Ip::<Buf, 0, 8, 64, 4>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 64, 8, 0, 4>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 64, 8, 64, 0>::new(cfg, 0).is_none());
+    }
+}

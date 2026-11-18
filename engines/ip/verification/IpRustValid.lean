@@ -2,7 +2,7 @@ import IpRustStarts
 
 /-! # The configuration check is the RFC limits
 
-`valid_spec`: the translated `config.valid c S Q H` returns `true` exactly when
+`valid_spec`: the translated `config.valid c S Q F H` returns `true` exactly when
 `conf c Q S F H` meets `IpSpec.Config.Valid`, and `new_starts` puts it together
 with `new_related`: the constructor gives an engine related to the spec's
 start state exactly when the configuration is valid (and the clock is below
@@ -201,24 +201,25 @@ theorem source6_loop (l a : config.List U128) (n : Usize) (hn : n.val ≤ 8) :
         · exact absurd hu good
         · exact ⟨y, hy, hu⟩
 
-/-- The table checks: every queue has a row, and with discovery on the sent
-history has one. -/
-def Tables (c : config.Config) (Q H : Usize) : Prop :=
-  Q.val ≠ 0 ∧ ((c.discover4 = true ∨ c.discover6 = true) → H.val ≠ 0)
+/-- The table checks: every queue has a row, the fragment table has one, and
+so does each table of `H` rows (recent Identifications, paths, routes,
+failed gateways and the sent history). -/
+def Tables (Q F H : Usize) : Prop :=
+  Q.val ≠ 0 ∧ F.val ≠ 0 ∧ H.val ≠ 0
 
-instance (c : config.Config) (Q H : Usize) : Decidable (Tables c Q H) := by
+instance (Q F H : Usize) : Decidable (Tables Q F H) := by
   unfold Tables; infer_instance
 
-theorem tables_spec (c : config.Config) (Q H : Usize) :
-    config.tables_valid c Q H = ok (decide (Tables c Q H)) := by
+theorem tables_spec (Q F H : Usize) :
+    config.tables_valid Q F H = ok (decide (Tables Q F H)) := by
   unfold config.tables_valid
   congr 1
   rw [Bool.eq_iff_iff, decide_eq_true_iff]
   unfold Tables
-  cases c.discover4 <;> cases c.discover6 <;> simp [u_eq]
+  simp [u_eq, and_assoc]
 
 /-- The checks of `config.valid`, read as numbers. -/
-def Checks (c : config.Config) (Q S H : Usize) : Prop :=
+def Checks (c : config.Config) (Q S F H : Usize) : Prop :=
   68 ≤ c.mtu4.val ∧ 1280 ≤ c.mtu6.val ∧ 576 ≤ c.emtu4.val ∧ c.mtu4.val ≤ c.emtu4.val ∧
   1500 ≤ c.emtu6.val ∧ c.mtu6.val ≤ c.emtu6.val ∧ c.timeout4.val ≠ 0 ∧ c.slots.val ≠ 0 ∧
   S.val ≠ 0 ∧ c.timeout4.val ≤ 60000 + c.mdl_beyond_minute.val ∧ c.default_ttl.val ≠ 0 ∧
@@ -226,10 +227,10 @@ def Checks (c : config.Config) (Q S H : Usize) : Prop :=
   (∀ age, c.pmtu_age = some age → 300000 ≤ age.val) ∧
   (∀ l ∈ listed c.local4, LocalOk c.broadcast4 l.address) ∧
   (∀ x ∈ listed c.own6, x.val / 1329227995784915872903807060280344576 ≠ 255 ∧ x.val ≠ 0) ∧
-  (∃ x ∈ listed c.own6, Usable c.anycast6 x) ∧ Tables c Q H
+  (∃ x ∈ listed c.own6, Usable c.anycast6 x) ∧ Tables Q F H
 
-theorem valid_checks (c : config.Config) (Q S H : Usize) :
-    ∃ b, config.valid c S Q H = ok b ∧ (b = true ↔ Checks c Q S H) := by
+theorem valid_checks (c : config.Config) (Q S F H : Usize) :
+    ∃ b, config.valid c S Q F H = ok b ∧ (b = true ↔ Checks c Q S F H) := by
   obtain ⟨n4, hn4, hn4v⟩ := count_spec config.Local4.Insts.CoreMarkerCopy c.local4
   obtain ⟨n6, hn6, hn6v⟩ := count_spec core.marker.CopyU128 c.own6
   have locals := locals_loop c.local4 c.broadcast4 n4 (by omega) _ 0#usize rfl (by simp)
@@ -337,10 +338,10 @@ theorem anycast_conf (c : config.Config) (Q S F H : Usize) (x : U128) :
   · intro hx; exact ⟨x, hx, rfl⟩
 
 theorem checks_valid (c : config.Config) (Q S F H : Usize) :
-    Checks c Q S H ↔ (conf c Q S F H).Valid := by
+    Checks c Q S F H ↔ (conf c Q S F H).Valid := by
   constructor
   · rintro ⟨m4, m6, e4, e4', e6, e6', t, sl, cap, md, ttl, rate, burst, probe, age, locs, owns,
-      src, rows, hist⟩
+      src, rows, frags, hist⟩
     have ttlb := c.default_ttl.hBounds
     have hopb := c.default_hop_limit.hBounds
     refine
@@ -360,7 +361,11 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
         oldMtu := fun current total h low => legacy_ok current total h low
         allNodes6 := by simp [conf], solicitedNodes6 := ?_
         rows := by simp only [conf]; omega
-        history := fun on => by simp only [conf] at on ⊢; have := hist on; omega }
+        history := fun _ => by simp only [conf]; omega
+        paths := fun _ => by simp only [conf]; omega
+        fragments := by simp only [conf]; omega
+        recent := by simp only [conf]; omega
+        routes := by simp only [conf]; omega }
     · intro interval hi
       simp [conf] at hi
       obtain ⟨x, hx, rfl⟩ := hi
@@ -406,9 +411,10 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
       ?_⟩
     rotate_right
     · have rows := v.rows.1
-      have hist := v.history
-      simp only [conf] at rows hist
-      exact ⟨by omega, fun on => by have := hist on; omega⟩
+      have frags := v.fragments
+      have hist := v.routes.1
+      simp only [conf] at rows frags hist
+      exact ⟨by omega, by omega, by omega⟩
     · intro age h
       exact v.pmtuAge age.val (by simp [conf, h])
     · intro l hl
@@ -434,8 +440,8 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
 
 /-- The check the constructor makes is exactly `IpSpec.Config.Valid`. -/
 theorem valid_spec (c : config.Config) (Q S F H : Usize) :
-    ∃ b, config.valid c S Q H = ok b ∧ (b = true ↔ (conf c Q S F H).Valid) := by
-  obtain ⟨b, hb, hiff⟩ := valid_checks c Q S H
+    ∃ b, config.valid c S Q F H = ok b ∧ (b = true ↔ (conf c Q S F H).Valid) := by
+  obtain ⟨b, hb, hiff⟩ := valid_checks c Q S F H
   exact ⟨b, hb, hiff.trans (checks_valid c Q S F H)⟩
 
 /-- The constructor starts in the spec's start state: it returns normally on

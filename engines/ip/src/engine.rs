@@ -754,7 +754,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// breaks a limit of the RFCs (`IpSpec.Config.Valid`), the clock is at or
     /// past `TIME_LIMIT`, or a table has more than `END` rows.
     pub fn new(host: Config, now: u64) -> Option<Self> {
-        if !config::valid(&host, S, Q, H) {
+        if !config::valid(&host, S, Q, F, H) {
             return None;
         }
         if now >= TIME_LIMIT {

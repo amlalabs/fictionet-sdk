@@ -26,18 +26,17 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::config::tables_valid]:
     Source: 'engines/ip/src/config.rs' -/
 def config.tables_valid
-  (host : config.Config) (rows : Std.Usize) (history : Std.Usize) :
+  (rows : Std.Usize) (fragments : Std.Usize) (history : Std.Usize) :
   Result Bool
   := do
-  ok ((rows != 0#usize) && ((history != 0#usize) || (¬ (host.discover4 ||
-    host.discover6))))
+  ok (((rows != 0#usize) && (fragments != 0#usize)) && (history != 0#usize))
 
 /-- [fictionet_engine_ip::config::valid]:
     Source: 'engines/ip/src/config.rs'
     Visibility: public -/
 def config.valid
   (host : config.Config) (capacity : Std.Usize) (rows : Std.Usize)
-  (history : Std.Usize) :
+  (fragments : Std.Usize) (history : Std.Usize) :
   Result Bool
   := do
   let i ← lift (UScalar.cast .U64 host.timeout4)
@@ -47,7 +46,7 @@ def config.valid
   let owns ← config.own6_valid host
   let o ← config.first_source6 host
   let source := core.option.Option.is_some o
-  let tables ← config.tables_valid host rows history
+  let tables ← config.tables_valid rows fragments history
   ok ((((((((((((host.mtu4 >= 68#u32) && (host.mtu6 >= 1280#u32)) &&
     (host.emtu4 >= 576#u32)) && (host.emtu4 >= host.mtu4)) && (host.emtu6 >=
     1500#u32)) && (host.emtu6 >= host.mtu6)) && ((((((((host.timeout4 != 0#u32)

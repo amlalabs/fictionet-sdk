@@ -255,19 +255,28 @@ fn age_valid(age: Option<u32>) -> bool {
     }
 }
 
-/// The table checks of `IpSpec.Config.Valid` (`rows`, `history`): every
-/// queue has a row (RFC 1122 3.2.2.3), and with discovery on the sent history
-/// has one (RFC 1191 3, RFC 8201 4).
-fn tables_valid(host: &Config, rows: usize, history: usize) -> bool {
-    let discovery = host.discover4 | host.discover6;
-    (rows != 0) & ((history != 0) | !discovery)
+/// The table checks of `IpSpec.Config.Valid` (`rows`, `fragments`, `recent`,
+/// `routes`, `paths`, `history`): every queue has a row (RFC 1122 3.2.2.3),
+/// the fragment table has one (RFC 1122 3.2.1.4), and so do the tables of
+/// `history` rows: recent Identifications (RFC 6864 4.3), routes and failed
+/// gateways (RFC 1122 3.3.1.2, 3.3.1.4), paths and the sent history (RFC
+/// 1191 3, RFC 8201 4).
+fn tables_valid(rows: usize, fragments: usize, history: usize) -> bool {
+    (rows != 0) & (fragments != 0) & (history != 0)
 }
 
 /// `IpSpec.Config.Valid` for the configuration this value describes, with
 /// `capacity` reassemblies at most (the engine holds `min(slots, capacity)`),
-/// queues of `rows` rows and `history` rows of sent history. Every check is
-/// made, and they are joined with `&`: one test with no early return.
-pub fn valid(host: &Config, capacity: usize, rows: usize, history: usize) -> bool {
+/// queues of `rows` rows, `fragments` fragment rows and `history` rows in
+/// each of the history tables. Every check is made, and they are joined with
+/// `&`: one test with no early return.
+pub fn valid(
+    host: &Config,
+    capacity: usize,
+    rows: usize,
+    fragments: usize,
+    history: usize,
+) -> bool {
     let sizes = (host.mtu4 >= 68)
         & (host.mtu6 >= 1280)
         & (host.emtu4 >= 576)
@@ -286,6 +295,6 @@ pub fn valid(host: &Config, capacity: usize, rows: usize, history: usize) -> boo
     let locals = locals4_valid(host);
     let owns = own6_valid(host);
     let source = first_source6(host).is_some();
-    let tables = tables_valid(host, rows, history);
+    let tables = tables_valid(rows, fragments, history);
     sizes & times & age & locals & owns & source & tables
 }

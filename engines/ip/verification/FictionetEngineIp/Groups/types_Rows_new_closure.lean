@@ -104,7 +104,7 @@ def engine.Ip.new
   (host : config.Config) (now : Std.U64) :
   Result (Option (engine.Ip B Q S F H))
   := do
-  let b ← config.valid host S Q H
+  let b ← config.valid host S Q F H
   if b
   then
     if now >= engine.TIME_LIMIT
