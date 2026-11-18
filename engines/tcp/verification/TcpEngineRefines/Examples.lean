@@ -2,6 +2,7 @@ import TcpEngineRefines.Outlets
 import TcpEngineRefines.Congestion
 import TcpEngineRefines.Acks
 import TcpEngineRefines.Lift
+import TcpEngineRefines.Bits
 
 /-! # The hypotheses of the refinement theorems are met
 
@@ -74,5 +75,26 @@ example : control.lift_seq 4294967396#u64 90#u32 ⦃ r =>
   lift_seq_spec 4294967396#u64 90#u32 (by decide) (by decide)
 
 example : TcpSpec.liftSeq 4294967396 (UInt32.ofNat 90) = 4294967386 := by decide
+
+/-- The receive window's bit operations: a word offset 61 meets
+`mask_spec`'s bounds with a three-bit run, the most the drain asks for
+there; `trailing_ones` of the run moved down reads its length back. -/
+example : send.mask 61#u64 3#u64 ⦃ r => ∀ i, r.val.testBit i = decide (61 ≤ i ∧ i < 64) ⦄ :=
+  mask_spec 61#u64 3#u64 (by decide) (by decide)
+
+example : ∃ r, receive.trailing_ones 7#u64 = ok r ∧ r.val = 3 := by
+  obtain ⟨r, hr, le, ones, clear⟩ := TableProofs.ok_of_spec (trailing_ones_spec 7#u64)
+  refine ⟨r, hr, ?_⟩
+  have seven : (7#u64 : U64).val = 7 := rfl
+  rw [seven] at ones clear
+  have h3 : r.val ≤ 3 := by
+    by_contra h
+    exact absurd (ones 3 (by omega)) (by decide)
+  have h3' : 3 ≤ r.val := by
+    by_contra h
+    have bit := clear (by omega)
+    have : r.val = 0 ∨ r.val = 1 ∨ r.val = 2 := by omega
+    rcases this with e | e | e <;> rw [e] at bit <;> exact absurd bit (by decide)
+  exact Nat.le_antisymm h3 h3'
 
 end TcpEngineRefines
