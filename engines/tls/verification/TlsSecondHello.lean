@@ -561,7 +561,7 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
     have both := noPsk (fun h' => h ((has_iff _ _).mp h'))
     exact ⟨(has_iff _ _).mp both.1, (has_iff _ _).mp both.2⟩
   · exact fun h => pskLast ((has_iff _ _).mpr h)
-  · exact fun e he => (bodies e he).imp id (fun b => ⟨(bodyValid_ch b).1, (bodyValid_ch b).2, b⟩)
+  · exact fun e he => Or.inl ((bodies e he).imp id (fun b => ⟨(bodyValid_ch b).1, (bodyValid_ch b).2, b⟩))
   refine ⟨quicSent.trans (has_iff _ _), ?_⟩
   · intro ks hks e he
     obtain ⟨_, _, each, _⟩ := sharesOk ks (shares_of_proto ext dec2 hks)

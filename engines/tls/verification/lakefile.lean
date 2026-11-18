@@ -190,3 +190,6 @@ package tlsSpec where
 
 -- certRun meets LabeledRun.serverCertificateEventOk.
 @[default_target] lean_lib TlsCertificateEventExample
+
+-- RFC 8701 GREASE in a CertificateRequest.
+@[default_target] lean_lib TlsGreaseExample
