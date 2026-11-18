@@ -1,6 +1,6 @@
 # AAuth draft ambiguities and profile choices
 
-The twelve entries follow section 3 of the Fable design note. The Lean witnesses isolate each decision with all unrelated checks held fixed. Some entries compare draft clauses, while others compare permitted policies or a draft behavior with a stricter proxy policy. [Protocol -11](https://datatracker.ietf.org/doc/html/draft-hardt-oauth-aauth-protocol-11), [R3 -00](https://datatracker.ietf.org/doc/html/draft-hardt-aauth-r3-00), [Lean witnesses](AAuth/Ambiguities.lean).
+This note records twelve decisions in the three-party per-call approval flow that can produce different behavior between implementations. Each Lean witness holds the other checks fixed. [Protocol -11](https://datatracker.ietf.org/doc/html/draft-hardt-oauth-aauth-protocol-11), [R3 -00](https://datatracker.ietf.org/doc/html/draft-hardt-aauth-r3-00), [Lean witnesses](AAuth/Ambiguities.lean).
 
 | Decision | Draft clauses and competing readings | Separating witness |
 | --- | --- | --- |
@@ -27,3 +27,4 @@ The machine takes pending and result lifetimes from its configuration and tracks
 
 - R3 §7.2 first requires a URI to serve the same serialized bytes for every request, then describes updating a document at the same URI while retaining the earlier hash. Clarify whether the stable-byte requirement applies to a URI, a versioned URI, or the URI and digest pair.
 - Protocol §6.5.1 describes the base 401 path as requiring no state. R3 §10.2 adds a stored proposal, consumption and retained-result behavior to that path. A cross-reference at §6.5.1 could distinguish the base and companion protocols.
+- Protocol §11.3.4.2 describes resource tokens as consumed in a single token request and says PS and AS replay caches for them are optional. The verification procedure in §6.7.2 gives no test for earlier redemption. Clarify whether the single request describes the agent's flow or requires the issuer to refuse repeats.

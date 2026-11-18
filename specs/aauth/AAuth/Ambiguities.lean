@@ -1,4 +1,8 @@
-import Std
+module
+
+public import Std
+
+@[expose] public section
 
 /-! Separating examples for the pinned drafts. Each predicate isolates the
 decision in question. Other checks are held fixed and assumed to pass. -/

@@ -1,4 +1,8 @@
-import AAuth.Machines
+module
+
+public import AAuth.Machines
+
+@[expose] public section
 
 namespace AAuth
 
@@ -13,7 +17,7 @@ structure AgentConfig (f : Formats) where
 inductive AgentOperation (f : Formats) where
   | authorize (scope : Option f.Scope) (account : Option Name)
   | authorizeOperations (operations : OperationSet) (scope : Option f.Scope) (account : Option Name)
-  | invoke (call : Call f) (delivery : Delivery)
+  | invoke (call : Call f)
 
 /-- Transport routes requests by role and delivers responses from that role's endpoint. -/
 inductive AgentOutbound (f : Formats) where
@@ -65,7 +69,7 @@ def agentStart (p : Profile) (api : Interface f) (cfg : AgentConfig f) (now : Ti
   let body := match operation with
     | .authorize scope account => Body.authorize scope account
     | .authorizeOperations operations scope account => Body.authorizeOperations operations scope account
-    | .invoke call delivery => Body.invoke call delivery
+    | .invoke call => Body.invoke call
   let original : Request f := ⟨.post, target, query, rawBody, none, body⟩
   let req ← signAgentRequest cfg now presented original
   return (.awaitResource ⟨original, presented, operation⟩, .resource req)
@@ -94,7 +98,7 @@ def verifyAuthResponse (p : Profile) (api : Interface f) (cfg : AgentConfig f) (
   if (auth.grant.map Grant.reference) ≠ c.r3 then throw .invalidDocument
   if let some grant := auth.grant then
     if ¬ grantBound p grant then throw .invalidInput
-  if let .invoke call _ := attempt.exchange.operation then
+  if let .invoke call := attempt.exchange.operation then
     let some grant := auth.grant | throw .missingGrant
     match attempt.exchange.presented.claims with
     | .person _ =>
@@ -112,12 +116,9 @@ def agentResourceReply (p : Profile) (api : Interface f) (cfg : AgentConfig f) (
   | .awaitResource exchange, .challenge token held =>
     let challenge ← verifyResourceChallenge p api cfg now exchange.presented token
     match exchange.operation, held with
-    | .invoke _ .hold202, some pending =>
+    | .invoke _, some pending =>
       if pending.origin ≠ exchange.original.target.authority then throw .wrongAudience
-    | .invoke _ .retry401, none | .authorize .., none | .authorizeOperations .., none => pure ()
-    | .invoke _ .hold202, none =>
-      let .person _ := exchange.presented.claims | throw .invalidInput
-      pure ()
+    | _, none => pure ()
     | _, _ => throw .invalidInput
     let issue : Issue f :=
       { challenge := token, presented := exchange.presented, loginHint := challenge.loginHint }

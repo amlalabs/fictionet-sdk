@@ -1,4 +1,8 @@
-import AAuth.Agent
+module
+
+public import AAuth.Machines
+
+@[expose] public section
 
 namespace AAuth
 
@@ -172,5 +176,80 @@ theorem complete_refines_approved_execution (p : Profile) (api : Interface f)
         simpa [complete, check, checkRevoked, revoked, bind, Except.bind] using h)
       exact ⟨completion_check_sound api a g job retry check, rfl,
         executed.1, executed.2.1, executed.2.2.1⟩
+
+/-- A fresh result at the held-resource poll entry point comes from a verified
+    auth token and the matching live proposal. The result is for the held call,
+    and the returned state records the grant as used. -/
+theorem held_poll_execution_refines (p : Profile) (api : Interface f)
+    (r after : Resource f p) (s : Stamp) (req : Request f) (pending value : Name)
+    (poll : req.body = .resourcePoll pending)
+    (executed : Resource.step p api r s req = (after, .result (.executed value))) :
+    ∃ (token : Jwt f) (a : AuthClaims f) (g : Grant) (ready : Resource f p) (job : Job f),
+      jwtKey req = .ok token ∧
+      validateResourceCredential p api (r.tick s.now) s.now req token = .ok (.auth a) ∧
+      a.grant = some g ∧
+      rememberSubject (r.tick s.now) a.bound.identity = .ok ready ∧
+      job ∈ ready.jobs.rows ∧ job.delivery = .hold202 ∧ job.pending = pending ∧
+      CompletionAllowed api a g job none ∧ isRevoked ready.revoked s.now job.base = false ∧
+      job.status = .waiting ∧ isLive s.now job.deadline = true ∧
+      value = api.execute job.call ∧ usedGrant after.jobs a.common.ref = true := by
+  let live := r.tick s.now
+  have action : resourceAction p api live s req = .ok (after, .result (.executed value)) := by
+    change (match resourceAction p api live s req with
+      | .ok reply => reply
+      | .error error => (live, .failed error)) = (after, .result (.executed value)) at executed
+    cases h : resourceAction p api live s req with
+    | error error => simp [h] at executed
+    | ok reply =>
+      exact congrArg Except.ok (by simpa only [h] using executed)
+  simp only [resourceAction, poll] at action
+  split at action
+  · contradiction
+  · split at action
+    · contradiction
+    · cases tokenCheck : jwtKey req with
+      | error error => simp [tokenCheck, bind, Except.bind] at action
+      | ok token =>
+        cases cred : validateResourceCredential p api live s.now req token with
+        | error error => simp [tokenCheck, cred, bind, Except.bind] at action
+        | ok credential =>
+          cases credential with
+          | person person => simp [tokenCheck, cred, bind, Except.bind] at action
+          | auth auth =>
+            cases saved : rememberSubject live auth.bound.identity with
+            | error error => simp [tokenCheck, cred, saved, bind, Except.bind] at action
+            | ok ready =>
+              cases grantEq : auth.grant with
+              | none => simp [tokenCheck, cred, saved, grantEq, bind, Except.bind] at action
+              | some g =>
+                cases lookup : ready.jobs.find
+                    (fun row => row.delivery == .hold202 && row.pending == pending) with
+                | none =>
+                  simp only [tokenCheck, cred, saved, grantEq, lookup, bind, Except.bind] at action
+                  split at action <;> contradiction
+                | some job =>
+                  simp only [tokenCheck, cred, saved, grantEq, bind, Except.bind] at action
+                  have completed : complete p api ready s auth g job none =
+                      .ok (after, .result (.executed value)) := by
+                    split at action
+                    · contradiction
+                    · simpa [lookup] using action
+                  have present := List.mem_of_find?_eq_some lookup
+                  have selected := List.find?_some lookup
+                  obtain ⟨hold, location⟩ : job.delivery = .hold202 ∧ job.pending = pending := by
+                    simpa using selected
+                  obtain ⟨allowed, activeParent, waiting, deadline, _⟩ :=
+                    complete_refines_approved_execution p api ready s auth g job none after value completed
+                  have consumed : consume p api ready s auth job none =
+                      .ok (after, .result (.executed value)) := by
+                    cases c : checkCompletion api auth g job none with
+                    | error error => simp [complete, c, bind, Except.bind] at completed
+                    | ok u =>
+                      cases u
+                      simpa [complete, c, checkRevoked, activeParent, bind, Except.bind] using completed
+                  exact ⟨token, auth, g, ready, job, rfl, cred, grantEq, saved, present,
+                    hold, location, allowed, activeParent, waiting, deadline,
+                    (execution_is_atomic p api ready s auth job none after value consumed).2.2.2.1,
+                    execution_marks_grant_spent p api ready s auth job none after value present consumed⟩
 
 end AAuth

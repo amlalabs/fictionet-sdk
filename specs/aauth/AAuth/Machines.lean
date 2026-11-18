@@ -1,4 +1,8 @@
-import AAuth.Model
+module
+
+public import AAuth.Model
+
+@[expose] public section
 
 namespace AAuth
 
@@ -121,7 +125,6 @@ def recordRevocation (p : Profile) (api : Interface f) (rows : Table Revoked p.l
     throw .invalidInput
   let caller ← checkServer p api now req metadata .mandatory
   if caller ≠ issuer then throw .unsupportedIssuer
-  if now.toNat + 3600 < notice.exp.toNat then throw .invalidInput
   let token : TokenRef := ⟨caller, notice.jti⟩
   let matchToken := fun row : Revoked => row.token == token
   let bound := notice.exp.toNat + p.revokeSkew
@@ -297,7 +300,7 @@ def resourceAction (p : Profile) (api : Interface f) (r : Resource f p) (s : Sta
     authorizeResource p api r s req none scope account
   | .authorizeOperations ops scope account =>
     authorizeResource p api r s req (some ops) scope account
-  | .invoke call delivery =>
+  | .invoke call =>
     let token ← jwtKey req
     let presented ← validateResourceCredential p api r s.now req token
     let .auth a := presented | do
@@ -315,7 +318,7 @@ def resourceAction (p : Profile) (api : Interface f) (r : Resource f p) (s : Sta
       if p.classReference = some g.reference then
         if approvedOperation g call.operation then return (r, .result (.executed (api.execute call)))
         if ¬ perCallOperation g call.operation then throw .missingGrant
-        addProposal p api r s a call delivery
+        addProposal p api r s a call (api.chooseDelivery call)
       else
         let some job := r.jobs.find fun row => row.document.reference.digest == g.reference.digest
           | throw .gone
@@ -350,6 +353,24 @@ def checkAgentCredential (p : Profile) (api : Interface f) (now : Time)
     if !(api.issuerOK person).decide then throw .invalidJwt
   validateHttp p api now req a.key [] bodyCoverage
   return a
+
+def validatePersonServerAgent (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (bodyCoverage : BodyCoverage) : Except Error AgentClaims := do
+  let agent ← checkAgentCredential p api now req bodyCoverage
+  if isRevoked ps.revoked now agent.common.ref then throw .revokedJwt
+  return agent
+
+def receivePersonServerRevocation (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (notice : Revocation) : Except Error (PersonServer f p) := do
+  let some endpoint := p.personRevokeEndpoint | throw .invalidInput
+  let some input := req.signature | throw .invalidSignature
+  let .server _ metadata _ := input.key | throw .unsupportedScheme
+  let issuer ← match metadata with
+    | .agent => pure p.agentProvider
+    | .resource => pure p.resource
+    | _ => throw .unsupportedIssuer
+  let revoked ← recordRevocation p api ps.revoked now req notice endpoint issuer metadata
+  return { ps with revoked }
 
 def presentedForIssue (p : Profile) (api : Interface f) (now : Time) (agent : AgentClaims)
     (envelope : Issue f) : Except Error (ResourceClaims f × Presented f) := do
@@ -409,13 +430,12 @@ def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
   if req.target.authority ≠ p.personServer then throw .invalidInput
   match req.body with
   | .revoke notice =>
-    let some endpoint := p.personRevokeEndpoint | throw .invalidInput
-    let revoked ← recordRevocation p api ps.revoked s.now req notice endpoint p.resource .resource
-    return ({ps with revoked}, .revoked)
+    let updated ← receivePersonServerRevocation p api ps s.now req notice
+    return (updated, .revoked)
   | .issue issue =>
     if req.method ≠ .post ∨ req.target ≠ p.authEndpoint ∨ req.rawBody.isNone then
       throw .invalidInput
-    let agent ← checkAgentCredential p api s.now req .mandatory
+    let agent ← validatePersonServerAgent p api ps s.now req .mandatory
     let (c, presented) ← presentedForIssue p api s.now agent issue
     if isRevoked ps.revoked s.now c.common.ref then throw .revokedResourceToken
     if c.loginHint ≠ issue.loginHint then throw .invalidResourceToken
@@ -443,7 +463,7 @@ def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
     | .release .. => throw .invalidDocument
   | .personPoll pending =>
     if req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending then throw .invalidInput
-    let agent ← checkAgentCredential p api s.now req .optional
+    let agent ← validatePersonServerAgent p api ps s.now req .optional
     let some approval := ps.approvals.find (fun row => row.pending == pending) | throw .gone
     if approval.owner ≠ agent.key ∨ approval.ownerSubject ≠ agent.sub then throw .wrongKey
     let remaining := {ps with approvals := ps.approvals.keep fun row => row.pending != pending}
