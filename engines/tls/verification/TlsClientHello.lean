@@ -1,5 +1,6 @@
 import TlsHistory
 import TlsGrammarPrefix
+import TlsSharesGenerated
 
 /-! # The engine's first ClientHello meets `Tls.ClientHelloOk`
 
@@ -529,11 +530,6 @@ theorem SentHello.earlyData {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
     · rw [infoIs]
       exact ⟨_, rfl, suiteHash⟩
 
-/-- The local key shares hold private values generated for configured
-groups (RFC 8446 section 4.2.8: the client generates its own shares). -/
-def SharesGenerated (k : Crypto) (cfg : Config) (c : State) : Prop :=
-  ∀ p ∈ c.localShares, p.1 ∈ cfg.groups ∧ ∃ seed, p.2 = k.privateKey p.1 seed
-
 /-- Spec done check 2, sender side: RFC 8446 sections 4.1.2, 4.2 and its
 extension sections, 9.2 and 9.3, RFC 6066 section 3 and RFC 7685 section 3.
 A first ClientHello the engine sends (its message checks and sender checks
@@ -637,5 +633,21 @@ theorem HandshakeExample.clientHelloOk :
     simp +decide [HandshakeExample.clientHello, HandshakeExample.publicValue]
 
 #print axioms HandshakeExample.clientHelloOk
+
+/-- Spec done check 2, sender side, for every reachable state: when a
+reachable engine sends its first ClientHello (no earlier hello, no
+HelloRetryRequest), that hello meets `Tls.ClientHelloOk` for the policy of
+its configuration. -/
+theorem Reachable.clientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+    (supported : Supported w k cfg) (reach : Reachable w k cfg e) {ch : ClientHello} {d : State}
+    {effects : List Effect} (step : Step w k cfg e.connection (.send (.clientHello ch)) d effects)
+    (first : e.connection.firstHello = none) (noRetry : e.connection.retry = none) :
+    Tls.ClientHelloOk
+      (senderPolicy w k cfg supported.records e.connection.nowMs (some ch)) ch := by
+  cases step with
+  | send _ _ _ _ _ _ _ _ checked sent encodable _ =>
+    exact SentHello.clientHelloOk supported reach.sharesGenerated first noRetry checked sent encodable
+
+#print axioms Reachable.clientHelloOk
 
 end TlsEngine
