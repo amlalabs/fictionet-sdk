@@ -112,6 +112,110 @@ theorem service_one_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
         apply hpre _ _ hearly
         simp only [hall, bind_ok, hr, hn, hlt, ↓reduceIte, htcp, hrun]
 
+/-! ## The pass over the lookups -/
+
+theorem usize_lt_of_val {x y : Usize} (h : x.val < y.val) : x < y := by scalar_tac
+
+theorem usize_not_lt_of_val {x y : Usize} (h : y.val ≤ x.val) : ¬ x < y := by scalar_tac
+
+/-- The engine fields `service`'s loop hands back. -/
+def loopOut (st : Dns L S A C Q P X) :=
+  (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
+    st.output, st.config, st.lookups.rows, st.lookups.order, st.lookups.count, st.rtts,
+    st.connections, st.opening)
+
+/-- `service`'s loop from list position `at`: the spec services the rows
+from `at` on, in order (`Service`). A row that finishes leaves the list,
+so the loop stays at `at`; any other row is rewritten in place, so the
+loop moves on. Rows not yet reached are never changed, so the rows still
+to do are the tail of the list. -/
+theorem service_loop_spec : ∀ (n : Nat) (st : Dns L S A C Q P X) (s : DnsEngine.State)
+    (at' : Usize), st.lookups.count.val - at'.val = n → Rel cfg st s →
+    DnsEngine.retainedCredits s ≤ cfg.maxRetained → at'.val ≤ st.lookups.count.val →
+    (∀ q ∈ s.lookups.drop at'.val, s.now < q.request.deadline ∧ 0 < q.remaining) →
+    ∃ st' s', tick.Dns.service_loop st at' = ok (loopOut st') ∧
+      DnsEngine.Service cfg (s.lookups.drop at'.val) s s' ∧ Rel cfg st' s' ∧ s'.now = s.now ∧
+      DnsEngine.retainedCredits s' ≤ cfg.maxRetained := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  intro st s at' hn h bound hle hlive
+  have hlen := h.lookups_length
+  by_cases hlt : at'.val < st.lookups.count.val
+  · have hat'' : at' < st.lookups.count := usize_lt_of_val hlt
+    have hl : at'.val < (live st.lookups).length := by rw [h.lookupsOk.live_length]; exact hlt
+    have hp : (live st.lookups)[at'.val]? = some ((live st.lookups)[at'.val]'hl) :=
+      List.getElem?_eq_getElem hl
+    generalize (live st.lookups)[at'.val]'hl = p at hp
+    have hl' : at'.val < s.lookups.length := by rw [← hlen]; exact hlt
+    have hsl : s.lookups.drop at'.val = pendView p :: s.lookups.drop (at'.val + 1) := by
+      rw [List.drop_eq_getElem_cons hl']
+      congr 1
+      have : s.lookups[at'.val]? = some (pendView p) := by
+        rw [h.lookups, List.getElem?_map, hp]; rfl
+      rw [List.getElem?_eq_getElem hl'] at this
+      exact Option.some.inj this
+    have hP := hlive (pendView p) (by rw [hsl]; exact List.mem_cons_self)
+    have hrest : ∀ q ∈ s.lookups.drop (at'.val + 1),
+        s.now < q.request.deadline ∧ 0 < q.remaining :=
+      fun q hq => hlive q (by rw [hsl]; exact List.mem_cons_of_mem _ hq)
+    obtain ⟨gone, st1, s1, hrun, hstep, h1, hnow, hret, hgone, hstay⟩ :=
+      service_one_spec h bound at' hlt hp hP.1 hP.2
+    cases gone with
+    | true =>
+      have hs1 := hgone rfl
+      have hc1 : st1.lookups.count.val + 1 = st.lookups.count.val := by
+        rw [h1.lookups_length, hs1, List.length_eraseIdx_of_lt hl', hlen]; omega
+      have hdrop1 : s1.lookups.drop at'.val = s.lookups.drop (at'.val + 1) := by
+        rw [hs1]; exact drop_eraseIdx_self _ _ hl'
+      obtain ⟨st', s', hrun', hserv, hrel, hnow', hret'⟩ :=
+        ih (st1.lookups.count.val - at'.val) (by omega) st1 s1 at' rfl h1 hret (by omega)
+          (by rw [hdrop1, hnow]; exact hrest)
+      refine ⟨st', s', ?_, ?_, hrel, by rw [hnow', hnow], hret'⟩
+      · rw [tick.Dns.service_loop]
+        simp only [hat'', ↓reduceIte, hrun, bind_ok]
+        exact hrun'
+      · rw [hsl]
+        exact DnsEngine.Service.cons _ _ s s1 s' hstep (by rw [← hdrop1]; exact hserv)
+    | false =>
+      obtain ⟨p', hs1⟩ := hstay rfl
+      obtain ⟨at1, hadd, hv⟩ := add_one_ok at' (succ_le_max _ _ hlt)
+      have hc1 : st1.lookups.count.val = st.lookups.count.val := by
+        rw [h1.lookups_length, hs1, List.length_set, hlen]
+      have hdrop1 : s1.lookups.drop at1.val = s.lookups.drop (at'.val + 1) := by
+        rw [hs1, hv]; exact List.drop_set_of_lt (Nat.lt_succ_self _)
+      obtain ⟨st', s', hrun', hserv, hrel, hnow', hret'⟩ :=
+        ih (st1.lookups.count.val - at1.val) (by omega) st1 s1 at1 rfl h1 hret (by omega)
+          (by rw [hdrop1, hnow]; exact hrest)
+      refine ⟨st', s', ?_, ?_, hrel, by rw [hnow', hnow], hret'⟩
+      · rw [tick.Dns.service_loop]
+        simp only [hat'', ↓reduceIte, hrun, bind_ok, Bool.false_eq_true, hadd]
+        exact hrun'
+      · rw [hsl]
+        exact DnsEngine.Service.cons _ _ s s1 s' hstep (by rw [← hdrop1]; exact hserv)
+  · have hnot : ¬ at' < st.lookups.count := usize_not_lt_of_val (by omega)
+    refine ⟨st, s, ?_, ?_, h, rfl, bound⟩
+    · rw [tick.Dns.service_loop]
+      simp only [hnot, ↓reduceIte]
+      rfl
+    · rw [List.drop_eq_nil_of_le (by rw [← hlen]; omega)]
+      exact DnsEngine.Service.nil s
+
+/-- `Dns::service`: the pass over every lookup, from a state where every
+lookup is before its deadline and has work left (what `advance` leaves). -/
+theorem service_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
+    (hlive : ∀ q ∈ s.lookups, s.now < q.request.deadline ∧ 0 < q.remaining) :
+    ∃ st' s', tick.Dns.service st = ok st' ∧ DnsEngine.Service cfg s.lookups s s' ∧
+      Rel cfg st' s' ∧ s'.now = s.now ∧ DnsEngine.retainedCredits s' ≤ cfg.maxRetained := by
+  obtain ⟨st', s', hrun, hserv, hrel, hnow, hret⟩ :=
+    service_loop_spec _ st s 0#usize rfl h bound (by simp) (by simpa using hlive)
+  refine ⟨st', s', ?_, by simpa using hserv, hrel, hnow, hret⟩
+  rw [tick.Dns.service, hrun]
+  simp only [bind_ok, loopOut]
+  rfl
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.service_one_spec
+#print axioms DnsEngineRust.service_spec
