@@ -1,3 +1,84 @@
+# QUIC complete: handoff (round 12, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r12-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `ed3bbe8986` `ProbeFacts`, `SendWritten`, `FirstOwed`, `HelloWritten`, `hello_ready`.
+- `2a12860c73` merge of TLS `rebuild/tls-complete-history` `d0a248dc51` (`GreaseFree` in `Supported`, RFC 8701). QuicTlsFit and QuicTlsFitReceive build unchanged. HANDOFF.md kept as this lane's.
+- `746e2e40c7` `probe_enabled`; `ack_enabled` takes `first` in place of `started`; `ack_frame_exists`, `eliciting_send`.
+- `af0cfece69` peer connection IDs are at most 20 bytes; `AckPath` drops the bound.
+- `3f5b7e9e53` `first_send_starts`, `first_rows_empty`, `first_room_rows`.
+- `7161d4194d` Fable's remaining witnesses; `skip_far_no_transmit`, `first_needs_crypto`, `no_hello_no_initial`. Also renames the length invariant to `reachable_peer_ids_short`: `af0cfece69` and `3f5b7e9e53` do not build `QuicConnBound` (name clash with Bound's `reachable_peer_ids`), so gate the tip, not those two.
+- `16fd738931` `Duty.elicit`, `elicit_enabled`, `ping_send`.
+- `d74aacb561` `ack_largest_monotone`.
+
+Tip built with `lake build --wfail`: quic-conn (whole package), quic-endpoint, quic-streams, specs/tracecheck (the last three at `16fd738931`; `d74aacb561` adds theorems to QuicConnDuties only, and quic-conn was rebuilt whole there). New theorems print only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gate
+
+Not run: the Mac is paused for 8q (mac-gate.sh exits 75). When reopened, gate the tip in one run: `mac-gate.sh <tip> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## Task 1: `probe_enabled` (QuicConnDuties)
+
+- `ProbeFacts`, `reachable_probe_facts`: `probeOwed = some .application → ConfirmedOrDone phase` (RFC 9002 6.2.1, `Step.probe`'s `confirmation`; stronger than "not handshaking"), and the sent-record invariant `DoneOwner s → DoneServer s`: HANDSHAKE_DONE is pending, or carried by a sent row, only for a server whose phase is confirmed or ended (RFC 9001 4.1.2, RFC 9000 19.20, 13.3). Re-confirmed first: `loseFrame .handshakeDone` sets `donePending` from a lost row, so the row invariant is needed.
+- `ack_frame_exists`: the ACK frame of `ack_enabled`, factored out.
+- `eliciting_send`: an ack-eliciting packet of PING, HANDSHAKE_DONE, CRYPTO and ACK frames passes every `Step.send` premise.
+- `ping_send`: PING plus the owed ACK (13.2.1) plus HANDSHAKE_DONE while pending (RFC 9001 4.1.2), or, as a client's first Initial, CRYPTO 0 (17.2.2).
+- `probe_enabled`: `Enabled s (.probe space) ∨ (2^62 - 1 ≤ next ∧ the send closes silently)`.
+
+## Fable's `started` decision (crm/ideas/quic-ack-started-decision-fable-20261118.md), re-confirmed against the code
+
+- `started` removed. `ack_enabled` takes `first : FirstOwed s space → HelloWritten s ∧ FirstRoom s`; in that state the ACK rides with `CRYPTO 0 [b]` at 1200 bytes. `probe_enabled` and `elicit_enabled` take `first : FirstOwed s space → HelloWritten s`. Confirmed: rows are written only for `Tracked` packets and removed only by `discard` and `Step.retry`.
+- `send_data_written`, `hello_ready` (via `SendWritten`: `Step.write` is the only writer of `sendData`/`sendOffset`).
+- `first_send_starts`, `ClientRows`, `first_rows_empty`, `first_room_rows`: the row half of `FirstRoom` is a theorem while handshaking. **Window half not proved**: no invariant ties `inFlight` to the rows between `.recovery` reports. It stays a hypothesis (recovery's).
+- `reachable_peer_ids_short`, `usable_short` (QuicConnMemory): every stored peer ID passed the RFC's own check (`InitialChoice`, `Routable` 17.2, NEW_CONNECTION_ID via `WellFormedFrame` carried through `Frames` from `Step.receive`'s `encoded` 19.15, preferred_address via `ParameterValues` 18.2, `Step.retry`'s `cid` 17.2). No store point lacked its check; no `Step` change. `AckPath` lost `cid.length ≤ 20`.
+- `first_needs_crypto`, `no_hello_no_initial` (the `noHello` failure as a general theorem: before TLS writes a ClientHello byte, no first Initial is transmitted).
+- Not done: the concrete `firstRun`/`owedFirst` witness (`owed_first_enabled`, `first_ack_only_refused`) and the concrete `noHello` run. `first_needs_crypto` is the general form of `first_ack_only_refused`.
+
+## Task 2: rest of decision 1
+
+- Part C: `Local.elicitGap` (default 2^14, Fable's number), `LocalValid` gains `1 ≤ elicitGap ∧ elicitGap ≤ 2^30`, `GapTo`, `ElicitingAbove`, `Duty.elicit` (untimed), `Due`, `Meets`, `elicit_enabled`. Not done: `elicitRun` (needs the server run replayed with `elicitGap := 2`; the existing run bakes in `cfg`).
+- `ack_largest_monotone` with `step_processed`, `sent_frame_valid`, `covers_le_top`. `forget` does not break "processed stays processed": it raises a floor and keeps `received`.
+- `quiet_sends_bounded`: waits for liveness task 2 (`Step.lost`'s `LossAllowed`), not started.
+
+## Task 3: Fable's remaining witnesses (QuicConnDutiesWitness)
+
+- `skip_one_taken`, `skip_two_refused`, `skip_two_reserved` (from `c3`, next 1: Initial 2 is a step, Initial 3 transmits nothing, `Reserve` alone took it); general `skip_far_no_transmit`.
+- `gapState`: `gap_due`, `gap_not_enabled`, `gap_not_encodable`.
+- `ecnFullState`: `ecn_full`, `ecn_full_discarded` (`Step.discardPacket`), `ecn_full_kept`, `ecn_full_ack_encodes`.
+- `lateState`: `old_delay_unencodable` (the old `AckDelay`), `new_delay_fits`.
+- `pendingTop`: `pending_top_old_none` (no ACK under the old `TruthfulAck`), `pending_top_ack_ok` (the ACK of 0 is a legal frame now), `pending_top_due`, `pending_top_process`. `Enabled pendingTop (.ack .application 0)` itself is not shown (hand-built, not `Reachable`).
+- `retry_long_id_ignored`.
+- All four states are hand-built and not proved reachable.
+
+## Changed statements (each with its reason)
+
+- `ack_enabled`: `started` → `first` (Fable; RFC 9000 13.2.1, 14.1, 17.2.2, 17.2.5.3).
+- `AckPath`: loses `cid.length ≤ 20` (now `usable_short`; RFC 9000 17.2, 19.15).
+- `probe_enabled`: Fable's hypotheses plus `cid : ∃ c, AckPath s c (ProbeBytes s space c)` (`Sendable` has no `preferredId` condition and no size for the packet; RFC 9000 9.5, 8.1, 14.1) and `first` (Fable's started decision).
+- `hello_ready` gains `live` (`SendFrame` refuses CRYPTO while closing, RFC 9000 10.2).
+- `first_send_starts` gains the disjunct `¬ Live t.phase` (`Step.exhaust` and `Step.keysExhausted` are `.send` events that keep the table; RFC 9000 12.3, RFC 9001 6.6).
+- `Due .elicit` (narrower than Fable's): no higher write keys (RFC 9001 4.9: only ACK and CRYPTO at a previous level, a PING only as a probe) and `applicationReady`.
+- Name: `reachable_peer_ids` → `reachable_peer_ids_short` (Bound already has `reachable_peer_ids`).
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- `Local` gains `elicitGap : Nat := 2^14`; `LocalValid` gains `1 ≤ config.elicitGap ∧ config.elicitGap ≤ 2^30` (after `2 ≤ config.sentLimit`).
+- No `Step` change this round. Duty-level additions (`Duty.elicit`, `GapTo`, `ElicitingAbove`) are in QuicConnDuties: the engine owes the PING when `Due .elicit` holds.
+
+## Review findings (hourly GPT-6.2-Astra, 20261118-1318), re-confirmed
+
+- **QUIC-H1: confirmed.** `MinPacketBytes .initial` counts one byte for the Token Length varint; a token of 64 bytes or more needs two (RFC 9000 16), so `InitialTokenFits` admits tokens one byte too long, and it leaves no room for the CRYPTO frame the first Initial must carry. The witnesses `retry_short_taken`/`long_token_old_rule` compare in the same lower-bound model. Root cause: `bytes` is not tied to the encoded packet (S5). Fable decision 5 already says `InitialTokenFits` is restated when S5 lands; fix it there, from the Initial grammar.
+- **QUIC-H2: confirmed (first half).** For a short-header ACK-only packet, `AckBytes = MinPacketBytes .application = 21 + dcid`, while the real packet with an ACK_ECN frame needs at least `1 + dcid + 1 + 8 + 16 = 26 + dcid`. So `AckPath`'s amplification room can be smaller than the real packet. Same root cause (S5); the fix is to derive the charge from the encoded frames, and to reuse it for `probe_enabled`/`elicit_enabled`. The second half (`started` is sender-controlled) is fixed this round by Fable's decision (`first`, `first_send_starts`).
+
+## Not done
+
+- Task 4, `handshakeRun`: blocked on liveness tasks 2 to 4 (`.recovery` in its new form, `packet_settles_by`), which the design's step 6 requires. Its part 1 (the fit predicate "no queued TLS output at a clock-forward step", from `Path.drain`) not started.
+- Task 5, S6/S4 witnesses 2 to 4: not started.
+- Task 6, the liveness brief from S8: not started; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+- `firstRun`/`owedFirst`, `elicitRun`, the window half of `FirstRoom`, `quiet_sends_bounded`, S5 (which carries H1 and H2).
+
 # QUIC complete: handoff (round 11, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r11-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
