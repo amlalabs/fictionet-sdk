@@ -111,3 +111,4 @@ end DnsEngineRust
 #print axioms DnsEngineRust.demo_run
 #print axioms DnsEngineRust.lookup_room_spec
 #print axioms DnsEngineRust.credit_room_spec
+#print axioms DnsEngineRust.holds_spec

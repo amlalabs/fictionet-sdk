@@ -167,6 +167,15 @@ theorem step_refines {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st 
     exact ⟨none, _, _, run, ht, hrel⟩
   | Drain => exact drain_step h
 
+/-! ## Held outputs -/
+
+/-- The engine holds an output to drain exactly when the spec state does. -/
+theorem holds_spec {st : Dns L S A C Q} {s : DnsEngine.State} (h : Rel cfg st s) :
+    Dns.holds st = ok (decide (s.output ≠ [])) := by
+  obtain ⟨xs, hx, hs⟩ := h.output
+  simp only [Dns.holds, QueueProofs.is_empty_spec st.output xs hx, bind_ok, hs]
+  cases xs <;> simp
+
 /-! ## Construction -/
 
 /-- The configurations `Dns::new` accepts: positive work and credit, a UDP

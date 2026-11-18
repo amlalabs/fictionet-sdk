@@ -376,6 +376,11 @@ impl<const L: usize, const S: usize, const A: usize, const C: usize, const Q: us
         self.output.len()
     }
 
+    /// Whether a drain gives an output now.
+    pub fn holds(&self) -> bool {
+        !self.output.is_empty()
+    }
+
     /// Outstanding lookups.
     pub fn lookups(&self) -> usize {
         self.lookup_count
