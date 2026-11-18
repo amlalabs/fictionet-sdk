@@ -175,3 +175,6 @@ package tlsSpec where
 
 -- Review finding S10: a 100,048-octet Certificate goes out through an output queue of six.
 @[default_target] lean_lib TlsLargeCertificateExample
+
+-- RFC 8446 sections 4.3.2 and 4.4.2: request contexts and certificate types follow the log.
+@[default_target] lean_lib TlsNegotiationHistory
