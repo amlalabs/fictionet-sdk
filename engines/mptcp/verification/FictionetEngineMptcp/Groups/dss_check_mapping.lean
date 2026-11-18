@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoMptcp.Groups.mptcp_Sequence
-public import FictionetEngineMptcp.Groups.dss_resolve
+public import FictionetEngineMptcp.Groups.dss_resolve_checked
 public import FictionetEngineMptcp.Groups.dss_checksum_valid
+public import FictionetEngineMptcp.Groups.dss_CheckedMapping
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,18 +27,34 @@ namespace fictionet_engine_mptcp
     Visibility: public -/
 def dss.check_mapping
   (idsn : Std.U64) (reference : Std.U64)
-  (mapping : fictionet_proto_mptcp.mptcp.Mapping) (payload : Slice Std.U8) :
-  Result (Std.U128 × (Option Bool))
+  (mapping : fictionet_proto_mptcp.mptcp.Mapping) (payload : Slice Std.U8)
+  (checksum_negotiated : Bool) :
+  Result dss.CheckedMapping
   := do
-  let offset ← dss.resolve idsn reference mapping.data_sequence_number
-  match mapping.checksum with
-  | none => ok (offset, none)
-  | some field =>
-    let i ← lift (UScalar.cast .U64 offset)
-    let i1 ← lift (core.num.U64.wrapping_add idsn i)
-    let valid ←
-      dss.checksum_valid i1 mapping.subflow_sequence_number
-        mapping.data_level_length payload field
-    ok (offset, some valid)
+  let b := core.option.Option.is_some mapping.checksum
+  if b != checksum_negotiated
+  then ok dss.CheckedMapping.ChecksumPresence
+  else
+    let o ← dss.resolve_checked idsn reference mapping.data_sequence_number
+    match o with
+    | none => ok dss.CheckedMapping.BeforeOrigin
+    | some offset =>
+      match mapping.checksum with
+      | none => ok (dss.CheckedMapping.Valid offset)
+      | some field =>
+        if mapping.data_level_length = 0#u16
+        then
+          if field = 0#u16
+          then ok (dss.CheckedMapping.Valid offset)
+          else ok dss.CheckedMapping.ChecksumInvalid
+        else
+          let i ← lift (UScalar.cast .U64 offset)
+          let i1 ← lift (core.num.U64.wrapping_add idsn i)
+          let b1 ←
+            dss.checksum_valid i1 mapping.subflow_sequence_number
+              mapping.data_level_length payload field
+          if b1
+          then ok (dss.CheckedMapping.Valid offset)
+          else ok dss.CheckedMapping.ChecksumInvalid
 
 end fictionet_engine_mptcp

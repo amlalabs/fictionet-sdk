@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoMptcp.Groups.mptcp_Sequence
-public import FictionetEngineMptcp.Groups.dss_resolve_width
+public import FictionetEngineMptcp.Groups.dss_resolve_checked
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,11 +28,7 @@ def dss.resolve
   (field : fictionet_proto_mptcp.mptcp.Sequence) :
   Result Std.U128
   := do
-  match field with
-  | fictionet_proto_mptcp.mptcp.Sequence.Short raw =>
-    let i ← lift (UScalar.cast .U64 raw)
-    dss.resolve_width idsn reference i 4294967296#u128
-  | fictionet_proto_mptcp.mptcp.Sequence.Long raw =>
-    dss.resolve_width idsn reference raw 18446744073709551616#u128
+  let o ← dss.resolve_checked idsn reference field
+  ok (core.option.Option.unwrap_or o 0#u128)
 
 end fictionet_engine_mptcp
