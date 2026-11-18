@@ -1,6 +1,9 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
@@ -87,3 +90,6 @@ package ipSpec where
 @[default_target] lean_lib IpAdmissionEquivalence
 
 @[default_target] lean_lib IpAddressView
+
+-- The translated Rust engine (cargo xtask aeneas engine-ip).
+@[default_target] lean_lib FictionetEngineIp

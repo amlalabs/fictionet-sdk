@@ -849,6 +849,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-ip"
+version = "0.1.0"
+dependencies = [
+ "etherparse",
+ "fictionet-codec",
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-link"
 version = "0.1.0"
 dependencies = [
