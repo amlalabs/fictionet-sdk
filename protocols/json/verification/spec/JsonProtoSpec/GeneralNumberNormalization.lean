@@ -314,6 +314,82 @@ private theorem map_drop_ascii_zeroes (bytes : List U8) :
     · have asciiZero := byte_char_nonzero zero
       simp [asciiZero, zero]
 
+/-- The independent general parser and the translated nonzero finish
+use the same normalized decimal and range decision. -/
+theorem general_nonzero_lexeme {source : Slice U8} {integer : Usize} {mantissa : lex.Mantissa}
+    {exp : lex.Exp} (sign : lex.Sign) {digits : List U8}
+    (mantissaScan : MantissaScanResult source integer (.Ok mantissa))
+    (exponentScan : ExponentResult source mantissa.end (.Ok exp))
+    (nonzero : mantissa.first ≠ core.num.Usize.MAX)
+    (wire : SignificandDigits source mantissa.point mantissa.last mantissa.first digits)
+    (normalized : NormalizedOctets digits) :
+    let adjusted := exactExponentValue source mantissa.end + numberAdjustment mantissa.point.val mantissa.first.val
+    let expected := Decimal.nonzero (numberNegative sign) (decimalDigits digits)
+      (adjusted - (digits.length - 1 : Nat))
+    generalNumber ((if numberNegative sign then ['-'] else []) ++ numberSpanChars source integer.val exp.end.val) =
+      if expected.interoperable then some expected else none := by
+  let shift := numberAdjustment mantissa.point.val mantissa.first.val
+  let adjusted := exactExponentValue source mantissa.end + shift
+  let expected := Decimal.nonzero (numberNegative sign) (decimalDigits digits) (adjusted - (digits.length - 1 : Nat))
+  have progress := mantissaScan.progress
+  obtain ⟨fraction, wholeNonempty, fractionRead, point, ending, within, offsets⟩ := mantissaScan
+  rw [← point] at fractionRead ending offsets
+  obtain ⟨significantLive, coefficientEq, shiftEq⟩ :=
+    mantissa_nonzero_digits wire fractionRead point ending offsets nonzero
+  let wholeChars := (integerDigits source integer.val).map (fun byte => Char.ofNat byte.val)
+  let fractionChars := fraction.map (fun byte => Char.ofNat byte.val)
+  let significantOctets := (integerDigits source integer.val ++ fraction).dropWhile (· == 48#u8)
+  have significantChars : (wholeChars ++ fractionChars).dropWhile (· == '0') =
+      significantOctets.map (fun byte => Char.ofNat byte.val) := by
+    simp only [wholeChars, fractionChars, ← List.map_append, map_drop_ascii_zeroes, significantOctets]
+  have coefficientChars : (((wholeChars ++ fractionChars).dropWhile (· == '0')).reverse.dropWhile (· == '0')).reverse =
+      digits.map (fun byte => Char.ofNat byte.val) := by
+    have coeff : digits = (significantOctets.reverse.dropWhile (· == 48#u8)).reverse := coefficientEq
+    rw [significantChars, ← List.map_reverse, map_drop_ascii_zeroes, ← List.map_reverse, ← coeff]
+  have nonemptySignificant : ((wholeChars ++ fractionChars).dropWhile (· == '0')).isEmpty = false := by
+    rw [significantChars, List.isEmpty_map]
+    exact List.isEmpty_eq_false_iff.mpr significantLive
+  have integerCharsPresent : wholeChars ≠ [] := by
+    intro empty
+    exact wholeNonempty (List.map_eq_nil_iff.mp empty)
+  have parsed := generalNumber_components (numberNegative sign) wholeChars fractionChars
+    (numberSpanChars source mantissa.end.val exp.end.val) (exactExponentValue source mantissa.end)
+    integerCharsPresent (map_decimal (integer_decimal source integer.val)) mapped_integer_leading
+    (map_decimal (fraction_decimal fractionRead)) exponentScan.general_text
+  have lexeme : numberSpanChars source integer.val exp.end.val =
+      wholeChars ++ (if fractionChars.isEmpty then [] else '.' :: fractionChars) ++
+        numberSpanChars source mantissa.end.val exp.end.val := by
+    have endBound := (exponentScan.end_bound within).1
+    rw [span_concat source _ mantissa.end.val _ (by omega) endBound,
+      general_mantissa_span point fractionRead ending]
+    simp only [wholeChars, fractionChars, List.isEmpty_map]
+  rw [lexeme]
+  have arithmetic : exactExponentValue source mantissa.end - (fraction.length : Int) +
+      (significantOctets.length - digits.length : Nat) = adjusted - (digits.length - 1 : Nat) := by
+    change shift = -(fraction.length : Int) + (significantOctets.length - digits.length : Nat) +
+      (digits.length - 1 : Nat) at shiftEq
+    unfold adjusted
+    omega
+  dsimp only at parsed
+  rw [nonemptySignificant, coefficientChars, significantChars] at parsed
+  simp only [Bool.false_eq_true, ↓reduceIte,
+    List.length_map, octet_decimal_fold, fractionChars, arithmetic] at parsed
+  rw [show adjusted - ((digits.length - 1 : Nat) : Int) + ((digits.length - 1 : Nat) : Int) = adjusted by omega] at parsed
+  have range : (if adjusted < -324 ∨ 308 < adjusted then none
+      else if expected.interoperable then some expected else none) =
+      if expected.interoperable then some expected else none := by
+    by_cases outside : adjusted < -324 ∨ 308 < adjusted
+    · have agrees := binary64RangeOctets_interoperable normalized (numberNegative sign) adjusted
+      have refused : expected.interoperable = false := by
+        rw [← agrees]
+        simp [binary64RangeOctets, outside]
+      simp [outside, refused]
+    · simp [outside]
+  change _ = (if adjusted < -324 ∨ 308 < adjusted then none
+    else if expected.interoperable then some expected else none) at parsed
+  rw [range] at parsed
+  simpa only [List.append_assoc, expected, adjusted, shift] using parsed
+
 /-- The nonzero finish result has the independent general parser's exact
 decimal meaning on the consumed mantissa and exponent after the sign. -/
 theorem general_nonzero_components {source : Slice U8} {integer : Usize} {mantissa : lex.Mantissa}
@@ -334,60 +410,13 @@ theorem general_nonzero_components {source : Slice U8} {integer : Usize} {mantis
   change (if expected.interoperable then _ else _) at checked
   by_cases interoperable : expected.interoperable = true
   · simp only [interoperable, ↓reduceIte] at checked
-    obtain ⟨actual, resultEq, exponentEq, endEq, firstEq, lastEq, pointEq, signEq, magnitude, _, _, low, high, _⟩ := checked
+    obtain ⟨actual, resultEq, exponentEq, endEq, firstEq, lastEq, pointEq, signEq, magnitude, _, _, _, _, normalized⟩ := checked
     cases core.result.Result.Ok.inj resultEq
     refine ⟨signEq, magnitude, endEq, digits, by simpa only [pointEq, lastEq, firstEq] using wire, ?_⟩
-    have progress := mantissaScan.progress
-    obtain ⟨fraction, wholeNonempty, fractionRead, point, ending, within, offsets⟩ := mantissaScan
-    rw [← point] at fractionRead ending offsets
-    obtain ⟨significantLive, coefficientEq, shiftEq⟩ :=
-      mantissa_nonzero_digits wire fractionRead point ending offsets nonzero
-    let wholeChars := (integerDigits source integer.val).map (fun byte => Char.ofNat byte.val)
-    let fractionChars := fraction.map (fun byte => Char.ofNat byte.val)
-    let significantOctets := (integerDigits source integer.val ++ fraction).dropWhile (· == 48#u8)
-    have significantChars : (wholeChars ++ fractionChars).dropWhile (· == '0') =
-        significantOctets.map (fun byte => Char.ofNat byte.val) := by
-      simp only [wholeChars, fractionChars, ← List.map_append, map_drop_ascii_zeroes, significantOctets]
-    have coefficientChars : (((wholeChars ++ fractionChars).dropWhile (· == '0')).reverse.dropWhile (· == '0')).reverse =
-        digits.map (fun byte => Char.ofNat byte.val) := by
-      have coeff : digits = (significantOctets.reverse.dropWhile (· == 48#u8)).reverse := coefficientEq
-      rw [significantChars, ← List.map_reverse, map_drop_ascii_zeroes, ← List.map_reverse, ← coeff]
-    have nonemptySignificant : ((wholeChars ++ fractionChars).dropWhile (· == '0')).isEmpty = false := by
-      rw [significantChars, List.isEmpty_map]
-      exact List.isEmpty_eq_false_iff.mpr significantLive
-    have integerCharsPresent : wholeChars ≠ [] := by
-      intro empty
-      exact wholeNonempty (List.map_eq_nil_iff.mp empty)
-    have parsed := generalNumber_components (numberNegative sign) wholeChars fractionChars
-      (numberSpanChars source mantissa.end.val exp.end.val) (exactExponentValue source mantissa.end)
-      integerCharsPresent (map_decimal (integer_decimal source integer.val)) mapped_integer_leading
-      (map_decimal (fraction_decimal fractionRead)) exponentScan.general_text
-    have lexeme : numberSpanChars source integer.val exp.end.val =
-        wholeChars ++ (if fractionChars.isEmpty then [] else '.' :: fractionChars) ++
-          numberSpanChars source mantissa.end.val exp.end.val := by
-      have endBound := (exponentScan.end_bound within).1
-      rw [span_concat source _ mantissa.end.val _ (by omega) endBound,
-        general_mantissa_span point fractionRead ending]
-      simp only [wholeChars, fractionChars, List.isEmpty_map]
-    change number.exponent.val = adjusted at exponentEq
-    rw [endEq, lexeme, exponentEq]
-    have arithmetic : exactExponentValue source mantissa.end - (fraction.length : Int) +
-        (significantOctets.length - digits.length : Nat) = adjusted - (digits.length - 1 : Nat) := by
-      change shift = -(fraction.length : Int) + (significantOctets.length - digits.length : Nat) +
-        (digits.length - 1 : Nat) at shiftEq
-      unfold adjusted
-      omega
-    rw [exponentEq] at low high
-    have inRange : ¬ (adjusted < -324 ∨ 308 < adjusted) := by omega
-    dsimp only at parsed
-    rw [nonemptySignificant, coefficientChars, significantChars] at parsed
-    simp only [Bool.false_eq_true, ↓reduceIte,
-      List.length_map, octet_decimal_fold, fractionChars, arithmetic] at parsed
-    rw [show adjusted - ((digits.length - 1 : Nat) : Int) + ((digits.length - 1 : Nat) : Int) = adjusted by omega,
-      ite_eq_right inRange] at parsed
-    change _ = if expected.interoperable then some expected else none at parsed
-    simp only [interoperable, ↓reduceIte] at parsed
-    simpa only [List.append_assoc, expected, adjusted, shift] using parsed
+    rw [endEq, exponentEq]
+    have agreement := general_nonzero_lexeme sign mantissaScan exponentScan nonzero wire normalized
+    change _ = (if expected.interoperable then some expected else none) at agreement
+    simpa only [interoperable, ↓reduceIte] using agreement
   · simp only [interoperable, Bool.false_eq_true, ↓reduceIte] at checked
     contradiction
 

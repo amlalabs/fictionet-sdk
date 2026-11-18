@@ -203,13 +203,24 @@ theorem enter_valid {capacity : Usize} {index : parse.Index capacity} {slot dept
         change ending.val ≤ depthMax.val
         omega⟩
 
-private theorem child_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+/-- A successful child insertion preserves the old rows' ancestry and records
+the inserted row together with the source reads that produced it. -/
+theorem child_refines {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {position : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (before : IndexMembers input index limits.object_members_max.val) (inside : cursor.parent.val < index.len.val)
     (cursorValid : CursorValid index limits.depth_max cursor)
     (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
     IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following ∧
-      (IndexOrigins input index limits mode → IndexOrigins input next limits mode) := by
+      (IndexOrigins input index limits mode → IndexOrigins input next limits mode) ∧
+      MemberFrame index next cursor.parent ∧
+      ∃ parent start memberName parsed slot row,
+        readNode index cursor.parent = ok parent ∧
+        parse.child_prefix input parent position limits mode = ok (.Ok (start, memberName)) ∧
+        parse.value input start cursor.depth limits mode = ok (.Ok parsed) ∧
+        parse.enter slot {parsed with «name» := memberName, parent := cursor.parent} cursor.depth =
+          ok following ∧
+        slot.val < next.len.val ∧ readNode next slot = ok row ∧ row.parent = cursor.parent ∧
+        row.kind = parsed.kind := by
   obtain ⟨parent, start, memberName, node, slot, intermediate, previous,
     read, prefixRead, valueRead, pushed, chosen, linked, entered⟩ := child_stages added
   obtain ⟨emptyFirst, emptyLast, emptyCount, emptyNext, _⟩ := value_empty_member_links valueRead
@@ -279,7 +290,9 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
   obtain ⟨changed, found, sameName, sameOwner, _, _, opening⟩ := frame.read slot _ occupied memberRead
   refine ⟨after, enter_valid entered (length.symm ▸ occupied) (cursorValid.1.transport changes)
     ⟨changed, found, sameOwner, opening.kind⟩ cursorValid.2
-      (fun container => value_depth_room valueRead cursorValid.2 container), ?_⟩
+      (fun container => value_depth_room valueRead cursorValid.2 container), ?_, changes,
+    parent, start, memberName, node, slot, changed, read, prefixRead, valueRead, entered,
+    length.symm ▸ occupied, found, sameOwner, opening.kind⟩
   intro prior
   apply prior.after_frame before changes
   intro new row oldLimit occupiedRow rowRead
@@ -305,19 +318,24 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
     have actualName : changed.name = memberName := sameName
     simpa only [actualName, parentOpening.kind] using child_prefix_has_name prefixRead
 
-private theorem close_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+/-- Closing a container preserves its kind and ancestry, updates its end
+offset, and resumes immediately after the completed value in its parent. -/
+theorem close_refines {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {position : Usize} {node : Node}
     {depthMax : Usize} (before : IndexMembers input index membersMax)
     (cursorValid : CursorValid index depthMax cursor) (openContainer : cursor.parent ≠ NO_NODE)
     (parentRead : readNode index cursor.parent = ok node)
     (closed : parse.Index.close index cursor position = ok (.Ok following, next)) :
     IndexMembers input next membersMax ∧ CursorValid next depthMax following ∧
-      (∀ limits mode, IndexOrigins input index limits mode → IndexOrigins input next limits mode) := by
+      (∀ limits mode, IndexOrigins input index limits mode → IndexOrigins input next limits mode) ∧
+      MemberFrame index next NO_NODE ∧ cursor.phase ≠ .Next ∧
+      following.parent = node.parent ∧ following.phase = .After := by
   have ⟨_, exits⟩ := cursorValid.1.exit openContainer parentRead
   have container := cursorValid.1.is_container openContainer parentRead
   have changes : ∃ ending, next = { index with
       nodes := Aeneas.Std.Array.set index.nodes cursor.parent {node with span := {node.span with «end» := ending}} } ∧
-      following.parent = node.parent ∧ following.depth.val = cursor.depth.val - 1 := by
+      cursor.phase ≠ .Next ∧ following.parent = node.parent ∧ following.phase = .After ∧
+      following.depth.val = cursor.depth.val - 1 := by
     unfold parse.Index.close at closed
     cases phase : cursor.phase <;>
       simp only [phase, bind_ok, Bool.false_eq_true, ↓reduceIte] at closed
@@ -334,17 +352,21 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
       have cursorEq := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective result))
       have subtraction := UScalar.sub_equiv cursor.depth 1#usize
       rw [decreased] at subtraction
-      exact ⟨ending, indexEq, (congrArg parse.Cursor.parent cursorEq).symm, by
+      refine ⟨ending, indexEq, by simp_all, (congrArg parse.Cursor.parent cursorEq).symm,
+        (congrArg parse.Cursor.phase cursorEq).symm, ?_⟩
+      ·
         rw [← cursorEq]
         have value : cursor.depth.val = depth.val + 1 := subtraction.2.1
         change depth.val = cursor.depth.val - 1
-        omega⟩
-  obtain ⟨ending, nextEq, parentEq, depthEq⟩ := changes
+        omega
+  obtain ⟨ending, nextEq, phase, parentEq, nextPhase, depthEq⟩ := changes
   subst next
   let updated := {node with span := {node.span with «end» := ending}}
   let finished := {index with nodes := Aeneas.Std.Array.set index.nodes cursor.parent updated}
   change IndexMembers input finished membersMax ∧ CursorValid finished depthMax following ∧
-    (∀ limits mode, IndexOrigins input index limits mode → IndexOrigins input finished limits mode)
+    (∀ limits mode, IndexOrigins input index limits mode → IndexOrigins input finished limits mode) ∧
+    MemberFrame index finished NO_NODE ∧ cursor.phase ≠ .Next ∧
+    following.parent = node.parent ∧ following.phase = .After
   have frame : MemberFrame index finished NO_NODE := by
     refine ⟨Nat.le_refl _, ?_⟩
     intro slot original _ read
@@ -356,7 +378,7 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
         ⟨rfl, rfl, fun other array => (container.elim other array).elim, fun _ _ => rfl⟩⟩
     · exact ⟨original, lookup_set_other read (Ne.symm atParent) _, rfl, rfl,
         fun _ => rfl, fun _ => .refl _, .refl _⟩
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, frame, phase, parentEq, nextPhase⟩
   · apply before.after_frame frame before.1
     intro slot found occupied _ exceptional
     rcases exceptional with sentinel | outside
@@ -393,11 +415,13 @@ theorem step_refines {capacity : Usize} {input : Slice U8} {index next : parse.I
     obtain ⟨delimiter, _, step⟩ := (bind_returns _ _ _).mp step
     obtain ⟨token, _, step⟩ := (bind_returns _ _ _).mp step
     split at step
-    · obtain ⟨bounds, valid, origins⟩ := close_members before cursorValid openContainer read step
+    · obtain ⟨bounds, valid, origins, _, _, _, _⟩ := close_refines before cursorValid openContainer read step
       exact ⟨bounds, valid, origins limits mode⟩
     · cases phase : cursor.phase <;> rw [phase] at step
-      · exact child_members before inside cursorValid step
-      · exact child_members before inside cursorValid step
+      · obtain ⟨bounds, valid, origins, _, _⟩ := child_refines before inside cursorValid step
+        exact ⟨bounds, valid, origins⟩
+      · obtain ⟨bounds, valid, origins, _, _⟩ := child_refines before inside cursorValid step
+        exact ⟨bounds, valid, origins⟩
       · dsimp only at step
         split at step
         · cases congrArg Prod.fst (ok_injective step)
