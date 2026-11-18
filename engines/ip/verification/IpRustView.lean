@@ -380,35 +380,36 @@ def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B �
       ∀ row, Names s h row → s.delivered.items.val[row]? = some (some d)
   | _ => True
 
-/-- A step from `s` to `s'` keeps every handle issued before it: the next
-serial never goes down, and a handle with an earlier serial names after the
-step only a row it named before, holding the same delivery. So a handle,
-from the step that hands it up on, names its own delivery or nothing, and
-never a later delivery in the same row. -/
+/-- A step from `s` to `s'` keeps every handle issued before it, in both
+directions. The next serial never goes down. A handle with an earlier serial
+names after the step only a row it named before, holding the same delivery.
+And a row a handle names before the step it still names after, unless the
+step emptied that row (the only way a delivery leaves the table). So a
+handle, from the step that hands it up on, names its own delivery until the
+step that removes that delivery, and never a later delivery in the same row.
+This is a statement about one step: a later step may reuse the emptied row
+for a new delivery, which the handle does not name (its serial is earlier). -/
 def HandlesKept {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
   s.next_serial.val ≤ s'.next_serial.val ∧
-    ∀ h row, h.serial.val < s.next_serial.val → Names s' h row →
-      Names s h row ∧ s'.delivered.items.val[row]? = s.delivered.items.val[row]?
+    (∀ h row, h.serial.val < s.next_serial.val → Names s' h row →
+      Names s h row ∧ s'.delivered.items.val[row]? = s.delivered.items.val[row]?) ∧
+    ∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none
 
 theorem HandlesKept.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesKept s s :=
-  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩⟩
-
-theorem HandlesKept.trans {Q S F H : Usize} {s s' s'' : engine.Ip B Q S F H}
-    (a : HandlesKept s s') (b : HandlesKept s' s'') : HandlesKept s s'' := by
-  refine ⟨le_trans a.1 b.1, fun h row lt n => ?_⟩
-  obtain ⟨n', e'⟩ := b.2 h row (lt_of_lt_of_le lt a.1) n
-  obtain ⟨n'', e''⟩ := a.2 h row lt n'
-  exact ⟨n'', e'.trans e''⟩
+  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩, fun _ _ n => .inl n⟩
 
 /-- A step that leaves the delivery table, its chain, the serials and the
 next serial as they were keeps every handle. -/
 theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
     (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
     (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesKept s s' := by
-  refine ⟨by rw [n], fun h row _ nm => ?_⟩
-  unfold Names serialOf at nm ⊢
-  rw [d, c, r] at nm
-  exact ⟨nm, by rw [d]⟩
+  refine ⟨by rw [n], fun h row _ nm => ?_, fun h row nm => .inl ?_⟩
+  · unfold Names serialOf at nm ⊢
+    rw [d, c, r] at nm
+    exact ⟨nm, by rw [d]⟩
+  · unfold Names serialOf at nm ⊢
+    rw [d, c, r]
+    exact nm
 
 /-- A handle handed up with delivery `d` names, after any run of steps that
 keep handles, a row holding `d` or no row at all. -/
@@ -416,7 +417,7 @@ theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : en
     {h : engine.Handle} (fresh : HandleFresh s (.Deliver d h)) (kept : HandlesKept s s')
     (row : Nat) (n : Names s' h row) : s'.delivered.items.val[row]? = some (some d) := by
   obtain ⟨lt, holds⟩ := fresh
-  obtain ⟨n0, e⟩ := kept.2 h row lt n
+  obtain ⟨n0, e⟩ := kept.2.1 h row lt n
   rw [e]
   exact holds row n0
 
