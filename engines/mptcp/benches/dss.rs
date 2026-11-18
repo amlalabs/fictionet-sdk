@@ -1,8 +1,8 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use fictionet_engine_mptcp::dss::{checksum, resolve};
-use fictionet_proto_mptcp::mptcp::Sequence;
+use fictionet_engine_mptcp::dss::{check_mapping, checksum, resolve};
+use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
 
 fn measure(name: &str, iterations: u32, mut operation: impl FnMut(u32)) {
     let start = Instant::now();
@@ -19,7 +19,7 @@ fn main() {
     let iterations = args.next().map_or(1_000_000, |n| n.parse().unwrap());
     assert!(matches!(
         workload.as_str(),
-        "all" | "driver" | "resolve" | "checksum"
+        "all" | "driver" | "resolve" | "checksum" | "mapping"
     ));
     assert!(iterations > 0);
     let mut payload = [0; 1460];
@@ -48,5 +48,18 @@ fn main() {
             black_box(checksum(dsn, ssn, 1460, payload));
         });
     }
+    if matches!(workload.as_str(), "all" | "mapping") {
+        let mapping = Mapping {
+            data_sequence_number: Sequence::Short(3),
+            subflow_sequence_number: 1,
+            data_level_length: 1461,
+            checksum: Some(checksum(idsn + 19, 1, 1461, &payload)),
+        };
+        measure("DSS mapped DATA_FIN over 1460 octets", iterations, |_| {
+            let (idsn, reference, mapping, payload) = black_box((idsn, 15, &mapping, &payload));
+            black_box(check_mapping(idsn, reference, mapping, payload));
+        });
+    }
     println!("wire sequence: {} bytes", size_of::<Sequence>());
+    println!("wire mapping: {} bytes", size_of::<Mapping>());
 }
