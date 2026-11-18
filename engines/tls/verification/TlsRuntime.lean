@@ -702,6 +702,9 @@ def EarlyOffer (w : Codec) (k : Crypto) (cfg : Config) (ch : ClientHello) : Prop
 def AfterServer (p : Phase) : Prop :=
   p = .clientStart ∨ p = .clientCertificate ∨ p = .clientVerify ∨ p = .clientFinished
 
+/-- A local Finished is somewhere in the wire history. -/
+def FinishedIn (ws : List Tls.Ev) : Prop := ∃ r, Tls.Ev.sendHandshake 20 r ∈ ws
+
 /-- Facts of a running connection: the engine's flags against its history. -/
 structure Running (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (tr : List Tls.RuntimeStep) : Prop where
@@ -735,6 +738,7 @@ structure Running (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (wireOfTrace cfg tr)[i]? = some (.recvHandshake 24 (some 1)) →
     ∃ j, i < j ∧ j < (wireOfTrace cfg tr).length ∧
       (wireOfTrace cfg tr)[j]? = some (.sendHandshake 24 (some 0))
+  noFinished : TlsEngine.localFinished cfg c = false → ¬ FinishedIn (wireOfTrace cfg tr)
 
 /-- The invariant of a labeled run: the protocol facts of its trace, and
 what the engine state says about that trace. -/
@@ -780,7 +784,8 @@ theorem Agree.start (w : Codec) (k : Crypto) (cfg : Config) (now : Nat) :
       earlyEnded := fun _ h => by simp [hist, Tls.runtimeHistory] at h
       earlyBytes := fun _ => rfl
       earlyNone := fun _ => rfl
-      keyUpdate := fun _ _ h => by simp [wireOfTrace, Tls.runtimeWireEvents] at h }
+      keyUpdate := fun _ _ h => by simp [wireOfTrace, Tls.runtimeWireEvents] at h
+      noFinished := fun _ ⟨_, h⟩ => by simp [wireOfTrace, Tls.runtimeWireEvents] at h }
 
 /-! ## Reading the trace -/
 
@@ -862,8 +867,6 @@ theorem wireOfTrace_snoc {w : Codec} {k : Crypto} {cfg : Config} {c : State}
       wireOfTrace cfg tr ++ (Tls.wireOf (fromServerOf cfg) (tr ++ [x]) x).toList :=
   Tls.runtimeWireEvents_snoc _ x agree.facts.ordered
 
-/-- A local Finished is somewhere in the wire history. -/
-def FinishedIn (ws : List Tls.Ev) : Prop := ∃ r, Tls.Ev.sendHandshake 20 r ∈ ws
 
 theorem earlyAppDataBytes_quiet : ∀ (ws : List Tls.Ev),
     (∀ ev ∈ ws, ∀ n, ev ≠ .sendApplicationData n) → Tls.earlyAppDataBytes ws = 0
@@ -954,15 +957,15 @@ structure RunView (c d : State) : Prop where
   earlyAccepted : d.earlyAccepted = c.earlyAccepted
   initialRequest : d.initialRequest = c.initialRequest
   earlyEnded : d.earlyEnded = c.earlyEnded
-  earlySent : d.earlySent = c.earlySent
   updatePending : d.updatePending = c.updatePending
 
 theorem SameView.run {c d : State} (v : SameView c d) : RunView c d :=
   ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
-    v.earlyAccepted, v.initialRequest, v.earlyEnded, v.earlySent, v.updatePending⟩
+    v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending⟩
 
 theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
-    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : RunView c d) :
+    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : RunView c d)
+    (sent : d.earlySent = c.earlySent) :
     Running w k cfg d tr := by
   have lf : TlsEngine.localFinished cfg d = TlsEngine.localFinished cfg c := by
     simp [TlsEngine.localFinished, v.serverFinished, v.clientFinished]
@@ -986,14 +989,15 @@ theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     earlyAccepted := by rw [v.earlyAccepted]; exact run.earlyAccepted
     requests := by rw [v.clientFinished, v.initialRequest]; exact run.requests
     earlyEnded := by rw [v.earlyEnded]; exact run.earlyEnded
-    earlyBytes := by rw [lf, v.earlySent]; exact run.earlyBytes
-    earlyNone := by rw [v.hello, v.earlySent]; exact run.earlyNone
-    keyUpdate := by rw [v.updatePending]; exact run.keyUpdate }
+    earlyBytes := by rw [lf, sent]; exact run.earlyBytes
+    earlyNone := by rw [v.hello, sent]; exact run.earlyNone
+    keyUpdate := by rw [v.updatePending]; exact run.keyUpdate
+    noFinished := by rw [lf]; exact run.noFinished }
 
 theorem Running.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : SameView c d) :
     Running w k cfg d tr :=
-  run.runView v.run
+  run.runView v.run v.earlySent
 
 theorem Agree.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (v : SameView c d)
@@ -1018,7 +1022,7 @@ theorem Running.extend {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     {tr tr' : List Tls.RuntimeStep} (run : Running w k cfg c tr) (same : hist tr' = hist tr)
     (ws : List Tls.Ev) (grown : wireOfTrace cfg tr' = wireOfTrace cfg tr ++ ws)
     (quiet : ∀ ev ∈ ws, (∀ n, ev ≠ .sendApplicationData n) ∧
-      ev ≠ .recvHandshake 24 (some 1)) :
+      ev ≠ .recvHandshake 24 (some 1) ∧ ∀ r, ev ≠ .sendHandshake 20 r) :
     Running w k cfg c tr' := by
   have head : Tls.headHello tr' = Tls.headHello tr := by
     unfold Tls.headHello; rw [show Tls.runtimeHistory tr' = Tls.runtimeHistory tr from same]
@@ -1056,7 +1060,14 @@ theorem Running.extend {w : Codec} {k : Crypto} {cfg : Config} {c : State}
         obtain ⟨j, ij, jl, hj⟩ := run.keyUpdate pending i h
         exact ⟨j, ij, by simp; omega, by rw [List.getElem?_append_left jl]; exact hj⟩
       · rw [List.getElem?_append_right ge] at h
-        exact absurd (List.mem_of_getElem? h) fun m => (quiet _ m).2 rfl }
+        exact absurd (List.mem_of_getElem? h) fun m => (quiet _ m).2.1 rfl
+    noFinished := by
+      intro nf
+      rw [grown]
+      rintro ⟨r, mem⟩
+      rcases List.mem_append.mp mem with m | m
+      · exact run.noFinished nf ⟨r, m⟩
+      · exact (quiet _ m).2.2 r rfl }
 
 /-! ## One event at a time -/
 
@@ -1519,6 +1530,22 @@ theorem mainComplete_append {h : List Tls.HandshakeEvent} (h' : List Tls.Handsha
   obtain ⟨e, mem, rest⟩ := complete
   exact ⟨e, List.mem_append_left _ mem, rest⟩
 
+theorem wire_handshake_local {cfg : Config} {s : Side} (m : Body) (mine : s = cfg.side) :
+    (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent (fromServerOf cfg) =
+      some (.sendHandshake m.msgType (match m with | .keyUpdate r => some r | _ => none)) := by
+  subst mine
+  unfold Tls.RuntimeEvent.wireEvent messageEvent fromServerOf
+  cases m <;> simp
+
+theorem wire_handshake_peer {cfg : Config} {s : Side} {m : Body} (other : s ≠ cfg.side)
+    {ev : Tls.Ev} (h : (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent
+      (fromServerOf cfg) = some ev) :
+    ¬ ev.IsSend ∧ ev ≠ .closeWrite ∧ (∀ r, ev ≠ .deliver r) ∧
+      (∀ n, ev ≠ .sendApplicationData n) ∧ (∀ t r, ev ≠ .sendHandshake t r) := by
+  cases s <;> cases hs : cfg.side <;> simp [hs] at other <;>
+    cases m <;> simp [Tls.RuntimeEvent.wireEvent, messageEvent, fromServerOf, hs] at h <;>
+    (try split at h) <;> (cases h) <;> simp [Tls.Ev.IsSend]
+
 section Commit
 
 variable {w : Codec} {k : Crypto} {cfg : Config} {c : State}
@@ -1610,7 +1637,7 @@ theorem Running.commit (run : Running w k cfg c tr)
     noRetry := ?_, helloDecodes := ?_, firstOffer := ?_, earlyOffered := ?_,
     ownFinished := ?_, clientFinished := ?_, serverFinished := ?_, clientAfterServer := ?_,
     afterServer := ?_, helloPhase := ?_, connected := ?_, earlyAccepted := ?_, requests := ?_,
-    earlyEnded := ?_, earlyBytes := ?_, earlyNone := ?_, keyUpdate := ?_ }
+    earlyEnded := ?_, earlyBytes := ?_, earlyNone := ?_, keyUpdate := ?_, noFinished := ?_ }
   case refine_1 =>
     rw [head, ← run.firstHello, commit_firstHello]
     cases m <;> simp [bodyHello]
@@ -1989,6 +2016,46 @@ theorem Running.commit (run : Running w k cfg c tr)
         simp only [notMine, ite_false] at notPending
         simp at notPending
 
+  case refine_23 =>
+    intro notFinished
+    rw [wireEq]
+    rintro ⟨r, mem⟩
+    have before : TlsEngine.localFinished cfg c = false := by
+      cases h : TlsEngine.localFinished cfg c
+      · rfl
+      · rw [localRise h] at notFinished; cases notFinished
+    rcases List.mem_append.mp mem with mem | mem
+    · exact run.noFinished before ⟨r, mem⟩
+    · by_cases mine : s = cfg.side
+      · rw [wire_handshake_local m mine] at mem
+        simp only [Option.toList_some, List.mem_singleton, Tls.Ev.sendHandshake.injEq] at mem
+        obtain ⟨isFinished, _⟩ := mem
+        cases m with
+        | finished v =>
+          unfold TlsEngine.localFinished at notFinished before
+          rw [commit_serverFinished, commit_clientFinished] at notFinished
+          dsimp only at notFinished
+          cases s with
+          | server =>
+            rw [← mine] at notFinished before
+            rcases nextPhase_finished order with ⟨_, phases, _⟩ | ⟨h, _⟩
+            · have conn : c.phase ≠ .connected := by rcases phases with h | h <;> simp [h]
+              simp [conn] at notFinished
+            · cases h
+          | client =>
+            rw [← mine] at notFinished before
+            by_cases conn : c.phase = .connected
+            · simp [run.connected conn] at before
+            · simp [conn] at notFinished
+        | _ => simp only [Tls.Body.msgType] at isFinished; exact absurd isFinished (by decide)
+      · cases hw : (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent (fromServerOf cfg) with
+        | none => rw [hw] at mem; simp at mem
+        | some ev =>
+          rw [hw] at mem
+          simp only [Option.toList_some, List.mem_singleton] at mem
+          subst mem
+          exact (wire_handshake_peer mine hw).2.2.2.2 20 r rfl
+
 end Commit
 
 /-! ## The events of one committed message -/
@@ -2164,22 +2231,6 @@ theorem runtimeLocal_quiet {fs tc : Bool} {client : Tls.ClientPolicy}
   all_goals simp_all [Obs.event]
 
 /-! ## The invariant across one committed message -/
-
-theorem wire_handshake_local {cfg : Config} {s : Side} (m : Body) (mine : s = cfg.side) :
-    (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent (fromServerOf cfg) =
-      some (.sendHandshake m.msgType (match m with | .keyUpdate r => some r | _ => none)) := by
-  subst mine
-  unfold Tls.RuntimeEvent.wireEvent messageEvent fromServerOf
-  cases m <;> simp
-
-theorem wire_handshake_peer {cfg : Config} {s : Side} {m : Body} (other : s ≠ cfg.side)
-    {ev : Tls.Ev} (h : (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent
-      (fromServerOf cfg) = some ev) :
-    ¬ ev.IsSend ∧ ev ≠ .closeWrite ∧ (∀ r, ev ≠ .deliver r) ∧
-      (∀ n, ev ≠ .sendApplicationData n) ∧ (∀ t r, ev ≠ .sendHandshake t r) := by
-  cases s <;> cases hs : cfg.side <;> simp [hs] at other <;>
-    cases m <;> simp [Tls.RuntimeEvent.wireEvent, messageEvent, fromServerOf, hs] at h <;>
-    (try split at h) <;> (cases h) <;> simp [Tls.Ev.IsSend]
 
 theorem mem_wire_of_mem {cfg : Config} {tr : List Tls.RuntimeStep} {x : Tls.RuntimeStep}
     {ev : Tls.Ev} (mem : x ∈ tr) (notDeliver : ∀ r, x.event ≠ .deliverApplicationData r)
@@ -2611,7 +2662,7 @@ theorem Agree.peerClosure {w : Codec} {k : Crypto} {cfg : Config} {c : State}
   have closure : Tls.Alert.IsClosure a.description := Or.inl zero
   have agree1 := agree.peerClosureAlert (d := { c with readClosed := true, incomingFragment := [] })
     running a closure snap running rfl (Or.inl rfl) (fun _ => Or.inl rfl)
-    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl)
   have noFail := no_fails_of_running agree running
   have shape := push_single snap tr (.receiveAlert a) (by intro h; cases h)
   rw [pushAll_cons, pushAll_cons, pushAll_nil]
@@ -2634,7 +2685,7 @@ theorem Agree.peerCanceled {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     Agree w k cfg { c with readCanceled := true } (pushAll snap tr [.receiveAlert a]) :=
   agree.peerClosureAlert running a (Or.inr ninety) snap running rfl (Or.inr rfl)
     (fun h => by rcases h with h | h <;> simp [h])
-    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl)
 
 /-- RFC 8446 section 6: a received error alert ends the connection. -/
 theorem Agree.peerFatal {w : Codec} {k : Crypto} {cfg : Config} {c : State}
@@ -2793,6 +2844,166 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
   | exhausted _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
+
+/-! ## Local sends and endings -/
+
+/-- RFC 8446 section 6.2: fatal termination without an alert to send. -/
+theorem Agree.terminate {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false) :
+    Agree w k cfg (TlsEngine.erase c) (pushAll [] tr [.fatal, .closeWrite]) := by
+  have clean := agree.cleanWire running
+  have noFail := no_fails_of_running agree running
+  have facts := agree.facts.pushPlain [] .fatal (by intro h; cases h) (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
+      (fun _ => rfl)) (by
+      intro early limit _ old ev h
+      cases h
+      exact wireAllowed_passive old clean (fun h => h) (by intro h; cases h) (by intro r h; cases h)
+        (by intro n h; cases h) (by intro t r h; cases h))
+  have wireSame := wireOfTrace_push agree.facts [] .fatal (by intro h; cases h)
+    (by intro r h; cases h)
+  rw [pushAll_cons, pushAll_cons, pushAll_nil]
+  refine Agree.erase c (facts.pushPlain [] .closeWrite (by intro h; cases h) (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+      (fun _ => rfl)) ?_)
+  intro early limit _ old ev h
+  cases h
+  refine wireAllowed_close old (Or.inl ⟨(wireOfTrace cfg tr).length, ?_, ?_⟩)
+  · change _ < (wireOfTrace cfg _).length
+    rw [wireSame]; simp [Obs.event, Tls.RuntimeEvent.wireEvent]
+  · change (wireOfTrace cfg _)[_]? = _
+    rw [wireSame]; simp [Obs.event, Tls.RuntimeEvent.wireEvent]
+
+theorem SendRecord.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {kind : UInt8}
+    {bytes wire : Bytes} (sent : SendRecord w k cfg c kind bytes d wire) : SameView c d := by
+  have same := sent.same
+  unfold SameButWrite at same
+  rw [same]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem SendChunks.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {effects : List Effect} (sent : SendChunks w k cfg c bytes d effects) :
+    SameView c d := by
+  have same := sent.same
+  unfold SameButWrite at same
+  rw [same]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem commit_sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State} (s : Side) (m : Body)
+    (phase : Phase) (same : SameButWrite c d) :
+    SameView (commitMessage w k cfg c s m phase) (commitMessage w k cfg d s m phase) := by
+  unfold SameButWrite at same
+  rw [same]
+  constructor <;>
+    simp only [commit_failed, commit_readClosed, commit_readCanceled, commit_writeClosed,
+      commit_firstHello, commit_hello, commit_retry, commitMessage_phase, commit_earlyOffered,
+      commit_serverFinished, commit_clientFinished, commit_earlyAccepted, commit_initialRequest,
+      commit_earlyEnded, commit_earlySent, commit_updatePending]
+
+/-- One application record this endpoint sends: the handshake history is
+unchanged and the early bytes grow by its length until the local Finished. -/
+theorem Running.extendData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr tr' : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : RunView c d)
+    (same : hist tr' = hist tr) (n : Nat)
+    (grown : wireOfTrace cfg tr' = wireOfTrace cfg tr ++ [.sendApplicationData n])
+    (early : TlsEngine.localFinished cfg c = false → d.earlySent = c.earlySent + n)
+    (none_ : (cfg.side = .server ∨ d.hello = none) → d.earlySent = 0) :
+    Running w k cfg d tr' := by
+  have head : Tls.headHello tr' = Tls.headHello tr := by
+    unfold Tls.headHello; rw [show Tls.runtimeHistory tr' = Tls.runtimeHistory tr from same]
+  have lf : TlsEngine.localFinished cfg d = TlsEngine.localFinished cfg c := by
+    simp [TlsEngine.localFinished, v.serverFinished, v.clientFinished]
+  exact {
+    firstHello := by rw [v.firstHello, head]; exact run.firstHello
+    hello := by rw [v.hello, same]; exact run.hello
+    sameHello := by rw [v.retry, v.hello, v.firstHello]; exact run.sameHello
+    startPhase := by rw [v.phase, v.firstHello]; exact run.startPhase
+    retryPhase := by rw [v.phase, v.retry]; exact run.retryPhase
+    noRetry := by rw [v.retry, same]; exact run.noRetry
+    helloDecodes := by rw [v.hello]; exact run.helloDecodes
+    firstOffer := by rw [v.firstHello]; exact run.firstOffer
+    earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
+    ownFinished := by rw [lf, same]; exact run.ownFinished
+    clientFinished := by rw [v.clientFinished, same]; exact run.clientFinished
+    serverFinished := by rw [v.serverFinished, same]; exact run.serverFinished
+    clientAfterServer := by rw [v.clientFinished, v.serverFinished]; exact run.clientAfterServer
+    afterServer := by rw [v.phase, v.serverFinished]; exact run.afterServer
+    helloPhase := by rw [v.phase, v.hello]; exact run.helloPhase
+    connected := by rw [v.phase, v.clientFinished]; exact run.connected
+    earlyAccepted := by rw [v.earlyAccepted, same]; exact run.earlyAccepted
+    requests := by rw [v.clientFinished, v.initialRequest, same]; exact run.requests
+    earlyEnded := by rw [v.earlyEnded, same]; exact run.earlyEnded
+    earlyBytes := by
+      intro notFinished
+      rw [lf] at notFinished
+      rw [grown, earlyAppDataBytes_append, early notFinished, ← run.earlyBytes notFinished]
+      simp [run.noFinished notFinished, Tls.earlyAppDataBytes]
+    earlyNone := none_
+    keyUpdate := by
+      intro pending i hi
+      rw [v.updatePending] at pending
+      rw [grown] at hi ⊢
+      rcases Nat.lt_or_ge i (wireOfTrace cfg tr).length with lt | ge
+      · rw [List.getElem?_append_left lt] at hi
+        obtain ⟨j, ij, jl, hj⟩ := run.keyUpdate pending i hi
+        exact ⟨j, ij, by simp; omega, by rw [List.getElem?_append_left jl]; exact hj⟩
+      · rw [List.getElem?_append_right ge] at hi
+        have := List.mem_of_getElem? hi
+        simp at this
+    noFinished := by
+      intro notFinished
+      rw [lf] at notFinished
+      rw [grown]
+      rintro ⟨r, mem⟩
+      rcases List.mem_append.mp mem with mem | mem
+      · exact run.noFinished notFinished ⟨r, mem⟩
+      · simp at mem }
+
+/-- RFC 8446 sections 2, 4.2.10, 4.6.1 and 4.6.3: one application record this
+endpoint sends. -/
+theorem Agree.sendData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (bytes : Bytes) (snap : List Bytes)
+    (v : RunView c d) (failed : d.failed = false) (writeClosed : d.writeClosed = c.writeClosed)
+    (readStop : c.readClosed = true ∨ c.readCanceled = true →
+      d.readClosed = true ∨ d.readCanceled = true)
+    (wireOk : ∀ early limit, Tls.Compat early limit (fixedBy w cfg)
+      (tr ++ [⟨.sendApplicationData bytes, snap⟩]) →
+      Tls.TraceOk early limit (wireOfTrace cfg tr) →
+      Tls.WireAllowed early limit (wireOfTrace cfg tr) (.sendApplicationData bytes.length))
+    (early : TlsEngine.localFinished cfg c = false → d.earlySent = c.earlySent + bytes.length)
+    (none_ : (cfg.side = .server ∨ d.hello = none) → d.earlySent = 0) :
+    Agree w k cfg d (pushAll snap tr [.sendData bytes]) := by
+  have noFail := no_fails_of_running agree running
+  have facts := agree.facts.pushPlain snap (.sendData bytes) (by intro h; cases h)
+    (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inl ⟨bytes, rfl⟩))
+      (fun h => absurd (fails_snoc_iff noFail h) (by simp [Obs.event, Tls.RuntimeEvent.Fails])))
+    (by intro early limit compat old ev h; cases h; exact wireOk early limit compat old)
+  have shape := push_single snap tr (.sendData bytes) (by intro h; cases h)
+  have wireSame := wireOfTrace_push agree.facts snap (.sendData bytes) (by intro h; cases h)
+    (by intro r h; cases h)
+  have histSame : hist (push snap tr (.sendData bytes)) = hist tr := by
+    rw [hist_push _ _ _ (by intro h; cases h)]; simp
+  rw [pushAll_cons, pushAll_nil]
+  refine ⟨facts, fun f => (by rw [failed] at f; cases f), ?_, ?_, ?_, fun _ => ?_⟩
+  · intro y mem f
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact absurd f (noFail y mem)
+    · simp [Obs.event, Tls.RuntimeEvent.Fails] at f
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · rw [writeClosed]; exact agree.closeNotify y mem b ev close
+    · cases ev
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact readStop (agree.closure y mem b ev close)
+    · cases ev
+  · exact (agree.running running).extendData v histSame bytes.length
+      (by rw [wireSame]; rfl) early none_
 
 end
 
