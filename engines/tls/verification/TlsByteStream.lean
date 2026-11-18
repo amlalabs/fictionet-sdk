@@ -40,7 +40,10 @@ theorem control_taken {w : Codec} {k : Crypto} {cfg : Config}
     {event : Event} {input : Input} (mapped : controlInput event = some input)
     (room : e.output.length + (cfg.ticketLimit + 6) ≤ cfg.outputLimit) :
     ∃ next, Transition w k cfg e (.input input) .silent next :=
-  reachable_takes_arrival supported reach (control_arrives mapped) room
+  reachable_takes_arrival supported reach (control_arrives mapped) (by
+    cases event <;> simp only [controlInput, Option.some.injEq, reduceCtorEq] at mapped
+    all_goals cases mapped
+    all_goals trivial) room
 
 /-- A transport's normal end and its truncation have the same TLS input.
 Only a previously processed close_notify can establish clean TLS EOF. -/

@@ -957,8 +957,10 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       kind ∈ cfg.certificateTypes ∧ (kind = 0 ∨ kind = 2)) ∧
   (∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup) ∧
   (Has ch.exts 42 → ∃ o p, ExtIs w ch.exts 41 (.offeredPsks o) ∧
-    o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧ p ∈ cfg.psks ∧
+    o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧
+    pskByIdentity cfg p.identity = some p ∧
     0 < p.earlyLimit ∧ p.suite ∈ ch.cipherSuites ∧
+    (k.suite p.suite).map SuiteInfo.hash = some p.hash ∧
     (∀ ns, ExtIs w ch.exts 16 (.protocols ns) → ∀ n, p.alpn = some n → n ∈ ns))
 
 /-- Receiver checks do not negotiate from legacy_version. A TLS 1.3-only
@@ -1806,10 +1808,12 @@ def appAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
   else if cfg.side = .client then c.serverFinished = true else
     c.clientFinished = true ∧ c.response = none
 
-/-- RFC 8446 sections 4.2.10. -/
+/-- RFC 8446 sections 4.2.10 and 4.6.3. Early records are Application Data
+records, so an owed KeyUpdate response comes before them too ("prior to
+sending its next Application Data record"). -/
 def earlyAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
   if sending then cfg.side = .client ∧ c.earlyOffered = true ∧ c.retry = none ∧
-    c.earlyEnded = false ∧ c.earlyWrite.isSome
+    c.earlyEnded = false ∧ c.earlyWrite.isSome ∧ c.updatePending = false
   else cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false ∧ c.earlyRead.isSome
 
 /-- RFC 8446 sections 4.6.1. -/
@@ -2017,16 +2021,28 @@ inductive Input where
   | earlyExporter (label : Bytes) (context : Option Bytes) (length : Nat)
   deriving DecidableEq, Repr
 
+/-- RFC 8446 section 4.4.4: "Once a side has sent its Finished message and
+has received and validated the Finished message from its peer, it may begin
+to send and receive Application Data over the connection." A client that has
+verified the server's Finished but not yet sent its own therefore reads no
+further record: the server's 0.5-RTT data stays in the transport until the
+client's flight is out, instead of being delivered early or held here in
+unbounded storage. The server has no such window: the only data it may read
+before the client's Finished is accepted early data. -/
+def ReadsRecords (cfg : Config) (c : State) : Prop :=
+  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false)
+
 /-- The public engine relation. Every accepted receive originates in exactly
 one decoded record and every handshake send emits the exact transcript bytes.
 There are no unchecked peer-authentication booleans in the input interface. -/
 inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
     State → Input → State → List Effect → Prop where
   | receive (c d : State) (wire : Bytes) (r : TLSPlaintext) (effects : List Effect) :
-      c.failed = false → c.readClosed = false → decodeRecord wire = .ok r →
+      c.failed = false → c.readClosed = false → ReadsRecords cfg c → decodeRecord wire = .ok r →
       ReceiveRecord w k cfg c r d effects → Step w k cfg c (.record wire) d effects
   | malformedRecord (c d : State) (wire : Bytes) (alert : UInt8) (effects : List Effect) :
-      c.failed = false → c.readClosed = false → decodeRecord wire = .error alert →
+      c.failed = false → c.readClosed = false → ReadsRecords cfg c →
+      decodeRecord wire = .error alert →
       Abort w k cfg c alert d effects → Step w k cfg c (.record wire) d effects
   | ignored (c : State) (wire : Bytes) :
       (c.failed = true ∨ c.readClosed = true) → Step w k cfg c (.record wire) c []
@@ -2717,6 +2733,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
     (ready : c.failed = false ∧ c.readClosed = false ∧ c.readCanceled = false ∧
       c.incomingFragment = [] ∧ (readTraffic config c).epoch = .handshake ∧
       c.suite = 0x1301 ∧ (readTraffic config c).sequence < 2 ^ 64)
+    (reads : ReadsRecords config c)
     (framed : decodeRecord (recordBytes (peerRecord m)) = .ok (peerRecord m) ∧
       codec.decode (encode m) = .message m [] ∧ (peerRecord m).ctype = 23 ∧
       (peerRecord m).fragment = inner 22 (encode m) 0 ∧
@@ -2730,7 +2747,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
           (bumpRead config { c with earlySkipEnded := true }) .server m phase with incomingFragment := [] }
       (messageEffects codec crypto config
         (bumpRead config { c with earlySkipEnded := true }) .server m) := by
-  apply Step.receive _ _ _ (peerRecord m) _ ready.1 ready.2.1 framed.1
+  apply Step.receive _ _ _ (peerRecord m) _ ready.1 ready.2.1 reads framed.1
   apply ReceiveRecord.encrypted (info := info) (clear := inner 22 (encode m) 0)
     (content := encode m) (kind := 22)
   · exact recordGood
@@ -2766,7 +2783,7 @@ theorem serverHelloStep :
     (by simpa [peerRecord] using deliver)
   have step := Step.receive afterHello _
     (recordBytes (peerRecord (.serverHello serverHello))) (peerRecord (.serverHello serverHello)) []
-    (by rfl) (by rfl) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp +decide [ReadsRecords]) (by decide +kernel) record
   simpa +decide [commitMessage, applyMessage, installHandshake, append] using step
 
 theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
@@ -2775,21 +2792,21 @@ theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
   · have step := receiveStep afterServerHello (.encryptedExtensions encryptedExtensions) .serverAuth
-      (by simp) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterExtensions (.certificate certificate) .serverVerify
-      (by simp) (by decide +kernel) (by
+      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by
         simp +decide [peerRecord]
         decide +kernel)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterCertificate (.certificateVerify verify) .serverFinished
-      (by simp) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterVerify (.finished finishedBytes) .clientStart
-      (by simp) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     convert step using 1 <;>
       simp [commitMessage, applyMessage, installApplication, setTraffic, append, bumpRead, bump, List.append_assoc]
