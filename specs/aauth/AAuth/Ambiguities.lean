@@ -1,0 +1,254 @@
+import Std
+
+/-! Separating examples for the pinned drafts. Each predicate isolates the
+decision in question. Other checks are held fixed and assumed to pass. -/
+
+namespace AAuth.Ambiguities
+
+def expiryInFuture (now expiry : Nat) : Prop := now < expiry
+def expiryNotPassed (now expiry : Nat) : Prop := now ≤ expiry
+
+theorem expiry_at_equality : expiryNotPassed 100 100 ∧ ¬ expiryInFuture 100 100 :=
+  by
+    unfold expiryNotPassed expiryInFuture
+    decide
+
+def withinExpiryTolerance (now expiry tolerance : Nat) : Prop := now < expiry + tolerance
+def keepRevocation (now expiry tolerance : Nat) : Prop := now ≤ expiry + tolerance
+
+theorem expiry_and_revocation_skew :
+    keepRevocation 101 100 2 ∧ withinExpiryTolerance 101 100 2 ∧
+    ¬ expiryInFuture 101 100 := by
+  unfold keepRevocation withinExpiryTolerance expiryInFuture
+  decide
+
+def withIssueTimeBound (now issuedAt expiry tolerance : Nat) : Prop :=
+  expiryInFuture now expiry ∧ issuedAt ≤ now + tolerance
+
+theorem issued_at_lower_edge :
+    expiryInFuture 100 200 ∧ ¬ withIssueTimeBound 100 170 200 60 := by
+  unfold withIssueTimeBound expiryInFuture
+  decide
+
+structure Token where
+  issuer : String
+  id : String
+  expiry : Nat
+  signedBytes : String
+  deriving DecidableEq
+
+def tokenKey (token : Token) : String × String := (token.issuer, token.id)
+def acceptWithPinnedFirst (first next : Token) : Prop :=
+  tokenKey first ≠ tokenKey next ∨ first.signedBytes = next.signedBytes
+
+def firstToken : Token := ⟨"ps.example", "id", 200, "first"⟩
+def secondToken : Token := ⟨"ps.example", "id", 210, "second"⟩
+
+theorem distinct_tokens_same_id :
+    tokenKey firstToken = tokenKey secondToken ∧ firstToken ≠ secondToken ∧
+    expiryInFuture 120 firstToken.expiry ∧ expiryInFuture 120 secondToken.expiry := by
+  unfold expiryInFuture
+  decide
+
+theorem per_token_validation_and_first_token_pinning :
+    expiryInFuture 120 secondToken.expiry ∧
+    ¬ acceptWithPinnedFirst firstToken secondToken := by
+  unfold expiryInFuture acceptWithPinnedFirst
+  decide
+
+def eligibleAfterRevocation (now : Nat) (token : Token) (recordUntil : Option Nat) : Prop :=
+  now < token.expiry ∧
+    match recordUntil with
+    | none => True
+    | some untilTime => untilTime < now
+
+def conservativeRevocationEnd (claimedExpiry receipt maxLifetime tolerance : Nat) : Nat :=
+  max claimedExpiry (receipt + maxLifetime + tolerance)
+
+theorem missing_revocation_endpoint :
+    eligibleAfterRevocation 150 firstToken none ∧
+    ¬ eligibleAfterRevocation 150 firstToken (some 200) := by
+  unfold eligibleAfterRevocation
+  decide
+
+theorem claimed_and_conservative_revocation_expiry :
+    eligibleAfterRevocation 150 firstToken (some (130 + 2)) ∧
+    ¬ eligibleAfterRevocation 150 firstToken (some (conservativeRevocationEnd 130 120 90 2)) :=
+  by
+    unfold eligibleAfterRevocation
+    decide
+
+structure Request where
+  method : String
+  authority : String
+  path : String
+  query : String
+  body : String
+  signatureKey : String
+  deriving DecidableEq
+
+def baseComponents (request : Request) : String × String × String × String :=
+  (request.method, request.authority, request.path, request.signatureKey)
+
+def exactComponents (request : Request) : (String × String × String × String) × String × String :=
+  (baseComponents request, request.query, request.body)
+
+def sampleRequest : Request := ⟨"POST", "resource.example", "/drafts", "?view=short", "draft", "key"⟩
+
+theorem resource_signature_query_coverage :
+    let changed := { sampleRequest with query := "?view=full" }
+    baseComponents sampleRequest = baseComponents changed ∧
+      exactComponents sampleRequest ≠ exactComponents changed := by decide
+
+theorem resource_signature_body_coverage :
+    let changed := { sampleRequest with body := "amended draft" }
+    baseComponents sampleRequest = baseComponents changed ∧
+      exactComponents sampleRequest ≠ exactComponents changed := by decide
+
+structure SignatureStamp where
+  thumbprint : String
+  created : Nat
+  method : String
+  authority : String
+  path : String
+  deriving DecidableEq
+
+def withinSignatureWindow (now window : Nat) (stamp : SignatureStamp) : Prop :=
+  stamp.created ≤ now + window ∧ now ≤ stamp.created + window
+
+def freshWithCache (now window : Nat) (seen : List SignatureStamp) (stamp : SignatureStamp) : Prop :=
+  withinSignatureWindow now window stamp ∧ stamp ∉ seen
+
+def sampleStamp : SignatureStamp := ⟨"thumbprint", 100, "GET", "resource.example", "/drafts"⟩
+
+theorem timestamp_and_replay_cache :
+    withinSignatureWindow 110 60 sampleStamp ∧
+    ¬ freshWithCache 110 60 [sampleStamp] sampleStamp := by
+  unfold freshWithCache withinSignatureWindow
+  decide
+
+def stamp (request : Request) (thumbprint : String) (created : Nat) : SignatureStamp :=
+  ⟨thumbprint, created, request.method, request.authority, request.path⟩
+
+theorem same_second_independent_requests_share_cache_key :
+    let first := stamp sampleRequest "thumbprint" 100
+    let next := stamp { sampleRequest with query := "?view=full" } "thumbprint" 100
+    first = next ∧ ¬ freshWithCache 100 60 [first] next := by
+  unfold freshWithCache withinSignatureWindow
+  decide
+
+/-- Nonnegative decimal numbers represented by a significand and the number of fractional digits. -/
+structure Decimal where
+  significand : Nat
+  fractionalDigits : Nat
+  deriving DecidableEq
+
+def numericEquality (left right : Decimal) : Prop :=
+  left.significand * 10 ^ right.fractionalDigits =
+    right.significand * 10 ^ left.fractionalDigits
+
+theorem r3_numeric_json_equality :
+    numericEquality ⟨1, 0⟩ ⟨10, 1⟩ ∧ (⟨1, 0⟩ : Decimal) ≠ ⟨10, 1⟩ := by
+  unfold numericEquality
+  decide
+
+def firstMember (name : String) (members : List (String × Nat)) : Option Nat :=
+  (members.find? (fun member => member.1 == name)).map Prod.snd
+
+def lastMember (name : String) (members : List (String × Nat)) : Option Nat :=
+  firstMember name members.reverse
+
+def uniqueNames (members : List (String × Nat)) : Prop := (members.map Prod.fst).Nodup
+
+theorem r3_duplicate_json_members :
+    let members := [("copies", 1), ("copies", 2)]
+    firstMember "copies" members = some 1 ∧ lastMember "copies" members = some 2 ∧
+      ¬ uniqueNames members := by
+  unfold uniqueNames
+  decide
+
+def digestMatch {Digest : Type} (digest : String → Digest) (expected : Digest) (bytes : String) : Prop :=
+  digest bytes = expected
+
+def storedDocumentMatch (stored supplied : String) : Prop := stored = supplied
+
+theorem r3_digest_and_document_separate_of_equal_digest {Digest : Type}
+    (digest : String → Digest) {stored supplied : String}
+    (different : stored ≠ supplied) (equalDigest : digest stored = digest supplied) :
+    digestMatch digest (digest stored) supplied ∧ ¬ storedDocumentMatch stored supplied :=
+  ⟨equalDigest.symm, different⟩
+
+theorem r3_digest_match_without_document_identity :
+    let digest := fun (_ : String) => (0 : Nat)
+    digestMatch digest (digest "document one") "document two" ∧
+      ¬ storedDocumentMatch "document one" "document two" := by
+  unfold digestMatch storedDocumentMatch
+  decide
+
+def unpaddedBase64Length (bytes : Nat) : Nat := (bytes * 8 + 5) / 6
+
+theorem r3_example_hash_length :
+    "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcd".length = 40 ∧
+    unpaddedBase64Length 32 = 43 ∧
+    "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcd".length ≠ unpaddedBase64Length 32 := by decide
+
+inductive RetryResponse where
+  | retained (body : String)
+  | refused
+  deriving DecidableEq
+
+/-- A repeat presentation of an already consumed token. Its consumption marker persists. -/
+def retryFromResult (now retainUntil : Nat) (body : String) : RetryResponse :=
+  if now < retainUntil then .retained body else .refused
+
+def refuseConsumed : RetryResponse := .refused
+
+theorem r3_repeat_retention_and_refusal :
+    retryFromResult 120 130 "saved" = .retained "saved" ∧
+    retryFromResult 120 110 "saved" = .refused ∧
+    retryFromResult 120 130 "saved" ≠ refuseConsumed := by decide
+
+def acceptIssuingPersonServer (verifiedPersonIssuer authIssuer : String) : Prop :=
+  verifiedPersonIssuer = authIssuer
+
+def acceptPinnedPersonServer (pinned : List String) (verifiedPersonIssuer authIssuer : String) : Prop :=
+  acceptIssuingPersonServer verifiedPersonIssuer authIssuer ∧ authIssuer ∈ pinned
+
+theorem discovered_and_pinned_person_server :
+    acceptIssuingPersonServer "second-ps.example" "second-ps.example" ∧
+    ¬ acceptPinnedPersonServer ["ps.example"] "second-ps.example" "second-ps.example" := by
+  unfold acceptPinnedPersonServer acceptIssuingPersonServer
+  decide
+
+inductive PollResponse where
+  | pending
+  | expired
+  | gone
+  deriving DecidableEq
+
+/-- An unresolved request can retain an expired record before retiring its URL. -/
+def pollUnresolved (now deadline forgetAfter : Nat) : PollResponse :=
+  if now < deadline then .pending else if now < forgetAfter then .expired else .gone
+
+theorem deferred_pending_lifetimes :
+    pollUnresolved 100 110 130 = .pending ∧ pollUnresolved 100 120 130 = .pending ∧
+    pollUnresolved 115 110 130 = .expired ∧ pollUnresolved 115 120 130 = .pending := by decide
+
+theorem deferred_expired_record_retention :
+    pollUnresolved 115 110 130 = .expired ∧ pollUnresolved 115 110 110 = .gone := by decide
+
+/-- Polling an expired unresolved request retires the URL on the terminal reply. -/
+def pollDeferred (now deadline : Nat) (forgetAfter : Option Nat) : PollResponse × Option Nat :=
+  match forgetAfter with
+  | none => (.gone, none)
+  | some endTime =>
+    match pollUnresolved now deadline endTime with
+    | .pending => (.pending, forgetAfter)
+    | .expired => (.expired, none)
+    | .gone => (.gone, none)
+
+theorem deferred_terminal_expiry_retires_url :
+    let first := pollDeferred 115 110 (some 130)
+    first.1 = .expired ∧ (pollDeferred 116 110 first.2).1 = .gone := by decide
+
+end AAuth.Ambiguities
