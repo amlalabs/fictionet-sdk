@@ -27,7 +27,7 @@ public import FictionetEngineSsh.Groups.step_Ssh_on_answer_request
 public import FictionetEngineSsh.Groups.step_Ssh_on_answer_global
 public import FictionetEngineSsh.Groups.step_Ssh_remote_open
 public import FictionetEngineSsh.Groups.step_Ssh_on_send_generic
-public import FictionetEngineSsh.Groups.step_Ssh_success_waiting_loop
+public import FictionetEngineSsh.Groups.step_Ssh_success_at
 public import FictionetEngineSsh.Groups.step_Ssh_on_tick
 public import FictionetEngineSsh.Groups.step_Ssh_on_transmitted
 public import FictionetEngineSsh.Groups.step_Ssh_split_data

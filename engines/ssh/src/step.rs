@@ -176,6 +176,14 @@ pub fn preamble_ok(text: &[u8]) -> bool {
     left == 0
 }
 
+/// Whether a message is USERAUTH_SUCCESS.
+fn is_success<B, N>(m: &Msg<B, N>) -> bool {
+    match m {
+        Msg::UserauthSuccess => true,
+        _ => false,
+    }
+}
+
 /// RFC 4253 sections 11.2, 11.3 (`SshSpec.genericSend`): IGNORE or DEBUG.
 fn is_generic<B, N>(m: &Msg<B, N>) -> bool {
     match m {
@@ -606,12 +614,29 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     fn success_waiting(&self) -> bool {
         let mut k = 0;
         while k < self.ready.len() {
-            if let Some(Msg::UserauthSuccess) = self.ready.get(k) {
+            if self.success_at(k) {
                 return true;
             }
             k += 1;
         }
         false
+    }
+
+    /// Whether the `k`-th message waiting to be sent is USERAUTH_SUCCESS.
+    fn success_at(&self, k: usize) -> bool {
+        match self.ready.get(k) {
+            Some(m) => is_success(m),
+            None => false,
+        }
+    }
+
+    /// Whether the started service is "ssh-userauth" (`s.service = some
+    /// "ssh-userauth"`).
+    fn in_userauth(&self) -> bool {
+        match &self.service {
+            Some(s) => names::is_userauth(s.as_ref()),
+            None => false,
+        }
     }
 
     /// `EngineStep.banner`.
@@ -620,11 +645,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || !self.ready_room() || self.auth.accepted {
             return Observation::Refused;
         }
-        let userauth = match &self.service {
-            Some(s) => names::is_userauth(s.as_ref()),
-            None => false,
-        };
-        if !userauth || self.success_waiting() {
+        if !self.in_userauth() || self.success_waiting() {
             return Observation::Refused;
         }
         let m = Msg::UserauthBanner { text, lang };

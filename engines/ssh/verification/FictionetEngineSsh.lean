@@ -180,6 +180,7 @@ public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_reason_sendable
 public import FictionetEngineSsh.Groups.step_open_reason_sendable
 public import FictionetEngineSsh.Groups.step_preamble_ok_loop
+public import FictionetEngineSsh.Groups.step_is_success
 public import FictionetEngineSsh.Groups.step_is_generic
 public import FictionetEngineSsh.Groups.step_is_data
 public import FictionetEngineSsh.Groups.step_outgoing_request_allowed
@@ -206,7 +207,8 @@ public import FictionetEngineSsh.Groups.step_Ssh_on_answer_request
 public import FictionetEngineSsh.Groups.step_Ssh_on_answer_global
 public import FictionetEngineSsh.Groups.step_Ssh_remote_open
 public import FictionetEngineSsh.Groups.step_Ssh_on_send_generic
-public import FictionetEngineSsh.Groups.step_Ssh_success_waiting_loop
+public import FictionetEngineSsh.Groups.step_Ssh_in_userauth
+public import FictionetEngineSsh.Groups.step_Ssh_success_at
 public import FictionetEngineSsh.Groups.step_Ssh_on_tick
 public import FictionetEngineSsh.Groups.step_Ssh_on_transmitted
 public import FictionetEngineSsh.Groups.step_Ssh_split_data
