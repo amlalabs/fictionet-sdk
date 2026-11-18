@@ -12,6 +12,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.rules_Tcp_report_count_loop
 public import FictionetEngineTcp.Groups.send_SentRing_push_back
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
 @[expose] public section
@@ -50,76 +51,13 @@ def rules.Tcp.may_dispatch
   if ((count = 0#u64) || (count > self.unsent)) || (count > limit)
   then ok false
   else
-    match self.tcb.ecn_blocked_until with
-    | none =>
-      let i ← control.Tcb.timestamp self.tcb
-      if self.tcb.timestamps_active && (i = self.tcb.ts_last_sent)
-      then
-        let i1 ← control.Tcb.window_cap self.tcb
-        let cap ← control.max64 1#u64 i1
-        let i2 ← self.tcb.snd_next + count
-        let i3 ← self.tcb.ts_clock_start + cap
-        if i2 > i3
-        then ok false
-        else
-          let right ← control.Tcb.usable_right self.tcb
-          if i2 > right
-          then ok false
-          else
-            let i4 ← self.tcb.snd_next + limit
-            if ((limit <= self.unsent) && (i4 <= right)) && (count != limit)
-            then ok false
-            else
-              if count = limit
-              then ok true
-              else
-                let (num, den) := self.tcb.send_fraction
-                let i5 ← lift (UScalar.cast .U128 count)
-                let i6 ← lift (UScalar.cast .U128 den)
-                let i7 ← i5 * i6
-                let i8 ← lift (UScalar.cast .U128 num)
-                let i9 ← lift (UScalar.cast .U128 self.tcb.max_window)
-                let i10 ← i8 * i9
-                if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
-                  self.tcb.snd_una)) && ((count = self.unsent) || (i7 >= i10))
-                then ok true
-                else
-                  let o ← control.Tcb.deadline self.tcb control.OVERRIDE
-                  match o with
-                  | none => ok false
-                  | some «at» => ok («at» <= self.tcb.now)
-      else
-        let right ← control.Tcb.usable_right self.tcb
-        let i1 ← self.tcb.snd_next + count
-        if i1 > right
-        then ok false
-        else
-          let i2 ← self.tcb.snd_next + limit
-          if ((limit <= self.unsent) && (i2 <= right)) && (count != limit)
-          then ok false
-          else
-            if count = limit
-            then ok true
-            else
-              let (num, den) := self.tcb.send_fraction
-              let i3 ← lift (UScalar.cast .U128 count)
-              let i4 ← lift (UScalar.cast .U128 den)
-              let i5 ← i3 * i4
-              let i6 ← lift (UScalar.cast .U128 num)
-              let i7 ← lift (UScalar.cast .U128 self.tcb.max_window)
-              let i8 ← i6 * i7
-              if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
-                self.tcb.snd_una)) && ((count = self.unsent) || (i5 >= i8))
-              then ok true
-              else
-                let o ← control.Tcb.deadline self.tcb control.OVERRIDE
-                match o with
-                | none => ok false
-                | some «at» => ok («at» <= self.tcb.now)
-    | some d =>
-      if d > self.tcb.now
-      then ok false
-      else
+    let b ←
+      rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    if b
+    then
+      match self.tcb.ecn_blocked_until with
+      | none =>
         let i ← control.Tcb.timestamp self.tcb
         if self.tcb.timestamps_active && (i = self.tcb.ts_last_sent)
         then
@@ -185,6 +123,77 @@ def rules.Tcp.may_dispatch
                   match o with
                   | none => ok false
                   | some «at» => ok («at» <= self.tcb.now)
+      | some d =>
+        if d > self.tcb.now
+        then ok false
+        else
+          let i ← control.Tcb.timestamp self.tcb
+          if self.tcb.timestamps_active && (i = self.tcb.ts_last_sent)
+          then
+            let i1 ← control.Tcb.window_cap self.tcb
+            let cap ← control.max64 1#u64 i1
+            let i2 ← self.tcb.snd_next + count
+            let i3 ← self.tcb.ts_clock_start + cap
+            if i2 > i3
+            then ok false
+            else
+              let right ← control.Tcb.usable_right self.tcb
+              if i2 > right
+              then ok false
+              else
+                let i4 ← self.tcb.snd_next + limit
+                if ((limit <= self.unsent) && (i4 <= right)) && (count !=
+                  limit)
+                then ok false
+                else
+                  if count = limit
+                  then ok true
+                  else
+                    let (num, den) := self.tcb.send_fraction
+                    let i5 ← lift (UScalar.cast .U128 count)
+                    let i6 ← lift (UScalar.cast .U128 den)
+                    let i7 ← i5 * i6
+                    let i8 ← lift (UScalar.cast .U128 num)
+                    let i9 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                    let i10 ← i8 * i9
+                    if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
+                      self.tcb.snd_una)) && ((count = self.unsent) || (i7 >=
+                      i10))
+                    then ok true
+                    else
+                      let o ← control.Tcb.deadline self.tcb control.OVERRIDE
+                      match o with
+                      | none => ok false
+                      | some «at» => ok («at» <= self.tcb.now)
+          else
+            let right ← control.Tcb.usable_right self.tcb
+            let i1 ← self.tcb.snd_next + count
+            if i1 > right
+            then ok false
+            else
+              let i2 ← self.tcb.snd_next + limit
+              if ((limit <= self.unsent) && (i2 <= right)) && (count != limit)
+              then ok false
+              else
+                if count = limit
+                then ok true
+                else
+                  let (num, den) := self.tcb.send_fraction
+                  let i3 ← lift (UScalar.cast .U128 count)
+                  let i4 ← lift (UScalar.cast .U128 den)
+                  let i5 ← i3 * i4
+                  let i6 ← lift (UScalar.cast .U128 num)
+                  let i7 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                  let i8 ← i6 * i7
+                  if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
+                    self.tcb.snd_una)) && ((count = self.unsent) || (i5 >= i8))
+                  then ok true
+                  else
+                    let o ← control.Tcb.deadline self.tcb control.OVERRIDE
+                    match o with
+                    | none => ok false
+                    | some «at» => ok («at» <= self.tcb.now)
+    else ok false
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::dispatch]:
     Source: 'engines/tcp/src/rules.rs' -/

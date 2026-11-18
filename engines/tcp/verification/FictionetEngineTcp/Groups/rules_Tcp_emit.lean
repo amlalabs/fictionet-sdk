@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.send_SentRing_push_back
-public import FictionetEngineTcp.Groups.rules_Tcp_fin_ready
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

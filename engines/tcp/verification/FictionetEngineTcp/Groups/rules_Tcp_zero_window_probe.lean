@@ -27,6 +27,7 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_Tcp_before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_SentRing_push_back
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_message
@@ -71,7 +72,10 @@ def rules.Tcp.zero_window_probe
   let i ←
     rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-  if (self.unsent = 0#u64) || (i = 0#u64)
+  let b ←
+    rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  if ((self.unsent = 0#u64) || (i = 0#u64)) || (¬ b)
   then
     let interval ← 2#u64 * self.tcb.probe_interval
     let i1 ← control.later self.tcb.now interval
