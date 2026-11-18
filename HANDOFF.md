@@ -42,6 +42,15 @@ brings the JSON branch through `faa0845253` into this worktree.
   The JSON index proofs use explicit premises for source spans, decoded
   values and sibling linkage. The cryptographic proofs use the caller's
   core verification or SHA-256 contract.
+- This continuation added translated work bounds for the base64url decoder
+  and member lookup, proved escaped string comparison and copying, and
+  checked the JWT claims projection at the verification entry point. Six
+  JOSE and nine shared JSON Rust tests passed, along with strict JOSE
+  Clippy, rustfmt, Cargo docs, Aeneas generation and its check. Standalone
+  `lake build --wfail` passed. The main gate passed both JOSE packages and
+  reported empty axiom lists in `verify-runs/1795024324708516257.json` under
+  `proto-jose-target`. The record identifies the assigned SDK worktree
+  and its private Aeneas library.
 
 ## Theorems
 
@@ -70,6 +79,12 @@ brings the JSON branch through `faa0845253` into this worktree.
 | `JoseCodec.shared_compact_acceptance`, `shared_compact_roundtrip` | The actual compact codec consumes exactly the framed canonical envelope with a 64-byte signature and sufficient capacity. The encoder's initialized prefix decodes to the original protected header, payload, and signature. |
 | `JoseAsciiAgreement.translated_ascii_spelling`, `translated_non_ascii_literal` | The translated comparator matches an ASCII query against a byte-derived witness for literal ASCII, short JSON escapes, and Unicode escapes below U+0080. Comparison takes at most the input byte count plus one loop entry. A high literal octet is refused. |
 | `JoseIndexedAgreement.SiblingChain.nodup_indices`, `length_le_count`, `length_le_capacity`, `translated_strings_loop_work` | The concrete lookup graph cannot repeat an index in a complete sibling chain. Every such chain fits the occupied node count and configured capacity. The string-array check takes at most that count plus one loop entry. |
+| `JoseAsciiAgreement.translated_non_ascii_spelling`, `DecodedSpelling.compares`, `JoseIndexedAgreement.MemberNames.of_decoded` | A raw non-ASCII literal or escape after an ASCII prefix defeats comparison. With a decoded string witness, the translated comparison and member names agree with byte equality for ASCII queries. |
+| `JoseAsciiAgreement.translated_copy_ascii`, `JoseIndexedAgreement.translated_copy_string` | Given a valid ASCII string spelling and sufficient capacity, the translated buffer copy writes exactly the unescaped text and preserves the unused suffix. The indexed entry point obtains that interior from the recorded span. |
+| `JoseCodec.translated_object_of_json` | If the shared JSON decoder returns a bounded document with an object root, JOSE's translated parser preserves the node count and every occupied node, including its spans and links. |
+| `JoseCodec.translated_verify_jwt_claims` | After successful JWS verification and an agreed parsed JSON object, the translated JWT entry point with that payload length succeeds exactly for the registered claim grammar. |
+| `JoseCodec.shared_decode_groups_work`, `shared_decode_work`, `shared_jose_decode_work` | Complete base64url groups advance by one group or return an error. All input and output slices enter at most `input_bytes / 4 + 2` group-loop and tail checks, including early refusal. The same bound applies to JOSE's adapter. |
+| `JoseIndexedAgreement.translated_member_loop_work`, `translated_member_loop_capacity_work` | Given a complete sibling chain and source spellings, actual member visits and ASCII comparator entries together cost at most `source_bytes + 1` for disjoint name spans, or `capacity * source_bytes + 1` when the spans may overlap. |
 
 ## Examples
 
@@ -80,7 +95,9 @@ SHA-256 thumbprint. Rejections cover `none`, HMAC, `EdDSA`, missing and
 mismatched types, duplicate decoded names, a critical extension, a mistaken
 signature, a mixed-type signed audience, compact framing, and invalid
 base64url tail bits. The Lean examples include a single-string audience,
-string-valued expiration, and expiry at the exact time boundary.
+string-valued expiration, and expiry at the exact time boundary. The Rust
+fixtures also check escaped ASCII key bytes, a non-ASCII extension name,
+and refusal of a non-ASCII key value or explicit JWT type.
 The RFC examples cover a header without `typ`, a key without `alg`,
 equivalent short and full media type spellings, and last-occurrence
 resolution of a duplicate. The AAuth examples exercise its stricter rules.
@@ -108,16 +125,21 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
 1. Discharge the JOSE interface assumptions against the concrete shared
    JSON translation. The shared parser must establish the token
    spellings and values, occupied nodes, complete sibling chains and decoded
-   name distinctness before JOSE can reuse those facts. Concrete comparisons
-   take ASCII queries. The array-string predicate is used only after checking
-   the array kind. The broader abstract JSON agreements describe all queries
-   and all handles. The remaining spelling bridge also needs to construct a
-   refusal witness when a valid escape decodes to a non-ASCII scalar.
+   name distinctness before JOSE can reuse those facts. JOSE's translated
+   object copy preserves these facts once the shared decoder supplies them.
+   The shared string scanner still needs to produce scalar and span witnesses
+   for all of its branches, and the number scanner needs exact decimal
+   agreement. The general-mode index needs complete, bounded sibling chains,
+   disjoint member name spans, and decoded-name distinctness. Concrete
+   comparisons take ASCII queries. The generic member and string comparison
+   agreements still quantify over every byte query. The array-string
+   agreement applies to array handles, and JWK copying applies to base64url
+   key text.
 2. Prove the whole-pipeline work bound. Existing proofs cover delimiter
-   scans, the base64url encoder, ASCII comparison, capacity, and the
-   string-array traversal. The decoder and snapshot terminate with
-   decreasing group and node counts. The shared JSON reader still needs
-   a Rust-to-grammar work proof.
+   scans, both base64url directions, ASCII comparison, member lookup,
+   capacity, and the string-array traversal. The snapshot terminates with
+   a decreasing node count. The shared JSON reader still needs a translated
+   work bound for arbitrary input, including general-mode key insertion.
 3. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. The tracked workspace lockfile entries for JSON and JOSE
@@ -126,14 +148,14 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
 ## Benchmark
 
 Divan with the SDK release profile, 50 samples per case and a 221-byte
-compact token in the integrated worktree.
+compact token in the continuation worktree.
 
 | Operation | Median | Throughput | Instructions per call |
 | --- | ---: | ---: | ---: |
-| Decode | 260.7 ns | 847.6 MB/s | 4,854 |
-| Encode | 111.4 ns | 1.982 GB/s | 2,748 |
+| Decode | 299.7 ns | 737.3 MB/s | 4,854 |
+| Encode | 120.5 ns | 1.833 GB/s | 2,748 |
 
-The earlier allocation measurement reported zero allocations in both cases.
+Divan recorded zero allocations in both cases.
 
 ## Build incident
 

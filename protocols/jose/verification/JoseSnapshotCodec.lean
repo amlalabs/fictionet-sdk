@@ -1,6 +1,8 @@
 module
 
 public import FictionetProtoJose.Groups.indexed_snapshot_loop
+public import FictionetProtoJose.Groups.indexed_object
+public import JoseIndexedAgreement
 public import JoseBuffers
 
 @[expose] public section
@@ -94,5 +96,24 @@ theorem translated_snapshot {capacity : Usize} (doc : Document capacity) (root :
       change 1 ≤ offset
       omega
     rw [ite_eq_left ⟨later, occupied⟩]
+
+/-- A successful shared JSON read of an object passes through the translated
+JOSE parser, retaining the occupied nodes and their links and spans. -/
+theorem translated_object_of_json {capacity : Usize} (source : Slice U8) (limits : Limits)
+    (doc : Document capacity) (root : Node)
+    (read : fictionet_proto_json.decode capacity source limits = ok (.Ok doc))
+    (fits : doc.index.len.val ≤ capacity.val)
+    (rootNode : Document.node doc 0#usize = ok (some root)) (rootKind : root.kind = .Object) :
+    ∃ result, indexed.object capacity source limits = ok (.Ok result) ∧
+      result.count = doc.index.len ∧ result.nodes.val.length = capacity.val ∧
+      ∀ i : Usize, JoseIndexedAgreement.nodeAt result i =
+        if i.val < doc.index.len.val then doc.index.nodes.val[i.val]? else none := by
+  obtain ⟨result, snapshot, count, length, copied⟩ := translated_snapshot doc root fits rootNode
+  refine ⟨result, ?_, count, length, ?_⟩
+  · simp [indexed.object, read, rootNode, Node.impl.kind, rootKind, snapshot]
+  · intro i
+    by_cases occupied : i.val < doc.index.len.val
+    · simp [JoseIndexedAgreement.nodeAt, count, occupied, copied i.val occupied]
+    · simp [JoseIndexedAgreement.nodeAt, count, occupied]
 
 end JoseCodec

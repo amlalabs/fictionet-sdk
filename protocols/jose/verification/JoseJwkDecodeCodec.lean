@@ -13,13 +13,13 @@ open Aeneas Aeneas.Std Result Wire fictionet_proto_jose JoseProtoSpec
 namespace JoseCodec
 
 /-- With sufficient capacity, JSON's string copier writes the complete
-unescaped text and retains the unused output suffix. -/
+unescaped base64url key value and retains the unused output suffix. -/
 def CopiesJwkStrings {J : Type} (impl : json.JsonObject J) (doc : J)
     (source : Slice U8) (value : Usize → Value) : Prop :=
-  ∀ (handle : Usize) (text : Bytes) (output : Slice U8),
-    value handle = .text text → text.length ≤ output.val.length →
+  ∀ (handle : Usize) (raw : Bytes) (output : Slice U8),
+    value handle = .text (base64url raw) → (base64url raw).length ≤ output.val.length →
     ∃ n final, impl.copy_string doc source handle output = ok (.Ok n, final) ∧
-      n.val = text.length ∧ final.val = text ++ output.val.drop n.val
+      n.val = (base64url raw).length ∧ final.val = base64url raw ++ output.val.drop n.val
 
 /-- A 32-byte key in an unescaped JSON string decodes into the full
 translated output array under the JSON and canonical base64url contracts. -/
@@ -34,7 +34,7 @@ theorem translated_decode_jwk_key {B J : Type} (decoder : compact.Base64Url B)
   let keyBuffer := Array.repeat 32#usize 0#u8
   have textSize := base64url_key_length raw size
   obtain ⟨n, copied, copyRun, nSize, copiedBytes⟩ :=
-    copies handle _ (Array.to_slice textBuffer) text (by simp [Array.to_slice, textSize])
+    copies handle raw (Array.to_slice textBuffer) text (by simp [Array.to_slice, textSize])
   have nEq : n = jwk.ENCODED_KEY_BYTES := by
     apply UScalar.eq_of_val_eq
     simpa [textSize, jwk.ENCODED_KEY_BYTES] using nSize
