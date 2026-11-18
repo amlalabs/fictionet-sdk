@@ -2090,12 +2090,14 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.notice(Notice::Initialized(configuration));
     }
 
+    /// Whether the client is verifying a remembered lease (REBOOTING).
+    fn rebooting(&self) -> bool {
+        matches!(self.phase, Phase::Rebooting)
+    }
+
     /// `nakClient`.
     fn nak<E: Entropy>(&mut self, entropy: &E) {
-        match self.phase {
-            Phase::Rebooting => self.reboot_rejected = true,
-            _ => {}
-        }
+        self.reboot_rejected |= self.rebooting();
         let address = match &self.lease {
             Some(l) => Some(l.configuration.address),
             None => None,
