@@ -48,4 +48,10 @@ def checksum.Internet.Insts.CoreMarkerCopy : core.marker.Copy checksum.Internet
   cloneInst := checksum.Internet.Insts.CoreCloneClone
 }
 
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::new]:
+    Source: 'codec/src/checksum.rs'
+    Visibility: public -/
+def checksum.Internet.new : Result checksum.Internet := do
+  ok { sum := 0#u16, odd := none }
+
 end fictionet_codec
