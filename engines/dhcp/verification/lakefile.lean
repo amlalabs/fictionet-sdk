@@ -136,6 +136,9 @@ DHCPRELEASE. -/
 /-- A lease's server and timers (`leaseFrom`), and `ackFor`. -/
 @[default_target] lean_lib DhcpClientTimes
 
+/-- The parts of `configure`: the vendor in effect, the covered fallback codes. -/
+@[default_target] lean_lib DhcpClientConfigure
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
