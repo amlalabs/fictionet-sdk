@@ -120,11 +120,12 @@ def http1.encoder.Encoder.finish
       if ((«section».bad || «section».ws_colon) ||
         «section».continuation) || «section».bare_cr
       then
+        let a := to_slice_mut_back s2
         ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-          { self with state := s }, out)
+          { self with state := s, rows := a }, out)
       else
-        let rows := to_slice_mut_back s2
-        let s3 ← lift (Array.to_slice rows)
+        let a := to_slice_mut_back s2
+        let s3 ← lift (Array.to_slice a)
         let trailers ← http1.send.Headers.new bytes s3 self.count
         let b1 ←
           http1.send.trailers_ok sendKnowledgeInst self.knowledge self.accepted
@@ -134,18 +135,21 @@ def http1.encoder.Encoder.finish
           match s with
           | http1.encoder.Sending.Idle =>
             ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-              { self with state := http1.encoder.Sending.Idle }, out)
+              { self with state := http1.encoder.Sending.Idle, rows := a },
+              out)
           | http1.encoder.Sending.Head =>
             ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-              { self with state := http1.encoder.Sending.Head }, out)
+              { self with state := http1.encoder.Sending.Head, rows := a },
+              out)
           | http1.encoder.Sending.Length i =>
             match i with
             | 0#uscalar =>
               ok (core.result.Result.Ok 0#usize,
-                { self with state := http1.encoder.Sending.Idle }, out)
+                { self with state := http1.encoder.Sending.Idle, rows := a },
+                out)
             | _ =>
               ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-                { self with state := s }, out)
+                { self with state := s, rows := a }, out)
           | http1.encoder.Sending.Chunked =>
             let s4 ←
               lift (Array.to_slice
@@ -154,13 +158,16 @@ def http1.encoder.Encoder.finish
             match o with
             | none =>
               ok (core.result.Result.Err http1.encoder.Refused.Room,
-                { self with state := http1.encoder.Sending.Chunked }, out1)
+                { self with state := http1.encoder.Sending.Chunked, rows := a },
+                out1)
             | some «end» =>
               ok (core.result.Result.Ok «end»,
-                { self with state := http1.encoder.Sending.Idle }, out1)
+                { self with state := http1.encoder.Sending.Idle, rows := a },
+                out1)
           | http1.encoder.Sending.Chunk =>
             ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-              { self with state := http1.encoder.Sending.Chunk }, out)
+              { self with state := http1.encoder.Sending.Chunk, rows := a },
+              out)
           | http1.encoder.Sending.Trailers =>
             let s4 ←
               lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
@@ -168,7 +175,8 @@ def http1.encoder.Encoder.finish
             match o with
             | none =>
               ok (core.result.Result.Err http1.encoder.Refused.Room,
-                { self with state := http1.encoder.Sending.Trailers }, out1)
+                { self with state := http1.encoder.Sending.Trailers, rows := a
+                }, out1)
             | some «end» =>
               ok (core.result.Result.Ok «end»,
                 {
@@ -176,14 +184,16 @@ def http1.encoder.Encoder.finish
                     with
                     state := http1.encoder.Sending.Idle,
                     filled := 0#usize,
-                    count := 0#usize
+                    count := 0#usize,
+                    rows := a
                 }, out1)
           | http1.encoder.Sending.UntilClose =>
             ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-              { self with state := http1.encoder.Sending.UntilClose }, out)
+              { self with state := http1.encoder.Sending.UntilClose, rows := a
+              }, out)
         else
           ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-            { self with state := s }, out)
+            { self with state := s, rows := a }, out)
     else
       match s with
       | http1.encoder.Sending.Idle =>
