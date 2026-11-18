@@ -202,3 +202,6 @@ package tlsSpec where
 
 -- Spec done check 2: sender events by log index, the client policy and the ticket ages of a run.
 @[default_target] lean_lib TlsEventIndex
+
+-- Spec done check 2: every own message of a run meets Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsSentEventsRun
