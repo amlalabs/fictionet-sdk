@@ -7,15 +7,15 @@ public section
 
 namespace JsonProtoSpec
 
-structure Match (phrase : Phrase) (input : List Token) where
-  value : Meaning phrase
-  rest : List Token
+structure Match (phrase : Phrase) {Text Number : Type} (input : List (TokenOf Text Number)) where
+  value : MeaningOf Text Number phrase
+  rest : List (TokenOf Text Number)
   work : Nat
-  reads : Reads phrase input value rest work
+  reads : ReadsOf phrase input value rest work
 
 /-- Decide a grammar phrase with structurally decreasing fuel. Successful
 matches carry their grammar derivation and exact production count. -/
-def recognize : Nat → (phrase : Phrase) → (input : List Token) → Option (Match phrase input)
+def recognize : Nat → (phrase : Phrase) → (input : List (TokenOf Text Number)) → Option (Match phrase input)
   | 0, _, _ => none
   | fuel + 1, .value, input =>
       match input with
@@ -66,10 +66,10 @@ def recognize : Nat → (phrase : Phrase) → (input : List Token) → Option (M
             .moreMembers item.reads members.reads⟩
       | _ => none
 
-private theorem positive_work (read : Reads phrase input value rest work) : 0 < work := by
+private theorem positive_work (read : @ReadsOf Text Number phrase input value rest work) : 0 < work := by
   cases read <;> omega
 
-theorem recognize_complete (read : Reads phrase input value rest work) :
+theorem recognize_complete (read : @ReadsOf Text Number phrase input value rest work) :
     ∀ fuel, work ≤ fuel → recognize fuel phrase input = some ⟨value, rest, work, read⟩ := by
   induction read <;> intro fuel h
   all_goals cases fuel with
@@ -82,13 +82,13 @@ theorem recognize_complete (read : Reads phrase input value rest work) :
         | done
         | grind [value_cannot_start_at_close]
 
-def readDocument (tokens : List Token) : Option Value := do
+def readDocument (tokens : List (TokenOf Text Number)) : Option (ValueOf Text Number) := do
   let found ← recognize (2 * tokens.length) .value tokens
   if found.rest.isEmpty then some found.value else none
 
 /-- A finite token sequence either has a complete derivation or is refused.
 The recognizer cannot run out of fuel on a grammatical document. -/
-theorem readDocument_iff : readDocument tokens = some value ↔ Document tokens value := by
+theorem readDocument_iff : readDocument tokens = some value ↔ DocumentOf tokens value := by
   constructor
   · unfold readDocument
     cases h : recognize (2 * tokens.length) .value tokens with
@@ -105,7 +105,7 @@ theorem readDocument_iff : readDocument tokens = some value ↔ Document tokens 
     have enough : work ≤ 2 * tokens.length := by omega
     simp [readDocument, recognize_complete read _ enough]
 
-theorem readDocument_refuses : readDocument tokens = none ↔ ¬∃ value, Document tokens value := by
+theorem readDocument_refuses : readDocument tokens = none ↔ ¬∃ value, DocumentOf tokens value := by
   constructor
   · intro refused ⟨value, accepted⟩
     rw [readDocument_iff.mpr accepted] at refused
