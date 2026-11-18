@@ -120,9 +120,11 @@ theorem certificateSent :
   · dsimp only
     rw [es]
     refine ⟨fun _ => requestFits, fun h => by simp at h, fun _ => requestFits,
-      fun _ x _ bp => by simp at bp, fun _ => ?_⟩
-    intro x _ bp
-    simp at bp
+      fun _ x _ bp => by simp at bp, fun _ x _ bp => by simp at bp, fun h => by simp at h,
+      fun h => by simp at h, fun entry mem e emem => ?_⟩
+    simp only [clientCertificate, List.mem_singleton] at mem
+    subst mem
+    cases emem
   · intro leaf rest _
     refine ⟨fun _ => rfl, fun _ _ names has => ?_, fun _ fs has => ?_⟩
     · rw [es] at has
