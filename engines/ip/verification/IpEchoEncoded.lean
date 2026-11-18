@@ -582,6 +582,76 @@ theorem zero_return_gateway_received :
   unfold WellFormed4 Addressed4 Clean4 ValidIcmp ValidChecksum ChecksumVerifies
   decide +kernel
 
+/-- The control `Dispatch4.icmp` hands the ICMP layer for `zeroGatewayRequest`
+at the start state. -/
+def zeroGatewayControl : Control :=
+  control4 (stampHeader4 0 (some [198, 51, 100, 2]) (header4 zeroGatewayRequest))
+    (payload4 zeroGatewayRequest) false (some [198, 51, 100, 2])
+
+/-- The start state with that control waiting. -/
+def zeroGatewayMiddle : Machine :=
+  { start IpSpec.RfcExamples.config 0 with controls := [zeroGatewayControl] }
+
+/-- The Echo Reply the responder queues for it. -/
+def zeroGatewayReply : IcmpOutgoing :=
+  echoReply4 IpSpec.RfcExamples.config zeroGatewayMiddle zeroGatewayControl
+    [198, 51, 100, 2] 1 2 []
+
+/-- The state after the request is received: the reply waits alone. -/
+def zeroGatewayQueued : Machine :=
+  ({ outgoing := [zeroGatewayReply] } : IcmpEffect).apply { zeroGatewayMiddle with controls := [] }
+
+/-- A reachable state whose ICMP queue head is an IPv4 message to 0.0.0.0:
+from the start state, `zeroGatewayRequest` is received (`Transition.packet4`:
+a whole datagram, dispatched to ICMP, answered by the Echo responder), and
+its Echo Reply, addressed along the recorded return route, waits at the head
+of the queue. So `invalid_icmp4_route_refused` applies to a state the engine
+reaches. -/
+theorem zero_gateway_queued :
+    ∃ s, Run IpSpec.RfcExamples.config (start IpSpec.RfcExamples.config 0) s ∧
+      ∃ o rest, s.icmpTransmitted = o :: rest ∧ o.ipv6 = false ∧ o.destination = [0, 0, 0, 0] := by
+  have t : Transition IpSpec.RfcExamples.config (start IpSpec.RfcExamples.config 0)
+      (.packet4 zeroGatewayRequest .unicast) zeroGatewayQueued := by
+    apply Transition.packet4 _ zeroGatewayMiddle zeroGatewayQueued zeroGatewayRequest .unicast
+    · apply Receive4.whole _ (start IpSpec.RfcExamples.config 0) zeroGatewayMiddle
+      · unfold WellFormed4 ChecksumVerifies; decide +kernel
+      · unfold Addressed4; decide +kernel
+      · unfold Clean4; decide +kernel
+      · decide +kernel
+      · exact Or.inl rfl
+      · exact Dispatch4.icmp _ (some [198, 51, 100, 2]) (by decide +kernel)
+          (by
+            unfold SpecDest
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            split
+            · rename_i group
+              exact absurd group (by decide +kernel)
+            · decide +kernel)
+          (by unfold ValidIcmp ValidChecksum ChecksumVerifies; decide +kernel)
+    · apply IcmpDrain.control zeroGatewayMiddle zeroGatewayQueued zeroGatewayControl [] _ rfl
+      · exact IcmpAction.echo4 0 1 2 [] [198, 51, 100, 2] rfl (by decide +kernel) rfl
+          (by decide +kernel)
+      · apply IcmpDrain.done <;> rfl
+  exact ⟨zeroGatewayQueued, .step _ .refl t, zeroGatewayReply, [], rfl, rfl, by decide +kernel⟩
+
+/-- `invalid_icmp4_route_refused` for every state, given an encoding of the
+head: the refusal is a transition. -/
+theorem invalid_icmp4_route_encoded (cfg : Config) (s : Machine) (o : IcmpOutgoing)
+    (rest : List IcmpOutgoing) (payload : List UInt8)
+    (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+    (encoded : IcmpEncoded o payload)
+    (invalid : thisNetwork4 o.destination = true ∨ loopback4 o.destination = true) :
+    Transition cfg s .emitIcmp
+      ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) := by
+  apply Transition.emitIcmpNoRoute s o rest payload head encoded
+  rintro ⟨hop, routes, route⟩
+  obtain ⟨specified, notLoopback⟩ := route.2.2 family
+  rcases invalid with invalid | invalid
+  · rw [invalid] at specified
+    cases specified
+  · rw [invalid] at notLoopback
+    cases notLoopback
+
 /-- A reflected unusable IPv4 hop fails through the ordinary observable
 send refusal, releasing the pending response instead of sending an illegal
 destination or leaving the queue stuck. In every state the engine reaches,
@@ -609,6 +679,8 @@ theorem invalid_icmp4_route_refused (cfg : Config) (now : Nat) (s : Machine)
 #print axioms duplicate_record_reflected_once
 #print axioms zero_return_gateway_received
 #print axioms invalid_icmp4_route_refused
+#print axioms invalid_icmp4_route_encoded
+#print axioms zero_gateway_queued
 #print axioms encodeIcmp4_contract
 #print axioms encodeIcmp6_contract
 #print axioms return_route_bytes_sound

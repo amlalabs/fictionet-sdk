@@ -1,6 +1,7 @@
 import IpRustCharge
 import IpRustLinks
 import CodecMeaning.Checksum
+import IpIcmpEncodable
 
 /-! # The ICMP header the engine writes is the spec's encoding
 
@@ -640,6 +641,41 @@ theorem request_of_spec {Draft : Type} {inst : buffer.Buffer B Draft} {draft : D
         isV6, hav, hp, hd]
   · unfold HeldIn
     simp [r, payload, tv, sizev, Slice.length]
+
+/-! ## Every state related to an engine state is `IcmpReady` -/
+
+/-- A message whose type octet is one the engine queues (`QueuedKind`) is of
+a kind the spec queues (`IpSpec.Interface.Queued`). -/
+theorem queued_of_kind (ipv6 : Bool) (b : List UInt8)
+    (kind : QueuedKind ipv6 (FictionetSpec.Ip.byteAt b 0)) :
+    IpSpec.Interface.Queued (message ipv6 b) := by
+  unfold QueuedKind at kind
+  cases ipv6 <;> simp only [message, Bool.false_eq_true, ↓reduceIte] at kind ⊢
+  · rcases kind with k | k | k | k <;>
+      simp [IpSpec.icmp4Message, k, IpSpec.Interface.Queued]
+  · rcases kind with k | k | k | k <;>
+      simp [IpSpec.icmp6Message, k, IpSpec.Interface.Queued]
+
+/-- Every spec state related to an engine state is `IcmpReady`: each waiting
+message is of a kind the spec queues and has an encoding (the one
+`icmp_header` writes), and no report waits (`Rel.errors`). So the no-route
+refusal of `emitIcmp` is available, with a determined payload, from every
+related state (`IpSpec.Interface.ready_no_route_refused`), not only from
+states a spec run reaches. -/
+theorem Rel.icmpReady {Draft : Type} {draft : Draft → List U8} {inst : buffer.Buffer B Draft}
+    (laws : BufferLaws bytes inst draft) {Q S F H : Usize} {s : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) : IpSpec.Interface.IcmpReady m := by
+  refine ⟨fun o' ho => ?_, fun r hr => by rw [rel.errors] at hr; cases hr⟩
+  obtain ⟨xs, -, hm, hin⟩ := rel.icmp
+  rw [hm] at ho
+  obtain ⟨o, mem, rfl⟩ := List.mem_map.mp ho
+  obtain ⟨h, -, enc⟩ := icmp_header_spec bytes laws o (hin o mem)
+  refine ⟨?_, _, enc⟩
+  obtain ⟨-, -, kind, -⟩ := hin o mem
+  apply queued_of_kind
+  have : o.message.kind.val < 256 := by scalar_tac
+  simpa [outgoing, FictionetSpec.Ip.byteAt, octet_eq, UInt8.toNat_ofNat,
+    Nat.mod_eq_of_lt this] using kind
 
 end Encode
 
