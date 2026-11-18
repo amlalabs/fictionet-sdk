@@ -12,10 +12,7 @@ theorem DeliveredBy.retirePush {known : Nat → Nat → Prop} {state : Connectio
     DeliveredBy known (Http3Engine.retirePush state push) := by
   constructor
   · intro other previous found delivered
-    simp only [Http3Engine.retirePush] at found
-    split at found
-    · cases found
-    · exact valid.delivered other previous found delivered
+    exact valid.delivered other previous (Admission.of_clearAt_eq_some found).2 delivered
   · intro other discarded
     by_cases equal : other = push
     · subst other

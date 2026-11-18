@@ -1,5 +1,6 @@
 import SshEngineSpec.Connection
 import ByteStream.Credit
+import Admission.Erase
 
 
 /-!
@@ -1744,11 +1745,15 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | closeAfterExit (s ch) (live : s.closed = false) (serviceRoom : readyBatchRoom c s) (known : channel s ch.localId = some ch)
       (owed : ch.exitReported = true) (notClosing : ch.closing = false) :
       EngineStep c s (.closeAfterExit ch.localId) (closeChannel s ch)
+  /-- RFC 4254 section 5.3: once CLOSE went both ways, buffered data drained and
+  any EOF was delivered, the channel and its pending requests are erased (core's
+  `Admission.eraseKey` and `Admission.clearAt`), so its number may be reused. Unlike
+  HTTP/2's reclamation, this step emits a notice and needs room for it. -/
   | retire (s ch) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (closed : ch.sentClose = true ∧ ch.receivedClose = true) (drained : ch.buffered = [])
       (eofFirst : ch.receivedEof = true → ch.eofDelivered = true) :
       EngineStep c s (.retire ch.localId) { s with
-        channels := s.channels.filter (fun old => old.localId != ch.localId), requestsIn := fun id => if id = ch.localId then [] else s.requestsIn id, requestsOut := fun id => if id = ch.localId then [] else s.requestsOut id, notices := s.notices ++ [.closed ch.localId] }
+        channels := Admission.eraseKey Channel.localId ch.localId s.channels, requestsIn := Admission.clearAt [] s.requestsIn ch.localId, requestsOut := Admission.clearAt [] s.requestsOut ch.localId, notices := s.notices ++ [.closed ch.localId] }
   /-- RFC 4253 section 11.1: an invalid local reason is refused by the API;
   the sender's table and private-use ranges also apply to this path. -/
   | disconnect (s reason) (live : s.closed = false)
@@ -1912,6 +1917,28 @@ def ConformingRun (c : Config) (states : Nat → State) (inputs : Nat → Input)
   Run c states inputs observations ∧
   ∀ w start, (∀ after, ∃ n, start ≤ n ∧ after ≤ n ∧ workEnabled c (states n) w) →
     ∃ n, start ≤ n ∧ workOf (inputs n) = some w
+
+/-- RFC 4254 section 5.3: what a retirement step erases and what it keeps. The
+channel's number no longer names a channel and its pending requests are gone;
+every other channel and its requests stay; the transport output is untouched;
+and exactly one `closed` notice is appended. SSH's retirement is not
+output-free. -/
+theorem EngineStep.retire_summary {c : Config} {s t : State} {id : UInt32}
+    (step : EngineStep c s (.retire id) t) :
+    channel t id = none ∧
+    (∀ x ∈ s.channels, x.localId ≠ id → x ∈ t.channels) ∧
+    t.requestsIn id = [] ∧ t.requestsOut id = [] ∧
+    (∀ other, other ≠ id →
+      t.requestsIn other = s.requestsIn other ∧ t.requestsOut other = s.requestsOut other) ∧
+    t.notices = s.notices ++ [.closed id] ∧ t.output = s.output := by
+  cases step with
+  | retire ch =>
+    refine ⟨?_, fun x member other => Admission.mem_eraseKey_of_ne member other,
+      Admission.clearAt_self .., Admission.clearAt_self .., fun other different =>
+        ⟨Admission.clearAt_of_ne _ _ different, Admission.clearAt_of_ne _ _ different⟩, rfl, rfl⟩
+    rw [channel, List.find?_eq_none]
+    intro x member same
+    exact Admission.key_ne_of_mem_eraseKey member (by simpa using same)
 
 /-! ## RFC examples and rejection checks
 

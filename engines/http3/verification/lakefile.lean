@@ -17,6 +17,9 @@ package httpThreeSpec where
 -- The QPACK table definitions the one shared table replaced, kept as they
 -- were, their equivalence with it, and the representation bijection.
 @[default_target] lean_lib Http3QpackEquivalence
+-- Row retirement as it was before it used the shared erasure, and its
+-- equivalence with it.
+@[default_target] lean_lib Http3RetirementEquivalence
 @[default_target] lean_lib Http3EngineStreaming where
   roots := #[`Http3EngineSpec.Streaming]
 @[default_target] lean_lib Http3EngineSatisfiable where
