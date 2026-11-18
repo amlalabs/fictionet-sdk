@@ -64,3 +64,6 @@ package tlsSpec where
 
 -- X.509 certificates are accepted only through path validation (RFC 8446 section 4.4.2.4).
 @[default_target] lean_lib TlsCertificateX509
+
+-- Spec done check 1: the transcripts are bounded by handshake rank.
+@[default_target] lean_lib TlsTranscript
