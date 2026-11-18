@@ -1,5 +1,10 @@
-import DhcpTrace.Decide
-import DhcpTrace.BusyBox.Packets
+module
+
+public import DhcpTrace.Decide
+import all DhcpTrace.Decide
+public import DhcpTrace.BusyBox.Packets
+
+public section
 
 namespace DhcpTrace.BusyBox
 open Dhcp
@@ -49,7 +54,7 @@ theorem captured_wire : ∀ d ∈ lease.datagrams ++ [staleRequest, nak], WireCo
   exact ⟨discover_wire, offer_wire, selecting_wire, ack_wire, renewal_wire, renewed_wire,
     release_wire, staleRequest_wire, nak_wire, List.forall_mem_nil _⟩
 
-private def option61 (d : Datagram) : Option Bytes :=
+def option61 (d : Datagram) : Option Bytes :=
   (decode d.wire).toOption.bind fun rd => rd.msg.opts 61
 
 /-- RFC 6842 §3 requires the three replies to echo their request's

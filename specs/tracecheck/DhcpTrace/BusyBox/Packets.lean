@@ -1,4 +1,8 @@
-import DhcpTrace.Relation
+module
+
+public import DhcpTrace.Relation
+
+@[expose] public section
 
 namespace DhcpTrace.BusyBox
 open Dhcp

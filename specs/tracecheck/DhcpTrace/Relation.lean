@@ -1,9 +1,13 @@
-import DhcpProtoSpec
+module
+
+public import DhcpProtoSpec
 
 /-! Sender and wire requirements observable on a direct Ethernet link.
 The scenario binds each response to the immediately preceding request and
 each subsequent client action to earlier datagrams in the same lease.
 Server policy and timers inside endpoints are external to the capture. -/
+
+@[expose] public section
 
 namespace DhcpTrace
 open Dhcp

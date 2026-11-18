@@ -1,8 +1,12 @@
-import DhcpTrace.BusyBox.Format
-import DhcpTrace.BusyBox.Client
-import DhcpTrace.BusyBox.Server.Offer
-import DhcpTrace.BusyBox.Server.Ack
-import DhcpTrace.BusyBox.Server.Nak
+module
+
+public import DhcpTrace.BusyBox.Format
+public import DhcpTrace.BusyBox.Client
+public import DhcpTrace.BusyBox.Server.Offer
+public import DhcpTrace.BusyBox.Server.Ack
+public import DhcpTrace.BusyBox.Server.Nak
+
+public section
 
 namespace DhcpTrace.BusyBox
 open Dhcp
