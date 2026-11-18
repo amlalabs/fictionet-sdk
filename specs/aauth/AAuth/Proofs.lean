@@ -24,7 +24,8 @@ theorem jwt_check_exact (api : Interface f) (now : Time) (kind : TokenKind)
     by_cases sig : api.authenticJwt j <;> by_cases exp : future now c.exp <;>
     by_cases capped : kind = .person ∨ kind = .auth <;>
     by_cases dur : lifetime 3600 c <;>
-    simp_all [validateJwt, JwtAccepted, jwtShape, c, future, lifetime]
+    simp_all [validateJwt, validateJwtClaims, validateExpiry, JwtAccepted, jwtShape, c,
+      future, lifetime, bind, Except.bind]
 
 /-- The resource-token handoff preserves the original context: subject, person server,
     tenant, mission digest, presented identifier and proof-of-possession thumbprint. -/

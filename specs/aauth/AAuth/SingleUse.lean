@@ -276,11 +276,18 @@ private theorem validated_token_live (api : Interface f) (now : Time) (aud : Nam
     pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at accepted
   case person person => repeat' first | contradiction | split at accepted | cases accepted
   case auth issued =>
-    cases checked : validateJwt api now .auth .person token <;> simp only [checked] at accepted
-    · contradiction
-    · have live := ((jwt_check_exact api now .auth .person token).mp checked).2.2.2.1
-      simp only [claims, Claims.common] at live
-      repeat' first | contradiction | (cases accepted; exact live) | split at accepted
+    cases checked : validateBoundJwt api now aud key .auth token issued.bound with
+    | error error => simp [checked] at accepted
+    | ok _ =>
+      have same : issued = a := by simpa [checked] using accepted
+      subst a
+      by_cases live : now.toNat < issued.common.exp.toNat
+      · exact live
+      · cases jwt : validateJwtClaims api .auth .person token <;>
+          cases binding : validateBinding api aud key issued.bound <;>
+          by_cases issuer : issued.common.iss = issued.bound.identity.ps <;>
+          simp [validateBoundJwt, claims, Claims.common, jwt, binding, issuer,
+            validateExpiry, live, bind, Except.bind] at checked
   all_goals contradiction
 
 private theorem accepted_token_live (api : Interface f) (r : Resource f p)
