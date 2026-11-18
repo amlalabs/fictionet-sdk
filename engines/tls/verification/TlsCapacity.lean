@@ -14,7 +14,7 @@ before spec done check 1 is complete.
 | --- | --- | --- |
 | `Endpoint.output` | `Config.outputLimit` effects | `Transition.input` takes no input whose effects do not fit |
 | `State.incomingFragment` | below 4 + 2^24 octets | a handshake length is 24 bits; the header shows the message is incomplete (RFC 8446 sections 4 and 5.1, `Incomplete`) |
-| `State.outgoingFragment` | empty | never filled |
+| `State.outgoing` | the unsent effects of one send | `Step.send` and `Step.sendFlight` hold only a suffix of their own effects; every other sending input waits until it is empty (counted per send by `Step.outgoing_le`; its byte bound is the next step of check 1) |
 | `State.requestContexts`, `State.requests` | `Config.requestLimit` | `requestChecks` refuses with internal_error (RFC 8446 section 6.2) |
 | `State.ticketNonces`, `State.tickets` | `Config.ticketLimit` | `SenderChecks` for a server; a client ignores later tickets (`applyMessage`) |
 | `State.localShares` | one per group in `Config.groups` | `Step.share` replaces the share of its group |
@@ -32,7 +32,7 @@ noncomputable section
 /-- One share per configured group. -/
 theorem shares_length_le {cfg : Config} {c : State} (bounded : StateBounded cfg c) :
     c.localShares.length ≤ cfg.groups.length := by
-  obtain ⟨_, _, _, _, _, _, distinct, known, _⟩ := bounded
+  obtain ⟨_, _, _, _, _, distinct, known, _⟩ := bounded
   have subset : c.localShares.map Prod.fst ⊆ cfg.groups := by
     intro g member
     obtain ⟨p, inShares, rfl⟩ := List.mem_map.mp member
@@ -46,7 +46,6 @@ theorem reachable_memory_bound {w : Codec} {k : Crypto} {cfg : Config}
     {e : Endpoint} (reach : Reachable w k cfg e) :
     e.output.length ≤ cfg.outputLimit ∧
     e.connection.incomingFragment.length < 4 + 2 ^ 24 ∧
-    e.connection.outgoingFragment = [] ∧
     e.connection.requestContexts.length ≤ cfg.requestLimit ∧
     e.connection.requests.length ≤ cfg.requestLimit ∧
     e.connection.ticketNonces.length ≤ cfg.ticketLimit ∧
@@ -55,8 +54,8 @@ theorem reachable_memory_bound {w : Codec} {k : Crypto} {cfg : Config}
     e.connection.earlySkipped ≤ cfg.earlySkipLimit := by
   obtain ⟨⟨_, _, bounded⟩, output⟩ := reach.inv
   have shares := shares_length_le bounded
-  obtain ⟨incoming, outgoing, contexts, requests, nonces, tickets, _, _, skipped⟩ := bounded
-  exact ⟨output, incoming, outgoing, contexts, Nat.le_trans requests contexts, nonces,
+  obtain ⟨incoming, contexts, requests, nonces, tickets, _, _, skipped⟩ := bounded
+  exact ⟨output, incoming, contexts, Nat.le_trans requests contexts, nonces,
     Nat.le_trans tickets nonces, shares, skipped⟩
 
 #print axioms reachable_memory_bound

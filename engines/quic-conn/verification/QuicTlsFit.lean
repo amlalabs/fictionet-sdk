@@ -1735,17 +1735,21 @@ theorem service_receive_level {w : Codec} (svc : QuicTlsService w) (run : Run)
 EncryptedExtensions messages without the quic_transport_parameters extension
 MUST close the connection with an error of type 0x016d (equivalent to a
 fatal TLS missing_extension alert". A delivered ClientHello without it ends
-the connection by alert 109 (missing_extension) at the clock value of its
-delivery, by TLS's `QuicTlsService.transportParameters`. -/
+the connection by an alert at the clock value of its delivery, by TLS's
+`QuicTlsService.transportParameters`. The alert is 109 when the extension is
+the hello's only fault (TLS's `missingTransport_fault`); when the hello also
+fails an earlier check, for example supported_versions (RFC 8446 section
+4.2.1, also a MUST), the alert is that check's. -/
 theorem service_missing_parameters {w : Codec} (svc : QuicTlsService w) (run : Run)
     (reads : ReadsInto svc run) (alerts : AlertsOn svc run)
     (delivered : TlsDelivered run space n k
       ⟨(Tls.Body.clientHello ch).msgType, (Tls.Body.clientHello ch).enc⟩)
     (syn : Tls.clientHelloG.syn ch)
     (missing : ¬ TlsEngine.Has ch.exts TlsEngine.transportParametersType) :
-    EndsNow run (n + 1) (fun e => e = .alert 109) :=
-  alerts space n k _ 109 delivered
-    (svc.transportParameters.2.2.1 _ ch (reads space n k _ delivered) syn missing)
+    ∃ a, EndsNow run (n + 1) (fun e => e = .alert a) := by
+  obtain ⟨a, refused⟩ :=
+    svc.transportParameters.2.2.1 _ ch (reads space n k _ delivered) syn missing
+  exact ⟨a.toNat, alerts space n k _ a delivered refused⟩
 
 /-- The same for EncryptedExtensions (RFC 9001 section 8.2). -/
 theorem service_missing_parameters_ee {w : Codec} (svc : QuicTlsService w) (run : Run)
