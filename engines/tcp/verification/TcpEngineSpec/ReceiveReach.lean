@@ -1,4 +1,4 @@
-import TcpEngineSpec.ReassemblyWork
+import TcpEngineSpec.Scoreboard
 
 /-!
 # Receive storage in every reachable state
@@ -18,6 +18,11 @@ octets through the urgent/text/FIN step costs at most
 `(2 * C + 3) * C + 40 * (C + 1) * (d + 1)` (`run_receiveData_work`), and any
 sequence of arrivals from that state costs at most `(2 * C + 3) * C` plus
 `40 * (C + 1) * (d + 1)` per arrival (`run_receiveAll_work`).
+
+The same induction carries the SACK scoreboard: every handler leaves it
+separated (`Scoreboard.Sep`), so in every reachable state an ACK reads at
+most one range per octet in flight (`run_sack`), and one decoded ACK's
+scoreboard work is bounded by `run_scoreboard_work`.
 -/
 
 namespace TcpSpec.ReceiveReach
@@ -26,64 +31,74 @@ set_option autoImplicit false
 set_option pp.structureInstances false
 
 open TcpSpec.Work
+open TcpSpec.Scoreboard
 
-/-- A handler keeps the receive storage: the buffer size is unchanged and
-    the storage still fits it (`Tcb.ReceiveFits`, written out). -/
+/-- A handler keeps the receive storage and the scoreboard: the buffer
+    size is unchanged, the storage still fits it (`Tcb.ReceiveFits`, written
+    out), and the SACK scoreboard stays separated (`Scoreboard.Sep`). -/
 abbrev Keeps (t u : Tcb) : Prop :=
   u.receiveCapacity = t.receiveCapacity ∧
     (t.ready.length + t.held.length ≤ t.receiveCapacity →
-      u.ready.length + u.held.length ≤ u.receiveCapacity)
+      u.ready.length + u.held.length ≤ u.receiveCapacity) ∧
+    (Sep t.peerSacks → Sep u.peerSacks)
 
-theorem Keeps.refl (t : Tcb) : Keeps t t := ⟨rfl, id⟩
+theorem Keeps.refl (t : Tcb) : Keeps t t := ⟨rfl, id, id⟩
 
 theorem Keeps.trans {t u v : Tcb} (tu : Keeps t u) (uv : Keeps u v) : Keeps t v :=
-  ⟨uv.1.trans tu.1, fun fits => uv.2 (tu.2 fits)⟩
+  ⟨uv.1.trans tu.1, fun fits => uv.2.1 (tu.2.1 fits), fun s => uv.2.2 (tu.2.2 s)⟩
 
-theorem Keeps.fits {t u : Tcb} (k : Keeps t u) (fits : t.ReceiveFits) : u.ReceiveFits := k.2 fits
+theorem Keeps.fits {t u : Tcb} (k : Keeps t u) (fits : t.ReceiveFits) : u.ReceiveFits :=
+  k.2.1 fits
 
-/-- A TCB with the same receive storage as one that keeps it keeps it too. -/
+/-- A TCB with the same receive storage and scoreboard as one that keeps
+    them keeps them too. -/
 theorem Keeps.via {t u v : Tcb} (k : Keeps t u) (ready : v.ready = u.ready)
-    (held : v.held = u.held) (cap : v.receiveCapacity = u.receiveCapacity) : Keeps t v := by
-  refine ⟨cap.trans k.1, fun fits => ?_⟩
-  have := k.2 fits
-  rw [ready, held, cap]
-  exact this
+    (held : v.held = u.held) (cap : v.receiveCapacity = u.receiveCapacity)
+    (sacks : v.peerSacks = u.peerSacks) : Keeps t v := by
+  refine ⟨cap.trans k.1, fun fits => ?_, fun sep => ?_⟩
+  · have := k.2.1 fits
+    rw [ready, held, cap]
+    exact this
+  · rw [sacks]
+    exact k.2.2 sep
 
 theorem flush_keeps (t : Tcb) (state : State) : Keeps t (flush t state) :=
-  ⟨rfl, fun _ => Nat.zero_le _⟩
+  ⟨rfl, fun _ => Nat.zero_le _, fun _ => sep_nil⟩
 
 theorem returnToListen_keeps (t : Tcb) : Keeps t (returnToListen t) := by
-  refine ⟨rfl, fun fits => ?_⟩
+  refine ⟨rfl, fun fits => ?_, fun _ => sep_nil⟩
   change t.ready.length + 0 ≤ t.receiveCapacity
   omega
 
 theorem receiveData_keeps (t : Tcb) (p : Segment) : Keeps t (receiveData t p).1 :=
-  ⟨receiveData_capacity t p, receiveData_fits t p⟩
+  ⟨receiveData_capacity t p, receiveData_fits t p,
+    fun sep => by rw [receiveData_peerSacks]; exact sep⟩
 
 theorem deliver_keeps (t : Tcb) : Keeps t (deliver t).1 := by
-  refine ⟨?_, deliver_fits t⟩
+  refine ⟨?_, deliver_fits t, fun sep => by rw [deliver_peerSacks]; exact sep⟩
   unfold deliver
   dsimp only
   split
   · split <;> rfl
   · rfl
 
-theorem enterTimeWait_keeps (t : Tcb) : Keeps t (enterTimeWait t) := ⟨rfl, id⟩
+theorem enterTimeWait_keeps (t : Tcb) : Keeps t (enterTimeWait t) := ⟨rfl, id, id⟩
 
 theorem startSyn_keeps (t : Tcb) (iss : Int) (passive : Bool) :
-    Keeps t (startSyn t iss passive).1 := ⟨rfl, id⟩
+    Keeps t (startSyn t iss passive).1 := ⟨rfl, id, fun _ => sep_nil⟩
 
 theorem negotiate_keeps (t : Tcb) (c : Choice) (p : Segment) : Keeps t (negotiate t c p) :=
-  ⟨rfl, id⟩
+  ⟨rfl, id, id⟩
 
-theorem updatePath_keeps (t : Tcb) (mtu : Nat) : Keeps t (updatePath t mtu) := ⟨rfl, id⟩
+theorem updatePath_keeps (t : Tcb) (mtu : Nat) : Keeps t (updatePath t mtu) := ⟨rfl, id, id⟩
 
 /-- Close a receive-storage obligation without unfolding any handler: an
     update of other fields, a termination, a return to LISTEN, or a
     hypothesis. -/
 macro "rsame" : tactic => `(tactic| first
   | with_reducible exact Keeps.refl _
-  | with_reducible exact (⟨rfl, id⟩ : Keeps _ _)
+  | with_reducible exact (⟨rfl, id, id⟩ : Keeps _ _)
+  | with_reducible exact (⟨rfl, id, fun _ => sep_nil⟩ : Keeps _ _)
   | with_reducible exact flush_keeps _ _
   | with_reducible exact returnToListen_keeps _
   | with_reducible exact enterTimeWait_keeps _
@@ -118,11 +133,17 @@ theorem takeTimestampSample_keeps (t : Tcb) (p : Segment) (ack : Int) :
 theorem ackAdvance_keeps (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
     Keeps t (ackAdvance t c p ack) := by
   have sampled := takeTimestampSample_keeps t p ack
-  unfold ackAdvance
-  dsimp only
-  split
-  · exact sampled.via rfl rfl rfl
-  · rsame
+  refine ⟨?_, ?_, ackAdvance_sep t c p ack⟩
+  · unfold ackAdvance
+    dsimp only
+    split
+    · exact sampled.1
+    · rfl
+  · unfold ackAdvance
+    dsimp only
+    split
+    · exact sampled.2.1
+    · exact id
 
 theorem ackWindow_keeps (t : Tcb) (p : Segment) (ack : Int) (u : Tcb) :
     Keeps u (ackWindow t p ack u) := by
@@ -206,7 +227,7 @@ theorem completeAck_keeps (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
   have hs : Keeps t started' := by
     simp only [started']
     split
-    · exact (ackStart_keeps t c ack).via rfl rfl rfl
+    · exact (ackStart_keeps t c ack).via rfl rfl rfl rfl
     · exact ackStart_keeps t c ack
   exact ((((hs.trans (receiveAck_keeps started' c p ack)).trans
     (retainedData_keeps t ack u.1)).trans (receiveData_keeps _ p)).trans
@@ -258,14 +279,14 @@ theorem receiveSegment_keeps (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
   repeat' (first
     | rsame
     | (with_reducible apply opened; first
-        | exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl
-        | exact Keeps.via (Keeps.trans (flush_keeps t .listen) (negotiate_keeps _ c p)) rfl rfl rfl)
-    | (with_reducible apply crossed; exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl)
+        | exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl
+        | exact Keeps.via (Keeps.trans (flush_keeps t .listen) (negotiate_keeps _ c p)) rfl rfl rfl rfl)
+    | (with_reducible apply crossed; exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl)
     | (with_reducible refine Keeps.trans ?_ (receiveData_keeps _ p)
        refine Keeps.trans ?_ (finishHandshake_keeps _ c)
-       refine Keeps.via (u := takeTimestampSample _ p _) ?_ rfl rfl rfl
+       refine Keeps.via (u := takeTimestampSample _ p _) ?_ rfl rfl rfl rfl
        refine Keeps.trans ?_ (takeTimestampSample_keeps _ p _)
-       exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl)
+       exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl)
     | split)
 
 theorem receiveIcmp_keeps (t : Tcb) (e : IcmpError) : Keeps t (receiveIcmp t e).1 := by
@@ -303,9 +324,10 @@ theorem poll_keeps (t : Tcb) (c : Choice) : Keeps t (poll t c).1 := by
   by_cases h4 : due t.now t.retransmitAt ∧ t.sndUna < t.sndNext
   · rw [ite_eq_left h4]
     dsimp only
-    refine Keeps.via (u := (retransmitHead _).1) ?_ rfl rfl rfl
+    refine Keeps.via (u := (retransmitHead _).1) ?_ rfl rfl rfl rfl
     refine Keeps.trans ?_ (retransmitHead_keeps _)
-    rsame
+    -- RFC 2018 section 5.1: the timeout discards the scoreboard.
+    exact ⟨rfl, id, fun _ => sep_nil⟩
   rw [ite_eq_right h4]
   by_cases h5 : due t.now t.ackDue
   · rw [ite_eq_left h5]
@@ -318,7 +340,7 @@ theorem poll_keeps (t : Tcb) (c : Choice) : Keeps t (poll t c).1 := by
   by_cases h7 : due t.now t.overrideAt
   · rw [ite_eq_left h7]
     dsimp only
-    refine Keeps.via (u := (dispatch _ c _).1) ?_ rfl rfl rfl
+    refine Keeps.via (u := (dispatch _ c _).1) ?_ rfl rfl rfl rfl
     refine Keeps.trans ?_ (dispatch_keeps _ c _)
     rsame
   rw [ite_eq_right h7]
@@ -357,7 +379,7 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     repeat' (first
       | rsame
       | exact reject_keeps t
-      | (apply sent; with_reducible exact (⟨rfl, id⟩ : Keeps _ _))
+      | (apply sent; with_reducible exact (⟨rfl, id, id⟩ : Keeps _ _))
       | split)
   | reset => exact abort_keeps t
   | segment a iss =>
@@ -365,7 +387,7 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     split
     · refine Keeps.trans ?_ (holdAcks_keeps _ _)
       dsimp only
-      refine Keeps.via (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ rfl rfl rfl
+      refine Keeps.via (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ rfl rfl rfl rfl
       refine Keeps.trans ?_ (receiveSegment_keeps _ c a.segment iss a.ce)
       refine Keeps.trans ?_ (updatePath_keeps _ _)
       rleaf
@@ -391,13 +413,13 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     simp only [stepCore]
     repeat' (first
       | rsame
-      | (refine Keeps.via (u := (dispatch (updatePath t mtu) c _).1) ?_ rfl rfl rfl
+      | (refine Keeps.via (u := (dispatch (updatePath t mtu) c _).1) ?_ rfl rfl rfl rfl
          exact Keeps.trans (updatePath_keeps t mtu) (dispatch_keeps _ c _))
       | split)
   | illegalOptions =>
     simp only [stepCore, quiet]
     repeat' (first | rsame | exact abort_keeps t | split)
-  | recover => exact (flush_keeps t .closed).via rfl rfl rfl
+  | recover => exact (flush_keeps t .closed).via rfl rfl rfl rfl
 
 theorem finishEffects_view (before t : Tcb) (effects : List Effect) :
     recvView (finishEffects before t effects).1 = recvView t := by
@@ -414,24 +436,28 @@ theorem finalize_keeps (before after : Tcb) (c : Choice) (refresh : Bool) (effec
   dsimp only
   have view := fun (b u : Tcb) (es : List Effect) => recvView_eq (finishEffects_view b u es)
   exact Keeps.via (Keeps.refl after) (view _ _ _).2.1 (view _ _ _).1 (view _ _ _).2.2
+    (finishEffects_peerSacks _ _ _)
 
 theorem step_keeps (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
     Keeps t (step t c time e).1 := by
   unfold step
   dsimp only
   refine Keeps.trans ?_ (finalize_keeps _ _ c _ _)
-  refine Keeps.trans (⟨rfl, id⟩ : Keeps t (advance t time)) ?_
+  refine Keeps.trans (⟨rfl, id, id⟩ : Keeps t (advance t time)) ?_
   split
   · exact Keeps.refl _
   · exact stepCore_keeps _ c e
 
 /-! ## Engines and runs -/
 
-/-- Receive storage of an engine within a buffer of `C`: the TCB, and the
-    saved TIME-WAIT TCB that `enqueue` may restore. -/
+/-- Receive storage within a buffer of `C` and a separated scoreboard. -/
+def TcbOk (C : Nat) (t : Tcb) : Prop :=
+  t.receiveCapacity = C ∧ t.ReceiveFits ∧ Sep t.peerSacks
+
+/-- `TcbOk` of an engine: the TCB, and the saved TIME-WAIT TCB that
+    `enqueue` may restore. -/
 def ReceiveOk (C : Nat) (e : Engine) : Prop :=
-  (e.tcb.receiveCapacity = C ∧ e.tcb.ReceiveFits) ∧
-    ∀ old, e.previousTimeWait = some old → old.receiveCapacity = C ∧ old.ReceiveFits
+  TcbOk C e.tcb ∧ ∀ old, e.previousTimeWait = some old → TcbOk C old
 
 /-- The TIME-WAIT TCB `enqueue` keeps while a reused pair is in SYN-RECEIVED. -/
 def savedOf (before : Engine) (result : Tcb × List Effect) : Option Tcb :=
@@ -461,18 +487,16 @@ theorem enqueue_shape (before : Engine) (result : Tcb × List Effect) :
   · exact ⟨rfl, rfl⟩
 
 theorem enqueue_receiveOk {C : Nat} (before : Engine) (result : Tcb × List Effect)
-    (ok : ReceiveOk C before) (fits : result.1.receiveCapacity = C ∧ result.1.ReceiveFits) :
+    (ok : ReceiveOk C before) (fits : TcbOk C result.1) :
     ReceiveOk C (enqueue before result) := by
-  have savedOk : ∀ old, savedOf before result = some old →
-      old.receiveCapacity = C ∧ old.ReceiveFits := by
+  have savedOk : ∀ old, savedOf before result = some old → TcbOk C old := by
     intro old h
     unfold savedOf at h
     split at h
     · cases h
       exact ok.1
     · exact ok.2 old h
-  have resultOk : (restoredOf before result).1.receiveCapacity = C ∧
-      (restoredOf before result).1.ReceiveFits := by
+  have resultOk : TcbOk C (restoredOf before result).1 := by
     unfold restoredOf
     split
     · cases h : savedOf before result with
@@ -492,7 +516,7 @@ theorem enqueue_receiveOk {C : Nat} (before : Engine) (result : Tcb × List Effe
 theorem step_receiveOk {C : Nat} (s : Engine) (c : Choice) (time : Tick) (e : Event)
     (ok : ReceiveOk C s) : ReceiveOk C (enqueue s (step s.tcb c time e)) := by
   have k := step_keeps s.tcb c time e
-  exact enqueue_receiveOk s _ ok ⟨k.1.trans ok.1.1, k.fits ok.1.2⟩
+  exact enqueue_receiveOk s _ ok ⟨k.1.trans ok.1.1, k.fits ok.1.2.1, k.2.2 ok.1.2.2⟩
 
 theorem timerAdvance_receiveOk {C : Nat} {s next : Engine} {target : Tick}
     (run : TimerAdvance s target next) (ok : ReceiveOk C s) : ReceiveOk C next := by
@@ -515,13 +539,36 @@ theorem engineStep_receiveOk {src : IssSource} {C : Nat} {s next : Engine} {inpu
 theorem run_start_receiveOk {src : IssSource} (r : Run src) :
     ReceiveOk (r.state 0).tcb.receiveCapacity (r.state 0) := by
   obtain ⟨⟨config, recovery, fresh⟩, _, _, _, previous⟩ := r.initial
-  refine ⟨⟨rfl, ?_⟩, ?_⟩
+  refine ⟨⟨rfl, ?_, ?_⟩, ?_⟩
   · unfold Tcb.ReceiveFits
     rw [fresh]
     exact Nat.zero_le _
+  · rw [fresh]
+    exact sep_nil
   · intro old h
     rw [previous] at h
     cases h
+
+theorem run_receiveOk {src : IssSource} (r : Run src) (n : Nat) :
+    ReceiveOk (r.state 0).tcb.receiveCapacity (r.state n) := by
+  induction n with
+  | zero => exact run_start_receiveOk r
+  | succ n ih => exact engineStep_receiveOk (r.follows n) ih
+
+/-- In every reachable state the SACK scoreboard is separated, so an ACK
+    reads at most one range per octet in flight
+    (`Scoreboard.currentBoard_length`). -/
+theorem run_sack {src : IssSource} (r : Run src) (n : Nat) : Sep (r.state n).tcb.peerSacks :=
+  (run_receiveOk r n).1.2.2
+
+/-- Check 5 for the scoreboard at every reachable state: one decoded ACK's
+    SACK work is at most `m + 41 * (2 * F + 44) + 167`, with `F` the octets
+    in flight and `m` the stored ranges. -/
+theorem run_scoreboard_work {src : IssSource} (r : Run src) (n : Nat) (p : Segment)
+    (wire : p.FromWire) :
+    scoreboardWork (r.state n).tcb p ≤ (r.state n).tcb.peerSacks.length +
+      41 * (2 * ((r.state n).tcb.sndNext - (r.state n).tcb.sndUna).toNat + 44) + 167 :=
+  scoreboard_work_wire _ p (run_sack r n) wire
 
 /-- Check 1 for receive storage, in every reachable state: the held and
     unread text fit the receive buffer the run was configured with, whatever
@@ -529,12 +576,8 @@ theorem run_start_receiveOk {src : IssSource} (r : Run src) :
 theorem run_receive {src : IssSource} (r : Run src) (n : Nat) :
     (r.state n).tcb.ReceiveFits ∧
       (r.state n).tcb.receiveCapacity = (r.state 0).tcb.receiveCapacity := by
-  have reach : ∀ n, ReceiveOk (r.state 0).tcb.receiveCapacity (r.state n) := by
-    intro n
-    induction n with
-    | zero => exact run_start_receiveOk r
-    | succ n ih => exact engineStep_receiveOk (r.follows n) ih
-  exact ⟨(reach n).1.2, (reach n).1.1⟩
+  have reach := run_receiveOk r n
+  exact ⟨(reach.1.2.1), reach.1.1⟩
 
 /-- Check 5 for reassembly at every reachable state: one arrival of `d`
     octets through the urgent/text/FIN step costs at most
@@ -563,6 +606,8 @@ theorem run_receiveAll_work {src : IssSource} (r : Run src) (n : Nat) (ps : List
 
 #print axioms step_keeps
 #print axioms run_receive
+#print axioms run_sack
+#print axioms run_scoreboard_work
 #print axioms run_receiveData_work
 #print axioms run_receiveAll_work
 
