@@ -61,3 +61,6 @@ package tlsSpec where
 
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
+
+-- X.509 certificates are accepted only through path validation (RFC 8446 section 4.4.2.4).
+@[default_target] lean_lib TlsCertificateX509

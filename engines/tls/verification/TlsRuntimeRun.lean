@@ -115,10 +115,10 @@ theorem committedObs_serverSide {w : Codec} {cfg : Config} {c : State} {m : Body
   rcases List.mem_cons.mp mem with rfl | mem
   · simp [Obs.ServerSide, messageEvent, client, Side.peer]
   · unfold messageObs at mem
-    cases m <;> simp at mem
-    all_goals first
-      | (obtain ⟨_, h | ⟨_, h⟩⟩ := mem <;> subst h <;> trivial)
-      | (obtain ⟨_, h⟩ := mem; subst h; trivial)
+    cases m <;> simp [client, Side.peer] at mem
+    all_goals
+      obtain ⟨_, _, rfl⟩ := mem
+      trivial
 
 theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
     {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :

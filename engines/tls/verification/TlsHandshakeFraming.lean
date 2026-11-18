@@ -187,8 +187,8 @@ theorem ReceiveHandshake.alpn {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {c d : State} {es : List Extension} {rest bytes : Bytes}
     {effects : List Effect} (received : ReceiveHandshake w k cfg c (.encryptedExtensions es) rest d effects)
     (found : findExt es 16 = some bytes) :
-    ∃ name offered offeredBytes,
-      Tls.protocolNameListG.Parses bytes [name] ∧ name ∈ offered ∧
+    ∃ protocol offered offeredBytes,
+      Tls.protocolNameListG.Parses bytes [protocol] ∧ protocol ∈ offered ∧
       findExt (helloOf c).exts 16 = some offeredBytes ∧
       Tls.protocolNameListG.Parses offeredBytes offered := by
   cases received with
@@ -206,9 +206,9 @@ theorem ReceiveHandshake.alpn {w : Codec} {k : Crypto} {cfg : Config}
       ((∀ ns, ExtIs w es 16 (.protocols ns) → ∃ n offeredNames,
         ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)
       (by simp [handshakeChecks, messageChecks, eeChecks])
-    obtain ⟨name, offered, rfl, offeredValue, member⟩ := offeredCheck names named
+    obtain ⟨protocol, offered, rfl, offeredValue, member⟩ := offeredCheck names named
     obtain ⟨offeredBytes, offeredFound, offeredParsed⟩ := offeredValue.parses supported.extensions (by decide)
-    exact ⟨name, offered, offeredBytes, parsed.2.2, member, offeredFound, offeredParsed.2.2⟩
+    exact ⟨protocol, offered, offeredBytes, parsed.2.2, member, offeredFound, offeredParsed.2.2⟩
 
 theorem CodecFraming.message {w : Codec} (framing : CodecFraming w)
     {bytes rest : Bytes} {m : Body} (decoded : w.decode bytes = .message m rest) :

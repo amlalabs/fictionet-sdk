@@ -41,7 +41,7 @@ inductive Obs where
   | fatal
   | closeWrite
   | peerGroups
-  | serverName (name : Option Bytes)
+  | serverName (reported : Option Bytes)
   | endOfData
   | cacheTicket (ticket : Tls.NewSessionTicket) (ageMs : Nat)
 
@@ -599,7 +599,7 @@ def Obs.event : Obs → Tls.RuntimeEvent
   | .fatal => .fatalError
   | .closeWrite => .closeWrite
   | .peerGroups => .usePeerSupportedGroups
-  | .serverName name => .reportServerName name
+  | .serverName reported => .reportServerName reported
   | .endOfData => .indicateEndOfData
   | .cacheTicket ticket age => .cacheTicket ticket age
 
@@ -1608,6 +1608,7 @@ local macro "msg" : tactic => `(tactic| (
       commit_earlyEnded, commit_updatePending, commit_earlySent, commitMessage_phase,
       bodyHello, Option.or_none, Option.none_or] at *))
 
+set_option maxHeartbeats 1000000 in
 theorem Running.commit (run : Running w k cfg c tr)
     (order : nextPhase w c s m = some phase)
     (checked : Good (handshakeChecks w k cfg c s m))
@@ -2213,7 +2214,7 @@ theorem runtimeLocal_quiet {fs tc : Bool} {client : Tls.ClientPolicy}
     {tr : List Tls.RuntimeStep} {o : Obs} {snap : List Bytes} (quiet : o.Quiet)
     (clean : ∀ y ∈ tr, ¬ y.event.Fails)
     (groups : o = .peerGroups → Tls.MainComplete (Tls.runtimeHistory tr))
-    (name : ∀ n, o = .serverName n →
+    (named : ∀ n, o = .serverName n →
       (∃ sh ∈ Tls.historyServerHellos (Tls.runtimeHistory tr), ¬ sh.IsRetry ∧
         Tls.HasExt sh.exts Tls.ExtType.preSharedKey) →
       ∃ ch, (Tls.historyClientHellos (Tls.runtimeHistory tr)).getLast? = some ch ∧

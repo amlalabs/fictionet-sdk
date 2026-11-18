@@ -1,0 +1,111 @@
+import TlsEngineSpec
+import X509PathExamples
+
+/-! # X.509 certificate authentication (RFC 8446 section 4.4.2.4)
+
+A peer's X.509 certificate (type 0) is accepted only through the X.509 path
+specification: `certificateFailure` reports no failure for it exactly when
+the `x509` service returns a validated path, and the key the peer's
+CertificateVerify is then checked with is that path's effective subject key.
+The one exception is a client certificate a server is configured to accept
+unauthenticated (`allowUnauthenticatedClient`). A concrete server accepts a
+real validated client path, so the hypotheses are met. -/
+
+namespace TlsEngine
+
+open X509Spec.Path in
+/-- An accepted peer X.509 certificate was authenticated by path validation
+at the configured UTC time, against the configured trust store and the
+peer's reference identity, and its CertificateVerify key is the effective
+key that validation returned. -/
+theorem certificateFailure_x509_sound {k : Crypto} {cfg : Config} {c : State} {sender : Side}
+    {cert : Certificate} (services : CertificateServicesOk k cfg) (peer : sender ≠ cfg.side)
+    (typed : certificateType cfg c sender = 0) (nonempty : cert.certificateList ≠ [])
+    (strict : ¬ (sender = .client ∧ cfg.allowUnauthenticatedClient = true))
+    (accepted : certificateFailure k cfg c sender cert = none) :
+    ∃ result, TlsCertificate.Authenticated cfg.x509 cfg.trustStore (cfg.utc c.nowMs)
+        (x509Peer cfg sender) (cert.certificateList.map Tls.CertificateEntry.certData) result ∧
+      peerKeyOf k cfg c sender cert = some result.publicKey.der.encode := by
+  have notEmpty : ¬ (sender = .client ∧ cert.certificateList = []) := fun h => nonempty h.2
+  unfold certificateFailure at accepted
+  rw [ite_eq_right (by simp [peer, notEmpty]), ite_eq_left typed] at accepted
+  cases validated : x509Validation k cfg c sender cert with
+  | error failure =>
+    rw [validated] at accepted
+    simp only at accepted
+    rw [ite_eq_right strict] at accepted
+    cases accepted
+  | ok result =>
+    refine ⟨result, services.2.2.2.sound _ _ _ _ validated, ?_⟩
+    unfold peerKeyOf
+    cases list : cert.certificateList with
+    | nil => exact absurd list nonempty
+    | cons leaf rest =>
+      simp only
+      rw [ite_eq_left typed, validated]
+
+open X509Spec.Path in
+/-- A server whose X.509 service validates a client's path accepts that
+client Certificate, with the validated key for the CertificateVerify. -/
+theorem certificateFailure_x509_complete {k : Crypto} {cfg : Config} {c : State}
+    {cert : Certificate} {result : Result} (services : CertificateServicesOk k cfg)
+    (server : cfg.side = .server) (typed : certificateType cfg c .client = 0)
+    (authenticated : TlsCertificate.Authenticated cfg.x509 cfg.trustStore (cfg.utc c.nowMs)
+      .client (cert.certificateList.map Tls.CertificateEntry.certData) result) :
+    certificateFailure k cfg c .client cert = none ∧
+      ∃ result : Result, peerKeyOf k cfg c .client cert = some result.publicKey.der.encode := by
+  obtain ⟨found, ok⟩ := services.2.2.2.complete _ _ _ ⟨result, authenticated⟩
+  have validated : x509Validation k cfg c .client cert = .ok found := by
+    unfold x509Validation x509Peer
+    rw [ite_eq_right (by decide)]
+    exact ok
+  have nonempty : cert.certificateList ≠ [] := by
+    obtain ⟨_, _, ⟨_, rest, same, _⟩, _⟩ := authenticated
+    intro empty
+    simp [empty] at same
+  refine ⟨?_, found, ?_⟩
+  · unfold certificateFailure
+    rw [ite_eq_right (by simp [server, nonempty]), ite_eq_left typed, validated]
+  · unfold peerKeyOf
+    cases list : cert.certificateList with
+    | nil =>
+      obtain ⟨_, _, ⟨_, rest, same, _⟩, _⟩ := authenticated
+      simp [list] at same
+    | cons leaf rest =>
+      simp only
+      rw [ite_eq_left typed, validated]
+
+open X509Spec.Path in
+/-- The hypotheses are met: a server configured with the X.509 policy and
+store of `X509Spec.Path.Examples.tls_client_authenticated` accepts that
+client's certificate, which is a real path the X.509 specification
+validates. -/
+theorem x509_client_certificate_accepted :
+    ∃ (k : Crypto) (cfg : Config) (c : State) (cert : Certificate),
+      CertificateServicesOk k cfg ∧ cfg.side = .server ∧ certificateType cfg c .client = 0 ∧
+      cert.certificateList ≠ [] ∧ cfg.allowUnauthenticatedClient = false ∧
+      certificateFailure k cfg c .client cert = none := by
+  obtain ⟨policy, store, time, entries, result, authenticated⟩ :=
+    Examples.tls_client_authenticated
+  let k : Crypto := { HandshakeExample.crypto with
+    x509 := HandshakeExample.x509Service policy store }
+  let cfg : Config := { HandshakeExample.config with
+    side := .server, allowUnauthenticatedClient := false, x509 := policy, trustStore := store,
+    utc := fun _ => time }
+  let cert : Certificate := ⟨[], entries.map fun data => ⟨data, []⟩⟩
+  have base := HandshakeExample.supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have services : CertificateServicesOk k cfg :=
+    ⟨base.1, base.2.1, base.2.2.1, HandshakeExample.x509Service_ok policy store⟩
+  have entriesOf : cert.certificateList.map Tls.CertificateEntry.certData = entries := by
+    simp [cert, Function.comp_def]
+  have accepted := certificateFailure_x509_complete (c := ({} : State)) (cert := cert)
+    services rfl rfl (by rw [entriesOf]; exact authenticated)
+  obtain ⟨_, _, ⟨_, rest, same, _⟩, _⟩ := authenticated
+  refine ⟨k, cfg, {}, cert, services, rfl, rfl, ?_, rfl, accepted.1⟩
+  simp [cert, same]
+
+#print axioms certificateFailure_x509_sound
+#print axioms certificateFailure_x509_complete
+#print axioms x509_client_certificate_accepted
+
+end TlsEngine

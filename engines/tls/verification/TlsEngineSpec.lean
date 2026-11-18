@@ -2,6 +2,7 @@ import Std
 import TlsRecordCodec
 import KeysProtoSpec
 import X509ProtoSpec
+import X509TlsCertificate
 import Asn1ProtoSpec
 
 /-! # TLS endpoint: RFC 8446 sections 4, 5, 6 and 7
@@ -510,14 +511,19 @@ structure Crypto where
   /-- Section 4.4.2.2: X.509 Key Usage, if present, has digitalSignature. -/
   signingAllowed : Bytes → Bool
   certificateSyntax : UInt8 → Bytes → Bool
-  /-- Section 4.4.2.4: validate the path at the supplied millisecond time,
-  with the requested server name only for a server certificate. Classify
-  MD5 or SHA-1 on any required signature separately, ignoring signatures
-  on self-signed certificates and trust anchors. Extraneous or unordered
-  intermediates are accepted whenever a valid path can be constructed. -/
+  /-- RFC 7250 section 3 and RFC 8446 section 4.4.2.4: the authorization of a
+  raw public key (certificate type 2) at the supplied millisecond time, with
+  the requested server name only for a server key. X.509 certificates
+  (type 0) never reach this service; they go through `x509`. -/
   chain : Side → UInt8 → Nat → List Bytes → Bytes → ChainResult
+  /-- RFC 8446 section 4.4.2.4 and RFC 5280 section 6: X.509 path
+  validation at a UTC time, for a peer role, over the exact `cert_data`
+  list (first entry the target). On success it returns the effective
+  subject public key of the validated target. `X509ServicesOk` binds it to
+  the X.509 path specification. -/
+  x509 : X509Spec.DateTime → X509Spec.Path.TlsCertificate.Peer → List Bytes →
+    Except X509Spec.Path.Failure X509Spec.Path.Result
   issuedBy : Bytes → Bytes → Bool
-  certNames : List Bytes → Bytes → Bool
   issuerOf : Bytes → Bytes → Bool
   oidRecognized : Bytes → Bool
   /-- Section 4.2.5: the recognized OID must occur, with every requested
@@ -566,6 +572,9 @@ structure Psk where
   alpn : Option Bytes
   serverName : Bytes
   certificateChain : List Bytes
+  /-- RFC 8446 section 4.4.2 and RFC 7250: the type of the certificate that
+  authenticated the original session, 0 for X.509. -/
+  certificateType : UInt8 := 0
   authenticationAt : Nat := 0
   externallySharedNames : List Bytes
   deriving DecidableEq, Repr
@@ -615,6 +624,17 @@ structure Config where
   /-- Sections 4.2.11 and 4.6.1: the same monotone millisecond clock as
   cached PSK issuance and receipt times, before the first tick. -/
   startTimeMs : Nat := 0
+  /-- Section 4.4.2.4: the X.509 path validation policy (RFC 5280 section
+  6.1.1 inputs other than the time and the trust anchors). -/
+  x509 : X509Spec.Path.Config
+  /-- Section 4.4.2.4: the trust anchors and locally held intermediates. -/
+  trustStore : X509Spec.Path.TlsCertificate.TrustStore
+  /-- Section 4.4.2.4: the trusted world clock's UTC time at each value of
+  the millisecond clock `State.nowMs`. -/
+  utc : Nat → X509Spec.DateTime
+  /-- RFC 6125: the binary IP address a client checks the server certificate
+  against, when it connects by address. Otherwise it checks `serverName`. -/
+  serverAddress : Option Bytes := none
 
 /-- RFC 8446 sections 7.4.1 and 7.4.2: shared secrets preserve their
 group's full width, including leading zeros; X25519 and X448 all-zero
@@ -647,15 +667,17 @@ def GroupServicesOk (k : Crypto) (groups : List UInt16) : Prop :=
 certificate service recognizes the actual protocol-spec DER syntax and
 enforces both families' PSS certificate parameters, including the PSS signing
 key's exact parameters when present. RSAE key parameters are not PSS
-parameters. Path validation remains the separate chain service. -/
-def CertificateServicesOk (k : Crypto) : Prop :=
+parameters. X.509 path validation is the `x509` service, sound and complete
+for the X.509 path specification (RFC 8446 section 4.4.2.4). -/
+def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
   (∀ bytes, k.certificateSyntax 0 bytes = true ↔ Tls.DerX509v3 bytes) ∧
   (∀ bytes, k.certificateSyntax 2 bytes = true ↔ Tls.DerSubjectPublicKeyInfo bytes) ∧
   (∀ certificate scheme hash pssKeyOid, k.beginsPath certificate = false →
     k.certScheme certificate = some scheme →
     Tls.signatureParameters scheme = some (.pss hash pssKeyOid) →
     Tls.CertificatePssSignatureOk hash certificate
-      (if pssKeyOid then k.signerKeyParameters certificate else none))
+      (if pssKeyOid then k.signerKeyParameters certificate else none)) ∧
+  X509Spec.Path.TlsCertificate.ServiceOk cfg.x509 cfg.trustStore k.x509
 
 /-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
 expandLabel supplies the tls13 prefix before invoking it. -/
@@ -817,7 +839,7 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
     info.expansion ≤ 255 ∧ 1 < info.recordLimit ∧ info.recordLimit ≤ 2 ^ 64 ∧
     ((s = 0x1301 ∨ s = 0x1302) → info.recordLimit * info.recordLimit < 2 ^ 49)) ∧
   w.retryRandom.length = 32 ∧ 0 < cfg.ticketMaterialLifetime ∧
-  GroupServicesOk k cfg.groups ∧ CertificateServicesOk k ∧
+  GroupServicesOk k cfg.groups ∧ CertificateServicesOk k cfg ∧
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
@@ -850,6 +872,8 @@ structure AuthResponse where
   request : CertificateRequest
   transcript : Bytes
   certificate : Option Certificate := none
+  /-- Section 4.4.3: the key the response's CertificateVerify is checked with. -/
+  key : Option Bytes := none
   awaitingVerify : Bool := false
   awaitingFinished : Bool := false
   deriving DecidableEq, Repr
@@ -901,6 +925,9 @@ structure State where
   peerGroups : List UInt16 := []
   initialRequest : Option CertificateRequest := none
   peerCertificate : Option Certificate := none
+  /-- Sections 4.4.2.4 and 4.4.3: the key the peer's CertificateVerify is
+  checked with, as validation of `peerCertificate` returned it. -/
+  peerKey : Option Bytes := none
   ownCertificate : Option Certificate := none
   ownCertificateType : UInt8 := 0
   peerCertificateType : UInt8 := 0
@@ -1053,7 +1080,8 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
           p.issuedAt ≤ now ∧ now - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
           now - p.authenticationAt ≤ cfg.ticketMaterialLifetime ∧
           identity.obfuscatedTicketAge = UInt32.ofNat (now - p.issuedAt + p.ageAdd.toNat) ∧
-          k.certNames p.certificateChain (nameOf w ch) = true ∧
+          (p.certificateType = 0 → X509Spec.Path.TlsCertificate.SavedDnsIdentity
+            cfg.x509.recognition p.certificateChain (nameOf w ch)) ∧
           (nameOf w ch = p.serverName ∨ nameOf w ch ∈ p.externallySharedNames))) ∧
   (∀ t ∈ ([19, 20] : List UInt16), ∀ kinds,
     ExtIs w ch.exts t (.certificateTypes kinds) → ∀ kind ∈ kinds,
@@ -1266,10 +1294,43 @@ def certificateExtensions (c : State) (sender : Side) (cert : Certificate) : Lis
 def certificateType (cfg : Config) (c : State) (sender : Side) : UInt8 :=
   if sender = cfg.side then c.ownCertificateType else c.peerCertificateType
 
-/-- Sections 4.4.2.4 and 6.2: certificate failures retain their specific alert. -/
+/-- RFC 6125 and RFC 8446 section 4.4.2.4: the reference identity a peer's
+X.509 certificate is checked against. A client checks the server against the
+address it connected to, or else the server name it requested. -/
+def x509Peer (cfg : Config) (sender : Side) : X509Spec.Path.TlsCertificate.Peer :=
+  if sender = .server then
+    match cfg.serverAddress with
+    | some address => .serverIp address
+    | none => .serverDns cfg.serverName
+  else .client
+
+/-- RFC 8446 section 4.4.2.4: X.509 validation of the peer's exact
+`cert_data` list at the current UTC time. -/
+def x509Validation (k : Crypto) (cfg : Config) (c : State) (sender : Side) (cert : Certificate) :=
+  k.x509 (cfg.utc c.nowMs) (x509Peer cfg sender) (cert.certificateList.map Tls.CertificateEntry.certData)
+
+/-- RFC 8446 section 6.2: the most specific alert for a failed X.509 path.
+An expired certificate is certificate_expired, a path to no configured
+anchor is unknown_ca, a certificate whose status is not established is
+certificate_unknown, and any other defect is bad_certificate. -/
+def x509Alert : X509Spec.Path.Failure → UInt8
+  | .validity => 45
+  | .pathInput | .issuer => 48
+  | .revocation => 46
+  | _ => 42
+
+/-- Sections 4.4.2.4 and 6.2: certificate failures retain their specific
+alert. An X.509 certificate (type 0) goes through path validation; a raw
+public key (type 2) through its authorization service. -/
 def certificateFailure (k : Crypto) (cfg : Config) (c : State) (sender : Side)
     (cert : Certificate) : Option UInt8 :=
   if sender = cfg.side ∨ (sender = .client ∧ cert.certificateList = []) then none else
+  if certificateType cfg c sender = 0 then
+    match x509Validation k cfg c sender cert with
+    | .ok _ => none
+    | .error failure =>
+        if sender = .client ∧ cfg.allowUnauthenticatedClient then none else some (x509Alert failure)
+  else
   match k.chain sender (certificateType cfg c sender) c.nowMs
       (cert.certificateList.map Tls.CertificateEntry.certData)
       (if sender = .server then cfg.serverName else []) with
@@ -1278,6 +1339,29 @@ def certificateFailure (k : Crypto) (cfg : Config) (c : State) (sender : Side)
       if sender = .client ∧ cfg.allowUnauthenticatedClient then none
       else if a ∈ ([42, 43, 44, 45, 46, 48, 49, 113] : Bytes) then some a else some 43
   | .needsMd5 | .needsSha1 => some 42
+
+/-- Sections 4.4.2.4 and 4.4.3: the key a peer's CertificateVerify is
+checked with. For X.509 it is the effective subject key that path
+validation returned. A client certificate the server accepted without
+validating (`allowUnauthenticatedClient`) and a raw public key contribute
+their own leaf key. -/
+def peerKeyOf (k : Crypto) (cfg : Config) (c : State) (sender : Side) (cert : Certificate) :
+    Option Bytes :=
+  match cert.certificateList with
+  | [] => none
+  | leaf :: _ =>
+    if certificateType cfg c sender = 0 then
+      match x509Validation k cfg c sender cert with
+      | .ok result => some result.publicKey.der.encode
+      | .error _ => some (k.certKey leaf.certData)
+    else some (k.certKey leaf.certData)
+
+/-- Section 4.4.3: the key a Certificate establishes for the CertificateVerify
+after it. A local certificate uses the local credential's leaf key. -/
+def certificateKey (k : Crypto) (cfg : Config) (c : State) (sender : Side) (cert : Certificate) :
+    Option Bytes :=
+  if sender = cfg.side then cert.certificateList.head?.map fun leaf => k.certKey leaf.certData
+  else peerKeyOf k cfg c sender cert
 
 /-- RFC 8446 sections 4.4.2. -/
 def certificateChecks (w : Codec) (k : Crypto) (cfg : Config)
@@ -1333,7 +1417,7 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
       (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
       (sender = .client → cred.certificateType = 0 → ∀ names,
         ExtIs w (certificateExtensions c sender cert) 47 (.authorities names) →
-        ∃ certificate ∈ cred.chain, ∃ name ∈ names, k.issuedBy certificate name = true) ∧
+        ∃ certificate ∈ cred.chain, ∃ authority ∈ names, k.issuedBy certificate authority = true) ∧
       cred.certificateType = 0 →
       ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
         ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true)
@@ -1346,6 +1430,12 @@ def authenticationTranscript (c : State) : Bytes :=
 def authenticationCertificate (cfg : Config) (c : State) (sender : Side) : Option Certificate :=
   if c.phase = .connected then c.response.bind AuthResponse.certificate else
   if sender = cfg.side then c.ownCertificate else c.peerCertificate
+
+/-- Sections 4.4.2.4 and 4.4.3: the key the CertificateVerify of `sender` is
+checked with: the one its Certificate established (`certificateKey`). -/
+def authenticationKey (k : Crypto) (cfg : Config) (c : State) (sender : Side) : Option Bytes :=
+  if c.phase = .connected then c.response.bind AuthResponse.key else
+  if sender = cfg.side then c.ownCertificate.bind (certificateKey k cfg c sender) else c.peerKey
 
 /-- RFC 8446 sections 4.4.3. -/
 def cvContent (k : Crypto) (c : State) (sender : Side) : Bytes :=
@@ -1363,9 +1453,8 @@ def cvChecks (w : Codec) (k : Crypto) (cfg : Config)
    ((sender = .client → ∃ req ss,
       (c.response.map AuthResponse.request).or c.initialRequest = some req ∧
       sigs w req.extensions ss ∧ cv.algorithm ∈ ss), 47),
-   ((∃ cert leaf rest, authenticationCertificate cfg c sender = some cert ∧
-      cert.certificateList = leaf :: rest ∧
-      k.verify cv.algorithm (k.certKey leaf.certData) (cvContent k c sender) cv.signature = true), 51)]
+   ((∃ key, authenticationKey k cfg c sender = some key ∧
+      k.verify cv.algorithm key (cvContent k c sender) cv.signature = true), 51)]
 
 /-- RFC 8446 sections 4.4.3. -/
 def SentVerify (w : Codec) (k : Crypto) (cfg : Config)
@@ -1457,7 +1546,7 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   /- The common sender predicate also checks second-flight binders. -/
   | .serverHello sh => SentServerHello w k cfg c sh ∧
       (cfg.alpn ≠ [] → ∀ names, ExtIs w (helloOf c).exts 16 (.protocols names) →
-        ∃ name ∈ names, name ∈ cfg.alpn)
+        ∃ protocol ∈ names, protocol ∈ cfg.alpn)
   | .encryptedExtensions es =>
       (∀ ns, ExtIs w es 16 (.protocols ns) → ∀ n ∈ ns, n ∈ cfg.alpn) ∧
       (Has (helloOf c).exts 10 → ∀ group, cfg.groups.head? = some group →
@@ -1556,15 +1645,16 @@ def resumptionForTicket (w : Codec) (k : Crypto) (c : State) : Bytes :=
 /-- Section 4.6.1's ticket PSK is fixed by the saved resumption master. RFC 8446 sections 4.6.1 and 7.1. -/
 def ticketPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (t : NewSessionTicket) : Psk :=
-  { identity := t.ticket, secret := expandLabel w k c.hash (resumptionForTicket w k c) (text "resumption") t.ticketNonce c.hash.length, hash := c.hash, external := false, issuedAt := c.nowMs, lifetime := min t.ticketLifetime.toNat 604800, ageAdd := t.ticketAgeAdd, earlyLimit := match (findExt t.extensions 42).bind (w.extension .ticket 42) with | some (.earlyLimit n) => n.toNat | _ => 0, suite := c.suite, alpn := c.selectedAlpn, serverName := nameOf w (helloOf c), certificateChain := ((if cfg.side = .server then c.ownCertificate else c.peerCertificate).map fun cert => cert.certificateList.map Tls.CertificateEntry.certData).getD ((c.psk.map Psk.certificateChain).getD []), authenticationAt := c.authenticationAt, externallySharedNames := [] }
+  { identity := t.ticket, secret := expandLabel w k c.hash (resumptionForTicket w k c) (text "resumption") t.ticketNonce c.hash.length, hash := c.hash, external := false, issuedAt := c.nowMs, lifetime := min t.ticketLifetime.toNat 604800, ageAdd := t.ticketAgeAdd, earlyLimit := match (findExt t.extensions 42).bind (w.extension .ticket 42) with | some (.earlyLimit n) => n.toNat | _ => 0, suite := c.suite, alpn := c.selectedAlpn, serverName := nameOf w (helloOf c), certificateChain := ((if cfg.side = .server then c.ownCertificate else c.peerCertificate).map fun cert => cert.certificateList.map Tls.CertificateEntry.certData).getD ((c.psk.map Psk.certificateChain).getD []), certificateType := if (if cfg.side = .server then c.ownCertificate else c.peerCertificate).isSome then (if cfg.side = .server then c.ownCertificateType else c.peerCertificateType) else (c.psk.map Psk.certificateType).getD 0, authenticationAt := c.authenticationAt, externallySharedNames := [] }
 
 /-- Sections 4.4.1 and 4.6.2: post-handshake authentication starts from the
 initial handshake through client Finished plus only its own request. RFC 8446 sections 4.6.2 and 4.4.1. -/
-def startResponse (w : Codec) (c : State) (cert : Certificate) : State :=
+def startResponse (w : Codec) (k : Crypto) (cfg : Config) (c : State) (sender : Side)
+    (cert : Certificate) : State :=
   match c.requests.find? fun r => r.context == cert.context with
   | none => c
   | some req =>
-      { c with response := some { request := req, transcript := c.initialTranscript ++ w.encode (.certificateRequest req) ++ w.encode (.certificate cert), certificate := some cert, awaitingVerify := cert.certificateList != [], awaitingFinished := cert.certificateList == [] }, requests := c.requests.filter fun r => r.context != cert.context }
+      { c with response := some { request := req, transcript := c.initialTranscript ++ w.encode (.certificateRequest req) ++ w.encode (.certificate cert), certificate := some cert, key := certificateKey k cfg c sender cert, awaitingVerify := cert.certificateList != [], awaitingFinished := cert.certificateList == [] }, requests := c.requests.filter fun r => r.context != cert.context }
 
 /-- What one accepted message changes, before the transcript and the phase
 are recorded. RFC 8446 sections 4.1 through 4.6 and 7. -/
@@ -1588,9 +1678,9 @@ def applyMessage (w : Codec) (k : Crypto) (cfg : Config) (c : State)
         { c with requests := c.requests ++ [req], requestContexts := c.requestContexts ++ [req.context], randomCounter := c.randomCounter + 1 }
       else { c with initialRequest := some req, requestContexts := c.requestContexts ++ [req.context], randomCounter := c.randomCounter + 1 }
   | .certificate cert =>
-      if c.phase = .connected then startResponse w c cert else
+      if c.phase = .connected then startResponse w k cfg c sender cert else
       if sender = cfg.side then { c with ownCertificate := some cert }
-      else { c with peerCertificate := some cert }
+      else { c with peerCertificate := some cert, peerKey := certificateKey k cfg c sender cert }
   | .certificateVerify _ =>
       if c.phase = .connected then
         { c with response := c.response.map fun r => { r with transcript := r.transcript ++ w.encode m, awaitingVerify := false, awaitingFinished := true } }
@@ -1865,7 +1955,7 @@ def LocalAbortAllowed (w : Codec) (k : Crypto) (cfg : Config)
           ¬ UsableCredential w k cfg c)))) ∨
    (a = 120 ∧ cfg.alpn ≠ [] ∧ Has (helloOf c).exts 16 ∧
      ∀ names, ExtIs w (helloOf c).exts 16 (.protocols names) →
-       ∀ name ∈ names, name ∉ cfg.alpn) ∨
+       ∀ protocol ∈ names, protocol ∉ cfg.alpn) ∨
    ((a = 115 ∨ a = 51) ∧ Has (helloOf c).exts 41 ∧ ¬ KnownPsk w k cfg c ∧
      ¬ UsableCredential w k cfg c) ∨
    (a = 109 ∧ ¬ Has (helloOf c).exts 13 ∧ ¬ KnownPsk w k cfg c) ∨
@@ -2329,7 +2419,7 @@ ordering, a rejected premature Finished run, and record/key-schedule framing.
 
 /-- RFC 8446 section 4.2.3: the certificate service enforces each RSAE
 scheme's digest/MGF1/salt parameters on non-anchor certificate signatures. -/
-example (k : Crypto) (valid : CertificateServicesOk k) (certificate : Bytes)
+example (k : Crypto) (cfg : Config) (valid : CertificateServicesOk k cfg) (certificate : Bytes)
     (nonAnchor : k.beginsPath certificate = false) :
     (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha256 →
       Tls.CertificatePssSignatureOk .sha256 certificate none) ∧
@@ -2337,11 +2427,11 @@ example (k : Crypto) (valid : CertificateServicesOk k) (certificate : Bytes)
       Tls.CertificatePssSignatureOk .sha384 certificate none) ∧
     (k.certScheme certificate = some Tls.Sig.rsaPssRsaeSha512 →
       Tls.CertificatePssSignatureOk .sha512 certificate none) := by
-  exact ⟨fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha256 .sha256 false
+  exact ⟨fun scheme => valid.2.2.1 certificate Tls.Sig.rsaPssRsaeSha256 .sha256 false
       nonAnchor scheme rfl,
-    fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha384 .sha384 false
+    fun scheme => valid.2.2.1 certificate Tls.Sig.rsaPssRsaeSha384 .sha384 false
       nonAnchor scheme rfl,
-    fun scheme => valid.2.2 certificate Tls.Sig.rsaPssRsaeSha512 .sha512 false
+    fun scheme => valid.2.2.1 certificate Tls.Sig.rsaPssRsaeSha512 .sha512 false
       nonAnchor scheme rfl⟩
 
 /-- RFC 8446 section 7.1: the finished label is the full tls13-prefixed
@@ -2451,8 +2541,55 @@ def codec : Codec where
 
 def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
 
+def x509Matching : X509Spec.NameMatching where
+  comparesLegacy _ := false
+  teletexToUnicode _ := none
+  otherMatch _ a b := a = b
+  otherSymm _ _ _ := Eq.symm
+  otherTrans _ _ _ _ := Eq.trans
+  otherWithin _ _ := False
+  boundedWithin _ _ := False
+
+/-- The example's X.509 policy and trust store. Its handshake authenticates
+with a raw public key, so they are never consulted there; the type-0 path is
+exercised by `x509_client_certificate_accepted` (TlsCertificateX509). -/
+def x509Config : X509Spec.Path.Config where
+  recognition := X509Spec.Recognition.full
+  nameMatching := x509Matching
+  signature _ _ _ _ := False
+  revocation := .unchecked
+  legacyCA _ := False
+
+def trustStore : X509Spec.Path.TlsCertificate.TrustStore := ⟨[], []⟩
+
+open Classical in
+/-- A path validation service that returns a validated path's result
+whenever one exists. It meets `ServiceOk` for any policy and trust store. -/
+noncomputable def x509Service (policy : X509Spec.Path.Config)
+    (store : X509Spec.Path.TlsCertificate.TrustStore) (time : X509Spec.DateTime)
+    (peer : X509Spec.Path.TlsCertificate.Peer) (entries : List Bytes) :
+    Except X509Spec.Path.Failure X509Spec.Path.Result :=
+  if found : ∃ result, X509Spec.Path.TlsCertificate.Authenticated policy store time peer entries result
+  then .ok found.choose else .error .pathInput
+
+theorem x509Service_ok (policy : X509Spec.Path.Config)
+    (store : X509Spec.Path.TlsCertificate.TrustStore) :
+    X509Spec.Path.TlsCertificate.ServiceOk policy store (x509Service policy store) where
+  sound time peer entries result checked := by
+    unfold x509Service at checked
+    split at checked
+    · rename_i found
+      cases checked
+      exact found.choose_spec
+    · cases checked
+  complete time peer entries found := by
+    unfold x509Service
+    split
+    · exact ⟨_, rfl⟩
+    · contradiction
+
 open scoped Classical in
-def crypto : Crypto where
+noncomputable def crypto : Crypto where
   suite s := (Tls.suiteHash s).map (fun hash => { info with hash })
   hash h _ := List.replicate h.length 0
   hmac h _ _ := List.replicate h.length 0
@@ -2477,7 +2614,7 @@ def crypto : Crypto where
     else if kind = 2 then decide (Tls.DerSubjectPublicKeyInfo bytes) else false
   chain _ _ _ _ _ := .acceptable
   issuedBy _ _ := true
-  certNames _ _ := true
+  x509 := x509Service x509Config trustStore
   issuerOf _ _ := true
   oidRecognized _ := false
   matchesFilter _ _ := true
@@ -2503,6 +2640,9 @@ def config : Config where
   requestLimit := 4
   ticketLimit := 4
   outputLimit := 16
+  x509 := x509Config
+  trustStore := trustStore
+  utc _ := ⟨2026, 1, 2, 0, 0, 0, []⟩
 
 theorem codec_extensions : CodecExtensions codec := by
   constructor
@@ -2561,7 +2701,8 @@ theorem supported : Supported codec crypto config := by
     · constructor
       · intro bytes
         simp [crypto]
-      · intro certificate scheme hash pssKeyOid nonAnchor
+      · refine ⟨?_, x509Service_ok x509Config trustStore⟩
+        intro certificate scheme hash pssKeyOid nonAnchor
         contradiction
   · refine ⟨?_, ?_⟩
     · intro bytes m rest decoded
@@ -2649,7 +2790,7 @@ def afterExtensions : State :=
     transcript := afterServerHello.transcript ++ encode (.encryptedExtensions encryptedExtensions) }
 def afterCertificate : State :=
   { afterExtensions with
-    phase := .serverVerify, peerCertificate := some certificate,
+    phase := .serverVerify, peerCertificate := some certificate, peerKey := some spki.der.encode,
     read := ⟨.handshake, finishedBytes, 2⟩,
     transcript := afterExtensions.transcript ++ encode (.certificate certificate) }
 def afterVerify : State :=
@@ -2756,6 +2897,7 @@ attribute [local simp]
 attribute [local simp]
   zeros finished finishedBase authenticationTranscript authenticationCertificate
   certificateType certificateExtensions certificateFailure requestFor
+  authenticationKey certificateKey peerKeyOf
 attribute [local simp]
   publicValid spkiValid codec crypto info clientHello serverHello
   encryptedExtensions certificate verify finishedBytes
