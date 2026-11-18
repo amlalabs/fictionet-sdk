@@ -12,13 +12,22 @@
 //! retirement, early-data outcome and restart, timers, and every kind of
 //! connection closure. Events of the spec this engine does not take yet
 //! (frames, field sections, QPACK instructions, messages and push) have no
-//! `Event` variant, and an event the engine cannot take now is refused and
-//! changes nothing: `handle` returns `false`.
+//! `Event` variant.
+//!
+//! Each event is taken in the spec's two stages (`Engine.submit`): `prepare`
+//! decides the transition and what it queues, without changing anything;
+//! the queued outputs are charged against the configured `Capacity` exactly
+//! as `Output.reserve` charges them; only then does `apply` change the
+//! state. A refused event changes nothing, and `handle` says why
+//! (`Output.refusal`). `drive` is the spec's scheduler (`dispatch`): it
+//! starts the control stream and picks the finished row to retire.
 //!
 //! State is fixed by the types: at most `ROWS` stream rows, `LOWER` queued
-//! provider commands and `UPPER` queued notifications. Nothing allocates
-//! after `new`, and no event carries bytes: unknown stream data is counted
-//! by length and stays with the provider.
+//! provider commands and `UPPER` queued notifications, and `new` refuses a
+//! configuration whose credits and capacities they cannot hold, so no push
+//! is ever refused. Nothing allocates after `new`, and no event carries
+//! bytes: unknown stream data is counted by length and stays with the
+//! provider.
 
 // The shapes Aeneas translates without axioms: `&` and `|` in place of the
 // short-circuit forms, `match` in place of `?` and the `Option` helpers.
@@ -40,10 +49,12 @@
 #[cfg(test)]
 extern crate std;
 
+mod rows;
 #[cfg(test)]
 mod tests;
 
-use fictionet_core::{Deque, Matches, Queue, Table};
+use fictionet_core::{Deque, Queue};
+pub use rows::Rows;
 
 /// The largest variable-length integer, 2^62 - 1 (RFC 9000 section 16).
 pub const VARINT_MAX: u64 = (1 << 62) - 1;
@@ -313,16 +324,66 @@ pub enum Event {
     TransportClosed(CloseCause),
     OriginInvalid,
     ServiceUnavailable,
+    /// The provider took the first `lower` commands and the application
+    /// the first `upper` notifications (`drain`).
+    Drain {
+        lower: u64,
+        upper: u64,
+    },
+}
+
+/// A chance the driver offers the engine (`Opportunity` in the spec): room
+/// in the provider's or the application's outlet, a service turn, or a
+/// chance to resume one stream or expire one push.
+#[derive(Clone, Copy, Debug)]
+pub enum Opportunity {
+    Lower(u64),
+    Upper(u64),
+    Service,
+    Resume {
+        stream: u64,
+        duplicates: bool,
+        excess: bool,
+        repair: bool,
+    },
+    Expire(u64),
+}
+
+/// Why `handle` refused an event (`Output.Refusal`): an application call
+/// with no transition is invalid, one without room is busy, and peer and
+/// provider events wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Invalid,
+    Busy,
+    Pending,
+}
+
+/// The output storage the engine may use (`Output.Capacity`): the charge
+/// of queued application commands, of queued notifications, of retained
+/// QPACK sections, and of commands the engine owes on its own account.
+#[derive(Clone, Copy, Debug)]
+pub struct Capacity {
+    pub lower: u64,
+    pub upper: u64,
+    pub outstanding: u64,
+    pub mandatory: u64,
 }
 
 /// The configuration (`Config` in the spec). The local SETTINGS are the
-/// owner's: the engine names them in `Lower::Settings` and needs only
-/// whether they advertise a dynamic table.
+/// owner's: the engine names them in `Lower::Settings` and needs only how
+/// many there are, whether they advertise a dynamic table, and the field
+/// section size they advertise.
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub role: Role,
     /// SETTINGS_QPACK_MAX_TABLE_CAPACITY is not zero (`DecoderRequired`).
     pub decoder_required: bool,
+    /// The number of local settings.
+    pub settings_count: u64,
+    /// The SETTINGS_MAX_FIELD_SECTION_SIZE the local settings advertise.
+    pub field_max: u64,
+    pub capacity: Capacity,
     pub max_bidirectional: u64,
     pub bidirectional_credit: u64,
     pub max_unidirectional: u64,
@@ -339,15 +400,6 @@ pub struct Config {
 pub struct Setup {
     pub early_attempted: bool,
     pub early_accepted: bool,
-}
-
-/// A table search for one stream identity.
-struct Id(u64);
-
-impl Matches<u64> for Id {
-    fn matches(&self, key: &u64) -> bool {
-        *key == self.0
-    }
 }
 
 /// Whether a stream direction is unidirectional.
