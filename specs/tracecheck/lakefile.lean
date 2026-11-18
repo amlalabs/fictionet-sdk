@@ -2,6 +2,10 @@ import Lake
 open Lake DSL
 
 require dnsSpec from "../../protocols/dns/verification/spec"
+require tcpSpec from "../../engines/tcp/verification"
+require tlsSpec from "../../engines/tls/verification"
+require quicConnectionProofs from "../../engines/quic-conn/verification"
+require protoHttp3Spec from "../../protocols/http3/verification/spec"
 
 package tracecheck where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -9,3 +13,15 @@ package tracecheck where
 
 @[default_target] lean_lib DnsTrace where
   globs := #[.submodules `DnsTrace]
+
+@[default_target] lean_lib TcpTrace where
+  globs := #[.submodules `TcpTrace]
+
+@[default_target] lean_lib TlsTrace where
+  globs := #[.submodules `TlsTrace]
+
+@[default_target] lean_lib QuicTrace where
+  globs := #[.submodules `QuicTrace]
+
+@[default_target] lean_lib Http3Trace where
+  globs := #[.submodules `Http3Trace]
