@@ -53,8 +53,18 @@ def digestInput : Input :=
 example : covers digestInput (aauthRequired .resource .present) = true := by cbv
 example : covers digestInput (aauthRequired .permissionServer .present) = false := by cbv
 
+example : aauthAgentInput .resource .present (plainComponents ["content-digest"])
+    1730217600 digestInput = true := by cbv
+
+example : aauthAgentInput .resource .present (plainComponents ["content-digest"])
+    1730217600 { digestInput with metadata := digestInput.metadata ++ [("alg", .string "ed25519".toList)] } =
+    false := by cbv
+
 example : aauthRequired .authorizationServer .present = plainComponents
     ["@method", "@authority", "@path", "signature-key", "content-digest", "content-type"] := by
+  cbv
+
+example : aauthRequired .revocation .absent = aauthRequired .authorizationServer .present := by
   cbv
 
 def digestWire (digest : String) : String :=

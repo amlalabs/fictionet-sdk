@@ -92,4 +92,22 @@ theorem combinesOneLocation :
       ⟨.header, "EXAMPLE-DICT".toList, "bar=2".toUTF8.data.toList⟩]) =
     some (.dictionary [entryItem "foo" (.integer 1), entryItem "bar" (.integer 2)]) := by decide +kernel
 
+private def splitString : List FieldLine :=
+  [⟨.header, "example-string".toList, "\"foo".toUTF8.data.toList⟩,
+   ⟨.header, "example-string".toList, "bar\"".toUTF8.data.toList⟩]
+
+theorem splitString_combined :
+    Receiving .item .header "example-string".toList splitString
+      (.accepted (.item (plain (.string "foo, bar".toList)))) := by
+  apply Receiving.accepted
+  unfold Parses
+  decide +kernel
+
+theorem splitString_earlyFailure :
+    Receiving .item .header "example-string".toList splitString .ignored := by
+  apply Receiving.ignored
+  apply ReceiveFailure.perLine
+  · decide +kernel
+  · refine ⟨"\"foo".toUTF8.data.toList, ?_, ?_⟩ <;> decide +kernel
+
 end StructuredFields

@@ -4,7 +4,7 @@ public import Std
 
 @[expose] public section
 
-/-! RFC 9651. See `../RFC9651.md` for the requirements and implementation obligations.
+/-! RFC 9651. See `../../RFC9651.md` for the requirements and implementation obligations.
 
 The grammar operates on ASCII characters after the conversion required by §4.2.
 Decimal values in the data model are expressed in thousandths. Ordered maps
@@ -316,13 +316,23 @@ inductive Disposition where
   | malformedMessage
   deriving DecidableEq
 
+/-- RFC 9651 §4.2 permits early failure for a multiline field when at least
+    one matching line fails on its own. -/
+inductive ReceiveFailure (kind : Kind) (location : Section) (name : List Char)
+    (lines : List FieldLine) : Prop where
+  | combined : parseBytes kind (combine location name lines) = none →
+      ReceiveFailure kind location name lines
+  | perLine : 2 ≤ (fieldValues location name lines).length →
+      (∃ line ∈ fieldValues location name lines, parseBytes kind line = none) →
+      ReceiveFailure kind location name lines
+
 inductive Receiving (kind : Kind) (location : Section) (name : List Char)
     (lines : List FieldLine) : Disposition → Prop where
   | accepted : Parses kind (combine location name lines) value →
       Receiving kind location name lines (.accepted value)
-  | ignored : parseBytes kind (combine location name lines) = none →
+  | ignored : ReceiveFailure kind location name lines →
       Receiving kind location name lines .ignored
-  | malformed : parseBytes kind (combine location name lines) = none →
+  | malformed : ReceiveFailure kind location name lines →
       Receiving kind location name lines .malformedMessage
 
 def sign : Int → List Char
@@ -847,23 +857,6 @@ theorem invalid_field_never_partially_accepted
   | accepted parsed => simp [Parses, h] at parsed
   | ignored => exact Or.inl rfl
   | malformed => exact Or.inr rfl
-
-/-- RFC minimum capacities apply to implementations with declared resource limits. -/
-structure Limits where
-  listMembers : Nat
-  innerMembers : Nat
-  parameters : Nat
-  dictionaryMembers : Nat
-  stringChars : Nat
-  tokenChars : Nat
-  decodedBytes : Nat
-  earliestDate : Int
-  latestDate : Int
-
-def MeetsMinimum (c : Limits) : Prop :=
-  1024 ≤ c.listMembers ∧ 256 ≤ c.innerMembers ∧ 256 ≤ c.parameters ∧
-  1024 ≤ c.dictionaryMembers ∧ 1024 ≤ c.stringChars ∧ 512 ≤ c.tokenChars ∧
-  16384 ≤ c.decodedBytes ∧ c.earliestDate ≤ -62135596800 ∧ 253402214400 ≤ c.latestDate
 
 /-- The observable behavior of a codec providing the unrestricted RFC interface. -/
 structure Conforms (read : Kind → List UInt8 → Option Field)
