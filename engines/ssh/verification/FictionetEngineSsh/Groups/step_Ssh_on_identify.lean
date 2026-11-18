@@ -12,7 +12,7 @@ public import FictionetEngineSsh.Groups.step_Input
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_output_room
 public import FictionetEngineSsh.Groups.step_Ssh_on_disconnect
-public import FictionetEngineSsh.Groups.step_Ssh_on_retire_loop
+public import FictionetEngineSsh.Groups.step_Ssh_on_retire
 public import FictionetEngineSsh.Groups.step_Ssh_open_channel
 public import FictionetEngineSsh.Groups.step_Ssh_on_deliver_eof
 public import FictionetEngineSsh.Groups.step_Ssh_on_read
@@ -25,7 +25,7 @@ public import FictionetEngineSsh.Groups.step_Ssh_pending_global_replies_loop0
 public import FictionetEngineSsh.Groups.step_Ssh_outgoing_open_allowed_loop
 public import FictionetEngineSsh.Groups.step_Ssh_on_answer_request
 public import FictionetEngineSsh.Groups.step_Ssh_on_answer_global
-public import FictionetEngineSsh.Groups.step_Ssh_remote_open_loop
+public import FictionetEngineSsh.Groups.step_Ssh_remote_open
 public import FictionetEngineSsh.Groups.step_Ssh_on_send_generic
 public import FictionetEngineSsh.Groups.step_Ssh_success_waiting_loop
 public import FictionetEngineSsh.Groups.step_Ssh_on_tick

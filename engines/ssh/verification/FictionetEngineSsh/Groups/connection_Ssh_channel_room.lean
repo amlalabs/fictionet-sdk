@@ -5,7 +5,7 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Slab_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,11 +32,11 @@ def connection.Ssh.channel_room
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
   Result Bool
   := do
-  let i ← ring.Ordered.impl.len self.channels
+  let i ← ring.Slab.impl.len self.channels
   if i >= self.settings.channel_limit
   then ok false
   else
-    let i1 ← ring.Ordered.impl.len self.openings
+    let i1 ← ring.Slab.impl.len self.openings
     let i2 ← self.settings.channel_limit - i
     ok (i1 < i2)
 

@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_is_session
 public import FictionetEngineSsh.Groups.connection_request_reply
 public import FictionetEngineSsh.Groups.ring_Ring_front
@@ -48,180 +48,180 @@ def connection.Ssh.receive_channel
   (pos : Std.Usize) (m : types.Msg B Clause1_Num) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+  let (o, get_mut_back) ← ring.Slab.get_mut self.channels pos
   match o with
-  | none => let o1 := get_mut_back none
-            ok { self with channels := o1 }
+  | none => let s := get_mut_back none
+            ok { self with channels := s }
   | some ch =>
     if ch.received_close
     then
-      let o1 := get_mut_back o
+      let s := get_mut_back o
       engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-        { self with channels := o1 } engine.PROTOCOL_ERROR
+        { self with channels := s } engine.PROTOCOL_ERROR
     else
       if ch.confirmed
       then
         match m with
         | types.Msg.Disconnect _ _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.Ignore _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.Unimplemented _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.Debug _ _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ServiceRequest _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ServiceAccept _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.Kexinit _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.Newkeys =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.KexdhInit _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.KexdhReply _ _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthRequest _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthFailure _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthFailureMethods _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthSuccess =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthBanner _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthPkOk _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.UserauthPasswdChangereq _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.GlobalRequest _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.RequestSuccess _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.RequestFailure =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ChannelOpen _ _ _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ChannelOpenConfirmation _ _ _ _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ChannelOpenFailure _ _ _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ChannelWindowAdjust _ bytes =>
           let i ← lift (UScalar.cast .U64 ch.send_window)
           let i1 ← lift (UScalar.cast .U64 bytes)
           let grown ← i + i1
           if grown > connection.WINDOW_LIMIT
           then
-            let o1 := get_mut_back o
+            let s := get_mut_back o
             engine.Ssh.disconnect worldBytesInst worldWorldInst
-              worldAccountsInst { self with channels := o1 }
+              worldAccountsInst { self with channels := s }
               engine.PROTOCOL_ERROR
           else
             let i2 ← lift (UScalar.cast .U32 grown)
-            let o1 := get_mut_back (some { ch with send_window := i2 })
-            ok { self with channels := o1 }
+            let s := get_mut_back (some { ch with send_window := i2 })
+            ok { self with channels := s }
         | types.Msg.ChannelData _ data =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           connection.Ssh.receive_data worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := o1 } pos none data
+            worldAccountsInst { self with channels := s } pos none data
         | types.Msg.ChannelExtendedData _ code data =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           connection.Ssh.receive_data worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := o1 } pos (some code) data
+            worldAccountsInst { self with channels := s } pos (some code) data
         | types.Msg.ChannelEof _ =>
           if ch.received_eof
           then
-            let o1 := get_mut_back o
+            let s := get_mut_back o
             engine.Ssh.disconnect worldBytesInst worldWorldInst
-              worldAccountsInst { self with channels := o1 }
+              worldAccountsInst { self with channels := s }
               engine.PROTOCOL_ERROR
           else
-            let o1 := get_mut_back (some { ch with received_eof := true })
-            ok { self with channels := o1 }
+            let s := get_mut_back (some { ch with received_eof := true })
+            ok { self with channels := s }
         | types.Msg.ChannelClose _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           connection.Ssh.receive_close worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := o1 } pos
+            worldAccountsInst { self with channels := s } pos
         | types.Msg.ChannelRequest _ want_reply request =>
           if ch.closing
-          then let o1 := get_mut_back o
-               ok { self with channels := o1 }
+          then let s := get_mut_back o
+               ok { self with channels := s }
           else
             let b ← connection.is_notice request
             if b
             then
-              let o1 := get_mut_back o
+              let s := get_mut_back o
               connection.Ssh.channel_notice worldBytesInst worldWorldInst
-                worldAccountsInst { self with channels := o1 } pos want_reply
+                worldAccountsInst { self with channels := s } pos want_reply
                 request
             else
-              let o1 := get_mut_back o
+              let s := get_mut_back o
               connection.Ssh.queue_channel_request worldBytesInst
-                worldWorldInst worldAccountsInst { self with channels := o1 }
+                worldWorldInst worldAccountsInst { self with channels := s }
                 pos want_reply request
         | types.Msg.ChannelSuccess _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           connection.Ssh.receive_request_reply worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := o1 } pos true
+            worldAccountsInst { self with channels := s } pos true
         | types.Msg.ChannelFailure _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           connection.Ssh.receive_request_reply worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := o1 } pos false
+            worldAccountsInst { self with channels := s } pos false
         | types.Msg.Unrecognized _ _ =>
-          let o1 := get_mut_back o
+          let s := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s } engine.PROTOCOL_ERROR
       else
-        let o1 := get_mut_back o
+        let s := get_mut_back o
         engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-          { self with channels := o1 } engine.PROTOCOL_ERROR
+          { self with channels := s } engine.PROTOCOL_ERROR
 
 end fictionet_engine_ssh

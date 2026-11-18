@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_key_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +25,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
+/-- [fictionet_engine_ssh::ring::{fictionet_engine_ssh::ring::Slab<T>}::len]:
+    Source: 'engines/ssh/src/ring.rs'
+    Visibility: public -/
+def ring.Slab.impl.len
+  {T : Type _} (self : ring.Slab T) : Result Std.Usize := do
+  ok self.len
+
 /-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::live_by_peer]: loop 0:
     Source: 'engines/ssh/src/engine.rs' -/
 @[rust_loop]
@@ -34,28 +42,34 @@ def engine.Ssh.live_by_peer_loop
   (pos : Std.Usize) :
   Result (Option Std.Usize)
   := do
-  let i ← ring.Ordered.impl.len self.channels
+  let i ← ring.Slab.impl.len self.channels
   if pos < i
   then
-    let o ← ring.Ordered.get self.channels pos
+    let o ← ring.Slab.key_at self.channels pos
     match o with
     | none =>
       let pos1 ← pos + 1#usize
       engine.Ssh.live_by_peer_loop self peer pos1
-    | some ch =>
-      if ch.peer = peer
-      then
-        if ch.sent_close
-        then
-          if ch.received_close
-          then
-            let pos1 ← pos + 1#usize
-            engine.Ssh.live_by_peer_loop self peer pos1
-          else ok (some pos)
-        else ok (some pos)
-      else
+    | some key =>
+      let o1 ← ring.Slab.get self.channels key
+      match o1 with
+      | none =>
         let pos1 ← pos + 1#usize
         engine.Ssh.live_by_peer_loop self peer pos1
+      | some ch =>
+        if ch.peer = peer
+        then
+          if ch.sent_close
+          then
+            if ch.received_close
+            then
+              let pos1 ← pos + 1#usize
+              engine.Ssh.live_by_peer_loop self peer pos1
+            else ok o
+          else ok o
+        else
+          let pos1 ← pos + 1#usize
+          engine.Ssh.live_by_peer_loop self peer pos1
   else ok none
 partial_fixpoint
 

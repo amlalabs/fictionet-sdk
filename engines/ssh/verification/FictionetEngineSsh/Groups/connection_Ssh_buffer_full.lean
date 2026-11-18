@@ -6,8 +6,7 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public import FictionetEngineSsh.Groups.ring_Ring_front
 @[expose] public section
@@ -72,7 +71,7 @@ def connection.Ssh.buffer_full
       match o1 with
       | none => ok false
       | some pos =>
-        let o2 ← ring.Ordered.get self.channels pos
+        let o2 ← ring.Slab.get self.channels pos
         match o2 with
         | none => ok false
         | some ch =>
@@ -85,7 +84,7 @@ def connection.Ssh.buffer_full
       match o1 with
       | none => ok false
       | some pos =>
-        let o2 ← ring.Ordered.get self.channels pos
+        let o2 ← ring.Slab.get self.channels pos
         match o2 with
         | none => ok false
         | some ch =>

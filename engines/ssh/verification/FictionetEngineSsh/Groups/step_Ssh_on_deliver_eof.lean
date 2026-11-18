@@ -7,8 +7,8 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.ring_Ring_is_empty
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
@@ -50,31 +50,30 @@ def step.Ssh.on_deliver_eof
     match o with
     | none => ok (none, self)
     | some pos =>
-      let (o1, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+      let (o1, get_mut_back) ← ring.Slab.get_mut self.channels pos
       match o1 with
       | none =>
-        let o2 := get_mut_back none
-        ok (none, { self with channels := o2 })
+        let s := get_mut_back none
+        ok (none, { self with channels := s })
       | some ch =>
         if ch.received_eof
         then
           if ch.eof_delivered
-          then
-            let o2 := get_mut_back o1
-            ok (none, { self with channels := o2 })
+          then let s := get_mut_back o1
+               ok (none, { self with channels := s })
           else
             let b1 ← ring.Ring.is_empty ch.buffered
             if b1
             then
               let (_, r) ← ring.Ring.push self.notices (types.Notice.Eof id)
-              let o2 := get_mut_back (some { ch with eof_delivered := true })
+              let s := get_mut_back (some { ch with eof_delivered := true })
               ok (some step.Observation.None,
-                { self with notices := r, channels := o2 })
+                { self with notices := r, channels := s })
             else
-              let o2 := get_mut_back o1
-              ok (none, { self with channels := o2 })
-        else let o2 := get_mut_back o1
-             ok (none, { self with channels := o2 })
+              let s := get_mut_back o1
+              ok (none, { self with channels := s })
+        else let s := get_mut_back o1
+             ok (none, { self with channels := s })
   else ok (none, self)
 
 end fictionet_engine_ssh

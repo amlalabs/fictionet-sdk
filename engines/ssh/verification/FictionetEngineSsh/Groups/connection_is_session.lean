@@ -12,7 +12,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get
+public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.connection_is_program
 @[expose] public section
@@ -106,7 +106,7 @@ def connection.Ssh.channel_notice
     engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst self
       engine.PROTOCOL_ERROR
   else
-    let o ← ring.Ordered.get self.channels pos
+    let o ← ring.Slab.get self.channels pos
     match o with
     | none => ok self
     | some ch =>

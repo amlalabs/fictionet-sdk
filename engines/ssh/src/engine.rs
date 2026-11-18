@@ -6,7 +6,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::names;
-use crate::ring::{Ordered, Ring};
+use crate::ring::{Ordered, Ring, Slab};
 use crate::types::{
     ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice, Packet,
     TransportOutput,
@@ -159,7 +159,7 @@ pub struct Ssh<B, W: World<B>, A> {
     pub transport_ready: Ring<Msg<B, W::Num>>,
     pub inbox: Ring<Inbound<B, W::Num>>,
     pub notices: Ring<Notice<B>>,
-    pub channels: Ordered<Channel<B>>,
+    pub channels: Slab<Channel<B>>,
     pub send_material: Option<W::Material>,
     pub receive_material: Option<W::Material>,
     pub exchange: Option<Box<Exchange<B, W::Num, W::Material>>>,
@@ -167,7 +167,7 @@ pub struct Ssh<B, W: World<B>, A> {
     pub peer_identification: Option<Ident<B>>,
     pub service: Option<B>,
     pub auth: Authentication<B>,
-    pub openings: Ordered<Opening<B>>,
+    pub openings: Slab<Opening<B>>,
     pub local_forwards: Ordered<Forward<B>>,
     pub remote_forwards: Ordered<Forward<B>>,
     pub global_in: Ring<PendingGlobal<B>>,
@@ -486,7 +486,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             transport_ready: Ring::new(transport),
             inbox: Ring::new(settings.inbox_limit),
             notices: Ring::new(notices),
-            channels: Ordered::new(settings.channel_limit),
+            channels: Slab::new(settings.channel_limit),
             send_material: None,
             receive_material: None,
             exchange: None,
@@ -502,7 +502,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 accepted: false,
                 failures: 0,
             },
-            openings: Ordered::new(settings.channel_limit),
+            openings: Slab::new(settings.channel_limit),
             local_forwards: Ordered::new(0),
             remote_forwards: Ordered::new(0),
             global_in: Ring::new(settings.global_limit),
@@ -1083,28 +1083,26 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
-    /// The place of the first channel numbered `local` (`SshSpec.channel`).
+    /// The key of the channel numbered `id` (`SshSpec.channel`). A channel
+    /// is held at its own number, so this is one index.
     pub(crate) fn find_channel(&self, id: u32) -> Option<usize> {
-        let mut pos = 0;
-        while pos < self.channels.len() {
-            if let Some(ch) = self.channels.get(pos) {
-                if ch.id == id {
-                    return Some(pos);
-                }
-            }
-            pos += 1;
+        let key = id as usize;
+        match self.channels.get(key) {
+            Some(_) => Some(key),
+            None => None,
         }
-        None
     }
 
-    /// The place of the first channel with peer number `peer` not closed
-    /// both ways.
+    /// The key of the first channel, in the order of opening, with peer
+    /// number `peer` not closed both ways.
     pub(crate) fn live_by_peer(&self, peer: u32) -> Option<usize> {
         let mut pos = 0;
         while pos < self.channels.len() {
-            if let Some(ch) = self.channels.get(pos) {
-                if ch.peer == peer && !(ch.sent_close && ch.received_close) {
-                    return Some(pos);
+            if let Some(key) = self.channels.key_at(pos) {
+                if let Some(ch) = self.channels.get(key) {
+                    if ch.peer == peer && !(ch.sent_close && ch.received_close) {
+                        return Some(key);
+                    }
                 }
             }
             pos += 1;
@@ -1112,24 +1110,18 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         None
     }
 
-    /// The channel at a place, to change.
-    pub(crate) fn channel_at(&mut self, pos: Option<usize>) -> Option<&mut Channel<B>> {
-        match pos {
-            Some(pos) => self.channels.get_mut(pos),
+    /// The channel at a key, to change.
+    pub(crate) fn channel_at(&mut self, key: Option<usize>) -> Option<&mut Channel<B>> {
+        match key {
+            Some(key) => self.channels.get_mut(key),
             None => None,
         }
     }
 
     /// RFC 4254 section 5.1: our open was sent.
     fn mark_open_sent(&mut self, id: u32) {
-        let mut pos = 0;
-        while pos < self.openings.len() {
-            if let Some(o) = self.openings.get_mut(pos) {
-                if o.id == id {
-                    o.sent = true;
-                }
-            }
-            pos += 1;
+        if let Some(o) = self.openings.get_mut(id as usize) {
+            o.sent = true;
         }
     }
 }

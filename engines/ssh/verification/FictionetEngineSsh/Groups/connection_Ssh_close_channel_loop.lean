@@ -5,13 +5,13 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.ring_Ordered
+public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_request_reply
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,33 +35,33 @@ namespace fictionet_engine_ssh
 @[rust_loop]
 def connection.Ssh.close_channel_loop
   {B : Type _} {Clause1_Num : Type _} (r : ring.Ring (types.Msg B Clause1_Num))
-  (o : ring.Ordered (engine.Channel B)) (pos : Std.Usize) (peer : Std.U32)
+  (s : ring.Slab (engine.Channel B)) (pos : Std.Usize) (peer : Std.U32)
   (more : Bool) :
-  Result ((ring.Ring (types.Msg B Clause1_Num)) × (ring.Ordered
-    (engine.Channel B)))
+  Result ((ring.Ring (types.Msg B Clause1_Num)) × (ring.Slab (engine.Channel
+    B)))
   := do
   if more
   then
-    let (o1, get_mut_back) ← ring.Ordered.get_mut o pos
-    let (o2, pending) ←
-      match o1 with
-      | none => let o3 := get_mut_back none
-                ok (o3, none)
+    let (o, get_mut_back) ← ring.Slab.get_mut s pos
+    let (s1, pending) ←
+      match o with
+      | none => let s2 := get_mut_back none
+                ok (s2, none)
       | some ch =>
         do
         let (pending1, r1) ← ring.Ring.pop ch.requests_in
-        let o3 := get_mut_back (some { ch with requests_in := r1 })
-        ok (o3, pending1)
+        let s2 := get_mut_back (some { ch with requests_in := r1 })
+        ok (s2, pending1)
     match pending with
-    | none => connection.Ssh.close_channel_loop r o2 pos peer false
+    | none => connection.Ssh.close_channel_loop r s1 pos peer false
     | some q =>
       if q.want_reply
       then
         let m ← connection.request_reply B Clause1_Num peer false
         let (_, r1) ← ring.Ring.push r m
-        connection.Ssh.close_channel_loop r1 o2 pos peer more
-      else connection.Ssh.close_channel_loop r o2 pos peer more
-  else ok (r, o)
+        connection.Ssh.close_channel_loop r1 s1 pos peer more
+      else connection.Ssh.close_channel_loop r s1 pos peer more
+  else ok (r, s)
 partial_fixpoint
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::close_channel]:
@@ -74,18 +74,18 @@ def connection.Ssh.close_channel
   (pos : Std.Usize) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+  let (o, get_mut_back) ← ring.Slab.get_mut self.channels pos
   match o with
-  | none => let o1 := get_mut_back none
-            ok { self with channels := o1 }
+  | none => let s := get_mut_back none
+            ok { self with channels := s }
   | some ch =>
-    let o1 := get_mut_back (some { ch with closing := true, x11 := none })
-    let (r, o2) ←
-      connection.Ssh.close_channel_loop self.ready o1 pos ch.peer true
+    let s := get_mut_back (some { ch with closing := true, x11 := none })
+    let (r, s1) ←
+      connection.Ssh.close_channel_loop self.ready s pos ch.peer true
     if ch.closing
-    then ok { self with ready := r, channels := o2 }
+    then ok { self with ready := r, channels := s1 }
     else
       let (_, r1) ← ring.Ring.push r (types.Msg.ChannelClose ch.peer)
-      ok { self with ready := r1, channels := o2 }
+      ok { self with ready := r1, channels := s1 }
 
 end fictionet_engine_ssh

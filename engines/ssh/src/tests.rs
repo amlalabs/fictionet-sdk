@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 use std::collections::VecDeque;
 
 use crate::engine::{CONNECTION_LOST, NO_MORE_AUTH_METHODS, Settings, Ssh, negotiate};
-use crate::ring::{Ordered, Ring};
+use crate::ring::{Ordered, Ring, Slab};
 use crate::step::{Input, Observation, preamble_ok};
 use crate::types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated, Notice,
@@ -573,6 +573,45 @@ fn ordered_matches_a_list() {
             assert_eq!(list.len(), model.len());
             for k in 0..model.len() + 1 {
                 assert_eq!(list.get(k), model.get(k));
+            }
+        }
+    }
+}
+
+/// A slab against a list of (key, item) pairs: inserts at random keys
+/// (refused when the key is held or out of range), removes by key, and the
+/// order of adding is kept.
+#[test]
+fn slab_matches_a_keyed_list() {
+    let mut seed = 5u64;
+    for capacity in 0..5usize {
+        let mut slab = Slab::new(capacity);
+        let mut model: Vec<(usize, u32)> = Vec::new();
+        for n in 0..600u32 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let key = ((seed >> 40) as usize) % (capacity + 2);
+            let held = model.iter().position(|&(k, _)| k == key);
+            if (seed >> 33).is_multiple_of(2) {
+                let fits = key < capacity && held.is_none();
+                assert_eq!(slab.insert(key, n), fits);
+                if fits {
+                    model.push((key, n));
+                }
+            } else {
+                let expected = held.map(|at| model.remove(at).1);
+                assert_eq!(slab.remove(key), expected);
+            }
+            assert_eq!(slab.len(), model.len());
+            for (pos, &(k, item)) in model.iter().enumerate() {
+                assert_eq!(slab.key_at(pos), Some(k));
+                assert_eq!(slab.get(k), Some(&item));
+            }
+            assert_eq!(slab.key_at(model.len()), None);
+            for k in 0..capacity + 2 {
+                let item = model.iter().find(|&&(m, _)| m == k).map(|(_, item)| item);
+                assert_eq!(slab.get(k), item);
             }
         }
     }

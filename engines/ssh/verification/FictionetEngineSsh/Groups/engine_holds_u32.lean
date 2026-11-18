@@ -9,14 +9,13 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
-public import FictionetEngineSsh.Groups.connection_Ssh_find_opening_loop
-public import FictionetEngineSsh.Groups.connection_Ssh_sent_local_open_loop
-public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_remove_loop
+public import FictionetEngineSsh.Groups.connection_Ssh_sent_local_open
+public import FictionetEngineSsh.Groups.ring_Slab_insert
 public import FictionetEngineSsh.Groups.ring_slots_loop
-public import FictionetEngineSsh.Groups.engine_Ssh_live_by_peer_loop
+public import FictionetEngineSsh.Groups.ring_Slab_key_at
+public import FictionetEngineSsh.Groups.ring_Slab_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,21 +51,27 @@ def connection.Ssh.peer_free_loop
   (pos : Std.Usize) :
   Result Bool
   := do
-  let i ← ring.Ordered.impl.len self.openings
+  let i ← ring.Slab.impl.len self.openings
   if pos < i
   then
-    let o ← ring.Ordered.get self.openings pos
+    let o ← ring.Slab.key_at self.openings pos
     match o with
     | none =>
       let pos1 ← pos + 1#usize
       connection.Ssh.peer_free_loop self peer pos1
-    | some o1 =>
-      let b ← engine.holds_u32 o1.peer peer
-      if b
-      then ok false
-      else
+    | some key =>
+      let o1 ← ring.Slab.get self.openings key
+      match o1 with
+      | none =>
         let pos1 ← pos + 1#usize
         connection.Ssh.peer_free_loop self peer pos1
+      | some o2 =>
+        let b ← engine.holds_u32 o2.peer peer
+        if b
+        then ok false
+        else
+          let pos1 ← pos + 1#usize
+          connection.Ssh.peer_free_loop self peer pos1
   else ok true
 partial_fixpoint
 
@@ -106,7 +111,7 @@ def connection.Ssh.receive_confirmation
   | none =>
     engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst self
       engine.PROTOCOL_ERROR
-  | some pos =>
+  | some key =>
     let b ←
       connection.Ssh.peer_free worldBytesInst worldWorldInst worldAccountsInst
         self peer
@@ -116,19 +121,17 @@ def connection.Ssh.receive_confirmation
       let b1 ← core.slice.Slice.is_empty s
       if b1
       then
-        let (o1, o2) ← ring.Ordered.remove self.openings pos
+        let (o1, s1) ← ring.Slab.remove self.openings key
         match o1 with
-        | none => ok { self with openings := o2 }
-        | some o3 =>
-          let self1 ←
-            connection.Ssh.drop_openings worldBytesInst worldWorldInst
-              worldAccountsInst { self with openings := o2 } id
+        | none => ok { self with openings := s1 }
+        | some o2 =>
           let ch ←
             connection.Ssh.new_channel worldBytesInst worldWorldInst
-              worldAccountsInst self1 o3 peer window max_packet
-          let o4 ← ring.Ordered.push self1.channels ch
-          let (_, r) ← ring.Ring.push self1.notices (types.Notice.Opened id)
-          ok { self1 with notices := r, channels := o4 }
+              worldAccountsInst { self with openings := s1 } o2 peer window
+              max_packet
+          let (_, s2) ← ring.Slab.insert self.channels key ch
+          let (_, r) ← ring.Ring.push self.notices (types.Notice.Opened id)
+          ok { self with notices := r, channels := s2, openings := s1 }
       else
         engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
           self engine.PROTOCOL_ERROR

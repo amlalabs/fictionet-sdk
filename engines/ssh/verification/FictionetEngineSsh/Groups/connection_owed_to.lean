@@ -10,7 +10,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_Ssh_close_channel_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -105,16 +105,16 @@ def connection.Ssh.receive_close
   (pos : Std.Usize) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+  let (o, get_mut_back) ← ring.Slab.get_mut self.channels pos
   match o with
-  | none => let o1 := get_mut_back none
-            ok { self with channels := o1 }
+  | none => let s := get_mut_back none
+            ok { self with channels := s }
   | some ch =>
     let left ← ring.Ring.impl.len self.ready
     let r ← connection.Ssh.receive_close_loop self.ready ch.peer left
-    let o1 :=
+    let s :=
       get_mut_back (some { ch with received_close := true, x11 := none })
     connection.Ssh.close_channel worldBytesInst worldWorldInst
-      worldAccountsInst { self with ready := r, channels := o1 } pos
+      worldAccountsInst { self with ready := r, channels := s } pos
 
 end fictionet_engine_ssh

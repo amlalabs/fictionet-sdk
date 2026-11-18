@@ -91,6 +91,54 @@ theorem orderedList_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : 
   intro k hk
   simp [orderedItem, h.2.2.1 k hk]
 
+/-- The item at place `k` of a slab's order. -/
+def slabItem {T : Type} (o : ring.Slab T) (k : Nat) : Option T :=
+  match o.order.val[k]? with
+  | some key =>
+    match o.slots.val[key.val]? with
+    | some (some x) => some x
+    | _ => none
+  | none => none
+
+/-- The items a slab holds, in the order they were added. -/
+def slabList {T : Type} (o : ring.Slab T) : List T :=
+  (List.range o.len.val).filterMap (slabItem o)
+
+/-- A slab `o` holds `xs` at the distinct keys `ks`: place `k` of its order
+names key `ks[k]`, whose slot holds `xs[k]`; every other slot is empty; the
+order has one place per slot. -/
+def SlabHolds {T : Type} (o : ring.Slab T) (ks : List Nat) (xs : List T) : Prop :=
+  o.len.val = xs.length ∧ ks.length = xs.length ∧ xs.length ≤ o.slots.val.length ∧
+    o.order.val.length = o.slots.val.length ∧ ks.Nodup ∧
+    (∀ k (hk : k < xs.length) (hk' : k < ks.length),
+      (o.order.val[k]?).map (·.val) = some ks[k] ∧ o.slots.val[ks[k]]? = some (some xs[k])) ∧
+    ∀ key, key < o.slots.val.length → key ∉ ks → o.slots.val[key]? = some none
+
+theorem slabList_of_holds {T : Type} {o : ring.Slab T} {ks : List Nat} {xs : List T}
+    (h : SlabHolds o ks xs) : slabList o = xs := by
+  unfold slabList
+  rw [h.1]
+  apply filterMap_range_eq
+  intro k hk
+  obtain ⟨order, slot⟩ := h.2.2.2.2.2.1 k hk (by rw [h.2.1]; exact hk)
+  unfold slabItem
+  cases ho : o.order.val[k]? with
+  | none => rw [ho] at order; simp at order
+  | some key =>
+    rw [ho] at order
+    simp only [Option.map_some, Option.some.injEq] at order
+    simp only
+    rw [order, slot]
+
+/-- A slab is well formed when it holds the list it is read as, at some keys. -/
+def SlabWf {T : Type} (o : ring.Slab T) : Prop := ∃ ks, SlabHolds o ks (slabList o)
+
+theorem slabWf_of_holds {T : Type} {o : ring.Slab T} {ks : List Nat} {xs : List T}
+    (h : SlabHolds o ks xs) : SlabWf o := by
+  refine ⟨ks, ?_⟩
+  rw [slabList_of_holds h]
+  exact h
+
 /-- A ring is well formed when it holds the list it is read as. -/
 def RingWf {T : Type} (r : ring.Ring T) : Prop := Holds r (ringList r)
 
@@ -353,14 +401,14 @@ def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : S
   service := s.service.map m.bytes
   auth := authentication m s.auth
   accounts := m.accounts s.accounts
-  channels := (orderedList s.channels).map (channel m)
-  openings := (orderedList s.openings).map (opening m)
+  channels := (slabList s.channels).map (channel m)
+  openings := (slabList s.openings).map (opening m)
   localForwards := (orderedList s.local_forwards).map (forward m)
   remoteForwards := (orderedList s.remote_forwards).map (forward m)
   globalIn := (ringList s.global_in).map (pendingGlobal m)
   globalOut := (ringList s.global_out).map (pendingGlobal m)
-  requestsIn := requestsIn m (orderedList s.channels)
-  requestsOut := requestsOut m (orderedList s.channels)
+  requestsIn := requestsIn m (slabList s.channels)
+  requestsOut := requestsOut m (slabList s.channels)
   inbox := (ringList s.inbox).map (inbound m)
   transportReady := (ringList s.transport_ready).map (msg m)
   ready := (ringList s.ready).map (msg m)
@@ -394,8 +442,10 @@ theorem Caps.keep {s s' : engine.Ssh B W A N M} (c : Caps s) (settings : s'.sett
     by rw [inbox, settings, c.inbox], by rw [globalIn, settings, c.globalIn],
     by rw [globalOut, settings, c.globalOut]⟩
 
-/-- Every ring and ordered list of the state, the channels' own included,
-holds the list it is read as, in storage of its setup size. -/
+/-- Every ring, slab and ordered list of the state, the channels' own
+included, holds the list it is read as, in storage of its setup size. The
+channel and open slabs have one slot per channel number below
+`channelLimit`, and each item sits at its own number. -/
 structure Wf (s : engine.Ssh B W A N M) : Prop where
   output : RingWf s.output
   ready : RingWf s.ready
@@ -404,11 +454,15 @@ structure Wf (s : engine.Ssh B W A N M) : Prop where
   notices : RingWf s.notices
   globalIn : RingWf s.global_in
   globalOut : RingWf s.global_out
-  channels : OrdWf s.channels
-  openings : OrdWf s.openings
+  channels : SlabWf s.channels
+  openings : SlabWf s.openings
+  channelSlots : s.channels.slots.val.length = s.settings.channel_limit.val
+  openingSlots : s.openings.slots.val.length = s.settings.channel_limit.val
+  channelKeys : ∀ key (ch : engine.Channel B), s.channels.slots.val[key]? = some (some ch) → ch.id.val = key
+  openingKeys : ∀ key (o : engine.Opening B), s.openings.slots.val[key]? = some (some o) → o.id.val = key
   localForwards : OrdWf s.local_forwards
   remoteForwards : OrdWf s.remote_forwards
-  channelRings : ∀ ch ∈ orderedList s.channels,
+  channelRings : ∀ ch ∈ slabList s.channels,
     RingWf ch.buffered ∧ RingWf ch.requests_in ∧ RingWf ch.requests_out ∧
       ch.buffered.slots.val.length = s.settings.buffer_limit.val ∧
       ch.requests_in.slots.val.length = s.settings.request_limit.val

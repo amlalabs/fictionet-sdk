@@ -12,7 +12,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,10 +51,10 @@ def connection.Ssh.queue_channel_request
   (pos : Std.Usize) (reply : Bool) (request : types.ChanReq B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+  let (o, get_mut_back) ← ring.Slab.get_mut self.channels pos
   match o with
-  | none => let o1 := get_mut_back none
-            ok { self with channels := o1 }
+  | none => let s := get_mut_back none
+            ok { self with channels := s }
   | some ch =>
     if self.settings.request_limit = 0#usize
     then
@@ -62,10 +62,10 @@ def connection.Ssh.queue_channel_request
       then
         let m ← connection.request_reply B Clause1_Num ch.peer false
         let (_, r) ← ring.Ring.push self.ready m
-        let o1 := get_mut_back o
-        ok { self with ready := r, channels := o1 }
-      else let o1 := get_mut_back o
-           ok { self with channels := o1 }
+        let s := get_mut_back o
+        ok { self with ready := r, channels := s }
+      else let s := get_mut_back o
+           ok { self with channels := s }
     else
       let i ← ring.Ring.impl.len ch.requests_in
       let (r, r1) ←
@@ -94,7 +94,7 @@ def connection.Ssh.queue_channel_request
           engine.PendingRequest B)
       let (_, r3) ←
         ring.Ring.push self.notices (types.Notice.Request ch.id shown)
-      let o1 := get_mut_back (some { ch with requests_in := r2 })
-      ok { self with ready := r, notices := r3, channels := o1 }
+      let s := get_mut_back (some { ch with requests_in := r2 })
+      ok { self with ready := r, notices := r3, channels := s }
 
 end fictionet_engine_ssh

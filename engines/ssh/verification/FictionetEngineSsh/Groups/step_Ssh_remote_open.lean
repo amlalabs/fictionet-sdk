@@ -7,11 +7,9 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
-public import FictionetEngineSsh.Groups.connection_Ssh_find_opening_loop
-public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_remove_loop
+public import FictionetEngineSsh.Groups.ring_Slab_insert
 public import FictionetEngineSsh.Groups.ring_slots_loop
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_open_reason_sendable
@@ -33,39 +31,8 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-/-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::remote_open]: loop 0:
-    Source: 'engines/ssh/src/step.rs' -/
-@[rust_loop]
-def step.Ssh.remote_open_loop
-  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
-  {Clause1_Material : Type _}
-  (self : engine.Ssh B W A Clause1_Num Clause1_Material) (id : Std.U32)
-  (pos : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  let i ← ring.Ordered.impl.len self.openings
-  if pos < i
-  then
-    let o ← ring.Ordered.get self.openings pos
-    match o with
-    | none => let pos1 ← pos + 1#usize
-              step.Ssh.remote_open_loop self id pos1
-    | some o1 =>
-      if o1.id = id
-      then
-        let b := core.option.Option.is_some o1.peer
-        if b
-        then ok (some pos)
-        else let pos1 ← pos + 1#usize
-             step.Ssh.remote_open_loop self id pos1
-      else let pos1 ← pos + 1#usize
-           step.Ssh.remote_open_loop self id pos1
-  else ok none
-partial_fixpoint
-
 /-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::remote_open]:
     Source: 'engines/ssh/src/step.rs' -/
-@[reducible]
 def step.Ssh.remote_open
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
@@ -74,7 +41,15 @@ def step.Ssh.remote_open
   (id : Std.U32) :
   Result (Option Std.Usize)
   := do
-  step.Ssh.remote_open_loop self id 0#usize
+  let key ← lift (UScalar.cast .Usize id)
+  let o ← ring.Slab.get self.openings key
+  match o with
+  | none => ok none
+  | some o1 =>
+    let b := core.option.Option.is_some o1.peer
+    if b
+    then ok (some key)
+    else ok none
 
 /-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::on_answer_open]:
     Source: 'engines/ssh/src/step.rs' -/
@@ -102,48 +77,49 @@ def step.Ssh.on_answer_open
             self id
         match o with
         | none => ok (step.Observation.Refused, self)
-        | some pos =>
-          let (o1, o2) ← ring.Ordered.remove self.openings pos
+        | some key =>
+          let (o1, s) ← ring.Slab.remove self.openings key
           match o1 with
-          | none => ok (step.Observation.Refused, { self with openings := o2 })
-          | some o3 =>
-            let self1 ←
-              connection.Ssh.drop_openings worldBytesInst worldWorldInst
-                worldAccountsInst { self with openings := o2 } id
-            match o3.peer with
-            | none => ok (step.Observation.Refused, self1)
+          | none => ok (step.Observation.Refused, { self with openings := s })
+          | some o2 =>
+            match o2.peer with
+            | none =>
+              ok (step.Observation.Refused, { self with openings := s })
             | some peer =>
               if accepted
               then
                 let b2 ←
-                  worldWorldInst.authorize_open self1.world self1.auth.user
-                    o3.kind
+                  worldWorldInst.authorize_open self.world self.auth.user
+                    o2.kind
                 if b2
                 then
                   let ch ←
                     connection.Ssh.new_channel worldBytesInst worldWorldInst
-                      worldAccountsInst self1 o3 peer o3.window o3.max_packet
-                  let o4 ← ring.Ordered.push self1.channels ch
+                      worldAccountsInst { self with openings := s } o2 peer
+                      o2.window o2.max_packet
+                  let (_, s1) ← ring.Slab.insert self.channels key ch
                   let t ← worldBytesInst.empty
                   let (_, r) ←
-                    ring.Ring.push self1.ready
+                    ring.Ring.push self.ready
                       (types.Msg.ChannelOpenConfirmation peer id
-                      self1.settings.receive_window
-                      self1.settings.receive_max_packet t)
+                      self.settings.receive_window
+                      self.settings.receive_max_packet t)
                   ok (step.Observation.None,
-                    { self1 with ready := r, channels := o4 })
+                    { self with ready := r, channels := s1, openings := s })
                 else
                   let t ← worldBytesInst.empty
                   let (_, r) ←
-                    ring.Ring.push self1.ready (types.Msg.ChannelOpenFailure
+                    ring.Ring.push self.ready (types.Msg.ChannelOpenFailure
                       peer reason t t)
-                  ok (step.Observation.None, { self1 with ready := r })
+                  ok (step.Observation.None,
+                    { self with ready := r, openings := s })
               else
                 let t ← worldBytesInst.empty
                 let (_, r) ←
-                  ring.Ring.push self1.ready (types.Msg.ChannelOpenFailure peer
+                  ring.Ring.push self.ready (types.Msg.ChannelOpenFailure peer
                     reason t t)
-                ok (step.Observation.None, { self1 with ready := r })
+                ok (step.Observation.None,
+                  { self with ready := r, openings := s })
       else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 

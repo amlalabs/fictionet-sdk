@@ -5,7 +5,7 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_get
+public import FictionetEngineSsh.Groups.ring_Slab_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,10 +30,10 @@ def connection.Ssh.exit_reported_at
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (pos : Std.Usize) :
+  (key : Std.Usize) :
   Result Bool
   := do
-  let o ← ring.Ordered.get self.channels pos
+  let o ← ring.Slab.get self.channels key
   match o with
   | none => ok false
   | some ch => ok ch.exit_reported

@@ -612,18 +612,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         Observation::None
     }
 
-    /// The place of the first open numbered `local` that the peer asked for.
+    /// The key of the open numbered `id`, when the peer asked for it.
     fn remote_open(&self, id: u32) -> Option<usize> {
-        let mut pos = 0;
-        while pos < self.openings.len() {
-            if let Some(o) = self.openings.get(pos) {
-                if o.id == id && o.peer.is_some() {
-                    return Some(pos);
-                }
-            }
-            pos += 1;
-        }
-        None
+        let key = id as usize;
+        let Some(o) = self.openings.get(key) else {
+            return None;
+        };
+        if o.peer.is_some() { Some(key) } else { None }
     }
 
     /// `EngineStep.answerOpen` (`SshSpec.answerOpen`).
@@ -640,13 +635,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !open_reason_sendable(reason) {
             return Observation::Refused;
         }
-        let Some(pos) = self.remote_open(id) else {
+        let Some(key) = self.remote_open(id) else {
             return Observation::Refused;
         };
-        let Some(o) = self.openings.remove(pos) else {
+        // Numbers are unique, so this removes every open numbered `id`.
+        let Some(o) = self.openings.remove(key) else {
             return Observation::Refused;
         };
-        self.drop_openings(id);
         let Some(peer) = o.peer else {
             return Observation::Refused;
         };
@@ -654,7 +649,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             let window = o.window;
             let max_packet = o.max_packet;
             let ch = self.new_channel(o, peer, window, max_packet);
-            self.channels.push(ch);
+            let _ = self.channels.insert(key, ch);
             let _ = self.ready.push(Msg::ChannelOpenConfirmation {
                 recipient: peer,
                 sender: id,
@@ -820,14 +815,17 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 ch.x11_used = true;
             }
         }
-        self.openings.push(crate::engine::Opening {
-            id,
-            peer: None,
-            window,
-            max_packet,
-            kind: kind.clone(),
-            sent: false,
-        });
+        let _ = self.openings.insert(
+            id as usize,
+            crate::engine::Opening {
+                id,
+                peer: None,
+                window,
+                max_packet,
+                kind: kind.clone(),
+                sent: false,
+            },
+        );
         let _ = self.ready.push(Msg::ChannelOpen {
             sender: id,
             window,
@@ -1222,10 +1220,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.notice_room() {
             return None;
         }
-        let Some(pos) = self.find_channel(id) else {
+        let Some(key) = self.find_channel(id) else {
             return None;
         };
-        let Some(ch) = self.channels.get(pos) else {
+        let Some(ch) = self.channels.get(key) else {
             return None;
         };
         let closed = ch.sent_close && ch.received_close;
@@ -1233,9 +1231,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !closed || !ch.buffered.is_empty() || !eof_first {
             return None;
         }
-        while let Some(pos) = self.find_channel(id) {
-            let _ = self.channels.remove(pos);
-        }
+        // Numbers are unique, so this removes every channel numbered `id`
+        // (`Admission.eraseKey`).
+        let _ = self.channels.remove(key);
         let _ = self.notices.push(Notice::Closed { id });
         Some(Observation::None)
     }

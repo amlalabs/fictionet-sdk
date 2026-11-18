@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.types_dimension
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,10 +57,10 @@ def connection.Ssh.apply_request
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let program ← connection.is_program r
-  let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+  let (o, get_mut_back) ← ring.Slab.get_mut self.channels pos
   match o with
-  | none => let o1 := get_mut_back none
-            ok { self with channels := o1 }
+  | none => let s := get_mut_back none
+            ok { self with channels := s }
   | some ch =>
     let program1 ← if ch.started
                      then ok true
@@ -91,116 +91,116 @@ def connection.Ssh.apply_request
       let (_, r1) ←
         ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 (some
           t))
-      let o4 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with notices := r1, channels := o4 }
+      ok { self with notices := r1, channels := s }
     | types.ChanReq.X11Req _ _ _ _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.Env _ _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.Shell =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.Exec _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.Subsystem _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.WindowChange cols rows width height =>
       let o2 ← types.dimension cols width
       let o3 ← types.dimension rows height
       let (_, r1) ←
         ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 none)
-      let o4 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with notices := r1, channels := o4 }
+      ok { self with notices := r1, channels := s }
     | types.ChanReq.XonXoff _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.Signal _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.ExitStatus _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.ExitSignal _ _ _ _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
     | types.ChanReq.Other _ _ =>
-      let o2 :=
+      let s :=
         get_mut_back (some
           {
             ch
               with
               started := program1, x11_used := b, local_flow := b1, x11 := o1
           })
-      ok { self with channels := o2 }
+      ok { self with channels := s }
 
 end fictionet_engine_ssh

@@ -19,11 +19,11 @@ public import FictionetEngineSsh.Groups.types_number_DISCONNECT
 public import FictionetEngineSsh.Groups.engine_Ssh_active_is_none
 public import FictionetEngineSsh.Groups.names_SSH_CONNECTION
 public import FictionetEngineSsh.Groups.engine_Ssh_active_service
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public import FictionetEngineSsh.Groups.connection_WINDOW_LIMIT
-public import FictionetEngineSsh.Groups.connection_Ssh_sent_local_open_loop
-public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.connection_Ssh_sent_local_open
+public import FictionetEngineSsh.Groups.ring_Slab_insert
 public import FictionetEngineSsh.Groups.engine_holds_u32
 public import FictionetEngineSsh.Groups.connection_same_forward
 public import FictionetEngineSsh.Groups.types_ChanType_Insts_CoreCloneClone_clone
@@ -31,7 +31,7 @@ public import FictionetEngineSsh.Groups.connection_Ssh_open_failure
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
 public import FictionetEngineSsh.Groups.connection_Ssh_channel_room
-public import FictionetEngineSsh.Groups.connection_Ssh_number_used
+public import FictionetEngineSsh.Groups.connection_Ssh_find_opening
 public import FictionetEngineSsh.Groups.connection_RESOURCE_SHORTAGE
 public import FictionetEngineSsh.Groups.connection_UNKNOWN_CHANNEL_TYPE
 @[expose] public section
@@ -105,8 +105,9 @@ def connection.Ssh.receive_open
                   worldBytesInst.corecloneCloneInst kind
               let (_, r) ←
                 ring.Ring.push self1.notices (types.Notice.OpenRequested id ct)
-              let o1 ←
-                ring.Ordered.push self1.openings
+              let i ← lift (UScalar.cast .Usize id)
+              let (_, s) ←
+                ring.Slab.insert self1.openings i
                   ({
                      id,
                      peer := (some peer),
@@ -115,7 +116,7 @@ def connection.Ssh.receive_open
                      kind,
                      sent := false
                    } : engine.Opening B)
-              ok { self1 with notices := r, openings := o1 }
+              ok { self1 with notices := r, openings := s }
           else
             connection.Ssh.open_failure worldBytesInst worldWorldInst
               worldAccountsInst self peer connection.RESOURCE_SHORTAGE

@@ -33,7 +33,7 @@ pub use engine::{
     Authentication, Channel, Exchange, Inbound, Opening, PendingGlobal, PendingRequest, Segment,
     Settings, Ssh,
 };
-pub use ring::{Ordered, Ring};
+pub use ring::{Ordered, Ring, Slab};
 pub use step::{Input, Observation, preamble_ok, reason_sendable};
 pub use types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, Dimension, GlobalReq, Ident, KexInit, Method,

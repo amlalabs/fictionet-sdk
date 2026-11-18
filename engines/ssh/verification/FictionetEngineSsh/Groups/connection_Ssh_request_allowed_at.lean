@@ -6,7 +6,7 @@ public import FictionetEngineSsh.Groups.types_ChanReq
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_get
+public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.connection_is_session
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,10 +32,10 @@ def connection.Ssh.request_allowed_at
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (pos : Std.Usize) (r : types.ChanReq B) :
+  (key : Std.Usize) (r : types.ChanReq B) :
   Result Bool
   := do
-  let o ← ring.Ordered.get self.channels pos
+  let o ← ring.Slab.get self.channels key
   match o with
   | none => ok false
   | some ch =>
