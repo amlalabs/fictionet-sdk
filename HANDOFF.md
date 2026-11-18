@@ -1,3 +1,70 @@
+# QUIC complete: handoff (round 15, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r15-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `a65db37b9e` Q2-2 grammar: RFC 9000 section 18 transport parameters in QuicProtoSpec.
+- `b033195c5d` Q2-2 tie: `ParametersDecode` (QuicConnProtocol) and the fit `ParametersFrom` (QuicTlsFit).
+- `cda4a31662` `handshakeRun` part 1 as Fable decided: new QuicTlsQuiet.lean (`StageAt`, `TlsQuiet`, `Quiet`, `helloTrace`, `unsentHelloTrace`).
+- `270b9d926c` S6/S4 witness 2 at the endpoint (`issueRun`, `two_issues`).
+
+Built with `lake build --wfail`: QuicProtoSpec; quic-conn (whole package, at `b033195c5d`; QuicTlsQuiet at `cda4a31662`); quic-endpoint (whole package). quic-streams and specs/tracecheck do not import the changed files. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`. `decide +kernel` once, for `exampleBytes.length = 128`.
+
+## Gate
+
+- Round 13's `8889352265`: passed (exit 0, 3030 s; recorded in `6f4b509b4d`).
+- Round 14's `1c15578024`: passed (xtask exit 0 after 1331 s; Mac record `fictionet-build2/target/verify-runs/1795044016693660000.json`).
+- This round's tip: see the CRM note.
+
+## Liveness task 2
+
+Not started, on the coordinator's instruction: Fable is writing the exact constructors, premises, invariants, re-proof order and witnesses to `crm/ideas/quic-liveness-task2-fable-20261118.md`. It had not appeared by the end of this round. Re-confirmed against the code at the tip before stopping (brief claims 3, 4, 8, 9): `Step.probe` and `Step.lost` have no timer or threshold premise (only `RecoveryContract.probe`/`.loss`); `Step.recovery` takes any `deadline` and `pto` (Q2-4); `SendPermit` has no burst term (`paced` is a run property); `Rtt.shared` is core's `RttSpec.Quic.State`. Also: `Rtt` and `initialRtt` are defined after `Machine` (QuicConnEngineSpec ~1950), so they must move above it for the new `rtt` field; quic-endpoint keeps its own `pto` per binding from `ConnectionPort.currentPto` and does not import the connection; QuicStreamsConnInterface reads `s.pto` once (a `Machine.pto` function keeps it). Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, the window half of `FirstRoom` and QUIC-H2's higher-key case wait on it.
+
+## Q2-2, transport-parameters half: fixed
+
+- RFC re-read (RFC 9000 18, 18.1, 18.2, 7.4). QuicProtoSpec now states the grammar (the header's "Left out" entry said it would get its own spec; it is here): `TransportParameterEnc` (Figure 21), `TransportParametersEnc` (Figure 20), `IntegerValue` (18.2: one varint), `PreferredAddress`, `PreferredAddressEnc` (Figure 22), `PreferredAddress.offered` (an all-zero family is not offered), `parameterValue`. Theorems: `varint_nonempty`, `varint_front`, `integer_value_unique`, `parameter_nonempty`, `parameter_front`, `transport_parameters_unique`. Examples: a two-parameter body; a varint with a trailing byte is no integer value.
+- QuicConnProtocol: `IntegerParameter` (with the 18.2 defaults), `ParametersDecode sender ps p` (identifiers in order, so a repeat reaches `ParameterValues`'s `Nodup`; integers; IDs and reset token as bytes; disable_active_migration zero-length; preferred_address; version_information `.parsed` when `VersionInformationParsed` holds, else `.malformed`), `integer_parameter_unique`. Put there, not in the engine spec, because QuicConnEngineSpec imports only `QuicProtoSpec.Version`/`Types`.
+- QuicTlsFit: `PeerExtensions` (a server reads a ClientHello, a client EncryptedExtensions), `ParametersFrom svc run` (every `.parameters p` is the `ParametersDecode` of the extension 57 data of a peer message TLS took), `service_credit`, `changed_credit_unfit` (the changed-credit witness: a record whose initial_max_data differs from the bytes TLS took breaks the fit, through uniqueness), `sampleParameters`/`sampleBody`/`sampleRecord`, `sample_encoded`, `sample_decodes`, `sample_values` (passes `ParameterValues .server`), `sample_not_double`.
+- Found, not fixed (engine interface): a body with no reading (RFC 9000 7.4: TRANSPORT_PARAMETER_ERROR) has no event. The connection learns parameters only as a decoded `Parameters` (`Event.parameters`), so no step closes on a malformed extension 57. Needs an event (or a decode inside the step) when `Step` is next changed; flag for Fable with task 2.
+
+## `handshakeRun` part 1 (Fable's decision, `crm/ideas/quic-handshakerun-decision-fable-20261118.md`)
+
+Re-confirmed first: QUIC mode has no record endpoint (`EventStep` only), so `Path.drain` does not apply. RFC quotes checked against the RFC text: RFC 9001 sections 3, 4.1.3 ("Each time that TLS is provided with new data..."), 4.1.4 ("As keys at a given encryption level...", "However, a TLS implementation could perform some of its processing asynchronously"), RFC 8446 4.6.1.
+
+- New QuicTlsQuiet.lean (lakefile entry added): `secretOf`, `Secrets`, `StageAt`, `TlsQuiet` (engine choice, RFC 9001 4.1.3, 4.1.4). "Moves to TLS" section with Fable's `QuicTlsService.Quiet` unchanged, `clientState1_is`, `handshakeService_not_quiet_zero`, `handshakeService_quiet_one`. The TLS lane moves these into TlsQuicInterface/TlsQuicServiceExample and deletes them here.
+- `helloTrace`: `exampleStart`, `.write .initial exampleBytes` (128 bytes, TLS's `handshakeService` ClientHello), `.send .initial 0 1200` with `[.crypto 0 exampleBytes] ++ pad 1032` (PacketBytes 1200 with an 8-byte DCID and 1-byte SCID), `.flush 1200`, `.clock 1`. `hello_advances` (step 3 moves the clock), `hello_stage` (position 1), `hello_tls_quiet`.
+- `unsentHelloTrace`: `.clock 1` straight after `initial` (`unsentClock`: Fable's open point, `Step.clock` accepts it). `unsent_hello_not_quiet`: position 0 owes the ClientHello, every later position has handed it over while `TlsSent` is empty.
+- Fable's quiet set [1, 4, 5, 6, 7, 11]: read against the states, it matches (0 is `LocalTurn`; 2, 3 hold unreported handshake secrets; 8, 9 are `clientStart`; 10 holds the unreported client application secret). Only `Quiet 1` and `¬ Quiet 0` are proved; the full `↔` (and the check that `clientState7` keeps the handshake secrets reported at events 2 and 3) is TLS's, with `handshake_tls_quiet`.
+- Not done: `handshake_tls_quiet`, `heldFinishedTrace` (with `handshakeRun`, after task 2); `tls_handoff_enabled`.
+
+## S6/S4 witnesses
+
+- Witness 2 (endpoint, QuicEndpointIssueWitness): a client binding under `source` opens (ID `be8 0`), takes the server's Initial (counter to 2), `processed`, `peerParameters`, `issueId` twice (`be8 2`, `be8 3`). `issueRun : IssueRun source issuePort i0 [be8 0, be8 2, be8 3] i6` from `i0_reachable`; `two_issues` from `fresh_never_repeats`.
+- Witnesses 3 and 4 (connection) not done. `Step.issue` needs only `Live` and `parameters = some p`, but the scenario's `RETIRE_CONNECTION_ID 1` arrives in a 1-RTT packet (RFC 9000 19.16, `FrameAllowed`), which needs a run through the handshake to 1-RTT keys and completion (RFC 9001 5.7), plus a sent NEW_CONNECTION_ID (`localSentBound`). That is `handshakeRun`'s run; build it with `handshakeRun` after task 2 so the send proofs are written once against the new `Step.send`.
+
+## Changed statements
+
+- None weakened. New definitions only: `ParametersDecode`, `ParametersFrom`, `TlsQuiet` and the grammar.
+- Liveness brief task 5 part 1, "no queued output, discharged from `Path.drain`", is replaced by `TlsQuiet` with `Quiet` (Fable's decision). Neither stronger nor weaker: the old one had no statement.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- No `Step` change. New spec-side definitions: QuicProtoSpec's transport-parameter grammar; `IntegerParameter`, `ParametersDecode` (QuicConnProtocol). Rust consequence: the parameters handed to the connection are exactly `ParametersDecode` of the extension 57 bytes TLS took (defaults per RFC 9000 18.2; a malformed value is TRANSPORT_PARAMETER_ERROR, which today has no event, see Q2-2 above).
+- `TlsQuiet` is an engine choice on the TLS side: when the clock moves forward on a live connection, everything TLS produced has been handed to the connection.
+
+## Verdicts
+
+- Q2-2: fixed (both halves), with the malformed-body interface gap above.
+- 1441 QUIC-H1/H2, Q2-1, Q2-5, Q2-8 to Q2-14: as round 14 (no change to the code they read). No new GPT-6.2-Astra hint since 1441.
+
+## Not done (order for round 16)
+
+1. Liveness task 2 from Fable's `quic-liveness-task2-fable-20261118.md`, as one `Step` commit at the start of a round; include an event for a malformed extension 57 if Fable agrees.
+2. Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, window half of `FirstRoom`, QUIC-H2's higher-key case.
+3. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; on the same run, S6/S4 witnesses 3 and 4.
+4. The S8 liveness brief; the seal at the protection boundary (1441 QUIC-H1).
+
 # QUIC complete: handoff (round 14, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r14-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
