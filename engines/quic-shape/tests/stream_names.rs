@@ -1,5 +1,7 @@
 use fictionet_core::{Holds, Source};
-use fictionet_engine_quic_shape::stream::control::{Control, Parameters, Receive};
+use fictionet_engine_quic_shape::stream::control::{
+    Config, Control, Parameters, Receive, SendLimits,
+};
 use fictionet_engine_quic_shape::stream::{
     Direction, Frame, Input, LocalOpen, Names, PeerAdmission,
 };
@@ -129,7 +131,7 @@ fn stream_control_routes_credit_to_the_right_lanes() {
         let own = u64::from(server);
         let other = 1 - own;
         let mut control =
-            Control::new(server, parameters(3, 0), parameters(1, 0), 10, 8192).unwrap();
+            Control::new(server, parameters(3, 0), parameters(1, 0), 10, config(8192)).unwrap();
         let limits = control.initial_limits(own);
         assert_eq!(
             (limits.send, limits.receive, limits.window),
@@ -180,14 +182,28 @@ fn stream_control_routes_credit_to_the_right_lanes() {
 
 #[test]
 fn stream_control_does_not_take_invalid_local_actions() {
-    assert!(Control::new(false, parameters(1, 0), parameters(1, 0), 0, 0).is_none());
-    assert!(Control::new(false, parameters((1 << 60) + 1, 0), parameters(1, 0), 10, 0).is_none());
-    let mut control = Control::new(false, parameters(1, 0), parameters(1, 0), 10, 0).unwrap();
+    assert!(Control::new(false, parameters(1, 0), parameters(1, 0), 0, config(8192)).is_none());
+    assert!(
+        Control::new(
+            false,
+            parameters((1 << 60) + 1, 0),
+            parameters(1, 0),
+            10,
+            config(8192)
+        )
+        .is_none()
+    );
+    let mut control =
+        Control::new(false, parameters(1, 0), parameters(1, 0), 10, config(8192)).unwrap();
     assert!(control.tick(u64::MAX, 8));
     assert!(!control.tick(1, 8));
     assert!(control.tick(0, 7));
-    assert!(!control.transmit_max_data(1 << 62));
-    assert!(control.transmit_max_data((1 << 62) - 1));
+    assert!(!control.transmit_max_data(1 << 62, u64::MAX));
+    assert_eq!(control.max_data_cap(2), 8194);
+    assert!(control.transmit_max_data(8194, 2));
+    assert!(!control.transmit_max_data(8195, 2));
+    assert_eq!(control.max_data_cap(u64::MAX), (1 << 62) - 1);
+    assert!(control.transmit_max_data((1 << 62) - 1, u64::MAX));
     assert!(!control.transmit_max_streams(Direction::Uni, (1 << 60) + 1));
     assert!(matches!(
         control.open(Direction::Uni),
@@ -201,4 +217,54 @@ fn stream_control_does_not_take_invalid_local_actions() {
     ));
     assert!(!control.accept(Direction::Uni, 1));
     assert!(matches!(control.receive_max_data(1 << 62), Receive::Quiet));
+}
+
+fn config(receive_window: u64) -> Config {
+    Config {
+        receive_window,
+        connection_window: receive_window,
+        send: SendLimits {
+            slots: 16,
+            bytes: 65536,
+            segment: 16384,
+            backing: 65536,
+        },
+    }
+}
+
+#[test]
+fn constructor_rejects_configuration_that_cannot_back_initial_credit() {
+    let valid = |c| Control::new(false, parameters(1, 0), parameters(1, 0), 10, c).is_some();
+    assert!(valid(Config {
+        connection_window: 4096,
+        ..config(1024)
+    }));
+    assert!(!valid(Config {
+        connection_window: 4095,
+        ..config(1024)
+    }));
+    assert!(!valid(Config {
+        connection_window: 4096,
+        ..config(1023)
+    }));
+    for send in [
+        SendLimits {
+            slots: 0,
+            ..config(1024).send
+        },
+        SendLimits {
+            segment: 0,
+            ..config(1024).send
+        },
+        SendLimits {
+            bytes: 16383,
+            ..config(1024).send
+        },
+    ] {
+        assert!(!valid(Config {
+            send,
+            connection_window: 4096,
+            ..config(1024)
+        }));
+    }
 }

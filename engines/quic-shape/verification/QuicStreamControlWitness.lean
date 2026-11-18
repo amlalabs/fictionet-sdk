@@ -2,6 +2,7 @@ module
 public import QuicStreamControl
 import Table
 import all Aeneas.Std.Slice
+import all Aeneas.Std.Scalar.SaturatingOps
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -17,6 +18,8 @@ def peer : Parameters := ⟨2048#u64, 128#u64, 64#u64, 32#u64, 0#u64, 0#u64⟩
 
 def initialLane (credit : U64) : Lane := ⟨⟨0#u64, credit⟩, credit, credit⟩
 
+def settings : Config := ⟨65536#u64, 65536#u64, ⟨16#usize, 65536#usize, 16384#usize, 65536#usize⟩⟩
+
 def fresh : Control where
   lanes := Array.make 4#usize
     [initialLane 0#u64, initialLane 4#u64, initialLane 0#u64, initialLane 0#u64]
@@ -31,14 +34,14 @@ def fresh : Control where
   now_ms := 0#u64
   in_flight := 0#u64
   blocked_period_ms := 1000#u64
-  receive_window := 65536#u64
+  config := settings
 
 abbrev emptyRows : Streams := fun _ => none
 
 theorem started :
-    Control.new false offered peer 1000#u64 65536#u64 = ok (some fresh) ∧
+    Control.new false offered peer 1000#u64 settings = ok (some fresh) ∧
     QuicStreamSpec.Initial (view fresh emptyRows) := by
-  have executed : Control.new false offered peer 1000#u64 65536#u64 = ok (some fresh) := by
+  have executed : Control.new false offered peer 1000#u64 settings = ok (some fresh) := by
     have lp : Parameters.valid offered = ok true := by
       rw [Parameters.valid, offered, ID_LIMIT, COUNT_LIMIT]
       congr 1
@@ -46,10 +49,15 @@ theorem started :
       rw [Parameters.valid, peer, ID_LIMIT, COUNT_LIMIT]
       congr 1
     have interval : (1000#u64 : U64) ≠ 0#u64 := by decide
-    simp only [Control.new, lp, pp, interval, bind_ok, Bool.false_eq_true, ↓reduceIte, Lane.initial]
+    have fits : Parameters.fits offered settings = ok true := by
+      rw [Parameters.fits, SendLimits.valid]
+      simp only [offered, settings, bind_ok, Bool.and_eq_true, decide_eq_true_eq,
+        UScalar.lt_equiv, UScalar.le_equiv, Result.ok.injEq]
+      repeat' apply And.intro <;> scalar_tac
+    simp only [Control.new, lp, pp, fits, interval, bind_ok, Bool.false_eq_true, ↓reduceIte, Lane.initial]
     rfl
   refine ⟨executed, ?_⟩
-  have h := starts false offered peer 1000#u64 65536#u64
+  have h := starts false offered peer 1000#u64 settings
   rw [executed, WP.spec_ok] at h
   exact h.2
 
@@ -274,10 +282,44 @@ theorem clock_run :
     TableProofs.ok_of_spec (tick_step fresh emptyRows 250#u64 2#u64 clock)
   exact ⟨next, executed, taken⟩
 
+/-- The receiver can advertise its full reserve when empty. One byte more
+has no reference transition and leaves all control fields unchanged. -/
+theorem connection_window_run :
+    ∃ next,
+      Control.transmit_max_data fresh 65536#u64 0#u64 = ok (true, next) ∧
+      QuicStreamSpec.MachineStep (view fresh emptyRows) (.transmit (.maxData 65536))
+        [.wire (.maxData 65536)] (view next emptyRows) ∧
+      Control.transmit_max_data next 65537#u64 0#u64 = ok (false, next) ∧
+      ¬ Enabled (view next emptyRows) (.transmit (.maxData 65537)) := by
+  have empty (r : Control) :
+      (0#u64 : U64).val = QuicStreamSpec.total (view r emptyRows) QuicStreamSpec.released := by
+    simp [QuicStreamSpec.total, view]
+  have granted : Control.transmit_max_data fresh 65536#u64 0#u64 =
+      ok (true, { fresh with receive_max_data := 65536#u64 }) := by
+    have update := show raise fresh.receive_max_data 65536#u64 = ok 65536#u64 from rfl
+    rw [Control.transmit_max_data, ID_LIMIT]
+    have live : (fresh.closed || decide (65536#u64 ≥ 4611686018427387904#u64)) = false := rfl
+    have fits : ¬ core.num.U64.saturating_sub 65536#u64 fresh.config.connection_window > 0#u64 :=
+      by unfold core.num.U64.saturating_sub UScalar.saturating_sub; decide
+    simp only [live, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, fits, update]
+  let next := { fresh with receive_max_data := 65536#u64 }
+  have refused : Control.transmit_max_data next 65537#u64 0#u64 = ok (false, next) := by
+    rw [Control.transmit_max_data, ID_LIMIT]
+    have live : (next.closed || decide (65537#u64 ≥ 4611686018427387904#u64)) = false := rfl
+    have full : core.num.U64.saturating_sub 65537#u64 next.config.connection_window > 0#u64 :=
+      by unfold core.num.U64.saturating_sub UScalar.saturating_sub; decide
+    simp only [live, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, full]
+  have acceptedStep := transmit_max_data_step fresh emptyRows 65536#u64 0#u64 (empty fresh)
+  have refusedStep := transmit_max_data_step next emptyRows 65537#u64 0#u64 (empty next)
+  rw [granted, WP.spec_ok] at acceptedStep
+  rw [refused, WP.spec_ok] at refusedStep
+  exact ⟨next, granted, acceptedStep, refused, refusedStep.2⟩
+
 #print axioms started
 #print axioms wire_peer_open_run
 #print axioms wire_peer_open_drain
 #print axioms blocked_and_cancel_run
 #print axioms clock_run
+#print axioms connection_window_run
 
 end QuicStreamControlWitness

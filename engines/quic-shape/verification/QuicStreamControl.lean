@@ -1,6 +1,7 @@
 module
 public import QuicStreamAdmission
 import Table
+import all Aeneas.Std.Scalar.SaturatingOps
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -41,6 +42,18 @@ def demand (values : Array Bool 2#usize) : QuicStreamSpec.Dir → Bool :=
 def initialName (r : Control) (k : Nat) : Nat :=
   QuicStreamSpec.initialNameLimit r.server (parameters r.local) (parameters r.peer) k
 
+def sendLimits (r : SendLimits) : QuicStreamSpec.Limits :=
+  ⟨r.slots.val, r.bytes.val, r.segment.val, r.backing.val⟩
+
+def configured (p : Parameters) (c : Config) : Prop :=
+  QuicStreamSpec.Configured (parameters p) (UInt64.ofNat c.receive_window.val)
+    (UInt64.ofNat c.connection_window.val) (sendLimits c.send)
+
+def init (server : Bool) (lp pp : Parameters) (period : U64) (c : Config) :
+    QuicStreamSpec.Machine :=
+  QuicStreamSpec.init server (parameters lp) (parameters pp) period.val
+    (UInt64.ofNat c.receive_window.val) (UInt64.ofNat c.connection_window.val) (sendLimits c.send)
+
 def view (r : Control) (streams : Streams) : QuicStreamSpec.Machine where
   server := r.server
   localParameters := parameters r.local
@@ -59,7 +72,9 @@ def view (r : Control) (streams : Streams) : QuicStreamSpec.Machine where
   ackElicitingInFlight := r.in_flight.val
   blockedPeriodMs := r.blocked_period_ms.val
   openDemand := demand r.open_demand
-  receiveWindow := UInt64.ofNat r.receive_window.val
+  receiveWindow := UInt64.ofNat r.config.receive_window.val
+  connectionWindow := UInt64.ofNat r.config.connection_window.val
+  sendLimits := sendLimits r.config.send
 
 def Enabled (m : QuicStreamSpec.Machine) (a : QuicStreamSpec.Action) : Prop :=
   ∃ effects after, QuicStreamSpec.MachineStep m a effects after
@@ -78,6 +93,25 @@ private theorem valid_spec (p : Parameters) :
     exact ⟨a, b, c, d, e, f⟩
   · rintro ⟨a, b, c, d, e, f⟩
     exact ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩
+
+theorem send_valid (limits : SendLimits) :
+    SendLimits.valid limits ⦃ b => b = true ↔ (sendLimits limits).Valid ⦄ := by
+  simp only [SendLimits.valid, WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq,
+    UScalar.lt_equiv, UScalar.le_equiv, sendLimits, ByteStream.Ownership.Limits.Valid]
+  scalar_tac
+
+private theorem fits_spec (p : Parameters) (c : Config) :
+    Parameters.fits p c ⦃ b => b = true ↔ configured p c ⦄ := by
+  unfold Parameters.fits
+  obtain ⟨valid, run, hv⟩ := TableProofs.ok_of_spec (send_valid c.send)
+  simp only [run, bind_ok, WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq,
+    UScalar.le_equiv, hv, configured, QuicStreamSpec.Configured, parameters]
+  have w : (UInt64.ofNat c.receive_window.val).toNat = c.receive_window.val := by
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]; scalar_tac
+  have cw : (UInt64.ofNat c.connection_window.val).toNat = c.connection_window.val := by
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]; scalar_tac
+  rw [w, cw]
+  tauto
 
 private theorem raise_spec (old maximum : U64) : raise old maximum = ok (max old maximum) := by
   unfold raise
@@ -143,26 +177,23 @@ private theorem starts_view (r : Control)
     (closed : r.closed = false) (now : r.now_ms.val = 0) (flight : r.in_flight.val = 0)
     (send : r.peer_max_data = r.peer.max_data) (recv : r.receive_max_data = r.local.max_data)
     (known : r.max_data_known = r.local.max_data) :
-    view r (fun _ => none) = QuicStreamSpec.init r.server (parameters r.local) (parameters r.peer)
-      r.blocked_period_ms.val (UInt64.ofNat r.receive_window.val) := by
-  simp [view, QuicStreamSpec.init, demandEmpty, closed, now, flight, send, recv, known, parameters,
+    view r (fun _ => none) = init r.server r.local r.peer r.blocked_period_ms r.config := by
+  simp [view, init, QuicStreamSpec.init, demandEmpty, closed, now, flight, send, recv, known, parameters,
     initial, initialName]
 
-private theorem starts_at (r : Control) (server : Bool) (lp pp : Parameters) (period window : U64)
-    (lv : (parameters lp).Valid) (pv : (parameters pp).Valid) (positive : 0 < period.val)
-    (agrees : view r (fun _ => none) =
-      QuicStreamSpec.init server (parameters lp) (parameters pp) period.val (UInt64.ofNat window.val)) :
-    view r (fun _ => none) =
-      QuicStreamSpec.init server (parameters lp) (parameters pp) period.val (UInt64.ofNat window.val) ∧
+private theorem starts_at (r : Control) (server : Bool) (lp pp : Parameters) (period : U64)
+    (c : Config) (lv : (parameters lp).Valid) (pv : (parameters pp).Valid)
+    (positive : 0 < period.val) (fits : configured lp c)
+    (agrees : view r (fun _ => none) = init server lp pp period c) :
+    view r (fun _ => none) = init server lp pp period c ∧
     QuicStreamSpec.Initial (view r (fun _ => none)) :=
-  ⟨agrees, ⟨server, _, _, _, _, lv, pv, positive, agrees⟩⟩
+  ⟨agrees, ⟨server, _, _, _, _, _, _, lv, pv, positive, fits, agrees⟩⟩
 
-theorem starts (server : Bool) (lp pp : Parameters) (period window : U64) :
-    Control.new server lp pp period window ⦃ result => match result with
-      | none => ¬ (parameters lp).Valid ∨ ¬ (parameters pp).Valid ∨ period.val = 0
+theorem starts (server : Bool) (lp pp : Parameters) (period : U64) (c : Config) :
+    Control.new server lp pp period c ⦃ result => match result with
+      | none => ¬ (parameters lp).Valid ∨ ¬ (parameters pp).Valid ∨ period.val = 0 ∨ ¬ configured lp c
       | some start =>
-          view start (fun _ => none) =
-            QuicStreamSpec.init server (parameters lp) (parameters pp) period.val (UInt64.ofNat window.val) ∧
+          view start (fun _ => none) = init server lp pp period c ∧
           QuicStreamSpec.Initial (view start (fun _ => none)) ⦄ := by
   unfold Control.new
   obtain ⟨l, left, vl⟩ := TableProofs.ok_of_spec (valid_spec lp)
@@ -176,24 +207,31 @@ theorem starts (server : Bool) (lp pp : Parameters) (period window : U64) :
       split
       · rename_i zero
         rw [WP.spec_ok]
-        exact Or.inr (Or.inr (by rw [zero]; rfl))
+        exact Or.inr (Or.inr (Or.inl (by rw [zero]; rfl)))
       · rename_i nonzero
         have positive : 0 < period.val := by scalar_tac
-        cases server <;>
-          simp only [↓reduceIte, Bool.false_eq_true, Lane.initial, bind_ok, WP.spec_ok] <;>
-          apply starts_at _ _ _ _ _ _ (vl.mp localValid) (vp.mp peerValid) positive <;>
-          apply starts_view <;> try rfl
-        all_goals first
-          | case initial =>
-            intro k
-            unfold initialName
-            rw [← initial_name_mod]
-            rw [← lane_mod _ k]
-            have h : k % 4 < 4 := by omega
-            generalize k % 4 = n at h ⊢
-            interval_cases n <;> exact ⟨rfl, rfl, rfl, rfl⟩
-          | funext dir
-            cases dir <;> rfl
+        obtain ⟨_, fitRun, hf⟩ := TableProofs.ok_of_spec (fits_spec lp c)
+        rw [fitRun, bind_ok]
+        split
+        · rename_i fits
+          cases server <;>
+            simp only [↓reduceIte, Bool.false_eq_true, Lane.initial, bind_ok, WP.spec_ok] <;>
+            apply starts_at _ _ _ _ _ _ (vl.mp localValid) (vp.mp peerValid) positive (hf.mp fits) <;>
+            apply starts_view <;> try rfl
+          all_goals first
+            | case initial =>
+              intro k
+              unfold initialName
+              rw [← initial_name_mod]
+              rw [← lane_mod _ k]
+              have h : k % 4 < 4 := by omega
+              generalize k % 4 = n at h ⊢
+              interval_cases n <;> exact ⟨rfl, rfl, rfl, rfl⟩
+            | funext dir
+              cases dir <;> rfl
+        · rename_i refused
+          rw [WP.spec_ok]
+          exact Or.inr (Or.inr (Or.inr (fun hv => refused (hf.mpr hv))))
     · rename_i refused
       rw [WP.spec_ok]
       exact Or.inr (Or.inl (fun hv => refused (vp.mpr hv)))
@@ -317,33 +355,72 @@ theorem tick_step (r : Control) (streams : Streams) (elapsed count : U64)
   simpa [WP.spec_ok, ControlStep, view, lane, initialName, demand, htime] using taken
 
 private theorem no_max_data (m : QuicStreamSpec.Machine) (maxData : Nat)
-    (disabled : m.closed = true ∨ QuicStreamSpec.bound ≤ maxData) :
+    (disabled : m.closed = true ∨ QuicStreamSpec.bound ≤ maxData ∨
+      QuicStreamSpec.total m QuicStreamSpec.released + m.connectionWindow.toNat < maxData) :
     ¬ Enabled m (.transmit (.maxData maxData)) := by
   rintro ⟨_, _, h⟩
   cases h with
-  | maxData live range => exact disabled.elim (by simp [live]) (Nat.not_le_of_lt range)
+  | maxData live range window =>
+    exact disabled.elim (by simp [live])
+      (fun failed => failed.elim (Nat.not_le_of_lt range) (Nat.not_lt_of_ge window))
   | stream live member step priority credit reserved =>
     generalize hframe : QuicStreamSpec.Frame.maxData maxData = frame at step
     cases step <;> simp [QuicStreamSpec.resetFrame] at hframe
 
-theorem transmit_max_data_step (r : Control) (streams : Streams) (maximum : U64) :
-    Control.transmit_max_data r maximum ⦃
+theorem transmit_max_data_step (r : Control) (streams : Streams) (maximum released : U64)
+    (total : released.val = QuicStreamSpec.total (view r streams) QuicStreamSpec.released) :
+    Control.transmit_max_data r maximum released ⦃
       ControlStep r streams (.transmit (.maxData maximum.val)) [.wire (.maxData maximum.val)] ⦄ := by
+  have idBound : (4611686018427387904#u64 : U64).val = QuicStreamSpec.bound := rfl
+  have window : (view r streams).connectionWindow.toNat = r.config.connection_window.val := by
+    change (UInt64.ofNat r.config.connection_window.val).toNat = _
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]; scalar_tac
   unfold Control.transmit_max_data
   rw [ID_LIMIT]
   split
   · rename_i h
     simp only [WP.spec_ok, ControlStep, Bool.false_eq_true, ↓reduceIte]
     refine ⟨trivial, no_max_data _ _ ?_⟩
-    have idBound : (4611686018427387904#u64 : U64).val = QuicStreamSpec.bound := rfl
-    simpa only [Bool.or_eq_true, decide_eq_true_eq, UScalar.le_equiv, view, idBound] using h
+    simp only [Bool.or_eq_true, decide_eq_true_eq, UScalar.le_equiv, idBound] at h
+    exact h.elim Or.inl (fun bad => .inr (.inl bad))
   · rename_i h
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true,
-      UScalar.le_equiv] at h
-    rw [raise_spec, bind_ok]
-    have taken := QuicStreamSpec.MachineStep.maxData (m := view r streams)
-      (maximum := maximum.val) h.1 (Nat.lt_of_not_ge h.2)
-    simpa [WP.spec_ok, ControlStep, view, lane, initialName, demand, UScalar.coe_max] using taken
+      UScalar.le_equiv, idBound] at h
+    have hr : (core.num.U64.saturating_sub maximum r.config.connection_window).val =
+        maximum.val - r.config.connection_window.val := by
+      unfold core.num.U64.saturating_sub
+      simp only [UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat, Nat.zero_max]
+      apply Nat.mod_eq_of_lt
+      exact Nat.lt_of_le_of_lt (Nat.sub_le ..) maximum.bv.isLt
+    simp only [lift, bind_ok, gt_iff_lt, UScalar.lt_equiv, hr]
+    split
+    · rename_i insufficient
+      simp only [WP.spec_ok, ControlStep, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨trivial, no_max_data _ _ (.inr (.inr ?_))⟩
+      rw [window, ← total]
+      omega
+    · rename_i sufficient
+      rw [raise_spec, bind_ok]
+      have fits : maximum.val ≤ QuicStreamSpec.total (view r streams) QuicStreamSpec.released +
+          (view r streams).connectionWindow.toNat := by
+        rw [window, ← total]
+        omega
+      have taken := QuicStreamSpec.MachineStep.maxData (m := view r streams)
+        (maximum := maximum.val) h.1 (Nat.lt_of_not_ge h.2) fits
+      simpa [WP.spec_ok, ControlStep, view, lane, initialName, demand, UScalar.coe_max] using taken
+
+theorem max_data_cap_spec (r : Control) (released : U64) :
+    Control.max_data_cap r released ⦃ cap =>
+      cap.val = min (QuicStreamSpec.bound - 1) (released.val + r.config.connection_window.val) ⦄ := by
+  unfold Control.max_data_cap
+  rw [ID_LIMIT]
+  step as ⟨legal, value⟩
+  have maximum : legal.val = QuicStreamSpec.bound - 1 := value
+  have machine : legal.val ≤ UScalar.max .U64 := by
+    simpa only [UScalar.max_UScalarTy_U64_eq, U64.max_eq] using legal.le_max
+  simp only [lift, bind_ok, WP.spec_ok, core.cmp.impls.OrdU64.min_val,
+    core.num.U64.saturating_add_val_eq]
+  rw [← Nat.min_assoc, Nat.min_eq_left machine, maximum]
 
 theorem acknowledge_max_data_step (r : Control) (streams : Streams) (maximum sentAt : U64) :
     Control.acknowledge_max_data r maximum ⦃ next =>
@@ -961,6 +1038,7 @@ theorem initial_limits_spec (r : Control) (streams : Streams) (id : U64) :
 #print axioms tick_step
 #print axioms closed_step
 #print axioms transmit_max_data_step
+#print axioms max_data_cap_spec
 #print axioms transmit_max_streams_step
 #print axioms transmit_streams_blocked_step
 #print axioms receive_max_data_step

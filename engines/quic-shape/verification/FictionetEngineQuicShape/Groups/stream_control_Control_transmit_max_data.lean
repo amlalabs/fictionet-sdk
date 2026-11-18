@@ -25,13 +25,18 @@ namespace fictionet_engine_quic_shape
     Source: 'engines/quic-shape/src/stream/control.rs'
     Visibility: public -/
 def stream.control.Control.transmit_max_data
-  (self : stream.control.Control) (maximum : Std.U64) :
+  (self : stream.control.Control) (maximum : Std.U64) (released : Std.U64) :
   Result (Bool × stream.control.Control)
   := do
   if self.closed || (maximum >= stream.ID_LIMIT)
   then ok (false, self)
   else
-    let i ← stream.control.raise self.receive_max_data maximum
-    ok (true, { self with receive_max_data := i })
+    let i ←
+      lift (core.num.U64.saturating_sub maximum self.config.connection_window)
+    if i > released
+    then ok (false, self)
+    else
+      let i1 ← stream.control.raise self.receive_max_data maximum
+      ok (true, { self with receive_max_data := i1 })
 
 end fictionet_engine_quic_shape
