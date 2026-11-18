@@ -85,12 +85,15 @@ the negative counterpart for the fairness clause both rely on.
 
 
 ## Checks at ecdee98806
-- No Rust change this round; `cargo xtask aeneas --check`: see the round report.
+- No Rust change this round. cargo test, clippy -D warnings, fmt, `cargo xtask aeneas --check`: pass.
 - `lake build --wfail` of the whole package: 4314 jobs, pass. specs/endtoend SshEndAll: 7588
   jobs, pass. `#print axioms` of `step_draws`, `transition_draws`, `run_draws_increase`,
   `run_closing_last`, `draws_distinct`, `idle_not_conforming`, `laws_worldOf`, `run_example`,
   `refusal_example`, `tick_example`: propext, Classical.choice, Quot.sound only.
-- Gate: see the round report (round 13's gate failed in Lake startup before building).
+- Gate (gate.sh, local, private Aeneas, worktree engine-ssh): FAILED again in infrastructure
+  before building anything: "Lake did not complete its protocol; Lake failed", startup.log
+  empty (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc). Record verify-runs/
+  1795041179102862362.json. Same failure as round 13; needs the coordinator.
 
 ## Spec inputs (33)
 - Rust and a two-sided step theorem (14): identify, preamble, peerIdentification,
