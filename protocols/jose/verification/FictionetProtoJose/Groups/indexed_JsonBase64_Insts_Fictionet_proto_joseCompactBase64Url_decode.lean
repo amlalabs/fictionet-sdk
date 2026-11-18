@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.base64_Error
-public import FictionetProtoJson.Groups.base64_sextet
+public import FictionetProtoJson.Groups.base64_decode_tail
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.indexed_JsonBase64
 @[expose] public section
