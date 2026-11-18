@@ -357,11 +357,75 @@ def ReassemblyIn (r : engine.Reassembly B) : Prop :=
 
 def SentIn (p : engine.Sent B) : Prop := p.head_len.val ≤ 72 ∧ HeldIn bytes p.body
 
+/-! ### Delivery handles
+
+A delivery is handed up with a handle: its row in the delivery table and its
+serial. The engine gives each delivery the next serial and counts on, so no
+two deliveries share one. -/
+
+/-- The serial row `row` of the delivery table carries. -/
+def serialOf {Q S F H : Usize} (s : engine.Ip B Q S F H) (row : Nat) : Nat :=
+  (s.serials.val.getD row 0#u64).val
+
+/-- The row a handle names: the handle's row, when it holds a delivery of the
+delivery chain and carries the handle's serial. -/
+def Names {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle) (row : Nat) : Prop :=
+  row ∈ rowsOf s.delivered s.delivered_chain ∧ row = h.row.val ∧ serialOf s row = h.serial.val
+
+/-- A handle in the upper queue is fresh: its serial is below the next one,
+so no later delivery gets it, and the row it names, if any, holds the
+delivery it came with (it names none once that delivery is released). -/
+def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
+  | .Deliver d h => h.serial.val < s.next_serial.val ∧
+      ∀ row, Names s h row → s.delivered.items.val[row]? = some (some d)
+  | _ => True
+
+/-- A step from `s` to `s'` keeps every handle issued before it: the next
+serial never goes down, and a handle with an earlier serial names after the
+step only a row it named before, holding the same delivery. So a handle,
+from the step that hands it up on, names its own delivery or nothing, and
+never a later delivery in the same row. -/
+def HandlesKept {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
+  s.next_serial.val ≤ s'.next_serial.val ∧
+    ∀ h row, h.serial.val < s.next_serial.val → Names s' h row →
+      Names s h row ∧ s'.delivered.items.val[row]? = s.delivered.items.val[row]?
+
+theorem HandlesKept.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesKept s s :=
+  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩⟩
+
+theorem HandlesKept.trans {Q S F H : Usize} {s s' s'' : engine.Ip B Q S F H}
+    (a : HandlesKept s s') (b : HandlesKept s' s'') : HandlesKept s s'' := by
+  refine ⟨le_trans a.1 b.1, fun h row lt n => ?_⟩
+  obtain ⟨n', e'⟩ := b.2 h row (lt_of_lt_of_le lt a.1) n
+  obtain ⟨n'', e''⟩ := a.2 h row lt n'
+  exact ⟨n'', e'.trans e''⟩
+
+/-- A step that leaves the delivery table, its chain, the serials and the
+next serial as they were keeps every handle. -/
+theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
+    (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesKept s s' := by
+  refine ⟨by rw [n], fun h row _ nm => ?_⟩
+  unfold Names serialOf at nm ⊢
+  rw [d, c, r] at nm
+  exact ⟨nm, by rw [d]⟩
+
+/-- A handle handed up with delivery `d` names, after any run of steps that
+keep handles, a row holding `d` or no row at all. -/
+theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : engine.Delivery B}
+    {h : engine.Handle} (fresh : HandleFresh s (.Deliver d h)) (kept : HandlesKept s s')
+    (row : Nat) (n : Names s' h row) : s'.delivered.items.val[row]? = some (some d) := by
+  obtain ⟨lt, holds⟩ := fresh
+  obtain ⟨n0, e⟩ := kept.2 h row lt n
+  rw [e]
+  exact holds row n0
+
 /-- The translated state `s` is the spec state `m`. Besides the values, it
 carries what every step proof reads: each kept range lies inside its buffer;
 the recent Identifications and the sent history expire in the order they
 are held (the engine expires from the front only); reassemblies have
-distinct keys; the route cache has at most one entry per family,
+distinct keys; every delivery handle in the upper queue is fresh
+(`HandleFresh`); the route cache has at most one entry per family,
 destination and TOS, and the Path MTU table one per path; and the clock is
 below `engine.TIME_LIMIT`. -/
 structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
@@ -373,7 +437,7 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every row number fits a handle and lies below `END`. -/
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
   received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
-    ∀ o ∈ xs, OutputIn bytes o
+    (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
   icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
@@ -409,20 +473,51 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
 
+/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
+40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
+other draft is smaller: a reassembled IPv4 datagram (at most 65535), a kept
+sent prefix (at most 1232), a stamped header (at most 60). -/
+def maxDraft : Nat := 40 + 65535
+
 /-- The one hypothesis on the trusted world: the caller's buffer type
 (`src/buffer.rs`). `bytes` reads a buffer and `draft` a buffer being
 filled. Reading gives the buffer's octets; a clone holds the same octets; a
-new draft of `n` octets is `n` zeros; a write inside a draft sets exactly
-the octets written; sealing (`finish`) gives a buffer of the draft's octets. -/
+new draft of `n` octets, for `n` up to `maxDraft`, is `n` zeros (the
+allocator is asked for nothing larger, so it need provide nothing larger);
+a write inside a draft sets exactly the octets written; sealing (`finish`)
+gives a buffer of the draft's octets. -/
 structure BufferLaws {Draft : Type} (inst : buffer.Buffer B Draft)
     (draft : Draft → List U8) : Prop where
   read : ∀ b, ∃ sl, inst.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val = bytes b
   clone : ∀ b, ∃ b', inst.corecloneCloneInst.clone b = ok b' ∧ bytes b' = bytes b
-  fresh : ∀ n : Usize, ∃ d, inst.draft n = ok d ∧ draft d = List.replicate n.val 0#u8
+  fresh : ∀ n : Usize, n.val ≤ maxDraft → ∃ d, inst.draft n = ok d ∧
+    draft d = List.replicate n.val 0#u8
   write : ∀ d (at_ : Usize) (xs : Slice U8), at_.val + xs.length ≤ (draft d).length →
     ∃ d', inst.write d at_ xs = ok d' ∧
       draft d' = (draft d).take at_.val ++ xs.val ++ (draft d).drop (at_.val + xs.length)
   finish : ∀ d, ∃ b, inst.«seal» d = ok b ∧ bytes b = draft d
+
+/-! ## The two step shapes
+
+Every step theorem has one of these shapes (`IpRustStep.lean`). -/
+
+/-- The two sides of an upper message: taken gives an admitted spec step to
+a related state; not taken leaves the engine as it was, and the spec admits
+no step from the related state. Either way every handle is kept. -/
+def UpperStep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (message : IpSpec.Message) (r : Bool) (s' : engine.Ip B Q S F H) : Prop :=
+  s'.config = s.config ∧ HandlesKept s s' ∧
+    if r = true then
+      ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m' ∧ Rel bytes s' m'
+    else s' = s ∧ ¬ ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m'
+
+/-- A lower message is always taken: the spec admits it (as an accepted
+transition, or as a congestion drop when no result fits) to a related
+state, and every handle is kept. -/
+def LowerStep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (message : IpSpec.Message) (s' : engine.Ip B Q S F H) : Prop :=
+  s'.config = s.config ∧ HandlesKept s s' ∧
+    ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m' ∧ Rel bytes s' m'
 
 theorem Rel.room {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
     (rel : Rel bytes s m) : s.storage.val ≤ s.config.state_budget.val := by

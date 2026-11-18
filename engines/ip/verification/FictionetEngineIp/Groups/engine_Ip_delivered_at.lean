@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Links
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Links_get
@@ -25,40 +25,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::types::{fictionet_engine_ip::types::Links<T, N>}::uses]:
-    Source: 'engines/ip/src/types.rs'
-    Visibility: public -/
-def types.Links.impl.uses
-  {T : Type _} {N : Std.Usize} (self : types.Links T N) (row : Std.Usize) :
-  Result Std.U32
-  := do
-  if row >= N
-  then ok 0#u32
-  else Array.index_usize self.uses row
-
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::delivered_at]:
     Source: 'engines/ip/src/engine.rs' -/
 def engine.Ip.delivered_at
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (handle : Std.U64) :
+  (self : engine.Ip B Q S F H) (handle : engine.Handle) :
   Result Std.Usize
   := do
-  let i ← lift (handle &&& 4294967295#u64)
-  let row ← lift (UScalar.cast .Usize i)
-  if row >= Q
+  if handle.row >= Q
   then ok types.END
   else
-    let o ← types.Links.get self.delivered row
+    let o ← types.Links.get self.delivered handle.row
     let held := core.option.Option.is_some o
     if held
     then
-      let i1 ← types.Links.impl.uses self.delivered row
-      let i2 ← lift (UScalar.cast .U64 i1)
-      let i3 ← handle >>> 32#i32
-      if i2 != i3
+      let i ← Array.index_usize self.serials handle.row
+      if i != handle.serial
       then ok types.END
-      else ok row
+      else ok handle.row
     else ok types.END
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::port_unreachable6]:
@@ -66,7 +51,7 @@ def engine.Ip.delivered_at
 def receive.Ip.port_unreachable6
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (handle : Std.U64) (group : Bool) :
+  (self : engine.Ip B Q S F H) (handle : engine.Handle) (group : Bool) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let row ← engine.Ip.delivered_at bufferBufferInst self handle

@@ -6,7 +6,7 @@ public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.config_tables_valid
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -125,6 +125,7 @@ def engine.Ip.new
             let q1 ← fictionet_core.queue.Queue.new (engine.Frame B) Q
             let f ← types.Fifo.new (engine.IcmpOutgoing B) Q
             let l ← types.Links.new (engine.Delivery B) Q
+            let a := Array.repeat Q 0#u64
             let l1 ← types.Links.new (engine.Reassembly B) S
             let l2 ← types.Links.new (engine.Fragment B) F
             let f1 ← types.Fifo.new engine.Recent H
@@ -146,6 +147,8 @@ def engine.Ip.new
                 icmp := f,
                 delivered := l,
                 delivered_chain := types.Chain.EMPTY,
+                serials := a,
+                next_serial := 0#u64,
                 slots := l1,
                 slot_chain := types.Chain.EMPTY,
                 fragments := l2,

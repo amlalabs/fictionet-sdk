@@ -25,7 +25,6 @@ structure types.Links (T : Type _) (N : Std.Usize) where
   items : Array (Option T) N
   next : Array Std.Usize N
   prev : Array Std.Usize N
-  uses : Array Std.U32 N
   free : Std.Usize
   fresh : Std.Usize
   len : Std.Usize

@@ -61,36 +61,31 @@ def types.Links.insert_after
     let (o, index_mut_back) ← Array.index_mut_usize self2.items row
     let a := index_mut_back o
     let a1 ← Array.update a row (some item)
-    let i ← Array.index_usize self2.uses row
-    let i1 ← if i < 4294967295#u32
-               then i + 1#u32
-               else ok 0#u32
-    let a2 ← Array.update self2.uses row i1
     let (_, index_mut_back1) ← Array.index_mut_usize self2.next row
-    let (a3, a4, chain2) ←
+    let (a2, a3, chain2) ←
       if after >= N
       then
         do
-        let a5 ← Array.update self2.prev row types.END
-        let a6 := index_mut_back1 follower
-        ok (a6, a5, { chain1 with head := row })
+        let a4 ← Array.update self2.prev row types.END
+        let a5 := index_mut_back1 follower
+        ok (a5, a4, { chain1 with head := row })
       else
         do
-        let a5 ← Array.update self2.prev row after
-        let a6 := index_mut_back1 follower
-        let a7 ← Array.update a6 after row
-        ok (a7, a5, chain1)
-    let (a5, chain3) ←
+        let a4 ← Array.update self2.prev row after
+        let a5 := index_mut_back1 follower
+        let a6 ← Array.update a5 after row
+        ok (a6, a4, chain1)
+    let (a4, chain3) ←
       if follower >= N
-      then ok (a4, { chain2 with tail := row })
+      then ok (a3, { chain2 with tail := row })
       else do
-           let a6 ← Array.update a4 follower row
-           ok (a6, chain2)
-    let i2 ← chain3.len + 1#usize
-    let i3 ← self2.len + 1#usize
+           let a5 ← Array.update a3 follower row
+           ok (a5, chain2)
+    let i ← chain3.len + 1#usize
+    let i1 ← self2.len + 1#usize
     ok (core.result.Result.Ok row,
-      { self2 with items := a1, next := a3, prev := a5, uses := a2, len := i3 },
-      { chain3 with len := i2 })
+      { self2 with items := a1, next := a2, prev := a4, len := i1 },
+      { chain3 with len := i })
 
 /-- [fictionet_engine_ip::types::{fictionet_engine_ip::types::Links<T, N>}::push_back]:
     Source: 'engines/ip/src/types.rs'

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -49,16 +49,17 @@ def engine.Ip.all_failed_loop
   (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (f : types.Fifo (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+  (a : Array Std.U64 Q) (i7 : Std.U64)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
   (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
   (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
-  (c2 : config.Config) (ipv6 : Bool) (n : Std.Usize) (i7 : Std.Usize) :
+  (c2 : config.Config) (ipv6 : Bool) (n : Std.Usize) (i8 : Std.Usize) :
   Result Bool
   := do
-  if i7 < n
+  if i8 < n
   then
-    let a ← engine.Config.gateway c2 ipv6 i7
+    let a1 ← engine.Config.gateway c2 ipv6 i8
     let b ←
       engine.Ip.failed_gateway bufferBufferInst
         {
@@ -74,6 +75,8 @@ def engine.Ip.all_failed_loop
           icmp := f,
           delivered := l,
           delivered_chain := c,
+          serials := a,
+          next_serial := i7,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -83,12 +86,12 @@ def engine.Ip.all_failed_loop
           routes := r1,
           failed := r2,
           config := c2
-        } a
+        } a1
     if b
     then
-      let i8 ← i7 + 1#usize
+      let i9 ← i8 + 1#usize
       engine.Ip.all_failed_loop bufferBufferInst i i1 i2 i3 i4 i5 i6 q q1 f l c
-        l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 n i8
+        a i7 l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 n i9
     else ok false
   else ok true
 partial_fixpoint
@@ -105,7 +108,8 @@ def engine.Ip.all_failed
   engine.Ip.all_failed_loop bufferBufferInst self.now self.storage self.ttl
     self.hop_limit self.next_id4 self.error_credit self.error_send_credit
     self.received self.transmitted self.icmp self.delivered
-    self.delivered_chain self.slots self.slot_chain self.fragments self.recent
-    self.sent self.paths self.routes self.failed self.config ipv6 n 0#usize
+    self.delivered_chain self.serials self.next_serial self.slots
+    self.slot_chain self.fragments self.recent self.sent self.paths self.routes
+    self.failed self.config ipv6 n 0#usize
 
 end fictionet_engine_ip

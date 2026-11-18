@@ -336,14 +336,11 @@ impl Chain {
 /// so a row number names the item. Rows are linked into chains (`Chain`),
 /// each an order over its rows: adding, removing or moving a row relinks it
 /// and moves no item. Several chains may share one table. A freed row goes
-/// first on the free list; rows never used come after `fresh`. Each row
-/// counts how many items it has held (`uses`), so a name made of the row and
-/// that count goes stale once the item leaves.
+/// first on the free list; rows never used come after `fresh`.
 pub struct Links<T, const N: usize> {
     items: [Option<T>; N],
     next: [usize; N],
     prev: [usize; N],
-    uses: [u32; N],
     free: usize,
     fresh: usize,
     len: usize,
@@ -355,7 +352,6 @@ impl<T, const N: usize> Links<T, N> {
             items: core::array::from_fn(|_| None),
             next: [END; N],
             prev: [END; N],
-            uses: [0; N],
             free: END,
             fresh: 0,
             len: 0,
@@ -394,14 +390,6 @@ impl<T, const N: usize> Links<T, N> {
             Some(item) => Some(item),
             None => None,
         }
-    }
-
-    /// How many items row `row` has held, the one there now included.
-    pub fn uses(&self, row: usize) -> u32 {
-        if row >= N {
-            return 0;
-        }
-        self.uses[row]
     }
 
     /// The row after `row` in its chain, or `END`.
@@ -450,11 +438,6 @@ impl<T, const N: usize> Links<T, N> {
             self.next[after]
         };
         self.items[row] = Some(item);
-        self.uses[row] = if self.uses[row] < 0xFFFF_FFFF {
-            self.uses[row] + 1
-        } else {
-            0
-        };
         self.next[row] = follower;
         if after >= N {
             self.prev[row] = END;

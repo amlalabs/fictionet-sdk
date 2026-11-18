@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.checksum_add
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
@@ -15,7 +15,7 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.receive_quoted_upper_loop
-public import FictionetEngineIp.Groups.engine_Ip_handle_of
+public import FictionetEngineIp.Groups.types_Links_is_full
 public import FictionetEngineIp.Groups.receive_Ip_may_report6
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
 @[expose] public section
