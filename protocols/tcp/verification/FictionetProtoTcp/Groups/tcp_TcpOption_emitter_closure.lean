@@ -88,18 +88,21 @@ def tcp.TcpOption.emitter
       ok (core.result.Result.Ok (tcp.OptionEncoder.WindowScale pa))
   | tcp.TcpOption.Timestamp value echo =>
     let a ← lift (core.num.U32.to_be_bytes value)
-    let a1 ← Array.index_usize a 0#usize
-    let b ← Array.index_usize a 1#usize
-    let c ← Array.index_usize a 2#usize
-    let d ← Array.index_usize a 3#usize
-    let a2 ← lift (core.num.U32.to_be_bytes echo)
-    let e ← Array.index_usize a2 0#usize
-    let f ← Array.index_usize a2 1#usize
-    let g ← Array.index_usize a2 2#usize
-    let h ← Array.index_usize a2 3#usize
+    let value0 ← Array.index_usize a 0#usize
+    let value1 ← Array.index_usize a 1#usize
+    let value2 ← Array.index_usize a 2#usize
+    let value3 ← Array.index_usize a 3#usize
+    let a1 ← lift (core.num.U32.to_be_bytes echo)
+    let echo0 ← Array.index_usize a1 0#usize
+    let echo1 ← Array.index_usize a1 1#usize
+    let echo2 ← Array.index_usize a1 2#usize
+    let echo3 ← Array.index_usize a1 3#usize
     let pa ←
       fictionet_codec.emit.PutArray.new
-        (Array.make 10#usize [ 8#u8, 10#u8, a1, b, c, d, e, f, g, h ])
+        (Array.make 10#usize [
+          8#u8, 10#u8, value0, value1, value2, value3, echo0, echo1, echo2,
+          echo3
+          ])
     ok (core.result.Result.Ok (tcp.OptionEncoder.Timestamp pa))
   | tcp.TcpOption.Other kind data =>
     let b ←
