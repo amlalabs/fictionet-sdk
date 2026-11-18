@@ -9,3 +9,6 @@ package protoHpackSpec where
 
 @[default_target] lean_lib HpackProtoSpec
 @[default_target] lean_lib HpackWork
+-- The integer definitions the prefix-int spec replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib HpackIntEquivalence

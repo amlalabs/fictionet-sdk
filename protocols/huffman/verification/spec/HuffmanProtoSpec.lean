@@ -11,8 +11,8 @@ public import PrefixIntProtoSpec
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
-| §5.1 | Reject integers exceeding the chosen value limit. | `WithinLimits`, `IntErrorApplies`, `IntDecoderCorrect` |
-| §5.1 | Reject integers exceeding the chosen encoded length limit. | `WithinLimits`, `IntErrorApplies`, `IntDecoderCorrect` |
+| §5.1 | Reject integers exceeding the chosen value limit. | `PrefixInt.Within`, `IntErrorApplies`, `IntDecoderCorrect` |
+| §5.1 | Reject integers exceeding the chosen encoded length limit. | `PrefixInt.Within`, `IntErrorApplies`, `IntDecoderCorrect` |
 | §5.2 | Reject Huffman padding longer than seven bits. | `HuffmanErrorApplies`, `HuffmanDecoderCorrect`, `StringErrorApplies` |
 | §5.2 | Reject padding that is not a prefix of EOS. | `ValidPadding`, `HuffmanErrorApplies`, `HuffmanDecoderCorrect` |
 | §5.2 | Reject an EOS symbol in encoded string data. | `HuffmanErrorApplies`, `HuffmanDecoderCorrect`, `StringDecoderCorrect` |
@@ -27,10 +27,12 @@ says about string literals:
   the RFC text and cross-checked between its "code as bits" and "code as hex"
   columns.
 * Section 5.1, Integer Representation: the String Length field is a 5.1
-  integer with N = 7, so the integer format, its decoding, and the rule that
-  integers over an implementation's limits MUST be rejected are stated here
-  too, for any prefix size N from 1 to 8 (`PrefixSize`; every integer
-  definition and contract requires it).
+  integer with N = 7. The integer format, its encoder rule, its minimal form
+  and its limits are the prefix-int spec's (`PrefixIntProtoSpec`); this file
+  names them for any prefix size N from 1 to 8 (`PrefixSize`; every integer
+  definition and contract requires it) and states the string-literal
+  decoder's contract on them, including the rule that integers over an
+  implementation's limits MUST be rejected.
 
 For every part the file gives:
 
@@ -576,7 +578,11 @@ instance (s out : List Byte) : Decidable (HuffmanEncodes s out) :=
 def HuffmanEncoderCorrect (enc : List Byte → List Byte) : Prop :=
   ∀ s, HuffmanEncodes s (enc s)
 
-/-! ## Integers (RFC 7541 Section 5.1) -/
+/-! ## Integers (RFC 7541 Section 5.1)
+
+The integer representation is the prefix-int spec's (`PrefixIntProtoSpec`);
+this section names it for the string literal's String Length and states the
+string-literal decoder's contract on it. -/
 
 /-- The value of the continuation octets of an integer, the first octet being
 the least significant 7 bits. RFC 7541 Section 5.1: "reversing the order of the
@@ -591,51 +597,27 @@ def prefixOf (N : Nat) (first : Byte) : Nat := first.toNat % 2 ^ N
 
 /-- A prefix size the RFC defines. RFC 7541 Section 5.1: "The prefix size, N,
 is always between 1 and 8 bits." No other N gives an integer format. -/
-def PrefixSize (N : Nat) : Prop := 1 ≤ N ∧ N ≤ 8
+abbrev PrefixSize (N : Nat) : Prop := PrefixInt.PrefixSize.Valid N
 
-instance (N : Nat) : Decidable (PrefixSize N) := by
-  unfold PrefixSize; infer_instance
-
-/-- `first :: cont` represents the integer `v` with an N-bit prefix. N must be
-a prefix size the RFC defines (`PrefixSize`); for any other N nothing is a
-representation. RFC 7541 Section 5.1:
-
-* if the prefix is less than 2^N - 1, the value is the prefix and there are no
-  more octets ("If the integer value is small enough, i.e., strictly less than
-  2^N-1, it is encoded within the N-bit prefix");
-* otherwise all prefix bits are 1 and one or more octets follow, each with its
-  most significant bit set "to 1 except for the last octet in the list", and the
-  value is 2^N - 1 plus the 7-bit groups, least significant first.
-
-Redundant high-order zero groups (for example `0x80 0x00`) are part of the
-format: the RFC notes "It is also possible for an encoder to send a large number
-of zero values", and only limits them through implementation limits. -/
+/-- `first :: cont` represents the integer `v` with an N-bit prefix: the
+prefix-int representation (`PrefixInt.Represents`, RFC 7541 Section 5.1,
+Figures 2 and 3). N must be a prefix size the RFC defines (`PrefixSize`); for
+any other N nothing is a representation. Redundant high-order zero groups (for
+example `0x80 0x00`) are part of the format: the RFC notes "It is also
+possible for an encoder to send a large number of zero values", and only
+limits them through implementation limits. -/
 def IntRep (N v : Nat) (first : Byte) (cont : List Byte) : Prop :=
-  PrefixSize N ∧
-  if prefixOf N first < 2 ^ N - 1 then
-    cont = [] ∧ v = prefixOf N first
-  else
-    cont ≠ [] ∧
-    (∀ b ∈ cont.dropLast, 128 ≤ b.toNat) ∧
-    (∀ b ∈ cont.getLast?, b.toNat < 128) ∧
-    v = 2 ^ N - 1 + contValue cont
+  PrefixInt.RepresentsAt N (first :: cont) v
 
-instance (N v : Nat) (first : Byte) (cont : List Byte) : Decidable (IntRep N v first cont) := by
-  unfold IntRep; infer_instance
+instance (N v : Nat) (first : Byte) (cont : List Byte) : Decidable (IntRep N v first cont) :=
+  inferInstanceAs (Decidable (PrefixInt.RepresentsAt N (first :: cont) v))
 
-/-- Implementation limits on an integer, chosen by the implementation. RFC 7541
-Section 5.1: "Integer encodings that exceed implementation limits -- in value
-or octet length -- MUST be treated as decoding errors. Different limits can be
-set for each of the different uses of integers". -/
-structure IntLimits where
-  /-- The largest value accepted. -/
-  maxValue : Nat
-  /-- The most octets accepted, counting the prefix octet. -/
-  maxOctets : Nat
-
-/-- An integer representation is within the limits. -/
-def WithinLimits (lim : IntLimits) (v : Nat) (cont : List Byte) : Prop :=
-  v ≤ lim.maxValue ∧ 1 + cont.length ≤ lim.maxOctets
+/-- Implementation limits on an integer, chosen by the implementation: the
+prefix-int limits (RFC 7541 Section 5.1: "Integer encodings that exceed
+implementation limits -- in value or octet length -- MUST be treated as
+decoding errors. Different limits can be set for each of the different uses of
+integers"). `maxOctets` counts the prefix octet. -/
+abbrev IntLimits := PrefixInt.Limits
 
 /-- Integer decoding errors. -/
 inductive IntError where
@@ -681,20 +663,20 @@ def IntDecoderCorrect (lim : IntLimits) (N : Nat)
   ∀ bytes,
     (∀ v rest, dec bytes = .ok (v, rest) ↔
       ∃ first cont, bytes = first :: (cont ++ rest) ∧ IntRep N v first cont ∧
-        WithinLimits lim v cont) ∧
+        PrefixInt.Within lim (first :: cont) v) ∧
     (∀ e, dec bytes = .error e → IntErrorApplies lim N bytes e)
 
 /-- What an integer encoder may produce for `v`, given the `8 - N` high bits
 `high` of the first octet that belong to the enclosing representation: any
-representation of `v` that keeps those high bits. RFC 7541 Section 5.1. -/
+representation of `v` that keeps those high bits, as the prefix-int encoder
+rule allows (`PrefixInt.EncoderMay`). RFC 7541 Section 5.1. -/
 def IntEncodes (N v high : Nat) (out : List Byte) : Prop :=
-  ∃ first cont, out = first :: cont ∧ IntRep N v first cont ∧
-    first.toNat / 2 ^ N = high
+  PrefixInt.EncoderMayAt N high v out
 
 /-- The representation the pseudocode of RFC 7541 Section 5.1 produces: no
-redundant zero groups. -/
+redundant zero groups (`PrefixInt.IsMinimal`). -/
 def IntRepMinimal (N v : Nat) (first : Byte) (cont : List Byte) : Prop :=
-  IntRep N v first cont ∧ (∀ b ∈ cont.getLast?, cont.length = 1 ∨ b.toNat ≠ 0)
+  IntRep N v first cont ∧ PrefixInt.IsMinimal (first :: cont)
 
 /-- The contract for an integer encoder. N must be a prefix size the RFC
 defines (`PrefixSize`). RFC 7541 Section 5.1. -/
@@ -737,10 +719,10 @@ def StringErrorApplies (lim : IntLimits) (bytes : List Byte) : StringError → P
   | .length e => IntErrorApplies lim 7 bytes e
   | .incomplete =>
       ∃ n first cont rest, bytes = first :: (cont ++ rest) ∧ IntRep 7 n first cont ∧
-        WithinLimits lim n cont ∧ rest.length < n
+        PrefixInt.Within lim (first :: cont) n ∧ rest.length < n
   | .huffman e =>
       ∃ first cont data rest, bytes = first :: (cont ++ data ++ rest) ∧
-        IntRep 7 data.length first cont ∧ WithinLimits lim data.length cont ∧
+        IntRep 7 data.length first cont ∧ PrefixInt.Within lim (first :: cont) data.length ∧
         hFlag first = true ∧ HuffmanErrorApplies data e
 
 /-- The contract for a string literal decoder with limits `lim` on String
@@ -752,7 +734,7 @@ def StringDecoderCorrect (lim : IntLimits)
   ∀ bytes,
     (∀ v rest, dec bytes = .ok (v, rest) ↔
       ∃ first cont data, bytes = first :: (cont ++ data ++ rest) ∧
-        StringRep v first cont data ∧ WithinLimits lim data.length cont) ∧
+        StringRep v first cont data ∧ PrefixInt.Within lim (first :: cont) data.length) ∧
     (∀ e, dec bytes = .error e → StringErrorApplies lim bytes e)
 
 /-- What a string literal encoder may produce for `v`: a string literal whose
@@ -802,8 +784,17 @@ def decodeHuffman (data : List Byte) : Except HuffmanError (List Byte) :=
 def encodeHuffman (s : List Byte) : List Byte :=
   bitsToOctets (huffBits s ++ (symBits eos).take (padLen (huffBits s).length))
 
+/-- The integer errors of what the continuation reader reports: input that ends
+first is `incomplete`, a value or octet count past a limit is
+`exceedsLimit`. -/
+def ofContRead : PrefixInt.ContRead → Except IntError (Nat × List Byte)
+  | .value v rest => .ok (v, rest)
+  | .needMore => .error .incomplete
+  | .decodingError => .error .exceedsLimit
+
 /-- Reference integer decoder, following the pseudocode of RFC 7541
-Section 5.1. -/
+Section 5.1. The continuation octets are read by the prefix-int reference
+reader (`PrefixInt.readCont`), counting the prefix octet. -/
 def decodeInt (lim : IntLimits) (N : Nat) (bytes : List Byte) :
     Except IntError (Nat × List Byte) :=
   match bytes with
@@ -813,27 +804,13 @@ def decodeInt (lim : IntLimits) (N : Nat) (bytes : List Byte) :
       if p < 2 ^ N - 1 then
         if lim.maxValue < p || lim.maxOctets < 1 then .error .exceedsLimit
         else .ok (p, rest)
-      else go p 0 1 rest
-where
-  go (i m count : Nat) : List Byte → Except IntError (Nat × List Byte)
-    | [] => .error .incomplete
-    | b :: bs =>
-        let i' := i + (b.toNat % 128) * 2 ^ m
-        if lim.maxValue < i' || lim.maxOctets < count + 1 then .error .exceedsLimit
-        else if 128 ≤ b.toNat then go i' (m + 7) (count + 1) bs
-        else .ok (i', bs)
+      else ofContRead (PrefixInt.readCont lim p 0 1 rest)
 
-/-- Reference integer encoder, the pseudocode of RFC 7541 Section 5.1. -/
+/-- Reference integer encoder, the pseudocode of RFC 7541 Section 5.1, with the
+continuation octets written by the prefix-int encoder (`PrefixInt.contEncode`). -/
 def encodeInt (N v high : Nat) : List Byte :=
   if v < 2 ^ N - 1 then [UInt8.ofNat (high * 2 ^ N + v)]
-  else UInt8.ofNat (high * 2 ^ N + (2 ^ N - 1)) :: go (v - (2 ^ N - 1)) (v + 1)
-where
-  go (i fuel : Nat) : List Byte :=
-    match fuel with
-    | 0 => []
-    | fuel + 1 =>
-        if 128 ≤ i then UInt8.ofNat (i % 128 + 128) :: go (i / 128) fuel
-        else [UInt8.ofNat i]
+  else UInt8.ofNat (high * 2 ^ N + (2 ^ N - 1)) :: PrefixInt.contEncode (v - (2 ^ N - 1))
 
 /-- Reference string literal decoder. -/
 def decodeString (lim : IntLimits) (bytes : List Byte) :
@@ -891,6 +868,100 @@ theorem huffmanDecodesTo_iff_encodes (data s : List Byte) :
     rw [List.length_take, heos]
     unfold padLen
     omega
+
+/-! ### The reference encoder, over octets
+
+`HuffmanEncodes` and `HuffmanDecodesTo` are stated on bit strings. The
+reference encoder writes octets. On every octet string they agree: data
+decodes to `s` exactly when it is the reference encoder's output for `s`. A
+spec that accepts Huffman data by re-encoding (QPACK) therefore accepts
+exactly the data Section 5.2 allows, valid EOS-prefix padding included. -/
+
+/-- Every symbol's code is at least five bits long (Appendix B). -/
+theorem code_length_ge (s : Sym) : 5 ≤ (code s).2 := by
+  have h : (List.finRange 257).all (fun s => decide (5 ≤ (code s).2)) = true := by
+    decide +kernel
+  simp only [List.all_eq_true, List.mem_finRange, true_implies, decide_eq_true_eq] at h
+  exact h s
+
+theorem byteBits_eq (b : Byte) : byteBits b =
+    [b.toNat.testBit 7, b.toNat.testBit 6, b.toNat.testBit 5, b.toNat.testBit 4,
+      b.toNat.testBit 3, b.toNat.testBit 2, b.toNat.testBit 1, b.toNat.testBit 0] := rfl
+
+/-- Eight bits read back as the octet they make. -/
+theorem byteBits_bitsVal : ∀ b0 b1 b2 b3 b4 b5 b6 b7 : Bool,
+    byteBits (UInt8.ofNat (bitsVal [b0, b1, b2, b3, b4, b5, b6, b7])) =
+      [b0, b1, b2, b3, b4, b5, b6, b7] := by
+  decide +kernel
+
+/-- An octet's eight bits make the octet again. -/
+theorem bitsVal_byteBits (b : Byte) : UInt8.ofNat (bitsVal (byteBits b)) = b := by
+  have h : (List.range 256).all
+      (fun n => (UInt8.ofNat (bitsVal (byteBits (UInt8.ofNat n)))).toNat == n) = true := by
+    decide +kernel
+  simp only [List.all_eq_true, List.mem_range, beq_iff_eq] at h
+  have hb := h b.toNat b.toNat_lt
+  rw [UInt8.ofNat_toNat] at hb
+  exact UInt8.toNat_inj.mp hb
+
+/-- Whole octets of bits, cut into octets, give the same bits back. -/
+theorem octetsBits_bitsToOctets : ∀ bits : Bits, bits.length % 8 = 0 →
+    octetsBits (bitsToOctets bits) = bits
+  | [], _ => rfl
+  | [_], h => by simp at h
+  | [_, _], h => by simp at h
+  | [_, _, _], h => by simp at h
+  | [_, _, _, _], h => by simp at h
+  | [_, _, _, _, _], h => by simp at h
+  | [_, _, _, _, _, _], h => by simp at h
+  | [_, _, _, _, _, _, _], h => by simp at h
+  | a :: b :: c :: d :: e :: f :: g :: h :: rest, hl => by
+    have hrest : rest.length % 8 = 0 := by
+      simp only [List.length_cons] at hl
+      omega
+    simp only [bitsToOctets, octetsBits, List.flatMap_cons]
+    rw [byteBits_bitsVal]
+    change [a, b, c, d, e, f, g, h] ++ octetsBits (bitsToOctets rest) =
+      a :: b :: c :: d :: e :: f :: g :: h :: rest
+    rw [octetsBits_bitsToOctets rest hrest]
+    rfl
+
+/-- The bits of octets, cut into octets, give the same octets back. -/
+theorem bitsToOctets_octetsBits : ∀ data : List Byte, bitsToOctets (octetsBits data) = data
+  | [] => rfl
+  | b :: data => by
+    have e : octetsBits (b :: data) = byteBits b ++ octetsBits data := by
+      simp [octetsBits]
+    rw [e, byteBits_eq]
+    simp only [List.cons_append, List.nil_append, bitsToOctets]
+    rw [← byteBits_eq, bitsVal_byteBits, bitsToOctets_octetsBits data]
+
+/-- The reference encoder writes the one encoding Section 5.2 allows. -/
+theorem encodeHuffman_encodes (s : List Byte) : HuffmanEncodes s (encodeHuffman s) := by
+  have heos : (symBits eos).length = 30 := by decide +kernel
+  unfold HuffmanEncodes encodeHuffman
+  apply octetsBits_bitsToOctets
+  have hpad : padLen (huffBits s).length < 8 := by unfold padLen; omega
+  rw [List.length_append, List.length_take, heos, Nat.min_eq_left (by omega)]
+  unfold padLen
+  omega
+
+/-- Section 5.2 allows exactly the reference encoder's output. -/
+theorem encodes_iff_encodeHuffman (s data : List Byte) :
+    HuffmanEncodes s data ↔ encodeHuffman s = data := by
+  constructor
+  · intro h
+    unfold encodeHuffman
+    unfold HuffmanEncodes at h
+    rw [← h, bitsToOctets_octetsBits]
+  · rintro rfl
+    exact encodeHuffman_encodes s
+
+/-- Huffman-encoded data decodes to `s` exactly when it is the reference
+encoder's output for `s` (RFC 7541 Section 5.2). -/
+theorem huffmanDecodesTo_iff_encodeHuffman (data s : List Byte) :
+    HuffmanDecodesTo data s ↔ encodeHuffman s = data :=
+  (huffmanDecodesTo_iff_encodes data s).trans (encodes_iff_encodeHuffman s data)
 
 /-! ## The RFC's examples
 
