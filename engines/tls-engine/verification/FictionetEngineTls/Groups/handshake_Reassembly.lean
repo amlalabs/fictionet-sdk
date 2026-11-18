@@ -26,4 +26,39 @@ structure handshake.Reassembly (B : Type _) where
   held : Std.Usize
   target : Std.Usize
 
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly<B>}::new]:
+    Source: 'engines/tls-engine/src/handshake.rs'
+    Visibility: public -/
+def handshake.Reassembly.new
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (buffer : B) :
+  Result (handshake.Reassembly B)
+  := do
+  ok { buffer, held := 0#usize, target := 0#usize }
+
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly<B>}::pending]:
+    Source: 'engines/tls-engine/src/handshake.rs'
+    Visibility: public -/
+def handshake.Reassembly.pending
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : handshake.Reassembly B) :
+  Result (Slice Std.U8)
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.buffer
+  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
+    Std.U8) s { «end» := self.held }
+
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly<B>}::clear]:
+    Source: 'engines/tls-engine/src/handshake.rs'
+    Visibility: public -/
+def handshake.Reassembly.clear
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : handshake.Reassembly B) :
+  Result (handshake.Reassembly B)
+  := do
+  ok { self with held := 0#usize, target := 0#usize }
+
 end fictionet_engine_tls

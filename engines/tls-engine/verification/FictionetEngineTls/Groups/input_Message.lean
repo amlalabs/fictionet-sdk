@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
+public import FictionetCore.Groups.piece_Piece
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,5 +43,35 @@ inductive input.Message (B : Type _) where
   fictionet_core.byte_stream.octets.Octets B →
   input.Message B
 | KeyUpdate : Std.U8 → input.Message B
+
+/-- [fictionet_engine_tls::input::Input]
+    Source: 'engines/tls-engine/src/input.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive input.Input (B : Type _) where
+| Record : fictionet_core.piece.Piece B → input.Input B
+| Send : input.Message B → input.Input B
+| SendFlight : alloc.vec.Vec (input.Message B) → input.Input B
+| AbortNegotiation : Std.U8 → input.Input B
+| Application : fictionet_core.piece.Piece B → input.Input B
+| EarlyApplication : fictionet_core.piece.Piece B → input.Input B
+| PrepareShare : Std.U16 → input.Input B
+| ChangeCipherSpec : input.Input B
+| Close : input.Input B
+| Cancel : input.Input B
+| TransportEnd : input.Input B
+| TransportFailure : input.Input B
+| InternalFailure : input.Input B
+| Tick : Std.U64 → input.Input B
+| Exporter :
+  fictionet_core.byte_stream.octets.Octets B →
+  Option (fictionet_core.byte_stream.octets.Octets B) →
+  Std.Usize →
+  input.Input B
+| EarlyExporter :
+  fictionet_core.byte_stream.octets.Octets B →
+  Option (fictionet_core.byte_stream.octets.Octets B) →
+  Std.Usize →
+  input.Input B
 
 end fictionet_engine_tls

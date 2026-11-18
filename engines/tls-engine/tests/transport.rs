@@ -11,6 +11,7 @@ fn unauthenticated_read_end_replaces_pending_output() {
     t.transport_end();
     assert_eq!(t.now_ms(), 700);
     assert!(matches!(t.read_state(), ReadState::Failed));
+    assert_eq!(t.emit(8), Err(8));
     t.transport_failure();
     assert!(t.holds());
     assert!(matches!(t.next(), Some(Effect::TruncatedEnd)));

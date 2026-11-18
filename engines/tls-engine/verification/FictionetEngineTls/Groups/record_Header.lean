@@ -26,4 +26,67 @@ structure record.Header where
   version : Std.U16
   length : Std.Usize
 
+/-- [fictionet_engine_tls::record::{impl core::clone::Clone for fictionet_engine_tls::record::Header}::clone]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.Header.Insts.CoreCloneClone.clone
+  (self : record.Header) : Result record.Header := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::clone::Clone for fictionet_engine_tls::record::Header}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.Header.Insts.CoreCloneClone : core.clone.Clone record.Header := {
+  clone := record.Header.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::marker::Copy for fictionet_engine_tls::record::Header}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.Header.Insts.CoreMarkerCopy : core.marker.Copy record.Header := {
+  cloneInst := record.Header.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::marker::StructuralPartialEq for fictionet_engine_tls::record::Header}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.Header.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq record.Header := {
+}
+
+/-- [fictionet_engine_tls::record::{impl core::cmp::PartialEq<fictionet_engine_tls::record::Header> for fictionet_engine_tls::record::Header}::eq]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.Header.Insts.CoreCmpPartialEqHeader.eq
+  (self : record.Header) (other : record.Header) : Result Bool := do
+  if self.kind = other.kind
+  then
+    if self.version = other.version
+    then ok (self.length = other.length)
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::cmp::PartialEq<fictionet_engine_tls::record::Header> for fictionet_engine_tls::record::Header}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
+  record.Header record.Header := {
+  eq := record.Header.Insts.CoreCmpPartialEqHeader.eq
+}
+
+/-- [fictionet_engine_tls::record::{impl core::cmp::Eq for fictionet_engine_tls::record::Header}::assert_fields_are_eq]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.Header.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : record.Header) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_engine_tls::record::{impl core::cmp::Eq for fictionet_engine_tls::record::Header}]
+    Source: 'engines/tls-engine/src/record.rs' -/
+@[reducible]
+def record.Header.Insts.CoreCmpEq : core.cmp.Eq record.Header := {
+  partialEqInst := record.Header.Insts.CoreCmpPartialEqHeader
+  assert_fields_are_eq := record.Header.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_engine_tls

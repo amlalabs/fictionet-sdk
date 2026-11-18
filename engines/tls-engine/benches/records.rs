@@ -3,9 +3,11 @@ use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use fictionet_core::Time;
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::handshake::Reassembly;
 use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit};
+use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 
 struct CountAllocations;
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
@@ -101,6 +103,42 @@ fn reassemble(iterations: u64) {
     );
 }
 
+fn ticket_lifetime(now: u64, material: u64) -> Lifetime {
+    Lifetime {
+        issued_at_ms: now,
+        ticket_lifetime_s: 604800,
+        authenticated_at_ms: now,
+        material_lifetime_ms: material,
+    }
+}
+
+fn tickets<const REPLACE: bool>(iterations: u64) {
+    const SLOTS: usize = 32;
+    let material = if REPLACE { SLOTS as u64 - 1 } else { u64::MAX };
+    let mut tickets = Tickets::<[u8; 64], SLOTS>::new();
+    for at in 0..SLOTS {
+        tickets
+            .insert([at as u8; 64], &ticket_lifetime(at as u64, material))
+            .unwrap();
+    }
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for now in SLOTS as u64..SLOTS as u64 + iterations {
+        black_box(&mut tickets).expire(Time(black_box(now)));
+        if REPLACE {
+            black_box(&mut tickets)
+                .insert([now as u8; 64], &ticket_lifetime(now, material))
+                .unwrap();
+        }
+    }
+    print_measurement(started, before, iterations);
+    println!(
+        "{} bytes for {SLOTS} ticket slots with 64-byte values",
+        size_of_val(&tickets)
+    );
+    assert!(tickets.get(SLOTS - 1).is_some());
+}
+
 fn print_measurement(started: Instant, before: usize, iterations: u64) {
     let allocated = ALLOCATIONS.load(Ordering::Relaxed) - before;
     let ns = started.elapsed().as_secs_f64() * 1e9;
@@ -127,6 +165,8 @@ fn main() {
         ),
         "record" => roundtrips(NoCipher, NoCipher, 16, size, iterations),
         "reassembly" => reassemble(iterations),
+        "tickets" => tickets::<false>(iterations),
+        "ticket-replace" => tickets::<true>(iterations),
         "driver" => {
             let started = Instant::now();
             let before = ALLOCATIONS.load(Ordering::Relaxed);
