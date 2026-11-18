@@ -123,7 +123,7 @@ impl World<Buf> for Stand {
         e ^ draw
     }
     fn dh_in_range(&self, _: Group, x: &u64) -> bool {
-        *x >= 1
+        *x > 1
     }
     fn hash(&self, _: &[Field<Buf, u64>]) -> Buf {
         b(&[1; 20])

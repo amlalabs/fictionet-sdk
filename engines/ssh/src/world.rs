@@ -79,7 +79,7 @@ pub trait World<B> {
     fn dh_public(&self, group: Group, draw: u64) -> Self::Num;
     /// `Crypto.modPow e y p`, with the same `y`.
     fn dh_shared(&self, group: Group, draw: u64, e: &Self::Num) -> Self::Num;
-    /// Whether `1 <= x < p`.
+    /// Whether `1 < x < p - 1` (RFC 8268 section 4, amending RFC 4253 section 8).
     fn dh_in_range(&self, group: Group, x: &Self::Num) -> bool;
     /// `Crypto.sha1` of the fields.
     fn hash(&self, fields: &[Field<B, Self::Num>]) -> B;

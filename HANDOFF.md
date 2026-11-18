@@ -1,74 +1,91 @@
-# engine-ssh handoff (2026-11-18, end of round 8; "round 3" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 12; "round 4" of the 2026-11-18 chain)
 
-Branch rebuild/engine-ssh, merged with main eaa84bddbf (a4fe961a8f). Work follows
-crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable, 2026-11-18) in its order. Owner decisions:
-crm/ideas/lane-decisions-20261118.md (all twelve made). The old branch of the same name
+Branch rebuild/engine-ssh. main (64c137f81d) was already merged at the start of this round, so
+no merge. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable, 2026-11-18) in its
+order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch of the same name
 (2026-11-15) is kept as rebuild/engine-ssh-20261115.
 
-## Done in round 8
-- 0ff2bd9bb3, brief correction 2 (Fable finding 4, RFC 4254 5.2, 5.3, 6.6): `bufferFull` holds
-  only for data `process` would append: head admitted, connection service active, and
-  `appendsData` (confirmed, no EOF or CLOSE received, within ownMax, some data inside the
-  window). Rust `buffer_full` / `buffer_full_for` match. Re-proved `inv_receiveData`,
-  `inv_receiveChannel`, `DataRoom`, `inv_process`, `bufferFull_cases`, `full_releases`.
-  Witnesses (SshSatisfiable/Limits.lean): `full_over_window` restated (bufferFull false,
-  `process` and `excessError` both enabled, both disconnect with reason 2), new `full_after_eof`
-  (full buffer, EOF received, more data: `process` enabled, disconnects with reason 2). Rust
-  tests for the three cases.
-- Same commit, brief correction 6: SshRefines/Utf8.lean proves `validUtf8_iff_fromUTF8`
-  (RFC 3629's table = Lean core's `String.fromUTF8?`), no translation imported. The Rust
-  `preamble_ok` checks one RFC 3629 sequence per step (`utf8_lead`, `utf8_tail`).
-  `preamble_refines` is NOT proved (see Next, item 1).
-- 8914fc9377 + 5111198c77, brief correction 1: merged main (5d3e2f1069). specs/endtoend:
-  `SshEndEngine.check` for `.process` now also tests `!bufferFull config s && !requestFull config
-  s`, and `check_sound` passes both premises. No end-to-end statement changed. SshEndEngine,
-  SshEndHistory, SshEndAdapter, SshEndRelease and SshEndControl built on that merge (the control
-  runs pass with globalLimit = requestLimit = 1, so `SshSatisfiable.Config` keeps them).
-- 572e5326ed, brief correction 3 (findings W-3, E2E-SPEC-1, E2E-SPEC-2), see Verdicts.
-  `Crypto.modPow` (with `modPow_eq`), `Config.connection`, `draw_indices_distinct`; `receiveDh`
-  checks e before any exponentiation; Rust `dh_reply` checks e before `dh_public`. Example
-  client e = 4 = g^2. Re-proved: SshReceiveKeys.dh_keys, SshMemory.Kex.kex_receiveDh,
-  SshTransportCapacity, SshOutputCapacity.quiet_dh, SshReadyCapacity, SshWork.Offer.own_dh,
-  SshWork.Reach.key_dh, SshWork.Receive.receiveDhW_value / _work, the protocol run
-  (SshSatisfiable/Protocol.lean: K = 16, digest over (4, 4, 16)).
-- e33aa9f180, brief correction 5: SshRefines/Returns.lean, `answered` and `command_returns`
-  (every application command and drain gets `some` observation; `refuses` takes it as
-  `returns`).
-- a4fe961a8f: merged main eaa84bddbf (benches, core recvbuf, DNS); no SSH file changed.
+## Done in round 12
+- 3291eb5d5b, Fable check finding 1 (ConformingRun let the inbox stall behind one unread
+  channel): `Work.read id`, `workOf (.read id _) = some (.read id)`. `ConformingRun` now needs
+  the work input to run: a refused input of the class (for example a read of zero octets) does
+  not discharge it. All existing conforming runs still prove. New SshReadRelease.lean:
+  `full_wait_ends` (valid config, ConformingRun, `NoticesDrain` = notice room recurs, which a
+  read needs for its `.data` notice; from `bufferFull = true` the run reaches `bufferFull =
+  false` or `closed = true`). The proof covers every EngineStep constructor (`step_steady`).
+- Same commit, Fable finding 2 (`draw_indices_distinct` was pair injectivity): deleted. New
+  SshDraws.lean: `freshOffer_cookie`, `beginExchange_draw`, `localRequestValue_x11`,
+  `localRequest_randomIndex`, `receiveDh_draw` (the reply's f is `modPow 2 (exponent
+  connection randomIndex q) p` at the old counter), `step_randomIndex` and
+  `transition_randomIndex` (every step keeps the counter or moves it by exactly one),
+  `run_draws_increase`, `draws_distinct` (two drawing steps use the same index only in the
+  same run at the same step; across runs only if the connections are equal). The hypothesis
+  that two live connections have different `Config.connection` belongs to the composition in
+  specs/endtoend (not this lane's files).
+- 6a2ec9827f, Fable finding 3: `tick_example` ticks 600000 ms from the constructor state through
+  `tick_refines` and concludes `closed = true` and last notice `.disconnected 14`.
+- (next commit) Astra SSH-D2: DH public values must satisfy 1 < x < p-1 (RFC 8268 section 4,
+  which amends RFC 4253 section 8). Protocol spec `dhValueOk` (protocols/ssh, quoted from RFC
+  8268), engine spec `receiveDh` (e and f), its SshWork copy, Rust `World::dh_in_range` doc,
+  the test and bench worlds. New Rust test `dh_values_outside_the_open_range_fail` (1 and
+  p-1 fail with reason 3, 2 and p-2 pass). The translation is unchanged (the engine calls
+  `dh_in_range`). Whole package and specs/endtoend SshEndAll rebuilt.
+
+## Fable check findings (2026-11-18)
+1. ConformingRun weakening: fixed, 3291eb5d5b (see above).
+2. `draw_indices_distinct` vacuous: fixed, 3291eb5d5b.
+3. `tick_example` only let time pass: fixed for the timeout branch, 6a2ec9827f. OPEN: the
+   rekey-due tick needs a run with send keys, so it waits for `flushTransport_refines` (brief
+   step 4) and the configuration's world (correction 4).
+4. Witness runs take no peer input: OPEN. `run_example` is to be extended after identify with
+   PeerIdentification (a valid "2.0" line, `peerIdentification = some _`), SendGeneric (.Ignore)
+   and Rekey (KEXINIT in `transportReady`, `randomIndex = 1`), with o₂ stated as
+   `.transport (some (.identification config.identification))` and o₄ as the DISCONNECT 11
+   packet. Placed after correction 4 (the brief requires witness runs from `worldOf config`;
+   `Run.worldInst` returns junk for hash, dh_public, dh_in_range, material). `transmitted` and
+   `banner` witnesses need a run through `flushTransport` (brief step 4) or a directly built
+   related state with `Rel`.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
   SSH-1's `requestFull` (cc031368bf). Unchanged.
-- Fable finding 4 (`bufferFull` too wide): confirmed and fixed, 0ff2bd9bb3.
-- E2E-SPEC-1 (draws repeat across connections): confirmed (cookie, exponent and fake X11
-  cookie were indexed by `randomIndex` alone, which starts at 0). Fixed, 572e5326ed:
-  `Config.connection`, draws indexed by `(c.connection, s.randomIndex)`. Owner decision 1 does
-  not touch the index, so it was done alone.
-- E2E-SPEC-2 (example e = 2 = g^1 fails ClientDhOk): confirmed and fixed, 572e5326ed.
-- W-3 (DH powers before the peer check): confirmed and fixed, 572e5326ed.
-- E2E-4 (`Interface.Engine.payloads` has no error result): confirmed
-  (`payloads : List Material → List Nat → Bytes → List Bytes`). Open: it belongs to the packet
-  adapter, which owner decision 9 schedules after the SSH engine finishes.
-- W-4 (work bound in Rust must charge teardown): confirmed. Rust `stop` clears three rings with
-  `Ring::clear`, one pop per occupied slot (at most inboxLimit + readyLimit + transportLimit).
-  Open: no Rust work theorem exists yet; charge it there when one is stated.
-- channelLimit reconciliation: one definition since round 5 (check5's `Config.channelLimit`
-  and `receiveOpen` branch plus this branch's `0 < channelLimit`; `reachable_channel_bound` and
-  `reachable_channels` both kept). Nothing new in main.
+- Fable finding 4 of round 11 (`bufferFull` too wide): confirmed and fixed, 0ff2bd9bb3.
+- E2E-SPEC-1, E2E-SPEC-2, W-3: confirmed and fixed, 572e5326ed.
+- E2E-4: confirmed, open (packet adapter, owner decision 9: after the engine).
+- W-4: confirmed, open until a Rust work bound exists (charge `Ring::clear` at teardown).
+- SSH-D1 (Astra, decisions review): confirmed in part, open.
+  - Confirmed: `splitData` (spec premise `readyRoom`) and Rust `split_data` (`ready_room`) need
+    a spare ready row, so a full ready queue whose head no longer fits after a rekey cannot
+    progress; `outputFailure` excludes data. This belongs to decision 7 (splitData, option B)
+    in the flushService step (brief step 4): emit a fitting prefix in place with a cursor, so
+    no extra row is needed, and prove progress with room for one record and after a rekey.
+  - Needs an owner decision, not implemented: RFC 4254 erratum 3878 (Verified, editorial,
+    2015) says the window is decremented by the data length "length field included" (the
+    4-byte string length). The spec and Rust debit data octets only, which is what deployed
+    implementations do. Adopting the erratum changes window accounting in both directions
+    (a peer that sends exactly the window would exceed it under the erratum's reading), so
+    whether it goes in the protocol spec, or the data-only reading goes in an Observed layer,
+    is the owner's call (owner rule: deviations are a compositional layer).
+- SSH-D2 (DH endpoint values): confirmed and fixed (next commit, see above). The Lean witness
+  world's always-true `dh_in_range` goes with correction 4 (`worldOf`, Laws field
+  `dh_in_range` as `1 < x < p - 1`).
+- SSH-D3: confirmed and already fixed. `bufferFull` holds only for data `process` would append
+  (0ff2bd9bb3), with witnesses `full_over_window` and `full_after_eof` (a full channel and an
+  invalid post-EOF packet still reach the protocol error). Sequence numbers are `UInt32` in
+  the spec (`receiveSequence`, `sendSequence`, wrapping `+ 1`) and `u32` in Rust, so they stay
+  modulo 2^32 across rekeys; the no-overflow assumption of decision 1 applies only to `now`,
+  `transmitted` and `randomIndex`. The rest of D3 is the brief's order (shared layer, then
+  receive/process, then the session trace).
+- channelLimit reconciliation: one definition since round 5. Nothing new in main.
 
 ## Checks
-- At 572e5326ed / e33aa9f180: cargo test, clippy -D warnings, fmt, `cargo xtask aeneas
-  --check`, `lake build --wfail` of the whole engines/ssh/verification package (4300 jobs, no
-  sorry). Axioms of every `*_refines`, `command_returns`, `validUtf8_iff_fromUTF8`: propext,
-  Classical.choice, Quot.sound.
-- NOT yet run to completion this round: main's gate and specs/endtoend after 572e5326ed. The
-  env switched mid-round to a private Aeneas checkout (aeneas-private/...engine-ssh), which
-  rebuilds every core translation. Three end-to-end builds and the gate were OOM-killed by the
-  shared slice (the gate scope peaked at 16G, under its own 20G cap; journalctl shows
-  'oom-kill'). Before that, SshEndEngine/History/Adapter/Release/Control built on the first
-  merge. First thing next round: `gate.sh` (it builds specs/endtoend too). Stale generated
-  manifests that pinned engine-ssh-target/lean-backend were moved (not deleted) to
-  manifest-backups/engine-ssh-<stamp>/ so the gate stops refusing the private library.
+- At the D2 commit: cargo test (all pass, including the new DH test), clippy -D warnings, fmt,
+  `cargo xtask aeneas --check` (up to date), `lake build --wfail` of the whole package (4306
+  jobs), specs/endtoend SshEndAll. `#print axioms` of `full_wait_ends`, `step_randomIndex`,
+  `receiveDh_draw`, `draws_distinct`, `tick_example`: propext, Classical.choice, Quot.sound.
+- main's gate (`cargo xtask verify`) was not run this round: the round header says never use
+  the Mac, and earlier local gates were OOM-killed in xtask's own scope. Run it first next
+  round if the slice has room (`gate.sh`).
 
 ## Spec inputs (33)
 - Rust and a two-sided step theorem (13): identify, peerIdentification,
@@ -80,33 +97,24 @@ crm/ideas/lane-decisions-20261118.md (all twelve made). The old branch of the sa
 - Neither: none.
 
 ## Next, in the brief's order
-1. preamble_refines (correction 6). Needed: a Lean `utf8_lead_spec` (the nine table rows),
-   the loop lemma `preamble_ok_loop text len pos = ok (validUtf8 (drop pos) && 10 ∉ drop pos
-   && 13 ∉ drop pos)` by strong induction on `len - pos` (one step per sequence; CR and LF are
-   single bytes, so only lead bytes need the check), `starts_ssh_spec` (`take 4 = "SSH-"`),
-   then `preamble_refines` in Sends.lean like `banner_refines`, using
-   `validUtf8_iff_fromUTF8`.
-2. Correction 4: `Laws` has fields only for methods the proved steps call, and
-   `Run.worldInst` returns junk for the rest (`hash := []`, `dh_public := 2`,
-   `material := emptyMaterial`). Write `Octets`, `worldOf c`, `accountsOf c`, `modelOf c` and
-   `laws_worldOf` (brief, Lean statements item 1), one `Laws` field per method of
-   `world::World`, `world::Accounts`, `world::Bytes`. The DH fields: `dh_public w g d` reads as
-   `c.crypto.modPow 2 (c.crypto.exponent c.connection d (q g)) (p g)`, `dh_shared` likewise
-   with e, `dh_in_range` as `1 ≤ x < p`. Replace `model.bytes := take Usize.max`.
-3. Shared layer (brief step 2): Slab get/get_mut/insert/remove/key_at/position specs, Ring
-   front/front_mut/push_front, Ordered push/get/get_mut/remove, `find_channel_spec`,
-   `put_channel_view`, `find_opening_spec`, `spare.len + channels.len ≤ channel_limit` in Wf,
-   `command_refines`, push lemmas with room from the reachable bounds.
-4. Then the forks of the brief's table: Commands (15 inputs), Transport (flushes, receive),
-   Process.
-5. Owner decision 7 (splitData, option B) is made: add to `Config.Valid` that data encodes in
-   at most its length plus 13 octets, add the premise that the whole message does not fit, and
-   fix the cut at `sendPayloadLimit − 13`; the Rust computes the cut from
-   `send_payload_limit`. Not done yet: it belongs with the flushService proof (brief step 4).
-6. Owner decision 1 (supported domain, machine limits as a hypothesis on the run, fail-closed
-   refusal): for the closing theorem (brief step 7). TickFits, ReportFits and DrawFits become
-   that hypothesis.
-7. Adapter (E2E-4 with it) after the engine (owner decision 9).
+1. Gate (`gate.sh`) once the slice has room.
+2. preamble_refines (correction 6): a Lean `utf8_lead_spec` (the nine table rows), the loop
+   lemma `preamble_ok_loop text len pos = ok (validUtf8 (drop pos) && 10 ∉ drop pos && 13 ∉
+   drop pos)` by strong induction on `len - pos`, `starts_ssh_spec`, then `preamble_refines` in
+   Sends.lean like `banner_refines`, through `validUtf8_iff_fromUTF8`.
+3. Correction 4: `Octets`, `worldOf c`, `accountsOf c`, `modelOf c`, `laws_worldOf`; one `Laws`
+   field per method of `world::World`, `world::Accounts`, `world::Bytes` (DH fields through
+   `Crypto.modPow` and `Config.connection`; `dh_in_range` as `1 < x < p - 1`); replace
+   `model.bytes := take Usize.max`. Then Fable finding 4's witness runs on `worldOf config`.
+4. Shared layer (brief step 2): Slab/Ring/Ordered specs, `find_channel_spec`,
+   `put_channel_view`, `find_opening_spec`, `spare + channels ≤ channel_limit` in Wf,
+   `command_refines`, push lemmas.
+5. The forks: Commands (15 inputs), Transport (flushes with decision 7 option B and SSH-D1's
+   in-place prefix, receive), Process. Then closing under decision 1, then the adapter (E2E-4).
+6. Owner decision needed: erratum 3878 (SSH-D1, above).
+7. W-4 open until a Rust work bound exists.
+8. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
+9. Lints: rebuild/lints is not in main.
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
@@ -116,13 +124,11 @@ crm/ideas/lane-decisions-20261118.md (all twelve made). The old branch of the sa
 ## Named hypotheses left
 TickFits (clock), ReportFits (adapter's byte report), DrawFits (one random draw per exchange).
 
-## Measured (unchanged since round 6; perf instructions:u, R = 20000)
-receive-1/1460 862, flood-1/1460 825, send-1/1460 679 instructions per message. Ssh is 984
-bytes. Benchmarks move to divan (now in main) in a later round.
-
 ## Rules followed
 Lean under systemd-run --slice=fictionet-lean.slice MemoryMax=20G; cargo MemoryMax=12G;
 CARGO_TARGET_DIR=engine-ssh-target. Scripts in ../engine-ssh-scratch (each cds into the
 worktree before sourcing cand6j-env.sh): lakeb.sh (one target), lakeall.sh (whole package),
 lakeend.sh (specs/endtoend targets), leanfile.sh (one file against built imports), gate.sh,
-rustchecks.sh, translate.sh. Do not import Mathlib modules the package does not already use.
+rustchecks.sh, translate.sh. Do not wait on `pgrep lake`: other lanes' builds match it.
+Nested `by` blocks inside `first | exact ...` alternatives do not backtrack on failure; use
+tactic alternatives (`(left; simp; done)`).
