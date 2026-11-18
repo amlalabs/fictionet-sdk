@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Kind
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_show_event_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

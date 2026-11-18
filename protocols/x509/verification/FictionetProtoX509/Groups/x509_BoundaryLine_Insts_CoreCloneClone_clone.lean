@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.parse_Span_Insts_CoreCloneClone_clone
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreCloneClone_clone
 public import FictionetProtoX509.Groups.core_result_Result_Insts_CoreCloneClone_clone
 public import FictionetProtoX509.Groups.x509_Error
+public import FictionetProtoX509.Groups.x509_BoundaryLine
 public import FictionetProtoX509.Groups.x509_PemEvent
 public import FictionetProtoX509.Groups.x509_PemEvent_Insts_CoreCloneClone_clone
 @[expose] public section
@@ -28,6 +29,13 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_x509
+/-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BoundaryLine}::clone]:
+    Source: 'protocols/x509/src/x509.rs'
+    Visibility: public -/
+def x509.BoundaryLine.Insts.CoreCloneClone.clone
+  (self : x509.BoundaryLine) : Result x509.BoundaryLine := do
+  ok self
+
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PemBlocks}::clone]:
     Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
@@ -36,22 +44,16 @@ def x509.PemBlocks.Insts.CoreCloneClone.clone
   let i ← lift (core.clone.impls.CloneU8.clone self.state)
   let i1 ← lift (core.clone.impls.CloneUsize.clone self.position)
   let i2 ← lift (core.clone.impls.CloneUsize.clone self.line_len)
-  let i3 ← lift (core.clone.impls.CloneUsize.clone self.prefix)
-  let b ← lift (core.clone.impls.CloneBool.clone self.discard)
-  let i4 ← lift (core.clone.impls.CloneUsize.clone self.label_start)
-  let i5 ← lift (core.clone.impls.CloneUsize.clone self.label_len)
-  let i6 ← lift (core.clone.impls.CloneUsize.clone self.dashes)
-  let b1 ← lift (core.clone.impls.CloneBool.clone self.separator)
-  let b2 ← lift (core.clone.impls.CloneBool.clone self.suffix)
+  let bl ← x509.BoundaryLine.Insts.CoreCloneClone.clone self.boundary
   let a ←
     core.array.CloneArray.clone fictionet_codec.parse.Span.Insts.CoreCloneClone
       self.labels
-  let i7 ← lift (core.clone.impls.CloneU32.clone self.bits)
-  let i8 ← lift (core.clone.impls.CloneU8.clone self.have)
-  let i9 ← lift (core.clone.impls.CloneU8.clone self.pads)
-  let b3 ← lift (core.clone.impls.CloneBool.clone self.padded)
-  let i10 ← lift (core.clone.impls.CloneUsize.clone self.count)
-  let i11 ← lift (core.clone.impls.CloneUsize.clone self.frame_len)
+  let i3 ← lift (core.clone.impls.CloneU32.clone self.bits)
+  let i4 ← lift (core.clone.impls.CloneU8.clone self.have)
+  let i5 ← lift (core.clone.impls.CloneU8.clone self.pads)
+  let b ← lift (core.clone.impls.CloneBool.clone self.padded)
+  let i6 ← lift (core.clone.impls.CloneUsize.clone self.count)
+  let i7 ← lift (core.clone.impls.CloneUsize.clone self.frame_len)
   let o ←
     core.option.Option.Insts.CoreCloneClone.clone
       (core.result.Result.Insts.CoreCloneClone
@@ -63,20 +65,14 @@ def x509.PemBlocks.Insts.CoreCloneClone.clone
       state := i,
       position := i1,
       line_len := i2,
-      «prefix» := i3,
-      discard := b,
-      label_start := i4,
-      label_len := i5,
-      dashes := i6,
-      separator := b1,
-      suffix := b2,
+      boundary := bl,
       labels := a,
-      bits := i7,
-      «have» := i8,
-      pads := i9,
-      padded := b3,
-      count := i10,
-      frame_len := i11,
+      bits := i3,
+      «have» := i4,
+      pads := i5,
+      padded := b,
+      count := i6,
+      frame_len := i7,
       out := o
     }
 
@@ -85,6 +81,22 @@ def x509.PemBlocks.Insts.CoreCloneClone.clone
 @[reducible]
 def x509.PemBlocks.Insts.CoreCloneClone : core.clone.Clone x509.PemBlocks := {
   clone := x509.PemBlocks.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BoundaryLine}]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[reducible]
+def x509.BoundaryLine.Insts.CoreCloneClone : core.clone.Clone x509.BoundaryLine
+  := {
+  clone := x509.BoundaryLine.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::BoundaryLine}]
+    Source: 'protocols/x509/src/x509.rs' -/
+@[reducible]
+def x509.BoundaryLine.Insts.CoreMarkerCopy : core.marker.Copy x509.BoundaryLine
+  := {
+  cloneInst := x509.BoundaryLine.Insts.CoreCloneClone
 }
 
 end fictionet_proto_x509

@@ -9,7 +9,7 @@
 
 use fictionet_codec::parse::Span;
 
-/// The packet_length and padding_length fields: 5 bytes (RFC 4253 section 6).
+/// The `packet_length` and `padding_length` fields: 5 bytes (RFC 4253 section 6).
 pub const HEADER_LEN: usize = 5;
 
 /// "There MUST be at least four bytes of padding" (RFC 4253 section 6).
@@ -26,7 +26,7 @@ pub const MIN_PACKET: u64 = 16;
 /// block size or 8, whichever is larger" (RFC 4253 section 6).
 pub const MIN_ALIGN: u64 = 8;
 
-/// One more than the largest packet_length: it is a uint32.
+/// One more than the largest `packet_length`: it is a uint32.
 const LENGTH_LIMIT: u64 = 0x1_0000_0000;
 
 /// The MAC of one direction in one key epoch, keyed: `mac = MAC(key,
@@ -55,7 +55,9 @@ impl PacketMac for NoMac {
 /// for a stream cipher) and the MAC length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Framing {
+    /// Cipher block size in bytes. A stream cipher can use zero.
     pub block: usize,
+    /// Length of the trailing MAC tag in bytes.
     pub mac_len: usize,
 }
 
@@ -68,13 +70,14 @@ impl Framing {
 }
 
 /// The packet alignment: the block size or 8, whichever is larger.
-pub fn align(framing: &Framing) -> u64 {
+#[must_use]
+pub const fn align(framing: &Framing) -> u64 {
     let block = framing.block as u64;
     if block < MIN_ALIGN { MIN_ALIGN } else { block }
 }
 
 /// The smallest packet size: 16 or the block size, whichever is larger.
-fn smallest(framing: &Framing) -> u64 {
+const fn smallest(framing: &Framing) -> u64 {
     let block = framing.block as u64;
     if block < MIN_PACKET {
         MIN_PACKET
@@ -85,14 +88,14 @@ fn smallest(framing: &Framing) -> u64 {
 
 /// The shortest packet for `payload` bytes before alignment: at least four
 /// bytes of padding, and at least the smallest packet size.
-fn floor(framing: &Framing, payload: u64) -> u64 {
+const fn floor(framing: &Framing, payload: u64) -> u64 {
     let total = payload + HEADER_LEN as u64 + MIN_PADDING;
     let least = smallest(framing);
     if total < least { least } else { total }
 }
 
 /// The least multiple of `step` that is at least `total`.
-fn round_up(total: u64, step: u64) -> u64 {
+const fn round_up(total: u64, step: u64) -> u64 {
     let over = total % step;
     if over == 0 {
         total
@@ -101,11 +104,12 @@ fn round_up(total: u64, step: u64) -> u64 {
     }
 }
 
-/// The length of the unencrypted packet carrying `payload_len` payload bytes
-/// with the least padding the rules allow, or `None` when no packet within
-/// `peer_max` bytes (MAC included) carries it. The least padding is the
-/// best: any allowed packet is at least this long.
-pub fn packet_len(framing: &Framing, peer_max: usize, payload_len: usize) -> Option<usize> {
+/// Returns the shortest unencrypted packet length for the payload.
+///
+/// Returns `None` if the payload cannot fit within `peer_max` bytes,
+/// including the MAC.
+#[must_use]
+pub const fn packet_len(framing: &Framing, peer_max: usize, payload_len: usize) -> Option<usize> {
     let payload = payload_len as u64;
     if payload >= LENGTH_LIMIT {
         return None;
@@ -127,14 +131,16 @@ pub fn packet_len(framing: &Framing, peer_max: usize, payload_len: usize) -> Opt
     Some(total as usize)
 }
 
-/// Bound a received packet before collecting its body. `packet_length` is
-/// the decrypted four-byte header field; the returned length includes that
+/// Bounds a received packet before collecting its body.
+///
+/// `packet_length` is the decrypted four-byte header field; the returned length includes that
 /// field and excludes the MAC. Reject lengths that cannot contain the
 /// padding-length byte, violate cipher alignment, or exceed `limit` with
 /// the MAC included (RFC 4253 sections 6 and 6.1).
 ///
 /// This does not authenticate the header. The completed decrypted packet
 /// and its MAC must still pass `open` before any payload is delivered.
+#[must_use]
 pub fn received_len(framing: &Framing, limit: usize, packet_length: u32) -> Option<usize> {
     let total = u64::from(packet_length) + 4;
     if total < HEADER_LEN as u64 {
@@ -152,9 +158,11 @@ pub fn received_len(framing: &Framing, limit: usize, packet_length: u32) -> Opti
     Some(total as usize)
 }
 
-/// Seal one packet in place. `bytes` holds the payload at offset 5 and the
+/// Seals one packet in place.
+///
+/// `bytes` holds the payload at offset 5 and the
 /// padding pool right after it: the padding is the start of the pool. Writes
-/// packet_length and padding_length into the first five bytes and the MAC
+/// `packet_length` and `padding_length` into the first five bytes and the MAC
 /// into `tag`, and returns the length of the unencrypted packet. `None`
 /// when no packet within `peer_max` carries the payload (`packet_len`), when
 /// `bytes` cannot hold the padding, or when `tag` is not the MAC length.
@@ -186,10 +194,12 @@ pub fn seal<M: PacketMac>(
     Some(total)
 }
 
-/// Open one decrypted packet with its MAC: the payload's span in `bytes`,
+/// Opens one decrypted packet and checks its MAC.
+///
+/// Returns the payload's span in `bytes`,
 /// or `None` when the packet is refused. A packet is refused when it is
-/// shorter than its header, when packet_length is not the rest of the
-/// packet, when padding_length exceeds what follows the header, when it is
+/// shorter than its header, when `packet_length` is not the rest of the
+/// packet, when `padding_length` exceeds what follows the header, when it is
 /// not aligned ("This constraint MUST be enforced, even when using stream
 /// ciphers"), when packet and MAC exceed `limit`, or when the MAC does not
 /// match (RFC 4253 sections 6, 6.4). The padding and minimum size rules bind
@@ -206,10 +216,10 @@ pub fn open<M: PacketMac>(
     if total < HEADER_LEN {
         return None;
     }
-    let length = (bytes[0] as u64) * 0x100_0000
-        + (bytes[1] as u64) * 0x1_0000
-        + (bytes[2] as u64) * 0x100
-        + (bytes[3] as u64);
+    let length = u64::from(bytes[0]) * 0x100_0000
+        + u64::from(bytes[1]) * 0x1_0000
+        + u64::from(bytes[2]) * 0x100
+        + u64::from(bytes[3]);
     if length + 4 != total as u64 {
         return None;
     }
@@ -217,7 +227,7 @@ pub fn open<M: PacketMac>(
     if padding > total - HEADER_LEN {
         return None;
     }
-    if (total as u64) % align(framing) != 0 {
+    if !(total as u64).is_multiple_of(align(framing)) {
         return None;
     }
     if tag.len() != framing.mac_len {
@@ -275,7 +285,11 @@ mod tests {
                 for payload in [0, 1, 31, 1024, 32768] {
                     let total = packet_len(&framing, 35000, payload).unwrap();
                     assert_eq!(
-                        received_len(&framing, 35000, (total - 4) as u32),
+                        received_len(
+                            &framing,
+                            35000,
+                            u32::try_from(total - 4).expect("test packet length fits u32")
+                        ),
                         Some(total)
                     );
                 }
@@ -293,7 +307,7 @@ mod tests {
                 .iter()
                 .fold(sequence, |a, b| a.wrapping_add(u32::from(*b)));
             for (i, t) in tag.iter_mut().enumerate() {
-                *t = (sum >> (8 * (i % 4))) as u8;
+                *t = sum.to_le_bytes()[i % 4];
             }
         }
 
@@ -307,7 +321,7 @@ mod tests {
     fn sealed(framing: &Framing, payload: &[u8], sequence: u32) -> (Vec<u8>, Vec<u8>) {
         let mut packet = vec![0u8; HEADER_LEN];
         packet.extend_from_slice(payload);
-        packet.extend((0..255).map(|i| i as u8 ^ 0x5a));
+        packet.extend((0..255u8).map(|i| i ^ 0x5a));
         let mut tag = vec![0u8; framing.mac_len];
         let total = seal(
             framing,
@@ -328,20 +342,23 @@ mod tests {
         for block in [0, 8, 16, 32] {
             for mac_len in [0, 12, 20, 32] {
                 let framing = Framing { block, mac_len };
-                for len in [0, 1, 2, 3, 6, 7, 11, 15, 16, 17, 100, 1000, 32768] {
-                    let payload: Vec<u8> = (0..len).map(|i| (i * 7) as u8).collect();
+                for len in [0u32, 1, 2, 3, 6, 7, 11, 15, 16, 17, 100, 1000, 32768] {
+                    let payload: Vec<u8> = (0..len).map(|i| (i * 7).to_le_bytes()[0]).collect();
                     let (packet, tag) = sealed(&framing, &payload, 9);
-                    let padding = packet[4] as usize;
+                    let padding = usize::from(packet[4]);
                     assert!(padding >= 4);
-                    assert!(packet.len() % block.max(8) == 0);
+                    assert_eq!(packet.len() % block.max(8), 0);
                     assert!(packet.len() >= block.max(16));
                     assert!(padding < block.max(8) + 4 || packet.len() == block.max(16));
-                    assert!(
-                        u32::from_be_bytes([packet[0], packet[1], packet[2], packet[3]]) as usize
-                            == packet.len() - 4
+                    assert_eq!(
+                        usize::try_from(u32::from_be_bytes([
+                            packet[0], packet[1], packet[2], packet[3]
+                        ]))
+                        .expect("test packet length fits usize"),
+                        packet.len() - 4
                     );
                     let span = open(&framing, &SumMac, 35000, 9, &packet, &tag).expect("opens");
-                    assert!(packet[span.start..span.end] == payload[..]);
+                    assert_eq!(packet[span.start..span.end], payload[..]);
                     assert!(
                         open(&framing, &SumMac, 35000, 10, &packet, &tag).is_none() || mac_len == 0
                     );
@@ -372,7 +389,7 @@ mod tests {
         );
         assert!(open(&framing, &SumMac, 35000, 3, &packet, &tag[..19]).is_none());
         let mut bad = packet.clone();
-        bad[4] = (packet.len() - 4) as u8;
+        bad[4] = u8::try_from(packet.len() - 4).expect("test padding fits u8");
         assert!(open(&framing, &SumMac, 35000, 3, &bad, &tag).is_none());
         let mut bad = packet.clone();
         bad[3] ^= 1;

@@ -40,16 +40,40 @@ def x509.PemBlocks.count_byte
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let line_end ←
-      match byte with
-      | 13#uscalar => ok true
-      | 10#uscalar => ok true
-      | _ => ok false
     let i ← x509.MAX_PEM_LINE
-    if (¬ line_end) && (val > i)
+    if val > i
     then
-      ok (core.result.Result.Err x509.Error.Limit,
-        { self with line_len := val })
+      let b ←
+        match byte with
+        | 13#uscalar => ok true
+        | 10#uscalar => ok true
+        | _ => ok false
+      if b
+      then
+        if self.state = 0#u8
+        then ok (core.result.Result.Ok (), { self with line_len := val })
+        else
+          let o1 ← lift (Usize.checked_add self.frame_len 1#usize)
+          let r1 ← core.option.Option.ok_or o1 x509.Error.Limit
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let i1 ← x509.MAX_PEM_FRAME
+            if val1 > i1
+            then
+              ok (core.result.Result.Err x509.Error.Limit,
+                { self with line_len := val, frame_len := val1 })
+            else
+              ok (core.result.Result.Ok (),
+                { self with line_len := val, frame_len := val1 })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame x509.Error) residual
+            ok (r2, { self with line_len := val })
+      else
+        ok (core.result.Result.Err x509.Error.Limit,
+          { self with line_len := val })
     else
       if self.state = 0#u8
       then ok (core.result.Result.Ok (), { self with line_len := val })
@@ -105,11 +129,11 @@ def x509.PemBlocks.advance_byte
       else
         if self1.state = 0#u8
         then
-          if self1.discard
+          if self1.boundary.discard
           then ok (core.result.Result.Ok none, self1)
           else
             let (r2, self2) ←
-              x509.PemBlocks.boundary self1 byte self.position
+              x509.PemBlocks.impl.boundary self1 byte self.position
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -121,11 +145,18 @@ def x509.PemBlocks.advance_byte
                   (core.convert.FromSame x509.Error) residual
               ok (r3, self2)
         else
-          let i ←
-            if ((self1.state = 1#u8) && (self1.line_len = 1#usize)) && (byte =
-              45#u8)
-            then ok 2#u8
-            else ok self1.state
+          let b1 ←
+            match self1.state with
+            | 1#uscalar =>
+              match self1.line_len.val with
+              | 1 => match byte with
+                     | 45#uscalar => ok true
+                     | _ => ok false
+              | _ => ok false
+            | _ => ok false
+          let i ← if b1
+                    then ok 2#u8
+                    else ok self1.state
           if i = 2#u8
           then
             x509.PemBlocks.end_boundary { self1 with state := i } byte

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoSsh.Groups.ident_NotNul
-public import FictionetProtoSsh.Groups.ident_VersionChar
+public import FictionetProtoSsh.Groups.ident_version_character
 public import FictionetProtoSsh.Groups.ident_run
 public import FictionetProtoSsh.Groups.ident_IdentMode
 public import FictionetProtoSsh.Groups.ident_IdentError
@@ -101,15 +101,16 @@ def ident.read_line
   Result (core.result.Result (ident.Ident × Std.Usize) ident.IdentError)
   := do
   let r ← ident.strip_cr mode bytes lf
-  match r with
-  | core.result.Result.Ok «end» =>
-    let b ← ident.starts_ssh bytes 0#usize «end»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let b ← ident.starts_ssh bytes 0#usize val
     if b
     then
-      let o ← ident.quick_body bytes «end»
+      let o ← ident.quick_body bytes val
       match o with
       | none =>
-        let r1 ← ident.parse_body bytes «end» client
+        let r1 ← ident.parse_body bytes val client
         match r1 with
         | core.result.Result.Ok found =>
           let i ← lf + 1#usize
@@ -119,6 +120,9 @@ def ident.read_line
         let i ← lf + 1#usize
         ok (core.result.Result.Ok (found, i))
     else ok (core.result.Result.Err ident.IdentError.NotIdent)
-  | core.result.Result.Err error => ok (core.result.Result.Err error)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (ident.Ident × Std.Usize) (core.convert.FromSame ident.IdentError)
+      residual
 
 end fictionet_proto_ssh

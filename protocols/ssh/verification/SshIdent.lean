@@ -209,8 +209,18 @@ theorem body_drop (l : List U8) (e : Nat) : ((octs l).take e).drop 4 = octs (l.s
 theorem version_has (b : U8) :
     ident.VersionChar.Insts.Fictionet_codecAsciiClass.has b =
       ok (versionChar (oct b)) := by
-  unfold ident.VersionChar.Insts.Fictionet_codecAsciiClass.has versionChar isVisible
-  congr 1
+  unfold ident.VersionChar.Insts.Fictionet_codecAsciiClass.has ident.version_character
+  have hne : (oct b != (45 : UInt8)) = (b != 45#u8) := oct_ne b 45#u8
+  simp only [versionChar, isVisible, hne, UInt8.le_iff_toNat_le, oct_toNat, UScalar.le_equiv]
+  repeat' split
+  all_goals simp_all [bne_iff_ne]
+  all_goals
+    first
+    | omega
+    | intro _
+      apply UScalar.eq_of_val_eq
+      change b.val = 45
+      omega
 
 /-- `ascii.leading` over `VersionChar` reaches the end exactly when every
 byte is a version character. -/
@@ -812,8 +822,9 @@ theorem read_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (lf : Usize) 
   have hacc : (acceptsOf client).contains (nm "2.0") = true := by cases client <;> decide
   unfold ident.read_line readBody
   step with strip_cr_spec mode bytes lf h
-  split
-  · rename_i e
+  cases r with
+  | Ok e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     obtain ⟨hel, hst⟩ := r_post
     rw [hst]
     simp only
@@ -852,7 +863,14 @@ theorem read_line_spec (mode : ident.IdentMode) (bytes : Slice U8) (lf : Usize) 
       rw [hf] at b_post
       rw [← b_post]
       simp [WP.spec_ok, errOf, ErrIn]
-  · rename_i er
+  | Err er =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have residual :
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (ident.Ident × Usize) (core.convert.FromSame ident.IdentError)
+          (.Err er) = ok (.Err er) := by
+      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    rw [residual]
     simp only at r_post
     rw [r_post]
     simp only [WP.spec_ok]
@@ -1182,23 +1200,30 @@ theorem recv_server_ident_loop_spec (mode : ident.IdentMode) (bytes : Slice U8) 
           rw [hrec, preamble_empty, hsv, h6, List.drop_drop]
           simp only [identOf, h5, spanOf_drop bytes.val i.proto a.val s1 h1 h2,
             spanOf_drop bytes.val i.software a.val s2 h3 h4]
-        simp only
-        split
-        · rename_i hci
+        dsimp only
+        cases hci : i.comments with
+        | none =>
+          simp only [core.option.Option.map_none, bind_ok]
           step with shift_spec i.proto a hp1 (by omega) as ⟨q1, hq1, hq1'⟩
           step with shift_spec i.software a hs1 (by omega) as ⟨q2, hq2, hq2'⟩
           step as ⟨n1, hn1⟩
           exact hfin q1 q2 none n1 hq1 hq1' hq2 hq2' (by rw [hci]; rfl)
             hn1
-        · rename_i sp hci
+        | some sp =>
+          simp only [core.option.Option.map_some,
+            ident.recv_server_ident.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once]
           obtain ⟨hc1, hc2⟩ := hcomm sp hci
-          step with shift_spec sp a hc1 (by omega) as ⟨q3, hq3, hq3'⟩
+          have shifted : (do
+              let position ← ident.shift sp a
+              ok (some position)) ⦃ cm =>
+                cm.map (spanOf bytes.val) = (some sp).map (spanOf (bytes.val.drop a.val)) ⦄ := by
+            step with shift_spec sp a hc1 (by omega) as ⟨q, hq, hq'⟩
+            simp only [Option.map_some, spanOf_drop bytes.val sp a.val q hq hq']
+          step with shifted as ⟨cm, hcm⟩
           step with shift_spec i.proto a hp1 (by omega) as ⟨q1, hq1, hq1'⟩
           step with shift_spec i.software a hs1 (by omega) as ⟨q2, hq2, hq2'⟩
           step as ⟨n1, hn1⟩
-          exact hfin q1 q2 (some q3) n1 hq1 hq1' hq2 hq2'
-            (by rw [hci]; simp only [Option.map_some, spanOf_drop bytes.val sp a.val q3 hq3 hq3'])
-            hn1
+          exact hfin q1 q2 cm n1 hq1 hq1' hq2 hq2' (by rw [hci]; exact hcm) hn1
     · obtain ⟨hrec, hin⟩ := r_post
       have hsv : s.val = bytes.val.drop a.val := s_post
       cases er
@@ -1331,7 +1356,10 @@ theorem comments_len_spec (comments : Option (Slice U8)) :
     · rename_i hlt
       have htl : t.length < 255 := by scalar_tac
       step with run_all ident.CommentByte.Insts.Fictionet_codecAsciiClass
-        (fun b => (b != 0#u8) && (b != 10#u8)) (fun _ => rfl) t as ⟨i1, hi1⟩
+        (fun b => (b != 0#u8) && (b != 10#u8))
+        (fun b => by
+          change (if b != 0#u8 then ok (b != 10#u8) else ok false) = _
+          cases b != 0#u8 <;> simp) t as ⟨i1, hi1⟩
       rw [comment_all_iff] at hi1
       split
       · rename_i hne

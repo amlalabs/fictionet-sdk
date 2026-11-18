@@ -5,11 +5,13 @@ use fictionet_codec::{Flaw, layout};
 /// The header takes 8 octets (RFC 768 Format).
 pub const HEADER_LEN: usize = 8;
 
+/// Failure to read or write a UDP header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     /// Length is below 8: "the minimum value of the length is eight"
     /// (RFC 768 Fields).
     Length,
+    /// The encoded header does not have the expected wire shape.
     Shape(Flaw),
 }
 
@@ -23,9 +25,13 @@ layout! {
     /// The four 16-bit fields of the header, in network order (RFC 768
     /// Format). Length counts the header and the data.
     pub struct Header else Error {
+        /// Sending port. Zero indicates that a source port was omitted.
         source: u16 be,
+        /// Receiving port.
         destination: u16 be,
+        /// Byte length of the header and payload.
         length: u16 be where { length >= 8, else Error::Length },
+        /// Checksum carried by the datagram.
         checksum: u16 be,
     }
 }
@@ -50,8 +56,9 @@ mod tests {
                 let bytes = emit_in(Header::emitter(&header, &[])?, 1);
                 let theirs =
                     etherparse::UdpHeaderSlice::from_slice(&bytes).map_err(|_| Error::Length)?;
-                assert!(theirs.length() == length);
-                assert!(theirs.source_port() == header.source && theirs.checksum() == checksum);
+                assert_eq!(theirs.length(), length);
+                assert_eq!(theirs.source_port(), header.source);
+                assert_eq!(theirs.checksum(), checksum);
                 assert!(
                     same_however_cut(Header::parser, &bytes)?
                         .into_iter()
@@ -69,7 +76,8 @@ mod tests {
                 parser.step(Time(0), &mut piece);
                 let left = piece.len();
                 parser.step(Time(1), &mut piece);
-                assert!(left == 9 && piece.len() == left);
+                assert_eq!(left, 9);
+                assert_eq!(piece.len(), left);
             }
         }
         Ok(())

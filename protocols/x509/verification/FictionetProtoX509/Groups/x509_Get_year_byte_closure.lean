@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoX509.Groups.core_num_U8_is_ascii_digit
 public import FictionetProtoX509.Groups.core_option_Option_and_then
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
