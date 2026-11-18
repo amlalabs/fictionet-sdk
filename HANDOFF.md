@@ -91,9 +91,15 @@ TlsQuicInterface). It has:
   brief's form without that premise is false), `EventStep.sent_step`,
   `EventStep.took_receive`, `encode_inj_encodable`; `encode_frame`,
   `encode_inj`, `encode_type_eq` moved here from the example file.
-- Left: re-prove `clientService`, `ticketService`/`plainService`/
-  `sentinelService` and `handshakeService` (TlsQuicServiceExample) against
-  the checked steps; the handshake service needs a server-certificate X.509
+- `quic-wip/TlsQuicServiceExample.lean` (does not build yet): the
+  `receiveLevel` field proofs are gone, the `fresh` proofs use
+  `FreshState`, and `clientService`'s send step uses `quicSendChecks` and
+  `quicEncodable`. Its receive step needs `clientTookChecks` (the client's
+  checks of the example ServerHello); the staged simp leaves only the
+  key-share existential, whose witness is `[⟨29, publicValue 29⟩]`.
+- Left: finish `clientService`, then `ticketService`/`plainService`/
+  `sentinelService` (server: took ClientHello, sent ServerHello, EE,
+  Finished, ticket, each with its checks) and `handshakeService`; the handshake service needs a server-certificate X.509
   fixture that authenticates under some trust store and `clientFin` set to
   the engine's own verify_data. Then the negative example (a Finished with
   one flipped octet: no `took`, and `RefusedWith … 51`), `#print axioms`,
