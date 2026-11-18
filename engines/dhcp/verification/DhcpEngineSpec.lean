@@ -2418,9 +2418,14 @@ stays unbounded, as RFC 2131 states it. The Interface lets a client
 implementation name the configurations it takes (`Client.supports`) and
 the actions it takes from a state (`Client.admits`), and the obligations
 hold under them. Outside them the implementation refuses (fail closed),
-which its own step theorem states. Only machine limits may be left out:
-`ClientObligations.admitsRealistic` makes every implementation take
-every action of a realistic run (`ClientRealistic`, `ClientAction.Fits`). -/
+which its own step theorem states. Only machine and representation
+limits may be left out. `ClientObligations.supportsRealistic` makes every
+implementation take every sound configuration a machine can hold
+(`ClientConfig.Fits`), and `ClientObligations.admitsRealistic` every
+action of a realistic run whose data fits (`ClientRealistic`,
+`ClientAction.Fits`). The domain leaves out the clock and counters past
+the machine's, data larger than a machine holds, and a saved lease that
+was not made under the same configuration (`LeaseFits`). -/
 
 /-- The milliseconds a client action moves the clock. -/
 def tickOf : ClientAction → Nat
@@ -2438,10 +2443,13 @@ def ClientRealistic (acts : List ClientAction) : Prop :=
   acts.length ≤ 2 ^ 58 ∧ ticks acts ≤ 2 ^ 61
 
 /-- A lease a client can hold (decision 1): its configuration is what an
-ACK it can receive configures (`configured`, RFC 2131 section 4.4.1, RFC
-2132), for some address, and its times are 64-bit millisecond values.
-A saved lease handed to `boot` (RFC 2131 sections 3.2 and 3.7) comes
-from an earlier boot of the same client, so it has this form. -/
+ACK it can receive configures under `c` (`configured`, RFC 2131 section
+4.4.1, RFC 2132), for some address, and its times are 64-bit millisecond
+values. A saved lease handed to `boot` (RFC 2131 sections 3.2 and 3.7)
+that was made under another configuration (other explicit defaults,
+host context or recognized vendors) is outside the domain: an
+implementation keeps a lease's configuration in the form it builds from
+an ACK, not as an arbitrary parameter list. -/
 def LeaseFits (c : ClientConfig) (l : Lease) : Prop :=
   (∃ b w m a, Deliverable b w ∧ ofWire w = some m ∧
     l.configuration = configured c { m with yiaddr := a }) ∧
@@ -2457,6 +2465,46 @@ def _root_.DhcpEngineSpec.ClientAction.Fits (c : ClientConfig) : ClientAction �
   | .receive m => ∃ b w, Deliverable b w ∧ ofWire w = some m
   | .command (.boot (some l)) => LeaseFits c l
   | _ => True
+
+/-- A list a machine count holds: fewer than 2^32 elements, so its
+length is a `usize` on every platform. -/
+def ListFits {α : Type} (l : List α) : Prop := l.length < 2 ^ 32
+
+/-- A configured option value a machine holds (decision 1): its lists fit
+and a 32-bit signed value (RFC 2132 section 3.4) is within 32 bits. -/
+def _root_.DhcpEngineSpec.Value.Fits : Value → Prop
+  | .addrs l => ListFits l
+  | .addrPairs l => ListFits l
+  | .i32 n => -2 ^ 31 ≤ n ∧ n < 2 ^ 31
+  | .text s => ListFits s
+  | .opaque s => ListFits s
+  | .u16s l => ListFits l
+  | _ => True
+
+/-- A configured duration a machine holds: seconds in 32 bits, the width
+of the wire field (RFC 2132 section 9.2). -/
+def DurationFits : Duration → Prop
+  | .seconds n => n < 2 ^ 32
+  | .infinity => True
+
+/-- A configuration a machine holds (decision 1). Every list and value
+fits (`ListFits`, `Value.Fits`, `DurationFits`), the explicit defaults
+leave room for the catalog's eight rows, the collection window is at
+most 2^62 ms (about 146 million years), the request attempts are a 64-bit
+count, and the capacities are 32-bit counts with room for the six
+reserved outputs. The retransmission schedule is the recommended one
+(RFC 2131 section 4.1, `recommendedBackoff` from 4 s): a schedule is a
+function, which an implementation holds as code, not as configuration
+data. -/
+def _root_.DhcpEngineSpec.ClientConfig.Fits (c : ClientConfig) : Prop :=
+  (∀ id ∈ c.clientId, ListFits id) ∧ (∀ l ∈ c.prl, ListFits l) ∧
+  (∀ v ∈ c.vendorClass, ListFits v) ∧ (∀ d ∈ c.requestedLease, DurationFits d) ∧
+  (∀ p ∈ c.defaults, p.value.Fits) ∧ c.defaults.length + 8 < 2 ^ 32 ∧
+  ListFits c.recognizedVendors ∧ (∀ v ∈ c.recognizedVendors, ListFits v) ∧
+  (∀ l ∈ c.acceptableServers, ListFits l) ∧ ListFits c.requiredOfferParameters ∧
+  DurationFits c.minimumOfferLease ∧ c.collectMilliseconds ≤ 2 ^ 62 ∧
+  c.requestAttempts < 2 ^ 64 ∧ c.initialRetryMilliseconds = 4000 ∧
+  c.retry = recommendedBackoff ∧ c.offerCapacity < 2 ^ 32 ∧ c.outputCapacity + 6 < 2 ^ 32
 
 /-- A client implementation over its own state `σ`. `view` is the spec
 state it stands for. Rust: the client engine with its `step` over the
@@ -2690,6 +2738,10 @@ structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : 
     (∃ o t, ClientTransition c r (impl.view st) a o t) →
     ClientTransition c r (impl.view st) a (impl.step r st a).1
       (impl.view (impl.step r st a).2)
+  /-- The supported configurations leave out only machine and
+  representation limits: every sound configuration a machine holds is
+  supported. -/
+  supportsRealistic : c.Sound → c.Fits → impl.supports c
   /-- The domain leaves out only machine limits: after every spec run, an
   action that keeps the run realistic and whose data fits is in it. -/
   admitsRealistic : ∀ r acts os s a, ClientRun c r acts os s →

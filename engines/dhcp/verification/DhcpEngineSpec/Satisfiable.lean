@@ -375,6 +375,7 @@ theorem serverSend_complete {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
   step := fun _ _ _ _ _ _ _ en => clientStep_spec en
+  supportsRealistic := fun _ _ => trivial
   admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := (Interface.receiveWith_obligations decoder_correct decoder_rejectsOpMismatch).1
   receiveConforming :=

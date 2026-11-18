@@ -33,6 +33,7 @@ noncomputable def server (c : ServerConfig) : Interface.Server ServerState :=
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
   step := fun _ _ _ _ _ _ _ enabled => Satisfiable.clientStep_spec enabled
+  supportsRealistic := fun _ _ => trivial
   admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := receive_obligations.1
   receiveConforming := receive_obligations.2
