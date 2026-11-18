@@ -419,10 +419,11 @@ structure Config where
   /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
   capacity refuse the oldest decision in order before retaining another. -/
   requestLimit : Nat := 32
-  /-- RFC 4254 section 5.1: channels and pending opens held at once. A peer
-  open past it fails with SSH_OPEN_RESOURCE_SHORTAGE (reason 4); a local
-  open waits. Without it a peer could grow `openings` until every uint32 is
-  held. -/
+  /-- RFC 4254 section 5.1: channels and pending opens held together, in
+  either direction. A peer CHANNEL_OPEN beyond it fails with
+  SSH_OPEN_RESOURCE_SHORTAGE (4); a local open is refused by the API.
+  Previously only the uint32 number space bounded a peer's undecided opens,
+  and every later lookup walks this table. -/
   channelLimit : Nat := 32
   /-- RFC 4254 sections 5.2 and 6.6: received data segments held per
   channel. The window bounds their bytes, not their count, so one-byte
@@ -971,12 +972,6 @@ theorem allocate_some (s : State) (room : s.channels.length + s.openings.length 
       · exact List.mem_append_right _ (List.mem_map.mpr ⟨o, mem, same⟩))
   simp [allocate, hn]
 
-/-- RFC 4254 section 5.1: room for one more channel or opening under `channelLimit`.
-A peer open without it fails with reason 4 (SSH_OPEN_RESOURCE_SHORTAGE); a local
-open waits. -/
-def channelRoom (c : Config) (s : State) : Bool :=
-  s.channels.length + s.openings.length < c.channelLimit
-
 /-- RFC 4254 sections 5.1, 5.3: a peer number cannot name two live channels. -/
 def peerFree (s : State) (peer : UInt32) : Bool :=
   !s.channels.any (fun c => c.peer == peer && !(c.sentClose && c.receivedClose)) &&
@@ -1005,14 +1000,15 @@ def incomingOpenAllowed (s : State) : ChanType → Bool
   | _ => true
 
 /-- RFC 4254 sections 5.1, 6.1, 6.3.2, 7.2: unknown type fails with 3; known but
-unauthorized type fails with 1; exhaustion fails with 4. -/
+unauthorized type fails with 1; exhaustion of the configured channel table
+(`Config.channelLimit`) or of channel numbers fails with 4. -/
 def receiveOpen (c : Config) (s : State) (peer window maxPacket : UInt32) (kind : ChanType) : State :=
   if !peerFree s peer then disconnect s 2
   else if !c.supportedChannel kind then
     { s with ready := s.ready ++ [.channelOpenFailure peer 3 [] []] }
   else if !incomingOpenAllowed s kind || !c.authorizeOpen s.auth.user kind then
     { s with ready := s.ready ++ [.channelOpenFailure peer 1 [] []] }
-  else if !channelRoom c s then
+  else if c.channelLimit ≤ s.channels.length + s.openings.length then
     { s with ready := s.ready ++ [.channelOpenFailure peer 4 [] []] }
   else match allocate s with
   | none => { s with ready := s.ready ++ [.channelOpenFailure peer 4 [] []] }
@@ -1660,6 +1656,11 @@ entry covers a two-notice process result, and one terminal entry remains
 available for failure even when ordinary notice admission is blocked. -/
 def noticeRoom (c : Config) (s : State) : Prop := s.notices.length < c.noticeLimit
 
+/-- RFC 4254 section 5.1: a local open needs a free entry in the configured
+channel table, which channels and pending opens share. -/
+def channelRoom (c : Config) (s : State) : Prop :=
+  s.channels.length + s.openings.length < c.channelLimit
+
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
   messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
@@ -1756,7 +1757,8 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
   | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
-      (capacity : channelRoom c s = true) (number : allocate s = some id)
+      (channels : channelRoom c s)
+      (number : allocate s = some id)
       (permitted : outgoingOpenAllowed c s kind = true)
       (authorized : c.authorizeOpen s.auth.user kind = true)
       (valid : c.codec.messageSendValid (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true)
