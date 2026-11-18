@@ -2905,8 +2905,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                  recoveryCredit := entering }
   -- RFC 9000 section 9.4: packets of an earlier congestion epoch give the
   -- controller no feedback and no longer count in flight.
+  -- RFC 9002 Appendix A.7: only newly acknowledged packets are processed, so
+  -- an acknowledgment is reported once (`first`); a first acknowledgment
+  -- after a loss declaration is still one.
   | acked (live : Live s.phase) (sent : s.sent space number = some record)
-      (observed : s.peerAcked space number = true) :
+      (observed : s.peerAcked space number = true) (first : record.acknowledged = false) :
       Step s (.acked space number)
         (if record.epoch = s.pathEpoch then [.feedback space number true] else [])
         (acknowledge { s with
