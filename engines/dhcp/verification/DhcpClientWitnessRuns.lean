@@ -1,6 +1,6 @@
 import DhcpClientWitness
 
-/-! # Witness runs 3, 4, 5 and a stale probe (brief witness runs)
+/-! # Witness runs 2, 3, 4, 5 and a stale probe (brief witness runs)
 
 More runs of `engine enc exampleClient` through the Interface, each
 continuing a state that `DhcpClientWitness` reaches from the client's
@@ -8,6 +8,13 @@ start, each step through `advance` (the Rust call is the spec transition
 and the new client is reachable) with the spec step pinned by an `_only`
 inversion:
 
+* `renew_then_expire` (brief run 2): from run 1's BOUND client a tick to
+  T1 starts the renewal (RENEWING, a DHCPREQUEST from the address, RFC
+  2131 section 4.4.5), drained; the server's DHCPACK from concrete bytes
+  renews the lease (BOUND, a new lease), its notice drained. A tick to
+  the new T1 renews again, the DHCPREQUEST is drained and no ACK comes;
+  a tick to the lease's expiry ends it: INIT with no lease and no
+  address, the stop notice drained;
 * `nak_restart` (brief run 3): from REQUESTING (`w5`, after the
   DHCPREQUEST is drained) a DHCPNAK from concrete payload bytes is
   consumed, and the client is in INIT with its restart one second later
@@ -468,6 +475,260 @@ theorem inform_run (enc : Dhcp.Interface.Encoder) :
     wi1_phase, he2, hdk, hdc, hreach2, hv2, hrecv, he3, hreach3, hv3, wi3_phase, he4, hreach4,
     hv4⟩
 
+/-! ## Run 2: renewal at T1, then expiry after an unanswered renewal -/
+
+/-- The expiry timer, with the lease `l`, is the only timer due. -/
+theorem timer_expire_only {s t : ClientState} {l : DhcpEngineSpec.Lease}
+    (hk : DhcpEngineSpec.timerKind exampleClient s = some .expire) (hl : s.lease = some l)
+    (ht : ClientTimer exampleClient exampleEntropy s t) :
+    t = DhcpEngineSpec.expireClient exampleEntropy s l := by
+  cases ht <;> simp_all
+
+/-- The lease run 1 binds. -/
+def l10 : DhcpEngineSpec.Lease := x7.lease
+
+/-- At T1 of the bound lease. -/
+def wr0 : ClientState := { w10 with now := w10.now + ((l10.t1.getD 0) - w10.now) }
+
+/-- RENEWING: the DHCPREQUEST to the server queued. -/
+def wr1 : ClientState := DhcpEngineSpec.beginRenewal exampleClient exampleEntropy wr0 l10 false
+
+/-- After the renewing DHCPREQUEST is drained. -/
+def wr2 : ClientState := { wr1 with outputs := [] }
+
+/-- The lease the renewing ACK gives. -/
+def l3 : DhcpEngineSpec.Lease :=
+  (DhcpEngineSpec.leaseFrom wr2.requestAt DhcpEngineSpec.Satisfiable.ackMessage).getD l10
+
+/-- BOUND again, with the renewed lease and its notice queued. -/
+def wr3 : ClientState :=
+  DhcpEngineSpec.acceptAck exampleClient exampleEntropy wr2 DhcpEngineSpec.Satisfiable.ackMessage l3
+
+/-- After the notice is drained. -/
+def wr4 : ClientState := { wr3 with outputs := [] }
+
+/-- The renewed lease. -/
+def l4 : DhcpEngineSpec.Lease := wr4.lease.getD l10
+
+/-- At T1 of the renewed lease. -/
+def wr4' : ClientState := { wr4 with now := wr4.now + ((l4.t1.getD 0) - wr4.now) }
+
+/-- RENEWING again, a DHCPREQUEST queued. -/
+def wr5 : ClientState := DhcpEngineSpec.beginRenewal exampleClient exampleEntropy wr4' l4 false
+
+/-- After that DHCPREQUEST is drained; no ACK comes. -/
+def wr6 : ClientState := { wr5 with outputs := [] }
+
+/-- At the renewed lease's expiry. -/
+def wr6' : ClientState := { wr6 with now := wr6.now + ((l4.expires.getD 0) - wr6.now) }
+
+/-- The lease expired: INIT, the stop notice queued. -/
+def wr7 : ClientState := DhcpEngineSpec.expireClient exampleEntropy wr6' l4
+
+/-- After the stop notice is drained. -/
+def wr8 : ClientState := { wr7 with outputs := [] }
+
+theorem wr0_due : DhcpEngineSpec.timerKind exampleClient wr0 = some .renew := by decide
+theorem wr0_lease : wr0.lease = some l10 := by decide
+theorem wr0_room : DhcpEngineSpec.ClientOutputRoom exampleClient wr0 := by decide
+theorem wr1_quiet : DhcpEngineSpec.timerKind exampleClient wr1 = none := by decide
+theorem wr1_drain : ∃ d, wr1.outputs = [.send d] ∧ d.message.msgType = .request ∧
+    d.message.ciaddr = offered ∧ DhcpEngineSpec.timerKind exampleClient wr2 = none :=
+  ⟨_, rfl, by decide, by decide, by decide⟩
+theorem wr1_phase : wr1.phase = .renewing := by decide
+theorem wr2_quiet : DhcpEngineSpec.timerKind exampleClient wr2 = none := by decide
+theorem wr2_room : DhcpEngineSpec.ClientRoom exampleClient wr2 := by decide
+theorem wr2_phase : wr2.phase = .renewing := by decide
+theorem ack2_lease : DhcpEngineSpec.leaseFrom wr2.requestAt DhcpEngineSpec.Satisfiable.ackMessage =
+    some l3 := by decide
+theorem ack2_actionable :
+    DhcpEngineSpec.actionable exampleClient wr2 DhcpEngineSpec.Satisfiable.ackMessage = true := by
+  decide
+theorem wr3_quiet : DhcpEngineSpec.timerKind exampleClient wr3 = none := by decide
+theorem wr3_drain : ∃ n, wr3.outputs = [.notice n] ∧
+    DhcpEngineSpec.timerKind exampleClient wr4 = none := ⟨_, rfl, by decide⟩
+theorem wr3_state : wr3.phase = .bound ∧ wr3.lease = some l4 ∧ l4 ≠ l10 := by decide
+theorem wr4_due : DhcpEngineSpec.timerKind exampleClient wr4' = some .renew := by decide
+theorem wr4_lease : wr4'.lease = some l4 := by decide
+theorem wr4_room : DhcpEngineSpec.ClientOutputRoom exampleClient wr4' := by decide
+theorem wr5_quiet : DhcpEngineSpec.timerKind exampleClient wr5 = none := by decide
+theorem wr5_drain : ∃ d, wr5.outputs = [.send d] ∧ d.message.msgType = .request ∧
+    DhcpEngineSpec.timerKind exampleClient wr6 = none :=
+  ⟨_, rfl, by decide, by decide⟩
+theorem wr6_due : DhcpEngineSpec.timerKind exampleClient wr6' = some .expire := by decide
+theorem wr6_lease : wr6'.lease = some l4 := by decide
+theorem wr6_room : DhcpEngineSpec.ClientOutputRoom exampleClient wr6' := by decide
+theorem wr7_quiet : DhcpEngineSpec.timerKind exampleClient wr7 = none := by decide
+theorem wr7_drain : wr7.outputs = [.notice (.stopAddress offered)] ∧
+    DhcpEngineSpec.timerKind exampleClient wr8 = none := ⟨by decide, by decide⟩
+theorem wr8_state : wr8.phase = .init ∧ wr8.lease = none ∧ wr8.addresses = [] := by decide
+
+theorem renew_ack_enabled : ClientTransition exampleClient exampleEntropy wr2
+    (.receive DhcpEngineSpec.Satisfiable.ackMessage) .consumed wr3 :=
+  .step (.receive (.done _ wr2_quiet) wr2_room
+    (.ack _ _ _ ack2_actionable (by decide) (by decide) (by decide) ack2_lease)) (.done _ wr3_quiet)
+
+theorem renew_ack_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy wr2
+      (.receive DhcpEngineSpec.Satisfiable.ackMessage) o t) :
+    o = .consumed ∧ t = wr3 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | receive hp0 _ hin =>
+    rw [pump_quiet wr2_quiet hp0] at hin
+    cases hin with
+    | discard ha => rw [ack2_actionable] at ha; cases ha
+    | offer _ hph => rw [wr2_phase] at hph; cases hph
+    | inform _ hph => rw [wr2_phase] at hph; cases hph
+    | nak _ _ _ hty => cases hty
+    | ack l _ _ _ _ hl =>
+      rw [ack2_lease] at hl
+      cases hl
+      exact ⟨rfl, pump_quiet wr3_quiet hp⟩
+  | fullReceive hp0 hnr =>
+    rw [pump_quiet wr2_quiet hp0] at hnr
+    exact absurd wr2_room hnr
+
+theorem renew_tick :
+    ClientTransition exampleClient exampleEntropy w10 (.tick ((l10.t1.getD 0) - w10.now))
+      .consumed wr1 ∧
+    ∀ o u, ClientTransition exampleClient exampleEntropy w10 (.tick ((l10.t1.getD 0) - w10.now))
+      o u → o = .consumed ∧ u = wr1 :=
+  tick_gen wr0_due wr0_room (.renew _ _ wr0_due wr0_lease)
+    (fun _ h => DhcpEngineSpec.Satisfiable.timer_renew wr0_due wr0_lease h) wr1_quiet
+
+theorem renew_tick' :
+    ClientTransition exampleClient exampleEntropy wr4 (.tick ((l4.t1.getD 0) - wr4.now))
+      .consumed wr5 ∧
+    ∀ o u, ClientTransition exampleClient exampleEntropy wr4 (.tick ((l4.t1.getD 0) - wr4.now))
+      o u → o = .consumed ∧ u = wr5 :=
+  tick_gen wr4_due wr4_room (.renew _ _ wr4_due wr4_lease)
+    (fun _ h => DhcpEngineSpec.Satisfiable.timer_renew wr4_due wr4_lease h) wr5_quiet
+
+theorem expire_tick :
+    ClientTransition exampleClient exampleEntropy wr6 (.tick ((l4.expires.getD 0) - wr6.now))
+      .consumed wr7 ∧
+    ∀ o u, ClientTransition exampleClient exampleEntropy wr6
+      (.tick ((l4.expires.getD 0) - wr6.now)) o u → o = .consumed ∧ u = wr7 :=
+  tick_gen wr6_due wr6_room (.expire _ _ wr6_due wr6_lease)
+    (fun _ h => timer_expire_only wr6_due wr6_lease h) wr7_quiet
+
+/-- The reached client at `w10` (run 1, BOUND with an empty queue). -/
+theorem at_w10 (enc : Dhcp.Interface.Encoder) :
+    ∃ s acts os, (impl enc).Reachable exampleClient exampleEntropy (some s) ∧
+      Reached Examples.readSlice exampleClient exampleEntropy s w10 acts os := by
+  obtain ⟨-, -, -, -, -, -, st10, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, hreach10, hv10, -⟩ := lease_bound enc
+  obtain ⟨s, acts, os, rfl, hr⟩ := reached_of enc hreach10 hv10
+  exact ⟨s, acts, os, hreach10, hr⟩
+
+/-- Witness run 2: from run 1's BOUND client, a tick to T1 starts the
+renewal (RENEWING, a DHCPREQUEST from the address, RFC 2131 section
+4.4.5); its drain returns it; the server's DHCPACK, decoded from its
+payload, renews the lease (BOUND, a new lease), and the drain returns
+the notice. A tick to the new T1 renews again and the drain returns the
+DHCPREQUEST; no ACK comes, and a tick to the lease's expiry ends it:
+INIT with no lease and no address, the stop notice drained. -/
+theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
+    ∃ s0 s1 s2 s3 s4 s5 s6 s7 s8 d1 d5 n3,
+      (impl enc).Reachable exampleClient exampleEntropy (some s0) ∧
+      (impl enc).view (some s0) = w10 ∧
+      (impl enc).step exampleEntropy (some s0) (.tick ((l10.t1.getD 0) - w10.now)) =
+        (some .consumed, some s1) ∧
+      (impl enc).view (some s1) = wr1 ∧ wr1.phase = .renewing ∧
+      (impl enc).step exampleEntropy (some s1) .drain =
+        (some (.output (some (.send d1))), some s2) ∧
+      d1.message.msgType = .request ∧ d1.message.ciaddr = offered ∧
+      (impl enc).view (some s2) = wr2 ∧
+      (impl enc).step exampleEntropy (some s2) (.receive DhcpEngineSpec.Satisfiable.ackMessage) =
+        (some .consumed, some s3) ∧
+      (impl enc).view (some s3) = wr3 ∧ wr3.phase = .bound ∧ wr3.lease = some l4 ∧ l4 ≠ l10 ∧
+      (impl enc).step exampleEntropy (some s3) .drain =
+        (some (.output (some (.notice n3))), some s4) ∧
+      (impl enc).view (some s4) = wr4 ∧
+      (impl enc).step exampleEntropy (some s4) (.tick ((l4.t1.getD 0) - wr4.now)) =
+        (some .consumed, some s5) ∧
+      (impl enc).view (some s5) = wr5 ∧
+      (impl enc).step exampleEntropy (some s5) .drain =
+        (some (.output (some (.send d5))), some s6) ∧
+      d5.message.msgType = .request ∧
+      (impl enc).view (some s6) = wr6 ∧
+      (impl enc).step exampleEntropy (some s6) (.tick ((l4.expires.getD 0) - wr6.now)) =
+        (some .consumed, some s7) ∧
+      (impl enc).view (some s7) = wr7 ∧
+      (impl enc).step exampleEntropy (some s7) .drain =
+        (some (.output (some (.notice (.stopAddress offered)))), some s8) ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s8) ∧
+      (impl enc).view (some s8) = wr8 ∧
+      wr8.phase = .init ∧ wr8.lease = none ∧ wr8.addresses = [] := by
+  have hs := (Examples.example_supported enc).2
+  obtain ⟨s0, acts, os, hreach0, hr0⟩ := at_w10 enc
+  -- T1.
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr0 hreach0
+    (x := .tick ((l10.t1.getD 0) - w10.now)) (within_of (by decide)) trivial
+    ⟨_, _, renew_tick.1⟩
+  obtain ⟨rfl, hv1⟩ := renew_tick.2 _ _ ht1
+  rw [hv1] at hr1
+  -- The renewing DHCPREQUEST.
+  obtain ⟨d1, hd1, hdk1, hdc1, hq2⟩ := wr1_drain
+  have hd2 := drain_gen (r := exampleEntropy) hd1 hq2
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd2.1⟩
+  obtain ⟨rfl, hv2⟩ := hd2.2 _ _ ht2
+  rw [hv2] at hr2
+  -- The DHCPACK.
+  obtain ⟨hconf, hwire⟩ := ack_conforms
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2
+    (x := .receive DhcpEngineSpec.Satisfiable.ackMessage)
+    (within_of (show wr2.now + 0 ≤ limit ∧ wr2.entropyIndex ≤ limit ∧ wr2.tries ≤ limit
+      by decide))
+    ⟨_, ackWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
+    ⟨_, _, renew_ack_enabled⟩
+  obtain ⟨rfl, hv3⟩ := renew_ack_only ht3
+  rw [hv3] at hr3
+  -- Its notice.
+  obtain ⟨n3, hn3, hq4⟩ := wr3_drain
+  have hd4 := drain_gen (r := exampleEntropy) hn3 hq4
+  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hs hr3 hreach3 (x := .drain)
+    (within_of (show wr3.now + 0 ≤ limit ∧ wr3.entropyIndex ≤ limit ∧ wr3.tries ≤ limit
+      by decide)) trivial ⟨_, _, hd4.1⟩
+  obtain ⟨rfl, hv4⟩ := hd4.2 _ _ ht4
+  rw [hv4] at hr4
+  -- The new T1.
+  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hs hr4 hreach4
+    (x := .tick ((l4.t1.getD 0) - wr4.now))
+    (within_of (show wr4.now + ((l4.t1.getD 0) - wr4.now) ≤ limit ∧ wr4.entropyIndex ≤ limit ∧
+      wr4.tries ≤ limit by decide)) trivial ⟨_, _, renew_tick'.1⟩
+  obtain ⟨rfl, hv5⟩ := renew_tick'.2 _ _ ht5
+  rw [hv5] at hr5
+  -- The second DHCPREQUEST; no answer.
+  obtain ⟨d5, hd5, hdk5, hq6⟩ := wr5_drain
+  have hd6 := drain_gen (r := exampleEntropy) hd5 hq6
+  obtain ⟨o6, s6, he6, ht6, hr6, hreach6⟩ := advance hs hr5 hreach5 (x := .drain)
+    (within_of (show wr5.now + 0 ≤ limit ∧ wr5.entropyIndex ≤ limit ∧ wr5.tries ≤ limit
+      by decide)) trivial ⟨_, _, hd6.1⟩
+  obtain ⟨rfl, hv6⟩ := hd6.2 _ _ ht6
+  rw [hv6] at hr6
+  -- Expiry.
+  obtain ⟨o7, s7, he7, ht7, hr7, hreach7⟩ := advance hs hr6 hreach6
+    (x := .tick ((l4.expires.getD 0) - wr6.now))
+    (within_of (show wr6.now + ((l4.expires.getD 0) - wr6.now) ≤ limit ∧
+      wr6.entropyIndex ≤ limit ∧ wr6.tries ≤ limit by decide)) trivial ⟨_, _, expire_tick.1⟩
+  obtain ⟨rfl, hv7⟩ := expire_tick.2 _ _ ht7
+  rw [hv7] at hr7
+  -- The stop notice.
+  obtain ⟨hn7, hq8⟩ := wr7_drain
+  have hd8 := drain_gen (r := exampleEntropy) hn7 hq8
+  obtain ⟨o8, s8, he8, ht8, -, hreach8⟩ := advance hs hr7 hreach7 (x := .drain)
+    (within_of (show wr7.now + 0 ≤ limit ∧ wr7.entropyIndex ≤ limit ∧ wr7.tries ≤ limit
+      by decide)) trivial ⟨_, _, hd8.1⟩
+  obtain ⟨rfl, hv8⟩ := hd8.2 _ _ ht8
+  obtain ⟨h31, h32, h33⟩ := wr3_state
+  obtain ⟨h81, h82, h83⟩ := wr8_state
+  exact ⟨s0, s1, s2, s3, s4, s5, s6, s7, s8, d1, d5, n3, hreach0, viewOf_related hr0.related,
+    he1, hv1, wr1_phase, he2, hdk1, hdc1, hv2, he3, hv3, h31, h32, h33, he4, hv4, he5, hv5, he6,
+    hdk5, hv6, he7, hv7, he8, hreach8, hv8, h81, h82, h83⟩
+
 end Witness
 
 end DhcpClient
@@ -477,3 +738,4 @@ end DhcpClient
 #print axioms DhcpClient.Witness.decline_restart
 #print axioms DhcpClient.Witness.stale_probe
 #print axioms DhcpClient.Witness.inform_run
+#print axioms DhcpClient.Witness.renew_then_expire
