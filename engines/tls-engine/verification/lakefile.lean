@@ -31,3 +31,5 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustReassembly
 
 @[default_target] lean_lib TlsRustAlerts
+
+@[default_target] lean_lib TlsRustReceive

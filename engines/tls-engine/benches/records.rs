@@ -3,14 +3,15 @@ use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use fictionet_core::{Source, Time, byte_stream::octets::Octets};
+use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
-use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
+use fictionet_engine_tls::control::{CCS_RECORD, Connection, Output, Progress, Side};
 use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Reassembly, Receiver};
-use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit};
+use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit, WriteKey};
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
+use fictionet_engine_tls::write::{RecordIntake, Write};
 
 mod support;
 
@@ -222,6 +223,54 @@ fn compatibility_ccs(iterations: u64) {
     ));
 }
 
+fn receive_ccs(iterations: u64) {
+    let mut progress = Progress::new(Side::Client);
+    progress.first_hello = Some(Octets::new(&[1, 0, 0, 0][..]));
+    let mut tickets = Tickets::<[u8; 64], 4>::new();
+    for ticket in 0..4 {
+        tickets
+            .insert([ticket; 64], &ticket_lifetime(0, u64::MAX))
+            .unwrap();
+    }
+    let mut tls = Transport::<_, Output<()>, 16>::new(
+        Session {
+            state: Connection {
+                progress,
+                exporters: Exporters::new(),
+                state: Write {
+                    key: WriteKey::<NoCipher>::Plaintext,
+                    canceled: false,
+                    fragment: Vec::new(),
+                    state: (),
+                },
+            },
+            tickets,
+        },
+        0,
+    )
+    .unwrap();
+    for _ in 0..16 {
+        assert!(tls.change_cipher_spec());
+    }
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        let outcome =
+            black_box(&mut tls).receive_record_prefix(Piece::new(black_box(&CCS_RECORD[..])));
+        assert!(matches!(black_box(outcome), RecordIntake::Taken));
+    }
+    assert_eq!(ALLOCATIONS.load(Ordering::Relaxed), before);
+    print_measurement(started, before, iterations);
+    println!("{} bytes for the receiving endpoint", size_of_val(&tls));
+    for _ in 0..16 {
+        assert!(matches!(
+            tls.next(),
+            Some(Effect::Protocol(Output::ChangeCipherSpec))
+        ));
+    }
+    assert!(tls.next().is_none());
+}
+
 fn exporter(iterations: u64) {
     let mut progress = Progress::<&[u8]>::new(Side::Client);
     progress.client_finished = true;
@@ -294,6 +343,7 @@ fn main() {
         "tickets" => tickets::<false>(iterations),
         "ticket-replace" => tickets::<true>(iterations),
         "ccs" => compatibility_ccs(iterations),
+        "receive-ccs" => receive_ccs(iterations),
         "exporter" => exporter(iterations),
         "driver" => {
             let started = Instant::now();

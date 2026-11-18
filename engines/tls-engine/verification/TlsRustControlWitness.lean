@@ -1,5 +1,6 @@
 import TlsRustExporter
 import TlsRustAlerts
+import TlsRustReceive
 import TlsTicketExample
 import Timers
 
@@ -448,5 +449,170 @@ theorem protected_close_witness :
     | some out => exact ⟨dir, initial, next, drained, out, recordBytes, _, built, ran, step,
         closed, readOpen, rfl, pop, Option.some.inj observed⟩
   · exact (blocked _ legal).elim
+
+private def sliceRef : core.convert.AsRef Own (Slice U8) := ⟨fun wire => ok wire⟩
+
+/-- Feed the compatibility record through the translated prefix after the
+fixture's first ClientHello. The Rust transport is unchanged. -/
+theorem incoming_ccs_witness :
+    ∃ (sess : WriteSession) (start : AlertMachine) (input : fictionet_core.piece.Piece Own)
+      (target : TlsEngine.Endpoint),
+      Transport.new (Output Unit) 16#usize sess 0#u64 = ok (some start) ∧
+      fictionet_core.piece.Piece.new sliceRef ccsSlice = ok input ∧
+      write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix noInstalledKey sliceRef start input =
+        ok (.Taken, start) ∧
+      TlsEngine.Transition codec crypto config ⟨afterHello, []⟩ (.input (.record (bytes ccsSlice)))
+        .silent target := by
+  let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun _ cache c => cache.len.val = c.tickets.length
+  obtain ⟨cache, _, empty⟩ := setupTickets
+  obtain ⟨queue, built, pending⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let sess : WriteSession := ⟨⟨⟨.Client, some heldHello, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+  let start : AlertMachine := ⟨.Open sess, 0#u64, queue⟩
+  have live : Live view rest config sess afterHello := by
+    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, empty⟩
+    · intro impossible; cases impossible
+    · intro impossible; exact (impossible rfl).elim
+  have rep : Related view rest fixtureEffect config start ⟨afterHello, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], pending, rfl⟩
+  let input : fictionet_core.piece.Piece Own := ⟨ccsSlice, 0#usize, 6#usize⟩
+  have size : Slice.len ccsSlice = 6#usize := by decide +kernel
+  have inputRan : fictionet_core.piece.Piece.new sliceRef ccsSlice = ok input := by
+    simp [fictionet_core.piece.Piece.new, sliceRef, input, size]
+  have held : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef input =
+      ok ccsSlice := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, input,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv,
+      ccsSlice, CCS_RECORD]
+  have decoded : ∃ header, record.decode ccsSlice = ok (.Ok header) ∧ header.kind = 20#u8 := by
+    obtain ⟨parsed, ran, agrees, _⟩ := TableProofs.ok_of_spec (decode_agrees ccsSlice)
+    have raw : TlsEngine.decodeRecord (bytes ccsSlice) = .ok ⟨20, 771, [1]⟩ := by decide +kernel
+    rw [raw] at agrees
+    cases parsed with
+    | Err problem => cases problem <;> simp [frame] at agrees
+    | Ok header =>
+      have kind := congrArg Tls.TLSPlaintext.ctype (Except.ok.inj agrees)
+      have value := congrArg UInt8.toNat kind
+      simp only [byte_toNat] at value
+      exact ⟨header, ran, UScalar.eq_of_val_eq value⟩
+  obtain ⟨header, decoded, ccs⟩ := decoded
+  have valid : write.TransportSessionConnectionBWritePTOutputN.valid_peer_ccs noInstalledKey start ccsSlice =
+      ok true := by
+    obtain ⟨flag, ran, check⟩ := TableProofs.ok_of_spec (Receive.checks_ccs noInstalledKey ccsSlice rep rfl rfl)
+    rw [ran, check.mpr ⟨⟨rfl, rfl⟩, by decide +kernel⟩]
+  have taken : write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix noInstalledKey sliceRef start input =
+      ok (.Taken, start) := by
+    simp [write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix,
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
+      write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
+      TransportSessionConnectionPTOutputN.frame_record, TransportSessionConnectionPTOutputN.admit_record,
+      Transport.read_state, Progress.reads_records, start, sess, held, decoded, ccs, valid]
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨result, next, ran, checked⟩ := Receive.receive_record_prefix_step codec crypto services aead
+    noInstalledKey rep (by rfl) sliceRef input ccsSlice held
+  rw [taken] at ran
+  simp only [Result.ok.injEq, Prod.mk.injEq] at ran
+  obtain ⟨resultEq, nextEq⟩ := ran
+  subst result
+  subst next
+  have capacity : ¬ 16#usize < 6#usize := by decide
+  exact ⟨sess, start, input, _, by simp [Transport.new, capacity, start, built],
+    inputRan, taken, checked.choose_spec.1⟩
+
+/-- From the translated constructors, an oversized record takes the fatal
+transition. Draining exposes the record_overflow alert before termination
+and the write-close marker. -/
+theorem initial_overflow_record_witness :
+    ∃ (sess : WriteSession) (initial next drained : AlertMachine)
+      (input : fictionet_core.piece.Piece Own) (out : transport.Effect (Output Unit)),
+      Transport.new (Output Unit) 16#usize sess 0#u64 = ok (some initial) ∧
+      fictionet_core.piece.Piece.new sliceRef overflowWire = ok input ∧
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope noInstalledKey sliceRef initial input =
+        ok (.Taken, next) ∧
+      Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
+      TransportProofs.effect (output fixtureEffect) out = .wire [21, 3, 3, 0, 2, 2, 22] := by
+  let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun out cache c => out.canceled = c.writeCanceled ∧ vecBytes out.fragment = c.outgoingFragment ∧
+      cache.len.val = c.tickets.length
+  obtain ⟨cache, _, empty⟩ := setupTickets
+  let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+  let c := (TlsEngine.initial config).connection
+  have live : Live view rest config sess c := by
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, rfl, empty⟩
+    · intro impossible; cases impossible
+    · intro impossible; exact (impossible rfl).elim
+  obtain ⟨initial, built, initialRead, related⟩ := TransportProofs.transport_starts (N := 16#usize)
+    (Live view rest config) (output fixtureEffect) config sess 0#u64 rfl rfl (by decide) live
+  let wire : Tls.Bytes := [21, 3, 3, 0, 2, 2, 22]
+  let target : TlsEngine.Endpoint := ⟨TlsEngine.erase c, [.wire wire, .log 22, .failed 22, .closeWrite]⟩
+  have decoded : TlsEngine.decodeRecord (bytes overflowWire) = .error 22 := by decide +kernel
+  have legal : TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+      (.input (.record (bytes overflowWire))) .silent target := by
+    apply TlsEngine.Transition.input _ _ _ _ (.record (bytes overflowWire))
+    · have reads : TlsEngine.ReadsRecords config c := by
+        intro impossible
+        cases impossible.2.1
+      have sent : TlsEngine.SendRecord codec crypto config { c with outgoingFragment := [] } 21
+            (Tls.alertG.enc ⟨2, 22⟩) c wire :=
+        .plain c 21 _ 0x0303 rfl (by decide) (by decide) (Or.inl rfl)
+          (by simp [TlsEngine.SendContentOk, Tls.alertG])
+      exact .malformedRecord c _ _ 22 _ rfl rfl reads decoded (.alert c c 22 wire rfl sent)
+    · decide
+  let input : fictionet_core.piece.Piece Own := ⟨overflowWire, 0#usize, 5#usize⟩
+  have inputRan : fictionet_core.piece.Piece.new sliceRef overflowWire = ok input := by
+    have size : Slice.len overflowWire = 5#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [overflowWire]
+    simp [fictionet_core.piece.Piece.new, sliceRef, input, size]
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef input =
+      ok overflowWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, input,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, overflowWire]
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨result, next, ran, checked⟩ := Alerts.receive_envelope_step codec crypto services aead
+    noInstalledKey related (by rw [initialRead]; rfl) sliceRef input overflowWire visible
+  cases result with
+  | Blocked => exact (checked.2.2 _ legal).elim
+  | Body =>
+    have contradiction := checked.2.2.2.2.2.2
+    rw [decoded] at contradiction
+    cases contradiction
+  | Taken =>
+    obtain ⟨final, moved, relatedNext⟩ := checked
+    have exactTarget : final = target := by
+      cases moved with
+      | input _ _ _ _ _ step _ =>
+        cases step with
+        | receive _ _ _ _ _ _ _ success _ => rw [decoded] at success; contradiction
+        | ignored _ dead => simp at dead
+        | malformedRecord _ _ code _ _ _ _ failed aborting =>
+          have eq : code = 22 := Except.error.inj (failed.symm.trans decoded)
+          subst code
+          cases aborting with
+          | alert _ _ _ _ sent =>
+            cases sent with
+            | plain version _ _ _ validVersion _ =>
+              rcases validVersion with same | ⟨_, _, badType, _⟩
+              · subst version
+                rfl
+              · cases badType
+            | encrypted => contradiction
+          | closed => contradiction
+          | exhausted =>
+            have protected_ : (TlsEngine.recordTraffic config c 21).epoch ≠ .plaintext := by assumption
+            exact (protected_ rfl).elim
+    subst final
+    obtain ⟨value, drained, _, pop, step, _⟩ := TransportProofs.drain_step
+      (Live view rest config) (output fixtureEffect) codec crypto config next target relatedNext
+    have observed := TlsEngine.Observation.output.inj (drain_head step)
+    cases value with
+    | none => cases observed
+    | some out => exact ⟨sess, initial, next, drained, input, out, built, inputRan, ran, pop,
+        Option.some.inj observed⟩
 
 end TlsRust.Control

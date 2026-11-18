@@ -5,7 +5,7 @@ use fictionet_engine_tls::control::{
 use fictionet_engine_tls::record::{Aead, AlertRecord, NONCE, Traffic, UsageLimit, WriteKey};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
-use fictionet_engine_tls::write::Write;
+use fictionet_engine_tls::write::{RecordIntake, Write};
 
 #[test]
 fn unauthenticated_read_end_replaces_pending_output() {
@@ -169,10 +169,14 @@ type Endpoint =
     Transport<Session<Connection<&'static [u8], Write<NoCipher, ()>>, (), 0>, Output<u8>, 6>;
 
 fn endpoint(key: WriteKey<NoCipher>) -> Endpoint {
+    endpoint_with_progress(key, Progress::new(Side::Server))
+}
+
+fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [u8]>) -> Endpoint {
     Transport::new(
         Session {
             state: Connection {
-                progress: Progress::new(Side::Server),
+                progress,
                 exporters: Default::default(),
                 state: Write {
                     key,
@@ -186,6 +190,58 @@ fn endpoint(key: WriteKey<NoCipher>) -> Endpoint {
         0,
     )
     .unwrap()
+}
+
+#[test]
+fn incoming_compatibility_ccs_uses_the_peer_window_and_no_queue_room() {
+    let mut progress = Progress::new(Side::Server);
+    progress.first_hello = Some(Octets::new(&[1, 0, 0, 0][..]));
+    progress.server_finished = true;
+    let direction = Traffic::new(NoCipher, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+    let mut tls = endpoint_with_progress(WriteKey::Protected(direction), progress);
+    for n in 0..6 {
+        assert!(tls.emit(Output::Protocol(n)).is_ok());
+    }
+    assert!(matches!(
+        tls.receive_record_prefix(Piece::new(&[20, 3, 1, 0, 1, 1][..])),
+        RecordIntake::Taken
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Open(session)
+        if matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(0))));
+    for n in 0..6 {
+        assert!(
+            matches!(tls.next(), Some(Effect::Protocol(Output::Protocol(value))) if value == n)
+        );
+    }
+    assert!(!tls.holds());
+}
+
+#[test]
+fn out_of_window_or_malformed_compatibility_ccs_terminates() {
+    for (has_hello, peer_finished, wire) in [
+        (false, false, &[20, 3, 3, 0, 1, 1][..]),
+        (true, true, &[20, 3, 3, 0, 1, 1][..]),
+        (true, false, &[20, 3, 3, 0, 1, 2][..]),
+        (true, false, &[20, 3, 3, 0, 2, 1, 1][..]),
+    ] {
+        let mut progress = Progress::new(Side::Server);
+        if has_hello {
+            progress.first_hello = Some(Octets::new(&[1, 0, 0, 0][..]));
+        }
+        progress.client_finished = peer_finished;
+        let mut tls = endpoint_with_progress(WriteKey::Plaintext, progress);
+        assert!(matches!(
+            tls.receive_record_prefix(Piece::new(wire)),
+            RecordIntake::Taken
+        ));
+        assert!(matches!(tls.read_state(), ReadState::Failed));
+        assert!(matches!(
+            tls.next(),
+            Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+                21, 3, 3, 0, 2, 2, 10
+            ]))))
+        ));
+    }
 }
 
 #[test]
@@ -249,4 +305,35 @@ fn internal_failure_replaces_a_full_queue_and_uses_the_regular_key() {
     assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(matches!(t.next(), Some(Effect::CloseWrite)));
     assert!(t.next().is_none());
+}
+
+#[test]
+fn malformed_envelopes_replace_a_full_queue_with_the_decode_alert() {
+    let short: &'static [u8] = &[23, 3, 3, 0, 1];
+    let overflow: &'static [u8] = &[23, 3, 3, 65, 1];
+    for (wire, code) in [(short, 50), (overflow, 22)] {
+        let mut t = endpoint(WriteKey::Plaintext);
+        for value in 0..6 {
+            assert!(t.emit(Output::Protocol(value)).is_ok());
+        }
+        assert!(matches!(
+            t.receive_envelope(Piece::new(wire)),
+            RecordIntake::Taken
+        ));
+        assert!(matches!(t.read_state(), ReadState::Failed));
+        assert!(matches!(
+            t.next(),
+            Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+                21, 3, 3, 0, 2, 2, got
+            ])))) if got == code
+        ));
+        assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(got))) if got == code));
+        assert!(matches!(t.next(), Some(Effect::Failed(got)) if got == code));
+        assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+        assert!(matches!(
+            t.receive_envelope(Piece::new(wire)),
+            RecordIntake::Taken
+        ));
+        assert!(t.next().is_none());
+    }
 }
