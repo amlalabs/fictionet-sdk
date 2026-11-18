@@ -1,8 +1,7 @@
 import Http3EngineSpec
 import FictionetEngineHttp3
-import Table
-import Queue
 import Deque
+import Http3EngineRefines.Rows
 
 /-! # The translated HTTP/3 engine as a spec state
 
@@ -16,15 +15,16 @@ initial values. `Lower.Settings` names the configuration's local SETTINGS,
 which the spec writes out in the command (`.frame id (.settings
 c.localSettings)`).
 
-`Rel` also carries the facts about reachable states the refinement uses:
-the row table's keys are distinct, the counters equal the spec's counts,
-no epoch barrier is queued outside a restart, a client has no request row,
-request rows still receive, and the spec state's push, GOAWAY, deferred
-control and QPACK feedback parts are empty (this engine takes no event that
-fills them). -/
+`Rel` relates every field of the spec connection. The fields no event of
+this engine changes yet (pushes, GOAWAY, deferred control frames, QPACK
+state, peer SETTINGS and the push maxima) are related to their initial
+values in `Unfilled`; the transitions that change them are not written. `Rel`
+also carries the facts about reachable states the refinement uses: the
+queue charges and the capacity bound (`Output.Bounded`), the counts, no
+epoch barrier outside a restart, a client has no request row, and request
+rows still receive. -/
 
 open Aeneas Aeneas.Std Result
-open TableProofs (keyOf valueOf hit Distinct)
 
 namespace Http3EngineRefines
 
@@ -145,13 +145,17 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .TransportClosed k, e => e = .transportClosed (cause k)
   | .OriginInvalid, e => e = .originInvalid
   | .ServiceUnavailable, e => e = .serviceUnavailable
+  | .Drain l u, e => e = .drain l.val u.val
 
 /-- The translated configuration is the spec configuration's scalars. The
 spec's HTTP services, settings list and static table are the owner's; the
-engine keeps only whether the settings advertise a dynamic table. -/
+engine keeps how many local settings there are, whether they advertise a
+dynamic table, and the field section size they advertise. -/
 structure ConfigRel (cfg : fictionet_engine_http3.Config) (c : Http3Engine.Config) : Prop where
   role : c.role = role cfg.role
   decoder : cfg.decoder_required = decide (Http3Engine.DecoderRequired c)
+  settings : c.localSettings.length = cfg.settings_count.val
+  fieldMax : c.fieldMax = cfg.field_max.val
   maxBidirectional : c.maxBidirectional = cfg.max_bidirectional.val
   bidirectionalCredit : c.bidirectionalCredit = cfg.bidirectional_credit.val
   maxUnidirectional : c.maxUnidirectional = cfg.max_unidirectional.val
@@ -162,18 +166,29 @@ structure ConfigRel (cfg : fictionet_engine_http3.Config) (c : Http3Engine.Confi
   unknownBytes : c.maximumUnknownBytes = cfg.maximum_unknown_bytes.val
   localStreams : c.maximumLocalStreams = cfg.maximum_local_streams.val
 
-/-! ## The row table -/
+/-- The output capacity of a translated configuration. -/
+def capacity (cfg : fictionet_engine_http3.Config) : Http3Engine.Interface.Output.Capacity :=
+  ⟨cfg.capacity.lower.val, cfg.capacity.upper.val, cfg.capacity.outstanding.val,
+    cfg.capacity.mandatory.val⟩
 
-abbrev Rows := List (Option (U64 × fictionet_engine_http3.Row))
+/-- What `new` checked (`fits`): the types hold every row and item the
+configuration admits, and no charge sum overflows. -/
+structure Fits (ROWS LOWER UPPER : Usize) (cfg : fictionet_engine_http3.Config) : Prop where
+  rows : cfg.max_bidirectional.val + cfg.max_unidirectional.val + cfg.maximum_local_streams.val + 3 ≤ ROWS.val
+  lower : cfg.capacity.lower.val + cfg.capacity.mandatory.val ≤ LOWER.val
+  upper : cfg.capacity.upper.val ≤ UPPER.val
+  capacityLower : cfg.capacity.lower.val < 2 ^ 62
+  capacityMandatory : cfg.capacity.mandatory.val < 2 ^ 62
+  capacityUpper : cfg.capacity.upper.val < 2 ^ 62
+  settings : cfg.settings_count.val < 2 ^ 62
 
-/-- The row a stream identity names: the first row holding that key. -/
-def lookup (rows : Rows) (id : Nat) : Option fictionet_engine_http3.Row :=
-  match rows.findIdx? (hit (fun k => decide (k.val = id))) with
-  | some i => rows[i]?.bind valueOf
-  | none => none
+/-! ## The rows -/
 
-/-- The keys held, in row order. -/
-def keysOf (rows : Rows) : List Nat := rows.filterMap fun o => (keyOf o).map (·.val)
+abbrev Entries := List (U64 × fictionet_engine_http3.Row)
+
+/-- The row a stream identity names. -/
+def lookup (rs : Entries) (id : Nat) : Option Http3Engine.Stream :=
+  (rs.find? fun p => p.1.val == id).map fun p => row p.2
 
 /-- The spec's request rows: the count the engine keeps as `messages`. -/
 def isRequest (a : Http3Engine.Connection) (id : Nat) : Bool :=
@@ -181,16 +196,40 @@ def isRequest (a : Http3Engine.Connection) (id : Nat) : Bool :=
   | some r => r.kind == .request
   | none => false
 
+/-- The number of local critical streams not yet open. -/
+def unopened (a : Http3Engine.Connection) : Nat :=
+  [a.localControl, a.localEncoder, a.localDecoder].countP Option.isNone
+
 /-! ## The relation -/
 
+/-- The spec fields no event of this engine changes yet, at the values
+`initial` gives them. -/
+structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop where
+  pushIds : a.pushIds = []
+  pushPermissions : a.pushPermissions = []
+  pushes : ∀ push, a.pushes push = none
+  peerSettings : a.peerSettings = (Http3Engine.initial c a.negotiated).peerSettings
+  settingsReceived : a.settingsReceived = false
+  sentGoaway : a.sentGoaway = none
+  goawayFloor : a.goawayFloor = 0
+  peerGoaway : a.peerGoaway = none
+  deferred : a.deferredControl = []
+  sentMaximumPush : a.sentMaximumPush = none
+  peerMaximumPush : a.peerMaximumPush = none
+  qpack : a.qpack = {}
+  pushCount : a.pushCount = 0
+
 /-- The translated engine `s` is the spec connection `a` under configuration
-`c`. -/
-structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+`c`, before the capacity check: everything but `Output.Bounded`. -/
+structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
     (a : Http3Engine.Connection) : Prop where
   config : ConfigRel s.config c
+  fits : Fits ROWS LOWER UPPER s.config
   closed : a.closed = s.closed
   restart : a.restartPending = s.restart_pending.map (·.val)
   early : a.earlyPending = s.early_pending
+  earlyAttempted : a.negotiated.earlyAttempted = s.early_attempted
+  earlyAccepted : a.negotiated.earlyAccepted = s.early_accepted
   now : a.now = s.now.val
   lastActivity : a.lastActivity = s.last_activity.val
   epoch : a.epoch = s.epoch.val
@@ -208,29 +247,62 @@ structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine RO
   peerDecoder : a.peerDecoder = s.peer_decoder.map (·.val)
   originUsable : a.originUsable = s.origin_usable
   unknownBytes : a.unknownBytes = s.unknown_bytes.val
-  /-- The provider commands, front first. -/
+  /-- The provider commands, front first, and their charges. -/
   lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
-  /-- The notifications, oldest first. -/
-  upperHeld : ∃ ys, QueueProofs.Holds s.upper ys ∧ a.upper = ys.map upper
-  /-- The rows. -/
-  distinct : Distinct s.rows.rows.val
-  streams : ∀ id, a.streams id = (lookup s.rows.rows.val id).map row
-  streamIds : a.streamIds.Perm (keysOf s.rows.rows.val)
+  application : s.charge.application.val = Http3Engine.Interface.Output.applicationCharge a.lower
+  mandatory : s.charge.mandatory.val = Http3Engine.Interface.Output.mandatoryCharge a.lower
+  /-- The notifications, oldest first, and their charge. -/
+  upperHeld : ∃ ys, DequeProofs.Holds s.upper ys ∧ a.upper = ys.map upper
+  upperCharge : s.charge.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum
+  /-- The rows, in the spec's order. -/
+  rowsHeld : ∃ rs, Http3Rows.Holds s.rows rs ∧ (rs.map (·.1.val)).Nodup ∧
+    a.streamIds = rs.map (·.1.val) ∧ ∀ id, a.streams id = lookup rs id
   peerBidi : s.peer_bidi.val = Http3Engine.peerRowCount c a true
   peerUni : s.peer_uni.val = Http3Engine.peerRowCount c a false
   messages : s.messages.val = a.streamIds.countP (isRequest a)
-  /-- What this engine never fills. -/
-  pushIds : a.pushIds = []
-  pushes : ∀ push, a.pushes push = none
-  sentGoaway : a.sentGoaway = none
-  peerGoaway : a.peerGoaway = none
-  deferred : a.deferredControl = []
-  feedback : a.qpack.feedback = []
-  reported : a.qpack.decoding.insertCount ≤ a.qpack.reportedReceived
+  /-- Every local row is a critical stream's. -/
+  localRows : Http3Engine.localRowSlots c a = 3
+  unfilled : Unfilled c a
   /-- Facts of every reachable state. -/
   barriers : a.restartPending = none → ∀ out ∈ a.lower, out.epochBarrier = false
+  restartClient : a.restartPending ≠ none → c.role = .client
+  openingTicket : ∀ r, a.opening = some r → r.ticket < 3 ∧ r.direction = .uni
+  pendingTicket : ∀ r, a.applicationBidi = some r ∨ a.applicationUni = some r → 3 ≤ r.ticket
   clientRequests : ∀ id r, a.streams id = some r → r.kind = .request → c.role = .server
   requestsOpen : ∀ id r, a.streams id = some r → r.kind = .request →
     r.receivingOpen = true ∧ id % 4 < 2 ∧ Http3Engine.localStreamId c id = false
+
+/-- `Core` and the capacity bound: a reachable state. -/
+structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+    (a : Http3Engine.Connection) : Prop extends Core c s a where
+  bounded : Http3Engine.Interface.Output.Bounded (capacity s.config) a
+
+/-! ## The two sides of a step -/
+
+/-- The charge `prepare` computes is the charge of the queues of `a`. -/
+def ChargeOf (ch : fictionet_engine_http3.Charge) (a : Http3Engine.Connection) : Prop :=
+  ch.application.val = Http3Engine.Interface.Output.applicationCharge a.lower ∧
+  ch.mandatory.val = Http3Engine.Interface.Output.mandatoryCharge a.lower ∧
+  ch.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum
+
+/-- The events whose transitions this engine does not write yet although
+the spec may have one: FIN, RESET_STREAM and STOP_SENDING on a request row
+(RFC 9114 sections 4.1 and 4.1.2), which need message processing. -/
+def RequestEnding (a : Http3Engine.Connection) : Http3Engine.Event → Prop
+  | .finish id | .reset id _ | .stop id _ =>
+    ∃ r, a.streams id = some r ∧ r.kind = .request
+  | _ => False
+
+/-- What `prepare` decided, on both sides. `none`: the spec has no step for
+the event, except for the transitions named in `RequestEnding`. `some`: the
+spec steps to a connection whose queue charge `prepare` computed, and when
+that charge fits the capacity, `commit` makes the step. -/
+def Prepared {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+    (a : Http3Engine.Connection) (e : Http3Engine.Event) :
+    Option (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge) → Prop
+  | none => (¬ ∃ a', Http3Engine.Step c a e a') ∨ RequestEnding a e
+  | some (t, ch) => ∃ a', Http3Engine.Step c a e a' ∧ ChargeOf ch a' ∧
+      (Http3Engine.Interface.Output.Bounded (capacity s.config) a' →
+        ∃ s', fictionet_engine_http3.Http3.commit s t = ok s' ∧ Rel c s' a')
 
 end Http3EngineRefines

@@ -22,6 +22,6 @@ namespace fictionet_engine_http3
     Source: 'engines/http3/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def CODE_BOUND : Result Std.U64 := 1#u64 <<< 62#i32
+def CODE_BOUND : Std.U64 := 4611686018427387904#u64
 
 end fictionet_engine_http3

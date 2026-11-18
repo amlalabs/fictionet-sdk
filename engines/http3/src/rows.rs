@@ -88,11 +88,7 @@ impl<V: Copy, const N: usize> Rows<V, N> {
             return;
         }
         let slot = self.order[at];
-        let mut next = at;
-        while next + 1 < self.live {
-            self.order[next] = self.order[next + 1];
-            next += 1;
-        }
+        shift_down(&mut self.order, at, self.live);
         self.order[self.live - 1] = slot;
         self.live -= 1;
     }
@@ -100,6 +96,16 @@ impl<V: Copy, const N: usize> Rows<V, N> {
     /// Removes every row.
     pub fn clear(&mut self) {
         self.live = 0;
+    }
+}
+
+/// Moves the entries `at + 1 .. live` of `order` down one place.
+fn shift_down<const N: usize>(order: &mut [usize; N], at: usize, live: usize) {
+    let mut next = at;
+    while next + 1 < live {
+        let later = order[next + 1];
+        order[next] = later;
+        next += 1;
     }
 }
 

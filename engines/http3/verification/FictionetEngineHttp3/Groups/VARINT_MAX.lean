@@ -23,7 +23,6 @@ namespace fictionet_engine_http3
     Source: 'engines/http3/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def VARINT_MAX : Result Std.U64 := do let i ← 1#u64 <<< 62#i32
-                                      i - 1#u64
+def VARINT_MAX : Std.U64 := 4611686018427387903#u64
 
 end fictionet_engine_http3

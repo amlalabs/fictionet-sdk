@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Lower
+public import FictionetEngineHttp3.Groups.startup_output
 public import FictionetEngineHttp3.Groups.names_discard
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -61,5 +62,36 @@ def unqueued
   := do
   let count ← fictionet_core.deque.Deque.impl.len lower
   unqueued_loop lower target 0#usize count
+
+/-- [fictionet_engine_http3::startup_prefix]: loop 0:
+    Source: 'engines/http3/src/lib.rs' -/
+@[rust_loop]
+def startup_prefix_loop
+  {N : Std.Usize} (lower : fictionet_core.deque.Deque Lower N) (k : Std.Usize)
+  (count : Std.Usize) :
+  Result Std.Usize
+  := do
+  if k < count
+  then
+    let o ← queued lower k
+    match o with
+    | none => ok k
+    | some out =>
+      let b ← startup_output out
+      if b
+      then let k1 ← k + 1#usize
+           startup_prefix_loop lower k1 count
+      else ok k
+  else ok count
+partial_fixpoint
+
+/-- [fictionet_engine_http3::startup_prefix]:
+    Source: 'engines/http3/src/lib.rs' -/
+def startup_prefix
+  {N : Std.Usize} (lower : fictionet_core.deque.Deque Lower N) :
+  Result Std.Usize
+  := do
+  let count ← fictionet_core.deque.Deque.impl.len lower
+  startup_prefix_loop lower 0#usize count
 
 end fictionet_engine_http3

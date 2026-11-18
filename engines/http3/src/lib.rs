@@ -4,30 +4,32 @@
 //! from `CoreStep` in `engines/http3/verification/Http3EngineSpec.lean`.
 //! No I/O: the provider and the application hand the engine one event at a
 //! time; the engine queues provider commands (`Lower`) and application
-//! notifications (`Upper`) for them to take.
+//! notifications (`Upper`), and they take them with `Event::Drain`.
 //!
 //! This is the connection core: control and QPACK stream startup, local
 //! stream allocation, peer stream admission and stream types, unknown
 //! streams, terminal stream callbacks on the streams it admits, row
-//! retirement, early-data outcome and restart, timers, and every kind of
-//! connection closure. Events of the spec this engine does not take yet
-//! (frames, field sections, QPACK instructions, messages and push) have no
-//! `Event` variant.
+//! retirement, early-data outcome and restart, timers, every kind of
+//! connection closure, and the drain of both queues. Events of the spec
+//! this engine does not take yet (frames, field sections, QPACK
+//! instructions, messages and push) have no `Event` variant.
 //!
-//! Each event is taken in the spec's two stages (`Engine.submit`): `prepare`
-//! decides the transition and what it queues, without changing anything;
-//! the queued outputs are charged against the configured `Capacity` exactly
-//! as `Output.reserve` charges them; only then does `apply` change the
-//! state. A refused event changes nothing, and `handle` says why
-//! (`Output.refusal`). `drive` is the spec's scheduler (`dispatch`): it
-//! starts the control stream and picks the finished row to retire.
+//! Each event is taken in the spec's two stages (`Engine.submit`).
+//! `prepare` decides the transition without changing anything: `None` when
+//! the spec has no step for the event, else the `Transition` to make and
+//! the charge of both queues after it. The charge is checked against the
+//! configured `Capacity` exactly as `Output.reserve` checks it; only then
+//! does `commit` make the transition. A refused event changes nothing, and
+//! `handle` says why (`Output.refusal`). `drive` is the spec's scheduler
+//! (`dispatch`): it starts the control stream, picks the finished row to
+//! retire and offers the queues for draining.
 //!
 //! State is fixed by the types: at most `ROWS` stream rows, `LOWER` queued
-//! provider commands and `UPPER` queued notifications, and `new` refuses a
+//! provider commands and `UPPER` queued notifications. `new` refuses a
 //! configuration whose credits and capacities they cannot hold, so no push
-//! is ever refused. Nothing allocates after `new`, and no event carries
-//! bytes: unknown stream data is counted by length and stays with the
-//! provider.
+//! into them ever fails. Nothing allocates after `new`, and no event
+//! carries bytes: unknown stream data is counted by length and stays with
+//! the provider.
 
 // The shapes Aeneas translates without axioms: `&` and `|` in place of the
 // short-circuit forms, `match` in place of `?` and the `Option` helpers.
@@ -43,7 +45,8 @@
     clippy::match_like_matches_macro,
     clippy::redundant_pattern_matching,
     clippy::manual_range_contains,
-    clippy::single_match
+    clippy::single_match,
+    clippy::manual_filter
 )]
 
 #[cfg(test)]
@@ -53,15 +56,15 @@ mod rows;
 #[cfg(test)]
 mod tests;
 
-use fictionet_core::{Deque, Queue};
+use fictionet_core::Deque;
 pub use rows::Rows;
 
 /// The largest variable-length integer, 2^62 - 1 (RFC 9000 section 16).
-pub const VARINT_MAX: u64 = (1 << 62) - 1;
+pub const VARINT_MAX: u64 = 4611686018427387903;
 
 /// The largest application or transport error code a provider reports: the
 /// codes below 2^62 (RFC 9000 sections 19.4, 19.5 and 19.19).
-pub const CODE_BOUND: u64 = 1 << 62;
+pub const CODE_BOUND: u64 = 4611686018427387904;
 
 /// H3_VERSION_FALLBACK (RFC 9114 section 8.1).
 pub const VERSION_FALLBACK: u64 = 0x110;
@@ -325,7 +328,7 @@ pub enum Event {
     OriginInvalid,
     ServiceUnavailable,
     /// The provider took the first `lower` commands and the application
-    /// the first `upper` notifications (`drain`).
+    /// the first `upper` notifications.
     Drain {
         lower: u64,
         upper: u64,
@@ -370,10 +373,10 @@ pub struct Capacity {
     pub mandatory: u64,
 }
 
-/// The configuration (`Config` in the spec). The local SETTINGS are the
-/// owner's: the engine names them in `Lower::Settings` and needs only how
-/// many there are, whether they advertise a dynamic table, and the field
-/// section size they advertise.
+/// The configuration (`Config` in the spec), with the output capacity. The
+/// local SETTINGS are the owner's: the engine names them in
+/// `Lower::Settings` and needs only how many there are, whether they
+/// advertise a dynamic table, and the field section size they advertise.
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub role: Role,
@@ -400,6 +403,81 @@ pub struct Config {
 pub struct Setup {
     pub early_attempted: bool,
     pub early_accepted: bool,
+}
+
+/// The charge of both queues after a transition (`Output.reserve` checks
+/// it against the capacity): the application and the mandatory share of
+/// the provider commands, and the notifications.
+#[derive(Clone, Copy, Debug)]
+struct Charge {
+    application: u64,
+    mandatory: u64,
+    upper: u64,
+}
+
+/// A transition `prepare` decided and `commit` makes. It carries what the
+/// commit needs, such as the position of the row the event names, so
+/// nothing is looked up twice.
+#[derive(Clone, Copy, Debug)]
+enum Transition {
+    /// The state does not change.
+    Nothing,
+    /// Ask for a critical stream ahead of queued output (`requestCritical`).
+    RequestCritical(Critical),
+    Allocate(OpenRequest),
+    Abandon {
+        direction: Direction,
+        stream: u64,
+    },
+    /// Forget the row at this position (`retireStream`).
+    Retire(usize),
+    /// A critical stream opened (`startup`).
+    Startup {
+        critical: Critical,
+        stream: u64,
+    },
+    Allocated {
+        request: OpenRequest,
+        stream: u64,
+    },
+    StartupFailed(OpenFailure),
+    AllocationFailed {
+        request: OpenRequest,
+        reason: OpenFailure,
+    },
+    /// A new peer row: a request stream, or a unidirectional stream whose
+    /// type has not arrived.
+    PeerRow {
+        stream: u64,
+        bidi: bool,
+    },
+    ConnectionError(Error),
+    /// The row at this position gets its stream type.
+    Typed {
+        at: usize,
+        stream: u64,
+        kind: Kind,
+        stop: bool,
+    },
+    CountUnknown(u64),
+    /// The row at this position stops receiving.
+    StopReceiving(usize),
+    Tick(u64),
+    Activity,
+    EarlyAccepted,
+    /// Every epoch is spent: the connection shuts down.
+    EarlyExhausted,
+    EarlyRejected,
+    Restarted(u64),
+    Keepalive,
+    IdleClose,
+    TransportClosed(CloseCause),
+    OriginInvalid,
+    Fallback,
+    Drain {
+        lower: usize,
+        upper: usize,
+    },
 }
 
 /// Whether a stream direction is unidirectional.
@@ -449,6 +527,20 @@ fn holds_request(slot: &Option<OpenRequest>, request: &OpenRequest) -> bool {
 fn holds_stream(slot: &Option<u64>, stream: u64) -> bool {
     match slot {
         Some(held) => *held == stream,
+        None => false,
+    }
+}
+
+fn holds_some(slot: &Option<u64>) -> bool {
+    match slot {
+        Some(_) => true,
+        None => false,
+    }
+}
+
+fn holds_any_request(slot: &Option<OpenRequest>) -> bool {
+    match slot {
+        Some(_) => true,
         None => false,
     }
 }
@@ -512,6 +604,43 @@ fn unqueued<const N: usize>(lower: &Deque<Lower, N>, target: &Lower) -> bool {
     true
 }
 
+/// The number of leading commands the provider may take before the
+/// control stream exists (`startupPrefix`).
+fn startup_prefix<const N: usize>(lower: &Deque<Lower, N>) -> usize {
+    let mut k = 0;
+    let count = lower.len();
+    while k < count {
+        match queued(lower, k) {
+            Some(out) => {
+                if !startup_output(&out) {
+                    return k;
+                }
+            }
+            None => return k,
+        }
+        k += 1;
+    }
+    count
+}
+
+/// Whether a command is one the engine owes on its own account
+/// (`Output.Mandatory`).
+fn mandatory(out: &Lower) -> bool {
+    match out {
+        Lower::RequestOpen(request) => request.ticket < 3,
+        _ => true,
+    }
+}
+
+/// The storage charge of a command (`Output.lower`): one descriptor, and
+/// for SETTINGS the frame with each local setting.
+fn lower_charge(out: &Lower, settings: u64) -> u64 {
+    match out {
+        Lower::Settings { .. } => 2 + settings,
+        _ => 1,
+    }
+}
+
 /// The encoder or decoder stream (RFC 9204 section 4.2).
 fn is_qpack(kind: &Critical) -> bool {
     match kind {
@@ -533,6 +662,14 @@ fn is_ignored(kind: &Kind) -> bool {
 fn is_request(kind: &Kind) -> bool {
     match kind {
         Kind::Request => true,
+        _ => false,
+    }
+}
+
+/// A peer stream whose type has not arrived.
+fn is_prefix(kind: &Kind) -> bool {
+    match kind {
+        Kind::Prefix => true,
         _ => false,
     }
 }
@@ -618,6 +755,49 @@ fn send_direction(role: Role, stream: u64) -> bool {
     (low < 2) | (low == local_uni)
 }
 
+/// Events only the trusted application submits (`Output.world`): refused
+/// as busy when they have a transition but no room, invalid otherwise.
+fn world(event: &Event) -> bool {
+    match event {
+        Event::OpenQpack(_) => true,
+        Event::Allocate(_) => true,
+        Event::AbandonAllocation { .. } => true,
+        Event::GracefulClose => true,
+        Event::AbortConnection => true,
+        _ => false,
+    }
+}
+
+/// Events a peer stream delivers: they wait while a client's early data
+/// is unresolved (`InputReady`).
+fn peer_input(event: &Event) -> bool {
+    match event {
+        Event::PeerOpen(_) => true,
+        Event::Prefix { .. } => true,
+        Event::Finish(_) => true,
+        Event::Reset { .. } => true,
+        Event::Stop { .. } => true,
+        _ => false,
+    }
+}
+
+/// Events taken while a rejected attempt waits to restart (`InputReady`).
+fn restart_input(event: &Event) -> bool {
+    match event {
+        Event::EarlyRestarted { .. } => true,
+        Event::TransportClosed(_) => true,
+        Event::Drain { .. } => true,
+        Event::AbortConnection => true,
+        _ => false,
+    }
+}
+
+/// The smaller of a driver's room and a queue's offer.
+fn least(room: u64, offer: usize) -> u64 {
+    let offer = offer as u64;
+    if room < offer { room } else { offer }
+}
+
 /// One HTTP/3 connection endpoint: `ROWS` stream rows, `LOWER` queued
 /// provider commands and `UPPER` queued notifications.
 pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
@@ -628,9 +808,12 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     now: u64,
     last_activity: u64,
     config: Config,
-    rows: Table<u64, Row, ROWS>,
+    rows: Rows<Row, ROWS>,
     lower: Deque<Lower, LOWER>,
-    upper: Queue<Upper, UPPER>,
+    upper: Deque<Upper, UPPER>,
+    /// The charge of the queued commands, application and mandatory, and
+    /// of the queued notifications (`Output.Bounded`).
+    charge: Charge,
     // Counts the spec computes from the rows.
     peer_bidi: u64,
     peer_uni: u64,
@@ -654,13 +837,19 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     peer_encoder: Option<u64>,
     peer_decoder: Option<u64>,
     origin_usable: bool,
+    /// The setup's early-data facts (`Negotiated`).
+    early_attempted: bool,
+    early_accepted: bool,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
     /// A connection in the spec's initial state, or `None` when the
-    /// configuration breaks `ConfigValid`.
+    /// configuration breaks `ConfigValid` or the types cannot hold it.
     pub fn new(config: Config, setup: Setup) -> Option<Self> {
         if !Self::config_ok(&config) {
+            return None;
+        }
+        if !Self::fits(&config) {
             return None;
         }
         let early_pending = client(&config.role) & setup.early_attempted & !setup.early_accepted;
@@ -671,9 +860,20 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             now: 0,
             last_activity: 0,
             config,
-            rows: Table::new(),
+            rows: Rows::new(Row {
+                kind: Kind::Ignored,
+                local: false,
+                receiving_open: false,
+                sending_open: false,
+                settings_seen: false,
+            }),
             lower: Deque::new(),
-            upper: Queue::new(),
+            upper: Deque::new(),
+            charge: Charge {
+                application: 0,
+                mandatory: 0,
+                upper: 0,
+            },
             peer_bidi: 0,
             peer_uni: 0,
             messages: 0,
@@ -693,6 +893,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             peer_encoder: None,
             peer_decoder: None,
             origin_usable: true,
+            early_attempted: setup.early_attempted,
+            early_accepted: setup.early_accepted,
         })
     }
 
@@ -716,121 +918,210 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             & (config.maximum_unknown_bytes > 0)
     }
 
-    /// Takes one event: `true` when it is a transition of the spec and the
-    /// state moved, `false` when the event is refused and nothing changed.
-    pub fn handle(&mut self, event: Event) -> bool {
-        if !self.ready(&event) {
+    /// The types hold every row and queued item the configuration admits,
+    /// and the capacity meets the spec's floor (`Output.Floor`): the
+    /// startup duties with one decoder instruction, and one advertised
+    /// field delivery with a tunnel notice. Every item charges at least
+    /// one, so the queues never hold more items than their capacity. The
+    /// counts stay below 2^62 so no charge sum overflows.
+    fn fits(config: &Config) -> bool {
+        let capacity = config.capacity;
+        let small = (capacity.lower <= VARINT_MAX)
+            & (capacity.mandatory <= VARINT_MAX)
+            & (capacity.upper <= VARINT_MAX)
+            & (config.settings_count <= VARINT_MAX)
+            & (config.field_max <= VARINT_MAX)
+            & (config.max_bidirectional <= VARINT_MAX)
+            & (config.max_unidirectional <= VARINT_MAX)
+            & (config.maximum_local_streams <= VARINT_MAX);
+        if !small {
             return false;
         }
-        self.dispatch(event)
+        let floor = (config.settings_count + 9 <= capacity.mandatory)
+            & (config.field_max + 2 <= capacity.upper);
+        let rows =
+            config.max_bidirectional + config.max_unidirectional + config.maximum_local_streams + 3;
+        let held = (capacity.lower + capacity.mandatory <= LOWER as u64)
+            & (capacity.upper <= UPPER as u64)
+            & (rows <= ROWS as u64);
+        floor & held
     }
 
-    /// The live connection takes this event now (`InputReady`), with room
-    /// for the two commands and two notifications any transition queues.
-    fn ready(&self, event: &Event) -> bool {
-        if self.closed {
-            return false;
-        }
-        if self.lower.len() > LOWER {
-            return false;
-        }
-        if self.upper.len() > UPPER {
-            return false;
-        }
-        let room = (LOWER - self.lower.len() >= 2) & (UPPER - self.upper.len() >= 2);
-        if !room {
-            return false;
-        }
-        match self.restart_pending {
-            Some(_) => match event {
-                Event::EarlyRestarted { .. } => true,
-                Event::TransportClosed(_) => true,
-                Event::AbortConnection => true,
-                _ => false,
-            },
+    /// Takes one event (`Engine.submit`): the transition when the spec has
+    /// one and the queues have room for its output, else the refusal, with
+    /// nothing changed.
+    pub fn handle(&mut self, event: Event) -> Result<(), Refusal> {
+        match self.prepare(&event) {
             None => {
-                let peer_input = match event {
-                    Event::PeerOpen(_) => true,
-                    Event::Prefix { .. } => true,
-                    Event::Finish(_) => true,
-                    Event::Reset { .. } => true,
-                    Event::Stop { .. } => true,
-                    _ => false,
-                };
-                !peer_input | !client(&self.config.role) | !self.early_pending
+                if world(&event) {
+                    Err(Refusal::Invalid)
+                } else {
+                    Err(Refusal::Pending)
+                }
+            }
+            Some((transition, charge)) => {
+                if self.reserve(&charge) {
+                    self.commit(transition);
+                    Ok(())
+                } else if world(&event) {
+                    Err(Refusal::Busy)
+                } else {
+                    Err(Refusal::Pending)
+                }
             }
         }
     }
 
-    fn dispatch(&mut self, event: Event) -> bool {
-        match event {
-            Event::SendOpportunity => {
-                self.request_startup();
-                true
-            }
-            Event::OpenQpack(kind) => self.open_qpack(kind),
-            Event::Allocate(direction) => self.allocate(direction),
-            Event::AbandonAllocation { direction, stream } => {
-                self.abandon_allocation(direction, stream)
-            }
-            Event::RetireStream(stream) => self.retire_stream(stream),
-            Event::Opened { request, stream } => self.opened(request, stream),
-            Event::OpenFailed { request, reason } => self.open_failed(request, reason),
-            Event::PeerOpen(stream) => self.peer_open(stream),
-            Event::Prefix {
-                stream,
-                kind,
-                stop_unknown,
-            } => self.prefix(stream, kind, stop_unknown),
-            Event::UnknownData { stream, length } => self.unknown_data(stream, length),
-            Event::Finish(stream) => self.finish(stream),
-            Event::Reset { stream, error } => self.reset(stream, error),
-            Event::Stop { stream, error } => self.stop(stream, error),
-            Event::Tick(now) => self.tick(now),
-            Event::TransportActivity => {
-                self.last_activity = self.now;
-                true
-            }
-            Event::EarlyOutcome { epoch, accepted } => self.early_outcome(epoch, accepted),
-            Event::EarlyRestarted { old, new } => self.early_restarted(old, new),
-            Event::Excessive => self.excessive(),
-            Event::Keepalive => self.keepalive(),
-            Event::IdleClose => self.idle_close(),
-            Event::GracefulClose => false,
-            Event::AbortConnection => {
-                self.connection_error(Error::NoError);
-                true
-            }
-            Event::TransportClosed(cause) => self.transport_closed(cause),
-            Event::OriginInvalid => {
-                self.origin_usable = false;
-                self.notify(Upper::NewConnection);
-                true
-            }
-            Event::ServiceUnavailable => {
-                self.notify(Upper::Fallback);
-                true
-            }
+    /// Whether `handle` would take the event now (`Engine.ready`).
+    pub fn ready(&self, event: &Event) -> bool {
+        match self.prepare(event) {
+            None => false,
+            Some((_, charge)) => self.reserve(&charge),
         }
     }
 
-    /// The next provider command, when the provider may take it: before
-    /// the control stream exists only stream requests and closure leave a
-    /// live connection (the spec's `drain` of one command).
-    pub fn pop_lower(&mut self) -> Option<Lower> {
-        let startup = match queued(&self.lower, 0) {
-            Some(out) => startup_output(&out),
-            None => return None,
+    /// The queues after a transition fit the capacity (`Output.reserve`).
+    /// No QPACK feedback is deferred and no section retained, so those
+    /// charges are zero.
+    fn reserve(&self, charge: &Charge) -> bool {
+        let capacity = self.config.capacity;
+        (charge.application <= capacity.lower)
+            & (charge.mandatory <= capacity.mandatory)
+            & (charge.upper <= capacity.upper)
+    }
+
+    /// The event the spec's scheduler takes for an offered opportunity,
+    /// when the engine is ready for it (`Engine.dispatch`).
+    pub fn drive(&self, opportunity: Opportunity) -> Option<Event> {
+        let chosen = self.schedule(opportunity);
+        match chosen {
+            Some(event) => {
+                if self.ready(&event) {
+                    Some(event)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        }
+    }
+
+    /// `dispatch`. Nothing is ever retained for resumption and no push is
+    /// remembered, so those opportunities choose nothing.
+    fn schedule(&self, opportunity: Opportunity) -> Option<Event> {
+        match opportunity {
+            Opportunity::Lower(room) => {
+                let count = least(room, self.lower_allowance());
+                if count > 0 {
+                    Some(Event::Drain {
+                        lower: count,
+                        upper: 0,
+                    })
+                } else {
+                    None
+                }
+            }
+            Opportunity::Upper(room) => {
+                let count = least(room, self.upper.len());
+                if count > 0 {
+                    Some(Event::Drain {
+                        lower: 0,
+                        upper: count,
+                    })
+                } else {
+                    None
+                }
+            }
+            Opportunity::Service => self.service(),
+            Opportunity::Resume { .. } => None,
+            Opportunity::Expire(_) => None,
+        }
+    }
+
+    /// A service turn: start the control stream, else retire a finished
+    /// row.
+    fn service(&self) -> Option<Event> {
+        let live = !self.closed;
+        let settled = match self.restart_pending {
+            Some(_) => false,
+            None => true,
         };
-        if !(self.closed | holds_some(&self.local_control) | startup) {
-            return None;
+        let start = holds_any_request(&self.opening) | holds_some(&self.local_control);
+        if live & settled & !start {
+            return Some(Event::SendOpportunity);
         }
-        self.lower.pop_front()
+        if live & settled {
+            match self.retire_candidate() {
+                Some(at) => return Some(Event::RetireStream(self.rows.id(at))),
+                None => return None,
+            }
+        }
+        None
     }
 
-    /// The next notification (the spec's `drain` of one notification).
+    /// The commands the provider may take now (`lowerAllowance`).
+    fn lower_allowance(&self) -> usize {
+        if !self.closed & !holds_some(&self.local_control) {
+            return startup_prefix(&self.lower);
+        }
+        self.lower.len()
+    }
+
+    /// The first row, in the spec's order, that may be forgotten
+    /// (`retireCandidate`).
+    fn retire_candidate(&self) -> Option<usize> {
+        let mut at = 0;
+        let count = self.rows.len();
+        while at < count {
+            if self.retirable(self.rows.get(at)) {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// `Retirable`: both halves ended, not a critical stream, and on a
+    /// client a stream of unknown type (the request rows a client keeps
+    /// are not this engine's yet).
+    fn retirable(&self, row: Row) -> bool {
+        !row.receiving_open
+            & !row.sending_open
+            & !critical_kind(row.kind)
+            & (self.is_server() | is_ignored(&row.kind))
+    }
+
+    /// The command `k` places from the front, when there is one.
+    pub fn lower_at(&self, k: usize) -> Option<Lower> {
+        queued(&self.lower, k)
+    }
+
+    /// The notification `k` places from the front, when there is one.
+    pub fn upper_at(&self, k: usize) -> Option<Upper> {
+        match self.upper.get(k) {
+            Some(up) => Some(*up),
+            None => None,
+        }
+    }
+
+    /// Takes the next provider command, when the provider may take it:
+    /// before the control stream exists only stream requests and closure
+    /// leave a live connection.
+    pub fn pop_lower(&mut self) -> Option<Lower> {
+        let front = self.lower_at(0);
+        match self.handle(Event::Drain { lower: 1, upper: 0 }) {
+            Ok(()) => front,
+            Err(_) => None,
+        }
+    }
+
+    /// Takes the next notification.
     pub fn pop_upper(&mut self) -> Option<Upper> {
-        self.upper.pop()
+        let front = self.upper_at(0);
+        match self.handle(Event::Drain { lower: 0, upper: 1 }) {
+            Ok(()) => front,
+            Err(_) => None,
+        }
     }
 
     /// Whether the connection has closed.
@@ -838,118 +1129,206 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.closed
     }
 
-    // Queues. `ready` reserved room for every push a transition makes.
-
-    fn command(&mut self, out: Lower) {
-        let _ = self.lower.push_back(out);
-    }
-
-    fn command_first(&mut self, out: Lower) {
-        let _ = self.lower.push_front(out);
-    }
-
-    fn notify(&mut self, up: Upper) {
-        let _ = self.upper.push(up);
-    }
-
-    /// RFC 9114 section 8: a connection error closes every stream
-    /// (`connectionError`).
-    fn connection_error(&mut self, error: Error) {
-        self.closed = true;
-        self.command(Lower::Close(error));
-        let code = error.code();
-        self.notify(Upper::Closed(CloseCause::Application(code)));
-    }
-
-    // Rows.
-
-    fn find(&self, stream: u64) -> Option<usize> {
-        self.rows.find(&Id(stream))
-    }
-
-    /// No row holds `stream`.
-    fn absent(&self, stream: u64) -> bool {
-        match self.find(stream) {
-            Some(_) => false,
-            None => true,
-        }
-    }
-
-    fn row(&self, stream: u64) -> Option<Row> {
-        match self.find(stream) {
-            Some(at) => match self.rows.get(at) {
-                Some(row) => Some(*row),
-                None => None,
-            },
-            None => None,
-        }
-    }
-
-    /// Replaces the row of an existing stream (`putStream` on a known id).
-    fn set_row(&mut self, stream: u64, row: Row) {
-        match self.find(stream) {
-            Some(at) => match self.rows.get_mut(at) {
-                Some(value) => *value = row,
-                None => {}
-            },
-            None => {}
-        }
-    }
-
-    fn has_vacancy(&self) -> bool {
-        match self.rows.vacant() {
-            Some(_) => true,
-            None => false,
-        }
-    }
-
-    /// Adds a new row; the caller found a vacant row first.
-    fn add_row(&mut self, stream: u64, row: Row) {
-        let _ = self.rows.insert(stream, row);
-    }
-
     fn is_server(&self) -> bool {
         !client(&self.config.role)
     }
 
-    // Startup (RFC 9114 sections 6.2.1 and 7.2.4.2, RFC 9204 section 4.2).
+    // Charges.
 
-    /// `requestCritical`: ask for a critical stream ahead of queued output.
-    fn request_critical(&mut self, kind: Critical) {
-        let request = OpenRequest {
-            epoch: self.epoch,
-            ticket: kind.ticket(),
-            direction: Direction::Uni,
-        };
-        self.opening = Some(request);
-        self.command_first(Lower::RequestOpen(request));
+    fn settings(&self) -> u64 {
+        self.config.settings_count
     }
 
-    /// `requestStartup` with `flushFeedback`: ask for the control stream
-    /// once nothing else is being opened. No decoder feedback is owed
-    /// before field sections are taken, so the feedback flush is empty.
-    fn request_startup(&mut self) {
+    /// The charge after adding mandatory commands of total charge `count`.
+    fn plus_mandatory(&self, count: u64) -> Charge {
+        Charge {
+            mandatory: self.charge.mandatory + count,
+            ..self.charge
+        }
+    }
+
+    /// The charge after adding application commands of total charge
+    /// `count`.
+    fn plus_application(&self, count: u64) -> Charge {
+        Charge {
+            application: self.charge.application + count,
+            ..self.charge
+        }
+    }
+
+    /// The charge after adding `count` notifications.
+    fn plus_upper(&self, count: u64) -> Charge {
+        Charge {
+            upper: self.charge.upper + count,
+            ..self.charge
+        }
+    }
+
+    /// The charge after a connection error: one close command and one
+    /// notification.
+    fn plus_error(&self) -> Charge {
+        Charge {
+            application: self.charge.application,
+            mandatory: self.charge.mandatory + 1,
+            upper: self.charge.upper + 1,
+        }
+    }
+
+    /// The charge after the provider takes the first `lower` commands and
+    /// the application the first `upper` notifications.
+    fn drained(&self, lower: usize, upper: usize) -> Charge {
+        let mut application = self.charge.application;
+        let mut owed = self.charge.mandatory;
+        let mut k = 0;
+        while k < lower {
+            match queued(&self.lower, k) {
+                Some(out) => {
+                    let cost = lower_charge(&out, self.config.settings_count);
+                    if mandatory(&out) {
+                        owed -= cost;
+                    } else {
+                        application -= cost;
+                    }
+                }
+                None => {}
+            }
+            k += 1;
+        }
+        Charge {
+            application,
+            mandatory: owed,
+            upper: self.charge.upper - upper as u64,
+        }
+    }
+
+    // Prepare: the spec's transition for an event, without changing
+    // anything.
+
+    /// The transition the spec takes for `event` and the queue charge
+    /// after it, or `None` when the spec has no step for it now.
+    fn prepare(&self, event: &Event) -> Option<(Transition, Charge)> {
+        match event {
+            Event::Drain { lower, upper } => return self.prepare_drain(*lower, *upper),
+            _ => {}
+        }
+        if self.closed {
+            return None;
+        }
+        if !self.input_ready(event) {
+            return None;
+        }
+        self.prepare_live(event)
+    }
+
+    /// `InputReady`: during a restart only the restart, closure and drain;
+    /// otherwise a client's peer input waits for its early-data verdict.
+    fn input_ready(&self, event: &Event) -> bool {
+        match self.restart_pending {
+            Some(_) => restart_input(event),
+            None => !peer_input(event) | self.is_server() | !self.early_pending,
+        }
+    }
+
+    fn prepare_live(&self, event: &Event) -> Option<(Transition, Charge)> {
+        match event {
+            Event::SendOpportunity => Some(self.prepare_startup()),
+            Event::OpenQpack(kind) => self.prepare_qpack(*kind),
+            Event::Allocate(direction) => self.prepare_allocate(*direction),
+            Event::AbandonAllocation { direction, stream } => {
+                self.prepare_abandon(*direction, *stream)
+            }
+            Event::RetireStream(stream) => self.prepare_retire(*stream),
+            Event::Opened { request, stream } => self.prepare_opened(*request, *stream),
+            Event::OpenFailed { request, reason } => self.prepare_open_failed(*request, *reason),
+            Event::PeerOpen(stream) => self.prepare_peer_open(*stream),
+            Event::Prefix {
+                stream,
+                kind,
+                stop_unknown,
+            } => self.prepare_prefix(*stream, *kind, *stop_unknown),
+            Event::UnknownData { stream, length } => self.prepare_unknown(*stream, *length),
+            Event::Finish(stream) => self.prepare_finish(*stream),
+            Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
+            Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
+            Event::Tick(now) => {
+                if *now < self.now {
+                    return None;
+                }
+                Some((Transition::Tick(*now), self.charge))
+            }
+            Event::TransportActivity => Some((Transition::Activity, self.charge)),
+            Event::EarlyOutcome { epoch, accepted } => self.prepare_early(*epoch, *accepted),
+            Event::EarlyRestarted { old, new } => self.prepare_restarted(*old, *new),
+            Event::Excessive => {
+                if self.config.maximum_unknown_bytes < self.unknown_bytes {
+                    return Some(self.error(Error::ExcessiveLoad));
+                }
+                None
+            }
+            Event::Keepalive => self.prepare_keepalive(),
+            Event::IdleClose => self.prepare_idle(),
+            // No GOAWAY has been sent (`gracefulClose` needs one).
+            Event::GracefulClose => None,
+            Event::AbortConnection => Some(self.error(Error::NoError)),
+            Event::TransportClosed(cause) => self.prepare_closed(*cause),
+            Event::OriginInvalid => Some((Transition::OriginInvalid, self.plus_upper(1))),
+            Event::ServiceUnavailable => Some((Transition::Fallback, self.plus_upper(1))),
+            Event::Drain { .. } => None,
+        }
+    }
+
+    /// A connection error (`connectionError`).
+    fn error(&self, error: Error) -> (Transition, Charge) {
+        (Transition::ConnectionError(error), self.plus_error())
+    }
+
+    /// `CoreStep.drain`: within both queues, and before the control stream
+    /// of a live connection exists only stream requests and closure leave.
+    fn prepare_drain(&self, lower: u64, upper: u64) -> Option<(Transition, Charge)> {
+        let held = (lower <= self.lower.len() as u64) & (upper <= self.upper.len() as u64);
+        if !held {
+            return None;
+        }
+        let lower = lower as usize;
+        let upper = upper as usize;
+        if !self.closed & !holds_some(&self.local_control) {
+            if startup_prefix(&self.lower) < lower {
+                return None;
+            }
+        }
+        Some((
+            Transition::Drain { lower, upper },
+            self.drained(lower, upper),
+        ))
+    }
+
+    // Startup (RFC 9114 sections 6.2.1 and 7.2.4.2, RFC 9204 section 4.2).
+
+    /// `CoreStep.startup`: ask for the control stream once nothing else is
+    /// being opened (`requestStartup`). No decoder feedback is owed before
+    /// field sections are taken, so the feedback flush is empty.
+    fn prepare_startup(&self) -> (Transition, Charge) {
         let busy = holds_any_request(&self.opening) | holds_any_request(&self.application_uni);
-        if busy {
-            return;
+        if busy | holds_some(&self.local_control) {
+            return (Transition::Nothing, self.charge);
         }
-        if !holds_some(&self.local_control) {
-            self.request_critical(Critical::Control);
-        }
+        (
+            Transition::RequestCritical(Critical::Control),
+            self.plus_mandatory(1),
+        )
     }
 
     /// `CoreStep.openQpack`.
-    fn open_qpack(&mut self, kind: Critical) -> bool {
+    fn prepare_qpack(&self, kind: Critical) -> Option<(Transition, Charge)> {
         let valid = is_qpack(&kind)
             & holds_some(&self.local_control)
             & self.missing(kind)
             & !holds_any_request(&self.opening)
             & !holds_any_request(&self.application_uni);
         if !valid {
-            return false;
+            return None;
         }
-        self.request_critical(kind);
-        true
+        Some((Transition::RequestCritical(kind), self.plus_mandatory(1)))
     }
 
     /// `missingCritical`.
@@ -982,66 +1361,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             & (stream % 4 == parity)
     }
 
-    /// `startup`: the critical stream is open; queue its stream type, and
-    /// the control stream's SETTINGS, ahead of everything queued.
-    fn startup(&mut self, kind: Critical, stream: u64) {
-        self.opening = None;
-        match kind {
-            Critical::Control => {
-                self.local_control = Some(stream);
-                self.add_row(
-                    stream,
-                    Row {
-                        kind: Kind::Control,
-                        local: true,
-                        receiving_open: false,
-                        sending_open: true,
-                        settings_seen: true,
-                    },
-                );
-                self.command_first(Lower::Settings { stream });
-                self.command_first(Lower::Prefix {
-                    stream,
-                    critical: Critical::Control,
-                });
-            }
-            Critical::Encoder => {
-                self.local_encoder = Some(stream);
-                self.add_row(
-                    stream,
-                    Row {
-                        kind: Kind::Encoder,
-                        local: true,
-                        receiving_open: false,
-                        sending_open: true,
-                        settings_seen: false,
-                    },
-                );
-                self.command(Lower::Prefix {
-                    stream,
-                    critical: Critical::Encoder,
-                });
-            }
-            Critical::Decoder => {
-                self.local_decoder = Some(stream);
-                self.add_row(
-                    stream,
-                    Row {
-                        kind: Kind::Decoder,
-                        local: true,
-                        receiving_open: false,
-                        sending_open: true,
-                        settings_seen: false,
-                    },
-                );
-                self.command(Lower::Prefix {
-                    stream,
-                    critical: Critical::Decoder,
-                });
-            }
-        }
-    }
-
     // Local stream allocation (RFC 9000 sections 2.1 and 4.6).
 
     fn pending(&self, direction: Direction) -> Option<OpenRequest> {
@@ -1059,7 +1378,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     /// `CoreStep.allocate`.
-    fn allocate(&mut self, direction: Direction) -> bool {
+    fn prepare_allocate(&self, direction: Direction) -> Option<(Transition, Charge)> {
         let common = holds_some(&self.local_control)
             & !self.tickets_spent
             & !holds_any_request(&self.pending(direction))
@@ -1072,17 +1391,654 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Direction::Bidi => client(&self.config.role) & self.origin_usable,
         };
         if !(common & by_direction) {
-            return false;
+            return None;
         }
         let request = OpenRequest {
             epoch: self.epoch,
             ticket: self.next_ticket,
             direction,
         };
-        self.set_pending(request);
-        self.spend_ticket();
-        self.command(Lower::RequestOpen(request));
-        true
+        Some((Transition::Allocate(request), self.plus_application(1)))
+    }
+
+    /// `CoreStep.abandonAllocation`.
+    fn prepare_abandon(&self, direction: Direction, stream: u64) -> Option<(Transition, Charge)> {
+        let absent = self.absent(stream);
+        if !(holds_stream(&self.available(direction), stream) & absent) {
+            return None;
+        }
+        Some((
+            Transition::Abandon { direction, stream },
+            self.plus_mandatory(1),
+        ))
+    }
+
+    /// `CoreStep.opened` (a critical stream) and `CoreStep.allocated` (an
+    /// application stream).
+    fn prepare_opened(&self, request: OpenRequest, stream: u64) -> Option<(Transition, Charge)> {
+        match critical_of_ticket(request.ticket) {
+            Some(kind) => self.prepare_critical_opened(kind, request, stream),
+            None => self.prepare_application_opened(request, stream),
+        }
+    }
+
+    fn prepare_critical_opened(
+        &self,
+        kind: Critical,
+        request: OpenRequest,
+        stream: u64,
+    ) -> Option<(Transition, Charge)> {
+        let valid = holds_request(&self.opening, &request)
+            & (request.epoch == self.epoch)
+            & is_uni(&request.direction)
+            & self.missing(kind)
+            & self.fresh_uni(stream);
+        if !valid {
+            return None;
+        }
+        if !self.dispatched(&request) {
+            return None;
+        }
+        let added = match kind {
+            Critical::Control => 3 + self.settings(),
+            Critical::Encoder => 1,
+            Critical::Decoder => 1,
+        };
+        Some((
+            Transition::Startup {
+                critical: kind,
+                stream,
+            },
+            self.plus_mandatory(added),
+        ))
+    }
+
+    fn prepare_application_opened(
+        &self,
+        request: OpenRequest,
+        stream: u64,
+    ) -> Option<(Transition, Charge)> {
+        let direction = request.direction;
+        let base = if client(&self.config.role) { 0 } else { 1 };
+        let offset = uni_offset(&direction);
+        let absent = self.absent(stream);
+        let valid = holds_request(&self.pending(direction), &request)
+            & (request.epoch == self.epoch)
+            & (request.ticket >= 3)
+            & !holds_some(&self.available(direction))
+            & (stream <= VARINT_MAX)
+            & absent
+            & (stream % 4 == base + offset);
+        if !valid {
+            return None;
+        }
+        if !self.dispatched(&request) {
+            return None;
+        }
+        Some((
+            Transition::Allocated { request, stream },
+            self.plus_upper(1),
+        ))
+    }
+
+    /// `CoreStep.openFailed` (a critical stream, `startupFailed`) and
+    /// `CoreStep.allocationFailed`.
+    fn prepare_open_failed(
+        &self,
+        request: OpenRequest,
+        reason: OpenFailure,
+    ) -> Option<(Transition, Charge)> {
+        if holds_request(&self.opening, &request) & (request.epoch == self.epoch) {
+            if !self.dispatched(&request) {
+                return None;
+            }
+            let charge = match reason {
+                OpenFailure::Exhausted => self.plus_error(),
+                OpenFailure::Closed => self.plus_upper(1),
+            };
+            return Some((Transition::StartupFailed(reason), charge));
+        }
+        let direction = request.direction;
+        let valid = holds_request(&self.pending(direction), &request)
+            & (request.epoch == self.epoch)
+            & (request.ticket >= 3);
+        if !valid {
+            return None;
+        }
+        if !self.dispatched(&request) {
+            return None;
+        }
+        Some((
+            Transition::AllocationFailed { request, reason },
+            self.plus_upper(1),
+        ))
+    }
+
+    // Peer streams (RFC 9114 sections 6.1 and 6.2, RFC 9000 section 4.6).
+
+    /// `CoreStep.peerOpen`.
+    fn prepare_peer_open(&self, stream: u64) -> Option<(Transition, Charge)> {
+        let peer_parity = self.peer_parity();
+        let absent = self.absent(stream);
+        let bidi = stream % 4 < 2;
+        let credit = self.peer_credit(bidi);
+        let valid = (stream <= VARINT_MAX) & (stream % 2 == peer_parity) & absent & credit;
+        if !valid {
+            return None;
+        }
+        if stream % 4 == 1 {
+            // A server-initiated bidirectional stream (section 6.1).
+            return Some(self.error(Error::StreamCreation));
+        }
+        Some((Transition::PeerRow { stream, bidi }, self.charge))
+    }
+
+    /// The peer has credit for one more stream of this direction
+    /// (`PeerOpenCredit`).
+    fn peer_credit(&self, bidi: bool) -> bool {
+        if bidi {
+            return self.peer_bidi < self.config.max_bidirectional;
+        }
+        self.peer_uni < self.config.max_unidirectional
+    }
+
+    /// `CoreStep.prefix`: the type of a peer unidirectional stream
+    /// (`peerPrefix`).
+    fn prepare_prefix(
+        &self,
+        stream: u64,
+        kind: u64,
+        stop_unknown: bool,
+    ) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !((kind <= VARINT_MAX) & found.receiving_open & is_prefix(&found.kind)) {
+            return None;
+        }
+        if kind == 0 {
+            if holds_some(&self.peer_control) {
+                return Some(self.error(Error::StreamCreation));
+            }
+            return Some(self.typed(at, stream, Kind::Control));
+        }
+        if kind == 1 {
+            if self.is_server() {
+                return Some(self.error(Error::StreamCreation));
+            }
+            return Some(self.typed(at, stream, Kind::PushPrefix));
+        }
+        if kind == 2 {
+            if holds_some(&self.peer_encoder) {
+                return Some(self.error(Error::StreamCreation));
+            }
+            return Some(self.typed(at, stream, Kind::Encoder));
+        }
+        if kind == 3 {
+            if holds_some(&self.peer_decoder) {
+                return Some(self.error(Error::StreamCreation));
+            }
+            return Some(self.typed(at, stream, Kind::Decoder));
+        }
+        let charge = if stop_unknown {
+            self.plus_mandatory(1)
+        } else {
+            self.charge
+        };
+        Some((
+            Transition::Typed {
+                at,
+                stream,
+                kind: Kind::Ignored,
+                stop: stop_unknown,
+            },
+            charge,
+        ))
+    }
+
+    /// The row at `at` gets a known stream type.
+    fn typed(&self, at: usize, stream: u64, kind: Kind) -> (Transition, Charge) {
+        (
+            Transition::Typed {
+                at,
+                stream,
+                kind,
+                stop: false,
+            },
+            self.charge,
+        )
+    }
+
+    /// `CoreStep.ignored`: octets of an unknown stream type count toward
+    /// H3_EXCESSIVE_LOAD at once (`receiveUnknown`, section 10.5).
+    fn prepare_unknown(&self, stream: u64, length: u64) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        if !is_ignored(&self.rows.get(at).kind) {
+            return None;
+        }
+        if self.unknown_fits(length) {
+            return Some((Transition::CountUnknown(length), self.charge));
+        }
+        Some(self.error(Error::ExcessiveLoad))
+    }
+
+    /// Whether `unknown_bytes + length <= maximum_unknown_bytes`.
+    fn unknown_fits(&self, length: u64) -> bool {
+        let maximum = self.config.maximum_unknown_bytes;
+        if self.unknown_bytes > maximum {
+            return false;
+        }
+        length <= maximum - self.unknown_bytes
+    }
+
+    /// `CoreStep.finish` (`receiveFinish`) on the streams this engine
+    /// admits. FIN on a request stream needs message processing and is
+    /// refused.
+    fn prepare_finish(&self, stream: u64) -> Option<(Transition, Charge)> {
+        if !((stream <= VARINT_MAX) & receive_direction(self.config.role, stream)) {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return Some((Transition::Nothing, self.charge)),
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return Some((Transition::Nothing, self.charge));
+        }
+        if critical_kind(found.kind) {
+            return Some(self.error(Error::ClosedCritical));
+        }
+        if quiet_kind(found.kind) {
+            return Some((Transition::StopReceiving(at), self.charge));
+        }
+        None
+    }
+
+    /// `CoreStep.reset` (`receiveReset`) on the streams this engine admits.
+    fn prepare_reset(&self, stream: u64, error: Error) -> Option<(Transition, Charge)> {
+        let valid = (stream <= VARINT_MAX)
+            & (error.code() <= VARINT_MAX)
+            & receive_direction(self.config.role, stream);
+        if !valid {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return Some((Transition::Nothing, self.charge)),
+        };
+        let found = self.rows.get(at);
+        if critical_kind(found.kind) {
+            return Some(self.error(Error::ClosedCritical));
+        }
+        if quiet_kind(found.kind) {
+            return Some((Transition::StopReceiving(at), self.charge));
+        }
+        None
+    }
+
+    /// `CoreStep.stop` (`receiveStop`) on the streams this engine admits.
+    fn prepare_stop(&self, stream: u64, error: Error) -> Option<(Transition, Charge)> {
+        let valid = (stream <= VARINT_MAX)
+            & (error.code() <= VARINT_MAX)
+            & send_direction(self.config.role, stream);
+        if !valid {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return Some((Transition::Nothing, self.charge)),
+        };
+        let found = self.rows.get(at);
+        if critical_kind(found.kind) {
+            return Some(self.error(Error::ClosedCritical));
+        }
+        if quiet_kind(found.kind) {
+            return Some((Transition::Nothing, self.charge));
+        }
+        None
+    }
+
+    /// `CoreStep.retireStream`: forget a row both of whose halves ended.
+    fn prepare_retire(&self, stream: u64) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        if !self.retirable(self.rows.get(at)) {
+            return None;
+        }
+        Some((Transition::Retire(at), self.charge))
+    }
+
+    /// The low bit of a peer-initiated stream identity.
+    fn peer_parity(&self) -> u64 {
+        if client(&self.config.role) { 1 } else { 0 }
+    }
+
+    /// No row holds `stream`.
+    fn absent(&self, stream: u64) -> bool {
+        match self.rows.find(stream) {
+            Some(_) => false,
+            None => true,
+        }
+    }
+
+    // Time and closure (RFC 9114 sections 5 and 8).
+
+    /// Whether `last_activity + span <= now`.
+    fn elapsed(&self, span: u64) -> bool {
+        if self.last_activity > self.now {
+            return false;
+        }
+        span <= self.now - self.last_activity
+    }
+
+    /// `CoreStep.keepalive`: a client waiting for a response keeps the
+    /// connection alive near half the idle timeout.
+    fn prepare_keepalive(&self) -> Option<(Transition, Charge)> {
+        let valid = client(&self.config.role)
+            & (self.messages > 0)
+            & self.elapsed(self.config.idle_timeout / 2);
+        if !valid {
+            return None;
+        }
+        Some((Transition::Keepalive, self.plus_mandatory(1)))
+    }
+
+    /// `CoreStep.idleClose`: no message is open and the idle timeout has
+    /// passed (`Drained`).
+    fn prepare_idle(&self) -> Option<(Transition, Charge)> {
+        if !((self.messages == 0) & self.elapsed(self.config.idle_timeout)) {
+            return None;
+        }
+        let notices = if client(&self.config.role) { 2 } else { 1 };
+        Some((Transition::IdleClose, self.plus_upper(notices)))
+    }
+
+    /// `CoreStep.transportClosed` (`providerClosed`).
+    fn prepare_closed(&self, cause: CloseCause) -> Option<(Transition, Charge)> {
+        if !cause_valid(&cause) {
+            return None;
+        }
+        let notices = if asks_fallback(self.config.role, &cause) {
+            2
+        } else {
+            1
+        };
+        Some((Transition::TransportClosed(cause), self.plus_upper(notices)))
+    }
+
+    // Early data (RFC 9114 section 7.2.4.2, RFC 9001 section 4.6.2).
+
+    /// `CoreStep.earlyOutcome`. A rejection replaces every queued command
+    /// with the provider barrier, or with shutdown when no epoch is left.
+    fn prepare_early(&self, epoch: u64, accepted: bool) -> Option<(Transition, Charge)> {
+        if !(client(&self.config.role) & self.early_pending & (epoch == self.epoch)) {
+            return None;
+        }
+        if accepted {
+            return Some((Transition::EarlyAccepted, self.charge));
+        }
+        let charge = Charge {
+            application: 0,
+            mandatory: 1,
+            upper: self.charge.upper,
+        };
+        if self.epoch == u64::MAX {
+            let charge = Charge {
+                upper: self.charge.upper + 1,
+                ..charge
+            };
+            return Some((Transition::EarlyExhausted, charge));
+        }
+        Some((Transition::EarlyRejected, charge))
+    }
+
+    /// `CoreStep.earlyRestarted`: the provider retired the rejected attempt;
+    /// start over in the new epoch. Only a client restarts, and a client's
+    /// rows hold no request yet, so no cancellation is reported.
+    fn prepare_restarted(&self, old: u64, new: u64) -> Option<(Transition, Charge)> {
+        if old == u64::MAX {
+            return None;
+        }
+        let pending = holds_stream(&self.restart_pending, new);
+        if !((old == self.epoch) & pending & (new == old + 1)) {
+            return None;
+        }
+        if !self.discard_taken(old, new) {
+            return None;
+        }
+        let charge = Charge {
+            application: 0,
+            mandatory: 0,
+            upper: self.charge.upper,
+        };
+        Some((Transition::Restarted(new), charge))
+    }
+
+    // Commit: make the transition `prepare` decided.
+
+    /// Makes `transition`. `prepare` decided it for the current state and
+    /// `reserve` found room for its output, so every push succeeds.
+    fn commit(&mut self, transition: Transition) {
+        match transition {
+            Transition::Nothing => {}
+            Transition::RequestCritical(kind) => self.request_critical(kind),
+            Transition::Allocate(request) => {
+                self.set_pending(request);
+                self.spend_ticket();
+                self.command(Lower::RequestOpen(request));
+            }
+            Transition::Abandon { direction, stream } => {
+                self.clear_available(direction);
+                self.command(Lower::Reset {
+                    stream,
+                    error: Error::NoError,
+                });
+            }
+            Transition::Retire(at) => self.retire(at),
+            Transition::Startup { critical, stream } => self.startup(critical, stream),
+            Transition::Allocated { request, stream } => {
+                self.complete_allocation(request.direction, stream);
+                self.notify(Upper::Allocated { request, stream });
+            }
+            Transition::StartupFailed(reason) => self.startup_failed(reason),
+            Transition::AllocationFailed { request, reason } => {
+                self.clear_pending(request.direction);
+                self.notify(Upper::AllocationFailed { request, reason });
+            }
+            Transition::PeerRow { stream, bidi } => self.peer_row(stream, bidi),
+            Transition::ConnectionError(error) => self.connection_error(error),
+            Transition::Typed {
+                at,
+                stream,
+                kind,
+                stop,
+            } => self.set_type(at, stream, kind, stop),
+            Transition::CountUnknown(length) => self.unknown_bytes += length,
+            Transition::StopReceiving(at) => self.stop_receiving(at),
+            Transition::Tick(now) => self.now = now,
+            Transition::Activity => self.last_activity = self.now,
+            Transition::EarlyAccepted => {
+                self.early_pending = false;
+                self.early_accepted = true;
+            }
+            Transition::EarlyExhausted => {
+                self.closed = true;
+                self.early_pending = false;
+                self.clear_lower();
+                self.command(Lower::Shutdown(CloseCause::LocalExhaustion));
+                self.notify(Upper::Closed(CloseCause::LocalExhaustion));
+            }
+            Transition::EarlyRejected => {
+                let next = self.epoch + 1;
+                self.early_pending = false;
+                self.restart_pending = Some(next);
+                self.clear_lower();
+                self.command(Lower::DiscardEarly {
+                    old: self.epoch,
+                    new: next,
+                });
+            }
+            Transition::Restarted(new) => self.restart(new),
+            Transition::Keepalive => self.command(Lower::Keepalive),
+            Transition::IdleClose => {
+                self.closed = true;
+                self.notify(Upper::Closed(CloseCause::IdleTimeout));
+                if client(&self.config.role) {
+                    self.notify(Upper::NewConnection);
+                }
+            }
+            Transition::TransportClosed(cause) => {
+                let fallback = asks_fallback(self.config.role, &cause);
+                self.closed = true;
+                self.notify(Upper::Closed(cause));
+                if fallback {
+                    self.notify(Upper::Fallback);
+                }
+            }
+            Transition::OriginInvalid => {
+                self.origin_usable = false;
+                self.notify(Upper::NewConnection);
+            }
+            Transition::Fallback => self.notify(Upper::Fallback),
+            Transition::Drain { lower, upper } => self.drain(lower, upper),
+        }
+    }
+
+    // Queues. `reserve` found room for every push a transition makes.
+
+    fn command(&mut self, out: Lower) {
+        self.charge_command(&out);
+        let _ = self.lower.push_back(out);
+    }
+
+    fn command_first(&mut self, out: Lower) {
+        self.charge_command(&out);
+        let _ = self.lower.push_front(out);
+    }
+
+    /// Adds a queued command's charge.
+    fn charge_command(&mut self, out: &Lower) {
+        let cost = lower_charge(out, self.config.settings_count);
+        if mandatory(out) {
+            self.charge.mandatory += cost;
+        } else {
+            self.charge.application += cost;
+        }
+    }
+
+    fn notify(&mut self, up: Upper) {
+        self.charge.upper += 1;
+        let _ = self.upper.push_back(up);
+    }
+
+    /// Forgets every queued command.
+    fn clear_lower(&mut self) {
+        self.lower.clear();
+        self.charge.application = 0;
+        self.charge.mandatory = 0;
+    }
+
+    /// The provider took the first `lower` commands and the application
+    /// the first `upper` notifications.
+    fn drain(&mut self, lower: usize, upper: usize) {
+        self.charge = self.drained(lower, upper);
+        let mut k = 0;
+        while k < lower {
+            let _ = self.lower.pop_front();
+            k += 1;
+        }
+        let mut k = 0;
+        while k < upper {
+            let _ = self.upper.pop_front();
+            k += 1;
+        }
+    }
+
+    /// RFC 9114 section 8: a connection error closes every stream
+    /// (`connectionError`).
+    fn connection_error(&mut self, error: Error) {
+        self.closed = true;
+        self.command(Lower::Close(error));
+        let code = error.code();
+        self.notify(Upper::Closed(CloseCause::Application(code)));
+    }
+
+    /// `requestCritical`: ask for a critical stream ahead of queued output.
+    fn request_critical(&mut self, kind: Critical) {
+        let request = OpenRequest {
+            epoch: self.epoch,
+            ticket: kind.ticket(),
+            direction: Direction::Uni,
+        };
+        self.opening = Some(request);
+        self.command_first(Lower::RequestOpen(request));
+    }
+
+    /// `startup`: the critical stream is open; queue its stream type, and
+    /// the control stream's SETTINGS, ahead of everything queued.
+    fn startup(&mut self, kind: Critical, stream: u64) {
+        self.opening = None;
+        match kind {
+            Critical::Control => {
+                self.local_control = Some(stream);
+                self.add_local(stream, Kind::Control, true);
+                self.command_first(Lower::Settings { stream });
+                self.command_first(Lower::Prefix {
+                    stream,
+                    critical: Critical::Control,
+                });
+            }
+            Critical::Encoder => {
+                self.local_encoder = Some(stream);
+                self.add_local(stream, Kind::Encoder, false);
+                self.command(Lower::Prefix {
+                    stream,
+                    critical: Critical::Encoder,
+                });
+            }
+            Critical::Decoder => {
+                self.local_decoder = Some(stream);
+                self.add_local(stream, Kind::Decoder, false);
+                self.command(Lower::Prefix {
+                    stream,
+                    critical: Critical::Decoder,
+                });
+            }
+        }
+    }
+
+    /// The row of a local critical stream: sending only.
+    fn add_local(&mut self, stream: u64, kind: Kind, settings_seen: bool) {
+        let _ = self.rows.push(
+            stream,
+            Row {
+                kind,
+                local: true,
+                receiving_open: false,
+                sending_open: true,
+                settings_seen,
+            },
+        );
+    }
+
+    /// `startupFailed`.
+    fn startup_failed(&mut self, reason: OpenFailure) {
+        self.opening = None;
+        match reason {
+            OpenFailure::Exhausted => self.connection_error(Error::NoError),
+            OpenFailure::Closed => {
+                self.closed = true;
+                self.notify(Upper::Closed(CloseCause::ProviderClosed));
+            }
+        }
     }
 
     /// The application's request waits in its direction's slot.
@@ -1100,101 +2056,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         } else {
             self.next_ticket += 1;
         }
-    }
-
-    /// `CoreStep.abandonAllocation`.
-    fn abandon_allocation(&mut self, direction: Direction, stream: u64) -> bool {
-        let absent = self.absent(stream);
-        if !(holds_stream(&self.available(direction), stream) & absent) {
-            return false;
-        }
-        self.clear_available(direction);
-        self.command(Lower::Reset {
-            stream,
-            error: Error::NoError,
-        });
-        true
-    }
-
-    /// `CoreStep.opened` (a critical stream) and `CoreStep.allocated` (an
-    /// application stream).
-    fn opened(&mut self, request: OpenRequest, stream: u64) -> bool {
-        match critical_of_ticket(request.ticket) {
-            Some(kind) => self.critical_opened(kind, request, stream),
-            None => self.application_opened(request, stream),
-        }
-    }
-
-    fn critical_opened(&mut self, kind: Critical, request: OpenRequest, stream: u64) -> bool {
-        let valid = holds_request(&self.opening, &request)
-            & (request.epoch == self.epoch)
-            & is_uni(&request.direction)
-            & self.missing(kind)
-            & self.fresh_uni(stream)
-            & self.has_vacancy();
-        if !valid {
-            return false;
-        }
-        if !self.dispatched(&request) {
-            return false;
-        }
-        self.startup(kind, stream);
-        true
-    }
-
-    fn application_opened(&mut self, request: OpenRequest, stream: u64) -> bool {
-        let direction = request.direction;
-        let base = if client(&self.config.role) { 0 } else { 1 };
-        let offset = uni_offset(&direction);
-        let absent = self.absent(stream);
-        let valid = holds_request(&self.pending(direction), &request)
-            & (request.epoch == self.epoch)
-            & (request.ticket >= 3)
-            & !holds_some(&self.available(direction))
-            & (stream <= VARINT_MAX)
-            & absent
-            & (stream % 4 == base + offset);
-        if !valid {
-            return false;
-        }
-        if !self.dispatched(&request) {
-            return false;
-        }
-        self.complete_allocation(direction, stream);
-        self.notify(Upper::Allocated { request, stream });
-        true
-    }
-
-    /// `CoreStep.openFailed` (a critical stream, `startupFailed`) and
-    /// `CoreStep.allocationFailed`.
-    fn open_failed(&mut self, request: OpenRequest, reason: OpenFailure) -> bool {
-        if holds_request(&self.opening, &request) & (request.epoch == self.epoch) {
-            if !self.dispatched(&request) {
-                return false;
-            }
-            self.opening = None;
-            match reason {
-                OpenFailure::Exhausted => self.connection_error(Error::NoError),
-                OpenFailure::Closed => {
-                    self.closed = true;
-                    self.notify(Upper::Closed(CloseCause::ProviderClosed));
-                }
-            }
-            return true;
-        }
-        let direction = request.direction;
-        let valid = holds_request(&self.pending(direction), &request)
-            & (request.epoch == self.epoch)
-            & (request.ticket >= 3);
-        if !valid {
-            return false;
-        }
-        if !self.dispatched(&request) {
-            return false;
-        }
-        self.clear_pending(direction);
-        self.notify(Upper::AllocationFailed { request, reason });
-        true
     }
 
     /// The allocation's result slot is free again.
@@ -1227,28 +2088,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
-    // Peer streams (RFC 9114 sections 6.1 and 6.2, RFC 9000 section 4.6).
-
-    /// `CoreStep.peerOpen`.
-    fn peer_open(&mut self, stream: u64) -> bool {
-        let peer_parity = self.peer_parity();
-        let absent = self.absent(stream);
-        let bidi = stream % 4 < 2;
-        let credit = self.peer_credit(bidi);
-        let valid = (stream <= VARINT_MAX) & (stream % 2 == peer_parity) & absent & credit;
-        if !valid {
-            return false;
-        }
-        if stream % 4 == 1 {
-            // A server-initiated bidirectional stream (section 6.1).
-            self.connection_error(Error::StreamCreation);
-            return true;
-        }
-        if !self.has_vacancy() {
-            return false;
-        }
+    /// A new peer row (`peerOpen`): a request stream, or a unidirectional
+    /// stream whose type has not arrived.
+    fn peer_row(&mut self, stream: u64, bidi: bool) {
         if bidi {
-            self.add_row(
+            let _ = self.rows.push(
                 stream,
                 Row {
                     kind: Kind::Request,
@@ -1261,7 +2105,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             self.peer_bidi += 1;
             self.messages += 1;
         } else {
-            self.add_row(
+            let _ = self.rows.push(
                 stream,
                 Row {
                     kind: Kind::Prefix,
@@ -1273,238 +2117,44 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             );
             self.peer_uni += 1;
         }
-        true
     }
 
-    /// The peer has credit for one more stream of this direction
-    /// (`PeerOpenCredit`).
-    fn peer_credit(&self, bidi: bool) -> bool {
-        if bidi {
-            return self.peer_bidi < self.config.max_bidirectional;
+    /// The row at `at` gets its stream type (`peerPrefix`); a critical
+    /// type names the peer's stream, and an unknown one may be stopped.
+    fn set_type(&mut self, at: usize, stream: u64, kind: Kind, stop: bool) {
+        let row = self.rows.get(at);
+        self.rows.set(at, Row { kind, ..row });
+        match kind {
+            Kind::Control => self.peer_control = Some(stream),
+            Kind::Encoder => self.peer_encoder = Some(stream),
+            Kind::Decoder => self.peer_decoder = Some(stream),
+            _ => {}
         }
-        self.peer_uni < self.config.max_unidirectional
-    }
-
-    /// `CoreStep.prefix`: the type of a peer unidirectional stream
-    /// (`peerPrefix`).
-    fn prefix(&mut self, stream: u64, kind: u64, stop_unknown: bool) -> bool {
-        let found = match self.row(stream) {
-            Some(row) => row,
-            None => return false,
-        };
-        let waiting = match found.kind {
-            Kind::Prefix => true,
-            _ => false,
-        };
-        if !((kind <= VARINT_MAX) & found.receiving_open & waiting) {
-            return false;
-        }
-        if kind == 0 {
-            if holds_some(&self.peer_control) {
-                self.connection_error(Error::StreamCreation);
-            } else {
-                self.set_row(
-                    stream,
-                    Row {
-                        kind: Kind::Control,
-                        ..found
-                    },
-                );
-                self.peer_control = Some(stream);
-            }
-        } else if kind == 1 {
-            if self.is_server() {
-                self.connection_error(Error::StreamCreation);
-            } else {
-                self.set_row(
-                    stream,
-                    Row {
-                        kind: Kind::PushPrefix,
-                        ..found
-                    },
-                );
-            }
-        } else if kind == 2 {
-            if holds_some(&self.peer_encoder) {
-                self.connection_error(Error::StreamCreation);
-            } else {
-                self.set_row(
-                    stream,
-                    Row {
-                        kind: Kind::Encoder,
-                        ..found
-                    },
-                );
-                self.peer_encoder = Some(stream);
-            }
-        } else if kind == 3 {
-            if holds_some(&self.peer_decoder) {
-                self.connection_error(Error::StreamCreation);
-            } else {
-                self.set_row(
-                    stream,
-                    Row {
-                        kind: Kind::Decoder,
-                        ..found
-                    },
-                );
-                self.peer_decoder = Some(stream);
-            }
-        } else {
-            self.set_row(
+        if stop {
+            self.command(Lower::Stop {
                 stream,
-                Row {
-                    kind: Kind::Ignored,
-                    ..found
-                },
-            );
-            if stop_unknown {
-                self.command(Lower::Stop {
-                    stream,
-                    error: Error::StreamCreation,
-                });
-            }
+                error: Error::StreamCreation,
+            });
         }
-        true
     }
 
-    /// `CoreStep.ignored`: octets of an unknown stream type count toward
-    /// H3_EXCESSIVE_LOAD at once (`receiveUnknown`, section 10.5).
-    fn unknown_data(&mut self, stream: u64, length: u64) -> bool {
-        let ignored = match self.row(stream) {
-            Some(row) => match row.kind {
-                Kind::Ignored => true,
-                _ => false,
+    /// The row at `at` stops receiving.
+    fn stop_receiving(&mut self, at: usize) {
+        let row = self.rows.get(at);
+        self.rows.set(
+            at,
+            Row {
+                receiving_open: false,
+                ..row
             },
-            None => false,
-        };
-        if !ignored {
-            return false;
-        }
-        if self.unknown_fits(length) {
-            self.unknown_bytes += length;
-        } else {
-            self.connection_error(Error::ExcessiveLoad);
-        }
-        true
+        );
     }
 
-    /// Whether `unknown_bytes + length <= maximum_unknown_bytes`.
-    fn unknown_fits(&self, length: u64) -> bool {
-        let maximum = self.config.maximum_unknown_bytes;
-        if self.unknown_bytes > maximum {
-            return false;
-        }
-        length <= maximum - self.unknown_bytes
-    }
-
-    /// `CoreStep.finish` (`receiveFinish`) on the streams this engine
-    /// admits. FIN on a request stream needs message processing and is
-    /// refused.
-    fn finish(&mut self, stream: u64) -> bool {
-        if !((stream <= VARINT_MAX) & receive_direction(self.config.role, stream)) {
-            return false;
-        }
-        let found = match self.row(stream) {
-            Some(row) => row,
-            None => return true,
-        };
-        if !found.receiving_open {
-            return true;
-        }
-        if critical_kind(found.kind) {
-            self.connection_error(Error::ClosedCritical);
-            return true;
-        }
-        if quiet_kind(found.kind) {
-            self.set_row(
-                stream,
-                Row {
-                    receiving_open: false,
-                    ..found
-                },
-            );
-            return true;
-        }
-        false
-    }
-
-    /// `CoreStep.reset` (`receiveReset`) on the streams this engine admits.
-    fn reset(&mut self, stream: u64, error: Error) -> bool {
-        let valid = (stream <= VARINT_MAX)
-            & (error.code() <= VARINT_MAX)
-            & receive_direction(self.config.role, stream);
-        if !valid {
-            return false;
-        }
-        let found = match self.row(stream) {
-            Some(row) => row,
-            None => return true,
-        };
-        if critical_kind(found.kind) {
-            self.connection_error(Error::ClosedCritical);
-            return true;
-        }
-        if quiet_kind(found.kind) {
-            self.set_row(
-                stream,
-                Row {
-                    receiving_open: false,
-                    ..found
-                },
-            );
-            return true;
-        }
-        false
-    }
-
-    /// `CoreStep.stop` (`receiveStop`) on the streams this engine admits.
-    fn stop(&mut self, stream: u64, error: Error) -> bool {
-        let valid = (stream <= VARINT_MAX)
-            & (error.code() <= VARINT_MAX)
-            & send_direction(self.config.role, stream);
-        if !valid {
-            return false;
-        }
-        let found = match self.row(stream) {
-            Some(row) => row,
-            None => return true,
-        };
-        if critical_kind(found.kind) {
-            self.connection_error(Error::ClosedCritical);
-            return true;
-        }
-        if quiet_kind(found.kind) {
-            return true;
-        }
-        false
-    }
-
-    /// `CoreStep.retireStream`: forget a row both of whose halves ended.
-    fn retire_stream(&mut self, stream: u64) -> bool {
-        let at = match self.find(stream) {
-            Some(at) => at,
-            None => return false,
-        };
-        let found = match self.rows.get(at) {
-            Some(row) => *row,
-            None => return false,
-        };
-        let ignored = is_ignored(&found.kind);
-        let valid = !found.receiving_open
-            & !found.sending_open
-            & !critical_kind(found.kind)
-            & (self.is_server() | ignored);
-        if !valid {
-            return false;
-        }
-        let _ = self.rows.remove(at);
-        self.forget_row(stream, found);
-        true
-    }
-
-    /// The counts of a row that left the table.
-    fn forget_row(&mut self, stream: u64, found: Row) {
+    /// Forgets the row at `at` and its counts.
+    fn retire(&mut self, at: usize) {
+        let stream = self.rows.id(at);
+        let found = self.rows.get(at);
+        self.rows.remove(at);
         let peer = stream % 2 == self.peer_parity();
         let bidi = stream % 4 < 2;
         if peer & bidi {
@@ -1518,126 +2168,16 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
-    /// The low bit of a peer-initiated stream identity.
-    fn peer_parity(&self) -> u64 {
-        if client(&self.config.role) { 1 } else { 0 }
-    }
-
-    // Time and closure (RFC 9114 sections 5 and 8).
-
-    fn tick(&mut self, now: u64) -> bool {
-        if now < self.now {
-            return false;
-        }
-        self.now = now;
-        true
-    }
-
-    /// `Excessive`: the unknown-octet allowance is exceeded.
-    fn excessive(&mut self) -> bool {
-        if self.config.maximum_unknown_bytes < self.unknown_bytes {
-            self.connection_error(Error::ExcessiveLoad);
-            return true;
-        }
-        false
-    }
-
-    /// Whether `last_activity + span <= now`.
-    fn elapsed(&self, span: u64) -> bool {
-        if self.last_activity > self.now {
-            return false;
-        }
-        span <= self.now - self.last_activity
-    }
-
-    /// `CoreStep.keepalive`: a client waiting for a response keeps the
-    /// connection alive near half the idle timeout.
-    fn keepalive(&mut self) -> bool {
-        let valid = client(&self.config.role)
-            & (self.messages > 0)
-            & self.elapsed(self.config.idle_timeout / 2);
-        if !valid {
-            return false;
-        }
-        self.command(Lower::Keepalive);
-        true
-    }
-
-    /// `CoreStep.idleClose`: no message is open and the idle timeout has
-    /// passed (`Drained`).
-    fn idle_close(&mut self) -> bool {
-        if !((self.messages == 0) & self.elapsed(self.config.idle_timeout)) {
-            return false;
-        }
-        self.closed = true;
-        self.notify(Upper::Closed(CloseCause::IdleTimeout));
-        if client(&self.config.role) {
-            self.notify(Upper::NewConnection);
-        }
-        true
-    }
-
-    /// `CoreStep.transportClosed` (`providerClosed`).
-    fn transport_closed(&mut self, cause: CloseCause) -> bool {
-        if !cause_valid(&cause) {
-            return false;
-        }
-        let fallback = asks_fallback(self.config.role, &cause);
-        self.closed = true;
-        self.notify(Upper::Closed(cause));
-        if fallback {
-            self.notify(Upper::Fallback);
-        }
-        true
-    }
-
-    // Early data (RFC 9114 section 7.2.4.2, RFC 9001 section 4.6.2).
-
-    /// `CoreStep.earlyOutcome`.
-    fn early_outcome(&mut self, epoch: u64, accepted: bool) -> bool {
-        if !(client(&self.config.role) & self.early_pending & (epoch == self.epoch)) {
-            return false;
-        }
-        self.early_pending = false;
-        if accepted {
-            return true;
-        }
-        if self.epoch == u64::MAX {
-            self.closed = true;
-            self.lower.clear();
-            self.command(Lower::Shutdown(CloseCause::LocalExhaustion));
-            self.notify(Upper::Closed(CloseCause::LocalExhaustion));
-            return true;
-        }
-        let next = self.epoch + 1;
-        self.restart_pending = Some(next);
-        self.lower.clear();
-        self.command(Lower::DiscardEarly {
-            old: self.epoch,
-            new: next,
-        });
-        true
-    }
-
-    /// `CoreStep.earlyRestarted`: the provider retired the rejected attempt;
-    /// start over in the new epoch. A rejected request would be reported
-    /// here; this engine takes no requests, so a restart with one is refused.
-    fn early_restarted(&mut self, old: u64, new: u64) -> bool {
-        if old == u64::MAX {
-            return false;
-        }
-        let pending = holds_stream(&self.restart_pending, new);
-        if !((old == self.epoch) & pending & (new == old + 1) & (self.messages == 0)) {
-            return false;
-        }
-        if !self.discard_taken(old, new) {
-            return false;
-        }
+    /// `earlyRestarted`: everything but the clock, the origin's usability
+    /// and the queued notifications starts over in epoch `new`.
+    fn restart(&mut self, new: u64) {
         self.epoch = new;
         self.restart_pending = None;
         self.early_pending = false;
-        self.rows = Table::new();
-        self.lower.clear();
+        self.early_attempted = false;
+        self.early_accepted = false;
+        self.rows.clear();
+        self.clear_lower();
         self.peer_bidi = 0;
         self.peer_uni = 0;
         self.messages = 0;
@@ -1655,20 +2195,5 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.peer_control = None;
         self.peer_encoder = None;
         self.peer_decoder = None;
-        true
-    }
-}
-
-fn holds_some(slot: &Option<u64>) -> bool {
-    match slot {
-        Some(_) => true,
-        None => false,
-    }
-}
-
-fn holds_any_request(slot: &Option<OpenRequest>) -> bool {
-    match slot {
-        Some(_) => true,
-        None => false,
     }
 }

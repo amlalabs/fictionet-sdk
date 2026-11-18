@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
-public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_add_row
+public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3_charge_command
+public import FictionetEngineHttp3.Groups.Http3_add_local
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,8 +33,9 @@ def Http3.command_first
   (self : Http3 ROWS LOWER UPPER) (out : Lower) :
   Result (Http3 ROWS LOWER UPPER)
   := do
-  let (_, d) ← fictionet_core.deque.Deque.push_front self.lower out
-  ok { self with lower := d }
+  let self1 ← Http3.charge_command self out
+  let (_, d) ← fictionet_core.deque.Deque.push_front self1.lower out
+  ok { self1 with lower := d }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::startup]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -44,40 +47,40 @@ def Http3.startup
   match kind with
   | Critical.Control =>
     let self1 ←
-      Http3.add_row
+      Http3.add_local
         { self with opening := none, local_control := (some stream) } stream
-        {
-          kind := Kind.Control,
-          «local» := true,
-          receiving_open := false,
-          sending_open := true,
-          settings_seen := true
-        }
+        Kind.Control true
     let self2 ← Http3.command_first self1 (Lower.Settings stream)
     Http3.command_first self2 (Lower.Prefix stream Critical.Control)
   | Critical.Encoder =>
     let self1 ←
-      Http3.add_row
+      Http3.add_local
         { self with opening := none, local_encoder := (some stream) } stream
-        {
-          kind := Kind.Encoder,
-          «local» := true,
-          receiving_open := false,
-          sending_open := true,
-          settings_seen := false
-        }
+        Kind.Encoder false
     Http3.command self1 (Lower.Prefix stream Critical.Encoder)
   | Critical.Decoder =>
     let self1 ←
-      Http3.add_row
+      Http3.add_local
         { self with opening := none, local_decoder := (some stream) } stream
-        {
-          kind := Kind.Decoder,
-          «local» := true,
-          receiving_open := false,
-          sending_open := true,
-          settings_seen := false
-        }
+        Kind.Decoder false
     Http3.command self1 (Lower.Prefix stream Critical.Decoder)
+
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::request_critical]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.request_critical
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) (kind : Critical) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  let i ← Critical.ticket kind
+  Http3.command_first
+    {
+      self
+        with
+        opening :=
+          (some
+            { epoch := self.epoch, ticket := i, direction := Direction.Uni })
+    } (Lower.RequestOpen
+    { epoch := self.epoch, ticket := i, direction := Direction.Uni })
 
 end fictionet_engine_http3

@@ -24,10 +24,8 @@ namespace fictionet_engine_http3
     Source: 'engines/http3/src/lib.rs' -/
 def cause_valid (cause : CloseCause) : Result Bool := do
   match cause with
-  | CloseCause.Application code => let i ← CODE_BOUND
-                                   ok (code < i)
-  | CloseCause.Transport code => let i ← CODE_BOUND
-                                 ok (code < i)
+  | CloseCause.Application code => ok (code < CODE_BOUND)
+  | CloseCause.Transport code => ok (code < CODE_BOUND)
   | CloseCause.Tls _ => ok true
   | CloseCause.IdleTimeout => ok true
   | CloseCause.HandshakeFailure => ok true
