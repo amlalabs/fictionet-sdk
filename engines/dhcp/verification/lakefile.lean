@@ -94,6 +94,9 @@ package dhcpEngineSpec where
 DHCPRELEASE. -/
 @[default_target] lean_lib DhcpClientAddresses
 
+/-- Giving up: INFORM defaults, the remembered-lease fallback, restart. -/
+@[default_target] lean_lib DhcpClientGiveUp
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 

@@ -6,7 +6,7 @@ public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_push
-public import FictionetEngineDhcp.Groups.Client_locate
+public import FictionetEngineDhcp.Groups.Client_configure_loop
 public import FictionetEngineDhcp.Groups.Client_vendor_notices
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,7 +43,7 @@ def Client.inform_ack
     | some a => ok (self1.inform_address, a)
   let (configuration, self2) ←
     Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      { self1 with inform_address := o } (some message) address
+      { self1 with inform_address := o } message address
   Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
     (Notice.Initialized configuration)
 

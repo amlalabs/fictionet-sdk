@@ -1361,50 +1361,73 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// `giveUpClient`.
     fn give_up<E: Entropy>(&mut self, entropy: &E) {
         match self.phase {
-            Phase::Informing => {
-                let address = match self.inform_address {
-                    Some(a) => a,
-                    None => 0,
-                };
-                self.phase = Phase::Informed;
-                self.next_at = None;
-                let defaults = self.defaults_configuration(address);
-                self.notice(Notice::DefaultsForInform(defaults));
-            }
+            Phase::Informing => self.give_up_inform(),
             Phase::Rebooting => {
-                let fallback = match &self.remembered {
-                    Some(l) => {
-                        self.config.reboot_fallback
-                            & !reached(self.now, l.expires)
-                            & !self.reboot_rejected
-                    }
-                    None => false,
-                };
-                if fallback {
-                    let lease = match &self.remembered {
-                        Some(l) => Some(l.clone()),
-                        None => None,
-                    };
-                    match &lease {
-                        Some(l) => {
-                            let configuration = l.configuration.clone();
-                            self.phase = Phase::Bound;
-                            self.next_at = None;
-                            self.notice(Notice::Initialized(configuration));
-                        }
-                        None => {}
-                    }
-                    self.lease = lease;
+                if self.may_fall_back() {
+                    self.fall_back();
                 } else {
-                    self.notice(Notice::FailedAndRestarting);
-                    self.restart(entropy, 0);
+                    self.fail(entropy);
                 }
             }
-            _ => {
-                self.notice(Notice::FailedAndRestarting);
-                self.restart(entropy, 0);
-            }
+            _ => self.fail(entropy),
         }
+    }
+
+    /// The INFORM address, 0 when none is set.
+    fn inform_or_zero(&self) -> u32 {
+        match self.inform_address {
+            Some(a) => a,
+            None => 0,
+        }
+    }
+
+    /// An unanswered INFORM ends with the defaults (RFC 2131 section 4.4.3).
+    fn give_up_inform(&mut self) {
+        let address = self.inform_or_zero();
+        self.phase = Phase::Informed;
+        self.next_at = None;
+        let defaults = self.defaults_configuration(address);
+        self.notice(Notice::DefaultsForInform(defaults));
+    }
+
+    /// Whether an unanswered reboot may use the remembered lease: allowed
+    /// by the configuration, unexpired, and never refused by a DHCPNAK
+    /// (RFC 2131 section 3.2).
+    fn may_fall_back(&self) -> bool {
+        match &self.remembered {
+            Some(l) => {
+                self.config.reboot_fallback & !reached(self.now, l.expires) & !self.reboot_rejected
+            }
+            None => false,
+        }
+    }
+
+    /// A copy of the remembered lease.
+    fn remembered_copy(&self) -> Option<Lease<B>> {
+        match &self.remembered {
+            Some(l) => Some(l.clone()),
+            None => None,
+        }
+    }
+
+    /// Bind to the remembered lease.
+    fn fall_back(&mut self) {
+        match self.remembered_copy() {
+            Some(l) => {
+                let configuration = l.configuration.clone();
+                self.phase = Phase::Bound;
+                self.next_at = None;
+                self.notice(Notice::Initialized(configuration));
+                self.lease = Some(l);
+            }
+            None => {}
+        }
+    }
+
+    /// Give up and start again.
+    fn fail<E: Entropy>(&mut self, entropy: &E) {
+        self.notice(Notice::FailedAndRestarting);
+        self.restart(entropy, 0);
     }
 
     /// `timerKind`: the due timer, expiry first.
@@ -1746,49 +1769,32 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
     }
 
-    /// `configured` for a message with address `address`, or for no
-    /// message (`informDefaults`).
-    fn configure(&mut self, source: Option<&Received<B>>, address: u32) -> Configuration<B> {
-        let mut vendor = false;
+    /// `configured` for message `m` with address `address`.
+    fn configure(&mut self, m: &Received<B>, address: u32) -> Configuration<B> {
+        let vendor = self.vendor_recognized(m);
         let mut covered = Codes::NONE;
-        let mut broadcast = None;
-        match source {
-            Some(m) => {
-                vendor = self.vendor_recognized(m);
-                let mut i = 0;
-                while i < self.config.fallback.len() {
-                    let code = self.config.fallback[i].code;
-                    if (code != 43) | vendor {
-                        if self.parameter(m, code) {
-                            covered.add(code);
-                        }
-                    }
-                    i += 1;
-                }
-                if !self.parameter(m, 28) {
-                    if !self.fallback_broadcast {
-                        broadcast = match self.mask(m) {
-                            Some(mask) => Some(address | !mask),
-                            None => None,
-                        };
-                    }
+        let mut i = 0;
+        while i < self.config.fallback.len() {
+            let code = self.config.fallback[i].code;
+            if (code != 43) | vendor {
+                if self.parameter(m, code) {
+                    covered.add(code);
                 }
             }
-            None => {
-                if !self.fallback_broadcast {
-                    broadcast = match self.fallback_mask {
-                        Some(mask) => Some(address | !mask),
-                        None => None,
-                    };
-                }
+            i += 1;
+        }
+        let mut broadcast = None;
+        if !self.parameter(m, 28) {
+            if !self.fallback_broadcast {
+                broadcast = match self.mask(m) {
+                    Some(mask) => Some(address | !mask),
+                    None => None,
+                };
             }
         }
         Configuration {
             address,
-            source: match source {
-                Some(m) => Some(m.clone()),
-                None => None,
-            },
+            source: Some(m.clone()),
             vendor,
             covered,
             broadcast,
@@ -1804,9 +1810,25 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.fallback_mask
     }
 
-    /// `informDefaults`.
-    fn defaults_configuration(&mut self, address: u32) -> Configuration<B> {
-        self.configure(None, address)
+    /// `informDefaults`: every fallback parameter, and a broadcast address
+    /// from the fallback mask when no fallback parameter gives one (RFC
+    /// 2131 section 4.4.3, RFC 1122 section 3.3.6).
+    fn defaults_configuration(&self, address: u32) -> Configuration<B> {
+        let broadcast = if self.fallback_broadcast {
+            None
+        } else {
+            match self.fallback_mask {
+                Some(mask) => Some(address | !mask),
+                None => None,
+            }
+        };
+        Configuration {
+            address,
+            source: None,
+            vendor: false,
+            covered: Codes::NONE,
+            broadcast,
+        }
     }
 
     /// `vendorNotices`.
@@ -1879,7 +1901,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
         let fuzzed = self.fuzz(entropy, facts, times);
         let address = message.reading.header.yiaddr;
-        let configuration = self.configure(Some(&message), address);
+        let configuration = self.configure(&message, address);
         let lease = Lease {
             configuration,
             server: fuzzed.server,
@@ -1922,7 +1944,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             Some(a) => a,
             None => 0,
         };
-        let configuration = self.configure(Some(&message), address);
+        let configuration = self.configure(&message, address);
         self.notice(Notice::Initialized(configuration));
     }
 

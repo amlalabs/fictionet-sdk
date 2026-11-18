@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.Client_locate
-public import FictionetEngineDhcp.Groups.Client_duration_option
+public import FictionetEngineDhcp.Groups.values_be16
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -7,8 +7,7 @@ public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.Client_locate
-public import FictionetEngineDhcp.Groups.Client_duration_option
+public import FictionetEngineDhcp.Groups.values_be16
 public import FictionetEngineDhcp.Groups.Client_identified
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_facts
