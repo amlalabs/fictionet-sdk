@@ -13,11 +13,11 @@ import QuicConnTrackedWitness
   ACK-only packets, then the clock moves. It meets `Urgent` and `AckPunctual`,
   and `ack_by_deadline` applies to the first acknowledgment; the step that
   meets it is step 1 (`ack_step_named`).
-* `small_initial_stuck`: a reachable client that built an Initial datagram of
-  100 bytes. The flush duty is due and no step meets it, ever, since
-  `Step.flush` needs a client's Initial datagram to reach 1200 bytes (RFC 9000
-  section 14.1) and nothing stops `Step.send` from building a shorter one. This
-  is a hole in `Step` that `flush_enabled` found; it is reported, not patched.
+* `small_initial_stuck`: the failure case of the old send rule. A client with
+  only Initial keys built an Initial datagram of 100 bytes, which `Step.flush`
+  refuses (RFC 9000 section 14.1) and no packet can complete. Every premise of
+  that send but `padded` holds (`send_small_if_padded`); `padded` refuses it
+  now (`send_small_refused`).
 -/
 
 namespace QuicConnSpec.DutiesWitness
@@ -213,43 +213,100 @@ theorem ack_step_named :
   ⟨0, 100, shdr 0, ackTo 0, rfl, by simp [ackTrace, ackOutput, sendOut], .ack 0 0 0 [] none, by simp [ackTo],
     by simp [Frame.ackCovers, Frame.ackRanges, AckIntervals, AckTail]⟩
 
-/-! ## A client Initial datagram that can never be flushed -/
+/-! ## The old send rule built a client Initial datagram it could never flush
+
+Before `Step.send` had `padded`, the client of `QuicConnTrackedWitness` (it
+holds only Initial keys) could send its ClientHello in a 100-byte Initial
+packet. `small` is that state. `Step.flush` refuses it (RFC 9000 section
+14.1), and no packet can join it: `onePerLevel` stops a second Initial packet
+and the client has no other keys. Every premise of that send except `padded`
+holds (`send_small_if_padded`), so the old rule took it; `padded` now refuses
+it (`send_small_refused`). -/
 
 /-- The client of `QuicConnTrackedWitness` sends its ClientHello in a
 100-byte Initial packet. -/
 def small : Machine := recordSend c1 .initial 0 100 (hdr 0) chFrames
-
-theorem send_small : Step c1 (.send .initial 0 100 (hdr 0) chFrames)
-    (sendOut c1 .initial 0 100 (hdr 0) chFrames) small := by
-  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  all_goals wsimp
-
-theorem small_reachable : Reachable small := .step (.step c0_reachable write0) send_small
 
 theorem small_datagram : small.datagram =
     [{ space := .initial, bytes := 100, eliciting := true, pathResponse := false, challenges := [],
        destinationId := cid, address := addr }] := by
   simp only [small]; wsimp
 
-/-- RFC 9000 section 14.1 against `Step.send`: the flush duty is due at a
-reachable state and no step meets it. -/
-theorem small_initial_stuck : Due small .flush ∧ ¬ Enabled small .flush := by
-  refine ⟨show small.datagram ≠ [] by rw [small_datagram]; simp, ?_⟩
-  rintro ⟨e, out, t, h, bytes, rfl⟩
+/-- The one packet in `small`'s datagram is an Initial packet. -/
+theorem small_initial : ∃ q ∈ small.datagram, q.space = .initial := by
+  rw [small_datagram]; simp
+
+/-- `small` cannot be flushed as built. -/
+theorem small_not_flushable : ¬ FlushOk small := by
+  rintro ⟨_, _, _, clientInitial, _⟩
+  have big := clientInitial (by simp only [small]; wsimp) (by rw [small_datagram]; simp)
+  rw [small_datagram] at big
+  simp at big
+
+/-- No packet can complete `small`: the only keys are Initial ones and the
+datagram already holds an Initial packet. -/
+theorem small_not_coalescable : ¬ Coalescable small := by
+  rintro ⟨space, number, after, bytes, header, frames, _, keys, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, onePerLevel, _⟩
+  cases space with
+  | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
+  | handshake => simp only [small] at keys; wsimp at keys
+  | application => simp only [small] at keys; wsimp at keys
+
+/-- Every other premise of the 100-byte send holds: `padded` is the only one
+that refuses it. -/
+theorem send_small_if_padded (padded : FlushOk small ∨ Coalescable small) :
+    Step c1 (.send .initial 0 100 (hdr 0) chFrames) (sendOut c1 .initial 0 100 (hdr 0) chFrames)
+      small := by
+  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
+  all_goals wsimp
+
+/-- RFC 9000 section 14.1: the current rule refuses the 100-byte send. -/
+theorem send_small_refused : ¬ ∃ out t, Step c1 (.send .initial 0 100 (hdr 0) chFrames) out t := by
+  rintro ⟨out, t, h⟩
   cases h with
-  | flush _ _ _ size _ clientInitial =>
-      have big := clientInitial (by simp only [small]; wsimp) (by rw [small_datagram]; simp)
-      rw [size, small_datagram] at big
-      simp at big
+  | send =>
+      rename_i padded
+      rcases padded with ok | more
+      · exact small_not_flushable ok
+      · exact small_not_coalescable more
+  | exhaust _ exhausted => wsimp at exhausted
+  | keysExhausted _ spent =>
+      obtain ⟨sp, keys, spentKeys, _⟩ := spent
+      cases sp <;> wsimp at keys spentKeys
+
+/-- The old rule's failure: at `small` the flush duty is due, no flush and no
+coalescing send meets it, and only `Step.dropDatagram` would empty it. -/
+theorem small_initial_stuck : Due small .flush ∧ (¬ ∃ bytes out t, Step small (.flush bytes) out t) ∧
+    ¬ ∃ space number bytes header frames out t,
+      Step small (.send space number bytes header frames) out t ∧ FlushOk t := by
+  refine ⟨show small.datagram ≠ [] by rw [small_datagram]; simp, ?_, ?_⟩
+  · rintro ⟨bytes, out, t, h⟩
+    cases h with
+    | flush _ _ _ size _ clientInitial =>
+        have big := clientInitial (by simp only [small]; wsimp) (by rw [small_datagram]; simp)
+        rw [size, small_datagram] at big
+        simp at big
+  · rintro ⟨space, number, bytes, header, frames, out, t, h, ok⟩
+    cases h with
+    | send _ keys _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ onePerLevel =>
+        cases space with
+        | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
+        | handshake => simp only [small] at keys; wsimp at keys
+        | application => simp only [small] at keys; wsimp at keys
+    | exhaust _ _ => exact ok.1 rfl
+    | keysExhausted _ _ => exact ok.1 rfl
 
 #print axioms stalled_not_urgent
 #print axioms ack_urgent
 #print axioms ack_punctual
 #print axioms ack_applied
 #print axioms ack_step_named
-#print axioms small_reachable
+#print axioms send_small_if_padded
+#print axioms send_small_refused
+#print axioms small_not_coalescable
 #print axioms small_initial_stuck
 
 end QuicConnSpec.DutiesWitness

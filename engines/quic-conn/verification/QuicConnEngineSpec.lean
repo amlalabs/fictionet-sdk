@@ -1354,6 +1354,7 @@ inductive Event where
   | deliver (space : Space) (data : List UInt8)
   | send (space : Space) (number bytes : Nat) (header : Header) (frames : List Frame)
   | flush (bytes : Nat)
+  | dropDatagram
   | sealFailure (space : Space) (number : Nat)
   | close (error : Error) (reason : List UInt8)
   | alert (alert : Nat)
@@ -1426,10 +1427,13 @@ def draining (s : Machine) (response : Option Error) (period : Nat) : Machine :=
            closePending := response.isSome,
            closeDeadline := some (s.closeDeadline.getD (s.now + period)) }
 
-/-- RFC 9000 section 10.1: the connection ends silently and discards its keys. -/
+/-- RFC 9000 sections 10.1 and 12.3: the connection ends silently and discards
+its keys and any datagram it was building, which a closed connection never
+sends. -/
 def silence (s : Machine) : Machine :=
   { s with phase := .closed, closePending := false,
-           readKeys := fun _ => false, writeKeys := fun _ => false }
+           readKeys := fun _ => false, writeKeys := fun _ => false,
+           datagram := [], datagramProbe := false }
 
 /-- RFC 9000 sections 12.4, 16 and 19: a lower bound on the bytes a frame
 occupies on the wire: its type byte, at least one byte for each variable-length
@@ -2531,6 +2535,94 @@ def IdOnPath (s : Machine) (cid : List UInt8) (address : Address) : Prop :=
   ∀ other, (cid, other) ∈ s.sentPaths → other = address ∨
     ∃ own, (own, other) ∈ s.receivedPaths ∧ (own, address) ∈ s.receivedPaths
 
+/-- RFC 9000 sections 8.2.1, 8.2.2, 10.2.3, 12.2 and 14.1: the datagram as
+built meets `Step.flush`'s rules at its own size. A client's datagram carrying
+an Initial packet, a server's carrying an ack-eliciting Initial packet, and one
+carrying PATH_CHALLENGE or PATH_RESPONSE (unless amplification forbids) reach
+1200 bytes; a draining endpoint sends a single packet; every packet goes to one
+address. -/
+def FlushOk (s : Machine) : Prop :=
+  s.phase ≠ .closed ∧ (s.phase = .draining → s.datagram.length = 1) ∧
+  (∃ address, (∀ q ∈ s.datagram, q.address = address) ∧
+    ((∃ q ∈ s.datagram, q.pathResponse = true ∨ q.challenges ≠ []) →
+      1200 ≤ (s.datagram.map (·.bytes)).sum ∨
+        ExpansionBlocked s address (s.datagram.map (·.bytes)).sum)) ∧
+  (s.role = .client → (∃ q ∈ s.datagram, q.space = .initial) →
+    1200 ≤ (s.datagram.map (·.bytes)).sum) ∧
+  (s.role = .server → (∃ q ∈ s.datagram, q.space = .initial ∧ q.eliciting = true) →
+    1200 ≤ (s.datagram.map (·.bytes)).sum)
+
+/-- RFC 9000 sections 12.2 and 14.1: "a client MUST expand the payload of all
+UDP datagrams carrying Initial packets to at least ... 1200 bytes by adding
+PADDING frames to the Initial packet or by coalescing the Initial packet"; the
+same holds for a server's ack-eliciting Initial packets and for path validation
+frames (section 8.2.1). This is the coalescing option: a packet that
+`Step.send` would accept now, in a space the datagram does not yet hold, after
+which the datagram meets `FlushOk`. Each conjunct is the `Step.send` premise of
+the same name, for that packet. -/
+def Coalescable (s : Machine) : Prop :=
+  ∃ space number after bytes header frames,
+    (Live s.phase ∨ Retiring s.phase ∧ s.closePending = true) ∧
+    s.writeKeys space = true ∧ Reserve (s.next space) number after ∧
+    (space = .application → s.phase ≠ .handshaking ∨ s.role = .server) ∧
+    ¬ KeysSpent s space ∧ ¬ Unusable s ∧ frames ≠ [] ∧ header.version = s.version ∧
+    ((space ≠ .initial → s.versionKnown = true) ∧
+      (s.role = .server → (∃ offset data, Frame.crypto offset data ∈ frames) →
+        s.versionKnown = true)) ∧
+    (∀ f ∈ frames, SendFrame s space header.address f) ∧
+    (∀ f ∈ frames, WellFormedFrame f) ∧
+    (∀ f ∈ frames, OldLevelFrame s space f) ∧
+    (UsableDestination s header.destinationId ∧
+      (space ≠ .application → header.sourceId = s.localId) ∧
+      (space = .initial → header.token = s.token) ∧
+      (space = .application → header.keyPhase = decide (s.generation % 2 = 1)) ∧
+      NumberEncoding s space number header.bits header.truncated) ∧
+    ((¬ Probing frames → header.address = s.peerAddress) ∧
+      (header.address = s.peerAddress ∨ s.validating header.address = true ∨
+        ∃ data, (header.address, data) ∈ s.pathResponses) ∧
+      IdOnPath s header.destinationId header.address) ∧
+    (s.role = .client → s.preferredTarget = some header.address →
+      ∀ other, (header.destinationId, other) ∈ s.sentPaths → other = header.address) ∧
+    (Retiring s.phase → s.datagram = [] →
+      ∀ time, s.closeResponseAt = some time → time + s.config.closeResponseInterval ≤ s.now) ∧
+    (Live s.phase → frames.any Eliciting = false →
+      ∃ owed deadline frame, s.ackOwed space owed = some deadline ∧
+        frame ∈ frames ∧ frame.ackCovers owed = true) ∧
+    (Live s.phase → frames.any Eliciting = false →
+      ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames) ∧
+    (Live s.phase → frames.any Eliciting = true →
+      (∃ owed deadline, s.ackOwed space owed = some deadline) →
+      ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames) ∧
+    (Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f) ∧
+    (Retiring s.phase → s.discarded .handshake = true → space = .application) ∧
+    (s.pathTooSmall header.address = true →
+      ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f) ∧
+    (frames.filter (fun f => match f with
+      | .pathChallenge _ => true | _ => false)).length ≤ 1 ∧
+    ((∃ data, Frame.pathChallenge data ∈ frames) →
+      ∀ time, s.challengeAt header.address = some time →
+        time + s.pto * 2^(s.challengeCount header.address - 1) ≤ s.now) ∧
+    ((∃ data, Frame.pathChallenge data ∈ frames) →
+      s.challenges.length < s.config.responseLimit) ∧
+    (Live s.phase → InFlight frames →
+      AtMost (SentHeld s) (s.config.sentLimit - (if frames.any Eliciting then 1 else 2))) ∧
+    (∀ data, (frames.filter (· == .pathResponse data)).length ≤
+      (s.pathResponses.filter (· == (header.address, data))).length) ∧
+    (s.donePending = true → space = .application →
+      Live s.phase → frames.any Eliciting = true → Frame.handshakeDone ∈ frames) ∧
+    (s.role = .client → space = .initial → (∀ k, s.sent .initial k = none) →
+      Live s.phase → ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ []) ∧
+    (∀ q ∈ s.datagram, q.space ≠ .application) ∧
+    (∀ q ∈ s.datagram, q.space ≠ space) ∧
+    (∀ q ∈ s.datagram, q.destinationId = header.destinationId ∧ q.address = header.address) ∧
+    (0 < bytes ∧
+      (s.config.largeConfidentiality = true → bytes ≤ 2^11) ∧
+      MinPacketBytes space header.destinationId header.sourceId header.token ≤ bytes ∧
+      (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
+      (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527) ∧
+    SendPermit s header.address bytes frames ∧
+    FlushOk (recordSend s space number bytes header frames)
+
 /-- RFC 9000 sections 10, 12, 13, 14 and 17; RFC 9001 sections 4, 5 and 6; RFC
 9002 sections 6 and 7: one connection transition and its observable effects.
 Invalid local scheduling (no keys, no credit, no window) is not an enabled
@@ -2888,7 +2980,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         MinPacketBytes space header.destinationId header.sourceId header.token ≤ bytes ∧
         (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
         (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527)
-      (permit : SendPermit s header.address bytes frames) :
+      (permit : SendPermit s header.address bytes frames)
+      -- RFC 9000 sections 8.2.1, 12.2 and 14.1: a packet leaves its datagram
+      -- either ready to flush (PADDING in this packet, or none needed) or
+      -- completable by a later coalesced packet the state allows. Without
+      -- this, a client could build a short Initial datagram that `flush`
+      -- refuses and `onePerLevel` cannot grow.
+      (padded : FlushOk (recordSend s space number bytes header frames) ∨
+        Coalescable (recordSend s space number bytes header frames)) :
       Step s (.send space number bytes header frames)
         ([.transmit space number bytes header frames,
           .recoverySent space number bytes (frames.any Eliciting) (CountsInFlight frames)] ++
@@ -2919,6 +3018,16 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                    else s.smallChallenges,
                  closePending := if s.phase = .closing then false else s.closePending,
                  probeBudget := if s.datagramProbe then s.probeBudget - 1 else s.probeBudget }
+  -- RFC 9000 sections 12.2 and 14.1: a datagram that cannot be sent as built
+  -- (`FlushOk` fails) and that no packet can complete (`Coalescable` fails)
+  -- is not sent. `Step.send` never builds one (`padded`); only an input
+  -- taken between two packets of a datagram (a recovery report that shrinks
+  -- the window, a received packet that retires the destination connection
+  -- ID, a close) can leave one. Its packets stay recorded as sent, and RFC
+  -- 9002 section 6 declares them lost like any packet the path dropped.
+  | dropDatagram (retained : s.phase ≠ .closed) (built : s.datagram ≠ [])
+      (unsized : ¬ FlushOk s) (alone : ¬ Coalescable s) :
+      Step s .dropDatagram [] { s with datagram := [], datagramProbe := false }
   | sealFailure (live : Live s.phase) (keys : s.writeKeys space = true)
       (reserve : Reserve (s.next space) number after) (fresh : ¬ KeysSpent s space) :
       Step s (.sealFailure space number) []
