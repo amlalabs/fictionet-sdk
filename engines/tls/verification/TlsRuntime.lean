@@ -1966,6 +1966,178 @@ theorem Running.commit (run : Running w k cfg c tr)
 
 end Commit
 
+/-! ## The events of one committed message -/
+
+theorem take_snoc_length {α : Type} (tr : List α) (x : α) : (tr ++ [x]).take tr.length = tr :=
+  List.take_left' rfl
+
+theorem runtimeLocal_handshake {fs tc : Bool} {client : Tls.ClientPolicy}
+    {tr : List Tls.RuntimeStep} {e : Tls.HandshakeEvent} {snap : List Bytes}
+    (clean : ∀ y ∈ tr, ¬ y.event.Fails)
+    (closure : e.fromServer ≠ fs → ∀ y ∈ tr, ∀ a, y.event = .receiveAlert a →
+      ¬ Tls.Alert.IsClosure a.description)
+    (eoed : e = ⟨false, .endOfEarlyData⟩ →
+      ∃ v, (⟨true, .finished v⟩ : Tls.HandshakeEvent) ∈ Tls.runtimeHistory tr)
+    (nst : ∀ t, e = ⟨true, .newSessionTicket t⟩ →
+      (∃ v, (⟨true, .finished v⟩ : Tls.HandshakeEvent) ∈ Tls.runtimeHistory tr) ∧
+      (Tls.MainComplete (Tls.runtimeHistory tr) ∨ Tls.historyRequests (Tls.runtimeHistory tr) = [])) :
+    Tls.RuntimeLocal fs tc client (tr ++ [⟨.handshake e, snap⟩]) tr.length
+      ⟨.handshake e, snap⟩ := by
+  unfold Tls.RuntimeLocal
+  simp only [take_snoc_length]
+  refine ⟨fun h => absurd (fails_snoc_iff clean h) (by simp [Tls.RuntimeEvent.Fails]),
+    fun h => (by cases h), fun _ h => (by cases h), ?_, fun h => (by cases h), fun _ h => (by cases h),
+    fun h => (by cases h), fun _ _ h => (by cases h), ?_, ?_, ?_⟩
+  · intro prior mem a ev isClosure e' h
+    cases h
+    by_contra other
+    exact closure other prior mem a ev isClosure
+  · intro h; cases h; exact eoed rfl
+  · intro _ h; cases h; exact eoed rfl
+  · intro t h; cases h; exact nst t rfl
+
+/-- A handshake message this endpoint sends, on a clean and open history. -/
+theorem wireAllowed_sendHandshake {e : Bool} {l : Option UInt32} {ws : List Tls.Ev}
+    {t : UInt8} {r : Option UInt8}
+    (old : Tls.TraceOk e l ws) (clean : CleanWire ws) (open_ : OpenWire ws)
+    (keyUpdate : t = 24 → ∃ i, i < ws.length ∧ ws[i]? = some (.sendHandshake 20 none))
+    (request : ∀ v, r = some v → t = 24 ∧ (v = 0 ∨ v = 1))
+    (notNone : t = 24 → r ≠ none) :
+    Tls.WireAllowed e l ws (.sendHandshake t r) := by
+  refine ⟨fun i a h err => absurd err (clean.1 i a h), fun i a h err => absurd err (clean.2.1 i a h),
+    fun i a h close => absurd close (open_ i a h), fun h => (by cases h),
+    fun i h => absurd h (clean.2.2 i), fun r h => (by cases h), fun a h => (by cases h),
+    fun n h => (by cases h), limit_quiet old (by intro n h; cases h), ?_, fun n h => (by cases h),
+    ?_, ?_⟩
+  · intro r' h
+    cases h
+    exact keyUpdate rfl
+  · intro t' v h
+    cases h
+    exact request v rfl
+  · intro h
+    cases h
+    exact notNone rfl rfl
+
+theorem serverName_hostName {w : Codec} (ext : CodecExtensions w) (ch : ClientHello)
+    (decodes : ∀ e ∈ ch.exts, interpreted e.etype = true →
+      (w.extension .ch e.etype e.data).isSome) :
+    ch.ServerName (hostName w ch) := by
+  unfold hostName
+  cases hf : findExt ch.exts 0 with
+  | none =>
+    left
+    refine ⟨rfl, Or.inl ?_⟩
+    rintro ⟨e, mem, isName⟩
+    have : (ch.exts.find? fun e' => e'.etype == 0).isSome := by
+      rw [List.find?_isSome]; exact ⟨e, mem, by simp [isName, Tls.ExtType.serverName]⟩
+    unfold findExt at hf
+    rw [Option.map_eq_none_iff] at hf
+    rw [hf] at this
+    cases this
+  | some bytes =>
+    obtain ⟨e, found, rfl⟩ := Option.map_eq_some_iff.mp hf
+    have ⟨mem, isZero⟩ : e ∈ ch.exts ∧ e.etype = 0 := by
+      have := List.find?_some found
+      exact ⟨List.mem_of_find?_eq_some found, by simpa using this⟩
+    have some_ := decodes e mem (by rw [isZero]; rfl)
+    rw [isZero] at some_
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp some_
+    have parses := ext.sound .ch 0 e.data v rfl hv
+    simp only [Option.bind_some, hv]
+    cases v <;> simp [ExtValue.Parses] at parses
+    case names ns =>
+      have extIs : Tls.ExtIs ch.exts Tls.ExtType.serverName Tls.serverNameListG ns :=
+        ⟨e.data, hf, parses⟩
+      cases hn : ns.find? fun n => n.nameType == 0 with
+      | none =>
+        left
+        refine ⟨by simp [hn], Or.inr ⟨ns, extIs, ?_⟩⟩
+        intro n mem' hostType
+        have := List.find?_eq_none.mp hn n mem'
+        simp [hostType, Tls.hostNameType] at this
+      | some n =>
+        right
+        exact ⟨ns, n, extIs, List.mem_of_find?_eq_some hn,
+          by simpa [Tls.hostNameType] using List.find?_some hn, by simp [hn]⟩
+
+/-! ## Pushing API events and handshake messages -/
+
+/-- Observations that are API events only: they change neither the
+handshake history nor the wire history. -/
+def Obs.Quiet : Obs → Prop
+  | .peerGroups | .serverName _ | .endOfData | .cacheTicket _ _ => True
+  | _ => False
+
+theorem Obs.Quiet.notData {o : Obs} (q : o.Quiet) : o ≠ .receiveData := by
+  intro h; subst h; exact q
+
+theorem Obs.Quiet.wire {o : Obs} (q : o.Quiet) (fs : Bool) : o.event.wireEvent fs = none := by
+  cases o <;> first | (simp [Obs.Quiet] at q; done) | rfl
+
+theorem Obs.Quiet.hist {o : Obs} (q : o.Quiet) (s : List Bytes) (tr : List Tls.RuntimeStep) :
+    hist (push s tr o) = hist tr := by
+  rw [hist_push s tr o q.notData]
+  cases o <;> first | (simp [Obs.Quiet] at q; done) | simp
+
+/-- An API event keeps the invariant at the same state. -/
+theorem Agree.pushQuiet {w : Codec} {k : Crypto} {cfg : Config} {d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg d tr)
+    (s : List Bytes) (o : Obs) (quiet : o.Quiet)
+    (local_ : ∀ tc client, Tls.RuntimeLocal (fromServerOf cfg) tc client
+      (tr ++ [⟨o.event, s⟩]) tr.length ⟨o.event, s⟩) :
+    Agree w k cfg d (push s tr o) := by
+  have notData := quiet.notData
+  have notDeliver : ∀ r, o.event ≠ .deliverApplicationData r := by
+    intro r h; cases o <;> first | (simp [Obs.Quiet] at quiet; done) | cases h
+  have facts := agree.facts.pushPlain s o notData notDeliver local_ (by
+    intro _ _ _ _ ev h; rw [quiet.wire] at h; cases h)
+  have wireSame : wireOfTrace cfg (push s tr o) = wireOfTrace cfg tr ++ [] := by
+    rw [wireOfTrace_push agree.facts s o notData notDeliver, quiet.wire]; rfl
+  have members : ∀ x ∈ push s tr o, x ∈ tr ∨ x.event = o.event := by
+    intro x mem
+    rw [push_single s tr o notData] at mem
+    rcases List.mem_append.mp mem with mem | mem
+    · exact Or.inl mem
+    · simp at mem; exact Or.inr (by rw [mem])
+  refine ⟨facts, agree.erased, ?_, ?_, ?_, fun r => ?_⟩
+  · intro x mem f
+    rcases members x mem with mem | ev
+    · exact agree.fails x mem f
+    · rw [ev] at f; cases o <;> first | (simp [Obs.Quiet] at quiet; done) | exact absurd f id
+  · intro x mem a ev close
+    rcases members x mem with mem | ev'
+    · exact agree.closeNotify x mem a ev close
+    · rw [ev'] at ev; cases o <;> first | (simp [Obs.Quiet] at quiet; done) | cases ev
+  · intro x mem a ev close
+    rcases members x mem with mem | ev'
+    · exact agree.closure x mem a ev close
+    · rw [ev'] at ev; cases o <;> first | (simp [Obs.Quiet] at quiet; done) | cases ev
+  · exact (agree.running r).extend (quiet.hist s tr) [] wireSame (by simp)
+
+theorem runtimeLocal_quiet {fs tc : Bool} {client : Tls.ClientPolicy}
+    {tr : List Tls.RuntimeStep} {o : Obs} {snap : List Bytes} (quiet : o.Quiet)
+    (clean : ∀ y ∈ tr, ¬ y.event.Fails)
+    (groups : o = .peerGroups → Tls.MainComplete (Tls.runtimeHistory tr))
+    (name : ∀ n, o = .serverName n →
+      (∃ sh ∈ Tls.historyServerHellos (Tls.runtimeHistory tr), ¬ sh.IsRetry ∧
+        Tls.HasExt sh.exts Tls.ExtType.preSharedKey) →
+      ∃ ch, (Tls.historyClientHellos (Tls.runtimeHistory tr)).getLast? = some ch ∧
+        ch.ServerName n)
+    (endOfData : o = .endOfData → ∃ prior ∈ tr, ∃ a, prior.event = .receiveAlert a ∧
+      a.description = Tls.Alert.closeNotify)
+    (cache : ∀ t age, o = .cacheTicket t age → age ≤ 604800 * 1000) :
+    Tls.RuntimeLocal fs tc client (tr ++ [⟨o.event, snap⟩]) tr.length ⟨o.event, snap⟩ := by
+  unfold Tls.RuntimeLocal
+  simp only [take_snoc_length]
+  have notFail : ¬ o.event.Fails := by
+    cases o <;> simp [Obs.Quiet] at quiet <;> simp [Obs.event, Tls.RuntimeEvent.Fails]
+  cases o <;> simp only [Obs.Quiet] at quiet
+  all_goals
+    refine ⟨fun h => absurd (fails_snoc_iff clean h) notFail, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals intros
+  all_goals simp_all [Obs.event]
+
 end
 
 end TlsEngine
