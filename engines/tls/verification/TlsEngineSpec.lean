@@ -1763,7 +1763,23 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (∀ ss, ExtIs w cr.extensions 50 (.schemes ss) →
         (∀ scheme ∈ ss, scheme ∈ cfg.certificateAlgorithms ∧ unallocatedSignature scheme = false) ∧
         ∀ (i j : Nat) (a b : UInt16), i < j → ss[i]? = some a → ss[j]? = some b →
-          sha1 a = true → sha1 b = true)
+          sha1 a = true → sha1 b = true) ∧
+      /- RFC 8446 sections 4.2 and 4.3.2: only extensions the section 4.2
+      table allows in a CertificateRequest, with a valid body where the
+      protocol states one. The receive checks let an unknown type pass. -/
+      (∀ e ∈ cr.extensions, Tls.AllowedIn .cr e.etype ∧
+        (Tls.InScope e.etype → Tls.ExtBodyValid .cr e.etype e.data)) ∧
+      /- RFC 8446 section 4.2.5: "Any given OID MUST NOT appear more than
+      once in the filters list"; each OID is DER, Key Usage and Extended Key
+      Usage values are well formed, and "The special anyExtendedKeyUsage
+      OID MUST NOT be used in the request." -/
+      (∀ fs, Tls.ExtIs cr.extensions Tls.ExtType.oidFilters Tls.oidFiltersG fs →
+        (fs.map (·.oid)).Nodup ∧
+        (∀ f ∈ fs, Tls.DerOid f.oid ∧
+          (Tls.OidIs f.oid Tls.oidKeyUsage → f.values = [] ∨ ∃ bits, Tls.KeyUsageValues f.values bits) ∧
+          (Tls.OidIs f.oid Tls.oidExtKeyUsage → f.values = [] ∨ ∃ oids, Tls.EkuValues f.values oids)) ∧
+        ∀ f ∈ fs, Tls.OidIs f.oid Tls.oidExtKeyUsage → ∀ oids, Tls.EkuValues f.values oids →
+          Tls.derAnyExtendedKeyUsage ∉ oids)
   | .certificate cert => SentCertificate w k cfg c sender cert
   | .certificateVerify cv => SentVerify w k cfg c sender cv
   | .newSessionTicket t =>
