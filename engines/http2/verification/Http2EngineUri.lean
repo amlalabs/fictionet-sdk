@@ -550,6 +550,323 @@ theorem ipv4_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.v
   rw [ipv4_loop_spec o b hb _ 0#i32 a le_rfl hab (by simp) (by simp)]
   simp [ipv4From, HttpSemantics.ipv4, byte46]
 
+/-! ## IPv6address (RFC 3986 section 3.2.2) -/
+
+/-- An h16 holds no "." (HEXDIG only), so it is never an IPv4address. -/
+theorem h16_not_ipv4 (s : List U8) (h : HttpSemantics.h16 s = true) : HttpSemantics.ipv4 s = false := by
+  unfold HttpSemantics.h16 at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hno : ∀ x ∈ s, (x == Wire.byte 46) = false := by
+    intro x hx
+    have := List.all_eq_true.mp h.2 x hx
+    rw [byte46]
+    simp only [beq_eq_false_iff_ne]
+    intro hx46; rw [hx46] at this; revert this; decide
+  unfold HttpSemantics.ipv4
+  rw [List.splitOn_eq_splitOnP, List.splitOnP_eq_singleton hno]
+  simp
+
+/-- The pieces of `ipv6Pieces` past its empty test, on the list of parts
+split at ":". -/
+def piecesOf (parts : List (List U8)) (last : Bool) : Option Nat :=
+  match parts.getLast? with
+  | none => none
+  | some p => if last && HttpSemantics.ipv4 p && parts.dropLast.all HttpSemantics.h16 then
+      some (parts.length + 1)
+    else if parts.all HttpSemantics.h16 then some parts.length else none
+
+theorem ipv6Pieces_eq (l : List U8) (last : Bool) :
+    HttpSemantics.ipv6Pieces l last = if l.isEmpty then some 0 else piecesOf (l.splitOn 58#u8) last := by
+  rfl
+
+theorem piecesOf_cons (x : List U8) (P : List (List U8)) (hP : P ≠ []) (last : Bool) :
+    piecesOf (x :: P) last =
+      if HttpSemantics.h16 x then (piecesOf P last).map (· + 1) else none := by
+  rcases P with _ | ⟨y, P'⟩
+  · exact absurd rfl hP
+  unfold piecesOf
+  rw [List.getLast?_cons_cons, List.dropLast_cons_cons]
+  rcases hl : (y :: P').getLast? with _ | p
+  · simp at hl
+  · by_cases hx : HttpSemantics.h16 x = true
+    · simp only [hx, ↓reduceIte]
+      split_ifs <;> simp_all
+    · simp only [Bool.not_eq_true] at hx
+      simp [hx]
+
+theorem piecesOf_single (s : List U8) (last : Bool) :
+    piecesOf [s] last =
+      if HttpSemantics.h16 s then some 1 else if last && HttpSemantics.ipv4 s then some 2 else none := by
+  unfold piecesOf
+  by_cases hh : HttpSemantics.h16 s = true
+  · simp [hh, h16_not_ipv4 s hh]
+  · simp only [Bool.not_eq_true] at hh
+    simp [hh]
+
+theorem ipv6_pieces_loop_spec (o : Slice U8) (e : Usize) (last : Bool) (he : e.val ≤ o.val.length)
+    (hmax : o.val.length < Usize.max) :
+    ∀ (n : Nat) (count at0 : Usize), e.val - at0.val ≤ n → at0.val ≤ e.val → count.val ≤ at0.val →
+      ∃ r, fictionet_engine_http2.fields.ipv6_pieces_loop o e last count at0 = ok r ∧
+        r.map (·.val) = (piecesOf ((seg o at0.val e.val).splitOn 58#u8) last).map (· + count.val) ∧
+        ∀ k, r = some k → k.val ≤ e.val + 1 := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro count at0 hn hae hc
+    rw [fictionet_engine_http2.fields.ipv6_pieces_loop]
+    have hle : at0 ≤ e := (UScalar.le_equiv _ _).mpr hae
+    obtain ⟨r, hr, hfr⟩ := find_spec o at0 e 58#u8 hae he
+    have hfr' := hfr
+    obtain ⟨har, hre, _, _⟩ := hfr
+    simp only [hle, ↓reduceIte, hr, bind_ok, h16_spec o at0 r har (by omega)]
+    rw [split_seg o at0.val r.val e.val 58#u8 he hfr']
+    by_cases hre' : r = e
+    · have hrv : r.val = e.val := by rw [hre']
+      have hnl : ¬ r.val < e.val := by omega
+      simp only [eq_true hre', ↓reduceIte, hnl, piecesOf_single]
+      rw [← hrv]
+      by_cases hh : HttpSemantics.h16 (seg o at0.val r.val) = true
+      · obtain ⟨c1, hc1, hc1v⟩ := usize_add count 1#usize (by scalar_tac)
+        simp only [hh, ↓reduceIte, hc1, bind_ok, Option.map_some]
+        refine ⟨_, rfl, by simp [hc1v]; omega, ?_⟩
+        intro k hk; simp only [Option.some.injEq] at hk; rw [← hk, hc1v]; simp; omega
+      · simp only [Bool.not_eq_true] at hh
+        simp only [hh, Bool.false_eq_true, ↓reduceIte, ipv4_spec o at0 r har (by omega), bind_ok]
+        by_cases h4 : (last && HttpSemantics.ipv4 (seg o at0.val r.val)) = true
+        · have hlt : at0.val < r.val := by
+            by_contra hlt
+            have : seg o at0.val r.val = [] := seg_nil o _ _ (by omega)
+            simp [this, HttpSemantics.ipv4] at h4
+          obtain ⟨c2, hc2, hc2v⟩ := usize_add count 2#usize (by scalar_tac)
+          simp only [h4, ↓reduceIte, hc2, bind_ok, Option.map_some]
+          refine ⟨_, rfl, by simp [hc2v]; omega, ?_⟩
+          intro k hk; simp only [Option.some.injEq] at hk; rw [← hk, hc2v]; simp; omega
+        · simp only [Bool.not_eq_true] at h4
+          simp only [h4, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+          exact ⟨_, rfl, rfl, fun k hk => by simp at hk⟩
+    · have hrlt : r.val < e.val := by
+        have : r.val ≠ e.val := fun h => hre' (UScalar.eq_of_val_eq h)
+        omega
+      simp only [hre', ↓reduceIte, hrlt]
+      rw [piecesOf_cons _ _ (List.splitOn_ne_nil _ _)]
+      by_cases hh : HttpSemantics.h16 (seg o at0.val r.val) = true
+      · obtain ⟨c1, hc1, hc1v⟩ := usize_add count 1#usize (by scalar_tac)
+        obtain ⟨a1, ha1, ha1v⟩ := usize_add r 1#usize (by scalar_tac)
+        have ha1v' : a1.val = r.val + 1 := by rw [ha1v]; simp
+        have hc1v' : c1.val = count.val + 1 := by rw [hc1v]; simp
+        simp only [hh, ↓reduceIte, hc1, bind_ok, ha1]
+        obtain ⟨q, hq, hqv, hqb⟩ := ih (e.val - a1.val) (by omega) c1 a1 le_rfl (by omega)
+          (by omega)
+        refine ⟨q, hq, ?_, hqb⟩
+        rw [hqv, ha1v', hc1v', Option.map_map]
+        congr 1
+        funext k
+        simp only [Function.comp]
+        omega
+      · simp only [Bool.not_eq_true] at hh
+        simp only [hh, Bool.false_eq_true, ↓reduceIte, Option.map_none]
+        exact ⟨_, rfl, rfl, fun k hk => by simp at hk⟩
+
+/-- RFC 3986 section 3.2.2: `ipv6_pieces` is the shared `ipv6Pieces`. -/
+theorem ipv6_pieces_spec (o : Slice U8) (a b : Usize) (last : Bool) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hmax : o.val.length < Usize.max) :
+    ∃ r, fictionet_engine_http2.fields.ipv6_pieces o a b last = ok r ∧
+      r.map (·.val) = HttpSemantics.ipv6Pieces (seg o a.val b.val) last ∧
+      ∀ k, r = some k → k.val ≤ b.val + 1 := by
+  unfold fictionet_engine_http2.fields.ipv6_pieces
+  rw [ipv6Pieces_eq]
+  by_cases hab' : a = b
+  · have hv : a.val = b.val := by rw [hab']
+    simp only [hab', ↓reduceIte]
+    rw [← hv, seg_nil o _ _ le_rfl]
+    exact ⟨_, rfl, rfl, fun k hk => by simp at hk; rw [← hk]; simp⟩
+  · have hlt : a.val < b.val := by
+      have : a.val ≠ b.val := fun h => hab' (UScalar.eq_of_val_eq h)
+      omega
+    have hne : (seg o a.val b.val).isEmpty = false := by
+      rw [seg_cons o _ _ hlt hb]; rfl
+    simp only [hab', ↓reduceIte, hne, Bool.false_eq_true]
+    obtain ⟨r, hr, hrv, hrb⟩ := ipv6_pieces_loop_spec o b last hb hmax _ 0#usize a le_rfl hab
+      (by simp)
+    refine ⟨r, hr, ?_, hrb⟩
+    rw [hrv]
+    simp
+
+/-- `doubleColon` at one position: a "::" there, or the octet and the rest. -/
+theorem doubleColon_at (o : Slice U8) (a e : Nat) (he : e ≤ o.val.length) (h : a + 1 < e) :
+    HttpSemantics.doubleColon (seg o a e) =
+      if (o.val[a]'(by omega)).val == 58 && (o.val[a + 1]'(by omega)).val == 58 then
+        some ([], seg o (a + 2) e)
+      else (HttpSemantics.doubleColon (seg o (a + 1) e)).map
+        (fun p => (o.val[a]'(by omega) :: p.1, p.2)) := by
+  rw [seg_cons o a e (by omega) he, seg_cons o (a + 1) e h he]
+  rfl
+
+theorem doubleColon_short (o : Slice U8) (a e : Nat) (he : e ≤ o.val.length) (h : e ≤ a + 1) :
+    HttpSemantics.doubleColon (seg o a e) = none := by
+  by_cases ha : a < e
+  · rw [seg_cons o a e ha he, seg_nil o (a + 1) e h]; rfl
+  · rw [seg_nil o _ _ (by omega)]; rfl
+
+theorem u8_dec (x y : U8) : decide (x = y) = (x.val == y.val) := by
+  rw [nat_beq]; simp [UScalar.eq_equiv]
+
+/-- `ipv6` past its `doubleColon` split. -/
+def ipv6Of (whole : List U8) : Option (List U8 × List U8) → Bool
+  | none => HttpSemantics.ipv6Pieces whole true == some 8
+  | some (a, b) =>
+    match HttpSemantics.ipv6Pieces a false, HttpSemantics.ipv6Pieces b true with
+    | some n, some m => decide (n + m ≤ 7)
+    | _, _ => false
+
+theorem ipv6_eq (l : List U8) : HttpSemantics.ipv6 l = ipv6Of l (HttpSemantics.doubleColon l) := by
+  unfold HttpSemantics.ipv6 ipv6Of
+  rcases HttpSemantics.doubleColon l with _ | ⟨a, b⟩ <;> rfl
+
+theorem seg_succ (o : Slice U8) (s a : Nat) (hs : s ≤ a) (ha : a < o.val.length) :
+    seg o s (a + 1) = seg o s a ++ [o.val[a]] := by
+  rw [seg_split o s a (a + 1) hs (by omega), seg_cons o a (a + 1) (by omega) (by omega),
+    seg_nil o (a + 1) (a + 1) le_rfl]
+
+theorem ipv6_loop_spec (o : Slice U8) (start e : Usize) (he : e.val ≤ o.val.length)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    ∀ (n : Nat) (at0 : Usize), e.val - at0.val ≤ n → start.val ≤ at0.val → at0.val ≤ e.val →
+      fictionet_engine_http2.fields.ipv6_loop o start e at0 =
+        ok (ipv6Of (seg o start.val e.val) ((HttpSemantics.doubleColon (seg o at0.val e.val)).map
+          (fun p => (seg o start.val at0.val ++ p.1, p.2)))) := by
+  have hmax : o.val.length < Usize.max := by omega
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro at0 hn hsa hae
+    rw [fictionet_engine_http2.fields.ipv6_loop]
+    obtain ⟨i, hi, hiv⟩ := usize_add at0 1#usize (by scalar_tac)
+    have hiv' : i.val = at0.val + 1 := by rw [hiv]; simp
+    simp only [hi, bind_ok]
+    by_cases hlt : i < e
+    · have hltv : at0.val + 1 < e.val := by have := (UScalar.lt_equiv _ _).mp hlt; omega
+      rw [doubleColon_at o at0.val e.val he hltv]
+      simp only [hlt, ↓reduceIte, sindex_ok o at0 (by omega), sindex_ok o i (by omega), bind_ok,
+        u8_dec]
+      have xi : o.val[i.val]'(by omega) = o.val[at0.val + 1]'(by omega) := by simp only [hiv']
+      rw [xi]
+      by_cases hcc : ((o.val[at0.val]'(by omega)).val == 58 &&
+          (o.val[at0.val + 1]'(by omega)).val == 58) = true
+      · have hcc' : ((o.val[at0.val]'(by omega)).val == (58#u8 : U8).val &&
+            (o.val[at0.val + 1]'(by omega)).val == (58#u8 : U8).val) = true := hcc
+        simp only [hcc', ↓reduceIte, hcc, Option.map_some, List.append_nil]
+        obtain ⟨l, hl, hlv, hlb⟩ := ipv6_pieces_spec o start at0 false hsa (by omega) hmax
+        obtain ⟨i3, hi3, hi3v⟩ := usize_add at0 2#usize (by scalar_tac)
+        have hi3v' : i3.val = at0.val + 2 := by rw [hi3v]; simp
+        obtain ⟨r, hr, hrv, hrb⟩ := ipv6_pieces_spec o i3 e true (by omega) he hmax
+        rw [hi3v'] at hrv
+        simp only [hl, bind_ok, hi3, hr, ipv6Of, ← hlv, ← hrv]
+        rcases l with _ | nl
+        · rfl
+        · rcases r with _ | nr
+          · rfl
+          · have h1 := hlb nl rfl
+            have h2 := hrb nr rfl
+            obtain ⟨s, hs, hsv⟩ := usize_add nl nr (by scalar_tac)
+            simp only [Option.map_some, hs, bind_ok, ok.injEq]
+            simp [UScalar.le_equiv, hsv]
+      · have hcc' : ((o.val[at0.val]'(by omega)).val == (58#u8 : U8).val &&
+            (o.val[at0.val + 1]'(by omega)).val == (58#u8 : U8).val) = false := by
+          simpa using hcc
+        simp only [hcc', Bool.false_eq_true, ↓reduceIte]
+        rw [ih (e.val - i.val) (by omega) i le_rfl (by omega) (by omega), hiv']
+        simp only [Bool.not_eq_true] at hcc
+        simp only [hcc, Bool.false_eq_true, ↓reduceIte, Option.map_map]
+        have hf : (fun p : List U8 × List U8 => (seg o start.val at0.val ++ p.1, p.2)) ∘
+            (fun p : List U8 × List U8 => (o.val[at0.val]'(by omega) :: p.1, p.2)) =
+            (fun p => (seg o start.val (at0.val + 1) ++ p.1, p.2)) := by
+          funext p
+          simp only [Function.comp, seg_succ o start.val at0.val hsa (by omega), List.append_assoc,
+            List.singleton_append]
+        rw [hf]
+    · have hge : e.val ≤ at0.val + 1 := by
+        have := (UScalar.lt_equiv i e).not.mp hlt; omega
+      rw [doubleColon_short o at0.val e.val he hge]
+      obtain ⟨r, hr, hrv, _⟩ := ipv6_pieces_spec o start e true (by omega) he hmax
+      simp only [hlt, ↓reduceIte, hr, bind_ok, Option.map_none, ipv6Of, ← hrv]
+      rcases r with _ | k
+      · rfl
+      · simp only [Option.map_some, ok.injEq]
+        rw [Bool.eq_iff_iff]; simp [UScalar.eq_equiv]
+
+/-- RFC 3986 section 3.2.2: `ipv6` is the shared `ipv6`, all nine forms. -/
+theorem ipv6_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.ipv6 o a b = ok (HttpSemantics.ipv6 (seg o a.val b.val)) := by
+  unfold fictionet_engine_http2.fields.ipv6
+  rw [ipv6_loop_spec o a b hb hroom _ a le_rfl le_rfl hab, ipv6_eq, seg_nil o a.val a.val le_rfl]
+  congr 2
+  rcases HttpSemantics.doubleColon (seg o a.val b.val) with _ | ⟨x, y⟩ <;> rfl
+
+/-- RFC 3986 section 3.2.2: `ipv_future` is the shared `ipvFuture`. -/
+theorem ipv_future_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hmax : o.val.length < Usize.max) :
+    fictionet_engine_http2.fields.ipv_future o a b =
+      ok (HttpSemantics.ipvFuture (seg o a.val b.val)) := by
+  unfold fictionet_engine_http2.fields.ipv_future
+  by_cases hab' : a = b
+  · have hv : a.val = b.val := by rw [hab']
+    simp only [hab', ↓reduceIte]
+    rw [← hv, seg_nil o _ _ le_rfl]; rfl
+  · have hlt : a.val < b.val := by
+      have : a.val ≠ b.val := fun h => hab' (UScalar.eq_of_val_eq h)
+      omega
+    rw [seg_cons o _ _ hlt hb]
+    simp only [hab', ↓reduceIte, sindex_ok o a (by omega), bind_ok, HttpSemantics.ipvFuture]
+    have hbne : ((o.val[a.val]'(by omega) != 118#u8) && (o.val[a.val]'(by omega) != 86#u8)) =
+        !((o.val[a.val]'(by omega)).val == 118 || (o.val[a.val]'(by omega)).val == 86) := by
+      rw [Bool.eq_iff_iff]; simp [UScalar.eq_equiv]
+    rw [hbne]
+    by_cases hv : ((o.val[a.val]'(by omega)).val == 118 || (o.val[a.val]'(by omega)).val == 86) = true
+    · simp only [hv, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
+      obtain ⟨i, hi, hiv⟩ := usize_add a 1#usize (by scalar_tac)
+      have hiv' : i.val = a.val + 1 := by rw [hiv]; simp
+      obtain ⟨d, hd, hfd⟩ := find_spec o i b 46#u8 (by omega) hb
+      have hfd' := hfd
+      obtain ⟨hid, hdb, _, _⟩ := hfd
+      obtain ⟨d1, hd1, hd1v⟩ := usize_add d 1#usize (by scalar_tac)
+      have hd1v' : d1.val = d.val + 1 := by rw [hd1v]; simp
+      rw [hiv'] at hfd'
+      rw [byte46, splitFirst_seg o 46#u8 b.val hb _ (a.val + 1) d.val le_rfl hfd']
+      simp only [hi, bind_ok, hd, hd1]
+      by_cases hbad : d = b ∨ d = i ∨ d1 = b
+      · have hc : (decide (d = b) || decide (d = i) || decide (d1 = b)) = true := by
+          rcases hbad with h | h | h <;> simp [h]
+        simp only [hc, ↓reduceIte]
+        rcases hbad with h | h | h
+        · have : d.val = b.val := by rw [h]
+          simp [this]
+        · have : d.val = a.val + 1 := by rw [h, hiv']
+          rw [this, seg_nil o _ _ le_rfl]
+          split <;> simp_all
+        · have h1 : d.val + 1 = b.val := by rw [← hd1v', h]
+          have : d.val < b.val := by omega
+          rw [h1, seg_nil o _ _ le_rfl]; simp [this]
+      · have hc : (decide (d = b) || decide (d = i) || decide (d1 = b)) = false := by
+          simp only [not_or] at hbad; simp [hbad.1, hbad.2.1, hbad.2.2]
+        simp only [not_or] at hbad
+        have h1 : d.val ≠ b.val := fun h => hbad.1 (UScalar.eq_of_val_eq h)
+        have h2 : d.val ≠ a.val + 1 := fun h => hbad.2.1 (UScalar.eq_of_val_eq (by rw [h, hiv']))
+        have h3 : d.val + 1 ≠ b.val := fun h => hbad.2.2 (UScalar.eq_of_val_eq (by rw [hd1v', h]))
+        have hdb' : d.val < b.val := by omega
+        have hne1 : (seg o (a.val + 1) d.val).isEmpty = false := by
+          rw [seg_cons o _ _ (by omega) (by omega)]; rfl
+        have hne2 : (seg o (d.val + 1) b.val).isEmpty = false := by
+          rw [seg_cons o _ _ (by omega) hb]; rfl
+        simp only [hc, Bool.false_eq_true, ↓reduceIte, hdb', all_hex_spec o i d (by omega),
+          all_in_spec o d1 b .User hb, bind_ok, hiv', hd1v', hne1, hne2, Bool.not_false,
+          Bool.true_and, Bool.and_true]
+        rw [show (seg o (a.val + 1) d.val).all HttpSemantics.hexdig =
+          (seg o (a.val + 1) d.val).all isHex from congrArg _ (funext hexdig_isHex)]
+        rfl
+    · simp only [Bool.not_eq_true] at hv
+      simp only [hv, Bool.not_false, ↓reduceIte, Bool.false_and]
+
 #print axioms allowed_spec
 #print axioms uri_chars_spec
 #print axioms all_in_spec
@@ -558,5 +875,8 @@ theorem ipv4_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.v
 #print axioms h16_spec
 #print axioms ipv4_spec
 #print axioms splitFirst_seg
+#print axioms ipv6_pieces_spec
+#print axioms ipv6_spec
+#print axioms ipv_future_spec
 
 end Http2EngineUri
