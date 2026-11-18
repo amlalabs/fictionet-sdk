@@ -1,6 +1,7 @@
 import SshRefines.Ring
 import SshRefines.View
 import SshRefines.Steps
+import SshRefines.World
 import SshRefines.Bounds
 import SshRefines.Transport
 import SshRefines.Ending
