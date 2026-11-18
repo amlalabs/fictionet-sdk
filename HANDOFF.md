@@ -102,6 +102,12 @@ defaults out by a partial move instead of `mem::replace` (the
 Witness: `boot_discover` (new, Boot, tick 1000, drain DISCOVER, `wake`
 1000) through the step theorems; `release_run` (hand-built Bound state).
 
+Checks at 39e40e9684 (main merged at 5d3e2f1069): fmt, clippy -D warnings,
+tests, `xtask aeneas` and `--check`, `lake build --wfail`, and the gate
+(`engines/dhcp/verification` and `udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795025856475539004.json` names this
+worktree and its private Aeneas library). Strict lints are not on main.
+
 ## Remaining, in the brief's order
 
 1. Step 2, Receive: `identified` + xid = `replyMatches` (needs `Reads`
