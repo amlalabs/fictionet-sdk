@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,6 +31,8 @@ def ring.Ring.impl.len
 def Http2.output_work {B : Type _} (self : Http2 B) : Result Std.Usize := do
   let i ← ring.Ring.impl.len self.wire
   let i1 ← ring.Ring.impl.len self.events
-  i + i1
+  let i2 ← i + i1
+  let i3 ← ring.Ring.impl.len self.blocks
+  i2 + i3
 
 end fictionet_engine_http2

@@ -2,14 +2,17 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Role
-public import FictionetEngineHttp2.Groups.Event
+public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.streams_Phase
-public import FictionetEngineHttp2.Groups.ring_Ring
-public import FictionetEngineHttp2.Groups.streams_State_idle
+public import FictionetEngineHttp2.Groups.octets_Arena
+public import FictionetEngineHttp2.Groups.streams_Place
+public import FictionetEngineHttp2.Groups.streams_Streams_record_mut
+public import FictionetEngineHttp2.Groups.streams_Streams_slot
 public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
 public import FictionetEngineHttp2.Groups.Http2_notify
-public import FictionetEngineHttp2.Groups.streams_State_same
+public import FictionetEngineHttp2.Groups.streams_Phase_initial
+public import FictionetEngineHttp2.Groups.streams_Streams_record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,31 +45,41 @@ def Http2.end_stream
   {B : Type _} (self : Http2 B) (id : Std.U32) :
   Result (Bool × (Http2 B))
   := do
-  let live := core.option.Option.is_none self.failure
-  let stream ← Http2.lookup self id
-  let b ← streams.Phase.ended stream.recv_phase
-  if (((live && (¬ stream.failed)) && (¬ stream.end_delivered)) && b) &&
-    (stream.delivered = stream.received)
-  then
-    let i ← Http2.output_work self
-    let i1 ← i + 1#usize
-    let b1 ← Http2.fits self i1 self.queued_bytes
-    if b1
+  let p ← streams.Streams.find self.streams id
+  match p with
+  | streams.Place.At «at» =>
+    let i ← streams.Streams.slot self.streams «at»
+    let stream ← streams.Streams.record self.streams i
+    let b := core.option.Option.is_none self.failure
+    let b1 ← streams.Phase.ended stream.recv_phase
+    if (((b && (¬ stream.failed)) && (¬ stream.end_delivered)) && b1) &&
+      (stream.delivered = stream.received)
     then
-      let b2 ← Role.server self.role
-      let event ←
-        if b2 && stream.tunnel
-        then ok (Event.TunnelFin id)
-        else ok (Event.EndStream id)
-      let self1 ← Http2.notify self event
-      let (_, s) ←
-        streams.Streams.put self1.streams id
-          { stream with end_delivered := true }
-      ok (true, { self1 with streams := s })
-    else ok (false, self)
-  else
+      let i1 ← Http2.output_work self
+      let i2 ← i1 + 1#usize
+      let b2 ← Http2.fits self i2 self.queued_bytes
+      if b2
+      then
+        let b3 ← Role.server self.role
+        let event ←
+          if b3 && stream.tunnel
+          then ok (Event.TunnelFin id)
+          else ok (Event.EndStream id)
+        let self1 ← Http2.notify self event
+        let (slot, self2) ← Http2.edit self1 «at»
+        let (s, record_mut_back) ←
+          streams.Streams.record_mut self2.streams slot
+        let s1 := record_mut_back { s with end_delivered := true }
+        let s2 ← streams.Streams.finish s1 «at» slot
+        ok (true, { self2 with streams := s2 })
+      else ok (false, self)
+    else
+      let i1 ← Http2.output_work self
+      let b2 ← Http2.fits self i1 self.queued_bytes
+      ok (b2, self)
+  | streams.Place.Before _ =>
     let i ← Http2.output_work self
-    let b1 ← Http2.fits self i self.queued_bytes
-    ok (b1, self)
+    let b ← Http2.fits self i self.queued_bytes
+    ok (b, self)
 
 end fictionet_engine_http2

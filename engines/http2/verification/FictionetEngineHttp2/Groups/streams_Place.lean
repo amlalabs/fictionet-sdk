@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.streams_State
+public import FictionetEngineHttp2.Groups.octets_Octets
 public import FictionetEngineHttp2.Groups.streams_INITIAL_WINDOW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,8 +32,8 @@ inductive streams.Place where
     Source: 'engines/http2/src/streams.rs' -/
 @[rust_loop]
 def streams.Streams.find_loop
-  (v : alloc.vec.Vec streams.Row) (id : Std.U32) (low : Std.Usize)
-  (high : Std.Usize) :
+  (v : alloc.vec.Vec Std.U32) (v1 : alloc.vec.Vec Std.Usize) (id : Std.U32)
+  (low : Std.Usize) (high : Std.Usize) :
   Result streams.Place
   := do
   if low < high
@@ -40,15 +41,18 @@ def streams.Streams.find_loop
     let i ← high - low
     let i1 ← i / 2#usize
     let middle ← low + i1
-    let r ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice streams.Row) v
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize) v1
         middle
-    if r.id < id
-    then let low1 ← middle + 1#usize
-         streams.Streams.find_loop v id low1 high
+    let key ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) v i2
+    if key < id
+    then
+      let low1 ← middle + 1#usize
+      streams.Streams.find_loop v v1 id low1 high
     else
-      if id < r.id
-      then streams.Streams.find_loop v id low middle
+      if id < key
+      then streams.Streams.find_loop v v1 id low middle
       else ok (streams.Place.At middle)
   else ok (streams.Place.Before low)
 partial_fixpoint
@@ -58,7 +62,7 @@ partial_fixpoint
 @[reducible]
 def streams.Streams.find
   (self : streams.Streams) (id : Std.U32) : Result streams.Place := do
-  streams.Streams.find_loop self.rows id 0#usize self.count
+  streams.Streams.find_loop self.ids self.order id 0#usize self.count
 
 /-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::get]:
     Source: 'engines/http2/src/streams.rs' -/
@@ -67,10 +71,11 @@ def streams.Streams.get
   let p ← streams.Streams.find self id
   match p with
   | streams.Place.At «at» =>
-    let r ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice streams.Row)
-        self.rows «at»
-    ok r.stream
+    let i ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+        self.order «at»
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice streams.Stream)
+      self.records i
   | streams.Place.Before _ => streams.Stream.new
 
 end fictionet_engine_http2

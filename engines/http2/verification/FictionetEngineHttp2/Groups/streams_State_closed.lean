@@ -2,6 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.streams_State
+public import FictionetEngineHttp2.Groups.octets_Octets
+public import FictionetEngineHttp2.Groups.streams_State_idle
+public import FictionetEngineHttp2.Groups.streams_Streams_local
+public import FictionetEngineHttp2.Groups.streams_State_reserved_remote
+public import FictionetEngineHttp2.Groups.streams_State_active
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,5 +37,118 @@ def streams.State.closed (self : streams.State) : Result Bool := do
   | streams.State.HalfClosedRemote => ok false
   | streams.State.Closed => ok true
   | streams.State.Refused => ok true
+
+/-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::tally]:
+    Source: 'engines/http2/src/streams.rs' -/
+def streams.Streams.tally
+  (self : streams.Streams) (slot : Std.Usize) (up : Bool) :
+  Result streams.Streams
+  := do
+  let s ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice streams.Stream)
+      self.records slot
+  let i ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32)
+      self.ids slot
+  let «local» ← streams.Streams.local self i
+  let active ← streams.State.active s.state
+  let reserved ← streams.State.reserved_remote s.state
+  let b ← streams.State.idle s.state
+  let b1 ← streams.State.closed s.state
+  if up
+  then
+    let (i1, i2) ←
+      if active
+      then
+        if «local»
+        then
+          do
+          let i3 ← self.active_local + 1#usize
+          ok (i3, self.active_remote)
+        else
+          do
+          let i3 ← self.active_remote + 1#usize
+          ok (self.active_local, i3)
+      else ok (self.active_local, self.active_remote)
+    let i3 ←
+      if reserved
+      then self.reserved_remote + 1#usize
+      else ok self.reserved_remote
+    let i4 ← if ¬ b
+               then self.live + 1#usize
+               else ok self.live
+    if (¬ b) && (b1 || (s.failed || s.closed_delivered))
+    then
+      let i5 ← self.ending + 1#usize
+      ok
+        {
+          self
+            with
+            active_local := i1,
+            active_remote := i2,
+            reserved_remote := i3,
+            live := i4,
+            ending := i5
+        }
+    else
+      ok
+        {
+          self
+            with
+            active_local := i1,
+            active_remote := i2,
+            reserved_remote := i3,
+            live := i4
+        }
+  else
+    let (i1, i2) ←
+      if active
+      then
+        if «local»
+        then
+          do
+          let i3 ← self.active_local - 1#usize
+          ok (i3, self.active_remote)
+        else
+          do
+          let i3 ← self.active_remote - 1#usize
+          ok (self.active_local, i3)
+      else ok (self.active_local, self.active_remote)
+    let i3 ←
+      if reserved
+      then self.reserved_remote - 1#usize
+      else ok self.reserved_remote
+    let i4 ← if ¬ b
+               then self.live - 1#usize
+               else ok self.live
+    if (¬ b) && (b1 || (s.failed || s.closed_delivered))
+    then
+      let i5 ← self.ending - 1#usize
+      ok
+        {
+          self
+            with
+            active_local := i1,
+            active_remote := i2,
+            reserved_remote := i3,
+            live := i4,
+            ending := i5
+        }
+    else
+      ok
+        {
+          self
+            with
+            active_local := i1,
+            active_remote := i2,
+            reserved_remote := i3,
+            live := i4
+        }
+
+/-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::begin]:
+    Source: 'engines/http2/src/streams.rs' -/
+def streams.Streams.begin
+  (self : streams.Streams) (slot : Std.Usize) : Result streams.Streams := do
+  streams.Streams.tally self slot false
 
 end fictionet_engine_http2

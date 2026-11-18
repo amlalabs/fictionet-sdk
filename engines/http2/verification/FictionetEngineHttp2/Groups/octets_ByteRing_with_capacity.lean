@@ -4,14 +4,20 @@ public import Aeneas
 public import FictionetEngineHttp2.Groups.PING_LIMIT
 public import FictionetEngineHttp2.Groups.MAX_RECORDS
 public import FictionetEngineHttp2.Groups.MAX_OCTETS
+public import FictionetEngineHttp2.Groups.Role
 public import FictionetEngineHttp2.Groups.Settings
-public import FictionetEngineHttp2.Groups.Event
+public import FictionetEngineHttp2.Groups.Rejection
+public import FictionetEngineHttp2.Groups.FieldLengths
+public import FictionetEngineHttp2.Groups.octets_ByteRing
 public import FictionetEngineHttp2.Groups.Unacked
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.queue_capacity
+public import FictionetEngineHttp2.Groups.octets_CHUNK
 public import FictionetEngineHttp2.Groups.streams_INITIAL_WINDOW
+public import FictionetEngineHttp2.Groups.octets_NONE
 public import FictionetEngineHttp2.Groups.ring_Ring_place
 public import FictionetEngineHttp2.Groups.ring_Ring_with_capacity_loop
+public import FictionetEngineHttp2.Groups.octets_Arena_with_chunks_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,38 +35,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::new]: loop 0:
-    Source: 'engines/http2/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def Http2.new_loop0
-  (ping_order : alloc.vec.Vec Std.Usize) :
-  Result (alloc.vec.Vec Std.Usize)
-  := do
-  let i := alloc.vec.Vec.len ping_order
-  if i < PING_LIMIT
-  then
-    let ping_order1 ← alloc.vec.Vec.push ping_order 0#usize
-    Http2.new_loop0 ping_order1
-  else ok ping_order
-partial_fixpoint
-
-/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::new]: loop 1:
-    Source: 'engines/http2/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def Http2.new_loop1
-  (i : Std.Usize) (ping_closed : alloc.vec.Vec Std.U32) («at» : Std.Usize) :
-  Result (alloc.vec.Vec Std.U32)
-  := do
-  let i1 ← PING_LIMIT * i
-  if «at» < i1
-  then
-    let ping_closed1 ← alloc.vec.Vec.push ping_closed 0#u32
-    let at1 ← «at» + 1#usize
-    Http2.new_loop1 i ping_closed1 at1
-  else ok ping_closed
-partial_fixpoint
+/-- [fictionet_engine_http2::octets::{fictionet_engine_http2::octets::ByteRing}::with_capacity]:
+    Source: 'engines/http2/src/octets.rs' -/
+def octets.ByteRing.with_capacity
+  (capacity : Std.Usize) : Result octets.ByteRing := do
+  let v ← alloc.vec.from_elem core.clone.CloneU8 0#u8 capacity
+  ok { bytes := v, head := 0#usize, len := 0#usize }
 
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::new]:
     Source: 'engines/http2/src/lib.rs'
@@ -80,25 +60,35 @@ def Http2.new
   then
     let queues ←
       queue_capacity config.queued_output_limit config.stored_stream_limit
+    let output_bytes ←
+      lift (UScalar.cast .Usize config.queued_output_byte_limit)
     let unacked ←
       ring.Ring.with_capacity Unacked config.outstanding_settings_limit
     let (_, unacked1) ←
       ring.Ring.push unacked ({ values := config.ours, sent_at := 0#u64 } :
         Unacked)
-    let wire ← ring.Ring.with_capacity Transmission queues
+    let wire ← ring.Ring.with_capacity (Transmission B) queues
     let (_, wire1) ← ring.Ring.push wire (Transmission.Settings config.ours)
     let i ← entry_count config.role config.ours
     let queued_bytes ← 6#u64 * i
-    let ping_order := alloc.vec.Vec.with_capacity Std.Usize PING_LIMIT
-    let ping_order1 ← Http2.new_loop0 ping_order
-    let i1 ← PING_LIMIT * config.stored_stream_limit
-    let ping_closed := alloc.vec.Vec.with_capacity Std.U32 i1
-    let ping_closed1 ←
-      Http2.new_loop1 config.stored_stream_limit ping_closed 0#usize
     let s ← Settings.initial
     let a := Array.repeat 8#usize { key := 0#u64, closed := 0#usize }
-    let s1 ← streams.Streams.with_capacity config.stored_stream_limit
+    let v ← alloc.vec.from_elem core.clone.CloneUsize 0#usize PING_LIMIT
+    let i1 ← PING_LIMIT * config.stored_stream_limit
+    let v1 ← alloc.vec.from_elem core.clone.CloneU32 0#u32 i1
+    let b1 ← Role.server config.role
+    let s1 ← streams.Streams.with_capacity config.stored_stream_limit b1
+    let i2 ← lift (UScalar.cast .Usize config.receive_buffer_limit)
+    let i3 ← arena_chunks i2 config.stored_stream_limit
+    let a1 ← octets.Arena.with_chunks i3
     let r ← ring.Ring.with_capacity Event queues
+    let br ← octets.ByteRing.with_capacity output_bytes
+    let i4 ← output_bytes / 32#usize
+    let r1 ← ring.Ring.with_capacity FieldLengths i4
+    let r2 ← ring.Ring.with_capacity Std.U32 config.stored_stream_limit
+    let r3 ← ring.Ring.with_capacity Std.U64 queues
+    let i5 ← lift (UScalar.cast .Usize config.field_block_limit)
+    let v2 ← alloc.vec.from_elem core.clone.CloneU8 0#u8 i5
     ok (some
       {
         now := 0#u64,
@@ -128,12 +118,17 @@ def Http2.new
         reserved_limit := config.reserved_stream_limit,
         settings_limit := config.outstanding_settings_limit,
         pings := a,
-        ping_order := ping_order1,
+        ping_order := v,
         ping_count := 0#usize,
-        ping_closed := ping_closed1,
+        ping_closed := v1,
         streams := s1,
+        arena := a1,
         wire := wire1,
         events := r,
+        notices := { octets := br, fields := r1, ids := r2 },
+        blocks := r3,
+        fragments :=
+          { bytes := v2, len := 0#usize, frames := 0#usize, payload := 0#u64 },
         limits :=
           {
             output := config.queued_output_limit,

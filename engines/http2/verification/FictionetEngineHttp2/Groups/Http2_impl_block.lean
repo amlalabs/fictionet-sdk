@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Block
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,7 +24,12 @@ namespace fictionet_engine_http2
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
 def Http2.impl.block
-  {B : Type _} (self : Http2 B) : Result (Option Block) := do
-  ok self.block
+  {B : Type _} (self : Http2 B) :
+  Result ((Option Block) × (Slice Std.U8))
+  := do
+  let s ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+      self.fragments.bytes { «end» := self.fragments.len }
+  ok (self.block, s)
 
 end fictionet_engine_http2

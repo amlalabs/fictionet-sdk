@@ -13,10 +13,10 @@ fn config(role: Role) -> Config<()> {
         reserved_stream_limit: 100,
         queued_output_limit: 16,
         outstanding_settings_limit: 4,
-        field_block_limit: 1 << 24,
+        field_block_limit: 1 << 16,
         stored_stream_limit: 32,
-        receive_buffer_limit: 1 << 24,
-        queued_output_byte_limit: 1 << 24,
+        receive_buffer_limit: 1 << 20,
+        queued_output_byte_limit: 1 << 20,
     }
 }
 
@@ -28,7 +28,7 @@ fn engine(role: Role) -> Http2<()> {
 }
 
 /// The transmissions queued, oldest first, emptying the queue.
-fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission> {
+fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
     let mut out = std::vec::Vec::new();
     while let Some(transmission) = engine.transmission() {
         out.push(match transmission {
@@ -41,6 +41,19 @@ fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission> {
             Transmission::Goaway { last, code } => Transmission::Goaway {
                 last: *last,
                 code: *code,
+            },
+            Transmission::Data {
+                stream,
+                end,
+                padding,
+                length,
+                ..
+            } => Transmission::Data {
+                stream: *stream,
+                end: *end,
+                padding: *padding,
+                data: (),
+                length: *length,
             },
             Transmission::CloseTransport => Transmission::CloseTransport,
         });
@@ -207,7 +220,7 @@ fn unknown_streams_have_no_notices_to_give() {
 
 #[test]
 fn stream_table_keeps_ascending_identifiers_and_erases_defaults() {
-    let mut table = Streams::with_capacity(4);
+    let mut table = Streams::with_capacity(4, false);
     let mut open = Stream::new();
     open.state = State::Opened;
     for id in [5u32, 1, 3] {
@@ -215,7 +228,7 @@ fn stream_table_keeps_ascending_identifiers_and_erases_defaults() {
     }
     assert_eq!(table.count(), 3);
     for at in 1..table.count() {
-        assert!(table.row(at - 1).id < table.row(at).id);
+        assert!(table.id(table.slot(at - 1)) < table.id(table.slot(at)));
     }
     assert!(table.put(3, Stream::new()));
     assert_eq!(table.count(), 2);
@@ -272,7 +285,7 @@ fn a_reset_record_waits_a_round_trip_before_retiring() {
     stream.state = State::Closed;
     stream.failed = true;
     stream.peer_saw = true;
-    stream.reset_at = Some(0);
+    stream.has_reset_at = true;
     engine.remote_high = 1;
     assert!(engine.streams.put(1, stream));
     assert!(engine.step(Input::Tick(100)));

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Role
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +28,14 @@ def Http2.local_id
   match self.role with
   | Role.Client => ok (i = 1#u32)
   | Role.Server => ok (¬ (i = 1#u32))
+
+/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::high]:
+    Source: 'engines/http2/src/lib.rs' -/
+def Http2.high
+  {B : Type _} (self : Http2 B) (id : Std.U32) : Result Std.U32 := do
+  let b ← Http2.local_id self id
+  if b
+  then ok self.local_high
+  else ok self.remote_high
 
 end fictionet_engine_http2

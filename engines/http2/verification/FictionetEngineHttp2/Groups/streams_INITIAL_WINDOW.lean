@@ -38,9 +38,12 @@ def streams.Stream.new : Result streams.Stream := do
       owed := 0#u64,
       sent_content := 0#u64,
       closed_at := 0#u64,
-      declared := none,
-      send_declared := none,
-      reset_at := none,
+      declared := 0#u64,
+      send_declared := 0#u64,
+      reset_at := 0#u64,
+      has_declared := false,
+      has_send_declared := false,
+      has_reset_at := false,
       state := streams.State.Idle,
       send_phase := streams.Phase.Initial,
       recv_phase := streams.Phase.Initial,
@@ -60,31 +63,5 @@ def streams.Stream.new : Result streams.Stream := do
       connect_ready := false,
       peer_saw := false
     }
-
-/-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::with_capacity]: loop 0:
-    Source: 'engines/http2/src/streams.rs' -/
-@[rust_loop]
-def streams.Streams.with_capacity_loop
-  (capacity : Std.Usize) (rows : alloc.vec.Vec streams.Row)
-  («at» : Std.Usize) :
-  Result (alloc.vec.Vec streams.Row)
-  := do
-  if «at» < capacity
-  then
-    let s ← streams.Stream.new
-    let rows1 ←
-      alloc.vec.Vec.push rows ({ id := 0#u32, stream := s } : streams.Row)
-    let at1 ← «at» + 1#usize
-    streams.Streams.with_capacity_loop capacity rows1 at1
-  else ok rows
-partial_fixpoint
-
-/-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::with_capacity]:
-    Source: 'engines/http2/src/streams.rs' -/
-def streams.Streams.with_capacity
-  (capacity : Std.Usize) : Result streams.Streams := do
-  let rows := alloc.vec.Vec.with_capacity streams.Row capacity
-  let rows1 ← streams.Streams.with_capacity_loop capacity rows 0#usize
-  ok { rows := rows1, count := 0#usize }
 
 end fictionet_engine_http2
