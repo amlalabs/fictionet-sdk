@@ -13,7 +13,7 @@ public import FictionetEngineHttp2.Groups.queue_capacity
 public import FictionetEngineHttp2.Groups.octets_CHUNK
 public import FictionetEngineHttp2.Groups.streams_INITIAL_WINDOW
 public import FictionetEngineHttp2.Groups.octets_NONE
-public import FictionetEngineHttp2.Groups.ring_Ring_place
+public import FictionetEngineHttp2.Groups.ring_Ring_push
 public import FictionetEngineHttp2.Groups.ring_Ring_with_capacity_loop
 public import FictionetEngineHttp2.Groups.octets_Arena_with_chunks_loop
 public import FictionetEngineHttp2.Groups.octets_ByteRing_with_capacity

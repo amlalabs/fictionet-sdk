@@ -5,7 +5,7 @@ public import FictionetEngineHttp2.Groups.PING_LIMIT
 public import FictionetEngineHttp2.Groups.Settings
 public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.octets_Arena
-public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
+public import FictionetEngineHttp2.Groups.Http2_output_work
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
 public import FictionetEngineHttp2.Groups.Http2_queue
 public import FictionetEngineHttp2.Groups.streams_Streams_closed_ids_loop

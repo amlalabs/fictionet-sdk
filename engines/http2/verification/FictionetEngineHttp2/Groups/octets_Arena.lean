@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineHttp2.Groups.Role
 public import FictionetEngineHttp2.Groups.ErrorCode
 public import FictionetEngineHttp2.Groups.Settings
-public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.octets_ByteRing
 public import FictionetEngineHttp2.Groups.Fragments
 public import FictionetEngineHttp2.Groups.Ping

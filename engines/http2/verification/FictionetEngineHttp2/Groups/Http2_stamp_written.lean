@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Settings
+public import FictionetEngineHttp2.Groups.ring_Ring
 public import FictionetEngineHttp2.Groups.ring_Ring_pop
 public import FictionetEngineHttp2.Groups.octets_Arena
-public import FictionetEngineHttp2.Groups.ring_Ring_place
-public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
+public import FictionetEngineHttp2.Groups.ring_Ring_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -243,6 +243,27 @@ impl<B> Transmission<B> {
     }
 }
 
+/// The payload octets of the queued transmissions after the first `keep`
+/// (`transmissionBytes`, summed). A loop over the queue alone, so its
+/// translation takes the queue, not the whole engine.
+fn bytes_after<B>(wire: &Ring<Transmission<B>>, role: Role, keep: usize) -> u64 {
+    let mut at = keep;
+    let mut dropped = 0;
+    while at < wire.len() {
+        dropped += transmission_bytes(wire, role, at);
+        at += 1;
+    }
+    dropped
+}
+
+/// The payload octets of the transmission `at` places after the head.
+fn transmission_bytes<B>(wire: &Ring<Transmission<B>>, role: Role, at: usize) -> u64 {
+    match wire.get(at) {
+        Some(transmission) => transmission.bytes(role),
+        None => 0,
+    }
+}
+
 /// The number of entries `Entries role values` has.
 fn entry_count(role: Role, values: &Settings) -> u64 {
     let push = if role.server() { 0 } else { 1 };
@@ -752,22 +773,8 @@ impl<B> Http2<B> {
     }
 
     fn drop_wire_after(&mut self, keep: usize) {
-        let mut at = keep;
-        let mut dropped = 0;
-        while at < self.wire.len() {
-            dropped += self.wire_bytes(at);
-            at += 1;
-        }
-        self.queued_bytes -= dropped;
+        self.queued_bytes -= bytes_after(&self.wire, self.role, keep);
         self.wire.keep(keep);
-    }
-
-    /// The payload octets of the transmission `at` places after the head.
-    fn wire_bytes(&self, at: usize) -> u64 {
-        match self.wire.get(at) {
-            Some(transmission) => transmission.bytes(self.role),
-            None => 0,
-        }
     }
 
     /// RFC 9113 section 6.5.3: the oldest SETTINGS of ours written to the

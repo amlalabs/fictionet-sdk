@@ -20,12 +20,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-/-- [fictionet_engine_http2::ring::{fictionet_engine_http2::ring::Ring<T>}::len]:
-    Source: 'engines/http2/src/ring.rs' -/
-def ring.Ring.impl.len
-  {T : Type _} (self : ring.Ring T) : Result Std.Usize := do
-  ok self.len
-
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::output_work]:
     Source: 'engines/http2/src/lib.rs' -/
 def Http2.output_work {B : Type _} (self : Http2 B) : Result Std.Usize := do

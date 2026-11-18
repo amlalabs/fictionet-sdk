@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.octets_Arena
-public import FictionetEngineHttp2.Groups.ring_Ring_place
+public import FictionetEngineHttp2.Groups.ring_Ring_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
