@@ -2241,9 +2241,11 @@ def Known (s : Machine) (a : Address) : Prop :=
   s.validationDeadline a ≠ none ∨ s.routeMtuKnown a = true ∨ s.pathMtu a ≠ 1200 ∨
   s.pathTooSmall a = true
 
-/-- RFC 9000 sections 8.1 and 21.9: count the bytes of a datagram whose first
-packet is the first processed from a new address (its datagram event credited
-nothing), so the amplification limit for that address counts them once. -/
+/-- RFC 9000 section 8.1: count the bytes of a datagram whose first packet is
+the first processed from a new address (no datagram event credited that
+address before), so the amplification limit for that address counts them
+once. A datagram event from a new address with room credits it itself
+(`Step.datagramNew`) and makes it known. -/
 noncomputable def creditBytes (s : Machine) (p : Packet) (t : Machine) : Address → Nat :=
   haveI := Classical.propDecidable (Known s p.source)
   if Known s p.source then t.receivedBytes
@@ -2341,16 +2343,31 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9000 sections 8.1 and 9.3.1: count each attributed UDP datagram once,
   -- against the address it came from, before its packet events, including
   -- datagrams that cannot be decrypted.
-  -- A datagram from an address the connection holds no state for (`Known`)
-  -- counts only once one of its packets is processed (`creditNew` in
-  -- `Step.receive`). If none is, the datagram is dropped as a whole, as RFC
-  -- 9000 section 21.9 allows for non-productive packets, so an unauthenticated
-  -- source never makes the connection keep state for its address. Datagrams
-  -- from known addresses count even when nothing in them decrypts.
+  -- Section 8.1: "servers MUST count all of the payload bytes received in
+  -- datagrams that are uniquely attributed to a single connection. This
+  -- includes ... datagrams that contain packets that are all discarded." So a
+  -- server counts a datagram whether or not anything in it decrypts, also
+  -- from an address it holds no state for yet (`Known`), which it then starts
+  -- holding (`datagramNew`). Section 21.9 lets an endpoint drop
+  -- non-productive packets; it does not exempt their bytes from the count.
+  -- The one refusal is the connection's address limit (`pathLimit`, the same
+  -- refusal point as `ReceiveFull`): with no room for another address, the
+  -- datagram is dropped as a whole and nothing is sent to its address, so
+  -- the amplification limit there stays at zero (`datagramUnknown`).
+  -- A client drops a datagram from an unknown address: "Clients are only
+  -- constrained by the congestion controller" (section 8.1), and "If a client
+  -- receives packets from a new server address when the client has not
+  -- initiated a migration to that address, the client SHOULD discard these
+  -- packets" (section 9.6).
   | datagram (retained : s.phase ≠ .closed) (known : Known s source) :
       Step s (.datagram bytes source) []
         { s with receivedBytes := setAt s.receivedBytes source (s.receivedBytes source + bytes) }
-  | datagramUnknown (retained : s.phase ≠ .closed) (unknown : ¬ Known s source) :
+  | datagramNew (retained : s.phase ≠ .closed) (server : s.role = .server)
+      (unknown : ¬ Known s source) (room : AtMost (Known s) (s.config.pathLimit - 1)) :
+      Step s (.datagram bytes source) []
+        { s with receivedBytes := setAt s.receivedBytes source (s.receivedBytes source + bytes) }
+  | datagramUnknown (retained : s.phase ≠ .closed) (unknown : ¬ Known s source)
+      (refused : s.role = .client ∨ ¬ AtMost (Known s) (s.config.pathLimit - 1)) :
       Step s (.datagram bytes source) [] s
   | clock (retained : s.phase ≠ .closed)
       (notDue : ¬ (Retiring s.phase ∧ ∃ d, s.closeDeadline = some d ∧ d ≤ max s.now now))
